@@ -33,6 +33,18 @@ function epochToEtDate(ts: number): string {
   return `${y}-${m}-${d}`;
 }
 
+function epochToEtMinutes(ts: number): number {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'America/New_York',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(new Date(ts * 1000));
+  const h = Number(parts.find((p) => p.type === 'hour')!.value);
+  const m = Number(parts.find((p) => p.type === 'minute')!.value);
+  return h * 60 + m;
+}
+
 function parseBars(json: any): { ts: number[]; q: any } | null {
   const result = json?.chart?.result?.[0];
   if (!result) return null;
@@ -130,4 +142,34 @@ export async function fetchLastClose(
   }
   if (lastIdx === -1) throw new MarketDataError('no-data');
   return { date: epochToEtDate(ts[lastIdx]), close: toMyriadths(closes[lastIdx]) };
+}
+
+// The close of the last bar with a close from 04:00 through 04:30 New York on `date`; null on any failure.
+export async function fetchPreMarketPrice(
+  ticker: string,
+  date: ISODate,
+  fetchImpl: typeof fetch = globalThis.fetch,
+): Promise<bigint | null> {
+  try {
+    const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?interval=1m&includePrePost=true&range=1d`;
+    const res = await fetchImpl(url);
+    if (!res.ok) return null;
+    const parsed = parseBars(await res.json());
+    if (!parsed) return null;
+    const { ts, q } = parsed;
+    const closes = q.close ?? [];
+    let price: bigint | null = null;
+    for (let i = 0; i < ts.length; i++) {
+      const t = ts[i];
+      const c = closes[i];
+      if (typeof t !== 'number' || typeof c !== 'number' || !Number.isFinite(c)) continue;
+      if (epochToEtDate(t) !== date) continue;
+      const minutes = epochToEtMinutes(t);
+      if (minutes < 4 * 60 || minutes > 4 * 60 + 30) continue;
+      price = toMyriadths(c);
+    }
+    return price;
+  } catch {
+    return null;
+  }
 }
