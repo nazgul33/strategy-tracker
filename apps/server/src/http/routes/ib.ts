@@ -1,17 +1,14 @@
 import { Hono } from 'hono'
 import { jsonBig, type HttpDeps } from '../app'
-import { parseId } from '../params'
+import { ibEntriesRouter, ibRunParam } from './ib-entries'
 import { RUN_STATUSES_SERVER } from './runs'
-import { IbNameTakenError, type IbRunRow } from '../../domain/ib/repo-types'
+import { IbNameTakenError } from '../../domain/ib/repo-types'
 import { loadIbParts } from '../../domain/ib/load'
 import { nyNowOf } from '../../domain/ib/order-day'
 import { IbBadInput, loadIbDetail, loadIbSummaries, parseIbCreate, parseIbSettings, setIbStatus, updateIbSettings } from '../../domain/ib/runs'
 import { cycleViews } from '../../domain/ib/view'
 
-export async function ibRunParam(deps: HttpDeps, raw: string): Promise<IbRunRow | null> {
-  const id = parseId(raw)
-  return id === null ? null : deps.repos.ibRunRepo.get(id)
-}
+export { ibRunParam }
 
 export function ibRouter(deps: HttpDeps): Hono {
   const r = new Hono()
@@ -64,5 +61,6 @@ export function ibRouter(deps: HttpDeps): Hono {
     if (!run) return c.json(notFound, 404)
     return c.json(jsonBig(cycleViews(await loadIbParts(run, deps.repos)).reverse()))
   })
+  r.route('/', ibEntriesRouter(deps))
   return r
 }

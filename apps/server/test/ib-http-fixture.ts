@@ -3,16 +3,18 @@ import { createApp } from '../src/http/app'
 import { todayEt } from '../src/wire/deps'
 import { makeFakes, makeDeps, loginAs, json } from './http-fakes'
 
-/** The clock stands still at `nowIso`, so no result depends on the real time. */
+/** The clock stands still at `nowIso` until `setNow` moves it, so no result depends on the real time. */
 export async function ibSetup(nowIso: string) {
   const f = makeFakes()
-  const app = createApp({ ...makeDeps(f), now: () => new Date(nowIso), today: () => todayEt(new Date(nowIso)) })
+  let at = nowIso
+  const setNow = (iso: string) => { at = iso }
+  const app = createApp({ ...makeDeps(f), now: () => new Date(at), today: () => todayEt(new Date(at)) })
   const auth = await loginAs(app)
   const req = async (method: string, path: string, body?: unknown) => {
     const res = await app.request(path, { method, headers: { ...json, ...auth }, body: body === undefined ? undefined : JSON.stringify(body) })
     return { status: res.status, body: res.status === 204 ? null : await res.json() }
   }
-  return { f, app, auth, req }
+  return { f, app, auth, req, setNow }
 }
 export type IbSetup = Awaited<ReturnType<typeof ibSetup>>
 

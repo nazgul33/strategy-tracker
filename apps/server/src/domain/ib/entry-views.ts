@@ -1,0 +1,35 @@
+import type { ISODate } from '@st/core'
+import type { IbCorrectionRow, IbCycleRow, IbFillRow } from './repo-types'
+
+export interface IbFillDto {
+  id: number; side: 'buy' | 'sell'; shares: number; price: bigint; fee: number; filledOn: ISODate; source: 'manual' | 'capture'
+  orderKind: string | null; createdAt: string; cycleSeq: number
+}
+export interface IbCorrectionDto {
+  id: number; kind: 'split' | 'manual' | 'none' | 'cash'; effectiveOn: ISODate; ratioNum: number | null; ratioDen: number | null; shares: number | null
+  avgPrice: bigint | null; amountCents: number | null; note: string | null; createdAt: string; cycleSeq: number
+}
+
+/** The cycle a fill belongs to: the last one that opened before the fill was booked. Ascending seq in, so is `cycles`. */
+export function cycleOfFill(cycles: readonly IbCycleRow[], fillId: number): IbCycleRow {
+  return cycles.filter((c) => c.openFillId < fillId).at(-1) ?? cycles[0]!
+}
+
+/** The cycle a correction belongs to: the last one that had started on its date. */
+export function cycleOfDate(cycles: readonly IbCycleRow[], date: ISODate): IbCycleRow {
+  return cycles.filter((c) => c.startDate <= date).at(-1) ?? cycles[0]!
+}
+
+export function fillDto(f: IbFillRow, cycles: readonly IbCycleRow[]): IbFillDto {
+  return {
+    id: f.id, side: f.side, shares: f.shares, price: f.price, fee: f.fee, filledOn: f.filledOn, source: f.source, orderKind: f.orderKind,
+    createdAt: f.createdAt, cycleSeq: cycleOfFill(cycles, f.id).seq,
+  }
+}
+
+export function correctionDto(c: IbCorrectionRow, cycles: readonly IbCycleRow[]): IbCorrectionDto {
+  return {
+    id: c.id, kind: c.kind, effectiveOn: c.effectiveOn, ratioNum: c.ratioNum, ratioDen: c.ratioDen, shares: c.shares, avgPrice: c.avgPrice,
+    amountCents: c.amountCents, note: c.note, createdAt: c.createdAt, cycleSeq: cycleOfDate(cycles, c.effectiveOn).seq,
+  }
+}
