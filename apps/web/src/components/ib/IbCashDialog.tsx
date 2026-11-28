@@ -6,11 +6,22 @@ import { ibApi } from '../../api.ib';
 import { errorText } from '../../errortext';
 import { usdTextToCents } from '../../format';
 import { useT } from '../../i18n';
+import { ungroupUsd } from '../../usd';
 import { Button, Field, Input, Modal } from '../ui';
 
 const MAX_CENTS = 2_147_483_647;
 const MAX_NOTE = 255;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** The typed amount as signed cents: one leading + or -, grouping commas allowed; null when it is not an amount. */
+function cashCents(text: string): number | null {
+  const typed = text.trim();
+  const sign = typed.startsWith('-') ? -1 : 1;
+  const rest = ungroupUsd(/^[+-]/.test(typed) ? typed.slice(1) : typed);
+  if (/^[+-]/.test(rest)) return null;
+  const cents = usdTextToCents(rest);
+  return cents === null ? null : sign * cents || 0;
+}
 
 export interface IbCashDialogProps {
   runId: number;
@@ -32,8 +43,9 @@ export function IbCashDialog({ runId, today, onClose, onSaved }: IbCashDialogPro
     e.preventDefault();
     if (busy) return;
     setError(null);
-    const amountCents = usdTextToCents(amount.trim());
-    if (amountCents === null || amountCents === 0) return setError(t('ib.invalidCashAmount'));
+    const amountCents = cashCents(amount);
+    if (amountCents === null) return setError(t('ib.invalidCashFormat'));
+    if (amountCents === 0) return setError(t('ib.invalidCashAmount'));
     if (Math.abs(amountCents) > MAX_CENTS) return setError(t('ib.cashAmountTooLarge'));
     if (!ISO_DATE.test(effectiveOn)) return setError(t('manualInvalidDate'));
     const text = note.trim();

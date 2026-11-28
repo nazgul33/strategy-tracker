@@ -88,7 +88,7 @@ describe('IbLogPanel', () => {
     expect(urls[0]).toBe('/api/ib/runs/5/log?limit=5');
     expect(rows()).toEqual([
       ['2026-12-08', 'Morning orders (04:30)', '2026-12-08 08:30', 'First half', '1.000', 'Open'],
-      ['2026-12-07', 'Resent', '2026-12-07 09:15', 'Reverse day 2', '32.810', 'Open'],
+      ['2026-12-07', 'From the run page (resent or saved)', '2026-12-07 09:15', 'Reverse day 2', '32.810', 'Open'],
       ['2026-12-04', 'Skipped: no orders', '2026-12-04 04:30', 'First half', '1.000', 'Open'],
       ['2026-12-03', 'Provisional view', '2026-12-02 20:00', 'First half', '1.000', 'Open'],
       ['2026-12-02', 'Paused', '2026-12-02 04:30', 'First half', '1.000', 'Open'],

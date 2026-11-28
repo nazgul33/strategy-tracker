@@ -89,11 +89,31 @@ describe('IbCashDialog', () => {
     expect(calls[0]!.body).toEqual({ kind: 'cash', effectiveOn: '2026-12-01', amountCents: 10_000, note: 'dividend' });
   });
 
+  const AMOUNTS: [string, number][] = [
+    ['+50.00', 5000],
+    ['1,000', 100_000],
+    ['-1,234.56', -123_456],
+    ['+1,000.5', 100_050],
+    ['  -12.34  ', -1234],
+  ];
+  for (const [typed, cents] of AMOUNTS) {
+    it(`reads "${typed}" as ${cents} cents`, async () => {
+      await mount();
+      await h.type('ibCashAmountInput', typed);
+      await h.submit();
+      expect(calls).toHaveLength(1);
+      expect((calls[0]!.body as { amountCents: number }).amountCents).toBe(cents);
+    });
+  }
+
   const CHECKS: [string, string, string, string][] = [
     ['zero', '0', '2026-12-09', 'ib.invalidCashAmount'],
+    ['plus zero', '+0.00', '2026-12-09', 'ib.invalidCashAmount'],
     ['negative zero', '-0.00', '2026-12-09', 'ib.invalidCashAmount'],
-    ['text', 'abc', '2026-12-09', 'ib.invalidCashAmount'],
-    ['a blank amount', '', '2026-12-09', 'ib.invalidCashAmount'],
+    ['text', 'abc', '2026-12-09', 'ib.invalidCashFormat'],
+    ['two signs', '+-5', '2026-12-09', 'ib.invalidCashFormat'],
+    ['a misplaced comma', '1,00', '2026-12-09', 'ib.invalidCashFormat'],
+    ['a blank amount', '', '2026-12-09', 'ib.invalidCashFormat'],
     ['an amount too large for the books', '21474836.48', '2026-12-09', 'ib.cashAmountTooLarge'],
     ['a blank date', '5', '', 'manualInvalidDate'],
   ];
