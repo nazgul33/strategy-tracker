@@ -2,7 +2,7 @@
 import { getToken } from './api';
 import { ApiError, call, type Http } from './api.call';
 
-export type DashboardStrategy = 'mean-reversion' | 'value-rebalancing';
+export type DashboardStrategy = 'mean-reversion' | 'value-rebalancing' | 'infinite-buying';
 
 export interface DashboardRowDto {
   id: number;
@@ -34,7 +34,7 @@ export interface DashboardDto {
   closeDate: string | null;
   /** true when the newest close used is older than the close the page should have by now (today's from 17:30 New York on a trading day, otherwise the previous trading day's) */
   closesBehind: boolean;
-  groups: [DashboardGroupDto, DashboardGroupDto];
+  groups: [DashboardGroupDto, DashboardGroupDto, DashboardGroupDto];
 }
 
 export interface DashboardApi {
@@ -47,7 +47,7 @@ function isDashboard(body: unknown): body is DashboardDto {
   const groups = (body as { groups?: unknown }).groups;
   return (
     Array.isArray(groups) &&
-    groups.length === 2 &&
+    groups.length === 3 &&
     groups.every((g) => typeof g === 'object' && g !== null && Array.isArray((g as { runs?: unknown }).runs))
   );
 }

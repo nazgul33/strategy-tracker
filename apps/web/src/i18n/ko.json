@@ -68,6 +68,7 @@
   "dash.colWaiting": "확인 대기",
   "dash.empty": "진행 중이거나 일시 정지된 런이 없습니다.",
   "dash.reload": "새로고침",
+  "dash.strategyIb": "무한매수",
   "dash.strategyMr": "평균 회귀",
   "dash.strategyVr": "VR (밸류 리밸런싱)",
   "dash.title": "대시보드",

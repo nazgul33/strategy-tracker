@@ -48,8 +48,8 @@ export async function checkDashboard(c: E2eCtx, today: string, dayDeps: DayDeps,
     const res = await c.req('GET', '/dashboard', undefined, c.token)
     c.ok(res.status === 200, `GET /api/dashboard ${when} -> 200`)
     const d = await jsonOf(res)
-    c.ok(d.today === today && JSON.stringify(d.groups.map((g: any) => g.strategy)) === JSON.stringify(['mean-reversion', 'value-rebalancing']),
-      `dashboard ${when}: today ${today}, two groups in the fixed order`)
+    c.ok(d.today === today && JSON.stringify(d.groups.map((g: any) => g.strategy)) === JSON.stringify(['mean-reversion', 'value-rebalancing', 'infinite-buying']),
+      `dashboard ${when}: today ${today}, three groups in the fixed order`)
     const [mr, vr, closedMr, closedVr] = await expectedRuns()
 
     const stored = new Map<string, { tradeDate: string; close: bigint } | null>()
@@ -64,7 +64,7 @@ export async function checkDashboard(c: E2eCtx, today: string, dayDeps: DayDeps,
     }
     const got = (r: any): Want => ({ id: r.id, shares: r.shares, cashCents: r.cashCents, stockCents: r.stockCents, valueCents: r.valueCents, close: r.close, closeDate: r.closeDate, closeMark: r.closeMark })
 
-    const groups: [string, Expected[], Set<number>][] = [['mean-reversion', mr, closedMr], ['value-rebalancing', vr, closedVr]]
+    const groups: [string, Expected[], Set<number>][] = [['mean-reversion', mr, closedMr], ['value-rebalancing', vr, closedVr], ['infinite-buying', [], new Set()]]
     groups.forEach(([name, exp, closedHere], n) => {
       const g = d.groups[n]
       const wants = exp.map(want)

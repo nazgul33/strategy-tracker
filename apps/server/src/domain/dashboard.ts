@@ -1,11 +1,14 @@
 import { dayInfo, prevTradingDay } from '@st/calendar'
 import type { ISODate } from '@st/core'
+import { ibBooks } from '@st/strategies/infinite-buying'
 import { evalCents, vrBooks } from '@st/strategies/value-rebalancing'
+import { sliceOf } from './ib/load'
+import type { IbCorrectionRepo, IbCycleRepo, IbFillRepo, IbRunRepo } from './ib/repo-types'
 import type { PendingRepo, RepoSurface, RunRepo } from './repo-types'
 import type { VrCashRepo, VrFillRepo, VrPendingRepo, VrRunRepo } from './vr/repo-types'
 import { lastCloseOf, toEngineFill } from './vr/view'
 
-export type DashboardStrategy = 'mean-reversion' | 'value-rebalancing'
+export type DashboardStrategy = 'mean-reversion' | 'value-rebalancing' | 'infinite-buying'
 export interface DashboardRunInput {
   id: number; name: string; ticker: string; status: 'active' | 'paused' | 'closed'
   shares: number; cashCents: number; waiting: number
@@ -20,7 +23,7 @@ export interface DashboardRow {
   cashCents: number; valueCents: number; waiting: number
 }
 export interface DashboardGroup { strategy: DashboardStrategy; totalCents: number; incomplete: boolean; olderClose: boolean; runs: DashboardRow[] }
-export interface Dashboard { today: ISODate; closeDate: ISODate | null; closesBehind: boolean; groups: [DashboardGroup, DashboardGroup] }
+export interface Dashboard { today: ISODate; closeDate: ISODate | null; closesBehind: boolean; groups: [DashboardGroup, DashboardGroup, DashboardGroup] }
 
 export interface DashboardRepos {
   runRepo: Pick<RunRepo, 'list'>
@@ -30,6 +33,10 @@ export interface DashboardRepos {
   vrFillRepo: Pick<VrFillRepo, 'listForRun'>
   vrCashRepo: Pick<VrCashRepo, 'listForRun'>
   vrPendingRepo: Pick<VrPendingRepo, 'countPending'>
+  ibRunRepo: Pick<IbRunRepo, 'list'>
+  ibCycleRepo: Pick<IbCycleRepo, 'listForRun'>
+  ibFillRepo: Pick<IbFillRepo, 'listForRun'>
+  ibCorrectionRepo: Pick<IbCorrectionRepo, 'listForRun'>
   priceHistoryRepo: { listForTicker(ticker: string): Promise<{ tradeDate: string; close: bigint }[]> }
 }
 
@@ -66,28 +73,34 @@ export function expectedCloseDate(today: ISODate, etTime: string): ISODate {
   return dayInfo(today).open && etTime >= EVENING_SETTLED ? today : prevTradingDay(today)
 }
 
-export function buildDashboard(i: { today: ISODate; expectedClose: ISODate; mr: readonly DashboardRunInput[]; vr: readonly DashboardRunInput[] }): Dashboard {
+export function buildDashboard(i: { today: ISODate; expectedClose: ISODate; mr: readonly DashboardRunInput[]; vr: readonly DashboardRunInput[]; ib: readonly DashboardRunInput[] }): Dashboard {
   const mr = rowsOf(i.mr)
   const vr = rowsOf(i.vr)
+  const ib = rowsOf(i.ib)
   let closeDate: ISODate | null = null
-  for (const r of [...mr, ...vr]) if (r.closeDate !== null && (closeDate === null || r.closeDate > closeDate)) closeDate = r.closeDate
+  for (const r of [...mr, ...vr, ...ib]) if (r.closeDate !== null && (closeDate === null || r.closeDate > closeDate)) closeDate = r.closeDate
   const closesBehind = closeDate !== null && closeDate < i.expectedClose
-  return { today: i.today, closeDate, closesBehind, groups: [groupOf('mean-reversion', mr, closeDate), groupOf('value-rebalancing', vr, closeDate)] }
+  return { today: i.today, closeDate, closesBehind, groups: [groupOf('mean-reversion', mr, closeDate), groupOf('value-rebalancing', vr, closeDate), groupOf('infinite-buying', ib, closeDate)] }
 }
 
 export async function loadDashboard(deps: { repos: DashboardRepos; today: ISODate; expectedClose: ISODate }): Promise<Dashboard> {
   const r = deps.repos
-  const [mrRuns, pending, vrRuns] = await Promise.all([r.runRepo.list(), r.pendingRepo.listPending(), r.vrRunRepo.list()])
+  const [mrRuns, pending, vrRuns, ibRuns] = await Promise.all([r.runRepo.list(), r.pendingRepo.listPending(), r.vrRunRepo.list(), r.ibRunRepo.list()])
   const mrLive = mrRuns.filter((x) => x.status !== 'closed')
   const vrLive = vrRuns.filter((x) => x.status !== 'closed')
+  const ibLive = ibRuns.filter((x) => x.status !== 'closed')
   const waitingByRun = new Map<number, number>()
   for (const p of pending) waitingByRun.set(p.runId, (waitingByRun.get(p.runId) ?? 0) + 1)
-  const tickers = [...new Set([...mrLive, ...vrLive].map((x) => x.ticker))]
+  const tickers = [...new Set([...mrLive, ...vrLive, ...ibLive].map((x) => x.ticker))]
 
-  const [closeList, mrStates, vrParts] = await Promise.all([
+  const [closeList, mrStates, vrParts, ibParts] = await Promise.all([
     Promise.all(tickers.map(async (t) => [t, lastCloseOf(await r.priceHistoryRepo.listForTicker(t))] as const)),
     Promise.all(mrLive.map((x) => r.bucketRepo.loadState(x.id))),
     Promise.all(vrLive.map((x) => Promise.all([r.vrFillRepo.listForRun(x.id), r.vrCashRepo.listForRun(x.id), r.vrPendingRepo.countPending(x.id)]))),
+    Promise.all(ibLive.map(async (x) => {
+      const [cycles, fills, corrections] = await Promise.all([r.ibCycleRepo.listForRun(x.id), r.ibFillRepo.listForRun(x.id), r.ibCorrectionRepo.listForRun(x.id)])
+      return { run: x, cycles, fills, corrections, holds: [], closes: [] }
+    })),
   ])
   const closes = new Map(closeList)
 
@@ -104,5 +117,14 @@ export async function loadDashboard(deps: { repos: DashboardRepos; today: ISODat
     const books = vrBooks(fills.map(toEngineFill), moves)
     return { id: x.id, name: x.name, ticker: x.ticker, status: x.status, shares: books.shares, cashCents: books.poolCents, waiting, lastClose: closes.get(x.ticker) ?? null }
   })
-  return buildDashboard({ today: deps.today, expectedClose: deps.expectedClose, mr, vr })
+  const ib = ibLive.map((x, n): DashboardRunInput => {
+    const parts = ibParts[n]!
+    const cycle = parts.cycles.at(-1)
+    const lastClose = closes.get(x.ticker) ?? null
+    if (cycle === undefined) return { id: x.id, name: x.name, ticker: x.ticker, status: x.status, shares: 0, cashCents: 0, waiting: 0, lastClose }
+    const slice = sliceOf(parts, cycle)
+    const books = ibBooks(slice.cycle, slice.fills, slice.corrections)
+    return { id: x.id, name: x.name, ticker: x.ticker, status: x.status, shares: books.shares, cashCents: books.cashCents + cycle.surplusCents, waiting: 0, lastClose }
+  })
+  return buildDashboard({ today: deps.today, expectedClose: deps.expectedClose, mr, vr, ib })
 }

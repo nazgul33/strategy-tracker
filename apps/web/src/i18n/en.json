@@ -68,6 +68,7 @@
   "dash.colWaiting": "Waiting",
   "dash.empty": "No active or paused runs.",
   "dash.reload": "Reload",
+  "dash.strategyIb": "Infinite Buying",
   "dash.strategyMr": "Mean reversion",
   "dash.strategyVr": "Value Rebalancing",
   "dash.title": "Dashboard",
