@@ -103,6 +103,7 @@ describe('IbFillDialog errors', () => {
     ['ib-negative-shares', 'put', 422, 'ib-negative-shares', 'This change would leave the run with fewer than 0 shares. Check the sells that come after it.'],
     ['ib-negative-cash', 'post', 422, 'ib-negative-cash', 'This change would leave the cycle with less than $0 in cash. Check the buys that come after it.'],
     ['ib-cycle-closed', 'put', 422, 'ib-cycle-closed', 'This date belongs to a cycle that has already ended, so it cannot be changed.'],
+    ['ib-fill-after-cycle-end', 'put', 422, 'ib-fill-after-cycle-end', 'This change would end the cycle while a fill dated on or after that day is booked in it. Delete that later fill first, make this change, then add the fill again.'],
   ];
   const routes = { post, put, del };
   for (const [name, route, status, code, text] of SERVER) {

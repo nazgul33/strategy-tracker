@@ -3,7 +3,7 @@ import { prevTradingDay } from '@st/calendar'
 import { withRunLock } from '../run-lock'
 import { isInt32 } from '../vr/runs'
 import { reopenEarlier } from './booking'
-import { beginWrite, checkBooks, endWrite, isIsoDate, landing, MAX_NOTE, NEW_ENTRY_ID, usd } from './entry'
+import { beginWrite, checkBooks, checkCycleEnd, endWrite, isIsoDate, landing, MAX_NOTE, NEW_ENTRY_ID, usd } from './entry'
 import { correctionOf, sliceOf, type IbParts } from './load'
 import { orderDay } from './order-day'
 import type { IbCorrectionRow, IbRunRow, NewIbCorrection } from './repo-types'
@@ -64,7 +64,9 @@ export function addIbCorrection(run: IbRunRow, body: unknown, deps: IbReadDeps):
     if (entry.kind !== 'none') {
       const { cycle, reopen } = landing(parts, effectiveOn, null)
       const slice = sliceOf(parts, cycle)
-      checkBooks(slice, slice.fills, [...slice.corrections, correctionOf({ ...entry, id: NEW_ENTRY_ID, createdAt: '' })])
+      const corrections = [...slice.corrections, correctionOf({ ...entry, id: NEW_ENTRY_ID, createdAt: '' })]
+      checkBooks(slice, slice.fills, corrections)
+      checkCycleEnd(slice, slice.fills, corrections, target)
       if (reopen && !(await reopenEarlier(parts, deps.repos))) throw new DomainError('ib-cycle-closed')
     }
     const id = await deps.repos.ibCorrectionRepo.insert(entry)

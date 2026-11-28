@@ -55,6 +55,7 @@ export type ApiErrorCode =
   | 'ib-nothing-to-send'
   | 'ib-before-start'
   | 'ib-cycle-closed'
+  | 'ib-fill-after-cycle-end'
   | 'ib-negative-shares'
   | 'ib-negative-cash'
   | 'ib-too-large'

@@ -383,6 +383,7 @@
   "ibErr.fill-date-in-future": "The trade date is after today (New York time).",
   "ibErr.ib-before-start": "The date is before this run started.",
   "ibErr.ib-cycle-closed": "This date belongs to a cycle that has already ended, so it cannot be changed.",
+  "ibErr.ib-fill-after-cycle-end": "This change would end the cycle while a fill dated on or after that day is booked in it. Delete that later fill first, make this change, then add the fill again.",
   "ibErr.ib-name-taken": "Another run already uses this name. Choose a different name.",
   "ibErr.ib-negative-cash": "This change would leave the cycle with less than $0 in cash. Check the buys that come after it.",
   "ibErr.ib-negative-shares": "This change would leave the run with fewer than 0 shares. Check the sells that come after it.",

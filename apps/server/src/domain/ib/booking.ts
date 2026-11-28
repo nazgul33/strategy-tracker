@@ -3,7 +3,7 @@ import { centsFromUsd, feeCents } from '@st/core/money'
 import type { IbFill, IbOrderKind } from '@st/strategies/infinite-buying'
 import { withRunLock } from '../run-lock'
 import { isInt32 } from '../vr/runs'
-import { beginWrite, canReopen, checkBooks, endWrite, IbNotFoundError, isIsoDate, landing, NEW_ENTRY_ID, usd } from './entry'
+import { beginWrite, canReopen, checkBooks, checkCycleEnd, endWrite, IbNotFoundError, isIsoDate, landing, NEW_ENTRY_ID, usd } from './entry'
 import { cycleOfFill } from './entry-views'
 import { sliceOf, type IbLoadRepos, type IbParts } from './load'
 import type { IbFillPatch, IbRunRow } from './repo-types'
@@ -63,7 +63,9 @@ export function addIbFill(run: IbRunRow, body: unknown, deps: IbReadDeps): Promi
     const { cycle, reopen } = landing(parts, parsed.filledOn, null)
     const slice = sliceOf(parts, cycle)
     const patch = withFee(parsed, cycle.costPpm)
-    checkBooks(slice, [...slice.fills, engineFill(NEW_ENTRY_ID, patch)], slice.corrections)
+    const fills = [...slice.fills, engineFill(NEW_ENTRY_ID, patch)]
+    checkBooks(slice, fills, slice.corrections)
+    checkCycleEnd(slice, fills, slice.corrections, target)
     if (reopen) await removeLatest(parts, deps)
     const id = await deps.repos.ibFillRepo.insert({ runId: run.id, ...patch, source: 'manual' })
     await endWrite(current, deps, target)
@@ -79,7 +81,9 @@ export function editIbFill(run: IbRunRow, fillId: number, body: unknown, deps: I
     const { cycle, reopen } = landing(parts, parsed.filledOn, cycleOfFill(parts.cycles, fillId))
     const slice = sliceOf(parts, cycle)
     const patch = withFee(parsed, cycle.costPpm)
-    checkBooks(slice, slice.fills.map((f) => (f.id === fillId ? engineFill(fillId, patch) : f)), slice.corrections)
+    const fills = slice.fills.map((f) => (f.id === fillId ? engineFill(fillId, patch) : f))
+    checkBooks(slice, fills, slice.corrections)
+    checkCycleEnd(slice, fills, slice.corrections, target)
     if (reopen) await removeLatest(parts, deps)
     await deps.repos.ibFillRepo.update(run.id, fillId, patch)
     await endWrite(current, deps, target)
@@ -92,7 +96,9 @@ export function deleteIbFill(run: IbRunRow, fillId: number, deps: IbReadDeps): P
     if (!parts.fills.some((f) => f.id === fillId)) throw new IbNotFoundError()
     const { cycle, reopen } = landing(parts, null, cycleOfFill(parts.cycles, fillId))
     const slice = sliceOf(parts, cycle)
-    checkBooks(slice, slice.fills.filter((f) => f.id !== fillId), slice.corrections)
+    const fills = slice.fills.filter((f) => f.id !== fillId)
+    checkBooks(slice, fills, slice.corrections)
+    checkCycleEnd(slice, fills, slice.corrections, target)
     if (reopen) await removeLatest(parts, deps)
     await deps.repos.ibFillRepo.deleteById(run.id, fillId)
     await endWrite(current, deps, target)

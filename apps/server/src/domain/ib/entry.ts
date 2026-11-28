@@ -1,6 +1,6 @@
 import { DomainError, type ISODate } from '@st/core'
 import { parseUsd } from '@st/core/money'
-import { ibBookIssue, ibBooks, type IbCorrection, type IbFill } from '@st/strategies/infinite-buying'
+import { ibBookIssue, ibBooks, ibReplay, type IbCorrection, type IbFill } from '@st/strategies/infinite-buying'
 import { ensureCycle } from './cycles'
 import type { IbReadDeps } from './runs'
 import type { IbParts, IbSlice } from './load'
@@ -71,4 +71,19 @@ export function checkBooks(slice: IbSlice, fills: readonly IbFill[], corrections
     if (e instanceof RangeError) throw new DomainError('ib-too-large')
     throw e
   }
+}
+
+/**
+ * The would-be entries must not end the cycle on a morning M while one of the would-be fills is dated on or after M:
+ * the next cycle would start without that fill. Run after `checkBooks`, before any store is changed.
+ */
+export function checkCycleEnd(slice: IbSlice, fills: readonly IbFill[], corrections: readonly IbCorrection[], target: ISODate): void {
+  let endsOn: ISODate | null = null
+  try {
+    const morning = ibReplay({ cycle: slice.cycle, fills, corrections, holds: slice.holds, closes: slice.closes, target })
+    if (morning.kind === 'cycle-ended') endsOn = morning.date
+  } catch (e) {
+    if (!(e instanceof RangeError)) throw e
+  }
+  if (endsOn !== null && fills.some((f) => f.filledOn >= endsOn!)) throw new DomainError('ib-fill-after-cycle-end')
 }
