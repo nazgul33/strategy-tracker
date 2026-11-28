@@ -89,6 +89,13 @@ export function percentPpm(text: string): number | null {
   return Number(m[1]) * 10_000 + Number((m[2] ?? '').padEnd(4, '0'));
 }
 
+/** The exact percent a settings field holds, up to four decimals: 123_456 → `12.3456`, 150_000 → `15`. */
+export function ppmInputText(ppm: number): string {
+  const frac = String(ppm % 10_000).padStart(4, '0').replace(/0+$/, '');
+  const whole = Math.floor(ppm / 10_000);
+  return frac === '' ? String(whole) : `${whole}.${frac}`;
+}
+
 /** The accepted volatility range and the take-profit follow the ticker: 20 for SOXL, 15 otherwise. */
 export function defaultPercentText(ticker: string): string {
   return ticker.trim().toUpperCase() === 'SOXL' ? '20' : '15';

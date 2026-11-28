@@ -9,6 +9,7 @@ import {
   orderTypeText,
   parseIbSettingsText,
   percentPpm,
+  ppmInputText,
   ppmPercent,
   refSourceText,
   remarkText,
@@ -67,6 +68,22 @@ describe('percentPpm', () => {
 
   it('is the inverse of ppmPercent for values with at most two decimals', () => {
     for (const ppm of [150_000, 186_700, 700, 125_000, 0]) expect(percentPpm(ppmPercent(ppm))).toBe(ppm);
+  });
+});
+
+describe('ppmInputText', () => {
+  it('writes ppm as the exact percent a settings field holds, up to four decimals', () => {
+    expect(ppmInputText(150_000)).toBe('15');
+    expect(ppmInputText(123_456)).toBe('12.3456');
+    expect(ppmInputText(186_700)).toBe('18.67');
+    expect(ppmInputText(100)).toBe('0.01');
+    expect(ppmInputText(1)).toBe('0.0001');
+    expect(ppmInputText(0)).toBe('0');
+    expect(ppmInputText(5_000_000)).toBe('500');
+  });
+
+  it('is the inverse of percentPpm', () => {
+    for (const ppm of [150_000, 123_456, 1, 999_999, 0, 5_000_000]) expect(percentPpm(ppmInputText(ppm))).toBe(ppm);
   });
 });
 

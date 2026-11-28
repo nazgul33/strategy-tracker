@@ -11,6 +11,7 @@ import type {
   IbRunDto,
   IbRunSummaryDto,
   IbSettingsDto,
+  IbSplitHoldDto,
 } from '../api.ib.types';
 import type { Route } from './fetchStub';
 
@@ -153,6 +154,29 @@ export function ibDetail(over: Partial<IbRunDetailDto> & { id?: number; name?: s
 export function ibPlan(over: Partial<IbPlanDto> = {}): IbPlanDto {
   return { ...IB_PLAN, ...over };
 }
+
+/** The run detail with run fields changed (status, hold reason) and, optionally, other detail fields. */
+export function ibRunDetail(run: Partial<IbRunDto>, over: Partial<IbRunDetailDto> = {}): IbRunDetailDto {
+  return { ...IB_DETAIL, ...over, run: { ...IB_RUN, ...run } };
+}
+
+/** A split suspected: the close halved from 60.00 to 30.00 between two mornings, so a 2-for-1 split is suggested. */
+export const IB_SPLIT_HOLD: IbSplitHoldDto = {
+  prevDate: '2026-12-04',
+  prevClose: '600000',
+  lastDate: '2026-12-07',
+  lastClose: '300000',
+  suggested: { ratioNum: 2, ratioDen: 1 },
+};
+
+/** The paused run waiting for an answer: no orders, nothing explained. */
+export const IB_HELD_DETAIL: IbRunDetailDto = ibRunDetail(
+  { status: 'paused', holdReason: 'split-suspected' },
+  {
+    splitHold: IB_SPLIT_HOLD,
+    plan: ibPlan({ blocked: 'paused', kind: 'held', orders: [], explain: [], starPrice: null, starPpm: null, ref: null, warnings: [] }),
+  },
+);
 
 const { orders: _orders, explain: _explain, ...PLAN_STATE } = IB_PLAN;
 
