@@ -3,6 +3,7 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type { IbOrderDto, IbPlanDto, IbRunDetailDto } from '../../api.ib.types';
+import { lookup } from '../../i18n/catalog';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
 import { holdNext } from '../../testing/holdFetch';
@@ -153,7 +154,7 @@ describe('IbOrdersPanel', () => {
   it.each([
     ['paused', 'This run is paused, so no orders are placed.'],
     ['no-close', 'No closing price is stored for the last trading day, so the orders cannot be computed yet.'],
-    ['no-funds', 'This cycle has ended, so there are no orders until the next cycle starts.'],
+    ['no-funds', 'This cycle has ended and the cash left (with the surplus) is too little to start a new cycle, so no orders are placed.'],
   ] as const)('a plan blocked as %s shows its sentence instead of the table and no buttons', async (blocked, sentence) => {
     await render(withPlan(ibPlan({ blocked, orders: [], explain: [], lastClose: null, ref: null, provisional: true })));
     expect(byId('ibBlocked')!.textContent).toBe(sentence);
@@ -161,6 +162,15 @@ describe('IbOrdersPanel', () => {
     expect(findButton('Resend to Telegram')).toBeUndefined();
     expect(findButton('Save to log')).toBeUndefined();
     expect(byId('ibExplain')).toBeNull();
+  });
+
+  it('says for no-funds that no new cycle can be started, not that one is coming', async () => {
+    await render(withPlan(ibPlan({ blocked: 'no-funds', orders: [], explain: [], lastClose: null, ref: null })));
+    const shown = byId('ibBlocked')!.textContent!;
+    expect(shown).toBe(lookup('en', 'ib.blocked.noFunds'));
+    expect(shown).toContain('too little to start a new cycle');
+    expect(shown).not.toContain('until the next cycle starts');
+    expect(lookup('ko', 'ib.blocked.noFunds')).toContain('새 사이클을 시작하기에 부족');
   });
 
   it('Resend posts send:true and shows the note', async () => {
