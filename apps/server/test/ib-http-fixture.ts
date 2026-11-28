@@ -1,0 +1,33 @@
+import { expect } from 'bun:test'
+import { createApp } from '../src/http/app'
+import { todayEt } from '../src/wire/deps'
+import { makeFakes, makeDeps, loginAs, json } from './http-fakes'
+
+/** The clock stands still at `nowIso`, so no result depends on the real time. */
+export async function ibSetup(nowIso: string) {
+  const f = makeFakes()
+  const app = createApp({ ...makeDeps(f), now: () => new Date(nowIso), today: () => todayEt(new Date(nowIso)) })
+  const auth = await loginAs(app)
+  const req = async (method: string, path: string, body?: unknown) => {
+    const res = await app.request(path, { method, headers: { ...json, ...auth }, body: body === undefined ? undefined : JSON.stringify(body) })
+    return { status: res.status, body: res.status === 204 ? null : await res.json() }
+  }
+  return { f, app, auth, req }
+}
+export type IbSetup = Awaited<ReturnType<typeof ibSetup>>
+
+export async function newIbRun(s: IbSetup, body: Record<string, unknown> = {}): Promise<number> {
+  const res = await s.req('POST', '/api/ib/runs', { name: 'ib', ticker: 'TQQQ', poolCents: 200_000, ...body })
+  expect(res.status).toBe(201)
+  return res.body.id as number
+}
+
+export const seedIbFill = (s: IbSetup, runId: number, side: 'buy' | 'sell', shares: number, price: bigint, filledOn: string, fee = 0) =>
+  s.f.repos.ibFillRepo.insert({ runId, side, shares, price, fee, filledOn, source: 'manual', orderKind: null })
+
+export const seedClose = (s: IbSetup, ticker: string, tradeDate: string, close: bigint) => s.f.repos.priceHistoryRepo.upsertMany([{ ticker, tradeDate, close }])
+
+/** Moves cycle 1 back so a test can seed history before the day the run was created. */
+export function startCycleOn(s: IbSetup, runId: number, date: string): void {
+  s.f.ib.cycles.find((c) => c.runId === runId && c.seq === 1)!.startDate = date
+}
