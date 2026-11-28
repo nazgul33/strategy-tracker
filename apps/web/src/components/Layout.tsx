@@ -8,6 +8,7 @@ const NAV = [
   { href: '#/dashboard', key: 'navDashboard', page: 'dashboard' },
   { href: '#/runs', key: 'navRuns', page: 'runs' },
   { href: '#/vr', key: 'navVr', page: 'vr' },
+  { href: '#/ib', key: 'navIb', page: 'ib' },
   { href: '#/pending', key: 'navPending', page: 'pending' },
   { href: '#/vision-review', key: 'navVisionReview', page: 'visionReview' },
   { href: '#/sim', key: 'navSim', page: 'sim' },

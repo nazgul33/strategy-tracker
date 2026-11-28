@@ -1,0 +1,212 @@
+// Wire shapes of the IB routes (apps/server/src/domain/ib/{view,day-log,log-check,entry-views}.ts).
+// Cents are integers, prices are myriadth strings, T is the engine's 3-decimal text.
+import type { RunStatus } from './api.types';
+
+export type IbSplits = 20 | 30 | 40;
+export type IbTakeProfitType = 'normal' | 'loc';
+export type IbDayKind = 'first-buy' | 'first-half' | 'second-half' | 'reverse' | 'held' | 'cycle-ended';
+export type IbMode = 'normal' | 'reverse';
+export type IbOrderKind = 'main' | 'average' | 'ladder' | 'quarter' | 'take-profit' | 'reverse-sell' | 'reverse-buy';
+export type IbOrderType = 'loc' | 'moc' | 'limit';
+export type IbRemark = 'above-range' | 'below-range' | 'forced-minimum' | 'big-number';
+export type IbWarning = 'forced-minimum' | 'no-cash' | 'ref-fallback' | 'missing-close' | 'short-closes';
+export type IbRefSource = 'premarket' | 'last-close' | 'provisional-close';
+export type IbExplainCode =
+  | 'mode' | 'reverse-entered' | 'reverse-exit-test' | 'returned' | 't' | 'half' | 'cash' | 'buy-amount' | 'star' | 'star-reverse' | 'ref'
+  | 'row-main' | 'row-average' | 'ladder' | 'big-number' | 'quarter' | 'take-profit' | 'reverse-sell' | 'warning';
+export type IbLogKind = 'morning' | 'resend' | 'provisional' | 'skipped' | 'paused';
+export type IbBlocked = 'paused' | 'no-close' | 'no-funds';
+export type IbSide = 'buy' | 'sell';
+
+export interface IbSettingsDto {
+  splits: IbSplits;
+  poolCents: number;
+  volatilityPpm: number;
+  takeProfitPpm: number;
+  takeProfitType: IbTakeProfitType;
+  acceptancePpm: number;
+  firstBigPpm: number;
+  midBigPpm: number;
+  ladderCoverPpm: number;
+  ladderMaxRows: number;
+  compounding: boolean;
+}
+
+export interface IbRunDto {
+  id: number;
+  name: string;
+  ticker: string;
+  status: RunStatus;
+  costPpm: number;
+  createdAt: string;
+  holdReason: 'split-suspected' | null;
+  settings: IbSettingsDto;
+}
+
+export type IbRunSummaryDto = IbRunDto & {
+  cycleSeq: number;
+  kind: IbDayKind;
+  reverseDay: number;
+  t: string;
+  shares: number;
+  cashCents: number;
+  surplusCents: number;
+  valueCents: number | null;
+};
+
+export interface IbCycleDto {
+  id: number;
+  seq: number;
+  startDate: string;
+  endDate: string | null;
+  poolCents: number;
+  surplusCents: number;
+  splits: IbSplits;
+  volatilityPpm: number;
+  costPpm: number;
+  feesCents: number;
+  realizedCents: number;
+  ended: boolean;
+}
+
+export interface IbBooksDto {
+  shares: number;
+  avg: string | null;
+  cashCents: number;
+  surplusCents: number;
+  evalCents: number | null;
+  valueCents: number | null;
+  runFeesCents: number;
+}
+
+export interface IbOrderDto {
+  side: IbSide;
+  type: IbOrderType;
+  kind: IbOrderKind;
+  /** null for a market-on-close order. */
+  price: string | null;
+  shares: number;
+  remarks: IbRemark[];
+}
+
+export interface IbExplainStep {
+  code: IbExplainCode;
+  params: Record<string, string | number>;
+}
+
+export interface IbPlanDto {
+  date: string;
+  provisional: boolean;
+  blocked: IbBlocked | null;
+  kind: IbDayKind;
+  mode: IbMode;
+  reverseDay: number;
+  reverseEnteredOn: string | null;
+  reverseReason: 't' | 'cash' | null;
+  returned: boolean;
+  t: string;
+  shares: number;
+  avg: string | null;
+  cashCents: number;
+  unitCents: number;
+  buyAmountCents: number;
+  starPrice: string | null;
+  starPpm: number | null;
+  ref: { price: string; source: IbRefSource } | null;
+  lastClose: string | null;
+  prevCloses: string[];
+  orders: IbOrderDto[];
+  warnings: IbWarning[];
+  explain: IbExplainStep[];
+}
+
+export interface IbSplitHoldDto {
+  prevDate: string | null;
+  prevClose: string | null;
+  lastDate: string | null;
+  lastClose: string | null;
+  suggested: { ratioNum: number; ratioDen: number } | null;
+}
+
+export interface IbRunDetailDto {
+  run: IbRunDto;
+  today: string;
+  lastClose: { date: string; close: string } | null;
+  cycle: IbCycleDto;
+  books: IbBooksDto;
+  plan: IbPlanDto;
+  splitHold: IbSplitHoldDto | null;
+}
+
+/** The plan as it was logged: without its orders and explanation, plus the cycle it belongs to. */
+export type IbLogStateDto = Omit<IbPlanDto, 'orders' | 'explain'> & { cycleSeq: number };
+
+export interface IbLogDto {
+  id: number;
+  tradeDate: string;
+  kind: IbLogKind;
+  createdAt: string;
+  engineVersion: number;
+  state: IbLogStateDto;
+  orders: IbOrderDto[];
+  explain: IbExplainStep[];
+}
+
+export interface IbLogFieldDiffDto {
+  field: string;
+  logged: string;
+  now: string;
+}
+
+export interface IbLogCheckDto {
+  same: boolean;
+  fields: IbLogFieldDiffDto[];
+  ordersChanged: boolean;
+  now: IbPlanDto;
+}
+
+export interface IbFillDto {
+  id: number;
+  side: IbSide;
+  shares: number;
+  price: string;
+  fee: number;
+  filledOn: string;
+  source: 'manual' | 'capture';
+  orderKind: string | null;
+  createdAt: string;
+  cycleSeq: number;
+}
+
+export interface IbCorrectionDto {
+  id: number;
+  kind: 'split' | 'manual' | 'none' | 'cash';
+  effectiveOn: string;
+  ratioNum: number | null;
+  ratioDen: number | null;
+  shares: number | null;
+  avgPrice: string | null;
+  amountCents: number | null;
+  note: string | null;
+  createdAt: string;
+  cycleSeq: number;
+}
+
+export type IbCreateInput = { name: string; ticker: string; poolCents: number } & Partial<IbSettingsDto> & { costPpm?: number };
+
+/** Prices and fees are USD strings ("71.80"); a blank or missing fee is left to the server (the cycle's cost rate). */
+export interface IbFillInput {
+  side: IbSide;
+  shares: number;
+  price: string;
+  fee?: string;
+  filledOn: string;
+  orderKind?: string;
+}
+
+/** The four bodies of POST /corrections. A "none" answer to a split hold may leave its date out. */
+export type IbCorrectionInput =
+  | { kind: 'split'; effectiveOn: string; ratioNum: number; ratioDen: number; note?: string }
+  | { kind: 'manual'; effectiveOn: string; shares: number; avgPrice: string; note?: string }
+  | { kind: 'cash'; effectiveOn: string; amountCents: number; note?: string }
+  | { kind: 'none'; effectiveOn?: string; note?: string };

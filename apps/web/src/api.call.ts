@@ -49,6 +49,19 @@ export type ApiErrorCode =
   | 'invalid-amount'
   | 'invalid-note'
   | 'cash-date-in-future'
+  // IB routes (/api/ib)
+  | 'ib-name-taken'
+  | 'ib-split-hold'
+  | 'ib-nothing-to-send'
+  | 'ib-before-start'
+  | 'ib-cycle-closed'
+  | 'ib-negative-shares'
+  | 'ib-negative-cash'
+  | 'ib-too-large'
+  | 'ib-no-split-hold'
+  | 'correction-date-in-future'
+  | 'invalid-ratio'
+  | 'invalid-order-kind'
   | `http-${number}`;
 
 export class ApiError extends Error {

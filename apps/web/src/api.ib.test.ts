@@ -1,0 +1,205 @@
+import { describe, expect, test } from 'bun:test';
+
+import { ApiError, NetworkError } from './api';
+import type { Http } from './api';
+import { createIbApi, type IbApi } from './api.ib';
+import type { IbCorrectionInput, IbSettingsDto } from './api.ib.types';
+
+function recorder(status = 200, body: unknown = { id: 4 }) {
+  const calls: { url: string; init?: RequestInit }[] = [];
+  const http: Http = async (url, init) => {
+    calls.push({ url, init });
+    return status === 204 ? new Response(null, { status }) : Response.json(body, { status });
+  };
+  return { calls, api: createIbApi(http, { getToken: () => 't' }) };
+}
+
+const SETTINGS: IbSettingsDto = {
+  splits: 40,
+  poolCents: 1_000_000,
+  volatilityPpm: 150_000,
+  takeProfitPpm: 150_000,
+  takeProfitType: 'normal',
+  acceptancePpm: 300_000,
+  firstBigPpm: 100_000,
+  midBigPpm: 150_000,
+  ladderCoverPpm: 300_000,
+  ladderMaxRows: 30,
+  compounding: false,
+};
+const FILL = { side: 'buy', shares: 3, price: '71.80', fee: '0.50', filledOn: '2026-12-08', orderKind: 'main' } as const;
+const FILL_BODY = { side: 'buy', shares: 3, price: '71.80', fee: '0.50', filledOn: '2026-12-08', orderKind: 'main' };
+const SPLIT: IbCorrectionInput = { kind: 'split', effectiveOn: '2026-12-08', ratioNum: 1, ratioDen: 10, note: 'reverse split' };
+const FULL_CREATE = { name: 'R', ticker: 'SOXL', ...SETTINGS, costPpm: 700 };
+
+type Row = [label: string, call: (api: IbApi) => Promise<unknown>, method: string | undefined, url: string, body?: unknown];
+
+const ROWS: Row[] = [
+  ['listRuns', (a) => a.listRuns(), undefined, '/api/ib/runs'],
+  ['createRun', (a) => a.createRun({ name: 'R', ticker: 'soxl', poolCents: 1000 }), 'POST', '/api/ib/runs', { name: 'R', ticker: 'SOXL', poolCents: 1000 }],
+  ['getRun', (a) => a.getRun(5), undefined, '/api/ib/runs/5'],
+  ['setStatus', (a) => a.setStatus(5, 'paused'), 'PATCH', '/api/ib/runs/5', { status: 'paused' }],
+  ['saveSettings', (a) => a.saveSettings(5, { ...SETTINGS, costPpm: 700 }), 'POST', '/api/ib/runs/5/settings', { ...SETTINGS, costPpm: 700 }],
+  ['listCycles', (a) => a.listCycles(5), undefined, '/api/ib/runs/5/cycles'],
+  ['listFills', (a) => a.listFills(5), undefined, '/api/ib/runs/5/fills'],
+  ['addFill', (a) => a.addFill(5, FILL), 'POST', '/api/ib/runs/5/fills', FILL_BODY],
+  ['updateFill', (a) => a.updateFill(5, 12, FILL), 'PUT', '/api/ib/runs/5/fills/12', FILL_BODY],
+  ['deleteFill', (a) => a.deleteFill(5, 12), 'DELETE', '/api/ib/runs/5/fills/12', {}],
+  ['listCorrections', (a) => a.listCorrections(5), undefined, '/api/ib/runs/5/corrections'],
+  ['addCorrection', (a) => a.addCorrection(5, SPLIT), 'POST', '/api/ib/runs/5/corrections', SPLIT],
+  ['listLog', (a) => a.listLog(5), undefined, '/api/ib/runs/5/log'],
+  ['checkLog', (a) => a.checkLog(5, 21), undefined, '/api/ib/runs/5/log/21/check'],
+  ['resend', (a) => a.resend(5, true), 'POST', '/api/ib/runs/5/resend', { send: true }],
+];
+
+describe('IbApi verbs, URLs and bodies', () => {
+  for (const [label, call, method, url, body] of ROWS) {
+    test(label, async () => {
+      const { calls, api } = recorder();
+      await call(api);
+      expect(calls).toHaveLength(1);
+      expect(calls[0]!.url).toBe(url);
+      expect(calls[0]!.init?.method).toBe(method);
+      if (body === undefined) expect(calls[0]!.init?.body).toBeUndefined();
+      else expect(JSON.parse(String(calls[0]!.init?.body))).toEqual(body);
+    });
+  }
+
+  test('sends the bearer token', async () => {
+    const { calls, api } = recorder();
+    await api.listRuns();
+    expect(new Headers(calls[0]!.init?.headers).get('authorization')).toBe('Bearer t');
+  });
+
+  test('GETs resolve to the parsed body', async () => {
+    const { api } = recorder(200, [{ id: 5 }]);
+    await expect(api.listRuns()).resolves.toEqual([{ id: 5 }] as never);
+  });
+});
+
+describe('IbApi log', () => {
+  test('listLog sends before and limit when given', async () => {
+    const { calls, api } = recorder(200, { entries: [], nextBefore: null });
+    await api.listLog(3, 40, 20);
+    expect(calls[0]!.url).toBe('/api/ib/runs/3/log?before=40&limit=20');
+  });
+
+  test('listLog without arguments requests no query', async () => {
+    const { calls, api } = recorder(200, { entries: [], nextBefore: null });
+    await api.listLog(3);
+    expect(calls[0]!.url).toBe('/api/ib/runs/3/log');
+  });
+
+  test('listLog sends only the argument that is given', async () => {
+    const { calls, api } = recorder(200, { entries: [], nextBefore: null });
+    await api.listLog(3, undefined, 20);
+    await api.listLog(3, 40);
+    expect(calls.map((c) => c.url)).toEqual(['/api/ib/runs/3/log?limit=20', '/api/ib/runs/3/log?before=40']);
+  });
+
+  test('listLog resolves to the page', async () => {
+    const page = { entries: [{ id: 9 }], nextBefore: 9 };
+    const { api } = recorder(200, page);
+    await expect(api.listLog(3)).resolves.toEqual(page as never);
+  });
+
+  test('resend posts { send: false } to save without sending, and resolves to the result', async () => {
+    const { calls, api } = recorder(200, { logId: 8, sent: false });
+    await expect(api.resend(3, false)).resolves.toEqual({ logId: 8, sent: false });
+    expect(JSON.parse(String(calls[0]!.init?.body))).toEqual({ send: false });
+  });
+});
+
+describe('IbApi void methods', () => {
+  test.each([
+    ['setStatus', (a: IbApi) => a.setStatus(5, 'closed')],
+    ['saveSettings', (a: IbApi) => a.saveSettings(5, { ...SETTINGS, costPpm: 700 })],
+    ['updateFill', (a: IbApi) => a.updateFill(5, 12, FILL)],
+    ['deleteFill', (a: IbApi) => a.deleteFill(5, 12)],
+  ])('%s resolves to undefined on a 204', async (_label, call) => {
+    const { api } = recorder(204);
+    await expect(call(api)).resolves.toBeUndefined();
+  });
+
+  test('setStatus resolves to undefined even when the server answers {ok:true}', async () => {
+    const { api } = recorder(200, { ok: true });
+    await expect(api.setStatus(5, 'paused')).resolves.toBeUndefined();
+  });
+});
+
+describe('IbApi createRun', () => {
+  test('trims the name and upper-cases the ticker', async () => {
+    const { calls, api } = recorder();
+    await api.createRun({ name: ' My run ', ticker: ' soxl ', poolCents: 1000 });
+    expect(JSON.parse(String(calls[0]!.init?.body))).toEqual({ name: 'My run', ticker: 'SOXL', poolCents: 1000 });
+  });
+
+  test('a full input sends every key', async () => {
+    const { calls, api } = recorder();
+    await api.createRun(FULL_CREATE);
+    expect(JSON.parse(String(calls[0]!.init?.body))).toEqual(FULL_CREATE);
+  });
+
+  test('false and 0 are still sent', async () => {
+    const { calls, api } = recorder();
+    await api.createRun({ name: 'R', ticker: 'T', poolCents: 1000, compounding: false, firstBigPpm: 0, ladderMaxRows: 0 });
+    expect(JSON.parse(String(calls[0]!.init?.body))).toEqual({
+      name: 'R',
+      ticker: 'T',
+      poolCents: 1000,
+      compounding: false,
+      firstBigPpm: 0,
+      ladderMaxRows: 0,
+    });
+  });
+
+  test('resolves to the new id', async () => {
+    const { api } = recorder(201, { id: 9 });
+    await expect(api.createRun({ name: 'R', ticker: 'T', poolCents: 1000 })).resolves.toEqual({ id: 9 });
+  });
+});
+
+describe('IbApi fill bodies', () => {
+  test('omit the fee when undefined or blank, and the order kind when missing', async () => {
+    const { calls, api } = recorder();
+    const base = { side: 'sell', shares: 2, price: '71.81', filledOn: '2026-12-08' } as const;
+    await api.addFill(5, { ...base, fee: '' });
+    await api.addFill(5, base);
+    await api.addFill(5, { ...base, fee: '0.10' });
+    const bodies = calls.map((c) => JSON.parse(String(c.init?.body)) as Record<string, unknown>);
+    expect(bodies[0]).toEqual(base);
+    expect(bodies[1]).toEqual(base);
+    expect(bodies[2]).toEqual({ ...base, fee: '0.10' });
+  });
+});
+
+describe('IbApi corrections', () => {
+  test.each<IbCorrectionInput>([
+    { kind: 'split', effectiveOn: '2026-12-08', ratioNum: 1, ratioDen: 10 },
+    { kind: 'manual', effectiveOn: '2026-12-08', shares: 10, avgPrice: '60.86', note: 'broker' },
+    { kind: 'cash', effectiveOn: '2026-12-08', amountCents: -2500 },
+    { kind: 'none' },
+  ])('sends the %o body as given', async (input) => {
+    const { calls, api } = recorder(201, { id: 3 });
+    await expect(api.addCorrection(5, input)).resolves.toEqual({ id: 3 });
+    expect(JSON.parse(String(calls[0]!.init?.body))).toEqual(input);
+  });
+});
+
+describe('IbApi failures', () => {
+  test('a 409 ib-name-taken becomes an ApiError with its code', async () => {
+    const { api } = recorder(409, { error: 'ib-name-taken' });
+    await expect(api.createRun({ name: 'R', ticker: 'T', poolCents: 1000 })).rejects.toMatchObject({ status: 409, code: 'ib-name-taken' });
+    await expect(api.createRun({ name: 'R', ticker: 'T', poolCents: 1000 })).rejects.toBeInstanceOf(ApiError);
+  });
+
+  test('a 409 ib-nothing-to-send on resend keeps its code', async () => {
+    const { api } = recorder(409, { error: 'ib-nothing-to-send' });
+    await expect(api.resend(5, true)).rejects.toMatchObject({ status: 409, code: 'ib-nothing-to-send' });
+  });
+
+  test('a fetch that throws becomes a NetworkError', async () => {
+    const api = createIbApi(() => Promise.reject(new TypeError('Failed to fetch')), { getToken: () => null });
+    await expect(api.listRuns()).rejects.toBeInstanceOf(NetworkError);
+  });
+});

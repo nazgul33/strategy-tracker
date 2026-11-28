@@ -1,0 +1,119 @@
+// Typed client for the IB routes under /api/ib (apps/server/src/http/routes/ib*.ts). Same wire rules as api.ts.
+import { getToken } from './api';
+import { call, type Http } from './api.call';
+import type { RunStatus } from './api.types';
+import type {
+  IbCorrectionDto,
+  IbCorrectionInput,
+  IbCreateInput,
+  IbCycleDto,
+  IbFillDto,
+  IbFillInput,
+  IbLogCheckDto,
+  IbLogDto,
+  IbRunDetailDto,
+  IbRunSummaryDto,
+  IbSettingsDto,
+} from './api.ib.types';
+
+export type * from './api.ib.types';
+
+export interface IbApi {
+  listRuns(): Promise<IbRunSummaryDto[]>;
+  createRun(input: IbCreateInput): Promise<{ id: number }>;
+  getRun(id: number): Promise<IbRunDetailDto>;
+  setStatus(id: number, status: RunStatus): Promise<void>;
+  saveSettings(id: number, s: IbSettingsDto & { costPpm: number }): Promise<void>;
+  listCycles(id: number): Promise<IbCycleDto[]>;
+  listFills(id: number): Promise<IbFillDto[]>;
+  addFill(id: number, f: IbFillInput): Promise<{ id: number }>;
+  updateFill(id: number, fillId: number, f: IbFillInput): Promise<void>;
+  deleteFill(id: number, fillId: number): Promise<void>;
+  listCorrections(id: number): Promise<IbCorrectionDto[]>;
+  addCorrection(id: number, c: IbCorrectionInput): Promise<{ id: number }>;
+  listLog(id: number, before?: number, limit?: number): Promise<{ entries: IbLogDto[]; nextBefore: number | null }>;
+  checkLog(id: number, logId: number): Promise<IbLogCheckDto>;
+  resend(id: number, send: boolean): Promise<{ logId: number; sent: boolean }>;
+}
+
+const SETTING_KEYS = [
+  'splits',
+  'poolCents',
+  'volatilityPpm',
+  'takeProfitPpm',
+  'takeProfitType',
+  'acceptancePpm',
+  'firstBigPpm',
+  'midBigPpm',
+  'ladderCoverPpm',
+  'ladderMaxRows',
+  'compounding',
+  'costPpm',
+] as const;
+
+function createBody(input: IbCreateInput): Record<string, unknown> {
+  const body: Record<string, unknown> = {
+    name: input.name.trim(),
+    ticker: input.ticker.trim().toUpperCase(),
+    poolCents: input.poolCents,
+  };
+  for (const key of SETTING_KEYS) if (input[key] !== undefined) body[key] = input[key];
+  return body;
+}
+
+function settingsBody(s: IbSettingsDto & { costPpm: number }): Record<string, unknown> {
+  return Object.fromEntries(SETTING_KEYS.map((key) => [key, s[key]]));
+}
+
+function fillBody(f: IbFillInput): Record<string, unknown> {
+  const body: Record<string, unknown> = { side: f.side, shares: f.shares, price: f.price, filledOn: f.filledOn };
+  if (f.fee !== undefined && f.fee !== '') body.fee = f.fee;
+  if (f.orderKind !== undefined) body.orderKind = f.orderKind;
+  return body;
+}
+
+function logQuery(before?: number, limit?: number): string {
+  const query = new URLSearchParams();
+  if (before !== undefined) query.set('before', String(before));
+  if (limit !== undefined) query.set('limit', String(limit));
+  const text = query.toString();
+  return text === '' ? '' : `?${text}`;
+}
+
+export function createIbApi(http: Http, opts: { getToken: () => string | null } = { getToken }): IbApi {
+  const headers = (extra: Record<string, string> = {}): Record<string, string> => {
+    const out: Record<string, string> = { ...extra };
+    const token = opts.getToken();
+    if (token) out.Authorization = `Bearer ${token}`;
+    return out;
+  };
+  const get = <T>(url: string): Promise<T> => call<T>(http, url, { headers: headers() });
+  const send = <T>(method: string, url: string, body?: unknown): Promise<T> =>
+    call<T>(http, url, {
+      method,
+      headers: headers({ 'content-type': 'application/json' }),
+      body: JSON.stringify(body ?? {}),
+    });
+  const base = (id: number) => `/api/ib/runs/${id}`;
+
+  return {
+    listRuns: () => get<IbRunSummaryDto[]>('/api/ib/runs'),
+    createRun: (input) => send<{ id: number }>('POST', '/api/ib/runs', createBody(input)),
+    getRun: (id) => get<IbRunDetailDto>(base(id)),
+    setStatus: (id, status) => send<unknown>('PATCH', base(id), { status }).then(() => undefined),
+    saveSettings: (id, s) => send<unknown>('POST', `${base(id)}/settings`, settingsBody(s)).then(() => undefined),
+    listCycles: (id) => get<IbCycleDto[]>(`${base(id)}/cycles`),
+    listFills: (id) => get<IbFillDto[]>(`${base(id)}/fills`),
+    addFill: (id, f) => send<{ id: number }>('POST', `${base(id)}/fills`, fillBody(f)),
+    updateFill: (id, fillId, f) => send<unknown>('PUT', `${base(id)}/fills/${fillId}`, fillBody(f)).then(() => undefined),
+    deleteFill: (id, fillId) => send<unknown>('DELETE', `${base(id)}/fills/${fillId}`).then(() => undefined),
+    listCorrections: (id) => get<IbCorrectionDto[]>(`${base(id)}/corrections`),
+    addCorrection: (id, c) => send<{ id: number }>('POST', `${base(id)}/corrections`, c),
+    listLog: (id, before, limit) =>
+      get<{ entries: IbLogDto[]; nextBefore: number | null }>(`${base(id)}/log${logQuery(before, limit)}`),
+    checkLog: (id, logId) => get<IbLogCheckDto>(`${base(id)}/log/${logId}/check`),
+    resend: (id, sendNow) => send<{ logId: number; sent: boolean }>('POST', `${base(id)}/resend`, { send: sendNow }),
+  };
+}
+
+export const ibApi = createIbApi((url, init) => fetch(url, init));

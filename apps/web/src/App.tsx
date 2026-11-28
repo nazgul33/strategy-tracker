@@ -1,4 +1,4 @@
-// Tiny hash router: #/dashboard (also the empty hash), #/runs, #/runs/:id, #/vr, #/vr/:id[?tab=pending], #/pending, #/vision-review, #/sim, #/sim/:id,
+// Tiny hash router: #/dashboard (also the empty hash), #/runs, #/runs/:id, #/vr, #/vr/:id[?tab=pending], #/ib, #/ib/:id, #/pending, #/vision-review, #/sim, #/sim/:id,
 // #/settings, #/login. Auth = a token in sessionStorage; without one every
 // page (except login) redirects to #/login.
 import { useEffect } from 'react';
@@ -13,6 +13,8 @@ import { RunsListPage } from './pages/RunsList';
 import { RunDetailPage } from './pages/RunDetail';
 import { VrRunsPage } from './pages/VrRuns';
 import { VrRunPage } from './pages/VrRun';
+import { IbRunsPage } from './pages/IbRuns';
+import { IbRunPage } from './pages/IbRun';
 import { PendingPage } from './pages/Pending';
 import { VisionReviewPage } from './pages/VisionReview';
 import { SimPage } from './pages/Sim';
@@ -44,6 +46,10 @@ function pageFor(route: Route) {
         node: <VrRunPage key={`${route.id}:${route.tab ?? ''}`} id={route.id} initialTab={route.tab} />,
         nav: 'vr' as const,
       };
+    case 'ibRuns':
+      return { node: <IbRunsPage />, nav: 'ib' as const };
+    case 'ibRun':
+      return { node: <IbRunPage key={route.id} id={route.id} />, nav: 'ib' as const };
     case 'pending':
       return { node: <PendingPage />, nav: 'pending' as const };
     case 'visionReview':
