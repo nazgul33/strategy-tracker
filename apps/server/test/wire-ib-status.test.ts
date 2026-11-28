@@ -1,0 +1,155 @@
+import { describe, expect, test } from 'bun:test'
+import { defaultIbSettings } from '@st/strategies/infinite-buying'
+import { DEFAULT_VR_SETTINGS } from '@st/strategies/value-rebalancing'
+import { activeRun, makeCapture } from './wire-capture-fakes'
+
+type Harness = ReturnType<typeof makeCapture>
+
+// A run that holds 10 shares bought at $10.00 on 2026-11-03; today is 2026-11-10.
+async function seedIb(h: Harness, name = 'I', ticker = 'TQQQ'): Promise<number> {
+  const runId = await h.repos.ibRunRepo.create({ ...defaultIbSettings(ticker, 200_000), ticker, name, costPpm: 0, startDate: '2026-11-02' })
+  await h.repos.ibFillRepo.insert({ runId, side: 'buy', shares: 10, price: 100_000n, fee: 0, filledOn: '2026-11-03', source: 'manual', orderKind: null })
+  return runId
+}
+
+const logRow = (h: Harness, runId: number, kind: 'morning' | 'resend' | 'provisional', state: object, orders: object[], tradeDate = '2026-11-10') =>
+  h.repos.ibDayLogRepo.insert({ runId, tradeDate, kind, stateJson: JSON.stringify(state), ordersJson: JSON.stringify(orders), explainJson: '[]', engineVersion: 1 })
+
+const buy = { side: 'buy', type: 'loc', kind: 'main', price: '111100', shares: 3, remarks: [] }
+const sellMarket = { side: 'sell', type: 'moc', kind: 'quarter', price: null, shares: 2, remarks: [] }
+
+const IB_NO_LOG = 'IB run #200001 TQQQ\nShares: 10  Cash: $1900.00\nNo orders were logged today.'
+const IB_TODAY = 'IB run #200001 TQQQ\nShares: 10  Cash: $1900.00\nToday: second half  T: 5.000'
+
+async function seedVr(h: Harness): Promise<void> {
+  const runId = await h.repos.vrRunRepo.create({
+    ...DEFAULT_VR_SETTINGS, ticker: 'TQQQ', name: 'Q', costPpm: 0, initialVCents: 935000, openingCashCents: 965000, openedOn: '2026-10-30',
+  })
+  await h.repos.vrFillRepo.insert({ runId, side: 'buy', shares: 177, price: 500_000n, fee: 0, filledOn: '2026-10-30', source: 'manual' })
+}
+
+describe('IB blocks in /status', () => {
+  test('after the MR and VR blocks, which are unchanged', async () => {
+    const plain = makeCapture({ runs: [activeRun(1, 'NVDA')] })
+    await seedVr(plain)
+    await plain.handlers.onStatus('777')
+    const h = makeCapture({ runs: [activeRun(1, 'NVDA')] })
+    await seedVr(h)
+    const id = await seedIb(h)
+    await logRow(h, id, 'morning', { kind: 'second-half', reverseDay: 0, t: '5.000' }, [buy])
+    await h.handlers.onStatus('777')
+    expect(h.sent).toHaveLength(1)
+    expect(h.sent[0]!.text).toBe(plain.sent[0]!.text + '\n\n' + IB_TODAY)
+  })
+
+  test('with only an IB run it is the IB block, not the no-runs text', async () => {
+    const h = makeCapture({ runs: [] })
+    await seedIb(h)
+    await h.handlers.onStatus('777')
+    expect(h.sent[0]!.text).toBe(IB_NO_LOG)
+  })
+
+  test('the newest morning or resend row of today decides the day; other kinds and other days do not', async () => {
+    const h = makeCapture({ runs: [] })
+    const id = await seedIb(h)
+    await logRow(h, id, 'morning', { kind: 'first-half', reverseDay: 0, t: '4.000' }, [])
+    await logRow(h, id, 'resend', { kind: 'reverse', reverseDay: 3, t: '7.500' }, [])
+    await logRow(h, id, 'provisional', { kind: 'first-buy', reverseDay: 0, t: '0.000' }, [])
+    await logRow(h, id, 'morning', { kind: 'first-buy', reverseDay: 0, t: '0.000' }, [], '2026-11-09')
+    await h.handlers.onStatus('777')
+    expect(h.sent[0]!.text).toBe('IB run #200001 TQQQ\nShares: 10  Cash: $1900.00\nToday: reverse day 3  T: 7.500')
+  })
+
+  test('the books are those of the current cycle', async () => {
+    const h = makeCapture({ runs: [] })
+    const id = await seedIb(h)
+    await h.repos.ibFillRepo.insert({ runId: id, side: 'sell', shares: 10, price: 110_000n, fee: 0, filledOn: '2026-11-04', source: 'manual', orderKind: null })
+    await h.repos.ibCycleRepo.open({
+      runId: id, seq: 2, startDate: '2026-11-05', poolCents: 200_000, surplusCents: 1000, splits: 40, volatilityPpm: 150_000, costPpm: 0, openFillId: 2,
+    })
+    await h.repos.ibFillRepo.insert({ runId: id, side: 'buy', shares: 4, price: 100_000n, fee: 0, filledOn: '2026-11-06', source: 'manual', orderKind: null })
+    await h.handlers.onStatus('777')
+    expect(h.sent[0]!.text).toBe('IB run #200001 TQQQ\nShares: 4  Cash: $1960.00\nNo orders were logged today.')
+  })
+
+  test('a paused run is left out; runs come in ascending id', async () => {
+    const h = makeCapture({ runs: [] })
+    const a = await seedIb(h, 'A', 'TQQQ')
+    const b = await seedIb(h, 'B', 'SOXL')
+    await h.repos.ibRunRepo.updateStatus(a, 'paused', null)
+    await h.handlers.onStatus('777')
+    expect(h.sent[0]!.text).toBe(`IB run #${b} SOXL\nShares: 10  Cash: $1900.00\nNo orders were logged today.`)
+  })
+
+  test('Korean', async () => {
+    const h = makeCapture({ runs: [], lang: 'ko' })
+    const id = await seedIb(h)
+    await logRow(h, id, 'morning', { kind: 'second-half', reverseDay: 0, t: '5.000' }, [buy])
+    await h.handlers.onStatus('777')
+    expect(h.sent[0]!.text).toBe('IB 런 #200001 TQQQ\n보유: 10주  현금: $1900.00\n오늘: 후반전  T: 5.000')
+  })
+})
+
+describe('IB blocks in /orders', () => {
+  test('the logged orders after the MR orders', async () => {
+    const h = makeCapture({ runs: [activeRun(1, 'NVDA')] })
+    const id = await seedIb(h)
+    await logRow(h, id, 'morning', { kind: 'second-half', reverseDay: 0, t: '5.000' }, [buy, sellMarket])
+    h.repos.orderRepo.listForDate = async () => [{
+      id: 1, runId: 1, bucketIdx: 0, kind: 'buy_loc', limitPrice: 1_700_000n, shares: 10, tradeDate: '2026-11-10',
+      status: 'open', skipReason: null, cancelReason: null, reportedAt: null,
+    }]
+    await h.handlers.onOrders('777')
+    expect(h.sent[0]!.text).toBe(
+      'Run #1 NVDA\n#1 buy_loc 10 sh @ $170.00\n\n'
+      + 'IB run #200001 TQQQ\nOrders for 2026-11-10:\nBuy 3 sh @ $11.11 (LOC, main row)\nSell 2 sh at market on close (MOC, quarter sell)',
+    )
+  })
+
+  test('with only an IB run it is the IB block', async () => {
+    const h = makeCapture({ runs: [] })
+    const id = await seedIb(h)
+    await logRow(h, id, 'morning', { kind: 'second-half' }, [buy])
+    await h.handlers.onOrders('777')
+    expect(h.sent[0]!.text).toBe('IB run #200001 TQQQ\nOrders for 2026-11-10:\nBuy 3 sh @ $11.11 (LOC, main row)')
+  })
+
+  test('a resend row logged later replaces the morning row', async () => {
+    const h = makeCapture({ runs: [] })
+    const id = await seedIb(h)
+    await logRow(h, id, 'morning', { kind: 'second-half' }, [buy])
+    await logRow(h, id, 'resend', { kind: 'second-half' }, [sellMarket])
+    await h.handlers.onOrders('777')
+    expect(h.sent[0]!.text).toBe('IB run #200001 TQQQ\nOrders for 2026-11-10:\nSell 2 sh at market on close (MOC, quarter sell)')
+  })
+
+  test('a run without a row today, with a row of another kind or with no orders adds nothing', async () => {
+    const h = makeCapture({ runs: [] })
+    const a = await seedIb(h, 'A', 'TQQQ')
+    const b = await seedIb(h, 'B', 'SOXL')
+    const c = await seedIb(h, 'C', 'AAPL')
+    await seedIb(h, 'D', 'MSFT')
+    await logRow(h, a, 'morning', { kind: 'second-half' }, [buy], '2026-11-09')
+    await logRow(h, b, 'provisional', { kind: 'second-half' }, [buy])
+    await logRow(h, c, 'morning', { kind: 'second-half' }, [])
+    await h.handlers.onOrders('777')
+    expect(h.sent[0]!.text).toBe('No orders due on 2026-11-10.')
+  })
+
+  test('a paused run is left out', async () => {
+    const h = makeCapture({ runs: [] })
+    const id = await seedIb(h)
+    await logRow(h, id, 'morning', { kind: 'second-half' }, [buy])
+    await h.repos.ibRunRepo.updateStatus(id, 'paused', null)
+    await h.handlers.onOrders('777')
+    expect(h.sent[0]!.text).toBe('No orders due on 2026-11-10.')
+  })
+
+  test('Korean', async () => {
+    const h = makeCapture({ runs: [], lang: 'ko' })
+    const id = await seedIb(h)
+    await logRow(h, id, 'morning', { kind: 'second-half' }, [buy])
+    await h.handlers.onOrders('777')
+    expect(h.sent[0]!.text).toBe('IB 런 #200001 TQQQ\n2026-11-10 주문:\n매수 3주 @ $11.11 (LOC, 메인 행)')
+  })
+})

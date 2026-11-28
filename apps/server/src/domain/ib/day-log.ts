@@ -1,12 +1,25 @@
-import { IB_ENGINE_VERSION, type IbOrder } from '@st/strategies/infinite-buying'
+import { IB_ENGINE_VERSION, type IbExplainStep, type IbOrder } from '@st/strategies/infinite-buying'
 import type { IbOrdersView } from '@st/telegram/ib'
-import type { IbCycleRow, IbLogKind, IbRunRow, NewIbDayLog } from './repo-types'
+import type { IbCycleRow, IbDayLogRow, IbLogKind, IbRunRow, NewIbDayLog } from './repo-types'
 import type { IbPlanView } from './view'
 
 export interface IbOrderDto { side: 'buy' | 'sell'; type: 'loc' | 'moc' | 'limit'; kind: string; price: string | null; shares: number; remarks: string[] }
+export type IbPlanDto = Omit<IbPlanView, 'avg' | 'starPrice' | 'ref' | 'lastClose' | 'prevCloses' | 'orders'> & {
+  avg: string | null; starPrice: string | null; ref: { price: string; source: string } | null; lastClose: string | null; prevCloses: string[]; orders: IbOrderDto[]
+}
+export interface IbLogDto {
+  id: number; tradeDate: string; kind: IbLogKind; createdAt: string; engineVersion: number; state: object; orders: IbOrderDto[]; explain: IbExplainStep[]
+}
 
 // Prices are bigints; the wire form writes them as decimal strings.
-const wire = (x: unknown): string => JSON.stringify(x, (_k, v) => (typeof v === 'bigint' ? v.toString() : v))
+export const wire = (x: unknown): string => JSON.stringify(x, (_k, v) => (typeof v === 'bigint' ? v.toString() : v))
+
+export const planDto = (plan: IbPlanView): IbPlanDto => JSON.parse(wire(plan))
+
+export const logDto = (r: IbDayLogRow): IbLogDto => ({
+  id: r.id, tradeDate: r.tradeDate, kind: r.kind, createdAt: r.createdAt, engineVersion: r.engineVersion,
+  state: JSON.parse(r.stateJson), orders: JSON.parse(r.ordersJson), explain: JSON.parse(r.explainJson),
+})
 
 export const orderDto = (o: IbOrder): IbOrderDto =>
   ({ side: o.side, type: o.type, kind: o.kind, price: o.price === null ? null : o.price.toString(), shares: o.shares, remarks: [...o.remarks] })

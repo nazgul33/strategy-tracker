@@ -1,0 +1,44 @@
+import { ibReplay } from '@st/strategies/infinite-buying'
+import { orderDto, planDto, wire, type IbPlanDto } from './day-log'
+import { sliceOf, type IbParts } from './load'
+import type { IbDayLogRow, IbRefPriceRow } from './repo-types'
+import { planView, type IbPlanView } from './view'
+
+export interface IbLogFieldDiff { field: string; logged: string; now: string }
+export interface IbLogCheck { same: boolean; fields: IbLogFieldDiff[]; ordersChanged: boolean; now: IbPlanView }
+export interface IbLogCheckDto { same: boolean; fields: IbLogFieldDiff[]; ordersChanged: boolean; now: IbPlanDto }
+
+export const checkDto = (c: IbLogCheck): IbLogCheckDto => ({ ...c, now: planDto(c.now) })
+
+const FIELDS = ['kind', 'mode', 'reverseDay', 't', 'shares', 'avg', 'cashCents', 'starPrice', 'ref.price', 'lastClose'] as const
+
+// Both sides are in wire form: numbers and decimal strings alike read as text, and a missing value as an empty string.
+function text(state: unknown, path: string): string {
+  let v: any = state
+  for (const k of path.split('.')) v = v?.[k]
+  return v === null || v === undefined ? '' : String(v)
+}
+
+// The price the log row was sent with, when it came from the store; a provisional one was only the last close of that day.
+function loggedRef(state: any, ticker: string, tradeDate: string): IbRefPriceRow | null {
+  const { price, source } = state?.ref ?? {}
+  if ((source !== 'premarket' && source !== 'last-close') || typeof price !== 'string' || !/^\d+$/.test(price)) return null
+  return { ticker, tradeDate, price: BigInt(price), source }
+}
+
+/**
+ * Replays the day of a log row in the cycle that holds it, with the fills, corrections, holds and closes stored now, and compares the result with
+ * the row. The run is taken as active: whether the day was held comes from the holds, not from the status the run has today. Reads only.
+ */
+export function checkLog(row: IbDayLogRow, parts: IbParts, storedRef: IbRefPriceRow | null): IbLogCheck {
+  const cycle = [...parts.cycles].reverse().find((c) => c.startDate <= row.tradeDate) ?? parts.cycles[0]
+  if (!cycle) throw new Error(`ib run ${parts.run.id} has no cycle`)
+  const logged = JSON.parse(row.stateJson)
+  const morning = ibReplay({ ...sliceOf(parts, cycle), target: row.tradeDate })
+  const ref = storedRef ?? loggedRef(logged, parts.run.ticker, row.tradeDate)
+  const now = planView({ run: { ...parts.run, status: 'active' }, cycle, morning, storedRef: ref })
+  const nowState = planDto(now)
+  const fields = FIELDS.map((field) => ({ field, logged: text(logged, field), now: text(nowState, field) })).filter((f) => f.logged !== f.now)
+  const ordersChanged = JSON.stringify(JSON.parse(row.ordersJson)) !== wire(now.orders.map(orderDto))
+  return { same: fields.length === 0 && !ordersChanged, fields, ordersChanged, now }
+}

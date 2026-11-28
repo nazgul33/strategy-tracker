@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import { jsonBig, type HttpDeps } from '../app'
 import { ibEntriesRouter, ibRunParam } from './ib-entries'
+import { ibLogRouter } from './ib-log'
 import { RUN_STATUSES_SERVER } from './runs'
 import { IbNameTakenError } from '../../domain/ib/repo-types'
 import { loadIbParts } from '../../domain/ib/load'
@@ -62,5 +63,6 @@ export function ibRouter(deps: HttpDeps): Hono {
     return c.json(jsonBig(cycleViews(await loadIbParts(run, deps.repos)).reverse()))
   })
   r.route('/', ibEntriesRouter(deps))
+  r.route('/', ibLogRouter(deps))
   return r
 }

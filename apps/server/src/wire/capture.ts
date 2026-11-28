@@ -18,6 +18,7 @@ import { pendingMessage } from './capture-pending-message';
 import { makeCaptureRouting } from './capture-route';
 import type { BadExtractEvent, CaptureEvent, CaptureRouteDeps } from './capture-route';
 import { sendBlocks } from './send-blocks';
+import { ibOrdersBlocks, ibStatusBlocks } from './ib-status';
 import { vrCaptureMessage } from './vr-capture-message';
 import { vrOrdersBlocks, vrStatusBlocks } from './vr-status';
 
@@ -219,6 +220,7 @@ export function makeCaptureHandlers(deps: CaptureDeps) {
       blocks.push(lines.join('\n'));
     }
     blocks.push(...(await vrStatusBlocks(deps.repos, lang)));
+    blocks.push(...(await ibStatusBlocks(deps.repos, lang, deps.today())));
     if (blocks.length === 0) {
       await deps.send(chatId, t('no-runs', lang));
       return;
@@ -254,6 +256,7 @@ export function makeCaptureHandlers(deps: CaptureDeps) {
       }
     }
     blocks.push(...(await vrOrdersBlocks(deps.repos, lang)));
+    blocks.push(...(await ibOrdersBlocks(deps.repos, lang, date)));
     if (blocks.length === 0) {
       await deps.send(chatId, t('no-orders', lang, { date }));
       return;
