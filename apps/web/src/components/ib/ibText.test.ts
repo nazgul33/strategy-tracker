@@ -30,6 +30,16 @@ describe('ppmPercent', () => {
     expect(ppmPercent(1_000_000)).toBe('100');
   });
 
+  it('writes a negative ppm with the sign in front and the magnitude rounded half up', () => {
+    expect(ppmPercent(-186_667)).toBe('-18.67');
+    expect(ppmPercent(-96_075)).toBe('-9.61');
+    expect(ppmPercent(-150_000)).toBe('-15');
+    expect(ppmPercent(-125_000)).toBe('-12.5');
+    expect(ppmPercent(-50)).toBe('-0.01');
+    expect(ppmPercent(-49)).toBe('0');
+    expect(ppmPercent(-0)).toBe('0');
+  });
+
   it('rounds half up on the third decimal', () => {
     expect(ppmPercent(186_650)).toBe('18.67');
     expect(ppmPercent(186_649)).toBe('18.66');

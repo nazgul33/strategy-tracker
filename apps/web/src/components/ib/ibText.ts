@@ -75,10 +75,11 @@ export const refSourceText = (t: Translate, source: IbRefSource): string => t(RE
 
 /** Display text for a ppm percent, rounded half up to two decimals: 150_000 → `15`, 186_667 → `18.67`. Integer maths only. */
 export function ppmPercent(ppm: number): string {
-  const hundredths = Math.floor((ppm + 50) / 100);
+  const hundredths = Math.floor((Math.abs(ppm) + 50) / 100);
   const whole = Math.floor(hundredths / 100);
   const frac = String(hundredths % 100).padStart(2, '0').replace(/0+$/, '');
-  return frac === '' ? String(whole) : `${whole}.${frac}`;
+  const text = frac === '' ? String(whole) : `${whole}.${frac}`;
+  return ppm < 0 && text !== '0' ? `-${text}` : text;
 }
 
 /** Percent text with at most four decimals → integer ppm (`18.67` → 186_700); null when malformed. The caller checks the range. */
