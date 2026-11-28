@@ -142,9 +142,11 @@ Replay rules (my calls, consistent with §11):
 - **Settings and history** (my call). Split count `N`, accepted volatility range `c` and the pool
   are frozen in the cycle row when the cycle starts, because they decide past mode changes;
   changing them in the settings applies from the next cycle. Take-profit %, take-profit order
-  type, acceptance range, big numbers, ladder settings and the fee rate only shape orders, not
+  type, acceptance range, big numbers and ladder settings only shape orders, not
   the mode, so a change applies from the next morning's orders (and to today's orders shown on
-  the page at once). Fees already booked on fills never change.
+  the page at once). **The fee rate is kept per cycle** (owner's decision): each cycle row
+  carries its own rate; changing it in the settings changes the current cycle and the rate new
+  cycles start with, never an earlier cycle. Fees already booked on fills never change.
 - **Splits and stored closes** (my call). For days before a split correction's date, the replay
   divides the stored closes of that ticker by the split ratio on the fly. `price_history` is
   shared with MR and VR and is never rewritten.
@@ -233,8 +235,9 @@ My call:
 
 ### Fees
 
-- Per fill, like VR: `ib_fills.fee` (integer cents), filled in from the run's `cost_ppm` when
-  left empty. Sizing uses `Bn = B / (1 + f)` with `f = cost_ppm / 1e6` (§11.4–§11.7).
+- Per fill, like VR: `ib_fills.fee` (integer cents), filled in from the fee rate of the fill's
+  cycle (`ib_cycles.cost_ppm`) when left empty. Sizing uses `Bn = B / (1 + f)` with
+  `f = cost_ppm / 1e6` of the cycle (§11.4–§11.7).
 - Total fees per cycle and per run are shown on the run page.
 
 ### Rounding
@@ -261,7 +264,7 @@ one plain `drizzle-kit generate` migration `0019_ib_tables.sql`):
 | Table | Columns |
 | --- | --- |
 | `ib_runs` | `run_id` (PK, FK `strategy_runs`), `splits` (20/30/40), `pool_cents`, `volatility_ppm` (accepted volatility range `c`), `take_profit_ppm`, `take_profit_type` (`normal`/`loc`), `acceptance_ppm` (default 300000), `first_big_ppm` (default 100000), `mid_big_ppm` (default 150000), `ladder_cover_ppm` (default 300000), `ladder_max_rows` (default 30), `compounding` (bool), `hold_reason` (null / `split-suspected`) |
-| `ib_cycles` | `id`, `run_id`, `seq` (unique with run), `start_date`, `pool_cents`, `surplus_cents`, `splits`, `volatility_ppm`, `open_fill_id` |
+| `ib_cycles` | `id`, `run_id`, `seq` (unique with run), `start_date`, `pool_cents`, `surplus_cents`, `splits`, `volatility_ppm`, `cost_ppm`, `open_fill_id` |
 | `ib_holds` | `id`, `run_id`, `from_date`, `to_date` (null while the hold lasts), `reason` (`owner`/`split-suspected`/`no-data`) |
 | `ib_fills` | `id`, `run_id`, `side`, `shares`, `price` (myriadths), `fee` (cents), `filled_on`, `source` (`manual`; `capture` reserved for piece 2), `order_kind` (nullable: which order row it filled, for display) |
 | `ib_corrections` | `id`, `run_id`, `kind` (`split`/`manual`/`none`/`cash`), `effective_on`, `ratio_num`, `ratio_den`, `shares`, `avg_price`, `amount_cents` (signed, `cash` only), `note` |
