@@ -52,7 +52,7 @@ describe('the IB 04:30 job: a new run', () => {
     expect({ logs: f.ib.logs.length, sent: sent.length, notes: f.notifications.length, pre: preCalls.length, fetched: fetched.length, holds: f.ib.holds.length }).toEqual(before)
   })
 
-  test.each([['null', null], ['a throw', 'throw'], ['no fetch wired', 'absent']] as const)('pre-market price: %s → the last close, said so, with the warning', async (_n, premarket) => {
+  test.each([['null', null], ['a throw', 'throw'], ['no fetch wired', 'absent'], ['zero', 0n], ['negative', -5n]] as const)('pre-market price: %s → the last close, said so, with the warning', async (_n, premarket) => {
     const { f, deps, sent } = await ibDaySetup({}, { premarket })
     const restore = silence()
     try {

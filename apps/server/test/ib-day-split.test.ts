@@ -68,12 +68,28 @@ describe('the IB 04:30 job: the split check', () => {
     expect((await f.repos.ibRunRepo.get(runId))).toMatchObject({ status: 'active', holdReason: null })
   })
 
-  test('two trading days without a close, an older one stored and the fetch failing: paused the same way, no bars named', async () => {
+  test('two trading days without a close, an older one stored and the fetch failing: an earlier pass fails and writes nothing', async () => {
     const restore = silence()
     try {
       const { f, deps, sent, fetched, runId } = await ibDaySetup({}, { close: 'throw' })
       await seedCloses(f, 'TQQQ', [['2026-12-03', 100_000n]])
-      expect(await runIbMorning(deps, { last: false })).toEqual({ sent: 0, paused: 1, skipped: 0, failed: 0 })
+      expect(await runIbMorning(deps, { last: false })).toEqual({ sent: 0, paused: 0, skipped: 0, failed: 1 })
+      expect(fetched).toEqual(['TQQQ'])
+      expect((await f.repos.ibRunRepo.get(runId))).toMatchObject({ status: 'active', holdReason: null })
+      expect(f.ib.holds).toEqual([])
+      expect(f.ib.logs).toEqual([])
+      expect(sent).toEqual([])
+    } finally {
+      restore()
+    }
+  })
+
+  test('two trading days without a close, an older one stored and the fetch failing: the last pass pauses the run, no bars named', async () => {
+    const restore = silence()
+    try {
+      const { f, deps, sent, fetched, runId } = await ibDaySetup({}, { close: 'throw' })
+      await seedCloses(f, 'TQQQ', [['2026-12-03', 100_000n]])
+      expect(await runIbMorning(deps, { last: true })).toEqual({ sent: 0, paused: 1, skipped: 0, failed: 0 })
       expect(fetched).toEqual(['TQQQ'])
       expect((await f.repos.ibRunRepo.get(runId))).toMatchObject({ status: 'paused', holdReason: 'split-suspected' })
       expect(f.ib.holds).toHaveLength(1)

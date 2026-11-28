@@ -8,13 +8,14 @@ export const closeOn = (closes: readonly StoredClose[], date: ISODate): bigint |
 
 /**
  * The split check (§11.3): the closes of `prev2` and `prev` fall in a split band, or neither is stored while an older close is.
+ * The second trigger counts only on the last pass (`last`): an earlier pass retries, as the close may still arrive.
  * An answer (a split, manual or no-split correction) dated `prev` or later covers the pair, so one answer is never asked for twice.
  */
-export function splitSuspected(i: { closes: readonly StoredClose[]; corrections: readonly IbCorrectionRow[]; prev: ISODate; prev2: ISODate }): boolean {
+export function splitSuspected(i: { closes: readonly StoredClose[]; corrections: readonly IbCorrectionRow[]; prev: ISODate; prev2: ISODate; last: boolean }): boolean {
   if (i.corrections.some((c) => c.kind !== 'cash' && c.effectiveOn >= i.prev)) return false
   const before = closeOn(i.closes, i.prev2)
   const last = closeOn(i.closes, i.prev)
   if (before !== null && last !== null) return splitBand(before, last) !== null
-  if (before === null && last === null) return i.closes.some((c) => c.tradeDate < i.prev2)
+  if (before === null && last === null) return i.last && i.closes.some((c) => c.tradeDate < i.prev2)
   return false
 }

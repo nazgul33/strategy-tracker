@@ -81,6 +81,16 @@ describe('fetchPreMarketPrice', () => {
     expect(await fetchPreMarketPrice('TQQQ', '2026-11-28', answer(fixture) as any)).toBeNull();
   });
 
+  test('a bar whose close is not above 0 is skipped', async () => {
+    const body = bars([
+      [4, 0, 10],
+      [4, 29, 0],
+      [4, 30, -1],
+    ]);
+    expect(await fetchPreMarketPrice('X', DATE, answer(body) as any)).toBe(100000n);
+    expect(await fetchPreMarketPrice('X', DATE, answer(bars([[4, 30, 0]])) as any)).toBeNull();
+  });
+
   test('bars only from 09:30 are null', async () => {
     const body = bars([
       [9, 30, 50],

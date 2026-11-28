@@ -159,7 +159,7 @@ describe('IbRunPage', () => {
     expect(byId('ibHoldBanner')).not.toBeNull();
     expect(findButton('Resume')).toBeUndefined();
     expect(findButton('Close')).toBeDefined();
-    expect(byId('ibBlocked')!.textContent).toBe('This run is paused, so no orders are placed.');
+    expect(byId('ibBlocked')!.textContent).toBe('No orders for this day: the run is paused or closed.');
     expect(container.querySelector('table')).toBeNull();
   });
 
@@ -186,7 +186,7 @@ describe('IbRunPage', () => {
       plan: ibPlan({ blocked: 'paused', kind: 'held', orders: [], explain: [], starPrice: null, starPpm: null, ref: null }),
     };
     await render();
-    expect(byId('ibBlocked')!.textContent).toBe('This run is paused, so no orders are placed.');
+    expect(byId('ibBlocked')!.textContent).toBe('No orders for this day: the run is paused or closed.');
     expect(findButton('Resend to Telegram')).toBeUndefined();
     expect(findButton('Resume')).toBeDefined();
     expect(stat('Mode')).toBe('Paused');
@@ -195,7 +195,7 @@ describe('IbRunPage', () => {
   it('a provisional plan shows the label and both buttons', async () => {
     detail = { ...IB_DETAIL, plan: ibPlan({ provisional: true, ref: { price: '600000', source: 'provisional-close' } }) };
     await render();
-    expect(byId('ibProvisional')!.textContent).toBe('Provisional; final at 04:30 with the pre-market price.');
+    expect(byId('ibProvisional')!.textContent).toBe('Provisional: no pre-market price is stored for this day, so the last close stands in. The 04:30 job makes the orders final.');
     expect(findButton('Resend to Telegram')).toBeDefined();
     expect(findButton('Save to log')).toBeDefined();
     expect(valueEl('Reference price').nextElementSibling!.textContent).toBe('last close (provisional)');

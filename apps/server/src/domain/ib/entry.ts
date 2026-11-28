@@ -40,10 +40,10 @@ export async function endWrite(run: IbRunRow, deps: IbReadDeps, target: ISODate)
   await ensureCycle(run, deps.repos, target)
 }
 
-/** Plan call 11: the latest cycle can be removed when it holds nothing and an earlier cycle exists. */
+/** Plan call 11: the latest cycle can be removed when it holds nothing and an earlier cycle exists. A "no split" answer is a marker, not content. */
 export function canReopen(parts: IbParts): boolean {
   const latest = parts.cycles.at(-1)
-  return parts.cycles.length > 1 && latest !== undefined && parts.fills.every((f) => f.id <= latest.openFillId) && parts.corrections.every((c) => c.effectiveOn < latest.startDate)
+  return parts.cycles.length > 1 && latest !== undefined && parts.fills.every((f) => f.id <= latest.openFillId) && parts.corrections.every((c) => c.kind === 'none' || c.effectiveOn < latest.startDate)
 }
 
 /**

@@ -144,7 +144,7 @@ export async function fetchLastClose(
   return { date: epochToEtDate(ts[lastIdx]), close: toMyriadths(closes[lastIdx]) };
 }
 
-// The close of the last bar with a close from 04:00 through 04:30 New York on `date`; null on any failure.
+// The close of the last bar with a close above 0 from 04:00 through 04:30 New York on `date`; null on any failure.
 export async function fetchPreMarketPrice(
   ticker: string,
   date: ISODate,
@@ -166,7 +166,8 @@ export async function fetchPreMarketPrice(
       if (epochToEtDate(t) !== date) continue;
       const minutes = epochToEtMinutes(t);
       if (minutes < 4 * 60 || minutes > 4 * 60 + 30) continue;
-      price = toMyriadths(c);
+      const candidate = toMyriadths(c);
+      if (candidate > 0n) price = candidate;
     }
     return price;
   } catch {

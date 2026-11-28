@@ -79,7 +79,7 @@ describe('IbExplain', () => {
     await render(IB_EXPLAIN);
     expect(lines()).toEqual([
       'Mode: First half.',
-      'T = shares 8 × average price $60.86 ÷ unit $500.00 = 1.000.',
+      'T = shares 8 × average price $60.86 ÷ unit $500.00 = 1.000 (at most the number of splits).',
       'Half: T 1.000 against half the splits (10) puts this day in the first half.',
       'Cash $5,131.20; unit $500.00; surplus set aside $0.00.',
       'Buy amount = one unit (pool ÷ splits) = $500.00; divided by (1 + fee rate 0.000%) the orders are sized on $500.00.',
@@ -132,7 +132,7 @@ describe('IbExplain', () => {
     expect(main).toContain('five-day star price − $0.01');
     expect(big).toBe('Big number: the 3 rows above $41.40 were merged into the main row, now 17 shares at $41.40.');
     expect(tp).toContain('order type: Limit on close (LOC)');
-    expect(reverseSell).toBe('Reverse sell: 9 shares = 190 held ÷ 20, at least 1; order type: Market on close (MOC); price: market on close.');
+    expect(reverseSell).toBe('Reverse sell: 9 shares = 190 held ÷ 20 (half the splits), at least 1; order type: Market on close (MOC); price: market on close.');
     expect(warning).toBe('Warning: There is not enough cash for one share, so no buy orders are placed today.');
   });
 

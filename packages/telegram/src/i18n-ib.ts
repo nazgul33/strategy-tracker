@@ -22,7 +22,7 @@ export const IB_CATALOG: Record<string, MsgEntry> = {
   'ib-ref-provisional-close': { en: 'Reference price: {price} (the last close, provisional)', ko: '기준가: {price} (최근 종가, 임시)' },
   'ib-books': { en: 'Cash: {cash}  Shares: {shares}  Average price: {avg}', ko: '현금: {cash}  보유: {shares}주  평단가: {avg}' },
   'ib-books-flat': { en: 'Cash: {cash}  No shares held', ko: '현금: {cash}  보유 주식 없음' },
-  'ib-provisional': { en: 'Provisional: final at 04:30 with the pre-market price.', ko: '임시 주문입니다: 04:30에 프리마켓 가격으로 확정됩니다.' },
+  'ib-provisional': { en: 'Provisional: no pre-market price is stored for this day, so the last close stands in. The 04:30 job makes the orders final.', ko: '임시 주문입니다: 이 날의 프리마켓 가격이 저장되지 않아 직전 종가로 대신했습니다. 04:30 작업이 주문을 확정합니다.' },
   'ib-no-orders': { en: 'No orders today.', ko: '오늘 주문이 없습니다.' },
   'ib-side-buy': { en: 'Buy', ko: '매수' },
   'ib-side-sell': { en: 'Sell', ko: '매도' },

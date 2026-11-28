@@ -30,7 +30,7 @@ export function IbOrderTable({ orders, testId }: { orders: IbOrderDto[]; testId?
         <tr>
           <Th>{t('orderColSide')}</Th>
           <Th>{t('ib.colType')}</Th>
-          <Th className="text-right">{t('ib.colShares')}</Th>
+          <Th className="text-right">{t('ib.colQty')}</Th>
           <Th className="text-right">{t('fillColPrice')}</Th>
           <Th>{t('ib.colKind')}</Th>
           <Th>{t('ib.colRemarks')}</Th>

@@ -129,7 +129,7 @@ describe('IbOrdersPanel', () => {
   it('words the no-cash warning', async () => {
     await render(withPlan(ibPlan({ orders: [], warnings: ['no-cash'] })));
     expect(byId('ibWarnings')!.textContent).toBe('There is not enough cash for one share, so no buy orders are placed today.');
-    expect(byId('ibNoOrders')!.textContent).toBe('No orders today.');
+    expect(byId('ibNoOrders')!.textContent).toBe('No orders for this day.');
   });
 
   it('shows "market on close" in the price cell of a market-on-close order', async () => {
@@ -140,7 +140,7 @@ describe('IbOrdersPanel', () => {
 
   it('labels a provisional plan and offers both buttons', async () => {
     await render(withPlan(ibPlan({ provisional: true })));
-    expect(byId('ibProvisional')!.textContent).toBe('Provisional; final at 04:30 with the pre-market price.');
+    expect(byId('ibProvisional')!.textContent).toBe('Provisional: no pre-market price is stored for this day, so the last close stands in. The 04:30 job makes the orders final.');
     expect(findButton('Resend to Telegram')).toBeDefined();
     expect(findButton('Save to log')).toBeDefined();
   });
@@ -152,7 +152,7 @@ describe('IbOrdersPanel', () => {
   });
 
   it.each([
-    ['paused', 'This run is paused, so no orders are placed.'],
+    ['paused', 'No orders for this day: the run is paused or closed.'],
     ['no-close', 'No closing price is stored for the last trading day, so the orders cannot be computed yet.'],
     ['no-funds', 'This cycle has ended and the cash left (with the surplus) is too little to start a new cycle, so no orders are placed.'],
   ] as const)('a plan blocked as %s shows its sentence instead of the table and no buttons', async (blocked, sentence) => {
@@ -171,6 +171,15 @@ describe('IbOrdersPanel', () => {
     expect(shown).toContain('too little to start a new cycle');
     expect(shown).not.toContain('until the next cycle starts');
     expect(lookup('ko', 'ib.blocked.noFunds')).toContain('새 사이클을 시작하기에 부족');
+  });
+
+  it('words the quantity column of a table apart from the shares held', async () => {
+    expect(lookup('en', 'ib.colQty')).toBe('Shares');
+    expect(lookup('ko', 'ib.colQty')).toBe('수량');
+    expect(lookup('ko', 'ib.colShares')).toBe('보유 수량');
+    await render(IB_DETAIL);
+    const heads = [...container.querySelectorAll('th')].map((th) => th.textContent);
+    expect(heads).toContain(lookup('en', 'ib.colQty'));
   });
 
   it('Resend posts send:true and shows the note', async () => {

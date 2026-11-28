@@ -52,7 +52,7 @@ export function IbFillsPanel({ runId, costPpm, fillDate, onChanged }: IbFillsPan
               <tr>
                 <Th>{t('ib.colDate')}</Th>
                 <Th>{t('fillColSide')}</Th>
-                <Th className="text-right">{t('ib.colShares')}</Th>
+                <Th className="text-right">{t('ib.colQty')}</Th>
                 <Th className="text-right">{t('fillColPrice')}</Th>
                 <Th className="text-right">{t('fillColFee')}</Th>
                 <Th>{t('ib.colKind')}</Th>

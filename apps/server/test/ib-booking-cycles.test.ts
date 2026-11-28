@@ -176,6 +176,17 @@ describe('cycles and fills', () => {
     expect(snapshot(s)).toEqual(before)
   })
 
+  test('a "no split" answer dated inside cycle 2 is not content: a cycle-1 edit still reopens cycle 1', async () => {
+    const { s, id, sell } = await endedRun()
+    s.setNow(WED_AM)
+    await s.req('GET', `/api/ib/runs/${id}`)
+    expect(s.f.ib.cycles).toHaveLength(2)
+    await s.f.repos.ibCorrectionRepo.insert({ runId: id, kind: 'none', effectiveOn: '2026-12-09', ratioNum: null, ratioDen: null, shares: null, avgPrice: null, amountCents: null, note: null })
+    expect(await s.req('PUT', `/api/ib/runs/${id}/fills/${sell}`, fill('sell', 8, '120', '2026-12-08'))).toEqual({ status: 204, body: null })
+    expect(s.f.ib.cycles).toHaveLength(1)
+    expect((await s.req('GET', `/api/ib/runs/${id}`)).body.cycle).toMatchObject({ seq: 1, ended: false })
+  })
+
   test('a fill dated before the start of cycle 1 answers ib-before-start', async () => {
     const { s, id } = await endedRun()
     const before = snapshot(s)
