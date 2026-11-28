@@ -109,11 +109,13 @@ export function setIbStatus(run: IbRunRow, status: RunStatus, deps: IbReadDeps):
   })
 }
 
-/** False when the run does not exist. */
-export function updateIbSettings(runId: number, s: IbSettings, costPpm: number, repos: IbLoadRepos): Promise<boolean> {
+/** False when the run does not exist. An ended cycle is frozen first, so the fee rate lands on the cycle that is current. */
+export function updateIbSettings(runId: number, s: IbSettings, costPpm: number, deps: IbReadDeps): Promise<boolean> {
   return withRunLock(runId, async () => {
-    if (!(await repos.ibRunRepo.get(runId))) return false
-    await repos.ibRunRepo.updateSettings(runId, s, costPpm)
+    const run = await deps.repos.ibRunRepo.get(runId)
+    if (!run) return false
+    await ensureCycle(run, deps.repos, orderDay(deps.now))
+    await deps.repos.ibRunRepo.updateSettings(runId, s, costPpm)
     return true
   })
 }

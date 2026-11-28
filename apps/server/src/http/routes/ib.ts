@@ -52,7 +52,7 @@ export function ibRouter(deps: HttpDeps): Hono {
     const body = await c.req.json().catch(() => ({}))
     try {
       const { settings, costPpm } = parseIbSettings(body, null)
-      if (!(await updateIbSettings(run.id, settings, costPpm!, deps.repos))) return c.json(notFound, 404)
+      if (!(await updateIbSettings(run.id, settings, costPpm!, readDeps()))) return c.json(notFound, 404)
     } catch (e) {
       if (e instanceof IbBadInput) return c.json({ error: e.message }, 400)
       throw e
