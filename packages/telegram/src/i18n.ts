@@ -1,5 +1,7 @@
 export type Lang = 'en' | 'ko'
 
+import { IB_CATALOG } from './i18n-ib'
+
 export interface MsgEntry { en: string; ko: string }
 // Notice codes (from computeOrders + day pipeline) covered here:
 //   no-bucket-available, shares-zero (params.price), sell-capped (params.price), unconfirmed (params.count, params.date).
@@ -207,6 +209,7 @@ export const CATALOG: Record<string, MsgEntry> = {
     en: '{name}  {ticker} — VR: a screenshot question for this ticker is still unanswered on Telegram, so this morning\'s cycle step is held; orders already placed still stand. Answer the question there (it expires 24 hours after it was asked); a later morning run continues once it is answered or has expired.',
     ko: '{name}  {ticker} — VR: 이 종목의 스크린샷 질문에 아직 텔레그램에서 답하지 않아 오늘 아침 사이클 진행을 보류했으며, 이미 낸 주문은 그대로 유효합니다. 텔레그램에서 질문에 답하세요(질문은 24시간 뒤 만료됩니다). 답하거나 만료되면 이후 아침 실행에서 이어서 진행합니다.',
   },
+  ...IB_CATALOG,
 }
 
 export function t(code: string, lang: Lang, params?: Record<string, string | number>): string {

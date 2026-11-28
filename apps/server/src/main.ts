@@ -3,7 +3,7 @@ import { resolve } from 'node:path'
 import { calendarCrossCheck } from '@st/calendar'
 import { createBot } from '@st/telegram'
 import { DEFAULT_MR_PARAMS } from '@st/strategies'
-import { fetchDailyBars, fetchLastClose } from '@st/market-data'
+import { fetchDailyBars, fetchLastClose, fetchPreMarketPrice } from '@st/market-data'
 import { applyMigrations, closeDb, getDb } from './db/client'
 import { getRepos } from './db/repos'
 import { createApp } from './http/app'
@@ -81,6 +81,7 @@ async function main(): Promise<void> {
       await repos.priceHistoryRepo.upsertMany([{ ticker, tradeDate, close }])
     },
     latestStoredCloseDate: async (ticker) => (await repos.priceHistoryRepo.listForTicker(ticker)).at(-1)?.tradeDate ?? null,
+    fetchPreMarketPrice: (ticker, date) => fetchPreMarketPrice(ticker, date),
   }
   const jobs = startJobs(dayDeps, (m) => console.log(`[jobs] ${m}`))
 

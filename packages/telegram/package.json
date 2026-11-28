@@ -12,6 +12,7 @@
     ".": "./src/bot.ts",
     "./digest": "./src/digest.ts",
     "./i18n": "./src/i18n.ts",
+    "./ib": "./src/ib.ts",
     "./vr": "./src/vr.ts"
   }
 }

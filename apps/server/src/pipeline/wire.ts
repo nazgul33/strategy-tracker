@@ -2,6 +2,7 @@ import { Cron } from 'croner'
 import type { DayDeps } from './day'
 import { runEveningCloses } from './evening-closes'
 import { runDecemberNudge, runMorningPipeline, runReminder } from './day'
+import { runIbMorning } from './ib-day'
 
 const sentLine = (what: string, failed: number) =>
   failed === 0 ? `${what} sent` : `${what} sent with ${failed} failure(s)`
@@ -38,6 +39,16 @@ export function startJobs(deps: DayDeps, log?: (msg: string) => void): Cron[] {
     }
   })
   jobs.push(evening)
+
+  const ibMorning = (pattern: string, last: boolean) => new Cron(pattern, { timezone: 'America/New_York' }, async () => {
+    try {
+      const res = await runIbMorning(deps, { last })
+      log?.(typeof res === 'string' ? `ib morning: ${res}` : `ib morning: ${res.sent} sent, ${res.paused} paused, ${res.skipped} skipped, ${res.failed} failed`)
+    } catch (e) {
+      log?.(`ib morning error: ${String(e)}`)
+    }
+  })
+  jobs.push(ibMorning('30 4 * * 1-5', false), ibMorning('0 5,6 * * 1-5', false), ibMorning('0 7 * * 1-5', true))
 
   const nudge = new Cron('0 8 1 12 *', { timezone: 'America/New_York' }, async () => {
     try {
