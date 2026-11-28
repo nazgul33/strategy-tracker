@@ -59,11 +59,14 @@ export function addIbCorrection(run: IbRunRow, body: unknown, deps: IbReadDeps):
     const parsed = parseIbCorrection(body, deps.now.today)
     if (parsed.kind === 'none' && current.holdReason === null) throw new DomainError('ib-no-split-hold')
     const effectiveOn = parsed.effectiveOn ?? falseAlarmDate(parts, deps.now.today)
-    const { cycle, reopen } = landing(parts, effectiveOn, null)
     const entry: NewIbCorrection = { ...parsed, runId: run.id, effectiveOn }
-    const slice = sliceOf(parts, cycle)
-    checkBooks(slice, slice.fills, [...slice.corrections, correctionOf({ ...entry, id: NEW_ENTRY_ID, createdAt: '' })])
-    if (reopen && !(await reopenEarlier(parts, deps.repos))) throw new DomainError('ib-cycle-closed')
+    // A "no split" answer is a marker for the split check, not a books event: its date never refuses it.
+    if (entry.kind !== 'none') {
+      const { cycle, reopen } = landing(parts, effectiveOn, null)
+      const slice = sliceOf(parts, cycle)
+      checkBooks(slice, slice.fills, [...slice.corrections, correctionOf({ ...entry, id: NEW_ENTRY_ID, createdAt: '' })])
+      if (reopen && !(await reopenEarlier(parts, deps.repos))) throw new DomainError('ib-cycle-closed')
+    }
     const id = await deps.repos.ibCorrectionRepo.insert(entry)
     if (entry.kind !== 'cash' && current.holdReason !== null) {
       await deps.repos.ibHoldRepo.closeOpen(run.id, orderDay(deps.now))
