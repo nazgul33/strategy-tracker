@@ -8,6 +8,7 @@
   },
   "exports": {
     ".": "./src/mean-reversion.ts",
-    "./value-rebalancing": "./src/value-rebalancing.ts"
+    "./value-rebalancing": "./src/value-rebalancing.ts",
+    "./infinite-buying": "./src/infinite-buying.ts"
   }
 }
