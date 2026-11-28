@@ -4,6 +4,8 @@ import { fakeCorrectionRepo } from './fake-corrections'
 import { fakeRunRow, rehydrate, serializeState, FAKE_CREATED_AT } from './booking-fakes'
 import { makeChoiceFakes } from './capture-choice-fakes'
 import { makeVrFakes } from './vr-fakes'
+import { makeIbFakes } from './ib-fakes'
+import { normTicker } from '../src/db/repos-bars'
 import type { Expect, IsNever, ArityMismatches } from './type-assert'
 
 export function makeRepos() {
@@ -40,10 +42,18 @@ export function makeRepos() {
   const notificationRepo = {
     async insert(n: NewNotification) { notifications.push({ id: notifications.length + 1, sentAt: FAKE_CREATED_AT, ...n }) },
   }
-  const vrFakes = makeVrFakes({ otherRuns: () => runs })
+  const ibFakes = makeIbFakes({ otherRuns: () => [...runs, ...vrFakes.runs] })
+  const vrFakes = makeVrFakes({ otherRuns: () => [...runs, ...ibFakes.runs] })
   const choiceFakes = makeChoiceFakes()
+  const priceHistory: { ticker: string; tradeDate: string; close: bigint }[] = []
+  const priceHistoryRepo = {
+    async listForTicker(ticker: string, from?: string) {
+      const t = normTicker(ticker)
+      return priceHistory.filter((r) => r.ticker === t && (!from || r.tradeDate >= from)).sort((a, b) => (a.tradeDate < b.tradeDate ? -1 : 1))
+    },
+  }
   const repos = {
-    ...vrFakes.repos, captureChoiceRepo: choiceFakes.captureChoiceRepo, runRepo, bucketRepo, orderRepo, notificationRepo, correctionRepo: fakeCorrectionRepo().repo,
+    ...vrFakes.repos, ...ibFakes.repos, priceHistoryRepo, captureChoiceRepo: choiceFakes.captureChoiceRepo, runRepo, bucketRepo, orderRepo, notificationRepo, correctionRepo: fakeCorrectionRepo().repo,
     fillRepo: { insert: async (_fill) => {}, async listForRun(_runId) { return [] } },
     pendingRepo: { insert: async (_p) => 1, listPending: async () => [], hasLiveForCapture: async (_captureId) => false, hasConfirmedForCapture: async (_captureId) => false, decide: async (_id, _status, _edited) => false },
     captureRepo: { findByHash: async (_runId, _hash) => null, setStatus: async (_id, _status) => {}, insert: async (_c) => ({ inserted: true, id: 1 }) },
@@ -52,7 +62,12 @@ export function makeRepos() {
     ledgerRepo: { insert: async (_l) => {}, listForRun: async (_runId) => [] },
   } satisfies DayRepoSurface
   const { runs: vrRuns, cycles: vrCycles, fills: vrFills, cash: vrCash, pending: vrPending } = vrFakes
-  return { repos, runs, orders, notifications, vr: { runs: vrRuns, cycles: vrCycles, fills: vrFills, cash: vrCash, pending: vrPending } }
+  const { runs: ibRuns, cycles: ibCycles, fills: ibFills, corrections: ibCorrections, holds: ibHolds, refs: ibRefs, logs: ibLogs } = ibFakes
+  return {
+    repos, runs, orders, notifications, priceHistory,
+    vr: { runs: vrRuns, cycles: vrCycles, fills: vrFills, cash: vrCash, pending: vrPending },
+    ib: { runs: ibRuns, cycles: ibCycles, fills: ibFills, corrections: ibCorrections, holds: ibHolds, refs: ibRefs, logs: ibLogs },
+  }
 }
 
 type _day = Expect<IsNever<ArityMismatches<ReturnType<typeof makeRepos>['repos'], DayRepoSurface>>>

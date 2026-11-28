@@ -1,0 +1,71 @@
+import type { ISODate } from '@st/core'
+
+export const INFINITE_BUYING = 'infinite-buying'
+export const IB_ENGINE_VERSION = 1
+
+export type IbSplits = 20 | 30 | 40
+export type IbTakeProfitType = 'normal' | 'loc'
+
+export interface IbShaping {
+  takeProfitPpm: number
+  takeProfitType: IbTakeProfitType
+  acceptancePpm: number
+  firstBigPpm: number
+  midBigPpm: number
+  ladderCoverPpm: number
+  ladderMaxRows: number
+}
+export interface IbSettings extends IbShaping {
+  splits: IbSplits
+  poolCents: number
+  volatilityPpm: number
+  compounding: boolean
+}
+
+export function defaultIbSettings(ticker: string, poolCents: number): IbSettings {
+  const soxl = ticker.trim().toUpperCase() === 'SOXL'
+  return {
+    splits: 40,
+    poolCents,
+    volatilityPpm: soxl ? 200_000 : 150_000,
+    compounding: false,
+    takeProfitPpm: soxl ? 200_000 : 150_000,
+    takeProfitType: 'normal',
+    acceptancePpm: 300_000,
+    firstBigPpm: 100_000,
+    midBigPpm: 150_000,
+    ladderCoverPpm: 300_000,
+    ladderMaxRows: 30,
+  }
+}
+
+export interface IbFrac { num: bigint; den: bigint }
+export interface IbCycleParams { startDate: ISODate; poolCents: number; surplusCents: number; splits: IbSplits; volatilityPpm: number }
+export interface IbFill { id: number; side: 'buy' | 'sell'; shares: number; price: bigint; feeCents: number; filledOn: ISODate }
+export type IbCorrection =
+  | { id: number; kind: 'split'; effectiveOn: ISODate; ratioNum: number; ratioDen: number }
+  | { id: number; kind: 'manual'; effectiveOn: ISODate; shares: number; avgPrice: bigint }
+  | { id: number; kind: 'cash'; effectiveOn: ISODate; amountCents: number }
+  | { id: number; kind: 'none'; effectiveOn: ISODate }
+export interface IbHold { fromDate: ISODate; toDate: ISODate | null }
+export interface IbClose { date: ISODate; close: bigint }
+
+export interface IbBooks { shares: number; avg: bigint; cashCents: number; feesCents: number; realizedCents: number; buys: number; sells: number }
+
+export type IbMode = 'normal' | 'reverse'
+export type IbDayKind = 'first-buy' | 'first-half' | 'second-half' | 'reverse' | 'held' | 'cycle-ended'
+export type IbWarning = 'forced-minimum' | 'no-cash' | 'ref-fallback' | 'missing-close' | 'short-closes'
+export interface IbMorning {
+  date: ISODate
+  kind: IbDayKind
+  books: IbBooks
+  t: IbFrac
+  mode: IbMode
+  reverseDay: number
+  reverseEnteredOn: ISODate | null
+  reverseReason: 't' | 'cash' | null
+  returned: boolean
+  lastClose: bigint | null
+  prevCloses: bigint[]
+  warnings: IbWarning[]
+}

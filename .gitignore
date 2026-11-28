@@ -6,5 +6,6 @@ dist
 build/
 data/
 .superpowers/
+.claude/
 docker-compose.*.yml
 backup/

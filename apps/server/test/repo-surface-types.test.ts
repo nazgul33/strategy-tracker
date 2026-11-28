@@ -10,6 +10,9 @@ import type { makeFakes } from './http-fakes'
 import type { getVrRepos } from '../src/db/repos-vr'
 import type { NewVrCycle, SharedRunRepo, VrRepos } from '../src/domain/vr/repo-types'
 import type { makeVrFakes } from './vr-fakes'
+import type { getIbRepos } from '../src/db/repos-ib'
+import type { IbRepos, NewIbCycle } from '../src/domain/ib/repo-types'
+import type { makeIbFakes } from './ib-fakes'
 import type { CaptureChoiceRepo } from '../src/domain/capture-choice'
 import type { getCaptureChoiceRepos } from '../src/db/repos-capture-choice'
 import type { makeChoiceFakes } from './capture-choice-fakes'
@@ -81,6 +84,27 @@ export async function _vrPins(r: HttpRepoSurface) {
   await r.vrCashRepo.update(1, 2, { amountCents: '5', movedOn: '2026-01-01', note: null })
 }
 
+export async function _ibPins(r: HttpRepoSurface) {
+  // @ts-expect-error 'done' is not a run status
+  await r.ibRunRepo.updateStatus(1, 'done', null)
+  // @ts-expect-error the only hold reason on a run is a suspected split
+  await r.ibRunRepo.updateStatus(1, 'paused', 'owner')
+  // @ts-expect-error the fee rate is a required second argument
+  await r.ibRunRepo.updateSettings(1, {} as Parameters<typeof r.ibRunRepo.updateSettings>[1])
+  // @ts-expect-error a cycle's pool is integer cents
+  await r.ibCycleRepo.open({ ...({} as NewIbCycle), poolCents: '1' })
+  // @ts-expect-error a fill price is bigint myriadths
+  await r.ibFillRepo.update(1, 2, { side: 'buy', shares: 1, price: 1, fee: 0, filledOn: '2026-01-01', orderKind: null })
+  // @ts-expect-error 'reverse' is not a correction kind
+  await r.ibCorrectionRepo.insert({ runId: 1, kind: 'reverse', effectiveOn: '2026-01-01', ratioNum: null, ratioDen: null, shares: null, avgPrice: null, amountCents: null, note: null })
+  // @ts-expect-error 'later' is not a hold reason
+  await r.ibHoldRepo.insert({ runId: 1, fromDate: '2026-01-01', toDate: null, reason: 'later' })
+  // @ts-expect-error a reference price is bigint myriadths
+  await r.ibRefPriceRepo.insertIfAbsent({ ticker: 'X', tradeDate: '2026-01-01', price: 1, source: 'premarket' })
+  // @ts-expect-error 'evening' is not a day log kind
+  await r.ibDayLogRepo.latestForDate(1, '2026-01-01', ['evening'])
+}
+
 export async function _capturePins(r: HttpRepoSurface) {
   // @ts-expect-error a pending fill price is bigint myriadths
   await r.vrPendingRepo.update(1, 2, { side: 'buy', shares: 1, price: 1, fee: null, filledOn: '2026-01-01' })
@@ -100,6 +124,8 @@ export type _booking = Expect<IsNever<ArityMismatches<ReturnType<typeof fakeRepo
 export type _http = Expect<IsNever<ArityMismatches<ReturnType<typeof makeFakes>['repos'], HttpRepoSurface>>>
 export type _realVr = Expect<IsNever<ArityMismatches<ReturnType<typeof getVrRepos>, VrRepos & { sharedRunRepo: SharedRunRepo }>>>
 export type _vrFake = Expect<IsNever<ArityMismatches<ReturnType<typeof makeVrFakes>['repos'], VrRepos & { sharedRunRepo: SharedRunRepo }>>>
+export type _realIb = Expect<IsNever<ArityMismatches<ReturnType<typeof getIbRepos>, IbRepos>>>
+export type _ibFake = Expect<IsNever<ArityMismatches<ReturnType<typeof makeIbFakes>['repos'], IbRepos>>>
 // @ts-expect-error a fake that drops listForRun's date is caught
 export type _neg = Expect<IsNever<ArityMismatches<{ orderRepo: { listForRun(runId: number): Promise<[]> } }, Pick<RepoSurface, 'orderRepo'>>>>
 

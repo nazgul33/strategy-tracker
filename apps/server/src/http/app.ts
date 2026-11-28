@@ -4,13 +4,14 @@ import type { CaptureChoiceRepo } from '../domain/capture-choice'
 import type { PoolBucketRepo } from '../domain/pool-edit'
 import type { OHLCBar } from '@st/market-data'
 import type { FillRepo, NotificationRepo, OrderRepo, PendingRepo, RunRepo } from '../domain/repo-types'
+import type { IbRepos } from '../domain/ib/repo-types'
 import type { SharedRunRepo, VrRepos } from '../domain/vr/repo-types'
 import type { SimRepoSurface } from '../sim/sim'
 import { authMiddleware, makeToken } from './auth'
 import type { BarCacheRepos } from '../market/bars'
 import type { RouteCapture } from '../wire/capture-route'
 
-export interface HttpRepoSurface extends RepoSurface, VrRepos {
+export interface HttpRepoSurface extends RepoSurface, VrRepos, IbRepos {
   sharedRunRepo: SharedRunRepo
   priceHistoryRepo: BarCacheRepos['priceHistoryRepo'] & {
     upsertMany(rows: { ticker: string; tradeDate: string; close: bigint }[]): Promise<number>
@@ -42,7 +43,7 @@ export interface HttpDeps {
   allowedChatIds: string[]
   send: (chatId: string, text: string) => Promise<void>
   routeCapture: RouteCapture
-  /** optional: the clock the dashboard reads the New York date and time from; the real time by default */
+  /** optional: the clock the dashboard and the IB pages read the New York date and time from; the real time by default */
   now?: () => Date
 }
 
@@ -57,6 +58,7 @@ import { visionReviewRouter } from './routes/vision-review'
 import { capturesRouter } from './routes/captures'
 import { vrRouter } from './routes/vr'
 import { dashboardRouter } from './routes/dashboard'
+import { ibRouter } from './routes/ib'
 
 export function jsonBig(x: unknown): unknown {
   return JSON.parse(JSON.stringify(x, (_k, v) => typeof v === 'bigint' ? v.toString() : v))
@@ -87,6 +89,7 @@ export function createApp(deps: HttpDeps): Hono {
   app.route('/api', dashboardRouter(deps))
   app.route('/api/sim', simRouter(deps))
   app.route('/api/vr', vrRouter(deps))
+  app.route('/api/ib', ibRouter(deps))
   app.post('/api/trigger/morning', async (c) => {
     try {
       const result = await deps.triggerMorning()

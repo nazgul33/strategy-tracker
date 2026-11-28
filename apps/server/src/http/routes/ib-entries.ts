@@ -1,0 +1,61 @@
+import { Hono, type Context } from 'hono'
+import { DomainError } from '@st/core'
+import { jsonBig, type HttpDeps } from '../app'
+import { parseId } from '../params'
+import { addIbFill, deleteIbFill, editIbFill, IbNotFoundError } from '../../domain/ib/booking'
+import { addIbCorrection } from '../../domain/ib/corrections'
+import { correctionDto, fillDto } from '../../domain/ib/entry-views'
+import { nyNowOf } from '../../domain/ib/order-day'
+import type { IbRunRow } from '../../domain/ib/repo-types'
+
+const NOT_FOUND = { error: 'not found' }
+
+export async function ibRunParam(deps: HttpDeps, raw: string): Promise<IbRunRow | null> {
+  const id = parseId(raw)
+  return id === null ? null : deps.repos.ibRunRepo.get(id)
+}
+
+function ibFail(c: Context, e: unknown) {
+  if (e instanceof IbNotFoundError) return c.json(NOT_FOUND, 404)
+  if (e instanceof DomainError) return c.json({ error: e.kind }, 422)
+  throw e
+}
+
+export function ibEntriesRouter(deps: HttpDeps): Hono {
+  const r = new Hono()
+  const readDeps = () => ({ repos: deps.repos, now: nyNowOf(deps) })
+  const readBody = (c: Context) => c.req.json().catch(() => ({}))
+
+  // Runs `fn` for an IB run; 404 for another strategy's run, a malformed id or a missing run. A malformed entry id is a missing entry.
+  const route = (fn: (c: Context, run: IbRunRow, entryId: number) => Promise<Response>, param?: string) => async (c: Context) => {
+    const run = await ibRunParam(deps, c.req.param('id') ?? '')
+    const entryId = param === undefined ? 0 : parseId(c.req.param(param) ?? '')
+    if (!run || entryId === null) return c.json(NOT_FOUND, 404)
+    try {
+      return await fn(c, run, entryId)
+    } catch (e) {
+      return ibFail(c, e)
+    }
+  }
+
+  r.get('/runs/:id/fills', route(async (c, run) => {
+    const [fills, cycles] = await Promise.all([deps.repos.ibFillRepo.listForRun(run.id), deps.repos.ibCycleRepo.listForRun(run.id)])
+    return c.json(jsonBig(fills.reverse().map((f) => fillDto(f, cycles))))
+  }))
+  r.post('/runs/:id/fills', route(async (c, run) => c.json({ id: await addIbFill(run, await readBody(c), readDeps()) }, 201)))
+  r.put('/runs/:id/fills/:fillId', route(async (c, run, fillId) => {
+    await editIbFill(run, fillId, await readBody(c), readDeps())
+    return c.body(null, 204)
+  }, 'fillId'))
+  r.delete('/runs/:id/fills/:fillId', route(async (c, run, fillId) => {
+    await deleteIbFill(run, fillId, readDeps())
+    return c.body(null, 204)
+  }, 'fillId'))
+
+  r.get('/runs/:id/corrections', route(async (c, run) => {
+    const [rows, cycles] = await Promise.all([deps.repos.ibCorrectionRepo.listForRun(run.id), deps.repos.ibCycleRepo.listForRun(run.id)])
+    return c.json(jsonBig(rows.reverse().map((x) => correctionDto(x, cycles))))
+  }))
+  r.post('/runs/:id/corrections', route(async (c, run) => c.json({ id: await addIbCorrection(run, await readBody(c), readDeps()) }, 201)))
+  return r
+}

@@ -1,5 +1,6 @@
 import { describe, test, expect } from 'bun:test'
 import { emptyState } from '@st/core'
+import { defaultIbSettings } from '@st/strategies/infinite-buying'
 import { DEFAULT_VR_SETTINGS } from '@st/strategies/value-rebalancing'
 import { buildDashboard, expectedCloseDate, loadDashboard, type DashboardRepos, type DashboardRunInput } from '../src/domain/dashboard'
 import { loadVrSummaries } from '../src/domain/vr/runs'
@@ -15,19 +16,19 @@ const at = (date: string, close: bigint) => ({ date, close })
 
 describe('buildDashboard', () => {
   test('a mean reversion run is valued at the stored close plus its cash', () => {
-    const d = buildDashboard({ today: TODAY, expectedClose: EXPECTED, mr: [run({ shares: 118, cashCents: 2_010_510, lastClose: at('2026-11-25', 361_800n) })], vr: [] })
+    const d = buildDashboard({ today: TODAY, expectedClose: EXPECTED, mr: [run({ shares: 118, cashCents: 2_010_510, lastClose: at('2026-11-25', 361_800n) })], vr: [], ib: [] })
     expect(d.groups[0].runs[0]).toMatchObject({
       shares: 118, close: 361_800n, closeDate: '2026-11-25', closeMark: null, stockCents: 426_924, cashCents: 2_010_510, valueCents: 2_437_434,
     })
   })
 
   test('a VR run is valued the same way', () => {
-    const d = buildDashboard({ today: TODAY, expectedClose: EXPECTED, mr: [], vr: [run({ shares: 277, cashCents: 1_212_495, lastClose: at('2026-11-25', 714_000n) })] })
+    const d = buildDashboard({ today: TODAY, expectedClose: EXPECTED, mr: [], vr: [run({ shares: 277, cashCents: 1_212_495, lastClose: at('2026-11-25', 714_000n) })], ib: [] })
     expect(d.groups[1].runs[0]).toMatchObject({ stockCents: 1_977_780, valueCents: 3_190_275 })
   })
 
   test('the stock value rounds at half a cent', () => {
-    const d = buildDashboard({ today: TODAY, expectedClose: EXPECTED, mr: [run({ shares: 3, lastClose: at('2026-11-25', 333_350n) })], vr: [] })
+    const d = buildDashboard({ today: TODAY, expectedClose: EXPECTED, mr: [run({ shares: 3, lastClose: at('2026-11-25', 333_350n) })], vr: [], ib: [] })
     expect(d.groups[0].runs[0]!.stockCents).toBe(10_001)
   })
 
@@ -40,6 +41,7 @@ describe('buildDashboard', () => {
         run({ id: 2, shares: 95, cashCents: 1_705_299, lastClose: at('2026-11-25', 714_000n) }),
       ],
       vr: [],
+      ib: [],
     })
     expect(d.groups[0].runs.map((r) => r.valueCents)).toEqual([2_437_434, 2_383_599])
     expect(d.groups[0].totalCents).toBe(4_821_033)
@@ -47,7 +49,7 @@ describe('buildDashboard', () => {
   })
 
   test('shares and no stored close: cash only, marked missing, the group incomplete', () => {
-    const d = buildDashboard({ today: TODAY, expectedClose: EXPECTED, mr: [run({ shares: 10, cashCents: 50_000, lastClose: null })], vr: [run({ shares: 0, cashCents: 7 })] })
+    const d = buildDashboard({ today: TODAY, expectedClose: EXPECTED, mr: [run({ shares: 10, cashCents: 50_000, lastClose: null })], vr: [run({ shares: 0, cashCents: 7 })], ib: [] })
     expect(d.groups[0].runs[0]).toMatchObject({ close: null, closeDate: null, stockCents: null, valueCents: 50_000, closeMark: 'missing' })
     expect(d.groups[0].totalCents).toBe(50_000)
     expect(d.groups[0].incomplete).toBe(true)
@@ -61,6 +63,7 @@ describe('buildDashboard', () => {
       expectedClose: EXPECTED,
       mr: [run({ id: 1, shares: 1, lastClose: at('2026-11-25', 100_000n) }), run({ id: 2, shares: 1, lastClose: at('2026-11-24', 100_000n) })],
       vr: [],
+      ib: [],
     })
     expect(d.closeDate).toBe('2026-11-25')
     expect(d.groups[0].runs[0]).toMatchObject({ closeMark: null, closeDate: '2026-11-25' })
@@ -74,6 +77,7 @@ describe('buildDashboard', () => {
       expectedClose: EXPECTED,
       mr: [run({ shares: 1, lastClose: at('2026-11-25', 100_000n) })],
       vr: [run({ shares: 1, lastClose: at('2026-11-24', 100_000n) })],
+      ib: [],
     })
     expect(d.closeDate).toBe('2026-11-25')
     expect(d.groups[0].olderClose).toBe(false)
@@ -87,6 +91,7 @@ describe('buildDashboard', () => {
       expectedClose: EXPECTED,
       mr: [run({ id: 1, shares: 0, cashCents: 900, lastClose: at('2026-11-27', 999_999n) })],
       vr: [run({ id: 2, shares: 5, lastClose: at('2026-11-25', 100_000n) })],
+      ib: [],
     })
     expect(d.groups[0].runs[0]).toMatchObject({ close: null, closeDate: null, stockCents: 0, closeMark: null, valueCents: 900 })
     expect(d.closeDate).toBe('2026-11-25')
@@ -104,6 +109,7 @@ describe('buildDashboard', () => {
         run({ id: 3, status: 'active', shares: 0, cashCents: 200 }),
       ],
       vr: [run({ id: 4, status: 'closed', shares: 1, cashCents: 5, lastClose })],
+      ib: [],
     })
     expect(d.groups[0].runs.map((r) => [r.id, r.status])).toEqual([[2, 'paused'], [3, 'active']])
     expect(d.groups[0].totalCents).toBe(10_500)
@@ -113,26 +119,53 @@ describe('buildDashboard', () => {
 
   test('rows come in ascending id order and the inputs are not reordered', () => {
     const mr = [run({ id: 3 }), run({ id: 1 })]
-    const d = buildDashboard({ today: TODAY, expectedClose: EXPECTED, mr, vr: [] })
+    const d = buildDashboard({ today: TODAY, expectedClose: EXPECTED, mr, vr: [], ib: [] })
     expect(d.groups[0].runs.map((r) => r.id)).toEqual([1, 3])
     expect(mr.map((r) => r.id)).toEqual([3, 1])
   })
 
-  test('with no run both groups are present and empty', () => {
-    expect(buildDashboard({ today: TODAY, expectedClose: EXPECTED, mr: [], vr: [] })).toEqual({
+  test('with no run all three groups are present and empty', () => {
+    expect(buildDashboard({ today: TODAY, expectedClose: EXPECTED, mr: [], vr: [], ib: [] })).toEqual({
       today: TODAY,
       closeDate: null,
       closesBehind: false,
       groups: [
         { strategy: 'mean-reversion', totalCents: 0, incomplete: false, olderClose: false, runs: [] },
         { strategy: 'value-rebalancing', totalCents: 0, incomplete: false, olderClose: false, runs: [] },
+        { strategy: 'infinite-buying', totalCents: 0, incomplete: false, olderClose: false, runs: [] },
       ],
     })
   })
 
+  test('an IB run is valued like the others, in the third group', () => {
+    const d = buildDashboard({
+      today: TODAY, expectedClose: EXPECTED, mr: [], vr: [],
+      ib: [run({ shares: 9, cashCents: 195_100, lastClose: at('2026-11-25', 120_000n) })],
+    })
+    expect(d.groups[2].strategy).toBe('infinite-buying')
+    expect(d.groups[2].runs[0]).toMatchObject({ stockCents: 10_800, cashCents: 195_100, valueCents: 205_900, waiting: 0 })
+    expect(d.groups[2].totalCents).toBe(205_900)
+    expect(d.groups[0].runs).toEqual([])
+  })
+
+  test('IB rows take part in closeDate, the older mark and closesBehind', () => {
+    const d = buildDashboard({
+      today: TODAY, expectedClose: EXPECTED,
+      mr: [run({ id: 1, shares: 1, lastClose: at('2026-11-24', 100_000n) })], vr: [],
+      ib: [run({ id: 2, shares: 1, lastClose: at('2026-11-25', 100_000n) }), run({ id: 3, status: 'closed', shares: 1, lastClose: at('2026-11-27', 100_000n) })],
+    })
+    expect(d.closeDate).toBe('2026-11-25')
+    expect(d.closesBehind).toBe(false)
+    expect(d.groups[0].olderClose).toBe(true)
+    expect(d.groups[2].olderClose).toBe(false)
+    expect(d.groups[2].runs.map((r) => r.id)).toEqual([2])
+    const only = buildDashboard({ today: '2026-11-24', expectedClose: '2026-11-24', mr: [], vr: [], ib: [run({ shares: 1, lastClose: at('2026-11-23', 100_000n) })] })
+    expect(only.closesBehind).toBe(true)
+  })
+
   describe('closesBehind', () => {
     const behind = (expectedClose: string, closeDate: string | null) =>
-      buildDashboard({ today: '2026-11-24', expectedClose, mr: [run({ shares: 1, lastClose: closeDate === null ? null : at(closeDate, 100_000n) })], vr: [] }).closesBehind
+      buildDashboard({ today: '2026-11-24', expectedClose, mr: [run({ shares: 1, lastClose: closeDate === null ? null : at(closeDate, 100_000n) })], vr: [], ib: [] }).closesBehind
 
     test('a close dated the expected date is not behind', () => {
       expect(behind('2026-11-24', '2026-11-24')).toBe(false)
@@ -148,12 +181,12 @@ describe('buildDashboard', () => {
 
     test('no row uses a close: false', () => {
       expect(behind('2026-11-24', null)).toBe(false)
-      expect(buildDashboard({ today: '2026-11-24', expectedClose: '2026-11-24', mr: [], vr: [] }).closesBehind).toBe(false)
+      expect(buildDashboard({ today: '2026-11-24', expectedClose: '2026-11-24', mr: [], vr: [], ib: [] }).closesBehind).toBe(false)
     })
   })
 
   test('name, ticker and the waiting count are carried through', () => {
-    const d = buildDashboard({ today: TODAY, expectedClose: EXPECTED, mr: [run({ id: 7, name: 'Alpha', ticker: 'TQQQ', waiting: 3 })], vr: [] })
+    const d = buildDashboard({ today: TODAY, expectedClose: EXPECTED, mr: [run({ id: 7, name: 'Alpha', ticker: 'TQQQ', waiting: 3 })], vr: [], ib: [] })
     expect(d.groups[0].runs[0]).toMatchObject({ id: 7, name: 'Alpha', ticker: 'TQQQ', waiting: 3 })
   })
 })
@@ -253,6 +286,44 @@ describe('loadDashboard', () => {
     const d = await loadDashboard({ repos: f.repos, today: TODAY, expectedClose: EXPECTED })
     expect(d.groups[0].runs.map((r) => [r.id, r.status])).toEqual([[paused, 'paused']])
     expect(d.groups[1].runs.map((r) => [r.id, r.status])).toEqual([[vp, 'paused']])
+  })
+
+  describe('infinite buying', () => {
+    const ibInput = (name: string, ticker = 'TQQQ') => ({ ...defaultIbSettings(ticker, 200_000), ticker, name, costPpm: 0, startDate: '2026-11-02' })
+    const buy = (runId: number, shares: number, price: bigint) =>
+      ({ runId, side: 'buy' as const, shares, price, fee: 0, filledOn: '2026-11-03', source: 'manual' as const, orderKind: null })
+
+    test('a row carries the books of the current cycle: its shares, its cash plus the surplus, no waiting', async () => {
+      const f = makeFakes()
+      const id = await f.repos.ibRunRepo.create(ibInput('I'))
+      await f.repos.ibFillRepo.insert(buy(id, 4, 100_000n))
+      const mark = (await f.repos.ibFillRepo.listForRun(id)).at(-1)!.id
+      await f.repos.ibCycleRepo.open({ runId: id, seq: 2, startDate: '2026-11-10', poolCents: 200_000, surplusCents: 5_000, splits: 40, volatilityPpm: 150_000, costPpm: 0, openFillId: mark })
+      await f.repos.ibFillRepo.insert(buy(id, 9, 110_000n))
+      await f.repos.priceHistoryRepo.upsertMany([{ ticker: 'TQQQ', tradeDate: '2026-11-25', close: 120_000n }])
+      const d = await loadDashboard({ repos: f.repos, today: TODAY, expectedClose: EXPECTED })
+      expect(d.groups[2].runs).toHaveLength(1)
+      expect(d.groups[2].runs[0]).toMatchObject({
+        id, shares: 9, close: 120_000n, closeDate: '2026-11-25', stockCents: 10_800, cashCents: 195_100, valueCents: 205_900, waiting: 0,
+      })
+      expect(d.groups[2].totalCents).toBe(205_900)
+      expect(d.groups[0].runs).toEqual([])
+      expect(d.groups[1].runs).toEqual([])
+    })
+
+    test('paused runs are loaded and closed runs are not; reading writes nothing', async () => {
+      const f = makeFakes()
+      const paused = await f.repos.ibRunRepo.create(ibInput('P'))
+      const closed = await f.repos.ibRunRepo.create(ibInput('C'))
+      const live = await f.repos.ibRunRepo.create(ibInput('L'))
+      await f.repos.ibRunRepo.updateStatus(paused, 'paused', null)
+      await f.repos.ibRunRepo.updateStatus(closed, 'closed', null)
+      const before = JSON.stringify([f.ib.cycles, f.ib.fills, f.ib.holds, f.ib.logs], (_k, v) => (typeof v === 'bigint' ? String(v) : v))
+      const d = await loadDashboard({ repos: f.repos, today: TODAY, expectedClose: EXPECTED })
+      expect(d.groups[2].runs.map((r) => [r.id, r.status])).toEqual([[paused, 'paused'], [live, 'active']])
+      expect(d.groups[2].runs[0]).toMatchObject({ shares: 0, stockCents: 0, cashCents: 200_000, valueCents: 200_000 })
+      expect(JSON.stringify([f.ib.cycles, f.ib.fills, f.ib.holds, f.ib.logs], (_k, v) => (typeof v === 'bigint' ? String(v) : v))).toBe(before)
+    })
   })
 
   test('the closes of a ticker are read once however many runs use it', async () => {

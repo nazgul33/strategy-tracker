@@ -108,6 +108,8 @@ export type Route =
   | { page: 'simRun'; id: number }
   | { page: 'vrRuns' }
   | { page: 'vrRun'; id: number; tab?: 'pending' }
+  | { page: 'ibRuns' }
+  | { page: 'ibRun'; id: number }
   | { page: 'settings' }
   | { page: 'login' }
   | { page: 'notFound'; hash: string };
@@ -153,6 +155,13 @@ export function parseHash(hash: string): Route {
         if (Number.isInteger(id) && id > 0) {
           return query.get('tab') === 'pending' ? { page: 'vrRun', id, tab: 'pending' } : { page: 'vrRun', id };
         }
+      }
+      return { page: 'notFound', hash };
+    case 'ib':
+      if (parts.length === 1) return { page: 'ibRuns' };
+      if (parts.length === 2) {
+        const id = Number(parts[1]);
+        if (Number.isInteger(id) && id > 0) return { page: 'ibRun', id };
       }
       return { page: 'notFound', hash };
     case 'settings':

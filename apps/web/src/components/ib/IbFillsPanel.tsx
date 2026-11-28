@@ -1,0 +1,124 @@
+// Fills tab of an IB run: the fills newest first, with add, edit and delete.
+import { useState } from 'react';
+
+import { ibApi } from '../../api.ib';
+import type { IbCycleDto, IbFillDto } from '../../api.ib.types';
+import { centsUsd, isoDate, priceUsd } from '../../format';
+import { useT } from '../../i18n';
+import { useAsync } from '../hooks';
+import { Badge, Button, EmptyNote, Spinner, TableWrap, Td, Th } from '../ui';
+import { VrPanelState } from '../vr/VrPanelState';
+import { IbFillDialog } from './IbFillDialog';
+import { fillKindText } from './ibEntryText';
+
+export interface IbFillsPanelProps {
+  runId: number;
+  /** The fee rate of the current cycle. */
+  costPpm: number;
+  /** The default trade date of a new fill (from the server). */
+  fillDate: string;
+  onChanged: () => void;
+}
+
+const NUM = 'text-right tabular-nums';
+
+export function IbFillsPanel({ runId, costPpm, fillDate, onChanged }: IbFillsPanelProps) {
+  const t = useT();
+  const { data, error, loading, reload } = useAsync(async () => {
+    // The cycles only mark fills of earlier ones and give an edit its own cycle's fee rate; the list stands without them.
+    const [fills, cycles] = await Promise.all([ibApi.listFills(runId), ibApi.listCycles(runId).catch((): IbCycleDto[] => [])]);
+    return { fills, cycles };
+  }, [runId]);
+  const [dialog, setDialog] = useState<{ fill?: IbFillDto; deleting?: boolean } | null>(null);
+
+  const body = () => {
+    if (loading) return <Spinner />;
+    if (error) return <VrPanelState error={error} onRetry={() => void reload()} />;
+    const fills = data?.fills ?? [];
+    const cycles = data?.cycles ?? [];
+    const current = Math.max(0, ...(cycles.length > 0 ? cycles.map((c) => c.seq) : fills.map((f) => f.cycleSeq)));
+    return (
+      <>
+        <div className="mb-3 flex justify-end">
+          <Button variant="primary" data-testid="ibAddFill" onClick={() => setDialog({})}>
+            {t('dialog.addFill')}
+          </Button>
+        </div>
+        {fills.length === 0 ? (
+          <EmptyNote>{t('fillEmpty')}</EmptyNote>
+        ) : (
+          <TableWrap>
+            <thead>
+              <tr>
+                <Th>{t('ib.colDate')}</Th>
+                <Th>{t('fillColSide')}</Th>
+                <Th className="text-right">{t('ib.colQty')}</Th>
+                <Th className="text-right">{t('fillColPrice')}</Th>
+                <Th className="text-right">{t('fillColFee')}</Th>
+                <Th>{t('ib.colKind')}</Th>
+                <Th className="text-right">{t('fillColActions')}</Th>
+              </tr>
+            </thead>
+            <tbody>
+              {fills.map((f) => (
+                <tr key={f.id}>
+                  <Td className="whitespace-nowrap tabular-nums">
+                    {isoDate(f.filledOn)}
+                    {f.cycleSeq !== current && (
+                      <>
+                        {' '}
+                        <span title={t('ib.fillCycleHint')}>
+                          <Badge tone="warning">{t('ib.fillCycle', { seq: f.cycleSeq })}</Badge>
+                        </span>
+                      </>
+                    )}
+                  </Td>
+                  <Td>
+                    <Badge tone={f.side === 'buy' ? 'info' : 'primary'}>{t(f.side === 'buy' ? 'orderSideBuy' : 'orderSideSell')}</Badge>
+                  </Td>
+                  <Td className={NUM}>{f.shares}</Td>
+                  <Td className={NUM}>{priceUsd(f.price)}</Td>
+                  <Td className={NUM}>{centsUsd(f.fee)}</Td>
+                  <Td>{fillKindText(t, f.orderKind)}</Td>
+                  <Td className="text-right">
+                    <div className="flex justify-end gap-2">
+                      <Button data-testid={`ibFillEdit-${f.id}`} onClick={() => setDialog({ fill: f })}>
+                        {t('fillEdit')}
+                      </Button>
+                      <Button data-testid={`ibFillDelete-${f.id}`} onClick={() => setDialog({ fill: f, deleting: true })}>
+                        {t('dialog.delete')}
+                      </Button>
+                    </div>
+                  </Td>
+                </tr>
+              ))}
+            </tbody>
+          </TableWrap>
+        )}
+      </>
+    );
+  };
+
+  const feeRate = (fill?: IbFillDto): number =>
+    (fill === undefined ? undefined : data?.cycles.find((c) => c.seq === fill.cycleSeq)?.costPpm) ?? costPpm;
+
+  return (
+    <div data-testid="ibFillsPanel" data-run-id={runId}>
+      {body()}
+      {dialog && (
+        <IbFillDialog
+          runId={runId}
+          costPpm={feeRate(dialog.fill)}
+          fillDate={fillDate}
+          fill={dialog.fill}
+          startOnDelete={dialog.deleting}
+          onClose={() => setDialog(null)}
+          onSaved={() => {
+            void reload();
+            onChanged();
+          }}
+        />
+      )}
+    </div>
+  );
+}

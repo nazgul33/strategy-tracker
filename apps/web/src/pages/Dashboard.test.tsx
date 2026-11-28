@@ -37,6 +37,7 @@ async function flush() {
 const SERVER_ERROR = 'The server had a problem (http-500). Try again; if it keeps failing, check the server log.';
 const MR = 'mean-reversion';
 const VR = 'value-rebalancing';
+const IB = 'infinite-buying';
 
 const SOXL: DashboardRowDto = {
   id: 1, name: 'SOXL main', ticker: 'SOXL', status: 'active', shares: 118, close: '361800', closeDate: '2026-11-25',
@@ -55,9 +56,16 @@ const IDLE: DashboardRowDto = {
   closeMark: null, stockCents: 0, cashCents: 100000, valueCents: 100000, waiting: 0,
 };
 
+const NVDA_IB: DashboardRowDto = {
+  id: 301, name: 'NVDA infinite', ticker: 'NVDA', status: 'active', shares: 9, close: '120000', closeDate: '2026-11-25',
+  closeMark: null, stockCents: 10800, cashCents: 195100, valueCents: 205900, waiting: 0,
+};
+
 const mrGroup: DashboardGroupDto = { strategy: MR, totalCents: 4821033, incomplete: false, olderClose: false, runs: [SOXL, TQQQ] };
 const vrGroup: DashboardGroupDto = { strategy: VR, totalCents: 3190275, incomplete: false, olderClose: false, runs: [TQQQ_VR] };
-const DASH: DashboardDto = { today: '2026-11-26', closeDate: '2026-11-25', closesBehind: false, groups: [mrGroup, vrGroup] };
+const ibGroup: DashboardGroupDto = { strategy: IB, totalCents: 0, incomplete: false, olderClose: false, runs: [] };
+const ibFull: DashboardGroupDto = { ...ibGroup, totalCents: 205900, runs: [NVDA_IB] };
+const DASH: DashboardDto = { today: '2026-11-26', closeDate: '2026-11-25', closesBehind: false, groups: [mrGroup, vrGroup, ibGroup] };
 const BEHIND = "These closes are behind: the last session's close has not been stored yet.";
 const HINT = "Closes are stored at 17:00 New York time on trading days, and again by the next morning's job.";
 
@@ -89,7 +97,7 @@ describe('DashboardPage', () => {
   const text = (id: string) => q(id)?.textContent;
   const cells = (row: Element | null) => [...row!.querySelectorAll('td')].map((td) => td.textContent ?? '');
   const row = (strategy: string, id: number) => q(`dashRow-${strategy}-${id}`);
-  const body = (groups: [DashboardGroupDto, DashboardGroupDto], closeDate: string | null = '2026-11-25', closesBehind = false): DashboardDto => ({
+  const body = (groups: [DashboardGroupDto, DashboardGroupDto, DashboardGroupDto], closeDate: string | null = '2026-11-25', closesBehind = false): DashboardDto => ({
     today: '2026-11-26', closeDate, closesBehind, groups,
   });
 
@@ -124,7 +132,27 @@ describe('DashboardPage', () => {
   it('the groups come in the order received', async () => {
     await render();
     const sections = [...container.querySelectorAll('section')].map((s) => s.getAttribute('data-testid'));
-    expect(sections).toEqual(['dashGroup-mean-reversion', 'dashGroup-value-rebalancing']);
+    expect(sections).toEqual(['dashGroup-mean-reversion', 'dashGroup-value-rebalancing', 'dashGroup-infinite-buying']);
+  });
+
+  it('the third card is Infinite Buying: an empty one shows the empty line and a $0.00 total', async () => {
+    await render();
+    const ib = q('dashGroup-infinite-buying')!;
+    expect(ib.querySelector('h2')?.textContent).toBe('Infinite Buying');
+    expect(ib.textContent).toContain('No active or paused runs.');
+    expect(text('dashTotal-infinite-buying')).toBe('$0.00');
+    expect(ib.querySelector('table')).toBeNull();
+  });
+
+  it('an IB row reads Cash, links to #/ib/<id> and never shows a waiting link', async () => {
+    dash.body = body([mrGroup, vrGroup, ibFull]);
+    await render();
+    const heads = [...q('dashGroup-infinite-buying')!.querySelectorAll('thead th')].map((th) => th.textContent);
+    expect(heads).toEqual(['Run', 'Ticker', 'Status', 'Shares', 'Close', 'Stock value', 'Cash', 'Value', 'Waiting']);
+    expect(text('dashTotal-infinite-buying')).toBe('$2,059.00');
+    expect(cells(row(IB, 301))).toEqual(['NVDA infinite', 'NVDA', 'Active', '9', '$12.00', '$108.00', '$1,951.00', '$2,059.00', '']);
+    expect(container.querySelector('a[href="#/ib/301"]')?.textContent).toBe('NVDA infinite');
+    expect(row(IB, 301)!.querySelector('[data-testid^="dashWaiting"]')).toBeNull();
   });
 
   it('reads Cash in the mean-reversion table and Pool in the VR table', async () => {
@@ -148,7 +176,7 @@ describe('DashboardPage', () => {
 
   it('a missing close shows the mark and a blank stock value, and its card says the total is incomplete', async () => {
     const missing: DashboardRowDto = { ...SOXL, close: null, closeDate: null, closeMark: 'missing', stockCents: null, valueCents: 2010510 };
-    dash.body = body([{ ...mrGroup, totalCents: 4394109, incomplete: true, runs: [missing, TQQQ] }, vrGroup]);
+    dash.body = body([{ ...mrGroup, totalCents: 4394109, incomplete: true, runs: [missing, TQQQ] }, vrGroup, ibGroup]);
     await render();
     expect(cells(row(MR, 1))).toEqual(['SOXL main', 'SOXL', 'Active', '118', 'close missing', '', '$20,105.10', '$20,105.10', '']);
     expect(row(MR, 1)!.textContent).not.toContain('—');
@@ -159,7 +187,7 @@ describe('DashboardPage', () => {
 
   it('an older close shows its own date and the mark, and its card says some shares use an older close', async () => {
     const older: DashboardRowDto = { ...TQQQ_VR, closeDate: '2026-11-24', closeMark: 'older' };
-    dash.body = body([mrGroup, { ...vrGroup, olderClose: true, runs: [older] }]);
+    dash.body = body([mrGroup, { ...vrGroup, olderClose: true, runs: [older] }, ibGroup]);
     await render();
     expect(cells(row(VR, 7))[4]).toBe('$71.40older close (2026-11-24)');
     expect(row(VR, 7)!.querySelector('[data-testid="dashCloseOlder"]')).not.toBeNull();
@@ -170,7 +198,7 @@ describe('DashboardPage', () => {
   });
 
   it('a row with no shares shows a blank close and $0.00 stock value, with no mark', async () => {
-    dash.body = body([{ ...mrGroup, runs: [SOXL, TQQQ, IDLE] }, vrGroup]);
+    dash.body = body([{ ...mrGroup, runs: [SOXL, TQQQ, IDLE] }, vrGroup, ibGroup]);
     await render();
     expect(cells(row(MR, 3))).toEqual(['Idle', 'SOXL', 'Active', '0', '', '$0.00', '$1,000.00', '$1,000.00', '']);
     expect(row(MR, 3)!.querySelector('[data-testid="dashCloseMissing"]')).toBeNull();
@@ -178,7 +206,7 @@ describe('DashboardPage', () => {
   });
 
   it('a strategy with no runs shows the empty line, a $0.00 total and no table', async () => {
-    dash.body = body([mrGroup, { strategy: VR, totalCents: 0, incomplete: false, olderClose: false, runs: [] }]);
+    dash.body = body([mrGroup, { strategy: VR, totalCents: 0, incomplete: false, olderClose: false, runs: [] }, ibGroup]);
     await render();
     const vr = q('dashGroup-value-rebalancing')!;
     expect(vr.textContent).toContain('No active or paused runs.');
@@ -189,7 +217,7 @@ describe('DashboardPage', () => {
 
   it('shows no closes date when there is none', async () => {
     dash.body = body(
-      [{ ...mrGroup, totalCents: 0, runs: [] }, { ...vrGroup, totalCents: 0, runs: [] }],
+      [{ ...mrGroup, totalCents: 0, runs: [] }, { ...vrGroup, totalCents: 0, runs: [] }, ibGroup],
       null,
     );
     await render();
@@ -198,7 +226,7 @@ describe('DashboardPage', () => {
   });
 
   it('shows a warning note next to the closes date when the closes are behind, and none otherwise', async () => {
-    dash.body = body([mrGroup, vrGroup], '2026-11-25', true);
+    dash.body = body([mrGroup, vrGroup, ibGroup], '2026-11-25', true);
     await render();
     expect(text('dashClosesBehind')).toBe(BEHIND);
     expect(q('dashClosesBehind')!.getAttribute('role')).toBe('status');
@@ -215,14 +243,14 @@ describe('DashboardPage', () => {
   it('shows the hint on when closes are stored whenever there is a closes date, not behind or behind', async () => {
     await render();
     expect(text('dashClosesHint')).toBe(HINT);
-    dash.body = body([mrGroup, vrGroup], '2026-11-20', true);
+    dash.body = body([mrGroup, vrGroup, ibGroup], '2026-11-20', true);
     await act(async () => (q('dashReload') as HTMLButtonElement).click());
     await flush();
     expect(text('dashClosesHint')).toBe(HINT);
   });
 
   it('shows no hint and no behind note without a closes date', async () => {
-    dash.body = body([{ ...mrGroup, totalCents: 0, runs: [] }, { ...vrGroup, totalCents: 0, runs: [] }], null);
+    dash.body = body([{ ...mrGroup, totalCents: 0, runs: [] }, { ...vrGroup, totalCents: 0, runs: [] }, ibGroup], null);
     await render();
     expect(q('dashClosesHint')).toBeNull();
     expect(q('dashClosesBehind')).toBeNull();
@@ -240,11 +268,17 @@ describe('DashboardPage', () => {
     expect(container.textContent).toContain('SOXL main');
   });
 
-  it('a 200 whose groups are not both lists of runs also shows the error card', async () => {
-    dash.body = { groups: [{}, {}] };
+  it('a 200 whose groups are not all lists of runs also shows the error card', async () => {
+    dash.body = { groups: [{}, {}, {}] };
     await render();
     expect(container.querySelector('[role="alert"]')?.textContent).toBe('The request failed (http-200).');
     expect(buttonByText('Retry')).toBeTruthy();
+  });
+
+  it('a body with only the two older groups shows the error card', async () => {
+    dash.body = { ...DASH, groups: [mrGroup, vrGroup] };
+    await render();
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe('The request failed (http-200).');
   });
 
   it('shows a server error and recovers on Retry', async () => {

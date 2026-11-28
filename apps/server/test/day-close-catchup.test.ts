@@ -1,5 +1,6 @@
 import { describe, test, expect, spyOn } from 'bun:test'
 import { emptyState } from '@st/core'
+import { defaultIbSettings } from '@st/strategies/infinite-buying'
 import { DEFAULT_VR_SETTINGS } from '@st/strategies/value-rebalancing'
 import { runMorningPipeline } from '../src/pipeline/day'
 import { setup } from './vr-day-fixture'
@@ -19,6 +20,11 @@ async function vrRun(s: S, ticker: string, name: string, status: Status) {
     ...DEFAULT_VR_SETTINGS, ticker, name, costPpm: 0, initialVCents: 500_000, openingCashCents: 1_000_000, openedOn: '2026-11-20',
   })
   await s.f.repos.vrRunRepo.updateStatus(id, status)
+}
+
+async function ibRun(s: S, ticker: string, name: string, status: Status) {
+  const id = await s.f.repos.ibRunRepo.create({ ...defaultIbSettings(ticker, 200_000), ticker, name, costPpm: 0, startDate: '2026-11-20' })
+  await s.f.repos.ibRunRepo.updateStatus(id, status, null)
 }
 
 interface Opts { today?: string; cc?: boolean; latest?: 'store' | 'throws' | 'absent'; extra?: (s: S) => Promise<void> }
@@ -57,6 +63,13 @@ describe('the morning close catch-up', () => {
     expect(s.persisted).toContainEqual(['SOXL', PREV, 520_000n])
     expect(count(s, 'NVDA')).toBe(1)
     expect(s.persisted).toContainEqual(['NVDA', PREV, 520_000n])
+  })
+
+  test('a ticker held only by a paused IB run gets its close stored; a closed IB run is never fetched', async () => {
+    const { s } = await morning({ extra: async (s) => { await ibRun(s, 'AMD', 'P4', 'paused'); await ibRun(s, 'CLSI', 'C3', 'closed') } })
+    expect(count(s, 'AMD')).toBe(1)
+    expect(s.persisted).toContainEqual(['AMD', PREV, 520_000n])
+    expect(count(s, 'CLSI')).toBe(0)
   })
 
   test('a ticker the active runs just stored is not fetched a second time', async () => {

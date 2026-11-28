@@ -1,0 +1,181 @@
+// IB run page: header with the status actions, the split-hold banner, summary, today's orders and the Fills /
+// Corrections / Cycles / Daily log / Alerts tabs.
+import { useState } from 'react';
+import type { ReactNode } from 'react';
+
+import type { RunStatus } from '../api';
+import { ibApi } from '../api.ib';
+import { IbCorrectionsPanel } from '../components/ib/IbCorrectionsPanel';
+import { IbCyclesPanel } from '../components/ib/IbCyclesPanel';
+import { IbFillsPanel } from '../components/ib/IbFillsPanel';
+import { IbHoldBanner } from '../components/ib/IbHoldBanner';
+import { IbLogPanel } from '../components/ib/IbLogPanel';
+import { IbOrdersPanel } from '../components/ib/IbOrdersPanel';
+import { IbSettingsModal } from '../components/ib/IbSettingsModal';
+import { IbSummary } from '../components/ib/IbSummary';
+import { useAsync } from '../components/hooks';
+import { NotificationsPanel } from '../components/RunPanels';
+import { Badge, Button, Card, ErrorNote, Modal, Spinner } from '../components/ui';
+import { errorText } from '../errortext';
+import { costPercentText, isoDateTime } from '../format';
+import { useT } from '../i18n';
+import { enumLabelKey, runActions, runStatusTone } from '../viewmodels';
+
+type Tab = 'fills' | 'corrections' | 'cycles' | 'log' | 'alerts';
+
+const TABS: { id: Tab; labelKey: string }[] = [
+  { id: 'fills', labelKey: 'tabFills' },
+  { id: 'corrections', labelKey: 'ib.tabCorrections' },
+  { id: 'cycles', labelKey: 'ib.tabCycles' },
+  { id: 'log', labelKey: 'ib.tabLog' },
+  { id: 'alerts', labelKey: 'tabNotifications' },
+];
+
+export function IbRunPage({ id }: { id: number }) {
+  const t = useT();
+  const { data, error, loading, reload } = useAsync(() => ibApi.getRun(id), [id]);
+  const [tab, setTab] = useState<Tab>('fills');
+  const [panelKey, setPanelKey] = useState(0);
+  const [busyStatus, setBusyStatus] = useState<RunStatus | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [showClose, setShowClose] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+
+  const selectTab = (next: Tab) => {
+    setTab(next);
+    setPanelKey((k) => k + 1); // remount self-fetching panels so they re-read
+    void reload();
+  };
+
+  const setStatus = async (status: RunStatus) => {
+    setBusyStatus(status);
+    setActionError(null);
+    try {
+      await ibApi.setStatus(id, status);
+      await reload();
+    } catch (err) {
+      setActionError(errorText(err, t, 'ibErr'));
+    } finally {
+      setBusyStatus(null);
+    }
+  };
+
+  const root = (content: ReactNode) => (
+    <div data-testid="ib-run-page" data-run-id={id} className="space-y-4">
+      {content}
+    </div>
+  );
+
+  if (loading && !data) return root(<Spinner />);
+  if (!data) {
+    return root(
+      error ? (
+        <div className="flex items-center gap-3">
+          <ErrorNote message={error} />
+          <Button onClick={() => void reload()}>{t('retry')}</Button>
+        </div>
+      ) : (
+        <Spinner />
+      ),
+    );
+  }
+
+  const { run } = data;
+  const actions = runActions(run.status).filter((action) => !(action === 'resume' && run.holdReason !== null));
+  const panelProps = { runId: id, costPpm: data.cycle.costPpm, today: data.today, onChanged: () => void reload() };
+  const fillsProps = { ...panelProps, fillDate: data.fillDate };
+
+  return root(
+    <>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="flex items-center gap-2 text-xl font-semibold">
+            {run.name}
+            <span className="font-mono text-sm text-muted-foreground">{run.ticker}</span>
+            <Badge tone={runStatusTone(run.status)}>{t(enumLabelKey('status', run.status))}</Badge>
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            {costPercentText(run.costPpm)} · {isoDateTime(run.createdAt)}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {actions.map((action) =>
+            action === 'close' ? (
+              <Button key={action} variant="danger" disabled={busyStatus !== null} onClick={() => setShowClose(true)}>
+                {t('actionClose')}
+              </Button>
+            ) : (
+              <Button
+                key={action}
+                variant={action === 'pause' ? 'secondary' : 'primary'}
+                busy={busyStatus === (action === 'pause' ? 'paused' : 'active')}
+                disabled={busyStatus !== null}
+                onClick={() => void setStatus(action === 'pause' ? 'paused' : 'active')}
+              >
+                {t(action === 'pause' ? 'actionPause' : 'actionResume')}
+              </Button>
+            ),
+          )}
+          {run.status !== 'closed' && <Button onClick={() => setShowSettings(true)}>{t('ib.settings')}</Button>}
+        </div>
+      </div>
+
+      {actionError !== null && <ErrorNote message={actionError} />}
+
+      <IbHoldBanner run={run} hold={data.splitHold} today={data.today} onChanged={() => void reload()} />
+
+      <Card>
+        <IbSummary detail={data} />
+      </Card>
+      <Card>
+        <IbOrdersPanel detail={data} />
+      </Card>
+
+      <div className="flex flex-wrap gap-1">
+        {TABS.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            data-testid={`ibTab-${item.id}`}
+            onClick={() => selectTab(item.id)}
+            className={`rounded px-3 py-1.5 text-sm font-medium ${
+              tab === item.id ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted'
+            }`}
+          >
+            {t(item.labelKey)}
+          </button>
+        ))}
+      </div>
+
+      <Card>
+        {tab === 'fills' && <IbFillsPanel key={`f${panelKey}`} {...fillsProps} />}
+        {tab === 'corrections' && <IbCorrectionsPanel key={`c${panelKey}`} {...panelProps} />}
+        {tab === 'cycles' && <IbCyclesPanel key={`y${panelKey}`} {...panelProps} />}
+        {tab === 'log' && <IbLogPanel key={`l${panelKey}`} {...panelProps} />}
+        {tab === 'alerts' && <NotificationsPanel key={`n${panelKey}`} runId={id} />}
+      </Card>
+
+      {showClose && (
+        <Modal title={t('actionClose')} onClose={() => setShowClose(false)} dismissible={busyStatus !== 'closed'}>
+          <p className="mb-4 text-sm">{t('confirmClose')}</p>
+          <div className="flex justify-end gap-2">
+            <Button disabled={busyStatus === 'closed'} onClick={() => setShowClose(false)}>
+              {t('cancel')}
+            </Button>
+            <Button
+              variant="danger"
+              busy={busyStatus === 'closed'}
+              onClick={() => {
+                void setStatus('closed').then(() => setShowClose(false));
+              }}
+            >
+              {t('confirm')}
+            </Button>
+          </div>
+        </Modal>
+      )}
+
+      {showSettings && <IbSettingsModal run={run} onClose={() => setShowSettings(false)} onSaved={() => void reload()} />}
+    </>,
+  );
+}

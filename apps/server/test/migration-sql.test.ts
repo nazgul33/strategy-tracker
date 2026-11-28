@@ -165,3 +165,21 @@ describe('vr order price migration', () => {
     expect(journal.entries[18]!.when).toBeGreaterThan(journal.entries[17]!.when)
   })
 })
+
+describe('ib tables migration', () => {
+  const migrationsDir = fileURLToPath(new URL('../db/migrations/', import.meta.url))
+
+  test('the IB tables migration creates seven tables and touches no other table', async () => {
+    const files = [...new Bun.Glob('0019_*.sql').scanSync({ cwd: migrationsDir })]
+    expect(files).toEqual(['0019_ib_tables.sql'])
+    const text = await Bun.file(migrationsDir + files[0]).text()
+    const tables = ['ib_runs', 'ib_cycles', 'ib_holds', 'ib_fills', 'ib_corrections', 'ib_reference_prices', 'ib_day_logs']
+    for (const t of tables) expect(text).toContain(`CREATE TABLE \`${t}\``)
+    expect(text.match(/CREATE TABLE/g)).toHaveLength(7)
+    expect(text).not.toMatch(/ALTER TABLE|DROP|RENAME/i)
+    for (const m of text.matchAll(/(?:CREATE TABLE|ON) `(\w+)`/g)) expect(tables).toContain(m[1]!)
+    const journal = (await Bun.file(`${migrationsDir}meta/_journal.json`).json()) as { entries: { when: number; tag: string }[] }
+    expect(journal.entries[19]?.tag).toBe('0019_ib_tables')
+    expect(journal.entries[19]!.when).toBeGreaterThan(journal.entries[18]!.when)
+  })
+})

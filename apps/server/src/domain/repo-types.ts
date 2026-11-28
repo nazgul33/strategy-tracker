@@ -3,6 +3,7 @@ import type { CaptureImageInsert, CaptureImageListing } from '../db/repos-vision
 import type { CaptureChoiceRepo } from './capture-choice'
 import type { CorrectionRepo } from './correction-types'
 import type { OrderRow } from './sell-match'
+import type { IbRepos } from './ib/repo-types'
 import type { VrRepos } from './vr/repo-types'
 import type { ReviewedPendingRow, VisionReviewInsert, VisionReviewRow } from './vision-review'
 
@@ -150,7 +151,9 @@ export interface RepoSurface {
 }
 
 /** What the morning pipeline needs beyond RepoSurface. */
-export interface DayRepoSurface extends RepoSurface, VrRepos {
+export interface DayRepoSurface extends RepoSurface, VrRepos, IbRepos {
+  /** The 04:30 job reads the stored closes of an IB run's ticker. */
+  priceHistoryRepo: { listForTicker(ticker: string, from?: string): Promise<{ tradeDate: string; close: bigint }[]> }
   /** A VR run's cycle is held while a Telegram question that names it is open. */
   captureChoiceRepo: Pick<CaptureChoiceRepo, 'countOpenForVrRun'>
   bucketRepo: RepoSurface['bucketRepo'] & {

@@ -1,0 +1,152 @@
+import { INFINITE_BUYING, type IbSettings } from '@st/strategies/infinite-buying'
+import { normTicker } from '../src/db/repos-bars'
+import type { RunStatus } from '../src/domain/repo-types'
+import {
+  IbNameTakenError,
+  type IbCorrectionRepo, type IbCorrectionRow, type IbCycleRepo, type IbCycleRow, type IbDayLogRepo, type IbDayLogRow, type IbFillPatch,
+  type IbFillRepo, type IbFillRow, type IbHoldRepo, type IbHoldRow, type IbLogKind, type IbRefPriceRepo, type IbRefPriceRow, type IbRepos,
+  type IbRunRepo, type IbRunRow, type NewIbCorrection, type NewIbCycle, type NewIbDayLog, type NewIbFill, type NewIbRun,
+} from '../src/domain/ib/repo-types'
+import type { SharedRunRow } from '../src/domain/vr/repo-types'
+import { FAKE_CREATED_AT } from './booking-fakes'
+import type { Expect, IsNever, ArityMismatches } from './type-assert'
+
+// IB run ids start above every run id the host fakes hand out or tests pick by hand (VR starts at 100_000).
+export const IB_FAKE_RUN_ID_BASE = 200_000
+
+// One counter per store, like AUTO_INCREMENT: an id is never handed out again after a delete, and a row a test pushes by hand with a higher id is respected.
+const idSource = () => {
+  let last = 0
+  return (rows: { id: number }[]) => (last = Math.max(last, ...rows.map((r) => r.id)) + 1)
+}
+const byDateThenId = <T extends { id: number }>(date: (r: T) => string) => (a: T, b: T) => (date(a) < date(b) ? -1 : date(a) > date(b) ? 1 : a.id - b.id)
+
+/** In-memory IB repositories. `otherRuns` is read on every call, so rows a test pushes later are found. */
+export function makeIbFakes(opts: { otherRuns?: () => SharedRunRow[] } = {}) {
+  const other = opts.otherRuns ?? (() => [])
+  const runs: IbRunRow[] = []
+  const cycles: IbCycleRow[] = []
+  const fills: IbFillRow[] = []
+  const corrections: IbCorrectionRow[] = []
+  const holds: IbHoldRow[] = []
+  const refs: IbRefPriceRow[] = []
+  const logs: IbDayLogRow[] = []
+  const cycleId = idSource()
+  const fillId = idSource()
+  const correctionId = idSource()
+  const holdId = idSource()
+  const logId = idSource()
+
+  const ibRunRepo = {
+    async list() { return runs.map((r) => ({ ...r })).sort((a, b) => a.id - b.id) },
+    async get(id: number) { const r = runs.find((x) => x.id === id); return r ? { ...r } : null },
+    async create(input: NewIbRun) {
+      if (other().some((r) => r.name === input.name) || runs.some((r) => r.name === input.name)) throw new IbNameTakenError(input.name)
+      const id = Math.max(IB_FAKE_RUN_ID_BASE, ...runs.map((r) => r.id), ...other().map((r) => r.id)) + 1
+      runs.push({
+        id, strategyKey: INFINITE_BUYING, ticker: input.ticker, name: input.name, costPpm: input.costPpm, status: 'active', createdAt: FAKE_CREATED_AT,
+        splits: input.splits, poolCents: input.poolCents, volatilityPpm: input.volatilityPpm, compounding: input.compounding,
+        takeProfitPpm: input.takeProfitPpm, takeProfitType: input.takeProfitType, acceptancePpm: input.acceptancePpm, firstBigPpm: input.firstBigPpm,
+        midBigPpm: input.midBigPpm, ladderCoverPpm: input.ladderCoverPpm, ladderMaxRows: input.ladderMaxRows, holdReason: null,
+      })
+      cycles.push({
+        id: cycleId(cycles), runId: id, seq: 1, startDate: input.startDate, poolCents: input.poolCents, surplusCents: 0, splits: input.splits,
+        volatilityPpm: input.volatilityPpm, costPpm: input.costPpm, openFillId: 0, createdAt: FAKE_CREATED_AT,
+      })
+      return id
+    },
+    async updateStatus(id: number, status: RunStatus, holdReason: 'split-suspected' | null) {
+      const r = runs.find((x) => x.id === id)
+      if (r) { r.status = status; r.holdReason = holdReason }
+    },
+    async updateSettings(id: number, v: IbSettings, costPpm: number) {
+      const r = runs.find((x) => x.id === id)
+      if (!r) return
+      Object.assign(r, {
+        splits: v.splits, poolCents: v.poolCents, volatilityPpm: v.volatilityPpm, compounding: v.compounding, takeProfitPpm: v.takeProfitPpm,
+        takeProfitType: v.takeProfitType, acceptancePpm: v.acceptancePpm, firstBigPpm: v.firstBigPpm, midBigPpm: v.midBigPpm,
+        ladderCoverPpm: v.ladderCoverPpm, ladderMaxRows: v.ladderMaxRows, costPpm,
+      })
+      const latest = cycles.filter((c) => c.runId === id).sort((a, b) => b.seq - a.seq)[0]
+      if (latest) latest.costPpm = costPpm
+    },
+  } satisfies IbRunRepo
+
+  const ibCycleRepo = {
+    async listForRun(runId: number) { return cycles.filter((c) => c.runId === runId).sort((a, b) => a.seq - b.seq).map((c) => ({ ...c })) },
+    async latest(runId: number) {
+      const rows = cycles.filter((c) => c.runId === runId).sort((a, b) => b.seq - a.seq)
+      return rows[0] ? { ...rows[0] } : null
+    },
+    async open(cycle: NewIbCycle) {
+      if (cycles.some((c) => c.runId === cycle.runId && c.seq === cycle.seq)) throw new Error('duplicate (runId, seq)')
+      const id = cycleId(cycles)
+      cycles.push({ ...cycle, id, createdAt: FAKE_CREATED_AT })
+      return id
+    },
+    async deleteById(runId: number, id: number) {
+      const i = cycles.findIndex((c) => c.id === id && c.runId === runId)
+      if (i >= 0) cycles.splice(i, 1)
+    },
+  } satisfies IbCycleRepo
+
+  const ibFillRepo = {
+    async listForRun(runId: number) { return fills.filter((f) => f.runId === runId).sort(byDateThenId((f) => f.filledOn)).map((f) => ({ ...f })) },
+    async get(runId: number, id: number) { const f = fills.find((x) => x.id === id && x.runId === runId); return f ? { ...f } : null },
+    async insert(f: NewIbFill) { const id = fillId(fills); fills.push({ ...f, id, createdAt: FAKE_CREATED_AT }); return id },
+    async update(runId: number, id: number, p: IbFillPatch) {
+      const f = fills.find((x) => x.id === id && x.runId === runId)
+      if (f) Object.assign(f, { side: p.side, shares: p.shares, price: p.price, fee: p.fee, filledOn: p.filledOn, orderKind: p.orderKind })
+    },
+    async deleteById(runId: number, id: number) {
+      const i = fills.findIndex((x) => x.id === id && x.runId === runId)
+      if (i >= 0) fills.splice(i, 1)
+    },
+  } satisfies IbFillRepo
+
+  const ibCorrectionRepo = {
+    async listForRun(runId: number) { return corrections.filter((c) => c.runId === runId).sort(byDateThenId((c) => c.effectiveOn)).map((c) => ({ ...c })) },
+    async insert(c: NewIbCorrection) { const id = correctionId(corrections); corrections.push({ ...c, id, createdAt: FAKE_CREATED_AT }); return id },
+  } satisfies IbCorrectionRepo
+
+  const ibHoldRepo = {
+    async listForRun(runId: number) { return holds.filter((h) => h.runId === runId).sort(byDateThenId((h) => h.fromDate)).map((h) => ({ ...h })) },
+    async insert(h: Omit<IbHoldRow, 'id'>) { const id = holdId(holds); holds.push({ ...h, id }); return id },
+    async closeOpen(runId: number, toDate: string) {
+      const open = holds.filter((h) => h.runId === runId && h.toDate === null)
+      for (const h of open) h.toDate = toDate
+      return open.length
+    },
+  } satisfies IbHoldRepo
+
+  const ibRefPriceRepo = {
+    async get(ticker: string, tradeDate: string) {
+      const r = refs.find((x) => x.ticker === normTicker(ticker) && x.tradeDate === tradeDate)
+      return r ? { ...r } : null
+    },
+    async insertIfAbsent(row: IbRefPriceRow) {
+      const ticker = normTicker(row.ticker)
+      const hit = refs.find((x) => x.ticker === ticker && x.tradeDate === row.tradeDate)
+      if (hit) return { ...hit }
+      const stored = { ticker, tradeDate: row.tradeDate, price: row.price, source: row.source }
+      refs.push(stored)
+      return { ...stored }
+    },
+  } satisfies IbRefPriceRepo
+
+  const ibDayLogRepo = {
+    async insert(row: NewIbDayLog) { const id = logId(logs); logs.push({ ...row, id, createdAt: FAKE_CREATED_AT }); return id },
+    async get(runId: number, id: number) { const r = logs.find((x) => x.id === id && x.runId === runId); return r ? { ...r } : null },
+    async listBefore(runId: number, before: number | null, limit: number) {
+      return logs.filter((r) => r.runId === runId && (before === null || r.id < before)).sort((a, b) => b.id - a.id).slice(0, limit).map((r) => ({ ...r }))
+    },
+    async latestForDate(runId: number, tradeDate: string, kinds: readonly IbLogKind[]) {
+      const rows = logs.filter((r) => r.runId === runId && r.tradeDate === tradeDate && kinds.includes(r.kind)).sort((a, b) => b.id - a.id)
+      return rows[0] ? { ...rows[0] } : null
+    },
+  } satisfies IbDayLogRepo
+
+  return { repos: { ibRunRepo, ibCycleRepo, ibFillRepo, ibCorrectionRepo, ibHoldRepo, ibRefPriceRepo, ibDayLogRepo }, runs, cycles, fills, corrections, holds, refs, logs }
+}
+
+type _ib = Expect<IsNever<ArityMismatches<ReturnType<typeof makeIbFakes>['repos'], IbRepos>>>

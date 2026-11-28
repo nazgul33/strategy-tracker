@@ -1,6 +1,6 @@
-// Dashboard: every active and paused run of both strategies, valued at the server's last stored close.
+// Dashboard: every active and paused run of the three strategies, valued at the server's last stored close.
 // The page only formats what the server sends; it adds nothing up.
-import { dashboardApi, type DashboardGroupDto, type DashboardRowDto } from '../api.dashboard';
+import { dashboardApi, type DashboardGroupDto, type DashboardRowDto, type DashboardStrategy } from '../api.dashboard';
 import { useAsync } from '../components/hooks';
 import { Badge, Button, Card, EmptyNote, ErrorNote, Spinner, TableWrap, Td, Th } from '../components/ui';
 import { centsUsd, isoDate, priceUsd } from '../format';
@@ -30,14 +30,32 @@ function CloseCell({ row }: { row: DashboardRowDto }) {
   return <>{priceUsd(row.close)}</>;
 }
 
+interface StrategyView {
+  title: string;
+  cashCol: string;
+  runHref: (id: number) => string;
+  waitingHref: ((id: number) => string) | null;
+}
+
+const STRATEGY_VIEW: Record<DashboardStrategy, StrategyView> = {
+  'mean-reversion': { title: 'dash.strategyMr', cashCol: 'dash.colCash', runHref: (id) => `#/runs/${id}`, waitingHref: () => '#/pending' },
+  'value-rebalancing': {
+    title: 'dash.strategyVr',
+    cashCol: 'dash.colPool',
+    runHref: (id) => `#/vr/${id}`,
+    waitingHref: (id) => `#/vr/${id}?tab=pending`,
+  },
+  'infinite-buying': { title: 'dash.strategyIb', cashCol: 'dash.colCash', runHref: (id) => `#/ib/${id}`, waitingHref: null },
+};
+
 function GroupCard({ group: g }: { group: DashboardGroupDto }) {
   const t = useT();
-  const mr = g.strategy === 'mean-reversion';
+  const view = STRATEGY_VIEW[g.strategy];
   return (
     <section data-testid={`dashGroup-${g.strategy}`}>
       <Card className="space-y-3">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="text-base font-semibold">{t(mr ? 'dash.strategyMr' : 'dash.strategyVr')}</h2>
+          <h2 className="text-base font-semibold">{t(view.title)}</h2>
           <div className="text-sm text-muted-foreground">
             {t('dash.total')}{' '}
             <span data-testid={`dashTotal-${g.strategy}`} className="font-semibold tabular-nums text-foreground">
@@ -67,7 +85,7 @@ function GroupCard({ group: g }: { group: DashboardGroupDto }) {
                 <Th className="text-right">{t('dash.colShares')}</Th>
                 <Th className="text-right">{t('dash.colClose')}</Th>
                 <Th className="text-right">{t('dash.colStockValue')}</Th>
-                <Th className="text-right">{t(mr ? 'dash.colCash' : 'dash.colPool')}</Th>
+                <Th className="text-right">{t(view.cashCol)}</Th>
                 <Th className="text-right">{t('dash.colValue')}</Th>
                 <Th className="text-right">{t('dash.colWaiting')}</Th>
               </tr>
@@ -76,7 +94,7 @@ function GroupCard({ group: g }: { group: DashboardGroupDto }) {
               {g.runs.map((r) => (
                 <tr key={r.id} data-testid={`dashRow-${g.strategy}-${r.id}`} className="hover:bg-muted/50">
                   <Td>
-                    <a href={mr ? `#/runs/${r.id}` : `#/vr/${r.id}`} className="font-medium text-primary hover:underline">
+                    <a href={view.runHref(r.id)} className="font-medium text-primary hover:underline">
                       {r.name}
                     </a>
                   </Td>
@@ -94,9 +112,9 @@ function GroupCard({ group: g }: { group: DashboardGroupDto }) {
                   <Td className="text-right tabular-nums">{centsUsd(r.cashCents)}</Td>
                   <Td className="text-right tabular-nums">{centsUsd(r.valueCents)}</Td>
                   <Td className="text-right tabular-nums">
-                    {r.waiting > 0 && (
+                    {r.waiting > 0 && view.waitingHref && (
                       <a
-                        href={mr ? '#/pending' : `#/vr/${r.id}?tab=pending`}
+                        href={view.waitingHref(r.id)}
                         data-testid={`dashWaiting-${g.strategy}-${r.id}`}
                         className="font-medium text-warning hover:underline"
                       >

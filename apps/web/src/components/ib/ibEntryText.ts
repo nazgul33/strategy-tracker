@@ -1,0 +1,83 @@
+// Pure IB text helpers of the fills, corrections and daily log panels.
+import type { IbCorrectionDto, IbDayKind, IbLogKind, IbOrderKind } from '../../api.ib.types';
+import type { Translate } from '../../errortext';
+import { centsUsd, priceUsd, signedCentsUsd } from '../../format';
+import { modeText, rowKindText } from './ibText';
+
+/** The kinds an order can be tied to, in the order the select lists them. */
+export const IB_ORDER_KINDS: IbOrderKind[] = ['main', 'average', 'ladder', 'quarter', 'take-profit', 'reverse-sell', 'reverse-buy'];
+
+/** The order a fill was tied to, worded; a dash when none was chosen. */
+export const fillKindText = (t: Translate, kind: string | null): string =>
+  kind === null ? '—' : (IB_ORDER_KINDS as string[]).includes(kind) ? rowKindText(t, kind as IbOrderKind) : kind;
+
+const LOG_KIND_KEY: Record<IbLogKind, string> = {
+  morning: 'ib.logKind.morning',
+  resend: 'ib.logKind.resend',
+  provisional: 'ib.logKind.provisional',
+  skipped: 'ib.logKind.skipped',
+  paused: 'ib.logKind.paused',
+};
+
+export const logKindText = (t: Translate, kind: IbLogKind): string => t(LOG_KIND_KEY[kind]);
+
+const CORRECTION_KIND_KEY: Record<IbCorrectionDto['kind'], string> = {
+  split: 'ib.corrSplit',
+  manual: 'ib.corrKindManual',
+  cash: 'ib.corrCash',
+  none: 'ib.splitCheck',
+};
+
+export const correctionKindText = (t: Translate, kind: IbCorrectionDto['kind']): string => t(CORRECTION_KIND_KEY[kind]);
+
+/** What a correction set: the ratio ("2 for 1", "1 for 4"), the shares and average price, the signed amount, or "no split". */
+export function correctionSetText(t: Translate, c: IbCorrectionDto): string {
+  switch (c.kind) {
+    case 'split':
+      return t('ib.corrRatio', { num: c.ratioNum ?? '—', den: c.ratioDen ?? '—' });
+    case 'manual':
+      return t('ib.corrManualSet', { shares: c.shares ?? '—', price: priceUsd(c.avgPrice) });
+    case 'cash':
+      return signedCentsUsd(c.amountCents);
+    case 'none':
+      return t('ib.hold.noSplit');
+  }
+}
+
+const FIELD_KEY: Record<string, string> = {
+  kind: 'ib.field.kind',
+  mode: 'ib.field.mode',
+  reverseDay: 'ib.field.reverseDay',
+  t: 'ib.colT',
+  shares: 'ib.colShares',
+  avg: 'ib.statAvg',
+  cashCents: 'ib.colCash',
+  starPrice: 'ib.statStarPrice',
+  'ref.price': 'ib.statRef',
+  lastClose: 'ib.colLastClose',
+};
+
+export const checkFieldText = (t: Translate, field: string): string => (FIELD_KEY[field] === undefined ? field : t(FIELD_KEY[field]));
+
+/**
+ * One side of a differing field, by the field: cents as money, myriadth strings as prices, the day kind and the mode as
+ * words. An empty string means "none" and shows a dash. `reverseDay` words the day number of a reverse day.
+ */
+export function checkValueText(t: Translate, field: string, value: string, reverseDay: number): string {
+  if (value === '') return '—';
+  switch (field) {
+    case 'kind':
+      return modeText(t, value as IbDayKind, reverseDay);
+    case 'mode':
+      return t(value === 'reverse' ? 'ib.mode.reverseMode' : 'ib.mode.normalMode');
+    case 'cashCents':
+      return centsUsd(Number(value));
+    case 'avg':
+    case 'starPrice':
+    case 'ref.price':
+    case 'lastClose':
+      return priceUsd(value);
+    default:
+      return value;
+  }
+}

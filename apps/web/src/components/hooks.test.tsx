@@ -64,4 +64,20 @@ describe('parseHash', () => {
       expect(parseHash(hash)).toStrictEqual({ page: 'notFound', hash });
     }
   });
+
+  it('parses the IB routes', () => {
+    expect(parseHash('#/ib')).toStrictEqual({ page: 'ibRuns' });
+    expect(parseHash('#/ib/3')).toStrictEqual({ page: 'ibRun', id: 3 });
+  });
+
+  it('IB routes ignore the query', () => {
+    expect(parseHash('#/ib?tab=log')).toStrictEqual({ page: 'ibRuns' });
+    expect(parseHash('#/ib/3?tab=pending')).toStrictEqual({ page: 'ibRun', id: 3 });
+  });
+
+  it('rejects malformed IB routes', () => {
+    for (const hash of ['#/ib/abc', '#/ib/0', '#/ib/1/x', '#/ib/-2', '#/ib/1.5']) {
+      expect(parseHash(hash)).toStrictEqual({ page: 'notFound', hash });
+    }
+  });
 });

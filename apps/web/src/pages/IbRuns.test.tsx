@@ -1,0 +1,185 @@
+// react-dom/client must stay a dynamic import: it has to load *after*
+// GlobalRegistrator.register(), otherwise onChange handlers silently never fire.
+import { GlobalRegistrator } from '@happy-dom/global-registrator';
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { installFetchStub, restoreFetch } from '../testing/fetchStub';
+import type { FetchCalls } from '../testing/fetchStub';
+import { IB_SUMMARY, IB_SUMMARY_REVERSE } from '../testing/ib';
+import { SETTINGS_ROUTE } from '../testing/vr';
+import { inputByTestId, setInputValue } from '../testing/dom';
+
+GlobalRegistrator.register();
+
+const React = await import('react');
+const { createRoot } = await import('react-dom/client');
+const { act } = await import('react');
+const { IbRunsPage } = await import('./IbRuns');
+const { resetDefaultCostMemo } = await import('../defaultcost');
+
+const d = React.createElement;
+
+declare global {
+  var IS_REACT_ACT_ENVIRONMENT: boolean | undefined;
+}
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+afterAll(() => {
+  GlobalRegistrator.unregister();
+  delete globalThis.IS_REACT_ACT_ENVIRONMENT;
+});
+
+async function flush() {
+  for (let i = 0; i < 6; i += 1) {
+    await act(async () => {
+      await Promise.resolve();
+    });
+  }
+}
+
+const SERVER_ERROR = 'The server had a problem (http-500). Try again; if it keeps failing, check the server log.';
+
+let listGets = 0;
+const list = {
+  url: '/api/ib/runs',
+  status: 200,
+  get json(): unknown {
+    listGets += 1;
+    return this.body;
+  },
+  body: [IB_SUMMARY, IB_SUMMARY_REVERSE] as unknown,
+};
+
+describe('IbRunsPage', () => {
+  let container: HTMLDivElement;
+  let root: ReturnType<typeof createRoot>;
+  let stub: FetchCalls;
+
+  const render = async () => {
+    await act(async () => root.render(d(IbRunsPage)));
+    await flush();
+  };
+  const buttonByText = (text: string) => {
+    const btn = [...document.querySelectorAll('button')].find((b) => b.textContent === text);
+    if (!btn) throw new Error(`button [${text}] not found`);
+    return btn;
+  };
+  const cells = (row: Element) => [...row.querySelectorAll('td')].map((td) => td.textContent ?? '');
+
+  beforeEach(() => {
+    resetDefaultCostMemo();
+    listGets = 0;
+    list.status = 200;
+    list.body = [IB_SUMMARY, IB_SUMMARY_REVERSE];
+    stub = installFetchStub([{ method: 'POST', url: '/api/ib/runs', status: 201, json: { id: 7 } }, SETTINGS_ROUTE, list]);
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    restoreFetch();
+  });
+
+  it('lists the runs with formatted money, the mode and T', async () => {
+    await render();
+    expect(container.querySelector('h1')?.textContent).toBe('IB runs');
+    expect([...container.querySelectorAll('thead th')].map((th) => th.textContent)).toEqual([
+      'Run',
+      'Status',
+      'Cycle',
+      'Mode',
+      'T',
+      'Shares',
+      'Cash',
+      'Value',
+    ]);
+    const rows = [...container.querySelectorAll('tbody tr')];
+    expect(rows).toHaveLength(2);
+    expect(cells(rows[0]!)).toEqual(['SOXL infiniteSOXL', 'Active', '1', 'First half', '1.000', '8', '$5,131.20', '$5,611.20']);
+    expect(container.querySelector('a[href="#/ib/5"]')?.textContent).toBe('SOXL infinite');
+    expect(container.querySelector('a[href="#/ib/6"]')).toBeTruthy();
+  });
+
+  it('words the reverse mode with its day and shows a dash for a value that is not known', async () => {
+    await render();
+    const reverse = [...container.querySelectorAll('tbody tr')][1]!;
+    expect(cells(reverse)).toEqual(['TQQQ infiniteTQQQ', 'Active', '2', 'Reverse day 2', '32.810', '190', '$2,177.88', '—']);
+  });
+
+  it('shows a split check badge on a run held for a suspected split, and on no other', async () => {
+    list.body = [IB_SUMMARY, { ...IB_SUMMARY_REVERSE, status: 'paused', holdReason: 'split-suspected' }];
+    await render();
+    const [first, held] = [...container.querySelectorAll('tbody tr')];
+    expect(cells(held!)[1]).toBe('PausedSplit check');
+    expect(cells(first!)[1]).toBe('Active');
+  });
+
+  it('shows the empty note', async () => {
+    list.body = [];
+    await render();
+    expect(container.textContent).toContain('No IB runs yet.');
+    expect(container.querySelector('table')).toBeNull();
+  });
+
+  it('shows a server error and recovers on Retry', async () => {
+    list.status = 500;
+    list.body = {};
+    await render();
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe(SERVER_ERROR);
+    list.status = 200;
+    list.body = [IB_SUMMARY];
+    await act(async () => buttonByText('Retry').click());
+    await flush();
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+    expect(container.textContent).toContain('SOXL infinite');
+  });
+
+  it('opens the create form focused on the name, and Escape does not close it', async () => {
+    await render();
+    await act(async () => buttonByText('New IB run').click());
+    await flush();
+    const dialog = document.querySelector('[role="dialog"]');
+    expect(dialog).toBeTruthy();
+    expect(dialog!.textContent).toContain('New IB run');
+    expect(document.activeElement).toBe(inputByTestId('ibNameInput'));
+
+    await act(async () => setInputValue(inputByTestId('ibNameInput'), 'Typed'));
+    await act(async () => {
+      document.body.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    });
+    expect(document.querySelector('[role="dialog"]')).toBeTruthy();
+    expect(inputByTestId('ibNameInput').value).toBe('Typed');
+  });
+
+  it('Cancel closes the form without reloading the list', async () => {
+    await render();
+    await act(async () => buttonByText('New IB run').click());
+    await flush();
+    const before = listGets;
+    await act(async () => buttonByText('Cancel').click());
+    await flush();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(listGets).toBe(before);
+  });
+
+  it('creating a run shows the link to it, and closing the form reloads the list', async () => {
+    await render();
+    await act(async () => buttonByText('New IB run').click());
+    await flush();
+    await act(async () => setInputValue(inputByTestId('ibTickerInput'), 'soxl'));
+    await act(async () => setInputValue(inputByTestId('ibPoolInput'), '10000'));
+    await act(async () => buttonByText('Create').click());
+    await flush();
+    expect(stub).toHaveLength(1);
+    expect(stub[0]!.url).toBe('/api/ib/runs');
+    const link = document.querySelector('[role="status"] a[href="#/ib/7"]') as HTMLAnchorElement;
+    expect(link.textContent).toBe('#7');
+    const before = listGets;
+    await act(async () => buttonByText('Cancel').click());
+    await flush();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(listGets).toBeGreaterThan(before);
+  });
+});

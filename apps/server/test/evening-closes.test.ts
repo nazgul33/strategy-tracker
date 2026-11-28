@@ -1,5 +1,6 @@
 import { describe, test, expect, spyOn } from 'bun:test'
 import { emptyState } from '@st/core'
+import { defaultIbSettings } from '@st/strategies/infinite-buying'
 import { DEFAULT_VR_SETTINGS } from '@st/strategies/value-rebalancing'
 import { fetchClose } from '../src/pipeline/close'
 import { runMorningPipeline } from '../src/pipeline/day'
@@ -19,6 +20,11 @@ async function vrRun(s: S, ticker: string, name: string, status: Status) {
     ...DEFAULT_VR_SETTINGS, ticker, name, costPpm: 0, initialVCents: 500_000, openingCashCents: 1_000_000, openedOn: '2026-11-20',
   })
   await s.f.repos.vrRunRepo.updateStatus(id, status)
+}
+
+async function ibRun(s: S, ticker: string, name: string, status: Status) {
+  const id = await s.f.repos.ibRunRepo.create({ ...defaultIbSettings(ticker, 200_000), ticker, name, costPpm: 0, startDate: '2026-11-20' })
+  await s.f.repos.ibRunRepo.updateStatus(id, status, null)
 }
 
 interface Opts {
@@ -72,6 +78,13 @@ describe('the evening close job', () => {
     expect(s.f.orders).toEqual([])
     expect(s.f.vr.cycles).toEqual([])
     expect(snap(s)).toBe(before)
+  })
+
+  test('a ticker held only by a paused IB run gets today\'s close stored; a closed IB run is never fetched', async () => {
+    const { s, result } = await evening({ extra: async (s) => { await ibRun(s, 'AMD', 'P4', 'paused'); await ibRun(s, 'CLSI', 'C3', 'closed') } })
+    expect(result).toEqual({ stored: 3, behind: 0 })
+    expect(s.persisted).toContainEqual(['AMD', '2026-11-24', 520_000n])
+    expect(count(s, 'CLSI')).toBe(0)
   })
 
   test('two runs on one ticker are fetched once; a closed run is never fetched', async () => {

@@ -13,11 +13,12 @@ async function counted(list: () => Promise<Listed[]>, kind: string, label: strin
   }
 }
 
-/** The distinct tickers of the active or paused runs of both strategies, mean reversion first; a failing list is logged under `label`. */
+/** The distinct tickers of the active or paused runs of every strategy, mean reversion first, then VR, then IB; a failing list is logged under `label`. */
 export async function liveTickers(deps: DayDeps, label: string): Promise<string[]> {
   const mr = await counted(() => deps.repos.runRepo.list(), 'MR', label)
   const vr = await counted(() => deps.repos.vrRunRepo.list(), 'VR', label)
-  return [...new Set([...mr, ...vr])]
+  const ib = await counted(() => deps.repos.ibRunRepo.list(), 'IB', label)
+  return [...new Set([...mr, ...vr, ...ib])]
 }
 
 /**

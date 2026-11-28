@@ -1,0 +1,107 @@
+// react-dom/client must stay a dynamic import: it has to load *after*
+// GlobalRegistrator.register(), otherwise onChange handlers silently never fire.
+import { GlobalRegistrator } from '@happy-dom/global-registrator';
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import type { IbRunDetailDto } from '../../api.ib.types';
+import { IB_DETAIL, ibPlan } from '../../testing/ib';
+
+GlobalRegistrator.register();
+
+const React = await import('react');
+const { createRoot } = await import('react-dom/client');
+const { act } = await import('react');
+const { IbSummary } = await import('./IbSummary');
+
+const d = React.createElement;
+
+declare global {
+  var IS_REACT_ACT_ENVIRONMENT: boolean | undefined;
+}
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+afterAll(() => {
+  GlobalRegistrator.unregister();
+  delete globalThis.IS_REACT_ACT_ENVIRONMENT;
+});
+
+describe('IbSummary', () => {
+  let container: HTMLDivElement;
+  let root: ReturnType<typeof createRoot>;
+
+  const render = async (detail: IbRunDetailDto) => {
+    await act(async () => root.render(d(IbSummary, { detail })));
+  };
+  const valueEl = (label: string) =>
+    [...container.querySelectorAll('*')].find((e) => e.children.length === 0 && e.textContent === label)!
+      .nextElementSibling as HTMLElement;
+  const stat = (label: string) => valueEl(label).textContent;
+  const note = () => container.querySelector('[data-testid="ibFillsTodayNote"]');
+
+  beforeEach(() => {
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  it('shows the cycle line and every stat of the first-half case', async () => {
+    await render(IB_DETAIL);
+    expect(container.querySelector('[data-testid="ibCycleLine"]')!.textContent).toBe('Cycle 1 · started 2026-12-07');
+    expect(stat('Mode')).toBe('First half');
+    expect(stat('T')).toBe('1.000');
+    expect(stat('Star %')).toBe('18%');
+    expect(stat('Star price')).toBe('$71.81');
+    expect(stat('Average price')).toBe('$60.86');
+    expect(stat('Shares')).toBe('8');
+    expect(stat('Cash')).toBe('$5,131.20');
+    expect(stat('Surplus')).toBe('$0.00');
+    expect(stat('Pool')).toBe('$10,000.00');
+    expect(stat('Unit')).toBe('$500.00');
+    expect(stat('Total fees')).toBe('$0.00');
+    expect(stat('Value')).toBe('$5,611.20');
+    expect(valueEl('Value').nextElementSibling!.textContent).toBe('at $60.00 on 2026-12-07');
+    expect(stat('Reference price')).toBe('$60.00');
+    expect(valueEl('Reference price').nextElementSibling!.textContent).toBe('pre-market price');
+    expect(note()).toBeNull();
+  });
+
+  it('shows dashes where the detail has null', async () => {
+    await render({
+      ...IB_DETAIL,
+      lastClose: null,
+      books: { ...IB_DETAIL.books, avg: null, evalCents: null, valueCents: null },
+      plan: ibPlan({ avg: null, ref: null, starPrice: null, starPpm: null }),
+    });
+    for (const label of ['Star %', 'Star price', 'Average price', 'Value', 'Reference price']) expect(stat(label)).toBe('—');
+    expect(valueEl('Value').nextElementSibling).toBeNull();
+    expect(valueEl('Reference price').nextElementSibling).toBeNull();
+    expect(stat('Cash')).toBe('$5,131.20');
+  });
+
+  it('shows the five-day star price and no star % in reverse mode, with the reverse day', async () => {
+    await render({
+      ...IB_DETAIL,
+      plan: ibPlan({ kind: 'reverse', mode: 'reverse', reverseDay: 3, starPpm: null, starPrice: '361400', t: '32.810' }),
+    });
+    expect(stat('Mode')).toBe('Reverse day 3');
+    expect(stat('Five-day star price')).toBe('$36.14');
+    expect([...container.querySelectorAll('*')].some((e) => e.children.length === 0 && e.textContent === 'Star %')).toBe(false);
+  });
+
+  it('takes the position from the plan and the value and fees from the books, with a note when the shares differ', async () => {
+    await render({
+      ...IB_DETAIL,
+      books: { ...IB_DETAIL.books, shares: 11, valueCents: 700_000, runFeesCents: 123 },
+    });
+    expect(stat('Shares')).toBe('8');
+    expect(stat('Value')).toBe('$7,000.00');
+    expect(stat('Total fees')).toBe('$1.23');
+    expect(note()!.textContent).toBe(
+      "The shares, cash and T above are the position the orders are based on. Fills dated on the order day count from the next morning.",
+    );
+  });
+});

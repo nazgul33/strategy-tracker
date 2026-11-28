@@ -1,0 +1,103 @@
+// Shown while a run waits for an answer about a suspected split: the two closes and the three ways to answer.
+import { useState } from 'react';
+
+import { ibApi } from '../../api.ib';
+import type { IbRunDto, IbSplitHoldDto } from '../../api.ib.types';
+import { errorText } from '../../errortext';
+import { isoDate, priceUsd } from '../../format';
+import { useT } from '../../i18n';
+import { Button, ErrorNote, Modal } from '../ui';
+import { IbManualDialog } from './IbManualDialog';
+import { IbSplitDialog } from './IbSplitDialog';
+
+type Open = 'split' | 'manual' | 'none' | null;
+
+export function IbHoldBanner({
+  run,
+  hold,
+  today,
+  onChanged,
+}: {
+  run: IbRunDto;
+  hold: IbSplitHoldDto | null;
+  today: string;
+  onChanged: () => void;
+}) {
+  const t = useT();
+  const [open, setOpen] = useState<Open>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  if (run.holdReason === null) return null;
+
+  const done = () => {
+    setOpen(null);
+    onChanged();
+  };
+
+  const noSplit = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await ibApi.addCorrection(run.id, { kind: 'none' });
+      done();
+    } catch (err) {
+      setError(errorText(err, t, 'ibErr'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const dialogProps = { runId: run.id, hold, today, onClose: () => setOpen(null), onDone: done };
+
+  return (
+    <div data-testid="ibHoldBanner" className="space-y-3 rounded-lg border border-warning/40 bg-warning/10 p-4">
+      <div>
+        <h2 className="text-sm font-semibold text-warning">{t('ib.hold.title')}</h2>
+        <p className="mt-1 text-sm">{t('ib.hold.text')}</p>
+        {hold !== null && (
+          <p data-testid="ibHoldCloses" className="mt-1 text-sm tabular-nums">
+            {t('ib.hold.closes', {
+              prevDate: isoDate(hold.prevDate),
+              prevClose: priceUsd(hold.prevClose),
+              lastDate: isoDate(hold.lastDate),
+              lastClose: priceUsd(hold.lastClose),
+            })}
+          </p>
+        )}
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="primary" onClick={() => setOpen('split')}>
+          {t('ib.hold.enterSplit')}
+        </Button>
+        <Button onClick={() => setOpen('manual')}>{t('ib.hold.fixShares')}</Button>
+        <Button
+          onClick={() => {
+            setError(null);
+            setOpen('none');
+          }}
+        >
+          {t('ib.hold.noSplit')}
+        </Button>
+      </div>
+      {open === 'split' && <IbSplitDialog {...dialogProps} />}
+      {open === 'manual' && <IbManualDialog {...dialogProps} />}
+      {open === 'none' && (
+        <Modal title={t('ib.hold.noSplit')} onClose={() => setOpen(null)} closeOnEscape={false} dismissible={!busy}>
+          <div className="space-y-3">
+            {error !== null && <ErrorNote message={error} />}
+            <p className="text-sm">{t('ib.hold.noSplitConfirm')}</p>
+            <div className="flex justify-end gap-2">
+              <Button disabled={busy} onClick={() => setOpen(null)}>
+                {t('cancel')}
+              </Button>
+              <Button variant="primary" busy={busy} onClick={() => void noSplit()}>
+                {t('confirm')}
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+}

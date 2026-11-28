@@ -1,0 +1,152 @@
+import type { ISODate } from '@st/core'
+import { roundDiv } from '@st/core/money'
+import { prevTradingDay } from '@st/calendar'
+import {
+  formatT, ibBooks, ibPlan, splitBand,
+  type IbDayKind, type IbExplainStep, type IbMode, type IbMorning, type IbOrder, type IbRef, type IbSettings, type IbShaping, type IbWarning,
+} from '@st/strategies/infinite-buying'
+import type { RunStatus } from '../repo-types'
+import { paramsOf, sliceOf, type IbParts, type IbSlice } from './load'
+import type { IbCycleRow, IbRefPriceRow, IbRunRow } from './repo-types'
+import { fillDay, orderDay, type NyNow } from './order-day'
+
+export interface IbRunView {
+  id: number; name: string; ticker: string; status: RunStatus; costPpm: number; createdAt: string
+  holdReason: 'split-suspected' | null; settings: IbSettings
+}
+export interface IbPlanView {
+  date: ISODate; provisional: boolean; blocked: 'paused' | 'no-close' | 'no-funds' | null
+  kind: IbDayKind; mode: IbMode; reverseDay: number; reverseEnteredOn: ISODate | null; reverseReason: 't' | 'cash' | null; returned: boolean
+  t: string; shares: number; avg: bigint | null; cashCents: number
+  unitCents: number; buyAmountCents: number; starPrice: bigint | null; starPpm: number | null
+  ref: IbRef | null; lastClose: bigint | null; prevCloses: bigint[]
+  orders: IbOrder[]; warnings: IbWarning[]; explain: IbExplainStep[]
+}
+export interface IbCycleView {
+  id: number; seq: number; startDate: ISODate; endDate: ISODate | null; poolCents: number; surplusCents: number; splits: number; volatilityPpm: number
+  costPpm: number; feesCents: number; realizedCents: number; ended: boolean
+}
+export interface IbBooksView {
+  shares: number; avg: bigint | null; cashCents: number; surplusCents: number; evalCents: number | null; valueCents: number | null; runFeesCents: number
+}
+export interface IbSplitHoldView {
+  prevDate: ISODate | null; prevClose: bigint | null; lastDate: ISODate | null; lastClose: bigint | null
+  suggested: { ratioNum: number; ratioDen: number } | null
+}
+export interface IbRunDetail {
+  run: IbRunView; today: ISODate; fillDate: ISODate; lastClose: { date: ISODate; close: bigint } | null
+  cycle: IbCycleView; books: IbBooksView; plan: IbPlanView; splitHold: IbSplitHoldView | null
+}
+export interface IbRunSummary extends IbRunView {
+  cycleSeq: number; kind: IbDayKind; reverseDay: number; t: string; shares: number; cashCents: number; surplusCents: number; valueCents: number | null
+}
+
+export function runView(r: IbRunRow): IbRunView {
+  return {
+    id: r.id, name: r.name, ticker: r.ticker, status: r.status, costPpm: r.costPpm, createdAt: r.createdAt, holdReason: r.holdReason,
+    settings: {
+      splits: r.splits, poolCents: r.poolCents, volatilityPpm: r.volatilityPpm, takeProfitPpm: r.takeProfitPpm, takeProfitType: r.takeProfitType,
+      acceptancePpm: r.acceptancePpm, firstBigPpm: r.firstBigPpm, midBigPpm: r.midBigPpm, ladderCoverPpm: r.ladderCoverPpm, ladderMaxRows: r.ladderMaxRows,
+      compounding: r.compounding,
+    },
+  }
+}
+
+const shapingOf = (r: IbRunRow): IbShaping => ({
+  takeProfitPpm: r.takeProfitPpm, takeProfitType: r.takeProfitType, acceptancePpm: r.acceptancePpm, firstBigPpm: r.firstBigPpm,
+  midBigPpm: r.midBigPpm, ladderCoverPpm: r.ladderCoverPpm, ladderMaxRows: r.ladderMaxRows,
+})
+
+/** `date` is the order day; it differs from the morning's date only when the cycle ended on an earlier morning. */
+export function planView(i: { run: IbRunRow; cycle: IbCycleRow; morning: IbMorning; storedRef: IbRefPriceRow | null; date?: ISODate }): IbPlanView {
+  const { run, cycle, morning: m, storedRef } = i
+  const lastClose = m.lastClose
+  const base: IbPlanView = {
+    date: i.date ?? m.date, provisional: false, blocked: null, kind: m.kind, mode: m.mode, reverseDay: m.reverseDay, reverseEnteredOn: m.reverseEnteredOn,
+    reverseReason: m.reverseReason, returned: m.returned, t: formatT(m.t), shares: m.books.shares, avg: m.books.shares > 0 ? m.books.avg : null,
+    cashCents: m.books.cashCents, unitCents: Number(roundDiv(BigInt(cycle.poolCents), BigInt(cycle.splits))), buyAmountCents: 0, starPrice: null,
+    starPpm: null, ref: null, lastClose, prevCloses: m.prevCloses, orders: [], warnings: m.warnings, explain: [],
+  }
+  if (run.status !== 'active' || m.kind === 'held') return { ...base, blocked: 'paused' }
+  if (m.kind === 'cycle-ended') return { ...base, blocked: 'no-funds' }
+  if (lastClose === null) return { ...base, blocked: 'no-close' }
+  const ref: IbRef = storedRef ? { price: storedRef.price, source: storedRef.source } : { price: lastClose, source: 'provisional-close' }
+  const plan = ibPlan(m, { cycle: paramsOf(cycle), ref, shaping: shapingOf(run), costPpm: cycle.costPpm })
+  return {
+    ...base, provisional: storedRef === null, ref, buyAmountCents: plan.buyAmountCents, starPrice: plan.starPrice, starPpm: plan.starPpm,
+    orders: plan.orders, warnings: plan.warnings, explain: plan.explain,
+  }
+}
+
+/** A stored close in the shares of the cycle's books: splits dated after it have changed the share count since. */
+function inCurrentShares(date: ISODate, close: bigint, slice: IbSlice): bigint {
+  let top = 1n
+  let bottom = 1n
+  for (const c of slice.corrections) {
+    if (c.kind === 'split' && date < c.effectiveOn) {
+      top *= BigInt(c.ratioDen)
+      bottom *= BigInt(c.ratioNum)
+    }
+  }
+  return top === 1n && bottom === 1n ? close : roundDiv(close * top, bottom)
+}
+
+// Rows come in ascending trade date; the newest is last.
+const newestClose = (parts: IbParts) => parts.closes.at(-1) ?? null
+
+function booksView(parts: IbParts, cycle: IbCycleRow): IbBooksView {
+  const slice = sliceOf(parts, cycle)
+  const b = ibBooks(slice.cycle, slice.fills, slice.corrections)
+  const last = newestClose(parts)
+  const evalCents = last === null ? null : Number(roundDiv(inCurrentShares(last.date, last.close, slice) * BigInt(b.shares), 100n))
+  return {
+    shares: b.shares, avg: b.shares > 0 ? b.avg : null, cashCents: b.cashCents, surplusCents: cycle.surplusCents, evalCents,
+    valueCents: evalCents === null ? null : evalCents + b.cashCents + cycle.surplusCents,
+    runFeesCents: parts.fills.reduce((s, f) => s + f.fee, 0),
+  }
+}
+
+function cycleViewOf(parts: IbParts, c: IbCycleRow): IbCycleView {
+  const slice = sliceOf(parts, c)
+  const b = ibBooks(slice.cycle, slice.fills, slice.corrections)
+  const ended = parts.cycles.at(-1)?.id !== c.id
+  const lastFill = slice.fills.reduce<ISODate>((d, f) => (f.filledOn > d ? f.filledOn : d), c.startDate)
+  return {
+    id: c.id, seq: c.seq, startDate: c.startDate, endDate: ended ? lastFill : null, poolCents: c.poolCents, surplusCents: c.surplusCents, splits: c.splits,
+    volatilityPpm: c.volatilityPpm, costPpm: c.costPpm, feesCents: b.feesCents, realizedCents: b.realizedCents, ended,
+  }
+}
+
+/** Ascending seq. */
+export function cycleViews(parts: IbParts): IbCycleView[] {
+  return parts.cycles.map((c) => cycleViewOf(parts, c))
+}
+
+function splitHoldView(parts: IbParts): IbSplitHoldView | null {
+  if (parts.run.holdReason === null) return null
+  const hold = parts.holds.filter((h) => h.toDate === null && h.reason === 'split-suspected').at(-1)
+  if (!hold) return { prevDate: null, prevClose: null, lastDate: null, lastClose: null, suggested: null }
+  const lastDate = prevTradingDay(hold.fromDate)
+  const prevDate = prevTradingDay(lastDate)
+  const closeOn = (d: ISODate) => parts.closes.find((c) => c.date === d)?.close ?? null
+  const prevClose = closeOn(prevDate)
+  const lastClose = closeOn(lastDate)
+  return { prevDate, prevClose, lastDate, lastClose, suggested: prevClose === null || lastClose === null ? null : splitBand(prevClose, lastClose) }
+}
+
+export function buildIbDetail(i: { parts: IbParts; cycle: IbCycleRow; morning: IbMorning; storedRef: IbRefPriceRow | null; now: NyNow }): IbRunDetail {
+  const { parts, cycle } = i
+  const last = newestClose(parts)
+  return {
+    run: runView(parts.run), today: i.now.today, fillDate: fillDay(i.now), lastClose: last, cycle: cycleViewOf(parts, cycle), books: booksView(parts, cycle),
+    plan: planView({ run: parts.run, cycle, morning: i.morning, storedRef: i.storedRef, date: orderDay(i.now) }), splitHold: splitHoldView(parts),
+  }
+}
+
+export function buildIbSummary(i: { parts: IbParts; cycle: IbCycleRow; morning: IbMorning }): IbRunSummary {
+  const books = booksView(i.parts, i.cycle)
+  return {
+    ...runView(i.parts.run), cycleSeq: i.cycle.seq, kind: i.morning.kind, reverseDay: i.morning.reverseDay, t: formatT(i.morning.t),
+    shares: books.shares, cashCents: books.cashCents, surplusCents: books.surplusCents, valueCents: books.valueCents,
+  }
+}

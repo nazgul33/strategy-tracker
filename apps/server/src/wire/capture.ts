@@ -7,6 +7,7 @@ import { confirmPendingFill, rejectPendingFill } from '../domain/booking';
 import type { CaptureConflict, CaptureOutcome, RepoSurface } from '../domain/booking';
 import type { CaptureChoiceRepo } from '../domain/capture-choice';
 import type { PendingRepo } from '../domain/repo-types';
+import type { IbRepos } from '../domain/ib/repo-types';
 import type { VrRepos } from '../domain/vr/repo-types';
 import { parseId } from '../http/params';
 import { makeBookingNotifier } from './booking-notifier';
@@ -17,6 +18,7 @@ import { pendingMessage } from './capture-pending-message';
 import { makeCaptureRouting } from './capture-route';
 import type { BadExtractEvent, CaptureEvent, CaptureRouteDeps } from './capture-route';
 import { sendBlocks } from './send-blocks';
+import { ibOrdersBlocks, ibStatusBlocks } from './ib-status';
 import { vrCaptureMessage } from './vr-capture-message';
 import { vrOrdersBlocks, vrStatusBlocks } from './vr-status';
 
@@ -37,7 +39,7 @@ const CONFIRM_ERROR_KEYS: Record<string, string> = {
   'choose-bucket': 'confirm-err-choose-bucket',
 };
 
-export interface CaptureRepos extends RepoSurface, VrRepos {
+export interface CaptureRepos extends RepoSurface, VrRepos, IbRepos {
   pendingRepo: PendingRepo;
   captureChoiceRepo: CaptureChoiceRepo;
 }
@@ -218,6 +220,7 @@ export function makeCaptureHandlers(deps: CaptureDeps) {
       blocks.push(lines.join('\n'));
     }
     blocks.push(...(await vrStatusBlocks(deps.repos, lang)));
+    blocks.push(...(await ibStatusBlocks(deps.repos, lang, deps.today())));
     if (blocks.length === 0) {
       await deps.send(chatId, t('no-runs', lang));
       return;
@@ -253,6 +256,7 @@ export function makeCaptureHandlers(deps: CaptureDeps) {
       }
     }
     blocks.push(...(await vrOrdersBlocks(deps.repos, lang)));
+    blocks.push(...(await ibOrdersBlocks(deps.repos, lang, date)));
     if (blocks.length === 0) {
       await deps.send(chatId, t('no-orders', lang, { date }));
       return;
