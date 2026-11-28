@@ -15,13 +15,14 @@ export interface IbFillsPanelProps {
   runId: number;
   /** The fee rate of the current cycle. */
   costPpm: number;
-  today: string;
+  /** The default trade date of a new fill (from the server). */
+  fillDate: string;
   onChanged: () => void;
 }
 
 const NUM = 'text-right tabular-nums';
 
-export function IbFillsPanel({ runId, costPpm, today, onChanged }: IbFillsPanelProps) {
+export function IbFillsPanel({ runId, costPpm, fillDate, onChanged }: IbFillsPanelProps) {
   const t = useT();
   const { data, error, loading, reload } = useAsync(async () => {
     // The cycles only mark fills of earlier ones and give an edit its own cycle's fee rate; the list stands without them.
@@ -108,7 +109,7 @@ export function IbFillsPanel({ runId, costPpm, today, onChanged }: IbFillsPanelP
         <IbFillDialog
           runId={runId}
           costPpm={feeRate(dialog.fill)}
-          today={today}
+          fillDate={fillDate}
           fill={dialog.fill}
           startOnDelete={dialog.deleting}
           onClose={() => setDialog(null)}

@@ -138,6 +138,7 @@ export const IB_CYCLE: IbCycleDto = {
 export const IB_DETAIL: IbRunDetailDto = {
   run: IB_RUN,
   today: '2026-12-08',
+  fillDate: '2026-12-07',
   lastClose: { date: '2026-12-07', close: '600000' },
   cycle: IB_CYCLE,
   books: { shares: 8, avg: '608600', cashCents: 513_120, surplusCents: 0, evalCents: 48_000, valueCents: 561_120, runFeesCents: 0 },

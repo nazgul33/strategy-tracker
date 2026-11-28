@@ -17,8 +17,8 @@ export interface IbFillDialogProps {
   runId: number;
   /** The fee rate of the cycle the fill belongs to (the current cycle's for a new fill). */
   costPpm: number;
-  /** The server's New York date, the default for a new fill. */
-  today: string;
+  /** The server's default trade date for a new fill: the last trading day whose close has passed. */
+  fillDate: string;
   /** When present the dialog edits this fill instead of adding a new one. */
   fill?: IbFillDto;
   /** Open on the delete confirmation (the row's Delete button). */
@@ -27,13 +27,13 @@ export interface IbFillDialogProps {
   onSaved: () => void;
 }
 
-export function IbFillDialog({ runId, costPpm, today, fill, startOnDelete = false, onClose, onSaved }: IbFillDialogProps) {
+export function IbFillDialog({ runId, costPpm, fillDate, fill, startOnDelete = false, onClose, onSaved }: IbFillDialogProps) {
   const t = useT();
   const [side, setSide] = useState<IbSide>(fill?.side ?? 'buy');
   const [shares, setShares] = useState(fill ? String(fill.shares) : '');
   const [price, setPrice] = useState(fill ? priceInputValue(fill.price) : '');
   const [fee, setFee] = useState(fill ? centsToUsdText(fill.fee) : '');
-  const [filledOn, setFilledOn] = useState(fill ? isoDate(fill.filledOn) : today);
+  const [filledOn, setFilledOn] = useState(fill ? isoDate(fill.filledOn) : fillDate);
   const [orderKind, setOrderKind] = useState(fill?.orderKind ?? '');
   const [feeTouched, setFeeTouched] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -175,7 +175,7 @@ export function IbFillDialog({ runId, costPpm, today, fill, startOnDelete = fals
             placeholder="0.15"
           />
         </Field>
-        <Field label={t('manualFilledOn')}>
+        <Field label={t('manualFilledOn')} hint={t('ib.fillDateHint')}>
           <Input
             type="date"
             data-testid="ibFillDateInput"

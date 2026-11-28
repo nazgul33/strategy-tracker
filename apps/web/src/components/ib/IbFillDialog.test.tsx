@@ -44,7 +44,7 @@ describe('IbFillDialog', () => {
         d(IbFillDialog, {
           runId: 5,
           costPpm: 700,
-          today: '2026-12-09',
+          fillDate: '2026-12-09',
           onClose: () => (closed += 1),
           onSaved: () => (saved += 1),
           ...props,
@@ -84,6 +84,11 @@ describe('IbFillDialog', () => {
     expect('orderKind' in (calls[0]!.body as object)).toBe(false);
     expect(saved).toBe(1);
     expect(closed).toBe(1);
+  });
+
+  it('shows the hint under the date field', async () => {
+    await mount();
+    expect(document.querySelector('[role="dialog"]')!.textContent).toContain('New York trade date. A fill counts from the next trading morning.');
   });
 
   it('sends a typed fee, the sell side, the typed date and the chosen order', async () => {

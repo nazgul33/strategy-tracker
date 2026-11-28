@@ -142,6 +142,13 @@ describe('GET /api/ib/runs/:id', () => {
     expect(res.body.plan.buyAmountCents).toBe(5_000)
     expect(res.body.plan.explain.length).toBeGreaterThan(0)
   })
+  test('fillDate is the last trading day whose close has passed', async () => {
+    const s = await ibSetup(TUE_AM)
+    const id = await newIbRun(s)
+    expect((await s.req('GET', `/api/ib/runs/${id}`)).body).toMatchObject({ today: '2026-12-08', fillDate: '2026-12-07' })
+    s.setNow('2026-12-08T22:00:00Z')
+    expect((await s.req('GET', `/api/ib/runs/${id}`)).body).toMatchObject({ today: '2026-12-08', fillDate: '2026-12-08' })
+  })
   test('a stored reference price makes the plan final', async () => {
     const s = await ibSetup(TUE_AM)
     const id = await newIbRun(s)

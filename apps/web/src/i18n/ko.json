@@ -248,6 +248,7 @@
   "ib.fill.kindNone": "지정 안 함",
   "ib.fillCycle": "{seq}번 사이클",
   "ib.fillCycleHint": "이전 사이클에 기록된 체결입니다.",
+  "ib.fillDateHint": "뉴욕 기준 체결일입니다. 체결은 다음 거래일 아침부터 반영됩니다.",
   "ib.fillsTodayNote": "위의 수량, 현금, T는 주문의 기준이 된 포지션입니다. 주문일로 기록한 체결은 다음 날 아침부터 반영됩니다.",
   "ib.firstBigHint": "사이클 첫날의 최고 매수 가격을 기준가보다 몇 % 높게 둘지 입력합니다. 허용 범위 이하여야 합니다.",
   "ib.firstBigLabel": "첫 매수 빅넘버 (%)",

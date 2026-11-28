@@ -34,7 +34,7 @@ describe('IbFillDialog focus and Escape', () => {
   const mount = async (props: Record<string, unknown> = {}) => {
     await act(async () =>
       root.render(
-        d(IbFillDialog, { runId: 5, costPpm: 700, today: '2026-12-09', onClose: () => (closed += 1), onSaved: () => {}, ...props }),
+        d(IbFillDialog, { runId: 5, costPpm: 700, fillDate: '2026-12-09', onClose: () => (closed += 1), onSaved: () => {}, ...props }),
       ),
     );
     await h.flush();

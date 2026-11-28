@@ -1,5 +1,5 @@
 import { describe, test, expect } from 'bun:test'
-import { nyNowOf, orderDay, pauseFrom } from '../src/domain/ib/order-day'
+import { fillDay, nyNowOf, orderDay, pauseFrom } from '../src/domain/ib/order-day'
 
 const at = (today: string, time: string) => ({ today, time })
 
@@ -16,6 +16,23 @@ describe('orderDay', () => {
   test('a weekend or a holiday shows the next trading day', () => {
     expect(orderDay(at('2026-12-05', '11:00'))).toBe('2026-12-07')
     expect(orderDay(at('2026-12-25', '10:00'))).toBe('2026-12-28')
+  })
+})
+
+describe('fillDay', () => {
+  test('a trading day before the close is the previous trading day', () => {
+    expect(fillDay(at('2026-12-08', '03:00'))).toBe('2026-12-07')
+    expect(fillDay(at('2026-12-08', '10:00'))).toBe('2026-12-07')
+    expect(fillDay(at('2026-12-08', '15:59'))).toBe('2026-12-07')
+  })
+  test('from 16:00 it is today', () => {
+    expect(fillDay(at('2026-12-08', '16:00'))).toBe('2026-12-08')
+    expect(fillDay(at('2026-12-08', '23:30'))).toBe('2026-12-08')
+  })
+  test('a weekend or a holiday is the last trading day before it', () => {
+    expect(fillDay(at('2026-12-05', '11:00'))).toBe('2026-12-04')
+    expect(fillDay(at('2026-12-07', '09:00'))).toBe('2026-12-04')
+    expect(fillDay(at('2026-12-25', '18:00'))).toBe('2026-12-24')
   })
 })
 

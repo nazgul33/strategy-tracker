@@ -131,6 +131,8 @@ export interface IbSplitHoldDto {
 export interface IbRunDetailDto {
   run: IbRunDto;
   today: string;
+  /** The default trade date of a new fill: the last trading day whose close has passed. */
+  fillDate: string;
   lastClose: { date: string; close: string } | null;
   cycle: IbCycleDto;
   books: IbBooksDto;

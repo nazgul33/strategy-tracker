@@ -248,6 +248,7 @@
   "ib.fill.kindNone": "Not set",
   "ib.fillCycle": "Cycle {seq}",
   "ib.fillCycleHint": "Booked in an earlier cycle.",
+  "ib.fillDateHint": "New York trade date. A fill counts from the next trading morning.",
   "ib.fillsTodayNote": "The shares, cash and T above are the position the orders are based on. Fills dated on the order day count from the next morning.",
   "ib.firstBigHint": "The highest buy price on the first day of a cycle, as a percent above the reference price. At most the acceptance range.",
   "ib.firstBigLabel": "First-buy big number (%)",

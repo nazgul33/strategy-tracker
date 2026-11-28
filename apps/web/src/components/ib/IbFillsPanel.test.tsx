@@ -44,7 +44,7 @@ describe('IbFillsPanel', () => {
   const mount = async () => {
     await act(async () => root.render(null));
     await act(async () =>
-      root.render(d(IbFillsPanel, { runId: 5, costPpm: 700, today: '2026-12-09', onChanged: () => (changed += 1) })),
+      root.render(d(IbFillsPanel, { runId: 5, costPpm: 700, fillDate: '2026-12-09', onChanged: () => (changed += 1) })),
     );
     await h.flush();
   };
@@ -125,6 +125,14 @@ describe('IbFillsPanel', () => {
     expect(changed).toBe(1);
     expect(h.dialogOpen()).toBe(false);
     expect(rows()).toHaveLength(3);
+  });
+
+  it('defaults a new fill to the date the server sent, and an edit keeps the fill\'s own date', async () => {
+    await h.clickId('ibAddFill');
+    expect(h.value('ibFillDateInput')).toBe('2026-12-09');
+    await h.click('Cancel');
+    await h.clickId('ibFillEdit-11');
+    expect(h.value('ibFillDateInput')).toBe('2026-12-01');
   });
 
   it('edits a fill with the fee rate of its own cycle', async () => {

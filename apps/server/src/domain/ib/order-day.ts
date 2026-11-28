@@ -1,5 +1,5 @@
 import type { ISODate } from '@st/core'
-import { isTradingDay, nextTradingDay } from '@st/calendar'
+import { isTradingDay, nextTradingDay, prevTradingDay } from '@st/calendar'
 import { etTime, todayEt } from '../../wire/deps'
 
 export interface NyNow { today: ISODate; time: string }
@@ -18,6 +18,11 @@ export function nyNowOf(deps: { today: () => string; now?: () => Date }): NyNow 
 /** The trading day whose orders the page shows: today until the close, then the next trading day. */
 export function orderDay(now: NyNow): ISODate {
   return isTradingDay(now.today) && now.time < IB_SESSION_END ? now.today : nextTradingDay(now.today)
+}
+
+/** The default date of a new fill: today once its close has passed, otherwise the last trading day before today. */
+export function fillDay(now: NyNow): ISODate {
+  return isTradingDay(now.today) && now.time >= IB_SESSION_END ? now.today : prevTradingDay(now.today)
 }
 
 /** First day with no orders when the owner pauses now. */

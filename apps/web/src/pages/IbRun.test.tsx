@@ -271,6 +271,14 @@ describe('IbRunPage', () => {
     expect(byId('ibCyclesPanel')).toBeNull();
   });
 
+  it('opens the add-fill dialog on the server\'s fillDate, not on today', async () => {
+    await render();
+    await click('Add fill');
+    const input = document.querySelector('[data-testid="ibFillDateInput"]') as HTMLInputElement;
+    expect(IB_DETAIL.today).not.toBe(IB_DETAIL.fillDate);
+    expect(input.value).toBe(IB_DETAIL.fillDate);
+  });
+
   it('loads the Alerts tab when it is selected', async () => {
     await render();
     expect(noticeGets).toBe(0);

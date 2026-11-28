@@ -8,7 +8,7 @@ import {
 import type { RunStatus } from '../repo-types'
 import { paramsOf, sliceOf, type IbParts, type IbSlice } from './load'
 import type { IbCycleRow, IbRefPriceRow, IbRunRow } from './repo-types'
-import { orderDay, type NyNow } from './order-day'
+import { fillDay, orderDay, type NyNow } from './order-day'
 
 export interface IbRunView {
   id: number; name: string; ticker: string; status: RunStatus; costPpm: number; createdAt: string
@@ -34,7 +34,7 @@ export interface IbSplitHoldView {
   suggested: { ratioNum: number; ratioDen: number } | null
 }
 export interface IbRunDetail {
-  run: IbRunView; today: ISODate; lastClose: { date: ISODate; close: bigint } | null
+  run: IbRunView; today: ISODate; fillDate: ISODate; lastClose: { date: ISODate; close: bigint } | null
   cycle: IbCycleView; books: IbBooksView; plan: IbPlanView; splitHold: IbSplitHoldView | null
 }
 export interface IbRunSummary extends IbRunView {
@@ -138,7 +138,7 @@ export function buildIbDetail(i: { parts: IbParts; cycle: IbCycleRow; morning: I
   const { parts, cycle } = i
   const last = newestClose(parts)
   return {
-    run: runView(parts.run), today: i.now.today, lastClose: last, cycle: cycleViewOf(parts, cycle), books: booksView(parts, cycle),
+    run: runView(parts.run), today: i.now.today, fillDate: fillDay(i.now), lastClose: last, cycle: cycleViewOf(parts, cycle), books: booksView(parts, cycle),
     plan: planView({ run: parts.run, cycle, morning: i.morning, storedRef: i.storedRef, date: orderDay(i.now) }), splitHold: splitHoldView(parts),
   }
 }

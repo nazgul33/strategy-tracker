@@ -83,6 +83,7 @@ export function IbRunPage({ id }: { id: number }) {
   const { run } = data;
   const actions = runActions(run.status).filter((action) => !(action === 'resume' && run.holdReason !== null));
   const panelProps = { runId: id, costPpm: data.cycle.costPpm, today: data.today, onChanged: () => void reload() };
+  const fillsProps = { ...panelProps, fillDate: data.fillDate };
 
   return root(
     <>
@@ -147,7 +148,7 @@ export function IbRunPage({ id }: { id: number }) {
       </div>
 
       <Card>
-        {tab === 'fills' && <IbFillsPanel key={`f${panelKey}`} {...panelProps} />}
+        {tab === 'fills' && <IbFillsPanel key={`f${panelKey}`} {...fillsProps} />}
         {tab === 'corrections' && <IbCorrectionsPanel key={`c${panelKey}`} {...panelProps} />}
         {tab === 'cycles' && <IbCyclesPanel key={`y${panelKey}`} {...panelProps} />}
         {tab === 'log' && <IbLogPanel key={`l${panelKey}`} {...panelProps} />}
