@@ -127,6 +127,25 @@ describe('SystemNotices', () => {
     expect(cells(2)).toEqual(['#5 TQQQ', '#3 NVDA', '#6']);
   });
 
+  it('an IB run row links to the IB run page; the MR and VR rows keep their links; a gone IB run expands in place', async () => {
+    first.json = {
+      nextBefore: null,
+      entries: [
+        { id: 24, runId: 7, ticker: 'SOXL', strategyKey: 'infinite-buying', text: 'SOXL orders\nBuy 3 @ $71.80', sentAt: '2026-12-08T12:30:00.000Z', chatIds: ['42'] },
+        { id: 23, runId: 5, ticker: 'TQQQ', strategyKey: 'value-rebalancing', text: 'TQQQ lump sum', sentAt: '2026-12-08T12:30:00.000Z', chatIds: ['42'] },
+        { id: 22, runId: 3, ticker: 'NVDA', strategyKey: 'mean-reversion', text: 'Growth  NVDA', sentAt: '2026-12-08T12:30:00.000Z', chatIds: ['42'] },
+        { id: 21, runId: 9, ticker: null, strategyKey: null, text: 'gone IB run', sentAt: '2026-12-07T12:30:00.000Z', chatIds: ['42'] },
+      ],
+    };
+    await render();
+    expect(container.querySelector('a[href="#/ib/7"]')!.textContent).toBe('SOXL orders');
+    expect(container.querySelector('a[href^="#/runs/7"]')).toBeNull();
+    expect(container.querySelector('a[href="#/vr/5"]')).not.toBeNull();
+    expect(container.querySelector('a[href="#/runs/3?tab=notifications&notice=22"]')).not.toBeNull();
+    expect(container.querySelector('tbody tr:nth-child(4) button')!.textContent).toBe('gone IB run');
+    expect(cells(2)).toEqual(['#7 SOXL', '#5 TQQQ', '#3 NVDA', '#9']);
+  });
+
   it('a notice whose run is gone expands in place and keeps its run number', async () => {
     await render();
     const button = () => container.querySelector('tbody tr:nth-child(3) button') as HTMLButtonElement;

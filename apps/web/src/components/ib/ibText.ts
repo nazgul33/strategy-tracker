@@ -1,5 +1,6 @@
 // Pure IB text helpers shared by the create form, the runs list and the run page.
 import type {
+  IbBlocked,
   IbDayKind,
   IbOrderKind,
   IbOrderType,
@@ -67,6 +68,13 @@ export function modeText(t: Translate, kind: IbDayKind, reverseDay: number): str
   return kind === 'reverse' ? t('ib.mode.reverse', { day: reverseDay }) : t(DAY_KIND_KEY[kind]);
 }
 
+const BLOCKED_KEY: Record<IbBlocked, string> = {
+  paused: 'ib.blocked.paused',
+  'no-close': 'ib.blocked.noClose',
+  'no-funds': 'ib.blocked.noFunds',
+};
+
+export const blockedText = (t: Translate, blocked: IbBlocked): string => t(BLOCKED_KEY[blocked]);
 export const orderTypeText = (t: Translate, type: IbOrderType): string => t(ORDER_TYPE_KEY[type]);
 export const rowKindText = (t: Translate, kind: IbOrderKind): string => t(ROW_KIND_KEY[kind]);
 export const remarkText = (t: Translate, remark: IbRemark): string => t(REMARK_KEY[remark]);

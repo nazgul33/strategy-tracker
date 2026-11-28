@@ -1,0 +1,166 @@
+// react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register().
+import { GlobalRegistrator } from '@happy-dom/global-registrator';
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { elementByTestId } from '../../testing/dom';
+import { IB_LOG, ibLog, ibPlan } from '../../testing/ib';
+import { IB_CHECK_DIFF, IB_CHECK_SAME } from '../../testing/ibEntries';
+import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
+import { goOffline } from '../../testing/offline';
+import { vrDialogHelpers } from '../../testing/vrDialog';
+
+GlobalRegistrator.register();
+
+const React = await import('react');
+const { createRoot } = await import('react-dom/client');
+const { act } = await import('react');
+const { IbLogEntry } = await import('./IbLogEntry');
+
+const d = React.createElement;
+const h = vrDialogHelpers(act);
+
+declare global {
+  var IS_REACT_ACT_ENVIRONMENT: boolean | undefined;
+}
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+afterAll(() => {
+  GlobalRegistrator.unregister();
+  delete globalThis.IS_REACT_ACT_ENVIRONMENT;
+});
+
+const check = { url: '/log/21/check', status: 200, json: IB_CHECK_SAME as unknown };
+
+describe('IbLogEntry', () => {
+  let container: HTMLDivElement;
+  let root: ReturnType<typeof createRoot>;
+  let urls: string[];
+
+  const mount = async (entry = IB_LOG) => {
+    await act(async () => root.render(null));
+    await act(async () => root.render(d(IbLogEntry, { runId: 5, entry })));
+    await h.flush();
+  };
+  const tableRows = (id: string) => [...elementByTestId(id).querySelectorAll('tbody tr')].map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent ?? ''));
+  const text = (id: string) => elementByTestId(id).textContent ?? '';
+
+  beforeEach(async () => {
+    check.status = 200;
+    check.json = IB_CHECK_SAME;
+    urls = [];
+    installFetchStub([check]);
+    const stub = globalThis.fetch;
+    globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+      urls.push(String(input));
+      return stub(input, init);
+    }) as typeof fetch;
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    await mount();
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    restoreFetch();
+  });
+
+  it('shows the logged state in a compact list', () => {
+    const state = text('ibLogState');
+    for (const part of ['Cycle1', 'ModeFirst half', 'T1.000', 'Star %18%', 'Star price$71.81', 'Average price$60.86', 'Shares8', 'Cash$5,131.20', 'Unit$500.00', 'Reference price$60.00 (pre-market price)', 'Last close$60.00']) {
+      expect(state.replace(/\s+/g, '')).toContain(part.replace(/\s+/g, ''));
+    }
+  });
+
+  it('shows the logged orders, their explanation, and no check yet', () => {
+    expect(tableRows('ibLogOrders')).toHaveLength(7);
+    expect(tableRows('ibLogOrders')[0]).toEqual(['Buy', 'Limit on close (LOC)', '3', '$71.80', 'Main buy', '']);
+    expect(container.querySelectorAll('[data-testid="ibExplain"] li')).toHaveLength(12);
+    expect(container.querySelector('[data-testid="ibCheckResult"]')).toBeNull();
+    expect(urls).toHaveLength(0);
+  });
+
+  it('words a day with no orders, and the provisional mark and the warnings of the state', async () => {
+    await mount(
+      ibLog({
+        kind: 'skipped',
+        orders: [],
+        explain: [],
+        state: { ...IB_LOG.state, provisional: true, warnings: ['no-cash'], blocked: 'no-funds' },
+      }),
+    );
+    expect(container.textContent).toContain('No orders were logged for this day.');
+    expect(container.textContent).toContain('Provisional; final at 04:30 with the pre-market price.');
+    expect(container.textContent).toContain('There is not enough cash for one share, so no buy orders are placed today.');
+    expect(container.querySelector('[data-testid="ibExplain"]')).toBeNull();
+  });
+
+  it('says "no difference" when the check finds none', async () => {
+    await h.clickId('ibLogCheck');
+    expect(urls.at(-1)).toBe('/api/ib/runs/5/log/21/check');
+    expect(text('ibCheckResult')).toBe('No difference: the books now give the same plan.');
+    expect(container.querySelector('[data-testid="ibCheckFields"]')).toBeNull();
+  });
+
+  it('shows the fields that differ, worded and formatted, and both order tables', async () => {
+    check.json = IB_CHECK_DIFF;
+    await h.clickId('ibLogCheck');
+    expect(tableRows('ibCheckFields')).toEqual([
+      ['Day', 'First half', 'Second half'],
+      ['Normal or reverse mode', 'Normal mode', 'Reverse mode'],
+      ['Cash', '$5,131.20', '$5,120.00'],
+      ['Star price', '$71.81', '—'],
+      ['Reference price', '$60.00', '$61.00'],
+    ]);
+    expect(container.textContent).not.toContain('No difference');
+    expect(tableRows('ibCheckLogged')).toHaveLength(7);
+    expect(tableRows('ibCheckNow')).toEqual([['Buy', 'Limit on close (LOC)', '9', '$71.99', 'Main buy', '']]);
+  });
+
+  it('words a reverse day with the day number of each side', async () => {
+    check.json = {
+      ...IB_CHECK_DIFF,
+      fields: [{ field: 'kind', logged: 'reverse', now: 'reverse' }],
+      ordersChanged: false,
+      now: ibPlan({ kind: 'reverse', reverseDay: 3 }),
+    };
+    await mount(ibLog({ state: { ...IB_LOG.state, kind: 'reverse', reverseDay: 2 } }));
+    await h.clickId('ibLogCheck');
+    expect(tableRows('ibCheckFields')).toEqual([['Day', 'Reverse day 2', 'Reverse day 3']]);
+    expect(container.querySelector('[data-testid="ibCheckNow"]')).toBeNull();
+  });
+
+  it('shows the field table alone when only the numbers moved', async () => {
+    check.json = { ...IB_CHECK_DIFF, ordersChanged: false };
+    await h.clickId('ibLogCheck');
+    expect(container.querySelector('[data-testid="ibCheckFields"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="ibCheckNow"]')).toBeNull();
+  });
+
+  it('shows the orders alone when only the orders changed', async () => {
+    check.json = { ...IB_CHECK_DIFF, fields: [] };
+    await h.clickId('ibLogCheck');
+    expect(container.querySelector('[data-testid="ibCheckFields"]')).toBeNull();
+    expect(container.querySelector('[data-testid="ibCheckNow"]')).not.toBeNull();
+    expect(container.textContent).not.toContain('No difference');
+  });
+
+  it('words a failed check and lets it be tried again', async () => {
+    check.status = 422;
+    check.json = { error: 'ib-too-large' };
+    await h.clickId('ibLogCheck');
+    expect(document.querySelector('[role="alert"]')!.textContent).toBe('This entry is too large for the books. Check the amounts.');
+    expect(container.querySelector('[data-testid="ibCheckResult"]')).toBeNull();
+    check.status = 200;
+    check.json = IB_CHECK_SAME;
+    await h.clickId('ibLogCheck');
+    expect(document.querySelector('[role="alert"]')).toBeNull();
+    expect(container.querySelector('[data-testid="ibCheckResult"]')).not.toBeNull();
+  });
+
+  it('words an unreachable server', async () => {
+    goOffline('GET', '/log/21/check');
+    await h.clickId('ibLogCheck');
+    expect(document.querySelector('[role="alert"]')!.textContent).toBe('Could not reach the server. Check the connection and try again.');
+  });
+});

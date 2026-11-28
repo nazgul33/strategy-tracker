@@ -1,0 +1,218 @@
+// Add, edit and delete dialog of one IB fill. The fee is left to the server (the cycle's rate) until the operator types
+// one; the server decides whether the cycle of the date still takes changes.
+import { useState, type FormEvent } from 'react';
+import { ibApi } from '../../api.ib';
+import type { IbFillDto, IbFillInput, IbSide } from '../../api.ib.types';
+import { autoFeeUsd } from '../../autofee';
+import { errorText } from '../../errortext';
+import { centsToUsdText, isoDate, priceInputValue } from '../../format';
+import { useT } from '../../i18n';
+import { VrDeleteStep } from '../vr/VrDeleteStep';
+import { Button, Field, Input, Modal, Select } from '../ui';
+import { IB_ORDER_KINDS } from './ibEntryText';
+import { ibFillChecks } from './ibFillChecks';
+import { rowKindText } from './ibText';
+
+export interface IbFillDialogProps {
+  runId: number;
+  /** The fee rate of the cycle the fill belongs to (the current cycle's for a new fill). */
+  costPpm: number;
+  /** The server's New York date, the default for a new fill. */
+  today: string;
+  /** When present the dialog edits this fill instead of adding a new one. */
+  fill?: IbFillDto;
+  /** Open on the delete confirmation (the row's Delete button). */
+  startOnDelete?: boolean;
+  onClose: () => void;
+  onSaved: () => void;
+}
+
+export function IbFillDialog({ runId, costPpm, today, fill, startOnDelete = false, onClose, onSaved }: IbFillDialogProps) {
+  const t = useT();
+  const [side, setSide] = useState<IbSide>(fill?.side ?? 'buy');
+  const [shares, setShares] = useState(fill ? String(fill.shares) : '');
+  const [price, setPrice] = useState(fill ? priceInputValue(fill.price) : '');
+  const [fee, setFee] = useState(fill ? centsToUsdText(fill.fee) : '');
+  const [filledOn, setFilledOn] = useState(fill ? isoDate(fill.filledOn) : today);
+  const [orderKind, setOrderKind] = useState(fill?.orderKind ?? '');
+  const [feeTouched, setFeeTouched] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [step, setStep] = useState<'form' | 'delete'>(startOnDelete && fill ? 'delete' : 'form');
+
+  const finish = () => {
+    onSaved();
+    onClose();
+  };
+
+  const syncAutoFee = (nextShares: string, nextPrice: string) => {
+    if (!feeTouched) setFee(autoFeeUsd(nextShares, nextPrice, costPpm));
+  };
+
+  // The request body, or the message of the first failed client check.
+  const input = (): IbFillInput | string => {
+    const checked = ibFillChecks(t, { side, shares, price, fee, filledOn });
+    if ('error' in checked) return checked.error;
+    // An add on the auto fee sends none (the server computes it); an edit always sends the shown one, or the server
+    // would recompute it and overwrite a fee the operator set earlier.
+    const sendFee = fill !== undefined || feeTouched;
+    const body: IbFillInput = { ...checked.value, fee: sendFee ? checked.value.fee : undefined };
+    if (orderKind !== '') body.orderKind = orderKind;
+    return body;
+  };
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (busy) return;
+    setError(null);
+    const body = input();
+    if (typeof body === 'string') {
+      setError(body);
+      return;
+    }
+    setBusy(true);
+    try {
+      if (fill) await ibApi.updateFill(runId, fill.id, body);
+      else await ibApi.addFill(runId, body);
+      finish();
+    } catch (err) {
+      setError(errorText(err, t, 'ibErr'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const remove = async () => {
+    if (!fill || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await ibApi.deleteFill(runId, fill.id);
+      finish();
+    } catch (err) {
+      setError(errorText(err, t, 'ibErr'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const errorLine = error !== null && (
+    <p data-testid="error" className="text-sm text-red-600 dark:text-red-400">
+      {error}
+    </p>
+  );
+
+  if (step === 'delete' && fill) {
+    return (
+      <VrDeleteStep
+        message={t('ib.fill.deleteWarning', { n: fill.shares })}
+        busy={busy}
+        onDelete={() => void remove()}
+        onBack={() => {
+          setError(null);
+          if (startOnDelete) onClose();
+          else setStep('form');
+        }}
+        onClose={onClose}
+      >
+        {errorLine}
+      </VrDeleteStep>
+    );
+  }
+
+  return (
+    <Modal title={fill ? t('dialog.editFill') : t('dialog.addFill')} onClose={onClose} closeOnEscape={false}>
+      <form onSubmit={(e) => void submit(e)} className="space-y-3">
+        <Field label={t('manualSide')}>
+          <Select
+            data-testid="ibFillSideSelect"
+            data-autofocus
+            value={side}
+            onChange={(e) => setSide(e.target.value as IbSide)}
+          >
+            <option value="buy">{t('orderSideBuy')}</option>
+            <option value="sell">{t('orderSideSell')}</option>
+          </Select>
+        </Field>
+        <Field label={t('manualQty')}>
+          <Input
+            data-testid="ibFillSharesInput"
+            value={shares}
+            onChange={(e) => {
+              const v = e.target.value;
+              setShares(v);
+              syncAutoFee(v, price);
+            }}
+            inputMode="numeric"
+            required
+          />
+        </Field>
+        <Field label={t('manualPrice')} hint={t('manualPriceHint')}>
+          <Input
+            data-testid="ibFillPriceInput"
+            value={price}
+            onChange={(e) => {
+              const v = e.target.value;
+              setPrice(v);
+              syncAutoFee(shares, v);
+            }}
+            inputMode="decimal"
+            placeholder="71.80"
+            required
+          />
+        </Field>
+        <Field label={`${t('manualFee')} (${t('optional')})`}>
+          <Input
+            data-testid="ibFillFeeInput"
+            value={fee}
+            onChange={(e) => {
+              const v = e.target.value;
+              setFee(v);
+              setFeeTouched(v.trim() !== '');
+              if (v.trim() === '') setFee(autoFeeUsd(shares, price, costPpm));
+            }}
+            inputMode="decimal"
+            placeholder="0.15"
+          />
+        </Field>
+        <Field label={t('manualFilledOn')}>
+          <Input
+            type="date"
+            data-testid="ibFillDateInput"
+            value={filledOn}
+            onChange={(e) => setFilledOn(e.target.value)}
+            required
+          />
+        </Field>
+        <Field label={`${t('ib.fill.kind')} (${t('optional')})`}>
+          <Select data-testid="ibFillKindSelect" value={orderKind} onChange={(e) => setOrderKind(e.target.value)}>
+            <option value="">{t('ib.fill.kindNone')}</option>
+            {IB_ORDER_KINDS.map((kind) => (
+              <option key={kind} value={kind}>
+                {rowKindText(t, kind)}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        {errorLine}
+        <div className="flex items-center gap-3">
+          <Button onClick={onClose}>{t('cancel')}</Button>
+          {fill && (
+            <Button
+              data-testid="ibFillDeleteBtn"
+              onClick={() => {
+                setError(null);
+                setStep('delete');
+              }}
+            >
+              {t('dialog.delete')}
+            </Button>
+          )}
+          <Button type="submit" variant="primary" busy={busy}>
+            {fill ? t('dialog.save') : t('dialog.add')}
+          </Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}

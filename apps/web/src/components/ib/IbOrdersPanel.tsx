@@ -3,30 +3,14 @@
 import { useState } from 'react';
 
 import { ibApi } from '../../api.ib';
-import type { IbOrderDto, IbRunDetailDto } from '../../api.ib.types';
+import type { IbRunDetailDto } from '../../api.ib.types';
 import { errorText } from '../../errortext';
-import { isoDate, priceUsd } from '../../format';
+import { isoDate } from '../../format';
 import { useT } from '../../i18n';
-import { Button, EmptyNote, ErrorNote, SectionTitle, TableWrap, Td, Th } from '../ui';
+import { Button, EmptyNote, ErrorNote, SectionTitle } from '../ui';
 import { IbExplain } from './IbExplain';
-import { orderTypeText, remarkText, rowKindText, warningText } from './ibText';
-
-const BLOCKED_KEY = { paused: 'ib.blocked.paused', 'no-close': 'ib.blocked.noClose', 'no-funds': 'ib.blocked.noFunds' } as const;
-const NUM = 'text-right tabular-nums';
-
-function OrderRow({ order }: { order: IbOrderDto }) {
-  const t = useT();
-  return (
-    <tr data-testid="ibOrderRow">
-      <Td>{t(order.side === 'buy' ? 'orderSideBuy' : 'orderSideSell')}</Td>
-      <Td>{orderTypeText(t, order.type)}</Td>
-      <Td className={NUM}>{order.shares}</Td>
-      <Td className={NUM}>{order.price === null ? t('ib.priceMoc') : priceUsd(order.price)}</Td>
-      <Td>{rowKindText(t, order.kind)}</Td>
-      <Td>{order.remarks.map((r) => remarkText(t, r)).join('; ')}</Td>
-    </tr>
-  );
-}
+import { IbOrderTable } from './IbOrderTable';
+import { blockedText, warningText } from './ibText';
 
 export function IbOrdersPanel({ detail }: { detail: IbRunDetailDto }) {
   const t = useT();
@@ -60,7 +44,7 @@ export function IbOrdersPanel({ detail }: { detail: IbRunDetailDto }) {
       )}
       {plan.blocked !== null ? (
         <p data-testid="ibBlocked" className="text-sm">
-          {t(BLOCKED_KEY[plan.blocked])}
+          {blockedText(t, plan.blocked)}
         </p>
       ) : (
         <>
@@ -69,23 +53,7 @@ export function IbOrdersPanel({ detail }: { detail: IbRunDetailDto }) {
               <span data-testid="ibNoOrders">{t('ib.noOrders')}</span>
             </EmptyNote>
           ) : (
-            <TableWrap>
-              <thead>
-                <tr>
-                  <Th>{t('orderColSide')}</Th>
-                  <Th>{t('ib.colType')}</Th>
-                  <Th className="text-right">{t('ib.colShares')}</Th>
-                  <Th className="text-right">{t('fillColPrice')}</Th>
-                  <Th>{t('ib.colKind')}</Th>
-                  <Th>{t('ib.colRemarks')}</Th>
-                </tr>
-              </thead>
-              <tbody>
-                {plan.orders.map((order, i) => (
-                  <OrderRow key={i} order={order} />
-                ))}
-              </tbody>
-            </TableWrap>
+            <IbOrderTable orders={plan.orders} />
           )}
           {plan.warnings.length > 0 && (
             <ul data-testid="ibWarnings" className="list-disc space-y-1 pl-5 text-sm text-warning">
