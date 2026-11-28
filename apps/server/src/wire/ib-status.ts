@@ -6,13 +6,17 @@ import type { IbOrderDto } from '../domain/ib/day-log'
 import { sliceOf } from '../domain/ib/load'
 import type { IbDayLogRow, IbRepos, IbRunRow } from '../domain/ib/repo-types'
 
-// Reads are unlocked and never open a cycle, like VR's.
-async function activeBlocks(repos: IbRepos, build: (run: IbRunRow) => Promise<string | null>): Promise<string[]> {
+// Reads are unlocked and never open a cycle, like VR's. A run whose block fails is logged and left out, so the other blocks still go out.
+async function activeBlocks(repos: IbRepos, what: 'status' | 'orders', build: (run: IbRunRow) => Promise<string | null>): Promise<string[]> {
   const blocks: string[] = []
   for (const run of await repos.ibRunRepo.list()) {
     if (run.status !== 'active') continue
-    const block = await build(run)
-    if (block !== null) blocks.push(block)
+    try {
+      const block = await build(run)
+      if (block !== null) blocks.push(block)
+    } catch (e) {
+      console.error(`ib ${what} block failed:`, { runId: run.id }, String(e))
+    }
   }
   return blocks
 }
@@ -24,7 +28,7 @@ const lineOf = (o: IbOrderDto): IbOrderLine => ({ ...o, price: o.price === null 
 
 /** The books of each active run's current cycle, and what today's newest morning or resend row says about the day. */
 export function ibStatusBlocks(repos: IbRepos, lang: Lang, today: ISODate): Promise<string[]> {
-  return activeBlocks(repos, async (run) => {
+  return activeBlocks(repos, 'status', async (run) => {
     const [cycles, fills, corrections] = await Promise.all([repos.ibCycleRepo.listForRun(run.id), repos.ibFillRepo.listForRun(run.id), repos.ibCorrectionRepo.listForRun(run.id)])
     const cycle = cycles.at(-1)
     if (!cycle) return null
@@ -40,7 +44,7 @@ export function ibStatusBlocks(repos: IbRepos, lang: Lang, today: ISODate): Prom
 
 /** The orders of today's newest morning or resend row, per run; a run without such a row, or whose row has no orders, adds nothing. */
 export function ibOrdersBlocks(repos: IbRepos, lang: Lang, today: ISODate): Promise<string[]> {
-  return activeBlocks(repos, async (run) => {
+  return activeBlocks(repos, 'orders', async (run) => {
     const row = await todaysRow(repos, run, today)
     if (row === null) return null
     const orders: IbOrderDto[] = JSON.parse(row.ordersJson)

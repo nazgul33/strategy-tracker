@@ -28,6 +28,13 @@ async function seedVr(h: Harness): Promise<void> {
   await h.repos.vrFillRepo.insert({ runId, side: 'buy', shares: 177, price: 500_000n, fee: 0, filledOn: '2026-10-30', source: 'manual' })
 }
 
+function captureErrors() {
+  const calls: unknown[][] = []
+  const original = console.error
+  console.error = (...args: unknown[]) => { calls.push(args) }
+  return { calls, restore: () => { console.error = original } }
+}
+
 describe('IB blocks in /status', () => {
   test('after the MR and VR blocks, which are unchanged', async () => {
     const plain = makeCapture({ runs: [activeRun(1, 'NVDA')] })
@@ -79,6 +86,26 @@ describe('IB blocks in /status', () => {
     await h.repos.ibRunRepo.updateStatus(a, 'paused', null)
     await h.handlers.onStatus('777')
     expect(h.sent[0]!.text).toBe(`IB run #${b} SOXL\nShares: 10  Cash: $1900.00\nNo orders were logged today.`)
+  })
+
+  test('a run whose block throws is logged and left out; the other strategies and runs are still sent', async () => {
+    const h = makeCapture({ runs: [activeRun(1, 'NVDA')] })
+    await seedVr(h)
+    const bad = await seedIb(h, 'Bad', 'TQQQ')
+    const good = await seedIb(h, 'Good', 'SOXL')
+    const list = h.repos.ibFillRepo.listForRun
+    h.repos.ibFillRepo.listForRun = (runId: number) => (runId === bad ? Promise.reject(new Error('db down')) : list(runId))
+    const errors = captureErrors()
+    try {
+      await h.handlers.onStatus('777')
+    } finally {
+      errors.restore()
+    }
+    const plain = makeCapture({ runs: [activeRun(1, 'NVDA')] })
+    await seedVr(plain)
+    await plain.handlers.onStatus('777')
+    expect(h.sent[0]!.text).toBe(plain.sent[0]!.text + `\n\nIB run #${good} SOXL\nShares: 10  Cash: $1900.00\nNo orders were logged today.`)
+    expect(errors.calls).toEqual([['ib status block failed:', { runId: bad }, 'Error: db down']])
   })
 
   test('Korean', async () => {
@@ -134,6 +161,31 @@ describe('IB blocks in /orders', () => {
     await logRow(h, c, 'morning', { kind: 'second-half' }, [])
     await h.handlers.onOrders('777')
     expect(h.sent[0]!.text).toBe('No orders due on 2026-11-10.')
+  })
+
+  test('a run whose log row is malformed is logged and left out; the other strategies and runs are still sent', async () => {
+    const h = makeCapture({ runs: [activeRun(1, 'NVDA')] })
+    await seedVr(h)
+    const bad = await seedIb(h, 'Bad', 'TQQQ')
+    const good = await seedIb(h, 'Good', 'SOXL')
+    await logRow(h, good, 'morning', { kind: 'second-half' }, [buy])
+    await h.repos.ibDayLogRepo.insert({ runId: bad, tradeDate: '2026-11-10', kind: 'morning', stateJson: '{}', ordersJson: '{not json', explainJson: '[]', engineVersion: 1 })
+    h.repos.orderRepo.listForDate = async () => [{
+      id: 1, runId: 1, bucketIdx: 0, kind: 'buy_loc', limitPrice: 1_700_000n, shares: 10, tradeDate: '2026-11-10',
+      status: 'open', skipReason: null, cancelReason: null, reportedAt: null,
+    }]
+    const errors = captureErrors()
+    try {
+      await h.handlers.onOrders('777')
+    } finally {
+      errors.restore()
+    }
+    expect(h.sent[0]!.text).toBe(
+      'Run #1 NVDA\n#1 buy_loc 10 sh @ $170.00\n\n'
+      + `IB run #${good} SOXL\nOrders for 2026-11-10:\nBuy 3 sh @ $11.11 (LOC, main row)`,
+    )
+    expect(errors.calls).toHaveLength(1)
+    expect(errors.calls[0]!.slice(0, 2)).toEqual(['ib orders block failed:', { runId: bad }])
   })
 
   test('a paused run is left out', async () => {
