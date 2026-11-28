@@ -7,6 +7,7 @@ import type { VisionReviewInsert } from '../src/domain/vision-review';
 import { makeCaptureHandlers, type CaptureRepos } from '../src/wire/capture';
 import { fakeCorrectionRepo } from './fake-corrections';
 import { makeVrFakes } from './vr-fakes';
+import { makeIbFakes } from './ib-fakes';
 import { makeChoiceFakes } from './capture-choice-fakes';
 import type { Expect, IsNever, ArityMismatches } from './type-assert';
 
@@ -115,11 +116,13 @@ export function makeCaptureFakes(opts: FakeOpts = {}) {
   // Ingest stores the screenshot and a resolution archives it; these tests do not inspect either.
   const captureImageRepo = { async insertIgnore(_row: CaptureImageInsert) { return true }, async getBytes(_captureId: number) { return null }, async isKept(_captureId: number) { return false }, async setKeep(_captureId: number) {}, async deleteFor(_captureId: number) {}, async discard(_captureId: number) {}, async listKept(_limit: number) { return [] } };
   const visionReviewRepo = { async insertIgnore(_row: VisionReviewInsert) {}, async listForCaptures(_captureIds: number[]) { return [] }, async deleteFor(_captureId: number) {} };
-  const vrFakes = makeVrFakes({ otherRuns: () => runs });
+  const ibFakes = makeIbFakes({ otherRuns: () => [...runs, ...vrFakes.runs] });
+  const vrFakes = makeVrFakes({ otherRuns: () => [...runs, ...ibFakes.runs] });
   const choiceFakes = makeChoiceFakes(opts.now);
-  const repos = { ...vrFakes.repos, captureChoiceRepo: choiceFakes.captureChoiceRepo, runRepo, bucketRepo, orderRepo, fillRepo, pendingRepo, correctionRepo: correctionFake.repo, captureRepo, captureImageRepo, visionReviewRepo, ledgerRepo, notificationRepo } satisfies CaptureRepos;
+  const repos = { ...vrFakes.repos, ...ibFakes.repos, captureChoiceRepo: choiceFakes.captureChoiceRepo, runRepo, bucketRepo, orderRepo, fillRepo, pendingRepo, correctionRepo: correctionFake.repo, captureRepo, captureImageRepo, visionReviewRepo, ledgerRepo, notificationRepo } satisfies CaptureRepos;
   const vr = { runs: vrFakes.runs, cycles: vrFakes.cycles, fills: vrFakes.fills, cash: vrFakes.cash, pending: vrFakes.pending };
-  return { repos, vr, choices: choiceFakes.choices, pending, fills, ledger, notifications, captures, corrections: correctionFake.store, stateFor };
+  const ib = { runs: ibFakes.runs, cycles: ibFakes.cycles, fills: ibFakes.fills, corrections: ibFakes.corrections, holds: ibFakes.holds, refs: ibFakes.refs, logs: ibFakes.logs };
+  return { repos, vr, ib, choices: choiceFakes.choices, pending, fills, ledger, notifications, captures, corrections: correctionFake.store, stateFor };
 }
 
 export const visionFetch = (async (url: string) => {

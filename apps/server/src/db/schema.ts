@@ -259,5 +259,6 @@ export const captureChoices = mysqlTable('capture_choices', {
 })
 
 export * from './schema-vr'
+export * from './schema-ib'
 
 import { uniqueIndex } from 'drizzle-orm/mysql-core'

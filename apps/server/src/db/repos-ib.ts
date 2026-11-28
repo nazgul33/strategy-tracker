@@ -1,0 +1,180 @@
+import { eq, and, desc, lt, isNull, inArray } from 'drizzle-orm'
+import { INFINITE_BUYING } from '@st/strategies/infinite-buying'
+import * as s from './schema'
+import type { Db } from './db-type'
+import { normTicker } from './repos-bars'
+import {
+  IbNameTakenError,
+  type IbCorrectionRepo, type IbCycleRepo, type IbDayLogRepo, type IbFillRepo, type IbHoldRepo, type IbRefPriceRepo, type IbRefPriceRow,
+  type IbRepos, type IbRunRepo, type IbRunRow,
+} from '../domain/ib/repo-types'
+
+// Key order is the IbRunRow key order.
+const ibRunColumns = {
+  id: s.strategyRuns.id, strategyKey: s.strategyRuns.strategyKey, ticker: s.strategyRuns.ticker, name: s.strategyRuns.name,
+  costPpm: s.strategyRuns.costPpm, status: s.strategyRuns.status, createdAt: s.strategyRuns.createdAt,
+  splits: s.ibRuns.splits, poolCents: s.ibRuns.poolCents, volatilityPpm: s.ibRuns.volatilityPpm, compounding: s.ibRuns.compounding,
+  takeProfitPpm: s.ibRuns.takeProfitPpm, takeProfitType: s.ibRuns.takeProfitType, acceptancePpm: s.ibRuns.acceptancePpm,
+  firstBigPpm: s.ibRuns.firstBigPpm, midBigPpm: s.ibRuns.midBigPpm, ladderCoverPpm: s.ibRuns.ladderCoverPpm, ladderMaxRows: s.ibRuns.ladderMaxRows,
+  holdReason: s.ibRuns.holdReason,
+}
+
+// drizzle wraps the driver error: the code and key name are on `.cause`.
+function isDuplicateKey(e: unknown, key: string): boolean {
+  const c = ((e as { cause?: unknown } | null)?.cause ?? e) as { code?: string; errno?: number; sqlMessage?: string; message?: string } | null
+  return (c?.code === 'ER_DUP_ENTRY' || c?.errno === 1062) && String(c?.sqlMessage ?? c?.message ?? '').includes(key)
+}
+
+export function getIbRepos(db: Db): IbRepos {
+  // A fresh builder per call; each chain calls .where/.orderBy at most once.
+  const runs = () => db.select(ibRunColumns).from(s.strategyRuns).innerJoin(s.ibRuns, eq(s.ibRuns.runId, s.strategyRuns.id))
+
+  const ibRunRepo = {
+    async list(): Promise<IbRunRow[]> { return runs().orderBy(s.strategyRuns.id) },
+    async get(id: number): Promise<IbRunRow | null> {
+      const rows = await runs().where(eq(s.strategyRuns.id, id))
+      return rows[0] ?? null
+    },
+    async create(input) {
+      try {
+        return await db.transaction(async (tx) => {
+          const [res] = await tx.insert(s.strategyRuns).values({ strategyKey: INFINITE_BUYING, ticker: input.ticker, name: input.name, costPpm: input.costPpm })
+          const runId = res.insertId
+          await tx.insert(s.ibRuns).values({
+            runId, splits: input.splits, poolCents: input.poolCents, volatilityPpm: input.volatilityPpm, takeProfitPpm: input.takeProfitPpm,
+            takeProfitType: input.takeProfitType, acceptancePpm: input.acceptancePpm, firstBigPpm: input.firstBigPpm, midBigPpm: input.midBigPpm,
+            ladderCoverPpm: input.ladderCoverPpm, ladderMaxRows: input.ladderMaxRows, compounding: input.compounding,
+          })
+          await tx.insert(s.ibCycles).values({
+            runId, seq: 1, startDate: input.startDate, poolCents: input.poolCents, surplusCents: 0, splits: input.splits,
+            volatilityPpm: input.volatilityPpm, costPpm: input.costPpm, openFillId: 0,
+          })
+          return runId
+        })
+      } catch (e) {
+        if (isDuplicateKey(e, 'strategy_runs_name_unique')) throw new IbNameTakenError(input.name)
+        throw e
+      }
+    },
+    async updateStatus(id, status, holdReason) {
+      await db.transaction(async (tx) => {
+        const has = await tx.select({ runId: s.ibRuns.runId }).from(s.ibRuns).where(eq(s.ibRuns.runId, id))
+        if (has.length === 0) return
+        await tx.update(s.strategyRuns).set({ status }).where(eq(s.strategyRuns.id, id))
+        await tx.update(s.ibRuns).set({ holdReason }).where(eq(s.ibRuns.runId, id))
+      })
+    },
+    async updateSettings(id, v, costPpm) {
+      await db.transaction(async (tx) => {
+        const has = await tx.select({ runId: s.ibRuns.runId }).from(s.ibRuns).where(eq(s.ibRuns.runId, id))
+        if (has.length === 0) return
+        await tx.update(s.ibRuns).set({
+          splits: v.splits, poolCents: v.poolCents, volatilityPpm: v.volatilityPpm, compounding: v.compounding, takeProfitPpm: v.takeProfitPpm,
+          takeProfitType: v.takeProfitType, acceptancePpm: v.acceptancePpm, firstBigPpm: v.firstBigPpm, midBigPpm: v.midBigPpm,
+          ladderCoverPpm: v.ladderCoverPpm, ladderMaxRows: v.ladderMaxRows,
+        }).where(eq(s.ibRuns.runId, id))
+        await tx.update(s.strategyRuns).set({ costPpm }).where(eq(s.strategyRuns.id, id))
+        const latest = await tx.select({ id: s.ibCycles.id }).from(s.ibCycles).where(eq(s.ibCycles.runId, id)).orderBy(desc(s.ibCycles.seq)).limit(1)
+        if (latest[0]) await tx.update(s.ibCycles).set({ costPpm }).where(eq(s.ibCycles.id, latest[0].id))
+      })
+    },
+  } satisfies IbRunRepo
+
+  const ibCycleRepo = {
+    async listForRun(runId) { return db.select().from(s.ibCycles).where(eq(s.ibCycles.runId, runId)).orderBy(s.ibCycles.seq) },
+    async latest(runId) {
+      const rows = await db.select().from(s.ibCycles).where(eq(s.ibCycles.runId, runId)).orderBy(desc(s.ibCycles.seq)).limit(1)
+      return rows[0] ?? null
+    },
+    async open(cycle) {
+      const [res] = await db.insert(s.ibCycles).values(cycle)
+      return res.insertId
+    },
+    async deleteById(runId, id) {
+      await db.delete(s.ibCycles).where(and(eq(s.ibCycles.id, id), eq(s.ibCycles.runId, runId)))
+    },
+  } satisfies IbCycleRepo
+
+  const ibFillRepo = {
+    async listForRun(runId) { return db.select().from(s.ibFills).where(eq(s.ibFills.runId, runId)).orderBy(s.ibFills.filledOn, s.ibFills.id) },
+    async get(runId, id) {
+      const rows = await db.select().from(s.ibFills).where(and(eq(s.ibFills.id, id), eq(s.ibFills.runId, runId)))
+      return rows[0] ?? null
+    },
+    async insert(f) {
+      const [res] = await db.insert(s.ibFills).values(f)
+      return res.insertId
+    },
+    async update(runId, id, p) {
+      await db.update(s.ibFills)
+        .set({ side: p.side, shares: p.shares, price: p.price, fee: p.fee, filledOn: p.filledOn, orderKind: p.orderKind })
+        .where(and(eq(s.ibFills.id, id), eq(s.ibFills.runId, runId)))
+    },
+    async deleteById(runId, id) {
+      await db.delete(s.ibFills).where(and(eq(s.ibFills.id, id), eq(s.ibFills.runId, runId)))
+    },
+  } satisfies IbFillRepo
+
+  const ibCorrectionRepo = {
+    async listForRun(runId) {
+      return db.select().from(s.ibCorrections).where(eq(s.ibCorrections.runId, runId)).orderBy(s.ibCorrections.effectiveOn, s.ibCorrections.id)
+    },
+    async insert(c) {
+      const [res] = await db.insert(s.ibCorrections).values(c)
+      return res.insertId
+    },
+  } satisfies IbCorrectionRepo
+
+  const ibHoldRepo = {
+    async listForRun(runId) { return db.select().from(s.ibHolds).where(eq(s.ibHolds.runId, runId)).orderBy(s.ibHolds.fromDate, s.ibHolds.id) },
+    async insert(h) {
+      const [res] = await db.insert(s.ibHolds).values(h)
+      return res.insertId
+    },
+    async closeOpen(runId, toDate) {
+      const [res] = await db.update(s.ibHolds).set({ toDate }).where(and(eq(s.ibHolds.runId, runId), isNull(s.ibHolds.toDate)))
+      return res.affectedRows
+    },
+  } satisfies IbHoldRepo
+
+  const refWhere = (ticker: string, tradeDate: string) => and(eq(s.ibReferencePrices.ticker, normTicker(ticker)), eq(s.ibReferencePrices.tradeDate, tradeDate))
+  async function getRef(ticker: string, tradeDate: string): Promise<IbRefPriceRow | null> {
+    const rows = await db.select().from(s.ibReferencePrices).where(refWhere(ticker, tradeDate))
+    return rows[0] ?? null
+  }
+  const ibRefPriceRepo = {
+    get: getRef,
+    async insertIfAbsent(row): Promise<IbRefPriceRow> {
+      const ticker = normTicker(row.ticker)
+      await db.insert(s.ibReferencePrices).ignore().values({ ticker, tradeDate: row.tradeDate, price: row.price, source: row.source })
+      const stored = await getRef(ticker, row.tradeDate)
+      if (!stored) throw new Error(`reference price missing after insert: ${ticker} ${row.tradeDate}`)
+      return stored
+    },
+  } satisfies IbRefPriceRepo
+
+  const ibDayLogRepo = {
+    async insert(row) {
+      const [res] = await db.insert(s.ibDayLogs).values(row)
+      return res.insertId
+    },
+    async get(runId, id) {
+      const rows = await db.select().from(s.ibDayLogs).where(and(eq(s.ibDayLogs.id, id), eq(s.ibDayLogs.runId, runId)))
+      return rows[0] ?? null
+    },
+    async listBefore(runId, before, limit) {
+      return db.select().from(s.ibDayLogs)
+        .where(before === null ? eq(s.ibDayLogs.runId, runId) : and(eq(s.ibDayLogs.runId, runId), lt(s.ibDayLogs.id, before)))
+        .orderBy(desc(s.ibDayLogs.id)).limit(limit)
+    },
+    async latestForDate(runId, tradeDate, kinds) {
+      if (kinds.length === 0) return null
+      const rows = await db.select().from(s.ibDayLogs)
+        .where(and(eq(s.ibDayLogs.runId, runId), eq(s.ibDayLogs.tradeDate, tradeDate), inArray(s.ibDayLogs.kind, [...kinds])))
+        .orderBy(desc(s.ibDayLogs.id)).limit(1)
+      return rows[0] ?? null
+    },
+  } satisfies IbDayLogRepo
+
+  return { ibRunRepo, ibCycleRepo, ibFillRepo, ibCorrectionRepo, ibHoldRepo, ibRefPriceRepo, ibDayLogRepo }
+}

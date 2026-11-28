@@ -1,0 +1,98 @@
+import { mysqlTable, int, bigint, boolean, varchar, text, date, timestamp, mysqlEnum, index, uniqueIndex, primaryKey } from 'drizzle-orm/mysql-core'
+import type { IbSplits } from '@st/strategies/infinite-buying'
+
+export const ibRuns = mysqlTable('ib_runs', {
+  runId: int('run_id').primaryKey(),
+  splits: int('splits').$type<IbSplits>().notNull(),
+  poolCents: int('pool_cents').notNull(),
+  volatilityPpm: int('volatility_ppm').notNull(),
+  takeProfitPpm: int('take_profit_ppm').notNull(),
+  takeProfitType: mysqlEnum('take_profit_type', ['normal', 'loc']).notNull(),
+  acceptancePpm: int('acceptance_ppm').notNull().default(300_000),
+  firstBigPpm: int('first_big_ppm').notNull().default(100_000),
+  midBigPpm: int('mid_big_ppm').notNull().default(150_000),
+  ladderCoverPpm: int('ladder_cover_ppm').notNull().default(300_000),
+  ladderMaxRows: int('ladder_max_rows').notNull().default(30),
+  compounding: boolean('compounding').notNull().default(false),
+  holdReason: mysqlEnum('hold_reason', ['split-suspected']),
+})
+
+export const ibCycles = mysqlTable('ib_cycles', {
+  id: int('id').primaryKey().autoincrement(),
+  runId: int('run_id').notNull(),
+  seq: int('seq').notNull(),
+  startDate: date('start_date', { mode: 'string' }).notNull(),
+  poolCents: int('pool_cents').notNull(),
+  surplusCents: int('surplus_cents').notNull(),
+  splits: int('splits').$type<IbSplits>().notNull(),
+  volatilityPpm: int('volatility_ppm').notNull(),
+  costPpm: int('cost_ppm').notNull(),
+  openFillId: int('open_fill_id').notNull().default(0),
+  createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
+}, (t) => ({
+  runSeqUnique: uniqueIndex('ib_cycles_run_seq_unique').on(t.runId, t.seq),
+}))
+
+export const ibHolds = mysqlTable('ib_holds', {
+  id: int('id').primaryKey().autoincrement(),
+  runId: int('run_id').notNull(),
+  fromDate: date('from_date', { mode: 'string' }).notNull(),
+  toDate: date('to_date', { mode: 'string' }),
+  reason: mysqlEnum('reason', ['owner', 'split-suspected', 'no-data']).notNull(),
+}, (t) => ({
+  runIdx: index('ib_holds_run_idx').on(t.runId),
+}))
+
+export const ibFills = mysqlTable('ib_fills', {
+  id: int('id').primaryKey().autoincrement(),
+  runId: int('run_id').notNull(),
+  side: varchar('side', { length: 8 }).$type<'buy' | 'sell'>().notNull(),
+  shares: int('shares').notNull(),
+  price: bigint('price', { mode: 'bigint' }).notNull(),
+  fee: int('fee').notNull(),
+  filledOn: date('filled_on', { mode: 'string' }).notNull(),
+  source: mysqlEnum('source', ['manual', 'capture']).notNull(),
+  orderKind: varchar('order_kind', { length: 16 }),
+  createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
+}, (t) => ({
+  runIdx: index('ib_fills_run_idx').on(t.runId),
+}))
+
+export const ibCorrections = mysqlTable('ib_corrections', {
+  id: int('id').primaryKey().autoincrement(),
+  runId: int('run_id').notNull(),
+  kind: mysqlEnum('kind', ['split', 'manual', 'none', 'cash']).notNull(),
+  effectiveOn: date('effective_on', { mode: 'string' }).notNull(),
+  ratioNum: int('ratio_num'),
+  ratioDen: int('ratio_den'),
+  shares: int('shares'),
+  avgPrice: bigint('avg_price', { mode: 'bigint' }),
+  amountCents: int('amount_cents'),
+  note: varchar('note', { length: 255 }),
+  createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
+}, (t) => ({
+  runIdx: index('ib_corrections_run_idx').on(t.runId),
+}))
+
+export const ibReferencePrices = mysqlTable('ib_reference_prices', {
+  ticker: varchar('ticker', { length: 16 }).notNull(),
+  tradeDate: date('trade_date', { mode: 'string' }).notNull(),
+  price: bigint('price', { mode: 'bigint' }).notNull(),
+  source: mysqlEnum('source', ['premarket', 'last-close']).notNull(),
+}, (t) => ({
+  pk: primaryKey({ columns: [t.ticker, t.tradeDate] }),
+}))
+
+export const ibDayLogs = mysqlTable('ib_day_logs', {
+  id: int('id').primaryKey().autoincrement(),
+  runId: int('run_id').notNull(),
+  tradeDate: date('trade_date', { mode: 'string' }).notNull(),
+  kind: mysqlEnum('kind', ['morning', 'resend', 'provisional', 'skipped', 'paused']).notNull(),
+  stateJson: text('state_json').notNull(),
+  ordersJson: text('orders_json').notNull(),
+  explainJson: text('explain_json').notNull(),
+  engineVersion: int('engine_version').notNull(),
+  createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
+}, (t) => ({
+  runDateIdx: index('ib_day_logs_run_date_idx').on(t.runId, t.tradeDate),
+}))

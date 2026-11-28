@@ -7,6 +7,7 @@ import { confirmPendingFill, rejectPendingFill } from '../domain/booking';
 import type { CaptureConflict, CaptureOutcome, RepoSurface } from '../domain/booking';
 import type { CaptureChoiceRepo } from '../domain/capture-choice';
 import type { PendingRepo } from '../domain/repo-types';
+import type { IbRepos } from '../domain/ib/repo-types';
 import type { VrRepos } from '../domain/vr/repo-types';
 import { parseId } from '../http/params';
 import { makeBookingNotifier } from './booking-notifier';
@@ -37,7 +38,7 @@ const CONFIRM_ERROR_KEYS: Record<string, string> = {
   'choose-bucket': 'confirm-err-choose-bucket',
 };
 
-export interface CaptureRepos extends RepoSurface, VrRepos {
+export interface CaptureRepos extends RepoSurface, VrRepos, IbRepos {
   pendingRepo: PendingRepo;
   captureChoiceRepo: CaptureChoiceRepo;
 }
