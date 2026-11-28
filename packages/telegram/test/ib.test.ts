@@ -97,8 +97,8 @@ describe('renderIbOrders', () => {
     const remarks = ['above-range', 'below-range', 'forced-minimum', 'big-number']
     const warnings = ['forced-minimum', 'no-cash', 'ref-fallback', 'missing-close', 'short-closes']
     const out = text({ ...FIRST_HALF, orders: [order('buy', 'loc', 'main', 718_000n, 3, remarks)], warnings })
-    expect(out).toContain('above the acceptance range')
-    expect(out).toContain('below the acceptance range')
+    expect(out).toContain('above order price acceptance range')
+    expect(out).toContain('below order price acceptance range')
     expect(out).toContain('forced minimum of one share')
     expect(out).toContain('big number')
     for (const w of warnings) {
