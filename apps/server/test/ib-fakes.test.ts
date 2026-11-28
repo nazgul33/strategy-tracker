@@ -189,3 +189,30 @@ describe('fake ibDayLogRepo', () => {
     expect(await f.repos.ibDayLogRepo.get(1, foreign)).toBeNull()
   })
 })
+
+describe('fake ids are never reused after a delete', () => {
+  test('a fill inserted after the newest one was deleted gets a higher id', async () => {
+    const f = makeIbFakes()
+    const fill = { runId: 1, side: 'buy' as const, shares: 1, price: 500_000n, fee: 0, filledOn: '2026-11-03', source: 'manual' as const, orderKind: null }
+    await f.repos.ibFillRepo.insert(fill)
+    const newest = await f.repos.ibFillRepo.insert(fill)
+    await f.repos.ibFillRepo.deleteById(1, newest)
+    expect(await f.repos.ibFillRepo.insert(fill)).toBeGreaterThan(newest)
+  })
+
+  test('a cycle opened after the newest one was removed gets a higher id', async () => {
+    const f = makeIbFakes()
+    const id = await f.repos.ibRunRepo.create(newRun())
+    const second = await f.repos.ibCycleRepo.open(newCycle(id, 2))
+    await f.repos.ibCycleRepo.deleteById(id, second)
+    expect(await f.repos.ibCycleRepo.open(newCycle(id, 2))).toBeGreaterThan(second)
+  })
+
+  test('a row a test pushes by hand with a higher id is still respected', async () => {
+    const f = makeIbFakes()
+    const id = await f.repos.ibFillRepo.insert({ runId: 1, side: 'buy', shares: 1, price: 1n, fee: 0, filledOn: '2026-11-03', source: 'manual', orderKind: null })
+    f.fills.push({ ...f.fills[0]!, id: 50 })
+    expect(await f.repos.ibFillRepo.insert({ runId: 1, side: 'buy', shares: 1, price: 1n, fee: 0, filledOn: '2026-11-03', source: 'manual', orderKind: null })).toBe(51)
+    expect(id).toBe(1)
+  })
+})
