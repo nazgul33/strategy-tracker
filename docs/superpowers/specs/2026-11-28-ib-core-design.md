@@ -1,7 +1,7 @@
 # Infinite Buying core — Design
 
 Date: 2026-11-28
-Status: draft, awaiting the owner's approval
+Status: approved by the owner on 2026-11-28
 
 ## Intent and why
 
@@ -309,8 +309,8 @@ one plain `drizzle-kit generate` migration `0019_ib_tables.sql`):
     `A`, shares, cash, surplus, pool, unit, total fees, `R` and source;
   - **today's orders** panel: the same rows as the Telegram message, recomputed after every fill
     change, with remarks and warnings, and a "resend to Telegram" button;
-  - tabs: fills (add / edit / delete), cycles (pool, surplus, start, end, realized P&L), sent
-    daily log (below), corrections.
+  - tabs: fills (add / edit / delete), cycles (pool, surplus, start, end, realized P&L), daily
+    log (see "How the orders are explained, and the daily log"), corrections.
 - `api.ib.ts`, `api.ib.types.ts`, `components/ib/*`, i18n `ib.*` keys in `en.json` and `ko.json`.
 - Dashboard page: an IB group.
 
