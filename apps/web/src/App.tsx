@@ -3,11 +3,13 @@
 // addresses (#/runs, #/pending, ...) are rewritten to #/mr/... (see routes.ts). Auth = a token in
 // sessionStorage; without one every page (except login) redirects to #/login.
 import { useEffect } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 
 import { useT } from './i18n';
 import { useHashRoute, requireAuth } from './components/hooks';
 import type { Route } from './components/hooks';
 import { Layout } from './components/Layout';
+import type { NavSection } from './components/Layout';
 import { LoginPage } from './pages/Login';
 import { DashboardPage } from './pages/Dashboard';
 import { RunsListPage } from './pages/RunsList';
@@ -17,17 +19,24 @@ import { VrRunPage } from './pages/VrRun';
 import { IbRunsPage } from './pages/IbRuns';
 import { IbRunPage } from './pages/IbRun';
 import { PendingPage } from './pages/Pending';
+import { NotAvailablePage } from './pages/NotAvailable';
 import { VisionReviewPage } from './pages/VisionReview';
 import { SimPage } from './pages/Sim';
 import { SimRunPage } from './pages/SimRun';
 import { SettingsPage } from './pages/Settings';
 
-function pageFor(route: Route) {
+interface Placed {
+  node: ReactNode;
+  nav: ComponentProps<typeof Layout>['active'];
+  section?: NavSection;
+}
+
+function pageFor(route: Route): Placed {
   switch (route.page) {
     case 'dashboard':
-      return { node: <DashboardPage />, nav: 'dashboard' as const };
+      return { node: <DashboardPage />, nav: 'dashboard' };
     case 'runs':
-      return { node: <RunsListPage />, nav: 'runs' as const };
+      return { node: <RunsListPage />, nav: 'mr', section: 'runs' };
     case 'run':
       return {
         node: (
@@ -38,32 +47,42 @@ function pageFor(route: Route) {
             highlightNoticeId={route.notice}
           />
         ),
-        nav: 'runs' as const,
+        nav: 'mr',
+        section: 'runs',
       };
     case 'vrRuns':
-      return { node: <VrRunsPage />, nav: 'vr' as const };
+      return { node: <VrRunsPage />, nav: 'vr', section: 'runs' };
     case 'vrRun':
       return {
         node: <VrRunPage key={`${route.id}:${route.tab ?? ''}`} id={route.id} initialTab={route.tab} />,
-        nav: 'vr' as const,
+        nav: 'vr',
+        section: 'runs',
       };
     case 'ibRuns':
-      return { node: <IbRunsPage />, nav: 'ib' as const };
+      return { node: <IbRunsPage />, nav: 'ib', section: 'runs' };
     case 'ibRun':
-      return { node: <IbRunPage key={route.id} id={route.id} />, nav: 'ib' as const };
+      return { node: <IbRunPage key={route.id} id={route.id} />, nav: 'ib', section: 'runs' };
     case 'pending':
-      return { node: <PendingPage />, nav: 'pending' as const };
+      return { node: <PendingPage />, nav: 'mr', section: 'pending' };
     case 'visionReview':
-      return { node: <VisionReviewPage />, nav: 'visionReview' as const };
+      return { node: <VisionReviewPage />, nav: 'mr', section: 'visionReview' };
     case 'sim':
-      return { node: <SimPage />, nav: 'sim' as const };
+      return { node: <SimPage />, nav: 'mr', section: 'sim' };
     case 'simRun':
-      return { node: <SimRunPage id={route.id} />, nav: 'sim' as const };
+      return { node: <SimRunPage id={route.id} />, nav: 'mr', section: 'sim' };
+    case 'unavailable':
+      return {
+        node: <NotAvailablePage strategy={route.strategy} section={route.section} />,
+        nav: route.strategy,
+        section: route.section,
+      };
     case 'settings':
-      return { node: <SettingsPage />, nav: 'settings' as const };
-    // vrPending and unavailable get their own pages in later tasks.
+      return { node: <SettingsPage />, nav: 'settings' };
+    // vrPending gets its own page in a later task.
+    case 'vrPending':
+      return { node: <NotFound />, nav: 'vr', section: 'pending' };
     default:
-      return { node: <NotFound />, nav: 'dashboard' as const };
+      return { node: <NotFound />, nav: 'dashboard' };
   }
 }
 
@@ -90,6 +109,10 @@ export function App() {
   if (route.page === 'login') return <LoginPage />;
   if (needsAuth) return null;
 
-  const { node, nav } = pageFor(route);
-  return <Layout active={nav}>{node}</Layout>;
+  const { node, nav, section } = pageFor(route);
+  return (
+    <Layout active={nav} section={section}>
+      {node}
+    </Layout>
+  );
 }

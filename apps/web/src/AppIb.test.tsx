@@ -63,7 +63,7 @@ describe('App IB routes', () => {
     window.location.hash = '';
   });
 
-  const nav = (href: string) => document.querySelector(`nav a[href="${href}"]`)!;
+  const nav = (href: string) => document.querySelector(`[data-testid="topnav"] a[href="${href}"]`)!;
 
   it('#/ib lists the IB runs with the IB nav item active', async () => {
     await open('#/ib');
@@ -77,7 +77,7 @@ describe('App IB routes', () => {
 
   it('puts the IB nav item right after VR', async () => {
     await open('#/ib');
-    const hrefs = [...document.querySelectorAll('nav a')].map((a) => a.getAttribute('href'));
+    const hrefs = [...document.querySelectorAll('[data-testid="topnav"] a')].map((a) => a.getAttribute('href'));
     expect(hrefs.indexOf('#/ib')).toBe(hrefs.indexOf('#/vr') + 1);
   });
 

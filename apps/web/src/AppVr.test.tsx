@@ -79,7 +79,7 @@ describe('App VR routes', () => {
   it('#/vr lists the VR runs with the VR nav item active', async () => {
     await open('#/vr');
     expect(document.body.textContent).toContain('TQQQ lump sum');
-    const nav = (href: string) => document.querySelector(`nav a[href="${href}"]`)!;
+    const nav = (href: string) => document.querySelector(`[data-testid="topnav"] a[href="${href}"]`)!;
     expect(nav('#/vr').textContent).toBe('VR');
     expect(nav('#/vr').classList.contains('bg-muted')).toBe(true);
     expect(nav('#/mr').classList.contains('bg-muted')).toBe(false);
@@ -128,10 +128,10 @@ describe('App VR routes', () => {
     expect(back?.textContent).toBe('Dashboard');
   });
 
-  const nav = (href: string) => document.querySelector(`nav a[href="${href}"]`)!;
+  const nav = (href: string) => document.querySelector(`[data-testid="topnav"] a[href="${href}"]`)!;
   const expectDashboardLanding = () => {
     expect(document.querySelector('[data-testid="dashboard-page"]')).not.toBeNull();
-    const first = document.querySelectorAll('nav a')[0]!;
+    const first = document.querySelectorAll('[data-testid="topnav"] a')[0]!;
     expect(first.getAttribute('href')).toBe('#/dashboard');
     expect(first.textContent).toBe('Dashboard');
     expect(first.classList.contains('bg-muted')).toBe(true);
@@ -151,9 +151,9 @@ describe('App VR routes', () => {
   it('#/mr opens the mean reversion runs list', async () => {
     await open('#/mr');
     expect(document.querySelector('[data-testid="dashboard-page"]')).toBeNull();
-    expect(document.querySelector('h1')?.textContent).toBe('Runs');
+    expect(document.querySelector('h1')?.textContent).toBe('MR runs');
     expect(nav('#/mr').classList.contains('bg-muted')).toBe(true);
-    expect(document.querySelectorAll('nav a')[1]!.getAttribute('href')).toBe('#/mr');
+    expect(document.querySelectorAll('[data-testid="topnav"] a')[1]!.getAttribute('href')).toBe('#/mr');
   });
 
   it('the app name in the header links to the Dashboard', async () => {

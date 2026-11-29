@@ -1,0 +1,178 @@
+// The two-row menu and the "not available yet" page of the app shell.
+// react-dom/client must stay a dynamic import: it has to load *after*
+// GlobalRegistrator.register(), otherwise onChange handlers silently never fire.
+import { GlobalRegistrator } from '@happy-dom/global-registrator';
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { installFetchStub, restoreFetch } from './testing/fetchStub';
+import { VR_APP_ROUTES } from './testing/vr';
+import { IB_APP_ROUTES } from './testing/ib';
+import { RUN, runDetailRoutes } from './testing/runDetail';
+
+GlobalRegistrator.register();
+
+const React = await import('react');
+const { createRoot } = await import('react-dom/client');
+const { act } = await import('react');
+const { App } = await import('./App');
+const { setToken } = await import('./api');
+
+const d = React.createElement;
+
+declare global {
+  var IS_REACT_ACT_ENVIRONMENT: boolean | undefined;
+}
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+afterAll(() => {
+  GlobalRegistrator.unregister();
+  delete globalThis.IS_REACT_ACT_ENVIRONMENT;
+});
+
+async function flush() {
+  for (let i = 0; i < 6; i += 1) {
+    await act(async () => {
+      await Promise.resolve();
+    });
+  }
+}
+
+const EMPTY_GROUP = { totalCents: 0, incomplete: false, olderClose: false, runs: [] };
+const EMPTY_DASH = {
+  today: '2026-11-29',
+  closeDate: null,
+  groups: [{ strategy: 'mean-reversion', ...EMPTY_GROUP }, { strategy: 'value-rebalancing', ...EMPTY_GROUP }],
+};
+
+const links = (selector: string) => [...document.querySelectorAll(`${selector} a`)];
+const hrefs = (selector: string) => links(selector).map((a) => a.getAttribute('href'));
+const labels = (selector: string) => links(selector).map((a) => a.textContent);
+const current = (selector: string) => links(selector).filter((a) => a.getAttribute('aria-current') === 'page').map((a) => a.textContent);
+
+const TOP = '[data-testid="topnav"]';
+const SUB = '[data-testid="subnav"]';
+
+describe('App menu', () => {
+  let container: HTMLDivElement | undefined;
+  let root: ReturnType<typeof createRoot> | undefined;
+
+  async function open(hash: string) {
+    window.location.hash = hash;
+    setToken('test-token');
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    const mounted = createRoot(container);
+    root = mounted;
+    await act(async () => mounted.render(d(App)));
+    await flush();
+  }
+
+  beforeEach(() => {
+    root = undefined;
+    container = undefined;
+    installFetchStub([
+      { url: '/api/dashboard', json: EMPTY_DASH },
+      { url: '/notifications', json: { entries: [], nextBefore: null } },
+      { url: '/api/vision-reviews', json: { entries: [] } },
+      { url: '/api/sim/3', status: 404, json: { error: 'not-found' } },
+      { url: '/api/settings', json: { visionBaseUrl: '', visionModel: '', hasVisionApiKey: false, digestLang: 'en', defaultCostPpm: 3_000 } },
+      ...VR_APP_ROUTES,
+      ...IB_APP_ROUTES,
+      ...runDetailRoutes(() => RUN),
+    ]);
+  });
+
+  afterEach(() => {
+    act(() => root?.unmount());
+    container?.remove();
+    restoreFetch();
+    setToken(null);
+    window.location.hash = '';
+  });
+
+  it('the top row is Dashboard, MR, VR, IB, Settings and Dashboard has no second row', async () => {
+    await open('#/dashboard');
+    expect(hrefs(TOP)).toEqual(['#/dashboard', '#/mr', '#/vr', '#/ib', '#/settings']);
+    expect(labels(TOP)).toEqual(['Dashboard', 'MR', 'VR', 'IB', 'Settings']);
+    expect(current(TOP)).toEqual(['Dashboard']);
+    expect(document.querySelector(SUB)).toBeNull();
+  });
+
+  it('a strategy shows Runs, Pending, Vision review, Sim under it', async () => {
+    for (const strategy of ['mr', 'vr', 'ib']) {
+      await open(`#/${strategy}`);
+      expect(hrefs(SUB)).toEqual([`#/${strategy}`, `#/${strategy}/pending`, `#/${strategy}/vision-review`, `#/${strategy}/sim`]);
+      expect(labels(SUB)).toEqual(['Runs', 'Pending', 'Vision review', 'Sim']);
+      act(() => root?.unmount());
+      container?.remove();
+    }
+  });
+
+  it('the two rows have names of their own', async () => {
+    await open('#/vr');
+    expect(document.querySelector(TOP)!.getAttribute('aria-label')).toBe('Strategy Tracker');
+    expect(document.querySelector(SUB)!.getAttribute('aria-label')).toBe('VR');
+  });
+
+  it('the active top item keeps its bg-muted class', async () => {
+    await open('#/vr');
+    const active = links(TOP).find((a) => a.getAttribute('href') === '#/vr')!;
+    const other = links(TOP).find((a) => a.getAttribute('href') === '#/mr')!;
+    expect(active.classList.contains('bg-muted')).toBe(true);
+    expect(other.classList.contains('bg-muted')).toBe(false);
+  });
+
+  it('highlights: a run page -> Runs, a simulation -> Sim, a section -> itself', async () => {
+    const cases: Array<[string, string, string]> = [
+      ['#/mr', 'MR', 'Runs'],
+      ['#/mr/1', 'MR', 'Runs'],
+      ['#/mr/sim', 'MR', 'Sim'],
+      ['#/mr/sim/3', 'MR', 'Sim'],
+      ['#/mr/pending', 'MR', 'Pending'],
+      ['#/mr/vision-review', 'MR', 'Vision review'],
+      ['#/vr/1?tab=pending', 'VR', 'Runs'],
+      ['#/vr/pending', 'VR', 'Pending'],
+      ['#/ib/1', 'IB', 'Runs'],
+    ];
+    for (const [hash, top, sub] of cases) {
+      await open(hash);
+      expect({ hash, top: current(TOP), sub: current(SUB) }).toEqual({ hash, top: [top], sub: [sub] });
+      act(() => root?.unmount());
+      container?.remove();
+    }
+  });
+
+  it('a missing screen says so under the right menu item', async () => {
+    await open('#/ib/sim');
+    const page = document.querySelector('[data-testid="notAvailable"]')!;
+    expect(page.querySelector('h1')!.textContent).toBe('Sim');
+    expect(page.textContent).toContain('Sim is not available for IB yet.');
+    expect(current(TOP)).toEqual(['IB']);
+    expect(current(SUB)).toEqual(['Sim']);
+    act(() => root?.unmount());
+    container?.remove();
+
+    await open('#/vr/vision-review');
+    const vr = document.querySelector('[data-testid="notAvailable"]')!;
+    expect(vr.textContent).toContain('Vision review is not available for VR yet.');
+    expect(current(TOP)).toEqual(['VR']);
+    expect(current(SUB)).toEqual(['Vision review']);
+    expect(vr.querySelector('button')).toBeNull();
+  });
+
+  it('Settings and Page not found have no second row', async () => {
+    await open('#/settings');
+    expect(current(TOP)).toEqual(['Settings']);
+    expect(document.querySelector(SUB)).toBeNull();
+    act(() => root?.unmount());
+    container?.remove();
+
+    await open('#/nonsense');
+    expect(document.querySelector(SUB)).toBeNull();
+    expect(current(TOP)).toEqual(['Dashboard']);
+  });
+
+  it('the MR runs list is titled MR runs', async () => {
+    await open('#/mr');
+    expect(document.querySelector('h1')?.textContent).toBe('MR runs');
+  });
+});
