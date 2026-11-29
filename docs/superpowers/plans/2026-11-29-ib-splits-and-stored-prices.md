@@ -19,16 +19,20 @@
 - `fetch` is always injectable. Schedules are in `America/New_York`.
 - Shared tables have no prefix; `price_splits` is shared. IB tables keep `ib_`.
 - Migrations come from `bun run --cwd apps/server db:generate`; the journal's `when` must keep increasing (`apps/server/test/migration-sql.test.ts`).
-- **The rule:** the stored prices of a ticker are adjusted for exactly the splits recorded for it. The record and the prices are always written together.
-- **The conversion:** for a morning d, a stored close dated c and each recorded split (day E, ratio r): multiply the close by r when c is before E and either d is before E or the run denies the split.
-- A split correction can only be booked as the answer to a recorded split. There is no free ratio entry.
+- **The rule:** the stored prices of a ticker are adjusted for exactly the splits recorded for it with source `provider`. That record and the prices are always written together. A split with source `owner` (entered by hand) never changes a stored price.
+- **The conversion,** for a morning d, a stored close dated c and each recorded split (day E, ratio r):
+  - a provider's split: multiply the close by r when c is before E and either d is before E or the run denies the split;
+  - an owner's split: divide the close by r when c is before E, d is on or after E, and the run does not deny the split.
+- A split correction is always the answer to a recorded split. The owner's ratio entry records an owner's split first.
+- A split rounds a fraction of a share down (integer division, as `ibBooks` does today); the owner corrects the result with "fix shares and price".
 - An assumed split is computed, never stored.
 - Commit style `feat|fix|docs|test|refactor|chore:`. Run everything from the repo root. Unit suite: `bun test`. Types: `bun run typecheck`. DB suites need `TEST_DATABASE_URL=mysql://root:test@127.0.0.1:3307/st_test`.
 
 ## Plan decisions (not in the spec)
 
 - `IB_ENGINE_VERSION` goes to 2 here, because the replay reads closes differently. The spec gives 2 to the assumed-fills change; that plan takes 3.
-- A provider split is usable when numerator and denominator are different whole numbers from 1 to 1,000,000. Anything else is logged and ignored (the safety-net hold then covers it).
+- A provider ratio is written as two whole numbers in lowest terms, scaling a fraction by up to six decimal places (1.5 and 1 become 3 and 2). It is usable when both are from 1 to 1,000,000 and they differ; anything else is logged and ignored (the safety-net hold then covers it, and the owner can enter the split by hand).
+- Entering a split by hand writes the `price_splits` row and then the correction; if the correction cannot be stored, the row is removed again.
 - When a reported split cannot be recorded, `fetchClose` answers null (the close counts as missing, so each caller's own retry applies) and the bar cache throws `MarketDataError('http')`.
 - The 04:30 job asks for split events once per ticker of an active IB run on every pass (04:30, 05:00, 06:00, 07:00).
 - The plan state `blocked: 'unsettled'` ("waiting to be settled") is introduced here for an unanswered split; the assumed-fills plan reuses it.
@@ -36,10 +40,10 @@
 
 ## Review Focus
 
-1. **A provider split with an odd ratio** (for example 1281-for-1000, or 1.5-for-1): whole numbers up to 1,000,000 are recorded, a fraction is skipped with a warning, nothing throws. Test in Task 1.
+1. **A fractional or odd ratio:** 1.5-for-1 is recorded as 3-for-2 and 1281-for-1000 as it is; a ratio that cannot be written with whole numbers up to 1,000,000 is skipped with a warning; nothing throws. A holding that does not divide evenly (5 shares, 3-for-2) is rounded down to 7. Tests in Tasks 1 and 5.
 2. **The provider fails right after it reported a split:** nothing dated before the split is stored, the close counts as missing, the next request records it. Tests in Task 3.
 3. **The same split reported twice at once** (evening job and bar cache): the second `record` writes nothing and answers false. Test in Task 2.
-4. **A split while the run holds no shares, or on the cycle's first day:** it is assumed with 0 shares, the message uses the "holds no shares" line, and the three answers work. Tests in Tasks 5 and 8.
+4. **A split while the run holds no shares, or on the cycle's first day:** it is assumed with 0 shares, the message uses the "holds no shares" line, and the three answers work. Tests in Tasks 5 and 9.
 5. **"No split" after fills were booked on the assumed share count:** refused with `ib-negative-shares` when the old share count cannot carry a later sell; the books are never left inconsistent. Test in Task 6.
 
 ---
@@ -57,6 +61,8 @@
   ```ts
   export interface SplitEvent { date: ISODate; numerator: number; denominator: number }
   export const MAX_SPLIT_PART = 1_000_000
+  /** Two whole numbers in lowest terms for a ratio whose parts may be fractions; null when it cannot be written within MAX_SPLIT_PART or the parts are equal. */
+  export function normalizeSplitRatio(numerator: number, denominator: number): { numerator: number; denominator: number } | null
   export async function fetchDailyBarsAndSplits(ticker: string, from: ISODate, to: ISODate, fetchImpl?: typeof fetch): Promise<{ bars: OHLCBar[]; splits: SplitEvent[] }>
   export async function fetchDailyBars(ticker: string, from: ISODate, to: ISODate, fetchImpl?: typeof fetch): Promise<OHLCBar[]>   // unchanged: the bars of the function above
   export async function fetchLastClose(ticker: string, fetchImpl?: typeof fetch): Promise<{ date: ISODate; close: bigint; splits: SplitEvent[] }>
@@ -80,12 +86,22 @@ it('asks for split events', ...)            // both URLs contain '&events=splits
 it('fetchLastClose carries the splits', ...) // { date: '2024-06-12', close: 1_252_000n, splits: [{ date: '2024-06-10', numerator: 10, denominator: 1 }] }
 it('no events block means no splits', ...)   // splits: []
 it('fetchDailyBars still returns only bars', ...)
-it('keeps a whole ratio up to 1,000,000 and sorts by day', ...)   // 1281:1000 on a later day and 1:4 on an earlier day -> both kept, earlier first
-it('skips a fractional, zero, equal or oversized ratio with a warning', ...) // 1.5:1, 0:1, 2:2, 1000001:1 -> splits: [], console.warn called once per event
+it('normalizeSplitRatio writes a fraction as whole numbers in lowest terms', () => {
+  expect(normalizeSplitRatio(1.5, 1)).toEqual({ numerator: 3, denominator: 2 })
+  expect(normalizeSplitRatio(10, 1)).toEqual({ numerator: 10, denominator: 1 })
+  expect(normalizeSplitRatio(0.125, 1)).toEqual({ numerator: 1, denominator: 8 })
+  expect(normalizeSplitRatio(1.281, 1)).toEqual({ numerator: 1281, denominator: 1000 })
+  expect(normalizeSplitRatio(4, 6)).toEqual({ numerator: 2, denominator: 3 })
+})
+it('normalizeSplitRatio refuses what it cannot write', () => {
+  for (const [n, d] of [[0, 1], [1, 0], [-2, 1], [NaN, 1], [Infinity, 1], [2, 2], [1.0000001, 1], [1_000_001, 1]]) expect(normalizeSplitRatio(n!, d!)).toBeNull()
+})
+it('a fractional split event is returned as whole numbers, events sorted by day', ...)   // 1.5:1 on a later day and 1:4 on an earlier day -> [{..., numerator: 1, denominator: 4}, {..., numerator: 3, denominator: 2}]
+it('skips an event whose ratio cannot be written, with a warning', ...)                  // 2:2 and 1000001:1 -> splits: [], console.warn called once per event
 ```
 
 - [ ] **Step 3: Run** `bun test packages/market-data/test/splits.test.ts`. Expected: FAIL (`fetchDailyBarsAndSplits` is not exported).
-- [ ] **Step 4: Implement.** Append `&events=splits` to the daily and the `range=10d` URLs. Read `chart.result[0].events?.splits` (an object keyed by epoch); the day is `epochToEtDate(ev.date)`. Keep `fetchPreMarketPrice` untouched.
+- [ ] **Step 4: Implement.** Append `&events=splits` to the daily and the `range=10d` URLs. Read `chart.result[0].events?.splits` (an object keyed by epoch); the day is `epochToEtDate(ev.date)`; the ratio goes through `normalizeSplitRatio`, which scales both parts by the smallest power of ten up to 10^6 that makes them whole (comparing with `Math.round` within 1e-9) and divides by their greatest common divisor. Keep `fetchPreMarketPrice` untouched.
 - [ ] **Step 5: Run** `bun test packages/market-data`. Expected: PASS, including the adjusted URL assertions of `yahoo.test.ts`.
 - [ ] **Step 6: Commit** `feat: read split events with daily prices from the provider`.
 
@@ -104,16 +120,22 @@ it('skips a fractional, zero, equal or oversized ratio with a warning', ...) // 
 **Interfaces:**
 - Produces, in `domain/repo-types.ts`:
   ```ts
-  export interface PriceSplitRow { ticker: string; effectiveOn: ISODate; numerator: number; denominator: number; recordedAt: string }
-  export type NewPriceSplit = Omit<PriceSplitRow, 'recordedAt'>
+  export interface PriceSplitRow { ticker: string; effectiveOn: ISODate; numerator: number; denominator: number; source: 'provider' | 'owner'; recordedAt: string }
+  export interface NewPriceSplit { ticker: string; effectiveOn: ISODate; numerator: number; denominator: number }
   export interface PriceSplitRepo {
     /** Ascending effectiveOn. */
     listForTicker(ticker: string): Promise<PriceSplitRow[]>
     /**
-     * One transaction: the split row, the bars (overwriting stored ones), and, when `lastCloseRef` is given, the price of the
-     * ticker's `ib_reference_prices` row for that day with source `last-close`. False, with nothing written, when the split is already recorded.
+     * A provider's split. One transaction: the split row with source `provider`, the bars (overwriting stored ones), and, when
+     * `lastCloseRef` is given, the price of the ticker's `ib_reference_prices` row for that day with source `last-close`.
+     * 'exists', with nothing written, when a provider's row is already there. 'replaced-owner' when an owner's row for that
+     * ticker and day was replaced (ratio and source) in the same transaction.
      */
-    record(split: NewPriceSplit, bars: BarRow[], lastCloseRef: { tradeDate: ISODate; price: bigint } | null): Promise<boolean>
+    record(split: NewPriceSplit, bars: BarRow[], lastCloseRef: { tradeDate: ISODate; price: bigint } | null): Promise<'recorded' | 'replaced-owner' | 'exists'>
+    /** An owner's split: the row with source `owner`, no price touched. False when any row exists for that ticker and day. */
+    recordOwner(split: NewPriceSplit): Promise<boolean>
+    /** Deletes the row when its source is `owner`; false otherwise. */
+    removeOwner(ticker: string, effectiveOn: ISODate): Promise<boolean>
   }
   ```
 - Produces, on `priceHistoryRepo`: `oldestDate(ticker: string): Promise<string | null>`.
@@ -123,12 +145,13 @@ it('skips a fractional, zero, equal or oversized ratio with a warning', ...) // 
 - [ ] **Step 1: Add the table** to `schema.ts`:
 
 ```ts
-// Splits the price provider has reported for a ticker. price_history is adjusted for exactly these.
+// Recorded splits of a ticker. price_history is adjusted for exactly the ones with source 'provider'.
 export const priceSplits = mysqlTable('price_splits', {
   ticker: varchar('ticker', { length: 16 }).notNull(),
   effectiveOn: date('effective_on', { mode: 'string' }).notNull(),
   numerator: int('numerator').notNull(),
   denominator: int('denominator').notNull(),
+  source: mysqlEnum('source', ['provider', 'owner']).notNull(),
   recordedAt: timestamp('recorded_at', { mode: 'string' }).notNull().defaultNow(),
 }, (t) => ({
   pk: primaryKey({ columns: [t.ticker, t.effectiveOn] }),
@@ -141,15 +164,18 @@ export const priceSplits = mysqlTable('price_splits', {
     ```ts
     it('records a split with its bars and rewrites the last-close reference price', ...)
     // seed price_history AAA 2026-12-14 close 300_000n, 2026-12-15 close 152_000n; ib ref (AAA, 2026-12-15, 300_000n, 'last-close')
-    // record({ ticker: 'aaa', effectiveOn: '2026-12-15', numerator: 2, denominator: 1 }, [bar('2026-12-14', 150_000n)], { tradeDate: '2026-12-15', price: 150_000n }) -> true
-    // listForTicker('AAA') -> one row, ticker 'AAA'; stored close of 2026-12-14 is 150_000n; the ref price is 150_000n, source still 'last-close'
+    // record({ ticker: 'aaa', effectiveOn: '2026-12-15', numerator: 2, denominator: 1 }, [bar('2026-12-14', 150_000n)], { tradeDate: '2026-12-15', price: 150_000n }) -> 'recorded'
+    // listForTicker('AAA') -> one row, ticker 'AAA', source 'provider'; stored close of 2026-12-14 is 150_000n; the ref price is 150_000n, source still 'last-close'
     it('leaves a premarket reference price alone', ...)
-    it('a second record of the same split writes nothing and answers false', ...)  // bars differ in the second call; stored closes keep the first call's values
+    it('a second record of the same split writes nothing and answers exists', ...)  // bars differ in the second call; stored closes keep the first call's values
+    it('recordOwner stores an owner row and touches no price; a second one for the day answers false', ...)
+    it('record replaces an owner row: provider ratio and source, bars written, answers replaced-owner', ...)  // owner 3-for-2, provider 2-for-1 -> row 2, 1, 'provider'
+    it('removeOwner deletes an owner row and refuses a provider row', ...)
     it('oldestDate is the first stored day, null for none', ...)
     ```
-  - `db-price-splits.test.ts`: the same four cases against the real repos, plus "upserts 1,200 bars in one record call".
+  - `db-price-splits.test.ts`: the same cases against the real repos, plus "upserts 1,200 bars in one record call".
 - [ ] **Step 4: Run** `bun test apps/server/test/price-split-fakes.test.ts`. Expected: FAIL.
-- [ ] **Step 5: Implement** `priceSplitRepo` and `oldestDate` in `repos-bars.ts` (tickers through `normTicker`; `record` inserts the split first and returns false on a duplicate key; bars are upserted in chunks of 500 rows inside the transaction), the fakes, and the type surfaces.
+- [ ] **Step 5: Implement** `priceSplitRepo` and `oldestDate` in `repos-bars.ts` (tickers through `normTicker`; `record` reads the row of that ticker and day `FOR UPDATE` inside its transaction to tell the three outcomes apart; bars are upserted in chunks of 500 rows inside the transaction), the fakes, and the type surfaces.
 - [ ] **Step 6: Run** `bun test apps/server/test` and `bun run typecheck`, then `TEST_DATABASE_URL=mysql://root:test@127.0.0.1:3307/st_test bun test apps/server/test/db-price-splits.test.ts apps/server/test/migration-sql.test.ts`. Expected: PASS.
 - [ ] **Step 7: Commit** `feat: price_splits table, recorded together with refreshed prices`.
 
@@ -173,7 +199,8 @@ export const priceSplits = mysqlTable('price_splits', {
     fetchBars: (ticker: string, from: ISODate, to: ISODate) => Promise<{ bars: OHLCBar[]; splits: SplitEvent[] }>
     repos: { priceHistoryRepo: { oldestDate(ticker: string): Promise<string | null> }; priceSplitRepo: PriceSplitRepo }
     today: () => ISODate
-    onRecorded?: (split: NewPriceSplit) => Promise<void>
+    /** `replacedOwner`: the provider's record replaced a split the owner had entered by hand. */
+    onRecorded?: (split: NewPriceSplit, replacedOwner: boolean) => Promise<void>
   }
   export function makeSplitRecorder(deps: SplitRecorderDeps): RecordSplits
   ```
@@ -181,7 +208,7 @@ export const priceSplits = mysqlTable('price_splits', {
 - Changes `makeCachedBarReader` deps: `upstream: (ticker, from, to) => Promise<{ bars: OHLCBar[]; splits: SplitEvent[] }>` and optional `recordSplits?: RecordSplits`. The reader's own return type stays `Promise<OHLCBar[]>`.
 
 Recorder rules:
-- A reported split is ignored when it is already recorded, when the ticker has no stored price, when its day is before the oldest stored day, or when its day is after `today()`.
+- A reported split is ignored when it is already recorded with source `provider` (an owner's row for that day does not count: the provider's record replaces it), when the ticker has no stored price, when its day is before the oldest stored day, or when its day is after `today()`.
 - For each remaining split, oldest first: fetch bars from the oldest stored day through `prevTradingDay(today())`; `lastCloseRef` is `{ tradeDate: split day, price: close of the fetched bar dated prevTradingDay(split day) }`, or null without that bar; call `priceSplitRepo.record`; then `onRecorded`.
 - The recorder never throws. A failed fetch or write is logged and counted in `pending`; a throw from `onRecorded` is logged and the split still counts as recorded.
 
@@ -198,6 +225,7 @@ it('a failed refresh records nothing and counts as pending', ...)   // fetchBars
 it('a failed write counts as pending', ...)
 it('a throwing onRecorded does not undo the record', ...)
 it('two new splits are recorded oldest first', ...)
+it('a split the owner entered is replaced by the provider\'s, and onRecorded is told', ...)   // onRecorded(split, true)
 ```
 
 - [ ] **Step 2: Run** `bun test apps/server/test/split-recorder.test.ts`. Expected: FAIL.
@@ -234,19 +262,22 @@ it('two new splits are recorded oldest first', ...)
 - Produces:
   ```ts
   export const IB_ENGINE_VERSION = 2
-  /** A split the stored closes of the ticker are adjusted for. `denied`: the run says it did not happen. */
-  export interface IbPriceSplit { effectiveOn: ISODate; ratioNum: number; ratioDen: number; denied: boolean }
+  /**
+   * A recorded split of the ticker. `adjusted`: the stored closes are adjusted for it (a provider's split); false for a split
+   * the owner entered, whose closes are stored as traded. `denied`: the run says it did not happen.
+   */
+  export interface IbPriceSplit { effectiveOn: ISODate; ratioNum: number; ratioDen: number; adjusted: boolean; denied: boolean }
   export function ibCloseAt(close: IbClose, priceSplits: readonly IbPriceSplit[], morning: ISODate): bigint
   export function ibReplay(i: { cycle: IbCycleParams; fills: readonly IbFill[]; corrections: readonly IbCorrection[]; holds: readonly IbHold[]; closes: readonly IbClose[]; priceSplits?: readonly IbPriceSplit[]; target: ISODate }): IbMorning
   ```
-- `ibCloseAt` multiplies by `ratioNum / ratioDen` for every split with `close.date < effectiveOn && (denied || morning < effectiveOn)`, all applicable ratios combined in one `roundDiv`.
+- `ibCloseAt`, for every split with `close.date < effectiveOn`: an `adjusted` split multiplies by `ratioNum / ratioDen` when `denied || morning < effectiveOn`; a split that is not `adjusted` multiplies by `ratioDen / ratioNum` when `!denied && morning >= effectiveOn`. All applicable ratios are combined in one `roundDiv`.
 - With `priceSplits` given, the replay reads every close through `ibCloseAt` and split corrections convert no close. With `priceSplits` absent it converts as before, through the private `adjusted`. That fallback only keeps the server green until Task 5, which makes the field required and deletes `adjusted`.
 
 - [ ] **Step 1: Write the failing tests.**
 
 ```ts
 // ib-close-at.test.ts
-const split = (denied = false): IbPriceSplit => ({ effectiveOn: '2026-12-09', ratioNum: 2, ratioDen: 1, denied })
+const split = (denied = false, adjusted = true): IbPriceSplit => ({ effectiveOn: '2026-12-09', ratioNum: 2, ratioDen: 1, adjusted, denied })
 it('a morning before the split sees the close in its own basis', () => {
   expect(ibCloseAt({ date: '2026-12-07', close: 50_000n }, [split()], '2026-12-08')).toBe(100_000n)
 })
@@ -258,6 +289,15 @@ it('a denied split is read through on every morning, for closes before it only',
   expect(ibCloseAt({ date: '2026-12-07', close: 50_000n }, [split(true)], '2026-12-10')).toBe(100_000n)
   expect(ibCloseAt({ date: '2026-12-09', close: 53_000n }, [split(true)], '2026-12-10')).toBe(53_000n)
 })
+it('an owner\'s split divides the earlier closes for the mornings from the split day on', () => {
+  expect(ibCloseAt({ date: '2026-12-07', close: 100_000n }, [split(false, false)], '2026-12-08')).toBe(100_000n)
+  expect(ibCloseAt({ date: '2026-12-07', close: 100_000n }, [split(false, false)], '2026-12-09')).toBe(50_000n)
+  expect(ibCloseAt({ date: '2026-12-09', close: 53_000n }, [split(false, false)], '2026-12-10')).toBe(53_000n)
+})
+it('a denied owner\'s split converts nothing', () => {
+  expect(ibCloseAt({ date: '2026-12-07', close: 100_000n }, [split(true, false)], '2026-12-10')).toBe(100_000n)
+})
+it('a 3-for-2 split converts by the fraction', ...)               // adjusted, close 40_000n, morning before -> 60_000n
 it('a reverse split divides, rounding half up', ...)              // 1-for-4, close 30_001n -> 7_500n
 it('two splits combine in one rounding', ...)
 ```
@@ -270,6 +310,7 @@ it('over a split, modes and closes equal the same cycle on never-adjusted closes
 // morning 2026-12-08: lastClose 100_000n. morning 2026-12-10: lastClose 53_000n, prevCloses [50_000n, 52_000n, 53_000n], books.shares doubled.
 // The whole IbMorning of 2026-12-10 equals a run with pre-split fills entered already split and no correction.
 it('a denied split leaves the books alone and reads the earlier closes unadjusted', ...) // morning 2026-12-10: prevCloses [100_000n, 104_000n, 53_000n]
+it('an owner\'s split gives the same mornings on as-traded closes as a provider\'s split on adjusted closes', ...)
 it('a split correction with an empty priceSplits list converts no close', ...)
 ```
 
@@ -302,12 +343,12 @@ it('a split correction with an empty priceSplits list converts no close', ...)
   ```
 - Produces, in `splits.ts`:
   ```ts
-  export interface IbSplitState { effectiveOn: ISODate; ratioNum: number; ratioDen: number; answer: 'split' | 'manual' | 'none' | null; correctionId: number | null }
+  export interface IbSplitState { effectiveOn: ISODate; ratioNum: number; ratioDen: number; source: 'provider' | 'owner'; answer: 'split' | 'manual' | 'none' | null; correctionId: number | null }
   /** The recorded splits of the ticker dated on or after the latest cycle's start, oldest first, each with the run's answer. */
   export function splitStates(parts: Pick<IbParts, 'cycles' | 'priceSplits'>, corrections: readonly IbCorrectionRow[]): IbSplitState[]
   /** One computed split correction per unanswered state. Ids are negative and unique, so they never meet a stored id. */
   export function assumedCorrections(states: readonly IbSplitState[]): IbCorrection[]
-  /** Every recorded split of the ticker; denied when the run has a `none` correction dated that day. */
+  /** Every recorded split of the ticker; `adjusted` for a provider's; denied when the run has a `none` correction dated that day. */
   export function priceSplitsOf(priceSplits: readonly PriceSplitRow[], corrections: readonly IbCorrectionRow[]): IbPriceSplit[]
   ```
 - `splitSuspected` gains `recorded: readonly { effectiveOn: string }[]` and answers false when a recorded split is dated after `prev2`.
@@ -330,6 +371,8 @@ it('the newest of two answers on the day counts', ...)
 it('a split before the latest cycle\'s start is neither assumed nor listed', ...)
 it('a split on the cycle\'s first day with no shares is assumed and harmless', ...)  // shares 0, avg 0n, no throw
 it('an earlier cycle is never given an assumed split', ...)
+it('a 3-for-2 split of 5 shares is assumed as 7 shares', ...)                          // 5 at 90.0000 -> 7 shares, avg 600_000n
+it('an owner\'s split is assumed like a provider\'s, and its price split is not adjusted', ...)
 ```
 
 Add to the existing suites:
@@ -411,7 +454,75 @@ Update `http-ib-corrections.test.ts`: every case that posts a free `split` now s
 
 ---
 
-### Task 7: An unanswered split blocks the next cycle
+### Task 7: A split entered by hand
+
+**Files:**
+- Create: `apps/server/src/domain/ib/owner-split.ts`, `apps/server/test/http-ib-owner-split.test.ts`
+- Modify: `apps/server/src/http/routes/ib-entries.ts`
+
+**Interfaces:**
+- Consumes: `PriceSplitRepo.recordOwner` / `removeOwner` (Task 2); `splitStates`, `sliceOf(parts, cycle, corrections)` (Task 5); the checks and the hold release of `addIbCorrection` (Task 6).
+- Produces:
+  ```ts
+  export interface IbSplitDeps { repos: IbLoadRepos & { priceSplitRepo: PriceSplitRepo; ibRunRepo: IbRunRepo; ibCorrectionRepo: IbCorrectionRepo }; now: NyNow }
+  /** Records the owner's split for the run's ticker and answers it for this run with a split correction; the correction id. */
+  export function enterIbSplit(run: IbRunRow, body: unknown, deps: IbSplitDeps): Promise<number>
+  /** Removes an owner's split that no IB run has answered. */
+  export function removeIbOwnerSplit(run: IbRunRow, effectiveOn: string, deps: IbSplitDeps): Promise<void>
+  ```
+- Routes: `POST /api/ib/runs/:id/splits` with `{ effectiveOn, ratioNum, ratioDen, note? }` answers 201 `{ id }`; `DELETE /api/ib/runs/:id/splits/:date` answers 204. Errors map as the other entry routes do (422 with the code).
+
+Rules for `enterIbSplit`, under the run lock:
+
+| Condition | Result |
+| --- | --- |
+| `effectiveOn` is not a date, or after today | `invalid-date`, `correction-date-in-future` |
+| a ratio part is not a whole number from 1 to 1,000,000, or the parts are equal | `invalid-ratio` |
+| a split is already recorded for the ticker on that day (either source) | `ib-split-recorded` |
+| the day is before the latest cycle's start | `ib-cycle-closed` |
+| the books with the split fail `checkBooks` or `checkCycleEnd` | the code those checks throw; nothing is written |
+| otherwise | the ratio is reduced to lowest terms; `recordOwner`, then the split correction; a split hold is released as a correction releases it |
+
+- If the correction cannot be stored after `recordOwner` succeeded, `removeOwner` is called and the error is thrown on.
+
+Rules for `removeIbOwnerSplit`, under the run lock:
+
+| Condition | Result |
+| --- | --- |
+| no split recorded for the ticker on that day | `IbNotFoundError` (404) |
+| the split's source is `provider` | `ib-split-not-removable` |
+| any IB run on the ticker has a correction of kind `split`, `manual` or `none` dated that day | `ib-split-answered` |
+| for this run, or any other active or paused IB run on the ticker, the books without the split fail `checkBooks` | `ib-split-in-use` |
+| otherwise | `removeOwner` |
+
+- [ ] **Step 1: Write the failing tests** in `http-ib-owner-split.test.ts` (fixture: `ibSetup`, a run with 10 shares at 90.0000 bought 2026-12-02, now Tuesday 2026-12-08 morning):
+
+```ts
+it('records the owner\'s split and answers it for the run', ...)
+// POST /splits { effectiveOn: '2026-12-08', ratioNum: 3, ratioDen: 2 } -> 201; f.priceSplits = [{ ticker: 'TQQQ', effectiveOn: '2026-12-08', numerator: 3, denominator: 2, source: 'owner', ... }]
+// the corrections list has a split 3-for-2 with answersSplit true; books.shares 15, avg 600_000n; no stored close changed
+it('reduces the ratio to lowest terms', ...)                       // 6 and 4 -> 3 and 2 in both rows
+it('a 3-for-2 split of 5 shares gives 7; fix shares and price then sets 8', ...)   // take the answer back, POST corrections manual 8 @ '56.25' -> books.shares 8
+it('reads the closes before the split divided, for the mornings after it', ...)    // stored close 2026-12-07 900_000n; plan for 2026-12-08: lastClose 600_000n
+it('releases a split hold', ...)                                   // paused with holdReason split-suspected -> active, hold closed
+it('refuses a day that already has a recorded split', ...)         // provider row seeded -> 422 ib-split-recorded
+it('refuses bad input', ...)                                       // ratio 0, 1.5, equal parts, 1_000_001; a future day; a malformed day
+it('refuses a split that the books cannot carry, and records nothing', ...)
+it('another IB run on the ticker assumes the owner\'s split', ...)
+it('removes an owner\'s split once its answer is taken back', ...)   // DELETE corrections/:id, then DELETE /splits/2026-12-08 -> 204; f.priceSplits empty; books.shares 10
+it('refuses to remove an answered split, a provider\'s split, an unknown day', ...) // 422 ib-split-answered, 422 ib-split-not-removable, 404
+it('refuses to remove a split another run\'s books need', ...)     // the other run sold on the assumed share count -> 422 ib-split-in-use
+it('the provider reporting it later replaces it', ...)             // recorder with the same day, 2-for-1 -> row source 'provider', ratio 2 and 1; the run's correction keeps 3-for-2
+```
+
+- [ ] **Step 2: Run** the new file. Expected: FAIL.
+- [ ] **Step 3: Implement.**
+- [ ] **Step 4: Run** `bun test apps/server/test` and `bun run typecheck`. Expected: PASS.
+- [ ] **Step 5: Commit** `feat: enter a split or reverse split by hand`.
+
+---
+
+### Task 8: An unanswered split blocks the next cycle
 
 **Files:**
 - Modify: `apps/server/src/domain/ib/cycles.ts`, `view.ts`, `runs.ts`, `resend.ts`, `apps/server/src/pipeline/ib-day.ts`, `packages/telegram/src/ib.ts`, `packages/telegram/src/i18n-ib.ts`
@@ -446,7 +557,7 @@ Update `http-ib-corrections.test.ts`: every case that posts a free `split` now s
 
 ---
 
-### Task 8: The 04:30 job asks for splits and explains an assumed one
+### Task 9: The 04:30 job asks for splits and explains an assumed one
 
 **Files:**
 - Modify: `apps/server/src/domain/ib/splits.ts`, `view.ts`, `day-log.ts`, `runs.ts`, `resend.ts`, `apps/server/src/pipeline/ib-day.ts`, `packages/telegram/src/ib.ts`, `packages/telegram/src/i18n-ib.ts`
@@ -458,14 +569,14 @@ Update `http-ib-corrections.test.ts`: every case that posts a free `split` now s
 - Produces:
   ```ts
   // splits.ts
-  export interface IbAssumedSplitView { effectiveOn: ISODate; ratioNum: number; ratioDen: number; sharesBefore: number; avgBefore: bigint | null; shares: number; avg: bigint | null }
+  export interface IbAssumedSplitView { effectiveOn: ISODate; ratioNum: number; ratioDen: number; source: 'provider' | 'owner'; sharesBefore: number; avgBefore: bigint | null; shares: number; avg: bigint | null }
   /** The unanswered splits of the latest cycle with the books of the split morning without and with each. */
   export function assumedSplitViews(parts: IbParts, cycle: IbCycleRow): IbAssumedSplitView[]
   // view.ts
   export interface IbPlanView { ...; assumedSplits: IbAssumedSplitView[] }
-  export function planView(i: { ...as Task 7; assumedSplits?: IbAssumedSplitView[] }): IbPlanView    // [] by default, kept on every blocked plan too
+  export function planView(i: { ...as Task 8; assumedSplits?: IbAssumedSplitView[] }): IbPlanView    // [] by default, kept on every blocked plan too
   // packages/telegram/src/ib.ts
-  export interface IbOrdersView { ...; assumedSplits: { effectiveOn: string; ratioNum: number; ratioDen: number; sharesBefore: number; avgBefore: bigint | null; shares: number; avg: bigint | null }[] }
+  export interface IbOrdersView { ...; assumedSplits: { effectiveOn: string; ratioNum: number; ratioDen: number; source: 'provider' | 'owner'; sharesBefore: number; avgBefore: bigint | null; shares: number; avg: bigint | null }[] }
   ```
 - `avg` and `avgBefore` are null when the share count is 0. Because the plan's state is logged whole, each `ib_day_logs.state_json` now carries `assumedSplits`.
 - `ibDaySetup` (fixture) gains `splits?: SplitEvent[]` (what `fetchLastClose` reports) and builds `deps.recordSplits` from the real `makeSplitRecorder` over the fakes, with `refreshed?: OHLCBar[]` as the bars its `fetchBars` answers.
@@ -475,8 +586,9 @@ Rules:
 - `renderIbOrders` puts, right after the head line, for each assumed split:
   - `ib-assumed-split` when it holds shares — en: `The provider reports a {num}-for-{den} split on {date}. Assumed until you answer: {shares} shares at {avg}, was {sharesBefore} at {avgBefore}.` ko: `가격 제공처가 {date}에 {num}대 {den} 분할을 보고했습니다. 답하기 전까지 가정합니다: {shares}주, 평단 {avg} (이전 {sharesBefore}주, {avgBefore}).`
   - `ib-assumed-split-flat` otherwise — en: `The provider reports a {num}-for-{den} split on {date}. Assumed until you answer; the run holds no shares.` ko: `가격 제공처가 {date}에 {num}대 {den} 분할을 보고했습니다. 답하기 전까지 가정합니다. 보유 주식은 없습니다.`
+  - for a split with source `owner` (entered by hand on another run of the ticker), the same two lines start differently: `ib-assumed-split-owner` — en: `A {num}-for-{den} split on {date} was entered by hand. Assumed until you answer: {shares} shares at {avg}, was {sharesBefore} at {avgBefore}.` ko: `{date}의 {num}대 {den} 분할이 직접 입력되었습니다. 답하기 전까지 가정합니다: {shares}주, 평단 {avg} (이전 {sharesBefore}주, {avgBefore}).` and `ib-assumed-split-owner-flat` — en: `A {num}-for-{den} split on {date} was entered by hand. Assumed until you answer; the run holds no shares.` ko: `{date}의 {num}대 {den} 분할이 직접 입력되었습니다. 답하기 전까지 가정합니다. 보유 주식은 없습니다.`
   - then once, `ib-assumed-split-how` — en: `Answer with the button, or on the run page: split as assumed, fix shares and price, or no split.` ko: `버튼으로 답하거나 런 페이지에서 답하세요: 가정대로 분할, 주식 수와 평단 수정, 분할 없음.`
-- The safety-net hold message changes its wording, since it now means the provider reports no split. `ib-split-head` — en: `⚠️ {name}  {ticker} — prices moved like a stock split, and the provider reports none. The run is paused.` ko: `⚠️ {name}  {ticker} — 가격이 주식 분할처럼 움직였지만 가격 제공처는 분할을 보고하지 않았습니다. 런을 일시정지했습니다.` Reword `ib-split-answer` in both languages so it names the two answers left: fix shares and price, or no split.
+- The safety-net hold message changes its wording, since it now means the provider reports no split. `ib-split-head` — en: `⚠️ {name}  {ticker} — prices moved like a stock split, and the provider reports none. The run is paused.` ko: `⚠️ {name}  {ticker} — 가격이 주식 분할처럼 움직였지만 가격 제공처는 분할을 보고하지 않았습니다. 런을 일시정지했습니다.` Reword `ib-split-answer` in both languages so it names the three answers: enter the split by hand, fix shares and price, or no split.
 
 - [ ] **Step 1: Write the failing tests** in `ib-day-assumed-split.test.ts`:
 
@@ -490,6 +602,7 @@ it('a split reported that morning is recorded, assumed and explained in that mor
 it('asks once per ticker of the active runs on every pass', ...)       // two runs on TQQQ, one on SOXL, one paused on UPRO -> fetched = ['TQQQ', 'SOXL'] before any plan
 it('a flat run gets the holds-no-shares line', ...)
 it('an answered split is not explained', ...)
+it('an owner\'s split assumed by another run uses the entered-by-hand line', ...)
 it('a pending split leaves the close missing, so the run is retried', ...)   // refresh throws -> { failed: 1 }, nothing sent
 it('the safety net still holds a run when the provider reports nothing', ...) // existing split-hold case, with the reworded head line
 ```
@@ -503,7 +616,7 @@ Plus: `ib-view.test.ts` "the plan carries the assumed splits, also when blocked"
 
 ---
 
-### Task 9: The "Split as assumed" button
+### Task 10: The "Split as assumed" button
 
 **Files:**
 - Modify: `apps/server/src/wire/broadcast.ts`, `apps/server/src/pipeline/day.ts` (`DayDeps.send`), `apps/server/src/http/app.ts` (`HttpDeps.send`), `apps/server/src/pipeline/ib-day.ts`, `apps/server/src/domain/ib/resend.ts`, `apps/server/src/http/routes/ib-log.ts`, `apps/server/src/main.ts`
@@ -512,7 +625,7 @@ Plus: `ib-view.test.ts` "the plan carries the assumed splits, also when blocked"
 - Modify: `apps/server/test/broadcast.test.ts`, `ib-day-assumed-split.test.ts`, `http-ib-log.test.ts`, the bot test in `packages/telegram/test`
 
 **Interfaces:**
-- Consumes: `addIbCorrection` with `{ kind: 'split', effectiveOn }` (Task 6); `IbPlanView.assumedSplits` (Task 8).
+- Consumes: `addIbCorrection` with `{ kind: 'split', effectiveOn }` (Task 6); `IbPlanView.assumedSplits` (Task 9).
 - Produces:
   ```ts
   // wire/broadcast.ts
@@ -554,7 +667,7 @@ Rules:
 
 ---
 
-### Task 10: The owner is told about every recorded split
+### Task 11: The owner is told about every recorded split
 
 **Files:**
 - Create: `apps/server/src/wire/split-notice.ts`, `apps/server/test/split-notice.test.ts`
@@ -566,13 +679,13 @@ Rules:
 - Produces:
   ```ts
   // packages/telegram
-  export interface SplitRecordedView { ticker: string; effectiveOn: string; numerator: number; denominator: number; ib: { id: number; name: string }[]; other: { id: number; name: string }[] }
+  export interface SplitRecordedView { ticker: string; effectiveOn: string; numerator: number; denominator: number; replacedOwner: boolean; ib: { id: number; name: string }[]; other: { id: number; name: string }[] }
   export function renderSplitRecorded(v: SplitRecordedView, lang: Lang): string
   // wire/split-notice.ts
   export function makeSplitNotice(deps: {
     repos: { runRepo: { list(): Promise<{ id: number; name: string; ticker: string; status: string }[]> }; vrRunRepo: { list(): ...same }; ibRunRepo: { list(): ...same }; notificationRepo: BroadcastDeps<null>['notificationRepo'] }
     allowedChatIds: string[]; send: (chatId: string, text: string) => Promise<void>; lang: Lang
-  }): (split: NewPriceSplit) => Promise<void>
+  }): (split: NewPriceSplit, replacedOwner: boolean) => Promise<void>
   ```
 - The notice is a system notice (`runId` null) of kind `price-split`. Runs listed are the active and paused ones on that ticker, as `#<id> <name>`, comma separated.
 - Lines:
@@ -580,11 +693,12 @@ Rules:
   | Key | en | ko |
   | --- | --- | --- |
   | `split-recorded-head` | `{ticker}: the provider reports a {num}-for-{den} split on {date}. The stored prices were refreshed.` | `{ticker}: 가격 제공처가 {date}에 {num}대 {den} 분할을 보고했습니다. 저장된 가격을 새로 받았습니다.` |
+  | `split-recorded-head-replaced` (instead of the head, when `replacedOwner`) | `{ticker}: the provider now reports a {num}-for-{den} split on {date}. It replaces the split entered by hand. The stored prices were refreshed.` | `{ticker}: 가격 제공처가 이제 {date}의 {num}대 {den} 분할을 보고합니다. 직접 입력한 분할을 대체했고, 저장된 가격을 새로 받았습니다.` |
   | `split-recorded-ib` (when any) | `IB runs assume it until you answer: {list}.` | `IB 런은 답하기 전까지 분할을 가정합니다: {list}.` |
   | `split-recorded-other` (when any) | `MR and VR runs are not adjusted for splits; check their books: {list}.` | `MR과 VR 런은 분할을 반영하지 않습니다. 장부를 확인하세요: {list}.` |
   | `split-recorded-none` (when no run) | `No active or paused run trades it.` | `이 종목을 거래하는 활성 또는 일시정지 런이 없습니다.` |
 
-- [ ] **Step 1: Write the failing tests:** rendering of each combination in en and ko; `split-notice.test.ts`: "names the IB runs and the MR and VR runs of the ticker, active and paused only", "a ticker nobody trades gets the none line", "stores one notification of kind price-split with no run".
+- [ ] **Step 1: Write the failing tests:** rendering of each combination in en and ko, the replaced-owner head included; `split-notice.test.ts`: "names the IB runs and the MR and VR runs of the ticker, active and paused only", "a ticker nobody trades gets the none line", "stores one notification of kind price-split with no run".
 - [ ] **Step 2: Run.** Expected: FAIL.
 - [ ] **Step 3: Implement,** and pass `onRecorded: makeSplitNotice(...)` to the recorder in `main.ts`.
 - [ ] **Step 4: Run** `bun test apps/server/test packages/telegram` and `bun run typecheck`. Expected: PASS.
@@ -592,7 +706,7 @@ Rules:
 
 ---
 
-### Task 11: Closed cycles stand on their own records
+### Task 12: Closed cycles stand on their own records
 
 **Files:**
 - Modify: `apps/server/src/domain/ib/view.ts`, `day-log.ts`, `apps/server/src/http/routes/ib-log.ts`
@@ -620,24 +734,25 @@ Rules:
 
 ---
 
-### Task 12: Web — the assumed-split banner and the answers
+### Task 13: Web — the assumed-split banner and the answers
 
 **Files:**
 - Create: `apps/web/src/components/ib/IbSplitBanner.tsx`, `IbSplitBanner.test.tsx`
-- Delete: `apps/web/src/components/ib/IbSplitDialog.tsx`
-- Modify: `apps/web/src/components/ib/IbHoldBanner.tsx`, `IbHoldBanner.test.tsx`, `IbManualDialog.tsx`, `IbCorrectionsPanel.tsx`, `IbCorrectionsPanel.test.tsx`, `apps/web/src/pages/IbRun.tsx`, `IbRun.test.tsx`
+- Modify: `apps/web/src/components/ib/IbSplitDialog.tsx`, `IbHoldBanner.tsx`, `IbHoldBanner.test.tsx`, `IbManualDialog.tsx`, `IbCorrectionsPanel.tsx`, `IbCorrectionsPanel.test.tsx`, `apps/web/src/pages/IbRun.tsx`, `IbRun.test.tsx`
 - Modify: `apps/web/src/api.ib.ts`, `api.ib.types.ts`, `api.ib.test.ts`, `apps/web/src/testing/ib.ts`, `testing/ibEntries.ts`, `apps/web/src/i18n/en.json`, `ko.json`
 
 **Interfaces:**
-- Consumes: `plan.assumedSplits` in the run detail (Task 8), `answersSplit` and the DELETE route (Task 6).
+- Consumes: `plan.assumedSplits` in the run detail (Task 9), `answersSplit` and the DELETE route (Task 6), the `/splits` routes (Task 7).
 - Produces:
   ```ts
   // api.ib.types.ts
-  export interface IbAssumedSplitDto { effectiveOn: string; ratioNum: number; ratioDen: number; sharesBefore: number; avgBefore: string | null; shares: number; avg: string | null }
+  export interface IbAssumedSplitDto { effectiveOn: string; ratioNum: number; ratioDen: number; source: 'provider' | 'owner'; sharesBefore: number; avgBefore: string | null; shares: number; avg: string | null }
   // IbPlanDto gains assumedSplits: IbAssumedSplitDto[]; IbCorrectionDto gains answersSplit: boolean
   export type IbCorrectionInput = | { kind: 'split'; effectiveOn: string; note?: string } | ...the other three as today
   // api.ib.ts
   removeCorrection(id: number, correctionId: number): Promise<void>      // DELETE /api/ib/runs/:id/corrections/:correctionId
+  enterSplit(id: number, s: { effectiveOn: string; ratioNum: number; ratioDen: number }): Promise<{ id: number }>   // POST /api/ib/runs/:id/splits
+  removeSplit(id: number, effectiveOn: string): Promise<void>            // DELETE /api/ib/runs/:id/splits/:effectiveOn
   // IbSplitBanner.tsx
   export function IbSplitBanner(props: { runId: number; splits: IbAssumedSplitDto[]; today: string; onChanged: () => void })
   // IbManualDialog gains an optional prop fixedDate?: string (the date field shows it read-only)
@@ -648,9 +763,11 @@ Behaviour:
   - **Split as assumed** posts `{ kind: 'split', effectiveOn }`.
   - **Fix shares and price** opens `IbManualDialog` with `fixedDate`.
   - **No split** asks for confirmation, then posts `{ kind: 'none', effectiveOn }`.
+  A split with source `owner` uses the `textOwner` wording and has a fourth button, **Remove this split** (`ibSplitRemove-<date>`), which asks for confirmation and calls `removeSplit`.
   Each success calls `onChanged`; errors show through `errorText(err, t, 'ibErr')`.
 - `IbRunPage` renders it directly under the hold banner with `data.plan.assumedSplits`.
-- `IbHoldBanner` loses the "Enter split ratio" button; `IbCorrectionsPanel` loses the "Split" add button and gains a "Take back" button (`ibCorrTakeBack-<id>`) on rows with `answersSplit`, which confirms, calls `removeCorrection`, reloads and calls `onChanged`.
+- `IbSplitDialog` stays where it is today (the hold banner's "Enter split ratio" and the Corrections tab's "Split" button) but saves through `enterSplit` instead of `addCorrection`; its ratio fields accept whole numbers from 1 to 1,000,000.
+- `IbCorrectionsPanel` gains a "Take back" button (`ibCorrTakeBack-<id>`) on rows with `answersSplit`, which confirms, calls `removeCorrection`, reloads and calls `onChanged`.
 - Catalog changes (slot each key in `localeCompare` order, both files):
 
   | Key | en | ko |
@@ -658,7 +775,15 @@ Behaviour:
   | `ib.corrAppendOnly` (reworded) | `Corrections cannot be edited. An answer to a split can be taken back; to fix any other correction, add another.` | `정정은 수정할 수 없습니다. 분할에 대한 답은 취소할 수 있고, 다른 정정은 새 정정을 추가해 바로잡습니다.` |
   | `ib.corrTakeBack` | `Take back` | `답 취소` |
   | `ib.corrTakeBackConfirm` | `Take this answer back? The split is assumed again until you answer.` | `이 답을 취소할까요? 다시 답할 때까지 분할을 가정합니다.` |
-  | `ib.hold.text` (reworded) | `This run is paused because prices moved like a stock split and the price provider reports none. Fix the shares and average price, or say there was no split, before it can run again.` | `가격이 주식 분할처럼 움직였지만 가격 제공처가 분할을 보고하지 않아 런을 일시정지했습니다. 주식 수와 평단을 고치거나 분할이 없었다고 답해야 다시 실행됩니다.` |
+  | `ib.hold.text` (reworded) | `This run is paused because prices moved like a stock split and the price provider reports none. Enter the split, fix the shares and average price, or say there was no split, before it can run again.` | `가격이 주식 분할처럼 움직였지만 가격 제공처가 분할을 보고하지 않아 런을 일시정지했습니다. 분할을 입력하거나, 주식 수와 평단을 고치거나, 분할이 없었다고 답해야 다시 실행됩니다.` |
+  | `ib.split.hint` (reworded) | `A 2-for-1 split is 2 new shares for 1 old; a 1-for-4 reverse split is 1 new for 4 old. Use whole numbers: a 1.5-for-1 split is 3 new for 2 old. If your broker's result is not what the ratio gives, use Fix shares and price afterwards.` | `2대 1 분할은 기존 1주가 새 2주, 1대 4 병합은 기존 4주가 새 1주입니다. 정수로 입력하세요: 1.5대 1 분할은 기존 2주가 새 3주입니다. 증권사 결과가 비율과 다르면 이후에 주식 수와 평단 수정을 사용하세요.` |
+  | `ib.splitAssumed.remove` | `Remove this split` | `이 분할 삭제` |
+  | `ib.splitAssumed.removeConfirm` | `Remove the split you entered? Prices and share counts are read as if it had never been entered.` | `직접 입력한 분할을 삭제할까요? 가격과 주식 수는 입력하지 않았던 것처럼 읽습니다.` |
+  | `ib.splitAssumed.textOwner` | `A {num}-for-{den} split on {date} was entered by hand. Until you answer, the run assumes it: {shares} shares at {avg}, was {sharesBefore} at {avgBefore}.` | `{date}의 {num}대 {den} 분할이 직접 입력되었습니다. 답하기 전까지 분할이 있었다고 가정합니다: {shares}주, 평단 {avg} (이전 {sharesBefore}주, {avgBefore}).` |
+  | `ib.splitAssumed.textOwnerFlat` | `A {num}-for-{den} split on {date} was entered by hand. Until you answer, the run assumes it; it holds no shares.` | `{date}의 {num}대 {den} 분할이 직접 입력되었습니다. 답하기 전까지 분할이 있었다고 가정합니다. 보유 주식은 없습니다.` |
+  | `ibErr.ib-split-in-use` | `A run's books need this split. Correct that run first.` | `이 분할이 필요한 런이 있습니다. 그 런을 먼저 바로잡으세요.` |
+  | `ibErr.ib-split-not-removable` | `Only a split entered by hand can be removed.` | `직접 입력한 분할만 삭제할 수 있습니다.` |
+  | `ibErr.ib-split-recorded` | `A split is already recorded for that day. Answer that one.` | `그날에는 이미 분할이 기록되어 있습니다. 그 분할에 답하세요.` |
   | `ib.splitAssumed.confirm` | `Split as assumed` | `가정대로 분할` |
   | `ib.splitAssumed.noSplitConfirm` | `Say there was no split? The run goes back to its old share count and reads prices as if they had not been adjusted.` | `분할이 없었다고 답할까요? 런은 이전 주식 수로 돌아가고 가격은 조정되지 않은 것으로 읽습니다.` |
   | `ib.splitAssumed.text` | `The price provider reports a {num}-for-{den} split on {date}. Until you answer, the run assumes it: {shares} shares at {avg}, was {sharesBefore} at {avgBefore}.` | `가격 제공처가 {date}에 {num}대 {den} 분할을 보고했습니다. 답하기 전까지 분할이 있었다고 가정합니다: {shares}주, 평단 {avg} (이전 {sharesBefore}주, {avgBefore}).` |
@@ -669,14 +794,15 @@ Behaviour:
   | `ibErr.ib-split-answered` | `That split is already answered. Take the answer back first.` | `이미 답한 분할입니다. 먼저 답을 취소하세요.` |
   | `ibErr.ib-split-mismatch` | `The ratio does not match the split the price provider reports.` | `비율이 가격 제공처가 보고한 분할과 다릅니다.` |
 
-  Remove the keys only the deleted dialog used: `ib.hold.enterSplit`, `ib.split.date`, `ib.split.hint`, `ib.split.new`, `ib.split.old`, `ib.split.title` (check with a search first; keep any still referenced).
+  No key is removed.
 
 - [ ] **Step 1: Write the failing tests.**
   - `IbSplitBanner.test.tsx`: "renders nothing without splits"; "shows the assumed figures" (`2-for-1`, `20 shares at $50.00, was 10 at $100.00`); "Split as assumed posts the answer and reloads" (`{ kind: 'split', effectiveOn: '2026-12-08' }`); "No split asks first, then posts none with the date"; "Fix shares and price opens the dialog with the date fixed and posts manual"; "shows a refusal" (422 `ib-split-answered`); "a flat run shows the no-shares text".
-  - `IbHoldBanner.test.tsx`: no "Enter split ratio" button; the other two answers as before.
-  - `IbCorrectionsPanel.test.tsx`: "only an answer to a split has a Take back button"; "Take back confirms, deletes and reloads"; no "Split" add button. Replace the test that pinned zero row buttons.
+  - `IbSplitBanner.test.tsx`, for a split with source `owner`: the entered-by-hand text; "Remove this split asks first, then deletes and reloads" (`DELETE /api/ib/runs/5/splits/2026-12-08`); a provider's split has no remove button.
+  - `IbHoldBanner.test.tsx`: "Enter split ratio" now posts `{ effectiveOn: '2026-12-07', ratioNum: 2, ratioDen: 1 }` to `/api/ib/runs/5/splits`; "accepts 3 for 2"; the other two answers as before.
+  - `IbCorrectionsPanel.test.tsx`: "only an answer to a split has a Take back button"; "Take back confirms, deletes and reloads"; the "Split" add button saves through `/splits`. Replace the test that pinned zero row buttons.
   - `IbRun.test.tsx`: the banner appears for a detail with `plan.assumedSplits`.
-  - `api.ib.test.ts`: `removeCorrection` hits `DELETE /api/ib/runs/5/corrections/9`.
+  - `api.ib.test.ts`: `removeCorrection` hits `DELETE /api/ib/runs/5/corrections/9`; `enterSplit` and `removeSplit` hit their routes.
 - [ ] **Step 2: Run** `bun test apps/web`. Expected: FAIL in the new cases.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run** `bun test apps/web` and `bun run typecheck`. Expected: PASS, including `catalog.test.ts`.
@@ -684,13 +810,13 @@ Behaviour:
 
 ---
 
-### Task 13: Web — remarks on closed cycles, the check button, the waiting state
+### Task 14: Web — remarks on closed cycles, the check button, the waiting state
 
 **Files:**
 - Modify: `apps/web/src/components/ib/IbCyclesPanel.tsx`, `IbLogEntry.tsx`, and their tests; the component that words a blocked plan (search for the text of `no-funds` in `components/ib/`), `apps/web/src/api.ib.types.ts`, `apps/web/src/testing/ib.ts`, `testing/ibEntries.ts`, `apps/web/src/i18n/en.json`, `ko.json`
 
 **Interfaces:**
-- Consumes: `laterSplits` on cycles and log entries, `checkable` (Task 11); `blocked: 'unsettled'` (Task 7).
+- Consumes: `laterSplits` on cycles and log entries, `checkable` (Task 12); `blocked: 'unsettled'` (Task 8).
 - Produces: `IbCycleDto.laterSplits: { effectiveOn: string; ratioNum: number; ratioDen: number }[]`; `IbLogDto.checkable: boolean` and `laterSplits`; `IbBlocked` gains `'unsettled'`.
 - Catalog:
 
@@ -709,7 +835,7 @@ Behaviour:
 
 ---
 
-### Task 14: Upgrade step for runs that already have a split correction
+### Task 15: Upgrade step for runs that already have a split correction
 
 **Files:**
 - Create: `apps/server/src/market/known-splits.ts`, `apps/server/test/known-splits.test.ts`
@@ -735,7 +861,7 @@ Behaviour:
 
 ---
 
-### Task 15: End-to-end smoke and the project documents
+### Task 16: End-to-end smoke and the project documents
 
 **Files:**
 - Modify: `scripts/e2e-ib-kit.ts`, `scripts/e2e-ib.ts` (and `scripts/e2e-ib-end.ts` if the split step lives there), `scripts/e2e.ts`
@@ -751,13 +877,15 @@ Behaviour:
   3. "Split as assumed" through the route changes no figure;
   4. the answer is taken back, then "no split" is posted: the share count is the old one and the plan's closes are the unadjusted ones;
   5. that answer is taken back and the split answered as assumed again, so the rest of the smoke runs on the split books;
-  6. a safety-net hold: a halved close with no reported split pauses the run; "no split" resumes it;
+  6. a safety-net hold: a close at two thirds with no reported split pauses the run; the owner enters a 3-for-2 split by hand: the run resumes, `price_splits` has the owner's row, no stored close changed, the plan reads the earlier closes divided, and a holding that does not divide evenly is rounded down and then set with "fix shares and price";
+  6a. a second hold answered "no split" resumes the run with its books unchanged;
   7. after cycle 2 exists, the log of cycle 1 is not checkable and its cycle row lists the later split.
 - [ ] **Step 2: Run** `TEST_DATABASE_URL=mysql://root:test@127.0.0.1:3307/st_test bun scripts/e2e.ts`. Expected: every step `ok`, exit code 0.
-- [ ] **Step 3: Update `AGENTS.md`:** the overview sentence on IB; the repo map (`market/splits.ts`, `market/known-splits.ts`, `domain/ib/splits.ts`, `wire/ib-actions.ts`, `wire/split-notice.ts`, migration `0022`, the new test files, the web components added and removed); the Commands paragraph on migrations (`0022`); and these conventions, replacing the ones they contradict:
+- [ ] **Step 3: Update `AGENTS.md`:** the overview sentence on IB; the repo map (`market/splits.ts`, `market/known-splits.ts`, `domain/ib/splits.ts`, `domain/ib/owner-split.ts`, `wire/ib-actions.ts`, `wire/split-notice.ts`, migration `0022`, the new test files, the web components added and removed); the Commands paragraph on migrations (`0022`); and these conventions, replacing the ones they contradict:
   - `price_splits` is a shared table. `price_history` holds the provider's split-adjusted figures and is adjusted for exactly the splits in `price_splits`; the two are written together (`market/splits.ts`), from every price request.
   - The IB replay reads a stored close through `ibCloseAt` with the ticker's recorded splits; a run denies a split with a `none` correction dated that day.
   - A recorded split of a run's latest cycle with no `split`, `manual` or `none` correction dated that day is assumed: computed, never stored. A `split` correction is only ever the answer to a recorded split, and an answer can be deleted.
+  - The owner can enter a split by hand (`domain/ib/owner-split.ts`): it is recorded with source `owner`, no stored price changes, and the replay divides the closes before it for the mornings after it. A provider's later report of the same day replaces it.
   - The safety-net split hold of the 04:30 job trips only when no split is recorded for the two days.
   - Nothing shown for a closed IB cycle reads `price_history`; a log row is re-checked only in the latest cycle of a run that is not closed.
 - [ ] **Step 4: Write the followups file** with: what the branch does; which points of issues #140 and #138 it settles and which stay open (the table of the spec's "What this settles"); the limits of the spec's "Limits that remain"; and a deploy note: "deploy the web build and the server together: the run detail's plan gains `assumedSplits`, and the corrections route no longer accepts a free split ratio".
