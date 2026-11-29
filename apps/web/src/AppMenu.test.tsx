@@ -142,21 +142,23 @@ describe('App menu', () => {
   });
 
   it('a missing screen says so under the right menu item', async () => {
-    await open('#/ib/sim');
-    const page = document.querySelector('[data-testid="notAvailable"]')!;
-    expect(page.querySelector('h1')!.textContent).toBe('Sim');
-    expect(page.textContent).toContain('Sim is not available for IB yet.');
-    expect(current(TOP)).toEqual(['IB']);
-    expect(current(SUB)).toEqual(['Sim']);
-    act(() => root?.unmount());
-    container?.remove();
-
-    await open('#/vr/vision-review');
-    const vr = document.querySelector('[data-testid="notAvailable"]')!;
-    expect(vr.textContent).toContain('Vision review is not available for VR yet.');
-    expect(current(TOP)).toEqual(['VR']);
-    expect(current(SUB)).toEqual(['Vision review']);
-    expect(vr.querySelector('button')).toBeNull();
+    const cases: Array<[string, string, string]> = [
+      ['#/vr/vision-review', 'VR', 'Vision review'],
+      ['#/vr/sim', 'VR', 'Sim'],
+      ['#/ib/pending', 'IB', 'Pending'],
+      ['#/ib/vision-review', 'IB', 'Vision review'],
+      ['#/ib/sim', 'IB', 'Sim'],
+    ];
+    for (const [hash, strategy, screen] of cases) {
+      await open(hash);
+      const page = document.querySelector('[data-testid="notAvailable"]')!;
+      expect({ hash, heading: page.querySelector('h1')?.textContent }).toEqual({ hash, heading: screen });
+      expect({ hash, text: page.textContent }).toEqual({ hash, text: expect.stringContaining(`${screen} is not available for ${strategy} yet.`) });
+      expect({ hash, top: current(TOP), sub: current(SUB) }).toEqual({ hash, top: [strategy], sub: [screen] });
+      expect(page.querySelector('button')).toBeNull();
+      act(() => root?.unmount());
+      container?.remove();
+    }
   });
 
   it('Settings and Page not found have no second row', async () => {

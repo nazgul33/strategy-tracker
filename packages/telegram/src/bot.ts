@@ -58,6 +58,7 @@ export function createBot(deps: BotDeps): Bot {
       const file = await ctx.api.getFile(photo.file_id)
       const url = `https://api.telegram.org/file/bot${deps.token}/${file.file_path}`
       const res = await fetch(url)
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
       const buf = await res.arrayBuffer()
       base64 = Buffer.from(buf).toString('base64')
       // Bot API 9 dropped mime_type from File — photos always arrive as JPEG.

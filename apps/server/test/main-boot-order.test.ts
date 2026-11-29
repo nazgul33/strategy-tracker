@@ -11,9 +11,10 @@ test('main runs the boot sweeps before it starts the bot, the jobs and the HTTP 
 
 test('main reports the boot sweep\'s expired screenshots after the bot exists', async () => {
   const src = await Bun.file(new URL('../src/main.ts', import.meta.url)).text()
-  expect(src.indexOf('reportExpired(')).toBeGreaterThan(src.indexOf('createBot('))
-  expect(src).toContain('handlers.reportExpired(swept.expiredChoices)')
-  expect(src.indexOf('reportExpired(')).toBeGreaterThan(src.indexOf('await runBootSweeps('))
+  const call = 'handlers.reportExpired(swept.expiredChoices)'
+  expect(src).toContain(call)
+  expect(src.indexOf(call)).toBeGreaterThan(src.indexOf('createBot('))
+  expect(src.indexOf(call)).toBeGreaterThan(src.indexOf('await runBootSweeps('))
 })
 
 test('the HTTP server allows 60 idle seconds, so a 50-second vision read answers in time', async () => {

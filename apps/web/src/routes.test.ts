@@ -16,7 +16,7 @@ describe('parseHash', () => {
     expect(parseHash('#/mr/vision-review')).toStrictEqual({ page: 'visionReview' });
     expect(parseHash('#/mr/sim')).toStrictEqual({ page: 'sim' });
     expect(parseHash('#/mr/sim/7')).toStrictEqual({ page: 'simRun', id: 7 });
-    for (const h of ['#/mr/abc', '#/mr/0', '#/mr/pending/x', '#/mr/sim/7/x', '#/mr/sim/abc']) expect(parseHash(h).page).toBe('notFound');
+    for (const h of ['#/mr/abc', '#/mr/0', '#/mr/pending/x', '#/mr/vision-review/x', '#/mr/sim/7/x', '#/mr/sim/abc']) expect(parseHash(h).page).toBe('notFound');
   });
 
   it('reads the notifications tab and the notice id from a run link', () => {

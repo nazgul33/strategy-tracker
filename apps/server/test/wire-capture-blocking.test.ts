@@ -188,7 +188,7 @@ describe('a pinned photo', () => {
     a.sent.length = 0;
     await silenced(() => a.press('cs:1:x'));
     expect(a.sent.map((m) => m.text)).toHaveLength(3);
-    expect(a.sent[1]!.text).toContain('Could not take in this screenshot');
+    expect(a.sent[1]!.text).toBe('Could not take in this screenshot for run #1. Send the screenshot again.');
     expect(a.sent.at(-1)!.text).toBe(QUESTION_EN);
     expect(a.choices[1]!.answer).toBe('pinned');
   });
@@ -197,8 +197,8 @@ describe('a pinned photo', () => {
     const a = await asker();
     a.repos.pendingRepo.insert = async () => { throw new Error('db-down'); };
     await silenced(() => pinned(a, '#1'));
-    expect(a.sent.map((m) => m.text)).toEqual([t('capture-choice-failed', 'en', { strategy: '#1' })]);
-    expect(a.sent[0]!.text).toBe('Could not take in this screenshot for #1. Send the screenshot again.');
+    expect(a.sent.map((m) => m.text)).toEqual([t('capture-choice-failed', 'en', { strategy: t('capture-run-label', 'en', { id: 1 }) })]);
+    expect(a.sent[0]!.text).toBe('Could not take in this screenshot for run #1. Send the screenshot again.');
     expect(a.choices).toHaveLength(0);
     expect(await a.handlers.blocked('777')).toBe(false);
   });
@@ -208,8 +208,10 @@ describe('a pinned photo', () => {
     a.fail.next = 1;
     await silenced(() => pinned(a, '#1'));
     expect(a.pending).toHaveLength(3);
-    expect(a.sent.map((m) => m.text).at(-1)).toBe(t('capture-choice-reply-failed', 'en', { strategy: '#1' }));
-    expect(a.sent.map((m) => m.text)).not.toContain(t('capture-choice-failed', 'en', { strategy: '#1' }));
+    expect(a.sent.map((m) => m.text).at(-1)).toBe(
+      'The screenshot was taken in for run #1, but the reply could not be sent. Check the pending fills in the web app.',
+    );
+    expect(a.sent.map((m) => m.text)).not.toContain(t('capture-choice-failed', 'en', { strategy: t('capture-run-label', 'en', { id: 1 }) }));
     expect(a.choices).toHaveLength(0);
   });
 

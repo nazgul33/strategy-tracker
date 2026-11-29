@@ -1,5 +1,6 @@
 import { describe, test, expect, spyOn } from 'bun:test'
 import { createBot } from '../src/bot'
+import { t } from '../src/i18n'
 
 const BOT_INFO = {
   id: 1,
@@ -82,8 +83,24 @@ describe('a photo that cannot be downloaded', () => {
       const h = harness({ lang: 'ko' })
       await h.photo()
       expect(h.photos).toEqual([])
-      expect(h.sent).toHaveLength(1)
-      expect(h.sent[0]).toMatch(/[가-힣]/)
+      expect(h.sent).toEqual([t('photo-download-failed', 'ko')])
+    } finally {
+      download.mockRestore()
+      log.mockRestore()
+    }
+  })
+
+  test('the file download answers 404: the same reply, onPhoto is not called, the status is logged', async () => {
+    const log = quiet()
+    const download = spyOn(globalThis, 'fetch').mockImplementation((async () =>
+      new Response('Not Found', { status: 404 })) as never)
+    try {
+      const h = harness()
+      await h.photo()
+      expect(h.photos).toEqual([])
+      expect(h.sent).toEqual([t('photo-download-failed', 'en')])
+      expect(log.mock.calls.map((c) => String(c[0]))).toContain('[bot] photo download failed:')
+      expect(log.mock.calls.map((c) => String(c[1]))).toContain('Error: HTTP 404')
     } finally {
       download.mockRestore()
       log.mockRestore()

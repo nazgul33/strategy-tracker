@@ -77,7 +77,12 @@ export function makeQueueHandlers(deps: QueueDeps): {
   // `id` is the parked row, or null for a pinned photo taken in at once (never parked). `receivedOn` is omitted
   // for that photo, which is routed with today's date.
   async function carryOut(chatId: string, id: number | null, target: Target, image: { base64: string; mime: string }, receivedOn?: string): Promise<void> {
-    const label = 'strategy' in target ? t(target.strategy === 'mr' ? 'capture-choice-mr' : 'capture-choice-vr', lang) : `#${target.pinnedRunId}`;
+    const label = 'strategy' in target
+      ? t(target.strategy === 'mr' ? 'capture-choice-mr' : 'capture-choice-vr', lang)
+      : t('capture-run-label', lang, { id: target.pinnedRunId });
+    const [replyLog, takeInLog] = 'strategy' in target
+      ? ['[capture] replying to the strategy answer failed:', '[capture] answering the strategy question failed:']
+      : ['[capture] replying for a pinned screenshot failed:', '[capture] taking in a pinned screenshot failed:'];
     const request: RouteCaptureRequest = 'strategy' in target
       ? { image, pinnedRunId: null, strategy: target.strategy, receivedOn }
       : { image, pinnedRunId: target.pinnedRunId, receivedOn };
@@ -88,11 +93,11 @@ export function makeQueueHandlers(deps: QueueDeps): {
           await deps.reply(chatId, event);
         } catch (e) {
           replyFailed = true;
-          console.error('[capture] replying to the strategy answer failed:', { id, ...target }, brief(e));
+          console.error(replyLog, { id, ...target }, brief(e));
         }
       });
     } catch (e) {
-      console.error('[capture] answering the strategy question failed:', { id, ...target }, brief(e));
+      console.error(takeInLog, { id, ...target }, brief(e));
       await safeSend(chatId, t('capture-choice-failed', lang, { strategy: label }));
       return;
     }

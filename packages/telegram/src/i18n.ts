@@ -77,6 +77,7 @@ export const CATALOG: Record<string, MsgEntry> = {
     en: 'Could not save this screenshot. Send it from the web app instead.',
     ko: '이 스크린샷을 저장하지 못했습니다. 대신 웹 앱에서 보내세요.',
   },
+  'capture-run-label': { en: 'run #{id}', ko: '런 #{id}' },
   'capture-choice-failed': {
     en: 'Could not take in this screenshot for {strategy}. Send the screenshot again.',
     ko: '이 스크린샷을 {strategy}에 받아들이지 못했습니다. 스크린샷을 다시 보내세요.',
