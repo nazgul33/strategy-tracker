@@ -1,6 +1,6 @@
 # Strategy menus and strategy-scoped screenshots — design
 
-Status: draft, waiting for the owner's approval
+Status: approved by the owner on 2026-11-29 (a builder's read-through is folded in)
 Date: 2026-11-29
 Branch: `feat/strategy-menus`
 
