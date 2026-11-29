@@ -1,7 +1,7 @@
 import type { ISODate } from '@st/core'
 
 export const INFINITE_BUYING = 'infinite-buying'
-export const IB_ENGINE_VERSION = 1
+export const IB_ENGINE_VERSION = 2
 
 export type IbSplits = 20 | 30 | 40
 export type IbTakeProfitType = 'normal' | 'loc'
@@ -49,6 +49,11 @@ export type IbCorrection =
   | { id: number; kind: 'none'; effectiveOn: ISODate }
 export interface IbHold { fromDate: ISODate; toDate: ISODate | null }
 export interface IbClose { date: ISODate; close: bigint }
+/**
+ * A recorded split of the ticker. `adjusted`: the stored closes are adjusted for it (a provider's split); false for a split
+ * the owner entered, whose closes are stored as traded. `denied`: the run says it did not happen.
+ */
+export interface IbPriceSplit { effectiveOn: ISODate; ratioNum: number; ratioDen: number; adjusted: boolean; denied: boolean }
 
 export interface IbBooks { shares: number; avg: bigint; cashCents: number; feesCents: number; realizedCents: number; buys: number; sells: number }
 
