@@ -19,7 +19,7 @@ export interface DayDeps {
   /** `splits`: the split events the provider reported with the close; `fetchClose` hands them to `recordSplits` */
   fetchLastClose: (ticker: string) => Promise<{ date: ISODate; close: bigint; splits?: SplitEvent[] }>
   crossCheck: (date: ISODate) => Promise<{ agree: boolean; remoteOpen?: boolean; error?: string }>
-  send: (chatId: string, text: string) => Promise<void>
+  send: (chatId: string, text: string, extra?: Record<string, unknown>) => Promise<void>
   allowedChatIds: string[]
   repos: DayRepoSurface
   params: (run: RunRow) => MrParams

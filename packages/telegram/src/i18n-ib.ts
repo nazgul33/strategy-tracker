@@ -92,6 +92,15 @@ export const IB_CATALOG: Record<string, MsgEntry> = {
     en: 'Answer with the button, or on the run page: split as assumed, fix shares and price, or no split.',
     ko: '버튼으로 답하거나 런 페이지에서 답하세요: 가정대로 분할, 주식 수와 평단 수정, 분할 없음.',
   },
+  'ib-btn-split-assumed': { en: 'Split as assumed', ko: '가정대로 분할' },
+  'ib-btn-split-assumed-dated': { en: 'Split as assumed ({date})', ko: '가정대로 분할 ({date})' },
+  'ib-split-confirmed': {
+    en: '{name}  {ticker} — The {num}-for-{den} split of {date} is booked as assumed. No figure changes.',
+    ko: '{name}  {ticker} — {date}의 {num}대 {den} 분할을 가정대로 기록했습니다. 수치는 바뀌지 않습니다.',
+  },
+  'ib-split-already': { en: 'That split is already answered.', ko: '이미 답한 분할입니다.' },
+  'ib-split-gone': { en: 'There is no such split to answer any more.', ko: '답할 분할이 더 이상 없습니다.' },
+  'ib-action-failed': { en: 'That did not work. Answer on the run page.', ko: '처리하지 못했습니다. 런 페이지에서 답하세요.' },
   'ib-split-head': {
     en: '⚠️ {name}  {ticker} — prices moved like a stock split, and the provider reports none. The run is paused.',
     ko: '⚠️ {name}  {ticker} — 가격이 주식 분할처럼 움직였지만 가격 제공처는 분할을 보고하지 않았습니다. 런을 일시정지했습니다.',

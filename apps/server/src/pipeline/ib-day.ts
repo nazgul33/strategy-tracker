@@ -9,6 +9,7 @@ import { assumedSplitViews } from '../domain/ib/split-views'
 import { planView } from '../domain/ib/view'
 import type { DayRepoSurface } from '../domain/repo-types'
 import { withRunLock } from '../domain/run-lock'
+import { ibSplitButtons } from '../wire/ib-actions'
 import { fetchClose, fetchCloseOutcome } from './close'
 import type { DayDeps } from './day'
 import { notifyDay } from './notify'
@@ -120,11 +121,11 @@ async function planRun(deps: DayDeps, listed: IbRunRow, today: ISODate, { final,
     if (plan.blocked !== null) return { outcome: 'skipped' as const, reason: plan.blocked === 'no-close' ? ('no-data' as const) : plan.blocked }
     const chunks = renderIbOrders(ordersViewOf(run, cycle, plan), deps.digestLang)
     await repos.ibDayLogRepo.insert(logRow('morning', run.id, cycle.seq, plan))
-    return { outcome: 'sent' as const, run, chunks }
+    return { outcome: 'sent' as const, run, chunks, extra: ibSplitButtons(run.id, plan.assumedSplits, deps.digestLang) }
   })
   if (!step) return 'nothing'
   if (step.outcome === 'sent') {
-    await notifyDay(deps, step.run.id, { record: step.chunks.join('\n'), send: step.chunks }, 'ib-orders')
+    await notifyDay(deps, step.run.id, { record: step.chunks.join('\n'), send: step.chunks, extra: step.extra }, 'ib-orders')
     return 'sent'
   }
   if (step.outcome === 'paused') return 'paused'

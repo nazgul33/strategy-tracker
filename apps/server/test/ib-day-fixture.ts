@@ -33,6 +33,8 @@ export async function ibDaySetup(over: Partial<DayDeps> = {}, o: Opts = {}) {
   const ticker = o.ticker ?? 'TQQQ'
   const runId = o.runs === 0 ? 0 : await f.repos.ibRunRepo.create(ibRunInput(ticker, o.name ?? 'Tq'))
   const sent: string[] = []
+  /** What each entry of `sent` was sent with as the third argument: `undefined` when there was none. */
+  const sentExtras: (Record<string, unknown> | undefined)[] = []
   const fetched: string[] = []
   const preCalls: [string, string][] = []
   const premarket = o.premarket === undefined ? 101_000n : o.premarket
@@ -45,7 +47,7 @@ export async function ibDaySetup(over: Partial<DayDeps> = {}, o: Opts = {}) {
       return { ...(o.close ?? { date: IB_PREV, close: stored?.close ?? 100_000n }), ...(o.splits ? { splits: o.splits } : {}) }
     },
     crossCheck: async () => ({ agree: true }),
-    send: async (_c, text) => { sent.push(text) },
+    send: async (_c, text, extra) => { sent.push(text); sentExtras.push(extra) },
     allowedChatIds: ['c1'],
     repos: f.repos,
     params: () => DEFAULT_MR_PARAMS,
@@ -61,7 +63,7 @@ export async function ibDaySetup(over: Partial<DayDeps> = {}, o: Opts = {}) {
     }),
     ...over,
   }
-  return { f, deps, sent, fetched, preCalls, runId, ticker }
+  return { f, deps, sent, sentExtras, fetched, preCalls, runId, ticker }
 }
 
 export const addIbRun = (f: Fakes, ticker: string, name: string, startDate = IB_PREV) => f.repos.ibRunRepo.create(ibRunInput(ticker, name, startDate))

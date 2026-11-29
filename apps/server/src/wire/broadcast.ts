@@ -5,7 +5,7 @@ export const WEB_ONLY_CHAT_ID = 'web'
 // Generic over the run id so a caller whose repo only takes numeric run ids (booking notifier) stays sound.
 export interface BroadcastDeps<R extends number | null = number | null> {
   allowedChatIds: string[]
-  send: (chatId: string, text: string) => Promise<void>
+  send: (chatId: string, text: string, extra?: Record<string, unknown>) => Promise<void>
   notificationRepo: { insert(n: { runId: R; chatId: string; text: string }): Promise<unknown> }
 }
 
@@ -18,7 +18,8 @@ export interface NoticeLog {
 
 // A plain string is recorded and sent as is. The object form records `record` once per chat
 // and sends every entry of `send` as its own message (a digest longer than one Telegram message).
-export type NoticeText = string | { record: string; send: string[] }
+// `extra` (e.g. an inline keyboard) goes with the last entry only, as the send's third argument.
+export type NoticeText = string | { record: string; send: string[]; extra?: Record<string, unknown> }
 
 // Records one notice in the notifications table (one row per allowed chat, all rows first,
 // so a broadcast's rows stay adjacent in the feed) and then sends it to every allowed chat.
@@ -37,7 +38,7 @@ export interface NoticeResult {
 export async function broadcastNotice<R extends number | null>(
   deps: BroadcastDeps<R>, runId: R, text: NoticeText, log: NoticeLog,
 ): Promise<NoticeResult> {
-  const { record, send } = typeof text === 'string' ? { record: text, send: [text] } : text
+  const { record, send, extra } = typeof text === 'string' ? { record: text, send: [text], extra: undefined } : text
   let failed = 0
   let recorded = 0
   const fail = (chatId: string, e: unknown, part?: number) => {
@@ -69,7 +70,8 @@ export async function broadcastNotice<R extends number | null>(
   for (const chatId of deps.allowedChatIds) {
     for (const [i, part] of send.entries()) {
       try {
-        await deps.send(chatId, part)
+        if (extra !== undefined && i === send.length - 1) await deps.send(chatId, part, extra)
+        else await deps.send(chatId, part)
       } catch (e) {
         fail(chatId, e, send.length > 1 ? i + 1 : undefined)
       }

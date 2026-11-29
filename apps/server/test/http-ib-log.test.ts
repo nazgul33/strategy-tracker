@@ -1,4 +1,5 @@
 import { describe, test, expect, spyOn } from 'bun:test'
+import { buildIbSplitKeyboard } from '@st/telegram'
 import { renderIbOrders, type IbOrdersView } from '@st/telegram/ib'
 import { createRun } from './http-fakes'
 import { ibSetup, newIbRun, seedClose, type IbSetup } from './ib-http-fixture'
@@ -135,11 +136,30 @@ describe('POST /api/ib/runs/:id/resend', () => {
     expect(s.f.ib.logs[0]).toMatchObject({ runId: id, tradeDate: '2026-12-08', kind: 'resend' })
     const expected = renderIbOrders(viewOf(id, plan), 'en')
     expect(expected).toHaveLength(1)
-    expect(s.f.sent).toEqual([{ chatId: '42', text: expected[0]! }])
+    expect(s.f.sent).toStrictEqual([{ chatId: '42', text: expected[0]! }])
     expect(s.f.notifications).toHaveLength(1)
     expect(s.f.notifications[0]).toMatchObject({ runId: id, chatId: '42', text: expected[0]! })
     expect(JSON.parse(s.f.ib.logs[0]!.stateJson)).toMatchObject({ cycleSeq: 1, provisional: false, ref: { price: '105000', source: 'premarket' } })
     expect(JSON.parse(s.f.ib.logs[0]!.ordersJson)).toEqual(plan.orders)
+  })
+  test('a resend with an assumed split carries the "Split as assumed" button', async () => {
+    const s = await ibSetup(TUE_AM)
+    const id = await newIbRun(s)
+    await seedClose(s, 'TQQQ', '2026-12-07', 100_000n)
+    await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-12-08', numerator: 2, denominator: 1 }, [], null)
+    const { plan } = (await s.req('GET', `/api/ib/runs/${id}`)).body
+    expect(plan.assumedSplits).toHaveLength(1)
+
+    const res = await s.req('POST', `/api/ib/runs/${id}/resend`, {})
+    expect(res.body).toEqual({ logId: s.f.ib.logs[0]!.id, sent: true })
+    const expected = renderIbOrders(viewOf(id, plan), 'en')
+    expect(expected).toHaveLength(1)
+    expect(expected[0]).toContain('Answer with the button')
+    expect(s.f.sent).toStrictEqual([{
+      chatId: '42', text: expected[0]!, extra: { reply_markup: buildIbSplitKeyboard(id, [{ effectiveOn: '2026-12-08', label: 'Split as assumed' }]) },
+    }])
+    expect(s.f.notifications).toHaveLength(1)
+    expect(s.f.notifications[0]).toMatchObject({ runId: id, chatId: '42', text: expected[0]! })
   })
   test('a provisional plan writes a provisional row and the message says so', async () => {
     const s = await ibSetup(TUE_17H)

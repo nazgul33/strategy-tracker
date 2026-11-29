@@ -29,6 +29,7 @@ function harness(opts: { getFileFails?: boolean; sendFails?: boolean; lang?: 'en
     onPhoto: () => void photos.push('onPhoto'),
     onConfirm: () => {},
     onChoice: () => {},
+    onIbAction: () => {},
     onStatus: () => {},
     onOrders: () => {},
     blocked: () => false,

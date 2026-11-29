@@ -36,6 +36,7 @@ function harness(
       order.push('onChoice')
       return onChoice(chatId, cbData)
     },
+    onIbAction() {},
     onStatus() {},
     onOrders() {},
     blocked: () => false,
@@ -112,6 +113,7 @@ describe('bot callback_query handler', () => {
         if (cbData === 'yes:1') throw new Error('boom')
       },
       onChoice() {},
+      onIbAction() {},
       onStatus() {},
       onOrders() {},
       blocked: () => false,
@@ -235,6 +237,7 @@ describe('bot strategy question buttons', () => {
       onPhoto: (...args) => void seen.push(args),
       onConfirm() {},
       onChoice() {},
+      onIbAction() {},
       onStatus() {},
       onOrders() {},
       blocked: () => false,

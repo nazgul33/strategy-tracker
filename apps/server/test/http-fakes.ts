@@ -158,7 +158,7 @@ export function makeFakes() {
     async listForRun(runId: number) { return notifications.filter((n) => n.runId === runId) },
     async listBefore(before: number | null, limit: number) { return notifications.filter((n) => before === null || n.id < before).sort((a, b) => b.id - a.id).slice(0, limit) },
   } satisfies HttpRepoSurface['notificationRepo']
-  const sent: { chatId: string; text: string }[] = []
+  const sent: { chatId: string; text: string; extra?: Record<string, unknown> }[] = []
   const settingsRepo = {
     async getAll() { return { ...settings } },
     async set(key: string, value: string) { settings[key] = value },
@@ -251,7 +251,7 @@ export function makeDeps(fakes: ReturnType<typeof makeFakes>): HttpDeps {
     triggerMorning: async () => 'morning-ok',
     fetchDailyBars: async () => [],
     allowedChatIds: ['42'],
-    send: async (chatId: string, text: string) => { fakes.sent.push({ chatId, text }) },
+    send: async (chatId: string, text: string, extra?: Record<string, unknown>) => { fakes.sent.push({ chatId, text, ...(extra === undefined ? {} : { extra }) }) },
     routeCapture: async () => {},
   }
 }

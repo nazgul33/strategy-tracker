@@ -4,11 +4,14 @@ import { withRunLock } from '../run-lock'
 import { logRow, ordersViewOf } from './day-log'
 import type { IbRunRow } from './repo-types'
 import { readLocked, type IbReadDeps } from './runs'
-import { assumedSplitViews } from './split-views'
+import { assumedSplitViews, type IbAssumedSplitView } from './split-views'
 import { planView } from './view'
 
-/** Logs the order day's plan as the run page shows it. `blocked` writes nothing; `chunks` is the Telegram text, to be sent after the lock is released. */
-export function logIbPlan(run: IbRunRow, lang: Lang, deps: IbReadDeps): Promise<'blocked' | { logId: number; chunks: string[] }> {
+/**
+ * Logs the order day's plan as the run page shows it. `blocked` writes nothing; `chunks` is the Telegram text, to be sent after the lock is
+ * released, and `assumedSplits` the splits that text asks the owner to answer.
+ */
+export function logIbPlan(run: IbRunRow, lang: Lang, deps: IbReadDeps): Promise<'blocked' | { logId: number; chunks: string[]; assumedSplits: IbAssumedSplitView[] }> {
   return withRunLock(run.id, async () => {
     const { parts, cycle, morning, waiting, target } = await readLocked(run, deps)
     const storedRef = await deps.repos.ibRefPriceRepo.get(parts.run.ticker, target)
@@ -16,6 +19,6 @@ export function logIbPlan(run: IbRunRow, lang: Lang, deps: IbReadDeps): Promise<
     if (plan.blocked !== null) return 'blocked' as const
     const chunks = renderIbOrders(ordersViewOf(parts.run, cycle, plan), lang)
     const logId = await deps.repos.ibDayLogRepo.insert(logRow(plan.provisional ? 'provisional' : 'resend', parts.run.id, cycle.seq, plan))
-    return { logId, chunks }
+    return { logId, chunks, assumedSplits: plan.assumedSplits }
   })
 }

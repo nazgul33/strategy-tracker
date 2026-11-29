@@ -15,6 +15,7 @@ import { runBootSweeps } from './wire/boot-sweeps'
 import { makeCaptureHandlers, type CaptureDeps } from './wire/capture'
 import { makeCaptureRouting } from './wire/capture-route'
 import { parseEnv, resolveVisionApiKey, resolveVisionTimeoutMs, todayEt, visionSource } from './wire/deps'
+import { makeIbActions } from './wire/ib-actions'
 import { makeSend } from './wire/send'
 
 async function main(): Promise<void> {
@@ -50,6 +51,7 @@ async function main(): Promise<void> {
     allowedChatIds: env.telegram?.allowedChatIds ?? [],
     send,
   })
+  const ibActions = makeIbActions({ repos, send, lang: digestLang, today: todayEt })
 
   const tg = env.telegram
   if (tg) {
@@ -60,6 +62,7 @@ async function main(): Promise<void> {
       onPhoto: handlers.onPhoto,
       onConfirm: handlers.onConfirm,
       onChoice: handlers.onChoice,
+      onIbAction: ibActions.onIbAction,
       onStatus: handlers.onStatus,
       onOrders: handlers.onOrders,
       blocked: handlers.blocked,

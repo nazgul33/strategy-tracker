@@ -43,7 +43,7 @@ export interface HttpDeps {
   // The price-history route relies on this reader persisting the bars it returns (production wires the cached reader); each bar carries `date`.
   fetchDailyBars: (ticker: string, from: string, to: string) => Promise<OHLCBar[]>
   allowedChatIds: string[]
-  send: (chatId: string, text: string) => Promise<void>
+  send: (chatId: string, text: string, extra?: Record<string, unknown>) => Promise<void>
   routeCapture: RouteCapture
   /** optional: the clock the dashboard and the IB pages read the New York date and time from; the real time by default */
   now?: () => Date

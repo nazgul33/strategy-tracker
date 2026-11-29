@@ -27,6 +27,7 @@ function harness(isBlocked: boolean) {
     onPhoto: () => void log.push('onPhoto'),
     onConfirm: () => void log.push('onConfirm'),
     onChoice: () => void log.push('onChoice'),
+    onIbAction: () => void log.push('onIbAction'),
     onStatus: () => void log.push('onStatus'),
     onOrders: () => void log.push('onOrders'),
     blocked: (chatId) => {

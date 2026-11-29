@@ -1,5 +1,6 @@
 import { describe, test, expect } from 'bun:test'
 import type { OHLCBar, SplitEvent } from '@st/market-data'
+import { buildIbSplitKeyboard } from '@st/telegram'
 import { addIbCorrection } from '../src/domain/ib/corrections'
 import { makeSplitRecorder } from '../src/market/splits'
 import { runIbMorning } from '../src/pipeline/ib-day'
@@ -38,6 +39,7 @@ describe('the IB 04:30 job: a split the provider reports', () => {
     expect(lines[0]).toBe(`Tq  TQQQ — Infinite Buying orders for ${IB_TODAY} (cycle 1)`)
     expect(lines[1]).toBe('The provider reports a 2-for-1 split on 2026-12-08. Assumed until you answer: 20 shares at $50.00, was 10 at $100.00.')
     expect(lines[2]).toBe(HOW)
+    expect(s.sentExtras).toEqual([{ reply_markup: buildIbSplitKeyboard(s.runId, [{ effectiveOn: '2026-12-08', label: 'Split as assumed' }]) }])
     expect(s.sent[0]).toContain('Last close: $50.00')
     expect(s.sent[0]).toContain('Shares: 20  Average price: $50.00')
     expect((await s.f.repos.ibRunRepo.get(s.runId))).toMatchObject({ status: 'active', holdReason: null })
@@ -104,6 +106,7 @@ describe('the IB 04:30 job: a split the provider reports', () => {
     expect(s.f.priceSplits).toHaveLength(1)
     expect(s.sent[0]).not.toContain(ASSUMED)
     expect(s.sent[0]).not.toContain(HOW)
+    expect(s.sentExtras).toEqual([undefined])
     expect(s.sent[0]!.split('\n')[1]).toContain('Mode: ')
     expect(s.sent[0]).toContain('Shares: 20  Average price: $50.00')
     expect(stateOf(s)).toMatchObject({ shares: 20, avg: '500000' })
@@ -124,6 +127,19 @@ describe('the IB 04:30 job: a split the provider reports', () => {
     ])
   })
 
+  test('two assumed splits get a dated button each, oldest first', async () => {
+    const s = await holding({ premarket: 505_000n })
+    await seedCloses(s.f, 'TQQQ', [[FRI, 250_000n], [IB_PREV, 250_000n]])
+    await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: IB_TODAY, numerator: 2, denominator: 1 }, [], null)
+    await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: IB_PREV, numerator: 2, denominator: 1 }, [], null)
+    expect(await runIbMorning(s.deps, { last: false })).toEqual({ sent: 1, paused: 0, skipped: 0, failed: 0 })
+    expect(s.sentExtras).toEqual([{
+      reply_markup: buildIbSplitKeyboard(s.runId, [
+        { effectiveOn: IB_PREV, label: 'Split as assumed (2026-12-07)' }, { effectiveOn: IB_TODAY, label: 'Split as assumed (2026-12-08)' },
+      ]),
+    }])
+  })
+
   test('a paused row and a skipped row carry the assumed split too', async () => {
     const paused = await holding()
     await paused.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: IB_TODAY, numerator: 2, denominator: 1 }, [], null)
@@ -140,6 +156,8 @@ describe('the IB 04:30 job: a split the provider reports', () => {
     await ibFill(waiting.f, waiting.runId, 'sell', 20, 600_000n, FRI)
     expect(await runIbMorning(waiting.deps, { last: true })).toEqual({ sent: 0, paused: 0, skipped: 1, failed: 0 })
     expect(stateOf(waiting)).toMatchObject({ blocked: 'unsettled' })
+    expect(waiting.sent).toHaveLength(1)
+    expect(waiting.sentExtras).toEqual([undefined])
     expect(stateOf(waiting).assumedSplits).toEqual([
       { effectiveOn: '2026-12-03', ratioNum: 2, ratioDen: 1, source: 'provider', sharesBefore: 10, avgBefore: '1000000', shares: 20, avg: '500000' },
     ])
