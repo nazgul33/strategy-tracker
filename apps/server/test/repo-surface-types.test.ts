@@ -112,6 +112,25 @@ export async function _capturePins(r: HttpRepoSurface) {
   await r.captureChoiceRepo.answer(1, 'hold')
 }
 
+export async function _splitPins(r: HttpRepoSurface, d: DayRepoSurface) {
+  const split = { ticker: 'X', effectiveOn: '2026-01-01', numerator: 2, denominator: 1 }
+  // @ts-expect-error a split ratio is two whole numbers
+  await r.priceSplitRepo.recordOwner({ ...split, numerator: '2' })
+  // @ts-expect-error a provider's split comes with its bars and a reference price or null
+  await r.priceSplitRepo.record(split)
+  // @ts-expect-error the reference price is bigint myriadths
+  await r.priceSplitRepo.record(split, [], { tradeDate: '2026-01-01', price: 1 })
+  // @ts-expect-error record answers one of three outcomes, not a boolean
+  const _o: boolean = await d.priceSplitRepo.record(split, [], null)
+  // @ts-expect-error 'manual' is not a split source
+  const _s: 'manual' = (await d.priceSplitRepo.listForTicker('X'))[0]!.source
+  // @ts-expect-error a ticker without stored prices has no oldest date
+  const _h: string = await r.priceHistoryRepo.oldestDate('X')
+  // @ts-expect-error a ticker without stored prices has no oldest date
+  const _m: string = await d.priceHistoryRepo.oldestDate('X')
+}
+
+export const _hasSplits = (r: ReturnType<typeof getRepos>): Pick<HttpRepoSurface, 'priceSplitRepo' | 'priceHistoryRepo'> & Pick<DayRepoSurface, 'priceSplitRepo' | 'priceHistoryRepo'> => r
 export const _hasNew = (r: ReturnType<typeof getRepos>): Pick<HttpRepoSurface, 'vrPendingRepo' | 'captureChoiceRepo'> => r
 export const _fakeHasNew = (r: ReturnType<typeof makeVrFakes>['repos']): Pick<VrRepos, 'vrPendingRepo'> => r
 export type _realChoice = Expect<IsNever<ArityMismatches<ReturnType<typeof getCaptureChoiceRepos>, { captureChoiceRepo: CaptureChoiceRepo }>>>
