@@ -3,6 +3,7 @@ import { defaultIbSettings, ibPlan, ibReplay, type IbRef } from '@st/strategies/
 import { sliceOf, type IbParts } from '../src/domain/ib/load'
 import type { IbCorrectionRow, IbCycleRow, IbFillRow, IbHoldRow, IbRefPriceRow, IbRunRow } from '../src/domain/ib/repo-types'
 import { orderDay, type NyNow } from '../src/domain/ib/order-day'
+import type { IbAssumedSplitView } from '../src/domain/ib/splits'
 import { buildIbDetail, buildIbSummary, cycleViews, planView } from '../src/domain/ib/view'
 import type { PriceSplitRow } from '../src/domain/repo-types'
 
@@ -96,6 +97,21 @@ describe('plan', () => {
     const endedMorning = ibReplay({ ...sliceOf(ended, latest), target: '2026-12-10' })
     expect(planView({ run: ended.run, cycle: latest, morning: endedMorning, storedRef: null, waiting: true }).blocked).toBe('paused')
   })
+  test('the plan carries the assumed splits, also when blocked', () => {
+    const assumedSplits: IbAssumedSplitView[] = [
+      { effectiveOn: '2026-12-07', ratioNum: 2, ratioDen: 1, source: 'provider', sharesBefore: 0, avgBefore: null, shares: 0, avg: null },
+    ]
+    const latest = cycle()
+    const morningOf = (p: IbParts, target: string) => ibReplay({ ...sliceOf(p, latest), target })
+    const open = { cycle: latest, morning: morningOf(parts(), '2026-12-07'), storedRef: stored(100_000n), assumedSplits }
+    expect(planView({ run: run(), ...open })).toMatchObject({ blocked: null, assumedSplits })
+    expect(planView({ run: run({ status: 'paused' }), ...open })).toMatchObject({ blocked: 'paused', assumedSplits })
+    expect(planView({ run: run(), ...open, morning: morningOf(parts({ closes: [] }), '2026-12-07'), storedRef: null })).toMatchObject({ blocked: 'no-close', assumedSplits })
+    const ended = morningOf(parts({ fills: [fill('buy', 9, 110_000n, '2026-12-07'), fill('sell', 9, 120_000n, '2026-12-08')] }), '2026-12-10')
+    expect(planView({ run: run(), ...open, morning: ended })).toMatchObject({ blocked: 'no-funds', assumedSplits })
+    expect(planView({ run: run(), ...open, morning: ended, waiting: true })).toMatchObject({ blocked: 'unsettled', assumedSplits })
+    expect(planView({ run: run(), cycle: latest, morning: open.morning, storedRef: null }).assumedSplits).toEqual([])
+  })
 })
 
 describe('books', () => {
@@ -126,6 +142,13 @@ describe('books over a recorded split', () => {
     expect(d.plan).toMatchObject({ shares: 20, avg: 50_000n, lastClose: 52_000n })
     expect(d.lastClose).toEqual({ date: '2026-12-08', close: 52_000n })
   })
+  test('the detail\'s plan lists the assumed split with the books of the split morning', () => {
+    const p = parts({ fills: bought(), closes: [{ date: '2026-12-07', close: 50_000n }], priceSplits: [split('owner')] })
+    const assumed: IbAssumedSplitView = { effectiveOn: '2026-12-08', ratioNum: 2, ratioDen: 1, source: 'owner', sharesBefore: 10, avgBefore: 100_000n, shares: 20, avg: 50_000n }
+    expect(detail(p, WED_AM, null).plan.assumedSplits).toEqual([assumed])
+    expect(detail({ ...p, run: run({ status: 'paused' }) }, WED_AM, null).plan).toMatchObject({ blocked: 'paused', assumedSplits: [assumed] })
+    expect(detail(parts({ fills: bought() }), WED_AM, null).plan.assumedSplits).toEqual([])
+  })
   test('an owner\'s split divides a newest close dated before the split day', () => {
     const p = parts({ fills: bought(), closes: [{ date: '2026-12-07', close: 104_000n }], priceSplits: [split('owner')] })
     expect(detail(p, { today: '2026-12-08', time: '10:00' }, null).books).toMatchObject({ shares: 20, evalCents: 10_400, valueCents: 200_400 })
@@ -137,7 +160,7 @@ describe('books over a recorded split', () => {
     const p = parts({ fills: bought(), corrections: [none], closes: [{ date: '2026-12-07', close: 52_000n }], priceSplits: [split('provider')] })
     const d = detail(p, { today: '2026-12-08', time: '10:00' }, null)
     expect(d.books).toMatchObject({ shares: 10, avg: 100_000n, evalCents: 10_400, valueCents: 200_400 })
-    expect(d.plan).toMatchObject({ shares: 10, lastClose: 104_000n })
+    expect(d.plan).toMatchObject({ shares: 10, lastClose: 104_000n, assumedSplits: [] })
     const s = buildIbSummary({ parts: p, cycle: p.cycles[0]!, morning: ibReplay({ ...sliceOf(p, p.cycles[0]!), target: '2026-12-08' }) })
     expect(s).toMatchObject({ shares: 10, valueCents: 200_400 })
   })

@@ -68,13 +68,36 @@ export const IB_CATALOG: Record<string, MsgEntry> = {
     en: '{name}  {ticker} — No orders today ({date}): the cycle looks finished, but a split is still assumed. Answer it on the run page to start the next cycle.',
     ko: '{name}  {ticker} — 오늘({date}) 주문이 없습니다: 사이클이 끝난 것으로 보이지만 분할이 아직 가정 상태입니다. 런 페이지에서 답하면 다음 사이클이 시작됩니다.',
   },
-  'ib-split-head': { en: '⚠️ {name}  {ticker} — a stock split may have happened. The run is paused.', ko: '⚠️ {name}  {ticker} — 주식 분할이 있었을 수 있습니다. 런을 일시정지했습니다.' },
+  'ib-assumed-split': {
+    en: 'The provider reports a {num}-for-{den} split on {date}. Assumed until you answer: {shares} shares at {avg}, was {sharesBefore} at {avgBefore}.',
+    ko: '가격 제공처가 {date}에 {num}대 {den} 분할을 보고했습니다. 답하기 전까지 가정합니다: {shares}주, 평단 {avg} (이전 {sharesBefore}주, {avgBefore}).',
+  },
+  'ib-assumed-split-flat': {
+    en: 'The provider reports a {num}-for-{den} split on {date}. Assumed until you answer; the run holds no shares.',
+    ko: '가격 제공처가 {date}에 {num}대 {den} 분할을 보고했습니다. 답하기 전까지 가정합니다. 보유 주식은 없습니다.',
+  },
+  'ib-assumed-split-owner': {
+    en: 'A {num}-for-{den} split on {date} was entered by hand. Assumed until you answer: {shares} shares at {avg}, was {sharesBefore} at {avgBefore}.',
+    ko: '{date}의 {num}대 {den} 분할이 직접 입력되었습니다. 답하기 전까지 가정합니다: {shares}주, 평단 {avg} (이전 {sharesBefore}주, {avgBefore}).',
+  },
+  'ib-assumed-split-owner-flat': {
+    en: 'A {num}-for-{den} split on {date} was entered by hand. Assumed until you answer; the run holds no shares.',
+    ko: '{date}의 {num}대 {den} 분할이 직접 입력되었습니다. 답하기 전까지 가정합니다. 보유 주식은 없습니다.',
+  },
+  'ib-assumed-split-how': {
+    en: 'Answer with the button, or on the run page: split as assumed, fix shares and price, or no split.',
+    ko: '버튼으로 답하거나 런 페이지에서 답하세요: 가정대로 분할, 주식 수와 평단 수정, 분할 없음.',
+  },
+  'ib-split-head': {
+    en: '⚠️ {name}  {ticker} — prices moved like a stock split, and the provider reports none. The run is paused.',
+    ko: '⚠️ {name}  {ticker} — 가격이 주식 분할처럼 움직였지만 가격 제공처는 분할을 보고하지 않았습니다. 런을 일시정지했습니다.',
+  },
   'ib-split-closes': { en: 'The last two closes: {prevDate} {prevClose}, {lastDate} {lastClose}.', ko: '최근 두 종가: {prevDate} {prevClose}, {lastDate} {lastClose}.' },
   'ib-split-nobars': { en: 'No bars were found for the last two trading days ({prevDate}, {lastDate}).', ko: '최근 두 거래일({prevDate}, {lastDate})의 시세를 찾지 못했습니다.' },
   'ib-split-nobars-nodates': { en: 'No bars were found for the last two trading days.', ko: '최근 두 거래일의 시세를 찾지 못했습니다.' },
   'ib-split-answer': {
-    en: 'No orders today. The run stays paused until you answer on the run\'s page in the web app: enter the split, or say there was none.',
-    ko: '오늘 주문은 없습니다. 웹 앱의 런 페이지에서 분할을 입력하거나 분할이 없었다고 답하기 전까지 런은 일시정지 상태입니다.',
+    en: 'No orders today. The run stays paused until you answer on the run\'s page in the web app: enter the split by hand, fix shares and price, or say there was no split.',
+    ko: '오늘 주문은 없습니다. 웹 앱의 런 페이지에서 답하기 전까지 런은 일시정지 상태입니다: 분할 직접 입력, 주식 수와 평단 수정, 분할 없음.',
   },
   'ib-holdings': { en: 'Shares: {shares}  Cash: {cash}', ko: '보유: {shares}주  현금: {cash}' },
   'ib-today': { en: 'Today: {mode}  T: {t}', ko: '오늘: {mode}  T: {t}' },

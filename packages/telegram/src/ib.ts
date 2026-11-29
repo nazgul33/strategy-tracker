@@ -1,6 +1,10 @@
 import { formatUsd } from '@st/core'
 import { CATALOG, t, type Lang } from './i18n'
 
+export interface IbAssumedSplitLine {
+  effectiveOn: string; ratioNum: number; ratioDen: number; source: 'provider' | 'owner'
+  sharesBefore: number; avgBefore: bigint | null; shares: number; avg: bigint | null
+}
 export interface IbOrderLine { side: 'buy' | 'sell'; type: 'loc' | 'moc' | 'limit'; kind: string; price: bigint | null; shares: number; remarks: string[] }
 export interface IbOrdersView {
   runId: number; name: string; ticker: string; date: string; provisional: boolean; cycleSeq: number
@@ -9,6 +13,8 @@ export interface IbOrdersView {
   ref: { price: bigint; source: 'premarket' | 'last-close' | 'provisional-close' }; lastClose: bigint
   shares: number; avg: bigint | null; cashCents: number
   orders: IbOrderLine[]; warnings: string[]
+  /** The recorded splits the run has not answered: each is explained right after the head line. */
+  assumedSplits: IbAssumedSplitLine[]
 }
 export interface IbSplitHoldView { runId: number; name: string; ticker: string; prevDate: string | null; prevClose: bigint | null; lastDate: string | null; lastClose: bigint | null }
 export interface IbStatusView { runId: number; ticker: string; shares: number; cashCents: number; kind: string | null; reverseDay: number; t: string | null }
@@ -67,9 +73,21 @@ function starLine(v: IbOrdersView, lang: Lang): string[] {
   return v.starPpm === null ? [] : [t('ib-star-normal', lang, { pct: formatPct(v.starPpm), price: px(v.starPrice) })]
 }
 
+function assumedSplitLine(s: IbAssumedSplitLine, lang: Lang): string {
+  const split = { num: s.ratioNum, den: s.ratioDen, date: s.effectiveOn }
+  if (s.avg === null || s.avgBefore === null) return t(s.source === 'owner' ? 'ib-assumed-split-owner-flat' : 'ib-assumed-split-flat', lang, split)
+  const books = { shares: s.shares, avg: px(s.avg), sharesBefore: s.sharesBefore, avgBefore: px(s.avgBefore) }
+  return t(s.source === 'owner' ? 'ib-assumed-split-owner' : 'ib-assumed-split', lang, { ...split, ...books })
+}
+
+/** One line per assumed split, then once how to answer; nothing without one. */
+const assumedSplitLines = (splits: IbAssumedSplitLine[], lang: Lang): string[] =>
+  splits.length ? [...splits.map((s) => assumedSplitLine(s, lang)), t('ib-assumed-split-how', lang)] : []
+
 export function renderIbOrders(v: IbOrdersView, lang: Lang): string[] {
   const lines = [
     t('ib-orders-head', lang, { name: v.name, ticker: v.ticker, date: v.date, cycle: v.cycleSeq }),
+    ...assumedSplitLines(v.assumedSplits, lang),
     modeLine(v, lang),
     t('ib-t-line', lang, { t: v.t, splits: v.splits }),
     ...starLine(v, lang),

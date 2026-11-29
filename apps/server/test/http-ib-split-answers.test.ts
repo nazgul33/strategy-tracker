@@ -38,9 +38,13 @@ describe('IB split answers', () => {
     const { s, id } = await assumed()
     const before = await detail(s, id)
     expect(before.books).toMatchObject({ shares: 20, avg: '500000' })
+    expect(before.plan.assumedSplits).toEqual([
+      { effectiveOn: SPLIT_DAY, ratioNum: 2, ratioDen: 1, source: 'provider', sharesBefore: 10, avgBefore: '1000000', shares: 20, avg: '500000' },
+    ])
     expect(await post(s, id, SPLIT)).toEqual({ status: 201, body: { id: s.f.ib.corrections[0]!.id } })
     expect(s.f.ib.corrections).toMatchObject([{ runId: id, kind: 'split', effectiveOn: SPLIT_DAY, ratioNum: 2, ratioDen: 1, shares: null, avgPrice: null, amountCents: null, note: null }])
-    expect(await detail(s, id)).toEqual(before)
+    // The split is no longer listed as assumed; nothing else differs.
+    expect(await detail(s, id)).toEqual({ ...before, plan: { ...before.plan, assumedSplits: [] } })
   })
 
   it('takes the recorded ratio when the body repeats it, in whole or in part', async () => {

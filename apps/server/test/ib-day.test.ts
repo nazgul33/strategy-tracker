@@ -42,14 +42,16 @@ describe('the IB 04:30 job: a new run', () => {
     expect(JSON.parse(row.ordersJson)[0]).toEqual({ side: 'buy', type: 'loc', kind: 'main', price: '111100', shares: expect.any(Number), remarks: [] })
   })
 
-  test('Review Focus 1: a second pass, with or without last, adds no row and no message', async () => {
+  test('Review Focus 1: a second pass, with or without last, adds no row and no message; it only asks the provider again', async () => {
     const { f, deps, sent, preCalls, fetched } = await ibDaySetup()
     await runIbMorning(deps, { last: false })
-    const before = { logs: f.ib.logs.length, sent: sent.length, notes: f.notifications.length, pre: preCalls.length, fetched: fetched.length, holds: f.ib.holds.length }
+    expect(fetched).toEqual(['TQQQ'])
+    const before = { logs: f.ib.logs.length, sent: sent.length, notes: f.notifications.length, pre: preCalls.length, holds: f.ib.holds.length }
     for (const last of [false, true]) {
       expect(await runIbMorning(deps, { last })).toEqual(NONE)
     }
-    expect({ logs: f.ib.logs.length, sent: sent.length, notes: f.notifications.length, pre: preCalls.length, fetched: fetched.length, holds: f.ib.holds.length }).toEqual(before)
+    expect({ logs: f.ib.logs.length, sent: sent.length, notes: f.notifications.length, pre: preCalls.length, holds: f.ib.holds.length }).toEqual(before)
+    expect(fetched).toEqual(['TQQQ', 'TQQQ', 'TQQQ'])
   })
 
   test.each([['null', null], ['a throw', 'throw'], ['no fetch wired', 'absent'], ['zero', 0n], ['negative', -5n]] as const)('pre-market price: %s → the last close, said so, with the warning', async (_n, premarket) => {
@@ -74,11 +76,11 @@ describe('the IB 04:30 job: a new run', () => {
     expect(sent[0]).toContain('$10.20')
   })
 
-  test('a close already stored is not fetched', async () => {
+  test('a close already stored is asked for once, by the pass, and not again for the run', async () => {
     const { f, deps, fetched } = await ibDaySetup()
     await f.repos.priceHistoryRepo.upsertMany([{ ticker: 'TQQQ', tradeDate: IB_PREV, close: 100_000n }])
     await runIbMorning(deps, { last: false })
-    expect(fetched).toEqual([])
+    expect(fetched).toEqual(['TQQQ'])
   })
 
   test('a missing close is fetched and stored through persistClose', async () => {

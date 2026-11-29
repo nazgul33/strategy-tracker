@@ -9,6 +9,7 @@ import type { RunStatus } from '../repo-types'
 import { paramsOf, sliceOf, type IbParts } from './load'
 import type { IbCycleRow, IbRefPriceRow, IbRunRow } from './repo-types'
 import { fillDay, orderDay, type NyNow } from './order-day'
+import { assumedSplitViews, type IbAssumedSplitView } from './splits'
 
 export interface IbRunView {
   id: number; name: string; ticker: string; status: RunStatus; costPpm: number; createdAt: string
@@ -21,6 +22,8 @@ export interface IbPlanView {
   unitCents: number; buyAmountCents: number; starPrice: bigint | null; starPpm: number | null
   ref: IbRef | null; lastClose: bigint | null; prevCloses: bigint[]
   orders: IbOrder[]; warnings: IbWarning[]; explain: IbExplainStep[]
+  /** The recorded splits the run has not answered yet; the figures above already count them. */
+  assumedSplits: IbAssumedSplitView[]
 }
 export interface IbCycleView {
   id: number; seq: number; startDate: ISODate; endDate: ISODate | null; poolCents: number; surplusCents: number; splits: number; volatilityPpm: number
@@ -60,9 +63,11 @@ const shapingOf = (r: IbRunRow): IbShaping => ({
 /**
  * `date` is the order day; it differs from the morning's date only when the cycle ended on an earlier morning.
  * `waiting` is `ensureCycle`'s: an ended cycle is then `unsettled` (a split of it is still assumed), not short of funds.
+ * `assumedSplits` is `assumedSplitViews`' and is kept on a blocked plan too; none by default.
  */
 export function planView(i: {
   run: IbRunRow; cycle: IbCycleRow; morning: IbMorning; storedRef: IbRefPriceRow | null; date?: ISODate; waiting?: boolean
+  assumedSplits?: IbAssumedSplitView[]
 }): IbPlanView {
   const { run, cycle, morning: m, storedRef } = i
   const lastClose = m.lastClose
@@ -71,6 +76,7 @@ export function planView(i: {
     reverseReason: m.reverseReason, returned: m.returned, t: formatT(m.t), shares: m.books.shares, avg: m.books.shares > 0 ? m.books.avg : null,
     cashCents: m.books.cashCents, unitCents: Number(roundDiv(BigInt(cycle.poolCents), BigInt(cycle.splits))), buyAmountCents: 0, starPrice: null,
     starPpm: null, ref: null, lastClose, prevCloses: m.prevCloses, orders: [], warnings: m.warnings, explain: [],
+    assumedSplits: i.assumedSplits ?? [],
   }
   if (run.status !== 'active' || m.kind === 'held') return { ...base, blocked: 'paused' }
   if (m.kind === 'cycle-ended') return { ...base, blocked: i.waiting ? 'unsettled' : 'no-funds' }
@@ -134,7 +140,10 @@ export function buildIbDetail(i: {
   const last = newestClose(parts)
   return {
     run: runView(parts.run), today: i.now.today, fillDate: fillDay(i.now), lastClose: last, cycle: cycleViewOf(parts, cycle), books: booksView(parts, cycle, i.morning.date),
-    plan: planView({ run: parts.run, cycle, morning: i.morning, storedRef: i.storedRef, date: orderDay(i.now), waiting: i.waiting }),
+    plan: planView({
+      run: parts.run, cycle, morning: i.morning, storedRef: i.storedRef, date: orderDay(i.now), waiting: i.waiting,
+      assumedSplits: assumedSplitViews(parts, cycle),
+    }),
     splitHold: splitHoldView(parts),
   }
 }

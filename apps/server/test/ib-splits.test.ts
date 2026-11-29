@@ -3,7 +3,7 @@ import { defaultIbSettings, ibBooks } from '@st/strategies/infinite-buying'
 import { ensureCycle } from '../src/domain/ib/cycles'
 import { loadIbParts, sliceOf, type IbParts } from '../src/domain/ib/load'
 import type { IbCorrectionRow, IbCycleRow, IbFillRow, IbRunRow } from '../src/domain/ib/repo-types'
-import { assumedCorrections, splitStates } from '../src/domain/ib/splits'
+import { assumedCorrections, assumedSplitViews, splitStates, type IbAssumedSplitView } from '../src/domain/ib/splits'
 import type { PriceSplitRow } from '../src/domain/repo-types'
 import { makeFakes } from './http-fakes'
 
@@ -172,5 +172,53 @@ describe('an assumed split', () => {
     expect((await ensureCycle(stored, f.repos, '2026-12-07')).morning.books).toMatchObject({ shares: 10, avg: 1_000_000n })
     expect((await ensureCycle(stored, f.repos, '2026-12-09')).morning.books).toMatchObject({ shares: 20, avg: 500_000n })
     expect(f.ib.corrections).toEqual([])
+  })
+})
+
+describe('assumedSplitViews', () => {
+  const views = (p: IbParts, of: IbCycleRow = p.cycles.at(-1)!) => assumedSplitViews(p, of)
+  const view: IbAssumedSplitView = { effectiveOn: SPLIT_DAY, ratioNum: 2, ratioDen: 1, source: 'provider', sharesBefore: 10, avgBefore: 1_000_000n, shares: 20, avg: 500_000n }
+
+  test('an unanswered split comes with the books of its morning without and with it', () => {
+    expect(views(parts())).toEqual([view])
+    expect(views(parts({ priceSplits: [recorded({ source: 'owner' })] }))).toEqual([{ ...view, source: 'owner' }])
+  })
+
+  test('fills dated on the split day or later are in neither side', () => {
+    const fills = [fill(1, 'buy', 10, 1_000_000n, '2026-12-02'), fill(2, 'buy', 4, 400_000n, SPLIT_DAY), fill(3, 'sell', 6, 600_000n, '2026-12-09')]
+    expect(views(parts({ fills }))).toEqual([view])
+  })
+
+  test('an answered split is not listed, whatever the answer', () => {
+    const manual = correction(7, 'manual', SPLIT_DAY, { shares: 21, avgPrice: 480_000n })
+    for (const answer of [splitAnswer(7), manual, correction(7, 'none', SPLIT_DAY)]) expect(views(parts({ corrections: [answer] }))).toEqual([])
+  })
+
+  test('a run with no shares on the split morning has no average on either side', () => {
+    const flat = { ...view, effectiveOn: '2026-12-01', sharesBefore: 0, avgBefore: null, shares: 0, avg: null }
+    expect(views(parts({ fills: [], priceSplits: [recorded({ effectiveOn: '2026-12-01' })] }))).toEqual([flat])
+    expect(views(parts({ priceSplits: [recorded({ effectiveOn: '2026-12-01' })] }))).toEqual([flat])
+  })
+
+  test('a reverse split that takes the last share leaves no average after it', () => {
+    const p = parts({ priceSplits: [recorded({ numerator: 1, denominator: 20 })] })
+    expect(views(p)).toEqual([{ ...view, ratioNum: 1, ratioDen: 20, shares: 0, avg: null }])
+  })
+
+  test('each of two unanswered splits is measured on top of the other, and of a stored correction', () => {
+    const later = recorded({ effectiveOn: '2026-12-10', numerator: 3, denominator: 2 })
+    const p = parts({ priceSplits: [later, recorded()] })
+    expect(views(p)).toEqual([view, { effectiveOn: '2026-12-10', ratioNum: 3, ratioDen: 2, source: 'provider', sharesBefore: 20, avgBefore: 500_000n, shares: 30, avg: 333_333n }])
+    const fixed = parts({ corrections: [correction(7, 'manual', '2026-12-04', { shares: 12, avgPrice: 900_000n })] })
+    expect(views(fixed)).toEqual([{ ...view, sharesBefore: 12, avgBefore: 900_000n, shares: 24, avg: 450_000n }])
+  })
+
+  test('only the latest cycle has any', () => {
+    const fills = [fill(1, 'buy', 10, 1_000_000n, '2026-12-02'), fill(2, 'sell', 10, 1_100_000n, '2026-12-08'), fill(3, 'buy', 4, 500_000n, '2026-12-09')]
+    const first = cycle()
+    const second = cycle({ id: 2, seq: 2, startDate: '2026-12-09', openFillId: 2 })
+    const p = parts({ fills, cycles: [first, second], priceSplits: [recorded(), recorded({ effectiveOn: '2026-12-10' })] })
+    expect(views(p, first)).toEqual([])
+    expect(views(p, second)).toEqual([{ effectiveOn: '2026-12-10', ratioNum: 2, ratioDen: 1, source: 'provider', sharesBefore: 4, avgBefore: 500_000n, shares: 8, avg: 250_000n }])
   })
 })

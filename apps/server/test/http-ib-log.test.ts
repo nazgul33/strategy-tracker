@@ -17,6 +17,7 @@ function viewOf(runId: number, plan: any): IbOrdersView {
     starPrice: plan.starPrice === null ? null : BigInt(plan.starPrice), ref: { price: BigInt(plan.ref.price), source: plan.ref.source },
     lastClose: BigInt(plan.lastClose), shares: plan.shares, avg: plan.avg === null ? null : BigInt(plan.avg), cashCents: plan.cashCents,
     orders: plan.orders.map((o: any) => ({ ...o, price: o.price === null ? null : BigInt(o.price) })), warnings: plan.warnings,
+    assumedSplits: plan.assumedSplits.map((a: any) => ({ ...a, avgBefore: a.avgBefore === null ? null : BigInt(a.avgBefore), avg: a.avg === null ? null : BigInt(a.avg) })),
   }
 }
 
