@@ -1,7 +1,9 @@
 import { describe, test, expect } from 'bun:test'
 import { defaultIbSettings } from '@st/strategies/infinite-buying'
+import { addIbCorrection } from '../src/domain/ib/corrections'
 import { ensureCycle, nextCycle } from '../src/domain/ib/cycles'
 import type { IbCycleRow, IbRunRow } from '../src/domain/ib/repo-types'
+import { cycleViews } from '../src/domain/ib/view'
 import { makeFakes } from './http-fakes'
 
 const run = (over: Partial<IbRunRow> = {}): IbRunRow => ({
@@ -62,6 +64,7 @@ describe('ensureCycle', () => {
     const r = await ensureCycle(await get(), f.repos, '2026-12-10')
     expect(r.cycle).toMatchObject({ runId: id, seq: 2, startDate: '2026-12-09', openFillId: sellId, poolCents: 200_000, surplusCents: 900 })
     expect(r.morning).toMatchObject({ kind: 'first-buy', date: '2026-12-10' })
+    expect(r.waiting).toBe(false)
     expect(r.parts.cycles).toHaveLength(2)
     expect(f.ib.cycles).toHaveLength(2)
   })
@@ -91,6 +94,76 @@ describe('ensureCycle', () => {
     f.ib.fills[0]!.price = 2_000_000_000n
     const r = await ensureCycle(await get(), f.repos, '2026-12-10')
     expect(r.morning.kind).toBe('cycle-ended')
+    expect(r.waiting).toBe(false)
+    expect(f.ib.cycles).toHaveLength(1)
+  })
+})
+
+/** A run started on 2026-12-01 whose ticker has one split recorded and not answered. */
+async function splitRun(split: { effectiveOn: string; numerator: number; denominator: number }) {
+  const f = makeFakes()
+  const id = await f.repos.ibRunRepo.create({
+    ...defaultIbSettings('TQQQ', 200_000), splits: 20, ticker: 'TQQQ', name: 'ib', costPpm: 0, startDate: '2026-12-01',
+  })
+  await f.repos.priceSplitRepo.record({ ticker: 'TQQQ', ...split }, [], null)
+  const fill = (side: 'buy' | 'sell', shares: number, price: bigint, filledOn: string) =>
+    f.repos.ibFillRepo.insert({ runId: id, side, shares, price, fee: 0, filledOn, source: 'manual', orderKind: null })
+  const get = async () => (await f.repos.ibRunRepo.get(id))!
+  return { f, id, fill, get }
+}
+
+describe('ensureCycle with an unanswered split', () => {
+  // 10 shares bought at 100.00, a 2-for-1 split assumed from 2026-12-03, 20 shares sold at 60.00.
+  async function soldOut() {
+    const s = await splitRun({ effectiveOn: '2026-12-03', numerator: 2, denominator: 1 })
+    await s.fill('buy', 10, 1_000_000n, '2026-12-02')
+    const sellId = await s.fill('sell', 20, 600_000n, '2026-12-04')
+    return { ...s, sellId }
+  }
+
+  test('a sold-out cycle with an unanswered split opens no cycle and is waiting', async () => {
+    const { f, get } = await soldOut()
+    const r = await ensureCycle(await get(), f.repos, '2026-12-07')
+    expect(r.waiting).toBe(true)
+    expect(r.cycle.seq).toBe(1)
+    expect(r.morning).toMatchObject({ kind: 'cycle-ended', date: '2026-12-07' })
+    expect(r.parts.cycles).toHaveLength(1)
+    expect(f.ib.cycles).toHaveLength(1)
+    expect((await ensureCycle(await get(), f.repos, '2026-12-08')).waiting).toBe(true)
+    expect(f.ib.cycles).toHaveLength(1)
+  })
+
+  test('a target before the sell-out is not waiting', async () => {
+    const { f, get } = await soldOut()
+    const r = await ensureCycle(await get(), f.repos, '2026-12-04')
+    expect(r.waiting).toBe(false)
+    expect(r.morning.kind).not.toBe('cycle-ended')
+    expect(r.morning.books.shares).toBe(20)
+    expect(f.ib.cycles).toHaveLength(1)
+  })
+
+  test('answering the split lets the next cycle open with the pool from the booked fills', async () => {
+    const { f, id, sellId, get } = await soldOut()
+    const now = { today: '2026-12-07', time: '10:00' }
+    await ensureCycle(await get(), f.repos, '2026-12-07')
+    await addIbCorrection(await get(), { kind: 'split', effectiveOn: '2026-12-03' }, { repos: f.repos, now })
+    expect(f.ib.cycles).toHaveLength(2)
+    expect(f.ib.cycles[1]).toMatchObject({ runId: id, seq: 2, startDate: '2026-12-07', openFillId: sellId, poolCents: 200_000, surplusCents: 20_000 })
+    const r = await ensureCycle(await get(), f.repos, '2026-12-07')
+    expect(r.waiting).toBe(false)
+    expect(r.cycle.seq).toBe(2)
+    expect(r.morning).toMatchObject({ kind: 'first-buy', date: '2026-12-07' })
+    expect(cycleViews(r.parts)[0]).toMatchObject({ seq: 1, ended: true, realizedCents: 20_000 })
+  })
+
+  test('a 1-for-20 reverse split that floors 10 shares to 0 after a sell is waiting, not ended', async () => {
+    const { f, fill, get } = await splitRun({ effectiveOn: '2026-12-04', numerator: 1, denominator: 20 })
+    await fill('buy', 20, 500_000n, '2026-12-02')
+    await fill('sell', 10, 600_000n, '2026-12-03')
+    const r = await ensureCycle(await get(), f.repos, '2026-12-07')
+    expect(r.waiting).toBe(true)
+    expect(r.cycle.seq).toBe(1)
+    expect(r.morning).toMatchObject({ kind: 'cycle-ended', date: '2026-12-04', books: { shares: 0 } })
     expect(f.ib.cycles).toHaveLength(1)
   })
 })

@@ -49,8 +49,10 @@ export function canReopen(parts: IbParts): boolean {
 /**
  * The cycle a write lands in. `belongs` is the cycle of a fill that is edited or deleted, null for a new entry; `date` is the date the entry will carry.
  * Only the latest cycle takes writes, unless it can be removed and the entry belongs in the one before it.
+ * `after` is what the write's checks read: the parts once the latest cycle is removed, when the write removes it. The cycle before it is then
+ * the latest again and assumes its unanswered splits.
  */
-export function landing(parts: IbParts, date: ISODate | null, belongs: IbCycleRow | null): { cycle: IbCycleRow; reopen: boolean } {
+export function landing(parts: IbParts, date: ISODate | null, belongs: IbCycleRow | null): { cycle: IbCycleRow; reopen: boolean; after: IbParts } {
   const { cycles } = parts
   if (date !== null && date < cycles[0]!.startDate) throw new DomainError('ib-before-start')
   const latest = cycles.at(-1)!
@@ -58,7 +60,7 @@ export function landing(parts: IbParts, date: ISODate | null, belongs: IbCycleRo
   const reopen = cycle.id !== latest.id
   if (reopen && !(canReopen(parts) && cycle.id === cycles.at(-2)!.id)) throw new DomainError('ib-cycle-closed')
   if (date !== null && date < cycle.startDate) throw new DomainError('ib-cycle-closed')
-  return { cycle, reopen }
+  return { cycle, reopen, after: reopen ? { ...parts, cycles: cycles.slice(0, -1) } : parts }
 }
 
 /** The would-be entries of the cycle must keep the shares and the cash at or above 0 and the books inside the safe integer range. */

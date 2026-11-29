@@ -90,6 +90,49 @@ describe('a fill change that would end the cycle before a booked fill', () => {
   })
 })
 
+describe('a sell-out on an assumed split', () => {
+  // 10 shares bought at 100.00, a 2-for-1 split recorded for 2026-12-03 and not answered, 20 shares sold at 60.00.
+  async function waitingRun() {
+    const s = await ibSetup(MON_AM)
+    const id = await newIbRun(s, { splits: 20, costPpm: 0 })
+    startCycleOn(s, id, '2026-12-01')
+    await post(s, id, fill('buy', 10, '100', '2026-12-02'))
+    await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-12-03', numerator: 2, denominator: 1 }, [], null)
+    const sell = (await post(s, id, fill('sell', 20, '60', '2026-12-04'))).body.id
+    return { s, id, sell }
+  }
+
+  test('opens no cycle: the run page shows the plan as unsettled and there is nothing to resend', async () => {
+    const { s, id } = await waitingRun()
+    expect(s.f.ib.cycles).toHaveLength(1)
+    const detail = await s.req('GET', `/api/ib/runs/${id}`)
+    expect(detail.body.cycle).toMatchObject({ seq: 1, ended: false })
+    expect(detail.body.books.shares).toBe(0)
+    expect(detail.body.plan).toMatchObject({ blocked: 'unsettled', kind: 'cycle-ended', orders: [] })
+    expect((await s.req('GET', '/api/ib/runs')).body[0]).toMatchObject({ id, cycleSeq: 1, kind: 'cycle-ended' })
+    expect(await s.req('POST', `/api/ib/runs/${id}/resend`, {})).toEqual({ status: 409, body: { error: 'ib-nothing-to-send' } })
+    expect(s.f.ib.cycles).toHaveLength(1)
+    expect(s.f.ib.logs).toEqual([])
+  })
+
+  test('the sell can still be edited, and the answer opens cycle 2 on the books of the booked fills', async () => {
+    const { s, id, sell } = await waitingRun()
+    expect((await s.req('PUT', `/api/ib/runs/${id}/fills/${sell}`, fill('sell', 19, '60', '2026-12-04'))).status).toBe(204)
+    expect((await s.req('GET', `/api/ib/runs/${id}`)).body.books.shares).toBe(1)
+    expect((await s.req('PUT', `/api/ib/runs/${id}/fills/${sell}`, fill('sell', 20, '60', '2026-12-04'))).status).toBe(204)
+    expect(s.f.ib.cycles).toHaveLength(1)
+
+    expect((await s.req('POST', `/api/ib/runs/${id}/corrections`, { kind: 'split', effectiveOn: '2026-12-03' })).status).toBe(201)
+    expect(s.f.ib.cycles).toHaveLength(2)
+    expect(s.f.ib.cycles[1]).toMatchObject({ seq: 2, startDate: '2026-12-07', openFillId: sell, poolCents: 200_000, surplusCents: 20_000 })
+    const detail = await s.req('GET', `/api/ib/runs/${id}`)
+    expect(detail.body.cycle.seq).toBe(2)
+    expect(detail.body.plan.kind).toBe('first-buy')
+    const cycles = await s.req('GET', `/api/ib/runs/${id}/cycles`)
+    expect(cycles.body.map((c: any) => [c.seq, c.ended, c.realizedCents])).toEqual([[2, false, 0], [1, true, 20_000]])
+  })
+})
+
 describe('a correction dated on the end morning', () => {
   test('belongs to the new cycle only, and is counted once', async () => {
     const { s, id } = await newRun()

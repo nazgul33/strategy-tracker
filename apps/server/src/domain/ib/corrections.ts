@@ -90,8 +90,8 @@ export function addIbCorrection(run: IbRunRow, body: unknown, deps: IbReadDeps):
     const entry: NewIbCorrection = { ...parsed, ...ratio, runId: run.id, effectiveOn }
     // A "no split" answer that names no recorded split is a marker for the split check, not a books event: its date never refuses it.
     if (entry.kind !== 'none' || split !== undefined) {
-      const { cycle, reopen } = landing(parts, effectiveOn, null)
-      checkWouldBe(parts, cycle, [...parts.corrections, { ...entry, id: NEW_ENTRY_ID, createdAt: '' }], target)
+      const { cycle, reopen, after } = landing(parts, effectiveOn, null)
+      checkWouldBe(after, cycle, [...parts.corrections, { ...entry, id: NEW_ENTRY_ID, createdAt: '' }], target)
       if (reopen && !(await reopenEarlier(parts, deps.repos))) throw new DomainError('ib-cycle-closed')
     }
     const id = await deps.repos.ibCorrectionRepo.insert(entry)

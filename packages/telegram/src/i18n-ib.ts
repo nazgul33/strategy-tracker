@@ -64,6 +64,10 @@ export const IB_CATALOG: Record<string, MsgEntry> = {
     en: '{name}  {ticker} — No orders today ({date}): there is not enough cash to start a new cycle. The day counts as a skipped day.',
     ko: '{name}  {ticker} — 오늘({date}) 주문이 없습니다: 새 사이클을 시작할 현금이 부족합니다. 이 날은 건너뛴 날로 처리합니다.',
   },
+  'ib-skipped-unsettled': {
+    en: '{name}  {ticker} — No orders today ({date}): the cycle looks finished, but a split is still assumed. Answer it on the run page to start the next cycle.',
+    ko: '{name}  {ticker} — 오늘({date}) 주문이 없습니다: 사이클이 끝난 것으로 보이지만 분할이 아직 가정 상태입니다. 런 페이지에서 답하면 다음 사이클이 시작됩니다.',
+  },
   'ib-split-head': { en: '⚠️ {name}  {ticker} — a stock split may have happened. The run is paused.', ko: '⚠️ {name}  {ticker} — 주식 분할이 있었을 수 있습니다. 런을 일시정지했습니다.' },
   'ib-split-closes': { en: 'The last two closes: {prevDate} {prevClose}, {lastDate} {lastClose}.', ko: '최근 두 종가: {prevDate} {prevClose}, {lastDate} {lastClose}.' },
   'ib-split-nobars': { en: 'No bars were found for the last two trading days ({prevDate}, {lastDate}).', ko: '최근 두 거래일({prevDate}, {lastDate})의 시세를 찾지 못했습니다.' },

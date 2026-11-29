@@ -3,7 +3,7 @@ import { defaultIbSettings, ibPlan, ibReplay, type IbRef } from '@st/strategies/
 import { sliceOf, type IbParts } from '../src/domain/ib/load'
 import type { IbCorrectionRow, IbCycleRow, IbFillRow, IbHoldRow, IbRefPriceRow, IbRunRow } from '../src/domain/ib/repo-types'
 import { orderDay, type NyNow } from '../src/domain/ib/order-day'
-import { buildIbDetail, buildIbSummary, cycleViews } from '../src/domain/ib/view'
+import { buildIbDetail, buildIbSummary, cycleViews, planView } from '../src/domain/ib/view'
 import type { PriceSplitRow } from '../src/domain/repo-types'
 
 const run = (over: Partial<IbRunRow> = {}): IbRunRow => ({
@@ -74,6 +74,27 @@ describe('plan', () => {
     const f = [fill('buy', 9, 110_000n, '2026-12-07'), fill('sell', 9, 120_000n, '2026-12-08')]
     const d = detail(parts({ fills: f }), { today: '2026-12-10', time: '10:00' }, null)
     expect(d.plan).toMatchObject({ blocked: 'no-funds', kind: 'cycle-ended', orders: [], date: '2026-12-10', shares: 0 })
+  })
+  test('an ended cycle that is waiting for a split answer is unsettled; without the wait it is blocked for funds', () => {
+    const p = parts({ fills: [fill('buy', 9, 110_000n, '2026-12-07'), fill('sell', 9, 120_000n, '2026-12-08')] })
+    const latest = p.cycles[0]!
+    const morning = ibReplay({ ...sliceOf(p, latest), target: '2026-12-10' })
+    const input = { run: p.run, cycle: latest, morning, storedRef: stored(100_000n, 'premarket', '2026-12-10') }
+    expect(planView({ ...input, waiting: true })).toMatchObject({ blocked: 'unsettled', kind: 'cycle-ended', orders: [], shares: 0 })
+    expect(planView({ ...input, waiting: false }).blocked).toBe('no-funds')
+    expect(planView(input).blocked).toBe('no-funds')
+    const now: NyNow = { today: '2026-12-10', time: '10:00' }
+    expect(buildIbDetail({ parts: p, cycle: latest, morning, storedRef: null, now, waiting: true }).plan.blocked).toBe('unsettled')
+    expect(buildIbDetail({ parts: p, cycle: latest, morning, storedRef: null, now }).plan.blocked).toBe('no-funds')
+  })
+  test('waiting changes nothing on a morning that is not an ended cycle, and a paused run stays paused', () => {
+    const p = parts()
+    const latest = p.cycles[0]!
+    const morning = ibReplay({ ...sliceOf(p, latest), target: '2026-12-07' })
+    expect(planView({ run: p.run, cycle: latest, morning, storedRef: stored(100_000n), waiting: true })).toMatchObject({ blocked: null, kind: 'first-buy' })
+    const ended = parts({ run: run({ status: 'paused' }), fills: [fill('buy', 9, 110_000n, '2026-12-07'), fill('sell', 9, 120_000n, '2026-12-08')] })
+    const endedMorning = ibReplay({ ...sliceOf(ended, latest), target: '2026-12-10' })
+    expect(planView({ run: ended.run, cycle: latest, morning: endedMorning, storedRef: null, waiting: true }).blocked).toBe('paused')
   })
 })
 

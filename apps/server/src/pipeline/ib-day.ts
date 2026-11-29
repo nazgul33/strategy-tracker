@@ -18,7 +18,7 @@ type Outcome = keyof Counts | 'nothing'
 
 /**
  * The 04:30 job (and its 05:00, 06:00 and 07:00 retries): the day's orders of every active IB run, sent once, with a daily log row.
- * `last` is the 07:00 pass: a run still without its last close then gets a skipped day.
+ * `last` is the 07:00 pass: a run still without its last close, or still waiting to be settled, then gets a skipped day.
  */
 export async function runIbMorning(deps: DayDeps, opts: { last: boolean }): Promise<IbMorningResult> {
   const today = deps.today()
@@ -85,13 +85,13 @@ async function planRun(deps: DayDeps, listed: IbRunRow, today: ISODate, final: b
     const run = await repos.ibRunRepo.get(listed.id)
     if (!run || run.status !== 'active') return null
     if (await repos.ibDayLogRepo.latestForDate(run.id, today, ['morning'])) return null
-    const { cycle, morning } = await ensureCycle(run, repos, today)
-    const plan = planView({ run, cycle, morning, storedRef: ref })
+    const { cycle, morning, waiting } = await ensureCycle(run, repos, today)
+    const plan = planView({ run, cycle, morning, storedRef: ref, date: today, waiting })
     if (plan.blocked === 'paused') {
       if (!(await repos.ibDayLogRepo.latestForDate(run.id, today, ['paused']))) await repos.ibDayLogRepo.insert(logRow('paused', run.id, cycle.seq, plan))
       return { outcome: 'paused' as const }
     }
-    if (plan.blocked !== null) return { outcome: 'skipped' as const, reason: plan.blocked === 'no-funds' ? ('no-funds' as const) : ('no-data' as const) }
+    if (plan.blocked !== null) return { outcome: 'skipped' as const, reason: plan.blocked === 'no-close' ? ('no-data' as const) : plan.blocked }
     const chunks = renderIbOrders(ordersViewOf(run, cycle, plan), deps.digestLang)
     await repos.ibDayLogRepo.insert(logRow('morning', run.id, cycle.seq, plan))
     return { outcome: 'sent' as const, run, chunks }
@@ -101,8 +101,13 @@ async function planRun(deps: DayDeps, listed: IbRunRow, today: ISODate, final: b
     await notifyDay(deps, step.run.id, { record: step.chunks.join('\n'), send: step.chunks }, 'ib-orders')
     return 'sent'
   }
-  if (step.outcome === 'skipped') return skippedDay(deps, listed.id, today, step.reason)
-  return 'paused'
+  if (step.outcome === 'paused') return 'paused'
+  // The owner may still answer the assumed split this morning, so only the last pass gives the day up.
+  if (step.reason === 'unsettled' && !final) {
+    console.log('ib morning: waiting to be settled, will retry:', { runId: listed.id, ticker: listed.ticker })
+    return 'failed'
+  }
+  return skippedDay(deps, listed.id, today, step.reason)
 }
 
 /** One `paused` row per run and day, for a run the owner paused or that a hold covers. */
@@ -116,8 +121,8 @@ function pausedDay(repos: DayRepoSurface, id: number, today: ISODate): Promise<O
 }
 
 async function logPaused(repos: DayRepoSurface, run: IbRunRow, today: ISODate): Promise<void> {
-  const { cycle, morning } = await ensureCycle(run, repos, today)
-  await repos.ibDayLogRepo.insert(logRow('paused', run.id, cycle.seq, planView({ run, cycle, morning, storedRef: null })))
+  const { cycle, morning, waiting } = await ensureCycle(run, repos, today)
+  await repos.ibDayLogRepo.insert(logRow('paused', run.id, cycle.seq, planView({ run, cycle, morning, storedRef: null, date: today, waiting })))
 }
 
 /** Pauses the run for a suspected split: status, an open hold from today and a paused log row. Null when the run is not active any more. */
@@ -133,14 +138,14 @@ function pauseForSplit(repos: DayRepoSurface, id: number, today: ISODate): Promi
 }
 
 /** A day with no orders: one skipped log row, a hold for today only when the data is missing, and a message. */
-async function skippedDay(deps: DayDeps, id: number, today: ISODate, reason: 'no-data' | 'no-funds'): Promise<Outcome> {
+async function skippedDay(deps: DayDeps, id: number, today: ISODate, reason: 'no-data' | 'no-funds' | 'unsettled'): Promise<Outcome> {
   const { repos } = deps
   const run = await withRunLock(id, async () => {
     const fresh = await repos.ibRunRepo.get(id)
     if (!fresh || fresh.status !== 'active') return null
     if (await repos.ibDayLogRepo.latestForDate(id, today, ['skipped'])) return null
-    const { cycle, morning } = await ensureCycle(fresh, repos, today)
-    const plan = planView({ run: fresh, cycle, morning, storedRef: null })
+    const { cycle, morning, waiting } = await ensureCycle(fresh, repos, today)
+    const plan = planView({ run: fresh, cycle, morning, storedRef: null, date: today, waiting })
     if (reason === 'no-data') await repos.ibHoldRepo.insert({ runId: id, fromDate: today, toDate: nextTradingDay(today), reason: 'no-data' })
     await repos.ibDayLogRepo.insert(logRow('skipped', id, cycle.seq, plan))
     return fresh

@@ -2,6 +2,7 @@ import type { ISODate } from '@st/core'
 import { ibBooks, ibReplay, type IbMorning } from '@st/strategies/infinite-buying'
 import { lastFillId, loadIbParts, sliceOf, type IbLoadRepos, type IbParts } from './load'
 import type { IbCycleRow, IbRunRow, NewIbCycle } from './repo-types'
+import { splitStates } from './splits'
 
 const MAX_ROUNDS = 50
 
@@ -22,16 +23,22 @@ function endCash(parts: IbParts, cycle: IbCycleRow, morning: ISODate): number {
   return ibBooks(slice.cycle, slice.fills, slice.corrections.filter((c) => c.effectiveOn < morning), morning).cashCents
 }
 
-/** Replays the latest cycle to `target`, opening the next cycle for as long as the replay finds the last one ended. Call inside the run lock. */
-export async function ensureCycle(run: IbRunRow, repos: IbLoadRepos, target: ISODate): Promise<{ parts: IbParts; cycle: IbCycleRow; morning: IbMorning }> {
+/**
+ * Replays the latest cycle to `target`, opening the next cycle for as long as the replay finds the last one ended. Call inside the run lock.
+ * `waiting`: the latest cycle looks ended while one of its splits is only assumed. No cycle is opened on an assumption, so it stays the latest.
+ */
+export async function ensureCycle(
+  run: IbRunRow, repos: IbLoadRepos, target: ISODate,
+): Promise<{ parts: IbParts; cycle: IbCycleRow; morning: IbMorning; waiting: boolean }> {
   let parts = await loadIbParts(run, repos)
   for (let round = 0; ; round++) {
     const cycle = parts.cycles.at(-1)
     if (!cycle) throw new Error(`ib run ${run.id} has no cycle`)
     const morning = ibReplay({ ...sliceOf(parts, cycle), target })
-    if (morning.kind !== 'cycle-ended' || round >= MAX_ROUNDS) return { parts, cycle, morning }
+    if (morning.kind !== 'cycle-ended' || round >= MAX_ROUNDS) return { parts, cycle, morning, waiting: false }
+    if (splitStates(parts, parts.corrections).some((s) => s.answer === null)) return { parts, cycle, morning, waiting: true }
     const next = nextCycle(run, cycle, endCash(parts, cycle, morning.date), morning.date, lastFillId(parts.fills))
-    if (next === null) return { parts, cycle, morning }
+    if (next === null) return { parts, cycle, morning, waiting: false }
     await repos.ibCycleRepo.open(next)
     parts = await loadIbParts(run, repos)
   }

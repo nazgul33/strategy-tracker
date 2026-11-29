@@ -196,6 +196,14 @@ describe('renderIbSkipped', () => {
     expect(renderIbSkipped({ ...v, reason: 'no-funds' }, 'en')).toContain('cash')
     expect(renderIbSkipped(v, 'ko')).not.toBe(out)
   })
+  test('an unsettled cycle has its own line in both languages', () => {
+    expect(renderIbSkipped({ ...v, reason: 'unsettled' }, 'en')).toBe(
+      'Soxl  SOXL — No orders today (2026-12-08): the cycle looks finished, but a split is still assumed. Answer it on the run page to start the next cycle.',
+    )
+    expect(renderIbSkipped({ ...v, reason: 'unsettled' }, 'ko')).toBe(
+      'Soxl  SOXL — 오늘(2026-12-08) 주문이 없습니다: 사이클이 끝난 것으로 보이지만 분할이 아직 가정 상태입니다. 런 페이지에서 답하면 다음 사이클이 시작됩니다.',
+    )
+  })
 })
 
 describe('renderIbStatus', () => {

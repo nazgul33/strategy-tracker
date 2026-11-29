@@ -187,6 +187,47 @@ describe('cycles and fills', () => {
     expect((await s.req('GET', `/api/ib/runs/${id}`)).body.cycle).toMatchObject({ seq: 1, ended: false })
   })
 
+  describe('a split recorded for a day of cycle 1 while cycle 2 is empty', () => {
+    // Cycle 1 will assume the split again once cycle 2 is removed, so the write is checked on those books.
+    async function closedRun(numerator: number, denominator: number) {
+      const r = await endedRun()
+      r.s.setNow(TUE_5PM)
+      await r.s.req('GET', `/api/ib/runs/${r.id}`)
+      expect(r.s.f.ib.cycles).toHaveLength(2)
+      await r.s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-12-08', numerator, denominator }, [], null)
+      return r
+    }
+
+    test('a fill that fits only with the split is taken, and the reopened cycle then waits for the answer', async () => {
+      // 9 bought, 18 after a 2-for-1 split, 9 sold: a second sell of 9 sells out.
+      const { s, id } = await closedRun(2, 1)
+      expect((await s.req('POST', `/api/ib/runs/${id}/fills`, fill('sell', 9, '60', '2026-12-08'))).status).toBe(201)
+      expect(s.f.ib.cycles).toHaveLength(1)
+      const detail = await s.req('GET', `/api/ib/runs/${id}`)
+      expect(detail.body.cycle.seq).toBe(1)
+      expect(detail.body.books.shares).toBe(0)
+      expect(detail.body.plan.blocked).toBe('unsettled')
+      expect(s.f.ib.cycles).toHaveLength(1)
+
+      expect((await s.req('POST', `/api/ib/runs/${id}/corrections`, { kind: 'split', effectiveOn: '2026-12-08' })).status).toBe(201)
+      expect(s.f.ib.cycles).toHaveLength(2)
+      expect(s.f.ib.cycles[1]).toMatchObject({ seq: 2, startDate: '2026-12-09' })
+    })
+
+    test('a write the split would break is refused and cycle 2 stays', async () => {
+      // 9 bought, 3 after a 1-for-3 reverse split, 9 sold: the reopened cycle would be 6 shares short.
+      const { s, id, sell } = await closedRun(1, 3)
+      const before = snapshot(s)
+      const refused = { status: 422, body: { error: 'ib-negative-shares' } }
+      expect(await s.req('POST', `/api/ib/runs/${id}/corrections`, { kind: 'cash', effectiveOn: '2026-12-08', amountCents: -500 })).toEqual(refused)
+      expect(await s.req('POST', `/api/ib/runs/${id}/fills`, fill('buy', 1, '100', '2026-12-08'))).toEqual(refused)
+      expect(await s.req('PUT', `/api/ib/runs/${id}/fills/${sell}`, fill('sell', 8, '120', '2026-12-08'))).toEqual(refused)
+      expect(snapshot(s)).toEqual(before)
+      expect((await s.req('PUT', `/api/ib/runs/${id}/fills/${sell}`, fill('sell', 3, '120', '2026-12-08'))).status).toBe(204)
+      expect(s.f.ib.cycles).toHaveLength(1)
+    })
+  })
+
   test('a fill dated before the start of cycle 1 answers ib-before-start', async () => {
     const { s, id } = await endedRun()
     const before = snapshot(s)

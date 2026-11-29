@@ -15,7 +15,7 @@ export interface IbRunView {
   holdReason: 'split-suspected' | null; settings: IbSettings
 }
 export interface IbPlanView {
-  date: ISODate; provisional: boolean; blocked: 'paused' | 'no-close' | 'no-funds' | null
+  date: ISODate; provisional: boolean; blocked: 'paused' | 'no-close' | 'no-funds' | 'unsettled' | null
   kind: IbDayKind; mode: IbMode; reverseDay: number; reverseEnteredOn: ISODate | null; reverseReason: 't' | 'cash' | null; returned: boolean
   t: string; shares: number; avg: bigint | null; cashCents: number
   unitCents: number; buyAmountCents: number; starPrice: bigint | null; starPpm: number | null
@@ -57,8 +57,13 @@ const shapingOf = (r: IbRunRow): IbShaping => ({
   midBigPpm: r.midBigPpm, ladderCoverPpm: r.ladderCoverPpm, ladderMaxRows: r.ladderMaxRows,
 })
 
-/** `date` is the order day; it differs from the morning's date only when the cycle ended on an earlier morning. */
-export function planView(i: { run: IbRunRow; cycle: IbCycleRow; morning: IbMorning; storedRef: IbRefPriceRow | null; date?: ISODate }): IbPlanView {
+/**
+ * `date` is the order day; it differs from the morning's date only when the cycle ended on an earlier morning.
+ * `waiting` is `ensureCycle`'s: an ended cycle is then `unsettled` (a split of it is still assumed), not short of funds.
+ */
+export function planView(i: {
+  run: IbRunRow; cycle: IbCycleRow; morning: IbMorning; storedRef: IbRefPriceRow | null; date?: ISODate; waiting?: boolean
+}): IbPlanView {
   const { run, cycle, morning: m, storedRef } = i
   const lastClose = m.lastClose
   const base: IbPlanView = {
@@ -68,7 +73,7 @@ export function planView(i: { run: IbRunRow; cycle: IbCycleRow; morning: IbMorni
     starPpm: null, ref: null, lastClose, prevCloses: m.prevCloses, orders: [], warnings: m.warnings, explain: [],
   }
   if (run.status !== 'active' || m.kind === 'held') return { ...base, blocked: 'paused' }
-  if (m.kind === 'cycle-ended') return { ...base, blocked: 'no-funds' }
+  if (m.kind === 'cycle-ended') return { ...base, blocked: i.waiting ? 'unsettled' : 'no-funds' }
   if (lastClose === null) return { ...base, blocked: 'no-close' }
   const ref: IbRef = storedRef ? { price: storedRef.price, source: storedRef.source } : { price: lastClose, source: 'provisional-close' }
   const plan = ibPlan(m, { cycle: paramsOf(cycle), ref, shaping: shapingOf(run), costPpm: cycle.costPpm })
@@ -122,12 +127,15 @@ function splitHoldView(parts: IbParts): IbSplitHoldView | null {
   return { prevDate, prevClose, lastDate, lastClose, suggested: prevClose === null || lastClose === null ? null : splitBand(prevClose, lastClose) }
 }
 
-export function buildIbDetail(i: { parts: IbParts; cycle: IbCycleRow; morning: IbMorning; storedRef: IbRefPriceRow | null; now: NyNow }): IbRunDetail {
+export function buildIbDetail(i: {
+  parts: IbParts; cycle: IbCycleRow; morning: IbMorning; storedRef: IbRefPriceRow | null; now: NyNow; waiting?: boolean
+}): IbRunDetail {
   const { parts, cycle } = i
   const last = newestClose(parts)
   return {
     run: runView(parts.run), today: i.now.today, fillDate: fillDay(i.now), lastClose: last, cycle: cycleViewOf(parts, cycle), books: booksView(parts, cycle, i.morning.date),
-    plan: planView({ run: parts.run, cycle, morning: i.morning, storedRef: i.storedRef, date: orderDay(i.now) }), splitHold: splitHoldView(parts),
+    plan: planView({ run: parts.run, cycle, morning: i.morning, storedRef: i.storedRef, date: orderDay(i.now), waiting: i.waiting }),
+    splitHold: splitHoldView(parts),
   }
 }
 
