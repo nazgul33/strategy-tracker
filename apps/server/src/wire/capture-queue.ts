@@ -57,21 +57,25 @@ export function makeQueueHandlers(deps: QueueDeps): { onPhoto: BotDeps['onPhoto'
   }
 
   // Asks about the chat's oldest waiting screenshot unless a question is already open.
-  // Returns the id it asked about, or null. A question that cannot be sent stays un-asked.
+  // Returns the id of that oldest row, or null when there is none or it could not be read.
+  // A question that cannot be sent stays un-asked and is tried again on the next photo or press.
   function advance(chatId: string): Promise<number | null> {
     return serial(chatId, async () => {
+      let frontId: number | null = null;
       try {
         const front = await repo.front(chatId, cutoff());
-        if (!front || front.askedAt) return null;
+        if (!front) return null;
+        frontId = front.id;
+        if (front.askedAt) return frontId;
         const labels = { mr: t('capture-choice-mr', lang), vr: t('capture-choice-vr', lang), cancel: t('capture-choice-cancel', lang) };
         const extra: Record<string, unknown> = { reply_markup: buildChoiceKeyboard(String(front.id), labels) };
         if (front.messageId !== null) extra.reply_parameters = { message_id: front.messageId, allow_sending_without_reply: true };
         await deps.send(chatId, t('capture-choice-question', lang), extra);
         await repo.markAsked(front.id);
-        return front.id;
+        return frontId;
       } catch (e) {
         console.error('[capture] asking the strategy question failed:', brief(e));
-        return null;
+        return frontId;
       }
     });
   }
@@ -93,7 +97,9 @@ export function makeQueueHandlers(deps: QueueDeps): { onPhoto: BotDeps['onPhoto'
       await safeSend(chatId, t('capture-choice-park-failed', lang));
       return;
     }
-    if ((await advance(chatId)) !== id) await safeSend(chatId, t('capture-queued', lang));
+    // "Queued" is only true when an older row is still ahead of this photo.
+    const frontId = await advance(chatId);
+    if (frontId !== null && frontId !== id) await safeSend(chatId, t('capture-queued', lang));
   };
 
   // Routes the screenshot for one strategy. Taking in and replying fail separately and each failure is reported,
@@ -124,13 +130,15 @@ export function makeQueueHandlers(deps: QueueDeps): { onPhoto: BotDeps['onPhoto'
     const id = m ? parseId(m[1]!) : null;
     if (!m || id === null) return;
     const letter = m[2]!;
-    await sweep();
 
     // The parked chatId is deliberately not compared with the pressing chat: Telegram delivers a button press only
     // from the chat that holds the bot's message, and the bot's allowed-chat check has already run.
     let choice: Awaited<ReturnType<typeof repo.get>>;
     let claimed = false;
     try {
+      // Expired rows are deleted before the read, so "older than 24 hours" is decided by the database alone:
+      // a sweep that fails leaves nothing claimed.
+      await repo.deleteOlderThan(cutoff());
       choice = await repo.get(id);
       // Answered before it is carried out: of two presses only the one that moves the row from open gets past here.
       if (choice && letter !== 'b') claimed = await repo.answer(id, ANSWERS[letter]!);

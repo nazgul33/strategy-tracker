@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { buildChoiceKeyboard } from '@st/telegram';
 import { t } from '@st/telegram/i18n';
 import { vrCaptureMessage } from '../src/wire/vr-capture-message';
@@ -77,16 +77,22 @@ describe('the queue', () => {
     expect(a.sent.map((m) => m.text)).toEqual([t('capture-choice-expired', 'en'), t('capture-choice-cancelled', 'en'), QUESTION_EN]);
   });
 
-  test('a question that could not be sent stays un-asked and is sent when the next photo arrives', async () => {
+  test('a question that could not be sent stays un-asked, with no queued line, and is sent when the next photo arrives', async () => {
     const a = await asker();
     a.fail.next = 1;
-    await silenced(() => a.photo(10));
+    const err = spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      await a.photo(10);
+      expect(err).toHaveBeenCalledTimes(1);
+      expect(String(err.mock.calls[0]![0])).toContain('asking the strategy question failed');
+    } finally {
+      err.mockRestore();
+    }
+    expect(a.sent).toEqual([]);
     expect(a.choices).toHaveLength(1);
     expect(a.choices[0]!.askedAt).toBeNull();
-    // the question could not be sent, so the owner is told the photo is queued
-    expect(a.sent.map((m) => m.text)).toEqual([QUEUED_EN]);
-    a.sent.length = 0;
     await a.photo(11);
+    // the first photo is asked about now; the second really is behind it
     expect(a.sent.map((m) => m.text)).toEqual([QUESTION_EN, QUEUED_EN]);
     expect(keyboardOf(a.sent[0]!)).toEqual(buildChoiceKeyboard('1', LABELS_EN));
     expect(a.sent[0]!.extra).toMatchObject({ reply_parameters: { message_id: 10 } });

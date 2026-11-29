@@ -115,10 +115,22 @@ describe('the question read failing', () => {
     expect(a.sent).toEqual([]);
   });
 
-  test('a failing sweep is logged and the press still works', async () => {
+  test('a failing sweep on a press: the read-failed line, the row still unanswered with its image, nothing routed', async () => {
     const a = await asked();
     a.repos.captureChoiceRepo.deleteOlderThan = async () => { throw new Error('db down'); };
-    await silenced(() => a.press('cs:1:v'));
-    expect(a.vr.pending).toHaveLength(3);
+    const err = spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      await a.press('cs:1:v');
+      expect(err).toHaveBeenCalledTimes(1);
+      expect(String(err.mock.calls[0]![0])).toContain('reading the strategy question failed');
+    } finally {
+      err.mockRestore();
+    }
+    expect(a.sent).toEqual([{ chatId: '777', text: READ_FAILED, extra: undefined }]);
+    expect(a.choices[0]).toMatchObject({ answer: null, image: { base64: PNG_B64, mime: 'image/png' } });
+    expect(a.vision.calls).toBe(0);
+    expect(a.captures).toHaveLength(0);
+    expect(a.vr.pending).toHaveLength(0);
   });
+
 });
