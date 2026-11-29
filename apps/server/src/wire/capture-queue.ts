@@ -118,7 +118,7 @@ export function makeQueueHandlers(deps: QueueDeps): {
         }
       } catch (e) {
         console.error('[capture] reading the screenshot queue failed:', brief(e));
-        return { front, asked: false };
+        return { front: null, asked: false };
       }
       if (!front || front.askedAt) return { front, asked: false };
       try {
