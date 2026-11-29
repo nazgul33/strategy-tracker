@@ -3,11 +3,12 @@ import { resolve } from 'node:path'
 import { calendarCrossCheck } from '@st/calendar'
 import { createBot } from '@st/telegram'
 import { DEFAULT_MR_PARAMS } from '@st/strategies'
-import { fetchDailyBars, fetchLastClose, fetchPreMarketPrice } from '@st/market-data'
+import { fetchDailyBarsAndSplits, fetchLastClose, fetchPreMarketPrice } from '@st/market-data'
 import { applyMigrations, closeDb, getDb } from './db/client'
 import { getRepos } from './db/repos'
 import { createApp } from './http/app'
 import { makeCachedBarReader } from './market/bars'
+import { makeSplitRecorder } from './market/splits'
 import { runMorningPipeline, type DayDeps } from './pipeline/day'
 import { startJobs } from './pipeline/wire'
 import { runBootSweeps } from './wire/boot-sweeps'
@@ -72,9 +73,13 @@ async function main(): Promise<void> {
   // After the bot exists, so the line reaches Telegram; without a bot, send only logs.
   await handlers.reportExpired(swept.expiredChoices)
 
+  // one recorder for every price request: the close jobs and the bar cache
+  const recordSplits = makeSplitRecorder({ fetchBars: fetchDailyBarsAndSplits, repos, today: todayEt })
+
   const dayDeps: DayDeps = {
     today: todayEt,
     fetchLastClose,
+    recordSplits,
     crossCheck: calendarCrossCheck,
     send,
     allowedChatIds: tg?.allowedChatIds ?? [],
@@ -97,7 +102,7 @@ async function main(): Promise<void> {
     defaultSettings: { visionBaseUrl, visionModel, digestLang, defaultCostPpm: env.defaultCostPpm },
     triggerMorning: async () => JSON.stringify(await runMorningPipeline(dayDeps)),
     // one cache for the simulator and the price chart
-    fetchDailyBars: makeCachedBarReader({ upstream: fetchDailyBars, repos, today: todayEt }),
+    fetchDailyBars: makeCachedBarReader({ upstream: fetchDailyBarsAndSplits, recordSplits, repos, today: todayEt }),
     allowedChatIds: tg?.allowedChatIds ?? [],
     send,
     routeCapture: makeCaptureRouting(captureRouteDeps),

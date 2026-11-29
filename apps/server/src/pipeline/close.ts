@@ -1,13 +1,26 @@
 import { prevTradingDay, type ISODate } from '@st/calendar'
+import type { SplitEvent } from '@st/market-data'
 import { t } from '@st/telegram/i18n'
 import type { DayDeps } from './day'
 import { notifyDay } from './notify'
 
 export interface CheckedClose { close: bigint; closeDate: ISODate }
 
+// False while a split the answer reported is not recorded. Without a recorder the splits are not looked at.
+async function splitsRecorded(deps: DayDeps, ticker: string, splits: SplitEvent[]): Promise<boolean> {
+  if (!deps.recordSplits || splits.length === 0) return true
+  try {
+    if ((await deps.recordSplits(ticker, splits)).pending === 0) return true
+    console.error('reported split not recorded, the close counts as missing:', ticker)
+  } catch (e) {
+    console.error('split recorder failed, the close counts as missing:', ticker, String(e))
+  }
+  return false
+}
+
 /**
- * The last close of a ticker once it passed the freshness check and was stored, or null when it is missing or dated other
- * than `expected` (the previous trading day by default).
+ * The last close of a ticker once it passed the freshness check and was stored, or null when it is missing, dated other
+ * than `expected` (the previous trading day by default), or came with a split that could not be recorded.
  * Says nothing to the owner: the caller decides what a missing close means for its strategy.
  */
 export async function fetchClose(
@@ -19,14 +32,20 @@ export async function fetchClose(
   // fetch + sanity close
   let close: bigint
   let closeDate: ISODate
+  let splits: SplitEvent[]
   try {
     const res = await deps.fetchLastClose(ticker)
     close = res.close
     closeDate = res.date
+    splits = res.splits ?? []
   } catch (e) {
     console.error('last close fetch failed:', ticker, String(e))
     return null
   }
+
+  // A reported split is recorded, with its refresh of the stored prices, before this close is stored or used. While
+  // it cannot be, the close counts as missing: it is on a basis the stored prices are not on yet.
+  if (!(await splitsRecorded(deps, ticker, splits))) return null
   if (closeDate !== expected) return null
 
   // collect history once the close passed the sanity check above; a failed

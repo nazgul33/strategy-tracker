@@ -24,7 +24,7 @@ describeIf('cached bar reader on the real repos', () => {
       ranges.push([from, to])
       const out = week.filter((d) => d >= from && d <= to).map(mk)
       if (out.length === 0) throw new MarketDataError('no-data')
-      return out
+      return { bars: out, splits: [] }
     }
     const read = makeCachedBarReader({ upstream, repos, today: () => '2026-01-09' })
 

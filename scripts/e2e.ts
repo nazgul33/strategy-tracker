@@ -93,7 +93,7 @@ async function main(): Promise<void> {
       today: () => TODAY,
       defaultSettings: { visionBaseUrl: `http://127.0.0.1:${vision.port}/v1`, visionModel: 'e2e-vision', digestLang: 'en', defaultCostPpm: 700 },
       triggerMorning: async () => 'sent',
-      fetchDailyBars: makeCachedBarReader({ upstream: barSource.upstream, repos, today: () => TODAY }),
+      fetchDailyBars: makeCachedBarReader({ upstream: async (t, from, to) => ({ bars: await barSource.upstream(t, from, to), splits: [] }), repos, today: () => TODAY }),
       allowedChatIds: ['chat-1'],
       send: async (chatId: string, text: string) => { httpSends.push({ chat: chatId, text }) },
       routeCapture: makeCaptureRouting({ repos, vision: { baseUrl: `http://127.0.0.1:${vision.port}/v1`, baseUrlSource: 'env', model: 'e2e-vision', modelSource: 'env' }, getVisionApiKey: async () => ({ key: 'e2e-key', source: 'env' as const }), today: () => TODAY }),
