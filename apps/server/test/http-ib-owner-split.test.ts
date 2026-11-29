@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'bun:test'
+import { describe, it, expect, spyOn } from 'bun:test'
 import { enterIbSplit } from '../src/domain/ib/owner-split'
 import { makeSplitRecorder } from '../src/market/splits'
 import { ibSetup, newIbRun, seedClose, seedIbFill, startCycleOn, type IbSetup } from './ib-http-fixture'
@@ -18,8 +18,13 @@ const take = (s: IbSetup, id: number, corrId: number) => s.req('DELETE', `/api/i
 const list = async (s: IbSetup, id: number) => (await s.req('GET', `/api/ib/runs/${id}/corrections`)).body
 const detail = async (s: IbSetup, id: number) => (await s.req('GET', `/api/ib/runs/${id}`)).body
 const books = async (s: IbSetup, id: number) => (await detail(s, id)).books
-const sell = (s: IbSetup, id: number, shares: number) =>
-  s.req('POST', `/api/ib/runs/${id}/fills`, { side: 'sell', shares, price: '60', fee: '0', filledOn: '2026-12-09' })
+const fill = (s: IbSetup, id: number, side: 'buy' | 'sell', shares: number, filledOn = '2026-12-09') =>
+  s.req('POST', `/api/ib/runs/${id}/fills`, { side, shares, price: '60', fee: '0', filledOn })
+const sell = (s: IbSetup, id: number, shares: number) => fill(s, id, 'sell', shares)
+/** `enterIbSplit` itself, for what a route cannot show: the error that is thrown on. */
+const direct = async (s: IbSetup, id: number) =>
+  enterIbSplit((await s.f.repos.ibRunRepo.get(id))!, THREE_FOR_TWO, { repos: s.f.repos, now: { today: DAY, time: '10:00' } })
+const statusOf = (s: IbSetup, id: number) => s.f.ib.runs.find((r) => r.id === id)
 
 /** A run on TQQQ whose cycle started 2026-12-01, with `shares` bought at 90.0000 on 2026-12-02. */
 async function addRun(s: IbSetup, shares: number, name = 'ib') {
@@ -33,6 +38,11 @@ async function addRun(s: IbSetup, shares: number, name = 'ib') {
 async function position(shares = 10) {
   const s = await ibSetup(TUE_AM)
   return { s, id: await addRun(s, shares) }
+}
+
+async function hold(s: IbSetup, id: number) {
+  await s.f.repos.ibRunRepo.updateStatus(id, 'paused', 'split-suspected')
+  await s.f.repos.ibHoldRepo.insert({ runId: id, fromDate: DAY, toDate: null, reason: 'split-suspected' })
 }
 
 /** The run's answer to the split it entered is taken back, so the split is only assumed. */
@@ -87,10 +97,9 @@ describe('IB split entered by hand', () => {
 
   it('releases a split hold', async () => {
     const { s, id } = await position()
-    await s.f.repos.ibRunRepo.updateStatus(id, 'paused', 'split-suspected')
-    await s.f.repos.ibHoldRepo.insert({ runId: id, fromDate: DAY, toDate: null, reason: 'split-suspected' })
+    await hold(s, id)
     expect((await enter(s, id, THREE_FOR_TWO)).status).toBe(201)
-    expect(s.f.ib.runs.find((r) => r.id === id)).toMatchObject({ status: 'active', holdReason: null })
+    expect(statusOf(s, id)).toMatchObject({ status: 'active', holdReason: null })
     expect(s.f.ib.holds).toMatchObject([{ fromDate: DAY, toDate: DAY, reason: 'split-suspected' }])
   })
 
@@ -146,7 +155,7 @@ describe('IB split entered by hand', () => {
     expect((await sell(s, id, 8)).status).toBe(201)
     expect(await enter(s, id, { effectiveOn: DAY, ratioNum: 1, ratioDen: 2 })).toEqual(refused('ib-negative-shares'))
     // 10 shares become 8, the sell of 8 ends the cycle on the morning of 2026-12-10, and a fill is dated that day
-    expect((await s.req('POST', `/api/ib/runs/${id}/fills`, { side: 'buy', shares: 1, price: '60', fee: '0', filledOn: '2026-12-10' })).status).toBe(201)
+    expect((await fill(s, id, 'buy', 1, '2026-12-10')).status).toBe(201)
     expect(await enter(s, id, { effectiveOn: DAY, ratioNum: 4, ratioDen: 5 })).toEqual(refused('ib-fill-after-cycle-end'))
     expect(s.f.priceSplits).toEqual([])
     expect(s.f.ib.corrections).toHaveLength(0)
@@ -157,20 +166,62 @@ describe('IB split entered by hand', () => {
 
   it('removes the record again when the correction cannot be stored', async () => {
     const { s, id } = await position()
-    const run = (await s.f.repos.ibRunRepo.get(id))!
-    const deps = { repos: s.f.repos, now: { today: DAY, time: '10:00' } }
     const insert = s.f.repos.ibCorrectionRepo.insert
     s.f.repos.ibCorrectionRepo.insert = async () => { throw new Error('db down') }
-    await expect(enterIbSplit(run, THREE_FOR_TWO, deps)).rejects.toThrow('db down')
+    await expect(direct(s, id)).rejects.toThrow('db down')
     expect(s.f.priceSplits).toEqual([])
     s.f.repos.ibCorrectionRepo.insert = insert
     // another writer recorded a split for the day after this one was read
     const recordOwner = s.f.repos.priceSplitRepo.recordOwner
     s.f.repos.priceSplitRepo.recordOwner = async () => false
-    await expect(enterIbSplit(run, THREE_FOR_TWO, deps)).rejects.toMatchObject({ name: 'DomainError', kind: 'ib-split-recorded' })
+    await expect(direct(s, id)).rejects.toMatchObject({ name: 'DomainError', kind: 'ib-split-recorded' })
     expect(s.f.ib.corrections).toHaveLength(0)
     s.f.repos.priceSplitRepo.recordOwner = recordOwner
-    expect(await enterIbSplit(run, THREE_FOR_TWO, deps)).toBe(s.f.ib.corrections[0]!.id)
+    expect(await direct(s, id)).toBe(s.f.ib.corrections[0]!.id)
+  })
+
+  it('throws the insert\'s error when the record cannot be removed either', async () => {
+    const { s, id } = await position()
+    s.f.repos.ibCorrectionRepo.insert = async () => { throw new Error('db down') }
+    s.f.repos.priceSplitRepo.removeOwner = async () => { throw new Error('still down') }
+    const logged = spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      await expect(direct(s, id)).rejects.toThrow('db down')
+      expect(logged.mock.calls.map((c) => c.join(' '))).toEqual([expect.stringContaining('still down')])
+    } finally { logged.mockRestore() }
+    expect(s.f.priceSplits).toHaveLength(1)
+  })
+
+  it('on a day the run fixed by hand, records the split and keeps the manual correction as the answer', async () => {
+    const { s, id } = await position()
+    const manual = (await correct(s, id, { kind: 'manual', effectiveOn: DAY, shares: 21, avgPrice: '48.00' })).body.id
+    await hold(s, id)
+    expect(await enter(s, id, { effectiveOn: DAY, ratioNum: 2, ratioDen: 1 })).toEqual({ status: 201, body: { id: manual } })
+    expect(s.f.priceSplits).toMatchObject([{ ticker: 'TQQQ', effectiveOn: DAY, numerator: 2, denominator: 1, source: 'owner' }])
+    expect(s.f.ib.corrections).toHaveLength(1)
+    expect(await list(s, id)).toMatchObject([{ id: manual, kind: 'manual', effectiveOn: DAY, shares: 21, answersSplit: true }])
+    expect(await books(s, id)).toMatchObject({ shares: 21, avg: '480000' })
+    expect(statusOf(s, id)).toMatchObject({ status: 'active', holdReason: null })
+    expect(s.f.ib.holds).toMatchObject([{ toDate: DAY }])
+  })
+
+  it('on a day the run answered no split, records the split and keeps it denied', async () => {
+    const { s, id } = await position()
+    const other = await addRun(s, 10, 'other')
+    await seedClose(s, 'TQQQ', '2026-12-04', 900_000n)
+    await seedClose(s, 'TQQQ', '2026-12-07', 450_000n)
+    await hold(s, id)
+    const none = (await correct(s, id, { kind: 'none' })).body.id
+    expect(s.f.ib.corrections).toMatchObject([{ id: none, kind: 'none', effectiveOn: '2026-12-07' }])
+    const before = await detail(s, id)
+    expect(before).toMatchObject({ books: { shares: 10, avg: '900000' }, plan: { lastClose: '450000', prevCloses: ['900000', '450000'] } })
+    expect(await enter(s, id, { effectiveOn: '2026-12-07', ratioNum: 2, ratioDen: 1 })).toEqual({ status: 201, body: { id: none } })
+    expect(s.f.priceSplits).toMatchObject([{ effectiveOn: '2026-12-07', numerator: 2, denominator: 1, source: 'owner' }])
+    expect(s.f.ib.corrections).toHaveLength(1)
+    expect(await detail(s, id)).toEqual(before)
+    expect(await list(s, id)).toMatchObject([{ id: none, kind: 'none', answersSplit: true }])
+    // the run that has not answered assumes it and reads the close before it divided
+    expect(await detail(s, other)).toMatchObject({ books: { shares: 20, avg: '450000' }, plan: { prevCloses: ['450000', '450000'] } })
   })
 
   it('another IB run on the ticker assumes the owner\'s split', async () => {
@@ -250,6 +301,22 @@ describe('IB split entered by hand', () => {
     await s.req('DELETE', `/api/ib/runs/${id}/fills/${s.f.ib.fills.at(-1)!.id}`)
     expect(await remove(s, id, DAY)).toEqual(gone)
     expect((await books(s, id)).shares).toBe(10)
+  })
+
+  it('refuses to remove a split when the removal would end this run\'s cycle before a later fill', async () => {
+    for (const seller of ['this run', 'another run']) {
+      const { s, id } = await position()
+      const other = await addRun(s, 10, 'other')
+      await enteredAndTakenBack(s, id)
+      s.setNow(THU_AM)
+      // without the split the sell of 10 empties the position, so the cycle ends on the morning of 2026-12-10, where a buy is dated
+      const run = seller === 'this run' ? id : other
+      expect((await sell(s, run, 10)).status).toBe(201)
+      expect((await fill(s, run, 'buy', 1, '2026-12-10')).status).toBe(201)
+      expect([seller, await remove(s, id, DAY)]).toEqual([seller, refused('ib-split-in-use')])
+      expect(s.f.priceSplits).toHaveLength(1)
+      expect((await books(s, run)).shares).toBe(6)
+    }
   })
 
   it('the provider reporting it later replaces it', async () => {
