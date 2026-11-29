@@ -171,6 +171,14 @@ describe('App menu', () => {
     expect(current(TOP)).toEqual(['Dashboard']);
   });
 
+  it('#/vr/pending opens the VR pending page with VR and Pending highlighted', async () => {
+    await open('#/vr/pending');
+    expect(document.querySelector('h1')?.textContent).toBe('Pending');
+    expect(document.body.textContent).not.toContain('Page not found');
+    expect(current(TOP)).toEqual(['VR']);
+    expect(current(SUB)).toEqual(['Pending']);
+  });
+
   it('the MR runs list is titled MR runs', async () => {
     await open('#/mr');
     expect(document.querySelector('h1')?.textContent).toBe('MR runs');

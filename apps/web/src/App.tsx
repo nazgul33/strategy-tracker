@@ -16,6 +16,7 @@ import { RunsListPage } from './pages/RunsList';
 import { RunDetailPage } from './pages/RunDetail';
 import { VrRunsPage } from './pages/VrRuns';
 import { VrRunPage } from './pages/VrRun';
+import { VrPendingPage } from './pages/VrPending';
 import { IbRunsPage } from './pages/IbRuns';
 import { IbRunPage } from './pages/IbRun';
 import { PendingPage } from './pages/Pending';
@@ -78,9 +79,8 @@ function pageFor(route: Route): Placed {
       };
     case 'settings':
       return { node: <SettingsPage />, nav: 'settings' };
-    // vrPending gets its own page in a later task.
     case 'vrPending':
-      return { node: <NotFound />, nav: 'vr', section: 'pending' };
+      return { node: <VrPendingPage />, nav: 'vr', section: 'pending' };
     default:
       return { node: <NotFound />, nav: 'dashboard' };
   }

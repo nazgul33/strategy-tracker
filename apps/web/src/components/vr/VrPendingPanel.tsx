@@ -20,7 +20,7 @@ const NUM = 'text-right tabular-nums';
 // One action at a time; 'list' is the re-read that follows an edit.
 type Busy = number | 'all' | 'list' | null;
 
-export function VrPendingPanel({ runId, costPpm, onChanged }: VrPanelProps) {
+export function VrPendingPanel({ runId, costPpm, onChanged }: Pick<VrPanelProps, 'runId' | 'costPpm' | 'onChanged'>) {
   const t = useT();
   const { data, error, loading, reload } = useAsync(() => vrApi.listPending(runId), [runId]);
   const [editing, setEditing] = useState<VrPendingDto | null>(null);
