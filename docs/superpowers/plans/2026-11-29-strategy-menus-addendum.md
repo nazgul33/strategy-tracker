@@ -25,15 +25,15 @@
 
 ## Review Focus
 
-1. **A stored limit that is not usable** (empty, `abc`, `0`, `3`, `9999`, `12.5`). Expected: the default of 60 seconds is used; the Settings page shows 60; nothing throws. Pinned in Task A.
-2. **The limit changed while the server runs.** Expected: the next capture, on the web and on the bot, uses the new value with no restart. Pinned in Task A.
-3. **A read that runs out of time on the bot with photos queued behind it.** Expected: the time-out line, and the next queued photo is still asked about. Pinned in Task A.
-4. **An image sent as a file while a question is open.** Expected: the blocking reply, not the "send it as a photo" line. Pinned in Task B.
-5. **An old or mistyped address followed while the app is open, then Back.** Expected: the Dashboard, `#/dashboard` in the address bar, and Back returns to the page before, with no bounce. Pinned in Task B.
+1. **A stored limit that is not usable** (empty, `abc`, `0`, `3`, `9999`, `12.5`). Expected: the default of 60 seconds is used; the Settings page shows 60; nothing throws. Pinned in Task 1.
+2. **The limit changed while the server runs.** Expected: the next capture, on the web and on the bot, uses the new value with no restart. Pinned in Task 1.
+3. **A read that runs out of time on the bot with photos queued behind it.** Expected: the time-out line, and the next queued photo is still asked about. Pinned in Task 1.
+4. **An image sent as a file while a question is open.** Expected: the blocking reply, not the "send it as a photo" line. Pinned in Task 2.
+5. **An old or mistyped address followed while the app is open, then Back.** Expected: the Dashboard, `#/dashboard` in the address bar, and Back returns to the page before, with no bounce. Pinned in Task 2.
 
 ---
 
-### Task A: One time limit for every vision read
+### Task 1: One time limit for every vision read
 
 **Files:**
 - Modify: `apps/server/src/wire/capture-route.ts`, `apps/server/src/wire/deps.ts`, `apps/server/src/wire/capture-bad-extract-message.ts`, `apps/server/src/http/routes/captures.ts`, `apps/server/src/http/routes/settings.ts`, `apps/server/src/main.ts`, `packages/telegram/src/i18n.ts`, `apps/web/src/api.types.ts`, `apps/web/src/api.ts`, `apps/web/src/pages/Settings.tsx`, `apps/web/src/i18n/{en,ko}.json`
@@ -114,14 +114,14 @@ test('saveSettings sends visionTimeoutSec when given', ...)
 - [ ] **Step 8: Run** — `bun run typecheck && bun test`, then `TEST_DATABASE_URL=mysql://root:test@127.0.0.1:3307/st_test_menus bun test` and `TEST_DATABASE_URL=mysql://root:test@127.0.0.1:3307/st_test_menus bun scripts/e2e.ts` → all clean.
 - [ ] **Step 9: Commit** — `feat: one configurable time limit for every vision read, on the web and on Telegram`
 
-### Task B: Files, addresses, and the docs
+### Task 2: Files, addresses, and the docs
 
 **Files:**
 - Modify: `packages/telegram/src/bot.ts`, `packages/telegram/src/i18n.ts`, `apps/web/src/routes.ts`, `apps/web/src/components/hooks.tsx`, `apps/web/src/App.tsx`, `apps/web/src/i18n/{en,ko}.json`, `README.md`, `AGENTS.md`, `docs/superpowers/followups/2026-11-29-strategy-menus-followups.md`
 - Test: `packages/telegram/test/bot-blocking.test.ts` (or a new `bot-document.test.ts`), `apps/web/src/routes.test.ts`, `apps/web/src/App.test.tsx`, `apps/web/src/AppMenu.test.tsx`, `apps/web/src/AppVr.test.tsx`, `apps/web/src/AppIb.test.tsx`
 
 **Interfaces:**
-- Consumes: Task A's setting and copy, for the docs only.
+- Consumes: Task 1's setting and copy, for the docs only.
 - Produces:
   - Telegram catalog `photo-as-file`: "Send the screenshot as a photo, not as a file."
   - `apps/web/src/routes.ts`: `redirectFor` is deleted. `parseHash` is unchanged in what it accepts and still answers `{ page: 'notFound', hash }` for everything else.
