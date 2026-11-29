@@ -182,9 +182,10 @@ Buying takes no screenshots, so it has no button.
   time you write to the bot.
 - Any parked photo holds the next cycle step of every active Value Rebalancing run, because it may
   carry fills for any of them.
-- A photo the bot cannot download from Telegram, save, or take in is answered with a line saying so
-  and asking for it again; a take-in that worked but whose reply could not be sent says to check
-  the pending fills in the web app.
+- A photo the bot cannot download from Telegram, or cannot take in, is answered with a line asking
+  for it again; one it cannot save is answered with a line saying to send it from the web app
+  instead; a take-in that worked but whose reply could not be sent says to check the pending fills
+  in the web app.
 
 ## Screenshot upload (web)
 
