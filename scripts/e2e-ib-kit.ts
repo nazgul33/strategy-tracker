@@ -1,20 +1,23 @@
 /**
- * Shared plumbing of the Infinite Buying e2e step (e2e-ib.ts, e2e-ib-end.ts): the script's own clock, its close and pre-market tables,
- * a ledger of every fill and correction it books, and the expected numbers computed from that ledger with the engine's exported functions.
+ * Shared plumbing of the Infinite Buying e2e step (e2e-ib.ts, e2e-ib-end.ts, e2e-ib-splits.ts): the script's own clock, a fake price provider
+ * (the closes as traded, the pre-market prices and the splits it reports), a ledger of every fill and correction the step books, and the
+ * expected numbers computed from that ledger with the engine's exported functions.
  * The clock is New York time in December (EST, UTC-5); the days are the trading days from Monday 2026-12-07.
  */
 import { nextTradingDay, prevTradingDay, type ISODate } from '../packages/calendar/src/index'
-import { ceilDiv, floorCents, formatUsd, parseUsd } from '../packages/core/src/money'
+import { ceilDiv, floorCents, formatUsd, parseUsd, roundDiv } from '../packages/core/src/money'
+import type { OHLCBar, SplitEvent } from '../packages/market-data/src/yahoo'
 import { formatT, ibBooks, ibT, starPrice, type IbCorrection, type IbCycleParams, type IbFill } from '../packages/strategies/src/infinite-buying'
 import { evalCents } from '../packages/strategies/src/value-rebalancing'
 import { t } from '../packages/telegram/src/i18n'
 import type { HttpDeps } from '../apps/server/src/http/app'
+import { makeSplitRecorder } from '../apps/server/src/market/splits'
 import type { DayDeps } from '../apps/server/src/pipeline/day'
 import { runIbMorning } from '../apps/server/src/pipeline/ib-day'
+import { makeSplitNotice } from '../apps/server/src/wire/split-notice'
 import { jsonOf, type E2eCtx } from './e2e-ctx'
 
-export type CloseStore = { upsertMany(rows: { ticker: string; tradeDate: string; close: bigint }[]): Promise<number> }
-
+export const NAME = 'E2E IB'
 export const TICKER = 'IBTQ'
 export const POOL_CENTS = 200_000
 export const SPLITS = 20
@@ -23,13 +26,14 @@ export const VOLATILITY_PPM = 150_000
 export const UNIT = 1_000_000n
 
 const days: ISODate[] = ['2026-12-07']
-while (days.length < 11) days.push(nextTradingDay(days.at(-1)!))
+while (days.length < 15) days.push(nextTradingDay(days.at(-1)!))
 export const D = (n: number): ISODate => days[n - 1]!
 
 export const usd = parseUsd
 export const px = (p: bigint): string => '$' + formatUsd(p)
 export const cycle1: IbCycleParams = { startDate: D(1), poolCents: POOL_CENTS, surplusCents: 0, splits: SPLITS, volatilityPpm: VOLATILITY_PPM }
 export const joined = (texts: readonly string[]): string => texts.join('\n')
+export const head = (date: string, cycle: number): string => t('ib-orders-head', 'en', { name: NAME, ticker: TICKER, date, cycle })
 
 /** An order line as the Telegram text writes it, built from the catalog. */
 export function row(side: 'buy' | 'sell', type: 'loc' | 'moc' | 'limit', kind: string, shares: bigint | number, price: bigint | null): string {
@@ -37,25 +41,49 @@ export function row(side: 'buy' | 'sell', type: 'loc' | 'moc' | 'limit', kind: s
   return price === null ? t('ib-order-line-market', 'en', params) : t('ib-order-line', 'en', { ...params, price: px(price) })
 }
 
-export function makeIbKit(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, closes: CloseStore, sent: readonly { text: string }[]) {
-  // What the fake market answers: the close of each date and the pre-market price of each morning (a morning without one falls back to the last close).
+export function makeIbKit(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, sent: readonly { text: string }[]) {
+  const { repos } = http
+  // The fake provider. CLOSE is every close as it traded and PRE the pre-market price of a morning (a morning without one falls back to the
+  // last close). STOCK_SPLITS are the splits the provider knows, by the day the new share count holds from: from that morning on it reports
+  // the split and answers every earlier close divided by the ratio, as a provider's adjusted history does.
   const CLOSE: Record<string, string> = {
     [prevTradingDay(D(1))]: '10.00', [D(1)]: '10.00', [D(2)]: '9.90', [D(3)]: '9.50', [D(4)]: '8.40', [D(5)]: '9.60',
-    [D(6)]: '9.10', [D(7)]: '9.00', [D(8)]: '4.50', [D(9)]: '5.00',
+    [D(6)]: '9.10', [D(7)]: '9.00', [D(8)]: '4.50', [D(9)]: '5.00', [D(10)]: '5.40', [D(11)]: '3.60', [D(12)]: '3.70', [D(13)]: '1.85',
   }
-  const PRE: Record<string, string> = { [D(1)]: '10.20', [D(2)]: '9.95', [D(3)]: '9.60', [D(4)]: '9.00', [D(5)]: '9.40', [D(7)]: '9.05', [D(9)]: '4.55', [D(10)]: '5.10' }
+  const PRE: Record<string, string> = {
+    [D(1)]: '10.20', [D(2)]: '9.95', [D(3)]: '9.60', [D(4)]: '9.00', [D(5)]: '9.40', [D(7)]: '9.05', [D(9)]: '4.55', [D(10)]: '5.10', [D(14)]: '1.90',
+  }
+  const STOCK_SPLITS: Record<string, { numerator: number; denominator: number }> = { [D(8)]: { numerator: 2, denominator: 1 } }
+
+  const reported = (day: ISODate): SplitEvent[] => Object.entries(STOCK_SPLITS).filter(([on]) => on <= day).map(([date, ratio]) => ({ date, ...ratio }))
+  /** The close of `date` as the provider answers it on the morning of `day`. */
+  const provided = (date: ISODate, day: ISODate): bigint =>
+    reported(day).reduce((close, s) => (date < s.date ? roundDiv(close * BigInt(s.denominator), BigInt(s.numerator)) : close), usd(CLOSE[date]!))
+  const bar = (date: ISODate, close: bigint): OHLCBar => ({ date, open: close, high: close, low: close, close })
+  // Every message of the job that went out with something attached (the buttons under an orders message).
+  const extras: { text: string; extra: Record<string, unknown> }[] = []
 
   const deps = (day: ISODate): DayDeps => ({
     ...dayDeps,
     today: () => day,
+    send: async (chat, text, extra) => {
+      if (extra !== undefined) extras.push({ text, extra })
+      await dayDeps.send(chat, text)
+    },
     fetchLastClose: async () => {
       const date = prevTradingDay(day)
-      const close = CLOSE[date]
-      if (close === undefined) throw new Error(`no close for ${date}`)
-      return { date, close: usd(close) }
+      if (CLOSE[date] === undefined) throw new Error(`no close for ${date}`)
+      return { date, close: provided(date, day), splits: reported(day) }
     },
     fetchPreMarketPrice: async (_ticker, date) => (PRE[date] === undefined ? null : usd(PRE[date]!)),
-    persistClose: async (ticker, tradeDate, close) => { await closes.upsertMany([{ ticker, tradeDate, close }]) },
+    persistClose: async (ticker, tradeDate, close) => { await repos.priceHistoryRepo.upsertMany([{ ticker, tradeDate, close }]) },
+    // The real recorder over the scratch database, wired as main.ts wires it: a recorded split is announced to the owner.
+    recordSplits: makeSplitRecorder({
+      fetchBars: async (_ticker, from, to) => ({ bars: Object.keys(CLOSE).filter((d) => from <= d && d <= to).sort().map((d) => bar(d, provided(d, day))), splits: reported(day) }),
+      repos,
+      today: () => day,
+      onRecorded: makeSplitNotice({ repos, allowedChatIds: dayDeps.allowedChatIds, send: dayDeps.send, lang: 'en' }),
+    }),
   })
 
   const realNow = http.now
@@ -64,7 +92,8 @@ export function makeIbKit(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, closes: C
   const httpSent: string[] = []
   const get = async (path: string) => jsonOf(await c.req('GET', path, undefined, c.token))
   const send = (method: string, path: string, body?: unknown) => Promise.resolve(c.req(method, path, body, c.token))
-  const ledger = { fills: [] as IbFill[], second: [] as IbFill[], corrections: [] as IbCorrection[] }
+  // What the step booked: the fills and corrections of cycle 1, then those of cycle 2.
+  const ledger = { fills: [] as IbFill[], corrections: [] as IbCorrection[], second: [] as IbFill[], secondCorrections: [] as IbCorrection[] }
   const state = { id: 0 }
   let fillSeq = 0
 
@@ -76,9 +105,15 @@ export function makeIbKit(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, closes: C
   }
 
   return {
-    c, state, httpSent, ledger, get, send, at,
+    c, state, httpSent, ledger, get, send, at, repos, extras,
     CLOSE, PRE,
+    /** The close of `day` as it traded. */
     close: (day: ISODate): bigint => usd(CLOSE[day]!),
+    /** The script's clock, for a caller outside the HTTP app (the Telegram button's handler). */
+    today: () => http.today(),
+    now: () => http.now!(),
+    /** Every stored close of the ticker, by date. */
+    stored: async (): Promise<Map<string, bigint>> => new Map((await repos.priceHistoryRepo.listForTicker(TICKER)).map((r) => [r.tradeDate, r.close])),
     install: () => { http.send = async (chat, text) => { httpSent.push(text); await realSend(chat, text) } },
     restore: () => { http.now = realNow; http.today = realToday; http.send = realSend },
     clock: (day: ISODate, hhmm: string) => {

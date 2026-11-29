@@ -1,71 +1,34 @@
 /**
- * The second half of the Infinite Buying e2e step (see e2e-ib.ts): a split hold answered by a correction, a resend, the end of the cycle and
- * the next one, the dashboard, a pause, an oversell and the close of the run.
- *   Day 9 (the closes of days 7 and 8 are 9.00 and 4.50) is held for a split at 04:30; a 2:1 split entered by hand for day 8 answers it, the 05:00 pass of the job
- *   sends the day's orders, a resend writes a `resend` row. All shares are sold on day 9; day 10 opens cycle 2 with the pool capped at 2000.00.
+ * The second half of the Infinite Buying e2e step (see e2e-ib.ts): the days from day 7 on. The split steps themselves live in e2e-ib-splits.ts.
+ *   Day 8: the provider reports a 2-for-1 split, which the run assumes and the owner answers. Day 9: the orders on the split books, a resend, and all
+ *   shares sold. Day 10 opens cycle 2 with the pool capped at 2000.00: the dashboard, a refused oversell, and cycle 1 as a record.
+ *   Days 11 to 14: a split entered by hand and a split hold (two more closes halve). Then the run is paused, and closed on day 15.
  */
 import { roundDiv } from '../packages/core/src/money'
-import { ibBooks, splitBand, type IbCycleParams } from '../packages/strategies/src/infinite-buying'
-import { t } from '../packages/telegram/src/i18n'
+import { ibBooks, type IbCycleParams } from '../packages/strategies/src/infinite-buying'
 import { jsonOf } from './e2e-ctx'
-import { D, POOL_CENTS, SPLITS, TICKER, VOLATILITY_PPM, px, row, usd, type IbKit } from './e2e-ib-kit'
-
-const NAME = 'E2E IB'
-const head = (date: string, cycle: number): string => t('ib-orders-head', 'en', { name: NAME, ticker: TICKER, date, cycle })
+import { D, POOL_CENTS, SPLITS, VOLATILITY_PPM, head, px, row, usd, type IbKit } from './e2e-ib-kit'
+import { checkCycleOneClosed, checkProviderSplit, checkSplitByHand, checkSplitHolds, ordinaryMorning } from './e2e-ib-splits'
 
 export async function checkIbEnd(k: IbKit): Promise<void> {
   const { c } = k
   const id = k.state.id
   const runs = `/ib/runs/${id}`
 
-  // ---- days 7 and 8: ordinary mornings ---------------------------------------
-  for (const day of [D(7), D(8)]) {
-    k.clock(day, '04:30')
-    const before = k.texts().length
-    const counts: any = await k.job(day)
-    c.ok(counts.sent === 1 && k.texts().length === before + 1 && k.texts().at(-1)!.includes(head(day, 1)), `the job sent the orders of ${day}`)
-  }
+  // ---- day 7: an ordinary morning; day 8: the provider's split ---------------------
+  await ordinaryMorning(k, D(7), 1)
+  await checkProviderSplit(k)
 
-  // ---- 9. day 9: the close halved -> a split hold -------------------------------
-  const closeBefore = k.close(D(7))
-  const closeLast = k.close(D(8))
-  const band = splitBand(closeBefore, closeLast)
-  c.ok(band?.ratioNum === 2 && band.ratioDen === 1, `the engine reads ${px(closeBefore)} -> ${px(closeLast)} as a 2:1 split`)
+  // ---- 9. day 9: the orders on the split books, and a resend ----------------------
   k.clock(D(9), '04:30')
   const sentBefore = k.texts().length
-  const held: any = await k.job(D(9))
-  const splitMsgs = k.texts().slice(sentBefore)
-  c.ok(held.paused === 1 && held.sent === 0 && splitMsgs.length === 1, `the job paused the run for a split and sent one message: ${JSON.stringify(held)}`)
-  c.ok(!splitMsgs[0]!.includes(head(D(9), 1)) && splitMsgs[0]!.includes(t('ib-split-head', 'en', { name: NAME, ticker: TICKER }))
-    && splitMsgs[0]!.includes(t('ib-split-closes', 'en', { prevDate: D(7), prevClose: px(closeBefore), lastDate: D(8), lastClose: px(closeLast) })), 'the message is the split message, not an orders message')
-  const d9 = await k.detail()
-  c.ok(d9.run.status === 'paused' && d9.run.holdReason === 'split-suspected' && d9.plan.blocked === 'paused' && d9.plan.orders.length === 0, 'the run is paused with holdReason split-suspected and the plan has no orders')
-  c.ok(d9.splitHold.prevDate === D(7) && d9.splitHold.lastDate === D(8) && d9.splitHold.suggested.ratioNum === 2 && d9.splitHold.suggested.ratioDen === 1, 'the detail suggests the 2:1 split from the two closes')
-  const log9 = (await k.log()).filter((e) => e.tradeDate === D(9))
-  c.ok(log9.length === 1 && log9[0].kind === 'paused', 'day 9 has one log row, of kind paused, and no morning row')
-  const resume = await k.send('PATCH', runs, { status: 'active' })
-  c.ok(resume.status === 409 && (await jsonOf(resume)).error === 'ib-split-hold', 'PATCH status active while held for a split -> 409 ib-split-hold')
-
-  const preSplit = k.at()
-  const answered = await k.send('POST', `${runs}/splits`, { effectiveOn: D(8), ratioNum: 2, ratioDen: 1 })
-  c.ok(answered.status === 201, `POST /splits 2:1 effective ${D(8)} -> 201: the owner's split is recorded and answered`)
-  k.ledger.corrections.push({ id: 1, kind: 'split', effectiveOn: D(8), ratioNum: 2, ratioDen: 1 })
+  const day9: any = await k.job(D(9))
+  const msgs9 = k.texts().slice(sentBefore)
   const post = k.at(D(9))
-  const answeredDetail = await k.detail()
-  const sells = answeredDetail.plan.orders.filter((o: any) => o.side === 'sell').reduce((n: number, o: any) => n + o.shares, 0)
-  c.ok(answeredDetail.run.status === 'active' && answeredDetail.run.holdReason === null && answeredDetail.plan.blocked === null && answeredDetail.plan.orders.length > 0, 'the correction resumes the run: active, no hold, the plan has orders')
-  c.ok(post.b.shares === preSplit.b.shares * 2 && answeredDetail.books.shares === post.b.shares && sells === post.b.shares && answeredDetail.plan.avg === post.b.avg.toString() && answeredDetail.plan.t === preSplit.text,
-    `the orders are for the doubled position: ${preSplit.b.shares} -> ${post.b.shares} sh (sells add up to ${sells}), average ${px(preSplit.b.avg)} -> ${px(post.b.avg)}, T unchanged at ${post.text}`)
-  c.ok(answeredDetail.plan.provisional === true, 'until the job stores the day\'s reference price the plan is provisional')
-
-  k.clock(D(9), '05:00')
-  const retryBefore = k.texts().length
-  const retry: any = await k.job(D(9))
-  const retried = k.texts().slice(retryBefore)
-  c.ok(retry.sent === 1 && retried.length === 1 && retried[0]!.includes(head(D(9), 1)) && retried[0]!.includes(t('ib-ref-premarket', 'en', { price: px(usd(k.PRE[D(9)]!)) })), 'the 05:00 pass sends the orders of day 9 with the pre-market price')
-  c.ok(k.normalLines(D(9), false).every((l) => retried[0]!.includes(l)), `the message has the doubled orders: ${k.normalLines(D(9), false).join(' | ')}`)
+  c.ok(day9.sent === 1 && day9.paused === 0 && msgs9.length === 1 && msgs9[0]!.includes(head(D(9), 1)) && k.extras.length === 1, `day 9: the split is recorded and answered, so the job sends the orders, with no button: ${JSON.stringify(day9)}`)
+  c.ok(k.normalLines(D(9), false).every((l) => msgs9[0]!.includes(l)), `the message has the orders of the doubled position: ${k.normalLines(D(9), false).join(' | ')}`)
   const settled = (await k.detail()).plan
-  c.ok(settled.provisional === false && settled.ref.source === 'premarket', 'the detail is final now')
+  c.ok(settled.provisional === false && settled.ref.source === 'premarket' && settled.ref.price === usd(k.PRE[D(9)]!).toString() && settled.assumedSplits.length === 0, 'the detail is final, at the pre-market price, with nothing assumed')
 
   const httpBefore = k.httpSent.length
   const logBefore = (await k.log()).length
@@ -101,31 +64,39 @@ export async function checkIbEnd(k: IbKit): Promise<void> {
   const second = await k.detail()
   c.ok(second.cycle.seq === 2 && second.plan.kind === 'first-buy' && second.books.shares === 0 && second.books.cashCents === pool2 && second.books.surplusCents === surplus2, 'the run page shows cycle 2: first buy, pool as cash, the rest as surplus')
 
-  // ---- 11. the dashboard ---------------------------------------------------------
+  // ---- 11. the dashboard, and an oversell ------------------------------------------
   k.clock(D(10), '10:00')
   await k.book('buy', Number(n2), '5.61', D(10), k.ledger.second)
   const cycle2: IbCycleParams = { startDate: D(10), poolCents: pool2, surplusCents: surplus2, splits: SPLITS, volatilityPpm: VOLATILITY_PPM }
   const b2 = ibBooks(cycle2, k.ledger.second, [])
   await k.dash('in cycle 2', { shares: b2.shares, cashCents: b2.cashCents + surplus2, close: k.close(D(9)), closeDate: D(9) })
-
-  // ---- 12. pause, an oversell, close ---------------------------------------------
   const fillsBefore = ((await k.get(`${runs}/fills`)) as any[]).length
   const over = await k.send('POST', `${runs}/fills`, { side: 'sell', shares: b2.shares + 1, price: '5.61', filledOn: D(10) })
   const fillsAfter = ((await k.get(`${runs}/fills`)) as any[]).length
   c.ok(over.status === 422 && (await jsonOf(over)).error === 'ib-negative-shares' && fillsAfter === fillsBefore, `a sell of ${b2.shares + 1} sh against ${b2.shares} held -> 422 ib-negative-shares, nothing written`)
+
+  // ---- 12. cycle 1 is a record; a split by hand in cycle 2 comes after it; a split hold
+  await checkCycleOneClosed(k, [])
+  await ordinaryMorning(k, D(11), 2)
+  await checkSplitByHand(k, cycle2)
+  await checkCycleOneClosed(k, [{ effectiveOn: D(11), ratioNum: 3, ratioDen: 2 }])
+  await ordinaryMorning(k, D(13), 2)
+  await checkSplitHolds(k, cycle2)
+
+  // ---- 13. pause, close --------------------------------------------------------------
   const pause = await k.send('PATCH', runs, { status: 'paused' })
   c.ok(pause.status === 200 && (await jsonOf(pause)).ok === true, 'PATCH status paused -> 200 ok')
   const quietBefore = k.texts().length
-  const quiet: any = await k.job(D(11))
-  const quietLog = (await k.log()).filter((e) => e.tradeDate === D(11))
-  c.ok(quiet.paused === 1 && quiet.sent === 0 && k.texts().length === quietBefore, 'day 11: the job sends nothing for the paused run')
-  const again: any = await k.job(D(11))
-  c.ok(quietLog.length === 1 && quietLog[0].kind === 'paused' && again.paused === 1 && (await k.log()).filter((e) => e.tradeDate === D(11)).length === 1, 'and writes one paused row, also after a second pass')
-  k.clock(D(11), '10:00')
+  const quiet: any = await k.job(D(15))
+  const quietLog = (await k.log()).filter((e) => e.tradeDate === D(15))
+  c.ok(quiet.paused === 1 && quiet.sent === 0 && k.texts().length === quietBefore, 'day 15: the job sends nothing for the paused run')
+  const again: any = await k.job(D(15))
+  c.ok(quietLog.length === 1 && quietLog[0].kind === 'paused' && again.paused === 1 && (await k.log()).filter((e) => e.tradeDate === D(15)).length === 1, 'and writes one paused row, also after a second pass')
+  k.clock(D(15), '10:00')
   const blocked = await k.send('POST', `${runs}/resend`, {})
   c.ok(blocked.status === 409 && (await jsonOf(blocked)).error === 'ib-nothing-to-send', 'POST /resend for a paused run -> 409 ib-nothing-to-send')
   const closed = await k.send('PATCH', runs, { status: 'closed' })
   c.ok(closed.status === 200, 'the paused run closes -> 200')
   const after = ((await k.get('/ib/runs')) as any[]).find((r) => r.id === id)
-  c.ok(after?.status === 'closed', 'GET /api/ib/runs lists the run as closed')
+  c.ok(after?.status === 'closed' && (await k.log()).every((e) => e.checkable === false), 'GET /api/ib/runs lists the run as closed, and no log row of a closed run is checkable')
 }

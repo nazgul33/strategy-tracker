@@ -2,11 +2,11 @@
  * Infinite Buying step of the operator e2e: one run on a ticker of its own (IBTQ: 20 splits, pool 2000.00, compounding off, cost 0)
  * through the real HTTP app, the real 04:30 job and the scratch database, over the trading days from Monday 2026-12-07.
  *   create -> first buy at the pre-market price -> first half -> second half -> reverse day 1 and 2 -> back to normal on the last close
- *   -> a fill typed late changes the plan and a log check says so -> a split hold answered by a correction -> everything sold, cycle 2
- *   -> the dashboard -> paused, an oversell refused, closed.
+ *   -> a fill typed late changes the plan and a log check says so -> a split the provider reports, assumed and answered -> everything sold,
+ *   cycle 2 -> the dashboard, an oversell refused -> a split entered by hand, a split hold -> paused, closed.
  * The step owns the clock: it sets `now` and `today` on the HTTP deps (and wraps `send`) and restores all three when it ends.
  * Every expected price and count is computed here from the ledger of what the step booked, with the engine's exported functions
- * (e2e-ib-kit.ts); the steps from the split on live in e2e-ib-end.ts.
+ * (e2e-ib-kit.ts); the steps from day 7 on live in e2e-ib-end.ts and e2e-ib-splits.ts.
  */
 import { prevTradingDay } from '../packages/calendar/src/index'
 import { floorCents, roundDiv } from '../packages/core/src/money'
@@ -16,12 +16,10 @@ import type { HttpDeps } from '../apps/server/src/http/app'
 import type { DayDeps } from '../apps/server/src/pipeline/day'
 import { jsonOf, type E2eCtx } from './e2e-ctx'
 import { checkIbEnd } from './e2e-ib-end'
-import { D, POOL_CENTS, SPLITS, TICKER, UNIT, joined, makeIbKit, px, row, usd, type CloseStore, type IbKit } from './e2e-ib-kit'
+import { D, NAME, POOL_CENTS, SPLITS, TICKER, UNIT, joined, makeIbKit, px, row, usd, type IbKit } from './e2e-ib-kit'
 
-const NAME = 'E2E IB'
-
-export async function checkIb(c: E2eCtx, dayDeps: DayDeps, httpDeps: HttpDeps, closes: CloseStore, sent: readonly { text: string }[]): Promise<void> {
-  const k = makeIbKit(c, dayDeps, httpDeps, closes, sent)
+export async function checkIb(c: E2eCtx, dayDeps: DayDeps, httpDeps: HttpDeps, sent: readonly { text: string }[]): Promise<void> {
+  const k = makeIbKit(c, dayDeps, httpDeps, sent)
   k.install()
   try {
     await openAndFirstBuy(k)

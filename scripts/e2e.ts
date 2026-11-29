@@ -14,7 +14,8 @@
  * through the real Hono app → seeded run create → photo capture through
  * wire/capture against a fake vision model → duplicate guard → HTTP pending
  * confirm → state asserts → morning digest (+ cut-loss stops) → web viewmodels → stop-fill booking →
- * sim drafts (cached bars) → screenshot retention + vision review → web screenshot upload → deterministic sim → Value Rebalancing → VR screenshots. Steps live in e2e-*.ts.
+ * sim drafts (cached bars) → screenshot retention + vision review → web screenshot upload → deterministic sim → Value Rebalancing → VR screenshots →
+ * the dashboard → Infinite Buying. Steps live in e2e-*.ts.
  * Exit 0 = every pinned assertion below held.
  */
 import { getDb, closeDb, applyMigrations } from '../apps/server/src/db/client'
@@ -268,7 +269,7 @@ async function main(): Promise<void> {
     await checkVr(ctx, TODAY, () => runMorningPipeline(storingCloses(dayDeps, repos.priceHistoryRepo)), sent) // Value Rebalancing: closes stored as main.ts does
     await checkVrCapture(ctx, TODAY, () => runMorningPipeline(storingCloses(dayDeps, repos.priceHistoryRepo)), sent) // VR screenshots: pinned upload, confirm, the cycle hold, a shared ticker
     await checkDashboard(ctx, TODAY, dayDeps, repos.priceHistoryRepo, httpDeps) // dashboard: every row and total from the lists and the stored closes; a paused VR run's close caught up
-    await checkIb(ctx, dayDeps, httpDeps, repos.priceHistoryRepo, sent) // Infinite Buying: the 04:30 job, orders, reverse mode, a split hold, cycle 2, dashboard
+    await checkIb(ctx, dayDeps, httpDeps, sent) // Infinite Buying: the 04:30 job, orders, reverse mode, a provider's split assumed and answered, cycle 2, a split by hand, a split hold
 
     // ---- teardown + idempotency proof -----------------------------------------
     await closeDb()
