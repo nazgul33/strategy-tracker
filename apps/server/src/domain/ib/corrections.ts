@@ -36,10 +36,15 @@ function parseIbCorrection(body: any, today: ISODate): ParsedCorrection {
     if (!isInt32(body.amountCents) || body.amountCents === 0) throw new DomainError('invalid-amount')
     out.amountCents = body.amountCents
   }
-  const note = body.note
-  if (note !== undefined && note !== null && (typeof note !== 'string' || note.length > MAX_NOTE)) throw new DomainError('invalid-note')
-  out.note = note === undefined || note === null || note === '' ? null : note
+  out.note = parseNote(body.note)
   return out
+}
+
+/** An empty note or none is stored as null. */
+export function parseNote(note: unknown): string | null {
+  if (note === undefined || note === null) return null
+  if (typeof note !== 'string' || note.length > MAX_NOTE) throw new DomainError('invalid-note')
+  return note === '' ? null : note
 }
 
 /** The ratio a split answer is booked with: the recorded one. A ratio part the body gives must repeat it. */
@@ -56,10 +61,17 @@ function falseAlarmDate(parts: IbParts, today: ISODate): ISODate {
 }
 
 /** The books of `cycle` with the run's correction rows as they would be after the write: no negative shares or cash, no fill after the cycle's end. */
-function checkWouldBe(parts: IbParts, cycle: IbCycleRow, wouldBe: readonly IbCorrectionRow[], target: ISODate): void {
+export function checkWouldBe(parts: IbParts, cycle: IbCycleRow, wouldBe: readonly IbCorrectionRow[], target: ISODate): void {
   const slice = sliceOf(parts, cycle, wouldBe)
   checkBooks(slice, slice.fills, slice.corrections)
   checkCycleEnd(slice, slice.fills, slice.corrections, target)
+}
+
+/** A split, manual or no-split correction answers a split hold: the hold ends on the order day and the run is active again. */
+export async function releaseSplitHold(run: IbRunRow, deps: IbReadDeps): Promise<void> {
+  if (run.holdReason === null) return
+  await deps.repos.ibHoldRepo.closeOpen(run.id, orderDay(deps.now))
+  await deps.repos.ibRunRepo.updateStatus(run.id, 'active', null)
 }
 
 export function addIbCorrection(run: IbRunRow, body: unknown, deps: IbReadDeps): Promise<number> {
@@ -83,10 +95,7 @@ export function addIbCorrection(run: IbRunRow, body: unknown, deps: IbReadDeps):
       if (reopen && !(await reopenEarlier(parts, deps.repos))) throw new DomainError('ib-cycle-closed')
     }
     const id = await deps.repos.ibCorrectionRepo.insert(entry)
-    if (entry.kind !== 'cash' && held) {
-      await deps.repos.ibHoldRepo.closeOpen(run.id, orderDay(deps.now))
-      await deps.repos.ibRunRepo.updateStatus(run.id, 'active', null)
-    }
+    if (entry.kind !== 'cash') await releaseSplitHold(current, deps)
     await endWrite(current, deps, target)
     return id
   })

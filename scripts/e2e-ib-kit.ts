@@ -89,9 +89,6 @@ export function makeIbKit(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, closes: C
       http.today = () => day
     },
     job: (day: ISODate, last = false) => runIbMorning(deps(day), { last }),
-    /** Records a split the owner entered, straight through the repository: a split correction answers a recorded split. */
-    recordOwnerSplit: (effectiveOn: ISODate, numerator: number, denominator: number) =>
-      http.repos.priceSplitRepo.recordOwner({ ticker: TICKER, effectiveOn, numerator, denominator }),
     texts: () => sent.filter((s) => s.text.includes(TICKER)).map((s) => s.text),
     detail: () => get(`/ib/runs/${state.id}`),
     log: async (): Promise<any[]> => (await get(`/ib/runs/${state.id}/log?limit=50`)).entries,

@@ -1,7 +1,7 @@
 /**
  * The second half of the Infinite Buying e2e step (see e2e-ib.ts): a split hold answered by a correction, a resend, the end of the cycle and
  * the next one, the dashboard, a pause, an oversell and the close of the run.
- *   Day 9 (the closes of days 7 and 8 are 9.00 and 4.50) is held for a split at 04:30; a 2:1 split dated day 8 answers it, the 05:00 pass of the job
+ *   Day 9 (the closes of days 7 and 8 are 9.00 and 4.50) is held for a split at 04:30; a 2:1 split entered by hand for day 8 answers it, the 05:00 pass of the job
  *   sends the day's orders, a resend writes a `resend` row. All shares are sold on day 9; day 10 opens cycle 2 with the pool capped at 2000.00.
  */
 import { roundDiv } from '../packages/core/src/money'
@@ -47,9 +47,8 @@ export async function checkIbEnd(k: IbKit): Promise<void> {
   c.ok(resume.status === 409 && (await jsonOf(resume)).error === 'ib-split-hold', 'PATCH status active while held for a split -> 409 ib-split-hold')
 
   const preSplit = k.at()
-  c.ok(await k.recordOwnerSplit(D(8), 2, 1), `the owner's 2:1 split of ${D(8)} is recorded`)
-  const answered = await k.send('POST', `${runs}/corrections`, { kind: 'split', ratioNum: 2, ratioDen: 1, effectiveOn: D(8) })
-  c.ok(answered.status === 201, `POST /corrections split 2:1 effective ${D(8)} -> 201`)
+  const answered = await k.send('POST', `${runs}/splits`, { effectiveOn: D(8), ratioNum: 2, ratioDen: 1 })
+  c.ok(answered.status === 201, `POST /splits 2:1 effective ${D(8)} -> 201: the owner's split is recorded and answered`)
   k.ledger.corrections.push({ id: 1, kind: 'split', effectiveOn: D(8), ratioNum: 2, ratioDen: 1 })
   const post = k.at(D(9))
   const answeredDetail = await k.detail()

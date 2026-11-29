@@ -6,6 +6,7 @@ import { addIbFill, deleteIbFill, editIbFill, IbNotFoundError } from '../../doma
 import { addIbCorrection, removeIbSplitAnswer } from '../../domain/ib/corrections'
 import { correctionDto, fillDto } from '../../domain/ib/entry-views'
 import { nyNowOf } from '../../domain/ib/order-day'
+import { enterIbSplit, removeIbOwnerSplit } from '../../domain/ib/owner-split'
 import type { IbRunRow } from '../../domain/ib/repo-types'
 import { splitStates } from '../../domain/ib/splits'
 
@@ -65,5 +66,11 @@ export function ibEntriesRouter(deps: HttpDeps): Hono {
     await removeIbSplitAnswer(run, corrId, readDeps())
     return c.body(null, 204)
   }, 'corrId'))
+
+  r.post('/runs/:id/splits', route(async (c, run) => c.json({ id: await enterIbSplit(run, await readBody(c), readDeps()) }, 201)))
+  r.delete('/runs/:id/splits/:date', route(async (c, run) => {
+    await removeIbOwnerSplit(run, c.req.param('date') ?? '', readDeps())
+    return c.body(null, 204)
+  }))
   return r
 }
