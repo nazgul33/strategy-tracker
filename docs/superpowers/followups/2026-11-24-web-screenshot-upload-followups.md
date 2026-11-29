@@ -27,7 +27,8 @@ whole-branch review found and the branch deliberately left.
   (`http 500`, `no fills recognized`) is interpolated as the server wrote it.
   The bot does the same.
 - **Size text.** A file just under 1 MiB reads "1024 KB" (`fileSizeText`).
-- **No way to stop a batch or retry one file.** Up to 50 seconds per file with
+- **No way to stop a batch or retry one file.** Up to the vision time limit
+  per file (60 seconds by default, up to 240, set on the Settings page) with
   the popup locked; a failed file is retried by picking it again. Not in the spec.
 - **A 401 mid-upload** shows "The request failed (unauthorized)" without a
   redirect to login, like every other mutation dialog.
@@ -40,7 +41,9 @@ whole-branch review found and the branch deliberately left.
   `maxRequestBodySize`; the 8 MB check runs after parsing.
 - **`visionTimeoutMs` is not validated** in `extractWithin` (`capture-route.ts`):
   0, a negative number or `NaN` is an immediate timeout. Its one caller passes
-  the constant 50 000.
+  the constant 50 000. *Settled by the strategy-menus branch: the request no
+  longer carries a limit; it is read from the stored setting on every capture,
+  and that setting is validated by `parseVisionTimeoutSec` (`wire/deps.ts`).*
 - **Only a first `unknown-run` event becomes 404.** The core emits it first and
   returns, so a later one cannot occur today; the wire type does not enforce it.
 - **Mirrored constants.** `UPLOAD_MIMES`, `MAX_UPLOAD_BYTES` and

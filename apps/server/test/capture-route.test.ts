@@ -1,10 +1,10 @@
-import { describe, test, expect } from 'bun:test'
+import { describe, test, expect, spyOn } from 'bun:test'
 import { DEFAULT_VR_SETTINGS } from '@st/strategies/value-rebalancing'
 import type { NewPending } from '../src/domain/repo-types'
-import { makeCaptureRouting, type CaptureEvent, type VisionApiKey, type VisionInUse } from '../src/wire/capture-route'
+import { makeCaptureRouting, type CaptureEvent, type CaptureStrategy, type VisionApiKey, type VisionInUse } from '../src/wire/capture-route'
 import { activeRun, keyEchoFetch, keyParts, LEAK_KEY, makeCaptureFakes, multiVisionFetch, PNG_B64, visionFetch, type FakeOpts } from './wire-capture-fakes'
 
-function routing(opts: FakeOpts & { fetchImpl?: typeof fetch; key?: VisionApiKey } = {}) {
+function routing(opts: FakeOpts & { fetchImpl?: typeof fetch; key?: VisionApiKey; getVisionTimeoutMs?: () => Promise<number> } = {}) {
   const fakes = makeCaptureFakes(opts)
   const inner = opts.fetchImpl ?? visionFetch
   let visionCalls = 0
@@ -18,10 +18,17 @@ function routing(opts: FakeOpts & { fetchImpl?: typeof fetch; key?: VisionApiKey
     getVisionApiKey: async () => opts.key ?? { key: 'k', source: 'settings' },
     today: () => '2026-11-10',
     fetchImpl,
+    getVisionTimeoutMs: opts.getVisionTimeoutMs,
   })
   const events: CaptureEvent[] = []
-  const run = (pinnedRunId: number | null, visionTimeoutMs?: number) =>
-    route({ image: { base64: PNG_B64, mime: 'image/png' }, pinnedRunId, visionTimeoutMs }, async (e) => { events.push(e) })
+  // a run id pins the screenshot; a strategy name scopes it
+  const run = (target: number | CaptureStrategy) =>
+    route(
+      typeof target === 'number'
+        ? { image: { base64: PNG_B64, mime: 'image/png' }, pinnedRunId: target }
+        : { image: { base64: PNG_B64, mime: 'image/png' }, pinnedRunId: null, strategy: target },
+      async (e) => { events.push(e) },
+    )
   return { ...fakes, events, run, visionCalls: () => visionCalls }
 }
 
@@ -41,7 +48,7 @@ describe('capture routing core', () => {
 
   test("vision failure is a bad-extract with the extractor's detail", async () => {
     const r = routing({ runs: [activeRun(1, 'NVDA')], fetchImpl: vision500 })
-    await r.run(null)
+    await r.run('mr')
     expect(r.events).toEqual([{ type: 'bad-extract', reason: 'http', detail: 'http 500', vision: IN_USE }])
     expect(r.visionCalls()).toBe(1)
     expect(r.captures.length).toBe(0)
@@ -49,33 +56,33 @@ describe('capture routing core', () => {
 
   test('an unreadable answer is unparseable and names the config in use', async () => {
     const r = routing({ runs: [activeRun(1, 'NVDA')], fetchImpl: visionSays("I can't read this") })
-    await r.run(null)
+    await r.run('mr')
     expect(r.events).toEqual([{ type: 'bad-extract', reason: 'unparseable', detail: 'no json', vision: IN_USE }])
   })
 
   test('a 200 answer that is not an OpenAI reply is incompatible and names the config in use', async () => {
     const htmlPage = (async () => ({ ok: true, status: 200, json: async () => { throw new SyntaxError('Unexpected token <') } })) as unknown as typeof fetch
     const r = routing({ runs: [activeRun(1, 'NVDA')], fetchImpl: htmlPage })
-    await r.run(null)
+    await r.run('mr')
     expect(r.events).toEqual([{ type: 'bad-extract', reason: 'incompatible', detail: 'response body not json', vision: IN_USE }])
   })
 
   test('an image without fills is empty and carries no config', async () => {
     const r = routing({ runs: [activeRun(1, 'NVDA')], fetchImpl: visionSays('{"fills":[]}') })
-    await r.run(null)
+    await r.run('mr')
     expect(r.events).toEqual([{ type: 'bad-extract', reason: 'empty', detail: 'no valid fills' }])
     expect('vision' in r.events[0]!).toBe(false)
   })
 
   test('no key anywhere is reported as none', async () => {
     const r = routing({ runs: [activeRun(1, 'NVDA')], fetchImpl: vision500, key: { key: '', source: 'none' } })
-    await r.run(null)
+    await r.run('mr')
     expect(r.events).toEqual([{ type: 'bad-extract', reason: 'http', detail: 'http 500', vision: { ...IN_USE, keySource: 'none' } }])
   })
 
   test('the key value never reaches an event', async () => {
     const r = routing({ runs: [activeRun(1, 'NVDA')], fetchImpl: keyEchoFetch, key: { key: LEAK_KEY, source: 'env' } })
-    await r.run(null)
+    await r.run('mr')
     expect(keyParts(JSON.stringify(r.events))).toEqual([])
     expect(r.events[0]).toMatchObject({
       reason: 'http',
@@ -109,47 +116,47 @@ describe('capture routing core', () => {
     expect(r.events[0]).toEqual({ type: 'pin-skipped', runId: 1, tickers: ['AAPL'] })
   })
 
-  test('auto-route: one outcome per ticker group, in fill order', async () => {
+  test('scoped: one outcome per ticker group, in fill order', async () => {
     const r = routing({ runs: [activeRun(1, 'NVDA'), activeRun(2, 'AAPL')], fetchImpl: multiVisionFetch })
-    await r.run(null)
+    await r.run('mr')
     expect(r.events.map((e) => [e.type, 'ticker' in e ? e.ticker : null])).toEqual([['outcome', 'NVDA'], ['outcome', 'AAPL']])
   })
 
-  test('auto-route: no-run and ambiguous do not stop the other group', async () => {
+  test('scoped: no-run and ambiguous do not stop the other group', async () => {
     const one = routing({ runs: [activeRun(1, 'NVDA')], fetchImpl: multiVisionFetch })
-    await one.run(null)
+    await one.run('mr')
     expect(one.events.map((e) => e.type)).toEqual(['outcome', 'no-run'])
-    expect(one.events[1]).toEqual({ type: 'no-run', ticker: 'AAPL' })
+    expect(one.events[1]).toEqual({ type: 'no-run', ticker: 'AAPL', strategy: 'mr' })
 
     const three = routing({ runs: [activeRun(1, 'NVDA'), activeRun(2, 'AAPL'), activeRun(3, 'AAPL')], fetchImpl: multiVisionFetch })
-    await three.run(null)
+    await three.run('mr')
     expect(three.events.map((e) => e.type)).toEqual(['outcome', 'ambiguous'])
-    expect(three.events[1]).toEqual({ type: 'ambiguous', ticker: 'AAPL' })
+    expect(three.events[1]).toEqual({ type: 'ambiguous', ticker: 'AAPL', strategy: 'mr' })
   })
 
   test('a ticker only MR trades behaves exactly as before when VR runs exist for other tickers', async () => {
     const plain = routing({ runs: [activeRun(1, 'NVDA')], fetchImpl: multiVisionFetch })
-    await plain.run(null)
+    await plain.run('mr')
 
     const withVr = routing({ runs: [activeRun(1, 'NVDA')], fetchImpl: multiVisionFetch })
     await withVr.repos.vrRunRepo.create({ ...DEFAULT_VR_SETTINGS, ticker: 'SOXL', name: 'V', costPpm: 0, initialVCents: 500_000, openingCashCents: 1_000_000, openedOn: '2026-11-01' })
-    await withVr.run(null)
+    await withVr.run('mr')
 
     expect(withVr.events.map((e) => e.type)).toEqual(['outcome', 'no-run'])
     expect(withVr.events).toEqual(plain.events)
     expect(withVr.vr.pending).toEqual([])
   })
 
-  test('auto-route considers active runs only', async () => {
+  test('scoped routing considers active runs only', async () => {
     const r = routing({ runs: [{ ...activeRun(1, 'NVDA'), status: 'paused' }] })
-    await r.run(null)
-    expect(r.events).toEqual([{ type: 'no-run', ticker: 'NVDA' }])
+    await r.run('mr')
+    expect(r.events).toEqual([{ type: 'no-run', ticker: 'NVDA', strategy: 'mr' }])
   })
 
   test('the same image twice is a duplicate outcome', async () => {
     const r = routing({ runs: [activeRun(1, 'NVDA')] })
-    await r.run(null)
-    await r.run(null)
+    await r.run('mr')
+    await r.run('mr')
     expect(r.events[1]).toEqual({ type: 'outcome', runId: 1, ticker: 'NVDA', outcome: 'duplicate' })
   })
 
@@ -160,7 +167,7 @@ describe('capture routing core', () => {
       if (row.ticker === 'AAPL') throw new Error('db-down')
       return insert(row)
     }
-    await expect(r.run(null)).rejects.toThrow('db-down')
+    await expect(r.run('mr')).rejects.toThrow('db-down')
     expect(r.events.map((e) => e.type)).toEqual(['outcome'])
   })
 })
@@ -188,44 +195,73 @@ describe('vision time limit', () => {
     }
   }
 
-  test('a vision read slower than the limit is a bad-extract and aborts the request', async () => {
-    const f = switchable()
-    f.hang()
-    const r = routing({ runs: [activeRun(1, 'NVDA')], fetchImpl: f.fetchImpl })
-    await r.run(null, 20)
-    expect(r.events).toEqual([{ type: 'bad-extract', reason: 'http', detail: 'vision timed out', vision: IN_USE }])
-    expect(f.signal()?.aborted).toBe(true)
-    expect(r.captures.length).toBe(0)
+  const TIMED_OUT = { type: 'bad-extract', reason: 'http', detail: 'vision timed out', vision: IN_USE }
+
+  test('a read is stopped at the limit the deps give, for a pinned and for a strategy request', async () => {
+    for (const target of [1, 'mr'] as const) {
+      const f = switchable()
+      f.hang()
+      const r = routing({ runs: [activeRun(1, 'NVDA')], fetchImpl: f.fetchImpl, getVisionTimeoutMs: async () => 20 })
+      await r.run(target)
+      expect(r.events).toEqual([TIMED_OUT as CaptureEvent])
+      expect(f.signal()?.aborted).toBe(true)
+      expect(r.captures.length).toBe(0)
+    }
   })
 
   test('a timed-out file can be uploaded again', async () => {
     const f = switchable()
     f.hang()
-    const r = routing({ runs: [activeRun(1, 'NVDA')], fetchImpl: f.fetchImpl })
-    await r.run(null, 20)
+    const r = routing({ runs: [activeRun(1, 'NVDA')], fetchImpl: f.fetchImpl, getVisionTimeoutMs: async () => 20 })
+    await r.run('mr')
     f.record()
-    await r.run(null, 20)
+    await r.run('mr')
     expect(r.events).toHaveLength(2)
     expect(r.events[1]).toMatchObject({ type: 'outcome', runId: 1, ticker: 'NVDA', outcome: { pending: [{ runId: 1, ticker: 'NVDA' }] } })
+  })
+
+  test('the limit is asked for on every capture', async () => {
+    const limits = [20, 5000]
+    let asks = 0
+    // answers after 80 ms, unless the request is aborted first
+    const slow = (async (url: Parameters<typeof fetch>[0], init?: RequestInit) => {
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(resolve, 80)
+        init?.signal?.addEventListener('abort', () => { clearTimeout(timer); reject(new Error('aborted')) })
+      })
+      return visionFetch(url, init)
+    }) as unknown as typeof fetch
+    const r = routing({ runs: [activeRun(1, 'NVDA')], fetchImpl: slow, getVisionTimeoutMs: async () => limits[asks++]! })
+    await r.run('mr')
+    await r.run('mr')
+    expect(asks).toBe(2)
+    expect(r.events[0]).toEqual(TIMED_OUT as CaptureEvent)
+    expect(r.events[1]).toMatchObject({ type: 'outcome', runId: 1, ticker: 'NVDA' })
   })
 
   test('a read inside the limit is unaffected', async () => {
     const f = switchable()
     f.record()
-    const r = routing({ runs: [activeRun(1, 'NVDA')], fetchImpl: f.fetchImpl })
-    await r.run(null, 1000)
+    const r = routing({ runs: [activeRun(1, 'NVDA')], fetchImpl: f.fetchImpl, getVisionTimeoutMs: async () => 1000 })
+    await r.run('mr')
     expect(r.events).toHaveLength(1)
     expect(r.events[0]).toMatchObject({ type: 'outcome', runId: 1, ticker: 'NVDA' })
     expect(f.signal()).toBeDefined()
     expect(f.signal()?.aborted).toBe(false)
   })
 
-  test('without a limit the vision request carries no signal', async () => {
+  test('without getVisionTimeoutMs the default 60 seconds applies', async () => {
     const f = switchable()
     f.record()
     const r = routing({ runs: [activeRun(1, 'NVDA')], fetchImpl: f.fetchImpl })
-    await r.run(null)
-    expect(r.events).toHaveLength(1)
-    expect(f.signal()).toBeUndefined()
+    const timers = spyOn(globalThis, 'setTimeout')
+    try {
+      await r.run('mr')
+      expect(timers.mock.calls.map((c) => c[1])).toContain(60_000)
+    } finally {
+      timers.mockRestore()
+    }
+    expect(r.events[0]).toMatchObject({ type: 'outcome', runId: 1, ticker: 'NVDA' })
+    expect(f.signal()).toBeDefined()
   })
 })

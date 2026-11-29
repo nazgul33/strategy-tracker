@@ -148,7 +148,7 @@ export function VisionReviewEntry({
       <div data-capture={entry.captureId} className="space-y-3">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <span className="font-semibold">{entry.ticker}</span>
-          <a href={`#/runs/${entry.runId}`} className="text-xs text-primary underline">
+          <a href={`#/mr/${entry.runId}`} className="text-xs text-primary underline">
             {t('visionReviewRun', { id: entry.runId })}
           </a>
           <span className="text-xs tabular-nums text-muted-foreground">{isoDateTime(entry.createdAt)}</span>

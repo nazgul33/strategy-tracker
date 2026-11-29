@@ -102,7 +102,7 @@ export function SystemNotices() {
                               ? `#/vr/${e.runId}`
                               : e.strategyKey === 'infinite-buying'
                                 ? `#/ib/${e.runId}`
-                                : `#/runs/${e.runId}?tab=notifications&notice=${e.id}`
+                                : `#/mr/${e.runId}?tab=notifications&notice=${e.id}`
                           }
                           className="block truncate text-primary hover:underline"
                         >

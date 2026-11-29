@@ -1,7 +1,6 @@
 import { describe, test, expect, beforeAll } from 'bun:test'
 import { randomBytes } from 'node:crypto'
 import { sql, type SQL } from 'drizzle-orm'
-import type { RawFill } from '@st/ingest'
 import { getDb, applyMigrations } from '../src/db/client'
 import { getRepos } from '../src/db/repos'
 import { CHOICE_TTL_MS } from '../src/domain/capture-choice'
@@ -165,85 +164,127 @@ describeIf('db integration: VR pending fills and capture choices', () => {
   })
 
   describe('capture choices', () => {
-    const fills: RawFill[] = [
-      { side: 'buy', ticker: 'TQQQ', shares: 3, price: '45.15' },
-      { side: 'sell', ticker: 'TQQQ', shares: 2, price: '46.00', fee: '0.12', date: '2026-11-20', orderType: 'LOC', orderPrice: '45.20', orderedShares: 5 },
-    ]
-    const park = (base64: string, over: { fills?: RawFill[] } = {}) => repos.captureChoiceRepo.park({
-      chatId: 'chat-1', ticker: 'TQQQ', mrRunId: 11, vrRunId: 22, fills: over.fills ?? fills,
-      image: { base64, mime: 'image/jpeg' }, readOn: '2026-11-26',
+    const chat = () => `chat-${uniq()}`
+    const park = (chatId: string, base64 = 'QUJD', over: { messageId?: number | null; pinnedRunId?: number | null } = {}) => repos.captureChoiceRepo.park({
+      chatId, messageId: over.messageId === undefined ? 42 : over.messageId, pinnedRunId: over.pinnedRunId ?? null,
+      image: { base64, mime: 'image/jpeg' }, receivedOn: '2026-11-26',
     })
+    const cutoff = () => new Date(Date.now() - CHOICE_TTL_MS)
+    const age = (...ids: number[]) => db.execute(sql`UPDATE capture_choices SET created_at = created_at - INTERVAL 2 DAY WHERE id IN (${sql.join(ids.map((i) => sql`${i}`), sql`, `)})`)
 
-    test('a parked question comes back with identical fills and the identical base64 text', async () => {
+    test('park and get round-trip chat, message id, pinned run id, image and the day received; askedAt and answer start null', async () => {
       const base64 = randomBytes(1024 * 1024).toString('base64')
-      const id = await park(base64)
+      const c = chat()
+      const id = await park(c, base64, { pinnedRunId: 9 })
       const got = (await repos.captureChoiceRepo.get(id))!
-      expect(got.fills).toStrictEqual(fills)
-      expect('fee' in got.fills[0]!).toBe(false)
       expect(got.image.base64 === base64).toBe(true)
-      expect(got.image.mime).toBe('image/jpeg')
-      expect(got).toMatchObject({ id, chatId: 'chat-1', ticker: 'TQQQ', mrRunId: 11, vrRunId: 22, readOn: '2026-11-26', answer: null })
+      expect(got).toMatchObject({
+        id, chatId: c, messageId: 42, pinnedRunId: 9, image: { mime: 'image/jpeg' }, receivedOn: '2026-11-26', askedAt: null, answer: null,
+      })
       expect(got.createdAt).toMatch(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/)
+      const bare = (await repos.captureChoiceRepo.get(await park(c, 'QUJD', { messageId: null })))!
+      expect(bare).toMatchObject({ messageId: null, pinnedRunId: null })
       expect(await repos.captureChoiceRepo.get(999_999_999)).toBeNull()
     })
 
-    test('answer is true for exactly one call', async () => {
-      const id = await park('QUJD')
+    test('front is the chat\'s oldest unanswered unexpired row, without the image, and never another chat\'s', async () => {
+      const [a, b] = [chat(), chat()]
+      expect(await repos.captureChoiceRepo.front(a, cutoff())).toBeNull()
+      const expired = await park(a)
+      await age(expired)
+      const first = await park(a, randomBytes(64).toString('base64'))
+      const second = await park(a)
+      await park(b)
+      const front = (await repos.captureChoiceRepo.front(a, cutoff()))!
+      expect(front).toEqual({ id: first, messageId: 42, pinnedRunId: null, askedAt: null })
+      expect('image' in front).toBe(false)
+      await repos.captureChoiceRepo.answer(first, 'mr')
+      expect((await repos.captureChoiceRepo.front(a, cutoff()))!.id).toBe(second)
+      await repos.captureChoiceRepo.answer(second, 'cancel')
+      expect(await repos.captureChoiceRepo.front(a, cutoff())).toBeNull()
+    })
+
+    test('markAsked stamps askedAt', async () => {
+      const c = chat()
+      const id = await park(c)
+      await repos.captureChoiceRepo.markAsked(id)
+      const got = (await repos.captureChoiceRepo.get(id))!
+      expect(got.askedAt).toMatch(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/)
+      expect((await repos.captureChoiceRepo.front(c, cutoff()))!.askedAt).toBe(got.askedAt)
+    })
+
+    test('answer claims once, empties the image, and two racing answers yield exactly one true', async () => {
+      const id = await park(chat(), randomBytes(64 * 1024).toString('base64'))
+      const before = (await repos.captureChoiceRepo.get(id))!
+      expect(before.image.base64.length).toBeGreaterThan(0)
       const answeredAt = () => selectRows<{ answered_at: unknown }>(sql`SELECT answered_at FROM capture_choices WHERE id = ${id}`)
       expect((await answeredAt())[0]!.answered_at).toBeNull()
       expect(await repos.captureChoiceRepo.answer(id, 'vr')).toBe(true)
-      expect(await repos.captureChoiceRepo.answer(id, 'both')).toBe(false)
-      expect((await repos.captureChoiceRepo.get(id))!.answer).toBe('vr')
-      expect((await answeredAt())[0]!.answered_at).not.toBeNull()
-    })
-
-    test('two answers racing on one open question: exactly one wins', async () => {
-      const id = await park('QUJD')
-      const results = await Promise.all([repos.captureChoiceRepo.answer(id, 'mr'), repos.captureChoiceRepo.answer(id, 'vr')])
-      expect(results.filter(Boolean)).toHaveLength(1)
-      expect((await repos.captureChoiceRepo.get(id))!.answer).toBe(results[0] ? 'mr' : 'vr')
-    })
-
-    test('answer empties the stored screenshot and nothing else; a losing second answer changes nothing', async () => {
-      const id = await park(randomBytes(64 * 1024).toString('base64'))
-      const before = (await repos.captureChoiceRepo.get(id))!
-      expect(before.image.base64.length).toBeGreaterThan(0)
-      expect(await repos.captureChoiceRepo.answer(id, 'vr')).toBe(true)
       const after = (await repos.captureChoiceRepo.get(id))!
-      expect(after.image).toEqual({ base64: '', mime: 'image/jpeg' })
       expect(after).toEqual({ ...before, answer: 'vr', image: { base64: '', mime: 'image/jpeg' } })
+      expect((await answeredAt())[0]!.answered_at).not.toBeNull()
       expect(await repos.captureChoiceRepo.answer(id, 'mr')).toBe(false)
       expect(await repos.captureChoiceRepo.get(id)).toEqual(after)
+
+      const racing = await park(chat())
+      const results = await Promise.all([repos.captureChoiceRepo.answer(racing, 'mr'), repos.captureChoiceRepo.answer(racing, 'cancel')])
+      expect(results.filter(Boolean)).toHaveLength(1)
+      expect((await repos.captureChoiceRepo.get(racing))!.answer).toBe(results[0] ? 'mr' : 'cancel')
     })
 
-    test('countOpenForVrRun counts an open question and not an answered, foreign or old one', async () => {
-      const vrRun = 700_000_000 + Number(uniq().slice(-6))
-      const mk = (runId: number) => repos.captureChoiceRepo.park({
-        chatId: 'chat-1', ticker: 'TQQQ', mrRunId: 11, vrRunId: runId, fills, image: { base64: 'QUJD', mime: 'image/jpeg' }, readOn: '2026-11-26',
-      })
-      const cutoff = () => new Date(Date.now() - CHOICE_TTL_MS)
-      expect(await repos.captureChoiceRepo.countOpenForVrRun(vrRun, cutoff())).toBe(0)
-      const open = await mk(vrRun)
-      expect(await repos.captureChoiceRepo.countOpenForVrRun(vrRun, cutoff())).toBe(1)
-      await mk(vrRun + 1)
-      expect(await repos.captureChoiceRepo.countOpenForVrRun(vrRun, cutoff())).toBe(1)
-      const answered = await mk(vrRun)
+    test('countOpen counts unanswered unexpired rows in every chat', async () => {
+      const base = await repos.captureChoiceRepo.countOpen(cutoff())
+      const open = await park(chat())
+      await park(chat())
+      expect(await repos.captureChoiceRepo.countOpen(cutoff())).toBe(base + 2)
+      const answered = await park(chat())
       await repos.captureChoiceRepo.answer(answered, 'mr')
-      expect(await repos.captureChoiceRepo.countOpenForVrRun(vrRun, cutoff())).toBe(1)
-      await db.execute(sql`UPDATE capture_choices SET created_at = created_at - INTERVAL 2 DAY WHERE id = ${open}`)
-      expect(await repos.captureChoiceRepo.countOpenForVrRun(vrRun, cutoff())).toBe(0)
+      expect(await repos.captureChoiceRepo.countOpen(cutoff())).toBe(base + 2)
+      await age(open)
+      expect(await repos.captureChoiceRepo.countOpen(cutoff())).toBe(base + 1)
     })
 
-    test('deleteOlderThan removes old rows, answered or not, and keeps newer ones', async () => {
-      const old1 = await park('QUJD')
-      const old2 = await park('QUJD')
-      const fresh = await park('QUJD')
-      expect(await repos.captureChoiceRepo.answer(old1, 'mr')).toBe(true)
-      await db.execute(sql`UPDATE capture_choices SET created_at = created_at - INTERVAL 2 DAY WHERE id IN (${old1}, ${old2})`)
-      expect(await repos.captureChoiceRepo.deleteOlderThan(new Date(Date.now() - CHOICE_TTL_MS))).toBeGreaterThanOrEqual(2)
-      expect(await repos.captureChoiceRepo.get(old1)).toBeNull()
-      expect(await repos.captureChoiceRepo.get(old2)).toBeNull()
+    test('deleteOlderThan reports unanswered rows per chat and leaves chats with none out', async () => {
+      const [a, b] = [chat(), chat()]
+      const oldA1 = await park(a)
+      const oldA2 = await park(a)
+      const oldAnsweredA = await park(a)
+      const oldAnsweredB = await park(b)
+      await repos.captureChoiceRepo.answer(oldAnsweredA, 'mr')
+      await repos.captureChoiceRepo.answer(oldAnsweredB, 'cancel')
+      await age(oldA1, oldA2, oldAnsweredA, oldAnsweredB)
+      const fresh = await park(b)
+      // rows other tests left behind may be swept too; only this test's chats are compared
+      const report = await repos.captureChoiceRepo.deleteOlderThan(cutoff())
+      expect(report.filter((r) => r.chatId === a || r.chatId === b)).toEqual([{ chatId: a, unanswered: 2 }])
+      for (const id of [oldA1, oldA2, oldAnsweredA, oldAnsweredB]) expect(await repos.captureChoiceRepo.get(id)).toBeNull()
       expect(await repos.captureChoiceRepo.get(fresh)).not.toBeNull()
+    })
+
+    test('deleteOlderThan counts what it deletes: a row answered while the sweep waits is not reported', async () => {
+      const [a, b] = [chat(), chat()]
+      const answeredMeanwhile = await park(a)
+      const stillOpen = await park(b)
+      await age(answeredMeanwhile, stillOpen)
+      let release!: () => void
+      const held = new Promise<void>((resolve) => { release = resolve })
+      let locked!: () => void
+      const hasLock = new Promise<void>((resolve) => { locked = resolve })
+      // the answer is written inside a transaction that stays open while the sweep runs
+      const answering = db.transaction(async (tx) => {
+        await tx.execute(sql`UPDATE capture_choices SET answer = 'mr', image_base64 = '' WHERE id = ${answeredMeanwhile}`)
+        locked()
+        await held
+      })
+      await hasLock
+      const sweeping = repos.captureChoiceRepo.deleteOlderThan(cutoff())
+      await new Promise((resolve) => setTimeout(resolve, 200))
+      release()
+      await answering
+      const report = (await sweeping).filter((r) => r.chatId === a || r.chatId === b)
+      expect(report).toEqual([{ chatId: b, unanswered: 1 }])
+      expect(await repos.captureChoiceRepo.get(answeredMeanwhile)).toBeNull()
+      expect(await repos.captureChoiceRepo.get(stillOpen)).toBeNull()
     })
   })
 })

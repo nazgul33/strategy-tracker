@@ -78,26 +78,29 @@ const upload = (...events: CaptureEventDto[]) => [{ events }];
 const MR_PENDING = { type: 'outcome', runId: 1, ticker: 'QQQ', outcome: { pending: [{ id: 2 }] } } as unknown as CaptureEventDto;
 const MR_DUPLICATE: CaptureEventDto = { type: 'outcome', runId: 1, ticker: 'QQQ', outcome: 'duplicate' };
 
-test('wantsPending truth table for a vr-outcome', () => {
-  // un-pinned (the mean-reversion Pending page): a VR outcome never makes "Go to pending" the main button
-  expect(wantsPending(upload(counts(1, 0, 0)))).toBe(false);
-  // pinned to the VR run the fills went to
-  expect(wantsPending(upload(counts(1, 0, 0)), 5)).toBe(true);
-  // pinned to another run
-  expect(wantsPending(upload(counts(1, 0, 0)), 6)).toBe(false);
+const VR = { strategy: 'vr' } as const;
+const MR = { strategy: 'mr' } as const;
+
+test('wantsPending: VR fills waiting count for the VR target and for that run, not for the MR target or another run', () => {
+  expect(wantsPending(upload(counts(1, 0, 0)), VR)).toBe(true);
+  expect(wantsPending(upload(counts(1, 0, 0)), { runId: 5 })).toBe(true);
+  expect(wantsPending(upload(counts(1, 0, 0)), MR)).toBe(false);
+  expect(wantsPending(upload(counts(1, 0, 0)), { runId: 6 })).toBe(false);
   // nothing waiting, or a duplicate: never
-  expect(wantsPending(upload(counts(0, 2, 0)), 5)).toBe(false);
-  expect(wantsPending(upload(vr('duplicate')), 5)).toBe(false);
+  expect(wantsPending(upload(counts(0, 2, 0)), VR)).toBe(false);
+  expect(wantsPending(upload(counts(0, 2, 0)), { runId: 5 })).toBe(false);
+  expect(wantsPending(upload(vr('duplicate')), VR)).toBe(false);
+  expect(wantsPending(upload(vr('duplicate')), { runId: 5 })).toBe(false);
   // beside a duplicate mean-reversion outcome
-  expect(wantsPending(upload(MR_DUPLICATE, counts(1, 0, 0)), 5)).toBe(true);
-  expect(wantsPending(upload(MR_DUPLICATE, counts(1, 0, 0)), 6)).toBe(false);
-  expect(wantsPending([{ events: [MR_DUPLICATE] }, { events: [counts(2, 0, 0)] }], 5)).toBe(true);
+  expect(wantsPending(upload(MR_DUPLICATE, counts(1, 0, 0)), { runId: 5 })).toBe(true);
+  expect(wantsPending(upload(MR_DUPLICATE, counts(1, 0, 0)), { runId: 6 })).toBe(false);
+  expect(wantsPending([{ events: [MR_DUPLICATE] }, { events: [counts(2, 0, 0)] }], VR)).toBe(true);
 });
 
-test('wantsPending: mean-reversion outcomes answer as before, pinned or not', () => {
-  expect(wantsPending(upload(MR_PENDING))).toBe(true);
-  expect(wantsPending(upload(MR_PENDING), 1)).toBe(true);
-  expect(wantsPending(upload(MR_DUPLICATE))).toBe(false);
-  expect(wantsPending(upload(MR_DUPLICATE), 5)).toBe(false);
-  expect(wantsPending([{}])).toBe(false);
+test('wantsPending: mean-reversion outcomes answer as before, whatever the target', () => {
+  expect(wantsPending(upload(MR_PENDING), MR)).toBe(true);
+  expect(wantsPending(upload(MR_PENDING), { runId: 1 })).toBe(true);
+  expect(wantsPending(upload(MR_DUPLICATE), MR)).toBe(false);
+  expect(wantsPending(upload(MR_DUPLICATE), { runId: 5 })).toBe(false);
+  expect(wantsPending([{}], MR)).toBe(false);
 });

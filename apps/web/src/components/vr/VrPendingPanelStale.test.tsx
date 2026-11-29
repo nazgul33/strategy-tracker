@@ -55,7 +55,7 @@ describe('VrPendingPanel after a request that was not simply refused', () => {
   const panelError = () => byId('vrPendingPanelError')?.textContent ?? null;
 
   const mount = async () => {
-    await act(async () => root.render(d(VrPendingPanel, { runId: 5, costPpm: 700, today: '2026-12-09', onChanged: () => (changed += 1) })));
+    await act(async () => root.render(d(VrPendingPanel, { runId: 5, costPpm: 700, onChanged: () => (changed += 1) })));
     await h.flush();
   };
 

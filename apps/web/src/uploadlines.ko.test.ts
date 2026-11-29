@@ -36,3 +36,9 @@ test('ko: each kind reads as on Telegram', () => {
     '이 이미지에서 체결을 찾지 못했습니다. 체결 내역 화면인지 확인하거나 체결을 직접 예약하세요.',
   ]);
 });
+
+test('ko: no-run and ambiguous name the strategy with no placeholder left', () => {
+  const text = (event: Parameters<typeof captureEventLines>[0]) => captureEventLines(event, ko)[0]!.text;
+  expect(text({ type: 'no-run', ticker: 'TSLA', strategy: 'vr' })).toBe('TSLA: 활성 VR 런이 없습니다.');
+  expect(text({ type: 'ambiguous', ticker: 'TQQQ', strategy: 'mr' })).toBe('TQQQ: 활성 MR 런이 여러 개입니다 — 해당 런을 열고 그 페이지에서 업로드하세요.');
+});

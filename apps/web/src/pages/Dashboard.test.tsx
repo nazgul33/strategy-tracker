@@ -164,10 +164,10 @@ describe('DashboardPage', () => {
 
   it('links each run to its page and a waiting count to its pending list; zero renders nothing', async () => {
     await render();
-    expect(container.querySelector('a[href="#/runs/1"]')?.textContent).toBe('SOXL main');
+    expect(container.querySelector('a[href="#/mr/1"]')?.textContent).toBe('SOXL main');
     expect(container.querySelector('a[href="#/vr/7"]')?.textContent).toBe('TQQQ VR');
     const mrWaiting = q('dashWaiting-mean-reversion-2');
-    expect(mrWaiting?.getAttribute('href')).toBe('#/pending');
+    expect(mrWaiting?.getAttribute('href')).toBe('#/mr/pending');
     expect(mrWaiting?.textContent).toBe('2');
     expect(q('dashWaiting-value-rebalancing-7')?.getAttribute('href')).toBe('#/vr/7?tab=pending');
     expect(row(MR, 1)!.querySelector('[data-testid^="dashWaiting"]')).toBeNull();

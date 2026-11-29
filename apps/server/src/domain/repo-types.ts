@@ -154,8 +154,8 @@ export interface RepoSurface {
 export interface DayRepoSurface extends RepoSurface, VrRepos, IbRepos {
   /** The 04:30 job reads the stored closes of an IB run's ticker. */
   priceHistoryRepo: { listForTicker(ticker: string, from?: string): Promise<{ tradeDate: string; close: bigint }[]> }
-  /** A VR run's cycle is held while a Telegram question that names it is open. */
-  captureChoiceRepo: Pick<CaptureChoiceRepo, 'countOpenForVrRun'>
+  /** Every VR run's cycle is held while a Telegram screenshot waits for its strategy. */
+  captureChoiceRepo: Pick<CaptureChoiceRepo, 'countOpen'>
   bucketRepo: RepoSurface['bucketRepo'] & {
     /** One transaction, orders first: both are written or neither is. */
     saveStateWithOrders(runId: number, state: RunState, orders: NewOrder[]): Promise<void>

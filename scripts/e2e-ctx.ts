@@ -5,8 +5,8 @@ export interface E2eCtx {
   ok: (cond: unknown, label: string) => void
   req: (method: string, path: string, body?: unknown, token?: string) => Response | Promise<Response>
   token: string
-  /** Sends a photo through the real capture handler while the fake vision endpoint answers with `fills`. */
-  photo: (fills: VisionFill[], image: { base64: string; mime: string }) => Promise<void>
+  /** Sends a photo through the real capture handler, answers its strategy question (default mean reversion), while the fake vision endpoint answers with `fills`. */
+  photo: (fills: VisionFill[], image: { base64: string; mime: string }, strategy?: 'mr' | 'vr') => Promise<void>
   /** Posts `form` to POST /api/captures while the fake vision endpoint answers with `fills`. */
   upload: (fills: VisionFill[], form: FormData) => Promise<Response>
 }

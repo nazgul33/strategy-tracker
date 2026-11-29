@@ -38,7 +38,7 @@ interface StrategyView {
 }
 
 const STRATEGY_VIEW: Record<DashboardStrategy, StrategyView> = {
-  'mean-reversion': { title: 'dash.strategyMr', cashCol: 'dash.colCash', runHref: (id) => `#/runs/${id}`, waitingHref: () => '#/pending' },
+  'mean-reversion': { title: 'dash.strategyMr', cashCol: 'dash.colCash', runHref: (id) => `#/mr/${id}`, waitingHref: () => '#/mr/pending' },
   'value-rebalancing': {
     title: 'dash.strategyVr',
     cashCol: 'dash.colPool',

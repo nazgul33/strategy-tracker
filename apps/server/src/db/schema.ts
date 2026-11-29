@@ -242,19 +242,18 @@ export const barCoverage = mysqlTable('bar_coverage', {
   tickerIdx: index('bar_coverage_ticker_idx').on(t.ticker),
 }))
 
-// One parked Telegram question: the fills read for one ticker and the screenshot, as base64 text.
+// One parked Telegram screenshot: the image as base64 text, waiting to be asked about and answered.
 export const captureChoices = mysqlTable('capture_choices', {
   id: int('id').primaryKey().autoincrement(),
   chatId: varchar('chat_id', { length: 64 }).notNull(),
-  ticker: varchar('ticker', { length: 16 }).notNull(),
-  mrRunId: int('mr_run_id').notNull(),
-  vrRunId: int('vr_run_id').notNull(),
-  fillsJson: text('fills_json').notNull(),
   imageBase64: longtext('image_base64').notNull(),
   imageMime: varchar('image_mime', { length: 32 }).notNull(),
+  messageId: int('message_id'),
+  pinnedRunId: int('pinned_run_id'),
   readOn: date('read_on', { mode: 'string' }).notNull(),
   createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
-  answer: mysqlEnum('answer', ['mr', 'vr', 'both']),
+  askedAt: timestamp('asked_at', { mode: 'string' }),
+  answer: mysqlEnum('answer', ['mr', 'vr', 'cancel', 'pinned']),
   answeredAt: timestamp('answered_at', { mode: 'string' }),
 })
 

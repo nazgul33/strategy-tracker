@@ -268,3 +268,26 @@ describe('bucketIdx', () => {
     expect('bucketIdx' in bodies[1]!).toBe(false);
   });
 });
+
+describe('saveSettings', () => {
+  const run = async (values: Parameters<ReturnType<typeof createApi>['saveSettings']>[0]) => {
+    const calls: { url: string; init?: RequestInit }[] = [];
+    const http: Http = async (url, init) => {
+      calls.push({ url, init });
+      return Response.json({ ok: true });
+    };
+    await createApi(http, { getToken: () => null }).saveSettings(values);
+    return { call: calls[0]!, body: JSON.parse(String(calls[0]!.init?.body)) as Record<string, unknown> };
+  };
+
+  test('sends visionTimeoutSec as a number when given', async () => {
+    const { call, body } = await run({ visionModel: 'm', visionTimeoutSec: 90 });
+    expect([call.url, call.init?.method]).toEqual(['/api/settings', 'PUT']);
+    expect(body).toEqual({ visionModel: 'm', visionTimeoutSec: 90 });
+  });
+
+  test('omits visionTimeoutSec when not given', async () => {
+    const { body } = await run({ digestLang: 'ko' });
+    expect(body).toEqual({ digestLang: 'ko' });
+  });
+});

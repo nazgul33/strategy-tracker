@@ -36,7 +36,7 @@ function SimTable({ rows, onDiscard }: { rows: SimRunDto[]; onDiscard?: (id: num
           <tr key={sim.id} className="hover:bg-muted/50">
             <Td className="tabular-nums text-muted-foreground">{sim.id}</Td>
             <Td>
-              <a href={`#/sim/${sim.id}`} className="font-medium text-primary hover:underline">
+              <a href={`#/mr/sim/${sim.id}`} className="font-medium text-primary hover:underline">
                 {t('simDetailTitle', { id: sim.id })}
               </a>
               <div className="font-mono text-[11px] text-muted-foreground">{sim.ticker}</div>
@@ -102,7 +102,7 @@ export function SimPage() {
     setSubmitError(null);
     try {
       const res = await api.runSim({ ticker: tid, ...result.input });
-      window.location.hash = `#/sim/${res.id}`;
+      window.location.hash = `#/mr/sim/${res.id}`;
     } catch (err) {
       setSubmitError(simErrorText(err, t));
       setBusy(false);

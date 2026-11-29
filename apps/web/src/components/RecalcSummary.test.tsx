@@ -5,6 +5,11 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test'
 
 GlobalRegistrator.register();
 
+declare global {
+  var IS_REACT_ACT_ENVIRONMENT: boolean | undefined;
+}
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
 const React = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { act } = await import('react');
@@ -27,7 +32,10 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-afterAll(() => GlobalRegistrator.unregister());
+afterAll(() => {
+  GlobalRegistrator.unregister();
+  delete globalThis.IS_REACT_ACT_ENVIRONMENT;
+});
 
 const click = (el: Element) => {
   act(() => {

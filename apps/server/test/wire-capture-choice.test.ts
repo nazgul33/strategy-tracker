@@ -3,7 +3,7 @@ import { applyBuyFill, parseUsd } from '@st/core';
 import { t } from '@st/telegram/i18n';
 import type { PendingFillRow } from '../src/domain/booking';
 import { pendingMessage } from '../src/wire/capture-pending-message';
-import { DATE_NOTICE_EN, PNG_B64, activeRun, makeCapture } from './wire-capture-fakes';
+import { DATE_NOTICE_EN, activeRun, makeCapture, photoAs } from './wire-capture-fakes';
 
 const visionOf = (fills: Array<Record<string, unknown>>) =>
   (async () => ({ ok: true, status: 200, json: async () => ({ choices: [{ message: { content: JSON.stringify({ fills }) } }] }) }) as unknown as Response) as unknown as typeof fetch;
@@ -20,7 +20,7 @@ async function hold(h: ReturnType<typeof makeCapture>, buckets: number[]) {
 async function photo(fills: Array<Record<string, unknown>>, held: number[], lang?: 'en' | 'ko') {
   const h = makeCapture({ runs: [activeRun(1, 'NVDA')], fetchImpl: visionOf(fills), lang });
   await hold(h, held);
-  await h.handlers.onPhoto('777', { base64: PNG_B64, mime: 'image/png' });
+  await photoAs(h, 'mr');
   return h;
 }
 

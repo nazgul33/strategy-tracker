@@ -1,0 +1,158 @@
+import { describe, expect, spyOn, test } from 'bun:test';
+import { t } from '@st/telegram/i18n';
+import { PNG_B64 } from './wire-capture-fakes';
+import { MR_FAILED, QUESTION_EN, QUEUED_EN, VR_FAILED, asked, asker, silenced } from './wire-capture-question-fixture';
+
+const READ_FAILED = 'Could not read the question. Press the button again, or send the screenshot again.';
+const MR_REPLY_FAILED = 'The screenshot was taken in for Mean reversion, but the reply could not be sent. Check the pending fills in the web app.';
+const VR_REPLY_FAILED = 'The screenshot was taken in for VR, but the reply could not be sent. Check the pending fills in the web app.';
+
+describe('a take-in that throws', () => {
+  test('capture-choice-failed names the strategy, and the log has the side and the id, never the error text or the image', async () => {
+    const a = await asked();
+    a.repos.pendingRepo.insert = async () => { throw new Error(`insert into x values ('${PNG_B64}')`); };
+    const err = spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      await a.press('cs:1:m');
+      expect(err).toHaveBeenCalledTimes(1);
+      expect(String(err.mock.calls[0]![0])).toContain('answering the strategy question failed');
+      expect(JSON.stringify(err.mock.calls[0]![1])).toContain('"mr"');
+      expect(a.sent.map((m) => m.text)).toEqual([MR_FAILED]);
+      expect(JSON.stringify(a.sent)).not.toContain(PNG_B64);
+    } finally {
+      err.mockRestore();
+    }
+  });
+
+  test('the same for VR', async () => {
+    const a = await asked();
+    a.repos.vrPendingRepo.insertMany = async () => { throw new Error('db-down'); };
+    await silenced(() => a.press('cs:1:v'));
+    expect(a.sent.map((m) => m.text)).toEqual([VR_FAILED]);
+    expect(a.vr.pending).toHaveLength(0);
+  });
+
+  test('a failed failure reply does not escape', async () => {
+    const a = await asked();
+    a.repos.pendingRepo.insert = async () => { throw new Error('db-down'); };
+    a.fail.next = Infinity;
+    await silenced(() => a.press('cs:1:m'));
+    expect(a.sent).toEqual([]);
+  });
+});
+
+describe('a take-in that worked but whose reply failed', () => {
+  test('m: the owner is told the screenshot was taken in, not to send it again', async () => {
+    const a = await asked();
+    a.fail.next = 1;
+    await silenced(() => a.press('cs:1:m'));
+    expect(a.pending).toHaveLength(3);
+    expect(a.sent).toEqual([{ chatId: '777', text: MR_REPLY_FAILED, extra: undefined }]);
+    expect(a.sent[0]!.text).not.toContain('Send the screenshot again');
+  });
+
+  test('v: the same for VR', async () => {
+    const a = await asked();
+    a.fail.next = 1;
+    await silenced(() => a.press('cs:1:v'));
+    expect(a.vr.pending).toHaveLength(3);
+    expect(a.sent.map((m) => m.text)).toEqual([VR_REPLY_FAILED]);
+  });
+
+  test('the text is in Korean for a Korean setup, with the same placeholders filled', async () => {
+    const a = await asked({ lang: 'ko' });
+    a.fail.next = 1;
+    await silenced(() => a.press('cs:1:v'));
+    expect(a.sent[0]!.text).toBe(t('capture-choice-reply-failed', 'ko', { strategy: t('capture-choice-vr', 'ko') }));
+    expect(a.sent[0]!.text).not.toContain('{');
+  });
+
+  test('every send throwing: the screenshot is still taken in and nothing escapes', async () => {
+    const a = await asked();
+    a.fail.next = Infinity;
+    await silenced(() => a.press('cs:1:m'));
+    expect(a.pending).toHaveLength(3);
+    expect(a.sent).toEqual([]);
+  });
+});
+
+describe('a read that times out', () => {
+  const hangs = (async (_url: unknown, init?: RequestInit) => new Promise((_resolve, reject) => {
+    init?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+  })) as unknown as typeof fetch;
+
+  test('after an answer: the time-out line, and the next queued photo is asked about', async () => {
+    const a = await asker({ fetchImpl: hangs, visionTimeoutMs: 20 });
+    await a.photo(1);
+    await a.photo(2);
+    expect(a.sent.map((m) => m.text)).toEqual([QUESTION_EN, QUEUED_EN]);
+    a.sent.length = 0;
+    await a.press('cs:1:m');
+    expect(a.sent.map((m) => m.text)).toEqual([t('capture-vision-timeout', 'en'), QUESTION_EN]);
+    expect(a.sent[0]!.text).toBe('Vision took too long to answer — nothing was taken in. Send the screenshot again.');
+    expect(a.sent[1]!.extra).toMatchObject({ reply_parameters: { message_id: 2 } });
+    expect(a.captures).toHaveLength(0);
+    expect(a.pending).toHaveLength(0);
+    expect(a.choices[0]).toMatchObject({ answer: 'mr' });
+    expect(a.choices[1]!.askedAt).not.toBeNull();
+  });
+});
+
+describe('the question read failing', () => {
+  const flaky = <K extends 'get' | 'answer'>(a: Awaited<ReturnType<typeof asker>>, method: K) => {
+    const repo = a.repos.captureChoiceRepo as Record<string, (...args: unknown[]) => Promise<unknown>>;
+    const real = repo[method]!;
+    repo[method] = async () => { throw new Error(`${method} failed`); };
+    return () => { repo[method] = real; };
+  };
+
+  for (const method of ['get', 'answer'] as const) {
+    test(`${method} throwing: the owner gets the read-failed reply, nothing is taken in, and a later press works`, async () => {
+      const a = await asked();
+      const restore = flaky(a, method);
+      await silenced(() => a.press('cs:1:v'));
+      expect(a.sent).toEqual([{ chatId: '777', text: READ_FAILED, extra: undefined }]);
+      expect(a.vision.calls).toBe(0);
+      expect(a.captures).toHaveLength(0);
+      expect(a.choices[0]!.answer).toBeNull();
+      restore();
+      a.sent.length = 0;
+      await a.press('cs:1:v');
+      expect(a.vr.pending).toHaveLength(3);
+    });
+  }
+
+  test('the read-failed reply is in Korean for a Korean setup', async () => {
+    const a = await asked({ lang: 'ko' });
+    flaky(a, 'get');
+    await silenced(() => a.press('cs:1:v'));
+    expect(a.sent.map((m) => m.text)).toEqual([t('capture-choice-read-failed', 'ko')]);
+  });
+
+  test('a failing read-failed send does not escape', async () => {
+    const a = await asked();
+    flaky(a, 'get');
+    a.fail.next = Infinity;
+    await silenced(() => a.press('cs:1:v'));
+    expect(a.sent).toEqual([]);
+  });
+
+  test('a failing sweep on a press: the read-failed line, the row still unanswered with its image, nothing routed', async () => {
+    const a = await asked();
+    a.repos.captureChoiceRepo.deleteOlderThan = async () => { throw new Error('db down'); };
+    const err = spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      await a.press('cs:1:v');
+      expect(err).toHaveBeenCalledTimes(1);
+      expect(String(err.mock.calls[0]![0])).toContain('reading the strategy question failed');
+    } finally {
+      err.mockRestore();
+    }
+    expect(a.sent).toEqual([{ chatId: '777', text: READ_FAILED, extra: undefined }]);
+    expect(a.choices[0]).toMatchObject({ answer: null, image: { base64: PNG_B64, mime: 'image/png' } });
+    expect(a.vision.calls).toBe(0);
+    expect(a.captures).toHaveLength(0);
+    expect(a.vr.pending).toHaveLength(0);
+  });
+
+});

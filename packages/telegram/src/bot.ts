@@ -7,11 +7,13 @@ export interface BotDeps {
   token: string
   allowedChatIds: string[]
   lang?: Lang
-  onPhoto(chatId: string, image: { base64: string; mime: string }, caption?: string): Promise<void> | void
+  onPhoto(chatId: string, image: { base64: string; mime: string }, caption?: string, messageId?: number): Promise<void> | void
   onConfirm(chatId: string, cbData: string, approved: boolean): Promise<void> | void
   onChoice(chatId: string, cbData: string): Promise<void> | void
   onStatus(chatId: string): Promise<void> | void
   onOrders(chatId: string): Promise<void> | void
+  /** True when the chat has a parked screenshot: the handler has already replied and the update must have no other effect. */
+  blocked(chatId: string): Promise<boolean> | boolean
 }
 
 export function createBot(deps: BotDeps): Bot {
@@ -25,22 +27,22 @@ export function createBot(deps: BotDeps): Bot {
 
   bot.command('start', async (ctx) => {
     const chatId = String(ctx.chat?.id ?? '')
-    if (!gate(chatId)) return
+    if (!gate(chatId) || (await deps.blocked(chatId))) return
     await ctx.reply(t('start', lang))
   })
   bot.command('status', async (ctx) => {
     const chatId = String(ctx.chat?.id ?? '')
-    if (!gate(chatId)) return
+    if (!gate(chatId) || (await deps.blocked(chatId))) return
     await deps.onStatus(chatId)
   })
   bot.command('orders', async (ctx) => {
     const chatId = String(ctx.chat?.id ?? '')
-    if (!gate(chatId)) return
+    if (!gate(chatId) || (await deps.blocked(chatId))) return
     await deps.onOrders(chatId)
   })
   bot.command('help', async (ctx) => {
     const chatId = String(ctx.chat?.id ?? '')
-    if (!gate(chatId)) return
+    if (!gate(chatId) || (await deps.blocked(chatId))) return
     await ctx.reply(t('help', lang))
   })
 
@@ -50,14 +52,38 @@ export function createBot(deps: BotDeps): Bot {
     const photos = ctx.message?.photo
     if (!photos || photos.length === 0) return
     const photo = photos[photos.length - 1]
-    const file = await ctx.api.getFile(photo.file_id)
-    const url = `https://api.telegram.org/file/bot${deps.token}/${file.file_path}`
-    const res = await fetch(url)
-    const buf = await res.arrayBuffer()
-    const base64 = Buffer.from(buf).toString('base64')
-    // Bot API 9 dropped mime_type from File — photos always arrive as JPEG.
-    const mime = (file as { mime_type?: string }).mime_type ?? 'image/jpeg'
-    await deps.onPhoto(chatId, { base64, mime }, ctx.message?.caption)
+    let base64: string
+    let mime: string
+    try {
+      const file = await ctx.api.getFile(photo.file_id)
+      const url = `https://api.telegram.org/file/bot${deps.token}/${file.file_path}`
+      const res = await fetch(url)
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      const buf = await res.arrayBuffer()
+      base64 = Buffer.from(buf).toString('base64')
+      // Bot API 9 dropped mime_type from File — photos always arrive as JPEG.
+      mime = (file as { mime_type?: string }).mime_type ?? 'image/jpeg'
+    } catch (e) {
+      console.error('[bot] photo download failed:', String(e))
+      try {
+        await ctx.reply(t('photo-download-failed', lang))
+      } catch (replyError) {
+        console.error('[bot] photo download reply failed:', String(replyError))
+      }
+      return
+    }
+    await deps.onPhoto(chatId, { base64, mime }, ctx.message?.caption, ctx.message?.message_id)
+  })
+
+  bot.on('message:document', async (ctx) => {
+    const chatId = String(ctx.chat?.id ?? '')
+    if (!gate(chatId) || (await deps.blocked(chatId))) return
+    if (!(ctx.message?.document?.mime_type ?? '').startsWith('image/')) return
+    try {
+      await ctx.reply(t('photo-as-file', lang))
+    } catch (e) {
+      console.error('[bot] photo-as-file reply failed:', String(e))
+    }
   })
 
   bot.on('callback_query:data', async (ctx) => {
@@ -70,7 +96,14 @@ export function createBot(deps: BotDeps): Bot {
       console.error('[bot] answerCallbackQuery failed:', String(e))
     }
     if (data.startsWith('cs:')) await deps.onChoice(chatId, data)
-    else await deps.onConfirm(chatId, data, data.startsWith('yes:'))
+    else if (!(await deps.blocked(chatId))) await deps.onConfirm(chatId, data, data.startsWith('yes:'))
+  })
+
+  // Registered last: it sees only what the handlers above did not take (plain text, unknown commands, stickers).
+  bot.on('message', async (ctx) => {
+    const chatId = String(ctx.chat?.id ?? '')
+    if (!gate(chatId)) return
+    await deps.blocked(chatId)
   })
 
   // grammY's default rethrows a handler error out of long polling and ends it for good
@@ -85,12 +118,12 @@ export function buildPendingKeyboard(id: string) {
   }
 }
 
-export function buildChoiceKeyboard(id: string, labels: { mr: string; vr: string; both: string }) {
+export function buildChoiceKeyboard(id: string, labels: { mr: string; vr: string; cancel: string }) {
   return {
     inline_keyboard: [[
       { text: labels.mr, callback_data: `cs:${id}:m` },
       { text: labels.vr, callback_data: `cs:${id}:v` },
-      { text: labels.both, callback_data: `cs:${id}:b` },
+      { text: labels.cancel, callback_data: `cs:${id}:x` },
     ]],
   }
 }

@@ -13,7 +13,7 @@ import { startJobs } from './pipeline/wire'
 import { runBootSweeps } from './wire/boot-sweeps'
 import { makeCaptureHandlers, type CaptureDeps } from './wire/capture'
 import { makeCaptureRouting } from './wire/capture-route'
-import { parseEnv, resolveVisionApiKey, todayEt, visionSource } from './wire/deps'
+import { parseEnv, resolveVisionApiKey, resolveVisionTimeoutMs, todayEt, visionSource } from './wire/deps'
 import { makeSend } from './wire/send'
 
 async function main(): Promise<void> {
@@ -23,7 +23,7 @@ async function main(): Promise<void> {
   const repos = getRepos(db)
 
   // Must stay ahead of the bot, the cron jobs and the HTTP server: the screenshot sweep is only safe while no confirm can be in flight.
-  await runBootSweeps(repos, new Date())
+  const swept = await runBootSweeps(repos, new Date())
 
   // vision/digest config: DB settings override env (api key re-read on every capture)
   const settings = await repos.settingsRepo.getAll()
@@ -40,6 +40,7 @@ async function main(): Promise<void> {
     repos,
     vision: { baseUrl: visionBaseUrl, baseUrlSource: visionSource(settings.visionBaseUrl), model: visionModel, modelSource: visionSource(settings.visionModel) },
     getVisionApiKey: async () => resolveVisionApiKey((await repos.settingsRepo.getAll()).visionApiKey, env.visionApiKey),
+    getVisionTimeoutMs: async () => resolveVisionTimeoutMs((await repos.settingsRepo.getAll()).visionTimeoutSec),
     today: todayEt,
   }
   const handlers = makeCaptureHandlers({
@@ -60,6 +61,7 @@ async function main(): Promise<void> {
       onChoice: handlers.onChoice,
       onStatus: handlers.onStatus,
       onOrders: handlers.onOrders,
+      blocked: handlers.blocked,
     })
     // resolves once polling stops (bot.stop() / shutdown)
     void bot.start().catch((e) => console.error('[bot] polling ended:', e))
@@ -67,6 +69,8 @@ async function main(): Promise<void> {
   } else {
     console.log('[main] TELEGRAM_BOT_TOKEN not set — Telegram bot disabled')
   }
+  // After the bot exists, so the line reaches Telegram; without a bot, send only logs.
+  await handlers.reportExpired(swept.expiredChoices)
 
   const dayDeps: DayDeps = {
     today: todayEt,
@@ -105,7 +109,7 @@ async function main(): Promise<void> {
 
   const server = Bun.serve({
     port: env.port,
-    idleTimeout: 60, // seconds; Bun's default is 10, and a web upload waits up to 50 s for vision
+    idleTimeout: 255, // seconds, Bun's maximum; Bun's default is 10, and a web upload waits for vision up to its time limit (at most 240 s)
     async fetch(req) {
       const path = new URL(req.url).pathname
       if (!path.startsWith('/api') && hasDist) {

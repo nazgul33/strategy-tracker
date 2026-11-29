@@ -60,7 +60,7 @@ const click = async (testId: string) => {
 describe('RunDetailPage upload button', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
-  let sent: { name: string; runId: string | null }[];
+  let sent: { name: string; runId: string | null; strategy: string | null }[];
 
   async function mount(answers: UploadAnswer[], pending: unknown[] = []) {
     runBody = RUN;
@@ -105,10 +105,10 @@ describe('RunDetailPage upload button', () => {
     ]);
   });
 
-  it('the popup pins the upload to this run', async () => {
+  it('the run page upload still sends its runId and no strategy', async () => {
     await mount([DUPLICATE]);
     await upload();
-    expect(sent[0]!.runId).toBe('1');
+    expect(sent).toEqual([{ name: expect.any(String), runId: '1', strategy: null }]);
   });
 
   it('closing after an upload reloads the run', async () => {

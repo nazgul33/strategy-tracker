@@ -1,15 +1,18 @@
 import { t } from '@st/telegram/i18n';
 import type { Lang } from '@st/telegram/i18n';
 
+import { VISION_TIMEOUT_DETAIL } from './capture-route';
 import type { BadExtractEvent, VisionInUse } from './capture-route';
 
-// The Telegram reply for a failed screenshot read, one line per part. The setup-related kinds
-// (http, incompatible) read as four lines: the main line, the config in use, the kind's advice
-// and the service's original error; an unreadable answer names the config.
+// The Telegram reply for a failed screenshot read, one line per part. A read that timed out is one
+// line. The setup-related kinds (http, incompatible) read as four lines: the main line, the config
+// in use, the kind's advice and the service's original error; an unreadable answer names the
+// config.
 export function badExtractMessage(event: BadExtractEvent, lang: Lang): string {
   const { detail } = event;
   switch (event.reason) {
     case 'http':
+      if (detail === VISION_TIMEOUT_DETAIL) return t('capture-vision-timeout', lang);
       return [
         t('capture-bad-extract-http', lang),
         visionInUse(event.vision, lang),

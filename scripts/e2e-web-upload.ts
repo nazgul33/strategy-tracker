@@ -1,17 +1,18 @@
 /**
  * Web screenshot upload step of the operator e2e: POST /api/captures through the real route and
- * the shared capture core. Covers a pinned upload (other tickers skipped), an auto-routed one,
- * the hash duplicate guard for a repeat and across the bot and the web, and the error answers.
- * Leaves nothing pending behind.
+ * the shared capture core. Covers a pinned upload (other tickers skipped), a strategy-scoped one,
+ * the hash duplicate guard for a repeat and across the bot and the web, and the error answers
+ * (including an upload that names neither a run nor a strategy). Leaves nothing pending behind.
  */
 import { jsonOf, type E2eCtx } from './e2e-ctx'
 
 const pngOf = (text: string, name: string) => new File([Buffer.from(text)], name, { type: 'image/png' })
 
-function formOf(image: File, runId?: string): FormData {
+function formOf(image: File, target?: { runId: number } | { strategy: 'mr' | 'vr' }): FormData {
   const form = new FormData()
   form.append('image', image)
-  if (runId !== undefined) form.append('runId', runId)
+  if (target && 'runId' in target) form.append('runId', String(target.runId))
+  if (target && 'strategy' in target) form.append('strategy', target.strategy)
   return form
 }
 
@@ -40,7 +41,7 @@ export async function checkWebUpload(c: E2eCtx, today: string): Promise<void> {
   const pinnedBytes = Buffer.from('e2e-web-upload-pinned')
   const pinned = await c.upload(
     [{ side: 'buy', ticker: 'WUPA', shares: 2, price: '50.00', fee: '0.10', date: today }, { side: 'buy', ticker: 'WUPB', shares: 1, price: '20.00', date: today }],
-    formOf(new File([pinnedBytes], 'pinned.png', { type: 'image/png' }), String(pinRun)),
+    formOf(new File([pinnedBytes], 'pinned.png', { type: 'image/png' }), { runId: pinRun }),
   )
   const pinnedEvents = await eventsOf(c, pinned, 'pinned upload')
   c.ok(JSON.stringify(pinnedEvents.map((e) => e.type)) === JSON.stringify(['pin-skipped', 'outcome']),
@@ -54,18 +55,18 @@ export async function checkWebUpload(c: E2eCtx, today: string): Promise<void> {
   c.ok(img.status === 200 && Buffer.from(await img.arrayBuffer()).equals(pinnedBytes),
     'GET /captures/:id/image serves the uploaded bytes exactly')
 
-  // ---- auto-routed by ticker, then the same bytes again -------------------
+  // ---- scoped to mean reversion, then the same bytes again -------------------
   // The second read of the same bytes answers a different fill, so fill-level dedup cannot
   // report the duplicate: only the image-hash guard can.
   const autoEvents = await eventsOf(c,
-    await c.upload([{ side: 'buy', ticker: 'WUPB', shares: 3, price: '21.00', date: today }], formOf(pngOf('e2e-web-upload-auto', 'auto.png'))),
-    'auto-routed upload')
+    await c.upload([{ side: 'buy', ticker: 'WUPB', shares: 3, price: '21.00', date: today }], formOf(pngOf('e2e-web-upload-auto', 'auto.png'), { strategy: 'mr' })),
+    'scoped upload')
   c.ok(autoEvents.length === 1 && autoEvents[0].type === 'outcome' && autoEvents[0].runId === autoRun &&
     autoEvents[0].outcome.pending?.length === 1,
-    `auto-routed upload: one outcome on the WUPB run with one pending row: ${JSON.stringify(autoEvents)}`)
+    `strategy-scoped upload: one outcome on the WUPB run with one pending row: ${JSON.stringify(autoEvents)}`)
 
   const repeatEvents = await eventsOf(c,
-    await c.upload([{ side: 'buy', ticker: 'WUPB', shares: 7, price: '23.50', date: today }], formOf(pngOf('e2e-web-upload-auto', 'auto.png'))),
+    await c.upload([{ side: 'buy', ticker: 'WUPB', shares: 7, price: '23.50', date: today }], formOf(pngOf('e2e-web-upload-auto', 'auto.png'), { strategy: 'mr' })),
     'repeat upload')
   c.ok(JSON.stringify(repeatEvents) === JSON.stringify([{ type: 'outcome', runId: autoRun, ticker: 'WUPB', outcome: 'duplicate' }]),
     `same bytes uploaded again (vision reads another fill) -> single duplicate outcome: ${JSON.stringify(repeatEvents)}`)
@@ -79,7 +80,7 @@ export async function checkWebUpload(c: E2eCtx, today: string): Promise<void> {
   c.ok(afterBot.length === 2 && afterBot.some((r) => r.ticker === 'WUPB' && r.shares === 4),
     `the bot photo left a WUPB pending row of 4 shares: ${JSON.stringify(afterBot.map((r) => [r.id, r.shares]))}`)
   const crossEvents = await eventsOf(c,
-    await c.upload([{ side: 'buy', ticker: 'WUPB', shares: 9, price: '24.25', date: today }], formOf(pngOf(botText, 'bot.png'))),
+    await c.upload([{ side: 'buy', ticker: 'WUPB', shares: 9, price: '24.25', date: today }], formOf(pngOf(botText, 'bot.png'), { strategy: 'mr' })),
     'cross-path upload')
   c.ok(crossEvents.length === 1 && crossEvents[0].outcome === 'duplicate',
     `bytes already captured by the bot (vision reads another fill) -> web upload is a duplicate: ${JSON.stringify(crossEvents)}`)
@@ -88,15 +89,17 @@ export async function checkWebUpload(c: E2eCtx, today: string): Promise<void> {
 
   // ---- errors --------------------------------------------------------------
   const errFill = [{ side: 'buy', ticker: 'WUPB', shares: 3, price: '21.00', date: today }]
-  const noRun = await c.upload(errFill, formOf(pngOf('e2e-web-upload-norun', 'norun.png'), '999999'))
+  const noRun = await c.upload(errFill, formOf(pngOf('e2e-web-upload-norun', 'norun.png'), { runId: 999999 }))
   c.ok(noRun.status === 404, `unknown pinned run -> 404 (got ${noRun.status})`)
   c.ok((await jsonOf(noRun)).error === 'no-run', 'unknown pinned run -> error no-run')
-  const text = await c.upload(errFill, formOf(new File([Buffer.from('not an image')], 'note.txt', { type: 'text/plain' })))
+  const text = await c.upload(errFill, formOf(new File([Buffer.from('not an image')], 'note.txt', { type: 'text/plain' }), { strategy: 'mr' }))
   c.ok(text.status === 415, `text/plain upload -> 415 (got ${text.status})`)
   c.ok((await jsonOf(text)).error === 'unsupported-image', 'text/plain upload -> error unsupported-image')
+  const neither = await c.upload(errFill, formOf(pngOf('e2e-web-upload-neither', 'neither.png')))
+  c.ok(neither.status === 400 && (await jsonOf(neither)).error === 'invalid-body', `an upload naming neither a run nor a strategy -> 400 invalid-body (got ${neither.status})`)
 
   // ---- cleanup: later steps start with nothing pending from this step -------
-  // One WUPA row (pinned), two WUPB rows (auto-routed upload and bot photo).
+  // One WUPA row (pinned), two WUPB rows (strategy upload and bot photo).
   const mine = await pendingOf(c, [pinRun, autoRun])
   c.ok(mine.length === 3, `the step left exactly 3 pending rows on its runs: ${JSON.stringify(mine.map((r) => [r.id, r.ticker, r.shares]))}`)
   for (const row of mine) {

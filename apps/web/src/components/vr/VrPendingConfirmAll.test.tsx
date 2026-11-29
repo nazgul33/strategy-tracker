@@ -67,7 +67,7 @@ describe('VrPendingPanel confirm all', () => {
     document.body.appendChild(container);
     root = createRoot(container);
     await act(async () =>
-      root.render(d(VrPendingPanel, { runId: 5, costPpm: 700, today: '2026-12-09', onChanged: () => (changed += 1) })),
+      root.render(d(VrPendingPanel, { runId: 5, costPpm: 700, onChanged: () => (changed += 1) })),
     );
     await h.flush();
   });
@@ -148,7 +148,7 @@ describe('VrPendingPanel confirm all', () => {
     list.json = [VR_PENDING_FINE];
     await act(async () => root.render(null));
     await act(async () =>
-      root.render(d(VrPendingPanel, { runId: 5, costPpm: 700, today: '2026-12-09', onChanged: () => (changed += 1) })),
+      root.render(d(VrPendingPanel, { runId: 5, costPpm: 700, onChanged: () => (changed += 1) })),
     );
     await h.flush();
     confirmAll.json = { confirmed: 0, refused: [{ id: 35, error: 'fill-date-in-future' }], skippedDuplicates: 0, skippedUndated: 0 };

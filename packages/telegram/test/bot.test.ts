@@ -38,6 +38,7 @@ function harness(
     },
     onStatus() {},
     onOrders() {},
+    blocked: () => false,
   })
   bot.botInfo = BOT_INFO
   bot.api.config.use(async (_prev, method, payload) => {
@@ -113,6 +114,7 @@ describe('bot callback_query handler', () => {
       onChoice() {},
       onStatus() {},
       onOrders() {},
+      blocked: () => false,
     })
     bot.botInfo = BOT_INFO
     const update = (id: number, data: string) => ({
@@ -215,19 +217,55 @@ describe('bot strategy question buttons', () => {
     expect(h.calls).toEqual([])
   })
 
-  test('buildChoiceKeyboard makes one row of three buttons', () => {
-    expect(buildChoiceKeyboard('42', { mr: 'A', vr: 'B', both: 'C' })).toEqual({
+  test('buildChoiceKeyboard makes one row: Mean reversion, VR, Cancel', () => {
+    expect(buildChoiceKeyboard('42', { mr: 'A', vr: 'B', cancel: 'C' })).toEqual({
       inline_keyboard: [[
         { text: 'A', callback_data: 'cs:42:m' },
         { text: 'B', callback_data: 'cs:42:v' },
-        { text: 'C', callback_data: 'cs:42:b' },
+        { text: 'C', callback_data: 'cs:42:x' },
       ]],
     })
   })
 
+  test('a photo reaches onPhoto with its caption and its message id', async () => {
+    const seen: unknown[][] = []
+    const bot = createBot({
+      token: '1:x',
+      allowedChatIds: ['111'],
+      onPhoto: (...args) => void seen.push(args),
+      onConfirm() {},
+      onChoice() {},
+      onStatus() {},
+      onOrders() {},
+      blocked: () => false,
+    })
+    bot.botInfo = BOT_INFO
+    bot.api.config.use(async (_prev, method) => {
+      if (method === 'getFile') return { ok: true, result: { file_id: 'f2', file_unique_id: 'u2', file_path: 'photos/p.jpg' } } as never
+      return { ok: true, result: true } as never
+    })
+    const download = spyOn(globalThis, 'fetch').mockImplementation((async () => new Response(new Uint8Array([1, 2, 3]))) as never)
+    try {
+      const photo = (message_id: number, chat: number, caption?: string) => bot.handleUpdate({
+        update_id: message_id,
+        message: {
+          message_id, date: 0, chat: { id: chat, type: 'private', first_name: 'u' }, caption,
+          photo: [{ file_id: 'f1', file_unique_id: 'u1', width: 1, height: 1 }, { file_id: 'f2', file_unique_id: 'u2', width: 2, height: 2 }],
+        },
+      } as never)
+      await photo(42, 111, '#7')
+      await photo(43, 111)
+      await photo(44, 222, '#7')
+      const image = { base64: Buffer.from([1, 2, 3]).toString('base64'), mime: 'image/jpeg' }
+      expect(seen).toEqual([['111', image, '#7', 42], ['111', image, undefined, 43]])
+    } finally {
+      download.mockRestore()
+    }
+  })
+
   test('every callback_data stays within 64 bytes for a ten-digit id', () => {
     for (const id of ['2147483647', '9999999999']) {
-      for (const b of buildChoiceKeyboard(id, { mr: 'A', vr: 'B', both: 'C' }).inline_keyboard[0]!) {
+      for (const b of buildChoiceKeyboard(id, { mr: 'A', vr: 'B', cancel: 'C' }).inline_keyboard[0]!) {
         expect(Buffer.byteLength(b.callback_data, 'utf8')).toBeLessThanOrEqual(64)
       }
     }

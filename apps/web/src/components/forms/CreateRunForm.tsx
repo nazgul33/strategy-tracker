@@ -136,7 +136,7 @@ export function CreateRunForm({
       <div className="space-y-4">
         <div role="status" className="rounded border border-positive/40 bg-positive/10 px-3 py-2 text-sm text-positive">
           {t('runStarted', { id: createdId })}{' '}
-          <a href={`#/runs/${createdId}`} className="font-medium underline" onClick={() => onCreated(createdId)}>
+          <a href={`#/mr/${createdId}`} className="font-medium underline" onClick={() => onCreated(createdId)}>
             #{createdId}
           </a>
         </div>

@@ -141,6 +141,20 @@
       "when": 1795895938658,
       "tag": "0019_ib_tables",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "5",
+      "when": 1795913663560,
+      "tag": "0020_capture_choices_trim",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "5",
+      "when": 1795913669963,
+      "tag": "0021_capture_choices_queue",
+      "breakpoints": true
     }
   ]
 }

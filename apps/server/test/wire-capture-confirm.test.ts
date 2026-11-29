@@ -3,25 +3,25 @@ import { applyBuyFill, parseUsd } from '@st/core';
 import { t } from '@st/telegram/i18n';
 import { makeCaptureHandlers } from '../src/wire/capture';
 import { NO_SNAPSHOT } from './booking-fakes';
-import { PNG_B64, activeRun, makeCapture, makeCaptureFakes, type FakeRow } from './wire-capture-fakes';
+import { activeRun, makeCapture, makeCaptureFakes, photoAs, type FakeRow } from './wire-capture-fakes';
 
 describe('capture onConfirm — reply target', () => {
   test('the confirm reply goes to the chat the button was pressed in', async () => {
     const h = makeCapture({ runs: [activeRun(1, 'NVDA')] });
-    await h.handlers.onPhoto('777', { base64: PNG_B64, mime: 'image/png' });
+    await photoAs(h, 'mr');
     const p = h.pending[0]!;
     await h.handlers.onConfirm('888', `yes:${p.id}`, true);
     expect(h.sent.at(-1)).toEqual({ chatId: '888', text: 'Booked NVDA buy 10 sh @ $180.50 on 2026-11-10 into bucket 1', extra: undefined });
 
     const r = makeCapture({ runs: [activeRun(1, 'NVDA')] });
-    await r.handlers.onPhoto('777', { base64: PNG_B64, mime: 'image/png' });
+    await photoAs(r, 'mr');
     await r.handlers.onConfirm('888', `no:${r.pending[0]!.id}`, false);
     expect(r.sent.at(-1)).toEqual({ chatId: '888', text: 'Rejected — fill discarded.', extra: undefined });
   });
 
   test('a confirmed row that carries no bucket is reported without inventing a bucket number', async () => {
     const h = makeCapture({ runs: [activeRun(1, 'NVDA')] });
-    await h.handlers.onPhoto('777', { base64: PNG_B64, mime: 'image/png' });
+    await photoAs(h, 'mr');
     const p = h.pending[0]!;
     const get = h.repos.pendingRepo.get;
     h.repos.pendingRepo.get = async (id: number) => {
@@ -42,7 +42,7 @@ describe('capture onConfirm — reply target', () => {
 
   test('callback data that is not a canonical id books nothing and answers nothing', async () => {
     const h = makeCapture({ runs: [activeRun(1, 'NVDA')] });
-    await h.handlers.onPhoto('777', { base64: PNG_B64, mime: 'image/png' });
+    await photoAs(h, 'mr');
     const p = h.pending[0]!;
     const sentBefore = h.sent.length;
     await h.handlers.onConfirm('777', 'yes:007', true);
@@ -57,7 +57,7 @@ describe('capture onConfirm — reply target', () => {
 
   test('a yes button whose handler says reject books nothing and answers nothing', async () => {
     const h = makeCapture({ runs: [activeRun(1, 'NVDA')] });
-    await h.handlers.onPhoto('777', { base64: PNG_B64, mime: 'image/png' });
+    await photoAs(h, 'mr');
     const p = h.pending[0]!;
     const sentBefore = h.sent.length;
     await h.handlers.onConfirm('777', `yes:${p.id}`, false);
@@ -69,7 +69,7 @@ describe('capture onConfirm — reply target', () => {
   test('a reject whose bookkeeping throws replies with the worded error in the pressing chat', async () => {
     for (const lang of ['en', 'ko'] as const) {
       const h = makeCapture({ runs: [activeRun(1, 'NVDA')], lang });
-      await h.handlers.onPhoto('777', { base64: PNG_B64, mime: 'image/png' });
+      await photoAs(h, 'mr');
       const id = h.pending[0]!.id;
       h.repos.pendingRepo.decide = async () => {
         throw new Error('boom');
@@ -86,7 +86,7 @@ describe('capture onConfirm — reply target', () => {
       const expected = t('confirm-err-already-handled', lang);
       for (const [first, second] of sequences) {
         const h = makeCapture({ runs: [activeRun(1, 'NVDA')], lang });
-        await h.handlers.onPhoto('777', { base64: PNG_B64, mime: 'image/png' });
+        await photoAs(h, 'mr');
         const id = h.pending[0]!.id;
         await h.handlers.onConfirm('777', `${first ? 'yes' : 'no'}:${id}`, first);
         await h.handlers.onConfirm('888', `${second ? 'yes' : 'no'}:${id}`, second);
@@ -104,7 +104,7 @@ describe('capture onConfirm — reply target', () => {
 describe('capture onConfirm — human-readable errors (#7)', () => {
   async function capturedPending(lang: 'en' | 'ko') {
     const h = makeCapture({ runs: [activeRun(1, 'NVDA')], lang });
-    await h.handlers.onPhoto('777', { base64: PNG_B64, mime: 'image/png' });
+    await photoAs(h, 'mr');
     return { h, p: h.pending[0]! };
   }
 

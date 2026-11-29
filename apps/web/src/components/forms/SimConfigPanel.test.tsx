@@ -108,7 +108,7 @@ describe('SimConfigPanel', () => {
 
   beforeEach(() => {
     applied = 0;
-    window.location.hash = '#/sim/3';
+    window.location.hash = '#/mr/sim/3';
     routes = [
       { method: 'PUT', url: '/api/sim/3', json: { id: 3, dayCount: 5 } },
       { method: 'POST', url: '/api/sim/3/save', status: 204, json: undefined },
@@ -271,7 +271,7 @@ describe('SimConfigPanel', () => {
     expect(applied).toBe(1);
   });
 
-  it('Discard confirms, calls deleteSimRun, and navigates to #/sim', async () => {
+  it('Discard confirms, calls deleteSimRun, and navigates to #/mr/sim', async () => {
     await render();
     await click('simDiscardBtn');
     expect(calls.length).toBe(0);
@@ -281,7 +281,7 @@ describe('SimConfigPanel', () => {
     expect(calls.length).toBe(1);
     expect(calls[0]!.method).toBe('DELETE');
     expect(calls[0]!.url).toBe('/api/sim/3');
-    expect(window.location.hash).toBe('#/sim');
+    expect(window.location.hash).toBe('#/mr/sim');
   });
 
   it('cancelling the Discard dialog deletes nothing', async () => {
@@ -290,7 +290,7 @@ describe('SimConfigPanel', () => {
     await click('simDiscardCancelBtn');
     expect(calls.length).toBe(0);
     expect(document.querySelector('[role="dialog"]')).toBeNull();
-    expect(window.location.hash).toBe('#/sim/3');
+    expect(window.location.hash).toBe('#/mr/sim/3');
   });
 
   it('a finalized run renders read-only from the start', async () => {

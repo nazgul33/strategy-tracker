@@ -75,8 +75,18 @@ unset.
 
 Settings stored in the DB `settings` table **override the env values** for vision base URL, model,
 and digest language. Those three are read **at boot**, so a change to them needs a restart; the
-vision **API key is re-read from the DB on every capture**, so a new key applies without a restart
-(`apps/server/src/main.ts`).
+vision **API key and the vision time limit are re-read from the DB on every capture**, so a new key
+or limit applies without a restart (`apps/server/src/main.ts`).
+
+The Settings page saves only the fields you changed. A field left as it was loaded is not written
+to the `settings` table, so a value that comes from the environment keeps coming from there.
+
+The vision time limit (`visionTimeoutSec`, set on the web Settings page) is how long one vision read
+may take before it is cut off. It is a whole number of seconds from 5 to 240, 60 by default, and it
+applies to web uploads and to the Telegram bot alike. A stored value outside the range, or one that
+is not a number, counts as the default. A read that runs out of time takes nothing in and says so:
+on Telegram "Vision took too long to answer — nothing was taken in. Send the screenshot again.", on
+the web "Vision took too long to answer — nothing was booked. Upload the file again."
 
 ## Deployment
 
@@ -137,29 +147,59 @@ Migrations again apply at startup; use the production DB of your choice in `DATA
 Everything Telegram is optional: with `TELEGRAM_BOT_TOKEN` unset the bot never starts and the
 allowed chat list is empty, so no Telegram message is sent at all. Every notice (pipeline, reminder,
 nudge, order-cancel and booking) is then only recorded (chat `web`) and listed under **System
-notices** on the Runs page; per-run ones also appear in the run's Notifications tab. The web UI
+notices** on the MR runs page; per-run ones also appear in the run's Notifications tab. The web UI
 stays fully usable. To turn it on, set
 `TELEGRAM_BOT_TOKEN` + `TELEGRAM_ALLOWED_CHAT_IDS` (plus `VISION_BASE_URL` / `VISION_MODEL` for
 fill extraction; the key may come from `VISION_API_KEY` or the web Settings page, which wins).
 Restart — `main.ts` starts a long-polling bot (no inbound endpoint needed).
 
-Only chat IDs on the allowlist get any response (`packages/telegram/src/bot.ts`):
+Only chat IDs on the allowlist get any response (`packages/telegram/src/bot.ts`). The bot is for a
+private chat with its owner; group chats are not supported (blocking, see below, is per chat, not
+per member):
 
 - `/status` — current runs with held buckets and cash; `/orders` — today's open orders, grouped by run;
   `/help`, `/start`.
 - Send a fill screenshot (mPOP) as a photo. To pick the run explicitly, caption it with the run id
-  as the first word: `12 …`, `#12 …`, or `/capture 12 …`. With no run number the fills are
-  auto-routed by ticker — and only if every ticker resolves to exactly one active run (an ambiguous
-  or unknown ticker books nothing and says so).
+  as the first word: `12 …`, `#12 …`, or `/capture 12 …`. With no run number the bot asks which
+  strategy the screenshot is for (see "The bot asks first" below); its fills are then matched by
+  ticker against that strategy's active runs only, and only if every ticker resolves to exactly one
+  of them (an ambiguous or unknown ticker books nothing and says so, naming the strategy).
 - The vision model extracts the fills; each becomes a pending fill with a `Yes`/`No` inline
   keyboard (except when its trade date had to be substituted, the date read is after today, or
   the tracker cannot tell which bucket sold a sell: that prompt has no buttons and points to the
   web Pending view). A fill dated after today (New York date) is refused everywhere, and a manual
   sell may ask for a bucket. `Yes` books it (lowest empty bucket for buys), `No` rejects. Nothing is booked without
   that tap. Re-sending the identical photo is deduped by content hash. A screenshot that cannot be
-  read is answered with one of four messages (see "Reading a failed capture" below), and that reply
+  read is answered with one of five messages (see "Reading a failed capture" below), and that reply
   is also listed under System notices.
+- An image sent as a file (a Telegram document) is not read: the bot answers "Send the screenshot as
+  a photo, not as a file." Other files get no reply.
 - A fill-capture reminder goes out at 16:05 ET on trading days (nothing on weekends/holidays).
+
+### The bot asks first
+
+Every photo without a run in its caption is parked unread, and the bot replies to it with "Which
+strategy is this screenshot for?" and three buttons: Mean reversion, VR, Cancel. Mean reversion or
+VR reads the screenshot and matches it against that strategy's runs; Cancel discards it. Infinite
+Buying takes no screenshots, so it has no button.
+
+- One question is open at a time per chat. Further photos are parked behind it, acknowledged with
+  one "queued" line, and asked about in turn once the one before is answered. A photo whose caption
+  names a run is taken in without a question, at once when nothing is parked in the chat and in its
+  turn otherwise.
+- While a photo is parked, everything else sent to the bot there (commands, plain messages,
+  stickers, files, an image sent as a file included, and the buttons on waiting fills) is answered
+  "Choose a strategy for the screenshot first." with the open question's buttons repeated. Messages
+  the bot sends on its own (morning orders, alerts, booking notices) are never held.
+- A parked photo expires 24 hours after it arrived, and the bot says how many screenshots expired
+  and asks you to send them again. There is no timer: the line comes at server start or the next
+  time you write to the bot.
+- Any parked photo holds the next cycle step of every active Value Rebalancing run, because it may
+  carry fills for any of them.
+- A photo the bot cannot download from Telegram, or cannot take in, is answered with a line asking
+  for it again; one it cannot save is answered with a line saying to send it from the web app
+  instead; a take-in that worked but whose reply could not be sent says to check the pending fills
+  in the web app.
 
 ## Screenshot upload (web)
 
@@ -168,26 +208,34 @@ The same fill screenshots can be uploaded from the web UI, with or without the b
 `VISION_MODEL` (or their Settings values); without them the upload answers 503.
 
 - **Upload screenshot** on a run's page pins the fills to that run; fills for other tickers are
-  ignored. The same button on the **Pending** page auto-routes by ticker to the one active run, with
-  the same rules as an uncaptioned Telegram photo.
+  ignored. The same button on a strategy's **Pending** page (`#/mr/pending`, `#/vr/pending`)
+  hands the screenshot in for that strategy: each ticker is matched against that strategy's active
+  runs only, with the same rules as a Telegram photo answered with that strategy. A ticker shared
+  by an MR run and a VR run is therefore never ambiguous across strategies; a screenshot that holds
+  fills for both is uploaded once from each Pending page. The API takes a `runId` or a `strategy`
+  (`mr` or `vr`) form field, exactly one of them.
 - Accepted types are JPEG, PNG, WebP and GIF, up to 8 MB per file (HEIC is not supported).
 - Results show per file in the popup; nothing is booked there — the fills wait in **Pending** for
   confirmation, as with Telegram.
-- The server's `idleTimeout` is 60 s and the vision call is cut off at 50 s, so a TLS reverse proxy
-  in front of the app must allow at least 60 s per request. It must also accept request bodies of at
-  least 9 MB (for nginx, `client_max_body_size 9m;` — its default is 1 MB).
+- The vision read is cut off at the vision time limit (60 s by default, at most 240 s; see
+  "Environment variables"), and the server's `idleTimeout` is 255 s, Bun's maximum, so the answer
+  always arrives. A TLS reverse proxy in front of the app must therefore allow at least 255 s per
+  request (for nginx, `proxy_read_timeout 255s;` — its default is 60 s). It must also accept request
+  bodies of at least 9 MB (for nginx, `client_max_body_size 9m;` — its default is 1 MB).
 
 ### Reading a failed capture
 
 Telegram and the web word a failed capture the same way. Every message except "No fills were found"
-is followed by an "In use" line naming the model, URL and key source the server is running with,
-each marked `Settings` or `env` (`not set` for a missing key). The two setup-related messages (the
-first two below) then add an advice line and end with an "Original error" line. That line carries
-the vision service's own answer after its HTTP status (`http 401: …`), or the connection error, or,
-for a reply that is not OpenAI-style and states no error, the tracker's own short reason. It is
-always one line, the service's text is cut at 200 characters, and it is never translated. A URL or
-model changed in Settings applies only after a server restart; the key is re-read on every capture.
-On the web, a vision call cut off at 50 s shows only "Vision took too long to answer".
+and the time-out line is followed by an "In use" line naming the model, URL and key source the
+server is running with, each marked `Settings` or `env` (`not set` for a missing key). The two
+setup-related messages (the first two below) then add an advice line and end with an "Original
+error" line. That line carries the vision service's own answer after its HTTP status
+(`http 401: …`), or the connection error, or, for a reply that is not OpenAI-style and states no
+error, the tracker's own short reason. It is always one line, the service's text is cut at 200
+characters, and it is never translated. A URL or model changed in Settings applies only after a
+server restart; the key and the time limit are re-read on every capture. A read that ran out of the
+vision time limit is the fifth message: one line, "Vision took too long to answer", with no "In
+use" line or advice, on the web and on Telegram.
 
 - **"The vision service did not accept the request."** The service refused the request, could not
   be reached, dropped the connection while answering, or answered with status 200 but stated an
@@ -215,6 +263,24 @@ placeholder keys such as `test`, `local` or `ollama` change nothing. With a long
 placeholder key, an ordinary word that is 8 characters of it is partly dotted: under the key
 `sk-no-key-required` the word `required` reads `....ired`. For a vision server that needs no key,
 leave the key unset.
+
+## Web app addresses
+
+The web app's addresses start with the strategy: `#/dashboard` (also the empty address, and where
+the app opens), `#/mr`, `#/vr` and `#/ib` (each strategy's runs), then `#/settings` and `#/login`.
+Every strategy has the same four addresses below its own, `/:id` (a run's page), `/pending`,
+`/vision-review` and `/sim`. A screen a strategy does not have yet shows a "not available yet" page
+(today `#/vr/vision-review`, `#/vr/sim` and all three of `#/ib/pending`, `#/ib/vision-review` and
+`#/ib/sim`), so none of those is an address that "is not a page". Mean reversion also has a
+simulation's page, `#/mr/sim/:id`. A query part picks a tab on a run's page:
+`#/vr/:id?tab=pending` opens a VR run on its Pending tab, and `#/mr/:id?tab=notifications` (with
+`&notice=N` to point at one notice) opens a mean-reversion run on its Notifications tab.
+
+Any other address is not a page and opens the Dashboard, replacing itself in the address bar by
+`#/dashboard`, so Back still leaves the app's previous page. That covers the flat addresses of the
+first release (`#/runs`, `#/pending`, ...), unknown words, a run id that is not a positive number
+and extra parts. Signed out, such an address goes to the sign-in page like every other, and then to
+the Dashboard.
 
 ## Schedules
 

@@ -35,7 +35,7 @@ describe('UploadDialog picking', () => {
     closes = [];
     installFetchStub([]);
     await act(async () => {
-      root.render(d(UploadDialog, { onClose: (o: Outcome) => closes.push(o) }));
+      root.render(d(UploadDialog, { target: { strategy: 'mr' }, onClose: (o: Outcome) => closes.push(o) }));
     });
   });
 

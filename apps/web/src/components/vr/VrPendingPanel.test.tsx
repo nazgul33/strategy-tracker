@@ -49,7 +49,7 @@ describe('VrPendingPanel', () => {
   const btn = (id: string) => elementByTestId(id) as HTMLButtonElement;
 
   const mount = async () => {
-    await act(async () => root.render(d(VrPendingPanel, { runId: 5, costPpm: 700, today: '2026-12-09', onChanged: () => (changed += 1) })));
+    await act(async () => root.render(d(VrPendingPanel, { runId: 5, costPpm: 700, onChanged: () => (changed += 1) })));
     await h.flush();
   };
 

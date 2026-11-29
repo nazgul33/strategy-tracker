@@ -40,6 +40,7 @@ import { checkVr, storingCloses } from './e2e-vr'
 import { checkVrCapture } from './e2e-vr-capture'
 import { checkDashboard } from './e2e-dashboard'
 import { checkIb } from './e2e-ib'
+import { makePhoto } from './e2e-photo'
 
 // ---- fixtures ------------------------------------------------------------
 const PASSWORD = 'e2e-password'
@@ -145,16 +146,13 @@ async function main(): Promise<void> {
       allowedChatIds: ['chat-1'],
       send: async (_chatId: string, text: string, extra?: Record<string, unknown>) => { captureMsgs.push({ text, extra }) },
     })
-    const photo: E2eCtx['photo'] = async (fills, image) => {
-      visionFills = fills
-      try { await capture.onPhoto('chat-1', image, 'NVDA 11/9 broker fill') } finally { visionFills = VISION_FILLS }
-    }
+    const photo = makePhoto(capture, captureMsgs, (fills) => { visionFills = fills ?? VISION_FILLS })
     const upload: E2eCtx['upload'] = async (fills, form) => {
       visionFills = fills
       try { return await app.request('/api/captures', { method: 'POST', headers: { authorization: `Bearer ${token}` }, body: form }) } finally { visionFills = VISION_FILLS }
     }
     const ctx: E2eCtx = { ok, req, token, photo, upload }
-    await capture.onPhoto('chat-1', IMG, 'NVDA 11/9 broker fill') // no run id in caption -> ticker auto-route
+    await photo(VISION_FILLS, IMG) // no run id in caption -> the question, answered for mean reversion
     ok(
       captureMsgs.some((m) => m.text === 'Booked NVDA buy 30 sh @ $179.50 on 2026-11-09 — confirm?\n⚠️ No usable trade date was read from the screenshot, so the capture date 2026-11-09 was used. Check the date and confirm this fill in the web app\'s Pending view.' && m.extra === undefined),
       'capture-booked prompt and capture-date notice verbatim, no buttons',
@@ -162,7 +160,7 @@ async function main(): Promise<void> {
     const pend = await repos.pendingRepo.listPending()
     ok(pend.length === 1 && pend[0]!.side === 'buy' && pend[0]!.shares === 30 &&
       pend[0]!.price === 1795000n && pend[0]!.fee === 50, 'pending row: buy 30 sh, price 1795000n (bigint), fee 50c')
-    await capture.onPhoto('chat-1', IMG, 'NVDA 11/9 broker fill')
+    await photo(VISION_FILLS, IMG)
     ok(captureMsgs.some((m) => m.text === 'Duplicate capture — all fills already booked or pending, or a correction is waiting in Pending.'), 'same photo again -> duplicate-capture message')
     ok((await repos.pendingRepo.listPending()).length === 1, 'duplicate created no second pending row')
     ok(visionHits.length === 2 && visionHits[0]!.model === 'e2e-vision',
@@ -264,7 +262,7 @@ async function main(): Promise<void> {
     // ---- screenshot retention: keep a corrected one, sweep the rest, vision-review list
     await runVisionReview(ctx, { reviewRowCount: async (id) => (await repos.visionReviewRepo.listForCaptures([id])).length })
 
-    // ---- web screenshot upload (pinned, auto-routed, duplicate across bot and web), then the deterministic sim
+    // ---- web screenshot upload (pinned, by strategy, duplicate across bot and web), then the deterministic sim
     await checkWebUpload(ctx, TODAY)
     await checkDeterministicSim(ctx, repos.simRepo)
     await checkVr(ctx, TODAY, () => runMorningPipeline(storingCloses(dayDeps, repos.priceHistoryRepo)), sent) // Value Rebalancing: closes stored as main.ts does

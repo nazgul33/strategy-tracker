@@ -12,6 +12,7 @@ export function SettingsPage() {
   const [visionBaseUrl, setVisionBaseUrl] = useState('');
   const [visionModel, setVisionModel] = useState('');
   const [visionApiKey, setVisionApiKey] = useState('');
+  const [visionTimeoutSec, setVisionTimeoutSec] = useState('');
   const [digestLang, setDigestLang] = useState('en');
   const [notice, setNotice] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -21,26 +22,34 @@ export function SettingsPage() {
     if (!data) return;
     setVisionBaseUrl(data.visionBaseUrl);
     setVisionModel(data.visionModel);
+    setVisionTimeoutSec(String(data.visionTimeoutSec));
     setDigestLang(data.digestLang);
   }, [data]);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
+    if (!data) return;
     setBusy(true);
     setNotice(null);
     setSaveError(null);
     try {
-      await api.saveSettings({
-        visionBaseUrl,
-        visionModel,
-        digestLang,
+      const changes = {
+        ...(visionBaseUrl !== data.visionBaseUrl ? { visionBaseUrl } : {}),
+        ...(visionModel !== data.visionModel ? { visionModel } : {}),
+        ...(visionTimeoutSec !== String(data.visionTimeoutSec)
+          ? { visionTimeoutSec: Number(visionTimeoutSec) }
+          : {}),
+        ...(digestLang !== data.digestLang ? { digestLang } : {}),
         ...(visionApiKey ? { visionApiKey } : {}),
-      });
+      };
+      if (Object.keys(changes).length > 0) {
+        await api.saveSettings(changes);
+        setVisionApiKey('');
+        reload();
+      }
       setNotice(t('settingsSaved'));
-      setVisionApiKey('');
-      reload();
     } catch (err) {
-      setSaveError(errorText(err, t));
+      setSaveError(errorText(err, t, 'settingsErr'));
     } finally {
       setBusy(false);
     }
@@ -52,18 +61,29 @@ export function SettingsPage() {
   return (
     <div>
       <SectionTitle>{t('settingsTitle')}</SectionTitle>
-      <form onSubmit={onSubmit} className="max-w-lg space-y-4">
+      <form onSubmit={onSubmit} noValidate className="max-w-lg space-y-4">
         <Field label={t('settingsVisionBaseUrl')}>
-          <Input value={visionBaseUrl} onChange={(e) => setVisionBaseUrl(e.target.value)} placeholder="http://host:8000" />
+          <Input data-testid="visionBaseUrl" value={visionBaseUrl} onChange={(e) => setVisionBaseUrl(e.target.value)} placeholder="http://host:8000" />
         </Field>
         <Field label={t('settingsVisionModel')}>
-          <Input value={visionModel} onChange={(e) => setVisionModel(e.target.value)} placeholder="Qwen3.8-Flash-Next UD-Q3_K_XL(rtx4090)" />
+          <Input data-testid="visionModel" value={visionModel} onChange={(e) => setVisionModel(e.target.value)} placeholder="Qwen3.8-Flash-Next UD-Q3_K_XL(rtx4090)" />
         </Field>
         <Field label={t('settingsVisionApiKey')}>
-          <Input type="password" value={visionApiKey} onChange={(e) => setVisionApiKey(e.target.value)} placeholder={data?.hasVisionApiKey ? t('settingsVisionApiKeySet') : ''} autoComplete="off" />
+          <Input type="password" data-testid="visionApiKey" value={visionApiKey} onChange={(e) => setVisionApiKey(e.target.value)} placeholder={data?.hasVisionApiKey ? t('settingsVisionApiKeySet') : ''} autoComplete="off" />
+        </Field>
+        <Field label={t('settingsVisionTimeout')} hint={t('settingsVisionTimeoutHint')}>
+          <Input
+            type="number"
+            data-testid="visionTimeoutSec"
+            min={5}
+            max={240}
+            step={1}
+            value={visionTimeoutSec}
+            onChange={(e) => setVisionTimeoutSec(e.target.value)}
+          />
         </Field>
         <Field label={t('settingsDigestLang')}>
-          <Select value={digestLang} onChange={(e) => setDigestLang(e.target.value)}>
+          <Select data-testid="digestLang" value={digestLang} onChange={(e) => setDigestLang(e.target.value)}>
             <option value="en">{t('langEn')}</option>
             <option value="ko">{t('langKo')}</option>
           </Select>

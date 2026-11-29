@@ -82,7 +82,7 @@ export function SimConfigPanel({
     setBusy('discard');
     try {
       await api.deleteSimRun(run.id);
-      window.location.hash = '#/sim';
+      window.location.hash = '#/mr/sim';
     } catch (err) {
       setConfirming(false);
       fail(err);

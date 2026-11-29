@@ -5,6 +5,8 @@ import { ApiError, getToken, setToken } from '../api';
 import { loadDefaultCostText, peekDefaultCostText } from '../defaultcost';
 import { errorText } from '../errortext';
 import { useT } from '../i18n';
+import { parseHash } from '../routes';
+import type { PageRoute, Route } from '../routes';
 
 export interface AsyncData<T> {
   data: T | undefined;
@@ -98,89 +100,30 @@ export function useDefaultCostText(): [text: string, setText: (v: string) => voi
   ];
 }
 
-export type Route =
-  | { page: 'dashboard' }
-  | { page: 'runs' }
-  | { page: 'run'; id: number; tab?: 'notifications'; notice?: number }
-  | { page: 'pending' }
-  | { page: 'visionReview' }
-  | { page: 'sim' }
-  | { page: 'simRun'; id: number }
-  | { page: 'vrRuns' }
-  | { page: 'vrRun'; id: number; tab?: 'pending' }
-  | { page: 'ibRuns' }
-  | { page: 'ibRun'; id: number }
-  | { page: 'settings' }
-  | { page: 'login' }
-  | { page: 'notFound'; hash: string };
+export type { Route } from '../routes';
+export { parseHash } from '../routes';
 
-export function parseHash(hash: string): Route {
-  const raw = hash.replace(/^#/, '');
-  const cut = raw.indexOf('?');
-  const path = cut < 0 ? raw : raw.slice(0, cut);
-  const query = new URLSearchParams(cut < 0 ? '' : raw.slice(cut + 1));
-  const parts = path.split('/').filter((p) => p.length > 0);
-  if (parts.length === 0) return { page: 'dashboard' };
-  switch (parts[0]) {
-    case 'dashboard':
-      return parts.length === 1 ? { page: 'dashboard' } : { page: 'notFound', hash };
-    case 'runs':
-      if (parts.length === 1) return { page: 'runs' };
-      if (parts.length === 2) {
-        const id = Number(parts[1]);
-        if (Number.isInteger(id) && id > 0) {
-          if (query.get('tab') !== 'notifications') return { page: 'run', id };
-          const notice = query.get('notice') ?? '';
-          return /^[1-9]\d*$/.test(notice)
-            ? { page: 'run', id, tab: 'notifications', notice: Number(notice) }
-            : { page: 'run', id, tab: 'notifications' };
-        }
-      }
-      return { page: 'notFound', hash };
-    case 'pending':
-      return parts.length === 1 ? { page: 'pending' } : { page: 'notFound', hash };
-    case 'vision-review':
-      return parts.length === 1 ? { page: 'visionReview' } : { page: 'notFound', hash };
-    case 'sim':
-      if (parts.length === 1) return { page: 'sim' };
-      if (parts.length === 2) {
-        const id = Number(parts[1]);
-        if (Number.isInteger(id) && id > 0) return { page: 'simRun', id };
-      }
-      return { page: 'notFound', hash };
-    case 'vr':
-      if (parts.length === 1) return { page: 'vrRuns' };
-      if (parts.length === 2) {
-        const id = Number(parts[1]);
-        if (Number.isInteger(id) && id > 0) {
-          return query.get('tab') === 'pending' ? { page: 'vrRun', id, tab: 'pending' } : { page: 'vrRun', id };
-        }
-      }
-      return { page: 'notFound', hash };
-    case 'ib':
-      if (parts.length === 1) return { page: 'ibRuns' };
-      if (parts.length === 2) {
-        const id = Number(parts[1]);
-        if (Number.isInteger(id) && id > 0) return { page: 'ibRun', id };
-      }
-      return { page: 'notFound', hash };
-    case 'settings':
-      return parts.length === 1 ? { page: 'settings' } : { page: 'notFound', hash };
-    case 'login':
-      return parts.length === 1 ? { page: 'login' } : { page: 'notFound', hash };
-    default:
-      return { page: 'notFound', hash };
-  }
+const DASHBOARD_HASH = '#/dashboard';
+const DASHBOARD: PageRoute = { page: 'dashboard' };
+
+/** An address that is not a page is replaced by the Dashboard's, adding no history entry. */
+function settle(hash: string): string {
+  if (parseHash(hash).page !== 'notFound') return hash;
+  window.history.replaceState(null, '', DASHBOARD_HASH);
+  return DASHBOARD_HASH;
 }
 
-export function useHashRoute(): Route {
-  const [hash, setHash] = useState(() => window.location.hash);
+export function useHashRoute(): PageRoute {
+  const [hash, setHash] = useState(() => settle(window.location.hash));
   useEffect(() => {
-    const onChange = () => setHash(window.location.hash);
+    const onChange = () => setHash(settle(window.location.hash));
     window.addEventListener('hashchange', onChange);
     return () => window.removeEventListener('hashchange', onChange);
   }, []);
-  return useMemo(() => parseHash(hash), [hash]);
+  return useMemo(() => {
+    const route = parseHash(hash);
+    return route.page === 'notFound' ? DASHBOARD : route;
+  }, [hash]);
 }
 
 /** hash of the page we should send the user to when their token dies */
