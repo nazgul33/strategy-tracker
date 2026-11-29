@@ -11,7 +11,7 @@ import { Button, EmptyNote, ErrorNote } from '../ui';
 import { IbExplain } from './IbExplain';
 import { IbLogCheckResult } from './IbLogCheckResult';
 import { IbOrderTable } from './IbOrderTable';
-import { laterSplitTexts } from './ibEntryText';
+import { assumedSplitTexts, laterSplitTexts } from './ibEntryText';
 import { blockedText, modeText, ppmPercent, refSourceText, warningText } from './ibText';
 
 function State({ entry }: { entry: IbLogDto }) {
@@ -33,6 +33,7 @@ function State({ entry }: { entry: IbLogDto }) {
     [t('ib.statRef'), s.ref === null ? '—' : `${priceUsd(s.ref.price)} (${refSourceText(t, s.ref.source)})`],
     [t('ib.colLastClose'), priceUsd(s.lastClose)],
   );
+  const assumedSplits = assumedSplitTexts(t, s.assumedSplits);
   return (
     <section className="space-y-2">
       <h4 className="text-sm font-semibold">{t('ib.logState')}</h4>
@@ -44,6 +45,13 @@ function State({ entry }: { entry: IbLogDto }) {
           </div>
         ))}
       </dl>
+      {assumedSplits.length > 0 && (
+        <div data-testid="ibLogAssumedSplits" className="space-y-1 text-sm tabular-nums text-warning">
+          {assumedSplits.map((text) => (
+            <p key={text}>{text}</p>
+          ))}
+        </div>
+      )}
       {s.provisional && <p className="text-sm text-warning">{t('ib.provisional')}</p>}
       {s.blocked !== null && <p className="text-sm">{blockedText(t, s.blocked)}</p>}
       {s.warnings.length > 0 && (

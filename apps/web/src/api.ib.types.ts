@@ -163,8 +163,11 @@ export interface IbRunDetailDto {
   splitHold: IbSplitHoldDto | null;
 }
 
-/** The plan as it was logged: without its orders and explanation, plus the cycle it belongs to. */
-export type IbLogStateDto = Omit<IbPlanDto, 'orders' | 'explain'> & { cycleSeq: number };
+/**
+ * The plan as it was logged: without its orders and explanation, plus the cycle it belongs to.
+ * `assumedSplits` is missing in a row logged before splits were assumed.
+ */
+export type IbLogStateDto = Omit<IbPlanDto, 'orders' | 'explain' | 'assumedSplits'> & { cycleSeq: number; assumedSplits?: IbAssumedSplitDto[] };
 
 export interface IbLogDto {
   id: number;

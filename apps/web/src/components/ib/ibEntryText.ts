@@ -1,5 +1,5 @@
 // Pure IB text helpers of the fills, corrections, cycles and daily log panels.
-import type { IbCorrectionDto, IbDayKind, IbLaterSplitDto, IbLogKind, IbOrderKind } from '../../api.ib.types';
+import type { IbAssumedSplitDto, IbCorrectionDto, IbDayKind, IbLaterSplitDto, IbLogKind, IbOrderKind } from '../../api.ib.types';
 import type { Translate } from '../../errortext';
 import { centsUsd, isoDate, priceUsd, signedCentsUsd } from '../../format';
 import { modeText, rowKindText } from './ibText';
@@ -50,6 +50,28 @@ export function laterSplitTexts(t: Translate, splits: IbLaterSplitDto[]): string
     .sort((a, b) => a.effectiveOn.localeCompare(b.effectiveOn))
     .map((s) => t('ib.laterSplit', { num: s.ratioNum, den: s.ratioDen, date: isoDate(s.effectiveOn) }));
 }
+
+function assumedSplitKey(s: IbAssumedSplitDto): string {
+  const flat = s.avg === null || s.avgBefore === null;
+  if (s.source === 'owner') return flat ? 'ib.splitAssumed.textOwnerFlat' : 'ib.splitAssumed.textOwner';
+  return flat ? 'ib.splitAssumed.textFlat' : 'ib.splitAssumed.text';
+}
+
+/** What an assumed split is and what it does to the run's figures; the shorter wording for a run that holds no shares. */
+export const assumedSplitText = (t: Translate, s: IbAssumedSplitDto): string =>
+  t(assumedSplitKey(s), {
+    num: s.ratioNum,
+    den: s.ratioDen,
+    date: isoDate(s.effectiveOn),
+    shares: s.shares,
+    avg: priceUsd(s.avg),
+    sharesBefore: s.sharesBefore,
+    avgBefore: priceUsd(s.avgBefore),
+  });
+
+/** One line per assumed split, oldest first. `splits` is missing in a row logged before splits were assumed. */
+export const assumedSplitTexts = (t: Translate, splits: IbAssumedSplitDto[] | undefined): string[] =>
+  [...(splits ?? [])].sort((a, b) => a.effectiveOn.localeCompare(b.effectiveOn)).map((s) => assumedSplitText(t, s));
 
 const FIELD_KEY: Record<string, string> = {
   kind: 'ib.field.kind',

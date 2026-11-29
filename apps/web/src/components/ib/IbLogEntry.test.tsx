@@ -95,6 +95,38 @@ describe('IbLogEntry', () => {
     expect(container.querySelector('[data-testid="ibExplain"]')).toBeNull();
   });
 
+  const ASSUMED = { effectiveOn: '2026-12-08', ratioNum: 2, ratioDen: 1, source: 'provider' as const, sharesBefore: 4, avgBefore: '1217200', shares: 8, avg: '608600' };
+  const lines = (id: string) => [...elementByTestId(id).querySelectorAll('p')].map((p) => p.textContent);
+
+  it('a row computed on an assumed split says so, one line per split, oldest first', async () => {
+    const owner = { ...ASSUMED, effectiveOn: '2026-12-03', ratioNum: 1, ratioDen: 4, source: 'owner' as const, sharesBefore: 0, avgBefore: null, shares: 0, avg: null };
+    await mount(ibLog({ state: { ...IB_LOG.state, assumedSplits: [ASSUMED, owner] } }));
+    expect(lines('ibLogAssumedSplits')).toEqual([
+      'A 1-for-4 split on 2026-12-03 was entered by hand. Until you answer, the run assumes it; it holds no shares.',
+      'The price provider reports a 2-for-1 split on 2026-12-08. Until you answer, the run assumes it: 8 shares at $60.86, was 4 at $121.72.',
+    ]);
+  });
+
+  it('a row with no assumed split, or logged before splits were assumed, renders as before', async () => {
+    const before = text('ibLogEntry');
+    expect(container.querySelector('[data-testid="ibLogAssumedSplits"]')).toBeNull();
+    const { assumedSplits: _dropped, ...old } = IB_LOG.state;
+    await mount(ibLog({ state: old }));
+    expect(container.querySelector('[data-testid="ibLogAssumedSplits"]')).toBeNull();
+    expect(text('ibLogEntry')).toBe(before);
+  });
+
+  it('the check lists the splits the plan now assumes under its orders', async () => {
+    check.json = { ...IB_CHECK_DIFF, now: { ...IB_CHECK_DIFF.now, assumedSplits: [ASSUMED] } };
+    await h.clickId('ibLogCheck');
+    expect(lines('ibCheckNowAssumedSplits')).toEqual([
+      'The price provider reports a 2-for-1 split on 2026-12-08. Until you answer, the run assumes it: 8 shares at $60.86, was 4 at $121.72.',
+    ]);
+    check.json = IB_CHECK_DIFF;
+    await h.clickId('ibLogCheck');
+    expect(container.querySelector('[data-testid="ibCheckNowAssumedSplits"]')).toBeNull();
+  });
+
   it('a checkable entry has the check button', () => {
     expect(container.querySelector('[data-testid="ibLogCheck"]')!.textContent).toBe('Check against current books');
     expect(container.querySelector('[data-testid="ibLogNotCheckable"]')).toBeNull();

@@ -4,18 +4,12 @@ import { useState } from 'react';
 import { ibApi } from '../../api.ib';
 import type { IbAssumedSplitDto } from '../../api.ib.types';
 import { errorText } from '../../errortext';
-import { isoDate, priceUsd } from '../../format';
 import { useT } from '../../i18n';
 import { Button, ErrorNote, Modal } from '../ui';
 import { IbManualDialog } from './IbManualDialog';
+import { assumedSplitText } from './ibEntryText';
 
 type Open = { kind: 'manual' | 'none' | 'remove'; date: string } | null;
-
-function splitTextKey(s: IbAssumedSplitDto): string {
-  const flat = s.avg === null || s.avgBefore === null;
-  if (s.source === 'owner') return flat ? 'ib.splitAssumed.textOwnerFlat' : 'ib.splitAssumed.textOwner';
-  return flat ? 'ib.splitAssumed.textFlat' : 'ib.splitAssumed.text';
-}
 
 interface IbSplitBannerProps {
   runId: number;
@@ -80,15 +74,7 @@ function AssumedSplits({ runId, splits, today, onChanged }: IbSplitBannerProps) 
       {oldestFirst.map((s) => (
         <div key={s.effectiveOn} className="space-y-2">
           <p data-testid={`ibSplitText-${s.effectiveOn}`} className="text-sm tabular-nums">
-            {t(splitTextKey(s), {
-              num: s.ratioNum,
-              den: s.ratioDen,
-              date: isoDate(s.effectiveOn),
-              shares: s.shares,
-              avg: priceUsd(s.avg),
-              sharesBefore: s.sharesBefore,
-              avgBefore: priceUsd(s.avgBefore),
-            })}
+            {assumedSplitText(t, s)}
           </p>
           <div className="flex flex-wrap gap-2">
             <Button

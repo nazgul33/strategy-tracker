@@ -4,7 +4,7 @@ import type { IbLogCheckDto, IbLogDto, IbOrderDto } from '../../api.ib.types';
 import { useT } from '../../i18n';
 import { EmptyNote, TableWrap, Td, Th } from '../ui';
 import { IbOrderTable } from './IbOrderTable';
-import { checkFieldText, checkValueText } from './ibEntryText';
+import { assumedSplitTexts, checkFieldText, checkValueText } from './ibEntryText';
 
 function Orders({ title, orders, testId, emptyKey }: { title: string; orders: IbOrderDto[]; testId: string; emptyKey: string }) {
   const t = useT();
@@ -18,6 +18,7 @@ function Orders({ title, orders, testId, emptyKey }: { title: string; orders: Ib
 
 export function IbLogCheckResult({ entry, check }: { entry: IbLogDto; check: IbLogCheckDto }) {
   const t = useT();
+  const assumedNow = assumedSplitTexts(t, check.now.assumedSplits);
   if (check.same) {
     return (
       <p data-testid="ibCheckResult" className="text-sm text-positive">
@@ -57,7 +58,16 @@ export function IbLogCheckResult({ entry, check }: { entry: IbLogDto; check: IbL
           <p className="text-sm">{t('ib.logOrdersChanged')}</p>
           <div className="grid gap-4 lg:grid-cols-2">
             <Orders title={t('ib.logLoggedOrders')} orders={entry.orders} testId="ibCheckLogged" emptyKey="ib.logNoOrders" />
-            <Orders title={t('ib.logNowOrders')} orders={check.now.orders} testId="ibCheckNow" emptyKey="ib.logNoOrdersNow" />
+            <div className="space-y-2">
+              <Orders title={t('ib.logNowOrders')} orders={check.now.orders} testId="ibCheckNow" emptyKey="ib.logNoOrdersNow" />
+              {assumedNow.length > 0 && (
+                <div data-testid="ibCheckNowAssumedSplits" className="space-y-1 text-sm tabular-nums text-warning">
+                  {assumedNow.map((text) => (
+                    <p key={text}>{text}</p>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         </section>
       )}
