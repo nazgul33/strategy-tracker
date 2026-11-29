@@ -1,7 +1,7 @@
 # Infinite Buying splits and stored prices — deploy notes, what is settled, known limits and deferred follow-ups
 
 Date: 2026-11-30
-Branch: `feat/ib-splits-and-prices` (`633e4bb..aa1be11`, plus the smoke, the documents and this note)
+Branch: `feat/ib-splits-and-prices` (`633e4bb..aa1be11`, plus the smoke, the documents, this note, and the fix wave the whole-branch review asked for)
 Spec: `docs/superpowers/specs/2026-11-29-ib-assumed-fills-design.md`, Part 4 ("Splits and stored prices")
 Plan: `docs/superpowers/plans/2026-11-29-ib-splits-and-stored-prices.md` (plan 1 of 3; Parts 1 to 3 of the spec, assumed fills and screenshot intake for IB, are later plans and are not built)
 
@@ -35,7 +35,13 @@ Plan: `docs/superpowers/plans/2026-11-29-ib-splits-and-stored-prices.md` (plan 1
 
 Every task passed a task review; two needed one fix round each (the order in which the bar
 cache asks for its pieces, and taking back the answer a cycle ended on). The whole-branch
-review comes after this note.
+review found no critical issue and asked for one fix wave, which is on the branch: the split
+notice lists the IB runs by their answer and points at an owner's split recorded nearby, a
+split answer on another ratio than the recorded one is flagged, the web daily log shows the
+assumed splits a row was computed on, entering a split by hand says when the run's earlier
+answer stands, refuses a day that is not a trading day and checks every other run on the
+ticker, the recorder records every split its refresh answer lists, and the hold for missing
+closes no longer says that prices moved.
 
 ## Deploy notes
 
@@ -57,6 +63,9 @@ review comes after this note.
 - **The first recorded split:** check that the notice arrives, that the next IB morning message
   has the assumption line and the button, and that the button answers.
 - **Engine version.** `IB_ENGINE_VERSION` is 2. Log rows written before the upgrade carry 1.
+- **Hand-typed splits.** Before deploying, check that production holds no hand-typed split:
+  `SELECT COUNT(*) FROM ib_corrections WHERE kind = 'split'`. The upgrade step is correct for
+  such rows only while the stored closes around them are still as traded.
 
 ## What this settles
 
@@ -126,33 +135,52 @@ Accepted during the build:
 9. **Entering a split by hand on a day the run already answered** (it has a split, a manual
    or a no-split correction dated that day) records the split and keeps the old correction as
    the answer. The ratio is not applied until the owner takes that answer back, and the note
-   typed with the entry is not stored.
+   typed with the entry is not stored. The route answers `applied: false` and the dialog
+   stays open to say so.
 10. **Removing an owner's split is refused with one code**, `ib-split-in-use`, whether a
     run's books would go negative without it or a cycle would end before a later fill.
 11. **The bar cache asks for the days after the last finished one first.** When that request
     fails for a reason other than "no data", the whole read fails before any older gap is
     cached; the next read fetches the gaps again.
-12. **A run that denies a provider's split still reads the split day's reference price as
-    stored.** When that price is the last-close fallback it was rewritten to the adjusted
-    close as the split was recorded, so that one day's plan mixes the two scales. (Seen while
-    writing the smoke; no test pins it.)
+12. **The reference price stored for a day from the last close is not converted.** When no
+    pre-market price was available, the day's reference price is a copy of the last close,
+    and the replay reads it as stored. A run that denies a provider's split still reads the
+    one that was rewritten to the adjusted close as the split was recorded, and an owner's
+    split entered for today leaves that day's reference price on the old basis. In both cases
+    that one day's plan mixes the two scales. (Seen while writing the smoke; no test pins it.)
+13. **An owner's split dated a trading day off from the provider's later report of the same
+    split counts twice** until the owner removes it. The two rows are for different days, so
+    the provider's record does not replace the owner's. The notice now points it out when the
+    two are within five trading days of each other.
+14. **A split hold stays in place after a split is recorded for its pair of days.** The banner
+    still says the provider reports none, and its "no split" then denies the recorded split.
+    Answering the assumed split releases the hold.
+15. **A reported split whose refresh fails for more than ten trading days is no longer
+    reported by the daily request.** Closes are then stored on the new basis with no record
+    until another request lists the split. The recorder now records every split a later
+    refresh answer lists, so the next recorded split of the ticker brings it in.
+16. **An assumed split can leave a run's books negative**: a reverse split against a later
+    sell booked on the old count, or a broker that rounds up. The plan then shows no warning
+    of its own.
+17. **A provider's recorded split is never amended.** A later report with another ratio for
+    the same day is only logged (`[splits] ... the provider now reports the split of ...`).
 
 The upgrade step, for databases that already hold IB split corrections:
 
-13. A correction the provider does not report on its day is recorded as the owner's split. If
+18. A correction the provider does not report on its day is recorded as the owner's split. If
     the stored closes of that ticker had already been refetched adjusted before the upgrade
     (the defect of issue #140), they are read divided twice until the provider's record
     replaces the owner's.
-14. When the provider reports the split on another day than the old correction carries, both
+19. When the provider reports the split on another day than the old correction carries, both
     are recorded, and the run counts the split twice until the owner answers the provider's.
-15. Two runs on one ticker with different ratios on one day, or two split corrections on one
+20. Two runs on one ticker with different ratios on one day, or two split corrections on one
     day, record one split: the first found.
-16. The owner's row the step records also reaches every other IB run on the ticker that has
+21. The owner's row the step records also reaches every other IB run on the ticker that has
     no correction that day: it assumes the split there, and reads its earlier closes divided.
-17. An owner's row written by the step is replaced only when a later price request reports
+22. An owner's row written by the step is replaced only when a later price request reports
     that split. The daily request covers ten days and the bar cache asks only for ranges it
     has not covered, so an old split may never be reported again.
-18. A request served before the step has finished reads the closes around an old split
+23. A request served before the step has finished reads the closes around an old split
     correction unconverted.
 
 ## Deferred follow-ups
@@ -167,7 +195,14 @@ Market data and the recorder
 - The retry comment in `priceSplitRepo.record` could point at the same comment in
   `barCoverageRepo.add`.
 - The recorder (`apps/server/src/market/splits.ts`) loads every stored row of the ticker for
-  each new split only to count the days a refresh left out.
+  each refresh only to count the days it left out.
+- A split the refresh answer lists that cannot be written after the reported split of that
+  refresh was recorded (it is the newer of the two) is counted as pending once and is not
+  found again until a request reports it or another refresh lists it. A split that fails in
+  the refresh of one reported split and again in the refresh of the next is counted as
+  pending twice in that pass.
+- A recorded ratio is compared with the reported one only for the splits the request itself
+  reports, not for the ones its refresh answer lists.
 - Only the warning in `splits.ts` carries the `[splits]` log prefix; its error lines do not.
 - The recorder awaits the owner notice inside the price request, which adds its latency once
   per recorded split.
@@ -177,8 +212,6 @@ Engine
   they reach it.
 
 Server
-- The test "is this correction the current answer to a split" is written out in four places
-  (`corrections.ts`, `entry-views.ts`, `owner-split.ts`, `splits.ts`).
 - `GET /corrections` computes `answersSplit` without first freezing an ended cycle, so a row
   can briefly show as removable when the delete would refuse it.
 - A "no split" answer to a hold, dated on the day of a recorded split from before the latest
@@ -186,10 +219,15 @@ Server
 - `domain/ib/owner-split.ts` imports `normTicker` from `db/repos-bars`, the first runtime
   import from `db/` in `domain/`; the function belongs in a neutral module.
 - Removing an owner's split checks the other runs' answers without holding their locks, so an
-  answer booked on another run at the same moment can be left without its split.
-- Entering a split by hand checks only the entering run's books. A reverse split entered on
-  one run is assumed by another run on the ticker and could push that run's books below zero
-  against its sells.
+  answer booked on another run at the same moment can be left without its split. Entering one
+  reads the other runs' books the same way, so a fill booked on another run at the same
+  moment is not in the check.
+- Entering a split by hand is refused with `ib-split-breaks-run` whenever another live run's
+  books fail the checks with the split recorded, also when they failed before it.
+- The split notice lists an IB run whose latest cycle started after the split day as
+  assuming the split, although nothing is assumed there.
+- `IbCorrectionDto.recordedRatio` was added next to `ratioMismatch` because the text of the
+  mismatch line names the recorded ratio; it is set only for a mismatch.
 - On a write that reopens the previous cycle, the lookup of which split a correction answers
   reads the cycles as they were before the reopening (`corrections.ts`).
 - Taking back the answer a cycle ended on removes the cycle row and the answer in two writes.
@@ -225,15 +263,14 @@ Server
   reports no split on that day".
 
 Telegram
-- The Korean texts added for the morning message, the skipped days, the button and the split
-  notice were not checked against the terms the catalogs already use, as the web texts were.
-  The "waiting to be settled" text is worded differently on the web and on Telegram.
+- Of the Korean texts added for the morning message, the skipped days, the button and the
+  split notice, the eight of the morning message, the skipped days and the hold were set to
+  the catalogs' terms in the fix wave. The button and the split-notice texts were not checked
+  again. The "waiting to be settled" text is worded differently on the web and on Telegram.
 - The Korean term used for "price provider" differs from the catalog's existing term for
   "market data provider". The owner was asked which to keep.
 - An assumed reverse split that takes the last share is rendered with the line for a run that
   holds no shares, which does not say that the split is what emptied it.
-- The split notice's line "IB runs assume it until you answer" also lists a run that already
-  answered (the run that entered the split by hand, when the provider's record replaces it).
 - Every assumed split gets a button, also one dated after today, if such a record could exist
   (the recorder skips future splits and the owner's entry refuses them).
 - The button's handler reads the booked ratio back after booking the answer; if that read
@@ -261,19 +298,13 @@ Web
 Tests
 - Market data: one split-parsing test asserts only the number of events; no test for an
   events block without splits.
-- `split-recorder.test.ts` was kept under 300 lines by dropping two assertions (an empty
-  report makes no read; a record without a refresh leaves a stored reference price alone).
-  Split the file and restore them.
-- The `quietly` helper is written twice (`close-splits.test.ts`, `split-recorder.test.ts`);
+- The `quietly` helper is written twice (`close-splits.test.ts`, `split-recorder-fixture.ts`);
   the price-split fake lives in `day-fakes.ts`; the header comment of `bars-fakes.ts` names
   two of its users; the `0022` test of `migration-sql.test.ts` reads the journal inline instead
   of through the file's `journalOf` helper.
 - `db-price-splits.test.ts`: the concurrent test reaches the retry only some of the time.
 - Bar cache: no test of its own for a transport failure of the newest request while older
   gaps are uncached.
-- Engine: three cells of the conversion table have no direct assertion (a denied provider's
-  split on the split day, a denied owner's split on the split day, a close dated after the
-  split day).
 - Corrections: no success test for a dateless "no split" that denies a recorded split on a
   held run; no test for a refusal by the cycle-end check, when answering or when taking back;
   no test for a take-back when the latest cycle holds only "no split" markers.
@@ -291,9 +322,8 @@ Tests
   `known-splits.test.ts`.
 - `ib-day-fixture.ts` cannot tell a send without the third argument from one that passes
   `undefined`; `broadcast.test.ts` pins the difference, and a comment should say so.
-- Files at or over the 300-line limit: `http-ib-owner-split.test.ts` (339; move the six
-  removal tests out), `dashboard.test.ts` (365), `packages/telegram/test/ib.test.ts` (300),
-  `http-ib-log.test.ts` (294), `http-ib-corrections.test.ts` (288).
+- Files at or near the 300-line limit: `dashboard.test.ts` (365), `http-ib-log.test.ts` (294),
+  `http-ib-corrections.test.ts` (288), `IbHoldBanner.test.tsx` (283).
 - `day-close-catchup.test.ts` prints an expected error line (issue #150, older than this
   branch).
 - The operator smoke does not drive a pending split (a failed refresh), a provider's record
