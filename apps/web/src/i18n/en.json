@@ -351,6 +351,7 @@
   "ib.split.date": "First day after the split (ex-date)",
   "ib.split.hint": "A 2-for-1 split is 2 new shares for 1 old; a 1-for-4 reverse split is 1 new for 4 old. Use whole numbers: a 1.5-for-1 split is 3 new for 2 old. If your broker's result is not what the ratio gives, use Fix shares and price afterwards.",
   "ib.split.new": "New shares",
+  "ib.split.notApplied": "The split is recorded. This run's earlier answer for that day stands; take it back on the Corrections tab to apply the ratio.",
   "ib.split.old": "Old shares",
   "ib.split.title": "Enter split ratio",
   "ib.splitAssumed.confirm": "Split as assumed",

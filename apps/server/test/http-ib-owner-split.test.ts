@@ -10,7 +10,7 @@ describe('IB split entered by hand', () => {
     const { s, id } = await position()
     await seedClose(s, 'TQQQ', '2026-12-07', 900_000n)
     const stored = structuredClone(s.f.priceHistory)
-    expect(await enter(s, id, { ...THREE_FOR_TWO, note: 'as the broker shows' })).toEqual({ status: 201, body: { id: s.f.ib.corrections[0]!.id } })
+    expect(await enter(s, id, { ...THREE_FOR_TWO, note: 'as the broker shows' })).toEqual({ status: 201, body: { id: s.f.ib.corrections[0]!.id, applied: true } })
     expect(s.f.priceSplits).toHaveLength(1)
     expect(s.f.priceSplits).toMatchObject([{ ticker: 'TQQQ', effectiveOn: DAY, numerator: 3, denominator: 2, source: 'owner' }])
     expect(s.f.ib.corrections).toMatchObject([{ runId: id, kind: 'split', effectiveOn: DAY, ratioNum: 3, ratioDen: 2, shares: null, avgPrice: null, amountCents: null, note: 'as the broker shows' }])
@@ -131,7 +131,7 @@ describe('IB split entered by hand', () => {
     await expect(direct(s, id)).rejects.toMatchObject({ name: 'DomainError', kind: 'ib-split-recorded' })
     expect(s.f.ib.corrections).toHaveLength(0)
     s.f.repos.priceSplitRepo.recordOwner = recordOwner
-    expect(await direct(s, id)).toBe(s.f.ib.corrections[0]!.id)
+    expect(await direct(s, id)).toEqual({ id: s.f.ib.corrections[0]!.id, applied: true })
   })
 
   it('throws the insert\'s error when the record cannot be removed either', async () => {
@@ -150,7 +150,7 @@ describe('IB split entered by hand', () => {
     const { s, id } = await position()
     const manual = (await correct(s, id, { kind: 'manual', effectiveOn: DAY, shares: 21, avgPrice: '48.00' })).body.id
     await hold(s, id)
-    expect(await enter(s, id, { effectiveOn: DAY, ratioNum: 2, ratioDen: 1 })).toEqual({ status: 201, body: { id: manual } })
+    expect(await enter(s, id, { effectiveOn: DAY, ratioNum: 2, ratioDen: 1 })).toEqual({ status: 201, body: { id: manual, applied: false } })
     expect(s.f.priceSplits).toMatchObject([{ ticker: 'TQQQ', effectiveOn: DAY, numerator: 2, denominator: 1, source: 'owner' }])
     expect(s.f.ib.corrections).toHaveLength(1)
     expect(await list(s, id)).toMatchObject([{ id: manual, kind: 'manual', effectiveOn: DAY, shares: 21, answersSplit: true }])
@@ -169,7 +169,7 @@ describe('IB split entered by hand', () => {
     expect(s.f.ib.corrections).toMatchObject([{ id: none, kind: 'none', effectiveOn: '2026-12-07' }])
     const before = await detail(s, id)
     expect(before).toMatchObject({ books: { shares: 10, avg: '900000' }, plan: { lastClose: '450000', prevCloses: ['900000', '450000'] } })
-    expect(await enter(s, id, { effectiveOn: '2026-12-07', ratioNum: 2, ratioDen: 1 })).toEqual({ status: 201, body: { id: none } })
+    expect(await enter(s, id, { effectiveOn: '2026-12-07', ratioNum: 2, ratioDen: 1 })).toEqual({ status: 201, body: { id: none, applied: false } })
     expect(s.f.priceSplits).toMatchObject([{ effectiveOn: '2026-12-07', numerator: 2, denominator: 1, source: 'owner' }])
     expect(s.f.ib.corrections).toHaveLength(1)
     expect(await detail(s, id)).toEqual(before)

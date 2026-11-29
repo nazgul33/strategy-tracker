@@ -194,9 +194,11 @@ describe('IbApi corrections', () => {
 });
 
 describe('IbApi splits', () => {
-  test('enterSplit resolves to the id of the answer it booked', async () => {
-    const { api } = recorder(201, { id: 3 });
-    await expect(api.enterSplit(5, RATIO)).resolves.toEqual({ id: 3 });
+  test('enterSplit resolves to the id of the run\'s answer and whether the ratio was applied', async () => {
+    const { api } = recorder(201, { id: 3, applied: true });
+    await expect(api.enterSplit(5, RATIO)).resolves.toEqual({ id: 3, applied: true });
+    const kept = recorder(201, { id: 2, applied: false });
+    await expect(kept.api.enterSplit(5, RATIO)).resolves.toEqual({ id: 2, applied: false });
   });
 
   test('a refused removal keeps its code', async () => {

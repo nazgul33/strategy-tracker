@@ -67,7 +67,7 @@ export function ibEntriesRouter(deps: HttpDeps): Hono {
     return c.body(null, 204)
   }, 'corrId'))
 
-  r.post('/runs/:id/splits', route(async (c, run) => c.json({ id: await enterIbSplit(run, await readBody(c), readDeps()) }, 201)))
+  r.post('/runs/:id/splits', route(async (c, run) => c.json(await enterIbSplit(run, await readBody(c), readDeps()), 201)))
   r.delete('/runs/:id/splits/:date', route(async (c, run) => {
     await removeIbOwnerSplit(run, c.req.param('date') ?? '', readDeps())
     return c.body(null, 204)

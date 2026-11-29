@@ -1,4 +1,5 @@
 // A split entered by hand: the ratio and the first day at the new price. Records the split and answers it for the run.
+// When the run's earlier answer for that day stands, the dialog stays open to say so.
 import { useState, type FormEvent } from 'react';
 
 import { ibApi } from '../../api.ib';
@@ -34,6 +35,7 @@ export function IbSplitDialog({
   const [den, setDen] = useState(hold?.suggested ? String(hold.suggested.ratioDen) : '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notApplied, setNotApplied] = useState(false);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -45,14 +47,33 @@ export function IbSplitDialog({
     if (!ISO_DATE.test(effectiveOn)) return setError(t('manualInvalidDate'));
     setBusy(true);
     try {
-      await ibApi.enterSplit(runId, { effectiveOn, ratioNum, ratioDen });
-      onDone();
+      const { applied } = await ibApi.enterSplit(runId, { effectiveOn, ratioNum, ratioDen });
+      if (applied === false) setNotApplied(true);
+      else onDone();
     } catch (err) {
       setError(errorText(err, t, 'ibErr'));
     } finally {
       setBusy(false);
     }
   };
+
+  // The split is recorded by now, so every way out of the note is "done".
+  if (notApplied) {
+    return (
+      <Modal title={t('ib.split.title')} onClose={onDone} closeOnEscape={false}>
+        <div className="space-y-3">
+          <p data-testid="ibSplitNotApplied" className="text-sm">
+            {t('ib.split.notApplied')}
+          </p>
+          <div className="flex justify-end">
+            <Button variant="primary" onClick={onDone}>
+              {t('close')}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+    );
+  }
 
   return (
     <Modal title={t('ib.split.title')} onClose={onClose} closeOnEscape={false} dismissible={!busy}>

@@ -36,10 +36,11 @@ async function insertAnswer(entry: NewIbCorrection, split: NewPriceSplit, repos:
 }
 
 /**
- * Records the owner's split for the run's ticker and answers it for this run with a split correction; the correction id.
- * A split, manual or no-split correction the run already has on that day is its answer: no correction is added and that one's id comes back.
+ * Records the owner's split for the run's ticker and answers it for this run with a split correction: that correction's id, `applied` true.
+ * A split, manual or no-split correction the run already has on that day stays its answer: no correction is added, that one's id comes back
+ * and `applied` is false, because the ratio typed here does not reach the run's books until that answer is taken back.
  */
-export function enterIbSplit(run: IbRunRow, body: unknown, deps: IbSplitDeps): Promise<number> {
+export function enterIbSplit(run: IbRunRow, body: unknown, deps: IbSplitDeps): Promise<{ id: number; applied: boolean }> {
   return withRunLock(run.id, async () => {
     const { run: current, parts, target } = await beginWrite(run, deps)
     const { effectiveOn, numerator, denominator, note } = parseOwnerSplit(body, deps.now.today)
@@ -59,7 +60,7 @@ export function enterIbSplit(run: IbRunRow, body: unknown, deps: IbSplitDeps): P
     const id = answeredBy ?? (await insertAnswer(entry, split, deps.repos))
     await releaseSplitHold(current, deps)
     await endWrite(current, deps, target)
-    return id
+    return { id, applied: answeredBy === null }
   })
 }
 

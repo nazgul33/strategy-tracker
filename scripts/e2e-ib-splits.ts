@@ -152,10 +152,10 @@ export async function checkSplitByHand(k: IbKit, cycle2: IbCycleParams): Promise
   const asStored = lastFive.map((d) => storedBefore.get(d)!)
   const before = await k.detail()
   const entered = await k.send('POST', `${runs}/splits`, { effectiveOn: E, ratioNum: 3, ratioDen: 2 })
-  const answerId = (await jsonOf(entered)).id
+  const { id: answerId, applied } = await jsonOf(entered)
   const split = books([{ id: 1, kind: 'split', effectiveOn: E, ratioNum: 3, ratioDen: 2 }])
   const after = await k.detail()
-  c.ok(entered.status === 201 && same(await splitRows(k), [`${D(8)} 2:1 provider`, `${E} 3:2 owner`]) && storedBefore.size === 12 && (await closesOf(k)) === closesBefore, `POST /splits 3:2 effective ${E} -> 201: price_splits has the owner's row and none of the ${storedBefore.size} stored closes changed`)
+  c.ok(entered.status === 201 && applied === true && same(await splitRows(k), [`${D(8)} 2:1 provider`, `${E} 3:2 owner`]) && storedBefore.size === 12 && (await closesOf(k)) === closesBefore, `POST /splits 3:2 effective ${E} -> 201: price_splits has the owner's row and none of the ${storedBefore.size} stored closes changed`)
   const divided = lastFive.map((d, n) => (d < E ? roundDiv(asStored[n]! * 2n, 3n) : asStored[n]!))
   c.ok(same(before.plan.prevCloses, asStored.map(String)) && same(after.plan.prevCloses, divided.map(String)) && after.plan.lastClose === k.close(E).toString(),
     `the plan reads the closes before ${E} divided by 1.5: ${asStored.map(px).join(', ')} -> ${divided.map(px).join(', ')}`)
@@ -197,9 +197,9 @@ export async function checkSplitHolds(k: IbKit, cycle2: IbCycleParams): Promise<
   const resume = await k.send('PATCH', runs, { status: 'active' })
   c.ok(resume.status === 409 && (await jsonOf(resume)).error === 'ib-split-hold', 'PATCH status active while held for a split -> 409 ib-split-hold')
   const entered = await k.send('POST', `${runs}/splits`, { effectiveOn: last, ratioNum: 2, ratioDen: 1 })
-  const answerId = (await jsonOf(entered)).id
+  const { id: answerId, applied } = await jsonOf(entered)
   const resumed = await k.detail()
-  c.ok(entered.status === 201 && resumed.run.status === 'active' && resumed.run.holdReason === null && resumed.plan.blocked === null && resumed.plan.orders.length > 0 && resumed.books.shares === held.shares * 2,
+  c.ok(entered.status === 201 && applied === true && resumed.run.status === 'active' && resumed.run.holdReason === null && resumed.plan.blocked === null && resumed.plan.orders.length > 0 && resumed.books.shares === held.shares * 2,
     `POST /splits 2:1 effective ${last} -> 201: the run is active again, its plan has orders, ${held.shares} -> ${resumed.books.shares} sh`)
 
   // ---- 6a. it was no split: the answer is taken back, the owner's split removed, and the next pass holds the run again
