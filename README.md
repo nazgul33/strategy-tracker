@@ -78,6 +78,9 @@ and digest language. Those three are read **at boot**, so a change to them needs
 vision **API key and the vision time limit are re-read from the DB on every capture**, so a new key
 or limit applies without a restart (`apps/server/src/main.ts`).
 
+The Settings page saves only the fields you changed. A field left as it was loaded is not written
+to the `settings` table, so a value that comes from the environment keeps coming from there.
+
 The vision time limit (`visionTimeoutSec`, set on the web Settings page) is how long one vision read
 may take before it is cut off. It is a whole number of seconds from 5 to 240, 60 by default, and it
 applies to web uploads and to the Telegram bot alike. A stored value outside the range, or one that
