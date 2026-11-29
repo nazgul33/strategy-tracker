@@ -2,7 +2,7 @@ import { Hono } from 'hono'
 import { jsonBig, type HttpDeps } from '../app'
 import { parseId } from '../params'
 import { ALLOWED_MIMES, MAX_IMAGE_BYTES } from '../../domain/capture-image'
-import type { CaptureEvent } from '../../wire/capture-route'
+import type { CaptureEvent, CaptureStrategy } from '../../wire/capture-route'
 
 export const CAPTURE_VISION_TIMEOUT_MS = 50_000
 // Room for the multipart framing and the runId field around a full-size image.
@@ -16,7 +16,11 @@ export function declaredTooLarge(contentLength: string | undefined): boolean {
   return Number.isFinite(n) && n > MAX_UPLOAD_BODY_BYTES
 }
 
-type ParsedUpload = { file: File; pinnedRunId: number | null }
+type ParsedUpload = { file: File; pinnedRunId: number | null; strategy: CaptureStrategy | null }
+
+function isStrategy(v: unknown): v is CaptureStrategy {
+  return v === 'mr' || v === 'vr'
+}
 
 async function parseUpload(req: { formData(): Promise<FormData> }): Promise<ParsedUpload | null> {
   let body: FormData
@@ -30,10 +34,14 @@ async function parseUpload(req: { formData(): Promise<FormData> }): Promise<Pars
   const file = images[0]
   if (!(file instanceof File)) return null
   const rawRunId = body.get('runId')
-  if (rawRunId === null) return { file, pinnedRunId: null }
-  if (typeof rawRunId !== 'string') return null
+  const rawStrategy = body.getAll('strategy')
+  if (rawStrategy.length > 1) return null
+  const strategy = rawStrategy[0] ?? null
+  if (strategy !== null && !isStrategy(strategy)) return null
+  if (rawRunId === null) return { file, pinnedRunId: null, strategy }
+  if (strategy !== null || typeof rawRunId !== 'string') return null
   const pinnedRunId = parseId(rawRunId)
-  return pinnedRunId === null ? null : { file, pinnedRunId }
+  return pinnedRunId === null ? null : { file, pinnedRunId, strategy: null }
 }
 
 export function capturesRouter(deps: HttpDeps): Hono {
@@ -45,14 +53,17 @@ export function capturesRouter(deps: HttpDeps): Hono {
     if (declaredTooLarge(c.req.header('content-length'))) return c.json({ error: 'image-too-large' }, 413)
     const upload = await parseUpload(c.req)
     if (!upload) return c.json({ error: 'invalid-body' }, 400)
-    const { file, pinnedRunId } = upload
+    const { file, pinnedRunId, strategy } = upload
     if (!ALLOWED_MIMES.has(file.type)) return c.json({ error: 'unsupported-image' }, 415)
     if (file.size > MAX_IMAGE_BYTES) return c.json({ error: 'image-too-large' }, 413)
 
     const image = { base64: Buffer.from(await file.arrayBuffer()).toString('base64'), mime: file.type }
     const events: CaptureEvent[] = []
     try {
-      await deps.routeCapture({ image, pinnedRunId, visionTimeoutMs: CAPTURE_VISION_TIMEOUT_MS }, async (e) => { events.push(e) })
+      await deps.routeCapture(
+        { image, pinnedRunId, ...(strategy ? { strategy } : {}), visionTimeoutMs: CAPTURE_VISION_TIMEOUT_MS },
+        async (e) => { events.push(e) },
+      )
     } catch (e) {
       console.error('capture upload failed:', String(e))
       return c.json({ error: 'capture-failed' }, 500)

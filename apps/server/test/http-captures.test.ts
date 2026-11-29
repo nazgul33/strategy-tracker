@@ -130,6 +130,32 @@ describe('POST /api/captures', () => {
     expect(calls[0]!.pinnedRunId).toBeNull()
   })
 
+  test('strategy reaches the routing core un-pinned', async () => {
+    for (const strategy of ['mr', 'vr'] as const) {
+      const { app, calls } = setup()
+      const res = await post(app, await loginAs(app), form([['image', png()], ['strategy', strategy]]))
+      expect(res.status).toBe(200)
+      expect(calls).toHaveLength(1)
+      expect(calls[0]).toMatchObject({ pinnedRunId: null, strategy })
+    }
+  })
+
+  test('400 invalid-body for an unknown strategy and for strategy together with runId', async () => {
+    const bodies: FormData[] = [
+      ...['ib', 'MR', '', 'both'].map((strategy) => form([['image', png()], ['strategy', strategy]])),
+      form([['image', png()], ['strategy', png()]]),
+      form([['image', png()], ['strategy', 'mr'], ['strategy', 'vr']]),
+      form([['image', png()], ['runId', '7'], ['strategy', 'mr']]),
+    ]
+    for (const body of bodies) {
+      const { app, calls } = setup()
+      const res = await post(app, await loginAs(app), body)
+      expect(res.status).toBe(400)
+      expect(await res.json()).toEqual({ error: 'invalid-body' })
+      expect(calls).toHaveLength(0)
+    }
+  })
+
   test('an unknown pinned run is 404 no-run', async () => {
     const { app } = setup({ events: [{ type: 'unknown-run', id: 9 }] })
     const res = await post(app, await loginAs(app), form([['image', png()], ['runId', '9']]))
