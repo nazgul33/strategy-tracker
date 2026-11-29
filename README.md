@@ -75,8 +75,15 @@ unset.
 
 Settings stored in the DB `settings` table **override the env values** for vision base URL, model,
 and digest language. Those three are read **at boot**, so a change to them needs a restart; the
-vision **API key is re-read from the DB on every capture**, so a new key applies without a restart
-(`apps/server/src/main.ts`).
+vision **API key and the vision time limit are re-read from the DB on every capture**, so a new key
+or limit applies without a restart (`apps/server/src/main.ts`).
+
+The vision time limit (`visionTimeoutSec`, set on the web Settings page) is how long one vision read
+may take before it is cut off. It is a whole number of seconds from 5 to 240, 60 by default, and it
+applies to web uploads and to the Telegram bot alike. A stored value outside the range, or one that
+is not a number, counts as the default. A read that runs out of time takes nothing in and says so:
+on Telegram "Vision took too long to answer — nothing was taken in. Send the screenshot again.", on
+the web "Vision took too long to answer — nothing was booked. Upload the file again."
 
 ## Deployment
 
@@ -143,7 +150,9 @@ stays fully usable. To turn it on, set
 fill extraction; the key may come from `VISION_API_KEY` or the web Settings page, which wins).
 Restart — `main.ts` starts a long-polling bot (no inbound endpoint needed).
 
-Only chat IDs on the allowlist get any response (`packages/telegram/src/bot.ts`):
+Only chat IDs on the allowlist get any response (`packages/telegram/src/bot.ts`). The bot is for a
+private chat with its owner; group chats are not supported (blocking, see below, is per chat, not per
+member):
 
 - `/status` — current runs with held buckets and cash; `/orders` — today's open orders, grouped by run;
   `/help`, `/start`.
@@ -160,6 +169,8 @@ Only chat IDs on the allowlist get any response (`packages/telegram/src/bot.ts`)
   that tap. Re-sending the identical photo is deduped by content hash. A screenshot that cannot be
   read is answered with one of four messages (see "Reading a failed capture" below), and that reply
   is also listed under System notices.
+- An image sent as a file (a Telegram document) is not read: the bot answers "Send the screenshot as
+  a photo, not as a file." Other files get no reply.
 - A fill-capture reminder goes out at 16:05 ET on trading days (nothing on weekends/holidays).
 
 ### The bot asks first
@@ -174,8 +185,8 @@ Buying takes no screenshots, so it has no button.
   names a run is taken in without a question, at once when nothing is parked in the chat and in its
   turn otherwise.
 - While a photo is parked, everything else sent to the bot there (commands, plain messages,
-  stickers, files and the buttons on waiting fills) is answered "Choose a strategy for the
-  screenshot first." with the open question's buttons repeated. Messages the bot sends on its own
+  stickers, files, an image sent as a file included, and the buttons on waiting fills) is answered
+  "Choose a strategy for the screenshot first." with the open question's buttons repeated. Messages the bot sends on its own
   (morning orders, alerts, booking notices) are never held.
 - A parked photo expires 24 hours after it arrived, and the bot says how many screenshots expired
   and asks you to send them again. There is no timer: the line comes at server start or the next
@@ -203,9 +214,11 @@ The same fill screenshots can be uploaded from the web UI, with or without the b
 - Accepted types are JPEG, PNG, WebP and GIF, up to 8 MB per file (HEIC is not supported).
 - Results show per file in the popup; nothing is booked there — the fills wait in **Pending** for
   confirmation, as with Telegram.
-- The server's `idleTimeout` is 60 s and the vision call is cut off at 50 s, so a TLS reverse proxy
-  in front of the app must allow at least 60 s per request. It must also accept request bodies of at
-  least 9 MB (for nginx, `client_max_body_size 9m;` — its default is 1 MB).
+- The vision read is cut off at the vision time limit (60 s by default, at most 240 s; see
+  "Environment variables"), and the server's `idleTimeout` is 255 s, Bun's maximum, so the answer
+  always arrives. A TLS reverse proxy in front of the app must therefore allow at least 255 s per
+  request (for nginx, `proxy_read_timeout 255s;` — its default is 60 s). It must also accept request
+  bodies of at least 9 MB (for nginx, `client_max_body_size 9m;` — its default is 1 MB).
 
 ### Reading a failed capture
 
@@ -216,8 +229,9 @@ first two below) then add an advice line and end with an "Original error" line. 
 the vision service's own answer after its HTTP status (`http 401: …`), or the connection error, or,
 for a reply that is not OpenAI-style and states no error, the tracker's own short reason. It is
 always one line, the service's text is cut at 200 characters, and it is never translated. A URL or
-model changed in Settings applies only after a server restart; the key is re-read on every capture.
-On the web, a vision call cut off at 50 s shows only "Vision took too long to answer".
+model changed in Settings applies only after a server restart; the key and the time limit are re-read
+on every capture. A read that ran out of the vision time limit shows only one line, "Vision took too
+long to answer", with no "In use" line or advice, on the web and on Telegram.
 
 - **"The vision service did not accept the request."** The service refused the request, could not
   be reached, dropped the connection while answering, or answered with status 200 but stated an
@@ -245,6 +259,16 @@ placeholder keys such as `test`, `local` or `ollama` change nothing. With a long
 placeholder key, an ordinary word that is 8 characters of it is partly dotted: under the key
 `sk-no-key-required` the word `required` reads `....ired`. For a vision server that needs no key,
 leave the key unset.
+
+## Web app addresses
+
+The web app's addresses start with the strategy: `#/dashboard` (also the empty address, and where the
+app opens), `#/mr`, `#/vr`, `#/ib`, each followed by `/:id`, `/pending`, `/vision-review` or `/sim`
+where the strategy has that screen, then `#/settings` and `#/login`. Any address that is not a page
+opens the Dashboard and replaces itself in the address bar by `#/dashboard`, so Back still leaves the
+app's previous page. That covers the flat addresses of the first release (`#/runs`, `#/pending`, ...),
+unknown words, a run id that is not a positive number and extra parts. Signed out, such an address
+goes to the sign-in page like every other, and then to the Dashboard.
 
 ## Schedules
 
