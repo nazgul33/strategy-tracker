@@ -27,6 +27,23 @@ describe('ib close at a morning', () => {
   test('a denied owner\'s split converts nothing', () => {
     expect(ibCloseAt({ date: '2026-12-07', close: 100_000n }, [split(true, false)], '2026-12-10')).toBe(100_000n)
   })
+  test('a denied provider\'s split is read through on the split day itself', () => {
+    expect(ibCloseAt({ date: '2026-12-07', close: 50_000n }, [split(true)], '2026-12-09')).toBe(100_000n)
+    expect(ibCloseAt({ date: '2026-12-08', close: 51_000n }, [split(true)], '2026-12-09')).toBe(102_000n)
+  })
+  test('a denied owner\'s split divides nothing on the split day itself', () => {
+    expect(ibCloseAt({ date: '2026-12-07', close: 100_000n }, [split(true, false)], '2026-12-09')).toBe(100_000n)
+    expect(ibCloseAt({ date: '2026-12-08', close: 102_000n }, [split(true, false)], '2026-12-09')).toBe(102_000n)
+  })
+  test('a close dated after the split day is read as stored, whoever recorded the split and whether or not it is denied', () => {
+    const after = { date: '2026-12-10', close: 53_000n }
+    for (const adjusted of [true, false]) {
+      for (const denied of [false, true]) {
+        expect([adjusted, denied, ibCloseAt(after, [split(denied, adjusted)], '2026-12-11')]).toEqual([adjusted, denied, 53_000n])
+        expect([adjusted, denied, ibCloseAt(after, [split(denied, adjusted)], '2026-12-14')]).toEqual([adjusted, denied, 53_000n])
+      }
+    }
+  })
   test('a 3-for-2 split converts by the fraction', () => {
     const s: IbPriceSplit = { ...split(), ratioNum: 3, ratioDen: 2 }
     expect(ibCloseAt({ date: '2026-12-07', close: 40_000n }, [s], '2026-12-08')).toBe(60_000n)
