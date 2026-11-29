@@ -70,9 +70,7 @@ export function makeCaptureHandlers(deps: CaptureDeps) {
     );
   }
 
-  // Telegram always names a strategy, so an event without one cannot arrive.
-  function strategyLabel(strategy: CaptureStrategy | undefined): string {
-    if (!strategy) throw new Error('capture event without a strategy');
+  function strategyLabel(strategy: CaptureStrategy): string {
     return t(strategy === 'mr' ? 'capture-choice-mr' : 'capture-choice-vr', lang);
   }
 
@@ -99,8 +97,6 @@ export function makeCaptureHandlers(deps: CaptureDeps) {
       case 'outcome':
         await sendOutcome(chatId, event.outcome);
         return;
-      case 'choose':
-        return; // Telegram always names a strategy, so this event cannot arrive (removed with the un-scoped routing)
       case 'vr-outcome':
         await deps.send(chatId, vrCaptureMessage(event, lang));
         return;

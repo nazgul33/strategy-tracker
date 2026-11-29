@@ -1,5 +1,4 @@
 import { extractFills } from '@st/ingest';
-import type { RawFill } from '@st/ingest';
 
 import { ingestCapture } from '../domain/booking';
 import type { CaptureOutcome, RepoSurface } from '../domain/booking';
@@ -41,9 +40,8 @@ export type CaptureEvent =
   | BadExtractEvent
   | { type: 'pin-nomatch'; runId: number; ticker: string }
   | { type: 'pin-skipped'; runId: number; tickers: string[] }
-  | { type: 'no-run'; ticker: string; strategy?: CaptureStrategy }
-  | { type: 'ambiguous'; ticker: string; strategy?: CaptureStrategy }
-  | { type: 'choose'; ticker: string; mrRunId: number; vrRunId: number; fills: RawFill[] }
+  | { type: 'no-run'; ticker: string; strategy: CaptureStrategy }
+  | { type: 'ambiguous'; ticker: string; strategy: CaptureStrategy }
   | { type: 'outcome'; runId: number; ticker: string; outcome: CaptureOutcome }
   | { type: 'vr-outcome'; runId: number; ticker: string; outcome: VrCaptureOutcome };
 
@@ -53,15 +51,13 @@ export const VISION_TIMEOUT_DETAIL = 'vision timed out';
 
 export type CaptureStrategy = 'mr' | 'vr';
 
-export interface RouteCaptureRequest {
+// A screenshot names a run (pinned) or a strategy (match each ticker against that strategy's active runs alone).
+export type RouteCaptureRequest = {
   image: { base64: string; mime: string };
-  pinnedRunId: number | null;
-  /** un-pinned only: match each ticker against this strategy's active runs alone */
-  strategy?: CaptureStrategy;
   /** the day the screenshot arrived, when that is not today; used wherever `deps.today()` is used */
   receivedOn?: string;
   visionTimeoutMs?: number;
-}
+} & ({ pinnedRunId: number; strategy?: undefined } | { pinnedRunId: null; strategy: CaptureStrategy });
 
 export type RouteCapture = (req: RouteCaptureRequest, emit: CaptureEventSink) => Promise<void>;
 
@@ -103,16 +99,19 @@ function badExtract(reason: 'http' | 'unparseable' | 'incompatible' | 'empty', d
 // The pin and auto-route rules for one screenshot, reported as events in the order
 // they happen. A throw (e.g. from a repo) propagates after the earlier events were emitted.
 export function makeCaptureRouting(deps: CaptureRouteDeps): RouteCapture {
-  return async function routeCapture({ image, pinnedRunId, strategy, receivedOn, visionTimeoutMs }, emit) {
+  return async function routeCapture(req, emit) {
+    const { image, receivedOn, visionTimeoutMs } = req;
     const today = receivedOn ?? deps.today();
-    let pinned: { kind: 'mr'; id: number; ticker: string } | { kind: 'vr'; run: VrRunRow } | null = null;
-    if (pinnedRunId !== null) {
-      const mr = await deps.repos.runRepo.get(pinnedRunId);
-      const vr = mr ? null : await deps.repos.vrRunRepo.get(pinnedRunId);
-      if (mr) pinned = { kind: 'mr', id: mr.id, ticker: mr.ticker };
-      else if (vr) pinned = { kind: 'vr', run: vr };
+    let target: { kind: 'mr'; id: number; ticker: string } | { kind: 'vr'; run: VrRunRow } | { kind: 'scope'; strategy: CaptureStrategy };
+    if (req.pinnedRunId === null) {
+      target = { kind: 'scope', strategy: req.strategy };
+    } else {
+      const mr = await deps.repos.runRepo.get(req.pinnedRunId);
+      const vr = mr ? null : await deps.repos.vrRunRepo.get(req.pinnedRunId);
+      if (mr) target = { kind: 'mr', id: mr.id, ticker: mr.ticker };
+      else if (vr) target = { kind: 'vr', run: vr };
       else {
-        await emit({ type: 'unknown-run', id: pinnedRunId });
+        await emit({ type: 'unknown-run', id: req.pinnedRunId });
         return;
       }
     }
@@ -134,7 +133,8 @@ export function makeCaptureRouting(deps: CaptureRouteDeps): RouteCapture {
       return;
     }
 
-    if (pinned) {
+    if (target.kind !== 'scope') {
+      const pinned = target;
       // pinned mode: book ONLY fills carrying the pinned run's own ticker — one run
       // has exactly one ticker — and tell the user what was ignored.
       const pinId = pinned.kind === 'mr' ? pinned.id : pinned.run.id;
@@ -161,8 +161,7 @@ export function makeCaptureRouting(deps: CaptureRouteDeps): RouteCapture {
       return;
     }
 
-    // auto-route: each ticker group resolves to exactly one active run of either
-    // strategy; a shared MR/VR pair asks (a choose event, nothing taken in). Other
+    // scoped: each ticker group resolves to exactly one active run of the named strategy;
     // groups without a unique run are skipped with a one-line notice, never abort the rest.
     const groups = new Map<string, typeof extract.fills>();
     for (const fill of extract.fills) {
@@ -174,22 +173,18 @@ export function makeCaptureRouting(deps: CaptureRouteDeps): RouteCapture {
       await emit(badExtract('empty', 'no fills recognized', inUse));
       return;
     }
-    // With a strategy, only that strategy's runs are candidates and nothing is asked.
+    const { strategy } = target;
     const active = strategy === 'vr' ? [] : (await deps.repos.runRepo.list()).filter((r) => r.status === 'active');
     const activeVr = strategy === 'mr' ? [] : (await deps.repos.vrRunRepo.list()).filter((r) => r.status === 'active');
     for (const [ticker, fills] of groups) {
       const matches = active.filter((r) => r.ticker === ticker);
       const vrMatches = activeVr.filter((r) => r.ticker === ticker);
       if (matches.length + vrMatches.length === 0) {
-        await emit(strategy ? { type: 'no-run', ticker, strategy } : { type: 'no-run', ticker });
-        continue;
-      }
-      if (!strategy && matches.length === 1 && vrMatches.length === 1) {
-        await emit({ type: 'choose', ticker, mrRunId: matches[0]!.id, vrRunId: vrMatches[0]!.id, fills });
+        await emit({ type: 'no-run', ticker, strategy });
         continue;
       }
       if (matches.length + vrMatches.length > 1) {
-        await emit(strategy ? { type: 'ambiguous', ticker, strategy } : { type: 'ambiguous', ticker });
+        await emit({ type: 'ambiguous', ticker, strategy });
         continue;
       }
       if (vrMatches.length === 1) {

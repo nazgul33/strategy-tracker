@@ -6,7 +6,8 @@
  *         waits unmarked and Confirm all books it; a fill with a booked fill's order price is marked (matched by order price)
  *   VRCB  a waiting fill holds the morning cycle step on a run with an opening buy and no cycle; confirm all leaves the
  *         undated row waiting; rejecting it lets the next morning run open cycle 1
- *   VRCM  one active mean-reversion run and one active VR run on a ticker: an un-pinned upload is "several active runs"
+ *   VRCM  one active mean-reversion run and one active VR run on a ticker: an upload scoped to `mr` lands on the mean-reversion
+ *         run only, one scoped to `vr` on the VR run only
  * The script's date is fixed, so the hold is exercised on cycle 1, not on a roll. The morning pipeline is the real one.
  */
 import { prevTradingDay } from '../packages/calendar/src/index'
@@ -17,10 +18,11 @@ import { jsonOf, type E2eCtx, type VisionFill } from './e2e-ctx'
 
 const pngOf = (text: string, name: string) => new File([Buffer.from(text)], name, { type: 'image/png' })
 
-function formOf(image: File, runId?: string): FormData {
+function formOf(image: File, target: { runId: number } | { strategy: 'mr' | 'vr' }): FormData {
   const form = new FormData()
   form.append('image', image)
-  if (runId !== undefined) form.append('runId', runId)
+  if ('runId' in target) form.append('runId', String(target.runId))
+  else form.append('strategy', target.strategy)
   return form
 }
 
@@ -40,8 +42,8 @@ export async function checkVrCapture(c: E2eCtx, today: string, runMorning: () =>
   const detail = async (id: number) => jsonOf(await call('GET', `/vr/runs/${id}`))
   const pendingOf = async (id: number): Promise<any[]> => jsonOf(await call('GET', `/vr/runs/${id}/pending`))
   const fillsOf = async (id: number): Promise<any[]> => jsonOf(await call('GET', `/vr/runs/${id}/fills`))
-  const upload = async (fills: VisionFill[], image: File, runId?: number): Promise<any[]> => {
-    const res = await c.upload(fills, formOf(image, runId === undefined ? undefined : String(runId)))
+  const upload = async (fills: VisionFill[], image: File, runId: number): Promise<any[]> => {
+    const res = await c.upload(fills, formOf(image, { runId }))
     c.ok(res.status === 200, `upload ${image.name} -> 200 (got ${res.status})`)
     return ((await jsonOf(res)) as { events: any[] }).events
   }
@@ -194,13 +196,24 @@ export async function checkVrCapture(c: E2eCtx, today: string, runMorning: () =>
   c.ok(mr.status === 201, 'POST /api/runs mean-reversion VRCM -> 201')
   const mrId = ((await jsonOf(mr)) as { id: number }).id
   const vrId = await createVr('E2E VR shared', 'VRCM', 1_000_000)
-  const shared = await c.upload([{ side: 'buy', ticker: 'VRCM', shares: 3, price: '20.00', date: today }], formOf(pngOf('e2e-vr-capture-m', 'vr-m.png')))
-  const sharedText = await shared.text()
-  c.ok(shared.status === 200 && JSON.stringify(JSON.parse(sharedText).events) === JSON.stringify([{ type: 'ambiguous', ticker: 'VRCM' }]),
-    `un-pinned upload for a ticker with one MR and one VR run -> a single ambiguous event: ${sharedText}`)
-  c.ok(!sharedText.includes('"fills"') && !sharedText.includes('choose'), 'the browser answer carries no fills and no choose event')
+  const sharedFill: VisionFill = { side: 'buy', ticker: 'VRCM', shares: 3, price: '20.00', date: today }
+  const asMr = await c.upload([sharedFill], formOf(pngOf('e2e-vr-capture-m-mr', 'vr-m-mr.png'), { strategy: 'mr' }))
+  const asMrText = await asMr.text()
+  const asMrEvents = JSON.parse(asMrText).events
+  c.ok(asMr.status === 200 && asMrEvents.length === 1 && asMrEvents[0].type === 'outcome' && asMrEvents[0].runId === mrId && asMrEvents[0].outcome.pending?.length === 1,
+    `strategy mr for a ticker with one MR and one VR run -> a single outcome on the MR run: ${asMrText}`)
+  c.ok(!asMrText.includes('"fills"'), 'the browser answer carries no fills')
   const mrPending = ((await jsonOf(await call('GET', '/pending'))) as any[]).filter((r) => r.runId === mrId)
-  c.ok(mrPending.length === 0 && (await pendingOf(vrId)).length === 0 && (await detail(vrId)).pendingCount === 0, 'nothing waits on either run')
+  c.ok(mrPending.length === 1 && (await pendingOf(vrId)).length === 0, 'one row waits on the MR run and none on the VR run')
+
+  const asVr = await c.upload([sharedFill], formOf(pngOf('e2e-vr-capture-m-vr', 'vr-m-vr.png'), { strategy: 'vr' }))
+  const asVrEvents = ((await jsonOf(asVr)) as { events: any[] }).events
+  c.ok(asVr.status === 200 && JSON.stringify(asVrEvents) === outcomeOf(vrId, 'VRCM', { waiting: 1, dropped: 0, possibleDuplicates: 0 }),
+    `strategy vr for the same ticker -> a single vr-outcome on the VR run: ${JSON.stringify(asVrEvents)}`)
+  c.ok((await pendingOf(vrId)).length === 1 && ((await jsonOf(await call('GET', '/pending'))) as any[]).filter((r) => r.runId === mrId).length === 1, 'one row waits on each run')
+  for (const row of mrPending) c.ok((await call('POST', `/pending/${row.id}/reject`, {})).status === 200, `reject the MR row ${row.id} -> 200`)
+  for (const row of await pendingOf(vrId)) c.ok((await call('POST', `/vr/runs/${vrId}/pending/${row.id}/reject`, {})).status === 204, `reject the VR row ${row.id} -> 204`)
+  c.ok((await detail(vrId)).pendingCount === 0, 'nothing waits on either run')
 
   // ---- tidy up: a step appended later starts quiet ---------------------------
   const closed = await Promise.all([a, b, vrId].map((id) => call('PATCH', `/vr/runs/${id}`, { status: 'closed' })))

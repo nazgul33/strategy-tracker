@@ -84,7 +84,7 @@ describe('POST /api/captures', () => {
     for (const type of ['text/plain', 'image/heic', '']) {
       const { app, calls } = setup()
       const file = new File([new Uint8Array(4)], 'f.bin', { type })
-      const res = await post(app, await loginAs(app), form([['image', file]]))
+      const res = await post(app, await loginAs(app), form([['image', file], ['strategy', 'mr']]))
       expect(res.status).toBe(415)
       expect(await res.json()).toEqual({ error: 'unsupported-image' })
       expect(calls).toHaveLength(0)
@@ -93,13 +93,13 @@ describe('POST /api/captures', () => {
 
   test('413 image-too-large above 8 MB, accepted at exactly 8 MB', async () => {
     const big = setup()
-    const tooBig = await post(big.app, await loginAs(big.app), form([['image', png(MAX_IMAGE_BYTES + 1)]]))
+    const tooBig = await post(big.app, await loginAs(big.app), form([['image', png(MAX_IMAGE_BYTES + 1)], ['strategy', 'mr']]))
     expect(tooBig.status).toBe(413)
     expect(await tooBig.json()).toEqual({ error: 'image-too-large' })
     expect(big.calls).toHaveLength(0)
 
     const exact = setup()
-    const atCap = await post(exact.app, await loginAs(exact.app), form([['image', png(MAX_IMAGE_BYTES)]]))
+    const atCap = await post(exact.app, await loginAs(exact.app), form([['image', png(MAX_IMAGE_BYTES)], ['strategy', 'mr']]))
     expect(atCap.status).toBe(200)
     expect(exact.calls).toHaveLength(1)
   })
@@ -121,23 +121,23 @@ describe('POST /api/captures', () => {
     expect(await res.json()).toEqual({ events })
   })
 
-  test('auto-routed upload passes no run id', async () => {
-    const { app, calls } = setup()
-    const res = await post(app, await loginAs(app), form([['image', png()]]))
-    expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ events: [] })
-    expect(calls).toHaveLength(1)
-    expect(calls[0]!.pinnedRunId).toBeNull()
-  })
-
   test('strategy reaches the routing core un-pinned', async () => {
     for (const strategy of ['mr', 'vr'] as const) {
       const { app, calls } = setup()
       const res = await post(app, await loginAs(app), form([['image', png()], ['strategy', strategy]]))
       expect(res.status).toBe(200)
+      expect(await res.json()).toEqual({ events: [] })
       expect(calls).toHaveLength(1)
       expect(calls[0]).toMatchObject({ pinnedRunId: null, strategy })
     }
+  })
+
+  test('400 invalid-body when neither runId nor strategy is sent', async () => {
+    const { app, calls } = setup()
+    const res = await post(app, await loginAs(app), form([['image', png()]]))
+    expect(res.status).toBe(400)
+    expect(await res.json()).toEqual({ error: 'invalid-body' })
+    expect(calls).toHaveLength(0)
   })
 
   test('400 invalid-body for an unknown strategy and for strategy together with runId', async () => {
@@ -171,7 +171,7 @@ describe('POST /api/captures', () => {
       vision: { model: 'm', modelSource: 'settings', baseUrl: 'http://x', baseUrlSource: 'env', keySource: 'none' },
     }
     const { app, f } = setup({ events: [event] })
-    const res = await post(app, await loginAs(app), form([['image', png()]]))
+    const res = await post(app, await loginAs(app), form([['image', png()], ['strategy', 'mr']]))
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ events: [event] })
     expect(f.notifications).toEqual([])
@@ -193,7 +193,7 @@ describe('POST /api/captures', () => {
     const auth = await loginAs(app)
     const errors = spyOn(console, 'error').mockImplementation(() => {})
     try {
-      const res = await post(app, auth, form([['image', png()]]))
+      const res = await post(app, auth, form([['image', png()], ['strategy', 'mr']]))
       expect(res.status).toBe(200)
       const text = await res.text()
       expect(keyParts(text)).toEqual([])
@@ -205,15 +205,6 @@ describe('POST /api/captures', () => {
     } finally {
       errors.mockRestore()
     }
-  })
-
-  test('the mapping alone: a choose becomes ambiguous and the order is kept', async () => {
-    const choose: CaptureEvent = { type: 'choose', ticker: 'TQQQ', mrRunId: 1, vrRunId: 100001, fills: [{ side: 'buy', ticker: 'TQQQ', shares: 3, price: '45.15' }] }
-    const outcome: CaptureEvent = { type: 'outcome', runId: 7, ticker: 'NVDA', outcome: 'duplicate' }
-    const { app } = setup({ events: [choose, outcome] })
-    const res = await post(app, await loginAs(app), form([['image', png()]]))
-    expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ events: [{ type: 'ambiguous', ticker: 'TQQQ' }, outcome] })
   })
 
   describe('with the real routing and both strategies', () => {
@@ -238,20 +229,14 @@ describe('POST /api/captures', () => {
       return { f, app, vrId }
     }
 
-    test('an un-pinned upload for a shared ticker is ambiguous: no choose, no fills, no image data, nothing parked', async () => {
+    test('a scoped upload for a shared ticker reaches only that strategy, with no fills in the answer', async () => {
       const { f, app } = await shared()
-      const bytes = new Uint8Array(48).map((_, i) => (i * 7) % 256)
-      const b64 = Buffer.from(bytes).toString('base64')
-      const file = new File([bytes], 'f.png', { type: 'image/png' })
-      const res = await post(app, await loginAs(app), form([['image', file]]))
+      const res = await post(app, await loginAs(app), form([['image', png()], ['strategy', 'mr']]))
       expect(res.status).toBe(200)
       const text = await res.text()
-      expect(JSON.parse(text)).toEqual({ events: [{ type: 'ambiguous', ticker: 'TQQQ' }] })
-      expect(text).not.toContain('choose')
+      expect(JSON.parse(text).events.map((e: { type: string }) => e.type)).toEqual(['outcome'])
       expect(text).not.toContain('"fills"')
-      expect(text).not.toContain(b64)
       expect(f.choices).toEqual([])
-      expect(f.pending).toEqual([])
       expect(f.vr.pending).toEqual([])
     })
 
@@ -276,7 +261,7 @@ describe('POST /api/captures', () => {
     const auth = await loginAs(app)
     const errors = spyOn(console, 'error').mockImplementation(() => {})
     try {
-      const res = await post(app, auth, form([['image', png()]]))
+      const res = await post(app, auth, form([['image', png()], ['strategy', 'mr']]))
       expect(res.status).toBe(500)
       expect(await res.json()).toEqual({ error: 'capture-failed' })
       expect(errors.mock.calls).toEqual([['capture upload failed:', 'Error: boom']])
