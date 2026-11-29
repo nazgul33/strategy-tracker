@@ -9,7 +9,7 @@ import { sliceOf, type IbParts } from './load'
 import { orderDay } from './order-day'
 import type { IbCorrectionRow, IbCycleRow, IbRunRow, NewIbCorrection } from './repo-types'
 import type { IbReadDeps } from './runs'
-import { splitStates, type IbSplitState } from './splits'
+import { isSplitAnswerOn, splitAnsweredBy, splitStates, type IbSplitState } from './splits'
 
 const KINDS: readonly IbCorrectionRow['kind'][] = ['split', 'manual', 'cash', 'none']
 
@@ -83,7 +83,7 @@ export function addIbCorrection(run: IbRunRow, body: unknown, deps: IbReadDeps):
     if (parsed.effectiveOn === null && !held) throw new DomainError('ib-no-split-hold')
     const effectiveOn = parsed.effectiveOn ?? falseAlarmDate(parts, deps.now.today)
     // The recorded split a split, manual or no-split correction of this date answers; a cash correction answers none.
-    const split = parsed.kind === 'cash' ? undefined : splitStates(parts, parts.corrections).find((s) => s.effectiveOn === effectiveOn)
+    const split = splitStates(parts, parts.corrections).find((s) => isSplitAnswerOn({ kind: parsed.kind, effectiveOn }, s.effectiveOn))
     if (parsed.kind === 'split' && split === undefined) throw new DomainError('ib-no-recorded-split')
     if (split !== undefined && split.answer !== null) throw new DomainError('ib-split-answered')
     if (parsed.kind === 'none' && split === undefined && !held) throw new DomainError('ib-no-split-hold')
@@ -111,7 +111,7 @@ export function removeIbSplitAnswer(run: IbRunRow, correctionId: number, deps: I
   return withRunLock(run.id, async () => {
     const { run: current, parts, target } = await beginWrite(run, deps)
     if (!parts.corrections.some((c) => c.id === correctionId)) throw new IbNotFoundError()
-    const answered = splitStates(parts, parts.corrections).find((s) => s.correctionId === correctionId)
+    const answered = splitAnsweredBy(splitStates(parts, parts.corrections), correctionId)
     if (answered === undefined) throw new DomainError('ib-correction-not-removable')
     const without: IbParts = { ...parts, corrections: parts.corrections.filter((c) => c.id !== correctionId) }
     const { cycle, reopen, after } = landing(without, null, cycleEndedBySplit(parts, answered.effectiveOn) ?? parts.cycles.at(-1)!)

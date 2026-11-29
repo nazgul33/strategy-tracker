@@ -8,7 +8,7 @@ import { beginWrite, endWrite, IbNotFoundError, isIsoDate, NEW_ENTRY_ID } from '
 import { loadIbParts, type IbLoadRepos, type IbParts } from './load'
 import type { NyNow } from './order-day'
 import type { IbCorrectionRepo, IbRunRepo, IbRunRow, NewIbCorrection } from './repo-types'
-import { splitStates } from './splits'
+import { isSplitAnswerOn, splitStates } from './splits'
 
 export interface IbSplitDeps { repos: IbLoadRepos & { priceSplitRepo: PriceSplitRepo; ibRunRepo: IbRunRepo; ibCorrectionRepo: IbCorrectionRepo }; now: NyNow }
 
@@ -85,7 +85,7 @@ export function removeIbOwnerSplit(run: IbRunRow, effectiveOn: string, deps: IbS
     const ticker = normTicker(current.ticker)
     const others = (await repos.ibRunRepo.list()).filter((r) => r.id !== current.id && normTicker(r.ticker) === ticker)
     for (const corrections of [parts.corrections, ...(await Promise.all(others.map((r) => repos.ibCorrectionRepo.listForRun(r.id))))]) {
-      if (corrections.some((c) => c.kind !== 'cash' && c.effectiveOn === effectiveOn)) throw new DomainError('ib-split-answered')
+      if (corrections.some((c) => isSplitAnswerOn(c, effectiveOn))) throw new DomainError('ib-split-answered')
     }
     const live = others.filter((r) => r.status === 'active' || r.status === 'paused')
     for (const p of [parts, ...(await Promise.all(live.map((r) => loadIbParts(r, repos))))]) checkWithout(p, split.effectiveOn, target)

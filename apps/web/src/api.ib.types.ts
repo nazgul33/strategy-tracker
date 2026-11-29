@@ -221,6 +221,9 @@ export interface IbCorrectionDto {
   cycleSeq: number;
   /** True for the current answer to a recorded split, which can be taken back. */
   answersSplit: boolean;
+  /** That answer is a split whose ratio is not the recorded one; `recordedRatio` is then the recorded one, null otherwise. */
+  ratioMismatch: boolean;
+  recordedRatio: { ratioNum: number; ratioDen: number } | null;
 }
 
 export type IbCreateInput = { name: string; ticker: string; poolCents: number } & Partial<IbSettingsDto> & { costPpm?: number };

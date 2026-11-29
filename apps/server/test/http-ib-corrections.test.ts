@@ -47,7 +47,7 @@ describe('IB corrections', () => {
     expect(res.body.map((c: any) => c.effectiveOn)).toEqual(['2026-12-08', '2026-12-04', '2026-12-03'])
     expect(res.body[0]).toEqual({
       id: s.f.ib.corrections[1]!.id, kind: 'split', effectiveOn: '2026-12-08', ratioNum: 2, ratioDen: 1, shares: null, avgPrice: null, amountCents: null,
-      note: 'ex-date', createdAt: s.f.ib.corrections[1]!.createdAt, cycleSeq: 1, answersSplit: true,
+      note: 'ex-date', createdAt: s.f.ib.corrections[1]!.createdAt, cycleSeq: 1, answersSplit: true, ratioMismatch: false, recordedRatio: null,
     })
     expect(res.body[1]).toMatchObject({ kind: 'manual', shares: 4, avgPrice: '555000', ratioNum: null, note: null, cycleSeq: 1, answersSplit: false })
     expect(res.body[2]).toMatchObject({ kind: 'cash', amountCents: 100, shares: null, avgPrice: null, answersSplit: false })

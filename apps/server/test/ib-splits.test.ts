@@ -42,7 +42,7 @@ describe('an assumed split', () => {
     expect(books(p)).toMatchObject({ shares: 20, avg: 500_000n, cashCents: 100_000 })
     expect(books(p, '2026-12-07')).toMatchObject({ shares: 10, avg: 1_000_000n })
     expect(books(p, SPLIT_DAY)).toMatchObject({ shares: 20, avg: 500_000n })
-    expect(states(p)).toEqual([{ effectiveOn: SPLIT_DAY, ratioNum: 2, ratioDen: 1, source: 'provider', answer: null, correctionId: null }])
+    expect(states(p)).toEqual([{ effectiveOn: SPLIT_DAY, ratioNum: 2, ratioDen: 1, source: 'provider', answer: null, correctionId: null, ratioMismatch: false }])
     const { corrections, priceSplits } = latestSlice(p)
     expect(corrections).toEqual([{ id: expect.any(Number), kind: 'split', effectiveOn: SPLIT_DAY, ratioNum: 2, ratioDen: 1 }])
     expect(corrections[0]!.id).toBeLessThan(0)
@@ -85,6 +85,21 @@ describe('an assumed split', () => {
     expect(states(denied)).toMatchObject([{ answer: 'none', correctionId: 5 }])
     expect(latestSlice(denied).priceSplits).toMatchObject([{ denied: true }])
     expect(latestSlice(denied).corrections.every((c) => c.id > 0)).toBe(true)
+  })
+
+  test('a split answer with another ratio than the recorded one is a mismatch; the same ratio not in lowest terms is not', () => {
+    const answered = (ratioNum: number, ratioDen: number, split: Partial<PriceSplitRow> = {}) =>
+      states(parts({ priceSplits: [recorded(split)], corrections: [correction(7, 'split', SPLIT_DAY, { ratioNum, ratioDen })] }))
+    expect(answered(2, 1)).toMatchObject([{ answer: 'split', ratioMismatch: false }])
+    expect(answered(3, 2)).toMatchObject([{ answer: 'split', ratioNum: 2, ratioDen: 1, ratioMismatch: true }])
+    expect(answered(1, 2)).toMatchObject([{ ratioMismatch: true }])
+    expect(answered(6, 4, { numerator: 3, denominator: 2 })).toMatchObject([{ answer: 'split', ratioMismatch: false }])
+    expect(answered(3, 2, { numerator: 3, denominator: 2, source: 'owner' })).toMatchObject([{ ratioMismatch: false }])
+    // only the answer that counts is compared, and only a split answer has a ratio
+    const newest = parts({ corrections: [correction(3, 'split', SPLIT_DAY, { ratioNum: 3, ratioDen: 2 }), splitAnswer(5)] })
+    expect(states(newest)).toMatchObject([{ correctionId: 5, ratioMismatch: false }])
+    const manual = correction(7, 'manual', SPLIT_DAY, { shares: 21, avgPrice: 480_000n })
+    for (const answer of [manual, correction(7, 'none', SPLIT_DAY)]) expect(states(parts({ corrections: [answer] }))).toMatchObject([{ ratioMismatch: false }])
   })
 
   test('a cash correction on the day, or an answer dated another day, does not answer it', () => {

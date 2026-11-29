@@ -216,6 +216,7 @@
   "ib.corrKindManual": "수량과 가격 수정",
   "ib.corrManualSet": "{shares}주, 평단가 {price}",
   "ib.corrRatio": "{den}주 → {num}주",
+  "ib.corrRatioMismatch": "기록된 분할({num}대 {den})과 다릅니다. 답을 취소하고 다시 답하세요.",
   "ib.corrSplit": "분할",
   "ib.corrTakeBack": "답 취소",
   "ib.corrTakeBackConfirm": "이 답을 취소할까요? 다시 답할 때까지 분할을 가정합니다.",

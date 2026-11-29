@@ -235,6 +235,14 @@ export const CATALOG: Record<string, MsgEntry> = {
     ko: '{ticker}: 가격 제공처가 이제 {date}의 {num}대 {den} 분할을 보고합니다. 직접 입력한 분할을 대체했고, 저장된 가격을 새로 받았습니다.',
   },
   'split-recorded-ib': { en: 'IB runs assume it until you answer: {list}.', ko: 'IB 런은 답하기 전까지 분할을 가정합니다: {list}.' },
+  'split-recorded-ib-answered': {
+    en: 'IB runs that already have an answer for that day keep it: {list}.',
+    ko: '그날에 이미 답이 있는 IB 런은 그 답을 유지합니다: {list}.',
+  },
+  'split-recorded-ib-mismatch': {
+    en: 'IB runs answered with another ratio. Take the answer back and answer again, or fix shares and price: {list}.',
+    ko: '다른 비율로 답한 IB 런이 있습니다. 답을 취소하고 다시 답하거나 수량과 가격을 수정하세요: {list}.',
+  },
   'split-recorded-other': {
     en: 'MR and VR runs are not adjusted for splits; check their books: {list}.',
     ko: 'MR과 VR 런은 분할을 반영하지 않습니다. 장부를 확인하세요: {list}.',

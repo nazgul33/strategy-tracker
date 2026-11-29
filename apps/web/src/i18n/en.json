@@ -216,6 +216,7 @@
   "ib.corrKindManual": "Shares and price fix",
   "ib.corrManualSet": "{shares} shares at {price}",
   "ib.corrRatio": "{num} for {den}",
+  "ib.corrRatioMismatch": "Differs from the recorded split ({num} for {den}). Take it back and answer again.",
   "ib.corrSplit": "Split",
   "ib.corrTakeBack": "Take back",
   "ib.corrTakeBackConfirm": "Take this answer back? The split is assumed again until you answer.",

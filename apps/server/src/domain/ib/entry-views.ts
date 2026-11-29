@@ -1,6 +1,6 @@
 import type { ISODate } from '@st/core'
 import type { IbCorrectionRow, IbCycleRow, IbFillRow } from './repo-types'
-import type { IbSplitState } from './splits'
+import { splitAnsweredBy, type IbSplitState } from './splits'
 
 export interface IbFillDto {
   id: number; side: 'buy' | 'sell'; shares: number; price: bigint; fee: number; filledOn: ISODate; source: 'manual' | 'capture'
@@ -11,6 +11,9 @@ export interface IbCorrectionDto {
   avgPrice: bigint | null; amountCents: number | null; note: string | null; createdAt: string; cycleSeq: number
   /** The current answer to a recorded split of the latest cycle: the one correction that can be taken back. */
   answersSplit: boolean
+  /** That answer is a split correction whose ratio is not the recorded one; `recordedRatio` is then the recorded one, null otherwise. */
+  ratioMismatch: boolean
+  recordedRatio: { ratioNum: number; ratioDen: number } | null
 }
 
 /** The cycle a fill belongs to: the last one that opened before the fill was booked. Ascending seq in, so is `cycles`. */
@@ -32,9 +35,12 @@ export function fillDto(f: IbFillRow, cycles: readonly IbCycleRow[]): IbFillDto 
 
 /** `states`: the run's split states (`splitStates`), read from the same correction rows. */
 export function correctionDto(c: IbCorrectionRow, cycles: readonly IbCycleRow[], states: readonly IbSplitState[]): IbCorrectionDto {
+  const answered = splitAnsweredBy(states, c.id)
+  const ratioMismatch = answered?.ratioMismatch ?? false
   return {
     id: c.id, kind: c.kind, effectiveOn: c.effectiveOn, ratioNum: c.ratioNum, ratioDen: c.ratioDen, shares: c.shares, avgPrice: c.avgPrice,
     amountCents: c.amountCents, note: c.note, createdAt: c.createdAt, cycleSeq: cycleOfDate(cycles, c.effectiveOn).seq,
-    answersSplit: states.some((s) => s.correctionId === c.id),
+    answersSplit: answered !== undefined, ratioMismatch,
+    recordedRatio: answered !== undefined && ratioMismatch ? { ratioNum: answered.ratioNum, ratioDen: answered.ratioDen } : null,
   }
 }

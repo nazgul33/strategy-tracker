@@ -5,7 +5,7 @@ const IB = [{ id: 200001, name: 'Tq' }, { id: 200003, name: 'Tq two' }]
 const OTHER = [{ id: 7, name: 'Mr' }, { id: 100002, name: 'Vr' }]
 
 const view = (o: Partial<SplitRecordedView> = {}): SplitRecordedView => ({
-  ticker: 'TQQQ', effectiveOn: '2026-12-08', numerator: 2, denominator: 1, replacedOwner: false, ib: [], other: [], ...o,
+  ticker: 'TQQQ', effectiveOn: '2026-12-08', numerator: 2, denominator: 1, replacedOwner: false, ib: [], ibAnswered: [], ibMismatch: [], other: [], nearOwnerSplit: null, ...o,
 })
 
 const HEAD_EN = 'TQQQ: the provider reports a 2-for-1 split on 2026-12-08. The stored prices were refreshed.'
@@ -50,6 +50,37 @@ describe('renderSplitRecorded', () => {
     expect(renderSplitRecorded(replaced({ other: OTHER }), 'ko')).toBe([REPLACED_KO, OTHER_KO].join('\n'))
     expect(renderSplitRecorded(replaced(), 'en')).toBe([REPLACED_EN, NONE_EN].join('\n'))
     expect(renderSplitRecorded(replaced(), 'ko')).toBe([REPLACED_KO, NONE_KO].join('\n'))
+  })
+
+  test('IB runs that already answered, and those that answered with another ratio, each have their line after the assuming runs', () => {
+    const answered = [{ id: 200004, name: 'Fixed' }, { id: 200005, name: 'Denied' }]
+    const mismatch = [{ id: 200006, name: 'Typed', ratioNum: 3, ratioDen: 2 }, { id: 200007, name: 'Reverse', ratioNum: 1, ratioDen: 4 }]
+    const all = view({ ib: IB, ibAnswered: answered, ibMismatch: mismatch, other: OTHER })
+    expect(renderSplitRecorded(all, 'en')).toBe([
+      HEAD_EN, IB_EN,
+      'IB runs that already have an answer for that day keep it: #200004 Fixed, #200005 Denied.',
+      'IB runs answered with another ratio. Take the answer back and answer again, or fix shares and price: #200006 Typed (3-for-2), #200007 Reverse (1-for-4).',
+      OTHER_EN,
+    ].join('\n'))
+    expect(renderSplitRecorded(all, 'ko')).toBe([
+      HEAD_KO, IB_KO,
+      '그날에 이미 답이 있는 IB 런은 그 답을 유지합니다: #200004 Fixed, #200005 Denied.',
+      '다른 비율로 답한 IB 런이 있습니다. 답을 취소하고 다시 답하거나 수량과 가격을 수정하세요: #200006 Typed (3-for-2), #200007 Reverse (1-for-4).',
+      OTHER_KO,
+    ].join('\n'))
+  })
+
+  test('either of the two lines alone: no line for an empty group, and no none line', () => {
+    const answered = view({ ibAnswered: [{ id: 200004, name: 'Fixed' }] })
+    expect(renderSplitRecorded(answered, 'en')).toBe([HEAD_EN, 'IB runs that already have an answer for that day keep it: #200004 Fixed.'].join('\n'))
+    expect(renderSplitRecorded(answered, 'ko')).toBe([HEAD_KO, '그날에 이미 답이 있는 IB 런은 그 답을 유지합니다: #200004 Fixed.'].join('\n'))
+    const mismatch = view({ replacedOwner: true, ibMismatch: [{ id: 200006, name: 'Typed', ratioNum: 3, ratioDen: 2 }] })
+    expect(renderSplitRecorded(mismatch, 'en')).toBe([
+      REPLACED_EN, 'IB runs answered with another ratio. Take the answer back and answer again, or fix shares and price: #200006 Typed (3-for-2).',
+    ].join('\n'))
+    expect(renderSplitRecorded(mismatch, 'ko')).toBe([
+      REPLACED_KO, '다른 비율로 답한 IB 런이 있습니다. 답을 취소하고 다시 답하거나 수량과 가격을 수정하세요: #200006 Typed (3-for-2).',
+    ].join('\n'))
   })
 
   test('a reverse split keeps the ratio as recorded, and one run has no comma', () => {

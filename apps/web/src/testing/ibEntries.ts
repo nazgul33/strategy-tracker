@@ -76,6 +76,8 @@ const correction = (over: Partial<IbCorrectionDto> & Pick<IbCorrectionDto, 'id' 
   createdAt: '2026-12-08 10:00:00',
   cycleSeq: 2,
   answersSplit: false,
+  ratioMismatch: false,
+  recordedRatio: null,
   ...over,
 });
 

@@ -1,0 +1,61 @@
+import { spyOn } from 'bun:test'
+import { makeSplitNotice } from '../src/wire/split-notice'
+
+// Shared by the split-notice*.test.ts files.
+export interface Run { id: number; name: string; ticker: string; status: string }
+
+export const SPLIT = { ticker: 'TQQQ', effectiveOn: '2026-12-08', numerator: 2, denominator: 1 }
+export const HEAD = 'TQQQ: the provider reports a 2-for-1 split on 2026-12-08. The stored prices were refreshed.'
+export const NONE = 'No active or paused run trades it.'
+
+interface Corr { id: number; kind: 'split' | 'manual' | 'none' | 'cash'; effectiveOn: string; ratioNum?: number; ratioDen?: number }
+export interface Opts {
+  mr?: Run[]; vr?: Run[]; ib?: Run[]; chats?: string[]; lang?: 'en' | 'ko'; failList?: 'mr' | 'vr' | 'ib'; failSend?: boolean
+  /** The corrections of an IB run, by run id; `failCorrections` names the run whose read throws. */
+  corrections?: Record<number, Corr[]>; failCorrections?: number
+}
+
+export function setup(o: Opts = {}) {
+  const rows: { runId: number | null; chatId: string; text: string }[] = []
+  const sent: [string, string][] = []
+  const correctionReads: number[] = []
+  const list = (strategy: 'mr' | 'vr' | 'ib') => async (): Promise<Run[]> => {
+    if (o.failList === strategy) throw new Error('db-down')
+    return o[strategy] ?? []
+  }
+  const notice = makeSplitNotice({
+    repos: {
+      runRepo: { list: list('mr') },
+      vrRunRepo: { list: list('vr') },
+      ibRunRepo: { list: list('ib') },
+      ibCorrectionRepo: {
+        listForRun: async (runId) => {
+          correctionReads.push(runId)
+          if (o.failCorrections === runId) throw new Error('db-down')
+          return (o.corrections?.[runId] ?? []).map((c) => ({
+            runId, ratioNum: null, ratioDen: null, shares: null, avgPrice: null, amountCents: null, note: null, createdAt: 'x', ...c,
+          }))
+        },
+      },
+      notificationRepo: { insert: async (n) => { rows.push(n) } },
+    },
+    allowedChatIds: o.chats ?? ['c1'],
+    send: async (chatId, text) => {
+      if (o.failSend) throw new Error('telegram-down')
+      sent.push([chatId, text])
+    },
+    lang: o.lang ?? 'en',
+  })
+  return { notice, rows, sent, correctionReads }
+}
+
+/** Runs `fn` with console.error captured, and answers what was logged. */
+export async function logged(fn: () => Promise<void>): Promise<unknown[][]> {
+  const errors = spyOn(console, 'error').mockImplementation(() => {})
+  try {
+    await fn()
+    return errors.mock.calls.map((c) => [...c])
+  } finally {
+    errors.mockRestore()
+  }
+}

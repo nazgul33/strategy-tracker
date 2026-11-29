@@ -1,46 +1,5 @@
-import { describe, test, expect, spyOn } from 'bun:test'
-import { makeSplitNotice } from '../src/wire/split-notice'
-
-interface Run { id: number; name: string; ticker: string; status: string }
-
-const SPLIT = { ticker: 'TQQQ', effectiveOn: '2026-12-08', numerator: 2, denominator: 1 }
-const HEAD = 'TQQQ: the provider reports a 2-for-1 split on 2026-12-08. The stored prices were refreshed.'
-const NONE = 'No active or paused run trades it.'
-
-function setup(o: { mr?: Run[]; vr?: Run[]; ib?: Run[]; chats?: string[]; lang?: 'en' | 'ko'; failList?: 'mr' | 'vr' | 'ib'; failSend?: boolean } = {}) {
-  const rows: { runId: number | null; chatId: string; text: string }[] = []
-  const sent: [string, string][] = []
-  const list = (strategy: 'mr' | 'vr' | 'ib') => async (): Promise<Run[]> => {
-    if (o.failList === strategy) throw new Error('db-down')
-    return o[strategy] ?? []
-  }
-  const notice = makeSplitNotice({
-    repos: {
-      runRepo: { list: list('mr') },
-      vrRunRepo: { list: list('vr') },
-      ibRunRepo: { list: list('ib') },
-      notificationRepo: { insert: async (n) => { rows.push(n) } },
-    },
-    allowedChatIds: o.chats ?? ['c1'],
-    send: async (chatId, text) => {
-      if (o.failSend) throw new Error('telegram-down')
-      sent.push([chatId, text])
-    },
-    lang: o.lang ?? 'en',
-  })
-  return { notice, rows, sent }
-}
-
-/** Runs `fn` with console.error captured, and answers what was logged. */
-async function logged(fn: () => Promise<void>): Promise<unknown[][]> {
-  const errors = spyOn(console, 'error').mockImplementation(() => {})
-  try {
-    await fn()
-    return errors.mock.calls.map((c) => [...c])
-  } finally {
-    errors.mockRestore()
-  }
-}
+import { describe, test, expect } from 'bun:test'
+import { HEAD, logged, NONE, setup, SPLIT, type Run } from './split-notice-fixture'
 
 describe('makeSplitNotice', () => {
   test('names the IB runs and the MR and VR runs of the ticker, active and paused only', async () => {
@@ -137,6 +96,94 @@ describe('makeSplitNotice', () => {
       'TQQQ: 가격 제공처가 2026-12-08에 2대 1 분할을 보고했습니다. 저장된 가격을 새로 받았습니다.',
       'IB 런은 답하기 전까지 분할을 가정합니다: #200001 Tq.',
     ].join('\n')]])
+  })
+
+  describe('the IB runs by their answer for the split day', () => {
+    const ib = (id: number, name: string, status = 'active'): Run => ({ id, name, ticker: 'TQQQ', status })
+    const DAY = SPLIT.effectiveOn
+    const ASSUME = 'IB runs assume it until you answer: '
+    const KEEP = 'IB runs that already have an answer for that day keep it: '
+    const MISMATCH = 'IB runs answered with another ratio. Take the answer back and answer again, or fix shares and price: '
+
+    test('no answer, an answer that stands, and a split answer with another ratio each get their line, in that order', async () => {
+      const s = setup({
+        mr: [{ id: 1, name: 'Mr', ticker: 'TQQQ', status: 'active' }],
+        ib: [ib(200006, 'Same ratio'), ib(200005, 'Other ratio', 'paused'), ib(200004, 'Denied'), ib(200003, 'Fixed'), ib(200002, 'Closed', 'closed'), ib(200001, 'Open')],
+        corrections: {
+          200002: [{ id: 1, kind: 'none', effectiveOn: DAY }],
+          200003: [{ id: 2, kind: 'manual', effectiveOn: DAY }],
+          200004: [{ id: 3, kind: 'none', effectiveOn: DAY }],
+          200005: [{ id: 4, kind: 'split', effectiveOn: DAY, ratioNum: 3, ratioDen: 2 }],
+          200006: [{ id: 5, kind: 'split', effectiveOn: DAY, ratioNum: 4, ratioDen: 2 }],
+        },
+      })
+      await s.notice(SPLIT, false)
+      expect(s.sent).toEqual([['c1', [
+        HEAD,
+        `${ASSUME}#200001 Open.`,
+        `${KEEP}#200003 Fixed, #200004 Denied, #200006 Same ratio.`,
+        `${MISMATCH}#200005 Other ratio (3-for-2).`,
+        'MR and VR runs are not adjusted for splits; check their books: #1 Mr.',
+      ].join('\n')]])
+      // a closed run is not listed, so its corrections are not read
+      expect([...s.correctionReads].sort()).toEqual([200001, 200003, 200004, 200005, 200006])
+    })
+
+    test('a cash correction on the day and an answer dated another day leave the run assuming; the newest answer of the day counts', async () => {
+      const s = setup({
+        ib: [ib(200001, 'Cash'), ib(200002, 'Day off'), ib(200003, 'Newest')],
+        corrections: {
+          200001: [{ id: 1, kind: 'cash', effectiveOn: DAY }],
+          200002: [{ id: 2, kind: 'none', effectiveOn: '2026-12-07' }, { id: 3, kind: 'split', effectiveOn: '2026-12-09', ratioNum: 3, ratioDen: 1 }],
+          200003: [{ id: 4, kind: 'split', effectiveOn: DAY, ratioNum: 3, ratioDen: 1 }, { id: 5, kind: 'none', effectiveOn: DAY }],
+        },
+      })
+      await s.notice(SPLIT, false)
+      expect(s.sent).toEqual([['c1', [HEAD, `${ASSUME}#200001 Cash, #200002 Day off.`, `${KEEP}#200003 Newest.`].join('\n')]])
+    })
+
+    test('answered runs alone: neither the assume line nor the none line', async () => {
+      const s = setup({ ib: [ib(200001, 'Fixed')], corrections: { 200001: [{ id: 1, kind: 'manual', effectiveOn: DAY }] } })
+      await s.notice(SPLIT, false)
+      expect(s.sent).toEqual([['c1', `${HEAD}\n${KEEP}#200001 Fixed.`]])
+    })
+
+    test('the run that entered a 3-for-2 split by hand is named with its ratio when the provider\'s 2-for-1 replaces it', async () => {
+      const s = setup({
+        ib: [ib(200001, 'Entered'), ib(200002, 'Sibling')],
+        corrections: { 200001: [{ id: 1, kind: 'split', effectiveOn: DAY, ratioNum: 3, ratioDen: 2 }] },
+      })
+      await s.notice(SPLIT, true)
+      expect(s.sent).toEqual([['c1', [
+        'TQQQ: the provider now reports a 2-for-1 split on 2026-12-08. It replaces the split entered by hand. The stored prices were refreshed.',
+        `${ASSUME}#200002 Sibling.`,
+        `${MISMATCH}#200001 Entered (3-for-2).`,
+      ].join('\n')]])
+    })
+
+    test('a run whose corrections cannot be read is listed as assuming, and the failure is logged', async () => {
+      const s = setup({
+        ib: [ib(200001, 'Unread'), ib(200002, 'Fixed')],
+        corrections: { 200001: [{ id: 1, kind: 'none', effectiveOn: DAY }], 200002: [{ id: 2, kind: 'manual', effectiveOn: DAY }] },
+        failCorrections: 200001,
+      })
+      const errors = await logged(() => s.notice(SPLIT, false))
+      expect(errors).toEqual([['split notice: the corrections of an IB run could not be read:', 200001, 'TQQQ', '2026-12-08', 'Error: db-down']])
+      expect(s.sent).toEqual([['c1', [HEAD, `${ASSUME}#200001 Unread.`, `${KEEP}#200002 Fixed.`].join('\n')]])
+    })
+
+    test('the three lines in Korean', async () => {
+      const s = setup({
+        lang: 'ko', ib: [ib(200001, 'Open'), ib(200002, 'Fixed'), ib(200003, 'Other ratio')],
+        corrections: { 200002: [{ id: 1, kind: 'manual', effectiveOn: DAY }], 200003: [{ id: 2, kind: 'split', effectiveOn: DAY, ratioNum: 3, ratioDen: 2 }] },
+      })
+      await s.notice(SPLIT, false)
+      expect(s.sent[0]![1].split('\n').slice(1)).toEqual([
+        'IB 런은 답하기 전까지 분할을 가정합니다: #200001 Open.',
+        '그날에 이미 답이 있는 IB 런은 그 답을 유지합니다: #200002 Fixed.',
+        '다른 비율로 답한 IB 런이 있습니다. 답을 취소하고 다시 답하거나 수량과 가격을 수정하세요: #200003 Other ratio (3-for-2).',
+      ])
+    })
   })
 
   for (const strategy of ['mr', 'vr', 'ib'] as const) {

@@ -105,6 +105,19 @@ describe('IbCorrectionsPanel', () => {
     expect(rows().map((r) => r[2])).toEqual(['1 for 4', '+$50.00']);
   });
 
+  it('an answer whose ratio is not the recorded one says so under what it set', async () => {
+    const notes = () => [...container.querySelectorAll('[data-testid^="ibCorrMismatch-"]')].map((n) => [n.getAttribute('data-testid'), n.textContent]);
+    expect(notes()).toEqual([]);
+    list.json = [
+      { ...IB_CORRECTIONS[0]!, id: 8, ratioNum: 3, ratioDen: 2, ratioMismatch: true, recordedRatio: { ratioNum: 2, ratioDen: 1 } },
+      IB_CORRECTIONS[1]!,
+    ];
+    await mount();
+    expect(notes()).toEqual([['ibCorrMismatch-8', 'Differs from the recorded split (2 for 1). Take it back and answer again.']]);
+    expect(rows()[0]![2]).toBe('3 for 2Differs from the recorded split (2 for 1). Take it back and answer again.');
+    expect(rows()[1]![2]).toBe('190 shares at $30.43');
+  });
+
   it('only an answer to a split has a Take back button', async () => {
     const rowButtons = () => [...container.querySelectorAll('tbody button')].map((b) => b.getAttribute('data-testid'));
     expect(rowButtons()).toEqual(['ibCorrTakeBack-4']);

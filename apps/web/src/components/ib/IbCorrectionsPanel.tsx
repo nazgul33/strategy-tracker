@@ -77,7 +77,14 @@ export function IbCorrectionsPanel({ runId, today, onChanged }: IbCorrectionsPan
             <tr key={c.id}>
               <Td className="whitespace-nowrap tabular-nums">{isoDate(c.effectiveOn)}</Td>
               <Td>{correctionKindText(t, c.kind)}</Td>
-              <Td className="whitespace-nowrap tabular-nums">{correctionSetText(t, c)}</Td>
+              <Td className="tabular-nums">
+                <span className="whitespace-nowrap">{correctionSetText(t, c)}</span>
+                {c.ratioMismatch && c.recordedRatio !== null && (
+                  <p data-testid={`ibCorrMismatch-${c.id}`} className="text-xs text-warning">
+                    {t('ib.corrRatioMismatch', { num: c.recordedRatio.ratioNum, den: c.recordedRatio.ratioDen })}
+                  </p>
+                )}
+              </Td>
               <Td>{c.note === null || c.note === '' ? '—' : c.note}</Td>
               <Td className="text-right">
                 {c.answersSplit && (

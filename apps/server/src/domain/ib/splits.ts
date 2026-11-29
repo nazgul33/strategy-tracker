@@ -7,19 +7,40 @@ import type { IbCorrectionRow } from './repo-types'
 export interface IbSplitState {
   effectiveOn: ISODate; ratioNum: number; ratioDen: number; source: 'provider' | 'owner'
   answer: 'split' | 'manual' | 'none' | null; correctionId: number | null
+  /** The answer is a split correction whose ratio is not the recorded one: the books are on one ratio and the prices on another. */
+  ratioMismatch: boolean
 }
 
-interface Answer { kind: 'split' | 'manual' | 'none'; id: number }
+type AnswerKind = 'split' | 'manual' | 'none'
+export interface IbSplitAnswer { kind: AnswerKind; id: number; ratioNum: number | null; ratioDen: number | null }
+
+/** A correction of a kind that answers a split (split, manual or no-split) dated exactly `day`. */
+export function isSplitAnswerOn<C extends Pick<IbCorrectionRow, 'kind' | 'effectiveOn'>>(c: C, day: ISODate): c is C & { kind: AnswerKind } {
+  return c.kind !== 'cash' && c.effectiveOn === day
+}
 
 /** The run's answer to a split of `day`: its split, manual or no-split correction dated exactly that day, the one with the highest id when there are several. */
-function answerOn(corrections: readonly IbCorrectionRow[], day: ISODate): Answer | null {
-  let answer: Answer | null = null
+export function splitAnswerOn(corrections: readonly IbCorrectionRow[], day: ISODate): IbSplitAnswer | null {
+  let answer: IbSplitAnswer | null = null
   for (const c of corrections) {
-    if (c.kind === 'cash' || c.effectiveOn !== day) continue
-    if (answer === null || c.id > answer.id) answer = { kind: c.kind, id: c.id }
+    if (!isSplitAnswerOn(c, day)) continue
+    if (answer === null || c.id > answer.id) answer = { kind: c.kind, id: c.id, ratioNum: c.ratioNum, ratioDen: c.ratioDen }
   }
   return answer
 }
+
+/** The ratio of a split answer when, in lowest terms, it is not the recorded one (6-for-4 is 3-for-2); null for any other answer. */
+export function differingRatio(
+  answer: IbSplitAnswer | null, recorded: Pick<PriceSplitRow, 'numerator' | 'denominator'>,
+): { ratioNum: number; ratioDen: number } | null {
+  if (answer === null || answer.kind !== 'split' || answer.ratioNum === null || answer.ratioDen === null) return null
+  const same = answer.ratioNum * recorded.denominator === answer.ratioDen * recorded.numerator
+  return same ? null : { ratioNum: answer.ratioNum, ratioDen: answer.ratioDen }
+}
+
+/** The state `correctionId` is the current answer of, if any. */
+export const splitAnsweredBy = (states: readonly IbSplitState[], correctionId: number): IbSplitState | undefined =>
+  states.find((s) => s.correctionId === correctionId)
 
 /** The recorded splits of the ticker dated on or after the latest cycle's start, oldest first, each with the run's answer. */
 export function splitStates(parts: Pick<IbParts, 'cycles' | 'priceSplits'>, corrections: readonly IbCorrectionRow[]): IbSplitState[] {
@@ -29,10 +50,10 @@ export function splitStates(parts: Pick<IbParts, 'cycles' | 'priceSplits'>, corr
     .filter((s) => s.effectiveOn >= latest.startDate)
     .sort((a, b) => (a.effectiveOn < b.effectiveOn ? -1 : a.effectiveOn > b.effectiveOn ? 1 : 0))
     .map((s) => {
-      const answer = answerOn(corrections, s.effectiveOn)
+      const answer = splitAnswerOn(corrections, s.effectiveOn)
       return {
         effectiveOn: s.effectiveOn, ratioNum: s.numerator, ratioDen: s.denominator, source: s.source,
-        answer: answer?.kind ?? null, correctionId: answer?.id ?? null,
+        answer: answer?.kind ?? null, correctionId: answer?.id ?? null, ratioMismatch: differingRatio(answer, s) !== null,
       }
     })
 }
@@ -50,6 +71,6 @@ export function assumedCorrections(states: readonly IbSplitState[]): IbCorrectio
 export function priceSplitsOf(priceSplits: readonly PriceSplitRow[], corrections: readonly IbCorrectionRow[]): IbPriceSplit[] {
   return priceSplits.map((s) => ({
     effectiveOn: s.effectiveOn, ratioNum: s.numerator, ratioDen: s.denominator, adjusted: s.source === 'provider',
-    denied: answerOn(corrections, s.effectiveOn)?.kind === 'none',
+    denied: splitAnswerOn(corrections, s.effectiveOn)?.kind === 'none',
   }))
 }
