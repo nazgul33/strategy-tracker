@@ -3,6 +3,7 @@ import { prevTradingDay } from '@st/calendar'
 import { withRunLock } from '../run-lock'
 import { isInt32 } from '../vr/runs'
 import { reopenEarlier } from './booking'
+import { cycleEndedBySplit } from './cycles'
 import { beginWrite, checkBooks, checkCycleEnd, endWrite, IbNotFoundError, isIsoDate, landing, MAX_NOTE, NEW_ENTRY_ID, usd } from './entry'
 import { sliceOf, type IbParts } from './load'
 import { orderDay } from './order-day'
@@ -101,13 +102,22 @@ export function addIbCorrection(run: IbRunRow, body: unknown, deps: IbReadDeps):
   })
 }
 
-/** Takes back the current answer to a recorded split of the latest cycle; the split is assumed again. */
+/**
+ * Takes back the current answer to a recorded split of the latest cycle; the split is assumed again.
+ * When the cycle before the latest ended on that answer, the latest cycle is removed with it: the earlier one is the latest again and waits
+ * on the assumed split. That is refused (`ib-cycle-closed`) once the latest cycle holds anything else.
+ */
 export function removeIbSplitAnswer(run: IbRunRow, correctionId: number, deps: IbReadDeps): Promise<void> {
   return withRunLock(run.id, async () => {
     const { run: current, parts, target } = await beginWrite(run, deps)
     if (!parts.corrections.some((c) => c.id === correctionId)) throw new IbNotFoundError()
-    if (!splitStates(parts, parts.corrections).some((s) => s.correctionId === correctionId)) throw new DomainError('ib-correction-not-removable')
-    checkWouldBe(parts, parts.cycles.at(-1)!, parts.corrections.filter((c) => c.id !== correctionId), target)
+    const answered = splitStates(parts, parts.corrections).find((s) => s.correctionId === correctionId)
+    if (answered === undefined) throw new DomainError('ib-correction-not-removable')
+    const without: IbParts = { ...parts, corrections: parts.corrections.filter((c) => c.id !== correctionId) }
+    const { cycle, reopen, after } = landing(without, null, cycleEndedBySplit(parts, answered.effectiveOn) ?? parts.cycles.at(-1)!)
+    checkWouldBe(after, cycle, after.corrections, target)
+    // The cycle row goes first: were the answer's removal to fail, the next read would open the same cycle again.
+    if (reopen && !(await reopenEarlier(without, deps.repos))) throw new DomainError('ib-cycle-closed')
     await deps.repos.ibCorrectionRepo.deleteById(run.id, correctionId)
     await endWrite(current, deps, target)
   })

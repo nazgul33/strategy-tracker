@@ -23,6 +23,9 @@ function endBooks(parts: IbParts, cycle: IbCycleRow, morning: ISODate): IbBooks 
   return ibBooks(slice.cycle, slice.fills, slice.corrections.filter((c) => c.effectiveOn < morning), morning)
 }
 
+/** Whether the cycle still held shares before `morning`: an end found on that morning then rests on the split dated on it. */
+const heldBefore = (parts: IbParts, cycle: IbCycleRow, morning: ISODate): boolean => endBooks(parts, cycle, morning).shares > 0
+
 /**
  * Whether the end found on `morning` rests on a split that is only assumed: one dated before that morning, or one dated on it that takes the
  * last shares (a reverse split rounding them down to none). Any other split dated on or after the end morning belongs to the next cycle,
@@ -31,7 +34,18 @@ function endBooks(parts: IbParts, cycle: IbCycleRow, morning: ISODate): IbBooks 
 function endsOnAssumption(parts: IbParts, cycle: IbCycleRow, morning: ISODate): boolean {
   const unanswered = splitStates(parts, parts.corrections).filter((s) => s.answer === null)
   if (unanswered.some((s) => s.effectiveOn < morning)) return true
-  return unanswered.some((s) => s.effectiveOn === morning) && endBooks(parts, cycle, morning).shares > 0
+  return unanswered.some((s) => s.effectiveOn === morning) && heldBefore(parts, cycle, morning)
+}
+
+/**
+ * The cycle before the latest, when its end rests on the split of `day`: the latest cycle starts that day and the earlier one still held
+ * shares before it. Null otherwise. The answer to that split is what the latest cycle stands on.
+ */
+export function cycleEndedBySplit(parts: IbParts, day: ISODate): IbCycleRow | null {
+  const latest = parts.cycles.at(-1)
+  const earlier = parts.cycles.at(-2)
+  if (latest === undefined || earlier === undefined || latest.startDate !== day) return null
+  return heldBefore(parts, earlier, day) ? earlier : null
 }
 
 /**
