@@ -208,8 +208,11 @@ export const priceSplits = mysqlTable('price_splits', {
 - Changes `makeCachedBarReader` deps: `upstream: (ticker, from, to) => Promise<{ bars: OHLCBar[]; splits: SplitEvent[] }>` and optional `recordSplits?: RecordSplits`. The reader's own return type stays `Promise<OHLCBar[]>`.
 
 Recorder rules:
-- A reported split is ignored when it is already recorded with source `provider` (an owner's row for that day does not count: the provider's record replaces it), when the ticker has no stored price, when its day is before the oldest stored day, or when its day is after `today()`.
-- For each remaining split, oldest first: fetch bars from the oldest stored day through `prevTradingDay(today())`; `lastCloseRef` is `{ tradeDate: split day, price: close of the fetched bar dated prevTradingDay(split day) }`, or null without that bar; call `priceSplitRepo.record`; then `onRecorded`.
+- A reported split is ignored when it is already recorded with source `provider` (an owner's row for that day does not count: the provider's record replaces it), or when its day is after `today()`.
+- For each remaining split, oldest first:
+  - when a stored price of the ticker is dated before the split day: fetch bars from the oldest stored day through `prevTradingDay(today())`; `lastCloseRef` is `{ tradeDate: split day, price: close of the fetched bar dated prevTradingDay(split day) }`, or null without that bar; call `priceSplitRepo.record`; then `onRecorded`;
+  - when none is (no stored price at all, or all of them on or after the split day): call `priceSplitRepo.record` with no bars and no `lastCloseRef`, without a fetch; then `onRecorded`. Every price stored later comes adjusted from the provider, so the record keeps the rule true.
+- After a refresh, stored days before the split that the answer did not cover are named in one warning (ticker, split day, how many); the split is still recorded.
 - The recorder never throws. A failed fetch or write is logged and counted in `pending`; a throw from `onRecorded` is logged and the split still counts as recorded.
 
 - [ ] **Step 1: Write the failing recorder tests** in `split-recorder.test.ts` (over `makeFakes()`, with a fake `fetchBars` that records its calls):
@@ -218,8 +221,9 @@ Recorder rules:
 it('records a new split with one refresh from the oldest stored day', ...)
 // stored AAA 2026-12-01..2026-12-15, today '2026-12-16', reported [{ date: '2026-12-15', numerator: 2, denominator: 1 }]
 // -> { recorded: 1, pending: 0 }; fetchBars called once with ('AAA', '2026-12-01', '2026-12-15'); onRecorded called with the split
-it('ignores a recorded split, a split before the oldest stored day, a future split, a ticker with no prices', ...) // each -> { recorded: 0, pending: 0 }, no fetch
-it('records a split dated on the oldest stored day', ...)
+it('ignores a split already recorded as the provider\'s and a future split', ...)   // each -> { recorded: 0, pending: 0 }, no fetch
+it('records without a fetch when no stored price is dated before the split', ...) // a ticker with no prices; a split before the oldest stored day; a split on the oldest stored day -> { recorded: 1, pending: 0 }, no fetch, record called with [] and null
+it('warns once when the refresh does not cover a stored day before the split, and still records', ...)
 it('rewrites the last-close reference price of the split day from the refreshed close of the day before', ...)
 it('a failed refresh records nothing and counts as pending', ...)   // fetchBars throws -> { recorded: 0, pending: 1 }, priceSplits empty, stored closes unchanged
 it('a failed write counts as pending', ...)

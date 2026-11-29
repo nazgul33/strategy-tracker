@@ -387,11 +387,14 @@ for it, and the replay reads them accordingly (below).
 - Every request for daily prices also asks the provider for its split events: the evening close
   job, the morning catch-up, the bar cache, and the 04:30 job, which now asks for every IB
   run's ticker every morning whether or not a close is missing.
-- When an answer reports a split that is not recorded and is dated on or after the ticker's
-  oldest stored day, the server fetches the ticker's bars from that oldest day through the last
-  finished day and then, in one step, overwrites the stored bars and records the split. If that
-  fetch fails, the split is not recorded, no price dated before it is stored from the answer
-  that reported it, and the next request tries again.
+- When an answer reports a split that is not recorded, and a stored price of the ticker is
+  dated before it, the server fetches the ticker's bars from its oldest stored day through the
+  last finished day and then, in one step, overwrites the stored bars and records the split. If
+  that fetch fails, the split is not recorded, no price dated before it is stored from the
+  answer that reported it, and the next request tries again.
+- A reported split with no stored price before it is recorded without a fetch: every price
+  stored later comes adjusted from the provider. (Amended during the build: the plan first
+  ignored such a split, which left the record incomplete once older prices were fetched.)
 - In the same step a stored reference price of that ticker for day E with source `last-close`
   is set to the refreshed close of the trading day before E. (It was a copy of that close in the
   old basis.)
