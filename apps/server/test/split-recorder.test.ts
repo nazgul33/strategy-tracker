@@ -21,38 +21,45 @@ async function setup(opts: { from?: string; to?: string; today?: string } = {}) 
     if (isTradingDay(d)) await f.repos.priceHistoryRepo.upsertMany([{ ticker: 'AAA', tradeDate: d, close: OLD }])
   }
   const calls: [string, string, string][] = []
-  // `closes`: the days whose refreshed close is not NEW; `extra`: bars answered whatever the days asked for
-  const provider = { fail: false, closes: {} as Record<string, bigint>, extra: [] as OHLCBar[] }
+  // `closes`: the days whose refreshed close is not NEW; `missing`: days the answer leaves out; `extra`: bars answered
+  // whatever the days asked for
+  const provider = { fail: false, closes: {} as Record<string, bigint>, missing: new Set<string>(), extra: [] as OHLCBar[] }
   const fetchBars = async (ticker: string, first: string, last: string) => {
     calls.push([ticker, first, last])
     if (provider.fail) throw new Error('provider down')
     const bars: OHLCBar[] = []
-    for (let d = first; d <= last; d = day(d)) if (isTradingDay(d)) bars.push(bar(d, provider.closes[d] ?? NEW))
+    for (let d = first; d <= last; d = day(d)) if (isTradingDay(d) && !provider.missing.has(d)) bars.push(bar(d, provider.closes[d] ?? NEW))
     return { bars: [...bars, ...provider.extra], splits: [] }
   }
+  // every write the recorder asked for: the split day, the number of bars and the reference price handed in
+  const written: { day: string; bars: number; ref: unknown }[] = []
+  const write = f.repos.priceSplitRepo.record
+  f.repos.priceSplitRepo.record = async (split, bars, ref) => { written.push({ day: split.effectiveOn, bars: bars.length, ref }); return write(split, bars, ref) }
   const told: [NewPriceSplit, boolean][] = []
   const record = makeSplitRecorder({
     fetchBars, repos: f.repos, today: () => today,
     onRecorded: async (split, replacedOwner) => { told.push([split, replacedOwner]) },
   })
   const closes = async () => Object.fromEntries((await f.repos.priceHistoryRepo.listForTicker('AAA')).map((r) => [r.tradeDate, r.close]))
-  return { f, calls, provider, fetchBars, told, record, closes, today }
+  return { f, calls, provider, fetchBars, written, told, record, closes, today }
 }
 
-// The recorder logs what it could not do; the lines are expected here and kept off the test output.
-async function quietly<T>(run: () => Promise<T>): Promise<{ out: T; logged: number }> {
+// The recorder logs what it could not do and warns about a refresh with holes; the lines are expected here and kept off
+// the test output. `logged` counts the error lines, `warned` holds the warnings.
+async function quietly<T>(run: () => Promise<T>): Promise<{ out: T; logged: number; warned: string[] }> {
   const error = spyOn(console, 'error').mockImplementation(() => {})
+  const warn = spyOn(console, 'warn').mockImplementation(() => {})
   try {
     const out = await run()
-    return { out, logged: error.mock.calls.length }
-  } finally { error.mockRestore() }
+    return { out, logged: error.mock.calls.length, warned: warn.mock.calls.map((c) => c.join(' ')) }
+  } finally { error.mockRestore(); warn.mockRestore() }
 }
 
 describe('makeSplitRecorder', () => {
   it('records a new split with one refresh from the oldest stored day', async () => {
     const s = await setup()
 
-    expect(await s.record('AAA', [SPLIT])).toEqual({ recorded: 1, pending: 0 })
+    expect(await quietly(() => s.record('AAA', [SPLIT]))).toEqual({ out: { recorded: 1, pending: 0 }, logged: 0, warned: [] })
 
     expect(s.calls).toEqual([['AAA', '2026-12-01', '2026-12-15']])
     expect(s.told).toEqual([[AS_RECORDED, false]])
@@ -62,28 +69,45 @@ describe('makeSplitRecorder', () => {
     expect(Object.values(closes).every((c) => c === NEW)).toBe(true)
   })
 
-  it('ignores a recorded split, a split before the oldest stored day, a future split, a ticker with no prices', async () => {
+  it('ignores a split already recorded as the provider\'s and a future split', async () => {
     const recorded = await setup()
     await recorded.f.repos.priceSplitRepo.record(AS_RECORDED, [], null)
     expect(await recorded.record('AAA', [SPLIT])).toEqual({ recorded: 0, pending: 0 })
     expect(recorded.calls).toEqual([])
+    expect(recorded.written).toHaveLength(1) // the one of this test
     expect(recorded.told).toEqual([])
-
-    const before = await setup()
-    expect(await before.record('AAA', [{ ...SPLIT, date: '2026-11-30' }])).toEqual({ recorded: 0, pending: 0 })
-    expect(before.calls).toEqual([])
-    expect(before.f.priceSplits).toEqual([])
 
     const future = await setup()
     expect(await future.record('AAA', [{ ...SPLIT, date: '2026-12-17' }])).toEqual({ recorded: 0, pending: 0 })
     expect(future.calls).toEqual([])
+    expect(future.written).toEqual([])
     expect(future.f.priceSplits).toEqual([])
+  })
 
-    const unknown = await setup()
-    expect(await unknown.record('ZZZ', [SPLIT])).toEqual({ recorded: 0, pending: 0 })
+  it('records without a fetch when no stored price is dated before the split', async () => {
+    const unknown = await setup() // a ticker with no prices
+    expect(await unknown.record('ZZZ', [SPLIT])).toEqual({ recorded: 1, pending: 0 })
     expect(unknown.calls).toEqual([])
-    expect(unknown.f.priceSplits).toEqual([])
-    expect(Object.values(await unknown.closes()).every((c) => c === OLD)).toBe(true)
+    expect(unknown.written).toEqual([{ day: '2026-12-15', bars: 0, ref: null }])
+    expect(unknown.told).toEqual([[{ ...AS_RECORDED, ticker: 'ZZZ' }, false]])
+    expect(unknown.f.priceSplits).toMatchObject([{ ...AS_RECORDED, ticker: 'ZZZ', source: 'provider' }])
+
+    const before = await setup() // a split before the oldest stored day
+    expect(await before.record('AAA', [{ ...SPLIT, date: '2026-11-30' }])).toEqual({ recorded: 1, pending: 0 })
+    expect(before.calls).toEqual([])
+    expect(before.written).toEqual([{ day: '2026-11-30', bars: 0, ref: null }])
+    expect(before.f.priceSplits).toMatchObject([{ ticker: 'AAA', effectiveOn: '2026-11-30', source: 'provider' }])
+    expect(Object.values(await before.closes()).every((c) => c === OLD)).toBe(true)
+
+    const onOldest = await setup({ from: '2026-12-15', to: '2026-12-16', today: '2026-12-17' }) // a split on the oldest stored day
+    const ref = { ticker: 'AAA', tradeDate: '2026-12-15', price: OLD, source: 'last-close' as const }
+    await onOldest.f.repos.ibRefPriceRepo.insertIfAbsent(ref)
+    expect(await onOldest.record('AAA', [SPLIT])).toEqual({ recorded: 1, pending: 0 })
+    expect(onOldest.calls).toEqual([])
+    expect(onOldest.written).toEqual([{ day: '2026-12-15', bars: 0, ref: null }])
+    expect(onOldest.told).toEqual([[AS_RECORDED, false]])
+    expect(await onOldest.closes()).toEqual({ '2026-12-15': OLD, '2026-12-16': OLD })
+    expect(await onOldest.f.repos.ibRefPriceRepo.get('AAA', '2026-12-15')).toEqual(ref)
   })
 
   it('an empty report reads nothing', async () => {
@@ -94,50 +118,33 @@ describe('makeSplitRecorder', () => {
     expect(s.calls).toEqual([])
   })
 
-  it('records a split dated on the oldest stored day', async () => {
-    const s = await setup({ from: '2026-12-15', to: '2026-12-16', today: '2026-12-17' })
-    const ref = { ticker: 'AAA', tradeDate: '2026-12-15', price: OLD, source: 'last-close' as const }
-    await s.f.repos.ibRefPriceRepo.insertIfAbsent(ref)
-
-    expect(await s.record('AAA', [SPLIT])).toEqual({ recorded: 1, pending: 0 })
-
-    expect(s.calls).toEqual([['AAA', '2026-12-15', '2026-12-16']])
-    expect(s.f.priceSplits).toMatchObject([{ ...AS_RECORDED, source: 'provider' }])
-    expect(await s.closes()).toEqual({ '2026-12-15': NEW, '2026-12-16': NEW })
-    // the answer holds no bar for the day before the split, so the reference price stays
-    expect(await s.f.repos.ibRefPriceRepo.get('AAA', '2026-12-15')).toEqual(ref)
-  })
-
-  it('records a split dated today without a refresh when the only stored price is today\'s', async () => {
-    const s = await setup({ from: '2026-12-16', to: '2026-12-16', today: '2026-12-16' })
-
-    expect(await s.record('AAA', [{ ...SPLIT, date: '2026-12-16' }])).toEqual({ recorded: 1, pending: 0 })
-
-    expect(s.calls).toEqual([])
-    expect(s.f.priceSplits).toMatchObject([{ ticker: 'AAA', effectiveOn: '2026-12-16', source: 'provider' }])
-    expect(await s.closes()).toEqual({ '2026-12-16': OLD })
-  })
-
   it('rewrites the last-close reference price of the split day from the refreshed close of the day before', async () => {
-    const s = await setup()
-    s.provider.closes['2026-12-14'] = 101_500n
-    await s.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'AAA', tradeDate: '2026-12-15', price: 203_000n, source: 'last-close' })
-    await s.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'AAA', tradeDate: '2026-12-14', price: 199_000n, source: 'last-close' })
-
-    expect(await s.record('AAA', [SPLIT])).toEqual({ recorded: 1, pending: 0 })
-
-    expect((await s.f.repos.ibRefPriceRepo.get('AAA', '2026-12-15'))?.price).toBe(101_500n)
-    expect((await s.f.repos.ibRefPriceRepo.get('AAA', '2026-12-14'))?.price).toBe(199_000n)
-  })
-
-  it('reads the reference price across a weekend', async () => {
     const s = await setup({ today: '2026-12-15' })
-    s.provider.closes['2026-12-11'] = 99_000n
+    s.provider.closes['2026-12-11'] = 99_000n // the trading day before Monday the 14th
     await s.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'AAA', tradeDate: '2026-12-14', price: 198_000n, source: 'last-close' })
+    await s.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'AAA', tradeDate: '2026-12-11', price: 199_000n, source: 'last-close' })
 
     expect(await s.record('AAA', [{ ...SPLIT, date: '2026-12-14' }])).toEqual({ recorded: 1, pending: 0 })
 
+    expect(s.written).toEqual([{ day: '2026-12-14', bars: 10, ref: { tradeDate: '2026-12-14', price: 99_000n } }])
     expect((await s.f.repos.ibRefPriceRepo.get('AAA', '2026-12-14'))?.price).toBe(99_000n)
+    expect((await s.f.repos.ibRefPriceRepo.get('AAA', '2026-12-11'))?.price).toBe(199_000n)
+  })
+
+  it('warns once when the refresh does not cover a stored day before the split, and still records', async () => {
+    const s = await setup()
+    s.provider.missing = new Set(['2026-12-03', '2026-12-08', '2026-12-15']) // the last one is not before the split
+
+    const done = await quietly(() => s.record('AAA', [SPLIT]))
+
+    expect(done.out).toEqual({ recorded: 1, pending: 0 })
+    expect(done.logged).toBe(0)
+    expect(done.warned).toHaveLength(1)
+    for (const part of ['AAA', '2026-12-15', '2 stored day']) expect(done.warned[0]).toContain(part)
+    expect(s.f.priceSplits).toMatchObject([{ ...AS_RECORDED, source: 'provider' }])
+    expect(s.told).toEqual([[AS_RECORDED, false]])
+    const closes = await s.closes()
+    expect([closes['2026-12-02'], closes['2026-12-03'], closes['2026-12-08'], closes['2026-12-09']]).toEqual([NEW, OLD, OLD, NEW])
   })
 
   it('a failed refresh records nothing and counts as pending', async () => {
@@ -208,13 +215,10 @@ describe('makeSplitRecorder', () => {
 
   it('two new splits are recorded oldest first', async () => {
     const s = await setup()
-    const written: string[] = []
-    const record = s.f.repos.priceSplitRepo.record
-    s.f.repos.priceSplitRepo.record = async (split, bars, ref) => { written.push(split.effectiveOn); return record(split, bars, ref) }
 
     expect(await s.record('AAA', [SPLIT, { date: '2026-12-03', numerator: 1, denominator: 4 }])).toEqual({ recorded: 2, pending: 0 })
 
-    expect(written).toEqual(['2026-12-03', '2026-12-15'])
+    expect(s.written.map((w) => w.day)).toEqual(['2026-12-03', '2026-12-15'])
     expect(s.told.map(([split]) => split.effectiveOn)).toEqual(['2026-12-03', '2026-12-15'])
     expect(s.calls).toEqual([['AAA', '2026-12-01', '2026-12-15'], ['AAA', '2026-12-01', '2026-12-15']])
     expect(s.f.priceSplits).toMatchObject([
