@@ -211,7 +211,7 @@ Recorder rules:
 - A reported split is ignored when it is already recorded with source `provider` (an owner's row for that day does not count: the provider's record replaces it), or when its day is after `today()`.
 - For each remaining split, oldest first:
   - when a stored price of the ticker is dated before the split day: fetch bars from the oldest stored day through `prevTradingDay(today())`; `lastCloseRef` is `{ tradeDate: split day, price: close of the fetched bar dated prevTradingDay(split day) }`, or null without that bar; call `priceSplitRepo.record`; then `onRecorded`;
-  - when none is (no stored price at all, or all of them on or after the split day): call `priceSplitRepo.record` with no bars and no `lastCloseRef`, without a fetch; then `onRecorded`. Every price stored later comes adjusted from the provider, so the record keeps the rule true.
+  - when none is (no stored price at all, or all of them on or after the split day): call `priceSplitRepo.record` with no bars and no `lastCloseRef`, without a fetch. Every price stored later comes adjusted from the provider, so the record keeps the rule true. `onRecorded` is not called for such a record (nothing the owner holds changed), unless it replaced an owner's split.
 - After a refresh, stored days before the split that the answer did not cover are named in one warning (ticker, split day, how many); the split is still recorded.
 - The recorder never throws. A failed fetch or write is logged and counted in `pending`; a throw from `onRecorded` is logged and the split still counts as recorded.
 
