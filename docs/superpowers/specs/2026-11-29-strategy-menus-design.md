@@ -283,3 +283,54 @@ Data:
   pins the boot order.
 - All new wording, in English and Korean.
 - The order of the work. Suggested: Part 2's routing core, Part 1, the web side of Part 2, Part 3.
+
+## Amendments — 2026-11-29, after the whole-branch review
+
+The owner ruled on four follow-ups once the branch was reviewed. His words:
+
+> All vision read defaults to 60 seconds, and configurable in settings, bot's vision read use
+> this setting too. [...] Group chats are not supported. Screenshots sent "as file": ask for a
+> photo. All old addresses or unknown path all redirects to dashboard.
+
+Where these differ from the text above, they replace it.
+
+### A1 — One time limit for every vision read (owner)
+
+- Every vision read, from a web upload or from the bot, stops after a time limit. The default is
+  60 seconds.
+- The limit is a setting, shown and changed on the web Settings page, in whole seconds.
+- It is read on every capture, like the vision API key, so a change applies without a restart
+  (my call).
+- Allowed values are 5 to 240 seconds (my call: the web server can keep a request open for at
+  most 255 seconds, and an upload must be answered inside that). A stored value outside the range
+  or not a number counts as the default.
+- The web server keeps an upload's connection open for 255 seconds, so the answer always arrives
+  whatever limit is set (my call). This replaces the fixed 50-second limit and 60-second
+  connection window of the web upload design.
+- A read that ran out of time is answered on Telegram with its own line, "Vision took too long to
+  answer — nothing was taken in. Send the screenshot again.", not with the vision-setup advice
+  (my call). The web already words it.
+
+### A2 — Group chats are not supported (owner)
+
+- The bot is for the owner's private chat. Blocking stays per chat. The README says so.
+
+### A3 — A screenshot sent "as file" is asked for as a photo (owner)
+
+- An image sent to the bot as a file (a Telegram document whose type is an image) is answered
+  "Send the screenshot as a photo, not as a file." Nothing is read or parked.
+- While the chat has a parked photo, the blocking reply comes instead, as for every other message
+  (my call).
+- Other files are ignored, as today (my call).
+
+### A4 — Any address that is not a page opens the Dashboard (owner)
+
+- This replaces "Old addresses redirect" in Part 1. The old flat addresses (`#/runs`,
+  `#/runs/:id`, `#/pending`, `#/vision-review`, `#/sim`, `#/sim/:id`) are no longer mapped to
+  their new places. They, and every other address that is not a page (an unknown word, a run id
+  that is not a positive number, an extra part), open the Dashboard.
+- The address bar is changed to `#/dashboard` by replacing the history entry, so Back still leaves
+  the app's previous page (my call, as before).
+- The "Page not found" page is removed.
+- Signed out, such an address goes to the sign-in page as every address does, and then to the
+  Dashboard.
