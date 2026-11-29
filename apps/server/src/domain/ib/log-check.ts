@@ -1,7 +1,9 @@
 import { ibReplay } from '@st/strategies/infinite-buying'
-import { orderDto, planDto, wire, type IbPlanDto } from './day-log'
+import { endsOnAssumption } from './cycles'
+import { cycleOfLog, orderDto, planDto, wire, type IbPlanDto } from './day-log'
 import { sliceOf, type IbParts } from './load'
 import type { IbDayLogRow, IbRefPriceRow } from './repo-types'
+import { assumedSplitViews } from './split-views'
 import { planView, type IbPlanView } from './view'
 
 export interface IbLogFieldDiff { field: string; logged: string; now: string }
@@ -31,12 +33,14 @@ function loggedRef(state: any, ticker: string, tradeDate: string): IbRefPriceRow
  * the row. The run is taken as active: whether the day was held comes from the holds, not from the status the run has today. Reads only.
  */
 export function checkLog(row: IbDayLogRow, parts: IbParts, storedRef: IbRefPriceRow | null): IbLogCheck {
-  const cycle = [...parts.cycles].reverse().find((c) => c.startDate <= row.tradeDate) ?? parts.cycles[0]
+  const cycle = cycleOfLog(parts.cycles, row.tradeDate)
   if (!cycle) throw new Error(`ib run ${parts.run.id} has no cycle`)
   const logged = JSON.parse(row.stateJson)
   const morning = ibReplay({ ...sliceOf(parts, cycle), target: row.tradeDate })
   const ref = storedRef ?? loggedRef(logged, parts.run.ticker, row.tradeDate)
-  const now = planView({ run: { ...parts.run, status: 'active' }, cycle, morning, storedRef: ref })
+  // As `ensureCycle` reads it: an end that rests on a split still assumed is waiting to be settled, not short of funds.
+  const waiting = morning.kind === 'cycle-ended' && endsOnAssumption(parts, cycle, morning.date)
+  const now = planView({ run: { ...parts.run, status: 'active' }, cycle, morning, storedRef: ref, waiting, assumedSplits: assumedSplitViews(parts, cycle) })
   const nowState = planDto(now)
   const fields = FIELDS.map((field) => ({ field, logged: text(logged, field), now: text(nowState, field) })).filter((f) => f.logged !== f.now)
   const ordersChanged = JSON.stringify(JSON.parse(row.ordersJson)) !== wire(now.orders.map(orderDto))

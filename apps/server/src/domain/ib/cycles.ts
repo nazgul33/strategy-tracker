@@ -31,7 +31,7 @@ const heldBefore = (parts: IbParts, cycle: IbCycleRow, morning: ISODate): boolea
  * last shares (a reverse split rounding them down to none). Any other split dated on or after the end morning belongs to the next cycle,
  * which assumes it in its turn.
  */
-function endsOnAssumption(parts: IbParts, cycle: IbCycleRow, morning: ISODate): boolean {
+export function endsOnAssumption(parts: IbParts, cycle: IbCycleRow, morning: ISODate): boolean {
   const unanswered = splitStates(parts, parts.corrections).filter((s) => s.answer === null)
   if (unanswered.some((s) => s.effectiveOn < morning)) return true
   return unanswered.some((s) => s.effectiveOn === morning) && heldBefore(parts, cycle, morning)

@@ -193,6 +193,34 @@ describe('cycleViews', () => {
     expect(v[0]).toMatchObject({ seq: 1, endDate: '2026-12-08', realizedCents: 900, feesCents: 0, ended: true, costPpm: 0, poolCents: 200_000 })
     expect(v[1]).toMatchObject({ seq: 2, endDate: null, realizedCents: 0, ended: false, surplusCents: 900 })
   })
+
+  const split = (effectiveOn: string, numerator: number, denominator: number, source: PriceSplitRow['source'] = 'provider'): PriceSplitRow =>
+    ({ ticker: 'TQQQ', effectiveOn, numerator, denominator, source, recordedAt: 'x' })
+  // Cycle 1 bought on 2026-12-07 and sold out on 12-08; cycle 2 runs from 12-09.
+  const twoCycles = (over: Partial<IbParts>): IbParts => {
+    const f = [fill('buy', 9, 110_000n, '2026-12-07'), fill('sell', 9, 120_000n, '2026-12-08')]
+    return parts({ fills: f, cycles: [cycle(), cycle({ id: 2, seq: 2, startDate: '2026-12-09', surplusCents: 900, openFillId: f[1]!.id })], ...over })
+  }
+
+  test('an ended cycle lists the splits recorded after its last fill; the open cycle lists none', () => {
+    // Not in date order, one of them the owner's. The two dated on or before the last fill are not later ones.
+    const priceSplits = [split('2026-12-15', 1, 10, 'owner'), split('2026-12-08', 3, 1), split('2026-12-09', 2, 1), split('2026-12-01', 5, 1)]
+    const v = cycleViews(twoCycles({ priceSplits }))
+    expect(v[0]!.laterSplits).toEqual([{ effectiveOn: '2026-12-09', ratioNum: 2, ratioDen: 1 }, { effectiveOn: '2026-12-15', ratioNum: 1, ratioDen: 10 }])
+    expect(v[1]!.laterSplits).toEqual([])
+    expect(cycleViews(twoCycles({}))[0]!.laterSplits).toEqual([])
+  })
+
+  test('an ended cycle\'s view is the same whatever closes are stored', () => {
+    const priceSplits = [split('2026-12-10', 2, 1)]
+    const closes = [{ date: '2026-12-04', close: 50_000n }, { date: '2026-12-07', close: 55_000n }, { date: '2026-12-08', close: 60_000n }, { date: '2026-12-09', close: 61_000n }]
+    const bare = twoCycles({ priceSplits, closes: [] })
+    const [ended] = cycleViews(bare)
+    expect(cycleViews({ ...bare, closes })[0]).toEqual(ended!)
+    expect(ended).toMatchObject({
+      seq: 1, ended: true, endDate: '2026-12-08', realizedCents: 900, feesCents: 0, laterSplits: [{ effectiveOn: '2026-12-10', ratioNum: 2, ratioDen: 1 }],
+    })
+  })
 })
 
 describe('summary', () => {
