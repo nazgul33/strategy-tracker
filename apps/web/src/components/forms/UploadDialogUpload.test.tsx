@@ -6,6 +6,7 @@ import { button } from '../../testing/fillDialog';
 import { holdNext } from '../../testing/holdFetch';
 import { imageFile, pickFiles, stubUploads } from '../../testing/upload';
 import type { UploadAnswer } from '../../testing/upload';
+import type { UploadTarget } from '../../api';
 import type { UploadCloseOutcome as Outcome } from './UploadDialog';
 
 GlobalRegistrator.register();
@@ -78,9 +79,9 @@ describe('UploadDialog uploading', () => {
     delete globalThis.IS_REACT_ACT_ENVIRONMENT;
   });
 
-  async function open(runId?: number) {
+  async function open(target: UploadTarget = { strategy: 'mr' }) {
     await act(async () => {
-      root.render(d(UploadDialog, { ...(runId === undefined ? {} : { runId }), onClose: (o: Outcome) => closes.push(o) }));
+      root.render(d(UploadDialog, { target, onClose: (o: Outcome) => closes.push(o) }));
     });
   }
 
@@ -90,9 +91,9 @@ describe('UploadDialog uploading', () => {
     await act(async () => btn.click());
   }
 
-  async function uploadOne(answer: UploadAnswer, runId?: number) {
+  async function uploadOne(answer: UploadAnswer, target?: UploadTarget) {
     const stub = stubUploads([answer]);
-    await open(runId);
+    await open(target);
     await pickFiles(act, [imageFile('fills-1.png')]);
     await submit();
     await flush();
@@ -100,8 +101,8 @@ describe('UploadDialog uploading', () => {
   }
 
   it('pinned upload sends the run id and shows the result lines', async () => {
-    const { sent } = await uploadOne(OUTCOME, 7);
-    expect(sent).toEqual([{ name: 'fills-1.png', runId: '7' }]);
+    const { sent } = await uploadOne(OUTCOME, { runId: 7 });
+    expect(sent).toEqual([{ name: 'fills-1.png', runId: '7', strategy: null }]);
     const text = container.textContent ?? '';
     expect(text).toContain('NVDA → run #7: 1 waiting in Pending');
     expect(text).toContain('Sell 10 @ $134.05 on 2026-11-23');
@@ -113,16 +114,16 @@ describe('UploadDialog uploading', () => {
 
   // Only the classes can be checked: the test DOM does no layout.
   it('a result line text, plain or a link, may shrink and wrap long unbroken text', async () => {
-    await uploadOne(OUTCOME, 7);
+    await uploadOne(OUTCOME, { runId: 7 });
     const texts = Array.from(container.querySelectorAll('[data-upload-result] li')).map((li) => li.children[1]!);
     expect(texts.some((el) => el.tagName === 'A')).toBe(true);
     expect(texts.some((el) => el.tagName === 'SPAN')).toBe(true);
     for (const el of texts) expect(el.className.split(' ')).toEqual(expect.arrayContaining(['min-w-0', 'break-words']));
   });
 
-  it('global upload sends no run id', async () => {
-    const { sent } = await uploadOne(OUTCOME);
-    expect(sent[0]!.runId).toBeNull();
+  it('a strategy upload sends the strategy and no run id', async () => {
+    const { sent } = await uploadOne(OUTCOME, { strategy: 'vr' });
+    expect(sent).toEqual([{ name: 'fills-1.png', runId: null, strategy: 'vr' }]);
   });
 
   it('files go one at a time in pick order, and a failure does not stop the rest', async () => {
@@ -181,7 +182,7 @@ describe('UploadDialog uploading', () => {
   });
 
   it('focus lands on Go to pending when the upload reached Pending', async () => {
-    await uploadOne(OUTCOME, 7);
+    await uploadOne(OUTCOME, { runId: 7 });
     expect(document.activeElement === elementByTestId('uploadGoToPending')).toBe(true);
   });
 
@@ -224,7 +225,7 @@ describe('UploadDialog uploading', () => {
 
   it('Go to pending stays primary after Upload more when an earlier batch reached Pending', async () => {
     stubUploads([OUTCOME, DUPLICATE]);
-    await open(7);
+    await open({ runId: 7 });
     await pickFiles(act, [imageFile('fills-1.png')]);
     await submit();
     await flush();
@@ -247,7 +248,7 @@ describe('UploadDialog uploading', () => {
   });
 
   it('Go to pending reports goToPending', async () => {
-    await uploadOne(OUTCOME, 7);
+    await uploadOne(OUTCOME, { runId: 7 });
     const go = elementByTestId('uploadGoToPending') as HTMLButtonElement;
     expect(go.className).toContain('bg-primary');
     await act(async () => go.click());

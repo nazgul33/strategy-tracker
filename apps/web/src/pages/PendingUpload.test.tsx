@@ -79,11 +79,11 @@ describe('PendingPage upload button', () => {
     await flush();
   }
 
-  it('the page header has the upload button and the popup is global', async () => {
+  it('the MR Pending upload sends strategy mr', async () => {
     const { sent } = await render([DUPLICATE]);
     expect(elementByTestId('uploadScreenshot').textContent).toBe('Upload screenshot');
     await upload();
-    expect(sent[0]!.runId).toBeNull();
+    expect(sent).toEqual([{ name: 'fills-1.png', runId: null, strategy: 'mr' }]);
     expect(headings('h1')).toEqual(['Pending']);
   });
 

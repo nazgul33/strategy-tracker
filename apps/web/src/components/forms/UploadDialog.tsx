@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../../api';
+import type { UploadTarget } from '../../api';
 import { useT } from '../../i18n';
 import { pickRefusal } from '../../uploadpick';
 import { wantsPending } from '../../uploadlines';
@@ -40,7 +41,7 @@ function useBlockStrayDrops(): void {
 }
 
 /** Screenshot upload popup: pick files, send them one at a time, then show what each one did. */
-export function UploadDialog({ runId, onClose }: { runId?: number; onClose: (outcome: UploadCloseOutcome) => void }) {
+export function UploadDialog({ target, onClose }: { target: UploadTarget; onClose: (outcome: UploadCloseOutcome) => void }) {
   const t = useT();
   const [phase, setPhase] = useState<Phase>('picking');
   const [items, setItems] = useState<UploadItem[]>([]);
@@ -80,7 +81,7 @@ export function UploadDialog({ runId, onClose }: { runId?: number; onClose: (out
     for (const item of queue) {
       update(item.key, { state: 'reading' });
       try {
-        const events = await api.uploadCapture(item.file, runId);
+        const events = await api.uploadCapture(item.file, target);
         update(item.key, { state: 'done', events });
       } catch (error) {
         update(item.key, { state: 'failed', error });
@@ -90,7 +91,7 @@ export function UploadDialog({ runId, onClose }: { runId?: number; onClose: (out
   }
 
   function more() {
-    if (wantsPending(items, runId)) setEarlierWantedPending(true);
+    if (wantsPending(items, target)) setEarlierWantedPending(true);
     setItems([]);
     setRefused([]);
     setPhase('picking');
@@ -119,7 +120,7 @@ export function UploadDialog({ runId, onClose }: { runId?: number; onClose: (out
               <Button data-testid="uploadMore" onClick={more}>
                 {t('upload.more')}
               </Button>
-              {earlierWantedPending || wantsPending(items, runId) ? (
+              {earlierWantedPending || wantsPending(items, target) ? (
                 <Button data-testid="uploadGoToPending" data-autofocus variant="primary" onClick={() => close(true)}>
                   {t('upload.goToPending')}
                 </Button>

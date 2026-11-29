@@ -55,17 +55,22 @@ export type UploadAnswer = { status?: number; json: unknown } | 'network-error';
  * request still goes through the fetch installed before, and an upload's answer replaces what
  * came back: a `holdNext` installed first holds the upload after it is recorded in `sent`.
  */
-export function stubUploads(answers: UploadAnswer[]): { sent: { name: string; runId: string | null }[] } {
+export function stubUploads(answers: UploadAnswer[]): { sent: { name: string; runId: string | null; strategy: string | null }[] } {
   const inner = globalThis.fetch;
   const queue = [...answers];
-  const sent: { name: string; runId: string | null }[] = [];
+  const sent: { name: string; runId: string | null; strategy: string | null }[] = [];
   globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
     const method = (init?.method ?? 'GET').toUpperCase();
     if (method !== 'POST' || !String(input).includes('/api/captures')) return inner(input, init);
     const form = init?.body instanceof FormData ? init.body : new FormData();
     const image = form.get('image');
     const runId = form.get('runId');
-    sent.push({ name: image instanceof File ? image.name : '', runId: typeof runId === 'string' ? runId : null });
+    const strategy = form.get('strategy');
+    sent.push({
+      name: image instanceof File ? image.name : '',
+      runId: typeof runId === 'string' ? runId : null,
+      strategy: typeof strategy === 'string' ? strategy : null,
+    });
     const answer = queue.shift();
     return inner(input, init).then(() => {
       if (answer === undefined) throw new Error('stubUploads: no answer left');

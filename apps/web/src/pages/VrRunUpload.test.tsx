@@ -53,7 +53,7 @@ const tabButton = (id: string) => elementByTestId(`vrTab-${id}`);
 describe('VrRunPage upload button', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
-  let sent: { name: string; runId: string | null }[];
+  let sent: { name: string; runId: string | null; strategy: string | null }[];
 
   async function mount(answers: UploadAnswer[], detail: unknown = VR_DETAIL) {
     detailBody = detail;
@@ -109,10 +109,10 @@ describe('VrRunPage upload button', () => {
     });
   }
 
-  it('the popup pins the upload to this run', async () => {
+  it('the run page upload still sends its runId and no strategy', async () => {
     await mount([VR_DUP]);
     await upload();
-    expect(sent[0]!.runId).toBe('5');
+    expect(sent).toEqual([{ name: 'vr-1.png', runId: '5', strategy: null }]);
   });
 
   it('closing after an upload reloads the run', async () => {

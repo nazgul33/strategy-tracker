@@ -175,16 +175,17 @@ describe('captureEventLines', () => {
     ]);
   });
 
-  test('no-run', () => {
-    expect(view(captureEventLines({ type: 'no-run', ticker: 'AAPL' }, t))).toEqual([
-      { tone: 'info', depth: 0, text: 'AAPL: no active run — open the run and upload from its page.', href: undefined },
+  test('no-run and ambiguous name the strategy', () => {
+    expect(view(captureEventLines({ type: 'no-run', ticker: 'TSLA', strategy: 'mr' }, t))).toEqual([
+      { tone: 'info', depth: 0, text: 'TSLA: no active MR run.', href: undefined },
     ]);
-  });
-
-  test('ambiguous', () => {
-    expect(view(captureEventLines({ type: 'ambiguous', ticker: 'AAPL' }, t))).toEqual([
-      { tone: 'info', depth: 0, text: 'AAPL: several active runs — open the run you mean and upload from its page.', href: undefined },
+    expect(view(captureEventLines({ type: 'no-run', ticker: 'TSLA', strategy: 'vr' }, t))[0]!.text).toBe('TSLA: no active VR run.');
+    expect(view(captureEventLines({ type: 'ambiguous', ticker: 'TQQQ', strategy: 'vr' }, t))).toEqual([
+      { tone: 'info', depth: 0, text: 'TQQQ: several active VR runs — open the run you mean and upload from its page.', href: undefined },
     ]);
+    expect(view(captureEventLines({ type: 'ambiguous', ticker: 'TQQQ', strategy: 'mr' }, t))[0]!.text).toBe(
+      'TQQQ: several active MR runs — open the run you mean and upload from its page.',
+    );
   });
 
   test('pin-nomatch', () => {
@@ -248,24 +249,26 @@ describe('uploadErrorLines', () => {
   test('uploadItemLines prefers the error, else flattens the events', () => {
     expect(uploadItemLines({ error: new ApiError(413, 'image-too-large') }, t).map((l) => l.text)).toEqual(['This image is larger than 8 MB.']);
     expect(
-      uploadItemLines({ events: [{ type: 'no-run', ticker: 'AAPL' }, { type: 'ambiguous', ticker: 'TSLA' }] }, t).map((l) => l.text),
-    ).toEqual(['AAPL: no active run — open the run and upload from its page.', 'TSLA: several active runs — open the run you mean and upload from its page.']);
+      uploadItemLines({ events: [{ type: 'no-run', ticker: 'AAPL', strategy: 'mr' }, { type: 'ambiguous', ticker: 'TSLA', strategy: 'vr' }] }, t).map((l) => l.text),
+    ).toEqual(['AAPL: no active MR run.', 'TSLA: several active VR runs — open the run you mean and upload from its page.']);
     expect(uploadItemLines({}, t)).toEqual([]);
   });
 });
 
 describe('wantsPending', () => {
   test('true for a pending row or an open booked correction, false otherwise', () => {
-    expect(wantsPending([{ events: [outcome({ pending: [row()] })] }])).toBe(true);
-    expect(wantsPending([{ events: [outcome({ conflicts: [booked({ id: 1, status: 'open' })] })] }])).toBe(true);
-    expect(wantsPending([{ events: [{ type: 'no-run', ticker: 'X' }] }, { events: [outcome({ pending: [row()] })] }])).toBe(true);
+    const mr = { strategy: 'mr' } as const;
+    const noRun = { type: 'no-run', ticker: 'X', strategy: 'mr' } as const;
+    expect(wantsPending([{ events: [outcome({ pending: [row()] })] }], mr)).toBe(true);
+    expect(wantsPending([{ events: [outcome({ conflicts: [booked({ id: 1, status: 'open' })] })] }], mr)).toBe(true);
+    expect(wantsPending([{ events: [noRun] }, { events: [outcome({ pending: [row()] })] }], mr)).toBe(true);
 
-    expect(wantsPending([{ events: [outcome('duplicate')] }])).toBe(false);
-    expect(wantsPending([{ events: [{ type: 'no-run', ticker: 'X' }] }])).toBe(false);
-    expect(wantsPending([{ events: [outcome({ conflicts: [booked({ id: 2, status: 'dismissed' }), booked({ id: null, status: 'fill-gone' })] })] }])).toBe(false);
-    expect(wantsPending([{ events: [outcome({ conflicts: [pendingConflict] })] }])).toBe(false);
-    expect(wantsPending([{ events: undefined }])).toBe(false);
-    expect(wantsPending([])).toBe(false);
+    expect(wantsPending([{ events: [outcome('duplicate')] }], mr)).toBe(false);
+    expect(wantsPending([{ events: [noRun] }], mr)).toBe(false);
+    expect(wantsPending([{ events: [outcome({ conflicts: [booked({ id: 2, status: 'dismissed' }), booked({ id: null, status: 'fill-gone' })] })] }], mr)).toBe(false);
+    expect(wantsPending([{ events: [outcome({ conflicts: [pendingConflict] })] }], mr)).toBe(false);
+    expect(wantsPending([{ events: undefined }], mr)).toBe(false);
+    expect(wantsPending([], mr)).toBe(false);
   });
 });
 

@@ -16,12 +16,18 @@ export type VrCaptureOutcomeDto = 'duplicate' | { waiting: number; dropped: numb
 export type VisionSourceDto = 'settings' | 'env';
 export interface VisionInUseDto { model: string; modelSource: VisionSourceDto; baseUrl: string; baseUrlSource: VisionSourceDto; keySource: VisionSourceDto | 'none' }
 
+/** The strategy a web upload is read for: mean reversion or Value Rebalancing. */
+export type CaptureStrategyDto = 'mr' | 'vr';
+
+/** What a web upload names: one run, or every active run of one strategy. Never both, never neither. */
+export type UploadTarget = { runId: number } | { strategy: CaptureStrategyDto };
+
 export type CaptureEventDto =
   | { type: 'bad-extract'; reason: 'http' | 'unparseable' | 'incompatible'; detail: string; vision: VisionInUseDto }
   | { type: 'bad-extract'; reason: 'empty'; detail: string }
   | { type: 'pin-nomatch'; runId: number; ticker: string }
   | { type: 'pin-skipped'; runId: number; tickers: string[] }
-  | { type: 'no-run'; ticker: string }
-  | { type: 'ambiguous'; ticker: string }
+  | { type: 'no-run'; ticker: string; strategy: CaptureStrategyDto }
+  | { type: 'ambiguous'; ticker: string; strategy: CaptureStrategyDto }
   | { type: 'outcome'; runId: number; ticker: string; outcome: CaptureOutcomeDto }
   | { type: 'vr-outcome'; runId: number; ticker: string; outcome: VrCaptureOutcomeDto };

@@ -2,7 +2,7 @@
 // arrive as decimal *strings* (jsonBig), cents/fees as numbers. Prices and
 // fees the client *sends* are USD strings ("12.34"), parsed via ./usd (which wraps @st/core).
 import { ApiError, call, type Http } from './api.call';
-import type { CaptureEventDto } from './api.captures.types';
+import type { CaptureEventDto, UploadTarget } from './api.captures.types';
 import type { NoticePageDto } from './api.notices';
 import { simConfigBody } from './api.sim';
 import type {
@@ -118,7 +118,7 @@ export interface Api {
   listSimRuns(): Promise<SimRunDto[]>;
   getSimRun(id: number): Promise<SimDetailDto>;
   /** Multipart upload of one screenshot; `runId` pins it to that run, otherwise it auto-routes by ticker. */
-  uploadCapture(file: File, runId?: number): Promise<CaptureEventDto[]>;
+  uploadCapture(file: File, target: UploadTarget): Promise<CaptureEventDto[]>;
 }
 
 export function createApi(http: Http, opts: { getToken: () => string | null } = { getToken }): Api {
@@ -225,10 +225,11 @@ export function createApi(http: Http, opts: { getToken: () => string | null } = 
     deleteSimRun: (id) => send<unknown>('DELETE', `/api/sim/${id}`).then(() => undefined),
     listSimRuns: () => get<SimRunDto[]>('/api/sim'),
     getSimRun: (id) => get<SimDetailDto>(`/api/sim/${id}`),
-    uploadCapture: (file, runId) => {
+    uploadCapture: (file, target) => {
       const form = new FormData();
       form.append('image', file);
-      if (runId !== undefined) form.append('runId', String(runId));
+      if ('runId' in target) form.append('runId', String(target.runId));
+      else form.append('strategy', target.strategy);
       return call<{ events?: unknown }>(http, '/api/captures', { method: 'POST', headers: headers(), body: form }).then((r) => {
         // A proxy or SPA fallback can answer 200 with something else; call() has the status no more.
         if (!Array.isArray(r.events)) throw new ApiError(200, 'http-200');

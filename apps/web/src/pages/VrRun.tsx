@@ -179,7 +179,7 @@ export function VrRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
 
       {uploadOpen && (
         <UploadDialog
-          runId={id}
+          target={{ runId: id }}
           onClose={({ uploaded, goToPending }: UploadCloseOutcome) => {
             setUploadOpen(false);
             if (uploaded) selectTab(goToPending ? 'pending' : tab);

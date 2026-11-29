@@ -254,7 +254,7 @@ export function RunDetailPage({
       )}
       {uploadOpen && (
         <UploadDialog
-          runId={run.id}
+          target={{ runId: run.id }}
           onClose={({ uploaded, goToPending }: UploadCloseOutcome) => {
             setUploadOpen(false);
             if (!uploaded) return;

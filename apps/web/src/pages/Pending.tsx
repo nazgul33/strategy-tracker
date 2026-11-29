@@ -26,6 +26,7 @@ export function PendingPage() {
       </Card>
       {uploadOpen && (
         <UploadDialog
+          target={{ strategy: 'mr' }}
           onClose={({ uploaded, goToPending }) => {
             setUploadOpen(false);
             // "Go to pending" lands on this same page, so it refreshes like a plain close.

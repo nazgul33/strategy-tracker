@@ -1,5 +1,5 @@
 import { ApiError, NetworkError } from './api';
-import type { CaptureConflictDto, CaptureEventDto, CaptureOutcomeDto, CapturePendingRowDto, VisionInUseDto } from './api';
+import type { CaptureConflictDto, CaptureEventDto, CaptureStrategyDto, CaptureOutcomeDto, CapturePendingRowDto, UploadTarget, VisionInUseDto } from './api';
 import { errorText, type Translate } from './errortext';
 
 export const VISION_TIMEOUT_DETAIL = 'vision timed out'; // mirrors apps/server/src/wire/capture-route.ts
@@ -13,6 +13,8 @@ type Outcome = Exclude<CaptureOutcomeDto, string>;
 
 const line = (tone: UploadLineTone, depth: 0 | 1 | 2, text: string, href?: string): UploadLine =>
   href === undefined ? { tone, depth, text } : { tone, depth, text, href };
+
+const strategyLabel = (strategy: CaptureStrategyDto, t: Translate) => t(strategy === 'mr' ? 'navMr' : 'navVr');
 
 const sideText = (side: 'buy' | 'sell', t: Translate) => t(side === 'buy' ? 'orderSideBuy' : 'orderSideSell');
 
@@ -107,9 +109,9 @@ export function captureEventLines(event: CaptureEventDto, t: Translate): UploadL
     case 'bad-extract':
       return badExtractLines(event, t);
     case 'no-run':
-      return [line('info', 0, t('upload.noRun', { ticker: event.ticker }))];
+      return [line('info', 0, t('upload.noRun', { ticker: event.ticker, strategy: strategyLabel(event.strategy, t) }))];
     case 'ambiguous':
-      return [line('info', 0, t('upload.ambiguous', { ticker: event.ticker }))];
+      return [line('info', 0, t('upload.ambiguous', { ticker: event.ticker, strategy: strategyLabel(event.strategy, t) }))];
     case 'pin-nomatch':
       return [line('info', 0, t('upload.pinNomatch', { ticker: event.ticker, id: event.runId }))];
     case 'pin-skipped':
@@ -130,14 +132,15 @@ export function uploadItemLines(item: Pick<UploadItem, 'events' | 'error'>, t: T
 
 /**
  * "Go to pending" is the primary action when Pending now holds something this upload put there.
- * Fills waiting on a VR run count only for the dialog pinned to that run (`runId`): the mean-reversion
- * Pending page does not list them.
+ * Fills waiting on a VR run count only for an upload to the VR strategy or to that run: the
+ * mean-reversion Pending page does not list them.
  */
-export function wantsPending(items: Pick<UploadItem, 'events'>[], runId?: number): boolean {
+export function wantsPending(items: Pick<UploadItem, 'events'>[], target: UploadTarget): boolean {
   return items.some((item) =>
     (item.events ?? []).some((e) => {
       if (e.type === 'vr-outcome') {
-        return runId !== undefined && e.runId === runId && typeof e.outcome !== 'string' && e.outcome.waiting > 0;
+        const forThisTarget = 'runId' in target ? e.runId === target.runId : target.strategy === 'vr';
+        return forThisTarget && typeof e.outcome !== 'string' && e.outcome.waiting > 0;
       }
       if (e.type !== 'outcome' || typeof e.outcome === 'string') return false;
       if ((e.outcome.pending ?? []).length > 0) return true;

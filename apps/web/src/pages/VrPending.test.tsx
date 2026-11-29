@@ -2,8 +2,11 @@
 // GlobalRegistrator.register(), otherwise onChange handlers silently never fire.
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { elementByTestId } from '../testing/dom';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import type { FetchCalls } from '../testing/fetchStub';
+import { imageFile, pickFiles, stubUploads } from '../testing/upload';
+import type { UploadAnswer } from '../testing/upload';
 import { VR_PENDING, VR_SUMMARY, VR_SUMMARY_FRESH } from '../testing/vr';
 
 GlobalRegistrator.register();
@@ -38,7 +41,7 @@ const SERVER_ERROR = 'The server had a problem (http-500). Try again; if it keep
 const run5 = { ...VR_SUMMARY, pendingCount: 2 };
 const run6 = { ...VR_SUMMARY_FRESH, pendingCount: 0 };
 
-const list = { url: '/api/vr/runs', status: 200, body: [run5, run6] as unknown, get json(): unknown { return this.body; } };
+const list = { url: '/api/vr/runs', status: 200, gets: 0, body: [run5, run6] as unknown, get json(): unknown { this.gets += 1; return this.body; } };
 const pending5 = { url: '/api/vr/runs/5/pending', gets: 0, body: VR_PENDING.slice(0, 2) as unknown, get json(): unknown { this.gets += 1; return this.body; } };
 const pending6 = { url: '/api/vr/runs/6/pending', gets: 0, body: [] as unknown, get json(): unknown { this.gets += 1; return this.body; } };
 const pending7 = { url: '/api/vr/runs/7/pending', gets: 0, body: [VR_PENDING[2]] as unknown, get json(): unknown { this.gets += 1; return this.body; } };
@@ -58,6 +61,7 @@ describe('VrPendingPage', () => {
 
   beforeEach(() => {
     list.status = 200;
+    list.gets = 0;
     list.body = [run5, run6];
     pending5.gets = 0;
     pending5.body = VR_PENDING.slice(0, 2);
@@ -136,6 +140,58 @@ describe('VrPendingPage', () => {
     await act(async () => (container.querySelector('[data-testid="vrPendingConfirm-31"]') as HTMLButtonElement).click());
     await flush();
     expect(sectionIds()).toEqual(['vrPendingRun-5', 'vrPendingRun-7']);
+  });
+
+  describe('upload button', () => {
+    const WAITING: UploadAnswer = {
+      json: { events: [{ type: 'vr-outcome', runId: 6, ticker: 'SOXL', outcome: { waiting: 2, dropped: 0, possibleDuplicates: 0 } }] },
+    };
+    const DUPLICATE: UploadAnswer = { json: { events: [{ type: 'vr-outcome', runId: 6, ticker: 'SOXL', outcome: 'duplicate' }] } };
+
+    const click = async (testId: string) => {
+      await act(async () => (elementByTestId(testId) as HTMLButtonElement).click());
+      await flush();
+    };
+    const upload = async () => {
+      await click('uploadScreenshot');
+      await pickFiles(act, [imageFile('vr-1.png')]);
+      await click('uploadSubmit');
+    };
+
+    beforeEach(() => {
+      list.body = [{ ...run5, pendingCount: 0 }, run6];
+      pending6.body = VR_PENDING.slice(0, 2);
+    });
+
+    it('the VR Pending upload sends strategy vr, and Go to pending shows the run that now has waiting fills', async () => {
+      const { sent } = stubUploads([WAITING]);
+      await render();
+      expect(elementByTestId('uploadScreenshot').textContent).toBe('Upload screenshot');
+      expect(sectionIds()).toEqual([]);
+
+      await upload();
+      expect(sent).toEqual([{ name: 'vr-1.png', runId: null, strategy: 'vr' }]);
+      expect(container.querySelector('[data-upload-result] a')?.getAttribute('href')).toBe('#/vr/6?tab=pending');
+
+      list.body = [{ ...run5, pendingCount: 0 }, { ...run6, pendingCount: 2 }];
+      await click('uploadGoToPending');
+      expect(sectionIds()).toEqual(['vrPendingRun-6']);
+      expect(document.querySelector('[data-testid="uploadSubmit"]')).toBeNull();
+    });
+
+    it('a plain close after an upload re-reads the run list; a close without one does not', async () => {
+      stubUploads([DUPLICATE]);
+      await render();
+      await click('uploadScreenshot');
+      const cancel = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Cancel')!;
+      await act(async () => cancel.click());
+      await flush();
+      expect(list.gets).toBe(1);
+
+      await upload();
+      await click('uploadClose');
+      expect(list.gets).toBe(2);
+    });
   });
 
   it('a failed list read shows the error with Retry', async () => {
