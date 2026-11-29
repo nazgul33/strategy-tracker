@@ -16,7 +16,10 @@ export interface SplitRecorderDeps {
     priceSplitRepo: PriceSplitRepo
   }
   today: () => ISODate
-  /** `replacedOwner`: the provider's record replaced a split the owner had entered by hand. */
+  /**
+   * Called for a record that changed something the owner holds: it came with a refresh of stored prices, or it replaced
+   * a split the owner had entered by hand (`replacedOwner`). A split recorded with nothing stored before it is not announced.
+   */
   onRecorded?: (split: NewPriceSplit, replacedOwner: boolean) => Promise<void>
 }
 
@@ -76,10 +79,12 @@ export function makeSplitRecorder(deps: SplitRecorderDeps): RecordSplits {
 
     for (const event of due) {
       const split: NewPriceSplit = { ticker, effectiveOn: event.date, numerator: event.numerator, denominator: event.denominator }
+      // The oldest stored day when a stored price is dated before the split; null when there is nothing to refresh.
+      const refreshFrom = oldest !== null && oldest < event.date ? oldest : null
       let outcome: Outcome
       try {
-        outcome = oldest !== null && oldest < event.date
-          ? await recordWithRefresh(split, oldest, lastFinished)
+        outcome = refreshFrom !== null
+          ? await recordWithRefresh(split, refreshFrom, lastFinished)
           : await repos.priceSplitRepo.record(split, [], null)
       } catch (e) {
         result.pending++
@@ -89,8 +94,10 @@ export function makeSplitRecorder(deps: SplitRecorderDeps): RecordSplits {
       // 'exists': another writer recorded the same split first, with its own refresh.
       if (outcome === 'exists') continue
       result.recorded++
+      const replacedOwner = outcome === 'replaced-owner'
+      if (refreshFrom === null && !replacedOwner) continue
       try {
-        await deps.onRecorded?.(split, outcome === 'replaced-owner')
+        await deps.onRecorded?.(split, replacedOwner)
       } catch (e) {
         console.error('split recorded, but what follows it failed:', ticker, event.date, String(e))
       }
