@@ -96,7 +96,7 @@ describe('App run route', () => {
   beforeEach(async () => {
     stubFetch();
     setToken('test-token');
-    window.location.hash = '#/runs/1';
+    window.location.hash = '#/mr/1';
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
@@ -126,7 +126,7 @@ describe('App run route', () => {
     expect(document.body.textContent).toContain('apply-exploded');
 
     await act(async () => {
-      window.location.hash = '#/runs/2';
+      window.location.hash = '#/mr/2';
       window.dispatchEvent(new window.Event('hashchange'));
     });
     await flush();
@@ -183,7 +183,7 @@ describe('App notice deep link', () => {
   });
 
   it('opens the run on the Notifications tab with the notice highlighted', async () => {
-    await open('#/runs/1?tab=notifications&notice=2');
+    await open('#/mr/1?tab=notifications&notice=2');
     expect(document.body.textContent).toContain('First run');
     expect(document.body.textContent).toContain('cancel the other leg');
     const found = marked();
@@ -192,8 +192,20 @@ describe('App notice deep link', () => {
     expect(buttonByText('Alerts').className).toContain('bg-primary');
   });
 
-  it('leaving the Notifications tab drops the highlight for good', async () => {
+  it('an old run address opens the run on its tab, shows the new address and adds no history entry', async () => {
+    const before = window.history.length;
     await open('#/runs/1?tab=notifications&notice=2');
+    expect(window.location.hash).toBe('#/mr/1?tab=notifications&notice=2');
+    expect(window.history.length).toBe(before + 1); // the one entry `open` itself made
+    expect(document.body.textContent).toContain('First run');
+    const found = marked();
+    expect(found).toHaveLength(1);
+    expect(found[0]).toContain('sold');
+    expect(buttonByText('Alerts').className).toContain('bg-primary');
+  });
+
+  it('leaving the Notifications tab drops the highlight for good', async () => {
+    await open('#/mr/1?tab=notifications&notice=2');
     expect(marked()).toHaveLength(1);
     await act(async () => {
       buttonByText('Orders').click();
@@ -208,9 +220,9 @@ describe('App notice deep link', () => {
   });
 
   it('a second deep link on the same run moves the highlight', async () => {
-    await open('#/runs/1?tab=notifications&notice=2');
+    await open('#/mr/1?tab=notifications&notice=2');
     await act(async () => {
-      window.location.hash = '#/runs/1?tab=notifications&notice=1';
+      window.location.hash = '#/mr/1?tab=notifications&notice=1';
       window.dispatchEvent(new window.Event('hashchange'));
     });
     await flush();
@@ -220,13 +232,13 @@ describe('App notice deep link', () => {
   });
 
   it('a notice id the run does not have opens the tab without a highlight', async () => {
-    await open('#/runs/1?tab=notifications&notice=99');
+    await open('#/mr/1?tab=notifications&notice=99');
     expect(document.body.textContent).toContain('sold');
     expect(marked()).toEqual([]);
   });
 
   it('an unknown tab opens on Orders as before', async () => {
-    await open('#/runs/1?tab=bogus&notice=2');
+    await open('#/mr/1?tab=bogus&notice=2');
     expect(document.body.textContent).toContain('First run');
     expect(document.body.textContent).not.toContain('cancel the other leg');
   });

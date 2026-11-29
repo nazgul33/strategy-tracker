@@ -139,7 +139,7 @@ describe('SimPage drafts', () => {
   it('links each draft to its detail page and shows a discard button only on drafts', async () => {
     await renderList();
     const link = document.querySelector('[data-testid="simDrafts"] a') as HTMLAnchorElement;
-    expect(link.getAttribute('href')).toBe('#/sim/7');
+    expect(link.getAttribute('href')).toBe('#/mr/sim/7');
     expect(document.querySelector('[data-testid="simDiscardRow-7"]')).not.toBeNull();
     expect(document.querySelector('[data-testid="simDiscardRow-6"]')).toBeNull();
   });

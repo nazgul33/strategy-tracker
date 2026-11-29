@@ -72,7 +72,7 @@ describe('App IB routes', () => {
     expect(nav('#/ib').textContent).toBe('IB');
     expect(nav('#/ib').classList.contains('bg-muted')).toBe(true);
     expect(nav('#/vr').classList.contains('bg-muted')).toBe(false);
-    expect(nav('#/runs').classList.contains('bg-muted')).toBe(false);
+    expect(nav('#/mr').classList.contains('bg-muted')).toBe(false);
   });
 
   it('puts the IB nav item right after VR', async () => {

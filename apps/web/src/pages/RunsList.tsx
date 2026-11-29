@@ -219,7 +219,7 @@ export function RunsListPage() {
                   </Td>
                   <Td className="tabular-nums text-muted-foreground">{r.id}</Td>
                   <Td>
-                    <a href={`#/runs/${r.id}`} className="font-medium text-primary hover:underline">
+                    <a href={`#/mr/${r.id}`} className="font-medium text-primary hover:underline">
                       {r.name}
                     </a>
                     <div className="font-mono text-[11px] text-muted-foreground">{r.ticker}</div>

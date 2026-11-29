@@ -51,7 +51,7 @@ describe('SimConfigPanel cost note', () => {
   };
 
   beforeEach(() => {
-    window.location.hash = '#/sim/3';
+    window.location.hash = '#/mr/sim/3';
     installFetchStub([]);
     container = document.createElement('div');
     document.body.appendChild(container);

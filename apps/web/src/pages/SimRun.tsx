@@ -18,7 +18,7 @@ export function SimRunPage({ id }: { id: number }) {
     <div>
       <SectionTitle>{t('simDetailTitle', { id })}</SectionTitle>
       <p className="mb-4 text-sm">
-        <a href="#/sim" className="text-accent hover:underline">{t('simBack')}</a>
+        <a href="#/mr/sim" className="text-accent hover:underline">{t('simBack')}</a>
       </p>
       {loading && !data ? (
         <Spinner />

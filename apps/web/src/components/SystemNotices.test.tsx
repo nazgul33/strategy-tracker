@@ -106,8 +106,8 @@ describe('SystemNotices', () => {
 
   it("a run row links to the run's Notifications tab with the notice id", async () => {
     await render();
-    expect(container.querySelector('a[href="#/runs/3?tab=notifications&notice=12"]')!.textContent).toBe('Growth  NVDA');
-    expect(container.querySelector('a[href^="#/runs/8"]')).toBeNull();
+    expect(container.querySelector('a[href="#/mr/3?tab=notifications&notice=12"]')!.textContent).toBe('Growth  NVDA');
+    expect(container.querySelector('a[href^="#/mr/8"]')).toBeNull();
   });
 
   it('a VR run row links to the VR run page; MR rows keep their tab link; a gone VR run expands in place', async () => {
@@ -121,8 +121,8 @@ describe('SystemNotices', () => {
     };
     await render();
     expect(container.querySelector('a[href="#/vr/5"]')!.textContent).toBe('TQQQ lump sum');
-    expect(container.querySelector('a[href^="#/runs/5"]')).toBeNull();
-    expect(container.querySelector('a[href="#/runs/3?tab=notifications&notice=19"]')).not.toBeNull();
+    expect(container.querySelector('a[href^="#/mr/5"]')).toBeNull();
+    expect(container.querySelector('a[href="#/mr/3?tab=notifications&notice=19"]')).not.toBeNull();
     expect(container.querySelector('tbody tr:nth-child(3) button')!.textContent).toBe('gone VR run');
     expect(cells(2)).toEqual(['#5 TQQQ', '#3 NVDA', '#6']);
   });
@@ -139,9 +139,9 @@ describe('SystemNotices', () => {
     };
     await render();
     expect(container.querySelector('a[href="#/ib/7"]')!.textContent).toBe('SOXL orders');
-    expect(container.querySelector('a[href^="#/runs/7"]')).toBeNull();
+    expect(container.querySelector('a[href^="#/mr/7"]')).toBeNull();
     expect(container.querySelector('a[href="#/vr/5"]')).not.toBeNull();
-    expect(container.querySelector('a[href="#/runs/3?tab=notifications&notice=22"]')).not.toBeNull();
+    expect(container.querySelector('a[href="#/mr/3?tab=notifications&notice=22"]')).not.toBeNull();
     expect(container.querySelector('tbody tr:nth-child(4) button')!.textContent).toBe('gone IB run');
     expect(cells(2)).toEqual(['#7 SOXL', '#5 TQQQ', '#3 NVDA', '#9']);
   });
@@ -160,7 +160,7 @@ describe('SystemNotices', () => {
     expect(cells(2)[2]).toBe('#8');
     // the neighbours are untouched: the global row stays collapsed, the live run keeps its link
     expect(container.querySelector('tbody tr:nth-child(2) button')!.getAttribute('aria-expanded')).toBe('false');
-    expect(container.querySelector('a[href="#/runs/3?tab=notifications&notice=12"]')).not.toBeNull();
+    expect(container.querySelector('a[href="#/mr/3?tab=notifications&notice=12"]')).not.toBeNull();
     await click(button());
     expect(cell()).not.toContain('second line');
   });
@@ -239,7 +239,7 @@ describe('SystemNotices', () => {
 
   it('Show older on an expired session clears the token and goes to the login page', async () => {
     setToken('stale-token');
-    window.location.hash = '#/runs';
+    window.location.hash = '#/mr';
     try {
       await render();
       older.status = 401;

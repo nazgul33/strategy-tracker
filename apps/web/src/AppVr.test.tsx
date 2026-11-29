@@ -82,7 +82,7 @@ describe('App VR routes', () => {
     const nav = (href: string) => document.querySelector(`nav a[href="${href}"]`)!;
     expect(nav('#/vr').textContent).toBe('VR');
     expect(nav('#/vr').classList.contains('bg-muted')).toBe(true);
-    expect(nav('#/runs').classList.contains('bg-muted')).toBe(false);
+    expect(nav('#/mr').classList.contains('bg-muted')).toBe(false);
   });
 
   it('navigating from #/vr/1 to #/vr/2 remounts the page', async () => {
@@ -135,7 +135,7 @@ describe('App VR routes', () => {
     expect(first.getAttribute('href')).toBe('#/dashboard');
     expect(first.textContent).toBe('Dashboard');
     expect(first.classList.contains('bg-muted')).toBe(true);
-    expect(nav('#/runs').classList.contains('bg-muted')).toBe(false);
+    expect(nav('#/mr').classList.contains('bg-muted')).toBe(false);
   };
 
   it('the empty hash opens the Dashboard with its menu item first and active', async () => {
@@ -148,16 +148,16 @@ describe('App VR routes', () => {
     expectDashboardLanding();
   });
 
-  it('#/runs still opens the mean reversion runs list', async () => {
-    await open('#/runs');
+  it('#/mr opens the mean reversion runs list', async () => {
+    await open('#/mr');
     expect(document.querySelector('[data-testid="dashboard-page"]')).toBeNull();
     expect(document.querySelector('h1')?.textContent).toBe('Runs');
-    expect(nav('#/runs').classList.contains('bg-muted')).toBe(true);
-    expect(document.querySelectorAll('nav a')[1]!.getAttribute('href')).toBe('#/runs');
+    expect(nav('#/mr').classList.contains('bg-muted')).toBe(true);
+    expect(document.querySelectorAll('nav a')[1]!.getAttribute('href')).toBe('#/mr');
   });
 
   it('the app name in the header links to the Dashboard', async () => {
-    await open('#/runs');
+    await open('#/mr');
     const brand = [...document.querySelectorAll('header a')].find((a) => !a.closest('nav'))!;
     expect(brand.getAttribute('href')).toBe('#/dashboard');
     expect(brand.textContent).toBe('Strategy Tracker');

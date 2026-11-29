@@ -1,6 +1,7 @@
-// Tiny hash router: #/dashboard (also the empty hash), #/runs, #/runs/:id, #/vr, #/vr/:id[?tab=pending], #/ib, #/ib/:id, #/pending, #/vision-review, #/sim, #/sim/:id,
-// #/settings, #/login. Auth = a token in sessionStorage; without one every
-// page (except login) redirects to #/login.
+// Tiny hash router, strategy first: #/dashboard (also the empty hash), #/mr, #/mr/:id, #/mr/pending, #/mr/vision-review, #/mr/sim, #/mr/sim/:id,
+// #/vr, #/vr/:id[?tab=pending], #/vr/pending, #/ib, #/ib/:id, #/settings, #/login. The old flat
+// addresses (#/runs, #/pending, ...) are rewritten to #/mr/... (see routes.ts). Auth = a token in
+// sessionStorage; without one every page (except login) redirects to #/login.
 import { useEffect } from 'react';
 
 import { useT } from './i18n';
@@ -60,6 +61,7 @@ function pageFor(route: Route) {
       return { node: <SimRunPage id={route.id} />, nav: 'sim' as const };
     case 'settings':
       return { node: <SettingsPage />, nav: 'settings' as const };
+    // vrPending and unavailable get their own pages in later tasks.
     default:
       return { node: <NotFound />, nav: 'dashboard' as const };
   }
