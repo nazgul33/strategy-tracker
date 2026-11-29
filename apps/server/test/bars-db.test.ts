@@ -30,7 +30,7 @@ describeIf('cached bar reader on the real repos', () => {
 
     const first = await read(ticker, '2026-01-05', '2026-01-09')
     expect(first.map((b) => b.date)).toEqual(week)
-    expect(ranges).toEqual([['2026-01-05', '2026-01-08'], ['2026-01-09', '2026-01-09']])
+    expect(ranges).toEqual([['2026-01-09', '2026-01-09'], ['2026-01-05', '2026-01-08']])
 
     ranges.length = 0
     const second = await read(ticker.toLowerCase(), '2026-01-05', '2026-01-08')

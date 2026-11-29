@@ -63,7 +63,8 @@ describe('makeCachedBarReader and reported splits', () => {
     up.state.splits = [split]
     const r = withRecorder()
     expect((await r.read('AAPL', '2026-01-05', '2026-01-09')).map((b) => b.date)).toContain('2026-01-09')
-    expect(r.seen).toEqual([{ ticker: 'AAPL', splits: [split], stored: 4 }]) // the gap answer ends before the split
+    expect(r.seen).toEqual([{ ticker: 'AAPL', splits: [split], stored: 0 }]) // the tail is asked for before the gap is stored
+    expect(f.priceHistory.length).toBe(4)
     r.pending = 1
     await expect(r.read('AAPL', '2026-01-05', '2026-01-09')).rejects.toMatchObject({ kind: 'http' })
   })
@@ -123,6 +124,40 @@ describe('makeCachedBarReader and reported splits', () => {
     expect(r.refreshes).toEqual([['AAPL', '2025-11-28', '2026-05-29']])
     expect(f.priceSplits).toEqual([])
     expect(f.priceHistory.map((x) => x.tradeDate)).toEqual(['2025-11-28'])
+    expect(f.coverage).toEqual([])
+  })
+
+  test('a first read on the split day records today\'s split without a refresh or an announcement', async () => {
+    today = '2026-01-09'
+    up.state.splits = [{ date: '2026-01-09', numerator: 2, denominator: 1 }]
+    const r = withRealRecorder()
+    const bars = await r.read('AAPL', '2026-01-05', '2026-01-09')
+    expect(bars.map((b) => b.date)).toEqual(['2026-01-05', '2026-01-06', '2026-01-07', '2026-01-08', '2026-01-09'])
+    expect(up.state.ranges).toEqual([['2026-01-09', '2026-01-09'], ['2026-01-05', '2026-01-08']]) // the tail, then the gap
+    expect(f.priceSplits).toMatchObject([{ ticker: 'AAPL', effectiveOn: '2026-01-09', numerator: 2, denominator: 1, source: 'provider' }])
+    expect(r.refreshes).toEqual([])
+    expect(r.told).toEqual([])
+    expect(f.priceHistory.map((x) => x.tradeDate).sort()).toEqual(['2026-01-05', '2026-01-06', '2026-01-07', '2026-01-08'])
+    expect(await f.repos.barCoverageRepo.list('AAPL')).toEqual([{ fromDate: '2026-01-05', toDate: '2026-01-08' }])
+  })
+
+  test('a failed refresh for a split the tail reports leaves nothing of this read stored', async () => {
+    today = '2026-01-09'
+    await f.repos.priceHistoryRepo.upsertMany([{ ticker: 'AAPL', tradeDate: '2025-12-31', close: 1n }])
+    up.state.splits = [{ date: '2026-01-09', numerator: 2, denominator: 1 }]
+    const r = withRealRecorder()
+    r.failRefresh = true
+    const error = spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const err = await r.read('AAPL', '2026-01-05', '2026-01-09').catch((e) => e)
+      expect(err).toBeInstanceOf(MarketDataError)
+      expect(err.kind).toBe('http')
+      expect(error).toHaveBeenCalledTimes(1) // the recorder's line for the split it could not record
+    } finally { error.mockRestore() }
+    expect(r.refreshes).toEqual([['AAPL', '2025-12-31', '2026-01-08']])
+    expect(up.state.ranges).toEqual([['2026-01-09', '2026-01-09']]) // no gap was asked for
+    expect(f.priceSplits).toEqual([])
+    expect(f.priceHistory.map((x) => x.tradeDate)).toEqual(['2025-12-31'])
     expect(f.coverage).toEqual([])
   })
 

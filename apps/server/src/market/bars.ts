@@ -110,12 +110,28 @@ export function makeCachedBarReader(deps: {
     // with no data anywhere stays visibly broken instead of silently returning [].
     // Gaps go upstream one calendar year at a time, so one no-data answer covers at
     // most a year, and each such empty cover is logged because it can hide real bars.
-    // The pieces are asked for newest first. An answer reports only the splits dated
-    // inside it, so an older piece stored first would put prices before a split the
-    // newer piece has yet to report: the recorder would then refresh what this very
-    // read stored, or, failing, leave those prices stored with no record of the split.
+    //
+    // The read goes newest first: the uncached tail, then the gap pieces from the
+    // newest back. An answer reports only the splits dated inside it, so an older
+    // piece stored first would put prices before a split a newer answer has yet to
+    // report: the recorder would then refresh what this very read stored, or,
+    // failing, leave those prices stored with no record of the split.
     let noData: MarketDataError | null = null
     const emptyGaps: Range[] = []
+
+    const tailFrom = from > addDays(horizon, 1) ? from : addDays(horizon, 1)
+    let tail: OHLCBar[] = []
+    if (tailFrom <= to && firstOpen(tailFrom, to) !== null) {
+      try {
+        tail = inRange(await upstream(ticker, tailFrom, to), tailFrom, to)
+      } catch (e) {
+        // No data for an unfinished or not-yet-open session is normal (pre-open,
+        // holiday); only a transport/provider failure is a real error here. No data
+        // anywhere in the range is judged once, below.
+        if (!(e instanceof MarketDataError && e.kind === 'no-data')) throw e
+        noData = e
+      }
+    }
 
     if (from <= horizon) {
       const covered = await repos.barCoverageRepo.list(ticker)
@@ -147,20 +163,6 @@ export function makeCachedBarReader(deps: {
           date: r.tradeDate, open: r.open, high: r.high, low: r.low, close: r.close,
         }))
       : []
-
-    const tailFrom = from > addDays(horizon, 1) ? from : addDays(horizon, 1)
-    let tail: OHLCBar[] = []
-    if (tailFrom <= to && firstOpen(tailFrom, to) !== null) {
-      try {
-        tail = inRange(await upstream(ticker, tailFrom, to), tailFrom, to)
-      } catch (e) {
-        // No data for an unfinished or not-yet-open session is normal (pre-open,
-        // holiday); only a transport/provider failure is a real error here. No data
-        // anywhere in the range is judged once, below.
-        if (!(e instanceof MarketDataError && e.kind === 'no-data')) throw e
-        noData = e
-      }
-    }
 
     const out = [...cached, ...tail].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
     if (noData !== null && out.length === 0) throw noData

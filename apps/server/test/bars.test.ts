@@ -95,7 +95,7 @@ describe('makeCachedBarReader', () => {
     today = '2026-01-09'
     const first = await read('AAPL', '2026-01-05', '2026-01-09')
     expect(first.map((b) => b.date)).toContain('2026-01-09')
-    expect(up.state.ranges).toEqual([['2026-01-05', '2026-01-08'], ['2026-01-09', '2026-01-09']])
+    expect(up.state.ranges).toEqual([['2026-01-09', '2026-01-09'], ['2026-01-05', '2026-01-08']]) // the tail is asked for first
     up.state.reset()
     const second = await read('AAPL', '2026-01-05', '2026-01-09')
     expect(up.state.ranges).toEqual([['2026-01-09', '2026-01-09']])
