@@ -110,12 +110,17 @@ export function makeCachedBarReader(deps: {
     // with no data anywhere stays visibly broken instead of silently returning [].
     // Gaps go upstream one calendar year at a time, so one no-data answer covers at
     // most a year, and each such empty cover is logged because it can hide real bars.
+    // The pieces are asked for newest first. An answer reports only the splits dated
+    // inside it, so an older piece stored first would put prices before a split the
+    // newer piece has yet to report: the recorder would then refresh what this very
+    // read stored, or, failing, leave those prices stored with no record of the split.
     let noData: MarketDataError | null = null
     const emptyGaps: Range[] = []
 
     if (from <= horizon) {
       const covered = await repos.barCoverageRepo.list(ticker)
-      for (const [gFrom, gTo] of uncovered(from, horizon, covered).flatMap(([a, b]) => splitByYear(a, b))) {
+      const pieces = uncovered(from, horizon, covered).flatMap(([a, b]) => splitByYear(a, b)).reverse()
+      for (const [gFrom, gTo] of pieces) {
         // Weekend/holiday edges never hold data: ask only for the trading span,
         // and skip the call entirely (upstream throws 'no-data') when there is none.
         const first = firstOpen(gFrom, gTo)

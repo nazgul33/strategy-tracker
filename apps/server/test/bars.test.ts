@@ -203,15 +203,15 @@ describe('makeCachedBarReader', () => {
 
   test('an upstream error keeps the coverage already committed', async () => {
     await read('AAPL', '2026-02-02', '2026-02-27')
-    up.state.failFrom = '2026-02-28'
+    up.state.failBefore = '2026-02-01' // the newer gap is asked for first and kept; the older one fails
     await expect(read('AAPL', '2026-01-05', '2026-03-31')).rejects.toBeInstanceOf(MarketDataError)
-    expect(await f.repos.barCoverageRepo.list('AAPL')).toEqual([{ fromDate: '2026-01-05', toDate: '2026-02-27' }])
-    expect(f.priceHistory.some((r) => r.tradeDate === '2026-01-05')).toBe(true)
+    expect(await f.repos.barCoverageRepo.list('AAPL')).toEqual([{ fromDate: '2026-02-02', toDate: '2026-03-31' }])
+    expect(f.priceHistory.some((r) => r.tradeDate === '2026-03-31')).toBe(true)
     // the next attempt resumes: only the failed gap is asked again
-    up.state.failFrom = null
+    up.state.failBefore = null
     up.state.reset()
     await read('AAPL', '2026-01-05', '2026-03-31')
-    expect(up.state.ranges).toEqual([['2026-03-02', '2026-03-31']])
+    expect(up.state.ranges).toEqual([['2026-01-05', '2026-01-30']])
   })
 
   test('a range with no data anywhere propagates, is not marked covered, and keeps failing', async () => {

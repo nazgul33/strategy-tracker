@@ -14,7 +14,8 @@ export function mkBar(date: string): OHLCBar {
 }
 
 // Counting fake provider: returns a bar for every NYSE trading day in range, except `missing`, and the `splits` dated in range.
-// Throws MarketDataError('no-data') on an empty answer, like the real fetchDailyBarsAndSplits.
+// Throws MarketDataError('no-data') on an empty answer, like the real fetchDailyBarsAndSplits. A request starting on or
+// after `failFrom`, or before `failBefore`, fails with MarketDataError('http').
 export function makeUpstream() {
   const state = {
     ranges: [] as [string, string][],
@@ -22,6 +23,7 @@ export function makeUpstream() {
     missing: new Set<string>(),
     splits: [] as SplitEvent[],
     failFrom: null as string | null,
+    failBefore: null as string | null,
     shuffle: false,
     get calls() { return state.ranges.length },
     reset() { state.ranges = []; state.tickers = [] },
@@ -30,6 +32,7 @@ export function makeUpstream() {
     state.ranges.push([from, to])
     state.tickers.push(ticker)
     if (state.failFrom !== null && from >= state.failFrom) throw new MarketDataError('http')
+    if (state.failBefore !== null && from < state.failBefore) throw new MarketDataError('http')
     const out: OHLCBar[] = []
     for (let d = from; d <= to; d = day(d)) if (isTradingDay(d) && !state.missing.has(d)) out.push(mkBar(d))
     if (state.shuffle) out.reverse().push(...out.slice(0, 2))

@@ -17,20 +17,20 @@ describe('makeCachedBarReader gap chunking', () => {
     read = makeCachedBarReader({ upstream: up, repos: f.repos, today: () => today })
   })
 
-  test('a multi-year gap goes upstream one calendar year at a time', async () => {
+  test('a multi-year gap goes upstream one calendar year at a time, newest first', async () => {
     await read('AAPL', '2024-06-03', '2026-03-31')
-    expect(up.state.ranges).toEqual([['2024-06-03', '2024-12-31'], ['2025-01-02', '2025-12-31'], ['2026-01-02', '2026-03-31']])
+    expect(up.state.ranges).toEqual([['2026-01-02', '2026-03-31'], ['2025-01-02', '2025-12-31'], ['2024-06-03', '2024-12-31']])
     expect(await f.repos.barCoverageRepo.list('AAPL')).toEqual([{ fromDate: '2024-06-03', toDate: '2026-03-31' }])
   })
 
-  test('a failing year keeps the years before it, and the retry asks only for the rest', async () => {
-    up.state.failFrom = '2025-01-01'
+  test('a failing year keeps the newer years stored before it, and the retry asks only for the rest', async () => {
+    up.state.failBefore = '2025-01-01'
     await expect(read('AAPL', '2024-06-03', '2026-03-31')).rejects.toMatchObject({ kind: 'http' })
-    expect(await f.repos.barCoverageRepo.list('AAPL')).toEqual([{ fromDate: '2024-06-03', toDate: '2024-12-31' }])
-    up.state.failFrom = null
+    expect(await f.repos.barCoverageRepo.list('AAPL')).toEqual([{ fromDate: '2025-01-01', toDate: '2026-03-31' }])
+    up.state.failBefore = null
     up.state.reset()
     await read('AAPL', '2024-06-03', '2026-03-31')
-    expect(up.state.ranges).toEqual([['2025-01-02', '2025-12-31'], ['2026-01-02', '2026-03-31']])
+    expect(up.state.ranges).toEqual([['2024-06-03', '2024-12-31']])
   })
 
   test('a gap covered as empty after no-data is logged with the ticker and the range', async () => {
@@ -56,7 +56,7 @@ describe('makeCachedBarReader gap chunking', () => {
       const bars = await read('AAPL', '2024-06-03', '2026-03-31')
       expect(bars.length).toBeGreaterThan(0)
       expect(bars.every((b) => b.date >= '2025-01-01')).toBe(true)
-      expect(up.state.ranges).toEqual([['2024-06-03', '2024-12-31'], ['2025-01-02', '2025-12-31'], ['2026-01-02', '2026-03-31']])
+      expect(up.state.ranges).toEqual([['2026-01-02', '2026-03-31'], ['2025-01-02', '2025-12-31'], ['2024-06-03', '2024-12-31']])
       expect(await f.repos.barCoverageRepo.list('AAPL')).toEqual([{ fromDate: '2024-06-03', toDate: '2026-03-31' }])
       expect(warn).toHaveBeenCalledTimes(1)
       expect(String(warn.mock.calls[0]!.join(' '))).toContain('2024-06-03..2024-12-31')
