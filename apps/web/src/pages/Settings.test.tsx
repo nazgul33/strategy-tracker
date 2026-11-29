@@ -87,6 +87,16 @@ describe('SettingsPage vision time limit', () => {
     expect(container.textContent).toContain('Settings saved.');
   });
 
+  it('leaves validation to the app: the form is noValidate and an out-of-range value is sent as typed', async () => {
+    await render();
+    expect(container.querySelector('form')!.noValidate).toBe(true);
+    await act(async () => setInputValue(inputByTestId('visionTimeoutSec'), '3'));
+    await save();
+    expect(stub).toHaveLength(1);
+    expect(stub[0]).toMatchObject({ method: 'PUT', url: '/api/settings' });
+    expect((stub[0]!.body as Record<string, unknown>).visionTimeoutSec).toBe(3);
+  });
+
   it('a refused value shows the range message and keeps what was typed', async () => {
     put.status = 400;
     put.json = { error: 'invalid visionTimeoutSec' };

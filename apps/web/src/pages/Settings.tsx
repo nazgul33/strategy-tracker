@@ -55,7 +55,7 @@ export function SettingsPage() {
   return (
     <div>
       <SectionTitle>{t('settingsTitle')}</SectionTitle>
-      <form onSubmit={onSubmit} className="max-w-lg space-y-4">
+      <form onSubmit={onSubmit} noValidate className="max-w-lg space-y-4">
         <Field label={t('settingsVisionBaseUrl')}>
           <Input value={visionBaseUrl} onChange={(e) => setVisionBaseUrl(e.target.value)} placeholder="http://host:8000" />
         </Field>
