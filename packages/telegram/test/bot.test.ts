@@ -38,6 +38,7 @@ function harness(
     },
     onStatus() {},
     onOrders() {},
+    blocked: () => false,
   })
   bot.botInfo = BOT_INFO
   bot.api.config.use(async (_prev, method, payload) => {
@@ -113,6 +114,7 @@ describe('bot callback_query handler', () => {
       onChoice() {},
       onStatus() {},
       onOrders() {},
+      blocked: () => false,
     })
     bot.botInfo = BOT_INFO
     const update = (id: number, data: string) => ({
@@ -235,6 +237,7 @@ describe('bot strategy question buttons', () => {
       onChoice() {},
       onStatus() {},
       onOrders() {},
+      blocked: () => false,
     })
     bot.botInfo = BOT_INFO
     bot.api.config.use(async (_prev, method) => {

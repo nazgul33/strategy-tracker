@@ -63,6 +63,7 @@ export const CATALOG: Record<string, MsgEntry> = {
   'capture-choice-cancel': { en: 'Cancel', ko: '취소' },
   'capture-choice-cancelled': { en: 'Screenshot discarded.', ko: '스크린샷을 버렸습니다.' },
   'capture-queued': { en: 'Screenshot queued. It will be asked about after the one before it.', ko: '스크린샷을 대기열에 넣었습니다. 앞선 스크린샷의 질문이 끝나면 이어서 묻겠습니다.' },
+  'capture-choice-first': { en: 'Choose a strategy for the screenshot first.', ko: '먼저 스크린샷의 전략을 선택하세요.' },
   'capture-choice-expired': {
     en: 'This question has expired (questions are kept for 24 hours). Send the screenshot again.',
     ko: '이 질문은 만료되었습니다 (질문은 24시간 동안 보관됩니다). 스크린샷을 다시 보내세요.',

@@ -60,6 +60,7 @@ async function main(): Promise<void> {
       onChoice: handlers.onChoice,
       onStatus: handlers.onStatus,
       onOrders: handlers.onOrders,
+      blocked: handlers.blocked,
     })
     // resolves once polling stops (bot.stop() / shutdown)
     void bot.start().catch((e) => console.error('[bot] polling ended:', e))

@@ -4,9 +4,9 @@ import { t } from '@st/telegram/i18n';
 import type { Lang } from '@st/telegram/i18n';
 
 import { CHOICE_TTL_MS } from '../domain/capture-choice';
-import type { CaptureChoiceRepo, ChoiceAnswer } from '../domain/capture-choice';
+import type { CaptureChoiceRepo, ChoiceAnswer, ChoiceFront } from '../domain/capture-choice';
 import { parseId } from '../http/params';
-import type { CaptureEvent, CaptureStrategy, RouteCapture } from './capture-route';
+import type { CaptureEvent, CaptureStrategy, RouteCapture, RouteCaptureRequest } from './capture-route';
 
 export interface QueueDeps {
   repos: { captureChoiceRepo: CaptureChoiceRepo };
@@ -23,7 +23,14 @@ const ANSWERS: Record<string, ChoiceAnswer> = { m: 'mr', v: 'vr', x: 'cancel' };
 // A driver error can echo the SQL parameters, which here means the screenshot: log a short cut, never the object.
 const brief = (e: unknown): string => String(e).slice(0, 300);
 
-export function makeQueueHandlers(deps: QueueDeps): { onPhoto: BotDeps['onPhoto']; onChoice(chatId: string, cbData: string): Promise<void> } {
+type Target = { strategy: CaptureStrategy } | { pinnedRunId: number };
+type Advanced = { front: ChoiceFront | null; asked: boolean };
+
+export function makeQueueHandlers(deps: QueueDeps): {
+  onPhoto: BotDeps['onPhoto'];
+  onChoice(chatId: string, cbData: string): Promise<void>;
+  blocked(chatId: string): Promise<boolean>;
+} {
   const { lang } = deps;
   const repo = deps.repos.captureChoiceRepo;
   const cutoff = () => new Date(deps.now().getTime() - CHOICE_TTL_MS);
@@ -56,74 +63,130 @@ export function makeQueueHandlers(deps: QueueDeps): { onPhoto: BotDeps['onPhoto'
     return run;
   }
 
-  // Asks about the chat's oldest waiting screenshot unless a question is already open.
-  // Returns the id of that oldest row, or null when there is none or it could not be read.
-  // A question that cannot be sent stays un-asked and is tried again on the next photo or press.
-  function advance(chatId: string): Promise<number | null> {
+  // Routes a waiting screenshot, for a strategy the owner chose or for the run its caption named. Taking in and
+  // replying fail separately and each failure is reported, never thrown. A failed take-in asks for the screenshot
+  // again; a failed reply must not, because the rows exist and sending again would only answer "duplicate".
+  async function carryOut(chatId: string, id: number, target: Target, image: { base64: string; mime: string }, receivedOn: string): Promise<void> {
+    const label = 'strategy' in target ? t(target.strategy === 'mr' ? 'capture-choice-mr' : 'capture-choice-vr', lang) : `#${target.pinnedRunId}`;
+    const request: RouteCaptureRequest = 'strategy' in target
+      ? { image, pinnedRunId: null, strategy: target.strategy, receivedOn }
+      : { image, pinnedRunId: target.pinnedRunId, receivedOn };
+    let replyFailed = false;
+    try {
+      await deps.route(request, async (event) => {
+        try {
+          await deps.reply(chatId, event);
+        } catch (e) {
+          replyFailed = true;
+          console.error('[capture] replying to the strategy answer failed:', { id, ...target }, brief(e));
+        }
+      });
+    } catch (e) {
+      console.error('[capture] answering the strategy question failed:', { id, ...target }, brief(e));
+      await safeSend(chatId, t('capture-choice-failed', lang, { strategy: label }));
+      return;
+    }
+    if (replyFailed) await safeSend(chatId, t('capture-choice-reply-failed', lang, { strategy: label }));
+  }
+
+  // A pinned row at the front is taken in without a question. Only the one that moves the row from open takes it in.
+  async function takeInPinned(chatId: string, front: ChoiceFront & { pinnedRunId: number }): Promise<void> {
+    const choice = await repo.get(front.id);
+    if (!choice || !(await repo.answer(front.id, 'pinned'))) return;
+    await carryOut(chatId, front.id, { pinnedRunId: front.pinnedRunId }, choice.image, choice.receivedOn);
+  }
+
+  const questionExtra = (front: ChoiceFront): Record<string, unknown> => {
+    const labels = { mr: t('capture-choice-mr', lang), vr: t('capture-choice-vr', lang), cancel: t('capture-choice-cancel', lang) };
+    const extra: Record<string, unknown> = { reply_markup: buildChoiceKeyboard(String(front.id), labels) };
+    if (front.messageId !== null) extra.reply_parameters = { message_id: front.messageId, allow_sending_without_reply: true };
+    return extra;
+  };
+
+  // Takes in the pinned screenshots at the front of the chat's queue, then asks about the oldest waiting
+  // un-pinned one unless a question is already open. Returns that oldest row (null when there is none or it could
+  // not be read) and whether the question was sent just now.
+  // A question that cannot be sent stays un-asked and is tried again on the next photo or message.
+  function advance(chatId: string): Promise<Advanced> {
     return serial(chatId, async () => {
-      let frontId: number | null = null;
+      let front: ChoiceFront | null = null;
       try {
-        const front = await repo.front(chatId, cutoff());
-        if (!front) return null;
-        frontId = front.id;
-        if (front.askedAt) return frontId;
-        const labels = { mr: t('capture-choice-mr', lang), vr: t('capture-choice-vr', lang), cancel: t('capture-choice-cancel', lang) };
-        const extra: Record<string, unknown> = { reply_markup: buildChoiceKeyboard(String(front.id), labels) };
-        if (front.messageId !== null) extra.reply_parameters = { message_id: front.messageId, allow_sending_without_reply: true };
-        await deps.send(chatId, t('capture-choice-question', lang), extra);
-        await repo.markAsked(front.id);
-        return frontId;
+        for (;;) {
+          front = await repo.front(chatId, cutoff());
+          if (front?.pinnedRunId == null) break;
+          await takeInPinned(chatId, { ...front, pinnedRunId: front.pinnedRunId });
+        }
+      } catch (e) {
+        console.error('[capture] reading the screenshot queue failed:', brief(e));
+        return { front, asked: false };
+      }
+      if (!front || front.askedAt) return { front, asked: false };
+      try {
+        await deps.send(chatId, t('capture-choice-question', lang), questionExtra(front));
       } catch (e) {
         console.error('[capture] asking the strategy question failed:', brief(e));
-        return frontId;
+        return { front, asked: false };
       }
+      try {
+        await repo.markAsked(front.id);
+      } catch (e) {
+        console.error('[capture] marking the strategy question as asked failed:', brief(e));
+      }
+      return { front, asked: true };
     });
   }
 
-  const onPhoto: BotDeps['onPhoto'] = async (chatId, image, caption, messageId) => {
-    // the run id must be the caption's FIRST token: `7`, `#7` or `/capture 7`.
-    // anything else (e.g. a "NVDA 12/25" note) is an un-pinned photo.
+  // True when the chat has a screenshot parked: the owner has been told to choose first (by the question itself
+  // when it had to be sent just now). Never throws: a failure here must not stop the bot answering.
+  async function blocked(chatId: string): Promise<boolean> {
+    try {
+      await sweep();
+      const { front, asked } = await advance(chatId);
+      if (!front) return false;
+      if (!asked) await deps.send(chatId, t('capture-choice-first', lang), questionExtra(front));
+      return true;
+    } catch (e) {
+      console.error('[capture] blocking check failed:', brief(e));
+      return false;
+    }
+  }
+
+  // The run id must be the caption's FIRST token: `7`, `#7` or `/capture 7`.
+  // Anything else (e.g. a "NVDA 12/25" note) is an un-pinned photo.
+  const pinnedRunOf = (caption?: string): number | null => {
     const m = /^(?:\/capture\s+)?#?(\d+)(?:\s|$)/.exec(caption?.trim() ?? '');
-    if (m) {
-      await deps.route({ image, pinnedRunId: Number(m[1]) }, (event) => deps.reply(chatId, event));
+    return m ? Number(m[1]) : null;
+  };
+
+  // A failed read counts as nothing parked: a pinned photo then goes in at once, as it did before the queue.
+  async function hasParked(chatId: string): Promise<boolean> {
+    try {
+      return (await repo.front(chatId, cutoff())) !== null;
+    } catch (e) {
+      console.error('[capture] reading the screenshot queue failed:', brief(e));
+      return false;
+    }
+  }
+
+  const onPhoto: BotDeps['onPhoto'] = async (chatId, image, caption, messageId) => {
+    const pinnedRunId = pinnedRunOf(caption);
+    await sweep();
+    if (pinnedRunId !== null && !(await hasParked(chatId))) {
+      await deps.route({ image, pinnedRunId }, (event) => deps.reply(chatId, event));
       return;
     }
-    await sweep();
     let id: number;
     try {
-      id = await repo.park({ chatId, messageId: messageId ?? null, pinnedRunId: null, image, receivedOn: deps.today() });
+      id = await repo.park({ chatId, messageId: messageId ?? null, pinnedRunId, image, receivedOn: deps.today() });
     } catch (e) {
       console.error('[capture] parking the screenshot failed:', brief(e));
       await safeSend(chatId, t('capture-choice-park-failed', lang));
       return;
     }
     // "Queued" is only true when an older row is still ahead of this photo.
-    const frontId = await advance(chatId);
-    if (frontId !== null && frontId !== id) await safeSend(chatId, t('capture-queued', lang));
+    const { front } = await advance(chatId);
+    if (front !== null && front.id !== id) await safeSend(chatId, t('capture-queued', lang));
   };
-
-  // Routes the screenshot for one strategy. Taking in and replying fail separately and each failure is reported,
-  // never thrown. A failed take-in asks for the screenshot again; a failed reply must not, because the rows exist
-  // and sending again would only answer "duplicate".
-  async function carryOut(chatId: string, id: number, strategy: CaptureStrategy, image: { base64: string; mime: string }, receivedOn: string): Promise<void> {
-    const label = t(strategy === 'mr' ? 'capture-choice-mr' : 'capture-choice-vr', lang);
-    let replyFailed = false;
-    try {
-      await deps.route({ image, pinnedRunId: null, strategy, receivedOn }, async (event) => {
-        try {
-          await deps.reply(chatId, event);
-        } catch (e) {
-          replyFailed = true;
-          console.error('[capture] replying to the strategy answer failed:', { id, strategy }, brief(e));
-        }
-      });
-    } catch (e) {
-      console.error('[capture] answering the strategy question failed:', { id, strategy }, brief(e));
-      await safeSend(chatId, t('capture-choice-failed', lang, { strategy: label }));
-      return;
-    }
-    if (replyFailed) await safeSend(chatId, t('capture-choice-reply-failed', lang, { strategy: label }));
-  }
 
   async function onChoice(chatId: string, cbData: string): Promise<void> {
     const m = /^cs:(\d+):([mvxb])$/.exec(cbData);
@@ -155,10 +218,10 @@ export function makeQueueHandlers(deps: QueueDeps): { onPhoto: BotDeps['onPhoto'
     } else if (letter === 'x') {
       await safeSend(chatId, t('capture-choice-cancelled', lang));
     } else {
-      await carryOut(chatId, id, letter === 'm' ? 'mr' : 'vr', choice.image, choice.receivedOn);
+      await carryOut(chatId, id, { strategy: letter === 'm' ? 'mr' : 'vr' }, choice.image, choice.receivedOn);
     }
     await advance(chatId);
   }
 
-  return { onPhoto, onChoice };
+  return { onPhoto, onChoice, blocked };
 }

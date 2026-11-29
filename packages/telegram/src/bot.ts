@@ -12,6 +12,8 @@ export interface BotDeps {
   onChoice(chatId: string, cbData: string): Promise<void> | void
   onStatus(chatId: string): Promise<void> | void
   onOrders(chatId: string): Promise<void> | void
+  /** True when the chat has a parked screenshot: the handler has already replied and the update must have no other effect. */
+  blocked(chatId: string): Promise<boolean> | boolean
 }
 
 export function createBot(deps: BotDeps): Bot {
@@ -25,22 +27,22 @@ export function createBot(deps: BotDeps): Bot {
 
   bot.command('start', async (ctx) => {
     const chatId = String(ctx.chat?.id ?? '')
-    if (!gate(chatId)) return
+    if (!gate(chatId) || (await deps.blocked(chatId))) return
     await ctx.reply(t('start', lang))
   })
   bot.command('status', async (ctx) => {
     const chatId = String(ctx.chat?.id ?? '')
-    if (!gate(chatId)) return
+    if (!gate(chatId) || (await deps.blocked(chatId))) return
     await deps.onStatus(chatId)
   })
   bot.command('orders', async (ctx) => {
     const chatId = String(ctx.chat?.id ?? '')
-    if (!gate(chatId)) return
+    if (!gate(chatId) || (await deps.blocked(chatId))) return
     await deps.onOrders(chatId)
   })
   bot.command('help', async (ctx) => {
     const chatId = String(ctx.chat?.id ?? '')
-    if (!gate(chatId)) return
+    if (!gate(chatId) || (await deps.blocked(chatId))) return
     await ctx.reply(t('help', lang))
   })
 
@@ -70,7 +72,14 @@ export function createBot(deps: BotDeps): Bot {
       console.error('[bot] answerCallbackQuery failed:', String(e))
     }
     if (data.startsWith('cs:')) await deps.onChoice(chatId, data)
-    else await deps.onConfirm(chatId, data, data.startsWith('yes:'))
+    else if (!(await deps.blocked(chatId))) await deps.onConfirm(chatId, data, data.startsWith('yes:'))
+  })
+
+  // Registered last: it sees only what the handlers above did not take (plain text, unknown commands, stickers, files).
+  bot.on('message', async (ctx) => {
+    const chatId = String(ctx.chat?.id ?? '')
+    if (!gate(chatId)) return
+    await deps.blocked(chatId)
   })
 
   // grammY's default rethrows a handler error out of long polling and ends it for good
