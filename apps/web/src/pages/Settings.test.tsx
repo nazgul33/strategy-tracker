@@ -33,21 +33,36 @@ async function flush() {
   }
 }
 
-describe('SettingsPage vision time limit', () => {
+function selectByTestId(id: string): HTMLSelectElement {
+  const el = elementByTestId(id);
+  if (!(el instanceof HTMLSelectElement)) throw new Error(`[${id}] is not a select`);
+  return el;
+}
+
+function setSelectValue(el: HTMLSelectElement, value: string) {
+  el.value = value;
+  el.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
+describe('SettingsPage', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
   let stub: FetchCalls;
   let put: Route;
+  let getRoute: Route;
+  const loaded = {
+    visionBaseUrl: 'http://env-host/v1',
+    visionModel: 'env-model',
+    digestLang: 'en',
+    visionTimeoutSec: 60,
+    hasVisionApiKey: false,
+    defaultCostPpm: 700,
+  };
 
   beforeEach(() => {
     put = { method: 'PUT', url: '/api/settings', json: { ok: true } };
-    stub = installFetchStub([
-      put,
-      {
-        url: '/api/settings',
-        json: { visionBaseUrl: 'http://v', visionModel: 'm', digestLang: 'en', visionTimeoutSec: 60, hasVisionApiKey: false, defaultCostPpm: 700 },
-      },
-    ]);
+    getRoute = { url: '/api/settings', json: loaded };
+    stub = installFetchStub([put, getRoute]);
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
@@ -83,8 +98,68 @@ describe('SettingsPage vision time limit', () => {
     await save();
     expect(stub).toHaveLength(1);
     expect(stub[0]).toMatchObject({ method: 'PUT', url: '/api/settings' });
-    expect((stub[0]!.body as Record<string, unknown>).visionTimeoutSec).toBe(90);
+    expect(stub[0]!.body).toEqual({ visionTimeoutSec: 90 });
     expect(container.textContent).toContain('Settings saved.');
+  });
+
+  it('changing only the time limit sends only the time limit', async () => {
+    await render();
+    await act(async () => setInputValue(inputByTestId('visionTimeoutSec'), '90'));
+    await save();
+    expect(stub).toHaveLength(1);
+    expect(stub[0]!.body).toEqual({ visionTimeoutSec: 90 });
+  });
+
+  it('changing only the model sends only the model', async () => {
+    await render();
+    await act(async () => setInputValue(inputByTestId('visionModel'), 'other-model'));
+    await save();
+    expect(stub).toHaveLength(1);
+    expect(stub[0]!.body).toEqual({ visionModel: 'other-model' });
+  });
+
+  it('changing only the digest language sends only the language', async () => {
+    await render();
+    await act(async () => setSelectValue(selectByTestId('digestLang'), 'ko'));
+    await save();
+    expect(stub).toHaveLength(1);
+    expect(stub[0]!.body).toEqual({ digestLang: 'ko' });
+  });
+
+  it('typing only a key sends only the key', async () => {
+    await render();
+    await act(async () => setInputValue(inputByTestId('visionApiKey'), 'k-123'));
+    await save();
+    expect(stub).toHaveLength(1);
+    expect(stub[0]!.body).toEqual({ visionApiKey: 'k-123' });
+  });
+
+  it('saving with nothing changed sends no request and still says saved', async () => {
+    await render();
+    await save();
+    expect(stub).toHaveLength(0);
+    expect(container.textContent).toContain('Settings saved.');
+  });
+
+  it('a field changed and then put back is not sent', async () => {
+    await render();
+    await act(async () => setInputValue(inputByTestId('visionModel'), 'x'));
+    await act(async () => setInputValue(inputByTestId('visionModel'), 'env-model'));
+    await act(async () => setInputValue(inputByTestId('visionTimeoutSec'), '90'));
+    await save();
+    expect(stub).toHaveLength(1);
+    expect(stub[0]!.body).toEqual({ visionTimeoutSec: 90 });
+  });
+
+  it('after a save the new values are the baseline', async () => {
+    await render();
+    await act(async () => setInputValue(inputByTestId('visionTimeoutSec'), '90'));
+    getRoute.json = { ...loaded, visionTimeoutSec: 90 };
+    await save();
+    expect(stub).toHaveLength(1);
+    expect(inputByTestId('visionTimeoutSec').value).toBe('90');
+    await save();
+    expect(stub).toHaveLength(1);
   });
 
   it('leaves validation to the app: the form is noValidate and an out-of-range value is sent as typed', async () => {
@@ -94,7 +169,7 @@ describe('SettingsPage vision time limit', () => {
     await save();
     expect(stub).toHaveLength(1);
     expect(stub[0]).toMatchObject({ method: 'PUT', url: '/api/settings' });
-    expect((stub[0]!.body as Record<string, unknown>).visionTimeoutSec).toBe(3);
+    expect(stub[0]!.body).toEqual({ visionTimeoutSec: 3 });
   });
 
   it('a refused value shows the range message and keeps what was typed', async () => {

@@ -28,20 +28,26 @@ export function SettingsPage() {
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
+    if (!data) return;
     setBusy(true);
     setNotice(null);
     setSaveError(null);
     try {
-      await api.saveSettings({
-        visionBaseUrl,
-        visionModel,
-        visionTimeoutSec: Number(visionTimeoutSec),
-        digestLang,
+      const changes = {
+        ...(visionBaseUrl !== data.visionBaseUrl ? { visionBaseUrl } : {}),
+        ...(visionModel !== data.visionModel ? { visionModel } : {}),
+        ...(visionTimeoutSec !== String(data.visionTimeoutSec)
+          ? { visionTimeoutSec: Number(visionTimeoutSec) }
+          : {}),
+        ...(digestLang !== data.digestLang ? { digestLang } : {}),
         ...(visionApiKey ? { visionApiKey } : {}),
-      });
+      };
+      if (Object.keys(changes).length > 0) {
+        await api.saveSettings(changes);
+        setVisionApiKey('');
+        reload();
+      }
       setNotice(t('settingsSaved'));
-      setVisionApiKey('');
-      reload();
     } catch (err) {
       setSaveError(errorText(err, t, 'settingsErr'));
     } finally {
@@ -57,13 +63,13 @@ export function SettingsPage() {
       <SectionTitle>{t('settingsTitle')}</SectionTitle>
       <form onSubmit={onSubmit} noValidate className="max-w-lg space-y-4">
         <Field label={t('settingsVisionBaseUrl')}>
-          <Input value={visionBaseUrl} onChange={(e) => setVisionBaseUrl(e.target.value)} placeholder="http://host:8000" />
+          <Input data-testid="visionBaseUrl" value={visionBaseUrl} onChange={(e) => setVisionBaseUrl(e.target.value)} placeholder="http://host:8000" />
         </Field>
         <Field label={t('settingsVisionModel')}>
-          <Input value={visionModel} onChange={(e) => setVisionModel(e.target.value)} placeholder="Qwen3.8-Flash-Next UD-Q3_K_XL(rtx4090)" />
+          <Input data-testid="visionModel" value={visionModel} onChange={(e) => setVisionModel(e.target.value)} placeholder="Qwen3.8-Flash-Next UD-Q3_K_XL(rtx4090)" />
         </Field>
         <Field label={t('settingsVisionApiKey')}>
-          <Input type="password" value={visionApiKey} onChange={(e) => setVisionApiKey(e.target.value)} placeholder={data?.hasVisionApiKey ? t('settingsVisionApiKeySet') : ''} autoComplete="off" />
+          <Input type="password" data-testid="visionApiKey" value={visionApiKey} onChange={(e) => setVisionApiKey(e.target.value)} placeholder={data?.hasVisionApiKey ? t('settingsVisionApiKeySet') : ''} autoComplete="off" />
         </Field>
         <Field label={t('settingsVisionTimeout')} hint={t('settingsVisionTimeoutHint')}>
           <Input
@@ -77,7 +83,7 @@ export function SettingsPage() {
           />
         </Field>
         <Field label={t('settingsDigestLang')}>
-          <Select value={digestLang} onChange={(e) => setDigestLang(e.target.value)}>
+          <Select data-testid="digestLang" value={digestLang} onChange={(e) => setDigestLang(e.target.value)}>
             <option value="en">{t('langEn')}</option>
             <option value="ko">{t('langKo')}</option>
           </Select>
