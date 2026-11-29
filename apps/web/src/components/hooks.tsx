@@ -5,8 +5,8 @@ import { ApiError, getToken, setToken } from '../api';
 import { loadDefaultCostText, peekDefaultCostText } from '../defaultcost';
 import { errorText } from '../errortext';
 import { useT } from '../i18n';
-import { parseHash, redirectFor } from '../routes';
-import type { Route } from '../routes';
+import { parseHash } from '../routes';
+import type { PageRoute, Route } from '../routes';
 
 export interface AsyncData<T> {
   data: T | undefined;
@@ -103,22 +103,27 @@ export function useDefaultCostText(): [text: string, setText: (v: string) => voi
 export type { Route } from '../routes';
 export { parseHash } from '../routes';
 
-/** Rewrites an old address in the address bar without adding a history entry. */
+const DASHBOARD_HASH = '#/dashboard';
+const DASHBOARD: PageRoute = { page: 'dashboard' };
+
+/** An address that is not a page is replaced by the Dashboard's, adding no history entry. */
 function settle(hash: string): string {
-  const to = redirectFor(hash);
-  if (to === null) return hash;
-  window.history.replaceState(null, '', to);
-  return to;
+  if (parseHash(hash).page !== 'notFound') return hash;
+  window.history.replaceState(null, '', DASHBOARD_HASH);
+  return DASHBOARD_HASH;
 }
 
-export function useHashRoute(): Route {
+export function useHashRoute(): PageRoute {
   const [hash, setHash] = useState(() => settle(window.location.hash));
   useEffect(() => {
     const onChange = () => setHash(settle(window.location.hash));
     window.addEventListener('hashchange', onChange);
     return () => window.removeEventListener('hashchange', onChange);
   }, []);
-  return useMemo(() => parseHash(hash), [hash]);
+  return useMemo(() => {
+    const route = parseHash(hash);
+    return route.page === 'notFound' ? DASHBOARD : route;
+  }, [hash]);
 }
 
 /** hash of the page we should send the user to when their token dies */

@@ -44,6 +44,13 @@ function runDto(id: number, name: string) {
   };
 }
 
+const EMPTY_GROUP = { totalCents: 0, incomplete: false, olderClose: false, runs: [] };
+const EMPTY_DASH = {
+  today: '2026-11-29',
+  closeDate: null,
+  groups: [{ strategy: 'mean-reversion', ...EMPTY_GROUP }, { strategy: 'value-rebalancing', ...EMPTY_GROUP }],
+};
+
 const CORRECTION: CorrectionDto = {
   id: 1,
   runId: 1,
@@ -66,6 +73,7 @@ function stubFetch() {
   installFetchStub([
     { method: 'POST', url: '/api/corrections/1/apply', status: 500, json: { error: 'apply-exploded' } },
     { url: '/api/corrections', json: [CORRECTION] },
+    { url: '/api/dashboard', json: EMPTY_DASH },
     // Sub-resources before the bare run routes: matching is by substring.
     { url: '/price-history', json: { start: '2026-11-04', bars: [] } },
     { url: '/orders', json: [] },
@@ -138,7 +146,7 @@ describe('App run route', () => {
     expect(document.body.textContent).not.toContain('Corrections');
   });
 
-  it('an old address typed while the app is open is rewritten, opens its page and adds no history entry', async () => {
+  it('an address that is not a page, followed while the app is open, opens the Dashboard without a new history entry', async () => {
     expect(document.body.textContent).toContain('First run');
     await act(async () => {
       window.location.hash = '#/runs/2';
@@ -149,9 +157,9 @@ describe('App run route', () => {
     });
     await flush();
 
-    expect(window.location.hash).toBe('#/mr/2');
+    expect(window.location.hash).toBe('#/dashboard');
     expect(window.history.length).toBe(entries);
-    expect(document.body.textContent).toContain('Second run');
+    expect(document.querySelector('[data-testid="dashboard-page"]')).not.toBeNull();
     expect(document.body.textContent).not.toContain('First run');
   });
 });
@@ -182,6 +190,7 @@ describe('App notice deep link', () => {
     container = undefined;
     installScrollShim();
     installFetchStub([
+      { url: '/api/dashboard', json: EMPTY_DASH },
       { url: '/price-history', json: { start: '2026-11-04', bars: [] } },
       { url: '/orders', json: [] },
       { url: '/fills', json: [] },
@@ -209,16 +218,34 @@ describe('App notice deep link', () => {
     expect(buttonByText('Alerts').className).toContain('bg-primary');
   });
 
-  it('an old run address opens the run on its tab, shows the new address and adds no history entry', async () => {
-    const before = window.history.length;
-    await open('#/runs/1?tab=notifications&notice=2');
-    expect(window.location.hash).toBe('#/mr/1?tab=notifications&notice=2');
-    expect(window.history.length).toBe(before + 1); // the one entry `open` itself made
-    expect(document.body.textContent).toContain('First run');
-    const found = marked();
-    expect(found).toHaveLength(1);
-    expect(found[0]).toContain('sold');
-    expect(buttonByText('Alerts').className).toContain('bg-primary');
+  it.each(['#/runs/1?tab=notifications&notice=2', '#/pending', '#/sim/7', '#/nope', '#/mr/abc', '#/vr/pending/x'])(
+    '%s opens the Dashboard, shows #/dashboard and adds no history entry',
+    async (hash) => {
+      const before = window.history.length;
+      await open(hash);
+      expect(window.location.hash).toBe('#/dashboard');
+      expect(window.history.length).toBe(before + 1); // the one entry `open` itself made
+      expect(document.querySelector('[data-testid="dashboard-page"]')).not.toBeNull();
+      expect(document.body.textContent).not.toContain('First run');
+    },
+  );
+
+  it('signed out, an old address goes to the sign-in page', async () => {
+    window.location.hash = '#/runs/1';
+    setToken(null);
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    const mounted = createRoot(container);
+    root = mounted;
+    await act(async () => mounted.render(d(App)));
+    await flush();
+    // happy-dom fires hashchange from a timer, so the page behind the new hash needs a tick
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(window.location.hash).toBe('#/login');
+    expect(document.querySelector('input[type="password"]')).not.toBeNull();
+    expect(document.querySelector('[data-testid="dashboard-page"]')).toBeNull();
   });
 
   it('leaving the Notifications tab drops the highlight for good', async () => {

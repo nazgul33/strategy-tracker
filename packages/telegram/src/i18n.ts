@@ -91,6 +91,10 @@ export const CATALOG: Record<string, MsgEntry> = {
     en: 'Could not download this screenshot from Telegram. Send it again.',
     ko: '텔레그램에서 이 스크린샷을 내려받지 못했습니다. 스크린샷을 다시 보내세요.',
   },
+  'photo-as-file': {
+    en: 'Send the screenshot as a photo, not as a file.',
+    ko: '스크린샷은 파일이 아니라 사진으로 보내세요.',
+  },
   'capture-choice-read-failed': {
     en: 'Could not read the question. Press the button again, or send the screenshot again.',
     ko: '질문을 읽지 못했습니다. 버튼을 다시 누르거나 스크린샷을 다시 보내세요.',

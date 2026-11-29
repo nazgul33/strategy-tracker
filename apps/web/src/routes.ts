@@ -1,5 +1,5 @@
-// Hash addresses, strategy first: #/mr..., #/vr..., #/ib.... The flat addresses of the first
-// release (#/runs, #/pending, ...) belonged to mean reversion; `redirectFor` maps them over.
+// Hash addresses, strategy first: #/mr..., #/vr..., #/ib.... Anything that is not a page parses
+// to `notFound`; `useHashRoute` sends that to the Dashboard.
 export type Route =
   | { page: 'dashboard' }
   | { page: 'runs' }
@@ -18,6 +18,9 @@ export type Route =
   | { page: 'login' }
   | { page: 'notFound'; hash: string };
 
+/** A route that is a page: what `useHashRoute` hands to the app. */
+export type PageRoute = Exclude<Route, { page: 'notFound' }>;
+
 type Unavailable = Extract<Route, { page: 'unavailable' }>;
 
 const SECTIONS = new Map<string, Unavailable['section']>([
@@ -25,8 +28,6 @@ const SECTIONS = new Map<string, Unavailable['section']>([
   ['vision-review', 'visionReview'],
   ['sim', 'sim'],
 ]);
-
-const OLD_PREFIXES = ['runs', 'pending', 'vision-review', 'sim'] as const;
 
 function splitHash(hash: string): { path: string; query: string } {
   const raw = hash.replace(/^#/, '');
@@ -93,14 +94,4 @@ export function parseHash(hash: string): Route {
     default:
       return { page: 'notFound', hash };
   }
-}
-
-/** The new address for an old one, query kept; null when the hash is not an old address. */
-export function redirectFor(hash: string): string | null {
-  const { path, query } = splitHash(hash);
-  const parts = path.split('/').filter((p) => p.length > 0);
-  const first = parts[0];
-  if (!OLD_PREFIXES.some((p) => p === first)) return null;
-  const target = first === 'runs' ? parts.slice(1) : parts;
-  return `#/${['mr', ...target].join('/')}${query}`;
 }

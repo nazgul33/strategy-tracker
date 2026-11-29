@@ -161,7 +161,7 @@ describe('App menu', () => {
     }
   });
 
-  it('Settings and Page not found have no second row', async () => {
+  it('Settings and an address that is not a page (the Dashboard) have no second row', async () => {
     await open('#/settings');
     expect(current(TOP)).toEqual(['Settings']);
     expect(document.querySelector(SUB)).toBeNull();
@@ -169,6 +169,8 @@ describe('App menu', () => {
     container?.remove();
 
     await open('#/nonsense');
+    expect(window.location.hash).toBe('#/dashboard');
+    expect(document.querySelector('[data-testid="dashboard-page"]')).not.toBeNull();
     expect(document.querySelector(SUB)).toBeNull();
     expect(current(TOP)).toEqual(['Dashboard']);
   });
@@ -176,7 +178,6 @@ describe('App menu', () => {
   it('#/vr/pending opens the VR pending page with VR and Pending highlighted', async () => {
     await open('#/vr/pending');
     expect(document.querySelector('h1')?.textContent).toBe('Pending');
-    expect(document.body.textContent).not.toContain('Page not found');
     expect(current(TOP)).toEqual(['VR']);
     expect(current(SUB)).toEqual(['Pending']);
   });

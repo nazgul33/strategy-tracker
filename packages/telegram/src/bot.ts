@@ -75,6 +75,17 @@ export function createBot(deps: BotDeps): Bot {
     await deps.onPhoto(chatId, { base64, mime }, ctx.message?.caption, ctx.message?.message_id)
   })
 
+  bot.on('message:document', async (ctx) => {
+    const chatId = String(ctx.chat?.id ?? '')
+    if (!gate(chatId) || (await deps.blocked(chatId))) return
+    if (!(ctx.message?.document?.mime_type ?? '').startsWith('image/')) return
+    try {
+      await ctx.reply(t('photo-as-file', lang))
+    } catch (e) {
+      console.error('[bot] photo-as-file reply failed:', String(e))
+    }
+  })
+
   bot.on('callback_query:data', async (ctx) => {
     const chatId = String(ctx.chat?.id ?? '')
     if (!gate(chatId)) return
@@ -88,7 +99,7 @@ export function createBot(deps: BotDeps): Bot {
     else if (!(await deps.blocked(chatId))) await deps.onConfirm(chatId, data, data.startsWith('yes:'))
   })
 
-  // Registered last: it sees only what the handlers above did not take (plain text, unknown commands, stickers, files).
+  // Registered last: it sees only what the handlers above did not take (plain text, unknown commands, stickers).
   bot.on('message', async (ctx) => {
     const chatId = String(ctx.chat?.id ?? '')
     if (!gate(chatId)) return

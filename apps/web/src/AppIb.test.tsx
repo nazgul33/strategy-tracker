@@ -34,6 +34,13 @@ async function flush() {
   }
 }
 
+const EMPTY_GROUP = { totalCents: 0, incomplete: false, olderClose: false, runs: [] };
+const EMPTY_DASH = {
+  today: '2026-11-29',
+  closeDate: null,
+  groups: [{ strategy: 'mean-reversion', ...EMPTY_GROUP }, { strategy: 'value-rebalancing', ...EMPTY_GROUP }],
+};
+
 describe('App IB routes', () => {
   let container: HTMLDivElement | undefined;
   let root: ReturnType<typeof createRoot> | undefined;
@@ -52,7 +59,7 @@ describe('App IB routes', () => {
   beforeEach(() => {
     root = undefined;
     container = undefined;
-    installFetchStub(IB_APP_ROUTES);
+    installFetchStub([{ url: '/api/dashboard', json: EMPTY_DASH }, ...IB_APP_ROUTES]);
   });
 
   afterEach(() => {
@@ -102,10 +109,14 @@ describe('App IB routes', () => {
     expect(second.getAttribute('data-run-id')).toBe('2');
   });
 
-  it('a malformed IB route falls back to the not-found page', async () => {
+  it('a malformed IB route opens the Dashboard with its top item highlighted and no second row', async () => {
     await open('#/ib/abc');
+    expect(window.location.hash).toBe('#/dashboard');
     expect(document.querySelector('[data-testid="ib-run-page"]')).toBeNull();
     expect(document.body.textContent).not.toContain('SOXL infinite');
-    expect(document.querySelector('main a[href="#/dashboard"]')?.textContent).toBe('Dashboard');
+    expect(document.querySelector('[data-testid="dashboard-page"]')).not.toBeNull();
+    expect(nav('#/dashboard').classList.contains('bg-muted')).toBe(true);
+    expect(nav('#/ib').classList.contains('bg-muted')).toBe(false);
+    expect(document.querySelector('[data-testid="subnav"]')).toBeNull();
   });
 });

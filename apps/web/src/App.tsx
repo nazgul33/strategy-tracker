@@ -1,13 +1,13 @@
 // Tiny hash router, strategy first: #/dashboard (also the empty hash), #/mr, #/mr/:id, #/mr/pending, #/mr/vision-review, #/mr/sim, #/mr/sim/:id,
-// #/vr, #/vr/:id[?tab=pending], #/vr/pending, #/ib, #/ib/:id, #/settings, #/login. The old flat
-// addresses (#/runs, #/pending, ...) are rewritten to #/mr/... (see routes.ts). Auth = a token in
-// sessionStorage; without one every page (except login) redirects to #/login.
+// #/vr, #/vr/:id[?tab=pending], #/vr/pending, #/ib, #/ib/:id, #/settings, #/login. An address that
+// is not a page, the old flat ones (#/runs, ...) included, is replaced by #/dashboard (see
+// useHashRoute). Auth = a token in sessionStorage; without one every page (except login) redirects
+// to #/login.
 import { useEffect } from 'react';
 import type { ComponentProps, ReactNode } from 'react';
 
-import { useT } from './i18n';
 import { useHashRoute, requireAuth } from './components/hooks';
-import type { Route } from './components/hooks';
+import type { PageRoute } from './routes';
 import { Layout } from './components/Layout';
 import type { NavSection } from './components/Layout';
 import { LoginPage } from './pages/Login';
@@ -32,7 +32,7 @@ interface Placed {
   section?: NavSection;
 }
 
-function pageFor(route: Route): Placed {
+function pageFor(route: Exclude<PageRoute, { page: 'login' }>): Placed {
   switch (route.page) {
     case 'dashboard':
       return { node: <DashboardPage />, nav: 'dashboard' };
@@ -81,21 +81,7 @@ function pageFor(route: Route): Placed {
       return { node: <SettingsPage />, nav: 'settings' };
     case 'vrPending':
       return { node: <VrPendingPage />, nav: 'vr', section: 'pending' };
-    default:
-      return { node: <NotFound />, nav: 'dashboard' };
   }
-}
-
-function NotFound() {
-  const t = useT();
-  return (
-    <div className="py-10 text-center text-sm text-muted-foreground">
-      {t('routeNotFound')}
-      <a href="#/dashboard" className="ml-2 text-primary underline">
-        {t('navDashboard')}
-      </a>
-    </div>
-  );
 }
 
 export function App() {

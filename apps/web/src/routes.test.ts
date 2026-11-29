@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 
-import { parseHash, redirectFor } from './routes';
+import { parseHash } from './routes';
 
 describe('parseHash', () => {
   it('parses the dashboard and the landing hashes', () => {
@@ -85,21 +85,5 @@ describe('parseHash', () => {
 
   it('old first segments are not pages any more', () => {
     for (const h of ['#/runs', '#/runs/4', '#/pending', '#/vision-review', '#/sim', '#/sim/7']) expect(parseHash(h).page).toBe('notFound');
-  });
-});
-
-describe('redirectFor', () => {
-  it('rewrites an old address to its strategy-first one, query kept', () => {
-    expect(redirectFor('#/runs')).toBe('#/mr');
-    expect(redirectFor('#/runs/4')).toBe('#/mr/4');
-    expect(redirectFor('#/runs/3?tab=notifications&notice=12')).toBe('#/mr/3?tab=notifications&notice=12');
-    expect(redirectFor('#/pending')).toBe('#/mr/pending');
-    expect(redirectFor('#/vision-review')).toBe('#/mr/vision-review');
-    expect(redirectFor('#/sim')).toBe('#/mr/sim');
-    expect(redirectFor('#/sim/7')).toBe('#/mr/sim/7');
-  });
-
-  it('leaves every other hash alone', () => {
-    for (const h of ['', '#/dashboard', '#/mr', '#/vr/5', '#/ib', '#/settings', '#/login', '#/nope']) expect(redirectFor(h)).toBeNull();
   });
 });
