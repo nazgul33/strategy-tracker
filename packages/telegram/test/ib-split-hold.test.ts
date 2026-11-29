@@ -12,7 +12,7 @@ describe('renderIbSplitHold', () => {
     ])
     const ko = renderIbSplitHold(view, 'ko').split('\n')
     expect(ko[0]).toBe('⚠️ Soxl  SOXL — 가격이 주식 분할처럼 움직였지만 가격 제공처는 분할을 보고하지 않았습니다. 런을 일시정지했습니다.')
-    expect(ko[2]).toBe('오늘 주문은 없습니다. 웹 앱의 런 페이지에서 답하기 전까지 런은 일시정지 상태입니다: 분할 직접 입력, 주식 수와 평단 수정, 분할 없음.')
+    expect(ko[2]).toBe('오늘 주문은 없습니다. 웹 앱의 런 페이지에서 답하기 전까지 런은 일시정지 상태입니다: 분할 비율 입력, 수량과 가격 수정, 분할 아님.')
   })
 
   const NOBARS_HEAD_EN = '⚠️ Soxl  SOXL — a stock split may have happened. The run is paused.'

@@ -154,23 +154,23 @@ describe('renderIbOrders: assumed splits', () => {
     expect(en[2]).toBe('Answer with the button, or on the run page: split as assumed, fix shares and price, or no split.')
     expect(en[3]).toBe('Mode: first half')
     const ko = lines([SPLIT], 'ko')
-    expect(ko[1]).toBe('가격 제공처가 2026-12-08에 2대 1 분할을 보고했습니다. 답하기 전까지 가정합니다: 8주, 평단 $60.86 (이전 4주, $121.72).')
-    expect(ko[2]).toBe('버튼으로 답하거나 런 페이지에서 답하세요: 가정대로 분할, 주식 수와 평단 수정, 분할 없음.')
+    expect(ko[1]).toBe('가격 제공처가 2026-12-08에 2대 1 분할을 보고했습니다. 답하기 전까지 분할이 있었다고 가정합니다: 8주, 평단가 $60.86 (이전 4주, $121.72).')
+    expect(ko[2]).toBe('버튼으로 답하거나 런 페이지에서 답하세요: 가정대로 분할, 수량과 가격 수정, 분할 아님.')
   })
 
   test('a run that holds no shares gets the flat line', () => {
     expect(lines([FLAT])[1]).toBe('The provider reports a 2-for-1 split on 2026-12-08. Assumed until you answer; the run holds no shares.')
-    expect(lines([FLAT], 'ko')[1]).toBe('가격 제공처가 2026-12-08에 2대 1 분할을 보고했습니다. 답하기 전까지 가정합니다. 보유 주식은 없습니다.')
+    expect(lines([FLAT], 'ko')[1]).toBe('가격 제공처가 2026-12-08에 2대 1 분할을 보고했습니다. 답하기 전까지 분할이 있었다고 가정합니다. 보유 주식은 없습니다.')
     expect(lines([{ ...SPLIT, ratioNum: 1, ratioDen: 20, shares: 0, avg: null }])[1]).toContain('1-for-20 split on 2026-12-08. Assumed until you answer; the run holds no shares.')
   })
 
   test('a split entered by hand starts differently, with shares and without', () => {
     const owner: Assumed = { ...SPLIT, source: 'owner' }
     expect(lines([owner])[1]).toBe('A 2-for-1 split on 2026-12-08 was entered by hand. Assumed until you answer: 8 shares at $60.86, was 4 at $121.72.')
-    expect(lines([owner], 'ko')[1]).toBe('2026-12-08의 2대 1 분할이 직접 입력되었습니다. 답하기 전까지 가정합니다: 8주, 평단 $60.86 (이전 4주, $121.72).')
+    expect(lines([owner], 'ko')[1]).toBe('2026-12-08의 2대 1 분할이 직접 입력되었습니다. 답하기 전까지 분할이 있었다고 가정합니다: 8주, 평단가 $60.86 (이전 4주, $121.72).')
     const flat: Assumed = { ...FLAT, source: 'owner' }
     expect(lines([flat])[1]).toBe('A 2-for-1 split on 2026-12-08 was entered by hand. Assumed until you answer; the run holds no shares.')
-    expect(lines([flat], 'ko')[1]).toBe('2026-12-08의 2대 1 분할이 직접 입력되었습니다. 답하기 전까지 가정합니다. 보유 주식은 없습니다.')
+    expect(lines([flat], 'ko')[1]).toBe('2026-12-08의 2대 1 분할이 직접 입력되었습니다. 답하기 전까지 분할이 있었다고 가정합니다. 보유 주식은 없습니다.')
     expect(lines([flat])[2]).toContain('Answer with the button')
   })
 
@@ -220,7 +220,7 @@ describe('renderIbSkipped', () => {
       'Soxl  SOXL — No orders today (2026-12-08): the cycle looks finished, but a split is still assumed. Answer it on the run page to start the next cycle.',
     )
     expect(renderIbSkipped({ ...v, reason: 'unsettled' }, 'ko')).toBe(
-      'Soxl  SOXL — 오늘(2026-12-08) 주문이 없습니다: 사이클이 끝난 것으로 보이지만 분할이 아직 가정 상태입니다. 런 페이지에서 답하면 다음 사이클이 시작됩니다.',
+      'Soxl  SOXL — 오늘(2026-12-08) 주문이 없습니다: 사이클이 끝난 것으로 보이지만 분할을 아직 가정하고 있습니다. 런 페이지에서 답하면 다음 사이클이 시작됩니다.',
     )
   })
   test('a pending split has its own line in both languages', () => {
@@ -228,7 +228,7 @@ describe('renderIbSkipped', () => {
       'Soxl  SOXL — No orders today (2026-12-08): the provider reports a split, but the price history could not be refreshed. The day counts as a skipped day.',
     )
     expect(renderIbSkipped({ ...v, reason: 'split-pending' }, 'ko')).toBe(
-      'Soxl  SOXL — 오늘(2026-12-08) 주문이 없습니다: 가격 제공처가 분할을 보고했지만 가격 기록을 새로 받지 못했습니다. 이 날은 건너뛴 날로 처리합니다.',
+      'Soxl  SOXL — 오늘(2026-12-08) 주문이 없습니다: 가격 제공처가 분할을 보고했지만 저장된 가격을 새로 받지 못했습니다. 이 날은 건너뛴 날로 처리합니다.',
     )
   })
 })
