@@ -96,7 +96,7 @@ function badExtract(reason: 'http' | 'unparseable' | 'incompatible' | 'empty', d
   return { type: 'bad-extract', reason, detail, vision };
 }
 
-// The pin and auto-route rules for one screenshot, reported as events in the order
+// The pin and strategy rules for one screenshot, reported as events in the order
 // they happen. A throw (e.g. from a repo) propagates after the earlier events were emitted.
 export function makeCaptureRouting(deps: CaptureRouteDeps): RouteCapture {
   return async function routeCapture(req, emit) {

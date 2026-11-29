@@ -125,7 +125,7 @@ describe('could not read fills replies', () => {
     expect(keyParts(JSON.stringify(rows(stored.f)))).toEqual([])
   })
 
-  // The empty auto-route group and the 'rejected' outcome cannot be reached through the handlers
+  // The empty strategy group and the 'rejected' outcome cannot be reached through the handlers
   // (see extractFills and ingestCapture), so their wiring is pinned on the source of both
   // wire/capture-route.ts (which emits bad-extract) and wire/capture.ts (which replies to it).
   test('every "could not read fills" reply goes through the one recording helper', async () => {

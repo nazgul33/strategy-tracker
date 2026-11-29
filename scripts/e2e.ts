@@ -152,7 +152,7 @@ async function main(): Promise<void> {
       try { return await app.request('/api/captures', { method: 'POST', headers: { authorization: `Bearer ${token}` }, body: form }) } finally { visionFills = VISION_FILLS }
     }
     const ctx: E2eCtx = { ok, req, token, photo, upload }
-    await photo(VISION_FILLS, IMG) // no run id in caption -> the question, answered for mean reversion, then ticker auto-route
+    await photo(VISION_FILLS, IMG) // no run id in caption -> the question, answered for mean reversion
     ok(
       captureMsgs.some((m) => m.text === 'Booked NVDA buy 30 sh @ $179.50 on 2026-11-09 — confirm?\n⚠️ No usable trade date was read from the screenshot, so the capture date 2026-11-09 was used. Check the date and confirm this fill in the web app\'s Pending view.' && m.extra === undefined),
       'capture-booked prompt and capture-date notice verbatim, no buttons',
@@ -262,7 +262,7 @@ async function main(): Promise<void> {
     // ---- screenshot retention: keep a corrected one, sweep the rest, vision-review list
     await runVisionReview(ctx, { reviewRowCount: async (id) => (await repos.visionReviewRepo.listForCaptures([id])).length })
 
-    // ---- web screenshot upload (pinned, auto-routed, duplicate across bot and web), then the deterministic sim
+    // ---- web screenshot upload (pinned, by strategy, duplicate across bot and web), then the deterministic sim
     await checkWebUpload(ctx, TODAY)
     await checkDeterministicSim(ctx, repos.simRepo)
     await checkVr(ctx, TODAY, () => runMorningPipeline(storingCloses(dayDeps, repos.priceHistoryRepo)), sent) // Value Rebalancing: closes stored as main.ts does

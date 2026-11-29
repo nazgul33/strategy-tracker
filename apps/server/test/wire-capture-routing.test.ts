@@ -181,7 +181,7 @@ describe('capture onPhoto — caption routing', () => {
   });
 });
 
-describe('capture onPhoto — multi-ticker auto-route (I3)', () => {
+describe('capture onPhoto — multi-ticker routing by strategy (I3)', () => {
   test('two tickers with unique active runs produce one ingest per ticker group', async () => {
     const h = makeCapture({ runs: [activeRun(1, 'NVDA'), activeRun(2, 'AAPL')], fetchImpl: multiVisionFetch });
     await photoAs(h, 'mr');

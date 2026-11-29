@@ -137,7 +137,7 @@ Migrations again apply at startup; use the production DB of your choice in `DATA
 Everything Telegram is optional: with `TELEGRAM_BOT_TOKEN` unset the bot never starts and the
 allowed chat list is empty, so no Telegram message is sent at all. Every notice (pipeline, reminder,
 nudge, order-cancel and booking) is then only recorded (chat `web`) and listed under **System
-notices** on the Runs page; per-run ones also appear in the run's Notifications tab. The web UI
+notices** on the MR runs page; per-run ones also appear in the run's Notifications tab. The web UI
 stays fully usable. To turn it on, set
 `TELEGRAM_BOT_TOKEN` + `TELEGRAM_ALLOWED_CHAT_IDS` (plus `VISION_BASE_URL` / `VISION_MODEL` for
 fill extraction; the key may come from `VISION_API_KEY` or the web Settings page, which wins).
@@ -148,9 +148,10 @@ Only chat IDs on the allowlist get any response (`packages/telegram/src/bot.ts`)
 - `/status` — current runs with held buckets and cash; `/orders` — today's open orders, grouped by run;
   `/help`, `/start`.
 - Send a fill screenshot (mPOP) as a photo. To pick the run explicitly, caption it with the run id
-  as the first word: `12 …`, `#12 …`, or `/capture 12 …`. With no run number the fills are
-  auto-routed by ticker — and only if every ticker resolves to exactly one active run (an ambiguous
-  or unknown ticker books nothing and says so).
+  as the first word: `12 …`, `#12 …`, or `/capture 12 …`. With no run number the bot asks which
+  strategy the screenshot is for (see "The bot asks first" below); its fills are then matched by
+  ticker against that strategy's active runs only, and only if every ticker resolves to exactly one
+  of them (an ambiguous or unknown ticker books nothing and says so, naming the strategy).
 - The vision model extracts the fills; each becomes a pending fill with a `Yes`/`No` inline
   keyboard (except when its trade date had to be substituted, the date read is after today, or
   the tracker cannot tell which bucket sold a sell: that prompt has no buttons and points to the
@@ -161,6 +162,30 @@ Only chat IDs on the allowlist get any response (`packages/telegram/src/bot.ts`)
   is also listed under System notices.
 - A fill-capture reminder goes out at 16:05 ET on trading days (nothing on weekends/holidays).
 
+### The bot asks first
+
+Every photo without a run in its caption is parked unread, and the bot replies to it with "Which
+strategy is this screenshot for?" and three buttons: Mean reversion, VR, Cancel. Mean reversion or
+VR reads the screenshot and matches it against that strategy's runs; Cancel discards it. Infinite
+Buying takes no screenshots, so it has no button.
+
+- One question is open at a time per chat. Further photos are parked behind it, acknowledged with
+  one "queued" line, and asked about in turn once the one before is answered. A photo whose caption
+  names a run is taken in without a question, at once when nothing is parked in the chat and in its
+  turn otherwise.
+- While a photo is parked, everything else sent to the bot there (commands, plain messages,
+  stickers, files and the buttons on waiting fills) is answered "Choose a strategy for the
+  screenshot first." with the open question's buttons repeated. Messages the bot sends on its own
+  (morning orders, alerts, booking notices) are never held.
+- A parked photo expires 24 hours after it arrived, and the bot says how many screenshots expired
+  and asks you to send them again. There is no timer: the line comes at server start or the next
+  time you write to the bot.
+- Any parked photo holds the next cycle step of every active Value Rebalancing run, because it may
+  carry fills for any of them.
+- A photo the bot cannot download from Telegram, save, or take in is answered with a line saying so
+  and asking for it again; a take-in that worked but whose reply could not be sent says to check
+  the pending fills in the web app.
+
 ## Screenshot upload (web)
 
 The same fill screenshots can be uploaded from the web UI, with or without the bot
@@ -168,8 +193,12 @@ The same fill screenshots can be uploaded from the web UI, with or without the b
 `VISION_MODEL` (or their Settings values); without them the upload answers 503.
 
 - **Upload screenshot** on a run's page pins the fills to that run; fills for other tickers are
-  ignored. The same button on the **Pending** page auto-routes by ticker to the one active run, with
-  the same rules as an uncaptioned Telegram photo.
+  ignored. The same button on a strategy's **Pending** page (`#/mr/pending`, `#/vr/pending`)
+  hands the screenshot in for that strategy: each ticker is matched against that strategy's active
+  runs only, with the same rules as a Telegram photo answered with that strategy. A ticker shared
+  by an MR run and a VR run is therefore never ambiguous across strategies; a screenshot that holds
+  fills for both is uploaded once from each Pending page. The API takes a `runId` or a `strategy`
+  (`mr` or `vr`) form field, exactly one of them.
 - Accepted types are JPEG, PNG, WebP and GIF, up to 8 MB per file (HEIC is not supported).
 - Results show per file in the popup; nothing is booked there — the fills wait in **Pending** for
   confirmation, as with Telegram.

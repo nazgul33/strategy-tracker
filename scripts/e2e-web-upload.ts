@@ -99,7 +99,7 @@ export async function checkWebUpload(c: E2eCtx, today: string): Promise<void> {
   c.ok(neither.status === 400 && (await jsonOf(neither)).error === 'invalid-body', `an upload naming neither a run nor a strategy -> 400 invalid-body (got ${neither.status})`)
 
   // ---- cleanup: later steps start with nothing pending from this step -------
-  // One WUPA row (pinned), two WUPB rows (auto-routed upload and bot photo).
+  // One WUPA row (pinned), two WUPB rows (strategy upload and bot photo).
   const mine = await pendingOf(c, [pinRun, autoRun])
   c.ok(mine.length === 3, `the step left exactly 3 pending rows on its runs: ${JSON.stringify(mine.map((r) => [r.id, r.ticker, r.shares]))}`)
   for (const row of mine) {

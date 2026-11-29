@@ -117,7 +117,7 @@ export interface Api {
   deleteSimRun(id: number): Promise<void>;
   listSimRuns(): Promise<SimRunDto[]>;
   getSimRun(id: number): Promise<SimDetailDto>;
-  /** Multipart upload of one screenshot; `runId` pins it to that run, otherwise it auto-routes by ticker. */
+  /** Multipart upload of one screenshot; `target` names one run, or every active run of one strategy. */
   uploadCapture(file: File, target: UploadTarget): Promise<CaptureEventDto[]>;
 }
 
