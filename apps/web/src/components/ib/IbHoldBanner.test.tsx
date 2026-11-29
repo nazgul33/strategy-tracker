@@ -39,6 +39,17 @@ async function flush() {
 
 const HELD: IbRunDto = { ...IB_RUN, status: 'paused', holdReason: 'split-suspected' };
 const post = { method: 'POST' as const, url: '/api/ib/runs/5/corrections', status: 201, json: { id: 9 } as unknown };
+// Entering a ratio goes to /splits; it answers as the corrections route is set to.
+const splitPost = {
+  method: 'POST' as const,
+  url: '/api/ib/runs/5/splits',
+  get status() {
+    return post.status;
+  },
+  get json() {
+    return post.json;
+  },
+};
 
 describe('IbHoldBanner', () => {
   let container: HTMLDivElement;
@@ -65,7 +76,7 @@ describe('IbHoldBanner', () => {
     post.status = 201;
     post.json = { id: 9 };
     changed = 0;
-    calls = installFetchStub([post]);
+    calls = installFetchStub([post, splitPost]);
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
@@ -79,7 +90,9 @@ describe('IbHoldBanner', () => {
   });
 
   it('says the run is paused for a suspected split and shows the two closes', () => {
-    expect(byId('ibHoldBanner')!.textContent).toContain('This run is paused because a stock split is suspected.');
+    expect(byId('ibHoldBanner')!.textContent).toContain(
+      'This run is paused because prices moved like a stock split and the price provider reports none. Enter the split, fix the shares and average price, or say there was no split, before it can run again.',
+    );
     expect(byId('ibHoldCloses')!.textContent).toBe('Closes: 2026-12-04 $60.00 → 2026-12-07 $30.00');
     for (const text of ['Enter split ratio', 'Fix shares and price', 'No split']) expect(findButton(text)).toBeDefined();
   });
@@ -102,26 +115,44 @@ describe('IbHoldBanner', () => {
     expect(container.textContent).toBe('');
   });
 
-  it('posts the split pre-filled from the suggestion and reloads', async () => {
+  it('enters the split pre-filled from the suggestion and reloads', async () => {
     await click('Enter split ratio');
     expect(inputByTestId('ibSplitDate').value).toBe('2026-12-07');
     expect(inputByTestId('ibSplitNum').value).toBe('2');
     expect(inputByTestId('ibSplitDen').value).toBe('1');
     await click('Save');
     expect([...calls]).toEqual([
-      { method: 'POST', url: '/api/ib/runs/5/corrections', body: { kind: 'split', effectiveOn: '2026-12-07', ratioNum: 2, ratioDen: 1 } },
+      { method: 'POST', url: '/api/ib/runs/5/splits', body: { effectiveOn: '2026-12-07', ratioNum: 2, ratioDen: 1 } },
     ]);
     expect(changed).toBe(1);
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 
-  it('posts an edited split, such as a 1-for-4 reverse split', async () => {
+  it('enters an edited split, such as a 1-for-4 reverse split', async () => {
     await click('Enter split ratio');
     await type('ibSplitDate', '2026-12-08');
     await type('ibSplitNum', '1');
     await type('ibSplitDen', '4');
     await click('Save');
-    expect(calls[0]!.body).toEqual({ kind: 'split', effectiveOn: '2026-12-08', ratioNum: 1, ratioDen: 4 });
+    expect(calls[0]!.body).toEqual({ effectiveOn: '2026-12-08', ratioNum: 1, ratioDen: 4 });
+  });
+
+  it.each([
+    ['3 for 2', '3', '2'],
+    ['1,000,000 for 1', '1000000', '1'],
+  ])('accepts %s', async (_name, num, den) => {
+    await click('Enter split ratio');
+    await type('ibSplitNum', num);
+    await type('ibSplitDen', den);
+    await click('Save');
+    expect(calls[0]!.url).toBe('/api/ib/runs/5/splits');
+    expect(calls[0]!.body).toEqual({ effectiveOn: '2026-12-07', ratioNum: Number(num), ratioDen: Number(den) });
+    expect(changed).toBe(1);
+  });
+
+  it('says how to write a ratio that is not whole', async () => {
+    await click('Enter split ratio');
+    expect(document.querySelector('[role="dialog"]')!.textContent).toContain('a 1.5-for-1 split is 3 new for 2 old');
   });
 
   it('starts empty and dated today when nothing is suggested', async () => {
@@ -136,7 +167,7 @@ describe('IbHoldBanner', () => {
     ['1 / 1', '1', '1'],
     ['an empty ratio', '', ''],
     ['0 / 2', '0', '2'],
-    ['1001 / 1', '1001', '1'],
+    ['1000001 / 1', '1000001', '1'],
     ['2.5 / 1', '2.5', '1'],
   ])('refuses %s without a request', async (_name, num, den) => {
     await click('Enter split ratio');
@@ -144,7 +175,7 @@ describe('IbHoldBanner', () => {
     await type('ibSplitDen', den);
     await click('Save');
     expect(calls).toHaveLength(0);
-    expect(alertText()).toBe(lookup('en', 'ibErr.invalid-ratio'));
+    expect(alertText()).toBe('Give two different whole numbers from 1 to 1,000,000.');
     expect(changed).toBe(0);
   });
 
@@ -210,12 +241,15 @@ describe('IbHoldBanner', () => {
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 
-  it('words a server refusal and keeps the dialog open', async () => {
+  it.each([
+    ['correction-date-in-future', 'The date is after today (New York time).'],
+    ['ib-split-recorded', 'A split is already recorded for that day. Answer that one.'],
+  ])('words the refusal %s of a split and keeps the dialog open', async (code, text) => {
     post.status = 422;
-    post.json = { error: 'correction-date-in-future' };
+    post.json = { error: code };
     await click('Enter split ratio');
     await click('Save');
-    expect(alertText()).toBe('The date is after today (New York time).');
+    expect(alertText()).toBe(text);
     expect(document.querySelector('[role="dialog"]')).not.toBeNull();
     expect(changed).toBe(0);
   });

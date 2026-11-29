@@ -70,12 +70,13 @@ const correction = (over: Partial<IbCorrectionDto> & Pick<IbCorrectionDto, 'id' 
   note: null,
   createdAt: '2026-12-08 10:00:00',
   cycleSeq: 2,
+  answersSplit: false,
   ...over,
 });
 
-/** Newest first: a 2-for-1 split, a shares-and-price fix, a withdrawal-like cash adjustment and a "no split" answer. */
+/** Newest first: a 2-for-1 split that answers a recorded split, a shares-and-price fix, a withdrawal-like cash adjustment and a "no split" answer. */
 export const IB_CORRECTIONS: IbCorrectionDto[] = [
-  correction({ id: 4, kind: 'split', effectiveOn: '2026-12-05', ratioNum: 2, ratioDen: 1, note: 'SOXL 2 for 1' }),
+  correction({ id: 4, kind: 'split', effectiveOn: '2026-12-05', ratioNum: 2, ratioDen: 1, note: 'SOXL 2 for 1', answersSplit: true }),
   correction({ id: 3, kind: 'manual', effectiveOn: '2026-12-04', shares: 190, avgPrice: '304300', note: 'matches the broker' }),
   correction({ id: 2, kind: 'cash', effectiveOn: '2026-12-03', amountCents: -1234, note: 'bank fee' }),
   correction({ id: 1, kind: 'none', effectiveOn: '2026-12-02' }),

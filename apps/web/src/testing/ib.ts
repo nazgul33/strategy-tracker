@@ -2,6 +2,7 @@
 // The story is the first-half case of the engine tests: SOXL, 20 splits, a pool of $10,000 (unit $500), 8 shares at an
 // average of 60.86, T 1.000, a pre-market price of 60.00 on 2026-12-08 and a star price of 71.81.
 import type {
+  IbAssumedSplitDto,
   IbCycleDto,
   IbExplainStep,
   IbLogDto,
@@ -89,6 +90,7 @@ export const IB_PLAN: IbPlanDto = {
   orders: IB_ORDERS,
   warnings: [],
   explain: IB_EXPLAIN,
+  assumedSplits: [],
 };
 
 export const IB_SUMMARY: IbRunSummaryDto = {
@@ -168,6 +170,18 @@ export const IB_SPLIT_HOLD: IbSplitHoldDto = {
   lastDate: '2026-12-07',
   lastClose: '300000',
   suggested: { ratioNum: 2, ratioDen: 1 },
+};
+
+/** A 2-for-1 split the price provider reports for 2026-12-08, not answered yet: 10 shares at 100.00 are read as 20 at 50.00. */
+export const IB_ASSUMED_SPLIT: IbAssumedSplitDto = {
+  effectiveOn: '2026-12-08',
+  ratioNum: 2,
+  ratioDen: 1,
+  source: 'provider',
+  sharesBefore: 10,
+  avgBefore: '1000000',
+  shares: 20,
+  avg: '500000',
 };
 
 /** The paused run waiting for an answer: no orders, nothing explained. */

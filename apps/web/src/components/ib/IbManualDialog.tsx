@@ -1,4 +1,5 @@
-// Fix the shares and the average price from a date on, as the answer to a suspected split. Posts a `manual` correction.
+// Fix the shares and the average price from a date on, as the answer to a suspected or an assumed split. Posts a `manual`
+// correction. With `fixedDate` (the day of the split being answered) the date cannot be changed.
 import { useState, type FormEvent } from 'react';
 
 import { ibApi } from '../../api.ib';
@@ -15,17 +16,19 @@ export function IbManualDialog({
   runId,
   hold,
   today,
+  fixedDate,
   onClose,
   onDone,
 }: {
   runId: number;
   hold: IbSplitHoldDto | null;
   today: string;
+  fixedDate?: string;
   onClose: () => void;
   onDone: () => void;
 }) {
   const t = useT();
-  const [effectiveOn, setEffectiveOn] = useState(hold?.lastDate ?? today);
+  const [effectiveOn, setEffectiveOn] = useState(fixedDate ?? hold?.lastDate ?? today);
   const [shares, setShares] = useState('');
   const [avgPrice, setAvgPrice] = useState('');
   const [busy, setBusy] = useState(false);
@@ -78,7 +81,14 @@ export function IbManualDialog({
           </Field>
         </div>
         <Field label={t('ib.manual.date')}>
-          <Input type="date" data-testid="ibManualDate" value={effectiveOn} onChange={(e) => setEffectiveOn(e.target.value)} />
+          <Input
+            type="date"
+            data-testid="ibManualDate"
+            value={effectiveOn}
+            readOnly={fixedDate !== undefined}
+            className={fixedDate !== undefined ? 'opacity-60' : undefined}
+            onChange={(e) => setEffectiveOn(e.target.value)}
+          />
         </Field>
         <div className="flex justify-end gap-2">
           <Button onClick={onClose} disabled={busy}>

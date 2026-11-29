@@ -94,6 +94,19 @@ export interface IbExplainStep {
   params: Record<string, string | number>;
 }
 
+/** A recorded split the owner has not answered: the run's figures as the split is assumed, and as they were before it. */
+export interface IbAssumedSplitDto {
+  effectiveOn: string;
+  ratioNum: number;
+  ratioDen: number;
+  /** `owner` for a split entered by hand. */
+  source: 'provider' | 'owner';
+  sharesBefore: number;
+  avgBefore: string | null;
+  shares: number;
+  avg: string | null;
+}
+
 export interface IbPlanDto {
   date: string;
   provisional: boolean;
@@ -118,6 +131,7 @@ export interface IbPlanDto {
   orders: IbOrderDto[];
   warnings: IbWarning[];
   explain: IbExplainStep[];
+  assumedSplits: IbAssumedSplitDto[];
 }
 
 export interface IbSplitHoldDto {
@@ -192,6 +206,8 @@ export interface IbCorrectionDto {
   note: string | null;
   createdAt: string;
   cycleSeq: number;
+  /** True for the current answer to a recorded split, which can be taken back. */
+  answersSplit: boolean;
 }
 
 export type IbCreateInput = { name: string; ticker: string; poolCents: number } & Partial<IbSettingsDto> & { costPpm?: number };
@@ -206,9 +222,12 @@ export interface IbFillInput {
   orderKind?: string;
 }
 
-/** The four bodies of POST /corrections. A "none" answer to a split hold may leave its date out. */
+/**
+ * The four bodies of POST /corrections. A `split` answers the split recorded for its date, whose ratio it takes.
+ * A "none" answer to a split hold may leave its date out.
+ */
 export type IbCorrectionInput =
-  | { kind: 'split'; effectiveOn: string; ratioNum: number; ratioDen: number; note?: string }
+  | { kind: 'split'; effectiveOn: string; note?: string }
   | { kind: 'manual'; effectiveOn: string; shares: number; avgPrice: string; note?: string }
   | { kind: 'cash'; effectiveOn: string; amountCents: number; note?: string }
   | { kind: 'none'; effectiveOn?: string; note?: string };

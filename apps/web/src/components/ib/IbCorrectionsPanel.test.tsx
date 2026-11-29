@@ -27,6 +27,8 @@ afterAll(() => {
 });
 
 const post = { method: 'POST' as const, url: '/corrections', status: 201, json: { id: 9 } as unknown };
+const splitPost = { method: 'POST' as const, url: '/splits', status: 201, json: { id: 9 } as unknown };
+const del = { method: 'DELETE' as const, url: '/corrections/', status: 204, json: undefined as unknown };
 const list = { url: '/corrections', status: 200, json: IB_CORRECTIONS as unknown };
 
 describe('IbCorrectionsPanel', () => {
@@ -48,12 +50,16 @@ describe('IbCorrectionsPanel', () => {
   beforeEach(async () => {
     post.status = 201;
     post.json = { id: 9 };
+    del.status = 204;
+    del.json = undefined;
     list.status = 200;
     list.json = IB_CORRECTIONS;
     changed = 0;
     gets = 0;
     calls = installFetchStub([
       post,
+      splitPost,
+      del,
       {
         url: '/corrections',
         get status() {
@@ -79,10 +85,10 @@ describe('IbCorrectionsPanel', () => {
 
   it('words each kind of correction in the server order', () => {
     expect(rows()).toEqual([
-      ['2026-12-05', 'Split', '2 for 1', 'SOXL 2 for 1'],
-      ['2026-12-04', 'Shares and price fix', '190 shares at $30.43', 'matches the broker'],
-      ['2026-12-03', 'Cash adjustment', '-$12.34', 'bank fee'],
-      ['2026-12-02', 'Split check', 'No split', '—'],
+      ['2026-12-05', 'Split', '2 for 1', 'SOXL 2 for 1', 'Take back'],
+      ['2026-12-04', 'Shares and price fix', '190 shares at $30.43', 'matches the broker', ''],
+      ['2026-12-03', 'Cash adjustment', '-$12.34', 'bank fee', ''],
+      ['2026-12-02', 'Split check', 'No split', '—', ''],
     ]);
   });
 
@@ -95,11 +101,49 @@ describe('IbCorrectionsPanel', () => {
     expect(rows().map((r) => r[2])).toEqual(['1 for 4', '+$50.00']);
   });
 
-  it('has no edit or delete controls and says how to fix a wrong correction', () => {
-    expect(container.querySelectorAll('tbody button')).toHaveLength(0);
+  it('only an answer to a split has a Take back button', async () => {
+    const rowButtons = () => [...container.querySelectorAll('tbody button')].map((b) => b.getAttribute('data-testid'));
+    expect(rowButtons()).toEqual(['ibCorrTakeBack-4']);
     const labels = [...container.querySelectorAll('button')].map((b) => b.textContent);
-    expect(labels).toEqual(['Cash adjustment', 'Split', 'Fix shares and price']);
-    expect(container.textContent).toContain('Corrections cannot be edited or deleted. To fix a wrong one, add another.');
+    expect(labels).toEqual(['Cash adjustment', 'Split', 'Fix shares and price', 'Take back']);
+    expect(container.textContent).toContain(
+      'Corrections cannot be edited. An answer to a split can be taken back; to fix any other correction, add another.',
+    );
+    list.json = [{ ...IB_CORRECTIONS[0]!, answersSplit: false }, { ...IB_CORRECTIONS[3]!, answersSplit: true }];
+    await mount();
+    expect(rowButtons()).toEqual(['ibCorrTakeBack-1']);
+  });
+
+  it('Take back confirms, deletes and reloads', async () => {
+    await h.clickId('ibCorrTakeBack-4');
+    expect(document.querySelector('[role="dialog"]')!.textContent).toContain(
+      'Take this answer back? The split is assumed again until you answer.',
+    );
+    expect(calls).toHaveLength(0);
+    const before = gets;
+    await h.click('Confirm');
+    expect(calls.map((c) => [c.method, c.url])).toEqual([['DELETE', '/api/ib/runs/5/corrections/4']]);
+    expect(gets).toBe(before + 1);
+    expect(changed).toBe(1);
+    expect(h.dialogOpen()).toBe(false);
+  });
+
+  it('Cancel on the Take back question deletes nothing', async () => {
+    await h.clickId('ibCorrTakeBack-4');
+    await h.click('Cancel');
+    expect(calls).toHaveLength(0);
+    expect(h.dialogOpen()).toBe(false);
+    expect(changed).toBe(0);
+  });
+
+  it('words a refusal to take an answer back and keeps the question open', async () => {
+    del.status = 422;
+    del.json = { error: 'ib-correction-not-removable' };
+    await h.clickId('ibCorrTakeBack-4');
+    await h.click('Confirm');
+    expect(document.querySelector('[role="alert"]')!.textContent).toBe('Only an answer to a reported split can be taken back.');
+    expect(h.dialogOpen()).toBe(true);
+    expect(changed).toBe(0);
   });
 
   it('adds a cash adjustment, then reloads the list and reports the change', async () => {
@@ -115,7 +159,7 @@ describe('IbCorrectionsPanel', () => {
     expect(h.dialogOpen()).toBe(false);
   });
 
-  it('opens the split dialog on today with no suggested ratio, and reloads after it', async () => {
+  it('opens the split dialog on today with no suggested ratio, saves through /splits and reloads', async () => {
     await h.clickId('ibCorrSplit');
     expect(document.querySelector('[role="dialog"]')!.textContent).toContain('Enter split ratio');
     expect(h.value('ibSplitDate')).toBe('2026-12-09');
@@ -125,7 +169,9 @@ describe('IbCorrectionsPanel', () => {
     await h.type('ibSplitDen', '4');
     const before = gets;
     await h.submit();
-    expect(calls[0]!.body).toEqual({ kind: 'split', effectiveOn: '2026-12-09', ratioNum: 1, ratioDen: 4 });
+    expect([...calls]).toEqual([
+      { method: 'POST', url: '/api/ib/runs/5/splits', body: { effectiveOn: '2026-12-09', ratioNum: 1, ratioDen: 4 } },
+    ]);
     expect(gets).toBe(before + 1);
     expect(changed).toBe(1);
     expect(h.dialogOpen()).toBe(false);

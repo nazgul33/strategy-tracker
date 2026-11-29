@@ -1,4 +1,4 @@
-// Answer to a suspected split: the ratio and the first day at the new price. Posts a `split` correction.
+// A split entered by hand: the ratio and the first day at the new price. Records the split and answers it for the run.
 import { useState, type FormEvent } from 'react';
 
 import { ibApi } from '../../api.ib';
@@ -8,7 +8,7 @@ import { useT } from '../../i18n';
 import { Button, ErrorNote, Field, Input, Modal } from '../ui';
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
-const MAX_RATIO = 1000;
+const MAX_RATIO = 1_000_000;
 
 const ratioPart = (text: string): number | null => {
   const n = Number(text.trim());
@@ -45,7 +45,7 @@ export function IbSplitDialog({
     if (!ISO_DATE.test(effectiveOn)) return setError(t('manualInvalidDate'));
     setBusy(true);
     try {
-      await ibApi.addCorrection(runId, { kind: 'split', effectiveOn, ratioNum, ratioDen });
+      await ibApi.enterSplit(runId, { effectiveOn, ratioNum, ratioDen });
       onDone();
     } catch (err) {
       setError(errorText(err, t, 'ibErr'));

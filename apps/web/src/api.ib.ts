@@ -31,6 +31,12 @@ export interface IbApi {
   deleteFill(id: number, fillId: number): Promise<void>;
   listCorrections(id: number): Promise<IbCorrectionDto[]>;
   addCorrection(id: number, c: IbCorrectionInput): Promise<{ id: number }>;
+  /** Takes back the answer to a recorded split. */
+  removeCorrection(id: number, correctionId: number): Promise<void>;
+  /** Enters a split by hand: records it and answers it for the run. */
+  enterSplit(id: number, s: { effectiveOn: string; ratioNum: number; ratioDen: number }): Promise<{ id: number }>;
+  /** Removes a split entered by hand that no run has answered. */
+  removeSplit(id: number, effectiveOn: string): Promise<void>;
   listLog(id: number, before?: number, limit?: number): Promise<{ entries: IbLogDto[]; nextBefore: number | null }>;
   checkLog(id: number, logId: number): Promise<IbLogCheckDto>;
   resend(id: number, send: boolean): Promise<{ logId: number; sent: boolean }>;
@@ -109,6 +115,9 @@ export function createIbApi(http: Http, opts: { getToken: () => string | null } 
     deleteFill: (id, fillId) => send<unknown>('DELETE', `${base(id)}/fills/${fillId}`).then(() => undefined),
     listCorrections: (id) => get<IbCorrectionDto[]>(`${base(id)}/corrections`),
     addCorrection: (id, c) => send<{ id: number }>('POST', `${base(id)}/corrections`, c),
+    removeCorrection: (id, correctionId) => send<unknown>('DELETE', `${base(id)}/corrections/${correctionId}`).then(() => undefined),
+    enterSplit: (id, s) => send<{ id: number }>('POST', `${base(id)}/splits`, s),
+    removeSplit: (id, effectiveOn) => send<unknown>('DELETE', `${base(id)}/splits/${effectiveOn}`).then(() => undefined),
     listLog: (id, before, limit) =>
       get<{ entries: IbLogDto[]; nextBefore: number | null }>(`${base(id)}/log${logQuery(before, limit)}`),
     checkLog: (id, logId) => get<IbLogCheckDto>(`${base(id)}/log/${logId}/check`),

@@ -1,4 +1,4 @@
-// IB run page: header with the status actions, the split-hold banner, summary, today's orders and the Fills /
+// IB run page: header with the status actions, the split-hold and assumed-split banners, summary, today's orders and the Fills /
 // Corrections / Cycles / Daily log / Alerts tabs.
 import { useState } from 'react';
 import type { ReactNode } from 'react';
@@ -12,6 +12,7 @@ import { IbHoldBanner } from '../components/ib/IbHoldBanner';
 import { IbLogPanel } from '../components/ib/IbLogPanel';
 import { IbOrdersPanel } from '../components/ib/IbOrdersPanel';
 import { IbSettingsModal } from '../components/ib/IbSettingsModal';
+import { IbSplitBanner } from '../components/ib/IbSplitBanner';
 import { IbSummary } from '../components/ib/IbSummary';
 import { useAsync } from '../components/hooks';
 import { NotificationsPanel } from '../components/RunPanels';
@@ -44,6 +45,11 @@ export function IbRunPage({ id }: { id: number }) {
   const selectTab = (next: Tab) => {
     setTab(next);
     setPanelKey((k) => k + 1); // remount self-fetching panels so they re-read
+    void reload();
+  };
+
+  const splitAnswered = () => {
+    setPanelKey((k) => k + 1); // the open tab may list the answer
     void reload();
   };
 
@@ -123,6 +129,7 @@ export function IbRunPage({ id }: { id: number }) {
       {actionError !== null && <ErrorNote message={actionError} />}
 
       <IbHoldBanner run={run} hold={data.splitHold} today={data.today} onChanged={() => void reload()} />
+      <IbSplitBanner runId={id} splits={data.plan.assumedSplits} today={data.today} onChanged={splitAnswered} />
 
       <Card>
         <IbSummary detail={data} />

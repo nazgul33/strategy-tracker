@@ -7,7 +7,7 @@ import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import type { FetchCalls } from '../testing/fetchStub';
 import { holdNext } from '../testing/holdFetch';
 import { goOffline } from '../testing/offline';
-import { IB_DETAIL, IB_HELD_DETAIL, ibPlan, ibRunDetail } from '../testing/ib';
+import { IB_ASSUMED_SPLIT, IB_DETAIL, IB_HELD_DETAIL, ibPlan, ibRunDetail } from '../testing/ib';
 
 GlobalRegistrator.register();
 
@@ -38,6 +38,7 @@ async function flush() {
 
 let detail: unknown = IB_DETAIL;
 let detailGets = 0;
+let correctionGets = 0;
 const patch = { method: 'PATCH' as const, url: '/api/ib/runs/5', status: 200, json: { ok: true } as unknown };
 const resend = { method: 'POST' as const, url: '/api/ib/runs/5/resend', status: 200, json: { logId: 41, sent: true } as unknown };
 
@@ -67,6 +68,7 @@ describe('IbRunPage actions', () => {
   beforeEach(() => {
     detail = IB_DETAIL;
     detailGets = 0;
+    correctionGets = 0;
     patch.status = 200;
     patch.json = { ok: true };
     resend.status = 200;
@@ -77,7 +79,14 @@ describe('IbRunPage actions', () => {
       { url: '/cycles', json: [] },
       { url: '/notifications', json: [] },
       { url: '/fills', json: [] },
-      { url: '/corrections', json: [] },
+      { method: 'POST', url: '/corrections', status: 201, json: { id: 9 } },
+      {
+        url: '/corrections',
+        get json() {
+          correctionGets += 1;
+          return [];
+        },
+      },
       { url: '/log', json: { entries: [], nextBefore: null } },
       {
         url: '/api/ib/runs/5',
@@ -120,6 +129,16 @@ describe('IbRunPage actions', () => {
     expect(findButton('Resume')).toBeUndefined();
     expect(findButton('Pause')).toBeUndefined();
     expect(findButton('Close')).toBeDefined();
+  });
+
+  it('answering an assumed split reloads the run and the open tab', async () => {
+    detail = { ...IB_DETAIL, plan: ibPlan({ assumedSplits: [IB_ASSUMED_SPLIT] }) };
+    await render();
+    await click('Corrections');
+    const before = { detailGets, correctionGets };
+    await click('Split as assumed');
+    expect([...calls]).toEqual([{ method: 'POST', url: '/api/ib/runs/5/corrections', body: { kind: 'split', effectiveOn: '2026-12-08' } }]);
+    expect({ detailGets, correctionGets }).toEqual({ detailGets: before.detailGets + 1, correctionGets: before.correctionGets + 1 });
   });
 
   it('Close asks first and sends closed only after Confirm', async () => {
