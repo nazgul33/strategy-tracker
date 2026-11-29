@@ -3,7 +3,7 @@ import { defaultIbSettings, ibPlan, ibReplay, type IbRef } from '@st/strategies/
 import { sliceOf, type IbParts } from '../src/domain/ib/load'
 import type { IbCorrectionRow, IbCycleRow, IbFillRow, IbHoldRow, IbRefPriceRow, IbRunRow } from '../src/domain/ib/repo-types'
 import { orderDay, type NyNow } from '../src/domain/ib/order-day'
-import type { IbAssumedSplitView } from '../src/domain/ib/splits'
+import type { IbAssumedSplitView } from '../src/domain/ib/split-views'
 import { buildIbDetail, buildIbSummary, cycleViews, planView } from '../src/domain/ib/view'
 import type { PriceSplitRow } from '../src/domain/repo-types'
 

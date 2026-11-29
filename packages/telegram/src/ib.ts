@@ -112,8 +112,10 @@ export function renderIbSplitHold(v: IbSplitHoldView, lang: Lang): string {
   return [t('ib-split-head', lang, { name: v.name, ticker: v.ticker }), closes, t('ib-split-answer', lang)].join('\n')
 }
 
-export function renderIbSkipped(v: { runId: number; name: string; ticker: string; date: string; reason?: 'no-data' | 'no-funds' | 'unsettled' }, lang: Lang): string {
-  const key = v.reason === 'no-funds' || v.reason === 'unsettled' ? `ib-skipped-${v.reason}` : 'ib-skipped'
+export type IbSkipReason = 'no-data' | 'no-funds' | 'unsettled' | 'split-pending'
+
+export function renderIbSkipped(v: { runId: number; name: string; ticker: string; date: string; reason?: IbSkipReason }, lang: Lang): string {
+  const key = v.reason === undefined || v.reason === 'no-data' ? 'ib-skipped' : `ib-skipped-${v.reason}`
   return t(key, lang, { name: v.name, ticker: v.ticker, date: v.date })
 }
 

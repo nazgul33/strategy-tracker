@@ -4,7 +4,7 @@ import { withRunLock } from '../run-lock'
 import { logRow, ordersViewOf } from './day-log'
 import type { IbRunRow } from './repo-types'
 import { readLocked, type IbReadDeps } from './runs'
-import { assumedSplitViews } from './splits'
+import { assumedSplitViews } from './split-views'
 import { planView } from './view'
 
 /** Logs the order day's plan as the run page shows it. `blocked` writes nothing; `chunks` is the Telegram text, to be sent after the lock is released. */

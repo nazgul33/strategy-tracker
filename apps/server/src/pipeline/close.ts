@@ -18,17 +18,20 @@ async function splitsRecorded(deps: DayDeps, ticker: string, splits: SplitEvent[
   return false
 }
 
+/** `splitsPending`: the answer reported a split that could not be recorded, so the stored prices are not on the provider's basis yet. */
+export interface CloseOutcome { checked: CheckedClose | null; splitsPending: boolean }
+
 /**
- * The last close of a ticker once it passed the freshness check and was stored, or null when it is missing, dated other
- * than `expected` (the previous trading day by default), or came with a split that could not be recorded.
+ * The last close of a ticker once it passed the freshness check and was stored; `checked` is null when it is missing, dated other
+ * than `expected` (the previous trading day by default), or came with a split that could not be recorded (`splitsPending`).
  * Says nothing to the owner: the caller decides what a missing close means for its strategy.
  */
-export async function fetchClose(
+export async function fetchCloseOutcome(
   deps: DayDeps,
   ticker: string,
   today: ISODate,
   expected: ISODate = prevTradingDay(today),
-): Promise<CheckedClose | null> {
+): Promise<CloseOutcome> {
   // fetch + sanity close
   let close: bigint
   let closeDate: ISODate
@@ -40,13 +43,13 @@ export async function fetchClose(
     splits = res.splits ?? []
   } catch (e) {
     console.error('last close fetch failed:', ticker, String(e))
-    return null
+    return { checked: null, splitsPending: false }
   }
 
   // A reported split is recorded, with its refresh of the stored prices, before this close is stored or used. While
   // it cannot be, the close counts as missing: it is on a basis the stored prices are not on yet.
-  if (!(await splitsRecorded(deps, ticker, splits))) return null
-  if (closeDate !== expected) return null
+  if (!(await splitsRecorded(deps, ticker, splits))) return { checked: null, splitsPending: true }
+  if (closeDate !== expected) return { checked: null, splitsPending: false }
 
   // collect history once the close passed the sanity check above; a failed
   // backfill must not break the digest (fire-and-warn). Independent of run
@@ -58,7 +61,17 @@ export async function fetchClose(
       console.error('price history persist failed:', ticker, String(e))
     }
   }
-  return { close, closeDate }
+  return { checked: { close, closeDate }, splitsPending: false }
+}
+
+/** `fetchCloseOutcome`'s close alone: null whatever the reason it is missing. */
+export async function fetchClose(
+  deps: DayDeps,
+  ticker: string,
+  today: ISODate,
+  expected: ISODate = prevTradingDay(today),
+): Promise<CheckedClose | null> {
+  return (await fetchCloseOutcome(deps, ticker, today, expected)).checked
 }
 
 /** The last close of a mean-reversion run's ticker, or null after the data-error warning went out (the run counts as failed). */

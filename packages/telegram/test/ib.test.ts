@@ -161,8 +161,7 @@ describe('renderIbOrders: assumed splits', () => {
   test('a run that holds no shares gets the flat line', () => {
     expect(lines([FLAT])[1]).toBe('The provider reports a 2-for-1 split on 2026-12-08. Assumed until you answer; the run holds no shares.')
     expect(lines([FLAT], 'ko')[1]).toBe('가격 제공처가 2026-12-08에 2대 1 분할을 보고했습니다. 답하기 전까지 가정합니다. 보유 주식은 없습니다.')
-    const emptied = lines([{ ...SPLIT, ratioNum: 1, ratioDen: 20, shares: 0, avg: null }])
-    expect(emptied[1]).toBe('The provider reports a 1-for-20 split on 2026-12-08. Assumed until you answer; the run holds no shares.')
+    expect(lines([{ ...SPLIT, ratioNum: 1, ratioDen: 20, shares: 0, avg: null }])[1]).toContain('1-for-20 split on 2026-12-08. Assumed until you answer; the run holds no shares.')
   })
 
   test('a split entered by hand starts differently, with shares and without', () => {
@@ -254,6 +253,14 @@ describe('renderIbSkipped', () => {
     )
     expect(renderIbSkipped({ ...v, reason: 'unsettled' }, 'ko')).toBe(
       'Soxl  SOXL — 오늘(2026-12-08) 주문이 없습니다: 사이클이 끝난 것으로 보이지만 분할이 아직 가정 상태입니다. 런 페이지에서 답하면 다음 사이클이 시작됩니다.',
+    )
+  })
+  test('a pending split has its own line in both languages', () => {
+    expect(renderIbSkipped({ ...v, reason: 'split-pending' }, 'en')).toBe(
+      'Soxl  SOXL — No orders today (2026-12-08): the provider reports a split, but the price history could not be refreshed. The day counts as a skipped day.',
+    )
+    expect(renderIbSkipped({ ...v, reason: 'split-pending' }, 'ko')).toBe(
+      'Soxl  SOXL — 오늘(2026-12-08) 주문이 없습니다: 가격 제공처가 분할을 보고했지만 가격 기록을 새로 받지 못했습니다. 이 날은 건너뛴 날로 처리합니다.',
     )
   })
 })

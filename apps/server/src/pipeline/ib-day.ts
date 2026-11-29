@@ -1,15 +1,15 @@
 import { isTradingDay, nextTradingDay, prevTradingDay, type ISODate } from '@st/calendar'
-import { renderIbOrders, renderIbSkipped, renderIbSplitHold } from '@st/telegram/ib'
+import { renderIbOrders, renderIbSkipped, renderIbSplitHold, type IbSkipReason } from '@st/telegram/ib'
 import { t } from '@st/telegram/i18n'
 import { ensureCycle } from '../domain/ib/cycles'
 import { logRow, ordersViewOf } from '../domain/ib/day-log'
 import type { IbRefPriceRow, IbRunRow } from '../domain/ib/repo-types'
 import { closeOn, splitSuspected } from '../domain/ib/split-check'
-import { assumedSplitViews } from '../domain/ib/splits'
+import { assumedSplitViews } from '../domain/ib/split-views'
 import { planView } from '../domain/ib/view'
 import type { DayRepoSurface } from '../domain/repo-types'
 import { withRunLock } from '../domain/run-lock'
-import { fetchClose } from './close'
+import { fetchClose, fetchCloseOutcome } from './close'
 import type { DayDeps } from './day'
 import { notifyDay } from './notify'
 
@@ -20,7 +20,8 @@ type Outcome = keyof Counts | 'nothing'
 /**
  * The 04:30 job (and its 05:00, 06:00 and 07:00 retries): the day's orders of every active IB run, sent once, with a daily log row.
  * Every pass first asks the provider about each active run's ticker, so a split reported this morning is recorded before any run is planned.
- * `last` is the 07:00 pass: a run still without its last close, or still waiting to be settled, then gets a skipped day.
+ * While a reported split could not be recorded, no run on that ticker is planned: its stored prices are still on the old basis.
+ * `last` is the 07:00 pass: a run still without its last close, with a split still pending, or still waiting to be settled, then gets a skipped day.
  */
 export async function runIbMorning(deps: DayDeps, opts: { last: boolean }): Promise<IbMorningResult> {
   const today = deps.today()
@@ -34,26 +35,33 @@ export async function runIbMorning(deps: DayDeps, opts: { last: boolean }): Prom
     await notifyDay(deps, null, t('ib-warn-list-error', deps.digestLang), 'ib-list-error')
     return { ...counts, failed: 1 }
   }
-  await askForSplits(deps, runs, today)
+  const pending = await askForSplits(deps, runs, today)
   for (const run of runs) {
-    const outcome = await processRun(deps, run, today, opts.last)
+    const outcome = await processRun(deps, run, today, { final: opts.last, splitPending: pending.has(run.ticker) })
     if (outcome !== 'nothing') counts[outcome]++
   }
   return counts
 }
 
 /**
- * One last-close request per distinct ticker of the active runs: `fetchClose` hands the splits the answer reports to the recorder.
- * It never throws, and its result is not used here: a run still without its last close asks again in its own turn.
+ * One last-close request per distinct ticker of the active runs: the splits the answer reports are handed to the recorder.
+ * Answers the tickers with a reported split that could not be recorded. A provider that cannot be reached is not one of them:
+ * the job goes on with what is stored, and a run still without its last close asks again in its own turn. Never throws.
  */
-async function askForSplits(deps: DayDeps, runs: readonly IbRunRow[], today: ISODate): Promise<void> {
-  const tickers = new Set(runs.filter((r) => r.status === 'active').map((r) => r.ticker))
-  for (const ticker of tickers) await fetchClose(deps, ticker, today)
+async function askForSplits(deps: DayDeps, runs: readonly IbRunRow[], today: ISODate): Promise<Set<string>> {
+  const pending = new Set<string>()
+  for (const ticker of new Set(runs.filter((r) => r.status === 'active').map((r) => r.ticker))) {
+    if ((await fetchCloseOutcome(deps, ticker, today)).splitsPending) pending.add(ticker)
+  }
+  return pending
 }
 
-async function processRun(deps: DayDeps, run: IbRunRow, today: ISODate, final: boolean): Promise<Outcome> {
+/** `splitPending`: the pass-start request reported a split of the run's ticker that could not be recorded. */
+interface Pass { final: boolean; splitPending: boolean }
+
+async function processRun(deps: DayDeps, run: IbRunRow, today: ISODate, pass: Pass): Promise<Outcome> {
   try {
-    return await planRun(deps, run, today, final)
+    return await planRun(deps, run, today, pass)
   } catch (e) {
     console.error('ib morning run failed:', { runId: run.id, ticker: run.ticker }, String(e))
     await notifyDay(deps, run.id, t('ib-warn-run-error', deps.digestLang, { id: run.id, ticker: run.ticker }), 'run-error')
@@ -61,10 +69,16 @@ async function processRun(deps: DayDeps, run: IbRunRow, today: ISODate, final: b
   }
 }
 
-async function planRun(deps: DayDeps, listed: IbRunRow, today: ISODate, final: boolean): Promise<Outcome> {
+async function planRun(deps: DayDeps, listed: IbRunRow, today: ISODate, { final, splitPending }: Pass): Promise<Outcome> {
   const { repos } = deps
   if (await repos.ibDayLogRepo.latestForDate(listed.id, today, ['morning'])) return 'nothing'
   if (listed.status === 'paused') return pausedDay(repos, listed.id, today)
+  // The stored prices are on the old basis until the split is recorded: nothing is read or stored for the run in this pass.
+  if (splitPending) {
+    if (final) return skippedDay(deps, listed.id, today, 'split-pending')
+    console.log('ib morning: a reported split is pending, will retry:', { runId: listed.id, ticker: listed.ticker })
+    return 'failed'
+  }
 
   const prev = prevTradingDay(today)
   const prev2 = prevTradingDay(prev)
@@ -150,16 +164,21 @@ function pauseForSplit(repos: DayRepoSurface, id: number, today: ISODate): Promi
   })
 }
 
-/** A day with no orders: one skipped log row, a hold for today only when the data is missing, and a message. */
-async function skippedDay(deps: DayDeps, id: number, today: ISODate, reason: 'no-data' | 'no-funds' | 'unsettled'): Promise<Outcome> {
+/**
+ * A day with no orders: one skipped log row, a hold for today only when the data is missing or cannot be used, and a message.
+ * With a split pending the stored close is on the old basis, so the row is logged as a day without its last close.
+ */
+async function skippedDay(deps: DayDeps, id: number, today: ISODate, reason: IbSkipReason): Promise<Outcome> {
   const { repos } = deps
+  const unusable = reason === 'no-data' || reason === 'split-pending'
   const run = await withRunLock(id, async () => {
     const fresh = await repos.ibRunRepo.get(id)
     if (!fresh || fresh.status !== 'active') return null
     if (await repos.ibDayLogRepo.latestForDate(id, today, ['skipped'])) return null
-    const { parts, cycle, morning, waiting } = await ensureCycle(fresh, repos, today)
+    const { parts, cycle, morning: replayed, waiting } = await ensureCycle(fresh, repos, today)
+    const morning = reason === 'split-pending' ? { ...replayed, lastClose: null } : replayed
     const plan = planView({ run: fresh, cycle, morning, storedRef: null, date: today, waiting, assumedSplits: assumedSplitViews(parts, cycle) })
-    if (reason === 'no-data') await repos.ibHoldRepo.insert({ runId: id, fromDate: today, toDate: nextTradingDay(today), reason: 'no-data' })
+    if (unusable) await repos.ibHoldRepo.insert({ runId: id, fromDate: today, toDate: nextTradingDay(today), reason: 'no-data' })
     await repos.ibDayLogRepo.insert(logRow('skipped', id, cycle.seq, plan))
     return fresh
   })

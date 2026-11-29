@@ -68,6 +68,10 @@ export const IB_CATALOG: Record<string, MsgEntry> = {
     en: '{name}  {ticker} — No orders today ({date}): the cycle looks finished, but a split is still assumed. Answer it on the run page to start the next cycle.',
     ko: '{name}  {ticker} — 오늘({date}) 주문이 없습니다: 사이클이 끝난 것으로 보이지만 분할이 아직 가정 상태입니다. 런 페이지에서 답하면 다음 사이클이 시작됩니다.',
   },
+  'ib-skipped-split-pending': {
+    en: '{name}  {ticker} — No orders today ({date}): the provider reports a split, but the price history could not be refreshed. The day counts as a skipped day.',
+    ko: '{name}  {ticker} — 오늘({date}) 주문이 없습니다: 가격 제공처가 분할을 보고했지만 가격 기록을 새로 받지 못했습니다. 이 날은 건너뛴 날로 처리합니다.',
+  },
   'ib-assumed-split': {
     en: 'The provider reports a {num}-for-{den} split on {date}. Assumed until you answer: {shares} shares at {avg}, was {sharesBefore} at {avgBefore}.',
     ko: '가격 제공처가 {date}에 {num}대 {den} 분할을 보고했습니다. 답하기 전까지 가정합니다: {shares}주, 평단 {avg} (이전 {sharesBefore}주, {avgBefore}).',

@@ -145,27 +145,6 @@ describe('the IB 04:30 job: a split the provider reports', () => {
     ])
   })
 
-  test('a pending split leaves the close missing, so the run is retried', async () => {
-    const restore = silence()
-    try {
-      const s = await ibDaySetup({}, REPORTED)
-      s.f.ib.cycles[0]!.startDate = FRI
-      await ibFill(s.f, s.runId, 'buy', 10, 1_000_000n, FRI)
-      await seedCloses(s.f, 'TQQQ', [[FRI, 1_000_000n]])
-      s.deps.recordSplits = makeSplitRecorder({ fetchBars: async () => { throw new Error('bars down') }, repos: s.f.repos, today: s.deps.today })
-      expect(await runIbMorning(s.deps, { last: false })).toEqual({ sent: 0, paused: 0, skipped: 0, failed: 1 })
-      expect(s.sent).toEqual([])
-      expect(s.f.ib.logs).toEqual([])
-      expect(s.f.ib.holds).toEqual([])
-      expect(s.f.ib.refs).toEqual([])
-      expect(s.f.priceSplits).toEqual([])
-      expect(await closesOf(s)).toEqual([[FRI, 1_000_000n]])
-      expect(s.preCalls).toEqual([])
-    } finally {
-      restore()
-    }
-  })
-
   test('the safety net still holds a run when the provider reports nothing', async () => {
     const s = await ibDaySetup()
     await seedCloses(s.f, 'TQQQ', [[FRI, 100_000n], [IB_PREV, 50_000n]])
@@ -180,5 +159,104 @@ describe('the IB 04:30 job: a split the provider reports', () => {
       'No orders today. The run stays paused until you answer on the run\'s page in the web app: enter the split by hand, fix shares and price, or say there was no split.',
     ])
     expect(stateOf(s)).toMatchObject({ blocked: 'paused', assumedSplits: [] })
+  })
+})
+
+describe('the IB 04:30 job: a reported split that cannot be recorded', () => {
+  const SKIPPED = `Tq  TQQQ — No orders today (${IB_TODAY}): the provider reports a split, but the price history could not be refreshed. The day counts as a skipped day.`
+
+  /** The holding run with both closes stored, and a recorder whose refresh of the stored prices fails while `provider.down` is set. */
+  async function pending() {
+    const s = await holding(REPORTED)
+    const provider = { down: true }
+    s.deps.recordSplits = makeSplitRecorder({
+      fetchBars: async () => {
+        if (provider.down) throw new Error('bars down')
+        return { bars: REPORTED.refreshed, splits: [] }
+      },
+      repos: s.f.repos,
+      today: s.deps.today,
+    })
+    return { s, provider }
+  }
+  const quietly = async <T>(run: () => Promise<T>): Promise<T> => {
+    const restore = silence()
+    try { return await run() } finally { restore() }
+  }
+
+  test('a pending split leaves the run unplanned even when the last close is stored', async () => {
+    const { s } = await pending()
+    expect(await quietly(() => runIbMorning(s.deps, { last: false }))).toEqual({ sent: 0, paused: 0, skipped: 0, failed: 1 })
+    expect(s.sent).toEqual([])
+    expect(s.f.notifications).toEqual([])
+    expect(s.f.ib.logs).toEqual([])
+    expect(s.f.ib.holds).toEqual([])
+    expect(s.f.priceSplits).toEqual([])
+    expect(s.f.ib.refs).toEqual([])
+    expect(s.preCalls).toEqual([])
+    expect(s.fetched).toEqual(['TQQQ'])
+    expect(await closesOf(s)).toEqual([[FRI, 1_000_000n], [IB_PREV, 1_000_000n]])
+  })
+
+  test('the next pass records the split and sends the orders on the new basis', async () => {
+    const { s, provider } = await pending()
+    await quietly(() => runIbMorning(s.deps, { last: false }))
+    provider.down = false
+    expect(await runIbMorning(s.deps, { last: false })).toEqual({ sent: 1, paused: 0, skipped: 0, failed: 0 })
+    expect(s.f.priceSplits).toMatchObject([{ ticker: 'TQQQ', effectiveOn: IB_TODAY, numerator: 2, denominator: 1, source: 'provider' }])
+    expect(await closesOf(s)).toEqual([[FRI, 500_000n], [IB_PREV, 500_000n]])
+    expect(s.sent).toHaveLength(1)
+    expect(s.sent[0]!.split('\n')[1]).toBe('The provider reports a 2-for-1 split on 2026-12-08. Assumed until you answer: 20 shares at $50.00, was 10 at $100.00.')
+    expect(s.sent[0]).toContain('Last close: $50.00')
+    expect(s.sent[0]).toContain('Reference price: $50.50 (pre-market price')
+    expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 505_000n, source: 'premarket' }])
+    expect(s.f.ib.logs.map((l) => l.kind)).toEqual(['morning'])
+    expect(stateOf(s)).toMatchObject({ shares: 20, avg: '500000', lastClose: '500000' })
+  })
+
+  test('the last pass skips a run whose split is still pending, with its own message and a hold for the day', async () => {
+    const { s } = await pending()
+    expect(await quietly(() => runIbMorning(s.deps, { last: true }))).toEqual({ sent: 0, paused: 0, skipped: 1, failed: 0 })
+    expect(s.f.ib.logs.map((l) => [l.kind, l.tradeDate])).toEqual([['skipped', IB_TODAY]])
+    expect(stateOf(s)).toMatchObject({ blocked: 'no-close', lastClose: null, shares: 10, cycleSeq: 1 })
+    expect(JSON.parse(s.f.ib.logs[0]!.ordersJson)).toEqual([])
+    expect(s.f.ib.holds).toEqual([{ id: expect.any(Number), runId: s.runId, fromDate: IB_TODAY, toDate: '2026-12-09', reason: 'no-data' }])
+    expect(s.sent).toEqual([SKIPPED])
+    expect(s.f.notifications).toHaveLength(1)
+    expect(s.f.notifications[0]).toMatchObject({ runId: s.runId, text: SKIPPED })
+    expect(s.f.ib.refs).toEqual([])
+    expect(s.preCalls).toEqual([])
+    expect(s.f.priceSplits).toEqual([])
+    expect((await s.f.repos.ibRunRepo.get(s.runId))).toMatchObject({ status: 'active', holdReason: null })
+
+    expect(await quietly(() => runIbMorning(s.deps, { last: true }))).toEqual({ sent: 0, paused: 0, skipped: 0, failed: 0 })
+    expect(s.f.ib.logs).toHaveLength(1)
+    expect(s.f.ib.holds).toHaveLength(1)
+    expect(s.sent).toHaveLength(1)
+  })
+
+  test('a provider that cannot be reached at the pass start does not stop the run', async () => {
+    const s = await ibDaySetup({}, { close: 'throw' })
+    await seedCloses(s.f, 'TQQQ', [[IB_PREV, 100_000n]])
+    expect(await quietly(() => runIbMorning(s.deps, { last: false }))).toEqual({ sent: 1, paused: 0, skipped: 0, failed: 0 })
+    expect(s.fetched).toEqual(['TQQQ'])
+    expect(s.sent).toHaveLength(1)
+    expect(s.sent[0]).toContain('Buy ')
+    expect(s.sent[0]).toContain('Last close: $10.00')
+    expect(s.f.ib.logs.map((l) => l.kind)).toEqual(['morning'])
+  })
+
+  test('a pending split of one ticker does not stop a run on another ticker', async () => {
+    const { s } = await pending()
+    await addIbRun(s.f, 'TQQQ', 'T2')
+    const other = await addIbRun(s.f, 'SOXL', 'Sx')
+    const reported = s.deps.fetchLastClose
+    s.deps.fetchLastClose = async (ticker) => (ticker === 'TQQQ' ? reported(ticker) : { date: IB_PREV, close: 100_000n })
+    expect(await quietly(() => runIbMorning(s.deps, { last: false }))).toEqual({ sent: 1, paused: 0, skipped: 0, failed: 2 })
+    expect(s.sent).toHaveLength(1)
+    expect(s.sent[0]!.startsWith('Sx  SOXL')).toBe(true)
+    expect(s.f.ib.logs.map((l) => [l.runId, l.kind])).toEqual([[other, 'morning']])
+    expect(s.f.ib.refs.map((r) => r.ticker)).toEqual(['SOXL'])
+    expect(s.f.priceSplits).toEqual([])
   })
 })

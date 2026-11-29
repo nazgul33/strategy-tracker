@@ -9,7 +9,7 @@ import type { RunStatus } from '../repo-types'
 import { paramsOf, sliceOf, type IbParts } from './load'
 import type { IbCycleRow, IbRefPriceRow, IbRunRow } from './repo-types'
 import { fillDay, orderDay, type NyNow } from './order-day'
-import { assumedSplitViews, type IbAssumedSplitView } from './splits'
+import { assumedSplitViews, type IbAssumedSplitView } from './split-views'
 
 export interface IbRunView {
   id: number; name: string; ticker: string; status: RunStatus; costPpm: number; createdAt: string

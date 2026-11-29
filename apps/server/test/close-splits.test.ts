@@ -2,7 +2,7 @@ import { describe, it, expect, spyOn } from 'bun:test'
 import { DEFAULT_MR_PARAMS } from '@st/strategies'
 import type { SplitEvent } from '@st/market-data'
 import { makeSplitRecorder } from '../src/market/splits'
-import { fetchClose } from '../src/pipeline/close'
+import { fetchClose, fetchCloseOutcome } from '../src/pipeline/close'
 import type { DayDeps } from '../src/pipeline/day'
 import { makeFakes } from './http-fakes'
 
@@ -133,5 +133,44 @@ describe('fetchClose and reported splits', () => {
 
     expect(s.f.priceSplits).toMatchObject([{ ticker: 'AAA', effectiveOn: PREV, numerator: 2, denominator: 1, source: 'provider' }])
     expect(await closes()).toEqual([['2026-12-11', 1_020_000n], ['2026-12-14', 1_010_000n], [PREV, 1_000_000n]])
+  })
+})
+
+describe('fetchCloseOutcome', () => {
+  it('a stored close comes with no split pending', async () => {
+    const s = setup([SPLIT])
+
+    expect(await fetchCloseOutcome(s.deps, 'AAA', TODAY)).toEqual({ checked: { close: 1_000_000n, closeDate: PREV }, splitsPending: false })
+
+    expect(s.order).toEqual(['recordSplits', 'persistClose'])
+  })
+
+  it('a reported split that could not be recorded is pending, whether the recorder says so or throws', async () => {
+    const recorders: DayDeps['recordSplits'][] = [async () => ({ recorded: 0, pending: 1 }), async () => { throw new Error('recorder broke') }]
+    for (const recordSplits of recorders) {
+      const s = setup([SPLIT], { recordSplits })
+
+      const res = await quietly(() => fetchCloseOutcome(s.deps, 'AAA', TODAY))
+
+      expect(res.out).toEqual({ checked: null, splitsPending: true })
+      expect(s.f.priceHistory).toEqual([])
+    }
+  })
+
+  it('a failed fetch is not a pending split', async () => {
+    const s = setup([SPLIT], { fetchLastClose: async () => { throw new Error('provider down') } })
+
+    const res = await quietly(() => fetchCloseOutcome(s.deps, 'AAA', TODAY))
+
+    expect(res.out).toEqual({ checked: null, splitsPending: false })
+    expect(s.order).toEqual([])
+  })
+
+  it('a close dated other than expected is not a pending split', async () => {
+    const s = setup([SPLIT])
+
+    expect(await fetchCloseOutcome(s.deps, 'AAA', TODAY, TODAY)).toEqual({ checked: null, splitsPending: false })
+
+    expect(s.order).toEqual(['recordSplits'])
   })
 })

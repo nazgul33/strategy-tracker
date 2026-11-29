@@ -1,7 +1,7 @@
 import { IB_ENGINE_VERSION, type IbExplainStep, type IbOrder } from '@st/strategies/infinite-buying'
 import type { IbOrdersView } from '@st/telegram/ib'
 import type { IbCycleRow, IbDayLogRow, IbLogKind, IbRunRow, NewIbDayLog } from './repo-types'
-import type { IbAssumedSplitView } from './splits'
+import type { IbAssumedSplitView } from './split-views'
 import type { IbPlanView } from './view'
 
 export interface IbOrderDto { side: 'buy' | 'sell'; type: 'loc' | 'moc' | 'limit'; kind: string; price: string | null; shares: number; remarks: string[] }
