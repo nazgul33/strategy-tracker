@@ -1,8 +1,8 @@
 # Infinite Buying piece 2: assumed fills and screenshot intake — Design
 
 Date: 2026-11-29
-Status: Parts 1 to 3 approved by the owner on 2026-11-29; Part 4 (splits) added the same day at
-the owner's direction, waiting for the owner's approval
+Status: approved by the owner on 2026-11-29 (Parts 1 to 3 first; Part 4, splits, added the same
+day at the owner's direction and approved after one revision)
 
 ## Intent and why
 
