@@ -38,6 +38,8 @@ async function flush() {
 }
 
 const HELD: IbRunDto = { ...IB_RUN, status: 'paused', holdReason: 'split-suspected' };
+const NO_BARS =
+  'This run is paused because no close is stored for the last two trading days, which can mean a stock split or a trading halt. Enter the split, fix the shares and average price, or say there was no split, before it can run again.';
 const post = { method: 'POST' as const, url: '/api/ib/runs/5/corrections', status: 201, json: { id: 9 } as unknown };
 // Entering a ratio goes to /splits; it answers as the corrections route is set to.
 const splitPost = {
@@ -99,13 +101,26 @@ describe('IbHoldBanner', () => {
 
   it('shows the actions without closes when the detail has none', async () => {
     await mount(HELD, null);
+    expect(byId('ibHoldText')!.textContent).toBe(NO_BARS);
     expect(byId('ibHoldBanner')).not.toBeNull();
     expect(byId('ibHoldCloses')).toBeNull();
     expect(findButton('No split')).toBeDefined();
   });
 
+  it('a hold without the two closes says that no close is stored, not that prices moved', async () => {
+    expect(byId('ibHoldText')!.textContent).toBe(lookup('en', 'ib.hold.text'));
+    await mount(HELD, { ...IB_SPLIT_HOLD, prevClose: null, lastClose: null, suggested: null });
+    expect(byId('ibHoldText')!.textContent).toBe(NO_BARS);
+    expect(byId('ibHoldBanner')!.textContent).not.toContain('prices moved');
+    expect(byId('ibHoldCloses')!.textContent).toBe('Closes: 2026-12-04 — → 2026-12-07 —');
+    expect(lookup('ko', 'ib.hold.textNoBars')).toBe(
+      '최근 두 거래일의 종가가 저장되어 있지 않아 런을 일시정지했습니다. 주식 분할이나 거래 정지일 수 있습니다. 분할을 입력하거나, 수량과 평단가를 수정하거나, 분할이 아니라고 답해야 다시 실행됩니다.',
+    );
+  });
+
   it('shows dashes for a close that is missing', async () => {
     await mount(HELD, { ...IB_SPLIT_HOLD, prevDate: null, prevClose: null, suggested: null });
+    expect(byId('ibHoldText')!.textContent).toBe(NO_BARS);
     expect(byId('ibHoldCloses')!.textContent).toBe('Closes: — — → 2026-12-07 $30.00');
   });
 

@@ -105,6 +105,10 @@ export const IB_CATALOG: Record<string, MsgEntry> = {
     en: '⚠️ {name}  {ticker} — prices moved like a stock split, and the provider reports none. The run is paused.',
     ko: '⚠️ {name}  {ticker} — 가격이 주식 분할처럼 움직였지만 가격 제공처는 분할을 보고하지 않았습니다. 런을 일시정지했습니다.',
   },
+  'ib-split-head-nobars': {
+    en: '⚠️ {name}  {ticker} — a stock split may have happened. The run is paused.',
+    ko: '⚠️ {name}  {ticker} — 주식 분할이 있었을 수 있습니다. 런을 일시정지했습니다.',
+  },
   'ib-split-closes': { en: 'The last two closes: {prevDate} {prevClose}, {lastDate} {lastClose}.', ko: '최근 두 종가: {prevDate} {prevClose}, {lastDate} {lastClose}.' },
   'ib-split-nobars': { en: 'No bars were found for the last two trading days ({prevDate}, {lastDate}).', ko: '최근 두 거래일({prevDate}, {lastDate})의 시세를 찾지 못했습니다.' },
   'ib-split-nobars-nodates': { en: 'No bars were found for the last two trading days.', ko: '최근 두 거래일의 시세를 찾지 못했습니다.' },

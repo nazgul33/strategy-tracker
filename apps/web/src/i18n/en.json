@@ -263,6 +263,7 @@
   "ib.hold.noSplit": "No split",
   "ib.hold.noSplitConfirm": "Mark this as a false alarm? The run resumes with its books unchanged.",
   "ib.hold.text": "This run is paused because prices moved like a stock split and the price provider reports none. Enter the split, fix the shares and average price, or say there was no split, before it can run again.",
+  "ib.hold.textNoBars": "This run is paused because no close is stored for the last two trading days, which can mean a stock split or a trading halt. Enter the split, fix the shares and average price, or say there was no split, before it can run again.",
   "ib.hold.title": "Paused: a split may have happened",
   "ib.invalidAcceptance": "The acceptance range must be a percent above 0 and below 100, with at most 4 decimals.",
   "ib.invalidBigAboveAcceptance": "A big number cannot be above the acceptance range.",

@@ -103,13 +103,15 @@ export function renderIbOrders(v: IbOrdersView, lang: Lang): string[] {
   return chunk(lines)
 }
 
+/** The hold has two triggers: only with both closes known did prices move like a split; otherwise no close is stored for the two days. */
 export function renderIbSplitHold(v: IbSplitHoldView, lang: Lang): string {
+  const moved = v.prevClose !== null && v.lastClose !== null
   const closes = v.prevClose !== null && v.lastClose !== null
     ? t('ib-split-closes', lang, { prevDate: v.prevDate ?? '?', prevClose: px(v.prevClose), lastDate: v.lastDate ?? '?', lastClose: px(v.lastClose) })
     : v.prevDate !== null && v.lastDate !== null
       ? t('ib-split-nobars', lang, { prevDate: v.prevDate, lastDate: v.lastDate })
       : t('ib-split-nobars-nodates', lang)
-  return [t('ib-split-head', lang, { name: v.name, ticker: v.ticker }), closes, t('ib-split-answer', lang)].join('\n')
+  return [t(moved ? 'ib-split-head' : 'ib-split-head-nobars', lang, { name: v.name, ticker: v.ticker }), closes, t('ib-split-answer', lang)].join('\n')
 }
 
 export type IbSkipReason = 'no-data' | 'no-funds' | 'unsettled' | 'split-pending'
