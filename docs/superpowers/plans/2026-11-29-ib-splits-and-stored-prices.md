@@ -197,7 +197,7 @@ export const priceSplits = mysqlTable('price_splits', {
   export type RecordSplits = (ticker: string, reported: readonly SplitEvent[]) => Promise<{ recorded: number; pending: number }>
   export interface SplitRecorderDeps {
     fetchBars: (ticker: string, from: ISODate, to: ISODate) => Promise<{ bars: OHLCBar[]; splits: SplitEvent[] }>
-    repos: { priceHistoryRepo: { oldestDate(ticker: string): Promise<string | null> }; priceSplitRepo: PriceSplitRepo }
+    repos: { priceHistoryRepo: { oldestDate(ticker: string): Promise<string | null>; listForTicker(ticker: string): Promise<{ tradeDate: string; close: bigint }[]> }; priceSplitRepo: PriceSplitRepo }
     today: () => ISODate
     /** `replacedOwner`: the provider's record replaced a split the owner had entered by hand. */
     onRecorded?: (split: NewPriceSplit, replacedOwner: boolean) => Promise<void>
@@ -213,6 +213,7 @@ Recorder rules:
   - when a stored price of the ticker is dated before the split day: fetch bars from the oldest stored day through `prevTradingDay(today())`; `lastCloseRef` is `{ tradeDate: split day, price: close of the fetched bar dated prevTradingDay(split day) }`, or null without that bar; call `priceSplitRepo.record`; then `onRecorded`;
   - when none is (no stored price at all, or all of them on or after the split day): call `priceSplitRepo.record` with no bars and no `lastCloseRef`, without a fetch. Every price stored later comes adjusted from the provider, so the record keeps the rule true. `onRecorded` is not called for such a record (nothing the owner holds changed), unless it replaced an owner's split.
 - After a refresh, stored days before the split that the answer did not cover are named in one warning (ticker, split day, how many); the split is still recorded.
+- The cached bar reader asks for the pieces of a gap newest calendar year first, so that a later year's split is recorded before any older price of the same read is stored.
 - The recorder never throws. A failed fetch or write is logged and counted in `pending`; a throw from `onRecorded` is logged and the split still counts as recorded.
 
 - [ ] **Step 1: Write the failing recorder tests** in `split-recorder.test.ts` (over `makeFakes()`, with a fake `fetchBars` that records its calls):
