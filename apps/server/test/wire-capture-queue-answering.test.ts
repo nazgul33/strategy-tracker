@@ -183,7 +183,7 @@ describe('photos that expire', () => {
     a.sent.length = 0;
     a.hours(25);
     await a.press('cs:1:m');
-    expect(a.sent).toEqual([{ chatId: '777', text: t('capture-choice-expired', 'en'), extra: undefined }]);
+    expect(a.sent.map((m) => m.text)).toEqual([t('capture-expired', 'en', { n: 1 }), t('capture-choice-expired', 'en')]);
     expect(a.vision.calls).toBe(0);
     expect(a.captures).toHaveLength(0);
     expect(a.choices).toHaveLength(0);
@@ -200,7 +200,7 @@ describe('photos that expire', () => {
     const a = await asked({ lang: 'ko' });
     a.hours(25);
     await a.press('cs:1:v');
-    expect(a.sent.map((m) => m.text)).toEqual([t('capture-choice-expired', 'ko')]);
+    expect(a.sent.map((m) => m.text)).toEqual([t('capture-expired', 'ko', { n: 1 }), t('capture-choice-expired', 'ko')]);
   });
 
   test('the boot sweep deletes photos older than 24 hours, answered or not', async () => {

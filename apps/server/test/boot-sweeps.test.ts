@@ -123,7 +123,7 @@ describe('runBootSweeps', () => {
     const log = spyOn(console, 'log').mockImplementation(() => {})
     try {
       const { repos, orphanCalls } = makeRepos({ sweepDrafts: async () => { throw new Error('lock timeout') } })
-      await expect(runBootSweeps(repos, now)).resolves.toBeUndefined()
+      await expect(runBootSweeps(repos, now)).resolves.toEqual({ expiredChoices: [] })
       expect(err).toHaveBeenCalledTimes(1)
       expect(orphanCalls()).toBe(1)
     } finally {
@@ -137,7 +137,7 @@ describe('runBootSweeps', () => {
     const log = spyOn(console, 'log').mockImplementation(() => {})
     try {
       const { repos } = makeRepos({ sweepOrphans: async () => { throw new Error('db down') } })
-      await expect(runBootSweeps(repos, now)).resolves.toBeUndefined()
+      await expect(runBootSweeps(repos, now)).resolves.toEqual({ expiredChoices: [] })
       expect(err).toHaveBeenCalledTimes(1)
     } finally {
       err.mockRestore()
@@ -198,7 +198,7 @@ describe('runBootSweeps', () => {
     const log = spyOn(console, 'log').mockImplementation(() => {})
     try {
       const { repos, orphanCalls } = makeRepos({ listUnfrozenKept: async () => { throw new Error('db down') } })
-      await expect(runBootSweeps(repos, now)).resolves.toBeUndefined()
+      await expect(runBootSweeps(repos, now)).resolves.toEqual({ expiredChoices: [] })
       expect(err).toHaveBeenCalledTimes(1)
       expect(String(err.mock.calls[0]![0])).toContain('review record rebuild failed (continuing):')
       expect(orphanCalls()).toBe(1)
@@ -219,6 +219,22 @@ describe('runBootSweeps', () => {
     }
   })
 
+  test('the boot sweep returns the expired counts; a failing sweep returns none and the boot continues', async () => {
+    const err = spyOn(console, 'error').mockImplementation(() => {})
+    const log = spyOn(console, 'log').mockImplementation(() => {})
+    try {
+      const counts = [{ chatId: 'a', unanswered: 2 }, { chatId: 'b', unanswered: 1 }]
+      expect(await runBootSweeps(makeRepos({ deleteOlderThan: async () => counts }).repos, now)).toEqual({ expiredChoices: counts })
+      expect(await runBootSweeps(makeRepos().repos, now)).toEqual({ expiredChoices: [] })
+      const failing = makeRepos({ deleteOlderThan: async () => { throw new Error('db down') } })
+      expect(await runBootSweeps(failing.repos, now)).toEqual({ expiredChoices: [] })
+      expect(failing.calls).toEqual(['sweepDrafts', 'sweepOrphans', 'listUnfrozenKept'])
+    } finally {
+      err.mockRestore()
+      log.mockRestore()
+    }
+  })
+
   test('nothing is logged about screenshots when none was unanswered', async () => {
     const log = spyOn(console, 'log').mockImplementation(() => {})
     try {
@@ -235,7 +251,7 @@ describe('runBootSweeps', () => {
     const log = spyOn(console, 'log').mockImplementation(() => {})
     try {
       const { repos, calls } = makeRepos({ deleteOlderThan: async () => { throw new Error('db down') } })
-      await expect(runBootSweeps(repos, now)).resolves.toBeUndefined()
+      await expect(runBootSweeps(repos, now)).resolves.toEqual({ expiredChoices: [] })
       expect(err).toHaveBeenCalledTimes(1)
       expect(String(err.mock.calls[0]![0])).toContain('expired question sweep failed (continuing):')
       expect(calls).toEqual(['sweepDrafts', 'sweepOrphans', 'listUnfrozenKept'])

@@ -260,5 +260,31 @@ describeIf('db integration: VR pending fills and capture choices', () => {
       for (const id of [oldA1, oldA2, oldAnsweredA, oldAnsweredB]) expect(await repos.captureChoiceRepo.get(id)).toBeNull()
       expect(await repos.captureChoiceRepo.get(fresh)).not.toBeNull()
     })
+
+    test('deleteOlderThan counts what it deletes: a row answered while the sweep waits is not reported', async () => {
+      const [a, b] = [chat(), chat()]
+      const answeredMeanwhile = await park(a)
+      const stillOpen = await park(b)
+      await age(answeredMeanwhile, stillOpen)
+      let release!: () => void
+      const held = new Promise<void>((resolve) => { release = resolve })
+      let locked!: () => void
+      const hasLock = new Promise<void>((resolve) => { locked = resolve })
+      // the answer is written inside a transaction that stays open while the sweep runs
+      const answering = db.transaction(async (tx) => {
+        await tx.execute(sql`UPDATE capture_choices SET answer = 'mr', image_base64 = '' WHERE id = ${answeredMeanwhile}`)
+        locked()
+        await held
+      })
+      await hasLock
+      const sweeping = repos.captureChoiceRepo.deleteOlderThan(cutoff())
+      await new Promise((resolve) => setTimeout(resolve, 200))
+      release()
+      await answering
+      const report = (await sweeping).filter((r) => r.chatId === a || r.chatId === b)
+      expect(report).toEqual([{ chatId: b, unanswered: 1 }])
+      expect(await repos.captureChoiceRepo.get(answeredMeanwhile)).toBeNull()
+      expect(await repos.captureChoiceRepo.get(stillOpen)).toBeNull()
+    })
   })
 })

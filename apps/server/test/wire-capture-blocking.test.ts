@@ -83,7 +83,7 @@ describe('blocked', () => {
     a.hours(25);
     a.sent.length = 0;
     expect(await a.handlers.blocked('777')).toBe(false);
-    expect(a.sent).toEqual([]);
+    expect(a.sent.map((m) => m.text)).toEqual([t('capture-expired', 'en', { n: 1 })]);
   });
 
   test('the database fails: false, the failure is logged, nothing is sent', async () => {

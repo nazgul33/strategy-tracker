@@ -119,7 +119,7 @@ describe('the queue', () => {
     a.sent.length = 0;
     // the first photo is 25 hours old, the second 2 hours
     await a.press('cs:1:v');
-    expect(a.sent.map((m) => m.text)).toEqual([t('capture-choice-expired', 'en'), QUESTION_EN]);
-    expect(keyboardOf(a.sent[1]!)).toEqual(buildChoiceKeyboard('2', LABELS_EN));
+    expect(a.sent.map((m) => m.text)).toEqual([t('capture-expired', 'en', { n: 1 }), t('capture-choice-expired', 'en'), QUESTION_EN]);
+    expect(keyboardOf(a.sent[2]!)).toEqual(buildChoiceKeyboard('2', LABELS_EN));
   });
 });

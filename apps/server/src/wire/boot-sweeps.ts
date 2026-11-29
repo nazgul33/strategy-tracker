@@ -16,8 +16,9 @@ type BootSweepRepos = {
 // confirm is mid-flight while the screenshot janitor deletes. Four steps: stale sim
 // drafts, orphaned screenshots, the rebuild (refreezeKept) of the review record
 // of a kept screenshot whose confirm or reject crashed before the freeze, then
-// screenshots parked longer than their 24 hours.
-export async function runBootSweeps(repos: BootSweepRepos, now: Date): Promise<void> {
+// screenshots parked longer than their 24 hours. The last one's unanswered counts are returned, per chat, for
+// the caller to report once the bot exists; a failing sweep returns none.
+export async function runBootSweeps(repos: BootSweepRepos, now: Date): Promise<{ expiredChoices: { chatId: string; unanswered: number }[] }> {
   try {
     const swept = await repos.simRepo.sweepDrafts(new Date(now.getTime() - SIM_DRAFT_MAX_AGE_DAYS * 86_400_000))
     console.log(`[main] swept ${swept} stale sim draft(s) older than ${SIM_DRAFT_MAX_AGE_DAYS} days`)
@@ -36,11 +37,13 @@ export async function runBootSweeps(repos: BootSweepRepos, now: Date): Promise<v
   } catch (e) {
     console.error('[main] review record rebuild failed (continuing):', e)
   }
+  let expiredChoices: { chatId: string; unanswered: number }[] = []
   try {
-    const swept = await repos.captureChoiceRepo.deleteOlderThan(new Date(now.getTime() - CHOICE_TTL_MS))
-    const n = swept.reduce((sum, c) => sum + c.unanswered, 0)
+    expiredChoices = await repos.captureChoiceRepo.deleteOlderThan(new Date(now.getTime() - CHOICE_TTL_MS))
+    const n = expiredChoices.reduce((sum, c) => sum + c.unanswered, 0)
     if (n) console.log(`[main] deleted ${n} unanswered expired screenshot(s)`)
   } catch (e) {
     console.error('[main] expired question sweep failed (continuing):', e)
   }
+  return { expiredChoices }
 }

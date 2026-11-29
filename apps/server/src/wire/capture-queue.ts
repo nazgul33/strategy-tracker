@@ -6,6 +6,8 @@ import type { Lang } from '@st/telegram/i18n';
 import { CHOICE_TTL_MS } from '../domain/capture-choice';
 import type { CaptureChoiceRepo, ChoiceAnswer, ChoiceFront } from '../domain/capture-choice';
 import { parseId } from '../http/params';
+import { makeExpiryReporter } from './capture-expiry';
+import type { Expired } from './capture-expiry';
 import type { CaptureEvent, CaptureStrategy, RouteCapture, RouteCaptureRequest } from './capture-route';
 
 export interface QueueDeps {
@@ -30,18 +32,24 @@ export function makeQueueHandlers(deps: QueueDeps): {
   onPhoto: BotDeps['onPhoto'];
   onChoice(chatId: string, cbData: string): Promise<void>;
   blocked(chatId: string): Promise<boolean>;
+  reportExpired(expired: Expired): Promise<void>;
 } {
   const { lang } = deps;
   const repo = deps.repos.captureChoiceRepo;
   const cutoff = () => new Date(deps.now().getTime() - CHOICE_TTL_MS);
 
-  // The count of unanswered rows per chat is for Task 9; here the sweep only frees the table.
+  const reportExpired = makeExpiryReporter({ lang, send: (chatId, text) => deps.send(chatId, text) });
+
+  // Deletes the expired rows and tells each chat how many of its screenshots went unanswered. A sweep that fails
+  // is logged and the handler goes on.
   async function sweep(): Promise<void> {
+    let expired: Expired = [];
     try {
-      await repo.deleteOlderThan(cutoff());
+      expired = await repo.deleteOlderThan(cutoff());
     } catch (e) {
       console.error('[capture] expired screenshot sweep failed:', brief(e));
     }
+    await reportExpired(expired);
   }
 
   // A reply about a failure must never be the thing that stops the work behind it.
@@ -198,19 +206,22 @@ export function makeQueueHandlers(deps: QueueDeps): {
     // from the chat that holds the bot's message, and the bot's allowed-chat check has already run.
     let choice: Awaited<ReturnType<typeof repo.get>>;
     let claimed = false;
+    let expired: Expired = [];
     try {
       // Expired rows are deleted before the read, so "older than 24 hours" is decided by the database alone:
       // a sweep that fails leaves nothing claimed.
-      await repo.deleteOlderThan(cutoff());
+      expired = await repo.deleteOlderThan(cutoff());
       choice = await repo.get(id);
       // Answered before it is carried out: of two presses only the one that moves the row from open gets past here.
       if (choice && letter !== 'b') claimed = await repo.answer(id, ANSWERS[letter]!);
     } catch (e) {
       console.error('[capture] reading the strategy question failed:', { id }, brief(e));
+      await reportExpired(expired);
       await safeSend(chatId, t('capture-choice-read-failed', lang));
       await advance(chatId);
       return;
     }
+    await reportExpired(expired);
     if (!choice || letter === 'b') {
       await safeSend(chatId, t('capture-choice-expired', lang));
     } else if (!claimed) {
@@ -223,5 +234,5 @@ export function makeQueueHandlers(deps: QueueDeps): {
     await advance(chatId);
   }
 
-  return { onPhoto, onChoice, blocked };
+  return { onPhoto, onChoice, blocked, reportExpired };
 }

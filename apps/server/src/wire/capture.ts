@@ -263,5 +263,5 @@ export function makeCaptureHandlers(deps: CaptureDeps) {
     await sendBlocks(deps.send, chatId, blocks);
   }
 
-  return { onPhoto: queue.onPhoto, onConfirm, onChoice: queue.onChoice, onStatus, onOrders, blocked: queue.blocked };
+  return { onPhoto: queue.onPhoto, onConfirm, onChoice: queue.onChoice, onStatus, onOrders, blocked: queue.blocked, reportExpired: queue.reportExpired };
 }

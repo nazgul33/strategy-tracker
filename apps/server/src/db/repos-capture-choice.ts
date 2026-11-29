@@ -45,12 +45,18 @@ export function getCaptureChoiceRepos(db: Db) {
         .where(and(eq(s.captureChoices.id, id), isNull(s.captureChoices.answer)))
       return res.affectedRows === 1
     },
+    // The old rows are locked before they are counted, so an answer racing the sweep either lands first (and the
+    // row is not counted) or waits until the row is gone: what is reported is what was deleted unanswered.
     async deleteOlderThan(cutoff) {
       const old = lt(s.captureChoices.createdAt, at(cutoff))
-      const counts = await db.select({ chatId: s.captureChoices.chatId, n: sql<number>`count(*)` }).from(s.captureChoices)
-        .where(and(old, isNull(s.captureChoices.answer))).groupBy(s.captureChoices.chatId)
-      await db.delete(s.captureChoices).where(old)
-      return counts.map((c) => ({ chatId: c.chatId, unanswered: Number(c.n) }))
+      return db.transaction(async (tx) => {
+        const rows = await tx.select({ chatId: s.captureChoices.chatId, answer: s.captureChoices.answer }).from(s.captureChoices)
+          .where(old).for('update')
+        await tx.delete(s.captureChoices).where(old)
+        const unanswered = new Map<string, number>()
+        for (const r of rows) if (r.answer === null) unanswered.set(r.chatId, (unanswered.get(r.chatId) ?? 0) + 1)
+        return [...unanswered].map(([chatId, n]) => ({ chatId, unanswered: n }))
+      })
     },
     async countOpen(cutoff) {
       const [row] = await db.select({ n: sql<number>`count(*)` }).from(s.captureChoices)

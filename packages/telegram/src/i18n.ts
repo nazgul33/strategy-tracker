@@ -68,6 +68,10 @@ export const CATALOG: Record<string, MsgEntry> = {
     en: 'This question has expired (questions are kept for 24 hours). Send the screenshot again.',
     ko: '이 질문은 만료되었습니다 (질문은 24시간 동안 보관됩니다). 스크린샷을 다시 보내세요.',
   },
+  'capture-expired': {
+    en: 'Screenshots that expired before a strategy was chosen: {n} (they are kept for 24 hours). Send them again.',
+    ko: '전략을 선택하기 전에 만료된 스크린샷: {n}건 (스크린샷은 24시간 동안 보관됩니다). 다시 보내세요.',
+  },
   'capture-choice-answered': { en: 'This question was already answered — nothing more was taken in. If no reply followed your first answer, send the screenshot again.', ko: '이미 답한 질문입니다 — 추가로 받아들인 것은 없습니다. 첫 답변 뒤에 회신이 오지 않았다면 스크린샷을 다시 보내 주세요.' },
   'capture-choice-park-failed': {
     en: 'Could not save this screenshot. Send it from the web app instead.',

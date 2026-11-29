@@ -23,7 +23,7 @@ async function main(): Promise<void> {
   const repos = getRepos(db)
 
   // Must stay ahead of the bot, the cron jobs and the HTTP server: the screenshot sweep is only safe while no confirm can be in flight.
-  await runBootSweeps(repos, new Date())
+  const swept = await runBootSweeps(repos, new Date())
 
   // vision/digest config: DB settings override env (api key re-read on every capture)
   const settings = await repos.settingsRepo.getAll()
@@ -68,6 +68,8 @@ async function main(): Promise<void> {
   } else {
     console.log('[main] TELEGRAM_BOT_TOKEN not set — Telegram bot disabled')
   }
+  // After the bot exists, so the line reaches Telegram; without a bot, send only logs.
+  await handlers.reportExpired(swept.expiredChoices)
 
   const dayDeps: DayDeps = {
     today: todayEt,
