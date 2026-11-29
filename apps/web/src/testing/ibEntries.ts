@@ -1,6 +1,6 @@
 // IB fixtures of the run page's lists: fills, corrections, cycles and the log check. Wire-shaped, pure data.
 // The run is in its second cycle (started 2026-12-03); cycle 1 ended on 2026-12-02 with a loss.
-import type { IbCorrectionDto, IbCycleDto, IbFillDto, IbLogCheckDto } from '../api.ib.types';
+import type { IbCorrectionDto, IbCycleDto, IbFillDto, IbLaterSplitDto, IbLogCheckDto } from '../api.ib.types';
 import { IB_PLAN } from './ib';
 
 export const IB_FILLS: IbFillDto[] = [
@@ -44,6 +44,7 @@ export const IB_CYCLES: IbCycleDto[] = [
     feesCents: 15,
     realizedCents: 0,
     ended: false,
+    laterSplits: [],
   },
   {
     id: 1,
@@ -58,8 +59,12 @@ export const IB_CYCLES: IbCycleDto[] = [
     feesCents: 1_234,
     realizedCents: -5_678,
     ended: true,
+    laterSplits: [],
   },
 ];
+
+/** A 2-for-1 split recorded for 2026-12-05, after cycle 1 ended on 2026-12-02. */
+export const IB_LATER_SPLIT: IbLaterSplitDto = { effectiveOn: '2026-12-05', ratioNum: 2, ratioDen: 1 };
 
 const correction = (over: Partial<IbCorrectionDto> & Pick<IbCorrectionDto, 'id' | 'kind' | 'effectiveOn'>): IbCorrectionDto => ({
   ratioNum: null,

@@ -3,7 +3,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { elementByTestId } from '../../testing/dom';
 import { IB_LOG, ibLog, ibPlan } from '../../testing/ib';
-import { IB_CHECK_DIFF, IB_CHECK_SAME } from '../../testing/ibEntries';
+import { IB_CHECK_DIFF, IB_CHECK_SAME, IB_LATER_SPLIT } from '../../testing/ibEntries';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import { goOffline } from '../../testing/offline';
 import { vrDialogHelpers } from '../../testing/vrDialog';
@@ -93,6 +93,36 @@ describe('IbLogEntry', () => {
     expect(container.textContent).toContain('Provisional: no pre-market price is stored for this day, so the last close stands in. The 04:30 job makes the orders final.');
     expect(container.textContent).toContain('There is not enough cash for one share, so no buy orders are placed today.');
     expect(container.querySelector('[data-testid="ibExplain"]')).toBeNull();
+  });
+
+  it('a checkable entry has the check button', () => {
+    expect(container.querySelector('[data-testid="ibLogCheck"]')!.textContent).toBe('Check against current books');
+    expect(container.querySelector('[data-testid="ibLogNotCheckable"]')).toBeNull();
+    expect(container.querySelector('[data-testid="ibLogLaterSplits"]')).toBeNull();
+  });
+
+  it('an entry that is not checkable shows the note and no button', async () => {
+    await mount(ibLog({ checkable: false }));
+    expect(text('ibLogNotCheckable')).toBe('This row belongs to an earlier cycle or a closed run and cannot be re-checked.');
+    expect(container.querySelector('[data-testid="ibLogCheck"]')).toBeNull();
+    expect(container.querySelectorAll('button')).toHaveLength(0);
+    expect(urls).toHaveLength(0);
+  });
+
+  it('an entry with a later split shows the remark', async () => {
+    await mount(ibLog({ checkable: false, laterSplits: [{ effectiveOn: '2027-03-01', ratioNum: 1, ratioDen: 4 }, IB_LATER_SPLIT] }));
+    expect([...elementByTestId('ibLogLaterSplits').querySelectorAll('p')].map((p) => p.textContent)).toEqual([
+      'The stock split 2-for-1 on 2026-12-05, after this cycle. Prices and share counts here are as they were then.',
+      'The stock split 1-for-4 on 2027-03-01, after this cycle. Prices and share counts here are as they were then.',
+    ]);
+  });
+
+  it('words the refusal of an entry that stopped being checkable after the log was loaded', async () => {
+    check.status = 409;
+    check.json = { error: 'ib-log-not-checkable' };
+    await h.clickId('ibLogCheck');
+    expect(document.querySelector('[role="alert"]')!.textContent).toBe('This row belongs to an earlier cycle or a closed run and cannot be re-checked.');
+    expect(container.querySelector('[data-testid="ibCheckResult"]')).toBeNull();
   });
 
   it('says "no difference" when the check finds none', async () => {

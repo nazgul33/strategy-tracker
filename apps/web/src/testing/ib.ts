@@ -135,6 +135,7 @@ export const IB_CYCLE: IbCycleDto = {
   feesCents: 0,
   realizedCents: 0,
   ended: false,
+  laterSplits: [],
 };
 
 export const IB_DETAIL: IbRunDetailDto = {
@@ -205,6 +206,8 @@ export const IB_LOG: IbLogDto = {
   state: { ...PLAN_STATE, cycleSeq: 1 },
   orders: IB_ORDERS,
   explain: IB_EXPLAIN,
+  checkable: true,
+  laterSplits: [],
 };
 
 export function ibLog(over: Partial<IbLogDto> = {}): IbLogDto {

@@ -69,7 +69,7 @@ export function IbCorrectionsPanel({ runId, today, onChanged }: IbCorrectionsPan
             <Th>{t('ib.colCorrection')}</Th>
             <Th>{t('ib.colSetTo')}</Th>
             <Th>{t('manualNote')}</Th>
-            <Th />
+            <Th className="text-right">{t('fillColActions')}</Th>
           </tr>
         </thead>
         <tbody>

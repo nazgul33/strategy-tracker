@@ -141,6 +141,17 @@ describe('IbRunPage actions', () => {
     expect({ detailGets, correctionGets }).toEqual({ detailGets: before.detailGets + 1, correctionGets: before.correctionGets + 1 });
   });
 
+  it('answering a suspected split reloads the run and the open tab', async () => {
+    detail = IB_HELD_DETAIL;
+    await render();
+    await click('Corrections');
+    const before = { detailGets, correctionGets };
+    await click('No split');
+    await click('Confirm');
+    expect([...calls]).toEqual([{ method: 'POST', url: '/api/ib/runs/5/corrections', body: { kind: 'none' } }]);
+    expect({ detailGets, correctionGets }).toEqual({ detailGets: before.detailGets + 1, correctionGets: before.correctionGets + 1 });
+  });
+
   it('Close asks first and sends closed only after Confirm', async () => {
     await render();
     await click('Close');

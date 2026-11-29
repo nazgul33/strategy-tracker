@@ -1,4 +1,5 @@
-// One daily-log entry opened: the plan as it was logged, its orders and explanation, and the check against today's books.
+// One daily-log entry opened: the plan as it was logged, its orders and explanation, and the check against today's books
+// (only a row the server can still check has the button).
 import { useState } from 'react';
 
 import { ibApi } from '../../api.ib';
@@ -10,6 +11,7 @@ import { Button, EmptyNote, ErrorNote } from '../ui';
 import { IbExplain } from './IbExplain';
 import { IbLogCheckResult } from './IbLogCheckResult';
 import { IbOrderTable } from './IbOrderTable';
+import { laterSplitTexts } from './ibEntryText';
 import { blockedText, modeText, ppmPercent, refSourceText, warningText } from './ibText';
 
 function State({ entry }: { entry: IbLogDto }) {
@@ -74,8 +76,17 @@ export function IbLogEntry({ runId, entry }: { runId: number; entry: IbLogDto })
     }
   };
 
+  const laterSplits = laterSplitTexts(t, entry.laterSplits);
+
   return (
     <div data-testid="ibLogEntry" data-log-id={entry.id} className="space-y-4 rounded border border-border bg-muted/30 p-3">
+      {laterSplits.length > 0 && (
+        <div data-testid="ibLogLaterSplits" className="space-y-1 text-sm text-muted-foreground">
+          {laterSplits.map((text) => (
+            <p key={text}>{text}</p>
+          ))}
+        </div>
+      )}
       <State entry={entry} />
       <section className="space-y-1">
         <h4 className="text-sm font-semibold">{t('ib.logLoggedOrders')}</h4>
@@ -87,13 +98,19 @@ export function IbLogEntry({ runId, entry }: { runId: number; entry: IbLogDto })
           <IbExplain steps={entry.explain} />
         </section>
       )}
-      <section className="space-y-2">
-        <Button data-testid="ibLogCheck" busy={busy} disabled={busy} onClick={() => void run()}>
-          {t('ib.logCheck')}
-        </Button>
-        {error !== null && <ErrorNote message={error} />}
-        {check !== null && <IbLogCheckResult entry={entry} check={check} />}
-      </section>
+      {entry.checkable ? (
+        <section className="space-y-2">
+          <Button data-testid="ibLogCheck" busy={busy} disabled={busy} onClick={() => void run()}>
+            {t('ib.logCheck')}
+          </Button>
+          {error !== null && <ErrorNote message={error} />}
+          {check !== null && <IbLogCheckResult entry={entry} check={check} />}
+        </section>
+      ) : (
+        <p data-testid="ibLogNotCheckable" className="text-sm text-muted-foreground">
+          {t('ib.logNotCheckable')}
+        </p>
+      )}
     </div>
   );
 }

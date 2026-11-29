@@ -92,6 +92,10 @@ describe('IbCorrectionsPanel', () => {
     ]);
   });
 
+  it('names every column, the one of the Take back button included', () => {
+    expect([...container.querySelectorAll('thead th')].map((th) => th.textContent)).toEqual(['Date', 'Correction', 'What it set', 'Note', 'Actions']);
+  });
+
   it('words a reverse split as 1 for 4 and a cash gain with a plus sign', async () => {
     list.json = [
       { ...IB_CORRECTIONS[0]!, id: 8, ratioNum: 1, ratioDen: 4 },

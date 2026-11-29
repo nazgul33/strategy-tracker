@@ -128,7 +128,7 @@ export function IbRunPage({ id }: { id: number }) {
 
       {actionError !== null && <ErrorNote message={actionError} />}
 
-      <IbHoldBanner run={run} hold={data.splitHold} today={data.today} onChanged={() => void reload()} />
+      <IbHoldBanner run={run} hold={data.splitHold} today={data.today} onChanged={splitAnswered} />
       <IbSplitBanner runId={id} splits={data.plan.assumedSplits} today={data.today} onChanged={splitAnswered} />
 
       <Card>

@@ -72,6 +72,7 @@ const BLOCKED_KEY: Record<IbBlocked, string> = {
   paused: 'ib.blocked.paused',
   'no-close': 'ib.blocked.noClose',
   'no-funds': 'ib.blocked.noFunds',
+  unsettled: 'ib.blocked.unsettled',
 };
 
 export const blockedText = (t: Translate, blocked: IbBlocked): string => t(BLOCKED_KEY[blocked]);

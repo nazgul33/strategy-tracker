@@ -1,7 +1,7 @@
 // react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register().
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { IB_CYCLES } from '../../testing/ibEntries';
+import { IB_CYCLES, IB_LATER_SPLIT } from '../../testing/ibEntries';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import { vrDialogHelpers } from '../../testing/vrDialog';
 
@@ -87,6 +87,24 @@ describe('IbCyclesPanel', () => {
     expect(rows()[0]![9]).toBe('+$78.00');
     expect(tone(0)).toContain('text-positive');
     expect(tone(1)).toContain('text-destructive');
+  });
+
+  it('an ended cycle with a later split shows the remark under its row; the open cycle shows none', async () => {
+    list.json = [IB_CYCLES[0], { ...IB_CYCLES[1]!, laterSplits: [IB_LATER_SPLIT] }];
+    await mount();
+    expect(trs().map((tr) => tr.getAttribute('data-testid'))).toEqual([null, null, 'ibCycleLaterSplits-1']);
+    expect(rows()[1]![0]).toBe('1');
+    expect(rows()[2]).toEqual(['The stock split 2-for-1 on 2026-12-05, after this cycle. Prices and share counts here are as they were then.']);
+    expect(trs()[2]!.querySelector('td')!.getAttribute('colspan')).toBe(String(container.querySelectorAll('thead th').length));
+  });
+
+  it('gives each later split its own line, oldest first', async () => {
+    list.json = [{ ...IB_CYCLES[1]!, laterSplits: [{ effectiveOn: '2027-03-01', ratioNum: 1, ratioDen: 4 }, IB_LATER_SPLIT] }];
+    await mount();
+    expect([...trs()[1]!.querySelectorAll('p')].map((p) => p.textContent)).toEqual([
+      'The stock split 2-for-1 on 2026-12-05, after this cycle. Prices and share counts here are as they were then.',
+      'The stock split 1-for-4 on 2027-03-01, after this cycle. Prices and share counts here are as they were then.',
+    ]);
   });
 
   it('shows an empty note', async () => {

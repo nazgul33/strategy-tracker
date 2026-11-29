@@ -15,7 +15,7 @@ export type IbExplainCode =
   | 'mode' | 'reverse-entered' | 'reverse-exit-test' | 'returned' | 't' | 'half' | 'cash' | 'buy-amount' | 'star' | 'star-reverse' | 'ref'
   | 'row-main' | 'row-average' | 'ladder' | 'big-number' | 'quarter' | 'take-profit' | 'reverse-sell' | 'warning';
 export type IbLogKind = 'morning' | 'resend' | 'provisional' | 'skipped' | 'paused';
-export type IbBlocked = 'paused' | 'no-close' | 'no-funds';
+export type IbBlocked = 'paused' | 'no-close' | 'no-funds' | 'unsettled';
 export type IbSide = 'buy' | 'sell';
 
 export interface IbSettingsDto {
@@ -54,6 +54,13 @@ export type IbRunSummaryDto = IbRunDto & {
   valueCents: number | null;
 };
 
+/** A split recorded after a cycle ended; the cycle's prices and share counts are as they were before it. */
+export interface IbLaterSplitDto {
+  effectiveOn: string;
+  ratioNum: number;
+  ratioDen: number;
+}
+
 export interface IbCycleDto {
   id: number;
   seq: number;
@@ -67,6 +74,8 @@ export interface IbCycleDto {
   feesCents: number;
   realizedCents: number;
   ended: boolean;
+  /** Empty for the open cycle. */
+  laterSplits: IbLaterSplitDto[];
 }
 
 export interface IbBooksDto {
@@ -166,6 +175,10 @@ export interface IbLogDto {
   state: IbLogStateDto;
   orders: IbOrderDto[];
   explain: IbExplainStep[];
+  /** False for a row of an earlier cycle or of a closed run: the server refuses to check it (409 `ib-log-not-checkable`). */
+  checkable: boolean;
+  /** The later splits of the row's cycle. */
+  laterSplits: IbLaterSplitDto[];
 }
 
 export interface IbLogFieldDiffDto {

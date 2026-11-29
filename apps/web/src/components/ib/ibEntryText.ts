@@ -1,7 +1,7 @@
-// Pure IB text helpers of the fills, corrections and daily log panels.
-import type { IbCorrectionDto, IbDayKind, IbLogKind, IbOrderKind } from '../../api.ib.types';
+// Pure IB text helpers of the fills, corrections, cycles and daily log panels.
+import type { IbCorrectionDto, IbDayKind, IbLaterSplitDto, IbLogKind, IbOrderKind } from '../../api.ib.types';
 import type { Translate } from '../../errortext';
-import { centsUsd, priceUsd, signedCentsUsd } from '../../format';
+import { centsUsd, isoDate, priceUsd, signedCentsUsd } from '../../format';
 import { modeText, rowKindText } from './ibText';
 
 /** The kinds an order can be tied to, in the order the select lists them. */
@@ -42,6 +42,13 @@ export function correctionSetText(t: Translate, c: IbCorrectionDto): string {
     case 'none':
       return t('ib.hold.noSplit');
   }
+}
+
+/** One remark per split recorded after a cycle ended, oldest first. */
+export function laterSplitTexts(t: Translate, splits: IbLaterSplitDto[]): string[] {
+  return [...splits]
+    .sort((a, b) => a.effectiveOn.localeCompare(b.effectiveOn))
+    .map((s) => t('ib.laterSplit', { num: s.ratioNum, den: s.ratioDen, date: isoDate(s.effectiveOn) }));
 }
 
 const FIELD_KEY: Record<string, string> = {
