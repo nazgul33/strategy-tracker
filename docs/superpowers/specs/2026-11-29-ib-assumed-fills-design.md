@@ -358,6 +358,8 @@ Added on 2026-11-29 after the owner's review. The owner's decisions:
   price history, and it carries a remark when the stock split or merged after it.
 - A detected split is **assumed** until the owner answers. The run is not paused for it, and
   the owner can take the assumption back.
+- A split or a merge can have a fractional ratio, and the owner must always be able to step in
+  by hand for a split or a reverse split. (Decided on review of the plan, 2026-11-29.)
 
 This settles three of the four points of issue #140 and most of issue #138; see "What this
 settles" below.
@@ -370,12 +372,18 @@ tenth of the prices traded then, and the same answer lists the split with its da
 and denominator 1). The bar cache overwriting a stored close is therefore correct, not a defect.
 
 What must hold: **the stored prices of a ticker are adjusted for exactly the splits recorded for
-it.** The record and the prices are always written together.
+it as the provider's.** That record and the prices are always written together. A split the
+owner entered by hand is recorded too, marked as the owner's; the stored prices are not adjusted
+for it, and the replay reads them accordingly (below).
 
 ### Recording a split
 
-- A new shared table `price_splits` holds, per ticker, the splits the provider has reported:
-  the day E from which the new share count holds, numerator, denominator, when it was recorded.
+- A new shared table `price_splits` holds, per ticker, the recorded splits: the day E from which
+  the new share count holds, numerator, denominator, who it comes from (the provider or the
+  owner), when it was recorded.
+- **Fractional ratios.** The provider gives a ratio as two numbers that may be fractions (1.5
+  and 1). It is stored as two whole numbers in lowest terms (3 and 2). A ratio that cannot be
+  written with whole numbers up to 1,000,000 is logged and not recorded.
 - Every request for daily prices also asks the provider for its split events: the evening close
   job, the morning catch-up, the bar cache, and the 04:30 job, which now asks for every IB
   run's ticker every morning whether or not a close is missing.
@@ -415,9 +423,12 @@ The owner's answers, all on the run page, the first also as a button under the m
 **Taking an answer back.** Each of the three answers can be removed, which returns the split to
 "assumed"; the owner can then answer again. A removal is a write and is checked like one.
 
-A split correction can only be booked as the answer to a recorded split. There is no free ratio
-entry any more: with no recorded split the stored prices are not adjusted, and a ratio typed by
-hand would make the replay read them wrongly.
+A split correction is always the answer to a recorded split. The owner's own ratio entry stays,
+but it now records the split first, so the replay knows how to read the prices around it (see
+"A split entered by hand").
+
+An assumed or answered split rounds a fraction of a share down. When the broker's result is
+different (a fraction paid in cash, or rounded up), the owner uses "fix shares and price".
 
 An unanswered split blocks the freezing of the next cycle, as assumed fills do ("waiting to be
 settled").
@@ -426,13 +437,20 @@ settled").
 
 For a morning d, a stored close dated c, and each recorded split (day E, ratio r) of the ticker:
 
-> multiply the close by r when c is before E and either d is before E or the run denies the
-> split.
+> **A provider's split** (the stored prices are adjusted for it): multiply the close by r when
+> c is before E and either d is before E or the run denies the split.
+>
+> **An owner's split** (the stored prices are as traded): divide the close by r when c is
+> before E, d is on or after E, and the run does not deny the split.
 
-- An accepted or assumed split: a morning before E sees the closes as they were in its own
-  share basis; a morning on or after E sees them as stored.
-- A denied split: every morning sees the closes before E as they were before the provider
-  adjusted them. Nothing in `price_history` is changed; the run reads through the adjustment.
+- A provider's split, accepted or assumed: a morning before E sees the closes as they were in
+  its own share basis; a morning on or after E sees them as stored.
+- A provider's split, denied: every morning sees the closes before E as they were before the
+  provider adjusted them. Nothing in `price_history` is changed; the run reads through the
+  adjustment.
+- An owner's split, accepted or assumed: a morning on or after E sees the closes before E in
+  the new share basis; a morning before E sees them as stored.
+- An owner's split, denied: no close is converted.
 
 (Piece 1 divided the closes dated before a split for mornings on or after it, assuming stored
 closes were never adjusted.) The same conversion applies to the close and the high an assumption
@@ -443,9 +461,27 @@ current books", and to the close the run page and the dashboard value the holdin
 
 Piece 1's morning check stays as the safety net: when the closes of the last two trading days
 fall in a split band, or neither is stored, and no split is recorded for those days, the run is
-put on split hold as in piece 1. The answers there are "fix shares and price" and "no split".
-If the provider reports the split later, it is recorded and the prices refreshed then, and the
-run treats it like any other recorded split.
+put on split hold as in piece 1. The answers there are "enter split ratio" (next section), "fix
+shares and price" and "no split".
+
+### A split entered by hand
+
+The owner can always record a split or a reverse split himself: on a split hold, and at any
+time from the run's Corrections tab. He gives the day and the ratio as two whole numbers (3 new
+shares for 2 old covers a 1.5-for-1 split; 1 new for 8 old a reverse split).
+
+- It is recorded for the ticker as the owner's split and, in the same step, answered for this
+  run with a split correction. Other IB runs on the ticker assume it until they are answered,
+  as with a provider's split.
+- The stored prices are not touched. The provider does not report this split, so its prices are
+  not adjusted for it, and the replay reads them through the owner's-split rule above.
+- It is refused when a split is already recorded for that ticker and day (the owner answers
+  that one), and it passes the same checks as any correction.
+- **If the provider reports the same split later**, its record replaces the owner's (ratio
+  included) together with the usual refresh of the prices, and the owner is told.
+- **Removing it.** An owner's split with no answer from any IB run can be removed again (a
+  wrong day or ratio). The run that entered it takes its answer back first. The removal is
+  refused when an IB run's books would not hold without the split.
 
 ### Closed cycles
 
@@ -509,8 +545,8 @@ One generated migration (plus the backfill below, pinned in `migration-sql.test.
 - `price_history.high` already exists. The evening and catch-up close jobs store the day's high
   with the close, and never empty a high that is already stored.
 - `price_splits` (shared, no prefix): `ticker`, `effective_on` (primary key together),
-  `numerator`, `denominator`, `recorded_at`. Written only together with the refresh of the
-  ticker's prices (Part 4).
+  `numerator`, `denominator`, `source` (`provider` or `owner`), `recorded_at`. A provider's row
+  is written only together with the refresh of the ticker's prices (Part 4).
 - `ib_corrections` is unchanged. A correction of kind `split`, `manual` or `none` dated the day
   of a recorded split is the run's answer to it; an answer can now be deleted.
 
@@ -559,9 +595,9 @@ from them, and screenshot rows of any day are labelled against them.
   Upload screenshot button (pinned to the run), the source of each fill on the Fills tab
   (typed, screenshot, assumed), the fill dialog's warning, the orders panel's "differs from the
   sent orders" note.
-- Part 4 on the IB run page: the assumed-split banner with its three answers (it replaces the
-  split-hold banner's ratio entry; a hold from the safety net offers "fix shares and price" and
-  "no split"), taking an answer back on the Corrections tab, the remark on closed cycles and
+- Part 4 on the IB run page: the assumed-split banner with its three answers (and "remove this
+  split" for an owner's split), the ratio entry on the split-hold banner and the Corrections
+  tab now recording the owner's split, taking an answer back on the Corrections tab, the remark on closed cycles and
   their log rows, and no "check against current books" on rows that cannot be re-checked.
 - `#/ib/pending` replaces the "not available yet" page: the runs with open assumed days or
   waiting rows, and an Upload screenshot button for strategy `ib` (as VR's Pending page).
@@ -674,15 +710,20 @@ For the owner to check while reading:
 
 In Part 4 (splits):
 
-18. A split is assumed only when the provider reports it. When prices merely look like a split
-    and the provider reports none, the run is held as in piece 1: there is no certain ratio,
-    and the stored prices are not adjusted.
+18. A split is assumed without the owner only when the provider reports it. When prices merely
+    look like a split and the provider reports none, the run is held as in piece 1, and the
+    owner enters the split by hand, fixes shares and price, or says there was none.
 19. "Revert" is covered in two ways: "no split" denies an assumed split (the run then reads
     prices as if they had never been adjusted), and any answer can be taken back, which returns
     the split to assumed. The stored prices themselves are never turned back; they are always
     the provider's.
-20. A split correction can only be booked as the answer to a recorded split; the free ratio
-    entry of piece 1 goes away.
+20. A split correction is always the answer to a recorded split. The owner's ratio entry
+    records the split as the owner's first; the stored prices stay as the provider gives them,
+    and the replay divides the closes before such a split for the mornings after it.
+20a. A provider's fractional ratio is stored as whole numbers in lowest terms. A fraction of a
+    share is rounded down until the owner fixes shares and price.
+20b. If the provider later reports a split the owner entered, the provider's record replaces
+    the owner's. An owner's split can be removed while no IB run has answered it.
 21. Split events are asked for with every price request, and by the 04:30 job every morning.
 22. "Check against current books" is offered only for the latest cycle of a run that is not
     closed.
