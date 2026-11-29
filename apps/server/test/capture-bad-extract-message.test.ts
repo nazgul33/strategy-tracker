@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test';
+import { t } from '@st/telegram/i18n';
 import { badExtractMessage } from '../src/wire/capture-bad-extract-message';
+import { VISION_TIMEOUT_DETAIL } from '../src/wire/capture-route';
 import type { VisionInUse } from '../src/wire/capture-route';
 
 const VISION: VisionInUse = { model: 'qwen2.5-vl', modelSource: 'settings', baseUrl: 'http://lm:1234/v1', baseUrlSource: 'env', keySource: 'none' };
@@ -56,6 +58,15 @@ describe('badExtractMessage', () => {
     ].join('\n'));
     expect(badExtractMessage({ type: 'bad-extract', reason: 'empty', detail: 'no valid fills' }, 'ko'))
       .toBe('이 이미지에서 체결을 찾지 못했습니다. 체결 내역 화면인지 확인하거나 체결을 직접 예약하세요.');
+  });
+
+  test('a read that timed out is one line, without the setup advice', () => {
+    const timedOut = { type: 'bad-extract', reason: 'http', detail: VISION_TIMEOUT_DETAIL, vision: VISION } as const;
+    expect(badExtractMessage(timedOut, 'en')).toBe('Vision took too long to answer — nothing was taken in. Send the screenshot again.');
+    expect(badExtractMessage(timedOut, 'ko')).toBe(t('capture-vision-timeout', 'ko'));
+    expect(t('capture-vision-timeout', 'ko')).not.toBe(t('capture-vision-timeout', 'en'));
+    // any other http failure keeps the four lines
+    expect(badExtractMessage({ ...timedOut, detail: 'http 500' }, 'en').split('\n')).toHaveLength(4);
   });
 
   test('a detail with brace text is not substituted', () => {

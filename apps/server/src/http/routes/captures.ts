@@ -4,7 +4,6 @@ import { parseId } from '../params'
 import { ALLOWED_MIMES, MAX_IMAGE_BYTES } from '../../domain/capture-image'
 import type { CaptureEvent, CaptureStrategy } from '../../wire/capture-route'
 
-export const CAPTURE_VISION_TIMEOUT_MS = 50_000
 // Room for the multipart framing and the form fields (runId or strategy) around a full-size image.
 export const MAX_UPLOAD_BODY_BYTES = MAX_IMAGE_BYTES + 64 * 1024
 
@@ -64,8 +63,8 @@ export function capturesRouter(deps: HttpDeps): Hono {
     try {
       await deps.routeCapture(
         upload.pinnedRunId === null
-          ? { image, pinnedRunId: null, strategy: upload.strategy, visionTimeoutMs: CAPTURE_VISION_TIMEOUT_MS }
-          : { image, pinnedRunId: upload.pinnedRunId, visionTimeoutMs: CAPTURE_VISION_TIMEOUT_MS },
+          ? { image, pinnedRunId: null, strategy: upload.strategy }
+          : { image, pinnedRunId: upload.pinnedRunId },
         async (e) => { events.push(e) },
       )
     } catch (e) {

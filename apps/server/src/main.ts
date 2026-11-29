@@ -13,7 +13,7 @@ import { startJobs } from './pipeline/wire'
 import { runBootSweeps } from './wire/boot-sweeps'
 import { makeCaptureHandlers, type CaptureDeps } from './wire/capture'
 import { makeCaptureRouting } from './wire/capture-route'
-import { parseEnv, resolveVisionApiKey, todayEt, visionSource } from './wire/deps'
+import { parseEnv, resolveVisionApiKey, resolveVisionTimeoutMs, todayEt, visionSource } from './wire/deps'
 import { makeSend } from './wire/send'
 
 async function main(): Promise<void> {
@@ -40,6 +40,7 @@ async function main(): Promise<void> {
     repos,
     vision: { baseUrl: visionBaseUrl, baseUrlSource: visionSource(settings.visionBaseUrl), model: visionModel, modelSource: visionSource(settings.visionModel) },
     getVisionApiKey: async () => resolveVisionApiKey((await repos.settingsRepo.getAll()).visionApiKey, env.visionApiKey),
+    getVisionTimeoutMs: async () => resolveVisionTimeoutMs((await repos.settingsRepo.getAll()).visionTimeoutSec),
     today: todayEt,
   }
   const handlers = makeCaptureHandlers({
@@ -108,7 +109,7 @@ async function main(): Promise<void> {
 
   const server = Bun.serve({
     port: env.port,
-    idleTimeout: 60, // seconds; Bun's default is 10, and a web upload waits up to 50 s for vision
+    idleTimeout: 255, // seconds, Bun's maximum; Bun's default is 10, and a web upload waits for vision up to its time limit (at most 240 s)
     async fetch(req) {
       const path = new URL(req.url).pathname
       if (!path.startsWith('/api') && hasDist) {

@@ -40,4 +40,46 @@ describe('http settings', () => {
     expect(after.defaultCostPpm).toBe(1250)
     expect(after.digestLang).toBe('ko')
   })
+
+  describe('visionTimeoutSec', () => {
+    const put = (app: ReturnType<typeof createApp>, auth: Record<string, string>, body: unknown) =>
+      app.request('/api/settings', { method: 'PUT', body: JSON.stringify(body), headers: { ...json, ...auth } })
+
+    test('GET returns visionTimeoutSec 60 by default, the stored value when usable, 60 when the stored value is not', async () => {
+      const f = makeFakes()
+      const app = createApp(makeDeps(f))
+      const auth = await loginAs(app)
+      const get = async () => (await (await app.request('/api/settings', { headers: auth })).json()).visionTimeoutSec
+      expect(await get()).toBe(60)
+      await f.repos.settingsRepo.set('visionTimeoutSec', '90')
+      expect(await get()).toBe(90)
+      for (const bad of ['3', '9999', 'abc', '', '12.5']) {
+        await f.repos.settingsRepo.set('visionTimeoutSec', bad)
+        expect(await get()).toBe(60)
+      }
+    })
+
+    test('PUT stores a usable visionTimeoutSec given as a number or as digits', async () => {
+      const f = makeFakes()
+      const app = createApp(makeDeps(f))
+      const auth = await loginAs(app)
+      expect((await put(app, auth, { visionTimeoutSec: 120 })).status).toBe(200)
+      expect(f.settings.visionTimeoutSec).toBe('120')
+      expect((await put(app, auth, { visionTimeoutSec: '45' })).status).toBe(200)
+      expect(f.settings.visionTimeoutSec).toBe('45')
+      expect((await (await app.request('/api/settings', { headers: auth })).json()).visionTimeoutSec).toBe(45)
+    })
+
+    test('PUT answers 400 invalid visionTimeoutSec for 4, 241, 12.5, "abc" and "", and saves nothing from that request', async () => {
+      const f = makeFakes()
+      const app = createApp(makeDeps(f))
+      const auth = await loginAs(app)
+      for (const bad of [4, 241, 12.5, 'abc', '']) {
+        const res = await put(app, auth, { visionModel: 'm-' + String(bad), visionTimeoutSec: bad })
+        expect(res.status).toBe(400)
+        expect(await res.json()).toEqual({ error: 'invalid visionTimeoutSec' })
+      }
+      expect(f.settings).toEqual({})
+    })
+  })
 })

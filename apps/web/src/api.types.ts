@@ -157,6 +157,8 @@ export interface SettingsDto {
   visionBaseUrl: string;
   visionModel: string;
   digestLang: string;
+  /** Time limit of one vision read, whole seconds (5 to 240). */
+  visionTimeoutSec: number;
   hasVisionApiKey: boolean;
   /** Default per-side trading cost, integer ppm (from DEFAULT_COST_PERCENT). */
   defaultCostPpm: number;

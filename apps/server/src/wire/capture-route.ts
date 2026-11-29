@@ -5,6 +5,7 @@ import type { CaptureOutcome, RepoSurface } from '../domain/booking';
 import { ingestVrCapture } from '../domain/vr/capture';
 import type { VrCaptureOutcome, VrCaptureRepos } from '../domain/vr/capture';
 import type { VrRepos, VrRunRow } from '../domain/vr/repo-types';
+import { DEFAULT_VISION_TIMEOUT_SEC } from './deps';
 
 export type VisionSource = 'settings' | 'env';
 
@@ -31,6 +32,8 @@ export interface CaptureRouteDeps {
   repos: CaptureRouteRepos;
   vision: { baseUrl: string; baseUrlSource: VisionSource; model: string; modelSource: VisionSource };
   getVisionApiKey(): Promise<VisionApiKey>;
+  /** the time limit of one vision read, asked for on every capture; absent: the default */
+  getVisionTimeoutMs?: () => Promise<number>;
   today(): string;
   fetchImpl?: typeof fetch;
 }
@@ -56,22 +59,19 @@ export type RouteCaptureRequest = {
   image: { base64: string; mime: string };
   /** the day the screenshot arrived, when that is not today; used wherever `deps.today()` is used */
   receivedOn?: string;
-  visionTimeoutMs?: number;
 } & ({ pinnedRunId: number; strategy?: undefined } | { pinnedRunId: null; strategy: CaptureStrategy });
 
 export type RouteCapture = (req: RouteCaptureRequest, emit: CaptureEventSink) => Promise<void>;
 
 type ExtractArgs = Parameters<typeof extractFills>;
 
-// Without a limit, extractFills runs exactly as before (no signal on the fetch).
-// With one, the timer settles the race first and then aborts the in-flight request.
+// The timer settles the race first and then aborts the in-flight request.
 async function extractWithin(
   images: ExtractArgs[0],
   cfg: ExtractArgs[1],
   fetchImpl: typeof fetch | undefined,
-  timeoutMs: number | undefined,
+  timeoutMs: number,
 ): Promise<Awaited<ReturnType<typeof extractFills>>> {
-  if (timeoutMs === undefined) return extractFills(images, cfg, fetchImpl);
   const controller = new AbortController();
   const inner = fetchImpl ?? globalThis.fetch;
   const signalled = ((input: Parameters<typeof fetch>[0], init?: RequestInit) =>
@@ -100,7 +100,7 @@ function badExtract(reason: 'http' | 'unparseable' | 'incompatible' | 'empty', d
 // they happen. A throw (e.g. from a repo) propagates after the earlier events were emitted.
 export function makeCaptureRouting(deps: CaptureRouteDeps): RouteCapture {
   return async function routeCapture(req, emit) {
-    const { image, receivedOn, visionTimeoutMs } = req;
+    const { image, receivedOn } = req;
     const today = receivedOn ?? deps.today();
     let target: { kind: 'mr'; id: number; ticker: string } | { kind: 'vr'; run: VrRunRow } | { kind: 'scope'; strategy: CaptureStrategy };
     if (req.pinnedRunId === null) {
@@ -127,7 +127,8 @@ export function makeCaptureRouting(deps: CaptureRouteDeps): RouteCapture {
       maxTokens: 4096,
       today,
     };
-    const extract = await extractWithin([image], cfg, deps.fetchImpl, visionTimeoutMs);
+    const timeoutMs = deps.getVisionTimeoutMs ? await deps.getVisionTimeoutMs() : DEFAULT_VISION_TIMEOUT_SEC * 1000;
+    const extract = await extractWithin([image], cfg, deps.fetchImpl, timeoutMs);
     if (!extract.ok) {
       await emit(badExtract(extract.reason, extract.detail, inUse));
       return;

@@ -49,6 +49,7 @@ export const CATALOG: Record<string, MsgEntry> = {
   'capture-vision-in-use': { en: 'In use: model {model} ({modelSource}), URL {baseUrl} ({baseUrlSource}), key ({keySource}).', ko: '사용 중: 모델 {model} ({modelSource}), URL {baseUrl} ({baseUrlSource}), 키 ({keySource}).' },
   'capture-vision-setup-advice': { en: 'This is a vision setup problem, not the screenshot. A URL or model changed in Settings applies after a server restart.', ko: '스크린샷 문제가 아니라 비전 설정 문제입니다. 설정에서 바꾼 URL이나 모델은 서버를 다시 시작해야 적용됩니다.' },
   'capture-vision-incompatible-advice': { en: 'Make sure the configured vision API is OpenAI-compatible. A URL or model changed in Settings applies after a server restart.', ko: '설정된 비전 API가 OpenAI 호환인지 확인하세요. 설정에서 바꾼 URL이나 모델은 서버를 다시 시작해야 적용됩니다.' },
+  'capture-vision-timeout': { en: 'Vision took too long to answer — nothing was taken in. Send the screenshot again.', ko: '비전 응답이 너무 오래 걸려 아무것도 반영하지 않았습니다. 스크린샷을 다시 보내 주세요.' },
   'capture-vision-original-error': { en: 'Original error: {detail}', ko: '원본 오류: {detail}' },
   'vision-source-settings': { en: 'Settings', ko: '설정' },
   'vision-source-env': { en: 'env', ko: '환경변수' },

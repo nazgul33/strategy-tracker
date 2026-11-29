@@ -105,7 +105,8 @@ export interface Api {
   applyCorrection(id: number): Promise<void>;
   dismissCorrection(id: number): Promise<void>;
   getSettings(): Promise<SettingsDto>;
-  saveSettings(values: Partial<Pick<SettingsDto, 'visionBaseUrl' | 'visionModel' | 'digestLang'>> & {
+  /** 400 `invalid visionTimeoutSec` when the limit is not a whole number from 5 to 240; nothing is saved then. */
+  saveSettings(values: Partial<Pick<SettingsDto, 'visionBaseUrl' | 'visionModel' | 'digestLang' | 'visionTimeoutSec'>> & {
     visionApiKey?: string;
   }): Promise<void>;
   runSim(input: SimInput): Promise<{ id: number; dayCount: number }>;
@@ -208,8 +209,8 @@ export function createApi(http: Http, opts: { getToken: () => string | null } = 
     dismissCorrection: (id) => send<{ ok: true }>('POST', `/api/corrections/${id}/dismiss`).then(() => undefined),
     getSettings: () => get<SettingsDto>('/api/settings'),
     saveSettings: (values) => {
-      const body: Record<string, string> = {};
-      for (const key of ['visionBaseUrl', 'visionModel', 'digestLang', 'visionApiKey'] as const) {
+      const body: Record<string, string | number> = {};
+      for (const key of ['visionBaseUrl', 'visionModel', 'digestLang', 'visionApiKey', 'visionTimeoutSec'] as const) {
         const v = values[key];
         if (v !== undefined) body[key] = v;
       }

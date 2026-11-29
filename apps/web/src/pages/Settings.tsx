@@ -12,6 +12,7 @@ export function SettingsPage() {
   const [visionBaseUrl, setVisionBaseUrl] = useState('');
   const [visionModel, setVisionModel] = useState('');
   const [visionApiKey, setVisionApiKey] = useState('');
+  const [visionTimeoutSec, setVisionTimeoutSec] = useState('');
   const [digestLang, setDigestLang] = useState('en');
   const [notice, setNotice] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -21,6 +22,7 @@ export function SettingsPage() {
     if (!data) return;
     setVisionBaseUrl(data.visionBaseUrl);
     setVisionModel(data.visionModel);
+    setVisionTimeoutSec(String(data.visionTimeoutSec));
     setDigestLang(data.digestLang);
   }, [data]);
 
@@ -33,6 +35,7 @@ export function SettingsPage() {
       await api.saveSettings({
         visionBaseUrl,
         visionModel,
+        visionTimeoutSec: Number(visionTimeoutSec),
         digestLang,
         ...(visionApiKey ? { visionApiKey } : {}),
       });
@@ -40,7 +43,7 @@ export function SettingsPage() {
       setVisionApiKey('');
       reload();
     } catch (err) {
-      setSaveError(errorText(err, t));
+      setSaveError(errorText(err, t, 'settingsErr'));
     } finally {
       setBusy(false);
     }
@@ -61,6 +64,17 @@ export function SettingsPage() {
         </Field>
         <Field label={t('settingsVisionApiKey')}>
           <Input type="password" value={visionApiKey} onChange={(e) => setVisionApiKey(e.target.value)} placeholder={data?.hasVisionApiKey ? t('settingsVisionApiKeySet') : ''} autoComplete="off" />
+        </Field>
+        <Field label={t('settingsVisionTimeout')} hint={t('settingsVisionTimeoutHint')}>
+          <Input
+            type="number"
+            data-testid="visionTimeoutSec"
+            min={5}
+            max={240}
+            step={1}
+            value={visionTimeoutSec}
+            onChange={(e) => setVisionTimeoutSec(e.target.value)}
+          />
         </Field>
         <Field label={t('settingsDigestLang')}>
           <Select value={digestLang} onChange={(e) => setDigestLang(e.target.value)}>

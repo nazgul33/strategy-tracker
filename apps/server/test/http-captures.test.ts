@@ -111,14 +111,23 @@ describe('POST /api/captures', () => {
     expect(declaredTooLarge('abc')).toBe(false)
   })
 
-  test("pinned upload: the core gets the run id, the bot's base64 and the 50-second limit", async () => {
+  test("pinned upload: the core gets the run id and the bot's base64", async () => {
     const events: CaptureEvent[] = [{ type: 'outcome', runId: 7, ticker: 'NVDA', outcome: { pending: [PENDING_ROW] } }]
     const { app, calls } = setup({ events })
     const file = new File([new Uint8Array([1, 2, 3])], 'f.png', { type: 'image/png' })
     const res = await post(app, await loginAs(app), form([['image', file], ['runId', '7']]))
-    expect(calls).toEqual([{ image: { base64: Buffer.from([1, 2, 3]).toString('base64'), mime: 'image/png' }, pinnedRunId: 7, visionTimeoutMs: 50_000 }])
+    expect(calls).toEqual([{ image: { base64: Buffer.from([1, 2, 3]).toString('base64'), mime: 'image/png' }, pinnedRunId: 7 }])
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ events })
+  })
+
+  test('the route passes no time limit of its own', async () => {
+    const pinned = setup()
+    await post(pinned.app, await loginAs(pinned.app), form([['image', png()], ['runId', '7']]))
+    const scoped = setup()
+    await post(scoped.app, await loginAs(scoped.app), form([['image', png()], ['strategy', 'vr']]))
+    for (const call of [pinned.calls[0]!, scoped.calls[0]!]) expect('visionTimeoutMs' in call).toBe(false)
+    expect(await import('../src/http/routes/captures')).not.toHaveProperty('CAPTURE_VISION_TIMEOUT_MS')
   })
 
   test('strategy reaches the routing core un-pinned', async () => {

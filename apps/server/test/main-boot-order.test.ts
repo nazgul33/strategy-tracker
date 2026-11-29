@@ -17,9 +17,10 @@ test('main reports the boot sweep\'s expired screenshots after the bot exists', 
   expect(src.indexOf(call)).toBeGreaterThan(src.indexOf('await runBootSweeps('))
 })
 
-test('the HTTP server allows 60 idle seconds, so a 50-second vision read answers in time', async () => {
+test('the HTTP server allows 255 idle seconds, and the capture deps read the time limit from settings on every capture', async () => {
   const src = await Bun.file(new URL('../src/main.ts', import.meta.url)).text()
-  expect(src).toMatch(/Bun\.serve\(\{\s*port: env\.port,\s*idleTimeout: 60,/)
+  expect(src).toMatch(/Bun\.serve\(\{\s*port: env\.port,\s*idleTimeout: 255,/)
+  expect(src).toContain('getVisionTimeoutMs: async () => resolveVisionTimeoutMs((await repos.settingsRepo.getAll()).visionTimeoutSec)')
   expect(src).toContain('settings.visionBaseUrl || env.visionBaseUrl')
   expect(src).toContain('settings.visionModel || env.visionModel')
   expect(src).toContain('baseUrlSource: visionSource(settings.visionBaseUrl)')

@@ -21,7 +21,7 @@ export const MR_FAILED = 'Could not take in this screenshot for Mean reversion. 
 export const VR_FAILED = 'Could not take in this screenshot for VR. Send the screenshot again.';
 export const WAIT3 = { waiting: 3, dropped: 0, possibleDuplicates: 0 };
 
-export async function asker(o: { vr?: boolean; fills?: object[]; lang?: Lang; fetchImpl?: typeof fetch; vrTicker?: string } = {}) {
+export async function asker(o: { vr?: boolean; fills?: object[]; lang?: Lang; fetchImpl?: typeof fetch; vrTicker?: string; visionTimeoutMs?: number } = {}) {
   const clock = { now: new Date('2026-11-10T15:00:00Z') };
   let today = '2026-11-10';
   const runs = [activeRun(1, 'TQQQ')];
@@ -40,6 +40,7 @@ export async function asker(o: { vr?: boolean; fills?: object[]; lang?: Lang; fe
     repos: fakes.repos,
     vision: { baseUrl: 'https://vision.example/v1', baseUrlSource: 'env', model: 'vision-model', modelSource: 'env' },
     getVisionApiKey: async () => ({ key: 'k', source: 'env' as const }),
+    getVisionTimeoutMs: o.visionTimeoutMs === undefined ? undefined : async () => o.visionTimeoutMs!,
     today: () => today,
     now: () => clock.now,
     lang: o.lang,

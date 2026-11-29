@@ -1,7 +1,7 @@
 import { describe, expect, spyOn, test } from 'bun:test';
 import { t } from '@st/telegram/i18n';
 import { PNG_B64 } from './wire-capture-fakes';
-import { MR_FAILED, VR_FAILED, asked, asker, silenced } from './wire-capture-question-fixture';
+import { MR_FAILED, QUESTION_EN, QUEUED_EN, VR_FAILED, asked, asker, silenced } from './wire-capture-question-fixture';
 
 const READ_FAILED = 'Could not read the question. Press the button again, or send the screenshot again.';
 const MR_REPLY_FAILED = 'The screenshot was taken in for Mean reversion, but the reply could not be sent. Check the pending fills in the web app.';
@@ -73,6 +73,28 @@ describe('a take-in that worked but whose reply failed', () => {
     await silenced(() => a.press('cs:1:m'));
     expect(a.pending).toHaveLength(3);
     expect(a.sent).toEqual([]);
+  });
+});
+
+describe('a read that times out', () => {
+  const hangs = (async (_url: unknown, init?: RequestInit) => new Promise((_resolve, reject) => {
+    init?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+  })) as unknown as typeof fetch;
+
+  test('after an answer: the time-out line, and the next queued photo is asked about', async () => {
+    const a = await asker({ fetchImpl: hangs, visionTimeoutMs: 20 });
+    await a.photo(1);
+    await a.photo(2);
+    expect(a.sent.map((m) => m.text)).toEqual([QUESTION_EN, QUEUED_EN]);
+    a.sent.length = 0;
+    await a.press('cs:1:m');
+    expect(a.sent.map((m) => m.text)).toEqual([t('capture-vision-timeout', 'en'), QUESTION_EN]);
+    expect(a.sent[0]!.text).toBe('Vision took too long to answer — nothing was taken in. Send the screenshot again.');
+    expect(a.sent[1]!.extra).toMatchObject({ reply_parameters: { message_id: 2 } });
+    expect(a.captures).toHaveLength(0);
+    expect(a.pending).toHaveLength(0);
+    expect(a.choices[0]).toMatchObject({ answer: 'mr' });
+    expect(a.choices[1]!.askedAt).not.toBeNull();
   });
 });
 

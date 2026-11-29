@@ -124,6 +124,21 @@ export function resolveVisionApiKey(saved: string | undefined, fromEnv: string):
   return { key: '', source: 'none' };
 }
 
+export const DEFAULT_VISION_TIMEOUT_SEC = 60;
+export const MIN_VISION_TIMEOUT_SEC = 5;
+export const MAX_VISION_TIMEOUT_SEC = 240;
+
+/** Whole seconds within the range, or null. Accepts a number or a string of digits. */
+export function parseVisionTimeoutSec(value: unknown): number | null {
+  const n = typeof value === 'number' ? value : typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : NaN;
+  return Number.isInteger(n) && n >= MIN_VISION_TIMEOUT_SEC && n <= MAX_VISION_TIMEOUT_SEC ? n : null;
+}
+
+/** The limit in milliseconds for a stored setting; the default when it is missing or not usable. */
+export function resolveVisionTimeoutMs(saved: string | undefined): number {
+  return (parseVisionTimeoutSec(saved) ?? DEFAULT_VISION_TIMEOUT_SEC) * 1000;
+}
+
 const ET_FMT = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'America/New_York',
   year: 'numeric',
