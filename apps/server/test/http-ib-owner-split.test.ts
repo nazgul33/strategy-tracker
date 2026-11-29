@@ -1,55 +1,9 @@
 import { describe, it, expect, spyOn } from 'bun:test'
-import { enterIbSplit } from '../src/domain/ib/owner-split'
 import { makeSplitRecorder } from '../src/market/splits'
-import { ibSetup, newIbRun, seedClose, seedIbFill, startCycleOn, type IbSetup } from './ib-http-fixture'
-
-const TUE_AM = '2026-12-08T15:00:00Z'
-const THU_AM = '2026-12-10T15:00:00Z'
-const DAY = '2026-12-08'
-const THREE_FOR_TWO = { effectiveOn: DAY, ratioNum: 3, ratioDen: 2 }
-const refused = (error: string) => ({ status: 422, body: { error } })
-const notFound = { status: 404, body: { error: 'not found' } }
-const gone = { status: 204, body: null }
-
-const enter = (s: IbSetup, id: number, body: unknown) => s.req('POST', `/api/ib/runs/${id}/splits`, body)
-const remove = (s: IbSetup, id: number | string, day: string) => s.req('DELETE', `/api/ib/runs/${id}/splits/${day}`)
-const correct = (s: IbSetup, id: number, body: unknown) => s.req('POST', `/api/ib/runs/${id}/corrections`, body)
-const take = (s: IbSetup, id: number, corrId: number) => s.req('DELETE', `/api/ib/runs/${id}/corrections/${corrId}`)
-const list = async (s: IbSetup, id: number) => (await s.req('GET', `/api/ib/runs/${id}/corrections`)).body
-const detail = async (s: IbSetup, id: number) => (await s.req('GET', `/api/ib/runs/${id}`)).body
-const books = async (s: IbSetup, id: number) => (await detail(s, id)).books
-const fill = (s: IbSetup, id: number, side: 'buy' | 'sell', shares: number, filledOn = '2026-12-09') =>
-  s.req('POST', `/api/ib/runs/${id}/fills`, { side, shares, price: '60', fee: '0', filledOn })
-const sell = (s: IbSetup, id: number, shares: number) => fill(s, id, 'sell', shares)
-/** `enterIbSplit` itself, for what a route cannot show: the error that is thrown on. */
-const direct = async (s: IbSetup, id: number) =>
-  enterIbSplit((await s.f.repos.ibRunRepo.get(id))!, THREE_FOR_TWO, { repos: s.f.repos, now: { today: DAY, time: '10:00' } })
-const statusOf = (s: IbSetup, id: number) => s.f.ib.runs.find((r) => r.id === id)
-
-/** A run on TQQQ whose cycle started 2026-12-01, with `shares` bought at 90.0000 on 2026-12-02. */
-async function addRun(s: IbSetup, shares: number, name = 'ib') {
-  const id = await newIbRun(s, { name })
-  startCycleOn(s, id, '2026-12-01')
-  await seedIbFill(s, id, 'buy', shares, 900_000n, '2026-12-02')
-  return id
-}
-
-/** One run with 10 shares (unless told otherwise); Tuesday 2026-12-08, 10:00 New York. */
-async function position(shares = 10) {
-  const s = await ibSetup(TUE_AM)
-  return { s, id: await addRun(s, shares) }
-}
-
-async function hold(s: IbSetup, id: number) {
-  await s.f.repos.ibRunRepo.updateStatus(id, 'paused', 'split-suspected')
-  await s.f.repos.ibHoldRepo.insert({ runId: id, fromDate: DAY, toDate: null, reason: 'split-suspected' })
-}
-
-/** The run's answer to the split it entered is taken back, so the split is only assumed. */
-async function enteredAndTakenBack(s: IbSetup, id: number) {
-  const corrId = (await enter(s, id, THREE_FOR_TWO)).body.id
-  expect(await take(s, id, corrId)).toEqual(gone)
-}
+import { newIbRun, seedClose, seedIbFill } from './ib-http-fixture'
+import {
+  addRun, books, correct, DAY, detail, direct, enter, fill, gone, hold, list, notFound, position, refused, remove, sell, statusOf, take, THREE_FOR_TWO, THU_AM,
+} from './ib-owner-split-fixture'
 
 describe('IB split entered by hand', () => {
   it('records the owner\'s split and answers it for the run', async () => {
@@ -238,86 +192,6 @@ describe('IB split entered by hand', () => {
     expect((await books(s, id)).shares).toBe(15)
   })
 
-  it('removes an owner\'s split once its answer is taken back', async () => {
-    const { s, id } = await position()
-    const corrId = (await enter(s, id, THREE_FOR_TWO)).body.id
-    expect((await correct(s, id, { kind: 'cash', effectiveOn: DAY, amountCents: 100 })).status).toBe(201)
-    expect(await take(s, id, corrId)).toEqual(gone)
-    expect((await books(s, id)).shares).toBe(15)
-    expect(await remove(s, id, DAY)).toEqual(gone)
-    expect(s.f.priceSplits).toEqual([])
-    expect(await books(s, id)).toMatchObject({ shares: 10, avg: '900000' })
-    expect(await remove(s, id, DAY)).toEqual(notFound)
-    expect((await enter(s, id, { effectiveOn: DAY, ratioNum: 2, ratioDen: 1 })).status).toBe(201)
-    expect((await books(s, id)).shares).toBe(20)
-  })
-
-  it('refuses to remove an answered split, a provider\'s split, an unknown day', async () => {
-    const { s, id } = await position()
-    const other = await addRun(s, 4, 'other')
-    const corrId = (await enter(s, id, THREE_FOR_TWO)).body.id
-    s.f.priceSplits.push({ ticker: 'TQQQ', effectiveOn: '2026-12-04', numerator: 2, denominator: 1, source: 'provider', recordedAt: '' })
-    for (const run of [id, other]) expect(await remove(s, run, DAY)).toEqual(refused('ib-split-answered'))
-    expect(await take(s, id, corrId)).toEqual(gone)
-    for (const answer of [{ kind: 'none' }, { kind: 'manual', shares: 6, avgPrice: '60' }, { kind: 'split' }]) {
-      const answered = (await correct(s, other, { ...answer, effectiveOn: DAY })).body.id
-      for (const status of ['active', 'closed'] as const) {
-        await s.f.repos.ibRunRepo.updateStatus(other, status, null)
-        expect(await remove(s, id, DAY)).toEqual(refused('ib-split-answered'))
-      }
-      await s.f.repos.ibRunRepo.updateStatus(other, 'active', null)
-      expect(await take(s, other, answered)).toEqual(gone)
-    }
-    expect(await remove(s, id, '2026-12-04')).toEqual(refused('ib-split-not-removable'))
-    for (const day of ['2026-12-03', '2026-12-09', 'x', '0']) expect(await remove(s, id, day)).toEqual(notFound)
-    for (const run of [999_999, 'x']) expect(await remove(s, run, DAY)).toEqual(notFound)
-    expect(s.f.priceSplits.map((r) => [r.effectiveOn, r.source])).toEqual([[DAY, 'owner'], ['2026-12-04', 'provider']])
-    expect(await remove(s, other, DAY)).toEqual(gone)
-  })
-
-  it('refuses to remove a split another run\'s books need', async () => {
-    const { s, id } = await position()
-    const other = await addRun(s, 10, 'other')
-    await enteredAndTakenBack(s, id)
-    s.setNow(THU_AM)
-    expect((await sell(s, other, 12)).status).toBe(201)
-    for (const status of ['active', 'paused'] as const) {
-      await s.f.repos.ibRunRepo.updateStatus(other, status, null)
-      expect(await remove(s, id, DAY)).toEqual(refused('ib-split-in-use'))
-    }
-    expect(s.f.priceSplits).toHaveLength(1)
-    expect((await books(s, other)).shares).toBe(3)
-    await s.f.repos.ibRunRepo.updateStatus(other, 'closed', null)
-    expect(await remove(s, id, DAY)).toEqual(gone)
-  })
-
-  it('refuses to remove a split the run\'s own books need', async () => {
-    const { s, id } = await position()
-    await enteredAndTakenBack(s, id)
-    s.setNow(THU_AM)
-    expect((await sell(s, id, 12)).status).toBe(201)
-    expect(await remove(s, id, DAY)).toEqual(refused('ib-split-in-use'))
-    expect(s.f.priceSplits).toHaveLength(1)
-    await s.req('DELETE', `/api/ib/runs/${id}/fills/${s.f.ib.fills.at(-1)!.id}`)
-    expect(await remove(s, id, DAY)).toEqual(gone)
-    expect((await books(s, id)).shares).toBe(10)
-  })
-
-  it('refuses to remove a split when the removal would end this run\'s cycle before a later fill', async () => {
-    for (const seller of ['this run', 'another run']) {
-      const { s, id } = await position()
-      const other = await addRun(s, 10, 'other')
-      await enteredAndTakenBack(s, id)
-      s.setNow(THU_AM)
-      // without the split the sell of 10 empties the position, so the cycle ends on the morning of 2026-12-10, where a buy is dated
-      const run = seller === 'this run' ? id : other
-      expect((await sell(s, run, 10)).status).toBe(201)
-      expect((await fill(s, run, 'buy', 1, '2026-12-10')).status).toBe(201)
-      expect([seller, await remove(s, id, DAY)]).toEqual([seller, refused('ib-split-in-use')])
-      expect(s.f.priceSplits).toHaveLength(1)
-      expect((await books(s, run)).shares).toBe(6)
-    }
-  })
 
   it('the provider reporting it later replaces it', async () => {
     const { s, id } = await position()
