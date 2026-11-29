@@ -846,14 +846,14 @@ Behaviour:
 - Produces:
   ```ts
   export function recordKnownSplits(deps: {
-    repos: { ibRunRepo: Pick<IbRunRepo, 'list'>; ibCorrectionRepo: Pick<IbCorrectionRepo, 'listForRun'>; priceHistoryRepo: { oldestDate(ticker: string): Promise<string | null> }; priceSplitRepo: Pick<PriceSplitRepo, 'listForTicker'> }
+    repos: { ibRunRepo: Pick<IbRunRepo, 'list'>; ibCorrectionRepo: Pick<IbCorrectionRepo, 'listForRun'>; priceHistoryRepo: { oldestDate(ticker: string): Promise<string | null> }; priceSplitRepo: Pick<PriceSplitRepo, 'listForTicker' | 'recordOwner'> }
     fetchBars: SplitRecorderDeps['fetchBars']; recordSplits: RecordSplits; today: () => ISODate; warn: (line: string) => void
   }): Promise<void>
   ```
-- For each ticker where an IB run has a `split` correction with no recorded split on that day: fetch from the oldest stored day through `prevTradingDay(today())` and hand the reported splits to `recordSplits`. Each such correction still without a recorded split afterwards gets one `warn` line naming the run id, ticker and day. It never throws.
+- For each ticker where an IB run has a `split` correction with no recorded split on that day: fetch from the oldest stored day through `prevTradingDay(today())` and hand the reported splits to `recordSplits`. Each such correction still without a recorded split afterwards (the provider does not report it, or the fetch failed) is recorded as the owner's split with the correction's ratio (`priceSplitRepo.recordOwner`): piece 1 read the closes around such a correction exactly as the owner's-split rule does, so the run's figures do not change. One `warn` line names the run id, ticker and day of each. It never throws.
 - `main.ts` starts it after `startJobs`, not awaited: `void recordKnownSplits({ ..., warn: (l) => console.warn(`[splits] ${l}`) })`.
 
-- [ ] **Step 1: Write the failing tests:** "records the provider's split for a run that has the correction"; "does nothing when every split correction has its record" (no fetch); "warns when the provider reports no split on that day"; "a failing fetch is logged and does not throw"; "one fetch per ticker, whatever the number of runs".
+- [ ] **Step 1: Write the failing tests:** "records the provider's split for a run that has the correction"; "does nothing when every split correction has its record" (no fetch); "records the owner's split, with a warning, when the provider reports no split on that day"; "a failing fetch records the owner's split and does not throw"; "the replay of such a run gives the same morning before and after the step"; "one fetch per ticker, whatever the number of runs".
 - [ ] **Step 2: Run.** Expected: FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run** `bun test apps/server/test` and `bun run typecheck`. Expected: PASS.
