@@ -1,7 +1,8 @@
 # Infinite Buying piece 2: assumed fills and screenshot intake — Design
 
 Date: 2026-11-29
-Status: draft, waiting for the owner's approval
+Status: Parts 1 to 3 approved by the owner on 2026-11-29; Part 4 (splits) added the same day at
+the owner's direction, waiting for the owner's approval
 
 ## Intent and why
 
@@ -102,8 +103,9 @@ that its fills are not counted yet. The 04:30 job never plans without that close
 
 ### What is assumed for each order
 
-Inputs: the day's sent orders, its stored close, and its stored high when there is one. Close and
-orders are both in the share basis of that day, so no split adjustment is applied here.
+Inputs: the day's sent orders, its stored close, and its stored high when there is one. The
+sent orders are in the share basis of that day; the close and the high are converted to that
+basis first (Part 4).
 
 | Order | Assumed |
 | --- | --- |
@@ -345,6 +347,96 @@ Mon 2026-12-07 · close 31.02 · assumed                              [Edit and 
 - Ladder rows assumed not filled are folded into one line.
 - The tab count is the number of open assumed days plus the number of waiting rows.
 
+## Part 4 — Splits and stored prices
+
+Added on 2026-11-29 after the owner's review. The owner's decisions:
+
+- When a stock splits or merges, the stored price history of the ticker is updated to the
+  adjusted figures. (Piece 1 said the opposite: stored closes are never rewritten and the replay
+  adjusts them on the fly. That was the designer's call there, and it is reversed here.)
+- A closed cycle is immutable. It is shown from its own fills and its own log, never from the
+  price history, and it carries a remark when the stock split or merged after it.
+
+This settles three of the four points of issue #140; see "What this settles" below.
+
+### The rule
+
+`price_history` holds the provider's current figures, which are split-adjusted (checked against
+Yahoo: its daily bars for the days before NVDA's 10-for-1 split of June 2024 come back at a
+tenth of the prices traded then). The bar cache overwriting a stored close is therefore correct,
+not a defect. What must hold is that the IB replay knows which basis the stored figures are in.
+
+### Answering a split refreshes the history
+
+When a split correction (ratio, and the day E from which the new share count holds) is booked:
+
+1. The correction is checked as today (books, cycle rules). A refusal for any of those reasons
+   happens before the history is touched.
+2. The server fetches the ticker's daily bars from its oldest stored day through the last
+   finished day, with the provider's split events.
+3. **The answer must match a split the provider reports**: same day, same ratio. Otherwise it
+   is refused, and the message gives the split the provider does report near that day, if any.
+   A provider that cannot be reached also refuses the answer; nothing is written and the owner
+   tries again. The run stays on hold meanwhile.
+4. The fetched bars overwrite the stored ones, and the correction is written.
+5. A stored reference price of that ticker for day E with source `last-close` is set to the
+   refreshed close of the trading day before E. (It was a copy of that close in the old basis.)
+
+A "fix shares and price" answer (`manual`) and a "no split" answer are as in piece 1: they
+refresh nothing. `manual` is for a change the provider does not report as a split, so the
+stored prices have not changed basis.
+
+### The replay converts the other way
+
+All stored closes are now in the basis after every split the run has recorded. For a morning d,
+the replay multiplies each stored close by the ratio of every split correction of the cycle
+dated after d, which gives the close in the share basis of morning d. (Piece 1 divided the
+closes dated before a split, for mornings on or after it.) The same conversion applies to:
+
+- the close and the high an assumption is made from (Part 1: the sent orders of a day are in
+  that day's basis);
+- "check against current books".
+
+The run page and the dashboard value shares at the newest stored close with no conversion: after
+the answer both are in the new basis.
+
+### Other IB runs on the same ticker
+
+The morning split check looks for a jump between two stored closes, and the refresh removes that
+jump. So when one run's split answer refreshes a ticker, every other active or paused IB run on
+that ticker without a split correction for that day is put on split hold at once, with a message
+naming the split. Its hold banner offers the same ratio and day.
+
+### Closed cycles
+
+- Nothing shown for a closed cycle reads `price_history`. Its pool, surplus, dates, fees and
+  realized P&L come from its fills and corrections (as today), and its daily log rows are shown
+  as stored.
+- "Check against current books" is offered only for log rows of the latest cycle of a run that
+  is not closed. Rows of earlier cycles are records and cannot be re-checked. (Today any row
+  can be.)
+- A closed cycle, and each of its log rows, shows a remark when the run has a split correction
+  dated after the cycle ended: "The stock split N-for-M on <date>, after this cycle. Prices and
+  share counts here are as they were then."
+
+### What this settles of issue #140
+
+| Point of #140 | Settled? |
+| --- | --- |
+| The bar cache can overwrite stored closes with split-adjusted history, which the replay then adjusts again | **Yes.** Adjusted history is now the rule, the split answer makes the whole history uniform, and the replay converts from the adjusted basis |
+| The dashboard values post-split shares at a pre-split close until the evening job runs | **Yes.** The split answer refreshes the history, so the newest stored close is in the new basis when the share count changes |
+| The fallback reference price of the split day is in the pre-split basis | **Yes.** Step 5 above |
+| A gap among the last five closes is silent, and nothing backfills a close missing inside a cycle | **No.** This is not about splits. It stays open, with issue #133 (backfill a missed session) |
+
+### Limits that remain
+
+- From the split day until the owner answers, the run's books are in the old basis while new
+  closes arrive in the new one. The morning check puts the run on hold the day after the split
+  (piece 1's timing, unchanged); until the answer, the run's value on the dashboard is wrong.
+- A split is only refreshed for a ticker an IB run trades, when the owner answers. Nothing
+  detects a split for a ticker only MR or VR runs trade.
+- A split during a pause is still not detected by the morning check (issue #138).
+
 ## Data model
 
 One generated migration (plus the backfill below, pinned in `migration-sql.test.ts`):
@@ -367,12 +459,7 @@ from them, and screenshot rows of any day are labelled against them.
 
 ## Known limits
 
-- **Split-adjusted history.** The assumption compares a day's sent orders with that day's
-  stored close and high, which is right while both are in the share basis of that day. The bar
-  cache (price chart, simulator) can overwrite `price_history` with split-adjusted bars after a
-  split (piece 1's known limit 10, issue #140). An unsettled day before a split would then be
-  assumed on the wrong basis. Not fixed here; settling days before entering a split correction
-  avoids it.
+- **Splits**: see "Limits that remain" in Part 4.
 - **The take-profit limit order outside the regular session** is never assumed filled; the
   owner books it.
 - **Partial fills** are not assumed; the owner books them with "Edit and book" or a screenshot.
@@ -394,6 +481,11 @@ from them, and screenshot rows of any day are labelled against them.
   the IB intake answer, `/status` naming the number of open assumed days. While a photo is
   parked, the button is answered like every other press ("choose a strategy first").
 - Close jobs: store the high.
+- Part 4: `packages/market-data` returns the provider's split events with a range of daily bars
+  (Yahoo's chart endpoint with `events=splits`: the day, numerator and denominator; checked
+  against NVDA's split of 2024-06-10, reported as 10 and 1). The replay's close conversion in
+  `packages/strategies/src/ib/replay.ts`; the refresh, the match and the holds of other runs in
+  `domain/ib/`; the log-check and remark rules in the log routes and the cycle views.
 
 ## Web
 
@@ -410,10 +502,12 @@ from them, and screenshot rows of any day are labelled against them.
 
 ## Build order
 
-Two plans from this one design, each its own pull request:
+Three plans from this one design, each its own pull request:
 
-1. **Assumed fills**: Part 1, Part 2 ways 1 and 2, the Pending tab without screenshot rows.
-2. **Screenshot intake**: Part 3 and way 3.
+1. **Splits and stored prices**: Part 4. It changes how the replay reads closes, so it goes
+   first.
+2. **Assumed fills**: Part 1, Part 2 ways 1 and 2, the Pending tab without screenshot rows.
+3. **Screenshot intake**: Part 3 and way 3.
 
 ## Verification
 
@@ -448,6 +542,14 @@ Two plans from this one design, each its own pull request:
 - `scripts/e2e-ib*.ts`: a morning on assumed fills, filled as assumed, edit and book, nothing
   filled, an assumed sell-out held and then settled, a resend that changes the next assumption,
   a pinned and a strategy-scoped IB screenshot with all four labels.
+- Split tests (Part 4): a split answer refreshes the stored history and is refused, with
+  nothing written, when the provider is unreachable or reports no matching split; the replay
+  over a cycle with a split gives the same modes and orders as before on adjusted closes, for
+  mornings before and after the split day; the last-close reference price of the split day is
+  rewritten; other IB runs on the ticker go on hold; `manual` and "no split" refresh nothing;
+  the log check is refused for a row of an earlier cycle and of a closed run; the remark appears
+  on a closed cycle followed by a split; an assumed day before a split is assumed on converted
+  prices.
 - `bun test` and `bun run typecheck` pass; AGENTS.md (overview, repo map, conventions) updated.
 
 ## Left to the builder
@@ -491,3 +593,16 @@ For the owner to check while reading:
     a later day's never does, and is flagged `misfit` if it no longer fits.
 17. A settle on Telegram sends today's orders only when they are final and changed, or were not
     sent yet.
+
+In Part 4 (splits):
+
+18. A split answer must match a split the provider reports, in day and ratio, and is refused
+    when the provider cannot be reached. The app's closes are the provider's, so an answer that
+    disagrees with it would leave the replay inconsistent.
+19. "Fix shares and price" and "no split" refresh nothing.
+20. Other IB runs on the same ticker are put on hold when one run's answer refreshes the
+    history; each is answered by itself.
+21. "Check against current books" is offered only for the latest cycle of a run that is not
+    closed.
+22. The fourth point of issue #140 (a silent gap among the last five closes) is not part of
+    this work.
