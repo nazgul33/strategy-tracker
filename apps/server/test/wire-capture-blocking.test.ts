@@ -193,6 +193,26 @@ describe('a pinned photo', () => {
     expect(a.choices[1]!.answer).toBe('pinned');
   });
 
+  test('taken in at once and the take-in fails: the failure line is sent, nothing is parked', async () => {
+    const a = await asker();
+    a.repos.pendingRepo.insert = async () => { throw new Error('db-down'); };
+    await silenced(() => pinned(a, '#1'));
+    expect(a.sent.map((m) => m.text)).toEqual([t('capture-choice-failed', 'en', { strategy: '#1' })]);
+    expect(a.sent[0]!.text).toBe('Could not take in this screenshot for #1. Send the screenshot again.');
+    expect(a.choices).toHaveLength(0);
+    expect(await a.handlers.blocked('777')).toBe(false);
+  });
+
+  test('taken in at once and a reply cannot be sent: the reply-failed line, not the failure line', async () => {
+    const a = await asker();
+    a.fail.next = 1;
+    await silenced(() => pinned(a, '#1'));
+    expect(a.pending).toHaveLength(3);
+    expect(a.sent.map((m) => m.text).at(-1)).toBe(t('capture-choice-reply-failed', 'en', { strategy: '#1' }));
+    expect(a.sent.map((m) => m.text)).not.toContain(t('capture-choice-failed', 'en', { strategy: '#1' }));
+    expect(a.choices).toHaveLength(0);
+  });
+
   test('parking fails behind an open question: one line, nothing queued', async () => {
     const a = await asker();
     await a.photo(10);

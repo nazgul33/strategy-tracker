@@ -1,6 +1,6 @@
 // Pending tab of a VR run: fills read from screenshots that wait for the owner's decision.
 // Edit, Confirm and Reject per row, and Confirm all above the table.
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { vrApi } from '../../api.vr';
 import type { VrConfirmAllResult, VrPendingDto } from '../../api.vr.types';
 import { errorText, isRefusal } from '../../errortext';
@@ -20,9 +20,21 @@ const NUM = 'text-right tabular-nums';
 // One action at a time; 'list' is the re-read that follows an edit.
 type Busy = number | 'all' | 'list' | null;
 
-export function VrPendingPanel({ runId, costPpm, onChanged }: Pick<VrPanelProps, 'runId' | 'costPpm' | 'onChanged'>) {
+// A changed `refreshKey` re-reads the list in place (silent: a Confirm all summary and an open dialog stay).
+export function VrPendingPanel({
+  runId,
+  costPpm,
+  onChanged,
+  refreshKey,
+}: Pick<VrPanelProps, 'runId' | 'costPpm' | 'onChanged'> & { refreshKey?: number }) {
   const t = useT();
   const { data, error, loading, reload } = useAsync(() => vrApi.listPending(runId), [runId]);
+  const seenKey = useRef(refreshKey);
+  useEffect(() => {
+    if (seenKey.current === refreshKey) return;
+    seenKey.current = refreshKey;
+    void reload();
+  }, [refreshKey, reload]);
   const [editing, setEditing] = useState<VrPendingDto | null>(null);
   const [busy, setBusy] = useState<Busy>(null);
   const [rowErrors, setRowErrors] = useState<Record<number, string>>({});

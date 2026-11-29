@@ -52,13 +52,25 @@ export function createBot(deps: BotDeps): Bot {
     const photos = ctx.message?.photo
     if (!photos || photos.length === 0) return
     const photo = photos[photos.length - 1]
-    const file = await ctx.api.getFile(photo.file_id)
-    const url = `https://api.telegram.org/file/bot${deps.token}/${file.file_path}`
-    const res = await fetch(url)
-    const buf = await res.arrayBuffer()
-    const base64 = Buffer.from(buf).toString('base64')
-    // Bot API 9 dropped mime_type from File — photos always arrive as JPEG.
-    const mime = (file as { mime_type?: string }).mime_type ?? 'image/jpeg'
+    let base64: string
+    let mime: string
+    try {
+      const file = await ctx.api.getFile(photo.file_id)
+      const url = `https://api.telegram.org/file/bot${deps.token}/${file.file_path}`
+      const res = await fetch(url)
+      const buf = await res.arrayBuffer()
+      base64 = Buffer.from(buf).toString('base64')
+      // Bot API 9 dropped mime_type from File — photos always arrive as JPEG.
+      mime = (file as { mime_type?: string }).mime_type ?? 'image/jpeg'
+    } catch (e) {
+      console.error('[bot] photo download failed:', String(e))
+      try {
+        await ctx.reply(t('photo-download-failed', lang))
+      } catch (replyError) {
+        console.error('[bot] photo download reply failed:', String(replyError))
+      }
+      return
+    }
     await deps.onPhoto(chatId, { base64, mime }, ctx.message?.caption, ctx.message?.message_id)
   })
 

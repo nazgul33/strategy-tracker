@@ -74,7 +74,9 @@ export function makeQueueHandlers(deps: QueueDeps): {
   // Routes a waiting screenshot, for a strategy the owner chose or for the run its caption named. Taking in and
   // replying fail separately and each failure is reported, never thrown. A failed take-in asks for the screenshot
   // again; a failed reply must not, because the rows exist and sending again would only answer "duplicate".
-  async function carryOut(chatId: string, id: number, target: Target, image: { base64: string; mime: string }, receivedOn: string): Promise<void> {
+  // `id` is the parked row, or null for a pinned photo taken in at once (never parked). `receivedOn` is omitted
+  // for that photo, which is routed with today's date.
+  async function carryOut(chatId: string, id: number | null, target: Target, image: { base64: string; mime: string }, receivedOn?: string): Promise<void> {
     const label = 'strategy' in target ? t(target.strategy === 'mr' ? 'capture-choice-mr' : 'capture-choice-vr', lang) : `#${target.pinnedRunId}`;
     const request: RouteCaptureRequest = 'strategy' in target
       ? { image, pinnedRunId: null, strategy: target.strategy, receivedOn }
@@ -180,7 +182,7 @@ export function makeQueueHandlers(deps: QueueDeps): {
     const pinnedRunId = pinnedRunOf(caption);
     await sweep();
     if (pinnedRunId !== null && !(await hasParked(chatId))) {
-      await deps.route({ image, pinnedRunId }, (event) => deps.reply(chatId, event));
+      await carryOut(chatId, null, { pinnedRunId }, image);
       return;
     }
     let id: number;

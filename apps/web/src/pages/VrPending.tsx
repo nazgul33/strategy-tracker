@@ -12,6 +12,8 @@ export function VrPendingPage() {
   const t = useT();
   const { data, error, loading, reload } = useAsync(() => vrApi.listRuns(), []);
   const [uploadOpen, setUploadOpen] = useState(false);
+  // Bumped after an upload: every shown section re-reads its rows in place.
+  const [refresh, setRefresh] = useState(0);
   // A run that reported waiting fills stays shown for the whole visit, even after its last fill is decided.
   const seen = useRef(new Set<number>());
   for (const r of data ?? []) if (r.pendingCount > 0) seen.current.add(r.id);
@@ -50,7 +52,7 @@ export function VrPendingPage() {
                   </a>
                   <div className="font-mono text-[11px] text-muted-foreground">{r.ticker}</div>
                 </div>
-                <VrPendingPanel runId={r.id} costPpm={r.costPpm} onChanged={() => void reload()} />
+                <VrPendingPanel runId={r.id} costPpm={r.costPpm} refreshKey={refresh} onChanged={() => void reload()} />
               </Card>
             </section>
           ))}
@@ -62,7 +64,10 @@ export function VrPendingPage() {
           onClose={({ uploaded, goToPending }) => {
             setUploadOpen(false);
             // "Go to pending" lands on this same page, so it re-reads like a plain close.
-            if (uploaded || goToPending) void reload();
+            if (uploaded || goToPending) {
+              void reload();
+              setRefresh((n) => n + 1);
+            }
           }}
         />
       )}

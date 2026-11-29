@@ -137,6 +137,23 @@ describe('App run route', () => {
     // A fresh page opens on the Orders tab, not the Pending tab left on run 1.
     expect(document.body.textContent).not.toContain('Corrections');
   });
+
+  it('an old address typed while the app is open is rewritten, opens its page and adds no history entry', async () => {
+    expect(document.body.textContent).toContain('First run');
+    await act(async () => {
+      window.location.hash = '#/runs/2';
+    });
+    const entries = window.history.length; // the one entry the address change itself made
+    await act(async () => {
+      window.dispatchEvent(new window.Event('hashchange'));
+    });
+    await flush();
+
+    expect(window.location.hash).toBe('#/mr/2');
+    expect(window.history.length).toBe(entries);
+    expect(document.body.textContent).toContain('Second run');
+    expect(document.body.textContent).not.toContain('First run');
+  });
 });
 
 describe('App notice deep link', () => {

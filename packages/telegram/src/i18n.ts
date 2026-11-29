@@ -85,6 +85,10 @@ export const CATALOG: Record<string, MsgEntry> = {
     en: 'The screenshot was taken in for {strategy}, but the reply could not be sent. Check the pending fills in the web app.',
     ko: '스크린샷을 {strategy}에 받아들였지만 답장을 보내지 못했습니다. 웹 앱에서 확인 대기 중인 체결을 확인하세요.',
   },
+  'photo-download-failed': {
+    en: 'Could not download this screenshot from Telegram. Send it again.',
+    ko: '텔레그램에서 이 스크린샷을 내려받지 못했습니다. 스크린샷을 다시 보내세요.',
+  },
   'capture-choice-read-failed': {
     en: 'Could not read the question. Press the button again, or send the screenshot again.',
     ko: '질문을 읽지 못했습니다. 버튼을 다시 누르거나 스크린샷을 다시 보내세요.',
