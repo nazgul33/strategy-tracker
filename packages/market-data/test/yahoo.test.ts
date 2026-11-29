@@ -28,7 +28,7 @@ describe('market-data yahoo', () => {
     const fetchImpl = (url: any) => {
       expect(String(url)).toContain('period1=');
       expect(String(url)).toContain('period2=');
-      expect(String(url)).toContain('interval=1d');
+      expect(String(url)).toContain('interval=1d&events=splits');
       return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
     };
     const bars = await fetchDailyBars('AAPL', '2026-02-01', '2026-02-05', fetchImpl as any);
@@ -57,7 +57,7 @@ describe('market-data yahoo', () => {
       },
     };
     const fetchImpl = (url: any) => {
-      expect(String(url)).toContain('range=10d');
+      expect(String(url)).toContain('range=10d&interval=1d&events=splits');
       return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
     };
     const r = await fetchLastClose('AAPL', fetchImpl as any);
