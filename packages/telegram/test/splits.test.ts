@@ -83,6 +83,16 @@ describe('renderSplitRecorded', () => {
     ].join('\n'))
   })
 
+  test('an owner\'s split recorded nearby is pointed out in the last line', () => {
+    const near = view({ ib: IB, other: OTHER, nearOwnerSplit: '2026-12-07' })
+    const NEAR_EN = 'A split entered by hand is recorded for 2026-12-07. If it is the same split, take its answers back and remove it, or it counts twice.'
+    const NEAR_KO = '직접 입력한 분할이 2026-12-07에 기록되어 있습니다. 같은 분할이라면 그 답을 취소하고 삭제하세요. 그렇지 않으면 두 번 반영됩니다.'
+    expect(renderSplitRecorded(near, 'en')).toBe([HEAD_EN, IB_EN, OTHER_EN, NEAR_EN].join('\n'))
+    expect(renderSplitRecorded(near, 'ko')).toBe([HEAD_KO, IB_KO, OTHER_KO, NEAR_KO].join('\n'))
+    expect(renderSplitRecorded(view({ nearOwnerSplit: '2026-12-07' }), 'en')).toBe([HEAD_EN, NONE_EN, NEAR_EN].join('\n'))
+    expect(renderSplitRecorded(view({ nearOwnerSplit: '2026-12-07' }), 'ko')).toBe([HEAD_KO, NONE_KO, NEAR_KO].join('\n'))
+  })
+
   test('a reverse split keeps the ratio as recorded, and one run has no comma', () => {
     const v = view({ ticker: 'SQQQ', effectiveOn: '2027-01-12', numerator: 1, denominator: 10, ib: [{ id: 200002, name: 'Sq' }] })
     expect(renderSplitRecorded(v, 'en')).toBe([

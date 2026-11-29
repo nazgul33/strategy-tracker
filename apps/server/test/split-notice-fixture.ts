@@ -13,6 +13,8 @@ export interface Opts {
   mr?: Run[]; vr?: Run[]; ib?: Run[]; chats?: string[]; lang?: 'en' | 'ko'; failList?: 'mr' | 'vr' | 'ib'; failSend?: boolean
   /** The corrections of an IB run, by run id; `failCorrections` names the run whose read throws. */
   corrections?: Record<number, Corr[]>; failCorrections?: number
+  /** The splits already recorded for the ticker (the one being announced is not among them); `failSplits` makes their read throw. */
+  recorded?: { effectiveOn: string; source: 'provider' | 'owner' }[]; failSplits?: boolean
 }
 
 export function setup(o: Opts = {}) {
@@ -35,6 +37,12 @@ export function setup(o: Opts = {}) {
           return (o.corrections?.[runId] ?? []).map((c) => ({
             runId, ratioNum: null, ratioDen: null, shares: null, avgPrice: null, amountCents: null, note: null, createdAt: 'x', ...c,
           }))
+        },
+      },
+      priceSplitRepo: {
+        listForTicker: async (ticker) => {
+          if (o.failSplits) throw new Error('db-down')
+          return (o.recorded ?? []).map((r) => ({ ticker, numerator: 3, denominator: 2, recordedAt: 'x', ...r }))
         },
       },
       notificationRepo: { insert: async (n) => { rows.push(n) } },

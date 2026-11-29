@@ -248,6 +248,10 @@ export const CATALOG: Record<string, MsgEntry> = {
     ko: 'MR과 VR 런은 분할을 반영하지 않습니다. 장부를 확인하세요: {list}.',
   },
   'split-recorded-none': { en: 'No active or paused run trades it.', ko: '이 종목을 거래하는 활성 또는 일시정지 런이 없습니다.' },
+  'split-recorded-near-owner': {
+    en: 'A split entered by hand is recorded for {date}. If it is the same split, take its answers back and remove it, or it counts twice.',
+    ko: '직접 입력한 분할이 {date}에 기록되어 있습니다. 같은 분할이라면 그 답을 취소하고 삭제하세요. 그렇지 않으면 두 번 반영됩니다.',
+  },
   ...IB_CATALOG,
 }
 

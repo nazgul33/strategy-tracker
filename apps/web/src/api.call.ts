@@ -67,6 +67,8 @@ export type ApiErrorCode =
   | 'ib-split-recorded'
   | 'ib-split-in-use'
   | 'ib-split-not-removable'
+  | 'ib-split-not-trading-day'
+  | 'ib-split-breaks-run'
   | 'correction-date-in-future'
   | 'invalid-ratio'
   | 'invalid-order-kind'

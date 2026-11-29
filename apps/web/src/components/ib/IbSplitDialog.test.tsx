@@ -99,6 +99,26 @@ describe('IbSplitDialog', () => {
     expect([done, closed]).toEqual([1, 0]);
   });
 
+  it.each([
+    [
+      'ib-split-not-trading-day',
+      'A split takes effect on a trading day. Give the first trading day on the new share count.',
+      '분할은 거래일에 적용됩니다. 새 수량이 적용되는 첫 거래일을 입력하세요.',
+    ],
+    [
+      'ib-split-breaks-run',
+      'Another run on this ticker cannot carry this split. Correct that run first.',
+      '이 종목의 다른 런이 이 분할을 반영할 수 없습니다. 그 런을 먼저 바로잡으세요.',
+    ],
+  ])('words the refusal %s', async (code, en, ko) => {
+    post.status = 422;
+    post.json = { error: code };
+    await save();
+    expect(document.querySelector('[role="alert"]')!.textContent).toBe(en);
+    expect(lookup('ko', `ibErr.${code}`)).toBe(ko);
+    expect([done, closed]).toEqual([0, 0]);
+  });
+
   it('a refused entry shows its reason and stays a form', async () => {
     post.status = 422;
     post.json = { error: 'ib-split-recorded' };

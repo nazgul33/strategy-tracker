@@ -1,9 +1,10 @@
+import { nextTradingDay, type ISODate } from '@st/calendar'
 import type { Lang } from '@st/telegram/i18n'
 import { renderSplitRecorded, renderSplitRecordedHead, type SplitRecordedView } from '@st/telegram/splits'
 import { normTicker } from '../db/repos-bars'
 import type { IbCorrectionRepo } from '../domain/ib/repo-types'
 import { differingRatio, splitAnswerOn } from '../domain/ib/splits'
-import type { NewPriceSplit } from '../domain/repo-types'
+import type { NewPriceSplit, PriceSplitRepo } from '../domain/repo-types'
 import { broadcastNotice, type BroadcastDeps } from './broadcast'
 
 interface RunLine { id: number; name: string; ticker: string; status: string }
@@ -13,11 +14,22 @@ interface Run { id: number; name: string }
 export interface SplitNoticeDeps {
   repos: {
     runRepo: RunLister; vrRunRepo: RunLister; ibRunRepo: RunLister; ibCorrectionRepo: Pick<IbCorrectionRepo, 'listForRun'>
-    notificationRepo: BroadcastDeps<null>['notificationRepo']
+    priceSplitRepo: Pick<PriceSplitRepo, 'listForTicker'>; notificationRepo: BroadcastDeps<null>['notificationRepo']
   }
   allowedChatIds: string[]
   send: (chatId: string, text: string) => Promise<void>
   lang: Lang
+}
+
+/** An owner's split this close to a provider's may be the same split entered a day off. */
+const NEAR_TRADING_DAYS = 5
+
+/** The trading days after the earlier of two days up to and including the later one, counted no further than `limit + 1`. */
+function tradingDaysApart(a: ISODate, b: ISODate, limit: number): number {
+  const [from, to] = a < b ? [a, b] : [b, a]
+  let n = 0
+  for (let d = nextTradingDay(from); d <= to && n <= limit; d = nextTradingDay(d)) n++
+  return n
 }
 
 // The split recorder's `onRecorded`: one system notice per recorded split, naming the active and paused runs on the
@@ -47,6 +59,22 @@ export function makeSplitNotice(deps: SplitNoticeDeps): (split: NewPriceSplit, r
     return groups
   }
 
+  /** The day of the nearest owner's split within five trading days of the provider's, the earlier one on a tie; null for none or a failed read. */
+  async function nearOwnerSplit(split: NewPriceSplit): Promise<ISODate | null> {
+    let near: { day: ISODate; apart: number } | null = null
+    try {
+      for (const row of await repos.priceSplitRepo.listForTicker(split.ticker)) {
+        if (row.source !== 'owner' || row.effectiveOn === split.effectiveOn) continue
+        const apart = tradingDaysApart(row.effectiveOn, split.effectiveOn, NEAR_TRADING_DAYS)
+        if (apart <= NEAR_TRADING_DAYS && (near === null || apart < near.apart)) near = { day: row.effectiveOn, apart }
+      }
+    } catch (e) {
+      console.error('split notice: the recorded splits could not be read:', normTicker(split.ticker), split.effectiveOn, String(e))
+      return null
+    }
+    return near?.day ?? null
+  }
+
   return async (split, replacedOwner) => {
     const ticker = normTicker(split.ticker)
     const head = { ticker, effectiveOn: split.effectiveOn, numerator: split.numerator, denominator: split.denominator, replacedOwner }
@@ -59,7 +87,9 @@ export function makeSplitNotice(deps: SplitNoticeDeps): (split: NewPriceSplit, r
     let text: string
     try {
       const [mr, vr, ib] = await Promise.all([repos.runRepo.list(), repos.vrRunRepo.list(), repos.ibRunRepo.list()])
-      const view: SplitRecordedView = { ...head, ...(await ibGroups(onTicker(ib), split)), other: [...onTicker(mr), ...onTicker(vr)], nearOwnerSplit: null }
+      // A record that replaced the owner's split has taken its place: there is no second one to point at.
+      const near = replacedOwner ? null : await nearOwnerSplit(split)
+      const view: SplitRecordedView = { ...head, ...(await ibGroups(onTicker(ib), split)), other: [...onTicker(mr), ...onTicker(vr)], nearOwnerSplit: near }
       text = renderSplitRecorded(view, deps.lang)
     } catch (e) {
       // The split is recorded and the prices are refreshed either way: say that much.

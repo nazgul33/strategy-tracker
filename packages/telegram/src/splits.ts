@@ -34,5 +34,6 @@ export function renderSplitRecorded(v: SplitRecordedView, lang: Lang): string {
   }
   if (v.other.length) lines.push(t('split-recorded-other', lang, { list: runList(v.other) }))
   if (!v.ib.length && !v.ibAnswered.length && !v.ibMismatch.length && !v.other.length) lines.push(t('split-recorded-none', lang))
+  if (v.nearOwnerSplit !== null) lines.push(t('split-recorded-near-owner', lang, { date: v.nearOwnerSplit }))
   return lines.join('\n')
 }
