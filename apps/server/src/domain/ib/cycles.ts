@@ -1,5 +1,5 @@
 import type { ISODate } from '@st/core'
-import { ibBooks, ibReplay, type IbMorning } from '@st/strategies/infinite-buying'
+import { ibBooks, ibReplay, type IbBooks, type IbMorning } from '@st/strategies/infinite-buying'
 import { lastFillId, loadIbParts, sliceOf, type IbLoadRepos, type IbParts } from './load'
 import type { IbCycleRow, IbRunRow, NewIbCycle } from './repo-types'
 import { splitStates } from './splits'
@@ -17,15 +17,26 @@ export function nextCycle(run: IbRunRow, prev: IbCycleRow, endCashCents: number,
   }
 }
 
-/** The ended cycle's cash from fills and corrections dated before the end morning: a correction dated on it belongs to the next cycle. */
-function endCash(parts: IbParts, cycle: IbCycleRow, morning: ISODate): number {
+/** The ended cycle's books from fills and corrections dated before the end morning: a correction dated on it belongs to the next cycle. */
+function endBooks(parts: IbParts, cycle: IbCycleRow, morning: ISODate): IbBooks {
   const slice = sliceOf(parts, cycle)
-  return ibBooks(slice.cycle, slice.fills, slice.corrections.filter((c) => c.effectiveOn < morning), morning).cashCents
+  return ibBooks(slice.cycle, slice.fills, slice.corrections.filter((c) => c.effectiveOn < morning), morning)
+}
+
+/**
+ * Whether the end found on `morning` rests on a split that is only assumed: one dated before that morning, or one dated on it that takes the
+ * last shares (a reverse split rounding them down to none). Any other split dated on or after the end morning belongs to the next cycle,
+ * which assumes it in its turn.
+ */
+function endsOnAssumption(parts: IbParts, cycle: IbCycleRow, morning: ISODate): boolean {
+  const unanswered = splitStates(parts, parts.corrections).filter((s) => s.answer === null)
+  if (unanswered.some((s) => s.effectiveOn < morning)) return true
+  return unanswered.some((s) => s.effectiveOn === morning) && endBooks(parts, cycle, morning).shares > 0
 }
 
 /**
  * Replays the latest cycle to `target`, opening the next cycle for as long as the replay finds the last one ended. Call inside the run lock.
- * `waiting`: the latest cycle looks ended while one of its splits is only assumed. No cycle is opened on an assumption, so it stays the latest.
+ * `waiting`: the latest cycle looks ended, but on a split that is only assumed. No cycle is opened on an assumption, so it stays the latest.
  */
 export async function ensureCycle(
   run: IbRunRow, repos: IbLoadRepos, target: ISODate,
@@ -36,8 +47,8 @@ export async function ensureCycle(
     if (!cycle) throw new Error(`ib run ${run.id} has no cycle`)
     const morning = ibReplay({ ...sliceOf(parts, cycle), target })
     if (morning.kind !== 'cycle-ended' || round >= MAX_ROUNDS) return { parts, cycle, morning, waiting: false }
-    if (splitStates(parts, parts.corrections).some((s) => s.answer === null)) return { parts, cycle, morning, waiting: true }
-    const next = nextCycle(run, cycle, endCash(parts, cycle, morning.date), morning.date, lastFillId(parts.fills))
+    if (endsOnAssumption(parts, cycle, morning.date)) return { parts, cycle, morning, waiting: true }
+    const next = nextCycle(run, cycle, endBooks(parts, cycle, morning.date).cashCents, morning.date, lastFillId(parts.fills))
     if (next === null) return { parts, cycle, morning, waiting: false }
     await repos.ibCycleRepo.open(next)
     parts = await loadIbParts(run, repos)
