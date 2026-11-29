@@ -191,3 +191,24 @@ export function keyParts(text: string): string[] {
 }
 
 export const PNG_B64 = Buffer.from([0x89, 0x50, 0x4e, 0x47]).toString('base64');
+
+type QuestionKeyboard = { inline_keyboard: { callback_data: string }[][] };
+
+/** Sends an un-pinned photo and answers its question; the question message is removed from `h.sent`. */
+export async function photoAs(
+  h: {
+    handlers: Pick<ReturnType<typeof makeCaptureHandlers>, 'onPhoto' | 'onChoice'>;
+    sent: { text: string; extra?: Record<string, unknown> }[];
+  },
+  strategy: 'mr' | 'vr',
+  image: { base64: string; mime: string } = { base64: PNG_B64, mime: 'image/png' },
+  chatId = '777',
+): Promise<void> {
+  await h.handlers.onPhoto(chatId, image);
+  const at = h.sent.length - 1;
+  const markup = h.sent[at]?.extra?.reply_markup as QuestionKeyboard | undefined;
+  const id = /^cs:(\d+):m$/.exec(markup?.inline_keyboard[0]?.[0]?.callback_data ?? '')?.[1];
+  if (!id) throw new Error('photoAs: the photo was not asked about');
+  h.sent.splice(at, 1);
+  await h.handlers.onChoice(chatId, `cs:${id}:${strategy === 'mr' ? 'm' : 'v'}`);
+}

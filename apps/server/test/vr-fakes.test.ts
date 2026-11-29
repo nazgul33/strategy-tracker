@@ -50,41 +50,46 @@ describe('fake hasAnyForCapture', () => {
   })
 })
 
-describe('fake captureChoiceRepo.countOpenForVrRun and answer', () => {
-  const q = (vrRunId: number) => ({ chatId: 'c', ticker: 'TQQQ', mrRunId: 1, vrRunId, fills: [], image: { base64: 'QUJD', mime: 'image/png' }, readOn: '2026-11-01' })
+describe('fake captureChoiceRepo', () => {
+  const q = (chatId = 'c', over: { messageId?: number | null; pinnedRunId?: number | null } = {}) =>
+    ({ chatId, messageId: 42, pinnedRunId: null, ...over, image: { base64: 'QUJD', mime: 'image/png' }, receivedOn: '2026-11-01' })
   const clock = { now: new Date('2026-11-01T12:00:00Z') }
   const cutoff = () => new Date(clock.now.getTime() - 24 * 3_600_000)
 
-  test('counts an open question for the run', async () => {
+  test('park and get round-trip chat, message id, pinned run id, image and the day received; askedAt and answer start null', async () => {
     const c = makeChoiceFakes(() => clock.now)
-    await c.captureChoiceRepo.park(q(7))
-    expect(await c.captureChoiceRepo.countOpenForVrRun(7, cutoff())).toBe(1)
+    const id = await c.captureChoiceRepo.park(q('c', { pinnedRunId: 9 }))
+    expect(await c.captureChoiceRepo.get(id)).toEqual({
+      id, chatId: 'c', messageId: 42, pinnedRunId: 9, image: { base64: 'QUJD', mime: 'image/png' }, receivedOn: '2026-11-01',
+      createdAt: '2026-11-01 12:00:00', askedAt: null, answer: null,
+    })
+    expect(await c.captureChoiceRepo.get(id + 1)).toBeNull()
   })
 
-  test('does not count an answered one', async () => {
+  test('front is the chat\'s oldest unanswered unexpired row, without the image, and never another chat\'s', async () => {
     const c = makeChoiceFakes(() => clock.now)
-    const id = await c.captureChoiceRepo.park(q(7))
-    await c.captureChoiceRepo.answer(id, 'mr')
-    expect(await c.captureChoiceRepo.countOpenForVrRun(7, cutoff())).toBe(0)
+    expect(await c.captureChoiceRepo.front('a', cutoff())).toBeNull()
+    const first = await c.captureChoiceRepo.park(q('a'))
+    const second = await c.captureChoiceRepo.park(q('a'))
+    await c.captureChoiceRepo.park(q('b'))
+    const front = (await c.captureChoiceRepo.front('a', cutoff()))!
+    expect(front).toEqual({ id: first, messageId: 42, pinnedRunId: null, askedAt: null })
+    expect('image' in front).toBe(false)
+    await c.captureChoiceRepo.answer(first, 'mr')
+    expect((await c.captureChoiceRepo.front('a', cutoff()))!.id).toBe(second)
+    expect(await c.captureChoiceRepo.front('a', new Date(clock.now.getTime() + 1000))).toBeNull()
   })
 
-  test('does not count one for another run', async () => {
+  test('markAsked stamps askedAt', async () => {
     const c = makeChoiceFakes(() => clock.now)
-    await c.captureChoiceRepo.park(q(8))
-    expect(await c.captureChoiceRepo.countOpenForVrRun(7, cutoff())).toBe(0)
+    const id = await c.captureChoiceRepo.park(q())
+    await c.captureChoiceRepo.markAsked(id)
+    expect((await c.captureChoiceRepo.get(id))!.askedAt).toBe('2026-11-01 12:00:00')
   })
 
-  test('does not count one older than the cutoff, and counts one created exactly at it', async () => {
+  test('answer claims once, empties the image, and two racing answers yield exactly one true', async () => {
     const c = makeChoiceFakes(() => clock.now)
-    await c.captureChoiceRepo.park(q(7))
-    const at = new Date(clock.now.getTime())
-    expect(await c.captureChoiceRepo.countOpenForVrRun(7, at)).toBe(1)
-    expect(await c.captureChoiceRepo.countOpenForVrRun(7, new Date(at.getTime() + 1000))).toBe(0)
-  })
-
-  test('answer empties the image in the same step; a losing second answer changes nothing; get hands out copies', async () => {
-    const c = makeChoiceFakes(() => clock.now)
-    const id = await c.captureChoiceRepo.park(q(7))
+    const id = await c.captureChoiceRepo.park(q())
     const before = (await c.captureChoiceRepo.get(id))!
     expect(await c.captureChoiceRepo.answer(id, 'vr')).toBe(true)
     expect(before.image.base64).toBe('QUJD')
@@ -92,18 +97,45 @@ describe('fake captureChoiceRepo.countOpenForVrRun and answer', () => {
     expect(after).toEqual({ ...before, answer: 'vr', image: { base64: '', mime: 'image/png' } })
     expect(await c.captureChoiceRepo.answer(id, 'mr')).toBe(false)
     expect(await c.captureChoiceRepo.get(id)).toEqual(after)
+    const racing = await c.captureChoiceRepo.park(q())
+    const results = await Promise.all([c.captureChoiceRepo.answer(racing, 'mr'), c.captureChoiceRepo.answer(racing, 'cancel')])
+    expect(results.filter(Boolean)).toHaveLength(1)
   })
-})
 
-describe('fake captureChoiceRepo ids', () => {
-  test('a deleted question\'s id is not handed out again', async () => {
+  test('countOpen counts unanswered unexpired rows in every chat, and a row created exactly at the cutoff', async () => {
+    const c = makeChoiceFakes(() => clock.now)
+    expect(await c.captureChoiceRepo.countOpen(cutoff())).toBe(0)
+    await c.captureChoiceRepo.park(q('a'))
+    await c.captureChoiceRepo.park(q('b'))
+    const answered = await c.captureChoiceRepo.park(q('b'))
+    await c.captureChoiceRepo.answer(answered, 'mr')
+    expect(await c.captureChoiceRepo.countOpen(cutoff())).toBe(2)
+    expect(await c.captureChoiceRepo.countOpen(clock.now)).toBe(2)
+    expect(await c.captureChoiceRepo.countOpen(new Date(clock.now.getTime() + 1000))).toBe(0)
+  })
+
+  test('deleteOlderThan reports unanswered rows per chat and leaves chats with none out', async () => {
     const t = { now: new Date('2026-11-01T00:00:00Z') }
     const c = makeChoiceFakes(() => t.now)
-    const q = { chatId: 'c', ticker: 'TQQQ', mrRunId: 1, vrRunId: 2, fills: [], image: { base64: 'QUJD', mime: 'image/png' }, readOn: '2026-11-01' }
-    const first = await c.captureChoiceRepo.park(q)
+    await c.captureChoiceRepo.park(q('a'))
+    await c.captureChoiceRepo.park(q('a'))
+    const oldAnsweredA = await c.captureChoiceRepo.park(q('a'))
+    const oldAnsweredB = await c.captureChoiceRepo.park(q('b'))
+    await c.captureChoiceRepo.answer(oldAnsweredA, 'mr')
+    await c.captureChoiceRepo.answer(oldAnsweredB, 'cancel')
     t.now = new Date('2026-11-05T00:00:00Z')
-    expect(await c.captureChoiceRepo.deleteOlderThan(new Date('2026-11-03T00:00:00Z'))).toBe(1)
-    const second = await c.captureChoiceRepo.park(q)
+    const fresh = await c.captureChoiceRepo.park(q('b'))
+    expect(await c.captureChoiceRepo.deleteOlderThan(new Date('2026-11-03T00:00:00Z'))).toEqual([{ chatId: 'a', unanswered: 2 }])
+    expect(c.choices.map((x) => x.id)).toEqual([fresh])
+  })
+
+  test('a deleted row\'s id is not handed out again', async () => {
+    const t = { now: new Date('2026-11-01T00:00:00Z') }
+    const c = makeChoiceFakes(() => t.now)
+    const first = await c.captureChoiceRepo.park(q())
+    t.now = new Date('2026-11-05T00:00:00Z')
+    await c.captureChoiceRepo.deleteOlderThan(new Date('2026-11-03T00:00:00Z'))
+    const second = await c.captureChoiceRepo.park(q())
     expect(second).not.toBe(first)
     expect(await c.captureChoiceRepo.get(first)).toBeNull()
   })

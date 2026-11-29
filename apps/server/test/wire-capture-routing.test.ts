@@ -2,15 +2,15 @@ import { describe, expect, test } from 'bun:test';
 import { parseUsd } from '@st/core';
 import { t } from '@st/telegram/i18n';
 import { makeCaptureHandlers } from '../src/wire/capture';
-import { DATE_NOTICE_EN, NOTICE_EN, PNG_B64, activeRun, makeCapture, makeCaptureFakes, multiVisionFetch } from './wire-capture-fakes';
+import { DATE_NOTICE_EN, NOTICE_EN, PNG_B64, activeRun, makeCapture, makeCaptureFakes, multiVisionFetch, photoAs } from './wire-capture-fakes';
 
 const ADVICE_EN = 'This is a vision setup problem, not the screenshot. A URL or model changed in Settings applies after a server restart.';
 
 describe('capture onPhoto — dedup and failures', () => {
   test('same image for the same run is recorded as duplicate, one pending row only', async () => {
     const h = makeCapture({ runs: [activeRun(1, 'NVDA')] });
-    await h.handlers.onPhoto('777', { base64: PNG_B64, mime: 'image/png' });
-    await h.handlers.onPhoto('777', { base64: PNG_B64, mime: 'image/png' });
+    await photoAs(h, 'mr');
+    await photoAs(h, 'mr');
     expect(h.captures.map((c) => c.status)).toEqual(['parsed']);
     expect(h.pending.length).toBe(1);
     expect(h.sent.length).toBe(2);
@@ -19,9 +19,9 @@ describe('capture onPhoto — dedup and failures', () => {
 
   test('same image after rejecting its fill is read again', async () => {
     const h = makeCapture({ runs: [activeRun(1, 'NVDA')] });
-    await h.handlers.onPhoto('777', { base64: PNG_B64, mime: 'image/png' });
+    await photoAs(h, 'mr');
     await h.handlers.onConfirm('777', `no:${h.pending[0]!.id}`, false);
-    await h.handlers.onPhoto('777', { base64: PNG_B64, mime: 'image/png' });
+    await photoAs(h, 'mr');
     expect(h.captures.length).toBe(1);
     expect(h.pending.map((p) => p.status)).toEqual(['rejected', 'pending']);
     expect(h.sent.at(-1)!.text).toBe('Booked NVDA buy 10 sh @ $180.50 on 2026-11-10 — confirm?');
@@ -40,10 +40,10 @@ describe('capture onPhoto — dedup and failures', () => {
       return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content } }] }) } as unknown as Response;
     }) as unknown as typeof fetch;
     const h = makeCapture({ runs: [activeRun(1, 'NVDA')], fetchImpl: flaky });
-    await h.handlers.onPhoto('777', { base64: PNG_B64, mime: 'image/png' });
+    await photoAs(h, 'mr');
     await h.handlers.onConfirm('777', `yes:${h.pending[0]!.id}`, true);
     h.sent.length = 0;
-    await h.handlers.onPhoto('777', { base64: PNG_B64, mime: 'image/png' });
+    await photoAs(h, 'mr');
     expect(h.captures.length).toBe(1);
     expect(h.sent.map((s) => s.text)).toEqual([NOTICE_EN, `Booked NVDA buy 10 sh @ $180.50 on 2026-11-10 — confirm?\n${DATE_NOTICE_EN}`]);
     expect(h.sent[0]!.extra).toBeUndefined();
@@ -58,7 +58,7 @@ describe('capture onPhoto — dedup and failures', () => {
 
   test('extract failure: no pending row, user sees the reason, admin notified', async () => {
     const fakes = makeCaptureFakes({ runs: [activeRun(1, 'NVDA')] });
-    const sent: { chatId: string; text: string }[] = [];
+    const sent: { chatId: string; text: string; extra?: Record<string, unknown> }[] = [];
     const handlers = makeCaptureHandlers({
       repos: fakes.repos,
       vision: { baseUrl: 'https://vision.example/v1', baseUrlSource: 'env', model: 'vision-model', modelSource: 'env' },
@@ -66,9 +66,9 @@ describe('capture onPhoto — dedup and failures', () => {
       today: () => '2026-11-10',
       allowedChatIds: [],
       fetchImpl: (async () => ({ ok: false, status: 500, text: async () => 'boom' }) as unknown as Response) as unknown as typeof fetch,
-      send: async (chatId, text) => void sent.push({ chatId, text }),
+      send: async (chatId, text, extra) => void sent.push({ chatId, text, extra }),
     });
-    await handlers.onPhoto('777', { base64: PNG_B64, mime: 'image/png' });
+    await photoAs({ handlers, sent }, 'mr');
     expect(fakes.pending.length).toBe(0);
     expect(fakes.captures.length).toBe(0);
     expect(sent).toEqual([
@@ -89,17 +89,17 @@ describe('capture onPhoto — dedup and failures', () => {
 
   test('no active run: user is told, nothing captured', async () => {
     const h = makeCapture({ runs: [activeRun(1, 'AAPL')] });
-    await h.handlers.onPhoto('777', { base64: PNG_B64, mime: 'image/png' });
+    await photoAs(h, 'mr');
     expect(h.captures.length).toBe(0);
     expect(h.sent.length).toBe(1);
-    expect(h.sent[0]!.text).toBe('No active run for NVDA — use /capture <runId> to pick one.');
+    expect(h.sent[0]!.text).toBe('No active Mean reversion run for NVDA — use /capture <runId> to pick one.');
   });
 
   test('two active runs with the same ticker are ambiguous', async () => {
     const h = makeCapture({ runs: [activeRun(1, 'NVDA'), activeRun(2, 'NVDA')] });
-    await h.handlers.onPhoto('777', { base64: PNG_B64, mime: 'image/png' });
+    await photoAs(h, 'mr');
     expect(h.captures.length).toBe(0);
-    expect(h.sent[0]!.text).toBe('Multiple active runs for NVDA — use /capture <runId>.');
+    expect(h.sent[0]!.text).toBe('Multiple active Mean reversion runs for NVDA — use /capture <runId>.');
   });
 
   test('gone fill in a Korean chat sends the Korean gone line through onPhoto', async () => {
@@ -111,7 +111,7 @@ describe('capture onPhoto — dedup and failures', () => {
     const real = h.repos.fillRepo.listForRun.bind(h.repos.fillRepo);
     let calls = 0;
     h.repos.fillRepo.listForRun = async (runId: number) => (calls++ === 0 ? real(runId) : []);
-    await h.handlers.onPhoto('777', { base64: PNG_B64, mime: 'image/png' });
+    await photoAs(h, 'mr');
     expect(h.sent.length).toBe(1);
     expect(h.sent[0]!.text).toBe(
       '⚠️ 2026-11-10 NVDA buy 10주 — 추출 가격 $180.50, 예약된 체결 #1이(가) 더 이상 없습니다. 수정할 항목이 없습니다.',
@@ -165,9 +165,12 @@ describe('capture onPhoto — caption routing', () => {
     expect(h.captures[0]!.runId).toBe(7);
   });
 
-  test('I1: "NVDA 12/25" with no run 12 falls through to ticker auto-route, no unknown-run error', async () => {
+  test('I1: "NVDA 12/25" with no run 12 is an un-pinned photo: asked about, then routed by ticker, no unknown-run error', async () => {
     const h = makeCapture({ runs: [activeRun(1, 'NVDA')] });
     await h.handlers.onPhoto('777', { base64: PNG_B64, mime: 'image/png' }, 'NVDA 12/25');
+    expect(h.sent.map((s) => s.text)).toEqual(['Which strategy is this screenshot for?']);
+    h.sent.length = 0;
+    await h.handlers.onChoice('777', 'cs:1:m');
     expect(h.sent.map((s) => s.text)).not.toContain('No run with id 12.');
     expect(h.captures.length).toBe(1);
     expect(h.captures[0]!.runId).toBe(1);
@@ -181,7 +184,7 @@ describe('capture onPhoto — caption routing', () => {
 describe('capture onPhoto — multi-ticker auto-route (I3)', () => {
   test('two tickers with unique active runs produce one ingest per ticker group', async () => {
     const h = makeCapture({ runs: [activeRun(1, 'NVDA'), activeRun(2, 'AAPL')], fetchImpl: multiVisionFetch });
-    await h.handlers.onPhoto('777', { base64: PNG_B64, mime: 'image/png' });
+    await photoAs(h, 'mr');
 
     expect(h.captures.length).toBe(2);
     expect(h.captures.map((c) => c.runId).sort((a, b) => a - b)).toEqual([1, 2]);
@@ -199,14 +202,14 @@ describe('capture onPhoto — multi-ticker auto-route (I3)', () => {
 
   test('a ticker with no active run is skipped with a notice; matched tickers still book', async () => {
     const h = makeCapture({ runs: [activeRun(1, 'NVDA')], fetchImpl: multiVisionFetch });
-    await h.handlers.onPhoto('777', { base64: PNG_B64, mime: 'image/png' });
+    await photoAs(h, 'mr');
     expect(h.captures.length).toBe(1);
     expect(h.captures[0]!.runId).toBe(1);
     expect(h.pending.length).toBe(1);
     expect(h.pending[0]!.ticker).toBe('NVDA');
     expect(h.sent.map((s) => s.text)).toEqual([
       'Booked NVDA buy 10 sh @ $180.50 on 2026-11-10 — confirm?',
-      'No active run for AAPL — use /capture <runId> to pick one.',
+      'No active Mean reversion run for AAPL — use /capture <runId> to pick one.',
     ]);
   });
 
@@ -215,13 +218,13 @@ describe('capture onPhoto — multi-ticker auto-route (I3)', () => {
       runs: [activeRun(1, 'NVDA'), activeRun(2, 'AAPL'), activeRun(3, 'AAPL')],
       fetchImpl: multiVisionFetch,
     });
-    await h.handlers.onPhoto('777', { base64: PNG_B64, mime: 'image/png' });
+    await photoAs(h, 'mr');
     expect(h.captures.length).toBe(1);
     expect(h.captures[0]!.runId).toBe(1);
     expect(h.pending.length).toBe(1);
     expect(h.pending[0]!.ticker).toBe('NVDA');
     expect(h.sent[0]!.text).toBe('Booked NVDA buy 10 sh @ $180.50 on 2026-11-10 — confirm?');
-    expect(h.sent[1]!.text).toBe('Multiple active runs for AAPL — use /capture <runId>.');
+    expect(h.sent[1]!.text).toBe('Multiple active Mean reversion runs for AAPL — use /capture <runId>.');
   });
 
   test('a numeric caption pins one run and books nothing when no fill has its ticker', async () => {

@@ -183,3 +183,40 @@ describe('ib tables migration', () => {
     expect(journal.entries[19]!.when).toBeGreaterThan(journal.entries[18]!.when)
   })
 })
+
+describe('capture choices queue migrations', () => {
+  const migrationsDir = fileURLToPath(new URL('../db/migrations/', import.meta.url))
+  const statements = (text: string) => text.split('--> statement-breakpoint').map((s) => s.trim()).filter((s) => s !== '')
+  const journalOf = async () => (await Bun.file(`${migrationsDir}meta/_journal.json`).json()) as { entries: { when: number; tag: string }[] }
+
+  test('0020 empties capture_choices before it drops the question columns', async () => {
+    const files = [...new Bun.Glob('0020_*.sql').scanSync({ cwd: migrationsDir })]
+    expect(files).toEqual(['0020_capture_choices_trim.sql'])
+    const stmts = statements(await Bun.file(migrationsDir + files[0]).text())
+    expect(stmts[0]).toBe('DELETE FROM `capture_choices`;')
+    const rest = stmts.slice(1)
+    for (const s of rest) expect(s).toStartWith('ALTER TABLE `capture_choices`')
+    const text = rest.join('\n')
+    for (const c of ['ticker', 'mr_run_id', 'vr_run_id', 'fills_json']) expect(text).toContain(`DROP COLUMN \`${c}\``)
+    expect(rest.filter((s) => s.includes('DROP COLUMN'))).toHaveLength(4)
+    expect(text).toContain("MODIFY COLUMN `answer` enum('mr','vr','cancel','pinned')")
+    expect(rest).toHaveLength(5)
+    const journal = await journalOf()
+    expect(journal.entries[20]?.tag).toBe('0020_capture_choices_trim')
+    expect(journal.entries[20]!.when).toBeGreaterThan(journal.entries[19]!.when)
+  })
+
+  test('0021 adds message_id, pinned_run_id and asked_at to capture_choices and nothing else', async () => {
+    const files = [...new Bun.Glob('0021_*.sql').scanSync({ cwd: migrationsDir })]
+    expect(files).toEqual(['0021_capture_choices_queue.sql'])
+    const stmts = statements(await Bun.file(migrationsDir + files[0]).text())
+    expect(stmts).toHaveLength(3)
+    for (const c of ['message_id', 'pinned_run_id', 'asked_at']) {
+      expect(stmts.filter((s) => s.startsWith('ALTER TABLE `capture_choices` ADD `' + c + '` '))).toHaveLength(1)
+    }
+    expect(stmts.join('\n')).not.toMatch(/DROP|RENAME|MODIFY|CREATE|NOT NULL/i)
+    const journal = await journalOf()
+    expect(journal.entries[21]?.tag).toBe('0021_capture_choices_queue')
+    expect(journal.entries[21]!.when).toBeGreaterThan(journal.entries[20]!.when)
+  })
+})

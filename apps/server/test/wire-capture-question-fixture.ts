@@ -14,9 +14,11 @@ export const THREE: RawFill[] = [
   { side: 'sell', ticker: 'TQQQ', shares: 2, price: '47.00', date: '2026-11-10' },
 ];
 
-export const LABELS_EN = { mr: 'Mean reversion', vr: 'VR', both: 'Both' };
-export const MR_FAILED = 'Could not take in this TQQQ screenshot for Mean reversion. Send the screenshot again.';
-export const VR_FAILED = 'Could not take in this TQQQ screenshot for VR. Send the screenshot again.';
+export const LABELS_EN = { mr: 'Mean reversion', vr: 'VR', cancel: 'Cancel' };
+export const QUESTION_EN = 'Which strategy is this screenshot for?';
+export const QUEUED_EN = 'Screenshot queued. It will be asked about after the one before it.';
+export const MR_FAILED = 'Could not take in this screenshot for Mean reversion. Send the screenshot again.';
+export const VR_FAILED = 'Could not take in this screenshot for VR. Send the screenshot again.';
 export const WAIT3 = { waiting: 3, dropped: 0, possibleDuplicates: 0 };
 
 export async function asker(o: { vr?: boolean; fills?: object[]; lang?: Lang; fetchImpl?: typeof fetch; vrTicker?: string } = {}) {
@@ -29,6 +31,8 @@ export async function asker(o: { vr?: boolean; fills?: object[]; lang?: Lang; fe
       ...DEFAULT_VR_SETTINGS, ticker: o.vrTicker ?? 'TQQQ', name: 'Q', costPpm: 0, initialVCents: 500_000, openingCashCents: 1_000_000, openedOn: '2026-11-01',
     });
   }
+  // the vision endpoint behind the handlers; a test may swap `impl`, and `calls` counts the reads
+  const vision = { calls: 0, impl: o.fetchImpl ?? visionOf(o.fills ?? THREE) };
   const sent: { chatId: string; text: string; extra?: Record<string, unknown> }[] = [];
   // the next `next` sends throw (Infinity: every send), as when Telegram rejects messages
   const fail = { next: 0 };
@@ -40,7 +44,7 @@ export async function asker(o: { vr?: boolean; fills?: object[]; lang?: Lang; fe
     now: () => clock.now,
     lang: o.lang,
     allowedChatIds: [],
-    fetchImpl: o.fetchImpl ?? visionOf(o.fills ?? THREE),
+    fetchImpl: ((...args: Parameters<typeof fetch>) => { vision.calls++; return vision.impl(...args); }) as typeof fetch,
     send: async (chatId, text, extra) => {
       if (fail.next > 0) {
         fail.next--;
@@ -54,9 +58,10 @@ export async function asker(o: { vr?: boolean; fills?: object[]; lang?: Lang; fe
     runs,
     sent,
     fail,
+    vision,
     handlers,
-    photo: () => handlers.onPhoto('777', { base64: PNG_B64, mime: 'image/png' }),
-    press: (data: string) => handlers.onChoice('777', data),
+    photo: async (messageId?: number, chatId = '777') => { await handlers.onPhoto(chatId, { base64: PNG_B64, mime: 'image/png' }, undefined, messageId); },
+    press: async (data: string, chatId = '777') => { await handlers.onChoice(chatId, data); },
     clock,
     setToday: (d: string) => void (today = d),
     hours: (h: number) => void (clock.now = new Date(clock.now.getTime() + h * 3_600_000)),

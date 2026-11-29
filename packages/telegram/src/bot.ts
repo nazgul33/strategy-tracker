@@ -7,7 +7,7 @@ export interface BotDeps {
   token: string
   allowedChatIds: string[]
   lang?: Lang
-  onPhoto(chatId: string, image: { base64: string; mime: string }, caption?: string): Promise<void> | void
+  onPhoto(chatId: string, image: { base64: string; mime: string }, caption?: string, messageId?: number): Promise<void> | void
   onConfirm(chatId: string, cbData: string, approved: boolean): Promise<void> | void
   onChoice(chatId: string, cbData: string): Promise<void> | void
   onStatus(chatId: string): Promise<void> | void
@@ -57,7 +57,7 @@ export function createBot(deps: BotDeps): Bot {
     const base64 = Buffer.from(buf).toString('base64')
     // Bot API 9 dropped mime_type from File — photos always arrive as JPEG.
     const mime = (file as { mime_type?: string }).mime_type ?? 'image/jpeg'
-    await deps.onPhoto(chatId, { base64, mime }, ctx.message?.caption)
+    await deps.onPhoto(chatId, { base64, mime }, ctx.message?.caption, ctx.message?.message_id)
   })
 
   bot.on('callback_query:data', async (ctx) => {
@@ -85,12 +85,12 @@ export function buildPendingKeyboard(id: string) {
   }
 }
 
-export function buildChoiceKeyboard(id: string, labels: { mr: string; vr: string; both: string }) {
+export function buildChoiceKeyboard(id: string, labels: { mr: string; vr: string; cancel: string }) {
   return {
     inline_keyboard: [[
       { text: labels.mr, callback_data: `cs:${id}:m` },
       { text: labels.vr, callback_data: `cs:${id}:v` },
-      { text: labels.both, callback_data: `cs:${id}:b` },
+      { text: labels.cancel, callback_data: `cs:${id}:x` },
     ]],
   }
 }

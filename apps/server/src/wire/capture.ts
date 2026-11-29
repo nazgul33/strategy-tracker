@@ -13,10 +13,10 @@ import { parseId } from '../http/params';
 import { makeBookingNotifier } from './booking-notifier';
 import { broadcastNotice } from './broadcast';
 import { badExtractMessage } from './capture-bad-extract-message';
-import { makeChoiceHandlers } from './capture-choice';
+import { makeQueueHandlers } from './capture-queue';
 import { pendingMessage } from './capture-pending-message';
 import { makeCaptureRouting } from './capture-route';
-import type { BadExtractEvent, CaptureEvent, CaptureRouteDeps } from './capture-route';
+import type { BadExtractEvent, CaptureEvent, CaptureRouteDeps, CaptureStrategy } from './capture-route';
 import { sendBlocks } from './send-blocks';
 import { ibOrdersBlocks, ibStatusBlocks } from './ib-status';
 import { vrCaptureMessage } from './vr-capture-message';
@@ -47,7 +47,7 @@ export interface CaptureRepos extends RepoSurface, VrRepos, IbRepos {
 export interface CaptureDeps extends CaptureRouteDeps {
   repos: CaptureRepos;
   lang?: Lang;
-  // the clock the strategy question's 24 hours run on
+  // the clock a waiting screenshot's 24 hours run on
   now?: () => Date;
   // chats told about booking notices; empty: recorded for the web only
   allowedChatIds: string[];
@@ -57,7 +57,9 @@ export interface CaptureDeps extends CaptureRouteDeps {
 export function makeCaptureHandlers(deps: CaptureDeps) {
   const lang: Lang = deps.lang ?? 'en';
   const routeCapture = makeCaptureRouting(deps);
-  const choice = makeChoiceHandlers({ repos: deps.repos, lang, today: deps.today, now: deps.now ?? (() => new Date()), send: deps.send, sendOutcome });
+  const queue = makeQueueHandlers({
+    repos: deps.repos, lang, today: deps.today, now: deps.now ?? (() => new Date()), send: deps.send, route: routeCapture, reply,
+  });
 
   // A failed read, worded by kind: recorded for System notices (no run) and then sent, to the asking chat only.
   // broadcastNotice logs a failing insert or send and never throws, so the photo handler resolves.
@@ -68,7 +70,13 @@ export function makeCaptureHandlers(deps: CaptureDeps) {
     );
   }
 
-  async function reply(chatId: string, event: CaptureEvent, image: { base64: string; mime: string }): Promise<void> {
+  // Telegram always names a strategy, so an event without one cannot arrive.
+  function strategyLabel(strategy: CaptureStrategy | undefined): string {
+    if (!strategy) throw new Error('capture event without a strategy');
+    return t(strategy === 'mr' ? 'capture-choice-mr' : 'capture-choice-vr', lang);
+  }
+
+  async function reply(chatId: string, event: CaptureEvent): Promise<void> {
     switch (event.type) {
       case 'unknown-run':
         await deps.send(chatId, t('unknown-run', lang, { id: event.id }));
@@ -83,17 +91,16 @@ export function makeCaptureHandlers(deps: CaptureDeps) {
         await deps.send(chatId, t('capture-pin-skipped', lang, { tickers: event.tickers.join(', '), id: event.runId }));
         return;
       case 'no-run':
-        await deps.send(chatId, t('capture-no-run', lang, { ticker: event.ticker }));
+        await deps.send(chatId, t('capture-no-run', lang, { ticker: event.ticker, strategy: strategyLabel(event.strategy) }));
         return;
       case 'ambiguous':
-        await deps.send(chatId, t('capture-ambiguous', lang, { ticker: event.ticker }));
+        await deps.send(chatId, t('capture-ambiguous', lang, { ticker: event.ticker, strategy: strategyLabel(event.strategy) }));
         return;
       case 'outcome':
         await sendOutcome(chatId, event.outcome);
         return;
       case 'choose':
-        await choice.ask(chatId, image, event);
-        return;
+        return; // Telegram always names a strategy, so this event cannot arrive (removed with the un-scoped routing)
       case 'vr-outcome':
         await deps.send(chatId, vrCaptureMessage(event, lang));
         return;
@@ -102,14 +109,6 @@ export function makeCaptureHandlers(deps: CaptureDeps) {
         return unhandled;
       }
     }
-  }
-
-  async function onPhoto(chatId: string, image: { base64: string; mime: string }, caption?: string): Promise<void> {
-    // the run id must be the caption's FIRST token: `7`, `#7` or `/capture 7`.
-    // anything else (e.g. a "NVDA 12/25" note) falls through to ticker auto-route.
-    const m = /^(?:\/capture\s+)?#?(\d+)(?:\s|$)/.exec(caption?.trim() ?? '');
-    const pinnedRunId = m ? Number(m[1]) : null;
-    await routeCapture({ image, pinnedRunId }, (event) => reply(chatId, event, image));
   }
 
   async function sendOutcome(chatId: string, outcome: CaptureOutcome): Promise<void> {
@@ -264,5 +263,5 @@ export function makeCaptureHandlers(deps: CaptureDeps) {
     await sendBlocks(deps.send, chatId, blocks);
   }
 
-  return { onPhoto, onConfirm, onChoice: choice.onChoice, onStatus, onOrders };
+  return { onPhoto: queue.onPhoto, onConfirm, onChoice: queue.onChoice, onStatus, onOrders };
 }

@@ -16,7 +16,7 @@ function unfrozen(id: number) {
   }
 }
 
-function makeRepos(over: { sweepDrafts?: (d: Date) => Promise<number>; sweepOrphans?: () => Promise<number[]>; listUnfrozenKept?: () => Promise<any[]>; deleteOlderThan?: (d: Date) => Promise<number> } = {}) {
+function makeRepos(over: { sweepDrafts?: (d: Date) => Promise<number>; sweepOrphans?: () => Promise<number[]>; listUnfrozenKept?: () => Promise<any[]>; deleteOlderThan?: (d: Date) => Promise<{ chatId: string; unanswered: number }[]> } = {}) {
   const draftArgs: Date[] = []
   const choiceCutoffs: Date[] = []
   const inserted: number[] = []
@@ -47,7 +47,7 @@ function makeRepos(over: { sweepDrafts?: (d: Date) => Promise<number>; sweepOrph
     captureChoiceRepo: {
       deleteOlderThan: async (d: Date) => {
         choiceCutoffs.push(d)
-        return over.deleteOlderThan ? over.deleteOlderThan(d) : 0
+        return over.deleteOlderThan ? over.deleteOlderThan(d) : []
       },
     },
   }
@@ -71,7 +71,7 @@ async function sweepDraftsAged(at: Date, agesMs: number[]) {
   }
   const log = spyOn(console, 'log').mockImplementation(() => {})
   try {
-    await runBootSweeps({ simRepo: f.repos.simRepo, captureImageRepo: { sweepOrphans: async () => [] }, visionReviewRepo: noReviews, captureChoiceRepo: { deleteOlderThan: async () => 0 } }, at)
+    await runBootSweeps({ simRepo: f.repos.simRepo, captureImageRepo: { sweepOrphans: async () => [] }, visionReviewRepo: noReviews, captureChoiceRepo: { deleteOlderThan: async () => [] } }, at)
   } finally {
     log.mockRestore()
   }
@@ -207,24 +207,24 @@ describe('runBootSweeps', () => {
       log.mockRestore()
     }
   })
-  test('screenshot questions older than 24 hours are deleted and the count is logged', async () => {
+  test('screenshots older than 24 hours are deleted and the unanswered count is logged', async () => {
     const log = spyOn(console, 'log').mockImplementation(() => {})
     try {
-      const { repos, choiceCutoffs } = makeRepos({ deleteOlderThan: async () => 3 })
+      const { repos, choiceCutoffs } = makeRepos({ deleteOlderThan: async () => [{ chatId: 'a', unanswered: 2 }, { chatId: 'b', unanswered: 1 }] })
       await runBootSweeps(repos, now)
       expect(choiceCutoffs).toEqual([new Date(now.getTime() - 86_400_000)])
-      expect(log).toHaveBeenCalledWith('[main] deleted 3 expired screenshot question(s)')
+      expect(log).toHaveBeenCalledWith('[main] deleted 3 unanswered expired screenshot(s)')
     } finally {
       log.mockRestore()
     }
   })
 
-  test('nothing is logged about questions when none expired', async () => {
+  test('nothing is logged about screenshots when none was unanswered', async () => {
     const log = spyOn(console, 'log').mockImplementation(() => {})
     try {
       const { repos } = makeRepos()
       await runBootSweeps(repos, now)
-      expect(log.mock.calls.map((c) => String(c[0])).some((l) => l.includes('question'))).toBe(false)
+      expect(log.mock.calls.map((c) => String(c[0])).some((l) => l.includes('screenshot'))).toBe(false)
     } finally {
       log.mockRestore()
     }

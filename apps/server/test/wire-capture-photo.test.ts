@@ -3,12 +3,12 @@ import { parseUsd } from '@st/core';
 import { buildPendingKeyboard } from '@st/telegram';
 import { t, type Lang } from '@st/telegram/i18n';
 import { NO_SNAPSHOT } from './booking-fakes';
-import { DATE_NOTICE_EN, PNG_B64, activeRun, makeCapture, visionFetch } from './wire-capture-fakes';
+import { DATE_NOTICE_EN, activeRun, makeCapture, photoAs, visionFetch } from './wire-capture-fakes';
 
 describe('capture onPhoto — happy path books via the real booking module', () => {
   test('single active run: capture is ingested, pending row created, user gets exact booked line + confirm keyboard', async () => {
     const h = makeCapture({ runs: [activeRun(1, 'NVDA')] });
-    await h.handlers.onPhoto('777', { base64: PNG_B64, mime: 'image/png' });
+    await photoAs(h, 'mr');
 
     expect(h.captures.length).toBe(1);
     expect(h.captures[0].runId).toBe(1);
@@ -42,7 +42,7 @@ describe('capture onPhoto — happy path books via the real booking module', () 
 
   test('rejecting pending leaves no fill', async () => {
     const h = makeCapture({ runs: [activeRun(1, 'NVDA')] });
-    await h.handlers.onPhoto('777', { base64: PNG_B64, mime: 'image/png' });
+    await photoAs(h, 'mr');
     const p = h.pending[0]!;
     await h.handlers.onConfirm('777', `no:${p.id}`, false);
     expect(p.status).toBe('rejected');
@@ -56,7 +56,7 @@ describe('capture onPhoto — happy path books via the real booking module', () 
       runId: 1, bucketIdx: 0, side: 'buy', ticker: 'NVDA', shares: 10,
       price: parseUsd('999.99'), fee: 0, filledOn: '2026-11-10', source: 'manual',
     });
-    await h.handlers.onPhoto('777', { base64: PNG_B64, mime: 'image/png' });
+    await photoAs(h, 'mr');
     expect(h.pending.length).toBe(0);
     expect(h.sent.length).toBe(1);
     expect(h.sent[0]!.text).toBe(
@@ -77,7 +77,7 @@ describe('capture onPhoto — happy path books via the real booking module', () 
       bookedPrice: parseUsd('999.99'), bookedFee: 0, proposedPrice: parseUsd('180.50'), proposedFee: null,
     });
     await h.repos.correctionRepo.decide(id, 'dismissed');
-    await h.handlers.onPhoto('777', { base64: PNG_B64, mime: 'image/png' });
+    await photoAs(h, 'mr');
     expect(h.sent.length).toBe(1);
     expect(h.sent[0]!.text).toBe(
       'ℹ️ buy 10 NVDA on 2026-11-10 — extracted $180.50, booked fill #1 has $999.99. You dismissed this correction before; not listed again.',
@@ -95,7 +95,7 @@ describe('capture onPhoto — happy path books via the real booking module', () 
     const real = h.repos.fillRepo.listForRun.bind(h.repos.fillRepo);
     let calls = 0;
     h.repos.fillRepo.listForRun = async (runId: number) => (calls++ === 0 ? real(runId) : []);
-    await h.handlers.onPhoto('777', { base64: PNG_B64, mime: 'image/png' });
+    await photoAs(h, 'mr');
     expect(h.sent.length).toBe(1);
     expect(h.sent[0]!.text).toBe(
       '⚠️ buy 10 NVDA on 2026-11-10 — extracted $180.50, but booked fill #1 no longer exists. Nothing to correct.',
@@ -128,7 +128,7 @@ describe('capture onPhoto — happy path books via the real booking module', () 
       runId: 1, captureId: null, bucketIdx: null, side: 'sell', ticker: 'NVDA', shares: 4,
       price: parseUsd('190.00'), fee: null, filledOn: '2026-11-10', status: 'pending', ...NO_SNAPSHOT,
     });
-    await h.handlers.onPhoto('777', { base64: PNG_B64, mime: 'image/png' });
+    await photoAs(h, 'mr');
     return h;
   }
 
@@ -164,7 +164,7 @@ describe('capture onPhoto — vision request', () => {
       return visionFetch(url, init);
     }) as unknown as typeof fetch;
     const h = makeCapture({ runs: [activeRun(1, 'NVDA')], fetchImpl: recordingFetch });
-    await h.handlers.onPhoto('777', { base64: PNG_B64, mime: 'image/png' });
+    await photoAs(h, 'mr');
     expect(bodies.length).toBe(1);
     expect(bodies[0]!.max_tokens).toBe(4096);
   });
@@ -179,28 +179,28 @@ describe('capture prompt — trade date vision could not read', () => {
 
   test('a fill with no date carries the substitution notice and no buttons', async () => {
     const h = makeCapture({ runs: [activeRun(1, 'NVDA')], fetchImpl: fetchWith() });
-    await h.handlers.onPhoto('777', { base64: PNG_B64, mime: 'image/png' });
+    await photoAs(h, 'mr');
     expect(h.sent[0]!.text).toBe(`Booked NVDA buy 10 sh @ $180.50 on 2026-11-10 — confirm?\n${DATE_NOTICE_EN}`);
     expect(h.sent[0]!.extra).toBeUndefined();
   });
 
   test('a date the extractor dropped as too far from today gets the same notice', async () => {
     const h = makeCapture({ runs: [activeRun(1, 'NVDA')], fetchImpl: fetchWith('2026-01-02') });
-    await h.handlers.onPhoto('777', { base64: PNG_B64, mime: 'image/png' });
+    await photoAs(h, 'mr');
     expect(h.sent[0]!.text).toContain('capture date 2026-11-10 was used');
     expect(h.sent[0]!.extra).toBeUndefined();
   });
 
   test('the notice is rendered in ko', async () => {
     const h = makeCapture({ runs: [activeRun(1, 'NVDA')], fetchImpl: fetchWith(), lang: 'ko' });
-    await h.handlers.onPhoto('777', { base64: PNG_B64, mime: 'image/png' });
+    await photoAs(h, 'mr');
     expect(h.sent[0]!.text).toContain('캡처한 날짜 2026-11-10');
     expect(h.sent[0]!.text).toContain('웹 앱의 \'확인 대기\'에서 날짜를 확인한 뒤');
   });
 
   test('a readable date carries no notice', async () => {
     const h = makeCapture({ runs: [activeRun(1, 'NVDA')], fetchImpl: fetchWith('2026-11-10') });
-    await h.handlers.onPhoto('777', { base64: PNG_B64, mime: 'image/png' });
+    await photoAs(h, 'mr');
     expect(h.sent[0]!.text).not.toContain('\n');
     expect(h.sent[0]!.extra).toEqual({ reply_markup: buildPendingKeyboard(String(h.pending[0]!.id)) });
   });

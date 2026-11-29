@@ -84,8 +84,8 @@ async function decide(repos: DayRepoSurface, run: VrRunRow, today: ISODate, fetc
   const books = vrBooks(fills.map(toEngineFill), moves)
   const openFillId = fills.reduce((max, f) => Math.max(max, f.id), 0)
   const waiting = await repos.vrPendingRepo.countPending(run.id)
-  // A Telegram question left open may still turn into fills dated before this cycle's start, so it holds the run too.
-  const asked = await repos.captureChoiceRepo.countOpenForVrRun(run.id, new Date(now.getTime() - CHOICE_TTL_MS))
+  // A Telegram screenshot still waiting for its strategy may turn into fills dated before this cycle's start, so it holds every VR run.
+  const asked = await repos.captureChoiceRepo.countOpen(new Date(now.getTime() - CHOICE_TTL_MS))
   const held: Held | null = waiting > 0 || asked > 0 ? { kind: 'vr-held', waiting } : null
 
   const open = async (cycle: NewVrCycle, deposit: Omit<NewVrCashMove, 'cycleId'> | null): Promise<Decision> => {
