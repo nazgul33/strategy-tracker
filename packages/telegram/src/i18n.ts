@@ -226,6 +226,20 @@ export const CATALOG: Record<string, MsgEntry> = {
     en: '{name}  {ticker} — VR: a screenshot sent on Telegram is still waiting for its strategy, so this morning\'s cycle step is held; orders already placed still stand. Choose a strategy there (a screenshot expires 24 hours after it was sent); a later morning run continues once none is waiting.',
     ko: '{name}  {ticker} — VR: 텔레그램으로 보낸 스크린샷이 아직 전략 선택을 기다리고 있어 오늘 아침 사이클 진행을 보류했으며, 이미 낸 주문은 그대로 유효합니다. 텔레그램에서 전략을 선택하세요(스크린샷은 보낸 지 24시간 뒤 만료됩니다). 기다리는 스크린샷이 없으면 이후 아침 실행에서 이어서 진행합니다.',
   },
+  'split-recorded-head': {
+    en: '{ticker}: the provider reports a {num}-for-{den} split on {date}. The stored prices were refreshed.',
+    ko: '{ticker}: 가격 제공처가 {date}에 {num}대 {den} 분할을 보고했습니다. 저장된 가격을 새로 받았습니다.',
+  },
+  'split-recorded-head-replaced': {
+    en: '{ticker}: the provider now reports a {num}-for-{den} split on {date}. It replaces the split entered by hand. The stored prices were refreshed.',
+    ko: '{ticker}: 가격 제공처가 이제 {date}의 {num}대 {den} 분할을 보고합니다. 직접 입력한 분할을 대체했고, 저장된 가격을 새로 받았습니다.',
+  },
+  'split-recorded-ib': { en: 'IB runs assume it until you answer: {list}.', ko: 'IB 런은 답하기 전까지 분할을 가정합니다: {list}.' },
+  'split-recorded-other': {
+    en: 'MR and VR runs are not adjusted for splits; check their books: {list}.',
+    ko: 'MR과 VR 런은 분할을 반영하지 않습니다. 장부를 확인하세요: {list}.',
+  },
+  'split-recorded-none': { en: 'No active or paused run trades it.', ko: '이 종목을 거래하는 활성 또는 일시정지 런이 없습니다.' },
   ...IB_CATALOG,
 }
 

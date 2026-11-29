@@ -17,6 +17,7 @@ import { makeCaptureRouting } from './wire/capture-route'
 import { parseEnv, resolveVisionApiKey, resolveVisionTimeoutMs, todayEt, visionSource } from './wire/deps'
 import { makeIbActions } from './wire/ib-actions'
 import { makeSend } from './wire/send'
+import { makeSplitNotice } from './wire/split-notice'
 
 async function main(): Promise<void> {
   const env = parseEnv(process.env)
@@ -77,7 +78,12 @@ async function main(): Promise<void> {
   await handlers.reportExpired(swept.expiredChoices)
 
   // one recorder for every price request: the close jobs and the bar cache
-  const recordSplits = makeSplitRecorder({ fetchBars: fetchDailyBarsAndSplits, repos, today: todayEt })
+  const recordSplits = makeSplitRecorder({
+    fetchBars: fetchDailyBarsAndSplits,
+    repos,
+    today: todayEt,
+    onRecorded: makeSplitNotice({ repos, allowedChatIds: tg?.allowedChatIds ?? [], send, lang: digestLang }),
+  })
 
   const dayDeps: DayDeps = {
     today: todayEt,
