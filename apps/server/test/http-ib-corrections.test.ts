@@ -6,6 +6,9 @@ const notFound = { status: 404, body: { error: 'not found' } }
 
 const post = (s: IbSetup, id: number, body: unknown) => s.req('POST', `/api/ib/runs/${id}/corrections`, body)
 const detail = async (s: IbSetup, id: number) => (await s.req('GET', `/api/ib/runs/${id}`)).body
+/** A split correction answers a recorded split: this is the record the owner's ratio entry writes first. */
+const recordSplit = (s: IbSetup, numerator = 2, denominator = 1) =>
+  s.f.repos.priceSplitRepo.recordOwner({ ticker: 'TQQQ', effectiveOn: '2026-12-08', numerator, denominator })
 
 async function withPosition() {
   const s = await ibSetup(TUE_AM)
@@ -35,6 +38,7 @@ describe('IB corrections', () => {
 
   test('GET lists the corrections newest first with the wire shape', async () => {
     const { s, id } = await withPosition()
+    await recordSplit(s)
     await post(s, id, { kind: 'cash', effectiveOn: '2026-12-03', amountCents: 100 })
     await post(s, id, { kind: 'split', effectiveOn: '2026-12-08', ratioNum: 2, ratioDen: 1, note: 'ex-date' })
     await post(s, id, { kind: 'manual', effectiveOn: '2026-12-04', shares: 4, avgPrice: '55.5' })
@@ -43,10 +47,10 @@ describe('IB corrections', () => {
     expect(res.body.map((c: any) => c.effectiveOn)).toEqual(['2026-12-08', '2026-12-04', '2026-12-03'])
     expect(res.body[0]).toEqual({
       id: s.f.ib.corrections[1]!.id, kind: 'split', effectiveOn: '2026-12-08', ratioNum: 2, ratioDen: 1, shares: null, avgPrice: null, amountCents: null,
-      note: 'ex-date', createdAt: s.f.ib.corrections[1]!.createdAt, cycleSeq: 1,
+      note: 'ex-date', createdAt: s.f.ib.corrections[1]!.createdAt, cycleSeq: 1, answersSplit: true,
     })
-    expect(res.body[1]).toMatchObject({ kind: 'manual', shares: 4, avgPrice: '555000', ratioNum: null, note: null, cycleSeq: 1 })
-    expect(res.body[2]).toMatchObject({ kind: 'cash', amountCents: 100, shares: null, avgPrice: null })
+    expect(res.body[1]).toMatchObject({ kind: 'manual', shares: 4, avgPrice: '555000', ratioNum: null, note: null, cycleSeq: 1, answersSplit: false })
+    expect(res.body[2]).toMatchObject({ kind: 'cash', amountCents: 100, shares: null, avgPrice: null, answersSplit: false })
   })
 
   test('a cash correction of -500 lowers the books and the plan cash by 500 from its date', async () => {
@@ -72,6 +76,8 @@ describe('IB corrections', () => {
 
   test('a 2 / 1 split doubles the shares and halves the average', async () => {
     const { s, id } = await withPosition()
+    expect((await detail(s, id)).books).toMatchObject({ shares: 10, avg: '1000000' })
+    await recordSplit(s)
     expect((await post(s, id, { kind: 'split', effectiveOn: '2026-12-08', ratioNum: 2, ratioDen: 1 })).status).toBe(201)
     expect((await detail(s, id)).books).toMatchObject({ shares: 20, avg: '500000' })
     expect(s.f.ib.corrections[0]).toMatchObject({ kind: 'split', ratioNum: 2, ratioDen: 1 })
@@ -89,10 +95,17 @@ describe('IB corrections', () => {
   test('the limits are accepted', async () => {
     const { s, id } = await withPosition()
     for (const body of [
-      { kind: 'split', effectiveOn: '2026-12-08', ratioNum: 1000, ratioDen: 1 }, { kind: 'split', effectiveOn: '2026-12-08', ratioNum: 1, ratioDen: 1000 },
       { kind: 'cash', effectiveOn: '2026-12-08', amountCents: 2_147_483_647 }, { kind: 'cash', effectiveOn: '2026-12-08', amountCents: -1 },
       { kind: 'manual', effectiveOn: '2026-12-08', shares: 1, avgPrice: '0.0001' }, { kind: 'manual', effectiveOn: '2026-12-08', shares: 2_147_483_647, avgPrice: '1' },
     ]) expect((await post(s, id, body)).status).toBe(201)
+  })
+
+  test('a split is booked with the recorded ratio, whatever its size', async () => {
+    const { s, id } = await withPosition()
+    await recordSplit(s, 1500, 1)
+    expect((await post(s, id, { kind: 'split', effectiveOn: '2026-12-08' })).status).toBe(201)
+    expect(s.f.ib.corrections[0]).toMatchObject({ kind: 'split', ratioNum: 1500, ratioDen: 1 })
+    expect((await detail(s, id)).books.shares).toBe(15_000)
   })
 
   const base = { effectiveOn: '2026-12-08' }
@@ -104,10 +117,8 @@ describe('IB corrections', () => {
     ['correction-date-in-future', { kind: 'cash', amountCents: 1, effectiveOn: '2026-12-09' }],
     ['correction-date-in-future', { kind: 'split', ratioNum: 2, ratioDen: 1, effectiveOn: '2026-12-09' }],
     ['correction-date-in-future', { kind: 'none', effectiveOn: '2026-12-09' }],
-    ['invalid-ratio', { kind: 'split', ratioNum: 0, ratioDen: 1 }], ['invalid-ratio', { kind: 'split', ratioNum: 1001, ratioDen: 1 }],
-    ['invalid-ratio', { kind: 'split', ratioNum: 1, ratioDen: 0 }], ['invalid-ratio', { kind: 'split', ratioNum: 1, ratioDen: 1001 }],
-    ['invalid-ratio', { kind: 'split', ratioNum: 1.5, ratioDen: 1 }], ['invalid-ratio', { kind: 'split', ratioNum: '2', ratioDen: 1 }],
-    ['invalid-ratio', { kind: 'split', ratioNum: 2, ratioDen: 2 }], ['invalid-ratio', { kind: 'split', ratioNum: 2 }], ['invalid-ratio', { kind: 'split' }],
+    ['ib-no-recorded-split', { kind: 'split', ratioNum: 2, ratioDen: 1 }], ['ib-no-recorded-split', { kind: 'split' }],
+    ['ib-no-recorded-split', { kind: 'split', ratioNum: 0, ratioDen: 1 }], ['ib-no-recorded-split', { kind: 'split', ratioNum: 2, ratioDen: 2 }],
     ['invalid-shares', { kind: 'manual', shares: 0, avgPrice: '1' }], ['invalid-shares', { kind: 'manual', shares: 1.5, avgPrice: '1' }],
     ['invalid-shares', { kind: 'manual', shares: -1, avgPrice: '1' }], ['invalid-shares', { kind: 'manual', shares: '3', avgPrice: '1' }],
     ['invalid-shares', { kind: 'manual', shares: 2_147_483_648, avgPrice: '1' }], ['invalid-shares', { kind: 'manual', avgPrice: '1' }],
@@ -152,10 +163,10 @@ describe('IB corrections', () => {
     expect(await s.req('GET', '/api/ib/runs/x/corrections')).toEqual(notFound)
   })
 
-  test('corrections cannot be edited or deleted', async () => {
+  test('corrections cannot be edited', async () => {
     const { s, id } = await withPosition()
     const cid = (await post(s, id, { kind: 'cash', effectiveOn: '2026-12-08', amountCents: 1 })).body.id
-    for (const method of ['PUT', 'DELETE', 'PATCH']) {
+    for (const method of ['PUT', 'PATCH']) {
       const res = await s.app.request(`/api/ib/runs/${id}/corrections/${cid}`, { method, headers: s.auth })
       expect(res.status).toBe(404)
     }
@@ -189,8 +200,7 @@ describe('IB corrections', () => {
 
     test('a split clears the hold', async () => {
       const { s, id } = await heldRun()
-      // The stored close of 2026-12-07 is as traded, so the split it answers is one the owner entered.
-      await s.f.repos.priceSplitRepo.recordOwner({ ticker: 'TQQQ', effectiveOn: '2026-12-08', numerator: 2, denominator: 1 })
+      await recordSplit(s)
       expect((await post(s, id, { kind: 'split', effectiveOn: '2026-12-08', ratioNum: 2, ratioDen: 1 })).status).toBe(201)
       await answered(s, id)
     })
@@ -210,7 +220,7 @@ describe('IB corrections', () => {
 
     test('a refused correction leaves the run held', async () => {
       const { s, id } = await heldRun()
-      expect((await post(s, id, { kind: 'split', effectiveOn: '2026-12-08', ratioNum: 2, ratioDen: 2 })).status).toBe(422)
+      expect(await post(s, id, { kind: 'split', effectiveOn: '2026-12-08' })).toEqual({ status: 422, body: { error: 'ib-no-recorded-split' } })
       expect(s.f.ib.runs.find((r) => r.id === id)).toMatchObject({ status: 'paused', holdReason: 'split-suspected' })
       expect(s.f.ib.holds).toMatchObject([{ toDate: null }])
     })
@@ -270,7 +280,8 @@ describe('IB corrections', () => {
   test('a split or manual correction on a run that is not held leaves the status alone', async () => {
     const { s, id } = await withPosition()
     await s.req('PATCH', `/api/ib/runs/${id}`, { status: 'paused' })
-    await post(s, id, { kind: 'split', effectiveOn: '2026-12-08', ratioNum: 2, ratioDen: 1 })
+    await recordSplit(s)
+    expect((await post(s, id, { kind: 'split', effectiveOn: '2026-12-08', ratioNum: 2, ratioDen: 1 })).status).toBe(201)
     expect(s.f.ib.runs.find((r) => r.id === id)).toMatchObject({ status: 'paused', holdReason: null })
     expect(s.f.ib.holds).toMatchObject([{ reason: 'owner', toDate: null }])
   })

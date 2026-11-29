@@ -67,6 +67,7 @@ export interface IbCorrectionRepo {
   /** Ascending effectiveOn, then id. */
   listForRun(runId: number): Promise<IbCorrectionRow[]>
   insert(c: NewIbCorrection): Promise<number>
+  deleteById(runId: number, id: number): Promise<void>
 }
 
 export interface IbHoldRow { id: number; runId: number; fromDate: ISODate; toDate: ISODate | null; reason: IbHoldReason }

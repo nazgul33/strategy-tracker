@@ -122,8 +122,14 @@ describe('fake fills, corrections and holds', () => {
     const late = await f.repos.ibCorrectionRepo.insert({ ...base, kind: 'cash', effectiveOn: '2026-11-20', amountCents: 5 })
     const e1 = await f.repos.ibCorrectionRepo.insert({ ...base, kind: 'split', effectiveOn: '2026-11-05', ratioNum: 2, ratioDen: 1 })
     const e2 = await f.repos.ibCorrectionRepo.insert({ ...base, kind: 'none', effectiveOn: '2026-11-05' })
-    await f.repos.ibCorrectionRepo.insert({ ...base, runId: 2, kind: 'none', effectiveOn: '2026-11-01' })
+    const foreign = await f.repos.ibCorrectionRepo.insert({ ...base, runId: 2, kind: 'none', effectiveOn: '2026-11-01' })
     expect((await f.repos.ibCorrectionRepo.listForRun(1)).map((c) => c.id)).toEqual([e1, e2, late])
+    await f.repos.ibCorrectionRepo.deleteById(2, e1)
+    await f.repos.ibCorrectionRepo.deleteById(1, foreign)
+    expect((await f.repos.ibCorrectionRepo.listForRun(1)).map((c) => c.id)).toEqual([e1, e2, late])
+    await f.repos.ibCorrectionRepo.deleteById(1, e1)
+    expect((await f.repos.ibCorrectionRepo.listForRun(1)).map((c) => c.id)).toEqual([e2, late])
+    expect((await f.repos.ibCorrectionRepo.listForRun(2)).map((c) => c.id)).toEqual([foreign])
   })
 
   test('holds: closeOpen closes only open rows of the run and counts them', async () => {

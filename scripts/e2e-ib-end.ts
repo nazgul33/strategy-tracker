@@ -47,6 +47,7 @@ export async function checkIbEnd(k: IbKit): Promise<void> {
   c.ok(resume.status === 409 && (await jsonOf(resume)).error === 'ib-split-hold', 'PATCH status active while held for a split -> 409 ib-split-hold')
 
   const preSplit = k.at()
+  c.ok(await k.recordOwnerSplit(D(8), 2, 1), `the owner's 2:1 split of ${D(8)} is recorded`)
   const answered = await k.send('POST', `${runs}/corrections`, { kind: 'split', ratioNum: 2, ratioDen: 1, effectiveOn: D(8) })
   c.ok(answered.status === 201, `POST /corrections split 2:1 effective ${D(8)} -> 201`)
   k.ledger.corrections.push({ id: 1, kind: 'split', effectiveOn: D(8), ratioNum: 2, ratioDen: 1 })

@@ -1,5 +1,6 @@
 import type { ISODate } from '@st/core'
 import type { IbCorrectionRow, IbCycleRow, IbFillRow } from './repo-types'
+import type { IbSplitState } from './splits'
 
 export interface IbFillDto {
   id: number; side: 'buy' | 'sell'; shares: number; price: bigint; fee: number; filledOn: ISODate; source: 'manual' | 'capture'
@@ -8,6 +9,8 @@ export interface IbFillDto {
 export interface IbCorrectionDto {
   id: number; kind: 'split' | 'manual' | 'none' | 'cash'; effectiveOn: ISODate; ratioNum: number | null; ratioDen: number | null; shares: number | null
   avgPrice: bigint | null; amountCents: number | null; note: string | null; createdAt: string; cycleSeq: number
+  /** The current answer to a recorded split of the latest cycle: the one correction that can be taken back. */
+  answersSplit: boolean
 }
 
 /** The cycle a fill belongs to: the last one that opened before the fill was booked. Ascending seq in, so is `cycles`. */
@@ -27,9 +30,11 @@ export function fillDto(f: IbFillRow, cycles: readonly IbCycleRow[]): IbFillDto 
   }
 }
 
-export function correctionDto(c: IbCorrectionRow, cycles: readonly IbCycleRow[]): IbCorrectionDto {
+/** `states`: the run's split states (`splitStates`), read from the same correction rows. */
+export function correctionDto(c: IbCorrectionRow, cycles: readonly IbCycleRow[], states: readonly IbSplitState[]): IbCorrectionDto {
   return {
     id: c.id, kind: c.kind, effectiveOn: c.effectiveOn, ratioNum: c.ratioNum, ratioDen: c.ratioDen, shares: c.shares, avgPrice: c.avgPrice,
     amountCents: c.amountCents, note: c.note, createdAt: c.createdAt, cycleSeq: cycleOfDate(cycles, c.effectiveOn).seq,
+    answersSplit: states.some((s) => s.correctionId === c.id),
   }
 }
