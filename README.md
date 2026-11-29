@@ -151,8 +151,8 @@ fill extraction; the key may come from `VISION_API_KEY` or the web Settings page
 Restart — `main.ts` starts a long-polling bot (no inbound endpoint needed).
 
 Only chat IDs on the allowlist get any response (`packages/telegram/src/bot.ts`). The bot is for a
-private chat with its owner; group chats are not supported (blocking, see below, is per chat, not per
-member):
+private chat with its owner; group chats are not supported (blocking, see below, is per chat, not
+per member):
 
 - `/status` — current runs with held buckets and cash; `/orders` — today's open orders, grouped by run;
   `/help`, `/start`.
@@ -167,7 +167,7 @@ member):
   web Pending view). A fill dated after today (New York date) is refused everywhere, and a manual
   sell may ask for a bucket. `Yes` books it (lowest empty bucket for buys), `No` rejects. Nothing is booked without
   that tap. Re-sending the identical photo is deduped by content hash. A screenshot that cannot be
-  read is answered with one of four messages (see "Reading a failed capture" below), and that reply
+  read is answered with one of five messages (see "Reading a failed capture" below), and that reply
   is also listed under System notices.
 - An image sent as a file (a Telegram document) is not read: the bot answers "Send the screenshot as
   a photo, not as a file." Other files get no reply.
@@ -186,8 +186,8 @@ Buying takes no screenshots, so it has no button.
   turn otherwise.
 - While a photo is parked, everything else sent to the bot there (commands, plain messages,
   stickers, files, an image sent as a file included, and the buttons on waiting fills) is answered
-  "Choose a strategy for the screenshot first." with the open question's buttons repeated. Messages the bot sends on its own
-  (morning orders, alerts, booking notices) are never held.
+  "Choose a strategy for the screenshot first." with the open question's buttons repeated. Messages
+  the bot sends on its own (morning orders, alerts, booking notices) are never held.
 - A parked photo expires 24 hours after it arrived, and the bot says how many screenshots expired
   and asks you to send them again. There is no timer: the line comes at server start or the next
   time you write to the bot.
@@ -223,15 +223,16 @@ The same fill screenshots can be uploaded from the web UI, with or without the b
 ### Reading a failed capture
 
 Telegram and the web word a failed capture the same way. Every message except "No fills were found"
-is followed by an "In use" line naming the model, URL and key source the server is running with,
-each marked `Settings` or `env` (`not set` for a missing key). The two setup-related messages (the
-first two below) then add an advice line and end with an "Original error" line. That line carries
-the vision service's own answer after its HTTP status (`http 401: …`), or the connection error, or,
-for a reply that is not OpenAI-style and states no error, the tracker's own short reason. It is
-always one line, the service's text is cut at 200 characters, and it is never translated. A URL or
-model changed in Settings applies only after a server restart; the key and the time limit are re-read
-on every capture. A read that ran out of the vision time limit shows only one line, "Vision took too
-long to answer", with no "In use" line or advice, on the web and on Telegram.
+and the time-out line is followed by an "In use" line naming the model, URL and key source the
+server is running with, each marked `Settings` or `env` (`not set` for a missing key). The two
+setup-related messages (the first two below) then add an advice line and end with an "Original
+error" line. That line carries the vision service's own answer after its HTTP status
+(`http 401: …`), or the connection error, or, for a reply that is not OpenAI-style and states no
+error, the tracker's own short reason. It is always one line, the service's text is cut at 200
+characters, and it is never translated. A URL or model changed in Settings applies only after a
+server restart; the key and the time limit are re-read on every capture. A read that ran out of the
+vision time limit is the fifth message: one line, "Vision took too long to answer", with no "In
+use" line or advice, on the web and on Telegram.
 
 - **"The vision service did not accept the request."** The service refused the request, could not
   be reached, dropped the connection while answering, or answered with status 200 but stated an
@@ -262,13 +263,21 @@ leave the key unset.
 
 ## Web app addresses
 
-The web app's addresses start with the strategy: `#/dashboard` (also the empty address, and where the
-app opens), `#/mr`, `#/vr`, `#/ib`, each followed by `/:id`, `/pending`, `/vision-review` or `/sim`
-where the strategy has that screen, then `#/settings` and `#/login`. Any address that is not a page
-opens the Dashboard and replaces itself in the address bar by `#/dashboard`, so Back still leaves the
-app's previous page. That covers the flat addresses of the first release (`#/runs`, `#/pending`, ...),
-unknown words, a run id that is not a positive number and extra parts. Signed out, such an address
-goes to the sign-in page like every other, and then to the Dashboard.
+The web app's addresses start with the strategy: `#/dashboard` (also the empty address, and where
+the app opens), `#/mr`, `#/vr` and `#/ib` (each strategy's runs), then `#/settings` and `#/login`.
+Every strategy has the same four addresses below its own, `/:id` (a run's page), `/pending`,
+`/vision-review` and `/sim`. A screen a strategy does not have yet shows a "not available yet" page
+(today `#/vr/vision-review`, `#/vr/sim` and all three of `#/ib/pending`, `#/ib/vision-review` and
+`#/ib/sim`), so none of those is an address that "is not a page". Mean reversion also has a
+simulation's page, `#/mr/sim/:id`. A query part picks a tab on a run's page:
+`#/vr/:id?tab=pending` opens a VR run on its Pending tab, and `#/mr/:id?tab=notifications` (with
+`&notice=N` to point at one notice) opens a mean-reversion run on its Notifications tab.
+
+Any other address is not a page and opens the Dashboard, replacing itself in the address bar by
+`#/dashboard`, so Back still leaves the app's previous page. That covers the flat addresses of the
+first release (`#/runs`, `#/pending`, ...), unknown words, a run id that is not a positive number
+and extra parts. Signed out, such an address goes to the sign-in page like every other, and then to
+the Dashboard.
 
 ## Schedules
 

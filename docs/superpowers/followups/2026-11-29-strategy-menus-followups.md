@@ -17,6 +17,10 @@ What follows is what is still open, in the order a later session might pick it u
 small is a change to one file and its test, medium touches several files or needs a new test
 setup, large is a feature of its own.
 
+Deployment note: behind a reverse proxy set up from the old README ("allow at least 60 s"), raise
+the proxy's read timeout to 255 seconds, or a slow read can end as the proxy's 504 instead of the
+time-out line.
+
 ## Open items
 
 1. **A crash between claiming a parked photo and taking it in loses the photo without a message.**
@@ -45,3 +49,18 @@ setup, large is a feature of its own.
    parked row left is a queued pinned photo behind an expired question (the line is in
    `packages/telegram/src/i18n.ts`, set by `pipeline/vr-day.ts`). Rare wording mismatch. Suggested:
    word the line for either case, or tell the two apart. Size: small.
+7. **The bot handles one update at a time, so a vision read in flight blocks everything else it
+   would answer**, for up to the time limit, or N times the limit for N queued pinned photos taken
+   in back to back (`packages/telegram/src/bot.ts`, `wire/capture-queue.ts`). Suggested: take reads
+   off the update loop, or cap how many pinned photos are taken in per update. Size: medium.
+8. **The Telegram photo download has no time limit** (`packages/telegram/src/bot.ts`). Suggested:
+   an abort signal with a fixed limit, answered with `photo-download-failed`. Size: small.
+9. **The Settings page mirrors the limit's range as literals** (`min={5} max={240}` and the catalog
+   text in `apps/web/src/pages/Settings.tsx` and `apps/web/src/i18n/`) instead of sharing them with
+   the server's constants (`wire/deps.ts`). Suggested: one shared constant or a source-text pin
+   test. Size: small.
+10. **Each capture reads the settings table twice**, once for the API key and once for the time
+    limit (`apps/server/src/main.ts`). Harmless at this size; one read would do. Suggested: one
+    `getAll()` per capture, shared by both getters. Size: small.
+11. **The signed-out address test waits a real 20 ms** for happy-dom's timer-driven `hashchange`
+    (`apps/web/src/App.test.tsx`). Suggested: poll for the password input instead. Size: small.
