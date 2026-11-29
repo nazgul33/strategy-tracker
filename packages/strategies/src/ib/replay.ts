@@ -5,8 +5,6 @@ import { ibBooks } from './books'
 import { cmpFrac, ibT, reverseExitAbove } from './math'
 import type { IbClose, IbCorrection, IbCycleParams, IbDayKind, IbFill, IbHold, IbMode, IbMorning, IbPriceSplit, IbWarning } from './types'
 
-type SplitCorrection = Extract<IbCorrection, { kind: 'split' }>
-
 /** A stored close in the share basis of `morning`, read through the splits recorded for the ticker. */
 export function ibCloseAt(close: IbClose, priceSplits: readonly IbPriceSplit[], morning: ISODate): bigint {
   let top = 1n
@@ -25,19 +23,6 @@ export function ibCloseAt(close: IbClose, priceSplits: readonly IbPriceSplit[], 
   return roundDiv(close.close * top, bottom)
 }
 
-// Without recorded splits the closes count as never adjusted, and the run's split corrections convert them.
-function adjusted(close: IbClose, splits: readonly SplitCorrection[], asOf: ISODate): bigint {
-  let top = 1n
-  let bottom = 1n
-  for (const s of splits) {
-    if (close.date < s.effectiveOn && s.effectiveOn <= asOf) {
-      top *= BigInt(s.ratioDen)
-      bottom *= BigInt(s.ratioNum)
-    }
-  }
-  return top === 1n && bottom === 1n ? close.close : roundDiv(close.close * top, bottom)
-}
-
 function isHeld(holds: readonly IbHold[], d: ISODate): boolean {
   return holds.some((h) => h.fromDate <= d && (h.toDate === null || d < h.toDate))
 }
@@ -48,13 +33,11 @@ export function ibReplay(i: {
   corrections: readonly IbCorrection[]
   holds: readonly IbHold[]
   closes: readonly IbClose[]
-  priceSplits?: readonly IbPriceSplit[]
+  priceSplits: readonly IbPriceSplit[]
   target: ISODate
 }): IbMorning {
   const { cycle, fills, corrections, holds, priceSplits, target } = i
   const n = cycle.splits
-  const splits = i.corrections.filter((c): c is SplitCorrection => c.kind === 'split')
-  const closeAt = (c: IbClose, morning: ISODate): bigint => (priceSplits ? ibCloseAt(c, priceSplits, morning) : adjusted(c, splits, morning))
   const closes = [...i.closes].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
   let d = isTradingDay(cycle.startDate) ? cycle.startDate : nextTradingDay(cycle.startDate)
   if (target < d) throw new RangeError('target is before the first morning of the cycle')
@@ -70,9 +53,9 @@ export function ibReplay(i: {
     const t = ibT(books.shares, books.avg, cycle.poolCents, n)
     const prev = prevTradingDay(d)
     const before = closes.filter((c) => c.date < d)
-    const prevCloses = before.slice(-5).map((c) => closeAt(c, d))
+    const prevCloses = before.slice(-5).map((c) => ibCloseAt(c, priceSplits, d))
     const lastRow = before.filter((c) => c.date === prev).pop()
-    const lastClose = lastRow ? closeAt(lastRow, d) : null
+    const lastClose = lastRow ? ibCloseAt(lastRow, priceSplits, d) : null
     const warnings: IbWarning[] = d === target && lastClose === null ? ['missing-close'] : []
     const out = (kind: IbDayKind): IbMorning => ({
       date: d, kind, books, t, mode, reverseDay, reverseEnteredOn, reverseReason, returned, lastClose, prevCloses, warnings,

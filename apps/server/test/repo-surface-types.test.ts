@@ -2,6 +2,8 @@ import { test, expect } from 'bun:test'
 import type { getRepos } from '../src/db/repos'
 import type { RepoSurface } from '../src/domain/booking'
 import type { DayRepoSurface } from '../src/domain/repo-types'
+import type { DashboardRepos } from '../src/domain/dashboard'
+import type { IbLoadRepos } from '../src/domain/ib/load'
 import type { HttpDeps, HttpRepoSurface } from '../src/http/app'
 import type { CaptureRepos } from '../src/wire/capture'
 import type { Expect, IsNever, ArityMismatches } from './type-assert'
@@ -130,7 +132,20 @@ export async function _splitPins(r: HttpRepoSurface, d: DayRepoSurface) {
   const _m: string = await d.priceHistoryRepo.oldestDate('X')
 }
 
+export async function _splitReadPins(c: CaptureRepos, b: DashboardRepos, l: IbLoadRepos) {
+  const split = { ticker: 'X', effectiveOn: '2026-01-01', numerator: 2, denominator: 1 }
+  // @ts-expect-error /status only lists a ticker's splits
+  await c.priceSplitRepo.recordOwner(split)
+  // @ts-expect-error the dashboard only lists a ticker's splits
+  await b.priceSplitRepo.recordOwner(split)
+  // @ts-expect-error loading an IB run's parts only lists its ticker's splits
+  await l.priceSplitRepo.removeOwner('X', '2026-01-01')
+  // @ts-expect-error a listed split carries its ratio as two numbers
+  const _n: string = (await l.priceSplitRepo.listForTicker('X'))[0]!.numerator
+}
+
 export const _hasSplits = (r: ReturnType<typeof getRepos>): Pick<HttpRepoSurface, 'priceSplitRepo' | 'priceHistoryRepo'> & Pick<DayRepoSurface, 'priceSplitRepo' | 'priceHistoryRepo'> => r
+export const _readsSplits = (r: ReturnType<typeof getRepos>): Pick<CaptureRepos, 'priceSplitRepo'> & Pick<DashboardRepos, 'priceSplitRepo'> & Pick<IbLoadRepos, 'priceSplitRepo'> => r
 export const _hasNew = (r: ReturnType<typeof getRepos>): Pick<HttpRepoSurface, 'vrPendingRepo' | 'captureChoiceRepo'> => r
 export const _fakeHasNew = (r: ReturnType<typeof makeVrFakes>['repos']): Pick<VrRepos, 'vrPendingRepo'> => r
 export type _realChoice = Expect<IsNever<ArityMismatches<ReturnType<typeof getCaptureChoiceRepos>, { captureChoiceRepo: CaptureChoiceRepo }>>>

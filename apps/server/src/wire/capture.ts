@@ -6,7 +6,7 @@ import type { Lang } from '@st/telegram/i18n';
 import { confirmPendingFill, rejectPendingFill } from '../domain/booking';
 import type { CaptureConflict, CaptureOutcome, RepoSurface } from '../domain/booking';
 import type { CaptureChoiceRepo } from '../domain/capture-choice';
-import type { PendingRepo } from '../domain/repo-types';
+import type { PendingRepo, PriceSplitRepo } from '../domain/repo-types';
 import type { IbRepos } from '../domain/ib/repo-types';
 import type { VrRepos } from '../domain/vr/repo-types';
 import { parseId } from '../http/params';
@@ -42,6 +42,8 @@ const CONFIRM_ERROR_KEYS: Record<string, string> = {
 export interface CaptureRepos extends RepoSurface, VrRepos, IbRepos {
   pendingRepo: PendingRepo;
   captureChoiceRepo: CaptureChoiceRepo;
+  /** `/status` counts a recorded split in an IB run's books. */
+  priceSplitRepo: Pick<PriceSplitRepo, 'listForTicker'>;
 }
 
 export interface CaptureDeps extends CaptureRouteDeps {

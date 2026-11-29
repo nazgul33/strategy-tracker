@@ -1,10 +1,10 @@
 import { dayInfo, prevTradingDay } from '@st/calendar'
 import type { ISODate } from '@st/core'
-import { ibBooks } from '@st/strategies/infinite-buying'
+import { ibBooks, ibCloseAt } from '@st/strategies/infinite-buying'
 import { evalCents, vrBooks } from '@st/strategies/value-rebalancing'
 import { sliceOf } from './ib/load'
 import type { IbCorrectionRepo, IbCycleRepo, IbFillRepo, IbRunRepo } from './ib/repo-types'
-import type { PendingRepo, RepoSurface, RunRepo } from './repo-types'
+import type { PendingRepo, PriceSplitRepo, RepoSurface, RunRepo } from './repo-types'
 import type { VrCashRepo, VrFillRepo, VrPendingRepo, VrRunRepo } from './vr/repo-types'
 import { lastCloseOf, toEngineFill } from './vr/view'
 
@@ -38,6 +38,7 @@ export interface DashboardRepos {
   ibFillRepo: Pick<IbFillRepo, 'listForRun'>
   ibCorrectionRepo: Pick<IbCorrectionRepo, 'listForRun'>
   priceHistoryRepo: { listForTicker(ticker: string): Promise<{ tradeDate: string; close: bigint }[]> }
+  priceSplitRepo: Pick<PriceSplitRepo, 'listForTicker'>
 }
 
 type Live = DashboardRunInput & { status: 'active' | 'paused' }
@@ -98,8 +99,10 @@ export async function loadDashboard(deps: { repos: DashboardRepos; today: ISODat
     Promise.all(mrLive.map((x) => r.bucketRepo.loadState(x.id))),
     Promise.all(vrLive.map((x) => Promise.all([r.vrFillRepo.listForRun(x.id), r.vrCashRepo.listForRun(x.id), r.vrPendingRepo.countPending(x.id)]))),
     Promise.all(ibLive.map(async (x) => {
-      const [cycles, fills, corrections] = await Promise.all([r.ibCycleRepo.listForRun(x.id), r.ibFillRepo.listForRun(x.id), r.ibCorrectionRepo.listForRun(x.id)])
-      return { run: x, cycles, fills, corrections, holds: [], closes: [] }
+      const [cycles, fills, corrections, priceSplits] = await Promise.all([
+        r.ibCycleRepo.listForRun(x.id), r.ibFillRepo.listForRun(x.id), r.ibCorrectionRepo.listForRun(x.id), r.priceSplitRepo.listForTicker(x.ticker),
+      ])
+      return { run: x, cycles, fills, corrections, holds: [], closes: [], priceSplits }
     })),
   ])
   const closes = new Map(closeList)
@@ -120,10 +123,12 @@ export async function loadDashboard(deps: { repos: DashboardRepos; today: ISODat
   const ib = ibLive.map((x, n): DashboardRunInput => {
     const parts = ibParts[n]!
     const cycle = parts.cycles.at(-1)
-    const lastClose = closes.get(x.ticker) ?? null
-    if (cycle === undefined) return { id: x.id, name: x.name, ticker: x.ticker, status: x.status, shares: 0, cashCents: 0, waiting: 0, lastClose }
+    const stored = closes.get(x.ticker) ?? null
+    if (cycle === undefined) return { id: x.id, name: x.name, ticker: x.ticker, status: x.status, shares: 0, cashCents: 0, waiting: 0, lastClose: stored }
     const slice = sliceOf(parts, cycle)
     const books = ibBooks(slice.cycle, slice.fills, slice.corrections)
+    // The books count the recorded splits, so the close is read through them too, as the run page reads it.
+    const lastClose = stored === null ? null : { date: stored.date, close: ibCloseAt(stored, slice.priceSplits, deps.today) }
     return { id: x.id, name: x.name, ticker: x.ticker, status: x.status, shares: books.shares, cashCents: books.cashCents + cycle.surplusCents, waiting: 0, lastClose }
   })
   return buildDashboard({ today: deps.today, expectedClose: deps.expectedClose, mr, vr, ib })

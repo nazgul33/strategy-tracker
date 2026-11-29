@@ -64,7 +64,8 @@ async function planRun(deps: DayDeps, listed: IbRunRow, today: ISODate, final: b
   const lastClose = closeOn(closes, prev)
 
   const corrections = await repos.ibCorrectionRepo.listForRun(listed.id)
-  if (splitSuspected({ closes, corrections, prev, prev2, last: final })) {
+  const recorded = await repos.priceSplitRepo.listForTicker(listed.ticker)
+  if (splitSuspected({ closes, corrections, recorded, prev, prev2, last: final })) {
     const run = await pauseForSplit(repos, listed.id, today)
     if (!run) return 'nothing'
     const view = { runId: run.id, name: run.name, ticker: run.ticker, prevDate: prev2, prevClose: closeOn(closes, prev2), lastDate: prev, lastClose }

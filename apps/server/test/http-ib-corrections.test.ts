@@ -189,6 +189,8 @@ describe('IB corrections', () => {
 
     test('a split clears the hold', async () => {
       const { s, id } = await heldRun()
+      // The stored close of 2026-12-07 is as traded, so the split it answers is one the owner entered.
+      await s.f.repos.priceSplitRepo.recordOwner({ ticker: 'TQQQ', effectiveOn: '2026-12-08', numerator: 2, denominator: 1 })
       expect((await post(s, id, { kind: 'split', effectiveOn: '2026-12-08', ratioNum: 2, ratioDen: 1 })).status).toBe(201)
       await answered(s, id)
     })

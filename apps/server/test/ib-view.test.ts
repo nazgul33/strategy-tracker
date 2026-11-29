@@ -1,9 +1,10 @@
 import { describe, test, expect } from 'bun:test'
 import { defaultIbSettings, ibPlan, ibReplay, type IbRef } from '@st/strategies/infinite-buying'
 import { sliceOf, type IbParts } from '../src/domain/ib/load'
-import type { IbCycleRow, IbFillRow, IbHoldRow, IbRefPriceRow, IbRunRow } from '../src/domain/ib/repo-types'
+import type { IbCorrectionRow, IbCycleRow, IbFillRow, IbHoldRow, IbRefPriceRow, IbRunRow } from '../src/domain/ib/repo-types'
 import { orderDay, type NyNow } from '../src/domain/ib/order-day'
 import { buildIbDetail, buildIbSummary, cycleViews } from '../src/domain/ib/view'
+import type { PriceSplitRow } from '../src/domain/repo-types'
 
 const run = (over: Partial<IbRunRow> = {}): IbRunRow => ({
   id: 1, strategyKey: 'infinite-buying', ticker: 'TQQQ', name: 'ib', costPpm: 0, status: 'active', createdAt: 'x',
@@ -17,7 +18,7 @@ let seq = 0
 const fill = (side: 'buy' | 'sell', shares: number, price: bigint, filledOn: string): IbFillRow =>
   ({ id: ++seq, runId: 1, side, shares, price, fee: 0, filledOn, source: 'manual', orderKind: null, createdAt: 'x' })
 const parts = (over: Partial<IbParts> = {}): IbParts => ({
-  run: run(), cycles: [cycle()], fills: [], corrections: [], holds: [], closes: [{ date: '2026-12-04', close: 100_000n }], ...over,
+  run: run(), cycles: [cycle()], fills: [], corrections: [], holds: [], closes: [{ date: '2026-12-04', close: 100_000n }], priceSplits: [], ...over,
 })
 const MON_AM: NyNow = { today: '2026-12-07', time: '10:00' }
 const stored = (price: bigint, source: IbRefPriceRow['source'] = 'premarket', date = '2026-12-07'): IbRefPriceRow => ({ ticker: 'TQQQ', tradeDate: date, price, source })
@@ -89,6 +90,35 @@ describe('books', () => {
     const d = detail(parts({ fills: [...f, { ...fill('buy', 1, 100_000n, '2026-12-09'), fee: 3 }], cycles: [c1, c2] }), { today: '2026-12-10', time: '10:00' }, null)
     expect(d.books.runFeesCents).toBe(15)
     expect(d.cycle.seq).toBe(2)
+  })
+})
+
+describe('books over a recorded split', () => {
+  const split = (source: PriceSplitRow['source']): PriceSplitRow =>
+    ({ ticker: 'TQQQ', effectiveOn: '2026-12-08', numerator: 2, denominator: 1, source, recordedAt: 'x' })
+  const bought = () => [fill('buy', 10, 100_000n, '2026-12-07')]
+  const WED_AM: NyNow = { today: '2026-12-09', time: '10:00' }
+  test('values the holding at the stored close after an assumed split', () => {
+    const closes = [{ date: '2026-12-07', close: 50_000n }, { date: '2026-12-08', close: 52_000n }]
+    const d = detail(parts({ fills: bought(), closes, priceSplits: [split('provider')] }), WED_AM, null)
+    expect(d.books).toMatchObject({ shares: 20, avg: 50_000n, cashCents: 190_000, evalCents: 10_400, valueCents: 200_400 })
+    expect(d.plan).toMatchObject({ shares: 20, avg: 50_000n, lastClose: 52_000n })
+    expect(d.lastClose).toEqual({ date: '2026-12-08', close: 52_000n })
+  })
+  test('an owner\'s split divides a newest close dated before the split day', () => {
+    const p = parts({ fills: bought(), closes: [{ date: '2026-12-07', close: 104_000n }], priceSplits: [split('owner')] })
+    expect(detail(p, { today: '2026-12-08', time: '10:00' }, null).books).toMatchObject({ shares: 20, evalCents: 10_400, valueCents: 200_400 })
+  })
+  test('a denied split values the old share count at the close read through the adjustment', () => {
+    const none: IbCorrectionRow = {
+      id: 1, runId: 1, kind: 'none', effectiveOn: '2026-12-08', ratioNum: null, ratioDen: null, shares: null, avgPrice: null, amountCents: null, note: null, createdAt: 'x',
+    }
+    const p = parts({ fills: bought(), corrections: [none], closes: [{ date: '2026-12-07', close: 52_000n }], priceSplits: [split('provider')] })
+    const d = detail(p, { today: '2026-12-08', time: '10:00' }, null)
+    expect(d.books).toMatchObject({ shares: 10, avg: 100_000n, evalCents: 10_400, valueCents: 200_400 })
+    expect(d.plan).toMatchObject({ shares: 10, lastClose: 104_000n })
+    const s = buildIbSummary({ parts: p, cycle: p.cycles[0]!, morning: ibReplay({ ...sliceOf(p, p.cycles[0]!), target: '2026-12-08' }) })
+    expect(s).toMatchObject({ shares: 10, valueCents: 200_400 })
   })
 })
 

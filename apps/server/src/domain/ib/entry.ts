@@ -80,7 +80,7 @@ export function checkBooks(slice: IbSlice, fills: readonly IbFill[], corrections
 export function checkCycleEnd(slice: IbSlice, fills: readonly IbFill[], corrections: readonly IbCorrection[], target: ISODate): void {
   let endsOn: ISODate | null = null
   try {
-    const morning = ibReplay({ cycle: slice.cycle, fills, corrections, holds: slice.holds, closes: slice.closes, target })
+    const morning = ibReplay({ cycle: slice.cycle, fills, corrections, holds: slice.holds, closes: slice.closes, priceSplits: slice.priceSplits, target })
     if (morning.kind === 'cycle-ended') endsOn = morning.date
   } catch (e) {
     if (!(e instanceof RangeError)) throw e

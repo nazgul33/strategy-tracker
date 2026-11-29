@@ -61,6 +61,24 @@ describe('the IB 04:30 job: the split check', () => {
     expect(sent[0]).toContain('$2.50')
   })
 
+  test('does not hold a run for a jump that a recorded split explains', async () => {
+    const { f, deps, sent, runId } = await ibDaySetup()
+    await seedCloses(f, 'TQQQ', SPLIT_CLOSES)
+    await f.repos.priceSplitRepo.recordOwner({ ticker: 'TQQQ', effectiveOn: '2026-12-07', numerator: 2, denominator: 1 })
+    expect(await runIbMorning(deps, { last: false })).toEqual({ sent: 1, paused: 0, skipped: 0, failed: 0 })
+    expect((await f.repos.ibRunRepo.get(runId))).toMatchObject({ status: 'active', holdReason: null })
+    expect(f.ib.holds).toEqual([])
+    expect(sent[0]).toContain('Buy ')
+  })
+
+  test('a recorded split dated the earlier close\'s day does not explain the jump after it', async () => {
+    const { f, deps, runId } = await ibDaySetup()
+    await seedCloses(f, 'TQQQ', SPLIT_CLOSES)
+    await f.repos.priceSplitRepo.recordOwner({ ticker: 'TQQQ', effectiveOn: '2026-12-04', numerator: 2, denominator: 1 })
+    expect(await runIbMorning(deps, { last: false })).toEqual({ sent: 0, paused: 1, skipped: 0, failed: 0 })
+    expect((await f.repos.ibRunRepo.get(runId))).toMatchObject({ status: 'paused', holdReason: 'split-suspected' })
+  })
+
   test('a ratio outside every band is not a split', async () => {
     const { f, deps, runId } = await ibDaySetup()
     await seedCloses(f, 'TQQQ', [['2026-12-04', 100_000n], ['2026-12-07', 93_000n]])

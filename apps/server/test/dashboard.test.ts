@@ -311,6 +311,27 @@ describe('loadDashboard', () => {
       expect(d.groups[1].runs).toEqual([])
     })
 
+    test('an assumed split shows the doubled share count', async () => {
+      const f = makeFakes()
+      const id = await f.repos.ibRunRepo.create(ibInput('I'))
+      await f.repos.ibFillRepo.insert(buy(id, 9, 110_000n))
+      await f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-11-10', numerator: 2, denominator: 1 }, [], null)
+      await f.repos.priceHistoryRepo.upsertMany([{ ticker: 'TQQQ', tradeDate: '2026-11-25', close: 60_000n }])
+      const d = await loadDashboard({ repos: f.repos, today: TODAY, expectedClose: EXPECTED })
+      expect(d.groups[2].runs[0]).toMatchObject({ id, shares: 18, close: 60_000n, closeDate: '2026-11-25', stockCents: 10_800, cashCents: 190_100, valueCents: 200_900 })
+    })
+
+    test('a denied split shows the old share count and the close read through the adjustment', async () => {
+      const f = makeFakes()
+      const id = await f.repos.ibRunRepo.create(ibInput('I'))
+      await f.repos.ibFillRepo.insert(buy(id, 9, 110_000n))
+      await f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-11-10', numerator: 2, denominator: 1 }, [], null)
+      await f.repos.ibCorrectionRepo.insert({ runId: id, kind: 'none', effectiveOn: '2026-11-10', ratioNum: null, ratioDen: null, shares: null, avgPrice: null, amountCents: null, note: null })
+      await f.repos.priceHistoryRepo.upsertMany([{ ticker: 'TQQQ', tradeDate: '2026-11-09', close: 60_000n }])
+      const d = await loadDashboard({ repos: f.repos, today: TODAY, expectedClose: EXPECTED })
+      expect(d.groups[2].runs[0]).toMatchObject({ id, shares: 9, close: 120_000n, closeDate: '2026-11-09', stockCents: 10_800, cashCents: 190_100, valueCents: 200_900 })
+    })
+
     test('paused runs are loaded and closed runs are not; reading writes nothing', async () => {
       const f = makeFakes()
       const paused = await f.repos.ibRunRepo.create(ibInput('P'))

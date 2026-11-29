@@ -9,6 +9,7 @@ import { makeFakes, makeDeps, loginAs, createRun } from './http-fakes'
 import { makeVrFakes } from './vr-fakes'
 import { makeIbFakes } from './ib-fakes'
 import { makeChoiceFakes } from './capture-choice-fakes'
+import { makePriceSplitFake } from './day-fakes'
 import { TODAY, setup } from './vision-review-fixture'
 
 describe('rejectPendingFill', () => {
@@ -47,7 +48,7 @@ describe('Telegram reject', () => {
   async function telegram() {
     const s = await setup(2)
     const sent: string[] = []
-    const repos = { ...s.f.repos, captureChoiceRepo: makeChoiceFakes().captureChoiceRepo, ...makeVrFakes({ otherRuns: () => [...s.f._stores.runs.values()] }).repos, ...makeIbFakes().repos, pendingRepo: { ...s.f.repos.pendingRepo, get: async (id: number) => s.f._stores.pending.find((p: any) => p.id === id) ?? null } }
+    const repos = { ...s.f.repos, captureChoiceRepo: makeChoiceFakes().captureChoiceRepo, ...makeVrFakes({ otherRuns: () => [...s.f._stores.runs.values()] }).repos, ...makeIbFakes().repos, priceSplitRepo: makePriceSplitFake([], []).priceSplitRepo, pendingRepo: { ...s.f.repos.pendingRepo, get: async (id: number) => s.f._stores.pending.find((p: any) => p.id === id) ?? null } }
     const handlers = makeCaptureHandlers({
       repos, vision: { baseUrl: 'http://x', baseUrlSource: 'env', model: 'm', modelSource: 'env' }, getVisionApiKey: async () => ({ key: 'k', source: 'env' as const }),
       today: () => TODAY, allowedChatIds: [], send: async (_chat, text) => { sent.push(text) },

@@ -2,11 +2,11 @@ import type { ISODate } from '@st/core'
 import { roundDiv } from '@st/core/money'
 import { prevTradingDay } from '@st/calendar'
 import {
-  formatT, ibBooks, ibPlan, splitBand,
+  formatT, ibBooks, ibCloseAt, ibPlan, splitBand,
   type IbDayKind, type IbExplainStep, type IbMode, type IbMorning, type IbOrder, type IbRef, type IbSettings, type IbShaping, type IbWarning,
 } from '@st/strategies/infinite-buying'
 import type { RunStatus } from '../repo-types'
-import { paramsOf, sliceOf, type IbParts, type IbSlice } from './load'
+import { paramsOf, sliceOf, type IbParts } from './load'
 import type { IbCycleRow, IbRefPriceRow, IbRunRow } from './repo-types'
 import { fillDay, orderDay, type NyNow } from './order-day'
 
@@ -78,27 +78,15 @@ export function planView(i: { run: IbRunRow; cycle: IbCycleRow; morning: IbMorni
   }
 }
 
-/** A stored close in the shares of the cycle's books: splits dated after it have changed the share count since. */
-function inCurrentShares(date: ISODate, close: bigint, slice: IbSlice): bigint {
-  let top = 1n
-  let bottom = 1n
-  for (const c of slice.corrections) {
-    if (c.kind === 'split' && date < c.effectiveOn) {
-      top *= BigInt(c.ratioDen)
-      bottom *= BigInt(c.ratioNum)
-    }
-  }
-  return top === 1n && bottom === 1n ? close : roundDiv(close * top, bottom)
-}
-
 // Rows come in ascending trade date; the newest is last.
 const newestClose = (parts: IbParts) => parts.closes.at(-1) ?? null
 
-function booksView(parts: IbParts, cycle: IbCycleRow): IbBooksView {
+/** The holding is valued at the newest stored close, read through the recorded splits as of `morning`. */
+function booksView(parts: IbParts, cycle: IbCycleRow, morning: ISODate): IbBooksView {
   const slice = sliceOf(parts, cycle)
   const b = ibBooks(slice.cycle, slice.fills, slice.corrections)
   const last = newestClose(parts)
-  const evalCents = last === null ? null : Number(roundDiv(inCurrentShares(last.date, last.close, slice) * BigInt(b.shares), 100n))
+  const evalCents = last === null ? null : Number(roundDiv(ibCloseAt(last, slice.priceSplits, morning) * BigInt(b.shares), 100n))
   return {
     shares: b.shares, avg: b.shares > 0 ? b.avg : null, cashCents: b.cashCents, surplusCents: cycle.surplusCents, evalCents,
     valueCents: evalCents === null ? null : evalCents + b.cashCents + cycle.surplusCents,
@@ -138,13 +126,13 @@ export function buildIbDetail(i: { parts: IbParts; cycle: IbCycleRow; morning: I
   const { parts, cycle } = i
   const last = newestClose(parts)
   return {
-    run: runView(parts.run), today: i.now.today, fillDate: fillDay(i.now), lastClose: last, cycle: cycleViewOf(parts, cycle), books: booksView(parts, cycle),
+    run: runView(parts.run), today: i.now.today, fillDate: fillDay(i.now), lastClose: last, cycle: cycleViewOf(parts, cycle), books: booksView(parts, cycle, i.morning.date),
     plan: planView({ run: parts.run, cycle, morning: i.morning, storedRef: i.storedRef, date: orderDay(i.now) }), splitHold: splitHoldView(parts),
   }
 }
 
 export function buildIbSummary(i: { parts: IbParts; cycle: IbCycleRow; morning: IbMorning }): IbRunSummary {
-  const books = booksView(i.parts, i.cycle)
+  const books = booksView(i.parts, i.cycle, i.morning.date)
   return {
     ...runView(i.parts.run), cycleSeq: i.cycle.seq, kind: i.morning.kind, reverseDay: i.morning.reverseDay, t: formatT(i.morning.t),
     shares: books.shares, cashCents: books.cashCents, surplusCents: books.surplusCents, valueCents: books.valueCents,

@@ -11,7 +11,7 @@ const close = (date: string, c: bigint): IbClose => ({ date, close: c })
 
 interface Opts { corrections?: IbCorrection[]; holds?: IbHold[]; closes?: IbClose[]; cycle?: IbCycleParams; priceSplits?: IbPriceSplit[] }
 const run = (fills: IbFill[], target: string, o: Opts = {}) =>
-  ibReplay({ cycle: o.cycle ?? cycle, fills, corrections: o.corrections ?? [], holds: o.holds ?? [], closes: o.closes ?? [], priceSplits: o.priceSplits, target })
+  ibReplay({ cycle: o.cycle ?? cycle, fills, corrections: o.corrections ?? [], holds: o.holds ?? [], closes: o.closes ?? [], priceSplits: o.priceSplits ?? [], target })
 
 const byCash = () => [buy(190, 100_000n, '2026-12-07', 500)]
 const byT = () => [buy(191, 100_000n, '2026-12-07')]
@@ -76,20 +76,6 @@ describe('ib replay', () => {
     expect(m.kind).toBe('reverse')
     expect(m.lastClose).toBeNull()
     expect(m.warnings).toContain('missing-close')
-  })
-  test('a split adjusts the books and the stored closes as of the day', () => {
-    const closes = [close('2026-12-07', 100_000n), close('2026-12-08', 100_000n), close('2026-12-09', 50_000n)]
-    const corr: IbCorrection[] = [{ id: 1, kind: 'split', effectiveOn: '2026-12-09', ratioNum: 2, ratioDen: 1 }]
-    const fills = [buy(100, 100_000n, '2026-12-07')]
-    const m = run(fills, '2026-12-10', { closes, corrections: corr })
-    expect(m.books).toMatchObject({ shares: 200, avg: 50_000n })
-    expect(m.lastClose).toBe(50_000n)
-    expect(m.prevCloses).toEqual([50_000n, 50_000n, 50_000n])
-    const early = run(fills, '2026-12-08', { closes, corrections: corr })
-    expect(early.books).toMatchObject({ shares: 100, avg: 100_000n })
-    expect(early.lastClose).toBe(100_000n)
-    const plain = run([buy(200, 50_000n, '2026-12-07')], '2026-12-10', { closes: [close('2026-12-07', 50_000n), close('2026-12-08', 50_000n), close('2026-12-09', 50_000n)] })
-    expect(m).toEqual(plain)
   })
   test('over a split, modes and closes equal the same cycle on never-adjusted closes', () => {
     const o = { closes: adjustedCloses, corrections: splitCorr, priceSplits: [priceSplit()] }
