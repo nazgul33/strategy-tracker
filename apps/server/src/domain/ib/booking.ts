@@ -45,17 +45,13 @@ export function withFee(p: ParsedFill, costPpm: number): IbFillPatch {
 
 /**
  * The run with its fills as they would be stored after the write. Rows, not engine fills: the settled rule reads a fill's order kind and
- * date, so a typed fill that is not a take-profit fill already settles its day here and that day's assumed fills are gone.
+ * date, so a typed fill that is not a take-profit fill settles its day here and that day's assumed fills are gone, and the day of a fill
+ * that is moved or deleted is assumed again.
  */
 const withFills = (parts: IbParts, fills: IbFillRow[]): IbParts => ({ ...parts, fills })
 
 /** A fill that is not stored yet, as its row will be: after every stored fill of its day and before every assumed one. */
 const wouldBeRow = (runId: number, p: IbFillPatch): IbFillRow => ({ id: WOULD_BE_FILL_ID, runId, ...p, source: 'manual', orderPrice: null, createdAt: '' })
-
-/** A typed fill that is not a take-profit fill settles its day. Written after the fill: were the mark to fail, the fill still settles the day. */
-async function markSettled(runId: number, p: IbFillPatch, deps: IbReadDeps): Promise<void> {
-  if (p.orderKind !== 'take-profit') await deps.repos.ibSettledDayRepo.mark(runId, p.filledOn, 'fill')
-}
 
 /** Plan call 11. Removes the latest cycle row when it has no fills and no corrections and an earlier cycle exists; false when it cannot. */
 export async function reopenEarlier(parts: IbParts, repos: Pick<IbLoadRepos, 'ibCycleRepo'>): Promise<boolean> {
@@ -77,7 +73,6 @@ export function addIbFill(run: IbRunRow, body: unknown, deps: IbReadDeps): Promi
     checkWrite(after, withFills(after, [...after.fills, wouldBeRow(run.id, patch)]), cycle, patch.filledOn, target)
     if (reopen) await removeLatest(parts, deps)
     const id = await deps.repos.ibFillRepo.insert({ runId: run.id, ...patch, source: 'manual', orderPrice: null })
-    await markSettled(run.id, patch, deps)
     await endWrite(current, deps, target)
     return id
   })
@@ -96,12 +91,11 @@ export function editIbFill(run: IbRunRow, fillId: number, body: unknown, deps: I
     checkWrite(after, withFills(after, after.fills.map((f) => (f.id === fillId ? { ...f, ...patch } : f))), cycle, day, target)
     if (reopen) await removeLatest(parts, deps)
     await deps.repos.ibFillRepo.update(run.id, fillId, patch)
-    await markSettled(run.id, patch, deps)
     await endWrite(current, deps, target)
   })
 }
 
-/** A delete marks nothing and removes no mark: a day a typed fill settled stays settled. */
+/** A typed fill writes no mark: its day is settled only while the fill is there, so deleting the last one brings the day's assumption back. */
 export function deleteIbFill(run: IbRunRow, fillId: number, deps: IbReadDeps): Promise<void> {
   return withRunLock(run.id, async () => {
     const { run: current, parts, target } = await beginWrite(run, deps)

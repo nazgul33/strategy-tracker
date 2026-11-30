@@ -33,7 +33,8 @@ describe('IB fills typed next to an assumed sell-out', () => {
     const s = await assumedSellOut()
     expect((await s.addFill(fillBody('buy', 2, '34', A_DAY, 'main'))).status).toBe(201)
     expect((await s.books()).shares).toBe(12)
-    expect(s.marks()).toEqual([[A_DAY, 'fill']])
+    expect(s.marks()).toEqual([])
+    expect(await s.flags()).toEqual([])
     expect(s.f.ib.cycles).toHaveLength(1)
   })
 
@@ -65,7 +66,7 @@ describe('IB fills typed next to an assumed sell-out', () => {
     expect((await s.addFill(fillBody('sell', 7, '34', A_DAY, 'take-profit'))).status).toBe(201)
     expect(await s.flags()).toEqual([[FRI, null], [A_DAY, null]])
     expect((await s.books()).shares).toBe(10 - 3 - 7 + 2 + 1)
-    expect(s.marks()).toEqual([[A_NEXT, 'fill']])
+    expect(s.marks()).toEqual([])
     expect(s.f.ib.cycles).toHaveLength(1)
   })
 
@@ -98,7 +99,8 @@ describe('IB fills typed next to an assumed sell-out', () => {
     // The second fill settles the day; the cycle is sold out by booked fills and the next one opens on its end morning.
     const res = await s.addFill({ ...fillBody('sell', 3, '34.6', A_DAY, 'quarter'), fee: '0.08' })
     expect(res.status).toBe(201)
-    expect(s.marks()).toEqual([[A_DAY, 'fill']])
+    expect(s.marks()).toEqual([])
+    expect(await s.flags()).toEqual([])
     const bookedCash = CASH_HOLDING + 23_870 - 17 + 10_380 - 8
     expect(s.f.ib.cycles).toHaveLength(2)
     expect(s.f.ib.cycles[1]).toMatchObject({ seq: 2, startDate: A_NEXT, openFillId: res.body.id, poolCents: 1_000_000, surplusCents: bookedCash - 1_000_000 })

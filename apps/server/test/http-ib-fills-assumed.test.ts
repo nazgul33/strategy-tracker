@@ -30,7 +30,8 @@ describe('IB fills typed next to assumed days', () => {
     expect(res.status).toBe(201)
     // The 5 typed, not the 12 assumed and the 5.
     expect(await s.books()).toMatchObject({ shares: 105, cashCents: 685_000 - 15_500 })
-    expect(s.f.ib.settled).toMatchObject([{ runId: s.runId, tradeDate: A_DAY, how: 'fill' }])
+    // The fill settles the day by itself: no mark is written.
+    expect(s.marks()).toEqual([])
     expect(await s.flags()).toEqual([[A_NEXT, null]])
   })
 
@@ -38,7 +39,8 @@ describe('IB fills typed next to assumed days', () => {
     const s = await base()
     expect((await s.addFill(fillBody('buy', 5, '31', A_DAY))).status).toBe(201)
     expect((await s.books()).shares).toBe(105)
-    expect(s.marks()).toEqual([[A_DAY, 'fill']])
+    expect(s.marks()).toEqual([])
+    expect(await s.flags()).toEqual([[A_NEXT, null]])
   })
 
   it('a take-profit fill leaves the day assumed', async () => {
@@ -53,15 +55,42 @@ describe('IB fills typed next to assumed days', () => {
     expect(day.rows.map((r) => [r.order.kind, r.outcome])).toEqual([['main', 'filled'], ['average', 'not-filled'], ['quarter', 'not-filled'], ['take-profit', 'booked']])
   })
 
-  it('deleting the typed fill does not bring the assumption back', async () => {
+  it('deleting the typed fill brings the day\'s assumption back', async () => {
     const s = await base()
     const { id } = (await s.addFill(fillBody('buy', 5, '31', A_DAY, 'main'))).body
     expect(await s.deleteFill(id)).toEqual({ status: 204, body: null })
     expect(s.f.ib.fills).toHaveLength(1)
-    expect(await s.books()).toMatchObject({ shares: 100, cashCents: 685_000 })
-    // The mark stays, and the day is not assumed again.
-    expect(s.marks()).toEqual([[A_DAY, 'fill']])
+    // No mark was written, so the day is assumed again with its buy of 12.
+    expect(s.marks()).toEqual([])
+    expect(await s.flags()).toEqual([[A_DAY, null], [A_NEXT, null]])
+    expect(await s.books()).toMatchObject({ shares: 112, cashCents: 647_750 })
+    expect((await s.detail()).pendingCount).toBe(1)
+  })
+
+  it('a typed fill moved to the day after, and back: neither day is settled for good', async () => {
+    const s = await assumedHttp()
+    await s.hold(100)
+    await s.sent(A_DAY, DAY_ORDERS)
+    await s.close(A_DAY, 310_200n)
+    await s.sent(A_NEXT, DAY_ORDERS)
+    await s.close(A_NEXT, 310_000n)
+    expect((await s.books()).shares).toBe(124)
+    expect((await s.detail()).pendingCount).toBe(2)
+    // Monday's buy typed with Tuesday's date: Tuesday is settled by it.
+    const { id } = (await s.addFill(fillBody('buy', 12, '31.02', A_NEXT, 'main'))).body
+    expect(await s.flags()).toEqual([[A_DAY, null]])
+    // The date corrected: Monday is settled by it and Tuesday is assumed again. Nothing was marked.
+    expect(await s.editFill(id, fillBody('buy', 12, '31.02', A_DAY, 'main'))).toEqual({ status: 204, body: null })
+    expect(s.marks()).toEqual([])
     expect(await s.flags()).toEqual([[A_NEXT, null]])
+    expect((await s.books()).shares).toBe(124)
+    // Tuesday can be settled on its own: it is an assumed day.
+    expect((await s.settleByHand(A_NEXT, [])).status).toBe(201)
+    expect((await s.books()).shares).toBe(112)
+    // Deleting the fill brings Monday's assumed buy back.
+    expect(await s.deleteFill(id)).toEqual({ status: 204, body: null })
+    expect(await s.flags()).toEqual([[A_DAY, null]])
+    expect((await s.books()).shares).toBe(112)
   })
 
   it('a sell typed for a later day is checked with the earlier assumed buy', async () => {
@@ -71,7 +100,7 @@ describe('IB fills typed next to assumed days', () => {
     // 12-07 still counts its buy: 100 + 12 - 12. Only the day of the fill is settled.
     expect((await s.books()).shares).toBe(100)
     expect(await s.flags()).toEqual([[A_DAY, null]])
-    expect(s.marks()).toEqual([[A_NEXT, 'fill']])
+    expect(s.marks()).toEqual([])
   })
 
   it('a fill the earlier assumed day makes impossible answers ib-settle-first', async () => {
@@ -108,7 +137,7 @@ describe('IB fills typed next to assumed days', () => {
     expect(res.status).toBe(201)
     expect(await s.flags()).toEqual([[A_DAY, 'misfit']])
     expect((await s.books()).shares).toBe(50)
-    expect(s.marks()).toEqual([[FRI, 'fill']])
+    expect(s.marks()).toEqual([])
   })
 
   it('an earlier day that is already a misfit refuses nothing', async () => {
@@ -123,26 +152,27 @@ describe('IB fills typed next to assumed days', () => {
     expect((await s.books()).shares).toBe(105)
   })
 
-  it('moving a fill to an assumed day settles that day', async () => {
+  it('moving a fill to an assumed day settles that day, and the day it left is assumed again', async () => {
     const s = await base()
-    const { id } = (await s.addFill(fillBody('buy', 5, '31', '2026-12-02', 'main'))).body
-    expect(s.marks()).toEqual([['2026-12-02', 'fill']])
+    const { id } = (await s.addFill(fillBody('buy', 5, '31', A_NEXT, 'main'))).body
+    expect(await s.flags()).toEqual([[A_DAY, null]])
     expect((await s.books()).shares).toBe(117)
     expect(await s.editFill(id, fillBody('buy', 5, '31', A_DAY, 'main'))).toEqual({ status: 204, body: null })
-    // The day it moves to is marked and its assumed buy stops counting; the mark of the day it left stays.
-    expect(s.marks()).toEqual([['2026-12-02', 'fill'], [A_DAY, 'fill']])
+    // The day it moves to counts the typed fill instead of its assumed buy; the day it left is assumed again.
+    expect(s.marks()).toEqual([])
     expect((await s.books()).shares).toBe(105)
     expect(await s.flags()).toEqual([[A_NEXT, null]])
   })
 
-  it('an edit to a take-profit fill marks nothing, and an edit away from it marks the day', async () => {
+  it('an edit to a take-profit fill settles nothing, and an edit away from it settles the day while the fill stays', async () => {
     const s = await base()
     const { id } = (await s.addFill(fillBody('sell', 75, '36.2', A_DAY, 'take-profit'))).body
     expect(await s.editFill(id, fillBody('sell', 70, '36.2', A_DAY, 'take-profit'))).toEqual({ status: 204, body: null })
     expect(s.marks()).toEqual([])
     expect((await s.books()).shares).toBe(100 + 12 - 70)
     expect(await s.editFill(id, fillBody('sell', 70, '36.2', A_DAY, 'quarter'))).toEqual({ status: 204, body: null })
-    expect(s.marks()).toEqual([[A_DAY, 'fill']])
+    expect(s.marks()).toEqual([])
+    expect(await s.flags()).toEqual([[A_NEXT, null]])
     expect((await s.books()).shares).toBe(30)
   })
 })

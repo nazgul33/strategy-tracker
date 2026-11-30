@@ -163,8 +163,20 @@ async function typedFillForAssumedDay(k: IbKit, ledger: Ledger): Promise<void> {
   const typed = await k.send('POST', `/ib/runs/${id}/fills`, { side: 'buy', shares: 1, price: '44.10', filledOn: A(5) })
   ledger.push(fill('buy', 1, '44.10', A(5)))
   const d = await figures(k, 'after the fill typed for day 5', ledger)
-  c.ok(typed.status === 201 && (await k.repos.ibSettledDayRepo.listForRun(id)).some((m) => m.tradeDate === A(5) && m.how === 'fill') && !d.plan.assumedDays.some((x: any) => x.date === A(5)) && d.pendingCount === 0,
-    'POST /fills dated day 5 -> 201: the day is marked fill, its assumed fills stop counting and nothing is pending')
+  c.ok(typed.status === 201 && !(await k.repos.ibSettledDayRepo.listForRun(id)).some((m) => m.tradeDate === A(5)) && !d.plan.assumedDays.some((x: any) => x.date === A(5)) && d.pendingCount === 0,
+    'POST /fills dated day 5 -> 201: no mark; the day is settled by the fill, its assumed fills stop counting and nothing is pending')
+
+  // The fill is the only thing that settles the day: deleting it brings the day's assumed fills back.
+  const typedId = (await jsonOf(typed)).id
+  const deleted = await k.send('DELETE', `/ib/runs/${id}/fills/${typedId}`)
+  const assumedAgain = ledger.slice(0, -1)
+  for (const r of assumed5.rows.filter((x: any) => x.outcome === 'filled')) assumedAgain.push(fill('buy', r.shares, px(BigInt(r.fillPrice)).slice(1), A(5)))
+  const back = await figures(k, 'after the typed fill of day 5 is deleted', assumedAgain)
+  c.ok(deleted.status === 204 && filledKinds(back.plan.assumedDays.find((x: any) => x.date === A(5))).join() === 'main,average' && back.pendingCount === 1,
+    'DELETE of that fill -> 204: day 5 is assumed again with its two fills and one day is pending')
+  const retyped = await k.send('POST', `/ib/runs/${id}/fills`, { side: 'buy', shares: 1, price: '44.10', filledOn: A(5) })
+  await figures(k, 'after the fill of day 5 is typed again', ledger)
+  c.ok(retyped.status === 201, 'the fill is typed again: day 5 is settled by it as before')
   await resendAfterChange(k, A(6))
 }
 
@@ -193,6 +205,6 @@ async function refusedSell(k: IbKit, ledger: Ledger): Promise<void> {
   c.ok(settled.status === 200 && JSON.stringify(body.days) === JSON.stringify([{ date: A(6), fills: 2 }]) && body.left.length === 0 && body.fillIds.length === 2, `POST /assumed { through: ${A(6)} } -> 200: day 6 booked as assumed (2 fills)`)
   const taken = await k.send('POST', `/ib/runs/${id}/fills`, sell)
   ledger.push(fill('sell', sell.shares, '44.50', A(7)))
-  c.ok(taken.status === 201 && (await k.repos.ibSettledDayRepo.listForRun(id)).some((m) => m.tradeDate === A(7) && m.how === 'fill'), 'the same sell is taken now: 201, and day 7 is marked fill')
+  c.ok(taken.status === 201 && !(await k.repos.ibSettledDayRepo.listForRun(id)).some((m) => m.tradeDate === A(7)), 'the same sell is taken now: 201, and it settles day 7 with no mark')
   await figures(k, 'after the sell', ledger, ledger.filter((f) => f.filledOn < A(7)))
 }

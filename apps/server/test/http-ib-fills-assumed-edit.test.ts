@@ -60,7 +60,7 @@ describe('IB fills edited and deleted next to assumed days', () => {
     expect(await s.editFill(buyId, fillBody('buy', 20, '31', A_NEXT, 'main'))).toEqual({ status: 204, body: null })
     expect(await s.flags()).toEqual([[A_DAY, 'misfit']])
     expect((await s.books()).shares).toBe(120)
-    expect(s.marks()).toEqual([[A_NEXT, 'fill']])
+    expect(s.marks()).toEqual([])
   })
 
   it('moving a fill uses the earlier of its two days: moved earlier, to before the assumed day', async () => {
@@ -73,6 +73,36 @@ describe('IB fills edited and deleted next to assumed days', () => {
     expect(await s.editFill(sellId, fillBody('sell', 50, '32', FRI, 'quarter'))).toEqual({ status: 204, body: null })
     expect(await s.flags()).toEqual([[A_DAY, 'misfit']])
     expect((await s.books()).shares).toBe(70)
-    expect(s.marks()).toEqual([[FRI, 'fill']])
+    expect(s.marks()).toEqual([])
+  })
+
+  it('deleting the typed fill of an assumed day brings its assumption back: accepted when a later booked fill does not carry it, the day then gives way', async () => {
+    const s = await assumedSell(60)
+    // The typed sell of 10 settles 12-07 in place of the assumed sell of 60; 12-08 then sells 85 of the 90 shares left.
+    const { id } = (await s.addFill(fillBody('sell', 10, '31', A_DAY, 'quarter'))).body
+    expect((await s.addFill(fillBody('sell', 85, '32', A_NEXT, 'quarter'))).status).toBe(201)
+    expect(await s.flags()).toEqual([])
+    // With the typed fill gone 12-07 is assumed again, but the sell of 60 cannot be carried by the 100 booked shares and the booked sell of 85.
+    expect(await s.deleteFill(id)).toEqual({ status: 204, body: null })
+    expect(await s.flags()).toEqual([[A_DAY, 'misfit']])
+    expect((await s.books()).shares).toBe(15)
+    expect(s.marks()).toEqual([])
+  })
+
+  it('deleting the typed fill of a day that an earlier assumed day makes impossible answers ib-settle-first', async () => {
+    const s = await assumedHttp()
+    await s.hold(100)
+    await s.sent(FRI, sellAtClose(60))
+    await s.close(FRI, 312_000n)
+    await s.sent(A_DAY, sellAtClose(30))
+    await s.close(A_DAY, 310_200n)
+    // 100 - 60 assumed on the Friday = 40; a typed buy of 30 for 12-07 makes 70 and a typed sell of 65 for 12-08 leaves 5.
+    const { id } = (await s.addFill(fillBody('buy', 30, '31', A_DAY, 'main'))).body
+    expect((await s.addFill(fillBody('sell', 65, '32', A_NEXT, 'quarter'))).status).toBe(201)
+    expect(await s.flags()).toEqual([[FRI, null]])
+    // Without the buy the booked fills alone still fit (100 - 65), but the Friday's assumed sell of 60 would have to give way.
+    const before = s.stored()
+    expect(await s.deleteFill(id)).toEqual(SETTLE_FIRST)
+    expect(s.stored()).toEqual(before)
   })
 })
