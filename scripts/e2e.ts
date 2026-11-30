@@ -15,7 +15,7 @@
  * wire/capture against a fake vision model → duplicate guard → HTTP pending
  * confirm → state asserts → morning digest (+ cut-loss stops) → web viewmodels → stop-fill booking →
  * sim drafts (cached bars) → screenshot retention + vision review → web screenshot upload → deterministic sim → Value Rebalancing → VR screenshots →
- * the dashboard → Infinite Buying. Steps live in e2e-*.ts.
+ * the dashboard → Infinite Buying → Infinite Buying on assumed fills. Steps live in e2e-*.ts.
  * Exit 0 = every pinned assertion below held.
  */
 import { getDb, closeDb, applyMigrations } from '../apps/server/src/db/client'
@@ -41,6 +41,7 @@ import { checkVr, storingCloses } from './e2e-vr'
 import { checkVrCapture } from './e2e-vr-capture'
 import { checkDashboard } from './e2e-dashboard'
 import { checkIb } from './e2e-ib'
+import { checkIbAssumed } from './e2e-ib-assumed'
 import { makePhoto } from './e2e-photo'
 
 // ---- fixtures ------------------------------------------------------------
@@ -270,6 +271,7 @@ async function main(): Promise<void> {
     await checkVrCapture(ctx, TODAY, () => runMorningPipeline(storingCloses(dayDeps, repos.priceHistoryRepo)), sent) // VR screenshots: pinned upload, confirm, the cycle hold, a shared ticker
     await checkDashboard(ctx, TODAY, dayDeps, repos.priceHistoryRepo, httpDeps) // dashboard: every row and total from the lists and the stored closes; a paused VR run's close caught up
     await checkIb(ctx, dayDeps, httpDeps, sent) // Infinite Buying: the 04:30 job, orders, reverse mode, a provider's split assumed and answered, cycle 2, a split by hand, a split hold
+    await checkIbAssumed(ctx, dayDeps, httpDeps, sent) // Infinite Buying on assumed fills: the block and its button, settling by the button and by hand, typed fills, a sell-out, a flagged day
 
     // ---- teardown + idempotency proof -----------------------------------------
     await closeDb()
