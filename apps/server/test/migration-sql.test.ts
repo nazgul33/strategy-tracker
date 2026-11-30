@@ -260,7 +260,8 @@ describe('ib assumed fills migration', () => {
       'ALTER TABLE `ib_runs` ADD `assume_from` date;',
     ])
     expect(text).not.toMatch(/DROP|RENAME/i)
-    expect(stmts.at(-1)).toBe('UPDATE `ib_runs` SET `assume_from` = DATE_ADD(CURDATE(), INTERVAL 1 DAY);')
+    // The database runs on UTC and the first assumed day is New York's tomorrow: CURDATE() would be two New York days ahead between 19:00 and midnight.
+    expect(stmts.at(-1)).toBe('UPDATE `ib_runs` SET `assume_from` = DATE_ADD(DATE(DATE_SUB(UTC_TIMESTAMP(), INTERVAL 4 HOUR)), INTERVAL 1 DAY);')
     const journal = (await Bun.file(`${migrationsDir}meta/_journal.json`).json()) as { entries: { when: number; tag: string }[] }
     expect(journal.entries[23]?.tag).toBe('0023_ib_assumed_fills')
     expect(journal.entries[23]!.when).toBeGreaterThan(journal.entries[22]!.when)

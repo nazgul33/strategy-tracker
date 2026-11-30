@@ -10,4 +10,4 @@ ALTER TABLE `ib_fills` MODIFY COLUMN `source` enum('manual','capture','assumed')
 ALTER TABLE `ib_fills` ADD `order_price` bigint;--> statement-breakpoint
 ALTER TABLE `ib_runs` ADD `assume_from` date;
 --> statement-breakpoint
-UPDATE `ib_runs` SET `assume_from` = DATE_ADD(CURDATE(), INTERVAL 1 DAY);
+UPDATE `ib_runs` SET `assume_from` = DATE_ADD(DATE(DATE_SUB(UTC_TIMESTAMP(), INTERVAL 4 HOUR)), INTERVAL 1 DAY);
