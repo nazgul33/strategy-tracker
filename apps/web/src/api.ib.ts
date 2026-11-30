@@ -14,6 +14,8 @@ import type {
   IbRunDetailDto,
   IbRunSummaryDto,
   IbSettingsDto,
+  IbSettleFillInput,
+  IbSettleResultDto,
 } from './api.ib.types';
 
 export type * from './api.ib.types';
@@ -41,6 +43,10 @@ export interface IbApi {
   listLog(id: number, before?: number, limit?: number): Promise<{ entries: IbLogDto[]; nextBefore: number | null }>;
   checkLog(id: number, logId: number): Promise<IbLogCheckDto>;
   resend(id: number, send: boolean): Promise<{ logId: number; sent: boolean }>;
+  /** "Filled as assumed": books what is assumed for every unflagged assumed day up to `through`. */
+  settleAsAssumed(id: number, through: string): Promise<IbSettleResultDto>;
+  /** "Edit and book": books these fills, possibly none, as the fills of the assumed day `date`. */
+  settleByHand(id: number, date: string, fills: IbSettleFillInput[]): Promise<{ ids: number[] }>;
 }
 
 const SETTING_KEYS = [
@@ -72,11 +78,16 @@ function settingsBody(s: IbSettingsDto & { costPpm: number }): Record<string, un
   return Object.fromEntries(SETTING_KEYS.map((key) => [key, s[key]]));
 }
 
-function fillBody(f: IbFillInput): Record<string, unknown> {
-  const body: Record<string, unknown> = { side: f.side, shares: f.shares, price: f.price, filledOn: f.filledOn };
+// A fill without its date, which the settle route takes from its address.
+function settleFillBody(f: IbSettleFillInput): Record<string, unknown> {
+  const body: Record<string, unknown> = { side: f.side, shares: f.shares, price: f.price };
   if (f.fee !== undefined && f.fee !== '') body.fee = f.fee;
   if (f.orderKind !== undefined) body.orderKind = f.orderKind;
   return body;
+}
+
+function fillBody(f: IbFillInput): Record<string, unknown> {
+  return { ...settleFillBody(f), filledOn: f.filledOn };
 }
 
 function logQuery(before?: number, limit?: number): string {
@@ -123,6 +134,8 @@ export function createIbApi(http: Http, opts: { getToken: () => string | null } 
       get<{ entries: IbLogDto[]; nextBefore: number | null }>(`${base(id)}/log${logQuery(before, limit)}`),
     checkLog: (id, logId) => get<IbLogCheckDto>(`${base(id)}/log/${logId}/check`),
     resend: (id, sendNow) => send<{ logId: number; sent: boolean }>('POST', `${base(id)}/resend`, { send: sendNow }),
+    settleAsAssumed: (id, through) => send<IbSettleResultDto>('POST', `${base(id)}/assumed`, { through }),
+    settleByHand: (id, date, fills) => send<{ ids: number[] }>('PUT', `${base(id)}/assumed/${date}`, { fills: fills.map(settleFillBody) }),
   };
 }
 

@@ -1,5 +1,5 @@
 // Tiny hash router, strategy first: #/dashboard (also the empty hash), #/mr, #/mr/:id, #/mr/pending, #/mr/vision-review, #/mr/sim, #/mr/sim/:id,
-// #/vr, #/vr/:id[?tab=pending], #/vr/pending, #/ib, #/ib/:id, #/settings, #/login. An address that
+// #/vr, #/vr/:id[?tab=pending], #/vr/pending, #/ib, #/ib/:id[?tab=pending], #/ib/pending, #/settings, #/login. An address that
 // is not a page, the old flat ones (#/runs, ...) included, is replaced by #/dashboard (see
 // useHashRoute). Auth = a token in sessionStorage; without one every page (except login) redirects
 // to #/login.
@@ -19,6 +19,7 @@ import { VrRunPage } from './pages/VrRun';
 import { VrPendingPage } from './pages/VrPending';
 import { IbRunsPage } from './pages/IbRuns';
 import { IbRunPage } from './pages/IbRun';
+import { IbPendingPage } from './pages/IbPending';
 import { PendingPage } from './pages/Pending';
 import { NotAvailablePage } from './pages/NotAvailable';
 import { VisionReviewPage } from './pages/VisionReview';
@@ -62,7 +63,11 @@ function pageFor(route: Exclude<PageRoute, { page: 'login' }>): Placed {
     case 'ibRuns':
       return { node: <IbRunsPage />, nav: 'ib', section: 'runs' };
     case 'ibRun':
-      return { node: <IbRunPage key={route.id} id={route.id} />, nav: 'ib', section: 'runs' };
+      return {
+        node: <IbRunPage key={`${route.id}:${route.tab ?? ''}`} id={route.id} initialTab={route.tab} />,
+        nav: 'ib',
+        section: 'runs',
+      };
     case 'pending':
       return { node: <PendingPage />, nav: 'mr', section: 'pending' };
     case 'visionReview':
@@ -81,6 +86,8 @@ function pageFor(route: Exclude<PageRoute, { page: 'login' }>): Placed {
       return { node: <SettingsPage />, nav: 'settings' };
     case 'vrPending':
       return { node: <VrPendingPage />, nav: 'vr', section: 'pending' };
+    case 'ibPending':
+      return { node: <IbPendingPage />, nav: 'ib', section: 'pending' };
   }
 }
 

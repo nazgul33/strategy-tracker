@@ -265,7 +265,7 @@ describe('IbRunPage', () => {
   it('lists the tabs, starts on Fills and shows each panel when selected', async () => {
     await render();
     const tabs = [...document.querySelectorAll('[data-testid^="ibTab-"]')].map((b) => b.textContent);
-    expect(tabs).toEqual(['Fills', 'Corrections', 'Cycles', 'Daily log', 'Alerts']);
+    expect(tabs).toEqual(['Fills', 'Pending', 'Corrections', 'Cycles', 'Daily log', 'Alerts']);
     expect(byId('ibFillsPanel')).not.toBeNull();
     const before = detailGets;
 

@@ -1,0 +1,56 @@
+// Pure text helpers of the assumed days of an IB run: the Pending tab, its banner and the pending page.
+import type { IbAssumedDayDto, IbAssumedFlag, IbAssumedRowDto, IbSettleResultDto } from '../../api.ib.types';
+import type { Translate } from '../../errortext';
+import { isoDate, priceUsd } from '../../format';
+
+/** A counted text and its form for one: `key` with `{n}`, `keyOne` when the count is 1. */
+export const countText = (t: Translate, key: string, n: number): string => t(n === 1 ? `${key}One` : key, { n });
+
+/** The day with its close and high; the close alone when no high is stored, the date alone when no close is. */
+export function assumedDayHead(t: Translate, day: IbAssumedDayDto): string {
+  const date = isoDate(day.date);
+  if (day.close === null) return t('ib.assumed.dayHeadNoClose', { date });
+  if (day.high === null) return t('ib.assumed.dayHeadNoHigh', { date, close: priceUsd(day.close) });
+  return t('ib.assumed.dayHead', { date, close: priceUsd(day.close), high: priceUsd(day.high) });
+}
+
+export const assumedFlagText = (t: Translate, flag: IbAssumedFlag): string => t(`ib.assumed.flag.${flag}`);
+
+/** What is assumed for an order; a filled one with its shares and fill price. */
+export const assumedOutcomeText = (t: Translate, row: IbAssumedRowDto): string =>
+  t(`ib.assumed.outcome.${row.outcome}`, { shares: row.shares, price: priceUsd(row.fillPrice) });
+
+/** A line of a day's table: an order, or a run of ladder rows that are not filled. */
+export type IbAssumedLine = { row: IbAssumedRowDto } | { folded: number };
+
+/** The rows in the order sent, each run of neighbouring ladder rows that are not filled folded into one line with its count. */
+export function foldAssumedRows(rows: readonly IbAssumedRowDto[]): IbAssumedLine[] {
+  const lines: IbAssumedLine[] = [];
+  for (const row of rows) {
+    const last = lines.at(-1);
+    if (row.kind !== 'ladder' || row.outcome !== 'not-filled') lines.push({ row });
+    else if (last !== undefined && 'folded' in last) last.folded += 1;
+    else lines.push({ folded: 1 });
+  }
+  return lines;
+}
+
+/** The day "Filled as assumed" books through: the newest day without a flag, or null when there is none. */
+export function assumedThrough(days: readonly IbAssumedDayDto[]): string | null {
+  return days.reduce<string | null>((newest, d) => (d.flag === null && (newest === null || d.date > newest) ? d.date : newest), null);
+}
+
+function resultItem(t: Translate, day: { date: string; fills: number }): string {
+  const date = isoDate(day.date);
+  if (day.fills === 0) return t('ib.assumed.resultItemNone', { date });
+  return day.fills === 1 ? t('ib.assumed.resultItemOne', { date }) : t('ib.assumed.resultItem', { date, n: day.fills });
+}
+
+/** What "Filled as assumed" did, one sentence a line: the days booked with their fill counts, then the days left to the owner. */
+export function settleResultTexts(t: Translate, result: IbSettleResultDto): string[] {
+  if (result.days.length === 0 && result.left.length === 0) return [t('ib.assumed.resultNothing')];
+  const out: string[] = [];
+  if (result.days.length > 0) out.push(t('ib.assumed.resultBooked', { list: result.days.map((d) => resultItem(t, d)).join(', ') }));
+  if (result.left.length > 0) out.push(t('ib.assumed.resultLeft', { list: result.left.map((d) => isoDate(d.date)).join(', ') }));
+  return out;
+}

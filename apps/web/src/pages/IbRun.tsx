@@ -1,5 +1,5 @@
-// IB run page: header with the status actions, the split-hold and assumed-split banners, summary, today's orders and the Fills /
-// Corrections / Cycles / Daily log / Alerts tabs.
+// IB run page: header with the status actions, the split-hold, assumed-split and assumed-days banners, summary, today's
+// orders and the Fills / Pending / Corrections / Cycles / Daily log / Alerts tabs.
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
@@ -11,9 +11,11 @@ import { IbFillsPanel } from '../components/ib/IbFillsPanel';
 import { IbHoldBanner } from '../components/ib/IbHoldBanner';
 import { IbLogPanel } from '../components/ib/IbLogPanel';
 import { IbOrdersPanel } from '../components/ib/IbOrdersPanel';
+import { IbPendingPanel } from '../components/ib/IbPendingPanel';
 import { IbSettingsModal } from '../components/ib/IbSettingsModal';
 import { IbSplitBanner } from '../components/ib/IbSplitBanner';
 import { IbSummary } from '../components/ib/IbSummary';
+import { countText } from '../components/ib/ibAssumedText';
 import { useAsync } from '../components/hooks';
 import { NotificationsPanel } from '../components/RunPanels';
 import { Badge, Button, Card, ErrorNote, Modal, Spinner } from '../components/ui';
@@ -22,20 +24,21 @@ import { costPercentText, isoDateTime } from '../format';
 import { useT } from '../i18n';
 import { enumLabelKey, runActions, runStatusTone } from '../viewmodels';
 
-type Tab = 'fills' | 'corrections' | 'cycles' | 'log' | 'alerts';
+type Tab = 'fills' | 'pending' | 'corrections' | 'cycles' | 'log' | 'alerts';
 
 const TABS: { id: Tab; labelKey: string }[] = [
   { id: 'fills', labelKey: 'tabFills' },
+  { id: 'pending', labelKey: 'tabPending' },
   { id: 'corrections', labelKey: 'ib.tabCorrections' },
   { id: 'cycles', labelKey: 'ib.tabCycles' },
   { id: 'log', labelKey: 'ib.tabLog' },
   { id: 'alerts', labelKey: 'tabNotifications' },
 ];
 
-export function IbRunPage({ id }: { id: number }) {
+export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pending' }) {
   const t = useT();
   const { data, error, loading, reload } = useAsync(() => ibApi.getRun(id), [id]);
-  const [tab, setTab] = useState<Tab>('fills');
+  const [tab, setTab] = useState<Tab>(initialTab ?? 'fills');
   const [panelKey, setPanelKey] = useState(0);
   const [busyStatus, setBusyStatus] = useState<RunStatus | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -130,6 +133,12 @@ export function IbRunPage({ id }: { id: number }) {
 
       <IbHoldBanner run={run} hold={data.splitHold} today={data.today} onChanged={splitAnswered} />
       <IbSplitBanner runId={id} splits={data.plan.assumedSplits} today={data.today} onChanged={splitAnswered} />
+      {data.pendingCount > 0 && (
+        <div data-testid="ibAssumedBanner" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning/40 bg-warning/10 p-4">
+          <p className="text-sm">{countText(t, 'ib.assumed.banner', data.pendingCount)}</p>
+          <Button onClick={() => selectTab('pending')}>{t('ib.assumed.bannerOpen')}</Button>
+        </div>
+      )}
 
       <Card>
         <IbSummary detail={data} />
@@ -149,13 +158,14 @@ export function IbRunPage({ id }: { id: number }) {
               tab === item.id ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted'
             }`}
           >
-            {t(item.labelKey)}
+            {item.id === 'pending' && data.pendingCount > 0 ? t('ib.tabPendingCount', { n: data.pendingCount }) : t(item.labelKey)}
           </button>
         ))}
       </div>
 
       <Card>
         {tab === 'fills' && <IbFillsPanel key={`f${panelKey}`} {...fillsProps} />}
+        {tab === 'pending' && <IbPendingPanel key={`p${panelKey}`} runId={id} detail={data} onChanged={panelProps.onChanged} />}
         {tab === 'corrections' && <IbCorrectionsPanel key={`c${panelKey}`} {...panelProps} />}
         {tab === 'cycles' && <IbCyclesPanel key={`y${panelKey}`} {...panelProps} />}
         {tab === 'log' && <IbLogPanel key={`l${panelKey}`} {...panelProps} />}

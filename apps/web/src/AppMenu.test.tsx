@@ -132,6 +132,8 @@ describe('App menu', () => {
       ['#/vr/1?tab=pending', 'VR', 'Runs'],
       ['#/vr/pending', 'VR', 'Pending'],
       ['#/ib/1', 'IB', 'Runs'],
+      ['#/ib/1?tab=pending', 'IB', 'Runs'],
+      ['#/ib/pending', 'IB', 'Pending'],
     ];
     for (const [hash, top, sub] of cases) {
       await open(hash);
@@ -145,7 +147,6 @@ describe('App menu', () => {
     const cases: Array<[string, string, string]> = [
       ['#/vr/vision-review', 'VR', 'Vision review'],
       ['#/vr/sim', 'VR', 'Sim'],
-      ['#/ib/pending', 'IB', 'Pending'],
       ['#/ib/vision-review', 'IB', 'Vision review'],
       ['#/ib/sim', 'IB', 'Sim'],
     ];
@@ -180,6 +181,22 @@ describe('App menu', () => {
     expect(document.querySelector('h1')?.textContent).toBe('Pending');
     expect(current(TOP)).toEqual(['VR']);
     expect(current(SUB)).toEqual(['Pending']);
+  });
+
+  it('#/ib/pending opens the IB pending page with IB and Pending highlighted', async () => {
+    await open('#/ib/pending');
+    expect(document.querySelector('[data-testid="notAvailable"]')).toBeNull();
+    expect(document.querySelector('[data-testid="ib-pending-page"] h1')?.textContent).toBe('Pending');
+    expect(document.body.textContent).toContain('No day is running on assumed fills.');
+    expect(current(TOP)).toEqual(['IB']);
+    expect(current(SUB)).toEqual(['Pending']);
+  });
+
+  it('#/ib/1?tab=pending opens the IB run page on its Pending tab', async () => {
+    await open('#/ib/1?tab=pending');
+    expect(document.querySelector('[data-testid="ib-run-page"]')?.getAttribute('data-run-id')).toBe('1');
+    expect(document.querySelector('[data-testid="ibPendingPanel"]')).not.toBeNull();
+    expect(document.querySelector('[data-testid="ibFillsPanel"]')).toBeNull();
   });
 
   it('the MR runs list is titled MR runs', async () => {

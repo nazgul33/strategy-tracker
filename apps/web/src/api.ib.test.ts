@@ -29,6 +29,9 @@ const SETTINGS: IbSettingsDto = {
 };
 const FILL = { side: 'buy', shares: 3, price: '71.80', fee: '0.50', filledOn: '2026-12-08', orderKind: 'main' } as const;
 const FILL_BODY = { side: 'buy', shares: 3, price: '71.80', fee: '0.50', filledOn: '2026-12-08', orderKind: 'main' };
+// A fill of "Edit and book" carries no date: one that has a date is sent without it, and a blank fee is left out.
+const SETTLE_FILL = { side: 'sell', shares: 2, price: '73.04', fee: '' } as const;
+const SETTLE_BODY = { fills: [{ side: 'sell', shares: 2, price: '73.04' }, { side: 'buy', shares: 3, price: '71.80', fee: '0.50', orderKind: 'main' }] };
 const SPLIT: IbCorrectionInput = { kind: 'split', effectiveOn: '2026-12-08', note: 'reverse split' };
 const RATIO = { effectiveOn: '2026-12-08', ratioNum: 1, ratioDen: 10 };
 const FULL_CREATE = { name: 'R', ticker: 'SOXL', ...SETTINGS, costPpm: 700 };
@@ -54,6 +57,9 @@ const ROWS: Row[] = [
   ['listLog', (a) => a.listLog(5), undefined, '/api/ib/runs/5/log'],
   ['checkLog', (a) => a.checkLog(5, 21), undefined, '/api/ib/runs/5/log/21/check'],
   ['resend', (a) => a.resend(5, true), 'POST', '/api/ib/runs/5/resend', { send: true }],
+  ['settleAsAssumed', (a) => a.settleAsAssumed(5, '2026-12-08'), 'POST', '/api/ib/runs/5/assumed', { through: '2026-12-08' }],
+  ['settleByHand', (a) => a.settleByHand(5, '2026-12-08', [SETTLE_FILL, FILL]), 'PUT', '/api/ib/runs/5/assumed/2026-12-08', SETTLE_BODY],
+  ['settleByHand with no fill', (a) => a.settleByHand(5, '2026-12-08', []), 'PUT', '/api/ib/runs/5/assumed/2026-12-08', { fills: [] }],
 ];
 
 describe('IbApi verbs, URLs and bodies', () => {
@@ -204,6 +210,25 @@ describe('IbApi splits', () => {
   test('a refused removal keeps its code', async () => {
     const { api } = recorder(422, { error: 'ib-split-in-use' });
     await expect(api.removeSplit(5, '2026-12-08')).rejects.toMatchObject({ status: 422, code: 'ib-split-in-use' });
+  });
+});
+
+describe('IbApi assumed days', () => {
+  test('settleAsAssumed resolves to what was booked and what was left', async () => {
+    const result = { days: [{ date: '2026-12-07', fills: 2 }], left: [{ date: '2026-12-08', flag: 'no-close' }], fillIds: [31, 32] };
+    const { api } = recorder(200, result);
+    await expect(api.settleAsAssumed(5, '2026-12-08')).resolves.toEqual(result as never);
+  });
+
+  test('settleByHand resolves to the ids of the fills it booked', async () => {
+    const { api } = recorder(201, { ids: [31, 32] });
+    await expect(api.settleByHand(5, '2026-12-08', [SETTLE_FILL, FILL])).resolves.toEqual({ ids: [31, 32] });
+  });
+
+  test('a refused settle keeps its code', async () => {
+    const { api } = recorder(422, { error: 'ib-settle-flagged-first' });
+    await expect(api.settleAsAssumed(5, '2026-12-08')).rejects.toMatchObject({ status: 422, code: 'ib-settle-flagged-first' });
+    await expect(api.settleByHand(5, '2026-12-08', [])).rejects.toMatchObject({ status: 422, code: 'ib-settle-flagged-first' });
   });
 });
 

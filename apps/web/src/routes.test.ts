@@ -41,7 +41,7 @@ describe('parseHash', () => {
     expect(parseHash('#/vr/pending')).toStrictEqual({ page: 'vrPending' });
     expect(parseHash('#/vr/vision-review')).toStrictEqual({ page: 'unavailable', strategy: 'vr', section: 'visionReview' });
     expect(parseHash('#/vr/sim')).toStrictEqual({ page: 'unavailable', strategy: 'vr', section: 'sim' });
-    expect(parseHash('#/ib/pending')).toStrictEqual({ page: 'unavailable', strategy: 'ib', section: 'pending' });
+    expect(parseHash('#/ib/pending')).toStrictEqual({ page: 'ibPending' });
     expect(parseHash('#/ib/vision-review')).toStrictEqual({ page: 'unavailable', strategy: 'ib', section: 'visionReview' });
     expect(parseHash('#/ib/sim')).toStrictEqual({ page: 'unavailable', strategy: 'ib', section: 'sim' });
     expect(parseHash('#/vr/7?tab=pending')).toStrictEqual({ page: 'vrRun', id: 7, tab: 'pending' });
@@ -72,9 +72,14 @@ describe('parseHash', () => {
     expect(parseHash('#/ib/3')).toStrictEqual({ page: 'ibRun', id: 3 });
   });
 
-  it('IB routes ignore the query', () => {
-    expect(parseHash('#/ib?tab=log')).toStrictEqual({ page: 'ibRuns' });
-    expect(parseHash('#/ib/3?tab=pending')).toStrictEqual({ page: 'ibRun', id: 3 });
+  it('an IB run link reads the pending tab and ignores any other query', () => {
+    expect(parseHash('#/ib/3?tab=pending')).toStrictEqual({ page: 'ibRun', id: 3, tab: 'pending' });
+    for (const q of ['tab=bogus', 'tab=log', 'tab=notifications', 'tab=', 'tab=Pending', 'notice=3', '']) {
+      expect(parseHash(`#/ib/3?${q}`)).toStrictEqual({ page: 'ibRun', id: 3 });
+    }
+    expect(parseHash('#/ib?tab=pending')).toStrictEqual({ page: 'ibRuns' });
+    expect(parseHash('#/ib/pending?tab=pending')).toStrictEqual({ page: 'ibPending' });
+    expect(parseHash('#/ib/abc?tab=pending')).toStrictEqual({ page: 'notFound', hash: '#/ib/abc?tab=pending' });
   });
 
   it('rejects malformed IB routes', () => {
