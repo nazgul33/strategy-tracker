@@ -121,7 +121,9 @@ export function makeCaptureFakes(opts: FakeOpts = {}) {
   const vrFakes = makeVrFakes({ otherRuns: () => [...runs, ...ibFakes.runs] });
   const choiceFakes = makeChoiceFakes(opts.now);
   const { priceSplitRepo } = makePriceSplitFake([], ibFakes.refs);
-  const repos = { ...vrFakes.repos, ...ibFakes.repos, priceSplitRepo, captureChoiceRepo: choiceFakes.captureChoiceRepo, runRepo, bucketRepo, orderRepo, fillRepo, pendingRepo, correctionRepo: correctionFake.repo, captureRepo, captureImageRepo, visionReviewRepo, ledgerRepo, notificationRepo } satisfies CaptureRepos;
+  // No close is stored in these tests; `/status` reads the list with an IB run's parts.
+  const priceHistoryRepo = { async listForTicker(_ticker: string, _from?: string) { return [] as { tradeDate: string; close: bigint; high: bigint | null }[] } };
+  const repos = { ...vrFakes.repos, ...ibFakes.repos, priceHistoryRepo, priceSplitRepo, captureChoiceRepo: choiceFakes.captureChoiceRepo, runRepo, bucketRepo, orderRepo, fillRepo, pendingRepo, correctionRepo: correctionFake.repo, captureRepo, captureImageRepo, visionReviewRepo, ledgerRepo, notificationRepo } satisfies CaptureRepos;
   const vr = { runs: vrFakes.runs, cycles: vrFakes.cycles, fills: vrFakes.fills, cash: vrFakes.cash, pending: vrFakes.pending };
   const ib = { runs: ibFakes.runs, cycles: ibFakes.cycles, fills: ibFakes.fills, corrections: ibFakes.corrections, holds: ibFakes.holds, refs: ibFakes.refs, logs: ibFakes.logs };
   return { repos, vr, ib, choices: choiceFakes.choices, pending, fills, ledger, notifications, captures, corrections: correctionFake.store, stateFor };

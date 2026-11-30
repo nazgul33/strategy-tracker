@@ -143,7 +143,7 @@ describe('recordKnownSplits', () => {
       s.provider.splits = reported
       const run = (await s.f.repos.ibRunRepo.get(id))!
       const morning = async (target: string) => {
-        const parts = await loadIbParts(run, s.f.repos)
+        const parts = await loadIbParts(run, s.f.repos, target)
         return ibReplay({ ...sliceOf(parts, parts.cycles[0]!), target })
       }
       // With no recorded split the correction converts no close: the split morning reads the close of the 7th as traded.

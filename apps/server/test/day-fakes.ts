@@ -91,11 +91,12 @@ export function makeRepos() {
   const ibFakes = makeIbFakes({ otherRuns: () => [...runs, ...vrFakes.runs] })
   const vrFakes = makeVrFakes({ otherRuns: () => [...runs, ...ibFakes.runs] })
   const choiceFakes = makeChoiceFakes()
-  const priceHistory: { ticker: string; tradeDate: string; close: bigint }[] = []
+  const priceHistory: { ticker: string; tradeDate: string; close: bigint; high?: bigint }[] = []
   const priceHistoryRepo = {
     async listForTicker(ticker: string, from?: string) {
       const t = normTicker(ticker)
       return priceHistory.filter((r) => r.ticker === t && (!from || r.tradeDate >= from)).sort((a, b) => (a.tradeDate < b.tradeDate ? -1 : 1))
+        .map((r) => ({ ...r, high: r.high ?? null }))
     },
     async oldestDate(ticker: string): Promise<string | null> { return (await priceHistoryRepo.listForTicker(ticker))[0]?.tradeDate ?? null },
   }

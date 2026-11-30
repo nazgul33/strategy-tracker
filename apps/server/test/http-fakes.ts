@@ -199,6 +199,7 @@ export function makeFakes() {
       return priceHistory
         .filter((r) => r.ticker === t && (!from || r.tradeDate >= from))
         .sort((a, b) => (a.tradeDate < b.tradeDate ? -1 : 1))
+        .map((r) => ({ ...r, high: r.high ?? null }))
     },
     async listBars(ticker: string, from: string, to: string) {
       const t = normTicker(ticker)

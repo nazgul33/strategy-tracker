@@ -161,10 +161,15 @@ export async function _splitReadPins(c: CaptureRepos, b: DashboardRepos, l: IbLo
   await l.priceSplitRepo.removeOwner('X', '2026-01-01')
   // @ts-expect-error a listed split carries its ratio as two numbers
   const _n: string = (await l.priceSplitRepo.listForTicker('X'))[0]!.numerator
+  // @ts-expect-error a stored close comes with the day's high, null when none is stored
+  const _h: bigint = (await l.priceHistoryRepo.listForTicker('X'))[0]!.high
+  // @ts-expect-error /status reads the stored closes with an IB run's parts and writes none
+  await c.priceHistoryRepo.upsertMany([])
 }
 
 export const _hasSplits = (r: ReturnType<typeof getRepos>): Pick<HttpRepoSurface, 'priceSplitRepo' | 'priceHistoryRepo'> & Pick<DayRepoSurface, 'priceSplitRepo' | 'priceHistoryRepo'> => r
 export const _readsSplits = (r: ReturnType<typeof getRepos>): Pick<CaptureRepos, 'priceSplitRepo'> & Pick<DashboardRepos, 'priceSplitRepo'> & Pick<IbLoadRepos, 'priceSplitRepo'> => r
+export const _loadsIbParts = (r: ReturnType<typeof getRepos>): IbLoadRepos & DashboardRepos & Pick<CaptureRepos, 'priceHistoryRepo'> => r
 export const _hasNew = (r: ReturnType<typeof getRepos>): Pick<HttpRepoSurface, 'vrPendingRepo' | 'captureChoiceRepo'> => r
 export const _fakeHasNew = (r: ReturnType<typeof makeVrFakes>['repos']): Pick<VrRepos, 'vrPendingRepo'> => r
 export type _realChoice = Expect<IsNever<ArityMismatches<ReturnType<typeof getCaptureChoiceRepos>, { captureChoiceRepo: CaptureChoiceRepo }>>>

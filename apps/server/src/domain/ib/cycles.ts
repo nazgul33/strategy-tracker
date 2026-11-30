@@ -51,11 +51,12 @@ export function cycleEndedBySplit(parts: IbParts, day: ISODate): IbCycleRow | nu
 /**
  * Replays the latest cycle to `target`, opening the next cycle for as long as the replay finds the last one ended. Call inside the run lock.
  * `waiting`: the latest cycle looks ended, but on a split that is only assumed. No cycle is opened on an assumption, so it stays the latest.
+ * The parts are loaded with `target` as their order day (`assumeBefore`).
  */
 export async function ensureCycle(
   run: IbRunRow, repos: IbLoadRepos, target: ISODate,
 ): Promise<{ parts: IbParts; cycle: IbCycleRow; morning: IbMorning; waiting: boolean }> {
-  let parts = await loadIbParts(run, repos)
+  let parts = await loadIbParts(run, repos, target)
   for (let round = 0; ; round++) {
     const cycle = parts.cycles.at(-1)
     if (!cycle) throw new Error(`ib run ${run.id} has no cycle`)
@@ -65,6 +66,6 @@ export async function ensureCycle(
     const next = nextCycle(run, cycle, endBooks(parts, cycle, morning.date).cashCents, morning.date, lastFillId(parts.fills))
     if (next === null) return { parts, cycle, morning, waiting: false }
     await repos.ibCycleRepo.open(next)
-    parts = await loadIbParts(run, repos)
+    parts = await loadIbParts(run, repos, target)
   }
 }

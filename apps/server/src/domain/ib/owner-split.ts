@@ -44,9 +44,9 @@ async function siblingsOf(run: IbRunRow, repos: IbSplitDeps['repos']): Promise<I
   return (await repos.ibRunRepo.list()).filter((r) => r.id !== run.id && normTicker(r.ticker) === ticker)
 }
 
-/** The parts of the siblings whose books are still read every morning: the active and the paused ones. Read without their lock. */
-const liveParts = (siblings: readonly IbRunRow[], repos: IbSplitDeps['repos']): Promise<IbParts[]> =>
-  Promise.all(siblings.filter((r) => r.status === 'active' || r.status === 'paused').map((r) => loadIbParts(r, repos)))
+/** The parts of the siblings whose books are still read every morning: the active and the paused ones, as of the order day `target`. Read without their lock. */
+const liveParts = (siblings: readonly IbRunRow[], repos: IbSplitDeps['repos'], target: ISODate): Promise<IbParts[]> =>
+  Promise.all(siblings.filter((r) => r.status === 'active' || r.status === 'paused').map((r) => loadIbParts(r, repos, target)))
 
 /**
  * Each run's latest cycle, the only one that assumes a split, read with the ticker's recorded splits as `change` leaves them and the run's own
@@ -86,7 +86,7 @@ export function enterIbSplit(run: IbRunRow, body: unknown, deps: IbSplitDeps): P
     const answeredBy = splitStates(recorded, parts.corrections).find((s) => s.effectiveOn === effectiveOn)?.correctionId ?? null
     checkWouldBe(recorded, latest, answeredBy === null ? [...parts.corrections, { ...entry, id: NEW_ENTRY_ID, createdAt: '' }] : parts.corrections, target)
     // Every other live run on the ticker will assume the split, or read it through the answer it already has for that day.
-    checkSplitChange(await liveParts(await siblingsOf(current, deps.repos), deps.repos), withSplit, target, 'ib-split-breaks-run')
+    checkSplitChange(await liveParts(await siblingsOf(current, deps.repos), deps.repos, target), withSplit, target, 'ib-split-breaks-run')
     // False when another writer recorded a split for that day after the parts were read.
     if (!(await deps.repos.priceSplitRepo.recordOwner(split))) throw new DomainError('ib-split-recorded')
     const id = answeredBy ?? (await insertAnswer(entry, split, deps.repos))
@@ -109,7 +109,7 @@ export function removeIbOwnerSplit(run: IbRunRow, effectiveOn: string, deps: IbS
       if (corrections.some((c) => isSplitAnswerOn(c, effectiveOn))) throw new DomainError('ib-split-answered')
     }
     const without = (splits: PriceSplitRow[]): PriceSplitRow[] => splits.filter((s) => s.effectiveOn !== split.effectiveOn)
-    checkSplitChange([parts, ...(await liveParts(others, repos))], without, target, 'ib-split-in-use')
+    checkSplitChange([parts, ...(await liveParts(others, repos, target))], without, target, 'ib-split-in-use')
     if (!(await repos.priceSplitRepo.removeOwner(current.ticker, split.effectiveOn))) throw new DomainError('ib-split-not-removable')
     await endWrite(current, deps, target)
   })

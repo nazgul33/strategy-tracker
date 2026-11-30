@@ -3,9 +3,8 @@ import { ibBooks } from '@st/strategies/infinite-buying'
 import { renderIbOrdersBlock, renderIbStatus, type IbOrderLine } from '@st/telegram/ib'
 import type { Lang } from '@st/telegram/i18n'
 import type { IbOrderDto } from '../domain/ib/day-log'
-import { sliceOf } from '../domain/ib/load'
+import { loadIbParts, sliceOf, type IbLoadRepos } from '../domain/ib/load'
 import type { IbDayLogRow, IbRepos, IbRunRow } from '../domain/ib/repo-types'
-import type { PriceSplitRepo } from '../domain/repo-types'
 
 // Reads are unlocked and never open a cycle, like VR's. A run whose block fails is logged and left out, so the other blocks still go out.
 async function activeBlocks(repos: IbRepos, what: 'status' | 'orders', build: (run: IbRunRow) => Promise<string | null>): Promise<string[]> {
@@ -27,15 +26,16 @@ const todaysRow = (repos: IbRepos, run: IbRunRow, today: ISODate): Promise<IbDay
 
 const lineOf = (o: IbOrderDto): IbOrderLine => ({ ...o, price: o.price === null ? null : BigInt(o.price) })
 
-/** The books of each active run's current cycle, and what today's newest morning or resend row says about the day. */
-export function ibStatusBlocks(repos: IbRepos & { priceSplitRepo: Pick<PriceSplitRepo, 'listForTicker'> }, lang: Lang, today: ISODate): Promise<string[]> {
+/**
+ * The books of each active run's current cycle, and what today's newest morning or resend row says about the day.
+ * `assumeBefore`: the order day the parts are loaded with.
+ */
+export function ibStatusBlocks(repos: IbRepos & IbLoadRepos, lang: Lang, today: ISODate, assumeBefore: ISODate): Promise<string[]> {
   return activeBlocks(repos, 'status', async (run) => {
-    const [cycles, fills, corrections, priceSplits] = await Promise.all([
-      repos.ibCycleRepo.listForRun(run.id), repos.ibFillRepo.listForRun(run.id), repos.ibCorrectionRepo.listForRun(run.id), repos.priceSplitRepo.listForTicker(run.ticker),
-    ])
-    const cycle = cycles.at(-1)
+    const parts = await loadIbParts(run, repos, assumeBefore)
+    const cycle = parts.cycles.at(-1)
     if (!cycle) return null
-    const slice = sliceOf({ run, cycles, fills, corrections, holds: [], closes: [], priceSplits }, cycle)
+    const slice = sliceOf(parts, cycle)
     const books = ibBooks(slice.cycle, slice.fills, slice.corrections)
     const state = (await todaysRow(repos, run, today).then((r) => (r === null ? null : JSON.parse(r.stateJson)))) ?? {}
     return renderIbStatus({

@@ -16,7 +16,7 @@ async function morningLogged() {
 
 async function check(f: Fakes, runId: number, row: IbDayLogRow) {
   const run = (await f.repos.ibRunRepo.get(runId))!
-  return checkLog(row, await loadIbParts(run, f.repos), await f.repos.ibRefPriceRepo.get(run.ticker, row.tradeDate))
+  return checkLog(row, await loadIbParts(run, f.repos, IB_TODAY), await f.repos.ibRefPriceRepo.get(run.ticker, row.tradeDate))
 }
 
 describe('checkLog', () => {

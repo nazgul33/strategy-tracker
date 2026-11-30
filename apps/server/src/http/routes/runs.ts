@@ -162,7 +162,7 @@ export function runsRouter(deps: HttpDeps): Hono {
 
     const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
     const want = c.req.query('start')
-    const rows = await deps.repos.priceHistoryRepo.listForTicker(run.ticker)
+    const rows: { tradeDate: string; close: bigint }[] = await deps.repos.priceHistoryRepo.listForTicker(run.ticker)
     let start = rows.length > 0 ? rows[0].tradeDate : null
 
     const today = deps.today()

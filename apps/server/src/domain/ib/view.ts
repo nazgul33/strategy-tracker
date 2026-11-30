@@ -92,8 +92,11 @@ export function planView(i: {
   }
 }
 
-// Rows come in ascending trade date; the newest is last.
-const newestClose = (parts: IbParts) => parts.closes.at(-1) ?? null
+// Rows come in ascending trade date; the newest is last. Its date and price only: the views carry no high.
+function newestClose(parts: IbParts): { date: ISODate; close: bigint } | null {
+  const last = parts.closes.at(-1)
+  return last === undefined ? null : { date: last.date, close: last.close }
+}
 
 /** The holding is valued at the newest stored close, read through the recorded splits as of `morning`. */
 function booksView(parts: IbParts, cycle: IbCycleRow, morning: ISODate): IbBooksView {

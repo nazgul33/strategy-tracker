@@ -5,7 +5,7 @@ import { ibLogRouter } from './ib-log'
 import { RUN_STATUSES_SERVER } from './runs'
 import { IbNameTakenError } from '../../domain/ib/repo-types'
 import { loadIbParts } from '../../domain/ib/load'
-import { nyNowOf } from '../../domain/ib/order-day'
+import { nyNowOf, orderDay } from '../../domain/ib/order-day'
 import { IbBadInput, loadIbDetail, loadIbSummaries, parseIbCreate, parseIbSettings, setIbStatus, updateIbSettings } from '../../domain/ib/runs'
 import { cycleViews } from '../../domain/ib/view'
 
@@ -60,7 +60,7 @@ export function ibRouter(deps: HttpDeps): Hono {
   r.get('/runs/:id/cycles', async (c) => {
     const run = await ibRunParam(deps, c.req.param('id'))
     if (!run) return c.json(notFound, 404)
-    return c.json(jsonBig(cycleViews(await loadIbParts(run, deps.repos)).reverse()))
+    return c.json(jsonBig(cycleViews(await loadIbParts(run, deps.repos, orderDay(nyNowOf(deps)))).reverse()))
   })
   r.route('/', ibEntriesRouter(deps))
   r.route('/', ibLogRouter(deps))

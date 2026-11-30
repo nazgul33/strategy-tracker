@@ -9,6 +9,7 @@ import { makeFakes } from './http-fakes'
 
 const TODAY = '2026-11-26'
 const EXPECTED = '2026-11-25'
+const ORDER_DAY = '2026-11-27' // TODAY is Thanksgiving: the order day is the Friday after it
 const run = (over: Partial<DashboardRunInput>): DashboardRunInput => ({
   id: 1, name: 'r', ticker: 'SOXL', status: 'active', shares: 0, cashCents: 0, waiting: 0, lastClose: null, ...over,
 })
@@ -239,7 +240,7 @@ describe('loadDashboard', () => {
     await f.repos.pendingRepo.decide(decided, 'rejected', { side: 'buy', shares: 5, price: 100_000n, fee: 0, filledOn: '2026-11-06', bucketIdx: 0 })
     await f.repos.pendingRepo.insert(pend(b))
     await f.repos.priceHistoryRepo.upsertMany([{ ticker: 'SOXL', tradeDate: '2026-11-25', close: 361_800n }])
-    const d = await loadDashboard({ repos: f.repos, today: TODAY, expectedClose: EXPECTED })
+    const d = await loadDashboard({ repos: f.repos, today: TODAY, expectedClose: EXPECTED, ibAssumeBefore: ORDER_DAY })
     expect(d.groups[0].runs).toHaveLength(2)
     expect(d.groups[0].runs[0]).toMatchObject({ id: a, shares: 118, cashCents: 2_010_510, waiting: 2, stockCents: 426_924, valueCents: 2_437_434, close: 361_800n })
     expect(d.groups[0].runs[1]).toMatchObject({ id: b, waiting: 1 })
@@ -257,7 +258,7 @@ describe('loadDashboard', () => {
       { ticker: 'TQQQ', tradeDate: '2026-11-09', close: 460_000n }, { ticker: 'TQQQ', tradeDate: '2026-11-10', close: 470_000n },
     ])
     const summary = (await loadVrSummaries({ repos: f.repos, today: TODAY }))[0]!
-    const row = (await loadDashboard({ repos: f.repos, today: TODAY, expectedClose: EXPECTED })).groups[1].runs[0]!
+    const row = (await loadDashboard({ repos: f.repos, today: TODAY, expectedClose: EXPECTED, ibAssumeBefore: ORDER_DAY })).groups[1].runs[0]!
     expect(summary.shares).toBe(80)
     expect(row).toMatchObject({ id, shares: summary.shares, cashCents: summary.poolCents, valueCents: summary.valueCents, waiting: 1, close: 470_000n, closeDate: '2026-11-10' })
   })
@@ -267,7 +268,7 @@ describe('loadDashboard', () => {
     const id = await f.repos.vrRunRepo.create(vrInput('New', 'NOPE'))
     const summary = (await loadVrSummaries({ repos: f.repos, today: TODAY }))[0]!
     expect(summary.valueCents).toBeNull()
-    const d = await loadDashboard({ repos: f.repos, today: TODAY, expectedClose: EXPECTED })
+    const d = await loadDashboard({ repos: f.repos, today: TODAY, expectedClose: EXPECTED, ibAssumeBefore: ORDER_DAY })
     expect(d.groups[1].runs[0]).toMatchObject({ id, shares: 0, stockCents: 0, valueCents: 1_000_000, closeMark: null, close: null, closeDate: null })
     expect(d.groups[1].incomplete).toBe(false)
     expect(d.closeDate).toBeNull()
@@ -283,7 +284,7 @@ describe('loadDashboard', () => {
     const vc = await f.repos.vrRunRepo.create(vrInput('VC'))
     await f.repos.vrRunRepo.updateStatus(vp, 'paused')
     await f.repos.vrRunRepo.updateStatus(vc, 'closed')
-    const d = await loadDashboard({ repos: f.repos, today: TODAY, expectedClose: EXPECTED })
+    const d = await loadDashboard({ repos: f.repos, today: TODAY, expectedClose: EXPECTED, ibAssumeBefore: ORDER_DAY })
     expect(d.groups[0].runs.map((r) => [r.id, r.status])).toEqual([[paused, 'paused']])
     expect(d.groups[1].runs.map((r) => [r.id, r.status])).toEqual([[vp, 'paused']])
   })
@@ -301,7 +302,7 @@ describe('loadDashboard', () => {
       await f.repos.ibCycleRepo.open({ runId: id, seq: 2, startDate: '2026-11-10', poolCents: 200_000, surplusCents: 5_000, splits: 40, volatilityPpm: 150_000, costPpm: 0, openFillId: mark })
       await f.repos.ibFillRepo.insert(buy(id, 9, 110_000n))
       await f.repos.priceHistoryRepo.upsertMany([{ ticker: 'TQQQ', tradeDate: '2026-11-25', close: 120_000n }])
-      const d = await loadDashboard({ repos: f.repos, today: TODAY, expectedClose: EXPECTED })
+      const d = await loadDashboard({ repos: f.repos, today: TODAY, expectedClose: EXPECTED, ibAssumeBefore: ORDER_DAY })
       expect(d.groups[2].runs).toHaveLength(1)
       expect(d.groups[2].runs[0]).toMatchObject({
         id, shares: 9, close: 120_000n, closeDate: '2026-11-25', stockCents: 10_800, cashCents: 195_100, valueCents: 205_900, waiting: 0,
@@ -317,7 +318,7 @@ describe('loadDashboard', () => {
       await f.repos.ibFillRepo.insert(buy(id, 9, 110_000n))
       await f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-11-10', numerator: 2, denominator: 1 }, [], null)
       await f.repos.priceHistoryRepo.upsertMany([{ ticker: 'TQQQ', tradeDate: '2026-11-25', close: 60_000n }])
-      const d = await loadDashboard({ repos: f.repos, today: TODAY, expectedClose: EXPECTED })
+      const d = await loadDashboard({ repos: f.repos, today: TODAY, expectedClose: EXPECTED, ibAssumeBefore: ORDER_DAY })
       expect(d.groups[2].runs[0]).toMatchObject({ id, shares: 18, close: 60_000n, closeDate: '2026-11-25', stockCents: 10_800, cashCents: 190_100, valueCents: 200_900 })
     })
 
@@ -328,7 +329,7 @@ describe('loadDashboard', () => {
       await f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-11-10', numerator: 2, denominator: 1 }, [], null)
       await f.repos.ibCorrectionRepo.insert({ runId: id, kind: 'none', effectiveOn: '2026-11-10', ratioNum: null, ratioDen: null, shares: null, avgPrice: null, amountCents: null, note: null })
       await f.repos.priceHistoryRepo.upsertMany([{ ticker: 'TQQQ', tradeDate: '2026-11-09', close: 60_000n }])
-      const d = await loadDashboard({ repos: f.repos, today: TODAY, expectedClose: EXPECTED })
+      const d = await loadDashboard({ repos: f.repos, today: TODAY, expectedClose: EXPECTED, ibAssumeBefore: ORDER_DAY })
       expect(d.groups[2].runs[0]).toMatchObject({ id, shares: 9, close: 120_000n, closeDate: '2026-11-09', stockCents: 10_800, cashCents: 190_100, valueCents: 200_900 })
     })
 
@@ -340,7 +341,7 @@ describe('loadDashboard', () => {
       await f.repos.ibRunRepo.updateStatus(paused, 'paused', null)
       await f.repos.ibRunRepo.updateStatus(closed, 'closed', null)
       const before = JSON.stringify([f.ib.cycles, f.ib.fills, f.ib.holds, f.ib.logs], (_k, v) => (typeof v === 'bigint' ? String(v) : v))
-      const d = await loadDashboard({ repos: f.repos, today: TODAY, expectedClose: EXPECTED })
+      const d = await loadDashboard({ repos: f.repos, today: TODAY, expectedClose: EXPECTED, ibAssumeBefore: ORDER_DAY })
       expect(d.groups[2].runs.map((r) => [r.id, r.status])).toEqual([[paused, 'paused'], [live, 'active']])
       expect(d.groups[2].runs[0]).toMatchObject({ shares: 0, stockCents: 0, cashCents: 200_000, valueCents: 200_000 })
       expect(JSON.stringify([f.ib.cycles, f.ib.fills, f.ib.holds, f.ib.logs], (_k, v) => (typeof v === 'bigint' ? String(v) : v))).toBe(before)
@@ -358,7 +359,7 @@ describe('loadDashboard', () => {
       ...f.repos,
       priceHistoryRepo: { listForTicker: async (t: string) => { calls.push(t); return f.repos.priceHistoryRepo.listForTicker(t) } },
     }
-    await loadDashboard({ repos, today: TODAY, expectedClose: EXPECTED })
+    await loadDashboard({ repos, today: TODAY, expectedClose: EXPECTED, ibAssumeBefore: ORDER_DAY })
     expect(calls.filter((t) => t === 'TQQQ')).toHaveLength(1)
     expect(calls.filter((t) => t === 'SOXL')).toHaveLength(1)
   })

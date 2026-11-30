@@ -27,7 +27,8 @@ const splitAnswer = (id: number, effectiveOn = SPLIT_DAY) => correction(id, 'spl
 
 /** 10 shares bought at 100.0000 on 2026-12-02 and a 2-for-1 split recorded for 2026-12-08. */
 const parts = (over: Partial<IbParts> = {}): IbParts => ({
-  run, cycles: [cycle()], fills: [fill(1, 'buy', 10, 1_000_000n, '2026-12-02')], corrections: [], holds: [], closes: [], priceSplits: [recorded()], ...over,
+  run, cycles: [cycle()], fills: [fill(1, 'buy', 10, 1_000_000n, '2026-12-02')], corrections: [], holds: [], closes: [], priceSplits: [recorded()],
+  sent: [], settled: [], assumeBefore: '2026-12-09', ...over,
 })
 function books(p: IbParts, morning?: string, of: IbCycleRow = p.cycles.at(-1)!) {
   const slice = sliceOf(p, of)
@@ -182,7 +183,7 @@ describe('an assumed split', () => {
     await f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: SPLIT_DAY, numerator: 2, denominator: 1 }, [], null)
     await f.repos.priceSplitRepo.record({ ticker: 'SOXL', effectiveOn: SPLIT_DAY, numerator: 3, denominator: 1 }, [], null)
     const stored = (await f.repos.ibRunRepo.get(id))!
-    const loaded = await loadIbParts(stored, f.repos)
+    const loaded = await loadIbParts(stored, f.repos, '2026-12-09')
     expect(loaded.priceSplits).toMatchObject([{ ticker: 'TQQQ', effectiveOn: SPLIT_DAY, numerator: 2, denominator: 1, source: 'provider' }])
     expect(books(loaded)).toMatchObject({ shares: 20, avg: 500_000n })
     expect((await ensureCycle(stored, f.repos, '2026-12-07')).morning.books).toMatchObject({ shares: 10, avg: 1_000_000n })
