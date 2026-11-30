@@ -76,6 +76,11 @@ export function IbRunsPage() {
                           <Badge tone="warning">{countText(t, 'ib.pendingRunLine', r.pendingCount)}</Badge>
                         </a>
                       )}
+                      {r.waitingCount > 0 && (
+                        <a href={`#/ib/${r.id}?tab=pending`} data-testid={`ibRunWaiting-${r.id}`} className="hover:underline">
+                          <Badge tone="warning">{countText(t, 'ib.waitingRunLine', r.waitingCount)}</Badge>
+                        </a>
+                      )}
                     </span>
                   </Td>
                   <Td className="text-right tabular-nums">{r.cycleSeq}</Td>

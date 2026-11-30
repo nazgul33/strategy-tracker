@@ -107,6 +107,7 @@ export const IB_SUMMARY: IbRunSummaryDto = {
   surplusCents: 0,
   valueCents: 561_120,
   pendingCount: 0,
+  waitingCount: 0,
 };
 
 /** A TQQQ run on reverse day 2 with no close stored yet, so its value is not known. */
@@ -125,6 +126,7 @@ export const IB_SUMMARY_REVERSE: IbRunSummaryDto = {
   surplusCents: 0,
   valueCents: null,
   pendingCount: 0,
+  waitingCount: 0,
 };
 
 export const IB_CYCLE: IbCycleDto = {
@@ -153,6 +155,7 @@ export const IB_DETAIL: IbRunDetailDto = {
   plan: IB_PLAN,
   splitHold: null,
   pendingCount: 0,
+  waitingCount: 0,
   sent: 'same',
   warnDays: [],
 };

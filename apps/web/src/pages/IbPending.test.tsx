@@ -82,6 +82,24 @@ describe('IbPendingPage', () => {
     expect(container.textContent).not.toContain(EMPTY);
   });
 
+  it('lists a run with only waiting screenshot fills, with one line for them, and one line for each count a run has', async () => {
+    list.json = [
+      run({ waitingCount: 3 }),
+      run({ id: 7, name: 'UPRO infinite', ticker: 'UPRO', pendingCount: 2, waitingCount: 1 }),
+      run({ id: 8, name: 'SPXL infinite', ticker: 'SPXL', pendingCount: 1 }),
+      IB_SUMMARY_REVERSE,
+    ];
+    await render();
+    expect(sectionIds()).toEqual(['ibPendingRun-5', 'ibPendingRun-7', 'ibPendingRun-8']);
+
+    const lines = (id: number) => [...section(id)!.querySelectorAll('p')].map((p) => p.textContent);
+    expect(lines(5)).toEqual(['3 screenshot fills waiting']);
+    expect(lines(7)).toEqual(['2 days to settle', '1 screenshot fill waiting']);
+    expect(lines(8)).toEqual(['1 day to settle']);
+    expect(section(5)!.querySelector('a')!.getAttribute('href')).toBe('#/ib/5?tab=pending');
+    expect(container.textContent).not.toContain(EMPTY);
+  });
+
   it('lists a paused run and a closed one: a run closed on a day whose orders went out keeps that day assumed', async () => {
     list.json = [run({ id: 8, status: 'closed', pendingCount: 3 }), run({ id: 9, status: 'paused', pendingCount: 1 })];
     await render();

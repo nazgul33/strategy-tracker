@@ -60,6 +60,8 @@ export type IbRunSummaryDto = IbRunDto & {
   valueCents: number | null;
   /** The number of open assumed days. */
   pendingCount: number;
+  /** The number of screenshot fills waiting to be confirmed. */
+  waitingCount: number;
 };
 
 /** A split recorded after a cycle ended; the cycle's prices and share counts are as they were before it. */
@@ -174,6 +176,8 @@ export interface IbRunDetailDto {
   plan: IbPlanDto;
   splitHold: IbSplitHoldDto | null;
   pendingCount: number;
+  /** The number of screenshot fills waiting to be confirmed. */
+  waitingCount: number;
   /** The orders of the order day against the ones sent that day: none sent, the same, or others. */
   sent: 'none' | 'same' | 'differs';
   warnDays: { date: string; assumedFills: number | null }[];

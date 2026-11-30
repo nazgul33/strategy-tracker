@@ -1,0 +1,59 @@
+// Wire shapes of the waiting screenshot fills of an IB run (apps/server/src/domain/ib/{pending,pending-labels}.ts,
+// apps/server/src/http/routes/ib-pending.ts). Prices are myriadth strings, a fee is cents.
+import type { IbAssumedOutcome } from './api.ib.assumed.types';
+import type { IbOrderKind, IbOrderType, IbSide } from './api.ib.types';
+
+/** How a waiting row stands against the orders sent for its day; computed on every read, never stored. */
+export type IbPendingLabel = 'as-expected' | 'differs' | 'already-booked' | 'not-expected' | 'no-orders' | 'not-checked';
+
+/** The order a row matches (or that a booked fill answers), with what was sent and what the day's close implied for it. */
+export interface IbPendingOrderDto {
+  side: IbSide;
+  type: IbOrderType;
+  kind: IbOrderKind;
+  /** null for a market-on-close order. */
+  price: string | null;
+  shares: number;
+  outcome: IbAssumedOutcome;
+  fillPrice: string | null;
+}
+
+export interface IbPendingDto {
+  id: number;
+  captureId: number;
+  side: IbSide;
+  shares: number;
+  price: string;
+  /** null = computed from the cycle's cost rate when it is confirmed. */
+  fee: number | null;
+  filledOn: string;
+  /** false = the screenshot showed no date and the reading day was used. */
+  dateRead: boolean;
+  dateAfterToday: boolean;
+  /** Price of the fill it may duplicate: the stored mark, or one worked out when the list is read. */
+  dupPrice: string | null;
+  /** The order price read from the screenshot; null when it had none. */
+  orderPrice: string | null;
+  hasImage: boolean;
+  createdAt: string;
+  label: IbPendingLabel;
+  order: IbPendingOrderDto | null;
+}
+
+/** USD strings; a blank or missing fee is left to the server at confirm. */
+export interface IbPendingInput {
+  side: IbSide;
+  shares: number;
+  price: string;
+  fee?: string;
+  filledOn: string;
+}
+
+export interface IbConfirmAllResult {
+  confirmed: number;
+  refused: { id: number; error: string }[];
+  skippedDuplicates: number;
+  skippedUndated: number;
+  skippedLabel: number;
+  resent: boolean;
+}

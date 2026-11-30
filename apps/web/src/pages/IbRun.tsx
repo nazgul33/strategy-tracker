@@ -16,6 +16,8 @@ import { IbSettingsModal } from '../components/ib/IbSettingsModal';
 import { IbSplitBanner } from '../components/ib/IbSplitBanner';
 import { IbSummary } from '../components/ib/IbSummary';
 import { countText } from '../components/ib/ibAssumedText';
+import { UploadDialog } from '../components/forms/UploadDialog';
+import type { UploadCloseOutcome } from '../components/forms/UploadDialog';
 import { useAsync } from '../components/hooks';
 import { NotificationsPanel } from '../components/RunPanels';
 import { Badge, Button, Card, ErrorNote, Modal, Spinner } from '../components/ui';
@@ -45,6 +47,7 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
   // Closing always asks; pausing asks only when today's unsettled orders would be assumed.
   const [confirming, setConfirming] = useState<'close' | 'pause' | null>(null);
   const [showSettings, setShowSettings] = useState(false);
+  const [uploadOpen, setUploadOpen] = useState(false);
 
   const selectTab = (next: Tab) => {
     setTab(next);
@@ -102,6 +105,8 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
 
   const { run } = data;
   const ordersSentToday = data.warnDays.some((day) => day.date === data.today);
+  // The days to settle and the screenshot fills to confirm are both on the Pending tab.
+  const openCount = data.pendingCount + data.waitingCount;
   const actions = runActions(run.status).filter((action) => !(action === 'resume' && run.holdReason !== null));
   const panelProps = { runId: id, costPpm: data.cycle.costPpm, today: data.today, onChanged: () => void reload() };
   const fillsProps = { ...panelProps, fillDate: data.fillDate, warnDays: data.warnDays };
@@ -137,6 +142,9 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
               </Button>
             ),
           )}
+          <Button data-testid="uploadScreenshot" variant="secondary" onClick={() => setUploadOpen(true)}>
+            {t('upload.title')}
+          </Button>
           {run.status !== 'closed' && <Button onClick={() => setShowSettings(true)}>{t('ib.settings')}</Button>}
         </div>
       </div>
@@ -148,6 +156,13 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
       {data.pendingCount > 0 && (
         <div data-testid="ibAssumedBanner" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning/40 bg-warning/10 p-4">
           <p className="text-sm">{countText(t, 'ib.assumed.banner', data.pendingCount)}</p>
+          <Button onClick={openPending}>{t('ib.assumed.bannerOpen')}</Button>
+        </div>
+      )}
+
+      {data.waitingCount > 0 && (
+        <div data-testid="ibWaitingBanner" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning/40 bg-warning/10 p-4">
+          <p className="text-sm">{countText(t, 'ib.waiting.banner', data.waitingCount)}</p>
           <Button onClick={openPending}>{t('ib.assumed.bannerOpen')}</Button>
         </div>
       )}
@@ -170,7 +185,7 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
               tab === item.id ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted'
             }`}
           >
-            {item.id === 'pending' && data.pendingCount > 0 ? t('ib.tabPendingCount', { n: data.pendingCount }) : t(item.labelKey)}
+            {item.id === 'pending' && openCount > 0 ? t('ib.tabPendingCount', { n: openCount }) : t(item.labelKey)}
           </button>
         ))}
       </div>
@@ -209,6 +224,16 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
             </Button>
           </div>
         </Modal>
+      )}
+
+      {uploadOpen && (
+        <UploadDialog
+          target={{ runId: id }}
+          onClose={({ uploaded, goToPending }: UploadCloseOutcome) => {
+            setUploadOpen(false);
+            if (uploaded) selectTab(goToPending ? 'pending' : tab);
+          }}
+        />
       )}
 
       {showSettings && <IbSettingsModal run={run} onClose={() => setShowSettings(false)} onSaved={() => void reload()} />}
