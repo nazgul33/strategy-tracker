@@ -105,6 +105,46 @@ export async function confirmIbPending(run: IbRunRow, id: number, deps: IbPendin
   return fillId
 }
 
+export interface IbConfirmAllResult {
+  confirmed: number
+  refused: { id: number; error: string }[]
+  skippedDuplicates: number
+  skippedUndated: number
+  skippedLabel: number
+}
+
+/** Within a day: the fills that answer a limit order first (the take-profit is counted before the close fills), then buys, then sells. */
+const rankOf = (r: IbPendingView): number => (r.order?.type === 'limit' ? 0 : r.side === 'buy' ? 1 : 2)
+
+/**
+ * Books the waiting rows that need no second look: labelled as expected, not marked as a possible duplicate, dated from the screenshot.
+ * Which rows go in, and in which order (by day, then `rankOf`, then id), is decided once from the list read at the start; each row then
+ * goes through `confirmIbPending` with its own hold of the lock. A refusal is listed with its code and the rest goes on.
+ */
+export async function confirmAllIbPending(run: IbRunRow, deps: IbPendingDeps): Promise<IbConfirmAllResult> {
+  const rows = await listIbPending(run, deps)
+  const marked = rows.filter((r) => r.dupPrice !== null)
+  const unmarked = rows.filter((r) => r.dupPrice === null)
+  const undated = unmarked.filter((r) => !r.dateRead)
+  const dated = unmarked.filter((r) => r.dateRead)
+  const attempt = dated.filter((r) => r.label === 'as-expected')
+    .sort((a, b) => (a.filledOn < b.filledOn ? -1 : a.filledOn > b.filledOn ? 1 : 0) || rankOf(a) - rankOf(b) || a.id - b.id)
+  const result: IbConfirmAllResult = {
+    confirmed: 0, refused: [], skippedDuplicates: marked.length, skippedUndated: undated.length, skippedLabel: dated.length - attempt.length,
+  }
+  for (const r of attempt) {
+    try {
+      await confirmIbPending(run, r.id, deps)
+      result.confirmed++
+    } catch (e) {
+      if (e instanceof DomainError) result.refused.push({ id: r.id, error: e.kind })
+      else if (e instanceof IbNotFoundError) result.refused.push({ id: r.id, error: 'ib-not-pending' })
+      else throw e
+    }
+  }
+  return result
+}
+
 export function rejectIbPending(run: IbRunRow, id: number, deps: IbPendingDeps): Promise<void> {
   return withRunLock(run.id, async () => {
     const row = await loadIbPending(run, id, deps)

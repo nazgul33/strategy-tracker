@@ -234,7 +234,7 @@ describe('renderIbSkipped', () => {
 })
 
 describe('renderIbStatus', () => {
-  const v = { runId: 200001, ticker: 'SOXL', shares: 8, cashCents: 513_120, kind: 'first-half', reverseDay: 0, t: '1.000', assumedDays: 0 }
+  const v = { runId: 200001, ticker: 'SOXL', shares: 8, cashCents: 513_120, kind: 'first-half', reverseDay: 0, t: '1.000', assumedDays: 0, waitingCount: 0 }
   test('with a log: the run, the books, the day kind and T', () => {
     const out = renderIbStatus(v, 'en')
     expect(out).toContain('IB run #200001 SOXL')
@@ -258,6 +258,15 @@ describe('renderIbStatus', () => {
     expect(lines(1, 'ko').at(-1)).toBe('런 페이지에서 확정할 날이 1일 있습니다.')
     expect(lines(3, 'ko').at(-1)).toBe('런 페이지에서 확정할 날이 3일 있습니다.')
     expect(lines(2, 'en', { kind: null, t: null }).slice(2)).toEqual(['No orders were logged today.', '2 days to settle on the run page.'])
+  })
+  test('waiting screenshot fills add a line after the days to settle; none adds nothing', () => {
+    const lines = (waitingCount: number, lang: 'en' | 'ko' = 'en', over: object = {}) => renderIbStatus({ ...v, ...over, waitingCount }, lang).split('\n')
+    expect(lines(0)).toHaveLength(3)
+    expect(lines(1).slice(2)).toEqual(['Today: first half  T: 1.000', '1 screenshot fill waits on the run page.'])
+    expect(lines(4).slice(2)).toEqual(['Today: first half  T: 1.000', '4 screenshot fills wait on the run page.'])
+    expect(lines(4, 'en', { assumedDays: 2 }).slice(3)).toEqual(['2 days to settle on the run page.', '4 screenshot fills wait on the run page.'])
+    expect(lines(1, 'ko').at(-1)).toBe('스크린샷 체결 1건이 런 페이지에서 확인을 기다립니다.')
+    expect(lines(4, 'ko').at(-1)).toBe('스크린샷 체결 4건이 런 페이지에서 확인을 기다립니다.')
   })
 })
 

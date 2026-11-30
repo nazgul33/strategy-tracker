@@ -25,6 +25,8 @@ export interface IbStatusView {
   runId: number; ticker: string; shares: number; cashCents: number; kind: string | null; reverseDay: number; t: string | null
   /** The open assumed days of the run's latest cycle. */
   assumedDays: number
+  /** The run's waiting screenshot rows. */
+  waitingCount: number
 }
 
 const MAX_CHUNK = 4000
@@ -150,6 +152,7 @@ function todayLine(v: IbStatusView, lang: Lang): string {
 export function renderIbStatus(v: IbStatusView, lang: Lang): string {
   const lines = [t('ib-run-line', lang, { id: v.runId, ticker: v.ticker }), t('ib-holdings', lang, { shares: v.shares, cash: usd(v.cashCents) }), todayLine(v, lang)]
   if (v.assumedDays > 0) lines.push(v.assumedDays === 1 ? t('ib-status-assumed-one', lang) : t('ib-status-assumed', lang, { n: v.assumedDays }))
+  if (v.waitingCount > 0) lines.push(v.waitingCount === 1 ? t('ib-status-waiting-one', lang) : t('ib-status-waiting', lang, { n: v.waitingCount }))
   return lines.join('\n')
 }
 

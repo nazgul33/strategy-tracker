@@ -24,6 +24,8 @@ export const IB_CAPTURE_CATALOG: Record<string, MsgEntry> = {
     en: 'IB run #{id} {ticker}: nothing new to confirm. Fills in this screenshot already booked, waiting or rejected: {n}.',
     ko: 'IB 런 #{id} {ticker}: 새로 확인할 체결이 없습니다. 이 스크린샷의 체결 {n}건은 이미 기록되었거나 확인 대기 중이거나 거부되었습니다.',
   },
+  'ib-status-waiting': { en: '{n} screenshot fills wait on the run page.', ko: '스크린샷 체결 {n}건이 런 페이지에서 확인을 기다립니다.' },
+  'ib-status-waiting-one': { en: '1 screenshot fill waits on the run page.', ko: '스크린샷 체결 1건이 런 페이지에서 확인을 기다립니다.' },
   'ib-capture-duplicate': {
     en: 'IB run #{id} {ticker}: this screenshot was already taken in for this run. Nothing was added.',
     ko: 'IB 런 #{id} {ticker}: 이 스크린샷은 이 런에 이미 받아 두었습니다. 추가된 체결은 없습니다.',

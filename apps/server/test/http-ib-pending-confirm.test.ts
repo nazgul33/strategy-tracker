@@ -134,7 +134,8 @@ describe('scoping and authentication', () => {
   test('another strategy\'s run, a malformed id, an unknown run and another run\'s row answer 404', async () => {
     const s = await threeDays()
     const mr = await createRun(s.app, s.auth, { name: 'mr', ticker: 'AAPL', costPpm: 0, poolCents: 100 })
-    for (const rid of [mr, 'abc', 999_999]) expect(await s.req('POST', `/api/ib/runs/${rid}/pending/1/confirm`)).toEqual(NOT_FOUND)
+    const vr = (await s.req('POST', '/api/vr/runs', { name: 'vr', ticker: 'SOXL', cashCents: 1_000_000 })).body.id as number
+    for (const rid of [mr, vr, 'abc', 999_999]) expect(await s.req('POST', `/api/ib/runs/${rid}/pending/1/confirm`)).toEqual(NOT_FOUND)
     expect(await s.req('POST', s.at('abc'))).toEqual(NOT_FOUND)
     const other = (await s.req('POST', '/api/ib/runs', { name: 'other', ticker: 'SOXL', poolCents: 200_000 })).body.id as number
     const [foreign] = await s.f.repos.ibPendingRepo.insertMany([{ runId: other, captureId: 9, side: 'buy', shares: 1, price: 10_000n, fee: 0, filledOn: A_START, dateRead: true, dupPrice: null, orderPrice: null }])

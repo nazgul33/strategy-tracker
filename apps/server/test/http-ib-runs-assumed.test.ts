@@ -53,6 +53,24 @@ describe('GET /api/ib/runs/:id with assumed days', () => {
     expect((await s.req('GET', `/api/ib/runs/${s.runId}`)).body).toMatchObject({ pendingCount: 0, warnDays: [], plan: { assumedDays: [], notCountedYet: null } })
   })
 
+  it('the detail and the runs list carry waitingCount: the waiting screenshot rows, apart from the open days', async () => {
+    const s = await monday()
+    const list = async () => (await s.req('GET', '/api/ib/runs')).body
+    const detail = async () => (await s.req('GET', `/api/ib/runs/${s.runId}`)).body
+    expect(await detail()).toMatchObject({ pendingCount: 1, waitingCount: 0 })
+    expect(await list()).toMatchObject([{ pendingCount: 1, waitingCount: 0 }])
+    const first = await s.pending({ shares: 12, price: 310_200n, orderPrice: 314_000n })
+    await s.pending({ shares: 3, price: 310_000n }, false)
+    expect(await detail()).toMatchObject({ pendingCount: 1, waitingCount: 2 })
+    expect(await list()).toMatchObject([{ pendingCount: 1, waitingCount: 2 }])
+    // Another run's rows are not counted; a decided row stops counting.
+    const other = (await s.req('POST', '/api/ib/runs', { name: 'other', ticker: 'SOXL', poolCents: 200_000 })).body.id as number
+    await s.f.repos.ibPendingRepo.insertMany([{ runId: other, captureId: 9, side: 'buy', shares: 1, price: 10_000n, fee: 0, filledOn: A_DAY, dateRead: true, dupPrice: null, orderPrice: null }])
+    await s.req('POST', `/api/ib/runs/${s.runId}/pending/${first}/reject`)
+    expect(await detail()).toMatchObject({ waitingCount: 1 })
+    expect((await list()).map((r: { id: number; waitingCount: number }) => [r.id, r.waitingCount])).toEqual([[s.runId, 1], [other, 1]])
+  })
+
   it('a run with nothing sent has every field, empty', async () => {
     const s = await assumedHttp(TUE_AM)
     await s.close(A_DAY, 310_200n)

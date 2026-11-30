@@ -9,7 +9,7 @@ import { ensureCycle } from './cycles'
 import type { IbLoadRepos } from './load'
 import { orderDay, pauseFrom, type NyNow } from './order-day'
 import { SENT_KINDS } from './sent-orders'
-import type { IbRunRow, NewIbRun } from './repo-types'
+import type { IbRepos, IbRunRow, NewIbRun } from './repo-types'
 import { buildIbDetail, buildIbSummary, type IbRunDetail, type IbRunSummary } from './view'
 
 export class IbBadInput extends Error {
@@ -70,6 +70,8 @@ export function parseIbCreate(body: any, defaultCostPpm: number, today: ISODate)
 }
 
 export interface IbReadDeps { repos: IbLoadRepos; now: NyNow }
+/** What the run page and the runs list read: the books' deps and the count of waiting screenshot rows. */
+export interface IbViewDeps extends IbReadDeps { repos: IbLoadRepos & Pick<IbRepos, 'ibPendingRepo'> }
 
 /** Inside the run lock: the parts, the current cycle, the morning of the order day and whether that cycle is waiting to be settled. */
 export async function readLocked(run: IbRunRow, deps: IbReadDeps) {
@@ -81,17 +83,22 @@ export async function readLocked(run: IbRunRow, deps: IbReadDeps) {
 }
 
 /** Freezes the next cycle when the last one has ended, so a read can write; it never writes a log row. */
-export function loadIbDetail(run: IbRunRow, deps: IbReadDeps): Promise<IbRunDetail> {
+export function loadIbDetail(run: IbRunRow, deps: IbViewDeps): Promise<IbRunDetail> {
   return withRunLock(run.id, async () => {
     const read = await readLocked(run, deps)
-    const storedRef = await deps.repos.ibRefPriceRepo.get(read.parts.run.ticker, read.target)
-    return buildIbDetail({ ...read, storedRef, now: deps.now })
+    const [storedRef, waitingCount] = await Promise.all([
+      deps.repos.ibRefPriceRepo.get(read.parts.run.ticker, read.target), deps.repos.ibPendingRepo.countPending(run.id),
+    ])
+    return buildIbDetail({ ...read, storedRef, now: deps.now, waitingCount })
   })
 }
 
-export async function loadIbSummaries(deps: IbReadDeps): Promise<IbRunSummary[]> {
+export async function loadIbSummaries(deps: IbViewDeps): Promise<IbRunSummary[]> {
   const runs = await deps.repos.ibRunRepo.list()
-  return Promise.all(runs.map((run) => withRunLock(run.id, async () => buildIbSummary(await readLocked(run, deps)))))
+  return Promise.all(runs.map((run) => withRunLock(run.id, async () => {
+    const [read, waitingCount] = await Promise.all([readLocked(run, deps), deps.repos.ibPendingRepo.countPending(run.id)])
+    return buildIbSummary({ ...read, waitingCount })
+  })))
 }
 
 export function setIbStatus(run: IbRunRow, status: RunStatus, deps: IbReadDeps): Promise<'ok' | 'invalid-transition' | 'split-hold'> {

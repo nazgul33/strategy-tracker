@@ -1,6 +1,6 @@
 import { Hono } from 'hono'
 import { jsonBig, type HttpDeps } from '../app'
-import { confirmIbPending, editIbPending, listIbPending, rejectIbPending } from '../../domain/ib/pending'
+import { confirmAllIbPending, confirmIbPending, editIbPending, listIbPending, rejectIbPending } from '../../domain/ib/pending'
 import { ibRouteHelpers } from './ib-entries'
 
 /** The waiting rows of a screenshot: list, edit, confirm, reject. */
@@ -19,6 +19,12 @@ export function ibPendingRouter(deps: HttpDeps): Hono {
     const fillId = await confirmIbPending(run, pid, rd)
     return c.json({ fillId, resent: await resendAfter(run, rd.now) }, 201)
   }, 'pid'))
+  // The rows are booked one by one; the orders are sent again once, after the last one, and only when a row was booked.
+  r.post('/runs/:id/pending/confirm-all', route(async (c, run) => {
+    const rd = readDeps()
+    const res = await confirmAllIbPending(run, rd)
+    return c.json({ ...res, resent: res.confirmed > 0 && (await resendAfter(run, rd.now)) })
+  }))
   r.post('/runs/:id/pending/:pid/reject', route(async (c, run, pid) => {
     await rejectIbPending(run, pid, readDeps())
     return c.body(null, 204)

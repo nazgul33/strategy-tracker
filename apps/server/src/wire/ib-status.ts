@@ -31,8 +31,8 @@ const todaysRow = (repos: IbRepos, run: IbRunRow, today: ISODate): Promise<IbDay
 const lineOf = (o: IbOrderDto): IbOrderLine => ({ ...o, price: o.price === null ? null : BigInt(o.price) })
 
 /**
- * The books of each active run's current cycle, what today's newest morning or resend row says about the day, and how many assumed days
- * of that cycle are open. `assumeBefore`: the order day the parts are loaded with.
+ * The books of each active run's current cycle, what today's newest morning or resend row says about the day, how many assumed days
+ * of that cycle are open and how many screenshot rows wait. `assumeBefore`: the order day the parts are loaded with.
  */
 export function ibStatusBlocks(repos: IbRepos & IbLoadRepos, lang: Lang, today: ISODate, assumeBefore: ISODate): Promise<string[]> {
   return activeBlocks(repos, 'status', async (run) => {
@@ -45,6 +45,7 @@ export function ibStatusBlocks(repos: IbRepos & IbLoadRepos, lang: Lang, today: 
     return renderIbStatus({
       runId: run.id, ticker: run.ticker, shares: books.shares, cashCents: books.cashCents,
       kind: state.kind ?? null, reverseDay: state.reverseDay ?? 0, t: state.t ?? null, assumedDays: openDays(assumption(parts, cycle)),
+      waitingCount: await repos.ibPendingRepo.countPending(run.id),
     }, lang)
   })
 }
