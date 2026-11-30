@@ -124,7 +124,7 @@ describe('IbRunPage Pending tab', () => {
     detail = ibAssumedDetail();
     await render();
     const banner = byId('ibAssumedBanner')!;
-    expect(banner.querySelector('p')!.textContent).toBe('2 days are running on assumed fills.');
+    expect(banner.querySelector('p')!.textContent).toBe('2 days are waiting to be settled.');
     expect(banner.nextElementSibling!.contains(byId('ibSummary'))).toBe(true);
     expect(byId('ibPendingPanel')).toBeNull();
 
@@ -138,7 +138,7 @@ describe('IbRunPage Pending tab', () => {
   it('words the banner for one day, and puts it under the assumed-split banner', async () => {
     detail = ibAssumedDetail([IB_DAY_FILLED], { plan: ibPlan({ assumedDays: [IB_DAY_FILLED], assumedSplits: [IB_ASSUMED_SPLIT] }) });
     await render();
-    expect(byId('ibAssumedBanner')!.querySelector('p')!.textContent).toBe('1 day is running on assumed fills.');
+    expect(byId('ibAssumedBanner')!.querySelector('p')!.textContent).toBe('1 day is waiting to be settled.');
     expect(byId('ibSplitBanner')!.nextElementSibling).toBe(byId('ibAssumedBanner'));
   });
 
@@ -163,7 +163,7 @@ describe('IbRunPage Pending tab', () => {
     expect(detailGets).toBe(before + 1);
     expect(dayIds()).toEqual(['ibAssumedDay-2026-12-08']);
     expect(tabLabels()[1]).toBe('Pending 1');
-    expect(byId('ibAssumedBanner')!.querySelector('p')!.textContent).toBe('1 day is running on assumed fills.');
+    expect(byId('ibAssumedBanner')!.querySelector('p')!.textContent).toBe('1 day is waiting to be settled.');
     expect(byId('ibAssumedResult')!.textContent).toContain('Booked: 2026-12-07 (2 fills), 2026-12-09 (nothing filled).');
   });
 

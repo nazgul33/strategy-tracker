@@ -43,7 +43,7 @@ export function IbSummary({ detail }: { detail: IbRunDetailDto }) {
           sub={plan.ref === null ? undefined : refSourceText(t, plan.ref.source)}
         />
       </div>
-      {detail.pendingCount > 0 && (
+      {plan.assumedDays.some((day) => day.flag === null && day.rows.some((row) => row.outcome === 'filled')) && (
         <p data-testid="ibAssumedIncluded" role="status" className="text-sm text-warning">
           {t('ib.assumedIncluded')}
         </p>

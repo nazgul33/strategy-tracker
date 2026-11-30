@@ -4,6 +4,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import { IB_DETAIL, ibPlan } from '../testing/ib';
+import { IB_DAY_FILLED } from '../testing/ibAssumed';
 import { vrDialogHelpers } from '../testing/vrDialog';
 
 GlobalRegistrator.register();
@@ -74,7 +75,7 @@ describe('IbRunPage notes around an assumed day', () => {
   });
 
   it('shows the notes of the orders and of the summary from the detail', async () => {
-    detail = { ...IB_DETAIL, sent: 'differs', pendingCount: 1, plan: ibPlan({ notCountedYet: '2026-12-07' }) };
+    detail = { ...IB_DETAIL, sent: 'differs', pendingCount: 1, plan: ibPlan({ notCountedYet: '2026-12-07', assumedDays: [IB_DAY_FILLED] }) };
     await render();
     expect(byId('ibOrdersDiffer')).not.toBeNull();
     expect(byId('ibNotCountedYet')).not.toBeNull();

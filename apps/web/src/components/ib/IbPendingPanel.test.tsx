@@ -138,7 +138,7 @@ describe('IbPendingPanel', () => {
   it('lists the days as given, oldest first, a day with nothing assumed filled like any other', async () => {
     await mountDays([IB_DAY_FILLED, IB_DAY_NO_CLOSE, IB_DAY_QUIET]);
     expect(dayIds()).toEqual(['ibAssumedDay-2026-12-07', 'ibAssumedDay-2026-12-08', 'ibAssumedDay-2026-12-09']);
-    expect(lines('2026-12-09').map((line) => line.at(-1))).toEqual(['not filled', 'uncertain (not reached in the regular session)']);
+    expect(lines('2026-12-09').map((line) => line.at(-1))).toEqual(['not filled', 'uncertain (the close did not reach it)']);
     expect(byId('ibEditAndBook-2026-12-09')).not.toBeNull();
   });
 

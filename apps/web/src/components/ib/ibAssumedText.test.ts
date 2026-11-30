@@ -23,18 +23,27 @@ describe('assumedDayHead', () => {
 
 describe('assumedOutcomeText', () => {
   it('words each outcome, a filled one with its shares and fill price', () => {
-    const texts = IB_DAY_FILLED.rows.map((row) => assumedOutcomeText(en, row));
+    const texts = IB_DAY_FILLED.rows.map((row) => assumedOutcomeText(en, row, IB_DAY_FILLED));
     expect(texts[0]).toBe('filled 3 @ $60.00');
     expect(texts[2]).toBe('not filled');
     expect(texts[5]).toBe('not placed (outside the acceptance range)');
     expect(texts[7]).toBe('uncertain (not reached in the regular session)');
-    expect(assumedOutcomeText(en, { ...IB_DAY_FILLED.rows[7]!, outcome: 'booked' })).toBe('booked by you');
+    expect(assumedOutcomeText(en, { ...IB_DAY_FILLED.rows[7]!, outcome: 'booked' }, IB_DAY_FILLED)).toBe('booked by you');
+  });
+
+  it('says of an uncertain order of a day with no stored high that the close did not reach it', () => {
+    const uncertain = IB_DAY_FILLED.rows[7]!;
+    const noHigh = { ...IB_DAY_FILLED, high: null };
+    expect(assumedOutcomeText(en, uncertain, noHigh)).toBe('uncertain (the close did not reach it)');
+    expect(assumedOutcomeText(en, uncertain, IB_DAY_FILLED)).toBe('uncertain (not reached in the regular session)');
+    expect(assumedOutcomeText(en, { ...uncertain, outcome: 'not-filled' }, noHigh)).toBe('not filled');
+    expect(assumedOutcomeText(ko, uncertain, noHigh)).toBe('불확실 (종가가 도달하지 않음)');
   });
 
   it('has words for every outcome in both languages', () => {
     const outcomes: IbAssumedOutcome[] = ['filled', 'not-filled', 'uncertain', 'not-placed', 'booked'];
     for (const t of [en, ko]) {
-      for (const outcome of outcomes) expect(assumedOutcomeText(t, { ...IB_DAY_FILLED.rows[0]!, outcome })).not.toContain('ib.assumed');
+      for (const outcome of outcomes) expect(assumedOutcomeText(t, { ...IB_DAY_FILLED.rows[0]!, outcome }, IB_DAY_FILLED)).not.toContain('ib.assumed');
     }
   });
 });
@@ -68,8 +77,8 @@ describe('countText', () => {
   it('uses the form for one when the count is 1', () => {
     expect(countText(en, 'ib.assumed.ladderNotFilled', 3)).toBe('3 ladder rows not filled');
     expect(countText(en, 'ib.assumed.ladderNotFilled', 1)).toBe('1 ladder row not filled');
-    expect(countText(en, 'ib.assumed.banner', 2)).toBe('2 days are running on assumed fills.');
-    expect(countText(en, 'ib.assumed.banner', 1)).toBe('1 day is running on assumed fills.');
+    expect(countText(en, 'ib.assumed.banner', 2)).toBe('2 days are waiting to be settled.');
+    expect(countText(en, 'ib.assumed.banner', 1)).toBe('1 day is waiting to be settled.');
     expect(countText(en, 'ib.assumed.filledAs', 2)).toBe('Filled as assumed (2 days)');
     expect(countText(en, 'ib.assumed.filledAs', 1)).toBe('Filled as assumed (1 day)');
     expect(countText(en, 'ib.pendingRunLine', 4)).toBe('4 days to settle');

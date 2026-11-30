@@ -23,9 +23,14 @@ export function assumedDayHead(t: Translate, day: IbAssumedDayDto): string {
 
 export const assumedFlagText = (t: Translate, flag: IbAssumedFlag): string => t(`ib.assumed.flag.${flag}`);
 
-/** What is assumed for an order; a filled one with its shares and fill price. */
-export const assumedOutcomeText = (t: Translate, row: IbAssumedRowDto): string =>
-  t(`ib.assumed.outcome.${row.outcome}`, { shares: row.shares, price: priceUsd(row.fillPrice) });
+/**
+ * What is assumed for an order; a filled one with its shares and fill price. An uncertain order of a day with no stored
+ * high says that the close did not reach it, since the day's range is not known.
+ */
+export function assumedOutcomeText(t: Translate, row: IbAssumedRowDto, day: Pick<IbAssumedDayDto, 'high'>): string {
+  const key = row.outcome === 'uncertain' && day.high === null ? 'uncertainNoHigh' : row.outcome;
+  return t(`ib.assumed.outcome.${key}`, { shares: row.shares, price: priceUsd(row.fillPrice) });
+}
 
 /** A line of a day's table: an order, or a run of ladder rows that are not filled. */
 export type IbAssumedLine = { row: IbAssumedRowDto } | { folded: number };

@@ -38,7 +38,7 @@ function DayTable({ day }: { day: IbAssumedDayDto }) {
           ) : (
             <tr key={i} data-testid="ibAssumedRow">
               <IbOrderCells order={line.row} />
-              <Td>{assumedOutcomeText(t, line.row)}</Td>
+              <Td>{assumedOutcomeText(t, line.row, day)}</Td>
             </tr>
           ),
         )}
@@ -62,6 +62,8 @@ export function IbPendingPanel({ runId, detail, onChanged }: IbPendingPanelProps
   const { assumedDays: days, notCountedYet } = detail.plan;
   const unflagged = days.filter((d) => d.flag === null).length;
   const through = assumedThrough(days);
+  // A run that existed before the upgrade assumes from a later day than its cycle's start.
+  const assumeFrom = detail.run.assumeFrom !== null && detail.run.assumeFrom > detail.cycle.startDate ? detail.run.assumeFrom : null;
 
   const ask = (open: boolean) => {
     setError(null);
@@ -91,6 +93,11 @@ export function IbPendingPanel({ runId, detail, onChanged }: IbPendingPanelProps
 
   return (
     <div data-testid="ibPendingPanel" data-run-id={runId} className="space-y-4">
+      {assumeFrom !== null && (
+        <p data-testid="ibAssumedFrom" className="text-sm text-muted-foreground">
+          {t('ib.assumed.from', { date: assumeFrom })}
+        </p>
+      )}
       {notCountedYet !== null && (
         <p data-testid="ibNotCountedYet" className="text-sm text-muted-foreground">
           {t('ib.assumed.notCountedYet', { date: notCountedYet })}
