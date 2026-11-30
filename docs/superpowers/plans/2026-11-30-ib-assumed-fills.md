@@ -309,12 +309,12 @@ Rules of `assumption`:
 
 **Interfaces:**
 - Consumes: `assumption`, `sliceOf`, `bookedSliceOf` (Task 5).
-- `endsOnAssumption(parts, cycle, morning)` is also true when an assumed fill of the cycle is dated before `morning`. The next cycle's pool still comes from booked fills only (`endBooks` reads `bookedSliceOf`); with `waiting` false no assumed fill is dated before the end morning, so the two agree.
+- `endsOnAssumption(parts, cycle, morning)` is also true when, dated before `morning`, the cycle has an open assumed day (a counted assumed fill, or a flag) or the not-counted-yet day (amended during the build: the first wording named an assumed fill only). An assumed day before the end morning that is not open is left behind. The next cycle's pool still comes from booked fills only (`endBooks` reads `bookedSliceOf`); with `waiting` false no assumed fill is dated before the end morning, so the two agree.
 - The wording of the waiting state covers fills too. `ib-skipped-unsettled`:
-  - en: `{name}  {ticker} — No orders today ({date}): the cycle looks finished, but that rests on fills or a split that are only assumed. Settle them on the run page to start the next cycle.`
+  - en: `{name}  {ticker} — No orders today ({date}): the cycle looks finished, but assumed days or an assumed split before its end are not settled yet. Settle them on the run page to start the next cycle.`
   - ko (draft): `{name}  {ticker} — 오늘({date}) 주문이 없습니다: 사이클이 끝난 것으로 보이지만 아직 가정 상태인 체결이나 분할에 따른 것입니다. 런 페이지에서 확정하면 다음 사이클이 시작됩니다.`
 
-- [ ] **Step 1: Write the failing tests:** "an assumed sell-out opens no cycle and is waiting" (cycle 1 holds 10 shares; 12-07's sent orders sell them at a close that fills both sells; `ensureCycle` for 12-08 -> one cycle, `waiting: true`, plan blocked `unsettled`); "booking those fills opens the next cycle with the pool from the booked fills"; "a cycle sold out by booked fills, with only days where nothing is assumed filled, closes as before"; "an assumed buy after a booked sell-out keeps the cycle running, not ended"; the job's waiting run is retried and skipped on the last pass with the new text (en and ko).
+- [ ] **Step 1: Write the failing tests:** "an assumed sell-out opens no cycle and is waiting" (cycle 1 holds 10 shares; 12-07's sent orders sell them at a close that fills both sells; `ensureCycle` for 12-08 -> one cycle, `waiting: true`, plan blocked `unsettled`); "booking those fills opens the next cycle with the pool from the booked fills"; "a cycle sold out by booked fills, with only days where nothing is assumed filled, closes as before"; "an assumed fill dated on or after the end morning does not make the cycle wait" (the next cycle opens and that day is `old-cycle` in it); "a flagged day before the end morning makes the cycle wait"; "the not-counted-yet day before the end morning makes the cycle wait"; the job's waiting run is retried and skipped on the last pass with the new text (en and ko).
 - [ ] **Step 2: Run.** Expected: FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run** `bun test` and `bun run typecheck`. Expected: PASS.
@@ -628,7 +628,7 @@ Behaviour and texts (en verbatim; ko drafts):
 - **Explanation** (`explainText.ts`): `ib.explain.assumed-day`: `{date}: fills not booked. Assumed from the close {close}: {filled} filled, {notFilled} not filled, {uncertain} uncertain, {notPlaced} not placed.` (a flagged day uses the `ib.assumed.flag.*` text); `ib.explain.assumed-fill`: `{date}: {side} {type} {shares} @ {price} ({kind}) is assumed filled at {fillPrice}.`; `ib.explain.assumed-uncertain`: `{date}: {kind} {shares} @ {price} was not reached in the regular session (high {high}); assumed not filled.`
 - **Daily log entry.** A row's state lists its assumed days (read as optional: older rows have none), one line per day from the same wording as the explanation's day step.
 - **Runs list.** A badge with `ib.pendingRunLine` on a run whose `pendingCount > 0`, linking to its Pending tab.
-- The blocked text `ib.blocked.unsettled` becomes: `The cycle looks finished, but that rests on fills or a split that are only assumed. Settle them to start the next cycle.` (ko draft to match the Telegram line).
+- The blocked text `ib.blocked.unsettled` becomes: `The cycle looks finished, but assumed days or an assumed split before its end are not settled yet. Settle them to start the next cycle.` (ko draft to match the Telegram line).
 
 - [ ] **Step 1: Write the failing tests:** the fill dialog's two warnings, their absence for a take-profit kind, for another date and when editing; the source badges; the two orders-panel notes; the summary note; the three explain texts; the log entry's assumed days and an older row without the field; the runs list badge; the reworded blocked text.
 - [ ] **Step 2: Run** `bun test apps/web`. Expected: FAIL in the new cases.
