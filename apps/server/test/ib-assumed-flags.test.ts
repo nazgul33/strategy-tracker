@@ -143,24 +143,6 @@ describe('assumption flags', () => {
     ])
   })
 
-  it('a day is judged on the books through that day: what is booked for a later day does not flag it', async () => {
-    // A sell of 15 of the 20 shares held is assumed for 12-07; a sell of 10 is booked for 12-08, which the booked fills alone carry.
-    const sold = await assumedSetup()
-    await sold.fill('buy', 20, 315_000n, '2026-12-01')
-    await sold.sent(A_DAY, [order('sell', 'moc', 'quarter', null, 15)])
-    await sold.close(A_DAY, 310_200n)
-    await sold.fill('sell', 10, 311_000n, A_NEXT)
-    expect(assumedOf(await sold.partsAt('2026-12-09')).days).toMatchObject([{ date: A_DAY, flag: null, fills: [{ side: 'sell', shares: 15 }] }])
-    // A buy is assumed for 12-07; all the cash but $100 is taken out on 12-08.
-    const paid = await assumedSetup()
-    await paid.sent(A_DAY, [BUY])
-    await paid.close(A_DAY, 310_200n)
-    await paid.f.repos.ibCorrectionRepo.insert({
-      runId: paid.runId, kind: 'cash', effectiveOn: A_NEXT, amountCents: -990_000, ratioNum: null, ratioDen: null, shares: null, avgPrice: null, note: null,
-    })
-    expect(assumedOf(await paid.partsAt('2026-12-09')).days).toMatchObject([{ date: A_DAY, flag: null, fills: [{ side: 'buy', shares: 12 }] }])
-  })
-
   it('a fill too large for the books is a misfit, and nothing throws', async () => {
     const s = await assumedSetup()
     await s.sent(A_DAY, [order('buy', 'loc', 'main', 314_000n, Number.MAX_SAFE_INTEGER)])

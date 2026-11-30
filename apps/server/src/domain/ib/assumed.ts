@@ -17,9 +17,9 @@ export interface IbAssumedDay {
   /** In the share basis of that day; null when not stored. A stored high below the close of its day is not a high: null. */
   close: bigint | null; high: bigint | null
   flag: IbAssumedFlag | null
-  /** What the close implies for each sent order. Empty for bad-log, old-cycle and no-close; a misfit day keeps its rows. */
+  /** What the close implies for each sent order, in the order sent. Empty for bad-log, old-cycle and no-close; a misfit day keeps its rows. */
   rows: IbAssumedDayRow[]
-  /** The assumed fills that count; empty for a flagged day. */
+  /** The assumed fills that count, in id order: those of limit orders first, then those of the close orders. Empty for a flagged day. */
   fills: IbFill[]
   open: boolean
 }
@@ -69,7 +69,11 @@ interface DayInput {
   firstId: number
 }
 
-/** The day before the fit check: its prices, its flag, its rows and the fills its filled rows make. */
+/**
+ * The day before the fit check: its prices, its flag, its rows in the order sent, and the fills its filled rows make.
+ * A limit order fills during the day, before the close: the fills of limit orders are numbered before those of the close orders (LOC and MOC),
+ * each group in the order sent. The average price depends on that order.
+ */
 function dayOf(i: DayInput): IbAssumedDay {
   const { sent, cycle } = i
   const date = sent.tradeDate
@@ -82,7 +86,8 @@ function dayOf(i: DayInput): IbAssumedDay {
   if (sent.cycleSeq !== null && sent.cycleSeq < cycle.seq) return flagged('old-cycle')
   if (close === null) return flagged('no-close')
   const rows: IbAssumedDayRow[] = []
-  const fills: IbFill[] = []
+  const duringDay: Omit<IbFill, 'id'>[] = []
+  const atClose: Omit<IbFill, 'id'>[] = []
   for (const r of ibAssumeDay(sent.orders, close, high)) {
     if (i.takeProfitBooked && r.order.kind === TAKE_PROFIT) {
       rows.push({ order: r.order, outcome: 'booked', fillPrice: null, feeCents: null })
@@ -91,9 +96,11 @@ function dayOf(i: DayInput): IbAssumedDay {
     } else {
       const fee = feeCents(r.fillPrice, r.order.shares, cycle.costPpm)
       rows.push({ order: r.order, outcome: 'filled', fillPrice: r.fillPrice, feeCents: fee })
-      fills.push({ id: i.firstId + fills.length, side: r.order.side, shares: r.order.shares, price: r.fillPrice, feeCents: fee, filledOn: date })
+      const group = r.order.type === 'limit' ? duringDay : atClose
+      group.push({ side: r.order.side, shares: r.order.shares, price: r.fillPrice, feeCents: fee, filledOn: date })
     }
   }
+  const fills = [...duringDay, ...atClose].map((f, n): IbFill => ({ id: i.firstId + n, ...f }))
   return { date, close, high, flag: null, rows, fills, open: fills.length > 0 }
 }
 
@@ -101,6 +108,9 @@ function dayOf(i: DayInput): IbAssumedDay {
  * The assumed days of `cycle`, oldest first; none for a cycle that is not the latest. Computed on every read, never stored.
  * A day is a trading day with sent orders, from the cycle's start, before the order day (`parts.assumeBefore`) and not settled.
  * Its fills are what the day's close and high imply for the orders sent that day; they count unless the day is flagged.
+ * What is booked is a fact, and an assumption that contradicts it gives way: a day's fills count only when the books hold with every booked
+ * fill and every correction of the cycle, whatever their dates, the earlier days' assumed fills that count, and the day's own. So whenever
+ * the booked entries alone pass the books check, the booked entries with the assumed fills that count pass it too.
  * `corrections`: the run's correction rows to read, for a would-be write; the stored ones by default.
  */
 export function assumption(parts: IbParts, cycle: IbCycleRow, corrections: readonly IbCorrectionRow[] = parts.corrections): IbAssumption {
@@ -131,9 +141,8 @@ export function assumption(parts: IbParts, cycle: IbCycleRow, corrections: reado
     })
     if (day.fills.length === 0) return day
     booked ??= bookedSliceOf(parts, cycle, corrections)
-    // Oldest first: the booked fills and corrections through that day, the earlier days' assumed fills that count, and the day's own.
-    const through = [...booked.fills.filter((f) => f.filledOn <= day.date), ...counted, ...day.fills]
-    if (!fits(booked.cycle, through, booked.corrections.filter((c) => c.effectiveOn <= day.date))) return { ...day, flag: 'misfit', fills: [] }
+    // Oldest first, and the whole set is judged each time a day is added: what is booked for a later day is read too.
+    if (!fits(booked.cycle, [...booked.fills, ...counted, ...day.fills], booked.corrections)) return { ...day, flag: 'misfit', fills: [] }
     counted.push(...day.fills)
     return day
   })
