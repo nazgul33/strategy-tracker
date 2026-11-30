@@ -70,6 +70,15 @@ describe('GET /api/ib/runs/:id with assumed days', () => {
     expect(body).toMatchObject({ pendingCount: 1, sent: 'none', warnDays: [{ date: A_DAY, assumedFills: 1 }, { date: A_NEXT, assumedFills: null }] })
   })
 
+  it('the run carries the day from which unbooked days are assumed, or null', async () => {
+    const s = await monday()
+    expect((await s.req('GET', `/api/ib/runs/${s.runId}`)).body.run).toMatchObject({ id: s.runId, assumeFrom: '2026-12-01' })
+    expect((await s.req('GET', '/api/ib/runs')).body[0]).toMatchObject({ id: s.runId, assumeFrom: '2026-12-01' })
+    s.f.ib.runs[0]!.assumeFrom = null
+    expect((await s.req('GET', `/api/ib/runs/${s.runId}`)).body.run.assumeFrom).toBeNull()
+    expect((await s.req('GET', '/api/ib/runs')).body[0].assumeFrom).toBeNull()
+  })
+
   it('sent follows the orders sent for the order day', async () => {
     const s = await monday()
     await s.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'TQQQ', tradeDate: A_NEXT, price: 311_000n, source: 'premarket' })

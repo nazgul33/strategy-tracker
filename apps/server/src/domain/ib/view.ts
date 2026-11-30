@@ -18,6 +18,8 @@ import { assumedSplitViews, type IbAssumedSplitView } from './split-views'
 export interface IbRunView {
   id: number; name: string; ticker: string; status: RunStatus; costPpm: number; createdAt: string
   holdReason: 'split-suspected' | null; settings: IbSettings
+  /** The first day the run assumes fills for; null: it assumes none. */
+  assumeFrom: ISODate | null
 }
 export interface IbPlanView {
   date: ISODate; provisional: boolean; blocked: 'paused' | 'no-close' | 'no-funds' | 'unsettled' | null
@@ -66,7 +68,7 @@ export interface IbRunSummary extends IbRunView {
 
 export function runView(r: IbRunRow): IbRunView {
   return {
-    id: r.id, name: r.name, ticker: r.ticker, status: r.status, costPpm: r.costPpm, createdAt: r.createdAt, holdReason: r.holdReason,
+    id: r.id, name: r.name, ticker: r.ticker, status: r.status, costPpm: r.costPpm, createdAt: r.createdAt, holdReason: r.holdReason, assumeFrom: r.assumeFrom,
     settings: {
       splits: r.splits, poolCents: r.poolCents, volatilityPpm: r.volatilityPpm, takeProfitPpm: r.takeProfitPpm, takeProfitType: r.takeProfitType,
       acceptancePpm: r.acceptancePpm, firstBigPpm: r.firstBigPpm, midBigPpm: r.midBigPpm, ladderCoverPpm: r.ladderCoverPpm, ladderMaxRows: r.ladderMaxRows,
