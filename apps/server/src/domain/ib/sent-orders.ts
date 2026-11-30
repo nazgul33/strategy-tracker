@@ -42,7 +42,7 @@ function orderOf(item: unknown): IbOrder | null {
 }
 
 /** Null unless the whole list is what the engine could have written: one order that is not makes the row unreadable. */
-function ordersOf(ordersJson: string): IbOrder[] | null {
+export function ordersOf(ordersJson: string): IbOrder[] | null {
   const items = parse(ordersJson)
   if (!Array.isArray(items)) return null
   const orders: IbOrder[] = []

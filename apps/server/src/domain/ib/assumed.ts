@@ -56,6 +56,20 @@ interface DayInput {
 }
 
 /**
+ * A day's stored close and high read in the day's own share basis, null when not stored. A stored high below the day's close is not a high: null.
+ * The one reading the assumption and the labels of waiting screenshot fills share.
+ */
+export function dayPrices(
+  date: ISODate, stored: Pick<IbStoredClose, 'close' | 'high'> | undefined, priceSplits: readonly IbPriceSplit[],
+): { close: bigint | null; high: bigint | null } {
+  const at = (price: bigint): bigint => ibCloseAt({ date, close: price }, priceSplits, date)
+  const close = stored === undefined ? null : at(stored.close)
+  const storedHigh = stored === undefined || stored.high === null ? null : at(stored.high)
+  const high = storedHigh !== null && close !== null && storedHigh >= close ? storedHigh : null
+  return { close, high }
+}
+
+/**
  * The day before the fit check: its prices, its flag, its rows in the order sent, and the fills its filled rows make (`filledRows`).
  * A limit order fills during the day, before the close: the fills of limit orders are numbered before those of the close orders (LOC and MOC),
  * each group in the order sent. The average price depends on that order.
@@ -63,10 +77,7 @@ interface DayInput {
 function dayOf(i: DayInput): IbAssumedDay {
   const { sent, cycle } = i
   const date = sent.tradeDate
-  const at = (price: bigint): bigint => ibCloseAt({ date, close: price }, i.priceSplits, date)
-  const close = i.stored === undefined ? null : at(i.stored.close)
-  const storedHigh = i.stored === undefined || i.stored.high === null ? null : at(i.stored.high)
-  const high = storedHigh !== null && close !== null && storedHigh >= close ? storedHigh : null
+  const { close, high } = dayPrices(date, i.stored, i.priceSplits)
   const flagged = (flag: IbAssumedFlag): IbAssumedDay => ({ date, close, high, flag, rows: [], fills: [], open: true })
   if (sent.orders === null) return flagged('bad-log')
   if (sent.cycleSeq !== null && sent.cycleSeq < cycle.seq) return flagged('old-cycle')
