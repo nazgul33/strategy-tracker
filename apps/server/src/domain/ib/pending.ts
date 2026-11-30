@@ -3,6 +3,7 @@ import { formatUsd } from '@st/core/money'
 import { withRunLock } from '../run-lock'
 import { bookIbFillLocked, IbNotFoundError, parseIbFill } from './booking'
 import { listIbPendingDays, type IbPendingDeps } from './pending-list'
+import { IB_PENDING_LABELS, type IbPendingLabel } from './pending-labels'
 import type { IbPendingRow, IbRunRow } from './repo-types'
 
 export { listIbPending, listIbPendingDays, type IbPendingDeps, type IbPendingView } from './pending-list'
@@ -49,15 +50,34 @@ export const confirmBody = (row: Pick<IbPendingRow, 'side' | 'shares' | 'price' 
   ...(kind === undefined ? {} : { orderKind: kind }),
 })
 
+/** What the page showed of a waiting row when the owner pressed Confirm: its label, the kind of the order it matched, and whether it was a possible duplicate. */
+export interface IbSeen { label: IbPendingLabel; kind: string | null; marked: boolean }
+
+/** The `seen` of a confirm's body: undefined when there is none; `invalid-body` when it is not an object of that shape. */
+export function parseSeen(body: unknown): IbSeen | undefined {
+  const raw = body !== null && typeof body === 'object' ? (body as { seen?: unknown }).seen : undefined
+  if (raw === undefined) return undefined
+  const s = raw as Partial<Record<keyof IbSeen, unknown>> | null
+  if (s === null || typeof s !== 'object' || !IB_PENDING_LABELS.includes(s.label as IbPendingLabel) || !(s.kind === null || typeof s.kind === 'string') || typeof s.marked !== 'boolean') {
+    throw new DomainError('invalid-body')
+  }
+  return { label: s.label as IbPendingLabel, kind: s.kind, marked: s.marked }
+}
+
 /**
  * Books a waiting row as a fill with source `capture`, the kind of the order it matches (none when it matches no order) and its order price.
  * One hold of the run lock: the row is read as waiting, the fill passes every check of a typed fill, and the row flips with the fill's store in
- * one transaction (`ibPendingRepo.confirm`). Nothing is written when a check refuses.
+ * one transaction (`ibPendingRepo.confirm`). Nothing is written when a check refuses. When `seen` is given and the row's label, order kind or
+ * possible-duplicate mark, worked out again under the lock, is not what it says, the answer is `ib-pending-changed` and nothing is written.
  */
-export async function confirmIbPending(run: IbRunRow, id: number, deps: IbPendingDeps): Promise<number> {
+export async function confirmIbPending(run: IbRunRow, id: number, deps: IbPendingDeps, seen?: IbSeen): Promise<number> {
   const { fillId, captureId } = await withRunLock(run.id, async () => {
     const row = await loadIbPending(run, id, deps)
-    const kind = (await listIbPendingDays(run, deps, [row.filledOn])).find((r) => r.id === id)?.order?.kind
+    const view = (await listIbPendingDays(run, deps, [row.filledOn])).find((r) => r.id === id)
+    const kind = view?.order?.kind
+    if (seen !== undefined && (view?.label !== seen.label || (kind ?? null) !== seen.kind || (view.dupPrice !== null) !== seen.marked)) {
+      throw new DomainError('ib-pending-changed')
+    }
     const fillId = await bookIbFillLocked(run, confirmBody(row, kind), {
       source: 'capture', orderPrice: row.orderPrice, store: (fill) => deps.repos.ibPendingRepo.confirm(run.id, id, fill),
     }, deps)

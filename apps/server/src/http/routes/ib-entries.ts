@@ -20,10 +20,10 @@ export async function ibRunParam(deps: HttpDeps, raw: string): Promise<IbRunRow 
   return id === null ? null : deps.repos.ibRunRepo.get(id)
 }
 
-// A domain refusal is a 422; a waiting screenshot row that was decided already is a 409.
+// A domain refusal is a 422; a waiting screenshot row that was decided already, or that reads otherwise than the page showed, is a 409.
 function ibFail(c: Context, e: unknown) {
   if (e instanceof IbNotFoundError) return c.json(NOT_FOUND, 404)
-  if (e instanceof DomainError) return c.json({ error: e.kind }, e.kind === 'ib-not-pending' ? 409 : 422)
+  if (e instanceof DomainError) return c.json({ error: e.kind }, e.kind === 'ib-not-pending' || e.kind === 'ib-pending-changed' ? 409 : 422)
   throw e
 }
 

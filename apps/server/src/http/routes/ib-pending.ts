@@ -1,6 +1,6 @@
 import { Hono } from 'hono'
 import { jsonBig, type HttpDeps } from '../app'
-import { confirmIbPending, editIbPending, listIbPending, rejectIbPending } from '../../domain/ib/pending'
+import { confirmIbPending, editIbPending, listIbPending, parseSeen, rejectIbPending } from '../../domain/ib/pending'
 import { confirmAllIbPending } from '../../domain/ib/pending-all'
 import { ibRouteHelpers } from './ib-entries'
 
@@ -14,14 +14,15 @@ export function ibPendingRouter(deps: HttpDeps): Hono {
     await editIbPending(run, pid, await readBody(c), readDeps())
     return c.body(null, 204)
   }, 'pid'))
+  // The optional body `{ seen: { label, kind, marked } }` is what the page showed of the row; a row that reads otherwise now is 409 `ib-pending-changed`.
   // The confirm is committed before the orders are sent again; the resend never rejects, and `resent` says whether the orders went out.
   r.post('/runs/:id/pending/:pid/confirm', route(async (c, run, pid) => {
     const rd = readDeps()
-    const fillId = await confirmIbPending(run, pid, rd)
+    const fillId = await confirmIbPending(run, pid, rd, parseSeen(await readBody(c)))
     return c.json({ fillId, resent: await resendAfter(run, rd.now) }, 201)
   }, 'pid'))
-  // The rows are booked one by one; the orders are sent again once, after the last one, and only when a row was booked.
-  // An error that is not a refusal answers 500 and sends nothing, although rows booked before it may have changed the orders: the web says that some
+  // The rows are booked a day at a time, each day whole or not at all; the orders are sent again once, after the last day, and only when a row was booked.
+  // An error that is not a refusal answers 500 and sends nothing, although days booked before it may have changed the orders: the web says that some
   // rows may have been booked, and the run page's "orders differ" note (`sent`) offers the resend.
   r.post('/runs/:id/pending/confirm-all', route(async (c, run) => {
     const rd = readDeps()

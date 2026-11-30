@@ -94,11 +94,20 @@ describe('IbPendingRows actions', () => {
     list.json = without(41);
     const before = gets;
     await h.clickId('ibPendingConfirm-41');
-    expect([...calls]).toEqual([{ method: 'POST', url: '/api/ib/runs/5/pending/41/confirm', body: {} }]);
+    expect([...calls]).toEqual([{ method: 'POST', url: '/api/ib/runs/5/pending/41/confirm', body: { seen: { label: 'as-expected', kind: 'main', marked: false } } }]);
     expect(gets).toBe(before + 1);
     expect(changed).toBe(1);
     expect(byId('ibPendingRow-41')).toBeNull();
     expect(byId('ibPendingResent')).toBeNull();
+  });
+
+  it('Confirm sends what the page shows of the row: its label, the kind of its order, and whether it is marked', async () => {
+    for (const id of [42, 44, 47]) await h.clickId(`ibPendingConfirm-${id}`);
+    expect(calls.map((c) => [c.url.split('/').at(-2), c.body])).toEqual([
+      ['42', { seen: { label: 'differs', kind: 'average', marked: false } }],
+      ['44', { seen: { label: 'not-expected', kind: null, marked: false } }],
+      ['47', { seen: { label: 'as-expected', kind: 'main', marked: true } }],
+    ]);
   });
 
   it('says when the orders were sent again, and forgets it at the next action', async () => {
@@ -151,6 +160,18 @@ describe('IbPendingRows actions', () => {
     expect(text('ibPendingPanelError')).toBe('That screenshot fill was already confirmed or rejected. Reload the page.');
     expect(byId('ibPendingError-41')).toBeNull();
     expect(changed).toBe(1);
+  });
+
+  it('on a 409 ib-pending-changed the list and the page are read again and the panel says the row reads otherwise now', async () => {
+    confirm.status = 409;
+    confirm.json = { error: 'ib-pending-changed' };
+    const before = gets;
+    await h.clickId('ibPendingConfirm-41');
+    expect(gets).toBe(before + 1);
+    expect(changed).toBe(1);
+    expect(text('ibPendingPanelError')).toBe('This fill no longer reads as the page showed it. The list was read again: look at it before you confirm.');
+    expect(byId('ibPendingError-41')).toBeNull();
+    expect(btn('ibPendingConfirm-41').disabled).toBe(false);
   });
 
   it('on any other failure it says so and reads the list and the page again, as the server may have booked', async () => {

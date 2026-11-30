@@ -130,6 +130,41 @@ describe('POST /api/ib/runs/:id/pending/:pid/confirm', () => {
   })
 })
 
+describe('the optional `seen` of the confirm', () => {
+  const SEEN = { label: 'as-expected', kind: 'main', marked: false }
+
+  test('201 when the row reads as the page showed it', async () => {
+    const s = await threeDays()
+    const pid = await s.pending({ shares: 12, price: 310_200n, orderPrice: 314_000n })
+    const rows = (await s.req('GET', `/api/ib/runs/${s.runId}/pending`)).body
+    expect([rows[0].label, rows[0].order.kind, rows[0].dupPrice]).toEqual(['as-expected', 'main', null])
+    expect((await s.req('POST', s.at(pid), { seen: SEEN })).status).toBe(201)
+  })
+
+  test('409 ib-pending-changed when the day was booked as assumed since the page was read: nothing is stored or sent', async () => {
+    const s = await threeDays()
+    const pid = await s.pending({ shares: 12, price: 310_200n, orderPrice: 314_000n })
+    expect((await s.settle(A_DAY)).status).toBe(200)
+    const before = s.stored()
+    const sentBefore = s.f.sent.length
+    expect(await s.req('POST', s.at(pid), { seen: SEEN })).toEqual({ status: 409, body: { error: 'ib-pending-changed' } })
+    expect(s.stored()).toEqual(before)
+    expect(s.f.sent).toHaveLength(sentBefore)
+    expect((await s.f.repos.ibPendingRepo.get(s.runId, pid))!.status).toBe('pending')
+    expect(s.f.captureImages).toHaveLength(1)
+  })
+
+  test('422 invalid-body for a seen that is not an object of that shape; nothing is stored', async () => {
+    const s = await threeDays()
+    const pid = await s.pending({ shares: 12, price: 310_200n, orderPrice: 314_000n })
+    const before = s.stored()
+    for (const seen of [null, 'x', {}, { ...SEEN, label: 'nope' }, { ...SEEN, kind: 3 }, { ...SEEN, marked: 'no' }]) {
+      expect(await s.req('POST', s.at(pid), { seen })).toEqual({ status: 422, body: { error: 'invalid-body' } })
+    }
+    expect(s.stored()).toEqual(before)
+  })
+})
+
 describe('scoping and authentication', () => {
   test('another strategy\'s run, a malformed id, an unknown run and another run\'s row answer 404', async () => {
     const s = await threeDays()

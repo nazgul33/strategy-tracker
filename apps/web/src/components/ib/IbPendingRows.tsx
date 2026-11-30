@@ -81,7 +81,7 @@ export function IbPendingRows({ runId, costPpm, days, onChanged, refreshKey, ren
       clearNotes();
       setRowErrors((prev) => ({ ...prev, [row.id]: '' }));
       try {
-        if (action === 'confirm') setResent((await ibApi.confirmPending(runId, row.id)).resent);
+        if (action === 'confirm') setResent((await ibApi.confirmPending(runId, row)).resent);
         else await ibApi.rejectPending(runId, row.id);
         await refresh();
       } catch (err) {

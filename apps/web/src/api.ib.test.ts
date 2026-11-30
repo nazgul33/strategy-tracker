@@ -4,6 +4,7 @@ import { ApiError, NetworkError } from './api';
 import type { Http } from './api';
 import { createIbApi, type IbApi } from './api.ib';
 import type { IbCorrectionInput, IbSettingsDto } from './api.ib.types';
+import { IB_PENDING_BY_LABEL } from './testing/ibPending';
 
 function recorder(status = 200, body: unknown = { id: 4 }) {
   const calls: { url: string; init?: RequestInit }[] = [];
@@ -64,7 +65,8 @@ const ROWS: Row[] = [
   ['settleByHand with no fill', (a) => a.settleByHand(5, '2026-12-08', []), 'PUT', '/api/ib/runs/5/assumed/2026-12-08', { fills: [] }],
   ['listPending', (a) => a.listPending(5), undefined, '/api/ib/runs/5/pending'],
   ['updatePending', (a) => a.updatePending(5, 41, PENDING), 'PUT', '/api/ib/runs/5/pending/41', PENDING_BODY],
-  ['confirmPending', (a) => a.confirmPending(5, 41), 'POST', '/api/ib/runs/5/pending/41/confirm', {}],
+  ['confirmPending', (a) => a.confirmPending(5, IB_PENDING_BY_LABEL['as-expected']), 'POST', '/api/ib/runs/5/pending/41/confirm', { seen: { label: 'as-expected', kind: 'main', marked: false } }],
+  ['confirmPending of a marked row that matches no order', (a) => a.confirmPending(5, { ...IB_PENDING_BY_LABEL['not-expected'], id: 41, dupPrice: '600000' }), 'POST', '/api/ib/runs/5/pending/41/confirm', { seen: { label: 'not-expected', kind: null, marked: true } }],
   ['rejectPending', (a) => a.rejectPending(5, 41), 'POST', '/api/ib/runs/5/pending/41/reject', {}],
   ['confirmAllPending', (a) => a.confirmAllPending(5), 'POST', '/api/ib/runs/5/pending/confirm-all', {}],
 ];
@@ -254,7 +256,7 @@ describe('IbApi waiting screenshot fills', () => {
     const rows = recorder(200, [{ id: 41, label: 'as-expected' }]);
     await expect(rows.api.listPending(5)).resolves.toEqual([{ id: 41, label: 'as-expected' }] as never);
     const one = recorder(201, { fillId: 31, resent: true });
-    await expect(one.api.confirmPending(5, 41)).resolves.toEqual({ fillId: 31, resent: true });
+    await expect(one.api.confirmPending(5, IB_PENDING_BY_LABEL['as-expected'])).resolves.toEqual({ fillId: 31, resent: true });
     const all = { confirmed: 2, refused: [{ id: 7, error: 'ib-settle-first' }], skippedDuplicates: 1, skippedUndated: 0, skippedLabel: 3, resent: false };
     const done = recorder(200, all);
     await expect(done.api.confirmAllPending(5)).resolves.toEqual(all);
@@ -268,8 +270,13 @@ describe('IbApi waiting screenshot fills', () => {
 
   test('a row that no longer waits keeps its code', async () => {
     const { api } = recorder(409, { error: 'ib-not-pending' });
-    await expect(api.confirmPending(5, 41)).rejects.toMatchObject({ status: 409, code: 'ib-not-pending' });
+    await expect(api.confirmPending(5, IB_PENDING_BY_LABEL['as-expected'])).rejects.toMatchObject({ status: 409, code: 'ib-not-pending' });
     await expect(api.rejectPending(5, 41)).rejects.toMatchObject({ status: 409, code: 'ib-not-pending' });
+  });
+
+  test('a row that reads otherwise than the page showed keeps its code', async () => {
+    const { api } = recorder(409, { error: 'ib-pending-changed' });
+    await expect(api.confirmPending(5, IB_PENDING_BY_LABEL['as-expected'])).rejects.toMatchObject({ status: 409, code: 'ib-pending-changed' });
   });
 });
 

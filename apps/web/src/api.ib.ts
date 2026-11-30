@@ -53,8 +53,11 @@ export interface IbApi {
   /** The screenshot fills waiting on the run, oldest day first. */
   listPending(id: number): Promise<IbPendingDto[]>;
   updatePending(id: number, pendingId: number, input: IbPendingInput): Promise<void>;
-  /** `resent` says whether the changed orders went out to Telegram. */
-  confirmPending(id: number, pendingId: number): Promise<{ fillId: number; resent: boolean }>;
+  /**
+   * Books the waiting row. The body says what the page shows of it (`seen`: its label, the kind of the order it matches, whether it is marked as a
+   * possible duplicate); the server refuses with `ib-pending-changed` when the row reads otherwise now. `resent` says whether the changed orders went out.
+   */
+  confirmPending(id: number, row: Pick<IbPendingDto, 'id' | 'label' | 'order' | 'dupPrice'>): Promise<{ fillId: number; resent: boolean }>;
   rejectPending(id: number, pendingId: number): Promise<void>;
   confirmAllPending(id: number): Promise<IbConfirmAllResult>;
 }
@@ -156,7 +159,9 @@ export function createIbApi(http: Http, opts: { getToken: () => string | null } 
     listPending: (id) => get<IbPendingDto[]>(`${base(id)}/pending`),
     updatePending: (id, pendingId, input) =>
       send<unknown>('PUT', `${base(id)}/pending/${pendingId}`, pendingBody(input)).then(() => undefined),
-    confirmPending: (id, pendingId) => send<{ fillId: number; resent: boolean }>('POST', `${base(id)}/pending/${pendingId}/confirm`),
+    confirmPending: (id, row) => send<{ fillId: number; resent: boolean }>('POST', `${base(id)}/pending/${row.id}/confirm`, {
+      seen: { label: row.label, kind: row.order?.kind ?? null, marked: row.dupPrice !== null },
+    }),
     rejectPending: (id, pendingId) => send<unknown>('POST', `${base(id)}/pending/${pendingId}/reject`).then(() => undefined),
     confirmAllPending: (id) => send<IbConfirmAllResult>('POST', `${base(id)}/pending/confirm-all`),
   };

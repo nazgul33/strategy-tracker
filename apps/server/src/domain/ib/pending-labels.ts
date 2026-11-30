@@ -2,7 +2,8 @@ import type { ISODate } from '@st/core'
 import type { IbAssumedRow } from '@st/strategies/infinite-buying'
 import type { IbFillRow, IbPendingRow } from './repo-types'
 
-export type IbPendingLabel = 'as-expected' | 'differs' | 'already-booked' | 'not-expected' | 'no-orders' | 'not-checked'
+export const IB_PENDING_LABELS = ['as-expected', 'differs', 'already-booked', 'not-expected', 'no-orders', 'not-checked'] as const
+export type IbPendingLabel = (typeof IB_PENDING_LABELS)[number]
 
 /**
  * What a day expected, from the orders sent that day and what its stored close and high imply for them. `close` and `high` are in the day's

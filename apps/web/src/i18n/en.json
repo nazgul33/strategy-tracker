@@ -516,6 +516,7 @@
   "ibErr.ib-no-split-hold": "This run is not waiting for an answer about a split.",
   "ibErr.ib-not-pending": "That screenshot fill was already confirmed or rejected. Reload the page.",
   "ibErr.ib-nothing-to-send": "There are no orders to send: the run is paused, has no closing price, or has no cash left.",
+  "ibErr.ib-pending-changed": "This fill no longer reads as the page showed it. The list was read again: look at it before you confirm.",
   "ibErr.ib-settle-first": "An earlier day is still running on assumed fills, and this change depends on it or does not fit it. Settle the assumed days on the Pending tab first, oldest first.",
   "ibErr.ib-settle-flagged-first": "Some days could not be assumed, and booking the others first would change the figures. Book those days first, with \"Edit and book\".",
   "ibErr.ib-settle-with-later": "These days can only be booked together with the later assumed days. Reload the page and try again.",
