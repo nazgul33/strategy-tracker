@@ -2,9 +2,9 @@ import { isTradingDay, prevTradingDay } from '@st/calendar'
 import type { ISODate } from '@st/core'
 import { feeCents } from '@st/core/money'
 import {
-  ibAssumeDay, ibBookIssue, ibBooks, ibCloseAt,
-  type IbAssumedOutcome, type IbCorrection, type IbCycleParams, type IbFill, type IbOrder, type IbPriceSplit,
+  ibAssumeDay, ibCloseAt, type IbAssumedOutcome, type IbFill, type IbOrder, type IbPriceSplit,
 } from '@st/strategies/infinite-buying'
+import { daysThatGiveWay } from './assumed-fit'
 import { bookedSliceOf, type IbParts, type IbSentOrders, type IbStoredClose } from './load'
 import type { IbCorrectionRow, IbCycleRow } from './repo-types'
 import { priceSplitsOf } from './splits'
@@ -50,23 +50,9 @@ export function isSettled(parts: SettledParts, day: ISODate): boolean {
   return settledIn(parts)(day)
 }
 
-/** As a write is judged: no negative shares or cash at the end of any day, and figures the books can count. */
-function fits(cycle: IbCycleParams, fills: readonly IbFill[], corrections: readonly IbCorrection[]): boolean {
-  try {
-    if (ibBookIssue(cycle, fills, corrections) !== null) return false
-    ibBooks(cycle, fills, corrections)
-    return true
-  } catch (e) {
-    if (e instanceof RangeError) return false
-    throw e
-  }
-}
-
 interface DayInput {
   sent: IbSentOrders; cycle: IbCycleRow; stored: IbStoredClose | undefined; priceSplits: readonly IbPriceSplit[]
   takeProfitBooked: boolean
-  /** The id of the day's first assumed fill. */
-  firstId: number
 }
 
 /**
@@ -100,7 +86,8 @@ function dayOf(i: DayInput): IbAssumedDay {
       group.push({ side: r.order.side, shares: r.order.shares, price: r.fillPrice, feeCents: fee, filledOn: date })
     }
   }
-  const fills = [...duringDay, ...atClose].map((f, n): IbFill => ({ id: i.firstId + n, ...f }))
+  // The ids here only order the fills within the day; `assumption` numbers the fills that count.
+  const fills = [...duringDay, ...atClose].map((f, n): IbFill => ({ id: ASSUMED_FILL_ID_BASE + n, ...f }))
   return { date, close, high, flag: null, rows, fills, open: fills.length > 0 }
 }
 
@@ -108,9 +95,12 @@ function dayOf(i: DayInput): IbAssumedDay {
  * The assumed days of `cycle`, oldest first; none for a cycle that is not the latest. Computed on every read, never stored.
  * A day is a trading day with sent orders, from the cycle's start, before the order day (`parts.assumeBefore`) and not settled.
  * Its fills are what the day's close and high imply for the orders sent that day; they count unless the day is flagged.
- * What is booked is a fact, and an assumption that contradicts it gives way: a day's fills count only when the books hold with every booked
- * fill and every correction of the cycle, whatever their dates, the earlier days' assumed fills that count, and the day's own. So whenever
- * the booked entries alone pass the books check, the booked entries with the assumed fills that count pass it too.
+ * What is booked is a fact, and an assumption that contradicts it gives way. The books are judged whole: every booked fill and correction of
+ * the cycle, whatever their dates, with the assumed fills of every unflagged day. When they do not fit, `daysThatGiveWay` names the days that
+ * are `misfit`: the newest day on or before the first failing date, again and again, and a day dropped on the way counts again when the
+ * whole books fit with it. So whenever the booked entries alone pass the books check, the booked entries with the assumed fills that count
+ * pass it too, and when everything fits together no day is dropped: not a day whose fill carries a later booked entry either.
+ * The fills that count are numbered last, from `ASSUMED_FILL_ID_BASE` up without a gap.
  * `corrections`: the run's correction rows to read, for a would-be write; the stored ones by default.
  */
 export function assumption(parts: IbParts, cycle: IbCycleRow, corrections: readonly IbCorrectionRow[] = parts.corrections): IbAssumption {
@@ -131,20 +121,16 @@ export function assumption(parts: IbParts, cycle: IbCycleRow, corrections: reado
 
   const priceSplits = priceSplitsOf(parts.priceSplits, corrections)
   const takeProfitDays = new Set(parts.fills.filter((f) => f.orderKind === TAKE_PROFIT).map((f) => f.filledOn))
-  // Read only when a day has fills to fit.
-  let booked: ReturnType<typeof bookedSliceOf> | null = null
-  const counted: IbFill[] = []
-  const days = candidates.map((sent): IbAssumedDay => {
-    const day = dayOf({
-      sent, cycle, stored: closes.get(sent.tradeDate), priceSplits, takeProfitBooked: takeProfitDays.has(sent.tradeDate),
-      firstId: ASSUMED_FILL_ID_BASE + counted.length,
-    })
-    if (day.fills.length === 0) return day
-    booked ??= bookedSliceOf(parts, cycle, corrections)
-    // Oldest first, and the whole set is judged each time a day is added: what is booked for a later day is read too.
-    if (!fits(booked.cycle, [...booked.fills, ...counted, ...day.fills], booked.corrections)) return { ...day, flag: 'misfit', fills: [] }
-    counted.push(...day.fills)
-    return day
+  const built = candidates.map((sent) => dayOf({
+    sent, cycle, stored: closes.get(sent.tradeDate), priceSplits, takeProfitBooked: takeProfitDays.has(sent.tradeDate),
+  }))
+  const withFills = built.filter((d) => d.fills.length > 0)
+  if (withFills.length === 0) return { days: built, notCountedYet }
+  const misfit = daysThatGiveWay(bookedSliceOf(parts, cycle, corrections), withFills)
+  let nextId = ASSUMED_FILL_ID_BASE
+  const days = built.map((d): IbAssumedDay => {
+    if (misfit.has(d.date)) return { ...d, flag: 'misfit', fills: [] }
+    return { ...d, fills: d.fills.map((f) => ({ ...f, id: nextId++ })) }
   })
   return { days, notCountedYet }
 }
