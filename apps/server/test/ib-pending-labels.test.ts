@@ -32,6 +32,15 @@ describe('labels of waiting IB rows', () => {
     expect(one(row(1, 'sell', 75, 362_000n))).toMatchObject({ label: 'differs', row: { outcome: 'uncertain' } })
   })
 
+  it('differs: among orders with the row\'s side and order price, the one with the row\'s shares is taken, not the first', () => {
+    // A quarter sell of 25 (not filled) is sent before a take-profit of 75 (uncertain), both at one price.
+    const days = new Map([[A_DAY, checkedDay([order('sell', 'loc', 'quarter', 362_000n, 25), order('sell', 'limit', 'take-profit', 362_000n, 75)])]])
+    expect(one(row(1, 'sell', 75, 362_000n), days)).toMatchObject({ label: 'differs', row: { order: { kind: 'take-profit', shares: 75 }, outcome: 'uncertain' } })
+    expect(one(row(2, 'sell', 25, 362_000n), days)).toMatchObject({ label: 'differs', row: { order: { kind: 'quarter', shares: 25 } } })
+    // With no order of the row's shares, the first of them is taken.
+    expect(one(row(3, 'sell', 40, 362_000n), days)).toMatchObject({ label: 'differs', row: { order: { kind: 'quarter' } } })
+  })
+
   it('not expected: no order has that side and order price', () => {
     expect(one(row(1, 'buy', 5, 308_000n))).toEqual({ label: 'not-expected', row: null })
     // The price is the quarter sell's, but the side is not.

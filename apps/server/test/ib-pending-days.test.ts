@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import { ibAssumeDay } from '@st/strategies/infinite-buying'
+import { orderDto } from '../src/domain/ib/order-wire'
 import { loadDaysExpected } from '../src/domain/ib/pending-days'
 import { A_DAY, A_NEXT, A_TICKER, DAY_ORDERS, assumedSetup, order } from './ib-assumed-fixture'
 
@@ -41,9 +42,10 @@ describe('what a day expected', () => {
 
   it('a day with only a skipped row has no orders', async () => {
     const s = await assumedSetup()
+    // Each of these carries real orders: only the kind keeps them from counting as sent.
     for (const kind of ['skipped', 'paused', 'provisional'] as const) {
       await s.f.repos.ibDayLogRepo.insert({
-        runId: s.runId, tradeDate: A_DAY, kind, engineVersion: 3, explainJson: '[]', stateJson: '{}', ordersJson: JSON.stringify([]),
+        runId: s.runId, tradeDate: A_DAY, kind, engineVersion: 3, explainJson: '[]', stateJson: '{}', ordersJson: JSON.stringify(DAY_ORDERS.map(orderDto)),
       })
     }
     await s.close(A_DAY, 310_200n)
@@ -85,7 +87,7 @@ describe('what a day expected', () => {
     expect(day.rows?.[0]).toMatchObject({ outcome: 'filled', fillPrice: 310_200n })
   })
 
-  it('a split the run denies is still read as the replay reads it', async () => {
+  it('a denied split does not change the close of a day before it', async () => {
     const s = await assumedSetup()
     await s.sent(A_DAY, DAY_ORDERS)
     await s.close(A_DAY, 155_100n, 159_000n)

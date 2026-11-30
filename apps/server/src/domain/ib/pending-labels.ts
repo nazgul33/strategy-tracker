@@ -41,7 +41,8 @@ function labelDay(rows: readonly LabelInput[], orders: readonly IbAssumedRow[], 
   }
   for (const row of rows) {
     if (out.has(row.id) || row.orderPrice === null) continue
-    take(row, 'differs', (o) => o.order.price === row.orderPrice)
+    const samePrice = (o: IbAssumedRow) => o.order.price === row.orderPrice
+    if (!take(row, 'differs', (o) => samePrice(o) && o.order.shares === row.shares)) take(row, 'differs', samePrice)
   }
   for (const row of rows) if (!out.has(row.id)) out.set(row.id, { label: 'not-expected', row: null })
 }
@@ -50,8 +51,8 @@ function labelDay(rows: readonly LabelInput[], orders: readonly IbAssumedRow[], 
  * Labels for waiting rows, by row id, from the orders of their own day. Computed on every read, never stored.
  * Per day, in ascending id: a row with an order price takes the unused order of its side with that price, assumed filled, with its shares
  * (as expected); a row with no order price takes an unused order of its side and shares assumed filled, whatever its price or type
- * (as expected); a row with an order price still unlabelled takes an unused order of its side with that price, whatever its outcome or shares
- * (differs); any other row is not expected. A day missing from `days` counts as a day with no orders. Fill prices never matter.
+ * (as expected); a row with an order price still unlabelled takes an unused order of its side with that price, whatever its outcome, preferring
+ * the one with its shares (differs); any other row is not expected. A day missing from `days` counts as a day with no orders. Fill prices never matter.
  */
 export function labelRows(rows: readonly LabelInput[], days: ReadonlyMap<ISODate, IbDayExpected>): Map<number, IbLabelled> {
   const out = new Map<number, IbLabelled>()

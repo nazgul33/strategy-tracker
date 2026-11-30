@@ -2,6 +2,7 @@ import { describe, test, expect } from 'bun:test'
 import { formatUsd, parseUsd } from '@st/core/money'
 import type { RawFill } from '@st/ingest'
 import { matchIbFills, type IbExisting } from '../src/domain/ib/capture-match'
+import { matchVrFills } from '../src/domain/vr/capture-match'
 
 const D = '2026-11-09'
 const TODAY = '2026-11-10'
@@ -80,6 +81,15 @@ describe('a ladder day: one-share buys at one close, each with its own order pri
 
   test('the same ladder day against nothing: five kept unmarked', () => {
     expect(run([], fills()).rows.map((r) => r[3])).toEqual([null, null, null, null, null])
+  })
+
+  test("other ladder rows at the same close than the booked ones: IB keeps both unmarked, VR marks both with the booked price", () => {
+    const three = [ex('booked', 1, '31.02', '31.40'), ex('booked', 1, '31.02', '31.20'), ex('booked', 1, '31.02', '31.00')]
+    const two = [inc(1, '31.02', '30.80'), inc(1, '31.02', '30.60')]
+    expect(run(three, two)).toEqual({ dropped: 0, rows: [[1, '31.02', '30.80', null], [1, '31.02', '30.60', null]] })
+    const vr = matchVrFills(three, two, TODAY)
+    expect(vr.dropped).toBe(0)
+    expect(vr.rows.map((r) => [r.fill.orderPrice, r.dupPrice === null ? null : formatUsd(r.dupPrice)])).toEqual([['30.80', '31.02'], ['30.60', '31.02']])
   })
 
   test('the fills dropped do not depend on the order of the rows', () => {
