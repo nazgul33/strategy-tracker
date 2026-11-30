@@ -1,6 +1,6 @@
 import type { MsgEntry } from './i18n'
 
-/** The assumed days of an Infinite Buying run: their block in the orders message, the button under it and the line in /status. */
+/** The assumed days of an Infinite Buying run: their block in the orders message, the button under it with its answers, and the line in /status. */
 export const IB_ASSUMED_CATALOG: Record<string, MsgEntry> = {
   'ib-assumed-day': { en: '{date}: the fills are not booked. Assumed from the close {close}:', ko: '{date}: 체결이 기록되지 않았습니다. 종가 {close} 기준으로 가정합니다:' },
   'ib-assumed-day-none': {
@@ -63,6 +63,21 @@ export const IB_ASSUMED_CATALOG: Record<string, MsgEntry> = {
     ko: '런 페이지에서, 또는 체결을 기록해서 확정하세요.',
   },
   'ib-btn-filled-assumed': { en: 'Filled as assumed', ko: '가정대로 체결' },
+  'ib-settled': { en: '{name}  {ticker} — Booked as assumed: {list}.', ko: '{name}  {ticker} — 가정대로 기록했습니다: {list}.' },
+  'ib-settled-item': { en: '{date} ({n} fills)', ko: '{date} (체결 {n}건)' },
+  'ib-settled-item-one': { en: '{date} (1 fill)', ko: '{date} (체결 1건)' },
+  'ib-settled-item-none': { en: '{date} (nothing filled)', ko: '{date} (체결 없음)' },
+  'ib-settled-left': { en: 'Left for you to book on the run page: {list}.', ko: '런 페이지에서 직접 기록하도록 남겨 둔 날: {list}.' },
+  'ib-settled-nothing': { en: '{name}  {ticker} — Nothing is left to book as assumed.', ko: '{name}  {ticker} — 가정대로 기록할 것이 남아 있지 않습니다.' },
+  'ib-settled-gone': { en: 'There is nothing to book as assumed any more.', ko: '가정대로 기록할 것이 더 이상 없습니다.' },
+  'ib-settled-with-later': {
+    en: '{name}  {ticker} — These days can only be booked together with the later assumed days. Use "Filled as assumed" under the newest orders message, or settle on the run page.',
+    ko: '{name}  {ticker} — 이 날들은 그 뒤의 체결 여부를 가정하고 있는 날들과 함께여야만 기록할 수 있습니다. 가장 최근 주문 메시지 아래의 "가정대로 체결"을 누르거나 런 페이지에서 확정하세요.',
+  },
+  'ib-settled-flagged-first': {
+    en: '{name}  {ticker} — Booking these days as assumed would change what the flagged days count for. Book the flagged days on the run page first.',
+    ko: '{name}  {ticker} — 이 날들을 가정대로 기록하면 표시된 날들이 장부에 반영되는 내용이 달라집니다. 런 페이지에서 표시된 날들을 먼저 기록하세요.',
+  },
   'ib-status-assumed': {
     en: '{n} days on assumed fills; settle them on the run page.',
     ko: '체결 여부를 가정하고 있는 날이 {n}일 있습니다. 런 페이지에서 확정하세요.',

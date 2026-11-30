@@ -174,15 +174,17 @@ function splitHoldView(parts: IbParts): IbSplitHoldView | null {
 }
 
 /**
- * Whether the orders sent for the plan's day are not the plan's orders, compared in wire form. A sent row that cannot be read differs.
- * False for a blocked plan and when nothing was sent for that day.
+ * How the orders sent for the plan's day stand to the plan's orders, compared in wire form: `none` when nothing was sent for that day.
+ * A sent row that cannot be read differs.
  */
-function sentDiffers(parts: IbParts, plan: IbPlanView): boolean {
-  if (plan.blocked !== null) return false
+export function sentAgainst(parts: IbParts, plan: Pick<IbPlanView, 'date' | 'orders'>): 'none' | 'same' | 'differs' {
   const sent = parts.sent.find((s) => s.tradeDate === plan.date)
-  if (sent === undefined) return false
-  return sent.orders === null || !sameOrders(sent.orders.map(orderDto), plan.orders.map(orderDto))
+  if (sent === undefined) return 'none'
+  return sent.orders !== null && sameOrders(sent.orders.map(orderDto), plan.orders.map(orderDto)) ? 'same' : 'differs'
 }
+
+/** Whether the orders sent for the plan's day are not the plan's orders. False for a blocked plan and when nothing was sent for that day. */
+const sentDiffers = (parts: IbParts, plan: IbPlanView): boolean => plan.blocked === null && sentAgainst(parts, plan) === 'differs'
 
 export function buildIbDetail(i: {
   parts: IbParts; cycle: IbCycleRow; morning: IbMorning; storedRef: IbRefPriceRow | null; now: NyNow; waiting?: boolean

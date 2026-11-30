@@ -1,0 +1,130 @@
+import { describe, expect, test } from 'bun:test'
+import { orderDto } from '../src/domain/ib/order-wire'
+import type { NyNow } from '../src/domain/ib/order-day'
+import { logIbPlan, resendIfChanged } from '../src/domain/ib/resend'
+import { makeFakes } from './http-fakes'
+import { IB_PREV, IB_TODAY, ibFill, ibRunInput, seedCloses } from './ib-day-fixture'
+
+const TUE_10H: NyNow = { today: IB_TODAY, time: '10:00' }
+
+/**
+ * A run on TQQQ since Monday 2026-12-07, whose close of $10.00 is stored, read on Tuesday at 10:00 New York.
+ * `ref: false` leaves Tuesday without its reference price, `close: false` Monday without its close.
+ */
+async function setup(o: { ref?: boolean; close?: boolean } = {}) {
+  const f = makeFakes()
+  const runId = await f.repos.ibRunRepo.create(ibRunInput('TQQQ', 'Tq'))
+  if (o.close !== false) await seedCloses(f, 'TQQQ', [[IB_PREV, 100_000n]])
+  if (o.ref !== false) await f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 101_000n, source: 'premarket' })
+  const deps = { repos: f.repos, now: TUE_10H }
+  const run = async () => (await f.repos.ibRunRepo.get(runId))!
+  return {
+    f, runId,
+    changed: async () => resendIfChanged(await run(), 'en', deps),
+    /** The plan logged as the resend route logs it. */
+    log: async () => {
+      const logged = await logIbPlan(await run(), 'en', deps)
+      if (logged === 'blocked') throw new Error('the plan is blocked')
+      return logged
+    },
+    rows: () => f.ib.logs.map((l) => [l.kind, l.tradeDate]),
+  }
+}
+
+describe('resendIfChanged', () => {
+  test('none sent yet: the orders are logged as a resend row and answered with the message and the plan', async () => {
+    const s = await setup()
+    const res = (await s.changed())!
+    expect(s.rows()).toEqual([['resend', IB_TODAY]])
+    expect(res.logId).toBe(s.f.ib.logs[0]!.id)
+    expect(res.plan).toMatchObject({ date: IB_TODAY, provisional: false, blocked: null, kind: 'first-buy' })
+    expect(res.plan.orders.length).toBeGreaterThan(0)
+    expect(JSON.parse(s.f.ib.logs[0]!.ordersJson)).toEqual(res.plan.orders.map(orderDto))
+    expect(JSON.parse(s.f.ib.logs[0]!.stateJson)).toMatchObject({ cycleSeq: 1, ref: { price: '101000', source: 'premarket' } })
+
+    // The row and the message are the ones the resend route writes and sends.
+    const twin = await setup()
+    const logged = await twin.log()
+    expect(res.chunks).toEqual(logged.chunks)
+    expect(res.chunks[0]).toContain(`Tq  TQQQ — Infinite Buying orders for ${IB_TODAY} (cycle 1)`)
+    const { id: _id, ...row } = s.f.ib.logs[0]!
+    const { id: _twinId, ...twinRow } = twin.f.ib.logs[0]!
+    expect(row).toEqual({ ...twinRow, runId: s.runId })
+  })
+
+  test('a row sent for another day, a provisional row and a skipped row of the day are not the day\'s sent orders', async () => {
+    const s = await setup()
+    // The plan's own orders, in rows that do not say they were sent for Tuesday.
+    await s.log()
+    const { ordersJson, stateJson } = s.f.ib.logs[0]!
+    s.f.ib.logs.length = 0
+    const row = { runId: s.runId, ordersJson, stateJson, explainJson: '[]', engineVersion: 3 }
+    await s.f.repos.ibDayLogRepo.insert({ ...row, tradeDate: IB_PREV, kind: 'morning' })
+    await s.f.repos.ibDayLogRepo.insert({ ...row, tradeDate: IB_TODAY, kind: 'provisional' })
+    await s.f.repos.ibDayLogRepo.insert({ ...row, tradeDate: IB_TODAY, kind: 'skipped' })
+    expect(await s.changed()).not.toBeNull()
+    expect(s.rows()).toEqual([['morning', IB_PREV], ['provisional', IB_TODAY], ['skipped', IB_TODAY], ['resend', IB_TODAY]])
+  })
+
+  test.each(['morning', 'resend'] as const)('unchanged: the orders of the day\'s %s row are the plan\'s, so nothing is written', async (kind) => {
+    const s = await setup()
+    await s.log()
+    s.f.ib.logs[0]!.kind = kind
+    expect(await s.changed()).toBeNull()
+    expect(s.rows()).toEqual([[kind, IB_TODAY]])
+  })
+
+  test('changed: a fill booked after the orders went out moves them, and they are logged once', async () => {
+    const s = await setup()
+    const before = await s.log()
+    s.f.ib.logs[0]!.kind = 'morning'
+    await ibFill(s.f, s.runId, 'buy', 9, 100_000n, IB_PREV)
+    const res = (await s.changed())!
+    expect(res.plan).toMatchObject({ kind: 'first-half', shares: 9 })
+    expect(res.chunks).not.toEqual(before.chunks)
+    expect(s.rows()).toEqual([['morning', IB_TODAY], ['resend', IB_TODAY]])
+    expect(JSON.parse(s.f.ib.logs[1]!.ordersJson)).toEqual(res.plan.orders.map(orderDto))
+    expect(s.f.ib.logs[1]!.ordersJson).not.toBe(s.f.ib.logs[0]!.ordersJson)
+
+    // The newest row of the day is what was sent: the orders are the plan's again.
+    expect(await s.changed()).toBeNull()
+    expect(s.f.ib.logs).toHaveLength(2)
+  })
+
+  test('the newest sent row of the day is the one compared', async () => {
+    const s = await setup()
+    await s.log()
+    await s.f.repos.ibDayLogRepo.insert({ runId: s.runId, tradeDate: IB_TODAY, kind: 'resend', stateJson: '{"cycleSeq":1}', ordersJson: '[]', explainJson: '[]', engineVersion: 3 })
+    expect(await s.changed()).not.toBeNull()
+    expect(s.f.ib.logs).toHaveLength(3)
+  })
+
+  test('a sent row that cannot be read counts as changed', async () => {
+    const s = await setup()
+    await s.f.repos.ibDayLogRepo.insert({ runId: s.runId, tradeDate: IB_TODAY, kind: 'morning', stateJson: '{"cycleSeq":1}', ordersJson: '{not json', explainJson: '[]', engineVersion: 3 })
+    expect(await s.changed()).not.toBeNull()
+    expect(s.rows()).toEqual([['morning', IB_TODAY], ['resend', IB_TODAY]])
+  })
+
+  test('provisional: without the day\'s reference price nothing is answered and nothing is written', async () => {
+    const s = await setup({ ref: false })
+    expect(await s.changed()).toBeNull()
+    expect(s.f.ib.logs).toEqual([])
+    // The resend route does log such a plan, as a provisional row.
+    expect((await s.log()).chunks[0]).toContain('The 04:30 job makes the orders final.')
+    expect(s.rows()).toEqual([['provisional', IB_TODAY]])
+    expect(await s.changed()).toBeNull()
+    expect(s.f.ib.logs).toHaveLength(1)
+  })
+
+  test('blocked: a paused run and a run without its last close answer nothing and write nothing', async () => {
+    const paused = await setup()
+    await paused.f.repos.ibRunRepo.updateStatus(paused.runId, 'paused', null)
+    expect(await paused.changed()).toBeNull()
+    expect(paused.f.ib.logs).toEqual([])
+
+    const noClose = await setup({ close: false })
+    expect(await noClose.changed()).toBeNull()
+    expect(noClose.f.ib.logs).toEqual([])
+  })
+})

@@ -1,23 +1,29 @@
-import { DomainError } from '@st/core'
+import { DomainError, type ISODate } from '@st/core'
 import { buildIbOrdersKeyboard } from '@st/telegram'
 import { ibAssumedThrough } from '@st/telegram/ib'
 import { t, type Lang } from '@st/telegram/i18n'
 import { addIbCorrection } from '../domain/ib/corrections'
 import { isIsoDate } from '../domain/ib/entry'
 import type { IbLoadRepos } from '../domain/ib/load'
-import { nyNowOf } from '../domain/ib/order-day'
+import { nyNowOf, type NyNow } from '../domain/ib/order-day'
+import type { IbRunRow } from '../domain/ib/repo-types'
+import { resendIfChanged } from '../domain/ib/resend'
+import { settleAsAssumed, type IbSettleResult } from '../domain/ib/settle'
 import type { IbPlanView } from '../domain/ib/view'
 import { parseId } from '../http/params'
+import { broadcastNotice, type BroadcastDeps } from './broadcast'
 
 export interface IbActionDeps {
-  repos: IbLoadRepos
-  send: (chatId: string, text: string) => Promise<void>
+  repos: IbLoadRepos & Pick<BroadcastDeps<number>, 'notificationRepo'>
+  /** `extra` is the inline keyboard of an orders message. */
+  send: (chatId: string, text: string, extra?: Record<string, unknown>) => Promise<void>
   lang: Lang
   today: () => string
   now?: () => Date
 }
 
 const SPLIT_ANSWER = /^ib:s:(\d+):(\d{4}-\d{2}-\d{2})$/
+const FILLS_ANSWER = /^ib:f:(\d+):(\d{4}-\d{2}-\d{2})$/
 
 /**
  * What an orders message is sent with: one "Split as assumed" button per assumed split, in the order given (oldest first), each naming
@@ -37,6 +43,18 @@ export function ibOrderButtons(
       through === null ? null : { through, label: t('ib-btn-filled-assumed', lang) },
     ),
   }
+}
+
+/** What a settle did, as the reply says it: the days booked, or that nothing is left, then the flagged days it left. */
+function settledText(run: IbRunRow, res: IbSettleResult, lang: Lang): string {
+  const item = (d: IbSettleResult['days'][number]) =>
+    d.fills === 0 ? t('ib-settled-item-none', lang, { date: d.date })
+      : d.fills === 1 ? t('ib-settled-item-one', lang, { date: d.date })
+        : t('ib-settled-item', lang, { date: d.date, n: d.fills })
+  const head = { name: run.name, ticker: run.ticker }
+  const lines = [res.days.length === 0 ? t('ib-settled-nothing', lang, head) : t('ib-settled', lang, { ...head, list: res.days.map(item).join(', ') })]
+  if (res.left.length > 0) lines.push(t('ib-settled-left', lang, { list: res.left.map((d) => d.date).join(', ') }))
+  return lines.join('\n')
 }
 
 export function makeIbActions(deps: IbActionDeps): { onIbAction(chatId: string, cbData: string): Promise<void> } {
@@ -60,12 +78,59 @@ export function makeIbActions(deps: IbActionDeps): { onIbAction(chatId: string, 
     }
   }
 
+  /**
+   * Settles the unflagged assumed days up to `through` as assumed and answers the reply for the chat. Never throws.
+   * `settled` is the run when at least one day was settled: only then can the day's orders have changed.
+   */
+  async function settleFills(runId: number, through: ISODate, now: NyNow): Promise<{ text: string; settled: IbRunRow | null }> {
+    let run: IbRunRow | null = null
+    try {
+      run = await repos.ibRunRepo.get(runId)
+      if (!run) return { text: t('ib-settled-gone', lang), settled: null }
+      const res = await settleAsAssumed(run, through, { repos, now })
+      return { text: settledText(run, res, lang), settled: res.days.length > 0 ? run : null }
+    } catch (e) {
+      const kind = e instanceof DomainError ? e.kind : null
+      const refusal = kind === 'ib-settle-with-later' ? 'ib-settled-with-later' : kind === 'ib-settle-flagged-first' ? 'ib-settled-flagged-first' : null
+      if (run && refusal) return { text: t(refusal, lang, { name: run.name, ticker: run.ticker }), settled: null }
+      console.error('ib action failed:', { runId, through }, kind ?? String(e))
+      return { text: t('ib-action-failed', lang), settled: null }
+    }
+  }
+
+  /**
+   * After a settle: when the order day's orders are final and are not the ones last sent, they are logged and sent to the chat with their
+   * buttons, recorded as the run's notice like every orders message. Never throws: the settle is done and its reply is out, so a failure
+   * here is logged and nothing more is said; the run page shows that the orders changed.
+   */
+  async function sendChangedOrders(chatId: string, run: IbRunRow, now: NyNow): Promise<void> {
+    try {
+      const fresh = await resendIfChanged(run, lang, { repos, now })
+      if (!fresh) return
+      const text = { record: fresh.chunks.join('\n'), send: fresh.chunks, extra: ibOrderButtons(run.id, fresh.plan, lang) }
+      await broadcastNotice({ allowedChatIds: [chatId], send: deps.send, notificationRepo: repos.notificationRepo }, run.id, text, { kind: 'ib-orders' })
+    } catch (e) {
+      console.error('ib orders after a settle failed:', { runId: run.id }, String(e))
+    }
+  }
+
+  // One clock for the settle and the orders after it.
+  async function onFills(chatId: string, runId: number, through: ISODate): Promise<void> {
+    const now = nyNowOf(deps)
+    const { text, settled } = await settleFills(runId, through, now)
+    await deps.send(chatId, text)
+    if (settled) await sendChangedOrders(chatId, settled, now)
+  }
+
   // The reply is sent outside the booking's error handling: a reply that cannot be sent is thrown to the bot, not followed by a second line.
   async function onIbAction(chatId: string, cbData: string): Promise<void> {
-    const m = SPLIT_ANSWER.exec(cbData)
+    const split = SPLIT_ANSWER.exec(cbData)
+    const m = split ?? FILLS_ANSWER.exec(cbData)
     const runId = m ? parseId(m[1]!) : null
-    const text = !m || runId === null || !isIsoDate(m[2]) ? t('ib-action-failed', lang) : await answerSplit(runId, m[2])
-    await deps.send(chatId, text)
+    const day = m?.[2]
+    if (runId === null || !isIsoDate(day)) await deps.send(chatId, t('ib-action-failed', lang))
+    else if (split) await deps.send(chatId, await answerSplit(runId, day))
+    else await onFills(chatId, runId, day)
   }
 
   return { onIbAction }

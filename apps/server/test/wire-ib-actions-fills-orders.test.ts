@@ -1,0 +1,161 @@
+import { describe, expect, test } from 'bun:test'
+import { prevTradingDay } from '@st/calendar'
+import { logIbPlan } from '../src/domain/ib/resend'
+import { nyNowOf } from '../src/domain/ib/order-day'
+import { makeIbActions } from '../src/wire/ib-actions'
+import { TUE_0415, TUE_AM, fillsSetup, logged, threeDays, type FillsSetup } from './ib-actions-fixture'
+import { A_DAY, A_NEXT, A_START, A_TICKER, order } from './ib-assumed-fixture'
+import { FRI, WED, sellAtClose } from './ib-assumed-http-fixture'
+import { IB_PREV, IB_TODAY, addIbRun } from './ib-day-fixture'
+
+const BOOKED_THREE = 'Tq  TQQQ — Booked as assumed: 2026-12-04 (1 fill), 2026-12-07 (2 fills), 2026-12-08 (nothing filled).'
+const SOLD_OUT = 'Tq  TQQQ — Booked as assumed: 2026-12-07 (2 fills).'
+const fillsButton = (runId: number, through: string) => [{ text: 'Filled as assumed', callback_data: `ib:f:${runId}:${through}` }]
+
+/**
+ * Tuesday 2026-12-08. The run holds 10 shares, and both sells sent on Monday are assumed filled, so the cycle looks ended and waits: the
+ * 04:30 job skipped the day. The provider also reports a 2-for-1 split for Tuesday; Monday's close is stored on the new basis ($17.25,
+ * traded at $34.50 with a high of $35.00).
+ */
+async function soldOutOnMonday(at: string, o: { ref?: boolean } = {}) {
+  const s = await fillsSetup({ at })
+  await s.fill('buy', 10, 300_000n, A_START)
+  await s.sent(A_DAY, [order('sell', 'loc', 'quarter', 310_000n, 3), order('sell', 'limit', 'take-profit', 340_000n, 7)])
+  await s.close(A_DAY, 172_500n, 175_000n)
+  await s.f.repos.priceSplitRepo.record({ ticker: A_TICKER, effectiveOn: A_NEXT, numerator: 2, denominator: 1 }, [], null)
+  if (o.ref !== false) await s.ref(A_NEXT, 172_000n)
+  await s.f.repos.ibDayLogRepo.insert({ runId: s.runId, tradeDate: A_NEXT, kind: 'skipped', stateJson: '{"cycleSeq":1}', ordersJson: '[]', explainJson: '[]', engineVersion: 3 })
+  return s
+}
+
+/** The order day's plan logged as sent, as the 04:30 job and the resend route do. */
+async function sendPlan(s: FillsSetup): Promise<void> {
+  const run = (await s.f.repos.ibRunRepo.get(s.runId))!
+  expect(await logIbPlan(run, 'en', { repos: s.f.repos, now: nyNowOf(s.deps) })).not.toBe('blocked')
+}
+
+describe('onIbAction: the orders after "Filled as assumed"', () => {
+  test('after a settle that ends a cycle, the new cycle\'s orders are sent with their buttons and logged as a resend row', async () => {
+    const s = await soldOutOnMonday(TUE_AM)
+    expect(s.f.ib.cycles).toHaveLength(1)
+    expect(await logged(() => s.press(A_DAY, 'c9'))).toEqual([])
+    expect(s.f.ib.cycles).toHaveLength(2)
+    expect(s.f.ib.cycles[1]).toMatchObject({ seq: 2, startDate: A_NEXT })
+    // One reading of the clock serves the settle and the orders after it.
+    expect(s.clockReads()).toBe(1)
+
+    // The reply first, then the orders.
+    expect(s.messages).toHaveLength(2)
+    expect(s.messages[0]).toEqual({ chatId: 'c9', text: SOLD_OUT })
+    const lines = s.messages[1]!.text.split('\n')
+    expect(lines.slice(0, 4)).toEqual([
+      'Tq  TQQQ — Infinite Buying orders for 2026-12-08 (cycle 2)',
+      'The provider reports a 2-for-1 split on 2026-12-08. Assumed until you answer; the run holds no shares.',
+      'Answer with the button, or on the run page: split as assumed, fix shares and price, or no split.',
+      'Mode: first buy',
+    ])
+    expect(s.messages[1]).toMatchObject({ chatId: 'c9', extra: { reply_markup: { inline_keyboard: [[{ text: 'Split as assumed', callback_data: `ib:s:${s.runId}:${A_NEXT}` }]] } } })
+
+    expect(s.logRows()).toEqual([['morning', A_DAY], ['skipped', A_NEXT], ['resend', A_NEXT]])
+    const row = s.f.ib.logs.at(-1)!
+    expect(JSON.parse(row.stateJson)).toMatchObject({ cycleSeq: 2, provisional: false, kind: 'first-buy', ref: { price: '172000', source: 'premarket' } })
+    expect(JSON.parse(row.ordersJson).length).toBeGreaterThan(0)
+    // The orders are a notice of the run, recorded for the chat they went to; the reply is not.
+    expect(s.f.notifications).toHaveLength(1)
+    expect(s.f.notifications[0]).toMatchObject({ runId: s.runId, chatId: 'c9', text: s.messages[1]!.text })
+
+    // A second press finds nothing to book and sends no orders again.
+    await s.press(A_DAY, 'c9')
+    expect(s.texts().slice(2)).toEqual(['Tq  TQQQ — Nothing is left to book as assumed.'])
+    expect(s.f.ib.logs).toHaveLength(3)
+  })
+
+  test('before 04:30 (no reference price stored for the order day) no orders are sent', async () => {
+    const s = await soldOutOnMonday(TUE_0415, { ref: false })
+    await s.press(A_DAY)
+    // The cycle ended and the next one is open, but its orders are not final before the job stores the day's reference price.
+    expect(s.f.ib.cycles).toHaveLength(2)
+    expect(s.messages).toEqual([{ chatId: 'c1', text: SOLD_OUT }])
+    expect(s.logRows()).toEqual([['morning', A_DAY], ['skipped', A_NEXT]])
+    expect(s.f.notifications).toEqual([])
+  })
+
+  test('after a settle that changes nothing, no orders are sent', async () => {
+    const s = await fillsSetup()
+    await threeDays(s)
+    await s.ref(WED, 320_000n)
+    await sendPlan(s)
+    expect(s.logRows()).toEqual([['morning', FRI], ['morning', A_DAY], ['morning', A_NEXT], ['resend', WED]])
+    expect(JSON.parse(s.f.ib.logs.at(-1)!.ordersJson).length).toBeGreaterThan(0)
+    await s.press(A_NEXT)
+    expect(s.f.ib.fills).toHaveLength(4)
+    expect(s.messages).toEqual([{ chatId: 'c1', text: BOOKED_THREE }])
+    expect(s.f.ib.logs).toHaveLength(4)
+    expect(s.f.notifications).toEqual([])
+  })
+
+  test('a press that settles nothing sends no orders, even when the day\'s orders were never sent', async () => {
+    const s = await fillsSetup()
+    await s.hold(100)
+    // No close is stored for the Friday: it is flagged, and the press leaves it.
+    await s.sent(FRI, sellAtClose(10))
+    await s.close(A_NEXT, 320_000n)
+    await s.ref(WED, 320_000n)
+    await s.press(FRI)
+    expect(s.texts()).toEqual(['Tq  TQQQ — Nothing is left to book as assumed.\nLeft for you to book on the run page: 2026-12-04.'])
+    expect(s.logRows()).toEqual([['morning', FRI]])
+    expect(s.f.notifications).toEqual([])
+  })
+
+  test('the fresh orders carry their buttons on the last message', async () => {
+    // Twenty days, each with a buy of 1 the close filled and a take-profit the high did not reach: the message does not fit in one.
+    const days: string[] = []
+    for (let d = IB_PREV; days.length < 20; d = prevTradingDay(d)) days.unshift(d)
+    const s = await fillsSetup({ at: TUE_AM, create: (f) => addIbRun(f, 'TQQQ', 'Tq', days[0]!) })
+    for (const day of days) {
+      await s.sent(day, [order('buy', 'loc', 'main', 110_000n, 1), order('sell', 'limit', 'take-profit', 200_000n, 1)])
+      await s.close(day, 105_000n, 106_000n)
+    }
+    await s.ref(IB_TODAY, 105_000n)
+    // The button of the oldest message: nineteen days stay assumed, and Tuesday's orders were never sent.
+    await s.press(days[0]!, 'c9')
+    expect(s.marks()).toEqual([[days[0], 'assumed']])
+    expect(s.messages).toHaveLength(3)
+    expect(s.messages[0]).toEqual({ chatId: 'c9', text: `Tq  TQQQ — Booked as assumed: ${days[0]} (1 fill).` })
+    expect(s.messages[1]!.text.startsWith(`Tq  TQQQ — Infinite Buying orders for ${IB_TODAY} (cycle 1)`)).toBe(true)
+    expect(s.messages.slice(1).map((m) => [m.chatId, m.extra])).toEqual([['c9', undefined], ['c9', { reply_markup: { inline_keyboard: [fillsButton(s.runId, IB_PREV)] } }]])
+    const told = s.messages.slice(1).map((m) => m.text).join('\n')
+    expect(told.split('\n').filter((l) => l.endsWith('Assumed from the close $10.50:')).map((l) => l.slice(0, 10))).toEqual(days.slice(1))
+    expect(s.logRows().at(-1)).toEqual(['resend', IB_TODAY])
+    expect(s.f.notifications).toHaveLength(1)
+    expect(s.f.notifications[0]).toMatchObject({ runId: s.runId, chatId: 'c9', text: told })
+  })
+
+  test('a failing resend after a successful settle sends no second reply', async () => {
+    const s = await fillsSetup()
+    await threeDays(s)
+    await s.ref(WED, 320_000n)
+    s.f.repos.ibDayLogRepo.insert = async () => { throw new Error('db down') }
+    expect(await logged(() => s.press(A_NEXT))).toEqual([['ib orders after a settle failed:', { runId: s.runId }, 'Error: db down']])
+    expect(s.f.ib.fills).toHaveLength(4)
+    expect(s.messages).toEqual([{ chatId: 'c1', text: BOOKED_THREE }])
+    expect(s.f.notifications).toEqual([])
+  })
+
+  test('orders that cannot be sent are logged, and the press does not fail', async () => {
+    const s = await fillsSetup()
+    await threeDays(s)
+    await s.ref(WED, 320_000n)
+    const tried: string[] = []
+    const actions = makeIbActions({ ...s.deps, send: async (_chatId, text) => { tried.push(text); if (tried.length > 1) throw new Error('telegram down') } })
+    expect(await logged(() => actions.onIbAction('c1', `ib:f:${s.runId}:${A_NEXT}`))).toEqual([
+      ['notice failed:', 'ib-orders', { runId: s.runId, chatId: 'c1' }, 'Error: telegram down'],
+    ])
+    expect(tried).toHaveLength(2)
+    expect(tried[0]).toBe(BOOKED_THREE)
+    // The orders are logged and recorded: the run page and the notice feed have them.
+    expect(s.logRows().at(-1)).toEqual(['resend', WED])
+    expect(s.f.notifications).toHaveLength(1)
+    expect(s.f.notifications[0]).toMatchObject({ runId: s.runId, chatId: 'c1', text: tried[1] })
+  })
+})

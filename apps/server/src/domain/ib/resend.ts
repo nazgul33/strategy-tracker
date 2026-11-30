@@ -4,10 +4,31 @@ import { withRunLock } from '../run-lock'
 import { assumption } from './assumed'
 import { assumedForPlan, type IbAssumedDayView } from './assumed-views'
 import { logRow, ordersViewOf } from './day-log'
-import type { IbRunRow } from './repo-types'
+import type { IbParts } from './load'
+import type { IbCycleRow, IbRunRow } from './repo-types'
 import { readLocked, type IbReadDeps } from './runs'
 import { assumedSplitViews, type IbAssumedSplitView } from './split-views'
-import { planView } from './view'
+import { planView, sentAgainst, type IbPlanView } from './view'
+
+interface OrderDayPlan { parts: IbParts; cycle: IbCycleRow; plan: IbPlanView }
+
+/** Inside the run lock: the order day's plan as the run page shows it, with what it was read from. */
+async function orderDayPlan(run: IbRunRow, deps: IbReadDeps): Promise<OrderDayPlan> {
+  const { parts, cycle, morning, waiting, target } = await readLocked(run, deps)
+  const storedRef = await deps.repos.ibRefPriceRepo.get(parts.run.ticker, target)
+  const plan = planView({
+    run: parts.run, cycle, morning, storedRef, date: target, waiting, assumedSplits: assumedSplitViews(parts, cycle),
+    ...assumedForPlan(assumption(parts, cycle), target),
+  })
+  return { parts, cycle, plan }
+}
+
+/** Writes the log row of a plan that is not blocked, a `provisional` row for a provisional plan, and answers the Telegram text. */
+async function logPlan({ parts, cycle, plan }: OrderDayPlan, lang: Lang, deps: IbReadDeps): Promise<{ logId: number; chunks: string[] }> {
+  const chunks = renderIbOrders(ordersViewOf(parts.run, cycle, plan), lang)
+  const logId = await deps.repos.ibDayLogRepo.insert(logRow(plan.provisional ? 'provisional' : 'resend', parts.run.id, cycle.seq, plan))
+  return { logId, chunks }
+}
 
 /**
  * Logs the order day's plan as the run page shows it. `blocked` writes nothing; `chunks` is the Telegram text, to be sent after the lock is
@@ -17,15 +38,23 @@ export function logIbPlan(
   run: IbRunRow, lang: Lang, deps: IbReadDeps,
 ): Promise<'blocked' | { logId: number; chunks: string[]; assumedSplits: IbAssumedSplitView[]; assumedDays: IbAssumedDayView[] }> {
   return withRunLock(run.id, async () => {
-    const { parts, cycle, morning, waiting, target } = await readLocked(run, deps)
-    const storedRef = await deps.repos.ibRefPriceRepo.get(parts.run.ticker, target)
-    const plan = planView({
-      run: parts.run, cycle, morning, storedRef, date: target, waiting, assumedSplits: assumedSplitViews(parts, cycle),
-      ...assumedForPlan(assumption(parts, cycle), target),
-    })
-    if (plan.blocked !== null) return 'blocked' as const
-    const chunks = renderIbOrders(ordersViewOf(parts.run, cycle, plan), lang)
-    const logId = await deps.repos.ibDayLogRepo.insert(logRow(plan.provisional ? 'provisional' : 'resend', parts.run.id, cycle.seq, plan))
-    return { logId, chunks, assumedSplits: plan.assumedSplits, assumedDays: plan.assumedDays }
+    const read = await orderDayPlan(run, deps)
+    if (read.plan.blocked !== null) return 'blocked' as const
+    return { ...(await logPlan(read, lang, deps)), assumedSplits: read.plan.assumedSplits, assumedDays: read.plan.assumedDays }
+  })
+}
+
+/**
+ * The order day's orders, logged as a `resend` row, when they are final (the day's reference price is stored) and differ from the
+ * ones last sent for that day, or none were sent. Null otherwise; nothing is written then.
+ * `chunks` is the Telegram text, to be sent after the lock is released, and `plan` what its buttons are built from.
+ * Like every read of the run it first freezes the next cycle when the last one has ended; a caller that has just written has done that.
+ */
+export function resendIfChanged(run: IbRunRow, lang: Lang, deps: IbReadDeps): Promise<{ logId: number; chunks: string[]; plan: IbPlanView } | null> {
+  return withRunLock(run.id, async () => {
+    const read = await orderDayPlan(run, deps)
+    if (read.plan.blocked !== null || read.plan.provisional) return null
+    if (sentAgainst(read.parts, read.plan) === 'same') return null
+    return { ...(await logPlan(read, lang, deps)), plan: read.plan }
   })
 }
