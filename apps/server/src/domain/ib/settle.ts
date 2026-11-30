@@ -3,7 +3,7 @@ import { withRunLock } from '../run-lock'
 import { assumedFillOrders, assumption, type IbAssumedFlag, type IbAssumption } from './assumed'
 import { parseIbFill, withFee } from './booking'
 import { beginWrite, checkWrite, endWrite, isIsoDate, wouldBeFills } from './entry'
-import type { IbParts } from './load'
+import type { IbParts, IbSentOrders } from './load'
 import type { IbRunRow, IbSettledHow, NewIbFill } from './repo-types'
 import type { IbReadDeps } from './runs'
 
@@ -71,9 +71,22 @@ export function settleAsAssumed(run: IbRunRow, through: unknown, deps: IbReadDep
 }
 
 /**
+ * The fills that answer a limit order sent that day first, the others after, each group in the order given. A limit order fills during the
+ * day, before the close, and the average price depends on that order: the assumption counts them so (`filledRows`), and the lines of the
+ * dialog come in the order the orders were sent. Unchanged when the day's sent orders cannot be read.
+ */
+function limitFirst(fills: NewIbFill[], sent: IbSentOrders | undefined): NewIbFill[] {
+  if (sent?.orders == null) return fills
+  const limitKinds = new Set<string>(sent.orders.filter((o) => o.type === 'limit').map((o) => o.kind))
+  const isLimit = (f: NewIbFill): boolean => f.orderKind !== null && limitKinds.has(f.orderKind)
+  return [...fills.filter(isLimit), ...fills.filter((f) => !isLimit(f))]
+}
+
+/**
  * Books the given fills for one assumed day as manual fills and marks it; no fills records that nothing filled.
  * The day is an assumed day of the latest cycle, flagged or not. Each fill is read as a typed fill is, with `day` as its date whatever the
  * body says. The mark settles the day whatever the fills are, so its own assumed fills are gone from the would-be state.
+ * The fills are stored limit orders first (`limitFirst`), so that the lines of the assumed fills leave the average where it was.
  */
 export function settleByHand(run: IbRunRow, day: string, body: unknown, deps: IbReadDeps): Promise<number[]> {
   return withRunLock(run.id, async () => {
@@ -83,9 +96,9 @@ export function settleByHand(run: IbRunRow, day: string, body: unknown, deps: Ib
     const { run: current, parts, target } = await beginWrite(run, deps)
     const cycle = parts.cycles.at(-1)!
     if (!assumption(parts, cycle).days.some((d) => d.date === day)) throw new DomainError('ib-day-not-assumed')
-    const fills = given.map((g): NewIbFill => ({
+    const fills = limitFirst(given.map((g): NewIbFill => ({
       runId: run.id, ...withFee(parseIbFill({ ...g, filledOn: day }, deps.now.today), cycle.costPpm), source: 'manual', orderPrice: null,
-    }))
+    })), parts.sent.find((s) => s.tradeDate === day))
     checkWrite(parts, settledParts(parts, [day], 'manual', fills), cycle, day, target)
     const ids = await deps.repos.ibSettledDayRepo.settle(run.id, [{ tradeDate: day, how: 'manual' }], fills)
     await endWrite(current, deps, target)
