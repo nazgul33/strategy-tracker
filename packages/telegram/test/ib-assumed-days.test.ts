@@ -122,8 +122,26 @@ describe('renderIbOrders: assumed days', () => {
       '  not filled  3 other orders',
       HOW,
     ])
-    expect(block([none], 'ko')[0]).toBe('2026-12-07: 체결이 기록되지 않았습니다. 종가 $31.02 기준으로 체결되었다고 가정하는 주문이 없습니다.')
+    expect(block([none], 'ko')).toEqual([
+      '2026-12-07: 체결이 기록되지 않았습니다. 종가 $31.02 기준으로 체결되었다고 가정하는 주문이 없습니다.',
+      '  불확실  매도 지정가 75주 @ $36.20 (익절): 그날 고가는 $31.80입니다. 장 시작 전이나 장 마감 후에 체결되었다면 익절 체결로 기록하세요.',
+      '  미체결  그 밖의 주문 3건',
+      HOW_KO,
+    ])
     expect(block([{ ...MONDAY, rows: [] }])).toEqual(['2026-12-07: the fills are not booked. At the close $31.02 no order is assumed filled.', HOW])
+  })
+
+  test('a day that lists no row has no count line: there is nothing for the orders to be other than', () => {
+    const one = { ...MONDAY, rows: MONDAY.rows.slice(1, 2) }
+    const three = { ...MONDAY, rows: MONDAY.rows.slice(1, 4) }
+    for (const day of [one, three]) {
+      expect(block([day])).toEqual(['2026-12-07: the fills are not booked. At the close $31.02 no order is assumed filled.', HOW])
+      expect(block([day], 'ko')).toEqual(['2026-12-07: 체결이 기록되지 않았습니다. 종가 $31.02 기준으로 체결되었다고 가정하는 주문이 없습니다.', HOW_KO])
+    }
+    // One listed row of any group before it keeps the count line.
+    const booked = { ...MONDAY, rows: [row('sell', 'limit', 'take-profit', 362_000n, 75, 'booked'), MONDAY.rows[1]!] }
+    expect(block([booked]).slice(1, 3)).toEqual(['  booked      take-profit: you booked this one yourself', '  not filled  1 other order'])
+    expect(block([booked], 'ko').slice(1, 3)).toEqual(['  기록됨  익절: 직접 기록한 체결입니다', '  미체결  그 밖의 주문 1건'])
   })
 
   test.each([
@@ -177,14 +195,6 @@ describe('renderIbOrders: assumed days', () => {
     expect(out[1]).toBe(MODE)
     expect(out.join('\n')).not.toContain('not booked')
     expect(out.join('\n')).not.toContain('Today\'s orders build on this.')
-  })
-
-  test('many assumed days come back in chunks of at most 4000 characters with every line', () => {
-    const days = Array.from({ length: 60 }, (_, i) => ({ ...MONDAY, date: `2026-${String(10 + Math.floor(i / 28)).padStart(2, '0')}-${String(1 + (i % 28)).padStart(2, '0')}` }))
-    const chunks = renderIbOrders({ ...VIEW, assumedDays: days }, 'en')
-    expect(chunks.length).toBeGreaterThan(1)
-    for (const c of chunks) expect(c.length).toBeLessThanOrEqual(4000)
-    expect(chunks.join('\n').split('\n').filter((l) => l.startsWith('  filled      '))).toHaveLength(60)
   })
 })
 

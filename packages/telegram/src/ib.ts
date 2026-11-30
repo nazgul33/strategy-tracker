@@ -1,6 +1,6 @@
 import { formatUsd } from '@st/core'
 import { t, type Lang } from './i18n'
-import { assumedDayLines, assumedSplitLines, type IbAssumedDayLine, type IbAssumedSplitLine } from './ib-assumed'
+import { assumedDayBlocks, assumedSplitLines, type IbAssumedDayLine, type IbAssumedSplitLine } from './ib-assumed'
 import { px, word } from './ib-words'
 
 export { ibAssumedThrough, type IbAssumedDayLine, type IbAssumedRowLine, type IbAssumedSplitLine } from './ib-assumed'
@@ -37,17 +37,33 @@ export function formatPct(ppm: number): string {
   return `${ppm < 0 && hundredths > 0 ? '-' : ''}${whole}${frac ? `.${frac}` : ''}%`
 }
 
-function chunk(lines: string[]): string[] {
+/**
+ * Cuts a message into chunks of whole lines. An array is a block of lines kept in one chunk: when it does not fit the rest of the chunk
+ * it moves whole to the next one, so no chunk starts in the middle of it. Only a block longer than a chunk is cut by line.
+ */
+function chunk(parts: (string | string[])[]): string[] {
   const chunks: string[] = []
   let cur = ''
-  for (const l of lines) {
-    const add = cur ? cur + '\n' + l : l
-    if (add.length > MAX_CHUNK) {
+  const add = (l: string): void => {
+    const next = cur ? cur + '\n' + l : l
+    if (next.length > MAX_CHUNK) {
       if (cur) chunks.push(cur)
       cur = l
     } else {
-      cur = add
+      cur = next
     }
+  }
+  for (const part of parts) {
+    if (typeof part === 'string') {
+      add(part)
+      continue
+    }
+    const size = part.join('\n').length
+    if (cur && size <= MAX_CHUNK && cur.length + 1 + size > MAX_CHUNK) {
+      chunks.push(cur)
+      cur = ''
+    }
+    for (const l of part) add(l)
   }
   if (cur) chunks.push(cur)
   return chunks.length ? chunks : ['']
@@ -75,10 +91,10 @@ function starLine(v: IbOrdersView, lang: Lang): string[] {
 }
 
 export function renderIbOrders(v: IbOrdersView, lang: Lang): string[] {
-  const lines = [
+  const lines: (string | string[])[] = [
     t('ib-orders-head', lang, { name: v.name, ticker: v.ticker, date: v.date, cycle: v.cycleSeq }),
     ...assumedSplitLines(v.assumedSplits, lang),
-    ...assumedDayLines(v.assumedDays, lang),
+    ...assumedDayBlocks(v.assumedDays, lang),
     modeLine(v, lang),
     t('ib-t-line', lang, { t: v.t, splits: v.splits }),
     ...starLine(v, lang),
@@ -119,7 +135,7 @@ export function renderIbSkipped(v: { runId: number; name: string; ticker: string
 export function renderIbWaiting(
   v: { runId: number; name: string; ticker: string; date: string; assumedSplits: IbAssumedSplitLine[]; assumedDays: IbAssumedDayLine[] }, lang: Lang,
 ): string[] {
-  return chunk([renderIbSkipped({ ...v, reason: 'unsettled' }, lang), ...assumedSplitLines(v.assumedSplits, lang), ...assumedDayLines(v.assumedDays, lang, true)])
+  return chunk([renderIbSkipped({ ...v, reason: 'unsettled' }, lang), ...assumedSplitLines(v.assumedSplits, lang), ...assumedDayBlocks(v.assumedDays, lang, true)])
 }
 
 function todayLine(v: IbStatusView, lang: Lang): string {

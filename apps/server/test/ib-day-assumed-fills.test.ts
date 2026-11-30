@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { prevTradingDay } from '@st/calendar'
 import { runIbMorning } from '../src/pipeline/ib-day'
 import { assumedKit, order } from './ib-assumed-fixture'
 import { IB_PREV, IB_TODAY, addIbRun, ibDaySetup } from './ib-day-fixture'
@@ -88,9 +89,8 @@ describe('the IB 04:30 job: the message explains the assumed days', () => {
   test('yesterday with nothing assumed filled is said too, and the button settles it', async () => {
     const s = await mondaySent(120_000n)
     expect(await runIbMorning(s.deps, { last: false })).toEqual(SENT_ONE)
-    expect(linesOf(s).slice(1, 5)).toEqual([
+    expect(linesOf(s).slice(1, 4)).toEqual([
       '2026-12-07: the fills are not booked. At the close $12.00 no order is assumed filled.',
-      '  not filled  1 other order',
       HOW,
       'Mode: first buy',
     ])
@@ -171,6 +171,35 @@ describe('the IB 04:30 job: the message explains the assumed days', () => {
   })
 })
 
+describe('the IB 04:30 job: a message longer than one Telegram message', () => {
+  test('no assumed day is cut across two messages, and the keyboard goes with the last one', async () => {
+    // Twenty days, each with a buy of 1 the close filled and a take-profit the high did not reach: about 280 characters a day.
+    const days: string[] = []
+    for (let d = IB_PREV; days.length < 20; d = prevTradingDay(d)) days.unshift(d)
+    const s = await ibDaySetup({}, { runs: 0 })
+    const runId = await addIbRun(s.f, 'TQQQ', 'Tq', days[0]!)
+    const kit = assumedKit(s.f, runId)
+    for (const day of days) {
+      await kit.sent(day, [order('buy', 'loc', 'main', 110_000n, 1), order('sell', 'limit', 'take-profit', 200_000n, 1)])
+      await kit.close(day, 105_000n, 106_000n)
+    }
+    expect(await runIbMorning(s.deps, { last: false })).toEqual(SENT_ONE)
+    expect(s.sent).toHaveLength(2)
+    for (const part of s.sent) {
+      expect(part.length).toBeLessThanOrEqual(4000)
+      expect(part.startsWith('  ')).toBe(false)
+      const lines = part.split('\n')
+      const dayLines = lines.filter((l) => l.endsWith('Assumed from the close $10.50:')).length
+      expect(lines.filter((l) => l.startsWith('  filled      Buy LOC 1 @ $11.00')).length).toBe(dayLines)
+      expect(lines.filter((l) => l.startsWith('  uncertain   Sell limit 1 @ $20.00')).length).toBe(dayLines)
+    }
+    expect(s.sent.join('\n').split('\n').filter((l) => l.endsWith('Assumed from the close $10.50:')).map((l) => l.slice(0, 10))).toEqual(days)
+    expect(s.sentExtras).toEqual([undefined, { reply_markup: { inline_keyboard: [fillsButton(runId, IB_PREV)] } }])
+    expect(s.f.notifications).toHaveLength(1)
+    expect(s.f.notifications[0]!.text).toBe(s.sent.join('\n'))
+  })
+})
+
 describe('the IB 04:30 job: a run that was sent today', () => {
   test('a run whose orders were resent this morning is not sent again by a later pass', async () => {
     const s = await ibDaySetup()
@@ -182,6 +211,15 @@ describe('the IB 04:30 job: a run that was sent today', () => {
     expect(s.f.notifications).toEqual([])
     expect(s.f.ib.logs.map((l) => [l.kind, l.tradeDate])).toEqual([['resend', IB_TODAY]])
     expect(s.f.ib.holds).toEqual([])
+  })
+
+  test('a resend row of an earlier day does not stop today\'s pass', async () => {
+    const s = await ibDaySetup()
+    await assumedKit(s.f, s.runId).sent(IB_PREV, [BUY], { kind: 'resend' })
+    expect(await runIbMorning(s.deps, { last: false })).toEqual(SENT_ONE)
+    expect(s.sent).toHaveLength(1)
+    expect(s.sent[0]).toContain(HEAD)
+    expect(s.f.ib.logs.map((l) => [l.kind, l.tradeDate])).toEqual([['resend', IB_PREV], ['morning', IB_TODAY]])
   })
 
   test('a provisional row for today does not stop the pass', async () => {
