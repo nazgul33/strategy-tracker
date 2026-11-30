@@ -109,7 +109,7 @@ export function makeIbFakes(opts: { otherRuns?: () => SharedRunRow[] } = {}) {
     async insert(f: NewIbFill) { const id = fillId(fills); fills.push({ ...f, id, createdAt: FAKE_CREATED_AT }); return id },
     async update(runId: number, id: number, p: IbFillPatch) {
       const f = fills.find((x) => x.id === id && x.runId === runId)
-      if (f) Object.assign(f, { side: p.side, shares: p.shares, price: p.price, fee: p.fee, filledOn: p.filledOn, orderKind: p.orderKind })
+      if (f) Object.assign(f, { side: p.side, shares: p.shares, price: p.price, fee: p.fee, filledOn: p.filledOn, orderKind: p.orderKind, source: f.source === 'assumed' ? 'manual' : f.source })
     },
     async deleteById(runId: number, id: number) {
       const i = fills.findIndex((x) => x.id === id && x.runId === runId)

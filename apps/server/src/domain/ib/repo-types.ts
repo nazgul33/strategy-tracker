@@ -54,7 +54,7 @@ export interface IbFillRow {
   createdAt: string
 }
 export type NewIbFill = Omit<IbFillRow, 'id' | 'createdAt'>
-/** An edit never changes source or orderPrice. */
+/** An edit never changes orderPrice, and changes the source only of an assumed fill, which becomes manual. */
 export type IbFillPatch = Pick<IbFillRow, 'side' | 'shares' | 'price' | 'fee' | 'filledOn' | 'orderKind'>
 export interface IbFillRepo {
   /** Ascending filledOn, then id. */

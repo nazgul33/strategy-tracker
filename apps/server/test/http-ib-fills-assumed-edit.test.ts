@@ -76,6 +76,14 @@ describe('IB fills edited and deleted next to assumed days', () => {
     expect(s.marks()).toEqual([])
   })
 
+  it('an edited assumed fill is a manual fill', async () => {
+    const s = await assumedSell(60)
+    const [id] = (await s.settle(A_DAY)).body.fillIds as number[]
+    expect(s.f.ib.fills.find((f) => f.id === id)).toMatchObject({ source: 'assumed', side: 'sell', shares: 60, orderKind: 'quarter' })
+    expect(await s.editFill(id!, fillBody('sell', 55, '31', A_DAY, 'quarter'))).toEqual({ status: 204, body: null })
+    expect(s.f.ib.fills.find((f) => f.id === id)).toMatchObject({ source: 'manual', shares: 55 })
+  })
+
   it('deleting the typed fill of an assumed day brings its assumption back: accepted when a later booked fill does not carry it, the day then gives way', async () => {
     const s = await assumedSell(60)
     // The typed sell of 10 settles 12-07 in place of the assumed sell of 60; 12-08 then sells 85 of the 90 shares left.

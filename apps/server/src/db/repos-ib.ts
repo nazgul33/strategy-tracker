@@ -108,7 +108,11 @@ export function getIbRepos(db: Db): IbRepos {
     },
     async update(runId, id, p) {
       await db.update(s.ibFills)
-        .set({ side: p.side, shares: p.shares, price: p.price, fee: p.fee, filledOn: p.filledOn, orderKind: p.orderKind })
+        .set({
+          side: p.side, shares: p.shares, price: p.price, fee: p.fee, filledOn: p.filledOn, orderKind: p.orderKind,
+          // A fill the owner edited is no longer the app's assumption.
+          source: sql`CASE WHEN ${s.ibFills.source} = 'assumed' THEN 'manual' ELSE ${s.ibFills.source} END`,
+        })
         .where(and(eq(s.ibFills.id, id), eq(s.ibFills.runId, runId)))
     },
     async deleteById(runId, id) {

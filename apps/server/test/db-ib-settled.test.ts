@@ -25,6 +25,21 @@ describeIf('db integration: infinite buying settled days', () => {
   const fill = (runId: number, filledOn: string, shares: number, over: Partial<NewIbFill> = {}): NewIbFill =>
     ({ runId, side: 'buy', shares, price: 500_000n, fee: 3, filledOn, source: 'assumed', orderKind: 'loc', orderPrice: 512_300n, ...over })
 
+  test('an edit turns an assumed fill into a manual one and leaves a manual and a capture fill as they were', async () => {
+    const a = await newRunId()
+    const patch = { side: 'buy' as const, shares: 9, price: 510_000n, fee: 4, filledOn: '2026-11-03', orderKind: 'main' as const }
+    const ids = [
+      await repos.ibFillRepo.insert(fill(a, '2026-11-03', 5)),
+      await repos.ibFillRepo.insert(fill(a, '2026-11-03', 5, { source: 'manual' })),
+      await repos.ibFillRepo.insert(fill(a, '2026-11-03', 5, { source: 'capture' })),
+    ]
+    for (const id of ids) await repos.ibFillRepo.update(a, id, patch)
+    const rows = await repos.ibFillRepo.listForRun(a)
+    expect(rows.map((r) => [r.source, r.shares, r.price, r.orderKind, r.orderPrice])).toEqual([
+      ['manual', 9, 510_000n, 'main', 512_300n], ['manual', 9, 510_000n, 'main', 512_300n], ['capture', 9, 510_000n, 'main', 512_300n],
+    ])
+  })
+
   test('mark keeps an earlier mark', async () => {
     const a = await newRunId()
     const b = await newRunId()
