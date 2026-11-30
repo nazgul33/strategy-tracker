@@ -7,7 +7,7 @@ import { useT } from '../../i18n';
 import { ScreenshotLink } from '../ScreenshotLink';
 import { readPriceUsd } from '../vr/vrText';
 import { Badge, Button, TableWrap, Td, Th } from '../ui';
-import { LABEL_TONE, labelHint, labelText, orderLineText, pendingOutcomeText } from './ibPendingRowText';
+import { LABEL_TONE, labelHint, labelText, leftByConfirmAll, orderLineText, pendingOutcomeText } from './ibPendingRowText';
 
 const NUM = 'text-right tabular-nums';
 
@@ -112,6 +112,11 @@ export function IbPendingRowTable({ rows, day, busy, busyRow, rowErrors, onEdit,
                     {t('pendingReject')}
                   </Button>
                 </div>
+                {leftByConfirmAll(r) && (
+                  <p data-testid={`ibPendingNotInConfirmAll-${r.id}`} className="text-xs text-muted-foreground">
+                    {t('ib.pendingRows.notInConfirmAll')}
+                  </p>
+                )}
                 {r.dateAfterToday && (
                   <p data-testid={`ibPendingFutureHint-${r.id}`} className="text-xs text-warning">
                     {t('ib.pendingRows.editDateHint')}

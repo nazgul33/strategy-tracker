@@ -1,6 +1,6 @@
 // Edit dialog of one fill read from a screenshot and still waiting. An empty fee stays empty: the server computes it from the
 // cycle's rate when the row is confirmed. A row that is no longer waiting closes the dialog and asks for a re-read.
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { ApiError } from '../../api';
 import { ibApi } from '../../api.ib';
 import type { IbPendingDto, IbPendingInput } from '../../api.ib.pending.types';
@@ -36,6 +36,8 @@ export function IbPendingRowDialog({ runId, costPpm, row, onClose, onSaved, onSt
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [stale, setStale] = useState(false);
+  // `busy` is the state of the render a handler was made in; this also stops a second submit made before the next render.
+  const saving = useRef(false);
 
   const close = () => {
     if (stale) onStale();
@@ -44,7 +46,7 @@ export function IbPendingRowDialog({ runId, costPpm, row, onClose, onSaved, onSt
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (busy) return;
+    if (saving.current) return;
     setError(null);
     const checked = ibFillChecks(t, { side, shares, price, fee, filledOn });
     if ('error' in checked) {
@@ -52,6 +54,7 @@ export function IbPendingRowDialog({ runId, costPpm, row, onClose, onSaved, onSt
       return;
     }
     const body: IbPendingInput = checked.value;
+    saving.current = true;
     setBusy(true);
     try {
       await ibApi.updatePending(runId, row.id, body);
@@ -68,6 +71,7 @@ export function IbPendingRowDialog({ runId, costPpm, row, onClose, onSaved, onSt
       if (!isRefusal(err)) setStale(true);
       setError(message);
     } finally {
+      saving.current = false;
       setBusy(false);
     }
   };
@@ -109,7 +113,7 @@ export function IbPendingRowDialog({ runId, costPpm, row, onClose, onSaved, onSt
           <Input type="date" data-testid="ibPendingDateInput" value={filledOn} onChange={(e) => setFilledOn(e.target.value)} required />
         </Field>
         {error !== null && (
-          <p data-testid="error" className="text-sm text-red-600 dark:text-red-400">
+          <p role="alert" data-testid="error" className="text-sm text-red-600 dark:text-red-400">
             {error}
           </p>
         )}

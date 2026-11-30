@@ -143,10 +143,12 @@ export function IbPendingRows({ runId, costPpm, days, onChanged, refreshKey, ren
   const dayRows = (day: IbAssumedDayDto) => {
     const list = groups.find((g) => g.date === day.date)?.rows ?? [];
     if (list.length === 0) return null;
-    const unmatched = settlesDay(list) ? unmatchedFilled(day, list) : [];
+    // On a flagged day nothing is assumed, so a confirm replaces nothing there.
+    const replaces = day.flag === null && settlesDay(list);
+    const unmatched = replaces ? unmatchedFilled(day, list) : [];
     return (
       <div className="space-y-2">
-        {settlesDay(list) && (
+        {replaces && (
           <p data-testid={`ibPendingReplaces-${day.date}`} className="text-sm text-warning">
             {t('ib.pendingRows.replaces')}
           </p>

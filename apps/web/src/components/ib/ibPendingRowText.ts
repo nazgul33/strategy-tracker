@@ -64,10 +64,18 @@ export const pendingFillText = (t: Translate, row: Pick<IbPendingDto, 'side' | '
 const sameOrder = (a: Pick<IbAssumedRowDto, 'side' | 'kind' | 'price' | 'shares'>, b: OrderFields): boolean =>
   a.side === b.side && a.kind === b.kind && a.price === b.price && a.shares === b.shares;
 
+/** Confirm all as expected books only a row that is as expected, not shown as a possible duplicate and dated from the screenshot. */
+export const leftByConfirmAll = (row: Pick<IbPendingDto, 'label' | 'dupPrice' | 'dateRead'>): boolean =>
+  row.label !== 'as-expected' || row.dupPrice !== null || !row.dateRead;
+
 /** A confirm settles its day unless the order it matches is the take-profit order: that fill stands in for that order only. */
 export const settlesDay = (rows: readonly IbPendingDto[]): boolean => rows.some((r) => r.order?.kind !== 'take-profit');
 
-/** The orders of a day that were assumed filled and that no waiting row of the day names as its order. */
+/**
+ * The orders of a day that were assumed filled and that no waiting row of the day names as its order. A flagged day counts as
+ * nothing filled (its rows only say what the close implies), so it has none.
+ */
 export function unmatchedFilled(day: IbAssumedDayDto, rows: readonly IbPendingDto[]): IbAssumedRowDto[] {
+  if (day.flag !== null) return [];
   return day.rows.filter((o) => o.outcome === 'filled' && !rows.some((r) => r.order !== null && sameOrder(o, r.order)));
 }

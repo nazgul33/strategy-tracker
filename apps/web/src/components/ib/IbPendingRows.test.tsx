@@ -1,5 +1,6 @@
-// IbPendingRows: the waiting screenshot fills of an IB run, grouped by day, with their labels, notes and what a confirm replaces.
-// The actions live in IbPendingRowsActions.test.tsx and Confirm all in IbPendingConfirmAll.test.tsx.
+// IbPendingRows: the waiting screenshot fills of an IB run, grouped by day, with their labels and notes. What a confirm replaces
+// and the rows Confirm all leaves are in IbPendingRowsDay.test.tsx, the actions in IbPendingRowsActions.test.tsx and Confirm all
+// in IbPendingConfirmAll.test.tsx.
 // react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register().
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
@@ -8,7 +9,7 @@ import type { IbAssumedDayDto } from '../../api.ib.types';
 import type { IbPendingDto } from '../../api.ib.pending.types';
 import { elementByTestId } from '../../testing/dom';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
-import { IB_DAY_FILLED, IB_DAY_NO_CLOSE, IB_DAY_QUIET } from '../../testing/ibAssumed';
+import { IB_DAY_FILLED, IB_DAY_QUIET } from '../../testing/ibAssumed';
 import { IB_PENDING, IB_PENDING_BY_LABEL, IB_PENDING_FUTURE, IB_PENDING_MARKED, IB_PENDING_UNDATED } from '../../testing/ibPending';
 import { vrDialogHelpers } from '../../testing/vrDialog';
 
@@ -216,51 +217,6 @@ describe('IbPendingRows', () => {
       expect(btn(`ibPendingConfirm-${id}`).disabled).toBe(false);
       expect(byId(`ibPendingFutureHint-${id}`)).toBeNull();
     }
-  });
-
-  it('says that a confirm replaces the assumption of a day with waiting rows, flagged or not, and nowhere else', async () => {
-    const note = "Confirming a screenshot fill replaces this day's assumption.";
-    list.json = [IB_PENDING_BY_LABEL['as-expected'], { ...IB_PENDING_BY_LABEL['not-expected'], filledOn: '2026-12-08' }, IB_PENDING_BY_LABEL['no-orders']];
-    await mount([IB_DAY_FILLED, IB_DAY_NO_CLOSE, IB_DAY_QUIET]);
-    expect(text('ibPendingReplaces-2026-12-07')).toBe(note);
-    expect(text('ibPendingReplaces-2026-12-08')).toBe(note);
-    expect(byId('ibPendingReplaces-2026-12-09')).toBeNull();
-    expect(byId('ibPendingDay-2026-12-04')!.textContent).not.toContain(note);
-    // The note comes before the day's rows.
-    expect(byId('ibPendingReplaces-2026-12-07')!.compareDocumentPosition(byId('ibPendingRow-41')!) & 4).toBe(4);
-  });
-
-  it('lists the orders assumed filled that no waiting row of the day matches', async () => {
-    list.json = [IB_PENDING_BY_LABEL.differs, IB_PENDING_BY_LABEL['not-expected']];
-    await mount([IB_DAY_FILLED]);
-    expect(text('ibPendingUnmatched-2026-12-07')).toBe(`Assumed filled, with no screenshot fill: ${LOC_MAIN}.`);
-
-    // Both assumed fills have a row: the line is left out, the note stays.
-    list.json = [IB_PENDING_BY_LABEL['as-expected'], IB_PENDING_BY_LABEL.differs];
-    await mount([IB_DAY_FILLED], 1);
-    expect(byId('ibPendingUnmatched-2026-12-07')).toBeNull();
-    expect(byId('ibPendingReplaces-2026-12-07')).not.toBeNull();
-
-    // No row names an order: both are listed, comma separated.
-    list.json = [IB_PENDING_BY_LABEL['not-expected']];
-    await mount([IB_DAY_FILLED], 2);
-    expect(text('ibPendingUnmatched-2026-12-07')).toBe(`Assumed filled, with no screenshot fill: ${LOC_MAIN}, ${LOC_AVERAGE}.`);
-  });
-
-  it('leaves the unmatched line out of a day with nothing assumed filled', async () => {
-    list.json = [{ ...IB_PENDING_BY_LABEL['not-expected'], filledOn: '2026-12-09' }];
-    await mount([IB_DAY_QUIET]);
-    expect(byId('ibPendingReplaces-2026-12-09')).not.toBeNull();
-    expect(byId('ibPendingUnmatched-2026-12-09')).toBeNull();
-  });
-
-  it('does not say that a confirm replaces the day when the only waiting row stands in for the take-profit order', async () => {
-    const tp = { side: 'sell', type: 'limit', kind: 'take-profit', price: '730400', shares: 6, outcome: 'uncertain', fillPrice: null } as const;
-    list.json = [{ ...IB_PENDING_BY_LABEL.differs, id: 70, side: 'sell', shares: 6, order: tp }];
-    await mount([IB_DAY_FILLED]);
-    expect(byId('ibPendingReplaces-2026-12-07')).toBeNull();
-    expect(byId('ibPendingUnmatched-2026-12-07')).toBeNull();
-    expect(byId('ibPendingRow-70')).not.toBeNull();
   });
 
   it('renders nothing at all when no row waits and no day is given', async () => {

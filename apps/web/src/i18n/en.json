@@ -410,6 +410,7 @@
   "ib.pendingRows.fillLine": "{side} {shares} @ {price} on {date}",
   "ib.pendingRows.head": "Screenshot fills",
   "ib.pendingRows.noDate": "date not in the screenshot",
+  "ib.pendingRows.notInConfirmAll": "Not booked by \"Confirm all as expected\"; confirm it yourself.",
   "ib.pendingRows.order": "order: {order}",
   "ib.pendingRows.possibleDuplicate": "possible duplicate of a fill at {price} (booked, waiting or rejected)",
   "ib.pendingRows.replaces": "Confirming a screenshot fill replaces this day's assumption.",

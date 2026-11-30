@@ -410,6 +410,7 @@
   "ib.pendingRows.fillLine": "{date} {side} {shares}주 @ {price}",
   "ib.pendingRows.head": "스크린샷 체결",
   "ib.pendingRows.noDate": "스크린샷에 날짜 없음",
+  "ib.pendingRows.notInConfirmAll": "\"예상대로인 체결 모두 확정\"으로는 기록되지 않습니다. 직접 확정하세요.",
   "ib.pendingRows.order": "주문: {order}",
   "ib.pendingRows.possibleDuplicate": "{price}에 체결된 항목(기록됨, 대기 중 또는 거부됨)과 중복 가능",
   "ib.pendingRows.replaces": "스크린샷 체결을 확정하면 이 날의 가정이 대체됩니다.",

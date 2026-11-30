@@ -7,6 +7,7 @@ import { elementByTestId } from '../../testing/dom';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
 import { IB_PENDING_BY_LABEL, IB_PENDING_UNDATED } from '../../testing/ibPending';
+import { holdNext } from '../../testing/holdFetch';
 import { goOffline } from '../../testing/offline';
 import { vrDialogHelpers } from '../../testing/vrDialog';
 
@@ -209,5 +210,32 @@ describe('IbPendingRowDialog', () => {
     await h.click('Cancel');
     expect(calls).toHaveLength(0);
     expect(events).toEqual(['close']);
+  });
+
+  it('two submits before the page has drawn the first send one request', async () => {
+    const hold = holdNext('PUT', '/pending/');
+    await mount();
+    await act(async () => {
+      const form = document.querySelector('[role="dialog"] form')!;
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    hold.release();
+    await h.flush();
+    expect(calls).toHaveLength(1);
+    expect(events).toEqual(['saved', 'close']);
+  });
+
+  it('gives the error the alert role, for a client check and for a refusal', async () => {
+    await mount();
+    await h.type('ibPendingSharesInput', '0');
+    await h.submitForm();
+    expect(document.querySelector('[role="dialog"] [role="alert"]')!.textContent).toBe(lookup('en', 'manualInvalidQty'));
+
+    put.status = 422;
+    put.json = { error: 'invalid-price' };
+    await h.type('ibPendingSharesInput', '3');
+    await h.submit();
+    expect(document.querySelector('[role="dialog"] [role="alert"]')!.textContent).toBe('Enter a price above $0 with at most 4 decimals.');
   });
 });
