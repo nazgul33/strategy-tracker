@@ -110,6 +110,10 @@ function endsBeforeFill(slice: IbSlice, target: ISODate, lookFor?: readonly IbFi
   }
 }
 
+/** The cycle-end check on the reader's would-be slice `shown`: every assumed fill is replayed, only the booked would-be fills are looked for. */
+const shownEndsBeforeFill = (shown: IbSlice, then: IbParts, cycle: IbCycleRow, target: ISODate): boolean =>
+  endsBeforeFill(shown, target, bookedSliceOf(then, cycle).fills)
+
 /**
  * What a write dated `day` owes the assumed days before it, once its own checks have passed. `now` is the run as stored and `then` the run
  * as it would be after the write, both with `cycle` as their latest. Refused with `ib-settle-first`:
@@ -124,16 +128,30 @@ function endsBeforeFill(slice: IbSlice, target: ISODate, lookFor?: readonly IbFi
  */
 export function checkSettleFirst(now: IbParts, then: IbParts, cycle: IbCycleRow, day: ISODate, target: ISODate): void {
   if (!endsBeforeFill(writeSliceOf(now, then, cycle, day), target)) return
-  if (endsBeforeFill(sliceOf(then, cycle), target, bookedSliceOf(then, cycle).fills)) throw new DomainError('ib-settle-first')
+  if (shownEndsBeforeFill(sliceOf(then, cycle), then, cycle, target)) throw new DomainError('ib-settle-first')
+}
+
+/** Whether the books check and the cycle-end check both pass on the reader's would-be slice: the books with every assumed fill that counts then. */
+function shownPasses(then: IbParts, cycle: IbCycleRow, target: ISODate): boolean {
+  const shown = sliceOf(then, cycle)
+  return bookFault(shown.cycle, shown.fills, shown.corrections) === null && !shownEndsBeforeFill(shown, then, cycle, target)
 }
 
 /**
  * Every check of a write dated `day`: its own on the would-be booked entries (`checkBooked`), then `checkSettleFirst`.
+ * The invariant: the booked entries always pass the books check and the cycle-end check on their own, so no booked fill ever rests on an
+ * assumed one. A write the booked entries alone refuse stays refused. Its code is the check's own when the reader's would-be slice
+ * (`sliceOf(then)`) fails too; when that slice passes both checks, only an assumed fill is missing, the write is right once the assumed
+ * days are settled, and the refusal is `ib-settle-first`.
  * `now` and `then` are built from `landing`'s `after`. Known and accepted: when the write reopens the cycle before the latest, `after.sent`
  * was loaded from the removed cycle's start. The reopened cycle's own left-behind days, which all had nothing assumed filled when it closed,
  * are then no candidates here; the days of the removed cycle are, with the orders that were sent on them.
  */
 export function checkWrite(now: IbParts, then: IbParts, cycle: IbCycleRow, day: ISODate, target: ISODate): void {
-  checkBooked(then, cycle, target)
+  try {
+    checkBooked(then, cycle, target)
+  } catch (e) {
+    throw e instanceof DomainError && shownPasses(then, cycle, target) ? new DomainError('ib-settle-first') : e
+  }
   checkSettleFirst(now, then, cycle, day, target)
 }

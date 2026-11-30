@@ -56,6 +56,21 @@ describe('IB corrections next to assumed days', () => {
     expect(s.stored()).toEqual(before)
   })
 
+  it('a cash correction the booked cash cannot carry but the cash after an earlier assumed sell can answers ib-settle-first', async () => {
+    const s = await assumedHttp()
+    await s.hold(100)
+    // 12-07: the close of $31.02 fills a sell of 60 for $1,861.20 less a fee of $1.30: $8,709.90 of cash are shown, $6,850 are booked.
+    await s.sent(A_DAY, sellAtClose(60))
+    await s.close(A_DAY, 310_200n)
+    expect(await s.books()).toMatchObject({ shares: 40, cashCents: 870_990 })
+    const before = s.stored()
+    expect(await s.addCorrection(cash(-700_000, A_NEXT))).toEqual(SETTLE_FIRST)
+    // More than the cash after the assumed sell: the own code stands.
+    expect(await s.addCorrection(cash(-880_000, A_NEXT))).toEqual(refused('ib-negative-cash'))
+    expect(s.stored()).toEqual(before)
+    expect(await s.flags()).toEqual([[A_DAY, null]])
+  })
+
   it('an innocent write is not refused when a later booked sell rests on a later assumed buy', async () => {
     const s = await assumedHttp()
     await s.hold(100)
@@ -157,6 +172,33 @@ describe('the owner\'s split next to assumed days', () => {
     expect(await s.removeSplit(A_NEXT)).toEqual(SETTLE_FIRST)
     expect(s.stored()).toEqual(before)
     expect(await s.flags()).toEqual([[A_DAY, null]])
+  })
+
+  it('a split change of the run that only an assumed fill would carry answers ib-settle-first', async () => {
+    const BUY_20 = [order('buy', 'loc', 'main', 314_000n, 20)]
+    // Entering: 10 booked, 30 with the assumed buy of 12-07, and a sell of 8 booked for 12-09. A 1-for-2 reverse split on 12-08 leaves the
+    // booked fills 10 / 2 - 8; with the assumed buy 30 / 2 - 8 = 7.
+    const a = await assumedHttp()
+    await a.hold(10)
+    await a.sent(A_DAY, BUY_20)
+    await a.close(A_DAY, 312_000n)
+    await a.fill('sell', 8, 620_000n, WED)
+    const before = a.stored()
+    expect(await a.enterSplit({ effectiveOn: A_NEXT, ratioNum: 1, ratioDen: 2 })).toEqual(SETTLE_FIRST)
+    expect(a.stored()).toEqual(before)
+
+    // Removing: the owner's 2-for-1 split on 12-08, which the run assumes, and a sell of 15 booked for 12-09: 10 x 2 - 15 booked,
+    // 30 x 2 - 15 shown. Without the split the booked fills leave 10 - 15; with the assumed buy 30 - 15.
+    const r = await assumedHttp()
+    await r.hold(10)
+    r.f.priceSplits.push({ ticker: A_TICKER, effectiveOn: A_NEXT, numerator: 2, denominator: 1, source: 'owner', recordedAt: '' })
+    await r.sent(A_DAY, BUY_20)
+    await r.close(A_DAY, 312_000n)
+    await r.fill('sell', 15, 155_000n, WED)
+    expect((await r.books()).shares).toBe(45)
+    const stored = r.stored()
+    expect(await r.removeSplit(A_NEXT)).toEqual(SETTLE_FIRST)
+    expect(r.stored()).toEqual(stored)
   })
 
   it('removing the owner\'s split keeps its own code when the booked fills alone do not fit without it', async () => {

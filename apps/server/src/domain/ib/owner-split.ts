@@ -5,7 +5,7 @@ import { normTicker } from '../../db/repos-bars'
 import type { NewPriceSplit, PriceSplitRepo, PriceSplitRow } from '../repo-types'
 import { withRunLock } from '../run-lock'
 import { parseNote, releaseSplitHold, wouldBeCorrection } from './corrections'
-import { beginWrite, checkBooked, checkSettleFirst, checkWrite, endWrite, IbNotFoundError, isIsoDate } from './entry'
+import { beginWrite, checkBooked, checkWrite, endWrite, IbNotFoundError, isIsoDate } from './entry'
 import { loadIbParts, type IbLoadRepos, type IbParts } from './load'
 import type { NyNow } from './order-day'
 import type { IbCorrectionRepo, IbRunRepo, IbRunRow, NewIbCorrection } from './repo-types'
@@ -111,9 +111,14 @@ export function removeIbOwnerSplit(run: IbRunRow, effectiveOn: string, deps: IbS
       if (corrections.some((c) => isSplitAnswerOn(c, effectiveOn))) throw new DomainError('ib-split-answered')
     }
     const without = (splits: PriceSplitRow[]): PriceSplitRow[] => splits.filter((s) => s.effectiveOn !== split.effectiveOn)
-    checkSplitChange([parts, ...(await liveParts(others, repos, target))], without, target, 'ib-split-in-use')
-    // The removing run, like the entering one, owes the assumed days before the split's day their place.
-    checkSettleFirst(parts, { ...parts, priceSplits: without(parts.priceSplits) }, parts.cycles.at(-1)!, split.effectiveOn, target)
+    // The removing run is checked as a write of the split's day, like the entering one: `ib-settle-first` where only its assumed days
+    // are in the way, and any other refusal of its books as the removal's own code. The other runs are checked on their booked entries.
+    try {
+      checkWrite(parts, { ...parts, priceSplits: without(parts.priceSplits) }, parts.cycles.at(-1)!, split.effectiveOn, target)
+    } catch (e) {
+      throw e instanceof DomainError && e.kind !== 'ib-settle-first' ? new DomainError('ib-split-in-use') : e
+    }
+    checkSplitChange(await liveParts(others, repos, target), without, target, 'ib-split-in-use')
     if (!(await repos.priceSplitRepo.removeOwner(current.ticker, split.effectiveOn))) throw new DomainError('ib-split-not-removable')
     await endWrite(current, deps, target)
   })

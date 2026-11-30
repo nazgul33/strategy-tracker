@@ -89,8 +89,8 @@ describe('IB fills typed next to assumed days', () => {
   it('a fill that fails on the booked fills alone keeps its own code', async () => {
     const s = await base()
     const before = s.stored()
-    // The 112 shares shown would carry a sell of 105; the 100 booked do not, and an assumed buy never carries a typed sell.
-    expect(await s.addFill(fillBody('sell', 105, '32', A_NEXT, 'quarter'))).toEqual(refused('ib-negative-shares'))
+    // More than the 100 shares booked and more than the 112 shown.
+    expect(await s.addFill(fillBody('sell', 115, '32', A_NEXT, 'quarter'))).toEqual(refused('ib-negative-shares'))
     // More than the booked cash pays, whatever is assumed.
     expect(await s.addFill(fillBody('buy', 230, '31', A_NEXT, 'main'))).toEqual(refused('ib-negative-cash'))
     expect(s.stored()).toEqual(before)
