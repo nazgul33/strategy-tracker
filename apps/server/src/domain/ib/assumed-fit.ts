@@ -43,7 +43,9 @@ function firstFailure(cycle: IbCycleParams, fills: readonly IbFill[], correction
  * The books are judged whole: the booked entries plus the fills of every day. While they do not fit, the newest day still counted that is
  * dated on or before the first failing date gives way; when no such day is left, the booked entries alone fail there and no more is dropped.
  * Then each dropped day, oldest first, counts again when the whole books fit with it: the day that gives way is picked by its date, so a day
- * that was not the cause can be dropped on the way to the one that was.
+ * that was not the cause can be dropped on the way to the one that was. That pass is repeated until one brings no day back: a day can fit
+ * only once a later day is back (a sell that needs a later buy to leave enough for a booked sell after both). Every pass but the last
+ * brings at least one day back, so the passes end; and at the end no dropped day fits with the days that count.
  * So whenever the booked entries alone fit, the booked entries with the fills that count fit too; and when everything fits together every
  * day counts, also a day whose fill carries a later booked entry.
  */
@@ -56,10 +58,15 @@ export function daysThatGiveWay(booked: IbBookedEntries, days: readonly IbFitDay
     if (victim === undefined) break
     counted = counted.filter((d) => d !== victim)
   }
-  for (const day of days) {
-    if (counted.includes(day)) continue
-    const withDay = days.filter((d) => d === day || counted.includes(d))
-    if (fitWith(withDay)) counted = withDay
+  for (let broughtBack = true; broughtBack;) {
+    broughtBack = false
+    for (const day of days) {
+      if (counted.includes(day)) continue
+      const withDay = days.filter((d) => d === day || counted.includes(d))
+      if (!fitWith(withDay)) continue
+      counted = withDay
+      broughtBack = true
+    }
   }
   return new Set(days.filter((d) => !counted.includes(d)).map((d) => d.date))
 }

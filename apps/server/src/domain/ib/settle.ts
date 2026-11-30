@@ -1,6 +1,6 @@
 import { DomainError, type ISODate } from '@st/core'
 import { withRunLock } from '../run-lock'
-import { assumedFillOrders, assumption, type IbAssumedFlag } from './assumed'
+import { assumedFillOrders, assumption, type IbAssumedFlag, type IbAssumption } from './assumed'
 import { parseIbFill, withFee } from './booking'
 import { beginWrite, checkWrite, endWrite, isIsoDate, wouldBeFills } from './entry'
 import type { IbParts } from './load'
@@ -22,19 +22,32 @@ function settledParts(parts: IbParts, days: readonly ISODate[], how: IbSettledHo
 }
 
 /**
+ * What an assumption counts for the days outside `settled`, as text to compare: each such day's flag and fills, and the day not counted
+ * yet. Without the fills' ids, which are numbered anew when earlier days are settled.
+ */
+function leftDays(a: IbAssumption, settled: ReadonlySet<ISODate>): string {
+  const days = a.days.filter((d) => !settled.has(d.date))
+  return JSON.stringify([a.notCountedYet, days.map((d) => [d.date, d.flag, d.fills.map((f) => [f.side, f.shares, f.price.toString(), f.feeCents])])])
+}
+
+/**
  * Books the assumed fills of every unflagged assumed day up to and including `through`, and marks those days.
  * What is booked is the assumption as it stands under the lock: each fill with its order's kind and price (none for a market-on-close
  * order) and the assumed fee, in the order the assumption numbers them, so the stored ids keep that order and no figure moves. A day with
  * nothing assumed filled gets its mark only. A flagged day is left: the owner settles it by hand.
  * The booked entries must pass their checks without the days that stay assumed (`checkWrite`). When they only pass with a later assumed
  * day, the days up to `through` can only be settled together with it: `ib-settle-with-later`.
+ * The press moves no figure, or it is refused. Once the fills are booked entries, the fit of the days that stay assumed is worked out from
+ * other facts and can come out differently: a flagged day counting, a counted day giving way. When any day the press leaves would get
+ * another flag or other fills, it is refused with `ib-settle-flagged-first`: the owner books the flagged days by hand first.
  */
 export function settleAsAssumed(run: IbRunRow, through: unknown, deps: IbReadDeps): Promise<IbSettleResult> {
   return withRunLock(run.id, async () => {
     if (!isIsoDate(through)) throw new DomainError('invalid-date')
     const { run: current, parts, target } = await beginWrite(run, deps)
     const cycle = parts.cycles.at(-1)!
-    const days = assumption(parts, cycle).days.filter((d) => d.date <= through)
+    const now = assumption(parts, cycle)
+    const days = now.days.filter((d) => d.date <= through)
     const left = days.flatMap((d) => (d.flag === null ? [] : [{ date: d.date, flag: d.flag }]))
     const settled = days.filter((d) => d.flag === null)
     if (settled.length === 0) return { days: [], left, fillIds: [] }
@@ -43,11 +56,14 @@ export function settleAsAssumed(run: IbRunRow, through: unknown, deps: IbReadDep
       source: 'assumed', orderKind: order.kind, orderPrice: order.price,
     })))
     const dates = settled.map((d) => d.date)
+    const then = settledParts(parts, dates, 'assumed', fills)
     try {
-      checkWrite(parts, settledParts(parts, dates, 'assumed', fills), cycle, dates[0]!, target)
+      checkWrite(parts, then, cycle, dates[0]!, target)
     } catch (e) {
       throw e instanceof DomainError && e.kind === 'ib-settle-first' ? new DomainError('ib-settle-with-later') : e
     }
+    const settledDates = new Set(dates)
+    if (leftDays(now, settledDates) !== leftDays(assumption(then, cycle), settledDates)) throw new DomainError('ib-settle-flagged-first')
     const fillIds = await deps.repos.ibSettledDayRepo.settle(run.id, dates.map((tradeDate) => ({ tradeDate, how: 'assumed' })), fills)
     await endWrite(current, deps, target)
     return { days: settled.map((d) => ({ date: d.date, fills: d.fills.length })), left, fillIds }

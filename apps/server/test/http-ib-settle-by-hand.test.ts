@@ -4,6 +4,7 @@ import { A_COST_PPM, A_DAY, A_NEXT, A_START, DAY_ORDERS, order } from './ib-assu
 import { FRI, SETTLE_FIRST, WED, assumedHttp, refused, sellAtClose, type AssumedHttp } from './ib-assumed-http-fixture'
 
 const NOT_ASSUMED = refused('ib-day-not-assumed')
+const SAT = '2026-12-05'
 /** A line of the dialog: no date, and a fee of 0 unless the case is about the fee. */
 const line = (side: 'buy' | 'sell', shares: number, price: string, orderKind?: string) => ({ side, shares, price, fee: '0', ...(orderKind === undefined ? {} : { orderKind }) })
 const booked = (s: AssumedHttp) => s.f.ib.fills.slice(1).map((f) => [f.filledOn, f.side, f.shares, f.price, f.fee, f.source, f.orderKind, f.orderPrice])
@@ -93,10 +94,13 @@ describe('IB "Edit and book"', () => {
   it('refuses a day that is not assumed', async () => {
     const s = await base()
     await s.sent(WED, DAY_ORDERS)
+    // A row and a close stored for the Saturday make no assumed day of it.
+    await s.sent(SAT, DAY_ORDERS)
+    await s.close(SAT, 310_200n)
     expect((await s.settleByHand(A_DAY, [])).status).toBe(201)
     const before = s.stored()
-    // A settled day, a day with no sent orders, and today before its close: the order day is still today.
-    for (const day of [A_DAY, '2026-12-03', WED]) expect([day, await s.settleByHand(day, [line('buy', 1, '31')])]).toEqual([day, NOT_ASSUMED])
+    // A settled day, a day with no sent orders, a day that is not a trading day, and today before its close: the order day is still today.
+    for (const day of [A_DAY, '2026-12-03', SAT, WED]) expect([day, await s.settleByHand(day, [line('buy', 1, '31')])]).toEqual([day, NOT_ASSUMED])
     expect(s.stored()).toEqual(before)
   })
 
@@ -137,7 +141,8 @@ describe('IB "Edit and book"', () => {
     expect(await s.settleByHand(A_DAY, [line('buy', 12, '31.02'), { ...line('buy', 1, '31'), side: 'hold' }])).toEqual(refused('invalid-side'))
     expect(await s.settleByHand(A_DAY, [line('buy', 0, '31')])).toEqual(refused('invalid-shares'))
     expect(await s.settleByHand(A_DAY, [line('buy', 1, '31', 'stop')])).toEqual(refused('invalid-order-kind'))
-    expect(await s.settleByHand(A_DAY, [7])).toEqual(refused('invalid-side'))
+    // A line that is not an object names no side.
+    for (const bad of [7, null, 'buy', [line('buy', 1, '31')]]) expect([bad, await s.settleByHand(A_DAY, [bad])]).toEqual([bad, refused('invalid-side')])
     expect(s.stored()).toEqual(before)
   })
 

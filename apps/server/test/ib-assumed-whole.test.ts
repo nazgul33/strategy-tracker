@@ -117,6 +117,47 @@ describe('assumed days are judged on the whole books', () => {
     expect(shown(p)).toMatchObject({ books: { shares: 5 }, issue: null, bookedIssue: null })
   })
 
+  it('a day that fits only once a later day is back comes back on the next pass', async () => {
+    const s = await holding()
+    await s.sent('2026-12-04', sell(95))
+    await s.close('2026-12-04', 312_000n)
+    await s.sent(A_DAY, sell(80))
+    await s.close(A_DAY, 312_000n)
+    await s.sent(A_NEXT, buy(20))
+    await s.close(A_NEXT, 310_200n)
+    await s.fill('sell', 30, 311_000n, '2026-12-09')
+    // Round 1: 5, then -75 on 12-07: 12-07 gives way. Round 2: 5, 25, then -5 on 12-09: the buy of 12-08 gives way.
+    // Round 3: 5, then -25 on 12-09: 12-04 gives way. 100 - 30 = 70 fits.
+    // Back, first pass: 12-04 does not fit (5 - 30), 12-07 does not (20 - 30), the buy of 12-08 does (100 + 20 - 30 = 90).
+    // Second pass: 12-04 still does not fit (5 + 20 - 30); 12-07 does now (100 - 80 + 20 - 30 = 10). Third pass: 12-04 does not (5 - 80).
+    const p = await s.partsAt('2026-12-10')
+    expect(flagsOf(p)).toEqual([['2026-12-04', 'misfit'], [A_DAY, null], [A_NEXT, null]])
+    expect(assumedOf(p).days.map((d) => d.fills.map((f) => [f.id, f.side, f.shares]))).toEqual([
+      [], [[ASSUMED_FILL_ID_BASE, 'sell', 80]], [[ASSUMED_FILL_ID_BASE + 1, 'buy', 20]],
+    ])
+    expect(shown(p)).toMatchObject({ books: { shares: 10 }, issue: null, bookedIssue: null })
+  })
+
+  it('the passes end when one brings no day back', async () => {
+    const s = await holding()
+    await s.sent('2026-12-02', sell(60))
+    await s.close('2026-12-02', 312_000n)
+    await s.sent('2026-12-03', sell(35))
+    await s.close('2026-12-03', 312_000n)
+    await s.sent('2026-12-04', buy(20))
+    await s.close('2026-12-04', 310_200n)
+    await s.fill('sell', 50, 311_000n, A_DAY)
+    await s.sent(A_NEXT, sell(40))
+    await s.close(A_NEXT, 312_000n)
+    // Round 1: 40, 5, 25, then -25 on 12-07: the buy of 12-04 gives way. Round 2: 40, 5, then -45: 12-03 gives way.
+    // Round 3: 40, then -10 on 12-07: 12-02 gives way. 100 - 50 - 40 = 10 fits; the sell of 12-08 was never dropped.
+    // Back, first pass: 12-02 does not fit (40 - 50), 12-03 does not (65, 15, -25), the buy of 12-04 does (120, 70, 30).
+    // Second pass: 12-02 does not fit (60, 10, -30) and 12-03 does not (85, 35, -5): no day comes back, and the passes end.
+    const p = await s.partsAt(READ_ON)
+    expect(flagsOf(p)).toEqual([['2026-12-02', 'misfit'], ['2026-12-03', 'misfit'], ['2026-12-04', null], [A_NEXT, null]])
+    expect(shown(p)).toMatchObject({ books: { shares: 30 }, issue: null, bookedIssue: null })
+  })
+
   it('a day comes back also when the booked entries alone fail, if the books fit with it', async () => {
     const s = await holding(10)
     await s.sent('2026-12-04', sell(10))

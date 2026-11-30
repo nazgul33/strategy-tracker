@@ -35,22 +35,49 @@ describe('IB "Filled as assumed"', () => {
   it('books the assumed fills and marks the day; no figure changes', async () => {
     const s = await assumedHttp()
     await s.hold(100)
+    // The sell of 110 sent on the Friday was never possible with 100 shares: that day is a misfit, and the press leaves it.
+    await s.sent(FRI, sellAtClose(110))
+    await s.close(FRI, 312_000n)
     await s.sent(A_DAY, DAY_ORDERS)
     // The high of $36.50 reaches the take-profit sell of 75 at $36.20, and the close of $31.02 fills the main buy of 12.
     await s.close(A_DAY, 310_200n, 365_000n)
     await s.close(A_NEXT, 320_000n)
+    expect(await s.flags()).toEqual([[FRI, 'misfit'], [A_DAY, null]])
     const before = await figures(s)
     expect(before.books.shares).toBe(100 - 75 + 12)
     expect(before.orders.length).toBeGreaterThan(0)
 
     const res = await s.settle(A_DAY)
-    expect(res).toEqual({ status: 200, body: { days: [{ date: A_DAY, fills: 2 }], left: [], fillIds: s.f.ib.fills.slice(1).map((f) => f.id) } })
+    const left = [{ date: FRI, flag: 'misfit' }]
+    expect(res).toEqual({ status: 200, body: { days: [{ date: A_DAY, fills: 2 }], left, fillIds: s.f.ib.fills.slice(1).map((f) => f.id) } })
     // The limit sell filled during the day, before the close: it is stored first, so the average price is what it was while assumed.
     expect(booked(s)).toEqual([
       [A_DAY, 'sell', 75, 362_000n, fee(362_000n, 75), 'assumed', 'take-profit', 362_000n],
       DAY_BUY,
     ])
     expect(res.body.fillIds[1]).toBeGreaterThan(res.body.fillIds[0])
+    expect(s.marks()).toEqual([[A_DAY, 'assumed']])
+    // The day left keeps its flag, and the answer names exactly the days still flagged.
+    expect(await s.flags()).toEqual([[FRI, 'misfit']])
+    expect(res.body.left.map((d: { date: string; flag: string }) => [d.date, d.flag])).toEqual(await s.flags())
+    expect(await figures(s)).toEqual(before)
+  })
+
+  it('a day with a booked take-profit fill: that fill stands, and the rest is booked after it', async () => {
+    const s = await assumedHttp()
+    await s.hold(100)
+    await s.sent(A_DAY, DAY_ORDERS)
+    await s.close(A_DAY, 310_200n, 365_000n)
+    await s.close(A_NEXT, 320_000n)
+    // The take-profit filled at $36.25 and is booked; it does not settle the day, whose main buy of 12 is still assumed.
+    const takeProfit = await s.fill('sell', 75, 362_500n, A_DAY, 'take-profit', 190)
+    const before = await figures(s)
+    expect(before.books.shares).toBe(100 - 75 + 12)
+    const res = await s.settle(A_DAY)
+    expect(res.body).toMatchObject({ days: [{ date: A_DAY, fills: 1 }], left: [] })
+    expect(booked(s)).toEqual([[A_DAY, 'sell', 75, 362_500n, 190, 'manual', 'take-profit', null], DAY_BUY])
+    expect(res.body.fillIds).toHaveLength(1)
+    expect(res.body.fillIds[0]).toBeGreaterThan(takeProfit)
     expect(s.marks()).toEqual([[A_DAY, 'assumed']])
     expect(await s.flags()).toEqual([])
     expect(await figures(s)).toEqual(before)
