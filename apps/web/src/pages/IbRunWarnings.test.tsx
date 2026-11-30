@@ -74,7 +74,7 @@ describe('IbRunPage notes around an assumed day', () => {
   });
 
   it('shows the notes of the orders and of the summary from the detail', async () => {
-    detail = { ...IB_DETAIL, sentDiffers: true, pendingCount: 1, plan: ibPlan({ notCountedYet: '2026-12-07' }) };
+    detail = { ...IB_DETAIL, sent: 'differs', pendingCount: 1, plan: ibPlan({ notCountedYet: '2026-12-07' }) };
     await render();
     expect(byId('ibOrdersDiffer')).not.toBeNull();
     expect(byId('ibNotCountedYet')).not.toBeNull();

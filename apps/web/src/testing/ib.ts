@@ -152,7 +152,7 @@ export const IB_DETAIL: IbRunDetailDto = {
   plan: IB_PLAN,
   splitHold: null,
   pendingCount: 0,
-  sentDiffers: false,
+  sent: 'none',
   warnDays: [],
 };
 

@@ -62,7 +62,7 @@ describe('IbOrdersPanel notes around an assumed day', () => {
   });
 
   it('says that the orders differ from the sent ones, next to the orders', async () => {
-    await render({ sentDiffers: true });
+    await render({ sent: 'differs' });
     expect(differ()!.textContent).toBe(DIFFER);
     expect(container.querySelector('[data-testid="ibOrderRow"]')).not.toBeNull();
     expect(notCounted()).toBeNull();
@@ -75,13 +75,13 @@ describe('IbOrdersPanel notes around an assumed day', () => {
   });
 
   it('says both when both hold', async () => {
-    await render({ sentDiffers: true, plan: ibPlan({ notCountedYet: '2026-12-07' }) });
+    await render({ sent: 'differs', plan: ibPlan({ notCountedYet: '2026-12-07' }) });
     expect(differ()!.textContent).toBe(DIFFER);
     expect(notCounted()!.textContent).toBe(NOT_COUNTED);
   });
 
   it('on a blocked plan says nothing of the sent orders, but still says that a close is not counted', async () => {
-    await render({ sentDiffers: true, plan: ibPlan({ blocked: 'no-funds', kind: 'cycle-ended', orders: [], explain: [], notCountedYet: '2026-12-07' }) });
+    await render({ sent: 'differs', plan: ibPlan({ blocked: 'no-funds', kind: 'cycle-ended', orders: [], explain: [], notCountedYet: '2026-12-07' }) });
     expect(differ()).toBeNull();
     expect(notCounted()!.textContent).toBe(NOT_COUNTED);
     expect(container.querySelector('[data-testid="ibBlocked"]')).not.toBeNull();
@@ -98,7 +98,7 @@ describe('IbOrdersPanel notes around an assumed day', () => {
 
   it('words the differing note in Korean without a placeholder left', async () => {
     localStorage.setItem('st-lang', 'ko');
-    await render({ sentDiffers: true });
+    await render({ sent: 'differs' });
     const text = differ()!.textContent!;
     expect(text).toBe(lookup('ko', 'ib.ordersDiffer'));
     expect(text).not.toMatch(/[{}]|ib\./);

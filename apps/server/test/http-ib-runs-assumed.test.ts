@@ -34,7 +34,7 @@ describe('GET /api/ib/runs/:id with assumed days', () => {
     expect(res.status).toBe(200)
     expect(res.body.plan.assumedDays).toEqual([MONDAY])
     expect(res.body.plan.notCountedYet).toBeNull()
-    expect(res.body).toMatchObject({ pendingCount: 1, sentDiffers: false, warnDays: [{ date: A_DAY, assumedFills: 1 }], books: { shares: 112, runFeesCents: 26 } })
+    expect(res.body).toMatchObject({ pendingCount: 1, sent: 'none', warnDays: [{ date: A_DAY, assumedFills: 1 }], books: { shares: 112, runFeesCents: 26 } })
     expect(res.body.plan.explain.slice(0, 4)).toEqual([
       { code: 'assumed-day', params: { date: A_DAY, close: '31.02', high: '31.80', filled: 1, notFilled: 2, uncertain: 1, notPlaced: 0, flag: '' } },
       { code: 'assumed-fill', params: { date: A_DAY, side: 'buy', type: 'loc', kind: 'main', shares: 12, price: '31.40', fillPrice: '31.02' } },
@@ -57,7 +57,7 @@ describe('GET /api/ib/runs/:id with assumed days', () => {
     const s = await assumedHttp(TUE_AM)
     await s.close(A_DAY, 310_200n)
     const { body } = await s.req('GET', `/api/ib/runs/${s.runId}`)
-    expect(body).toMatchObject({ pendingCount: 0, sentDiffers: false, warnDays: [], plan: { blocked: null, assumedDays: [], notCountedYet: null } })
+    expect(body).toMatchObject({ pendingCount: 0, sent: 'none', warnDays: [], plan: { blocked: null, assumedDays: [], notCountedYet: null } })
     expect(body.plan.explain[0].code).toBe('mode')
   })
 
@@ -67,17 +67,17 @@ describe('GET /api/ib/runs/:id with assumed days', () => {
     s.setNow('2026-12-08T22:00:00Z')
     const { body } = await s.req('GET', `/api/ib/runs/${s.runId}`)
     expect(body.plan).toMatchObject({ date: '2026-12-09', blocked: 'no-close', notCountedYet: A_NEXT, assumedDays: [MONDAY] })
-    expect(body).toMatchObject({ pendingCount: 1, sentDiffers: false, warnDays: [{ date: A_DAY, assumedFills: 1 }, { date: A_NEXT, assumedFills: null }] })
+    expect(body).toMatchObject({ pendingCount: 1, sent: 'none', warnDays: [{ date: A_DAY, assumedFills: 1 }, { date: A_NEXT, assumedFills: null }] })
   })
 
-  it('sentDiffers follows the orders sent for the order day', async () => {
+  it('sent follows the orders sent for the order day', async () => {
     const s = await monday()
     await s.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'TQQQ', tradeDate: A_NEXT, price: 311_000n, source: 'premarket' })
     expect(await s.req('POST', `/api/ib/runs/${s.runId}/resend`, { send: false })).toMatchObject({ status: 200 })
     expect(s.f.ib.logs.at(-1)).toMatchObject({ tradeDate: A_NEXT, kind: 'resend' })
     const sent = (await s.req('GET', `/api/ib/runs/${s.runId}`)).body
-    expect(sent).toMatchObject({ sentDiffers: false, warnDays: [{ date: A_DAY, assumedFills: 1 }, { date: A_NEXT, assumedFills: null }] })
+    expect(sent).toMatchObject({ sent: 'same', warnDays: [{ date: A_DAY, assumedFills: 1 }, { date: A_NEXT, assumedFills: null }] })
     expect((await s.addFill(fillBody('buy', 5, '31', A_DAY, 'main'))).status).toBe(201)
-    expect((await s.req('GET', `/api/ib/runs/${s.runId}`)).body).toMatchObject({ sentDiffers: true, warnDays: [{ date: A_NEXT, assumedFills: null }] })
+    expect((await s.req('GET', `/api/ib/runs/${s.runId}`)).body).toMatchObject({ sent: 'differs', warnDays: [{ date: A_NEXT, assumedFills: null }] })
   })
 })

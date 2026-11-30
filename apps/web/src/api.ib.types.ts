@@ -172,7 +172,7 @@ export interface IbRunDetailDto {
   plan: IbPlanDto;
   splitHold: IbSplitHoldDto | null;
   pendingCount: number;
-  sentDiffers: boolean;
+  sent: 'none' | 'same' | 'differs';
   warnDays: { date: string; assumedFills: number | null }[];
 }
 

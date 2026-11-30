@@ -102,30 +102,41 @@ describe('the run detail and summary with assumed days', () => {
   async function tuesdaySent() {
     const s = await monday()
     await s.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: A_TICKER, tradeDate: A_NEXT, price: 311_000n, source: 'premarket' })
-    expect(await detailOf(s)).toMatchObject({ sentDiffers: false, plan: { blocked: null, provisional: false } })
+    expect(await detailOf(s)).toMatchObject({ sent: 'none', plan: { blocked: null, provisional: false } })
     expect(await logIbPlan(await runOf(s), 'en', { repos: s.f.repos, now: TUE_AM })).not.toBe('blocked')
     expect(s.f.ib.logs.at(-1)).toMatchObject({ tradeDate: A_NEXT, kind: 'resend' })
     return s
   }
 
-  it('sentDiffers is true after a fill changed today\'s orders, false right after the send', async () => {
+  it('sent is none before the orders went out, same right after the send and differs after a fill changed today\'s orders', async () => {
     const s = await tuesdaySent()
     const sent = await detailOf(s)
-    expect(sent.sentDiffers).toBe(false)
+    expect(sent.sent).toBe('same')
     // Monday is settled with 5 shares, not the 12 assumed: Tuesday's orders are not the ones sent.
     await s.fill('buy', 5, 310_000n, A_DAY, 'main')
     const after = await detailOf(s)
     expect(after.plan.orders).not.toEqual(sent.plan.orders)
-    expect(after.sentDiffers).toBe(true)
-    // A blocked plan has no orders to compare.
+    expect(after.sent).toBe('differs')
+  })
+
+  it('a paused run whose orders went out that morning: its blocked plan has no orders, so what was sent differs', async () => {
+    const s = await tuesdaySent()
     await s.f.repos.ibRunRepo.updateStatus(s.runId, 'paused', null)
-    expect(await detailOf(s)).toMatchObject({ sentDiffers: false, plan: { blocked: 'paused' } })
+    const d = await detailOf(s)
+    expect(d).toMatchObject({ sent: 'differs', plan: { blocked: 'paused', orders: [] } })
+    expect(JSON.parse(s.f.ib.logs.at(-1)!.ordersJson).length).toBeGreaterThan(0)
+  })
+
+  it('a blocked plan with nothing sent for its day is none', async () => {
+    const s = await monday()
+    await s.f.repos.ibRunRepo.updateStatus(s.runId, 'paused', null)
+    expect(await detailOf(s)).toMatchObject({ sent: 'none', plan: { blocked: 'paused' } })
   })
 
   it('a sent row for today that cannot be read counts as differing', async () => {
     const s = await tuesdaySent()
     await s.sent(A_NEXT, 'not json', { kind: 'resend' })
-    expect((await detailOf(s)).sentDiffers).toBe(true)
+    expect((await detailOf(s)).sent).toBe('differs')
   })
 
   it('warnDays names the unsettled days a typed fill would settle, today included once its orders are out', async () => {

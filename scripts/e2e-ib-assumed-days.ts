@@ -17,10 +17,10 @@ import type { IbKit } from './e2e-ib-kit'
 /** The orders of the plan are sent again when they differ from the ones sent, as the owner would after a change by hand. */
 async function resendAfterChange(k: IbKit, day: string): Promise<void> {
   const { c } = k
-  const differs = (await k.detail()).sentDiffers
+  const differs = (await k.detail()).sent
   const res = await k.send('POST', `/ib/runs/${k.state.id}/resend`, {})
   const after = await k.detail()
-  c.ok(differs === true && res.status === 200 && (await jsonOf(res)).sent === true && after.sentDiffers === false && (await logOf(k, day, 'resend')).length === 1,
+  c.ok(differs === 'differs' && res.status === 200 && (await jsonOf(res)).sent === true && after.sent === 'same' && (await logOf(k, day, 'resend')).length === 1,
     `the orders sent on ${day} differed from the plan, so POST /resend sends them again and logs a resend row`)
 }
 
@@ -77,7 +77,7 @@ async function editAndBook(k: IbKit, ledger: Ledger): Promise<void> {
     'pendingCount drops to 0, and the plan on the booked fill has no quarter sell')
   // The plan differs from the orders sent that morning, so the web settle sends the new ones, as the button does.
   const resent = await logOf(k, A(3), 'resend')
-  c.ok(editedBody.resent === true && resent.length === 1 && JSON.stringify(resent[0].orders) === JSON.stringify(after.plan.orders) && k.httpSent.length === httpBefore + 1 && after.sentDiffers === false,
+  c.ok(editedBody.resent === true && resent.length === 1 && JSON.stringify(resent[0].orders) === JSON.stringify(after.plan.orders) && k.httpSent.length === httpBefore + 1 && after.sent === 'same',
     'the web settle sent the changed orders: resent true, one resend row for day 3 with the plan\'s orders, one message, and they no longer differ')
 }
 

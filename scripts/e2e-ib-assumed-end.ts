@@ -182,7 +182,7 @@ async function webSellOut(k: IbKit): Promise<void> {
   c.ok(pressed.status === 200 && body.days.length === 1 && body.days[0].date === A(12) && body.left.length === 0 && body.resent === true && fresh.cycle.seq === 3,
     `POST /assumed { through: ${A(12)} } -> 200, resent true: cycle 3 is open`)
   c.ok(resent.length === 1 && resent[0].state.cycleSeq === 3 && JSON.stringify(resent[0].orders) === JSON.stringify(fresh.plan.orders) && fresh.plan.orders.length > 0
-    && k.httpSent.length === httpBefore + 1 && k.httpSent.at(-1)!.includes(t('ib-orders-head', 'en', { name: AQ_NAME, ticker: AQ, date: A(13), cycle: 3 })) && fresh.sentDiffers === false,
+    && k.httpSent.length === httpBefore + 1 && k.httpSent.at(-1)!.includes(t('ib-orders-head', 'en', { name: AQ_NAME, ticker: AQ, date: A(13), cycle: 3 })) && fresh.sent === 'same',
   'the orders of cycle 3 are logged as one resend row, sent as one message, and are the ones the run page shows')
 
   // The next morning day 13 is an assumed day: its first buy filled at the close.

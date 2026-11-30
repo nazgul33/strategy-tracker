@@ -60,7 +60,7 @@ export function IbOrdersPanel({ detail }: { detail: IbRunDetailDto }) {
           ) : (
             <IbOrderTable orders={plan.orders} />
           )}
-          {detail.sentDiffers && (
+          {detail.sent === 'differs' && plan.blocked === null && (
             <p data-testid="ibOrdersDiffer" role="status" className="text-sm text-warning">
               {t('ib.ordersDiffer')}
             </p>

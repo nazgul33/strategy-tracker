@@ -54,8 +54,8 @@ export interface IbRunDetail {
   cycle: IbCycleView; books: IbBooksView; plan: IbPlanView; splitHold: IbSplitHoldView | null
   /** The open assumed days of the latest cycle, flagged ones included. */
   pendingCount: number
-  /** The orders sent for the plan's day are not the plan's orders any more. */
-  sentDiffers: boolean
+  /** How the orders sent for the plan's day stand to the plan's orders (`sentAgainst`): none sent, the same, or not the same any more. */
+  sent: 'none' | 'same' | 'differs'
   /** `warnDays`': the days a typed fill would settle. */
   warnDays: { date: ISODate; assumedFills: number | null }[]
 }
@@ -175,16 +175,13 @@ function splitHoldView(parts: IbParts): IbSplitHoldView | null {
 
 /**
  * How the orders sent for the plan's day stand to the plan's orders, compared in wire form: `none` when nothing was sent for that day.
- * A sent row that cannot be read differs.
+ * A sent row that cannot be read differs. A blocked plan has no orders, so a sent row with orders differs from it.
  */
 export function sentAgainst(parts: IbParts, plan: Pick<IbPlanView, 'date' | 'orders'>): 'none' | 'same' | 'differs' {
   const sent = parts.sent.find((s) => s.tradeDate === plan.date)
   if (sent === undefined) return 'none'
   return sent.orders !== null && sameOrders(sent.orders.map(orderDto), plan.orders.map(orderDto)) ? 'same' : 'differs'
 }
-
-/** Whether the orders sent for the plan's day are not the plan's orders. False for a blocked plan and when nothing was sent for that day. */
-const sentDiffers = (parts: IbParts, plan: IbPlanView): boolean => plan.blocked === null && sentAgainst(parts, plan) === 'differs'
 
 export function buildIbDetail(i: {
   parts: IbParts; cycle: IbCycleRow; morning: IbMorning; storedRef: IbRefPriceRow | null; now: NyNow; waiting?: boolean
@@ -200,7 +197,7 @@ export function buildIbDetail(i: {
   return {
     run: runView(parts.run), today: i.now.today, fillDate: fillDay(i.now), lastClose: last, cycle: cycleViewOf(parts, cycle),
     books: booksView(parts, cycle, i.morning.date, a), plan, splitHold: splitHoldView(parts),
-    pendingCount: openDays(a), sentDiffers: sentDiffers(parts, plan), warnDays: warnDays(parts, cycle, a, i.now.today),
+    pendingCount: openDays(a), sent: sentAgainst(parts, plan), warnDays: warnDays(parts, cycle, a, i.now.today),
   }
 }
 
