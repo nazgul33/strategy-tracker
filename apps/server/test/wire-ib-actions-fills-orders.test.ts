@@ -30,7 +30,7 @@ async function soldOutOnMonday(at: string, o: { ref?: boolean; chats?: string[] 
 
 /**
  * Tuesday 2026-12-08, with Tuesday's orders final and never sent. Twenty days are assumed, each with a buy of 1 the close filled and a
- * take-profit the high did not reach: the orders message does not fit in one.
+ * take-profit the high did not reach: the orders message explains the newest five and sums up the rest.
  */
 async function twentyDays(chats: string[]) {
   const days: string[] = []
@@ -82,7 +82,7 @@ describe('onIbAction: the orders after "Filled as assumed"', () => {
 
     // A second press finds nothing to book and sends no orders again.
     await s.press(A_DAY, 'c9')
-    expect(s.texts().slice(2)).toEqual(['Tq  TQQQ — Nothing is left to book as assumed.'])
+    expect(s.texts().slice(2)).toEqual([`Tq  TQQQ — Nothing is left to book as assumed up to ${A_DAY}.`])
     expect(s.f.ib.logs).toHaveLength(3)
   })
 
@@ -118,7 +118,7 @@ describe('onIbAction: the orders after "Filled as assumed"', () => {
     await s.close(A_NEXT, 320_000n)
     await s.ref(WED, 320_000n)
     await s.press(FRI)
-    expect(s.texts()).toEqual(['Tq  TQQQ — Nothing is left to book as assumed.\nLeft for you to book on the run page: 2026-12-04.'])
+    expect(s.texts()).toEqual([`Tq  TQQQ — Nothing is left to book as assumed up to ${FRI}.\nLeft for you to book on the run page: 2026-12-04.`])
     expect(s.logRows()).toEqual([['morning', FRI]])
     expect(s.f.notifications).toEqual([])
   })
@@ -128,12 +128,14 @@ describe('onIbAction: the orders after "Filled as assumed"', () => {
     // The button of the oldest message: nineteen days stay assumed, and Tuesday's orders were never sent.
     await s.press(days[0]!, 'c9')
     expect(s.marks()).toEqual([[days[0], 'assumed']])
-    expect(s.messages).toHaveLength(3)
+    expect(s.messages).toHaveLength(2)
     expect(s.messages[0]).toEqual({ chatId: 'c9', text: `Tq  TQQQ — Booked as assumed: ${days[0]} (1 fill).` })
     expect(s.messages[1]!.text.startsWith(`Tq  TQQQ — Infinite Buying orders for ${IB_TODAY} (cycle 1)`)).toBe(true)
-    expect(s.messages.slice(1).map((m) => [m.chatId, m.extra])).toEqual([['c9', undefined], ['c9', { reply_markup: { inline_keyboard: [fillsButton(s.runId, IB_PREV)] } }]])
+    expect(s.messages.slice(1).map((m) => [m.chatId, m.extra])).toEqual([['c9', { reply_markup: { inline_keyboard: [fillsButton(s.runId, IB_PREV)] } }]])
     const told = s.messages.slice(1).map((m) => m.text).join('\n')
-    expect(told.split('\n').filter((l) => l.endsWith('Assumed from the close $10.50:')).map((l) => l.slice(0, 10))).toEqual(days.slice(1))
+    // The nineteen days left are summed up but for the newest five; the button names the newest of all of them.
+    expect(told.split('\n')[1]).toBe(`14 older days are also on assumed fills (${days[1]} to ${days[14]}); see the run page.`)
+    expect(told.split('\n').filter((l) => l.endsWith('Assumed from the close $10.50:')).map((l) => l.slice(0, 10))).toEqual(days.slice(-5))
     expect(s.logRows().at(-1)).toEqual(['resend', IB_TODAY])
     expect(s.f.notifications).toHaveLength(1)
     expect(s.f.notifications[0]).toMatchObject({ runId: s.runId, chatId: 'c9', text: told })
@@ -172,10 +174,10 @@ describe('onIbAction: the orders after "Filled as assumed", with two allowed cha
   test('the reply goes to the chat that pressed; the orders go to both chats, each with the buttons on its last message', async () => {
     const { s, days } = await twentyDays(['c1', 'c2'])
     expect(await logged(() => s.press(days[0]!, 'c2'))).toEqual([])
-    expect(s.messages).toHaveLength(5)
+    expect(s.messages).toHaveLength(3)
     expect(s.messages[0]).toEqual({ chatId: 'c2', text: `Tq  TQQQ — Booked as assumed: ${days[0]} (1 fill).` })
     const keyboard = { reply_markup: { inline_keyboard: [fillsButton(s.runId, IB_PREV)] } }
-    expect(s.messages.slice(1).map((m) => [m.chatId, m.extra])).toEqual([['c1', undefined], ['c1', keyboard], ['c2', undefined], ['c2', keyboard]])
+    expect(s.messages.slice(1).map((m) => [m.chatId, m.extra])).toEqual([['c1', keyboard], ['c2', keyboard]])
     const told = (chatId: string) => s.messages.slice(1).filter((m) => m.chatId === chatId).map((m) => m.text)
     expect(told('c1')[0]!.startsWith(`Tq  TQQQ — Infinite Buying orders for ${IB_TODAY} (cycle 1)`)).toBe(true)
     expect(told('c2')).toEqual(told('c1'))
@@ -217,7 +219,7 @@ describe('onIbAction: the orders after "Filled as assumed", with two allowed cha
     expect(s.f.ib.fills).toHaveLength(4)
     expect(s.marks()).toEqual([[FRI, 'assumed'], [A_DAY, 'assumed'], [A_NEXT, 'assumed']])
     expect(s.texts().filter((x) => x === BOOKED_THREE)).toHaveLength(1)
-    expect(s.texts().filter((x) => x === 'Tq  TQQQ — Nothing is left to book as assumed.')).toHaveLength(2)
+    expect(s.texts().filter((x) => x === `Tq  TQQQ — Nothing is left to book as assumed up to ${A_NEXT}.`)).toHaveLength(2)
     // The orders went out once, to each allowed chat, and were logged once.
     const orders = s.messages.filter((m) => m.text.startsWith(`Tq  TQQQ — Infinite Buying orders for ${WED}`))
     expect(orders.map((m) => m.chatId).sort()).toEqual(['c1', 'c2'])

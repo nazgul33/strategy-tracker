@@ -96,7 +96,7 @@ describe('IB blocks in /status', () => {
     await logRow(h, id, 'morning', { cycleSeq: 1 }, [buy], '2026-11-09')
     h.repos.priceHistoryRepo.listForTicker = async () => [{ tradeDate: '2026-11-09', close: 110_000n, high: null }]
     await h.handlers.onStatus('777')
-    expect(h.sent[0]!.text).toBe('IB run #200001 TQQQ\nShares: 13  Cash: $1867.00\nNo orders were logged today.\n1 day on assumed fills; settle it on the run page.')
+    expect(h.sent[0]!.text).toBe('IB run #200001 TQQQ\nShares: 13  Cash: $1867.00\nNo orders were logged today.\n1 day to settle on the run page.')
     // Settled as nothing filled, the day counts no fill.
     await h.repos.ibSettledDayRepo.mark(id, '2026-11-09', 'manual')
     await h.handlers.onStatus('777')
@@ -118,11 +118,11 @@ describe('IB blocks in /status', () => {
     await threeDays(h, await seedIb(h))
     await h.handlers.onStatus('777')
     // The flagged day and the day with an assumed fill are open; the day with nothing assumed filled is not.
-    expect(h.sent[0]!.text).toBe('IB run #200001 TQQQ\nShares: 13  Cash: $1867.00\nNo orders were logged today.\n2 days on assumed fills; settle them on the run page.')
+    expect(h.sent[0]!.text).toBe('IB run #200001 TQQQ\nShares: 13  Cash: $1867.00\nNo orders were logged today.\n2 days to settle on the run page.')
     const ko = makeCapture({ runs: [], lang: 'ko' })
     await threeDays(ko, await seedIb(ko))
     await ko.handlers.onStatus('777')
-    expect(ko.sent[0]!.text.split('\n').at(-1)).toBe('체결 여부를 가정하고 있는 날이 2일 있습니다. 런 페이지에서 확정하세요.')
+    expect(ko.sent[0]!.text.split('\n').at(-1)).toBe('런 페이지에서 확정할 날이 2일 있습니다.')
   })
 
   test('a run whose only assumed day has nothing assumed filled gets no such line', async () => {

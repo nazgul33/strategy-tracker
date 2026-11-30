@@ -13,6 +13,8 @@ export interface IbOrdersView {
   ref: { price: bigint; source: 'premarket' | 'last-close' | 'provisional-close' }; lastClose: bigint
   shares: number; avg: bigint | null; cashCents: number
   orders: IbOrderLine[]; warnings: string[]
+  /** These orders replace orders sent earlier the same day: the message says so right after its head line. */
+  replacesSent?: boolean
   /** The recorded splits the run has not answered: each is explained right after the head line. */
   assumedSplits: IbAssumedSplitLine[]
   /** The days whose fills are assumed, oldest first: each is explained after the assumed splits. */
@@ -93,6 +95,7 @@ function starLine(v: IbOrdersView, lang: Lang): string[] {
 export function renderIbOrders(v: IbOrdersView, lang: Lang): string[] {
   const lines: (string | string[])[] = [
     t('ib-orders-head', lang, { name: v.name, ticker: v.ticker, date: v.date, cycle: v.cycleSeq }),
+    ...(v.replacesSent ? [t('ib-orders-replace', lang)] : []),
     ...assumedSplitLines(v.assumedSplits, lang),
     ...assumedDayBlocks(v.assumedDays, lang),
     modeLine(v, lang),

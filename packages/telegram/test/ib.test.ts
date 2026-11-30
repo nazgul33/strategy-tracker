@@ -250,14 +250,14 @@ describe('renderIbStatus', () => {
     expect(none).toContain('Shares: 8')
     expect(renderIbStatus(v, 'ko')).not.toBe(renderIbStatus(v, 'en'))
   })
-  test('days on assumed fills add a last line; none adds nothing', () => {
+  test('days to settle add a last line; none adds nothing', () => {
     const lines = (assumedDays: number, lang: 'en' | 'ko' = 'en', over: object = {}) => renderIbStatus({ ...v, ...over, assumedDays }, lang).split('\n')
     expect(lines(0)).toEqual(['IB run #200001 SOXL', 'Shares: 8  Cash: $5131.20', 'Today: first half  T: 1.000'])
-    expect(lines(1).slice(2)).toEqual(['Today: first half  T: 1.000', '1 day on assumed fills; settle it on the run page.'])
-    expect(lines(3).slice(2)).toEqual(['Today: first half  T: 1.000', '3 days on assumed fills; settle them on the run page.'])
-    expect(lines(1, 'ko').at(-1)).toBe('체결 여부를 가정하고 있는 날이 1일 있습니다. 런 페이지에서 확정하세요.')
-    expect(lines(3, 'ko').at(-1)).toBe('체결 여부를 가정하고 있는 날이 3일 있습니다. 런 페이지에서 확정하세요.')
-    expect(lines(2, 'en', { kind: null, t: null }).slice(2)).toEqual(['No orders were logged today.', '2 days on assumed fills; settle them on the run page.'])
+    expect(lines(1).slice(2)).toEqual(['Today: first half  T: 1.000', '1 day to settle on the run page.'])
+    expect(lines(3).slice(2)).toEqual(['Today: first half  T: 1.000', '3 days to settle on the run page.'])
+    expect(lines(1, 'ko').at(-1)).toBe('런 페이지에서 확정할 날이 1일 있습니다.')
+    expect(lines(3, 'ko').at(-1)).toBe('런 페이지에서 확정할 날이 3일 있습니다.')
+    expect(lines(2, 'en', { kind: null, t: null }).slice(2)).toEqual(['No orders were logged today.', '2 days to settle on the run page.'])
   })
 })
 

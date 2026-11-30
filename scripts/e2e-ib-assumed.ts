@@ -118,6 +118,6 @@ async function settleWithButton(k: IbKit): Promise<void> {
   c.ok(k.texts().length === textsBefore && (await k.log()).length === logBefore, 'no fresh orders are sent and no log row is written: nothing changed')
 
   await bot.press('chat-1', `ib:f:${id}:${A(1)}`)
-  c.ok(bot.sends.length === 2 && bot.sends[1]!.text === t('ib-settled-nothing', 'en', { name: AQ_NAME, ticker: AQ }), `a second press answers that nothing is left: ${bot.sends[1]?.text}`)
+  c.ok(bot.sends.length === 2 && bot.sends[1]!.text === t('ib-settled-nothing', 'en', { name: AQ_NAME, ticker: AQ, date: A(1) }), `a second press answers that nothing is left: ${bot.sends[1]?.text}`)
   c.ok(((await k.get(`/ib/runs/${id}/fills`)) as any[]).length === 1 && (await k.repos.ibSettledDayRepo.listForRun(id)).length === 1, 'and stores nothing')
 }

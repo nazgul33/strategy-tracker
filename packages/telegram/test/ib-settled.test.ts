@@ -17,7 +17,11 @@ describe('the answers to the "Filled as assumed" button', () => {
       'Left for you to book on the run page: 2026-12-03, 2026-12-04.',
       '런 페이지에서 직접 기록하도록 남겨 둔 날: 2026-12-03, 2026-12-04.',
     ],
-    ['ib-settled-nothing', run, 'Tq  TQQQ — Nothing is left to book as assumed.', 'Tq  TQQQ — 가정대로 기록할 것이 남아 있지 않습니다.'],
+    [
+      'ib-settled-nothing', { ...run, date: '2026-12-07' },
+      'Tq  TQQQ — Nothing is left to book as assumed up to 2026-12-07.',
+      'Tq  TQQQ — 2026-12-07까지 가정대로 기록할 것이 남아 있지 않습니다.',
+    ],
     ['ib-settled-gone', {}, 'There is nothing to book as assumed any more.', '가정대로 기록할 것이 더 이상 없습니다.'],
     [
       'ib-settled-with-later', run,
@@ -26,8 +30,14 @@ describe('the answers to the "Filled as assumed" button', () => {
     ],
     [
       'ib-settled-flagged-first', run,
-      'Tq  TQQQ — Booking these days as assumed would change what the flagged days count for. Book the flagged days on the run page first.',
-      'Tq  TQQQ — 이 날들을 가정대로 기록하면 표시된 날들이 장부에 반영되는 내용이 달라집니다. 런 페이지에서 표시된 날들을 먼저 기록하세요.',
+      'Tq  TQQQ — Not booked. Some days could not be assumed, and booking the others first would change the figures. Book those days on the run page first.',
+      'Tq  TQQQ — 기록하지 않았습니다. 가정하지 못한 날이 있어, 다른 날을 먼저 기록하면 수치가 달라집니다. 런 페이지에서 그 날들을 먼저 기록하세요.',
+    ],
+    ['ib-settle-failed', {}, 'That did not work. Settle on the run page.', '처리하지 못했습니다. 런 페이지에서 확정하세요.'],
+    [
+      'ib-orders-replace', {},
+      'These replace the orders sent earlier today.',
+      '이 주문은 오늘 앞서 보낸 주문을 대체합니다.',
     ],
   ])('%s', (key, params, en, ko) => {
     expect(t(key, 'en', params)).toBe(en)

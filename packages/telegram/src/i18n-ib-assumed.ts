@@ -76,22 +76,21 @@ export const IB_ASSUMED_CATALOG: Record<string, MsgEntry> = {
   'ib-settled-item-one': { en: '{date} (1 fill)', ko: '{date} (체결 1건)' },
   'ib-settled-item-none': { en: '{date} (nothing filled)', ko: '{date} (체결 없음)' },
   'ib-settled-left': { en: 'Left for you to book on the run page: {list}.', ko: '런 페이지에서 직접 기록하도록 남겨 둔 날: {list}.' },
-  'ib-settled-nothing': { en: '{name}  {ticker} — Nothing is left to book as assumed.', ko: '{name}  {ticker} — 가정대로 기록할 것이 남아 있지 않습니다.' },
+  'ib-settled-nothing': {
+    en: '{name}  {ticker} — Nothing is left to book as assumed up to {date}.',
+    ko: '{name}  {ticker} — {date}까지 가정대로 기록할 것이 남아 있지 않습니다.',
+  },
   'ib-settled-gone': { en: 'There is nothing to book as assumed any more.', ko: '가정대로 기록할 것이 더 이상 없습니다.' },
   'ib-settled-with-later': {
     en: '{name}  {ticker} — These days can only be booked together with the later assumed days. Use "Filled as assumed" under the newest orders message, or settle on the run page.',
     ko: '{name}  {ticker} — 이 날들은 그 뒤의 체결 여부를 가정하고 있는 날들과 함께여야만 기록할 수 있습니다. 가장 최근 주문 메시지 아래의 "가정대로 체결"을 누르거나 런 페이지에서 확정하세요.',
   },
   'ib-settled-flagged-first': {
-    en: '{name}  {ticker} — Booking these days as assumed would change what the flagged days count for. Book the flagged days on the run page first.',
-    ko: '{name}  {ticker} — 이 날들을 가정대로 기록하면 표시된 날들이 장부에 반영되는 내용이 달라집니다. 런 페이지에서 표시된 날들을 먼저 기록하세요.',
+    en: '{name}  {ticker} — Not booked. Some days could not be assumed, and booking the others first would change the figures. Book those days on the run page first.',
+    ko: '{name}  {ticker} — 기록하지 않았습니다. 가정하지 못한 날이 있어, 다른 날을 먼저 기록하면 수치가 달라집니다. 런 페이지에서 그 날들을 먼저 기록하세요.',
   },
-  'ib-status-assumed': {
-    en: '{n} days on assumed fills; settle them on the run page.',
-    ko: '체결 여부를 가정하고 있는 날이 {n}일 있습니다. 런 페이지에서 확정하세요.',
-  },
-  'ib-status-assumed-one': {
-    en: '1 day on assumed fills; settle it on the run page.',
-    ko: '체결 여부를 가정하고 있는 날이 1일 있습니다. 런 페이지에서 확정하세요.',
-  },
+  'ib-settle-failed': { en: 'That did not work. Settle on the run page.', ko: '처리하지 못했습니다. 런 페이지에서 확정하세요.' },
+  'ib-orders-replace': { en: 'These replace the orders sent earlier today.', ko: '이 주문은 오늘 앞서 보낸 주문을 대체합니다.' },
+  'ib-status-assumed': { en: '{n} days to settle on the run page.', ko: '런 페이지에서 확정할 날이 {n}일 있습니다.' },
+  'ib-status-assumed-one': { en: '1 day to settle on the run page.', ko: '런 페이지에서 확정할 날이 1일 있습니다.' },
 }

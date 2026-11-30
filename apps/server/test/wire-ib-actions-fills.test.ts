@@ -7,9 +7,10 @@ import { FRI, WED, sellAtClose } from './ib-assumed-http-fixture'
 
 const BOOKED_EN = 'Tq  TQQQ — Booked as assumed: 2026-12-04 (1 fill), 2026-12-07 (2 fills), 2026-12-08 (nothing filled).'
 const BOOKED_KO = 'Tq  TQQQ — 가정대로 기록했습니다: 2026-12-04 (체결 1건), 2026-12-07 (체결 2건), 2026-12-08 (체결 없음).'
-const NOTHING = 'Tq  TQQQ — Nothing is left to book as assumed.'
+/** The answer to a press that finds nothing to book, which names the day the button named. */
+const nothing = (through: string) => `Tq  TQQQ — Nothing is left to book as assumed up to ${through}.`
 const GONE = 'There is nothing to book as assumed any more.'
-const FAILED = 'That did not work. Answer on the run page.'
+const FAILED = 'That did not work. Settle on the run page.'
 /** What a press booked: the stored fills after the first, which every case seeds. */
 const booked = (s: Awaited<ReturnType<typeof fillsSetup>>) => s.f.ib.fills.slice(1).map((f) => [f.filledOn, f.side, f.shares, f.source, f.orderKind])
 
@@ -43,10 +44,10 @@ describe('onIbAction: the "Filled as assumed" button', () => {
     expect(await logged(() => s.press(A_NEXT))).toEqual([])
     expect(s.stored()).toEqual(after)
     expect(s.f.ib.fills).toHaveLength(4)
-    expect(s.texts()).toEqual([BOOKED_EN, NOTHING])
+    expect(s.texts()).toEqual([BOOKED_EN, nothing(A_NEXT)])
     const ko = await fillsSetup({ lang: 'ko' })
     await ko.press(A_NEXT)
-    expect(ko.texts()).toEqual(['Tq  TQQQ — 가정대로 기록할 것이 남아 있지 않습니다.'])
+    expect(ko.texts()).toEqual([`Tq  TQQQ — ${A_NEXT}까지 가정대로 기록할 것이 남아 있지 않습니다.`])
   })
 
   test('the button of an older message books the days up to its own; the newest button then books the rest', async () => {
@@ -61,7 +62,7 @@ describe('onIbAction: the "Filled as assumed" button', () => {
     expect(s.f.ib.fills).toHaveLength(4)
     expect(s.texts()).toEqual([
       'Tq  TQQQ — Booked as assumed: 2026-12-04 (1 fill).',
-      NOTHING,
+      nothing(FRI),
       'Tq  TQQQ — Booked as assumed: 2026-12-07 (2 fills), 2026-12-08 (nothing filled).',
     ])
   })
@@ -93,7 +94,7 @@ describe('onIbAction: the "Filled as assumed" button', () => {
     const before = s.stored()
     await s.press(FRI)
     expect(s.stored()).toEqual(before)
-    expect(s.texts()).toEqual([`${NOTHING}\nLeft for you to book on the run page: 2026-12-03, 2026-12-04.`])
+    expect(s.texts()).toEqual([`${nothing(FRI)}\nLeft for you to book on the run page: 2026-12-03, 2026-12-04.`])
   })
 
   test('an unknown run and a run of another strategy answer that nothing is there to book', async () => {
@@ -114,8 +115,8 @@ describe('onIbAction: the "Filled as assumed" button', () => {
 
   test.each([
     'ib:f:200001:2026-13-40', 'ib:f:200001:2026-02-30', 'ib:f:200001', `ib:f:200001:${A_NEXT}:x`, `ib:f:abc:${A_NEXT}`, `ib:f::${A_NEXT}`, `ib:f:200001:${A_NEXT}\n`,
-    `ib:f:99999999999999999999:${A_NEXT}`, `ib:f:0:${A_NEXT}`, 'ib:f:', `ib:F:200001:${A_NEXT}`,
-  ])('%j answers ib-action-failed and reads nothing', async (data) => {
+    `ib:f:99999999999999999999:${A_NEXT}`, `ib:f:0:${A_NEXT}`, 'ib:f:',
+  ])('%j answers ib-settle-failed and reads nothing', async (data) => {
     const s = await fillsSetup()
     await threeDays(s)
     expect(s.runId).toBe(200001)
@@ -149,8 +150,8 @@ describe('onIbAction: the "Filled as assumed" button', () => {
   })
 
   test.each([
-    ['en', 'Tq  TQQQ — Booking these days as assumed would change what the flagged days count for. Book the flagged days on the run page first.'],
-    ['ko', 'Tq  TQQQ — 이 날들을 가정대로 기록하면 표시된 날들이 장부에 반영되는 내용이 달라집니다. 런 페이지에서 표시된 날들을 먼저 기록하세요.'],
+    ['en', 'Tq  TQQQ — Not booked. Some days could not be assumed, and booking the others first would change the figures. Book those days on the run page first.'],
+    ['ko', 'Tq  TQQQ — 기록하지 않았습니다. 가정하지 못한 날이 있어, 다른 날을 먼저 기록하면 수치가 달라집니다. 런 페이지에서 그 날들을 먼저 기록하세요.'],
   ] as const)('a press that would change what a flagged day counts for is refused in words (%s)', async (lang, text) => {
     // The sells of 12-02 and 12-03 are misfits; with the Friday's buy booked and 12-08 still assumed, the sell of 12-02 would count.
     const s = await fillsSetup({ lang })
@@ -171,7 +172,7 @@ describe('onIbAction: the "Filled as assumed" button', () => {
     expect(s.texts()).toEqual([text])
   })
 
-  test('any other failure answers ib-action-failed and is logged', async () => {
+  test('any other failure answers ib-settle-failed and is logged', async () => {
     const s = await fillsSetup()
     await threeDays(s)
     const before = s.stored()
@@ -183,6 +184,23 @@ describe('onIbAction: the "Filled as assumed" button', () => {
     expect(await logged(() => s.press(A_NEXT))).toEqual([['ib action failed:', { runId: s.runId, through: A_NEXT }, 'Error: run down']])
     expect(s.stored()).toEqual(before)
     expect(s.texts()).toEqual([FAILED, FAILED, FAILED])
+  })
+
+  test('data that is not shaped like a fills press keeps the general answer', async () => {
+    const s = await fillsSetup()
+    await threeDays(s)
+    await s.pressData(`ib:F:${s.runId}:${A_NEXT}`)
+    expect(s.texts()).toEqual(['That did not work. Answer on the run page.'])
+  })
+
+  test('a clock that cannot be read answers ib-settle-failed, is logged, and stores nothing', async () => {
+    const s = await fillsSetup()
+    await threeDays(s)
+    const before = s.stored()
+    const actions = makeIbActions({ ...s.deps, now: () => { throw new Error('clock down') } })
+    expect(await logged(() => actions.onIbAction('c1', `ib:f:${s.runId}:${A_NEXT}`))).toEqual([['ib action failed:', { runId: s.runId, through: A_NEXT }, 'Error: clock down']])
+    expect(s.stored()).toEqual(before)
+    expect(s.texts()).toEqual([FAILED])
   })
 
   test('a reply that cannot be sent is thrown to the bot: no second line, and no orders', async () => {
