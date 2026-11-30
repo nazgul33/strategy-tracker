@@ -2,8 +2,10 @@ import { dayInfo, prevTradingDay } from '@st/calendar'
 import type { ISODate } from '@st/core'
 import { ibBooks, ibCloseAt } from '@st/strategies/infinite-buying'
 import { evalCents, vrBooks } from '@st/strategies/value-rebalancing'
+import { assumption } from './ib/assumed'
 import { loadIbParts, type IbLoadRepos } from './ib/load'
 import { sliceOf } from './ib/slice'
+import { openDays } from './ib/view'
 import type { PendingRepo, RepoSurface, RunRepo } from './repo-types'
 import type { VrCashRepo, VrFillRepo, VrPendingRepo, VrRunRepo } from './vr/repo-types'
 import { lastCloseOf, toEngineFill } from './vr/view'
@@ -118,9 +120,10 @@ export async function loadDashboard(deps: { repos: DashboardRepos; today: ISODat
     if (cycle === undefined) return { id: x.id, name: x.name, ticker: x.ticker, status: x.status, shares: 0, cashCents: 0, waiting: 0, lastClose: stored }
     const slice = sliceOf(parts, cycle)
     const books = ibBooks(slice.cycle, slice.fills, slice.corrections)
+    // The books count the assumed fills, and `waiting` is the number of days they are assumed for: the run page's pending count.
     // The books count the recorded splits, so the close is read through them too, as the run page reads it.
     const lastClose = stored === null ? null : { date: stored.date, close: ibCloseAt(stored, slice.priceSplits, deps.today) }
-    return { id: x.id, name: x.name, ticker: x.ticker, status: x.status, shares: books.shares, cashCents: books.cashCents + cycle.surplusCents, waiting: 0, lastClose }
+    return { id: x.id, name: x.name, ticker: x.ticker, status: x.status, shares: books.shares, cashCents: books.cashCents + cycle.surplusCents, waiting: openDays(assumption(parts, cycle)), lastClose }
   })
   return buildDashboard({ today: deps.today, expectedClose: deps.expectedClose, mr, vr, ib })
 }
