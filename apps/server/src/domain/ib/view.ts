@@ -119,7 +119,8 @@ function newestClose(parts: IbParts): { date: ISODate; close: bigint } | null {
   return last === undefined ? null : { date: last.date, close: last.close }
 }
 
-const openDays = (a: IbAssumption): number => a.days.filter((d) => d.open).length
+/** The open assumed days: those with an assumed fill that counts or with a flag. */
+export const openDays = (a: IbAssumption): number => a.days.filter((d) => d.open).length
 
 /** The holding is valued at the newest stored close, read through the recorded splits as of `morning`. `a` is the assumption of `cycle`. */
 function booksView(parts: IbParts, cycle: IbCycleRow, morning: ISODate, a: IbAssumption): IbBooksView {

@@ -1,10 +1,10 @@
 import { formatUsd } from '@st/core'
-import { CATALOG, t, type Lang } from './i18n'
+import { t, type Lang } from './i18n'
+import { assumedDayLines, assumedSplitLines, type IbAssumedDayLine, type IbAssumedSplitLine } from './ib-assumed'
+import { px, word } from './ib-words'
 
-export interface IbAssumedSplitLine {
-  effectiveOn: string; ratioNum: number; ratioDen: number; source: 'provider' | 'owner'
-  sharesBefore: number; avgBefore: bigint | null; shares: number; avg: bigint | null
-}
+export { ibAssumedThrough, type IbAssumedDayLine, type IbAssumedRowLine, type IbAssumedSplitLine } from './ib-assumed'
+
 export interface IbOrderLine { side: 'buy' | 'sell'; type: 'loc' | 'moc' | 'limit'; kind: string; price: bigint | null; shares: number; remarks: string[] }
 export interface IbOrdersView {
   runId: number; name: string; ticker: string; date: string; provisional: boolean; cycleSeq: number
@@ -15,18 +15,19 @@ export interface IbOrdersView {
   orders: IbOrderLine[]; warnings: string[]
   /** The recorded splits the run has not answered: each is explained right after the head line. */
   assumedSplits: IbAssumedSplitLine[]
+  /** The days whose fills are assumed, oldest first: each is explained after the assumed splits. */
+  assumedDays: IbAssumedDayLine[]
 }
 export interface IbSplitHoldView { runId: number; name: string; ticker: string; prevDate: string | null; prevClose: bigint | null; lastDate: string | null; lastClose: bigint | null }
-export interface IbStatusView { runId: number; ticker: string; shares: number; cashCents: number; kind: string | null; reverseDay: number; t: string | null }
+export interface IbStatusView {
+  runId: number; ticker: string; shares: number; cashCents: number; kind: string | null; reverseDay: number; t: string | null
+  /** The open assumed days of the run's latest cycle. */
+  assumedDays: number
+}
 
 const MAX_CHUNK = 4000
 
 const usd = (cents: number): string => (cents < 0 ? '-$' : '$') + formatUsd(BigInt(Math.abs(cents)) * 100n)
-const px = (price: bigint): string => '$' + formatUsd(price)
-
-/** A catalog word for `prefix-value`, or the value itself when the catalog has none. */
-const word = (prefix: string, value: string, lang: Lang, params?: Record<string, string | number>): string =>
-  CATALOG[`${prefix}-${value}`] ? t(`${prefix}-${value}`, lang, params) : value
 
 /** Star percent from ppm, integer maths: at most two decimals, trailing zeros trimmed, the sign kept unless the value rounds to zero. */
 export function formatPct(ppm: number): string {
@@ -73,21 +74,11 @@ function starLine(v: IbOrdersView, lang: Lang): string[] {
   return v.starPpm === null ? [] : [t('ib-star-normal', lang, { pct: formatPct(v.starPpm), price: px(v.starPrice) })]
 }
 
-function assumedSplitLine(s: IbAssumedSplitLine, lang: Lang): string {
-  const split = { num: s.ratioNum, den: s.ratioDen, date: s.effectiveOn }
-  if (s.avg === null || s.avgBefore === null) return t(s.source === 'owner' ? 'ib-assumed-split-owner-flat' : 'ib-assumed-split-flat', lang, split)
-  const books = { shares: s.shares, avg: px(s.avg), sharesBefore: s.sharesBefore, avgBefore: px(s.avgBefore) }
-  return t(s.source === 'owner' ? 'ib-assumed-split-owner' : 'ib-assumed-split', lang, { ...split, ...books })
-}
-
-/** One line per assumed split, then once how to answer; nothing without one. */
-const assumedSplitLines = (splits: IbAssumedSplitLine[], lang: Lang): string[] =>
-  splits.length ? [...splits.map((s) => assumedSplitLine(s, lang)), t('ib-assumed-split-how', lang)] : []
-
 export function renderIbOrders(v: IbOrdersView, lang: Lang): string[] {
   const lines = [
     t('ib-orders-head', lang, { name: v.name, ticker: v.ticker, date: v.date, cycle: v.cycleSeq }),
     ...assumedSplitLines(v.assumedSplits, lang),
+    ...assumedDayLines(v.assumedDays, lang),
     modeLine(v, lang),
     t('ib-t-line', lang, { t: v.t, splits: v.splits }),
     ...starLine(v, lang),
@@ -121,11 +112,26 @@ export function renderIbSkipped(v: { runId: number; name: string; ticker: string
   return t(key, lang, { name: v.name, ticker: v.ticker, date: v.date })
 }
 
-export function renderIbStatus(v: IbStatusView, lang: Lang): string {
-  const lines = [t('ib-run-line', lang, { id: v.runId, ticker: v.ticker }), t('ib-holdings', lang, { shares: v.shares, cash: usd(v.cashCents) })]
-  if (v.kind === null) return [...lines, t('ib-no-log', lang)].join('\n')
+/**
+ * The message of a run that waits to be settled: the skip line, then what it waits on as the orders message words it (the assumed
+ * splits and the assumed days), cut into chunks.
+ */
+export function renderIbWaiting(
+  v: { runId: number; name: string; ticker: string; date: string; assumedSplits: IbAssumedSplitLine[]; assumedDays: IbAssumedDayLine[] }, lang: Lang,
+): string[] {
+  return chunk([renderIbSkipped({ ...v, reason: 'unsettled' }, lang), ...assumedSplitLines(v.assumedSplits, lang), ...assumedDayLines(v.assumedDays, lang, true)])
+}
+
+function todayLine(v: IbStatusView, lang: Lang): string {
+  if (v.kind === null) return t('ib-no-log', lang)
   const mode = word('ib-day', v.kind, lang, { day: v.reverseDay })
-  return [...lines, v.t === null ? t('ib-today-no-t', lang, { mode }) : t('ib-today', lang, { mode, t: v.t })].join('\n')
+  return v.t === null ? t('ib-today-no-t', lang, { mode }) : t('ib-today', lang, { mode, t: v.t })
+}
+
+export function renderIbStatus(v: IbStatusView, lang: Lang): string {
+  const lines = [t('ib-run-line', lang, { id: v.runId, ticker: v.ticker }), t('ib-holdings', lang, { shares: v.shares, cash: usd(v.cashCents) }), todayLine(v, lang)]
+  if (v.assumedDays > 0) lines.push(v.assumedDays === 1 ? t('ib-status-assumed-one', lang) : t('ib-status-assumed', lang, { n: v.assumedDays }))
+  return lines.join('\n')
 }
 
 export function renderIbOrdersBlock(v: { runId: number; ticker: string; date: string; orders: IbOrderLine[] }, lang: Lang): string {

@@ -1,5 +1,5 @@
 import { describe, test, expect, spyOn } from 'bun:test'
-import { buildIbSplitKeyboard } from '@st/telegram'
+import { buildIbOrdersKeyboard } from '@st/telegram'
 import { renderIbOrders, type IbOrdersView } from '@st/telegram/ib'
 import { createRun } from './http-fakes'
 import { ibSetup, newIbRun, seedClose, seedIbFill, type IbSetup } from './ib-http-fixture'
@@ -45,6 +45,7 @@ function viewOf(runId: number, plan: any): IbOrdersView {
     lastClose: BigInt(plan.lastClose), shares: plan.shares, avg: plan.avg === null ? null : BigInt(plan.avg), cashCents: plan.cashCents,
     orders: plan.orders.map((o: any) => ({ ...o, price: o.price === null ? null : BigInt(o.price) })), warnings: plan.warnings,
     assumedSplits: plan.assumedSplits.map((a: any) => ({ ...a, avgBefore: a.avgBefore === null ? null : BigInt(a.avgBefore), avg: a.avg === null ? null : BigInt(a.avg) })),
+    assumedDays: [],
   }
 }
 
@@ -222,7 +223,7 @@ describe('POST /api/ib/runs/:id/resend', () => {
     expect(expected).toHaveLength(1)
     expect(expected[0]).toContain('Answer with the button')
     expect(s.f.sent).toStrictEqual([{
-      chatId: '42', text: expected[0]!, extra: { reply_markup: buildIbSplitKeyboard(id, [{ effectiveOn: '2026-12-08', label: 'Split as assumed' }]) },
+      chatId: '42', text: expected[0]!, extra: { reply_markup: buildIbOrdersKeyboard(id, [{ effectiveOn: '2026-12-08', label: 'Split as assumed' }], null) },
     }])
     expect(s.f.notifications).toHaveLength(1)
     expect(s.f.notifications[0]).toMatchObject({ runId: id, chatId: '42', text: expected[0]! })

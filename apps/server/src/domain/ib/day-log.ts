@@ -61,6 +61,17 @@ export function logRow(kind: IbLogKind, runId: number, cycleSeq: number, plan: I
   }
 }
 
+/** What a message says about the assumptions a plan stands on: its assumed splits and its assumed days. For a blocked plan too. */
+export function assumedLinesOf(plan: Pick<IbPlanView, 'assumedSplits' | 'assumedDays'>): Pick<IbOrdersView, 'assumedSplits' | 'assumedDays'> {
+  return {
+    assumedSplits: plan.assumedSplits.map((s) => ({ ...s })),
+    assumedDays: plan.assumedDays.map((d) => ({
+      date: d.date, close: d.close, high: d.high, flag: d.flag,
+      rows: d.rows.map((r) => ({ side: r.side, type: r.type, kind: r.kind, price: r.price, shares: r.shares, outcome: r.outcome, fillPrice: r.fillPrice })),
+    })),
+  }
+}
+
 /** What the Telegram message shows. Only for a plan that is not blocked. */
 export function ordersViewOf(run: IbRunRow, cycle: IbCycleRow, plan: IbPlanView): IbOrdersView {
   const { kind, ref, lastClose } = plan
@@ -73,6 +84,6 @@ export function ordersViewOf(run: IbRunRow, cycle: IbCycleRow, plan: IbPlanView)
     t: plan.t, splits: cycle.splits, starPpm: plan.starPpm, starPrice: plan.starPrice, ref, lastClose,
     shares: plan.shares, avg: plan.avg, cashCents: plan.cashCents,
     orders: plan.orders.map((o) => ({ ...o, remarks: [...o.remarks] })), warnings: [...plan.warnings],
-    assumedSplits: plan.assumedSplits.map((s) => ({ ...s })),
+    ...assumedLinesOf(plan),
   }
 }

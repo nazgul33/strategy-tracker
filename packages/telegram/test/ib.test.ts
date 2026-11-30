@@ -22,7 +22,7 @@ const FIRST_HALF: IbOrdersView = {
     order('sell', 'loc', 'quarter', 718_100n, 2),
     order('sell', 'limit', 'take-profit', 730_400n, 6),
   ],
-  warnings: [], assumedSplits: [],
+  warnings: [], assumedSplits: [], assumedDays: [],
 }
 
 const REVERSE: IbOrdersView = {
@@ -220,7 +220,7 @@ describe('renderIbSkipped', () => {
       'Soxl  SOXL — No orders today (2026-12-08): the cycle looks finished, but assumed days or an assumed split before its end are not settled yet. Settle them on the run page to start the next cycle.',
     )
     expect(renderIbSkipped({ ...v, reason: 'unsettled' }, 'ko')).toBe(
-      'Soxl  SOXL — 오늘(2026-12-08) 주문이 없습니다: 사이클이 끝난 것으로 보이지만 그 전에 체결을 가정한 날이나 가정한 분할이 아직 확정되지 않았습니다. 런 페이지에서 확정하면 다음 사이클이 시작됩니다.',
+      'Soxl  SOXL — 오늘(2026-12-08) 주문이 없습니다: 사이클이 끝난 것으로 보이지만 그 전에 체결 여부를 가정하고 있는 날이나 가정한 분할이 아직 확정되지 않았습니다. 런 페이지에서 확정하면 다음 사이클이 시작됩니다.',
     )
   })
   test('a pending split has its own line in both languages', () => {
@@ -234,7 +234,7 @@ describe('renderIbSkipped', () => {
 })
 
 describe('renderIbStatus', () => {
-  const v = { runId: 200001, ticker: 'SOXL', shares: 8, cashCents: 513_120, kind: 'first-half', reverseDay: 0, t: '1.000' }
+  const v = { runId: 200001, ticker: 'SOXL', shares: 8, cashCents: 513_120, kind: 'first-half', reverseDay: 0, t: '1.000', assumedDays: 0 }
   test('with a log: the run, the books, the day kind and T', () => {
     const out = renderIbStatus(v, 'en')
     expect(out).toContain('IB run #200001 SOXL')
@@ -249,6 +249,15 @@ describe('renderIbStatus', () => {
     expect(none).toContain('No orders were logged today')
     expect(none).toContain('Shares: 8')
     expect(renderIbStatus(v, 'ko')).not.toBe(renderIbStatus(v, 'en'))
+  })
+  test('days on assumed fills add a last line; none adds nothing', () => {
+    const lines = (assumedDays: number, lang: 'en' | 'ko' = 'en', over: object = {}) => renderIbStatus({ ...v, ...over, assumedDays }, lang).split('\n')
+    expect(lines(0)).toEqual(['IB run #200001 SOXL', 'Shares: 8  Cash: $5131.20', 'Today: first half  T: 1.000'])
+    expect(lines(1).slice(2)).toEqual(['Today: first half  T: 1.000', '1 day on assumed fills; settle it on the run page.'])
+    expect(lines(3).slice(2)).toEqual(['Today: first half  T: 1.000', '3 days on assumed fills; settle them on the run page.'])
+    expect(lines(1, 'ko').at(-1)).toBe('체결 여부를 가정하고 있는 날이 1일 있습니다. 런 페이지에서 확정하세요.')
+    expect(lines(3, 'ko').at(-1)).toBe('체결 여부를 가정하고 있는 날이 3일 있습니다. 런 페이지에서 확정하세요.')
+    expect(lines(2, 'en', { kind: null, t: null }).slice(2)).toEqual(['No orders were logged today.', '2 days on assumed fills; settle them on the run page.'])
   })
 })
 

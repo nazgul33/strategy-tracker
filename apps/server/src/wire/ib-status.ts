@@ -2,10 +2,12 @@ import type { ISODate } from '@st/core'
 import { ibBooks } from '@st/strategies/infinite-buying'
 import { renderIbOrdersBlock, renderIbStatus, type IbOrderLine } from '@st/telegram/ib'
 import type { Lang } from '@st/telegram/i18n'
+import { assumption } from '../domain/ib/assumed'
 import { loadIbParts, type IbLoadRepos } from '../domain/ib/load'
 import type { IbOrderDto } from '../domain/ib/order-wire'
 import type { IbDayLogRow, IbRepos, IbRunRow } from '../domain/ib/repo-types'
 import { sliceOf } from '../domain/ib/slice'
+import { openDays } from '../domain/ib/view'
 
 // Reads are unlocked and never open a cycle, like VR's. A run whose block fails is logged and left out, so the other blocks still go out.
 async function activeBlocks(repos: IbRepos, what: 'status' | 'orders', build: (run: IbRunRow) => Promise<string | null>): Promise<string[]> {
@@ -28,8 +30,8 @@ const todaysRow = (repos: IbRepos, run: IbRunRow, today: ISODate): Promise<IbDay
 const lineOf = (o: IbOrderDto): IbOrderLine => ({ ...o, price: o.price === null ? null : BigInt(o.price) })
 
 /**
- * The books of each active run's current cycle, and what today's newest morning or resend row says about the day.
- * `assumeBefore`: the order day the parts are loaded with.
+ * The books of each active run's current cycle, what today's newest morning or resend row says about the day, and how many assumed days
+ * of that cycle are open. `assumeBefore`: the order day the parts are loaded with.
  */
 export function ibStatusBlocks(repos: IbRepos & IbLoadRepos, lang: Lang, today: ISODate, assumeBefore: ISODate): Promise<string[]> {
   return activeBlocks(repos, 'status', async (run) => {
@@ -41,7 +43,7 @@ export function ibStatusBlocks(repos: IbRepos & IbLoadRepos, lang: Lang, today: 
     const state = (await todaysRow(repos, run, today).then((r) => (r === null ? null : JSON.parse(r.stateJson)))) ?? {}
     return renderIbStatus({
       runId: run.id, ticker: run.ticker, shares: books.shares, cashCents: books.cashCents,
-      kind: state.kind ?? null, reverseDay: state.reverseDay ?? 0, t: state.t ?? null,
+      kind: state.kind ?? null, reverseDay: state.reverseDay ?? 0, t: state.t ?? null, assumedDays: openDays(assumption(parts, cycle)),
     }, lang)
   })
 }

@@ -59,6 +59,21 @@ describe('the IB daily log with assumed days', () => {
     expect(next.body.now.assumedDays).toEqual(plan.assumedDays)
   })
 
+  it('a resend explains the assumed day and carries the "Filled as assumed" button', async () => {
+    const { s } = await tuesdayLogged()
+    const res = await s.req('POST', `/api/ib/runs/${s.runId}/resend`, {})
+    expect(res.body).toMatchObject({ sent: true })
+    expect(s.f.sent).toHaveLength(1)
+    expect(s.f.sent[0]!.text.split('\n').slice(1, 6)).toEqual([
+      '2026-12-07: the fills are not booked. Assumed from the close $31.02:',
+      '  filled      Buy LOC 12 @ $31.40 (main row) → 12 @ $31.02',
+      '  uncertain   Sell limit 75 @ $36.20 (take-profit): the day high was $31.80. If it filled before or after hours, book it as a take-profit fill.',
+      '  not filled  2 other orders',
+      'Today\'s orders build on this. Settle it with the button, on the run page, or by booking the fills.',
+    ])
+    expect(s.f.sent[0]!.extra).toEqual({ reply_markup: { inline_keyboard: [[{ text: 'Filled as assumed', callback_data: `ib:f:${s.runId}:${A_DAY}` }]] } })
+  })
+
   it('a row logged without the assumed days is listed and checked as before', async () => {
     const { s } = await tuesdayLogged()
     const old = await s.f.repos.ibDayLogRepo.insert({

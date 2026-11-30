@@ -1,10 +1,12 @@
 import { DomainError } from '@st/core'
-import { buildIbSplitKeyboard } from '@st/telegram'
+import { buildIbOrdersKeyboard } from '@st/telegram'
+import { ibAssumedThrough } from '@st/telegram/ib'
 import { t, type Lang } from '@st/telegram/i18n'
 import { addIbCorrection } from '../domain/ib/corrections'
 import { isIsoDate } from '../domain/ib/entry'
 import type { IbLoadRepos } from '../domain/ib/load'
 import { nyNowOf } from '../domain/ib/order-day'
+import type { IbPlanView } from '../domain/ib/view'
 import { parseId } from '../http/params'
 
 export interface IbActionDeps {
@@ -19,12 +21,22 @@ const SPLIT_ANSWER = /^ib:s:(\d+):(\d{4}-\d{2}-\d{2})$/
 
 /**
  * What an orders message is sent with: one "Split as assumed" button per assumed split, in the order given (oldest first), each naming
- * its day when there are several. Undefined when nothing is assumed.
+ * its day when there are several, then one "Filled as assumed" button for the newest assumed day without a flag.
+ * Undefined when the plan has neither.
  */
-export function ibSplitButtons(runId: number, splits: readonly { effectiveOn: string }[], lang: Lang): { reply_markup: ReturnType<typeof buildIbSplitKeyboard> } | undefined {
-  if (splits.length === 0) return undefined
+export function ibOrderButtons(
+  runId: number, plan: Pick<IbPlanView, 'assumedSplits' | 'assumedDays'>, lang: Lang,
+): { reply_markup: ReturnType<typeof buildIbOrdersKeyboard> } | undefined {
+  const splits = plan.assumedSplits
+  const through = ibAssumedThrough(plan.assumedDays)
+  if (splits.length === 0 && through === null) return undefined
   const label = (date: string) => (splits.length === 1 ? t('ib-btn-split-assumed', lang) : t('ib-btn-split-assumed-dated', lang, { date }))
-  return { reply_markup: buildIbSplitKeyboard(runId, splits.map((s) => ({ effectiveOn: s.effectiveOn, label: label(s.effectiveOn) }))) }
+  return {
+    reply_markup: buildIbOrdersKeyboard(
+      runId, splits.map((s) => ({ effectiveOn: s.effectiveOn, label: label(s.effectiveOn) })),
+      through === null ? null : { through, label: t('ib-btn-filled-assumed', lang) },
+    ),
+  }
 }
 
 export function makeIbActions(deps: IbActionDeps): { onIbAction(chatId: string, cbData: string): Promise<void> } {

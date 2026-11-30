@@ -1,6 +1,7 @@
 export type Lang = 'en' | 'ko'
 
 import { IB_CATALOG } from './i18n-ib'
+import { IB_ASSUMED_CATALOG } from './i18n-ib-assumed'
 
 export interface MsgEntry { en: string; ko: string }
 // Notice codes (from computeOrders + day pipeline) covered here:
@@ -253,6 +254,7 @@ export const CATALOG: Record<string, MsgEntry> = {
     ko: '직접 입력한 분할이 {date}에 기록되어 있습니다. 같은 분할이라면 그 답을 취소하고 삭제하세요. 그렇지 않으면 두 번 반영됩니다.',
   },
   ...IB_CATALOG,
+  ...IB_ASSUMED_CATALOG,
 }
 
 export function t(code: string, lang: Lang, params?: Record<string, string | number>): string {
