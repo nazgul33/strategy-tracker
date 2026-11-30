@@ -16,8 +16,8 @@ export function sliceOf(parts: IbParts, cycle: IbCycleRow, corrections: readonly
 /**
  * The check a write dated `day` adds to its own. `now`: the run as stored; `then`: the run as it would be after the write. Both carry
  * `cycle` as their latest.
- * A write can only turn assumed days into misfits, and it may turn the days dated on or after `day`: assumed fills of later days never
- * refuse a write. Throws DomainError('ib-settle-first') when an assumed day before `day` that counts now (no flag, at least one fill) is a
+ * A write mostly turns assumed days into misfits (a deposit can also bring one back), and it may turn the days dated on or after `day`:
+ * assumed fills of later days never refuse a write. Throws DomainError('ib-settle-first') when an assumed day before `day` that counts now (no flag, at least one fill) is a
  * misfit then: the owner settles that day first.
  * Answers the first of the two slices the cycle-end check reads (`checkSettleFirst`): the would-be booked entries plus the fills, as they
  * count then, of the assumed days before `day`. The second is `sliceOf(then, cycle)`, with every assumed fill that counts then: a write is
