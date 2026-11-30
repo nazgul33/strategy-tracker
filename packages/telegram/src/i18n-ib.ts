@@ -65,8 +65,8 @@ export const IB_CATALOG: Record<string, MsgEntry> = {
     ko: '{name}  {ticker} — 오늘({date}) 주문이 없습니다: 새 사이클을 시작할 현금이 부족합니다. 이 날은 건너뛴 날로 처리합니다.',
   },
   'ib-skipped-unsettled': {
-    en: '{name}  {ticker} — No orders today ({date}): the cycle looks finished, but that rests on fills or a split that are only assumed. Settle them on the run page to start the next cycle.',
-    ko: '{name}  {ticker} — 오늘({date}) 주문이 없습니다: 사이클이 끝난 것으로 보이지만 아직 가정하고 있는 체결이나 분할에 따른 것입니다. 런 페이지에서 확정하면 다음 사이클이 시작됩니다.',
+    en: '{name}  {ticker} — No orders today ({date}): the cycle looks finished, but assumed days or an assumed split before its end are not settled yet. Settle them on the run page to start the next cycle.',
+    ko: '{name}  {ticker} — 오늘({date}) 주문이 없습니다: 사이클이 끝난 것으로 보이지만 그 전에 체결을 가정한 날이나 가정한 분할이 아직 확정되지 않았습니다. 런 페이지에서 확정하면 다음 사이클이 시작됩니다.',
   },
   'ib-skipped-split-pending': {
     en: '{name}  {ticker} — No orders today ({date}): the provider reports a split, but the price history could not be refreshed. The day counts as a skipped day.',

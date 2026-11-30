@@ -154,7 +154,7 @@ describe('the IB 04:30 job: a run waiting to be settled', () => {
       expect(s.f.ib.holds).toEqual([])
       expect(s.f.ib.cycles).toHaveLength(1)
       expect(s.sent).toEqual([
-        `Tq  TQQQ — No orders today (${IB_TODAY}): the cycle looks finished, but that rests on fills or a split that are only assumed. Settle them on the run page to start the next cycle.`,
+        `Tq  TQQQ — No orders today (${IB_TODAY}): the cycle looks finished, but assumed days or an assumed split before its end are not settled yet. Settle them on the run page to start the next cycle.`,
       ])
       expect(s.f.notifications).toHaveLength(1)
       expect(s.f.notifications[0]).toMatchObject({ runId: s.runId, text: s.sent[0] })
@@ -227,7 +227,7 @@ describe('the IB 04:30 job: a run waiting on an assumed sell-out', () => {
       expect(s.f.ib.holds).toEqual([])
       expect(s.f.ib.cycles).toHaveLength(1)
       expect(s.sent).toEqual([
-        `Tq  TQQQ — No orders today (${IB_TODAY}): the cycle looks finished, but that rests on fills or a split that are only assumed. Settle them on the run page to start the next cycle.`,
+        `Tq  TQQQ — No orders today (${IB_TODAY}): the cycle looks finished, but assumed days or an assumed split before its end are not settled yet. Settle them on the run page to start the next cycle.`,
       ])
       expect(s.f.notifications).toHaveLength(1)
       expect(s.f.notifications[0]).toMatchObject({ runId: s.runId, text: s.sent[0] })
@@ -247,7 +247,7 @@ describe('the IB 04:30 job: a run waiting on an assumed sell-out', () => {
       const s = await assumedSoldOut({ digestLang: 'ko' })
       expect(await runIbMorning(s.deps, { last: true })).toEqual({ sent: 0, paused: 0, skipped: 1, failed: 0 })
       expect(s.sent).toEqual([
-        `Tq  TQQQ — 오늘(${IB_TODAY}) 주문이 없습니다: 사이클이 끝난 것으로 보이지만 아직 가정하고 있는 체결이나 분할에 따른 것입니다. 런 페이지에서 확정하면 다음 사이클이 시작됩니다.`,
+        `Tq  TQQQ — 오늘(${IB_TODAY}) 주문이 없습니다: 사이클이 끝난 것으로 보이지만 그 전에 체결을 가정한 날이나 가정한 분할이 아직 확정되지 않았습니다. 런 페이지에서 확정하면 다음 사이클이 시작됩니다.`,
       ])
       expect(s.f.ib.holds).toEqual([])
       expect(s.f.ib.cycles).toHaveLength(1)
