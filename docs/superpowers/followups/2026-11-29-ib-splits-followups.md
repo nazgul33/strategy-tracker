@@ -330,6 +330,29 @@ Tests
   replacing an owner's, the wait of a cycle that ended on an assumption, or the upgrade step;
   the unit suites cover them.
 
+Found by the re-check of the final fix wave
+- **A burst of notices at a ticker's first refresh.** Prices stored before this branch (the
+  simulator's bar history, for example) have no recorded splits. The first refresh of such a
+  ticker records every historical split in its stored range and sends one notice for each.
+  Each notice lists today's IB runs as assuming the split and tells the MR and VR runs to
+  check their books, for splits that are years older than those runs. No figure changes,
+  because no run assumes a split dated before its latest cycle, but the notices mislead.
+  Suggested: announce a split that only joined a refresh when it is dated within the latest
+  cycle of an IB run on the ticker, or within a few trading days; record the others silently.
+- A split that joins a refresh and has no stored price dated before it (in practice one dated
+  on the oldest stored day) is announced, while the same split recorded from a report is
+  silent.
+- The recorder's count of pending splits can count one split twice within a pass; its callers
+  only test for zero.
+- The warning for a report whose ratio differs from the recorded one is logged on every price
+  request that reports the split, several times a day for about ten trading days.
+- The web hold banner chooses its wording from the closes stored now, so a hold raised because
+  no close was stored switches to the "prices moved" wording once both closes arrive. The
+  Telegram message is worded when the hold is raised and is not affected.
+- `AGENTS.md` says that when one split of a refresh cannot be written "the reported split
+  included" stays unrecorded; that holds only when the failing split is older than the
+  reported one.
+
 Documents
 - `README.md` does not describe Infinite Buying beyond one sentence, and its schedule table
   has no row for the 04:30 job. This branch updated only its bar-cache caveat and the evening
