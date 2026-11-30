@@ -129,7 +129,46 @@ export interface IbSettledDayRepo {
   settle(runId: number, days: { tradeDate: ISODate; how: IbSettledHow }[], fills: NewIbFill[]): Promise<number[]>
 }
 
+export type IbPendingStatus = 'pending' | 'confirmed' | 'rejected'
+export interface IbPendingRow {
+  id: number; runId: number; captureId: number; side: 'buy' | 'sell'; shares: number; price: bigint
+  /** Cents; null: worked out at confirm from the cycle's fee rate. */
+  fee: number | null
+  filledOn: ISODate
+  /** False: the screenshot had no date and the reading day was used. */
+  dateRead: boolean
+  /** Price of the booked, waiting or rejected entry, or of another row of the same screenshot, this may duplicate. */
+  dupPrice: bigint | null
+  /** Read from the screenshot; null when the view has none or showed 0. */
+  orderPrice: bigint | null
+  status: IbPendingStatus; createdAt: string
+}
+export type NewIbPending = Omit<IbPendingRow, 'id' | 'status' | 'createdAt'>
+export type IbPendingPatch = Pick<IbPendingRow, 'side' | 'shares' | 'price' | 'fee' | 'filledOn'>
+export interface IbPendingRepo {
+  /** Ascending filledOn, then id; every status when omitted. */
+  listForRun(runId: number, status?: IbPendingStatus): Promise<IbPendingRow[]>
+  /** Null for a row of another run. */
+  get(runId: number, id: number): Promise<IbPendingRow | null>
+  /** One transaction; the new ids in the order given, none (and nothing written) for an empty list. */
+  insertMany(rows: NewIbPending[]): Promise<number[]>
+  /** Only a row of this run that is still pending; false (nothing written) otherwise. */
+  update(runId: number, id: number, patch: IbPendingPatch): Promise<boolean>
+  /**
+   * One transaction: the row goes from pending to confirmed and the fill is stored. The fill id; null, with nothing written, when the row is not
+   * a pending row of this run. A fill that carries another run's id throws before anything is written.
+   */
+  confirm(runId: number, id: number, fill: NewIbFill): Promise<number | null>
+  /** Only a row of this run that is still pending. */
+  reject(runId: number, id: number): Promise<boolean>
+  countPending(runId: number): Promise<number>
+  hasPendingForCapture(captureId: number): Promise<boolean>
+  /** A row of the capture in any status. */
+  hasAnyForCapture(captureId: number): Promise<boolean>
+}
+
 export interface IbRepos {
   ibRunRepo: IbRunRepo; ibCycleRepo: IbCycleRepo; ibFillRepo: IbFillRepo; ibCorrectionRepo: IbCorrectionRepo
   ibHoldRepo: IbHoldRepo; ibRefPriceRepo: IbRefPriceRepo; ibDayLogRepo: IbDayLogRepo; ibSettledDayRepo: IbSettledDayRepo
+  ibPendingRepo: IbPendingRepo
 }

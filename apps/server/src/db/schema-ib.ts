@@ -100,6 +100,25 @@ export const ibDayLogs = mysqlTable('ib_day_logs', {
   runDateIdx: index('ib_day_logs_run_date_idx').on(t.runId, t.tradeDate),
 }))
 
+export const ibPendingFills = mysqlTable('ib_pending_fills', {
+  id: int('id').primaryKey().autoincrement(),
+  runId: int('run_id').notNull(),
+  captureId: int('capture_id').notNull(),
+  side: varchar('side', { length: 8 }).$type<'buy' | 'sell'>().notNull(),
+  shares: int('shares').notNull(),
+  price: bigint('price', { mode: 'bigint' }).notNull(),
+  fee: int('fee'),
+  filledOn: date('filled_on', { mode: 'string' }).notNull(),
+  dateRead: boolean('date_read').notNull(),
+  dupPrice: bigint('dup_price', { mode: 'bigint' }),
+  orderPrice: bigint('order_price', { mode: 'bigint' }),
+  status: mysqlEnum('status', ['pending', 'confirmed', 'rejected']).notNull().default('pending'),
+  createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
+}, (t) => ({
+  runStatusIdx: index('ib_pending_fills_run_status_idx').on(t.runId, t.status),
+  captureIdx: index('ib_pending_fills_capture_idx').on(t.captureId),
+}))
+
 export const ibSettledDays = mysqlTable('ib_settled_days', {
   runId: int('run_id').notNull(),
   tradeDate: date('trade_date', { mode: 'string' }).notNull(),

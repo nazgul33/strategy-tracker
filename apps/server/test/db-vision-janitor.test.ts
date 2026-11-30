@@ -186,4 +186,40 @@ describeIf('vision janitor (db)', () => {
     expect(await repos.captureImageRepo.getBytes(a.captureId)).toBeNull()
     expect(await repos.captureImageRepo.getBytes(b.captureId)).toBeNull()
   })
+
+  async function newIbCapture(): Promise<{ runId: number; captureId: number }> {
+    const stamp = Date.now() + '-' + Math.random().toString(36).slice(2)
+    const runId = await repos.ibRunRepo.create({ ticker: 'I' + stamp.slice(-8), name: 'janitor-ib-' + stamp, costPpm: 10, startDate: '2026-02-09',
+      splits: 40, poolCents: 2_000_000, volatilityPpm: 150_000, compounding: false, takeProfitPpm: 150_000, takeProfitType: 'normal',
+      acceptancePpm: 300_000, firstBigPpm: 100_000, midBigPpm: 150_000, ladderCoverPpm: 300_000, ladderMaxRows: 30 })
+    const ins = await repos.captureRepo.insert({ runId, chatId: 'c', imageHash: 'h' + stamp, status: 'parsed' })
+    return { runId, captureId: ins.id! }
+  }
+  const ibPending = async (runId: number, captureId: number) => (await repos.ibPendingRepo.insertMany([
+    { runId, captureId, side: 'buy', shares: 1, price: 100n, fee: null, filledOn: '2026-02-10', dateRead: true, dupPrice: null, orderPrice: null },
+  ]))[0]!
+
+  test('sweepOrphans keeps an unkept image while an IB pending row is waiting', async () => {
+    const { runId, captureId } = await newIbCapture()
+    await image(captureId)
+    await ibPending(runId, captureId)
+    const swept: number[] = await repos.captureImageRepo.sweepOrphans()
+    expect(swept).not.toContain(captureId)
+    expect(await repos.captureImageRepo.getBytes(captureId)).not.toBeNull()
+  })
+
+  test('sweepOrphans deletes an image whose IB rows are only confirmed or rejected', async () => {
+    const a = await newIbCapture()
+    await image(a.captureId)
+    const pid = await ibPending(a.runId, a.captureId)
+    await repos.ibPendingRepo.confirm(a.runId, pid, { runId: a.runId, side: 'buy', shares: 1, price: 100n, fee: 0, filledOn: '2026-02-10', source: 'capture', orderKind: null, orderPrice: null })
+    const b = await newIbCapture()
+    await image(b.captureId)
+    await repos.ibPendingRepo.reject(b.runId, await ibPending(b.runId, b.captureId))
+    const swept: number[] = await repos.captureImageRepo.sweepOrphans()
+    expect(swept).toContain(a.captureId)
+    expect(swept).toContain(b.captureId)
+    expect(await repos.captureImageRepo.getBytes(a.captureId)).toBeNull()
+    expect(await repos.captureImageRepo.getBytes(b.captureId)).toBeNull()
+  })
 })

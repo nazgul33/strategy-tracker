@@ -265,7 +265,7 @@ export const captureChoices = mysqlTable('capture_choices', {
   readOn: date('read_on', { mode: 'string' }).notNull(),
   createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
   askedAt: timestamp('asked_at', { mode: 'string' }),
-  answer: mysqlEnum('answer', ['mr', 'vr', 'cancel', 'pinned']),
+  answer: mysqlEnum('answer', ['mr', 'vr', 'ib', 'cancel', 'pinned']),
   answeredAt: timestamp('answered_at', { mode: 'string' }),
 })
 
