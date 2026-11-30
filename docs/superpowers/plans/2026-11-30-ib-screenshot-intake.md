@@ -19,7 +19,7 @@
 - Money is bigint myriadths (`@st/core/money`), amounts integer cents; never a float.
 - **Nothing from a screenshot is booked by itself.** Intake only writes rows of `ib_pending_fills` with status `pending`. A fill appears in `ib_fills` only through confirm or confirm all.
 - **Waiting IB rows hold nothing.** No job, no order computation and no cycle step reads `ib_pending_fills`. (A parked Telegram photo keeps holding Value Rebalancing cycle steps, whichever strategy it turns out to be for; that is unchanged.)
-- **Labels are computed, never stored**, from the sent orders of the row's day (the newest `morning` or `resend` row of `ib_day_logs` for that trade date, whatever cycle it was sent in) and what that day's stored close and high imply for each order (`ibAssumeDay`, prices in that day's share basis). They do not depend on whether the day is settled, assumed or flagged. Each order matches at most one row.
+- **Labels are computed, never stored**, from the sent orders of the row's day (the newest `morning` or `resend` row of `ib_day_logs` for that trade date, whatever cycle it was sent in) and what that day's stored close and high imply for each order (`ibAssumeDay`, prices in that day's share basis). They do not depend on whether the day is settled, assumed or flagged. Each order is answered at most once: an order that a booked fill of that day already answers is not available to a waiting row, and each remaining order matches at most one row. A row that would match an order already answered by a booked fill is labelled **already booked** (amended during the build: without it, rows that waited while the day was booked with "Filled as assumed" stayed "as expected" and "Confirm all" would have booked them on top).
 - **A confirm is a booked fill under the write rule** (`checkWrite` in `apps/server/src/domain/ib/entry.ts`): source `capture`, the order kind of the order the row matches (none when it matches no order), the row's order price. It can be refused with every code a typed fill can, `ib-settle-first` included.
 - **No mark is written for a confirm.** As for a typed fill, the confirmed fill settles its day while it is there, unless its order kind is `take-profit` (then it stands in for that day's take-profit order and the rest of the day stays assumed).
 - **After a confirm or a confirm all, changed orders are sent**, as after the two settles (`sendChangedOrders` in `apps/server/src/wire/ib-orders.ts`); the answers carry `resent`.
@@ -34,6 +34,7 @@ Part 3 was written before plan 2 was built. Plan 2 changed three rules with the 
 2. **A confirm can answer "settle the earlier days first"** (`ib-settle-first`): booked fills must stand on their own, so a screenshot sell that only an earlier day's assumed buy can carry is refused until that day is settled.
 3. **After a confirm, changed orders are sent to Telegram** (the design: the page shows a note and the resend button), as plan 2 does after every settle on the web.
 4. **Confirm all books by day, oldest first, and within a day the fills that answer a limit order first, then buys, then sells** (the design: "buys before sells, oldest first"). The take-profit fill is counted before the close fills of its day, and the average price depends on that order.
+6. **A sixth label, "already booked".** The design has five. A waiting row whose order already has a booked fill (the day was settled with "Filled as assumed" while the row waited, or another row of the same order was confirmed) is labelled so, is never booked by "Confirm all", and can still be confirmed by hand when the order really filled twice.
 5. **The Pending tab shows a day's screenshot fills in their own table under the day's orders**, each naming the order it matches, instead of one merged table. Same content; the merged layout needs every row placed in an order's line, which a fill that matches no order does not have.
 
 ## Plan decisions (not in the spec)
@@ -181,7 +182,7 @@ In `vr-capture-match.test.ts`: "without rules, same shares and price under diffe
 - Produces:
   ```ts
   // pending-labels.ts (pure)
-  export type IbPendingLabel = 'as-expected' | 'differs' | 'not-expected' | 'no-orders' | 'not-checked'
+  export type IbPendingLabel = 'as-expected' | 'differs' | 'already-booked' | 'not-expected' | 'no-orders' | 'not-checked'
   /** What a day expected: null rows when no orders were sent that day or they cannot be read; `checked` false when orders were sent and no close is stored. */
   export interface IbDayExpected { date: ISODate; rows: IbAssumedRow[] | null; checked: boolean; close: bigint | null; high: bigint | null }
   export interface IbLabelled { label: IbPendingLabel; /** The order the row matches: for as-expected and differs. */ row: IbAssumedRow | null }
@@ -293,6 +294,7 @@ In `vr-capture-match.test.ts`: "without rules, same shares and price under diffe
   | `ib-capture-labels` | `Of those: {list}.` |
   | `ib-capture-label-as-expected` | `{n} as expected` |
   | `ib-capture-label-differs` | `{n} that differ from the order` |
+  | `ib-capture-label-already-booked` | `{n} for an order already booked` |
   | `ib-capture-label-not-expected` | `{n} not expected` |
   | `ib-capture-label-no-orders` | `{n} on a day with no orders` |
   | `ib-capture-label-not-checked` | `{n} not checked yet` |
@@ -483,7 +485,7 @@ In `vr-capture-match.test.ts`: "without rules, same shares and price under diffe
   export type CaptureStrategyDto = 'mr' | 'vr' | 'ib'
   // CaptureEventDto gains { type: 'ib-outcome'; runId: number; ticker: string; outcome: IbCaptureOutcomeDto }
   // api.ib.pending.types.ts
-  export type IbPendingLabel = 'as-expected' | 'differs' | 'not-expected' | 'no-orders' | 'not-checked'
+  export type IbPendingLabel = 'as-expected' | 'differs' | 'already-booked' | 'not-expected' | 'no-orders' | 'not-checked'
   export interface IbPendingDto { id: number; captureId: number; side: IbSide; shares: number; price: string; fee: number | null; filledOn: string; dateRead: boolean; dateAfterToday: boolean
     dupPrice: string | null; orderPrice: string | null; hasImage: boolean; createdAt: string; label: IbPendingLabel
     order: { side: IbSide; type: IbOrderType; kind: IbOrderKind; price: string | null; shares: number; outcome: IbAssumedOutcome; fillPrice: string | null } | null }
@@ -509,7 +511,7 @@ In `vr-capture-match.test.ts`: "without rules, same shares and price under diffe
   | `upload.ibNothingWaiting` | `{ticker} → IB run #{id}: nothing new to confirm.` |
   | `upload.ibDuplicate` | `{ticker} → IB run #{id}: this screenshot was already taken in for this run — nothing was added.` |
 
-  The labels line uses `ib.pendingLabelCount.<label>` items with a count above 0: `{n} as expected`, `{n} that differ from the order`, `{n} not expected`, `{n} on a day with no orders`, `{n} not checked yet`. The strategy's name in the "no run" and "several runs" lines is `navIb` for `ib` (a table over the three strategies; nothing falls through to VR). "Go to pending" is offered after an upload that left rows waiting for this target (a pinned IB run, or strategy `ib`).
+  The labels line uses `ib.pendingLabelCount.<label>` items with a count above 0: `{n} as expected`, `{n} that differ from the order`, `{n} for an order already booked`, `{n} not expected`, `{n} on a day with no orders`, `{n} not checked yet`. The strategy's name in the "no run" and "several runs" lines is `navIb` for `ib` (a table over the three strategies; nothing falls through to VR). "Go to pending" is offered after an upload that left rows waiting for this target (a pinned IB run, or strategy `ib`).
 - **Upload buttons:** on the IB run page (pinned to the run; after an upload that left rows waiting the page opens its Pending tab and re-reads) and on `#/ib/pending` (strategy `ib`), as the VR run page and `pages/VrPending.tsx` do it.
 - **Counts:** the Pending tab's label is `ib.tabPendingCount` with `pendingCount + waitingCount` when that is above 0. The banner is unchanged for assumed days; a second line shows while `waitingCount > 0`: `ib.waiting.banner`: `{n} screenshot fills are waiting to be confirmed.` (`ib.waiting.bannerOne`: `1 screenshot fill is waiting to be confirmed.`), with the same button to the Pending tab. `#/ib/pending` lists every run with open assumed days or waiting rows, each with its lines (`ib.pendingRunLine…` as today, and `ib.waitingRunLine`: `{n} screenshot fills waiting`, `ib.waitingRunLineOne`: `1 screenshot fill waiting`); the runs list badges the same. The dashboard's IB waiting figure is the server's (now the sum) and links to `#/ib/pending`.
 
@@ -548,10 +550,12 @@ In `vr-capture-match.test.ts`: "without rules, same shares and price under diffe
   | `ib.pendingRows.editTitle` | `Screenshot fill` |
   | `ib.pendingLabel.as-expected` | `as expected` |
   | `ib.pendingLabel.differs` | `differs` |
+  | `ib.pendingLabel.already-booked` | `already booked` |
   | `ib.pendingLabel.not-expected` | `not expected` |
   | `ib.pendingLabel.no-orders` | `no orders that day` |
   | `ib.pendingLabel.not-checked` | `not checked yet` |
   | `ib.pendingLabelHint.differs` | `An order of that day matches, but its shares differ or it was not assumed filled.` |
+  | `ib.pendingLabelHint.already-booked` | `A fill is already booked for the order this matches. Reject it, or confirm it only if the order really filled twice.` |
   | `ib.pendingLabelHint.not-expected` | `No order of that day matches. On a shared account this is most likely another strategy's fill.` |
   | `ib.pendingLabelHint.no-orders` | `No orders were sent for that day, or they cannot be read.` |
   | `ib.pendingLabelHint.not-checked` | `That day's close is not stored yet.` |
@@ -566,7 +570,7 @@ In `vr-capture-match.test.ts`: "without rules, same shares and price under diffe
   The notes, the column heads, "Confirm", "Reject" and the automatic-fee texts reuse the keys `VrPendingPanel` uses.
 
 - [ ] **Step 1: Write the failing tests.**
-  - `IbPendingRows.test.tsx`: "rows are grouped by day, under an assumed day's orders and in a section of their own otherwise"; each of the five labels worded, with its hint; "the order a row matches and what was assumed for it"; "a row with no date read, a row dated after today (Confirm disabled, the hint), a possible duplicate with the other price"; "an assumed day with waiting rows says that a confirm replaces its assumption and lists the assumed fills no row matches" (Review Focus 4); "no waiting rows: nothing is rendered".
+  - `IbPendingRows.test.tsx`: "rows are grouped by day, under an assumed day's orders and in a section of their own otherwise"; each of the six labels worded, with its hint; "the order a row matches and what was assumed for it"; "a row with no date read, a row dated after today (Confirm disabled, the hint), a possible duplicate with the other price"; "an assumed day with waiting rows says that a confirm replaces its assumption and lists the assumed fills no row matches" (Review Focus 4); "no waiting rows: nothing is rendered".
   - `IbPendingRowsActions.test.tsx`: "Confirm posts to the row's route, re-reads the page and says when the orders were sent"; "a refusal (422 ib-settle-first) is worded under the row and the row stays"; "a 409 re-reads the list"; "Reject posts and re-reads"; "two clicks send one request".
   - `IbPendingRowDialog.test.tsx`: prefilled fields; a client check failure; the body sent (a fee only when given); a refusal worded; a 409 closes and re-reads.
   - `IbPendingConfirmAll.test.tsx`: the summary's five parts in en and ko; "a not-expected row is still listed after confirm all" (Review Focus 4); a failure in doubt shows the "may have been booked" line and re-reads.
@@ -592,7 +596,7 @@ In `vr-capture-match.test.ts`: "without rules, same shares and price under diffe
   2. the same screenshot again: `duplicate`;
   3. "Confirm all as expected": two fills booked with source `capture`, the matched orders' kinds and order prices; the day is settled by them with no mark; the books equal what they were on the assumption; `skippedLabel` 3; the three other rows still wait;
   4. the "differs" row confirmed by hand: booked; the "not expected" and the "no orders" rows rejected; the screenshot is deleted with the last decision;
-  5. a screenshot of a day booked with "Filled as assumed": every fill dropped, nothing waits;
+  5. a screenshot of a day booked with "Filled as assumed": every fill dropped, nothing waits; and the other order of events: rows wait for a day, the day is then booked with "Filled as assumed": the rows turn "already booked", "Confirm all" books none of them, and they are rejected;
   6. a Telegram photo answered with the IB button: the question has four buttons, the photo is taken in for the IB run, the reply is the IB line; a photo pinned to the run by its caption likewise;
   7. a screenshot scoped to `ib` while a Value Rebalancing run holds the same ticker: only the IB run gets rows;
   8. a sell from a screenshot that only an earlier assumed buy can carry: confirm answers 422 `ib-settle-first`, the row still waits; after the earlier day is settled the confirm is taken;
