@@ -24,7 +24,7 @@ async function setup(o: { lang?: 'en' | 'ko'; split?: boolean } = {}) {
   if (o.split !== false) await f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: IB_TODAY, numerator: 2, denominator: 1 }, [], null)
   const sent: [string, string][] = []
   const actions = makeIbActions({
-    repos: f.repos, lang: o.lang ?? 'en', today: () => IB_TODAY, now: () => new Date(`${IB_TODAY}T09:15:00Z`),
+    repos: f.repos, allowedChatIds: ['c1'], lang: o.lang ?? 'en', today: () => IB_TODAY, now: () => new Date(`${IB_TODAY}T09:15:00Z`),
     send: async (chatId, text) => { sent.push([chatId, text]) },
   })
   return { f, runId, sent, press: (data: string, chatId = 'c1') => actions.onIbAction(chatId, data) }
@@ -143,7 +143,7 @@ describe('onIbAction: the "Split as assumed" button', () => {
     await f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: IB_TODAY, numerator: 2, denominator: 1 }, [], null)
     const tried: string[] = []
     const actions = makeIbActions({
-      repos: f.repos, lang: 'en', today: () => IB_TODAY, now: () => new Date(`${IB_TODAY}T09:15:00Z`),
+      repos: f.repos, allowedChatIds: ['c1'], lang: 'en', today: () => IB_TODAY, now: () => new Date(`${IB_TODAY}T09:15:00Z`),
       send: async (_chatId, text) => { tried.push(text); throw new Error('telegram down') },
     })
     await expect(actions.onIbAction('c1', `ib:s:${runId}:${IB_TODAY}`)).rejects.toThrow('telegram down')

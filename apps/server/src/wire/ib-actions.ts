@@ -11,10 +11,12 @@ import { resendIfChanged } from '../domain/ib/resend'
 import { settleAsAssumed, type IbSettleResult } from '../domain/ib/settle'
 import type { IbPlanView } from '../domain/ib/view'
 import { parseId } from '../http/params'
-import { broadcastNotice, type BroadcastDeps } from './broadcast'
+import { broadcastNotice, type BroadcastDeps, type NoticeResult } from './broadcast'
 
 export interface IbActionDeps {
   repos: IbLoadRepos & Pick<BroadcastDeps<number>, 'notificationRepo'>
+  /** Where orders messages go. A press only ever comes from one of them. */
+  allowedChatIds: string[]
   /** `extra` is the inline keyboard of an orders message. */
   send: (chatId: string, text: string, extra?: Record<string, unknown>) => Promise<void>
   lang: Lang
@@ -43,6 +45,18 @@ export function ibOrderButtons(
       through === null ? null : { through, label: t('ib-btn-filled-assumed', lang) },
     ),
   }
+}
+
+/**
+ * Sends an orders message that replaces the morning's, as the morning's went out: as a notice of the run, recorded once per allowed chat
+ * (once for the web when none is allowed) and then sent to each chat, with the plan's buttons under the last chunk.
+ * Never rejects: a row or a message that fails is logged and does not stop the rest (`broadcastNotice`).
+ */
+export function sendIbOrders(
+  deps: BroadcastDeps<number>, runId: number, chunks: string[], plan: Pick<IbPlanView, 'assumedSplits' | 'assumedDays'>, lang: Lang,
+): Promise<NoticeResult> {
+  const text = { record: chunks.join('\n'), send: chunks, extra: ibOrderButtons(runId, plan, lang) }
+  return broadcastNotice(deps, runId, text, { kind: 'ib-orders' })
 }
 
 /** What a settle did, as the reply says it: the days booked, or that nothing is left, then the flagged days it left. */
@@ -99,16 +113,15 @@ export function makeIbActions(deps: IbActionDeps): { onIbAction(chatId: string, 
   }
 
   /**
-   * After a settle: when the order day's orders are final and are not the ones last sent, they are logged and sent to the chat with their
-   * buttons, recorded as the run's notice like every orders message. Never throws: the settle is done and its reply is out, so a failure
-   * here is logged and nothing more is said; the run page shows that the orders changed.
+   * After a settle: when the order day's orders are final and are not the ones last sent, they are logged and sent as the resend route
+   * sends them, to every allowed chat: they replace the morning's wherever those went. Never throws: the settle is done and its reply is
+   * out, so a failure here is logged and nothing more is said; the owner has the run page.
    */
-  async function sendChangedOrders(chatId: string, run: IbRunRow, now: NyNow): Promise<void> {
+  async function sendChangedOrders(run: IbRunRow, now: NyNow): Promise<void> {
     try {
       const fresh = await resendIfChanged(run, lang, { repos, now })
       if (!fresh) return
-      const text = { record: fresh.chunks.join('\n'), send: fresh.chunks, extra: ibOrderButtons(run.id, fresh.plan, lang) }
-      await broadcastNotice({ allowedChatIds: [chatId], send: deps.send, notificationRepo: repos.notificationRepo }, run.id, text, { kind: 'ib-orders' })
+      await sendIbOrders({ allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: repos.notificationRepo }, run.id, fresh.chunks, fresh.plan, lang)
     } catch (e) {
       console.error('ib orders after a settle failed:', { runId: run.id }, String(e))
     }
@@ -119,7 +132,7 @@ export function makeIbActions(deps: IbActionDeps): { onIbAction(chatId: string, 
     const now = nyNowOf(deps)
     const { text, settled } = await settleFills(runId, through, now)
     await deps.send(chatId, text)
-    if (settled) await sendChangedOrders(chatId, settled, now)
+    if (settled) await sendChangedOrders(settled, now)
   }
 
   // The reply is sent outside the booking's error handling: a reply that cannot be sent is thrown to the bot, not followed by a second line.

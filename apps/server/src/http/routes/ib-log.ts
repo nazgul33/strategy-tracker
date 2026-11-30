@@ -9,8 +9,7 @@ import { nyNowOf, orderDay } from '../../domain/ib/order-day'
 import type { IbRunRow } from '../../domain/ib/repo-types'
 import { logIbPlan } from '../../domain/ib/resend'
 import { cycleViews } from '../../domain/ib/view'
-import { broadcastNotice } from '../../wire/broadcast'
-import { ibOrderButtons } from '../../wire/ib-actions'
+import { sendIbOrders } from '../../wire/ib-actions'
 
 const NOT_FOUND = { error: 'not found' }
 const LOG_PAGE_DEFAULT = 10
@@ -55,9 +54,8 @@ export function ibLogRouter(deps: HttpDeps): Hono {
     if (logged === 'blocked') return c.json({ error: 'ib-nothing-to-send' }, 409)
     let sent = false
     if (body?.send !== false) {
-      const text = { record: logged.chunks.join('\n'), send: logged.chunks, extra: ibOrderButtons(run.id, logged, lang) }
       const notify = { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: deps.repos.notificationRepo }
-      sent = (await broadcastNotice(notify, run.id, text, { kind: 'ib-orders' })).recorded > 0
+      sent = (await sendIbOrders(notify, run.id, logged.chunks, logged, lang)).recorded > 0
     }
     return c.json({ logId: logged.logId, sent })
   }))

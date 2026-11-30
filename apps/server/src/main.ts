@@ -53,7 +53,7 @@ async function main(): Promise<void> {
     allowedChatIds: env.telegram?.allowedChatIds ?? [],
     send,
   })
-  const ibActions = makeIbActions({ repos, send, lang: digestLang, today: todayEt })
+  const ibActions = makeIbActions({ repos, allowedChatIds: env.telegram?.allowedChatIds ?? [], send, lang: digestLang, today: todayEt })
 
   const tg = env.telegram
   if (tg) {

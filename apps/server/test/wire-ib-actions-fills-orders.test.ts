@@ -17,8 +17,8 @@ const fillsButton = (runId: number, through: string) => [{ text: 'Filled as assu
  * 04:30 job skipped the day. The provider also reports a 2-for-1 split for Tuesday; Monday's close is stored on the new basis ($17.25,
  * traded at $34.50 with a high of $35.00).
  */
-async function soldOutOnMonday(at: string, o: { ref?: boolean } = {}) {
-  const s = await fillsSetup({ at })
+async function soldOutOnMonday(at: string, o: { ref?: boolean; chats?: string[] } = {}) {
+  const s = await fillsSetup({ at, chats: o.chats })
   await s.fill('buy', 10, 300_000n, A_START)
   await s.sent(A_DAY, [order('sell', 'loc', 'quarter', 310_000n, 3), order('sell', 'limit', 'take-profit', 340_000n, 7)])
   await s.close(A_DAY, 172_500n, 175_000n)
@@ -26,6 +26,22 @@ async function soldOutOnMonday(at: string, o: { ref?: boolean } = {}) {
   if (o.ref !== false) await s.ref(A_NEXT, 172_000n)
   await s.f.repos.ibDayLogRepo.insert({ runId: s.runId, tradeDate: A_NEXT, kind: 'skipped', stateJson: '{"cycleSeq":1}', ordersJson: '[]', explainJson: '[]', engineVersion: 3 })
   return s
+}
+
+/**
+ * Tuesday 2026-12-08, with Tuesday's orders final and never sent. Twenty days are assumed, each with a buy of 1 the close filled and a
+ * take-profit the high did not reach: the orders message does not fit in one.
+ */
+async function twentyDays(chats: string[]) {
+  const days: string[] = []
+  for (let d = IB_PREV; days.length < 20; d = prevTradingDay(d)) days.unshift(d)
+  const s = await fillsSetup({ at: TUE_AM, chats, create: (f) => addIbRun(f, 'TQQQ', 'Tq', days[0]!) })
+  for (const day of days) {
+    await s.sent(day, [order('buy', 'loc', 'main', 110_000n, 1), order('sell', 'limit', 'take-profit', 200_000n, 1)])
+    await s.close(day, 105_000n, 106_000n)
+  }
+  await s.ref(IB_TODAY, 105_000n)
+  return { s, days }
 }
 
 /** The order day's plan logged as sent, as the 04:30 job and the resend route do. */
@@ -36,7 +52,7 @@ async function sendPlan(s: FillsSetup): Promise<void> {
 
 describe('onIbAction: the orders after "Filled as assumed"', () => {
   test('after a settle that ends a cycle, the new cycle\'s orders are sent with their buttons and logged as a resend row', async () => {
-    const s = await soldOutOnMonday(TUE_AM)
+    const s = await soldOutOnMonday(TUE_AM, { chats: ['c9'] })
     expect(s.f.ib.cycles).toHaveLength(1)
     expect(await logged(() => s.press(A_DAY, 'c9'))).toEqual([])
     expect(s.f.ib.cycles).toHaveLength(2)
@@ -108,15 +124,7 @@ describe('onIbAction: the orders after "Filled as assumed"', () => {
   })
 
   test('the fresh orders carry their buttons on the last message', async () => {
-    // Twenty days, each with a buy of 1 the close filled and a take-profit the high did not reach: the message does not fit in one.
-    const days: string[] = []
-    for (let d = IB_PREV; days.length < 20; d = prevTradingDay(d)) days.unshift(d)
-    const s = await fillsSetup({ at: TUE_AM, create: (f) => addIbRun(f, 'TQQQ', 'Tq', days[0]!) })
-    for (const day of days) {
-      await s.sent(day, [order('buy', 'loc', 'main', 110_000n, 1), order('sell', 'limit', 'take-profit', 200_000n, 1)])
-      await s.close(day, 105_000n, 106_000n)
-    }
-    await s.ref(IB_TODAY, 105_000n)
+    const { s, days } = await twentyDays(['c9'])
     // The button of the oldest message: nineteen days stay assumed, and Tuesday's orders were never sent.
     await s.press(days[0]!, 'c9')
     expect(s.marks()).toEqual([[days[0], 'assumed']])
@@ -157,5 +165,46 @@ describe('onIbAction: the orders after "Filled as assumed"', () => {
     expect(s.logRows().at(-1)).toEqual(['resend', WED])
     expect(s.f.notifications).toHaveLength(1)
     expect(s.f.notifications[0]).toMatchObject({ runId: s.runId, chatId: 'c1', text: tried[1] })
+  })
+})
+
+describe('onIbAction: the orders after "Filled as assumed", with two allowed chats', () => {
+  test('the reply goes to the chat that pressed; the orders go to both chats, each with the buttons on its last message', async () => {
+    const { s, days } = await twentyDays(['c1', 'c2'])
+    expect(await logged(() => s.press(days[0]!, 'c2'))).toEqual([])
+    expect(s.messages).toHaveLength(5)
+    expect(s.messages[0]).toEqual({ chatId: 'c2', text: `Tq  TQQQ — Booked as assumed: ${days[0]} (1 fill).` })
+    const keyboard = { reply_markup: { inline_keyboard: [fillsButton(s.runId, IB_PREV)] } }
+    expect(s.messages.slice(1).map((m) => [m.chatId, m.extra])).toEqual([['c1', undefined], ['c1', keyboard], ['c2', undefined], ['c2', keyboard]])
+    const told = (chatId: string) => s.messages.slice(1).filter((m) => m.chatId === chatId).map((m) => m.text)
+    expect(told('c1')[0]!.startsWith(`Tq  TQQQ — Infinite Buying orders for ${IB_TODAY} (cycle 1)`)).toBe(true)
+    expect(told('c2')).toEqual(told('c1'))
+    // Logged once, and recorded as the resend route records its orders: one notice row per allowed chat.
+    expect(s.logRows().filter(([kind]) => kind === 'resend')).toEqual([['resend', IB_TODAY]])
+    expect(s.f.notifications.map((n) => [n.runId, n.chatId, n.text])).toEqual([[s.runId, 'c1', told('c1').join('\n')], [s.runId, 'c2', told('c1').join('\n')]])
+  })
+
+  test('orders that cannot be sent to one chat still go to the other', async () => {
+    const s = await fillsSetup({ chats: ['c1', 'c2'] })
+    await threeDays(s)
+    await s.ref(WED, 320_000n)
+    const delivered: [string, string][] = []
+    const actions = makeIbActions({
+      ...s.deps,
+      send: async (chatId, text) => {
+        if (chatId === 'c1') throw new Error('telegram down')
+        delivered.push([chatId, text])
+      },
+    })
+    expect(await logged(() => actions.onIbAction('c2', `ib:f:${s.runId}:${A_NEXT}`))).toEqual([
+      ['notice failed:', 'ib-orders', { runId: s.runId, chatId: 'c1' }, 'Error: telegram down'],
+    ])
+    expect(delivered).toHaveLength(2)
+    expect(delivered[0]).toEqual(['c2', BOOKED_THREE])
+    expect(delivered[1]![0]).toBe('c2')
+    expect(delivered[1]![1].startsWith(`Tq  TQQQ — Infinite Buying orders for ${WED} (cycle 1)`)).toBe(true)
+    // Both rows are written before anything is sent, so the chat that got nothing still has the notice in the feed.
+    expect(s.f.notifications.map((n) => n.chatId)).toEqual(['c1', 'c2'])
+    expect(s.logRows().at(-1)).toEqual(['resend', WED])
   })
 })
