@@ -65,6 +65,17 @@ function checkSplitChange(runs: readonly IbParts[], change: (splits: PriceSplitR
   }
 }
 
+/** Runs a check; `ib-settle-first` is answered, not thrown, for the caller to throw after its other checks. Any other error is thrown. */
+function refusedUntilSettled(check: () => void): DomainError | null {
+  try {
+    check()
+    return null
+  } catch (e) {
+    if (e instanceof DomainError && e.kind === 'ib-settle-first') return e
+    throw e
+  }
+}
+
 /**
  * Records the owner's split for the run's ticker and answers it for this run with a split correction: that correction's id, `applied` true.
  * A split, manual or no-split correction the run already has on that day stays its answer: no correction is added, that one's id comes back
@@ -86,9 +97,11 @@ export function enterIbSplit(run: IbRunRow, body: unknown, deps: IbSplitDeps): P
     const recorded: IbParts = { ...parts, priceSplits: withSplit(parts.priceSplits) }
     const answeredBy = splitStates(recorded, parts.corrections).find((s) => s.effectiveOn === effectiveOn)?.correctionId ?? null
     const then: IbParts = answeredBy === null ? { ...recorded, corrections: [...parts.corrections, wouldBeCorrection(entry)] } : recorded
-    checkWrite(parts, then, latest, effectiveOn, target)
+    // A refusal the owner settles away (`ib-settle-first`) waits until the other runs have been checked: theirs is the one that stays.
+    const settleFirst = refusedUntilSettled(() => checkWrite(parts, then, latest, effectiveOn, target))
     // Every other live run on the ticker will assume the split, or read it through the answer it already has for that day.
     checkSplitChange(await liveParts(await siblingsOf(current, deps.repos), deps.repos, target), withSplit, target, 'ib-split-breaks-run')
+    if (settleFirst !== null) throw settleFirst
     // False when another writer recorded a split for that day after the parts were read.
     if (!(await deps.repos.priceSplitRepo.recordOwner(split))) throw new DomainError('ib-split-recorded')
     const id = answeredBy ?? (await insertAnswer(entry, split, deps.repos))
@@ -113,12 +126,14 @@ export function removeIbOwnerSplit(run: IbRunRow, effectiveOn: string, deps: IbS
     const without = (splits: PriceSplitRow[]): PriceSplitRow[] => splits.filter((s) => s.effectiveOn !== split.effectiveOn)
     // The removing run is checked as a write of the split's day, like the entering one: `ib-settle-first` where only its assumed days
     // are in the way, and any other refusal of its books as the removal's own code. The other runs are checked on their booked entries.
+    let settleFirst: DomainError | null = null
     try {
-      checkWrite(parts, { ...parts, priceSplits: without(parts.priceSplits) }, parts.cycles.at(-1)!, split.effectiveOn, target)
+      settleFirst = refusedUntilSettled(() => checkWrite(parts, { ...parts, priceSplits: without(parts.priceSplits) }, parts.cycles.at(-1)!, split.effectiveOn, target))
     } catch (e) {
-      throw e instanceof DomainError && e.kind !== 'ib-settle-first' ? new DomainError('ib-split-in-use') : e
+      throw e instanceof DomainError ? new DomainError('ib-split-in-use') : e
     }
     checkSplitChange(await liveParts(others, repos, target), without, target, 'ib-split-in-use')
+    if (settleFirst !== null) throw settleFirst
     if (!(await repos.priceSplitRepo.removeOwner(current.ticker, split.effectiveOn))) throw new DomainError('ib-split-not-removable')
     await endWrite(current, deps, target)
   })
