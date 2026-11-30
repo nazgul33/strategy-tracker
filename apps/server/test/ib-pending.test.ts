@@ -89,9 +89,9 @@ describe('editIbPending', () => {
   test('changes side, shares, price, fee and date and keeps dateRead, dupPrice and orderPrice', async () => {
     const t = await setup()
     const id = await t.pending({ dupPrice: 310_300n, dateRead: false, orderPrice: 314_000n, fee: 32 })
-    await editIbPending(t.run, id, GOOD, t.deps)
+    await editIbPending(t.run, id, { ...GOOD, filledOn: A_NEXT }, t.deps)
     expect(await t.stored(id)).toMatchObject({
-      side: 'sell', shares: 4, price: 362_000n, fee: 50, filledOn: A_DAY, dupPrice: 310_300n, dateRead: false, orderPrice: 314_000n, status: 'pending', captureId: 7,
+      side: 'sell', shares: 4, price: 362_000n, fee: 50, filledOn: A_NEXT, dupPrice: 310_300n, dateRead: false, orderPrice: 314_000n, status: 'pending', captureId: 7,
     })
   })
 
@@ -159,6 +159,17 @@ describe('a row that is not waiting', () => {
     }
     expect(await t.status(rejected)).toBe('rejected')
     expect(await t.status(confirmed)).toBe('confirmed')
+  })
+
+  test('a write that finds the row decided meanwhile answers ib-not-pending', async () => {
+    const t = await setup()
+    const id = await t.pending()
+    t.f.repos.ibPendingRepo.update = async () => false
+    expect(await code(editIbPending(t.run, id, GOOD, t.deps))).toBe('ib-not-pending')
+    t.f.repos.ibPendingRepo.reject = async () => false
+    expect(await code(rejectIbPending(t.run, id, t.deps))).toBe('ib-not-pending')
+    expect(await t.status(id)).toBe('pending')
+    expect(t.f.captureImages).toHaveLength(1)
   })
 
   test('an unknown id and another run\'s id are not found, even for a bad body', async () => {

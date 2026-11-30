@@ -1,0 +1,47 @@
+import { DomainError } from '@st/core'
+import { sliceOf } from '../src/domain/ib/slice'
+import { A_DAY, A_NEXT, DAY_ORDERS, assumedOf, assumedSetup, latestCycle } from './ib-assumed-fixture'
+
+/** Wednesday 2026-12-09, 10:00 New York: the order day, so 12-07 and 12-08 can be assumed days and a fill can be dated 12-09. */
+export const WED = '2026-12-09'
+export const NOW = { today: WED, time: '10:00' }
+
+export const codeOf = async (p: Promise<unknown>) => {
+  try { await p } catch (e) { return e instanceof DomainError ? e.kind : e }
+  return 'resolved'
+}
+
+/** The assumed-fills run behind domain deps with the clock on `WED`. */
+export async function confirmSetup() {
+  const s = await assumedSetup()
+  const run = (await s.f.repos.ibRunRepo.get(s.runId))!
+  const deps = { repos: s.f.repos, now: NOW }
+  /** The assumed days of the latest cycle with their flags, as a reader on the order day sees them. */
+  const days = async () => assumedOf(await s.partsAt(WED)).days.map((d) => [d.date, d.flag])
+  /** The shares the books show: booked fills plus the assumed ones that count. */
+  const shares = async () => {
+    const p = await s.partsAt(WED)
+    return sliceOf(p, latestCycle(p)).fills.reduce((n, f) => n + (f.side === 'buy' ? f.shares : -f.shares), 0)
+  }
+  /** Everything a refused confirm must leave as it was. */
+  const snapshot = async () => structuredClone({
+    fills: s.f.ib.fills, cycles: s.f.ib.cycles, settled: s.f.ib.settled,
+    rows: await s.f.repos.ibPendingRepo.listForRun(s.runId), images: s.f.captureImages.map((i) => i.captureId),
+  })
+  return { ...s, run, deps, days, shares, snapshot }
+}
+export type ConfirmSetup = Awaited<ReturnType<typeof confirmSetup>>
+
+/**
+ * 100 shares booked ($6,850 of cash left). 12-07 is assumed: its close of $31.02 fills the main buy of 12 (a fee of 26c).
+ * 12-08 is assumed with nothing filled: its close of $32.00 reaches none of the orders sent.
+ */
+export async function threeDays(): Promise<ConfirmSetup> {
+  const t = await confirmSetup()
+  await t.fill('buy', 100, 315_000n, '2026-12-01')
+  await t.sent(A_DAY, DAY_ORDERS)
+  await t.close(A_DAY, 310_200n)
+  await t.sent(A_NEXT, DAY_ORDERS)
+  await t.close(A_NEXT, 320_000n)
+  return t
+}

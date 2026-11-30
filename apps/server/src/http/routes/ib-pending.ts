@@ -1,21 +1,26 @@
 import { Hono } from 'hono'
 import { jsonBig, type HttpDeps } from '../app'
-import { editIbPending, listIbPending, rejectIbPending } from '../../domain/ib/pending'
+import { confirmIbPending, editIbPending, listIbPending, rejectIbPending } from '../../domain/ib/pending'
 import { ibRouteHelpers } from './ib-entries'
 
-/** The waiting rows of a screenshot: list, edit, reject. */
+/** The waiting rows of a screenshot: list, edit, confirm, reject. */
 export function ibPendingRouter(deps: HttpDeps): Hono {
   const r = new Hono()
-  const { readDeps, readBody, route } = ibRouteHelpers(deps)
-  const pendingDeps = readDeps
+  const { readDeps, readBody, route, resendAfter } = ibRouteHelpers(deps)
 
-  r.get('/runs/:id/pending', route(async (c, run) => c.json(jsonBig(await listIbPending(run, pendingDeps())))))
+  r.get('/runs/:id/pending', route(async (c, run) => c.json(jsonBig(await listIbPending(run, readDeps())))))
   r.put('/runs/:id/pending/:pid', route(async (c, run, pid) => {
-    await editIbPending(run, pid, await readBody(c), pendingDeps())
+    await editIbPending(run, pid, await readBody(c), readDeps())
     return c.body(null, 204)
   }, 'pid'))
+  // The confirm is committed before the orders are sent again; the resend never rejects, and `resent` says whether the orders went out.
+  r.post('/runs/:id/pending/:pid/confirm', route(async (c, run, pid) => {
+    const rd = readDeps()
+    const fillId = await confirmIbPending(run, pid, rd)
+    return c.json({ fillId, resent: await resendAfter(run, rd.now) }, 201)
+  }, 'pid'))
   r.post('/runs/:id/pending/:pid/reject', route(async (c, run, pid) => {
-    await rejectIbPending(run, pid, pendingDeps())
+    await rejectIbPending(run, pid, readDeps())
     return c.body(null, 204)
   }, 'pid'))
   return r

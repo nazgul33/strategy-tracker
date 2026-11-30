@@ -6,7 +6,7 @@ import { isInt32 } from '../vr/runs'
 import { beginWrite, canReopen, checkWrite, endWrite, IbNotFoundError, isIsoDate, landing, usd, WOULD_BE_FILL_ID } from './entry'
 import { cycleOfFill } from './entry-views'
 import type { IbLoadRepos, IbParts } from './load'
-import type { IbFillPatch, IbFillRow, IbRunRow } from './repo-types'
+import type { IbFillPatch, IbFillRow, IbRunRow, NewIbFill } from './repo-types'
 import type { IbReadDeps } from './runs'
 
 export { IbNotFoundError }
@@ -51,7 +51,8 @@ export function withFee(p: ParsedFill, costPpm: number): IbFillPatch {
 const withFills = (parts: IbParts, fills: IbFillRow[]): IbParts => ({ ...parts, fills })
 
 /** A fill that is not stored yet, as its row will be: after every stored fill of its day and before every assumed one. */
-const wouldBeRow = (runId: number, p: IbFillPatch): IbFillRow => ({ id: WOULD_BE_FILL_ID, runId, ...p, source: 'manual', orderPrice: null, createdAt: '' })
+const wouldBeRow = (runId: number, p: IbFillPatch, origin: Pick<FillOrigin, 'source' | 'orderPrice'>): IbFillRow =>
+  ({ id: WOULD_BE_FILL_ID, runId, ...p, source: origin.source, orderPrice: origin.orderPrice, createdAt: '' })
 
 /** Plan call 11. Removes the latest cycle row when it has no fills and no corrections and an earlier cycle exists; false when it cannot. */
 export async function reopenEarlier(parts: IbParts, repos: Pick<IbLoadRepos, 'ibCycleRepo'>): Promise<boolean> {
@@ -64,18 +65,35 @@ async function removeLatest(parts: IbParts, deps: IbReadDeps): Promise<void> {
   if (!(await reopenEarlier(parts, deps.repos))) throw new DomainError('ib-cycle-closed')
 }
 
+export interface FillOrigin {
+  source: 'manual' | 'capture'
+  orderPrice: bigint | null
+  /** Stores the fill in place of a plain insert. Null: nothing was stored. */
+  store?: (fill: NewIbFill) => Promise<number | null>
+}
+
+/**
+ * A fill booked under the write rule: every check of a typed fill, then the store. The caller holds the run lock (it is not re-entrant).
+ * Null when `origin.store` stored nothing; nothing else is written then. When the fill belongs in the previous cycle the empty latest cycle
+ * is removed before the store, so a caller with a `store` that can answer null must have established, under the same lock hold, that it
+ * will store (a waiting row was read as waiting): otherwise a cycle row could be removed for a fill that was never stored.
+ */
+export async function bookIbFillLocked(run: IbRunRow, body: unknown, origin: FillOrigin, deps: IbReadDeps): Promise<number | null> {
+  const { run: current, parts, target } = await beginWrite(run, deps)
+  const parsed = parseIbFill(body, deps.now.today)
+  const { cycle, reopen, after } = landing(parts, parsed.filledOn, null)
+  const patch = withFee(parsed, cycle.costPpm)
+  checkWrite(after, withFills(after, [...after.fills, wouldBeRow(run.id, patch, origin)]), cycle, patch.filledOn, target)
+  if (reopen) await removeLatest(parts, deps)
+  const fill: NewIbFill = { runId: run.id, ...patch, source: origin.source, orderPrice: origin.orderPrice }
+  const id = origin.store === undefined ? await deps.repos.ibFillRepo.insert(fill) : await origin.store(fill)
+  if (id === null) return null
+  await endWrite(current, deps, target)
+  return id
+}
+
 export function addIbFill(run: IbRunRow, body: unknown, deps: IbReadDeps): Promise<number> {
-  return withRunLock(run.id, async () => {
-    const { run: current, parts, target } = await beginWrite(run, deps)
-    const parsed = parseIbFill(body, deps.now.today)
-    const { cycle, reopen, after } = landing(parts, parsed.filledOn, null)
-    const patch = withFee(parsed, cycle.costPpm)
-    checkWrite(after, withFills(after, [...after.fills, wouldBeRow(run.id, patch)]), cycle, patch.filledOn, target)
-    if (reopen) await removeLatest(parts, deps)
-    const id = await deps.repos.ibFillRepo.insert({ runId: run.id, ...patch, source: 'manual', orderPrice: null })
-    await endWrite(current, deps, target)
-    return id
-  })
+  return withRunLock(run.id, async () => (await bookIbFillLocked(run, body, { source: 'manual', orderPrice: null }, deps))!)
 }
 
 /** An edit that moves a fill is a write on the earlier of its two days. The fill keeps its id, so it keeps its place among the stored fills. */

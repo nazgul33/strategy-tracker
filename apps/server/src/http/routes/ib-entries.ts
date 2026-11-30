@@ -42,12 +42,16 @@ export function ibRouteHelpers(deps: HttpDeps) {
       return ibFail(c, e)
     }
   }
-  return { readDeps, readBody, route }
+  // The orders of the order day are sent again when a write changed them and they are final; true when they were (never rejects).
+  const resendAfter = (run: IbRunRow, now: IbReadDeps['now']) => sendChangedOrders(run, deps.defaultSettings.digestLang, {
+    repos: deps.repos, now, notify: { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: deps.repos.notificationRepo },
+  })
+  return { readDeps, readBody, route, resendAfter }
 }
 
 export function ibEntriesRouter(deps: HttpDeps): Hono {
   const r = new Hono()
-  const { readDeps, readBody, route } = ibRouteHelpers(deps)
+  const { readDeps, readBody, route, resendAfter } = ibRouteHelpers(deps)
 
   r.get('/runs/:id/fills', route(async (c, run) => {
     const [fills, cycles] = await Promise.all([deps.repos.ibFillRepo.listForRun(run.id), deps.repos.ibCycleRepo.listForRun(run.id)])
@@ -78,9 +82,6 @@ export function ibEntriesRouter(deps: HttpDeps): Hono {
 
   // "Filled as assumed" for every assumed day up to `through`, and "Edit and book" for one assumed day.
   // After a settle the orders of the order day are sent again when they changed, as after the Telegram press; `resent` says whether they were.
-  const resendAfter = (run: IbRunRow, now: IbReadDeps['now']) => sendChangedOrders(run, deps.defaultSettings.digestLang, {
-    repos: deps.repos, now, notify: { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: deps.repos.notificationRepo },
-  })
   r.post('/runs/:id/assumed', route(async (c, run) => {
     const rd = readDeps()
     const res = await settleAsAssumed(run, (await readBody(c))?.through, rd)
