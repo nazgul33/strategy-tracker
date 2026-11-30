@@ -4,8 +4,9 @@ import type { IbAssumedOutcome } from '@st/strategies/infinite-buying'
 import { withRunLock } from '../run-lock'
 import { bookIbFillLocked, IbNotFoundError, parseIbFill } from './booking'
 import { loadDaysExpected } from './pending-days'
+import { currentMarks } from './pending-dups'
 import { labelRows, type IbLabelled, type IbPendingLabel } from './pending-labels'
-import type { IbPendingRow, IbRepos, IbRunRow } from './repo-types'
+import type { IbFillRow, IbPendingRow, IbRepos, IbRunRow } from './repo-types'
 import type { IbReadDeps } from './runs'
 
 export interface IbPendingDeps extends IbReadDeps {
@@ -15,6 +16,8 @@ export interface IbPendingDeps extends IbReadDeps {
 }
 
 export interface IbPendingView extends Omit<IbPendingRow, 'runId' | 'status'> {
+  /** The stored mark, or failing that the one computed now against the fills booked since the row arrived: the price of the fill it may duplicate. Never stored. */
+  dupPrice: bigint | null
   dateAfterToday: boolean
   hasImage: boolean
   label: IbPendingLabel
@@ -43,24 +46,33 @@ export async function dropImageIfDone(captureId: number, deps: IbPendingDeps): P
 }
 
 /** The labels of all waiting rows of the run together, by row id, as the list and the intake count them: against the day's orders and the fills booked for those days. */
-async function labelWaiting(run: IbRunRow, rows: IbPendingRow[], deps: IbPendingDeps): Promise<Map<number, IbLabelled>> {
-  const dates = new Set(rows.map((r) => r.filledOn))
-  const [days, fills] = await Promise.all([loadDaysExpected(run, [...dates], deps.repos), deps.repos.ibFillRepo.listForRun(run.id)])
-  return labelRows(rows, days, fills.filter((f) => dates.has(f.filledOn)))
+async function labelWaiting(run: IbRunRow, rows: IbPendingRow[], fills: readonly IbFillRow[], deps: IbPendingDeps): Promise<Map<number, IbLabelled>> {
+  return labelRows(rows, await loadDaysExpected(run, rows.map((r) => r.filledOn), deps.repos), fills)
 }
 
-/** The waiting rows by day then id, labelled together so the labels are the ones the intake counted. */
+/** The run's booked fills of the days the rows are dated. */
+async function bookedOn(run: IbRunRow, rows: readonly IbPendingRow[], deps: IbPendingDeps): Promise<IbFillRow[]> {
+  const dates = new Set(rows.map((r) => r.filledOn))
+  return (await deps.repos.ibFillRepo.listForRun(run.id)).filter((f) => dates.has(f.filledOn))
+}
+
+/**
+ * The waiting rows by day then id, labelled together so the labels are the ones the intake counted. The view's `dupPrice` is the stored mark or,
+ * failing that, the one the intake's rule gives now against the fills booked since the row arrived (`currentMarks`); it is computed on every list and never stored.
+ */
 export async function listIbPending(run: IbRunRow, deps: IbPendingDeps): Promise<IbPendingView[]> {
   const rows = await deps.repos.ibPendingRepo.listForRun(run.id, 'pending')
+  const booked = await bookedOn(run, rows, deps)
   const [withImage, labelled] = await Promise.all([
     deps.repos.captureImageRepo.existingIds([...new Set(rows.map((r) => r.captureId))]),
-    labelWaiting(run, rows, deps),
+    labelWaiting(run, rows, booked, deps),
   ])
+  const marks = currentMarks(run.ticker, rows, booked, deps.now.today)
   return rows.map((r) => {
     const { label, row } = labelled.get(r.id)!
     return {
       id: r.id, captureId: r.captureId, side: r.side, shares: r.shares, price: r.price, fee: r.fee, filledOn: r.filledOn, dateRead: r.dateRead,
-      dateAfterToday: r.filledOn > deps.now.today, dupPrice: r.dupPrice, orderPrice: r.orderPrice, hasImage: withImage.has(r.captureId), createdAt: r.createdAt,
+      dateAfterToday: r.filledOn > deps.now.today, dupPrice: r.dupPrice ?? marks.get(r.id) ?? null, orderPrice: r.orderPrice, hasImage: withImage.has(r.captureId), createdAt: r.createdAt,
       label,
       order: row === null ? null : {
         side: row.order.side, type: row.order.type, kind: row.order.kind, price: row.order.price, shares: row.order.shares, outcome: row.outcome, fillPrice: row.fillPrice,
@@ -90,7 +102,7 @@ export async function confirmIbPending(run: IbRunRow, id: number, deps: IbPendin
   const { fillId, captureId } = await withRunLock(run.id, async () => {
     const row = await loadIbPending(run, id, deps)
     const waiting = await deps.repos.ibPendingRepo.listForRun(run.id, 'pending')
-    const kind = (await labelWaiting(run, waiting, deps)).get(id)?.row?.order.kind
+    const kind = (await labelWaiting(run, waiting, await bookedOn(run, waiting, deps), deps)).get(id)?.row?.order.kind
     // The row is read as a typed fill: a price of 0 or a fee beyond the INT range is refused with the typed fill's code.
     const body = {
       side: row.side, shares: row.shares, price: formatUsd(row.price), filledOn: row.filledOn,

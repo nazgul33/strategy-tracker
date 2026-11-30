@@ -77,7 +77,9 @@ describe('rows that wait while their day is booked', () => {
     const list = await listIbPending(t.run, t.deps)
     expect(list.map((r) => [r.id, r.label, r.order?.kind])).toEqual([[exact, 'already-booked', 'main'], [bare, 'already-booked', 'main']])
     const fills = await t.f.repos.ibFillRepo.listForRun(t.runId)
-    expect(await confirmAllIbPending(t.run, t.deps)).toEqual({ ...ZEROS, skippedLabel: 2 })
+    // The exact row equals the booked fill (same day, shares, price and order price): it is also shown as a possible duplicate. The bare row finds
+    // that booked fill used up by the exact one, so it is left only for its label.
+    expect(await confirmAllIbPending(t.run, t.deps)).toEqual({ ...ZEROS, skippedDuplicates: 1, skippedLabel: 1 })
     expect(await t.f.repos.ibFillRepo.listForRun(t.runId)).toEqual(fills)
     expect(await books(t)).toEqual(before)
     expect((await t.f.repos.ibPendingRepo.listForRun(t.runId, 'pending')).map((r) => r.id)).toEqual([exact, bare])

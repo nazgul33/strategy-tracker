@@ -7,7 +7,7 @@ import { storeCaptureImage } from '../capture-image'
 import type { RepoSurface } from '../repo-types'
 import { withRunLock } from '../run-lock'
 import { knownOrderPrice } from '../vr/capture-match'
-import { matchIbFills, type IbExisting } from './capture-match'
+import { existingEntry, matchIbFills } from './capture-match'
 import { labelRows, type IbPendingLabel } from './pending-labels'
 import { loadDaysExpected, type IbDayRepos } from './pending-days'
 import type { IbRepos, IbRunRow, NewIbPending } from './repo-types'
@@ -52,9 +52,7 @@ export async function ingestIbCapture(
       repos.ibPendingRepo.listForRun(run.id, 'pending'),
       repos.ibPendingRepo.listForRun(run.id, 'rejected'),
     ])
-    const entry = (kind: IbExisting['kind']) => (r: Omit<IbExisting, 'kind'>): IbExisting =>
-      ({ kind, side: r.side, shares: r.shares, price: r.price, filledOn: r.filledOn, orderPrice: r.orderPrice })
-    const existing = [...booked.map(entry('booked')), ...waiting.map(entry('waiting')), ...rejected.map(entry('rejected'))]
+    const existing = [...booked.map(existingEntry('booked')), ...waiting.map(existingEntry('waiting')), ...rejected.map(existingEntry('rejected'))]
     const { rows: matched, dropped } = matchIbFills(existing, own, today)
     const rows = matched.map(({ fill: f, dupPrice }): NewIbPending => ({
       runId: run.id, captureId: claim.id, side: f.side, shares: f.shares, price: parseUsd(f.price), fee: feeOf(f.fee),
