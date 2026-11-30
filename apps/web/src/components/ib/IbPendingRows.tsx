@@ -1,7 +1,7 @@
 // The screenshot fills of an IB run that wait for the owner's decision, shown on the Pending tab by the day they are dated.
 // It reads the list once and draws each assumed day through `renderDay`, with that day's waiting rows under it; the days that
 // have waiting rows but are not assumed come after, each in a section of its own. Confirm all sits above the first group.
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ApiError } from '../../api';
 import { ibApi } from '../../api.ib';
 import type { IbConfirmAllResult, IbPendingDto } from '../../api.ib.pending.types';
@@ -11,10 +11,11 @@ import { isoDate } from '../../format';
 import { useT } from '../../i18n';
 import { useAsync } from '../hooks';
 import { Button, ErrorNote } from '../ui';
+import { warnDayOf, type IbWarnDay } from './ibFillWarning';
 import { IbConfirmAllSummary } from './IbConfirmAllSummary';
 import { IbPendingRowDialog } from './IbPendingRowDialog';
 import { IbPendingRowTable } from './IbPendingRowTable';
-import { groupPendingByDay, orderLineText, settlesDay, unmatchedFilled } from './ibPendingRowText';
+import { groupPendingByDay, leftByConfirmAll, orderLineText, settlesDay, unmatchedFilled } from './ibPendingRowText';
 
 export interface IbPendingRowsProps {
   runId: number;
@@ -26,6 +27,12 @@ export interface IbPendingRowsProps {
   onChanged: () => void;
   /** A changed key reads the list again, in place. */
   refreshKey?: number;
+  /** The days a fill that settles its day would take something from (`detail.warnDays`): what the sections of days that are not assumed days warn of. */
+  warnDays?: IbWarnDay[];
+  /** True while the panel settles days: no row action can start. */
+  disabled?: boolean;
+  /** Told when a row action, Confirm all or a read of the list starts and ends: the panel's settle buttons wait for it. */
+  onBusyChange?: (busy: boolean) => void;
   /** Draws an assumed day: its head and orders, with `rows` (its waiting fills; null when none wait) under them. */
   renderDay: (day: IbAssumedDayDto, rows: ReactNode) => ReactNode;
 }
@@ -33,15 +40,25 @@ export interface IbPendingRowsProps {
 // One action at a time; 'list' is the re-read that follows an edit.
 type Busy = number | 'all' | 'list' | null;
 
-export function IbPendingRows({ runId, costPpm, days, onChanged, refreshKey, renderDay }: IbPendingRowsProps) {
+export function IbPendingRows({ runId, costPpm, days, onChanged, refreshKey, warnDays = [], disabled = false, onBusyChange, renderDay }: IbPendingRowsProps) {
   const t = useT();
   const { data, error, reload } = useAsync(() => ibApi.listPending(runId), [runId]);
+  // Every read of the list after the first, whatever started it: the rows on screen are stale until it lands.
+  const [reading, setReading] = useState(false);
+  const read = useCallback(async () => {
+    setReading(true);
+    try {
+      await reload();
+    } finally {
+      setReading(false);
+    }
+  }, [reload]);
   const seenKey = useRef(refreshKey);
   useEffect(() => {
     if (seenKey.current === refreshKey) return;
     seenKey.current = refreshKey;
-    void reload();
-  }, [refreshKey, reload]);
+    void read();
+  }, [refreshKey, read]);
   const [editing, setEditing] = useState<IbPendingDto | null>(null);
   const [busy, setBusy] = useState<Busy>(null);
   const [rowErrors, setRowErrors] = useState<Record<number, string>>({});
@@ -59,7 +76,7 @@ export function IbPendingRows({ runId, costPpm, days, onChanged, refreshKey, ren
 
   // Re-reads the list, then lets the run page re-read its books, counts and assumed days.
   const refresh = async () => {
-    await reload();
+    await read();
     onChanged();
   };
 
@@ -124,6 +141,11 @@ export function IbPendingRows({ runId, costPpm, days, onChanged, refreshKey, ren
     void settle();
   };
 
+  const blocked = busy !== null || reading || disabled;
+  useEffect(() => {
+    onBusyChange?.(busy !== null || reading);
+  }, [busy, reading, onBusyChange]);
+
   const rows = error === undefined ? (data ?? []) : [];
   const groups = groupPendingByDay(rows);
   const assumedDates = new Set(days.map((d) => d.date));
@@ -131,7 +153,7 @@ export function IbPendingRows({ runId, costPpm, days, onChanged, refreshKey, ren
     <IbPendingRowTable
       rows={list}
       day={day}
-      busy={busy !== null}
+      busy={blocked}
       busyRow={typeof busy === 'number' ? busy : null}
       rowErrors={rowErrors}
       onEdit={setEditing}
@@ -146,6 +168,8 @@ export function IbPendingRows({ runId, costPpm, days, onChanged, refreshKey, ren
     // On a flagged day nothing is assumed, so a confirm replaces nothing there.
     const replaces = day.flag === null && settlesDay(list);
     const unmatched = replaces ? unmatchedFilled(day, list) : [];
+    // Without "Confirm all", each confirm settles the day and can send orders, so the day's other rows are worked out again after each.
+    const oneByOne = day.flag === null && list.filter((r) => !leftByConfirmAll(r)).length >= 2;
     return (
       <div className="space-y-2">
         {replaces && (
@@ -156,6 +180,11 @@ export function IbPendingRows({ runId, costPpm, days, onChanged, refreshKey, ren
         {unmatched.length > 0 && (
           <p data-testid={`ibPendingUnmatched-${day.date}`} className="text-sm">
             {t('ib.pendingRows.unmatched', { list: unmatched.map((o) => orderLineText(t, o)).join(', ') })}
+          </p>
+        )}
+        {oneByOne && (
+          <p data-testid={`ibPendingOneByOne-${day.date}`} className="text-sm text-muted-foreground">
+            {t('ib.pendingRows.oneByOne')}
           </p>
         )}
         {table(list, day)}
@@ -171,7 +200,7 @@ export function IbPendingRows({ runId, costPpm, days, onChanged, refreshKey, ren
       {error !== undefined && (
         <div className="flex items-center gap-3">
           <ErrorNote message={error} />
-          <Button onClick={() => void reload()}>{t('retry')}</Button>
+          <Button onClick={() => void read()}>{t('retry')}</Button>
         </div>
       )}
       {rows.length > 0 && (
@@ -181,7 +210,7 @@ export function IbPendingRows({ runId, costPpm, days, onChanged, refreshKey, ren
             variant="primary"
             data-testid="ibPendingConfirmAll"
             busy={busy === 'all'}
-            disabled={busy !== null}
+            disabled={blocked}
             onClick={() => void confirmAll()}
           >
             {t('ib.pendingRows.confirmAll')}
@@ -202,12 +231,21 @@ export function IbPendingRows({ runId, costPpm, days, onChanged, refreshKey, ren
       {days.map((day) => (
         <div key={day.date}>{renderDay(day, dayRows(day))}</div>
       ))}
-      {others.map((g) => (
-        <section key={g.date} data-testid={`ibPendingDay-${g.date}`} className="space-y-2">
-          <h3 className="text-sm font-semibold tabular-nums">{t('ib.pendingRows.dayHead', { date: isoDate(g.date) })}</h3>
-          {table(g.rows)}
-        </section>
-      ))}
+      {others.map((g) => {
+        // The warning of the fill dialog for a typed fill of that date: the same decision (`warnDayOf`), made for the section's rows.
+        const warn = settlesDay(g.rows) ? warnDayOf(warnDays, g.date) : null;
+        return (
+          <section key={g.date} data-testid={`ibPendingDay-${g.date}`} className="space-y-2">
+            <h3 className="text-sm font-semibold tabular-nums">{t('ib.pendingRows.dayHead', { date: isoDate(g.date) })}</h3>
+            {warn !== null && (
+              <p data-testid={`${warn.assumedFills === null ? 'ibPendingSettlesOpen' : 'ibPendingReplaces'}-${g.date}`} className="text-sm text-warning">
+                {t(warn.assumedFills === null ? 'ib.pendingRows.settlesOpen' : 'ib.pendingRows.replaces')}
+              </p>
+            )}
+            {table(g.rows)}
+          </section>
+        );
+      })}
       {editing && (
         <IbPendingRowDialog
           runId={runId}

@@ -94,7 +94,7 @@ describe('IbPendingRows', () => {
     // The rows come after the day's own orders.
     expect(day.querySelector('[data-testid="orders-2026-12-07"]')!.compareDocumentPosition(day.querySelector('table')!) & 4).toBe(4);
     expect(sectionIds()).toEqual(['ibPendingDay-2026-12-04', 'ibPendingDay-2026-12-05', 'ibPendingDay-2026-12-09']);
-    expect(container.querySelector('[data-testid="ibPendingDay-2026-12-04"] h3')!.textContent).toBe('2026-12-04 · not on assumed fills');
+    expect(container.querySelector('[data-testid="ibPendingDay-2026-12-04"] h3')!.textContent).toBe('2026-12-04');
     expect(rowIds(byId('ibPendingDay-2026-12-04')!)).toEqual(['45']);
     expect(rowIds(byId('ibPendingDay-2026-12-05')!)).toEqual(['46']);
     expect(rowIds(byId('ibPendingDay-2026-12-09')!)).toEqual(['49']);
@@ -143,9 +143,9 @@ describe('IbPendingRows', () => {
   it('shows the order a row matches and what was assumed for it, and nothing for a row with no order', async () => {
     await mount([IB_DAY_FILLED]);
     expect(text('ibPendingOrder-41')).toBe(`order: ${LOC_MAIN}`);
-    expect(text('ibPendingAssumed-41')).toBe('assumed: filled 3 @ $60.00');
+    expect(text('ibPendingAssumed-41')).toBe('the close implies: filled 3 @ $60.00');
     expect(text('ibPendingOrder-42')).toBe(`order: ${LOC_AVERAGE}`);
-    expect(text('ibPendingAssumed-42')).toBe('assumed: filled 5 @ $60.00');
+    expect(text('ibPendingAssumed-42')).toBe('the close implies: filled 5 @ $60.00');
     expect(text('ibPendingOrder-43')).toBe('order: Buy · Limit on close (LOC) · 1 · $55.55 · Ladder buy');
     for (const id of [44, 45, 46, 49]) {
       expect(byId(`ibPendingOrder-${id}`)).toBeNull();
@@ -166,12 +166,12 @@ describe('IbPendingRows', () => {
     list.json = rows;
     await mount([IB_DAY_FILLED, IB_DAY_QUIET]);
     expect(text('ibPendingOrder-61')).toBe('order: Sell · Market on close (MOC) · 4 · market on close · Reverse sell');
-    expect(text('ibPendingAssumed-61')).toBe('assumed: filled 4 @ $55.00');
+    expect(text('ibPendingAssumed-61')).toBe('the close implies: filled 4 @ $55.00');
     expect(text('ibPendingOrder-62')).toBe(`order: ${TAKE_PROFIT}`);
-    expect(text('ibPendingAssumed-62')).toBe('assumed: uncertain (not reached in the regular session)');
-    expect(text('ibPendingAssumed-63')).toBe('assumed: uncertain (the close did not reach it)');
-    expect(text('ibPendingAssumed-64')).toBe('assumed: not placed (outside the acceptance range)');
-    expect(text('ibPendingAssumed-65')).toBe('assumed: not filled');
+    expect(text('ibPendingAssumed-62')).toBe('the close implies: uncertain (not reached in the regular session)');
+    expect(text('ibPendingAssumed-63')).toBe('the close implies: uncertain (the close did not reach it)');
+    expect(text('ibPendingAssumed-64')).toBe('the close implies: not placed (outside the acceptance range)');
+    expect(text('ibPendingAssumed-65')).toBe('the close implies: not filled');
   });
 
   it('a row of a day whose close is not stored shows the order it is for and no line of what the close implies', async () => {

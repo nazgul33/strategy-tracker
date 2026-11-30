@@ -12,6 +12,12 @@ export interface IbWarnDay {
 /** A take-profit fill replaces the assumption for the day's take-profit order only; any other fill settles its day. */
 const settlesItsDay = (orderKind: string | null): boolean => orderKind !== 'take-profit';
 
+/** The day of `date` a fill that settles its day would take something from: an unsettled day with sent orders that counts assumed fills or whose close is not in. Null when nothing is lost. */
+export const warnDayOf = (days: readonly IbWarnDay[], date: string): IbWarnDay | null => {
+  const day = days.find((d) => d.date === date);
+  return day === undefined || day.assumedFills === 0 ? null : day;
+};
+
 /**
  * The warning for the date and order kind as chosen in the dialog, or null when nothing is lost: a take-profit fill, a
  * date that is not an unsettled day, a day that counts no assumed fill, or an edit of a fill that already settles its own
@@ -25,8 +31,8 @@ export function fillSettleWarning(
 ): string | null {
   if (!settlesItsDay(chosen.orderKind)) return null;
   if (stored !== undefined && settlesItsDay(stored.orderKind) && isoDate(stored.filledOn) === chosen.filledOn) return null;
-  const day = days.find((d) => d.date === chosen.filledOn);
-  if (day === undefined || day.assumedFills === 0) return null;
+  const day = warnDayOf(days, chosen.filledOn);
+  if (day === null) return null;
   const date = day.date;
   if (day.assumedFills === null) return t('ib.fill.settlesOpen', { date });
   return day.assumedFills === 1 ? t('ib.fill.settlesAssumedOne', { date }) : t('ib.fill.settlesAssumed', { date, n: day.assumedFills });

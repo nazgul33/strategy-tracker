@@ -33,7 +33,12 @@ afterAll(() => {
 const LOC_MAIN = 'Buy · Limit on close (LOC) · 3 · $71.80 · Main buy';
 const LOC_AVERAGE = 'Buy · Limit on close (LOC) · 5 · $60.86 · Average-price buy';
 const REPLACES = "Confirming a screenshot fill replaces this day's assumption.";
-const LEFT = 'Not booked by "Confirm all as expected"; confirm it yourself.';
+const LEFT = 'Not booked by "Confirm all as expected"; decide it yourself.';
+const SETTLES_OPEN =
+  "Confirming a fill here settles this day before its close: the day's other orders are then not assumed. A fill matched to the take-profit order does not.";
+const ONE_BY_ONE =
+  'Each confirm is booked on its own and can send changed orders. To book this day\'s fills together, use "Confirm all as expected".';
+const TP = { side: 'sell', type: 'limit', kind: 'take-profit', price: '730400', shares: 6, outcome: null, fillPrice: null } as const;
 
 describe('IbPendingRows: a day and its rows', () => {
   let container: HTMLDivElement;
@@ -41,9 +46,9 @@ describe('IbPendingRows: a day and its rows', () => {
   let list: { json: unknown };
 
   const renderDay = (day: IbAssumedDayDto, rows: ReactNode) => d('section', { 'data-testid': `day-${day.date}` }, rows);
-  const mount = async (days: IbAssumedDayDto[], refreshKey = 0) => {
+  const mount = async (days: IbAssumedDayDto[], refreshKey = 0, warnDays: { date: string; assumedFills: number | null }[] = []) => {
     await act(async () =>
-      root.render(d(IbPendingRows, { runId: 5, costPpm: 700, days, onChanged: () => undefined, refreshKey, renderDay })),
+      root.render(d(IbPendingRows, { runId: 5, costPpm: 700, days, onChanged: () => undefined, refreshKey, warnDays, renderDay })),
     );
     await h.flush();
   };
@@ -152,5 +157,72 @@ describe('IbPendingRows: a day and its rows', () => {
     const note = byId('ibPendingNotInConfirmAll-47')!;
     expect(note.parentElement).toBe(byId('ibPendingConfirm-47')!.closest('td'));
     expect(byId('ibPendingConfirm-47')!.compareDocumentPosition(note) & 4).toBe(4);
+  });
+
+  describe('a day that is not an assumed day', () => {
+    // The orders of 12-09 are sent and its close is not stored: a typed fill dated that day would settle it before its close.
+    const today = { ...IB_PENDING_BY_LABEL['not-checked'], id: 70, filledOn: '2026-12-09' };
+
+    it('says that a confirm settles the day before its close, under a head that is the date alone', async () => {
+      list.json = [today];
+      await mount([IB_DAY_FILLED], 0, [{ date: '2026-12-09', assumedFills: null }]);
+      expect(text('ibPendingSettlesOpen-2026-12-09')).toBe(SETTLES_OPEN);
+      expect(byId('ibPendingReplaces-2026-12-09')).toBeNull();
+      expect(byId('ibPendingDay-2026-12-09')!.querySelector('h3')!.textContent).toBe('2026-12-09');
+      // The line comes before the day's rows.
+      expect(byId('ibPendingSettlesOpen-2026-12-09')!.compareDocumentPosition(byId('ibPendingRow-70')!) & 4).toBe(4);
+    });
+
+    it('says nothing when every row of the day is matched to the take-profit order: that fill does not settle the day', async () => {
+      list.json = [{ ...today, side: 'sell', shares: 6, order: TP }];
+      await mount([IB_DAY_FILLED], 0, [{ date: '2026-12-09', assumedFills: null }]);
+      expect(byId('ibPendingSettlesOpen-2026-12-09')).toBeNull();
+      // One row that is not matched to it is enough.
+      list.json = [{ ...today, side: 'sell', shares: 6, order: TP }, { ...today, id: 71 }];
+      await mount([IB_DAY_FILLED], 1, [{ date: '2026-12-09', assumedFills: null }]);
+      expect(text('ibPendingSettlesOpen-2026-12-09')).toBe(SETTLES_OPEN);
+    });
+
+    it('says nothing of a settled day, and the head is the date alone', async () => {
+      list.json = [{ ...IB_PENDING_BY_LABEL['no-orders'] }, today];
+      await mount([IB_DAY_FILLED], 0, []);
+      for (const date of ['2026-12-04', '2026-12-09']) {
+        expect(byId(`ibPendingSettlesOpen-${date}`)).toBeNull();
+        expect(byId(`ibPendingReplaces-${date}`)).toBeNull();
+        expect(byId(`ibPendingDay-${date}`)!.querySelector('h3')!.textContent).toBe(date);
+      }
+      // A day the fill dialog would not warn of either: it counts no assumed fill.
+      await mount([IB_DAY_FILLED], 1, [{ date: '2026-12-09', assumedFills: 0 }]);
+      expect(byId('ibPendingSettlesOpen-2026-12-09')).toBeNull();
+      expect(byId('ibPendingReplaces-2026-12-09')).toBeNull();
+    });
+
+    it('uses the line of an assumed day when the dialog would warn that assumed fills stop counting', async () => {
+      list.json = [today];
+      await mount([IB_DAY_FILLED], 0, [{ date: '2026-12-09', assumedFills: 2 }]);
+      expect(text('ibPendingReplaces-2026-12-09')).toBe(REPLACES);
+      expect(byId('ibPendingSettlesOpen-2026-12-09')).toBeNull();
+    });
+  });
+
+  describe('a day with rows that Confirm all would book', () => {
+    const ready = (id: number) => ({ ...IB_PENDING_BY_LABEL['as-expected'], id });
+
+    it('says that each confirm is booked on its own when two or more rows would be booked together', async () => {
+      list.json = [ready(80), ready(81)];
+      await mount([IB_DAY_FILLED]);
+      expect(text('ibPendingOneByOne-2026-12-07')).toBe(ONE_BY_ONE);
+      expect(byId('ibPendingOneByOne-2026-12-07')!.compareDocumentPosition(byId('ibPendingRow-80')!) & 4).toBe(4);
+    });
+
+    it('says nothing for one such row, for rows Confirm all leaves, or on a flagged day', async () => {
+      list.json = [ready(80), IB_PENDING_MARKED, IB_PENDING_UNDATED, IB_PENDING_BY_LABEL.differs];
+      await mount([IB_DAY_FILLED]);
+      expect(byId('ibPendingOneByOne-2026-12-07')).toBeNull();
+      list.json = [{ ...ready(80), filledOn: '2026-12-08' }, { ...ready(81), filledOn: '2026-12-08' }];
+      await mount([IB_DAY_NO_CLOSE], 1);
+      expect(byId('ibPendingRow-80')).not.toBeNull();
+      expect(byId('ibPendingOneByOne-2026-12-08')).toBeNull();
+    });
   });
 });

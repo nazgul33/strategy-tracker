@@ -62,6 +62,9 @@ export function IbPendingPanel({ runId, detail, onChanged }: IbPendingPanelProps
   const settling = useRef(false);
   // A settle changes what the waiting rows stand against (their labels), so they are read again.
   const [rowsKey, setRowsKey] = useState(0);
+  // A row action, Confirm all or a read of the list is running: no settle can start, as no row action can while a settle runs.
+  const [rowsBusy, setRowsBusy] = useState(false);
+  const blocked = busy || rowsBusy;
 
   const { assumedDays: days, notCountedYet } = detail.plan;
   const unflagged = days.filter((d) => d.flag === null).length;
@@ -104,7 +107,7 @@ export function IbPendingPanel({ runId, detail, onChanged }: IbPendingPanelProps
     <section data-testid={`ibAssumedDay-${day.date}`} className="space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-semibold tabular-nums">{assumedDayHead(t, day)}</h3>
-        <Button data-testid={`ibEditAndBook-${day.date}`} onClick={() => setEditing(day)}>
+        <Button data-testid={`ibEditAndBook-${day.date}`} disabled={blocked} onClick={() => setEditing(day)}>
           {t('ib.assumed.editAndBook')}
         </Button>
       </div>
@@ -141,7 +144,7 @@ export function IbPendingPanel({ runId, detail, onChanged }: IbPendingPanelProps
       )}
       {days.length === 0 && <EmptyNote>{t('ib.assumed.empty')}</EmptyNote>}
       {through !== null && (
-        <Button variant="primary" data-testid="ibFilledAsAssumed" onClick={() => ask(true)}>
+        <Button variant="primary" data-testid="ibFilledAsAssumed" disabled={blocked} onClick={() => ask(true)}>
           {countText(t, 'ib.assumed.filledAs', unflagged)}
         </Button>
       )}
@@ -151,6 +154,9 @@ export function IbPendingPanel({ runId, detail, onChanged }: IbPendingPanelProps
         days={days}
         onChanged={onChanged}
         refreshKey={rowsKey}
+        warnDays={detail.warnDays}
+        disabled={busy}
+        onBusyChange={setRowsBusy}
         renderDay={renderDay}
       />
       {asking && through !== null && (
