@@ -34,7 +34,7 @@
   Every assumed fill is for the order's full share count, with the fee `feeCents(fillPrice, shares, cycle.costPpm)`.
 - **Take-profit exception.** A booked fill with order kind `take-profit` does not settle its day; it replaces the assumption for that day's take-profit order only.
 - **Open.** An assumed day is open when it has at least one assumed fill or a flag (`misfit`, `old-cycle`, `no-close`, `bad-log`). A flagged day counts as nothing filled.
-- **Writes.** Every write of fills or corrections is checked on the booked fills as they would be after the write plus the assumed fills of the days before the day written. Assumed fills of later days never refuse a write.
+- **Writes.** Every write of fills or corrections is first checked on the booked entries as they would be after the write (its own refusal codes). Then the assumption is worked out for the run as it would be after the write: the write is refused with `ib-settle-first` when an assumed day before the day written that counts now would give way (`misfit`), or when the cycle-end check fails once the assumed fills of the days before the day written are counted. Assumed fills of later days never refuse a write: a later day that no longer fits is flagged `misfit`. (Amended during the build: the first wording checked the write on the booked entries plus the earlier days' assumed fills only, which refuses an innocent write when a later booked entry rests on a later assumed fill.)
 - **No cycle opens on an assumption** (already true for an assumed split; now also for assumed fills).
 - Commit style `feat|fix|docs|test|refactor|chore:`. Run everything from the repo root: `bun test`, `bun run typecheck`; DB suites with `TEST_DATABASE_URL=mysql://root:test@127.0.0.1:3307/st_test`; the smoke with that variable and `bun scripts/e2e.ts`.
 
@@ -331,13 +331,17 @@ Rules of `assumption`:
 
 **Interfaces:**
 - Consumes: `assumption`, `bookedSliceOf` (Task 5); `IbSettledDayRepo.mark` (Task 3).
-- Produces, in `slice.ts`:
+- Produces, in `slice.ts` (the signature is the implementer's; the behaviour is fixed):
   ```ts
-  /** What a write dated `day` is checked on: the booked slice plus the assumed fills of the assumed days before `day`. */
-  export function writeSliceOf(parts: IbParts, cycle: IbCycleRow, day: ISODate, corrections?: readonly IbCorrectionRow[]): IbSlice
+  /**
+   * The check a write dated `day` adds to its own. `now`: the run as stored; `then`: the run as it would be after the write.
+   * Throws DomainError('ib-settle-first') when an assumed day before `day` that counts now is a misfit then.
+   * Answers the slice the cycle-end check reads: the would-be booked entries plus the fills, as they count then, of the assumed days before `day`.
+   */
+  export function writeSliceOf(now: IbParts, then: IbParts, cycle: IbCycleRow, day: ISODate): IbSlice
   ```
-- `addIbFill`, `editIbFill`, `deleteIbFill` check on `writeSliceOf(after, cycle, <the fill's day>)` (an edit that moves a fill uses the earlier of its two days). `addIbCorrection`, `removeIbSplitAnswer` and the owner-split checks use `writeSliceOf` with the correction's day.
-- When a check fails on the write slice but passes on `bookedSliceOf` with the same would-be entries, the refusal is `DomainError('ib-settle-first')`; otherwise the check's own error.
+- Every write (`addIbFill`, `editIbFill`, `deleteIbFill`, `addIbCorrection`, `removeIbSplitAnswer`, the owner-split checks) keeps its own checks on the would-be booked entries with their own codes, then runs the settle-first check with the day written (an edit that moves a fill uses the earlier of its two days; a correction uses its day), then the cycle-end check on the write slice; a cycle-end failure there that the booked entries alone do not have is `ib-settle-first`.
+- The would-be fill of an add or an edit sorts after every stored fill and before every assumed fill of its day.
 - After `addIbFill` and `editIbFill` store a fill whose order kind is not `take-profit`, the fill's day is marked (`how: 'fill'`). A take-profit fill marks nothing. A delete marks nothing and removes no mark.
 - `IbLoadRepos` carries the whole `ibSettledDayRepo` since Task 4, so `IbReadDeps` is enough for the write path.
 
@@ -354,7 +358,7 @@ it('a later day\'s assumed fill never refuses a write', ...)                    
 it('moving a fill to an assumed day settles that day', ...)
 ```
 
-Plus, for corrections: "a cash correction is checked with the assumed fills before its day"; "answering a split dated after an assumed day counts that day's assumed fills".
+Plus: "an innocent write is not refused when a later booked sell rests on a later assumed buy" (100 held; assumed sell of 75 on 12-04; assumed buy of 12 on 12-07; sell of 28 booked for 12-08; a cash correction dated 12-07 that the books carry -> 201); "a fill dated after an assumed sell-out answers ib-settle-first" (the cycle-end check with the assumed fills counted); "typing the fills of an assumed sell-out opens the next cycle" (through the route). For corrections: "a cash correction is checked with the assumed fills before its day"; "answering a split dated after an assumed day counts that day's assumed fills".
 
 - [ ] **Step 2: Run.** Expected: FAIL.
 - [ ] **Step 3: Implement.**
