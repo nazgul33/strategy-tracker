@@ -13,9 +13,9 @@ export { IbNotFoundError }
 
 const ORDER_KINDS: readonly IbOrderKind[] = ['main', 'average', 'ladder', 'quarter', 'take-profit', 'reverse-sell', 'reverse-buy']
 
-type ParsedFill = Omit<IbFillPatch, 'fee'> & { fee: number | null }
+export type ParsedFill = Omit<IbFillPatch, 'fee'> & { fee: number | null }
 
-function parseIbFill(body: any, today: ISODate): ParsedFill {
+export function parseIbFill(body: any, today: ISODate): ParsedFill {
   const side = body?.side
   if (side !== 'buy' && side !== 'sell') throw new DomainError('invalid-side')
   const shares = body?.shares
@@ -37,7 +37,7 @@ function parseIbFill(body: any, today: ISODate): ParsedFill {
 }
 
 /** An absent fee is filled in at the fee rate of the cycle the fill lands in. */
-function withFee(p: ParsedFill, costPpm: number): IbFillPatch {
+export function withFee(p: ParsedFill, costPpm: number): IbFillPatch {
   const fee = p.fee ?? feeCents(p.price, p.shares, costPpm)
   if (!isInt32(fee)) throw new DomainError('invalid-fee')
   return { ...p, fee }

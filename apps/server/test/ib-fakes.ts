@@ -165,6 +165,8 @@ export function makeIbFakes(opts: { otherRuns?: () => SharedRunRow[] } = {}) {
     },
     async mark(runId: number, tradeDate: string, how: IbSettledHow) { mark(runId, tradeDate, how) },
     async settle(runId: number, days: { tradeDate: string; how: IbSettledHow }[], newFills: NewIbFill[]) {
+      const foreign = newFills.find((f) => f.runId !== runId)
+      if (foreign !== undefined) throw new Error(`ib settle for run ${runId} was given a fill of run ${foreign.runId}`)
       const ids = newFills.map((f) => { const id = fillId(fills); fills.push({ ...f, id, createdAt: FAKE_CREATED_AT }); return id })
       for (const d of days) mark(runId, d.tradeDate, d.how)
       return ids

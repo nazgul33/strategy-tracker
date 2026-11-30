@@ -34,6 +34,11 @@ export async function assumedHttp(nowIso = WED_AM) {
     removeCorrection: (id: number) => s.req('DELETE', at(`/corrections/${id}`)),
     enterSplit: (body: unknown) => s.req('POST', at('/splits'), body),
     removeSplit: (day: string) => s.req('DELETE', at(`/splits/${day}`)),
+    /** "Filled as assumed" for every assumed day up to `through`. */
+    settle: (through: unknown) => s.req('POST', at('/assumed'), { through }),
+    /** "Edit and book" for one day. */
+    settleByHand: (day: string, fills: unknown) => s.req('PUT', at(`/assumed/${day}`), { fills }),
+    detail: async () => (await s.req('GET', at(''))).body,
     books: async () => (await s.req('GET', at(''))).body.books,
     /** The assumed days of the latest cycle, each with its flag, as a reader on `orderDay` sees them. */
     flags: async (orderDay = WED) => assumedOf(await kit.partsAt(orderDay)).days.map((d) => [d.date, d.flag]),

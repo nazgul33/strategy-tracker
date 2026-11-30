@@ -117,7 +117,10 @@ export interface IbSettledDayRepo {
   listForRun(runId: number): Promise<IbSettledDayRow[]>
   /** Marks the day; a mark that is already there is kept as it is. */
   mark(runId: number, tradeDate: ISODate, how: IbSettledHow): Promise<void>
-  /** One transaction: the fills, then a mark for each day (an existing mark is kept). The new fill ids, in the order given. */
+  /**
+   * One transaction: the fills, then a mark for each day (an existing mark is kept). The new fill ids, in the order given.
+   * Every fill must be a fill of run `runId`: one that carries another run's id throws before anything is written.
+   */
   settle(runId: number, days: { tradeDate: ISODate; how: IbSettledHow }[], fills: NewIbFill[]): Promise<number[]>
 }
 

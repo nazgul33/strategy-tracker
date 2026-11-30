@@ -56,7 +56,7 @@ interface DayInput {
 }
 
 /**
- * The day before the fit check: its prices, its flag, its rows in the order sent, and the fills its filled rows make.
+ * The day before the fit check: its prices, its flag, its rows in the order sent, and the fills its filled rows make (`filledRows`).
  * A limit order fills during the day, before the close: the fills of limit orders are numbered before those of the close orders (LOC and MOC),
  * each group in the order sent. The average price depends on that order.
  */
@@ -71,24 +71,34 @@ function dayOf(i: DayInput): IbAssumedDay {
   if (sent.orders === null) return flagged('bad-log')
   if (sent.cycleSeq !== null && sent.cycleSeq < cycle.seq) return flagged('old-cycle')
   if (close === null) return flagged('no-close')
-  const rows: IbAssumedDayRow[] = []
-  const duringDay: Omit<IbFill, 'id'>[] = []
-  const atClose: Omit<IbFill, 'id'>[] = []
-  for (const r of ibAssumeDay(sent.orders, close, high)) {
-    if (i.takeProfitBooked && r.order.kind === TAKE_PROFIT) {
-      rows.push({ order: r.order, outcome: 'booked', fillPrice: null, feeCents: null })
-    } else if (r.outcome !== 'filled' || r.fillPrice === null) {
-      rows.push({ order: r.order, outcome: r.outcome, fillPrice: null, feeCents: null })
-    } else {
-      const fee = feeCents(r.fillPrice, r.order.shares, cycle.costPpm)
-      rows.push({ order: r.order, outcome: 'filled', fillPrice: r.fillPrice, feeCents: fee })
-      const group = r.order.type === 'limit' ? duringDay : atClose
-      group.push({ side: r.order.side, shares: r.order.shares, price: r.fillPrice, feeCents: fee, filledOn: date })
-    }
-  }
+  const rows = ibAssumeDay(sent.orders, close, high).map((r): IbAssumedDayRow => {
+    if (i.takeProfitBooked && r.order.kind === TAKE_PROFIT) return { order: r.order, outcome: 'booked', fillPrice: null, feeCents: null }
+    if (r.outcome !== 'filled' || r.fillPrice === null) return { order: r.order, outcome: r.outcome, fillPrice: null, feeCents: null }
+    return { order: r.order, outcome: 'filled', fillPrice: r.fillPrice, feeCents: feeCents(r.fillPrice, r.order.shares, cycle.costPpm) }
+  })
   // The ids here only order the fills within the day; `assumption` numbers the fills that count.
-  const fills = [...duringDay, ...atClose].map((f, n): IbFill => ({ id: ASSUMED_FILL_ID_BASE + n, ...f }))
+  const fills = filledRows(rows).map((r, n): IbFill => ({
+    id: ASSUMED_FILL_ID_BASE + n, side: r.order.side, shares: r.order.shares, price: r.fillPrice, feeCents: r.feeCents, filledOn: date,
+  }))
   return { date, close, high, flag: null, rows, fills, open: fills.length > 0 }
+}
+
+type FilledRow = IbAssumedDayRow & { fillPrice: bigint; feeCents: number }
+const isFilled = (r: IbAssumedDayRow): r is FilledRow => r.outcome === 'filled' && r.fillPrice !== null && r.feeCents !== null
+
+/** The filled rows of a day in the order their fills are numbered: the limit orders first, then the close orders, each group in the order sent. */
+function filledRows(rows: readonly IbAssumedDayRow[]): FilledRow[] {
+  const filled = rows.filter(isFilled)
+  return [...filled.filter((r) => r.order.type === 'limit'), ...filled.filter((r) => r.order.type !== 'limit')]
+}
+
+/**
+ * Each assumed fill of the day that counts, next to the order it answers, in the fills' order. None for a flagged day.
+ * A day's fills are made from `filledRows` of its rows, one each: the two are paired by position, never by price and share count.
+ */
+export function assumedFillOrders(day: IbAssumedDay): { fill: IbFill; order: IbOrder }[] {
+  const filled = filledRows(day.rows)
+  return day.fills.map((fill, n) => ({ fill, order: filled[n]!.order }))
 }
 
 /**

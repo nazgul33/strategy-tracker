@@ -7,7 +7,7 @@ import { ensureCycle } from './cycles'
 import type { IbReadDeps } from './runs'
 import { bookedSliceOf, type IbParts, type IbSlice } from './load'
 import { orderDay } from './order-day'
-import type { IbCycleRow, IbRunRow } from './repo-types'
+import type { IbCycleRow, IbFillRow, IbRunRow, NewIbFill } from './repo-types'
 import { sliceOf, writeSliceOf } from './slice'
 
 export class IbNotFoundError extends Error {}
@@ -16,6 +16,12 @@ export class IbNotFoundError extends Error {}
 export const NEW_ENTRY_ID = Number.MAX_SAFE_INTEGER
 /** The id of a fill that is not stored yet: after every stored fill of its day and before every assumed fill of it. */
 export const WOULD_BE_FILL_ID = ASSUMED_FILL_ID_BASE - 1
+/**
+ * Several fills that are not stored yet, as their rows will be, in the order they will be stored: after every stored fill, before every
+ * assumed one, and in the order given. One fill gets `WOULD_BE_FILL_ID`.
+ */
+export const wouldBeFills = (fills: readonly NewIbFill[]): IbFillRow[] =>
+  fills.map((f, n) => ({ ...f, id: ASSUMED_FILL_ID_BASE - fills.length + n, createdAt: '' }))
 export const MAX_NOTE = 255
 
 export function isIsoDate(v: unknown): v is ISODate {

@@ -8,6 +8,7 @@ import { correctionDto, fillDto } from '../../domain/ib/entry-views'
 import { nyNowOf } from '../../domain/ib/order-day'
 import { enterIbSplit, removeIbOwnerSplit } from '../../domain/ib/owner-split'
 import type { IbRunRow } from '../../domain/ib/repo-types'
+import { settleAsAssumed, settleByHand } from '../../domain/ib/settle'
 import { splitStates } from '../../domain/ib/splits'
 
 const NOT_FOUND = { error: 'not found' }
@@ -66,6 +67,12 @@ export function ibEntriesRouter(deps: HttpDeps): Hono {
     await removeIbSplitAnswer(run, corrId, readDeps())
     return c.body(null, 204)
   }, 'corrId'))
+
+  // "Filled as assumed" for every assumed day up to `through`, and "Edit and book" for one assumed day.
+  r.post('/runs/:id/assumed', route(async (c, run) => c.json(await settleAsAssumed(run, (await readBody(c))?.through, readDeps()))))
+  r.put('/runs/:id/assumed/:date', route(async (c, run) => (
+    c.json({ ids: await settleByHand(run, c.req.param('date') ?? '', await readBody(c), readDeps()) }, 201)
+  )))
 
   r.post('/runs/:id/splits', route(async (c, run) => c.json(await enterIbSplit(run, await readBody(c), readDeps()), 201)))
   r.delete('/runs/:id/splits/:date', route(async (c, run) => {

@@ -191,6 +191,8 @@ export function getIbRepos(db: Db): IbRepos {
     async listForRun(runId) { return db.select().from(s.ibSettledDays).where(eq(s.ibSettledDays.runId, runId)).orderBy(s.ibSettledDays.tradeDate) },
     async mark(runId, tradeDate, how) { await markIn(db, runId, tradeDate, how) },
     async settle(runId, days, fills) {
+      const foreign = fills.find((f) => f.runId !== runId)
+      if (foreign !== undefined) throw new Error(`ib settle for run ${runId} was given a fill of run ${foreign.runId}`)
       if (days.length === 0 && fills.length === 0) return []
       return db.transaction(async (tx) => {
         const ids: number[] = []

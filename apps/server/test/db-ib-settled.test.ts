@@ -87,4 +87,26 @@ describeIf('db integration: infinite buying settled days', () => {
     expect(await repos.ibFillRepo.listForRun(a)).toEqual([])
     expect((await repos.ibSettledDayRepo.listForRun(a)).map((d) => [d.tradeDate, d.how])).toEqual([['2026-11-02', 'manual']])
   })
+
+  test('all or nothing: when the second day\'s fill cannot be stored, the first day is not settled either', async () => {
+    const a = await newRunId()
+    const tooMany = 3_000_000_000
+    await expect(repos.ibSettledDayRepo.settle(
+      a,
+      [{ tradeDate: '2026-11-03', how: 'assumed' }, { tradeDate: '2026-11-04', how: 'assumed' }],
+      [fill(a, '2026-11-03', 5), fill(a, '2026-11-04', tooMany)],
+    )).rejects.toThrow()
+    expect(await repos.ibFillRepo.listForRun(a)).toEqual([])
+    expect(await repos.ibSettledDayRepo.listForRun(a)).toEqual([])
+  })
+
+  test('settle refuses a fill of another run before it writes anything', async () => {
+    const a = await newRunId()
+    const b = await newRunId()
+    await expect(repos.ibSettledDayRepo.settle(a, [{ tradeDate: '2026-11-03', how: 'assumed' }], [fill(a, '2026-11-03', 5), fill(b, '2026-11-03', 6)]))
+      .rejects.toThrow(`run ${b}`)
+    expect(await repos.ibFillRepo.listForRun(a)).toEqual([])
+    expect(await repos.ibFillRepo.listForRun(b)).toEqual([])
+    expect(await repos.ibSettledDayRepo.listForRun(a)).toEqual([])
+  })
 })

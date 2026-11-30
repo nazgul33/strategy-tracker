@@ -43,4 +43,12 @@ describe('fake ibSettledDayRepo', () => {
     expect(await f.repos.ibFillRepo.listForRun(1)).toEqual([])
     expect((await f.repos.ibSettledDayRepo.listForRun(1)).map((d) => [d.tradeDate, d.how])).toEqual([['2026-11-03', 'manual']])
   })
+
+  test('settle refuses a fill of another run before it writes anything', async () => {
+    const f = makeIbFakes()
+    await expect(f.repos.ibSettledDayRepo.settle(1, [{ tradeDate: '2026-11-03', how: 'assumed' }], [fill(1, '2026-11-03', 5), fill(2, '2026-11-03', 6)]))
+      .rejects.toThrow('run 2')
+    expect(f.fills).toEqual([])
+    expect(f.settled).toEqual([])
+  })
 })

@@ -1,0 +1,78 @@
+import { DomainError, type ISODate } from '@st/core'
+import { withRunLock } from '../run-lock'
+import { assumedFillOrders, assumption, type IbAssumedFlag } from './assumed'
+import { parseIbFill, withFee } from './booking'
+import { beginWrite, checkWrite, endWrite, isIsoDate, wouldBeFills } from './entry'
+import type { IbParts } from './load'
+import type { IbRunRow, IbSettledHow, NewIbFill } from './repo-types'
+import type { IbReadDeps } from './runs'
+
+/** `days`: the days settled, oldest first, each with the number of fills booked for it. `left`: the flagged days, which are not settled. */
+export interface IbSettleResult { days: { date: ISODate; fills: number }[]; left: { date: ISODate; flag: IbAssumedFlag }[]; fillIds: number[] }
+
+const MAX_FILLS = 50
+
+/**
+ * The run as it would be after a settle: the fills as booked rows and the days marked. The marks are part of it because a fill does not
+ * always settle its day: with no fill, or with only a take-profit fill, the day's assumed fills would still count.
+ */
+function settledParts(parts: IbParts, days: readonly ISODate[], how: IbSettledHow, fills: readonly NewIbFill[]): IbParts {
+  const marks = days.map((tradeDate) => ({ runId: parts.run.id, tradeDate, how, createdAt: '' }))
+  return { ...parts, fills: [...parts.fills, ...wouldBeFills(fills)], settled: [...parts.settled, ...marks] }
+}
+
+/**
+ * Books the assumed fills of every unflagged assumed day up to and including `through`, and marks those days.
+ * What is booked is the assumption as it stands under the lock: each fill with its order's kind and price (none for a market-on-close
+ * order) and the assumed fee, in the order the assumption numbers them, so the stored ids keep that order and no figure moves. A day with
+ * nothing assumed filled gets its mark only. A flagged day is left: the owner settles it by hand.
+ * The booked entries must pass their checks without the days that stay assumed (`checkWrite`). When they only pass with a later assumed
+ * day, the days up to `through` can only be settled together with it: `ib-settle-with-later`.
+ */
+export function settleAsAssumed(run: IbRunRow, through: unknown, deps: IbReadDeps): Promise<IbSettleResult> {
+  return withRunLock(run.id, async () => {
+    if (!isIsoDate(through)) throw new DomainError('invalid-date')
+    const { run: current, parts, target } = await beginWrite(run, deps)
+    const cycle = parts.cycles.at(-1)!
+    const days = assumption(parts, cycle).days.filter((d) => d.date <= through)
+    const left = days.flatMap((d) => (d.flag === null ? [] : [{ date: d.date, flag: d.flag }]))
+    const settled = days.filter((d) => d.flag === null)
+    if (settled.length === 0) return { days: [], left, fillIds: [] }
+    const fills = settled.flatMap((d) => assumedFillOrders(d).map(({ fill, order }): NewIbFill => ({
+      runId: run.id, side: fill.side, shares: fill.shares, price: fill.price, fee: fill.feeCents, filledOn: fill.filledOn,
+      source: 'assumed', orderKind: order.kind, orderPrice: order.price,
+    })))
+    const dates = settled.map((d) => d.date)
+    try {
+      checkWrite(parts, settledParts(parts, dates, 'assumed', fills), cycle, dates[0]!, target)
+    } catch (e) {
+      throw e instanceof DomainError && e.kind === 'ib-settle-first' ? new DomainError('ib-settle-with-later') : e
+    }
+    const fillIds = await deps.repos.ibSettledDayRepo.settle(run.id, dates.map((tradeDate) => ({ tradeDate, how: 'assumed' })), fills)
+    await endWrite(current, deps, target)
+    return { days: settled.map((d) => ({ date: d.date, fills: d.fills.length })), left, fillIds }
+  })
+}
+
+/**
+ * Books the given fills for one assumed day as manual fills and marks it; no fills records that nothing filled.
+ * The day is an assumed day of the latest cycle, flagged or not. Each fill is read as a typed fill is, with `day` as its date whatever the
+ * body says. The mark settles the day whatever the fills are, so its own assumed fills are gone from the would-be state.
+ */
+export function settleByHand(run: IbRunRow, day: string, body: unknown, deps: IbReadDeps): Promise<number[]> {
+  return withRunLock(run.id, async () => {
+    if (!isIsoDate(day)) throw new DomainError('invalid-date')
+    const given: unknown = (body as { fills?: unknown } | null | undefined)?.fills
+    if (!Array.isArray(given) || given.length > MAX_FILLS) throw new DomainError('invalid-body')
+    const { run: current, parts, target } = await beginWrite(run, deps)
+    const cycle = parts.cycles.at(-1)!
+    if (!assumption(parts, cycle).days.some((d) => d.date === day)) throw new DomainError('ib-day-not-assumed')
+    const fills = given.map((g): NewIbFill => ({
+      runId: run.id, ...withFee(parseIbFill({ ...g, filledOn: day }, deps.now.today), cycle.costPpm), source: 'manual', orderPrice: null,
+    }))
+    checkWrite(parts, settledParts(parts, [day], 'manual', fills), cycle, day, target)
+    const ids = await deps.repos.ibSettledDayRepo.settle(run.id, [{ tradeDate: day, how: 'manual' }], fills)
+    await endWrite(current, deps, target)
+    return ids
+  })
+}
