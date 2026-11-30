@@ -75,9 +75,20 @@ export function landing(parts: IbParts, date: ISODate | null, belongs: IbCycleRo
 }
 
 /** The would-be entries of the cycle must keep the shares and the cash at or above 0 and the books inside the safe integer range. */
-export function checkBooks(slice: IbSlice, fills: readonly IbFill[], corrections: readonly IbCorrection[]): void {
+function checkBooks(slice: IbSlice, fills: readonly IbFill[], corrections: readonly IbCorrection[]): void {
   const fault = bookFault(slice.cycle, fills, corrections)
   if (fault !== null) throw new DomainError(`ib-${fault}`)
+}
+
+/** The morning M on which the replay of the slice finds the cycle ended, null when it is not ended by `target`. */
+export function cycleEndMorning(slice: IbSlice, fills: readonly IbFill[], corrections: readonly IbCorrection[], target: ISODate): ISODate | null {
+  try {
+    const morning = ibReplay({ cycle: slice.cycle, fills, corrections, holds: slice.holds, closes: slice.closes, priceSplits: slice.priceSplits, target })
+    return morning.kind === 'cycle-ended' ? morning.date : null
+  } catch (e) {
+    if (!(e instanceof RangeError)) throw e
+    return null
+  }
 }
 
 /**
@@ -85,17 +96,11 @@ export function checkBooks(slice: IbSlice, fills: readonly IbFill[], corrections
  * the next cycle would start without that fill. Run after `checkBooks`, before any store is changed.
  * `lookFor`: the fills looked for on or after M, when they are not all of the fills the cycle is replayed with.
  */
-export function checkCycleEnd(
+function checkCycleEnd(
   slice: IbSlice, fills: readonly IbFill[], corrections: readonly IbCorrection[], target: ISODate, lookFor: readonly IbFill[] = fills,
 ): void {
-  let endsOn: ISODate | null = null
-  try {
-    const morning = ibReplay({ cycle: slice.cycle, fills, corrections, holds: slice.holds, closes: slice.closes, priceSplits: slice.priceSplits, target })
-    if (morning.kind === 'cycle-ended') endsOn = morning.date
-  } catch (e) {
-    if (!(e instanceof RangeError)) throw e
-  }
-  if (endsOn !== null && lookFor.some((f) => f.filledOn >= endsOn!)) throw new DomainError('ib-fill-after-cycle-end')
+  const endsOn = cycleEndMorning(slice, fills, corrections, target)
+  if (endsOn !== null && lookFor.some((f) => f.filledOn >= endsOn)) throw new DomainError('ib-fill-after-cycle-end')
 }
 
 /** A write's own checks, on the booked entries of `cycle` as `then` holds them: the books check and the cycle-end check, with their own codes. */
