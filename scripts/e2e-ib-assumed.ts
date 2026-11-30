@@ -16,7 +16,7 @@ import { jsonOf, type E2eCtx } from './e2e-ctx'
 import { checkAssumedDays } from './e2e-ib-assumed-days'
 import { checkAssumedEnd } from './e2e-ib-assumed-end'
 import {
-  A, AQ, AQ_COST_PPM, AQ_NAME, AQ_POOL_CENTS, AQ_SPLITS, booksOf, evening, feeOf, fill, filledLine, hasBlock, makeAssumedKit, morning, notFilledLine, orderLine,
+  A, AQ, AQ_COST_PPM, AQ_NAME, AQ_POOL_CENTS, AQ_SPLITS, booksOf, evening, feeOf, fill, filledLine, hasBlock, makeAssumedKit, morning, notFilledLine, orderLine, orderLinesIn,
   pressButton, px, usd, type Ledger, type OrderWire,
 } from './e2e-ib-assumed-kit'
 import type { IbKit } from './e2e-ib-kit'
@@ -81,8 +81,8 @@ async function firstDay(k: IbKit): Promise<Ledger> {
   c.ok(day2.counts.sent === 1 && day2.msgs.length === 1 && hasBlock(text, block), `day 2 message: the block of day 1, line by line:\n    ${block.join('\n    ')}`)
   c.ok(text.indexOf(block[3]!) < text.indexOf(t('ib-mode', 'en', { mode: t('ib-day-first-half', 'en') })) && text.indexOf(t('ib-orders-head', 'en', { name: AQ_NAME, ticker: AQ, date: A(2), cycle: 1 })) === 0,
     'the block comes after the head line and before the mode line')
-  c.ok(before.plan.orders.length > 2 && before.plan.orders.every((o: OrderWire) => text.includes(orderLine(o))) && before.plan.provisional === false,
-    `the orders of the message are the detail's: ${before.plan.orders.length} rows`)
+  c.ok(before.plan.orders.length > 2 && before.plan.orders.every((o: OrderWire) => text.includes(orderLine(o))) && orderLinesIn(text).length === before.plan.orders.length
+    && before.plan.provisional === false, `the orders of the message are the detail's: ${before.plan.orders.length} rows, and the message has no other order line`)
   const logged = (await k.log()).find((e) => e.tradeDate === A(2) && e.kind === 'morning')
   c.ok(JSON.stringify(logged.orders) === JSON.stringify(before.plan.orders) && logged.state.assumedDays.length === 1 && logged.state.assumedDays[0].date === A(1)
     && logged.state.assumedDays[0].rows[0].outcome === 'filled', 'the log row keeps the orders and the assumed day it was computed on')

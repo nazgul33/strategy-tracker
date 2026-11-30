@@ -9,7 +9,7 @@ import { nyNowOf, orderDay } from '../../domain/ib/order-day'
 import type { IbRunRow } from '../../domain/ib/repo-types'
 import { logIbPlan } from '../../domain/ib/resend'
 import { cycleViews } from '../../domain/ib/view'
-import { sendIbOrders } from '../../wire/ib-actions'
+import { sendIbOrders } from '../../wire/ib-orders'
 
 const NOT_FOUND = { error: 'not found' }
 const LOG_PAGE_DEFAULT = 10

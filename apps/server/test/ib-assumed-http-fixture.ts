@@ -18,8 +18,8 @@ export const fillBody = (side: 'buy' | 'sell', shares: number, price: string, fi
   ({ side, shares, price, fee: '0', filledOn, ...(orderKind === undefined ? {} : { orderKind }) })
 
 /** The assumed-fills run (`assumedRun`) behind the HTTP app with the clock at `nowIso`, and the kit that seeds its days. */
-export async function assumedHttp(nowIso = WED_AM) {
-  const s = await ibSetup(nowIso)
+export async function assumedHttp(nowIso = WED_AM, over: Parameters<typeof ibSetup>[1] = {}) {
+  const s = await ibSetup(nowIso, over)
   const runId = await assumedRun(s.f)
   const kit = assumedKit(s.f, runId)
   const at = (path: string) => `/api/ib/runs/${runId}${path}`

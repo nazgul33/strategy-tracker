@@ -55,12 +55,15 @@ export const cycleA: IbCycleParams = { startDate: A(1), poolCents: AQ_POOL_CENTS
 //                      fills at the close.
 //   A11 45.80 / 46.20  the close is above the main row (about 45.5) and under the take-profit (46.00), the high reaches it: only the take-profit of
 //                      the two shares fills, at 46.00.
+//   A12 48.00 / 49.00  the close is above every buy row and the high reaches the take-profit of the one share held (46.00): a second assumed
+//                      sell-out, which the web settles.
+//   A13 47.00 / 47.50  cycle 3, first buy at a pre-market price of 48.00 (the close before): the main row and the ladder rows above the close fill at the close.
 export const CLOSES: Record<string, string> = {
   [prevTradingDay(A(1))]: '40.00', [A(1)]: '40.00', [A(2)]: '40.00', [A(3)]: '45.30', [A(4)]: '45.00', [A(5)]: '44.00', [A(6)]: '43.00',
-  [A(7)]: '44.50', [A(8)]: '42.00', [A(9)]: '49.50', [A(10)]: '40.00', [A(11)]: '45.80',
+  [A(7)]: '44.50', [A(8)]: '42.00', [A(9)]: '49.50', [A(10)]: '40.00', [A(11)]: '45.80', [A(12)]: '48.00', [A(13)]: '47.00',
 }
 export const HIGHS: Record<string, string> = {
-  [A(1)]: '40.60', [A(2)]: '40.40', [A(3)]: '45.50', [A(4)]: '46.00', [A(5)]: '44.20', [A(6)]: '43.20', [A(7)]: '44.60', [A(8)]: '42.30', [A(9)]: '50.00', [A(10)]: '40.60', [A(11)]: '46.20',
+  [A(1)]: '40.60', [A(2)]: '40.40', [A(3)]: '45.50', [A(4)]: '46.00', [A(5)]: '44.20', [A(6)]: '43.20', [A(7)]: '44.60', [A(8)]: '42.30', [A(9)]: '50.00', [A(10)]: '40.60', [A(11)]: '46.20', [A(12)]: '49.00', [A(13)]: '47.50',
 }
 
 /** The kit of the story: ticker IBAQ and its own fake provider; every morning's pre-market price is the day before's close, but on day 10. */
@@ -107,6 +110,9 @@ export function uncertainLine(o: OrderWire, high: bigint): string {
 
 export const notFilledLine = (n: number): string => (n === 1 ? t('ib-assumed-not-filled-one', 'en') : t('ib-assumed-not-filled', 'en', { n }))
 export const bookedLine = (o: OrderWire): string => t('ib-assumed-booked', 'en', { kind: kindWord(o.kind) })
+
+/** The order lines of an orders message: the lines that start with a side word. The lines of an assumed day are indented and start with another word. */
+export const orderLinesIn = (text: string): string[] => text.split('\n').filter((l) => l.startsWith(sideWord('buy') + ' ') || l.startsWith(sideWord('sell') + ' '))
 
 /** True when the lines stand one after the other, in order, inside the message. */
 export function hasBlock(text: string, lines: readonly string[]): boolean {

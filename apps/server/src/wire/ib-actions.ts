@@ -1,17 +1,14 @@
 import { DomainError, type ISODate } from '@st/core'
-import { buildIbOrdersKeyboard } from '@st/telegram'
-import { ibAssumedThrough } from '@st/telegram/ib'
 import { t, type Lang } from '@st/telegram/i18n'
 import { addIbCorrection } from '../domain/ib/corrections'
 import { isIsoDate } from '../domain/ib/entry'
 import type { IbLoadRepos } from '../domain/ib/load'
 import { nyNowOf, type NyNow } from '../domain/ib/order-day'
 import type { IbRunRow } from '../domain/ib/repo-types'
-import { resendIfChanged } from '../domain/ib/resend'
 import { settleAsAssumed, type IbSettleResult } from '../domain/ib/settle'
-import type { IbPlanView } from '../domain/ib/view'
 import { parseId } from '../http/params'
-import { broadcastNotice, type BroadcastDeps, type NoticeResult } from './broadcast'
+import type { BroadcastDeps } from './broadcast'
+import { sendChangedOrders } from './ib-orders'
 
 export interface IbActionDeps {
   repos: IbLoadRepos & Pick<BroadcastDeps<number>, 'notificationRepo'>
@@ -26,38 +23,6 @@ export interface IbActionDeps {
 
 const SPLIT_ANSWER = /^ib:s:(\d+):(\d{4}-\d{2}-\d{2})$/
 const FILLS_ANSWER = /^ib:f:(\d+):(\d{4}-\d{2}-\d{2})$/
-
-/**
- * What an orders message is sent with: one "Split as assumed" button per assumed split, in the order given (oldest first), each naming
- * its day when there are several, then one "Filled as assumed" button for the newest assumed day without a flag.
- * Undefined when the plan has neither.
- */
-export function ibOrderButtons(
-  runId: number, plan: Pick<IbPlanView, 'assumedSplits' | 'assumedDays'>, lang: Lang,
-): { reply_markup: ReturnType<typeof buildIbOrdersKeyboard> } | undefined {
-  const splits = plan.assumedSplits
-  const through = ibAssumedThrough(plan.assumedDays)
-  if (splits.length === 0 && through === null) return undefined
-  const label = (date: string) => (splits.length === 1 ? t('ib-btn-split-assumed', lang) : t('ib-btn-split-assumed-dated', lang, { date }))
-  return {
-    reply_markup: buildIbOrdersKeyboard(
-      runId, splits.map((s) => ({ effectiveOn: s.effectiveOn, label: label(s.effectiveOn) })),
-      through === null ? null : { through, label: t('ib-btn-filled-assumed', lang) },
-    ),
-  }
-}
-
-/**
- * Sends an orders message that replaces the morning's, as the morning's went out: as a notice of the run, recorded once per allowed chat
- * (once for the web when none is allowed) and then sent to each chat, with the plan's buttons under the last chunk.
- * Never rejects: a row or a message that fails is logged and does not stop the rest (`broadcastNotice`).
- */
-export function sendIbOrders(
-  deps: BroadcastDeps<number>, runId: number, chunks: string[], plan: Pick<IbPlanView, 'assumedSplits' | 'assumedDays'>, lang: Lang,
-): Promise<NoticeResult> {
-  const text = { record: chunks.join('\n'), send: chunks, extra: ibOrderButtons(runId, plan, lang) }
-  return broadcastNotice(deps, runId, text, { kind: 'ib-orders' })
-}
 
 /** What a settle did, as the reply says it: the days booked, or that nothing is left, then the flagged days it left. */
 function settledText(run: IbRunRow, res: IbSettleResult, lang: Lang): string {
@@ -112,27 +77,12 @@ export function makeIbActions(deps: IbActionDeps): { onIbAction(chatId: string, 
     }
   }
 
-  /**
-   * After a settle: when the order day's orders are final and are not the ones last sent, they are logged and sent as the resend route
-   * sends them, to every allowed chat: they replace the morning's wherever those went. Never throws: the settle is done and its reply is
-   * out, so a failure here is logged and nothing more is said; the owner has the run page.
-   */
-  async function sendChangedOrders(run: IbRunRow, now: NyNow): Promise<void> {
-    try {
-      const fresh = await resendIfChanged(run, lang, { repos, now })
-      if (!fresh) return
-      await sendIbOrders({ allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: repos.notificationRepo }, run.id, fresh.chunks, fresh.plan, lang)
-    } catch (e) {
-      console.error('ib orders after a settle failed:', { runId: run.id }, String(e))
-    }
-  }
-
   // One clock for the settle and the orders after it.
   async function onFills(chatId: string, runId: number, through: ISODate): Promise<void> {
     const now = nyNowOf(deps)
     const { text, settled } = await settleFills(runId, through, now)
     await deps.send(chatId, text)
-    if (settled) await sendChangedOrders(settled, now)
+    if (settled) await sendChangedOrders(settled, lang, { repos, now, notify: { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: repos.notificationRepo } })
   }
 
   // The reply is sent outside the booking's error handling: a reply that cannot be sent is thrown to the bot, not followed by a second line.

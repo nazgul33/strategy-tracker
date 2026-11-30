@@ -135,6 +135,7 @@ export function makeIbKit(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, sent: rea
       if (CLOSE[day] === undefined) throw new Error(`no close for ${day}`)
       return { date: day, close: provided(day, day), high: highOf(day, day), splits: reported(day) }
     },
+    // The production wiring of this function (main.ts) is covered by e2e-dashboard.ts; this one only lets the evening job see the kit's own closes.
     latestStoredCloseDate: async (tk) => (tk === ticker ? ((await repos.priceHistoryRepo.listForTicker(tk)).at(-1)?.tradeDate ?? null) : '9999-12-31'),
   })
 

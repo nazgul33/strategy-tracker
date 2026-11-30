@@ -8,8 +8,10 @@ import { correctionDto, fillDto } from '../../domain/ib/entry-views'
 import { nyNowOf } from '../../domain/ib/order-day'
 import { enterIbSplit, removeIbOwnerSplit } from '../../domain/ib/owner-split'
 import type { IbRunRow } from '../../domain/ib/repo-types'
+import type { IbReadDeps } from '../../domain/ib/runs'
 import { settleAsAssumed, settleByHand } from '../../domain/ib/settle'
 import { splitStates } from '../../domain/ib/splits'
+import { sendChangedOrders } from '../../wire/ib-orders'
 
 const NOT_FOUND = { error: 'not found' }
 
@@ -69,10 +71,20 @@ export function ibEntriesRouter(deps: HttpDeps): Hono {
   }, 'corrId'))
 
   // "Filled as assumed" for every assumed day up to `through`, and "Edit and book" for one assumed day.
-  r.post('/runs/:id/assumed', route(async (c, run) => c.json(await settleAsAssumed(run, (await readBody(c))?.through, readDeps()))))
-  r.put('/runs/:id/assumed/:date', route(async (c, run) => (
-    c.json({ ids: await settleByHand(run, c.req.param('date') ?? '', await readBody(c), readDeps()) }, 201)
-  )))
+  // After a settle the orders of the order day are sent again when they changed, as after the Telegram press; `resent` says whether they were.
+  const resendAfter = (run: IbRunRow, now: IbReadDeps['now']) => sendChangedOrders(run, deps.defaultSettings.digestLang, {
+    repos: deps.repos, now, notify: { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: deps.repos.notificationRepo },
+  })
+  r.post('/runs/:id/assumed', route(async (c, run) => {
+    const rd = readDeps()
+    const res = await settleAsAssumed(run, (await readBody(c))?.through, rd)
+    return c.json({ ...res, resent: res.days.length > 0 && (await resendAfter(run, rd.now)) })
+  }))
+  r.put('/runs/:id/assumed/:date', route(async (c, run) => {
+    const rd = readDeps()
+    const ids = await settleByHand(run, c.req.param('date') ?? '', await readBody(c), rd)
+    return c.json({ ids, resent: await resendAfter(run, rd.now) }, 201)
+  }))
 
   r.post('/runs/:id/splits', route(async (c, run) => c.json(await enterIbSplit(run, await readBody(c), readDeps()), 201)))
   r.delete('/runs/:id/splits/:date', route(async (c, run) => {

@@ -62,8 +62,10 @@ async function editAndBook(k: IbKit, ledger: Ledger): Promise<void> {
 
   // "Edit and book": the main row at another price, the average row left out.
   k.clock(A(3), '04:40')
+  const httpBefore = k.httpSent.length
   const edited = await k.send('PUT', `/ib/runs/${id}/assumed/${A(2)}`, { fills: [{ side: 'buy', shares: main.shares, price: '39.50', orderKind: 'main' }] })
-  const { ids } = await jsonOf(edited)
+  const editedBody = await jsonOf(edited)
+  const { ids } = editedBody
   ledger.push(fill('buy', main.shares, '39.50', A(2)))
   const stored = ((await k.get(`/ib/runs/${id}/fills`)) as any[]).find((f) => f.id === ids[0])
   const marks = await k.repos.ibSettledDayRepo.listForRun(id)
@@ -71,9 +73,12 @@ async function editAndBook(k: IbKit, ledger: Ledger): Promise<void> {
     && String(stored.price) === usd('39.50').toString() && stored.fee === feeOf(usd('39.50'), main.shares), `PUT /assumed/${A(2)} -> 201: one manual fill at 39.50 is stored`)
   c.ok(marks.map((m) => `${m.tradeDate} ${m.how}`).join() === `${A(1)} assumed,${A(2)} manual`, 'and day 2 is marked manual')
   const after = await figures(k, 'after Edit and book', ledger)
-  c.ok(after.pendingCount === 0 && after.plan.assumedDays.length === 0 && after.sentDiffers === true && after.plan.orders.every((o: OrderWire) => o.kind !== 'quarter'),
-    'pendingCount drops to 0, and the plan on the booked fill has no quarter sell, so it differs from the orders sent')
-  await resendAfterChange(k, A(3))
+  c.ok(after.pendingCount === 0 && after.plan.assumedDays.length === 0 && after.plan.orders.every((o: OrderWire) => o.kind !== 'quarter'),
+    'pendingCount drops to 0, and the plan on the booked fill has no quarter sell')
+  // The plan differs from the orders sent that morning, so the web settle sends the new ones, as the button does.
+  const resent = await logOf(k, A(3), 'resend')
+  c.ok(editedBody.resent === true && resent.length === 1 && JSON.stringify(resent[0].orders) === JSON.stringify(after.plan.orders) && k.httpSent.length === httpBefore + 1 && after.sentDiffers === false,
+    'the web settle sent the changed orders: resent true, one resend row for day 3 with the plan\'s orders, one message, and they no longer differ')
 }
 
 // ---- 5. day 3: the close fills nothing ----------------------------------------------------------------------------------------------------

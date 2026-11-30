@@ -13,7 +13,7 @@ import { planView, type IbPlanView } from '../domain/ib/view'
 import type { DayRepoSurface } from '../domain/repo-types'
 import { withRunLock } from '../domain/run-lock'
 import type { NoticeText } from '../wire/broadcast'
-import { ibOrderButtons } from '../wire/ib-actions'
+import { ibOrdersNotice, sendIbOrders } from '../wire/ib-orders'
 import { fetchClose, fetchCloseOutcome } from './close'
 import type { DayDeps } from './day'
 import { notifyDay } from './notify'
@@ -127,11 +127,13 @@ async function planRun(deps: DayDeps, listed: IbRunRow, today: ISODate, { final,
     if (plan.blocked !== null) return { outcome: 'skipped' as const, reason: plan.blocked === 'no-close' ? ('no-data' as const) : plan.blocked }
     const chunks = renderIbOrders(ordersViewOf(run, cycle, plan), deps.digestLang)
     await repos.ibDayLogRepo.insert(logRow('morning', run.id, cycle.seq, plan))
-    return { outcome: 'sent' as const, run, chunks, extra: ibOrderButtons(run.id, plan, deps.digestLang) }
+    return { outcome: 'sent' as const, run, chunks, plan }
   })
   if (!step) return 'nothing'
   if (step.outcome === 'sent') {
-    await notifyDay(deps, step.run.id, { record: step.chunks.join('\n'), send: step.chunks, extra: step.extra }, 'ib-orders')
+    await sendIbOrders(
+      { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: deps.repos.notificationRepo }, step.run.id, step.chunks, step.plan, deps.digestLang,
+    )
     return 'sent'
   }
   if (step.outcome === 'paused') return 'paused'
@@ -201,8 +203,7 @@ async function skippedDay(deps: DayDeps, id: number, today: ISODate, reason: IbS
 
 /** The skip line of a waiting run, the assumed splits and days of its plan as the orders message words them, and their buttons. */
 function waitingNotice(view: { runId: number; name: string; ticker: string; date: ISODate }, plan: IbPlanView, deps: DayDeps): NoticeText {
-  const chunks = renderIbWaiting({ ...view, ...assumedLinesOf(plan) }, deps.digestLang)
-  return { record: chunks.join('\n'), send: chunks, extra: ibOrderButtons(view.runId, plan, deps.digestLang) }
+  return ibOrdersNotice(view.runId, renderIbWaiting({ ...view, ...assumedLinesOf(plan) }, deps.digestLang), plan, deps.digestLang)
 }
 
 /** The stored reference price of the ticker and day, or the one stored now: the pre-market price, else the last close. */
