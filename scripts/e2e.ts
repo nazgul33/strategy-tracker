@@ -15,7 +15,7 @@
  * wire/capture against a fake vision model → duplicate guard → HTTP pending
  * confirm → state asserts → morning digest (+ cut-loss stops) → web viewmodels → stop-fill booking →
  * sim drafts (cached bars) → screenshot retention + vision review → web screenshot upload → deterministic sim → Value Rebalancing → VR screenshots →
- * the dashboard → Infinite Buying → Infinite Buying on assumed fills. Steps live in e2e-*.ts.
+ * the dashboard → Infinite Buying → on assumed fills → on screenshots. Steps live in e2e-*.ts.
  * Exit 0 = every pinned assertion below held.
  */
 import { getDb, closeDb, applyMigrations } from '../apps/server/src/db/client'
@@ -40,8 +40,7 @@ import { checkDeterministicSim } from './e2e-sim'
 import { checkVr, storingCloses } from './e2e-vr'
 import { checkVrCapture } from './e2e-vr-capture'
 import { checkDashboard } from './e2e-dashboard'
-import { checkIb } from './e2e-ib'
-import { checkIbAssumed } from './e2e-ib-assumed'
+import { checkIbStories } from './e2e-ib-stories'
 import { makePhoto } from './e2e-photo'
 
 // ---- fixtures ------------------------------------------------------------
@@ -98,7 +97,7 @@ async function main(): Promise<void> {
       fetchDailyBars: makeCachedBarReader({ upstream: async (t, from, to) => ({ bars: await barSource.upstream(t, from, to), splits: [] }), repos, today: () => TODAY }),
       allowedChatIds: ['chat-1'],
       send: async (chatId: string, text: string) => { httpSends.push({ chat: chatId, text }) },
-      routeCapture: makeCaptureRouting({ repos, vision: { baseUrl: `http://127.0.0.1:${vision.port}/v1`, baseUrlSource: 'env', model: 'e2e-vision', modelSource: 'env' }, getVisionApiKey: async () => ({ key: 'e2e-key', source: 'env' as const }), today: () => TODAY }),
+      routeCapture: makeCaptureRouting({ repos, vision: { baseUrl: `http://127.0.0.1:${vision.port}/v1`, baseUrlSource: 'env', model: 'e2e-vision', modelSource: 'env' }, getVisionApiKey: async () => ({ key: 'e2e-key', source: 'env' as const }), today: () => httpDeps.today() }),
     }
     const app = createApp(httpDeps)
     const req = (method: string, path: string, body?: unknown, token?: string) =>
@@ -144,7 +143,7 @@ async function main(): Promise<void> {
       repos,
       vision: { baseUrl: `http://127.0.0.1:${vision.port}/v1`, baseUrlSource: 'env', model: 'e2e-vision', modelSource: 'env' },
       getVisionApiKey: async () => ({ key: 'e2e-key', source: 'env' as const }),
-      today: () => TODAY,
+      today: () => httpDeps.today(), // TODAY, except while a step moves the clock (the Infinite Buying steps do)
       allowedChatIds: ['chat-1'],
       send: async (_chatId: string, text: string, extra?: Record<string, unknown>) => { captureMsgs.push({ text, extra }) },
     })
@@ -153,7 +152,8 @@ async function main(): Promise<void> {
       visionFills = fills
       try { return await app.request('/api/captures', { method: 'POST', headers: { authorization: `Bearer ${token}` }, body: form }) } finally { visionFills = VISION_FILLS }
     }
-    const ctx: E2eCtx = { ok, req, token, photo, upload }
+    const bot: E2eCtx['bot'] = { ...capture, msgs: captureMsgs, setFills: (fills) => { visionFills = fills ?? VISION_FILLS } }
+    const ctx: E2eCtx = { ok, req, token, photo, upload, bot }
     await photo(VISION_FILLS, IMG) // no run id in caption -> the question, answered for mean reversion
     ok(
       captureMsgs.some((m) => m.text === 'Booked NVDA buy 30 sh @ $179.50 on 2026-11-09 — confirm?\n⚠️ No usable trade date was read from the screenshot, so the capture date 2026-11-09 was used. Check the date and confirm this fill in the web app\'s Pending view.' && m.extra === undefined),
@@ -270,8 +270,8 @@ async function main(): Promise<void> {
     await checkVr(ctx, TODAY, () => runMorningPipeline(storingCloses(dayDeps, repos.priceHistoryRepo)), sent) // Value Rebalancing: closes stored as main.ts does
     await checkVrCapture(ctx, TODAY, () => runMorningPipeline(storingCloses(dayDeps, repos.priceHistoryRepo)), sent) // VR screenshots: pinned upload, confirm, the cycle hold, a shared ticker
     await checkDashboard(ctx, TODAY, dayDeps, repos.priceHistoryRepo, httpDeps) // dashboard: every row and total from the lists and the stored closes; a paused VR run's close caught up
-    await checkIb(ctx, dayDeps, httpDeps, sent) // Infinite Buying: the 04:30 job, orders, reverse mode, a provider's split assumed and answered, cycle 2, a split by hand, a split hold
-    await checkIbAssumed(ctx, dayDeps, httpDeps, sent) // Infinite Buying on assumed fills: the block and its button, settling by the button and by hand, typed fills, a sell-out, a flagged day
+    // Infinite Buying: the 04:30 job, orders, reverse mode, splits; assumed fills and their settling; screenshot intake (e2e-ib-stories.ts)
+    await checkIbStories(ctx, dayDeps, httpDeps, sent)
 
     // ---- teardown + idempotency proof -----------------------------------------
     await closeDb()
