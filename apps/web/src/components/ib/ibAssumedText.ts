@@ -33,11 +33,11 @@ export function assumedOutcomeText(t: Translate, row: IbAssumedRowDto, day: Pick
 }
 
 /** A line of a day's table: an order, or a run of ladder rows that are not filled. */
-export type IbAssumedLine = { row: IbAssumedRowDto } | { folded: number };
+export type AssumedTableLine = { row: IbAssumedRowDto } | { folded: number };
 
 /** The rows in the order sent, each run of neighbouring ladder rows that are not filled folded into one line with its count. */
-export function foldAssumedRows(rows: readonly IbAssumedRowDto[]): IbAssumedLine[] {
-  const lines: IbAssumedLine[] = [];
+export function foldAssumedRows(rows: readonly IbAssumedRowDto[]): AssumedTableLine[] {
+  const lines: AssumedTableLine[] = [];
   for (const row of rows) {
     const last = lines.at(-1);
     if (row.kind !== 'ladder' || row.outcome !== 'not-filled') lines.push({ row });

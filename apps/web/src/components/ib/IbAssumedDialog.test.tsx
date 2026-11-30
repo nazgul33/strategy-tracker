@@ -6,6 +6,7 @@ import type { IbAssumedDayDto, IbAssumedRowDto } from '../../api.ib.types';
 import { elementByTestId, inputByTestId } from '../../testing/dom';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
+import { lookup } from '../../i18n/catalog';
 import { IB_DAY_FILLED, IB_DAY_MISFIT, IB_DAY_QUIET, IB_ROW_UNCERTAIN } from '../../testing/ibAssumed';
 import { vrDialogHelpers } from '../../testing/vrDialog';
 
@@ -239,5 +240,16 @@ describe('IbAssumedDialog lines', () => {
     expect(lineKinds()).toEqual(['quarter', 'take-profit', 'main', 'average', '']);
     await act(async () => tick(0).click());
     expect(lineKinds()).toEqual(['quarter', 'main', 'average', '']);
+  });
+
+  it('names each remove button by its line, and heads the remove and tick columns for a screen reader', async () => {
+    await mount();
+    const buttons = [0, 1].map((i) => elementByTestId(`ibAssumedRemove-${i}`));
+    expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual(['Remove fill 1', 'Remove fill 2']);
+    const heads = [...document.querySelectorAll('[role="dialog"] th')].map((th) => th.textContent);
+    expect(heads.filter((text) => text === '')).toEqual([]);
+    expect(heads).toContain('Delete');
+    expect(heads).toContain('It filled');
+    expect(lookup('ko', 'ib.assumed.removeLine', { n: 2 })).toBe('2번째 체결 삭제');
   });
 });

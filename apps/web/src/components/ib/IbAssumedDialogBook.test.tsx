@@ -65,6 +65,7 @@ describe('IbAssumedDialog booking', () => {
   const fills = (call = 0) => (calls[call]!.body as { fills: Record<string, unknown>[] }).fills;
   // The fields of a line that are marked as failing: shares, price, fee.
   const marked = (i: number) => ['Shares', 'Price', 'Fee'].map((field) => inputByTestId(`ibAssumed${field}-${i}`).getAttribute('aria-invalid'));
+  const alertText = () => document.querySelector('[role="alert"]')?.textContent;
   const submitButton = () => document.querySelector('[role="dialog"] button[type="submit"]') as HTMLButtonElement;
   // Two presses before the page has drawn the first one: the button is not disabled yet.
   const pressTwice = async (button: HTMLButtonElement) => {
@@ -139,20 +140,23 @@ describe('IbAssumedDialog booking', () => {
     await h.type('ibAssumedShares-1', '0');
     await h.submit();
     expect(h.errorText()).toBe('Enter at least 1 share.');
+    expect(alertText()).toBe('Enter at least 1 share.');
     expect(marked(0)).toEqual([null, null, null]);
-    expect(marked(1)).toEqual(['true', 'true', 'true']);
+    expect(marked(1)).toEqual(['true', null, null]);
     expect(calls).toHaveLength(0);
 
     await h.type('ibAssumedShares-1', '5');
     await h.type('ibAssumedPrice-0', 'abc');
     await h.submit();
     expect(h.errorText()).toBe('Enter a price like 226.81.');
-    expect(marked(0)).toEqual(['true', 'true', 'true']);
+    expect(marked(0)).toEqual([null, 'true', null]);
     expect(marked(1)).toEqual([null, null, null]);
     await h.type('ibAssumedPrice-0', '60');
     await h.type('ibAssumedFee-1', '-1');
     await h.submit();
     expect(h.errorText()).toBe('Enter the fee as a number (0 is fine).');
+    expect(marked(0)).toEqual([null, null, null]);
+    expect(marked(1)).toEqual([null, null, 'true']);
     expect(calls).toHaveLength(0);
     expect(closed).toBe(0);
   });

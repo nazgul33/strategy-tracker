@@ -196,6 +196,7 @@
   "ib.assumed.outcome.not-placed": "내지 않음 (주문가 허용 범위 밖)",
   "ib.assumed.outcome.uncertain": "불확실 (정규장에서 도달하지 않음)",
   "ib.assumed.outcome.uncertainNoHigh": "불확실 (종가가 도달하지 않음)",
+  "ib.assumed.removeLine": "{n}번째 체결 삭제",
   "ib.assumed.resultBooked": "기록했습니다: {list}.",
   "ib.assumed.resultItem": "{date} (체결 {n}건)",
   "ib.assumed.resultItemNone": "{date} (체결 없음)",

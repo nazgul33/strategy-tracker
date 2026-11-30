@@ -196,6 +196,7 @@
   "ib.assumed.outcome.not-placed": "not placed (outside the acceptance range)",
   "ib.assumed.outcome.uncertain": "uncertain (not reached in the regular session)",
   "ib.assumed.outcome.uncertainNoHigh": "uncertain (the close did not reach it)",
+  "ib.assumed.removeLine": "Remove fill {n}",
   "ib.assumed.resultBooked": "Booked: {list}.",
   "ib.assumed.resultItem": "{date} ({n} fills)",
   "ib.assumed.resultItemNone": "{date} (nothing filled)",

@@ -12,7 +12,7 @@ import { useT } from '../../i18n';
 import { Button, Modal, TableWrap, Td, Th } from '../ui';
 import { IbAssumedLine, type IbAssumedLineState as Line, type IbAssumedLineText as LineText } from './IbAssumedLine';
 import { needsReread } from './ibAssumedText';
-import { ibFillChecks } from './ibFillChecks';
+import { ibFillChecks, type IbFillField } from './ibFillChecks';
 import { IbOrderCells, IbOrderHeads } from './IbOrderTable';
 
 export interface IbAssumedDialogProps {
@@ -52,7 +52,7 @@ export function IbAssumedDialog({ runId, day, costPpm, onClose, onSaved }: IbAss
   const [step, setStep] = useState<'form' | 'nothing'>('form');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [badLine, setBadLine] = useState<number | null>(null);
+  const [bad, setBad] = useState<{ line: number; field: IbFillField } | null>(null);
   // `busy` is the state of the render a handler was made in; this also stops a second call made before the next render.
   const sending = useRef(false);
   const date = isoDate(day.date);
@@ -81,11 +81,11 @@ export function IbAssumedDialog({ runId, day, costPpm, onClose, onSaved }: IbAss
     });
 
   // The fills to send, or the first line that fails a client check with its message.
-  const checked = (): IbSettleFillInput[] | { line: number; error: string } => {
+  const checked = (): IbSettleFillInput[] | { line: number; field: IbFillField; error: string } => {
     const fills: IbSettleFillInput[] = [];
     for (const line of lines) {
       const result = ibFillChecks(t, { side: line.side, shares: line.shares, price: line.price, fee: line.fee, filledOn: date });
-      if ('error' in result) return { line: line.id, error: result.error };
+      if ('error' in result) return { line: line.id, field: result.field, error: result.error };
       const { side, shares, price, fee } = result.value;
       fills.push({ side, shares, price, fee, ...(line.orderKind === '' ? {} : { orderKind: line.orderKind }) });
     }
@@ -116,18 +116,18 @@ export function IbAssumedDialog({ runId, day, costPpm, onClose, onSaved }: IbAss
     e.preventDefault();
     if (busy) return;
     setError(null);
-    setBadLine(null);
+    setBad(null);
     if (lines.length === 0) return setStep('nothing');
     const fills = checked();
     if (!Array.isArray(fills)) {
-      setBadLine(fills.line);
+      setBad({ line: fills.line, field: fills.field });
       return setError(fills.error);
     }
     void send(fills);
   };
 
   const errorLine = error !== null && (
-    <p data-testid="error" className="text-sm text-red-600 dark:text-red-400">
+    <p data-testid="error" role="alert" className="text-sm text-red-600 dark:text-red-400">
       {error}
     </p>
   );
@@ -169,7 +169,9 @@ export function IbAssumedDialog({ runId, day, costPpm, onClose, onSaved }: IbAss
                 <Th>{t('manualPrice')}</Th>
                 <Th>{t('manualFee')}</Th>
                 <Th>{t('ib.fill.kind')}</Th>
-                <Th />
+                <Th>
+                  <span className="sr-only">{t('dialog.delete')}</span>
+                </Th>
               </tr>
             </thead>
             <tbody>
@@ -178,7 +180,7 @@ export function IbAssumedDialog({ runId, day, costPpm, onClose, onSaved }: IbAss
                   key={line.id}
                   line={line}
                   index={i}
-                  invalid={line.id === badLine}
+                  invalid={line.id === bad?.line ? bad.field : null}
                   onChange={(patch) => change(line.id, patch)}
                   onRemove={() => setLines((all) => all.filter((x) => x.id !== line.id))}
                 />
@@ -194,7 +196,9 @@ export function IbAssumedDialog({ runId, day, costPpm, onClose, onSaved }: IbAss
             <thead>
               <tr>
                 <IbOrderHeads />
-                <Th />
+                <Th>
+                  <span className="sr-only">{t('ib.assumed.tick')}</span>
+                </Th>
               </tr>
             </thead>
             <tbody>

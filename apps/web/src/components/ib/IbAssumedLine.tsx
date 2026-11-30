@@ -3,6 +3,7 @@ import type { IbSide } from '../../api.ib.types';
 import { useT } from '../../i18n';
 import { Button, Input, Select, Td } from '../ui';
 import { IB_ORDER_KINDS } from './ibEntryText';
+import type { IbFillField } from './ibFillChecks';
 import { rowKindText } from './ibText';
 
 export interface IbAssumedLineState {
@@ -27,8 +28,8 @@ export interface IbAssumedLineProps {
   line: IbAssumedLineState;
   /** The line's place in the list: the suffix of its test ids. */
   index: number;
-  /** The line failed a client check: its fields are marked. */
-  invalid: boolean;
+  /** The field of the line that failed a client check, which is marked; the line itself is tinted. */
+  invalid: IbFillField | null;
   onChange: (patch: Partial<IbAssumedLineText>) => void;
   onRemove: () => void;
 }
@@ -36,7 +37,7 @@ export interface IbAssumedLineProps {
 export function IbAssumedLine({ line, index, invalid, onChange, onRemove }: IbAssumedLineProps) {
   const t = useT();
   return (
-    <tr data-testid="ibAssumedLine" className={invalid ? 'bg-destructive/10' : undefined}>
+    <tr data-testid="ibAssumedLine" className={invalid !== null ? 'bg-destructive/10' : undefined}>
       <Td>
         <Select
           data-testid={`ibAssumedSide-${index}`}
@@ -56,7 +57,7 @@ export function IbAssumedLine({ line, index, invalid, onChange, onRemove }: IbAs
           value={line.shares}
           onChange={(e) => onChange({ shares: e.target.value })}
           inputMode="numeric"
-          invalid={invalid}
+          invalid={invalid === 'shares'}
           required
         />
       </Td>
@@ -68,7 +69,7 @@ export function IbAssumedLine({ line, index, invalid, onChange, onRemove }: IbAs
           value={line.price}
           onChange={(e) => onChange({ price: e.target.value })}
           inputMode="decimal"
-          invalid={invalid}
+          invalid={invalid === 'price'}
           required
         />
       </Td>
@@ -80,7 +81,7 @@ export function IbAssumedLine({ line, index, invalid, onChange, onRemove }: IbAs
           value={line.fee}
           onChange={(e) => onChange({ fee: e.target.value })}
           inputMode="decimal"
-          invalid={invalid}
+          invalid={invalid === 'fee'}
         />
       </Td>
       <Td>
@@ -99,7 +100,7 @@ export function IbAssumedLine({ line, index, invalid, onChange, onRemove }: IbAs
         </Select>
       </Td>
       <Td className="text-right">
-        <Button data-testid={`ibAssumedRemove-${index}`} onClick={onRemove}>
+        <Button data-testid={`ibAssumedRemove-${index}`} aria-label={t('ib.assumed.removeLine', { n: index + 1 })} onClick={onRemove}>
           {t('dialog.delete')}
         </Button>
       </Td>
