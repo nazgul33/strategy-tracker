@@ -20,14 +20,14 @@ export async function ibRunParam(deps: HttpDeps, raw: string): Promise<IbRunRow 
   return id === null ? null : deps.repos.ibRunRepo.get(id)
 }
 
+// A domain refusal is a 422; a waiting screenshot row that was decided already is a 409.
 function ibFail(c: Context, e: unknown) {
   if (e instanceof IbNotFoundError) return c.json(NOT_FOUND, 404)
-  if (e instanceof DomainError) return c.json({ error: e.kind }, 422)
+  if (e instanceof DomainError) return c.json({ error: e.kind }, e.kind === 'ib-not-pending' ? 409 : 422)
   throw e
 }
 
-export function ibEntriesRouter(deps: HttpDeps): Hono {
-  const r = new Hono()
+export function ibRouteHelpers(deps: HttpDeps) {
   const readDeps = () => ({ repos: deps.repos, now: nyNowOf(deps) })
   const readBody = (c: Context) => c.req.json().catch(() => ({}))
 
@@ -42,6 +42,12 @@ export function ibEntriesRouter(deps: HttpDeps): Hono {
       return ibFail(c, e)
     }
   }
+  return { readDeps, readBody, route }
+}
+
+export function ibEntriesRouter(deps: HttpDeps): Hono {
+  const r = new Hono()
+  const { readDeps, readBody, route } = ibRouteHelpers(deps)
 
   r.get('/runs/:id/fills', route(async (c, run) => {
     const [fills, cycles] = await Promise.all([deps.repos.ibFillRepo.listForRun(run.id), deps.repos.ibCycleRepo.listForRun(run.id)])
