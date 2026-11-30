@@ -204,7 +204,7 @@ export async function photoAs(
     handlers: Pick<ReturnType<typeof makeCaptureHandlers>, 'onPhoto' | 'onChoice'>;
     sent: { text: string; extra?: Record<string, unknown> }[];
   },
-  strategy: 'mr' | 'vr',
+  strategy: 'mr' | 'vr' | 'ib',
   image: { base64: string; mime: string } = { base64: PNG_B64, mime: 'image/png' },
   chatId = '777',
 ): Promise<void> {
@@ -214,5 +214,5 @@ export async function photoAs(
   const id = /^cs:(\d+):m$/.exec(markup?.inline_keyboard[0]?.[0]?.callback_data ?? '')?.[1];
   if (!id) throw new Error('photoAs: the photo was not asked about');
   h.sent.splice(at, 1);
-  await h.handlers.onChoice(chatId, `cs:${id}:${strategy === 'mr' ? 'm' : 'v'}`);
+  await h.handlers.onChoice(chatId, `cs:${id}:${{ mr: 'm', vr: 'v', ib: 'i' }[strategy]}`);
 }

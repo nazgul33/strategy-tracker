@@ -97,8 +97,15 @@ export function createBot(deps: BotDeps): Bot {
     } catch (e) {
       console.error('[bot] answerCallbackQuery failed:', String(e))
     }
-    if (data.startsWith('cs:')) await deps.onChoice(chatId, data)
-    else if (await deps.blocked(chatId)) return
+    if (data.startsWith('cs:')) {
+      // Taken off before the choice is handled: reading a screenshot can take a minute, and a second press in that time adds nothing.
+      try {
+        await ctx.editMessageReplyMarkup()
+      } catch (e) {
+        console.error('[bot] removing the strategy question buttons failed:', String(e))
+      }
+      await deps.onChoice(chatId, data)
+    } else if (await deps.blocked(chatId)) return
     else if (data.startsWith('ib:')) await deps.onIbAction(chatId, data)
     else await deps.onConfirm(chatId, data, data.startsWith('yes:'))
   })
@@ -122,13 +129,17 @@ export function buildPendingKeyboard(id: string) {
   }
 }
 
-export function buildChoiceKeyboard(id: string, labels: { mr: string; vr: string; cancel: string }) {
+/** Two rows: Mean reversion, VR, IB (`cs:<id>:m`, `:v`, `:i`); then Cancel (`cs:<id>:x`). */
+export function buildChoiceKeyboard(id: string, labels: { mr: string; vr: string; ib: string; cancel: string }) {
   return {
-    inline_keyboard: [[
-      { text: labels.mr, callback_data: `cs:${id}:m` },
-      { text: labels.vr, callback_data: `cs:${id}:v` },
-      { text: labels.cancel, callback_data: `cs:${id}:x` },
-    ]],
+    inline_keyboard: [
+      [
+        { text: labels.mr, callback_data: `cs:${id}:m` },
+        { text: labels.vr, callback_data: `cs:${id}:v` },
+        { text: labels.ib, callback_data: `cs:${id}:i` },
+      ],
+      [{ text: labels.cancel, callback_data: `cs:${id}:x` }],
+    ],
   }
 }
 

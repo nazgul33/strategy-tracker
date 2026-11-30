@@ -71,7 +71,7 @@ describe('bot: an Infinite Buying button', () => {
     expect(h.log).toEqual([
       'answerCallbackQuery', 'blocked 111', 'onConfirm 111 yes:9 true',
       'answerCallbackQuery', 'blocked 111', 'onConfirm 111 no:9 false',
-      'answerCallbackQuery', 'onChoice 111 cs:5:v',
+      'answerCallbackQuery', 'editMessageReplyMarkup', 'onChoice 111 cs:5:v',
     ])
   })
 
@@ -79,7 +79,7 @@ describe('bot: an Infinite Buying button', () => {
     const h = harness(true)
     await h.press('cs:5:v')
     await h.press('yes:9')
-    expect(h.log).toEqual(['answerCallbackQuery', 'onChoice 111 cs:5:v', 'answerCallbackQuery', 'blocked 111'])
+    expect(h.log).toEqual(['answerCallbackQuery', 'editMessageReplyMarkup', 'onChoice 111 cs:5:v', 'answerCallbackQuery', 'blocked 111'])
   })
 
   test('data that only resembles the prefix still goes to onConfirm', async () => {

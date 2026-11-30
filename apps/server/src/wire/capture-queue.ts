@@ -9,6 +9,7 @@ import { parseId } from '../http/params';
 import { makeExpiryReporter } from './capture-expiry';
 import type { Expired } from './capture-expiry';
 import type { CaptureEvent, CaptureStrategy, RouteCapture, RouteCaptureRequest } from './capture-route';
+import { STRATEGY_LABEL_KEYS } from './strategy-labels';
 
 export interface QueueDeps {
   repos: { captureChoiceRepo: CaptureChoiceRepo };
@@ -20,7 +21,14 @@ export interface QueueDeps {
   reply(chatId: string, event: CaptureEvent): Promise<void>;
 }
 
-const ANSWERS: Record<string, ChoiceAnswer> = { m: 'mr', v: 'vr', x: 'cancel' };
+// The one table from a button's letter to the answer stored and the strategy taken in (none for Cancel).
+// The legacy letter `b` is not in it: it is answered "expired".
+const CHOICES: ReadonlyMap<string, { answer: ChoiceAnswer; strategy: CaptureStrategy | null }> = new Map([
+  ['m', { answer: 'mr', strategy: 'mr' }],
+  ['v', { answer: 'vr', strategy: 'vr' }],
+  ['i', { answer: 'ib', strategy: 'ib' }],
+  ['x', { answer: 'cancel', strategy: null }],
+]);
 
 // A driver error can echo the SQL parameters, which here means the screenshot: log a short cut, never the object.
 const brief = (e: unknown): string => String(e).slice(0, 300);
@@ -78,7 +86,7 @@ export function makeQueueHandlers(deps: QueueDeps): {
   // for that photo, which is routed with today's date.
   async function carryOut(chatId: string, id: number | null, target: Target, image: { base64: string; mime: string }, receivedOn?: string): Promise<void> {
     const label = 'strategy' in target
-      ? t(target.strategy === 'mr' ? 'capture-choice-mr' : 'capture-choice-vr', lang)
+      ? t(STRATEGY_LABEL_KEYS[target.strategy], lang)
       : t('capture-run-label', lang, { id: target.pinnedRunId });
     const [replyLog, takeInLog] = 'strategy' in target
       ? ['[capture] replying to the strategy answer failed:', '[capture] answering the strategy question failed:']
@@ -112,7 +120,9 @@ export function makeQueueHandlers(deps: QueueDeps): {
   }
 
   const questionExtra = (front: ChoiceFront): Record<string, unknown> => {
-    const labels = { mr: t('capture-choice-mr', lang), vr: t('capture-choice-vr', lang), cancel: t('capture-choice-cancel', lang) };
+    const labels = {
+      mr: t(STRATEGY_LABEL_KEYS.mr, lang), vr: t(STRATEGY_LABEL_KEYS.vr, lang), ib: t(STRATEGY_LABEL_KEYS.ib, lang), cancel: t('capture-choice-cancel', lang),
+    };
     const extra: Record<string, unknown> = { reply_markup: buildChoiceKeyboard(String(front.id), labels) };
     if (front.messageId !== null) extra.reply_parameters = { message_id: front.messageId, allow_sending_without_reply: true };
     return extra;
@@ -204,10 +214,12 @@ export function makeQueueHandlers(deps: QueueDeps): {
   };
 
   async function onChoice(chatId: string, cbData: string): Promise<void> {
-    const m = /^cs:(\d+):([mvxb])$/.exec(cbData);
+    const m = /^cs:(\d+):([^:]+)$/.exec(cbData);
     const id = m ? parseId(m[1]!) : null;
     if (!m || id === null) return;
     const letter = m[2]!;
+    const pick = CHOICES.get(letter);
+    if (!pick && letter !== 'b') return;
 
     // The parked chatId is deliberately not compared with the pressing chat: Telegram delivers a button press only
     // from the chat that holds the bot's message, and the bot's allowed-chat check has already run.
@@ -220,7 +232,7 @@ export function makeQueueHandlers(deps: QueueDeps): {
       expired = await repo.deleteOlderThan(cutoff());
       choice = await repo.get(id);
       // Answered before it is carried out: of two presses only the one that moves the row from open gets past here.
-      if (choice && letter !== 'b') claimed = await repo.answer(id, ANSWERS[letter]!);
+      if (choice && pick) claimed = await repo.answer(id, pick.answer);
     } catch (e) {
       console.error('[capture] reading the strategy question failed:', { id }, brief(e));
       await reportExpired(expired);
@@ -229,14 +241,14 @@ export function makeQueueHandlers(deps: QueueDeps): {
       return;
     }
     await reportExpired(expired);
-    if (!choice || letter === 'b') {
+    if (!choice || !pick) {
       await safeSend(chatId, t('capture-choice-expired', lang));
     } else if (!claimed) {
       await safeSend(chatId, t('capture-choice-answered', lang));
-    } else if (letter === 'x') {
+    } else if (pick.strategy === null) {
       await safeSend(chatId, t('capture-choice-cancelled', lang));
     } else {
-      await carryOut(chatId, id, { strategy: letter === 'm' ? 'mr' : 'vr' }, choice.image, choice.receivedOn);
+      await carryOut(chatId, id, { strategy: pick.strategy }, choice.image, choice.receivedOn);
     }
     await advance(chatId);
   }

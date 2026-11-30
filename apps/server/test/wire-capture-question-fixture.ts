@@ -1,5 +1,6 @@
 import { spyOn } from 'bun:test';
 import type { RawFill } from '@st/ingest';
+import { defaultIbSettings } from '@st/strategies/infinite-buying';
 import { DEFAULT_VR_SETTINGS } from '@st/strategies/value-rebalancing';
 import type { Lang } from '@st/telegram/i18n';
 import { makeCaptureHandlers } from '../src/wire/capture';
@@ -14,14 +15,15 @@ export const THREE: RawFill[] = [
   { side: 'sell', ticker: 'TQQQ', shares: 2, price: '47.00', date: '2026-11-10' },
 ];
 
-export const LABELS_EN = { mr: 'Mean reversion', vr: 'VR', cancel: 'Cancel' };
+export const LABELS_EN = { mr: 'Mean reversion', vr: 'VR', ib: 'IB', cancel: 'Cancel' };
 export const QUESTION_EN = 'Which strategy is this screenshot for?';
 export const QUEUED_EN = 'Screenshot queued. It will be asked about after the one before it.';
 export const MR_FAILED = 'Could not take in this screenshot for Mean reversion. Send the screenshot again.';
 export const VR_FAILED = 'Could not take in this screenshot for VR. Send the screenshot again.';
+export const IB_FAILED = 'Could not take in this screenshot for IB. Send the screenshot again.';
 export const WAIT3 = { waiting: 3, dropped: 0, possibleDuplicates: 0 };
 
-export async function asker(o: { vr?: boolean; fills?: object[]; lang?: Lang; fetchImpl?: typeof fetch; vrTicker?: string; visionTimeoutMs?: number } = {}) {
+export async function asker(o: { vr?: boolean; fills?: object[]; lang?: Lang; fetchImpl?: typeof fetch; vrTicker?: string; ib?: boolean; visionTimeoutMs?: number } = {}) {
   const clock = { now: new Date('2026-11-10T15:00:00Z') };
   let today = '2026-11-10';
   const runs = [activeRun(1, 'TQQQ')];
@@ -30,6 +32,9 @@ export async function asker(o: { vr?: boolean; fills?: object[]; lang?: Lang; fe
     await fakes.repos.vrRunRepo.create({
       ...DEFAULT_VR_SETTINGS, ticker: o.vrTicker ?? 'TQQQ', name: 'Q', costPpm: 0, initialVCents: 500_000, openingCashCents: 1_000_000, openedOn: '2026-11-01',
     });
+  }
+  if (o.ib) {
+    await fakes.repos.ibRunRepo.create({ ...defaultIbSettings('TQQQ', 2_000_000), ticker: 'TQQQ', name: 'I', costPpm: 0, startDate: '2026-11-01' });
   }
   // the vision endpoint behind the handlers; a test may swap `impl`, and `calls` counts the reads
   const vision = { calls: 0, impl: o.fetchImpl ?? visionOf(o.fills ?? THREE) };
