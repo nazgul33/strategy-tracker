@@ -5,6 +5,7 @@ import { evening, filledKinds, logOf, morning, rowOf, usd } from './e2e-ib-assum
 import {
   CP, CP_NAME, NO_LABELS, P, at, books, call, feeOf, fill, fillsOf, followsRows, marksOf, newestSent, outcomeOf, pendingOf, readFill, upload, type Ledger,
 } from './e2e-ib-capture-kit'
+import { checkCaptureTotals } from './e2e-ib-capture-total'
 import type { IbKit } from './e2e-ib-kit'
 
 export async function checkCaptureDays(k: IbKit, ledger: Ledger): Promise<void> {
@@ -14,6 +15,7 @@ export async function checkCaptureDays(k: IbKit, ledger: Ledger): Promise<void> 
   await telegramPhotos(k, ledger)
   await sharedTicker(k)
   await typedWhileWaiting(k, ledger)
+  await checkCaptureTotals(k, ledger)
 }
 
 /** The main row and the average row of `day` as the log holds them: both fill at the close, one share each or more. Their fills join the ledger. */
@@ -48,6 +50,7 @@ async function alreadyBooked(k: IbKit, ledger: Ledger): Promise<void> {
     `"Filled as assumed" for day 3 books its two fills: ${JSON.stringify(body)}`)
   const now = await pendingOf(k)
   // The booked assumed fills carry the orders' prices, so each waiting row equals a booked fill and answers an order that has a fill: already booked, and shown as a possible duplicate.
+  // "Confirm all" leaves these rows through the mark (the duplicate), not through the label: the label alone, with no mark, is covered by the unit tests (ib-pending-confirm-booked).
   c.ok(now.length === 2 && now.every((r) => r.label === 'already-booked' && r.dupPrice !== null && r.order !== null) && now.map((r) => r.order.kind).sort().join() === 'average,main',
     `the rows turn already booked, each naming the order its fill answers, and are marked as possible duplicates: ${JSON.stringify(now.map((r) => [r.label, r.dupPrice]))}`)
   c.ok((await k.repos.ibPendingRepo.listForRun(k.state.id, 'pending')).every((r) => r.dupPrice === null), 'the stored rows carry no mark: the list works it out again')
@@ -102,6 +105,19 @@ async function sellFromScreenshot(k: IbKit, ledger: Ledger): Promise<void> {
   const refused = await call(k, 'POST', `/pending/${sellRow.id}/confirm`, {})
   c.ok(refused.status === 422 && (await jsonOf(refused)).error === 'ib-settle-first' && (await pendingOf(k)).length === 2 && (await fillsOf(k)).length === fills0.length,
     'confirm of the sell -> 422 ib-settle-first: the row still waits and nothing is booked')
+
+  // "Confirm all" books a day whole or not at all: the sell is refused, so the main row of the same day is not booked alone (it would settle day 6 and
+  // drop the assumed take-profit sell, which is what the sell needs the earlier days' buys for).
+  const beforeAll = await books(k, 'before Confirm all (days 4 to 6 assumed)', [...ledger, ...day6])
+  const refusedAll = await call(k, 'POST', '/pending/confirm-all', {})
+  const refusedBody = await jsonOf(refusedAll)
+  const mainRow = rows.find((r) => r.side === 'buy')
+  c.ok(refusedAll.status === 200 && JSON.stringify(refusedBody) === JSON.stringify({
+    confirmed: 0, refused: [{ id: sellRow.id, error: 'ib-settle-first' }, { id: mainRow.id, error: 'ib-settle-first' }], skippedDuplicates: 0, skippedUndated: 0, skippedLabel: 0, resent: false,
+  }), `Confirm all -> both rows of day 6 are refused with ib-settle-first, nothing is booked: ${JSON.stringify(refusedBody)}`)
+  const afterAll = await books(k, 'after the refused Confirm all', [...ledger, ...day6])
+  c.ok((await fillsOf(k)).length === fills0.length && (await pendingOf(k)).length === 2 && JSON.stringify(afterAll.books) === JSON.stringify(beforeAll.books) && afterAll.plan.assumedDays.some((x: any) => x.date === P(6)),
+    'no fill was added, both rows wait, the books are the same and day 6 is still assumed')
 
   const settled = await call(k, 'POST', '/assumed', { through: P(5) })
   const settledBody = await jsonOf(settled)
@@ -219,6 +235,5 @@ async function typedWhileWaiting(k: IbKit, ledger: Ledger): Promise<void> {
   await books(k, 'after Confirm all', ledger)
   c.ok((await fillsOf(k)).length === fillsBefore + 1 && (await call(k, 'POST', `/pending/${row.id}/reject`)).status === 204, 'no fill was added; the row is rejected -> 204')
   c.ok((await k.repos.ibPendingRepo.listForRun(k.state.id, 'rejected')).length === rejectedBefore + 1 && (await k.repos.ibPendingRepo.listForRun(k.state.id, 'pending')).length === 0, 'it is recorded as rejected, and nothing waits')
-  await followsRows(k, 'at the end', 0)
-  c.ok((await k.send('PATCH', `/ib/runs/${k.state.id}`, { status: 'closed' })).status === 200, 'the run closes, so that a step appended later starts quiet')
+  await followsRows(k, 'at the end of the typed fill', 0)
 }

@@ -118,6 +118,16 @@ describe('confirmAllIbPending', () => {
     expect(t.f.captureImages).toHaveLength(1)
   })
 
+  test('an as-expected row with no date read is left and counted as undated', async () => {
+    const t = await threeDays()
+    const id = await t.pending({ shares: 12, price: 310_200n, orderPrice: 314_000n, dateRead: false })
+    expect(await labels(t)).toEqual([[id, 'as-expected']])
+    expect(await confirmAllIbPending(t.run, t.deps)).toEqual({ ...ZEROS, skippedUndated: 1 })
+    expect(await statusOf(t, id)).toBe('pending')
+    expect(await booked(t)).toHaveLength(1)
+    expect(t.f.captureImages).toHaveLength(1)
+  })
+
   test('with nothing waiting it answers zeros', async () => {
     const t = await threeDays()
     expect(await confirmAllIbPending(t.run, t.deps)).toEqual(ZEROS)

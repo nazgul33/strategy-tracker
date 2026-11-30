@@ -57,9 +57,9 @@ describe('fake ibPendingRepo behaves like the real one', () => {
     const f = makeIbFakes()
     const r = f.repos.ibPendingRepo
     const [id, id2, id3] = await r.insertMany([row(7), row(7), row(7)]) as [number, number, number]
-    const fid = await r.confirm(7, id, fill(7, { orderKind: 'loc', orderPrice: 443_900n }))
+    const fid = await r.confirm(7, id, fill(7, { orderKind: 'main', orderPrice: 443_900n }))
     expect(typeof fid).toBe('number')
-    expect(await f.repos.ibFillRepo.get(7, fid!)).toMatchObject({ source: 'capture', orderKind: 'loc', orderPrice: 443_900n })
+    expect(await f.repos.ibFillRepo.get(7, fid!)).toMatchObject({ source: 'capture', orderKind: 'main', orderPrice: 443_900n })
     expect((await r.get(7, id))!.status).toBe('confirmed')
     expect(f.fills).toHaveLength(1)
 

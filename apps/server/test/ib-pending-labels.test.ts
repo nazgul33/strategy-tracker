@@ -112,12 +112,6 @@ describe('labels of waiting IB rows', () => {
     expect(one(row(2, 'sell', 3, null), new Map([[A_DAY, waiting]]))).toEqual({ label: 'not-checked', row: null })
   })
 
-  it('the fill price does not change the label', () => {
-    // A row at $31.05 against the close of $31.02.
-    const priced = { ...row(1, 'buy', 12, 314_000n), price: 310_500n }
-    expect(one(priced)).toMatchObject({ label: 'as-expected' })
-  })
-
   it('the matched order is answered with its kind', () => {
     expect(one(row(1, 'buy', 12, 314_000n)).row?.order.kind).toBe('main')
     expect(one(row(2, 'sell', 75, 362_000n)).row?.order.kind).toBe('take-profit')

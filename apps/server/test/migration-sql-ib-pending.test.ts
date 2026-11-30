@@ -10,10 +10,24 @@ describe('ib pending fills migration', () => {
     const text = await Bun.file(migrationsDir + files[0]).text()
     const stmts = text.split('--> statement-breakpoint').map((s) => s.trim()).filter((s) => s !== '')
     expect(stmts).toHaveLength(4)
-    expect(stmts[0]).toStartWith('CREATE TABLE `ib_pending_fills`')
-    expect(stmts[0]).toContain("`status` enum('pending','confirmed','rejected') NOT NULL DEFAULT 'pending'")
-    expect(stmts[0]).toContain('`capture_id` int NOT NULL')
-    expect(stmts[0]).toContain('`order_price` bigint')
+    expect(stmts[0]).toBe([
+      'CREATE TABLE `ib_pending_fills` (',
+      '\t`id` int AUTO_INCREMENT NOT NULL,',
+      '\t`run_id` int NOT NULL,',
+      '\t`capture_id` int NOT NULL,',
+      '\t`side` varchar(8) NOT NULL,',
+      '\t`shares` int NOT NULL,',
+      '\t`price` bigint NOT NULL,',
+      '\t`fee` int,',
+      '\t`filled_on` date NOT NULL,',
+      '\t`date_read` boolean NOT NULL,',
+      '\t`dup_price` bigint,',
+      '\t`order_price` bigint,',
+      "\t`status` enum('pending','confirmed','rejected') NOT NULL DEFAULT 'pending',",
+      '\t`created_at` timestamp NOT NULL DEFAULT (now()),',
+      '\tCONSTRAINT `ib_pending_fills_id` PRIMARY KEY(`id`)',
+      ');',
+    ].join('\n'))
     expect(text.match(/CREATE TABLE/g)).toHaveLength(1)
     expect(stmts.slice(1).sort()).toEqual([
       "ALTER TABLE `capture_choices` MODIFY COLUMN `answer` enum('mr','vr','ib','cancel','pinned');",

@@ -17,6 +17,7 @@
  *   P7  38.00 / 38.40  the main row and the average row fill again.
  *   P8  38.00 / 38.40  the same.
  *   P9  38.00 / 38.40  the same.
+ *   P10 38.00 / 38.40  the same.
  */
 import { nextTradingDay, prevTradingDay, type ISODate } from '../packages/calendar/src/index'
 import { feeCents } from '../packages/core/src/money'
@@ -38,10 +39,10 @@ while (days.length < 12) days.push(nextTradingDay(days.at(-1)!))
 export const P = (n: number): ISODate => days[n - 1]!
 
 export const CLOSES: Record<string, string> = {
-  [prevTradingDay(P(1))]: '40.00', [P(1)]: '40.00', [P(2)]: '40.00', [P(3)]: '38.00', [P(4)]: '38.00', [P(5)]: '38.00', [P(6)]: '40.50', [P(7)]: '38.00', [P(8)]: '38.00', [P(9)]: '38.00',
+  [prevTradingDay(P(1))]: '40.00', [P(1)]: '40.00', [P(2)]: '40.00', [P(3)]: '38.00', [P(4)]: '38.00', [P(5)]: '38.00', [P(6)]: '40.50', [P(7)]: '38.00', [P(8)]: '38.00', [P(9)]: '38.00', [P(10)]: '38.00',
 }
 export const HIGHS: Record<string, string> = {
-  [P(1)]: '40.60', [P(2)]: '40.40', [P(3)]: '38.40', [P(4)]: '38.40', [P(5)]: '38.40', [P(6)]: '45.00', [P(7)]: '38.40', [P(8)]: '38.40', [P(9)]: '38.40',
+  [P(1)]: '40.60', [P(2)]: '40.40', [P(3)]: '38.40', [P(4)]: '38.40', [P(5)]: '38.40', [P(6)]: '45.00', [P(7)]: '38.40', [P(8)]: '38.40', [P(9)]: '38.40', [P(10)]: '38.40',
 }
 
 /** The kit of the story: ticker IBCP and its own fake provider; every morning's pre-market price is the day before's close. */

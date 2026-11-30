@@ -49,6 +49,8 @@ describe('labels take the booked fills of the day into account', () => {
     expect(labelOf(rows, [], BOTH_BUYS)).toEqual([[1, 'as-expected', 'main', 314_000n], [2, 'as-expected', 'average', 305_500n]])
     // One of them is booked as main: the main order is answered, so the row left takes the average order, not the main one again.
     expect(labelOf([rows[1]!], [fill(1, 'buy', 'main', null)], BOTH_BUYS)).toEqual([[2, 'as-expected', 'average', 305_500n]])
+    // The other one is booked, as average: the average order is answered, and the row left takes the main order.
+    expect(labelOf([rows[1]!], [fill(1, 'buy', 'average', null)], BOTH_BUYS)).toEqual([[2, 'as-expected', 'main', 314_000n]])
     // Both are booked: nothing is left to be expected.
     expect(labelOf([row(3, 'buy', 12, null)], [fill(1, 'buy', 'main', null), fill(2, 'buy', 'average', null)], BOTH_BUYS)).toEqual([[3, 'already-booked', 'main', 314_000n]])
   })

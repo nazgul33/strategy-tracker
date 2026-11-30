@@ -22,9 +22,12 @@ async function twoBuys(over: Parameters<typeof assumedHttp>[1] = { allowedChatId
 const sentOrders = async (s: AssumedHttp) => (await s.req('POST', `/api/ib/runs/${s.runId}/resend`, {})).body.sent
 
 describe('POST /api/ib/runs/:id/pending/confirm-all', () => {
-  test('with nothing to book it answers zeros and sends nothing', async () => {
+  test('with nothing to book it answers zeros and sends nothing, even when the orders differ from the ones sent', async () => {
     const s = await twoBuys()
     expect(await sentOrders(s)).toBe(true)
+    // A fill typed since changes Wednesday's plan: a resend would now send orders. Confirm all books nothing, so it sends none.
+    expect((await s.addFill({ side: 'buy', shares: 5, price: '31', fee: '0', filledOn: A_NEXT })).status).toBe(201)
+    expect((await s.detail()).sent).toBe('differs')
     const sentBefore = s.f.sent.length
     const logsBefore = s.f.ib.logs.length
     const before = s.stored()

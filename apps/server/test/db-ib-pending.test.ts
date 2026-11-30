@@ -100,9 +100,9 @@ describeIf('db integration: IB pending fills', () => {
     const cap = await newCapture(run)
     const [id, id2, id3] = await repos.ibPendingRepo.insertMany([row(run, cap), row(run, cap), row(run, cap)]) as [number, number, number]
 
-    const fid = await repos.ibPendingRepo.confirm(run, id, fill(run, { orderKind: 'loc', orderPrice: 443_900n }))
+    const fid = await repos.ibPendingRepo.confirm(run, id, fill(run, { orderKind: 'main', orderPrice: 443_900n }))
     expect(typeof fid).toBe('number')
-    expect(await repos.ibFillRepo.get(run, fid!)).toMatchObject({ source: 'capture', shares: 3, price: 451_500n, fee: 3, orderKind: 'loc', orderPrice: 443_900n })
+    expect(await repos.ibFillRepo.get(run, fid!)).toMatchObject({ source: 'capture', shares: 3, price: 451_500n, fee: 3, orderKind: 'main', orderPrice: 443_900n })
     expect((await repos.ibPendingRepo.get(run, id))!.status).toBe('confirmed')
     expect(await repos.ibFillRepo.listForRun(run)).toHaveLength(1)
 

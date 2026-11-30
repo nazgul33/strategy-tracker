@@ -35,6 +35,9 @@ import { describe, verify } from './demo-seed-verify'
 const PARENT_URL = 'mysql://root:test@127.0.0.1:3307/'
 const DEFAULT_DB = 'st_demo_ib'
 
+/** An ISO date and time that ends in `Z` or an offset of the form `+hh:mm`. */
+const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/
+
 /** A refusal to start: its message is the whole report. */
 class Refusal extends Error {}
 const fail = (message: string): never => { throw new Refusal(message) }
@@ -44,7 +47,9 @@ function parseArgs(args: string[]): { dbName: string; at: Date | null } {
   const atIndex = args.indexOf('--at')
   let at: Date | null = null
   if (atIndex >= 0) {
-    at = new Date(args[atIndex + 1] ?? '')
+    const given = args[atIndex + 1] ?? ''
+    // A date alone or a local time has no instant: only an offset (`Z` or `+hh:mm`) names one.
+    at = ISO_INSTANT.test(given) ? new Date(given) : new Date(Number.NaN)
     if (Number.isNaN(at.getTime())) fail('--at needs an ISO instant with an offset, for example --at 2026-11-30T10:00:00-05:00')
   }
   const rest = atIndex < 0 ? args : args.filter((_, i) => i !== atIndex && i !== atIndex + 1)

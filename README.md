@@ -182,7 +182,8 @@ Every photo without a run in its caption is parked unread, and the bot replies t
 strategy is this screenshot for?" and four buttons in two rows: Mean reversion, VR, IB; then
 Cancel. A strategy's button reads the screenshot and matches it against that strategy's runs;
 Cancel discards it. The buttons go away from the question as soon as you press one, whatever the
-press turns out to mean; if the press could not be read, the bot's reply brings them back.
+press turns out to mean; if the press could not be read, the bot's reply brings them back while
+that question is still the one open in the chat.
 
 For Infinite Buying the bot answers with one message: how many fills wait on the run's Pending tab
 and how they compare with the orders sent that day ("Of those: 2 as expected, 1 not expected."),
@@ -235,11 +236,21 @@ You settle a day in one of three ways:
   order that already has a booked fill; *not expected* matches no order; *no orders* is dated a
   day on which none were sent; *not checked yet* is a day whose orders were sent and whose close
   is not stored yet. Confirm a row one at a time (change it first if the read is wrong) or reject
-  it; **Confirm all** books only the rows that are *as expected*, are not marked as possible
-  duplicates and have a date read from the screenshot, oldest day first. A confirmed fill is a
-  fill like a typed one: it must stand on its own (a sell that only an earlier assumed buy can
-  carry is refused until you settle that day), it settles its day while it is there, and changed
-  orders are sent to you again. The screenshot is deleted once its last row is decided.
+  it. **Confirm all** books only the rows that are *as expected*, are not marked as possible
+  duplicates and have a date read from the screenshot. It works one day at a time, oldest day first,
+  and books a day's fills together or leaves the day as it was: when one of them is refused, none of
+  that day is booked and the reply lists them all as refused. A row is shown as a possible duplicate
+  when it equals a fill booked since the screenshot arrived, or when a fill booked for its day and
+  side cannot be tied to one sent order (a day typed as one total); Confirm all leaves those rows,
+  and you can still confirm them by hand. A confirm is refused when the row's label, the order it
+  matches or its possible-duplicate mark is no longer what the page showed; the page then reads the
+  list again. A confirmed fill is a fill like a typed one: it must stand on its own (a sell that
+  only an earlier assumed buy can carry is refused until you settle that day), it settles its day
+  while it is there, so the day's other assumed fills stop counting, except a fill matched to the
+  take-profit order, which stands in for that order only, and changed orders are sent to you again.
+  On a day whose orders were sent and whose close is not stored yet, a row still names the order it
+  is for, so that a take-profit fill is booked as one. The screenshot is deleted once its last row
+  is decided.
 
 Typing a fill on the Fills tab also settles its day while that fill is there; the dialog warns you
 when that makes assumed fills stop counting. A take-profit fill that the app shows as "uncertain"
