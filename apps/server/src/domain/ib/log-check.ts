@@ -40,7 +40,7 @@ export function checkLog(row: IbDayLogRow, parts: IbParts, storedRef: IbRefPrice
   const logged = JSON.parse(row.stateJson)
   const morning = ibReplay({ ...sliceOf(parts, cycle), target: row.tradeDate })
   const ref = storedRef ?? loggedRef(logged, parts.run.ticker, row.tradeDate)
-  // As `ensureCycle` reads it: an end that rests on a split still assumed is waiting to be settled, not short of funds.
+  // As `ensureCycle` reads it: an end that rests on an assumption is waiting to be settled, not short of funds.
   const waiting = morning.kind === 'cycle-ended' && endsOnAssumption(parts, cycle, morning.date)
   const now = planView({ run: { ...parts.run, status: 'active' }, cycle, morning, storedRef: ref, waiting, assumedSplits: assumedSplitViews(parts, cycle) })
   const nowState = planDto(now)

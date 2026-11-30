@@ -66,7 +66,7 @@ const shapingOf = (r: IbRunRow): IbShaping => ({
 
 /**
  * `date` is the order day; it differs from the morning's date only when the cycle ended on an earlier morning.
- * `waiting` is `ensureCycle`'s: an ended cycle is then `unsettled` (a split of it is still assumed), not short of funds.
+ * `waiting` is `ensureCycle`'s: an ended cycle is then `unsettled` (its end rests on an assumption), not short of funds.
  * `assumedSplits` is `assumedSplitViews`' and is kept on a blocked plan too; none by default.
  */
 export function planView(i: {

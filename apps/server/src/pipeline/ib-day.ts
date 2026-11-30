@@ -129,7 +129,7 @@ async function planRun(deps: DayDeps, listed: IbRunRow, today: ISODate, { final,
     return 'sent'
   }
   if (step.outcome === 'paused') return 'paused'
-  // The owner may still answer the assumed split this morning, so only the last pass gives the day up.
+  // The owner may still settle what is assumed this morning, so only the last pass gives the day up.
   if (step.reason === 'unsettled' && !final) {
     console.log('ib morning: waiting to be settled, will retry:', { runId: listed.id, ticker: listed.ticker })
     return 'failed'
