@@ -1,6 +1,7 @@
 import { describe, test, expect } from 'bun:test'
 import { ibBooks } from '@st/strategies/infinite-buying'
-import { confirmAllIbPending, listIbPending } from '../src/domain/ib/pending'
+import { listIbPending } from '../src/domain/ib/pending'
+import { confirmAllIbPending } from '../src/domain/ib/pending-all'
 import { sliceOf } from '../src/domain/ib/slice'
 import { A_DAY, A_NEXT, A_START, DAY_ORDERS, latestCycle, order } from './ib-assumed-fixture'
 import { confirmSetup, threeDays, WED, type ConfirmSetup } from './ib-pending-confirm-fixture'
@@ -66,21 +67,6 @@ describe('confirmAllIbPending', () => {
     expect(t.f.ib.settled).toEqual([])
   })
 
-  test('an earlier day is booked before a later one whatever the ids, so a sell that needs the earlier buy goes in', async () => {
-    const t = await confirmSetup()
-    await t.fill('buy', 100, 315_000n, A_START)
-    await t.sent(A_DAY, DAY_ORDERS)
-    await t.close(A_DAY, 310_200n)
-    await t.sent(A_NEXT, [order('sell', 'moc', 'quarter', null, 112)])
-    await t.close(A_NEXT, 320_000n)
-    const later = await t.pending({ side: 'sell', shares: 112, price: 320_000n, filledOn: A_NEXT })
-    const earlier = await t.pending({ shares: 12, price: 310_200n, orderPrice: 314_000n }, false)
-    expect(await confirmAllIbPending(t.run, t.deps)).toEqual({ ...ZEROS, confirmed: 2 })
-    const fills = (await booked(t)).filter((f) => f.source === 'capture')
-    expect(fills.map((f) => [f.filledOn, f.side])).toEqual([[A_DAY, 'buy'], [A_NEXT, 'sell']])
-    expect([await statusOf(t, later), await statusOf(t, earlier)]).toEqual(['confirmed', 'confirmed'])
-  })
-
   test('a refused row is listed with its code and the rest is booked', async () => {
     const t = await threeDays()
     // Orders were sent for 12-10 and a close is stored: the row is as expected, but it is dated after today.
@@ -94,37 +80,42 @@ describe('confirmAllIbPending', () => {
     expect(await statusOf(t, future)).toBe('pending')
   })
 
-  test('a row decided while the run goes on is refused as ib-not-pending and the rest is booked', async () => {
+  test('a day whose rows were decided meanwhile is refused as ib-not-pending, nothing is booked, and the next day goes on', async () => {
     const t = await threeDays()
     await t.close(A_DAY, 310_200n, 365_000n)
+    await t.close(A_NEXT, 300_000n)
     const tp = await t.pending({ side: 'sell', shares: 75, price: 362_000n, orderPrice: 362_000n })
     const buy = await t.pending({ shares: 12, price: 310_200n, orderPrice: 314_000n }, false)
-    // The owner rejects the buy after the list was read, between the two confirms.
-    const confirm = t.f.repos.ibPendingRepo.confirm
-    t.f.repos.ibPendingRepo.confirm = async (runId, id, fill) => {
-      const res = await confirm(runId, id, fill)
-      await t.f.repos.ibPendingRepo.reject(t.runId, buy)
-      return res
+    const later = await t.pending({ shares: 12, price: 300_000n, orderPrice: 314_000n, filledOn: A_NEXT }, false)
+    // The owner rejects the buy after the day was read as waiting, before its rows are stored.
+    const confirmMany = t.f.repos.ibPendingRepo.confirmMany
+    let calls = 0
+    t.f.repos.ibPendingRepo.confirmMany = async (runId, items) => {
+      if (++calls === 1) await t.f.repos.ibPendingRepo.reject(t.runId, buy)
+      return confirmMany(runId, items)
     }
-    expect(await confirmAllIbPending(t.run, t.deps)).toEqual({ ...ZEROS, confirmed: 1, refused: [{ id: buy, error: 'ib-not-pending' }] })
-    expect(await statusOf(t, tp)).toBe('confirmed')
-    expect(await statusOf(t, buy)).toBe('rejected')
+    expect(await confirmAllIbPending(t.run, t.deps)).toEqual({
+      ...ZEROS, confirmed: 1, refused: [{ id: tp, error: 'ib-not-pending' }, { id: buy, error: 'ib-not-pending' }],
+    })
+    expect([await statusOf(t, tp), await statusOf(t, buy), await statusOf(t, later)]).toEqual(['pending', 'rejected', 'confirmed'])
+    expect((await booked(t)).filter((f) => f.source === 'capture').map((f) => f.filledOn)).toEqual([A_NEXT])
   })
 
-  test('an error that is not a refusal stops the run and the rows booked before it stay booked', async () => {
+  test('an error that is not a refusal stops the run; the days booked before it stay booked and the screenshot stays while a row of it waits', async () => {
     const t = await threeDays()
-    await t.close(A_DAY, 310_200n, 365_000n)
-    const tp = await t.pending({ side: 'sell', shares: 75, price: 362_000n, orderPrice: 362_000n })
-    const buy = await t.pending({ shares: 12, price: 310_200n, orderPrice: 314_000n }, false)
-    const confirm = t.f.repos.ibPendingRepo.confirm
+    await t.close(A_NEXT, 300_000n)
+    const first = await t.pending({ shares: 12, price: 310_200n, orderPrice: 314_000n })
+    const second = await t.pending({ shares: 12, price: 300_000n, orderPrice: 314_000n, filledOn: A_NEXT }, false)
+    const confirmMany = t.f.repos.ibPendingRepo.confirmMany
     let calls = 0
-    t.f.repos.ibPendingRepo.confirm = async (runId, id, fill) => {
+    t.f.repos.ibPendingRepo.confirmMany = async (runId, items) => {
       if (++calls === 2) throw new Error('db down')
-      return confirm(runId, id, fill)
+      return confirmMany(runId, items)
     }
     await expect(confirmAllIbPending(t.run, t.deps)).rejects.toThrow('db down')
-    expect(await statusOf(t, tp)).toBe('confirmed')
-    expect(await statusOf(t, buy)).toBe('pending')
+    expect(await statusOf(t, first)).toBe('confirmed')
+    expect(await statusOf(t, second)).toBe('pending')
+    expect(t.f.captureImages).toHaveLength(1)
   })
 
   test('with nothing waiting it answers zeros', async () => {

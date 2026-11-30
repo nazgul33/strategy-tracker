@@ -1,6 +1,7 @@
 import { describe, test, expect } from 'bun:test'
 import { ibBooks } from '@st/strategies/infinite-buying'
-import { confirmAllIbPending, confirmIbPending, listIbPending } from '../src/domain/ib/pending'
+import { confirmIbPending, listIbPending } from '../src/domain/ib/pending'
+import { confirmAllIbPending } from '../src/domain/ib/pending-all'
 import { settleAsAssumed } from '../src/domain/ib/settle'
 import { sliceOf } from '../src/domain/ib/slice'
 import { A_DAY, A_NEXT, A_START, DAY_ORDERS, latestCycle, order } from './ib-assumed-fixture'

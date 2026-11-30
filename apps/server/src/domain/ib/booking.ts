@@ -3,7 +3,7 @@ import { centsFromUsd, feeCents } from '@st/core/money'
 import type { IbOrderKind } from '@st/strategies/infinite-buying'
 import { withRunLock } from '../run-lock'
 import { isInt32 } from '../vr/runs'
-import { beginWrite, canReopen, checkWrite, endWrite, IbNotFoundError, isIsoDate, landing, usd, WOULD_BE_FILL_ID } from './entry'
+import { beginWrite, canReopen, checkWrite, endWrite, IbNotFoundError, isIsoDate, landing, usd, WOULD_BE_FILL_ID, wouldBeFills } from './entry'
 import { cycleOfFill } from './entry-views'
 import type { IbLoadRepos, IbParts } from './load'
 import type { IbFillPatch, IbFillRow, IbRunRow, NewIbFill } from './repo-types'
@@ -90,6 +90,28 @@ export async function bookIbFillLocked(run: IbRunRow, body: unknown, origin: Fil
   if (id === null) return null
   await endWrite(current, deps, target)
   return id
+}
+
+/**
+ * Several fills of one day booked as one write: each read as a typed fill, all checked together (`checkWrite` over every would-be fill, as
+ * `settleByHand` checks a day) and stored by `store` in the order given, or nothing. The caller holds the run lock and must have established
+ * under that hold that `store` will store (see `bookIbFillLocked`). Null when `store` stored nothing. Every fill must carry the same date.
+ */
+export async function bookIbFillsLocked(
+  run: IbRunRow, fills: { body: unknown; orderPrice: bigint | null }[], origin: { source: 'manual' | 'capture'; store: (fills: NewIbFill[]) => Promise<number[] | null> }, deps: IbReadDeps,
+): Promise<number[] | null> {
+  const { run: current, parts, target } = await beginWrite(run, deps)
+  const parsed = fills.map((f) => parseIbFill(f.body, deps.now.today))
+  const day = parsed[0]?.filledOn
+  if (day === undefined || parsed.some((p) => p.filledOn !== day)) throw new DomainError('invalid-date')
+  const { cycle, reopen, after } = landing(parts, day, null)
+  const rows = parsed.map((p, n): NewIbFill => ({ runId: run.id, ...withFee(p, cycle.costPpm), source: origin.source, orderPrice: fills[n]!.orderPrice }))
+  checkWrite(after, withFills(after, [...after.fills, ...wouldBeFills(rows)]), cycle, day, target)
+  if (reopen) await removeLatest(parts, deps)
+  const ids = await origin.store(rows)
+  if (ids === null) return null
+  await endWrite(current, deps, target)
+  return ids
 }
 
 export function addIbFill(run: IbRunRow, body: unknown, deps: IbReadDeps): Promise<number> {

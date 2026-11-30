@@ -136,6 +136,57 @@ describeIf('db integration: IB pending fills', () => {
     expect(await repos.ibFillRepo.listForRun(other)).toEqual([])
   })
 
+  test('confirmMany flips every row and stores every fill in the order given, in one transaction', async () => {
+    const run = await newRun()
+    const cap = await newCapture(run)
+    const [a, b, c] = await repos.ibPendingRepo.insertMany([row(run, cap), row(run, cap), row(run, cap)]) as [number, number, number]
+    expect(await repos.ibPendingRepo.confirmMany(run, [])).toEqual([])
+    // Stored in the order given, not in the order of the row ids.
+    const ids = await repos.ibPendingRepo.confirmMany(run, [
+      { id: c, fill: fill(run, { shares: 3, orderKind: 'main', orderPrice: 443_900n }) },
+      { id: a, fill: fill(run, { shares: 4, side: 'sell', orderKind: 'take-profit' }) },
+    ])
+    expect(ids).toHaveLength(2)
+    expect(ids![0]!).toBeLessThan(ids![1]!)
+    expect(await repos.ibFillRepo.get(run, ids![0]!)).toMatchObject({ shares: 3, source: 'capture', orderKind: 'main', orderPrice: 443_900n })
+    expect(await repos.ibFillRepo.get(run, ids![1]!)).toMatchObject({ shares: 4, side: 'sell', orderKind: 'take-profit' })
+    expect((await repos.ibPendingRepo.get(run, a))!.status).toBe('confirmed')
+    expect((await repos.ibPendingRepo.get(run, b))!.status).toBe('pending')
+    expect((await repos.ibPendingRepo.get(run, c))!.status).toBe('confirmed')
+  })
+
+  test('confirmMany answers null and writes nothing when one row is not waiting', async () => {
+    const run = await newRun()
+    const other = await newRun()
+    const cap = await newCapture(run)
+    const [a, rejected, c] = await repos.ibPendingRepo.insertMany([row(run, cap), row(run, cap), row(run, cap)]) as [number, number, number]
+    await repos.ibPendingRepo.reject(run, rejected)
+    expect(await repos.ibPendingRepo.confirmMany(run, [{ id: a, fill: fill(run) }, { id: rejected, fill: fill(run) }, { id: c, fill: fill(run) }])).toBeNull()
+    expect(await repos.ibFillRepo.listForRun(run)).toEqual([])
+    expect((await repos.ibPendingRepo.listForRun(run, 'pending')).map((r) => r.id)).toEqual([a, c])
+    // A row of another run is not waiting for this one.
+    expect(await repos.ibPendingRepo.confirmMany(other, [{ id: a, fill: fill(other) }])).toBeNull()
+    expect((await repos.ibPendingRepo.get(run, a))!.status).toBe('pending')
+  })
+
+  test('confirmMany rolls every flip and fill back when one fill cannot be stored', async () => {
+    const run = await newRun()
+    const cap = await newCapture(run)
+    const [a, b] = await repos.ibPendingRepo.insertMany([row(run, cap), row(run, cap)]) as [number, number]
+    await expect(repos.ibPendingRepo.confirmMany(run, [{ id: a, fill: fill(run) }, { id: b, fill: fill(run, { shares: 2 ** 31 }) }])).rejects.toThrow()
+    expect((await repos.ibPendingRepo.listForRun(run, 'pending')).map((r) => r.id)).toEqual([a, b])
+    expect(await repos.ibFillRepo.listForRun(run)).toEqual([])
+  })
+
+  test('confirmMany throws before writing for a fill of another run', async () => {
+    const run = await newRun()
+    const other = await newRun()
+    const [a] = await repos.ibPendingRepo.insertMany([row(run, await newCapture(run))]) as [number]
+    await expect(repos.ibPendingRepo.confirmMany(run, [{ id: a, fill: fill(run) }, { id: a, fill: fill(other) }])).rejects.toThrow('fill.runId')
+    expect((await repos.ibPendingRepo.get(run, a))!.status).toBe('pending')
+    expect(await repos.ibFillRepo.listForRun(run)).toEqual([])
+  })
+
   test('reject only moves a pending row', async () => {
     const run = await newRun()
     const other = await newRun()

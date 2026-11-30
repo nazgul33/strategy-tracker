@@ -89,6 +89,42 @@ describe('fake ibPendingRepo behaves like the real one', () => {
     expect(f.fills).toHaveLength(0)
   })
 
+  test('confirmMany stores every fill in the order given and flips every row, or answers null and writes nothing', async () => {
+    const f = makeIbFakes()
+    const r = f.repos.ibPendingRepo
+    const [a, b, c] = await r.insertMany([row(7), row(7), row(7)]) as [number, number, number]
+    expect(await r.confirmMany(7, [])).toEqual([])
+    await r.reject(7, b)
+    expect(await r.confirmMany(7, [{ id: a, fill: fill(7) }, { id: b, fill: fill(7) }])).toBeNull()
+    expect(await r.confirmMany(8, [{ id: a, fill: fill(8) }])).toBeNull()
+    expect(f.fills).toHaveLength(0)
+    expect((await r.get(7, a))!.status).toBe('pending')
+    const ids = await r.confirmMany(7, [{ id: c, fill: fill(7, { shares: 3, orderKind: 'main' }) }, { id: a, fill: fill(7, { shares: 4, orderKind: 'quarter' }) }])
+    expect(ids).toHaveLength(2)
+    expect(ids![0]!).toBeLessThan(ids![1]!)
+    expect(f.fills.map((x) => x.shares)).toEqual([3, 4])
+    expect([(await r.get(7, a))!.status, (await r.get(7, c))!.status]).toEqual(['confirmed', 'confirmed'])
+  })
+
+  test('confirmMany rolls every flip and fill back when a fill cannot be stored', async () => {
+    const f = makeIbFakes()
+    const [a, b] = await f.repos.ibPendingRepo.insertMany([row(7), row(7)]) as [number, number]
+    const insert = f.repos.ibFillRepo.insert
+    let calls = 0
+    f.repos.ibFillRepo.insert = async (x) => { if (++calls === 2) throw new Error('insert failed'); return insert(x) }
+    await expect(f.repos.ibPendingRepo.confirmMany(7, [{ id: a, fill: fill(7) }, { id: b, fill: fill(7) }])).rejects.toThrow('insert failed')
+    expect((await f.repos.ibPendingRepo.listForRun(7, 'pending')).map((x) => x.id)).toEqual([a, b])
+    expect(f.fills).toHaveLength(0)
+  })
+
+  test('confirmMany throws before writing for a fill of another run', async () => {
+    const f = makeIbFakes()
+    const [a] = await f.repos.ibPendingRepo.insertMany([row(7)])
+    await expect(f.repos.ibPendingRepo.confirmMany(7, [{ id: a!, fill: fill(7) }, { id: a!, fill: fill(8) }])).rejects.toThrow('fill.runId')
+    expect((await f.repos.ibPendingRepo.get(7, a!))!.status).toBe('pending')
+    expect(f.fills).toHaveLength(0)
+  })
+
   test('confirm throws before writing for a fill of another run', async () => {
     const f = makeIbFakes()
     const [id] = await f.repos.ibPendingRepo.insertMany([row(7)])

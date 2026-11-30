@@ -159,6 +159,11 @@ export interface IbPendingRepo {
    * a pending row of this run. A fill that carries another run's id throws before anything is written.
    */
   confirm(runId: number, id: number, fill: NewIbFill): Promise<number | null>
+  /**
+   * One transaction: every row goes from pending to confirmed and its fill is stored, in the order given. The fill ids in that order; null, with
+   * nothing written, when any row is not a pending row of this run. A fill that carries another run's id throws before anything is written.
+   */
+  confirmMany(runId: number, items: { id: number; fill: NewIbFill }[]): Promise<number[] | null>
   /** Only a row of this run that is still pending. */
   reject(runId: number, id: number): Promise<boolean>
   countPending(runId: number): Promise<number>

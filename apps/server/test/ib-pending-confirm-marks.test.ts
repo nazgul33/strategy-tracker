@@ -1,5 +1,6 @@
 import { describe, test, expect } from 'bun:test'
-import { confirmAllIbPending, confirmIbPending, listIbPending } from '../src/domain/ib/pending'
+import { confirmIbPending, listIbPending } from '../src/domain/ib/pending'
+import { confirmAllIbPending } from '../src/domain/ib/pending-all'
 import { settleAsAssumed } from '../src/domain/ib/settle'
 import { A_DAY, A_START, DAY_ORDERS, order } from './ib-assumed-fixture'
 import { confirmSetup, threeDays, type ConfirmSetup } from './ib-pending-confirm-fixture'

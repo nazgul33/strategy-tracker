@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import { jsonBig, type HttpDeps } from '../app'
-import { confirmAllIbPending, confirmIbPending, editIbPending, listIbPending, rejectIbPending } from '../../domain/ib/pending'
+import { confirmIbPending, editIbPending, listIbPending, rejectIbPending } from '../../domain/ib/pending'
+import { confirmAllIbPending } from '../../domain/ib/pending-all'
 import { ibRouteHelpers } from './ib-entries'
 
 /** The waiting rows of a screenshot: list, edit, confirm, reject. */
