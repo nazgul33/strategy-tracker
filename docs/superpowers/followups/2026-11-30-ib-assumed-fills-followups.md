@@ -3,7 +3,7 @@
 Date: 2026-11-30
 Branch: `feat/ib-assumed-fills` (on top of `e3cadfa`, which holds plan 1 as PR #151)
 Spec: `docs/superpowers/specs/2026-11-29-ib-assumed-fills-design.md`, Part 1 ("The assumption") and Part 2 ("Settling a day", ways 1 and 2)
-Plan: `docs/superpowers/plans/2026-11-30-ib-assumed-fills.md` (plan 2 of 3; Part 3 of the spec, screenshot intake for IB and settling from a screenshot, is the next plan and is not built)
+Plan: `docs/superpowers/plans/2026-11-30-ib-assumed-fills.md` (plan 2 of 3; Part 3 of the spec, screenshot intake for IB and settling from a screenshot, was built afterwards by plan 3: `docs/superpowers/followups/2026-11-30-ib-screenshot-intake-followups.md`)
 
 ## What the branch does
 
