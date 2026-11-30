@@ -6,6 +6,7 @@ import { assumedForPlan } from '../domain/ib/assumed-views'
 import { ensureCycle } from '../domain/ib/cycles'
 import { assumedLinesOf, logRow, ordersViewOf } from '../domain/ib/day-log'
 import type { IbRefPriceRow, IbRunRow } from '../domain/ib/repo-types'
+import { SENT_KINDS } from '../domain/ib/sent-orders'
 import { closeOn, splitSuspected } from '../domain/ib/split-check'
 import { assumedSplitViews } from '../domain/ib/split-views'
 import { planView, type IbPlanView } from '../domain/ib/view'
@@ -63,9 +64,6 @@ async function askForSplits(deps: DayDeps, runs: readonly IbRunRow[], today: ISO
 
 /** `splitPending`: the pass-start request reported a split of the run's ticker that could not be recorded. */
 interface Pass { final: boolean; splitPending: boolean }
-
-/** The rows that say today's orders went out: the job's own and a resend. A provisional row was written before the day's reference price. */
-const SENT_KINDS = ['morning', 'resend'] as const
 
 async function processRun(deps: DayDeps, run: IbRunRow, today: ISODate, pass: Pass): Promise<Outcome> {
   try {

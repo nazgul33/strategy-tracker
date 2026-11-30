@@ -6,6 +6,7 @@ import { assumption } from '../domain/ib/assumed'
 import { loadIbParts, type IbLoadRepos } from '../domain/ib/load'
 import type { IbOrderDto } from '../domain/ib/order-wire'
 import type { IbDayLogRow, IbRepos, IbRunRow } from '../domain/ib/repo-types'
+import { SENT_KINDS } from '../domain/ib/sent-orders'
 import { sliceOf } from '../domain/ib/slice'
 import { openDays } from '../domain/ib/view'
 
@@ -25,7 +26,7 @@ async function activeBlocks(repos: IbRepos, what: 'status' | 'orders', build: (r
 }
 
 const todaysRow = (repos: IbRepos, run: IbRunRow, today: ISODate): Promise<IbDayLogRow | null> =>
-  repos.ibDayLogRepo.latestForDate(run.id, today, ['morning', 'resend'])
+  repos.ibDayLogRepo.latestForDate(run.id, today, SENT_KINDS)
 
 const lineOf = (o: IbOrderDto): IbOrderLine => ({ ...o, price: o.price === null ? null : BigInt(o.price) })
 

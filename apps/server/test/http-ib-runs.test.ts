@@ -273,6 +273,13 @@ describe('pause intervals', () => {
     await s.req('PATCH', `/api/ib/runs/${id}`, { status: 'paused' })
     expect(s.f.ib.holds[0]).toMatchObject({ fromDate: '2026-12-09', toDate: null, reason: 'owner' })
   })
+  test('a day served only by a resend row counts as sent: pausing starts the hold on the next trading day', async () => {
+    const s = await ibSetup(TUE_AM)
+    const id = await newIbRun(s)
+    await s.f.repos.ibDayLogRepo.insert({ runId: id, tradeDate: '2026-12-08', kind: 'resend', stateJson: '{}', ordersJson: '[]', explainJson: '[]', engineVersion: 1 })
+    await s.req('PATCH', `/api/ib/runs/${id}`, { status: 'paused' })
+    expect(s.f.ib.holds[0]).toMatchObject({ fromDate: '2026-12-09', toDate: null, reason: 'owner' })
+  })
   test('a log row of another kind does not count as the morning', async () => {
     const s = await ibSetup(TUE_AM)
     const id = await newIbRun(s)

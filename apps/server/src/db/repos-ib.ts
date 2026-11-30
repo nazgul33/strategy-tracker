@@ -1,6 +1,7 @@
 import { eq, and, desc, lt, gte, isNull, inArray, sql } from 'drizzle-orm'
 import { INFINITE_BUYING } from '@st/strategies/infinite-buying'
 import * as s from './schema'
+import { SENT_KINDS } from '../domain/ib/sent-orders'
 import type { Db } from './db-type'
 import { normTicker } from './repos-bars'
 import {
@@ -184,7 +185,7 @@ export function getIbRepos(db: Db): IbRepos {
         id: s.ibDayLogs.id, tradeDate: s.ibDayLogs.tradeDate, ordersJson: s.ibDayLogs.ordersJson,
         cycleSeq: sql<string | number | null>`CASE WHEN JSON_VALID(${s.ibDayLogs.stateJson}) AND ${seqType} = 'INTEGER' THEN CAST(JSON_VALUE(${s.ibDayLogs.stateJson}, '$.cycleSeq') AS SIGNED) END`,
       }).from(s.ibDayLogs)
-        .where(and(eq(s.ibDayLogs.runId, runId), gte(s.ibDayLogs.tradeDate, from), inArray(s.ibDayLogs.kind, ['morning', 'resend'])))
+        .where(and(eq(s.ibDayLogs.runId, runId), gte(s.ibDayLogs.tradeDate, from), inArray(s.ibDayLogs.kind, [...SENT_KINDS])))
         .orderBy(s.ibDayLogs.id)
       return rows.map((r) => ({ ...r, cycleSeq: r.cycleSeq === null ? null : Number(r.cycleSeq) }))
     },
