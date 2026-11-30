@@ -201,6 +201,38 @@ Buying takes no screenshots, so it has no button.
   instead; a take-in that worked but whose reply could not be sent says to check the pending fills
   in the web app.
 
+## Infinite Buying: unbooked days run on assumed fills
+
+The 04:30 job does not wait for you to book yesterday's fills. For each day of an Infinite Buying
+run whose fills are not booked, the app works out which of the orders it sent that day filled, from
+the day's close and high: a limit-on-close buy filled when the close was at or below its price, a
+limit-on-close sell when it was at or above, a market-on-close order always, and the take-profit
+limit sell when the day's high reached it. Those assumed fills count in every figure and in the
+next morning's orders, and the morning message lists them at its top, day by day (the newest five
+in full).
+
+You settle a day in one of two ways:
+
+- **Filled as assumed**: one press, on the button under the morning message or on the run page's
+  Pending tab. It books exactly what was assumed, for every assumed day up to that one, and
+  changes no figure.
+- **Edit and book** (Pending tab): change the fills to what your broker shows, add or remove
+  lines, then book. No lines records that nothing filled that day.
+
+Typing a fill on the Fills tab also settles its day while that fill is there; the dialog warns you
+when that makes assumed fills stop counting. A take-profit fill that the app shows as "uncertain"
+(it filled before or after hours) is booked as a take-profit fill and leaves the rest of the day
+assumed.
+
+A day the app cannot judge (no close stored, the day's orders unreadable or sent for an earlier
+cycle, or fills the books cannot carry) counts as nothing filled until you book it by hand. Booked
+fills must stand on their own: a fill that only fits together with an earlier assumed fill is
+refused until you settle the earlier day. A cycle that looks finished while a day before its end
+is still assumed waits; settling it starts the next cycle, and its orders are sent to you.
+
+After the upgrade, an existing run assumes from the next New York day on (the Pending tab names
+the day). The day of the upgrade itself is booked the old way.
+
 ## Screenshot upload (web)
 
 The same fill screenshots can be uploaded from the web UI, with or without the bot
