@@ -1,7 +1,8 @@
 import { describe, expect, spyOn, test } from 'bun:test';
+import { buildChoiceKeyboard } from '@st/telegram';
 import { t } from '@st/telegram/i18n';
 import { PNG_B64 } from './wire-capture-fakes';
-import { MR_FAILED, QUESTION_EN, QUEUED_EN, VR_FAILED, asked, asker, silenced } from './wire-capture-question-fixture';
+import { LABELS_EN, MR_FAILED, QUESTION_EN, QUEUED_EN, VR_FAILED, asked, asker, silenced } from './wire-capture-question-fixture';
 
 const READ_FAILED = 'Could not read the question. Press the button again, or send the screenshot again.';
 const MR_REPLY_FAILED = 'The screenshot was taken in for Mean reversion, but the reply could not be sent. Check the pending fills in the web app.';
@@ -111,7 +112,7 @@ describe('the question read failing', () => {
       const a = await asked();
       const restore = flaky(a, method);
       await silenced(() => a.press('cs:1:v'));
-      expect(a.sent).toEqual([{ chatId: '777', text: READ_FAILED, extra: undefined }]);
+      expect(a.sent).toEqual([{ chatId: '777', text: READ_FAILED, extra: { reply_markup: buildChoiceKeyboard('1', LABELS_EN) } }]);
       expect(a.vision.calls).toBe(0);
       expect(a.captures).toHaveLength(0);
       expect(a.choices[0]!.answer).toBeNull();
@@ -127,6 +128,43 @@ describe('the question read failing', () => {
     flaky(a, 'get');
     await silenced(() => a.press('cs:1:v'));
     expect(a.sent.map((m) => m.text)).toEqual([t('capture-choice-read-failed', 'ko')]);
+  });
+
+  test('after a failed read the question\'s buttons come back with the reply, and pressing one then takes the photo in', async () => {
+    const a = await asker();
+    await a.photo(42);
+    a.sent.length = 0;
+    const restore = flaky(a, 'get');
+    await silenced(() => a.press('cs:1:v'));
+    expect(a.sent).toEqual([{
+      chatId: '777', text: READ_FAILED,
+      extra: { reply_markup: buildChoiceKeyboard('1', LABELS_EN), reply_parameters: { message_id: 42, allow_sending_without_reply: true } },
+    }]);
+    restore();
+    const keyboard = (a.sent[0]!.extra!.reply_markup as { inline_keyboard: { callback_data: string }[][] }).inline_keyboard;
+    a.sent.length = 0;
+    await a.press(keyboard[0]![1]!.callback_data);
+    expect(a.vr.pending).toHaveLength(3);
+    expect(a.choices[0]!.answer).toBe('vr');
+  });
+
+  test('when the front row cannot be read either, the reply goes out without buttons and nothing throws', async () => {
+    const a = await asked();
+    flaky(a, 'get');
+    const repo = a.repos.captureChoiceRepo;
+    repo.front = async () => { throw new Error('front failed'); };
+    await silenced(() => a.press('cs:1:v'));
+    expect(a.sent).toEqual([{ chatId: '777', text: READ_FAILED, extra: undefined }]);
+    expect(a.choices[0]!.answer).toBeNull();
+  });
+
+  test('when the front row is another one, the reply goes out without buttons', async () => {
+    const a = await asked();
+    await a.photo();
+    a.sent.length = 0;
+    flaky(a, 'get');
+    await silenced(() => a.press('cs:2:v'));
+    expect(a.sent).toEqual([{ chatId: '777', text: READ_FAILED, extra: undefined }]);
   });
 
   test('a failing read-failed send does not escape', async () => {
@@ -148,7 +186,7 @@ describe('the question read failing', () => {
     } finally {
       err.mockRestore();
     }
-    expect(a.sent).toEqual([{ chatId: '777', text: READ_FAILED, extra: undefined }]);
+    expect(a.sent).toEqual([{ chatId: '777', text: READ_FAILED, extra: { reply_markup: buildChoiceKeyboard('1', LABELS_EN) } }]);
     expect(a.choices[0]).toMatchObject({ answer: null, image: { base64: PNG_B64, mime: 'image/png' } });
     expect(a.vision.calls).toBe(0);
     expect(a.captures).toHaveLength(0);

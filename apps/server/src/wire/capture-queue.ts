@@ -61,9 +61,9 @@ export function makeQueueHandlers(deps: QueueDeps): {
   }
 
   // A reply about a failure must never be the thing that stops the work behind it.
-  async function safeSend(chatId: string, text: string): Promise<void> {
+  async function safeSend(chatId: string, text: string, extra?: Record<string, unknown>): Promise<void> {
     try {
-      await deps.send(chatId, text);
+      await deps.send(chatId, text, extra);
     } catch (e) {
       console.error('[capture] reply to the owner failed:', brief(e));
     }
@@ -219,6 +219,8 @@ export function makeQueueHandlers(deps: QueueDeps): {
     if (!m || id === null) return;
     const letter = m[2]!;
     const pick = CHOICES.get(letter);
+    // Such a press loses its buttons without a reply. No keyboard the app sends carries such a letter, and the
+    // owner's next message brings the question back.
     if (!pick && letter !== 'b') return;
 
     // The parked chatId is deliberately not compared with the pressing chat: Telegram delivers a button press only
@@ -236,7 +238,15 @@ export function makeQueueHandlers(deps: QueueDeps): {
     } catch (e) {
       console.error('[capture] reading the strategy question failed:', { id }, brief(e));
       await reportExpired(expired);
-      await safeSend(chatId, t('capture-choice-read-failed', lang));
+      // The bot took the buttons off the pressed message, and the row was already asked, so the reply brings them back.
+      let again: Record<string, unknown> | undefined;
+      try {
+        const front = await repo.front(chatId, cutoff());
+        if (front?.id === id) again = questionExtra(front);
+      } catch (frontError) {
+        console.error('[capture] reading the screenshot queue failed:', brief(frontError));
+      }
+      await safeSend(chatId, t('capture-choice-read-failed', lang), again);
       await advance(chatId);
       return;
     }

@@ -31,8 +31,11 @@ describe('the IB answer to the strategy question', () => {
 
   test('a ticker that MR, VR and IB all trade goes to the IB run only', async () => {
     const a = await asked({ ib: true });
-    await a.press('cs:1:i');
     expect(a.runs).toHaveLength(1);
+    expect(a.vr.runs).toHaveLength(1);
+    expect(a.ib.runs).toHaveLength(1);
+    expect([a.runs[0]!.ticker, a.vr.runs[0]!.ticker, a.ib.runs[0]!.ticker]).toEqual(['TQQQ', 'TQQQ', 'TQQQ']);
+    await a.press('cs:1:i');
     expect(a.captures).toHaveLength(1);
     expect(a.pending).toHaveLength(0);
     expect(a.vr.pending).toHaveLength(0);
