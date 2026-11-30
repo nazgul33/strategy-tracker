@@ -42,7 +42,8 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
   const [panelKey, setPanelKey] = useState(0);
   const [busyStatus, setBusyStatus] = useState<RunStatus | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [showClose, setShowClose] = useState(false);
+  // Closing always asks; pausing asks only when today's unsettled orders would be assumed.
+  const [confirming, setConfirming] = useState<'close' | 'pause' | null>(null);
   const [showSettings, setShowSettings] = useState(false);
 
   const selectTab = (next: Tab) => {
@@ -74,6 +75,11 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
     }
   };
 
+  const pressStatus = (action: 'pause' | 'resume') => {
+    if (action === 'pause' && ordersSentToday) setConfirming('pause');
+    else void setStatus(action === 'pause' ? 'paused' : 'active');
+  };
+
   const root = (content: ReactNode) => (
     <div data-testid="ib-run-page" data-run-id={id} className="space-y-4">
       {content}
@@ -95,6 +101,7 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
   }
 
   const { run } = data;
+  const ordersSentToday = data.warnDays.some((day) => day.date === data.today);
   const actions = runActions(run.status).filter((action) => !(action === 'resume' && run.holdReason !== null));
   const panelProps = { runId: id, costPpm: data.cycle.costPpm, today: data.today, onChanged: () => void reload() };
   const fillsProps = { ...panelProps, fillDate: data.fillDate, warnDays: data.warnDays };
@@ -115,7 +122,7 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
         <div className="flex flex-wrap items-center gap-2">
           {actions.map((action) =>
             action === 'close' ? (
-              <Button key={action} variant="danger" disabled={busyStatus !== null} onClick={() => setShowClose(true)}>
+              <Button key={action} variant="danger" disabled={busyStatus !== null} onClick={() => setConfirming('close')}>
                 {t('actionClose')}
               </Button>
             ) : (
@@ -124,7 +131,7 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
                 variant={action === 'pause' ? 'secondary' : 'primary'}
                 busy={busyStatus === (action === 'pause' ? 'paused' : 'active')}
                 disabled={busyStatus !== null}
-                onClick={() => void setStatus(action === 'pause' ? 'paused' : 'active')}
+                onClick={() => pressStatus(action)}
               >
                 {t(action === 'pause' ? 'actionPause' : 'actionResume')}
               </Button>
@@ -177,18 +184,25 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
         {tab === 'alerts' && <NotificationsPanel key={`n${panelKey}`} runId={id} />}
       </Card>
 
-      {showClose && (
-        <Modal title={t('actionClose')} onClose={() => setShowClose(false)} dismissible={busyStatus !== 'closed'}>
-          <p className="mb-4 text-sm">{t('confirmClose')}</p>
+      {confirming !== null && (
+        <Modal
+          title={t(confirming === 'close' ? 'actionClose' : 'actionPause')}
+          onClose={() => setConfirming(null)}
+          dismissible={busyStatus === null}
+        >
+          <div className="mb-4 space-y-2 text-sm">
+            {confirming === 'close' && <p>{t('confirmClose')}</p>}
+            {ordersSentToday && <p>{t('ib.closeAssumes')}</p>}
+          </div>
           <div className="flex justify-end gap-2">
-            <Button disabled={busyStatus === 'closed'} onClick={() => setShowClose(false)}>
+            <Button disabled={busyStatus !== null} onClick={() => setConfirming(null)}>
               {t('cancel')}
             </Button>
             <Button
-              variant="danger"
-              busy={busyStatus === 'closed'}
+              variant={confirming === 'close' ? 'danger' : 'primary'}
+              busy={busyStatus === (confirming === 'close' ? 'closed' : 'paused')}
               onClick={() => {
-                void setStatus('closed').then(() => setShowClose(false));
+                void setStatus(confirming === 'close' ? 'closed' : 'paused').then(() => setConfirming(null));
               }}
             >
               {t('confirm')}

@@ -82,14 +82,16 @@ describe('IbPendingPage', () => {
     expect(container.textContent).not.toContain(EMPTY);
   });
 
-  it('lists a paused run and leaves a closed one out', async () => {
+  it('lists a paused run and a closed one: a run closed on a day whose orders went out keeps that day assumed', async () => {
     list.json = [run({ id: 8, status: 'closed', pendingCount: 3 }), run({ id: 9, status: 'paused', pendingCount: 1 })];
     await render();
-    expect(sectionIds()).toEqual(['ibPendingRun-9']);
+    expect(sectionIds()).toEqual(['ibPendingRun-8', 'ibPendingRun-9']);
+    expect(section(8)!.querySelector('a')!.getAttribute('href')).toBe('#/ib/8?tab=pending');
+    expect(section(8)!.textContent).toContain('3 days to settle');
   });
 
-  it('says so when no run has a day to settle', async () => {
-    list.json = [IB_SUMMARY, IB_SUMMARY_REVERSE, run({ id: 8, status: 'closed', pendingCount: 3 })];
+  it('says so when no run has a day to settle, a closed one included', async () => {
+    list.json = [IB_SUMMARY, IB_SUMMARY_REVERSE, run({ id: 8, status: 'closed', pendingCount: 0 })];
     await render();
     expect(container.textContent).toContain(EMPTY);
     expect(sectionIds()).toEqual([]);

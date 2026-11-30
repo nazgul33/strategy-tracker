@@ -1,5 +1,5 @@
-// IB Pending page: the active and paused IB runs that have days running on assumed fills, each linked to its run page's
-// Pending tab, where the days are settled.
+// IB Pending page: the IB runs that have days running on assumed fills, whatever their status (a run closed on a day whose
+// orders went out keeps that day assumed), each linked to its run page's Pending tab, where the days are settled.
 import { ibApi } from '../api.ib';
 import { useAsync } from '../components/hooks';
 import { countText } from '../components/ib/ibAssumedText';
@@ -9,7 +9,7 @@ import { useT } from '../i18n';
 export function IbPendingPage() {
   const t = useT();
   const { data, error, loading, reload } = useAsync(() => ibApi.listRuns(), []);
-  const shown = (data ?? []).filter((r) => r.status !== 'closed' && r.pendingCount > 0);
+  const shown = (data ?? []).filter((r) => r.pendingCount > 0);
 
   return (
     <div data-testid="ib-pending-page" className="space-y-4">

@@ -217,6 +217,7 @@
   "ib.cash.date": "Applies from",
   "ib.cash.hint": "A plus sign adds cash; a minus sign takes it out. It counts from this date on.",
   "ib.cashAmountTooLarge": "The amount is too large (at most $21,474,836.47).",
+  "ib.closeAssumes": "Today's orders were sent. Unless you book today's fills, they are assumed from today's close.",
   "ib.colCash": "Cash",
   "ib.colCorrection": "Correction",
   "ib.colCycle": "Cycle",

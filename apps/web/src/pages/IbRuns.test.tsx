@@ -128,7 +128,7 @@ describe('IbRunsPage', () => {
     expect(none!.querySelector('a[href*="tab=pending"]')).toBeNull();
   });
 
-  it('shows the badge next to the split check badge, and not on a closed run', async () => {
+  it('shows the badge next to the split check badge, and on a closed run too, which keeps the days it was closed on', async () => {
     list.body = [
       { ...IB_SUMMARY, status: 'paused', holdReason: 'split-suspected', pendingCount: 2 },
       { ...IB_SUMMARY_REVERSE, status: 'closed', pendingCount: 2 },
@@ -136,8 +136,8 @@ describe('IbRunsPage', () => {
     await render();
     const [held, closed] = [...container.querySelectorAll('tbody tr')];
     expect(cells(held!)[1]).toBe('PausedSplit check2 days to settle');
-    expect(closed!.querySelector('a[href*="tab=pending"]')).toBeNull();
-    expect(cells(closed!)[1]).toBe('Closed');
+    expect(closed!.querySelector('a[href="#/ib/6?tab=pending"]')!.textContent).toBe('2 days to settle');
+    expect(cells(closed!)[1]).toBe('Closed2 days to settle');
   });
 
   it('shows the empty note', async () => {

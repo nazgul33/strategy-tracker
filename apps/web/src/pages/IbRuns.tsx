@@ -71,7 +71,7 @@ export function IbRunsPage() {
                     <span className="inline-flex flex-wrap items-center gap-1">
                       <Badge tone={runStatusTone(r.status)}>{t(enumLabelKey('status', r.status))}</Badge>
                       {r.holdReason !== null && <Badge tone="warning">{t('ib.splitCheck')}</Badge>}
-                      {r.pendingCount > 0 && r.status !== 'closed' && (
+                      {r.pendingCount > 0 && (
                         <a href={`#/ib/${r.id}?tab=pending`} data-testid={`ibRunPending-${r.id}`} className="hover:underline">
                           <Badge tone="warning">{countText(t, 'ib.pendingRunLine', r.pendingCount)}</Badge>
                         </a>

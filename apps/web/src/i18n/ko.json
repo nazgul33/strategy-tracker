@@ -217,6 +217,7 @@
   "ib.cash.date": "적용 시작일",
   "ib.cash.hint": "+는 현금을 더하고 -는 뺍니다. 이 날짜부터 반영됩니다.",
   "ib.cashAmountTooLarge": "금액이 너무 큽니다(최대 $21,474,836.47).",
+  "ib.closeAssumes": "오늘 주문을 보냈습니다. 오늘 체결을 기록하지 않으면 오늘 종가를 기준으로 체결을 가정합니다.",
   "ib.colCash": "현금",
   "ib.colCorrection": "보정",
   "ib.colCycle": "사이클",
