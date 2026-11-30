@@ -14,6 +14,8 @@ export interface IbAssumedLineState {
   /** A typed fee stays; until then the fee follows the shares and the price. */
   feeTouched: boolean;
   orderKind: string;
+  /** The line is for a limit order: the server counts those before the close fills, and so does the list. */
+  limit: boolean;
   /** The uncertain order this line was ticked from. */
   uncertain?: number;
 }

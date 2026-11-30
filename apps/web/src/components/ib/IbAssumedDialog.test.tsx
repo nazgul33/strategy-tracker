@@ -2,11 +2,11 @@
 // react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register().
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import type { IbAssumedDayDto } from '../../api.ib.types';
+import type { IbAssumedDayDto, IbAssumedRowDto } from '../../api.ib.types';
 import { elementByTestId, inputByTestId } from '../../testing/dom';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
-import { IB_DAY_FILLED, IB_DAY_MISFIT, IB_DAY_QUIET } from '../../testing/ibAssumed';
+import { IB_DAY_FILLED, IB_DAY_MISFIT, IB_DAY_QUIET, IB_ROW_UNCERTAIN } from '../../testing/ibAssumed';
 import { vrDialogHelpers } from '../../testing/vrDialog';
 
 GlobalRegistrator.register();
@@ -33,6 +33,13 @@ const MAIN = { side: 'buy', shares: 3, price: '60.0000', fee: '0.13', orderKind:
 const AVERAGE = { side: 'buy', shares: 5, price: '60.0000', fee: '0.21', orderKind: 'average' };
 const put = { method: 'PUT' as const, url: '/api/ib/runs/5/assumed/', status: 201, json: { ids: [31, 32] } as unknown };
 
+const LIMIT_SELL: IbAssumedRowDto = {
+  side: 'sell', type: 'limit', kind: 'take-profit', price: '730400', shares: 6, remarks: [], outcome: 'filled', fillPrice: '730400', feeCents: 31,
+};
+const TAKE_PROFIT = { side: 'sell', shares: 6, price: '73.0400', fee: '0.31', orderKind: 'take-profit' };
+// The order the server counts a day's fills in: the filled limit orders first, then the close fills, each group as sent.
+const LIMIT_LAST: IbAssumedDayDto = { ...IB_DAY_FILLED, rows: [...IB_DAY_FILLED.rows.filter((r) => r.outcome === 'filled'), LIMIT_SELL] };
+
 describe('IbAssumedDialog lines', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
@@ -55,6 +62,7 @@ describe('IbAssumedDialog lines', () => {
     select(`ibAssumedKind-${i}`).value,
   ];
   const lineCount = () => document.querySelectorAll('[data-testid="ibAssumedLine"]').length;
+  const lineKinds = () => [...document.querySelectorAll('[data-testid^="ibAssumedKind-"]')].map((el) => (el as HTMLSelectElement).value);
   const tick = (i: number) => inputByTestId(`ibAssumedTick-${i}`);
   const bookText = () => elementByTestId('ibAssumedBook').textContent;
   const dialogText = () => document.querySelector('[role="dialog"]')!.textContent;
@@ -133,10 +141,11 @@ describe('IbAssumedDialog lines', () => {
     await act(async () => tick(0).click());
     expect(tick(0).checked).toBe(true);
     expect(lineCount()).toBe(3);
-    expect(line(2)).toEqual(['sell', '6', '73.0400', '0.31', 'take-profit']);
+    expect(line(0)).toEqual(['sell', '6', '73.0400', '0.31', 'take-profit']);
 
     await h.submit();
-    expect(fills()[2]).toEqual({ side: 'sell', shares: 6, price: '73.0400', fee: '0.31', orderKind: 'take-profit' });
+    expect(fills()[0]).toEqual({ side: 'sell', shares: 6, price: '73.0400', fee: '0.31', orderKind: 'take-profit' });
+    expect(fills().slice(1)).toEqual([MAIN, AVERAGE]);
   });
 
   it('unticking takes the line away again, and removing the line unticks the order', async () => {
@@ -147,7 +156,7 @@ describe('IbAssumedDialog lines', () => {
     expect(lineCount()).toBe(2);
 
     await act(async () => tick(0).click());
-    await h.clickId('ibAssumedRemove-2');
+    await h.clickId('ibAssumedRemove-0');
     expect(tick(0).checked).toBe(false);
     expect(lineCount()).toBe(2);
   });
@@ -207,5 +216,28 @@ describe('IbAssumedDialog lines', () => {
     expect(lineCount()).toBe(1);
     expect(line(0)).toEqual(['sell', '4', '55.0000', '0.15', 'reverse-sell']);
     expect(document.querySelector('[data-testid^="ibAssumedUncertain-"]')).toBeNull();
+  });
+
+  it('lists the filled limit orders first, then the close fills, and an unchanged "Book" sends them in that order', async () => {
+    await mount(LIMIT_LAST);
+    expect(lineCount()).toBe(3);
+    expect(line(0)).toEqual(['sell', '6', '73.0400', '0.31', 'take-profit']);
+    expect(line(1)).toEqual(['buy', '3', '60.0000', '0.13', 'main']);
+    expect(line(2)).toEqual(['buy', '5', '60.0000', '0.21', 'average']);
+    await h.submit();
+    expect(fills()).toEqual([TAKE_PROFIT, MAIN, AVERAGE]);
+  });
+
+  it('a ticked uncertain order goes after the last limit line and before the close lines; an added line goes last', async () => {
+    const quarter: IbAssumedRowDto = { ...LIMIT_SELL, kind: 'quarter', price: '718100', shares: 2, fillPrice: '718100', feeCents: 10 };
+    const filled = IB_DAY_FILLED.rows.filter((r) => r.outcome === 'filled');
+    await mount({ ...IB_DAY_FILLED, rows: [...filled, quarter, IB_ROW_UNCERTAIN] });
+    expect(lineKinds()).toEqual(['quarter', 'main', 'average']);
+    await act(async () => tick(0).click());
+    expect(lineKinds()).toEqual(['quarter', 'take-profit', 'main', 'average']);
+    await h.click('Add a fill');
+    expect(lineKinds()).toEqual(['quarter', 'take-profit', 'main', 'average', '']);
+    await act(async () => tick(0).click());
+    expect(lineKinds()).toEqual(['quarter', 'main', 'average', '']);
   });
 });

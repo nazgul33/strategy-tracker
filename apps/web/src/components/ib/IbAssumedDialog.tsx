@@ -29,7 +29,7 @@ const EMPTY_LINE: LineText = { side: 'buy', shares: '', price: '', fee: '', orde
 export function IbAssumedDialog({ runId, day, costPpm, onClose, onSaved }: IbAssumedDialogProps) {
   const t = useT();
   const nextId = useRef(0);
-  const newLine = (text: LineText, uncertain?: number): Line => ({ id: nextId.current++, feeTouched: false, uncertain, ...text });
+  const newLine = (text: LineText, limit = false, uncertain?: number): Line => ({ id: nextId.current++, feeTouched: false, limit, uncertain, ...text });
   const orderLine = (row: IbAssumedRowDto, price: string | null, fee: string): LineText => ({
     side: row.side,
     shares: String(row.shares),
@@ -39,9 +39,12 @@ export function IbAssumedDialog({ runId, day, costPpm, onClose, onSaved }: IbAss
   });
 
   const uncertain = day.rows.filter((row) => row.outcome === 'uncertain');
-  const [lines, setLines] = useState<Line[]>(() =>
-    day.rows.filter((row) => row.outcome === 'filled').map((row) => newLine(orderLine(row, row.fillPrice, centsToUsdText(row.feeCents)))),
-  );
+  // The server counts a day's filled limit orders before its close fills, each group as sent: the lines are listed in that order.
+  const [lines, setLines] = useState<Line[]>(() => {
+    const filled = day.rows.filter((row) => row.outcome === 'filled');
+    const line = (row: IbAssumedRowDto) => newLine(orderLine(row, row.fillPrice, centsToUsdText(row.feeCents)), row.type === 'limit');
+    return [...filled.filter((row) => row.type === 'limit'), ...filled.filter((row) => row.type !== 'limit')].map(line);
+  });
   const [step, setStep] = useState<'form' | 'nothing'>('form');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -68,7 +71,9 @@ export function IbAssumedDialog({ runId, day, costPpm, onClose, onSaved }: IbAss
       if (!on) return others;
       const row = uncertain[index]!;
       const at = orderLine(row, row.price, '');
-      return [...others, newLine({ ...at, fee: autoFeeUsd(at.shares, at.price, costPpm) }, index)];
+      const after = others.reduce((end, line, i) => (line.limit ? i + 1 : end), 0);
+      const ticked = newLine({ ...at, fee: autoFeeUsd(at.shares, at.price, costPpm) }, true, index);
+      return [...others.slice(0, after), ticked, ...others.slice(after)];
     });
 
   // The fills to send, or the first line that fails a client check with its message.
