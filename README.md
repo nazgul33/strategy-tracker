@@ -270,10 +270,10 @@ The web app's addresses start with the strategy: `#/dashboard` (also the empty a
 the app opens), `#/mr`, `#/vr` and `#/ib` (each strategy's runs), then `#/settings` and `#/login`.
 Every strategy has the same four addresses below its own, `/:id` (a run's page), `/pending`,
 `/vision-review` and `/sim`. A screen a strategy does not have yet shows a "not available yet" page
-(today `#/vr/vision-review`, `#/vr/sim` and all three of `#/ib/pending`, `#/ib/vision-review` and
-`#/ib/sim`), so none of those is an address that "is not a page". Mean reversion also has a
+(today `#/vr/vision-review`, `#/vr/sim`, `#/ib/vision-review` and `#/ib/sim`), so none of those is
+an address that "is not a page". Mean reversion also has a
 simulation's page, `#/mr/sim/:id`. A query part picks a tab on a run's page:
-`#/vr/:id?tab=pending` opens a VR run on its Pending tab, and `#/mr/:id?tab=notifications` (with
+`#/vr/:id?tab=pending` and `#/ib/:id?tab=pending` open a VR or an IB run on its Pending tab, and `#/mr/:id?tab=notifications` (with
 `&notice=N` to point at one notice) opens a mean-reversion run on its Notifications tab.
 
 Any other address is not a page and opens the Dashboard, replacing itself in the address bar by
