@@ -125,6 +125,36 @@ describe('ingestIbCapture', () => {
     expect(await s.take(img(2), [fill({ ticker: 'SOXL' })])).toEqual(counts(0, 0))
   })
 
+  test('the labels count what the list will show: an older waiting row has taken the order the new row would match', async () => {
+    const s = await setup()
+    await s.sent(A_DAY, DAY_ORDERS)
+    await s.close(A_DAY, 310_200n, 318_000n)
+    expect(await s.take(img(1), [fill({ price: '31.00' })])).toEqual(counts(1, 0, 0, { 'as-expected': 1 }))
+    expect(await s.take(img(2), [fill({ shares: 10, orderPrice: '31.40' })])).toEqual(counts(1, 0, 0, { 'not-expected': 1 }))
+  })
+
+  test('the labels count what the list will show: a new exact match takes the order an older row only differs on', async () => {
+    const s = await setup()
+    await s.sent(A_DAY, DAY_ORDERS)
+    await s.close(A_DAY, 310_200n, 318_000n)
+    expect(await s.take(img(1), [fill({ shares: 10, orderPrice: '31.40' })])).toEqual(counts(1, 0, 0, { differs: 1 }))
+    expect(await s.take(img(2), [fill({ orderPrice: '31.40' })])).toEqual(counts(1, 0, 1, { 'as-expected': 1 }))
+  })
+
+  test('booked fills reach the matcher with their order price: another ladder row at the same close is kept unmarked', async () => {
+    const s = await setup()
+    for (const op of [314_000n, 312_000n, 310_000n]) await s.bookAssumed('buy', 1, 310_200n, A_DAY, op)
+    expect(await s.take(img(1), [fill({ shares: 1, orderPrice: '30.80' })])).toMatchObject({ waiting: 1, dropped: 0, possibleDuplicates: 0 })
+    expect((await s.rows('pending'))[0]).toMatchObject({ dupPrice: null, orderPrice: 308_000n })
+  })
+
+  test('a fill booked as assumed with an order price is dropped when the screenshot shows it with no order price', async () => {
+    const s = await setup()
+    await s.bookAssumed('buy', 12, 310_200n, A_DAY, 314_000n)
+    expect(await s.take(img(1), [fill()])).toEqual(counts(0, 1))
+    expect(await s.rows()).toHaveLength(0)
+  })
+
   test('a failure of the days read writes nothing, and the same screenshot is then taken in', async () => {
     const s = await setup()
     await s.sent(A_DAY, DAY_ORDERS)

@@ -61,10 +61,16 @@ export async function ingestIbCapture(
 
     const labels = NO_LABELS()
     if (rows.length > 0) {
-      // Labelled before anything is written, so a failed read leaves no row. The rows are inserted in this order, so their ids ascend as the positions do.
-      const days = await loadDaysExpected(run, rows.map((r) => r.filledOn), repos)
-      const labelled = labelRows(rows.map((r, n) => ({ id: n, side: r.side, shares: r.shares, orderPrice: r.orderPrice, filledOn: r.filledOn })), days)
-      for (const { label } of labelled.values()) labels[label] += 1
+      // Labelled before anything is written, so a failed read leaves no row. The list labels all waiting rows of a day together, older ids first,
+      // so the new rows are labelled with the rows that wait on the same days: they are inserted in this order, so their ids will ascend above every existing one.
+      const dates = new Set(rows.map((r) => r.filledOn))
+      const days = await loadDaysExpected(run, [...dates], repos)
+      const firstNew = waiting.reduce((top, r) => Math.max(top, r.id), 0) + 1
+      const labelled = labelRows([
+        ...waiting.filter((r) => dates.has(r.filledOn)),
+        ...rows.map((r, n) => ({ id: firstNew + n, side: r.side, shares: r.shares, orderPrice: r.orderPrice, filledOn: r.filledOn })),
+      ], days)
+      for (let n = 0; n < rows.length; n++) labels[labelled.get(firstNew + n)!.label] += 1
       await repos.ibPendingRepo.insertMany(rows)
       await storeCaptureImage(repos, claim.id, image)
     }
