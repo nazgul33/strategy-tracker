@@ -43,12 +43,13 @@ export function assumedKit(f: Fakes, runId: number, ticker = A_TICKER) {
   return { sent, close, fill, mark, partsAt }
 }
 
-/** A TQQQ run from 2026-12-01 with cycle 1, a $10,000 pool and a fee rate of 0.07%. */
+/** A TQQQ run from 2026-12-01 with cycle 1, a $10,000 pool and a fee rate of 0.07%, created in `f`: its id. */
+export const assumedRun = (f: Fakes): Promise<number> =>
+  f.repos.ibRunRepo.create({ ...defaultIbSettings(A_TICKER, 1_000_000), splits: 20, ticker: A_TICKER, name: 'Tq', costPpm: A_COST_PPM, startDate: A_START })
+
 export async function assumedSetup() {
   const f = makeFakes()
-  const runId = await f.repos.ibRunRepo.create({
-    ...defaultIbSettings(A_TICKER, 1_000_000), splits: 20, ticker: A_TICKER, name: 'Tq', costPpm: A_COST_PPM, startDate: A_START,
-  })
+  const runId = await assumedRun(f)
   return { f, runId, ...assumedKit(f, runId) }
 }
 

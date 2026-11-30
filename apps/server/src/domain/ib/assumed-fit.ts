@@ -6,21 +6,33 @@ export interface IbBookedEntries { cycle: IbCycleParams; fills: readonly IbFill[
 /** An assumed day's fills, as candidates to count. */
 export interface IbFitDay { date: ISODate; fills: readonly IbFill[] }
 
-/** As a write is judged: no negative shares or cash at the end of any day, and figures the books can count. */
-function fits(cycle: IbCycleParams, fills: readonly IbFill[], corrections: readonly IbCorrection[]): boolean {
+export type IbBookFault = 'negative-shares' | 'negative-cash' | 'too-large'
+
+/**
+ * What is wrong with a set of entries, null when they fit: negative shares or cash at the end of a day, or figures the books cannot count.
+ * The one judgement behind a write's books check (`checkBooks`) and the fit of the assumed days, so the two cannot drift apart.
+ */
+export function bookFault(cycle: IbCycleParams, fills: readonly IbFill[], corrections: readonly IbCorrection[]): IbBookFault | null {
   try {
-    if (ibBookIssue(cycle, fills, corrections) !== null) return false
+    const issue = ibBookIssue(cycle, fills, corrections)
+    if (issue !== null) return issue
     ibBooks(cycle, fills, corrections)
-    return true
+    return null
   } catch (e) {
-    if (e instanceof RangeError) return false
+    if (e instanceof RangeError) return 'too-large'
     throw e
   }
 }
 
+const fits = (cycle: IbCycleParams, fills: readonly IbFill[], corrections: readonly IbCorrection[]): boolean => bookFault(cycle, fills, corrections) === null
+
 const wholeOf = (booked: IbBookedEntries, counted: readonly IbFitDay[]): IbFill[] => [...booked.fills, ...counted.flatMap((d) => d.fills)]
 
-/** The first date at whose end the books fail: the first, ascending, for which the entries dated on or before it do not fit. Null when there is none. */
+/**
+ * The first date at whose end the books fail: the first, ascending, for which the entries dated on or before it do not fit. Null when there is none.
+ * Each prefix is judged with the range check included, so the date named can be one whose end state is only out of the range the books can
+ * count while later entries bring it back.
+ */
 function firstFailure(cycle: IbCycleParams, fills: readonly IbFill[], corrections: readonly IbCorrection[]): ISODate | null {
   const dates = [...new Set([...fills.map((f) => f.filledOn), ...corrections.map((c) => c.effectiveOn)])].sort()
   return dates.find((d) => !fits(cycle, fills.filter((f) => f.filledOn <= d), corrections.filter((c) => c.effectiveOn <= d))) ?? null

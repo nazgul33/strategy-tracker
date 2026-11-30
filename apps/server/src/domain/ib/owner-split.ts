@@ -4,8 +4,8 @@ import { MAX_SPLIT_PART, normalizeSplitRatio } from '@st/market-data'
 import { normTicker } from '../../db/repos-bars'
 import type { NewPriceSplit, PriceSplitRepo, PriceSplitRow } from '../repo-types'
 import { withRunLock } from '../run-lock'
-import { checkWouldBe, parseNote, releaseSplitHold } from './corrections'
-import { beginWrite, endWrite, IbNotFoundError, isIsoDate, NEW_ENTRY_ID } from './entry'
+import { parseNote, releaseSplitHold, wouldBeCorrection } from './corrections'
+import { beginWrite, checkBooked, checkSettleFirst, checkWrite, endWrite, IbNotFoundError, isIsoDate } from './entry'
 import { loadIbParts, type IbLoadRepos, type IbParts } from './load'
 import type { NyNow } from './order-day'
 import type { IbCorrectionRepo, IbRunRepo, IbRunRow, NewIbCorrection } from './repo-types'
@@ -51,13 +51,14 @@ const liveParts = (siblings: readonly IbRunRow[], repos: IbSplitDeps['repos'], t
 /**
  * Each run's latest cycle, the only one that assumes a split, read with the ticker's recorded splits as `change` leaves them and the run's own
  * corrections: its books must hold and it must not end before a later fill. A refusal is thrown as `code`.
+ * The booked entries only: a split change is not held against the assumed days of another run.
  */
 function checkSplitChange(runs: readonly IbParts[], change: (splits: PriceSplitRow[]) => PriceSplitRow[], target: ISODate, code: string): void {
   for (const parts of runs) {
     const cycle = parts.cycles.at(-1)
     if (cycle === undefined) continue
     try {
-      checkWouldBe({ ...parts, priceSplits: change(parts.priceSplits) }, cycle, parts.corrections, target)
+      checkBooked({ ...parts, priceSplits: change(parts.priceSplits) }, cycle, target)
     } catch (e) {
       throw e instanceof DomainError ? new DomainError(code) : e
     }
@@ -84,7 +85,8 @@ export function enterIbSplit(run: IbRunRow, body: unknown, deps: IbSplitDeps): P
     const withSplit = (splits: PriceSplitRow[]): PriceSplitRow[] => [...splits, { ...split, source: 'owner', recordedAt: '' }]
     const recorded: IbParts = { ...parts, priceSplits: withSplit(parts.priceSplits) }
     const answeredBy = splitStates(recorded, parts.corrections).find((s) => s.effectiveOn === effectiveOn)?.correctionId ?? null
-    checkWouldBe(recorded, latest, answeredBy === null ? [...parts.corrections, { ...entry, id: NEW_ENTRY_ID, createdAt: '' }] : parts.corrections, target)
+    const then: IbParts = answeredBy === null ? { ...recorded, corrections: [...parts.corrections, wouldBeCorrection(entry)] } : recorded
+    checkWrite(parts, then, latest, effectiveOn, target)
     // Every other live run on the ticker will assume the split, or read it through the answer it already has for that day.
     checkSplitChange(await liveParts(await siblingsOf(current, deps.repos), deps.repos, target), withSplit, target, 'ib-split-breaks-run')
     // False when another writer recorded a split for that day after the parts were read.
@@ -110,6 +112,8 @@ export function removeIbOwnerSplit(run: IbRunRow, effectiveOn: string, deps: IbS
     }
     const without = (splits: PriceSplitRow[]): PriceSplitRow[] => splits.filter((s) => s.effectiveOn !== split.effectiveOn)
     checkSplitChange([parts, ...(await liveParts(others, repos, target))], without, target, 'ib-split-in-use')
+    // The removing run, like the entering one, owes the assumed days before the split's day their place.
+    checkSettleFirst(parts, { ...parts, priceSplits: without(parts.priceSplits) }, parts.cycles.at(-1)!, split.effectiveOn, target)
     if (!(await repos.priceSplitRepo.removeOwner(current.ticker, split.effectiveOn))) throw new DomainError('ib-split-not-removable')
     await endWrite(current, deps, target)
   })

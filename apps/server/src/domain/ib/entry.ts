@@ -1,16 +1,21 @@
 import { DomainError, type ISODate } from '@st/core'
 import { parseUsd } from '@st/core/money'
-import { ibBookIssue, ibBooks, ibReplay, type IbCorrection, type IbFill } from '@st/strategies/infinite-buying'
+import { ibReplay, type IbCorrection, type IbFill } from '@st/strategies/infinite-buying'
+import { ASSUMED_FILL_ID_BASE } from './assumed'
+import { bookFault } from './assumed-fit'
 import { ensureCycle } from './cycles'
 import type { IbReadDeps } from './runs'
-import type { IbParts, IbSlice } from './load'
+import { bookedSliceOf, type IbParts, type IbSlice } from './load'
 import { orderDay } from './order-day'
 import type { IbCycleRow, IbRunRow } from './repo-types'
+import { writeSliceOf } from './slice'
 
 export class IbNotFoundError extends Error {}
 
 /** Sorts after every stored id on the day it falls on. */
 export const NEW_ENTRY_ID = Number.MAX_SAFE_INTEGER
+/** The id of a fill that is not stored yet: after every stored fill of its day and before every assumed fill of it. */
+export const WOULD_BE_FILL_ID = ASSUMED_FILL_ID_BASE - 1
 export const MAX_NOTE = 255
 
 export function isIsoDate(v: unknown): v is ISODate {
@@ -65,14 +70,8 @@ export function landing(parts: IbParts, date: ISODate | null, belongs: IbCycleRo
 
 /** The would-be entries of the cycle must keep the shares and the cash at or above 0 and the books inside the safe integer range. */
 export function checkBooks(slice: IbSlice, fills: readonly IbFill[], corrections: readonly IbCorrection[]): void {
-  try {
-    const issue = ibBookIssue(slice.cycle, fills, corrections)
-    if (issue !== null) throw new DomainError(`ib-${issue}`)
-    ibBooks(slice.cycle, fills, corrections)
-  } catch (e) {
-    if (e instanceof RangeError) throw new DomainError('ib-too-large')
-    throw e
-  }
+  const fault = bookFault(slice.cycle, fills, corrections)
+  if (fault !== null) throw new DomainError(`ib-${fault}`)
 }
 
 /**
@@ -88,4 +87,37 @@ export function checkCycleEnd(slice: IbSlice, fills: readonly IbFill[], correcti
     if (!(e instanceof RangeError)) throw e
   }
   if (endsOn !== null && fills.some((f) => f.filledOn >= endsOn!)) throw new DomainError('ib-fill-after-cycle-end')
+}
+
+/** A write's own checks, on the booked entries of `cycle` as `then` holds them: the books check and the cycle-end check, with their own codes. */
+export function checkBooked(then: IbParts, cycle: IbCycleRow, target: ISODate): void {
+  const slice = bookedSliceOf(then, cycle)
+  checkBooks(slice, slice.fills, slice.corrections)
+  checkCycleEnd(slice, slice.fills, slice.corrections, target)
+}
+
+/**
+ * What a write dated `day` owes the assumed days before it, once its own checks have passed. `now` is the run as stored and `then` the run
+ * as it would be after the write, both with `cycle` as their latest. Refused with `ib-settle-first`: an earlier assumed day that counts now
+ * would give way (`writeSliceOf`), or the cycle would end before one of its fills once the earlier days' assumed fills are counted. The
+ * booked entries alone passed the cycle-end check, so a failure here comes from an assumed fill.
+ */
+export function checkSettleFirst(now: IbParts, then: IbParts, cycle: IbCycleRow, day: ISODate, target: ISODate): void {
+  const slice = writeSliceOf(now, then, cycle, day)
+  try {
+    checkCycleEnd(slice, slice.fills, slice.corrections, target)
+  } catch (e) {
+    throw e instanceof DomainError ? new DomainError('ib-settle-first') : e
+  }
+}
+
+/**
+ * Every check of a write dated `day`: its own on the would-be booked entries (`checkBooked`), then `checkSettleFirst`.
+ * `now` and `then` are built from `landing`'s `after`. Known and accepted: when the write reopens the cycle before the latest, `after.sent`
+ * was loaded from the removed cycle's start. The reopened cycle's own left-behind days, which all had nothing assumed filled when it closed,
+ * are then no candidates here; the days of the removed cycle are, with the orders that were sent on them.
+ */
+export function checkWrite(now: IbParts, then: IbParts, cycle: IbCycleRow, day: ISODate, target: ISODate): void {
+  checkBooked(then, cycle, target)
+  checkSettleFirst(now, then, cycle, day, target)
 }
