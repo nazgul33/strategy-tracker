@@ -139,7 +139,7 @@ describe('recordKnownSplits', () => {
     for (const reported of [[], [SPLIT]]) {
       const s = await setup()
       const id = await runWithSplit(s.f, 'ib')
-      await s.f.repos.ibFillRepo.insert({ runId: id, side: 'buy', shares: 10, price: 1_000_000n, fee: 0, filledOn: '2026-12-02', source: 'manual', orderKind: null })
+      await s.f.repos.ibFillRepo.insert({ runId: id, side: 'buy', shares: 10, price: 1_000_000n, fee: 0, filledOn: '2026-12-02', source: 'manual', orderKind: null, orderPrice: null })
       s.provider.splits = reported
       const run = (await s.f.repos.ibRunRepo.get(id))!
       const morning = async (target: string) => {

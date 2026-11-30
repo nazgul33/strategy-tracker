@@ -5,7 +5,11 @@ import type { SharedRunRow } from '../vr/repo-types'
 
 export type IbHoldReason = 'owner' | 'split-suspected' | 'no-data'
 
-export interface IbRunRow extends SharedRunRow, IbSettings { holdReason: 'split-suspected' | null }
+export interface IbRunRow extends SharedRunRow, IbSettings {
+  holdReason: 'split-suspected' | null
+  /** The first day the run may assume fills for; null: it assumes none. */
+  assumeFrom: ISODate | null
+}
 export interface NewIbRun extends IbSettings { ticker: string; name: string; costPpm: number; startDate: ISODate }
 export class IbNameTakenError extends Error {
   constructor(name?: string) {
@@ -17,7 +21,7 @@ export interface IbRunRepo {
   /** strategy_runs inner join ib_runs, ascending id. */
   list(): Promise<IbRunRow[]>
   get(id: number): Promise<IbRunRow | null>
-  /** One transaction: strategy_runs, ib_runs and cycle 1. IbNameTakenError on a duplicate name. */
+  /** One transaction: strategy_runs, ib_runs (assume_from is the start date) and cycle 1. IbNameTakenError on a duplicate name. */
   create(input: NewIbRun): Promise<number>
   /** Only a run that has an ib_runs row; the status and the hold reason are written together. */
   updateStatus(id: number, status: RunStatus, holdReason: 'split-suspected' | null): Promise<void>
@@ -44,9 +48,13 @@ export interface IbCycleRepo {
 
 export interface IbFillRow {
   id: number; runId: number; side: 'buy' | 'sell'; shares: number; price: bigint; fee: number; filledOn: ISODate
-  source: 'manual' | 'capture'; orderKind: string | null; createdAt: string
+  source: 'manual' | 'capture' | 'assumed'; orderKind: string | null
+  /** The price of the order the fill answers, null when it is not known. */
+  orderPrice: bigint | null
+  createdAt: string
 }
 export type NewIbFill = Omit<IbFillRow, 'id' | 'createdAt'>
+/** An edit never changes source or orderPrice. */
 export type IbFillPatch = Pick<IbFillRow, 'side' | 'shares' | 'price' | 'fee' | 'filledOn' | 'orderKind'>
 export interface IbFillRepo {
   /** Ascending filledOn, then id. */
@@ -98,9 +106,22 @@ export interface IbDayLogRepo {
   /** Descending id; every row of the run when `before` is null. */
   listBefore(runId: number, before: number | null, limit: number): Promise<IbDayLogRow[]>
   latestForDate(runId: number, tradeDate: ISODate, kinds: readonly IbLogKind[]): Promise<IbDayLogRow | null>
+  /** Rows of kind morning or resend with tradeDate on or after `from`, ascending id. */
+  listSent(runId: number, from: ISODate): Promise<IbDayLogRow[]>
+}
+
+export type IbSettledHow = 'assumed' | 'manual' | 'capture' | 'fill'
+export interface IbSettledDayRow { runId: number; tradeDate: ISODate; how: IbSettledHow; createdAt: string }
+export interface IbSettledDayRepo {
+  /** Ascending tradeDate. */
+  listForRun(runId: number): Promise<IbSettledDayRow[]>
+  /** Marks the day; a mark that is already there is kept as it is. */
+  mark(runId: number, tradeDate: ISODate, how: IbSettledHow): Promise<void>
+  /** One transaction: the fills, then a mark for each day (an existing mark is kept). The new fill ids, in the order given. */
+  settle(runId: number, days: { tradeDate: ISODate; how: IbSettledHow }[], fills: NewIbFill[]): Promise<number[]>
 }
 
 export interface IbRepos {
   ibRunRepo: IbRunRepo; ibCycleRepo: IbCycleRepo; ibFillRepo: IbFillRepo; ibCorrectionRepo: IbCorrectionRepo
-  ibHoldRepo: IbHoldRepo; ibRefPriceRepo: IbRefPriceRepo; ibDayLogRepo: IbDayLogRepo
+  ibHoldRepo: IbHoldRepo; ibRefPriceRepo: IbRefPriceRepo; ibDayLogRepo: IbDayLogRepo; ibSettledDayRepo: IbSettledDayRepo
 }

@@ -67,7 +67,7 @@ export function addIbFill(run: IbRunRow, body: unknown, deps: IbReadDeps): Promi
     checkBooks(slice, fills, slice.corrections)
     checkCycleEnd(slice, fills, slice.corrections, target)
     if (reopen) await removeLatest(parts, deps)
-    const id = await deps.repos.ibFillRepo.insert({ runId: run.id, ...patch, source: 'manual' })
+    const id = await deps.repos.ibFillRepo.insert({ runId: run.id, ...patch, source: 'manual', orderPrice: null })
     await endWrite(current, deps, target)
     return id
   })

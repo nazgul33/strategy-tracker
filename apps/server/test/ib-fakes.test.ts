@@ -24,6 +24,13 @@ describe('fake ibRunRepo', () => {
     expect(await f.repos.ibRunRepo.get(id + 1)).toBeNull()
   })
 
+  test('a created run assumes from its start date', async () => {
+    const f = makeIbFakes()
+    const id = await f.repos.ibRunRepo.create(newRun({ startDate: '2026-11-05' }))
+    expect((await f.repos.ibRunRepo.get(id))!.assumeFrom).toBe('2026-11-05')
+    expect((await f.repos.ibRunRepo.list()).map((r) => r.assumeFrom)).toEqual(['2026-11-05'])
+  })
+
   test('a name held by another run or an IB run is refused and nothing is added', async () => {
     const store = [other(5, 'taken')]
     const f = makeIbFakes({ otherRuns: () => store })
@@ -97,7 +104,7 @@ describe('fake ibCycleRepo', () => {
 
 describe('fake fills, corrections and holds', () => {
   const fill = (runId: number, filledOn: string, shares: number) =>
-    ({ runId, side: 'buy' as const, shares, price: 500_000n, fee: 3, filledOn, source: 'manual' as const, orderKind: null })
+    ({ runId, side: 'buy' as const, shares, price: 500_000n, fee: 3, filledOn, source: 'manual' as const, orderKind: null, orderPrice: null })
 
   test('fills are run-scoped and listed by date, then id', async () => {
     const f = makeIbFakes()
@@ -114,6 +121,17 @@ describe('fake fills, corrections and holds', () => {
     expect(await f.repos.ibFillRepo.get(1, e1)).toMatchObject({ side: 'sell', shares: 4, price: 600_000n, fee: 5, filledOn: '2026-11-10', source: 'manual', orderKind: 'loc' })
     await f.repos.ibFillRepo.deleteById(1, e2)
     expect((await f.repos.ibFillRepo.listForRun(1)).map((x) => x.id)).toEqual([late, e1])
+  })
+
+  test('a fill keeps its source and order price, and an edit changes neither', async () => {
+    const f = makeIbFakes()
+    const assumed = await f.repos.ibFillRepo.insert({ ...fill(1, '2026-11-03', 2), source: 'assumed', orderKind: 'loc', orderPrice: 512_300n })
+    const typed = await f.repos.ibFillRepo.insert(fill(1, '2026-11-03', 3))
+    expect(await f.repos.ibFillRepo.get(1, assumed)).toMatchObject({ source: 'assumed', orderKind: 'loc', orderPrice: 512_300n })
+    expect(await f.repos.ibFillRepo.get(1, typed)).toMatchObject({ source: 'manual', orderPrice: null })
+    await f.repos.ibFillRepo.update(1, assumed, { side: 'sell', shares: 4, price: 600_000n, fee: 5, filledOn: '2026-11-10', orderKind: 'limit' })
+    expect(await f.repos.ibFillRepo.get(1, assumed)).toMatchObject({ side: 'sell', shares: 4, price: 600_000n, source: 'assumed', orderKind: 'limit', orderPrice: 512_300n })
+    expect((await f.repos.ibFillRepo.listForRun(1)).map((x) => [x.id, x.source, x.orderPrice])).toEqual([[typed, 'manual', null], [assumed, 'assumed', 512_300n]])
   })
 
   test('corrections are listed by effective date, then id', async () => {
@@ -194,12 +212,27 @@ describe('fake ibDayLogRepo', () => {
     expect((await f.repos.ibDayLogRepo.get(1, l3))!.id).toBe(l3)
     expect(await f.repos.ibDayLogRepo.get(1, foreign)).toBeNull()
   })
+
+  test('listSent answers morning and resend rows from the day on, oldest first, and no provisional, skipped or paused row', async () => {
+    const f = makeIbFakes()
+    await log(f, 1, '2026-11-02', 'morning')
+    const m3 = await log(f, 1, '2026-11-03', 'morning')
+    await log(f, 1, '2026-11-04', 'provisional')
+    const m5 = await log(f, 1, '2026-11-05', 'morning')
+    await log(f, 1, '2026-11-06', 'skipped')
+    await log(f, 1, '2026-11-09', 'paused')
+    const r3 = await log(f, 1, '2026-11-03', 'resend')
+    await log(f, 2, '2026-11-03', 'morning')
+    const rows = await f.repos.ibDayLogRepo.listSent(1, '2026-11-03')
+    expect(rows.map((r) => [r.id, r.tradeDate, r.kind])).toEqual([[m3, '2026-11-03', 'morning'], [m5, '2026-11-05', 'morning'], [r3, '2026-11-03', 'resend']])
+    expect(await f.repos.ibDayLogRepo.listSent(1, '2026-11-06')).toEqual([])
+  })
 })
 
 describe('fake ids are never reused after a delete', () => {
   test('a fill inserted after the newest one was deleted gets a higher id', async () => {
     const f = makeIbFakes()
-    const fill = { runId: 1, side: 'buy' as const, shares: 1, price: 500_000n, fee: 0, filledOn: '2026-11-03', source: 'manual' as const, orderKind: null }
+    const fill = { runId: 1, side: 'buy' as const, shares: 1, price: 500_000n, fee: 0, filledOn: '2026-11-03', source: 'manual' as const, orderKind: null, orderPrice: null }
     await f.repos.ibFillRepo.insert(fill)
     const newest = await f.repos.ibFillRepo.insert(fill)
     await f.repos.ibFillRepo.deleteById(1, newest)
@@ -216,9 +249,9 @@ describe('fake ids are never reused after a delete', () => {
 
   test('a row a test pushes by hand with a higher id is still respected', async () => {
     const f = makeIbFakes()
-    const id = await f.repos.ibFillRepo.insert({ runId: 1, side: 'buy', shares: 1, price: 1n, fee: 0, filledOn: '2026-11-03', source: 'manual', orderKind: null })
+    const id = await f.repos.ibFillRepo.insert({ runId: 1, side: 'buy', shares: 1, price: 1n, fee: 0, filledOn: '2026-11-03', source: 'manual', orderKind: null, orderPrice: null })
     f.fills.push({ ...f.fills[0]!, id: 50 })
-    expect(await f.repos.ibFillRepo.insert({ runId: 1, side: 'buy', shares: 1, price: 1n, fee: 0, filledOn: '2026-11-03', source: 'manual', orderKind: null })).toBe(51)
+    expect(await f.repos.ibFillRepo.insert({ runId: 1, side: 'buy', shares: 1, price: 1n, fee: 0, filledOn: '2026-11-03', source: 'manual', orderKind: null, orderPrice: null })).toBe(51)
     expect(id).toBe(1)
   })
 })

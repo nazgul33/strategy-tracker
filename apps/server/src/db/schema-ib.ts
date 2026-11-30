@@ -15,6 +15,7 @@ export const ibRuns = mysqlTable('ib_runs', {
   ladderMaxRows: int('ladder_max_rows').notNull().default(30),
   compounding: boolean('compounding').notNull().default(false),
   holdReason: mysqlEnum('hold_reason', ['split-suspected']),
+  assumeFrom: date('assume_from', { mode: 'string' }),
 })
 
 export const ibCycles = mysqlTable('ib_cycles', {
@@ -51,8 +52,9 @@ export const ibFills = mysqlTable('ib_fills', {
   price: bigint('price', { mode: 'bigint' }).notNull(),
   fee: int('fee').notNull(),
   filledOn: date('filled_on', { mode: 'string' }).notNull(),
-  source: mysqlEnum('source', ['manual', 'capture']).notNull(),
+  source: mysqlEnum('source', ['manual', 'capture', 'assumed']).notNull(),
   orderKind: varchar('order_kind', { length: 16 }),
+  orderPrice: bigint('order_price', { mode: 'bigint' }),
   createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
 }, (t) => ({
   runIdx: index('ib_fills_run_idx').on(t.runId),
@@ -95,4 +97,13 @@ export const ibDayLogs = mysqlTable('ib_day_logs', {
   createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
 }, (t) => ({
   runDateIdx: index('ib_day_logs_run_date_idx').on(t.runId, t.tradeDate),
+}))
+
+export const ibSettledDays = mysqlTable('ib_settled_days', {
+  runId: int('run_id').notNull(),
+  tradeDate: date('trade_date', { mode: 'string' }).notNull(),
+  how: mysqlEnum('how', ['assumed', 'manual', 'capture', 'fill']).notNull(),
+  createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
+}, (t) => ({
+  pk: primaryKey({ columns: [t.runId, t.tradeDate] }),
 }))

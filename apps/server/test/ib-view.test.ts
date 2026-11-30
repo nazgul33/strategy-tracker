@@ -9,7 +9,7 @@ import type { PriceSplitRow } from '../src/domain/repo-types'
 
 const run = (over: Partial<IbRunRow> = {}): IbRunRow => ({
   id: 1, strategyKey: 'infinite-buying', ticker: 'TQQQ', name: 'ib', costPpm: 0, status: 'active', createdAt: 'x',
-  ...defaultIbSettings('TQQQ', 200_000), splits: 20, holdReason: null, ...over,
+  ...defaultIbSettings('TQQQ', 200_000), splits: 20, holdReason: null, assumeFrom: null, ...over,
 })
 const cycle = (over: Partial<IbCycleRow> = {}): IbCycleRow => ({
   id: 1, runId: 1, seq: 1, startDate: '2026-12-07', poolCents: 200_000, surplusCents: 0, splits: 20, volatilityPpm: 150_000, costPpm: 0,
@@ -17,7 +17,7 @@ const cycle = (over: Partial<IbCycleRow> = {}): IbCycleRow => ({
 })
 let seq = 0
 const fill = (side: 'buy' | 'sell', shares: number, price: bigint, filledOn: string): IbFillRow =>
-  ({ id: ++seq, runId: 1, side, shares, price, fee: 0, filledOn, source: 'manual', orderKind: null, createdAt: 'x' })
+  ({ id: ++seq, runId: 1, side, shares, price, fee: 0, filledOn, source: 'manual', orderKind: null, orderPrice: null, createdAt: 'x' })
 const parts = (over: Partial<IbParts> = {}): IbParts => ({
   run: run(), cycles: [cycle()], fills: [], corrections: [], holds: [], closes: [{ date: '2026-12-04', close: 100_000n }], priceSplits: [], ...over,
 })

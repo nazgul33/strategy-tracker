@@ -291,7 +291,7 @@ describe('loadDashboard', () => {
   describe('infinite buying', () => {
     const ibInput = (name: string, ticker = 'TQQQ') => ({ ...defaultIbSettings(ticker, 200_000), ticker, name, costPpm: 0, startDate: '2026-11-02' })
     const buy = (runId: number, shares: number, price: bigint) =>
-      ({ runId, side: 'buy' as const, shares, price, fee: 0, filledOn: '2026-11-03', source: 'manual' as const, orderKind: null })
+      ({ runId, side: 'buy' as const, shares, price, fee: 0, filledOn: '2026-11-03', source: 'manual' as const, orderKind: null, orderPrice: null })
 
     test('a row carries the books of the current cycle: its shares, its cash plus the surplus, no waiting', async () => {
       const f = makeFakes()

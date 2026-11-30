@@ -13,7 +13,7 @@ describe('IB fills', () => {
     const res = await s.req('POST', `/api/ib/runs/${id}/fills`, { ...BUY, orderKind: 'main' })
     expect(res.status).toBe(201)
     expect(res.body).toEqual({ id: s.f.ib.fills[0]!.id })
-    expect(s.f.ib.fills[0]).toMatchObject({ runId: id, side: 'buy', shares: 3, price: 1_100_000n, fee: 50, filledOn: '2026-12-08', source: 'manual', orderKind: 'main' })
+    expect(s.f.ib.fills[0]).toMatchObject({ runId: id, side: 'buy', shares: 3, price: 1_100_000n, fee: 50, filledOn: '2026-12-08', source: 'manual', orderKind: 'main', orderPrice: null })
   })
 
   test('GET lists the fills newest first with the wire shape', async () => {
@@ -27,9 +27,20 @@ describe('IB fills', () => {
     expect(res.body.map((f: any) => f.filledOn)).toEqual(['2026-12-08', '2026-12-02'])
     expect(res.body[0]).toEqual({
       id: s.f.ib.fills[1]!.id, side: 'buy', shares: 3, price: '1100000', fee: 50, filledOn: '2026-12-08', source: 'manual', orderKind: 'ladder',
-      createdAt: s.f.ib.fills[1]!.createdAt, cycleSeq: 1,
+      orderPrice: null, createdAt: s.f.ib.fills[1]!.createdAt, cycleSeq: 1,
     })
     expect(res.body[1]).toMatchObject({ price: '1000000', fee: 7, orderKind: null, cycleSeq: 1 })
+  })
+
+  test('GET shows a fill booked from an assumption with its source and its order price as a string', async () => {
+    const s = await ibSetup(TUE_AM)
+    const id = await newIbRun(s)
+    startCycleOn(s, id, '2026-12-01')
+    await s.f.repos.ibFillRepo.insert({ runId: id, side: 'buy', shares: 5, price: 1_000_000n, fee: 7, filledOn: '2026-12-02', source: 'assumed', orderKind: 'main', orderPrice: 1_012_500n })
+    const res = await fillsOf(s, id)
+    expect(res.status).toBe(200)
+    expect(res.body).toHaveLength(1)
+    expect(res.body[0]).toMatchObject({ source: 'assumed', orderKind: 'main', orderPrice: '1012500', price: '1000000' })
   })
 
   test('an orderKind round-trips for every kind, and absent or null stores null', async () => {

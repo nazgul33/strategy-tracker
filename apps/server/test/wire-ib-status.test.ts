@@ -8,7 +8,7 @@ type Harness = ReturnType<typeof makeCapture>
 // A run that holds 10 shares bought at $10.00 on 2026-11-03; today is 2026-11-10.
 async function seedIb(h: Harness, name = 'I', ticker = 'TQQQ'): Promise<number> {
   const runId = await h.repos.ibRunRepo.create({ ...defaultIbSettings(ticker, 200_000), ticker, name, costPpm: 0, startDate: '2026-11-02' })
-  await h.repos.ibFillRepo.insert({ runId, side: 'buy', shares: 10, price: 100_000n, fee: 0, filledOn: '2026-11-03', source: 'manual', orderKind: null })
+  await h.repos.ibFillRepo.insert({ runId, side: 'buy', shares: 10, price: 100_000n, fee: 0, filledOn: '2026-11-03', source: 'manual', orderKind: null, orderPrice: null })
   return runId
 }
 
@@ -70,11 +70,11 @@ describe('IB blocks in /status', () => {
   test('the books are those of the current cycle', async () => {
     const h = makeCapture({ runs: [] })
     const id = await seedIb(h)
-    await h.repos.ibFillRepo.insert({ runId: id, side: 'sell', shares: 10, price: 110_000n, fee: 0, filledOn: '2026-11-04', source: 'manual', orderKind: null })
+    await h.repos.ibFillRepo.insert({ runId: id, side: 'sell', shares: 10, price: 110_000n, fee: 0, filledOn: '2026-11-04', source: 'manual', orderKind: null, orderPrice: null })
     await h.repos.ibCycleRepo.open({
       runId: id, seq: 2, startDate: '2026-11-05', poolCents: 200_000, surplusCents: 1000, splits: 40, volatilityPpm: 150_000, costPpm: 0, openFillId: 2,
     })
-    await h.repos.ibFillRepo.insert({ runId: id, side: 'buy', shares: 4, price: 100_000n, fee: 0, filledOn: '2026-11-06', source: 'manual', orderKind: null })
+    await h.repos.ibFillRepo.insert({ runId: id, side: 'buy', shares: 4, price: 100_000n, fee: 0, filledOn: '2026-11-06', source: 'manual', orderKind: null, orderPrice: null })
     await h.handlers.onStatus('777')
     expect(h.sent[0]!.text).toBe('IB run #200001 TQQQ\nShares: 4  Cash: $1960.00\nNo orders were logged today.')
   })

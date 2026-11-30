@@ -238,3 +238,31 @@ describe('price splits migration', () => {
     expect(journal.entries[22]!.when).toBeGreaterThan(journal.entries[21]!.when)
   })
 })
+
+// The UPDATE in 0023 is hand-appended: regenerating the migration drops it, and without it every run that
+// exists before the upgrade keeps assume_from null and never assumes a fill.
+describe('ib assumed fills migration', () => {
+  const migrationsDir = fileURLToPath(new URL('../db/migrations/', import.meta.url))
+
+  test('0023 adds settled days, the fill columns and assume_from, and ends by setting assume_from on existing runs', async () => {
+    const files = [...new Bun.Glob('0023_*.sql').scanSync({ cwd: migrationsDir })]
+    expect(files).toEqual(['0023_ib_assumed_fills.sql'])
+    const text = await Bun.file(migrationsDir + files[0]).text()
+    const stmts = text.split('--> statement-breakpoint').map((s) => s.trim()).filter((s) => s !== '')
+    expect(stmts).toHaveLength(5)
+    expect(stmts[0]).toStartWith('CREATE TABLE `ib_settled_days`')
+    expect(stmts[0]).toContain('PRIMARY KEY(`run_id`,`trade_date`)')
+    expect(stmts[0]).toContain("`how` enum('assumed','manual','capture','fill') NOT NULL")
+    expect(text.match(/CREATE TABLE/g)).toHaveLength(1)
+    expect(stmts.slice(1, 4).sort()).toEqual([
+      'ALTER TABLE `ib_fills` ADD `order_price` bigint;',
+      "ALTER TABLE `ib_fills` MODIFY COLUMN `source` enum('manual','capture','assumed') NOT NULL;",
+      'ALTER TABLE `ib_runs` ADD `assume_from` date;',
+    ])
+    expect(text).not.toMatch(/DROP|RENAME/i)
+    expect(stmts.at(-1)).toBe('UPDATE `ib_runs` SET `assume_from` = DATE_ADD(CURDATE(), INTERVAL 1 DAY);')
+    const journal = (await Bun.file(`${migrationsDir}meta/_journal.json`).json()) as { entries: { when: number; tag: string }[] }
+    expect(journal.entries[23]?.tag).toBe('0023_ib_assumed_fills')
+    expect(journal.entries[23]!.when).toBeGreaterThan(journal.entries[22]!.when)
+  })
+})

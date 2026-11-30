@@ -11,14 +11,14 @@ import { makeFakes } from './http-fakes'
 const SPLIT_DAY = '2026-12-08'
 const run: IbRunRow = {
   id: 1, strategyKey: 'infinite-buying', ticker: 'TQQQ', name: 'ib', costPpm: 0, status: 'active', createdAt: 'x',
-  ...defaultIbSettings('TQQQ', 200_000), splits: 20, holdReason: null,
+  ...defaultIbSettings('TQQQ', 200_000), splits: 20, holdReason: null, assumeFrom: null,
 }
 const cycle = (over: Partial<IbCycleRow> = {}): IbCycleRow => ({
   id: 1, runId: 1, seq: 1, startDate: '2026-12-01', poolCents: 200_000, surplusCents: 0, splits: 20, volatilityPpm: 150_000, costPpm: 0,
   openFillId: 0, createdAt: 'x', ...over,
 })
 const fill = (id: number, side: 'buy' | 'sell', shares: number, price: bigint, filledOn: string): IbFillRow =>
-  ({ id, runId: 1, side, shares, price, fee: 0, filledOn, source: 'manual', orderKind: null, createdAt: 'x' })
+  ({ id, runId: 1, side, shares, price, fee: 0, filledOn, source: 'manual', orderKind: null, orderPrice: null, createdAt: 'x' })
 const recorded = (over: Partial<PriceSplitRow> = {}): PriceSplitRow =>
   ({ ticker: 'TQQQ', effectiveOn: SPLIT_DAY, numerator: 2, denominator: 1, source: 'provider', recordedAt: 'x', ...over })
 const correction = (id: number, kind: IbCorrectionRow['kind'], effectiveOn: string, over: Partial<IbCorrectionRow> = {}): IbCorrectionRow =>
@@ -178,7 +178,7 @@ describe('an assumed split', () => {
   test('the recorded splits of the run\'s ticker are loaded with its parts, so the replay assumes them too', async () => {
     const f = makeFakes()
     const id = await f.repos.ibRunRepo.create({ ...defaultIbSettings('TQQQ', 200_000), ticker: 'TQQQ', name: 'ib', costPpm: 0, startDate: '2026-12-01' })
-    await f.repos.ibFillRepo.insert({ runId: id, side: 'buy', shares: 10, price: 1_000_000n, fee: 0, filledOn: '2026-12-02', source: 'manual', orderKind: null })
+    await f.repos.ibFillRepo.insert({ runId: id, side: 'buy', shares: 10, price: 1_000_000n, fee: 0, filledOn: '2026-12-02', source: 'manual', orderKind: null, orderPrice: null })
     await f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: SPLIT_DAY, numerator: 2, denominator: 1 }, [], null)
     await f.repos.priceSplitRepo.record({ ticker: 'SOXL', effectiveOn: SPLIT_DAY, numerator: 3, denominator: 1 }, [], null)
     const stored = (await f.repos.ibRunRepo.get(id))!

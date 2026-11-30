@@ -9,7 +9,7 @@ import { makeFakes } from './http-fakes'
 
 const run = (over: Partial<IbRunRow> = {}): IbRunRow => ({
   id: 1, strategyKey: 'infinite-buying', ticker: 'TQQQ', name: 'ib', costPpm: 0, status: 'active', createdAt: 'x',
-  ...defaultIbSettings('TQQQ', 200_000), splits: 20, holdReason: null, ...over,
+  ...defaultIbSettings('TQQQ', 200_000), splits: 20, holdReason: null, assumeFrom: null, ...over,
 })
 const prev = (over: Partial<IbCycleRow> = {}): IbCycleRow => ({
   id: 1, runId: 1, seq: 1, startDate: '2026-12-07', poolCents: 200_000, surplusCents: 0, splits: 20, volatilityPpm: 150_000, costPpm: 0,
@@ -52,7 +52,7 @@ async function endedRun() {
     ...defaultIbSettings('TQQQ', 200_000), splits: 20, ticker: 'TQQQ', name: 'ib', costPpm: 0, startDate: '2026-12-07',
   })
   const fill = (side: 'buy' | 'sell', price: bigint, filledOn: string) =>
-    f.repos.ibFillRepo.insert({ runId: id, side, shares: 9, price, fee: 0, filledOn, source: 'manual', orderKind: null })
+    f.repos.ibFillRepo.insert({ runId: id, side, shares: 9, price, fee: 0, filledOn, source: 'manual', orderKind: null, orderPrice: null })
   await fill('buy', 110_000n, '2026-12-07')
   const sellId = await fill('sell', 120_000n, '2026-12-08')
   const get = async () => (await f.repos.ibRunRepo.get(id))!
@@ -108,7 +108,7 @@ async function splitRun(split: { effectiveOn: string; numerator: number; denomin
   })
   await f.repos.priceSplitRepo.record({ ticker: 'TQQQ', ...split }, [], null)
   const fill = (side: 'buy' | 'sell', shares: number, price: bigint, filledOn: string) =>
-    f.repos.ibFillRepo.insert({ runId: id, side, shares, price, fee: 0, filledOn, source: 'manual', orderKind: null })
+    f.repos.ibFillRepo.insert({ runId: id, side, shares, price, fee: 0, filledOn, source: 'manual', orderKind: null, orderPrice: null })
   const get = async () => (await f.repos.ibRunRepo.get(id))!
   return { f, id, fill, get }
 }

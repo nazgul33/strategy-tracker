@@ -25,7 +25,7 @@ export async function newIbRun(s: IbSetup, body: Record<string, unknown> = {}): 
 }
 
 export const seedIbFill = (s: IbSetup, runId: number, side: 'buy' | 'sell', shares: number, price: bigint, filledOn: string, fee = 0) =>
-  s.f.repos.ibFillRepo.insert({ runId, side, shares, price, fee, filledOn, source: 'manual', orderKind: null })
+  s.f.repos.ibFillRepo.insert({ runId, side, shares, price, fee, filledOn, source: 'manual', orderKind: null, orderPrice: null })
 
 export const seedClose = (s: IbSetup, ticker: string, tradeDate: string, close: bigint) => s.f.repos.priceHistoryRepo.upsertMany([{ ticker, tradeDate, close }])
 
