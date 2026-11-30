@@ -173,28 +173,29 @@ describe('the IB 04:30 job: the message explains the assumed days', () => {
 
 describe('the IB 04:30 job: a message longer than one Telegram message', () => {
   test('no assumed day is cut across two messages, and the keyboard goes with the last one', async () => {
-    // Twenty days, each with a buy of 1 the close filled and a take-profit the high did not reach: about 280 characters a day.
+    // Five days, each with a buy of 1 the close filled and twenty take-profit sells the high did not reach: about 2,900 characters a day.
     const days: string[] = []
-    for (let d = IB_PREV; days.length < 20; d = prevTradingDay(d)) days.unshift(d)
+    for (let d = IB_PREV; days.length < 5; d = prevTradingDay(d)) days.unshift(d)
     const s = await ibDaySetup({}, { runs: 0 })
     const runId = await addIbRun(s.f, 'TQQQ', 'Tq', days[0]!)
     const kit = assumedKit(s.f, runId)
+    const sells = Array.from({ length: 20 }, () => order('sell', 'limit', 'take-profit', 200_000n, 1))
     for (const day of days) {
-      await kit.sent(day, [order('buy', 'loc', 'main', 110_000n, 1), order('sell', 'limit', 'take-profit', 200_000n, 1)])
+      await kit.sent(day, [order('buy', 'loc', 'main', 110_000n, 1), ...sells])
       await kit.close(day, 105_000n, 106_000n)
     }
     expect(await runIbMorning(s.deps, { last: false })).toEqual(SENT_ONE)
-    expect(s.sent).toHaveLength(2)
+    expect(s.sent.length).toBeGreaterThan(2)
     for (const part of s.sent) {
       expect(part.length).toBeLessThanOrEqual(4000)
       expect(part.startsWith('  ')).toBe(false)
       const lines = part.split('\n')
       const dayLines = lines.filter((l) => l.endsWith('Assumed from the close $10.50:')).length
       expect(lines.filter((l) => l.startsWith('  filled      Buy LOC 1 @ $11.00')).length).toBe(dayLines)
-      expect(lines.filter((l) => l.startsWith('  uncertain   Sell limit 1 @ $20.00')).length).toBe(dayLines)
+      expect(lines.filter((l) => l.startsWith('  uncertain   Sell limit 1 @ $20.00')).length).toBe(20 * dayLines)
     }
     expect(s.sent.join('\n').split('\n').filter((l) => l.endsWith('Assumed from the close $10.50:')).map((l) => l.slice(0, 10))).toEqual(days)
-    expect(s.sentExtras).toEqual([undefined, { reply_markup: { inline_keyboard: [fillsButton(runId, IB_PREV)] } }])
+    expect(s.sentExtras).toEqual([...s.sent.slice(1).map(() => undefined), { reply_markup: { inline_keyboard: [fillsButton(runId, IB_PREV)] } }])
     expect(s.f.notifications).toHaveLength(1)
     expect(s.f.notifications[0]!.text).toBe(s.sent.join('\n'))
   })
