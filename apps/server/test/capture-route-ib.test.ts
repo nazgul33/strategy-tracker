@@ -1,59 +1,107 @@
 import { describe, test, expect } from 'bun:test'
-import { defaultIbSettings } from '@st/strategies/infinite-buying'
-import { makeCaptureRouting, type CaptureEvent, type CaptureStrategy } from '../src/wire/capture-route'
-import { activeRun, makeCaptureFakes, PNG_B64, visionFetch, type FakeOpts } from './wire-capture-fakes'
+import { activeRun } from './wire-capture-fakes'
+import { fill, routing, TQ, visionOf, WAIT1 } from './capture-route-ib-fixture'
 
-const tqqqVision = (async () => ({
-  ok: true, status: 200,
-  json: async () => ({ choices: [{ message: { content: JSON.stringify({ fills: [{ side: 'buy', ticker: 'TQQQ', shares: 3, price: '45.15', date: '2026-11-10' }] }) } }] }),
-})) as unknown as typeof fetch
-
-function routing(opts: FakeOpts & { fetchImpl?: typeof fetch }) {
-  const fakes = makeCaptureFakes(opts)
-  const route = makeCaptureRouting({
-    repos: fakes.repos,
-    vision: { baseUrl: 'https://vision.example/v1', baseUrlSource: 'env', model: 'vision-model', modelSource: 'settings' },
-    getVisionApiKey: async () => ({ key: 'k', source: 'settings' }),
-    today: () => '2026-11-10',
-    fetchImpl: opts.fetchImpl ?? visionFetch,
+describe('routing scoped to ib', () => {
+  test('a ticker with one active IB run is taken in for it', async () => {
+    const r = routing({ fetchImpl: visionOf([TQ()]) })
+    const ibId = await r.ibRun()
+    await r.run('ib')
+    expect(r.events).toEqual([{ type: 'ib-outcome', runId: ibId, ticker: 'TQQQ', outcome: WAIT1 }])
+    expect(r.ib.pending.map((p) => p.runId)).toEqual([ibId])
+    expect(r.captures.map((c) => c.runId)).toEqual([ibId])
   })
-  const events: CaptureEvent[] = []
-  const run = (strategy: CaptureStrategy) =>
-    route({ image: { base64: PNG_B64, mime: 'image/png' }, pinnedRunId: null, strategy }, async (e) => { events.push(e) })
-  const ibRun = (ticker = 'TQQQ') =>
-    fakes.repos.ibRunRepo.create({ ...defaultIbSettings(ticker, 2_000_000), ticker, name: `I${ticker}${fakes.ib.runs.length}`, costPpm: 0, startDate: '2026-11-01' })
-  return { ...fakes, events, run, ibRun }
-}
 
-describe('screenshot routing does not see Infinite Buying runs', () => {
-  test('an active IB run alone gives the outcome of no run at all', async () => {
-    for (const strategy of ['mr', 'vr'] as const) {
-      const plain = routing({ fetchImpl: tqqqVision })
-      await plain.run(strategy)
-      expect(plain.events).toEqual([{ type: 'no-run', ticker: 'TQQQ', strategy }])
+  test('an ib screenshot creates no mean-reversion and no VR row when those strategies have active runs on the ticker', async () => {
+    const r = routing({ runs: [activeRun(1, 'TQQQ')], fetchImpl: visionOf([TQ()]) })
+    await r.vrRun()
+    const ibId = await r.ibRun()
+    await r.run('ib')
+    expect(r.events.map((e) => e.type)).toEqual(['ib-outcome'])
+    expect(r.pending).toEqual([])
+    expect(r.vr.pending).toEqual([])
+    expect(r.ib.pending).toHaveLength(1)
+    expect(r.captures.map((c) => c.runId)).toEqual([ibId])
+    expect(r.choices).toEqual([])
+  })
 
-      const withIb = routing({ fetchImpl: tqqqVision })
-      await withIb.ibRun()
-      await withIb.run(strategy)
-      expect(withIb.events).toEqual(plain.events)
-      expect(withIb.captures).toEqual([])
-      expect(withIb.pending).toEqual([])
-      expect(withIb.vr.pending).toEqual([])
-      expect(withIb.choices).toEqual([])
+  test('scoped to mr or vr, an IB run on the ticker gets no row', async () => {
+    const mr = routing({ runs: [activeRun(1, 'TQQQ')], fetchImpl: visionOf([TQ()]) })
+    await mr.ibRun()
+    await mr.run('mr')
+    expect(mr.events.map((e) => e.type)).toEqual(['outcome'])
+    expect(mr.ib.pending).toEqual([])
+    expect(mr.captures.map((c) => c.runId)).toEqual([1])
+
+    const vr = routing({ fetchImpl: visionOf([TQ()]) })
+    await vr.ibRun()
+    const vrId = await vr.vrRun()
+    await vr.run('vr')
+    expect(vr.events).toEqual([{ type: 'vr-outcome', runId: vrId, ticker: 'TQQQ', outcome: { waiting: 1, dropped: 0, possibleDuplicates: 0 } }])
+    expect(vr.ib.pending).toEqual([])
+    expect(vr.captures.map((c) => c.runId)).toEqual([vrId])
+  })
+
+  test('no active IB run: no-run with strategy ib, whichever other strategies trade the ticker', async () => {
+    const plain = routing({ fetchImpl: visionOf([TQ()]) })
+    await plain.run('ib')
+    expect(plain.events).toEqual([{ type: 'no-run', ticker: 'TQQQ', strategy: 'ib' }])
+    plain.nothingTakenIn()
+
+    const others = routing({ runs: [activeRun(1, 'TQQQ')], fetchImpl: visionOf([TQ()]) })
+    await others.vrRun()
+    await others.ibRun('SOXL')
+    await others.run('ib')
+    expect(others.events).toEqual([{ type: 'no-run', ticker: 'TQQQ', strategy: 'ib' }])
+    others.nothingTakenIn()
+  })
+
+  test('two active IB runs on the ticker: ambiguous with strategy ib', async () => {
+    const r = routing({ runs: [activeRun(1, 'TQQQ')], fetchImpl: visionOf([TQ()]) })
+    await r.ibRun()
+    await r.ibRun()
+    await r.run('ib')
+    expect(r.events).toEqual([{ type: 'ambiguous', ticker: 'TQQQ', strategy: 'ib' }])
+    r.nothingTakenIn()
+  })
+
+  test('a paused or closed IB run is no candidate for a scoped screenshot', async () => {
+    for (const status of ['paused', 'closed'] as const) {
+      const alone = routing({ fetchImpl: visionOf([TQ()]) })
+      const id = await alone.ibRun()
+      await alone.repos.ibRunRepo.updateStatus(id, status, null)
+      await alone.run('ib')
+      expect(alone.events).toEqual([{ type: 'no-run', ticker: 'TQQQ', strategy: 'ib' }])
+      alone.nothingTakenIn()
+
+      const withActive = routing({ fetchImpl: visionOf([TQ()]) })
+      const other = await withActive.ibRun()
+      await withActive.repos.ibRunRepo.updateStatus(other, status, null)
+      const activeId = await withActive.ibRun()
+      await withActive.run('ib')
+      expect(withActive.events).toEqual([{ type: 'ib-outcome', runId: activeId, ticker: 'TQQQ', outcome: WAIT1 }])
     }
   })
 
-  test('an MR run and an IB run on one ticker give exactly the MR-only outcome', async () => {
-    const mrOnly = routing({ runs: [activeRun(1, 'TQQQ')], fetchImpl: tqqqVision })
-    await mrOnly.run('mr')
-    expect(mrOnly.events.map((e) => e.type)).toEqual(['outcome'])
+  test('three tickers in one screenshot: a group without an IB run does not stop the next, in fill order', async () => {
+    const r = routing({ runs: [activeRun(1, 'NVDA')], fetchImpl: visionOf([TQ(), fill('NVDA'), fill('SOXL')]) })
+    await r.ibRun('SOXL')
+    await r.ibRun('TQQQ')
+    await r.run('ib')
+    expect(r.events.map((e) => [e.type, 'ticker' in e ? e.ticker : null])).toEqual([['ib-outcome', 'TQQQ'], ['no-run', 'NVDA'], ['ib-outcome', 'SOXL']])
+    expect(r.pending).toEqual([])
+    expect(r.ib.pending.map((p) => p.runId).sort()).toEqual([200001, 200002])
+  })
 
-    const both = routing({ runs: [activeRun(1, 'TQQQ')], fetchImpl: tqqqVision })
-    await both.ibRun()
-    await both.run('mr')
-    expect(both.events).toEqual(mrOnly.events)
-    expect(both.pending).toEqual(mrOnly.pending)
-    expect(both.captures).toEqual(mrOnly.captures)
-    expect(both.choices).toEqual([])
+  test('the same screenshot twice: the second is a duplicate and adds nothing', async () => {
+    const r = routing({ fetchImpl: visionOf([TQ()]) })
+    const ibId = await r.ibRun()
+    await r.run('ib')
+    await r.run('ib')
+    expect(r.events).toEqual([
+      { type: 'ib-outcome', runId: ibId, ticker: 'TQQQ', outcome: WAIT1 },
+      { type: 'ib-outcome', runId: ibId, ticker: 'TQQQ', outcome: 'duplicate' },
+    ])
+    expect(r.ib.pending).toHaveLength(1)
   })
 })

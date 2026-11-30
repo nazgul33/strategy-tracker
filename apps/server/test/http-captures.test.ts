@@ -1,4 +1,5 @@
 import { describe, expect, spyOn, test } from 'bun:test'
+import { defaultIbSettings } from '@st/strategies/infinite-buying'
 import { DEFAULT_VR_SETTINGS } from '@st/strategies/value-rebalancing'
 import { createApp, type HttpDeps } from '../src/http/app'
 import { declaredTooLarge, MAX_UPLOAD_BODY_BYTES } from '../src/http/routes/captures'
@@ -131,7 +132,7 @@ describe('POST /api/captures', () => {
   })
 
   test('strategy reaches the routing core un-pinned', async () => {
-    for (const strategy of ['mr', 'vr'] as const) {
+    for (const strategy of ['mr', 'vr', 'ib'] as const) {
       const { app, calls } = setup()
       const res = await post(app, await loginAs(app), form([['image', png()], ['strategy', strategy]]))
       expect(res.status).toBe(200)
@@ -151,7 +152,7 @@ describe('POST /api/captures', () => {
 
   test('400 invalid-body for an unknown strategy and for strategy together with runId', async () => {
     const bodies: FormData[] = [
-      ...['ib', 'MR', '', 'both'].map((strategy) => form([['image', png()], ['strategy', strategy]])),
+      ...['MR', '', 'both', 'IB '].map((strategy) => form([['image', png()], ['strategy', strategy]])),
       form([['image', png()], ['strategy', png()]]),
       form([['image', png()], ['strategy', 'mr'], ['strategy', 'vr']]),
       form([['image', png()], ['runId', '7'], ['strategy', 'mr']]),
@@ -235,7 +236,8 @@ describe('POST /api/captures', () => {
           fetchImpl: visionOf([TQ(), TQ({ shares: 5 })]),
         }),
       })
-      return { f, app, vrId }
+      const ibId = await f.repos.ibRunRepo.create({ ...defaultIbSettings('TQQQ', 2_000_000), ticker: 'TQQQ', name: 'I', costPpm: 0, startDate: '2026-11-01' })
+      return { f, app, vrId, ibId }
     }
 
     test('a scoped upload for a shared ticker reaches only that strategy, with no fills in the answer', async () => {
@@ -254,6 +256,23 @@ describe('POST /api/captures', () => {
       const res = await post(app, await loginAs(app), form([['image', png()], ['runId', String(vrId)]]))
       expect(res.status).toBe(200)
       expect(await res.json()).toEqual({ events: [{ type: 'vr-outcome', runId: vrId, ticker: 'TQQQ', outcome: { waiting: 2, dropped: 0, possibleDuplicates: 0 } }] })
+    })
+
+    const IB_OUTCOME = { waiting: 2, dropped: 0, possibleDuplicates: 0, labels: { 'as-expected': 0, differs: 0, 'not-expected': 0, 'no-orders': 2, 'not-checked': 0 } }
+
+    test('a scoped ib upload answers with an ib-outcome for the IB run only', async () => {
+      const { app, f, ibId } = await shared()
+      const res = await post(app, await loginAs(app), form([['image', png()], ['strategy', 'ib']]))
+      expect(res.status).toBe(200)
+      expect(await res.json()).toEqual({ events: [{ type: 'ib-outcome', runId: ibId, ticker: 'TQQQ', outcome: IB_OUTCOME }] })
+      expect(f.vr.pending).toEqual([])
+    })
+
+    test('a pinned IB upload answers with an ib-outcome', async () => {
+      const { app, ibId } = await shared()
+      const res = await post(app, await loginAs(app), form([['image', png()], ['runId', String(ibId)]]))
+      expect(res.status).toBe(200)
+      expect(await res.json()).toEqual({ events: [{ type: 'ib-outcome', runId: ibId, ticker: 'TQQQ', outcome: IB_OUTCOME }] })
     })
 
     test('an unknown pinned id is still 404 no-run', async () => {

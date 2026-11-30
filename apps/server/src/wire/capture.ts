@@ -21,6 +21,7 @@ import { makeCaptureRouting } from './capture-route';
 import type { BadExtractEvent, CaptureEvent, CaptureRouteDeps, CaptureStrategy } from './capture-route';
 import { sendBlocks } from './send-blocks';
 import { ibOrdersBlocks, ibStatusBlocks } from './ib-status';
+import { ibCaptureMessage } from './ib-capture-message';
 import { vrCaptureMessage } from './vr-capture-message';
 import { vrOrdersBlocks, vrStatusBlocks } from './vr-status';
 
@@ -39,6 +40,12 @@ const CONFIRM_ERROR_KEYS: Record<string, string> = {
   'bucket-not-mergeable': 'confirm-err-bucket-not-mergeable',
   'fill-date-in-future': 'confirm-err-fill-date-in-future',
   'choose-bucket': 'confirm-err-choose-bucket',
+};
+
+const STRATEGY_LABEL_KEYS: Record<CaptureStrategy, string> = {
+  mr: 'capture-choice-mr',
+  vr: 'capture-choice-vr',
+  ib: 'capture-choice-ib',
 };
 
 export interface CaptureRepos extends RepoSurface, VrRepos, IbRepos {
@@ -76,7 +83,7 @@ export function makeCaptureHandlers(deps: CaptureDeps) {
   }
 
   function strategyLabel(strategy: CaptureStrategy): string {
-    return t(strategy === 'mr' ? 'capture-choice-mr' : 'capture-choice-vr', lang);
+    return t(STRATEGY_LABEL_KEYS[strategy], lang);
   }
 
   async function reply(chatId: string, event: CaptureEvent): Promise<void> {
@@ -104,6 +111,9 @@ export function makeCaptureHandlers(deps: CaptureDeps) {
         return;
       case 'vr-outcome':
         await deps.send(chatId, vrCaptureMessage(event, lang));
+        return;
+      case 'ib-outcome':
+        await deps.send(chatId, ibCaptureMessage(event, lang));
         return;
       default: {
         const unhandled: never = event;
