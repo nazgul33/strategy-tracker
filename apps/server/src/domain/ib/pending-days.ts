@@ -12,7 +12,7 @@ export type IbDayRepos = Pick<IbLoadRepos, 'ibDayLogRepo' | 'priceHistoryRepo' |
 /**
  * What each of the given days expected, from the newest sent row (morning or resend) of that trade date, whatever cycle it was sent in, and
  * the stored close and high of the run's ticker in that day's share basis. A day with no sent row, no order in it, or a row that cannot be
- * read has no orders; a day with orders and no stored close is not checked. It never throws on stored content.
+ * read has no orders; a day with orders and no stored close is not checked, and carries the orders that were sent. It never throws on stored content.
  */
 export async function loadDaysExpected(run: IbRunRow, dates: readonly ISODate[], repos: IbDayRepos): Promise<Map<ISODate, IbDayExpected>> {
   const days = [...new Set(dates)].sort()
@@ -31,7 +31,7 @@ export async function loadDaysExpected(run: IbRunRow, dates: readonly ISODate[],
     const log = logs[n]
     const orders = log === null || log === undefined ? null : ordersOf(log.ordersJson)
     if (orders === null || orders.length === 0) out.set(date, { date, rows: null, checked: true, close, high })
-    else if (close === null) out.set(date, { date, rows: null, checked: false, close, high })
+    else if (close === null) out.set(date, { date, rows: null, checked: false, close, high, orders })
     else out.set(date, { date, rows: ibAssumeDay(orders, close, high), checked: true, close, high })
   })
   return out

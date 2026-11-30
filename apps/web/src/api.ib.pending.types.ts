@@ -14,8 +14,8 @@ export interface IbPendingOrderDto {
   /** null for a market-on-close order. */
   price: string | null;
   shares: number;
-  /** What the day's close implied for the order; never `booked` (a booked fill is a label, not an outcome). */
-  outcome: Exclude<IbAssumedOutcome, 'booked'>;
+  /** What the day's close implied for the order; never `booked` (a booked fill is a label, not an outcome). null on a day whose close is not stored yet: the row only names its order. */
+  outcome: Exclude<IbAssumedOutcome, 'booked'> | null;
   fillPrice: string | null;
 }
 

@@ -18,8 +18,11 @@ export interface IbPendingView extends Omit<IbPendingRow, 'runId' | 'status'> {
   dateAfterToday: boolean
   hasImage: boolean
   label: IbPendingLabel
-  /** The order the row matches (as-expected, differs) or that a booked fill answers (already-booked): what was sent, and what the close implied for it. */
-  order: { side: 'buy' | 'sell'; type: 'loc' | 'moc' | 'limit'; kind: string; price: bigint | null; shares: number; outcome: IbAssumedOutcome; fillPrice: bigint | null } | null
+  /**
+   * The order the row matches (as-expected, differs) or that a booked fill answers (already-booked): what was sent, and what the close implied for it.
+   * On a day not checked yet it is the order the row is for, and `outcome` and `fillPrice` are null.
+   */
+  order: { side: 'buy' | 'sell'; type: 'loc' | 'moc' | 'limit'; kind: string; price: bigint | null; shares: number; outcome: IbAssumedOutcome | null; fillPrice: bigint | null } | null
 }
 
 /**

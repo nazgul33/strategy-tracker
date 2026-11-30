@@ -101,7 +101,7 @@ describe('what a day expected', () => {
   it('no stored close: not checked', async () => {
     const s = await assumedSetup()
     await s.sent(A_DAY, DAY_ORDERS)
-    expect((await read(s, [A_DAY])).get(A_DAY)).toEqual({ date: A_DAY, rows: null, checked: false, close: null, high: null })
+    expect((await read(s, [A_DAY])).get(A_DAY)).toEqual({ date: A_DAY, rows: null, checked: false, close: null, high: null, orders: DAY_ORDERS })
   })
 
   it('days are read together, once each; no dates give an empty answer', async () => {

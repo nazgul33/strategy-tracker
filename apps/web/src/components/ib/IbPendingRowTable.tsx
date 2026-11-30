@@ -69,9 +69,11 @@ export function IbPendingRowTable({ rows, day, busy, busyRow, rowErrors, onEdit,
                     <p data-testid={`ibPendingOrder-${r.id}`} className="mt-1">
                       {t('ib.pendingRows.order', { order: orderLineText(t, r.order) })}
                     </p>
-                    <p data-testid={`ibPendingAssumed-${r.id}`} className="text-muted-foreground">
-                      {t('ib.pendingRows.assumed', { outcome: pendingOutcomeText(t, r.order, day) })}
-                    </p>
+                    {r.order.outcome !== null && (
+                      <p data-testid={`ibPendingAssumed-${r.id}`} className="text-muted-foreground">
+                        {t('ib.pendingRows.assumed', { outcome: pendingOutcomeText(t, { ...r.order, outcome: r.order.outcome }, day) })}
+                      </p>
+                    )}
                   </>
                 )}
               </Td>

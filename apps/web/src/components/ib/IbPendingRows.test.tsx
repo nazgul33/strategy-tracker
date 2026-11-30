@@ -174,6 +174,15 @@ describe('IbPendingRows', () => {
     expect(text('ibPendingAssumed-65')).toBe('assumed: not filled');
   });
 
+  it('a row of a day whose close is not stored shows the order it is for and no line of what the close implies', async () => {
+    const order = { side: 'sell', type: 'limit', kind: 'take-profit', price: '730400', shares: 6, outcome: null, fillPrice: null } as const;
+    list.json = [{ ...IB_PENDING_BY_LABEL['not-checked'], id: 66, side: 'sell', shares: 6, order }];
+    await mount([IB_DAY_FILLED]);
+    expect(text('ibPendingLabel-66')).toBe('not checked yet');
+    expect(text('ibPendingOrder-66')).toBe(`order: ${TAKE_PROFIT}`);
+    expect(byId('ibPendingAssumed-66')).toBeNull();
+  });
+
   it('has a column for every figure of the fill, the order price right after the price, and shows the screenshot', async () => {
     await mount([IB_DAY_FILLED]);
     const heads = [...byId('ibPendingDay-2026-12-04')!.querySelectorAll('th')].map((th) => th.textContent);
