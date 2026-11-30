@@ -5,6 +5,7 @@ import { ensureCycle, nextCycle } from '../src/domain/ib/cycles'
 import type { IbCycleRow, IbRunRow } from '../src/domain/ib/repo-types'
 import { splitStates } from '../src/domain/ib/splits'
 import { cycleViews, planView } from '../src/domain/ib/view'
+import { NO_ASSUMED } from './ib-assumed-fixture'
 import { makeFakes } from './http-fakes'
 
 const run = (over: Partial<IbRunRow> = {}): IbRunRow => ({
@@ -202,6 +203,6 @@ describe('ensureCycle with an unanswered split', () => {
     expect(r.waiting).toBe(false)
     expect(r.morning).toMatchObject({ kind: 'cycle-ended', date: '2026-12-09' })
     expect(f.ib.cycles).toHaveLength(1)
-    expect(planView({ run, cycle: r.cycle, morning: r.morning, storedRef: null, date: '2026-12-10', waiting: r.waiting }).blocked).toBe('no-funds')
+    expect(planView({ run, cycle: r.cycle, morning: r.morning, storedRef: null, date: '2026-12-10', waiting: r.waiting, ...NO_ASSUMED }).blocked).toBe('no-funds')
   })
 })

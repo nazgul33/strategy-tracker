@@ -6,6 +6,7 @@ import { planView } from '../src/domain/ib/view'
 import { withRunLock } from '../src/domain/run-lock'
 import { jsonBig } from '../src/http/app'
 import { runIbMorning } from '../src/pipeline/ib-day'
+import { NO_ASSUMED } from './ib-assumed-fixture'
 import { setup } from './vr-day-fixture'
 import { IB_PREV, IB_TODAY, addIbRun, ibDaySetup, ibFill, silence } from './ib-day-fixture'
 
@@ -30,7 +31,7 @@ describe('the IB 04:30 job: a new run', () => {
     expect(row).toMatchObject({ runId, tradeDate: IB_TODAY, kind: 'morning', engineVersion: IB_ENGINE_VERSION })
     const run = (await f.repos.ibRunRepo.get(runId))!
     const { cycle, morning } = await ensureCycle(run, f.repos, IB_TODAY)
-    const plan = planView({ run, cycle, morning, storedRef: f.ib.refs[0]! })
+    const plan = planView({ run, cycle, morning, storedRef: f.ib.refs[0]!, ...NO_ASSUMED })
     expect(plan.orders[0]).toMatchObject({ kind: 'main', price: 111_100n })
     expect(JSON.parse(row.ordersJson)).toEqual(jsonBig(plan.orders))
     expect(JSON.parse(row.explainJson)).toEqual(jsonBig(plan.explain))

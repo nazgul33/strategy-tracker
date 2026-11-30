@@ -7,6 +7,7 @@ import { sliceOf } from '../src/domain/ib/slice'
 import type { IbAssumedSplitView } from '../src/domain/ib/split-views'
 import { buildIbDetail, buildIbSummary, cycleViews, planView } from '../src/domain/ib/view'
 import type { PriceSplitRow } from '../src/domain/repo-types'
+import { NO_ASSUMED } from './ib-assumed-fixture'
 
 const run = (over: Partial<IbRunRow> = {}): IbRunRow => ({
   id: 1, strategyKey: 'infinite-buying', ticker: 'TQQQ', name: 'ib', costPpm: 0, status: 'active', createdAt: 'x',
@@ -83,7 +84,7 @@ describe('plan', () => {
     const p = parts({ fills: [fill('buy', 9, 110_000n, '2026-12-07'), fill('sell', 9, 120_000n, '2026-12-08')] }, '2026-12-10')
     const latest = p.cycles[0]!
     const morning = ibReplay({ ...sliceOf(p, latest), target: '2026-12-10' })
-    const input = { run: p.run, cycle: latest, morning, storedRef: stored(100_000n, 'premarket', '2026-12-10') }
+    const input = { run: p.run, cycle: latest, morning, storedRef: stored(100_000n, 'premarket', '2026-12-10'), ...NO_ASSUMED }
     expect(planView({ ...input, waiting: true })).toMatchObject({ blocked: 'unsettled', kind: 'cycle-ended', orders: [], shares: 0 })
     expect(planView({ ...input, waiting: false }).blocked).toBe('no-funds')
     expect(planView(input).blocked).toBe('no-funds')
@@ -95,10 +96,10 @@ describe('plan', () => {
     const p = parts()
     const latest = p.cycles[0]!
     const morning = ibReplay({ ...sliceOf(p, latest), target: '2026-12-07' })
-    expect(planView({ run: p.run, cycle: latest, morning, storedRef: stored(100_000n), waiting: true })).toMatchObject({ blocked: null, kind: 'first-buy' })
+    expect(planView({ run: p.run, cycle: latest, morning, storedRef: stored(100_000n), waiting: true, ...NO_ASSUMED })).toMatchObject({ blocked: null, kind: 'first-buy' })
     const ended = parts({ run: run({ status: 'paused' }), fills: [fill('buy', 9, 110_000n, '2026-12-07'), fill('sell', 9, 120_000n, '2026-12-08')] }, '2026-12-10')
     const endedMorning = ibReplay({ ...sliceOf(ended, latest), target: '2026-12-10' })
-    expect(planView({ run: ended.run, cycle: latest, morning: endedMorning, storedRef: null, waiting: true }).blocked).toBe('paused')
+    expect(planView({ run: ended.run, cycle: latest, morning: endedMorning, storedRef: null, waiting: true, ...NO_ASSUMED }).blocked).toBe('paused')
   })
   test('the plan carries the assumed splits, also when blocked', () => {
     const assumedSplits: IbAssumedSplitView[] = [
@@ -106,14 +107,14 @@ describe('plan', () => {
     ]
     const latest = cycle()
     const morningOf = (p: IbParts, target: string) => ibReplay({ ...sliceOf(p, latest), target })
-    const open = { cycle: latest, morning: morningOf(parts(), '2026-12-07'), storedRef: stored(100_000n), assumedSplits }
+    const open = { cycle: latest, morning: morningOf(parts(), '2026-12-07'), storedRef: stored(100_000n), ...NO_ASSUMED, assumedSplits }
     expect(planView({ run: run(), ...open })).toMatchObject({ blocked: null, assumedSplits })
     expect(planView({ run: run({ status: 'paused' }), ...open })).toMatchObject({ blocked: 'paused', assumedSplits })
     expect(planView({ run: run(), ...open, morning: morningOf(parts({ closes: [] }), '2026-12-07'), storedRef: null })).toMatchObject({ blocked: 'no-close', assumedSplits })
     const ended = morningOf(parts({ fills: [fill('buy', 9, 110_000n, '2026-12-07'), fill('sell', 9, 120_000n, '2026-12-08')] }, '2026-12-10'), '2026-12-10')
     expect(planView({ run: run(), ...open, morning: ended })).toMatchObject({ blocked: 'no-funds', assumedSplits })
     expect(planView({ run: run(), ...open, morning: ended, waiting: true })).toMatchObject({ blocked: 'unsettled', assumedSplits })
-    expect(planView({ run: run(), cycle: latest, morning: open.morning, storedRef: null }).assumedSplits).toEqual([])
+    expect(planView({ run: run(), cycle: latest, morning: open.morning, storedRef: null, ...NO_ASSUMED }).assumedSplits).toEqual([])
   })
 })
 

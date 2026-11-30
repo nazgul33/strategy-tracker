@@ -5,7 +5,7 @@ import type { NyNow } from '../src/domain/ib/order-day'
 import { logIbPlan } from '../src/domain/ib/resend'
 import { loadIbDetail, loadIbSummaries } from '../src/domain/ib/runs'
 import { planView } from '../src/domain/ib/view'
-import { A_DAY, A_NEXT, A_TICKER, DAY_ORDERS, assumedOf, assumedSetup, order } from './ib-assumed-fixture'
+import { A_DAY, A_NEXT, A_TICKER, DAY_ORDERS, NO_ASSUMED, assumedOf, assumedSetup, order } from './ib-assumed-fixture'
 
 type Setup = Awaited<ReturnType<typeof assumedSetup>>
 
@@ -67,10 +67,14 @@ describe('the plan with assumed days', () => {
     expect((await detailOf(s)).plan).toMatchObject({ blocked: 'unsettled', kind: 'cycle-ended', assumedDays: views, explain: steps })
     // The same morning read as short of funds.
     const read = await ensureCycle(await runOf(s), s.f.repos, A_NEXT)
-    const input = { run: read.parts.run, cycle: read.cycle, morning: read.morning, storedRef: null, assumedDays: views, notCountedYet: A_DAY }
+    const input = { run: read.parts.run, cycle: read.cycle, morning: read.morning, storedRef: null, ...NO_ASSUMED, assumedDays: views, notCountedYet: A_DAY }
     expect(planView({ ...input, waiting: false })).toMatchObject({ blocked: 'no-funds', assumedDays: views, notCountedYet: A_DAY, explain: steps })
-    // A builder that passes none gets none.
-    expect(planView({ run: read.parts.run, cycle: read.cycle, morning: read.morning, storedRef: null })).toMatchObject({ assumedDays: [], notCountedYet: null, explain: [] })
+    // A caller that has none passes none; one that leaves them out does not compile.
+    const base = { run: read.parts.run, cycle: read.cycle, morning: read.morning, storedRef: null }
+    expect(planView({ ...base, ...NO_ASSUMED })).toMatchObject({ assumedDays: [], notCountedYet: null, explain: [] })
+    // @ts-expect-error assumedSplits, assumedDays and notCountedYet are required
+    const leftOut = () => planView(base)
+    expect(leftOut).toBeInstanceOf(Function)
   })
 })
 

@@ -2,7 +2,7 @@ import { describe, test, expect } from 'bun:test'
 import { addIbCorrection } from '../src/domain/ib/corrections'
 import { ensureCycle, nextCycle } from '../src/domain/ib/cycles'
 import { planView } from '../src/domain/ib/view'
-import { A_DAY, A_NEXT, A_TICKER, assumedOf, assumedSetup, order } from './ib-assumed-fixture'
+import { A_DAY, A_NEXT, A_TICKER, NO_ASSUMED, assumedOf, assumedSetup, order } from './ib-assumed-fixture'
 
 const THU = '2026-12-03'
 const FRI = '2026-12-04'
@@ -43,7 +43,7 @@ describe('ensureCycle with assumed fills', () => {
     expect(r.parts.cycles).toHaveLength(1)
     expect(s.f.ib.cycles).toHaveLength(1)
     expect(await s.f.repos.ibCycleRepo.listForRun(s.runId)).toHaveLength(1)
-    const plan = planView({ run: await s.get(), cycle: r.cycle, morning: r.morning, storedRef: null, date: A_NEXT, waiting: r.waiting })
+    const plan = planView({ run: await s.get(), cycle: r.cycle, morning: r.morning, storedRef: null, date: A_NEXT, waiting: r.waiting, ...NO_ASSUMED })
     expect(plan).toMatchObject({ blocked: 'unsettled', kind: 'cycle-ended', orders: [] })
 
     // A later order day waits on the same morning.

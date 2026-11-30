@@ -83,24 +83,24 @@ const shapingOf = (r: IbRunRow): IbShaping => ({
 /**
  * `date` is the order day; it differs from the morning's date only when the cycle ended on an earlier morning.
  * `waiting` is `ensureCycle`'s: an ended cycle is then `unsettled` (its end rests on an assumption), not short of funds.
- * `assumedSplits` is `assumedSplitViews`' and is kept on a blocked plan too; none by default.
+ * `assumedSplits` is `assumedSplitViews`' and is kept on a blocked plan too.
  * `assumedDays` and `notCountedYet` are `assumedForPlan`'s: they are kept on a blocked plan too, and the steps that explain the days come
- * before the plan's own, which a blocked plan does not have. None by default.
+ * before the plan's own, which a blocked plan does not have. All three are required: a caller that has none passes none, on purpose.
  */
 export function planView(i: {
   run: IbRunRow; cycle: IbCycleRow; morning: IbMorning; storedRef: IbRefPriceRow | null; date?: ISODate; waiting?: boolean
-  assumedSplits?: IbAssumedSplitView[]; assumedDays?: IbAssumedDayView[]; notCountedYet?: ISODate | null
+  assumedSplits: IbAssumedSplitView[]; assumedDays: IbAssumedDayView[]; notCountedYet: ISODate | null
 }): IbPlanView {
   const { run, cycle, morning: m, storedRef } = i
   const lastClose = m.lastClose
-  const assumedDays = i.assumedDays ?? []
+  const { assumedDays } = i
   const assumedSteps = assumedExplain(assumedDays)
   const base: IbPlanView = {
     date: i.date ?? m.date, provisional: false, blocked: null, kind: m.kind, mode: m.mode, reverseDay: m.reverseDay, reverseEnteredOn: m.reverseEnteredOn,
     reverseReason: m.reverseReason, returned: m.returned, t: formatT(m.t), shares: m.books.shares, avg: m.books.shares > 0 ? m.books.avg : null,
     cashCents: m.books.cashCents, unitCents: Number(roundDiv(BigInt(cycle.poolCents), BigInt(cycle.splits))), buyAmountCents: 0, starPrice: null,
     starPpm: null, ref: null, lastClose, prevCloses: m.prevCloses, orders: [], warnings: m.warnings, explain: assumedSteps,
-    assumedSplits: i.assumedSplits ?? [], assumedDays, notCountedYet: i.notCountedYet ?? null,
+    assumedSplits: i.assumedSplits, assumedDays, notCountedYet: i.notCountedYet,
   }
   if (run.status !== 'active' || m.kind === 'held') return { ...base, blocked: 'paused' }
   if (m.kind === 'cycle-ended') return { ...base, blocked: i.waiting ? 'unsettled' : 'no-funds' }
