@@ -183,10 +183,11 @@ export async function fetchDailyBars(
   return (await fetchDailyBarsAndSplits(ticker, from, to, fetchImpl)).bars;
 }
 
+// `high` is the high of the bar the close is read from, null when that bar has none.
 export async function fetchLastClose(
   ticker: string,
   fetchImpl: typeof fetch = globalThis.fetch,
-): Promise<{ date: ISODate; close: bigint; splits: SplitEvent[] }> {
+): Promise<{ date: ISODate; close: bigint; high: bigint | null; splits: SplitEvent[] }> {
   const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?range=10d&interval=1d&events=splits`;
   const res = await request(url, fetchImpl);
   if (!res.ok) throw await notOkError(res, false);
@@ -201,7 +202,13 @@ export async function fetchLastClose(
     if (ts[i] != null && closes[i] != null) lastIdx = i;
   }
   if (lastIdx === -1) throw new MarketDataError('no-data');
-  return { date: epochToEtDate(ts[lastIdx]), close: toMyriadths(closes[lastIdx]), splits: parseSplits(json, ticker) };
+  const high = q.high?.[lastIdx];
+  return {
+    date: epochToEtDate(ts[lastIdx]),
+    close: toMyriadths(closes[lastIdx]),
+    high: typeof high === 'number' && Number.isFinite(high) ? toMyriadths(high) : null,
+    splits: parseSplits(json, ticker),
+  };
 }
 
 // The close of the last bar with a close above 0 from 04:00 through 04:30 New York on `date`; null on any failure.

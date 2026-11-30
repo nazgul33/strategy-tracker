@@ -1,5 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import { MarketDataError, fetchDailyBars, fetchLastClose } from '@st/market-data';
+import { readFileSync } from 'node:fs';
+
+// Yahoo's answer for NVDA from 2024-06-07 through 2024-06-12, trimmed; a fresh copy per call.
+const splitsFixture = (): any => JSON.parse(readFileSync(new URL('./fixtures/chart-1d-splits.json', import.meta.url), 'utf8'));
+const serve = (body: unknown): typeof fetch => (() => Promise.resolve(new Response(JSON.stringify(body)))) as any;
 
 describe('market-data yahoo', () => {
   test('fetchDailyBars maps bars with tz edge and skips null', async () => {
@@ -62,6 +67,36 @@ describe('market-data yahoo', () => {
     };
     const r = await fetchLastClose('AAPL', fetchImpl as any);
     expect(r.close).toBe(200000n);
+  });
+
+  test('fetchLastClose returns the high of the last bar', async () => {
+    const r = await fetchLastClose('NVDA', serve(splitsFixture()));
+    expect(r.date).toBe('2024-06-12');
+    expect(r.close).toBe(1_252_000n);
+    expect(r.high).toBe(1_268_800n);
+  });
+
+  test('the high is null when the bar has none', async () => {
+    const nullHigh = splitsFixture();
+    nullHigh.chart.result[0].indicators.quote[0].high[3] = null;
+    const noHighs = splitsFixture();
+    delete noHighs.chart.result[0].indicators.quote[0].high;
+    const notANumber = splitsFixture();
+    notANumber.chart.result[0].indicators.quote[0].high[3] = 'NaN';
+    for (const body of [nullHigh, noHighs, notANumber]) {
+      const r = await fetchLastClose('NVDA', serve(body));
+      expect(r.close).toBe(1_252_000n);
+      expect(r.high).toBeNull();
+    }
+  });
+
+  test('the high is read from the bar the close is read from', async () => {
+    const body = splitsFixture();
+    body.chart.result[0].indicators.quote[0].close[3] = null;
+    const r = await fetchLastClose('NVDA', serve(body));
+    expect(r.date).toBe('2024-06-11');
+    expect(r.close).toBe(1_209_100n);
+    expect(r.high).toBe(1_228_700n);
   });
 
   test('no-data error', async () => {

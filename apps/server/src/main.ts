@@ -96,9 +96,7 @@ async function main(): Promise<void> {
     repos,
     params: () => DEFAULT_MR_PARAMS,
     digestLang,
-    persistClose: async (ticker, tradeDate, close) => {
-      await repos.priceHistoryRepo.upsertMany([{ ticker, tradeDate, close }])
-    },
+    persistClose: (ticker, tradeDate, close, high) => repos.priceHistoryRepo.upsertClose({ ticker, tradeDate, close, high }),
     latestStoredCloseDate: async (ticker) => (await repos.priceHistoryRepo.listForTicker(ticker)).at(-1)?.tradeDate ?? null,
     fetchPreMarketPrice: (ticker, date) => fetchPreMarketPrice(ticker, date),
   }

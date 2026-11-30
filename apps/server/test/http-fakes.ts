@@ -179,6 +179,12 @@ export function makeFakes() {
       }
       return rows.length
     },
+    async upsertClose(r: { ticker: string; tradeDate: string; close: bigint; high?: bigint | null }) {
+      const row: FakeBar = { ticker: normTicker(r.ticker), tradeDate: r.tradeDate, close: r.close, ...(r.high == null ? {} : { high: r.high }) }
+      const hit = priceHistory.find((x) => x.ticker === row.ticker && x.tradeDate === row.tradeDate)
+      if (hit) Object.assign(hit, row)
+      else priceHistory.push(row)
+    },
     async upsertBars(rows: Required<FakeBar>[]) {
       for (const r of rows) {
         const row = { ...r, ticker: normTicker(r.ticker) }

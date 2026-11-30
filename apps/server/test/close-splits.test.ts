@@ -174,3 +174,22 @@ describe('fetchCloseOutcome', () => {
     expect(s.order).toEqual(['recordSplits'])
   })
 })
+
+describe('fetchCloseOutcome and the high of the day', () => {
+  // What persistClose was called with, for one answer of the provider.
+  async function handed(answer: Awaited<ReturnType<DayDeps['fetchLastClose']>>) {
+    const calls: unknown[][] = []
+    const s = setup([], { fetchLastClose: async () => answer, persistClose: async (...args) => { calls.push(args) } })
+    expect(await fetchCloseOutcome(s.deps, 'AAA', TODAY)).toEqual({ checked: { close: 1_000_000n, closeDate: PREV }, splitsPending: false })
+    return calls
+  }
+
+  it("the answer's high is handed to persistClose", async () => {
+    expect(await handed({ date: PREV, close: 1_000_000n, high: 1_050_000n, splits: [SPLIT] })).toEqual([['AAA', PREV, 1_000_000n, 1_050_000n]])
+  })
+
+  it('an answer without a high hands none', async () => {
+    expect(await handed({ date: PREV, close: 1_000_000n })).toEqual([['AAA', PREV, 1_000_000n, null]])
+    expect(await handed({ date: PREV, close: 1_000_000n, high: null })).toEqual([['AAA', PREV, 1_000_000n, null]])
+  })
+})
