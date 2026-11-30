@@ -599,7 +599,10 @@ Behaviour:
   | `ibErr.ib-day-not-assumed` | `That day is not running on assumed fills any more. Reload the page.` |
   | `ibErr.ib-settle-first` | `An earlier day is still running on assumed fills, and this change depends on it or does not fit it. Settle the assumed days on the Pending tab first, oldest first.` |
 
-  Add the two codes to `ApiErrorCode`.
+  | `ibErr.ib-settle-flagged-first` | `Booking these days as assumed would change what the flagged days count for. Book the flagged days first, with "Edit and book".` |
+  | `ibErr.ib-settle-with-later` | `These days can only be booked together with the later assumed days. Reload the page and try again.` |
+
+  Add the four codes to `ApiErrorCode`. `IbPendingPage` lists active and paused runs only (a closed run keeps its count on its own page).
 
 - [ ] **Step 1: Write the failing tests.**
   - `routes.test.ts` and `AppMenu.test.tsx`: `#/ib/pending` is the IB Pending page with IB and Pending highlighted; `#/ib/3?tab=pending` parses with the tab; the "not available" cases keep only vision review and sim for IB.
