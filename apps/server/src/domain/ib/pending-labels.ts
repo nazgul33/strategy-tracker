@@ -138,13 +138,13 @@ function labelUnchecked(rows: readonly LabelInput[], sent: readonly IbOrder[], b
 
 /**
  * Labels for waiting rows, by row id, from the orders of their own day and the fills booked for that day. Computed on every read, never stored.
- * Per day: first the orders that booked fills answer are set aside (see `answeredOrders`; a fill with no order kind answers none). Then,
+ * Per day: first the orders that booked fills answer are set aside (see `answerOrders`; a fill with no order kind answers none). Then,
  * over the other orders and in ascending id: a row with an order price takes the unused order of its side with that price, assumed filled, with its
  * shares (as expected); a row with no order price takes an unused order of its side and shares assumed filled, whatever its price or type
  * (as expected); a row with an order price still unlabelled takes an unused order of its side with that price, whatever its outcome, preferring
  * the one with its shares (differs). A row still unlabelled that an answered order would have matched (the same side and, for a row with an order
  * price, that price, otherwise its shares; whatever the outcome) is already booked, with that order; any other row is not expected. A day missing
- * from `days` counts as a day with no orders; booked fills do not matter on a day with no orders. Fill prices never matter.
+ * from `days` counts as a day with no orders; booked fills change no label on a day with no orders (they still mark its rows: `looseMarks`). Fill prices never matter.
  * After those passes, a row with no order price still unlabelled takes the unused take-profit order of its side with its shares, whatever its
  * outcome (differs): the order is often not assumed filled when the day's high did not reach it. A day not checked yet is `labelUnchecked`.
  */

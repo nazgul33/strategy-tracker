@@ -75,6 +75,31 @@ describe('"Confirm all" books a day whole or not at all', () => {
     expect((await listIbPending(t.run, t.deps)).map((r) => [r.id, r.label])).toEqual([[buy, 'already-booked'], [sell, 'already-booked']])
   })
 
+  // The day is decided inside its hold of the lock: a settle that arrives while the day is being read there waits for the hold, and then finds
+  // the day booked. With the rows chosen from a read made outside the lock, the settle would get in first and the rows be booked on top of it.
+  test('a "Filled as assumed" press that arrives while a day is being read waits for the day: every fill is booked once', async () => {
+    const { t, buy, sell } = await twoOpenDays()
+    await settleAsAssumed(t.run, FRIDAY, t.deps)
+    const listForRun = t.f.repos.ibPendingRepo.listForRun
+    let reads = 0
+    let settle: ReturnType<typeof settleAsAssumed> | undefined
+    t.f.repos.ibPendingRepo.listForRun = async (runId, st) => {
+      const rows = await listForRun(runId, st)
+      // The first read is the press's own, for the dates; the second is the day's, under the lock.
+      if (++reads === 2) settle = settleAsAssumed(t.run, A_DAY, t.deps)
+      return rows
+    }
+    expect(await confirmAllIbPending(t.run, t.deps)).toEqual({ ...ZEROS, confirmed: 2 })
+    t.f.repos.ibPendingRepo.listForRun = listForRun
+    expect(settle).toBeDefined()
+    expect((await settle!).days).toEqual([])
+    expect([await status(t, buy), await status(t, sell)]).toEqual(['confirmed', 'confirmed'])
+    expect((await booked(t)).map((f) => [f.filledOn, f.side, f.shares, f.source])).toEqual([
+      [A_START, 'buy', 50, 'manual'], [FRIDAY, 'buy', 60, 'assumed'], [A_DAY, 'sell', 100, 'capture'], [A_DAY, 'buy', 12, 'capture'],
+    ])
+    expect(await t.shares()).toBe(22)
+  })
+
   test('two fills of one day that pass only together are both booked: a buy that needs the cash of the day\'s sell', async () => {
     const t = await confirmSetup()
     await t.fill('buy', 300, 330_000n, A_START)
