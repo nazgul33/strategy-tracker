@@ -144,9 +144,13 @@ describe('DashboardPage', () => {
     expect(ib.querySelector('table')).toBeNull();
   });
 
-  it('an IB row reads Cash, links to #/ib/<id> and never shows a waiting link', async () => {
-    dash.body = body([mrGroup, vrGroup, ibFull]);
+  it('an IB row reads Cash and links to #/ib/<id>; its waiting days link to the IB pending list, and zero renders nothing', async () => {
+    const waiting: DashboardRowDto = { ...NVDA_IB, id: 302, name: 'NVDA two', waiting: 2 };
+    dash.body = body([mrGroup, vrGroup, { ...ibFull, runs: [...ibFull.runs, waiting] }]);
     await render();
+    expect(q('dashWaiting-infinite-buying-302')?.getAttribute('href')).toBe('#/ib/pending');
+    expect(q('dashWaiting-infinite-buying-302')?.textContent).toBe('2');
+    expect(cells(row(IB, 302)).at(-1)).toBe('2');
     const heads = [...q('dashGroup-infinite-buying')!.querySelectorAll('thead th')].map((th) => th.textContent);
     expect(heads).toEqual(['Run', 'Ticker', 'Status', 'Shares', 'Close', 'Stock value', 'Cash', 'Value', 'Waiting']);
     expect(text('dashTotal-infinite-buying')).toBe('$2,059.00');

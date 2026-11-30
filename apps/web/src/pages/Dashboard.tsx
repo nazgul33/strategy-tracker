@@ -45,7 +45,7 @@ const STRATEGY_VIEW: Record<DashboardStrategy, StrategyView> = {
     runHref: (id) => `#/vr/${id}`,
     waitingHref: (id) => `#/vr/${id}?tab=pending`,
   },
-  'infinite-buying': { title: 'dash.strategyIb', cashCol: 'dash.colCash', runHref: (id) => `#/ib/${id}`, waitingHref: null },
+  'infinite-buying': { title: 'dash.strategyIb', cashCol: 'dash.colCash', runHref: (id) => `#/ib/${id}`, waitingHref: () => '#/ib/pending' },
 };
 
 function GroupCard({ group: g }: { group: DashboardGroupDto }) {
