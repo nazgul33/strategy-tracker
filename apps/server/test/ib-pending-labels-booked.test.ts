@@ -17,7 +17,8 @@ const LADDER = [order('buy', 'loc', 'ladder', 300_000n, 3), order('buy', 'loc', 
 const LADDER_DAYS = new Map([[A_DAY, dayOf(LADDER, 290_000n, null)]])
 
 const row = (id: number, side: 'buy' | 'sell', shares: number, orderPrice: bigint | null, filledOn = A_DAY): Row => ({ id, side, shares, orderPrice, filledOn })
-const fill = (id: number, side: 'buy' | 'sell', orderKind: string | null, orderPrice: bigint | null, filledOn = A_DAY): Booked => ({ id, side, filledOn, orderKind, orderPrice })
+const fill = (id: number, side: 'buy' | 'sell', orderKind: string | null, orderPrice: bigint | null, filledOn = A_DAY, shares = 12): Booked =>
+  ({ id, side, filledOn, orderKind, orderPrice, shares, price: 300_000n })
 const labelOf = (rows: Row[], booked: Booked[], days = DAYS) => {
   const out = labelRows(rows, days, booked)
   return rows.map((r) => [r.id, out.get(r.id)!.label, out.get(r.id)!.row?.order.kind ?? null, out.get(r.id)!.row?.order.price ?? null] as const)

@@ -78,18 +78,19 @@ describe('a fill typed while a row waits marks the row as a possible duplicate',
     expect(await status(t, second)).toBe('confirmed')
   })
 
-  test('two equal rows against one equal booked fill: the first is the booked fill\'s twin and is marked, the other stays and is booked', async () => {
+  test('two equal rows against one equal booked fill: one is the booked fill\'s twin and is marked, the other stays and is booked', async () => {
     const t = await confirmSetup()
     await t.fill('buy', 100, 315_000n, A_START)
     await t.sent(A_DAY, DAY_ORDERS)
     // The close of $30.00 fills the main and the average buy of 12.
     await t.close(A_DAY, 300_000n)
-    const first = await t.pending({ shares: 12, price: 300_000n })
-    const second = await t.pending({ shares: 12, price: 300_000n }, false)
-    await t.fill('buy', 12, 300_000n, A_DAY)
-    expect((await view(t)).map((r) => [r.id, r.dupPrice])).toEqual([[first, 300_000n], [second, null]])
+    const first = await t.pending({ shares: 12, price: 300_000n, orderPrice: 314_000n })
+    const second = await t.pending({ shares: 12, price: 300_000n, orderPrice: 305_500n }, false)
+    // A fill with no kind could not be tied to one order and would mark both rows: it is typed as the average order's.
+    await t.fill('buy', 12, 300_000n, A_DAY, 'average')
+    expect((await view(t)).map((r) => [r.id, r.dupPrice])).toEqual([[first, null], [second, 300_000n]])
     expect(await confirmAllIbPending(t.run, t.deps)).toEqual({ ...ZEROS, confirmed: 1, skippedDuplicates: 1 })
-    expect([await status(t, first), await status(t, second)]).toEqual(['pending', 'confirmed'])
+    expect([await status(t, first), await status(t, second)]).toEqual(['confirmed', 'pending'])
   })
 })
 

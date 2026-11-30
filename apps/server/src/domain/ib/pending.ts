@@ -5,7 +5,7 @@ import { withRunLock } from '../run-lock'
 import { bookIbFillLocked, IbNotFoundError, parseIbFill } from './booking'
 import { loadDaysExpected } from './pending-days'
 import { currentMarks } from './pending-dups'
-import { labelRows, type IbLabelled, type IbPendingLabel } from './pending-labels'
+import { labelRows, looseMarks, type IbLabelled, type IbPendingLabel } from './pending-labels'
 import type { IbFillRow, IbPendingRow, IbRepos, IbRunRow } from './repo-types'
 import type { IbReadDeps } from './runs'
 
@@ -45,9 +45,15 @@ export async function dropImageIfDone(captureId: number, deps: IbPendingDeps): P
   }
 }
 
-/** The labels of all waiting rows of the run together, by row id, as the list and the intake count them: against the day's orders and the fills booked for those days. */
-async function labelWaiting(run: IbRunRow, rows: IbPendingRow[], fills: readonly IbFillRow[], deps: IbPendingDeps): Promise<Map<number, IbLabelled>> {
-  return labelRows(rows, await loadDaysExpected(run, rows.map((r) => r.filledOn), deps.repos), fills)
+/**
+ * The labels of the waiting rows together, by row id, as the list and the intake count them: against the day's orders and the fills booked for
+ * those days. `loose` is the marks the booked fills the app cannot tie to one order give (`looseMarks`). The orders are read once for both.
+ */
+async function labelWaiting(
+  run: IbRunRow, rows: IbPendingRow[], fills: readonly IbFillRow[], deps: IbPendingDeps,
+): Promise<{ labelled: Map<number, IbLabelled>; loose: Map<number, bigint> }> {
+  const days = await loadDaysExpected(run, rows.map((r) => r.filledOn), deps.repos)
+  return { labelled: labelRows(rows, days, fills), loose: looseMarks(rows, days, fills) }
 }
 
 /** The run's booked fills of the days the rows are dated. */
@@ -63,16 +69,17 @@ async function bookedOn(run: IbRunRow, rows: readonly IbPendingRow[], deps: IbPe
 export async function listIbPending(run: IbRunRow, deps: IbPendingDeps): Promise<IbPendingView[]> {
   const rows = await deps.repos.ibPendingRepo.listForRun(run.id, 'pending')
   const booked = await bookedOn(run, rows, deps)
-  const [withImage, labelled] = await Promise.all([
+  const [withImage, labels] = await Promise.all([
     deps.repos.captureImageRepo.existingIds([...new Set(rows.map((r) => r.captureId))]),
     labelWaiting(run, rows, booked, deps),
   ])
+  const { labelled, loose } = labels
   const marks = currentMarks(run.ticker, rows, booked, deps.now.today)
   return rows.map((r) => {
     const { label, row } = labelled.get(r.id)!
     return {
       id: r.id, captureId: r.captureId, side: r.side, shares: r.shares, price: r.price, fee: r.fee, filledOn: r.filledOn, dateRead: r.dateRead,
-      dateAfterToday: r.filledOn > deps.now.today, dupPrice: r.dupPrice ?? marks.get(r.id) ?? null, orderPrice: r.orderPrice, hasImage: withImage.has(r.captureId), createdAt: r.createdAt,
+      dateAfterToday: r.filledOn > deps.now.today, dupPrice: r.dupPrice ?? marks.get(r.id) ?? loose.get(r.id) ?? null, orderPrice: r.orderPrice, hasImage: withImage.has(r.captureId), createdAt: r.createdAt,
       label,
       order: row === null ? null : {
         side: row.order.side, type: row.order.type, kind: row.order.kind, price: row.order.price, shares: row.order.shares, outcome: row.outcome, fillPrice: row.fillPrice,
@@ -102,7 +109,7 @@ export async function confirmIbPending(run: IbRunRow, id: number, deps: IbPendin
   const { fillId, captureId } = await withRunLock(run.id, async () => {
     const row = await loadIbPending(run, id, deps)
     const waiting = await deps.repos.ibPendingRepo.listForRun(run.id, 'pending')
-    const kind = (await labelWaiting(run, waiting, await bookedOn(run, waiting, deps), deps)).get(id)?.row?.order.kind
+    const kind = (await labelWaiting(run, waiting, await bookedOn(run, waiting, deps), deps)).labelled.get(id)?.row?.order.kind
     // The row is read as a typed fill: a price of 0 or a fee beyond the INT range is refused with the typed fill's code.
     const body = {
       side: row.side, shares: row.shares, price: formatUsd(row.price), filledOn: row.filledOn,
