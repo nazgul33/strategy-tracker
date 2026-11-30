@@ -7,7 +7,7 @@ import { bookedSliceOf, type IbParts, type IbSentOrders } from './load'
 import type { IbCycleRow, IbRunRow, IbSettledHow, NewIbFill } from './repo-types'
 import type { IbReadDeps } from './runs'
 
-/** `days`: the days settled, oldest first, each with the number of fills booked for it. `left`: the flagged days, which are not settled. */
+/** `days`: the days settled, oldest first, each with the number of fills booked for it. `left`: the days up to `through` that are not settled: the flagged ones, and with the flag `old-cycle` the days from a cycle end on. */
 export interface IbSettleResult { days: { date: ISODate; fills: number }[]; left: { date: ISODate; flag: IbAssumedFlag }[]; fillIds: number[] }
 
 const MAX_FILLS = 50

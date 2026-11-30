@@ -193,8 +193,22 @@ From the build:
   and the next read of the run page or the next job pass they show the ended cycle.
 - **The waiting text speaks of days to settle** also in the rare case where the run waits only
   for a close that is not stored yet (nothing can be settled then; it clears by itself).
-- **Deleting a typed fill** puts its day back on assumed fills; the delete step does not say so
-  beforehand. The banner and the Pending tab show it afterwards.
+- **A typed fill that leaves its day** (deleted, moved to another date, or changed into a
+  take-profit fill) puts the day back on assumed fills; the dialog does not say so beforehand.
+  The banner and the Pending tab show it afterwards. When a later booked fill needs the fill
+  being deleted or moved, the refusal reads "settle the earlier days first" although no day
+  is waiting to be settled at that moment: edit the fill instead, or remove the later fill
+  first.
+- **"Edit and book" stores a take-profit fill first**, also one added by hand that filled
+  after hours. Shares and cash are right either way; the average can differ slightly.
+- **"The orders changed and were sent to Telegram"** on the page means the new orders were
+  logged and handed to the bot, not that a chat received them: a failed send, or no allowed
+  chat, still reads as sent.
+- **The 07:00 pass stays silent after a settle that slipped in** between its two steps when
+  that settle left the run without orders for another reason (no funds for a next cycle), or
+  when a typed fill unblocked the plan (a typed fill sends nothing; the page says "not sent").
+- **The summary line for older days** says "on assumed fills" also for days that could not be
+  assumed.
 - **`/status` runs on booked and assumed figures alike** and names only the number of days to
   settle; the detail is in the morning message and on the run page.
 - **An old browser tab** (see the deploy notes).

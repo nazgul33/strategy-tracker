@@ -215,7 +215,8 @@ You settle a day in one of two ways:
 
 - **Filled as assumed**: one press, on the button under the morning message or on the run page's
   Pending tab. It books exactly what was assumed, for every assumed day up to that one, and
-  changes no figure.
+  changes no figure. (One exception: when it ends a cycle, orders that were sent after that end no
+  longer count; the reply names those days.)
 - **Edit and book** (Pending tab): change the fills to what your broker shows, add or remove
   lines, then book. No lines records that nothing filled that day.
 

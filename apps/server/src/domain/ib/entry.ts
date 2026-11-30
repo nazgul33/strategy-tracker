@@ -155,7 +155,7 @@ function shownPasses(then: IbParts, cycle: IbCycleRow, target: ISODate): boolean
  * (`sliceOf(then)`) fails too; when that slice passes both checks, only an assumed fill is missing, the write is right once the assumed
  * days are settled, and the refusal is `ib-settle-first`.
  * `now` and `then` are built from `landing`'s `after`. Known and accepted: when the write reopens the cycle before the latest, `after.sent`
- * was loaded from the removed cycle's start. The reopened cycle's own left-behind days, which all had nothing assumed filled when it closed,
+ * was loaded from the removed cycle's start. The reopened cycle's own left-behind days, which had no assumed fill and no flag when it closed,
  * are then no candidates here; the days of the removed cycle are, with the orders that were sent on them.
  */
 export function checkWrite(now: IbParts, then: IbParts, cycle: IbCycleRow, day: ISODate, target: ISODate): void {
