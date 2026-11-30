@@ -30,6 +30,15 @@ function leftDays(a: IbAssumption, settled: ReadonlySet<ISODate>): string {
   return JSON.stringify([a.notCountedYet, days.map((d) => [d.date, d.flag, d.fills.map((f) => [f.side, f.shares, f.price.toString(), f.feeCents])])])
 }
 
+/** The settle has committed: when the next cycle cannot be opened now the failure is logged, the settle still answers, and the next read opens it. */
+async function openNextCycle(run: IbRunRow, deps: IbReadDeps, target: ISODate): Promise<void> {
+  try {
+    await endWrite(run, deps, target)
+  } catch (e) {
+    console.error('ib cycle after a settle failed:', { runId: run.id }, String(e))
+  }
+}
+
 const assumedFillsOf = (runId: number, days: readonly IbAssumedDay[]): NewIbFill[] => days.flatMap((d) => assumedFillOrders(d).map(({ fill, order }): NewIbFill => ({
   runId, side: fill.side, shares: fill.shares, price: fill.price, fee: fill.feeCents, filledOn: fill.filledOn,
   source: 'assumed', orderKind: order.kind, orderPrice: order.price,
@@ -81,7 +90,7 @@ export function settleAsAssumed(run: IbRunRow, through: unknown, deps: IbReadDep
     const settledDates = new Set(dates)
     if (leftDays(now, settledDates) !== leftDays(assumption(then, cycle), settledDates)) throw new DomainError('ib-settle-flagged-first')
     const fillIds = await deps.repos.ibSettledDayRepo.settle(run.id, dates.map((tradeDate) => ({ tradeDate, how: 'assumed' })), fills)
-    await endWrite(current, deps, target)
+    await openNextCycle(current, deps, target)
     return { days: settled.map((d) => ({ date: d.date, fills: d.fills.length })), left, fillIds }
   })
 }
@@ -117,7 +126,7 @@ export function settleByHand(run: IbRunRow, day: string, body: unknown, deps: Ib
     })), parts.sent.find((s) => s.tradeDate === day))
     checkWrite(parts, settledParts(parts, [day], 'manual', fills), cycle, day, target)
     const ids = await deps.repos.ibSettledDayRepo.settle(run.id, [{ tradeDate: day, how: 'manual' }], fills)
-    await endWrite(current, deps, target)
+    await openNextCycle(current, deps, target)
     return ids
   })
 }
