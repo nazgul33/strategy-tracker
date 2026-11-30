@@ -1,9 +1,9 @@
 import type { ISODate } from '@st/core'
 import type { IbOrder, IbOrderKind, IbOrderType, IbRemark } from '@st/strategies/infinite-buying'
-import type { IbDayLogRow } from './repo-types'
+import type { IbSentRow } from './repo-types'
 
 /** The orders sent for a day: the newest morning or resend row of that trade date. `orders` is null when the row cannot be read. */
-export interface IbSentOrders { tradeDate: ISODate; logId: number; cycleSeq: number | null; orders: IbOrder[] | null }
+export interface IbSentOrders { tradeDate: ISODate; cycleSeq: number | null; orders: IbOrder[] | null }
 
 // Every value the engine can write; a record, so a value added to the engine's type is missed here at compile time.
 const SIDES: Record<IbOrder['side'], true> = { buy: true, sell: true }
@@ -51,24 +51,17 @@ function ordersOf(ordersJson: string): IbOrder[] | null {
   return orders
 }
 
-function cycleSeqOf(stateJson: string): number | null {
-  const state = parse(stateJson)
-  if (typeof state !== 'object' || state === null) return null
-  const seq = (state as { cycleSeq?: unknown }).cycleSeq
-  return typeof seq === 'number' && Number.isInteger(seq) ? seq : null
-}
-
 /**
  * What was sent, day by day: of the morning and resend rows given, the newest of each trade date (the highest id), ascending trade date.
- * The orders and the cycle number are read apart, and reading never throws.
+ * The orders are read apart from the cycle number, which the repository reads from the state, and reading never throws.
  */
-export function sentOrdersOf(rows: readonly IbDayLogRow[]): IbSentOrders[] {
-  const newest = new Map<ISODate, IbDayLogRow>()
+export function sentOrdersOf(rows: readonly IbSentRow[]): IbSentOrders[] {
+  const newest = new Map<ISODate, IbSentRow>()
   for (const row of rows) {
     const seen = newest.get(row.tradeDate)
     if (seen === undefined || row.id > seen.id) newest.set(row.tradeDate, row)
   }
   return [...newest.values()]
     .sort((a, b) => (a.tradeDate < b.tradeDate ? -1 : 1))
-    .map((row) => ({ tradeDate: row.tradeDate, logId: row.id, cycleSeq: cycleSeqOf(row.stateJson), orders: ordersOf(row.ordersJson) }))
+    .map((row) => ({ tradeDate: row.tradeDate, cycleSeq: row.cycleSeq, orders: ordersOf(row.ordersJson) }))
 }

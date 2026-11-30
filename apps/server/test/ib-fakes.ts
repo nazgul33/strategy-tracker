@@ -5,7 +5,7 @@ import {
   IbNameTakenError,
   type IbCorrectionRepo, type IbCorrectionRow, type IbCycleRepo, type IbCycleRow, type IbDayLogRepo, type IbDayLogRow, type IbFillPatch,
   type IbFillRepo, type IbFillRow, type IbHoldRepo, type IbHoldRow, type IbLogKind, type IbRefPriceRepo, type IbRefPriceRow, type IbRepos,
-  type IbRunRepo, type IbRunRow, type IbSettledDayRepo, type IbSettledDayRow, type IbSettledHow, type NewIbCorrection, type NewIbCycle, type NewIbDayLog,
+  type IbRunRepo, type IbRunRow, type IbSentRow, type IbSettledDayRepo, type IbSettledDayRow, type IbSettledHow, type NewIbCorrection, type NewIbCycle, type NewIbDayLog,
   type NewIbFill, type NewIbRun,
 } from '../src/domain/ib/repo-types'
 import type { SharedRunRow } from '../src/domain/vr/repo-types'
@@ -14,6 +14,16 @@ import type { Expect, IsNever, ArityMismatches } from './type-assert'
 
 // IB run ids start above every run id the host fakes hand out or tests pick by hand (VR starts at 100_000).
 export const IB_FAKE_RUN_ID_BASE = 200_000
+
+/** What the real repository reads in SQL: the integer `cycleSeq` of a state, null for anything else. */
+function cycleSeqOf(stateJson: string): number | null {
+  try {
+    const seq = (JSON.parse(stateJson) as { cycleSeq?: unknown } | null)?.cycleSeq
+    return typeof seq === 'number' && Number.isInteger(seq) ? seq : null
+  } catch {
+    return null
+  }
+}
 
 // One counter per store, like AUTO_INCREMENT: an id is never handed out again after a delete, and a row a test pushes by hand with a higher id is respected.
 const idSource = () => {
@@ -152,7 +162,8 @@ export function makeIbFakes(opts: { otherRuns?: () => SharedRunRow[] } = {}) {
       return rows[0] ? { ...rows[0] } : null
     },
     async listSent(runId: number, from: string) {
-      return logs.filter((r) => r.runId === runId && r.tradeDate >= from && (r.kind === 'morning' || r.kind === 'resend')).sort((a, b) => a.id - b.id).map((r) => ({ ...r }))
+      return logs.filter((r) => r.runId === runId && r.tradeDate >= from && (r.kind === 'morning' || r.kind === 'resend')).sort((a, b) => a.id - b.id)
+        .map((r): IbSentRow => ({ id: r.id, tradeDate: r.tradeDate, ordersJson: r.ordersJson, cycleSeq: cycleSeqOf(r.stateJson) }))
     },
   } satisfies IbDayLogRepo
 

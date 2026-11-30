@@ -174,7 +174,7 @@ describe('assumption', () => {
     // Nothing is assumed for the cycle that is not the latest, and a sent row from before the latest cycle's start is not read.
     expect(assumption(p, p.cycles[0]!)).toEqual({ days: [], notCountedYet: null })
     expect(sliceOf(p, p.cycles[0]!)).toEqual(bookedSliceOf(p, p.cycles[0]!))
-    const earlier = { tradeDate: '2026-12-04', logId: 99, cycleSeq: 2, orders: [order('buy', 'loc', 'main', 314_000n, 3)] }
+    const earlier = { tradeDate: '2026-12-04', cycleSeq: 2, orders: [order('buy', 'loc', 'main', 314_000n, 3)] }
     expect(assumedOf({ ...p, sent: [earlier, ...p.sent] }).days.map((d) => d.date)).toEqual([A_DAY])
   })
 

@@ -224,7 +224,7 @@ describe('fake ibDayLogRepo', () => {
     const r3 = await log(f, 1, '2026-11-03', 'resend')
     await log(f, 2, '2026-11-03', 'morning')
     const rows = await f.repos.ibDayLogRepo.listSent(1, '2026-11-03')
-    expect(rows.map((r) => [r.id, r.tradeDate, r.kind])).toEqual([[m3, '2026-11-03', 'morning'], [m5, '2026-11-05', 'morning'], [r3, '2026-11-03', 'resend']])
+    expect(rows.map((r) => [r.id, r.tradeDate])).toEqual([[m3, '2026-11-03'], [m5, '2026-11-05'], [r3, '2026-11-03']])
     expect(await f.repos.ibDayLogRepo.listSent(1, '2026-11-06')).toEqual([])
   })
 })

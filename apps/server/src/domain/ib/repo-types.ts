@@ -100,14 +100,19 @@ export interface IbDayLogRow {
   stateJson: string; ordersJson: string; explainJson: string; engineVersion: number; createdAt: string
 }
 export type NewIbDayLog = Omit<IbDayLogRow, 'id' | 'createdAt'>
+/** What the assumption reads of a morning or resend row: the orders as text and the cycle number of its state, null when the state has none. */
+export interface IbSentRow { id: number; tradeDate: ISODate; ordersJson: string; cycleSeq: number | null }
 export interface IbDayLogRepo {
   insert(row: NewIbDayLog): Promise<number>
   get(runId: number, id: number): Promise<IbDayLogRow | null>
   /** Descending id; every row of the run when `before` is null. */
   listBefore(runId: number, before: number | null, limit: number): Promise<IbDayLogRow[]>
   latestForDate(runId: number, tradeDate: ISODate, kinds: readonly IbLogKind[]): Promise<IbDayLogRow | null>
-  /** Rows of kind morning or resend with tradeDate on or after `from`, ascending id. */
-  listSent(runId: number, from: ISODate): Promise<IbDayLogRow[]>
+  /**
+   * Rows of kind morning or resend with tradeDate on or after `from`, ascending id, without the state and the explanation.
+   * `cycleSeq` is the integer `cycleSeq` of the row's state; null when the state is not JSON, has no such integer, or holds another kind of value.
+   */
+  listSent(runId: number, from: ISODate): Promise<IbSentRow[]>
 }
 
 export type IbSettledHow = 'assumed' | 'manual' | 'capture' | 'fill'

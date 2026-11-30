@@ -177,10 +177,16 @@ export function getIbRepos(db: Db): IbRepos {
         .orderBy(desc(s.ibDayLogs.id)).limit(1)
       return rows[0] ?? null
     },
+    // The state of a row lists every open assumed day: only its cycle number leaves the database, and an unreadable state is a null.
     async listSent(runId, from) {
-      return db.select().from(s.ibDayLogs)
+      const seqType = sql`JSON_TYPE(JSON_EXTRACT(${s.ibDayLogs.stateJson}, '$.cycleSeq'))`
+      const rows = await db.select({
+        id: s.ibDayLogs.id, tradeDate: s.ibDayLogs.tradeDate, ordersJson: s.ibDayLogs.ordersJson,
+        cycleSeq: sql<string | number | null>`CASE WHEN JSON_VALID(${s.ibDayLogs.stateJson}) AND ${seqType} = 'INTEGER' THEN CAST(JSON_VALUE(${s.ibDayLogs.stateJson}, '$.cycleSeq') AS SIGNED) END`,
+      }).from(s.ibDayLogs)
         .where(and(eq(s.ibDayLogs.runId, runId), gte(s.ibDayLogs.tradeDate, from), inArray(s.ibDayLogs.kind, ['morning', 'resend'])))
         .orderBy(s.ibDayLogs.id)
+      return rows.map((r) => ({ ...r, cycleSeq: r.cycleSeq === null ? null : Number(r.cycleSeq) }))
     },
   } satisfies IbDayLogRepo
 

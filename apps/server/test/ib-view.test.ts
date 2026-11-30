@@ -136,7 +136,7 @@ describe('books', () => {
     const f = [{ ...fill('buy', 9, 110_000n, '2026-12-07'), fee: 7 }, { ...fill('sell', 9, 120_000n, '2026-12-08'), fee: 5 }]
     const cycles = [cycle({ id: 1 }), cycle({ id: 2, seq: 2, startDate: '2026-12-09', openFillId: f[1]!.id, costPpm: 1000 })]
     const sentBuy = (shares: number): IbParts['sent'] =>
-      [{ tradeDate: '2026-12-09', logId: 1, cycleSeq: 2, orders: [{ side: 'buy', type: 'loc', kind: 'main', price: 110_000n, shares, remarks: [] }] }]
+      [{ tradeDate: '2026-12-09', cycleSeq: 2, orders: [{ side: 'buy', type: 'loc', kind: 'main', price: 110_000n, shares, remarks: [] }] }]
     const closes = [{ date: '2026-12-09', close: 105_000n, high: null }]
     const p = parts({ run: run({ assumeFrom: '2026-12-09' }), fills: f, cycles, sent: sentBuy(9), closes }, '2026-12-10')
     const THU_AM: NyNow = { today: '2026-12-10', time: '10:00' }
@@ -152,7 +152,7 @@ describe('books', () => {
   test('the run\'s books include the assumed fill', () => {
     // 12-07: a buy of 9 at $11.00 or less was sent and the day closed at $10.50; the fee rate is 0.1%.
     const sent: IbParts['sent'] = [
-      { tradeDate: '2026-12-07', logId: 1, cycleSeq: 1, orders: [{ side: 'buy', type: 'loc', kind: 'main', price: 110_000n, shares: 9, remarks: [] }] },
+      { tradeDate: '2026-12-07', cycleSeq: 1, orders: [{ side: 'buy', type: 'loc', kind: 'main', price: 110_000n, shares: 9, remarks: [] }] },
     ]
     const closes = [{ date: '2026-12-04', close: 100_000n, high: null }, { date: '2026-12-07', close: 105_000n, high: null }]
     const p = parts({ run: run({ assumeFrom: '2026-12-07' }), cycles: [cycle({ costPpm: 1000 })], sent, closes }, '2026-12-08')

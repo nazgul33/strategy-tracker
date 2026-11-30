@@ -51,13 +51,13 @@ describe('loadIbParts', () => {
     expect(first).toBeLessThan(later)
     expect((await load()).sent).toEqual([
       {
-        tradeDate: '2026-12-03', logId: resent, cycleSeq: 1,
+        tradeDate: '2026-12-03', cycleSeq: 1,
         orders: [
           { side: 'buy', type: 'loc', kind: 'main', price: 1_000_000n, shares: 2, remarks: [] },
           { side: 'sell', type: 'limit', kind: 'take-profit', price: 1_150_000n, shares: 5, remarks: ['above-range', 'big-number'] },
         ],
       },
-      { tradeDate: '2026-12-04', logId: later, cycleSeq: 1, orders: [{ side: 'sell', type: 'moc', kind: 'quarter', price: null, shares: 4, remarks: [] }] },
+      { tradeDate: '2026-12-04', cycleSeq: 1, orders: [{ side: 'sell', type: 'moc', kind: 'quarter', price: null, shares: 4, remarks: [] }] },
     ])
   })
 
@@ -67,17 +67,17 @@ describe('loadIbParts', () => {
     const morning = await log('2026-12-03', 'morning', [dto({ shares: 1 })])
     expect(morning).toBeGreaterThan(resent)
     expect((await load()).sent).toEqual([
-      { tradeDate: '2026-12-03', logId: morning, cycleSeq: 1, orders: [{ side: 'buy', type: 'loc', kind: 'main', price: 1_000_000n, shares: 1, remarks: [] }] },
+      { tradeDate: '2026-12-03', cycleSeq: 1, orders: [{ side: 'buy', type: 'loc', kind: 'main', price: 1_000_000n, shares: 1, remarks: [] }] },
     ])
   })
 
   test('a row of an earlier cycle is left out, and a row on the day the latest cycle starts is kept', async () => {
     const { f, runId, log, load } = await setup()
     await log('2026-12-03', 'morning', [dto()])
-    const onStart = await log('2026-12-07', 'morning', [], { cycleSeq: 2 })
+    await log('2026-12-07', 'morning', [], { cycleSeq: 2 })
     const first = (await f.repos.ibCycleRepo.latest(runId))!
     await f.repos.ibCycleRepo.open({ ...first, seq: 2, startDate: '2026-12-07' })
-    expect((await load()).sent).toEqual([{ tradeDate: '2026-12-07', logId: onStart, cycleSeq: 2, orders: [] }])
+    expect((await load()).sent).toEqual([{ tradeDate: '2026-12-07', cycleSeq: 2, orders: [] }])
   })
 
   test('a run with no cycle has nothing sent', async () => {
@@ -115,15 +115,15 @@ describe('loadIbParts', () => {
     ]
     test.each(unreadable)('%s', async (_what, orders) => {
       const { log, load } = await setup()
-      const logId = await log('2026-12-03', 'morning', orders)
-      expect((await load()).sent).toEqual([{ tradeDate: '2026-12-03', logId, cycleSeq: 1, orders: null }])
+      await log('2026-12-03', 'morning', orders)
+      expect((await load()).sent).toEqual([{ tradeDate: '2026-12-03', cycleSeq: 1, orders: null }])
     })
 
     test('an unreadable newest row is not replaced by the readable row before it', async () => {
       const { log, load } = await setup()
       await log('2026-12-03', 'morning', [dto()])
-      const logId = await log('2026-12-03', 'resend', 'not json')
-      expect((await load()).sent).toEqual([{ tradeDate: '2026-12-03', logId, cycleSeq: 1, orders: null }])
+      await log('2026-12-03', 'resend', 'not json')
+      expect((await load()).sent).toEqual([{ tradeDate: '2026-12-03', cycleSeq: 1, orders: null }])
     })
   })
 
@@ -168,10 +168,10 @@ describe('loadIbParts', () => {
     await fill('buy', 110_000n, '2026-12-02')
     await fill('sell', 120_000n, '2026-12-03')
     await log('2026-12-03', 'morning', [dto()])
-    const onStart = await log('2026-12-04', 'morning', [dto()], { cycleSeq: 2 })
+    await log('2026-12-04', 'morning', [dto()], { cycleSeq: 2 })
     const { parts } = await ensureCycle(run, f.repos, '2026-12-08')
     expect(parts.cycles.map((c) => [c.seq, c.startDate])).toEqual([[1, START], [2, '2026-12-04']])
     expect(parts.assumeBefore).toBe('2026-12-08')
-    expect(parts.sent.map((s) => [s.tradeDate, s.logId, s.cycleSeq])).toEqual([['2026-12-04', onStart, 2]])
+    expect(parts.sent.map((s) => [s.tradeDate, s.cycleSeq])).toEqual([['2026-12-04', 2]])
   })
 })

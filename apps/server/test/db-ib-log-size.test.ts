@@ -39,7 +39,7 @@ describeIf('db integration: a long IB daily log row', () => {
     expect([row.stateJson.length, row.explainJson.length]).toEqual([100_000, 70_000])
     expect(row.stateJson === stateJson).toBe(true)
     expect(row.explainJson === explainJson).toBe(true)
-    const [listed] = await repos.ibDayLogRepo.listSent(runId, '2026-11-03')
+    const [listed] = await repos.ibDayLogRepo.listBefore(runId, null, 1)
     expect(listed!.stateJson === stateJson && listed!.explainJson === explainJson).toBe(true)
   })
 })
