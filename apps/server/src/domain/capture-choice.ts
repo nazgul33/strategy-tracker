@@ -1,6 +1,6 @@
 import type { ISODate } from '@st/core'
 
-export type ChoiceAnswer = 'mr' | 'vr' | 'cancel' | 'pinned'
+export type ChoiceAnswer = 'mr' | 'vr' | 'ib' | 'cancel' | 'pinned'
 export const CHOICE_TTL_MS = 24 * 60 * 60 * 1000
 export interface CaptureChoiceRow {
   id: number; chatId: string

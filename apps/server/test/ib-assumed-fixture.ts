@@ -3,7 +3,7 @@ import { assumption } from '../src/domain/ib/assumed'
 import type { IbAssumedDayView } from '../src/domain/ib/assumed-views'
 import { loadIbParts, type IbParts } from '../src/domain/ib/load'
 import { orderDto } from '../src/domain/ib/order-wire'
-import type { IbCycleRow, IbSettledHow } from '../src/domain/ib/repo-types'
+import type { IbCycleRow, IbSettledHow, NewIbPending } from '../src/domain/ib/repo-types'
 import type { IbAssumedSplitView } from '../src/domain/ib/split-views'
 import { makeFakes } from './http-fakes'
 
@@ -45,7 +45,14 @@ export function assumedKit(f: Fakes, runId: number, ticker = A_TICKER) {
     f.repos.ibFillRepo.insert({ runId, side, shares, price, fee, filledOn, source: 'manual', orderKind, orderPrice: null })
   const mark = (day: string, how: IbSettledHow = 'manual') => f.repos.ibSettledDayRepo.mark(runId, day, how)
   const partsAt = async (orderDay: string): Promise<IbParts> => loadIbParts((await f.repos.ibRunRepo.get(runId))!, f.repos, orderDay)
-  return { sent, close, fill, mark, partsAt }
+  /** A waiting screenshot row (a 12-share buy on `A_DAY` of capture 7 unless `over` says otherwise), with the screenshot of its capture stored unless `image` is false: the row id. */
+  const pending = async (over: Partial<NewIbPending> = {}, image = true): Promise<number> => {
+    const row: NewIbPending = { runId, captureId: 7, side: 'buy', shares: 12, price: 310_200n, fee: null, filledOn: A_DAY, dateRead: true, dupPrice: null, orderPrice: null, ...over }
+    const [id] = await f.repos.ibPendingRepo.insertMany([row])
+    if (image) await f.repos.captureImageRepo.insertIgnore({ captureId: row.captureId, mime: 'image/png', bytes: Buffer.from('x'), byteLen: 1 })
+    return id!
+  }
+  return { sent, close, fill, mark, partsAt, pending }
 }
 
 /** A TQQQ run from 2026-12-01 with cycle 1, a $10,000 pool and a fee rate of 0.07%, created in `f`: its id. */

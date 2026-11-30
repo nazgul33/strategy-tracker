@@ -31,7 +31,7 @@ const stored = (price: bigint, source: IbRefPriceRow['source'] = 'premarket', da
 function detail(p: IbParts, now: NyNow, storedRef: IbRefPriceRow | null) {
   const latest = p.cycles.at(-1)!
   const morning = ibReplay({ ...sliceOf(p, latest), target: orderDay(now) })
-  return buildIbDetail({ parts: p, cycle: latest, morning, storedRef, now })
+  return buildIbDetail({ parts: p, cycle: latest, morning, storedRef, now, waitingCount: 0 })
 }
 
 describe('plan', () => {
@@ -89,8 +89,8 @@ describe('plan', () => {
     expect(planView({ ...input, waiting: false }).blocked).toBe('no-funds')
     expect(planView(input).blocked).toBe('no-funds')
     const now: NyNow = { today: '2026-12-10', time: '10:00' }
-    expect(buildIbDetail({ parts: p, cycle: latest, morning, storedRef: null, now, waiting: true }).plan.blocked).toBe('unsettled')
-    expect(buildIbDetail({ parts: p, cycle: latest, morning, storedRef: null, now }).plan.blocked).toBe('no-funds')
+    expect(buildIbDetail({ parts: p, cycle: latest, morning, storedRef: null, now, waiting: true, waitingCount: 0 }).plan.blocked).toBe('unsettled')
+    expect(buildIbDetail({ parts: p, cycle: latest, morning, storedRef: null, now, waitingCount: 0 }).plan.blocked).toBe('no-funds')
   })
   test('waiting changes nothing on a morning that is not an ended cycle, and a paused run stays paused', () => {
     const p = parts()
@@ -163,7 +163,7 @@ describe('books', () => {
     expect(d.plan).toMatchObject({ shares: 9, avg: 105_000n, cashCents: 190_541, kind: 'first-half', t: '0.945' })
     expect(d.cycle.feesCents).toBe(9)
     const morning = ibReplay({ ...sliceOf(p, p.cycles[0]!), target: '2026-12-08' })
-    expect(buildIbSummary({ parts: p, cycle: p.cycles[0]!, morning })).toMatchObject({ kind: 'first-half', shares: 9, cashCents: 190_541, valueCents: 199_991 })
+    expect(buildIbSummary({ parts: p, cycle: p.cycles[0]!, morning, waitingCount: 0 })).toMatchObject({ kind: 'first-half', shares: 9, cashCents: 190_541, valueCents: 199_991 })
     // The same day read on its own morning, or by a run that assumes nothing, counts no fill.
     expect(detail({ ...p, assumeBefore: '2026-12-07' }, MON_AM, null).books).toMatchObject({ shares: 0, cashCents: 200_000 })
     expect(detail({ ...p, run: run() }, TUE_AM, null).books).toMatchObject({ shares: 0, cashCents: 200_000 })
@@ -201,7 +201,7 @@ describe('books over a recorded split', () => {
     const d = detail(p, { today: '2026-12-08', time: '10:00' }, null)
     expect(d.books).toMatchObject({ shares: 10, avg: 100_000n, evalCents: 10_400, valueCents: 200_400 })
     expect(d.plan).toMatchObject({ shares: 10, lastClose: 104_000n, assumedSplits: [] })
-    const s = buildIbSummary({ parts: p, cycle: p.cycles[0]!, morning: ibReplay({ ...sliceOf(p, p.cycles[0]!), target: '2026-12-08' }) })
+    const s = buildIbSummary({ parts: p, cycle: p.cycles[0]!, morning: ibReplay({ ...sliceOf(p, p.cycles[0]!), target: '2026-12-08' }), waitingCount: 0 })
     expect(s).toMatchObject({ shares: 10, valueCents: 200_400 })
   })
 })
@@ -270,7 +270,7 @@ describe('summary', () => {
     const p = parts({ fills: [fill('buy', 9, 110_000n, '2026-12-07')] }, '2026-12-08')
     const latest = p.cycles[0]!
     const morning = ibReplay({ ...sliceOf(p, latest), target: '2026-12-08' })
-    const s = buildIbSummary({ parts: p, cycle: latest, morning })
+    const s = buildIbSummary({ parts: p, cycle: latest, morning, waitingCount: 0 })
     expect(s).toMatchObject({ id: 1, cycleSeq: 1, kind: 'first-half', reverseDay: 0, t: '0.990', shares: 9, cashCents: 190_100, surplusCents: 0, valueCents: 9_000 + 190_100 })
   })
 })

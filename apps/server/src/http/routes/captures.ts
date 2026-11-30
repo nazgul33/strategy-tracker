@@ -20,7 +20,7 @@ type ParsedUpload =
   | { file: File; pinnedRunId: null; strategy: CaptureStrategy }
 
 function isStrategy(v: unknown): v is CaptureStrategy {
-  return v === 'mr' || v === 'vr'
+  return v === 'mr' || v === 'vr' || v === 'ib'
 }
 
 async function parseUpload(req: { formData(): Promise<FormData> }): Promise<ParsedUpload | null> {

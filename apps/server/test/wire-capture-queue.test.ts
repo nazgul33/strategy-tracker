@@ -27,6 +27,21 @@ describe('asking', () => {
     expect(a.vr.pending).toHaveLength(0);
   });
 
+  test('the question carries four buttons in two rows, labelled in English and in Korean', async () => {
+    for (const lang of ['en', 'ko'] as const) {
+      const a = await asker({ lang });
+      await a.photo();
+      const rows = (a.sent[0]!.extra!.reply_markup as { inline_keyboard: { text: string; callback_data: string }[][] }).inline_keyboard;
+      expect(rows.map((r) => r.map((b) => [b.text, b.callback_data]))).toEqual([
+        [[t('capture-choice-mr', lang), 'cs:1:m'], [t('capture-choice-vr', lang), 'cs:1:v'], [t('capture-choice-ib', lang), 'cs:1:i']],
+        [[t('capture-choice-cancel', lang), 'cs:1:x']],
+      ]);
+    }
+    const en = await asker();
+    await en.photo();
+    expect((en.sent[0]!.extra!.reply_markup as { inline_keyboard: { text: string }[][] }).inline_keyboard.flat().map((b) => b.text)).toEqual(Object.values(LABELS_EN));
+  });
+
   test('without a message id the question has no reply_parameters', async () => {
     const a = await asker();
     await a.photo();
@@ -39,7 +54,9 @@ describe('asking', () => {
     await a.photo(42);
     expect(a.sent[0]!.text).toBe(t('capture-choice-question', 'ko'));
     expect(a.sent[0]!.extra).toEqual({
-      reply_markup: buildChoiceKeyboard('1', { mr: t('capture-choice-mr', 'ko'), vr: t('capture-choice-vr', 'ko'), cancel: t('capture-choice-cancel', 'ko') }),
+      reply_markup: buildChoiceKeyboard('1', {
+        mr: t('capture-choice-mr', 'ko'), vr: t('capture-choice-vr', 'ko'), ib: t('capture-choice-ib', 'ko'), cancel: t('capture-choice-cancel', 'ko'),
+      }),
       reply_parameters: { message_id: 42, allow_sending_without_reply: true },
     });
     expect(t('capture-choice-question', 'ko')).not.toBe(QUESTION_EN);

@@ -41,6 +41,7 @@ const routes = () => [
   put,
   { url: '/notifications', json: [] },
   { url: '/cycles', json: [] },
+  { url: '/pending', json: [] },
   { url: '/fills', json: [] },
   { url: '/corrections', json: [] },
   { url: '/log', json: { entries: [], nextBefore: null } },
@@ -94,6 +95,44 @@ describe('IbRunPage Pending tab', () => {
     detail = ibAssumedDetail();
     await render();
     expect(tabLabels()).toEqual(['Fills', 'Pending 2', 'Corrections', 'Cycles', 'Daily log', 'Alerts']);
+  });
+
+  it('counts the open days and the waiting screenshot fills together on the Pending tab', async () => {
+    detail = ibAssumedDetail(undefined, { waitingCount: 3 });
+    await render();
+    expect(tabLabels()[1]).toBe('Pending 5');
+    detail = { ...IB_DETAIL, waitingCount: 3 };
+    await h.clickId('ibTab-fills');
+    expect(tabLabels()[1]).toBe('Pending 3');
+  });
+
+  it('shows the waiting banner while screenshot fills wait, worded for one and for many, and not at 0', async () => {
+    detail = { ...IB_DETAIL, waitingCount: 3 };
+    await render();
+    expect(byId('ibWaitingBanner')!.querySelector('p')!.textContent).toBe('3 screenshot fills are waiting to be confirmed.');
+    expect(byId('ibAssumedBanner')).toBeNull();
+
+    detail = { ...IB_DETAIL, waitingCount: 1 };
+    await h.clickId('ibTab-fills');
+    expect(byId('ibWaitingBanner')!.querySelector('p')!.textContent).toBe('1 screenshot fill is waiting to be confirmed.');
+
+    detail = IB_DETAIL;
+    await h.clickId('ibTab-fills');
+    expect(byId('ibWaitingBanner')).toBeNull();
+  });
+
+  it('puts the waiting banner under the assumed-days banner, each with its own count, and its button opens the Pending tab', async () => {
+    detail = ibAssumedDetail(undefined, { waitingCount: 4 });
+    await render();
+    const assumed = byId('ibAssumedBanner')!;
+    expect(assumed.querySelector('p')!.textContent).toBe('2 days are waiting to be settled.');
+    expect(assumed.nextElementSibling).toBe(byId('ibWaitingBanner'));
+    expect(byId('ibWaitingBanner')!.querySelector('p')!.textContent).toBe('4 screenshot fills are waiting to be confirmed.');
+    expect(byId('ibPendingPanel')).toBeNull();
+
+    await h.click('Open Pending', byId('ibWaitingBanner')!);
+    expect(byId('ibPendingPanel')).not.toBeNull();
+    expect(byId('ibTab-pending')!.className).toContain('bg-primary');
   });
 
   it('opens on Fills by default and on the Pending tab when the address asks for it', async () => {

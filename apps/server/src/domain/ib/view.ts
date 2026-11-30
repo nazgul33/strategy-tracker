@@ -56,6 +56,8 @@ export interface IbRunDetail {
   cycle: IbCycleView; books: IbBooksView; plan: IbPlanView; splitHold: IbSplitHoldView | null
   /** The open assumed days of the latest cycle, flagged ones included. */
   pendingCount: number
+  /** The run's waiting screenshot rows. */
+  waitingCount: number
   /** How the orders sent for the plan's day stand to the plan's orders (`sentAgainst`): none sent, the same, or not the same any more. */
   sent: 'none' | 'same' | 'differs'
   /** `warnDays`': the days a typed fill would settle. */
@@ -64,6 +66,8 @@ export interface IbRunDetail {
 export interface IbRunSummary extends IbRunView {
   cycleSeq: number; kind: IbDayKind; reverseDay: number; t: string; shares: number; cashCents: number; surplusCents: number; valueCents: number | null
   pendingCount: number
+  /** The run's waiting screenshot rows. */
+  waitingCount: number
 }
 
 export function runView(r: IbRunRow): IbRunView {
@@ -186,7 +190,7 @@ export function sentAgainst(parts: IbParts, plan: Pick<IbPlanView, 'date' | 'ord
 }
 
 export function buildIbDetail(i: {
-  parts: IbParts; cycle: IbCycleRow; morning: IbMorning; storedRef: IbRefPriceRow | null; now: NyNow; waiting?: boolean
+  parts: IbParts; cycle: IbCycleRow; morning: IbMorning; storedRef: IbRefPriceRow | null; now: NyNow; waiting?: boolean; waitingCount: number
 }): IbRunDetail {
   const { parts, cycle } = i
   const last = newestClose(parts)
@@ -199,15 +203,16 @@ export function buildIbDetail(i: {
   return {
     run: runView(parts.run), today: i.now.today, fillDate: fillDay(i.now), lastClose: last, cycle: cycleViewOf(parts, cycle),
     books: booksView(parts, cycle, i.morning.date, a), plan, splitHold: splitHoldView(parts),
-    pendingCount: openDays(a), sent: sentAgainst(parts, plan), warnDays: warnDays(parts, cycle, a, i.now.today),
+    pendingCount: openDays(a), waitingCount: i.waitingCount, sent: sentAgainst(parts, plan), warnDays: warnDays(parts, cycle, a, i.now.today),
   }
 }
 
-export function buildIbSummary(i: { parts: IbParts; cycle: IbCycleRow; morning: IbMorning }): IbRunSummary {
+export function buildIbSummary(i: { parts: IbParts; cycle: IbCycleRow; morning: IbMorning; waitingCount: number }): IbRunSummary {
   const a = assumption(i.parts, i.cycle)
   const books = booksView(i.parts, i.cycle, i.morning.date, a)
   return {
     ...runView(i.parts.run), cycleSeq: i.cycle.seq, kind: i.morning.kind, reverseDay: i.morning.reverseDay, t: formatT(i.morning.t),
     shares: books.shares, cashCents: books.cashCents, surplusCents: books.surplusCents, valueCents: books.valueCents, pendingCount: openDays(a),
+    waitingCount: i.waitingCount,
   }
 }

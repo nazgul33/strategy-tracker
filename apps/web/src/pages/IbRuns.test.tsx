@@ -140,6 +140,31 @@ describe('IbRunsPage', () => {
     expect(cells(closed!)[1]).toBe('Closed2 days to settle');
   });
 
+  it('badges a run with waiting screenshot fills too, one badge for each count above 0, each linked to the Pending tab', async () => {
+    list.body = [
+      { ...IB_SUMMARY, waitingCount: 2 },
+      { ...IB_SUMMARY_REVERSE, pendingCount: 1, waitingCount: 1 },
+      { ...IB_SUMMARY_REVERSE, id: 8 },
+    ];
+    await render();
+    const [only, both, none] = [...container.querySelectorAll('tbody tr')];
+    expect(cells(only!)[1]).toBe('Active2 screenshot fills waiting');
+    expect(only!.querySelector('a[href="#/ib/5?tab=pending"]')!.textContent).toBe('2 screenshot fills waiting');
+    expect(cells(both!)[1]).toBe('Active1 day to settle1 screenshot fill waiting');
+    expect(both!.querySelectorAll('a[href="#/ib/6?tab=pending"]')).toHaveLength(2);
+    expect(cells(none!)[1]).toBe('Active');
+    expect(none!.querySelector('a[href*="tab=pending"]')).toBeNull();
+  });
+
+  it('badges a closed run that has only waiting screenshot fills and no assumed day', async () => {
+    list.body = [{ ...IB_SUMMARY_REVERSE, status: 'closed', pendingCount: 0, waitingCount: 2 }];
+    await render();
+    const [closed] = [...container.querySelectorAll('tbody tr')];
+    expect(cells(closed!)[1]).toBe('Closed2 screenshot fills waiting');
+    expect(closed!.querySelector('a[href="#/ib/6?tab=pending"]')!.textContent).toBe('2 screenshot fills waiting');
+    expect(closed!.querySelector('[data-testid="ibRunPending-6"]')).toBeNull();
+  });
+
   it('shows the empty note', async () => {
     list.body = [];
     await render();

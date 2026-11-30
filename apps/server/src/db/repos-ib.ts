@@ -4,9 +4,11 @@ import * as s from './schema'
 import { SENT_KINDS } from '../domain/ib/sent-orders'
 import type { Db } from './db-type'
 import { normTicker } from './repos-bars'
+import { getIbPendingRepo } from './repos-ib-pending'
 import {
   IbNameTakenError,
-  type IbCorrectionRepo, type IbCycleRepo, type IbDayLogRepo, type IbFillRepo, type IbHoldRepo, type IbRefPriceRepo, type IbRefPriceRow,
+  type IbCorrectionRepo, type IbCycleRepo, type IbDayLogRepo, type IbFillRepo, type IbHoldRepo,
+  type IbRefPriceRepo, type IbRefPriceRow,
   type IbRepos, type IbRunRepo, type IbRunRow, type IbSettledDayRepo, type IbSettledHow,
 } from '../domain/ib/repo-types'
 
@@ -217,5 +219,7 @@ export function getIbRepos(db: Db): IbRepos {
     },
   } satisfies IbSettledDayRepo
 
-  return { ibRunRepo, ibCycleRepo, ibFillRepo, ibCorrectionRepo, ibHoldRepo, ibRefPriceRepo, ibDayLogRepo, ibSettledDayRepo }
+  const ibPendingRepo = getIbPendingRepo(db)
+
+  return { ibRunRepo, ibCycleRepo, ibFillRepo, ibCorrectionRepo, ibHoldRepo, ibRefPriceRepo, ibDayLogRepo, ibSettledDayRepo, ibPendingRepo }
 }

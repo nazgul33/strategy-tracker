@@ -164,7 +164,7 @@ describe('bot strategy question buttons', () => {
     await h.press('cs:5:v')
     expect(chosen).toEqual([['111', 'cs:5:v']])
     expect(confirmed).toEqual([])
-    expect(h.order).toEqual(['answerCallbackQuery', 'onChoice'])
+    expect(h.order).toEqual(['answerCallbackQuery', 'editMessageReplyMarkup', 'onChoice'])
   })
 
   test('yes: and no: presses still reach onConfirm with the same arguments and never onChoice', async () => {
@@ -195,7 +195,7 @@ describe('bot strategy question buttons', () => {
       throw new Error('boom')
     })
     await expect(h.press('cs:5:v')).rejects.toThrow()
-    expect(h.calls.map((c) => c.method)).toEqual(['answerCallbackQuery'])
+    expect(h.calls.map((c) => c.method)).toEqual(['answerCallbackQuery', 'editMessageReplyMarkup'])
   })
 
   test('a failed answerCallbackQuery is logged and onChoice still runs', async () => {
@@ -219,13 +219,16 @@ describe('bot strategy question buttons', () => {
     expect(h.calls).toEqual([])
   })
 
-  test('buildChoiceKeyboard makes one row: Mean reversion, VR, Cancel', () => {
-    expect(buildChoiceKeyboard('42', { mr: 'A', vr: 'B', cancel: 'C' })).toEqual({
-      inline_keyboard: [[
-        { text: 'A', callback_data: 'cs:42:m' },
-        { text: 'B', callback_data: 'cs:42:v' },
-        { text: 'C', callback_data: 'cs:42:x' },
-      ]],
+  test('buildChoiceKeyboard makes two rows: Mean reversion, VR, IB; then Cancel', () => {
+    expect(buildChoiceKeyboard('42', { mr: 'A', vr: 'B', ib: 'C', cancel: 'D' })).toEqual({
+      inline_keyboard: [
+        [
+          { text: 'A', callback_data: 'cs:42:m' },
+          { text: 'B', callback_data: 'cs:42:v' },
+          { text: 'C', callback_data: 'cs:42:i' },
+        ],
+        [{ text: 'D', callback_data: 'cs:42:x' }],
+      ],
     })
   })
 
@@ -268,7 +271,7 @@ describe('bot strategy question buttons', () => {
 
   test('every callback_data stays within 64 bytes for a ten-digit id', () => {
     for (const id of ['2147483647', '9999999999']) {
-      for (const b of buildChoiceKeyboard(id, { mr: 'A', vr: 'B', cancel: 'C' }).inline_keyboard[0]!) {
+      for (const b of buildChoiceKeyboard(id, { mr: 'A', vr: 'B', ib: 'C', cancel: 'D' }).inline_keyboard.flat()) {
         expect(Buffer.byteLength(b.callback_data, 'utf8')).toBeLessThanOrEqual(64)
       }
     }

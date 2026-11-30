@@ -1,0 +1,40 @@
+// What Confirm all as expected did: how many rows were booked, each refused row with its reason, the three kinds of row it left
+// and whether the orders were sent again.
+import { ApiError, type ApiErrorCode } from '../../api';
+import type { IbConfirmAllResult, IbPendingDto } from '../../api.ib.pending.types';
+import { errorText } from '../../errortext';
+import { useT } from '../../i18n';
+import { pendingFillText } from './ibPendingRowText';
+
+/** `rows` is the list as it was before Confirm all: the server names a refused row by id only. */
+export function IbConfirmAllSummary({ result, rows }: { result: IbConfirmAllResult; rows: IbPendingDto[] }) {
+  const t = useT();
+
+  const codeText = (code: string): string =>
+    errorText(new ApiError(code === 'ib-not-pending' ? 409 : 422, code as ApiErrorCode), t, 'ibErr');
+
+  const fillText = (id: number): string => {
+    const row = rows.find((r) => r.id === id);
+    return row ? pendingFillText(t, row) : `#${id}`;
+  };
+
+  return (
+    <div role="status" data-testid="ibConfirmAllSummary" className="mb-3 rounded-md bg-muted px-2 py-1.5 text-sm">
+      <p data-testid="ibConfirmAllBooked">{t('ib.confirmAll.booked', { n: result.confirmed })}</p>
+      {result.refused.length > 0 && (
+        <>
+          <p>{t('ib.confirmAll.refusedHead')}</p>
+          <ul data-testid="ibConfirmAllRefused">
+            {result.refused.map((r) => (
+              <li key={r.id}>{t('ib.confirmAll.refusedRow', { fill: fillText(r.id), reason: codeText(r.error) })}</li>
+            ))}
+          </ul>
+        </>
+      )}
+      {result.skippedDuplicates > 0 && <p>{t('ib.confirmAll.leftDuplicates', { n: result.skippedDuplicates })}</p>}
+      {result.skippedUndated > 0 && <p>{t('ib.confirmAll.leftUndated', { n: result.skippedUndated })}</p>}
+      {result.skippedLabel > 0 && <p>{t('ib.confirmAll.leftLabel', { n: result.skippedLabel })}</p>}
+      {result.resent && <p>{t('ib.assumed.resultResent')}</p>}
+    </div>
+  );
+}

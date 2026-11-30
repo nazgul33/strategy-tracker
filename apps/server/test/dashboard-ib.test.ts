@@ -131,6 +131,34 @@ describe('loadDashboard: infinite buying', () => {
     expect((await load()).groups[2].runs[0]).toMatchObject({ id, waiting: 0 })
   })
 
+  test('the IB waiting figure is the open assumed days plus the waiting screenshot rows', async () => {
+    const f = makeFakes()
+    const id = await f.repos.ibRunRepo.create(ibInput('I'))
+    const other = await f.repos.ibRunRepo.create(ibInput('O', 'SOXL'))
+    f.ib.runs.find((r) => r.id === id)!.assumeFrom = '2026-11-02'
+    await f.repos.ibFillRepo.insert(buy(id, 4, 100_000n))
+    await f.repos.ibDayLogRepo.insert({
+      runId: id, tradeDate: '2026-11-25', kind: 'morning', engineVersion: 3, explainJson: '[]', stateJson: '{"cycleSeq":1}',
+      ordersJson: JSON.stringify([{ side: 'buy', type: 'loc', kind: 'main', price: '110000', shares: 9, remarks: [] }]),
+    })
+    await f.repos.priceHistoryRepo.upsertMany([{ ticker: 'TQQQ', tradeDate: '2026-11-25', close: 105_000n }])
+    const row = (runId: number) => ({ runId, captureId: 7, side: 'buy' as const, shares: 1, price: 100_000n, fee: null, filledOn: '2026-11-24', dateRead: true, dupPrice: null, orderPrice: null })
+    const load = async () => (await loadDashboard({ repos: f.repos, today: TODAY, expectedClose: EXPECTED, ibAssumeBefore: ORDER_DAY })).groups[2].runs.map((r) => [r.id, r.waiting])
+    // One open assumed day.
+    expect(await load()).toEqual([[id, 1], [other, 0]])
+    const [a, b] = await f.repos.ibPendingRepo.insertMany([row(id), row(id), row(other)])
+    expect(await load()).toEqual([[id, 3], [other, 1]])
+    // A decided row stops counting.
+    await f.repos.ibPendingRepo.reject(id, a!)
+    expect(await load()).toEqual([[id, 2], [other, 1]])
+    // A paused run counts them too.
+    await f.repos.ibRunRepo.updateStatus(id, 'paused', null)
+    expect(await load()).toEqual([[id, 2], [other, 1]])
+    await f.repos.ibSettledDayRepo.mark(id, '2026-11-25', 'manual')
+    await f.repos.ibPendingRepo.reject(id, b!)
+    expect(await load()).toEqual([[id, 0], [other, 1]])
+  })
+
   test('paused runs are loaded and closed runs are not; reading writes nothing', async () => {
     const f = makeFakes()
     const paused = await f.repos.ibRunRepo.create(ibInput('P'))

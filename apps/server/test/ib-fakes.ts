@@ -10,6 +10,7 @@ import {
 } from '../src/domain/ib/repo-types'
 import type { SharedRunRow } from '../src/domain/vr/repo-types'
 import { FAKE_CREATED_AT } from './booking-fakes'
+import { makeIbPendingFake } from './ib-pending-fakes'
 import type { Expect, IsNever, ArityMismatches } from './type-assert'
 
 // IB run ids start above every run id the host fakes hand out or tests pick by hand (VR starts at 100_000).
@@ -184,8 +185,10 @@ export function makeIbFakes(opts: { otherRuns?: () => SharedRunRow[] } = {}) {
     },
   } satisfies IbSettledDayRepo
 
-  const repos = { ibRunRepo, ibCycleRepo, ibFillRepo, ibCorrectionRepo, ibHoldRepo, ibRefPriceRepo, ibDayLogRepo, ibSettledDayRepo }
-  return { repos, runs, cycles, fills, corrections, holds, refs, logs, settled }
+  const { ibPendingRepo, pending } = makeIbPendingFake(ibFillRepo) // through the object: a test that replaces ibFillRepo.insert is seen by confirm
+
+  const repos = { ibRunRepo, ibCycleRepo, ibFillRepo, ibCorrectionRepo, ibHoldRepo, ibRefPriceRepo, ibDayLogRepo, ibSettledDayRepo, ibPendingRepo }
+  return { repos, runs, cycles, fills, corrections, holds, refs, logs, settled, pending }
 }
 
 type _ib = Expect<IsNever<ArityMismatches<ReturnType<typeof makeIbFakes>['repos'], IbRepos>>>

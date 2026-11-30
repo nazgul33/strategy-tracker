@@ -126,6 +126,15 @@ export async function _ibPins(r: HttpRepoSurface) {
   const _af: number = (await r.ibRunRepo.get(1))!.assumeFrom
 }
 
+export async function _ibPendingPins(r: HttpRepoSurface) {
+  // @ts-expect-error a waiting IB fill price is bigint myriadths
+  await r.ibPendingRepo.update(1, 2, { side: 'buy', shares: 1, price: 1, fee: null, filledOn: '2026-01-01' })
+  // @ts-expect-error 'held' is not a waiting fill status
+  await r.ibPendingRepo.listForRun(1, 'held')
+  // @ts-expect-error confirm takes the fill to store
+  await r.ibPendingRepo.confirm(1, 2)
+}
+
 export async function _capturePins(r: HttpRepoSurface) {
   // @ts-expect-error a pending fill price is bigint myriadths
   await r.vrPendingRepo.update(1, 2, { side: 'buy', shares: 1, price: 1, fee: null, filledOn: '2026-01-01' })
@@ -171,6 +180,8 @@ export const _hasSplits = (r: ReturnType<typeof getRepos>): Pick<HttpRepoSurface
 export const _readsSplits = (r: ReturnType<typeof getRepos>): Pick<CaptureRepos, 'priceSplitRepo'> & Pick<DashboardRepos, 'priceSplitRepo'> & Pick<IbLoadRepos, 'priceSplitRepo'> => r
 export const _loadsIbParts = (r: ReturnType<typeof getRepos>): IbLoadRepos & DashboardRepos & Pick<CaptureRepos, 'priceHistoryRepo'> => r
 export const _hasNew = (r: ReturnType<typeof getRepos>): Pick<HttpRepoSurface, 'vrPendingRepo' | 'captureChoiceRepo'> => r
+export const _realHasIbPending = (r: ReturnType<typeof getRepos>): Pick<IbRepos, 'ibPendingRepo'> => r
+export const _fakeHasIbPending = (r: ReturnType<typeof makeIbFakes>['repos']): Pick<IbRepos, 'ibPendingRepo'> => r
 export const _fakeHasNew = (r: ReturnType<typeof makeVrFakes>['repos']): Pick<VrRepos, 'vrPendingRepo'> => r
 export type _realChoice = Expect<IsNever<ArityMismatches<ReturnType<typeof getCaptureChoiceRepos>, { captureChoiceRepo: CaptureChoiceRepo }>>>
 export type _choiceFake = Expect<IsNever<ArityMismatches<{ captureChoiceRepo: ReturnType<typeof makeChoiceFakes>['captureChoiceRepo'] }, { captureChoiceRepo: CaptureChoiceRepo }>>>

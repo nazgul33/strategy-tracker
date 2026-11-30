@@ -17,7 +17,7 @@ export function makePhoto(
       const id = /^cs:(\d+):m$/.exec(markup?.inline_keyboard[0]?.[0]?.callback_data ?? '')?.[1]
       if (!id) throw new Error('E2E FAILED: the photo was not asked about')
       captureMsgs.pop()
-      await capture.onChoice('chat-1', `cs:${id}:${strategy === 'mr' ? 'm' : 'v'}`)
+      await capture.onChoice('chat-1', `cs:${id}:${{ mr: 'm', vr: 'v', ib: 'i' }[strategy]}`)
     } finally {
       setFills()
     }

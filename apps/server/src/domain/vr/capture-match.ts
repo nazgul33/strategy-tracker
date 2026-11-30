@@ -37,7 +37,13 @@ interface Incoming { fill: RawFill; side: 'buy' | 'sell'; shares: number; price:
 
 const KIND_ORDER = { booked: 0, waiting: 1, rejected: 2 } as const
 
-export function matchVrFills(existing: readonly VrExisting[], incoming: readonly RawFill[], today: ISODate): VrMatch {
+export interface MatchRules {
+  /** An incoming fill and an entry with the same side, day, shares and price whose order prices are both known and differ: marked as a possible duplicate (VR) or kept unmarked (IB). */
+  markOtherOrderSameFill: boolean
+}
+const VR_RULES: MatchRules = { markOtherOrderSameFill: true }
+
+export function matchVrFills(existing: readonly VrExisting[], incoming: readonly RawFill[], today: ISODate, rules: MatchRules = VR_RULES): VrMatch {
   const entries: Entry[] = existing.map((e) => ({ ...e, orderPrice: knownOrderPrice(e.orderPrice), used: false }))
     .sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind])
   const all: Incoming[] = incoming.map((fill) => ({
@@ -65,7 +71,7 @@ export function matchVrFills(existing: readonly VrExisting[], incoming: readonly
   const kindOk = (e: Entry, bothKnown: boolean) => e.kind !== 'rejected' || bothKnown
   const markA = (x: Incoming, e: Entry) => kindOk(e, true) && sameDay(x, e) && x.op !== null && e.orderPrice === x.op
   const markB = (x: Incoming, e: Entry) =>
-    kindOk(e, true) && !e.used && sameFill(x, e) && x.op !== null && e.orderPrice !== null && e.orderPrice !== x.op
+    rules.markOtherOrderSameFill && kindOk(e, true) && !e.used && sameFill(x, e) && x.op !== null && e.orderPrice !== null && e.orderPrice !== x.op
   const markC = (x: Incoming, e: Entry) =>
     kindOk(e, false) && !e.used && sameDay(x, e) && e.shares === x.shares && e.price !== x.price && (x.op === null || e.orderPrice === null)
   for (const x of all) {

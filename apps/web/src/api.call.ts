@@ -73,6 +73,8 @@ export type ApiErrorCode =
   | 'ib-settle-first'
   | 'ib-settle-flagged-first'
   | 'ib-settle-with-later'
+  | 'ib-not-pending'
+  | 'ib-pending-changed'
   | 'correction-date-in-future'
   | 'invalid-ratio'
   | 'invalid-order-kind'

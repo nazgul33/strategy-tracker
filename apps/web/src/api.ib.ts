@@ -18,8 +18,10 @@ import type {
   IbSettleByHandDto,
   IbSettleResultDto,
 } from './api.ib.types';
+import type { IbConfirmAllResult, IbPendingDto, IbPendingInput } from './api.ib.pending.types';
 
 export type * from './api.ib.types';
+export type * from './api.ib.pending.types';
 
 export interface IbApi {
   listRuns(): Promise<IbRunSummaryDto[]>;
@@ -48,6 +50,16 @@ export interface IbApi {
   settleAsAssumed(id: number, through: string): Promise<IbSettleResultDto>;
   /** "Edit and book": books these fills, possibly none, as the fills of the assumed day `date`. */
   settleByHand(id: number, date: string, fills: IbSettleFillInput[]): Promise<IbSettleByHandDto>;
+  /** The screenshot fills waiting on the run, oldest day first. */
+  listPending(id: number): Promise<IbPendingDto[]>;
+  updatePending(id: number, pendingId: number, input: IbPendingInput): Promise<void>;
+  /**
+   * Books the waiting row. The body says what the page shows of it (`seen`: its label, the kind of the order it matches, whether it is marked as a
+   * possible duplicate); the server refuses with `ib-pending-changed` when the row reads otherwise now. `resent` says whether the changed orders went out.
+   */
+  confirmPending(id: number, row: Pick<IbPendingDto, 'id' | 'label' | 'order' | 'dupPrice'>): Promise<{ fillId: number; resent: boolean }>;
+  rejectPending(id: number, pendingId: number): Promise<void>;
+  confirmAllPending(id: number): Promise<IbConfirmAllResult>;
 }
 
 const SETTING_KEYS = [
@@ -89,6 +101,13 @@ function settleFillBody(f: IbSettleFillInput): Record<string, unknown> {
 
 function fillBody(f: IbFillInput): Record<string, unknown> {
   return { ...settleFillBody(f), filledOn: f.filledOn };
+}
+
+// A waiting row has no order kind; a blank fee is left out.
+function pendingBody(p: IbPendingInput): Record<string, unknown> {
+  const body: Record<string, unknown> = { side: p.side, shares: p.shares, price: p.price, filledOn: p.filledOn };
+  if (p.fee !== undefined && p.fee !== '') body.fee = p.fee;
+  return body;
 }
 
 function logQuery(before?: number, limit?: number): string {
@@ -137,6 +156,14 @@ export function createIbApi(http: Http, opts: { getToken: () => string | null } 
     resend: (id, sendNow) => send<{ logId: number; sent: boolean }>('POST', `${base(id)}/resend`, { send: sendNow }),
     settleAsAssumed: (id, through) => send<IbSettleResultDto>('POST', `${base(id)}/assumed`, { through }),
     settleByHand: (id, date, fills) => send<IbSettleByHandDto>('PUT', `${base(id)}/assumed/${date}`, { fills: fills.map(settleFillBody) }),
+    listPending: (id) => get<IbPendingDto[]>(`${base(id)}/pending`),
+    updatePending: (id, pendingId, input) =>
+      send<unknown>('PUT', `${base(id)}/pending/${pendingId}`, pendingBody(input)).then(() => undefined),
+    confirmPending: (id, row) => send<{ fillId: number; resent: boolean }>('POST', `${base(id)}/pending/${row.id}/confirm`, {
+      seen: { label: row.label, kind: row.order?.kind ?? null, marked: row.dupPrice !== null },
+    }),
+    rejectPending: (id, pendingId) => send<unknown>('POST', `${base(id)}/pending/${pendingId}/reject`).then(() => undefined),
+    confirmAllPending: (id) => send<IbConfirmAllResult>('POST', `${base(id)}/pending/confirm-all`),
   };
 }
 

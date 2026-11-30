@@ -1,5 +1,6 @@
 import { ApiError, NetworkError } from './api';
 import type { CaptureConflictDto, CaptureEventDto, CaptureStrategyDto, CaptureOutcomeDto, CapturePendingRowDto, UploadTarget, VisionInUseDto } from './api';
+import type { IbPendingLabel } from './api.ib.pending.types';
 import { errorText, type Translate } from './errortext';
 
 export const VISION_TIMEOUT_DETAIL = 'vision timed out'; // mirrors apps/server/src/wire/capture-route.ts
@@ -14,7 +15,9 @@ type Outcome = Exclude<CaptureOutcomeDto, string>;
 const line = (tone: UploadLineTone, depth: 0 | 1 | 2, text: string, href?: string): UploadLine =>
   href === undefined ? { tone, depth, text } : { tone, depth, text, href };
 
-const strategyLabel = (strategy: CaptureStrategyDto, t: Translate) => t(strategy === 'mr' ? 'navMr' : 'navVr');
+const STRATEGY_NAV_KEYS = { mr: 'navMr', vr: 'navVr', ib: 'navIb' } as const satisfies Record<CaptureStrategyDto, string>;
+
+const strategyLabel = (strategy: CaptureStrategyDto, t: Translate) => t(STRATEGY_NAV_KEYS[strategy]);
 
 const sideText = (side: 'buy' | 'sell', t: Translate) => t(side === 'buy' ? 'orderSideBuy' : 'orderSideSell');
 
@@ -98,6 +101,25 @@ function vrOutcomeLines(e: Extract<CaptureEventDto, { type: 'vr-outcome' }>, t: 
   return lines;
 }
 
+const LABEL_ORDER: IbPendingLabel[] = ['as-expected', 'differs', 'already-booked', 'not-expected', 'no-orders', 'not-checked'];
+
+// The IB take-in is the VR one plus a line saying how the waiting rows stand against the day's orders.
+function ibOutcomeLines(e: Extract<CaptureEventDto, { type: 'ib-outcome' }>, t: Translate): UploadLine[] {
+  const params = { ticker: e.ticker, id: e.runId };
+  const pendingTab = `#/ib/${e.runId}?tab=pending`;
+  if (e.outcome === 'duplicate') return [line('info', 0, t('upload.ibDuplicate', params), pendingTab)];
+  const { waiting, dropped, possibleDuplicates, labels } = e.outcome;
+  const lines =
+    waiting > 0
+      ? [line('ok', 0, t('upload.ibHead', { ...params, count: waiting }), pendingTab)]
+      : [line('info', 0, t('upload.ibNothingWaiting', params))];
+  const listed = LABEL_ORDER.filter((label) => labels[label] > 0).map((label) => t(`ib.pendingLabelCount.${label}`, { n: labels[label] }));
+  if (listed.length > 0) lines.push(line('info', 1, t('upload.ibLabels', { list: listed.join(', ') })));
+  if (dropped > 0) lines.push(line('info', 1, t('upload.ibDropped', { count: dropped })));
+  if (possibleDuplicates > 0) lines.push(line('warn', 1, t('upload.ibPossibleDuplicates', { count: possibleDuplicates })));
+  return lines;
+}
+
 export function captureEventLines(event: CaptureEventDto, t: Translate): UploadLine[] {
   switch (event.type) {
     case 'outcome':
@@ -106,6 +128,8 @@ export function captureEventLines(event: CaptureEventDto, t: Translate): UploadL
       return outcomeLines(event.runId, event.ticker, event.outcome, t);
     case 'vr-outcome':
       return vrOutcomeLines(event, t);
+    case 'ib-outcome':
+      return ibOutcomeLines(event, t);
     case 'bad-extract':
       return badExtractLines(event, t);
     case 'no-run':
@@ -132,14 +156,15 @@ export function uploadItemLines(item: Pick<UploadItem, 'events' | 'error'>, t: T
 
 /**
  * "Go to pending" is the primary action when Pending now holds something this upload put there.
- * Fills waiting on a VR run count only for an upload to the VR strategy or to that run: the
+ * Fills waiting on a VR or an IB run count only for an upload to that strategy or to that run: the
  * mean-reversion Pending page does not list them.
  */
 export function wantsPending(items: Pick<UploadItem, 'events'>[], target: UploadTarget): boolean {
   return items.some((item) =>
     (item.events ?? []).some((e) => {
-      if (e.type === 'vr-outcome') {
-        const forThisTarget = 'runId' in target ? e.runId === target.runId : target.strategy === 'vr';
+      if (e.type === 'vr-outcome' || e.type === 'ib-outcome') {
+        const strategy = e.type === 'vr-outcome' ? 'vr' : 'ib';
+        const forThisTarget = 'runId' in target ? e.runId === target.runId : target.strategy === strategy;
         return forThisTarget && typeof e.outcome !== 'string' && e.outcome.waiting > 0;
       }
       if (e.type !== 'outcome' || typeof e.outcome === 'string') return false;

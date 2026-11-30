@@ -93,6 +93,7 @@ describe('blocked: the chat has a screenshot parked', () => {
       download.mockRestore()
     }
     expect(h.log).toEqual(['onPhoto', 'onChoice'])
+    expect(h.calls).toEqual(['getFile', 'answerCallbackQuery', 'editMessageReplyMarkup'])
   })
 })
 

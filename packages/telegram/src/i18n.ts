@@ -2,6 +2,7 @@ export type Lang = 'en' | 'ko'
 
 import { IB_CATALOG } from './i18n-ib'
 import { IB_ASSUMED_CATALOG } from './i18n-ib-assumed'
+import { IB_CAPTURE_CATALOG } from './i18n-ib-capture'
 
 export interface MsgEntry { en: string; ko: string }
 // Notice codes (from computeOrders + day pipeline) covered here:
@@ -62,6 +63,7 @@ export const CATALOG: Record<string, MsgEntry> = {
   'capture-choice-question': { en: 'Which strategy is this screenshot for?', ko: '이 스크린샷은 어느 전략의 것인가요?' },
   'capture-choice-mr': { en: 'Mean reversion', ko: '평균 회귀' },
   'capture-choice-vr': { en: 'VR', ko: 'VR' },
+  'capture-choice-ib': { en: 'IB', ko: 'IB' },
   'capture-choice-cancel': { en: 'Cancel', ko: '취소' },
   'capture-choice-cancelled': { en: 'Screenshot discarded.', ko: '스크린샷을 버렸습니다.' },
   'capture-queued': { en: 'Screenshot queued. It will be asked about after the one before it.', ko: '스크린샷을 대기열에 넣었습니다. 앞선 스크린샷의 질문이 끝나면 이어서 묻겠습니다.' },
@@ -255,6 +257,7 @@ export const CATALOG: Record<string, MsgEntry> = {
   },
   ...IB_CATALOG,
   ...IB_ASSUMED_CATALOG,
+  ...IB_CAPTURE_CATALOG,
 }
 
 export function t(code: string, lang: Lang, params?: Record<string, string | number>): string {

@@ -20,7 +20,9 @@ import { pendingMessage } from './capture-pending-message';
 import { makeCaptureRouting } from './capture-route';
 import type { BadExtractEvent, CaptureEvent, CaptureRouteDeps, CaptureStrategy } from './capture-route';
 import { sendBlocks } from './send-blocks';
+import { STRATEGY_LABEL_KEYS } from './strategy-labels';
 import { ibOrdersBlocks, ibStatusBlocks } from './ib-status';
+import { ibCaptureMessage } from './ib-capture-message';
 import { vrCaptureMessage } from './vr-capture-message';
 import { vrOrdersBlocks, vrStatusBlocks } from './vr-status';
 
@@ -76,7 +78,7 @@ export function makeCaptureHandlers(deps: CaptureDeps) {
   }
 
   function strategyLabel(strategy: CaptureStrategy): string {
-    return t(strategy === 'mr' ? 'capture-choice-mr' : 'capture-choice-vr', lang);
+    return t(STRATEGY_LABEL_KEYS[strategy], lang);
   }
 
   async function reply(chatId: string, event: CaptureEvent): Promise<void> {
@@ -104,6 +106,9 @@ export function makeCaptureHandlers(deps: CaptureDeps) {
         return;
       case 'vr-outcome':
         await deps.send(chatId, vrCaptureMessage(event, lang));
+        return;
+      case 'ib-outcome':
+        await deps.send(chatId, ibCaptureMessage(event, lang));
         return;
       default: {
         const unhandled: never = event;

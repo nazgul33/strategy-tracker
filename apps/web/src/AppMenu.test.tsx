@@ -187,7 +187,7 @@ describe('App menu', () => {
     await open('#/ib/pending');
     expect(document.querySelector('[data-testid="notAvailable"]')).toBeNull();
     expect(document.querySelector('[data-testid="ib-pending-page"] h1')?.textContent).toBe('Pending');
-    expect(document.body.textContent).toContain('No day is running on assumed fills.');
+    expect(document.body.textContent).toContain('Nothing is waiting: no day on assumed fills and no screenshot fill to confirm.');
     expect(current(TOP)).toEqual(['IB']);
     expect(current(SUB)).toEqual(['Pending']);
   });

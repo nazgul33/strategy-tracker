@@ -5,6 +5,7 @@ import { evalCents, vrBooks } from '@st/strategies/value-rebalancing'
 import { assumption } from './ib/assumed'
 import { loadIbParts, type IbLoadRepos } from './ib/load'
 import { sliceOf } from './ib/slice'
+import type { IbPendingRepo } from './ib/repo-types'
 import { openDays } from './ib/view'
 import type { PendingRepo, RepoSurface, RunRepo } from './repo-types'
 import type { VrCashRepo, VrFillRepo, VrPendingRepo, VrRunRepo } from './vr/repo-types'
@@ -36,6 +37,7 @@ export interface DashboardRepos extends IbLoadRepos {
   vrFillRepo: Pick<VrFillRepo, 'listForRun'>
   vrCashRepo: Pick<VrCashRepo, 'listForRun'>
   vrPendingRepo: Pick<VrPendingRepo, 'countPending'>
+  ibPendingRepo: Pick<IbPendingRepo, 'countPending'>
 }
 
 type Live = DashboardRunInput & { status: 'active' | 'paused' }
@@ -92,11 +94,12 @@ export async function loadDashboard(deps: { repos: DashboardRepos; today: ISODat
   for (const p of pending) waitingByRun.set(p.runId, (waitingByRun.get(p.runId) ?? 0) + 1)
   const tickers = [...new Set([...mrLive, ...vrLive, ...ibLive].map((x) => x.ticker))]
 
-  const [closeList, mrStates, vrParts, ibParts] = await Promise.all([
+  const [closeList, mrStates, vrParts, ibParts, ibWaiting] = await Promise.all([
     Promise.all(tickers.map(async (t) => [t, lastCloseOf(await r.priceHistoryRepo.listForTicker(t))] as const)),
     Promise.all(mrLive.map((x) => r.bucketRepo.loadState(x.id))),
     Promise.all(vrLive.map((x) => Promise.all([r.vrFillRepo.listForRun(x.id), r.vrCashRepo.listForRun(x.id), r.vrPendingRepo.countPending(x.id)]))),
     Promise.all(ibLive.map((x) => loadIbParts(x, r, deps.ibAssumeBefore))),
+    Promise.all(ibLive.map((x) => r.ibPendingRepo.countPending(x.id))),
   ])
   const closes = new Map(closeList)
 
@@ -117,13 +120,15 @@ export async function loadDashboard(deps: { repos: DashboardRepos; today: ISODat
     const parts = ibParts[n]!
     const cycle = parts.cycles.at(-1)
     const stored = closes.get(x.ticker) ?? null
-    if (cycle === undefined) return { id: x.id, name: x.name, ticker: x.ticker, status: x.status, shares: 0, cashCents: 0, waiting: 0, lastClose: stored }
+    const waitingRows = ibWaiting[n]!
+    if (cycle === undefined) return { id: x.id, name: x.name, ticker: x.ticker, status: x.status, shares: 0, cashCents: 0, waiting: waitingRows, lastClose: stored }
     const slice = sliceOf(parts, cycle)
     const books = ibBooks(slice.cycle, slice.fills, slice.corrections)
-    // The books count the assumed fills, and `waiting` is the number of days they are assumed for: the run page's pending count.
+    // The books count the assumed fills, and `waiting` is the number of days they are assumed for plus the waiting screenshot rows: the run page's two counts.
     // The books count the recorded splits, so the close is read through them too, as the run page reads it.
     const lastClose = stored === null ? null : { date: stored.date, close: ibCloseAt(stored, slice.priceSplits, deps.today) }
-    return { id: x.id, name: x.name, ticker: x.ticker, status: x.status, shares: books.shares, cashCents: books.cashCents + cycle.surplusCents, waiting: openDays(assumption(parts, cycle)), lastClose }
+    const waiting = openDays(assumption(parts, cycle)) + waitingRows
+    return { id: x.id, name: x.name, ticker: x.ticker, status: x.status, shares: books.shares, cashCents: books.cashCents + cycle.surplusCents, waiting, lastClose }
   })
   return buildDashboard({ today: deps.today, expectedClose: deps.expectedClose, mr, vr, ib })
 }
