@@ -1,8 +1,9 @@
 import { ibReplay } from '@st/strategies/infinite-buying'
 import { endsOnAssumption } from './cycles'
 import { cycleOfLog, orderDto, planDto, wire, type IbPlanDto } from './day-log'
-import { sliceOf, type IbParts } from './load'
+import type { IbParts } from './load'
 import type { IbDayLogRow, IbRefPriceRow } from './repo-types'
+import { sliceOf } from './slice'
 import { assumedSplitViews } from './split-views'
 import { planView, type IbPlanView } from './view'
 
@@ -29,8 +30,9 @@ function loggedRef(state: any, ticker: string, tradeDate: string): IbRefPriceRow
 }
 
 /**
- * Replays the day of a log row in the cycle that holds it, with the fills, corrections, holds and closes stored now, and compares the result with
- * the row. The run is taken as active: whether the day was held comes from the holds, not from the status the run has today. Reads only.
+ * Replays the day of a log row in the cycle that holds it, with the fills, corrections, holds and closes stored now and the fills assumed now,
+ * and compares the result with the row. The run is taken as active: whether the day was held comes from the holds, not from the status the run
+ * has today. Reads only.
  */
 export function checkLog(row: IbDayLogRow, parts: IbParts, storedRef: IbRefPriceRow | null): IbLogCheck {
   const cycle = cycleOfLog(parts.cycles, row.tradeDate)

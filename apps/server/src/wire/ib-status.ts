@@ -3,8 +3,9 @@ import { ibBooks } from '@st/strategies/infinite-buying'
 import { renderIbOrdersBlock, renderIbStatus, type IbOrderLine } from '@st/telegram/ib'
 import type { Lang } from '@st/telegram/i18n'
 import type { IbOrderDto } from '../domain/ib/day-log'
-import { loadIbParts, sliceOf, type IbLoadRepos } from '../domain/ib/load'
+import { loadIbParts, type IbLoadRepos } from '../domain/ib/load'
 import type { IbDayLogRow, IbRepos, IbRunRow } from '../domain/ib/repo-types'
+import { sliceOf } from '../domain/ib/slice'
 
 // Reads are unlocked and never open a cycle, like VR's. A run whose block fails is logged and left out, so the other blocks still go out.
 async function activeBlocks(repos: IbRepos, what: 'status' | 'orders', build: (run: IbRunRow) => Promise<string | null>): Promise<string[]> {

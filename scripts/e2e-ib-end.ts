@@ -16,10 +16,15 @@ export async function checkIbEnd(k: IbKit): Promise<void> {
   const runs = `/ib/runs/${id}`
 
   // ---- day 7: an ordinary morning; day 8: the provider's split ---------------------
+  // The story books nothing for days 6, 7 and 8. Each is settled as nothing filled before the next morning, so that the orders sent on it
+  // are not assumed filled and the books stay those of the ledger.
+  await k.settle(D(6))
   await ordinaryMorning(k, D(7), 1)
+  await k.settle(D(7))
   await checkProviderSplit(k)
 
   // ---- 9. day 9: the orders on the split books, and a resend ----------------------
+  await k.settle(D(8))
   k.clock(D(9), '04:30')
   const sentBefore = k.texts().length
   const day9: any = await k.job(D(9))
@@ -77,10 +82,14 @@ export async function checkIbEnd(k: IbKit): Promise<void> {
 
   // ---- 12. cycle 1 is a record; a split by hand in cycle 2 comes after it; a split hold
   await checkCycleOneClosed(k, [])
+  // Days 11, 12 and 13 have nothing booked either: settled as nothing filled, each before the next morning.
   await ordinaryMorning(k, D(11), 2)
+  await k.settle(D(11))
   await checkSplitByHand(k, cycle2)
   await checkCycleOneClosed(k, [{ effectiveOn: D(11), ratioNum: 3, ratioDen: 2 }])
+  await k.settle(D(12))
   await ordinaryMorning(k, D(13), 2)
+  await k.settle(D(13))
   await checkSplitHolds(k, cycle2)
 
   // ---- 13. pause, close --------------------------------------------------------------

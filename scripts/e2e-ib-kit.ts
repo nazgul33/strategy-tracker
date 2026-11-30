@@ -132,6 +132,8 @@ export function makeIbKit(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, sent: rea
       c.ok(res.status === 201, `POST /api/ib/runs/:id/fills ${side} ${shares} sh @ ${price} dated ${filledOn} -> 201`)
       into.push({ id: ++fillSeq, side, shares, price: usd(price), feeCents: 0, filledOn })
     },
+    /** Settles `day` as nothing filled, so that the orders sent that day are not assumed filled. */
+    settle: (day: ISODate) => repos.ibSettledDayRepo.mark(state.id, day, 'manual'),
     /** The order lines of a normal-mode day: main row, average row (first half only), quarter sell and take-profit. */
     normalLines: (day: ISODate, firstHalf: boolean): string[] => {
       const { b, star } = at(day)

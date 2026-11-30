@@ -6,9 +6,10 @@ import {
   type IbDayKind, type IbExplainStep, type IbMode, type IbMorning, type IbOrder, type IbRef, type IbSettings, type IbShaping, type IbWarning,
 } from '@st/strategies/infinite-buying'
 import type { RunStatus } from '../repo-types'
-import { paramsOf, sliceOf, type IbParts } from './load'
+import { paramsOf, type IbParts } from './load'
 import type { IbCycleRow, IbRefPriceRow, IbRunRow } from './repo-types'
 import { fillDay, orderDay, type NyNow } from './order-day'
+import { sliceOf } from './slice'
 import { assumedSplitViews, type IbAssumedSplitView } from './split-views'
 
 export interface IbRunView {

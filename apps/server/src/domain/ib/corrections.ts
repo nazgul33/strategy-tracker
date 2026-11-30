@@ -5,7 +5,7 @@ import { isInt32 } from '../vr/runs'
 import { reopenEarlier } from './booking'
 import { cycleEndedBySplit } from './cycles'
 import { beginWrite, checkBooks, checkCycleEnd, endWrite, IbNotFoundError, isIsoDate, landing, MAX_NOTE, NEW_ENTRY_ID, usd } from './entry'
-import { sliceOf, type IbParts } from './load'
+import { bookedSliceOf, type IbParts } from './load'
 import { orderDay } from './order-day'
 import type { IbCorrectionRow, IbCycleRow, IbRunRow, NewIbCorrection } from './repo-types'
 import type { IbReadDeps } from './runs'
@@ -63,7 +63,7 @@ function falseAlarmDate(parts: IbParts, today: ISODate): ISODate {
 
 /** The books of `cycle` with the run's correction rows as they would be after the write: no negative shares or cash, no fill after the cycle's end. */
 export function checkWouldBe(parts: IbParts, cycle: IbCycleRow, wouldBe: readonly IbCorrectionRow[], target: ISODate): void {
-  const slice = sliceOf(parts, cycle, wouldBe)
+  const slice = bookedSliceOf(parts, cycle, wouldBe)
   checkBooks(slice, slice.fills, slice.corrections)
   checkCycleEnd(slice, slice.fills, slice.corrections, target)
 }

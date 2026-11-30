@@ -333,6 +333,25 @@ describe('loadDashboard', () => {
       expect(d.groups[2].runs[0]).toMatchObject({ id, shares: 9, close: 120_000n, closeDate: '2026-11-09', stockCents: 10_800, cashCents: 190_100, valueCents: 200_900 })
     })
 
+    test('the IB row counts the assumed fill', async () => {
+      const f = makeFakes()
+      const id = await f.repos.ibRunRepo.create(ibInput('I'))
+      await f.repos.ibFillRepo.insert(buy(id, 4, 100_000n))
+      // 11-25: a buy of 9 at $11.00 or less was sent and the day closed at $10.50. Nothing is booked for that day.
+      await f.repos.ibDayLogRepo.insert({
+        runId: id, tradeDate: '2026-11-25', kind: 'morning', engineVersion: 3, explainJson: '[]', stateJson: '{"cycleSeq":1}',
+        ordersJson: JSON.stringify([{ side: 'buy', type: 'loc', kind: 'main', price: '110000', shares: 9, remarks: [] }]),
+      })
+      await f.repos.priceHistoryRepo.upsertMany([{ ticker: 'TQQQ', tradeDate: '2026-11-25', close: 105_000n }])
+      const load = () => loadDashboard({ repos: f.repos, today: TODAY, expectedClose: EXPECTED, ibAssumeBefore: ORDER_DAY })
+      expect((await load()).groups[2].runs[0]).toMatchObject({
+        id, shares: 13, close: 105_000n, closeDate: '2026-11-25', stockCents: 13_650, cashCents: 200_000 - 4_000 - 9_450, valueCents: 200_200,
+      })
+      // Settled as nothing filled, the day counts no fill.
+      await f.repos.ibSettledDayRepo.mark(id, '2026-11-25', 'manual')
+      expect((await load()).groups[2].runs[0]).toMatchObject({ id, shares: 4, stockCents: 4_200, cashCents: 196_000, valueCents: 200_200 })
+    })
+
     test('paused runs are loaded and closed runs are not; reading writes nothing', async () => {
       const f = makeFakes()
       const paused = await f.repos.ibRunRepo.create(ibInput('P'))

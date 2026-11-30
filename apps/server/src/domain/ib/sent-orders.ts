@@ -31,6 +31,8 @@ function orderOf(item: unknown): IbOrder | null {
   const { side, type, kind, price, shares, remarks } = item as Record<string, unknown>
   if (!isOneOf(SIDES, side) || !isOneOf(TYPES, type) || !isOneOf(KINDS, kind)) return null
   if (price !== null && !(typeof price === 'string' && PRICE.test(price))) return null
+  // The engine writes a market-on-close order without a price and every other order with one.
+  if ((price === null) !== (type === 'moc')) return null
   if (typeof shares !== 'number' || !Number.isInteger(shares) || shares <= 0) return null
   if (!Array.isArray(remarks) || !remarks.every((r): r is IbRemark => isOneOf(REMARKS, r))) return null
   return { side, type, kind, price: price === null ? null : BigInt(price), shares, remarks: [...remarks] }

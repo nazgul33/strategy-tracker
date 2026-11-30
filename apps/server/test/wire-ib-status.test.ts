@@ -87,6 +87,20 @@ describe('IB blocks in /status', () => {
     expect(h.sent[0]!.text).toBe('IB run #200001 TQQQ\nShares: 20  Cash: $1900.00\nNo orders were logged today.')
   })
 
+  test('/status counts the assumed fill', async () => {
+    const h = makeCapture({ runs: [] })
+    const id = await seedIb(h)
+    // 11-09: a buy of 3 at $11.11 or less was sent and the day closed at $11.00. Nothing is booked for that day.
+    await logRow(h, id, 'morning', { cycleSeq: 1 }, [buy], '2026-11-09')
+    h.repos.priceHistoryRepo.listForTicker = async () => [{ tradeDate: '2026-11-09', close: 110_000n, high: null }]
+    await h.handlers.onStatus('777')
+    expect(h.sent[0]!.text).toBe('IB run #200001 TQQQ\nShares: 13  Cash: $1867.00\nNo orders were logged today.')
+    // Settled as nothing filled, the day counts no fill.
+    await h.repos.ibSettledDayRepo.mark(id, '2026-11-09', 'manual')
+    await h.handlers.onStatus('777')
+    expect(h.sent[1]!.text).toBe(IB_NO_LOG)
+  })
+
   test('a paused run is left out; runs come in ascending id', async () => {
     const h = makeCapture({ runs: [] })
     const a = await seedIb(h, 'A', 'TQQQ')

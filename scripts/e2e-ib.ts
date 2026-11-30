@@ -115,6 +115,8 @@ async function halvesAndReverse(k: IbKit): Promise<void> {
   c.ok(p4.kind === 'reverse' && p4.mode === 'reverse' && p4.reverseDay === 1 && p4.reverseReason === 't' && p4.orders.length === 1 && p4.orders[0].type === 'moc' && p4.orders[0].price === null,
     'the detail: reverse day 1, entered because T is above N - 1, one MOC order')
 
+  // The story books nothing for day 4: the day is settled as nothing filled, so its market-on-close sell is not assumed.
+  await k.settle(D(4))
   const day5 = await morning(k, D(5))
   const text5 = joined(day5.msgs)
   const closes5 = [prevTradingDay(D(1)), D(1), D(2), D(3), D(4)].map((d) => k.close(d))

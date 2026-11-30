@@ -1,7 +1,8 @@
 import type { ISODate } from '@st/core'
 import { ibBooks } from '@st/strategies/infinite-buying'
-import { sliceOf, type IbParts } from './load'
+import type { IbParts } from './load'
 import type { IbCycleRow } from './repo-types'
+import { sliceOf } from './slice'
 import { splitStates } from './splits'
 
 export interface IbAssumedSplitView {

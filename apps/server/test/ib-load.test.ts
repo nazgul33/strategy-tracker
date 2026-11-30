@@ -61,6 +61,16 @@ describe('loadIbParts', () => {
     ])
   })
 
+  test('the newest row of a day wins whatever its kind: a morning row logged after a resend', async () => {
+    const { log, load } = await setup()
+    const resent = await log('2026-12-03', 'resend', [dto({ shares: 2 })])
+    const morning = await log('2026-12-03', 'morning', [dto({ shares: 1 })])
+    expect(morning).toBeGreaterThan(resent)
+    expect((await load()).sent).toEqual([
+      { tradeDate: '2026-12-03', logId: morning, cycleSeq: 1, orders: [{ side: 'buy', type: 'loc', kind: 'main', price: 1_000_000n, shares: 1, remarks: [] }] },
+    ])
+  })
+
   test('a row of an earlier cycle is left out, and a row on the day the latest cycle starts is kept', async () => {
     const { f, runId, log, load } = await setup()
     await log('2026-12-03', 'morning', [dto()])
@@ -99,6 +109,9 @@ describe('loadIbParts', () => {
       ['an unknown remark', [dto({ remarks: ['big-number', 'late'] })]],
       ['a remark that is not a string', [dto({ remarks: [1] })]],
       ['one bad item after a good one', [dto(), dto({ shares: 2.5 })]],
+      ['a LOC order with no price', [dto({ price: null })]],
+      ['a limit order with no price', [dto({ side: 'sell', type: 'limit', kind: 'take-profit', price: null })]],
+      ['a MOC order with a price', [dto({ side: 'sell', type: 'moc', kind: 'quarter' })]],
     ]
     test.each(unreadable)('%s', async (_what, orders) => {
       const { log, load } = await setup()

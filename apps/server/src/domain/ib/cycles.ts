@@ -1,7 +1,8 @@
 import type { ISODate } from '@st/core'
 import { ibBooks, ibReplay, type IbBooks, type IbMorning } from '@st/strategies/infinite-buying'
-import { lastFillId, loadIbParts, sliceOf, type IbLoadRepos, type IbParts } from './load'
+import { bookedSliceOf, lastFillId, loadIbParts, type IbLoadRepos, type IbParts } from './load'
 import type { IbCycleRow, IbRunRow, NewIbCycle } from './repo-types'
+import { sliceOf } from './slice'
 import { splitStates } from './splits'
 
 const MAX_ROUNDS = 50
@@ -17,9 +18,12 @@ export function nextCycle(run: IbRunRow, prev: IbCycleRow, endCashCents: number,
   }
 }
 
-/** The ended cycle's books from fills and corrections dated before the end morning: a correction dated on it belongs to the next cycle. */
+/**
+ * The ended cycle's books from the booked fills and the corrections dated before the end morning: a correction dated on it belongs to the next
+ * cycle, and no assumed fill funds a cycle.
+ */
 function endBooks(parts: IbParts, cycle: IbCycleRow, morning: ISODate): IbBooks {
-  const slice = sliceOf(parts, cycle)
+  const slice = bookedSliceOf(parts, cycle)
   return ibBooks(slice.cycle, slice.fills, slice.corrections.filter((c) => c.effectiveOn < morning), morning)
 }
 

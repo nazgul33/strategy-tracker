@@ -1,8 +1,9 @@
 import { describe, test, expect } from 'bun:test'
 import { defaultIbSettings, ibPlan, ibReplay, type IbRef } from '@st/strategies/infinite-buying'
-import { sliceOf, type IbParts } from '../src/domain/ib/load'
+import type { IbParts } from '../src/domain/ib/load'
 import type { IbCorrectionRow, IbCycleRow, IbFillRow, IbHoldRow, IbRefPriceRow, IbRunRow } from '../src/domain/ib/repo-types'
 import { orderDay, type NyNow } from '../src/domain/ib/order-day'
+import { sliceOf } from '../src/domain/ib/slice'
 import type { IbAssumedSplitView } from '../src/domain/ib/split-views'
 import { buildIbDetail, buildIbSummary, cycleViews, planView } from '../src/domain/ib/view'
 import type { PriceSplitRow } from '../src/domain/repo-types'
@@ -18,9 +19,10 @@ const cycle = (over: Partial<IbCycleRow> = {}): IbCycleRow => ({
 let seq = 0
 const fill = (side: 'buy' | 'sell', shares: number, price: bigint, filledOn: string): IbFillRow =>
   ({ id: ++seq, runId: 1, side, shares, price, fee: 0, filledOn, source: 'manual', orderKind: null, orderPrice: null, createdAt: 'x' })
-const parts = (over: Partial<IbParts> = {}): IbParts => ({
+/** `assumeBefore`: the order day the test reads the parts on. */
+const parts = (over: Partial<IbParts> = {}, assumeBefore = '2026-12-07'): IbParts => ({
   run: run(), cycles: [cycle()], fills: [], corrections: [], holds: [], closes: [{ date: '2026-12-04', close: 100_000n, high: null }], priceSplits: [],
-  sent: [], settled: [], assumeBefore: '2026-12-07', ...over,
+  sent: [], settled: [], assumeBefore, ...over,
 })
 const MON_AM: NyNow = { today: '2026-12-07', time: '10:00' }
 const stored = (price: bigint, source: IbRefPriceRow['source'] = 'premarket', date = '2026-12-07'): IbRefPriceRow => ({ ticker: 'TQQQ', tradeDate: date, price, source })
@@ -74,11 +76,11 @@ describe('plan', () => {
   })
   test('a cycle that cannot be followed is blocked for funds', () => {
     const f = [fill('buy', 9, 110_000n, '2026-12-07'), fill('sell', 9, 120_000n, '2026-12-08')]
-    const d = detail(parts({ fills: f }), { today: '2026-12-10', time: '10:00' }, null)
+    const d = detail(parts({ fills: f }, '2026-12-10'), { today: '2026-12-10', time: '10:00' }, null)
     expect(d.plan).toMatchObject({ blocked: 'no-funds', kind: 'cycle-ended', orders: [], date: '2026-12-10', shares: 0 })
   })
   test('an ended cycle that is waiting for a split answer is unsettled; without the wait it is blocked for funds', () => {
-    const p = parts({ fills: [fill('buy', 9, 110_000n, '2026-12-07'), fill('sell', 9, 120_000n, '2026-12-08')] })
+    const p = parts({ fills: [fill('buy', 9, 110_000n, '2026-12-07'), fill('sell', 9, 120_000n, '2026-12-08')] }, '2026-12-10')
     const latest = p.cycles[0]!
     const morning = ibReplay({ ...sliceOf(p, latest), target: '2026-12-10' })
     const input = { run: p.run, cycle: latest, morning, storedRef: stored(100_000n, 'premarket', '2026-12-10') }
@@ -94,7 +96,7 @@ describe('plan', () => {
     const latest = p.cycles[0]!
     const morning = ibReplay({ ...sliceOf(p, latest), target: '2026-12-07' })
     expect(planView({ run: p.run, cycle: latest, morning, storedRef: stored(100_000n), waiting: true })).toMatchObject({ blocked: null, kind: 'first-buy' })
-    const ended = parts({ run: run({ status: 'paused' }), fills: [fill('buy', 9, 110_000n, '2026-12-07'), fill('sell', 9, 120_000n, '2026-12-08')] })
+    const ended = parts({ run: run({ status: 'paused' }), fills: [fill('buy', 9, 110_000n, '2026-12-07'), fill('sell', 9, 120_000n, '2026-12-08')] }, '2026-12-10')
     const endedMorning = ibReplay({ ...sliceOf(ended, latest), target: '2026-12-10' })
     expect(planView({ run: ended.run, cycle: latest, morning: endedMorning, storedRef: null, waiting: true }).blocked).toBe('paused')
   })
@@ -108,7 +110,7 @@ describe('plan', () => {
     expect(planView({ run: run(), ...open })).toMatchObject({ blocked: null, assumedSplits })
     expect(planView({ run: run({ status: 'paused' }), ...open })).toMatchObject({ blocked: 'paused', assumedSplits })
     expect(planView({ run: run(), ...open, morning: morningOf(parts({ closes: [] }), '2026-12-07'), storedRef: null })).toMatchObject({ blocked: 'no-close', assumedSplits })
-    const ended = morningOf(parts({ fills: [fill('buy', 9, 110_000n, '2026-12-07'), fill('sell', 9, 120_000n, '2026-12-08')] }), '2026-12-10')
+    const ended = morningOf(parts({ fills: [fill('buy', 9, 110_000n, '2026-12-07'), fill('sell', 9, 120_000n, '2026-12-08')] }, '2026-12-10'), '2026-12-10')
     expect(planView({ run: run(), ...open, morning: ended })).toMatchObject({ blocked: 'no-funds', assumedSplits })
     expect(planView({ run: run(), ...open, morning: ended, waiting: true })).toMatchObject({ blocked: 'unsettled', assumedSplits })
     expect(planView({ run: run(), cycle: latest, morning: open.morning, storedRef: null }).assumedSplits).toEqual([])
@@ -125,9 +127,27 @@ describe('books', () => {
     const f = [{ ...fill('buy', 9, 110_000n, '2026-12-07'), fee: 7 }, { ...fill('sell', 9, 120_000n, '2026-12-08'), fee: 5 }]
     const c1 = cycle({ id: 1 })
     const c2 = cycle({ id: 2, seq: 2, startDate: '2026-12-09', openFillId: f[1]!.id })
-    const d = detail(parts({ fills: [...f, { ...fill('buy', 1, 100_000n, '2026-12-09'), fee: 3 }], cycles: [c1, c2] }), { today: '2026-12-10', time: '10:00' }, null)
+    const d = detail(parts({ fills: [...f, { ...fill('buy', 1, 100_000n, '2026-12-09'), fee: 3 }], cycles: [c1, c2] }, '2026-12-10'), { today: '2026-12-10', time: '10:00' }, null)
     expect(d.books.runFeesCents).toBe(15)
     expect(d.cycle.seq).toBe(2)
+  })
+  test('the run\'s books include the assumed fill', () => {
+    // 12-07: a buy of 9 at $11.00 or less was sent and the day closed at $10.50; the fee rate is 0.1%.
+    const sent: IbParts['sent'] = [
+      { tradeDate: '2026-12-07', logId: 1, cycleSeq: 1, orders: [{ side: 'buy', type: 'loc', kind: 'main', price: 110_000n, shares: 9, remarks: [] }] },
+    ]
+    const closes = [{ date: '2026-12-04', close: 100_000n, high: null }, { date: '2026-12-07', close: 105_000n, high: null }]
+    const p = parts({ run: run({ assumeFrom: '2026-12-07' }), cycles: [cycle({ costPpm: 1000 })], sent, closes }, '2026-12-08')
+    const TUE_AM: NyNow = { today: '2026-12-08', time: '10:00' }
+    const d = detail(p, TUE_AM, null)
+    expect(d.books).toMatchObject({ shares: 9, avg: 105_000n, cashCents: 200_000 - 9_450 - 9, evalCents: 9_450, valueCents: 200_000 - 9 })
+    expect(d.plan).toMatchObject({ shares: 9, avg: 105_000n, cashCents: 190_541, kind: 'first-half', t: '0.945' })
+    expect(d.cycle.feesCents).toBe(9)
+    const morning = ibReplay({ ...sliceOf(p, p.cycles[0]!), target: '2026-12-08' })
+    expect(buildIbSummary({ parts: p, cycle: p.cycles[0]!, morning })).toMatchObject({ kind: 'first-half', shares: 9, cashCents: 190_541, valueCents: 199_991 })
+    // The same day read on its own morning, or by a run that assumes nothing, counts no fill.
+    expect(detail({ ...p, assumeBefore: '2026-12-07' }, MON_AM, null).books).toMatchObject({ shares: 0, cashCents: 200_000 })
+    expect(detail({ ...p, run: run() }, TUE_AM, null).books).toMatchObject({ shares: 0, cashCents: 200_000 })
   })
 })
 
@@ -138,27 +158,27 @@ describe('books over a recorded split', () => {
   const WED_AM: NyNow = { today: '2026-12-09', time: '10:00' }
   test('values the holding at the stored close after an assumed split', () => {
     const closes = [{ date: '2026-12-07', close: 50_000n, high: null }, { date: '2026-12-08', close: 52_000n, high: null }]
-    const d = detail(parts({ fills: bought(), closes, priceSplits: [split('provider')] }), WED_AM, null)
+    const d = detail(parts({ fills: bought(), closes, priceSplits: [split('provider')] }, '2026-12-09'), WED_AM, null)
     expect(d.books).toMatchObject({ shares: 20, avg: 50_000n, cashCents: 190_000, evalCents: 10_400, valueCents: 200_400 })
     expect(d.plan).toMatchObject({ shares: 20, avg: 50_000n, lastClose: 52_000n })
     expect(d.lastClose).toEqual({ date: '2026-12-08', close: 52_000n })
   })
   test('the detail\'s plan lists the assumed split with the books of the split morning', () => {
-    const p = parts({ fills: bought(), closes: [{ date: '2026-12-07', close: 50_000n, high: null }], priceSplits: [split('owner')] })
+    const p = parts({ fills: bought(), closes: [{ date: '2026-12-07', close: 50_000n, high: null }], priceSplits: [split('owner')] }, '2026-12-09')
     const assumed: IbAssumedSplitView = { effectiveOn: '2026-12-08', ratioNum: 2, ratioDen: 1, source: 'owner', sharesBefore: 10, avgBefore: 100_000n, shares: 20, avg: 50_000n }
     expect(detail(p, WED_AM, null).plan.assumedSplits).toEqual([assumed])
     expect(detail({ ...p, run: run({ status: 'paused' }) }, WED_AM, null).plan).toMatchObject({ blocked: 'paused', assumedSplits: [assumed] })
-    expect(detail(parts({ fills: bought() }), WED_AM, null).plan.assumedSplits).toEqual([])
+    expect(detail(parts({ fills: bought() }, '2026-12-09'), WED_AM, null).plan.assumedSplits).toEqual([])
   })
   test('an owner\'s split divides a newest close dated before the split day', () => {
-    const p = parts({ fills: bought(), closes: [{ date: '2026-12-07', close: 104_000n, high: null }], priceSplits: [split('owner')] })
+    const p = parts({ fills: bought(), closes: [{ date: '2026-12-07', close: 104_000n, high: null }], priceSplits: [split('owner')] }, '2026-12-08')
     expect(detail(p, { today: '2026-12-08', time: '10:00' }, null).books).toMatchObject({ shares: 20, evalCents: 10_400, valueCents: 200_400 })
   })
   test('a denied split values the old share count at the close read through the adjustment', () => {
     const none: IbCorrectionRow = {
       id: 1, runId: 1, kind: 'none', effectiveOn: '2026-12-08', ratioNum: null, ratioDen: null, shares: null, avgPrice: null, amountCents: null, note: null, createdAt: 'x',
     }
-    const p = parts({ fills: bought(), corrections: [none], closes: [{ date: '2026-12-07', close: 52_000n, high: null }], priceSplits: [split('provider')] })
+    const p = parts({ fills: bought(), corrections: [none], closes: [{ date: '2026-12-07', close: 52_000n, high: null }], priceSplits: [split('provider')] }, '2026-12-08')
     const d = detail(p, { today: '2026-12-08', time: '10:00' }, null)
     expect(d.books).toMatchObject({ shares: 10, avg: 100_000n, evalCents: 10_400, valueCents: 200_400 })
     expect(d.plan).toMatchObject({ shares: 10, lastClose: 104_000n, assumedSplits: [] })
@@ -170,7 +190,7 @@ describe('books over a recorded split', () => {
 describe('split hold', () => {
   const hold: IbHoldRow = { id: 1, runId: 1, fromDate: '2026-12-09', toDate: null, reason: 'split-suspected' }
   const held = (closes: { date: string; close: bigint }[]) =>
-    parts({ run: run({ status: 'paused', holdReason: 'split-suspected' }), holds: [hold], closes: closes.map((c) => ({ ...c, high: null })) })
+    parts({ run: run({ status: 'paused', holdReason: 'split-suspected' }), holds: [hold], closes: closes.map((c) => ({ ...c, high: null })) }, '2026-12-09')
   const now: NyNow = { today: '2026-12-09', time: '10:00' }
   test('suggests the ratio the two closes before the hold imply', () => {
     const d = detail(held([{ date: '2026-12-07', close: 100_000n }, { date: '2026-12-08', close: 50_000n }]), now, null)
@@ -190,7 +210,7 @@ describe('cycleViews', () => {
   test('an ended cycle has its last fill date and realized profit; the latest has no end', () => {
     const f = [fill('buy', 9, 110_000n, '2026-12-07'), fill('sell', 9, 120_000n, '2026-12-08')]
     const c2 = cycle({ id: 2, seq: 2, startDate: '2026-12-09', surplusCents: 900, openFillId: f[1]!.id })
-    const v = cycleViews(parts({ fills: f, cycles: [cycle(), c2] }))
+    const v = cycleViews(parts({ fills: f, cycles: [cycle(), c2] }, '2026-12-09'))
     expect(v).toHaveLength(2)
     expect(v[0]).toMatchObject({ seq: 1, endDate: '2026-12-08', realizedCents: 900, feesCents: 0, ended: true, costPpm: 0, poolCents: 200_000 })
     expect(v[1]).toMatchObject({ seq: 2, endDate: null, realizedCents: 0, ended: false, surplusCents: 900 })
@@ -201,7 +221,7 @@ describe('cycleViews', () => {
   // Cycle 1 bought on 2026-12-07 and sold out on 12-08; cycle 2 runs from 12-09.
   const twoCycles = (over: Partial<IbParts>): IbParts => {
     const f = [fill('buy', 9, 110_000n, '2026-12-07'), fill('sell', 9, 120_000n, '2026-12-08')]
-    return parts({ fills: f, cycles: [cycle(), cycle({ id: 2, seq: 2, startDate: '2026-12-09', surplusCents: 900, openFillId: f[1]!.id })], ...over })
+    return parts({ fills: f, cycles: [cycle(), cycle({ id: 2, seq: 2, startDate: '2026-12-09', surplusCents: 900, openFillId: f[1]!.id })], ...over }, '2026-12-09')
   }
 
   test('an ended cycle lists the splits recorded after its last fill; the open cycle lists none', () => {
@@ -228,7 +248,7 @@ describe('cycleViews', () => {
 
 describe('summary', () => {
   test('carries the run, the cycle, the morning and the books', () => {
-    const p = parts({ fills: [fill('buy', 9, 110_000n, '2026-12-07')] })
+    const p = parts({ fills: [fill('buy', 9, 110_000n, '2026-12-07')] }, '2026-12-08')
     const latest = p.cycles[0]!
     const morning = ibReplay({ ...sliceOf(p, latest), target: '2026-12-08' })
     const s = buildIbSummary({ parts: p, cycle: latest, morning })

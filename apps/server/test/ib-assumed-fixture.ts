@@ -1,0 +1,58 @@
+import { defaultIbSettings, type IbOrder, type IbOrderKind, type IbOrderType, type IbRemark } from '@st/strategies/infinite-buying'
+import { assumption } from '../src/domain/ib/assumed'
+import { orderDto } from '../src/domain/ib/day-log'
+import { loadIbParts, type IbParts } from '../src/domain/ib/load'
+import type { IbCycleRow, IbSettledHow } from '../src/domain/ib/repo-types'
+import { makeFakes } from './http-fakes'
+
+type Fakes = ReturnType<typeof makeFakes>
+
+export const A_TICKER = 'TQQQ'
+export const A_START = '2026-12-01'
+/** The day most cases assume: a Monday, with 12-08 the next order day. */
+export const A_DAY = '2026-12-07'
+export const A_NEXT = '2026-12-08'
+/** 0.07%: a fee that is not zero and not a round number. */
+export const A_COST_PPM = 700
+
+export const order = (side: 'buy' | 'sell', type: IbOrderType, kind: IbOrderKind, price: bigint | null, shares: number, remarks: IbRemark[] = []): IbOrder =>
+  ({ side, type, kind, price, shares, remarks })
+
+/** A second-half day as the engine would send it for a holding of 100 shares. */
+export const DAY_ORDERS: IbOrder[] = [
+  order('buy', 'loc', 'main', 314_000n, 12),
+  order('buy', 'loc', 'average', 305_500n, 12),
+  order('sell', 'loc', 'quarter', 331_000n, 25),
+  order('sell', 'limit', 'take-profit', 362_000n, 75),
+]
+
+/** What a test adds to an IB run of `f`: sent orders, closes, booked fills, marks; and the parts as a reader of `orderDay` loads them. */
+export function assumedKit(f: Fakes, runId: number, ticker = A_TICKER) {
+  /** `orders`: the engine's orders, or the raw text of the row for one that cannot be read. */
+  const sent = (day: string, orders: readonly IbOrder[] | string, o: { kind?: 'morning' | 'resend'; cycleSeq?: number | null } = {}) =>
+    f.repos.ibDayLogRepo.insert({
+      runId, tradeDate: day, kind: o.kind ?? 'morning', engineVersion: 3, explainJson: '[]',
+      stateJson: JSON.stringify(o.cycleSeq === null ? {} : { cycleSeq: o.cycleSeq ?? 1 }),
+      ordersJson: typeof orders === 'string' ? orders : JSON.stringify(orders.map(orderDto)),
+    })
+  const close = (day: string, price: bigint, high: bigint | null = null) => f.repos.priceHistoryRepo.upsertClose({ ticker, tradeDate: day, close: price, high })
+  const fill = (side: 'buy' | 'sell', shares: number, price: bigint, filledOn: string, orderKind: IbOrderKind | null = null, fee = 0) =>
+    f.repos.ibFillRepo.insert({ runId, side, shares, price, fee, filledOn, source: 'manual', orderKind, orderPrice: null })
+  const mark = (day: string, how: IbSettledHow = 'manual') => f.repos.ibSettledDayRepo.mark(runId, day, how)
+  const partsAt = async (orderDay: string): Promise<IbParts> => loadIbParts((await f.repos.ibRunRepo.get(runId))!, f.repos, orderDay)
+  return { sent, close, fill, mark, partsAt }
+}
+
+/** A TQQQ run from 2026-12-01 with cycle 1, a $10,000 pool and a fee rate of 0.07%. */
+export async function assumedSetup() {
+  const f = makeFakes()
+  const runId = await f.repos.ibRunRepo.create({
+    ...defaultIbSettings(A_TICKER, 1_000_000), splits: 20, ticker: A_TICKER, name: 'Tq', costPpm: A_COST_PPM, startDate: A_START,
+  })
+  return { f, runId, ...assumedKit(f, runId) }
+}
+
+export const latestCycle = (p: IbParts): IbCycleRow => p.cycles.at(-1)!
+
+/** The assumption of the latest cycle, as every reader computes it. */
+export const assumedOf = (p: IbParts) => assumption(p, latestCycle(p))
