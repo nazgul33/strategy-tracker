@@ -179,9 +179,16 @@ per member):
 ### The bot asks first
 
 Every photo without a run in its caption is parked unread, and the bot replies to it with "Which
-strategy is this screenshot for?" and three buttons: Mean reversion, VR, Cancel. Mean reversion or
-VR reads the screenshot and matches it against that strategy's runs; Cancel discards it. Infinite
-Buying takes no screenshots, so it has no button.
+strategy is this screenshot for?" and four buttons in two rows: Mean reversion, VR, IB; then
+Cancel. A strategy's button reads the screenshot and matches it against that strategy's runs;
+Cancel discards it. The buttons go away from the question as soon as you press one, whatever the
+press turns out to mean; if the press could not be read, the bot's reply brings them back.
+
+For Infinite Buying the bot answers with one message: how many fills wait on the run's Pending tab
+and how they compare with the orders sent that day ("Of those: 2 as expected, 1 not expected."),
+how many were dropped as already booked, waiting or rejected, and how many are marked as possible
+duplicates. Nothing is booked and there are no Yes / No buttons: the fills are confirmed on the
+web (see "Infinite Buying: unbooked days run on assumed fills").
 
 - One question is open at a time per chat. Further photos are parked behind it, acknowledged with
   one "queued" line, and asked about in turn once the one before is answered. A photo whose caption
@@ -195,7 +202,8 @@ Buying takes no screenshots, so it has no button.
   and asks you to send them again. There is no timer: the line comes at server start or the next
   time you write to the bot.
 - Any parked photo holds the next cycle step of every active Value Rebalancing run, because it may
-  carry fills for any of them.
+  carry fills for any of them. Infinite Buying runs are never held, by a parked photo or by
+  screenshot fills that wait.
 - A photo the bot cannot download from Telegram, or cannot take in, is answered with a line asking
   for it again; one it cannot save is answered with a line saying to send it from the web app
   instead; a take-in that worked but whose reply could not be sent says to check the pending fills
@@ -211,7 +219,7 @@ limit sell when the day's high reached it. Those assumed fills count in every fi
 next morning's orders, and the morning message lists them at its top, day by day (the newest five
 in full).
 
-You settle a day in one of two ways:
+You settle a day in one of three ways:
 
 - **Filled as assumed**: one press, on the button under the morning message or on the run page's
   Pending tab. It books exactly what was assumed, for every assumed day up to that one, and
@@ -219,6 +227,19 @@ You settle a day in one of two ways:
   longer count; the reply names those days.)
 - **Edit and book** (Pending tab): change the fills to what your broker shows, add or remove
   lines, then book. No lines records that nothing filled that day.
+- **A screenshot**: upload the broker's fills list (**Upload screenshot** on the run's page or on
+  `#/ib/pending`), or send it to the bot and press IB (or caption it with the run id). Nothing is
+  booked by itself: its fills wait on the run's Pending tab, each one labelled against the orders
+  sent that day. *As expected* is a fill of an order the close implies filled; *differs* is a fill
+  of an order the app took as not filled (or with other shares); *already booked* is a fill of an
+  order that already has a booked fill; *not expected* matches no order; *no orders* is dated a
+  day on which none were sent; *not checked yet* is a day whose orders were sent and whose close
+  is not stored yet. Confirm a row one at a time (change it first if the read is wrong) or reject
+  it; **Confirm all** books only the rows that are *as expected*, are not marked as possible
+  duplicates and have a date read from the screenshot, oldest day first. A confirmed fill is a
+  fill like a typed one: it must stand on its own (a sell that only an earlier assumed buy can
+  carry is refused until you settle that day), it settles its day while it is there, and changed
+  orders are sent to you again. The screenshot is deleted once its last row is decided.
 
 Typing a fill on the Fills tab also settles its day while that fill is there; the dialog warns you
 when that makes assumed fills stop counting. A take-profit fill that the app shows as "uncertain"
@@ -241,12 +262,12 @@ The same fill screenshots can be uploaded from the web UI, with or without the b
 `VISION_MODEL` (or their Settings values); without them the upload answers 503.
 
 - **Upload screenshot** on a run's page pins the fills to that run; fills for other tickers are
-  ignored. The same button on a strategy's **Pending** page (`#/mr/pending`, `#/vr/pending`)
-  hands the screenshot in for that strategy: each ticker is matched against that strategy's active
-  runs only, with the same rules as a Telegram photo answered with that strategy. A ticker shared
-  by an MR run and a VR run is therefore never ambiguous across strategies; a screenshot that holds
-  fills for both is uploaded once from each Pending page. The API takes a `runId` or a `strategy`
-  (`mr` or `vr`) form field, exactly one of them.
+  ignored. The same button on a strategy's **Pending** page (`#/mr/pending`, `#/vr/pending`,
+  `#/ib/pending`) hands the screenshot in for that strategy: each ticker is matched against that
+  strategy's active runs only, with the same rules as a Telegram photo answered with that
+  strategy. A ticker shared by runs of different strategies is therefore never ambiguous across
+  strategies; a screenshot that holds fills for several is uploaded once from each Pending page.
+  The API takes a `runId` or a `strategy` (`mr`, `vr` or `ib`) form field, exactly one of them.
 - Accepted types are JPEG, PNG, WebP and GIF, up to 8 MB per file (HEIC is not supported).
 - Results show per file in the popup; nothing is booked there — the fills wait in **Pending** for
   confirmation, as with Telegram.
