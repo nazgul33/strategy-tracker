@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { ibApi } from '../api.ib';
 import { useAsync } from '../components/hooks';
 import { IbCreateForm } from '../components/ib/IbCreateForm';
+import { countText } from '../components/ib/ibAssumedText';
 import { modeText } from '../components/ib/ibText';
 import { Badge, Button, Card, EmptyNote, ErrorNote, Modal, Spinner, TableWrap, Td, Th } from '../components/ui';
 import { centsUsd } from '../format';
@@ -70,6 +71,11 @@ export function IbRunsPage() {
                     <span className="inline-flex flex-wrap items-center gap-1">
                       <Badge tone={runStatusTone(r.status)}>{t(enumLabelKey('status', r.status))}</Badge>
                       {r.holdReason !== null && <Badge tone="warning">{t('ib.splitCheck')}</Badge>}
+                      {r.pendingCount > 0 && (
+                        <a href={`#/ib/${r.id}?tab=pending`} data-testid={`ibRunPending-${r.id}`} className="hover:underline">
+                          <Badge tone="warning">{countText(t, 'ib.pendingRunLine', r.pendingCount)}</Badge>
+                        </a>
+                      )}
                     </span>
                   </Td>
                   <Td className="text-right tabular-nums">{r.cycleSeq}</Td>

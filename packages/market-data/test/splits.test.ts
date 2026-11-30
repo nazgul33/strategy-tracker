@@ -44,6 +44,7 @@ describe('split events', () => {
     expect(await fetchLastClose('NVDA', stub(fixture))).toEqual({
       date: '2024-06-12',
       close: 1_252_000n,
+      high: 1_268_800n,
       splits: [{ date: '2024-06-10', numerator: 10, denominator: 1 }],
     });
   });

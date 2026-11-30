@@ -38,6 +38,7 @@ export const IB_RUN: IbRunDto = {
   costPpm: 700,
   createdAt: '2026-12-07 14:00:00',
   holdReason: null,
+  assumeFrom: '2026-12-07',
   settings: IB_SETTINGS,
 };
 
@@ -91,6 +92,8 @@ export const IB_PLAN: IbPlanDto = {
   warnings: [],
   explain: IB_EXPLAIN,
   assumedSplits: [],
+  assumedDays: [],
+  notCountedYet: null,
 };
 
 export const IB_SUMMARY: IbRunSummaryDto = {
@@ -103,6 +106,7 @@ export const IB_SUMMARY: IbRunSummaryDto = {
   cashCents: 513_120,
   surplusCents: 0,
   valueCents: 561_120,
+  pendingCount: 0,
 };
 
 /** A TQQQ run on reverse day 2 with no close stored yet, so its value is not known. */
@@ -120,6 +124,7 @@ export const IB_SUMMARY_REVERSE: IbRunSummaryDto = {
   cashCents: 217_788,
   surplusCents: 0,
   valueCents: null,
+  pendingCount: 0,
 };
 
 export const IB_CYCLE: IbCycleDto = {
@@ -147,6 +152,9 @@ export const IB_DETAIL: IbRunDetailDto = {
   books: { shares: 8, avg: '608600', cashCents: 513_120, surplusCents: 0, evalCents: 48_000, valueCents: 561_120, runFeesCents: 0 },
   plan: IB_PLAN,
   splitHold: null,
+  pendingCount: 0,
+  sent: 'same',
+  warnDays: [],
 };
 
 /** The run detail with another id and name (the same books and plan). */

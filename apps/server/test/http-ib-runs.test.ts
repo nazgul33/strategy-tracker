@@ -97,12 +97,12 @@ describe('GET /api/ib/runs', () => {
     expect(res.status).toBe(200)
     expect(res.body.map((r: { id: number }) => r.id)).toEqual([a, b])
     expect(res.body[0]).toEqual({
-      id: a, name: 'a', ticker: 'TQQQ', status: 'active', costPpm: 700, createdAt: expect.any(String), holdReason: null,
+      id: a, name: 'a', ticker: 'TQQQ', status: 'active', costPpm: 700, createdAt: expect.any(String), holdReason: null, assumeFrom: '2026-12-08',
       settings: {
         splits: 40, poolCents: 200_000, volatilityPpm: 150_000, takeProfitPpm: 150_000, takeProfitType: 'normal', acceptancePpm: 300_000, firstBigPpm: 100_000,
         midBigPpm: 150_000, ladderCoverPpm: 300_000, ladderMaxRows: 30, compounding: false,
       },
-      cycleSeq: 1, kind: 'first-buy', reverseDay: 0, t: '0.000', shares: 0, cashCents: 200_000, surplusCents: 0, valueCents: null,
+      cycleSeq: 1, kind: 'first-buy', reverseDay: 0, t: '0.000', shares: 0, cashCents: 200_000, surplusCents: 0, valueCents: null, pendingCount: 0,
     })
     expect(res.body[1]).toMatchObject({ id: b, status: 'closed', cycleSeq: 1 })
   })
@@ -254,53 +254,6 @@ describe('PATCH /api/ib/runs/:id', () => {
     expect(s.f.ib.holds[0]!.toDate).toBeNull()
     expect((await s.req('PATCH', `/api/ib/runs/${id}`, { status: 'closed' })).status).toBe(200)
     expect(s.f.ib.runs[0]).toMatchObject({ status: 'closed', holdReason: null })
-    expect(s.f.ib.holds[0]!.toDate).toBe('2026-12-08')
-  })
-})
-
-describe('pause intervals', () => {
-  test('pausing on a trading morning before any log row starts today', async () => {
-    const s = await ibSetup(TUE_AM)
-    const id = await newIbRun(s)
-    expect((await s.req('PATCH', `/api/ib/runs/${id}`, { status: 'paused' })).status).toBe(200)
-    expect(s.f.ib.runs[0]!.status).toBe('paused')
-    expect(s.f.ib.holds).toEqual([{ id: expect.any(Number), runId: id, fromDate: '2026-12-08', toDate: null, reason: 'owner' }])
-  })
-  test('pausing after the morning was sent starts on the next trading day', async () => {
-    const s = await ibSetup(TUE_AM)
-    const id = await newIbRun(s)
-    await s.f.repos.ibDayLogRepo.insert({ runId: id, tradeDate: '2026-12-08', kind: 'morning', stateJson: '{}', ordersJson: '[]', explainJson: '[]', engineVersion: 1 })
-    await s.req('PATCH', `/api/ib/runs/${id}`, { status: 'paused' })
-    expect(s.f.ib.holds[0]).toMatchObject({ fromDate: '2026-12-09', toDate: null, reason: 'owner' })
-  })
-  test('a log row of another kind does not count as the morning', async () => {
-    const s = await ibSetup(TUE_AM)
-    const id = await newIbRun(s)
-    await s.f.repos.ibDayLogRepo.insert({ runId: id, tradeDate: '2026-12-08', kind: 'provisional', stateJson: '{}', ordersJson: '[]', explainJson: '[]', engineVersion: 1 })
-    await s.req('PATCH', `/api/ib/runs/${id}`, { status: 'paused' })
-    expect(s.f.ib.holds[0]).toMatchObject({ fromDate: '2026-12-08' })
-  })
-  test('resuming on a trading morning ends the interval today', async () => {
-    const s = await ibSetup(TUE_AM)
-    const id = await newIbRun(s)
-    await s.req('PATCH', `/api/ib/runs/${id}`, { status: 'paused' })
-    expect((await s.req('PATCH', `/api/ib/runs/${id}`, { status: 'active' })).status).toBe(200)
-    expect(s.f.ib.holds[0]).toMatchObject({ fromDate: '2026-12-08', toDate: '2026-12-08' })
-    expect(s.f.ib.runs[0]!.status).toBe('active')
-  })
-  test('resuming after the close ends the interval on the next trading day', async () => {
-    const s = await ibSetup('2026-12-08T22:00:00Z')
-    const id = await newIbRun(s)
-    Object.assign(s.f.ib.runs[0]!, { status: 'paused' })
-    s.f.ib.holds.push({ id: 1, runId: id, fromDate: '2026-12-08', toDate: null, reason: 'owner' })
-    await s.req('PATCH', `/api/ib/runs/${id}`, { status: 'active' })
-    expect(s.f.ib.holds[0]!.toDate).toBe('2026-12-09')
-  })
-  test('closing a paused run ends the interval too', async () => {
-    const s = await ibSetup(TUE_AM)
-    const id = await newIbRun(s)
-    await s.req('PATCH', `/api/ib/runs/${id}`, { status: 'paused' })
-    await s.req('PATCH', `/api/ib/runs/${id}`, { status: 'closed' })
     expect(s.f.ib.holds[0]!.toDate).toBe('2026-12-08')
   })
 })

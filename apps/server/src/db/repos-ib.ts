@@ -1,12 +1,13 @@
-import { eq, and, desc, lt, isNull, inArray } from 'drizzle-orm'
+import { eq, and, desc, lt, gte, isNull, inArray, sql } from 'drizzle-orm'
 import { INFINITE_BUYING } from '@st/strategies/infinite-buying'
 import * as s from './schema'
+import { SENT_KINDS } from '../domain/ib/sent-orders'
 import type { Db } from './db-type'
 import { normTicker } from './repos-bars'
 import {
   IbNameTakenError,
   type IbCorrectionRepo, type IbCycleRepo, type IbDayLogRepo, type IbFillRepo, type IbHoldRepo, type IbRefPriceRepo, type IbRefPriceRow,
-  type IbRepos, type IbRunRepo, type IbRunRow,
+  type IbRepos, type IbRunRepo, type IbRunRow, type IbSettledDayRepo, type IbSettledHow,
 } from '../domain/ib/repo-types'
 
 // Key order is the IbRunRow key order.
@@ -16,7 +17,7 @@ const ibRunColumns = {
   splits: s.ibRuns.splits, poolCents: s.ibRuns.poolCents, volatilityPpm: s.ibRuns.volatilityPpm, compounding: s.ibRuns.compounding,
   takeProfitPpm: s.ibRuns.takeProfitPpm, takeProfitType: s.ibRuns.takeProfitType, acceptancePpm: s.ibRuns.acceptancePpm,
   firstBigPpm: s.ibRuns.firstBigPpm, midBigPpm: s.ibRuns.midBigPpm, ladderCoverPpm: s.ibRuns.ladderCoverPpm, ladderMaxRows: s.ibRuns.ladderMaxRows,
-  holdReason: s.ibRuns.holdReason,
+  holdReason: s.ibRuns.holdReason, assumeFrom: s.ibRuns.assumeFrom,
 }
 
 // drizzle wraps the driver error: the code and key name are on `.cause`.
@@ -43,7 +44,7 @@ export function getIbRepos(db: Db): IbRepos {
           await tx.insert(s.ibRuns).values({
             runId, splits: input.splits, poolCents: input.poolCents, volatilityPpm: input.volatilityPpm, takeProfitPpm: input.takeProfitPpm,
             takeProfitType: input.takeProfitType, acceptancePpm: input.acceptancePpm, firstBigPpm: input.firstBigPpm, midBigPpm: input.midBigPpm,
-            ladderCoverPpm: input.ladderCoverPpm, ladderMaxRows: input.ladderMaxRows, compounding: input.compounding,
+            ladderCoverPpm: input.ladderCoverPpm, ladderMaxRows: input.ladderMaxRows, compounding: input.compounding, assumeFrom: input.startDate,
           })
           await tx.insert(s.ibCycles).values({
             runId, seq: 1, startDate: input.startDate, poolCents: input.poolCents, surplusCents: 0, splits: input.splits,
@@ -107,7 +108,11 @@ export function getIbRepos(db: Db): IbRepos {
     },
     async update(runId, id, p) {
       await db.update(s.ibFills)
-        .set({ side: p.side, shares: p.shares, price: p.price, fee: p.fee, filledOn: p.filledOn, orderKind: p.orderKind })
+        .set({
+          side: p.side, shares: p.shares, price: p.price, fee: p.fee, filledOn: p.filledOn, orderKind: p.orderKind,
+          // A fill the owner edited is no longer the app's assumption.
+          source: sql`CASE WHEN ${s.ibFills.source} = 'assumed' THEN 'manual' ELSE ${s.ibFills.source} END`,
+        })
         .where(and(eq(s.ibFills.id, id), eq(s.ibFills.runId, runId)))
     },
     async deleteById(runId, id) {
@@ -177,7 +182,40 @@ export function getIbRepos(db: Db): IbRepos {
         .orderBy(desc(s.ibDayLogs.id)).limit(1)
       return rows[0] ?? null
     },
+    // The state of a row lists every open assumed day: only its cycle number leaves the database, and an unreadable state is a null.
+    async listSent(runId, from) {
+      const seqType = sql`JSON_TYPE(JSON_EXTRACT(${s.ibDayLogs.stateJson}, '$.cycleSeq'))`
+      const rows = await db.select({
+        id: s.ibDayLogs.id, tradeDate: s.ibDayLogs.tradeDate, ordersJson: s.ibDayLogs.ordersJson,
+        cycleSeq: sql<string | number | null>`CASE WHEN JSON_VALID(${s.ibDayLogs.stateJson}) AND ${seqType} = 'INTEGER' THEN CAST(JSON_VALUE(${s.ibDayLogs.stateJson}, '$.cycleSeq') AS SIGNED) END`,
+      }).from(s.ibDayLogs)
+        .where(and(eq(s.ibDayLogs.runId, runId), gte(s.ibDayLogs.tradeDate, from), inArray(s.ibDayLogs.kind, [...SENT_KINDS])))
+        .orderBy(s.ibDayLogs.id)
+      return rows.map((r) => ({ ...r, cycleSeq: r.cycleSeq === null ? null : Number(r.cycleSeq) }))
+    },
   } satisfies IbDayLogRepo
 
-  return { ibRunRepo, ibCycleRepo, ibFillRepo, ibCorrectionRepo, ibHoldRepo, ibRefPriceRepo, ibDayLogRepo }
+  // The no-op update keeps a mark that is already there; unlike INSERT IGNORE it still refuses a bad value.
+  const markIn = (q: Pick<Db, 'insert'>, runId: number, tradeDate: string, how: IbSettledHow) =>
+    q.insert(s.ibSettledDays).values({ runId, tradeDate, how }).onDuplicateKeyUpdate({ set: { runId: sql`${s.ibSettledDays.runId}` } })
+  const ibSettledDayRepo = {
+    async listForRun(runId) { return db.select().from(s.ibSettledDays).where(eq(s.ibSettledDays.runId, runId)).orderBy(s.ibSettledDays.tradeDate) },
+    async mark(runId, tradeDate, how) { await markIn(db, runId, tradeDate, how) },
+    async settle(runId, days, fills) {
+      const foreign = fills.find((f) => f.runId !== runId)
+      if (foreign !== undefined) throw new Error(`ib settle for run ${runId} was given a fill of run ${foreign.runId}`)
+      if (days.length === 0 && fills.length === 0) return []
+      return db.transaction(async (tx) => {
+        const ids: number[] = []
+        for (const f of fills) {
+          const [res] = await tx.insert(s.ibFills).values(f)
+          ids.push(res.insertId)
+        }
+        for (const d of days) await markIn(tx, runId, d.tradeDate, d.how)
+        return ids
+      })
+    },
+  } satisfies IbSettledDayRepo
+
+  return { ibRunRepo, ibCycleRepo, ibFillRepo, ibCorrectionRepo, ibHoldRepo, ibRefPriceRepo, ibDayLogRepo, ibSettledDayRepo }
 }

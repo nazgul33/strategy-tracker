@@ -132,9 +132,15 @@ export function buildChoiceKeyboard(id: string, labels: { mr: string; vr: string
   }
 }
 
-/** One row per split, in the order given; a press comes back as `ib:s:<runId>:<effectiveOn>`. */
-export function buildIbSplitKeyboard(runId: number, splits: { effectiveOn: string; label: string }[]) {
+/**
+ * One row per split, in the order given; a press comes back as `ib:s:<runId>:<effectiveOn>`.
+ * Then one row for the assumed fills when `fills` is given: `ib:f:<runId>:<through>`.
+ */
+export function buildIbOrdersKeyboard(runId: number, splits: { effectiveOn: string; label: string }[], fills: { through: string; label: string } | null) {
   return {
-    inline_keyboard: splits.map((s) => [{ text: s.label, callback_data: `ib:s:${runId}:${s.effectiveOn}` }]),
+    inline_keyboard: [
+      ...splits.map((s) => [{ text: s.label, callback_data: `ib:s:${runId}:${s.effectiveOn}` }]),
+      ...(fills === null ? [] : [[{ text: fills.label, callback_data: `ib:f:${runId}:${fills.through}` }]]),
+    ],
   }
 }

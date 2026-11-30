@@ -47,8 +47,8 @@ describeIf('db integration: infinite buying repositories', () => {
       acceptancePpm: 250_000, firstBigPpm: 90_000, midBigPpm: 140_000, ladderCoverPpm: 280_000, ladderMaxRows: 25,
     })
     expect(Object.keys(row).sort()).toEqual([
-      'acceptancePpm', 'compounding', 'costPpm', 'createdAt', 'firstBigPpm', 'holdReason', 'id', 'ladderCoverPpm', 'ladderMaxRows', 'midBigPpm',
-      'name', 'poolCents', 'splits', 'status', 'strategyKey', 'takeProfitPpm', 'takeProfitType', 'ticker', 'volatilityPpm',
+      'acceptancePpm', 'assumeFrom', 'compounding', 'costPpm', 'createdAt', 'firstBigPpm', 'holdReason', 'id', 'ladderCoverPpm', 'ladderMaxRows',
+      'midBigPpm', 'name', 'poolCents', 'splits', 'status', 'strategyKey', 'takeProfitPpm', 'takeProfitType', 'ticker', 'volatilityPpm',
     ])
     expect(await repos.ibCycleRepo.listForRun(id)).toHaveLength(1)
     expect(await repos.ibCycleRepo.latest(id)).toMatchObject({
@@ -56,6 +56,19 @@ describeIf('db integration: infinite buying repositories', () => {
     })
     expect(await selectRows(sql`SELECT strategy_key FROM strategy_runs WHERE id = ${id}`)).toEqual([{ strategy_key: 'infinite-buying' }])
     expect((await repos.ibRunRepo.list()).filter((r) => r.id === id)).toHaveLength(1)
+  })
+
+  test('a created run assumes from its start date', async () => {
+    const id = await repos.ibRunRepo.create(newIb({ startDate: '2026-11-05' }))
+    expect((await repos.ibRunRepo.get(id))!.assumeFrom).toBe('2026-11-05')
+    expect((await repos.ibRunRepo.list()).find((r) => r.id === id)!.assumeFrom).toBe('2026-11-05')
+  })
+
+  test('a run stored before the migration (assume_from null) reads back as null', async () => {
+    const id = await repos.ibRunRepo.create(newIb())
+    await db.execute(sql`UPDATE ib_runs SET assume_from = NULL WHERE run_id = ${id}`)
+    expect((await repos.ibRunRepo.get(id))!.assumeFrom).toBeNull()
+    expect((await repos.ibRunRepo.list()).find((r) => r.id === id)!.assumeFrom).toBeNull()
   })
 
   test('a taken name is refused and leaves nothing behind', async () => {
@@ -139,7 +152,7 @@ describeIf('db integration: infinite buying repositories', () => {
     const a = await repos.ibRunRepo.create(newIb())
     const b = await repos.ibRunRepo.create(newIb())
     const fill = (runId: number, filledOn: string, shares: number) =>
-      ({ runId, side: 'buy' as const, shares, price: 500_000n, fee: 3, filledOn, source: 'manual' as const, orderKind: 'loc' as string | null })
+      ({ runId, side: 'buy' as const, shares, price: 500_000n, fee: 3, filledOn, source: 'manual' as const, orderKind: 'loc' as string | null, orderPrice: null })
     const late = await repos.ibFillRepo.insert(fill(a, '2026-11-09', 1))
     const early1 = await repos.ibFillRepo.insert(fill(a, '2026-11-03', 2))
     const early2 = await repos.ibFillRepo.insert({ ...fill(a, '2026-11-03', 3), orderKind: null })
@@ -157,6 +170,18 @@ describeIf('db integration: infinite buying repositories', () => {
     expect(await repos.ibFillRepo.get(a, early1)).toMatchObject({ side: 'sell', shares: 4, price: 600_000n, fee: 5, filledOn: '2026-11-10', source: 'manual', orderKind: 'limit' })
     await repos.ibFillRepo.deleteById(a, early2)
     expect((await repos.ibFillRepo.listForRun(a)).map((f) => f.id)).toEqual([late, early1])
+  })
+
+  test('a fill keeps its source and order price, and an edit changes the source of an assumed fill to manual and the order price never', async () => {
+    const a = await repos.ibRunRepo.create(newIb())
+    const base = { runId: a, side: 'buy' as const, shares: 2, price: 500_000n, fee: 3, filledOn: '2026-11-03' }
+    const assumed = await repos.ibFillRepo.insert({ ...base, source: 'assumed', orderKind: 'loc', orderPrice: 512_300n })
+    const typed = await repos.ibFillRepo.insert({ ...base, shares: 3, source: 'manual', orderKind: null, orderPrice: null })
+    expect(await repos.ibFillRepo.get(a, assumed)).toMatchObject({ source: 'assumed', orderKind: 'loc', orderPrice: 512_300n })
+    expect(await repos.ibFillRepo.get(a, typed)).toMatchObject({ source: 'manual', orderPrice: null })
+    await repos.ibFillRepo.update(a, assumed, { side: 'sell', shares: 4, price: 600_000n, fee: 5, filledOn: '2026-11-10', orderKind: 'limit' })
+    expect(await repos.ibFillRepo.get(a, assumed)).toMatchObject({ side: 'sell', shares: 4, price: 600_000n, source: 'manual', orderKind: 'limit', orderPrice: 512_300n })
+    expect((await repos.ibFillRepo.listForRun(a)).map((x) => [x.id, x.source, x.orderPrice])).toEqual([[typed, 'manual', null], [assumed, 'manual', 512_300n]])
   })
 
   test('corrections are run-scoped and listed by effective date, then id', async () => {
@@ -244,5 +269,25 @@ describeIf('db integration: infinite buying repositories', () => {
     expect(await repos.ibDayLogRepo.latestForDate(a, '2026-11-03', [])).toBeNull()
     expect((await repos.ibDayLogRepo.get(a, l3))!.id).toBe(l3)
     expect(await repos.ibDayLogRepo.get(a, foreign)).toBeNull()
+  })
+
+  test('listSent answers morning and resend rows from the day on, oldest first, and no provisional, skipped or paused row', async () => {
+    const a = await repos.ibRunRepo.create(newIb())
+    const b = await repos.ibRunRepo.create(newIb())
+    const log = (runId: number, tradeDate: string, kind: 'morning' | 'resend' | 'provisional' | 'skipped' | 'paused') =>
+      repos.ibDayLogRepo.insert({ runId, tradeDate, kind, stateJson: '{}', ordersJson: '[{"o":1}]', explainJson: '[]', engineVersion: 3 })
+    await log(a, '2026-11-02', 'morning')
+    const m3 = await log(a, '2026-11-03', 'morning')
+    await log(a, '2026-11-04', 'provisional')
+    const m5 = await log(a, '2026-11-05', 'morning')
+    await log(a, '2026-11-06', 'skipped')
+    await log(a, '2026-11-09', 'paused')
+    const r3 = await log(a, '2026-11-03', 'resend')
+    await log(b, '2026-11-03', 'morning')
+    const rows = await repos.ibDayLogRepo.listSent(a, '2026-11-03')
+    expect(rows.map((r) => [r.id, r.tradeDate])).toEqual([[m3, '2026-11-03'], [m5, '2026-11-05'], [r3, '2026-11-03']])
+    // Only what the assumption reads: the state and the explanation stay in the database.
+    expect(rows[0]).toEqual({ id: m3, tradeDate: '2026-11-03', ordersJson: '[{"o":1}]', cycleSeq: null })
+    expect(await repos.ibDayLogRepo.listSent(a, '2026-11-06')).toEqual([])
   })
 })

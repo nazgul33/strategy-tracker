@@ -65,6 +65,13 @@ export function getBarRepos(
       ).onDuplicateKeyUpdate({ set: { close: sql`values(${s.priceHistory.close})` } })
       return rows.length
     },
+    // The close of a day and, when `high` is a value, its high. A stored high is never emptied; open and low are left as they are.
+    async upsertClose(row: { ticker: string; tradeDate: string; close: bigint; high?: bigint | null }): Promise<void> {
+      const high = row.high ?? null
+      await db.insert(s.priceHistory).values({ ticker: normTicker(row.ticker), tradeDate: row.tradeDate, close: row.close, high }).onDuplicateKeyUpdate({
+        set: { close: sql`values(${s.priceHistory.close})`, ...(high === null ? {} : { high: sql`values(${s.priceHistory.high})` }) },
+      })
+    },
     async upsertBars(rows: BarRow[]): Promise<number> {
       if (!rows.length) return 0
       await upsertBarRows(db, rows)

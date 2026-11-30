@@ -4,8 +4,8 @@ import { MAX_SPLIT_PART, normalizeSplitRatio } from '@st/market-data'
 import { normTicker } from '../../db/repos-bars'
 import type { NewPriceSplit, PriceSplitRepo, PriceSplitRow } from '../repo-types'
 import { withRunLock } from '../run-lock'
-import { checkWouldBe, parseNote, releaseSplitHold } from './corrections'
-import { beginWrite, endWrite, IbNotFoundError, isIsoDate, NEW_ENTRY_ID } from './entry'
+import { parseNote, releaseSplitHold, wouldBeCorrection } from './corrections'
+import { beginWrite, checkBooked, checkWrite, endWrite, IbNotFoundError, isIsoDate } from './entry'
 import { loadIbParts, type IbLoadRepos, type IbParts } from './load'
 import type { NyNow } from './order-day'
 import type { IbCorrectionRepo, IbRunRepo, IbRunRow, NewIbCorrection } from './repo-types'
@@ -44,23 +44,35 @@ async function siblingsOf(run: IbRunRow, repos: IbSplitDeps['repos']): Promise<I
   return (await repos.ibRunRepo.list()).filter((r) => r.id !== run.id && normTicker(r.ticker) === ticker)
 }
 
-/** The parts of the siblings whose books are still read every morning: the active and the paused ones. Read without their lock. */
-const liveParts = (siblings: readonly IbRunRow[], repos: IbSplitDeps['repos']): Promise<IbParts[]> =>
-  Promise.all(siblings.filter((r) => r.status === 'active' || r.status === 'paused').map((r) => loadIbParts(r, repos)))
+/** The parts of the siblings whose books are still read every morning: the active and the paused ones, as of the order day `target`. Read without their lock. */
+const liveParts = (siblings: readonly IbRunRow[], repos: IbSplitDeps['repos'], target: ISODate): Promise<IbParts[]> =>
+  Promise.all(siblings.filter((r) => r.status === 'active' || r.status === 'paused').map((r) => loadIbParts(r, repos, target)))
 
 /**
  * Each run's latest cycle, the only one that assumes a split, read with the ticker's recorded splits as `change` leaves them and the run's own
  * corrections: its books must hold and it must not end before a later fill. A refusal is thrown as `code`.
+ * The booked entries only: a split change is not held against the assumed days of another run.
  */
 function checkSplitChange(runs: readonly IbParts[], change: (splits: PriceSplitRow[]) => PriceSplitRow[], target: ISODate, code: string): void {
   for (const parts of runs) {
     const cycle = parts.cycles.at(-1)
     if (cycle === undefined) continue
     try {
-      checkWouldBe({ ...parts, priceSplits: change(parts.priceSplits) }, cycle, parts.corrections, target)
+      checkBooked({ ...parts, priceSplits: change(parts.priceSplits) }, cycle, target)
     } catch (e) {
       throw e instanceof DomainError ? new DomainError(code) : e
     }
+  }
+}
+
+/** Runs a check; `ib-settle-first` is answered, not thrown, for the caller to throw after its other checks. Any other error is thrown. */
+function refusedUntilSettled(check: () => void): DomainError | null {
+  try {
+    check()
+    return null
+  } catch (e) {
+    if (e instanceof DomainError && e.kind === 'ib-settle-first') return e
+    throw e
   }
 }
 
@@ -84,9 +96,12 @@ export function enterIbSplit(run: IbRunRow, body: unknown, deps: IbSplitDeps): P
     const withSplit = (splits: PriceSplitRow[]): PriceSplitRow[] => [...splits, { ...split, source: 'owner', recordedAt: '' }]
     const recorded: IbParts = { ...parts, priceSplits: withSplit(parts.priceSplits) }
     const answeredBy = splitStates(recorded, parts.corrections).find((s) => s.effectiveOn === effectiveOn)?.correctionId ?? null
-    checkWouldBe(recorded, latest, answeredBy === null ? [...parts.corrections, { ...entry, id: NEW_ENTRY_ID, createdAt: '' }] : parts.corrections, target)
+    const then: IbParts = answeredBy === null ? { ...recorded, corrections: [...parts.corrections, wouldBeCorrection(entry)] } : recorded
+    // A refusal the owner settles away (`ib-settle-first`) waits until the other runs have been checked: theirs is the one that stays.
+    const settleFirst = refusedUntilSettled(() => checkWrite(parts, then, latest, effectiveOn, target))
     // Every other live run on the ticker will assume the split, or read it through the answer it already has for that day.
-    checkSplitChange(await liveParts(await siblingsOf(current, deps.repos), deps.repos), withSplit, target, 'ib-split-breaks-run')
+    checkSplitChange(await liveParts(await siblingsOf(current, deps.repos), deps.repos, target), withSplit, target, 'ib-split-breaks-run')
+    if (settleFirst !== null) throw settleFirst
     // False when another writer recorded a split for that day after the parts were read.
     if (!(await deps.repos.priceSplitRepo.recordOwner(split))) throw new DomainError('ib-split-recorded')
     const id = answeredBy ?? (await insertAnswer(entry, split, deps.repos))
@@ -109,7 +124,16 @@ export function removeIbOwnerSplit(run: IbRunRow, effectiveOn: string, deps: IbS
       if (corrections.some((c) => isSplitAnswerOn(c, effectiveOn))) throw new DomainError('ib-split-answered')
     }
     const without = (splits: PriceSplitRow[]): PriceSplitRow[] => splits.filter((s) => s.effectiveOn !== split.effectiveOn)
-    checkSplitChange([parts, ...(await liveParts(others, repos))], without, target, 'ib-split-in-use')
+    // The removing run is checked as a write of the split's day, like the entering one: `ib-settle-first` where only its assumed days
+    // are in the way, and any other refusal of its books as the removal's own code. The other runs are checked on their booked entries.
+    let settleFirst: DomainError | null = null
+    try {
+      settleFirst = refusedUntilSettled(() => checkWrite(parts, { ...parts, priceSplits: without(parts.priceSplits) }, parts.cycles.at(-1)!, split.effectiveOn, target))
+    } catch (e) {
+      throw e instanceof DomainError ? new DomainError('ib-split-in-use') : e
+    }
+    checkSplitChange(await liveParts(others, repos, target), without, target, 'ib-split-in-use')
+    if (settleFirst !== null) throw settleFirst
     if (!(await repos.priceSplitRepo.removeOwner(current.ticker, split.effectiveOn))) throw new DomainError('ib-split-not-removable')
     await endWrite(current, deps, target)
   })

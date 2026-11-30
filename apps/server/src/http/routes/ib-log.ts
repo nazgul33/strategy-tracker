@@ -5,12 +5,11 @@ import { ibRunParam } from './ib-entries'
 import { logDto, logStanding, type IbLogContext } from '../../domain/ib/day-log'
 import { loadIbParts, type IbParts } from '../../domain/ib/load'
 import { checkDto, checkLog } from '../../domain/ib/log-check'
-import { nyNowOf } from '../../domain/ib/order-day'
+import { nyNowOf, orderDay } from '../../domain/ib/order-day'
 import type { IbRunRow } from '../../domain/ib/repo-types'
 import { logIbPlan } from '../../domain/ib/resend'
 import { cycleViews } from '../../domain/ib/view'
-import { broadcastNotice } from '../../wire/broadcast'
-import { ibSplitButtons } from '../../wire/ib-actions'
+import { sendIbOrders } from '../../wire/ib-orders'
 
 const NOT_FOUND = { error: 'not found' }
 const LOG_PAGE_DEFAULT = 10
@@ -33,7 +32,7 @@ export function ibLogRouter(deps: HttpDeps): Hono {
     if (rawBefore !== undefined && before === null) return c.json({ error: 'invalid before' }, 400)
     const limit = rawLimit === undefined ? LOG_PAGE_DEFAULT : parseId(rawLimit)
     if (limit === null || limit > LOG_PAGE_MAX) return c.json({ error: 'invalid limit' }, 400)
-    const [rows, parts] = await Promise.all([deps.repos.ibDayLogRepo.listBefore(run.id, before, limit + 1), loadIbParts(run, deps.repos)])
+    const [rows, parts] = await Promise.all([deps.repos.ibDayLogRepo.listBefore(run.id, before, limit + 1), loadIbParts(run, deps.repos, orderDay(nyNowOf(deps)))])
     const page = rows.slice(0, limit)
     const ctx = logContext(parts)
     return c.json({ entries: page.map((row) => logDto(row, ctx)), nextBefore: rows.length > limit ? page[page.length - 1]!.id : null })
@@ -43,7 +42,7 @@ export function ibLogRouter(deps: HttpDeps): Hono {
     const logId = parseId(c.req.param('logId') ?? '')
     const row = logId === null ? null : await deps.repos.ibDayLogRepo.get(run.id, logId)
     if (!row) return c.json(NOT_FOUND, 404)
-    const [parts, storedRef] = await Promise.all([loadIbParts(run, deps.repos), deps.repos.ibRefPriceRepo.get(run.ticker, row.tradeDate)])
+    const [parts, storedRef] = await Promise.all([loadIbParts(run, deps.repos, orderDay(nyNowOf(deps))), deps.repos.ibRefPriceRepo.get(run.ticker, row.tradeDate)])
     if (!logStanding(row, logContext(parts)).checkable) return c.json({ error: 'ib-log-not-checkable' }, 409)
     return c.json(jsonBig(checkDto(checkLog(row, parts, storedRef))))
   }))
@@ -55,9 +54,8 @@ export function ibLogRouter(deps: HttpDeps): Hono {
     if (logged === 'blocked') return c.json({ error: 'ib-nothing-to-send' }, 409)
     let sent = false
     if (body?.send !== false) {
-      const text = { record: logged.chunks.join('\n'), send: logged.chunks, extra: ibSplitButtons(run.id, logged.assumedSplits, lang) }
       const notify = { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: deps.repos.notificationRepo }
-      sent = (await broadcastNotice(notify, run.id, text, { kind: 'ib-orders' })).recorded > 0
+      sent = (await sendIbOrders(notify, run.id, logged.chunks, logged, lang)).recorded > 0
     }
     return c.json({ logId: logged.logId, sent })
   }))

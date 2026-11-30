@@ -1,0 +1,96 @@
+import type { MsgEntry } from './i18n'
+
+/** The assumed days of an Infinite Buying run: their block in the orders message, the button under it with its answers, and the line in /status. */
+export const IB_ASSUMED_CATALOG: Record<string, MsgEntry> = {
+  'ib-assumed-day': { en: '{date}: the fills are not booked. Assumed from the close {close}:', ko: '{date}: 체결이 기록되지 않았습니다. 종가 {close} 기준으로 가정합니다:' },
+  'ib-assumed-day-none': {
+    en: '{date}: the fills are not booked. At the close {close} no order is assumed filled.',
+    ko: '{date}: 체결이 기록되지 않았습니다. 종가 {close} 기준으로 체결되었다고 가정하는 주문이 없습니다.',
+  },
+  'ib-assumed-filled': {
+    en: '  filled      {side} {type} {shares} @ {price} ({kind}) → {shares} @ {fillPrice}',
+    ko: '  체결  {side} {type} {shares}주 @ {price} ({kind}) → {shares}주 @ {fillPrice}',
+  },
+  'ib-assumed-filled-market': {
+    en: '  filled      {side} {type} {shares} ({kind}) → {shares} @ {fillPrice}',
+    ko: '  체결  {side} {type} {shares}주 ({kind}) → {shares}주 @ {fillPrice}',
+  },
+  'ib-assumed-not-filled': { en: '  not filled  {n} other orders', ko: '  미체결  그 밖의 주문 {n}건' },
+  'ib-assumed-not-filled-one': { en: '  not filled  1 other order', ko: '  미체결  그 밖의 주문 1건' },
+  'ib-assumed-uncertain': {
+    en: '  uncertain   {side} {type} {shares} @ {price} ({kind}): the day high was {high}. If it filled before or after hours, book it as a take-profit fill.',
+    ko: '  불확실  {side} {type} {shares}주 @ {price} ({kind}): 그날 고가는 {high}입니다. 장 시작 전이나 장 마감 후에 체결되었다면 익절 체결로 기록하세요.',
+  },
+  'ib-assumed-uncertain-nohigh': {
+    en: '  uncertain   {side} {type} {shares} @ {price} ({kind}): the close did not reach it. If it filled during the day or after hours, book it as a take-profit fill.',
+    ko: '  불확실  {side} {type} {shares}주 @ {price} ({kind}): 종가가 이 가격에 미치지 못했습니다. 장중이나 장 마감 후에 체결되었다면 익절 체결로 기록하세요.',
+  },
+  'ib-assumed-not-placed': {
+    en: '  not placed  {side} {type} {shares} @ {price} ({kind}): outside the order price acceptance range',
+    ko: '  내지 않음  {side} {type} {shares}주 @ {price} ({kind}): 주문가 허용 범위 밖',
+  },
+  'ib-assumed-booked': { en: '  booked      {kind}: you booked this one yourself', ko: '  기록됨  {kind}: 직접 기록한 체결입니다' },
+  'ib-assumed-flag-misfit': {
+    en: '{date}: the books cannot carry what the close implies for that day\'s orders. Nothing is assumed; book that day\'s fills on the run page.',
+    ko: '{date}: 종가에 따른 그날 주문의 체결을 장부에 담을 수 없습니다. 아무것도 가정하지 않습니다. 런 페이지에서 그날의 체결을 기록하세요.',
+  },
+  'ib-assumed-flag-old-cycle': {
+    en: '{date}: that day\'s orders were sent for a cycle that has since ended. Nothing is assumed; book that day\'s fills on the run page.',
+    ko: '{date}: 그날 주문은 그 뒤에 끝난 사이클에서 보낸 것입니다. 아무것도 가정하지 않습니다. 런 페이지에서 그날의 체결을 기록하세요.',
+  },
+  'ib-assumed-flag-no-close': {
+    en: '{date}: no close is stored for that day. Nothing is assumed; book that day\'s fills on the run page.',
+    ko: '{date}: 그날의 종가가 저장되어 있지 않습니다. 아무것도 가정하지 않습니다. 런 페이지에서 그날의 체결을 기록하세요.',
+  },
+  'ib-assumed-flag-bad-log': {
+    en: '{date}: that day\'s sent orders cannot be read. Nothing is assumed; book that day\'s fills on the run page.',
+    ko: '{date}: 그날 보낸 주문을 읽을 수 없습니다. 아무것도 가정하지 않습니다. 런 페이지에서 그날의 체결을 기록하세요.',
+  },
+  'ib-assumed-older': {
+    en: '{n} older days are also on assumed fills ({from} to {to}); see the run page.',
+    ko: '그 이전 {n}일({from} ~ {to})도 체결 여부를 가정하고 있습니다. 런 페이지를 확인하세요.',
+  },
+  'ib-assumed-older-one': {
+    en: '1 older day is also on assumed fills ({from}); see the run page.',
+    ko: '그 이전 1일({from})도 체결 여부를 가정하고 있습니다. 런 페이지를 확인하세요.',
+  },
+  'ib-assumed-days-how': {
+    en: 'Today\'s orders build on this. Settle it with the button, on the run page, or by booking the fills.',
+    ko: '오늘 주문은 이것을 바탕으로 계산했습니다. 버튼으로, 런 페이지에서, 또는 체결을 기록해서 확정하세요.',
+  },
+  'ib-assumed-days-how-nobutton': {
+    en: 'Today\'s orders build on this. Settle it on the run page, or by booking the fills.',
+    ko: '오늘 주문은 이것을 바탕으로 계산했습니다. 런 페이지에서, 또는 체결을 기록해서 확정하세요.',
+  },
+  'ib-assumed-days-how-waiting': {
+    en: 'Settle this with the button, on the run page, or by booking the fills.',
+    ko: '버튼으로, 런 페이지에서, 또는 체결을 기록해서 확정하세요.',
+  },
+  'ib-assumed-days-how-waiting-nobutton': {
+    en: 'Settle this on the run page, or by booking the fills.',
+    ko: '런 페이지에서, 또는 체결을 기록해서 확정하세요.',
+  },
+  'ib-btn-filled-assumed': { en: 'Filled as assumed', ko: '가정대로 체결' },
+  'ib-settled': { en: '{name}  {ticker} — Booked as assumed: {list}.', ko: '{name}  {ticker} — 가정대로 기록했습니다: {list}.' },
+  'ib-settled-item': { en: '{date} ({n} fills)', ko: '{date} (체결 {n}건)' },
+  'ib-settled-item-one': { en: '{date} (1 fill)', ko: '{date} (체결 1건)' },
+  'ib-settled-item-none': { en: '{date} (nothing filled)', ko: '{date} (체결 없음)' },
+  'ib-settled-left': { en: 'Left for you to book on the run page: {list}.', ko: '런 페이지에서 직접 기록하도록 남겨 둔 날: {list}.' },
+  'ib-settled-nothing': {
+    en: '{name}  {ticker} — Nothing is left to book as assumed up to {date}.',
+    ko: '{name}  {ticker} — {date}까지 가정대로 기록할 것이 남아 있지 않습니다.',
+  },
+  'ib-settled-gone': { en: 'There is nothing to book as assumed any more.', ko: '가정대로 기록할 것이 더 이상 없습니다.' },
+  'ib-settled-with-later': {
+    en: '{name}  {ticker} — These days can only be booked together with the later assumed days. Use "Filled as assumed" under the newest orders message, or settle on the run page.',
+    ko: '{name}  {ticker} — 이 날들은 그 뒤의 체결 여부를 가정하고 있는 날들과 함께여야만 기록할 수 있습니다. 가장 최근 주문 메시지 아래의 "가정대로 체결"을 누르거나 런 페이지에서 확정하세요.',
+  },
+  'ib-settled-flagged-first': {
+    en: '{name}  {ticker} — Not booked. Some days could not be assumed, and booking the others first would change the figures. Book those days on the run page first.',
+    ko: '{name}  {ticker} — 기록하지 않았습니다. 가정하지 못한 날이 있어, 다른 날을 먼저 기록하면 수치가 달라집니다. 런 페이지에서 그 날들을 먼저 기록하세요.',
+  },
+  'ib-settle-failed': { en: 'That did not work. Settle on the run page.', ko: '처리하지 못했습니다. 런 페이지에서 확정하세요.' },
+  'ib-orders-replace': { en: 'These replace the orders sent earlier today.', ko: '이 주문은 오늘 앞서 보낸 주문을 대체합니다.' },
+  'ib-status-assumed': { en: '{n} days to settle on the run page.', ko: '런 페이지에서 확정할 날이 {n}일 있습니다.' },
+  'ib-status-assumed-one': { en: '1 day to settle on the run page.', ko: '런 페이지에서 확정할 날이 1일 있습니다.' },
+}

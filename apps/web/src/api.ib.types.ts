@@ -1,6 +1,9 @@
 // Wire shapes of the IB routes (apps/server/src/domain/ib/{view,day-log,log-check,entry-views}.ts).
 // Cents are integers, prices are myriadth strings, T is the engine's 3-decimal text.
+import type { IbAssumedDayDto } from './api.ib.assumed.types';
 import type { RunStatus } from './api.types';
+
+export type * from './api.ib.assumed.types';
 
 export type IbSplits = 20 | 30 | 40;
 export type IbTakeProfitType = 'normal' | 'loc';
@@ -13,7 +16,8 @@ export type IbWarning = 'forced-minimum' | 'no-cash' | 'ref-fallback' | 'missing
 export type IbRefSource = 'premarket' | 'last-close' | 'provisional-close';
 export type IbExplainCode =
   | 'mode' | 'reverse-entered' | 'reverse-exit-test' | 'returned' | 't' | 'half' | 'cash' | 'buy-amount' | 'star' | 'star-reverse' | 'ref'
-  | 'row-main' | 'row-average' | 'ladder' | 'big-number' | 'quarter' | 'take-profit' | 'reverse-sell' | 'warning';
+  | 'row-main' | 'row-average' | 'ladder' | 'big-number' | 'quarter' | 'take-profit' | 'reverse-sell' | 'warning'
+  | 'assumed-day' | 'assumed-fill' | 'assumed-uncertain';
 export type IbLogKind = 'morning' | 'resend' | 'provisional' | 'skipped' | 'paused';
 export type IbBlocked = 'paused' | 'no-close' | 'no-funds' | 'unsettled';
 export type IbSide = 'buy' | 'sell';
@@ -40,6 +44,8 @@ export interface IbRunDto {
   costPpm: number;
   createdAt: string;
   holdReason: 'split-suspected' | null;
+  /** The first day whose unbooked fills are assumed; null: nothing is assumed. */
+  assumeFrom: string | null;
   settings: IbSettingsDto;
 }
 
@@ -52,6 +58,8 @@ export type IbRunSummaryDto = IbRunDto & {
   cashCents: number;
   surplusCents: number;
   valueCents: number | null;
+  /** The number of open assumed days. */
+  pendingCount: number;
 };
 
 /** A split recorded after a cycle ended; the cycle's prices and share counts are as they were before it. */
@@ -141,6 +149,10 @@ export interface IbPlanDto {
   warnings: IbWarning[];
   explain: IbExplainStep[];
   assumedSplits: IbAssumedSplitDto[];
+  /** The open assumed days and, when it is assumed, the trading day before the order day; oldest first. */
+  assumedDays: IbAssumedDayDto[];
+  /** The newest finished day whose close is not stored yet; it is not one of the days. */
+  notCountedYet: string | null;
 }
 
 export interface IbSplitHoldDto {
@@ -161,13 +173,22 @@ export interface IbRunDetailDto {
   books: IbBooksDto;
   plan: IbPlanDto;
   splitHold: IbSplitHoldDto | null;
+  pendingCount: number;
+  /** The orders of the order day against the ones sent that day: none sent, the same, or others. */
+  sent: 'none' | 'same' | 'differs';
+  warnDays: { date: string; assumedFills: number | null }[];
 }
 
 /**
  * The plan as it was logged: without its orders and explanation, plus the cycle it belongs to.
- * `assumedSplits` is missing in a row logged before splits were assumed.
+ * `assumedSplits` is missing in a row logged before splits were assumed, `assumedDays` and `notCountedYet` in one logged before fills were.
  */
-export type IbLogStateDto = Omit<IbPlanDto, 'orders' | 'explain' | 'assumedSplits'> & { cycleSeq: number; assumedSplits?: IbAssumedSplitDto[] };
+export type IbLogStateDto = Omit<IbPlanDto, 'orders' | 'explain' | 'assumedSplits' | 'assumedDays' | 'notCountedYet'> & {
+  cycleSeq: number;
+  assumedSplits?: IbAssumedSplitDto[];
+  assumedDays?: IbAssumedDayDto[];
+  notCountedYet?: string | null;
+};
 
 export interface IbLogDto {
   id: number;
@@ -204,7 +225,10 @@ export interface IbFillDto {
   price: string;
   fee: number;
   filledOn: string;
-  source: 'manual' | 'capture';
+  /** `assumed` for a fill booked from the assumption ("Filled as assumed"). */
+  source: 'manual' | 'capture' | 'assumed';
+  /** The price of the order the fill is for, when it is known. */
+  orderPrice: string | null;
   orderKind: string | null;
   createdAt: string;
   cycleSeq: number;

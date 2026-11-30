@@ -1,8 +1,9 @@
 import { describe, test, expect } from 'bun:test'
 import { defaultIbSettings, ibBooks } from '@st/strategies/infinite-buying'
 import { ensureCycle } from '../src/domain/ib/cycles'
-import { loadIbParts, sliceOf, type IbParts } from '../src/domain/ib/load'
+import { loadIbParts, type IbParts } from '../src/domain/ib/load'
 import type { IbCorrectionRow, IbCycleRow, IbFillRow, IbRunRow } from '../src/domain/ib/repo-types'
+import { sliceOf } from '../src/domain/ib/slice'
 import { assumedSplitViews, type IbAssumedSplitView } from '../src/domain/ib/split-views'
 import { assumedCorrections, splitStates } from '../src/domain/ib/splits'
 import type { PriceSplitRow } from '../src/domain/repo-types'
@@ -11,14 +12,14 @@ import { makeFakes } from './http-fakes'
 const SPLIT_DAY = '2026-12-08'
 const run: IbRunRow = {
   id: 1, strategyKey: 'infinite-buying', ticker: 'TQQQ', name: 'ib', costPpm: 0, status: 'active', createdAt: 'x',
-  ...defaultIbSettings('TQQQ', 200_000), splits: 20, holdReason: null,
+  ...defaultIbSettings('TQQQ', 200_000), splits: 20, holdReason: null, assumeFrom: null,
 }
 const cycle = (over: Partial<IbCycleRow> = {}): IbCycleRow => ({
   id: 1, runId: 1, seq: 1, startDate: '2026-12-01', poolCents: 200_000, surplusCents: 0, splits: 20, volatilityPpm: 150_000, costPpm: 0,
   openFillId: 0, createdAt: 'x', ...over,
 })
 const fill = (id: number, side: 'buy' | 'sell', shares: number, price: bigint, filledOn: string): IbFillRow =>
-  ({ id, runId: 1, side, shares, price, fee: 0, filledOn, source: 'manual', orderKind: null, createdAt: 'x' })
+  ({ id, runId: 1, side, shares, price, fee: 0, filledOn, source: 'manual', orderKind: null, orderPrice: null, createdAt: 'x' })
 const recorded = (over: Partial<PriceSplitRow> = {}): PriceSplitRow =>
   ({ ticker: 'TQQQ', effectiveOn: SPLIT_DAY, numerator: 2, denominator: 1, source: 'provider', recordedAt: 'x', ...over })
 const correction = (id: number, kind: IbCorrectionRow['kind'], effectiveOn: string, over: Partial<IbCorrectionRow> = {}): IbCorrectionRow =>
@@ -27,7 +28,8 @@ const splitAnswer = (id: number, effectiveOn = SPLIT_DAY) => correction(id, 'spl
 
 /** 10 shares bought at 100.0000 on 2026-12-02 and a 2-for-1 split recorded for 2026-12-08. */
 const parts = (over: Partial<IbParts> = {}): IbParts => ({
-  run, cycles: [cycle()], fills: [fill(1, 'buy', 10, 1_000_000n, '2026-12-02')], corrections: [], holds: [], closes: [], priceSplits: [recorded()], ...over,
+  run, cycles: [cycle()], fills: [fill(1, 'buy', 10, 1_000_000n, '2026-12-02')], corrections: [], holds: [], closes: [], priceSplits: [recorded()],
+  sent: [], settled: [], assumeBefore: '2026-12-09', ...over,
 })
 function books(p: IbParts, morning?: string, of: IbCycleRow = p.cycles.at(-1)!) {
   const slice = sliceOf(p, of)
@@ -178,11 +180,11 @@ describe('an assumed split', () => {
   test('the recorded splits of the run\'s ticker are loaded with its parts, so the replay assumes them too', async () => {
     const f = makeFakes()
     const id = await f.repos.ibRunRepo.create({ ...defaultIbSettings('TQQQ', 200_000), ticker: 'TQQQ', name: 'ib', costPpm: 0, startDate: '2026-12-01' })
-    await f.repos.ibFillRepo.insert({ runId: id, side: 'buy', shares: 10, price: 1_000_000n, fee: 0, filledOn: '2026-12-02', source: 'manual', orderKind: null })
+    await f.repos.ibFillRepo.insert({ runId: id, side: 'buy', shares: 10, price: 1_000_000n, fee: 0, filledOn: '2026-12-02', source: 'manual', orderKind: null, orderPrice: null })
     await f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: SPLIT_DAY, numerator: 2, denominator: 1 }, [], null)
     await f.repos.priceSplitRepo.record({ ticker: 'SOXL', effectiveOn: SPLIT_DAY, numerator: 3, denominator: 1 }, [], null)
     const stored = (await f.repos.ibRunRepo.get(id))!
-    const loaded = await loadIbParts(stored, f.repos)
+    const loaded = await loadIbParts(stored, f.repos, '2026-12-09')
     expect(loaded.priceSplits).toMatchObject([{ ticker: 'TQQQ', effectiveOn: SPLIT_DAY, numerator: 2, denominator: 1, source: 'provider' }])
     expect(books(loaded)).toMatchObject({ shares: 20, avg: 500_000n })
     expect((await ensureCycle(stored, f.repos, '2026-12-07')).morning.books).toMatchObject({ shares: 10, avg: 1_000_000n })

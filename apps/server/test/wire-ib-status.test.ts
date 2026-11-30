@@ -8,7 +8,7 @@ type Harness = ReturnType<typeof makeCapture>
 // A run that holds 10 shares bought at $10.00 on 2026-11-03; today is 2026-11-10.
 async function seedIb(h: Harness, name = 'I', ticker = 'TQQQ'): Promise<number> {
   const runId = await h.repos.ibRunRepo.create({ ...defaultIbSettings(ticker, 200_000), ticker, name, costPpm: 0, startDate: '2026-11-02' })
-  await h.repos.ibFillRepo.insert({ runId, side: 'buy', shares: 10, price: 100_000n, fee: 0, filledOn: '2026-11-03', source: 'manual', orderKind: null })
+  await h.repos.ibFillRepo.insert({ runId, side: 'buy', shares: 10, price: 100_000n, fee: 0, filledOn: '2026-11-03', source: 'manual', orderKind: null, orderPrice: null })
   return runId
 }
 
@@ -63,6 +63,8 @@ describe('IB blocks in /status', () => {
     await logRow(h, id, 'resend', { kind: 'reverse', reverseDay: 3, t: '7.500' }, [])
     await logRow(h, id, 'provisional', { kind: 'first-buy', reverseDay: 0, t: '0.000' }, [])
     await logRow(h, id, 'morning', { kind: 'first-buy', reverseDay: 0, t: '0.000' }, [], '2026-11-09')
+    // Yesterday is settled: with no stored close it would be an open assumed day or not, by the hour this runs (the harness has no clock).
+    await h.repos.ibSettledDayRepo.mark(id, '2026-11-09', 'manual')
     await h.handlers.onStatus('777')
     expect(h.sent[0]!.text).toBe('IB run #200001 TQQQ\nShares: 10  Cash: $1900.00\nToday: reverse day 3  T: 7.500')
   })
@@ -70,11 +72,11 @@ describe('IB blocks in /status', () => {
   test('the books are those of the current cycle', async () => {
     const h = makeCapture({ runs: [] })
     const id = await seedIb(h)
-    await h.repos.ibFillRepo.insert({ runId: id, side: 'sell', shares: 10, price: 110_000n, fee: 0, filledOn: '2026-11-04', source: 'manual', orderKind: null })
+    await h.repos.ibFillRepo.insert({ runId: id, side: 'sell', shares: 10, price: 110_000n, fee: 0, filledOn: '2026-11-04', source: 'manual', orderKind: null, orderPrice: null })
     await h.repos.ibCycleRepo.open({
       runId: id, seq: 2, startDate: '2026-11-05', poolCents: 200_000, surplusCents: 1000, splits: 40, volatilityPpm: 150_000, costPpm: 0, openFillId: 2,
     })
-    await h.repos.ibFillRepo.insert({ runId: id, side: 'buy', shares: 4, price: 100_000n, fee: 0, filledOn: '2026-11-06', source: 'manual', orderKind: null })
+    await h.repos.ibFillRepo.insert({ runId: id, side: 'buy', shares: 4, price: 100_000n, fee: 0, filledOn: '2026-11-06', source: 'manual', orderKind: null, orderPrice: null })
     await h.handlers.onStatus('777')
     expect(h.sent[0]!.text).toBe('IB run #200001 TQQQ\nShares: 4  Cash: $1960.00\nNo orders were logged today.')
   })
@@ -85,6 +87,51 @@ describe('IB blocks in /status', () => {
     await h.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-11-09', numerator: 2, denominator: 1 }, [], null)
     await h.handlers.onStatus('777')
     expect(h.sent[0]!.text).toBe('IB run #200001 TQQQ\nShares: 20  Cash: $1900.00\nNo orders were logged today.')
+  })
+
+  test('/status counts the assumed fill', async () => {
+    const h = makeCapture({ runs: [] })
+    const id = await seedIb(h)
+    // 11-09: a buy of 3 at $11.11 or less was sent and the day closed at $11.00. Nothing is booked for that day.
+    await logRow(h, id, 'morning', { cycleSeq: 1 }, [buy], '2026-11-09')
+    h.repos.priceHistoryRepo.listForTicker = async () => [{ tradeDate: '2026-11-09', close: 110_000n, high: null }]
+    await h.handlers.onStatus('777')
+    expect(h.sent[0]!.text).toBe('IB run #200001 TQQQ\nShares: 13  Cash: $1867.00\nNo orders were logged today.\n1 day to settle on the run page.')
+    // Settled as nothing filled, the day counts no fill.
+    await h.repos.ibSettledDayRepo.mark(id, '2026-11-09', 'manual')
+    await h.handlers.onStatus('777')
+    expect(h.sent[1]!.text).toBe(IB_NO_LOG)
+  })
+
+  // 11-05: the sent orders cannot be read. 11-06: the buy was sent and the close stayed above it. 11-09: the close filled the buy.
+  async function threeDays(h: Harness, id: number): Promise<void> {
+    await h.repos.ibDayLogRepo.insert({ runId: id, tradeDate: '2026-11-05', kind: 'morning', stateJson: '{"cycleSeq":1}', ordersJson: '{not json', explainJson: '[]', engineVersion: 1 })
+    await logRow(h, id, 'morning', { cycleSeq: 1 }, [buy], '2026-11-06')
+    await logRow(h, id, 'morning', { cycleSeq: 1 }, [buy], '2026-11-09')
+    h.repos.priceHistoryRepo.listForTicker = async () => [
+      { tradeDate: '2026-11-05', close: 110_000n, high: null }, { tradeDate: '2026-11-06', close: 120_000n, high: null }, { tradeDate: '2026-11-09', close: 110_000n, high: null },
+    ]
+  }
+
+  test('/status names the number of open assumed days', async () => {
+    const h = makeCapture({ runs: [] })
+    await threeDays(h, await seedIb(h))
+    await h.handlers.onStatus('777')
+    // The flagged day and the day with an assumed fill are open; the day with nothing assumed filled is not.
+    expect(h.sent[0]!.text).toBe('IB run #200001 TQQQ\nShares: 13  Cash: $1867.00\nNo orders were logged today.\n2 days to settle on the run page.')
+    const ko = makeCapture({ runs: [], lang: 'ko' })
+    await threeDays(ko, await seedIb(ko))
+    await ko.handlers.onStatus('777')
+    expect(ko.sent[0]!.text.split('\n').at(-1)).toBe('런 페이지에서 확정할 날이 2일 있습니다.')
+  })
+
+  test('a run whose only assumed day has nothing assumed filled gets no such line', async () => {
+    const h = makeCapture({ runs: [] })
+    const id = await seedIb(h)
+    await logRow(h, id, 'morning', { cycleSeq: 1 }, [buy], '2026-11-09')
+    h.repos.priceHistoryRepo.listForTicker = async () => [{ tradeDate: '2026-11-09', close: 120_000n, high: null }]
+    await h.handlers.onStatus('777')
+    expect(h.sent[0]!.text).toBe(IB_NO_LOG)
   })
 
   test('a paused run is left out; runs come in ascending id', async () => {

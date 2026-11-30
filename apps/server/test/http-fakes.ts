@@ -179,6 +179,12 @@ export function makeFakes() {
       }
       return rows.length
     },
+    async upsertClose(r: { ticker: string; tradeDate: string; close: bigint; high?: bigint | null }) {
+      const row: FakeBar = { ticker: normTicker(r.ticker), tradeDate: r.tradeDate, close: r.close, ...(r.high == null ? {} : { high: r.high }) }
+      const hit = priceHistory.find((x) => x.ticker === row.ticker && x.tradeDate === row.tradeDate)
+      if (hit) Object.assign(hit, row)
+      else priceHistory.push(row)
+    },
     async upsertBars(rows: Required<FakeBar>[]) {
       for (const r of rows) {
         const row = { ...r, ticker: normTicker(r.ticker) }
@@ -193,6 +199,7 @@ export function makeFakes() {
       return priceHistory
         .filter((r) => r.ticker === t && (!from || r.tradeDate >= from))
         .sort((a, b) => (a.tradeDate < b.tradeDate ? -1 : 1))
+        .map((r) => ({ ...r, high: r.high ?? null }))
     },
     async listBars(ticker: string, from: string, to: string) {
       const t = normTicker(ticker)
@@ -234,7 +241,7 @@ export function makeFakes() {
     settingsRepo, poolEditRepo, simRepo, priceHistoryRepo, barCoverageRepo, priceSplitRepo,
   } satisfies HttpRepoSurface
   const vr = { runs: vrFakes.runs, cycles: vrFakes.cycles, fills: vrFakes.fills, cash: vrFakes.cash, pending: vrFakes.pending }
-  const ib = { runs: ibFakes.runs, cycles: ibFakes.cycles, fills: ibFakes.fills, corrections: ibFakes.corrections, holds: ibFakes.holds, refs: ibFakes.refs, logs: ibFakes.logs }
+  const ib = { runs: ibFakes.runs, cycles: ibFakes.cycles, fills: ibFakes.fills, corrections: ibFakes.corrections, holds: ibFakes.holds, refs: ibFakes.refs, logs: ibFakes.logs, settled: ibFakes.settled }
   return { repos, vr, ib, choices: choiceFakes.choices, corrections: correctionFake.store, runs, poolEdits, fills, ledger, orders, pending, captureImages, visionReviews, notifications, sent, settings, states, simRuns, simDays, priceHistory, coverage, priceSplits }
 }
 

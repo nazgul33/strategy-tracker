@@ -171,9 +171,9 @@ export interface RepoSurface {
 
 /** What the morning pipeline needs beyond RepoSurface. */
 export interface DayRepoSurface extends RepoSurface, VrRepos, IbRepos {
-  /** The 04:30 job reads the stored closes of an IB run's ticker. */
+  /** The 04:30 job reads the stored closes of an IB run's ticker, each with the day's high when one is stored. */
   priceHistoryRepo: {
-    listForTicker(ticker: string, from?: string): Promise<{ tradeDate: string; close: bigint }[]>
+    listForTicker(ticker: string, from?: string): Promise<{ tradeDate: string; close: bigint; high: bigint | null }[]>
     /** The first stored day of the ticker, null when it has none. */
     oldestDate(ticker: string): Promise<string | null>
   }

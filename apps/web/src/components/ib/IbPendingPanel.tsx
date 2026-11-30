@@ -1,0 +1,168 @@
+// Pending tab of an IB run: the days whose fills are assumed, what is assumed for each of their orders, and the two ways
+// to settle them. It reads the run detail it is given and asks the page to re-read it after a settle.
+import { useRef, useState } from 'react';
+
+import { ibApi } from '../../api.ib';
+import type { IbAssumedDayDto, IbRunDetailDto, IbSettleResultDto } from '../../api.ib.types';
+import { errorText } from '../../errortext';
+import { useT } from '../../i18n';
+import { Button, EmptyNote, ErrorNote, Modal, TableWrap, Td, Th } from '../ui';
+import { IbAssumedDialog } from './IbAssumedDialog';
+import { assumedDayHead, assumedFlagText, assumedOutcomeText, assumedThrough, countText, foldAssumedRows, needsReread, settleResultTexts } from './ibAssumedText';
+import { IbOrderCells, IbOrderHeads } from './IbOrderTable';
+
+export interface IbPendingPanelProps {
+  runId: number;
+  detail: IbRunDetailDto;
+  onChanged: () => void;
+}
+
+function DayTable({ day }: { day: IbAssumedDayDto }) {
+  const t = useT();
+  return (
+    <TableWrap>
+      <thead>
+        <tr>
+          <IbOrderHeads />
+          <Th>{t('orderColStatus')}</Th>
+        </tr>
+      </thead>
+      <tbody>
+        {foldAssumedRows(day.rows).map((line, i) =>
+          'folded' in line ? (
+            <tr key={i} data-testid="ibAssumedFold">
+              <Td colSpan={6} className="text-muted-foreground">
+                {countText(t, 'ib.assumed.ladderNotFilled', line.folded)}
+              </Td>
+            </tr>
+          ) : (
+            <tr key={i} data-testid="ibAssumedRow">
+              <IbOrderCells order={line.row} />
+              <Td>{assumedOutcomeText(t, line.row, day)}</Td>
+            </tr>
+          ),
+        )}
+      </tbody>
+    </TableWrap>
+  );
+}
+
+export function IbPendingPanel({ runId, detail, onChanged }: IbPendingPanelProps) {
+  const t = useT();
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<IbSettleResultDto | null>(null);
+  const [editing, setEditing] = useState<IbAssumedDayDto | null>(null);
+  // "Edit and book" sent the changed orders.
+  const [handResent, setHandResent] = useState(false);
+  // `busy` is the state of the render a handler was made in; this also stops a second call made before the next render.
+  const settling = useRef(false);
+
+  const { assumedDays: days, notCountedYet } = detail.plan;
+  const unflagged = days.filter((d) => d.flag === null).length;
+  const through = assumedThrough(days);
+  // A run that existed before the upgrade assumes from a later day than its cycle's start.
+  const assumeFrom = detail.run.assumeFrom !== null && detail.run.assumeFrom > detail.cycle.startDate ? detail.run.assumeFrom : null;
+
+  const ask = (open: boolean) => {
+    setError(null);
+    setAsking(open);
+  };
+
+  const settle = async (day: string) => {
+    if (settling.current) return;
+    settling.current = true;
+    setBusy(true);
+    setError(null);
+    try {
+      setResult(await ibApi.settleAsAssumed(runId, day));
+      setHandResent(false);
+      setAsking(false);
+      onChanged();
+    } catch (err) {
+      // Anything but a refusal may have booked the days, and two refusals say the page is stale: the page re-reads, and the
+      // question stays open with the error.
+      if (needsReread(err)) onChanged();
+      setError(errorText(err, t, 'ibErr'));
+    } finally {
+      settling.current = false;
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div data-testid="ibPendingPanel" data-run-id={runId} className="space-y-4">
+      {assumeFrom !== null && (
+        <p data-testid="ibAssumedFrom" className="text-sm text-muted-foreground">
+          {t('ib.assumed.from', { date: assumeFrom })}
+        </p>
+      )}
+      {notCountedYet !== null && (
+        <p data-testid="ibNotCountedYet" className="text-sm text-muted-foreground">
+          {t('ib.assumed.notCountedYet', { date: notCountedYet })}
+        </p>
+      )}
+      {(result !== null || handResent) && (
+        <div data-testid="ibAssumedResult" className="space-y-1 rounded border border-border bg-muted/40 p-3 text-sm">
+          {(result === null ? [] : settleResultTexts(t, result)).map((text) => (
+            <p key={text}>{text}</p>
+          ))}
+          {(result?.resent === true || handResent) && <p>{t('ib.assumed.resultResent')}</p>}
+        </div>
+      )}
+      {days.length === 0 && <EmptyNote>{t('ib.assumed.empty')}</EmptyNote>}
+      {through !== null && (
+        <Button variant="primary" data-testid="ibFilledAsAssumed" onClick={() => ask(true)}>
+          {countText(t, 'ib.assumed.filledAs', unflagged)}
+        </Button>
+      )}
+      {days.map((day) => (
+        <section key={day.date} data-testid={`ibAssumedDay-${day.date}`} className="space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold tabular-nums">{assumedDayHead(t, day)}</h3>
+            <Button data-testid={`ibEditAndBook-${day.date}`} onClick={() => setEditing(day)}>
+              {t('ib.assumed.editAndBook')}
+            </Button>
+          </div>
+          {day.flag === null ? (
+            <DayTable day={day} />
+          ) : (
+            <p data-testid={`ibAssumedFlag-${day.date}`} className="text-sm text-warning">
+              {assumedFlagText(t, day.flag)}
+            </p>
+          )}
+        </section>
+      ))}
+      {asking && through !== null && (
+        <Modal title={countText(t, 'ib.assumed.filledAs', unflagged)} onClose={() => ask(false)} closeOnEscape={false} dismissible={!busy}>
+          <div className="space-y-3">
+            {error !== null && <ErrorNote message={error} />}
+            <p className="text-sm">{t('ib.assumed.filledAsConfirm')}</p>
+            <div className="flex justify-end gap-2">
+              <Button disabled={busy} onClick={() => ask(false)}>
+                {t('cancel')}
+              </Button>
+              <Button variant="primary" busy={busy} onClick={() => void settle(through)}>
+                {t('confirm')}
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
+      {editing !== null && (
+        <IbAssumedDialog
+          runId={runId}
+          day={editing}
+          costPpm={detail.cycle.costPpm}
+          onClose={() => setEditing(null)}
+          onSaved={({ resent }) => {
+            setResult(null);
+            setHandResent(resent);
+            onChanged();
+          }}
+        />
+      )}
+    </div>
+  );
+}

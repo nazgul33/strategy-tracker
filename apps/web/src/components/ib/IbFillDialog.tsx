@@ -11,6 +11,7 @@ import { VrDeleteStep } from '../vr/VrDeleteStep';
 import { Button, Field, Input, Modal, Select } from '../ui';
 import { IB_ORDER_KINDS } from './ibEntryText';
 import { ibFillChecks } from './ibFillChecks';
+import { fillSettleWarning, type IbWarnDay } from './ibFillWarning';
 import { rowKindText } from './ibText';
 
 export interface IbFillDialogProps {
@@ -21,13 +22,15 @@ export interface IbFillDialogProps {
   fillDate: string;
   /** When present the dialog edits this fill instead of adding a new one. */
   fill?: IbFillDto;
+  /** The unsettled days a typed fill would settle (from the run page); the dialog warns when the chosen date is one of them. */
+  warnDays?: IbWarnDay[];
   /** Open on the delete confirmation (the row's Delete button). */
   startOnDelete?: boolean;
   onClose: () => void;
   onSaved: () => void;
 }
 
-export function IbFillDialog({ runId, costPpm, fillDate, fill, startOnDelete = false, onClose, onSaved }: IbFillDialogProps) {
+export function IbFillDialog({ runId, costPpm, fillDate, fill, warnDays, startOnDelete = false, onClose, onSaved }: IbFillDialogProps) {
   const t = useT();
   const [side, setSide] = useState<IbSide>(fill?.side ?? 'buy');
   const [shares, setShares] = useState(fill ? String(fill.shares) : '');
@@ -95,6 +98,8 @@ export function IbFillDialog({ runId, costPpm, fillDate, fill, startOnDelete = f
       setBusy(false);
     }
   };
+
+  const settleWarning = fillSettleWarning(t, warnDays ?? [], { filledOn, orderKind }, fill);
 
   const errorLine = error !== null && (
     <p data-testid="error" className="text-sm text-red-600 dark:text-red-400">
@@ -194,6 +199,11 @@ export function IbFillDialog({ runId, costPpm, fillDate, fill, startOnDelete = f
             ))}
           </Select>
         </Field>
+        {settleWarning !== null && (
+          <p data-testid="ibFillSettleWarning" role="status" className="rounded border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-warning">
+            {settleWarning}
+          </p>
+        )}
         {errorLine}
         <div className="flex items-center gap-3">
           <Button onClick={onClose}>{t('cancel')}</Button>

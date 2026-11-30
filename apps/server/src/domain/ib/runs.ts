@@ -8,6 +8,7 @@ import { isInt32, INT32_MAX } from '../vr/runs'
 import { ensureCycle } from './cycles'
 import type { IbLoadRepos } from './load'
 import { orderDay, pauseFrom, type NyNow } from './order-day'
+import { SENT_KINDS } from './sent-orders'
 import type { IbRunRow, NewIbRun } from './repo-types'
 import { buildIbDetail, buildIbSummary, type IbRunDetail, type IbRunSummary } from './view'
 
@@ -99,7 +100,7 @@ export function setIbStatus(run: IbRunRow, status: RunStatus, deps: IbReadDeps):
     const current = (await repos.ibRunRepo.get(run.id)) ?? run
     if (!(RUN_TRANSITIONS[current.status] ?? []).includes(status)) return 'invalid-transition'
     if (status === 'paused') {
-      const sent = (await repos.ibDayLogRepo.latestForDate(current.id, now.today, ['morning'])) !== null
+      const sent = (await repos.ibDayLogRepo.latestForDate(current.id, now.today, SENT_KINDS)) !== null
       await repos.ibHoldRepo.insert({ runId: current.id, fromDate: pauseFrom(now, sent), toDate: null, reason: 'owner' })
     } else {
       if (status === 'active' && current.holdReason !== null) return 'split-hold'

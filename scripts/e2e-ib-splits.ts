@@ -103,7 +103,7 @@ export async function checkProviderSplit(k: IbKit): Promise<void> {
   // ---- 5. taken back again and answered with the button of the morning message ---
   const undo = await k.send('DELETE', `${runs}/corrections/${noId}`)
   const replies: string[] = []
-  await makeIbActions({ repos: k.repos, send: async (_chat, text) => { replies.push(text) }, lang: 'en', today: k.today, now: k.now }).onIbAction('chat-1', data)
+  await makeIbActions({ repos: k.repos, allowedChatIds: ['chat-1'], send: async (_chat, text) => { replies.push(text) }, lang: 'en', today: k.today, now: k.now }).onIbAction('chat-1', data)
   const final = await k.detail()
   const answers = (await k.get(`${runs}/corrections`)) as any[]
   c.ok(undo.status === 204 && same(replies, [t('ib-split-confirmed', 'en', { name: NAME, ticker: TICKER, num: 2, den: 1, date: E })]), `the button books the split as assumed and answers: ${replies[0]}`)

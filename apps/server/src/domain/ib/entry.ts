@@ -1,16 +1,27 @@
 import { DomainError, type ISODate } from '@st/core'
 import { parseUsd } from '@st/core/money'
-import { ibBookIssue, ibBooks, ibReplay, type IbCorrection, type IbFill } from '@st/strategies/infinite-buying'
+import { ibReplay, type IbCorrection, type IbFill } from '@st/strategies/infinite-buying'
+import { ASSUMED_FILL_ID_BASE } from './assumed'
+import { bookFault } from './assumed-fit'
 import { ensureCycle } from './cycles'
 import type { IbReadDeps } from './runs'
-import type { IbParts, IbSlice } from './load'
+import { bookedSliceOf, type IbParts, type IbSlice } from './load'
 import { orderDay } from './order-day'
-import type { IbCycleRow, IbRunRow } from './repo-types'
+import type { IbCycleRow, IbFillRow, IbRunRow, NewIbFill } from './repo-types'
+import { sliceOf, writeSliceOf } from './slice'
 
 export class IbNotFoundError extends Error {}
 
 /** Sorts after every stored id on the day it falls on. */
 export const NEW_ENTRY_ID = Number.MAX_SAFE_INTEGER
+/** The id of a fill that is not stored yet: after every stored fill of its day and before every assumed fill of it. */
+export const WOULD_BE_FILL_ID = ASSUMED_FILL_ID_BASE - 1
+/**
+ * Several fills that are not stored yet, as their rows will be, in the order they will be stored: after every stored fill, before every
+ * assumed one, and in the order given. One fill gets `WOULD_BE_FILL_ID`.
+ */
+export const wouldBeFills = (fills: readonly NewIbFill[]): IbFillRow[] =>
+  fills.map((f, n) => ({ ...f, id: ASSUMED_FILL_ID_BASE - fills.length + n, createdAt: '' }))
 export const MAX_NOTE = 255
 
 export function isIsoDate(v: unknown): v is ISODate {
@@ -64,28 +75,94 @@ export function landing(parts: IbParts, date: ISODate | null, belongs: IbCycleRo
 }
 
 /** The would-be entries of the cycle must keep the shares and the cash at or above 0 and the books inside the safe integer range. */
-export function checkBooks(slice: IbSlice, fills: readonly IbFill[], corrections: readonly IbCorrection[]): void {
+function checkBooks(slice: IbSlice, fills: readonly IbFill[], corrections: readonly IbCorrection[]): void {
+  const fault = bookFault(slice.cycle, fills, corrections)
+  if (fault !== null) throw new DomainError(`ib-${fault}`)
+}
+
+/** The morning M on which the replay of the slice finds the cycle ended, null when it is not ended by `target`. */
+export function cycleEndMorning(slice: IbSlice, fills: readonly IbFill[], corrections: readonly IbCorrection[], target: ISODate): ISODate | null {
   try {
-    const issue = ibBookIssue(slice.cycle, fills, corrections)
-    if (issue !== null) throw new DomainError(`ib-${issue}`)
-    ibBooks(slice.cycle, fills, corrections)
+    const morning = ibReplay({ cycle: slice.cycle, fills, corrections, holds: slice.holds, closes: slice.closes, priceSplits: slice.priceSplits, target })
+    return morning.kind === 'cycle-ended' ? morning.date : null
   } catch (e) {
-    if (e instanceof RangeError) throw new DomainError('ib-too-large')
-    throw e
+    if (!(e instanceof RangeError)) throw e
+    return null
   }
 }
 
 /**
  * The would-be entries must not end the cycle on a morning M while one of the would-be fills is dated on or after M:
  * the next cycle would start without that fill. Run after `checkBooks`, before any store is changed.
+ * `lookFor`: the fills looked for on or after M, when they are not all of the fills the cycle is replayed with.
  */
-export function checkCycleEnd(slice: IbSlice, fills: readonly IbFill[], corrections: readonly IbCorrection[], target: ISODate): void {
-  let endsOn: ISODate | null = null
+function checkCycleEnd(
+  slice: IbSlice, fills: readonly IbFill[], corrections: readonly IbCorrection[], target: ISODate, lookFor: readonly IbFill[] = fills,
+): void {
+  const endsOn = cycleEndMorning(slice, fills, corrections, target)
+  if (endsOn !== null && lookFor.some((f) => f.filledOn >= endsOn)) throw new DomainError('ib-fill-after-cycle-end')
+}
+
+/** A write's own checks, on the booked entries of `cycle` as `then` holds them: the books check and the cycle-end check, with their own codes. */
+export function checkBooked(then: IbParts, cycle: IbCycleRow, target: ISODate): void {
+  const slice = bookedSliceOf(then, cycle)
+  checkBooks(slice, slice.fills, slice.corrections)
+  checkCycleEnd(slice, slice.fills, slice.corrections, target)
+}
+
+/** Whether `checkCycleEnd` refuses the slice. */
+function endsBeforeFill(slice: IbSlice, target: ISODate, lookFor?: readonly IbFill[]): boolean {
   try {
-    const morning = ibReplay({ cycle: slice.cycle, fills, corrections, holds: slice.holds, closes: slice.closes, priceSplits: slice.priceSplits, target })
-    if (morning.kind === 'cycle-ended') endsOn = morning.date
+    checkCycleEnd(slice, slice.fills, slice.corrections, target, lookFor)
+    return false
   } catch (e) {
-    if (!(e instanceof RangeError)) throw e
+    if (e instanceof DomainError) return true
+    throw e
   }
-  if (endsOn !== null && fills.some((f) => f.filledOn >= endsOn!)) throw new DomainError('ib-fill-after-cycle-end')
+}
+
+/** The cycle-end check on the reader's would-be slice `shown`: every assumed fill is replayed, only the booked would-be fills are looked for. */
+const shownEndsBeforeFill = (shown: IbSlice, then: IbParts, cycle: IbCycleRow, target: ISODate): boolean =>
+  endsBeforeFill(shown, target, bookedSliceOf(then, cycle).fills)
+
+/**
+ * What a write dated `day` owes the assumed days before it, once its own checks have passed. `now` is the run as stored and `then` the run
+ * as it would be after the write, both with `cycle` as their latest. Refused with `ib-settle-first`:
+ * - an earlier assumed day that counts now would give way (`writeSliceOf`); or
+ * - the cycle would end before a fill in both of two readings. The booked entries alone passed the cycle-end check, so such an end comes
+ *   from an assumed fill.
+ *   1. The write slice: the would-be booked entries with the assumed fills of the days before `day`. A later day's assumed fill is not in
+ *      it, so an assumed sell-out dated on or after `day` alone never refuses the write.
+ *   2. The reader's would-be slice (`sliceOf(then)`): every assumed fill that counts then, with only the booked would-be fills looked for
+ *      on or after the end morning. The first reading leaves out an assumed buy dated on or after `day` that keeps the cycle alive; with
+ *      it the cycle does not end, and the write is innocent. An assumed fill dated on or after an end morning is never what refuses a write.
+ */
+export function checkSettleFirst(now: IbParts, then: IbParts, cycle: IbCycleRow, day: ISODate, target: ISODate): void {
+  if (!endsBeforeFill(writeSliceOf(now, then, cycle, day), target)) return
+  if (shownEndsBeforeFill(sliceOf(then, cycle), then, cycle, target)) throw new DomainError('ib-settle-first')
+}
+
+/** Whether the books check and the cycle-end check both pass on the reader's would-be slice: the books with every assumed fill that counts then. */
+function shownPasses(then: IbParts, cycle: IbCycleRow, target: ISODate): boolean {
+  const shown = sliceOf(then, cycle)
+  return bookFault(shown.cycle, shown.fills, shown.corrections) === null && !shownEndsBeforeFill(shown, then, cycle, target)
+}
+
+/**
+ * Every check of a write dated `day`: its own on the would-be booked entries (`checkBooked`), then `checkSettleFirst`.
+ * The invariant: the booked entries always pass the books check and the cycle-end check on their own, so no booked fill ever rests on an
+ * assumed one. A write the booked entries alone refuse stays refused. Its code is the check's own when the reader's would-be slice
+ * (`sliceOf(then)`) fails too; when that slice passes both checks, only an assumed fill is missing, the write is right once the assumed
+ * days are settled, and the refusal is `ib-settle-first`.
+ * `now` and `then` are built from `landing`'s `after`. Known and accepted: when the write reopens the cycle before the latest, `after.sent`
+ * was loaded from the removed cycle's start. The reopened cycle's own left-behind days, which had no assumed fill and no flag when it closed,
+ * are then no candidates here; the days of the removed cycle are, with the orders that were sent on them.
+ */
+export function checkWrite(now: IbParts, then: IbParts, cycle: IbCycleRow, day: ISODate, target: ISODate): void {
+  try {
+    checkBooked(then, cycle, target)
+  } catch (e) {
+    throw e instanceof DomainError && shownPasses(then, cycle, target) ? new DomainError('ib-settle-first') : e
+  }
+  checkSettleFirst(now, then, cycle, day, target)
 }

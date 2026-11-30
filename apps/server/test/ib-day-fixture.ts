@@ -68,7 +68,7 @@ export async function ibDaySetup(over: Partial<DayDeps> = {}, o: Opts = {}) {
 
 export const addIbRun = (f: Fakes, ticker: string, name: string, startDate = IB_PREV) => f.repos.ibRunRepo.create(ibRunInput(ticker, name, startDate))
 export const ibFill = (f: Fakes, runId: number, side: 'buy' | 'sell', shares: number, price: bigint, filledOn: string) =>
-  f.repos.ibFillRepo.insert({ runId, side, shares, price, fee: 0, filledOn, source: 'manual', orderKind: null })
+  f.repos.ibFillRepo.insert({ runId, side, shares, price, fee: 0, filledOn, source: 'manual', orderKind: null, orderPrice: null })
 export const seedCloses = (f: Fakes, ticker: string, rows: [string, bigint][]) =>
   f.repos.priceHistoryRepo.upsertMany(rows.map(([tradeDate, close]) => ({ ticker, tradeDate, close })))
 export const noneCorrection = (f: Fakes, runId: number, effectiveOn: string) =>

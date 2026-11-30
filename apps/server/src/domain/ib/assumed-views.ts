@@ -1,0 +1,84 @@
+import { isTradingDay, prevTradingDay } from '@st/calendar'
+import type { ISODate } from '@st/core'
+import { formatUsd } from '@st/core/money'
+import type { IbAssumedOutcome, IbExplainStep } from '@st/strategies/infinite-buying'
+import { isSettled, type IbAssumedDay, type IbAssumedFlag, type IbAssumption } from './assumed'
+import type { IbParts } from './load'
+import type { IbCycleRow } from './repo-types'
+
+/** A sent order next to what its day's close implies for it. `booked`: a booked take-profit fill stands in for the order. */
+export interface IbAssumedRowView {
+  side: 'buy' | 'sell'; type: 'loc' | 'moc' | 'limit'; kind: string; price: bigint | null; shares: number; remarks: string[]
+  outcome: IbAssumedOutcome | 'booked'; fillPrice: bigint | null; feeCents: number | null
+}
+/** An assumed day as it is shown and logged: its prices, its flag and its rows in the order sent. A flagged day counts as nothing filled. */
+export interface IbAssumedDayView { date: ISODate; close: bigint | null; high: bigint | null; flag: IbAssumedFlag | null; open: boolean; rows: IbAssumedRowView[] }
+
+const dayView = (d: IbAssumedDay): IbAssumedDayView => ({
+  date: d.date, close: d.close, high: d.high, flag: d.flag, open: d.open,
+  rows: d.rows.map(({ order: o, outcome, fillPrice, feeCents }) => ({
+    side: o.side, type: o.type, kind: o.kind, price: o.price, shares: o.shares, remarks: [...o.remarks], outcome, fillPrice, feeCents,
+  })),
+})
+
+/**
+ * The open assumed days and, when it is assumed, the trading day before `orderDate`; oldest first.
+ * That day is listed with nothing assumed filled too, so the plan can say so; an older day that is not open is left out.
+ */
+export function assumedDayViews(a: IbAssumption, orderDate: ISODate): IbAssumedDayView[] {
+  const yesterday = prevTradingDay(orderDate)
+  return a.days.filter((d) => d.open || d.date === yesterday).map(dayView)
+}
+
+/** What `planView` takes from an assumption for the plan of `orderDate`. */
+export function assumedForPlan(a: IbAssumption, orderDate: ISODate): { assumedDays: IbAssumedDayView[]; notCountedYet: ISODate | null } {
+  return { assumedDays: assumedDayViews(a, orderDate), notCountedYet: a.notCountedYet }
+}
+
+// As the engine's steps write a price: USD text, empty when there is none.
+const usd = (v: bigint | null): string => (v === null ? '' : formatUsd(v))
+
+/**
+ * The steps that say what the plan's figures assume, day by day: one `assumed-day` step with the day's prices and how many of its rows
+ * are filled, not filled, uncertain and not placed, then one step per filled row and per uncertain row, in the order sent.
+ * A flagged day has its day step only, with the flag and no count; an unflagged day's `flag` is empty. A `booked` row is a fact: it counts
+ * in none of the numbers and has no step.
+ */
+export function assumedExplain(days: readonly IbAssumedDayView[]): IbExplainStep[] {
+  const out: IbExplainStep[] = []
+  for (const d of days) {
+    const rows = d.flag === null ? d.rows : []
+    const count = (outcome: IbAssumedOutcome): number => rows.filter((r) => r.outcome === outcome).length
+    out.push({
+      code: 'assumed-day',
+      params: {
+        date: d.date, close: usd(d.close), high: usd(d.high), filled: count('filled'), notFilled: count('not-filled'), uncertain: count('uncertain'),
+        notPlaced: count('not-placed'), flag: d.flag ?? '',
+      },
+    })
+    for (const r of rows) {
+      if (r.outcome === 'filled') {
+        out.push({
+          code: 'assumed-fill',
+          params: { date: d.date, side: r.side, type: r.type, kind: r.kind, shares: r.shares, price: usd(r.price), fillPrice: usd(r.fillPrice) },
+        })
+      } else if (r.outcome === 'uncertain') {
+        out.push({ code: 'assumed-uncertain', params: { date: d.date, kind: r.kind, shares: r.shares, price: usd(r.price), high: usd(d.high) } })
+      }
+    }
+  }
+  return out
+}
+
+/**
+ * The unsettled days with sent orders from the cycle's start (and assume_from) through today: what a typed fill would settle.
+ * Oldest first; none for a cycle that is not the latest. `assumedFills` is the number of assumed fills of that day that count (none for a
+ * flagged day), and null for a day whose close is not in yet: today before the order day moves on, and the day not counted yet.
+ */
+export function warnDays(parts: IbParts, cycle: IbCycleRow, a: IbAssumption, today: ISODate): { date: ISODate; assumedFills: number | null }[] {
+  if (parts.cycles.at(-1)?.id !== cycle.id) return []
+  const counted = new Map(a.days.map((d) => [d.date, d.fills.length]))
+  return parts.sent
+    .filter((s) => s.tradeDate >= cycle.startDate && s.tradeDate <= today && isTradingDay(s.tradeDate) && !isSettled(parts, s.tradeDate))
+    .map((s) => ({ date: s.tradeDate, assumedFills: counted.get(s.tradeDate) ?? null }))
+}

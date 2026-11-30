@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'bun:test'
 import type { OHLCBar, SplitEvent } from '@st/market-data'
 import { defaultIbSettings, ibReplay } from '@st/strategies/infinite-buying'
-import { loadIbParts, sliceOf } from '../src/domain/ib/load'
+import { loadIbParts } from '../src/domain/ib/load'
+import { sliceOf } from '../src/domain/ib/slice'
 import { recordKnownSplits } from '../src/market/known-splits'
 import { makeSplitRecorder } from '../src/market/splits'
 import { makeFakes } from './http-fakes'
@@ -139,11 +140,11 @@ describe('recordKnownSplits', () => {
     for (const reported of [[], [SPLIT]]) {
       const s = await setup()
       const id = await runWithSplit(s.f, 'ib')
-      await s.f.repos.ibFillRepo.insert({ runId: id, side: 'buy', shares: 10, price: 1_000_000n, fee: 0, filledOn: '2026-12-02', source: 'manual', orderKind: null })
+      await s.f.repos.ibFillRepo.insert({ runId: id, side: 'buy', shares: 10, price: 1_000_000n, fee: 0, filledOn: '2026-12-02', source: 'manual', orderKind: null, orderPrice: null })
       s.provider.splits = reported
       const run = (await s.f.repos.ibRunRepo.get(id))!
       const morning = async (target: string) => {
-        const parts = await loadIbParts(run, s.f.repos)
+        const parts = await loadIbParts(run, s.f.repos, target)
         return ibReplay({ ...sliceOf(parts, parts.cycles[0]!), target })
       }
       // With no recorded split the correction converts no close: the split morning reads the close of the 7th as traded.

@@ -1,6 +1,6 @@
 import { describe, test, expect } from 'bun:test'
 import type { OHLCBar, SplitEvent } from '@st/market-data'
-import { buildIbSplitKeyboard } from '@st/telegram'
+import { buildIbOrdersKeyboard } from '@st/telegram'
 import { addIbCorrection } from '../src/domain/ib/corrections'
 import { makeSplitRecorder } from '../src/market/splits'
 import { runIbMorning } from '../src/pipeline/ib-day'
@@ -39,7 +39,7 @@ describe('the IB 04:30 job: a split the provider reports', () => {
     expect(lines[0]).toBe(`Tq  TQQQ — Infinite Buying orders for ${IB_TODAY} (cycle 1)`)
     expect(lines[1]).toBe('The provider reports a 2-for-1 split on 2026-12-08. Assumed until you answer: 20 shares at $50.00, was 10 at $100.00.')
     expect(lines[2]).toBe(HOW)
-    expect(s.sentExtras).toEqual([{ reply_markup: buildIbSplitKeyboard(s.runId, [{ effectiveOn: '2026-12-08', label: 'Split as assumed' }]) }])
+    expect(s.sentExtras).toEqual([{ reply_markup: buildIbOrdersKeyboard(s.runId, [{ effectiveOn: '2026-12-08', label: 'Split as assumed' }], null) }])
     expect(s.sent[0]).toContain('Last close: $50.00')
     expect(s.sent[0]).toContain('Shares: 20  Average price: $50.00')
     expect((await s.f.repos.ibRunRepo.get(s.runId))).toMatchObject({ status: 'active', holdReason: null })
@@ -134,9 +134,9 @@ describe('the IB 04:30 job: a split the provider reports', () => {
     await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: IB_PREV, numerator: 2, denominator: 1 }, [], null)
     expect(await runIbMorning(s.deps, { last: false })).toEqual({ sent: 1, paused: 0, skipped: 0, failed: 0 })
     expect(s.sentExtras).toEqual([{
-      reply_markup: buildIbSplitKeyboard(s.runId, [
+      reply_markup: buildIbOrdersKeyboard(s.runId, [
         { effectiveOn: IB_PREV, label: 'Split as assumed (2026-12-07)' }, { effectiveOn: IB_TODAY, label: 'Split as assumed (2026-12-08)' },
-      ]),
+      ], null),
     }])
   })
 
@@ -157,7 +157,7 @@ describe('the IB 04:30 job: a split the provider reports', () => {
     expect(await runIbMorning(waiting.deps, { last: true })).toEqual({ sent: 0, paused: 0, skipped: 1, failed: 0 })
     expect(stateOf(waiting)).toMatchObject({ blocked: 'unsettled' })
     expect(waiting.sent).toHaveLength(1)
-    expect(waiting.sentExtras).toEqual([undefined])
+    expect(waiting.sentExtras).toEqual([{ reply_markup: buildIbOrdersKeyboard(waiting.runId, [{ effectiveOn: '2026-12-03', label: 'Split as assumed' }], null) }])
     expect(stateOf(waiting).assumedSplits).toEqual([
       { effectiveOn: '2026-12-03', ratioNum: 2, ratioDen: 1, source: 'provider', sharesBefore: 10, avgBefore: '1000000', shares: 20, avg: '500000' },
     ])

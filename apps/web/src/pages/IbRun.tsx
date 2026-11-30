@@ -1,5 +1,5 @@
-// IB run page: header with the status actions, the split-hold and assumed-split banners, summary, today's orders and the Fills /
-// Corrections / Cycles / Daily log / Alerts tabs.
+// IB run page: header with the status actions, the split-hold, assumed-split and assumed-days banners, summary, today's
+// orders and the Fills / Pending / Corrections / Cycles / Daily log / Alerts tabs.
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
@@ -11,9 +11,11 @@ import { IbFillsPanel } from '../components/ib/IbFillsPanel';
 import { IbHoldBanner } from '../components/ib/IbHoldBanner';
 import { IbLogPanel } from '../components/ib/IbLogPanel';
 import { IbOrdersPanel } from '../components/ib/IbOrdersPanel';
+import { IbPendingPanel } from '../components/ib/IbPendingPanel';
 import { IbSettingsModal } from '../components/ib/IbSettingsModal';
 import { IbSplitBanner } from '../components/ib/IbSplitBanner';
 import { IbSummary } from '../components/ib/IbSummary';
+import { countText } from '../components/ib/ibAssumedText';
 import { useAsync } from '../components/hooks';
 import { NotificationsPanel } from '../components/RunPanels';
 import { Badge, Button, Card, ErrorNote, Modal, Spinner } from '../components/ui';
@@ -22,30 +24,37 @@ import { costPercentText, isoDateTime } from '../format';
 import { useT } from '../i18n';
 import { enumLabelKey, runActions, runStatusTone } from '../viewmodels';
 
-type Tab = 'fills' | 'corrections' | 'cycles' | 'log' | 'alerts';
+type Tab = 'fills' | 'pending' | 'corrections' | 'cycles' | 'log' | 'alerts';
 
 const TABS: { id: Tab; labelKey: string }[] = [
   { id: 'fills', labelKey: 'tabFills' },
+  { id: 'pending', labelKey: 'tabPending' },
   { id: 'corrections', labelKey: 'ib.tabCorrections' },
   { id: 'cycles', labelKey: 'ib.tabCycles' },
   { id: 'log', labelKey: 'ib.tabLog' },
   { id: 'alerts', labelKey: 'tabNotifications' },
 ];
 
-export function IbRunPage({ id }: { id: number }) {
+export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pending' }) {
   const t = useT();
   const { data, error, loading, reload } = useAsync(() => ibApi.getRun(id), [id]);
-  const [tab, setTab] = useState<Tab>('fills');
+  const [tab, setTab] = useState<Tab>(initialTab ?? 'fills');
   const [panelKey, setPanelKey] = useState(0);
   const [busyStatus, setBusyStatus] = useState<RunStatus | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [showClose, setShowClose] = useState(false);
+  // Closing always asks; pausing asks only when today's unsettled orders would be assumed.
+  const [confirming, setConfirming] = useState<'close' | 'pause' | null>(null);
   const [showSettings, setShowSettings] = useState(false);
 
   const selectTab = (next: Tab) => {
     setTab(next);
     setPanelKey((k) => k + 1); // remount self-fetching panels so they re-read
     void reload();
+  };
+
+  // The banner's button: an open Pending tab stays as it is, with what it shows.
+  const openPending = () => {
+    if (tab !== 'pending') selectTab('pending');
   };
 
   const splitAnswered = () => {
@@ -64,6 +73,11 @@ export function IbRunPage({ id }: { id: number }) {
     } finally {
       setBusyStatus(null);
     }
+  };
+
+  const pressStatus = (action: 'pause' | 'resume') => {
+    if (action === 'pause' && ordersSentToday) setConfirming('pause');
+    else void setStatus(action === 'pause' ? 'paused' : 'active');
   };
 
   const root = (content: ReactNode) => (
@@ -87,9 +101,10 @@ export function IbRunPage({ id }: { id: number }) {
   }
 
   const { run } = data;
+  const ordersSentToday = data.warnDays.some((day) => day.date === data.today);
   const actions = runActions(run.status).filter((action) => !(action === 'resume' && run.holdReason !== null));
   const panelProps = { runId: id, costPpm: data.cycle.costPpm, today: data.today, onChanged: () => void reload() };
-  const fillsProps = { ...panelProps, fillDate: data.fillDate };
+  const fillsProps = { ...panelProps, fillDate: data.fillDate, warnDays: data.warnDays };
 
   return root(
     <>
@@ -107,7 +122,7 @@ export function IbRunPage({ id }: { id: number }) {
         <div className="flex flex-wrap items-center gap-2">
           {actions.map((action) =>
             action === 'close' ? (
-              <Button key={action} variant="danger" disabled={busyStatus !== null} onClick={() => setShowClose(true)}>
+              <Button key={action} variant="danger" disabled={busyStatus !== null} onClick={() => setConfirming('close')}>
                 {t('actionClose')}
               </Button>
             ) : (
@@ -116,7 +131,7 @@ export function IbRunPage({ id }: { id: number }) {
                 variant={action === 'pause' ? 'secondary' : 'primary'}
                 busy={busyStatus === (action === 'pause' ? 'paused' : 'active')}
                 disabled={busyStatus !== null}
-                onClick={() => void setStatus(action === 'pause' ? 'paused' : 'active')}
+                onClick={() => pressStatus(action)}
               >
                 {t(action === 'pause' ? 'actionPause' : 'actionResume')}
               </Button>
@@ -130,12 +145,18 @@ export function IbRunPage({ id }: { id: number }) {
 
       <IbHoldBanner run={run} hold={data.splitHold} today={data.today} onChanged={splitAnswered} />
       <IbSplitBanner runId={id} splits={data.plan.assumedSplits} today={data.today} onChanged={splitAnswered} />
+      {data.pendingCount > 0 && (
+        <div data-testid="ibAssumedBanner" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning/40 bg-warning/10 p-4">
+          <p className="text-sm">{countText(t, 'ib.assumed.banner', data.pendingCount)}</p>
+          <Button onClick={openPending}>{t('ib.assumed.bannerOpen')}</Button>
+        </div>
+      )}
 
       <Card>
         <IbSummary detail={data} />
       </Card>
       <Card>
-        <IbOrdersPanel detail={data} />
+        <IbOrdersPanel detail={data} onChanged={panelProps.onChanged} />
       </Card>
 
       <div className="flex flex-wrap gap-1">
@@ -149,31 +170,39 @@ export function IbRunPage({ id }: { id: number }) {
               tab === item.id ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted'
             }`}
           >
-            {t(item.labelKey)}
+            {item.id === 'pending' && data.pendingCount > 0 ? t('ib.tabPendingCount', { n: data.pendingCount }) : t(item.labelKey)}
           </button>
         ))}
       </div>
 
       <Card>
         {tab === 'fills' && <IbFillsPanel key={`f${panelKey}`} {...fillsProps} />}
+        {tab === 'pending' && <IbPendingPanel key={`p${panelKey}`} runId={id} detail={data} onChanged={panelProps.onChanged} />}
         {tab === 'corrections' && <IbCorrectionsPanel key={`c${panelKey}`} {...panelProps} />}
         {tab === 'cycles' && <IbCyclesPanel key={`y${panelKey}`} {...panelProps} />}
         {tab === 'log' && <IbLogPanel key={`l${panelKey}`} {...panelProps} />}
         {tab === 'alerts' && <NotificationsPanel key={`n${panelKey}`} runId={id} />}
       </Card>
 
-      {showClose && (
-        <Modal title={t('actionClose')} onClose={() => setShowClose(false)} dismissible={busyStatus !== 'closed'}>
-          <p className="mb-4 text-sm">{t('confirmClose')}</p>
+      {confirming !== null && (
+        <Modal
+          title={t(confirming === 'close' ? 'actionClose' : 'actionPause')}
+          onClose={() => setConfirming(null)}
+          dismissible={busyStatus === null}
+        >
+          <div className="mb-4 space-y-2 text-sm">
+            {confirming === 'close' && <p>{t('confirmClose')}</p>}
+            {ordersSentToday && <p>{t('ib.closeAssumes')}</p>}
+          </div>
           <div className="flex justify-end gap-2">
-            <Button disabled={busyStatus === 'closed'} onClick={() => setShowClose(false)}>
+            <Button disabled={busyStatus !== null} onClick={() => setConfirming(null)}>
               {t('cancel')}
             </Button>
             <Button
-              variant="danger"
-              busy={busyStatus === 'closed'}
+              variant={confirming === 'close' ? 'danger' : 'primary'}
+              busy={busyStatus === (confirming === 'close' ? 'closed' : 'paused')}
               onClick={() => {
-                void setStatus('closed').then(() => setShowClose(false));
+                void setStatus(confirming === 'close' ? 'closed' : 'paused').then(() => setConfirming(null));
               }}
             >
               {t('confirm')}

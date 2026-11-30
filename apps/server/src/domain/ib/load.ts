@@ -1,30 +1,48 @@
 import { addDays } from '@st/calendar'
+import type { ISODate } from '@st/core'
 import type { IbClose, IbCorrection, IbCycleParams, IbFill, IbHold, IbPriceSplit } from '@st/strategies/infinite-buying'
 import type { PriceSplitRepo, PriceSplitRow } from '../repo-types'
-import type { IbCorrectionRow, IbCycleRow, IbFillRow, IbHoldRow, IbRepos, IbRunRow } from './repo-types'
+import type { IbCorrectionRow, IbCycleRow, IbFillRow, IbHoldRow, IbRepos, IbRunRow, IbSettledDayRow } from './repo-types'
+import { sentOrdersOf, type IbSentOrders } from './sent-orders'
 import { assumedCorrections, priceSplitsOf, splitStates } from './splits'
 
+export type { IbSentOrders }
+/** A stored close with the day's high, null when no high is stored for that day. */
+export interface IbStoredClose extends IbClose { high: bigint | null }
 export interface IbParts {
-  run: IbRunRow; cycles: IbCycleRow[]; fills: IbFillRow[]; corrections: IbCorrectionRow[]; holds: IbHoldRow[]; closes: IbClose[]
+  run: IbRunRow; cycles: IbCycleRow[]; fills: IbFillRow[]; corrections: IbCorrectionRow[]; holds: IbHoldRow[]; closes: IbStoredClose[]
   /** Every split recorded for the run's ticker. */
   priceSplits: PriceSplitRow[]
+  /** Ascending trade date, from the latest cycle's start. */
+  sent: IbSentOrders[]
+  settled: IbSettledDayRow[]
+  /** The order day: no day on or after it is assumed. */
+  assumeBefore: ISODate
 }
-export interface IbLoadRepos extends Pick<IbRepos, 'ibRunRepo' | 'ibCycleRepo' | 'ibFillRepo' | 'ibCorrectionRepo' | 'ibHoldRepo' | 'ibRefPriceRepo' | 'ibDayLogRepo'> {
-  priceHistoryRepo: { listForTicker(ticker: string, from?: string): Promise<{ tradeDate: string; close: bigint }[]> }
+export interface IbLoadRepos
+  extends Pick<IbRepos, 'ibRunRepo' | 'ibCycleRepo' | 'ibFillRepo' | 'ibCorrectionRepo' | 'ibHoldRepo' | 'ibRefPriceRepo' | 'ibDayLogRepo' | 'ibSettledDayRepo'> {
+  priceHistoryRepo: { listForTicker(ticker: string, from?: string): Promise<{ tradeDate: string; close: bigint; high: bigint | null }[]> }
   priceSplitRepo: Pick<PriceSplitRepo, 'listForTicker'>
 }
 export interface IbSlice { cycle: IbCycleParams; fills: IbFill[]; corrections: IbCorrection[]; holds: IbHold[]; closes: IbClose[]; priceSplits: IbPriceSplit[] }
 
 const CLOSES_LEAD_DAYS = 20
 
-export async function loadIbParts(run: IbRunRow, repos: IbLoadRepos): Promise<IbParts> {
-  const [cycles, fills, corrections, holds, priceSplits] = await Promise.all([
+/** `assumeBefore`: the order day the reader works with; it is carried in the parts as given. */
+export async function loadIbParts(run: IbRunRow, repos: IbLoadRepos, assumeBefore: ISODate): Promise<IbParts> {
+  const [cycles, fills, corrections, holds, priceSplits, settled] = await Promise.all([
     repos.ibCycleRepo.listForRun(run.id), repos.ibFillRepo.listForRun(run.id), repos.ibCorrectionRepo.listForRun(run.id), repos.ibHoldRepo.listForRun(run.id),
-    repos.priceSplitRepo.listForTicker(run.ticker),
+    repos.priceSplitRepo.listForTicker(run.ticker), repos.ibSettledDayRepo.listForRun(run.id),
   ])
   const from = cycles[0] ? addDays(cycles[0].startDate, -CLOSES_LEAD_DAYS) : undefined
-  const rows = await repos.priceHistoryRepo.listForTicker(run.ticker, from)
-  return { run, cycles, fills, corrections, holds, closes: rows.map((r) => ({ date: r.tradeDate, close: r.close })), priceSplits }
+  const latest = cycles.at(-1)
+  const [rows, sentRows] = await Promise.all([
+    repos.priceHistoryRepo.listForTicker(run.ticker, from), latest === undefined ? [] : repos.ibDayLogRepo.listSent(run.id, latest.startDate),
+  ])
+  return {
+    run, cycles, fills, corrections, holds, closes: rows.map((r) => ({ date: r.tradeDate, close: r.close, high: r.high })), priceSplits,
+    sent: sentOrdersOf(sentRows), settled, assumeBefore,
+  }
 }
 
 export const paramsOf = (c: IbCycleRow): IbCycleParams =>
@@ -49,9 +67,10 @@ const fillOf = (f: IbFillRow): IbFill => ({ id: f.id, side: f.side, shares: f.sh
 /**
  * What belongs to one cycle: the fills booked after it opened (up to the next one's mark) and the corrections dated within it.
  * The latest cycle also gets a computed split correction for every recorded split the run has not answered yet.
+ * No assumed fill is in it: the books the app shows are `sliceOf`'s (`./slice`).
  * `corrections`: the run's correction rows to read, for a would-be write; the stored ones by default.
  */
-export function sliceOf(parts: IbParts, cycle: IbCycleRow, corrections: readonly IbCorrectionRow[] = parts.corrections): IbSlice {
+export function bookedSliceOf(parts: IbParts, cycle: IbCycleRow, corrections: readonly IbCorrectionRow[] = parts.corrections): IbSlice {
   const next = parts.cycles.find((c) => c.seq === cycle.seq + 1)
   const fills = parts.fills.filter((f) => f.id > cycle.openFillId && (next === undefined || f.id <= next.openFillId))
   const stored = corrections.filter((c) => c.effectiveOn >= cycle.startDate && (next === undefined || c.effectiveOn < next.startDate)).map(correctionOf)

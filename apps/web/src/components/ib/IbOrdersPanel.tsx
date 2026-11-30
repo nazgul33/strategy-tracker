@@ -12,7 +12,13 @@ import { IbExplain } from './IbExplain';
 import { IbOrderTable } from './IbOrderTable';
 import { blockedText, warningText } from './ibText';
 
-export function IbOrdersPanel({ detail }: { detail: IbRunDetailDto }) {
+export interface IbOrdersPanelProps {
+  detail: IbRunDetailDto;
+  /** A resend logged a row: the page re-reads, so the note about the sent orders is up to date. */
+  onChanged: () => void;
+}
+
+export function IbOrdersPanel({ detail, onChanged }: IbOrdersPanelProps) {
   const t = useT();
   const { plan } = detail;
   const runId = detail.run.id;
@@ -27,12 +33,23 @@ export function IbOrdersPanel({ detail }: { detail: IbRunDetailDto }) {
     try {
       const res = await ibApi.resend(runId, sendNow);
       setNote(t(res.sent ? 'ib.resendSent' : sendNow ? 'ib.resendNoSend' : 'ib.resendSaved', { id: res.logId }));
+      onChanged();
     } catch (err) {
       setError(errorText(err, t, 'ibErr'));
     } finally {
       setBusy(null);
     }
   };
+
+  // A blocked plan keeps the assumed-day steps of its explanation.
+  const explanation = (plan.blocked === null || plan.explain.length > 0) && (
+    <section>
+      <h3 data-testid="ibExplainTitle" className="mb-2 text-sm font-semibold">
+        {t('ib.explainTitle')}
+      </h3>
+      <IbExplain steps={plan.explain} />
+    </section>
+  );
 
   return (
     <div data-testid="ibOrdersPanel" className="space-y-3">
@@ -42,10 +59,23 @@ export function IbOrdersPanel({ detail }: { detail: IbRunDetailDto }) {
           {t('ib.provisional')}
         </p>
       )}
-      {plan.blocked !== null ? (
-        <p data-testid="ibBlocked" className="text-sm">
-          {blockedText(t, plan.blocked)}
+      {plan.notCountedYet && (
+        <p data-testid="ibNotCountedYet" role="status" className="text-sm text-muted-foreground">
+          {t('ib.assumed.notCountedYet', { date: isoDate(plan.notCountedYet) })}
         </p>
+      )}
+      {plan.blocked !== null ? (
+        <>
+          <p data-testid="ibBlocked" className="text-sm">
+            {blockedText(t, plan.blocked)}
+          </p>
+          {detail.sent === 'differs' && (
+            <p data-testid="ibOrdersSentBefore" role="status" className="text-sm text-warning">
+              {t('ib.ordersSentBefore')}
+            </p>
+          )}
+          {explanation}
+        </>
       ) : (
         <>
           {plan.orders.length === 0 ? (
@@ -55,6 +85,16 @@ export function IbOrdersPanel({ detail }: { detail: IbRunDetailDto }) {
           ) : (
             <IbOrderTable orders={plan.orders} />
           )}
+          {detail.sent === 'differs' && (
+            <p data-testid="ibOrdersDiffer" role="status" className="text-sm text-warning">
+              {t('ib.ordersDiffer')}
+            </p>
+          )}
+          {detail.sent === 'none' && !plan.provisional && (
+            <p data-testid="ibOrdersNotSent" role="status" className="text-sm text-warning">
+              {t('ib.ordersNotSent')}
+            </p>
+          )}
           {plan.warnings.length > 0 && (
             <ul data-testid="ibWarnings" className="list-disc space-y-1 pl-5 text-sm text-warning">
               {plan.warnings.map((w) => (
@@ -62,12 +102,7 @@ export function IbOrdersPanel({ detail }: { detail: IbRunDetailDto }) {
               ))}
             </ul>
           )}
-          <section>
-            <h3 data-testid="ibExplainTitle" className="mb-2 text-sm font-semibold">
-              {t('ib.explainTitle')}
-            </h3>
-            <IbExplain steps={plan.explain} />
-          </section>
+          {explanation}
           <div className="flex flex-wrap items-center gap-2">
             <Button busy={busy === 'send'} disabled={busy !== null} onClick={() => void send(true)}>
               {t('ib.resend')}

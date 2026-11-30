@@ -4,7 +4,8 @@ import { checkLog } from '../src/domain/ib/log-check'
 import { loadIbParts } from '../src/domain/ib/load'
 import type { IbDayLogRow } from '../src/domain/ib/repo-types'
 import { runIbMorning } from '../src/pipeline/ib-day'
-import { IB_TODAY, addIbRun, ibDaySetup, ibFill, seedCloses, silence, type Fakes } from './ib-day-fixture'
+import { assumedKit, order } from './ib-assumed-fixture'
+import { IB_PREV, IB_TODAY, addIbRun, ibDaySetup, ibFill, seedCloses, silence, type Fakes } from './ib-day-fixture'
 
 // A run that started on Wednesday 2026-12-02, with the morning of 2026-12-08 already logged.
 async function morningLogged() {
@@ -16,7 +17,7 @@ async function morningLogged() {
 
 async function check(f: Fakes, runId: number, row: IbDayLogRow) {
   const run = (await f.repos.ibRunRepo.get(runId))!
-  return checkLog(row, await loadIbParts(run, f.repos), await f.repos.ibRefPriceRepo.get(run.ticker, row.tradeDate))
+  return checkLog(row, await loadIbParts(run, f.repos, IB_TODAY), await f.repos.ibRefPriceRepo.get(run.ticker, row.tradeDate))
 }
 
 describe('checkLog', () => {
@@ -86,6 +87,35 @@ describe('checkLog', () => {
     expect(res).toMatchObject({ same: true, fields: [], ordersChanged: false })
     expect(res.now.blocked).toBe('unsettled')
     expect(planDto(res.now).assumedSplits).toEqual(logged.assumedSplits)
+  })
+
+  test('a day settled differently from its assumption shows as a difference in a later row', async () => {
+    // Monday's orders were sent and never booked: its close of $10.50 fills the buy of 9. Tuesday's orders are computed on that.
+    const { f, deps, runId } = await ibDaySetup()
+    const kit = assumedKit(f, runId)
+    await kit.sent(IB_PREV, [order('buy', 'loc', 'main', 110_000n, 9)])
+    await kit.close(IB_PREV, 105_000n)
+    expect(await runIbMorning(deps, { last: false })).toMatchObject({ sent: 1 })
+    const row = f.ib.logs.at(-1)!
+    const logged = JSON.parse(row.stateJson)
+    expect(logged).toMatchObject({ shares: 9, kind: 'first-half', notCountedYet: null })
+    expect(logged.assumedDays).toMatchObject([{ date: IB_PREV, close: '105000', flag: null, open: true, rows: [{ kind: 'main', outcome: 'filled', fillPrice: '105000' }] }])
+    expect(JSON.parse(row.explainJson).slice(0, 3).map((x: { code: string }) => x.code)).toEqual(['assumed-day', 'assumed-fill', 'mode'])
+    const same = await check(f, runId, row)
+    expect(same).toMatchObject({ same: true, fields: [], ordersChanged: false })
+    expect(planDto(same.now).assumedDays).toEqual(logged.assumedDays)
+
+    // The owner books what really filled on Monday: 5 shares. The day is settled, and Tuesday's row no longer agrees.
+    const frozen = JSON.stringify(f.ib.logs)
+    await ibFill(f, runId, 'buy', 5, 104_000n, IB_PREV)
+    const res = await check(f, runId, row)
+    expect(res.same).toBe(false)
+    expect(res.fields).toContainEqual({ field: 'shares', logged: '9', now: '5' })
+    expect(res.fields).toContainEqual({ field: 'avg', logged: '105000', now: '104000' })
+    expect(res.ordersChanged).toBe(true)
+    expect(res.now).toMatchObject({ shares: 5, assumedDays: [], notCountedYet: null })
+    expect(res.now.explain[0]!.code).toBe('mode')
+    expect(JSON.stringify(f.ib.logs)).toBe(frozen)
   })
 
   test('an ended cycle that waits on no split still reads as short of funds', async () => {

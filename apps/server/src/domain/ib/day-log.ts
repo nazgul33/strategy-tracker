@@ -1,14 +1,17 @@
-import { IB_ENGINE_VERSION, type IbExplainStep, type IbOrder } from '@st/strategies/infinite-buying'
+import { IB_ENGINE_VERSION, type IbExplainStep } from '@st/strategies/infinite-buying'
 import type { IbOrdersView } from '@st/telegram/ib'
+import type { IbAssumedDayView, IbAssumedRowView } from './assumed-views'
+import { orderDto, type IbOrderDto } from './order-wire'
 import type { IbCycleRow, IbDayLogRow, IbLogKind, IbRunRow, NewIbDayLog } from './repo-types'
 import type { IbAssumedSplitView } from './split-views'
 import type { IbCycleView, IbLaterSplit, IbPlanView } from './view'
 
-export interface IbOrderDto { side: 'buy' | 'sell'; type: 'loc' | 'moc' | 'limit'; kind: string; price: string | null; shares: number; remarks: string[] }
 export type IbAssumedSplitDto = Omit<IbAssumedSplitView, 'avgBefore' | 'avg'> & { avgBefore: string | null; avg: string | null }
-export type IbPlanDto = Omit<IbPlanView, 'avg' | 'starPrice' | 'ref' | 'lastClose' | 'prevCloses' | 'orders' | 'assumedSplits'> & {
+export type IbAssumedRowDto = Omit<IbAssumedRowView, 'price' | 'fillPrice'> & { price: string | null; fillPrice: string | null }
+export type IbAssumedDayDto = Omit<IbAssumedDayView, 'close' | 'high' | 'rows'> & { close: string | null; high: string | null; rows: IbAssumedRowDto[] }
+export type IbPlanDto = Omit<IbPlanView, 'avg' | 'starPrice' | 'ref' | 'lastClose' | 'prevCloses' | 'orders' | 'assumedSplits' | 'assumedDays'> & {
   avg: string | null; starPrice: string | null; ref: { price: string; source: string } | null; lastClose: string | null; prevCloses: string[]; orders: IbOrderDto[]
-  assumedSplits: IbAssumedSplitDto[]
+  assumedSplits: IbAssumedSplitDto[]; assumedDays: IbAssumedDayDto[]
 }
 export interface IbLogDto {
   id: number; tradeDate: string; kind: IbLogKind; createdAt: string; engineVersion: number; state: object; orders: IbOrderDto[]; explain: IbExplainStep[]
@@ -46,12 +49,9 @@ export function logDto(r: IbDayLogRow, ctx: IbLogContext): IbLogDto {
   }
 }
 
-export const orderDto = (o: IbOrder): IbOrderDto =>
-  ({ side: o.side, type: o.type, kind: o.kind, price: o.price === null ? null : o.price.toString(), shares: o.shares, remarks: [...o.remarks] })
-
 /**
- * The daily log row of a plan: the state without the orders and the explanation (the assumed splits are part of it), the orders, the
- * explanation, and the engine version.
+ * The daily log row of a plan: the state without the orders and the explanation (the assumed splits, the assumed days and the day not
+ * counted yet are part of it), the orders, the explanation, and the engine version.
  */
 export function logRow(kind: IbLogKind, runId: number, cycleSeq: number, plan: IbPlanView): NewIbDayLog {
   const { orders, explain, ...state } = plan
@@ -61,8 +61,19 @@ export function logRow(kind: IbLogKind, runId: number, cycleSeq: number, plan: I
   }
 }
 
-/** What the Telegram message shows. Only for a plan that is not blocked. */
-export function ordersViewOf(run: IbRunRow, cycle: IbCycleRow, plan: IbPlanView): IbOrdersView {
+/** What a message says about the assumptions a plan stands on: its assumed splits and its assumed days. For a blocked plan too. */
+export function assumedLinesOf(plan: Pick<IbPlanView, 'assumedSplits' | 'assumedDays'>): Pick<IbOrdersView, 'assumedSplits' | 'assumedDays'> {
+  return {
+    assumedSplits: plan.assumedSplits.map((s) => ({ ...s })),
+    assumedDays: plan.assumedDays.map((d) => ({
+      date: d.date, close: d.close, high: d.high, flag: d.flag,
+      rows: d.rows.map((r) => ({ side: r.side, type: r.type, kind: r.kind, price: r.price, shares: r.shares, outcome: r.outcome, fillPrice: r.fillPrice })),
+    })),
+  }
+}
+
+/** What the Telegram message shows. Only for a plan that is not blocked. `replacesSent`: orders went out for that day before, and these replace them. */
+export function ordersViewOf(run: IbRunRow, cycle: IbCycleRow, plan: IbPlanView, replacesSent = false): IbOrdersView {
   const { kind, ref, lastClose } = plan
   if (plan.blocked !== null || ref === null || lastClose === null || kind === 'held' || kind === 'cycle-ended') {
     throw new Error(`ib run ${run.id}: no orders to show for ${plan.date} (${plan.blocked ?? kind})`)
@@ -72,7 +83,7 @@ export function ordersViewOf(run: IbRunRow, cycle: IbCycleRow, plan: IbPlanView)
     kind, reverseDay: plan.reverseDay, reverseEnteredOn: plan.reverseEnteredOn, reverseReason: plan.reverseReason,
     t: plan.t, splits: cycle.splits, starPpm: plan.starPpm, starPrice: plan.starPrice, ref, lastClose,
     shares: plan.shares, avg: plan.avg, cashCents: plan.cashCents,
-    orders: plan.orders.map((o) => ({ ...o, remarks: [...o.remarks] })), warnings: [...plan.warnings],
-    assumedSplits: plan.assumedSplits.map((s) => ({ ...s })),
+    orders: plan.orders.map((o) => ({ ...o, remarks: [...o.remarks] })), warnings: [...plan.warnings], replacesSent,
+    ...assumedLinesOf(plan),
   }
 }

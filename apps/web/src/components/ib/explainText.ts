@@ -1,15 +1,21 @@
 // The words of an explanation step: its codes, dollar values and ppm rates become reading text before the catalog
 // sentence `ib.explain.<code>` is filled in, so a person never sees a raw code or a ppm number.
-import type { IbDayKind, IbExplainStep, IbOrderType, IbRefSource, IbWarning } from '../../api.ib.types';
+import type { IbDayKind, IbExplainStep, IbOrderKind, IbOrderType, IbRefSource, IbWarning } from '../../api.ib.types';
 import type { Translate } from '../../errortext';
 import { costPercentText } from '../../format';
-import { modeText, orderTypeText, ppmPercent, refSourceText, warningText } from './ibText';
+import { IB_ORDER_KINDS } from './ibEntryText';
+import { modeText, orderTypeText, ppmPercent, refSourceText, rowKindText, warningText } from './ibText';
 
 type Param = string | number;
 
 const USD_PARAMS = new Set([
   'avg', 'unit', 'cash', 'surplus', 'amount', 'net', 'star', 'price', 'low', 'high', 'top', 'bottom', 'floor', 'lastClose', 'exitAbove',
+  'close', 'fillPrice',
 ]);
+
+// Steps whose `kind` is the kind of an order (the orders table's words) and whose `side` is the side of one; every other `kind` is a day mode.
+const ORDER_KIND_CODES = new Set(['assumed-fill', 'assumed-uncertain']);
+const ASSUMED_FLAGS = new Set(['misfit', 'old-cycle', 'no-close', 'bad-log']);
 const PERCENT_PARAMS = new Set(['cPpm', 'starPpm', 'pPpm']);
 
 const WORD_KEYS: Record<string, Record<string, string>> = {
@@ -33,6 +39,10 @@ const word = (t: Translate, group: string, value: string): string => {
 
 function paramText(t: Translate, step: IbExplainStep, key: string, value: Param): Param {
   const text = String(value);
+  if (ORDER_KIND_CODES.has(step.code)) {
+    if (key === 'kind') return (IB_ORDER_KINDS as string[]).includes(text) ? rowKindText(t, text as IbOrderKind) : text;
+    if (key === 'side') return text === 'sell' ? t('orderSideSell') : text === 'buy' ? t('orderSideBuy') : text;
+  }
   if (key === 'kind') return text === 'reverse' ? t('ib.mode.reverseMode') : modeText(t, text as IbDayKind, 0);
   if (key === 'source') return step.code === 'ref' ? refSourceText(t, text as IbRefSource) : word(t, 'budget', text);
   if (key === 'type') return orderTypeText(t, text as IbOrderType);
@@ -47,7 +57,7 @@ function paramText(t: Translate, step: IbExplainStep, key: string, value: Param)
 }
 
 /** The step's params as words, plus `starTerm` (`+ 18%` or `− 9.61%`) so the star price formula reads right below zero. */
-export function explainParams(t: Translate, step: IbExplainStep): Record<string, Param> {
+function explainParams(t: Translate, step: IbExplainStep): Record<string, Param> {
   const out: Record<string, Param> = {};
   for (const [key, value] of Object.entries(step.params)) out[key] = paramText(t, step, key, value);
   const star = step.params.starPpm;
@@ -55,4 +65,17 @@ export function explainParams(t: Translate, step: IbExplainStep): Record<string,
     out.starTerm = star < 0 ? `− ${ppmPercent(-star)}%` : `+ ${ppmPercent(star)}%`;
   }
   return out;
+}
+
+/**
+ * The sentence of a step. A flagged assumed day reads as its date and the flag's text; an order without a price of its own
+ * (market on close) and an uncertain order with no stored high have their own sentences.
+ */
+export function explainSentence(t: Translate, step: IbExplainStep): string {
+  const { code, params } = step;
+  if (code === 'assumed-day' && ASSUMED_FLAGS.has(String(params.flag))) return `${params.date}: ${t(`ib.assumed.flag.${params.flag}`)}`;
+  let key = `ib.explain.${code}`;
+  if (code === 'assumed-fill' && params.price === '') key += '-market';
+  if (code === 'assumed-uncertain' && params.high === '') key += '-nohigh';
+  return t(key, explainParams(t, step));
 }

@@ -14,15 +14,17 @@ export interface IbFillText {
   filledOn: string;
 }
 
-/** The checked values (`fee` is undefined when the field is blank), or the worded message of the first failed check. */
-export function ibFillChecks(t: Translate, f: IbFillText): { value: IbFillInput } | { error: string } {
+export type IbFillField = 'price' | 'shares' | 'fee' | 'filledOn';
+
+/** The checked values (`fee` is undefined when the field is blank), or the worded message of the first failed check and its field. */
+export function ibFillChecks(t: Translate, f: IbFillText): { value: IbFillInput } | { error: string; field: IbFillField } {
   const price = usdOrNull(ungroupUsd(f.price));
-  if (price === null) return { error: t('manualInvalidPrice') };
+  if (price === null) return { error: t('manualInvalidPrice'), field: 'price' };
   const shares = Number(f.shares.trim());
-  if (!/^\d+$/.test(f.shares.trim()) || shares <= 0) return { error: t('manualInvalidQty') };
-  if (shares > MAX_SHARES) return { error: t('ib.invalidSharesLarge') };
+  if (!/^\d+$/.test(f.shares.trim()) || shares <= 0) return { error: t('manualInvalidQty'), field: 'shares' };
+  if (shares > MAX_SHARES) return { error: t('ib.invalidSharesLarge'), field: 'shares' };
   const fee = f.fee.trim() === '' ? undefined : usdFeeOrNull(f.fee);
-  if (fee === null) return { error: t('manualInvalidFee') };
-  if (!ISO_DATE.test(f.filledOn)) return { error: t('manualInvalidDate') };
+  if (fee === null) return { error: t('manualInvalidFee'), field: 'fee' };
+  if (!ISO_DATE.test(f.filledOn)) return { error: t('manualInvalidDate'), field: 'filledOn' };
   return { value: { side: f.side, shares, price, fee, filledOn: f.filledOn } };
 }

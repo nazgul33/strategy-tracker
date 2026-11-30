@@ -58,7 +58,7 @@ describe('GET /api/dashboard', () => {
   test('an IB run is listed with its books, prices as strings and cents as numbers', async () => {
     const { s } = await seeded()
     const id = await s.f.repos.ibRunRepo.create({ ...defaultIbSettings('NVDA', 200_000), ticker: 'NVDA', name: 'ib', costPpm: 0, startDate: '2026-11-02' })
-    await s.f.repos.ibFillRepo.insert({ runId: id, side: 'buy', shares: 9, price: 110_000n, fee: 0, filledOn: '2026-11-03', source: 'manual', orderKind: null })
+    await s.f.repos.ibFillRepo.insert({ runId: id, side: 'buy', shares: 9, price: 110_000n, fee: 0, filledOn: '2026-11-03', source: 'manual', orderKind: null, orderPrice: null })
     await s.f.repos.priceHistoryRepo.upsertMany([{ ticker: 'NVDA', tradeDate: '2026-11-09', close: 120_000n }])
     const { body } = await s.req('GET', '/api/dashboard')
     expect(body.groups[2].runs[0]).toMatchObject({ id, close: '120000', shares: 9, stockCents: 10_800, cashCents: 190_100, valueCents: 200_900, waiting: 0 })

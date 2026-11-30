@@ -35,11 +35,13 @@ export async function fetchCloseOutcome(
   // fetch + sanity close
   let close: bigint
   let closeDate: ISODate
+  let high: bigint | null
   let splits: SplitEvent[]
   try {
     const res = await deps.fetchLastClose(ticker)
     close = res.close
     closeDate = res.date
+    high = res.high ?? null
     splits = res.splits ?? []
   } catch (e) {
     console.error('last close fetch failed:', ticker, String(e))
@@ -56,7 +58,7 @@ export async function fetchCloseOutcome(
   // state, so it stays outside the run lock.
   if (deps.persistClose) {
     try {
-      await deps.persistClose(ticker, closeDate, close)
+      await deps.persistClose(ticker, closeDate, close, high)
     } catch (e) {
       console.error('price history persist failed:', ticker, String(e))
     }

@@ -1,8 +1,12 @@
 import { describe, test, expect } from 'bun:test'
 import { addIbCorrection } from '../src/domain/ib/corrections'
 import { ensureCycle } from '../src/domain/ib/cycles'
+import type { DayDeps } from '../src/pipeline/day'
 import { runIbMorning } from '../src/pipeline/ib-day'
+import { assumedKit, order } from './ib-assumed-fixture'
 import { IB_PREV, IB_TODAY, ibDaySetup, ibFill, seedCloses, silence } from './ib-day-fixture'
+
+const UNSETTLED = `Tq  TQQQ — No orders today (${IB_TODAY}): the cycle looks finished, but assumed days or an assumed split before its end are not settled yet. Settle them on the run page to start the next cycle.`
 
 const snapshot = (s: Awaited<ReturnType<typeof ibDaySetup>>) =>
   JSON.stringify([s.f.ib.logs, s.f.ib.holds, s.f.ib.refs, s.f.ib.cycles, s.f.ib.runs, s.sent, s.f.notifications], (_k, v) => (typeof v === 'bigint' ? v.toString() : v))
@@ -151,9 +155,14 @@ describe('the IB 04:30 job: a run waiting to be settled', () => {
       expect(JSON.parse(s.f.ib.logs[0]!.stateJson)).toMatchObject({ blocked: 'unsettled', kind: 'cycle-ended', cycleSeq: 1 })
       expect(s.f.ib.holds).toEqual([])
       expect(s.f.ib.cycles).toHaveLength(1)
-      expect(s.sent).toEqual([
-        `Tq  TQQQ — No orders today (${IB_TODAY}): the cycle looks finished, but a split is still assumed. Answer it on the run page to start the next cycle.`,
+      // The message explains the split the run waits on and carries its button.
+      expect(s.sent).toHaveLength(1)
+      expect(s.sent[0]!.split('\n')).toEqual([
+        UNSETTLED,
+        'The provider reports a 2-for-1 split on 2026-12-03. Assumed until you answer: 20 shares at $50.00, was 10 at $100.00.',
+        'Answer with the button, or on the run page: split as assumed, fix shares and price, or no split.',
       ])
+      expect(s.sentExtras).toEqual([{ reply_markup: { inline_keyboard: [[{ text: 'Split as assumed', callback_data: `ib:s:${s.runId}:2026-12-03` }]] } }])
       expect(s.f.notifications).toHaveLength(1)
       expect(s.f.notifications[0]).toMatchObject({ runId: s.runId, text: s.sent[0] })
       expect((await s.f.repos.ibRunRepo.get(s.runId))).toMatchObject({ status: 'active', holdReason: null })
@@ -176,5 +185,92 @@ describe('the IB 04:30 job: a run waiting to be settled', () => {
     expect(JSON.parse(s.f.ib.logs[0]!.stateJson)).toMatchObject({ blocked: 'paused', kind: 'cycle-ended', cycleSeq: 1 })
     expect(s.f.ib.cycles).toHaveLength(1)
     expect(s.sent).toEqual([])
+  })
+})
+
+describe('the IB 04:30 job: a run waiting on an assumed sell-out', () => {
+  // Cycle 1 from 2026-12-02 holds 10 shares. The orders sent on 12-07 sell them at that day's close, and nothing is booked for the day.
+  async function assumedSoldOut(over: Partial<DayDeps> = {}) {
+    const s = await ibDaySetup(over)
+    s.f.ib.cycles[0]!.startDate = '2026-12-02'
+    await ibFill(s.f, s.runId, 'buy', 10, 1_000_000n, '2026-12-02')
+    await assumedKit(s.f, s.runId).sent(IB_PREV, [order('sell', 'loc', 'quarter', 1_050_000n, 10)])
+    await seedCloses(s.f, 'TQQQ', [['2026-12-04', 1_000_000n], [IB_PREV, 1_100_000n]])
+    return s
+  }
+  const rows = (s: Awaited<ReturnType<typeof ibDaySetup>>) => s.f.ib.logs.map((l) => [l.kind, l.tradeDate, JSON.parse(l.stateJson).cycleSeq])
+  const SENT_BEFORE = ['morning', IB_PREV, 1]
+
+  test('it is retried without a row or a message; once the fills are booked a later pass sends the next cycle\'s orders', async () => {
+    const restore = silence()
+    try {
+      const s = await assumedSoldOut()
+      expect(await runIbMorning(s.deps, { last: false })).toEqual({ sent: 0, paused: 0, skipped: 0, failed: 1 })
+      expect(rows(s)).toEqual([SENT_BEFORE])
+      expect(s.f.ib.holds).toEqual([])
+      expect(s.f.ib.cycles).toHaveLength(1)
+      expect(s.sent).toEqual([])
+      expect(s.f.notifications).toEqual([])
+
+      await ibFill(s.f, s.runId, 'sell', 10, 1_100_000n, IB_PREV)
+      expect(await runIbMorning(s.deps, { last: false })).toEqual({ sent: 1, paused: 0, skipped: 0, failed: 0 })
+      expect(rows(s)).toEqual([SENT_BEFORE, ['morning', IB_TODAY, 2]])
+      expect(s.f.ib.cycles).toHaveLength(2)
+      expect(s.sent).toHaveLength(1)
+      expect(s.sent[0]).toContain('Buy ')
+    } finally {
+      restore()
+    }
+  })
+
+  test('the last pass skips it with the unsettled message, no orders and no hold', async () => {
+    const restore = silence()
+    try {
+      const s = await assumedSoldOut()
+      expect(await runIbMorning(s.deps, { last: true })).toEqual({ sent: 0, paused: 0, skipped: 1, failed: 0 })
+      expect(rows(s)).toEqual([SENT_BEFORE, ['skipped', IB_TODAY, 1]])
+      expect(JSON.parse(s.f.ib.logs[1]!.stateJson)).toMatchObject({ blocked: 'unsettled', kind: 'cycle-ended', cycleSeq: 1 })
+      expect(JSON.parse(s.f.ib.logs[1]!.ordersJson)).toEqual([])
+      expect(s.f.ib.holds).toEqual([])
+      expect(s.f.ib.cycles).toHaveLength(1)
+      // The message lists the assumed day the run waits on and carries the "Filled as assumed" button.
+      expect(s.sent).toHaveLength(1)
+      expect(s.sent[0]!.split('\n')).toEqual([
+        UNSETTLED,
+        '2026-12-07: the fills are not booked. Assumed from the close $110.00:',
+        '  filled      Sell LOC 10 @ $105.00 (quarter sell) → 10 @ $110.00',
+        'Settle this with the button, on the run page, or by booking the fills.',
+      ])
+      expect(s.sentExtras).toEqual([{ reply_markup: { inline_keyboard: [[{ text: 'Filled as assumed', callback_data: `ib:f:${s.runId}:${IB_PREV}` }]] } }])
+      expect(s.f.notifications).toHaveLength(1)
+      expect(s.f.notifications[0]).toMatchObject({ runId: s.runId, text: s.sent[0] })
+      expect((await s.f.repos.ibRunRepo.get(s.runId))).toMatchObject({ status: 'active', holdReason: null })
+
+      expect(await runIbMorning(s.deps, { last: true })).toEqual({ sent: 0, paused: 0, skipped: 0, failed: 0 })
+      expect(s.f.ib.logs).toHaveLength(2)
+      expect(s.sent).toHaveLength(1)
+    } finally {
+      restore()
+    }
+  })
+
+  test('the last pass says it in Korean too', async () => {
+    const restore = silence()
+    try {
+      const s = await assumedSoldOut({ digestLang: 'ko' })
+      expect(await runIbMorning(s.deps, { last: true })).toEqual({ sent: 0, paused: 0, skipped: 1, failed: 0 })
+      expect(s.sent).toHaveLength(1)
+      expect(s.sent[0]!.split('\n')).toEqual([
+        `Tq  TQQQ — 오늘(${IB_TODAY}) 주문이 없습니다: 사이클이 끝난 것으로 보이지만 그 전에 체결 여부를 가정하고 있는 날이나 가정한 분할이 아직 확정되지 않았습니다. 런 페이지에서 확정하면 다음 사이클이 시작됩니다.`,
+        '2026-12-07: 체결이 기록되지 않았습니다. 종가 $110.00 기준으로 가정합니다:',
+        '  체결  매도 LOC 10주 @ $105.00 (쿼터 매도) → 10주 @ $110.00',
+        '버튼으로, 런 페이지에서, 또는 체결을 기록해서 확정하세요.',
+      ])
+      expect(s.sentExtras).toEqual([{ reply_markup: { inline_keyboard: [[{ text: '가정대로 체결', callback_data: `ib:f:${s.runId}:${IB_PREV}` }]] } }])
+      expect(s.f.ib.holds).toEqual([])
+      expect(s.f.ib.cycles).toHaveLength(1)
+    } finally {
+      restore()
+    }
   })
 })

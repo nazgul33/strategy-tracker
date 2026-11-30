@@ -12,8 +12,9 @@ export type Route =
   | { page: 'vrRun'; id: number; tab?: 'pending' }
   | { page: 'vrPending' }
   | { page: 'ibRuns' }
-  | { page: 'ibRun'; id: number }
-  | { page: 'unavailable'; strategy: 'vr' | 'ib'; section: 'pending' | 'visionReview' | 'sim' }
+  | { page: 'ibRun'; id: number; tab?: 'pending' }
+  | { page: 'ibPending' }
+  | { page: 'unavailable'; strategy: 'vr' | 'ib'; section: 'visionReview' | 'sim' }
   | { page: 'settings' }
   | { page: 'login' }
   | { page: 'notFound'; hash: string };
@@ -23,7 +24,7 @@ export type PageRoute = Exclude<Route, { page: 'notFound' }>;
 
 type Unavailable = Extract<Route, { page: 'unavailable' }>;
 
-const SECTIONS = new Map<string, Unavailable['section']>([
+const SECTIONS = new Map<string, 'pending' | Unavailable['section']>([
   ['pending', 'pending'],
   ['vision-review', 'visionReview'],
   ['sim', 'sim'],
@@ -65,12 +66,13 @@ function sectionRoute(strategy: 'vr' | 'ib', parts: string[], query: URLSearchPa
   const section = SECTIONS.get(parts[1] ?? '');
   if (section !== undefined) {
     if (parts.length !== 2) return notFound;
-    return strategy === 'vr' && section === 'pending' ? { page: 'vrPending' } : { page: 'unavailable', strategy, section };
+    if (section === 'pending') return strategy === 'vr' ? { page: 'vrPending' } : { page: 'ibPending' };
+    return { page: 'unavailable', strategy, section };
   }
   const id = parts.length === 2 ? positiveId(parts[1]) : null;
   if (id === null) return notFound;
-  if (strategy === 'ib') return { page: 'ibRun', id };
-  return query.get('tab') === 'pending' ? { page: 'vrRun', id, tab: 'pending' } : { page: 'vrRun', id };
+  const page = strategy === 'vr' ? 'vrRun' : 'ibRun';
+  return query.get('tab') === 'pending' ? { page, id, tab: 'pending' } : { page, id };
 }
 
 export function parseHash(hash: string): Route {

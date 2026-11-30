@@ -4,10 +4,10 @@ import { withRunLock } from '../run-lock'
 import { isInt32 } from '../vr/runs'
 import { reopenEarlier } from './booking'
 import { cycleEndedBySplit } from './cycles'
-import { beginWrite, checkBooks, checkCycleEnd, endWrite, IbNotFoundError, isIsoDate, landing, MAX_NOTE, NEW_ENTRY_ID, usd } from './entry'
-import { sliceOf, type IbParts } from './load'
+import { beginWrite, checkWrite, endWrite, IbNotFoundError, isIsoDate, landing, MAX_NOTE, NEW_ENTRY_ID, usd } from './entry'
+import type { IbParts } from './load'
 import { orderDay } from './order-day'
-import type { IbCorrectionRow, IbCycleRow, IbRunRow, NewIbCorrection } from './repo-types'
+import type { IbCorrectionRow, IbRunRow, NewIbCorrection } from './repo-types'
 import type { IbReadDeps } from './runs'
 import { isSplitAnswerOn, splitAnsweredBy, splitStates, type IbSplitState } from './splits'
 
@@ -61,12 +61,8 @@ function falseAlarmDate(parts: IbParts, today: ISODate): ISODate {
   return prevTradingDay(hold ? hold.fromDate : today)
 }
 
-/** The books of `cycle` with the run's correction rows as they would be after the write: no negative shares or cash, no fill after the cycle's end. */
-export function checkWouldBe(parts: IbParts, cycle: IbCycleRow, wouldBe: readonly IbCorrectionRow[], target: ISODate): void {
-  const slice = sliceOf(parts, cycle, wouldBe)
-  checkBooks(slice, slice.fills, slice.corrections)
-  checkCycleEnd(slice, slice.fills, slice.corrections, target)
-}
+/** A correction that is not stored yet, as its row will be: after every stored correction of its day. */
+export const wouldBeCorrection = (entry: NewIbCorrection): IbCorrectionRow => ({ ...entry, id: NEW_ENTRY_ID, createdAt: '' })
 
 /** A split, manual or no-split correction answers a split hold: the hold ends on the order day and the run is active again. */
 export async function releaseSplitHold(run: IbRunRow, deps: IbReadDeps): Promise<void> {
@@ -92,7 +88,7 @@ export function addIbCorrection(run: IbRunRow, body: unknown, deps: IbReadDeps):
     // A "no split" answer that names no recorded split is a marker for the split check, not a books event: its date never refuses it.
     if (entry.kind !== 'none' || split !== undefined) {
       const { cycle, reopen, after } = landing(parts, effectiveOn, null)
-      checkWouldBe(after, cycle, [...parts.corrections, { ...entry, id: NEW_ENTRY_ID, createdAt: '' }], target)
+      checkWrite(after, { ...after, corrections: [...after.corrections, wouldBeCorrection(entry)] }, cycle, effectiveOn, target)
       if (reopen && !(await reopenEarlier(parts, deps.repos))) throw new DomainError('ib-cycle-closed')
     }
     const id = await deps.repos.ibCorrectionRepo.insert(entry)
@@ -115,7 +111,8 @@ export function removeIbSplitAnswer(run: IbRunRow, correctionId: number, deps: I
     if (answered === undefined) throw new DomainError('ib-correction-not-removable')
     const without: IbParts = { ...parts, corrections: parts.corrections.filter((c) => c.id !== correctionId) }
     const { cycle, reopen, after } = landing(without, null, cycleEndedBySplit(parts, answered.effectiveOn) ?? parts.cycles.at(-1)!)
-    checkWouldBe(after, cycle, after.corrections, target)
+    // `after` is the run without the answer; the run as stored is the same cycles with the stored corrections.
+    checkWrite({ ...after, corrections: parts.corrections }, after, cycle, answered.effectiveOn, target)
     // The cycle row goes first: were the answer's removal to fail, the next read would open the same cycle again.
     if (reopen && !(await reopenEarlier(without, deps.repos))) throw new DomainError('ib-cycle-closed')
     await deps.repos.ibCorrectionRepo.deleteById(run.id, correctionId)

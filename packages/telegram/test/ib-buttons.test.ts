@@ -1,5 +1,5 @@
 import { describe, test, expect } from 'bun:test'
-import { buildIbSplitKeyboard, createBot } from '../src/bot'
+import { buildIbOrdersKeyboard, createBot } from '../src/bot'
 import { t } from '../src/i18n'
 
 function harness(isBlocked = false, allowedChatIds = ['111']) {
@@ -90,16 +90,16 @@ describe('bot: an Infinite Buying button', () => {
   })
 })
 
-describe('buildIbSplitKeyboard', () => {
+describe('buildIbOrdersKeyboard: the split rows', () => {
   test('one split is one row with one button', () => {
-    expect(buildIbSplitKeyboard(7, [{ effectiveOn: '2026-12-08', label: 'Split as assumed' }])).toEqual({
+    expect(buildIbOrdersKeyboard(7, [{ effectiveOn: '2026-12-08', label: 'Split as assumed' }], null)).toEqual({
       inline_keyboard: [[{ text: 'Split as assumed', callback_data: 'ib:s:7:2026-12-08' }]],
     })
   })
 
   test('several splits get a row each, in the order given', () => {
     const splits = [{ effectiveOn: '2026-12-03', label: 'A' }, { effectiveOn: '2026-12-08', label: 'B' }]
-    expect(buildIbSplitKeyboard(200001, splits)).toEqual({
+    expect(buildIbOrdersKeyboard(200001, splits, null)).toEqual({
       inline_keyboard: [
         [{ text: 'A', callback_data: 'ib:s:200001:2026-12-03' }],
         [{ text: 'B', callback_data: 'ib:s:200001:2026-12-08' }],
@@ -108,7 +108,7 @@ describe('buildIbSplitKeyboard', () => {
   })
 
   test('the callback data stays within 64 bytes for the largest run id', () => {
-    const [[button]] = buildIbSplitKeyboard(2_147_483_647, [{ effectiveOn: '2026-12-08', label: 'x' }]).inline_keyboard
+    const [[button]] = buildIbOrdersKeyboard(2_147_483_647, [{ effectiveOn: '2026-12-08', label: 'x' }], null).inline_keyboard
     expect(Buffer.byteLength(button!.callback_data, 'utf8')).toBeLessThanOrEqual(64)
   })
 })

@@ -48,7 +48,7 @@ describe('Telegram reject', () => {
   async function telegram() {
     const s = await setup(2)
     const sent: string[] = []
-    const repos = { ...s.f.repos, captureChoiceRepo: makeChoiceFakes().captureChoiceRepo, ...makeVrFakes({ otherRuns: () => [...s.f._stores.runs.values()] }).repos, ...makeIbFakes().repos, priceSplitRepo: makePriceSplitFake([], []).priceSplitRepo, pendingRepo: { ...s.f.repos.pendingRepo, get: async (id: number) => s.f._stores.pending.find((p: any) => p.id === id) ?? null } }
+    const repos = { ...s.f.repos, captureChoiceRepo: makeChoiceFakes().captureChoiceRepo, ...makeVrFakes({ otherRuns: () => [...s.f._stores.runs.values()] }).repos, ...makeIbFakes().repos, priceSplitRepo: makePriceSplitFake([], []).priceSplitRepo, priceHistoryRepo: { listForTicker: async () => [] }, pendingRepo: { ...s.f.repos.pendingRepo, get: async (id: number) => s.f._stores.pending.find((p: any) => p.id === id) ?? null } }
     const handlers = makeCaptureHandlers({
       repos, vision: { baseUrl: 'http://x', baseUrlSource: 'env', model: 'm', modelSource: 'env' }, getVisionApiKey: async () => ({ key: 'k', source: 'env' as const }),
       today: () => TODAY, allowedChatIds: [], send: async (_chat, text) => { sent.push(text) },

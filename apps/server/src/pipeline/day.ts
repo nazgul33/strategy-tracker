@@ -16,16 +16,16 @@ import { processVrRuns } from './vr-day'
 
 export interface DayDeps {
   today: () => ISODate
-  /** `splits`: the split events the provider reported with the close; `fetchClose` hands them to `recordSplits` */
-  fetchLastClose: (ticker: string) => Promise<{ date: ISODate; close: bigint; splits?: SplitEvent[] }>
+  /** `splits`: the split events the provider reported with the close; `fetchClose` hands them to `recordSplits`. `high`: the high of the close's day, absent or null when the provider gave none */
+  fetchLastClose: (ticker: string) => Promise<{ date: ISODate; close: bigint; high?: bigint | null; splits?: SplitEvent[] }>
   crossCheck: (date: ISODate) => Promise<{ agree: boolean; remoteOpen?: boolean; error?: string }>
   send: (chatId: string, text: string, extra?: Record<string, unknown>) => Promise<void>
   allowedChatIds: string[]
   repos: DayRepoSurface
   params: (run: RunRow) => MrParams
   digestLang: 'en' | 'ko'
-  /** optional: store the sanity-checked close for the price history chart */
-  persistClose?: (ticker: string, tradeDate: ISODate, close: bigint) => Promise<void>
+  /** optional: store the sanity-checked close for the price history chart, with the day's high when the answer carried one */
+  persistClose?: (ticker: string, tradeDate: ISODate, close: bigint, high?: bigint | null) => Promise<void>
   /** optional: the trade date of the newest stored close of a ticker, or null; enables the close catch-up */
   latestStoredCloseDate?: (ticker: string) => Promise<ISODate | null>
   /** optional: the clock the VR hold ages Telegram questions with, and the evening close job's 16:30 guard reads; the real time by default */

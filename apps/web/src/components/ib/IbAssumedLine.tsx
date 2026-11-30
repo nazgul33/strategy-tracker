@@ -1,0 +1,109 @@
+// One editable fill of the "Edit and book" dialog: side, shares, price, fee, order kind and its remove button.
+import type { IbSide } from '../../api.ib.types';
+import { useT } from '../../i18n';
+import { Button, Input, Select, Td } from '../ui';
+import { IB_ORDER_KINDS } from './ibEntryText';
+import type { IbFillField } from './ibFillChecks';
+import { rowKindText } from './ibText';
+
+export interface IbAssumedLineState {
+  id: number;
+  side: IbSide;
+  shares: string;
+  price: string;
+  fee: string;
+  /** A typed fee stays; until then the fee follows the shares and the price. */
+  feeTouched: boolean;
+  orderKind: string;
+  /** The line is for a limit order: the server counts those before the close fills, and so does the list. */
+  limit: boolean;
+  /** The uncertain order this line was ticked from. */
+  uncertain?: number;
+}
+
+/** The fields the owner edits. */
+export type IbAssumedLineText = Pick<IbAssumedLineState, 'side' | 'shares' | 'price' | 'fee' | 'orderKind'>;
+
+export interface IbAssumedLineProps {
+  line: IbAssumedLineState;
+  /** The line's place in the list: the suffix of its test ids. */
+  index: number;
+  /** The field of the line that failed a client check, which is marked; the line itself is tinted. */
+  invalid: IbFillField | null;
+  onChange: (patch: Partial<IbAssumedLineText>) => void;
+  onRemove: () => void;
+}
+
+export function IbAssumedLine({ line, index, invalid, onChange, onRemove }: IbAssumedLineProps) {
+  const t = useT();
+  return (
+    <tr data-testid="ibAssumedLine" className={invalid !== null ? 'bg-destructive/10' : undefined}>
+      <Td>
+        <Select
+          data-testid={`ibAssumedSide-${index}`}
+          aria-label={t('manualSide')}
+          value={line.side}
+          onChange={(e) => onChange({ side: e.target.value as IbSide })}
+        >
+          <option value="buy">{t('orderSideBuy')}</option>
+          <option value="sell">{t('orderSideSell')}</option>
+        </Select>
+      </Td>
+      <Td>
+        <Input
+          data-testid={`ibAssumedShares-${index}`}
+          aria-label={t('manualQty')}
+          className="w-20"
+          value={line.shares}
+          onChange={(e) => onChange({ shares: e.target.value })}
+          inputMode="numeric"
+          invalid={invalid === 'shares'}
+          required
+        />
+      </Td>
+      <Td>
+        <Input
+          data-testid={`ibAssumedPrice-${index}`}
+          aria-label={t('manualPrice')}
+          className="w-28"
+          value={line.price}
+          onChange={(e) => onChange({ price: e.target.value })}
+          inputMode="decimal"
+          invalid={invalid === 'price'}
+          required
+        />
+      </Td>
+      <Td>
+        <Input
+          data-testid={`ibAssumedFee-${index}`}
+          aria-label={t('manualFee')}
+          className="w-20"
+          value={line.fee}
+          onChange={(e) => onChange({ fee: e.target.value })}
+          inputMode="decimal"
+          invalid={invalid === 'fee'}
+        />
+      </Td>
+      <Td>
+        <Select
+          data-testid={`ibAssumedKind-${index}`}
+          aria-label={t('ib.fill.kind')}
+          value={line.orderKind}
+          onChange={(e) => onChange({ orderKind: e.target.value })}
+        >
+          <option value="">{t('ib.fill.kindNone')}</option>
+          {IB_ORDER_KINDS.map((kind) => (
+            <option key={kind} value={kind}>
+              {rowKindText(t, kind)}
+            </option>
+          ))}
+        </Select>
+      </Td>
+      <Td className="text-right">
+        <Button data-testid={`ibAssumedRemove-${index}`} aria-label={t('ib.assumed.removeLine', { n: index + 1 })} onClick={onRemove}>
+          {t('dialog.delete')}
+        </Button>
+      </Td>
+    </tr>
+  );
+}

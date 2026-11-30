@@ -2,8 +2,9 @@
 // GlobalRegistrator.register(), otherwise onChange handlers silently never fire.
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import type { IbRunDetailDto } from '../../api.ib.types';
+import type { IbAssumedDayDto, IbRunDetailDto } from '../../api.ib.types';
 import { IB_DETAIL, ibPlan } from '../../testing/ib';
+import { IB_DAY_FILLED, IB_DAY_MISFIT, IB_DAY_NO_CLOSE, IB_DAY_QUIET } from '../../testing/ibAssumed';
 
 GlobalRegistrator.register();
 
@@ -103,5 +104,34 @@ describe('IbSummary', () => {
     expect(note()!.textContent).toBe(
       "The shares, cash and T above are the position the orders are based on. Fills dated on the order day count from the next morning.",
     );
+  });
+
+  const included = () => container.querySelector('[data-testid="ibAssumedIncluded"]');
+  const withDays = (days: IbAssumedDayDto[]): IbRunDetailDto => ({
+    ...IB_DETAIL,
+    pendingCount: days.filter((day) => day.open).length,
+    plan: ibPlan({ assumedDays: days }),
+  });
+
+  it('says that the figures include assumed fills when a listed day has a filled row, under the figures it qualifies', async () => {
+    await render(withDays([IB_DAY_FILLED, IB_DAY_NO_CLOSE]));
+    expect(included()!.textContent).toBe('These figures include assumed fills.');
+    expect(container.querySelector('[data-testid="ibCycleLine"]')!.compareDocumentPosition(included()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(container.querySelector('[data-testid="ibSummary"]')!.contains(included()!)).toBe(true);
+    expect(stat('Cash')).toBe('$5,131.20');
+  });
+
+  it('says nothing when only days that could not be assumed are open, though they are counted as pending', async () => {
+    const detail = withDays([IB_DAY_NO_CLOSE, IB_DAY_MISFIT]);
+    expect(detail.pendingCount).toBe(2);
+    await render(detail);
+    expect(included()).toBeNull();
+  });
+
+  it('says nothing when a listed day has no filled row, or when no day is listed', async () => {
+    await render(withDays([IB_DAY_QUIET]));
+    expect(included()).toBeNull();
+    await render({ ...IB_DETAIL, pendingCount: 0 });
+    expect(included()).toBeNull();
   });
 });

@@ -6,7 +6,9 @@ import type { Lang } from '@st/telegram/i18n';
 import { confirmPendingFill, rejectPendingFill } from '../domain/booking';
 import type { CaptureConflict, CaptureOutcome, RepoSurface } from '../domain/booking';
 import type { CaptureChoiceRepo } from '../domain/capture-choice';
-import type { PendingRepo, PriceSplitRepo } from '../domain/repo-types';
+import type { PendingRepo } from '../domain/repo-types';
+import type { IbLoadRepos } from '../domain/ib/load';
+import { nyNowOf, orderDay } from '../domain/ib/order-day';
 import type { IbRepos } from '../domain/ib/repo-types';
 import type { VrRepos } from '../domain/vr/repo-types';
 import { parseId } from '../http/params';
@@ -42,8 +44,9 @@ const CONFIRM_ERROR_KEYS: Record<string, string> = {
 export interface CaptureRepos extends RepoSurface, VrRepos, IbRepos {
   pendingRepo: PendingRepo;
   captureChoiceRepo: CaptureChoiceRepo;
-  /** `/status` counts a recorded split in an IB run's books. */
-  priceSplitRepo: Pick<PriceSplitRepo, 'listForTicker'>;
+  /** `/status` loads an IB run's parts: the stored closes of its ticker and the recorded splits its books count. */
+  priceHistoryRepo: IbLoadRepos['priceHistoryRepo'];
+  priceSplitRepo: IbLoadRepos['priceSplitRepo'];
 }
 
 export interface CaptureDeps extends CaptureRouteDeps {
@@ -217,7 +220,7 @@ export function makeCaptureHandlers(deps: CaptureDeps) {
       blocks.push(lines.join('\n'));
     }
     blocks.push(...(await vrStatusBlocks(deps.repos, lang)));
-    blocks.push(...(await ibStatusBlocks(deps.repos, lang, deps.today())));
+    blocks.push(...(await ibStatusBlocks(deps.repos, lang, deps.today(), orderDay(nyNowOf(deps)))));
     if (blocks.length === 0) {
       await deps.send(chatId, t('no-runs', lang));
       return;

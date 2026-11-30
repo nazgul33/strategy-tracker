@@ -4,11 +4,11 @@ import { todayEt } from '../src/wire/deps'
 import { makeFakes, makeDeps, loginAs, json } from './http-fakes'
 
 /** The clock stands still at `nowIso` until `setNow` moves it, so no result depends on the real time. */
-export async function ibSetup(nowIso: string) {
+export async function ibSetup(nowIso: string, over: Partial<ReturnType<typeof makeDeps>> = {}) {
   const f = makeFakes()
   let at = nowIso
   const setNow = (iso: string) => { at = iso }
-  const app = createApp({ ...makeDeps(f), now: () => new Date(at), today: () => todayEt(new Date(at)) })
+  const app = createApp({ ...makeDeps(f), ...over, now: () => new Date(at), today: () => todayEt(new Date(at)) })
   const auth = await loginAs(app)
   const req = async (method: string, path: string, body?: unknown) => {
     const res = await app.request(path, { method, headers: { ...json, ...auth }, body: body === undefined ? undefined : JSON.stringify(body) })
@@ -25,7 +25,7 @@ export async function newIbRun(s: IbSetup, body: Record<string, unknown> = {}): 
 }
 
 export const seedIbFill = (s: IbSetup, runId: number, side: 'buy' | 'sell', shares: number, price: bigint, filledOn: string, fee = 0) =>
-  s.f.repos.ibFillRepo.insert({ runId, side, shares, price, fee, filledOn, source: 'manual', orderKind: null })
+  s.f.repos.ibFillRepo.insert({ runId, side, shares, price, fee, filledOn, source: 'manual', orderKind: null, orderPrice: null })
 
 export const seedClose = (s: IbSetup, ticker: string, tradeDate: string, close: bigint) => s.f.repos.priceHistoryRepo.upsertMany([{ ticker, tradeDate, close }])
 

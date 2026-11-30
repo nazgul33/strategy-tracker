@@ -5,7 +5,8 @@ import {
   IbNameTakenError,
   type IbCorrectionRepo, type IbCorrectionRow, type IbCycleRepo, type IbCycleRow, type IbDayLogRepo, type IbDayLogRow, type IbFillPatch,
   type IbFillRepo, type IbFillRow, type IbHoldRepo, type IbHoldRow, type IbLogKind, type IbRefPriceRepo, type IbRefPriceRow, type IbRepos,
-  type IbRunRepo, type IbRunRow, type NewIbCorrection, type NewIbCycle, type NewIbDayLog, type NewIbFill, type NewIbRun,
+  type IbRunRepo, type IbRunRow, type IbSentRow, type IbSettledDayRepo, type IbSettledDayRow, type IbSettledHow, type NewIbCorrection, type NewIbCycle, type NewIbDayLog,
+  type NewIbFill, type NewIbRun,
 } from '../src/domain/ib/repo-types'
 import type { SharedRunRow } from '../src/domain/vr/repo-types'
 import { FAKE_CREATED_AT } from './booking-fakes'
@@ -13,6 +14,16 @@ import type { Expect, IsNever, ArityMismatches } from './type-assert'
 
 // IB run ids start above every run id the host fakes hand out or tests pick by hand (VR starts at 100_000).
 export const IB_FAKE_RUN_ID_BASE = 200_000
+
+/** What the real repository reads in SQL: the integer `cycleSeq` of a state, null for anything else. */
+function cycleSeqOf(stateJson: string): number | null {
+  try {
+    const seq = (JSON.parse(stateJson) as { cycleSeq?: unknown } | null)?.cycleSeq
+    return typeof seq === 'number' && Number.isInteger(seq) ? seq : null
+  } catch {
+    return null
+  }
+}
 
 // One counter per store, like AUTO_INCREMENT: an id is never handed out again after a delete, and a row a test pushes by hand with a higher id is respected.
 const idSource = () => {
@@ -31,6 +42,7 @@ export function makeIbFakes(opts: { otherRuns?: () => SharedRunRow[] } = {}) {
   const holds: IbHoldRow[] = []
   const refs: IbRefPriceRow[] = []
   const logs: IbDayLogRow[] = []
+  const settled: IbSettledDayRow[] = []
   const cycleId = idSource()
   const fillId = idSource()
   const correctionId = idSource()
@@ -48,6 +60,7 @@ export function makeIbFakes(opts: { otherRuns?: () => SharedRunRow[] } = {}) {
         splits: input.splits, poolCents: input.poolCents, volatilityPpm: input.volatilityPpm, compounding: input.compounding,
         takeProfitPpm: input.takeProfitPpm, takeProfitType: input.takeProfitType, acceptancePpm: input.acceptancePpm, firstBigPpm: input.firstBigPpm,
         midBigPpm: input.midBigPpm, ladderCoverPpm: input.ladderCoverPpm, ladderMaxRows: input.ladderMaxRows, holdReason: null,
+        assumeFrom: input.startDate,
       })
       cycles.push({
         id: cycleId(cycles), runId: id, seq: 1, startDate: input.startDate, poolCents: input.poolCents, surplusCents: 0, splits: input.splits,
@@ -96,7 +109,7 @@ export function makeIbFakes(opts: { otherRuns?: () => SharedRunRow[] } = {}) {
     async insert(f: NewIbFill) { const id = fillId(fills); fills.push({ ...f, id, createdAt: FAKE_CREATED_AT }); return id },
     async update(runId: number, id: number, p: IbFillPatch) {
       const f = fills.find((x) => x.id === id && x.runId === runId)
-      if (f) Object.assign(f, { side: p.side, shares: p.shares, price: p.price, fee: p.fee, filledOn: p.filledOn, orderKind: p.orderKind })
+      if (f) Object.assign(f, { side: p.side, shares: p.shares, price: p.price, fee: p.fee, filledOn: p.filledOn, orderKind: p.orderKind, source: f.source === 'assumed' ? 'manual' : f.source })
     },
     async deleteById(runId: number, id: number) {
       const i = fills.findIndex((x) => x.id === id && x.runId === runId)
@@ -148,9 +161,31 @@ export function makeIbFakes(opts: { otherRuns?: () => SharedRunRow[] } = {}) {
       const rows = logs.filter((r) => r.runId === runId && r.tradeDate === tradeDate && kinds.includes(r.kind)).sort((a, b) => b.id - a.id)
       return rows[0] ? { ...rows[0] } : null
     },
+    async listSent(runId: number, from: string) {
+      return logs.filter((r) => r.runId === runId && r.tradeDate >= from && (r.kind === 'morning' || r.kind === 'resend')).sort((a, b) => a.id - b.id)
+        .map((r): IbSentRow => ({ id: r.id, tradeDate: r.tradeDate, ordersJson: r.ordersJson, cycleSeq: cycleSeqOf(r.stateJson) }))
+    },
   } satisfies IbDayLogRepo
 
-  return { repos: { ibRunRepo, ibCycleRepo, ibFillRepo, ibCorrectionRepo, ibHoldRepo, ibRefPriceRepo, ibDayLogRepo }, runs, cycles, fills, corrections, holds, refs, logs }
+  const mark = (runId: number, tradeDate: string, how: IbSettledHow) => {
+    if (!settled.some((d) => d.runId === runId && d.tradeDate === tradeDate)) settled.push({ runId, tradeDate, how, createdAt: FAKE_CREATED_AT })
+  }
+  const ibSettledDayRepo = {
+    async listForRun(runId: number) {
+      return settled.filter((d) => d.runId === runId).sort((a, b) => (a.tradeDate < b.tradeDate ? -1 : 1)).map((d) => ({ ...d }))
+    },
+    async mark(runId: number, tradeDate: string, how: IbSettledHow) { mark(runId, tradeDate, how) },
+    async settle(runId: number, days: { tradeDate: string; how: IbSettledHow }[], newFills: NewIbFill[]) {
+      const foreign = newFills.find((f) => f.runId !== runId)
+      if (foreign !== undefined) throw new Error(`ib settle for run ${runId} was given a fill of run ${foreign.runId}`)
+      const ids = newFills.map((f) => { const id = fillId(fills); fills.push({ ...f, id, createdAt: FAKE_CREATED_AT }); return id })
+      for (const d of days) mark(runId, d.tradeDate, d.how)
+      return ids
+    },
+  } satisfies IbSettledDayRepo
+
+  const repos = { ibRunRepo, ibCycleRepo, ibFillRepo, ibCorrectionRepo, ibHoldRepo, ibRefPriceRepo, ibDayLogRepo, ibSettledDayRepo }
+  return { repos, runs, cycles, fills, corrections, holds, refs, logs, settled }
 }
 
 type _ib = Expect<IsNever<ArityMismatches<ReturnType<typeof makeIbFakes>['repos'], IbRepos>>>

@@ -1,7 +1,9 @@
 import type { ISODate } from '@st/core'
 import { ibBooks, ibReplay, type IbBooks, type IbMorning } from '@st/strategies/infinite-buying'
-import { lastFillId, loadIbParts, sliceOf, type IbLoadRepos, type IbParts } from './load'
+import { assumption } from './assumed'
+import { bookedSliceOf, lastFillId, loadIbParts, type IbLoadRepos, type IbParts } from './load'
 import type { IbCycleRow, IbRunRow, NewIbCycle } from './repo-types'
+import { sliceOf } from './slice'
 import { splitStates } from './splits'
 
 const MAX_ROUNDS = 50
@@ -17,9 +19,12 @@ export function nextCycle(run: IbRunRow, prev: IbCycleRow, endCashCents: number,
   }
 }
 
-/** The ended cycle's books from fills and corrections dated before the end morning: a correction dated on it belongs to the next cycle. */
+/**
+ * The ended cycle's books from the booked fills and the corrections dated before the end morning: a correction dated on it belongs to the next
+ * cycle, and no assumed fill funds a cycle.
+ */
 function endBooks(parts: IbParts, cycle: IbCycleRow, morning: ISODate): IbBooks {
-  const slice = sliceOf(parts, cycle)
+  const slice = bookedSliceOf(parts, cycle)
   return ibBooks(slice.cycle, slice.fills, slice.corrections.filter((c) => c.effectiveOn < morning), morning)
 }
 
@@ -27,14 +32,24 @@ function endBooks(parts: IbParts, cycle: IbCycleRow, morning: ISODate): IbBooks 
 const heldBefore = (parts: IbParts, cycle: IbCycleRow, morning: ISODate): boolean => endBooks(parts, cycle, morning).shares > 0
 
 /**
- * Whether the end found on `morning` rests on a split that is only assumed: one dated before that morning, or one dated on it that takes the
- * last shares (a reverse split rounding them down to none). Any other split dated on or after the end morning belongs to the next cycle,
- * which assumes it in its turn.
+ * Whether the end found on `morning` rests on an assumption. The next cycle's pool is frozen from that end, so every day before the end
+ * morning must be decided by what is booked. The end rests on an assumption when the cycle has:
+ * - a split that is only assumed: one dated before that morning, or one dated on it that takes the last shares (a reverse split rounding
+ *   them down to none). Any other split dated on or after the end morning belongs to the next cycle, which assumes it in its turn;
+ * - an open assumed day before that morning: one with an assumed fill that counts, or one with a flag, which the app could not judge;
+ * - the not-counted-yet day before that morning: its close may still fill an order sent that day.
+ * An assumed day before the end morning with nothing assumed filled and no flag is left behind with the ended cycle, and what is assumed
+ * on or after the end morning belongs to the next cycle by date.
+ * When the answer is no, no assumed fill that counts is dated before the end morning: the booked fills `endBooks` reads are all the fills
+ * the shown books count before that morning, so the two agree.
  */
 export function endsOnAssumption(parts: IbParts, cycle: IbCycleRow, morning: ISODate): boolean {
   const unanswered = splitStates(parts, parts.corrections).filter((s) => s.answer === null)
   if (unanswered.some((s) => s.effectiveOn < morning)) return true
-  return unanswered.some((s) => s.effectiveOn === morning) && heldBefore(parts, cycle, morning)
+  if (unanswered.some((s) => s.effectiveOn === morning) && heldBefore(parts, cycle, morning)) return true
+  const { days, notCountedYet } = assumption(parts, cycle)
+  if (notCountedYet !== null && notCountedYet < morning) return true
+  return days.some((d) => d.open && d.date < morning)
 }
 
 /**
@@ -50,12 +65,14 @@ export function cycleEndedBySplit(parts: IbParts, day: ISODate): IbCycleRow | nu
 
 /**
  * Replays the latest cycle to `target`, opening the next cycle for as long as the replay finds the last one ended. Call inside the run lock.
- * `waiting`: the latest cycle looks ended, but on a split that is only assumed. No cycle is opened on an assumption, so it stays the latest.
+ * `waiting`: the latest cycle looks ended, but that end rests on an assumption (`endsOnAssumption`): a split that is only assumed, an open
+ * assumed day or the not-counted-yet day. No cycle is opened on an assumption, so it stays the latest.
+ * The parts are loaded with `target` as their order day (`assumeBefore`).
  */
 export async function ensureCycle(
   run: IbRunRow, repos: IbLoadRepos, target: ISODate,
 ): Promise<{ parts: IbParts; cycle: IbCycleRow; morning: IbMorning; waiting: boolean }> {
-  let parts = await loadIbParts(run, repos)
+  let parts = await loadIbParts(run, repos, target)
   for (let round = 0; ; round++) {
     const cycle = parts.cycles.at(-1)
     if (!cycle) throw new Error(`ib run ${run.id} has no cycle`)
@@ -65,6 +82,6 @@ export async function ensureCycle(
     const next = nextCycle(run, cycle, endBooks(parts, cycle, morning.date).cashCents, morning.date, lastFillId(parts.fills))
     if (next === null) return { parts, cycle, morning, waiting: false }
     await repos.ibCycleRepo.open(next)
-    parts = await loadIbParts(run, repos)
+    parts = await loadIbParts(run, repos, target)
   }
 }

@@ -105,6 +105,25 @@ export async function _ibPins(r: HttpRepoSurface) {
   await r.ibRefPriceRepo.insertIfAbsent({ ticker: 'X', tradeDate: '2026-01-01', price: 1, source: 'premarket' })
   // @ts-expect-error 'evening' is not a day log kind
   await r.ibDayLogRepo.latestForDate(1, '2026-01-01', ['evening'])
+  // @ts-expect-error listSent needs the day it starts from
+  await r.ibDayLogRepo.listSent(1)
+  const fill = { runId: 1, side: 'buy' as const, shares: 1, price: 1n, fee: 0, filledOn: '2026-01-01', orderKind: null }
+  // @ts-expect-error a new fill names its order price, null when it is not known
+  await r.ibFillRepo.insert({ ...fill, source: 'manual' })
+  // @ts-expect-error an order price is bigint myriadths
+  await r.ibFillRepo.insert({ ...fill, source: 'assumed', orderPrice: 1 })
+  // @ts-expect-error 'guessed' is not a fill source
+  await r.ibFillRepo.insert({ ...fill, source: 'guessed', orderPrice: null })
+  // @ts-expect-error an edit never changes a fill's source
+  await r.ibFillRepo.update(1, 2, { side: 'buy', shares: 1, price: 1n, fee: 0, filledOn: '2026-01-01', orderKind: null, source: 'assumed' })
+  // @ts-expect-error 'late' is not a way a day is settled
+  await r.ibSettledDayRepo.mark(1, '2026-01-01', 'late')
+  // @ts-expect-error settle takes the days before the fills
+  await r.ibSettledDayRepo.settle(1, [{ ...fill, source: 'assumed', orderPrice: null }])
+  // @ts-expect-error settle answers the new fill ids
+  const _ids: string[] = await r.ibSettledDayRepo.settle(1, [], [])
+  // @ts-expect-error assumeFrom is a date or null
+  const _af: number = (await r.ibRunRepo.get(1))!.assumeFrom
 }
 
 export async function _capturePins(r: HttpRepoSurface) {
@@ -142,10 +161,15 @@ export async function _splitReadPins(c: CaptureRepos, b: DashboardRepos, l: IbLo
   await l.priceSplitRepo.removeOwner('X', '2026-01-01')
   // @ts-expect-error a listed split carries its ratio as two numbers
   const _n: string = (await l.priceSplitRepo.listForTicker('X'))[0]!.numerator
+  // @ts-expect-error a stored close comes with the day's high, null when none is stored
+  const _h: bigint = (await l.priceHistoryRepo.listForTicker('X'))[0]!.high
+  // @ts-expect-error /status reads the stored closes with an IB run's parts and writes none
+  await c.priceHistoryRepo.upsertMany([])
 }
 
 export const _hasSplits = (r: ReturnType<typeof getRepos>): Pick<HttpRepoSurface, 'priceSplitRepo' | 'priceHistoryRepo'> & Pick<DayRepoSurface, 'priceSplitRepo' | 'priceHistoryRepo'> => r
 export const _readsSplits = (r: ReturnType<typeof getRepos>): Pick<CaptureRepos, 'priceSplitRepo'> & Pick<DashboardRepos, 'priceSplitRepo'> & Pick<IbLoadRepos, 'priceSplitRepo'> => r
+export const _loadsIbParts = (r: ReturnType<typeof getRepos>): IbLoadRepos & DashboardRepos & Pick<CaptureRepos, 'priceHistoryRepo'> => r
 export const _hasNew = (r: ReturnType<typeof getRepos>): Pick<HttpRepoSurface, 'vrPendingRepo' | 'captureChoiceRepo'> => r
 export const _fakeHasNew = (r: ReturnType<typeof makeVrFakes>['repos']): Pick<VrRepos, 'vrPendingRepo'> => r
 export type _realChoice = Expect<IsNever<ArityMismatches<ReturnType<typeof getCaptureChoiceRepos>, { captureChoiceRepo: CaptureChoiceRepo }>>>

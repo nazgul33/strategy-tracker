@@ -1,6 +1,9 @@
 import { describe, test, expect, spyOn } from 'bun:test'
-import { buildIbSplitKeyboard } from '@st/telegram'
-import { ibSplitButtons, makeIbActions } from '../src/wire/ib-actions'
+import { buildIbOrdersKeyboard } from '@st/telegram'
+import type { IbAssumedDayView } from '../src/domain/ib/assumed-views'
+import type { IbAssumedSplitView } from '../src/domain/ib/split-views'
+import { makeIbActions } from '../src/wire/ib-actions'
+import { ibOrderButtons } from '../src/wire/ib-orders'
 import { makeFakes } from './http-fakes'
 import { IB_PREV, IB_TODAY, ibFill, ibRunInput, seedCloses } from './ib-day-fixture'
 
@@ -22,7 +25,7 @@ async function setup(o: { lang?: 'en' | 'ko'; split?: boolean } = {}) {
   if (o.split !== false) await f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: IB_TODAY, numerator: 2, denominator: 1 }, [], null)
   const sent: [string, string][] = []
   const actions = makeIbActions({
-    repos: f.repos, lang: o.lang ?? 'en', today: () => IB_TODAY, now: () => new Date(`${IB_TODAY}T09:15:00Z`),
+    repos: f.repos, allowedChatIds: ['c1'], lang: o.lang ?? 'en', today: () => IB_TODAY, now: () => new Date(`${IB_TODAY}T09:15:00Z`),
     send: async (chatId, text) => { sent.push([chatId, text]) },
   })
   return { f, runId, sent, press: (data: string, chatId = 'c1') => actions.onIbAction(chatId, data) }
@@ -141,7 +144,7 @@ describe('onIbAction: the "Split as assumed" button', () => {
     await f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: IB_TODAY, numerator: 2, denominator: 1 }, [], null)
     const tried: string[] = []
     const actions = makeIbActions({
-      repos: f.repos, lang: 'en', today: () => IB_TODAY, now: () => new Date(`${IB_TODAY}T09:15:00Z`),
+      repos: f.repos, allowedChatIds: ['c1'], lang: 'en', today: () => IB_TODAY, now: () => new Date(`${IB_TODAY}T09:15:00Z`),
       send: async (_chatId, text) => { tried.push(text); throw new Error('telegram down') },
     })
     await expect(actions.onIbAction('c1', `ib:s:${runId}:${IB_TODAY}`)).rejects.toThrow('telegram down')
@@ -150,20 +153,27 @@ describe('onIbAction: the "Split as assumed" button', () => {
   })
 })
 
-describe('ibSplitButtons', () => {
-  const split = (effectiveOn: string) => ({ effectiveOn })
+describe('ibOrderButtons', () => {
+  const split = (effectiveOn: string): IbAssumedSplitView =>
+    ({ effectiveOn, ratioNum: 2, ratioDen: 1, source: 'provider', sharesBefore: 10, avgBefore: 1_000_000n, shares: 20, avg: 500_000n })
+  const day = (date: string, flag: IbAssumedDayView['flag'] = null): IbAssumedDayView => ({ date, close: 105_000n, high: null, flag, open: true, rows: [] })
+  const FILLS_EN = [{ text: 'Filled as assumed', callback_data: `ib:f:7:${IB_PREV}` }]
 
   test('nothing assumed: no extra', () => {
-    expect(ibSplitButtons(7, [], 'en')).toBeUndefined()
+    expect(ibOrderButtons(7, { assumedSplits: [], assumedDays: [] }, 'en')).toBeUndefined()
   })
 
   test('one assumed split: one button with the plain label', () => {
-    expect(ibSplitButtons(7, [split(IB_TODAY)], 'en')).toEqual({ reply_markup: buildIbSplitKeyboard(7, [{ effectiveOn: IB_TODAY, label: 'Split as assumed' }]) })
-    expect(ibSplitButtons(7, [split(IB_TODAY)], 'ko')).toEqual({ reply_markup: buildIbSplitKeyboard(7, [{ effectiveOn: IB_TODAY, label: '가정대로 분할' }]) })
+    expect(ibOrderButtons(7, { assumedSplits: [split(IB_TODAY)], assumedDays: [] }, 'en')).toEqual({
+      reply_markup: buildIbOrdersKeyboard(7, [{ effectiveOn: IB_TODAY, label: 'Split as assumed' }], null),
+    })
+    expect(ibOrderButtons(7, { assumedSplits: [split(IB_TODAY)], assumedDays: [] }, 'ko')).toEqual({
+      reply_markup: { inline_keyboard: [[{ text: '가정대로 분할', callback_data: `ib:s:7:${IB_TODAY}` }]] },
+    })
   })
 
   test('several assumed splits: a row each with the dated label, in the order given', () => {
-    expect(ibSplitButtons(7, [split('2026-12-03'), split(IB_TODAY)], 'en')).toEqual({
+    expect(ibOrderButtons(7, { assumedSplits: [split('2026-12-03'), split(IB_TODAY)], assumedDays: [] }, 'en')).toEqual({
       reply_markup: {
         inline_keyboard: [
           [{ text: 'Split as assumed (2026-12-03)', callback_data: 'ib:s:7:2026-12-03' }],
@@ -171,8 +181,28 @@ describe('ibSplitButtons', () => {
         ],
       },
     })
-    expect(ibSplitButtons(7, [split('2026-12-03'), split(IB_TODAY)], 'ko')!.reply_markup.inline_keyboard.map((row) => row[0]!.text)).toEqual([
+    expect(ibOrderButtons(7, { assumedSplits: [split('2026-12-03'), split(IB_TODAY)], assumedDays: [] }, 'ko')!.reply_markup.inline_keyboard.map((row) => row[0]!.text)).toEqual([
       '가정대로 분할 (2026-12-03)', '가정대로 분할 (2026-12-08)',
     ])
+  })
+
+  test('an assumed day without a flag: the fills row alone, for the newest such day', () => {
+    expect(ibOrderButtons(7, { assumedSplits: [], assumedDays: [day(FRI), day(IB_PREV)] }, 'en')).toEqual({ reply_markup: { inline_keyboard: [FILLS_EN] } })
+    expect(ibOrderButtons(7, { assumedSplits: [], assumedDays: [day(FRI), day(IB_PREV, 'misfit')] }, 'en')).toEqual({
+      reply_markup: { inline_keyboard: [[{ text: 'Filled as assumed', callback_data: `ib:f:7:${FRI}` }]] },
+    })
+    expect(ibOrderButtons(7, { assumedSplits: [], assumedDays: [day(IB_PREV)] }, 'ko')).toEqual({
+      reply_markup: { inline_keyboard: [[{ text: '가정대로 체결', callback_data: `ib:f:7:${IB_PREV}` }]] },
+    })
+  })
+
+  test('only flagged days: no extra', () => {
+    expect(ibOrderButtons(7, { assumedSplits: [], assumedDays: [day(FRI, 'no-close'), day(IB_PREV, 'bad-log')] }, 'en')).toBeUndefined()
+  })
+
+  test('a split and an assumed day: the split row first, the fills row last', () => {
+    expect(ibOrderButtons(7, { assumedSplits: [split(IB_TODAY)], assumedDays: [day(IB_PREV)] }, 'en')).toEqual({
+      reply_markup: { inline_keyboard: [[{ text: 'Split as assumed', callback_data: `ib:s:7:${IB_TODAY}` }], FILLS_EN] },
+    })
   })
 })
