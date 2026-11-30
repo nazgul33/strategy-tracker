@@ -25,10 +25,14 @@ export const assumedFlagText = (t: Translate, flag: IbAssumedFlag): string => t(
 
 /**
  * What is assumed for an order; a filled one with its shares and fill price. An uncertain order of a day with no stored
- * high says that the close did not reach it, since the day's range is not known.
+ * high says that the close did not reach it, since the day's range is not known (`day` left out: the range is taken as known).
  */
-export function assumedOutcomeText(t: Translate, row: IbAssumedRowDto, day: Pick<IbAssumedDayDto, 'high'>): string {
-  const key = row.outcome === 'uncertain' && day.high === null ? 'uncertainNoHigh' : row.outcome;
+export function assumedOutcomeText(
+  t: Translate,
+  row: Pick<IbAssumedRowDto, 'outcome' | 'shares' | 'fillPrice'>,
+  day?: Pick<IbAssumedDayDto, 'high'>,
+): string {
+  const key = row.outcome === 'uncertain' && day?.high === null ? 'uncertainNoHigh' : row.outcome;
   return t(`ib.assumed.outcome.${key}`, { shares: row.shares, price: priceUsd(row.fillPrice) });
 }
 

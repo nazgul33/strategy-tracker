@@ -41,6 +41,7 @@ const routes = () => [
   put,
   { url: '/notifications', json: [] },
   { url: '/cycles', json: [] },
+  { url: '/pending', json: [] },
   { url: '/fills', json: [] },
   { url: '/corrections', json: [] },
   { url: '/log', json: { entries: [], nextBefore: null } },

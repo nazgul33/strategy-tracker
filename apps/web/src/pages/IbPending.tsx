@@ -34,7 +34,7 @@ export function IbPendingPage() {
         </div>
       ) : shown.length === 0 ? (
         <Card>
-          <EmptyNote>{t('ib.assumed.empty')}</EmptyNote>
+          <EmptyNote>{t('ib.pendingPage.empty')}</EmptyNote>
         </Card>
       ) : (
         shown.map((r) => (

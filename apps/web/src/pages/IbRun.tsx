@@ -1,5 +1,7 @@
-// IB run page: header with the status actions, the split-hold, assumed-split and assumed-days banners, summary, today's
-// orders and the Fills / Pending / Corrections / Cycles / Daily log / Alerts tabs.
+// IB run page: header with the status actions and the screenshot upload, the split-hold, assumed-split, assumed-days and
+// waiting-fills banners, summary, today's orders and the Fills / Pending / Corrections / Cycles / Daily log / Alerts tabs.
+// The Pending tab holds both the days that run on assumed fills and the screenshot fills that wait to be confirmed; its count
+// is the two added, and an upload that took rows in opens it.
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 

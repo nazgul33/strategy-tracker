@@ -4,7 +4,7 @@ import type { IbPendingDto, IbPendingLabel, IbPendingOrderDto } from '../api.ib.
 
 const ORDER_MAIN: IbPendingOrderDto = { side: 'buy', type: 'loc', kind: 'main', price: '718000', shares: 3, outcome: 'filled', fillPrice: '600000' };
 const ORDER_AVERAGE: IbPendingOrderDto = { side: 'buy', type: 'loc', kind: 'average', price: '608600', shares: 5, outcome: 'filled', fillPrice: '600000' };
-const ORDER_BOOKED: IbPendingOrderDto = { side: 'buy', type: 'loc', kind: 'ladder', price: '555500', shares: 1, outcome: 'booked', fillPrice: null };
+const ORDER_BOOKED: IbPendingOrderDto = { side: 'buy', type: 'loc', kind: 'ladder', price: '555500', shares: 1, outcome: 'filled', fillPrice: '555500' };
 
 const base = {
   captureId: 9,

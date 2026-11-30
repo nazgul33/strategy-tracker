@@ -61,6 +61,7 @@ describe('IbRunPage upload button', () => {
     installFetchStub([
       { url: '/notifications', json: [] },
       { url: '/cycles', json: [] },
+      { url: '/pending', json: [] },
       { url: '/fills', json: [] },
       { url: '/corrections', json: [] },
       { url: '/log', json: { entries: [], nextBefore: null } },
@@ -133,9 +134,12 @@ describe('IbRunPage upload button', () => {
     await mount([IB_WAITING]);
     await upload();
     const gets = countGets('/api/ib/runs/5');
+    const listGets = countGets('/api/ib/runs/5/pending');
     detailBody = ibDetail({ waitingCount: 2 });
     await click('uploadGoToPending');
-    expect(gets()).toBe(1);
+    // The run is read once, and the tab it opens reads the waiting rows once.
+    expect(gets() - listGets()).toBe(1);
+    expect(listGets()).toBe(1);
     expect(tabButton('pending').className).toContain('bg-primary');
     expect(tabButton('pending').textContent).toBe('Pending 2');
     expect(elementByTestId('ibPendingPanel')).not.toBeNull();
