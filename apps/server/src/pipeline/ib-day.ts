@@ -190,6 +190,8 @@ async function skippedDay(deps: DayDeps, id: number, today: ISODate, reason: IbS
     const morning = reason === 'split-pending' ? { ...replayed, lastClose: null } : replayed
     const assumed = assumedForPlan(assumption(parts, cycle), today)
     const plan = planView({ run: fresh, cycle, morning, storedRef: null, date: today, waiting, assumedSplits: assumedSplitViews(parts, cycle), ...assumed })
+    // A press queued between the plan and this lock may have settled the run: the cycle is open and its orders went out or will.
+    if (reason === 'unsettled' && (plan.blocked !== 'unsettled' || (await repos.ibDayLogRepo.latestForDate(id, today, SENT_KINDS)))) return null
     if (unusable) await repos.ibHoldRepo.insert({ runId: id, fromDate: today, toDate: nextTradingDay(today), reason: 'no-data' })
     await repos.ibDayLogRepo.insert(logRow('skipped', id, cycle.seq, plan))
     return { run: fresh, plan }
