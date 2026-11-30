@@ -45,15 +45,15 @@ export function sendIbOrders(
 
 /**
  * After a settle: when the order day's orders are final and are not the ones last sent, they are logged as a `resend` row and sent to every
- * allowed chat: they replace the morning's wherever those went. True when that was done and every part of it went out.
+ * allowed chat: they replace the morning's wherever those went. True when they were logged and at least one notice was recorded, as the
+ * manual resend's `sent` is: a chat whose send failed does not make it false.
  * Never throws: the settle is done, so a failure here is logged and nothing more is said; the owner has the run page.
  */
 export async function sendChangedOrders(run: IbRunRow, lang: Lang, deps: IbReadDeps & { notify: BroadcastDeps<number> }): Promise<boolean> {
   try {
     const fresh = await resendIfChanged(run, lang, deps)
     if (!fresh) return false
-    const { failed, recorded } = await sendIbOrders(deps.notify, run.id, fresh.chunks, fresh.plan, lang)
-    return failed === 0 && recorded > 0
+    return (await sendIbOrders(deps.notify, run.id, fresh.chunks, fresh.plan, lang)).recorded > 0
   } catch (e) {
     console.error('ib orders after a settle failed:', { runId: run.id }, String(e))
     return false

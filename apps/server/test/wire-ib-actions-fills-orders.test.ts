@@ -141,6 +141,23 @@ describe('onIbAction: the orders after "Filled as assumed"', () => {
     expect(s.f.notifications[0]).toMatchObject({ runId: s.runId, chatId: 'c9', text: told })
   })
 
+  test('orders that replace the ones sent earlier today say so; the first orders of a new cycle do not', async () => {
+    const s = await fillsSetup()
+    await threeDays(s)
+    await s.ref(WED, 320_000n)
+    await sendPlan(s)
+    // A buy booked for the Friday after the morning's orders went out: the orders of today are no longer the ones sent.
+    await s.fill('buy', 5, 312_000n, FRI, 'main')
+    await s.press(A_NEXT)
+    expect(s.messages).toHaveLength(2)
+    expect(s.messages[1]!.text.split('\n').slice(0, 2)).toEqual([`Tq  TQQQ — Infinite Buying orders for ${WED} (cycle 1)`, 'These replace the orders sent earlier today.'])
+    expect(s.logRows().at(-1)).toEqual(['resend', WED])
+    // The first orders after a waiting morning (nothing was sent for the day) carry no such line.
+    const after = await soldOutOnMonday(TUE_AM)
+    await after.press(A_DAY)
+    expect(after.messages[1]!.text).not.toContain('replace')
+  })
+
   test('a failing resend after a successful settle sends no second reply', async () => {
     const s = await fillsSetup()
     await threeDays(s)

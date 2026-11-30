@@ -23,9 +23,14 @@ async function orderDayPlan(run: IbRunRow, deps: IbReadDeps): Promise<OrderDayPl
   return { parts, cycle, plan }
 }
 
-/** Writes the log row of a plan that is not blocked, a `provisional` row for a provisional plan, and answers the Telegram text. */
-async function logPlan({ parts, cycle, plan }: OrderDayPlan, lang: Lang, deps: IbReadDeps): Promise<{ logId: number; chunks: string[] }> {
-  const chunks = renderIbOrders(ordersViewOf(parts.run, cycle, plan), lang)
+/**
+ * Writes the log row of a plan that is not blocked, a `provisional` row for a provisional plan, and answers the Telegram text, which
+ * says that the orders replace the ones sent earlier that day when that is what they do.
+ */
+async function logPlan(
+  { parts, cycle, plan }: OrderDayPlan, replacesSent: boolean, lang: Lang, deps: IbReadDeps,
+): Promise<{ logId: number; chunks: string[] }> {
+  const chunks = renderIbOrders(ordersViewOf(parts.run, cycle, plan, replacesSent), lang)
   const logId = await deps.repos.ibDayLogRepo.insert(logRow(plan.provisional ? 'provisional' : 'resend', parts.run.id, cycle.seq, plan))
   return { logId, chunks }
 }
@@ -40,7 +45,7 @@ export function logIbPlan(
   return withRunLock(run.id, async () => {
     const read = await orderDayPlan(run, deps)
     if (read.plan.blocked !== null) return 'blocked' as const
-    return { ...(await logPlan(read, lang, deps)), assumedSplits: read.plan.assumedSplits, assumedDays: read.plan.assumedDays }
+    return { ...(await logPlan(read, sentAgainst(read.parts, read.plan) === 'differs', lang, deps)), assumedSplits: read.plan.assumedSplits, assumedDays: read.plan.assumedDays }
   })
 }
 
@@ -54,7 +59,8 @@ export function resendIfChanged(run: IbRunRow, lang: Lang, deps: IbReadDeps): Pr
   return withRunLock(run.id, async () => {
     const read = await orderDayPlan(run, deps)
     if (read.plan.blocked !== null || read.plan.provisional) return null
-    if (sentAgainst(read.parts, read.plan) === 'same') return null
-    return { ...(await logPlan(read, lang, deps)), plan: read.plan }
+    const sent = sentAgainst(read.parts, read.plan)
+    if (sent === 'same') return null
+    return { ...(await logPlan(read, sent === 'differs', lang, deps)), plan: read.plan }
   })
 }

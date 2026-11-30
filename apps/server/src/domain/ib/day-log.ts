@@ -72,8 +72,8 @@ export function assumedLinesOf(plan: Pick<IbPlanView, 'assumedSplits' | 'assumed
   }
 }
 
-/** What the Telegram message shows. Only for a plan that is not blocked. */
-export function ordersViewOf(run: IbRunRow, cycle: IbCycleRow, plan: IbPlanView): IbOrdersView {
+/** What the Telegram message shows. Only for a plan that is not blocked. `replacesSent`: orders went out for that day before, and these replace them. */
+export function ordersViewOf(run: IbRunRow, cycle: IbCycleRow, plan: IbPlanView, replacesSent = false): IbOrdersView {
   const { kind, ref, lastClose } = plan
   if (plan.blocked !== null || ref === null || lastClose === null || kind === 'held' || kind === 'cycle-ended') {
     throw new Error(`ib run ${run.id}: no orders to show for ${plan.date} (${plan.blocked ?? kind})`)
@@ -83,7 +83,7 @@ export function ordersViewOf(run: IbRunRow, cycle: IbCycleRow, plan: IbPlanView)
     kind, reverseDay: plan.reverseDay, reverseEnteredOn: plan.reverseEnteredOn, reverseReason: plan.reverseReason,
     t: plan.t, splits: cycle.splits, starPpm: plan.starPpm, starPrice: plan.starPrice, ref, lastClose,
     shares: plan.shares, avg: plan.avg, cashCents: plan.cashCents,
-    orders: plan.orders.map((o) => ({ ...o, remarks: [...o.remarks] })), warnings: [...plan.warnings],
+    orders: plan.orders.map((o) => ({ ...o, remarks: [...o.remarks] })), warnings: [...plan.warnings], replacesSent,
     ...assumedLinesOf(plan),
   }
 }
