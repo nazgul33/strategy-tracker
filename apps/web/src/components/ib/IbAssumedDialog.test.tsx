@@ -1,3 +1,4 @@
+// IbAssumedDialog: the lines it opens with and how they are edited, added, ticked and removed. Booking is in IbAssumedDialogBook.test.tsx.
 // react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register().
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
@@ -5,7 +6,7 @@ import type { IbAssumedDayDto } from '../../api.ib.types';
 import { elementByTestId, inputByTestId } from '../../testing/dom';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
-import { IB_DAY_FILLED, IB_DAY_MISFIT, IB_DAY_NO_CLOSE, IB_DAY_QUIET } from '../../testing/ibAssumed';
+import { IB_DAY_FILLED, IB_DAY_MISFIT, IB_DAY_QUIET } from '../../testing/ibAssumed';
 import { vrDialogHelpers } from '../../testing/vrDialog';
 
 GlobalRegistrator.register();
@@ -28,12 +29,11 @@ afterAll(() => {
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
 
-const URL_07 = '/api/ib/runs/5/assumed/2026-12-07';
 const MAIN = { side: 'buy', shares: 3, price: '60.0000', fee: '0.13', orderKind: 'main' };
 const AVERAGE = { side: 'buy', shares: 5, price: '60.0000', fee: '0.21', orderKind: 'average' };
 const put = { method: 'PUT' as const, url: '/api/ib/runs/5/assumed/', status: 201, json: { ids: [31, 32] } as unknown };
 
-describe('IbAssumedDialog', () => {
+describe('IbAssumedDialog lines', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
   let calls: FetchCalls;
@@ -86,15 +86,6 @@ describe('IbAssumedDialog', () => {
     expect(line(1)).toEqual(['buy', '5', '60.0000', '0.21', 'average']);
     expect(document.querySelector('[role="dialog"] input[type="date"]')).toBeNull();
     expect(bookText()).toBe('Book');
-  });
-
-  it('"Book" sends the lines for the day, none of them with a date, then reports and closes', async () => {
-    await mount();
-    await h.submit();
-    expect([...calls]).toEqual([{ method: 'PUT', url: URL_07, body: { fills: [MAIN, AVERAGE] } }]);
-    for (const fill of fills()) expect('filledOn' in fill).toBe(false);
-    expect(saved).toBe(1);
-    expect(closed).toBe(1);
   });
 
   it('sends what was changed in a line: the side, the shares, the price, a typed fee and the order', async () => {
@@ -161,6 +152,29 @@ describe('IbAssumedDialog', () => {
     expect(lineCount()).toBe(2);
   });
 
+  it('an order ticked and unticked again is not sent', async () => {
+    await mount();
+    await act(async () => tick(0).click());
+    await act(async () => tick(0).click());
+    await h.submit();
+    expect(fills()).toEqual([MAIN, AVERAGE]);
+  });
+
+  it('gives an order the owner booked no line and does not send it', async () => {
+    const rows = IB_DAY_FILLED.rows.map((row) => (row.outcome === 'uncertain' ? { ...row, outcome: 'booked' as const } : row));
+    await mount({ ...IB_DAY_FILLED, rows });
+    expect(lineCount()).toBe(2);
+    expect(document.querySelector('[data-testid^="ibAssumedUncertain-"]')).toBeNull();
+    await h.submit();
+    expect(fills()).toEqual([MAIN, AVERAGE]);
+  });
+
+  it('gives no line to a day whose only row is one the owner booked', async () => {
+    await mount({ ...IB_DAY_QUIET, rows: [{ ...IB_DAY_QUIET.rows[1]!, outcome: 'booked' }] });
+    expect(lineCount()).toBe(0);
+    expect(bookText()).toBe('Nothing filled that day');
+  });
+
   it('"Add a fill" adds an empty line, whose fee is worked out as it is typed and whose order is left out', async () => {
     await mount();
     await h.click('Add a fill');
@@ -193,98 +207,5 @@ describe('IbAssumedDialog', () => {
     expect(lineCount()).toBe(1);
     expect(line(0)).toEqual(['sell', '4', '55.0000', '0.15', 'reverse-sell']);
     expect(document.querySelector('[data-testid^="ibAssumedUncertain-"]')).toBeNull();
-  });
-
-  it('with no line the button reads "Nothing filled that day" and asks before it sends an empty list', async () => {
-    await mount(IB_DAY_QUIET);
-    expect(lineCount()).toBe(0);
-    expect(bookText()).toBe('Nothing filled that day');
-    await h.submit();
-    expect(dialogText()).toContain('Record that nothing filled on 2026-12-09? The assumed fills of that day stop counting.');
-    expect(calls).toHaveLength(0);
-
-    await h.click('Cancel');
-    expect(closed).toBe(0);
-    expect(bookText()).toBe('Nothing filled that day');
-    expect(tick(0).checked).toBe(false);
-
-    await h.submit();
-    await h.click('Confirm');
-    expect([...calls]).toEqual([{ method: 'PUT', url: '/api/ib/runs/5/assumed/2026-12-09', body: { fills: [] } }]);
-    expect(saved).toBe(1);
-    expect(closed).toBe(1);
-  });
-
-  it('a flagged day without rows and a day emptied by hand read "Nothing filled that day" too', async () => {
-    await mount(IB_DAY_NO_CLOSE);
-    expect(bookText()).toBe('Nothing filled that day');
-    act(() => root.unmount());
-    root = createRoot(container);
-
-    await mount();
-    await h.clickId('ibAssumedRemove-1');
-    await h.clickId('ibAssumedRemove-0');
-    expect(bookText()).toBe('Nothing filled that day');
-    await h.click('Add a fill');
-    expect(bookText()).toBe('Book');
-  });
-
-  it('stops at the first line that fails a client check, marks it and sends nothing', async () => {
-    await mount();
-    await h.type('ibAssumedShares-1', '0');
-    await h.submit();
-    expect(h.errorText()).toBe('Enter at least 1 share.');
-    const marked = [...document.querySelectorAll('[data-testid="ibAssumedLine"]')].map((tr) => tr.getAttribute('aria-invalid'));
-    expect(marked).toEqual([null, 'true']);
-    expect(calls).toHaveLength(0);
-
-    await h.type('ibAssumedShares-1', '5');
-    await h.type('ibAssumedPrice-0', 'abc');
-    await h.submit();
-    expect(h.errorText()).toBe('Enter a price like 226.81.');
-    await h.type('ibAssumedPrice-0', '60');
-    await h.type('ibAssumedFee-1', '-1');
-    await h.submit();
-    expect(h.errorText()).toBe('Enter the fee as a number (0 is fine).');
-    expect(calls).toHaveLength(0);
-    expect(closed).toBe(0);
-  });
-
-  it('words a refusal of the server and stays open', async () => {
-    put.status = 422;
-    put.json = { error: 'ib-settle-first' };
-    await mount();
-    await h.submit();
-    expect(h.errorText()).toBe(
-      'An earlier day is still running on assumed fills, and this change depends on it or does not fit it. Settle the assumed days on the Pending tab first, oldest first.',
-    );
-    expect(saved).toBe(0);
-    expect(closed).toBe(0);
-    expect(line(0)).toEqual(['buy', '3', '60.0000', '0.13', 'main']);
-
-    put.json = { error: 'ib-day-not-assumed' };
-    await h.submit();
-    expect(h.errorText()).toBe('That day is not running on assumed fills any more. Reload the page.');
-    put.json = { error: 'ib-negative-shares' };
-    await h.submit();
-    expect(h.errorText()).toBe('This change would leave the run with fewer than 0 shares. Check the sells that come after it.');
-
-    put.status = 201;
-    put.json = { ids: [31, 32] };
-    await h.submit();
-    expect(saved).toBe(1);
-    expect(closed).toBe(1);
-  });
-
-  it('words a refusal of "nothing filled" under the question', async () => {
-    put.status = 422;
-    put.json = { error: 'ib-settle-first' };
-    await mount(IB_DAY_QUIET);
-    await h.submit();
-    await h.click('Confirm');
-    expect(h.errorText()).toContain('An earlier day is still running on assumed fills');
-    expect(dialogText()).toContain('Record that nothing filled on 2026-12-09?');
-    expect(saved).toBe(0);
-    expect(closed).toBe(0);
   });
 });

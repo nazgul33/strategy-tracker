@@ -1,18 +1,18 @@
 // "Edit and book" for one assumed day of an IB run: the fills the close implies as editable lines, the uncertain orders
 // to tick, and "Book", which settles the day with the lines as they stand. With no line it records that nothing filled.
+// A request that fails without a refusal may have booked the day: the page is asked to re-read and the dialog stays open.
 import { useRef, useState, type FormEvent } from 'react';
 
 import { ibApi } from '../../api.ib';
-import type { IbAssumedDayDto, IbAssumedRowDto, IbSettleFillInput, IbSide } from '../../api.ib.types';
+import type { IbAssumedDayDto, IbAssumedRowDto, IbSettleFillInput } from '../../api.ib.types';
 import { autoFeeUsd } from '../../autofee';
-import { errorText } from '../../errortext';
+import { errorText, isRefusal } from '../../errortext';
 import { centsToUsdText, isoDate, priceInputValue } from '../../format';
 import { useT } from '../../i18n';
-import { Button, Input, Modal, Select, TableWrap, Td, Th } from '../ui';
-import { IB_ORDER_KINDS } from './ibEntryText';
+import { Button, Modal, TableWrap, Td, Th } from '../ui';
+import { IbAssumedLine, type IbAssumedLineState as Line, type IbAssumedLineText as LineText } from './IbAssumedLine';
 import { ibFillChecks } from './ibFillChecks';
 import { IbOrderCells, IbOrderHeads } from './IbOrderTable';
-import { rowKindText } from './ibText';
 
 export interface IbAssumedDialogProps {
   runId: number;
@@ -20,23 +20,9 @@ export interface IbAssumedDialogProps {
   /** The fee rate of the day's cycle: the fee of a line the owner adds or changes. */
   costPpm: number;
   onClose: () => void;
+  /** The day was booked, or a request failed in a way that may have booked it: the page re-reads. */
   onSaved: () => void;
 }
-
-interface Line {
-  id: number;
-  side: IbSide;
-  shares: string;
-  price: string;
-  fee: string;
-  /** A typed fee stays; until then the fee follows the shares and the price. */
-  feeTouched: boolean;
-  orderKind: string;
-  /** The uncertain order this line was ticked from. */
-  uncertain?: number;
-}
-
-type LineText = Pick<Line, 'side' | 'shares' | 'price' | 'fee' | 'orderKind'>;
 
 const EMPTY_LINE: LineText = { side: 'buy', shares: '', price: '', fee: '', orderKind: '' };
 
@@ -60,6 +46,8 @@ export function IbAssumedDialog({ runId, day, costPpm, onClose, onSaved }: IbAss
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [badLine, setBadLine] = useState<number | null>(null);
+  // `busy` is the state of the render a handler was made in; this also stops a second call made before the next render.
+  const sending = useRef(false);
   const date = isoDate(day.date);
 
   const change = (id: number, patch: Partial<LineText>) =>
@@ -96,6 +84,8 @@ export function IbAssumedDialog({ runId, day, costPpm, onClose, onSaved }: IbAss
   };
 
   const send = async (fills: IbSettleFillInput[]) => {
+    if (sending.current) return;
+    sending.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -103,8 +93,11 @@ export function IbAssumedDialog({ runId, day, costPpm, onClose, onSaved }: IbAss
       onSaved();
       onClose();
     } catch (err) {
+      // Anything but a refusal may have booked the day: the page re-reads behind the dialog, which stays open with the error.
+      if (!isRefusal(err)) onSaved();
       setError(errorText(err, t, 'ibErr'));
     } finally {
+      sending.current = false;
       setBusy(false);
     }
   };
@@ -171,76 +164,14 @@ export function IbAssumedDialog({ runId, day, costPpm, onClose, onSaved }: IbAss
             </thead>
             <tbody>
               {lines.map((line, i) => (
-                <tr
+                <IbAssumedLine
                   key={line.id}
-                  data-testid="ibAssumedLine"
-                  aria-invalid={line.id === badLine || undefined}
-                  className={line.id === badLine ? 'bg-destructive/10' : undefined}
-                >
-                  <Td>
-                    <Select
-                      data-testid={`ibAssumedSide-${i}`}
-                      aria-label={t('manualSide')}
-                      value={line.side}
-                      onChange={(e) => change(line.id, { side: e.target.value as IbSide })}
-                    >
-                      <option value="buy">{t('orderSideBuy')}</option>
-                      <option value="sell">{t('orderSideSell')}</option>
-                    </Select>
-                  </Td>
-                  <Td>
-                    <Input
-                      data-testid={`ibAssumedShares-${i}`}
-                      aria-label={t('manualQty')}
-                      className="w-20"
-                      value={line.shares}
-                      onChange={(e) => change(line.id, { shares: e.target.value })}
-                      inputMode="numeric"
-                      required
-                    />
-                  </Td>
-                  <Td>
-                    <Input
-                      data-testid={`ibAssumedPrice-${i}`}
-                      aria-label={t('manualPrice')}
-                      className="w-28"
-                      value={line.price}
-                      onChange={(e) => change(line.id, { price: e.target.value })}
-                      inputMode="decimal"
-                      required
-                    />
-                  </Td>
-                  <Td>
-                    <Input
-                      data-testid={`ibAssumedFee-${i}`}
-                      aria-label={t('manualFee')}
-                      className="w-20"
-                      value={line.fee}
-                      onChange={(e) => change(line.id, { fee: e.target.value })}
-                      inputMode="decimal"
-                    />
-                  </Td>
-                  <Td>
-                    <Select
-                      data-testid={`ibAssumedKind-${i}`}
-                      aria-label={t('ib.fill.kind')}
-                      value={line.orderKind}
-                      onChange={(e) => change(line.id, { orderKind: e.target.value })}
-                    >
-                      <option value="">{t('ib.fill.kindNone')}</option>
-                      {IB_ORDER_KINDS.map((kind) => (
-                        <option key={kind} value={kind}>
-                          {rowKindText(t, kind)}
-                        </option>
-                      ))}
-                    </Select>
-                  </Td>
-                  <Td className="text-right">
-                    <Button data-testid={`ibAssumedRemove-${i}`} onClick={() => setLines((all) => all.filter((x) => x.id !== line.id))}>
-                      {t('dialog.delete')}
-                    </Button>
-                  </Td>
-                </tr>
+                  line={line}
+                  index={i}
+                  invalid={line.id === badLine}
+                  onChange={(patch) => change(line.id, patch)}
+                  onRemove={() => setLines((all) => all.filter((x) => x.id !== line.id))}
+                />
               ))}
             </tbody>
           </TableWrap>

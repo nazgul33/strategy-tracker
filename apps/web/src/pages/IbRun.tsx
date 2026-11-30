@@ -51,6 +51,11 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
     void reload();
   };
 
+  // The banner's button: an open Pending tab stays as it is, with what it shows.
+  const openPending = () => {
+    if (tab !== 'pending') selectTab('pending');
+  };
+
   const splitAnswered = () => {
     setPanelKey((k) => k + 1); // the open tab may list the answer
     void reload();
@@ -136,7 +141,7 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
       {data.pendingCount > 0 && (
         <div data-testid="ibAssumedBanner" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning/40 bg-warning/10 p-4">
           <p className="text-sm">{countText(t, 'ib.assumed.banner', data.pendingCount)}</p>
-          <Button onClick={() => selectTab('pending')}>{t('ib.assumed.bannerOpen')}</Button>
+          <Button onClick={openPending}>{t('ib.assumed.bannerOpen')}</Button>
         </div>
       )}
 

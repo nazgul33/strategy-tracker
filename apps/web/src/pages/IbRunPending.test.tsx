@@ -32,10 +32,13 @@ afterAll(() => {
 let detail: unknown = IB_DETAIL;
 let detailGets = 0;
 
+const post = { method: 'POST' as const, url: '/api/ib/runs/5/assumed', status: 200, json: IB_SETTLE_RESULT as unknown };
+const put = { method: 'PUT' as const, url: '/api/ib/runs/5/assumed/', status: 201, json: { ids: [] } as unknown };
+
 // The settle routes first: the stub matches by substring, and the run detail's address is the start of theirs.
 const routes = () => [
-  { method: 'POST' as const, url: '/api/ib/runs/5/assumed', json: IB_SETTLE_RESULT },
-  { method: 'PUT' as const, url: '/api/ib/runs/5/assumed/', status: 201, json: { ids: [] } },
+  post,
+  put,
   { url: '/notifications', json: [] },
   { url: '/cycles', json: [] },
   { url: '/fills', json: [] },
@@ -67,6 +70,8 @@ describe('IbRunPage Pending tab', () => {
   beforeEach(() => {
     detail = IB_DETAIL;
     detailGets = 0;
+    Object.assign(post, { status: 200, json: IB_SETTLE_RESULT });
+    Object.assign(put, { status: 201, json: { ids: [] } });
     calls = installFetchStub(routes());
     container = document.createElement('div');
     document.body.appendChild(container);
@@ -181,5 +186,45 @@ describe('IbRunPage Pending tab', () => {
     expect(detailGets).toBe(before + 1);
     expect(dayIds()).toEqual(['ibAssumedDay-2026-12-08']);
     expect(tabLabels()[1]).toBe('Pending 1');
+  });
+
+  it('a settle that fails in doubt re-reads the detail, by the button and by the dialog; a refusal does not', async () => {
+    detail = ibAssumedDetail();
+    await render({ initialTab: 'pending' });
+    const before = detailGets;
+
+    Object.assign(post, { status: 500, json: {} });
+    await h.clickId('ibFilledAsAssumed');
+    await h.click('Confirm');
+    expect(detailGets).toBe(before + 1);
+    Object.assign(post, { status: 422, json: { error: 'ib-settle-flagged-first' } });
+    await h.click('Confirm');
+    expect(detailGets).toBe(before + 1);
+    await h.click('Cancel');
+
+    Object.assign(put, { status: 500, json: {} });
+    await h.clickId('ibEditAndBook-2026-12-07');
+    await h.submit();
+    expect(detailGets).toBe(before + 2);
+    expect(h.dialogOpen()).toBe(true);
+    Object.assign(put, { status: 422, json: { error: 'ib-settle-first' } });
+    await h.submit();
+    expect(detailGets).toBe(before + 2);
+    expect(calls).toHaveLength(4);
+  });
+
+  it('"Open Pending" on the Pending tab keeps the panel as it is: the result note stays and nothing is re-read', async () => {
+    detail = ibAssumedDetail();
+    await render({ initialTab: 'pending' });
+    await h.clickId('ibFilledAsAssumed');
+    await h.click('Confirm');
+    const panel = byId('ibPendingPanel');
+    const before = detailGets;
+
+    await h.click('Open Pending', byId('ibAssumedBanner')!);
+    expect(byId('ibPendingPanel')).toBe(panel);
+    expect(byId('ibAssumedResult')!.textContent).toContain('Booked: 2026-12-07 (2 fills)');
+    expect(detailGets).toBe(before);
+    expect(byId('ibTab-pending')!.className).toContain('bg-primary');
   });
 });

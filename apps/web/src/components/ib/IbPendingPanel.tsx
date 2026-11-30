@@ -1,10 +1,10 @@
 // Pending tab of an IB run: the days whose fills are assumed, what is assumed for each of their orders, and the two ways
 // to settle them. It reads the run detail it is given and asks the page to re-read it after a settle.
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { ibApi } from '../../api.ib';
 import type { IbAssumedDayDto, IbRunDetailDto, IbSettleResultDto } from '../../api.ib.types';
-import { errorText } from '../../errortext';
+import { errorText, isRefusal } from '../../errortext';
 import { useT } from '../../i18n';
 import { Button, EmptyNote, ErrorNote, Modal, TableWrap, Td, Th } from '../ui';
 import { IbAssumedDialog } from './IbAssumedDialog';
@@ -54,6 +54,8 @@ export function IbPendingPanel({ runId, detail, onChanged }: IbPendingPanelProps
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<IbSettleResultDto | null>(null);
   const [editing, setEditing] = useState<IbAssumedDayDto | null>(null);
+  // `busy` is the state of the render a handler was made in; this also stops a second call made before the next render.
+  const settling = useRef(false);
 
   const { assumedDays: days, notCountedYet } = detail.plan;
   const unflagged = days.filter((d) => d.flag === null).length;
@@ -65,6 +67,8 @@ export function IbPendingPanel({ runId, detail, onChanged }: IbPendingPanelProps
   };
 
   const settle = async (day: string) => {
+    if (settling.current) return;
+    settling.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -72,8 +76,11 @@ export function IbPendingPanel({ runId, detail, onChanged }: IbPendingPanelProps
       setAsking(false);
       onChanged();
     } catch (err) {
+      // Anything but a refusal may have booked the days: the page re-reads, and the question stays open with the error.
+      if (!isRefusal(err)) onChanged();
       setError(errorText(err, t, 'ibErr'));
     } finally {
+      settling.current = false;
       setBusy(false);
     }
   };

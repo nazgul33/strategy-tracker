@@ -4,8 +4,10 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import type { IbAssumedDayDto, IbRunDetailDto } from '../../api.ib.types';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
+import { holdNext } from '../../testing/holdFetch';
 import { ibPlan } from '../../testing/ib';
 import { IB_DAY_FILLED, IB_DAY_MISFIT, IB_DAY_NO_CLOSE, IB_DAY_QUIET, IB_SETTLE_RESULT, ibAssumedDetail } from '../../testing/ibAssumed';
+import { goOffline } from '../../testing/offline';
 import { vrDialogHelpers } from '../../testing/vrDialog';
 
 GlobalRegistrator.register();
@@ -212,14 +214,38 @@ describe('IbPendingPanel', () => {
     expect(alertText()).toBe('These days can only be booked together with the later assumed days. Reload the page and try again.');
   });
 
-  it('words a server failure', async () => {
+  it('words a failure that leaves the booking in doubt and reports a change, so the page re-reads; the question stays open', async () => {
     post.status = 500;
     post.json = {};
     await mountDays([IB_DAY_FILLED]);
     await h.clickId('ibFilledAsAssumed');
     await h.click('Confirm');
     expect(alertText()).toBe('The server had a problem (http-500). Try again; if it keeps failing, check the server log.');
-    expect(changed).toBe(0);
+    expect(dialogText()).toContain(ASK);
+    expect(byId('ibAssumedResult')).toBeNull();
+    expect(changed).toBe(1);
+
+    goOffline('POST', '/assumed');
+    await h.click('Confirm');
+    expect(alertText()).toBe('Could not reach the server. Check the connection and try again.');
+    expect(changed).toBe(2);
+  });
+
+  it('two presses of "Confirm" in a row send one request', async () => {
+    const hold = holdNext('POST', '/assumed');
+    await mountDays([IB_DAY_FILLED]);
+    await h.clickId('ibFilledAsAssumed');
+    const confirm = h.button('Confirm');
+    // Before the page has drawn the first press: the button is not disabled yet.
+    await act(async () => {
+      confirm.click();
+      confirm.click();
+    });
+    hold.release();
+    await h.flush();
+    expect(calls).toHaveLength(1);
+    expect(changed).toBe(1);
+    expect(byId('ibAssumedResult')).not.toBeNull();
   });
 
   it('"Edit and book" opens the dialog of that day, and a booking there reports the change and closes it', async () => {
