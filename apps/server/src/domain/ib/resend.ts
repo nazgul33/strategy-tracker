@@ -1,6 +1,8 @@
 import { renderIbOrders } from '@st/telegram/ib'
 import type { Lang } from '@st/telegram/i18n'
 import { withRunLock } from '../run-lock'
+import { assumption } from './assumed'
+import { assumedForPlan } from './assumed-views'
 import { logRow, ordersViewOf } from './day-log'
 import type { IbRunRow } from './repo-types'
 import { readLocked, type IbReadDeps } from './runs'
@@ -15,7 +17,10 @@ export function logIbPlan(run: IbRunRow, lang: Lang, deps: IbReadDeps): Promise<
   return withRunLock(run.id, async () => {
     const { parts, cycle, morning, waiting, target } = await readLocked(run, deps)
     const storedRef = await deps.repos.ibRefPriceRepo.get(parts.run.ticker, target)
-    const plan = planView({ run: parts.run, cycle, morning, storedRef, date: target, waiting, assumedSplits: assumedSplitViews(parts, cycle) })
+    const plan = planView({
+      run: parts.run, cycle, morning, storedRef, date: target, waiting, assumedSplits: assumedSplitViews(parts, cycle),
+      ...assumedForPlan(assumption(parts, cycle), target),
+    })
     if (plan.blocked !== null) return 'blocked' as const
     const chunks = renderIbOrders(ordersViewOf(parts.run, cycle, plan), lang)
     const logId = await deps.repos.ibDayLogRepo.insert(logRow(plan.provisional ? 'provisional' : 'resend', parts.run.id, cycle.seq, plan))

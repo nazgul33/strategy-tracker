@@ -1,6 +1,8 @@
 import { isTradingDay, nextTradingDay, prevTradingDay, type ISODate } from '@st/calendar'
 import { renderIbOrders, renderIbSkipped, renderIbSplitHold, type IbSkipReason } from '@st/telegram/ib'
 import { t } from '@st/telegram/i18n'
+import { assumption } from '../domain/ib/assumed'
+import { assumedForPlan } from '../domain/ib/assumed-views'
 import { ensureCycle } from '../domain/ib/cycles'
 import { logRow, ordersViewOf } from '../domain/ib/day-log'
 import type { IbRefPriceRow, IbRunRow } from '../domain/ib/repo-types'
@@ -113,7 +115,8 @@ async function planRun(deps: DayDeps, listed: IbRunRow, today: ISODate, { final,
     if (!run || run.status !== 'active') return null
     if (await repos.ibDayLogRepo.latestForDate(run.id, today, ['morning'])) return null
     const { parts, cycle, morning, waiting } = await ensureCycle(run, repos, today)
-    const plan = planView({ run, cycle, morning, storedRef: ref, date: today, waiting, assumedSplits: assumedSplitViews(parts, cycle) })
+    const assumed = assumedForPlan(assumption(parts, cycle), today)
+    const plan = planView({ run, cycle, morning, storedRef: ref, date: today, waiting, assumedSplits: assumedSplitViews(parts, cycle), ...assumed })
     if (plan.blocked === 'paused') {
       if (!(await repos.ibDayLogRepo.latestForDate(run.id, today, ['paused']))) await repos.ibDayLogRepo.insert(logRow('paused', run.id, cycle.seq, plan))
       return { outcome: 'paused' as const }
@@ -149,7 +152,8 @@ function pausedDay(repos: DayRepoSurface, id: number, today: ISODate): Promise<O
 
 async function logPaused(repos: DayRepoSurface, run: IbRunRow, today: ISODate): Promise<void> {
   const { parts, cycle, morning, waiting } = await ensureCycle(run, repos, today)
-  const plan = planView({ run, cycle, morning, storedRef: null, date: today, waiting, assumedSplits: assumedSplitViews(parts, cycle) })
+  const assumed = assumedForPlan(assumption(parts, cycle), today)
+  const plan = planView({ run, cycle, morning, storedRef: null, date: today, waiting, assumedSplits: assumedSplitViews(parts, cycle), ...assumed })
   await repos.ibDayLogRepo.insert(logRow('paused', run.id, cycle.seq, plan))
 }
 
@@ -178,7 +182,8 @@ async function skippedDay(deps: DayDeps, id: number, today: ISODate, reason: IbS
     if (await repos.ibDayLogRepo.latestForDate(id, today, ['skipped'])) return null
     const { parts, cycle, morning: replayed, waiting } = await ensureCycle(fresh, repos, today)
     const morning = reason === 'split-pending' ? { ...replayed, lastClose: null } : replayed
-    const plan = planView({ run: fresh, cycle, morning, storedRef: null, date: today, waiting, assumedSplits: assumedSplitViews(parts, cycle) })
+    const assumed = assumedForPlan(assumption(parts, cycle), today)
+    const plan = planView({ run: fresh, cycle, morning, storedRef: null, date: today, waiting, assumedSplits: assumedSplitViews(parts, cycle), ...assumed })
     if (unusable) await repos.ibHoldRepo.insert({ runId: id, fromDate: today, toDate: nextTradingDay(today), reason: 'no-data' })
     await repos.ibDayLogRepo.insert(logRow('skipped', id, cycle.seq, plan))
     return fresh

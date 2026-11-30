@@ -6,6 +6,9 @@ import {
   type IbDayKind, type IbExplainStep, type IbMode, type IbMorning, type IbOrder, type IbRef, type IbSettings, type IbShaping, type IbWarning,
 } from '@st/strategies/infinite-buying'
 import type { RunStatus } from '../repo-types'
+import { assumption, type IbAssumption } from './assumed'
+import { assumedExplain, assumedForPlan, warnDays, type IbAssumedDayView } from './assumed-views'
+import { orderDto, wire } from './day-log'
 import { paramsOf, type IbParts } from './load'
 import type { IbCycleRow, IbRefPriceRow, IbRunRow } from './repo-types'
 import { fillDay, orderDay, type NyNow } from './order-day'
@@ -25,6 +28,10 @@ export interface IbPlanView {
   orders: IbOrder[]; warnings: IbWarning[]; explain: IbExplainStep[]
   /** The recorded splits the run has not answered yet; the figures above already count them. */
   assumedSplits: IbAssumedSplitView[]
+  /** The assumed days the plan says: the open ones and the day before `date`. The figures above already count their fills. */
+  assumedDays: IbAssumedDayView[]
+  /** The newest finished day while its orders wait for its close: nothing of it is counted yet. */
+  notCountedYet: ISODate | null
 }
 export interface IbLaterSplit { effectiveOn: ISODate; ratioNum: number; ratioDen: number }
 export interface IbCycleView {
@@ -34,7 +41,9 @@ export interface IbCycleView {
   laterSplits: IbLaterSplit[]
 }
 export interface IbBooksView {
-  shares: number; avg: bigint | null; cashCents: number; surplusCents: number; evalCents: number | null; valueCents: number | null; runFeesCents: number
+  shares: number; avg: bigint | null; cashCents: number; surplusCents: number; evalCents: number | null; valueCents: number | null
+  /** The fees of the booked fills of every cycle and of the assumed fills that count. */
+  runFeesCents: number
 }
 export interface IbSplitHoldView {
   prevDate: ISODate | null; prevClose: bigint | null; lastDate: ISODate | null; lastClose: bigint | null
@@ -43,9 +52,16 @@ export interface IbSplitHoldView {
 export interface IbRunDetail {
   run: IbRunView; today: ISODate; fillDate: ISODate; lastClose: { date: ISODate; close: bigint } | null
   cycle: IbCycleView; books: IbBooksView; plan: IbPlanView; splitHold: IbSplitHoldView | null
+  /** The open assumed days of the latest cycle, flagged ones included. */
+  pendingCount: number
+  /** The orders sent for the plan's day are not the plan's orders any more. */
+  sentDiffers: boolean
+  /** `warnDays`': the days a typed fill would settle. */
+  warnDays: { date: ISODate; assumedFills: number | null }[]
 }
 export interface IbRunSummary extends IbRunView {
   cycleSeq: number; kind: IbDayKind; reverseDay: number; t: string; shares: number; cashCents: number; surplusCents: number; valueCents: number | null
+  pendingCount: number
 }
 
 export function runView(r: IbRunRow): IbRunView {
@@ -68,19 +84,23 @@ const shapingOf = (r: IbRunRow): IbShaping => ({
  * `date` is the order day; it differs from the morning's date only when the cycle ended on an earlier morning.
  * `waiting` is `ensureCycle`'s: an ended cycle is then `unsettled` (its end rests on an assumption), not short of funds.
  * `assumedSplits` is `assumedSplitViews`' and is kept on a blocked plan too; none by default.
+ * `assumedDays` and `notCountedYet` are `assumedForPlan`'s: they are kept on a blocked plan too, and the steps that explain the days come
+ * before the plan's own, which a blocked plan does not have. None by default.
  */
 export function planView(i: {
   run: IbRunRow; cycle: IbCycleRow; morning: IbMorning; storedRef: IbRefPriceRow | null; date?: ISODate; waiting?: boolean
-  assumedSplits?: IbAssumedSplitView[]
+  assumedSplits?: IbAssumedSplitView[]; assumedDays?: IbAssumedDayView[]; notCountedYet?: ISODate | null
 }): IbPlanView {
   const { run, cycle, morning: m, storedRef } = i
   const lastClose = m.lastClose
+  const assumedDays = i.assumedDays ?? []
+  const assumedSteps = assumedExplain(assumedDays)
   const base: IbPlanView = {
     date: i.date ?? m.date, provisional: false, blocked: null, kind: m.kind, mode: m.mode, reverseDay: m.reverseDay, reverseEnteredOn: m.reverseEnteredOn,
     reverseReason: m.reverseReason, returned: m.returned, t: formatT(m.t), shares: m.books.shares, avg: m.books.shares > 0 ? m.books.avg : null,
     cashCents: m.books.cashCents, unitCents: Number(roundDiv(BigInt(cycle.poolCents), BigInt(cycle.splits))), buyAmountCents: 0, starPrice: null,
-    starPpm: null, ref: null, lastClose, prevCloses: m.prevCloses, orders: [], warnings: m.warnings, explain: [],
-    assumedSplits: i.assumedSplits ?? [],
+    starPpm: null, ref: null, lastClose, prevCloses: m.prevCloses, orders: [], warnings: m.warnings, explain: assumedSteps,
+    assumedSplits: i.assumedSplits ?? [], assumedDays, notCountedYet: i.notCountedYet ?? null,
   }
   if (run.status !== 'active' || m.kind === 'held') return { ...base, blocked: 'paused' }
   if (m.kind === 'cycle-ended') return { ...base, blocked: i.waiting ? 'unsettled' : 'no-funds' }
@@ -89,7 +109,7 @@ export function planView(i: {
   const plan = ibPlan(m, { cycle: paramsOf(cycle), ref, shaping: shapingOf(run), costPpm: cycle.costPpm })
   return {
     ...base, provisional: storedRef === null, ref, buyAmountCents: plan.buyAmountCents, starPrice: plan.starPrice, starPpm: plan.starPpm,
-    orders: plan.orders, warnings: plan.warnings, explain: plan.explain,
+    orders: plan.orders, warnings: plan.warnings, explain: [...assumedSteps, ...plan.explain],
   }
 }
 
@@ -99,8 +119,10 @@ function newestClose(parts: IbParts): { date: ISODate; close: bigint } | null {
   return last === undefined ? null : { date: last.date, close: last.close }
 }
 
-/** The holding is valued at the newest stored close, read through the recorded splits as of `morning`. */
-function booksView(parts: IbParts, cycle: IbCycleRow, morning: ISODate): IbBooksView {
+const openDays = (a: IbAssumption): number => a.days.filter((d) => d.open).length
+
+/** The holding is valued at the newest stored close, read through the recorded splits as of `morning`. `a` is the assumption of `cycle`. */
+function booksView(parts: IbParts, cycle: IbCycleRow, morning: ISODate, a: IbAssumption): IbBooksView {
   const slice = sliceOf(parts, cycle)
   const b = ibBooks(slice.cycle, slice.fills, slice.corrections)
   const last = newestClose(parts)
@@ -108,7 +130,7 @@ function booksView(parts: IbParts, cycle: IbCycleRow, morning: ISODate): IbBooks
   return {
     shares: b.shares, avg: b.shares > 0 ? b.avg : null, cashCents: b.cashCents, surplusCents: cycle.surplusCents, evalCents,
     valueCents: evalCents === null ? null : evalCents + b.cashCents + cycle.surplusCents,
-    runFeesCents: parts.fills.reduce((s, f) => s + f.fee, 0),
+    runFeesCents: parts.fills.reduce((s, f) => s + f.fee, 0) + a.days.reduce((s, d) => s + d.fills.reduce((t, f) => t + f.feeCents, 0), 0),
   }
 }
 
@@ -150,25 +172,40 @@ function splitHoldView(parts: IbParts): IbSplitHoldView | null {
   return { prevDate, prevClose, lastDate, lastClose, suggested: prevClose === null || lastClose === null ? null : splitBand(prevClose, lastClose) }
 }
 
+/**
+ * Whether the orders sent for the plan's day are not the plan's orders, compared in wire form. A sent row that cannot be read differs.
+ * False for a blocked plan and when nothing was sent for that day.
+ */
+function sentDiffers(parts: IbParts, plan: IbPlanView): boolean {
+  if (plan.blocked !== null) return false
+  const sent = parts.sent.find((s) => s.tradeDate === plan.date)
+  if (sent === undefined) return false
+  return sent.orders === null || wire(sent.orders.map(orderDto)) !== wire(plan.orders.map(orderDto))
+}
+
 export function buildIbDetail(i: {
   parts: IbParts; cycle: IbCycleRow; morning: IbMorning; storedRef: IbRefPriceRow | null; now: NyNow; waiting?: boolean
 }): IbRunDetail {
   const { parts, cycle } = i
   const last = newestClose(parts)
+  const target = orderDay(i.now)
+  const a = assumption(parts, cycle)
+  const plan = planView({
+    run: parts.run, cycle, morning: i.morning, storedRef: i.storedRef, date: target, waiting: i.waiting,
+    assumedSplits: assumedSplitViews(parts, cycle), ...assumedForPlan(a, target),
+  })
   return {
-    run: runView(parts.run), today: i.now.today, fillDate: fillDay(i.now), lastClose: last, cycle: cycleViewOf(parts, cycle), books: booksView(parts, cycle, i.morning.date),
-    plan: planView({
-      run: parts.run, cycle, morning: i.morning, storedRef: i.storedRef, date: orderDay(i.now), waiting: i.waiting,
-      assumedSplits: assumedSplitViews(parts, cycle),
-    }),
-    splitHold: splitHoldView(parts),
+    run: runView(parts.run), today: i.now.today, fillDate: fillDay(i.now), lastClose: last, cycle: cycleViewOf(parts, cycle),
+    books: booksView(parts, cycle, i.morning.date, a), plan, splitHold: splitHoldView(parts),
+    pendingCount: openDays(a), sentDiffers: sentDiffers(parts, plan), warnDays: warnDays(parts, cycle, a, i.now.today),
   }
 }
 
 export function buildIbSummary(i: { parts: IbParts; cycle: IbCycleRow; morning: IbMorning }): IbRunSummary {
-  const books = booksView(i.parts, i.cycle, i.morning.date)
+  const a = assumption(i.parts, i.cycle)
+  const books = booksView(i.parts, i.cycle, i.morning.date, a)
   return {
     ...runView(i.parts.run), cycleSeq: i.cycle.seq, kind: i.morning.kind, reverseDay: i.morning.reverseDay, t: formatT(i.morning.t),
-    shares: books.shares, cashCents: books.cashCents, surplusCents: books.surplusCents, valueCents: books.valueCents,
+    shares: books.shares, cashCents: books.cashCents, surplusCents: books.surplusCents, valueCents: books.valueCents, pendingCount: openDays(a),
   }
 }

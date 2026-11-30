@@ -102,7 +102,7 @@ describe('GET /api/ib/runs', () => {
         splits: 40, poolCents: 200_000, volatilityPpm: 150_000, takeProfitPpm: 150_000, takeProfitType: 'normal', acceptancePpm: 300_000, firstBigPpm: 100_000,
         midBigPpm: 150_000, ladderCoverPpm: 300_000, ladderMaxRows: 30, compounding: false,
       },
-      cycleSeq: 1, kind: 'first-buy', reverseDay: 0, t: '0.000', shares: 0, cashCents: 200_000, surplusCents: 0, valueCents: null,
+      cycleSeq: 1, kind: 'first-buy', reverseDay: 0, t: '0.000', shares: 0, cashCents: 200_000, surplusCents: 0, valueCents: null, pendingCount: 0,
     })
     expect(res.body[1]).toMatchObject({ id: b, status: 'closed', cycleSeq: 1 })
   })

@@ -1,4 +1,6 @@
 import { ibReplay } from '@st/strategies/infinite-buying'
+import { assumption, type IbAssumption } from './assumed'
+import { assumedForPlan } from './assumed-views'
 import { endsOnAssumption } from './cycles'
 import { cycleOfLog, orderDto, planDto, wire, type IbPlanDto } from './day-log'
 import type { IbParts } from './load'
@@ -29,10 +31,16 @@ function loggedRef(state: any, ticker: string, tradeDate: string): IbRefPriceRow
   return { ticker, tradeDate, price: BigInt(price), source }
 }
 
+// Of what is assumed now, the part the plan of `day` stands on: what is dated before it.
+const assumedBefore = (a: IbAssumption, day: string): IbAssumption => ({
+  days: a.days.filter((d) => d.date < day), notCountedYet: a.notCountedYet !== null && a.notCountedYet < day ? a.notCountedYet : null,
+})
+
 /**
  * Replays the day of a log row in the cycle that holds it, with the fills, corrections, holds and closes stored now and the fills assumed now,
  * and compares the result with the row. The run is taken as active: whether the day was held comes from the holds, not from the status the run
  * has today. Reads only.
+ * The plan of now carries the assumed days it stands on (`assumedBefore`), so that it is complete; they are not compared.
  */
 export function checkLog(row: IbDayLogRow, parts: IbParts, storedRef: IbRefPriceRow | null): IbLogCheck {
   const cycle = cycleOfLog(parts.cycles, row.tradeDate)
@@ -42,7 +50,10 @@ export function checkLog(row: IbDayLogRow, parts: IbParts, storedRef: IbRefPrice
   const ref = storedRef ?? loggedRef(logged, parts.run.ticker, row.tradeDate)
   // As `ensureCycle` reads it: an end that rests on an assumption is waiting to be settled, not short of funds.
   const waiting = morning.kind === 'cycle-ended' && endsOnAssumption(parts, cycle, morning.date)
-  const now = planView({ run: { ...parts.run, status: 'active' }, cycle, morning, storedRef: ref, waiting, assumedSplits: assumedSplitViews(parts, cycle) })
+  const now = planView({
+    run: { ...parts.run, status: 'active' }, cycle, morning, storedRef: ref, waiting, assumedSplits: assumedSplitViews(parts, cycle),
+    ...assumedForPlan(assumedBefore(assumption(parts, cycle), row.tradeDate), row.tradeDate),
+  })
   const nowState = planDto(now)
   const fields = FIELDS.map((field) => ({ field, logged: text(logged, field), now: text(nowState, field) })).filter((f) => f.logged !== f.now)
   const ordersChanged = JSON.stringify(JSON.parse(row.ordersJson)) !== wire(now.orders.map(orderDto))
