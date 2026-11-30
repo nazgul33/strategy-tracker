@@ -74,6 +74,23 @@ describe('IB corrections next to assumed days', () => {
     expect((await s.books()).shares).toBe(9)
   })
 
+  it('a later assumed buy that keeps the cycle alive is not left out of the cycle-end check', async () => {
+    const s = await assumedHttp()
+    await s.hold(100)
+    await s.sent(FRI, [order('sell', 'limit', 'take-profit', 362_000n, 75)])
+    await s.close(FRI, 312_000n, 365_000n)
+    await s.sent(A_DAY, [BUY])
+    await s.close(A_DAY, 310_200n)
+    // Booked: a sell of 25 for 12-08 and a buy of 1 for 12-09. With the assumed sell of 12-04 alone the holding would be empty on the
+    // morning of 12-09, before that buy; the assumed buy of 12-07 leaves 12 shares, so the cycle does not end.
+    await s.fill('sell', 25, 311_000n, A_NEXT)
+    await s.fill('buy', 1, 311_000n, WED)
+    expect((await s.books()).shares).toBe(100 - 75 + 12 - 25 + 1)
+    expect((await s.addCorrection(cash(10_000, A_DAY))).status).toBe(201)
+    expect(await s.flags()).toEqual([[FRI, null], [A_DAY, null]])
+    expect(s.f.ib.cycles).toHaveLength(1)
+  })
+
   it('answering a split dated after an assumed day counts that day\'s assumed fills', async () => {
     // A 2-for-1 split of the provider on 12-08: the stored close of 12-07 is the adjusted $15.60. (100 - 60) x 2 = 80 shares.
     const s = await assumedSellBeforeSplit(2, 1, 'provider', 156_000n)

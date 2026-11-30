@@ -8,7 +8,7 @@ import type { IbReadDeps } from './runs'
 import { bookedSliceOf, type IbParts, type IbSlice } from './load'
 import { orderDay } from './order-day'
 import type { IbCycleRow, IbRunRow } from './repo-types'
-import { writeSliceOf } from './slice'
+import { sliceOf, writeSliceOf } from './slice'
 
 export class IbNotFoundError extends Error {}
 
@@ -77,8 +77,11 @@ export function checkBooks(slice: IbSlice, fills: readonly IbFill[], corrections
 /**
  * The would-be entries must not end the cycle on a morning M while one of the would-be fills is dated on or after M:
  * the next cycle would start without that fill. Run after `checkBooks`, before any store is changed.
+ * `lookFor`: the fills looked for on or after M, when they are not all of the fills the cycle is replayed with.
  */
-export function checkCycleEnd(slice: IbSlice, fills: readonly IbFill[], corrections: readonly IbCorrection[], target: ISODate): void {
+export function checkCycleEnd(
+  slice: IbSlice, fills: readonly IbFill[], corrections: readonly IbCorrection[], target: ISODate, lookFor: readonly IbFill[] = fills,
+): void {
   let endsOn: ISODate | null = null
   try {
     const morning = ibReplay({ cycle: slice.cycle, fills, corrections, holds: slice.holds, closes: slice.closes, priceSplits: slice.priceSplits, target })
@@ -86,7 +89,7 @@ export function checkCycleEnd(slice: IbSlice, fills: readonly IbFill[], correcti
   } catch (e) {
     if (!(e instanceof RangeError)) throw e
   }
-  if (endsOn !== null && fills.some((f) => f.filledOn >= endsOn!)) throw new DomainError('ib-fill-after-cycle-end')
+  if (endsOn !== null && lookFor.some((f) => f.filledOn >= endsOn!)) throw new DomainError('ib-fill-after-cycle-end')
 }
 
 /** A write's own checks, on the booked entries of `cycle` as `then` holds them: the books check and the cycle-end check, with their own codes. */
@@ -96,19 +99,32 @@ export function checkBooked(then: IbParts, cycle: IbCycleRow, target: ISODate): 
   checkCycleEnd(slice, slice.fills, slice.corrections, target)
 }
 
+/** Whether `checkCycleEnd` refuses the slice. */
+function endsBeforeFill(slice: IbSlice, target: ISODate, lookFor?: readonly IbFill[]): boolean {
+  try {
+    checkCycleEnd(slice, slice.fills, slice.corrections, target, lookFor)
+    return false
+  } catch (e) {
+    if (e instanceof DomainError) return true
+    throw e
+  }
+}
+
 /**
  * What a write dated `day` owes the assumed days before it, once its own checks have passed. `now` is the run as stored and `then` the run
- * as it would be after the write, both with `cycle` as their latest. Refused with `ib-settle-first`: an earlier assumed day that counts now
- * would give way (`writeSliceOf`), or the cycle would end before one of its fills once the earlier days' assumed fills are counted. The
- * booked entries alone passed the cycle-end check, so a failure here comes from an assumed fill.
+ * as it would be after the write, both with `cycle` as their latest. Refused with `ib-settle-first`:
+ * - an earlier assumed day that counts now would give way (`writeSliceOf`); or
+ * - the cycle would end before a fill in both of two readings. The booked entries alone passed the cycle-end check, so such an end comes
+ *   from an assumed fill.
+ *   1. The write slice: the would-be booked entries with the assumed fills of the days before `day`. A later day's assumed fill is not in
+ *      it, so an assumed sell-out dated on or after `day` alone never refuses the write.
+ *   2. The reader's would-be slice (`sliceOf(then)`): every assumed fill that counts then, with only the booked would-be fills looked for
+ *      on or after the end morning. The first reading leaves out an assumed buy dated on or after `day` that keeps the cycle alive; with
+ *      it the cycle does not end, and the write is innocent. An assumed fill dated on or after an end morning is never what refuses a write.
  */
 export function checkSettleFirst(now: IbParts, then: IbParts, cycle: IbCycleRow, day: ISODate, target: ISODate): void {
-  const slice = writeSliceOf(now, then, cycle, day)
-  try {
-    checkCycleEnd(slice, slice.fills, slice.corrections, target)
-  } catch (e) {
-    throw e instanceof DomainError ? new DomainError('ib-settle-first') : e
-  }
+  if (!endsBeforeFill(writeSliceOf(now, then, cycle, day), target)) return
+  if (endsBeforeFill(sliceOf(then, cycle), target, bookedSliceOf(then, cycle).fills)) throw new DomainError('ib-settle-first')
 }
 
 /**

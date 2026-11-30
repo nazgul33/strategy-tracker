@@ -19,7 +19,9 @@ export function sliceOf(parts: IbParts, cycle: IbCycleRow, corrections: readonly
  * A write can only turn assumed days into misfits, and it may turn the days dated on or after `day`: assumed fills of later days never
  * refuse a write. Throws DomainError('ib-settle-first') when an assumed day before `day` that counts now (no flag, at least one fill) is a
  * misfit then: the owner settles that day first.
- * Answers the slice the cycle-end check reads: the would-be booked entries plus the fills, as they count then, of the assumed days before `day`.
+ * Answers the first of the two slices the cycle-end check reads (`checkSettleFirst`): the would-be booked entries plus the fills, as they
+ * count then, of the assumed days before `day`. The second is `sliceOf(then, cycle)`, with every assumed fill that counts then: a write is
+ * refused for a cycle end only when both show it, so that an assumed buy dated on or after `day` that keeps the cycle alive is not left out.
  */
 export function writeSliceOf(now: IbParts, then: IbParts, cycle: IbCycleRow, day: ISODate): IbSlice {
   const earlierThen = assumption(then, cycle).days.filter((d) => d.date < day)
