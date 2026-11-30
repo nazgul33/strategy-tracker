@@ -1,8 +1,8 @@
 // The words of an explanation step: its codes, dollar values and ppm rates become reading text before the catalog
 // sentence `ib.explain.<code>` is filled in, so a person never sees a raw code or a ppm number.
-import type { IbAssumedDayDto, IbDayKind, IbExplainStep, IbOrderKind, IbOrderType, IbRefSource, IbWarning } from '../../api.ib.types';
+import type { IbDayKind, IbExplainStep, IbOrderKind, IbOrderType, IbRefSource, IbWarning } from '../../api.ib.types';
 import type { Translate } from '../../errortext';
-import { costPercentText, priceUsd } from '../../format';
+import { costPercentText } from '../../format';
 import { IB_ORDER_KINDS } from './ibEntryText';
 import { modeText, orderTypeText, ppmPercent, refSourceText, rowKindText, warningText } from './ibText';
 
@@ -57,7 +57,7 @@ function paramText(t: Translate, step: IbExplainStep, key: string, value: Param)
 }
 
 /** The step's params as words, plus `starTerm` (`+ 18%` or `− 9.61%`) so the star price formula reads right below zero. */
-export function explainParams(t: Translate, step: IbExplainStep): Record<string, Param> {
+function explainParams(t: Translate, step: IbExplainStep): Record<string, Param> {
   const out: Record<string, Param> = {};
   for (const [key, value] of Object.entries(step.params)) out[key] = paramText(t, step, key, value);
   const star = step.params.starPpm;
@@ -79,28 +79,3 @@ export function explainSentence(t: Translate, step: IbExplainStep): string {
   if (code === 'assumed-uncertain' && params.high === '') key += '-nohigh';
   return t(key, explainParams(t, step));
 }
-
-// A price of the day as the engine's steps write it: USD text with no sign or grouping, empty when there is none.
-const plainUsd = (myriadths: string | null): string => (myriadths === null ? '' : priceUsd(myriadths).replace(/[$,]/g, ''));
-
-/** The `assumed-day` step of a day of the plan, as the server writes it: the counts of its rows, none for a flagged day. */
-export function assumedDayStep(day: IbAssumedDayDto): IbExplainStep {
-  const rows = day.flag === null ? day.rows : [];
-  const count = (outcome: string): number => rows.filter((r) => r.outcome === outcome).length;
-  return {
-    code: 'assumed-day',
-    params: {
-      date: day.date,
-      close: plainUsd(day.close),
-      high: plainUsd(day.high),
-      filled: count('filled'),
-      notFilled: count('not-filled'),
-      uncertain: count('uncertain'),
-      notPlaced: count('not-placed'),
-      flag: day.flag ?? '',
-    },
-  };
-}
-
-/** An assumed day in one line, worded as the explanation's day step. */
-export const assumedDaySentence = (t: Translate, day: IbAssumedDayDto): string => explainSentence(t, assumedDayStep(day));

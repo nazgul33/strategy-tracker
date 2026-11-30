@@ -1,10 +1,9 @@
-// The words of the three explanation steps of an assumed day, and of an assumed day of the plan as the day step words it.
+// The words of the three explanation steps of an assumed day.
 import { describe, expect, it } from 'bun:test';
 
-import type { IbAssumedDayDto, IbExplainStep } from '../../api.ib.types';
+import type { IbExplainStep } from '../../api.ib.types';
 import { lookup, type Lang } from '../../i18n/catalog';
-import { IB_DAY_FILLED, IB_DAY_MISFIT, IB_DAY_NO_CLOSE, IB_DAY_QUIET } from '../../testing/ibAssumed';
-import { assumedDaySentence, assumedDayStep, explainSentence } from './explainText';
+import { explainSentence } from './explainText';
 
 const tr = (lang: Lang) => (key: string, params?: Record<string, string | number>) => lookup(lang, key, params);
 const en = tr('en');
@@ -83,33 +82,5 @@ describe('explainSentence of an assumed day', () => {
 
   it('leaves the sentences of the other steps as they were', () => {
     expect(explainSentence(en, step('returned', {}))).toBe(lookup('en', 'ib.explain.returned'));
-  });
-});
-
-describe('assumedDayStep', () => {
-  it('counts the outcomes of an unflagged day, a booked order in none, and writes the prices as dollar text', () => {
-    expect(assumedDayStep(IB_DAY_FILLED)).toEqual(
-      step('assumed-day', { date: '2026-12-07', close: '60.00', high: '61.20', filled: 2, notFilled: 4, uncertain: 1, notPlaced: 1, flag: '' }),
-    );
-    const booked: IbAssumedDayDto = { ...IB_DAY_QUIET, rows: [{ ...IB_DAY_QUIET.rows[0]!, outcome: 'booked' }] };
-    expect(assumedDayStep(booked).params).toMatchObject({ close: '65.00', high: '', filled: 0, notFilled: 0, uncertain: 0, notPlaced: 0 });
-  });
-
-  it('carries the flag of a flagged day with no count and no price that is not there', () => {
-    expect(assumedDayStep(IB_DAY_MISFIT).params).toEqual({
-      date: '2026-12-08', close: '55.00', high: '', filled: 0, notFilled: 0, uncertain: 0, notPlaced: 0, flag: 'misfit',
-    });
-    expect(assumedDayStep(IB_DAY_NO_CLOSE).params).toMatchObject({ close: '', high: '', flag: 'no-close' });
-  });
-
-  it('is worded as the day step of the explanation is', () => {
-    expect(assumedDaySentence(en, IB_DAY_FILLED)).toBe(
-      '2026-12-07: fills not booked. Assumed from the close $60.00: 2 filled, 4 not filled, 1 uncertain, 1 not placed.',
-    );
-    expect(assumedDaySentence(en, IB_DAY_QUIET)).toBe(
-      '2026-12-09: fills not booked. Assumed from the close $65.00: 0 filled, 1 not filled, 1 uncertain, 0 not placed.',
-    );
-    expect(assumedDaySentence(en, IB_DAY_MISFIT)).toBe(`2026-12-08: ${lookup('en', 'ib.assumed.flag.misfit')}`);
-    expect(assumedDaySentence(en, IB_DAY_NO_CLOSE)).toBe(`2026-12-08: ${lookup('en', 'ib.assumed.flag.no-close')}`);
   });
 });

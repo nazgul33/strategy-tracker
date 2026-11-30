@@ -1,8 +1,8 @@
-// IbLogEntry: the assumed days a row's state carries, and a row logged before they were (no such field).
+// IbLogEntry: each assumed day is worded once, by the day step of the row's explanation; a row logged before assumed days existed still renders.
 // react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register().
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import type { IbLogDto, IbLogStateDto } from '../../api.ib.types';
+import type { IbExplainStep, IbLogDto, IbLogStateDto } from '../../api.ib.types';
 import { IB_LOG, ibLog } from '../../testing/ib';
 import { IB_DAY_FILLED, IB_DAY_MISFIT } from '../../testing/ibAssumed';
 import { vrDialogHelpers } from '../../testing/vrDialog';
@@ -28,7 +28,19 @@ afterAll(() => {
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
 
-const withState = (over: Partial<IbLogStateDto>): IbLogDto => ibLog({ state: { ...IB_LOG.state, ...over } });
+const withState = (over: Partial<IbLogStateDto>, explain: IbExplainStep[] = IB_LOG.explain): IbLogDto => ibLog({ explain, state: { ...IB_LOG.state, ...over } });
+
+// The server's steps for the two days: a day step with its counts and one for a flagged day with none.
+const DAY_STEP: IbExplainStep = {
+  code: 'assumed-day',
+  params: { date: '2026-12-07', close: '60.00', high: '61.20', filled: 2, notFilled: 4, uncertain: 1, notPlaced: 1, flag: '' },
+};
+const FLAG_STEP: IbExplainStep = {
+  code: 'assumed-day',
+  params: { date: '2026-12-08', close: '55.00', high: '', filled: 0, notFilled: 0, uncertain: 0, notPlaced: 0, flag: 'misfit' },
+};
+const DAY_SENTENCE = '2026-12-07: fills not booked. Assumed from the close $60.00: 2 filled, 4 not filled, 1 uncertain, 1 not placed.';
+const FLAG_SENTENCE = "2026-12-08: The books cannot carry what the close implies for that day's orders. Nothing is assumed; book that day's fills.";
 
 describe('IbLogEntry assumed days', () => {
   let container: HTMLDivElement;
@@ -38,7 +50,8 @@ describe('IbLogEntry assumed days', () => {
     await act(async () => root.render(d(LangProvider, null, d(IbLogEntry, { runId: 5, entry }))));
     await h.flush();
   };
-  const lines = () => [...container.querySelectorAll('[data-testid="ibLogAssumedDays"] p')].map((p) => p.textContent);
+  const explanation = () => [...container.querySelectorAll('[data-testid="ibExplain"] li')].map((li) => li.textContent);
+  const count = (text: string) => (container.textContent!.split(text).length - 1);
 
   beforeEach(() => {
     localStorage.removeItem('st-lang');
@@ -53,37 +66,30 @@ describe('IbLogEntry assumed days', () => {
     localStorage.removeItem('st-lang');
   });
 
-  it('lists one line per assumed day under the state, worded as the explanation words its day step', async () => {
-    await mount(withState({ assumedDays: [IB_DAY_FILLED, IB_DAY_MISFIT] }));
-    expect(lines()).toEqual([
-      '2026-12-07: fills not booked. Assumed from the close $60.00: 2 filled, 4 not filled, 1 uncertain, 1 not placed.',
-      "2026-12-08: The books cannot carry what the close implies for that day's orders. Nothing is assumed; book that day's fills.",
-    ]);
-    const state = container.querySelector('[data-testid="ibLogState"]')!;
-    const block = container.querySelector('[data-testid="ibLogAssumedDays"]')!;
-    expect(state.compareDocumentPosition(block) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  it('words each assumed day once: in the explanation, which carries the server\'s day steps, and not again under the state', async () => {
+    await mount(withState({ assumedDays: [IB_DAY_FILLED, IB_DAY_MISFIT] }, [...IB_LOG.explain, DAY_STEP, FLAG_STEP]));
+    expect(explanation().slice(-2)).toEqual([DAY_SENTENCE, FLAG_SENTENCE]);
+    expect(count(DAY_SENTENCE)).toBe(1);
+    expect(count(FLAG_SENTENCE)).toBe(1);
+    expect(container.querySelector('[data-testid="ibLogAssumedDays"]')).toBeNull();
   });
 
-  it('shows nothing extra for a row logged before assumed days existed, and does not break', async () => {
+  it('renders a row logged before assumed days existed, with no such field, and does not break', async () => {
     const old = withState({});
     delete (old.state as Partial<IbLogStateDto>).assumedDays;
     delete (old.state as Partial<IbLogStateDto>).notCountedYet;
     await mount(old);
-    expect(container.querySelector('[data-testid="ibLogAssumedDays"]')).toBeNull();
     expect(container.querySelector('[data-testid="ibLogState"]')).not.toBeNull();
+    expect(explanation()).toHaveLength(IB_LOG.explain.length);
   });
 
-  it('shows nothing extra for a row whose list is empty', async () => {
-    await mount(withState({ assumedDays: [], notCountedYet: null }));
-    expect(container.querySelector('[data-testid="ibLogAssumedDays"]')).toBeNull();
-  });
-
-  it('words the lines in Korean', async () => {
+  it('words the day in Korean once', async () => {
     localStorage.setItem('st-lang', 'ko');
-    await mount(withState({ assumedDays: [IB_DAY_FILLED] }));
-    expect(lines()).toHaveLength(1);
-    expect(lines()[0]).toContain('2026-12-07');
-    expect(lines()[0]).toContain('$60.00');
-    expect(lines()[0]).not.toMatch(/[{}]|ib\./);
+    await mount(withState({ assumedDays: [IB_DAY_FILLED] }, [...IB_LOG.explain, DAY_STEP]));
+    const last = explanation().at(-1)!;
+    expect(last).toContain('2026-12-07');
+    expect(last).toContain('$60.00');
+    expect(last).not.toMatch(/[{}]|ib\./);
+    expect(count(last)).toBe(1);
   });
 });
