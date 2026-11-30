@@ -76,14 +76,28 @@ function dayLines(d: IbAssumedDayLine, lang: Lang): string[] {
   return [t(head, lang, { date: d.date, close: priced(d.close) }), ...listed.map((r) => r.line), ...rest]
 }
 
+/** How many assumed days a message explains in full: the newest ones. The log row and the web keep every day. */
+export const IB_ASSUMED_SHOWN = 5
+
+/** One line for the days that are left out: how many, and the oldest and the newest of them. */
+function olderDaysLine(older: readonly IbAssumedDayLine[], lang: Lang): string {
+  const first = older[0]!.date
+  return older.length === 1
+    ? t('ib-assumed-older-one', lang, { from: first })
+    : t('ib-assumed-older', lang, { n: older.length, from: first, to: older[older.length - 1]!.date })
+}
+
 /**
- * One block per assumed day in the order given (oldest first), then once how to settle them; nothing without a day.
- * A day's block is an array of its lines, which a message keeps together; the closing line stands on its own.
- * The closing line names the button only when the message has one (`ibAssumedThrough`). `waiting`: the run has no orders today, so the
- * line does not speak of them.
+ * The newest `IB_ASSUMED_SHOWN` assumed days as one block each in the order given (oldest first), after one line for the older days when
+ * there are any, then once how to settle them; nothing without a day.
+ * A day's block is an array of its lines, which a message keeps together; the other lines stand on their own.
+ * The closing line names the button only when the message has one, which is decided over every day, shown or not (`ibAssumedThrough`).
+ * `waiting`: the run has no orders today, so the line does not speak of them.
  */
 export function assumedDayBlocks(days: IbAssumedDayLine[], lang: Lang, waiting = false): (string | string[])[] {
   if (days.length === 0) return []
   const how = `ib-assumed-days-how${waiting ? '-waiting' : ''}${ibAssumedThrough(days) === null ? '-nobutton' : ''}`
-  return [...days.map((d) => dayLines(d, lang)), t(how, lang)]
+  const older = days.slice(0, Math.max(0, days.length - IB_ASSUMED_SHOWN))
+  const shown = days.slice(older.length)
+  return [...(older.length > 0 ? [olderDaysLine(older, lang)] : []), ...shown.map((d) => dayLines(d, lang)), t(how, lang)]
 }

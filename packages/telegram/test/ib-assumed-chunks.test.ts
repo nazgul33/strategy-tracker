@@ -1,4 +1,5 @@
 import { describe, test, expect } from 'bun:test'
+import { IB_ASSUMED_SHOWN } from '../src/ib-assumed'
 import { renderIbOrders, renderIbWaiting, type IbAssumedDayLine, type IbOrdersView } from '../src/ib'
 
 const VIEW: IbOrdersView = {
@@ -13,30 +14,29 @@ const VIEW: IbOrdersView = {
 
 type Row = IbAssumedDayLine['rows'][number]
 const FILLED: Row = { side: 'buy', type: 'loc', kind: 'main', price: 314_000n, shares: 12, outcome: 'filled', fillPrice: 310_200n }
-const UNCERTAIN: Row = { side: 'sell', type: 'limit', kind: 'take-profit', price: 362_000n, shares: 75, outcome: 'uncertain', fillPrice: null }
-const NOT_FILLED: Row = { side: 'buy', type: 'loc', kind: 'average', price: 305_500n, shares: 12, outcome: 'not-filled', fillPrice: null }
 
-/** Sixty days, each a block of four lines: the day line, a filled row, an uncertain row and the count line. */
-const DAYS: IbAssumedDayLine[] = Array.from({ length: 60 }, (_, i) => ({
-  date: `2026-${String(9 + Math.floor(i / 28)).padStart(2, '0')}-${String(1 + (i % 28)).padStart(2, '0')}`,
-  close: 310_200n, high: 318_000n, flag: null, rows: [FILLED, NOT_FILLED, UNCERTAIN],
-}))
+/** The five days a message shows, each a block of a day line and twenty filled rows: together longer than one Telegram message. */
+const ROWS = 20
+const dayOf = (i: number): IbAssumedDayLine => ({
+  date: `2026-11-${String(2 + i).padStart(2, '0')}`, close: 310_200n, high: 318_000n, flag: null, rows: Array.from({ length: ROWS }, () => FILLED),
+})
+const DAYS: IbAssumedDayLine[] = Array.from({ length: IB_ASSUMED_SHOWN }, (_, i) => dayOf(i + 3))
 
 const HOW = 'Today\'s orders build on this. Settle it with the button, on the run page, or by booking the fills.'
 const isDayLine = (l: string) => /^\d{4}-\d{2}-\d{2}: /.test(l)
 const isRowLine = (l: string) => l.startsWith('  ')
 const linesOf = (chunks: string[]) => chunks.join('\n').split('\n')
-/** The four lines of one day's block, as a message with that day alone words them. */
-const blockOf = (day: IbAssumedDayLine) => linesOf(renderIbOrders({ ...VIEW, assumedDays: [day] }, 'en')).slice(1, 5)
+/** The lines of one day's block, as a message with that day alone words them. */
+const blockOf = (day: IbAssumedDayLine) => linesOf(renderIbOrders({ ...VIEW, assumedDays: [day] }, 'en')).slice(1, 2 + ROWS)
 
-/** Every chunk is within the limit, starts with a line that is not a row, and holds whole blocks: three row lines for each day line. */
+/** Every chunk is within the limit, starts with a line that is not a row, and holds whole blocks: twenty row lines for each day line. */
 function expectWholeBlocks(chunks: string[]): void {
   expect(chunks.length).toBeGreaterThan(1)
   for (const c of chunks) {
     const lines = c.split('\n')
     expect(c.length).toBeLessThanOrEqual(4000)
     expect(isRowLine(lines[0]!)).toBe(false)
-    expect(lines.filter(isRowLine).length).toBe(3 * lines.filter(isDayLine).length)
+    expect(lines.filter(isRowLine).length).toBe(ROWS * lines.filter(isDayLine).length)
   }
 }
 

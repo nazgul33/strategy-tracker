@@ -46,6 +46,14 @@ export const IB_ASSUMED_CATALOG: Record<string, MsgEntry> = {
     en: '{date}: that day\'s sent orders cannot be read. Nothing is assumed; book that day\'s fills on the run page.',
     ko: '{date}: 그날 보낸 주문을 읽을 수 없습니다. 아무것도 가정하지 않습니다. 런 페이지에서 그날의 체결을 기록하세요.',
   },
+  'ib-assumed-older': {
+    en: '{n} older days are also on assumed fills ({from} to {to}); see the run page.',
+    ko: '그 이전 {n}일({from} ~ {to})도 체결 여부를 가정하고 있습니다. 런 페이지를 확인하세요.',
+  },
+  'ib-assumed-older-one': {
+    en: '1 older day is also on assumed fills ({from}); see the run page.',
+    ko: '그 이전 1일({from})도 체결 여부를 가정하고 있습니다. 런 페이지를 확인하세요.',
+  },
   'ib-assumed-days-how': {
     en: 'Today\'s orders build on this. Settle it with the button, on the run page, or by booking the fills.',
     ko: '오늘 주문은 이것을 바탕으로 계산했습니다. 버튼으로, 런 페이지에서, 또는 체결을 기록해서 확정하세요.',
