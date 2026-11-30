@@ -207,4 +207,22 @@ describe('onIbAction: the orders after "Filled as assumed", with two allowed cha
     expect(s.f.notifications.map((n) => n.chatId)).toEqual(['c1', 'c2'])
     expect(s.logRows().at(-1)).toEqual(['resend', WED])
   })
+
+  test('three presses at once from two chats: one booking, one resend row, one "booked" reply and two "nothing is left" replies', async () => {
+    const s = await fillsSetup({ chats: ['c1', 'c2'] })
+    await threeDays(s)
+    await s.ref(WED, 320_000n)
+    expect(await logged(async () => { await Promise.all([s.press(A_NEXT, 'c1'), s.press(A_NEXT, 'c2'), s.press(A_NEXT, 'c1')]) })).toEqual([])
+    // The run lock serialises them: the first books, the others find nothing left.
+    expect(s.f.ib.fills).toHaveLength(4)
+    expect(s.marks()).toEqual([[FRI, 'assumed'], [A_DAY, 'assumed'], [A_NEXT, 'assumed']])
+    expect(s.texts().filter((x) => x === BOOKED_THREE)).toHaveLength(1)
+    expect(s.texts().filter((x) => x === 'Tq  TQQQ — Nothing is left to book as assumed.')).toHaveLength(2)
+    // The orders went out once, to each allowed chat, and were logged once.
+    const orders = s.messages.filter((m) => m.text.startsWith(`Tq  TQQQ — Infinite Buying orders for ${WED}`))
+    expect(orders.map((m) => m.chatId).sort()).toEqual(['c1', 'c2'])
+    expect(s.messages).toHaveLength(5)
+    expect(s.logRows().filter(([kind]) => kind === 'resend')).toEqual([['resend', WED]])
+    expect(s.f.notifications).toHaveLength(2)
+  })
 })
