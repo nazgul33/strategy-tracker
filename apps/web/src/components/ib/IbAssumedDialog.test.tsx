@@ -31,7 +31,7 @@ afterAll(() => {
 
 const MAIN = { side: 'buy', shares: 3, price: '60.0000', fee: '0.13', orderKind: 'main' };
 const AVERAGE = { side: 'buy', shares: 5, price: '60.0000', fee: '0.21', orderKind: 'average' };
-const put = { method: 'PUT' as const, url: '/api/ib/runs/5/assumed/', status: 201, json: { ids: [31, 32] } as unknown };
+const put = { method: 'PUT' as const, url: '/api/ib/runs/5/assumed/', status: 201, json: { ids: [31, 32], resent: false } as unknown };
 
 const LIMIT_SELL: IbAssumedRowDto = {
   side: 'sell', type: 'limit', kind: 'take-profit', price: '730400', shares: 6, remarks: [], outcome: 'filled', fillPrice: '730400', feeCents: 31,
@@ -70,7 +70,7 @@ describe('IbAssumedDialog lines', () => {
 
   beforeEach(() => {
     put.status = 201;
-    put.json = { ids: [31, 32] };
+    put.json = { ids: [31, 32], resent: false };
     closed = 0;
     saved = 0;
     calls = installFetchStub([put]);

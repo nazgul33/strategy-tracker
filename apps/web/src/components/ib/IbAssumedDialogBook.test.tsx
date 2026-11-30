@@ -35,7 +35,7 @@ const SERVER_ERROR = 'The server had a problem (http-500). Try again; if it keep
 const URL_07 = '/api/ib/runs/5/assumed/2026-12-07';
 const MAIN = { side: 'buy', shares: 3, price: '60.0000', fee: '0.13', orderKind: 'main' };
 const AVERAGE = { side: 'buy', shares: 5, price: '60.0000', fee: '0.21', orderKind: 'average' };
-const put = { method: 'PUT' as const, url: '/api/ib/runs/5/assumed/', status: 201, json: { ids: [31, 32] } as unknown };
+const put = { method: 'PUT' as const, url: '/api/ib/runs/5/assumed/', status: 201, json: { ids: [31, 32], resent: false } as unknown };
 
 describe('IbAssumedDialog booking', () => {
   let container: HTMLDivElement;
@@ -76,7 +76,7 @@ describe('IbAssumedDialog booking', () => {
 
   beforeEach(() => {
     put.status = 201;
-    put.json = { ids: [31, 32] };
+    put.json = { ids: [31, 32], resent: false };
     closed = 0;
     saved = 0;
     calls = installFetchStub([put]);
@@ -169,17 +169,20 @@ describe('IbAssumedDialog booking', () => {
     expect(closed).toBe(0);
     expect(line(0)).toEqual(['buy', '3', '60.0000', '0.13', 'main']);
 
+    // This refusal says the page is stale: it re-reads, and the error stays.
     put.json = { error: 'ib-day-not-assumed' };
     await h.submit();
     expect(h.errorText()).toBe('That day is not running on assumed fills any more. Reload the page.');
+    expect(saved).toBe(1);
     put.json = { error: 'ib-negative-shares' };
     await h.submit();
     expect(h.errorText()).toBe('This change would leave the run with fewer than 0 shares. Check the sells that come after it.');
+    expect(saved).toBe(1);
 
     put.status = 201;
-    put.json = { ids: [31, 32] };
+    put.json = { ids: [31, 32], resent: false };
     await h.submit();
-    expect(saved).toBe(1);
+    expect(saved).toBe(2);
     expect(closed).toBe(1);
   });
 
@@ -253,7 +256,7 @@ describe('IbAssumedDialog booking', () => {
     await mount();
     await pressTwice(submitButton());
     put.status = 201;
-    put.json = { ids: [31, 32] };
+    put.json = { ids: [31, 32], resent: false };
     await h.submit();
     expect(calls).toHaveLength(2);
     expect(saved).toBe(1);

@@ -215,14 +215,14 @@ describe('IbApi splits', () => {
 
 describe('IbApi assumed days', () => {
   test('settleAsAssumed resolves to what was booked and what was left', async () => {
-    const result = { days: [{ date: '2026-12-07', fills: 2 }], left: [{ date: '2026-12-08', flag: 'no-close' }], fillIds: [31, 32] };
+    const result = { days: [{ date: '2026-12-07', fills: 2 }], left: [{ date: '2026-12-08', flag: 'no-close' }], fillIds: [31, 32], resent: true };
     const { api } = recorder(200, result);
     await expect(api.settleAsAssumed(5, '2026-12-08')).resolves.toEqual(result as never);
   });
 
   test('settleByHand resolves to the ids of the fills it booked', async () => {
-    const { api } = recorder(201, { ids: [31, 32] });
-    await expect(api.settleByHand(5, '2026-12-08', [SETTLE_FILL, FILL])).resolves.toEqual({ ids: [31, 32] });
+    const { api } = recorder(201, { ids: [31, 32], resent: false });
+    await expect(api.settleByHand(5, '2026-12-08', [SETTLE_FILL, FILL])).resolves.toEqual({ ids: [31, 32], resent: false });
   });
 
   test('a refused settle keeps its code', async () => {

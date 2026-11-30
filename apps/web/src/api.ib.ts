@@ -15,6 +15,7 @@ import type {
   IbRunSummaryDto,
   IbSettingsDto,
   IbSettleFillInput,
+  IbSettleByHandDto,
   IbSettleResultDto,
 } from './api.ib.types';
 
@@ -46,7 +47,7 @@ export interface IbApi {
   /** "Filled as assumed": books what is assumed for every unflagged assumed day up to `through`. */
   settleAsAssumed(id: number, through: string): Promise<IbSettleResultDto>;
   /** "Edit and book": books these fills, possibly none, as the fills of the assumed day `date`. */
-  settleByHand(id: number, date: string, fills: IbSettleFillInput[]): Promise<{ ids: number[] }>;
+  settleByHand(id: number, date: string, fills: IbSettleFillInput[]): Promise<IbSettleByHandDto>;
 }
 
 const SETTING_KEYS = [
@@ -135,7 +136,7 @@ export function createIbApi(http: Http, opts: { getToken: () => string | null } 
     checkLog: (id, logId) => get<IbLogCheckDto>(`${base(id)}/log/${logId}/check`),
     resend: (id, sendNow) => send<{ logId: number; sent: boolean }>('POST', `${base(id)}/resend`, { send: sendNow }),
     settleAsAssumed: (id, through) => send<IbSettleResultDto>('POST', `${base(id)}/assumed`, { through }),
-    settleByHand: (id, date, fills) => send<{ ids: number[] }>('PUT', `${base(id)}/assumed/${date}`, { fills: fills.map(settleFillBody) }),
+    settleByHand: (id, date, fills) => send<IbSettleByHandDto>('PUT', `${base(id)}/assumed/${date}`, { fills: fills.map(settleFillBody) }),
   };
 }
 

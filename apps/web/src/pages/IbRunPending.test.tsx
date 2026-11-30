@@ -33,7 +33,7 @@ let detail: unknown = IB_DETAIL;
 let detailGets = 0;
 
 const post = { method: 'POST' as const, url: '/api/ib/runs/5/assumed', status: 200, json: IB_SETTLE_RESULT as unknown };
-const put = { method: 'PUT' as const, url: '/api/ib/runs/5/assumed/', status: 201, json: { ids: [] } as unknown };
+const put = { method: 'PUT' as const, url: '/api/ib/runs/5/assumed/', status: 201, json: { ids: [], resent: false } as unknown };
 
 // The settle routes first: the stub matches by substring, and the run detail's address is the start of theirs.
 const routes = () => [
@@ -71,7 +71,7 @@ describe('IbRunPage Pending tab', () => {
     detail = IB_DETAIL;
     detailGets = 0;
     Object.assign(post, { status: 200, json: IB_SETTLE_RESULT });
-    Object.assign(put, { status: 201, json: { ids: [] } });
+    Object.assign(put, { status: 201, json: { ids: [], resent: false } });
     calls = installFetchStub(routes());
     container = document.createElement('div');
     document.body.appendChild(container);

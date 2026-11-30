@@ -6,11 +6,12 @@ import { useRef, useState, type FormEvent } from 'react';
 import { ibApi } from '../../api.ib';
 import type { IbAssumedDayDto, IbAssumedRowDto, IbSettleFillInput } from '../../api.ib.types';
 import { autoFeeUsd } from '../../autofee';
-import { errorText, isRefusal } from '../../errortext';
+import { errorText } from '../../errortext';
 import { centsToUsdText, isoDate, priceInputValue } from '../../format';
 import { useT } from '../../i18n';
 import { Button, Modal, TableWrap, Td, Th } from '../ui';
 import { IbAssumedLine, type IbAssumedLineState as Line, type IbAssumedLineText as LineText } from './IbAssumedLine';
+import { needsReread } from './ibAssumedText';
 import { ibFillChecks } from './ibFillChecks';
 import { IbOrderCells, IbOrderHeads } from './IbOrderTable';
 
@@ -20,8 +21,11 @@ export interface IbAssumedDialogProps {
   /** The fee rate of the day's cycle: the fee of a line the owner adds or changes. */
   costPpm: number;
   onClose: () => void;
-  /** The day was booked, or a request failed in a way that may have booked it: the page re-reads. */
-  onSaved: () => void;
+  /**
+   * The day was booked (`resent`: the changed orders were sent), or a request failed in a way that may have booked it or
+   * that says the page is stale: the page re-reads.
+   */
+  onSaved: (outcome: { resent: boolean }) => void;
 }
 
 const EMPTY_LINE: LineText = { side: 'buy', shares: '', price: '', fee: '', orderKind: '' };
@@ -94,12 +98,13 @@ export function IbAssumedDialog({ runId, day, costPpm, onClose, onSaved }: IbAss
     setBusy(true);
     setError(null);
     try {
-      await ibApi.settleByHand(runId, date, fills);
-      onSaved();
+      const { resent } = await ibApi.settleByHand(runId, date, fills);
+      onSaved({ resent });
       onClose();
     } catch (err) {
-      // Anything but a refusal may have booked the day: the page re-reads behind the dialog, which stays open with the error.
-      if (!isRefusal(err)) onSaved();
+      // Anything but a refusal may have booked the day, and two refusals say the page is stale: the page re-reads behind the
+      // dialog, which stays open with the error.
+      if (needsReread(err)) onSaved({ resent: false });
       setError(errorText(err, t, 'ibErr'));
     } finally {
       sending.current = false;

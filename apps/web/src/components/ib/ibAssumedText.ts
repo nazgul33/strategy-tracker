@@ -1,7 +1,14 @@
 // Pure text helpers of the assumed days of an IB run: the Pending tab, its banner and the pending page.
 import type { IbAssumedDayDto, IbAssumedFlag, IbAssumedRowDto, IbSettleResultDto } from '../../api.ib.types';
-import type { Translate } from '../../errortext';
+import { ApiError } from '../../api';
+import { isRefusal, type Translate } from '../../errortext';
 import { isoDate, priceUsd } from '../../format';
+
+/** Refusals that mean what the page shows is out of date: it re-reads, and the worded error stays on screen. */
+const STALE_REFUSALS = new Set(['ib-settle-with-later', 'ib-day-not-assumed']);
+
+/** The page should re-read after this failure: it may have changed the books, or it says the page is stale. */
+export const needsReread = (err: unknown): boolean => !isRefusal(err) || (err instanceof ApiError && STALE_REFUSALS.has(err.code));
 
 /** A counted text and its form for one: `key` with `{n}`, `keyOne` when the count is 1. */
 export const countText = (t: Translate, key: string, n: number): string => t(n === 1 ? `${key}One` : key, { n });

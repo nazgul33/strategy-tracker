@@ -4,11 +4,11 @@ import { useRef, useState } from 'react';
 
 import { ibApi } from '../../api.ib';
 import type { IbAssumedDayDto, IbRunDetailDto, IbSettleResultDto } from '../../api.ib.types';
-import { errorText, isRefusal } from '../../errortext';
+import { errorText } from '../../errortext';
 import { useT } from '../../i18n';
 import { Button, EmptyNote, ErrorNote, Modal, TableWrap, Td, Th } from '../ui';
 import { IbAssumedDialog } from './IbAssumedDialog';
-import { assumedDayHead, assumedFlagText, assumedOutcomeText, assumedThrough, countText, foldAssumedRows, settleResultTexts } from './ibAssumedText';
+import { assumedDayHead, assumedFlagText, assumedOutcomeText, assumedThrough, countText, foldAssumedRows, needsReread, settleResultTexts } from './ibAssumedText';
 import { IbOrderCells, IbOrderHeads } from './IbOrderTable';
 
 export interface IbPendingPanelProps {
@@ -54,6 +54,8 @@ export function IbPendingPanel({ runId, detail, onChanged }: IbPendingPanelProps
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<IbSettleResultDto | null>(null);
   const [editing, setEditing] = useState<IbAssumedDayDto | null>(null);
+  // "Edit and book" sent the changed orders.
+  const [handResent, setHandResent] = useState(false);
   // `busy` is the state of the render a handler was made in; this also stops a second call made before the next render.
   const settling = useRef(false);
 
@@ -73,11 +75,13 @@ export function IbPendingPanel({ runId, detail, onChanged }: IbPendingPanelProps
     setError(null);
     try {
       setResult(await ibApi.settleAsAssumed(runId, day));
+      setHandResent(false);
       setAsking(false);
       onChanged();
     } catch (err) {
-      // Anything but a refusal may have booked the days: the page re-reads, and the question stays open with the error.
-      if (!isRefusal(err)) onChanged();
+      // Anything but a refusal may have booked the days, and two refusals say the page is stale: the page re-reads, and the
+      // question stays open with the error.
+      if (needsReread(err)) onChanged();
       setError(errorText(err, t, 'ibErr'));
     } finally {
       settling.current = false;
@@ -92,11 +96,12 @@ export function IbPendingPanel({ runId, detail, onChanged }: IbPendingPanelProps
           {t('ib.assumed.notCountedYet', { date: notCountedYet })}
         </p>
       )}
-      {result !== null && (
+      {(result !== null || handResent) && (
         <div data-testid="ibAssumedResult" className="space-y-1 rounded border border-border bg-muted/40 p-3 text-sm">
-          {settleResultTexts(t, result).map((text) => (
+          {(result === null ? [] : settleResultTexts(t, result)).map((text) => (
             <p key={text}>{text}</p>
           ))}
+          {(result?.resent === true || handResent) && <p>{t('ib.assumed.resultResent')}</p>}
         </div>
       )}
       {days.length === 0 && <EmptyNote>{t('ib.assumed.empty')}</EmptyNote>}
@@ -144,8 +149,9 @@ export function IbPendingPanel({ runId, detail, onChanged }: IbPendingPanelProps
           day={editing}
           costPpm={detail.cycle.costPpm}
           onClose={() => setEditing(null)}
-          onSaved={() => {
+          onSaved={({ resent }) => {
             setResult(null);
+            setHandResent(resent);
             onChanged();
           }}
         />

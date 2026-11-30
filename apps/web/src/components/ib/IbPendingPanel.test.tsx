@@ -33,7 +33,7 @@ afterAll(() => {
 const EMPTY = 'No day is running on assumed fills.';
 const ASK = 'Book the assumed fills of these days as they stand? Uncertain orders are not booked.';
 const post = { method: 'POST' as const, url: '/api/ib/runs/5/assumed', status: 200, json: IB_SETTLE_RESULT as unknown };
-const put = { method: 'PUT' as const, url: '/api/ib/runs/5/assumed/', status: 201, json: { ids: [] } as unknown };
+const put = { method: 'PUT' as const, url: '/api/ib/runs/5/assumed/', status: 201, json: { ids: [], resent: false } as unknown };
 
 describe('IbPendingPanel', () => {
   let container: HTMLDivElement;
@@ -198,7 +198,7 @@ describe('IbPendingPanel', () => {
     await mountDays([IB_DAY_FILLED, IB_DAY_NO_CLOSE]);
     await h.clickId('ibFilledAsAssumed');
     await h.click('Confirm');
-    expect(alertText()).toBe('Booking these days as assumed would change what the flagged days count for. Book the flagged days first, with "Edit and book".');
+    expect(alertText()).toBe('Some days could not be assumed, and booking the others first would change the figures. Book those days first, with "Edit and book".');
     expect(dialogText()).toContain(ASK);
     expect(byId('ibAssumedResult')).toBeNull();
     expect(changed).toBe(0);
