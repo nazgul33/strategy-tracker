@@ -149,7 +149,7 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
         <IbSummary detail={data} />
       </Card>
       <Card>
-        <IbOrdersPanel detail={data} />
+        <IbOrdersPanel detail={data} onChanged={panelProps.onChanged} />
       </Card>
 
       <div className="flex flex-wrap gap-1">

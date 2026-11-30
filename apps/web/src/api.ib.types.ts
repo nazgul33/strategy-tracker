@@ -44,6 +44,8 @@ export interface IbRunDto {
   costPpm: number;
   createdAt: string;
   holdReason: 'split-suspected' | null;
+  /** The first day whose unbooked fills are assumed; null: nothing is assumed. */
+  assumeFrom: string | null;
   settings: IbSettingsDto;
 }
 
@@ -172,6 +174,7 @@ export interface IbRunDetailDto {
   plan: IbPlanDto;
   splitHold: IbSplitHoldDto | null;
   pendingCount: number;
+  /** The orders of the order day against the ones sent that day: none sent, the same, or others. */
   sent: 'none' | 'same' | 'differs';
   warnDays: { date: string; assumedFills: number | null }[];
 }

@@ -38,6 +38,7 @@ export const IB_RUN: IbRunDto = {
   costPpm: 700,
   createdAt: '2026-12-07 14:00:00',
   holdReason: null,
+  assumeFrom: '2026-12-07',
   settings: IB_SETTINGS,
 };
 
@@ -152,7 +153,7 @@ export const IB_DETAIL: IbRunDetailDto = {
   plan: IB_PLAN,
   splitHold: null,
   pendingCount: 0,
-  sent: 'none',
+  sent: 'same',
   warnDays: [],
 };
 

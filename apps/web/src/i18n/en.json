@@ -367,6 +367,8 @@
   "ib.noOrders": "No orders for this day.",
   "ib.ordersDiffer": "These differ from the orders last sent for this day. Tomorrow's assumption uses the sent ones; resend to replace them.",
   "ib.ordersFor": "Orders for {date}",
+  "ib.ordersNotSent": "These orders were not sent. Nothing will be assumed for this day until they are sent.",
+  "ib.ordersSentBefore": "Orders were sent for this day before this changed. Cancel them at your broker; if they stand, tomorrow's assumption counts them.",
   "ib.pendingRunLine": "{n} days to settle",
   "ib.pendingRunLineOne": "1 day to settle",
   "ib.poolHint": "The money for one cycle, divided into the number of buys below.",

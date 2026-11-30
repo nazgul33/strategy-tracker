@@ -36,7 +36,7 @@ describe('IbOrdersPanel notes around an assumed day', () => {
   let root: ReturnType<typeof createRoot>;
 
   const render = async (over: Partial<IbRunDetailDto>) => {
-    await act(async () => root.render(d(LangProvider, null, d(IbOrdersPanel, { detail: { ...IB_DETAIL, ...over } }))));
+    await act(async () => root.render(d(LangProvider, null, d(IbOrdersPanel, { detail: { ...IB_DETAIL, ...over }, onChanged: () => {} }))));
     await h.flush();
   };
   const differ = () => container.querySelector('[data-testid="ibOrdersDiffer"]');
@@ -80,7 +80,7 @@ describe('IbOrdersPanel notes around an assumed day', () => {
     expect(notCounted()!.textContent).toBe(NOT_COUNTED);
   });
 
-  it('on a blocked plan says nothing of the sent orders, but still says that a close is not counted', async () => {
+  it('on a blocked plan says no "differ" note (its own note is in IbOrdersPanelSent.test.tsx), but still says that a close is not counted', async () => {
     await render({ sent: 'differs', plan: ibPlan({ blocked: 'no-funds', kind: 'cycle-ended', orders: [], explain: [], notCountedYet: '2026-12-07' }) });
     expect(differ()).toBeNull();
     expect(notCounted()!.textContent).toBe(NOT_COUNTED);

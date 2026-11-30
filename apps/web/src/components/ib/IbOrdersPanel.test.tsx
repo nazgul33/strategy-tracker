@@ -46,7 +46,7 @@ describe('IbOrdersPanel', () => {
   let calls: FetchCalls;
 
   const render = async (detail: IbRunDetailDto) => {
-    await act(async () => root.render(d(IbOrdersPanel, { detail })));
+    await act(async () => root.render(d(IbOrdersPanel, { detail, onChanged: () => {} })));
     await flush();
   };
   const byId = (id: string) => container.querySelector(`[data-testid="${id}"]`);
