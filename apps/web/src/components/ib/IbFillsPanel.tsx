@@ -10,6 +10,7 @@ import { Badge, Button, EmptyNote, Spinner, TableWrap, Td, Th } from '../ui';
 import { VrPanelState } from '../vr/VrPanelState';
 import { IbFillDialog } from './IbFillDialog';
 import { fillKindText } from './ibEntryText';
+import type { IbWarnDay } from './ibFillWarning';
 
 export interface IbFillsPanelProps {
   runId: number;
@@ -17,12 +18,14 @@ export interface IbFillsPanelProps {
   costPpm: number;
   /** The default trade date of a new fill (from the server). */
   fillDate: string;
+  /** The unsettled days a typed fill would settle, handed to the fill dialog. */
+  warnDays?: IbWarnDay[];
   onChanged: () => void;
 }
 
 const NUM = 'text-right tabular-nums';
 
-export function IbFillsPanel({ runId, costPpm, fillDate, onChanged }: IbFillsPanelProps) {
+export function IbFillsPanel({ runId, costPpm, fillDate, warnDays, onChanged }: IbFillsPanelProps) {
   const t = useT();
   const { data, error, loading, reload } = useAsync(async () => {
     // The cycles only mark fills of earlier ones and give an edit its own cycle's fee rate; the list stands without them.
@@ -75,6 +78,14 @@ export function IbFillsPanel({ runId, costPpm, fillDate, onChanged }: IbFillsPan
                   </Td>
                   <Td>
                     <Badge tone={f.side === 'buy' ? 'info' : 'primary'}>{t(f.side === 'buy' ? 'orderSideBuy' : 'orderSideSell')}</Badge>
+                    {f.source !== 'manual' && (
+                      <>
+                        {' '}
+                        <span data-testid={`ibFillSource-${f.id}`}>
+                          <Badge tone={f.source === 'assumed' ? 'warning' : 'success'}>{t(`ib.fillSource.${f.source}`)}</Badge>
+                        </span>
+                      </>
+                    )}
                   </Td>
                   <Td className={NUM}>{f.shares}</Td>
                   <Td className={NUM}>{priceUsd(f.price)}</Td>
@@ -111,6 +122,7 @@ export function IbFillsPanel({ runId, costPpm, fillDate, onChanged }: IbFillsPan
           costPpm={feeRate(dialog.fill)}
           fillDate={fillDate}
           fill={dialog.fill}
+          warnDays={warnDays}
           startOnDelete={dialog.deleting}
           onClose={() => setDialog(null)}
           onSaved={() => {

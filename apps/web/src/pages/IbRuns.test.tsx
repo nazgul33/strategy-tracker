@@ -116,6 +116,30 @@ describe('IbRunsPage', () => {
     expect(cells(first!)[1]).toBe('Active');
   });
 
+  it('shows a badge with the days to settle on a run with open assumed days, linked to its Pending tab, and on no other', async () => {
+    list.body = [{ ...IB_SUMMARY, pendingCount: 3 }, { ...IB_SUMMARY_REVERSE, pendingCount: 1 }, { ...IB_SUMMARY_REVERSE, id: 8, pendingCount: 0 }];
+    await render();
+    const [many, one, none] = [...container.querySelectorAll('tbody tr')];
+    expect(cells(many!)[1]).toBe('Active3 days to settle');
+    expect(cells(one!)[1]).toBe('Active1 day to settle');
+    expect(cells(none!)[1]).toBe('Active');
+    expect(many!.querySelector('a[href="#/ib/5?tab=pending"]')!.textContent).toBe('3 days to settle');
+    expect(one!.querySelector('a[href="#/ib/6?tab=pending"]')!.textContent).toBe('1 day to settle');
+    expect(none!.querySelector('a[href*="tab=pending"]')).toBeNull();
+  });
+
+  it('shows the badge next to the split check badge, and not on a closed run', async () => {
+    list.body = [
+      { ...IB_SUMMARY, status: 'paused', holdReason: 'split-suspected', pendingCount: 2 },
+      { ...IB_SUMMARY_REVERSE, status: 'closed', pendingCount: 2 },
+    ];
+    await render();
+    const [held, closed] = [...container.querySelectorAll('tbody tr')];
+    expect(cells(held!)[1]).toBe('PausedSplit check2 days to settle');
+    expect(closed!.querySelector('a[href*="tab=pending"]')).toBeNull();
+    expect(cells(closed!)[1]).toBe('Closed');
+  });
+
   it('shows the empty note', async () => {
     list.body = [];
     await render();

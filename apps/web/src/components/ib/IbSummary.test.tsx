@@ -104,4 +104,18 @@ describe('IbSummary', () => {
       "The shares, cash and T above are the position the orders are based on. Fills dated on the order day count from the next morning.",
     );
   });
+
+  it('says that the figures include assumed fills while a day is open, under the figures it qualifies', async () => {
+    await render({ ...IB_DETAIL, pendingCount: 2 });
+    const included = container.querySelector('[data-testid="ibAssumedIncluded"]')!;
+    expect(included.textContent).toBe('These figures include assumed fills.');
+    expect(container.querySelector('[data-testid="ibCycleLine"]')!.compareDocumentPosition(included) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(container.querySelector('[data-testid="ibSummary"]')!.contains(included)).toBe(true);
+    expect(stat('Cash')).toBe('$5,131.20');
+  });
+
+  it('says nothing of assumed fills when no day is open', async () => {
+    await render({ ...IB_DETAIL, pendingCount: 0 });
+    expect(container.querySelector('[data-testid="ibAssumedIncluded"]')).toBeNull();
+  });
 });

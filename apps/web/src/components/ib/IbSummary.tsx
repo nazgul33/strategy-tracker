@@ -43,6 +43,11 @@ export function IbSummary({ detail }: { detail: IbRunDetailDto }) {
           sub={plan.ref === null ? undefined : refSourceText(t, plan.ref.source)}
         />
       </div>
+      {detail.pendingCount > 0 && (
+        <p data-testid="ibAssumedIncluded" role="status" className="text-sm text-warning">
+          {t('ib.assumedIncluded')}
+        </p>
+      )}
       {books.shares !== plan.shares && (
         <p data-testid="ibFillsTodayNote" role="status" className="text-sm text-muted-foreground">
           {t('ib.fillsTodayNote')}

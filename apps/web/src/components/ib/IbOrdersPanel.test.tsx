@@ -175,7 +175,7 @@ describe('IbOrdersPanel', () => {
 
   it('words the waiting state', async () => {
     await render(withPlan(ibPlan({ blocked: 'unsettled', kind: 'cycle-ended', orders: [], explain: [] })));
-    expect(byId('ibBlocked')!.textContent).toBe('The cycle looks finished, but a split is still assumed. Answer it to start the next cycle.');
+    expect(byId('ibBlocked')!.textContent).toBe('The cycle looks finished, but assumed days or an assumed split before its end are not settled yet. Settle them to start the next cycle.');
     expect(container.querySelector('table')).toBeNull();
     expect(findButton('Resend to Telegram')).toBeUndefined();
   });

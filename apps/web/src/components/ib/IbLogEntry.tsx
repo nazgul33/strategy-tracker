@@ -11,6 +11,7 @@ import { Button, EmptyNote, ErrorNote } from '../ui';
 import { IbExplain } from './IbExplain';
 import { IbLogCheckResult } from './IbLogCheckResult';
 import { IbOrderTable } from './IbOrderTable';
+import { assumedDaySentence } from './explainText';
 import { assumedSplitTexts, laterSplitTexts } from './ibEntryText';
 import { blockedText, modeText, ppmPercent, refSourceText, warningText } from './ibText';
 
@@ -34,6 +35,7 @@ function State({ entry }: { entry: IbLogDto }) {
     [t('ib.colLastClose'), priceUsd(s.lastClose)],
   );
   const assumedSplits = assumedSplitTexts(t, s.assumedSplits);
+  const assumedDays = s.assumedDays ?? [];
   return (
     <section className="space-y-2">
       <h4 className="text-sm font-semibold">{t('ib.logState')}</h4>
@@ -49,6 +51,13 @@ function State({ entry }: { entry: IbLogDto }) {
         <div data-testid="ibLogAssumedSplits" className="space-y-1 text-sm tabular-nums text-warning">
           {assumedSplits.map((text) => (
             <p key={text}>{text}</p>
+          ))}
+        </div>
+      )}
+      {assumedDays.length > 0 && (
+        <div data-testid="ibLogAssumedDays" className="space-y-1 text-sm text-warning">
+          {assumedDays.map((day) => (
+            <p key={day.date}>{assumedDaySentence(t, day)}</p>
           ))}
         </div>
       )}

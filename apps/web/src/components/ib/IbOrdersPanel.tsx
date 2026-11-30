@@ -42,6 +42,11 @@ export function IbOrdersPanel({ detail }: { detail: IbRunDetailDto }) {
           {t('ib.provisional')}
         </p>
       )}
+      {plan.notCountedYet && (
+        <p data-testid="ibNotCountedYet" role="status" className="text-sm text-muted-foreground">
+          {t('ib.assumed.notCountedYet', { date: isoDate(plan.notCountedYet) })}
+        </p>
+      )}
       {plan.blocked !== null ? (
         <p data-testid="ibBlocked" className="text-sm">
           {blockedText(t, plan.blocked)}
@@ -54,6 +59,11 @@ export function IbOrdersPanel({ detail }: { detail: IbRunDetailDto }) {
             </EmptyNote>
           ) : (
             <IbOrderTable orders={plan.orders} />
+          )}
+          {detail.sentDiffers && (
+            <p data-testid="ibOrdersDiffer" role="status" className="text-sm text-warning">
+              {t('ib.ordersDiffer')}
+            </p>
           )}
           {plan.warnings.length > 0 && (
             <ul data-testid="ibWarnings" className="list-disc space-y-1 pl-5 text-sm text-warning">

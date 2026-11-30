@@ -97,7 +97,7 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
   const { run } = data;
   const actions = runActions(run.status).filter((action) => !(action === 'resume' && run.holdReason !== null));
   const panelProps = { runId: id, costPpm: data.cycle.costPpm, today: data.today, onChanged: () => void reload() };
-  const fillsProps = { ...panelProps, fillDate: data.fillDate };
+  const fillsProps = { ...panelProps, fillDate: data.fillDate, warnDays: data.warnDays };
 
   return root(
     <>

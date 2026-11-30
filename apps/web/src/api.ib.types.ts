@@ -16,7 +16,8 @@ export type IbWarning = 'forced-minimum' | 'no-cash' | 'ref-fallback' | 'missing
 export type IbRefSource = 'premarket' | 'last-close' | 'provisional-close';
 export type IbExplainCode =
   | 'mode' | 'reverse-entered' | 'reverse-exit-test' | 'returned' | 't' | 'half' | 'cash' | 'buy-amount' | 'star' | 'star-reverse' | 'ref'
-  | 'row-main' | 'row-average' | 'ladder' | 'big-number' | 'quarter' | 'take-profit' | 'reverse-sell' | 'warning';
+  | 'row-main' | 'row-average' | 'ladder' | 'big-number' | 'quarter' | 'take-profit' | 'reverse-sell' | 'warning'
+  | 'assumed-day' | 'assumed-fill' | 'assumed-uncertain';
 export type IbLogKind = 'morning' | 'resend' | 'provisional' | 'skipped' | 'paused';
 export type IbBlocked = 'paused' | 'no-close' | 'no-funds' | 'unsettled';
 export type IbSide = 'buy' | 'sell';
@@ -221,7 +222,10 @@ export interface IbFillDto {
   price: string;
   fee: number;
   filledOn: string;
-  source: 'manual' | 'capture';
+  /** `assumed` for a fill booked from the assumption ("Filled as assumed"). */
+  source: 'manual' | 'capture' | 'assumed';
+  /** The price of the order the fill is for, when it is known. */
+  orderPrice: string | null;
   orderKind: string | null;
   createdAt: string;
   cycleSeq: number;
