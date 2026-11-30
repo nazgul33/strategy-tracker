@@ -125,6 +125,21 @@ describe('ingestIbCapture', () => {
     expect(await s.take(img(2), [fill({ ticker: 'SOXL' })])).toEqual(counts(0, 0))
   })
 
+  test('a failure of the days read writes nothing, and the same screenshot is then taken in', async () => {
+    const s = await setup()
+    await s.sent(A_DAY, DAY_ORDERS)
+    await s.close(A_DAY, 310_200n, 318_000n)
+    const real = s.repos.ibDayLogRepo.latestForDate
+    s.repos.ibDayLogRepo.latestForDate = async () => { throw new Error('read failed') }
+    await expect(s.take(img(1), [fill({ orderPrice: '31.40' })])).rejects.toThrow('read failed')
+    expect(await s.rows()).toHaveLength(0)
+    expect(s.f.captureImages).toHaveLength(0)
+    s.repos.ibDayLogRepo.latestForDate = real
+    expect(await s.take(img(1), [fill({ orderPrice: '31.40' })])).toEqual(counts(1, 0, 0, { 'as-expected': 1 }))
+    expect(await s.rows('pending')).toHaveLength(1)
+    expect(s.f.captureImages).toHaveLength(1)
+  })
+
   test('fills of another ticker are left out', async () => {
     const s = await setup()
     expect(await s.take(img(1), [fill({ ticker: 'SOXL' }), fill({ price: '31.03' })])).toMatchObject({ waiting: 1, dropped: 0 })

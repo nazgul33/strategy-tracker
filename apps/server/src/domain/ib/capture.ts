@@ -61,11 +61,12 @@ export async function ingestIbCapture(
 
     const labels = NO_LABELS()
     if (rows.length > 0) {
-      const ids = await repos.ibPendingRepo.insertMany(rows)
-      await storeCaptureImage(repos, claim.id, image)
+      // Labelled before anything is written, so a failed read leaves no row. The rows are inserted in this order, so their ids ascend as the positions do.
       const days = await loadDaysExpected(run, rows.map((r) => r.filledOn), repos)
-      const labelled = labelRows(rows.map((r, n) => ({ id: ids[n]!, side: r.side, shares: r.shares, orderPrice: r.orderPrice, filledOn: r.filledOn })), days)
+      const labelled = labelRows(rows.map((r, n) => ({ id: n, side: r.side, shares: r.shares, orderPrice: r.orderPrice, filledOn: r.filledOn })), days)
       for (const { label } of labelled.values()) labels[label] += 1
+      await repos.ibPendingRepo.insertMany(rows)
+      await storeCaptureImage(repos, claim.id, image)
     }
     return { waiting: rows.length, dropped, possibleDuplicates: rows.filter((r) => r.dupPrice !== null).length, labels }
   })
