@@ -9,6 +9,7 @@ export const IB_CAPTURE_CATALOG: Record<string, MsgEntry> = {
   'ib-capture-labels': { en: 'Of those: {list}.', ko: '이 중 {list}.' },
   'ib-capture-label-as-expected': { en: '{n} as expected', ko: '주문대로 {n}건' },
   'ib-capture-label-differs': { en: '{n} that differ from the order', ko: '주문과 다른 것 {n}건' },
+  'ib-capture-label-already-booked': { en: '{n} for an order already booked', ko: '이미 기록된 주문의 것 {n}건' },
   'ib-capture-label-not-expected': { en: '{n} not expected', ko: '주문에 없던 것 {n}건' },
   'ib-capture-label-no-orders': { en: '{n} on a day with no orders', ko: '주문이 없던 날의 것 {n}건' },
   'ib-capture-label-not-checked': { en: '{n} not checked yet', ko: '아직 대조하지 않은 것 {n}건' },

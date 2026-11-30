@@ -18,7 +18,7 @@ export interface IbPendingView extends Omit<IbPendingRow, 'runId' | 'status'> {
   dateAfterToday: boolean
   hasImage: boolean
   label: IbPendingLabel
-  /** The order the row matches (as-expected, differs): what was sent, and what the close implied for it. */
+  /** The order the row matches (as-expected, differs) or that a booked fill answers (already-booked): what was sent, and what the close implied for it. */
   order: { side: 'buy' | 'sell'; type: 'loc' | 'moc' | 'limit'; kind: string; price: bigint | null; shares: number; outcome: IbAssumedOutcome; fillPrice: bigint | null } | null
 }
 
@@ -42,9 +42,11 @@ export async function dropImageIfDone(captureId: number, deps: IbPendingDeps): P
   }
 }
 
-/** The labels of all waiting rows of the run together, by row id, as the list and the intake count them. */
+/** The labels of all waiting rows of the run together, by row id, as the list and the intake count them: against the day's orders and the fills booked for those days. */
 async function labelWaiting(run: IbRunRow, rows: IbPendingRow[], deps: IbPendingDeps): Promise<Map<number, IbLabelled>> {
-  return labelRows(rows, await loadDaysExpected(run, rows.map((r) => r.filledOn), deps.repos))
+  const dates = new Set(rows.map((r) => r.filledOn))
+  const [days, fills] = await Promise.all([loadDaysExpected(run, [...dates], deps.repos), deps.repos.ibFillRepo.listForRun(run.id)])
+  return labelRows(rows, days, fills.filter((f) => dates.has(f.filledOn)))
 }
 
 /** The waiting rows by day then id, labelled together so the labels are the ones the intake counted. */

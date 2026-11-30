@@ -258,7 +258,7 @@ describe('POST /api/captures', () => {
       expect(await res.json()).toEqual({ events: [{ type: 'vr-outcome', runId: vrId, ticker: 'TQQQ', outcome: { waiting: 2, dropped: 0, possibleDuplicates: 0 } }] })
     })
 
-    const IB_OUTCOME = { waiting: 2, dropped: 0, possibleDuplicates: 0, labels: { 'as-expected': 0, differs: 0, 'not-expected': 0, 'no-orders': 2, 'not-checked': 0 } }
+    const IB_OUTCOME = { waiting: 2, dropped: 0, possibleDuplicates: 0, labels: { 'as-expected': 0, differs: 0, 'already-booked': 0, 'not-expected': 0, 'no-orders': 2, 'not-checked': 0 } }
 
     test('a scoped ib upload answers with an ib-outcome for the IB run only', async () => {
       const { app, f, ibId } = await shared()

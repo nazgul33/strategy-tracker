@@ -139,8 +139,9 @@ describe('confirmAllIbPending', () => {
     const second = await t.pending({ shares: 12, price: 310_200n, orderPrice: 314_000n, dupPrice: 310_200n }, false)
     expect(await confirmAllIbPending(t.run, t.deps)).toEqual({ ...ZEROS, confirmed: 1, skippedDuplicates: 1 })
     expect(await statusOf(t, first)).toBe('confirmed')
-    // Labels do not read the booked fills, so the order is expected again for the second row.
-    expect(await labels(t)).toEqual([[second, 'as-expected']])
+    // The order now has a booked fill: the second row is for an order already booked, and it is marked as well.
+    expect(await labels(t)).toEqual([[second, 'already-booked']])
+    // A marked row is counted as marked, whatever its label: it is never booked without the owner's own confirm.
     expect(await confirmAllIbPending(t.run, t.deps)).toEqual({ ...ZEROS, skippedDuplicates: 1 })
     expect(await statusOf(t, second)).toBe('pending')
     expect(await booked(t)).toHaveLength(2)

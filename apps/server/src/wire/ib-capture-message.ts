@@ -2,7 +2,7 @@ import { t, type Lang } from '@st/telegram/i18n'
 import type { IbCaptureOutcome } from '../domain/ib/capture'
 import type { IbPendingLabel } from '../domain/ib/pending-labels'
 
-const LABEL_ORDER: readonly IbPendingLabel[] = ['as-expected', 'differs', 'not-expected', 'no-orders', 'not-checked']
+const LABEL_ORDER: readonly IbPendingLabel[] = ['as-expected', 'differs', 'already-booked', 'not-expected', 'no-orders', 'not-checked']
 
 export function ibCaptureMessage(v: { runId: number; ticker: string; outcome: IbCaptureOutcome }, lang: Lang): string {
   const base = { id: v.runId, ticker: v.ticker }

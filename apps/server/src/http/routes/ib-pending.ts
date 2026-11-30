@@ -20,6 +20,8 @@ export function ibPendingRouter(deps: HttpDeps): Hono {
     return c.json({ fillId, resent: await resendAfter(run, rd.now) }, 201)
   }, 'pid'))
   // The rows are booked one by one; the orders are sent again once, after the last one, and only when a row was booked.
+  // An error that is not a refusal answers 500 and sends nothing, although rows booked before it may have changed the orders: the web says that some
+  // rows may have been booked, and the run page's "orders differ" note (`sent`) offers the resend.
   r.post('/runs/:id/pending/confirm-all', route(async (c, run) => {
     const rd = readDeps()
     const res = await confirmAllIbPending(run, rd)

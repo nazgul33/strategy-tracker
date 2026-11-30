@@ -13,7 +13,7 @@ const DAYS = new Map([[A_DAY, checkedDay()]])
 
 type Row = Parameters<typeof labelRows>[0][number]
 const row = (id: number, side: 'buy' | 'sell', shares: number, orderPrice: bigint | null, filledOn = A_DAY): Row => ({ id, side, shares, orderPrice, filledOn })
-const one = (r: Row, days = DAYS) => labelRows([r], days).get(r.id)!
+const one = (r: Row, days = DAYS) => labelRows([r], days, []).get(r.id)!
 
 describe('labels of waiting IB rows', () => {
   it('as expected: the order price, the side and the shares of an order assumed filled', () => {
@@ -61,31 +61,31 @@ describe('labels of waiting IB rows', () => {
   })
 
   it('each order matches at most one row: two rows for one order', () => {
-    const labels = labelRows([row(1, 'buy', 12, 314_000n), row(2, 'buy', 12, 314_000n)], DAYS)
+    const labels = labelRows([row(1, 'buy', 12, 314_000n), row(2, 'buy', 12, 314_000n)], DAYS, [])
     expect(labels.get(1)?.label).toBe('as-expected')
     expect(labels.get(2)).toEqual({ label: 'not-expected', row: null })
-    const bare = labelRows([row(3, 'buy', 12, null), row(4, 'buy', 12, null)], DAYS)
+    const bare = labelRows([row(3, 'buy', 12, null), row(4, 'buy', 12, null)], DAYS, [])
     expect([bare.get(3)?.label, bare.get(4)?.label]).toEqual(['as-expected', 'not-expected'])
   })
 
   it('an exact match wins over an earlier row that only differs', () => {
-    const labels = labelRows([row(1, 'buy', 10, 314_000n), row(2, 'buy', 12, 314_000n)], DAYS)
+    const labels = labelRows([row(1, 'buy', 10, 314_000n), row(2, 'buy', 12, 314_000n)], DAYS, [])
     expect(labels.get(2)).toMatchObject({ label: 'as-expected', row: { order: { kind: 'main' } } })
     expect(labels.get(1)).toEqual({ label: 'not-expected', row: null })
   })
 
   it('rows with an order price take their orders before rows with none, whatever the ids', () => {
-    const labels = labelRows([row(1, 'buy', 12, 314_000n), row(2, 'buy', 12, null)], DAYS)
+    const labels = labelRows([row(1, 'buy', 12, 314_000n), row(2, 'buy', 12, null)], DAYS, [])
     expect(labels.get(1)?.label).toBe('as-expected')
     expect(labels.get(2)?.label).toBe('not-expected')
     // With the order price row listed second, the exact pass still comes first.
-    const swapped = labelRows([row(1, 'buy', 12, null), row(2, 'buy', 12, 314_000n)], DAYS)
+    const swapped = labelRows([row(1, 'buy', 12, null), row(2, 'buy', 12, 314_000n)], DAYS, [])
     expect(swapped.get(2)?.label).toBe('as-expected')
     expect(swapped.get(1)?.label).toBe('not-expected')
   })
 
   it('takes the rows in ascending id whatever the order given', () => {
-    const labels = labelRows([row(2, 'buy', 12, 314_000n), row(1, 'buy', 12, 314_000n)], DAYS)
+    const labels = labelRows([row(2, 'buy', 12, 314_000n), row(1, 'buy', 12, 314_000n)], DAYS, [])
     expect(labels.get(1)?.label).toBe('as-expected')
     expect(labels.get(2)?.label).toBe('not-expected')
   })
@@ -93,7 +93,7 @@ describe('labels of waiting IB rows', () => {
   it('rows of several days are labelled each against its own day', () => {
     const other = '2026-12-08'
     const days = new Map([[A_DAY, checkedDay()], [other, { ...checkedDay([]), date: other, rows: [] }]])
-    const labels = labelRows([row(1, 'buy', 12, 314_000n), row(2, 'buy', 12, 314_000n, other)], days)
+    const labels = labelRows([row(1, 'buy', 12, 314_000n), row(2, 'buy', 12, 314_000n, other)], days, [])
     expect(labels.get(1)?.label).toBe('as-expected')
     expect(labels.get(2)?.label).toBe('not-expected')
   })

@@ -21,7 +21,9 @@ export interface IbCaptureDeps { repos: IbCaptureRepos; today: ISODate }
 
 const feeOf = (fee: string | null | undefined): number | null => (fee == null ? null : centsFromUsd(parseUsd(fee)))
 
-const NO_LABELS = (): Record<IbPendingLabel, number> => ({ 'as-expected': 0, differs: 0, 'not-expected': 0, 'no-orders': 0, 'not-checked': 0 })
+const NO_LABELS = (): Record<IbPendingLabel, number> => ({
+  'as-expected': 0, differs: 0, 'already-booked': 0, 'not-expected': 0, 'no-orders': 0, 'not-checked': 0,
+})
 
 /** Takes the fills of one screenshot that are for this run's ticker in as waiting rows. Books nothing. */
 export async function ingestIbCapture(
@@ -69,7 +71,7 @@ export async function ingestIbCapture(
       const labelled = labelRows([
         ...waiting.filter((r) => dates.has(r.filledOn)),
         ...rows.map((r, n) => ({ id: firstNew + n, side: r.side, shares: r.shares, orderPrice: r.orderPrice, filledOn: r.filledOn })),
-      ], days)
+      ], days, booked.filter((f) => dates.has(f.filledOn)))
       for (let n = 0; n < rows.length; n++) labels[labelled.get(firstNew + n)!.label] += 1
       await repos.ibPendingRepo.insertMany(rows)
       await storeCaptureImage(repos, claim.id, image)

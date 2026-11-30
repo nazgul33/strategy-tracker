@@ -48,5 +48,5 @@ export function routing(opts: FakeOpts & { fetchImpl: typeof fetch }) {
 export const fill = (ticker: string, extra: Partial<RawFill> = {}): RawFill => ({ side: 'buy', ticker, shares: 3, price: '45.15', date: '2026-11-10', ...extra })
 export const TQ = (extra: Partial<RawFill> = {}) => fill('TQQQ', extra)
 // Fakes carry no sent orders, so a fill is read against a day with no orders.
-export const NO_ORDERS = (n: number) => ({ 'as-expected': 0, differs: 0, 'not-expected': 0, 'no-orders': n, 'not-checked': 0 })
+export const NO_ORDERS = (n: number) => ({ 'as-expected': 0, differs: 0, 'already-booked': 0, 'not-expected': 0, 'no-orders': n, 'not-checked': 0 })
 export const WAIT1 = { waiting: 1, dropped: 0, possibleDuplicates: 0, labels: NO_ORDERS(1) }

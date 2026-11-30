@@ -7,7 +7,7 @@ import { fakeRepos } from './booking-fakes'
 const TODAY = A_NEXT
 const img = (n: number) => ({ base64: Buffer.from(`ib-screenshot-${n}`).toString('base64'), mime: 'image/png' })
 const fill = (over: Partial<RawFill> = {}): RawFill => ({ side: 'buy', ticker: A_TICKER, shares: 12, price: '31.02', date: A_DAY, ...over })
-const ZERO = { 'as-expected': 0, differs: 0, 'not-expected': 0, 'no-orders': 0, 'not-checked': 0 }
+const ZERO = { 'as-expected': 0, differs: 0, 'already-booked': 0, 'not-expected': 0, 'no-orders': 0, 'not-checked': 0 }
 const counts = (waiting: number, dropped: number, possibleDuplicates = 0, labels: Partial<typeof ZERO> = {}) =>
   ({ waiting, dropped, possibleDuplicates, labels: { ...ZERO, ...labels } })
 
@@ -69,6 +69,15 @@ describe('ingestIbCapture', () => {
     await s.bookAssumed('buy', 12, 310_200n, A_DAY, 314_000n)
     const out = await s.take(img(1), [fill({ price: '31.03', orderPrice: '31.40' })])
     expect(out).toMatchObject({ waiting: 1, dropped: 0, possibleDuplicates: 1 })
+    expect((await s.rows('pending'))[0]).toMatchObject({ price: 310_300n, dupPrice: 310_200n })
+  })
+
+  test('a kept, marked fill for an order that has a booked fill is counted as already booked', async () => {
+    const s = await setup()
+    await s.sent(A_DAY, DAY_ORDERS)
+    await s.close(A_DAY, 310_200n, 318_000n)
+    await s.bookAssumed('buy', 12, 310_200n, A_DAY, 314_000n)
+    expect(await s.take(img(1), [fill({ price: '31.03', orderPrice: '31.40' })])).toEqual(counts(1, 0, 1, { 'already-booked': 1 }))
     expect((await s.rows('pending'))[0]).toMatchObject({ price: 310_300n, dupPrice: 310_200n })
   })
 
