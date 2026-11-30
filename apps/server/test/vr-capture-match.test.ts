@@ -40,6 +40,14 @@ describe('the spec table, one entry against one fill', () => {
   })
 })
 
+describe('the default rules', () => {
+  test('without rules, same shares and price under different order prices is still marked', () => {
+    const rows = [{ fill: inc(3, '44.39', '43.66'), dupPrice: parseUsd('44.39') }]
+    expect(matchVrFills([ex('booked', 3, '44.39', '44.39')], [rows[0]!.fill], TODAY)).toEqual({ dropped: 0, rows })
+    expect(matchVrFills([ex('booked', 3, '44.39', '44.39')], [rows[0]!.fill], TODAY, { markOtherOrderSameFill: true })).toEqual({ dropped: 0, rows })
+  })
+})
+
 describe('the reviewer sequences', () => {
   const waiting = [ex('waiting', 3, '44.39', '44.39'), ex('waiting', 3, '43.66', '43.66'), ex('waiting', 3, '42.95', '42.95')]
 
