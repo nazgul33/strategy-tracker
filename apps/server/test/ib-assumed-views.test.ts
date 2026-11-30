@@ -47,7 +47,8 @@ describe('assumedDayViews', () => {
     await s.fill('buy', 100, 315_000n, '2026-12-01')
     await s.sent(A_DAY, DAY_ORDERS)
     await s.close(A_DAY, 310_200n, 318_000n)
-    const [day] = assumedDayViews(assumedOf(await s.partsAt(A_NEXT)), A_NEXT)
+    const a = assumedOf(await s.partsAt(A_NEXT))
+    const [day] = assumedDayViews(a, A_NEXT)
     expect(day).toEqual({
       date: A_DAY, close: 310_200n, high: 318_000n, flag: null, open: true,
       rows: [
@@ -56,7 +57,9 @@ describe('assumedDayViews', () => {
       ],
     })
     // The view shares no array with the assumption it was built from.
-    expect(day!.rows[0]!.remarks).not.toBe(DAY_ORDERS[0]!.remarks)
+    const source = a.days[0]!.rows[0]!.order.remarks
+    expect(day!.rows[0]!.remarks).toEqual(source)
+    expect(day!.rows[0]!.remarks).not.toBe(source)
   })
 
   it('a flagged day is listed with its flag; a misfit day keeps its rows', async () => {

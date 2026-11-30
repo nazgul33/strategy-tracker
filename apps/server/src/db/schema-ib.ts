@@ -1,4 +1,4 @@
-import { mysqlTable, int, bigint, boolean, varchar, text, date, timestamp, mysqlEnum, index, uniqueIndex, primaryKey } from 'drizzle-orm/mysql-core'
+import { mysqlTable, int, bigint, boolean, varchar, text, mediumtext, date, timestamp, mysqlEnum, index, uniqueIndex, primaryKey } from 'drizzle-orm/mysql-core'
 import type { IbSplits } from '@st/strategies/infinite-buying'
 
 export const ibRuns = mysqlTable('ib_runs', {
@@ -90,9 +90,10 @@ export const ibDayLogs = mysqlTable('ib_day_logs', {
   runId: int('run_id').notNull(),
   tradeDate: date('trade_date', { mode: 'string' }).notNull(),
   kind: mysqlEnum('kind', ['morning', 'resend', 'provisional', 'skipped', 'paused']).notNull(),
-  stateJson: text('state_json').notNull(),
+  // MEDIUMTEXT: the state lists every open assumed day with its sent orders, and the explanation has steps for each; TEXT ends at 64 KB.
+  stateJson: mediumtext('state_json').notNull(),
   ordersJson: text('orders_json').notNull(),
-  explainJson: text('explain_json').notNull(),
+  explainJson: mediumtext('explain_json').notNull(),
   engineVersion: int('engine_version').notNull(),
   createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
 }, (t) => ({

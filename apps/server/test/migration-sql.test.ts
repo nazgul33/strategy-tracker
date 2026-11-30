@@ -266,3 +266,23 @@ describe('ib assumed fills migration', () => {
     expect(journal.entries[23]!.when).toBeGreaterThan(journal.entries[22]!.when)
   })
 })
+
+// The state and the explanation of a log row grow with the open assumed days; a TEXT column holds 65,535 bytes.
+describe('ib day logs mediumtext migration', () => {
+  const migrationsDir = fileURLToPath(new URL('../db/migrations/', import.meta.url))
+
+  test('0024 widens state_json and explain_json of ib_day_logs and does nothing else', async () => {
+    const files = [...new Bun.Glob('0024_*.sql').scanSync({ cwd: migrationsDir })]
+    expect(files).toEqual(['0024_ib_day_logs_mediumtext.sql'])
+    const text = await Bun.file(migrationsDir + files[0]).text()
+    const stmts = text.split('--> statement-breakpoint').map((s) => s.trim()).filter((s) => s !== '')
+    expect(stmts.sort()).toEqual([
+      'ALTER TABLE `ib_day_logs` MODIFY COLUMN `explain_json` mediumtext NOT NULL;',
+      'ALTER TABLE `ib_day_logs` MODIFY COLUMN `state_json` mediumtext NOT NULL;',
+    ])
+    expect(text).not.toMatch(/DROP|RENAME/i)
+    const journal = (await Bun.file(`${migrationsDir}meta/_journal.json`).json()) as { entries: { when: number; tag: string }[] }
+    expect(journal.entries[24]?.tag).toBe('0024_ib_day_logs_mediumtext')
+    expect(journal.entries[24]!.when).toBeGreaterThan(journal.entries[23]!.when)
+  })
+})

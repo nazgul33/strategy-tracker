@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { prevTradingDay } from '@st/calendar'
 import { runIbMorning } from '../src/pipeline/ib-day'
 import { assumedKit, order } from './ib-assumed-fixture'
 import { IB_PREV, IB_TODAY, addIbRun, ibDaySetup, silence, type Fakes } from './ib-day-fixture'
@@ -70,5 +71,27 @@ describe('the IB 04:30 job logs the assumed days', () => {
     expect(stateOf(f)).toMatchObject({ blocked: 'no-close', notCountedYet: IB_PREV })
     expect(stateOf(f).assumedDays).toEqual([filledDay(FRI)])
     expect(explainOf(f)).toEqual(daySteps(FRI))
+  })
+
+  test('twenty open days of thirty-four sent orders make a state longer than a TEXT column holds', async () => {
+    // Each day: the main buy, filled by the close of $10.50, and a ladder of 33 buys below it. Nothing was booked for four weeks.
+    const orders = [BUY, ...Array.from({ length: 33 }, (_, n) => order('buy', 'loc', 'ladder', 104_000n - BigInt(n) * 1_000n, 1))]
+    const days: string[] = []
+    for (let d = IB_PREV; days.length < 20; d = prevTradingDay(d)) days.unshift(d)
+    const { f, deps } = await ibDaySetup({}, { runs: 0 })
+    const runId = await addIbRun(f, 'TQQQ', 'Tq', days[0]!)
+    const kit = assumedKit(f, runId)
+    for (const day of days) {
+      await kit.sent(day, orders)
+      await kit.close(day, 105_000n)
+    }
+    expect(await runIbMorning(deps, { last: false })).toMatchObject({ sent: 1 })
+    const row = f.ib.logs.at(-1)!
+    expect(row).toMatchObject({ tradeDate: IB_TODAY, kind: 'morning' })
+    const assumedDays: { date: string; open: boolean; rows: unknown[] }[] = stateOf(f).assumedDays
+    expect(assumedDays.map((d) => d.date)).toEqual(days)
+    expect(assumedDays.every((d) => d.open && d.rows.length === 34)).toBe(true)
+    // `ib_day_logs.state_json` is MEDIUMTEXT for this (migration 0024): TEXT ends at 65,535 bytes.
+    expect(Buffer.byteLength(row.stateJson)).toBeGreaterThan(65_535)
   })
 })

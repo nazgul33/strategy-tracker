@@ -169,6 +169,13 @@
       "when": 1796002846044,
       "tag": "0023_ib_assumed_fills",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "5",
+      "when": 1796010544193,
+      "tag": "0024_ib_day_logs_mediumtext",
+      "breakpoints": true
     }
   ]
 }

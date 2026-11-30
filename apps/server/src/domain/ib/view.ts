@@ -8,10 +8,10 @@ import {
 import type { RunStatus } from '../repo-types'
 import { assumption, type IbAssumption } from './assumed'
 import { assumedExplain, assumedForPlan, warnDays, type IbAssumedDayView } from './assumed-views'
-import { orderDto, wire } from './day-log'
 import { paramsOf, type IbParts } from './load'
 import type { IbCycleRow, IbRefPriceRow, IbRunRow } from './repo-types'
 import { fillDay, orderDay, type NyNow } from './order-day'
+import { orderDto, sameOrders } from './order-wire'
 import { sliceOf } from './slice'
 import { assumedSplitViews, type IbAssumedSplitView } from './split-views'
 
@@ -180,7 +180,7 @@ function sentDiffers(parts: IbParts, plan: IbPlanView): boolean {
   if (plan.blocked !== null) return false
   const sent = parts.sent.find((s) => s.tradeDate === plan.date)
   if (sent === undefined) return false
-  return sent.orders === null || wire(sent.orders.map(orderDto)) !== wire(plan.orders.map(orderDto))
+  return sent.orders === null || !sameOrders(sent.orders.map(orderDto), plan.orders.map(orderDto))
 }
 
 export function buildIbDetail(i: {

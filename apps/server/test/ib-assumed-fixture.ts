@@ -1,7 +1,7 @@
 import { defaultIbSettings, type IbOrder, type IbOrderKind, type IbOrderType, type IbRemark } from '@st/strategies/infinite-buying'
 import { assumption } from '../src/domain/ib/assumed'
-import { orderDto } from '../src/domain/ib/day-log'
 import { loadIbParts, type IbParts } from '../src/domain/ib/load'
+import { orderDto } from '../src/domain/ib/order-wire'
 import type { IbCycleRow, IbSettledHow } from '../src/domain/ib/repo-types'
 import { makeFakes } from './http-fakes'
 

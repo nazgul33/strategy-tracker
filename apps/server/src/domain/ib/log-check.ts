@@ -2,8 +2,9 @@ import { ibReplay } from '@st/strategies/infinite-buying'
 import { assumption, type IbAssumption } from './assumed'
 import { assumedForPlan } from './assumed-views'
 import { endsOnAssumption } from './cycles'
-import { cycleOfLog, orderDto, planDto, wire, type IbPlanDto } from './day-log'
+import { cycleOfLog, planDto, type IbPlanDto } from './day-log'
 import type { IbParts } from './load'
+import { orderDto, sameOrders } from './order-wire'
 import type { IbDayLogRow, IbRefPriceRow } from './repo-types'
 import { sliceOf } from './slice'
 import { assumedSplitViews } from './split-views'
@@ -56,6 +57,6 @@ export function checkLog(row: IbDayLogRow, parts: IbParts, storedRef: IbRefPrice
   })
   const nowState = planDto(now)
   const fields = FIELDS.map((field) => ({ field, logged: text(logged, field), now: text(nowState, field) })).filter((f) => f.logged !== f.now)
-  const ordersChanged = JSON.stringify(JSON.parse(row.ordersJson)) !== wire(now.orders.map(orderDto))
+  const ordersChanged = !sameOrders(JSON.parse(row.ordersJson), now.orders.map(orderDto))
   return { same: fields.length === 0 && !ordersChanged, fields, ordersChanged, now }
 }
