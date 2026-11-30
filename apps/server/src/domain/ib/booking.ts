@@ -60,8 +60,8 @@ export function addIbFill(run: IbRunRow, body: unknown, deps: IbReadDeps): Promi
   return withRunLock(run.id, async () => {
     const { run: current, parts, target } = await beginWrite(run, deps)
     const parsed = parseIbFill(body, deps.now.today)
-    const { cycle, reopen } = landing(parts, parsed.filledOn, null)
-    const slice = sliceOf(parts, cycle)
+    const { cycle, reopen, after } = landing(parts, parsed.filledOn, null)
+    const slice = sliceOf(after, cycle)
     const patch = withFee(parsed, cycle.costPpm)
     const fills = [...slice.fills, engineFill(NEW_ENTRY_ID, patch)]
     checkBooks(slice, fills, slice.corrections)
@@ -78,8 +78,8 @@ export function editIbFill(run: IbRunRow, fillId: number, body: unknown, deps: I
     const { run: current, parts, target } = await beginWrite(run, deps)
     if (!parts.fills.some((f) => f.id === fillId)) throw new IbNotFoundError()
     const parsed = parseIbFill(body, deps.now.today)
-    const { cycle, reopen } = landing(parts, parsed.filledOn, cycleOfFill(parts.cycles, fillId))
-    const slice = sliceOf(parts, cycle)
+    const { cycle, reopen, after } = landing(parts, parsed.filledOn, cycleOfFill(parts.cycles, fillId))
+    const slice = sliceOf(after, cycle)
     const patch = withFee(parsed, cycle.costPpm)
     const fills = slice.fills.map((f) => (f.id === fillId ? engineFill(fillId, patch) : f))
     checkBooks(slice, fills, slice.corrections)
@@ -94,8 +94,8 @@ export function deleteIbFill(run: IbRunRow, fillId: number, deps: IbReadDeps): P
   return withRunLock(run.id, async () => {
     const { run: current, parts, target } = await beginWrite(run, deps)
     if (!parts.fills.some((f) => f.id === fillId)) throw new IbNotFoundError()
-    const { cycle, reopen } = landing(parts, null, cycleOfFill(parts.cycles, fillId))
-    const slice = sliceOf(parts, cycle)
+    const { cycle, reopen, after } = landing(parts, null, cycleOfFill(parts.cycles, fillId))
+    const slice = sliceOf(after, cycle)
     const fills = slice.fills.filter((f) => f.id !== fillId)
     checkBooks(slice, fills, slice.corrections)
     checkCycleEnd(slice, fills, slice.corrections, target)

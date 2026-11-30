@@ -1,6 +1,7 @@
 import { addDays, dayInfo, prevTradingDay, type ISODate } from '@st/calendar'
-import { MarketDataError, type OHLCBar } from '@st/market-data'
+import { MarketDataError, type OHLCBar, type SplitEvent } from '@st/market-data'
 import type { BarRow } from '../db/repos-bars'
+import type { RecordSplits } from './splits'
 
 export interface BarCacheRepos {
   priceHistoryRepo: {
@@ -61,7 +62,7 @@ function splitByYear(from: ISODate, to: ISODate): Range[] {
   return pieces
 }
 
-function inRange(bars: OHLCBar[], from: ISODate, to: ISODate): OHLCBar[] {
+export function inRange(bars: OHLCBar[], from: ISODate, to: ISODate): OHLCBar[] {
   const byDate = new Map<string, OHLCBar>()
   for (const b of bars) if (b.date >= from && b.date <= to && !byDate.has(b.date)) byDate.set(b.date, b)
   return [...byDate.values()]
@@ -73,12 +74,31 @@ function inRange(bars: OHLCBar[], from: ISODate, to: ISODate): OHLCBar[] {
 // price_history can hold a close-only row dated today, written only by the
 // evening job after the session; listBars skips it, and once that day is a
 // finished day and gets backfilled, upsertBars overwrites it with the full bar.
+//
+// A split the provider reports goes to the recorder before any bar of that
+// answer is used. While it cannot be recorded the whole answer is dropped as a
+// provider failure: its bars are on a basis the stored prices are not on yet.
 export function makeCachedBarReader(deps: {
-  upstream: (ticker: string, from: string, to: string) => Promise<OHLCBar[]>
+  upstream: (ticker: string, from: string, to: string) => Promise<{ bars: OHLCBar[]; splits: SplitEvent[] }>
   repos: BarCacheRepos
   today: () => ISODate
+  recordSplits?: RecordSplits
 }): (ticker: string, from: string, to: string) => Promise<OHLCBar[]> {
-  const { upstream, repos } = deps
+  const { repos } = deps
+  const upstream = async (ticker: string, from: string, to: string): Promise<OHLCBar[]> => {
+    const { bars, splits } = await deps.upstream(ticker, from, to)
+    if (deps.recordSplits && splits.length > 0) {
+      let pending: number
+      try {
+        pending = (await deps.recordSplits(ticker, splits)).pending
+      } catch (e) {
+        console.error('[bars] split recorder failed:', ticker, String(e))
+        pending = 1
+      }
+      if (pending > 0) throw new MarketDataError('http', `${ticker}: a reported split is not recorded yet`)
+    }
+    return bars
+  }
   return async (ticker, from, to) => {
     if (from > to) return []
     const lastFinished = prevTradingDay(deps.today())
@@ -90,12 +110,33 @@ export function makeCachedBarReader(deps: {
     // with no data anywhere stays visibly broken instead of silently returning [].
     // Gaps go upstream one calendar year at a time, so one no-data answer covers at
     // most a year, and each such empty cover is logged because it can hide real bars.
+    //
+    // The read goes newest first: the uncached tail, then the gap pieces from the
+    // newest back. An answer reports only the splits dated inside it, so an older
+    // piece stored first would put prices before a split a newer answer has yet to
+    // report: the recorder would then refresh what this very read stored, or,
+    // failing, leave those prices stored with no record of the split.
     let noData: MarketDataError | null = null
     const emptyGaps: Range[] = []
 
+    const tailFrom = from > addDays(horizon, 1) ? from : addDays(horizon, 1)
+    let tail: OHLCBar[] = []
+    if (tailFrom <= to && firstOpen(tailFrom, to) !== null) {
+      try {
+        tail = inRange(await upstream(ticker, tailFrom, to), tailFrom, to)
+      } catch (e) {
+        // No data for an unfinished or not-yet-open session is normal (pre-open,
+        // holiday); only a transport/provider failure is a real error here. No data
+        // anywhere in the range is judged once, below.
+        if (!(e instanceof MarketDataError && e.kind === 'no-data')) throw e
+        noData = e
+      }
+    }
+
     if (from <= horizon) {
       const covered = await repos.barCoverageRepo.list(ticker)
-      for (const [gFrom, gTo] of uncovered(from, horizon, covered).flatMap(([a, b]) => splitByYear(a, b))) {
+      const pieces = uncovered(from, horizon, covered).flatMap(([a, b]) => splitByYear(a, b)).reverse()
+      for (const [gFrom, gTo] of pieces) {
         // Weekend/holiday edges never hold data: ask only for the trading span,
         // and skip the call entirely (upstream throws 'no-data') when there is none.
         const first = firstOpen(gFrom, gTo)
@@ -122,20 +163,6 @@ export function makeCachedBarReader(deps: {
           date: r.tradeDate, open: r.open, high: r.high, low: r.low, close: r.close,
         }))
       : []
-
-    const tailFrom = from > addDays(horizon, 1) ? from : addDays(horizon, 1)
-    let tail: OHLCBar[] = []
-    if (tailFrom <= to && firstOpen(tailFrom, to) !== null) {
-      try {
-        tail = inRange(await upstream(ticker, tailFrom, to), tailFrom, to)
-      } catch (e) {
-        // No data for an unfinished or not-yet-open session is normal (pre-open,
-        // holiday); only a transport/provider failure is a real error here. No data
-        // anywhere in the range is judged once, below.
-        if (!(e instanceof MarketDataError && e.kind === 'no-data')) throw e
-        noData = e
-      }
-    }
 
     const out = [...cached, ...tail].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
     if (noData !== null && out.length === 0) throw noData

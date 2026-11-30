@@ -231,6 +231,18 @@ export const priceHistory = mysqlTable('price_history', {
   pk: primaryKey({ columns: [t.ticker, t.tradeDate] }),
 }))
 
+// Recorded splits of a ticker. price_history is adjusted for exactly the ones with source 'provider'.
+export const priceSplits = mysqlTable('price_splits', {
+  ticker: varchar('ticker', { length: 16 }).notNull(),
+  effectiveOn: date('effective_on', { mode: 'string' }).notNull(),
+  numerator: int('numerator').notNull(),
+  denominator: int('denominator').notNull(),
+  source: mysqlEnum('source', ['provider', 'owner']).notNull(),
+  recordedAt: timestamp('recorded_at', { mode: 'string' }).notNull().defaultNow(),
+}, (t) => ({
+  pk: primaryKey({ columns: [t.ticker, t.effectiveOn] }),
+}))
+
 // Calendar-date ranges already fetched in full for a ticker; kept merged so a
 // covered range never triggers a refetch.
 export const barCoverage = mysqlTable('bar_coverage', {

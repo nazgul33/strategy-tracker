@@ -123,6 +123,9 @@ export function getIbRepos(db: Db): IbRepos {
       const [res] = await db.insert(s.ibCorrections).values(c)
       return res.insertId
     },
+    async deleteById(runId, id) {
+      await db.delete(s.ibCorrections).where(and(eq(s.ibCorrections.id, id), eq(s.ibCorrections.runId, runId)))
+    },
   } satisfies IbCorrectionRepo
 
   const ibHoldRepo = {

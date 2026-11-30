@@ -1,6 +1,6 @@
 // IB fixtures of the run page's lists: fills, corrections, cycles and the log check. Wire-shaped, pure data.
 // The run is in its second cycle (started 2026-12-03); cycle 1 ended on 2026-12-02 with a loss.
-import type { IbCorrectionDto, IbCycleDto, IbFillDto, IbLogCheckDto } from '../api.ib.types';
+import type { IbCorrectionDto, IbCycleDto, IbFillDto, IbLaterSplitDto, IbLogCheckDto } from '../api.ib.types';
 import { IB_PLAN } from './ib';
 
 export const IB_FILLS: IbFillDto[] = [
@@ -44,6 +44,7 @@ export const IB_CYCLES: IbCycleDto[] = [
     feesCents: 15,
     realizedCents: 0,
     ended: false,
+    laterSplits: [],
   },
   {
     id: 1,
@@ -58,8 +59,12 @@ export const IB_CYCLES: IbCycleDto[] = [
     feesCents: 1_234,
     realizedCents: -5_678,
     ended: true,
+    laterSplits: [],
   },
 ];
+
+/** A 2-for-1 split recorded for 2026-12-05, after cycle 1 ended on 2026-12-02. */
+export const IB_LATER_SPLIT: IbLaterSplitDto = { effectiveOn: '2026-12-05', ratioNum: 2, ratioDen: 1 };
 
 const correction = (over: Partial<IbCorrectionDto> & Pick<IbCorrectionDto, 'id' | 'kind' | 'effectiveOn'>): IbCorrectionDto => ({
   ratioNum: null,
@@ -70,12 +75,15 @@ const correction = (over: Partial<IbCorrectionDto> & Pick<IbCorrectionDto, 'id' 
   note: null,
   createdAt: '2026-12-08 10:00:00',
   cycleSeq: 2,
+  answersSplit: false,
+  ratioMismatch: false,
+  recordedRatio: null,
   ...over,
 });
 
-/** Newest first: a 2-for-1 split, a shares-and-price fix, a withdrawal-like cash adjustment and a "no split" answer. */
+/** Newest first: a 2-for-1 split that answers a recorded split, a shares-and-price fix, a withdrawal-like cash adjustment and a "no split" answer. */
 export const IB_CORRECTIONS: IbCorrectionDto[] = [
-  correction({ id: 4, kind: 'split', effectiveOn: '2026-12-05', ratioNum: 2, ratioDen: 1, note: 'SOXL 2 for 1' }),
+  correction({ id: 4, kind: 'split', effectiveOn: '2026-12-05', ratioNum: 2, ratioDen: 1, note: 'SOXL 2 for 1', answersSplit: true }),
   correction({ id: 3, kind: 'manual', effectiveOn: '2026-12-04', shares: 190, avgPrice: '304300', note: 'matches the broker' }),
   correction({ id: 2, kind: 'cash', effectiveOn: '2026-12-03', amountCents: -1234, note: 'bank fee' }),
   correction({ id: 1, kind: 'none', effectiveOn: '2026-12-02' }),

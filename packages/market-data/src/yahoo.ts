@@ -16,6 +16,36 @@ export interface OHLCBar {
   close: bigint;
 }
 
+export interface SplitEvent {
+  date: ISODate;
+  numerator: number;
+  denominator: number;
+}
+
+export const MAX_SPLIT_PART = 1_000_000;
+
+function gcd(a: number, b: number): number {
+  while (b !== 0) [a, b] = [b, a % b];
+  return a;
+}
+
+/** Two whole numbers in lowest terms for a ratio whose parts may be fractions; null when it cannot be written within MAX_SPLIT_PART or the parts are equal. */
+export function normalizeSplitRatio(numerator: number, denominator: number): { numerator: number; denominator: number } | null {
+  if (!Number.isFinite(numerator) || !Number.isFinite(denominator)) return null;
+  for (let scale = 1; scale <= 1_000_000; scale *= 10) {
+    const n = Math.round(numerator * scale);
+    const d = Math.round(denominator * scale);
+    if (Math.abs(numerator * scale - n) > 1e-9 || Math.abs(denominator * scale - d) > 1e-9) continue;
+    if (n < 1 || d < 1) return null;
+    const divisor = gcd(n, d);
+    const parts = { numerator: n / divisor, denominator: d / divisor };
+    if (parts.numerator === parts.denominator) return null;
+    if (parts.numerator > MAX_SPLIT_PART || parts.denominator > MAX_SPLIT_PART) return null;
+    return parts;
+  }
+  return null;
+}
+
 function toMyriadths(x: number): bigint {
   return BigInt(Math.round(x * 10000));
 }
@@ -55,6 +85,27 @@ function parseBars(json: any): { ts: number[]; q: any } | null {
   return { ts, q };
 }
 
+// The split events of a chart answer, sorted by day; an event that cannot be used is logged and left out.
+function parseSplits(json: any, ticker: string): SplitEvent[] {
+  const events = json?.chart?.result?.[0]?.events?.splits;
+  if (!events || typeof events !== 'object') return [];
+  const splits: SplitEvent[] = [];
+  for (const ev of Object.values<any>(events)) {
+    if (typeof ev?.date !== 'number' || !Number.isFinite(ev.date)) {
+      console.warn(`[market-data] ${ticker}: ignoring a split event without a date`);
+      continue;
+    }
+    const date = epochToEtDate(ev.date);
+    const ratio = typeof ev.numerator === 'number' && typeof ev.denominator === 'number' ? normalizeSplitRatio(ev.numerator, ev.denominator) : null;
+    if (!ratio) {
+      console.warn(`[market-data] ${ticker}: ignoring the split event of ${date}, its ratio ${ev.numerator}:${ev.denominator} cannot be used`);
+      continue;
+    }
+    splits.push({ date, ...ratio });
+  }
+  return splits.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+}
+
 async function request(url: string, fetchImpl: typeof fetch): Promise<Response> {
   try {
     return await fetchImpl(url);
@@ -81,17 +132,17 @@ async function notOkError(res: Response, allowNoDataRange: boolean): Promise<Mar
   return new MarketDataError('http');
 }
 
-export async function fetchDailyBars(
+export async function fetchDailyBarsAndSplits(
   ticker: string,
   from: ISODate,
   to: ISODate,
   fetchImpl: typeof fetch = globalThis.fetch,
-): Promise<OHLCBar[]> {
+): Promise<{ bars: OHLCBar[]; splits: SplitEvent[] }> {
   const period1 = Math.floor(new Date(from + 'T00:00:00Z').getTime() / 1000);
   const toDate = new Date(to + 'T00:00:00Z');
   toDate.setUTCDate(toDate.getUTCDate() + 1);
   const period2 = Math.floor(toDate.getTime() / 1000);
-  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?period1=${period1}&period2=${period2}&interval=1d`;
+  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?period1=${period1}&period2=${period2}&interval=1d&events=splits`;
   const res = await request(url, fetchImpl);
   if (!res.ok) throw await notOkError(res, true);
   const json = await res.json();
@@ -120,14 +171,23 @@ export async function fetchDailyBars(
     });
   }
   if (bars.length === 0) throw new MarketDataError('no-data');
-  return bars;
+  return { bars, splits: parseSplits(json, ticker) };
+}
+
+export async function fetchDailyBars(
+  ticker: string,
+  from: ISODate,
+  to: ISODate,
+  fetchImpl: typeof fetch = globalThis.fetch,
+): Promise<OHLCBar[]> {
+  return (await fetchDailyBarsAndSplits(ticker, from, to, fetchImpl)).bars;
 }
 
 export async function fetchLastClose(
   ticker: string,
   fetchImpl: typeof fetch = globalThis.fetch,
-): Promise<{ date: ISODate; close: bigint }> {
-  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?range=10d&interval=1d`;
+): Promise<{ date: ISODate; close: bigint; splits: SplitEvent[] }> {
+  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?range=10d&interval=1d&events=splits`;
   const res = await request(url, fetchImpl);
   if (!res.ok) throw await notOkError(res, false);
   const json = await res.json();
@@ -141,7 +201,7 @@ export async function fetchLastClose(
     if (ts[i] != null && closes[i] != null) lastIdx = i;
   }
   if (lastIdx === -1) throw new MarketDataError('no-data');
-  return { date: epochToEtDate(ts[lastIdx]), close: toMyriadths(closes[lastIdx]) };
+  return { date: epochToEtDate(ts[lastIdx]), close: toMyriadths(closes[lastIdx]), splits: parseSplits(json, ticker) };
 }
 
 // The close of the last bar with a close above 0 from 04:00 through 04:30 New York on `date`; null on any failure.

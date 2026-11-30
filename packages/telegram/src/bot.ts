@@ -10,6 +10,8 @@ export interface BotDeps {
   onPhoto(chatId: string, image: { base64: string; mime: string }, caption?: string, messageId?: number): Promise<void> | void
   onConfirm(chatId: string, cbData: string, approved: boolean): Promise<void> | void
   onChoice(chatId: string, cbData: string): Promise<void> | void
+  /** A pressed Infinite Buying button: every callback whose data starts with `ib:`. */
+  onIbAction(chatId: string, cbData: string): Promise<void> | void
   onStatus(chatId: string): Promise<void> | void
   onOrders(chatId: string): Promise<void> | void
   /** True when the chat has a parked screenshot: the handler has already replied and the update must have no other effect. */
@@ -96,7 +98,9 @@ export function createBot(deps: BotDeps): Bot {
       console.error('[bot] answerCallbackQuery failed:', String(e))
     }
     if (data.startsWith('cs:')) await deps.onChoice(chatId, data)
-    else if (!(await deps.blocked(chatId))) await deps.onConfirm(chatId, data, data.startsWith('yes:'))
+    else if (await deps.blocked(chatId)) return
+    else if (data.startsWith('ib:')) await deps.onIbAction(chatId, data)
+    else await deps.onConfirm(chatId, data, data.startsWith('yes:'))
   })
 
   // Registered last: it sees only what the handlers above did not take (plain text, unknown commands, stickers).
@@ -125,5 +129,12 @@ export function buildChoiceKeyboard(id: string, labels: { mr: string; vr: string
       { text: labels.vr, callback_data: `cs:${id}:v` },
       { text: labels.cancel, callback_data: `cs:${id}:x` },
     ]],
+  }
+}
+
+/** One row per split, in the order given; a press comes back as `ib:s:<runId>:<effectiveOn>`. */
+export function buildIbSplitKeyboard(runId: number, splits: { effectiveOn: string; label: string }[]) {
+  return {
+    inline_keyboard: splits.map((s) => [{ text: s.label, callback_data: `ib:s:${runId}:${s.effectiveOn}` }]),
   }
 }

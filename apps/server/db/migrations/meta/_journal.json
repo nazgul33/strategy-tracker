@@ -155,6 +155,13 @@
       "when": 1795913669963,
       "tag": "0021_capture_choices_queue",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "5",
+      "when": 1795982003814,
+      "tag": "0022_price_splits",
+      "breakpoints": true
     }
   ]
 }

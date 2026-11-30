@@ -3,10 +3,12 @@ import { DomainError } from '@st/core'
 import { jsonBig, type HttpDeps } from '../app'
 import { parseId } from '../params'
 import { addIbFill, deleteIbFill, editIbFill, IbNotFoundError } from '../../domain/ib/booking'
-import { addIbCorrection } from '../../domain/ib/corrections'
+import { addIbCorrection, removeIbSplitAnswer } from '../../domain/ib/corrections'
 import { correctionDto, fillDto } from '../../domain/ib/entry-views'
 import { nyNowOf } from '../../domain/ib/order-day'
+import { enterIbSplit, removeIbOwnerSplit } from '../../domain/ib/owner-split'
 import type { IbRunRow } from '../../domain/ib/repo-types'
+import { splitStates } from '../../domain/ib/splits'
 
 const NOT_FOUND = { error: 'not found' }
 
@@ -53,9 +55,22 @@ export function ibEntriesRouter(deps: HttpDeps): Hono {
   }, 'fillId'))
 
   r.get('/runs/:id/corrections', route(async (c, run) => {
-    const [rows, cycles] = await Promise.all([deps.repos.ibCorrectionRepo.listForRun(run.id), deps.repos.ibCycleRepo.listForRun(run.id)])
-    return c.json(jsonBig(rows.reverse().map((x) => correctionDto(x, cycles))))
+    const [rows, cycles, priceSplits] = await Promise.all([
+      deps.repos.ibCorrectionRepo.listForRun(run.id), deps.repos.ibCycleRepo.listForRun(run.id), deps.repos.priceSplitRepo.listForTicker(run.ticker),
+    ])
+    const states = splitStates({ cycles, priceSplits }, rows)
+    return c.json(jsonBig(rows.reverse().map((x) => correctionDto(x, cycles, states))))
   }))
   r.post('/runs/:id/corrections', route(async (c, run) => c.json({ id: await addIbCorrection(run, await readBody(c), readDeps()) }, 201)))
+  r.delete('/runs/:id/corrections/:corrId', route(async (c, run, corrId) => {
+    await removeIbSplitAnswer(run, corrId, readDeps())
+    return c.body(null, 204)
+  }, 'corrId'))
+
+  r.post('/runs/:id/splits', route(async (c, run) => c.json(await enterIbSplit(run, await readBody(c), readDeps()), 201)))
+  r.delete('/runs/:id/splits/:date', route(async (c, run) => {
+    await removeIbOwnerSplit(run, c.req.param('date') ?? '', readDeps())
+    return c.body(null, 204)
+  }))
   return r
 }

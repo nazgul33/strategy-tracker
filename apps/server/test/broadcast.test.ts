@@ -4,10 +4,13 @@ import { broadcastNotice, WEB_ONLY_CHAT_ID, type NoticeLog } from '../src/wire/b
 function harness(allowedChatIds: string[], fail: { send?: string[]; insert?: string[] } = {}) {
   const rows: Array<{ runId: number | null; chatId: string; text: string }> = []
   const sent: Array<{ chatId: string; text: string }> = []
+  // every send call's arguments as given, so a test can tell "no third argument" from one that is undefined
+  const calls: unknown[][] = []
   const events: string[] = []
   const deps = {
     allowedChatIds,
-    send: async (chatId: string, text: string) => {
+    send: async (chatId: string, text: string, ...rest: unknown[]) => {
+      calls.push([chatId, text, ...rest])
       events.push(`send:${chatId}`)
       // fail.send holds a chat id (every send to it fails) or '<chatId>:<text>' (that one message fails)
       if (fail.send?.includes(chatId) || fail.send?.includes(`${chatId}:${text}`)) throw new Error('telegram-down')
@@ -21,10 +24,11 @@ function harness(allowedChatIds: string[], fail: { send?: string[]; insert?: str
       },
     },
   }
-  return { deps, rows, sent, events }
+  return { deps, rows, sent, calls, events }
 }
 
 const PARTS = { record: 'p1\n\np2', send: ['p1', 'p2'] }
+const EXTRA = { reply_markup: { inline_keyboard: [[{ text: 'b', callback_data: 'x:1' }]] } }
 const chatIds = (xs: Array<{ chatId: string }>) => xs.map((x) => x.chatId)
 const flat = (xs: Array<{ chatId: string; text: string }>) => xs.map((x) => `${x.chatId}:${x.text}`)
 
@@ -144,6 +148,43 @@ describe('broadcastNotice', () => {
     try {
       await broadcastNotice(h.deps, 7, { record: 'p1', send: ['p1'] }, { kind: 'digest' })
       expect(errors.mock.calls).toEqual([['notice failed:', 'digest', { runId: 7, chatId: 'a' }, 'Error: telegram-down']])
+    } finally { errors.mockRestore() }
+  })
+})
+
+describe('broadcastNotice extra', () => {
+  test('sends `extra` with the last chunk only', async () => {
+    const h = harness(['a', 'b'])
+    await broadcastNotice(h.deps, 7, { ...PARTS, extra: EXTRA }, { kind: 'ib-orders' })
+    expect(h.calls).toEqual([['a', 'p1'], ['a', 'p2', EXTRA], ['b', 'p1'], ['b', 'p2', EXTRA]])
+    expect(h.rows.map((r) => r.text)).toEqual(['p1\n\np2', 'p1\n\np2'])
+  })
+
+  test('a single chunk carries the extra', async () => {
+    const h = harness(['a'])
+    await broadcastNotice(h.deps, 7, { record: 'p1', send: ['p1'], extra: EXTRA }, { kind: 'ib-orders' })
+    expect(h.calls).toEqual([['a', 'p1', EXTRA]])
+  })
+
+  test('a plain string notice sends no extra', async () => {
+    const h = harness(['a'])
+    await broadcastNotice(h.deps, 7, 'hi', { kind: 'digest' })
+    expect(h.calls).toEqual([['a', 'hi']])
+  })
+
+  test('chunks without an extra are sent with two arguments', async () => {
+    const h = harness(['a'])
+    await broadcastNotice(h.deps, 7, PARTS, { kind: 'digest' })
+    await broadcastNotice(h.deps, 7, { ...PARTS, extra: undefined }, { kind: 'digest' })
+    expect(h.calls).toEqual([['a', 'p1'], ['a', 'p2'], ['a', 'p1'], ['a', 'p2']])
+  })
+
+  test('the last chunk failing with its extra is logged with its part number', async () => {
+    const h = harness(['a'], { send: ['a:p2'] })
+    const errors = spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      expect(await broadcastNotice(h.deps, 7, { ...PARTS, extra: EXTRA }, { kind: 'ib-orders' })).toEqual({ failed: 1, recorded: 1 })
+      expect(errors.mock.calls).toEqual([['notice failed:', 'ib-orders', { runId: 7, chatId: 'a', part: 2 }, 'Error: telegram-down']])
     } finally { errors.mockRestore() }
   })
 })

@@ -220,3 +220,21 @@ describe('capture choices queue migrations', () => {
     expect(journal.entries[21]!.when).toBeGreaterThan(journal.entries[20]!.when)
   })
 })
+
+describe('price splits migration', () => {
+  const migrationsDir = fileURLToPath(new URL('../db/migrations/', import.meta.url))
+
+  test('0022 creates price_splits and touches no other table', async () => {
+    const files = [...new Bun.Glob('0022_*.sql').scanSync({ cwd: migrationsDir })]
+    expect(files).toEqual(['0022_price_splits.sql'])
+    const text = await Bun.file(migrationsDir + files[0]).text()
+    expect(text).toContain('CREATE TABLE `price_splits`')
+    expect(text.match(/CREATE TABLE/g)).toHaveLength(1)
+    expect(text).not.toMatch(/ALTER TABLE|DROP|RENAME/i)
+    expect(text).toContain('PRIMARY KEY(`ticker`,`effective_on`)')
+    expect(text).toContain("`source` enum('provider','owner') NOT NULL")
+    const journal = (await Bun.file(`${migrationsDir}meta/_journal.json`).json()) as { entries: { when: number; tag: string }[] }
+    expect(journal.entries[22]?.tag).toBe('0022_price_splits')
+    expect(journal.entries[22]!.when).toBeGreaterThan(journal.entries[21]!.when)
+  })
+})

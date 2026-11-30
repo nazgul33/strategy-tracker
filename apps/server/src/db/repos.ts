@@ -170,6 +170,6 @@ export function getRepos(db: Db) {
     },
   }
   const simRepo = getSimRepo(db)
-  const { priceHistoryRepo, barCoverageRepo } = getBarRepos(db)
-  return { runRepo, orderRepo, fillRepo, priceHistoryRepo, barCoverageRepo, pendingRepo, correctionRepo, captureRepo, ledgerRepo, notificationRepo, bucketRepo, settingsRepo, poolEditRepo, simRepo, ...getVisionRepos(db), ...getVrRepos(db), ...getIbRepos(db), ...getCaptureChoiceRepos(db) }
+  const { priceHistoryRepo, barCoverageRepo, priceSplitRepo } = getBarRepos(db)
+  return { runRepo, orderRepo, fillRepo, priceHistoryRepo, barCoverageRepo, priceSplitRepo, pendingRepo, correctionRepo, captureRepo, ledgerRepo, notificationRepo, bucketRepo, settingsRepo, poolEditRepo, simRepo, ...getVisionRepos(db), ...getVrRepos(db), ...getIbRepos(db), ...getCaptureChoiceRepos(db) }
 }

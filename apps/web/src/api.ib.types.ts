@@ -15,7 +15,7 @@ export type IbExplainCode =
   | 'mode' | 'reverse-entered' | 'reverse-exit-test' | 'returned' | 't' | 'half' | 'cash' | 'buy-amount' | 'star' | 'star-reverse' | 'ref'
   | 'row-main' | 'row-average' | 'ladder' | 'big-number' | 'quarter' | 'take-profit' | 'reverse-sell' | 'warning';
 export type IbLogKind = 'morning' | 'resend' | 'provisional' | 'skipped' | 'paused';
-export type IbBlocked = 'paused' | 'no-close' | 'no-funds';
+export type IbBlocked = 'paused' | 'no-close' | 'no-funds' | 'unsettled';
 export type IbSide = 'buy' | 'sell';
 
 export interface IbSettingsDto {
@@ -54,6 +54,13 @@ export type IbRunSummaryDto = IbRunDto & {
   valueCents: number | null;
 };
 
+/** A split recorded after a cycle ended; the cycle's prices and share counts are as they were before it. */
+export interface IbLaterSplitDto {
+  effectiveOn: string;
+  ratioNum: number;
+  ratioDen: number;
+}
+
 export interface IbCycleDto {
   id: number;
   seq: number;
@@ -67,6 +74,8 @@ export interface IbCycleDto {
   feesCents: number;
   realizedCents: number;
   ended: boolean;
+  /** Empty for the open cycle. */
+  laterSplits: IbLaterSplitDto[];
 }
 
 export interface IbBooksDto {
@@ -94,6 +103,19 @@ export interface IbExplainStep {
   params: Record<string, string | number>;
 }
 
+/** A recorded split the owner has not answered: the run's figures as the split is assumed, and as they were before it. */
+export interface IbAssumedSplitDto {
+  effectiveOn: string;
+  ratioNum: number;
+  ratioDen: number;
+  /** `owner` for a split entered by hand. */
+  source: 'provider' | 'owner';
+  sharesBefore: number;
+  avgBefore: string | null;
+  shares: number;
+  avg: string | null;
+}
+
 export interface IbPlanDto {
   date: string;
   provisional: boolean;
@@ -118,6 +140,7 @@ export interface IbPlanDto {
   orders: IbOrderDto[];
   warnings: IbWarning[];
   explain: IbExplainStep[];
+  assumedSplits: IbAssumedSplitDto[];
 }
 
 export interface IbSplitHoldDto {
@@ -140,8 +163,11 @@ export interface IbRunDetailDto {
   splitHold: IbSplitHoldDto | null;
 }
 
-/** The plan as it was logged: without its orders and explanation, plus the cycle it belongs to. */
-export type IbLogStateDto = Omit<IbPlanDto, 'orders' | 'explain'> & { cycleSeq: number };
+/**
+ * The plan as it was logged: without its orders and explanation, plus the cycle it belongs to.
+ * `assumedSplits` is missing in a row logged before splits were assumed.
+ */
+export type IbLogStateDto = Omit<IbPlanDto, 'orders' | 'explain' | 'assumedSplits'> & { cycleSeq: number; assumedSplits?: IbAssumedSplitDto[] };
 
 export interface IbLogDto {
   id: number;
@@ -152,6 +178,10 @@ export interface IbLogDto {
   state: IbLogStateDto;
   orders: IbOrderDto[];
   explain: IbExplainStep[];
+  /** False for a row of an earlier cycle or of a closed run: the server refuses to check it (409 `ib-log-not-checkable`). */
+  checkable: boolean;
+  /** The later splits of the row's cycle. */
+  laterSplits: IbLaterSplitDto[];
 }
 
 export interface IbLogFieldDiffDto {
@@ -192,6 +222,11 @@ export interface IbCorrectionDto {
   note: string | null;
   createdAt: string;
   cycleSeq: number;
+  /** True for the current answer to a recorded split, which can be taken back. */
+  answersSplit: boolean;
+  /** That answer is a split whose ratio is not the recorded one; `recordedRatio` is then the recorded one, null otherwise. */
+  ratioMismatch: boolean;
+  recordedRatio: { ratioNum: number; ratioDen: number } | null;
 }
 
 export type IbCreateInput = { name: string; ticker: string; poolCents: number } & Partial<IbSettingsDto> & { costPpm?: number };
@@ -206,9 +241,12 @@ export interface IbFillInput {
   orderKind?: string;
 }
 
-/** The four bodies of POST /corrections. A "none" answer to a split hold may leave its date out. */
+/**
+ * The four bodies of POST /corrections. A `split` answers the split recorded for its date, whose ratio it takes.
+ * A "none" answer to a split hold may leave its date out.
+ */
 export type IbCorrectionInput =
-  | { kind: 'split'; effectiveOn: string; ratioNum: number; ratioDen: number; note?: string }
+  | { kind: 'split'; effectiveOn: string; note?: string }
   | { kind: 'manual'; effectiveOn: string; shares: number; avgPrice: string; note?: string }
   | { kind: 'cash'; effectiveOn: string; amountCents: number; note?: string }
   | { kind: 'none'; effectiveOn?: string; note?: string };

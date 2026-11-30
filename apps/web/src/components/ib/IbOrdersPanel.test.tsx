@@ -173,6 +173,13 @@ describe('IbOrdersPanel', () => {
     expect(lookup('ko', 'ib.blocked.noFunds')).toContain('새 사이클을 시작하기에 부족');
   });
 
+  it('words the waiting state', async () => {
+    await render(withPlan(ibPlan({ blocked: 'unsettled', kind: 'cycle-ended', orders: [], explain: [] })));
+    expect(byId('ibBlocked')!.textContent).toBe('The cycle looks finished, but a split is still assumed. Answer it to start the next cycle.');
+    expect(container.querySelector('table')).toBeNull();
+    expect(findButton('Resend to Telegram')).toBeUndefined();
+  });
+
   it('words the quantity column of a table apart from the shares held', async () => {
     expect(lookup('en', 'ib.colQty')).toBe('Shares');
     expect(lookup('ko', 'ib.colQty')).toBe('수량');

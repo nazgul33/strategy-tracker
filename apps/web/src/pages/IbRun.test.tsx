@@ -4,7 +4,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { holdNext } from '../testing/holdFetch';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
-import { IB_DETAIL, IB_HELD_DETAIL, ibPlan } from '../testing/ib';
+import { IB_ASSUMED_SPLIT, IB_DETAIL, IB_HELD_DETAIL, ibPlan } from '../testing/ib';
 import type { IbOrderDto } from '../api.ib.types';
 
 GlobalRegistrator.register();
@@ -141,6 +141,7 @@ describe('IbRunPage', () => {
     expect(rows()[6]![4]).toBe('Take profit');
     expect(document.querySelectorAll('[data-testid="ibExplain"] li')).toHaveLength(12);
     expect(byId('ibHoldBanner')).toBeNull();
+    expect(byId('ibSplitBanner')).toBeNull();
     expect(byId('ibFillsTodayNote')).toBeNull();
   });
 
@@ -161,6 +162,15 @@ describe('IbRunPage', () => {
     expect(findButton('Close')).toBeDefined();
     expect(byId('ibBlocked')!.textContent).toBe('No orders for this day: the run is paused or closed.');
     expect(container.querySelector('table')).toBeNull();
+  });
+
+  it('shows the assumed-split banner under the hold banner, above the summary', async () => {
+    detail = { ...IB_HELD_DETAIL, plan: { ...IB_HELD_DETAIL.plan, assumedSplits: [IB_ASSUMED_SPLIT] } };
+    await render();
+    expect(byId('ibSplitBanner')!.textContent).toContain('The price provider reports a 2-for-1 split on 2026-12-08.');
+    expect(byId('ibSplitAsAssumed-2026-12-08')).not.toBeNull();
+    expect(byId('ibHoldBanner')!.nextElementSibling).toBe(byId('ibSplitBanner'));
+    expect(byId('ibSplitBanner')!.nextElementSibling!.contains(byId('ibSummary'))).toBe(true);
   });
 
   it('a plan blocked for lack of a closing price shows its sentence, no table and no Resend button', async () => {

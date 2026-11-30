@@ -1,4 +1,5 @@
 import { describe, test, expect } from 'bun:test'
+import { addIbCorrection } from '../src/domain/ib/corrections'
 import { ensureCycle } from '../src/domain/ib/cycles'
 import { runIbMorning } from '../src/pipeline/ib-day'
 import { IB_PREV, IB_TODAY, ibDaySetup, ibFill, seedCloses, silence } from './ib-day-fixture'
@@ -86,5 +87,94 @@ describe('the IB 04:30 job: retries', () => {
     } finally {
       restore()
     }
+  })
+})
+
+describe('the IB 04:30 job: a cycle that ended on an earlier morning', () => {
+  test('without funds for the next one: one skipped row dated today and one message, however many passes', async () => {
+    // Bought at 1999.99 and sold at 0.0001 on 2026-12-03: the cycle ended on the morning of 12-04 with one cent left.
+    const s = await ibDaySetup()
+    s.f.ib.cycles[0]!.startDate = '2026-12-02'
+    await ibFill(s.f, s.runId, 'buy', 1, 19_999_900n, '2026-12-03')
+    await ibFill(s.f, s.runId, 'sell', 1, 1n, '2026-12-03')
+    expect(await runIbMorning(s.deps, { last: false })).toEqual({ sent: 0, paused: 0, skipped: 1, failed: 0 })
+    for (const last of [false, true]) {
+      expect(await runIbMorning(s.deps, { last })).toEqual({ sent: 0, paused: 0, skipped: 0, failed: 0 })
+    }
+    expect(s.f.ib.logs.map((l) => [l.kind, l.tradeDate])).toEqual([['skipped', IB_TODAY]])
+    expect(JSON.parse(s.f.ib.logs[0]!.stateJson)).toMatchObject({ blocked: 'no-funds', kind: 'cycle-ended', cycleSeq: 1 })
+    expect(s.f.ib.holds).toEqual([])
+    expect(s.sent).toHaveLength(1)
+    expect(s.sent[0]).toContain('not enough cash')
+  })
+})
+
+describe('the IB 04:30 job: a run waiting to be settled', () => {
+  // Cycle 1 from 2026-12-02: 10 shares bought, a 2-for-1 split recorded for 12-03 and not answered, 20 shares sold on 12-04.
+  async function waitingRun() {
+    const s = await ibDaySetup()
+    s.f.ib.cycles[0]!.startDate = '2026-12-02'
+    await ibFill(s.f, s.runId, 'buy', 10, 1_000_000n, '2026-12-02')
+    await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-12-03', numerator: 2, denominator: 1 }, [], null)
+    await ibFill(s.f, s.runId, 'sell', 20, 600_000n, '2026-12-04')
+    return s
+  }
+
+  test('a waiting run is retried without a row or a message', async () => {
+    const restore = silence()
+    try {
+      const s = await waitingRun()
+      expect(await runIbMorning(s.deps, { last: false })).toEqual({ sent: 0, paused: 0, skipped: 0, failed: 1 })
+      expect(s.f.ib.logs).toEqual([])
+      expect(s.f.ib.holds).toEqual([])
+      expect(s.f.ib.cycles).toHaveLength(1)
+      expect(s.sent).toEqual([])
+      expect(s.f.notifications).toEqual([])
+
+      const run = (await s.f.repos.ibRunRepo.get(s.runId))!
+      await addIbCorrection(run, { kind: 'split', effectiveOn: '2026-12-03' }, { repos: s.f.repos, now: { today: IB_TODAY, time: '04:45' } })
+      expect(await runIbMorning(s.deps, { last: false })).toEqual({ sent: 1, paused: 0, skipped: 0, failed: 0 })
+      expect(s.f.ib.logs.map((l) => [l.kind, JSON.parse(l.stateJson).cycleSeq])).toEqual([['morning', 2]])
+      expect(s.sent).toHaveLength(1)
+      expect(s.sent[0]).toContain('Buy ')
+    } finally {
+      restore()
+    }
+  })
+
+  test('the last pass skips it with the unsettled message and no hold', async () => {
+    const restore = silence()
+    try {
+      const s = await waitingRun()
+      expect(await runIbMorning(s.deps, { last: true })).toEqual({ sent: 0, paused: 0, skipped: 1, failed: 0 })
+      expect(s.f.ib.logs.map((l) => [l.kind, l.tradeDate])).toEqual([['skipped', IB_TODAY]])
+      expect(JSON.parse(s.f.ib.logs[0]!.stateJson)).toMatchObject({ blocked: 'unsettled', kind: 'cycle-ended', cycleSeq: 1 })
+      expect(s.f.ib.holds).toEqual([])
+      expect(s.f.ib.cycles).toHaveLength(1)
+      expect(s.sent).toEqual([
+        `Tq  TQQQ — No orders today (${IB_TODAY}): the cycle looks finished, but a split is still assumed. Answer it on the run page to start the next cycle.`,
+      ])
+      expect(s.f.notifications).toHaveLength(1)
+      expect(s.f.notifications[0]).toMatchObject({ runId: s.runId, text: s.sent[0] })
+      expect((await s.f.repos.ibRunRepo.get(s.runId))).toMatchObject({ status: 'active', holdReason: null })
+
+      expect(await runIbMorning(s.deps, { last: true })).toEqual({ sent: 0, paused: 0, skipped: 0, failed: 0 })
+      expect(s.f.ib.logs).toHaveLength(1)
+      expect(s.sent).toHaveLength(1)
+    } finally {
+      restore()
+    }
+  })
+
+  test('paused while waiting: one paused row dated today, however many passes', async () => {
+    const s = await waitingRun()
+    await s.f.repos.ibRunRepo.updateStatus(s.runId, 'paused', null)
+    for (const last of [false, true]) {
+      expect(await runIbMorning(s.deps, { last })).toEqual({ sent: 0, paused: 1, skipped: 0, failed: 0 })
+    }
+    expect(s.f.ib.logs.map((l) => [l.kind, l.tradeDate])).toEqual([['paused', IB_TODAY]])
+    expect(JSON.parse(s.f.ib.logs[0]!.stateJson)).toMatchObject({ blocked: 'paused', kind: 'cycle-ended', cycleSeq: 1 })
+    expect(s.f.ib.cycles).toHaveLength(1)
+    expect(s.sent).toEqual([])
   })
 })

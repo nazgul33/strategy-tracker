@@ -1,6 +1,7 @@
 import { eq, and, gte, lte, isNotNull, inArray, sql } from 'drizzle-orm'
 import * as s from './schema'
-import type { Db } from './db-type'
+import type { Db, DbOrTx } from './db-type'
+import type { PriceSplitRepo } from '../domain/repo-types'
 
 // Tickers arrive from many places (DB rows, client query params, Yahoo bars);
 // price_history keys must be canonical or the cache would fragment.
@@ -32,6 +33,23 @@ export function deadlockBackoffMs(attempt: number, random: () => number = Math.r
 
 export type BarRow = { ticker: string; tradeDate: string; open: bigint; high: bigint; low: bigint; close: bigint }
 
+// A split can hand in years of bars at once; they are written this many rows per statement.
+const SPLIT_BAR_CHUNK = 500
+
+// Full OHLC rows; also upgrades a legacy close-only row in place.
+async function upsertBarRows(q: DbOrTx, rows: BarRow[]): Promise<void> {
+  await q.insert(s.priceHistory).values(
+    rows.map((r) => ({ ticker: normTicker(r.ticker), tradeDate: r.tradeDate, open: r.open, high: r.high, low: r.low, close: r.close })),
+  ).onDuplicateKeyUpdate({
+    set: {
+      open: sql`values(${s.priceHistory.open})`,
+      high: sql`values(${s.priceHistory.high})`,
+      low: sql`values(${s.priceHistory.low})`,
+      close: sql`values(${s.priceHistory.close})`,
+    },
+  })
+}
+
 export function getBarRepos(
   db: Db,
   opts: { sleep?: (ms: number) => Promise<void>; random?: () => number } = {},
@@ -47,19 +65,9 @@ export function getBarRepos(
       ).onDuplicateKeyUpdate({ set: { close: sql`values(${s.priceHistory.close})` } })
       return rows.length
     },
-    // Full OHLC rows; also upgrades a legacy close-only row in place.
     async upsertBars(rows: BarRow[]): Promise<number> {
       if (!rows.length) return 0
-      await db.insert(s.priceHistory).values(
-        rows.map((r) => ({ ticker: normTicker(r.ticker), tradeDate: r.tradeDate, open: r.open, high: r.high, low: r.low, close: r.close })),
-      ).onDuplicateKeyUpdate({
-        set: {
-          open: sql`values(${s.priceHistory.open})`,
-          high: sql`values(${s.priceHistory.high})`,
-          low: sql`values(${s.priceHistory.low})`,
-          close: sql`values(${s.priceHistory.close})`,
-        },
-      })
+      await upsertBarRows(db, rows)
       return rows.length
     },
     async listForTicker(ticker: string, from?: string) {
@@ -79,7 +87,57 @@ export function getBarRepos(
         ? []
         : [{ tradeDate: r.tradeDate, open: r.open, high: r.high, low: r.low, close: r.close }])
     },
+    async oldestDate(ticker: string): Promise<string | null> {
+      const rows = await db.select({ tradeDate: s.priceHistory.tradeDate }).from(s.priceHistory)
+        .where(eq(s.priceHistory.ticker, normTicker(ticker))).orderBy(s.priceHistory.tradeDate).limit(1)
+      return rows[0]?.tradeDate ?? null
+    },
   }
+
+  const splitAt = (ticker: string, effectiveOn: string) => and(eq(s.priceSplits.ticker, normTicker(ticker)), eq(s.priceSplits.effectiveOn, effectiveOn))
+  const priceSplitRepo = {
+    async listForTicker(ticker) {
+      return db.select().from(s.priceSplits).where(eq(s.priceSplits.ticker, normTicker(ticker))).orderBy(s.priceSplits.effectiveOn)
+    },
+    async record(split, bars, lastCloseRef): ReturnType<PriceSplitRepo['record']> {
+      const ticker = normTicker(split.ticker)
+      const at = splitAt(ticker, split.effectiveOn)
+      const provider = { numerator: split.numerator, denominator: split.denominator, source: 'provider' as const }
+      for (let attempt = 1; ; attempt++) {
+        try {
+          return await db.transaction(async (tx) => {
+            // The locking read is what tells the outcomes apart: a second writer of the same split waits here and then finds the provider's row.
+            const [existing] = await tx.select({ source: s.priceSplits.source }).from(s.priceSplits).where(at).for('update')
+            if (existing?.source === 'provider') return 'exists'
+            if (existing) await tx.update(s.priceSplits).set(provider).where(at)
+            else await tx.insert(s.priceSplits).values({ ticker, effectiveOn: split.effectiveOn, ...provider })
+            for (let i = 0; i < bars.length; i += SPLIT_BAR_CHUNK) await upsertBarRows(tx, bars.slice(i, i + SPLIT_BAR_CHUNK))
+            if (lastCloseRef) {
+              await tx.update(s.ibReferencePrices).set({ price: lastCloseRef.price }).where(and(
+                eq(s.ibReferencePrices.ticker, ticker), eq(s.ibReferencePrices.tradeDate, lastCloseRef.tradeDate), eq(s.ibReferencePrices.source, 'last-close'),
+              ))
+            }
+            return existing ? 'replaced-owner' : 'recorded'
+          })
+        } catch (e) {
+          // With no row to lock, two first writers of the same split both pass the read on compatible gap locks and
+          // deadlock on the insert. The one rolled back tries again and finds the other's row.
+          if (!isDeadlock(e) || attempt >= 5) throw e
+          await sleep(deadlockBackoffMs(attempt, random))
+        }
+      }
+    },
+    async recordOwner(split) {
+      const [res] = await db.insert(s.priceSplits).ignore().values({
+        ticker: normTicker(split.ticker), effectiveOn: split.effectiveOn, numerator: split.numerator, denominator: split.denominator, source: 'owner',
+      })
+      return res.affectedRows > 0
+    },
+    async removeOwner(ticker, effectiveOn) {
+      const [res] = await db.delete(s.priceSplits).where(and(splitAt(ticker, effectiveOn), eq(s.priceSplits.source, 'owner')))
+      return res.affectedRows > 0
+    },
+  } satisfies PriceSplitRepo
 
   const barCoverageRepo = {
     async list(ticker: string): Promise<{ fromDate: string; toDate: string }[]> {
@@ -135,5 +193,5 @@ export function getBarRepos(
     },
   }
 
-  return { priceHistoryRepo, barCoverageRepo }
+  return { priceHistoryRepo, barCoverageRepo, priceSplitRepo }
 }

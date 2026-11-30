@@ -1,11 +1,13 @@
-// Corrections tab of an IB run: splits, share and price fixes and cash adjustments, newest first. They are append-only.
+// Corrections tab of an IB run: splits, share and price fixes and cash adjustments, newest first. They cannot be edited;
+// the answer to a recorded split can be taken back.
 import { useState } from 'react';
 
 import { ibApi } from '../../api.ib';
+import { errorText } from '../../errortext';
 import { isoDate } from '../../format';
 import { useT } from '../../i18n';
 import { useAsync } from '../hooks';
-import { Button, EmptyNote, Spinner, TableWrap, Td, Th } from '../ui';
+import { Button, EmptyNote, ErrorNote, Modal, Spinner, TableWrap, Td, Th } from '../ui';
 import { VrPanelState } from '../vr/VrPanelState';
 import { IbCashDialog } from './IbCashDialog';
 import { IbManualDialog } from './IbManualDialog';
@@ -25,11 +27,33 @@ export function IbCorrectionsPanel({ runId, today, onChanged }: IbCorrectionsPan
   const t = useT();
   const { data, error, loading, reload } = useAsync(() => ibApi.listCorrections(runId), [runId]);
   const [open, setOpen] = useState<Open>(null);
+  const [takeBackId, setTakeBackId] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [takeBackError, setTakeBackError] = useState<string | null>(null);
 
   const done = () => {
     setOpen(null);
+    setTakeBackId(null);
     void reload();
     onChanged();
+  };
+
+  const askTakeBack = (id: number | null) => {
+    setTakeBackError(null);
+    setTakeBackId(id);
+  };
+
+  const takeBack = async (correctionId: number) => {
+    setBusy(true);
+    setTakeBackError(null);
+    try {
+      await ibApi.removeCorrection(runId, correctionId);
+      done();
+    } catch (err) {
+      setTakeBackError(errorText(err, t, 'ibErr'));
+    } finally {
+      setBusy(false);
+    }
   };
 
   const body = () => {
@@ -45,6 +69,7 @@ export function IbCorrectionsPanel({ runId, today, onChanged }: IbCorrectionsPan
             <Th>{t('ib.colCorrection')}</Th>
             <Th>{t('ib.colSetTo')}</Th>
             <Th>{t('manualNote')}</Th>
+            <Th className="text-right">{t('fillColActions')}</Th>
           </tr>
         </thead>
         <tbody>
@@ -52,8 +77,22 @@ export function IbCorrectionsPanel({ runId, today, onChanged }: IbCorrectionsPan
             <tr key={c.id}>
               <Td className="whitespace-nowrap tabular-nums">{isoDate(c.effectiveOn)}</Td>
               <Td>{correctionKindText(t, c.kind)}</Td>
-              <Td className="whitespace-nowrap tabular-nums">{correctionSetText(t, c)}</Td>
+              <Td className="tabular-nums">
+                <span className="whitespace-nowrap">{correctionSetText(t, c)}</span>
+                {c.ratioMismatch && c.recordedRatio !== null && (
+                  <p data-testid={`ibCorrMismatch-${c.id}`} className="text-xs text-warning">
+                    {t('ib.corrRatioMismatch', { num: c.recordedRatio.ratioNum, den: c.recordedRatio.ratioDen })}
+                  </p>
+                )}
+              </Td>
               <Td>{c.note === null || c.note === '' ? '—' : c.note}</Td>
+              <Td className="text-right">
+                {c.answersSplit && (
+                  <Button data-testid={`ibCorrTakeBack-${c.id}`} onClick={() => askTakeBack(c.id)}>
+                    {t('ib.corrTakeBack')}
+                  </Button>
+                )}
+              </Td>
             </tr>
           ))}
         </tbody>
@@ -83,6 +122,22 @@ export function IbCorrectionsPanel({ runId, today, onChanged }: IbCorrectionsPan
       {open === 'cash' && <IbCashDialog {...dialogProps} onSaved={done} />}
       {open === 'split' && <IbSplitDialog {...dialogProps} hold={null} onDone={done} />}
       {open === 'manual' && <IbManualDialog {...dialogProps} hold={null} onDone={done} />}
+      {takeBackId !== null && (
+        <Modal title={t('ib.corrTakeBack')} onClose={() => askTakeBack(null)} closeOnEscape={false} dismissible={!busy}>
+          <div className="space-y-3">
+            {takeBackError !== null && <ErrorNote message={takeBackError} />}
+            <p className="text-sm">{t('ib.corrTakeBackConfirm')}</p>
+            <div className="flex justify-end gap-2">
+              <Button disabled={busy} onClick={() => askTakeBack(null)}>
+                {t('cancel')}
+              </Button>
+              <Button variant="primary" busy={busy} onClick={() => void takeBack(takeBackId)}>
+                {t('confirm')}
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

@@ -1,6 +1,8 @@
 import { spyOn } from 'bun:test'
+import type { OHLCBar, SplitEvent } from '@st/market-data'
 import { DEFAULT_MR_PARAMS } from '@st/strategies'
 import { defaultIbSettings } from '@st/strategies/infinite-buying'
+import { makeSplitRecorder } from '../src/market/splits'
 import type { DayDeps } from '../src/pipeline/day'
 import { makeFakes } from './http-fakes'
 
@@ -14,8 +16,12 @@ interface Opts {
   name?: string
   /** What the pre-market fetch does: a price, null, a throw, or no fetch wired at all. */
   premarket?: bigint | null | 'throw' | 'absent'
-  /** What the last-close fetch answers; a throw makes it reject. */
+  /** What the last-close fetch answers; a throw makes it reject. By default it agrees with the close stored for IB_PREV, and answers 100_000n when none is. */
   close?: { date: string; close: bigint } | 'throw'
+  /** The split events the last-close fetch reports with its close. */
+  splits?: SplitEvent[]
+  /** The bars the split recorder's refresh of the stored prices is answered with. */
+  refreshed?: OHLCBar[]
   runs?: 0 | 1
 }
 
@@ -27,6 +33,8 @@ export async function ibDaySetup(over: Partial<DayDeps> = {}, o: Opts = {}) {
   const ticker = o.ticker ?? 'TQQQ'
   const runId = o.runs === 0 ? 0 : await f.repos.ibRunRepo.create(ibRunInput(ticker, o.name ?? 'Tq'))
   const sent: string[] = []
+  /** What each entry of `sent` was sent with as the third argument: `undefined` when there was none. */
+  const sentExtras: (Record<string, unknown> | undefined)[] = []
   const fetched: string[] = []
   const preCalls: [string, string][] = []
   const premarket = o.premarket === undefined ? 101_000n : o.premarket
@@ -35,15 +43,17 @@ export async function ibDaySetup(over: Partial<DayDeps> = {}, o: Opts = {}) {
     fetchLastClose: async (tk) => {
       fetched.push(tk)
       if (o.close === 'throw') throw new Error('close down')
-      return o.close ?? { date: IB_PREV, close: 100_000n }
+      const stored = (await f.repos.priceHistoryRepo.listForTicker(tk)).find((r) => r.tradeDate === IB_PREV)
+      return { ...(o.close ?? { date: IB_PREV, close: stored?.close ?? 100_000n }), ...(o.splits ? { splits: o.splits } : {}) }
     },
     crossCheck: async () => ({ agree: true }),
-    send: async (_c, text) => { sent.push(text) },
+    send: async (_c, text, extra) => { sent.push(text); sentExtras.push(extra) },
     allowedChatIds: ['c1'],
     repos: f.repos,
     params: () => DEFAULT_MR_PARAMS,
     digestLang: 'en',
     persistClose: async (tk, d, c) => { await f.repos.priceHistoryRepo.upsertMany([{ ticker: tk, tradeDate: d, close: c }]) },
+    recordSplits: makeSplitRecorder({ fetchBars: async () => ({ bars: o.refreshed ?? [], splits: [] }), repos: f.repos, today: () => deps.today() }),
     ...(premarket === 'absent' ? {} : {
       fetchPreMarketPrice: async (tk: string, d: string) => {
         preCalls.push([tk, d])
@@ -53,7 +63,7 @@ export async function ibDaySetup(over: Partial<DayDeps> = {}, o: Opts = {}) {
     }),
     ...over,
   }
-  return { f, deps, sent, fetched, preCalls, runId, ticker }
+  return { f, deps, sent, sentExtras, fetched, preCalls, runId, ticker }
 }
 
 export const addIbRun = (f: Fakes, ticker: string, name: string, startDate = IB_PREV) => f.repos.ibRunRepo.create(ibRunInput(ticker, name, startDate))

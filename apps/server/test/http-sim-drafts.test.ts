@@ -1,6 +1,6 @@
 import { describe, test, expect } from 'bun:test'
 import { isTradingDay } from '@st/calendar'
-import { MarketDataError, type OHLCBar } from '@st/market-data'
+import { MarketDataError, type OHLCBar, type SplitEvent } from '@st/market-data'
 import { createApp } from '../src/http/app'
 import { makeCachedBarReader } from '../src/market/bars'
 import { makeFakes, makeDeps, json, loginAs } from './http-fakes'
@@ -23,7 +23,7 @@ describe('http sim drafts', () => {
     const f = makeFakes()
     const deps = makeDeps(f)
     const upstream = { calls: 0, failNext: false, between: null as null | (() => Promise<void>) }
-    const raw = async (_t: string, from: string, to: string): Promise<OHLCBar[]> => {
+    const raw = async (_t: string, from: string, to: string): Promise<{ bars: OHLCBar[]; splits: SplitEvent[] }> => {
       upstream.calls += 1
       const hook = upstream.between
       upstream.between = null // one interleaving per test, however many provider calls the read makes
@@ -32,7 +32,7 @@ describe('http sim drafts', () => {
       const out: OHLCBar[] = []
       for (let d = from; d <= to; d = day(d, 1)) if (isTradingDay(d)) out.push(mkBar(d))
       if (out.length === 0) throw new MarketDataError('no-data')
-      return out
+      return { bars: out, splits: [] }
     }
     deps.fetchDailyBars = makeCachedBarReader({ upstream: raw, repos: f.repos, today: deps.today })
     const app = createApp(deps)

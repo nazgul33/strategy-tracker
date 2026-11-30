@@ -3,7 +3,7 @@ import type { RepoSurface } from '../domain/booking'
 import type { CaptureChoiceRepo } from '../domain/capture-choice'
 import type { PoolBucketRepo } from '../domain/pool-edit'
 import type { OHLCBar } from '@st/market-data'
-import type { FillRepo, NotificationRepo, OrderRepo, PendingRepo, RunRepo } from '../domain/repo-types'
+import type { FillRepo, NotificationRepo, OrderRepo, PendingRepo, PriceSplitRepo, RunRepo } from '../domain/repo-types'
 import type { IbRepos } from '../domain/ib/repo-types'
 import type { SharedRunRepo, VrRepos } from '../domain/vr/repo-types'
 import type { SimRepoSurface } from '../sim/sim'
@@ -16,7 +16,9 @@ export interface HttpRepoSurface extends RepoSurface, VrRepos, IbRepos {
   priceHistoryRepo: BarCacheRepos['priceHistoryRepo'] & {
     upsertMany(rows: { ticker: string; tradeDate: string; close: bigint }[]): Promise<number>
     listForTicker(ticker: string, from?: string): Promise<{ tradeDate: string; close: bigint }[]>
+    oldestDate(ticker: string): Promise<string | null>
   }
+  priceSplitRepo: PriceSplitRepo
   barCoverageRepo: BarCacheRepos['barCoverageRepo']
   settingsRepo: { getAll(): Promise<Record<string, string>>; set(key: string, value: string): Promise<void> }
   poolEditRepo: { insert(input: { runId: number; poolCents: number }): Promise<void> }
@@ -41,7 +43,7 @@ export interface HttpDeps {
   // The price-history route relies on this reader persisting the bars it returns (production wires the cached reader); each bar carries `date`.
   fetchDailyBars: (ticker: string, from: string, to: string) => Promise<OHLCBar[]>
   allowedChatIds: string[]
-  send: (chatId: string, text: string) => Promise<void>
+  send: (chatId: string, text: string, extra?: Record<string, unknown>) => Promise<void>
   routeCapture: RouteCapture
   /** optional: the clock the dashboard and the IB pages read the New York date and time from; the real time by default */
   now?: () => Date

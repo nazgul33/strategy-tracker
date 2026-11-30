@@ -1,4 +1,5 @@
 import type { ISODate, RunState } from '@st/core'
+import type { BarRow } from '../db/repos-bars'
 import type { CaptureImageInsert, CaptureImageListing } from '../db/repos-vision'
 import type { CaptureChoiceRepo } from './capture-choice'
 import type { CorrectionRepo } from './correction-types'
@@ -123,6 +124,24 @@ export interface RunRepo {
   updateOrderShaping(id: number, v: { buyGapPpm: number; sellGapPpm: number; cutLossPpm: number }): Promise<void>
 }
 
+export interface PriceSplitRow { ticker: string; effectiveOn: ISODate; numerator: number; denominator: number; source: 'provider' | 'owner'; recordedAt: string }
+export interface NewPriceSplit { ticker: string; effectiveOn: ISODate; numerator: number; denominator: number }
+export interface PriceSplitRepo {
+  /** Ascending effectiveOn. */
+  listForTicker(ticker: string): Promise<PriceSplitRow[]>
+  /**
+   * A provider's split. One transaction: the split row with source `provider`, the bars (overwriting stored ones), and, when
+   * `lastCloseRef` is given, the price of the ticker's `ib_reference_prices` row for that day with source `last-close`.
+   * 'exists', with nothing written, when a provider's row is already there. 'replaced-owner' when an owner's row for that
+   * ticker and day was replaced (ratio and source) in the same transaction.
+   */
+  record(split: NewPriceSplit, bars: BarRow[], lastCloseRef: { tradeDate: ISODate; price: bigint } | null): Promise<'recorded' | 'replaced-owner' | 'exists'>
+  /** An owner's split: the row with source `owner`, no price touched. False when any row exists for that ticker and day. */
+  recordOwner(split: NewPriceSplit): Promise<boolean>
+  /** Deletes the row when its source is `owner`; false otherwise. */
+  removeOwner(ticker: string, effectiveOn: ISODate): Promise<boolean>
+}
+
 export interface RepoSurface {
   runRepo: Pick<RunRepo, 'list' | 'get' | 'create' | 'updateStatus'>
   bucketRepo: { loadState(runId: number): Promise<RunState>; saveState(runId: number, state: RunState): Promise<void> }
@@ -153,7 +172,12 @@ export interface RepoSurface {
 /** What the morning pipeline needs beyond RepoSurface. */
 export interface DayRepoSurface extends RepoSurface, VrRepos, IbRepos {
   /** The 04:30 job reads the stored closes of an IB run's ticker. */
-  priceHistoryRepo: { listForTicker(ticker: string, from?: string): Promise<{ tradeDate: string; close: bigint }[]> }
+  priceHistoryRepo: {
+    listForTicker(ticker: string, from?: string): Promise<{ tradeDate: string; close: bigint }[]>
+    /** The first stored day of the ticker, null when it has none. */
+    oldestDate(ticker: string): Promise<string | null>
+  }
+  priceSplitRepo: PriceSplitRepo
   /** Every VR run's cycle is held while a Telegram screenshot waits for its strategy. */
   captureChoiceRepo: Pick<CaptureChoiceRepo, 'countOpen'>
   bucketRepo: RepoSurface['bucketRepo'] & {

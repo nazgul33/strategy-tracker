@@ -291,7 +291,7 @@ only — nothing on weekends:
 | --- | --- |
 | 07:30 Mon–Fri | Morning pipeline: digest with buy/sell LOCs, forced sells, notices. On an NYSE holiday it sends a "market closed" note instead of a digest. |
 | 16:05 Mon–Fri | Fill-capture reminder (skipped on market holidays). |
-| 17:00, 18:00, 19:00 Mon–Fri | Evening close job: stores the day's closing price for every active or paused run's ticker (skipped on market holidays; no message). |
+| 17:00, 18:00, 19:00 Mon–Fri | Evening close job: stores the day's closing price for every active or paused run's ticker (skipped on market holidays; no message, except the notice for a stock split recorded with it — see the bar-cache caveat below). |
 | Dec 1, 08:00 | Calendar-maintenance nudge (see caveat below). |
 
 The digest carries one "⚠️ Unconfirmed orders from <date>: N" line per trade date, oldest first, naming every order left unresolved that no recorded digest has named yet, each exactly once; if a morning's digest could not be recorded, or the orders could not be marked afterwards, they are named again the next morning.
@@ -319,10 +319,25 @@ proceeds with the local calendar.)
 
 Daily OHLC bars are cached for good: a date range once marked covered in `bar_coverage` is never
 refetched (`apps/server/src/market/bars.ts`). Yahoo restates historical OHLC after a split or
-similar corporate action, so a sim spanning the event would mix pre-split cached bars with
-post-split fresh ones — one series at two price scales, silently.
+similar corporate action.
 
-After a corporate action on a tracked ticker, clear its coverage so the next read refetches:
+**Splits are handled by the server.** Every price request (the morning, evening and 04:30 jobs and
+the bar cache) also asks Yahoo for its split events. When an answer reports a split that is not
+recorded yet and a stored price of the ticker is dated before it, the server fetches the ticker's
+bars again from its oldest stored day through the last finished day and, in one step, overwrites
+the stored bars and records the split in `price_splits` (`apps/server/src/market/splits.ts`). The
+stored prices of a ticker are therefore on one scale: adjusted for exactly the splits recorded as
+the provider's. You get one notice per recorded split, naming the runs on the ticker. Infinite
+Buying runs assume the split until you answer it on the run page; mean-reversion and Value
+Rebalancing books are not adjusted. If the refresh fails, the split is not recorded, the close
+counts as missing and the next price request tries again.
+
+A split you enter by hand on an Infinite Buying run (one the provider does not report) is recorded
+as yours and changes no stored price; the run reads the earlier closes through it.
+
+What is left to you is a restatement Yahoo does not report as a split event: a sim spanning it
+would mix cached bars on the old scale with fresh ones on the new, silently. Clear the ticker's
+coverage so the next read refetches:
 
 ```sql
 DELETE FROM bar_coverage WHERE ticker = 'NVDA';

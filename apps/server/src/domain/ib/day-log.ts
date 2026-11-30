@@ -1,30 +1,58 @@
 import { IB_ENGINE_VERSION, type IbExplainStep, type IbOrder } from '@st/strategies/infinite-buying'
 import type { IbOrdersView } from '@st/telegram/ib'
 import type { IbCycleRow, IbDayLogRow, IbLogKind, IbRunRow, NewIbDayLog } from './repo-types'
-import type { IbPlanView } from './view'
+import type { IbAssumedSplitView } from './split-views'
+import type { IbCycleView, IbLaterSplit, IbPlanView } from './view'
 
 export interface IbOrderDto { side: 'buy' | 'sell'; type: 'loc' | 'moc' | 'limit'; kind: string; price: string | null; shares: number; remarks: string[] }
-export type IbPlanDto = Omit<IbPlanView, 'avg' | 'starPrice' | 'ref' | 'lastClose' | 'prevCloses' | 'orders'> & {
+export type IbAssumedSplitDto = Omit<IbAssumedSplitView, 'avgBefore' | 'avg'> & { avgBefore: string | null; avg: string | null }
+export type IbPlanDto = Omit<IbPlanView, 'avg' | 'starPrice' | 'ref' | 'lastClose' | 'prevCloses' | 'orders' | 'assumedSplits'> & {
   avg: string | null; starPrice: string | null; ref: { price: string; source: string } | null; lastClose: string | null; prevCloses: string[]; orders: IbOrderDto[]
+  assumedSplits: IbAssumedSplitDto[]
 }
 export interface IbLogDto {
   id: number; tradeDate: string; kind: IbLogKind; createdAt: string; engineVersion: number; state: object; orders: IbOrderDto[]; explain: IbExplainStep[]
+  /** Whether the row may be replayed with the data stored now. */
+  checkable: boolean
+  /** The splits recorded after the row's cycle ended; the row is in the shares of its own day. */
+  laterSplits: IbLaterSplit[]
 }
+/** `cycles` is `cycleViews`', ascending seq. */
+export interface IbLogContext { cycles: readonly IbCycleView[]; runClosed: boolean }
 
 // Prices are bigints; the wire form writes them as decimal strings.
 export const wire = (x: unknown): string => JSON.stringify(x, (_k, v) => (typeof v === 'bigint' ? v.toString() : v))
 
 export const planDto = (plan: IbPlanView): IbPlanDto => JSON.parse(wire(plan))
 
-export const logDto = (r: IbDayLogRow): IbLogDto => ({
-  id: r.id, tradeDate: r.tradeDate, kind: r.kind, createdAt: r.createdAt, engineVersion: r.engineVersion,
-  state: JSON.parse(r.stateJson), orders: JSON.parse(r.ordersJson), explain: JSON.parse(r.explainJson),
-})
+/** The cycle a log row of `tradeDate` belongs to: the last one that started on or before that day, else the first. */
+export const cycleOfLog = <C extends { startDate: string }>(cycles: readonly C[], tradeDate: string): C | undefined =>
+  [...cycles].reverse().find((c) => c.startDate <= tradeDate) ?? cycles[0]
+
+/**
+ * Where a log row stands. It is checkable only in the latest cycle of a run that is not closed: an ended cycle stands on its own records,
+ * whatever the stored prices become, and says which splits came after it.
+ */
+export function logStanding(r: Pick<IbDayLogRow, 'tradeDate'>, ctx: IbLogContext): Pick<IbLogDto, 'checkable' | 'laterSplits'> {
+  const cycle = cycleOfLog(ctx.cycles, r.tradeDate)
+  return { checkable: !ctx.runClosed && cycle?.ended === false, laterSplits: cycle?.laterSplits ?? [] }
+}
+
+export function logDto(r: IbDayLogRow, ctx: IbLogContext): IbLogDto {
+  return {
+    id: r.id, tradeDate: r.tradeDate, kind: r.kind, createdAt: r.createdAt, engineVersion: r.engineVersion,
+    state: JSON.parse(r.stateJson), orders: JSON.parse(r.ordersJson), explain: JSON.parse(r.explainJson),
+    ...logStanding(r, ctx),
+  }
+}
 
 export const orderDto = (o: IbOrder): IbOrderDto =>
   ({ side: o.side, type: o.type, kind: o.kind, price: o.price === null ? null : o.price.toString(), shares: o.shares, remarks: [...o.remarks] })
 
-/** The daily log row of a plan: the state without the orders and the explanation, the orders, the explanation, and the engine version. */
+/**
+ * The daily log row of a plan: the state without the orders and the explanation (the assumed splits are part of it), the orders, the
+ * explanation, and the engine version.
+ */
 export function logRow(kind: IbLogKind, runId: number, cycleSeq: number, plan: IbPlanView): NewIbDayLog {
   const { orders, explain, ...state } = plan
   return {
@@ -45,5 +73,6 @@ export function ordersViewOf(run: IbRunRow, cycle: IbCycleRow, plan: IbPlanView)
     t: plan.t, splits: cycle.splits, starPpm: plan.starPpm, starPrice: plan.starPrice, ref, lastClose,
     shares: plan.shares, avg: plan.avg, cashCents: plan.cashCents,
     orders: plan.orders.map((o) => ({ ...o, remarks: [...o.remarks] })), warnings: [...plan.warnings],
+    assumedSplits: plan.assumedSplits.map((s) => ({ ...s })),
   }
 }

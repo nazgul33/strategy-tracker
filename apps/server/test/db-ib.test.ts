@@ -175,6 +175,23 @@ describeIf('db integration: infinite buying repositories', () => {
     expect(await repos.ibCorrectionRepo.listForRun(b)).toHaveLength(1)
   })
 
+  test('deleteById removes one correction of the run and nothing of another run', async () => {
+    const a = await repos.ibRunRepo.create(newIb())
+    const b = await repos.ibRunRepo.create(newIb())
+    const none = { kind: 'none' as const, effectiveOn: '2026-11-05', ratioNum: null, ratioDen: null, shares: null, avgPrice: null, amountCents: null, note: null }
+    const kept = await repos.ibCorrectionRepo.insert({ ...none, runId: a })
+    const gone = await repos.ibCorrectionRepo.insert({ ...none, runId: a, kind: 'split', ratioNum: 2, ratioDen: 1 })
+    const foreign = await repos.ibCorrectionRepo.insert({ ...none, runId: b })
+    await repos.ibCorrectionRepo.deleteById(b, gone)
+    await repos.ibCorrectionRepo.deleteById(a, foreign)
+    expect((await repos.ibCorrectionRepo.listForRun(a)).map((r) => r.id)).toEqual([kept, gone])
+    expect((await repos.ibCorrectionRepo.listForRun(b)).map((r) => r.id)).toEqual([foreign])
+    await repos.ibCorrectionRepo.deleteById(a, gone)
+    await repos.ibCorrectionRepo.deleteById(a, gone)
+    expect((await repos.ibCorrectionRepo.listForRun(a)).map((r) => r.id)).toEqual([kept])
+    expect((await repos.ibCorrectionRepo.listForRun(b)).map((r) => r.id)).toEqual([foreign])
+  })
+
   test('holds are listed by from date, then id; closeOpen closes only open rows of the run and counts them', async () => {
     const a = await repos.ibRunRepo.create(newIb())
     const b = await repos.ibRunRepo.create(newIb())

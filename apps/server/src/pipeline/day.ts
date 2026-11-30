@@ -7,6 +7,8 @@ import { withRunLock } from '../domain/run-lock'
 import { renderDigest, renderClosed, renderReminder } from '@st/telegram/digest'
 import { t } from '@st/telegram/i18n'
 import type { DayPlan } from '@st/core'
+import type { SplitEvent } from '@st/market-data'
+import type { RecordSplits } from '../market/splits'
 import { fetchCheckedClose } from './close'
 import { catchUpCloses } from './close-catchup'
 import { notifyDay } from './notify'
@@ -14,9 +16,10 @@ import { processVrRuns } from './vr-day'
 
 export interface DayDeps {
   today: () => ISODate
-  fetchLastClose: (ticker: string) => Promise<{ date: ISODate; close: bigint }>
+  /** `splits`: the split events the provider reported with the close; `fetchClose` hands them to `recordSplits` */
+  fetchLastClose: (ticker: string) => Promise<{ date: ISODate; close: bigint; splits?: SplitEvent[] }>
   crossCheck: (date: ISODate) => Promise<{ agree: boolean; remoteOpen?: boolean; error?: string }>
-  send: (chatId: string, text: string) => Promise<void>
+  send: (chatId: string, text: string, extra?: Record<string, unknown>) => Promise<void>
   allowedChatIds: string[]
   repos: DayRepoSurface
   params: (run: RunRow) => MrParams
@@ -29,6 +32,8 @@ export interface DayDeps {
   now?: () => Date
   /** optional: the pre-market price an IB run's reference price is read from; absent, null or a throw means the last close is used */
   fetchPreMarketPrice?: (ticker: string, date: ISODate) => Promise<bigint | null>
+  /** optional: records a reported split together with a refresh of the stored prices; while one is pending the close counts as missing */
+  recordSplits?: RecordSplits
 }
 
 export type MorningResult = 'weekend' | 'closed' | 'conflict' | 'data-error' | 'sent'

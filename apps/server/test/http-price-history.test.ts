@@ -32,10 +32,11 @@ describe('http price-history', async () => {
     const calls: [string, string][] = []
     const upstream = async (_t: string, from: string, to: string) => {
       calls.push([from, to])
-      return ALL_BARS.filter((d) => d >= from && d <= to).map((d) => {
+      const bars = ALL_BARS.filter((d) => d >= from && d <= to).map((d) => {
         const c = BigInt(d.slice(8)) * 100n
         return { date: d, open: c, high: c + 1n, low: c - 1n, close: c }
       })
+      return { bars, splits: [] }
     }
     const deps = makeDeps(f)
     deps.fetchDailyBars = makeCachedBarReader({ upstream, repos: f.repos, today: deps.today })
@@ -85,10 +86,11 @@ describe('http price-history', async () => {
     const calls: [string, string][] = []
     const upstream = async (_t: string, from: string, to: string) => {
       calls.push([from, to])
-      return ALL_BARS.filter((d) => d >= from && d <= to).map((d) => {
+      const bars = ALL_BARS.filter((d) => d >= from && d <= to).map((d) => {
         const c = BigInt(d.slice(8)) * 100n
         return { date: d, open: c, high: c + 1n, low: c - 1n, close: c }
       })
+      return { bars, splits: [] }
     }
     const deps = makeDeps(f)
     deps.fetchDailyBars = makeCachedBarReader({ upstream, repos: f.repos, today: deps.today })

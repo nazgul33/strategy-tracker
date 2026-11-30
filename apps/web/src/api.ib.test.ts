@@ -29,7 +29,8 @@ const SETTINGS: IbSettingsDto = {
 };
 const FILL = { side: 'buy', shares: 3, price: '71.80', fee: '0.50', filledOn: '2026-12-08', orderKind: 'main' } as const;
 const FILL_BODY = { side: 'buy', shares: 3, price: '71.80', fee: '0.50', filledOn: '2026-12-08', orderKind: 'main' };
-const SPLIT: IbCorrectionInput = { kind: 'split', effectiveOn: '2026-12-08', ratioNum: 1, ratioDen: 10, note: 'reverse split' };
+const SPLIT: IbCorrectionInput = { kind: 'split', effectiveOn: '2026-12-08', note: 'reverse split' };
+const RATIO = { effectiveOn: '2026-12-08', ratioNum: 1, ratioDen: 10 };
 const FULL_CREATE = { name: 'R', ticker: 'SOXL', ...SETTINGS, costPpm: 700 };
 
 type Row = [label: string, call: (api: IbApi) => Promise<unknown>, method: string | undefined, url: string, body?: unknown];
@@ -47,6 +48,9 @@ const ROWS: Row[] = [
   ['deleteFill', (a) => a.deleteFill(5, 12), 'DELETE', '/api/ib/runs/5/fills/12', {}],
   ['listCorrections', (a) => a.listCorrections(5), undefined, '/api/ib/runs/5/corrections'],
   ['addCorrection', (a) => a.addCorrection(5, SPLIT), 'POST', '/api/ib/runs/5/corrections', SPLIT],
+  ['removeCorrection', (a) => a.removeCorrection(5, 9), 'DELETE', '/api/ib/runs/5/corrections/9', {}],
+  ['enterSplit', (a) => a.enterSplit(5, RATIO), 'POST', '/api/ib/runs/5/splits', RATIO],
+  ['removeSplit', (a) => a.removeSplit(5, '2026-12-08'), 'DELETE', '/api/ib/runs/5/splits/2026-12-08', {}],
   ['listLog', (a) => a.listLog(5), undefined, '/api/ib/runs/5/log'],
   ['checkLog', (a) => a.checkLog(5, 21), undefined, '/api/ib/runs/5/log/21/check'],
   ['resend', (a) => a.resend(5, true), 'POST', '/api/ib/runs/5/resend', { send: true }],
@@ -116,6 +120,8 @@ describe('IbApi void methods', () => {
     ['saveSettings', (a: IbApi) => a.saveSettings(5, { ...SETTINGS, costPpm: 700 })],
     ['updateFill', (a: IbApi) => a.updateFill(5, 12, FILL)],
     ['deleteFill', (a: IbApi) => a.deleteFill(5, 12)],
+    ['removeCorrection', (a: IbApi) => a.removeCorrection(5, 9)],
+    ['removeSplit', (a: IbApi) => a.removeSplit(5, '2026-12-08')],
   ])('%s resolves to undefined on a 204', async (_label, call) => {
     const { api } = recorder(204);
     await expect(call(api)).resolves.toBeUndefined();
@@ -175,14 +181,29 @@ describe('IbApi fill bodies', () => {
 
 describe('IbApi corrections', () => {
   test.each<IbCorrectionInput>([
-    { kind: 'split', effectiveOn: '2026-12-08', ratioNum: 1, ratioDen: 10 },
+    { kind: 'split', effectiveOn: '2026-12-08' },
     { kind: 'manual', effectiveOn: '2026-12-08', shares: 10, avgPrice: '60.86', note: 'broker' },
     { kind: 'cash', effectiveOn: '2026-12-08', amountCents: -2500 },
     { kind: 'none' },
+    { kind: 'none', effectiveOn: '2026-12-08' },
   ])('sends the %o body as given', async (input) => {
     const { calls, api } = recorder(201, { id: 3 });
     await expect(api.addCorrection(5, input)).resolves.toEqual({ id: 3 });
     expect(JSON.parse(String(calls[0]!.init?.body))).toEqual(input);
+  });
+});
+
+describe('IbApi splits', () => {
+  test('enterSplit resolves to the id of the run\'s answer and whether the ratio was applied', async () => {
+    const { api } = recorder(201, { id: 3, applied: true });
+    await expect(api.enterSplit(5, RATIO)).resolves.toEqual({ id: 3, applied: true });
+    const kept = recorder(201, { id: 2, applied: false });
+    await expect(kept.api.enterSplit(5, RATIO)).resolves.toEqual({ id: 2, applied: false });
+  });
+
+  test('a refused removal keeps its code', async () => {
+    const { api } = recorder(422, { error: 'ib-split-in-use' });
+    await expect(api.removeSplit(5, '2026-12-08')).rejects.toMatchObject({ status: 422, code: 'ib-split-in-use' });
   });
 });
 

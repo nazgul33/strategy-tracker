@@ -1,4 +1,4 @@
-// Shown while a run waits for an answer about a suspected split: the two closes and the three ways to answer.
+// Shown while a run waits for an answer about a suspected split: why it is held, the two closes and the three ways to answer.
 import { useState } from 'react';
 
 import { ibApi } from '../../api.ib';
@@ -49,12 +49,16 @@ export function IbHoldBanner({
   };
 
   const dialogProps = { runId: run.id, hold, today, onClose: () => setOpen(null), onDone: done };
+  // The hold has two triggers: only with both closes known did prices move like a split.
+  const moved = hold !== null && hold.prevClose !== null && hold.lastClose !== null;
 
   return (
     <div data-testid="ibHoldBanner" className="space-y-3 rounded-lg border border-warning/40 bg-warning/10 p-4">
       <div>
         <h2 className="text-sm font-semibold text-warning">{t('ib.hold.title')}</h2>
-        <p className="mt-1 text-sm">{t('ib.hold.text')}</p>
+        <p data-testid="ibHoldText" className="mt-1 text-sm">
+          {t(moved ? 'ib.hold.text' : 'ib.hold.textNoBars')}
+        </p>
         {hold !== null && (
           <p data-testid="ibHoldCloses" className="mt-1 text-sm tabular-nums">
             {t('ib.hold.closes', {

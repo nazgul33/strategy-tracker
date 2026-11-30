@@ -95,7 +95,7 @@ describe('makeCachedBarReader', () => {
     today = '2026-01-09'
     const first = await read('AAPL', '2026-01-05', '2026-01-09')
     expect(first.map((b) => b.date)).toContain('2026-01-09')
-    expect(up.state.ranges).toEqual([['2026-01-05', '2026-01-08'], ['2026-01-09', '2026-01-09']])
+    expect(up.state.ranges).toEqual([['2026-01-09', '2026-01-09'], ['2026-01-05', '2026-01-08']]) // the tail is asked for first
     up.state.reset()
     const second = await read('AAPL', '2026-01-05', '2026-01-09')
     expect(up.state.ranges).toEqual([['2026-01-09', '2026-01-09']])
@@ -186,7 +186,7 @@ describe('makeCachedBarReader', () => {
 
   test('upstream bars outside the requested gap are never cached', async () => {
     today = '2026-01-09'
-    const stray = async (t: string, from: string, to: string) => [...(await up(t, from, to)), mkBar('2026-01-09'), mkBar('2026-01-02')]
+    const stray = async (t: string, from: string, to: string) => ({ bars: [...(await up(t, from, to)).bars, mkBar('2026-01-09'), mkBar('2026-01-02')], splits: [] })
     const r = makeCachedBarReader({ upstream: stray, repos: f.repos, today: () => today })
     await r('AAPL', '2026-01-05', '2026-01-08')
     expect(f.priceHistory.map((x) => x.tradeDate).sort()).toEqual(['2026-01-05', '2026-01-06', '2026-01-07', '2026-01-08'])
@@ -203,15 +203,15 @@ describe('makeCachedBarReader', () => {
 
   test('an upstream error keeps the coverage already committed', async () => {
     await read('AAPL', '2026-02-02', '2026-02-27')
-    up.state.failFrom = '2026-02-28'
+    up.state.failBefore = '2026-02-01' // the newer gap is asked for first and kept; the older one fails
     await expect(read('AAPL', '2026-01-05', '2026-03-31')).rejects.toBeInstanceOf(MarketDataError)
-    expect(await f.repos.barCoverageRepo.list('AAPL')).toEqual([{ fromDate: '2026-01-05', toDate: '2026-02-27' }])
-    expect(f.priceHistory.some((r) => r.tradeDate === '2026-01-05')).toBe(true)
+    expect(await f.repos.barCoverageRepo.list('AAPL')).toEqual([{ fromDate: '2026-02-02', toDate: '2026-03-31' }])
+    expect(f.priceHistory.some((r) => r.tradeDate === '2026-03-31')).toBe(true)
     // the next attempt resumes: only the failed gap is asked again
-    up.state.failFrom = null
+    up.state.failBefore = null
     up.state.reset()
     await read('AAPL', '2026-01-05', '2026-03-31')
-    expect(up.state.ranges).toEqual([['2026-03-02', '2026-03-31']])
+    expect(up.state.ranges).toEqual([['2026-01-05', '2026-01-30']])
   })
 
   test('a range with no data anywhere propagates, is not marked covered, and keeps failing', async () => {

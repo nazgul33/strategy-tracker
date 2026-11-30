@@ -1,4 +1,5 @@
-// One daily-log entry opened: the plan as it was logged, its orders and explanation, and the check against today's books.
+// One daily-log entry opened: the plan as it was logged, its orders and explanation, and the check against today's books
+// (only a row the server can still check has the button).
 import { useState } from 'react';
 
 import { ibApi } from '../../api.ib';
@@ -10,6 +11,7 @@ import { Button, EmptyNote, ErrorNote } from '../ui';
 import { IbExplain } from './IbExplain';
 import { IbLogCheckResult } from './IbLogCheckResult';
 import { IbOrderTable } from './IbOrderTable';
+import { assumedSplitTexts, laterSplitTexts } from './ibEntryText';
 import { blockedText, modeText, ppmPercent, refSourceText, warningText } from './ibText';
 
 function State({ entry }: { entry: IbLogDto }) {
@@ -31,6 +33,7 @@ function State({ entry }: { entry: IbLogDto }) {
     [t('ib.statRef'), s.ref === null ? '—' : `${priceUsd(s.ref.price)} (${refSourceText(t, s.ref.source)})`],
     [t('ib.colLastClose'), priceUsd(s.lastClose)],
   );
+  const assumedSplits = assumedSplitTexts(t, s.assumedSplits);
   return (
     <section className="space-y-2">
       <h4 className="text-sm font-semibold">{t('ib.logState')}</h4>
@@ -42,6 +45,13 @@ function State({ entry }: { entry: IbLogDto }) {
           </div>
         ))}
       </dl>
+      {assumedSplits.length > 0 && (
+        <div data-testid="ibLogAssumedSplits" className="space-y-1 text-sm tabular-nums text-warning">
+          {assumedSplits.map((text) => (
+            <p key={text}>{text}</p>
+          ))}
+        </div>
+      )}
       {s.provisional && <p className="text-sm text-warning">{t('ib.provisional')}</p>}
       {s.blocked !== null && <p className="text-sm">{blockedText(t, s.blocked)}</p>}
       {s.warnings.length > 0 && (
@@ -74,8 +84,17 @@ export function IbLogEntry({ runId, entry }: { runId: number; entry: IbLogDto })
     }
   };
 
+  const laterSplits = laterSplitTexts(t, entry.laterSplits);
+
   return (
     <div data-testid="ibLogEntry" data-log-id={entry.id} className="space-y-4 rounded border border-border bg-muted/30 p-3">
+      {laterSplits.length > 0 && (
+        <div data-testid="ibLogLaterSplits" className="space-y-1 text-sm text-muted-foreground">
+          {laterSplits.map((text) => (
+            <p key={text}>{text}</p>
+          ))}
+        </div>
+      )}
       <State entry={entry} />
       <section className="space-y-1">
         <h4 className="text-sm font-semibold">{t('ib.logLoggedOrders')}</h4>
@@ -87,13 +106,19 @@ export function IbLogEntry({ runId, entry }: { runId: number; entry: IbLogDto })
           <IbExplain steps={entry.explain} />
         </section>
       )}
-      <section className="space-y-2">
-        <Button data-testid="ibLogCheck" busy={busy} disabled={busy} onClick={() => void run()}>
-          {t('ib.logCheck')}
-        </Button>
-        {error !== null && <ErrorNote message={error} />}
-        {check !== null && <IbLogCheckResult entry={entry} check={check} />}
-      </section>
+      {entry.checkable ? (
+        <section className="space-y-2">
+          <Button data-testid="ibLogCheck" busy={busy} disabled={busy} onClick={() => void run()}>
+            {t('ib.logCheck')}
+          </Button>
+          {error !== null && <ErrorNote message={error} />}
+          {check !== null && <IbLogCheckResult entry={entry} check={check} />}
+        </section>
+      ) : (
+        <p data-testid="ibLogNotCheckable" className="text-sm text-muted-foreground">
+          {t('ib.logNotCheckable')}
+        </p>
+      )}
     </div>
   );
 }

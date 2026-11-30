@@ -9,6 +9,7 @@ import { fakeCorrectionRepo } from './fake-corrections';
 import { makeVrFakes } from './vr-fakes';
 import { makeIbFakes } from './ib-fakes';
 import { makeChoiceFakes } from './capture-choice-fakes';
+import { makePriceSplitFake } from './day-fakes';
 import type { Expect, IsNever, ArityMismatches } from './type-assert';
 
 // ---------- capture handlers ----------
@@ -119,7 +120,8 @@ export function makeCaptureFakes(opts: FakeOpts = {}) {
   const ibFakes = makeIbFakes({ otherRuns: () => [...runs, ...vrFakes.runs] });
   const vrFakes = makeVrFakes({ otherRuns: () => [...runs, ...ibFakes.runs] });
   const choiceFakes = makeChoiceFakes(opts.now);
-  const repos = { ...vrFakes.repos, ...ibFakes.repos, captureChoiceRepo: choiceFakes.captureChoiceRepo, runRepo, bucketRepo, orderRepo, fillRepo, pendingRepo, correctionRepo: correctionFake.repo, captureRepo, captureImageRepo, visionReviewRepo, ledgerRepo, notificationRepo } satisfies CaptureRepos;
+  const { priceSplitRepo } = makePriceSplitFake([], ibFakes.refs);
+  const repos = { ...vrFakes.repos, ...ibFakes.repos, priceSplitRepo, captureChoiceRepo: choiceFakes.captureChoiceRepo, runRepo, bucketRepo, orderRepo, fillRepo, pendingRepo, correctionRepo: correctionFake.repo, captureRepo, captureImageRepo, visionReviewRepo, ledgerRepo, notificationRepo } satisfies CaptureRepos;
   const vr = { runs: vrFakes.runs, cycles: vrFakes.cycles, fills: vrFakes.fills, cash: vrFakes.cash, pending: vrFakes.pending };
   const ib = { runs: ibFakes.runs, cycles: ibFakes.cycles, fills: ibFakes.fills, corrections: ibFakes.corrections, holds: ibFakes.holds, refs: ibFakes.refs, logs: ibFakes.logs };
   return { repos, vr, ib, choices: choiceFakes.choices, pending, fills, ledger, notifications, captures, corrections: correctionFake.store, stateFor };

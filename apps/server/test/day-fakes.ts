@@ -1,12 +1,58 @@
 import type { RunState } from '@st/core'
-import type { DayRepoSurface, NewNotification, NewOrder, NewRun, NotificationRow, OrderRecord, OrderStatus, RunRow, RunStatus } from '../src/domain/repo-types'
+import type {
+  DayRepoSurface, NewNotification, NewOrder, NewPriceSplit, NewRun, NotificationRow, OrderRecord, OrderStatus, PriceSplitRepo, PriceSplitRow, RunRow, RunStatus,
+} from '../src/domain/repo-types'
+import type { IbRefPriceRow } from '../src/domain/ib/repo-types'
 import { fakeCorrectionRepo } from './fake-corrections'
 import { fakeRunRow, rehydrate, serializeState, FAKE_CREATED_AT } from './booking-fakes'
 import { makeChoiceFakes } from './capture-choice-fakes'
 import { makeVrFakes } from './vr-fakes'
 import { makeIbFakes } from './ib-fakes'
-import { normTicker } from '../src/db/repos-bars'
+import { normTicker, type BarRow } from '../src/db/repos-bars'
 import type { Expect, IsNever, ArityMismatches } from './type-assert'
+
+/** In-memory priceSplitRepo over the stores it is handed: `record` writes the stored prices and the IB reference prices, as the real one does. */
+export function makePriceSplitFake(priceHistory: { ticker: string; tradeDate: string; close: bigint }[], refs: IbRefPriceRow[]) {
+  const priceSplits: PriceSplitRow[] = []
+  const find = (ticker: string, effectiveOn: string) => priceSplits.find((r) => r.ticker === normTicker(ticker) && r.effectiveOn === effectiveOn)
+  const stored = (split: NewPriceSplit, source: PriceSplitRow['source']): PriceSplitRow => ({
+    ticker: normTicker(split.ticker), effectiveOn: split.effectiveOn, numerator: split.numerator, denominator: split.denominator, source, recordedAt: FAKE_CREATED_AT,
+  })
+  const priceSplitRepo = {
+    async listForTicker(ticker: string) {
+      return priceSplits.filter((r) => r.ticker === normTicker(ticker)).sort((a, b) => (a.effectiveOn < b.effectiveOn ? -1 : 1)).map((r) => ({ ...r }))
+    },
+    async record(split: NewPriceSplit, bars: BarRow[], lastCloseRef: { tradeDate: string; price: bigint } | null) {
+      const existing = find(split.ticker, split.effectiveOn)
+      if (existing?.source === 'provider') return 'exists'
+      if (existing) Object.assign(existing, { numerator: split.numerator, denominator: split.denominator, source: 'provider' })
+      else priceSplits.push(stored(split, 'provider'))
+      for (const b of bars) {
+        const row = { ...b, ticker: normTicker(b.ticker) }
+        const hit = priceHistory.find((x) => x.ticker === row.ticker && x.tradeDate === row.tradeDate)
+        if (hit) Object.assign(hit, row)
+        else priceHistory.push(row)
+      }
+      if (lastCloseRef) {
+        const ref = refs.find((x) => x.ticker === normTicker(split.ticker) && x.tradeDate === lastCloseRef.tradeDate && x.source === 'last-close')
+        if (ref) ref.price = lastCloseRef.price
+      }
+      return existing ? 'replaced-owner' : 'recorded'
+    },
+    async recordOwner(split: NewPriceSplit) {
+      if (find(split.ticker, split.effectiveOn)) return false
+      priceSplits.push(stored(split, 'owner'))
+      return true
+    },
+    async removeOwner(ticker: string, effectiveOn: string) {
+      const row = find(ticker, effectiveOn)
+      if (row?.source !== 'owner') return false
+      priceSplits.splice(priceSplits.indexOf(row), 1)
+      return true
+    },
+  } satisfies PriceSplitRepo
+  return { priceSplits, priceSplitRepo }
+}
 
 export function makeRepos() {
   const runs: RunRow[] = []
@@ -51,9 +97,11 @@ export function makeRepos() {
       const t = normTicker(ticker)
       return priceHistory.filter((r) => r.ticker === t && (!from || r.tradeDate >= from)).sort((a, b) => (a.tradeDate < b.tradeDate ? -1 : 1))
     },
+    async oldestDate(ticker: string): Promise<string | null> { return (await priceHistoryRepo.listForTicker(ticker))[0]?.tradeDate ?? null },
   }
+  const { priceSplits, priceSplitRepo } = makePriceSplitFake(priceHistory, ibFakes.refs)
   const repos = {
-    ...vrFakes.repos, ...ibFakes.repos, priceHistoryRepo, captureChoiceRepo: choiceFakes.captureChoiceRepo, runRepo, bucketRepo, orderRepo, notificationRepo, correctionRepo: fakeCorrectionRepo().repo,
+    ...vrFakes.repos, ...ibFakes.repos, priceHistoryRepo, priceSplitRepo, captureChoiceRepo: choiceFakes.captureChoiceRepo, runRepo, bucketRepo, orderRepo, notificationRepo, correctionRepo: fakeCorrectionRepo().repo,
     fillRepo: { insert: async (_fill) => {}, async listForRun(_runId) { return [] } },
     pendingRepo: { insert: async (_p) => 1, listPending: async () => [], hasLiveForCapture: async (_captureId) => false, hasConfirmedForCapture: async (_captureId) => false, decide: async (_id, _status, _edited) => false },
     captureRepo: { findByHash: async (_runId, _hash) => null, setStatus: async (_id, _status) => {}, insert: async (_c) => ({ inserted: true, id: 1 }) },
@@ -64,7 +112,7 @@ export function makeRepos() {
   const { runs: vrRuns, cycles: vrCycles, fills: vrFills, cash: vrCash, pending: vrPending } = vrFakes
   const { runs: ibRuns, cycles: ibCycles, fills: ibFills, corrections: ibCorrections, holds: ibHolds, refs: ibRefs, logs: ibLogs } = ibFakes
   return {
-    repos, runs, orders, notifications, priceHistory,
+    repos, runs, orders, notifications, priceHistory, priceSplits,
     vr: { runs: vrRuns, cycles: vrCycles, fills: vrFills, cash: vrCash, pending: vrPending },
     ib: { runs: ibRuns, cycles: ibCycles, fills: ibFills, corrections: ibCorrections, holds: ibHolds, refs: ibRefs, logs: ibLogs },
   }

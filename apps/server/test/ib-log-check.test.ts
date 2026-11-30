@@ -1,10 +1,8 @@
 import { describe, test, expect } from 'bun:test'
-import { ensureCycle } from '../src/domain/ib/cycles'
-import { logRow } from '../src/domain/ib/day-log'
+import { planDto } from '../src/domain/ib/day-log'
 import { checkLog } from '../src/domain/ib/log-check'
 import { loadIbParts } from '../src/domain/ib/load'
 import type { IbDayLogRow } from '../src/domain/ib/repo-types'
-import { planView } from '../src/domain/ib/view'
 import { runIbMorning } from '../src/pipeline/ib-day'
 import { IB_TODAY, addIbRun, ibDaySetup, ibFill, seedCloses, silence, type Fakes } from './ib-day-fixture'
 
@@ -67,23 +65,40 @@ describe('checkLog', () => {
     expect(res).toMatchObject({ same: true, fields: [], ordersChanged: false })
   })
 
-  test('a row of cycle 1 is replayed in cycle 1 while cycle 2 is current', async () => {
-    const s = await ibDaySetup({}, { runs: 0 })
-    const { f } = s
-    const runId = await addIbRun(f, 'TQQQ', 'Tq', '2026-12-02')
-    await seedCloses(f, 'TQQQ', [['2026-12-02', 100_000n], ['2026-12-03', 100_000n], ['2026-12-04', 110_000n], ['2026-12-07', 110_000n]])
-    const run = (await f.repos.ibRunRepo.get(runId))!
-    const { cycle, morning } = await ensureCycle(run, f.repos, '2026-12-03')
-    const ref = { ticker: 'TQQQ', tradeDate: '2026-12-03', price: 100_000n, source: 'premarket' as const }
-    await f.repos.ibRefPriceRepo.insertIfAbsent(ref)
-    await f.repos.ibDayLogRepo.insert(logRow('morning', runId, cycle.seq, planView({ run, cycle, morning, storedRef: ref })))
-    await ibFill(f, runId, 'buy', 10, 100_000n, '2026-12-03')
-    await ibFill(f, runId, 'sell', 10, 110_000n, '2026-12-04')
-    await ensureCycle(run, f.repos, '2026-12-08')
-    expect(f.ib.cycles.map((c) => [c.seq, c.startDate])).toEqual([[1, '2026-12-02'], [2, '2026-12-07']])
-    const res = await check(f, runId, f.ib.logs[0]!)
+  test('a row logged while the cycle waits on an assumed split reads unsettled again, with that split', async () => {
+    // 10 shares bought on 2026-12-02, a 2-for-1 split recorded for 12-03 and not answered, 20 shares sold on 12-04.
+    const { f, deps, runId } = await ibDaySetup()
+    f.ib.cycles[0]!.startDate = '2026-12-02'
+    await ibFill(f, runId, 'buy', 10, 1_000_000n, '2026-12-02')
+    await f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-12-03', numerator: 2, denominator: 1 }, [], null)
+    await ibFill(f, runId, 'sell', 20, 600_000n, '2026-12-04')
+    const restore = silence()
+    try {
+      expect(await runIbMorning(deps, { last: true })).toMatchObject({ skipped: 1 })
+    } finally {
+      restore()
+    }
+    const row = f.ib.logs[0]!
+    const logged = JSON.parse(row.stateJson)
+    expect(logged).toMatchObject({ blocked: 'unsettled', kind: 'cycle-ended' })
+    expect(logged.assumedSplits).toHaveLength(1)
+    const res = await check(f, runId, row)
     expect(res).toMatchObject({ same: true, fields: [], ordersChanged: false })
-    expect(res.now).toMatchObject({ date: '2026-12-03', kind: 'first-buy', cashCents: 200_000 })
+    expect(res.now.blocked).toBe('unsettled')
+    expect(planDto(res.now).assumedSplits).toEqual(logged.assumedSplits)
+  })
+
+  test('an ended cycle that waits on no split still reads as short of funds', async () => {
+    // Bought at 1999.99 and sold at 0.0001 on 2026-12-03: one cent is left, too little for a next cycle.
+    const { f, deps, runId } = await ibDaySetup()
+    f.ib.cycles[0]!.startDate = '2026-12-02'
+    await ibFill(f, runId, 'buy', 1, 19_999_900n, '2026-12-03')
+    await ibFill(f, runId, 'sell', 1, 1n, '2026-12-03')
+    expect(await runIbMorning(deps, { last: false })).toMatchObject({ skipped: 1 })
+    const row = f.ib.logs[0]!
+    expect(JSON.parse(row.stateJson)).toMatchObject({ blocked: 'no-funds', kind: 'cycle-ended' })
+    const res = await check(f, runId, row)
+    expect(res.now).toMatchObject({ blocked: 'no-funds', assumedSplits: [] })
   })
 
   test('a paused row checks without throwing', async () => {

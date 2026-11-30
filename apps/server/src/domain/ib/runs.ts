@@ -70,7 +70,7 @@ export function parseIbCreate(body: any, defaultCostPpm: number, today: ISODate)
 
 export interface IbReadDeps { repos: IbLoadRepos; now: NyNow }
 
-/** Inside the run lock: the parts, the current cycle and the morning of the order day. */
+/** Inside the run lock: the parts, the current cycle, the morning of the order day and whether that cycle is waiting to be settled. */
 export async function readLocked(run: IbRunRow, deps: IbReadDeps) {
   const { repos, now } = deps
   const current = (await repos.ibRunRepo.get(run.id)) ?? run

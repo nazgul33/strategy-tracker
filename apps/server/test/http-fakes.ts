@@ -11,6 +11,7 @@ import { fakeRunRow, FAKE_CREATED_AT } from './booking-fakes'
 import { makeVrFakes } from './vr-fakes'
 import { makeIbFakes } from './ib-fakes'
 import { makeChoiceFakes } from './capture-choice-fakes'
+import { makePriceSplitFake } from './day-fakes'
 import { normTicker } from '../src/db/repos-bars'
 
 export function makeFakes() {
@@ -157,7 +158,7 @@ export function makeFakes() {
     async listForRun(runId: number) { return notifications.filter((n) => n.runId === runId) },
     async listBefore(before: number | null, limit: number) { return notifications.filter((n) => before === null || n.id < before).sort((a, b) => b.id - a.id).slice(0, limit) },
   } satisfies HttpRepoSurface['notificationRepo']
-  const sent: { chatId: string; text: string }[] = []
+  const sent: { chatId: string; text: string; extra?: Record<string, unknown> }[] = []
   const settingsRepo = {
     async getAll() { return { ...settings } },
     async set(key: string, value: string) { settings[key] = value },
@@ -200,6 +201,7 @@ export function makeFakes() {
         .sort((a, b) => (a.tradeDate < b.tradeDate ? -1 : 1))
         .map((r) => ({ tradeDate: r.tradeDate, open: r.open!, high: r.high!, low: r.low!, close: r.close }))
     },
+    async oldestDate(ticker: string): Promise<string | null> { return (await priceHistoryRepo.listForTicker(ticker))[0]?.tradeDate ?? null },
   } satisfies HttpRepoSurface['priceHistoryRepo']
   const coverage: { ticker: string; fromDate: string; toDate: string }[] = []
   const dayNum = (iso: string) => Math.floor(Date.parse(`${iso}T00:00:00Z`) / 86_400_000)
@@ -226,13 +228,14 @@ export function makeFakes() {
   const ibFakes = makeIbFakes({ otherRuns: () => [...runs, ...vrFakes.runs] })
   const vrFakes = makeVrFakes({ otherRuns: () => [...runs, ...ibFakes.runs] })
   const choiceFakes = makeChoiceFakes()
+  const { priceSplits, priceSplitRepo } = makePriceSplitFake(priceHistory, ibFakes.refs)
   const repos = {
     ...vrFakes.repos, ...ibFakes.repos, captureChoiceRepo: choiceFakes.captureChoiceRepo, runRepo, bucketRepo, orderRepo, fillRepo, pendingRepo, correctionRepo: correctionFake.repo, captureRepo, captureImageRepo, visionReviewRepo, ledgerRepo, notificationRepo,
-    settingsRepo, poolEditRepo, simRepo, priceHistoryRepo, barCoverageRepo,
+    settingsRepo, poolEditRepo, simRepo, priceHistoryRepo, barCoverageRepo, priceSplitRepo,
   } satisfies HttpRepoSurface
   const vr = { runs: vrFakes.runs, cycles: vrFakes.cycles, fills: vrFakes.fills, cash: vrFakes.cash, pending: vrFakes.pending }
   const ib = { runs: ibFakes.runs, cycles: ibFakes.cycles, fills: ibFakes.fills, corrections: ibFakes.corrections, holds: ibFakes.holds, refs: ibFakes.refs, logs: ibFakes.logs }
-  return { repos, vr, ib, choices: choiceFakes.choices, corrections: correctionFake.store, runs, poolEdits, fills, ledger, orders, pending, captureImages, visionReviews, notifications, sent, settings, states, simRuns, simDays, priceHistory, coverage }
+  return { repos, vr, ib, choices: choiceFakes.choices, corrections: correctionFake.store, runs, poolEdits, fills, ledger, orders, pending, captureImages, visionReviews, notifications, sent, settings, states, simRuns, simDays, priceHistory, coverage, priceSplits }
 }
 
 export const PASSWORD = 'secret'
@@ -248,7 +251,7 @@ export function makeDeps(fakes: ReturnType<typeof makeFakes>): HttpDeps {
     triggerMorning: async () => 'morning-ok',
     fetchDailyBars: async () => [],
     allowedChatIds: ['42'],
-    send: async (chatId: string, text: string) => { fakes.sent.push({ chatId, text }) },
+    send: async (chatId: string, text: string, extra?: Record<string, unknown>) => { fakes.sent.push({ chatId, text, ...(extra === undefined ? {} : { extra }) }) },
     routeCapture: async () => {},
   }
 }

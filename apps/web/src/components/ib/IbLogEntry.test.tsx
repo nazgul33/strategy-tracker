@@ -3,7 +3,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { elementByTestId } from '../../testing/dom';
 import { IB_LOG, ibLog, ibPlan } from '../../testing/ib';
-import { IB_CHECK_DIFF, IB_CHECK_SAME } from '../../testing/ibEntries';
+import { IB_CHECK_DIFF, IB_CHECK_SAME, IB_LATER_SPLIT } from '../../testing/ibEntries';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import { goOffline } from '../../testing/offline';
 import { vrDialogHelpers } from '../../testing/vrDialog';
@@ -93,6 +93,68 @@ describe('IbLogEntry', () => {
     expect(container.textContent).toContain('Provisional: no pre-market price is stored for this day, so the last close stands in. The 04:30 job makes the orders final.');
     expect(container.textContent).toContain('There is not enough cash for one share, so no buy orders are placed today.');
     expect(container.querySelector('[data-testid="ibExplain"]')).toBeNull();
+  });
+
+  const ASSUMED = { effectiveOn: '2026-12-08', ratioNum: 2, ratioDen: 1, source: 'provider' as const, sharesBefore: 4, avgBefore: '1217200', shares: 8, avg: '608600' };
+  const lines = (id: string) => [...elementByTestId(id).querySelectorAll('p')].map((p) => p.textContent);
+
+  it('a row computed on an assumed split says so, one line per split, oldest first', async () => {
+    const owner = { ...ASSUMED, effectiveOn: '2026-12-03', ratioNum: 1, ratioDen: 4, source: 'owner' as const, sharesBefore: 0, avgBefore: null, shares: 0, avg: null };
+    await mount(ibLog({ state: { ...IB_LOG.state, assumedSplits: [ASSUMED, owner] } }));
+    expect(lines('ibLogAssumedSplits')).toEqual([
+      'A 1-for-4 split on 2026-12-03 was entered by hand. Until you answer, the run assumes it; it holds no shares.',
+      'The price provider reports a 2-for-1 split on 2026-12-08. Until you answer, the run assumes it: 8 shares at $60.86, was 4 at $121.72.',
+    ]);
+  });
+
+  it('a row with no assumed split, or logged before splits were assumed, renders as before', async () => {
+    const before = text('ibLogEntry');
+    expect(container.querySelector('[data-testid="ibLogAssumedSplits"]')).toBeNull();
+    const { assumedSplits: _dropped, ...old } = IB_LOG.state;
+    await mount(ibLog({ state: old }));
+    expect(container.querySelector('[data-testid="ibLogAssumedSplits"]')).toBeNull();
+    expect(text('ibLogEntry')).toBe(before);
+  });
+
+  it('the check lists the splits the plan now assumes under its orders', async () => {
+    check.json = { ...IB_CHECK_DIFF, now: { ...IB_CHECK_DIFF.now, assumedSplits: [ASSUMED] } };
+    await h.clickId('ibLogCheck');
+    expect(lines('ibCheckNowAssumedSplits')).toEqual([
+      'The price provider reports a 2-for-1 split on 2026-12-08. Until you answer, the run assumes it: 8 shares at $60.86, was 4 at $121.72.',
+    ]);
+    check.json = IB_CHECK_DIFF;
+    await h.clickId('ibLogCheck');
+    expect(container.querySelector('[data-testid="ibCheckNowAssumedSplits"]')).toBeNull();
+  });
+
+  it('a checkable entry has the check button', () => {
+    expect(container.querySelector('[data-testid="ibLogCheck"]')!.textContent).toBe('Check against current books');
+    expect(container.querySelector('[data-testid="ibLogNotCheckable"]')).toBeNull();
+    expect(container.querySelector('[data-testid="ibLogLaterSplits"]')).toBeNull();
+  });
+
+  it('an entry that is not checkable shows the note and no button', async () => {
+    await mount(ibLog({ checkable: false }));
+    expect(text('ibLogNotCheckable')).toBe('This row belongs to an earlier cycle or a closed run and cannot be re-checked.');
+    expect(container.querySelector('[data-testid="ibLogCheck"]')).toBeNull();
+    expect(container.querySelectorAll('button')).toHaveLength(0);
+    expect(urls).toHaveLength(0);
+  });
+
+  it('an entry with a later split shows the remark', async () => {
+    await mount(ibLog({ checkable: false, laterSplits: [{ effectiveOn: '2027-03-01', ratioNum: 1, ratioDen: 4 }, IB_LATER_SPLIT] }));
+    expect([...elementByTestId('ibLogLaterSplits').querySelectorAll('p')].map((p) => p.textContent)).toEqual([
+      'The stock split 2-for-1 on 2026-12-05, after this cycle. Prices and share counts here are as they were then.',
+      'The stock split 1-for-4 on 2027-03-01, after this cycle. Prices and share counts here are as they were then.',
+    ]);
+  });
+
+  it('words the refusal of an entry that stopped being checkable after the log was loaded', async () => {
+    check.status = 409;
+    check.json = { error: 'ib-log-not-checkable' };
+    await h.clickId('ibLogCheck');
+    expect(document.querySelector('[role="alert"]')!.textContent).toBe('This row belongs to an earlier cycle or a closed run and cannot be re-checked.');
+    expect(container.querySelector('[data-testid="ibCheckResult"]')).toBeNull();
   });
 
   it('says "no difference" when the check finds none', async () => {

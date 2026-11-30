@@ -107,6 +107,10 @@ export function makeIbFakes(opts: { otherRuns?: () => SharedRunRow[] } = {}) {
   const ibCorrectionRepo = {
     async listForRun(runId: number) { return corrections.filter((c) => c.runId === runId).sort(byDateThenId((c) => c.effectiveOn)).map((c) => ({ ...c })) },
     async insert(c: NewIbCorrection) { const id = correctionId(corrections); corrections.push({ ...c, id, createdAt: FAKE_CREATED_AT }); return id },
+    async deleteById(runId: number, id: number) {
+      const i = corrections.findIndex((x) => x.id === id && x.runId === runId)
+      if (i >= 0) corrections.splice(i, 1)
+    },
   } satisfies IbCorrectionRepo
 
   const ibHoldRepo = {

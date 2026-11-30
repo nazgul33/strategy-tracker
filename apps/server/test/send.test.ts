@@ -46,7 +46,7 @@ describe('makeSend', () => {
   });
 
   test("grammy's bot API satisfies MessageApi", () => {
-    const api: MessageApi = createBot({ token: '1:x', allowedChatIds: [], onPhoto() {}, onConfirm() {}, onChoice() {}, onStatus() {}, onOrders() {}, blocked: () => false }).api;
+    const api: MessageApi = createBot({ token: '1:x', allowedChatIds: [], onPhoto() {}, onConfirm() {}, onChoice() {}, onIbAction() {}, onStatus() {}, onOrders() {}, blocked: () => false }).api;
     expect(typeof api.sendMessage).toBe('function');
   });
 });
