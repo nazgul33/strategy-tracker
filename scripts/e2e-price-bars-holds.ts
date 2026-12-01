@@ -2,9 +2,10 @@
  * The candle holds step of the intraday candles e2e (e2e-price-bars-end.ts calls it last), on the tickers of the earlier steps: one past
  * candle that the provider revises to 60% of its close (CNDA: stored as usual, no hold, the stored candle stays); a held ticker that
  * is started again (CNDE: held by a provider's changed prices, `POST /api/price-bars/CNDE/restart`, its candles fetched again from
- * the next run on); and CNDC, held since step 5, whose stored candles no 30-minute answer overlaps once the clock is far enough
- * (its `5d` and `60d` answers are judged by the provider's daily prices: kept while they disagree, released once the provider reports
- * the split and the stored candles are adjusted for it, a `60d` answer then stored in one set of terms).
+ * the next run on, and the split that held it reported afterwards: recorded, no candle adjusted a second time); and
+ * CNDC, held since step 5, whose stored candles no 30-minute answer overlaps once the clock is far enough (its `5d` answer asks
+ * nothing and leaves it held; its `60d` answer is judged by the provider's daily prices: kept while they disagree, and once the
+ * provider reports the split it is recorded, the stored candles are adjusted for it, the hold ends and the answer is stored in that one call).
  */
 import { nextTradingDay, type ISODate } from '../packages/calendar/src/index'
 import { iso, P, priceCents, slotAt, T, T1, T2, TICKER, tradingDay, type StatusRow, type Story } from './e2e-price-bars-kit'
@@ -17,7 +18,7 @@ const FAR: ISODate = tradingDay(72)
 const FAR1: ISODate = nextTradingDay(FAR)
 
 export async function checkPriceBarsHolds(s: Story): Promise<void> {
-  const { c, k, repos } = s
+  const { c, k, repos, pool } = s
   const row = async (ticker: string): Promise<StatusRow> => (await s.status()).find((r) => r.ticker === ticker)!
   const restart = (ticker: string) => c.req('POST', `/price-bars/${ticker}/restart`, undefined, c.token)
 
@@ -83,9 +84,44 @@ export async function checkPriceBarsHolds(s: Story): Promise<void> {
   c.ok(strays12.length === 0 && rows12.some((r) => r.size === '30m') && rows12.some((r) => r.size === '1h'),
     `its new candles of both sizes (${rows12.length}) are in the provider's present terms: three times for the days before 2027-02-05, once from it: ${strays12.slice(0, 3).map((r) => `${r.size}@${r.startAt}`)}`)
 
-  // ---- 13. CNDC, held since step 5, with no 30-minute answer that overlaps its stored candles: the daily prices decide
+  // the provider now reports the 1-for-3 reverse split that held CNDE, dated T3, the day it was started again: its candles were fetched after that
+  // (in the provider's terms of the day, which had the split in them already), so recording it must not adjust them a second time
+  const before12d = await k.rows('CNDE')
+  const [restartedOn] = (await pool.query("SELECT DATE_FORMAT(restarted_on, '%Y-%m-%d') AS day FROM price_bar_tickers WHERE ticker = ?", ['CNDE'])) as [{ day: string | null }[], unknown]
+  c.ok(restartedOn[0]?.day === T3, `the restart kept its day, ${T3} (the clock of the HTTP deps): ${JSON.stringify(restartedOn)}`)
+  k.provider.announced.set('CNDE', [{ date: T3, numerator: 1, denominator: 3 }])
+  s.at(T3, '08:33:20')
+  const sends12d = k.sends.length
+  const warnings12: string[] = []
+  const warn12 = console.warn
+  console.warn = (...a: unknown[]) => { warnings12.push(a.join(' ')) }
+  let r12d
+  try {
+    r12d = await s.run()
+  } finally {
+    console.warn = warn12
+  }
+  c.ok(r12d.outcomes.CNDE === 'stored' && r12d.held === 1 && r12d.outcomes.CNDC === 'terms-changed', `run at 08:33: CNDE stored as usual (only CNDC is held): ${JSON.stringify(r12d)}`)
+  const split12 = await repos.priceSplitRepo.listForTicker('CNDE')
+  c.ok(split12.length === 1 && split12[0]!.effectiveOn === T3 && split12[0]!.numerator === 1 && split12[0]!.denominator === 3 && split12[0]!.source === 'provider', `the split is recorded as the provider's: 1-for-3 from ${T3}`)
+  // as any provider's split of a ticker with no stored daily price before it: recorded with no refresh and no message
+  c.ok(k.sends.length === sends12d, `it is recorded as any other split of a ticker with no stored daily price, with no message: ${JSON.stringify(k.sends.slice(sends12d))}`)
+  const after12d = await k.rows('CNDE')
+  const was12d = new Map(before12d.map((r) => [`${r.size}@${r.startAt}`, r]))
+  const moved12 = after12d.filter((r) => { const w = was12d.get(`${r.size}@${r.startAt}`); return w !== undefined && (w.close !== r.close || w.volume !== r.volume) })
+  c.ok(after12d.length >= before12d.length && before12d.some((r) => r.size === '1h') && before12d.some((r) => r.tradeDate < T3) && moved12.length === 0, `no candle of CNDE, of either size (${before12d.length}), was adjusted by the record: ${moved12.slice(0, 3).map((r) => `${r.size}@${r.startAt}`)}`)
+  const strays12d = after12d.filter((r) => r.close !== priceCents('CNDE', r.tradeDate, r.startAt, 0) * (r.tradeDate < T3 ? 300 : 100))
+  c.ok(strays12d.length === 0, `every candle is still the provider's figure, three times for the days before ${T3}: ${strays12d.slice(0, 3).map((r) => `${r.size}@${r.startAt}`)}`)
+  const line12 = warnings12.filter((w) => w.includes('not applied to CNDE'))
+  c.ok(line12.length === 1 && line12[0]!.includes(`split of ${T3}`) && line12[0]!.includes(`started again on ${T3}`), `one log line says the split was not applied: ${JSON.stringify(line12)}`)
+  const row12d = await row('CNDE')
+  c.ok(row12d.state === 'ok' && row12d.hold === null && (await repos.priceBarRepo.tickers.get('CNDE'))?.held === false, `status route: CNDE is ok, not held: ${JSON.stringify(row12d)}`)
+
+  // ---- 13. CNDC, held since step 5, with no 30-minute answer that overlaps its stored candles: only a 60d answer can end the hold
   const hold13 = (await row('CNDC')).hold
-  c.ok(hold13 !== null && hold13.compared === 315 && hold13.differed === 300 && hold13.factorPpm === 2_000_000 && !Number.isNaN(Date.parse(hold13.since)), `CNDC's hold keeps what its last answer showed (300 of 315 stored candles, the ten days before 2027-02-02, came back at x2.00): ${JSON.stringify(hold13)}`)
+  // the hold counts the candles up to the day of the newest one that differed: the 15 candles dated after it (2027-02-02, which came back as stored) are no evidence and no longer counted (315 before the scoped rule)
+  c.ok(hold13 !== null && hold13.compared === 300 && hold13.differed === 300 && hold13.factorPpm === 2_000_000 && !Number.isNaN(Date.parse(hold13.since)), `CNDC's hold keeps what its last answer showed (300 of the 300 stored candles up to the newest one that differed, the ten days before 2027-02-02, came back at x2.00): ${JSON.stringify(hold13)}`)
+  c.ok((await repos.priceBarRepo.tickers.get('CNDC'))?.heldThrough === P, `and the day it kept is ${P}, the newest day that differed`)
   // the other tickers are left out of what follows: the run of CNDA is closed, the owner's list is CNDC alone
   const run = (await repos.runRepo.list()).find((r) => r.ticker === TICKER)!
   c.ok((await c.req('PATCH', `/runs/${run.id}`, { status: 'closed' }, c.token)).status === 200 && (await s.setTickers('cndc')) === 200, `the run of ${TICKER} is closed and the owner's list is cndc alone: CNDC is the only ticker collected`)
@@ -96,44 +132,46 @@ export async function checkPriceBarsHolds(s: Story): Promise<void> {
   const sends13 = sentTerms13()
   // the provider answers every price of every day at twice the stored terms and has reported no split
   k.provider.scale.set('CNDC', { before: '2099-01-01', factor: 2 })
-  for (const [hms, range] of [['05:33:20', '5d'], ['08:03:20', '60d']] as const) {
+  for (const [hms, range, asked] of [['05:33:20', '5d', ['CNDC 30m 5d']], ['08:03:20', '60d', ['CNDC 1d', 'CNDC 30m 60d']]] as const) {
     s.at(FAR, hms)
     const from = k.provider.requests.length
     const r = await s.run()
-    c.ok(r.tickers === 1 && r.outcomes.CNDC === 'terms-changed' && r.held === 1, `run at ${hms} on ${FAR}: CNDC stays held, its ${range} answer judged by the daily prices: ${JSON.stringify(r)}`)
-    c.ok(same(k.since(from), ['CNDC 1d', `CNDC 30m ${range}`]), `one daily request, then the ${range} candles: ${k.since(from)}`)
+    c.ok(r.tickers === 1 && r.outcomes.CNDC === 'terms-changed' && r.held === 1, `run at ${hms} on ${FAR}: CNDC stays held: ${JSON.stringify(r)}`)
+    c.ok(same(k.since(from), asked), `${range === '5d' ? 'the 5d answer is asked for and no daily price (only a wider range can end the hold)' : 'one daily request, then the 60d candles, which the daily prices judge'}: ${k.since(from)}`)
     c.ok(same(await k.rows('CNDC'), rows13), 'nothing of its answer is stored')
   }
   const held13 = await row('CNDC')
   c.ok(held13.state === 'terms-changed' && same(held13.hold, hold13) && sentTerms13() === sends13 + 1, `status route: still held with the same hold; one message on ${FAR}: ${JSON.stringify(held13)}`)
 
-  // the provider reports the split (a 1-for-2 reverse split dated T1): the next run records it, adjusts what is stored and releases the hold
+  // the provider reports the split (a 1-for-2 reverse split dated T1): the 5d run still leaves it held (and never behind), the 60d run records it, adjusts what is stored, ends the hold and stores its answer
   k.provider.announced.set('CNDC', [{ date: T1, numerator: 1, denominator: 2 }])
   s.at(FAR1, '04:33:20')
   const from13 = k.provider.requests.length
   const r13 = await s.run()
-  c.ok(r13.outcomes.CNDC === 'gap' && r13.held === 1, `run at 04:33 on ${FAR1}: the hold is released and its 5d answer is a gap: ${JSON.stringify(r13)}`)
-  c.ok(same(k.since(from13), ['CNDC 1d', 'CNDC 30m 5d']), `one daily request: ${k.since(from13)}`)
-  const splits13 = await repos.priceSplitRepo.listForTicker('CNDC')
-  c.ok(splits13.length === 1 && splits13[0]!.effectiveOn === T1 && splits13[0]!.numerator === 1 && splits13[0]!.denominator === 2 && splits13[0]!.source === 'provider', `the split is recorded as the provider's: 1-for-2 from ${T1}`)
-  const released13 = await row('CNDC')
-  c.ok(released13.hold === null && released13.state === 'behind' && released13.why === 'catching-up' && (await repos.priceBarRepo.tickers.get('CNDC'))?.held === false, `status route: not held, behind and catching up: ${JSON.stringify(released13)}`)
-  const was13 = new Map(rows13.map((r) => [`${r.size}@${r.startAt}`, r]))
-  const adjusted = await k.rows('CNDC')
-  c.ok(adjusted.length === rows13.length && adjusted.every((r) => {
-    const w = was13.get(`${r.size}@${r.startAt}`)
-    return w !== undefined && r.close === w.close * 2 && r.volume === Math.floor(w.volume / 2)
-  }), `every stored candle of both sizes (${adjusted.length}) is adjusted once: price x2, volume halved`)
-  c.ok(k.sends.at(-1) === k.notice('behind', 'CNDC'), `the only message that day is the behind line: ${JSON.stringify(k.sends.at(-1))}`)
+  c.ok(r13.outcomes.CNDC === 'terms-changed' && r13.held === 1 && same(k.since(from13), ['CNDC 30m 5d']), `run at 04:33 on ${FAR1}: the 5d run asks for nothing else and CNDC is still held: ${JSON.stringify(r13)} ${k.since(from13)}`)
+  c.ok((await repos.priceSplitRepo.listForTicker('CNDC')).length === 0 && same(await k.rows('CNDC'), rows13), 'no split is recorded yet and nothing is stored or adjusted')
+  const still13 = await row('CNDC')
+  c.ok(still13.state === 'terms-changed' && still13.why === null && same(still13.hold, hold13), `status route: still stopped, never behind, the same hold: ${JSON.stringify(still13)}`)
+  c.ok(k.sends.at(-1) === k.notice('terms-changed', 'CNDC') && sentTerms13() === sends13 + 2, `the first message of the day is the terms-changed line: ${JSON.stringify(k.sends.at(-1))}`)
 
   s.at(FAR1, '08:03:20')
   const from13b = k.provider.requests.length
+  const sends13b = k.sends.length
   const r13b = await s.run()
-  c.ok(r13b.outcomes.CNDC === 'stored' && r13b.held === 0 && same(k.since(from13b), ['CNDC 1d', 'CNDC 30m 60d']), `run at 08:03: its 60d answer is stored: ${JSON.stringify(r13b)} ${k.since(from13b)}`)
+  c.ok(r13b.outcomes.CNDC === 'stored' && r13b.held === 0 && same(k.since(from13b), ['CNDC 1d', 'CNDC 30m 60d']), `run at 08:03: the 60d call records the split, ends the hold and stores its answer: ${JSON.stringify(r13b)} ${k.since(from13b)}`)
+  const splits13 = await repos.priceSplitRepo.listForTicker('CNDC')
+  c.ok(splits13.length === 1 && splits13[0]!.effectiveOn === T1 && splits13[0]!.numerator === 1 && splits13[0]!.denominator === 2 && splits13[0]!.source === 'provider', `the split is recorded as the provider's: 1-for-2 from ${T1}`)
+  c.ok(k.sends.length === sends13b, `no message goes out with it (CNDC has no stored daily price before the split): ${JSON.stringify(k.sends.slice(sends13b))}`)
+  const was13 = new Map(rows13.map((r) => [`${r.size}@${r.startAt}`, r]))
   const all13 = await k.rows('CNDC')
+  const adjusted = all13.filter((r) => was13.has(`${r.size}@${r.startAt}`))
+  c.ok(adjusted.length === rows13.length && adjusted.every((r) => {
+    const w = was13.get(`${r.size}@${r.startAt}`)!
+    return r.close === w.close * 2 && r.volume === Math.floor(w.volume / 2)
+  }), `every stored candle of both sizes (${adjusted.length}) is adjusted once: price x2, volume halved`)
   const strays = all13.filter((r) => r.close !== priceCents('CNDC', r.tradeDate, r.startAt, 0) * 200)
   c.ok(all13.length > adjusted.length && strays.length === 0, `every stored candle of CNDC (${all13.length}, both sizes) is in one set of terms, the provider's: ${strays.slice(0, 3).map((r) => `${r.size}@${r.startAt}`)}`)
   const row13 = await row('CNDC')
-  c.ok(row13.state === 'ok' && row13.hold === null && row13.why === null && row13.oldest30m === iso(slotAt('2027-01-19', '04:00')) && row13.newest30m !== null, `status route: CNDC is ok, and its history from 2027-01-19 is kept: ${JSON.stringify(row13)}`)
+  c.ok(row13.state === 'ok' && row13.hold === null && row13.why === null && row13.oldest30m === iso(slotAt('2027-01-19', '04:00')) && row13.newest30m !== null && (await repos.priceBarRepo.tickers.get('CNDC'))?.heldThrough === null, `status route: CNDC is ok, not held, and its history from 2027-01-19 is kept: ${JSON.stringify(row13)}`)
   c.ok(k.provider.violations.length === 0, 'every request of the holds step asked for events=splits, and every candles request for includePrePost=true')
 }
