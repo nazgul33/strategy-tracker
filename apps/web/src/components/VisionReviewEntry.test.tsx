@@ -1,7 +1,7 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type { VisionReviewEntryDto, VisionReviewFillDto } from '../api.types';
-import { EDITED, REJECTED, TYPED_FEE, UNEDITED } from '../testing/visionReview';
+import { EDITED, FEELESS, LEGACY, LEGACY_REJECTED, REJECTED, TYPED_FEE, UNDATED, UNDATED_EDITED, UNEDITED } from '../testing/visionReview';
 
 GlobalRegistrator.register();
 
@@ -106,5 +106,48 @@ describe('VisionReviewEntry accessibility', () => {
     render([EDITED]);
     expect(container.querySelectorAll('thead th')[1]!.querySelector('.sr-only')!.textContent).toBe('출처');
     expect(container.querySelector('[role="img"]')!.getAttribute('aria-label')).toBe('변경됨');
+  });
+});
+
+describe('VisionReviewEntry marks only what the owner changed', () => {
+  const marked = (id: number) =>
+    Array.from(container.querySelectorAll(`[data-fill="${id}"][data-row="final"] [data-changed]`)).map((el) => el.getAttribute('data-field'));
+  const badge = (id: number) => container.querySelector(`[data-fill="${id}"][data-row="detected"] td`)!.textContent;
+  const readValue = (id: number, field: string) =>
+    container.querySelector(`[data-fill="${id}"][data-row="detected"] [data-field="${field}"]`)!.textContent;
+
+  it('an undated fill confirmed as it stands is as read, with no field marked', () => {
+    render([UNDATED]);
+    expect(badge(16)).toContain('As read');
+    expect(marked(16)).toEqual([]);
+    expect(container.querySelector('[role="img"]')).toBeNull();
+    expect(readValue(16, 'filledOn')).toBe('—');
+  });
+
+  it('an edited undated fill marks the changed price and the date it had no read value for', () => {
+    render([UNDATED_EDITED]);
+    expect(badge(17)).toContain('Edited');
+    expect(marked(17)).toEqual(['filledOn', 'price']);
+    expect(readValue(17, 'filledOn')).toBe('—');
+  });
+
+  it('a fill from before the read values were kept has no mark and no auto tag', () => {
+    render([LEGACY]);
+    expect(badge(18)).toContain('As read');
+    expect(marked(18)).toEqual([]);
+    expect(container.querySelector('[data-auto-fee]')).toBeNull();
+    for (const f of ['side', 'shares', 'filledOn', 'price', 'fee']) expect(readValue(18, f)).toBe('—');
+  });
+
+  it('a rejected fill from before the read values were kept renders with no mark', () => {
+    render([LEGACY_REJECTED]);
+    expect(container.querySelector('[role="img"]')).toBeNull();
+    expect(container.querySelector('[data-changed]')).toBeNull();
+    expect(container.querySelector('[data-auto-fee]')).toBeNull();
+  });
+
+  it('still tags a derived fee when the other values were read', () => {
+    render([FEELESS]);
+    expect(container.querySelectorAll('[data-auto-fee]').length).toBe(1);
   });
 });

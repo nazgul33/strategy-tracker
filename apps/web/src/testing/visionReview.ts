@@ -50,3 +50,43 @@ export const TYPED_FEE: VisionReviewFillDto = {
 export function entry(captureId: number, fills: VisionReviewFillDto[], ticker = 'AAPL'): VisionReviewEntryDto {
   return { captureId, runId: 7, ticker, createdAt: '2026-11-10 14:30:00', mime: 'image/png', byteLen: 20480, fills };
 }
+
+const NO_READ = { side: null, shares: null, price: null, filledOn: null, fee: null };
+
+// An IB fill that arrived with no date and was confirmed as it stands: the booked date is the
+// day the intake gave it.
+export const UNDATED: VisionReviewFillDto = {
+  id: 16,
+  outcome: 'confirmed',
+  edited: false,
+  feeOverridden: false,
+  detected: { ...READ, filledOn: null },
+  final: READ,
+};
+// The same fill after the owner changed its price.
+export const UNDATED_EDITED: VisionReviewFillDto = {
+  id: 17,
+  outcome: 'confirmed',
+  edited: true,
+  feeOverridden: false,
+  detected: { ...READ, filledOn: null },
+  final: { ...READ, price: '1255000' },
+};
+// A fill decided from a row written before the read values were remembered: nothing is known
+// of what was read.
+export const LEGACY: VisionReviewFillDto = {
+  id: 18,
+  outcome: 'confirmed',
+  edited: false,
+  feeOverridden: false,
+  detected: NO_READ,
+  final: READ,
+};
+export const LEGACY_REJECTED: VisionReviewFillDto = {
+  id: 19,
+  outcome: 'rejected',
+  edited: false,
+  feeOverridden: false,
+  detected: NO_READ,
+  final: null,
+};
