@@ -1,12 +1,17 @@
 import { describe, test, expect } from 'bun:test'
 import { ensureCycle } from '../src/domain/ib/cycles'
-import { loadIbParts } from '../src/domain/ib/load'
+import { loadIbParts, type IbSentOrders } from '../src/domain/ib/load'
 import type { IbLogKind } from '../src/domain/ib/repo-types'
+import type { DayBar } from '../src/domain/repo-types'
 import { makeFakes } from './http-fakes'
 import { ibRunInput } from './ib-day-fixture'
+import { candle, startOf } from './price-bar-fixture'
 
 const START = '2026-12-02'
 const ORDER_DAY = '2026-12-09'
+
+// what each day of `sent` holds beside its rows, which have their own tests below
+const withoutRows = (sent: IbSentOrders[]) => sent.map(({ rows: _rows, ...day }) => day)
 
 const dto = (over: Record<string, unknown> = {}) => ({ side: 'buy', type: 'loc', kind: 'main', price: '1000000', shares: 3, remarks: [], ...over })
 
@@ -49,7 +54,7 @@ describe('loadIbParts', () => {
     await log('2026-12-08', 'paused', [])
     expect(resent).toBeGreaterThan(later)
     expect(first).toBeLessThan(later)
-    expect((await load()).sent).toEqual([
+    expect(withoutRows((await load()).sent)).toEqual([
       {
         tradeDate: '2026-12-03', cycleSeq: 1,
         orders: [
@@ -66,7 +71,7 @@ describe('loadIbParts', () => {
     const resent = await log('2026-12-03', 'resend', [dto({ shares: 2 })])
     const morning = await log('2026-12-03', 'morning', [dto({ shares: 1 })])
     expect(morning).toBeGreaterThan(resent)
-    expect((await load()).sent).toEqual([
+    expect(withoutRows((await load()).sent)).toEqual([
       { tradeDate: '2026-12-03', cycleSeq: 1, orders: [{ side: 'buy', type: 'loc', kind: 'main', price: 1_000_000n, shares: 1, remarks: [] }] },
     ])
   })
@@ -77,14 +82,14 @@ describe('loadIbParts', () => {
     await log('2026-12-07', 'morning', [], { cycleSeq: 2 })
     const first = (await f.repos.ibCycleRepo.latest(runId))!
     await f.repos.ibCycleRepo.open({ ...first, seq: 2, startDate: '2026-12-07' })
-    expect((await load()).sent).toEqual([{ tradeDate: '2026-12-07', cycleSeq: 2, orders: [] }])
+    expect(withoutRows((await load()).sent)).toEqual([{ tradeDate: '2026-12-07', cycleSeq: 2, orders: [] }])
   })
 
   test('a run with no cycle has nothing sent', async () => {
     const { f, log, load } = await setup()
     await log('2026-12-03', 'morning', [dto()])
     f.ib.cycles.length = 0
-    expect((await load()).sent).toEqual([])
+    expect(withoutRows((await load()).sent)).toEqual([])
   })
 
   describe('a row whose orders cannot be read comes back with orders null', () => {
@@ -116,14 +121,14 @@ describe('loadIbParts', () => {
     test.each(unreadable)('%s', async (_what, orders) => {
       const { log, load } = await setup()
       await log('2026-12-03', 'morning', orders)
-      expect((await load()).sent).toEqual([{ tradeDate: '2026-12-03', cycleSeq: 1, orders: null }])
+      expect(withoutRows((await load()).sent)).toEqual([{ tradeDate: '2026-12-03', cycleSeq: 1, orders: null }])
     })
 
     test('an unreadable newest row is not replaced by the readable row before it', async () => {
       const { log, load } = await setup()
       await log('2026-12-03', 'morning', [dto()])
       await log('2026-12-03', 'resend', 'not json')
-      expect((await load()).sent).toEqual([{ tradeDate: '2026-12-03', cycleSeq: 1, orders: null }])
+      expect(withoutRows((await load()).sent)).toEqual([{ tradeDate: '2026-12-03', cycleSeq: 1, orders: null }])
     })
   })
 
@@ -150,6 +155,59 @@ describe('loadIbParts', () => {
     await f.repos.ibSettledDayRepo.mark(runId, '2026-12-03', 'assumed')
     await f.repos.ibSettledDayRepo.mark(other, '2026-12-03', 'fill')
     expect((await load()).settled.map((d) => [d.runId, d.tradeDate, d.how])).toEqual([[runId, '2026-12-03', 'assumed'], [runId, '2026-12-04', 'manual']])
+  })
+
+  describe('bars', () => {
+    const bar = (startAt: number, tradeDate: string): DayBar => ({ startAt, tradeDate, session: 'regular', high: 1_100_000n, close: 1_000_000n })
+    const spied = (f: Awaited<ReturnType<typeof setup>>['f'], answer: DayBar[]) => {
+      const calls: [string, string[]][] = []
+      const priceBarRepo = { async barsOn(ticker: string, days: readonly string[]) { calls.push([ticker, [...days]]); return answer } }
+      return { calls, repos: { ...f.repos, priceBarRepo } }
+    }
+
+    test('one read of the candles, for the sent days that are not settled and the order day, each once', async () => {
+      const { f, runId, log } = await setup()
+      await log('2026-12-03', 'morning', [dto()])
+      await log('2026-12-04', 'morning', [dto()])
+      await log('2026-12-07', 'morning', [dto()])
+      await log('2026-12-07', 'resend', [dto()])
+      await log('2026-12-09', 'resend', [dto()])
+      await f.repos.ibSettledDayRepo.mark(runId, '2026-12-04', 'manual')
+      const answer = [bar(1, '2026-12-03'), bar(2, '2026-12-09')]
+      const { calls, repos } = spied(f, answer)
+      const parts = await loadIbParts((await f.repos.ibRunRepo.get(runId))!, repos, ORDER_DAY)
+      expect(calls).toEqual([['TQQQ', ['2026-12-03', '2026-12-07', ORDER_DAY]]])
+      expect(parts.bars).toBe(answer)
+    })
+
+    test('a run with no cycle asks for the order day only', async () => {
+      const { f, runId, log } = await setup()
+      await log('2026-12-03', 'morning', [dto()])
+      f.ib.cycles.length = 0
+      const { calls, repos } = spied(f, [])
+      const parts = await loadIbParts((await f.repos.ibRunRepo.get(runId))!, repos, ORDER_DAY)
+      expect(calls).toEqual([['TQQQ', [ORDER_DAY]]])
+      expect(parts.bars).toEqual([])
+    })
+
+    test('the fakes have no candle unless a test stores some, and then answer the stored ones of the days', async () => {
+      const { f, log, load } = await setup()
+      await log('2026-12-03', 'morning', [dto()])
+      expect((await load()).bars).toEqual([])
+      await f.repos.priceBarRepo.store('TQQQ', '30m', [candle('2026-12-03', 0), candle('2026-12-04', 0)], '2026-12-09', '')
+      expect((await load()).bars).toEqual([{ startAt: startOf('2026-12-03', 0), tradeDate: '2026-12-03', session: 'regular', high: 210_000n, close: 200_000n }])
+    })
+  })
+
+  test('sent lists every row of a day, with when it was written', async () => {
+    const { f, log, load } = await setup()
+    const first = await log('2026-12-03', 'morning', [dto({ shares: 1 })])
+    const second = await log('2026-12-03', 'resend', [dto({ shares: 2 })], { cycleSeq: 2 })
+    f.ib.logs.find((r) => r.id === second)!.createdAt = '2026-11-15 00:00:30'
+    const [day] = (await load()).sent
+    expect(day!.rows.map((r) => [r.id, r.cycleSeq, r.orders![0]!.shares])).toEqual([[first, 1, 1], [second, 2, 2]])
+    expect(day!.rows[1]!.sentAt - day!.rows[0]!.sentAt).toBe(30)
+    expect([day!.cycleSeq, day!.orders![0]!.shares]).toEqual([2, 2])
   })
 
   test('assumeBefore is what the caller gave', async () => {

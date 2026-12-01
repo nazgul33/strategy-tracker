@@ -7,6 +7,7 @@ import { checkLog } from '../src/domain/ib/log-check'
 import { loadIbDetail } from '../src/domain/ib/runs'
 import { sliceOf } from '../src/domain/ib/slice'
 import { A_COST_PPM, A_DAY, A_NEXT, DAY_ORDERS, assumedOf, assumedSetup, latestCycle, order } from './ib-assumed-fixture'
+import { sentOrdersOfOrders } from './ib-fakes'
 
 // 12 shares at $31.02 with a fee of 0.07%: 26 cents.
 const BUY_FEE = 26
@@ -174,7 +175,7 @@ describe('assumption', () => {
     // Nothing is assumed for the cycle that is not the latest, and a sent row from before the latest cycle's start is not read.
     expect(assumption(p, p.cycles[0]!)).toEqual({ days: [], notCountedYet: null })
     expect(sliceOf(p, p.cycles[0]!)).toEqual(bookedSliceOf(p, p.cycles[0]!))
-    const earlier = { tradeDate: '2026-12-04', cycleSeq: 2, orders: [order('buy', 'loc', 'main', 314_000n, 3)] }
+    const earlier = sentOrdersOfOrders('2026-12-04', [order('buy', 'loc', 'main', 314_000n, 3)], 2)
     expect(assumedOf({ ...p, sent: [earlier, ...p.sent] }).days.map((d) => d.date)).toEqual([A_DAY])
   })
 

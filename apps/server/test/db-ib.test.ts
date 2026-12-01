@@ -287,7 +287,8 @@ describeIf('db integration: infinite buying repositories', () => {
     const rows = await repos.ibDayLogRepo.listSent(a, '2026-11-03')
     expect(rows.map((r) => [r.id, r.tradeDate])).toEqual([[m3, '2026-11-03'], [m5, '2026-11-05'], [r3, '2026-11-03']])
     // Only what the assumption reads: the state and the explanation stay in the database.
-    expect(rows[0]).toEqual({ id: m3, tradeDate: '2026-11-03', ordersJson: '[{"o":1}]', cycleSeq: null })
+    expect(rows[0]).toEqual({ id: m3, tradeDate: '2026-11-03', ordersJson: '[{"o":1}]', cycleSeq: null, sentAt: rows[0]!.sentAt })
+    expect(Number.isInteger(rows[0]!.sentAt)).toBe(true)
     expect(await repos.ibDayLogRepo.listSent(a, '2026-11-06')).toEqual([])
   })
 })

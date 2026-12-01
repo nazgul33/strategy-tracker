@@ -32,14 +32,15 @@ describeIf('db integration: the rows listSent reads', () => {
     const nul = await log('2026-11-10', 'null')
     const list = await log('2026-11-11', '[1,2]')
     const rows = await repos.ibDayLogRepo.listSent(runId, '2026-11-03')
+    const sentAt = expect.any(Number)
     expect(rows).toEqual([
-      { id: normal, tradeDate: '2026-11-03', ordersJson: '[]', cycleSeq: 3 },
-      { id: broken, tradeDate: '2026-11-04', ordersJson: '[]', cycleSeq: null },
-      { id: none, tradeDate: '2026-11-05', ordersJson: '[]', cycleSeq: null },
-      { id: text, tradeDate: '2026-11-06', ordersJson: '[]', cycleSeq: null },
-      { id: fraction, tradeDate: '2026-11-09', ordersJson: '[]', cycleSeq: null },
-      { id: nul, tradeDate: '2026-11-10', ordersJson: '[]', cycleSeq: null },
-      { id: list, tradeDate: '2026-11-11', ordersJson: '[]', cycleSeq: null },
+      { id: normal, tradeDate: '2026-11-03', ordersJson: '[]', cycleSeq: 3, sentAt },
+      { id: broken, tradeDate: '2026-11-04', ordersJson: '[]', cycleSeq: null, sentAt },
+      { id: none, tradeDate: '2026-11-05', ordersJson: '[]', cycleSeq: null, sentAt },
+      { id: text, tradeDate: '2026-11-06', ordersJson: '[]', cycleSeq: null, sentAt },
+      { id: fraction, tradeDate: '2026-11-09', ordersJson: '[]', cycleSeq: null, sentAt },
+      { id: nul, tradeDate: '2026-11-10', ordersJson: '[]', cycleSeq: null, sentAt },
+      { id: list, tradeDate: '2026-11-11', ordersJson: '[]', cycleSeq: null, sentAt },
     ])
     expect(typeof rows[0]!.cycleSeq).toBe('number')
   })
@@ -71,5 +72,32 @@ describeIf('db integration: the rows listSent reads', () => {
     expect(await repos.ibDayLogRepo.ordersForDates(runId, days, ['provisional'])).toEqual([{ tradeDate: '2026-11-04', ordersJson: '["provisional 04"]' }])
     expect(await repos.ibDayLogRepo.ordersForDates(runId, [], kinds)).toEqual([])
     expect(await repos.ibDayLogRepo.ordersForDates(runId, days, [])).toEqual([])
+  })
+
+  test('listSent and sentForDates answer when each row was written, in whole seconds; sentForDates answers every sent row of the days and nothing for no day', async () => {
+    const runId = await newRun()
+    const other = await newRun()
+    const log = (run: number, tradeDate: string, kind: 'morning' | 'resend' | 'skipped', ordersJson: string) =>
+      repos.ibDayLogRepo.insert({ runId: run, tradeDate, kind, stateJson: '{"cycleSeq":1}', ordersJson, explainJson: '[]', engineVersion: 3 })
+    const first = await log(runId, '2026-11-03', 'morning', '["first 03"]')
+    await log(runId, '2026-11-04', 'skipped', '["skipped 04"]')
+    const second = await log(runId, '2026-11-03', 'resend', '["second 03"]')
+    const third = await log(runId, '2026-11-05', 'morning', '["third 05"]')
+    await log(other, '2026-11-03', 'morning', '["other 03"]')
+    const listed = await repos.ibDayLogRepo.listSent(runId, '2026-11-03')
+    expect(listed.map((r) => r.id)).toEqual([first, second, third])
+    const now = Date.now() / 1000
+    for (const r of listed) {
+      expect(Number.isInteger(r.sentAt)).toBe(true)
+      expect(Math.abs(r.sentAt - now)).toBeLessThan(5)
+    }
+    const one = await repos.ibDayLogRepo.sentForDates(runId, ['2026-11-03'])
+    expect(one).toEqual([
+      { id: first, tradeDate: '2026-11-03', ordersJson: '["first 03"]', cycleSeq: 1, sentAt: listed[0]!.sentAt },
+      { id: second, tradeDate: '2026-11-03', ordersJson: '["second 03"]', cycleSeq: 1, sentAt: listed[1]!.sentAt },
+    ])
+    expect((await repos.ibDayLogRepo.sentForDates(runId, ['2026-11-05', '2026-11-04', '2026-11-03'])).map((r) => r.id)).toEqual([first, second, third])
+    expect(await repos.ibDayLogRepo.sentForDates(runId, ['2026-11-04'])).toEqual([])
+    expect(await repos.ibDayLogRepo.sentForDates(runId, [])).toEqual([])
   })
 })

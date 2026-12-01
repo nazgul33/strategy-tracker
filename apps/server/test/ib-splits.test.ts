@@ -29,7 +29,7 @@ const splitAnswer = (id: number, effectiveOn = SPLIT_DAY) => correction(id, 'spl
 /** 10 shares bought at 100.0000 on 2026-12-02 and a 2-for-1 split recorded for 2026-12-08. */
 const parts = (over: Partial<IbParts> = {}): IbParts => ({
   run, cycles: [cycle()], fills: [fill(1, 'buy', 10, 1_000_000n, '2026-12-02')], corrections: [], holds: [], closes: [], priceSplits: [recorded()],
-  sent: [], settled: [], assumeBefore: '2026-12-09', ...over,
+  sent: [], settled: [], assumeBefore: '2026-12-09', bars: [], ...over,
 })
 function books(p: IbParts, morning?: string, of: IbCycleRow = p.cycles.at(-1)!) {
   const slice = sliceOf(p, of)

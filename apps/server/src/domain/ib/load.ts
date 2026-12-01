@@ -1,7 +1,7 @@
 import { addDays } from '@st/calendar'
 import type { ISODate } from '@st/core'
 import type { IbClose, IbCorrection, IbCycleParams, IbFill, IbHold, IbPriceSplit } from '@st/strategies/infinite-buying'
-import type { PriceSplitRepo, PriceSplitRow, SplitCalendarRepo } from '../repo-types'
+import type { DayBar, PriceBarRepo, PriceSplitRepo, PriceSplitRow, SplitCalendarRepo } from '../repo-types'
 import type { IbCorrectionRow, IbCycleRow, IbFillRow, IbHoldRow, IbRepos, IbRunRow, IbSettledDayRow } from './repo-types'
 import { sentOrdersOf, type IbSentOrders } from './sent-orders'
 import { assumedCorrections, priceSplitsOf, splitStates } from './splits'
@@ -18,11 +18,14 @@ export interface IbParts {
   settled: IbSettledDayRow[]
   /** The order day: no day on or after it is assumed. */
   assumeBefore: ISODate
+  /** The stored 30-minute candles of the trade dates of `sent` that are not settled and of `assumeBefore`, ascending start. */
+  bars: DayBar[]
 }
 export interface IbLoadRepos
   extends Pick<IbRepos, 'ibRunRepo' | 'ibCycleRepo' | 'ibFillRepo' | 'ibCorrectionRepo' | 'ibHoldRepo' | 'ibRefPriceRepo' | 'ibDayLogRepo' | 'ibSettledDayRepo'> {
   priceHistoryRepo: { listForTicker(ticker: string, from?: string): Promise<{ tradeDate: string; close: bigint; high: bigint | null }[]> }
   priceSplitRepo: Pick<PriceSplitRepo, 'listForTicker'>
+  priceBarRepo: Pick<PriceBarRepo, 'barsOn'>
   /** Read for the plan only (`expectedSplitFor`), never by `loadIbParts`. */
   splitCalendarRepo: Pick<SplitCalendarRepo, 'listForTicker'>
 }
@@ -41,9 +44,14 @@ export async function loadIbParts(run: IbRunRow, repos: IbLoadRepos, assumeBefor
   const [rows, sentRows] = await Promise.all([
     repos.priceHistoryRepo.listForTicker(run.ticker, from), latest === undefined ? [] : repos.ibDayLogRepo.listSent(run.id, latest.startDate),
   ])
+  const sent = sentOrdersOf(sentRows)
+  // The candles of every day a judgement may read: the sent days not settled, and the order day, in one read.
+  const settledDays = new Set(settled.map((d) => d.tradeDate))
+  const barDays = [...new Set([...sent.map((d) => d.tradeDate).filter((d) => !settledDays.has(d)), assumeBefore])]
+  const bars = await repos.priceBarRepo.barsOn(run.ticker, barDays)
   return {
     run, cycles, fills, corrections, holds, closes: rows.map((r) => ({ date: r.tradeDate, close: r.close, high: r.high })), priceSplits,
-    sent: sentOrdersOf(sentRows), settled, assumeBefore,
+    sent, settled, assumeBefore, bars,
   }
 }
 

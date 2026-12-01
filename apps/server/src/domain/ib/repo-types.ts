@@ -100,8 +100,11 @@ export interface IbDayLogRow {
   stateJson: string; ordersJson: string; explainJson: string; engineVersion: number; createdAt: string
 }
 export type NewIbDayLog = Omit<IbDayLogRow, 'id' | 'createdAt'>
-/** What the assumption reads of a morning or resend row: the orders as text and the cycle number of its state, null when the state has none. */
-export interface IbSentRow { id: number; tradeDate: ISODate; ordersJson: string; cycleSeq: number | null }
+/**
+ * What the assumption reads of a morning or resend row: the orders as text and the cycle number of its state, null when the state has none.
+ * `sentAt`: when the row was written, in epoch seconds (the column has second precision; rows of one second tie and the id orders them).
+ */
+export interface IbSentRow { id: number; tradeDate: ISODate; ordersJson: string; cycleSeq: number | null; sentAt: number }
 /** The orders of a day's newest row of the kinds asked for, as text. */
 export interface IbDayOrdersRow { tradeDate: ISODate; ordersJson: string }
 export interface IbDayLogRepo {
@@ -120,6 +123,8 @@ export interface IbDayLogRepo {
    * `cycleSeq` is the integer `cycleSeq` of the row's state; null when the state is not JSON, has no such integer, or holds another kind of value.
    */
   listSent(runId: number, from: ISODate): Promise<IbSentRow[]>
+  /** The same rows for the given trade dates only (every morning and resend row of those days, ascending id); none for no date. */
+  sentForDates(runId: number, tradeDates: readonly ISODate[]): Promise<IbSentRow[]>
 }
 
 export type IbSettledHow = 'assumed' | 'manual' | 'capture' | 'fill'

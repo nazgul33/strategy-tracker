@@ -164,6 +164,17 @@ export function getIbRepos(db: Db): IbRepos {
     },
   } satisfies IbRefPriceRepo
 
+  // The state of a row lists every open assumed day: only its cycle number leaves the database, and an unreadable state is a null.
+  // The time is read as epoch seconds by the database, so that the connection's time zone and string dates do not matter.
+  const sentRows = async (where: ReturnType<typeof and>) => {
+    const seqType = sql`JSON_TYPE(JSON_EXTRACT(${s.ibDayLogs.stateJson}, '$.cycleSeq'))`
+    const rows = await db.select({
+      id: s.ibDayLogs.id, tradeDate: s.ibDayLogs.tradeDate, ordersJson: s.ibDayLogs.ordersJson,
+      cycleSeq: sql<string | number | null>`CASE WHEN JSON_VALID(${s.ibDayLogs.stateJson}) AND ${seqType} = 'INTEGER' THEN CAST(JSON_VALUE(${s.ibDayLogs.stateJson}, '$.cycleSeq') AS SIGNED) END`,
+      sentAt: sql<string | number>`unix_timestamp(${s.ibDayLogs.createdAt})`,
+    }).from(s.ibDayLogs).where(where).orderBy(s.ibDayLogs.id)
+    return rows.map((r) => ({ ...r, cycleSeq: r.cycleSeq === null ? null : Number(r.cycleSeq), sentAt: Number(r.sentAt) }))
+  }
   const ibDayLogRepo = {
     async insert(row) {
       const [res] = await db.insert(s.ibDayLogs).values(row)
@@ -195,16 +206,12 @@ export function getIbRepos(db: Db): IbRepos {
       for (const r of rows) if (!newest.has(r.tradeDate)) newest.set(r.tradeDate, r)
       return [...newest.values()].sort((a, b) => (a.tradeDate < b.tradeDate ? -1 : 1))
     },
-    // The state of a row lists every open assumed day: only its cycle number leaves the database, and an unreadable state is a null.
     async listSent(runId, from) {
-      const seqType = sql`JSON_TYPE(JSON_EXTRACT(${s.ibDayLogs.stateJson}, '$.cycleSeq'))`
-      const rows = await db.select({
-        id: s.ibDayLogs.id, tradeDate: s.ibDayLogs.tradeDate, ordersJson: s.ibDayLogs.ordersJson,
-        cycleSeq: sql<string | number | null>`CASE WHEN JSON_VALID(${s.ibDayLogs.stateJson}) AND ${seqType} = 'INTEGER' THEN CAST(JSON_VALUE(${s.ibDayLogs.stateJson}, '$.cycleSeq') AS SIGNED) END`,
-      }).from(s.ibDayLogs)
-        .where(and(eq(s.ibDayLogs.runId, runId), gte(s.ibDayLogs.tradeDate, from), inArray(s.ibDayLogs.kind, [...SENT_KINDS])))
-        .orderBy(s.ibDayLogs.id)
-      return rows.map((r) => ({ ...r, cycleSeq: r.cycleSeq === null ? null : Number(r.cycleSeq) }))
+      return sentRows(and(eq(s.ibDayLogs.runId, runId), gte(s.ibDayLogs.tradeDate, from), inArray(s.ibDayLogs.kind, [...SENT_KINDS])))
+    },
+    async sentForDates(runId, tradeDates) {
+      if (tradeDates.length === 0) return []
+      return sentRows(and(eq(s.ibDayLogs.runId, runId), inArray(s.ibDayLogs.tradeDate, [...tradeDates]), inArray(s.ibDayLogs.kind, [...SENT_KINDS])))
     },
   } satisfies IbDayLogRepo
 

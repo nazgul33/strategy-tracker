@@ -88,6 +88,11 @@ export function getPriceBarRepos(
       const [row] = await db.select({ newest: max(s.priceBars.startAt) }).from(s.priceBars).where(inSize(normTicker(ticker), size))
       return row?.newest ?? null
     },
+    async barsOn(ticker, tradeDates) {
+      if (!tradeDates.length) return []
+      return db.select({ startAt: s.priceBars.startAt, tradeDate: s.priceBars.tradeDate, session: s.priceBars.session, high: s.priceBars.high, close: s.priceBars.close })
+        .from(s.priceBars).where(and(inSize(normTicker(ticker), '30m'), inArray(s.priceBars.tradeDate, [...tradeDates]))).orderBy(asc(s.priceBars.startAt))
+    },
     async restart(ticker, today) {
       const t = normTicker(ticker)
       return retryDeadlocks(() => db.transaction(async (tx) => {

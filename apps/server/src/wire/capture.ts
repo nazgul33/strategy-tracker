@@ -51,6 +51,7 @@ export interface CaptureRepos extends RepoSurface, VrRepos, IbRepos {
   priceSplitRepo: IbLoadRepos['priceSplitRepo'];
   /** Part of what an IB run is read through (`IbLoadRepos`); `/status` only loads its parts and reads no plan. */
   splitCalendarRepo: IbLoadRepos['splitCalendarRepo'];
+  priceBarRepo: IbLoadRepos['priceBarRepo'];
 }
 
 export interface CaptureDeps extends CaptureRouteDeps {

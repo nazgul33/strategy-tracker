@@ -1,6 +1,7 @@
-import { INFINITE_BUYING, type IbSettings } from '@st/strategies/infinite-buying'
+import { INFINITE_BUYING, type IbOrder, type IbSettings } from '@st/strategies/infinite-buying'
 import { normTicker } from '../src/db/repos-bars'
-import type { RunStatus } from '../src/domain/repo-types'
+import type { IbSentOrders } from '../src/domain/ib/sent-orders'
+import type { PriceBarRepo, RunStatus } from '../src/domain/repo-types'
 import {
   IbNameTakenError,
   type IbCorrectionRepo, type IbCorrectionRow, type IbCycleRepo, type IbCycleRow, type IbDayLogRepo, type IbDayLogRow, type IbDayOrdersRow, type IbFillPatch,
@@ -34,13 +35,21 @@ const idSource = () => {
 }
 const byDateThenId = <T extends { id: number }>(date: (r: T) => string) => (a: T, b: T) => (date(a) < date(b) ? -1 : date(a) > date(b) ? 1 : a.id - b.id)
 
+/** A day's sent orders made by hand, as `sentOrdersOf` reads them from one row (id 0, written at 0). */
+export const sentOrdersOfOrders = (tradeDate: string, orders: IbOrder[] | null, cycleSeq: number | null = 1): IbSentOrders =>
+  ({ tradeDate, cycleSeq, orders, rows: [{ id: 0, sentAt: 0, cycleSeq, orders }] })
+
 /**
  * In-memory IB repositories. `otherRuns` is read on every call, so rows a test pushes later are found. The repositories carry the split
- * calendar that IB reads (`calendar`: the host's own fake, so that one table serves both; its own by default).
+ * calendar that IB reads (`calendar`: the host's own fake, so that one table serves both; its own by default) and the candles it reads
+ * (`priceBarRepo`: the host's own fake; by default one that has no candle).
  */
-export function makeIbFakes(opts: { otherRuns?: () => SharedRunRow[]; images?: KeepStore; calendar?: ReturnType<typeof makeSplitCalendarFake> } = {}) {
+export function makeIbFakes(opts: {
+  otherRuns?: () => SharedRunRow[]; images?: KeepStore; calendar?: ReturnType<typeof makeSplitCalendarFake>; priceBarRepo?: Pick<PriceBarRepo, 'barsOn'>
+} = {}) {
   const other = opts.otherRuns ?? (() => [])
   const cal = opts.calendar ?? makeSplitCalendarFake()
+  const priceBarRepo = opts.priceBarRepo ?? { async barsOn() { return [] } }
   const images = opts.images ?? []
   const runs: IbRunRow[] = []
   const cycles: IbCycleRow[] = []
@@ -159,6 +168,10 @@ export function makeIbFakes(opts: { otherRuns?: () => SharedRunRow[]; images?: K
     },
   } satisfies IbRefPriceRepo
 
+  // `sentAt` is the row's `createdAt` as epoch seconds, as the real repository reads it; a test sets `createdAt` of a pushed row to move it
+  const sentRows = (match: (r: IbDayLogRow) => boolean): IbSentRow[] =>
+    logs.filter((r) => match(r) && (r.kind === 'morning' || r.kind === 'resend')).sort((a, b) => a.id - b.id)
+      .map((r) => ({ id: r.id, tradeDate: r.tradeDate, ordersJson: r.ordersJson, cycleSeq: cycleSeqOf(r.stateJson), sentAt: Date.parse(`${r.createdAt.replace(' ', 'T')}Z`) / 1000 }))
   const ibDayLogRepo = {
     async insert(row: NewIbDayLog) { const id = logId(logs); logs.push({ ...row, id, createdAt: FAKE_CREATED_AT }); return id },
     async get(runId: number, id: number) { const r = logs.find((x) => x.id === id && x.runId === runId); return r ? { ...r } : null },
@@ -177,8 +190,10 @@ export function makeIbFakes(opts: { otherRuns?: () => SharedRunRow[]; images?: K
       return [...newest.values()].sort((a, b) => (a.tradeDate < b.tradeDate ? -1 : 1))
     },
     async listSent(runId: number, from: string) {
-      return logs.filter((r) => r.runId === runId && r.tradeDate >= from && (r.kind === 'morning' || r.kind === 'resend')).sort((a, b) => a.id - b.id)
-        .map((r): IbSentRow => ({ id: r.id, tradeDate: r.tradeDate, ordersJson: r.ordersJson, cycleSeq: cycleSeqOf(r.stateJson) }))
+      return sentRows((r) => r.runId === runId && r.tradeDate >= from)
+    },
+    async sentForDates(runId: number, tradeDates: readonly string[]) {
+      return sentRows((r) => r.runId === runId && tradeDates.includes(r.tradeDate))
     },
   } satisfies IbDayLogRepo
 
@@ -215,7 +230,10 @@ export function makeIbFakes(opts: { otherRuns?: () => SharedRunRow[]; images?: K
 
   const { ibPendingRepo, pending } = makeIbPendingFake(ibFillRepo, visionReviews, images) // through the object: a test that replaces ibFillRepo.insert is seen by confirm
 
-  const repos = { ibRunRepo, ibCycleRepo, ibFillRepo, ibCorrectionRepo, ibHoldRepo, ibRefPriceRepo, ibDayLogRepo, ibSettledDayRepo, ibPendingRepo, ibVisionReviewRepo, splitCalendarRepo: cal.splitCalendarRepo }
+  const repos = {
+    ibRunRepo, ibCycleRepo, ibFillRepo, ibCorrectionRepo, ibHoldRepo, ibRefPriceRepo, ibDayLogRepo, ibSettledDayRepo, ibPendingRepo, ibVisionReviewRepo,
+    splitCalendarRepo: cal.splitCalendarRepo, priceBarRepo,
+  }
   return { repos, runs, cycles, fills, corrections, holds, refs, logs, settled, pending, visionReviews, cal }
 }
 
