@@ -76,7 +76,7 @@ export async function checkPriceBarsMore(s: Story): Promise<void> {
   await s.run()
   c.ok(sentTerms() === 2, 'and only once that day')
 
-  // ---- 6. a ticker whose newest candle and backfill mark are both old: 5d before 08:00 and unmarked, then 60d
+  // ---- 6. a ticker whose newest candle and backfill mark are both old: a 5d answer that cannot be compared (a gap, nothing stored) before 08:00, then 60d
   const seedStart = slotAt('2027-01-27', '10:30')
   const seed: IntradayBar = { startAt: seedStart, endAt: seedStart + 1800, tradeDate: '2027-01-27', session: 'regular', open: 529_000n, high: 529_600n, low: 528_800n, close: 529_200n, volume: 1_130n }
   await repos.priceBarRepo.tickers.ensure('CNDD', 'owner')
@@ -90,13 +90,14 @@ export async function checkPriceBarsMore(s: Story): Promise<void> {
   s.at(T1, '05:33:20')
   const from6 = k.provider.requests.length
   const r6 = await s.run()
-  c.ok(same(k.since(from6), ['CNDA 30m 5d', 'CNDB 30m 5d', 'CNDC 30m 5d', 'CNDE 30m 5d', 'CNDD 30m 5d']) && r6.backfilled === 0 && r6.outcomes.CNDD === 'stored', `run at 05:33: before 08:00 every request is 5d: ${k.since(from6)}`)
-  c.ok((await repos.priceBarRepo.tickers.get('CNDD'))?.backfilled30m === false, 'its old backfill mark is cleared: the need for a 60d outlives the 5d fetch')
+  c.ok(same(k.since(from6), ['CNDA 30m 5d', 'CNDB 30m 5d', 'CNDC 30m 5d', 'CNDE 30m 5d', 'CNDD 30m 5d']) && r6.backfilled === 0 && r6.outcomes.CNDD === 'gap' && r6.held === 2, `run at 05:33: before 08:00 every request is 5d, CNDD's answer is a gap and CNDC's is still terms-changed: ${k.since(from6)} ${JSON.stringify(r6)}`)
+  c.ok((await k.rows('CNDD', '30m')).length === 1, "the 5d answer is not appended beside the one stored candle: it cannot be compared with it, so nothing of it is stored")
+  c.ok((await repos.priceBarRepo.tickers.get('CNDD'))?.backfilled30m === false, 'its old backfill mark is cleared: the need for a 60d outlives the 5d request')
   c.ok((await s.status()).find((r) => r.ticker === 'CNDD')?.state === 'backfilling' && (await k.rows('CNDD', '30m')).every((r) => r.tradeDate !== '2027-01-22'), 'status route: CNDD is backfilling, and its hole of 2027-01-22 is still there')
   s.at(T1, '08:03:20')
   const from6b = k.provider.requests.length
   const r6b = await s.run()
-  c.ok(same(k.since(from6b), ['CNDA 30m 5d', 'CNDB 30m 5d', 'CNDC 30m 5d', 'CNDE 30m 5d', 'CNDD 30m 60d', 'CNDD 1h 730d']) && r6b.backfilled === 1, `run at 08:03: CNDD gets its 60d, then its 1-hour backfill: ${k.since(from6b)}`)
+  c.ok(same(k.since(from6b), ['CNDA 30m 5d', 'CNDB 30m 5d', 'CNDC 30m 60d', 'CNDE 30m 5d', 'CNDD 30m 60d', 'CNDD 1h 730d']) && r6b.backfilled === 1, `run at 08:03: CNDC (held, mark cleared by its terms-changed answers) and CNDD ask for 60d; only CNDD stores, then takes its 1-hour backfill: ${k.since(from6b)}`)
   const marks6 = await repos.priceBarRepo.tickers.get('CNDD')
   c.ok(marks6?.backfilled30m === true && marks6.backfilled1h === true && (await k.rows('CNDD', '30m')).filter((r) => r.tradeDate === '2027-01-22').length === 30, 'CNDD is marked and the hole of 2027-01-22 is filled (30 candles)')
   const row6b = (await s.status()).find((r) => r.ticker === 'CNDD')

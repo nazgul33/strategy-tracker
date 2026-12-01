@@ -44,4 +44,16 @@ describe('price bars migration', () => {
     expect(journal.entries[27]!.when).toBeGreaterThan(journal.entries[26]!.when)
     expect(journal.entries[26]!.when).toBe(1796096257250)
   })
+
+  test('0028 adds held_at to price_bar_tickers, and nothing else', async () => {
+    const files = [...new Bun.Glob('0028_*.sql').scanSync({ cwd: migrationsDir })]
+    expect(files).toEqual(['0028_price_bar_holds.sql'])
+    const text = await Bun.file(migrationsDir + files[0]).text()
+    const stmts = text.split('--> statement-breakpoint').map((s) => s.trim()).filter((s) => s !== '')
+    expect(stmts).toEqual(['ALTER TABLE `price_bar_tickers` ADD `held_at` timestamp;'])
+    const journal = (await Bun.file(`${migrationsDir}meta/_journal.json`).json()) as { entries: { when: number; tag: string }[] }
+    expect(journal.entries[28]?.tag).toBe('0028_price_bar_holds')
+    expect(journal.entries[28]!.when).toBeGreaterThan(journal.entries[27]!.when)
+    expect(journal.entries[27]!.when).toBe(1796102194027)
+  })
 })

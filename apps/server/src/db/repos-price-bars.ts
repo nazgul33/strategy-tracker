@@ -98,7 +98,7 @@ export function getPriceBarRepos(
           ticker: t.ticker, source: t.source,
           count30m: num(c?.count30m) ?? 0, count1h: num(c?.count1h) ?? 0,
           oldest30m: num(c?.oldest30m), newest30m: num(c?.newest30m), newestTradeDate30m: c?.newestTradeDate30m ?? null,
-          backfilled30m: t.backfilled30mAt !== null, backfilled1h: t.backfilled1hAt !== null,
+          backfilled30m: t.backfilled30mAt !== null, backfilled1h: t.backfilled1hAt !== null, held: t.heldAt !== null,
         }
       })
     },
@@ -121,10 +121,19 @@ export function getPriceBarRepos(
         const [row] = await db.select({
           at30: sql<string | number | null>`unix_timestamp(${s.priceBarTickers.backfilled30mAt}) * 1000`,
           at1h: s.priceBarTickers.backfilled1hAt,
+          heldAt: s.priceBarTickers.heldAt,
         }).from(s.priceBarTickers).where(eq(s.priceBarTickers.ticker, normTicker(ticker)))
         if (!row) return null
         const at30 = row.at30 === null ? null : Number(row.at30)
-        return { backfilled30m: at30 !== null, backfilled1h: row.at1h !== null, backfilled30mAt: at30 }
+        return { backfilled30m: at30 !== null, backfilled1h: row.at1h !== null, backfilled30mAt: at30, held: row.heldAt !== null }
+      },
+      async hold(ticker) {
+        // an existing row keeps the time of its first hold and its source; no row is made with the source run
+        await db.insert(s.priceBarTickers).values({ ticker: normTicker(ticker), source: 'run', heldAt: sql`now()` })
+          .onDuplicateKeyUpdate({ set: { heldAt: sql`coalesce(${s.priceBarTickers.heldAt}, now())` } })
+      },
+      async release(ticker) {
+        await db.update(s.priceBarTickers).set({ heldAt: null }).where(eq(s.priceBarTickers.ticker, normTicker(ticker)))
       },
     },
   } satisfies PriceBarRepo

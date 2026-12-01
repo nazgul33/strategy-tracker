@@ -32,7 +32,7 @@ export type PriceBarsResult = 'closed' | 'busy' | 'off' | PriceBarsCounts
 export const BACKFILL_FROM = '08:00'
 export const BACKFILLS_PER_RUN = 2
 const STALE_AFTER_MS = 5 * 24 * 3600 * 1000
-const HELD: readonly CollectOutcome[] = ['split-pending', 'splits-changed', 'terms-changed']
+const HELD: readonly CollectOutcome[] = ['split-pending', 'splits-changed', 'terms-changed', 'gap']
 
 let running = false
 let last: { at: Date; result: PriceBarsCounts } | null = null
@@ -80,6 +80,15 @@ async function mark(repo: PriceBarRepo, ticker: string, size: BarSize): Promise<
   }
 }
 
+// A failed unmark is logged: the outcome stands, and the next run's outcome unmarks again.
+async function unmarkQuietly(repo: PriceBarRepo, ticker: string, size: BarSize): Promise<void> {
+  try {
+    await repo.tickers.unmark(ticker, size)
+  } catch (e) {
+    console.error('[price-bars] unmarking failed:', ticker, size, String(e))
+  }
+}
+
 /**
  * One ticker: the 30-minute fetch (`60d` as a backfill when the ticker is not marked backfilled and a backfill is allowed,
  * else `5d`), then the 1-hour backfill once. A backfill is marked only after `stored`, and a ticker whose 30-minute fetch
@@ -89,6 +98,10 @@ async function mark(repo: PriceBarRepo, ticker: string, size: BarSize): Promise<
  * `5d` fetch cannot close: the mark is cleared first, so that the need for a `60d` outlives the `5d` fetches it gets while it
  * waits for a place, which would otherwise make it look current. A stale ticker with a recent mark (its last backfill found
  * nothing newer, a suspended ticker) is left alone, so that it is retried once in 5 days and not at every run.
+ *
+ * A 30-minute outcome of `gap` or `terms-changed` clears the mark at once, whatever its age: the `5d` answer cannot be compared
+ * with what is stored, and only the range that overlaps it (`60d`) can bridge the gap or end the hold, so the ticker asks for
+ * it at every run that may backfill until one stores. A held ticker gets no 1-hour request.
  */
 async function serveTicker(ticker: string, source: 'run' | 'owner', run: RunState): Promise<CollectOutcome> {
   const { collect, repo } = run.priceBars
@@ -116,7 +129,8 @@ async function serveTicker(ticker: string, source: 'run' | 'owner', run: RunStat
     count()
     await mark(repo, ticker, '30m')
   }
-  if (outcome === 'stored' && state?.backfilled1h !== true && mayBackfill()) {
+  if (outcome === 'gap' || outcome === 'terms-changed') await unmarkQuietly(repo, ticker, '30m')
+  if (outcome === 'stored' && state?.held !== true && state?.backfilled1h !== true && mayBackfill()) {
     if ((await collect(ticker, '1h', '730d')) === 'stored') {
       count()
       await mark(repo, ticker, '1h')

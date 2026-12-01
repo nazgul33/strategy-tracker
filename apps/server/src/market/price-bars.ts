@@ -4,7 +4,7 @@ import { epochToEtDate, finishedBars, type BarSize, type IntradayBar } from '@st
 import type { PriceBarRepo } from '../domain/repo-types'
 import type { RecordSplits } from './splits'
 
-export type CollectOutcome = 'stored' | 'split-pending' | 'splits-changed' | 'terms-changed' | 'failed'
+export type CollectOutcome = 'stored' | 'split-pending' | 'splits-changed' | 'terms-changed' | 'gap' | 'failed'
 export type CollectRange = '5d' | '60d' | '730d'
 
 export interface CollectDeps {
@@ -68,6 +68,9 @@ export async function collectBars(ticker: string, size: BarSize, range: CollectR
       }
     }
 
+    // the hold is the ticker's, whatever the size of this answer
+    const held = (await priceBarRepo.tickers.get(ticker))?.held === true
+
     // the moment is read before the request: a candle that ends while it is out is not over for this answer
     const asked = deps.now()
     const answer = await deps.fetchIntraday(ticker, size, range)
@@ -79,10 +82,24 @@ export async function collectBars(ticker: string, size: BarSize, range: CollectR
 
     const finished = finishedBars(answer.bars, asked)
 
-    // Guard 4: the candles of the past the app holds already, in the terms the stored ones are in now.
+    // Guard 4: the candles of the past the app holds already, in the terms the stored ones are in now. A ticker whose terms
+    // changed is held (stored, so that a restart keeps it) until an answer that overlaps what is stored agrees with it.
     const lastFinishedDay = prevTradingDay(today)
     const past = finished.filter((b) => b.tradeDate <= lastFinishedDay)
-    if (termsChanged(await priceBarRepo.closesOn(ticker, size, past.map((b) => b.startAt)), past)) return 'terms-changed'
+    const storedCloses = await priceBarRepo.closesOn(ticker, size, finished.map((b) => b.startAt))
+    const storedPast = new Map(past.filter((b) => storedCloses.has(b.startAt)).map((b) => [b.startAt, storedCloses.get(b.startAt)!]))
+    if (termsChanged(storedPast, past)) {
+      await priceBarRepo.tickers.hold(ticker)
+      return 'terms-changed'
+    }
+    if (held) {
+      // a range that cannot be compared with what is stored never ends a hold
+      if (storedPast.size === 0) return 'terms-changed'
+      await priceBarRepo.tickers.release(ticker)
+    } else if (newest !== null && finished.length > 0 && storedCloses.size === 0 && range === '5d') {
+      // only a wider range may bridge a gap: a 5-day answer is never appended beside candles it cannot be compared with
+      return 'gap'
+    }
 
     // Guard 2 is inside the store: the split rows are read again there, in the transaction that writes.
     return await priceBarRepo.store(ticker, size, finished, today, key)

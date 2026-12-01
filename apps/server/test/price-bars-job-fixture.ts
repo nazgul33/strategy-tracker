@@ -15,7 +15,7 @@ type Call = [string, BarSize, CollectRange]
 
 // The job over a scripted collector: it records each request and, as the real one does for a 'stored' answer, leaves a candle
 // of the clock's moment behind, so that the next run finds the ticker's newest candle recent (`script.silent`: it leaves none,
-// as the answer of a suspended ticker holds nothing new). The fake's marks are stamped by the same clock.
+// as the answer of a suspended ticker holds nothing new), and holds the ticker on `terms-changed`. The fake's marks are stamped by the same clock.
 export async function setup(o: { now?: Date; mr?: string; vr?: string | null; owner?: string[] } = {}) {
   const day = await setupDay({}, { mr: o.mr, vr: o.vr === undefined ? null : o.vr })
   const clock = { now: o.now ?? NINE_03 }
@@ -42,6 +42,8 @@ export async function setup(o: { now?: Date; mr?: string; vr?: string | null; ow
       await script.gate
       if (script.throws.has(ticker)) throw new Error(`collect broke for ${ticker}`)
       const outcome = script.answers.get(key(ticker, size, range)) ?? script.answers.get(ticker) ?? 'stored'
+      // the real collector holds the ticker when the terms changed
+      if (outcome === 'terms-changed') await bars.priceBarRepo.tickers.hold(ticker)
       if (outcome === 'stored' && !script.silent.has(ticker)) bars.rows.push({ ...candle(WED, 0), startAt: Math.floor(clock.now.getTime() / 1000) - 1800, ticker, barSize: size })
       return outcome
     },

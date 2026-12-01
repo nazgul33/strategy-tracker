@@ -26,5 +26,7 @@ export const priceBarTickers = mysqlTable('price_bar_tickers', {
   source: mysqlEnum('source', ['run', 'owner']).notNull(),
   backfilled30mAt: timestamp('backfilled_30m_at', { mode: 'string' }),
   backfilled1hAt: timestamp('backfilled_1h_at', { mode: 'string' }),
+  // set while the provider's prices have changed like a split that is not recorded: nothing is stored for the ticker until an answer agrees
+  heldAt: timestamp('held_at', { mode: 'string' }),
   createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
 })

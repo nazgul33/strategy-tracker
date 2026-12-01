@@ -153,6 +153,8 @@ export interface PriceBarStatusRow {
   newestTradeDate30m: ISODate | null
   backfilled30m: boolean
   backfilled1h: boolean
+  /** The ticker's candles are held for terms that changed (`tickers.hold`). */
+  held: boolean
 }
 export interface PriceBarRepo {
   /**
@@ -177,7 +179,11 @@ export interface PriceBarRepo {
     /** Clears the size's backfill mark, the other mark and the source staying; nothing happens for a ticker that was not ensured. */
     unmark(ticker: string, size: BarSize): Promise<void>
     /** `backfilled30mAt`: when the 30-minute backfill was last marked, in epoch milliseconds; null when it is not marked. */
-    get(ticker: string): Promise<{ backfilled30m: boolean; backfilled1h: boolean; backfilled30mAt: number | null } | null>
+    get(ticker: string): Promise<{ backfilled30m: boolean; backfilled1h: boolean; backfilled30mAt: number | null; held: boolean } | null>
+    /** Holds the ticker for changed terms: stamps `held_at` with the database's now when it is not set; a ticker with no row gets one, with the source `run`. */
+    hold(ticker: string): Promise<void>
+    /** Ends the hold; nothing happens for a ticker that has no row. */
+    release(ticker: string): Promise<void>
   }
 }
 

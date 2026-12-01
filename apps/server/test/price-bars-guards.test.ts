@@ -81,7 +81,8 @@ describe('collectBars, guard 3: a ticker that comes back after months', () => {
     t.seed([at('2026-09-16', 0, WHOLE), at(OLD_DAY, 0, WHOLE)])
     t.daily.splits = [{ date: SPLIT_40_DAYS_AGO, numerator: 2, denominator: 1 }]
     t.intraday.bars = [at('2026-12-14', 0, HALF), at(SPLIT_DAY, 0, HALF), at(TODAY, 0, HALF)]
-    expect(await t.collect()).toBe('stored')
+    // a ticker back after 90 days asks for 60 days: a 5-day answer beside candles it cannot be compared with is a gap
+    expect(await t.collect('30m', '60d')).toBe('stored')
     expect(t.daily.calls).toEqual([[TICKER, OLD_DAY, TODAY]])
     expect(t.events).toEqual(['daily', 'record', 'fetch', 'store'])
     expect(t.recorder.calls).toEqual([[{ date: SPLIT_40_DAYS_AGO, numerator: 2, denominator: 1 }]])
@@ -105,7 +106,7 @@ describe('collectBars, guard 3: a ticker that comes back after months', () => {
     const t = setup()
     t.seed([at(OLD_DAY, 0, WHOLE)])
     t.intraday.bars = [at(TODAY, 0, WHOLE)]
-    expect(await t.collect()).toBe('stored')
+    expect(await t.collect('30m', '60d')).toBe('stored')
     expect(t.events).toEqual(['daily', 'fetch', 'store'])
   })
 
@@ -118,7 +119,7 @@ describe('collectBars, guard 3: a ticker that comes back after months', () => {
     // today is a Wednesday: the range starts five trading days back, on Wednesday 12-09, one day before the answer's own window
     const recent = setup()
     recent.seed([at('2026-12-10', 0, WHOLE)])
-    recent.intraday.bars = [at(TODAY, 0, WHOLE)]
+    recent.intraday.bars = [at('2026-12-10', 0, WHOLE), at(TODAY, 0, WHOLE)]
     expect(await recent.collect()).toBe('stored')
     expect(recent.daily.calls).toEqual([])
   })
@@ -197,7 +198,7 @@ describe('collectBars, guard 4: a stored candle that comes back in other terms',
   test('a fetched candle with no stored counterpart is not judged', async () => {
     const t = setup()
     t.seed([at('2026-12-14', 0, WHOLE)])
-    t.intraday.bars = [at('2026-12-14', 1, 1_000n), at(TODAY, 0, WHOLE)]
+    t.intraday.bars = [at('2026-12-14', 0, WHOLE), at('2026-12-14', 1, 1_000n), at(TODAY, 0, WHOLE)]
     expect(await t.collect()).toBe('stored')
   })
 
