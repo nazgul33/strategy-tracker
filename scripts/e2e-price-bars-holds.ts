@@ -78,8 +78,10 @@ export async function checkPriceBarsHolds(s: Story): Promise<void> {
   c.ok(r12c.outcomes.CNDE === 'stored' && r12c.backfilled === 1 && same(k.since(from12c).filter((q) => q.startsWith('CNDE')), ['CNDE 30m 60d', 'CNDE 1h 730d']), `run at 08:03: CNDE backfills 60d and 730d of 1 hour: ${k.since(from12c)}`)
   const row12c = await row('CNDE')
   c.ok(row12c.state === 'ok' && row12c.oldest30m === iso(slotAt('2027-01-19', '04:00')) && row12c.count1h > 100, `status route: CNDE is ok, back to 2027-01-19: ${JSON.stringify(row12c)}`)
-  const terms12 = (await k.rows('CNDE')).filter((r) => r.size === '30m').every((r) => r.close === priceCents('CNDE', r.tradeDate, r.startAt, 0) * (r.tradeDate < T3 ? 300 : 100))
-  c.ok(terms12, "its new candles are in the provider's present terms: three times for the days before 2027-02-05, once from it")
+  const rows12 = await k.rows('CNDE')
+  const strays12 = rows12.filter((r) => r.close !== priceCents('CNDE', r.tradeDate, r.startAt, 0) * (r.tradeDate < T3 ? 300 : 100))
+  c.ok(strays12.length === 0 && rows12.some((r) => r.size === '30m') && rows12.some((r) => r.size === '1h'),
+    `its new candles of both sizes (${rows12.length}) are in the provider's present terms: three times for the days before 2027-02-05, once from it: ${strays12.slice(0, 3).map((r) => `${r.size}@${r.startAt}`)}`)
 
   // ---- 13. CNDC, held since step 5, with no 30-minute answer that overlaps its stored candles: the daily prices decide
   const hold13 = (await row('CNDC')).hold
