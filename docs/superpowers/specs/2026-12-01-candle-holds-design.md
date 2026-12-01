@@ -103,7 +103,8 @@ by candle. Today that is `terms-changed` for good. New rule, for the 30-minute s
 4. Compare the answer itself with the same daily bars: the close of the last regular candle of each of the
    answer's earlier days against the daily close of that day. When more than half differ, the provider's
    intraday and daily prices are in different terms (one adjusted, the other not yet) and the ticker stays
-   held. (An answer with no regular candle of an earlier day has nothing to compare and passes.)
+   held. An answer with no regular candle of an earlier day that has a daily bar has nothing to compare, and
+   the ticker stays held until an answer has one (ruled during the build: nothing compared is no evidence).
 5. The daily bars themselves must be one series: steps 3 and 4 tie the stored candles to the daily closes of
    old days and the answer to the daily closes of recent days, and say nothing of the days between. When two
    consecutive daily closes of the request (from the oldest of the compared dates through the newest bar)
