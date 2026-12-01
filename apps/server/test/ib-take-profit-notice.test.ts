@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import { ASSUMED_LINE, ORDERS, REACHED, TP_PRICE, WED, setup } from './ib-take-profit-fixture'
+import { assumedOf } from './ib-assumed-fixture'
+import { ASSUMED_LINE, ORDERS, REACHED, THU, TP_PRICE, WED, setup } from './ib-take-profit-fixture'
 import { quietly } from './split-recorder-fixture'
 
 describe('the line that tells that a take-profit price was reached', () => {
@@ -76,6 +77,21 @@ describe('the line that tells that a take-profit price was reached', () => {
     expect(await b.step()).toBe(0)
     expect(await b.marked()).toBe(false)
     expect(b.sent).toEqual([])
+  })
+
+  test('after the close is stored, a day the books cannot carry (misfit) keeps its filled take-profit row but is not told and keeps no mark', async () => {
+    const t = await setup()
+    await t.withOrders()
+    await t.fill('sell', 95, 330_000n, '2026-12-08')
+    t.candle(WED, '10:00', 'regular', REACHED)
+    await t.close(WED, 330_000n, 335_000n) // above the main buy's limit: only the sale would be assumed, with 5 shares left
+    const day = assumedOf(await t.partsAt(THU)).days[0]!
+    expect(day.flag).toBe('misfit')
+    expect(day.rows.find((r) => r.order.kind === 'take-profit')).toMatchObject({ outcome: 'filled', seen: { by: 'candle', session: 'regular' } })
+    t.at('17:03')
+    expect(await t.step()).toBe(0)
+    expect(await t.marked()).toBe(false)
+    expect(t.sent).toEqual([])
   })
 
   test('a run with no row sent today (blocked by an expected split, say) is not told', async () => {

@@ -16,6 +16,8 @@ export interface PriceBarsDeps {
   ownerTickers: () => Promise<string[]>
   /** The settings table: the day of the last candle notice (`barNoticeDay`) is kept there. */
   settings: { getAll(): Promise<Record<string, string>>; set(key: string, value: string): Promise<void> }
+  /** The step after the collector's messages (`notifyIbTakeProfit` when absent); a test injects another to see what a failing one changes. */
+  takeProfit?: (deps: DayDeps) => Promise<number>
 }
 
 export interface PriceBarsCounts {
@@ -157,7 +159,7 @@ function startOf(deps: DayDeps): number {
 // The step after the collector's own messages: it judges nothing the collector stores, and a failure of it changes neither the run's result nor `lastPriceBarsResult`.
 async function tellTakeProfits(deps: DayDeps): Promise<void> {
   try {
-    await notifyIbTakeProfit(deps)
+    await (deps.priceBars?.takeProfit ?? notifyIbTakeProfit)(deps)
   } catch (e) {
     console.error('[ib-take-profit] step failed:', String(e))
   }

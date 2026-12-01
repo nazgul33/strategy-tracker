@@ -53,11 +53,13 @@ async function settledTold(parts: IbParts, repos: IbLoadRepos, today: ISODate): 
   if (cycle === undefined || run.assumeFrom === null || today < run.assumeFrom || !isSettled(parts, today)) return null
   if (parts.fills.some((f) => f.orderKind === TAKE_PROFIT && f.filledOn === today)) return null
   const sent = parts.sent.find((s) => s.tradeDate === today)
-  if (sent === undefined || sent.orders === null || (sent.cycleSeq !== null && sent.cycleSeq < cycle.seq)) return null
+  // A newest row that cannot be read gives `judgeDay` no judgement; a row of an earlier cycle it would judge, so that one is left out here.
+  if (sent === undefined || (sent.cycleSeq !== null && sent.cycleSeq < cycle.seq)) return null
   const priceSplits = priceSplitsOf(parts.priceSplits, parts.corrections)
   const stored = parts.closes.find((c) => c.date === today)
-  // The parts carry no candle of a settled day (nothing is judged for it) except the order day's: read today's once.
-  const bars = today === parts.assumeBefore ? parts.bars : await repos.priceBarRepo.barsOn(parts.run.ticker, [today])
+  // `loadIbParts` reads no candle of a day that has a settle mark (nothing is judged for it) unless it is the order day: read today's once.
+  const marked = parts.settled.some((d) => d.tradeDate === today)
+  const bars = marked && today !== parts.assumeBefore ? await repos.priceBarRepo.barsOn(parts.run.ticker, [today]) : parts.bars
   const { judgement } = judgeDay({ date: today, rows: sent.rows, bars, stored, priceSplits })
   if (judgement === null || judgement.outcome !== 'filled' || judgement.seen === null || judgement.order.price === null) return null
   const seen = seenOf(judgement.seen, dayPrices(today, stored, priceSplits).high)
@@ -71,8 +73,6 @@ async function toldOf(deps: DayDeps, run: IbRunRow, today: ISODate, order: ISODa
   return assumedTold(assumption(parts, cycle), today) ?? (await settledTold(parts, deps.repos, today))
 }
 
-let running = false
-
 /**
  * After a candle run that got as far as the tickers: for each active or paused Infinite Buying run with orders sent today and no line sent
  * for today yet, one Telegram line when the stored prices first show its take-profit price reached: the assumed line when the books count the
@@ -80,12 +80,12 @@ let running = false
  * not fit the books or a price not reached. Read without the run lock, as `/status` does; today is New York's date by the job's clock, the
  * parts are loaded with the order day of it.
  * The run's mark (`ib_day_notices`, kind `take-profit`) is written only when the broadcast recorded a copy, so a restart or the next collector
- * run does not repeat the line and a line that reached nobody is tried again. Returns the number of lines told and marked; one call at a time
- * (a call while one is going returns 0). Never throws; a run that goes wrong is logged and the others go on.
+ * run does not repeat the line and a line that reached nobody is tried again. Returns the number of lines told and marked. Never throws; a run
+ * that goes wrong is logged and the others go on.
+ * The step has no flag of its own: its one caller is `runPriceBars`, which runs one collector run at a time (its flag, with the takeover and
+ * token), so the read of the mark and its write are never raced by a second call.
  */
 export async function notifyIbTakeProfit(deps: DayDeps): Promise<number> {
-  if (running) return 0
-  running = true
   let told = 0
   try {
     const { ibRunRepo, ibDayLogRepo, ibDayNoticeRepo } = deps.repos
@@ -112,8 +112,6 @@ export async function notifyIbTakeProfit(deps: DayDeps): Promise<number> {
     }
   } catch (e) {
     console.error('[ib-take-profit] notice failed:', String(e))
-  } finally {
-    running = false
   }
   return told
 }
