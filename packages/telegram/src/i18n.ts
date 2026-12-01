@@ -4,6 +4,7 @@ import { IB_CATALOG } from './i18n-ib'
 import { IB_ASSUMED_CATALOG } from './i18n-ib-assumed'
 import { IB_CAPTURE_CATALOG } from './i18n-ib-capture'
 import { PRICE_BARS_CATALOG } from './i18n-price-bars'
+import { SPLIT_CALENDAR_CATALOG } from './i18n-split-calendar'
 
 export interface MsgEntry { en: string; ko: string }
 // Notice codes (from computeOrders + day pipeline) covered here:
@@ -260,6 +261,7 @@ export const CATALOG: Record<string, MsgEntry> = {
   ...IB_ASSUMED_CATALOG,
   ...IB_CAPTURE_CATALOG,
   ...PRICE_BARS_CATALOG,
+  ...SPLIT_CALENDAR_CATALOG,
 }
 
 export function t(code: string, lang: Lang, params?: Record<string, string | number>): string {

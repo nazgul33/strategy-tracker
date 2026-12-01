@@ -4,8 +4,10 @@ import { calendarCrossCheck } from '@st/calendar'
 import { createBot } from '@st/telegram'
 import { DEFAULT_MR_PARAMS } from '@st/strategies'
 import { fetchDailyBarsAndSplits, fetchLastClose, fetchPreMarketPrice } from '@st/market-data'
+import { fetchSplitCalendar } from '@st/market-data/split-calendar'
 import { applyMigrations, closeDb, getDb } from './db/client'
 import { getRepos } from './db/repos'
+import { ownerBarTickers } from './domain/bar-tickers'
 import { createApp } from './http/app'
 import { makeCachedBarReader } from './market/bars'
 import { recordKnownSplits } from './market/known-splits'
@@ -101,6 +103,12 @@ async function main(): Promise<void> {
     latestStoredCloseDate: async (ticker) => (await repos.priceHistoryRepo.listForTicker(ticker)).at(-1)?.tradeDate ?? null,
     fetchPreMarketPrice: (ticker, date) => fetchPreMarketPrice(ticker, date),
     priceBars: makePriceBarsDeps({ repos, recordSplits, today: todayEt }),
+    splitCalendar: {
+      fetch: (from) => fetchSplitCalendar(from),
+      repo: repos.splitCalendarRepo,
+      settings: repos.settingsRepo,
+      ownerTickers: () => ownerBarTickers(repos.settingsRepo),
+    },
   }
   const jobs = startJobs(dayDeps, (m) => console.log(`[jobs] ${m}`))
 

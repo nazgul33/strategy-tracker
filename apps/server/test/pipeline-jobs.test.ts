@@ -2,6 +2,8 @@ import { describe, test, expect } from 'bun:test'
 import type { Cron } from 'croner'
 import { startJobs } from '../src/pipeline/wire'
 import { makePriceBarFakes } from './price-bar-fakes'
+import { listed, setup as setupCalendar } from './split-calendar-fixture'
+import { quietly } from './split-recorder-fixture'
 import { setup } from './vr-day-fixture'
 
 const EVENING = '0 17-19 * * 1-5'
@@ -10,16 +12,17 @@ const IB_RETRIES = '0 5,6 * * 1-5'
 const IB_LAST = '0 7 * * 1-5'
 const pat = (j: Cron): string => j.getPattern() ?? ''
 const PRICE_BARS = ['33 4 * * 1-5', '3,33 5-19 * * 1-5', '3,33 20 * * 1-5', '3 21 * * 1-5']
+const SPLIT_CALENDAR = '15 4,12,20 * * *'
 
 describe('startJobs', () => {
-  test('registers the morning, reminder, December, evening, the three IB jobs and the four candle jobs', async () => {
+  test('registers the morning, reminder, December, evening, the three IB jobs, the four candle jobs and the split calendar job', async () => {
     const { deps } = await setup({ today: () => '2026-11-26' }, { vr: null })
     const logs: string[] = []
     const jobs = startJobs(deps, (m) => logs.push(m))
     try {
       const patterns = jobs.map((j) => j.getPattern())
-      for (const p of ['30 7 * * 1-5', '5 16 * * 1-5', '0 8 1 12 *', EVENING, IB_FIRST, IB_RETRIES, IB_LAST, ...PRICE_BARS]) expect(patterns).toContain(p)
-      expect(jobs).toHaveLength(11)
+      for (const p of ['30 7 * * 1-5', '5 16 * * 1-5', '0 8 1 12 *', EVENING, IB_FIRST, IB_RETRIES, IB_LAST, ...PRICE_BARS, SPLIT_CALENDAR]) expect(patterns).toContain(p)
+      expect(jobs).toHaveLength(12)
       for (const j of jobs) expect(j.options.timezone).toBe('America/New_York')
 
       const ib = (p: string) => jobs.find((j) => j.getPattern() === p)!
@@ -99,6 +102,54 @@ describe('startJobs', () => {
       logs.length = 0
       await job.trigger()
       expect(logs).toEqual(['price bars: off'])
+    } finally {
+      for (const j of jobs) j.stop()
+    }
+  })
+
+  test('the split calendar job fires at 04:15, 12:15 and 20:15 New York every day, Saturday included, in a minute no other job uses', async () => {
+    const { deps } = await setup({ today: () => '2026-12-01' }, { vr: null })
+    const jobs = startJobs(deps, () => {})
+    try {
+      const job = jobs.find((j) => pat(j) === SPLIT_CALENDAR)!
+      expect(job.options.timezone).toBe('America/New_York')
+      const ny = (d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d)
+      // Saturday 2026-12-05 and Sunday 2026-12-06, from New York's midnight
+      expect(job.nextRuns(6, new Date('2026-12-05T05:00:00Z')).map(ny)).toEqual([
+        '2026-12-05, 04:15', '2026-12-05, 12:15', '2026-12-05, 20:15', '2026-12-06, 04:15', '2026-12-06, 12:15', '2026-12-06, 20:15',
+      ])
+      // New York time through the change to summer time
+      expect(job.nextRuns(1, new Date('2027-03-14T06:00:00Z')).map((d) => d.toISOString())).toEqual(['2027-03-14T08:15:00.000Z'])
+
+      const from = new Date('2026-12-01T05:00:00Z')
+      const to = new Date('2026-12-02T05:00:00Z')
+      const minute = (d: Date) => new Intl.DateTimeFormat('en-GB', { timeZone: 'America/New_York', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d)
+      const mine = new Set(job.nextRuns(10, from).filter((d) => d < to).map(minute))
+      expect([...mine].sort()).toEqual(['04:15', '12:15', '20:15'])
+      const others = jobs.filter((j) => j !== job).flatMap((j) => j.nextRuns(200, from)).filter((d) => d < to).map(minute)
+      expect(others.filter((m) => mine.has(m))).toEqual([])
+    } finally {
+      for (const j of jobs) j.stop()
+    }
+  })
+
+  test('the split calendar job logs one line: off, failed or what it read', async () => {
+    const t = await setupCalendar({ owner: ['AAA'] })
+    const logs: string[] = []
+    const jobs = startJobs(t.deps, (m) => logs.push(m))
+    try {
+      const job = jobs.find((j) => pat(j) === SPLIT_CALENDAR)!
+      t.script.answer = [listed('AAA', '2026-12-20')]
+      await job.trigger()
+      expect(logs).toEqual(['split calendar: 1 rows, 1 told'])
+      logs.length = 0
+      t.script.fail = true
+      await quietly(() => job.trigger())
+      expect(logs).toEqual(['split calendar: failed'])
+      logs.length = 0
+      t.deps.splitCalendar = undefined
+      await job.trigger()
+      expect(logs).toEqual(['split calendar: off'])
     } finally {
       for (const j of jobs) j.stop()
     }

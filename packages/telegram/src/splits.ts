@@ -15,7 +15,8 @@ export interface SplitRecordedView {
   nearOwnerSplit: string | null
 }
 
-const runList = (runs: Run[]): string => runs.map((r) => `#${r.id} ${r.name}`).join(', ')
+/** Runs as every split text lists them: `#id name`, joined by a comma. */
+export const runList = (runs: Run[]): string => runs.map((r) => `#${r.id} ${r.name}`).join(', ')
 
 /** The first line of the notice: what the provider reported, and whether it replaced a split entered by hand. */
 export function renderSplitRecordedHead(v: Pick<SplitRecordedView, 'ticker' | 'effectiveOn' | 'numerator' | 'denominator' | 'replacedOwner'>, lang: Lang): string {
