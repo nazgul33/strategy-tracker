@@ -43,6 +43,49 @@ describe('the time limit of every request', () => {
     });
   }
 
+  for (const { name, run } of calls) {
+    test(`${name} answers MarketDataError http when the limit runs out while the body is read`, async () => {
+      const headersOnly = { ok: true, status: 200, json: () => Promise.reject(timeoutError()) };
+      const error = await run((() => Promise.resolve(headersOnly)) as any).then(
+        () => null,
+        (e) => e,
+      );
+      expect(error).toBeInstanceOf(MarketDataError);
+      expect((error as MarketDataError).kind).toBe('http');
+    });
+
+    test(`${name} answers MarketDataError http for a 200 body that is not JSON`, async () => {
+      const error = await run((() => Promise.resolve(new Response('<html>Too Many Requests</html>'))) as any).then(
+        () => null,
+        (e) => e,
+      );
+      expect(error).toBeInstanceOf(MarketDataError);
+      expect((error as MarketDataError).kind).toBe('http');
+    });
+  }
+
+  test('fetchPreMarketPrice answers null when the limit runs out while the body is read', async () => {
+    const headersOnly = { ok: true, status: 200, json: () => Promise.reject(timeoutError()) };
+    expect(await fetchPreMarketPrice('TQQQ', '2026-11-27', (() => Promise.resolve(headersOnly)) as any)).toBeNull();
+  });
+
+  test('every request gets a limit of exactly REQUEST_TIMEOUT_MS', async () => {
+    const original = AbortSignal.timeout;
+    const limits: number[] = [];
+    AbortSignal.timeout = ((ms: number) => {
+      limits.push(ms);
+      return original.call(AbortSignal, ms);
+    }) as typeof AbortSignal.timeout;
+    try {
+      const fetchImpl = (() => Promise.resolve(new Response(JSON.stringify(BODY)))) as any;
+      for (const { run } of calls) await run(fetchImpl).catch(() => {});
+      await fetchPreMarketPrice('TQQQ', '2026-11-27', fetchImpl);
+      expect(limits).toEqual(Array(calls.length + 1).fill(15_000));
+    } finally {
+      AbortSignal.timeout = original;
+    }
+  });
+
   test('fetchPreMarketPrice passes an abort signal as the second argument', async () => {
     const seen: unknown[] = [];
     const fetchImpl = ((url: unknown, init?: RequestInit) => {

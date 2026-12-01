@@ -1,5 +1,5 @@
 import { type ISODate } from '@st/calendar';
-import { MarketDataError, type SplitEvent, epochToEtDate, notOkError, parseSplits, request, toMyriadths } from './yahoo';
+import { MarketDataError, type SplitEvent, epochToEtDate, notOkError, parseSplits, readJson, request, toMyriadths } from './provider';
 
 export type BarSize = '30m' | '1h';
 export type BarSession = 'pre' | 'regular' | 'post';
@@ -107,12 +107,7 @@ export async function fetchIntradayBars(
   const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?interval=${size}&range=${range}&includePrePost=true&events=splits`;
   const res = await request(url, fetchImpl);
   if (!res.ok) throw await notOkError(res, false);
-  let json: any;
-  try {
-    json = await res.json();
-  } catch {
-    throw new MarketDataError('http', 'the answer is not JSON');
-  }
+  const json = await readJson(res);
   if (json?.chart?.error || !Array.isArray(json?.chart?.result?.[0]?.timestamp)) throw new MarketDataError('no-data');
   return { bars: parseIntradayBars(json, size), splits: parseSplits(json, ticker) };
 }

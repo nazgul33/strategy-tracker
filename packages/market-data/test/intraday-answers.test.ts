@@ -22,6 +22,34 @@ describe('parseIntradayBars, an answer that is not what was measured', () => {
     expect(parseIntradayBars(answer((r) => delete r.meta), '30m')).toEqual([]);
   });
 
+  test('tradingPeriods as a flat array of windows (the shape without includePrePost) gives no bar', () => {
+    const flat = answer((r) => (r.meta.tradingPeriods = r.meta.tradingPeriods.regular.flat()));
+    expect((flat as any).chart.result[0].meta.tradingPeriods[0].start).toBe(1795444200);
+    expect(parseIntradayBars(flat, '30m')).toEqual([]);
+  });
+
+  test('a row exactly at the end of the last window (20:00) is dropped', () => {
+    const END = 1795568400; // 2026-11-24 20:00 New York, the end of the after-market window
+    const bars = parseIntradayBars(
+      answer((r) => {
+        r.timestamp.push(END);
+        for (const key of ['open', 'high', 'low', 'close', 'volume']) r.indicators.quote[0][key].push(50);
+      }),
+      '30m',
+    );
+    expect(bars).toEqual(whole);
+    expect(bars.some((b) => b.startAt === END)).toBe(false);
+  });
+
+  test('a row exactly at 09:30 is regular and the 09:00 pre-market row ends at 09:30', () => {
+    const OPEN = 1795530600; // 2026-11-24 09:30 New York
+    const bars = parseIntradayBars(load('intraday-30m-5d'), '30m');
+    expect(bars.find((b) => b.startAt === OPEN)!.session).toBe('regular');
+    const nine = bars.find((b) => b.startAt === OPEN - 1800)!;
+    expect(nine.session).toBe('pre');
+    expect(nine.endAt).toBe(OPEN);
+  });
+
   test('a session with no windows gives no bar for it and the others stay', () => {
     const bars = parseIntradayBars(answer((r) => (r.meta.tradingPeriods.post = [])), '30m');
     expect(bars.some((b) => b.session === 'post')).toBe(false);
