@@ -68,6 +68,10 @@ export const IB_CATALOG: Record<string, MsgEntry> = {
     en: '{name}  {ticker} — No orders today ({date}): the cycle looks finished, but assumed days or an assumed split before its end are not settled yet. Settle them on the run page to start the next cycle.',
     ko: '{name}  {ticker} — 오늘({date}) 주문이 없습니다: 사이클이 끝난 것으로 보이지만 그 전에 체결 여부를 가정하고 있는 날이나 가정한 분할이 아직 확정되지 않았습니다. 런 페이지에서 확정하면 다음 사이클이 시작됩니다.',
   },
+  'ib-waiting-after-candles': {
+    en: '{name}  {ticker} — New price data for an earlier day shows the cycle may be finished: an assumed take-profit sold the last shares. The orders sent for {date} were made before that and belong to the cycle that looks finished. Settle the assumed days on the run page to start the next cycle; if the take-profit did not fill, use "Edit and book" there.',
+    ko: '{name}  {ticker} — 이전 날짜의 새 가격 데이터로 보면 사이클이 끝났을 수 있습니다: 가정한 익절이 마지막 주식을 매도했습니다. {date}에 보낸 주문은 그 이전에 만들어졌고 끝난 것으로 보이는 사이클에 속합니다. 런 페이지에서 가정한 날들을 확정하면 다음 사이클이 시작됩니다. 익절이 체결되지 않았다면 그곳의 "수정 후 기록"을 사용하세요.',
+  },
   'ib-skipped-split-pending': {
     en: '{name}  {ticker} — No orders today ({date}): the provider reports a split, but the price history could not be refreshed. The day counts as a skipped day.',
     ko: '{name}  {ticker} — 오늘({date}) 주문이 없습니다: 가격 제공처가 분할을 보고했지만 저장된 가격을 새로 받지 못했습니다. 이 날은 건너뛴 날로 처리합니다.',

@@ -1,11 +1,15 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import { renderIbSkipped } from '@st/telegram/ib'
+import { nyNowOf } from '../src/domain/ib/order-day'
+import { unsettledWithSent } from '../src/domain/ib/resend'
+import { waitingNotice } from '../src/pipeline/ib-day'
 import { order } from './ib-assumed-fixture'
 import { REACHED, TP_PRICE, TUE, WED, setup } from './ib-after-candles-fixture'
 
 // Tuesday's orders sell the whole holding of 100 at 36.20; Wednesday's orders went out on that sale being uncertain.
 const SELL_ALL = [order('sell', 'limit', 'take-profit', TP_PRICE, 100)]
 const WED_ORDERS = [order('buy', 'loc', 'main', 310_000n, 12)]
+const HEAD = 'Tq  TQQQ — New price data for an earlier day shows the cycle may be finished: an assumed take-profit sold the last shares. The orders sent for 2026-12-09 were made before that and belong to the cycle that looks finished. Settle the assumed days on the run page to start the next cycle; if the take-profit did not fill, use "Edit and book" there.'
 
 async function waiting() {
   const t = await setup({ tuesday: SELL_ALL })
@@ -27,8 +31,18 @@ describe('the owner is told once that the orders at the broker belong to a cycle
     expect(t.messages).toHaveLength(1)
     const [message] = t.messages
     expect(message!.chatId).toBe('c1')
-    expect(message!.text.split('\n')[0]).toBe(renderIbSkipped({ runId: t.runId, name: 'Tq', ticker: 'TQQQ', date: WED, reason: 'unsettled' }, 'en'))
+    expect(message!.text.split('\n')[0]).toBe(HEAD)
+    expect(message!.text).not.toContain('No orders today')
     expect(message!.text).not.toContain('Infinite Buying orders for')
+
+    // what follows the head is what the 07:00 pass's message has after its own head, which is unchanged
+    const plan = (await unsettledWithSent((await t.f.repos.ibRunRepo.get(t.runId))!, { repos: t.f.repos, now: nyNowOf(t.deps) }))!
+    const pass = waitingNotice({ runId: t.runId, name: 'Tq', ticker: 'TQQQ', date: WED }, plan, t.deps)
+    if (typeof pass === 'string') throw new Error('the 07:00 message is a notice with buttons')
+    const passLines = pass.send.join('\n').split('\n')
+    expect(passLines[0]).toBe(renderIbSkipped({ runId: t.runId, name: 'Tq', ticker: 'TQQQ', date: WED, reason: 'unsettled' }, 'en'))
+    expect(message!.text.split('\n').slice(1)).toEqual(passLines.slice(1))
+    expect(message!.extra).toEqual(pass.extra)
     expect(message!.extra).toEqual({ reply_markup: { inline_keyboard: [[{ text: 'Filled as assumed', callback_data: `ib:f:${t.runId}:${TUE}` }]] } })
     expect(t.f.notifications.map((n) => [n.runId, n.chatId])).toEqual([[t.runId, 'c1']])
     expect(await t.marked()).toBe(true)

@@ -1,26 +1,29 @@
 import type { ISODate } from '@st/calendar'
+import { renderIbWaitingAfterCandles } from '@st/telegram/ib'
 import { normTicker } from '../db/repos-bars'
+import { assumedLinesOf } from '../domain/ib/day-log'
 import { nyNowOf } from '../domain/ib/order-day'
 import type { IbRunRow } from '../domain/ib/repo-types'
 import { unsettledWithSent } from '../domain/ib/resend'
 import type { IbReadDeps } from '../domain/ib/runs'
 import type { DayDeps } from '../pipeline/day'
-import { waitingNotice } from '../pipeline/ib-day'
 import { notifyDay } from '../pipeline/notify'
-import { sendChangedOrders } from './ib-orders'
+import { ibOrdersNotice, sendChangedOrders } from './ib-orders'
 
 const WAITING = 'settle-waiting'
 
 /**
- * The message the 07:00 pass sends for a run that waits to be settled, with its buttons, once per run and order day (`ib_day_notices`, kind
- * `settle-waiting`, written only when the broadcast recorded a copy). True when it was told and marked. Only for a plan that waits to be settled
- * while orders were sent for its day: those orders are out at the broker and belong to a cycle that now looks finished.
+ * The message of a run that waits to be settled while orders were sent for its day, once per run and order day (`ib_day_notices`, kind
+ * `settle-waiting`, written only when the broadcast recorded a copy): those orders are out at the broker and belong to a cycle that now looks
+ * finished. Its head is its own (the 07:00 pass's says that no orders were sent); the rest and the buttons are the 07:00 message's. True when
+ * it was told and marked.
  */
 async function tellWaiting(run: IbRunRow, deps: DayDeps, read: IbReadDeps): Promise<boolean> {
   const { ibDayNoticeRepo } = deps.repos
   const plan = await unsettledWithSent(run, read)
   if (plan === null || (await ibDayNoticeRepo.has(run.id, plan.date, WAITING))) return false
-  const text = waitingNotice({ runId: run.id, name: run.name, ticker: run.ticker, date: plan.date }, plan, deps)
+  const view = { runId: run.id, name: run.name, ticker: run.ticker, date: plan.date, ...assumedLinesOf(plan) }
+  const text = ibOrdersNotice(run.id, renderIbWaitingAfterCandles(view, deps.digestLang), plan, deps.digestLang)
   const { recorded } = await notifyDay(deps, run.id, text, 'ib-skipped')
   if (recorded < 1) return false
   await ibDayNoticeRepo.put(run.id, plan.date, WAITING)

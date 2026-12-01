@@ -152,11 +152,22 @@ export function renderIbSkipped(
  * The message of a run that waits to be settled: the skip line, then what it waits on as the orders message words it (the assumed
  * splits and the assumed days), cut into chunks.
  */
-export function renderIbWaiting(
-  v: { runId: number; name: string; ticker: string; date: string; assumedSplits: IbAssumedSplitLine[]; assumedDays: IbAssumedDayLine[] }, lang: Lang,
-): string[] {
-  return chunk([renderIbSkipped({ ...v, reason: 'unsettled' }, lang), ...assumedSplitLines(v.assumedSplits, lang), ...assumedDayBlocks(v.assumedDays, lang, true)])
+export function renderIbWaiting(v: IbWaitingView, lang: Lang): string[] {
+  return chunk([renderIbSkipped({ ...v, reason: 'unsettled' }, lang), ...waitingBody(v, lang)])
 }
+
+/**
+ * The message of a run that waits to be settled when orders were sent for its day (`date`) before new price data of an earlier day moved the
+ * cycle's end: its own head, then what `renderIbWaiting` has after its head.
+ */
+export function renderIbWaitingAfterCandles(v: IbWaitingView, lang: Lang): string[] {
+  return chunk([t('ib-waiting-after-candles', lang, { name: v.name, ticker: v.ticker, date: v.date }), ...waitingBody(v, lang)])
+}
+
+type IbWaitingView = { runId: number; name: string; ticker: string; date: string; assumedSplits: IbAssumedSplitLine[]; assumedDays: IbAssumedDayLine[] }
+
+// What a waiting message says after its head: the assumed splits, then the assumed days and how to settle them.
+const waitingBody = (v: IbWaitingView, lang: Lang): (string | string[])[] => [...assumedSplitLines(v.assumedSplits, lang), ...assumedDayBlocks(v.assumedDays, lang, true)]
 
 function todayLine(v: IbStatusView, lang: Lang): string {
   if (v.kind === null) return t('ib-no-log', lang)
