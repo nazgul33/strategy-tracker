@@ -5,6 +5,7 @@ import { getRepos } from '../src/db/repos'
 import * as s from '../src/db/schema'
 import type { Db } from '../src/db/db-type'
 import { candle, startOf } from './price-bar-fixture'
+import { freshBarTicker } from './price-bar-ticker'
 
 const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
@@ -19,13 +20,8 @@ describeIf('price bar holds and restart on the real repos', () => {
     repos = getRepos(db)
   })
 
-  let seq = 0
   const used: string[] = []
-  const freshTicker = () => {
-    const t = 'PH' + `${Date.now()}${seq++}`.slice(-10)
-    used.push(t)
-    return t
-  }
+  const freshTicker = () => freshBarTicker('PH', used)
   afterEach(async () => {
     if (!used.length) return
     await db.delete(s.priceBars).where(inArray(s.priceBars.ticker, used))

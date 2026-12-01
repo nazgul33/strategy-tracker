@@ -1,4 +1,4 @@
-import { and, asc, eq, getTableColumns, inArray, isNull, max, sql } from 'drizzle-orm'
+import { and, asc, eq, getTableColumns, inArray, max, sql } from 'drizzle-orm'
 import type { BarSize, IntradayBar } from '@st/market-data/intraday'
 import * as s from './schema'
 import type { Db, DbOrTx } from './db-type'
@@ -170,26 +170,21 @@ export function getPriceBarRepos(
       async hold(ticker: string, evidence?: HoldEvidence) {
         // an existing row keeps the time of its first hold and its source; no row is made with the source run;
         // given evidence replaces the figures and keeps the later of the two days (a null day leaves the stored one), none leaves them
-        const figures = evidence ? { heldCompared: evidence.compared, heldDiffered: evidence.differed, heldFactorPpm: evidence.factorPpm, heldThrough: evidence.through } : {}
         const t = normTicker(ticker)
-        // two first holds of a ticker with no row both take the gap lock of the update below and then wait for each other's: the one
-        // rolled back tries again and finds the row
-        await retryDeadlocks(() => db.transaction(async (tx) => {
-          // a new hold (the ticker is not held yet) starts with no question asked: its own statement, before the upsert stamps held_at
-          await tx.update(s.priceBarTickers).set({ askedAt: null }).where(and(eq(s.priceBarTickers.ticker, t), isNull(s.priceBarTickers.heldAt)))
-          await tx.insert(s.priceBarTickers).values({ ticker: t, source: 'run', heldAt: sql`now()`, ...figures })
-            .onDuplicateKeyUpdate({
-              set: {
-                heldAt: sql`coalesce(${s.priceBarTickers.heldAt}, now())`,
-                ...(evidence ? {
-                  heldCompared: sql`values(${s.priceBarTickers.heldCompared})`, heldDiffered: sql`values(${s.priceBarTickers.heldDiffered})`,
-                  heldFactorPpm: sql`values(${s.priceBarTickers.heldFactorPpm})`,
-                  // greatest() is null when either day is, and the coalesce then keeps the one that is there
-                  heldThrough: sql`coalesce(greatest(${s.priceBarTickers.heldThrough}, values(${s.priceBarTickers.heldThrough})), ${s.priceBarTickers.heldThrough}, values(${s.priceBarTickers.heldThrough}))`,
-                } : {}),
-              },
-            })
-        }))
+        // One statement, written out by hand: the assignments of an ON DUPLICATE KEY UPDATE are evaluated left to right, each seeing
+        // the columns the earlier ones changed, so `asked_at` (a new hold, the ticker not held yet, starts with no question asked) must
+        // come before `held_at` is stamped. Drizzle's `onDuplicateKeyUpdate` emits them in the table's column order (held_at first), so
+        // it cannot say this. One statement takes no gap lock of an update before its insert, so two first holds cannot deadlock by design.
+        const columns = evidence ? sql`, held_compared, held_differed, held_factor_ppm, held_through` : sql``
+        const values = evidence ? sql`, ${evidence.compared}, ${evidence.differed}, ${evidence.factorPpm}, ${evidence.through}` : sql``
+        const figures = evidence
+          ? sql`, held_compared = values(held_compared), held_differed = values(held_differed), held_factor_ppm = values(held_factor_ppm),
+            held_through = coalesce(greatest(held_through, values(held_through)), held_through, values(held_through))`
+          : sql``
+        // greatest() is null when either day is, and the coalesce then keeps the one that is there
+        await retryDeadlocks(() => db.execute(sql`
+          insert into ${s.priceBarTickers} (ticker, source, held_at${columns}) values (${t}, 'run', now()${values})
+          on duplicate key update asked_at = if(held_at is null, null, asked_at), held_at = coalesce(held_at, now())${figures}`))
       },
       async release(ticker) {
         await db.update(s.priceBarTickers).set(NOT_HELD).where(eq(s.priceBarTickers.ticker, normTicker(ticker)))
