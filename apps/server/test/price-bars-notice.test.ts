@@ -64,8 +64,8 @@ describe('the price candle notice, once a day', () => {
     expect(t.f.settings[BAR_NOTICE_DAY]).toBe('2026-12-17')
   })
 
-  test('the provider failing for a whole day gives one message, naming the tickers in the order of the list, joined by a comma', async () => {
-    const t = await setup({ now: FOUR_33, owner: ['AAA', 'BBB', 'CCC'] })
+  test('the provider failing for a whole day gives one message, naming the tickers in ticker order whatever the owner\'s list order is, joined by a comma', async () => {
+    const t = await setup({ now: FOUR_33, owner: ['CCC', 'AAA', 'BBB'] })
     for (const tk of ['AAA', 'BBB', 'CCC']) await seed(t, tk, '2026-12-10')
     for (const tk of ['AAA', 'BBB']) t.script.silent.add(tk)
     t.script.throws.add('CCC')
@@ -119,6 +119,37 @@ describe('the price candle notice, once a day', () => {
     const { out } = await quietly(() => t.run())
     expect(out).toMatchObject({ tickers: 1 })
     expect(t.sent).toEqual([])
+  })
+
+  test('a day mark that cannot be written is logged, the run answers, and the next run sends the message again', async () => {
+    const t = await setup({ now: FOUR_33, owner: ['AAA'] })
+    await seed(t, 'AAA', '2026-12-10')
+    t.script.silent.add('AAA')
+    const set = t.f.repos.settingsRepo.set
+    t.f.repos.settingsRepo.set = async () => { throw new Error('settings down') }
+    const { out, logged } = await quietly(() => t.run())
+    expect(out).toMatchObject({ tickers: 1 })
+    expect(t.sent).toHaveLength(1)
+    expect(t.f.notifications).toHaveLength(1)
+    expect(t.f.settings[BAR_NOTICE_DAY]).toBeUndefined()
+    expect(logged).toBe(1)
+
+    t.f.repos.settingsRepo.set = set
+    t.clock.now = new Date(FOUR_33.getTime() + 30 * 60 * 1000)
+    await t.run()
+    expect(t.sent).toHaveLength(2)
+    expect(t.f.settings[BAR_NOTICE_DAY]).toBe(WED)
+  })
+
+  test('a status that cannot be read is logged, nothing is sent, and the run answers its counts', async () => {
+    const t = await setup({ now: FOUR_33, owner: ['AAA'] })
+    await seed(t, 'AAA', '2026-12-10')
+    t.script.silent.add('AAA')
+    t.priceBars.repo.status = async () => { throw new Error('status down') }
+    const { out, logged } = await quietly(() => t.run())
+    expect(out).toMatchObject({ tickers: 1 })
+    expect(t.sent).toEqual([])
+    expect(logged).toBe(1)
   })
 
   test('a message that cannot be sent to the chat is still recorded, so the day is marked', async () => {

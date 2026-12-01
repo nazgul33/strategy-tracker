@@ -83,7 +83,7 @@ describe('startJobs', () => {
 
   test('a candle job logs one line: closed, the counters or off', async () => {
     const { deps } = await setup({ today: () => '2026-12-25', now: () => new Date('2026-12-25T15:03:00Z') }, { vr: null })
-    deps.priceBars = { repo: {} as never, settings: {} as never, ownerTickers: async () => [], collect: async () => 'stored' }
+    deps.priceBars = { repo: makePriceBarFakes().priceBarRepo, settings: { getAll: async () => ({}), set: async () => {} }, ownerTickers: async () => [], collect: async () => 'stored' }
     const logs: string[] = []
     const jobs = startJobs(deps, (m) => logs.push(m))
     try {
