@@ -55,7 +55,7 @@ export function priceBarsRouter(deps: HttpDeps, last: LastResult = lastPriceBars
     const ticker = c.req.param('ticker').trim().toUpperCase()
     // a held ticker whose hold something explains waits: nothing is deleted
     const row = (await deps.repos.priceBarRepo.status()).find((x) => x.ticker === ticker)
-    
+
     if (row !== undefined && (await explanationOf(deps.repos, row, deps.today())) !== null) return c.json({ error: 'explained' }, 409)
     const answer = await deps.repos.priceBarRepo.restart(ticker, deps.today())
     if (answer === 'not-found') return c.json({ error: 'not-found' }, 404)

@@ -22,7 +22,12 @@ export const entryDto = (r: SplitCalendarRow) => ({
   announcedAt: iso(r.announcedAt), goneToldAt: iso(r.goneToldAt), askedAt: iso(r.askedAt),
 })
 
-const decisionDto = (d: SplitDecision) => (d.kind === 'prices-changed' ? d : { ...d, entry: entryDto(d.entry) })
+// every instant an ISO string, as the entries' are; `told` is the notice's business
+function decisionDto(d: SplitDecision) {
+  if (d.kind === 'prices-changed') return { ...d, askedAt: iso(d.askedAt) }
+  const { told: _told, ...rest } = d
+  return { ...rest, entry: entryDto(d.entry) }
+}
 
 /** The board of the tickers the candle job collects now (its own list, worked out at every request). */
 async function boardOf(deps: HttpDeps): Promise<SplitBoard> {

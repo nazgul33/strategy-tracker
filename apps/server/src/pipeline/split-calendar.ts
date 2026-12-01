@@ -9,7 +9,6 @@ import { nyNow } from './evening-closes'
 
 export { SPLIT_CALENDAR_READ_AT, calendarStale }
 
-
 export interface SplitCalendarDeps {
   fetch: (from: ISODate) => Promise<CalendarSplit[]>
   repo: SplitCalendarRepo

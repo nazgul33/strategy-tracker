@@ -82,8 +82,11 @@ export function makeSplitNotice(deps: SplitNoticeDeps): (split: NewPriceSplit, r
   }
 
   /**
-   * True when the split calendar was read within two days and has no entry of the ticker (gone or not, dismissed or not) within
-   * three trading days of the split's day; false while it is stale, never read, not given or cannot be read (no claim either way).
+   * True when the split calendar was read within two days and has no entry of the ticker within three trading days of the split's
+   * day; false while it is stale, never read, not given or cannot be read (no claim either way). A gone or dismissed entry counts
+   * as an entry here: this departs on purpose from "a gone or dismissed entry is ignored by every rule". The line states a fact to
+   * the owner, that the calendar never listed this split, and it would be false for a split the owner dismissed from the calendar
+   * or one that was listed and later dropped.
    */
   async function notOnCalendar(split: NewPriceSplit): Promise<boolean> {
     const { splitCalendarRepo, settingsRepo } = repos

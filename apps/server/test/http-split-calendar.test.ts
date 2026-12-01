@@ -77,6 +77,17 @@ describe('GET /api/split-calendar', () => {
     expect(body.decisions).toEqual([{ kind: 'prices-changed', ticker: 'TQQQ', since: expect.any(String), compared: 30, differed: 30, factorPpm: 900_000, context: null, askedAt: null }])
   })
 
+  test('every instant is an ISO string, the day a prices-changed item was told included', async () => {
+    const t = await setup()
+    await t.f.bars.priceBarRepo.tickers.hold('TQQQ', { compared: 30, differed: 30, factorPpm: 900_000, through: '2026-11-04' as ISODate })
+    await t.f.bars.priceBarRepo.tickers.markAsked('TQQQ')
+    const iso = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/
+    const item = (await t.get()).body.decisions[0]
+    expect(item.askedAt).toMatch(iso)
+    expect(item.since).toMatch(iso)
+    expect(item.told).toBeUndefined()
+  })
+
   test('behind the sign-in', async () => {
     const t = await setup()
     expect((await t.app.request('/api/split-calendar')).status).toBe(401)

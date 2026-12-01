@@ -127,7 +127,12 @@ export interface RunRepo {
   updateOrderShaping(id: number, v: { buyGapPpm: number; sellGapPpm: number; cutLossPpm: number }): Promise<void>
 }
 
-export interface PriceSplitRow { ticker: string; effectiveOn: ISODate; numerator: number; denominator: number; source: 'provider' | 'owner'; recordedAt: string }
+export interface PriceSplitRow {
+  ticker: string; effectiveOn: ISODate; numerator: number; denominator: number; source: 'provider' | 'owner'
+  recordedAt: string
+  /** `recordedAt` as epoch milliseconds, read by the database (the string is in its time zone); absent from a row built in memory, the fakes' included. */
+  recordedAtMs?: number
+}
 export interface NewPriceSplit { ticker: string; effectiveOn: ISODate; numerator: number; denominator: number }
 export interface PriceSplitRepo {
   /** Ascending effectiveOn. */

@@ -1,7 +1,7 @@
-import { eq, and, gte, lte, isNotNull, inArray, sql } from 'drizzle-orm'
+import { eq, and, gte, lte, isNotNull, inArray, sql, getTableColumns } from 'drizzle-orm'
 import * as s from './schema'
 import type { Db, DbOrTx } from './db-type'
-import type { PriceSplitRepo } from '../domain/repo-types'
+import type { PriceSplitRepo, PriceSplitRow } from '../domain/repo-types'
 import { adjustBarsBefore } from './price-bar-adjust'
 
 // Tickers arrive from many places (DB rows, client query params, Yahoo bars);
@@ -104,8 +104,11 @@ export function getBarRepos(
 
   const splitAt = (ticker: string, effectiveOn: string) => and(eq(s.priceSplits.ticker, normTicker(ticker)), eq(s.priceSplits.effectiveOn, effectiveOn))
   const priceSplitRepo = {
-    async listForTicker(ticker) {
-      return db.select().from(s.priceSplits).where(eq(s.priceSplits.ticker, normTicker(ticker))).orderBy(s.priceSplits.effectiveOn)
+    async listForTicker(ticker): Promise<PriceSplitRow[]> {
+      // the time of the record is read as epoch milliseconds by the database, so that the connection's time zone does not matter
+      const rows = await db.select({ ...getTableColumns(s.priceSplits), recordedAtMs: sql<string | number>`unix_timestamp(${s.priceSplits.recordedAt}) * 1000` })
+        .from(s.priceSplits).where(eq(s.priceSplits.ticker, normTicker(ticker))).orderBy(s.priceSplits.effectiveOn)
+      return rows.map((r) => ({ ...r, recordedAtMs: Number(r.recordedAtMs) }))
     },
     async record(split, bars, lastCloseRef): ReturnType<PriceSplitRepo['record']> {
       const ticker = normTicker(split.ticker)

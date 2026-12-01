@@ -78,9 +78,19 @@ export const holdContext = (i: HoldFigures): HoldExplanation | null => candidate
 
 export type SplitDecision =
   | { kind: 'prices-changed'; ticker: string; since: string; compared: number | null; differed: number | null; factorPpm: number | null; context: HoldExplanation | null; askedAt: number | null }
-  | { kind: 'not-seen'; entry: SplitCalendarRow }
-  | { kind: 'ratios-differ'; entry: SplitCalendarRow; recorded: { effectiveOn: ISODate; numerator: number; denominator: number } }
+  | { kind: 'not-seen'; entry: SplitCalendarRow; told: boolean }
+  | { kind: 'ratios-differ'; entry: SplitCalendarRow; recorded: { effectiveOn: ISODate; numerator: number; denominator: number }; told: boolean }
 export type EntryState = 'upcoming' | 'recorded' | 'owner' | 'waiting' | 'decision' | 'dismissed' | 'gone'
+
+/**
+ * Whether the owner was told of a `ratios-differ` item. The two entry items share the entry's one `asked_at`; a mark older than the
+ * record of the provider's split the entry differs from belongs to the `not-seen` item that the record closed, so it counts only when
+ * it is at or after that record. A record whose instant is not known (a row built in memory) leaves the mark as the answer.
+ */
+export function ratiosDifferTold(askedAt: number | null, split: Pick<PriceSplitRow, 'recordedAtMs'>): boolean {
+  if (askedAt === null) return false
+  return split.recordedAtMs === undefined || askedAt >= split.recordedAtMs
+}
 
 export interface ExplainRepos {
   /** Absent: no entry is known, so only a recorded split can explain a hold. */
@@ -177,11 +187,14 @@ export async function loadSplitBoard(deps: { repos: BoardRepos; today: ISODate; 
       const recorded = recordedBy(e, splits)
       if (e.numerator !== null && e.denominator !== null && recorded !== null && e.acknowledgedAt === null
         && !sameRatio({ numerator: e.numerator, denominator: e.denominator }, recorded, RATIOS_PPM)) {
-        found.push({ kind: 'ratios-differ', entry: e, recorded: { effectiveOn: recorded.effectiveOn, numerator: recorded.numerator, denominator: recorded.denominator } })
+        found.push({
+          kind: 'ratios-differ', entry: e, told: ratiosDifferTold(e.askedAt, recorded),
+          recorded: { effectiveOn: recorded.effectiveOn, numerator: recorded.numerator, denominator: recorded.denominator },
+        })
         decided.add(e.id)
       } else if (pastTwoTradingDays(e.effectiveOn, today) && answeredBy(e, splits) === null
         && (e.askAfter === null || e.askAfter <= today) && !row?.held && await heldPricesBefore(e.effectiveOn)) {
-        found.push({ kind: 'not-seen', entry: e })
+        found.push({ kind: 'not-seen', entry: e, told: e.askedAt !== null })
         decided.add(e.id)
       }
     }

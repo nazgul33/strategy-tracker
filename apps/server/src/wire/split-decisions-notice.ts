@@ -22,18 +22,18 @@ export async function boardOf(deps: DayDeps, today: ISODate): Promise<SplitBoard
   })
 }
 
-// What a decision's message says; null for an item already told: a hold by its `asked_at`, an entry by its own.
+// What a decision's message says; null for an item already told (see `told` of the board's items).
 function textOf(d: SplitDecision, lang: DayDeps['digestLang']): string | null {
   switch (d.kind) {
     case 'prices-changed':
       return d.askedAt === null ? t('decision-prices-changed', lang, { ticker: d.ticker }) : null
     case 'not-seen': {
       const e = d.entry
-      return e.askedAt === null ? t('decision-not-seen', lang, { ticker: e.ticker, ratio: ratioLabel(e.numerator, e.denominator, e.ratioText, lang), date: e.effectiveOn }) : null
+      return !d.told ? t('decision-not-seen', lang, { ticker: e.ticker, ratio: ratioLabel(e.numerator, e.denominator, e.ratioText, lang), date: e.effectiveOn }) : null
     }
     case 'ratios-differ': {
       const e = d.entry
-      return e.askedAt === null
+      return !d.told
         ? t('decision-ratios-differ', lang, {
           ticker: e.ticker, calendarRatio: ratioLabel(e.numerator, e.denominator, e.ratioText, lang), date: e.effectiveOn,
           recordedRatio: ratioLabel(d.recorded.numerator, d.recorded.denominator, '', lang),
@@ -43,14 +43,20 @@ function textOf(d: SplitDecision, lang: DayDeps['digestLang']): string | null {
   }
 }
 
+let running = false
+
 /**
  * After a candle run that got as far as the tickers and after a read of the split calendar: one message for each open decision that
  * was not told yet (`prices-changed`, `not-seen`, `ratios-differ`), each ending by saying where to decide. The item's mark (`asked_at`
  * of the hold, or of the entry) is written only when the broadcast recorded a copy, so that a message that reached nobody is tried
  * again by the next run. A hold that has an explanation today is no decision: it is told on the day its explanation runs out.
- * Returns the number of items told and marked. Never throws; an item that goes wrong is logged and the others go on.
+ * Returns the number of items told and marked; one call at a time (a call while one is going returns 0). Never throws; an item that goes wrong is logged and the others go on.
  */
 export async function notifySplitDecisions(deps: DayDeps): Promise<number> {
+  // The candle run and the calendar read both call this and may overlap: both would read a mark as null and send the item twice.
+  // A call while one is going returns at once; what is still untold is told by the next call.
+  if (running) return 0
+  running = true
   let told = 0
   try {
     const { priceBars, splitCalendar } = deps
@@ -65,7 +71,7 @@ export async function notifySplitDecisions(deps: DayDeps): Promise<number> {
           { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: deps.repos.notificationRepo },
           null, text, { kind: 'split-decision', label: '[split-decisions] notice failed:', extra: { decision: d.kind, ...who } },
         )
-        
+
         if (recorded < 1) continue
         if (d.kind === 'prices-changed') await priceBars.repo.tickers.markAsked(d.ticker)
         else await splitCalendar.repo.mark(d.entry.id, 'asked')
@@ -76,6 +82,8 @@ export async function notifySplitDecisions(deps: DayDeps): Promise<number> {
     }
   } catch (e) {
     console.error('[split-decisions] notice failed:', String(e))
+  } finally {
+    running = false
   }
   return told
 }

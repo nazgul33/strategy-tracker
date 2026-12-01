@@ -115,6 +115,14 @@ describe('the explanation of a hold: lagging', () => {
     expect(at(null)).not.toBeNull()
   })
 
+  test('of two recorded splits in reach the older one is named, whatever the order they come in', () => {
+    const got = lag('2026-12-08', { splits: [split('2026-12-07'), split('2026-12-04')] })
+    expect(got).toEqual({ kind: 'lagging', effectiveOn: '2026-12-04', numerator: 2, denominator: 1 })
+    expect(lag('2026-12-08', { splits: [split('2026-12-04'), split('2026-12-07')] })).toMatchObject({ effectiveOn: '2026-12-04' })
+    // the older one's ten days run out first: the newer one explains it then
+    expect(lag('2026-12-21', { splits: [split('2026-12-07'), split('2026-12-04')] })).toMatchObject({ effectiveOn: '2026-12-07' })
+  })
+
   test('the calendar is checked first when both apply', () => {
     // the entry is four trading days from the recorded split, so that it is not recorded by it
     const e = entries({ effectiveOn: '2026-12-10', numerator: 1, denominator: 2, ratioText: '1 : 2' })

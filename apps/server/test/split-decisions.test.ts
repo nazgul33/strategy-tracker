@@ -14,7 +14,7 @@ describe('Calendar split not seen', () => {
     const e8 = t.entry({ effectiveOn: '2026-12-08' as ISODate })
     t.entry({ effectiveOn: '2026-12-09' as ISODate })
     const board = await t.load()
-    expect(board.decisions).toEqual([{ kind: 'not-seen', entry: e8 }])
+    expect(board.decisions).toEqual([{ kind: 'not-seen', entry: e8, told: false }])
     expect(board.entries.map((e) => [e.row.effectiveOn, e.state])).toEqual([['2026-12-08', 'decision'], ['2026-12-09', 'waiting']])
   })
 
@@ -40,6 +40,14 @@ describe('Calendar split not seen', () => {
     expect(await kinds(t)).toEqual(['not-seen'])
     t.bars.tickerRows.get('TQQQ')!.createdAt = Date.parse('2026-12-08T02:00:00Z') // 21:00 on 12-07
     expect(await kinds(t)).toEqual([])
+  })
+
+  test('a future entry, 7 or more days ahead, is no item for a ticker with prices from before it', async () => {
+    const t = setup()
+    await t.collected('TQQQ', '2026-12-01')
+    for (const on of ['2026-12-11', '2026-12-17', '2026-12-31']) t.entry({ effectiveOn: on as ISODate })
+    expect(await kinds(t)).toEqual([])
+    expect((await t.load()).entries.map((e) => e.state)).toEqual(['upcoming', 'upcoming', 'upcoming'])
   })
 
   test('not while the ticker is held, not when an owner\'s row or a provider\'s row answers it, not for a ticker that is not tracked', async () => {
@@ -100,7 +108,7 @@ describe('an open decision never drops off the list', () => {
     }
     e.askAfter = '2026-12-10' as ISODate
     const board = await t.load()
-    expect(board.decisions).toEqual([{ kind: 'not-seen', entry: e }])
+    expect(board.decisions).toEqual([{ kind: 'not-seen', entry: e, told: false }])
     expect(board.entries).toEqual([{ row: e, state: 'decision' }])
   })
 
@@ -139,7 +147,7 @@ describe('Ratios differ', () => {
     const t = setup()
     const e = t.entry({ effectiveOn: '2026-12-08' as ISODate })
     t.provider('2026-12-09', { numerator: 3, denominator: 1 })
-    expect((await t.load()).decisions).toEqual([{ kind: 'ratios-differ', entry: e, recorded: { effectiveOn: '2026-12-09', numerator: 3, denominator: 1 } }])
+    expect((await t.load()).decisions).toEqual([{ kind: 'ratios-differ', entry: e, recorded: { effectiveOn: '2026-12-09', numerator: 3, denominator: 1 }, told: false }])
     expect(await stateOf(t, e.id)).toBe('decision')
   })
 
@@ -152,6 +160,39 @@ describe('Ratios differ', () => {
     e.numerator = 5
     e.denominator = 41
     expect(await kinds(t)).toEqual(['ratios-differ'])
+  })
+
+  test('1.9% apart is no difference, 2.1% apart is (of the larger ratio)', async () => {
+    const t = setup()
+    const e = t.entry({ numerator: 1000, denominator: 1, ratioText: '1000 : 1' })
+    t.provider('2026-12-07', { numerator: 1019, denominator: 1 })
+    expect(await kinds(t)).toEqual([])
+    t.bars.priceSplits[0]!.numerator = 1021
+    expect(await kinds(t)).toEqual(['ratios-differ'])
+    t.bars.priceSplits[0]!.numerator = 979 // 2.1% under
+    expect(await kinds(t)).toEqual(['ratios-differ'])
+    t.bars.priceSplits[0]!.numerator = 981
+    expect(await kinds(t)).toEqual([])
+    expect(await stateOf(t, e.id)).toBe('recorded')
+  })
+
+  test('is told when the entry was asked about at or after the record of the split it differs from', async () => {
+    const t = setup()
+    const e = t.entry()
+    t.provider('2026-12-07', { numerator: 3, denominator: 1, recordedAtMs: 10_000 })
+    const told = async () => ((await t.load()).decisions[0] as { told: boolean }).told
+    expect(await told()).toBe(false) // never asked
+    e.askedAt = 9_999
+    expect(await told()).toBe(false) // asked about before the record: that was the not-seen item
+    e.askedAt = 10_000
+    expect(await told()).toBe(true)
+    e.askedAt = 20_000
+    expect(await told()).toBe(true)
+    delete t.bars.priceSplits[0]!.recordedAtMs
+    e.askedAt = 9_999
+    expect(await told()).toBe(true) // no instant to compare: asked is asked
+    e.askedAt = null
+    expect(await told()).toBe(false)
   })
 
   test('closes on acknowledge, on a dismissed or gone entry, for an entry with no ratio and for an owner\'s row', async () => {
@@ -177,6 +218,23 @@ describe('Ratios differ', () => {
     t.bars.priceSplits[0]!.source = 'owner'
     expect(await kinds(t)).toEqual([])
     expect(await stateOf(t, e.id)).toBe('owner')
+  })
+})
+
+describe('the order of the decisions', () => {
+  test('prices changed, then not seen, then ratios differ, each kind by ticker', async () => {
+    const t = setup()
+    for (const tk of ['AAA', 'BBB', 'DDD']) await t.collected(tk, '2026-12-01')
+    await t.collected('TQQQ', '2026-12-01')
+    t.entry({ ticker: 'AAA' })
+    t.bars.priceSplits.push({ ticker: 'AAA', effectiveOn: '2026-12-07' as ISODate, numerator: 3, denominator: 1, source: 'provider', recordedAt: 'x' })
+    t.entry({ ticker: 'DDD' })
+    t.entry({ ticker: 'BBB' })
+    await t.hold('CCC', { factorPpm: 900_000 })
+    const decisions = (await t.load(['DDD', 'CCC', 'BBB', 'AAA'])).decisions
+    expect(decisions.map((d) => [d.kind, d.kind === 'prices-changed' ? d.ticker : d.entry.ticker])).toEqual([
+      ['prices-changed', 'CCC'], ['not-seen', 'BBB'], ['not-seen', 'DDD'], ['ratios-differ', 'AAA'],
+    ])
   })
 })
 
