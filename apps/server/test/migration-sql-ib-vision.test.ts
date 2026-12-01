@@ -6,7 +6,7 @@ describe('ib vision review migration', () => {
 
   test('0026 creates ib_vision_reviews and adds the six detected columns to ib_pending_fills, and nothing else', async () => {
     const files = [...new Bun.Glob('0026_*.sql').scanSync({ cwd: migrationsDir })]
-    expect(files).toEqual(['0026_fair_orphan.sql'])
+    expect(files).toEqual(['0026_ib_vision_reviews.sql'])
     const text = await Bun.file(migrationsDir + files[0]).text()
     const stmts = text.split('--> statement-breakpoint').map((s) => s.trim()).filter((s) => s !== '')
     expect(stmts).toHaveLength(8)
@@ -47,7 +47,7 @@ describe('ib vision review migration', () => {
     ])
     expect(text).not.toMatch(/DROP|RENAME/i)
     const journal = (await Bun.file(`${migrationsDir}meta/_journal.json`).json()) as { entries: { when: number; tag: string }[] }
-    expect(journal.entries[26]?.tag).toBe('0026_fair_orphan')
+    expect(journal.entries[26]?.tag).toBe('0026_ib_vision_reviews')
     expect(journal.entries[26]!.when).toBeGreaterThan(journal.entries[25]!.when)
     expect(journal.entries[25]!.when).toBe(1796061408497)
   })
