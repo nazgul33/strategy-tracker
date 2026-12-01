@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { costInputText, costPercentText, gapText, isoDate, isoDateTime, nyDateTime } from './format';
+import { costInputText, costPercentText, gapText, isoDate, isoDateTime, nyDate, nyDateTime } from './format';
 
 // Date-only wire values must pass through untouched, and the space-separated
 // naive timestamps from MySQL DATESTRINGS must never be re-rendered through
@@ -138,5 +138,14 @@ describe('nyDateTime', () => {
     expect(nyDateTime(undefined)).toBe('—');
     expect(nyDateTime('')).toBe('—');
     expect(nyDateTime('bogus')).toBe('—');
+  });
+});
+
+describe('nyDate', () => {
+  test('the New York date of an instant, which can be the day before the UTC one; garbage is an em dash', () => {
+    expect(nyDate('2026-11-10T00:30:00.000Z')).toBe('2026-11-09');
+    expect(nyDate('2026-11-09T05:00:00Z')).toBe('2026-11-09');
+    expect(nyDate(null)).toBe('—');
+    expect(nyDate('bogus')).toBe('—');
   });
 });

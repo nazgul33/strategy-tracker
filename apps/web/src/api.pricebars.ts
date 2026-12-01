@@ -13,6 +13,20 @@ export interface PriceBarTickerDto {
   oldest30m: string | null;
   newest30m: string | null;
   state: PriceBarState;
+  /** why a ticker that is behind or has no candle is so; null for any other state and while no run has served the ticker */
+  why: PriceBarWhy | null;
+  /** a held ticker's hold: the instant it began and what it compared (null figures for a hold made before they were kept) */
+  hold: PriceBarHoldDto | null;
+}
+
+export type PriceBarWhy = 'unknown-symbol' | 'request-failed' | 'nothing-new' | 'catching-up';
+
+export interface PriceBarHoldDto {
+  since: string;
+  compared: number | null;
+  differed: number | null;
+  /** the fetched close over the stored one, in millionths */
+  factorPpm: number | null;
 }
 
 export interface PriceBarsStatusDto {
@@ -21,6 +35,8 @@ export interface PriceBarsStatusDto {
 
 export interface PriceBarsApi {
   status(): Promise<PriceBarsStatusDto>;
+  /** Deletes a held ticker's candles and fetches it again as a new one (POST /api/price-bars/:ticker/restart). */
+  restart(ticker: string): Promise<void>;
 }
 
 /** A 200 that is not the status (an empty or HTML body from a proxy) is a failed request, so the page shows its error note. */
@@ -31,14 +47,20 @@ function isStatus(body: unknown): body is PriceBarsStatusDto {
 }
 
 export function createPriceBarsApi(http: Http, opts: { getToken: () => string | null } = { getToken }): PriceBarsApi {
+  const authHeaders = (): Record<string, string> => {
+    const headers: Record<string, string> = {};
+    const token = opts.getToken();
+    if (token) headers.Authorization = `Bearer ${token}`;
+    return headers;
+  };
   return {
     status: async () => {
-      const headers: Record<string, string> = {};
-      const token = opts.getToken();
-      if (token) headers.Authorization = `Bearer ${token}`;
-      const body = await call<unknown>(http, '/api/price-bars/status', { headers });
+      const body = await call<unknown>(http, '/api/price-bars/status', { headers: authHeaders() });
       if (!isStatus(body)) throw new ApiError(200, 'http-200');
       return body;
+    },
+    restart: async (ticker) => {
+      await call<unknown>(http, `/api/price-bars/${encodeURIComponent(ticker)}/restart`, { method: 'POST', headers: authHeaders() });
     },
   };
 }

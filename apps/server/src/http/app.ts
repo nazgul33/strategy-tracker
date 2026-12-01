@@ -22,7 +22,7 @@ export interface HttpRepoSurface extends RepoSurface, VrRepos, IbRepos {
     oldestDate(ticker: string): Promise<string | null>
   }
   priceSplitRepo: PriceSplitRepo
-  priceBarRepo: Pick<PriceBarRepo, 'status'>
+  priceBarRepo: Pick<PriceBarRepo, 'status' | 'restart'>
   barCoverageRepo: BarCacheRepos['barCoverageRepo']
   settingsRepo: { getAll(): Promise<Record<string, string>>; set(key: string, value: string): Promise<void> }
   poolEditRepo: { insert(input: { runId: number; poolCents: number }): Promise<void> }

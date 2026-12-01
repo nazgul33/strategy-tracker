@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { barState } from '../src/wire/price-bars-notice'
+import { barState, barWhy } from '../src/wire/price-bars-notice'
 
 const LAST = '2026-12-15'
 const row = (newestTradeDate30m: string | null, o: { backfilled30m?: boolean; held?: boolean } = {}) =>
@@ -33,9 +33,11 @@ describe('barState, the six states in the order they are tested', () => {
     expect(barState(row(null, { backfilled30m: false }), LAST, undefined, true)).toBe('backfilling')
   })
 
-  test('a ticker with no candle whose outcome was stored (nothing written) falls through to the marks: backfilling when not marked, else ok', () => {
-    expect(barState(row(null, { backfilled30m: false }), LAST, 'stored', true)).toBe('backfilling')
-    expect(barState(row(null), LAST, 'stored', true)).toBe('ok')
+  test('a ticker with no candle whose outcome was stored (nothing written) or no-data is no-candles, marked or not; with no outcome it is backfilling', () => {
+    expect(barState(row(null, { backfilled30m: false }), LAST, 'stored', true)).toBe('no-candles')
+    expect(barState(row(null), LAST, 'stored', true)).toBe('no-candles')
+    expect(barState(row(null), LAST, 'no-data', true)).toBe('no-candles')
+    expect(barState(row(null, { backfilled30m: false }), LAST, undefined, true)).toBe('backfilling')
   })
 
   test('behind: candles whose newest day is before the last finished trading day, whatever the backfill mark is (a stale ticker that lost its mark is behind, not backfilling)', () => {
@@ -55,5 +57,23 @@ describe('barState, the six states in the order they are tested', () => {
     expect(barState(row('2026-12-16'), LAST, undefined, true)).toBe('ok')
     expect(barState(row('2026-12-15'), LAST, 'split-pending', true)).toBe('ok')
     expect(barState(row('2026-12-15'), LAST, 'failed', true)).toBe('ok')
+  })
+})
+
+describe('barWhy, the reason a ticker is behind or has no candle', () => {
+  test('behind and no-candles name the reason of the newest run\'s outcome', () => {
+    for (const state of ['behind', 'no-candles'] as const) {
+      expect(barWhy(state, 'no-data')).toBe('unknown-symbol')
+      expect(barWhy(state, 'failed')).toBe('request-failed')
+      expect(barWhy(state, 'stored')).toBe('nothing-new')
+      for (const outcome of ['gap', 'split-pending', 'splits-changed', 'terms-changed'] as const) expect(barWhy(state, outcome)).toBe('catching-up')
+    }
+  })
+
+  test('no reason in the other four states, and none when the outcome is not known or not one of the six', () => {
+    for (const state of ['ok', 'backfilling', 'terms-changed', 'not-collected'] as const) expect(barWhy(state, 'failed')).toBeNull()
+    expect(barWhy('behind', undefined)).toBeNull()
+    expect(barWhy('no-candles', undefined)).toBeNull()
+    expect(barWhy('behind', 'surprise' as never)).toBeNull()
   })
 })

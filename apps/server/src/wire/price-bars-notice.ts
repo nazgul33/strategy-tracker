@@ -15,7 +15,7 @@ export const BAR_NOTICE_DAY = 'barNoticeDay'
 /**
  * A ticker's candles, the first state that holds of these: `not-collected` (the job does not collect the ticker now: the caller
  * says so); `terms-changed` (the ticker is held, which the repository keeps); `no-candles` (no 30-minute candle at all and the
- * newest run did not store: `outcome`; with no outcome known the ticker has not had a run yet and is `backfilling`); `behind`
+ * newest run had any outcome for it: `outcome`; with no outcome known the ticker has not had a run yet and is `backfilling`); `behind`
  * (its newest candle's day is before the last finished trading day, `prevTradingDay(today)`, whatever its backfill mark);
  * `backfilling` (its 30-minute backfill is not marked); `ok`.
  */
@@ -25,10 +25,29 @@ export function barState(
 ): BarState {
   if (!collected) return 'not-collected'
   if (row.held) return 'terms-changed'
-  if (row.newestTradeDate30m === null && outcome !== undefined && outcome !== 'stored') return 'no-candles'
+  if (row.newestTradeDate30m === null && outcome !== undefined) return 'no-candles'
   if (row.newestTradeDate30m !== null && row.newestTradeDate30m < lastFinishedDay) return 'behind'
   if (!row.backfilled30m) return 'backfilling'
   return 'ok'
+}
+
+export type BarWhy = 'unknown-symbol' | 'request-failed' | 'nothing-new' | 'catching-up'
+
+/**
+ * Why a ticker is `behind` or has `no-candles`, from the newest run's outcome for it: the provider does not know the symbol
+ * (`no-data`), its requests fail (`failed`), it answers with nothing to store (`stored`), or the app waits for a wider fetch or
+ * a split record and goes on by itself (the four held outcomes). Null for any other state, for an outcome not known (no run
+ * has served the ticker since the start) and for an outcome this list does not know.
+ */
+export function barWhy(state: BarState, outcome: CollectOutcome | undefined): BarWhy | null {
+  if (state !== 'behind' && state !== 'no-candles') return null
+  switch (outcome) {
+    case 'no-data': return 'unknown-symbol'
+    case 'failed': return 'request-failed'
+    case 'stored': return 'nothing-new'
+    case 'gap': case 'split-pending': case 'splits-changed': case 'terms-changed': return 'catching-up'
+    default: return null
+  }
 }
 
 /**

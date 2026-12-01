@@ -162,8 +162,16 @@ describe('the price candle notice, once a day', () => {
     t.script.answers.set('AAA', 'terms-changed')
     await t.run()
     expect(t.sent).toEqual([
-      'Price candles for AAA are not being stored: the provider\'s prices changed like a stock split that is not recorded. Collecting goes on by itself once the provider reports the split; entering a split by hand does not restart it.',
+      'Price candles for AAA are not being stored: the provider\'s prices changed like a stock split that is not recorded. Collecting goes on by itself once the provider reports the split. If it never does, use "Start again" on the Settings page.',
     ])
+  })
+
+  test('a ticker with no candle whose run answered stored (nothing to store) is named on the no-candles line', async () => {
+    const t = await setup({ now: FOUR_33, owner: ['AAA'] })
+    await seed(t, 'AAA', null)
+    t.script.silent.add('AAA')
+    await t.run()
+    expect(t.sent).toEqual(['No price candles could be fetched for AAA. Check the symbol on the Settings page; the app tries again every 30 minutes.'])
   })
 
   test('the three lines in one message, in the order behind, terms-changed, no candles; the Korean texts when the digest language is ko', async () => {

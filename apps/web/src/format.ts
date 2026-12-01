@@ -188,6 +188,11 @@ export function nyDateTime(iso: string | null | undefined): string {
   return `${part.year}-${part.month}-${part.day} ${part.hour}:${part.minute}`;
 }
 
+/** An ISO instant → `YYYY-MM-DD`, the New York date of `nyDateTime`. `null`/empty/garbage → `—`. */
+export function nyDate(iso: string | null | undefined): string {
+  return nyDateTime(iso).slice(0, 10);
+}
+
 /** `YYYY-MM-DD` for a Date, in the browser's local calendar. */
 export function todayIso(local: Date = new Date()): string {
   const pad = (n: number) => String(n).padStart(2, '0');

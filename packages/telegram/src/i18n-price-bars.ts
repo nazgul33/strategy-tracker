@@ -7,8 +7,8 @@ export const PRICE_BARS_CATALOG: Record<string, MsgEntry> = {
     ko: '{tickers}의 가격 캔들이 뒤처져 있습니다: 지난 거래일의 새 캔들이 저장되지 않았습니다. 앱이 30분마다 다시 시도하며, 설정 페이지에서 각 종목의 상태를 볼 수 있습니다.',
   },
   'bars-terms-changed': {
-    en: 'Price candles for {tickers} are not being stored: the provider\'s prices changed like a stock split that is not recorded. Collecting goes on by itself once the provider reports the split; entering a split by hand does not restart it.',
-    ko: '{tickers}의 가격 캔들을 저장하지 않고 있습니다: 가격 제공처의 가격이 기록되지 않은 주식 분할처럼 바뀌었습니다. 가격 제공처가 분할을 알리면 수집이 저절로 이어지며, 분할을 직접 입력해도 다시 시작되지 않습니다.',
+    en: 'Price candles for {tickers} are not being stored: the provider\'s prices changed like a stock split that is not recorded. Collecting goes on by itself once the provider reports the split. If it never does, use "Start again" on the Settings page.',
+    ko: '{tickers}의 가격 캔들을 저장하지 않고 있습니다: 가격 제공처의 가격이 기록되지 않은 주식 분할처럼 바뀌었습니다. 가격 제공처가 분할을 보고하면 수집이 저절로 이어집니다. 끝내 보고하지 않으면 설정 페이지에서 "다시 시작"을 사용하세요.',
   },
   'bars-no-candles': {
     en: 'No price candles could be fetched for {tickers}. Check the symbol on the Settings page; the app tries again every 30 minutes.',

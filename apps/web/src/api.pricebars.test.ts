@@ -36,6 +36,25 @@ describe('priceBarsApi', () => {
     expect(new Headers(calls[0]!.init?.headers).get('authorization')).toBeNull();
   });
 
+  test('restart sends POST /api/price-bars/:ticker/restart with the session header and no body, and resolves to nothing', async () => {
+    const { calls, api } = recorder(200, { ok: true });
+    expect(await api.restart('QID')).toBeUndefined();
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.url).toBe('/api/price-bars/QID/restart');
+    expect(calls[0]!.init?.method).toBe('POST');
+    expect(calls[0]!.init?.body).toBeUndefined();
+    expect(new Headers(calls[0]!.init?.headers).get('authorization')).toBe('Bearer t');
+  });
+
+  test('restart rejects with the ApiError of a 404 or a 409, and with NetworkError when the fetch throws', async () => {
+    expect(await recorder(404, { error: 'not-found' }).api.restart('X').catch((e: unknown) => e)).toMatchObject({ status: 404, code: 'not-found' });
+    expect(await recorder(409, { error: 'not-held' }).api.restart('X').catch((e: unknown) => e)).toMatchObject({ status: 409, code: 'not-held' });
+    const http: Http = async () => {
+      throw new TypeError('offline');
+    };
+    expect(await createPriceBarsApi(http, { getToken: () => 't' }).restart('X').catch((e: unknown) => e)).toBeInstanceOf(NetworkError);
+  });
+
   const malformed: [string, unknown][] = [
     ['an empty object', {}],
     ['an array', []],

@@ -33,7 +33,7 @@ async function flush() {
 }
 
 const row = (ticker: string, over: Record<string, unknown> = {}) => ({
-  ticker, source: 'run', count30m: 1234, count1h: 56, oldest30m: '2026-10-05T13:30:00.000Z', newest30m: '2026-11-09T20:00:00.000Z', state: 'ok', ...over,
+  ticker, source: 'run', count30m: 1234, count1h: 56, oldest30m: '2026-10-05T13:30:00.000Z', newest30m: '2026-11-09T20:00:00.000Z', state: 'ok', why: null, hold: null, ...over,
 });
 
 describe('PriceBarsStatus', () => {
@@ -122,7 +122,7 @@ describe('PriceBarsStatus', () => {
     expect([aaa[4], aaa[5]]).toEqual(['2026-10-05 09:30', '2026-11-09 15:00']);
     expect(cells('BBB')).toEqual(['BBB', 'Listed', '0', '0', '—', '—', 'Filling in history']);
     expect(cells('CCC')[6]).toBe('Behind');
-    expect(cells('DDD')[6]).toBe('Stopped: prices changed like a split');
+    expect(cells('DDD')[6]).toBe('Stopped: prices changed like a splitStart again');
   });
 
   it('is worded in Korean when the language is Korean', async () => {

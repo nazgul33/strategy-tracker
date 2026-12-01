@@ -8,7 +8,8 @@ const until = async (done: () => boolean) => { for (let i = 0; i < 100 && !done(
 const later = (minutes: number) => new Date(NINE_03.getTime() + minutes * MINUTES)
 
 describe('runPriceBars, a run that never finishes', () => {
-  // AAA is silent: no run leaves a candle for it, so a notice could come only from a run that saw its fetch fail
+  // AAA is silent: no run leaves a candle for it, so the run that completes names it once on the no-candles line (its answer was
+  // stored with nothing to store); any other notice would come from the old run, which the day's mark and the settings read show
   async function stuckRun() {
     const t = await setup({ owner: ['AAA', 'BBB'] })
     t.script.silent.add('AAA')
@@ -54,7 +55,8 @@ describe('runPriceBars, a run that never finishes', () => {
     t.clock.now = later(31)
     const taken = await t.run()
     if (typeof taken === 'string') throw new Error(taken)
-    expect(t.sent).toEqual([])
+    const notice = ['No price candles could be fetched for AAA. Check the symbol on the Settings page; the app tries again every 30 minutes.']
+    expect(t.sent).toEqual(notice)
     const callsBefore = t.calls.length
 
     // when the old request returns it has failed, which a run that went on would report as a ticker without candles
@@ -68,12 +70,14 @@ describe('runPriceBars, a run that never finishes', () => {
     await until(() => t.calls.length > calls)
     expect(priceBarsRunning()).toBe(true)
     t.script.gate = null
+    const settingsReads = spyOn(t.f.repos.settingsRepo, 'getAll')
     release()
     await first
     // the old run let go of nothing that is not its own, and did nothing more
     expect(priceBarsRunning()).toBe(true)
     expect(t.calls.filter((c) => c[0] === 'BBB')).toHaveLength(2)
-    expect(t.sent).toEqual([])
+    expect(settingsReads).not.toHaveBeenCalled()
+    expect(t.sent).toEqual(notice)
     release3()
     await third
     expect(priceBarsRunning()).toBe(false)
@@ -99,13 +103,13 @@ describe('runPriceBars, a run that never finishes', () => {
     t.script.gate = null
     t.clock.now = later(31)
     await t.run()
-    expect(t.sent).toEqual([])
+    expect(t.sent).toHaveLength(1) // the run that took over names AAA, which stored nothing
     const settingsReads = spyOn(t.f.repos.settingsRepo, 'getAll')
     t.script.answers.set('AAA', 'failed') // what a run that went on would report: a ticker without candles
     release()
     await first
     expect(settingsReads).not.toHaveBeenCalled()
-    expect(t.sent).toEqual([])
+    expect(t.sent).toHaveLength(1)
     expect(priceBarsRunning()).toBe(false)
   })
 })

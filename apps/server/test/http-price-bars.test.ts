@@ -44,10 +44,10 @@ describe('GET /api/price-bars/status', () => {
     const aaa = f.bars.rows.filter((r) => r.ticker === 'AAA' && r.barSize === '30m')
     expect(await res.json()).toEqual({
       tickers: [
-        { ticker: 'AAA', source: 'run', count30m: 3, count1h: 1, oldest30m: new Date(Math.min(...aaa.map((r) => r.startAt)) * 1000).toISOString(), newest30m: new Date(Math.max(...aaa.map((r) => r.startAt)) * 1000).toISOString(), state: 'ok' },
-        { ticker: 'BBB', source: 'owner', count30m: 0, count1h: 0, oldest30m: null, newest30m: null, state: 'backfilling' },
-        { ticker: 'CCC', source: 'owner', count30m: 1, count1h: 0, oldest30m: '2026-11-05T14:30:00.000Z', newest30m: '2026-11-05T14:30:00.000Z', state: 'behind' },
-        { ticker: 'DDD', source: 'owner', count30m: 1, count1h: 0, oldest30m: '2026-11-09T14:30:00.000Z', newest30m: '2026-11-09T14:30:00.000Z', state: 'terms-changed' },
+        { ticker: 'AAA', source: 'run', count30m: 3, count1h: 1, oldest30m: new Date(Math.min(...aaa.map((r) => r.startAt)) * 1000).toISOString(), newest30m: new Date(Math.max(...aaa.map((r) => r.startAt)) * 1000).toISOString(), state: 'ok', why: null, hold: null },
+        { ticker: 'BBB', source: 'owner', count30m: 0, count1h: 0, oldest30m: null, newest30m: null, state: 'backfilling', why: null, hold: null },
+        { ticker: 'CCC', source: 'owner', count30m: 1, count1h: 0, oldest30m: '2026-11-05T14:30:00.000Z', newest30m: '2026-11-05T14:30:00.000Z', state: 'behind', why: null, hold: null },
+        { ticker: 'DDD', source: 'owner', count30m: 1, count1h: 0, oldest30m: '2026-11-09T14:30:00.000Z', newest30m: '2026-11-09T14:30:00.000Z', state: 'terms-changed', why: null, hold: { since: expect.any(String), compared: null, differed: null, factorPpm: null } },
       ],
     })
   })
@@ -110,6 +110,40 @@ describe('GET /api/price-bars/status', () => {
     listed(f, 'AAA')
     const { res } = await getStatus(f, null)
     expect(((await res.json()) as { tickers: { ticker: string; state: string }[] }).tickers.map((x) => [x.ticker, x.state])).toEqual([['AAA', 'terms-changed'], ['BBB', 'not-collected']])
+  })
+
+  test('why: the newest run\'s outcome of a behind ticker or one with no candle; none for a ticker that is ok, held or has no outcome', async () => {
+    const f = makeFakes()
+    await seed(f, 'BEH', 'owner', ['2026-11-04'])
+    await seed(f, 'OLD', 'owner', ['2026-11-04'])
+    await seed(f, 'NEW', 'owner', ['2026-11-09'])
+    await seed(f, 'NOC', 'owner', [])
+    await seed(f, 'UNK', 'owner', [])
+    await seed(f, 'WAIT', 'owner', [], false)
+    listed(f, 'BEH', 'OLD', 'NEW', 'NOC', 'UNK', 'WAIT')
+    const { res } = await getStatus(f, { BEH: 'stored', OLD: 'gap', NEW: 'failed', NOC: 'stored', UNK: 'no-data' })
+    expect(((await res.json()) as { tickers: { ticker: string; state: string; why: string | null }[] }).tickers.map((x) => [x.ticker, x.state, x.why])).toEqual([
+      ['BEH', 'behind', 'nothing-new'], ['NEW', 'ok', null], ['NOC', 'no-candles', 'nothing-new'], ['OLD', 'behind', 'catching-up'],
+      ['UNK', 'no-candles', 'unknown-symbol'], ['WAIT', 'backfilling', null],
+    ])
+  })
+
+  test('hold: the instant and the figures of a held row, nulls for a hold made before the figures were kept, null for a row that is not held', async () => {
+    const f = makeFakes()
+    await seed(f, 'NEW', 'owner', ['2026-11-09'])
+    await seed(f, 'OLD', 'owner', ['2026-11-09'])
+    await seed(f, 'FREE', 'owner', ['2026-11-09'])
+    await f.bars.priceBarRepo.tickers.hold('NEW', { compared: 120, differed: 118, factorPpm: 4_000_000 })
+    await f.bars.priceBarRepo.tickers.hold('OLD')
+    f.bars.tickerRows.get('NEW')!.heldAt = Date.parse('2026-11-10T15:00:00Z')
+    f.bars.tickerRows.get('OLD')!.heldAt = Date.parse('2026-11-08T15:00:00Z')
+    listed(f, 'NEW', 'OLD', 'FREE')
+    const { res } = await getStatus(f, null)
+    expect(((await res.json()) as { tickers: { ticker: string; hold: unknown }[] }).tickers.map((x) => [x.ticker, x.hold])).toEqual([
+      ['FREE', null],
+      ['NEW', { since: '2026-11-10T15:00:00.000Z', compared: 120, differed: 118, factorPpm: 4_000_000 }],
+      ['OLD', { since: '2026-11-08T15:00:00.000Z', compared: null, differed: null, factorPpm: null }],
+    ])
   })
 
   test('an empty table answers an empty list', async () => {
