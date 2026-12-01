@@ -120,6 +120,7 @@ describe('IbPendingRows actions', () => {
     confirm.json = { fillId: 52, resent: true };
     await h.clickId('ibPendingConfirm-44');
     await h.clickId('ibPendingReject-45');
+    await h.click('Discard');
     expect(byId('ibPendingResent')).toBeNull();
   });
 
@@ -194,6 +195,7 @@ describe('IbPendingRows actions', () => {
     list.json = without(44);
     const before = gets;
     await h.clickId('ibPendingReject-44');
+    await h.click('Discard');
     expect([...calls]).toEqual([{ method: 'POST', url: '/api/ib/runs/5/pending/44/reject', body: {} }]);
     expect(gets).toBe(before + 1);
     expect(changed).toBe(1);
@@ -205,6 +207,7 @@ describe('IbPendingRows actions', () => {
     reject.status = 422;
     reject.json = { error: 'ib-settle-first' };
     await h.clickId('ibPendingReject-44');
+    await h.click('Discard');
     expect(text('ibPendingError-44')).toBe(SETTLE_FIRST);
     expect(changed).toBe(0);
   });

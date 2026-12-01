@@ -9,6 +9,7 @@ import type { IbAssumedDayDto } from '../../api.ib.types';
 import { errorText, isRefusal } from '../../errortext';
 import { isoDate } from '../../format';
 import { useT } from '../../i18n';
+import { KeepImagePrompt } from '../forms/KeepImagePrompt';
 import { useAsync } from '../hooks';
 import { Button, ErrorNote } from '../ui';
 import { warnDayOf, type IbWarnDay } from './ibFillWarning';
@@ -60,6 +61,8 @@ export function IbPendingRows({ runId, costPpm, days, onChanged, refreshKey, war
     void read();
   }, [refreshKey, read]);
   const [editing, setEditing] = useState<IbPendingDto | null>(null);
+  // The row as it was when the button was pressed: a confirm sends what the page showed then.
+  const [keepAsk, setKeepAsk] = useState<{ row: IbPendingDto; action: 'confirm' | 'reject' } | null>(null);
   const [busy, setBusy] = useState<Busy>(null);
   const [rowErrors, setRowErrors] = useState<Record<number, string>>({});
   const [summary, setSummary] = useState<{ result: IbConfirmAllResult; rows: IbPendingDto[] } | null>(null);
@@ -93,13 +96,13 @@ export function IbPendingRows({ runId, costPpm, days, onChanged, refreshKey, war
     }
   };
 
-  const decide = (row: IbPendingDto, action: 'confirm' | 'reject') =>
+  const decide = (row: IbPendingDto, action: 'confirm' | 'reject', keepImage?: boolean) =>
     exclusive(row.id, async () => {
       clearNotes();
       setRowErrors((prev) => ({ ...prev, [row.id]: '' }));
       try {
-        if (action === 'confirm') setResent((await ibApi.confirmPending(runId, row)).resent);
-        else await ibApi.rejectPending(runId, row.id);
+        if (action === 'confirm') setResent((await ibApi.confirmPending(runId, row, keepImage)).resent);
+        else await ibApi.rejectPending(runId, row.id, keepImage);
         await refresh();
       } catch (err) {
         if (isRefusal(err)) {
@@ -111,6 +114,14 @@ export function IbPendingRows({ runId, costPpm, days, onChanged, refreshKey, war
         }
       }
     });
+
+  // A reject, or a confirm of a row the owner edited, asks first whether to keep the screenshot, when there is one. Asking is not an
+  // action: nothing is busy and nothing is sent until a choice is made. A second question cannot replace the one that is open.
+  const ask = (row: IbPendingDto, action: 'confirm' | 'reject') => {
+    if (acting.current) return;
+    if (row.hasImage && (action === 'reject' || row.edited)) setKeepAsk((open) => open ?? { row, action });
+    else void decide(row, action);
+  };
 
   const confirmAll = () =>
     exclusive('all', async () => {
@@ -157,7 +168,7 @@ export function IbPendingRows({ runId, costPpm, days, onChanged, refreshKey, war
       busyRow={typeof busy === 'number' ? busy : null}
       rowErrors={rowErrors}
       onEdit={setEditing}
-      onDecide={(row, action) => void decide(row, action)}
+      onDecide={ask}
     />
   );
 
@@ -246,6 +257,16 @@ export function IbPendingRows({ runId, costPpm, days, onChanged, refreshKey, war
           </section>
         );
       })}
+      {keepAsk && (
+        <KeepImagePrompt
+          action={keepAsk.action}
+          onDecide={(keep) => {
+            setKeepAsk(null);
+            void decide(keepAsk.row, keepAsk.action, keep ? true : undefined);
+          }}
+          onDismiss={() => setKeepAsk(null)}
+        />
+      )}
       {editing && (
         <IbPendingRowDialog
           runId={runId}

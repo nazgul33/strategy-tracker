@@ -56,9 +56,11 @@ export interface IbApi {
   /**
    * Books the waiting row. The body says what the page shows of it (`seen`: its label, the kind of the order it matches, whether it is marked as a
    * possible duplicate); the server refuses with `ib-pending-changed` when the row reads otherwise now. `resent` says whether the changed orders went out.
+   * `keepImage` asks the server to keep the screenshot for review; it is sent only when true.
    */
-  confirmPending(id: number, row: Pick<IbPendingDto, 'id' | 'label' | 'order' | 'dupPrice'>): Promise<{ fillId: number; resent: boolean }>;
-  rejectPending(id: number, pendingId: number): Promise<void>;
+  confirmPending(id: number, row: Pick<IbPendingDto, 'id' | 'label' | 'order' | 'dupPrice'>, keepImage?: boolean): Promise<{ fillId: number; resent: boolean }>;
+  /** `keepImage` asks the server to keep the screenshot for review; it is sent only when true. */
+  rejectPending(id: number, pendingId: number, keepImage?: boolean): Promise<void>;
   confirmAllPending(id: number): Promise<IbConfirmAllResult>;
 }
 
@@ -159,10 +161,13 @@ export function createIbApi(http: Http, opts: { getToken: () => string | null } 
     listPending: (id) => get<IbPendingDto[]>(`${base(id)}/pending`),
     updatePending: (id, pendingId, input) =>
       send<unknown>('PUT', `${base(id)}/pending/${pendingId}`, pendingBody(input)).then(() => undefined),
-    confirmPending: (id, row) => send<{ fillId: number; resent: boolean }>('POST', `${base(id)}/pending/${row.id}/confirm`, {
-      seen: { label: row.label, kind: row.order?.kind ?? null, marked: row.dupPrice !== null },
-    }),
-    rejectPending: (id, pendingId) => send<unknown>('POST', `${base(id)}/pending/${pendingId}/reject`).then(() => undefined),
+    confirmPending: (id, row, keepImage) =>
+      send<{ fillId: number; resent: boolean }>('POST', `${base(id)}/pending/${row.id}/confirm`, {
+        seen: { label: row.label, kind: row.order?.kind ?? null, marked: row.dupPrice !== null },
+        ...(keepImage === true ? { keepImage: true } : {}),
+      }),
+    rejectPending: (id, pendingId, keepImage) =>
+      send<unknown>('POST', `${base(id)}/pending/${pendingId}/reject`, keepImage === true ? { keepImage: true } : undefined).then(() => undefined),
     confirmAllPending: (id) => send<IbConfirmAllResult>('POST', `${base(id)}/pending/confirm-all`),
   };
 }

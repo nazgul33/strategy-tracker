@@ -67,7 +67,11 @@ const ROWS: Row[] = [
   ['updatePending', (a) => a.updatePending(5, 41, PENDING), 'PUT', '/api/ib/runs/5/pending/41', PENDING_BODY],
   ['confirmPending', (a) => a.confirmPending(5, IB_PENDING_BY_LABEL['as-expected']), 'POST', '/api/ib/runs/5/pending/41/confirm', { seen: { label: 'as-expected', kind: 'main', marked: false } }],
   ['confirmPending of a marked row that matches no order', (a) => a.confirmPending(5, { ...IB_PENDING_BY_LABEL['not-expected'], id: 41, dupPrice: '600000' }), 'POST', '/api/ib/runs/5/pending/41/confirm', { seen: { label: 'not-expected', kind: null, marked: true } }],
+  ['confirmPending asked to keep the screenshot', (a) => a.confirmPending(5, IB_PENDING_BY_LABEL['as-expected'], true), 'POST', '/api/ib/runs/5/pending/41/confirm', { seen: { label: 'as-expected', kind: 'main', marked: false }, keepImage: true }],
+  ['confirmPending asked not to keep it', (a) => a.confirmPending(5, IB_PENDING_BY_LABEL['as-expected'], false), 'POST', '/api/ib/runs/5/pending/41/confirm', { seen: { label: 'as-expected', kind: 'main', marked: false } }],
   ['rejectPending', (a) => a.rejectPending(5, 41), 'POST', '/api/ib/runs/5/pending/41/reject', {}],
+  ['rejectPending asked to keep the screenshot', (a) => a.rejectPending(5, 41, true), 'POST', '/api/ib/runs/5/pending/41/reject', { keepImage: true }],
+  ['rejectPending asked not to keep it', (a) => a.rejectPending(5, 41, false), 'POST', '/api/ib/runs/5/pending/41/reject', {}],
   ['confirmAllPending', (a) => a.confirmAllPending(5), 'POST', '/api/ib/runs/5/pending/confirm-all', {}],
 ];
 

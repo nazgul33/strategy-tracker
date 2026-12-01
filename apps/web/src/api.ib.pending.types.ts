@@ -36,6 +36,8 @@ export interface IbPendingDto {
   /** The order price read from the screenshot; null when it had none. */
   orderPrice: string | null;
   hasImage: boolean;
+  /** True when the owner changed the row's side, shares, price, date or fee since it arrived. */
+  edited: boolean;
   createdAt: string;
   label: IbPendingLabel;
   order: IbPendingOrderDto | null;
