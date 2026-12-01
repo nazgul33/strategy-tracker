@@ -8,7 +8,7 @@ import { getIbPendingRepo } from './repos-ib-pending'
 import { getIbVisionReviewRepo } from './repos-ib-vision'
 import {
   IbNameTakenError,
-  type IbCorrectionRepo, type IbCycleRepo, type IbDayLogRepo, type IbFillRepo, type IbHoldRepo,
+  type IbCorrectionRepo, type IbCycleRepo, type IbDayLogRepo, type IbDayNoticeRepo, type IbFillRepo, type IbHoldRepo,
   type IbRefPriceRepo, type IbRefPriceRow,
   type IbRepos, type IbRunRepo, type IbRunRow, type IbSettledDayRepo, type IbSettledHow,
 } from '../domain/ib/repo-types'
@@ -228,8 +228,20 @@ export function getIbRepos(db: Db): IbRepos {
     },
   } satisfies IbSettledDayRepo
 
+  // The no-op update keeps the row that is there, as `markIn` does.
+  const ibDayNoticeRepo = {
+    async has(runId, tradeDate, kind) {
+      const rows = await db.select({ runId: s.ibDayNotices.runId }).from(s.ibDayNotices)
+        .where(and(eq(s.ibDayNotices.runId, runId), eq(s.ibDayNotices.tradeDate, tradeDate), eq(s.ibDayNotices.kind, kind))).limit(1)
+      return rows.length > 0
+    },
+    async put(runId, tradeDate, kind) {
+      await db.insert(s.ibDayNotices).values({ runId, tradeDate, kind }).onDuplicateKeyUpdate({ set: { runId: sql`${s.ibDayNotices.runId}` } })
+    },
+  } satisfies IbDayNoticeRepo
+
   const ibPendingRepo = getIbPendingRepo(db)
   const ibVisionReviewRepo = getIbVisionReviewRepo(db)
 
-  return { ibRunRepo, ibCycleRepo, ibFillRepo, ibCorrectionRepo, ibHoldRepo, ibRefPriceRepo, ibDayLogRepo, ibSettledDayRepo, ibPendingRepo, ibVisionReviewRepo }
+  return { ibRunRepo, ibCycleRepo, ibFillRepo, ibCorrectionRepo, ibHoldRepo, ibRefPriceRepo, ibDayLogRepo, ibSettledDayRepo, ibDayNoticeRepo, ibPendingRepo, ibVisionReviewRepo }
 }

@@ -3,6 +3,7 @@ import { t, type Lang } from './i18n'
 import { assumedDayBlocks, assumedSplitLines, type IbAssumedDayLine, type IbAssumedSplitLine } from './ib-assumed'
 import { px, word } from './ib-words'
 
+export { renderIbTakeProfit, type IbTakeProfitView } from './ib-take-profit'
 export { ibAssumedThrough, type IbAssumedDayLine, type IbAssumedRowLine, type IbAssumedSplitLine } from './ib-assumed'
 
 export interface IbOrderLine { side: 'buy' | 'sell'; type: 'loc' | 'moc' | 'limit'; kind: string; price: bigint | null; shares: number; remarks: string[] }

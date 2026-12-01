@@ -1,0 +1,36 @@
+import { describe, test, expect, beforeAll } from 'bun:test'
+import { getDb, applyMigrations } from '../src/db/client'
+import { getRepos } from '../src/db/repos'
+
+const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
+
+describeIf('db integration: infinite buying day notices', () => {
+  let repos: ReturnType<typeof getRepos>
+  beforeAll(async () => {
+    const db = await getDb(process.env.TEST_DATABASE_URL!)
+    await applyMigrations(db)
+    repos = getRepos(db)
+  })
+
+  const runId = () => Math.floor(Math.random() * 1_000_000_000) + 1
+
+  test('has is false until put, a second put is no error, and another kind, day or run is separate', async () => {
+    const a = runId()
+    const repo = repos.ibDayNoticeRepo
+    expect(await repo.has(a, '2026-12-03', 'take-profit')).toBe(false)
+    await repo.put(a, '2026-12-03', 'take-profit')
+    expect(await repo.has(a, '2026-12-03', 'take-profit')).toBe(true)
+    await repo.put(a, '2026-12-03', 'take-profit')
+    expect(await repo.has(a, '2026-12-03', 'take-profit')).toBe(true)
+    expect(await repo.has(a, '2026-12-03', 'settle-waiting')).toBe(false)
+    expect(await repo.has(a, '2026-12-04', 'take-profit')).toBe(false)
+    expect(await repo.has(a + 1, '2026-12-03', 'take-profit')).toBe(false)
+    await repo.put(a, '2026-12-03', 'settle-waiting')
+    expect(await repo.has(a, '2026-12-03', 'settle-waiting')).toBe(true)
+  })
+
+  test('a kind that is not one of the two is refused', async () => {
+    const unknown = 'nope' as 'take-profit'
+    await expect(repos.ibDayNoticeRepo.put(runId(), '2026-12-03', unknown)).rejects.toThrow()
+  })
+})

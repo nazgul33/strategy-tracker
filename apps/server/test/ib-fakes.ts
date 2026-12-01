@@ -4,7 +4,7 @@ import type { IbSentOrders } from '../src/domain/ib/sent-orders'
 import type { PriceBarRepo, RunStatus } from '../src/domain/repo-types'
 import {
   IbNameTakenError,
-  type IbCorrectionRepo, type IbCorrectionRow, type IbCycleRepo, type IbCycleRow, type IbDayLogRepo, type IbDayLogRow, type IbFillPatch,
+  type IbCorrectionRepo, type IbCorrectionRow, type IbCycleRepo, type IbCycleRow, type IbDayLogRepo, type IbDayLogRow, type IbDayNoticeKind, type IbDayNoticeRepo, type IbFillPatch,
   type IbFillRepo, type IbFillRow, type IbHoldRepo, type IbHoldRow, type IbLogKind, type IbRefPriceRepo, type IbRefPriceRow, type IbRepos,
   type IbRunRepo, type IbRunRow, type IbVisionReviewRepo, type IbVisionReviewRow, type IbSentRow, type IbSettledDayRepo, type IbSettledDayRow, type IbSettledHow, type NewIbCorrection, type NewIbCycle, type NewIbDayLog,
   type NewIbFill, type NewIbRun,
@@ -59,6 +59,7 @@ export function makeIbFakes(opts: {
   const refs: IbRefPriceRow[] = []
   const logs: IbDayLogRow[] = []
   const settled: IbSettledDayRow[] = []
+  const notices: { runId: number; tradeDate: string; kind: IbDayNoticeKind }[] = []
   const visionReviews: IbVisionReviewRow[] = []
   const cycleId = idSource()
   const fillId = idSource()
@@ -213,6 +214,13 @@ export function makeIbFakes(opts: {
     },
   } satisfies IbSettledDayRepo
 
+  const ibDayNoticeRepo = {
+    async has(runId: number, tradeDate: string, kind: IbDayNoticeKind) { return notices.some((n) => n.runId === runId && n.tradeDate === tradeDate && n.kind === kind) },
+    async put(runId: number, tradeDate: string, kind: IbDayNoticeKind) {
+      if (!notices.some((n) => n.runId === runId && n.tradeDate === tradeDate && n.kind === kind)) notices.push({ runId, tradeDate, kind })
+    },
+  } satisfies IbDayNoticeRepo
+
   const ibVisionReviewRepo = {
     async listForCaptures(captureIds: number[]) { return visionReviews.filter((r) => captureIds.includes(r.captureId)).sort((a, b) => a.id - b.id).map((r) => ({ ...r })) },
     async deleteFor(captureId: number) {
@@ -230,10 +238,10 @@ export function makeIbFakes(opts: {
   const { ibPendingRepo, pending } = makeIbPendingFake(ibFillRepo, visionReviews, images) // through the object: a test that replaces ibFillRepo.insert is seen by confirm
 
   const repos = {
-    ibRunRepo, ibCycleRepo, ibFillRepo, ibCorrectionRepo, ibHoldRepo, ibRefPriceRepo, ibDayLogRepo, ibSettledDayRepo, ibPendingRepo, ibVisionReviewRepo,
+    ibRunRepo, ibCycleRepo, ibFillRepo, ibCorrectionRepo, ibHoldRepo, ibRefPriceRepo, ibDayLogRepo, ibSettledDayRepo, ibDayNoticeRepo, ibPendingRepo, ibVisionReviewRepo,
     splitCalendarRepo: cal.splitCalendarRepo, priceBarRepo,
   }
-  return { repos, runs, cycles, fills, corrections, holds, refs, logs, settled, pending, visionReviews, cal }
+  return { repos, runs, cycles, fills, corrections, holds, refs, logs, settled, notices, pending, visionReviews, cal }
 }
 
 type _ib = Expect<IsNever<ArityMismatches<ReturnType<typeof makeIbFakes>['repos'], IbRepos>>>

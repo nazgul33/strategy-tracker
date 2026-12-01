@@ -51,10 +51,13 @@ interface ListedRow { group: number; line: string }
 // The start of a candle as HH:MM in New York.
 const NY_TIME = new Intl.DateTimeFormat('en-GB', { timeZone: 'America/New_York', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 
+/** The start of a candle, an ISO instant, as HH:MM in New York. */
+export const candleTime = (at: string): string => NY_TIME.format(new Date(at))
+
 /** A fill seen in a stored candle says which half hour and session; one after the close ends with that. Any other fill has the plain line. */
 function filledLine(r: IbAssumedRowLine, order: Record<string, string | number>, lang: Lang): string {
   if (r.seen?.by === 'candle' && r.price !== null) {
-    const seen = { ...order, time: NY_TIME.format(new Date(r.seen.at)), session: t(`ib-session-${r.seen.session}`, lang) }
+    const seen = { ...order, time: candleTime(r.seen.at), session: t(`ib-session-${r.seen.session}`, lang) }
     return t(r.place === 'after-close' ? 'ib-assumed-filled-seen-after' : 'ib-assumed-filled-seen', lang, seen)
   }
   return t(r.price === null ? 'ib-assumed-filled-market' : 'ib-assumed-filled', lang, { ...order, fillPrice: priced(r.fillPrice) })

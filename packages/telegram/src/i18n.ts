@@ -3,6 +3,7 @@ export type Lang = 'en' | 'ko'
 import { IB_CATALOG } from './i18n-ib'
 import { IB_ASSUMED_CATALOG } from './i18n-ib-assumed'
 import { IB_CAPTURE_CATALOG } from './i18n-ib-capture'
+import { IB_TAKE_PROFIT_CATALOG } from './i18n-ib-take-profit'
 import { PRICE_BARS_CATALOG } from './i18n-price-bars'
 import { SPLIT_CALENDAR_CATALOG } from './i18n-split-calendar'
 
@@ -260,6 +261,7 @@ export const CATALOG: Record<string, MsgEntry> = {
   ...IB_CATALOG,
   ...IB_ASSUMED_CATALOG,
   ...IB_CAPTURE_CATALOG,
+  ...IB_TAKE_PROFIT_CATALOG,
   ...PRICE_BARS_CATALOG,
   ...SPLIT_CALENDAR_CATALOG,
 }

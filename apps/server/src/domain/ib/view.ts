@@ -35,7 +35,10 @@ export interface IbPlanView {
   assumedDays: IbAssumedDayView[]
   /** The newest finished day while its orders wait for its close: nothing of it is counted yet. */
   notCountedYet: ISODate | null
-  /** The days whose take-profit alone is assumed from the candles before their close is counted: the figures above already count `why: 'assumed'` ones. */
+  /**
+   * The days whose take-profit alone is assumed from the candles before their close is counted. The run's books count a `why: 'assumed'` one at once;
+   * the plan's figures count only one dated before the plan's day (the order day's own early fill counts from the next morning).
+   */
   early: IbEarlyView[]
   /** The calendar entry no answer covers yet: the plan is `split-expected` while it is set (and the run is not paused). */
   expectedSplit: IbExpectedSplit | null

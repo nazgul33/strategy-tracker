@@ -137,6 +137,14 @@ export interface IbSettledDayRepo {
   settle(runId: number, days: { tradeDate: ISODate; how: IbSettledHow }[], fills: NewIbFill[]): Promise<number[]>
 }
 
+export type IbDayNoticeKind = 'take-profit' | 'settle-waiting'
+/** What the owner was told about a run on a day, kept only when the message was recorded, so that it is told once. */
+export interface IbDayNoticeRepo {
+  has(runId: number, tradeDate: ISODate, kind: IbDayNoticeKind): Promise<boolean>
+  /** Keeps that the owner was told; a second call for the same run, day and kind changes nothing and is no error. */
+  put(runId: number, tradeDate: ISODate, kind: IbDayNoticeKind): Promise<void>
+}
+
 export type IbPendingStatus = 'pending' | 'confirmed' | 'rejected'
 export interface IbPendingRow {
   id: number; runId: number; captureId: number; side: 'buy' | 'sell'; shares: number; price: bigint
@@ -207,5 +215,5 @@ export interface IbVisionReviewRepo {
 export interface IbRepos {
   ibRunRepo: IbRunRepo; ibCycleRepo: IbCycleRepo; ibFillRepo: IbFillRepo; ibCorrectionRepo: IbCorrectionRepo
   ibHoldRepo: IbHoldRepo; ibRefPriceRepo: IbRefPriceRepo; ibDayLogRepo: IbDayLogRepo; ibSettledDayRepo: IbSettledDayRepo
-  ibPendingRepo: IbPendingRepo; ibVisionReviewRepo: IbVisionReviewRepo
+  ibPendingRepo: IbPendingRepo; ibVisionReviewRepo: IbVisionReviewRepo; ibDayNoticeRepo: IbDayNoticeRepo
 }
