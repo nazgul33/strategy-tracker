@@ -32,7 +32,24 @@ type Outcome = keyof Counts | 'nothing'
  * A run on a ticker whose split the calendar lists and nothing has answered is not planned either (`split-expected`), whatever its closes.
  * `last` is the 07:00 pass: a run still without its last close, with a split still pending or expected, or still waiting to be settled, then gets a skipped day.
  */
-export async function runIbMorning(deps: DayDeps, opts: { last: boolean }): Promise<IbMorningResult> {
+export function runIbMorning(deps: DayDeps, opts: { last: boolean }): Promise<IbMorningResult> {
+  const pass = ibMorningPass(deps, opts)
+  passes.add(pass)
+  const done = () => { passes.delete(pass) }
+  pass.then(done, done)
+  return pass
+}
+
+/** The passes of the job that are running now, each until it has returned or thrown: a pass logs a run's orders under the run lock and sends them after it. */
+const passes = new Set<Promise<unknown>>()
+
+/**
+ * Resolves at once when no pass of the job is running, and otherwise when the passes running now have returned, whatever their outcome. A
+ * step that may send orders again awaits it first: its replacement must not reach the owner before the morning message it replaces.
+ */
+export const ibMorningIdle = async (): Promise<void> => { await Promise.allSettled([...passes]) }
+
+async function ibMorningPass(deps: DayDeps, opts: { last: boolean }): Promise<IbMorningResult> {
   const today = deps.today()
   if (!isTradingDay(today)) return 'closed'
   const counts: Counts = { sent: 0, paused: 0, skipped: 0, failed: 0 }
