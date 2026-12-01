@@ -138,6 +138,39 @@ describe('an assumed day judges its take-profit by the candles', () => {
     expect(takeProfitRow(await dayOf(s))).toMatchObject({ order: { price: 350_000n }, outcome: 'uncertain' })
   })
 
+  it('a candle of the next assumed day that reaches the price does not fill this day\'s take-profit, and the books do not count the sale', async () => {
+    const s = await setup()
+    await s.sentAt(A_DAY, '04:30', DAY_ORDERS)
+    // The next day: its own take-profit at 40.00 is not reached, but its 10:00 candle reaches 36.20, the price of the first day's take-profit.
+    await s.sentAt(A_NEXT, '04:30', [DAY_ORDERS[0]!, order('sell', 'limit', 'take-profit', 400_000n, 75)])
+    await s.close(A_NEXT, 310_000n, 318_000n)
+    s.candle(A_NEXT, '10:00', 'regular', REACHED)
+    const p = await s.partsAt('2026-12-09')
+    const days = assumedOf(p).days
+    expect(days.map((d) => d.date)).toEqual([A_DAY, A_NEXT])
+    for (const day of days) {
+      expect(takeProfitRow(day)).toMatchObject({ outcome: 'uncertain', place: null, seen: null })
+      expect(day.fills.map((f) => f.side)).toEqual(['buy'])
+    }
+    const slice = sliceOf(p, latestCycle(p))
+    expect(ibBooks(slice.cycle, slice.fills, slice.corrections).shares).toBe(124)
+  })
+
+  it('a booked take-profit fill stands in for the earlier row\'s reached take-profit, which is the judged order; the other rows are the newest row\'s', async () => {
+    const s = await setup()
+    const resent = [order('buy', 'loc', 'main', 314_000n, 12), order('buy', 'loc', 'average', 305_500n, 12), order('sell', 'limit', 'take-profit', 350_000n, 75)]
+    await s.sentAt(A_DAY, '04:30', DAY_ORDERS)
+    await s.sentAt(A_DAY, '11:10', resent, { kind: 'resend' })
+    s.candle(A_DAY, '10:00', 'regular', REACHED)
+    await s.fill('sell', 75, 362_500n, A_DAY, 'take-profit')
+    const day = await dayOf(s)
+    expect(day.rows.map((r) => [r.order.kind, r.order.price, r.outcome])).toEqual([
+      ['main', 314_000n, 'filled'], ['average', 305_500n, 'not-filled'], ['take-profit', TP_PRICE, 'booked'],
+    ])
+    expect(takeProfitRow(day)).toMatchObject({ fillPrice: null, feeCents: null, place: null, seen: null })
+    expect(day.fills.map((f) => [f.side, f.shares])).toEqual([['buy', 12]])
+  })
+
   it('a day whose newest row cannot be read is flagged bad-log before any judgement is used', async () => {
     const s = await setup()
     await s.sentAt(A_DAY, '04:30', DAY_ORDERS)

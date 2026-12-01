@@ -23,7 +23,7 @@ export const IB_ASSUMED_CATALOG: Record<string, MsgEntry> = {
   },
   'ib-assumed-filled-seen-after': {
     en: '  filled      {side} {type} {shares} @ {price} ({kind}): the price was reached in the half hour from {time} New York ({session}), after the close.',
-    ko: '  체결  {side} {type} {shares}주 @ {price} ({kind}): {time}(뉴욕 시간)부터 30분 사이에 이 가격에 도달했습니다 ({session}), 장 마감 후.',
+    ko: '  체결  {side} {type} {shares}주 @ {price} ({kind}): {time}(뉴욕 시간)부터 30분 사이에 이 가격에 도달했습니다 ({session}). 종가 이후의 시간대입니다.',
   },
   'ib-session-pre': { en: 'pre-market', ko: '프리마켓' },
   'ib-session-regular': { en: 'regular session', ko: '정규장' },

@@ -50,6 +50,20 @@ describe('"Filled as assumed" of a take-profit reached after the close', () => {
     expect(s.f.ib.fills.slice(1).map((f) => [f.orderKind, f.dayPart])).toEqual([['take-profit', 'before-close'], ['main', 'close']])
   })
 
+  it('two sent rows, the first one\'s price reached before the second was written: the fill stored is the first row\'s take-profit, and no figure moves', async () => {
+    const { s, k } = await monday(false)
+    await k.sentAt(A_DAY, '11:10', [DAY_ORDERS[0]!, { ...DAY_ORDERS[3]!, price: 350_000n, shares: 70 }], { kind: 'resend' })
+    k.candle(A_DAY, '10:30', 'regular', 363_000n)
+    const before = await s.detail()
+    expect((await s.settle(A_DAY)).status).toBe(200)
+    expect(s.f.ib.fills.slice(1).map((f) => [f.orderKind, f.orderPrice, f.price, f.shares, f.source, f.dayPart])).toEqual([
+      ['take-profit', 362_000n, 362_000n, 75, 'assumed', 'before-close'], ['main', 314_000n, 310_200n, 12, 'assumed', 'close'],
+    ])
+    const after = await s.detail()
+    expect(after.books).toEqual(before.books)
+    expect(after.plan.orders).toEqual(before.plan.orders)
+  })
+
   it('"Edit and book" with the take-profit line after the close stores it last', async () => {
     const { s } = await monday()
     const line = (side: string, shares: number, price: string, orderKind: string, extra: object = {}) => ({ side, shares, price, orderKind, ...extra })

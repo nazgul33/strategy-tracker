@@ -8,7 +8,7 @@ import { getIbPendingRepo } from './repos-ib-pending'
 import { getIbVisionReviewRepo } from './repos-ib-vision'
 import {
   IbNameTakenError,
-  type IbCorrectionRepo, type IbCycleRepo, type IbDayLogRepo, type IbDayOrdersRow, type IbFillRepo, type IbHoldRepo,
+  type IbCorrectionRepo, type IbCycleRepo, type IbDayLogRepo, type IbFillRepo, type IbHoldRepo,
   type IbRefPriceRepo, type IbRefPriceRow,
   type IbRepos, type IbRunRepo, type IbRunRow, type IbSettledDayRepo, type IbSettledHow,
 } from '../domain/ib/repo-types'
@@ -196,16 +196,6 @@ export function getIbRepos(db: Db): IbRepos {
         .where(and(eq(s.ibDayLogs.runId, runId), eq(s.ibDayLogs.tradeDate, tradeDate), inArray(s.ibDayLogs.kind, [...kinds])))
         .orderBy(desc(s.ibDayLogs.id)).limit(1)
       return rows[0] ?? null
-    },
-    // Only the orders leave the database: the state and the explanation are MEDIUMTEXT.
-    async ordersForDates(runId, tradeDates, kinds) {
-      if (tradeDates.length === 0 || kinds.length === 0) return []
-      const rows = await db.select({ tradeDate: s.ibDayLogs.tradeDate, ordersJson: s.ibDayLogs.ordersJson }).from(s.ibDayLogs)
-        .where(and(eq(s.ibDayLogs.runId, runId), inArray(s.ibDayLogs.tradeDate, [...tradeDates]), inArray(s.ibDayLogs.kind, [...kinds])))
-        .orderBy(desc(s.ibDayLogs.id))
-      const newest = new Map<string, IbDayOrdersRow>()
-      for (const r of rows) if (!newest.has(r.tradeDate)) newest.set(r.tradeDate, r)
-      return [...newest.values()].sort((a, b) => (a.tradeDate < b.tradeDate ? -1 : 1))
     },
     async listSent(runId, from) {
       return sentRows(and(eq(s.ibDayLogs.runId, runId), gte(s.ibDayLogs.tradeDate, from), inArray(s.ibDayLogs.kind, [...SENT_KINDS])))

@@ -49,12 +49,17 @@ describe('judgeDay reads a candle in the day\'s own share basis', () => {
 })
 
 describe('judgeDay maps the sent rows and the daily high', () => {
-  it('the rows are taken by id, whatever order they come in, and the orders are the newest row\'s as judged', () => {
+  it('the rows are taken by id, whatever order they come in: the newest by id decides', () => {
+    // 11:30 reaches only the second row's own price (50.00); the first row's price is 52.10.
     const early = row(1, '04:30', [main, tp()])
     const late = row(2, '11:10', [main, tp(500_000n)])
-    const j = judge([late, early], [bar('10:00', 'regular', TP)], { close: 480_000n, high: 485_000n })
-    expect(j.judgement).toMatchObject({ order: tp(), outcome: 'filled' })
-    expect(j.orders).toEqual([main, tp()])
+    const candles = [bar('11:30', 'regular', 510_000n)]
+    const stored = { close: 480_000n, high: 485_000n }
+    for (const rows of [[early, late], [late, early]]) {
+      const j = judge(rows, candles, stored)
+      expect(j.judgement).toEqual({ order: tp(500_000n), outcome: 'filled', place: 'before-close', seen: { by: 'candle', startAt: nyAt(DAY, '11:30'), session: 'regular' } })
+      expect(j.orders).toEqual([main, tp(500_000n)])
+    }
   })
 
   it('the newest row that cannot be read: no orders and no judgement', () => {
@@ -62,8 +67,15 @@ describe('judgeDay maps the sent rows and the daily high', () => {
     expect(judge([], [], undefined)).toEqual({ orders: null, judgement: null })
   })
 
-  it('candles of other days are left out', () => {
-    expect(judge([row(1, '04:30', [tp()])], [bar('10:00', 'regular', TP, '2026-12-04')], { close: 480_000n, high: 485_000n }).judgement?.outcome).toBe('uncertain')
+  it('candles of other days are left out: an earlier day\'s and the next trading day\'s at the same New York time', () => {
+    const stored = { close: 480_000n, high: 485_000n }
+    expect(judge([row(1, '04:30', [tp()])], [bar('10:00', 'regular', TP, '2026-12-04')], stored).judgement?.outcome).toBe('uncertain')
+    // A candle of 12-08 starts after the 12-07 row was written, so without the date it would be in that row's window.
+    for (const session of ['pre', 'regular', 'post'] as const) {
+      expect(judge([row(1, '04:30', [tp()])], [bar('10:00', session, TP, '2026-12-08')], stored).judgement).toEqual({ order: tp(), outcome: 'uncertain', place: null, seen: null })
+    }
+    expect(judge([row(1, '04:30', [tp()])], [bar('10:00', 'regular', TP, '2026-12-08'), bar('10:00', 'regular', TP)], stored).judgement)
+      .toMatchObject({ outcome: 'filled', seen: { by: 'candle', startAt: nyAt(DAY, '10:00') } })
   })
 
   it('the daily high decides for a row written before 09:30 when a regular candle did not reach it; the close stands in for a missing high', () => {

@@ -43,7 +43,7 @@ describe('an assumed take-profit says where its price was seen', () => {
   test('a candle after the close ends with that', () => {
     const day = dayOf(takeProfit({ seen: AFTER, place: 'after-close' }))
     expect(line(day)).toBe('  filled      Sell limit 75 @ $36.20 (take-profit): the price was reached in the half hour from 17:30 New York (after hours), after the close.')
-    expect(line(day, 'ko')).toBe('  체결  매도 지정가 75주 @ $36.20 (익절): 17:30(뉴욕 시간)부터 30분 사이에 이 가격에 도달했습니다 (장 마감 후), 장 마감 후.')
+    expect(line(day, 'ko')).toBe('  체결  매도 지정가 75주 @ $36.20 (익절): 17:30(뉴욕 시간)부터 30분 사이에 이 가격에 도달했습니다 (장 마감 후). 종가 이후의 시간대입니다.')
   })
 
   test('the time follows New York in summer time too', () => {
