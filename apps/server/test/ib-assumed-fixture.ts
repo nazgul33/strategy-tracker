@@ -1,6 +1,6 @@
 import { defaultIbSettings, type IbOrder, type IbOrderKind, type IbOrderType, type IbRemark } from '@st/strategies/infinite-buying'
 import { assumption } from '../src/domain/ib/assumed'
-import type { IbAssumedDayView } from '../src/domain/ib/assumed-views'
+import type { IbAssumedDayView, IbEarlyView } from '../src/domain/ib/assumed-views'
 import { loadIbParts, type IbParts } from '../src/domain/ib/load'
 import { orderDto } from '../src/domain/ib/order-wire'
 import type { IbCycleRow, IbSettledHow, NewIbPending } from '../src/domain/ib/repo-types'
@@ -18,8 +18,8 @@ export const A_NEXT = '2026-12-08'
 export const A_COST_PPM = 700
 
 /** What `planView` requires of a caller that has no assumed splits or days to show and expects no split from the calendar. */
-export const NO_ASSUMED: { assumedSplits: IbAssumedSplitView[]; assumedDays: IbAssumedDayView[]; notCountedYet: null; expectedSplit: null } =
-  { assumedSplits: [], assumedDays: [], notCountedYet: null, expectedSplit: null }
+export const NO_ASSUMED: { assumedSplits: IbAssumedSplitView[]; assumedDays: IbAssumedDayView[]; notCountedYet: null; early: IbEarlyView[]; expectedSplit: null } =
+  { assumedSplits: [], assumedDays: [], notCountedYet: null, early: [], expectedSplit: null }
 
 export const order = (side: 'buy' | 'sell', type: IbOrderType, kind: IbOrderKind, price: bigint | null, shares: number, remarks: IbRemark[] = []): IbOrder =>
   ({ side, type, kind, price, shares, remarks })

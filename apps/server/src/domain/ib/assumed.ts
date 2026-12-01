@@ -5,6 +5,7 @@ import {
   ibAssumeDay, type IbAssumedOutcome, type IbDayPlace, type IbFill, type IbOrder, type IbPriceSplit, type IbSeen,
 } from '@st/strategies/infinite-buying'
 import type { DayBar } from '../repo-types'
+import { earlyDaysOf, type IbEarlyDay } from './assumed-early'
 import { daysThatGiveWay } from './assumed-fit'
 import { dayPrices, judgeDay } from './day-judgement'
 import { bookedSliceOf, type IbParts, type IbSentOrders, type IbStoredClose } from './load'
@@ -31,8 +32,12 @@ export interface IbAssumedDay {
   fills: IbFill[]
   open: boolean
 }
-/** `notCountedYet`: the newest finished day, while it has sent orders and its close is not stored yet. It is not one of the days. */
-export interface IbAssumption { days: IbAssumedDay[]; notCountedYet: ISODate | null }
+/**
+ * `notCountedYet`: the newest finished day, while it has sent orders and its close is not stored yet. It is not one of the days.
+ * `early`: the days (at most two: that one and the order day) whose take-profit alone is assumed filled from the candles, before their close is
+ * counted. They are not days: `open`, `pendingCount` and the settles never see them.
+ */
+export interface IbAssumption { days: IbAssumedDay[]; notCountedYet: ISODate | null; early: IbEarlyDay[] }
 
 /** Above every stored fill id, so an assumed fill sorts after every booked fill of its day. */
 export const ASSUMED_FILL_ID_BASE = 2_000_000_000
@@ -121,10 +126,30 @@ export function assumedFillOrders(day: IbAssumedDay): { fill: IbFill; order: IbO
  * pass it too, and when everything fits together no day is dropped: not a day whose fill carries a later booked entry either.
  * The fills that count are numbered last, from `ASSUMED_FILL_ID_BASE` up without a gap.
  * `corrections`: the run's correction rows to read, for a would-be write; the stored ones by default.
+ * `early` are the days whose take-profit alone is assumed before their close is counted (`earlyDaysOf`), judged after the days: they never
+ * move one.
  */
 export function assumption(parts: IbParts, cycle: IbCycleRow, corrections: readonly IbCorrectionRow[] = parts.corrections): IbAssumption {
-  if (parts.cycles.at(-1)?.id !== cycle.id) return { days: [], notCountedYet: null }
+  if (parts.cycles.at(-1)?.id !== cycle.id) return { days: [], notCountedYet: null, early: [] }
   const settled = settledIn(parts)
+  const priceSplits = priceSplitsOf(parts.priceSplits, corrections)
+  const takeProfitDays = new Set(parts.fills.filter((f) => f.orderKind === TAKE_PROFIT).map((f) => f.filledOn))
+  const { days, notCountedYet } = assumedDays(parts, cycle, corrections, settled, priceSplits, takeProfitDays)
+  const counted = days.flatMap((d) => d.fills)
+  const dates = [...new Set([notCountedYet, parts.assumeBefore].filter((d): d is ISODate => d !== null))].sort()
+  const early = earlyDaysOf({
+    parts, cycle, corrections, dates, settled, priceSplits, takeProfitDays, counted, nextId: ASSUMED_FILL_ID_BASE + counted.length,
+  })
+  return { days, notCountedYet, early }
+}
+
+/** Every assumed fill that counts: those of the days, then the early ones. */
+export const countedFillsOf = (a: IbAssumption): IbFill[] => [...a.days.flatMap((d) => d.fills), ...a.early.flatMap((e) => (e.fill === null ? [] : [e.fill]))]
+
+function assumedDays(
+  parts: IbParts, cycle: IbCycleRow, corrections: readonly IbCorrectionRow[], settled: (day: ISODate) => boolean,
+  priceSplits: readonly IbPriceSplit[], takeProfitDays: ReadonlySet<ISODate>,
+): Omit<IbAssumption, 'early'> {
   const candidates = parts.sent.filter(
     (s) => s.tradeDate >= cycle.startDate && s.tradeDate < parts.assumeBefore && isTradingDay(s.tradeDate) && !settled(s.tradeDate),
   )
@@ -138,8 +163,6 @@ export function assumption(parts: IbParts, cycle: IbCycleRow, corrections: reado
   }
   if (candidates.length === 0) return { days: [], notCountedYet }
 
-  const priceSplits = priceSplitsOf(parts.priceSplits, corrections)
-  const takeProfitDays = new Set(parts.fills.filter((f) => f.orderKind === TAKE_PROFIT).map((f) => f.filledOn))
   const built = candidates.map((sent) => dayOf({
     sent, cycle, stored: closes.get(sent.tradeDate), priceSplits, takeProfitBooked: takeProfitDays.has(sent.tradeDate), bars: parts.bars,
   }))

@@ -44,6 +44,7 @@ function loggedExpectedSplit(state: any): IbExpectedSplit | null {
 // Of what is assumed now, the part the plan of `day` stands on: what is dated before it.
 const assumedBefore = (a: IbAssumption, day: string): IbAssumption => ({
   days: a.days.filter((d) => d.date < day), notCountedYet: a.notCountedYet !== null && a.notCountedYet < day ? a.notCountedYet : null,
+  early: a.early.filter((e) => e.date < day),
 })
 
 /**

@@ -239,7 +239,9 @@ describe('fake ibDayLogRepo', () => {
       await expect(f.repos.ibDayLogRepo.listSent(1, '2026-11-03')).rejects.toThrow('is not')
     }
   })
+})
 
+describe('fake ids are never reused after a delete', () => {
   test('a fill inserted after the newest one was deleted gets a higher id', async () => {
     const f = makeIbFakes()
     const fill = { runId: 1, side: 'buy' as const, shares: 1, price: 500_000n, fee: 0, filledOn: '2026-11-03', source: 'manual' as const, orderKind: null, orderPrice: null }

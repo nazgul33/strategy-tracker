@@ -37,18 +37,20 @@ const heldBefore = (parts: IbParts, cycle: IbCycleRow, morning: ISODate): boolea
  * - a split that is only assumed: one dated before that morning, or one dated on it that takes the last shares (a reverse split rounding
  *   them down to none). Any other split dated on or after the end morning belongs to the next cycle, which assumes it in its turn;
  * - an open assumed day before that morning: one with an assumed fill that counts, or one with a flag, which the app could not judge;
- * - the not-counted-yet day before that morning: its close may still fill an order sent that day.
+ * - the not-counted-yet day before that morning: its close may still fill an order sent that day;
+ * - an early take-profit dated before that morning: it is assumed filled from the candles before its day's close is counted.
  * An assumed day before the end morning with nothing assumed filled and no flag is left behind with the ended cycle, and what is assumed
  * on or after the end morning belongs to the next cycle by date.
- * When the answer is no, no assumed fill that counts is dated before the end morning: the booked fills `endBooks` reads are all the fills
- * the shown books count before that morning, so the two agree.
+ * When the answer is no, no assumed fill that counts (of a day or an early take-profit) is dated before the end morning: the booked fills
+ * `endBooks` reads are all the fills the shown books count before that morning, so the two agree.
  */
 export function endsOnAssumption(parts: IbParts, cycle: IbCycleRow, morning: ISODate): boolean {
   const unanswered = splitStates(parts, parts.corrections).filter((s) => s.answer === null)
   if (unanswered.some((s) => s.effectiveOn < morning)) return true
   if (unanswered.some((s) => s.effectiveOn === morning) && heldBefore(parts, cycle, morning)) return true
-  const { days, notCountedYet } = assumption(parts, cycle)
+  const { days, notCountedYet, early } = assumption(parts, cycle)
   if (notCountedYet !== null && notCountedYet < morning) return true
+  if (early.some((e) => e.fill !== null && e.date < morning)) return true
   return days.some((d) => d.open && d.date < morning)
 }
 

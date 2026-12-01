@@ -27,7 +27,7 @@ describe('assumption', () => {
     const a = assumedOf(await s.partsAt(A_NEXT))
     expect(feeCents(310_200n, 12, A_COST_PPM)).toBe(BUY_FEE)
     expect(a).toEqual({
-      notCountedYet: null,
+      notCountedYet: null, early: [],
       days: [{
         date: A_DAY, close: 310_200n, high: 318_000n, flag: null, open: true,
         rows: [
@@ -92,7 +92,7 @@ describe('assumption', () => {
     await s.mark(A_DAY)
     const p = await s.partsAt(A_NEXT)
     expect(isSettled(p, A_DAY)).toBe(true)
-    expect(assumedOf(p)).toEqual({ days: [], notCountedYet: null })
+    expect(assumedOf(p)).toEqual({ days: [], notCountedYet: null, early: [] })
     expect(sliceOf(p, latestCycle(p)).fills).toEqual([])
   })
 
@@ -140,12 +140,12 @@ describe('assumption', () => {
     s.f.ib.runs[0]!.assumeFrom = null
     const none = await s.partsAt('2026-12-09')
     expect([isSettled(none, A_DAY), isSettled(none, A_NEXT)]).toEqual([true, true])
-    expect(assumedOf(none)).toEqual({ days: [], notCountedYet: null })
+    expect(assumedOf(none)).toEqual({ days: [], notCountedYet: null, early: [] })
   })
 
   it('today is not assumed before the order day moves on', async () => {
     const s = await daySetup()
-    expect(assumedOf(await s.partsAt(A_DAY))).toEqual({ days: [], notCountedYet: null })
+    expect(assumedOf(await s.partsAt(A_DAY))).toEqual({ days: [], notCountedYet: null, early: [] })
   })
 
   it('the newest finished day without a close is not counted yet', async () => {
@@ -173,7 +173,7 @@ describe('assumption', () => {
     const p = await s.partsAt(A_NEXT)
     expect(assumedOf(p).days.map((d) => d.date)).toEqual([A_DAY])
     // Nothing is assumed for the cycle that is not the latest, and a sent row from before the latest cycle's start is not read.
-    expect(assumption(p, p.cycles[0]!)).toEqual({ days: [], notCountedYet: null })
+    expect(assumption(p, p.cycles[0]!)).toEqual({ days: [], notCountedYet: null, early: [] })
     expect(sliceOf(p, p.cycles[0]!)).toEqual(bookedSliceOf(p, p.cycles[0]!))
     const earlier = sentOrdersOfOrders('2026-12-04', [order('buy', 'loc', 'main', 314_000n, 3)], 2)
     expect(assumedOf({ ...p, sent: [earlier, ...p.sent] }).days.map((d) => d.date)).toEqual([A_DAY])
@@ -199,11 +199,11 @@ describe('assumption', () => {
     await log(A_DAY, 'skipped')
     await s.close('2026-12-03', 310_000n)
     await s.close('2026-12-04', 310_100n)
-    expect(assumedOf(await s.partsAt(A_NEXT))).toEqual({ days: [], notCountedYet: null })
+    expect(assumedOf(await s.partsAt(A_NEXT))).toEqual({ days: [], notCountedYet: null, early: [] })
     // A morning with no orders is a day with nothing assumed filled.
     await s.sent('2026-12-04', [])
     expect(assumedOf(await s.partsAt(A_NEXT))).toEqual({
-      days: [{ date: '2026-12-04', close: 310_100n, high: null, flag: null, rows: [], fills: [], open: false }], notCountedYet: null,
+      days: [{ date: '2026-12-04', close: 310_100n, high: null, flag: null, rows: [], fills: [], open: false }], notCountedYet: null, early: [],
     })
   })
 

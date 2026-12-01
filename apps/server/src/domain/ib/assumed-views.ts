@@ -3,7 +3,9 @@ import type { ISODate } from '@st/core'
 import { formatUsd } from '@st/core/money'
 import type { IbAssumedOutcome, IbDayPlace, IbExplainStep, IbSeen, IbSession } from '@st/strategies/infinite-buying'
 import { isSettled, type IbAssumedDay, type IbAssumedFlag, type IbAssumption } from './assumed'
+import type { IbEarlyWhy } from './assumed-early'
 import type { IbParts } from './load'
+import { orderDto, type IbOrderDto } from './order-wire'
 import type { IbCycleRow } from './repo-types'
 
 /** Where the price of a take-profit was seen: the candle (its start as an ISO instant and its session) or the day's high. */
@@ -38,9 +40,24 @@ export function assumedDayViews(a: IbAssumption, orderDate: ISODate): IbAssumedD
   return a.days.filter((d) => d.open || d.date === yesterday).map(dayView)
 }
 
+/**
+ * An early day as the wire carries it: the take-profit order (wire form), where it was seen (a candle), where in its day the sale is and
+ * `why`: `assumed` (it counts), `misfit` (its price was reached but the run's books do not hold with the sale) or `booked`.
+ */
+export interface IbEarlyView {
+  date: ISODate; order: IbOrderDto; seen: Extract<IbSeenView, { by: 'candle' }>; place: 'before-close' | 'after-close'; why: IbEarlyWhy
+}
+
+export const earlyViews = (a: IbAssumption): IbEarlyView[] =>
+  a.early.map((e) => ({
+    date: e.date, order: orderDto(e.order), seen: { by: 'candle', at: new Date(e.seen.startAt * 1000).toISOString(), session: e.seen.session }, place: e.place, why: e.why,
+  }))
+
 /** What `planView` takes from an assumption for the plan of `orderDate`. */
-export function assumedForPlan(a: IbAssumption, orderDate: ISODate): { assumedDays: IbAssumedDayView[]; notCountedYet: ISODate | null } {
-  return { assumedDays: assumedDayViews(a, orderDate), notCountedYet: a.notCountedYet }
+export function assumedForPlan(
+  a: IbAssumption, orderDate: ISODate,
+): { assumedDays: IbAssumedDayView[]; notCountedYet: ISODate | null; early: IbEarlyView[] } {
+  return { assumedDays: assumedDayViews(a, orderDate), notCountedYet: a.notCountedYet, early: earlyViews(a) }
 }
 
 // As the engine's steps write a price: USD text, empty when there is none.

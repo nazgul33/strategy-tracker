@@ -6,8 +6,8 @@ import {
   type IbDayKind, type IbExplainStep, type IbMode, type IbMorning, type IbOrder, type IbRef, type IbSettings, type IbShaping, type IbWarning,
 } from '@st/strategies/infinite-buying'
 import type { RunStatus } from '../repo-types'
-import { assumption, type IbAssumption } from './assumed'
-import { assumedExplain, assumedForPlan, warnDays, type IbAssumedDayView } from './assumed-views'
+import { assumption, countedFillsOf, type IbAssumption } from './assumed'
+import { assumedExplain, assumedForPlan, warnDays, type IbAssumedDayView, type IbEarlyView } from './assumed-views'
 import type { IbExpectedSplit } from './expected-split'
 import { paramsOf, type IbParts } from './load'
 import type { IbCycleRow, IbRefPriceRow, IbRunRow } from './repo-types'
@@ -35,6 +35,8 @@ export interface IbPlanView {
   assumedDays: IbAssumedDayView[]
   /** The newest finished day while its orders wait for its close: nothing of it is counted yet. */
   notCountedYet: ISODate | null
+  /** The days whose take-profit alone is assumed from the candles before their close is counted: the figures above already count `why: 'assumed'` ones. */
+  early: IbEarlyView[]
   /** The calendar entry no answer covers yet: the plan is `split-expected` while it is set (and the run is not paused). */
   expectedSplit: IbExpectedSplit | null
 }
@@ -47,7 +49,7 @@ export interface IbCycleView {
 }
 export interface IbBooksView {
   shares: number; avg: bigint | null; cashCents: number; surplusCents: number; evalCents: number | null; valueCents: number | null
-  /** The fees of the booked fills of every cycle and of the assumed fills that count. */
+  /** The fees of the booked fills of every cycle and of the assumed fills that count (the early take-profits included). */
   runFeesCents: number
 }
 export interface IbSplitHoldView {
@@ -93,14 +95,14 @@ const shapingOf = (r: IbRunRow): IbShaping => ({
  * `date` is the order day; it differs from the morning's date only when the cycle ended on an earlier morning.
  * `waiting` is `ensureCycle`'s: an ended cycle is then `unsettled` (its end rests on an assumption), not short of funds.
  * `assumedSplits` is `assumedSplitViews`' and is kept on a blocked plan too.
- * `assumedDays` and `notCountedYet` are `assumedForPlan`'s: they are kept on a blocked plan too, and the steps that explain the days come
- * before the plan's own, which a blocked plan does not have. All three are required: a caller that has none passes none, on purpose.
+ * `assumedDays`, `notCountedYet` and `early` are `assumedForPlan`'s: they are kept on a blocked plan too, and the steps that explain the days
+ * come before the plan's own, which a blocked plan does not have. All four are required: a caller that has none passes none, on purpose.
  * `expectedSplit` is `expectedSplitFor`'s, required for the same reason: a plan read back as it was logged passes none. With one, a plan
  * that is not `paused` is `split-expected` and has no orders, whatever the closes and the cycle say.
  */
 export function planView(i: {
   run: IbRunRow; cycle: IbCycleRow; morning: IbMorning; storedRef: IbRefPriceRow | null; date?: ISODate; waiting?: boolean
-  assumedSplits: IbAssumedSplitView[]; assumedDays: IbAssumedDayView[]; notCountedYet: ISODate | null; expectedSplit: IbExpectedSplit | null
+  assumedSplits: IbAssumedSplitView[]; assumedDays: IbAssumedDayView[]; notCountedYet: ISODate | null; early: IbEarlyView[]; expectedSplit: IbExpectedSplit | null
 }): IbPlanView {
   const { run, cycle, morning: m, storedRef } = i
   const lastClose = m.lastClose
@@ -111,7 +113,7 @@ export function planView(i: {
     reverseReason: m.reverseReason, returned: m.returned, t: formatT(m.t), shares: m.books.shares, avg: m.books.shares > 0 ? m.books.avg : null,
     cashCents: m.books.cashCents, unitCents: Number(roundDiv(BigInt(cycle.poolCents), BigInt(cycle.splits))), buyAmountCents: 0, starPrice: null,
     starPpm: null, ref: null, lastClose, prevCloses: m.prevCloses, orders: [], warnings: m.warnings, explain: assumedSteps,
-    assumedSplits: i.assumedSplits, assumedDays, notCountedYet: i.notCountedYet, expectedSplit: i.expectedSplit,
+    assumedSplits: i.assumedSplits, assumedDays, notCountedYet: i.notCountedYet, early: i.early, expectedSplit: i.expectedSplit,
   }
   if (run.status !== 'active' || m.kind === 'held') return { ...base, blocked: 'paused' }
   if (i.expectedSplit !== null) return { ...base, blocked: 'split-expected' }
@@ -143,7 +145,7 @@ function booksView(parts: IbParts, cycle: IbCycleRow, morning: ISODate, a: IbAss
   return {
     shares: b.shares, avg: b.shares > 0 ? b.avg : null, cashCents: b.cashCents, surplusCents: cycle.surplusCents, evalCents,
     valueCents: evalCents === null ? null : evalCents + b.cashCents + cycle.surplusCents,
-    runFeesCents: parts.fills.reduce((s, f) => s + f.fee, 0) + a.days.reduce((s, d) => s + d.fills.reduce((t, f) => t + f.feeCents, 0), 0),
+    runFeesCents: parts.fills.reduce((s, f) => s + f.fee, 0) + countedFillsOf(a).reduce((s, f) => s + f.feeCents, 0),
   }
 }
 
