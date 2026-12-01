@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, spyOn, test } from 'bun:test'
 import { makeSplitRecorder } from '../src/market/splits'
 import { runIbMorning } from '../src/pipeline/ib-day'
 import { makeIbAfterSplit } from '../src/wire/ib-after-split'
@@ -59,6 +59,30 @@ describe('the IB 07:00 pass: a split recorded while the pass waits', () => {
       expect(s.sent).toEqual([])
     } finally {
       restore()
+    }
+  })
+})
+
+describe('the IB 07:00 pass: the one retry', () => {
+  test('a run that is blocked again after its retry is left alone with one log line: nothing is sent, skipped or planned a third time', async () => {
+    const log = spyOn(console, 'log').mockImplementation(() => {})
+    const restore = silence()
+    try {
+      const s = await waiting({ premarket: 505_000n })
+      const list = s.f.repos.splitCalendarRepo.listForTicker
+      let reads = 0
+      // blocked when the plan reads the entries first (odd reads), answered by the time the skipped day reads them again (even reads), twice over
+      s.f.repos.splitCalendarRepo.listForTicker = async (ticker) => (++reads % 2 === 1 ? list(ticker) : [])
+      expect(await runIbMorning(s.deps, { last: true })).toEqual(none)
+      expect(reads).toBe(4)
+      expect(rows(s)).toEqual([])
+      expect(s.sent).toEqual([])
+      const guard = log.mock.calls.filter((c) => String(c[0]).includes('blocked again after it was planned once more'))
+      expect(guard).toHaveLength(1)
+      expect(guard[0]![1]).toEqual({ runId: s.runId, ticker: 'TQQQ' })
+    } finally {
+      restore()
+      log.mockRestore()
     }
   })
 })

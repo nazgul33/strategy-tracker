@@ -82,8 +82,12 @@ async function planRun(deps: DayDeps, listed: IbRunRow, today: ISODate, pass: Pa
   const { final, splitPending } = pass
   const { repos } = deps
   // A run that waited for a split that was answered in the meantime is planned once more in this pass (never a second time).
-  const afterWaiting = async (outcome: Outcome | 'replan'): Promise<Outcome> =>
-    outcome !== 'replan' ? outcome : pass.retried ? 'nothing' : planRun(deps, listed, today, { ...pass, retried: true })
+  const afterWaiting = async (outcome: Outcome | 'replan'): Promise<Outcome> => {
+    if (outcome !== 'replan') return outcome
+    if (!pass.retried) return planRun(deps, listed, today, { ...pass, retried: true })
+    console.log('ib morning: the run was blocked again after it was planned once more in this pass, left to the next pass:', { runId: listed.id, ticker: listed.ticker })
+    return 'nothing'
+  }
   if (await repos.ibDayLogRepo.latestForDate(listed.id, today, SENT_KINDS)) return 'nothing'
   if (listed.status === 'paused') return pausedDay(repos, listed.id, today)
   // The stored prices are on the old basis until the split is recorded: nothing is read or stored for the run in this pass.
