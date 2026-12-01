@@ -16,7 +16,7 @@ describe('what a day expected', () => {
     await s.close(A_DAY, 310_200n, 318_000n)
     const day = (await read(s, [A_DAY])).get(A_DAY)!
     expect(day).toEqual({ date: A_DAY, rows: ibAssumeDay(resent, 310_200n, 318_000n), checked: true, close: 310_200n, high: 318_000n })
-    expect(day.rows).toEqual([{ order: resent[0]!, outcome: 'not-filled', fillPrice: null }])
+    expect(day.rows).toEqual([{ order: resent[0]!, outcome: 'not-filled', fillPrice: null, place: null, seen: null }])
   })
 
   it('what the morning sent is read when nothing was resent, with the day\'s close and high', async () => {
@@ -74,7 +74,7 @@ describe('what a day expected', () => {
     const day = (await read(s, [A_DAY])).get(A_DAY)!
     expect(day).toMatchObject({ close: 365_000n, high: null })
     // With the high ignored the take-profit limit sell is judged on the close, which reached its price.
-    expect(day.rows?.[3]).toEqual({ order: DAY_ORDERS[3]!, outcome: 'filled', fillPrice: 362_000n })
+    expect(day.rows?.[3]).toEqual({ order: DAY_ORDERS[3]!, outcome: 'filled', fillPrice: 362_000n, place: 'before-close', seen: null })
   })
 
   it('a provider\'s split recorded for a later day: the stored close is read in the day\'s own basis', async () => {

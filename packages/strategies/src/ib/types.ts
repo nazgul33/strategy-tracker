@@ -1,7 +1,7 @@
 import type { ISODate } from '@st/core'
 
 export const INFINITE_BUYING = 'infinite-buying'
-export const IB_ENGINE_VERSION = 3
+export const IB_ENGINE_VERSION = 4
 
 export type IbSplits = 20 | 30 | 40
 export type IbTakeProfitType = 'normal' | 'loc'
