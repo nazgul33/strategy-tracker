@@ -406,7 +406,7 @@ read them. Collecting starts when you deploy this version and the server first r
   never appended beside stored candles it cannot be compared with (none of its candles is stored
   already): the app then asks for 60 days at every run from 08:00 until that answer is stored.
 - **Splits.** The provider's candles are adjusted for splits, and a candle cannot be fetched again
-  after 60 days. When a stock split the provider reports is recorded (see "Bar-cache caveat"), the
+  after 60 trading days. When a stock split the provider reports is recorded (see "Bar-cache caveat"), the
   stored candles of that ticker from before the split day are adjusted with it: prices divided and
   volumes multiplied by the ratio, rounded to 0.0001. A split you enter by hand changes no candle.
 - **The table on the Settings page** (under the field, **Price candles**) has a row per collected
@@ -420,9 +420,16 @@ read them. Collecting starts when you deploy this version and the server first r
   - *Stopped: prices changed like a split*: a candle the app already holds came back from the provider
     with a close that differs by a factor of 1.4 or more either way, and no split is recorded for it.
     The ticker is held (kept in the database, so a restart does not forget it) and nothing is stored
-    for it until the provider reports the split: the app then records it, adjusts the candles, ends
-    the hold and tells you, and collecting goes on by itself. There is no action in the app yet;
-    entering a split by hand does not restart it.
+    for it. The hold ends by itself only when an answer overlaps the stored candles and agrees with
+    them: the provider reported the split and the app adjusted the stored candles (the app then
+    records the split and, when a daily price from before the split is stored, tells you; a ticker
+    only you listed usually has none, and its split is then recorded without a message), or its
+    prices came back. That can happen only for about 60 trading days. After that no answer overlaps
+    the stored candles and the hold cannot end, whatever the provider reports; when the cause was one
+    old candle the provider revised, and not a split, it cannot end from the first day. The candles
+    of the days the ticker is held are then never stored and cannot be fetched later. There is no
+    action in the app yet, and entering a split by hand does not restart it; the followups document
+    has the way out by hand in the database.
   - *Nothing fetched: check the symbol*: the ticker has no 30-minute candle at all and the newest
     run did not store one (a typo in the list, a symbol the provider does not know). Check the symbol
     on the Settings page. Until a run has seen it, such a ticker reads *Filling in history*.
@@ -440,9 +447,11 @@ read them. Collecting starts when you deploy this version and the server first r
   ticker's state."; "Price candles for X are not being stored: the provider's prices changed like a
   stock split that is not recorded. Collecting goes on by itself once the provider reports the split;
   entering a split by hand does not restart it."; "No price candles could be fetched for X. Check the
-  symbol on the Settings page; the app tries again every 30 minutes." A ticker whose provider adjusts
-  its prices and never reports the split stays *Stopped* and is named every day; there is no setting
-  for it yet (see the followups document).
+  symbol on the Settings page; the app tries again every 30 minutes." The "goes on by itself" of
+  the *Stopped* line is true only while the hold can still end (see above). A ticker whose provider
+  adjusts its prices and never reports the split, or whose hold has outlasted the 60 trading days,
+  stays *Stopped* for good and is named every day; there is no setting for it yet (see the
+  followups document).
 - **Time limit.** Every request to the price provider (these and the existing ones) stops after 15
   seconds and counts as failed, so a hanging request no longer stalls a job; the pre-market price of
   the 04:30 job falls back to the last close.
