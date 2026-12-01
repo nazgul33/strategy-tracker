@@ -45,6 +45,17 @@ describe('http settings: barTickers', () => {
     }
   })
 
+  test('a valid list next to another invalid field is not written either: 400 for that field', async () => {
+    const t = await setup()
+    const a = await t.put({ barTickers: 'AAA', visionTimeoutSec: 3 })
+    expect(a.status).toBe(400)
+    expect(await a.json()).toEqual({ error: 'invalid visionTimeoutSec' })
+    const b = await t.put({ barTickers: 'AAA', digestLang: 'fr', visionModel: 'm2' })
+    expect(b.status).toBe(400)
+    expect(await b.json()).toEqual({ error: 'invalid digestLang' })
+    expect(t.f.settings).toEqual({})
+  })
+
   test('a stored value that is not a list is answered as an empty one', async () => {
     const t = await setup()
     t.f.settings.barTickers = 'AAA,BB$'

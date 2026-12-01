@@ -64,6 +64,12 @@ describe('PriceBarsStatus', () => {
   };
   const cells = (ticker: string) => [...container.querySelectorAll(`[data-testid="bars-${ticker}"] td`)].map((td) => td.textContent);
 
+  it('has a heading, so that the table does not read as part of the form', async () => {
+    route.json = { tickers: [row('AAA')] };
+    await render();
+    expect(container.querySelector('h2')?.textContent).toBe('Price candles');
+  });
+
   it('says that nothing is collected yet when the list is empty', async () => {
     await render();
     expect(container.textContent).toContain('No ticker is collected yet.');
@@ -81,13 +87,12 @@ describe('PriceBarsStatus', () => {
     };
     await render();
     const heads = [...container.querySelectorAll('th')].map((th) => th.textContent);
-    expect(heads).toEqual(['Ticker', 'Source', '30-minute candles', '1-hour candles', 'Oldest', 'Newest', 'State']);
+    expect(heads).toEqual(['Ticker', 'Source', '30-minute candles', '1-hour candles', 'Oldest (New York)', 'Newest (New York)', 'State']);
     expect(container.querySelectorAll('tbody tr')).toHaveLength(4);
 
     const aaa = cells('AAA');
     expect([aaa[0], aaa[1], aaa[2], aaa[3], aaa[6]]).toEqual(['AAA', 'Run', '1234', '56', 'Up to date']);
-    expect(aaa[4]).toMatch(/^2026-10-0[456] \d{2}:\d{2}$/);
-    expect(aaa[5]).toMatch(/^2026-11-(09|10) \d{2}:\d{2}$/);
+    expect([aaa[4], aaa[5]]).toEqual(['2026-10-05 09:30', '2026-11-09 15:00']);
     expect(cells('BBB')).toEqual(['BBB', 'Listed', '0', '0', '—', '—', 'Filling in history']);
     expect(cells('CCC')[6]).toBe('Behind');
     expect(cells('DDD')[6]).toBe('Stopped: prices changed like a split');
@@ -96,7 +101,7 @@ describe('PriceBarsStatus', () => {
   it('is worded in Korean when the language is Korean', async () => {
     route.json = { tickers: [row('AAA', { source: 'owner', state: 'behind' })] };
     await render('ko');
-    expect([...container.querySelectorAll('th')].map((th) => th.textContent)).toEqual(['종목', '출처', '30분 캔들', '1시간 캔들', '가장 오래된', '가장 최근', '상태']);
+    expect([...container.querySelectorAll('th')].map((th) => th.textContent)).toEqual(['티커', '출처', '30분 캔들', '1시간 캔들', '가장 오래된 (뉴욕)', '가장 최근 (뉴욕)', '상태']);
     const c = cells('AAA');
     expect([c[1], c[6]]).toEqual(['등록', '뒤처짐']);
   });

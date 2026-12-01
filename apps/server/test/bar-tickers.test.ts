@@ -37,6 +37,13 @@ describe('parseBarTickers', () => {
     expect(parseBarTickers('TQQQ, \u00c5BC')).toBeNull()
   })
 
+  test('a letter outside ASCII is refused even when upper-casing would turn it into ASCII', () => {
+    expect(parseBarTickers('stra\u00dfe')).toBeNull(); // "STRASSE"
+    expect(parseBarTickers('\ufb01')).toBeNull(); // "FI"
+    expect(parseBarTickers('\u0131')).toBeNull(); // "I"
+    expect(parseBarTickers('TQQQ, \u0131')).toBeNull();
+  })
+
   test('an array of strings is joined and parsed the same way; anything else is null', () => {
     expect(parseBarTickers(['tqqq', 'soxl, upro'])).toEqual(['TQQQ', 'SOXL', 'UPRO'])
     expect(parseBarTickers([])).toEqual([])

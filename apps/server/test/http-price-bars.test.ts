@@ -55,11 +55,14 @@ describe('GET /api/price-bars/status', () => {
     expect(((await res.json()) as { tickers: { state: string }[] }).tickers.map((x) => x.state)).toEqual(['ok', 'behind'])
   })
 
-  test('an outcome of a ticker that is no longer stored is ignored; a ticker with no outcome gets its state without one', async () => {
+  test('a ticker whose last outcome was failed keeps the state of its stored candles; an outcome of a ticker that is not stored is ignored', async () => {
     const f = makeFakes()
     await seed(f, 'AAA', 'owner', ['2026-11-09'])
-    const { res } = await getStatus(f, { GONE: 'terms-changed', ZZZ: 'failed' })
-    expect(((await res.json()) as { tickers: { ticker: string; state: string }[] }).tickers).toMatchObject([{ ticker: 'AAA', state: 'ok' }])
+    await seed(f, 'BBB', 'owner', ['2026-11-04'])
+    await seed(f, 'CCC', 'owner', ['2026-11-09'])
+    const { res } = await getStatus(f, { AAA: 'failed', BBB: 'failed', GONE: 'terms-changed' })
+    expect(((await res.json()) as { tickers: { ticker: string; state: string }[] }).tickers.map((x) => [x.ticker, x.state]))
+      .toEqual([['AAA', 'ok'], ['BBB', 'behind'], ['CCC', 'ok']])
   })
 
   test('an empty table answers an empty list', async () => {
