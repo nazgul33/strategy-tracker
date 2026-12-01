@@ -1,4 +1,4 @@
-import { nextTradingDay, type ISODate } from '@st/calendar'
+import { addDays, nextTradingDay, type ISODate } from '@st/calendar'
 import type { Lang } from '@st/telegram/i18n'
 import { renderSplitRecorded, renderSplitRecordedHead, type SplitRecordedView } from '@st/telegram/splits'
 import { normTicker } from '../db/repos-bars'
@@ -8,6 +8,7 @@ import type { NewPriceSplit, PriceSplitRepo, SplitCalendarRepo } from '../domain
 import { near as nearDay } from '../domain/split-calendar'
 import { SPLIT_CALENDAR_READ_AT, calendarStale } from '../domain/split-calendar-read'
 import { broadcastNotice, type BroadcastDeps } from './broadcast'
+import { todayEt } from './deps'
 
 interface RunLine { id: number; name: string; ticker: string; status: string }
 interface RunLister { list(): Promise<RunLine[]> }
@@ -29,6 +30,8 @@ export interface SplitNoticeDeps {
 
 /** An owner's split this close to a provider's may be the same split entered a day off. */
 const NEAR_TRADING_DAYS = 5
+/** The calendar does not reach back further than this: of an older split it says nothing, so the notice makes no claim either. */
+const CALENDAR_REACH_DAYS = 120
 
 /** The trading days after the earlier of two days up to and including the later one, counted no further than `limit + 1`. */
 function tradingDaysApart(a: ISODate, b: ISODate, limit: number): number {
@@ -83,7 +86,7 @@ export function makeSplitNotice(deps: SplitNoticeDeps): (split: NewPriceSplit, r
 
   /**
    * True when the split calendar was read within two days and has no entry of the ticker within three trading days of the split's
-   * day; false while it is stale, never read, not given or cannot be read (no claim either way). A gone or dismissed entry counts
+   * day, for a split dated not more than 120 days before today; false for an older one (the calendar does not reach it), while it is stale, never read, not given or cannot be read (no claim either way). A gone or dismissed entry counts
    * as an entry here: this departs on purpose from "a gone or dismissed entry is ignored by every rule". The line states a fact to
    * the owner, that the calendar never listed this split, and it would be false for a split the owner dismissed from the calendar
    * or one that was listed and later dropped.
@@ -92,7 +95,9 @@ export function makeSplitNotice(deps: SplitNoticeDeps): (split: NewPriceSplit, r
     const { splitCalendarRepo, settingsRepo } = repos
     if (!splitCalendarRepo || !settingsRepo) return false
     try {
-      if (calendarStale((await settingsRepo.getAll())[SPLIT_CALENDAR_READ_AT], deps.now?.() ?? new Date())) return false
+      const now = deps.now?.() ?? new Date()
+      if (split.effectiveOn < addDays(todayEt(now), -CALENDAR_REACH_DAYS)) return false
+      if (calendarStale((await settingsRepo.getAll())[SPLIT_CALENDAR_READ_AT], now)) return false
       return !(await splitCalendarRepo.listForTicker(split.ticker)).some((e) => nearDay(e.effectiveOn, split.effectiveOn))
     } catch (e) {
       console.error('split notice: the split calendar could not be read:', normTicker(split.ticker), split.effectiveOn, String(e))

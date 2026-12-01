@@ -49,6 +49,18 @@ describe('the split announcement and the split calendar', () => {
     expect(edge.sent[0]![1]).toContain(LINE)
   })
 
+  test('a split dated more than 120 days before today is not claimed to be off the calendar: the calendar does not reach it', async () => {
+    const lineFor = async (effectiveOn: string) => {
+      const { notice, sent } = setup(calendar())
+      await notice({ ...SPLIT, effectiveOn }, false)
+      return sent[0]![1].includes(LINE)
+    }
+    // today is 2026-12-08 in New York
+    expect(await lineFor('2026-08-10')).toBe(true) // 120 days before
+    expect(await lineFor('2026-08-09')).toBe(false) // 121 days before
+    expect(await lineFor('2025-06-02')).toBe(false)
+  })
+
   test('with no calendar given, or one that cannot be read, the notice is what it was and the failure is logged', async () => {
     const plain = setup()
     await plain.notice(SPLIT, false)
