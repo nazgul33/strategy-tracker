@@ -1,9 +1,9 @@
-import { and, asc, eq, inArray, max, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, getTableColumns, inArray, max, sql } from 'drizzle-orm'
 import type { BarSize, IntradayBar } from '@st/market-data/intraday'
 import * as s from './schema'
 import type { Db, DbOrTx } from './db-type'
 import { deadlockBackoffMs, isDeadlock, normTicker } from './repos-bars'
-import type { PriceBarRepo, PriceBarStatusRow } from '../domain/repo-types'
+import type { HoldEvidence, PriceBarRepo, PriceBarStatusRow } from '../domain/repo-types'
 
 // A backfill is about 12,000 rows; they are written this many to a statement.
 const BAR_CHUNK = 500
@@ -35,36 +35,44 @@ async function writeBars(q: DbOrTx, ticker: string, size: BarSize, bars: readonl
   }
 }
 
+const lockSplits = (tx: DbOrTx, ticker: string) =>
+  tx.select({ effectiveOn: s.priceSplits.effectiveOn, numerator: s.priceSplits.numerator, denominator: s.priceSplits.denominator, source: s.priceSplits.source })
+    .from(s.priceSplits).where(eq(s.priceSplits.ticker, ticker)).orderBy(asc(s.priceSplits.effectiveOn)).for('update')
+
+const NOT_HELD = { heldAt: null, heldCompared: null, heldDiffered: null, heldFactorPpm: null }
+
 export function getPriceBarRepos(
   db: Db,
   opts: { sleep?: (ms: number) => Promise<void>; random?: () => number } = {},
 ) {
   const sleep = opts.sleep ?? Bun.sleep
   const random = opts.random ?? Math.random
+  // a split being recorded and a store or restart of the same ticker can lock each other once; the one rolled back tries again
+  const retryDeadlocks = async <T>(run: () => Promise<T>): Promise<T> => {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await run()
+      } catch (e) {
+        if (!isDeadlock(e) || attempt >= 5) throw e
+        await sleep(deadlockBackoffMs(attempt, random))
+      }
+    }
+  }
   const inSize = (ticker: string, size: BarSize) => and(eq(s.priceBars.ticker, ticker), eq(s.priceBars.barSize, size))
 
   const priceBarRepo = {
     async store(ticker, size, bars, today, expectSplits) {
       const t = normTicker(ticker)
-      for (let attempt = 1; ; attempt++) {
-        try {
-          return await db.transaction(async (tx) => {
-            // The locking read of the ticker's split rows (MariaDB has no FOR SHARE) is what makes the comparison hold until the
-            // commit: a split being recorded either has committed (this read waits for it and sees it) or waits for this commit,
-            // and its adjustment then covers the rows written here. With no row, the lock is a gap lock, which still stops the insert.
-            // The guard relies on those gap locks, so on the REPEATABLE READ isolation level the app runs at (READ COMMITTED takes none).
-            const splits = await tx.select({ effectiveOn: s.priceSplits.effectiveOn, numerator: s.priceSplits.numerator, denominator: s.priceSplits.denominator, source: s.priceSplits.source })
-              .from(s.priceSplits).where(eq(s.priceSplits.ticker, t)).orderBy(asc(s.priceSplits.effectiveOn)).for('update')
-            if (splitsKey(splits) !== expectSplits) return 'splits-changed' as const
-            await writeBars(tx, t, size, bars, today)
-            return 'stored' as const
-          })
-        } catch (e) {
-          // a split being recorded and a store of the same ticker can lock each other once; the one rolled back tries again
-          if (!isDeadlock(e) || attempt >= 5) throw e
-          await sleep(deadlockBackoffMs(attempt, random))
-        }
-      }
+      return retryDeadlocks(() => db.transaction(async (tx) => {
+        // The locking read of the ticker's split rows (MariaDB has no FOR SHARE) is what makes the comparison hold until the
+        // commit: a split being recorded either has committed (this read waits for it and sees it) or waits for this commit,
+        // and its adjustment then covers the rows written here. With no row, the lock is a gap lock, which still stops the insert.
+        // The guard relies on those gap locks, so on the REPEATABLE READ isolation level the app runs at (READ COMMITTED takes none).
+        const splits = await lockSplits(tx, t)
+        if (splitsKey(splits) !== expectSplits) return 'splits-changed' as const
+        await writeBars(tx, t, size, bars, today)
+        return 'stored' as const
+      }))
     },
     async providerSplitsKey(ticker) {
       return splitsKey(await db.select().from(s.priceSplits).where(eq(s.priceSplits.ticker, normTicker(ticker))).orderBy(asc(s.priceSplits.effectiveOn)))
@@ -79,8 +87,32 @@ export function getPriceBarRepos(
       const [row] = await db.select({ newest: max(s.priceBars.startAt) }).from(s.priceBars).where(inSize(normTicker(ticker), size))
       return row?.newest ?? null
     },
+    async lastRegularCloses(ticker, days) {
+      const t = normTicker(ticker)
+      const regular30m = and(inSize(t, '30m'), eq(s.priceBars.session, 'regular'))
+      const newest = await db.select({ tradeDate: s.priceBars.tradeDate, startAt: max(s.priceBars.startAt) }).from(s.priceBars).where(regular30m)
+        .groupBy(s.priceBars.tradeDate).orderBy(desc(s.priceBars.tradeDate)).limit(days)
+      if (!newest.length) return []
+      const closes = await this.closesOn(t, '30m', newest.map((r) => r.startAt!))
+      return newest.map((r) => ({ tradeDate: r.tradeDate, close: closes.get(r.startAt!)! }))
+    },
+    async restart(ticker) {
+      const t = normTicker(ticker)
+      return retryDeadlocks(() => db.transaction(async (tx) => {
+        // the split rows first, as store reads them: a split being recorded either has committed before the deletion or waits for it
+        await lockSplits(tx, t)
+        const [row] = await tx.select({ heldAt: s.priceBarTickers.heldAt }).from(s.priceBarTickers).where(eq(s.priceBarTickers.ticker, t)).for('update')
+        if (!row) return 'not-found' as const
+        if (row.heldAt === null) return 'not-held' as const
+        await tx.delete(s.priceBars).where(eq(s.priceBars.ticker, t))
+        await tx.update(s.priceBarTickers).set({ ...NOT_HELD, backfilled30mAt: null, backfilled1hAt: null }).where(eq(s.priceBarTickers.ticker, t))
+        return 'restarted' as const
+      }))
+    },
     async status(): Promise<PriceBarStatusRow[]> {
-      const tickers = await db.select().from(s.priceBarTickers).orderBy(asc(s.priceBarTickers.ticker))
+      // the time of the hold is read as epoch milliseconds by the database, so that the connection's time zone does not matter
+      const tickers = await db.select({ ...getTableColumns(s.priceBarTickers), heldAtMs: sql<string | number | null>`unix_timestamp(${s.priceBarTickers.heldAt}) * 1000` })
+        .from(s.priceBarTickers).orderBy(asc(s.priceBarTickers.ticker))
       const is30m = sql`${s.priceBars.barSize} = '30m'`
       const counts = await db.select({
         ticker: s.priceBars.ticker,
@@ -99,6 +131,7 @@ export function getPriceBarRepos(
           count30m: num(c?.count30m) ?? 0, count1h: num(c?.count1h) ?? 0,
           oldest30m: num(c?.oldest30m), newest30m: num(c?.newest30m), newestTradeDate30m: c?.newestTradeDate30m ?? null,
           backfilled30m: t.backfilled30mAt !== null, backfilled1h: t.backfilled1hAt !== null, held: t.heldAt !== null,
+          hold: t.heldAt === null ? null : { at: Number(t.heldAtMs), compared: t.heldCompared, differed: t.heldDiffered, factorPpm: t.heldFactorPpm },
         }
       })
     },
@@ -127,13 +160,23 @@ export function getPriceBarRepos(
         const at30 = row.at30 === null ? null : Number(row.at30)
         return { backfilled30m: at30 !== null, backfilled1h: row.at1h !== null, backfilled30mAt: at30, held: row.heldAt !== null }
       },
-      async hold(ticker) {
-        // an existing row keeps the time of its first hold and its source; no row is made with the source run
-        await db.insert(s.priceBarTickers).values({ ticker: normTicker(ticker), source: 'run', heldAt: sql`now()` })
-          .onDuplicateKeyUpdate({ set: { heldAt: sql`coalesce(${s.priceBarTickers.heldAt}, now())` } })
+      async hold(ticker: string, evidence?: HoldEvidence) {
+        // an existing row keeps the time of its first hold and its source; no row is made with the source run;
+        // given evidence replaces the figures, none leaves them
+        const figures = evidence ? { heldCompared: evidence.compared, heldDiffered: evidence.differed, heldFactorPpm: evidence.factorPpm } : {}
+        await db.insert(s.priceBarTickers).values({ ticker: normTicker(ticker), source: 'run', heldAt: sql`now()`, ...figures })
+          .onDuplicateKeyUpdate({
+            set: {
+              heldAt: sql`coalesce(${s.priceBarTickers.heldAt}, now())`,
+              ...(evidence ? {
+                heldCompared: sql`values(${s.priceBarTickers.heldCompared})`, heldDiffered: sql`values(${s.priceBarTickers.heldDiffered})`,
+                heldFactorPpm: sql`values(${s.priceBarTickers.heldFactorPpm})`,
+              } : {}),
+            },
+          })
       },
       async release(ticker) {
-        await db.update(s.priceBarTickers).set({ heldAt: null }).where(eq(s.priceBarTickers.ticker, normTicker(ticker)))
+        await db.update(s.priceBarTickers).set(NOT_HELD).where(eq(s.priceBarTickers.ticker, normTicker(ticker)))
       },
     },
   } satisfies PriceBarRepo

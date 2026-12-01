@@ -155,7 +155,11 @@ export interface PriceBarStatusRow {
   backfilled1h: boolean
   /** The ticker's candles are held for terms that changed (`tickers.hold`). */
   held: boolean
+  /** `at`: when it was held, in epoch milliseconds. The figures are what the check that held it saw; null for a hold made before they were kept. */
+  hold: { at: number; compared: number | null; differed: number | null; factorPpm: number | null } | null
 }
+/** What the check that holds a ticker saw: the candles compared, how many differed, the typical new-to-stored price ratio in millionths (null for none). */
+export interface HoldEvidence { compared: number; differed: number; factorPpm: number | null }
 export interface PriceBarRepo {
   /**
    * One transaction. First the ticker's provider splits are read (and locked against a split being recorded) and compared with
@@ -169,6 +173,14 @@ export interface PriceBarRepo {
   /** The stored close of each of these starts that has a row. */
   closesOn(ticker: string, size: BarSize, startAts: readonly number[]): Promise<Map<number, bigint>>
   newestStart(ticker: string, size: BarSize): Promise<number | null>
+  /** The close of the last regular-session 30-minute candle of each of the newest `days` trade dates that have one, newest date first. */
+  lastRegularCloses(ticker: string, days: number): Promise<{ tradeDate: ISODate; close: bigint }[]>
+  /**
+   * For a held ticker, one transaction (the ticker's split rows are read with a lock first, as `store` does): every candle of the
+   * ticker, both sizes, is deleted and `held_at`, the evidence and both backfill marks are cleared. The only deleter of candles.
+   * 'not-held' (nothing changed) for a ticker that is not held, 'not-found' for one with no row.
+   */
+  restart(ticker: string): Promise<'restarted' | 'not-held' | 'not-found'>
   /** Every collected ticker, ascending, in two aggregate queries. */
   status(): Promise<PriceBarStatusRow[]>
   tickers: {
@@ -180,8 +192,11 @@ export interface PriceBarRepo {
     unmark(ticker: string, size: BarSize): Promise<void>
     /** `backfilled30mAt`: when the 30-minute backfill was last marked, in epoch milliseconds; null when it is not marked. */
     get(ticker: string): Promise<{ backfilled30m: boolean; backfilled1h: boolean; backfilled30mAt: number | null; held: boolean } | null>
-    /** Holds the ticker for changed terms: stamps `held_at` with the database's now when it is not set; a ticker with no row gets one, with the source `run`. */
-    hold(ticker: string): Promise<void>
+    /**
+     * Holds the ticker for changed terms: stamps `held_at` with the database's now when it is not set; a ticker with no row gets one,
+     * with the source `run`. Given evidence, it replaces the figures kept; with none, the figures stay as they were.
+     */
+    hold(ticker: string, evidence?: HoldEvidence): Promise<void>
     /** Ends the hold; nothing happens for a ticker that has no row. */
     release(ticker: string): Promise<void>
   }

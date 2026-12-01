@@ -1,4 +1,4 @@
-import { mysqlTable, bigint, varchar, date, timestamp, mysqlEnum, index, primaryKey } from 'drizzle-orm/mysql-core'
+import { mysqlTable, bigint, int, varchar, date, timestamp, mysqlEnum, index, primaryKey } from 'drizzle-orm/mysql-core'
 
 // Intraday candles keyed by (ticker, bar_size, start_at). Prices and volume are in the share terms of the newest provider split
 // recorded for the ticker: recording a provider's split adjusts every row dated before it. The provider keeps a 30-minute candle
@@ -28,5 +28,9 @@ export const priceBarTickers = mysqlTable('price_bar_tickers', {
   backfilled1hAt: timestamp('backfilled_1h_at', { mode: 'string' }),
   // set while the provider's prices have changed like a split that is not recorded: nothing is stored for the ticker until an answer agrees
   heldAt: timestamp('held_at', { mode: 'string' }),
+  // what the check that held it saw: candles compared, how many of them differed, and the typical ratio of the new price to the stored one in millionths
+  heldCompared: int('held_compared'),
+  heldDiffered: int('held_differed'),
+  heldFactorPpm: bigint('held_factor_ppm', { mode: 'number' }),
   createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
 })

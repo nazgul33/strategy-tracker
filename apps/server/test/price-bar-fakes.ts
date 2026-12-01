@@ -1,7 +1,7 @@
 import { roundDiv } from '@st/core/money'
 import type { BarSize, IntradayBar } from '@st/market-data/intraday'
 import { normTicker } from '../src/db/repos-bars'
-import type { PriceBarRepo, PriceBarStatusRow, PriceSplitRow } from '../src/domain/repo-types'
+import type { HoldEvidence, PriceBarRepo, PriceBarStatusRow, PriceSplitRow } from '../src/domain/repo-types'
 import { makePriceSplitFake } from './day-fakes'
 
 export interface FakeBarRow extends IntradayBar { ticker: string; barSize: BarSize }
@@ -18,7 +18,7 @@ const providerKey = (splits: readonly PriceSplitRow[], ticker: string): string =
 export function makePriceBarFake(splits: () => readonly PriceSplitRow[], now: () => number = Date.now) {
   const rows: FakeBarRow[] = []
   // the marks are the times (epoch milliseconds, by `now`) the backfills were stamped; a test may set one to age it
-  const tickerRows = new Map<string, { source: 'run' | 'owner'; backfilled30mAt: number | null; backfilled1hAt: number | null; heldAt: number | null }>()
+  const tickerRows = new Map<string, { source: 'run' | 'owner'; backfilled30mAt: number | null; backfilled1hAt: number | null; heldAt: number | null; evidence: HoldEvidence | null }>()
   const of = (ticker: string, size: BarSize) => rows.filter((r) => r.ticker === normTicker(ticker) && r.barSize === size)
 
   const priceBarRepo = {
@@ -40,6 +40,20 @@ export function makePriceBarFake(splits: () => readonly PriceSplitRow[], now: ()
       const starts = of(ticker, size).map((r) => r.startAt)
       return starts.length ? Math.max(...starts) : null
     },
+    async lastRegularCloses(ticker, days) {
+      const regular = of(ticker, '30m').filter((r) => r.session === 'regular')
+      const dates = [...new Set(regular.map((r) => r.tradeDate))].sort().reverse().slice(0, days)
+      return dates.map((tradeDate) => ({ tradeDate, close: regular.filter((r) => r.tradeDate === tradeDate).sort((a, b) => b.startAt - a.startAt)[0]!.close }))
+    },
+    async restart(ticker) {
+      const t = normTicker(ticker)
+      const had = tickerRows.get(t)
+      if (!had) return 'not-found'
+      if (had.heldAt === null) return 'not-held'
+      for (let i = rows.length - 1; i >= 0; i--) if (rows[i]!.ticker === t) rows.splice(i, 1)
+      Object.assign(had, { heldAt: null, evidence: null, backfilled30mAt: null, backfilled1hAt: null })
+      return 'restarted'
+    },
     async status(): Promise<PriceBarStatusRow[]> {
       return [...tickerRows].sort(([a], [b]) => (a < b ? -1 : 1)).map(([ticker, t]) => {
         const thirty = of(ticker, '30m')
@@ -49,6 +63,7 @@ export function makePriceBarFake(splits: () => readonly PriceSplitRow[], now: ()
           oldest30m: starts.length ? Math.min(...starts) : null, newest30m: starts.length ? Math.max(...starts) : null,
           newestTradeDate30m: thirty.length ? thirty.map((r) => r.tradeDate).sort().at(-1)! : null,
           backfilled30m: t.backfilled30mAt !== null, backfilled1h: t.backfilled1hAt !== null, held: t.heldAt !== null,
+          hold: t.heldAt === null ? null : { at: t.heldAt, compared: t.evidence?.compared ?? null, differed: t.evidence?.differed ?? null, factorPpm: t.evidence?.factorPpm ?? null },
         }
       })
     },
@@ -56,7 +71,7 @@ export function makePriceBarFake(splits: () => readonly PriceSplitRow[], now: ()
       async ensure(ticker, source) {
         const t = normTicker(ticker)
         const had = tickerRows.get(t)
-        tickerRows.set(t, { backfilled30mAt: null, backfilled1hAt: null, heldAt: null, ...had, source })
+        tickerRows.set(t, { backfilled30mAt: null, backfilled1hAt: null, heldAt: null, evidence: null, ...had, source })
       },
       async markBackfilled(ticker, size) {
         const had = tickerRows.get(normTicker(ticker))
@@ -72,15 +87,18 @@ export function makePriceBarFake(splits: () => readonly PriceSplitRow[], now: ()
         const had = tickerRows.get(normTicker(ticker))
         return had ? { backfilled30m: had.backfilled30mAt !== null, backfilled1h: had.backfilled1hAt !== null, backfilled30mAt: had.backfilled30mAt, held: had.heldAt !== null } : null
       },
-      async hold(ticker) {
+      async hold(ticker: string, evidence?: HoldEvidence) {
         const t = normTicker(ticker)
         const had = tickerRows.get(t)
-        if (!had) tickerRows.set(t, { source: 'run', backfilled30mAt: null, backfilled1hAt: null, heldAt: now() })
-        else if (had.heldAt === null) had.heldAt = now()
+        if (!had) tickerRows.set(t, { source: 'run', backfilled30mAt: null, backfilled1hAt: null, heldAt: now(), evidence: evidence ?? null })
+        else {
+          if (had.heldAt === null) had.heldAt = now()
+          if (evidence) had.evidence = evidence
+        }
       },
       async release(ticker) {
         const had = tickerRows.get(normTicker(ticker))
-        if (had) had.heldAt = null
+        if (had) { had.heldAt = null; had.evidence = null }
       },
     },
   } satisfies PriceBarRepo

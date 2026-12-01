@@ -204,6 +204,13 @@
       "when": 1796107649172,
       "tag": "0028_price_bar_holds",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "5",
+      "when": 1796120659685,
+      "tag": "0029_price_bar_hold_evidence",
+      "breakpoints": true
     }
   ]
 }
