@@ -102,8 +102,8 @@ export async function collectBars(ticker: string, size: BarSize, range: CollectR
     if (c.differed > 0) console.warn('[price-bars] revised candles, stored as they are:', termsLine(ticker, size, range, c))
 
     if (held) {
-      if (storedPast.size === 0) {
-        // nothing to compare candle by candle: the provider's daily prices decide
+      if (c.compared === 0) {
+        // nothing was compared candle by candle (no overlap, or only stored closes of 0): the provider's daily prices decide
         const verdict = await judgeByDaily({ ticker, size, today, finished, deps, daily })
         if (!verdict.agrees) return verdict.outcome
         if (verdict.recorded) key = await priceBarRepo.providerSplitsKey(ticker)

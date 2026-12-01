@@ -3,6 +3,7 @@ import type { IntradayBar } from '@st/market-data/intraday'
 import { collectBars } from '../src/market/price-bars'
 import { candle, startOf } from './price-bar-fixture'
 import { TICKER, setup } from './price-bars-collect-fixture'
+import { quietly } from './split-recorder-fixture'
 
 const WHOLE = 200_000n // a close in the terms the stored candles are in
 const HALF = 100_000n // the same close in the terms the provider changed to on 2026-12-11, with no split reported
@@ -57,7 +58,7 @@ describe('collectBars, a ticker held for terms that changed (the reviewer\'s seq
     // a new CollectDeps, as after a restart: the answer no longer overlaps and the ticker is still held
     on(t, '2026-12-23')
     t.intraday.bars = answer(['2026-12-21', '2026-12-22', '2026-12-23'], HALF)
-    expect(await collectBars(TICKER, '30m', '5d', { ...t.deps })).toBe('terms-changed')
+    expect((await quietly(() => collectBars(TICKER, '30m', '5d', { ...t.deps }))).out).toBe('terms-changed')
     expect(t.closes()).toEqual([WHOLE])
   })
 

@@ -134,13 +134,15 @@ describe('collectBars, a held ticker whose newest candle is inside the range ask
   const stored = () => [at('2026-12-14', 0, 150_000n), at('2026-12-14', 12, WHOLE)]
   const ask: [string, string, string] = [TICKER, '2026-12-14', '2026-12-16']
 
-  test('the daily answer reports the split, it is recorded, the stored closes are read again and agree: released', async () => {
+  test('the daily answer reports the split, it is recorded, the stored closes are read again and agree: released (a gap)', async () => {
     const t = setup()
     t.seed(stored())
     await t.f.priceBarRepo.tickers.hold(TICKER, EVIDENCE)
     t.daily.splits = [{ date: '2026-12-15', numerator: 2, denominator: 1 }]
-    t.daily.bars = bars(['2026-12-14'], HALF)
-    expect(await t.collect()).toBe('stored')
+    t.daily.bars = bars(['2026-12-14', '2026-12-15'], HALF)
+    // the answer has an earlier regular day that agrees with its daily close (nothing compared would keep the hold)
+    t.intraday.bars = day('2026-12-15', 2, HALF)
+    expect(await t.collect()).toBe('gap') // released; a 5-day answer that overlaps nothing stored is not appended
     expect(t.daily.calls).toEqual([ask])
     expect(t.recorder.calls).toHaveLength(1)
     expect(await isHeld(t)).toBe(false)

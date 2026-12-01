@@ -1,7 +1,7 @@
 import type { ISODate } from '@st/calendar'
 import type { SplitEvent } from '@st/market-data'
 import type { BarSize, IntradayBar } from '@st/market-data/intraday'
-import { compareTerms, differs, termsMoved } from './price-bar-terms'
+import { compareTerms, differs, termsLine, termsMoved, type TermsComparison } from './price-bar-terms'
 import type { CollectDeps } from './price-bars'
 
 /** How many stored trade dates the daily prices are compared with. */
@@ -22,12 +22,12 @@ export async function recorded(deps: Pick<CollectDeps, 'recordSplits'>, ticker: 
 export type DailyVerdict = { agrees: true; recorded: boolean } | { agrees: false; outcome: 'terms-changed' | 'split-pending' }
 
 /**
- * Judges a held ticker whose answer overlaps no stored candle by the provider's daily prices, with the same factor of 1.4 as the
+ * Judges a held ticker whose answer compared nothing with the stored candles (no overlap, or only stored closes of 0) by the provider's daily prices, with the same factor of 1.4 as the
  * candle comparison. It agrees only when (a) the closes of the last regular candle of the newest five stored dates are in the
  * terms of the daily closes of those dates (at least one date compared, and not more than half differing) and (b) the answer's
- * own candles are in them too (the last regular candle of each of its earlier days against that day's daily close; nothing to
- * compare passes) and (c) the daily closes are one series (no two consecutive ones, from the oldest compared date on, differ by
- * 1.4 or more: a step in them is a split the provider has not applied to all of them). Nothing compared, or no stored candle to
+ * own candles are in them too (the last regular candle of each of its earlier days against that day's daily close; at least
+ * one day compared) and (c) the daily closes are one series (no two consecutive ones, from the oldest of the stored dates on,
+ * differ by 1.4 or more: a step in them is a split the provider has not applied to all of them). Nothing compared, or no stored candle to
  * compare, is no evidence. Only the 30-minute size is judged this way.
  *
  * `daily` is the daily answer the call already has (guard 3's request, whose splits were handed to the recorder): there is at
@@ -44,6 +44,11 @@ export async function judgeByDaily(a: {
 }): Promise<DailyVerdict> {
   const { priceBarRepo } = a.deps.repos
   const changed = { agrees: false, outcome: 'terms-changed' } as const
+  // the check that keeps a hold is logged: a ticker can stay held for days, and the operator reads why here
+  const kept = (what: string, c?: TermsComparison): typeof changed => {
+    console.warn(`[price-bars] hold kept, ${what}:`, c ? termsLine(a.ticker, a.size, 'daily', c) : `${a.ticker} ${a.size}`)
+    return changed
+  }
   if (a.size !== '30m') return changed
   const read = () => priceBarRepo.lastRegularCloses(a.ticker, DAILY_DATES)
   let dates = await read()
@@ -64,12 +69,16 @@ export async function judgeByDaily(a: {
 
   const dailyByDate = new Map(daily.bars.map((b) => [b.date, b.close]))
   const stored = compareTerms(new Map(dates.map((d) => [d.tradeDate, d.close])), dailyByDate)
-  if (stored.compared === 0 || termsMoved(stored)) return changed
+  if (stored.compared === 0 || termsMoved(stored)) return kept('stored closes against daily closes', stored)
 
-  // (c) the daily closes are one series: no step of 1.4 or more between two consecutive ones, from the oldest compared date on
+  // (c) the daily closes are one series: no step of 1.4 or more between two consecutive ones, from the oldest of the stored dates on
   const oldest = dates[dates.length - 1]!.tradeDate
   const closes = daily.bars.filter((b) => b.date >= oldest && b.close > 0n).sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : 0))
-  if (closes.some((b, i) => i > 0 && differs(closes[i - 1]!.close, b.close))) return changed
+  const step = closes.findIndex((b, i) => i > 0 && differs(closes[i - 1]!.close, b.close))
+  if (step > 0) {
+    const [from, to] = [closes[step - 1]!, closes[step]!]
+    return kept(`daily closes step ${from.date} ${from.close} to ${to.date} ${to.close}`)
+  }
 
   // the last regular finished candle of each earlier day of the answer
   const last = new Map<string, IntradayBar>()
@@ -79,6 +88,7 @@ export async function judgeByDaily(a: {
     if (had === undefined || b.startAt > had.startAt) last.set(b.tradeDate, b)
   }
   const answer = compareTerms(dailyByDate, new Map([...last].map(([date, b]) => [date, b.close])))
-  if (termsMoved(answer)) return changed
+  // nothing compared (no regular candle of an earlier day with a daily bar) is no evidence either
+  if (answer.compared === 0 || termsMoved(answer)) return kept('answer against daily closes', answer)
   return { agrees: true, recorded: recordedAny }
 }

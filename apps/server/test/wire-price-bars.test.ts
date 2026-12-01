@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
+import { parseIntradayBars } from '@st/market-data/intraday'
 import { makePriceBarsDeps } from '../src/wire/price-bars'
 import { makePriceBarFakes } from './price-bar-fakes'
 import { candle } from './price-bar-fixture'
@@ -8,13 +9,13 @@ import { quietly } from './split-recorder-fixture'
 const fixture = (name: string) => readFileSync(new URL(`../../../packages/market-data/test/fixtures/${name}.json`, import.meta.url), 'utf8')
 
 describe('makePriceBarsDeps', () => {
-  function setup(settings: Record<string, string> = {}) {
+  function setup(settings: Record<string, string> = {}, daily: string = fixture('chart-1d-splits')) {
     const f = makePriceBarFakes()
     const urls: string[] = []
     const recorded: unknown[][] = []
     const fetchImpl = (async (url: string | URL | Request) => {
       urls.push(String(url))
-      return new Response(fixture(String(url).includes('interval=1d') ? 'chart-1d-splits' : 'intraday-30m-5d'))
+      return new Response(String(url).includes('interval=1d') ? daily : fixture('intraday-30m-5d'))
     }) as typeof fetch
     const deps = makePriceBarsDeps({
       repos: { priceBarRepo: f.priceBarRepo, settingsRepo: { getAll: async () => settings, set: async () => {} } },
@@ -65,18 +66,31 @@ describe('makePriceBarsDeps', () => {
   })
 
   test('a held ticker with nothing overlapping is judged by the bars of the same daily request: its closes by date, in myriadths', async () => {
-    const t = setup()
-    // the daily fixture's bar of 2024-06-07 closes at 120.888
-    t.f.rows.push({ ...candle('2024-06-07', 0, { close: 1_208_880n }), ticker: 'TQQQ', barSize: '30m' })
+    // a daily series in one set of terms: the old stored day, then the close of the last regular candle of each earlier day of the answer
+    const answer = parseIntradayBars(JSON.parse(fixture('intraday-30m-5d')), '30m').filter((b) => b.session === 'regular' && b.tradeDate < '2026-12-01')
+    const lastOf = new Map<string, bigint>()
+    for (const b of answer.sort((x, y) => x.startAt - y.startAt)) lastOf.set(b.tradeDate, b.close)
+    const first = [...lastOf.values()][0]!
+    const days = [['2024-06-07', first] as const, ...lastOf]
+    const body = () => JSON.stringify({
+      chart: { error: null, result: [{
+        timestamp: days.map(([d]) => Date.parse(`${d}T14:30:00Z`) / 1000),
+        indicators: { quote: [{ open: days.map(([, c]) => Number(c) / 10000), high: days.map(([, c]) => Number(c) / 10000), low: days.map(([, c]) => Number(c) / 10000), close: days.map(([, c]) => Number(c) / 10000) }] },
+      }] },
+    })
+
+    const t = setup({}, body())
+    t.f.rows.push({ ...candle('2024-06-07', 0, { close: first }), ticker: 'TQQQ', barSize: '30m' })
     await t.f.priceBarRepo.tickers.hold('TQQQ')
     expect(await t.deps.collect('TQQQ', '30m', '60d')).toBe('stored')
     expect(t.urls.map((u) => (u.includes('interval=1d') ? 'daily' : 'intraday'))).toEqual(['daily', 'intraday'])
     expect((await t.f.priceBarRepo.tickers.get('TQQQ'))?.held).toBe(false)
 
-    const other = setup()
-    other.f.rows.push({ ...candle('2024-06-07', 0, { close: 2_417_760n }), ticker: 'TQQQ', barSize: '30m' })
+    // the stored candle is at twice the daily close of its date: the bars were read by date, in myriadths
+    const other = setup({}, body())
+    other.f.rows.push({ ...candle('2024-06-07', 0, { close: first * 2n }), ticker: 'TQQQ', barSize: '30m' })
     await other.f.priceBarRepo.tickers.hold('TQQQ')
-    expect(await other.deps.collect('TQQQ', '30m', '60d')).toBe('terms-changed')
+    expect((await quietly(() => other.deps.collect('TQQQ', '30m', '60d'))).out).toBe('terms-changed')
     expect((await other.f.priceBarRepo.tickers.get('TQQQ'))?.held).toBe(true)
   })
 })
