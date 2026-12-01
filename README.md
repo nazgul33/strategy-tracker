@@ -250,7 +250,7 @@ You settle a day in one of three ways:
   take-profit order, which stands in for that order only, and changed orders are sent to you again.
   On a day whose orders were sent and whose close is not stored yet, a row still names the order it
   is for, so that a take-profit fill is booked as one. The screenshot is deleted once its last row
-  is decided.
+  is decided, unless you asked to keep it (see "Keeping an Infinite Buying screenshot for review").
 
 Typing a fill on the Fills tab also settles its day while that fill is there; the dialog warns you
 when that makes assumed fills stop counting. A take-profit fill that the app shows as "uncertain"
@@ -265,6 +265,38 @@ is still assumed waits; settling it starts the next cycle, and its orders are se
 
 After the upgrade, an existing run assumes from the next New York day on (the Pending tab names
 the day). The day of the upgrade itself is booked the old way.
+
+### Keeping an Infinite Buying screenshot for review
+
+A vision model can misread a broker screenshot, and a screenshot is deleted as soon as the last of
+its rows is decided. To check a misread afterwards, you can keep the screenshot. On a run's Pending
+tab the app asks "Keep the screenshot for review?" in two cases, when the row still has its
+screenshot:
+
+- when you **reject** a row (vision may have read a fill that is not there), and
+- when you **confirm a row you edited**, that is, changed its side, shares, price, date or fee from
+  what vision read. (A row that arrived without a date and keeps the day the app gave it is not
+  edited.)
+
+Confirming a row you did not change asks nothing. **Keep for review** carries on with the
+confirm or reject and keeps the screenshot; **Discard** carries on without keeping it; closing the
+question (the close button or Escape) cancels, and the row stays as it was. Nothing is sent while the
+question is open, and no other row action, Edit or Confirm all starts until you answer. Keeping
+changes nothing that is booked: the confirm or reject is refused or accepted, and orders are sent
+again, exactly as without it. A decision that is refused keeps nothing.
+
+**Confirm all as expected** never asks and never keeps.
+
+Every confirm or reject of a screenshot row also leaves a small record of what vision read and what
+you booked (nothing, for a reject). While the screenshot is deleted at its last decision, the records
+go with it; a kept screenshot keeps all its records, including the ones of rows decided later (also
+by Confirm all), and a kept screenshot is never deleted by a later decision or by the server's
+clean-up at start. The **Vision review** page (`#/ib/vision-review`) lists the kept screenshots,
+newest first: the picture, the run, and for each fill decided from it what vision read next to what
+was booked, with the fields you changed marked, or "rejected". **Delete** removes the entry and the
+picture for good. The page lists Infinite Buying screenshots only, and mean reversion's page lists
+only its own. A row that was already waiting before the upgrade has no read values: it never counts
+as edited, so confirming it asks nothing, and its record shows no read values.
 
 ## Screenshot upload (web)
 
@@ -335,8 +367,9 @@ The web app's addresses start with the strategy: `#/dashboard` (also the empty a
 the app opens), `#/mr`, `#/vr` and `#/ib` (each strategy's runs), then `#/settings` and `#/login`.
 Every strategy has the same four addresses below its own, `/:id` (a run's page), `/pending`,
 `/vision-review` and `/sim`. A screen a strategy does not have yet shows a "not available yet" page
-(today `#/vr/vision-review`, `#/vr/sim`, `#/ib/vision-review` and `#/ib/sim`), so none of those is
-an address that "is not a page". Mean reversion also has a
+(today `#/vr/vision-review`, `#/vr/sim` and `#/ib/sim`), so none of those is
+an address that "is not a page". Mean reversion and Infinite Buying each have a Vision review page
+(`#/mr/vision-review`, `#/ib/vision-review`). Mean reversion also has a
 simulation's page, `#/mr/sim/:id`. A query part picks a tab on a run's page:
 `#/vr/:id?tab=pending` and `#/ib/:id?tab=pending` open a VR or an IB run on its Pending tab, and `#/mr/:id?tab=notifications` (with
 `&notice=N` to point at one notice) opens a mean-reversion run on its Notifications tab.
