@@ -215,3 +215,58 @@ the repo map), `README.md` ("Price candles": the states, what to do about each, 
 file (the known limit "a hold can become permanent" is rewritten to what remains: a provider that never
 reports a split, answered by the button; the three code follow-ups this builds are removed; the non-goals
 above are added).
+
+## Amendments after the review of the whole addition (2026-12-01)
+
+The review walked the rules above through the job, run by run, and found two sequences that end with candles
+in two sets of terms and nobody told. These amendments replace the rules above where they differ.
+
+### Candles dated after the change are no evidence
+
+A change of terms moves every candle before one day. The candles from that day on come back as they were
+stored and say nothing about the ones before. Counting them let a real change pass as "revisions" (exactly
+half of a `5d` overlap), and let a held ticker be released by the candles stored since the change.
+
+- **The majority is counted up to the newest candle that differs.** Of the candles compared, only the ones
+  dated on or before the trade date of the newest differing one count. The terms have changed when more than
+  half of those differ. (One corrected candle among a day's candles is still a revision; a split is every
+  candle up to its day.) The same rule serves the comparisons with the daily closes.
+- **A hold remembers the day through which the candles differed** (`held_through`: the trade date of the
+  newest differing candle; a later hold keeps the later of the two days). Only evidence about candles dated
+  on or before that day ends the hold: an overlapping answer releases it when candles of those days are
+  compared and not more than half of them differ; the daily comparison reads the newest five stored trade
+  dates on or before that day. A hold from before this column has no such day and is judged on every candle.
+
+### A `5d` answer never ends a hold it cannot compare
+
+A held ticker whose `5d` answer compares no candle of the held days stays held (`terms-changed`), with no
+daily request: only a wider range can store beside the old candles, so the daily comparison is made by the
+`60d` call, which judges and stores in one call. (Before, the 04:33 `5d` released the hold through the daily
+prices and answered `gap`, and the `60d` hours later was stored with no comparison of its own.)
+
+### "Start again" and a split reported afterwards
+
+The candles fetched after "Start again" are in the provider's terms of that moment: the prices had changed
+already, which is why the ticker was held. When the provider reports that split later, recording it must not
+adjust them a second time. So the restart keeps its day (`restarted_on`, the New York date), and a provider's
+split dated on or before that day changes none of the ticker's candles (logged). A split dated after it
+adjusts as always. Should a skipped split have been one the refetched candles did not include, the next
+comparison holds the ticker and "Start again" is the way out again.
+
+The dialog's body gains: `If the provider reports the split later, the candles fetched from now on are left
+as they are.`
+
+### A symbol with no rows is not an unknown symbol
+
+The provider answers 404 for a symbol it does not know and 200 with a result and no rows for one it knows
+that has no candle in the range (measured: `FRCB`, `SBNY`, `GTII`). Only the first is `no-data`
+(`unknown-symbol`); the second is an answer with no candle (`stored`, nothing written; the reason reads
+"nothing new" or "no candles the app can store").
+
+### A press on a row that is no longer stopped
+
+When "Start again" answers 409 `not-held`, the dialog says `{ticker} is no longer stopped; nothing was
+deleted.` (`settings.bars.restartGone`), offers only to close, and the table is read again.
+
+Migration `0030` carries `held_through` and `restarted_on` (both nullable dates on `price_bar_tickers`);
+`0029` is not edited.
