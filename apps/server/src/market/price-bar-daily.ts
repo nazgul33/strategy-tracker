@@ -1,7 +1,7 @@
 import type { ISODate } from '@st/calendar'
 import type { SplitEvent } from '@st/market-data'
 import type { BarSize, IntradayBar } from '@st/market-data/intraday'
-import { compareTerms, termsMoved } from './price-bar-terms'
+import { compareTerms, differs, termsMoved } from './price-bar-terms'
 import type { CollectDeps } from './price-bars'
 
 /** How many stored trade dates the daily prices are compared with. */
@@ -26,7 +26,9 @@ export type DailyVerdict = { agrees: true; recorded: boolean } | { agrees: false
  * candle comparison. It agrees only when (a) the closes of the last regular candle of the newest five stored dates are in the
  * terms of the daily closes of those dates (at least one date compared, and not more than half differing) and (b) the answer's
  * own candles are in them too (the last regular candle of each of its earlier days against that day's daily close; nothing to
- * compare passes). Nothing compared, or no stored candle to compare, is no evidence. Only the 30-minute size is judged this way.
+ * compare passes) and (c) the daily closes are one series (no two consecutive ones, from the oldest compared date on, differ by
+ * 1.4 or more: a step in them is a split the provider has not applied to all of them). Nothing compared, or no stored candle to
+ * compare, is no evidence. Only the 30-minute size is judged this way.
  *
  * `daily` is the daily answer the call already has (guard 3's request, whose splits were handed to the recorder): there is at
  * most one daily request in a call. Without it the request is made here and its splits go to the recorder first; a recorded one
@@ -63,6 +65,11 @@ export async function judgeByDaily(a: {
   const dailyByDate = new Map(daily.bars.map((b) => [b.date, b.close]))
   const stored = compareTerms(new Map(dates.map((d) => [d.tradeDate, d.close])), dailyByDate)
   if (stored.compared === 0 || termsMoved(stored)) return changed
+
+  // (c) the daily closes are one series: no step of 1.4 or more between two consecutive ones, from the oldest compared date on
+  const oldest = dates[dates.length - 1]!.tradeDate
+  const closes = daily.bars.filter((b) => b.date >= oldest && b.close > 0n).sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : 0))
+  if (closes.some((b, i) => i > 0 && differs(closes[i - 1]!.close, b.close))) return changed
 
   // the last regular finished candle of each earlier day of the answer
   const last = new Map<string, IntradayBar>()

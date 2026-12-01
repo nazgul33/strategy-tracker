@@ -8,6 +8,9 @@ export interface TermsComparison {
 // the keys of one comparison are all numbers or all strings (ISO dates)
 const before = (a: number | string, b: number | string): boolean => (typeof a === 'number' && typeof b === 'number' ? a < b : String(a) < String(b))
 
+/** Two prices differ when one is 1.4 times the other or more, either way: the one definition of a change of terms. */
+export const differs = (a: bigint, b: bigint): boolean => (a < b ? b * 10n >= a * 14n : a * 10n >= b * 14n)
+
 /**
  * Counts the entries present on both sides whose values differ by a factor of 1.4 or more either way; a stored value of 0 or
  * less is not compared. `factorPpm` is the median of fetched * 1_000_000 / stored among the ones that differ (the lower middle
@@ -21,8 +24,7 @@ export function compareTerms<K extends number | string>(stored: ReadonlyMap<K, b
     const now = fetched.get(key)
     if (now === undefined || was <= 0n) continue
     compared++
-    const [min, max] = was < now ? [was, now] : [now, was]
-    if (max * 10n < min * 14n) continue
+    if (!differs(was, now)) continue
     factors.push((now * 1_000_000n) / was)
     if (first === null || before(key, first.key)) first = { key, stored: was, fetched: now }
   }
