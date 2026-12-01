@@ -1,4 +1,4 @@
-import { describe, test, expect, beforeAll } from 'bun:test'
+import { describe, test, expect, beforeAll, afterEach } from 'bun:test'
 import { getDb, applyMigrations } from '../src/db/client'
 import { getRepos } from '../src/db/repos'
 import * as s from '../src/db/schema'
@@ -15,6 +15,15 @@ describeIf('db integration: IB decisions write a record and can keep the screens
     repos = getRepos(db)
   })
 
+  // Every capture a test makes, with its image and its records, goes after the test, a failing one too: st_test is shared.
+  const made: number[] = []
+  afterEach(async () => {
+    for (const captureId of made.splice(0)) {
+      await repos.captureImageRepo.deleteFor(captureId)
+      await repos.ibVisionReviewRepo.deleteFor(captureId)
+    }
+  })
+
   let seq = 0
   const uniq = () => `${Date.now()}${seq++}`
   const newRun = () => {
@@ -28,6 +37,7 @@ describeIf('db integration: IB decisions write a record and can keep the screens
   /** A capture with its screenshot stored. */
   const newCapture = async (runId: number) => {
     const id = (await repos.captureRepo.insert({ runId, chatId: 'c', imageHash: 'h' + uniq(), status: 'parsed' })).id!
+    made.push(id)
     await repos.captureImageRepo.insertIgnore({ captureId: id, mime: 'image/png', bytes: Buffer.from('png'), byteLen: 3 })
     return id
   }

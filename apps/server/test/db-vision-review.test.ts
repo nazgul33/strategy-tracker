@@ -1,4 +1,4 @@
-import { describe, test, expect, beforeAll } from 'bun:test'
+import { describe, test, expect, beforeAll, afterEach } from 'bun:test'
 import { sql, type SQL } from 'drizzle-orm'
 import { getDb, applyMigrations } from '../src/db/client'
 import type { Db } from '../src/db/db-type'
@@ -23,10 +23,20 @@ describeIf('db integration', () => {
   }
 
   describe('vision review storage', () => {
+    // Every capture a test makes, with its image and its records, goes after the test, a failing one too: st_test is shared.
+    const made: number[] = []
+    afterEach(async () => {
+      for (const captureId of made.splice(0)) {
+        await repos.captureImageRepo.deleteFor(captureId)
+        await repos.visionReviewRepo.deleteFor(captureId)
+      }
+    })
+
     async function newCapture(): Promise<{ runId: number; captureId: number }> {
       const stamp = Date.now() + '-' + Math.random().toString(36).slice(2)
       const runId = await repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'V' + stamp.slice(-8), name: 'vision-' + stamp, poolCents: 1000, costPpm: 10 })
       const ins = await repos.captureRepo.insert({ runId, chatId: 'c', imageHash: 'h' + stamp, status: 'pending' })
+      made.push(ins.id!)
       return { runId, captureId: ins.id! }
     }
     const review = (runId: number, captureId: number, pendingFillId: number, over: Record<string, unknown> = {}) => ({

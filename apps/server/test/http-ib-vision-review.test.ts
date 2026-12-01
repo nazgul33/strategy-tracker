@@ -1,6 +1,7 @@
 import { describe, test, expect } from 'bun:test'
 import { createApp } from '../src/http/app'
 import type { IbVisionReviewRow } from '../src/domain/ib/repo-types'
+import type { VisionReviewRow } from '../src/domain/vision-review'
 import { makeFakes, makeDeps, loginAs } from './http-fakes'
 
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0xff, 0x10])
@@ -14,12 +15,12 @@ function ibReview(captureId: number, pendingFillId: number, extra: Partial<IbVis
     edited: true, feeOverridden: false, createdAt: '2026-12-03 10:00:00', ...extra,
   }
 }
-const mrReview = (captureId: number, pendingFillId: number) => ({
-  runId: 1, captureId, pendingFillId, ticker: 'AAPL', outcome: 'confirmed',
+const mrReview = (captureId: number, pendingFillId: number): VisionReviewRow => ({
+  id: pendingFillId, runId: 1, captureId, pendingFillId, ticker: 'AAPL', outcome: 'confirmed',
   detectedSide: 'buy', detectedShares: 3, detectedPrice: 100000n, detectedFilledOn: '2026-11-10', detectedFee: null,
   finalSide: 'buy', finalShares: 2, finalPrice: 100000n, finalFilledOn: '2026-11-10', finalFee: 7,
   edited: true, feeOverridden: false, createdAt: '2026-11-10 10:00:00',
-}) as any
+})
 
 async function setup() {
   const f = makeFakes()
@@ -104,7 +105,7 @@ describe('http IB vision reviews', () => {
   test('DELETE 404s for a kept capture that has no IB record (a mean reversion one), and deletes nothing', async () => {
     const { f, keep, del } = await setup()
     await keep(1, '2026-11-10 09:00:00')
-    f.visionReviews.push({ id: 1, ...mrReview(1, 10) })
+    f.visionReviews.push(mrReview(1, 10))
     const res = await del('/api/ib/vision-reviews/1')
     expect(res.status).toBe(404)
     expect(f.captureImages).toHaveLength(1)
@@ -123,7 +124,7 @@ describe('the two Vision review pages stay apart (http)', () => {
     const { f, get, keep } = await setup()
     await keep(1, '2026-11-10 09:00:00')
     await keep(2, '2026-12-03 09:00:00')
-    f.visionReviews.push({ id: 1, ...mrReview(1, 10) })
+    f.visionReviews.push(mrReview(1, 10))
     f.ib.visionReviews.push(ibReview(2, 20))
     expect((await get('/api/vision-reviews')).entries.map((e: any) => e.captureId)).toEqual([1])
     expect((await get('/api/ib/vision-reviews')).entries.map((e: any) => e.captureId)).toEqual([2])

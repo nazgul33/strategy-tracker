@@ -35,9 +35,8 @@ export function visionReviewEntries(kept: CaptureImageListing[], reviews: Frozen
   return kept
     .map((k) => {
       const fills = reviews.filter((v) => v.captureId === k.captureId).sort(byCreatedThen((a, b) => a.id - b.id))
-      // A kept image normally has a frozen row. The keep is written before the confirm or reject
-      // flips its row, so a crash before the freeze can leave one without; the boot repair
-      // (`refreezeKept`) rebuilds it, and until then there is no run or ticker to show.
+      // Both list queries leave out a kept image that has no record of the strategy, so this is only a guard:
+      // without a record there is no run or ticker to show.
       if (!fills.length) return null
       return { captureId: k.captureId, runId: fills[0]!.runId, ticker: fills[0]!.ticker, createdAt: k.createdAt, mime: k.mime, byteLen: k.byteLen, fills: fills.map(fillDto) }
     })

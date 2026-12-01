@@ -2,14 +2,13 @@ import { expect } from 'bun:test'
 import { applyBuyFill, type RunState } from '@st/core'
 import type { HttpDeps, HttpRepoSurface, createApp } from '../src/http/app'
 import type { DayRepoSurface, FillRow, LedgerRow, NewOrder, NotificationRow, OrderRecord, OrderStatus, PendingRow, RunRow, RunStatus } from '../src/domain/repo-types'
-import type { CaptureImageInsert } from '../src/db/repos-vision'
-import type { VisionReviewRow } from '../src/domain/vision-review'
 import type { PoolBucketRepo } from '../src/domain/pool-edit'
 import { fakeCorrectionRepo } from './fake-corrections'
 import { fakeSimRepo } from './fake-sim'
 import { fakeRunRow, FAKE_CREATED_AT } from './booking-fakes'
 import { makeVrFakes } from './vr-fakes'
 import { makeIbFakes } from './ib-fakes'
+import { makeVisionFakes } from './vision-fakes'
 import { makeChoiceFakes } from './capture-choice-fakes'
 import { makePriceSplitFake } from './day-fakes'
 import { normTicker } from '../src/db/repos-bars'
@@ -109,51 +108,7 @@ export function makeFakes() {
     async get(id: number) { return pending.find((x) => x.id === id) ?? null },
   } satisfies HttpRepoSurface['pendingRepo']
   const captureRepo = { async findByHash(_runId: number, _hash: string) { return null }, async setStatus(_id, _status) {}, async insert(_c) { return { inserted: true, id: 1 } } } satisfies HttpRepoSurface['captureRepo']
-  const captureImages: Array<CaptureImageInsert & { keep: boolean; createdAt?: string }> = []
-  const keptWithRecords = (records: { captureId: number }[], limit: number) => {
-    const newestFirst = (a: (typeof captureImages)[number], b: (typeof captureImages)[number]) => ((b.createdAt ?? '') < (a.createdAt ?? '') ? -1 : (b.createdAt ?? '') > (a.createdAt ?? '') ? 1 : b.captureId - a.captureId)
-    return captureImages.filter((x) => x.keep && records.some((v) => v.captureId === x.captureId)).sort(newestFirst).slice(0, limit)
-      .map((x) => ({ captureId: x.captureId, mime: x.mime, byteLen: x.byteLen, createdAt: x.createdAt ?? '' }))
-  }
-  const captureImageRepo = {
-    async insertIgnore(row) {
-      if (captureImages.some((x) => x.captureId === row.captureId)) return false
-      captureImages.push({ ...row, keep: false })
-      return true
-    },
-    async getBytes(captureId: number) {
-      const r = captureImages.find((x) => x.captureId === captureId)
-      return r ? { mime: r.mime, bytes: r.bytes } : null
-    },
-    async isKept(captureId: number) { return captureImages.some((x) => x.captureId === captureId && x.keep) },
-    async setKeep(captureId: number) { const r = captureImages.find((x) => x.captureId === captureId); if (r) r.keep = true },
-    async deleteFor(captureId: number) {
-      const i = captureImages.findIndex((x) => x.captureId === captureId)
-      if (i >= 0) captureImages.splice(i, 1)
-    },
-    async discard(captureId: number) {
-      const i = captureImages.findIndex((x) => x.captureId === captureId && x.keep)
-      if (i < 0 || !visionReviews.some((v) => v.captureId === captureId)) return false
-      captureImages.splice(i, 1)
-      for (let j = visionReviews.length - 1; j >= 0; j--) if (visionReviews[j]!.captureId === captureId) visionReviews.splice(j, 1)
-      return true
-    },
-    // The kept captures that have a record of the strategy, newest first, ties by capture id, like the real repo; the limit counts those only.
-    async listKept(limit: number) { return keptWithRecords(visionReviews, limit) },
-    async listKeptIb(limit: number) { return keptWithRecords(ibFakes.visionReviews, limit) },
-    async existingIds(captureIds: number[]) { return new Set<number>(captureImages.filter((x) => captureIds.includes(x.captureId)).map((x) => x.captureId)) },
-  } satisfies HttpRepoSurface['captureImageRepo']
-  const visionReviews: VisionReviewRow[] = []
-  const visionReviewRepo = {
-    async insertIgnore(row) {
-      if (visionReviews.some((x) => x.pendingFillId === row.pendingFillId)) return
-      visionReviews.push({ id: visionReviews.length + 1, createdAt: '', ...row })
-    },
-    async listForCaptures(captureIds: number[]) { return visionReviews.filter((x) => captureIds.includes(x.captureId)) },
-    async deleteFor(captureId: number) {
-      for (let i = visionReviews.length - 1; i >= 0; i--) if (visionReviews[i]!.captureId === captureId) visionReviews.splice(i, 1)
-    },
-  } satisfies HttpRepoSurface['visionReviewRepo']
+  const { captureImages, visionReviews, captureImageRepo, visionReviewRepo } = makeVisionFakes(() => ibFakes.visionReviews)
   const ledgerRepo = {
     async insert(l) { ledger.push({ id: ledger.length + 1, ts: FAKE_CREATED_AT, ...l }) },
     async listForRun(runId: number) { return ledger.filter((l) => l.runId === runId) },

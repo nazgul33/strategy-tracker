@@ -1,4 +1,4 @@
-import { describe, test, expect, beforeAll } from 'bun:test'
+import { describe, test, expect, beforeAll, afterEach } from 'bun:test'
 import { sql } from 'drizzle-orm'
 import { getDb, applyMigrations } from '../src/db/client'
 import type { Db } from '../src/db/db-type'
@@ -17,6 +17,16 @@ describeIf('db integration: Vision review of mean reversion and IB kept apart', 
     repos = getRepos(db)
   })
 
+  // Every capture a test makes, with its image and its records, goes after the test, a failing one too: st_test is shared.
+  const made: number[] = []
+  afterEach(async () => {
+    for (const captureId of made.splice(0)) {
+      await repos.captureImageRepo.deleteFor(captureId)
+      await repos.visionReviewRepo.deleteFor(captureId)
+      await repos.ibVisionReviewRepo.deleteFor(captureId)
+    }
+  })
+
   let seq = 0
   const uniq = () => `${Date.now()}${seq++}`
   // pending_fill_id is unique per table and has no foreign key; a random id keeps the suites that share st_test apart.
@@ -32,6 +42,7 @@ describeIf('db integration: Vision review of mean reversion and IB kept apart', 
         acceptancePpm: 300_000, firstBigPpm: 100_000, midBigPpm: 150_000, ladderCoverPpm: 300_000, ladderMaxRows: 30,
       })
     const captureId = (await repos.captureRepo.insert({ runId, chatId: 'c', imageHash: 'h' + u, status: 'parsed' })).id!
+    made.push(captureId)
     await repos.captureImageRepo.insertIgnore({ captureId, mime: 'image/png', bytes: Buffer.from('png'), byteLen: 3 })
     if (keep) await repos.captureImageRepo.setKeep(captureId)
     if (createdAt) await db.execute(sql`UPDATE capture_images SET created_at = ${createdAt} WHERE capture_id = ${captureId}`)
@@ -57,18 +68,14 @@ describeIf('db integration: Vision review of mean reversion and IB kept apart', 
     }
     const bare = await capture('mr', true, '2100-07-01 00:00:00')
     const id = (name: string) => mine[name]!.captureId
-    try {
-      expect(ids(await repos.captureImageRepo.listKept(1))).toEqual([id('mr3')])
-      expect(ids(await repos.captureImageRepo.listKept(2))).toEqual([id('mr3'), id('mr2')])
-      expect(ids(await repos.captureImageRepo.listKeptIb(1))).toEqual([id('ib3')])
-      expect(ids(await repos.captureImageRepo.listKeptIb(2))).toEqual([id('ib3'), id('ib2')])
-      expect(ids(await repos.captureImageRepo.listKept(1000)).filter((x) => x !== bare.captureId && Object.values(mine).some((m) => m.captureId === x))).toEqual([id('mr3'), id('mr2'), id('mr1')])
-      expect(ids(await repos.captureImageRepo.listKeptIb(1000)).filter((x) => Object.values(mine).some((m) => m.captureId === x))).toEqual([id('ib3'), id('ib2'), id('ib1')])
-      expect(ids(await repos.captureImageRepo.listKept(1000))).not.toContain(bare.captureId)
-      expect(ids(await repos.captureImageRepo.listKeptIb(1000))).not.toContain(bare.captureId)
-    } finally {
-      for (const c of [...Object.values(mine), bare]) await repos.captureImageRepo.deleteFor(c.captureId)
-    }
+    expect(ids(await repos.captureImageRepo.listKept(1))).toEqual([id('mr3')])
+    expect(ids(await repos.captureImageRepo.listKept(2))).toEqual([id('mr3'), id('mr2')])
+    expect(ids(await repos.captureImageRepo.listKeptIb(1))).toEqual([id('ib3')])
+    expect(ids(await repos.captureImageRepo.listKeptIb(2))).toEqual([id('ib3'), id('ib2')])
+    expect(ids(await repos.captureImageRepo.listKept(1000)).filter((x) => x !== bare.captureId && Object.values(mine).some((m) => m.captureId === x))).toEqual([id('mr3'), id('mr2'), id('mr1')])
+    expect(ids(await repos.captureImageRepo.listKeptIb(1000)).filter((x) => Object.values(mine).some((m) => m.captureId === x))).toEqual([id('ib3'), id('ib2'), id('ib1')])
+    expect(ids(await repos.captureImageRepo.listKept(1000))).not.toContain(bare.captureId)
+    expect(ids(await repos.captureImageRepo.listKeptIb(1000))).not.toContain(bare.captureId)
   })
 
   test('listKept and listKeptIb leave out an unkept capture that has records, and keep the listing shape', async () => {
@@ -76,13 +83,9 @@ describeIf('db integration: Vision review of mean reversion and IB kept apart', 
     await ibRecord(unkept)
     const kept = await capture('ib', true, '2100-08-01 00:00:00')
     await ibRecord(kept)
-    try {
-      const [entry] = await repos.captureImageRepo.listKeptIb(1)
-      expect(entry).toEqual({ captureId: kept.captureId, mime: 'image/png', byteLen: 3, createdAt: expect.any(String) })
-      expect(ids(await repos.captureImageRepo.listKeptIb(1000))).not.toContain(unkept.captureId)
-    } finally {
-      await repos.captureImageRepo.deleteFor(kept.captureId)
-    }
+    const [entry] = await repos.captureImageRepo.listKeptIb(1)
+    expect(entry).toEqual({ captureId: kept.captureId, mime: 'image/png', byteLen: 3, createdAt: expect.any(String) })
+    expect(ids(await repos.captureImageRepo.listKeptIb(1000))).not.toContain(unkept.captureId)
   })
 
   test('captureImageRepo.discard removes a kept capture\'s image and mean reversion records, and answers false for anything else', async () => {
