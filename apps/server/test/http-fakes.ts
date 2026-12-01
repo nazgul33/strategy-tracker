@@ -194,12 +194,12 @@ export function makeFakes() {
       coverage.push({ ticker, fromDate: from, toDate: to })
     },
   } satisfies HttpRepoSurface['barCoverageRepo']
-  const ibFakes = makeIbFakes({ otherRuns: () => [...runs, ...vrFakes.runs], images: captureImages })
+  const cal = makeSplitCalendarFake()
+  const ibFakes = makeIbFakes({ otherRuns: () => [...runs, ...vrFakes.runs], images: captureImages, calendar: cal })
   const vrFakes = makeVrFakes({ otherRuns: () => [...runs, ...ibFakes.runs] })
   const choiceFakes = makeChoiceFakes()
   const bars = makePriceBarFakes()
   const { priceBarRepo } = bars
-  const cal = makeSplitCalendarFake()
   const { priceSplits, priceSplitRepo } = makePriceSplitFake(priceHistory, ibFakes.refs)
   const repos = {
     ...vrFakes.repos, ...ibFakes.repos, captureChoiceRepo: choiceFakes.captureChoiceRepo, runRepo, bucketRepo, orderRepo, fillRepo, pendingRepo, correctionRepo: correctionFake.repo, captureRepo, captureImageRepo, visionReviewRepo, ledgerRepo, notificationRepo,

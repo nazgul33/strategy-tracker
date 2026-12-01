@@ -202,8 +202,10 @@ describe('makeSplitNotice', () => {
   }
 })
 
-// main() has no seam to inject a fake recorder, so the wiring is pinned on the source.
-test('main gives the split recorder the notice, with the allowed chats, the send and the bot\'s language', async () => {
+// main() has no seam to inject a fake recorder, so the wiring is pinned on the source: the notice first, then the IB orders step, in order.
+test('main gives the split recorder the notice, with the allowed chats, the send and the bot\'s language, and then the IB orders step', async () => {
   const src = await Bun.file(new URL('../src/main.ts', import.meta.url)).text()
-  expect(src).toContain('onRecorded: makeSplitNotice({ repos, allowedChatIds: tg?.allowedChatIds ?? [], send, lang: digestLang })')
+  const notice = 'makeSplitNotice({ repos, allowedChatIds: tg?.allowedChatIds ?? [], send, lang: digestLang })'
+  const after = 'makeIbAfterSplit({ repos, allowedChatIds: tg?.allowedChatIds ?? [], send, lang: digestLang, today: todayEt })'
+  expect(src).toContain(`onRecorded: inOrder('[splits] what follows a recorded split failed:', [\n      ${notice},\n      ${after},\n    ])`)
 })

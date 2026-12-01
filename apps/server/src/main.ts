@@ -19,6 +19,7 @@ import { makeCaptureHandlers, type CaptureDeps } from './wire/capture'
 import { makeCaptureRouting } from './wire/capture-route'
 import { parseEnv, resolveVisionApiKey, resolveVisionTimeoutMs, todayEt, visionSource } from './wire/deps'
 import { makeIbActions } from './wire/ib-actions'
+import { inOrder, makeIbAfterSplit } from './wire/ib-after-split'
 import { makePriceBarsDeps } from './wire/price-bars'
 import { makeSend } from './wire/send'
 import { makeSplitNotice } from './wire/split-notice'
@@ -86,7 +87,11 @@ async function main(): Promise<void> {
     fetchBars: fetchDailyBarsAndSplits,
     repos,
     today: todayEt,
-    onRecorded: makeSplitNotice({ repos, allowedChatIds: tg?.allowedChatIds ?? [], send, lang: digestLang }),
+    // The owner is told first; then a run that was skipped for a split the calendar listed gets its orders.
+    onRecorded: inOrder('[splits] what follows a recorded split failed:', [
+      makeSplitNotice({ repos, allowedChatIds: tg?.allowedChatIds ?? [], send, lang: digestLang }),
+      makeIbAfterSplit({ repos, allowedChatIds: tg?.allowedChatIds ?? [], send, lang: digestLang, today: todayEt }),
+    ]),
   })
 
   const dayDeps: DayDeps = {

@@ -6,6 +6,7 @@ import type { CaptureChoiceRepo } from './capture-choice'
 import type { CorrectionRepo } from './correction-types'
 import type { OrderRow } from './sell-match'
 import type { IbRepos } from './ib/repo-types'
+import type { SplitCalendarRepo } from './split-calendar-types'
 import type { VrRepos } from './vr/repo-types'
 import type { ReviewedPendingRow, VisionReviewInsert, VisionReviewRow } from './vision-review'
 
@@ -263,6 +264,8 @@ export interface DayRepoSurface extends RepoSurface, VrRepos, IbRepos {
     oldestDate(ticker: string): Promise<string | null>
   }
   priceSplitRepo: PriceSplitRepo
+  /** The 04:30 job reads the calendar's entries of an IB run's ticker: an entry nothing has answered blocks the run. */
+  splitCalendarRepo: Pick<SplitCalendarRepo, 'listForTicker'>
   /** Every VR run's cycle is held while a Telegram screenshot waits for its strategy. */
   captureChoiceRepo: Pick<CaptureChoiceRepo, 'countOpen'>
   bucketRepo: RepoSurface['bucketRepo'] & {

@@ -42,6 +42,7 @@ const assumedBefore = (a: IbAssumption, day: string): IbAssumption => ({
  * and compares the result with the row. The run is taken as active: whether the day was held comes from the holds, not from the status the run
  * has today. Reads only.
  * The plan of now carries the assumed days it stands on (`assumedBefore`), so that it is complete; they are not compared.
+ * It expects no split from the calendar: a logged row is read again as it was, and the calendar is not part of what a log row is checked against.
  */
 export function checkLog(row: IbDayLogRow, parts: IbParts, storedRef: IbRefPriceRow | null): IbLogCheck {
   const cycle = cycleOfLog(parts.cycles, row.tradeDate)
@@ -53,7 +54,7 @@ export function checkLog(row: IbDayLogRow, parts: IbParts, storedRef: IbRefPrice
   const waiting = morning.kind === 'cycle-ended' && endsOnAssumption(parts, cycle, morning.date)
   const now = planView({
     run: { ...parts.run, status: 'active' }, cycle, morning, storedRef: ref, waiting, assumedSplits: assumedSplitViews(parts, cycle),
-    ...assumedForPlan(assumedBefore(assumption(parts, cycle), row.tradeDate), row.tradeDate),
+    ...assumedForPlan(assumedBefore(assumption(parts, cycle), row.tradeDate), row.tradeDate), expectedSplit: null,
   })
   const nowState = planDto(now)
   const fields = FIELDS.map((field) => ({ field, logged: text(logged, field), now: text(nowState, field) })).filter((f) => f.logged !== f.now)

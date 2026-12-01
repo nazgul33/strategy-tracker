@@ -31,7 +31,7 @@ const stored = (price: bigint, source: IbRefPriceRow['source'] = 'premarket', da
 function detail(p: IbParts, now: NyNow, storedRef: IbRefPriceRow | null) {
   const latest = p.cycles.at(-1)!
   const morning = ibReplay({ ...sliceOf(p, latest), target: orderDay(now) })
-  return buildIbDetail({ parts: p, cycle: latest, morning, storedRef, now, waitingCount: 0 })
+  return buildIbDetail({ parts: p, cycle: latest, morning, storedRef, now, waitingCount: 0, expectedSplit: null })
 }
 
 describe('plan', () => {
@@ -89,8 +89,8 @@ describe('plan', () => {
     expect(planView({ ...input, waiting: false }).blocked).toBe('no-funds')
     expect(planView(input).blocked).toBe('no-funds')
     const now: NyNow = { today: '2026-12-10', time: '10:00' }
-    expect(buildIbDetail({ parts: p, cycle: latest, morning, storedRef: null, now, waiting: true, waitingCount: 0 }).plan.blocked).toBe('unsettled')
-    expect(buildIbDetail({ parts: p, cycle: latest, morning, storedRef: null, now, waitingCount: 0 }).plan.blocked).toBe('no-funds')
+    expect(buildIbDetail({ parts: p, cycle: latest, morning, storedRef: null, now, waiting: true, waitingCount: 0, expectedSplit: null }).plan.blocked).toBe('unsettled')
+    expect(buildIbDetail({ parts: p, cycle: latest, morning, storedRef: null, now, waitingCount: 0, expectedSplit: null }).plan.blocked).toBe('no-funds')
   })
   test('waiting changes nothing on a morning that is not an ended cycle, and a paused run stays paused', () => {
     const p = parts()

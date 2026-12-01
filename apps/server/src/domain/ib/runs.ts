@@ -6,6 +6,7 @@ import type { RunStatus } from '../repo-types'
 import { withRunLock } from '../run-lock'
 import { isInt32, INT32_MAX } from '../vr/runs'
 import { ensureCycle } from './cycles'
+import { expectedSplitFor } from './expected-split'
 import type { IbLoadRepos } from './load'
 import { orderDay, pauseFrom, type NyNow } from './order-day'
 import { SENT_KINDS } from './sent-orders'
@@ -82,10 +83,16 @@ export async function readLocked(run: IbRunRow, deps: IbReadDeps) {
   return { ...read, target }
 }
 
+/** `readLocked` and the split the calendar expects for the order day: what a plan is built from. Inside the run lock. */
+export async function readForPlan(run: IbRunRow, deps: IbReadDeps) {
+  const read = await readLocked(run, deps)
+  return { ...read, expectedSplit: await expectedSplitFor(read.parts, deps.repos, read.target) }
+}
+
 /** Freezes the next cycle when the last one has ended, so a read can write; it never writes a log row. */
 export function loadIbDetail(run: IbRunRow, deps: IbViewDeps): Promise<IbRunDetail> {
   return withRunLock(run.id, async () => {
-    const read = await readLocked(run, deps)
+    const read = await readForPlan(run, deps)
     const [storedRef, waitingCount] = await Promise.all([
       deps.repos.ibRefPriceRepo.get(read.parts.run.ticker, read.target), deps.repos.ibPendingRepo.countPending(run.id),
     ])

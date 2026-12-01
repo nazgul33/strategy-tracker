@@ -11,6 +11,7 @@ import {
 import type { SharedRunRow } from '../src/domain/vr/repo-types'
 import { FAKE_CREATED_AT } from './booking-fakes'
 import { makeIbPendingFake, type KeepStore } from './ib-pending-fakes'
+import { makeSplitCalendarFake } from './split-calendar-fakes'
 import type { Expect, IsNever, ArityMismatches } from './type-assert'
 
 // IB run ids start above every run id the host fakes hand out or tests pick by hand (VR starts at 100_000).
@@ -33,9 +34,13 @@ const idSource = () => {
 }
 const byDateThenId = <T extends { id: number }>(date: (r: T) => string) => (a: T, b: T) => (date(a) < date(b) ? -1 : date(a) > date(b) ? 1 : a.id - b.id)
 
-/** In-memory IB repositories. `otherRuns` is read on every call, so rows a test pushes later are found. */
-export function makeIbFakes(opts: { otherRuns?: () => SharedRunRow[]; images?: KeepStore } = {}) {
+/**
+ * In-memory IB repositories. `otherRuns` is read on every call, so rows a test pushes later are found. The repositories carry the split
+ * calendar that IB reads (`calendar`: the host's own fake, so that one table serves both; its own by default).
+ */
+export function makeIbFakes(opts: { otherRuns?: () => SharedRunRow[]; images?: KeepStore; calendar?: ReturnType<typeof makeSplitCalendarFake> } = {}) {
   const other = opts.otherRuns ?? (() => [])
+  const cal = opts.calendar ?? makeSplitCalendarFake()
   const images = opts.images ?? []
   const runs: IbRunRow[] = []
   const cycles: IbCycleRow[] = []
@@ -210,8 +215,8 @@ export function makeIbFakes(opts: { otherRuns?: () => SharedRunRow[]; images?: K
 
   const { ibPendingRepo, pending } = makeIbPendingFake(ibFillRepo, visionReviews, images) // through the object: a test that replaces ibFillRepo.insert is seen by confirm
 
-  const repos = { ibRunRepo, ibCycleRepo, ibFillRepo, ibCorrectionRepo, ibHoldRepo, ibRefPriceRepo, ibDayLogRepo, ibSettledDayRepo, ibPendingRepo, ibVisionReviewRepo }
-  return { repos, runs, cycles, fills, corrections, holds, refs, logs, settled, pending, visionReviews }
+  const repos = { ibRunRepo, ibCycleRepo, ibFillRepo, ibCorrectionRepo, ibHoldRepo, ibRefPriceRepo, ibDayLogRepo, ibSettledDayRepo, ibPendingRepo, ibVisionReviewRepo, splitCalendarRepo: cal.splitCalendarRepo }
+  return { repos, runs, cycles, fills, corrections, holds, refs, logs, settled, pending, visionReviews, cal }
 }
 
 type _ib = Expect<IsNever<ArityMismatches<ReturnType<typeof makeIbFakes>['repos'], IbRepos>>>

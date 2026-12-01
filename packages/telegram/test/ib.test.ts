@@ -231,6 +231,23 @@ describe('renderIbSkipped', () => {
       'Soxl  SOXL — 오늘(2026-12-08) 주문이 없습니다: 가격 제공처가 분할을 보고했지만 저장된 가격을 새로 받지 못했습니다. 이 날은 건너뛴 날로 처리합니다.',
     )
   })
+  test('an expected split has its own line in both languages, with the ratio as the calendar lists it', () => {
+    const expected = { effectiveOn: '2026-12-07', numerator: 3, denominator: 2, ratioText: '3 : 2' }
+    expect(renderIbSkipped({ ...v, reason: 'split-expected', expected }, 'en')).toBe(
+      'Soxl (SOXL): the split calendar lists 3-for-2 for 2026-12-07 and the price provider has not reported it. No orders were sent. They go out by themselves once the provider reports the split. Meanwhile, on the run\'s page you can enter the split, fix shares and price, or dismiss the calendar entry if it is wrong, and then send the orders again.',
+    )
+    expect(renderIbSkipped({ ...v, reason: 'split-expected', expected }, 'ko')).toBe(
+      'Soxl (SOXL): 분할 캘린더에 2026-12-07에 3대 2 분할이 올라 있지만 가격 제공처가 아직 보고하지 않았습니다. 주문을 보내지 않았습니다. 가격 제공처가 분할을 보고하면 주문이 자동으로 나갑니다. 그동안 런 페이지에서 분할 비율을 입력하거나, 수량과 가격을 수정하거나, 캘린더 항목이 잘못되었다면 항목을 무시한 뒤 주문을 다시 보낼 수 있습니다.',
+    )
+  })
+  test('an expected split whose ratio could not be read is worded with the calendar\'s own text', () => {
+    const expected = { effectiveOn: '2026-12-07', numerator: null, denominator: null, ratioText: 'two for one' }
+    expect(renderIbSkipped({ ...v, reason: 'split-expected', expected }, 'en')).toContain('lists a split ("two for one") for 2026-12-07 and')
+    expect(renderIbSkipped({ ...v, reason: 'split-expected', expected }, 'ko')).toContain('2026-12-07에 "two for one" 분할이 올라 있지만')
+  })
+  test('an expected split without the entry is a mistake of the caller', () => {
+    expect(() => renderIbSkipped({ ...v, reason: 'split-expected' }, 'en')).toThrow()
+  })
 })
 
 describe('renderIbStatus', () => {
