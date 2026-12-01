@@ -6,8 +6,11 @@ import type { CaptureChoiceRepo } from './capture-choice'
 import type { CorrectionRepo } from './correction-types'
 import type { OrderRow } from './sell-match'
 import type { IbRepos } from './ib/repo-types'
+import type { SplitCalendarRepo } from './split-calendar-types'
 import type { VrRepos } from './vr/repo-types'
 import type { ReviewedPendingRow, VisionReviewInsert, VisionReviewRow } from './vision-review'
+
+export type { SplitCalendarRow, SplitCalendarRepo } from './split-calendar-types'
 
 // How a confirm treated the fee: left it alone, cleared it (feeCents: null), or set one.
 export type FeeOverrideKind = 'none' | 'cleared' | 'set'
@@ -125,7 +128,12 @@ export interface RunRepo {
   updateOrderShaping(id: number, v: { buyGapPpm: number; sellGapPpm: number; cutLossPpm: number }): Promise<void>
 }
 
-export interface PriceSplitRow { ticker: string; effectiveOn: ISODate; numerator: number; denominator: number; source: 'provider' | 'owner'; recordedAt: string }
+export interface PriceSplitRow {
+  ticker: string; effectiveOn: ISODate; numerator: number; denominator: number; source: 'provider' | 'owner'
+  recordedAt: string
+  /** `recordedAt` as epoch milliseconds, read by the database (the string is in its time zone); absent from a row built in memory, the fakes' included. */
+  recordedAtMs?: number
+}
 export interface NewPriceSplit { ticker: string; effectiveOn: ISODate; numerator: number; denominator: number }
 export interface PriceSplitRepo {
   /** Ascending effectiveOn. */
@@ -155,8 +163,17 @@ export interface PriceBarStatusRow {
   backfilled1h: boolean
   /** The ticker's candles are held for terms that changed (`tickers.hold`). */
   held: boolean
-  /** `at`: when it was held, in epoch milliseconds. The figures are what the check that held it saw; null for a hold made before they were kept. */
-  hold: { at: number; compared: number | null; differed: number | null; factorPpm: number | null } | null
+  /**
+   * `at`: when it was held, in epoch milliseconds. The figures are what the check that held it saw; null for a hold made before they were kept.
+   * `through`: the day the hold kept (see `tickers.hold`); null for a hold made before it was kept.
+   */
+  hold: { at: number; compared: number | null; differed: number | null; factorPpm: number | null; through: ISODate | null } | null
+  /** When the owner was asked about the hold (`tickers.markAsked`), in epoch milliseconds; null for never, after a release or a restart and for a new hold. */
+  askedAt: number | null
+  /** The New York day of the last "Start again"; null for none. */
+  restartedOn: ISODate | null
+  /** When the ticker's row was made, in epoch milliseconds: the first time the app collected it. */
+  createdAt: number
 }
 /**
  * What the check that holds a ticker saw: the candles compared, how many differed, the typical new-to-stored price ratio in
@@ -177,13 +194,8 @@ export interface PriceBarRepo {
   closesOn(ticker: string, size: BarSize, startAts: readonly number[]): Promise<Map<number, bigint>>
   newestStart(ticker: string, size: BarSize): Promise<number | null>
   /**
-   * The close of the last regular-session 30-minute candle of each of the newest `days` trade dates that have one, newest date
-   * first; with `through`, of the newest `days` dates on or before it.
-   */
-  lastRegularCloses(ticker: string, days: number, through?: ISODate): Promise<{ tradeDate: ISODate; close: bigint }[]>
-  /**
    * For a held ticker, one transaction (the ticker's split rows are read with a lock first, as `store` does): every candle of the
-   * ticker, both sizes, is deleted and `held_at`, the evidence (the day it kept included) and both backfill marks are cleared,
+   * ticker, both sizes, is deleted and `held_at`, the evidence (the day it kept included), `asked_at` and both backfill marks are cleared,
    * and `today`, the New York day of the restart, is kept (nothing clears it): a provider's split dated on or before it adjusts
    * none of the ticker's candles, which were fetched in the terms of that day. The only deleter of candles.
    * 'not-held' (nothing changed) for a ticker that is not held, 'not-found' for one with no row.
@@ -199,14 +211,17 @@ export interface PriceBarRepo {
     /** Clears the size's backfill mark, the other mark and the source staying; nothing happens for a ticker that was not ensured. */
     unmark(ticker: string, size: BarSize): Promise<void>
     /** `backfilled30mAt`: when the 30-minute backfill was last marked, in epoch milliseconds; null when it is not marked. */
-    get(ticker: string): Promise<{ backfilled30m: boolean; backfilled1h: boolean; backfilled30mAt: number | null; held: boolean; heldThrough: ISODate | null } | null>
+    get(ticker: string): Promise<{ backfilled30m: boolean; backfilled1h: boolean; backfilled30mAt: number | null; held: boolean; heldThrough: ISODate | null; askedAt: number | null; restartedOn: ISODate | null } | null>
+    /** Stamps `asked_at` with the database's now; nothing happens for a ticker that has no row. */
+    markAsked(ticker: string): Promise<void>
     /**
      * Holds the ticker for changed terms: stamps `held_at` with the database's now when it is not set; a ticker with no row gets one,
      * with the source `run`. Given evidence, it replaces the three figures kept and keeps the later of the stored `through` and
-     * the evidence's (a null one leaves the stored day); with none, everything stays as it was.
+     * the evidence's (a null one leaves the stored day); with none, everything stays as it was. A hold on a ticker that is not
+     * held (a new hold) clears `asked_at`; one on a ticker that is already held leaves it.
      */
     hold(ticker: string, evidence?: HoldEvidence): Promise<void>
-    /** Ends the hold and clears what it kept, the day included; nothing happens for a ticker that has no row. */
+    /** Ends the hold and clears what it kept, the day and `asked_at` included; nothing happens for a ticker that has no row. */
     release(ticker: string): Promise<void>
   }
 }
@@ -249,6 +264,8 @@ export interface DayRepoSurface extends RepoSurface, VrRepos, IbRepos {
     oldestDate(ticker: string): Promise<string | null>
   }
   priceSplitRepo: PriceSplitRepo
+  /** The 04:30 job reads the calendar's entries of an IB run's ticker: an entry nothing has answered blocks the run. */
+  splitCalendarRepo: Pick<SplitCalendarRepo, 'listForTicker'>
   /** Every VR run's cycle is held while a Telegram screenshot waits for its strategy. */
   captureChoiceRepo: Pick<CaptureChoiceRepo, 'countOpen'>
   bucketRepo: RepoSurface['bucketRepo'] & {

@@ -3,6 +3,7 @@
 import { useState } from 'react';
 
 import { ibApi } from '../../api.ib';
+import type { IbExpectedSplitDto } from '../../api.ib.types';
 import { errorText } from '../../errortext';
 import { isoDate } from '../../format';
 import { useT } from '../../i18n';
@@ -19,11 +20,13 @@ export interface IbCorrectionsPanelProps {
   costPpm: number;
   today: string;
   onChanged: () => void;
+  /** The split the calendar lists and nothing has answered: "enter a split" opens filled in with its day and ratio. */
+  expectedSplit?: IbExpectedSplitDto | null;
 }
 
 type Open = 'cash' | 'split' | 'manual' | null;
 
-export function IbCorrectionsPanel({ runId, today, onChanged }: IbCorrectionsPanelProps) {
+export function IbCorrectionsPanel({ runId, today, onChanged, expectedSplit = null }: IbCorrectionsPanelProps) {
   const t = useT();
   const { data, error, loading, reload } = useAsync(() => ibApi.listCorrections(runId), [runId]);
   const [open, setOpen] = useState<Open>(null);
@@ -120,7 +123,14 @@ export function IbCorrectionsPanel({ runId, today, onChanged }: IbCorrectionsPan
       </div>
       {body()}
       {open === 'cash' && <IbCashDialog {...dialogProps} onSaved={done} />}
-      {open === 'split' && <IbSplitDialog {...dialogProps} hold={null} onDone={done} />}
+      {open === 'split' && (
+        <IbSplitDialog
+          {...dialogProps}
+          hold={null}
+          initial={expectedSplit === null ? undefined : { effectiveOn: expectedSplit.effectiveOn, ratioNum: expectedSplit.numerator, ratioDen: expectedSplit.denominator }}
+          onDone={done}
+        />
+      )}
       {open === 'manual' && <IbManualDialog {...dialogProps} hold={null} onDone={done} />}
       {takeBackId !== null && (
         <Modal title={t('ib.corrTakeBack')} onClose={() => askTakeBack(null)} closeOnEscape={false} dismissible={!busy}>

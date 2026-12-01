@@ -270,7 +270,7 @@ async function main(): Promise<void> {
     await checkVr(ctx, TODAY, () => runMorningPipeline(storingCloses(dayDeps, repos.priceHistoryRepo)), sent) // Value Rebalancing: closes stored as main.ts does
     await checkVrCapture(ctx, TODAY, () => runMorningPipeline(storingCloses(dayDeps, repos.priceHistoryRepo)), sent) // VR screenshots: pinned upload, confirm, the cycle hold, a shared ticker
     await checkDashboard(ctx, TODAY, dayDeps, repos.priceHistoryRepo, httpDeps) // dashboard: every row and total from the lists and the stored closes; a paused VR run's close caught up
-    await checkIbStories(ctx, dayDeps, httpDeps, sent) // Infinite Buying: the 04:30 job, orders, reverse mode, splits; assumed fills; screenshot intake
+    await checkIbStories(ctx, dayDeps, httpDeps, sent, repos) // Infinite Buying: the 04:30 job, orders, reverse mode, splits; assumed fills; screenshot intake
     await checkPriceBars(ctx, dayDeps, httpDeps, repos, db.$client) // intraday candles: the 34 runs a day, the guards, a split, the status route (own clock and fake provider)
 
     // ---- teardown + idempotency proof -----------------------------------------

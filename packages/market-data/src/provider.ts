@@ -79,9 +79,9 @@ export function parseSplits(json: any, ticker: string): SplitEvent[] {
 export const REQUEST_TIMEOUT_MS = 15_000;
 
 // Every request of the package has a time limit; a request that runs out is an 'http' error like any other failure.
-export async function request(url: string, fetchImpl: typeof fetch): Promise<Response> {
+export async function request(url: string, fetchImpl: typeof fetch, init?: Omit<RequestInit, 'signal'>): Promise<Response> {
   try {
-    return await fetchImpl(url, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+    return await fetchImpl(url, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
   } catch (cause) {
     throw new MarketDataError('http', String(cause));
   }

@@ -49,6 +49,8 @@ export interface CaptureRepos extends RepoSurface, VrRepos, IbRepos {
   /** `/status` loads an IB run's parts: the stored closes of its ticker and the recorded splits its books count. */
   priceHistoryRepo: IbLoadRepos['priceHistoryRepo'];
   priceSplitRepo: IbLoadRepos['priceSplitRepo'];
+  /** Part of what an IB run is read through (`IbLoadRepos`); `/status` only loads its parts and reads no plan. */
+  splitCalendarRepo: IbLoadRepos['splitCalendarRepo'];
 }
 
 export interface CaptureDeps extends CaptureRouteDeps {

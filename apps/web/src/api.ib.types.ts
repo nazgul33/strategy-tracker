@@ -19,7 +19,7 @@ export type IbExplainCode =
   | 'row-main' | 'row-average' | 'ladder' | 'big-number' | 'quarter' | 'take-profit' | 'reverse-sell' | 'warning'
   | 'assumed-day' | 'assumed-fill' | 'assumed-uncertain';
 export type IbLogKind = 'morning' | 'resend' | 'provisional' | 'skipped' | 'paused';
-export type IbBlocked = 'paused' | 'no-close' | 'no-funds' | 'unsettled';
+export type IbBlocked = 'paused' | 'split-expected' | 'no-close' | 'no-funds' | 'unsettled';
 export type IbSide = 'buy' | 'sell';
 
 export interface IbSettingsDto {
@@ -126,6 +126,15 @@ export interface IbAssumedSplitDto {
   avg: string | null;
 }
 
+/** The split calendar's entry that blocks the run (`blocked: 'split-expected'`): its day and ratio as the calendar lists them (null parts: the ratio could not be read). */
+export interface IbExpectedSplitDto {
+  entryId: number;
+  effectiveOn: string;
+  numerator: number | null;
+  denominator: number | null;
+  ratioText: string;
+}
+
 export interface IbPlanDto {
   date: string;
   provisional: boolean;
@@ -155,6 +164,8 @@ export interface IbPlanDto {
   assumedDays: IbAssumedDayDto[];
   /** The newest finished day whose close is not stored yet; it is not one of the days. */
   notCountedYet: string | null;
+  /** The calendar entry no answer covers yet; set while the plan is `split-expected` (and also for a paused run, which is `paused`). */
+  expectedSplit: IbExpectedSplitDto | null;
 }
 
 export interface IbSplitHoldDto {
@@ -185,13 +196,15 @@ export interface IbRunDetailDto {
 
 /**
  * The plan as it was logged: without its orders and explanation, plus the cycle it belongs to.
- * `assumedSplits` is missing in a row logged before splits were assumed, `assumedDays` and `notCountedYet` in one logged before fills were.
+ * `assumedSplits` is missing in a row logged before splits were assumed, `assumedDays` and `notCountedYet` in one logged before fills were,
+ * `expectedSplit` in one logged before the split calendar.
  */
-export type IbLogStateDto = Omit<IbPlanDto, 'orders' | 'explain' | 'assumedSplits' | 'assumedDays' | 'notCountedYet'> & {
+export type IbLogStateDto = Omit<IbPlanDto, 'orders' | 'explain' | 'assumedSplits' | 'assumedDays' | 'notCountedYet' | 'expectedSplit'> & {
   cycleSeq: number;
   assumedSplits?: IbAssumedSplitDto[];
   assumedDays?: IbAssumedDayDto[];
   notCountedYet?: string | null;
+  expectedSplit?: IbExpectedSplitDto | null;
 };
 
 export interface IbLogDto {

@@ -15,9 +15,13 @@ export interface PriceBarTickerDto {
   state: PriceBarState;
   /** why a ticker that is behind or has no candle is so; null for any other state and while no run has served the ticker */
   why: PriceBarWhy | null;
+  /** what a held ticker waits for: a split the calendar lists, or a recorded split the provider's candles have not followed; null when nothing explains the hold (or the ticker is not held) */
+  explanation: PriceBarExplanation | null;
   /** a held ticker's hold: the instant it began and what it compared (null figures for a hold made before they were kept) */
   hold: PriceBarHoldDto | null;
 }
+
+export type PriceBarExplanation = 'calendar' | 'lagging';
 
 export type PriceBarWhy = 'unknown-symbol' | 'request-failed' | 'nothing-new' | 'catching-up';
 
@@ -35,7 +39,7 @@ export interface PriceBarsStatusDto {
 
 export interface PriceBarsApi {
   status(): Promise<PriceBarsStatusDto>;
-  /** Deletes a held ticker's candles and fetches it again as a new one (POST /api/price-bars/:ticker/restart). */
+  /** Deletes a held ticker's candles and fetches it again as a new one (POST /api/price-bars/:ticker/restart); 409 `not-held` or `explained` deletes nothing. */
   restart(ticker: string): Promise<void>;
 }
 

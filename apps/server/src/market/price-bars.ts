@@ -2,20 +2,33 @@ import { addDays, isTradingDay, prevTradingDay, type ISODate } from '@st/calenda
 import { MarketDataError, type SplitEvent } from '@st/market-data'
 import { epochToEtDate, finishedBars, type BarSize, type IntradayBar } from '@st/market-data/intraday'
 import type { PriceBarRepo } from '../domain/repo-types'
-import { DAILY_DATES, judgeByDaily, recorded, type DailyAnswer } from './price-bar-daily'
-import { compareTerms, termsLine, termsMoved } from './price-bar-terms'
+import { agreement, calendarLine, calendarShown, compareTerms, termsAgree, termsLine, termsMoved, type CalendarFactor } from './price-bar-terms'
 import type { RecordSplits } from './splits'
 
 export type CollectOutcome = 'stored' | 'split-pending' | 'splits-changed' | 'terms-changed' | 'gap' | 'failed' | 'no-data'
 export type CollectRange = '5d' | '60d' | '730d'
 
+export interface DailyAnswer {
+  bars: { date: ISODate; close: bigint }[]
+  splits: SplitEvent[]
+}
+
 export interface CollectDeps {
+  /** The ticker's calendar entries the collector looks for: with a ratio whose d/n is at least 3% from 1, open, not recorded, dated from 60 trading days before today to 3 trading days after it; oldest first. */
+  calendarFactors: (ticker: string, today: ISODate) => Promise<CalendarFactor[]>
   fetchIntraday: (ticker: string, size: BarSize, range: CollectRange) => Promise<{ bars: IntradayBar[]; splits: SplitEvent[] }>
   fetchDaily: (ticker: string, from: ISODate, to: ISODate) => Promise<DailyAnswer>
   recordSplits: RecordSplits
   repos: { priceBarRepo: PriceBarRepo }
   now: () => Date
   today: () => ISODate
+}
+
+// Hands splits to the recorder (none: nothing to ask) and says whether one is still pending and whether any was recorded.
+async function recorded(deps: Pick<CollectDeps, 'recordSplits'>, ticker: string, splits: readonly SplitEvent[]): Promise<{ pending: boolean; any: boolean }> {
+  if (splits.length === 0) return { pending: false, any: false }
+  const result = await deps.recordSplits(ticker, splits)
+  return { pending: result.pending > 0, any: result.recorded > 0 }
 }
 
 /**
@@ -43,24 +56,19 @@ export async function collectBars(ticker: string, size: BarSize, range: CollectR
   try {
     const today = deps.today()
     let key = await priceBarRepo.providerSplitsKey(ticker)
-    // the hold is the ticker's, whatever the size of this answer; read first, because guard 3's daily request is also the one
-    // that judges a hold (at most one daily request in a call). `through` is the day its candles differed through, if it kept one
+    // the hold is the ticker's, whatever the size of this answer. `through` is the day its candles differed through, if it kept one
     const state = await priceBarRepo.tickers.get(ticker)
     let held = state?.held === true
     const through = state?.heldThrough ?? null
 
     // Guard 3: what the answer cannot list, a split dated between the newest stored candle and the start of its range.
     const newest = await priceBarRepo.newestStart(ticker, size)
-    let daily: DailyAnswer | null = null
     if (newest !== null) {
       const newestDay = epochToEtDate(newest)
       // a held ticker's 5-day answer is never stored and never judges the hold (it overlaps nothing when this guard fires), so it
-      // asks no daily prices: the wider range that can end the hold asks them, and its own answer lists the splits of its range
+      // asks no daily prices: the wider ranges ask them for the splits, and their own answers list the splits of their range
       if (newestDay < rangeStart(range, today) && !(held && range === '5d')) {
-        // a held ticker's request reaches back to the oldest of the dates the hold is judged by (the newest five on or before the day it kept)
-        const dates = held && size === '30m' ? await priceBarRepo.lastRegularCloses(ticker, DAILY_DATES, through ?? undefined) : []
-        const from = dates.length > 0 && dates[dates.length - 1]!.tradeDate < newestDay ? dates[dates.length - 1]!.tradeDate : newestDay
-        daily = await deps.fetchDaily(ticker, from, today)
+        const daily = await deps.fetchDaily(ticker, newestDay, today)
         if ((await recorded(deps, ticker, daily.splits)).pending) return 'split-pending'
         key = await priceBarRepo.providerSplitsKey(ticker)
       }
@@ -100,6 +108,17 @@ export async function collectBars(ticker: string, size: BarSize, range: CollectR
     const dayOf = (startAt: number): ISODate => days.get(startAt)!
     const storedPast = new Map(past.filter((b) => storedCloses.has(b.startAt)).map((b) => [b.startAt, storedCloses.get(b.startAt)!]))
     const fetchedPast = new Map(past.map((b) => [b.startAt, b.close]))
+
+    // The splits the calendar lists: a split of a factor under 1.4 moves no candle past the line below, but is just as much a change
+    // of terms. Looked for after guard 1, so that a split the answer reported (recorded, the stored candles adjusted) is not listed.
+    for (const entry of await deps.calendarFactors(ticker, today)) {
+      const shown = calendarShown(storedPast, fetchedPast, dayOf, entry)
+      if (shown.compared < 1 || shown.matched * 2 <= shown.compared) continue
+      await priceBarRepo.tickers.hold(ticker, { compared: shown.compared, differed: shown.matched, factorPpm: shown.factorPpm, through: shown.through })
+      console.warn('[price-bars] terms changed as the split calendar lists, ticker held:', calendarLine(ticker, size, range, entry, shown))
+      return 'terms-changed'
+    }
+
     const c = compareTerms(storedPast, fetchedPast, dayOf)
     if (termsMoved(c)) {
       await priceBarRepo.tickers.hold(ticker, { compared: c.compared, differed: c.differed, factorPpm: c.factorPpm, through: c.through })
@@ -109,21 +128,24 @@ export async function collectBars(ticker: string, size: BarSize, range: CollectR
     if (c.differed > 0) console.warn('[price-bars] revised candles, stored as they are:', termsLine(ticker, size, range, c))
 
     if (held) {
-      // Only candles dated on or before the day the hold kept say whether it may end: the ones after it agree whatever the terms.
+      // A hold ends only on agreement, and only candles dated on or before the day the hold kept say whether it may: the ones after
+      // it agree whatever the terms. More than half of them within 2% of the stored close, and the line of 1.4 not moved over them;
+      // nothing compared keeps it (a 5-day answer is never appended beside the old candles, and no other price decides).
       const upTo = <V>(m: ReadonlyMap<number, V>) => new Map([...m].filter(([startAt]) => through === null || dayOf(startAt) <= through))
-      const cT = compareTerms(upTo(storedPast), upTo(fetchedPast), dayOf)
-      if (cT.compared === 0) {
-        // a 5-day answer is never appended beside the old candles, so it makes no judgement: the 60-day one judges and stores in one call
-        if (range === '5d') {
-          console.warn(`[price-bars] hold kept, 5-day answer compares no candle of the held days (through ${through ?? 'any day'}):`, `${ticker} ${size}`)
-          return 'terms-changed'
-        }
-        // nothing was compared candle by candle (no overlap, or only stored closes of 0): the provider's daily prices decide
-        const verdict = await judgeByDaily({ ticker, size, today, finished, deps, daily, through })
-        if (!verdict.agrees) return verdict.outcome
-        if (verdict.recorded) key = await priceBarRepo.providerSplitsKey(ticker)
-      } else if (termsMoved(cT)) {
-        console.warn('[price-bars] hold kept, answer against stored candles:', termsLine(ticker, size, range, cT))
+      const a = agreement(upTo(storedPast), upTo(fetchedPast))
+      if (a.compared === 0) {
+        console.warn(`[price-bars] hold kept, answer compares no candle of the held days (through ${through ?? 'any day'}):`, `${ticker} ${size} ${range}`)
+        return 'terms-changed'
+      }
+      if (!termsAgree(a)) {
+        console.warn('[price-bars] hold kept, answer against stored candles:', `${ticker} ${size} ${range} compared ${a.compared} agreed ${a.agreed}`)
+        return 'terms-changed'
+      }
+      // and the held days alone must not still show a change of terms: the comparison above counts up to the newest candle that
+      // differs anywhere in the answer, so a revision dated after the day kept can outvote a block of held days that came back changed
+      const scoped = compareTerms(upTo(storedPast), upTo(fetchedPast), dayOf)
+      if (termsMoved(scoped)) {
+        console.warn('[price-bars] hold kept, answer against stored candles:', termsLine(ticker, size, range, scoped))
         return 'terms-changed'
       }
       await priceBarRepo.tickers.release(ticker)

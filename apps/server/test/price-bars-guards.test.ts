@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'bun:test'
+import { MarketDataError } from '@st/market-data'
 import type { IntradayBar } from '@st/market-data/intraday'
 import { candle, startOf } from './price-bar-fixture'
 import { SPLIT_DAY, TICKER, TODAY, TWO_FOR_ONE, setup } from './price-bars-collect-fixture'
+import { quietly } from './split-recorder-fixture'
 
 const WHOLE = 200_000n // a close in pre-split terms
 const HALF = 100_000n // the same close after a 2-for-1 split
@@ -99,6 +101,18 @@ describe('collectBars, guard 3: a ticker that comes back after months', () => {
     expect(await t.collect()).toBe('split-pending')
     expect(t.intraday.calls).toEqual([])
     expect(t.closes()).toEqual([WHOLE])
+  })
+
+  test('a daily request that throws answers failed, and a no-data answer to it is failed too: nothing is requested or stored after it', async () => {
+    for (const error of [new MarketDataError('http', 'HTTP 500'), new MarketDataError('no-data')]) {
+      const t = setup()
+      t.seed([at(OLD_DAY, 0, WHOLE)])
+      t.daily.fail = error
+      t.intraday.bars = [at(TODAY, 0, HALF)]
+      expect((await quietly(() => t.collect())).out).toBe('failed')
+      expect(t.intraday.calls).toEqual([])
+      expect(t.closes()).toEqual([WHOLE])
+    }
   })
 
   test('a daily answer with no split goes to no recorder and the run goes on', async () => {

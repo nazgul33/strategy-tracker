@@ -4,6 +4,7 @@ import { runEveningCloses } from './evening-closes'
 import { runDecemberNudge, runMorningPipeline, runReminder } from './day'
 import { runIbMorning } from './ib-day'
 import { runPriceBars } from './price-bars'
+import { runSplitCalendar } from './split-calendar'
 
 const sentLine = (what: string, failed: number) =>
   failed === 0 ? `${what} sent` : `${what} sent with ${failed} failure(s)`
@@ -61,6 +62,17 @@ export function startJobs(deps: DayDeps, log?: (msg: string) => void): Cron[] {
     }
   })
   jobs.push(priceBars('33 4 * * 1-5'), priceBars('3,33 5-19 * * 1-5'), priceBars('3,33 20 * * 1-5'), priceBars('3 21 * * 1-5'))
+
+  // every day (the list moves on weekends too), at :15 of 04:00, 12:00 and 20:00: before the 04:30 job and clear of the candle runs
+  const splitCalendar = new Cron('15 4,12,20 * * *', { timezone: 'America/New_York' }, async () => {
+    try {
+      const res = await runSplitCalendar(deps)
+      log?.(typeof res === 'string' ? `split calendar: ${res}` : `split calendar: ${res.rows} rows, ${res.announced} told`)
+    } catch (e) {
+      log?.(`split calendar error: ${String(e)}`)
+    }
+  })
+  jobs.push(splitCalendar)
 
   const nudge = new Cron('0 8 1 12 *', { timezone: 'America/New_York' }, async () => {
     try {

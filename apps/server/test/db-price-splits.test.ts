@@ -37,6 +37,8 @@ describeIf('price split repository on the real repos', () => {
     const rows = await priceSplitRepo.listForTicker(ticker)
     expect(rows).toMatchObject([{ ticker, effectiveOn: '2026-12-15', numerator: 2, denominator: 1, source: 'provider' }])
     expect(rows[0]!.recordedAt).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/)
+    // the same instant as epoch milliseconds, read by the database whatever its time zone
+    expect(Math.abs(rows[0]!.recordedAtMs! - Date.now())).toBeLessThan(60_000)
     expect(await closeOn('2026-12-14')).toBe(150_000n)
     expect(await closeOn('2026-12-15')).toBe(152_000n)
     expect(await ibRefPriceRepo.get(ticker, '2026-12-15')).toEqual({ ...ref, price: 150_000n })

@@ -3,6 +3,7 @@ import type { BarSize } from '@st/market-data/intraday'
 import type { PriceBarRepo } from '../domain/repo-types'
 import type { CollectOutcome, CollectRange } from '../market/price-bars'
 import { notifyPriceBars } from '../wire/price-bars-notice'
+import { notifySplitDecisions } from '../wire/split-decisions-notice'
 import { liveTickers, type LiveRepos } from './close-catchup'
 import type { DayDeps } from './day'
 import { nyNow } from './evening-closes'
@@ -155,7 +156,7 @@ function startOf(deps: DayDeps): number {
 /**
  * Collects the candles of every live ticker (active and paused runs of all three strategies) and of the owner's list, in that
  * order, one request at a time. No run lock, no change to any run or order; its only message is the once-a-day notice of
- * candles that fell behind or are not being stored (`notifyPriceBars`). Never throws; a ticker that
+ * candles that fell behind or are not being stored (`notifyPriceBars`) and the messages of newly opened decisions (`notifySplitDecisions`). Never throws; a ticker that
  * goes wrong is logged and counted as failed, and the others go on. One run at a time: a call while one is going answers
  * 'busy', unless that run is more than 30 minutes old: it is then taken over (one error line, a new token), and the old run, if
  * it ever resumes, stops before its next ticker and before the notice. The crons call it at 34 minutes of the trading day;
@@ -204,6 +205,7 @@ export async function runPriceBars(deps: DayDeps): Promise<PriceBarsResult> {
     if (!current()) return result
     last = { at, result }
     await notifyPriceBars(deps, result)
+    await notifySplitDecisions(deps)
     return result
   } catch (e) {
     console.error('[price-bars] run failed:', String(e))

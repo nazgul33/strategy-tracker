@@ -1,7 +1,7 @@
 import { addDays } from '@st/calendar'
 import type { ISODate } from '@st/core'
 import type { IbClose, IbCorrection, IbCycleParams, IbFill, IbHold, IbPriceSplit } from '@st/strategies/infinite-buying'
-import type { PriceSplitRepo, PriceSplitRow } from '../repo-types'
+import type { PriceSplitRepo, PriceSplitRow, SplitCalendarRepo } from '../repo-types'
 import type { IbCorrectionRow, IbCycleRow, IbFillRow, IbHoldRow, IbRepos, IbRunRow, IbSettledDayRow } from './repo-types'
 import { sentOrdersOf, type IbSentOrders } from './sent-orders'
 import { assumedCorrections, priceSplitsOf, splitStates } from './splits'
@@ -23,6 +23,8 @@ export interface IbLoadRepos
   extends Pick<IbRepos, 'ibRunRepo' | 'ibCycleRepo' | 'ibFillRepo' | 'ibCorrectionRepo' | 'ibHoldRepo' | 'ibRefPriceRepo' | 'ibDayLogRepo' | 'ibSettledDayRepo'> {
   priceHistoryRepo: { listForTicker(ticker: string, from?: string): Promise<{ tradeDate: string; close: bigint; high: bigint | null }[]> }
   priceSplitRepo: Pick<PriceSplitRepo, 'listForTicker'>
+  /** Read for the plan only (`expectedSplitFor`), never by `loadIbParts`. */
+  splitCalendarRepo: Pick<SplitCalendarRepo, 'listForTicker'>
 }
 export interface IbSlice { cycle: IbCycleParams; fills: IbFill[]; corrections: IbCorrection[]; holds: IbHold[]; closes: IbClose[]; priceSplits: IbPriceSplit[] }
 

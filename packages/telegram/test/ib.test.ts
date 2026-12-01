@@ -1,7 +1,7 @@
 import { describe, test, expect } from 'bun:test'
 import { CATALOG } from '../src/i18n'
 import {
-  renderIbOrders, renderIbOrdersBlock, renderIbSkipped, renderIbStatus, type IbOrderLine, type IbOrdersView,
+  renderIbOrders, renderIbOrdersBlock, renderIbStatus, type IbOrderLine, type IbOrdersView,
 } from '../src/ib'
 
 const order = (side: 'buy' | 'sell', type: IbOrderLine['type'], kind: string, price: bigint | null, shares: number, remarks: string[] = []): IbOrderLine =>
@@ -201,35 +201,6 @@ describe('star percent', () => {
     expect(pct(125_000)).toBe('12.5%')
     expect(pct(0)).toBe('0%')
     expect(pct(-30)).toBe('0%')
-  })
-})
-
-describe('renderIbSkipped', () => {
-  const v = { runId: 200001, name: 'Soxl', ticker: 'SOXL', date: '2026-12-08' }
-  test('says there are no orders today and why', () => {
-    const out = renderIbSkipped(v, 'en')
-    expect(out).toContain('Soxl  SOXL')
-    expect(out).toContain('No orders')
-    expect(out).toContain('2026-12-08')
-    expect(out).toContain('last close')
-    expect(renderIbSkipped({ ...v, reason: 'no-funds' }, 'en')).toContain('cash')
-    expect(renderIbSkipped(v, 'ko')).not.toBe(out)
-  })
-  test('an unsettled cycle has its own line in both languages', () => {
-    expect(renderIbSkipped({ ...v, reason: 'unsettled' }, 'en')).toBe(
-      'Soxl  SOXL — No orders today (2026-12-08): the cycle looks finished, but assumed days or an assumed split before its end are not settled yet. Settle them on the run page to start the next cycle.',
-    )
-    expect(renderIbSkipped({ ...v, reason: 'unsettled' }, 'ko')).toBe(
-      'Soxl  SOXL — 오늘(2026-12-08) 주문이 없습니다: 사이클이 끝난 것으로 보이지만 그 전에 체결 여부를 가정하고 있는 날이나 가정한 분할이 아직 확정되지 않았습니다. 런 페이지에서 확정하면 다음 사이클이 시작됩니다.',
-    )
-  })
-  test('a pending split has its own line in both languages', () => {
-    expect(renderIbSkipped({ ...v, reason: 'split-pending' }, 'en')).toBe(
-      'Soxl  SOXL — No orders today (2026-12-08): the provider reports a split, but the price history could not be refreshed. The day counts as a skipped day.',
-    )
-    expect(renderIbSkipped({ ...v, reason: 'split-pending' }, 'ko')).toBe(
-      'Soxl  SOXL — 오늘(2026-12-08) 주문이 없습니다: 가격 제공처가 분할을 보고했지만 저장된 가격을 새로 받지 못했습니다. 이 날은 건너뛴 날로 처리합니다.',
-    )
   })
 })
 

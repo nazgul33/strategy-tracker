@@ -4,7 +4,7 @@ import type { IntradayBar } from '@st/market-data/intraday'
 import { candle } from './price-bar-fixture'
 import { TICKER, setup } from './price-bars-collect-fixture'
 
-// The two reproductions of the branch review: a hold that nothing could end.
+// The two reproductions of the branch review: a revised candle never holds a ticker, and a hold that nothing overlaps is not ended by the provider's report.
 const WHOLE = 200_000n
 const HALF = 100_000n
 const REVISED = 120_000n // one corrected candle, 60% of its close
@@ -42,7 +42,7 @@ describe('collectBars, the reviewers\' reproductions', () => {
     expect(t.stored().length).toBeGreaterThan(70 * 2)
   })
 
-  test('a split reported after the stored candles left the 60-day window ends the hold; until then nothing is stored', async () => {
+  test('a split reported after the stored candles left the 60-day window is recorded and puts them into its terms, and nothing ends the hold: nothing is stored', async () => {
     const t = setup()
     const old = ['2026-09-01', '2026-09-02', '2026-09-03', '2026-09-04', '2026-09-08']
     const recent = ['2026-12-09', '2026-12-10', '2026-12-11', '2026-12-14', '2026-12-15']
@@ -50,19 +50,23 @@ describe('collectBars, the reviewers\' reproductions', () => {
     // the provider's prices came back at half, with no split reported: a 60-day answer with nothing stored in it, held for 70 trading days
     await t.f.priceBarRepo.tickers.hold(TICKER, { compared: 1, differed: 1, factorPpm: 500_000, through: null })
     t.intraday.bars = recent.flatMap((d) => [at(d, 0, HALF), at(d, 12, HALF)])
+    // the daily prices are in the provider's new terms too, but no split is reported yet and no daily price ends a hold
     t.daily.bars = [...old, ...recent].map((date) => ({ date, close: HALF }))
-    // the daily prices are in the provider's new terms too, but no split is reported yet: they do not agree with the stored candles
     for (let run = 0; run < 3; run++) {
       expect(await t.collect()).toBe('terms-changed')
       expect(await hold(t)).toBe(true)
     }
+    expect(await t.collect('30m', '60d')).toBe('terms-changed')
+    expect(await hold(t)).toBe(true)
     expect(t.stored()).toHaveLength(10)
 
-    // the provider reports the split: it is recorded, the stored candles are adjusted, and the hold ends
+    // the provider reports the split in guard 3's daily answer: it is recorded and the stored candles are adjusted once, but the
+    // 60-day answer compares none of the days that differed: the hold stays and nothing is stored
     t.daily.splits = [{ date: '2026-10-20', numerator: 2, denominator: 1 }]
-    expect(await t.collect('30m', '60d')).toBe('stored')
-    expect(await hold(t)).toBe(false)
+    expect(await t.collect('30m', '60d')).toBe('terms-changed')
+    expect(t.recorder.calls).toEqual([[{ date: '2026-10-20', numerator: 2, denominator: 1 }]])
+    expect(await hold(t)).toBe(true)
     expect(new Set(t.closes())).toEqual(new Set([HALF]))
-    expect(t.stored()).toHaveLength(10 + 10)
+    expect(t.stored()).toHaveLength(10)
   })
 })

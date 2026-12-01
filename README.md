@@ -414,59 +414,67 @@ read them. Collecting starts when you deploy this version and the server first r
   ticker: its source (*Run* for a ticker of a run, *Listed* for one from your list), the number of
   stored 30-minute and 1-hour candles, the oldest and newest stored 30-minute candle (both in New
   York time, as `YYYY-MM-DD HH:MM`) and its state. A ticker you save, or whose run you create,
-  appears in the table after the next run. The table is read when the page opens, after a save and
-  after a *Start again* is made; it does not reload by itself otherwise. The states, in the order
+  appears in the table after the next run. The table is read when the page opens, after a save,
+  after a *Start again* is made and after any decision on the split calendar (one refresh reads both
+  lists); it does not reload by itself otherwise. The states, in the order
   they are judged, and what to do:
   - *No longer collected*: the ticker is not on any active or paused run and not on your list now.
     Nothing to do; its candles are kept.
-  - *Stopped: prices changed like a split*: most of the candles the app already holds came back from
-    the provider with a close that differs by a factor of 1.4 or more either way, and no split is
-    recorded for the ticker. A change of terms moves every candle before one day and leaves the
-    candles from that day on as they were, so the app counts only the candles up to the newest one that
-    differs ("more than half of the candles up to the newest one that differs"): the later ones agree
-    whatever the terms and say nothing. Storing the new candles beside the old ones would mix two
-    share counts, so the ticker is held (kept in the database, so a restart does not forget it) and
-    nothing is stored for it. One corrected candle among a day's candles is not a stop: when only a few
-    of the candles compared differ, the app logs them, keeps the stored candles as they are and goes
-    on storing. (A corrected candle that is the only one compared does hold the ticker; the 60-day
-    fetch from 08:00 compares many and ends that stop.)
-    Under the state the table says what the app saw: "Since 2026-12-02: 118 of 120 candles came back at
-    ×4.00." (the date is the New York day the stop began; ×0.50 means half the stored price) and, when
-    the factor looks like one, "Looks like a 2-for-1 split." or "Looks like a 1-for-4 reverse split."
-    A stop made before the app kept these figures shows only "Since 2026-12-02.".
+  - *Stopped: needs your decision*, *Stopped: waiting for the provider to report a split the calendar
+    lists* and *Stopped: waiting for the provider's candles to follow a recorded split*: the ticker is
+    held, which means that nothing is stored for it (kept in the database, so a restart does not
+    forget it). A ticker is held when the candles the app already holds come back from the provider in
+    other terms, so that storing the new candles beside the old ones would mix two share counts. Two
+    things hold a ticker: more than half of the candles up to the newest one that differs came back with
+    a close that differs by a factor of 1.4 or more either way (a change of terms moves every candle
+    before one day and leaves the candles from that day on as they were, so the app counts only the
+    candles up to the newest one that differs), or more than half of the candles dated before the day of
+    a split that the split calendar lists (see "Split calendar") came back within 1% of the stored close
+    times that split's factor: this catches a split of a factor under 1.4, which the first test cannot
+    see (a 5-for-4 split makes prices 0.8 times what they were). One corrected candle among a day's
+    candles is not a stop: when only a few of the candles compared differ, the app logs them, keeps the
+    stored candles as they are and goes on storing. (A corrected candle that is the only one compared
+    does hold the ticker; the 60-day fetch from 08:00 compares many and ends that stop.) Under the state
+    the table says what the app saw: "Since 2026-12-02: 118 of 120 candles came back at ×4.00." (the
+    date is the New York day the stop began; ×0.50 means half the stored price). A stop made before the
+    app kept these figures shows only "Since 2026-12-02.". The three texts say what the stop waits for:
+    *waiting for the provider to report a split the calendar lists* is a stop whose prices show the
+    factor of a split the calendar lists for a day shortly after the days it kept, and the app waits
+    for the provider to report it (it waits through the fifth trading day after the listed day);
+    *waiting for the provider's candles to follow a recorded split* is a stop after a split the provider
+    reported and the app recorded, adjusting the stored candles, while the provider's candles are not
+    adjusted yet (it waits through the tenth trading day after the split's day). Both need nothing from
+    you, and "Start again" is refused (the server answers that the stop is explained) while they hold.
+    *Needs your decision* is a stop that nothing explains, or one whose explanation ran out: it is in
+    the list "Needs your decision" above the table, with the button that starts it again (below). The
+    row has no button of its own and no hint about what split it looks like.
     A stop remembers the day its candles differed through, and it ends by itself, whatever its age, only
-    on evidence about the days up to that day: candles stored since the change agree trivially and end
-    nothing. It ends in two ways. When an answer of the provider overlaps the stored candles of those
-    days and agrees with them (not more than half of them differ), because the provider reported the
-    split and the app adjusted the stored candles (the app records the split and, when a daily price
-    from before the split is stored, tells you; a ticker only you listed usually has none, and its
-    split is then recorded without a message), or because its prices came back. When no answer
-    overlaps those days any more (the provider serves 30-minute candles for 60 trading days only), the
-    app compares the provider's daily prices with the newest stored days up to that day and with the
-    recent days of the answer, and ends the stop when both agree and the daily prices run on without
-    a jump of 40% or more between two days; for that the provider has to have reported the split (the
-    app then records it and adjusts the stored candles) or its prices have to be back. Only a 60-day
-    answer, which the app asks for at every run from 08:00, can end a stop that way and stores its
-    candles in the same run; a 5-day answer that holds no candle of those days never ends a stop (the
-    wider fetch from 08:00 New York does the comparison with the daily prices). What remains: a
-    provider that changed its prices and never reports the split keeps the ticker stopped, and so
-    does a real move of 40% or more in one day during a stop. For those there is the **Start again**
-    button (below).
-  - **Start again**: a stopped row has this button. It asks first ("Start X again?") and says what it
-    does: it deletes every stored candle of that ticker, both sizes, and its backfill marks, and fetches
-    again as for a new ticker: when the next run is before 08:00 New York it fetches the last 5 days,
-    and from 08:00 on 60 trading days of 30-minute candles and about three years of 1-hour candles
-    (a next run after 08:00 does that at once; at most two tickers are filled in a run). What comes
-    back is only what the provider still serves, so 30-minute candles older than 60 trading days are
-    lost. Use it when the provider never reports the split. When a stop begins right after the app
-    announced a split of that ticker, wait rather than press it: the stop ends by itself once the
-    provider's candles follow the split. If the provider reports the split later, the candles fetched
-    from then on are left as they are: they were fetched in the terms the provider already had, so the
-    split is recorded as always and adjusts none of them a second time (a split dated after the day
-    you pressed the button adjusts as always). A ticker that is not stopped has no button, and if it
-    is no longer stopped when you confirm, the app says so and deletes nothing. If a run is in the
-    middle of that ticker while it is started again, it can be stopped once more with nothing stored,
-    and the next run ends that stop.
+    on agreement about the days up to that day: when an answer of the provider overlaps the stored
+    candles of those days and more than half of them are within 2% of the stored close (and the change
+    of 1.4 is not seen over those days alone). That happens when the provider reported the split and the
+    app adjusted the stored candles (the app records the split and, when a daily price from before the
+    split is stored, tells you; a ticker only you listed usually has none, and its split is then
+    recorded without a message), or when its prices came back. Nothing else ends a stop: the provider's
+    daily prices no longer judge it. A stop whose days are no longer in any answer of the provider (it
+    serves 30-minute candles for 60 trading days only) stays, even after the provider reports the split
+    and the app adjusts the stored candles; so does a provider that changed its prices and never
+    reports the split, and a real move of 40% or more in one day during a stop. For those there is
+    **Start again**.
+  - **Start again**: the button of a *prices changed* item in the list "Needs your decision". It asks
+    first ("Start X again?") and says what it does: it deletes every stored candle of that ticker, both
+    sizes, and its backfill marks, and fetches again as for a new ticker: when the next run is before
+    08:00 New York it fetches the last 5 days, and from 08:00 on 60 trading days of 30-minute candles and
+    about three years of 1-hour candles (a next run after 08:00 does that at once; at most two tickers
+    are filled in a run). What comes back is only what the provider still serves, so 30-minute candles
+    older than 60 trading days are lost. Use it when the provider never reports the split. If the
+    provider reports the split later, the candles fetched from then on are left as they are: they were
+    fetched in the terms the provider already had, so the split is recorded as always and adjusts none
+    of them a second time (a split dated after the day you pressed the button adjusts as always). If the
+    ticker is no longer stopped when you confirm, or its stop has an explanation by then, the app says so
+    and deletes nothing. If a run is in the middle of that ticker while it is started again, it can be
+    stopped once more with nothing stored, and the next run ends that stop. When the stop was explained
+    by a calendar entry whose split the provider never reported, the entry is a "not seen" item from
+    then on (see "Needs your decision").
   - *Nothing fetched: check the symbol*: the ticker has no 30-minute candle at all and a run has
     served it since the server started (until then such a ticker reads *Filling in history*). Under
     the state the table says why: "The provider does not know this symbol." (a typo, or a symbol the
@@ -490,18 +498,181 @@ read them. Collecting starts when you deploy this version and the server first r
     for its turn). Nothing to do.
   - *Up to date*: the newest candle is from the last finished trading day or later.
 - **The daily message.** Once a trading day, after the first run that finds a ticker of the run
-  *Behind*, *Stopped* or *Nothing fetched*, the app sends one message to the allowed chats and lists
-  it under System notices (a ticker that is still *Filling in history* does not count). It has a line
-  for each kind that applies, in that order: "Price candles are behind for X: nothing new was stored
-  for the last trading day. The app tries again every 30 minutes; the Settings page shows each
-  ticker's state."; "Price candles for X are not being stored: the provider's prices changed like a
-  stock split that is not recorded. Collecting goes on by itself once the provider reports the split.
-  If it never does, use "Start again" on the Settings page."; "No price candles could be fetched for
-  X. Check the symbol on the Settings page; the app tries again every 30 minutes." A ticker that is
-  *Stopped* is named every day while it lasts.
+  *Behind*, *Stopped* or *Nothing fetched*, or when a decision about a split calendar entry is open, or
+  when the split calendar could not be read for more than two days (or never), the app sends one
+  message to the allowed chats and lists it under System notices (a ticker that is still *Filling in
+  history* does not count). It has a line for each kind that applies, in this order: "Price candles are
+  behind for X: nothing new was stored for the last trading day. The app tries again every 30 minutes;
+  the Settings page shows each ticker's state."; "Price candles for X are not being stored: the
+  provider's prices changed and neither a reported split nor the split calendar explains it. Decide on
+  the Settings page ("Needs your decision")." (for a stop nothing explains); "Price candles for X wait
+  for a split to be recorded or for the provider's candles to follow it. Nothing to do." (for a stop
+  that is explained); "No price candles could be fetched for X. Check the symbol on the Settings page;
+  the app tries again every 30 minutes."; "Waiting for your decision on the Settings page ("Needs your
+  decision"): X (calendar), Y (calendar)." (the tickers of the open calendar items); "The split
+  calendar could not be read since 2026-12-02." (or "The split calendar has not been read yet.").
+  A ticker that is *Stopped* is named every day while it lasts, and so is an open decision.
 - **Time limit.** Every request to the price provider (these and the existing ones) stops after 15
   seconds and counts as failed, so a hanging request no longer stalls a job; the pre-market price of
   the 04:30 job falls back to the last close.
+
+## Split calendar
+
+The app keeps a calendar of announced stock splits, read from Nasdaq.com's stock splits list (the data
+behind nasdaq.com/market-activity/stock-splits: stocks and ETFs of every US exchange, forward and
+reverse, announced up to about two weeks ahead; its address is not an official one). It is read three
+times a day, at 04:15, 12:15 and 20:15 New York time, every day of the week (the 04:15 read is why the
+04:30 job has the day's entries); each read asks for the splits from 14 days back (180 days back the
+first time, while the table is empty) and nothing is read when the server starts, so after you deploy
+this version the first read is the next of those times, and the Settings page says "The calendar has
+not been read yet." until then. A read that cannot be understood (a page that is not the list, a list
+with no row from the asked day on) changes nothing: the entries already stored keep counting, and if the
+calendar was not read for more than two days the app says so (below). So does an answer that lacks more
+than half of ten or more upcoming entries the last reads listed: a list that drops most of its rows at
+once has failed, it has not postponed them all (the log says "read refused"; with fewer than ten
+entries the answer is read as it is).
+
+**The calendar never records a split.** Only the price provider's report of a split records it (the
+stored prices of the ticker and its stored candles are then adjusted, see "Bar-cache caveat" and "Price
+candles"), or a split you enter by hand on an Infinite Buying run. The calendar tells you ahead, makes
+the Infinite Buying orders wait, tells the candle collector which factor to look for, says what a
+stopped ticker waits for, and decides what you are asked. An entry whose row the list stops showing
+twice in a row (postponed or cancelled) is *gone*; a gone or dismissed entry is ignored.
+
+- **Entries and the advance message.** Every row of the list is stored, tracked ticker or not. For a
+  ticker you track (a ticker of an active or paused run, or on your list of extra tickers) you get one
+  message when its entry appears: "Split calendar: TQQQ 2-for-1 on 2026-12-15. Runs on this ticker:
+  #3 My run." (or "No run is on this ticker."; a ratio the app cannot read is shown as the list's own
+  text: "Split calendar: X lists a split on 2026-12-15 whose ratio could not be read ("2 : 15.5x").").
+  The ratio is new shares for old ones, as the provider writes it: `1 : 4` is "1-for-4", one new share
+  for four old ones. Percent entries are read as a stock dividend (`5%` is 21-for-20). When an entry that
+  was announced is no longer on the list, one message says so ("Split calendar: the split of X listed for
+  2026-12-15 is no longer on the list."); when an active Infinite Buying run is on the ticker the
+  message adds "If a run's orders waited for this split today, send them again from the run's page."
+  (an entry that turns gone on a morning it blocked a run unblocks the run, and nothing sends the orders by
+  themselves then). An entry that comes back on the list after it was gone is announced again, and told
+  gone again if it goes again. A split the calendar lists for a ticker that has no run and is
+  not on your list is stored and never told. Mean-reversion and Value Rebalancing books are not adjusted
+  for a split (GitHub issue #158): the message names their runs, as the split announcement does.
+- **Needs your decision.** The Settings page has a list of what only you can decide, above the table of
+  price candles (not shown while it is empty). Nothing is stored for the list itself: it is worked out
+  every time the page asks, and every item has a Telegram message that tells you to come here (the text
+  ends with: Decide on the Settings page ("Needs your decision").), sent once per item. The items:
+  - *Prices changed*: a ticker is stopped (see "Price candles") and nothing explains it, or the
+    explanation ran out. It says since when and how many candles came back at what factor, and, when
+    the stop had an explanation that ran out, which split the calendar listed or which split was
+    recorded. Button: **Start again** (what it does is under "Price candles"), or leave it as it is.
+  - *Calendar split not seen*: the calendar listed a split of a ticker the app held prices of before
+    its day, two trading days have passed since its day, no split of the ticker was recorded or entered
+    near it, the ticker is not stopped, and the provider shows neither a report nor a price change
+    (when the ticker was stopped and started again, no earlier than five trading days before the
+    entry's day, the item says that instead: the provider has not reported the split, its prices
+    changed and the ticker's candles were started again on that day).
+    Buttons: **Keep watching** (the item goes and comes back after five trading days, and is told by
+    message again when it comes back) and **Dismiss** (it did not happen, or the calendar is wrong: the
+    entry is ignored from then on).
+  - *Ratios differ*: the calendar lists a split and the provider reported one for the same day
+    (within three trading days) whose ratio differs from the calendar's by more than 2%. The provider's
+    is the one recorded. It says to check the shares of your runs on the ticker. Button: **OK**.
+  A stopped ticker whose entry is dismissed stays stopped (its candles still differ), and its stop is
+  a decision. An entry whose split the provider never reports becomes a *not seen* item as soon as the
+  stop ends (by **Start again**, or on its own): dismiss it (its text then says that the candles were
+  started again, since the price change it would show is no longer in them).
+- **Split calendar table.** Under the list, the entries of the tickers the app collects, from 30 days
+  back (and every entry that has an open item), newest day first, with their state: *Upcoming*,
+  *Waiting for the provider* (its day is today or past), *Recorded* (the provider's split is
+  recorded), *Entered by you* (you entered the split on a run, no provider's report), *Needs your
+  decision*, *Dismissed* and *Gone from the calendar*. Above it: "Last read 2026-12-02 04:15 (New York)"
+  and, when the last read is more than two days old, "The calendar could not be read for more than two
+  days; this list may be out of date.". **Dismiss** is on an entry that is upcoming or waiting, or whose state is *Needs your decision* with an open *not seen* item (you can
+  dismiss an entry at any time before the provider's split records it, not only from an item: the 07:00
+  message of an Infinite Buying run sends you here on the first morning), **Take back** on a dismissed
+  one. A correction you make on one Infinite Buying run (a split or "fix shares and price") covers that
+  run only: it does not answer the entry, so the list still asks about it two trading days after its
+  day.
+- **What it does to the candles.** The collector looks for the factor of every open entry whose ratio
+  is at least 3% from 1 (a 2% stock dividend is not looked for), dated up to three trading days ahead
+  and not yet recorded: when more than half of the stored candles dated before the entry's day come back
+  within 1% of the stored close times the split's factor, the ticker is stopped and nothing is stored,
+  also when the factor is under 1.4. Once the provider reports the split the app records it, adjusts the
+  stored candles and the stop ends by agreement (see "Price candles").
+- **The split announcement.** When the provider's split is recorded and announced, the message ends with
+  "This split is not on the split calendar." when the calendar was read within two days and lists no
+  entry of the ticker near that day (a gone or dismissed entry counts as listed, since the calendar did
+  list it). Of a split dated more than 120 days before today it says nothing: the calendar does not
+  reach back that far.
+
+### An Infinite Buying run on a split morning
+
+A run is *blocked by an expected split* while its ticker has a calendar entry that is dated today or
+earlier and on or after the day the run started, that no recorded split (the provider's or yours,
+within three trading days) answers, and that the run has no correction of its own to cover (a split or
+a "fix shares and price" correction dated on or after the entry's day). An entry whose ratio cannot be
+read blocks too, and there is no time limit. While a run is blocked nothing sends orders for it: not the
+04:30 job, not "Resend" (it answers that there is nothing to send), not the orders that go out after
+"Filled as assumed", "Edit and book" or a typed fill. At 04:30, 05:00 and 06:00 the job asks the
+provider again, which records a split the provider reports, and retries. At 07:00 the run gets a skipped
+day (one log row, no hold) and one message: "X (TICKER): the split calendar lists 2-for-1 for 2026-12-15
+and the price provider has not reported it. No orders were sent. They go out by themselves once the
+provider reports the split. Meanwhile, on the run's page you can enter the split, fix shares and price,
+or dismiss the calendar entry if it is wrong, and then send the orders again." The same happens every
+later morning while the run is blocked. The day's pre-market price is stored as the day's reference price
+when one is available, so that the orders that follow are final.
+
+The run's page shows a banner with the same text and three ways out: **Enter the split** (the dialog
+opens with the calendar's day and ratio filled in), **Fix shares and price**, and **The calendar is
+wrong: dismiss**. After any of them the page shows the day's orders as not sent and **Resend** sends
+them. When the provider reports the split before the close of that day, the split is recorded and
+announced, and then the orders go out by themselves, once, to every allowed chat, with the split shown
+as assumed as on any morning after a recorded split (a run that has been sent since is left alone, so a
+second record sends nothing). When the split is recorded after the close, or recorded with no stored
+daily price before it (then it is not announced), nothing goes out by itself: the next morning's 04:30
+job plans the run. If no pre-market price was stored that morning and a web answer unblocks the run, the
+orders are provisional and stand on the last close, which after "fix shares and price" is on the old
+basis for that day (GitHub issue #141): the run page marks them provisional.
+
+### What the Telegram messages say
+
+Every message that asks for a decision says where to make it: the Settings page, "Needs your
+decision" (or the run's page, for an Infinite Buying run); the app has no link to itself. In English
+(the Korean texts are in `packages/telegram/src/i18n-split-calendar.ts` and `i18n-price-bars.ts`):
+
+- A split appears on the calendar for a ticker you track: "Split calendar: X 5-for-4 on 2026-12-15.
+  Runs on this ticker: #3 My run." Once per entry; again as "Split calendar: the split of X listed for
+  2026-12-15 is no longer on the list." if it is gone (with the sentence about sending a run's orders
+  again when an active Infinite Buying run is on the ticker).
+- A stop that nothing explains: "Price candles for X are not being stored: the provider's prices changed
+  and neither a reported split nor the split calendar explains it. Decide on the Settings page ("Needs
+  your decision")." Once per stop; the daily message repeats it every day while it lasts.
+- A calendar split not seen: "The split calendar listed X 5-for-4 for 2026-12-15; the price provider
+  shows neither a report nor a price change. Decide on the Settings page ("Needs your decision")." Once
+  per item, and again when "Keep watching" brings it back. For a ticker that was started again around
+  the entry's day or after it (no earlier than five trading days before it): "The split calendar listed X 5-for-4 for 2026-12-15; the price provider has not
+  reported it, and this ticker's candles were started again on 2026-12-10 after its prices changed.
+  Decide on the Settings page ("Needs your decision")."
+- Ratios that differ: "X: the split calendar lists 5-for-4 for 2026-12-15; the price provider reported
+  2-for-1, which is what is recorded. Decide on the Settings page ("Needs your decision")."
+- A stop that is explained is told in the daily message only: "Price candles for X wait for a split to be
+  recorded or for the provider's candles to follow it. Nothing to do." When its explanation runs out it
+  becomes the decision above and is told once.
+- The Infinite Buying split morning (07:00): the message above, naming the run's page.
+
+### What the calendar cannot do
+
+- Nasdaq.com's list is not an exchange notice and its address is unofficial. When it cannot be read the
+  stored entries keep counting and the app tells you after two days.
+- A forward ETF split may not be on the list ahead of its day (not confirmed either way). The provider's
+  report still records it; the advance message, the wait of the 04:30 job and the factor to look for
+  depend on the list.
+- The list reaches back about six months, and a symbol it spells differently from the provider (a class
+  suffix) is never matched. It lists no Korean split yet (GitHub issue #182).
+- A split you enter by hand a day off from the provider's later report counts twice in that run's books
+  (the split announcement names such a pair).
+- A stop with no explanation whose days leave the provider's 60 trading days ends only by **Start
+  again**. When the provider adjusts a ticker's prices on the evening before a split under 1.4 and the
+  calendar lists the split only the next morning, the evening's candles are stored in the new terms and
+  adjusted once more when the split is recorded. The calendar's own limits and what is left open are in
+  `docs/superpowers/followups/2026-12-01-split-calendar-followups.md`.
 
 ## Web app addresses
 
@@ -525,14 +696,15 @@ the Dashboard.
 ## Schedules
 
 All jobs run on croner with timezone `America/New_York` (`apps/server/src/pipeline/wire.ts`), Mon–Fri
-only — nothing on weekends:
+only — nothing on weekends, except the split calendar read:
 
 | When (ET) | Job |
 | --- | --- |
 | 07:30 Mon–Fri | Morning pipeline: digest with buy/sell LOCs, forced sells, notices. On an NYSE holiday it sends a "market closed" note instead of a digest. |
 | 16:05 Mon–Fri | Fill-capture reminder (skipped on market holidays). |
 | 17:00, 18:00, 19:00 Mon–Fri | Evening close job: stores the day's closing price for every active or paused run's ticker (skipped on market holidays; no message, except the notice for a stock split recorded with it — see the bar-cache caveat below). |
-| 04:33, 05:03, 05:33 … 20:33 and 21:03 Mon–Fri | Price candle collection: 34 runs a trading day (skipped on market holidays; no message, except the once-a-day notice described under "Price candles"). |
+| 04:33, 05:03, 05:33 … 20:33 and 21:03 Mon–Fri | Price candle collection: 34 runs a trading day (skipped on market holidays; no message, except the once-a-day notice described under "Price candles" and the messages of new decisions described under "Split calendar"). |
+| 04:15, 12:15, 20:15 every day, weekends too | Split calendar read: Nasdaq.com's list of announced splits (see "Split calendar"). The advance message and the decision messages are the only messages. |
 | Dec 1, 08:00 | Calendar-maintenance nudge (see caveat below). |
 
 The digest carries one "⚠️ Unconfirmed orders from <date>: N" line per trade date, oldest first, naming every order left unresolved that no recorded digest has named yet, each exactly once; if a morning's digest could not be recorded, or the orders could not be marked afterwards, they are named again the next morning.
@@ -575,7 +747,7 @@ Rebalancing books are not adjusted. If the refresh fails, the split is not recor
 counts as missing and the next price request tries again.
 
 A split you enter by hand on an Infinite Buying run (one the provider does not report) is recorded
-as yours and changes no stored price; the run reads the earlier closes through it.
+as yours and changes no stored price; the run reads the earlier closes through it. The split calendar records nothing: only the provider's report does (see "Split calendar").
 
 What is left to you is a restatement Yahoo does not report as a split event: a sim spanning it
 would mix cached bars on the old scale with fresh ones on the new, silently. Clear the ticker's

@@ -162,7 +162,7 @@ describe('the price candle notice, once a day', () => {
     t.script.answers.set('AAA', 'terms-changed')
     await t.run()
     expect(t.sent).toEqual([
-      'Price candles for AAA are not being stored: the provider\'s prices changed like a stock split that is not recorded. Collecting goes on by itself once the provider reports the split. If it never does, use "Start again" on the Settings page.',
+      'Price candles for AAA are not being stored: the provider\'s prices changed and neither a reported split nor the split calendar explains it. Decide on the Settings page ("Needs your decision").',
     ])
   })
 

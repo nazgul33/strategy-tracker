@@ -8,6 +8,7 @@ import {
 import type { RunStatus } from '../repo-types'
 import { assumption, type IbAssumption } from './assumed'
 import { assumedExplain, assumedForPlan, warnDays, type IbAssumedDayView } from './assumed-views'
+import type { IbExpectedSplit } from './expected-split'
 import { paramsOf, type IbParts } from './load'
 import type { IbCycleRow, IbRefPriceRow, IbRunRow } from './repo-types'
 import { fillDay, orderDay, type NyNow } from './order-day'
@@ -22,7 +23,7 @@ export interface IbRunView {
   assumeFrom: ISODate | null
 }
 export interface IbPlanView {
-  date: ISODate; provisional: boolean; blocked: 'paused' | 'no-close' | 'no-funds' | 'unsettled' | null
+  date: ISODate; provisional: boolean; blocked: 'paused' | 'split-expected' | 'no-close' | 'no-funds' | 'unsettled' | null
   kind: IbDayKind; mode: IbMode; reverseDay: number; reverseEnteredOn: ISODate | null; reverseReason: 't' | 'cash' | null; returned: boolean
   t: string; shares: number; avg: bigint | null; cashCents: number
   unitCents: number; buyAmountCents: number; starPrice: bigint | null; starPpm: number | null
@@ -34,6 +35,8 @@ export interface IbPlanView {
   assumedDays: IbAssumedDayView[]
   /** The newest finished day while its orders wait for its close: nothing of it is counted yet. */
   notCountedYet: ISODate | null
+  /** The calendar entry no answer covers yet: the plan is `split-expected` while it is set (and the run is not paused). */
+  expectedSplit: IbExpectedSplit | null
 }
 export interface IbLaterSplit { effectiveOn: ISODate; ratioNum: number; ratioDen: number }
 export interface IbCycleView {
@@ -92,10 +95,12 @@ const shapingOf = (r: IbRunRow): IbShaping => ({
  * `assumedSplits` is `assumedSplitViews`' and is kept on a blocked plan too.
  * `assumedDays` and `notCountedYet` are `assumedForPlan`'s: they are kept on a blocked plan too, and the steps that explain the days come
  * before the plan's own, which a blocked plan does not have. All three are required: a caller that has none passes none, on purpose.
+ * `expectedSplit` is `expectedSplitFor`'s, required for the same reason: a plan read back as it was logged passes none. With one, a plan
+ * that is not `paused` is `split-expected` and has no orders, whatever the closes and the cycle say.
  */
 export function planView(i: {
   run: IbRunRow; cycle: IbCycleRow; morning: IbMorning; storedRef: IbRefPriceRow | null; date?: ISODate; waiting?: boolean
-  assumedSplits: IbAssumedSplitView[]; assumedDays: IbAssumedDayView[]; notCountedYet: ISODate | null
+  assumedSplits: IbAssumedSplitView[]; assumedDays: IbAssumedDayView[]; notCountedYet: ISODate | null; expectedSplit: IbExpectedSplit | null
 }): IbPlanView {
   const { run, cycle, morning: m, storedRef } = i
   const lastClose = m.lastClose
@@ -106,9 +111,10 @@ export function planView(i: {
     reverseReason: m.reverseReason, returned: m.returned, t: formatT(m.t), shares: m.books.shares, avg: m.books.shares > 0 ? m.books.avg : null,
     cashCents: m.books.cashCents, unitCents: Number(roundDiv(BigInt(cycle.poolCents), BigInt(cycle.splits))), buyAmountCents: 0, starPrice: null,
     starPpm: null, ref: null, lastClose, prevCloses: m.prevCloses, orders: [], warnings: m.warnings, explain: assumedSteps,
-    assumedSplits: i.assumedSplits, assumedDays, notCountedYet: i.notCountedYet,
+    assumedSplits: i.assumedSplits, assumedDays, notCountedYet: i.notCountedYet, expectedSplit: i.expectedSplit,
   }
   if (run.status !== 'active' || m.kind === 'held') return { ...base, blocked: 'paused' }
+  if (i.expectedSplit !== null) return { ...base, blocked: 'split-expected' }
   if (m.kind === 'cycle-ended') return { ...base, blocked: i.waiting ? 'unsettled' : 'no-funds' }
   if (lastClose === null) return { ...base, blocked: 'no-close' }
   const ref: IbRef = storedRef ? { price: storedRef.price, source: storedRef.source } : { price: lastClose, source: 'provisional-close' }
@@ -191,6 +197,7 @@ export function sentAgainst(parts: IbParts, plan: Pick<IbPlanView, 'date' | 'ord
 
 export function buildIbDetail(i: {
   parts: IbParts; cycle: IbCycleRow; morning: IbMorning; storedRef: IbRefPriceRow | null; now: NyNow; waiting?: boolean; waitingCount: number
+  expectedSplit: IbExpectedSplit | null
 }): IbRunDetail {
   const { parts, cycle } = i
   const last = newestClose(parts)
@@ -198,7 +205,7 @@ export function buildIbDetail(i: {
   const a = assumption(parts, cycle)
   const plan = planView({
     run: parts.run, cycle, morning: i.morning, storedRef: i.storedRef, date: target, waiting: i.waiting,
-    assumedSplits: assumedSplitViews(parts, cycle), ...assumedForPlan(a, target),
+    assumedSplits: assumedSplitViews(parts, cycle), ...assumedForPlan(a, target), expectedSplit: i.expectedSplit,
   })
   return {
     run: runView(parts.run), today: i.now.today, fillDate: fillDay(i.now), lastClose: last, cycle: cycleViewOf(parts, cycle),

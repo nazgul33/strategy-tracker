@@ -60,8 +60,8 @@ describe('price bar repository (fakes)', () => {
     expect(await priceBarRepo.newestStart('BBB', '30m')).toBeNull()
     expect(await priceBarRepo.newestStart('BBB', '1h')).toBe(startOf('2026-12-11', 0))
     expect(await priceBarRepo.status()).toEqual([
-      { ticker: 'AAA', source: 'run', count30m: 3, count1h: 1, oldest30m: startOf('2026-12-14', 0), newest30m: startOf('2026-12-15', 0), newestTradeDate30m: '2026-12-15', backfilled30m: true, backfilled1h: false, held: false, hold: null },
-      { ticker: 'BBB', source: 'owner', count30m: 0, count1h: 2, oldest30m: null, newest30m: null, newestTradeDate30m: null, backfilled30m: false, backfilled1h: false, held: false, hold: null },
+      { ticker: 'AAA', source: 'run', count30m: 3, count1h: 1, oldest30m: startOf('2026-12-14', 0), newest30m: startOf('2026-12-15', 0), newestTradeDate30m: '2026-12-15', backfilled30m: true, backfilled1h: false, held: false, hold: null, askedAt: null, restartedOn: null, createdAt: expect.any(Number) },
+      { ticker: 'BBB', source: 'owner', count30m: 0, count1h: 2, oldest30m: null, newest30m: null, newestTradeDate30m: null, backfilled30m: false, backfilled1h: false, held: false, hold: null, askedAt: null, restartedOn: null, createdAt: expect.any(Number) },
     ])
   })
 
@@ -72,7 +72,7 @@ describe('price bar repository (fakes)', () => {
     await tickers.ensure('AAA', 'owner')
     await tickers.markBackfilled('aaa', '1h')
     await tickers.ensure('AAA', 'run')
-    expect(await tickers.get('AAA')).toEqual({ backfilled30m: false, backfilled1h: true, backfilled30mAt: null, held: false, heldThrough: null })
+    expect(await tickers.get('AAA')).toEqual({ backfilled30m: false, backfilled1h: true, backfilled30mAt: null, held: false, heldThrough: null, askedAt: null, restartedOn: null })
     expect((await priceBarRepo.status())[0]).toMatchObject({ source: 'run', backfilled1h: true })
   })
 
@@ -81,13 +81,13 @@ describe('price bar repository (fakes)', () => {
     const { priceBarRepo } = makePriceBarFakes(() => now)
     const { tickers } = priceBarRepo
     await tickers.ensure('AAA', 'owner')
-    expect(await tickers.get('AAA')).toEqual({ backfilled30m: false, backfilled1h: false, backfilled30mAt: null, held: false, heldThrough: null })
+    expect(await tickers.get('AAA')).toEqual({ backfilled30m: false, backfilled1h: false, backfilled30mAt: null, held: false, heldThrough: null, askedAt: null, restartedOn: null })
     await tickers.markBackfilled('AAA', '30m')
     now += 1000
     await tickers.markBackfilled('AAA', '1h')
-    expect(await tickers.get('AAA')).toEqual({ backfilled30m: true, backfilled1h: true, backfilled30mAt: Date.parse('2026-12-01T10:00:00Z'), held: false, heldThrough: null })
+    expect(await tickers.get('AAA')).toEqual({ backfilled30m: true, backfilled1h: true, backfilled30mAt: Date.parse('2026-12-01T10:00:00Z'), held: false, heldThrough: null, askedAt: null, restartedOn: null })
     await tickers.unmark('aaa', '30m')
-    expect(await tickers.get('AAA')).toEqual({ backfilled30m: false, backfilled1h: true, backfilled30mAt: null, held: false, heldThrough: null })
+    expect(await tickers.get('AAA')).toEqual({ backfilled30m: false, backfilled1h: true, backfilled30mAt: null, held: false, heldThrough: null, askedAt: null, restartedOn: null })
     expect((await priceBarRepo.status())[0]).toMatchObject({ source: 'owner', backfilled30m: false, backfilled1h: true })
     await tickers.unmark('AAA', '1h')
     expect((await tickers.get('AAA'))?.backfilled1h).toBe(false)
@@ -101,7 +101,7 @@ describe('price bar repository (fakes)', () => {
     expect(await priceBarRepo.tickers.get('AAA')).toBeNull()
     await priceBarRepo.tickers.ensure('AAA', 'run')
     expect(await priceBarRepo.tickers.markBackfilled('aaa', '30m')).toBe(true)
-    expect(await priceBarRepo.tickers.get('AAA')).toEqual({ backfilled30m: true, backfilled1h: false, backfilled30mAt: expect.any(Number), held: false, heldThrough: null })
+    expect(await priceBarRepo.tickers.get('AAA')).toEqual({ backfilled30m: true, backfilled1h: false, backfilled30mAt: expect.any(Number), held: false, heldThrough: null, askedAt: null, restartedOn: null })
   })
 })
 
@@ -111,7 +111,7 @@ describe('the hold of a ticker (fakes)', () => {
     const { priceBarRepo } = makePriceBarFakes(() => now)
     const { tickers } = priceBarRepo
     await tickers.hold('aaa')
-    expect(await tickers.get('AAA')).toEqual({ backfilled30m: false, backfilled1h: false, backfilled30mAt: null, held: true, heldThrough: null })
+    expect(await tickers.get('AAA')).toEqual({ backfilled30m: false, backfilled1h: false, backfilled30mAt: null, held: true, heldThrough: null, askedAt: null, restartedOn: null })
     expect((await priceBarRepo.status()).map((r) => [r.ticker, r.source, r.held])).toEqual([['AAA', 'run', true]])
     await tickers.ensure('BBB', 'owner')
     await tickers.markBackfilled('BBB', '30m')

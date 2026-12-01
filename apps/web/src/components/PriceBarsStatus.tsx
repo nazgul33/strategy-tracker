@@ -1,19 +1,14 @@
-import { useState } from 'react';
 import { priceBarsApi } from '../api.pricebars';
 import { nyDateTime } from '../format';
 import { useT } from '../i18n';
 import { useAsync } from './hooks';
-import { PriceBarRestartDialog, PriceBarStateCell } from './PriceBarHold';
+import { PriceBarStateCell } from './PriceBarHold';
 import { EmptyNote, ErrorNote, SectionTitle, TableWrap, Td, Th } from './ui';
 
-/**
- * What is stored of each collected ticker's candles, with times in New York time. Loads on mount and again whenever `refresh`
- * changes, and after a held ticker is started again from its row.
- */
+/** What is stored of each collected ticker's candles, with times in New York time. Loads on mount and again whenever `refresh` changes. */
 export function PriceBarsStatus({ refresh = 0 }: { refresh?: number }) {
   const t = useT();
-  const { data, error, reload } = useAsync(() => priceBarsApi.status(), [refresh]);
-  const [restarting, setRestarting] = useState<string | null>(null);
+  const { data, error } = useAsync(() => priceBarsApi.status(), [refresh]);
 
   const title = <SectionTitle>{t('settings.bars.title')}</SectionTitle>;
   if (error) return <>{title}<ErrorNote message={error} /></>;
@@ -44,15 +39,12 @@ export function PriceBarsStatus({ refresh = 0 }: { refresh?: number }) {
               <Td className="text-right tabular-nums">{row.count1h}</Td>
               <Td className="whitespace-nowrap tabular-nums text-muted-foreground">{nyDateTime(row.oldest30m)}</Td>
               <Td className="whitespace-nowrap tabular-nums text-muted-foreground">{nyDateTime(row.newest30m)}</Td>
-              <PriceBarStateCell row={row} onRestart={setRestarting} />
+              <PriceBarStateCell row={row} />
             </tr>
           ))}
         </tbody>
       </TableWrap>
       {note}
-      {restarting !== null && (
-        <PriceBarRestartDialog ticker={restarting} onClose={() => setRestarting(null)} onDone={() => void reload()} />
-      )}
     </>
   );
 }

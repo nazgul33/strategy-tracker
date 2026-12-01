@@ -8,6 +8,7 @@
  */
 import { runPriceBars } from '../apps/server/src/pipeline/price-bars'
 import { priceBarsRouter } from '../apps/server/src/http/routes/price-bars'
+import { SPLIT_CALENDAR_READ_AT } from '../apps/server/src/domain/split-calendar-read'
 import type { HttpDeps } from '../apps/server/src/http/app'
 import type { DayDeps } from '../apps/server/src/pipeline/day'
 import { checkPriceBarsMore } from './e2e-price-bars-more'
@@ -47,6 +48,9 @@ export async function checkPriceBars(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps
     setTickers: async (list) => (await c.req('PUT', '/settings', { barTickers: list }, c.token)).status,
   }
   try {
+    // A direct write to the settings (the story's only one before its first step): no read of the split calendar is on record, whatever ran before
+    // (the Infinite Buying half reads it), so that a split's announcement has no "not on the split calendar" line until this story's own reads.
+    await repos.settingsRepo.set(SPLIT_CALENDAR_READ_AT, '')
     const created = await c.req('POST', '/runs', { name: 'E2E candles', ticker: TICKER, poolCents: 100_000, costPpm: 1_000 }, c.token)
     c.ok(created.status === 201, `POST /api/runs ${TICKER} -> 201: the candles of a run's ticker are collected`)
     c.ok((await story.status()).length === 0, 'status route before any run: no ticker')

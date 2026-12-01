@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { createApp } from '../src/http/app'
 import { makePriceBarsDeps } from '../src/wire/price-bars'
 import { json, loginAs, makeDeps, makeFakes } from './http-fakes'
+import { makeSplitCalendarFake } from './split-calendar-fakes'
 
 async function setup() {
   const f = makeFakes()
@@ -65,7 +66,7 @@ describe('http settings: barTickers', () => {
   test('the job reads a list changed on the page at its next run, without a restart', async () => {
     const t = await setup()
     const deps = makePriceBarsDeps({
-      repos: { priceBarRepo: t.f.repos.priceBarRepo as never, settingsRepo: t.f.repos.settingsRepo },
+      repos: { priceBarRepo: t.f.repos.priceBarRepo as never, priceSplitRepo: t.f.repos.priceSplitRepo, splitCalendarRepo: makeSplitCalendarFake().splitCalendarRepo, settingsRepo: t.f.repos.settingsRepo },
       recordSplits: async () => ({ recorded: 0, pending: 0 }),
       today: () => '2026-11-10',
     })

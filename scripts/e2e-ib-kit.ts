@@ -16,6 +16,8 @@ import type { DayDeps } from '../apps/server/src/pipeline/day'
 import { runEveningCloses } from '../apps/server/src/pipeline/evening-closes'
 import { runIbMorning } from '../apps/server/src/pipeline/ib-day'
 import { makeSplitNotice } from '../apps/server/src/wire/split-notice'
+import { inOrder, makeIbAfterSplit } from '../apps/server/src/wire/ib-after-split'
+import { runSplitCalendar } from '../apps/server/src/pipeline/split-calendar'
 import { jsonOf, type E2eCtx } from './e2e-ctx'
 
 export const NAME = 'E2E IB'
@@ -47,6 +49,8 @@ export interface IbKitOptions {
   ticker?: string; name?: string; closes?: Record<string, string>; highs?: Record<string, string>; pre?: Record<string, string>
   /** The splits the provider knows, by the day the new share count holds from; none by default for a kit with tables of its own. */
   splits?: Record<string, { numerator: number; denominator: number }>
+  /** Wire what main.ts wires after a recorded split: the owner is told, then a run skipped for a split the calendar listed gets its orders. */
+  afterSplit?: boolean
 }
 
 export function makeIbKit(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, sent: readonly { text: string }[], options: IbKitOptions = {}) {
@@ -76,13 +80,15 @@ export function makeIbKit(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, sent: rea
   // Every message of the job that went out with something attached (the buttons under an orders message).
   const extras: { text: string; extra: Record<string, unknown> }[] = []
 
+  const sendOf: DayDeps['send'] = async (chat, text, extra) => {
+    if (extra !== undefined) extras.push({ text, extra })
+    await dayDeps.send(chat, text)
+  }
+
   const deps = (day: ISODate): DayDeps => ({
     ...dayDeps,
     today: () => day,
-    send: async (chat, text, extra) => {
-      if (extra !== undefined) extras.push({ text, extra })
-      await dayDeps.send(chat, text)
-    },
+    send: sendOf,
     fetchLastClose: async () => {
       const date = prevTradingDay(day)
       if (CLOSE[date] === undefined) throw new Error(`no close for ${date}`)
@@ -96,9 +102,19 @@ export function makeIbKit(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, sent: rea
       fetchBars: async (_ticker, from, to) => ({ bars: Object.keys(CLOSE).filter((d) => from <= d && d <= to).sort().map((d) => bar(d, provided(d, day), day)), splits: reported(day) }),
       repos,
       today: () => day,
-      onRecorded: makeSplitNotice({ repos, allowedChatIds: dayDeps.allowedChatIds, send: dayDeps.send, lang: 'en' }),
+      onRecorded: makeRecorded(day),
     }),
   })
+  function makeRecorded(day: ISODate) {
+    // the story's clock, as the announcement's judgement of a stale calendar reads `now` (the real one would age a story-stamped read of 2027)
+    const notice = makeSplitNotice({ repos, allowedChatIds: dayDeps.allowedChatIds, send: dayDeps.send, lang: 'en', now: () => (http.now ?? (() => new Date()))() })
+    if (!options.afterSplit) return notice
+    const after = makeIbAfterSplit({
+      repos, allowedChatIds: dayDeps.allowedChatIds, send: sendOf, lang: 'en', today: () => day, now: () => http.now!(),
+      fetchPreMarketPrice: async (_ticker, date) => (PRE[date] === undefined ? null : usd(PRE[date]!)),
+    })
+    return inOrder('[splits] what follows a recorded split failed:', [notice, after])
+  }
 
   const realNow = http.now
   const realToday = http.today
@@ -153,6 +169,15 @@ export function makeIbKit(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, sent: rea
     restore: () => { http.now = realNow; http.today = realToday; http.send = realSend },
     clock,
     job: (day: ISODate, last = false) => runIbMorning(deps(day), { last }),
+    /** The job's dependencies of `day`. */
+    deps,
+    /** The split calendar job at 04:15 on `day`, with the clock set to it and the dependencies given (the fake list and the real repositories). */
+    calendar: (day: ISODate, splitCalendar: NonNullable<DayDeps['splitCalendar']>) => {
+      clock(day, '04:15')
+      return runSplitCalendar({ ...deps(day), now: () => http.now!(), splitCalendar })
+    },
+    /** What a price request does when the provider reports its splits as of `day`: they go to the recorder (the clock is the caller's). */
+    recordReported: (day: ISODate) => deps(day).recordSplits!(ticker, reported(day)),
     /** The evening job (the clock set to 17:00 on `day`): stores the day's close and, when the provider has one, its high. */
     evening: (day: ISODate) => {
       clock(day, '17:00')

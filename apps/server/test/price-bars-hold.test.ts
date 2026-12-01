@@ -27,8 +27,7 @@ describe('collectBars, a ticker held for terms that changed (the reviewer\'s seq
     expect(await held(t)).toBe(true)
     expect(t.closes()).toEqual([WHOLE, WHOLE, WHOLE])
 
-    // X+4: the 5-day answer starts after the newest stored candle: nothing to compare candle by candle, and the provider's daily
-    // prices are in the new terms too, with no split reported: nothing is stored, the hold stays
+    // X+4: the 5-day answer starts after the newest stored candle: nothing to compare, nothing is stored, the hold stays
     on(t, '2026-12-18')
     t.daily.bars = ['2026-12-08', '2026-12-09', '2026-12-10'].map((date) => ({ date, close: HALF }))
     t.intraday.bars = answer(['2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18'], HALF)
@@ -74,12 +73,12 @@ describe('collectBars, a ticker held for terms that changed (the reviewer\'s seq
     expect(await held(t)).toBe(true)
   })
 
-  test('a held ticker whose 60-day answer has no overlap is not released while the daily closes disagree with the stored candle; with none, nothing is evidence', async () => {
+  test('a held ticker whose 60-day answer has no overlap is not released, whatever the daily closes say: nothing is evidence', async () => {
     const t = setup()
     t.seed([at('2026-09-01', 0, WHOLE)])
     await t.f.priceBarRepo.tickers.hold(TICKER)
     t.intraday.bars = answer(['2026-12-14', '2026-12-15'], WHOLE)
-    t.daily.bars = [{ date: '2026-09-01', close: HALF }, { date: '2026-12-14', close: WHOLE }]
+    t.daily.bars = [{ date: '2026-09-01', close: WHOLE }, { date: '2026-12-14', close: WHOLE }]
     expect(await t.collect('30m', '60d')).toBe('terms-changed')
     expect(await held(t)).toBe(true)
     expect(t.closes()).toEqual([WHOLE])
@@ -88,7 +87,7 @@ describe('collectBars, a ticker held for terms that changed (the reviewer\'s seq
     expect(await held(t)).toBe(true)
   })
 
-  test('a held ticker whose 730-day 1-hour answer has no overlap is not released: the daily prices judge the 30-minute size only', async () => {
+  test('a held ticker whose 730-day 1-hour answer has no overlap is not released either', async () => {
     const t = setup()
     t.seed([at('2026-09-01', 0, WHOLE)], '1h')
     await t.f.priceBarRepo.tickers.hold(TICKER)

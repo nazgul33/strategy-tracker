@@ -126,9 +126,23 @@ export function renderIbSplitHold(v: IbSplitHoldView, lang: Lang): string {
   return [t(moved ? 'ib-split-head' : 'ib-split-head-nobars', lang, { name: v.name, ticker: v.ticker }), closes, t('ib-split-answer', lang)].join('\n')
 }
 
-export type IbSkipReason = 'no-data' | 'no-funds' | 'unsettled' | 'split-pending'
+export type IbSkipReason = 'no-data' | 'no-funds' | 'unsettled' | 'split-pending' | 'split-expected'
 
-export function renderIbSkipped(v: { runId: number; name: string; ticker: string; date: string; reason?: IbSkipReason }, lang: Lang): string {
+/** The split calendar's entry a run waits on: its day and ratio, `null` parts and the calendar's own text when the ratio could not be read. */
+export interface IbExpectedSplitLine { effectiveOn: string; numerator: number | null; denominator: number | null; ratioText: string }
+
+/** `expected` is required for the reason `split-expected`, whose line names the entry's day (not `date`) and ratio. */
+export function renderIbSkipped(
+  v: { runId: number; name: string; ticker: string; date: string; reason?: IbSkipReason; expected?: IbExpectedSplitLine }, lang: Lang,
+): string {
+  if (v.reason === 'split-expected') {
+    if (v.expected === undefined) throw new Error(`ib run ${v.runId}: no calendar entry to word the skipped day of ${v.date}`)
+    const { numerator, denominator, ratioText, effectiveOn } = v.expected
+    const ratio = numerator === null || denominator === null
+      ? t('ib-expected-ratio-unread', lang, { text: ratioText })
+      : t('ib-expected-ratio', lang, { num: numerator, den: denominator })
+    return t('ib-skipped-split-expected', lang, { name: v.name, ticker: v.ticker, date: effectiveOn, ratio })
+  }
   const key = v.reason === undefined || v.reason === 'no-data' ? 'ib-skipped' : `ib-skipped-${v.reason}`
   return t(key, lang, { name: v.name, ticker: v.ticker, date: v.date })
 }

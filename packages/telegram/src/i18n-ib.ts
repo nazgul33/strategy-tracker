@@ -72,6 +72,12 @@ export const IB_CATALOG: Record<string, MsgEntry> = {
     en: '{name}  {ticker} — No orders today ({date}): the provider reports a split, but the price history could not be refreshed. The day counts as a skipped day.',
     ko: '{name}  {ticker} — 오늘({date}) 주문이 없습니다: 가격 제공처가 분할을 보고했지만 저장된 가격을 새로 받지 못했습니다. 이 날은 건너뛴 날로 처리합니다.',
   },
+  'ib-skipped-split-expected': {
+    en: '{name} ({ticker}): the split calendar lists {ratio} for {date} and the price provider has not reported it. No orders were sent. They go out by themselves once the provider reports the split. Meanwhile, on the run\'s page you can enter the split, fix shares and price, or dismiss the calendar entry if it is wrong, and then send the orders again.',
+    ko: '{name} ({ticker}): 분할 일정에 {date}에 {ratio} 분할이 올라 있지만 가격 제공처가 아직 보고하지 않았습니다. 주문을 보내지 않았습니다. 가격 제공처가 분할을 보고하면 주문이 자동으로 나갑니다. 그동안 런 페이지에서 분할 비율을 입력하거나, 수량과 가격을 수정하거나, 일정의 항목이 잘못되었다면 그 항목을 무시할 수 있으며, 그 뒤 주문을 다시 보낼 수 있습니다.',
+  },
+  'ib-expected-ratio': { en: '{num}-for-{den}', ko: '{num}대 {den}' },
+  'ib-expected-ratio-unread': { en: 'a split ("{text}")', ko: '"{text}"' },
   'ib-assumed-split': {
     en: 'The provider reports a {num}-for-{den} split on {date}. Assumed until you answer: {shares} shares at {avg}, was {sharesBefore} at {avgBefore}.',
     ko: '가격 제공처가 {date}에 {num}대 {den} 분할을 보고했습니다. 답하기 전까지 분할이 있었다고 가정합니다: {shares}주, 평단가 {avg} (이전 {sharesBefore}주, {avgBefore}).',

@@ -5,6 +5,7 @@ import { getRepos } from '../src/db/repos'
 import * as s from '../src/db/schema'
 import type { Db } from '../src/db/db-type'
 import { candle, startOf } from './price-bar-fixture'
+import { freshBarTicker } from './price-bar-ticker'
 
 const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
@@ -19,13 +20,8 @@ describeIf('price bar holds and restart on the real repos', () => {
     repos = getRepos(db)
   })
 
-  let seq = 0
   const used: string[] = []
-  const freshTicker = () => {
-    const t = 'PH' + `${Date.now()}${seq++}`.slice(-10)
-    used.push(t)
-    return t
-  }
+  const freshTicker = () => freshBarTicker('PH', used)
   afterEach(async () => {
     if (!used.length) return
     await db.delete(s.priceBars).where(inArray(s.priceBars.ticker, used))
@@ -48,15 +44,28 @@ describeIf('price bar holds and restart on the real repos', () => {
       expect(await repos.priceBarRepo.tickers.get(ticker)).toMatchObject({ held: true })
     })
 
+    test('status answers the day the hold kept, and the time the ticker\'s row was made in epoch milliseconds', async () => {
+      const ticker = freshTicker()
+      const before = Date.now()
+      await repos.priceBarRepo.tickers.hold(ticker, { compared: 20, differed: 18, factorPpm: 500_000, through: '2026-12-03' })
+      const row = await holdOf(ticker)
+      expect(row!.hold).toEqual({ at: expect.any(Number), compared: 20, differed: 18, factorPpm: 500_000, through: '2026-12-03' })
+      expect(Math.abs(row!.createdAt - before)).toBeLessThan(60_000)
+      await repos.priceBarRepo.tickers.hold(ticker)
+      expect((await holdOf(ticker))!.hold!.through).toBe('2026-12-03')
+      await repos.priceBarRepo.tickers.release(ticker)
+      expect(await holdOf(ticker)).toMatchObject({ hold: null, createdAt: row!.createdAt })
+    })
+
     test('a second hold keeps the time and replaces the figures; a hold with no evidence keeps the figures', async () => {
       const ticker = freshTicker()
       await repos.priceBarRepo.tickers.hold(ticker, { compared: 120, differed: 118, factorPpm: 500_000, through: null })
       await db.update(s.priceBarTickers).set({ heldAt: '2026-01-02 03:04:05' }).where(eq(s.priceBarTickers.ticker, ticker))
       const at = (await holdOf(ticker))!.hold!.at
       await repos.priceBarRepo.tickers.hold(ticker.toLowerCase(), { compared: 90, differed: 60, factorPpm: 1_800_000, through: null })
-      expect((await holdOf(ticker))!.hold).toEqual({ at, compared: 90, differed: 60, factorPpm: 1_800_000 })
+      expect((await holdOf(ticker))!.hold).toEqual({ at, compared: 90, differed: 60, factorPpm: 1_800_000, through: null })
       await repos.priceBarRepo.tickers.hold(ticker)
-      expect((await holdOf(ticker))!.hold).toEqual({ at, compared: 90, differed: 60, factorPpm: 1_800_000 })
+      expect((await holdOf(ticker))!.hold).toEqual({ at, compared: 90, differed: 60, factorPpm: 1_800_000, through: null })
     })
 
     test('a factor of no figure is stored as none', async () => {
@@ -107,53 +116,34 @@ describeIf('price bar holds and restart on the real repos', () => {
       expect(typeof row!.hold!.at).toBe('number')
     })
 
+    test('two first holds of one ticker at once both succeed: 20 pairs on two connections, each ticker held once', async () => {
+      const other = await getDb(process.env.TEST_DATABASE_URL!)
+      try {
+        const second = getRepos(other)
+        const tickers = Array.from({ length: 20 }, freshTicker)
+        const before = Date.now()
+        const calls = tickers.flatMap((t) => [
+          repos.priceBarRepo.tickers.hold(t, { compared: 10, differed: 10, factorPpm: 500_000, through: null }),
+          second.priceBarRepo.tickers.hold(t, { compared: 12, differed: 12, factorPpm: 500_000, through: null }),
+        ])
+        const outcomes = await Promise.allSettled(calls)
+        expect(outcomes.filter((o) => o.status === 'rejected').map((o) => String((o as PromiseRejectedResult).reason))).toEqual([])
+        const status = await repos.priceBarRepo.status()
+        for (const t of tickers) {
+          const rows = status.filter((r) => r.ticker === t)
+          expect(rows).toHaveLength(1)
+          expect(rows[0]).toMatchObject({ held: true, askedAt: null })
+          expect(Math.abs(rows[0]!.hold!.at - before)).toBeLessThan(60_000)
+        }
+      } finally {
+        await other.$client.end()
+      }
+    })
+
     test('a ticker that is not held answers hold null', async () => {
       const ticker = freshTicker()
       await repos.priceBarRepo.tickers.ensure(ticker, 'owner')
       expect(await holdOf(ticker)).toMatchObject({ held: false, hold: null })
-    })
-  })
-
-  describe('lastRegularCloses', () => {
-    test('the close of the last regular candle of each of the newest dates that have one, newest first', async () => {
-      const ticker = freshTicker()
-      const dates = ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-07', '2026-12-08', '2026-12-09']
-      const all = dates.flatMap((d, k) => [
-        candle(d, -3, { session: 'pre', close: 7n }),
-        candle(d, 0, { close: BigInt(1000 + k) }),
-        candle(d, 1, { close: BigInt(2000 + k) }),
-        candle(d, 12, { close: BigInt(3000 + k) }),
-        candle(d, 13, { session: 'post', close: 9n }),
-      ])
-      // 2026-12-10 has pre-market candles only
-      all.push(candle('2026-12-10', -3, { session: 'pre', close: 5n }), candle('2026-12-10', -2, { session: 'pre', close: 6n }))
-      await repos.priceBarRepo.store(ticker, '30m', all, '2026-12-20', '')
-      await repos.priceBarRepo.store(ticker, '1h', dates.concat('2026-12-10').map((d) => candle(d, 0, { close: 4n })), '2026-12-20', '')
-      const out = await repos.priceBarRepo.lastRegularCloses(ticker.toLowerCase(), 5)
-      expect(out).toEqual([
-        { tradeDate: '2026-12-09', close: 3006n }, { tradeDate: '2026-12-08', close: 3005n }, { tradeDate: '2026-12-07', close: 3004n },
-        { tradeDate: '2026-12-04', close: 3003n }, { tradeDate: '2026-12-03', close: 3002n },
-      ])
-      expect(await repos.priceBarRepo.lastRegularCloses(ticker, 100)).toHaveLength(7)
-      // the method does not depend on the object it is called on
-      const { lastRegularCloses } = repos.priceBarRepo
-      expect(await lastRegularCloses(ticker, 2)).toHaveLength(2)
-    })
-
-    test('with through, the newest dates on or before it', async () => {
-      const ticker = freshTicker()
-      const dates = ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-07', '2026-12-08', '2026-12-09']
-      await repos.priceBarRepo.store(ticker, '30m', dates.map((d, k) => candle(d, 0, { close: BigInt(1000 + k) })), '2026-12-20', '')
-      expect((await repos.priceBarRepo.lastRegularCloses(ticker, 3, '2026-12-04')).map((r) => r.tradeDate)).toEqual(['2026-12-04', '2026-12-03', '2026-12-02'])
-      expect((await repos.priceBarRepo.lastRegularCloses(ticker, 3, '2026-12-05')).map((r) => r.tradeDate)).toEqual(['2026-12-04', '2026-12-03', '2026-12-02'])
-      expect(await repos.priceBarRepo.lastRegularCloses(ticker, 3, '2026-11-30')).toEqual([])
-    })
-
-    test('no candle answers an empty list; a ticker with 1-hour candles only does too', async () => {
-      const ticker = freshTicker()
-      expect(await repos.priceBarRepo.lastRegularCloses(ticker, 5)).toEqual([])
-      await repos.priceBarRepo.store(ticker, '1h', [candle('2026-12-01', 0)], '2026-12-20', '')
-      expect(await repos.priceBarRepo.lastRegularCloses(ticker, 5)).toEqual([])
     })
   })
 
@@ -175,7 +165,7 @@ describeIf('price bar holds and restart on the real repos', () => {
       expect(await repos.priceBarRepo.restart(a.toLowerCase(), '2026-12-16')).toBe('restarted')
       expect(await bars(a)).toEqual([])
       expect(await bars(b)).toHaveLength(3)
-      expect(await repos.priceBarRepo.tickers.get(a)).toEqual({ backfilled30m: false, backfilled1h: false, backfilled30mAt: null, held: false, heldThrough: null })
+      expect(await repos.priceBarRepo.tickers.get(a)).toEqual({ backfilled30m: false, backfilled1h: false, backfilled30mAt: null, held: false, heldThrough: null, askedAt: null, restartedOn: '2026-12-16' })
       expect(await holdOf(a)).toMatchObject({ source: 'owner', count30m: 0, count1h: 0, held: false, hold: null, backfilled30m: false, backfilled1h: false })
       expect(await repos.priceBarRepo.tickers.get(b)).toMatchObject({ backfilled30m: true, backfilled1h: true, held: true })
       expect((await holdOf(b))!.hold).toMatchObject({ compared: 120 })

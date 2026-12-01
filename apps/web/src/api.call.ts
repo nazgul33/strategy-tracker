@@ -80,6 +80,8 @@ export type ApiErrorCode =
   | 'invalid-order-kind'
   | 'invalid barTickers'
   | 'not-held'
+  | 'explained'
+  | 'not-open'
   | `http-${number}`;
 
 export class ApiError extends Error {

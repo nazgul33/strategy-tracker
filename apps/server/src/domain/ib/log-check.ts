@@ -3,6 +3,7 @@ import { assumption, type IbAssumption } from './assumed'
 import { assumedForPlan } from './assumed-views'
 import { endsOnAssumption } from './cycles'
 import { cycleOfLog, planDto, type IbPlanDto } from './day-log'
+import type { IbExpectedSplit } from './expected-split'
 import type { IbParts } from './load'
 import { orderDto, sameOrders } from './order-wire'
 import type { IbDayLogRow, IbRefPriceRow } from './repo-types'
@@ -32,6 +33,14 @@ function loggedRef(state: any, ticker: string, tradeDate: string): IbRefPriceRow
   return { ticker, tradeDate, price: BigInt(price), source }
 }
 
+// The calendar entry a row was blocked by, as the row's state holds it; none for a row that was not blocked by one, or whose state does not hold it.
+function loggedExpectedSplit(state: any): IbExpectedSplit | null {
+  const e = state?.blocked === 'split-expected' ? state.expectedSplit : null
+  const part = (v: unknown): v is number | null => v === null || Number.isInteger(v)
+  if (typeof e !== 'object' || e === null || !Number.isInteger(e.entryId) || typeof e.effectiveOn !== 'string' || typeof e.ratioText !== 'string' || !part(e.numerator) || !part(e.denominator)) return null
+  return { entryId: e.entryId, effectiveOn: e.effectiveOn, numerator: e.numerator, denominator: e.denominator, ratioText: e.ratioText }
+}
+
 // Of what is assumed now, the part the plan of `day` stands on: what is dated before it.
 const assumedBefore = (a: IbAssumption, day: string): IbAssumption => ({
   days: a.days.filter((d) => d.date < day), notCountedYet: a.notCountedYet !== null && a.notCountedYet < day ? a.notCountedYet : null,
@@ -42,6 +51,8 @@ const assumedBefore = (a: IbAssumption, day: string): IbAssumption => ({
  * and compares the result with the row. The run is taken as active: whether the day was held comes from the holds, not from the status the run
  * has today. Reads only.
  * The plan of now carries the assumed days it stands on (`assumedBefore`), so that it is complete; they are not compared.
+ * The calendar is not read: a row that was blocked by an expected split is read again with the entry its state holds (it is checked as it
+ * was, whatever became of the entry since), and any other row with none.
  */
 export function checkLog(row: IbDayLogRow, parts: IbParts, storedRef: IbRefPriceRow | null): IbLogCheck {
   const cycle = cycleOfLog(parts.cycles, row.tradeDate)
@@ -53,7 +64,7 @@ export function checkLog(row: IbDayLogRow, parts: IbParts, storedRef: IbRefPrice
   const waiting = morning.kind === 'cycle-ended' && endsOnAssumption(parts, cycle, morning.date)
   const now = planView({
     run: { ...parts.run, status: 'active' }, cycle, morning, storedRef: ref, waiting, assumedSplits: assumedSplitViews(parts, cycle),
-    ...assumedForPlan(assumedBefore(assumption(parts, cycle), row.tradeDate), row.tradeDate),
+    ...assumedForPlan(assumedBefore(assumption(parts, cycle), row.tradeDate), row.tradeDate), expectedSplit: loggedExpectedSplit(logged),
   })
   const nowState = planDto(now)
   const fields = FIELDS.map((field) => ({ field, logged: text(logged, field), now: text(nowState, field) })).filter((f) => f.logged !== f.now)

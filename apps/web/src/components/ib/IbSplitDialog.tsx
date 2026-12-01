@@ -1,5 +1,6 @@
 // A split entered by hand: the ratio and the first day at the new price. Records the split and answers it for the run.
-// When the run's earlier answer for that day stands, the dialog stays open to say so.
+// When the run's earlier answer for that day stands, the dialog stays open to say so. `initial` fills it in (the split calendar's day
+// and ratio, the ratio left empty when the calendar's text could not be read); it wins over the hold's suggestion.
 import { useState, type FormEvent } from 'react';
 
 import { ibApi } from '../../api.ib';
@@ -16,23 +17,27 @@ const ratioPart = (text: string): number | null => {
   return /^\d+$/.test(text.trim()) && n >= 1 && n <= MAX_RATIO ? n : null;
 };
 
+const numberText = (n: number | null): string => (n === null ? '' : String(n));
+
 export function IbSplitDialog({
   runId,
   hold,
   today,
+  initial,
   onClose,
   onDone,
 }: {
   runId: number;
   hold: IbSplitHoldDto | null;
   today: string;
+  initial?: { effectiveOn: string; ratioNum: number | null; ratioDen: number | null };
   onClose: () => void;
   onDone: () => void;
 }) {
   const t = useT();
-  const [effectiveOn, setEffectiveOn] = useState(hold?.lastDate ?? today);
-  const [num, setNum] = useState(hold?.suggested ? String(hold.suggested.ratioNum) : '');
-  const [den, setDen] = useState(hold?.suggested ? String(hold.suggested.ratioDen) : '');
+  const [effectiveOn, setEffectiveOn] = useState(initial?.effectiveOn ?? hold?.lastDate ?? today);
+  const [num, setNum] = useState(initial ? numberText(initial.ratioNum) : hold?.suggested ? String(hold.suggested.ratioNum) : '');
+  const [den, setDen] = useState(initial ? numberText(initial.ratioDen) : hold?.suggested ? String(hold.suggested.ratioDen) : '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notApplied, setNotApplied] = useState(false);

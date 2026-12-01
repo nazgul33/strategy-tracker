@@ -1,7 +1,12 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { ApiError, api } from '../api';
+import { splitCalendarApi } from '../api.splitcalendar';
 import { useAsync } from '../components/hooks';
 import { PriceBarsStatus } from '../components/PriceBarsStatus';
+import { SplitCalendarTable } from '../components/SplitCalendarTable';
+import { SplitDecisionNote } from '../components/SplitDecisionNote';
+import { SplitDecisions } from '../components/SplitDecisions';
+import { useSplitDecision } from '../components/useSplitDecision';
 import { Button, ErrorNote, Field, Input, SectionTitle, Select, Spinner, Textarea } from '../components/ui';
 import { errorText } from '../errortext';
 import { useT } from '../i18n';
@@ -16,7 +21,12 @@ export function SettingsPage() {
   const [visionTimeoutSec, setVisionTimeoutSec] = useState('');
   const [digestLang, setDigestLang] = useState('en');
   const [barTickers, setBarTickers] = useState('');
-  const [barsRefresh, setBarsRefresh] = useState(0);
+  // One counter for what the candle job and the split calendar show: a decision, a restart or a save reads both again.
+  const [refresh, setRefresh] = useState(0);
+  const board = useAsync(() => splitCalendarApi.board(), [refresh]);
+  const onDecided = () => setRefresh((n) => n + 1);
+  // one request at a time for both lists, and one place for what it said
+  const decision = useSplitDecision(onDecided);
   const [notice, setNotice] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -51,7 +61,7 @@ export function SettingsPage() {
         await api.saveSettings(changes);
         setVisionApiKey('');
         reload();
-        setBarsRefresh((n) => n + 1);
+        setRefresh((n) => n + 1);
       }
       setNotice(t('settingsSaved'));
     } catch (err) {
@@ -104,7 +114,15 @@ export function SettingsPage() {
         <Button type="submit" variant="primary" busy={busy}>{t('settingsSave')}</Button>
       </form>
       <div className="mt-6">
-        <PriceBarsStatus refresh={barsRefresh} />
+        {board.error !== undefined && <ErrorNote message={board.error} />}
+        {board.data !== undefined && (
+          <>
+            <SplitDecisionNote decided={decision.decided} error={decision.error} />
+            <SplitDecisions decisions={board.data.decisions} busy={decision.busy} decide={decision.decide} onChanged={onDecided} />
+            <SplitCalendarTable board={board.data} busy={decision.busy} decide={decision.decide} />
+          </>
+        )}
+        <PriceBarsStatus refresh={refresh} />
       </div>
     </div>
   );

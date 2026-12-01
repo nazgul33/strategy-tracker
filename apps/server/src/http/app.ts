@@ -4,7 +4,7 @@ import type { CaptureChoiceRepo } from '../domain/capture-choice'
 import type { PoolBucketRepo } from '../domain/pool-edit'
 import type { OHLCBar } from '@st/market-data'
 import type { CaptureImageListing } from '../db/repos-vision'
-import type { FillRepo, NotificationRepo, OrderRepo, PendingRepo, PriceBarRepo, PriceSplitRepo, RunRepo } from '../domain/repo-types'
+import type { FillRepo, NotificationRepo, OrderRepo, PendingRepo, PriceBarRepo, PriceSplitRepo, RunRepo, SplitCalendarRepo } from '../domain/repo-types'
 import type { IbRepos } from '../domain/ib/repo-types'
 import type { SharedRunRepo, VrRepos } from '../domain/vr/repo-types'
 import type { SimRepoSurface } from '../sim/sim'
@@ -23,6 +23,7 @@ export interface HttpRepoSurface extends RepoSurface, VrRepos, IbRepos {
   }
   priceSplitRepo: PriceSplitRepo
   priceBarRepo: Pick<PriceBarRepo, 'status' | 'restart'>
+  splitCalendarRepo: Pick<SplitCalendarRepo, 'get' | 'listForTicker' | 'listForTickers' | 'dismiss' | 'restore' | 'watch' | 'acknowledge'>
   barCoverageRepo: BarCacheRepos['barCoverageRepo']
   settingsRepo: { getAll(): Promise<Record<string, string>>; set(key: string, value: string): Promise<void> }
   poolEditRepo: { insert(input: { runId: number; poolCents: number }): Promise<void> }
@@ -71,6 +72,7 @@ import { vrRouter } from './routes/vr'
 import { dashboardRouter } from './routes/dashboard'
 import { ibRouter } from './routes/ib'
 import { priceBarsRouter } from './routes/price-bars'
+import { splitCalendarRouter } from './routes/split-calendar'
 
 export function jsonBig(x: unknown): unknown {
   return JSON.parse(JSON.stringify(x, (_k, v) => typeof v === 'bigint' ? v.toString() : v))
@@ -100,6 +102,7 @@ export function createApp(deps: HttpDeps): Hono {
   app.route('/api', capturesRouter(deps))
   app.route('/api', dashboardRouter(deps))
   app.route('/api', priceBarsRouter(deps))
+  app.route('/api', splitCalendarRouter(deps))
   app.route('/api/sim', simRouter(deps))
   app.route('/api/vr', vrRouter(deps))
   app.route('/api/ib', ibRouter(deps))

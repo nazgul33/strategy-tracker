@@ -17,8 +17,9 @@ export const A_NEXT = '2026-12-08'
 /** 0.07%: a fee that is not zero and not a round number. */
 export const A_COST_PPM = 700
 
-/** What `planView` requires of a caller that has no assumed splits or days to show. */
-export const NO_ASSUMED: { assumedSplits: IbAssumedSplitView[]; assumedDays: IbAssumedDayView[]; notCountedYet: null } = { assumedSplits: [], assumedDays: [], notCountedYet: null }
+/** What `planView` requires of a caller that has no assumed splits or days to show and expects no split from the calendar. */
+export const NO_ASSUMED: { assumedSplits: IbAssumedSplitView[]; assumedDays: IbAssumedDayView[]; notCountedYet: null; expectedSplit: null } =
+  { assumedSplits: [], assumedDays: [], notCountedYet: null, expectedSplit: null }
 
 export const order = (side: 'buy' | 'sell', type: IbOrderType, kind: IbOrderKind, price: bigint | null, shares: number, remarks: IbRemark[] = []): IbOrder =>
   ({ side, type, kind, price, shares, remarks })

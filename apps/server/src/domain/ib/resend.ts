@@ -6,7 +6,7 @@ import { assumedForPlan, type IbAssumedDayView } from './assumed-views'
 import { logRow, ordersViewOf } from './day-log'
 import type { IbParts } from './load'
 import type { IbCycleRow, IbRunRow } from './repo-types'
-import { readLocked, type IbReadDeps } from './runs'
+import { readForPlan, type IbReadDeps } from './runs'
 import { assumedSplitViews, type IbAssumedSplitView } from './split-views'
 import { planView, sentAgainst, type IbPlanView } from './view'
 
@@ -14,11 +14,11 @@ interface OrderDayPlan { parts: IbParts; cycle: IbCycleRow; plan: IbPlanView }
 
 /** Inside the run lock: the order day's plan as the run page shows it, with what it was read from. */
 async function orderDayPlan(run: IbRunRow, deps: IbReadDeps): Promise<OrderDayPlan> {
-  const { parts, cycle, morning, waiting, target } = await readLocked(run, deps)
+  const { parts, cycle, morning, waiting, target, expectedSplit } = await readForPlan(run, deps)
   const storedRef = await deps.repos.ibRefPriceRepo.get(parts.run.ticker, target)
   const plan = planView({
     run: parts.run, cycle, morning, storedRef, date: target, waiting, assumedSplits: assumedSplitViews(parts, cycle),
-    ...assumedForPlan(assumption(parts, cycle), target),
+    ...assumedForPlan(assumption(parts, cycle), target), expectedSplit,
   })
   return { parts, cycle, plan }
 }
