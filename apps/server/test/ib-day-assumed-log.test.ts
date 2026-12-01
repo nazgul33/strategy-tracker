@@ -12,11 +12,11 @@ const explainOf = (f: Fakes) => JSON.parse(f.ib.logs.at(-1)!.explainJson)
 // The buy of 9 at $11.00 or less, filled by a close of $10.50, as a log row carries it.
 const filledDay = (date: string) => ({
   date, close: '105000', high: null, flag: null, open: true,
-  rows: [{ side: 'buy', type: 'loc', kind: 'main', price: '110000', shares: 9, remarks: [], outcome: 'filled', fillPrice: '105000', feeCents: 0 }],
+  rows: [{ side: 'buy', type: 'loc', kind: 'main', price: '110000', shares: 9, remarks: [], outcome: 'filled', fillPrice: '105000', feeCents: 0, place: 'close', seen: null }],
 })
 const daySteps = (date: string) => [
   { code: 'assumed-day', params: { date, close: '10.50', high: '', filled: 1, notFilled: 0, uncertain: 0, notPlaced: 0, flag: '' } },
-  { code: 'assumed-fill', params: { date, side: 'buy', type: 'loc', kind: 'main', shares: 9, price: '11.00', fillPrice: '10.50' } },
+  { code: 'assumed-fill', params: { date, side: 'buy', type: 'loc', kind: 'main', shares: 9, price: '11.00', fillPrice: '10.50', place: 'close', seen: '', at: '', session: '' } },
 ]
 
 describe('the IB 04:30 job logs the assumed days', () => {

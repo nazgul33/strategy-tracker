@@ -67,7 +67,7 @@ export function assumedLinesOf(plan: Pick<IbPlanView, 'assumedSplits' | 'assumed
     assumedSplits: plan.assumedSplits.map((s) => ({ ...s })),
     assumedDays: plan.assumedDays.map((d) => ({
       date: d.date, close: d.close, high: d.high, flag: d.flag,
-      rows: d.rows.map((r) => ({ side: r.side, type: r.type, kind: r.kind, price: r.price, shares: r.shares, outcome: r.outcome, fillPrice: r.fillPrice })),
+      rows: d.rows.map((r) => ({ side: r.side, type: r.type, kind: r.kind, price: r.price, shares: r.shares, outcome: r.outcome, fillPrice: r.fillPrice, place: r.place, seen: r.seen })),
     })),
   }
 }

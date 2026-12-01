@@ -199,12 +199,12 @@ describe('ingestIbCapture', () => {
     const s = await setup()
     await s.sent(A_DAY, DAY_ORDERS)
     await s.close(A_DAY, 310_200n, 318_000n)
-    const real = s.repos.ibDayLogRepo.ordersForDates
-    s.repos.ibDayLogRepo.ordersForDates = async () => { throw new Error('read failed') }
+    const real = s.repos.ibDayLogRepo.sentForDates
+    s.repos.ibDayLogRepo.sentForDates = async () => { throw new Error('read failed') }
     await expect(s.take(img(1), [fill({ orderPrice: '31.40' })])).rejects.toThrow('read failed')
     expect(await s.rows()).toHaveLength(0)
     expect(s.f.captureImages).toHaveLength(0)
-    s.repos.ibDayLogRepo.ordersForDates = real
+    s.repos.ibDayLogRepo.sentForDates = real
     expect(await s.take(img(1), [fill({ orderPrice: '31.40' })])).toEqual(counts(1, 0, 0, { 'as-expected': 1 }))
     expect(await s.rows('pending')).toHaveLength(1)
     expect(s.f.captureImages).toHaveLength(1)

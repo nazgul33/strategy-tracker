@@ -5,10 +5,13 @@ export interface IbAssumedSplitLine {
   effectiveOn: string; ratioNum: number; ratioDen: number; source: 'provider' | 'owner'
   sharesBefore: number; avgBefore: bigint | null; shares: number; avg: bigint | null
 }
+/** Where a take-profit's price was seen: the candle (its start as an ISO instant, and its session) or the day's high. */
+export type IbSeenLine = { by: 'candle'; at: string; session: 'pre' | 'regular' | 'post' } | { by: 'day-high' }
 /** A sent order next to what its day's close implies for it; `booked`: a fill the owner booked stands in for the order. */
 export interface IbAssumedRowLine {
   side: 'buy' | 'sell'; type: 'loc' | 'moc' | 'limit'; kind: string; price: bigint | null; shares: number
   outcome: 'filled' | 'not-filled' | 'uncertain' | 'not-placed' | 'booked'; fillPrice: bigint | null
+  place: 'before-close' | 'close' | 'after-close' | null; seen: IbSeenLine | null
 }
 /** An assumed day: its prices, its rows in the order sent, and its flag. A flagged day counts as nothing filled. */
 export interface IbAssumedDayLine {
@@ -45,15 +48,27 @@ function unknownOutcome(outcome: never): never {
 
 interface ListedRow { group: number; line: string }
 
+// The start of a candle as HH:MM in New York.
+const NY_TIME = new Intl.DateTimeFormat('en-GB', { timeZone: 'America/New_York', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+
+/** A fill seen in a stored candle says which half hour and session; one after the close ends with that. Any other fill has the plain line. */
+function filledLine(r: IbAssumedRowLine, order: Record<string, string | number>, lang: Lang): string {
+  if (r.seen?.by === 'candle' && r.price !== null) {
+    const seen = { ...order, time: NY_TIME.format(new Date(r.seen.at)), session: t(`ib-session-${r.seen.session}`, lang) }
+    return t(r.place === 'after-close' ? 'ib-assumed-filled-seen-after' : 'ib-assumed-filled-seen', lang, seen)
+  }
+  return t(r.price === null ? 'ib-assumed-filled-market' : 'ib-assumed-filled', lang, { ...order, fillPrice: priced(r.fillPrice) })
+}
+
 /**
  * A row's line and the place of its group in the day's block (filled, uncertain, not placed, booked); null for a row that did not
  * fill, which is only counted.
  */
-function listedRow(r: IbAssumedRowLine, high: bigint | null, lang: Lang): ListedRow | null {
+function listedRow(r: IbAssumedRowLine, lang: Lang): ListedRow | null {
   const order = { side: t(`ib-side-${r.side}`, lang), type: t(`ib-type-${r.type}`, lang), shares: r.shares, kind: word('ib-kind', r.kind, lang), price: priced(r.price) }
   switch (r.outcome) {
-    case 'filled': return { group: 0, line: t(r.price === null ? 'ib-assumed-filled-market' : 'ib-assumed-filled', lang, { ...order, fillPrice: priced(r.fillPrice) }) }
-    case 'uncertain': return { group: 1, line: high === null ? t('ib-assumed-uncertain-nohigh', lang, order) : t('ib-assumed-uncertain', lang, { ...order, high: px(high) }) }
+    case 'filled': return { group: 0, line: filledLine(r, order, lang) }
+    case 'uncertain': return { group: 1, line: t('ib-assumed-uncertain', lang, order) }
     case 'not-placed': return { group: 2, line: t('ib-assumed-not-placed', lang, order) }
     case 'booked': return { group: 3, line: t('ib-assumed-booked', lang, order) }
     case 'not-filled': return null
@@ -68,7 +83,7 @@ function listedRow(r: IbAssumedRowLine, high: bigint | null, lang: Lang): Listed
  */
 function dayLines(d: IbAssumedDayLine, lang: Lang): string[] {
   if (d.flag !== null) return [t(`ib-assumed-flag-${d.flag}`, lang, { date: d.date })]
-  const rows = d.rows.map((r) => listedRow(r, d.high, lang))
+  const rows = d.rows.map((r) => listedRow(r, lang))
   const listed = rows.filter((r): r is ListedRow => r !== null).sort((a, b) => a.group - b.group)
   const notFilled = rows.length - listed.length
   const head = listed.some((r) => r.group === 0) ? 'ib-assumed-day' : 'ib-assumed-day-none'

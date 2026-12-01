@@ -53,7 +53,7 @@ async function editAndBook(k: IbKit, ledger: Ledger): Promise<void> {
   const day3 = await morning(k, A(3))
   const block = [
     t('ib-assumed-day', 'en', { date: A(2), close: px(usd('40.00')) }), filledLine(main, usd('40.00')), filledLine(average, usd('40.00')),
-    uncertainLine(takeProfit, usd('40.40')), notFilledLine(1), t('ib-assumed-days-how', 'en'),
+    uncertainLine(takeProfit), notFilledLine(1), t('ib-assumed-days-how', 'en'),
   ]
   c.ok(day3.msgs.length === 1 && hasBlock(day3.msgs[0]!, block), `day 3 message: two fills assumed for day 2, the take-profit uncertain:\n    ${block.join('\n    ')}`)
   const sent3 = await sentOf(k, A(3))
@@ -100,7 +100,7 @@ async function dayWithNothing(k: IbKit, ledger: Ledger): Promise<void> {
 
   const day4 = await morning(k, A(4))
   const block = [
-    t('ib-assumed-day-none', 'en', { date: A(3), close: px(usd('45.30')) }), uncertainLine(takeProfit, usd('45.50')), notFilledLine(sent3.length - 1), t('ib-assumed-days-how', 'en'),
+    t('ib-assumed-day-none', 'en', { date: A(3), close: px(usd('45.30')) }), uncertainLine(takeProfit), notFilledLine(sent3.length - 1), t('ib-assumed-days-how', 'en'),
   ]
   const buttons = (k.extras.at(-1)!.extra as any).reply_markup.inline_keyboard
   c.ok(hasBlock(day4.msgs[0]!, block) && buttons[0][0].callback_data === `ib:f:${id}:${A(3)}`,

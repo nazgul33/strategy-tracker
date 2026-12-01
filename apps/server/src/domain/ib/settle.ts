@@ -1,10 +1,11 @@
 import { DomainError, type ISODate } from '@st/core'
+import type { IbOrder } from '@st/strategies/infinite-buying'
 import { withRunLock } from '../run-lock'
 import { assumedFillOrders, assumption, type IbAssumedDay, type IbAssumedFlag, type IbAssumption } from './assumed'
 import { parseIbFill, withFee } from './booking'
 import { placeOfFill } from './fill-place'
 import { beginWrite, checkWrite, cycleEndMorning, endWrite, isIsoDate, wouldBeFills } from './entry'
-import { bookedSliceOf, type IbParts, type IbSentOrders } from './load'
+import { bookedSliceOf, type IbParts } from './load'
 import type { IbCycleRow, IbRunRow, IbSettledHow, NewIbFill } from './repo-types'
 import type { IbReadDeps } from './runs'
 
@@ -100,10 +101,11 @@ export function settleAsAssumed(run: IbRunRow, through: unknown, deps: IbReadDep
  * The fills that answer a limit order sent that day first, the others after, each group in the order given; the fills after the close
  * are stored last. A limit order fills during the day, before the close, and the average price depends on that order: the assumption
  * counts them so (`filledRows`), and the lines of the dialog come in the order the orders were sent. A fill after the close is
- * not put first, whatever it answers. Without the day's sent orders (they cannot be read) only the fills after the close move.
+ * not put first, whatever it answers. Without the day's orders (they cannot be read) only the fills after the close move.
+ * `orders` are the day's orders as judged: an earlier row's take-profit that was reached is a limit order of the day.
  */
-function limitFirst(fills: NewIbFill[], sent: IbSentOrders | undefined): NewIbFill[] {
-  const limitKinds = new Set<string>((sent?.orders ?? []).filter((o) => o.type === 'limit').map((o) => o.kind))
+function limitFirst(fills: NewIbFill[], orders: readonly IbOrder[]): NewIbFill[] {
+  const limitKinds = new Set<string>(orders.filter((o) => o.type === 'limit').map((o) => o.kind))
   const late = (f: NewIbFill): boolean => f.dayPart === 'after-close'
   const isLimit = (f: NewIbFill): boolean => !late(f) && f.orderKind !== null && limitKinds.has(f.orderKind)
   return [...fills.filter(isLimit), ...fills.filter((f) => !isLimit(f) && !late(f)), ...fills.filter(late)]
@@ -122,12 +124,15 @@ export function settleByHand(run: IbRunRow, day: string, body: unknown, deps: Ib
     if (!Array.isArray(given) || given.length > MAX_FILLS) throw new DomainError('invalid-body')
     const { run: current, parts, target } = await beginWrite(run, deps)
     const cycle = parts.cycles.at(-1)!
-    if (!assumption(parts, cycle).days.some((d) => d.date === day)) throw new DomainError('ib-day-not-assumed')
+    const assumed = assumption(parts, cycle).days.find((d) => d.date === day)
+    if (assumed === undefined) throw new DomainError('ib-day-not-assumed')
+    // A flagged day keeps no rows: its orders are the newest sent row's, unjudged.
+    const orders = assumed.rows.length > 0 ? assumed.rows.map((r) => r.order) : parts.sent.find((s) => s.tradeDate === day)?.orders ?? []
     const fills = limitFirst(given.map((g): NewIbFill => {
       const parsed = parseIbFill({ ...g, filledOn: day }, deps.now.today)
       const dayPart = placeOfFill({ orderKind: parsed.orderKind, takeProfitType: current.takeProfitType, afterClose: parsed.afterClose ?? false })
       return { runId: run.id, ...withFee(parsed, cycle.costPpm), source: 'manual', orderPrice: null, dayPart }
-    }), parts.sent.find((s) => s.tradeDate === day))
+    }), orders)
     checkWrite(parts, settledParts(parts, [day], 'manual', fills), cycle, day, target)
     const ids = await deps.repos.ibSettledDayRepo.settle(run.id, [{ tradeDate: day, how: 'manual' }], fills)
     await openNextCycle(current, deps, target)

@@ -31,10 +31,10 @@ describe('assumption', () => {
       days: [{
         date: A_DAY, close: 310_200n, high: 318_000n, flag: null, open: true,
         rows: [
-          { order: DAY_ORDERS[0]!, outcome: 'filled', fillPrice: 310_200n, feeCents: BUY_FEE, place: 'close' },
-          { order: DAY_ORDERS[1]!, outcome: 'not-filled', fillPrice: null, feeCents: null, place: null },
-          { order: DAY_ORDERS[2]!, outcome: 'not-filled', fillPrice: null, feeCents: null, place: null },
-          { order: DAY_ORDERS[3]!, outcome: 'uncertain', fillPrice: null, feeCents: null, place: null },
+          { order: DAY_ORDERS[0]!, outcome: 'filled', fillPrice: 310_200n, feeCents: BUY_FEE, place: 'close', seen: null },
+          { order: DAY_ORDERS[1]!, outcome: 'not-filled', fillPrice: null, feeCents: null, place: null, seen: null },
+          { order: DAY_ORDERS[2]!, outcome: 'not-filled', fillPrice: null, feeCents: null, place: null, seen: null },
+          { order: DAY_ORDERS[3]!, outcome: 'uncertain', fillPrice: null, feeCents: null, place: null, seen: null },
         ],
         fills: [assumedBuy],
       }],
@@ -122,7 +122,7 @@ describe('assumption', () => {
     expect(isSettled(p, A_DAY)).toBe(false)
     const day = assumedOf(p).days[0]!
     expect(day.rows.map((r) => r.outcome)).toEqual(['filled', 'not-filled', 'not-filled', 'booked'])
-    expect(day.rows[3]).toEqual({ order: DAY_ORDERS[3]!, outcome: 'booked', fillPrice: null, feeCents: null, place: null })
+    expect(day.rows[3]).toEqual({ order: DAY_ORDERS[3]!, outcome: 'booked', fillPrice: null, feeCents: null, place: null, seen: null })
     expect(day.fills).toEqual([assumedBuy])
     expect(day.open).toBe(true)
     const slice = sliceOf(p, latestCycle(p))
@@ -184,7 +184,7 @@ describe('assumption', () => {
     const resent = [order('buy', 'loc', 'main', 314_000n, 5)]
     await s.sent(A_DAY, resent, { kind: 'resend' })
     const day = assumedOf(await s.partsAt(A_NEXT)).days[0]!
-    expect(day.rows).toEqual([{ order: resent[0]!, outcome: 'filled', fillPrice: 310_200n, feeCents: feeCents(310_200n, 5, A_COST_PPM), place: 'close' }])
+    expect(day.rows).toEqual([{ order: resent[0]!, outcome: 'filled', fillPrice: 310_200n, feeCents: feeCents(310_200n, 5, A_COST_PPM), place: 'close', seen: null }])
     expect(day.fills).toMatchObject([{ id: ASSUMED_FILL_ID_BASE, side: 'buy', shares: 5, price: 310_200n }])
   })
 

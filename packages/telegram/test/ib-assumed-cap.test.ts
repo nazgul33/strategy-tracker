@@ -16,7 +16,7 @@ const VIEW: IbOrdersView = {
 const DATES = ['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11', '2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18']
 const day = (date: string, flag: IbAssumedDayLine['flag'] = null): IbAssumedDayLine => ({
   date, close: 310_200n, high: 318_000n, flag,
-  rows: flag === null ? [{ side: 'buy', type: 'loc', kind: 'main', price: 314_000n, shares: 12, outcome: 'filled', fillPrice: 310_200n }] : [],
+  rows: flag === null ? [{ side: 'buy', type: 'loc', kind: 'main', price: 314_000n, shares: 12, outcome: 'filled', fillPrice: 310_200n, place: 'close', seen: null }] : [],
 })
 const days = (n: number): IbAssumedDayLine[] => DATES.slice(0, n).map((d) => day(d))
 

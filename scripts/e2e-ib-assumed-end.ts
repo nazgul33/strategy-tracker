@@ -69,7 +69,7 @@ async function assumedSellOut(k: IbKit, ledger: Ledger): Promise<void> {
   const last = await morning(k, A(10), true)
   const sent8 = await sentOf(k, A(8))
   const block = [
-    t('ib-assumed-day', 'en', { date: A(8), close: px(usd('42.00')) }), filledLine(sent8[0]!, usd('42.00')), filledLine(sent8[1]!, usd('42.00')), uncertainLine(sent8.at(-1)!, usd('42.30')),
+    t('ib-assumed-day', 'en', { date: A(8), close: px(usd('42.00')) }), filledLine(sent8[0]!, usd('42.00')), filledLine(sent8[1]!, usd('42.00')), uncertainLine(sent8.at(-1)!),
     notFilledLine(1), t('ib-assumed-day', 'en', { date: A(9), close: px(usd('49.50')) }), filledLine(takeProfit, BigInt(takeProfit.price!)), notFilledLine(sent9.length - 1),
     t('ib-assumed-days-how-waiting', 'en'),
   ]

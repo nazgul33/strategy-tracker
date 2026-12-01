@@ -2,9 +2,11 @@ import { isTradingDay, prevTradingDay } from '@st/calendar'
 import type { ISODate } from '@st/core'
 import { feeCents } from '@st/core/money'
 import {
-  ibAssumeDay, ibCloseAt, type IbAssumedOutcome, type IbDayPlace, type IbFill, type IbOrder, type IbPriceSplit,
+  ibAssumeDay, type IbAssumedOutcome, type IbDayPlace, type IbFill, type IbOrder, type IbPriceSplit, type IbSeen,
 } from '@st/strategies/infinite-buying'
+import type { DayBar } from '../repo-types'
 import { daysThatGiveWay } from './assumed-fit'
+import { dayPrices, judgeDay } from './day-judgement'
 import { bookedSliceOf, type IbParts, type IbSentOrders, type IbStoredClose } from './load'
 import type { IbCorrectionRow, IbCycleRow } from './repo-types'
 import { priceSplitsOf } from './splits'
@@ -13,16 +15,19 @@ export type IbAssumedFlag = 'misfit' | 'old-cycle' | 'no-close' | 'bad-log'
 /**
  * `booked`: the run has a booked take-profit fill that day, which stands in for the take-profit order.
  * `place`: where in its day the assumed fill is, null for a row that is not assumed filled.
+ * `seen`: where the price of a limit take-profit was seen: a stored candle or the day's high; null for any other row.
  */
-export interface IbAssumedDayRow { order: IbOrder; outcome: IbAssumedOutcome | 'booked'; fillPrice: bigint | null; feeCents: number | null; place: IbDayPlace | null }
+export interface IbAssumedDayRow {
+  order: IbOrder; outcome: IbAssumedOutcome | 'booked'; fillPrice: bigint | null; feeCents: number | null; place: IbDayPlace | null; seen: IbSeen | null
+}
 export interface IbAssumedDay {
   date: ISODate
   /** In the share basis of that day; null when not stored. A stored high below the close of its day is not a high: null. */
   close: bigint | null; high: bigint | null
   flag: IbAssumedFlag | null
-  /** What the close implies for each sent order, in the order sent. Empty for bad-log, old-cycle and no-close; a misfit day keeps its rows. */
+  /** What the close implies for each sent order, in the order sent (the day's orders as judged by its candles). Empty for bad-log, old-cycle and no-close; a misfit day keeps its rows. */
   rows: IbAssumedDayRow[]
-  /** The assumed fills that count, in id order: those of limit orders first, then those of the close orders. Empty for a flagged day. */
+  /** The assumed fills that count, in id order: those before the close, then those at the close, then those after it. Empty for a flagged day. */
   fills: IbFill[]
   open: boolean
 }
@@ -55,27 +60,14 @@ export function isSettled(parts: SettledParts, day: ISODate): boolean {
 
 interface DayInput {
   sent: IbSentOrders; cycle: IbCycleRow; stored: IbStoredClose | undefined; priceSplits: readonly IbPriceSplit[]
-  takeProfitBooked: boolean
+  takeProfitBooked: boolean; bars: readonly DayBar[]
 }
 
 /**
- * A day's stored close and high read in the day's own share basis, null when not stored. A stored high below the day's close is not a high: null.
- * The one reading the assumption and the labels of waiting screenshot fills share.
- */
-export function dayPrices(
-  date: ISODate, stored: Pick<IbStoredClose, 'close' | 'high'> | undefined, priceSplits: readonly IbPriceSplit[],
-): { close: bigint | null; high: bigint | null } {
-  const at = (price: bigint): bigint => ibCloseAt({ date, close: price }, priceSplits, date)
-  const close = stored === undefined ? null : at(stored.close)
-  const storedHigh = stored === undefined || stored.high === null ? null : at(stored.high)
-  const high = storedHigh !== null && close !== null && storedHigh >= close ? storedHigh : null
-  return { close, high }
-}
-
-/**
- * The day before the fit check: its prices, its flag, its rows in the order sent, and the fills its filled rows make (`filledRows`).
- * A limit order fills during the day, before the close: the fills of limit orders are numbered before those of the close orders (LOC and MOC),
- * each group in the order sent. The average price depends on that order.
+ * The day before the fit check: its prices, its flag, its rows in the order of the day's orders as judged (`judgeDay`), and the fills its
+ * filled rows make (`filledRows`). A fill has a place in its day: the fills before the close (a limit take-profit reached before it) are
+ * numbered before those at the close (LOC and MOC), and those after the close last, each group in the order of the rows. The average
+ * price depends on that order.
  */
 function dayOf(i: DayInput): IbAssumedDay {
   const { sent, cycle } = i
@@ -85,10 +77,11 @@ function dayOf(i: DayInput): IbAssumedDay {
   if (sent.orders === null) return flagged('bad-log')
   if (sent.cycleSeq !== null && sent.cycleSeq < cycle.seq) return flagged('old-cycle')
   if (close === null) return flagged('no-close')
-  const rows = ibAssumeDay(sent.orders, close, high).map((r): IbAssumedDayRow => {
-    if (i.takeProfitBooked && r.order.kind === TAKE_PROFIT) return { order: r.order, outcome: 'booked', fillPrice: null, feeCents: null, place: null }
-    if (r.outcome !== 'filled' || r.fillPrice === null || r.place === null) return { order: r.order, outcome: r.outcome, fillPrice: null, feeCents: null, place: null }
-    return { order: r.order, outcome: 'filled', fillPrice: r.fillPrice, feeCents: feeCents(r.fillPrice, r.order.shares, cycle.costPpm), place: r.place }
+  const judged = judgeDay({ date, rows: sent.rows, bars: i.bars, stored: i.stored, priceSplits: i.priceSplits })
+  const rows = ibAssumeDay(judged.orders!, close, high, judged.judgement).map((r): IbAssumedDayRow => {
+    if (i.takeProfitBooked && r.order.kind === TAKE_PROFIT) return { order: r.order, outcome: 'booked', fillPrice: null, feeCents: null, place: null, seen: null }
+    if (r.outcome !== 'filled' || r.fillPrice === null || r.place === null) return { order: r.order, outcome: r.outcome, fillPrice: null, feeCents: null, place: null, seen: null }
+    return { order: r.order, outcome: 'filled', fillPrice: r.fillPrice, feeCents: feeCents(r.fillPrice, r.order.shares, cycle.costPpm), place: r.place, seen: r.seen }
   })
   // The ids here only order the fills within the day; `assumption` numbers the fills that count.
   const fills = filledRows(rows).map((r, n): IbFill => ({
@@ -100,10 +93,12 @@ function dayOf(i: DayInput): IbAssumedDay {
 type FilledRow = IbAssumedDayRow & { fillPrice: bigint; feeCents: number; place: IbDayPlace }
 const isFilled = (r: IbAssumedDayRow): r is FilledRow => r.outcome === 'filled' && r.fillPrice !== null && r.feeCents !== null && r.place !== null
 
-/** The filled rows of a day in the order their fills are numbered: the limit orders first, then the close orders, each group in the order sent. */
+const PLACES: readonly IbDayPlace[] = ['before-close', 'close', 'after-close']
+
+/** The filled rows of a day in the order their fills are numbered: by place, before the close first, each place in the order of the rows. */
 function filledRows(rows: readonly IbAssumedDayRow[]): FilledRow[] {
   const filled = rows.filter(isFilled)
-  return [...filled.filter((r) => r.order.type === 'limit'), ...filled.filter((r) => r.order.type !== 'limit')]
+  return PLACES.flatMap((place) => filled.filter((r) => r.place === place))
 }
 
 /**
@@ -146,7 +141,7 @@ export function assumption(parts: IbParts, cycle: IbCycleRow, corrections: reado
   const priceSplits = priceSplitsOf(parts.priceSplits, corrections)
   const takeProfitDays = new Set(parts.fills.filter((f) => f.orderKind === TAKE_PROFIT).map((f) => f.filledOn))
   const built = candidates.map((sent) => dayOf({
-    sent, cycle, stored: closes.get(sent.tradeDate), priceSplits, takeProfitBooked: takeProfitDays.has(sent.tradeDate),
+    sent, cycle, stored: closes.get(sent.tradeDate), priceSplits, takeProfitBooked: takeProfitDays.has(sent.tradeDate), bars: parts.bars,
   }))
   const withFills = built.filter((d) => d.fills.length > 0)
   if (withFills.length === 0) return { days: built, notCountedYet }

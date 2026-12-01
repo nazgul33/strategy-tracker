@@ -11,7 +11,7 @@ const BUY = order('buy', 'loc', 'main', 314_000n, 12)
 const BUY_FEE = 26
 
 const row = (o: IbOrder, outcome: IbAssumedRowView['outcome'], fillPrice: bigint | null = null, feeCents: number | null = null): IbAssumedRowView =>
-  ({ side: o.side, type: o.type, kind: o.kind, price: o.price, shares: o.shares, remarks: o.remarks, outcome, fillPrice, feeCents })
+  ({ side: o.side, type: o.type, kind: o.kind, price: o.price, shares: o.shares, remarks: o.remarks, outcome, fillPrice, feeCents, place: outcome === 'filled' ? (o.type === 'limit' ? 'before-close' : 'close') : null, seen: null })
 
 /** The explanation of the days a reader of `orderDay` is shown. */
 async function explained(s: Awaited<ReturnType<typeof assumedSetup>>, orderDay = A_NEXT) {
@@ -97,7 +97,7 @@ describe('assumedExplain', () => {
     await s.close(A_DAY, 310_200n, 318_000n)
     expect(await explained(s)).toEqual([
       { code: 'assumed-day', params: { date: A_DAY, close: '31.02', high: '31.80', filled: 1, notFilled: 2, uncertain: 1, notPlaced: 0, flag: '' } },
-      { code: 'assumed-fill', params: { date: A_DAY, side: 'buy', type: 'loc', kind: 'main', shares: 12, price: '31.40', fillPrice: '31.02' } },
+      { code: 'assumed-fill', params: { date: A_DAY, side: 'buy', type: 'loc', kind: 'main', shares: 12, price: '31.40', fillPrice: '31.02', place: 'close', seen: '', at: '', session: '' } },
       { code: 'assumed-uncertain', params: { date: A_DAY, kind: 'take-profit', shares: 75, price: '36.20', high: '31.80' } },
     ])
   })
@@ -115,7 +115,7 @@ describe('assumedExplain', () => {
     expect(await explained(s)).toEqual([
       { code: 'assumed-day', params: { date: A_DAY, close: '31.02', high: '', filled: 1, notFilled: 0, uncertain: 1, notPlaced: 1, flag: '' } },
       { code: 'assumed-uncertain', params: { date: A_DAY, kind: 'take-profit', shares: 75, price: '36.20', high: '' } },
-      { code: 'assumed-fill', params: { date: A_DAY, side: 'sell', type: 'moc', kind: 'reverse-sell', shares: 10, price: '', fillPrice: '31.02' } },
+      { code: 'assumed-fill', params: { date: A_DAY, side: 'sell', type: 'moc', kind: 'reverse-sell', shares: 10, price: '', fillPrice: '31.02', place: 'close', seen: '', at: '', session: '' } },
     ])
   })
 
@@ -127,7 +127,7 @@ describe('assumedExplain', () => {
     await s.fill('sell', 75, 362_500n, A_DAY, 'take-profit')
     expect(await explained(s)).toEqual([
       { code: 'assumed-day', params: { date: A_DAY, close: '31.02', high: '31.80', filled: 1, notFilled: 2, uncertain: 0, notPlaced: 0, flag: '' } },
-      { code: 'assumed-fill', params: { date: A_DAY, side: 'buy', type: 'loc', kind: 'main', shares: 12, price: '31.40', fillPrice: '31.02' } },
+      { code: 'assumed-fill', params: { date: A_DAY, side: 'buy', type: 'loc', kind: 'main', shares: 12, price: '31.40', fillPrice: '31.02', place: 'close', seen: '', at: '', session: '' } },
     ])
   })
 
@@ -143,7 +143,7 @@ describe('assumedExplain', () => {
     const none = { filled: 0, notFilled: 0, uncertain: 0, notPlaced: 0 }
     expect(await explained(s)).toEqual([
       { code: 'assumed-day', params: { date: THU, close: '31.02', high: '', filled: 1, notFilled: 0, uncertain: 0, notPlaced: 0, flag: '' } },
-      { code: 'assumed-fill', params: { date: THU, side: 'buy', type: 'loc', kind: 'main', shares: 12, price: '31.40', fillPrice: '31.02' } },
+      { code: 'assumed-fill', params: { date: THU, side: 'buy', type: 'loc', kind: 'main', shares: 12, price: '31.40', fillPrice: '31.02', place: 'close', seen: '', at: '', session: '' } },
       { code: 'assumed-day', params: { date: FRI, close: '', high: '', ...none, flag: 'no-close' } },
       { code: 'assumed-day', params: { date: A_DAY, close: '31.10', high: '31.90', ...none, flag: 'misfit' } },
     ])

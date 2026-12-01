@@ -168,10 +168,16 @@ export function makeIbFakes(opts: {
     },
   } satisfies IbRefPriceRepo
 
-  // `sentAt` is the row's `createdAt` as epoch seconds, as the real repository reads it; a test sets `createdAt` of a pushed row to move it
+  // `sentAt` is the row's `createdAt` ('YYYY-MM-DD HH:MM:SS', UTC) as epoch seconds, as the real repository reads it; a test sets `createdAt` of a
+  // pushed row to move it. Another form would read as NaN, and every comparison with a candle's time would then be false: it throws instead.
+  const sentAtOf = (r: IbDayLogRow): number => {
+    const ms = /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(r.createdAt) ? Date.parse(`${r.createdAt.replace(' ', 'T')}Z`) : Number.NaN
+    if (Number.isNaN(ms)) throw new Error(`ib day log ${r.id}: createdAt '${r.createdAt}' is not 'YYYY-MM-DD HH:MM:SS'`)
+    return ms / 1000
+  }
   const sentRows = (match: (r: IbDayLogRow) => boolean): IbSentRow[] =>
     logs.filter((r) => match(r) && (r.kind === 'morning' || r.kind === 'resend')).sort((a, b) => a.id - b.id)
-      .map((r) => ({ id: r.id, tradeDate: r.tradeDate, ordersJson: r.ordersJson, cycleSeq: cycleSeqOf(r.stateJson), sentAt: Date.parse(`${r.createdAt.replace(' ', 'T')}Z`) / 1000 }))
+      .map((r) => ({ id: r.id, tradeDate: r.tradeDate, ordersJson: r.ordersJson, cycleSeq: cycleSeqOf(r.stateJson), sentAt: sentAtOf(r) }))
   const ibDayLogRepo = {
     async insert(row: NewIbDayLog) { const id = logId(logs); logs.push({ ...row, id, createdAt: FAKE_CREATED_AT }); return id },
     async get(runId: number, id: number) { const r = logs.find((x) => x.id === id && x.runId === runId); return r ? { ...r } : null },

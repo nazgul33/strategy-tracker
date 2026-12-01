@@ -1,23 +1,31 @@
 import { isTradingDay, prevTradingDay } from '@st/calendar'
 import type { ISODate } from '@st/core'
 import { formatUsd } from '@st/core/money'
-import type { IbAssumedOutcome, IbExplainStep } from '@st/strategies/infinite-buying'
+import type { IbAssumedOutcome, IbDayPlace, IbExplainStep, IbSeen, IbSession } from '@st/strategies/infinite-buying'
 import { isSettled, type IbAssumedDay, type IbAssumedFlag, type IbAssumption } from './assumed'
 import type { IbParts } from './load'
 import type { IbCycleRow } from './repo-types'
 
-/** A sent order next to what its day's close implies for it. `booked`: a booked take-profit fill stands in for the order. */
+/** Where the price of a take-profit was seen: the candle (its start as an ISO instant and its session) or the day's high. */
+export type IbSeenView = { by: 'candle'; at: string; session: IbSession } | { by: 'day-high' }
+/**
+ * A sent order next to what its day's close implies for it. `booked`: a booked take-profit fill stands in for the order.
+ * `place`: where in its day an assumed fill is; `seen`: where a take-profit's price was seen. Both null for a row that is not assumed filled.
+ */
 export interface IbAssumedRowView {
   side: 'buy' | 'sell'; type: 'loc' | 'moc' | 'limit'; kind: string; price: bigint | null; shares: number; remarks: string[]
-  outcome: IbAssumedOutcome | 'booked'; fillPrice: bigint | null; feeCents: number | null
+  outcome: IbAssumedOutcome | 'booked'; fillPrice: bigint | null; feeCents: number | null; place: IbDayPlace | null; seen: IbSeenView | null
 }
+
+export const seenView = (seen: IbSeen | null): IbSeenView | null =>
+  seen === null ? null : seen.by === 'day-high' ? seen : { by: 'candle', at: new Date(seen.startAt * 1000).toISOString(), session: seen.session }
 /** An assumed day as it is shown and logged: its prices, its flag and its rows in the order sent. A flagged day counts as nothing filled. */
 export interface IbAssumedDayView { date: ISODate; close: bigint | null; high: bigint | null; flag: IbAssumedFlag | null; open: boolean; rows: IbAssumedRowView[] }
 
 const dayView = (d: IbAssumedDay): IbAssumedDayView => ({
   date: d.date, close: d.close, high: d.high, flag: d.flag, open: d.open,
-  rows: d.rows.map(({ order: o, outcome, fillPrice, feeCents }) => ({
-    side: o.side, type: o.type, kind: o.kind, price: o.price, shares: o.shares, remarks: [...o.remarks], outcome, fillPrice, feeCents,
+  rows: d.rows.map(({ order: o, outcome, fillPrice, feeCents, place, seen }) => ({
+    side: o.side, type: o.type, kind: o.kind, price: o.price, shares: o.shares, remarks: [...o.remarks], outcome, fillPrice, feeCents, place, seen: seenView(seen),
   })),
 })
 
@@ -41,6 +49,8 @@ const usd = (v: bigint | null): string => (v === null ? '' : formatUsd(v))
 /**
  * The steps that say what the plan's figures assume, day by day: one `assumed-day` step with the day's prices and how many of its rows
  * are filled, not filled, uncertain and not placed, then one step per filled row and per uncertain row, in the order sent.
+ * A filled row's step also says where in its day the fill is (`place`) and where the price was seen (`seen`: `candle`, with the candle's
+ * start `at` and its `session`, or `day-high`; empty for a row no take-profit judgement is about).
  * A flagged day has its day step only, with the flag and no count; an unflagged day's `flag` is empty. A `booked` row is a fact: it counts
  * in none of the numbers and has no step.
  */
@@ -60,7 +70,10 @@ export function assumedExplain(days: readonly IbAssumedDayView[]): IbExplainStep
       if (r.outcome === 'filled') {
         out.push({
           code: 'assumed-fill',
-          params: { date: d.date, side: r.side, type: r.type, kind: r.kind, shares: r.shares, price: usd(r.price), fillPrice: usd(r.fillPrice) },
+          params: {
+            date: d.date, side: r.side, type: r.type, kind: r.kind, shares: r.shares, price: usd(r.price), fillPrice: usd(r.fillPrice),
+            place: r.place ?? '', seen: r.seen?.by ?? '', at: r.seen?.by === 'candle' ? r.seen.at : '', session: r.seen?.by === 'candle' ? r.seen.session : '',
+          },
         })
       } else if (r.outcome === 'uncertain') {
         out.push({ code: 'assumed-uncertain', params: { date: d.date, kind: r.kind, shares: r.shares, price: usd(r.price), high: usd(d.high) } })

@@ -37,14 +37,16 @@ const priceOf = (o: IbOrder): bigint => o.price as bigint
 
 /**
  * The rows of the newest row's cycle, each with its placed take-profit and its window of candles. A row whose orders cannot be read
- * was still sent and replaced what was at the broker: it takes part with no take-profit and closes the window before it.
+ * was still sent and replaced what was at the broker: it takes part with no take-profit and closes the window before it. So does a
+ * row whose cycle number cannot be read (its state is damaged) when the newest row's is known: it is never a row of another cycle.
  */
 function partsOf(rows: readonly IbSentDay[], bars: readonly IbDayBar[]): Part[] {
   const newest = rows[rows.length - 1]
   if (!newest) return []
+  const unknownCycle = (r: IbSentDay): boolean => newest.cycleSeq !== null && r.cycleSeq === null
   const parts: Part[] = rows
-    .filter((r) => r.cycleSeq === newest.cycleSeq)
-    .map((r) => ({ sentAt: r.sentAt, takeProfit: r.orders?.find(placed) ?? null, bars: [] }))
+    .filter((r) => r.cycleSeq === newest.cycleSeq || unknownCycle(r))
+    .map((r) => ({ sentAt: r.sentAt, takeProfit: unknownCycle(r) ? null : r.orders?.find(placed) ?? null, bars: [] }))
   for (const c of bars) {
     let owner = -1
     parts.forEach((p, i) => { if (p.sentAt < c.startAt + CANDLE_SECONDS) owner = i })

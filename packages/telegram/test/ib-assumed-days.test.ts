@@ -6,7 +6,7 @@ import { ibAssumedThrough, renderIbOrders, renderIbWaiting, type IbAssumedDayLin
 type Row = IbAssumedDayLine['rows'][number]
 type Lang = 'en' | 'ko'
 const row = (side: Row['side'], type: Row['type'], kind: string, price: bigint | null, shares: number, outcome: Row['outcome'], fillPrice: bigint | null = null): Row =>
-  ({ side, type, kind, price, shares, outcome, fillPrice })
+  ({ side, type, kind, price, shares, outcome, fillPrice, place: outcome === 'filled' ? (type === 'limit' ? 'before-close' : 'close') : null, seen: null })
 
 const VIEW: IbOrdersView = {
   runId: 200001, name: 'Soxl', ticker: 'SOXL', date: '2026-12-08', provisional: false, cycleSeq: 2,
@@ -51,7 +51,7 @@ describe('renderIbOrders: assumed days', () => {
     expect(en.slice(1, 7)).toEqual([
       '2026-12-07: the fills are not booked. Assumed from the close $31.02:',
       '  filled      Buy LOC 12 @ $31.40 (main row) → 12 @ $31.02',
-      '  uncertain   Sell limit 75 @ $36.20 (take-profit): the day high was $31.80. If it filled before or after hours, book it as a take-profit fill.',
+      '  uncertain   Sell limit 75 @ $36.20 (take-profit): no stored price of the day reached it. If it filled, book it as a take-profit fill.',
       '  not filled  3 other orders',
       HOW,
       MODE,
@@ -59,7 +59,7 @@ describe('renderIbOrders: assumed days', () => {
     expect(block([MONDAY], 'ko')).toEqual([
       '2026-12-07: 체결이 기록되지 않았습니다. 종가 $31.02 기준으로 가정합니다:',
       '  체결  매수 LOC 12주 @ $31.40 (메인 행) → 12주 @ $31.02',
-      '  불확실  매도 지정가 75주 @ $36.20 (익절): 그날 고가는 $31.80입니다. 장 시작 전이나 장 마감 후에 체결되었다면 익절 체결로 기록하세요.',
+      '  불확실  매도 지정가 75주 @ $36.20 (익절): 그날 저장된 가격 중 이 가격에 도달한 것이 없습니다. 체결되었다면 익절 체결로 기록하세요.',
       '  미체결  그 밖의 주문 3건',
       HOW_KO,
     ])
@@ -81,7 +81,7 @@ describe('renderIbOrders: assumed days', () => {
       '2026-12-07: the fills are not booked. Assumed from the close $31.02:',
       '  filled      Sell MOC 5 (reverse sell) → 5 @ $31.02',
       '  filled      Buy LOC 12 @ $31.40 (main row) → 12 @ $31.02',
-      '  uncertain   Sell limit 5 @ $34.00 (take-profit): the day high was $31.80. If it filled before or after hours, book it as a take-profit fill.',
+      '  uncertain   Sell limit 5 @ $34.00 (take-profit): no stored price of the day reached it. If it filled, book it as a take-profit fill.',
       '  not placed  Buy LOC 1 @ $25.00 (ladder row): outside the order price acceptance range',
       '  booked      take-profit: you booked this one yourself',
       '  not filled  1 other order',
@@ -91,7 +91,7 @@ describe('renderIbOrders: assumed days', () => {
       '2026-12-07: 체결이 기록되지 않았습니다. 종가 $31.02 기준으로 가정합니다:',
       '  체결  매도 MOC 5주 (리버스 매도) → 5주 @ $31.02',
       '  체결  매수 LOC 12주 @ $31.40 (메인 행) → 12주 @ $31.02',
-      '  불확실  매도 지정가 5주 @ $34.00 (익절): 그날 고가는 $31.80입니다. 장 시작 전이나 장 마감 후에 체결되었다면 익절 체결로 기록하세요.',
+      '  불확실  매도 지정가 5주 @ $34.00 (익절): 그날 저장된 가격 중 이 가격에 도달한 것이 없습니다. 체결되었다면 익절 체결로 기록하세요.',
       '  내지 않음  매수 LOC 1주 @ $25.00 (사다리 행): 주문가 허용 범위 밖',
       '  기록됨  익절: 직접 기록한 체결입니다',
       '  미체결  그 밖의 주문 1건',
@@ -104,27 +104,23 @@ describe('renderIbOrders: assumed days', () => {
     expect(block([day])[1]).toBe('  filled      Sell limit 75 @ $36.20 (take-profit) → 75 @ $36.20')
   })
 
-  test('without a stored high the uncertain line says what the close says', () => {
+  test('the uncertain line does not depend on the day\'s high', () => {
     const day = { ...MONDAY, high: null }
-    expect(block([day])[2]).toBe(
-      '  uncertain   Sell limit 75 @ $36.20 (take-profit): the close did not reach it. If it filled during the day or after hours, book it as a take-profit fill.',
-    )
-    expect(block([day], 'ko')[2]).toBe(
-      '  불확실  매도 지정가 75주 @ $36.20 (익절): 종가가 이 가격에 미치지 못했습니다. 장중이나 장 마감 후에 체결되었다면 익절 체결로 기록하세요.',
-    )
+    expect(block([day])[2]).toBe(block([MONDAY])[2])
+    expect(block([day], 'ko')[2]).toBe(block([MONDAY], 'ko')[2])
   })
 
   test('a day with no filled row says so, and its other lines still follow', () => {
     const none = { ...MONDAY, rows: MONDAY.rows.slice(1) }
     expect(block([none])).toEqual([
       '2026-12-07: the fills are not booked. At the close $31.02 no order is assumed filled.',
-      '  uncertain   Sell limit 75 @ $36.20 (take-profit): the day high was $31.80. If it filled before or after hours, book it as a take-profit fill.',
+      '  uncertain   Sell limit 75 @ $36.20 (take-profit): no stored price of the day reached it. If it filled, book it as a take-profit fill.',
       '  not filled  3 other orders',
       HOW,
     ])
     expect(block([none], 'ko')).toEqual([
       '2026-12-07: 체결이 기록되지 않았습니다. 종가 $31.02 기준으로 체결되었다고 가정하는 주문이 없습니다.',
-      '  불확실  매도 지정가 75주 @ $36.20 (익절): 그날 고가는 $31.80입니다. 장 시작 전이나 장 마감 후에 체결되었다면 익절 체결로 기록하세요.',
+      '  불확실  매도 지정가 75주 @ $36.20 (익절): 그날 저장된 가격 중 이 가격에 도달한 것이 없습니다. 체결되었다면 익절 체결로 기록하세요.',
       '  미체결  그 밖의 주문 3건',
       HOW_KO,
     ])
@@ -207,7 +203,7 @@ describe('renderIbWaiting', () => {
       SKIP,
       '2026-12-07: the fills are not booked. Assumed from the close $31.02:',
       '  filled      Buy LOC 12 @ $31.40 (main row) → 12 @ $31.02',
-      '  uncertain   Sell limit 75 @ $36.20 (take-profit): the day high was $31.80. If it filled before or after hours, book it as a take-profit fill.',
+      '  uncertain   Sell limit 75 @ $36.20 (take-profit): no stored price of the day reached it. If it filled, book it as a take-profit fill.',
       '  not filled  3 other orders',
       'Settle this with the button, on the run page, or by booking the fills.',
     ])

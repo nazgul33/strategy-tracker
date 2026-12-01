@@ -13,7 +13,7 @@ const VIEW: IbOrdersView = {
 }
 
 type Row = IbAssumedDayLine['rows'][number]
-const FILLED: Row = { side: 'buy', type: 'loc', kind: 'main', price: 314_000n, shares: 12, outcome: 'filled', fillPrice: 310_200n }
+const FILLED: Row = { side: 'buy', type: 'loc', kind: 'main', price: 314_000n, shares: 12, outcome: 'filled', fillPrice: 310_200n, place: 'close', seen: null }
 
 /** The five days a message shows, each a block of a day line and twenty filled rows: together longer than one Telegram message. */
 const ROWS = 20

@@ -98,17 +98,20 @@ describe('what a day expected', () => {
     expect((await read(s, [A_DAY])).get(A_DAY)).toMatchObject({ close: 310_200n, high: 318_000n })
   })
 
-  it('the days are read through the narrow read of the orders, once, and never through the whole rows', async () => {
+  it('the days are read through the sent rows and the candles, once each, and never through the whole rows', async () => {
     const s = await assumedSetup()
     await s.sent(A_DAY, DAY_ORDERS)
     await s.sent(A_NEXT, DAY_ORDERS)
     const log = s.f.repos.ibDayLogRepo
     const calls: string[] = []
-    const narrow = log.ordersForDates.bind(log)
-    log.ordersForDates = async (...args) => { calls.push('ordersForDates'); return narrow(...args) }
+    const sent = log.sentForDates.bind(log)
+    log.sentForDates = async (...args) => { calls.push('sentForDates'); return sent(...args) }
+    const bars = s.f.repos.priceBarRepo
+    const candles = bars.barsOn.bind(bars)
+    bars.barsOn = async (...args) => { calls.push('barsOn'); return candles(...args) }
     log.latestForDate = async () => { calls.push('latestForDate'); throw new Error('the whole row was read') }
     const days = await read(s, [A_NEXT, A_DAY])
-    expect(calls).toEqual(['ordersForDates'])
+    expect(calls.sort()).toEqual(['barsOn', 'sentForDates'])
     expect(days.get(A_DAY)).toMatchObject({ orders: DAY_ORDERS, checked: false })
     expect(days.get(A_NEXT)).toMatchObject({ orders: DAY_ORDERS, checked: false })
   })

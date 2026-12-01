@@ -67,6 +67,15 @@ test('a row that cannot be read was still sent: it closes the previous window an
   expect(judge(rows, [bar(11, 0, 'regular', P2)])).toMatchObject({ order: tp(P2), outcome: 'filled' })
 })
 
+test('a row whose cycle number cannot be read takes part with no take-profit when the newest row\'s cycle is known: it closes the previous window', () => {
+  const rows = [row(4, 30, [tp(P1)], 4), row(9, 0, null, null), row(11, 10, [tp(P2)], 4)]
+  expect(judge(rows, [bar(10, 0, 'regular', P1)])).toEqual({ order: tp(P2), outcome: 'uncertain', place: null, seen: null })
+  expect(judge(rows, [bar(8, 30, 'pre', P1)])).toMatchObject({ order: tp(P1), outcome: 'filled' })
+  // Orders that can be read next to an unreadable cycle number are still not a take-profit of the cycle.
+  const readable = [row(4, 30, [tp(P1)], 4), row(9, 0, [tp(P1)], null), row(11, 10, [tp(P2)], 4)]
+  expect(judge(readable, [bar(10, 0, 'regular', P1)])).toMatchObject({ order: tp(P2), outcome: 'uncertain' })
+})
+
 test('a newest row that cannot be read leaves the day unjudged, whatever an earlier row reached', () => {
   const rows = [row(4, 30, [tp(P1)]), row(11, 10, null)]
   expect(judge(rows, [bar(10, 0, 'regular', P1)])).toBeNull()

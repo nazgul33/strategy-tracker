@@ -228,6 +228,18 @@ describe('fake ibDayLogRepo', () => {
     expect(await f.repos.ibDayLogRepo.listSent(1, '2026-11-06')).toEqual([])
   })
 
+  test('a sent row\'s moment is its createdAt as epoch seconds, and a createdAt of another form throws instead of reading as NaN', async () => {
+    const f = makeIbFakes()
+    const id = await log(f, 1, '2026-11-03', 'morning')
+    f.logs.find((r) => r.id === id)!.createdAt = '2026-11-03 14:30:15'
+    expect((await f.repos.ibDayLogRepo.sentForDates(1, ['2026-11-03']))[0]!.sentAt).toBe(Date.UTC(2026, 10, 3, 14, 30, 15) / 1000)
+    for (const bad of ['2026-11-03T14:30:15Z', '2026-11-03', 'now', '']) {
+      f.logs.find((r) => r.id === id)!.createdAt = bad
+      await expect(f.repos.ibDayLogRepo.sentForDates(1, ['2026-11-03'])).rejects.toThrow(`createdAt '${bad}'`)
+      await expect(f.repos.ibDayLogRepo.listSent(1, '2026-11-03')).rejects.toThrow('is not')
+    }
+  })
+
   test('ordersForDates answers the orders of the row latestForDate gives, ascending by day, and nothing for a day with no row of the kinds', async () => {
     const f = makeIbFakes()
     const put = (runId: number, tradeDate: string, kind: 'morning' | 'resend' | 'provisional' | 'skipped', ordersJson: string) =>
