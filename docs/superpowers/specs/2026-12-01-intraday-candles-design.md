@@ -15,7 +15,8 @@ the day.
 Yahoo's chart endpoint serves 30-minute candles for the pre-market (04:00 to 09:30 New York), the
 regular session and the after-market, but only for the last 60 days. Older ones cannot be
 fetched later. So the history a simulator can use starts on the day the app begins to keep them.
-This change makes the app collect them every 30 minutes and keep them. Nothing reads them yet.
+This change makes the app collect them every 30 minutes and keep them. Their first readers
+come with the next change.
 
 What was measured on 2026-11-30 (TQQQ, SOXL, UPRO, TECL, FNGU), and holds for this design:
 
@@ -61,8 +62,9 @@ What was measured on 2026-11-30 (TQQQ, SOXL, UPRO, TECL, FNGU), and holds for th
 
 ## Non-goals
 
-- Reading the candles anywhere: the 04:30 job, the assumed fills, the take-profit rule and the
-  dashboard are unchanged. The simulator and #163 are later rounds.
+- Reading the candles: this change only collects and stores them. The 04:30 job and the
+  take-profit rule start reading them in the next change
+  (`2026-12-01-ib-candles-in-use-design.md`); the simulator is a later round.
 - 1-minute candles (thirteen times the rows, 8 days per request) and any other candle size kept up
   to date. The 1-hour candles are a one-time backfill.
 - Another price provider.
