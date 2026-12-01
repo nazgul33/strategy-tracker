@@ -15,7 +15,7 @@
  * wire/capture against a fake vision model → duplicate guard → HTTP pending
  * confirm → state asserts → morning digest (+ cut-loss stops) → web viewmodels → stop-fill booking →
  * sim drafts (cached bars) → screenshot retention + vision review → web screenshot upload → deterministic sim → Value Rebalancing → VR screenshots →
- * the dashboard → Infinite Buying → on assumed fills → on screenshots. Steps live in e2e-*.ts.
+ * the dashboard → Infinite Buying → on assumed fills → on screenshots → intraday candles. Steps live in e2e-*.ts.
  * Exit 0 = every pinned assertion below held.
  */
 import { getDb, closeDb, applyMigrations } from '../apps/server/src/db/client'
@@ -41,6 +41,7 @@ import { checkVr, storingCloses } from './e2e-vr'
 import { checkVrCapture } from './e2e-vr-capture'
 import { checkDashboard } from './e2e-dashboard'
 import { checkIbStories } from './e2e-ib-stories'
+import { checkPriceBars } from './e2e-price-bars'
 import { makePhoto } from './e2e-photo'
 
 // ---- fixtures ------------------------------------------------------------
@@ -254,7 +255,6 @@ async function main(): Promise<void> {
 
     // ---- cut-loss: sell booked at a trigger lands in its bucket, sibling sell_loc cancelled
     await checkStopBooking(ctx, runId, TODAY, httpSends)
-
     // ---- order-type attribution + refusing future-dated fills, on runs of their own
     await checkOrderType(ctx, TODAY, PREV, () => runMorningPipeline(dayDeps))
 
@@ -270,8 +270,8 @@ async function main(): Promise<void> {
     await checkVr(ctx, TODAY, () => runMorningPipeline(storingCloses(dayDeps, repos.priceHistoryRepo)), sent) // Value Rebalancing: closes stored as main.ts does
     await checkVrCapture(ctx, TODAY, () => runMorningPipeline(storingCloses(dayDeps, repos.priceHistoryRepo)), sent) // VR screenshots: pinned upload, confirm, the cycle hold, a shared ticker
     await checkDashboard(ctx, TODAY, dayDeps, repos.priceHistoryRepo, httpDeps) // dashboard: every row and total from the lists and the stored closes; a paused VR run's close caught up
-    // Infinite Buying: the 04:30 job, orders, reverse mode, splits; assumed fills and their settling; screenshot intake (e2e-ib-stories.ts)
-    await checkIbStories(ctx, dayDeps, httpDeps, sent)
+    await checkIbStories(ctx, dayDeps, httpDeps, sent) // Infinite Buying: the 04:30 job, orders, reverse mode, splits; assumed fills; screenshot intake
+    await checkPriceBars(ctx, dayDeps, httpDeps, repos, db.$client) // intraday candles: the 34 runs a day, the guards, a split, the status route (own clock and fake provider)
 
     // ---- teardown + idempotency proof -----------------------------------------
     await closeDb()
