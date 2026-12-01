@@ -34,5 +34,6 @@ export function makePriceBarsDeps(w: PriceBarsWiring): PriceBarsDeps {
     repo: priceBarRepo,
     collect: (ticker, size, range) => collectBars(ticker, size, range, collectDeps),
     ownerTickers: async () => parseOwnerTickers((await settingsRepo.getAll()).barTickers),
+    settings: settingsRepo,
   }
 }

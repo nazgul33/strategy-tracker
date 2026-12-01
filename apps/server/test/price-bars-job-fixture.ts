@@ -32,6 +32,7 @@ export async function setup(o: { now?: Date; mr?: string; vr?: string | null; ow
   const owner = { list: o.owner ?? [], fail: false }
   const priceBars: PriceBarsDeps = {
     repo: bars.priceBarRepo,
+    settings: day.f.repos.settingsRepo,
     ownerTickers: async () => {
       if (owner.fail) throw new Error('settings down')
       return owner.list

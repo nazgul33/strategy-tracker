@@ -2,6 +2,7 @@ import { dayInfo } from '@st/calendar'
 import type { BarSize } from '@st/market-data/intraday'
 import type { PriceBarRepo } from '../domain/repo-types'
 import type { CollectOutcome, CollectRange } from '../market/price-bars'
+import { notifyPriceBars } from '../wire/price-bars-notice'
 import { liveTickers } from './close-catchup'
 import type { DayDeps } from './day'
 import { nyNow } from './evening-closes'
@@ -11,6 +12,8 @@ export interface PriceBarsDeps {
   repo: PriceBarRepo
   /** The owner's list (settings key `barTickers`); a throw counts as an empty list. */
   ownerTickers: () => Promise<string[]>
+  /** The settings table: the day of the last candle notice (`barNoticeDay`) is kept there. */
+  settings: { getAll(): Promise<Record<string, string>>; set(key: string, value: string): Promise<void> }
 }
 
 export interface PriceBarsCounts {
@@ -124,7 +127,8 @@ async function serveTicker(ticker: string, source: 'run' | 'owner', run: RunStat
 
 /**
  * Collects the candles of every live ticker (active and paused runs of all three strategies) and of the owner's list, in that
- * order, one request at a time. Silent: no message, no run lock, no change to any run or order. Never throws; a ticker that
+ * order, one request at a time. No run lock, no change to any run or order; its only message is the once-a-day notice of
+ * candles that fell behind or are not being stored (`notifyPriceBars`). Never throws; a ticker that
  * goes wrong is logged and counted as failed, and the others go on. One run at a time: a call while one is going answers
  * 'busy'. The crons call it at 34 minutes of the trading day; nothing runs at start-up.
  */
@@ -162,6 +166,7 @@ export async function runPriceBars(deps: DayDeps): Promise<PriceBarsResult> {
     }
     const result = summary()
     last = { at, result }
+    await notifyPriceBars(deps, result)
     return result
   } catch (e) {
     console.error('[price-bars] run failed:', String(e))
