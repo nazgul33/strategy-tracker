@@ -124,11 +124,15 @@ A row of the answer is stored only when both hold:
 
 Nothing else decides it; whether a later row is in the answer does not matter.
 
-A stored candle can still change: a late print reaches the provider minutes after the window
-ended. Every run writes the whole answer again, so a candle is corrected by the runs that follow
-it. A reader treats the newest candle as provisional until the next run. (My call: the owner
-wants the candles during the day, so they are stored as soon as they are over and corrected,
-not held back.)
+A stored candle of today can still change: a late print reaches the provider minutes after the
+window ended. Every run writes today's candles of the answer again, so a candle is corrected by
+the runs that follow it the same day, the last time at 21:03. A reader treats the newest candle
+as provisional until the next run. (My call: the owner wants the candles during the day, so they
+are stored as soon as they are over and corrected, not held back.)
+
+A candle of a day before today is written only when it is missing. So once a day is over its
+stored candles do not change, except by a split's adjustment; what a reader worked out from a
+past day changes only when a hole in it is filled.
 
 ### The job
 
@@ -192,8 +196,8 @@ backfills:
    is stored for that ticker in that run, and the ticker is reported (below) as "prices changed
    like a split". When the event arrives, guard 1 adjusts the stored candles and the runs go on.
 
-An upsert of a candle the provider serves adjusted overwrites the arithmetic result with the
-provider's own figure, which is the same up to rounding. An owner's split changes no stored
+A past day's candle is not written again, so the arithmetic result stays (the provider's own
+adjusted figure is the same up to rounding). An owner's split changes no stored
 candle, as it changes no stored daily price; a provider's split that replaces an owner's adjusts
 the candles once, at that record. The split's announcement to the owner is unchanged.
 
