@@ -34,7 +34,7 @@ describe('renderIbSkipped', () => {
       'Soxl (SOXL): the split calendar lists 3-for-2 for 2026-12-07 and the price provider has not reported it. No orders were sent. They go out by themselves once the provider reports the split. Meanwhile, on the run\'s page you can enter the split, fix shares and price, or dismiss the calendar entry if it is wrong, and then send the orders again.',
     )
     expect(renderIbSkipped({ ...v, reason: 'split-expected', expected }, 'ko')).toBe(
-      'Soxl (SOXL): 분할 캘린더에 2026-12-07에 3대 2 분할이 올라 있지만 가격 제공처가 아직 보고하지 않았습니다. 주문을 보내지 않았습니다. 가격 제공처가 분할을 보고하면 주문이 자동으로 나갑니다. 그동안 런 페이지에서 분할 비율을 입력하거나, 수량과 가격을 수정하거나, 캘린더 항목이 잘못되었다면 항목을 무시할 수 있으며, 그 뒤 주문을 다시 보낼 수 있습니다.',
+      'Soxl (SOXL): 분할 일정에 2026-12-07에 3대 2 분할이 올라 있지만 가격 제공처가 아직 보고하지 않았습니다. 주문을 보내지 않았습니다. 가격 제공처가 분할을 보고하면 주문이 자동으로 나갑니다. 그동안 런 페이지에서 분할 비율을 입력하거나, 수량과 가격을 수정하거나, 일정의 항목이 잘못되었다면 그 항목을 무시할 수 있으며, 그 뒤 주문을 다시 보낼 수 있습니다.',
     )
   })
   test('an expected split whose ratio could not be read is worded with the calendar\'s own text', () => {
