@@ -1,4 +1,5 @@
 import { describe, expect, spyOn, test } from 'bun:test'
+import { logIbPlan } from '../src/domain/ib/resend'
 import { inOrder } from '../src/wire/ib-after-split'
 import { IB_PREV, IB_TODAY, addIbRun, silence } from './ib-day-fixture'
 import { skippedForSplit, type Setup } from './ib-expected-split-fixture'
@@ -100,6 +101,51 @@ describe('after a split is recorded', () => {
       s.f.repos.ibRunRepo.list = async () => { throw new Error('db down') }
       await after({ ticker: 'TQQQ' })
       expect(kinds(s)).toEqual(['skipped'])
+    } finally {
+      restore()
+    }
+  })
+})
+
+describe('after a split is recorded: rows that came after the skip', () => {
+  const AT_10_00 = new Date(`${IB_TODAY}T15:00:00Z`) // winter: New York is UTC-5
+
+  /** Skipped at 07:00 with no reference stored; the owner dismisses the entry, and `resend` is what happens next. */
+  async function dismissed(resend: 'provisional' | 'sent') {
+    const set = await skippedForSplit({ jobPremarket: null, afterPremarket: 505_000n, at: AT_10_00 })
+    const { s } = set
+    await s.f.repos.splitCalendarRepo.dismiss(s.f.cal.rows[0]!.id)
+    if (resend === 'provisional') await logIbPlan((await s.f.repos.ibRunRepo.get(s.runId))!, 'en', { repos: s.f.repos, now: { today: IB_TODAY, time: '10:00' } })
+    else await s.f.repos.ibDayLogRepo.insert({ runId: s.runId, tradeDate: IB_TODAY, kind: 'resend', stateJson: '{"cycleSeq":1}', ordersJson: '[]', explainJson: '[]', engineVersion: 3 })
+    return set
+  }
+
+  test('a provisional row of the owner\'s resend does not hide the skip: the reference is stored and the orders are sent once, as final', async () => {
+    const restore = silence()
+    try {
+      const { s, record } = await dismissed('provisional')
+      expect(kinds(s)).toEqual(['skipped', 'provisional'])
+      expect(s.f.ib.refs).toEqual([])
+      await record()
+      expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 505_000n, source: 'premarket' }])
+      expect(kinds(s)).toEqual(['skipped', 'provisional', 'resend'])
+      expect(JSON.parse(s.f.ib.logs[2]!.stateJson)).toMatchObject({ provisional: false, blocked: null })
+      expect(s.sent).toHaveLength(2)
+      expect(s.sent[1]).toContain(`Infinite Buying orders for ${IB_TODAY}`)
+      expect(s.sent[1]).not.toContain('Provisional')
+    } finally {
+      restore()
+    }
+  })
+
+  test('with a sent row there already, nothing is stored or sent', async () => {
+    const restore = silence()
+    try {
+      const { s, record } = await dismissed('sent')
+      await record()
+      expect(s.f.ib.refs).toEqual([])
+      expect(kinds(s)).toEqual(['skipped', 'resend'])
+      expect(s.sent).toHaveLength(1)
     } finally {
       restore()
     }

@@ -34,3 +34,13 @@ export async function expectedSplitFor(
   const entries = await repos.splitCalendarRepo.listForTicker(parts.run.ticker)
   return expectedSplitOf({ run: parts.run, start, entries, splits: parts.priceSplits, corrections: parts.corrections, day })
 }
+
+/** `expectedSplitFor` for a caller that has no parts: reads the run's cycles and corrections and the ticker's splits and entries afresh. */
+export async function expectedSplitNow(
+  run: IbRunRow, repos: Pick<IbLoadRepos, 'ibCycleRepo' | 'ibCorrectionRepo' | 'priceSplitRepo' | 'splitCalendarRepo'>, day: ISODate,
+): Promise<IbExpectedSplit | null> {
+  const [cycles, corrections, priceSplits] = await Promise.all([
+    repos.ibCycleRepo.listForRun(run.id), repos.ibCorrectionRepo.listForRun(run.id), repos.priceSplitRepo.listForTicker(run.ticker),
+  ])
+  return expectedSplitFor({ run, cycles, priceSplits, corrections }, repos, day)
+}

@@ -157,3 +157,22 @@ describe('after a split is recorded: the clock', () => {
     }
   })
 })
+
+describe('after a split is recorded: a run still blocked', () => {
+  test('a recorded split that does not answer the run\'s entry stores no reference and sends nothing when none was stored', async () => {
+    const restore = silence()
+    try {
+      const { s, record, preCalls } = await skippedForSplit({ jobPremarket: null, afterPremarket: 505_000n })
+      // an older entry the split of 12-08 does not answer (four trading days apart); the run starts before it
+      s.f.ib.cycles[0]!.startDate = '2026-12-01'
+      s.f.cal.seed([{ ticker: 'TQQQ', effectiveOn: '2026-12-02' }])
+      await record()
+      expect(refs(s)).toEqual([])
+      expect(preCalls).toEqual([])
+      expect(kinds(s)).toEqual(['skipped'])
+      expect(s.sent).toHaveLength(1)
+    } finally {
+      restore()
+    }
+  })
+})
