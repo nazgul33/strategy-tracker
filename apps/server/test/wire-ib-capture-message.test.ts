@@ -24,9 +24,9 @@ describe('ibCaptureMessage in English', () => {
   test('each label has its own words, listed in the order of the table', () => {
     const all = { 'as-expected': 1, differs: 2, 'already-booked': 3, 'not-expected': 4, 'no-orders': 5, 'not-checked': 6 }
     expect(msg(waiting(21, { labels: all })).split('\n')[1]).toBe(
-      'Of those: 1 as expected, 2 that differ from the order, 3 for an order already booked, 4 not expected, 5 on a day with no orders, 6 not checked yet.',
+      'Of those: 1 as expected, 2 differing from the order, 3 for an order already booked, 4 not expected, 5 on a day with no orders, 6 not checked yet.',
     )
-    expect(msg(waiting(4, { labels: { 'no-orders': 1, differs: 3 } })).split('\n')[1]).toBe('Of those: 3 that differ from the order, 1 on a day with no orders.')
+    expect(msg(waiting(4, { labels: { 'no-orders': 1, differs: 3 } })).split('\n')[1]).toBe('Of those: 3 differing from the order, 1 on a day with no orders.')
     expect(msg(waiting(1, { labels: { 'not-checked': 1 } })).split('\n')[1]).toBe('Of those: 1 not checked yet.')
   })
 
@@ -36,7 +36,7 @@ describe('ibCaptureMessage in English', () => {
   })
 
   test('labels with no count are left out of the list', () => {
-    expect(msg(waiting(3, { labels: { differs: 3 } }))).toBe(`${HEAD}\nOf those: 3 that differ from the order.`)
+    expect(msg(waiting(3, { labels: { differs: 3 } }))).toBe(`${HEAD}\nOf those: 3 differing from the order.`)
   })
 
   test('the labels line is left out when no label has a count', () => {

@@ -27,14 +27,14 @@ test('the labels line lists the labels with a count, in the fixed order, and lea
   expect(captureEventLines(counts(8, 0, 0, labels), en)[1]).toEqual({
     tone: 'info',
     depth: 1,
-    text: 'Of those: 2 as expected, 1 that differ from the order, 4 on a day with no orders, 1 not checked yet.',
+    text: 'Of those: 2 as expected, 1 differing from the order, 4 on a day with no orders, 1 not checked yet.',
   });
 });
 
 test('all six labels read right, one by one', () => {
   const only = (label: keyof typeof NO_LABELS, n: number) => captureEventLines(counts(n, 0, 0, { ...NO_LABELS, [label]: n }), en)[1]!.text;
   expect(only('as-expected', 3)).toBe('Of those: 3 as expected.');
-  expect(only('differs', 3)).toBe('Of those: 3 that differ from the order.');
+  expect(only('differs', 3)).toBe('Of those: 3 differing from the order.');
   expect(only('already-booked', 3)).toBe('Of those: 3 for an order already booked.');
   expect(only('not-expected', 3)).toBe('Of those: 3 not expected.');
   expect(only('no-orders', 3)).toBe('Of those: 3 on a day with no orders.');
@@ -43,7 +43,7 @@ test('all six labels read right, one by one', () => {
 
 test('a take-in of one row of each label lists all six', () => {
   expect(captureEventLines(counts(6, 0, 0, IB_LABEL_COUNTS), en)[1]!.text).toBe(
-    'Of those: 1 as expected, 1 that differ from the order, 1 for an order already booked, 1 not expected, 1 on a day with no orders, 1 not checked yet.',
+    'Of those: 1 as expected, 1 differing from the order, 1 for an order already booked, 1 not expected, 1 on a day with no orders, 1 not checked yet.',
   );
 });
 

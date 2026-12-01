@@ -158,7 +158,7 @@ describe('IbPendingRows actions', () => {
     await h.clickId('ibPendingConfirm-41');
     expect(gets).toBe(before + 1);
     expect(byId('ibPendingRow-41')).toBeNull();
-    expect(text('ibPendingPanelError')).toBe('That screenshot fill was already confirmed or rejected. Reload the page.');
+    expect(text('ibPendingPanelError')).toBe('That screenshot fill was already confirmed or rejected.');
     expect(byId('ibPendingError-41')).toBeNull();
     expect(changed).toBe(1);
   });

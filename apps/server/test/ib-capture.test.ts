@@ -1,6 +1,7 @@
 import { describe, test, expect } from 'bun:test'
 import type { RawFill } from '@st/ingest'
 import { ingestIbCapture } from '../src/domain/ib/capture'
+import { listIbPending } from '../src/domain/ib/pending'
 import { A_DAY, A_NEXT, A_TICKER, DAY_ORDERS, assumedSetup } from './ib-assumed-fixture'
 import { fakeRepos } from './booking-fakes'
 import { decideReject } from './ib-review-fixture'
@@ -21,7 +22,8 @@ async function setup() {
   const rows = (status?: 'pending' | 'confirmed' | 'rejected') => repos.ibPendingRepo.listForRun(s.runId, status)
   const bookAssumed = (side: 'buy' | 'sell', shares: number, price: bigint, filledOn: string, orderPrice: bigint) =>
     repos.ibFillRepo.insert({ runId: s.runId, side, shares, price, fee: 0, filledOn, source: 'assumed', orderKind: 'main', orderPrice })
-  return { ...s, b, repos, run, take, rows, bookAssumed }
+  const list = () => listIbPending(run, { repos, now: { today: TODAY, time: '10:00' } })
+  return { ...s, b, repos, run, take, rows, bookAssumed, list }
 }
 
 describe('ingestIbCapture', () => {
@@ -155,8 +157,10 @@ describe('ingestIbCapture', () => {
   test('booked fills reach the matcher with their order price: another ladder row at the same close is kept unmarked', async () => {
     const s = await setup()
     for (const op of [314_000n, 312_000n, 310_000n]) await s.bookAssumed('buy', 1, 310_200n, A_DAY, op)
-    expect(await s.take(img(1), [fill({ shares: 1, orderPrice: '30.80' })])).toMatchObject({ waiting: 1, dropped: 0, possibleDuplicates: 0 })
+    // The matcher marks nothing; the day has no sent orders, so its booked fills are loose and the list shows the row as a possible duplicate.
+    expect(await s.take(img(1), [fill({ shares: 1, orderPrice: '30.80' })])).toMatchObject({ waiting: 1, dropped: 0, possibleDuplicates: 1 })
     expect((await s.rows('pending'))[0]).toMatchObject({ dupPrice: null, orderPrice: 308_000n })
+    expect((await s.list())[0]).toMatchObject({ dupPrice: 310_200n })
   })
 
   test('a fill booked as assumed with an order price is dropped when the screenshot shows it with no order price', async () => {
@@ -170,15 +174,55 @@ describe('ingestIbCapture', () => {
     const s = await setup()
     await s.sent(A_DAY, DAY_ORDERS)
     await s.close(A_DAY, 310_200n, 318_000n)
-    const real = s.repos.ibDayLogRepo.latestForDate
-    s.repos.ibDayLogRepo.latestForDate = async () => { throw new Error('read failed') }
+    const real = s.repos.ibDayLogRepo.ordersForDates
+    s.repos.ibDayLogRepo.ordersForDates = async () => { throw new Error('read failed') }
     await expect(s.take(img(1), [fill({ orderPrice: '31.40' })])).rejects.toThrow('read failed')
     expect(await s.rows()).toHaveLength(0)
     expect(s.f.captureImages).toHaveLength(0)
-    s.repos.ibDayLogRepo.latestForDate = real
+    s.repos.ibDayLogRepo.ordersForDates = real
     expect(await s.take(img(1), [fill({ orderPrice: '31.40' })])).toEqual(counts(1, 0, 0, { 'as-expected': 1 }))
     expect(await s.rows('pending')).toHaveLength(1)
     expect(s.f.captureImages).toHaveLength(1)
+  })
+
+  test('a day booked as one typed total: both new rows count as possible duplicates, as the list shows them', async () => {
+    const s = await setup()
+    await s.sent(A_DAY, DAY_ORDERS)
+    await s.close(A_DAY, 300_000n, 318_000n)
+    await s.fill('buy', 24, 300_000n, A_DAY)
+    const out = await s.take(img(1), [
+      fill({ price: '30.00', orderPrice: '31.40' }),
+      fill({ price: '30.00', orderPrice: '30.55' }),
+    ])
+    expect(out).toEqual(counts(2, 0, 2, { 'as-expected': 2 }))
+    expect((await s.rows('pending')).map((r) => r.dupPrice)).toEqual([null, null])
+    expect((await s.list()).map((r) => [r.label, r.dupPrice])).toEqual([['as-expected', 300_000n], ['as-expected', 300_000n]])
+  })
+
+  test('a booked fill of the other side, or one that answers its order, adds no possible duplicate', async () => {
+    const s = await setup()
+    await s.sent(A_DAY, DAY_ORDERS)
+    await s.close(A_DAY, 300_000n, 318_000n)
+    await s.fill('sell', 24, 331_000n, A_DAY)
+    await s.fill('sell', 25, 331_000n, A_DAY, 'quarter')
+    expect(await s.take(img(1), [fill({ price: '30.00', orderPrice: '31.40' })])).toEqual(counts(1, 0, 0, { 'as-expected': 1 }))
+    expect((await s.list()).map((r) => r.dupPrice)).toEqual([null])
+  })
+
+  test('a row the matcher marked and a loose fill covers too counts once, next to a row that is not marked', async () => {
+    const s = await setup()
+    await s.sent(A_DAY, DAY_ORDERS)
+    await s.close(A_DAY, 310_200n, 318_000n)
+    await s.bookAssumed('buy', 12, 310_200n, A_DAY, 314_000n)
+    await s.fill('buy', 24, 300_000n, A_DAY)
+    const out = await s.take(img(1), [
+      fill({ price: '31.03', orderPrice: '31.40' }),
+      fill({ side: 'sell', shares: 2, price: '36.20' }),
+    ])
+    expect(out).toMatchObject({ waiting: 2, dropped: 0, possibleDuplicates: 1 })
+    const rows = await s.rows('pending')
+    expect(rows.map((r) => r.dupPrice)).toEqual([310_200n, null])
+    expect((await s.list()).map((r) => r.dupPrice)).toEqual([310_200n, null])
   })
 
   test('fills of another ticker are left out', async () => {

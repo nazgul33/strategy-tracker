@@ -118,7 +118,7 @@ describe('IbPendingRows keep prompt, the held row and the open prompt', () => {
       confirm.json = { error: 'ib-not-pending' };
       await h.click('Keep for review');
       expect([...calls]).toEqual([HELD_CALL]);
-      expect(byId('ibPendingPanelError')?.textContent).toBe('That screenshot fill was already confirmed or rejected. Reload the page.');
+      expect(byId('ibPendingPanelError')?.textContent).toBe('That screenshot fill was already confirmed or rejected.');
       expect(changed).toBe(1);
     });
   });

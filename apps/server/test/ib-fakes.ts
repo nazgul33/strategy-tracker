@@ -3,7 +3,7 @@ import { normTicker } from '../src/db/repos-bars'
 import type { RunStatus } from '../src/domain/repo-types'
 import {
   IbNameTakenError,
-  type IbCorrectionRepo, type IbCorrectionRow, type IbCycleRepo, type IbCycleRow, type IbDayLogRepo, type IbDayLogRow, type IbFillPatch,
+  type IbCorrectionRepo, type IbCorrectionRow, type IbCycleRepo, type IbCycleRow, type IbDayLogRepo, type IbDayLogRow, type IbDayOrdersRow, type IbFillPatch,
   type IbFillRepo, type IbFillRow, type IbHoldRepo, type IbHoldRow, type IbLogKind, type IbRefPriceRepo, type IbRefPriceRow, type IbRepos,
   type IbRunRepo, type IbRunRow, type IbVisionReviewRepo, type IbVisionReviewRow, type IbSentRow, type IbSettledDayRepo, type IbSettledDayRow, type IbSettledHow, type NewIbCorrection, type NewIbCycle, type NewIbDayLog,
   type NewIbFill, type NewIbRun,
@@ -163,6 +163,13 @@ export function makeIbFakes(opts: { otherRuns?: () => SharedRunRow[]; images?: K
     async latestForDate(runId: number, tradeDate: string, kinds: readonly IbLogKind[]) {
       const rows = logs.filter((r) => r.runId === runId && r.tradeDate === tradeDate && kinds.includes(r.kind)).sort((a, b) => b.id - a.id)
       return rows[0] ? { ...rows[0] } : null
+    },
+    async ordersForDates(runId: number, tradeDates: readonly string[], kinds: readonly IbLogKind[]) {
+      const newest = new Map<string, IbDayOrdersRow>()
+      for (const r of [...logs].sort((a, b) => b.id - a.id)) {
+        if (r.runId === runId && tradeDates.includes(r.tradeDate) && kinds.includes(r.kind) && !newest.has(r.tradeDate)) newest.set(r.tradeDate, { tradeDate: r.tradeDate, ordersJson: r.ordersJson })
+      }
+      return [...newest.values()].sort((a, b) => (a.tradeDate < b.tradeDate ? -1 : 1))
     },
     async listSent(runId: number, from: string) {
       return logs.filter((r) => r.runId === runId && r.tradeDate >= from && (r.kind === 'morning' || r.kind === 'resend')).sort((a, b) => a.id - b.id)
