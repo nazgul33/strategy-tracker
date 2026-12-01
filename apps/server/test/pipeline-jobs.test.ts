@@ -1,21 +1,25 @@
 import { describe, test, expect } from 'bun:test'
+import type { Cron } from 'croner'
 import { startJobs } from '../src/pipeline/wire'
+import { makePriceBarFakes } from './price-bar-fakes'
 import { setup } from './vr-day-fixture'
 
 const EVENING = '0 17-19 * * 1-5'
 const IB_FIRST = '30 4 * * 1-5'
 const IB_RETRIES = '0 5,6 * * 1-5'
 const IB_LAST = '0 7 * * 1-5'
+const pat = (j: Cron): string => j.getPattern() ?? ''
+const PRICE_BARS = ['33 4 * * 1-5', '3,33 5-19 * * 1-5', '3,33 20 * * 1-5', '3 21 * * 1-5']
 
 describe('startJobs', () => {
-  test('registers the morning, reminder, December, evening and the three IB jobs', async () => {
+  test('registers the morning, reminder, December, evening, the three IB jobs and the four candle jobs', async () => {
     const { deps } = await setup({ today: () => '2026-11-26' }, { vr: null })
     const logs: string[] = []
     const jobs = startJobs(deps, (m) => logs.push(m))
     try {
       const patterns = jobs.map((j) => j.getPattern())
-      for (const p of ['30 7 * * 1-5', '5 16 * * 1-5', '0 8 1 12 *', EVENING, IB_FIRST, IB_RETRIES, IB_LAST]) expect(patterns).toContain(p)
-      expect(jobs).toHaveLength(7)
+      for (const p of ['30 7 * * 1-5', '5 16 * * 1-5', '0 8 1 12 *', EVENING, IB_FIRST, IB_RETRIES, IB_LAST, ...PRICE_BARS]) expect(patterns).toContain(p)
+      expect(jobs).toHaveLength(11)
       for (const j of jobs) expect(j.options.timezone).toBe('America/New_York')
 
       const ib = (p: string) => jobs.find((j) => j.getPattern() === p)!
@@ -41,6 +45,81 @@ describe('startJobs', () => {
 
       await evening.trigger()
       expect(logs).toContain('evening closes: closed')
+    } finally {
+      for (const j of jobs) j.stop()
+    }
+  })
+
+  test('the candle jobs fire 34 times on a weekday, 04:33 to 21:03 New York, and never in a minute another job uses', async () => {
+    const { deps } = await setup({ today: () => '2026-12-01' }, { vr: null })
+    const jobs = startJobs(deps, () => {})
+    try {
+      // Tuesday 2026-12-01 is the day of the December nudge too, so every job of startJobs fires on it
+      const from = new Date('2026-12-01T05:00:00Z')
+      const to = new Date('2026-12-02T05:00:00Z')
+      const minutes = (patterns: readonly string[]) => jobs.filter((j) => patterns.includes(pat(j)))
+        .flatMap((j) => j.nextRuns(200, from)).filter((d) => d < to)
+        .map((d) => new Intl.DateTimeFormat('en-GB', { timeZone: 'America/New_York', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d))
+      const bars = minutes(PRICE_BARS).sort()
+      expect(bars).toHaveLength(34)
+      expect(bars[0]).toBe('04:33')
+      expect(bars.at(-1)).toBe('21:03')
+      expect(bars.slice(0, 4)).toEqual(['04:33', '05:03', '05:33', '06:03'])
+      expect(bars.slice(-4)).toEqual(['19:33', '20:03', '20:33', '21:03'])
+      expect(new Set(bars).size).toBe(34)
+
+      const others = new Set(minutes(jobs.map(pat).filter((p) => !PRICE_BARS.includes(p))))
+      expect(others.size).toBeGreaterThan(8)
+      expect(bars.filter((m) => others.has(m))).toEqual([])
+      for (const p of PRICE_BARS) expect(jobs.find((j) => pat(j) === p)!.options.timezone).toBe('America/New_York')
+
+      // Saturday: none
+      const sat = jobs.filter((j) => PRICE_BARS.includes(pat(j))).flatMap((j) => j.nextRuns(1, new Date('2026-12-05T05:00:00Z')))
+      expect(sat.every((d) => d.toISOString() >= '2026-12-07T09:33:00.000Z')).toBe(true)
+    } finally {
+      for (const j of jobs) j.stop()
+    }
+  })
+
+  test('a candle job logs one line: closed, the counters or off', async () => {
+    const { deps } = await setup({ today: () => '2026-12-25', now: () => new Date('2026-12-25T15:03:00Z') }, { vr: null })
+    deps.priceBars = { repo: makePriceBarFakes().priceBarRepo, settings: { getAll: async () => ({}), set: async () => {} }, ownerTickers: async () => [], collect: async () => 'stored' }
+    const logs: string[] = []
+    const jobs = startJobs(deps, (m) => logs.push(m))
+    try {
+      const job = jobs.find((j) => j.getPattern() === PRICE_BARS[1])!
+      await job.trigger()
+      expect(logs).toEqual(['price bars: closed'])
+      deps.now = () => new Date('2026-12-16T14:03:00Z')
+      deps.today = () => '2026-12-16'
+      logs.length = 0
+      await job.trigger()
+      expect(logs).toEqual(['price bars: 0 tickers, 0 stored, 0 held, 0 failed, 0 backfilled'])
+      deps.priceBars = undefined
+      logs.length = 0
+      await job.trigger()
+      expect(logs).toEqual(['price bars: off'])
+    } finally {
+      for (const j of jobs) j.stop()
+    }
+  })
+
+  test('a candle job that is due while another run is going logs busy', async () => {
+    const { deps } = await setup({ today: () => '2026-12-16', now: () => new Date('2026-12-16T14:03:00Z') }, { vr: null })
+    let release!: () => void
+    const gate = new Promise<void>((r) => { release = r })
+    deps.priceBars = { repo: makePriceBarFakes().priceBarRepo, settings: { getAll: async () => ({}), set: async () => {} }, ownerTickers: async () => ['AAA'], collect: async () => { await gate; return 'stored' } }
+    const logs: string[] = []
+    const jobs = startJobs(deps, (m) => logs.push(m))
+    try {
+      const job = jobs.find((j) => pat(j) === PRICE_BARS[1])!
+      const first = job.trigger()
+      await new Promise((r) => setTimeout(r, 10))
+      await job.trigger()
+      expect(logs).toEqual(['price bars: busy'])
+      release()
+      await first
+      expect(logs).toEqual(['price bars: busy', 'price bars: 1 tickers, 1 stored, 0 held, 0 failed, 1 backfilled'])
     } finally {
       for (const j of jobs) j.stop()
     }

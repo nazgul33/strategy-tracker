@@ -11,8 +11,14 @@ import { makeIbFakes } from './ib-fakes'
 import { normTicker, type BarRow } from '../src/db/repos-bars'
 import type { Expect, IsNever, ArityMismatches } from './type-assert'
 
-/** In-memory priceSplitRepo over the stores it is handed: `record` writes the stored prices and the IB reference prices, as the real one does. */
-export function makePriceSplitFake(priceHistory: { ticker: string; tradeDate: string; close: bigint }[], refs: IbRefPriceRow[]) {
+/**
+ * In-memory priceSplitRepo over the stores it is handed: `record` writes the stored prices and the IB reference prices, as the real one does.
+ * With `candles` (the price bar fake), it also adjusts the stored candles before a provider's split, for the outcomes `recorded` and `replaced-owner`.
+ */
+export function makePriceSplitFake(
+  priceHistory: { ticker: string; tradeDate: string; close: bigint }[], refs: IbRefPriceRow[],
+  candles?: { adjustBefore(split: { ticker: string; effectiveOn: string; numerator: number; denominator: number }): void },
+) {
   const priceSplits: PriceSplitRow[] = []
   const find = (ticker: string, effectiveOn: string) => priceSplits.find((r) => r.ticker === normTicker(ticker) && r.effectiveOn === effectiveOn)
   const stored = (split: NewPriceSplit, source: PriceSplitRow['source']): PriceSplitRow => ({
@@ -27,6 +33,7 @@ export function makePriceSplitFake(priceHistory: { ticker: string; tradeDate: st
       if (existing?.source === 'provider') return 'exists'
       if (existing) Object.assign(existing, { numerator: split.numerator, denominator: split.denominator, source: 'provider' })
       else priceSplits.push(stored(split, 'provider'))
+      candles?.adjustBefore({ ...split, ticker: normTicker(split.ticker) })
       for (const b of bars) {
         const row = { ...b, ticker: normTicker(b.ticker) }
         const hit = priceHistory.find((x) => x.ticker === row.ticker && x.tradeDate === row.tradeDate)

@@ -78,6 +78,8 @@ export type ApiErrorCode =
   | 'correction-date-in-future'
   | 'invalid-ratio'
   | 'invalid-order-kind'
+  | 'invalid barTickers'
+  | 'not-held'
   | `http-${number}`;
 
 export class ApiError extends Error {

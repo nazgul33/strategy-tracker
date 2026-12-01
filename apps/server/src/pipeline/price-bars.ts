@@ -1,0 +1,214 @@
+import { dayInfo } from '@st/calendar'
+import type { BarSize } from '@st/market-data/intraday'
+import type { PriceBarRepo } from '../domain/repo-types'
+import type { CollectOutcome, CollectRange } from '../market/price-bars'
+import { notifyPriceBars } from '../wire/price-bars-notice'
+import { liveTickers, type LiveRepos } from './close-catchup'
+import type { DayDeps } from './day'
+import { nyNow } from './evening-closes'
+
+export interface PriceBarsDeps {
+  collect: (ticker: string, size: BarSize, range: CollectRange) => Promise<CollectOutcome>
+  repo: PriceBarRepo
+  /** The owner's list (settings key `barTickers`); a throw counts as an empty list. */
+  ownerTickers: () => Promise<string[]>
+  /** The settings table: the day of the last candle notice (`barNoticeDay`) is kept there. */
+  settings: { getAll(): Promise<Record<string, string>>; set(key: string, value: string): Promise<void> }
+}
+
+export interface PriceBarsCounts {
+  tickers: number
+  stored: number
+  failed: number
+  held: number
+  backfilled: number
+  /** the 30-minute outcome of each ticker */
+  outcomes: Record<string, CollectOutcome>
+}
+
+export type PriceBarsResult = 'closed' | 'busy' | 'off' | PriceBarsCounts
+
+/** No backfill in a run that starts before this New York wall time, so that the mornings' order jobs never share the provider with one. */
+const BACKFILL_FROM = '08:00'
+const BACKFILLS_PER_RUN = 2
+const STALE_AFTER_MS = 5 * 24 * 3600 * 1000
+const HELD: readonly CollectOutcome[] = ['split-pending', 'splits-changed', 'terms-changed', 'gap']
+
+/** A run older than this never finished (a database call has no time limit of its own) and is taken over by the next call. */
+const STUCK_AFTER_MS = 30 * 60 * 1000
+
+let running: { token: object; startedAt: number } | null = null
+let last: { at: Date; result: PriceBarsCounts } | null = null
+
+/** True while a run is going; tests read it to see that a run, however it ended, let go of it. */
+export const priceBarsRunning = (): boolean => running !== null
+
+/** The newest run that got as far as the tickers, with its start; null before the first one. */
+export const lastPriceBarsResult = (): { at: Date; result: PriceBarsCounts } | null => last
+
+interface RunState {
+  priceBars: PriceBarsDeps
+  at: Date
+  mayBackfill: boolean
+  backfilled: number
+}
+
+const upper = (t: string): string => String(t).trim().toUpperCase()
+
+/** The tickers a run collects, in order: the live ones (source `run`), then the owner's, each once; the status route asks it too. */
+export async function tickerList(deps: { repos: LiveRepos }, ownerTickers: () => Promise<string[]>): Promise<{ ticker: string; source: 'run' | 'owner' }[]> {
+  const out: { ticker: string; source: 'run' | 'owner' }[] = []
+  const seen = new Set<string>()
+  const add = (raw: string, source: 'run' | 'owner') => {
+    const ticker = upper(raw)
+    if (ticker === '' || seen.has(ticker)) return
+    seen.add(ticker)
+    out.push({ ticker, source })
+  }
+  for (const t of await liveTickers(deps, 'price bars')) add(t, 'run')
+  try {
+    for (const t of await ownerTickers()) add(t, 'owner')
+  } catch (e) {
+    console.error('[price-bars] owner list failed:', String(e))
+  }
+  return out
+}
+
+// A mark that cannot be written is logged on its own: the candles are stored, so the ticker's outcome stands, and the ticker
+// is backfilled again at the next run (earlier days are inserted only where they are missing).
+async function mark(repo: PriceBarRepo, ticker: string, size: BarSize): Promise<void> {
+  try {
+    if (!(await repo.tickers.markBackfilled(ticker, size))) console.error('[price-bars] no row to mark:', ticker, size)
+  } catch (e) {
+    console.error('[price-bars] marking failed:', ticker, size, String(e))
+  }
+}
+
+// A failed unmark is logged: the outcome stands, and the next run's outcome unmarks again.
+async function unmarkQuietly(repo: PriceBarRepo, ticker: string, size: BarSize): Promise<void> {
+  try {
+    await repo.tickers.unmark(ticker, size)
+  } catch (e) {
+    console.error('[price-bars] unmarking failed:', ticker, size, String(e))
+  }
+}
+
+/**
+ * One ticker: the 30-minute fetch (`60d` as a backfill when the ticker is not marked backfilled and a backfill is allowed,
+ * else `5d`), then the 1-hour backfill once. A backfill is marked only after `stored`, and a ticker whose 30-minute fetch
+ * did not store gets no 1-hour request. Its 30-minute and 1-hour backfills count as one of the two.
+ *
+ * A marked ticker whose newest candle is more than 5 days old and whose mark is itself more than 5 days old has a gap that the
+ * `5d` fetch cannot close: the mark is cleared first, so that the need for a `60d` outlives the `5d` fetches it gets while it
+ * waits for a place, which would otherwise make it look current. A stale ticker with a recent mark (its last backfill found
+ * nothing newer, a suspended ticker) is left alone, so that it is retried once in 5 days and not at every run.
+ *
+ * A 30-minute outcome of `gap` or `terms-changed` clears the mark at once, whatever its age: the `5d` answer cannot be compared
+ * with what is stored, and only the range that overlaps it (`60d`) can bridge the gap or end the hold, so the ticker asks for
+ * it at every run that may backfill until one stores. A held ticker gets no 1-hour request.
+ */
+async function serveTicker(ticker: string, source: 'run' | 'owner', run: RunState): Promise<CollectOutcome> {
+  const { collect, repo } = run.priceBars
+  await repo.tickers.ensure(ticker, source)
+  const state = await repo.tickers.get(ticker)
+  let backfilled30m = state?.backfilled30m === true
+  if (backfilled30m && state?.backfilled30mAt != null && run.at.getTime() - state.backfilled30mAt > STALE_AFTER_MS) {
+    const newest = await repo.newestStart(ticker, '30m')
+    if (newest === null || newest * 1000 < run.at.getTime() - STALE_AFTER_MS) {
+      await repo.tickers.unmark(ticker, '30m')
+      backfilled30m = false
+    }
+  }
+
+  let counted = false
+  const mayBackfill = () => run.mayBackfill && (counted || run.backfilled < BACKFILLS_PER_RUN)
+  const count = () => {
+    if (!counted) run.backfilled++
+    counted = true
+  }
+
+  const backfill = !backfilled30m && mayBackfill()
+  const outcome = await collect(ticker, '30m', backfill ? '60d' : '5d')
+  if (backfill && outcome === 'stored') {
+    count()
+    await mark(repo, ticker, '30m')
+  }
+  if (outcome === 'gap' || outcome === 'terms-changed') await unmarkQuietly(repo, ticker, '30m')
+  if (outcome === 'stored' && state?.held !== true && state?.backfilled1h !== true && mayBackfill()) {
+    if ((await collect(ticker, '1h', '730d')) === 'stored') {
+      count()
+      await mark(repo, ticker, '1h')
+    }
+  }
+  return outcome
+}
+
+// The clock of the run, with the real one when the injected one throws (the run then fails in its own try).
+function startOf(deps: DayDeps): number {
+  try {
+    return (deps.now?.() ?? new Date()).getTime()
+  } catch {
+    return Date.now()
+  }
+}
+
+/**
+ * Collects the candles of every live ticker (active and paused runs of all three strategies) and of the owner's list, in that
+ * order, one request at a time. No run lock, no change to any run or order; its only message is the once-a-day notice of
+ * candles that fell behind or are not being stored (`notifyPriceBars`). Never throws; a ticker that
+ * goes wrong is logged and counted as failed, and the others go on. One run at a time: a call while one is going answers
+ * 'busy', unless that run is more than 30 minutes old: it is then taken over (one error line, a new token), and the old run, if
+ * it ever resumes, stops before its next ticker and before the notice. The crons call it at 34 minutes of the trading day;
+ * nothing runs at start-up.
+ */
+export async function runPriceBars(deps: DayDeps): Promise<PriceBarsResult> {
+  const priceBars = deps.priceBars
+  if (!priceBars) return 'off'
+  const startedAt = startOf(deps)
+  if (running) {
+    if (startedAt - running.startedAt <= STUCK_AFTER_MS) return 'busy'
+    console.error(`price bars: a run from ${new Date(running.startedAt).toISOString()} never finished; starting a new one`)
+  }
+  const token = {}
+  running = { token, startedAt }
+  const current = () => running?.token === token
+  const outcomes: Record<string, CollectOutcome> = {}
+  const run: RunState = { priceBars, at: new Date(), mayBackfill: false, backfilled: 0 }
+  const summary = (): PriceBarsCounts => {
+    const all = Object.values(outcomes)
+    return {
+      tickers: all.length,
+      stored: all.filter((o) => o === 'stored').length,
+      failed: all.filter((o) => o === 'failed' || o === 'no-data').length,
+      held: all.filter((o) => HELD.includes(o)).length,
+      backfilled: run.backfilled,
+      outcomes,
+    }
+  }
+  try {
+    const { at, today, time } = nyNow(deps)
+    if (!dayInfo(today).open) return 'closed'
+    run.at = at
+    run.mayBackfill = time >= BACKFILL_FROM
+
+    for (const { ticker, source } of await tickerList(deps, priceBars.ownerTickers)) {
+      if (!current()) return summary() // taken over while a request hung: the new run serves the tickers
+      try {
+        outcomes[ticker] = await serveTicker(ticker, source, run)
+      } catch (e) {
+        outcomes[ticker] = 'failed'
+        console.error('[price-bars] ticker failed:', ticker, String(e))
+      }
+    }
+    const result = summary()
+    if (!current()) return result
+    last = { at, result }
+    await notifyPriceBars(deps, result)
+    return result
+  } catch (e) {
+    console.error('[price-bars] run failed:', String(e))
+    return summary()
+  } finally {
+    if (current()) running = null
+  }
+}

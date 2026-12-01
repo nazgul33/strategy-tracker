@@ -78,6 +78,9 @@ and digest language. Those three are read **at boot**, so a change to them needs
 vision **API key and the vision time limit are re-read from the DB on every capture**, so a new key
 or limit applies without a restart (`apps/server/src/main.ts`).
 
+The list of extra tickers for price candles (`barTickers`, see "Price candles") is also read from the
+DB, on every candle run, so a change applies without a restart.
+
 The Settings page saves only the fields you changed. A field left as it was loaded is not written
 to the `settings` table, so a value that comes from the environment keeps coming from there.
 
@@ -365,6 +368,141 @@ placeholder key, an ordinary word that is 8 characters of it is partly dotted: u
 `sk-no-key-required` the word `required` reads `....ired`. For a vision server that needs no key,
 leave the key unset.
 
+## Price candles
+
+The app collects 30-minute price candles for the pre-market (04:00 to 09:30 New York), the regular
+session and the after-market (16:00 to 20:00) and keeps them in its database (the table
+`price_bars`). **Nothing uses them yet**: the candles only accumulate, for the features that will
+read them. Collecting starts when you deploy this version and the server first runs on a trading day.
+
+- **What is collected.** The tickers of every active or paused run of the three strategies, plus the
+  tickers you list under **Extra tickers for price candles** on the Settings page (up to 20, letters,
+  digits, `.` and `-`, separated by commas, spaces or line breaks; a ticker you remove from the list
+  stops being fetched and its stored candles stay). The list is read at every run, so a change
+  applies at once.
+- **When.** 34 runs on every trading day, at minutes 3 and 33 of each hour in New York time: 04:33,
+  then 05:03 to 20:33, then 21:03 (a half day runs the same times, because the after-market follows
+  an early close). Each run asks the price provider (Yahoo) for the last 5 days of each ticker and
+  stores the candles that are over; a candle that is still forming is left for the next run. The
+  candles of today are written again by every run (a late print can change a candle minutes after it
+  ended); a candle of an earlier day is stored only when it is missing, so a day that is over does not
+  change afterwards. In winter the provider cuts a past day at 19:00 New York. Measured at 01:30 New
+  York, it still served the previous evening's 19:00 and 19:30 candles; only older days were cut. So
+  a winter day's 19:00 and 19:30 candles are served that evening and for some hours after, and are
+  gone once the day is no longer the newest. A run of that evening stores them (the 19:00 candle from
+  the 19:33 run on, the 19:30 candle from the 20:03 run on); the runs at 20:33 and 21:03 read them
+  again while the provider still serves them, so they pick up a late print, and a ticker whose
+  earlier evening run failed gets them after all. Whether the 04:33 run of the next morning still
+  finds them was not measured. If every run of that evening from 19:33 on fails for a ticker (or the
+  server is down), those two candles are lost, unless a run of the next morning still finds them: a
+  day filled in later by a backfill has 30 candles where a day collected live has 32.
+- **History starts when collecting starts.** The provider serves 30-minute candles for the last 60
+  trading days only, so older ones can never be fetched later. A ticker seen for the first time is
+  backfilled once: 60 trading days of 30-minute candles (about three months) and 730 trading days of
+  1-hour candles (about three years). Backfills are large, so they wait until 08:00 New York and run
+  for two tickers per run; many new tickers fill in over a few runs. A ticker whose newest stored
+  candle is more than 5 days old (the server was down, or the provider failed) is backfilled again,
+  at most once in 5 days; what the provider no longer serves is a hole that stays. A 5-day answer is
+  never appended beside stored candles it cannot be compared with (none of its candles is stored
+  already): the app then asks for 60 days at every run from 08:00 until that answer is stored.
+- **Splits.** The provider's candles are adjusted for splits, and a candle cannot be fetched again
+  after 60 trading days. When a stock split the provider reports is recorded (see "Bar-cache
+  caveat"), the stored candles of that ticker from before the split day are adjusted with it: prices
+  divided and volumes multiplied by the ratio, rounded to 0.0001. A split you enter by hand changes
+  no candle.
+- **The table on the Settings page** (under the field, **Price candles**) has a row per collected
+  ticker: its source (*Run* for a ticker of a run, *Listed* for one from your list), the number of
+  stored 30-minute and 1-hour candles, the oldest and newest stored 30-minute candle (both in New
+  York time, as `YYYY-MM-DD HH:MM`) and its state. A ticker you save, or whose run you create,
+  appears in the table after the next run. The table is read when the page opens, after a save and
+  after a *Start again* is made; it does not reload by itself otherwise. The states, in the order
+  they are judged, and what to do:
+  - *No longer collected*: the ticker is not on any active or paused run and not on your list now.
+    Nothing to do; its candles are kept.
+  - *Stopped: prices changed like a split*: most of the candles the app already holds came back from
+    the provider with a close that differs by a factor of 1.4 or more either way, and no split is
+    recorded for the ticker. A change of terms moves every candle before one day and leaves the
+    candles from that day on as they were, so the app counts only the candles up to the newest one that
+    differs ("more than half of the candles up to the newest one that differs"): the later ones agree
+    whatever the terms and say nothing. Storing the new candles beside the old ones would mix two
+    share counts, so the ticker is held (kept in the database, so a restart does not forget it) and
+    nothing is stored for it. One corrected candle among a day's candles is not a stop: when only a few
+    of the candles compared differ, the app logs them, keeps the stored candles as they are and goes
+    on storing. (A corrected candle that is the only one compared does hold the ticker; the 60-day
+    fetch from 08:00 compares many and ends that stop.)
+    Under the state the table says what the app saw: "Since 2026-12-02: 118 of 120 candles came back at
+    ×4.00." (the date is the New York day the stop began; ×0.50 means half the stored price) and, when
+    the factor looks like one, "Looks like a 2-for-1 split." or "Looks like a 1-for-4 reverse split."
+    A stop made before the app kept these figures shows only "Since 2026-12-02.".
+    A stop remembers the day its candles differed through, and it ends by itself, whatever its age, only
+    on evidence about the days up to that day: candles stored since the change agree trivially and end
+    nothing. It ends in two ways. When an answer of the provider overlaps the stored candles of those
+    days and agrees with them (not more than half of them differ), because the provider reported the
+    split and the app adjusted the stored candles (the app records the split and, when a daily price
+    from before the split is stored, tells you; a ticker only you listed usually has none, and its
+    split is then recorded without a message), or because its prices came back. When no answer
+    overlaps those days any more (the provider serves 30-minute candles for 60 trading days only), the
+    app compares the provider's daily prices with the newest stored days up to that day and with the
+    recent days of the answer, and ends the stop when both agree and the daily prices run on without
+    a jump of 40% or more between two days; for that the provider has to have reported the split (the
+    app then records it and adjusts the stored candles) or its prices have to be back. Only a 60-day
+    answer, which the app asks for at every run from 08:00, can end a stop that way and stores its
+    candles in the same run; a 5-day answer that holds no candle of those days never ends a stop (the
+    wider fetch from 08:00 New York does the comparison with the daily prices). What remains: a
+    provider that changed its prices and never reports the split keeps the ticker stopped, and so
+    does a real move of 40% or more in one day during a stop. For those there is the **Start again**
+    button (below).
+  - **Start again**: a stopped row has this button. It asks first ("Start X again?") and says what it
+    does: it deletes every stored candle of that ticker, both sizes, and its backfill marks, and fetches
+    again as for a new ticker: when the next run is before 08:00 New York it fetches the last 5 days,
+    and from 08:00 on 60 trading days of 30-minute candles and about three years of 1-hour candles
+    (a next run after 08:00 does that at once; at most two tickers are filled in a run). What comes
+    back is only what the provider still serves, so 30-minute candles older than 60 trading days are
+    lost. Use it when the provider never reports the split. When a stop begins right after the app
+    announced a split of that ticker, wait rather than press it: the stop ends by itself once the
+    provider's candles follow the split. If the provider reports the split later, the candles fetched
+    from then on are left as they are: they were fetched in the terms the provider already had, so the
+    split is recorded as always and adjusts none of them a second time (a split dated after the day
+    you pressed the button adjusts as always). A ticker that is not stopped has no button, and if it
+    is no longer stopped when you confirm, the app says so and deletes nothing. If a run is in the
+    middle of that ticker while it is started again, it can be stopped once more with nothing stored,
+    and the next run ends that stop.
+  - *Nothing fetched: check the symbol*: the ticker has no 30-minute candle at all and a run has
+    served it since the server started (until then such a ticker reads *Filling in history*). Under
+    the state the table says why: "The provider does not know this symbol." (a typo, or a symbol the
+    provider has no data for: it answers "not found"); "The requests to the provider fail."; "The
+    provider answers but has no candles the app can store. Markets outside the US are not supported
+    yet." (it answered with a result and no candle: the answer has none of the three US session
+    windows, as a symbol of a market outside the US such as `005930.KS` or `VOD.L`, a crypto pair or
+    a fund, or the provider knows the symbol and has no candle of it in the range, as a delisted bank
+    such as `FRCB`; neither is an unknown symbol; support for other markets is listed in GitHub issue
+    #182); or "Catching up by itself at one of the next runs.". Check the symbol on the Settings
+    page.
+  - *Behind*: it has candles, but its newest one is older than the last finished trading day,
+    whatever its backfill. The app tries again at every run. Under the state the table says why:
+    "The provider answers but has nothing new: the ticker may not be trading." (the provider does not
+    say whether it is halted, suspended or delisted), "The requests to the provider fail.", "The
+    provider does not know this symbol." or "Catching up by itself at one of the next runs." (a 5-day
+    answer the app waits to widen). No reason is shown
+    right after a restart of the server, until a run has served the ticker. Nothing to do, unless the
+    ticker is suspended or delisted: then take it off the list or close its run.
+  - *Filling in history*: its first backfill has not been made yet (it waits for 08:00 New York or
+    for its turn). Nothing to do.
+  - *Up to date*: the newest candle is from the last finished trading day or later.
+- **The daily message.** Once a trading day, after the first run that finds a ticker of the run
+  *Behind*, *Stopped* or *Nothing fetched*, the app sends one message to the allowed chats and lists
+  it under System notices (a ticker that is still *Filling in history* does not count). It has a line
+  for each kind that applies, in that order: "Price candles are behind for X: nothing new was stored
+  for the last trading day. The app tries again every 30 minutes; the Settings page shows each
+  ticker's state."; "Price candles for X are not being stored: the provider's prices changed like a
+  stock split that is not recorded. Collecting goes on by itself once the provider reports the split.
+  If it never does, use "Start again" on the Settings page."; "No price candles could be fetched for
+  X. Check the symbol on the Settings page; the app tries again every 30 minutes." A ticker that is
+  *Stopped* is named every day while it lasts.
+- **Time limit.** Every request to the price provider (these and the existing ones) stops after 15
+  seconds and counts as failed, so a hanging request no longer stalls a job; the pre-market price of
+  the 04:30 job falls back to the last close.
+
 ## Web app addresses
 
 The web app's addresses start with the strategy: `#/dashboard` (also the empty address, and where
@@ -394,6 +532,7 @@ only — nothing on weekends:
 | 07:30 Mon–Fri | Morning pipeline: digest with buy/sell LOCs, forced sells, notices. On an NYSE holiday it sends a "market closed" note instead of a digest. |
 | 16:05 Mon–Fri | Fill-capture reminder (skipped on market holidays). |
 | 17:00, 18:00, 19:00 Mon–Fri | Evening close job: stores the day's closing price for every active or paused run's ticker (skipped on market holidays; no message, except the notice for a stock split recorded with it — see the bar-cache caveat below). |
+| 04:33, 05:03, 05:33 … 20:33 and 21:03 Mon–Fri | Price candle collection: 34 runs a trading day (skipped on market holidays; no message, except the once-a-day notice described under "Price candles"). |
 | Dec 1, 08:00 | Calendar-maintenance nudge (see caveat below). |
 
 The digest carries one "⚠️ Unconfirmed orders from <date>: N" line per trade date, oldest first, naming every order left unresolved that no recorded digest has named yet, each exactly once; if a morning's digest could not be recorded, or the orders could not be marked afterwards, they are named again the next morning.
@@ -423,11 +562,12 @@ Daily OHLC bars are cached for good: a date range once marked covered in `bar_co
 refetched (`apps/server/src/market/bars.ts`). Yahoo restates historical OHLC after a split or
 similar corporate action.
 
-**Splits are handled by the server.** Every price request (the morning, evening and 04:30 jobs and
-the bar cache) also asks Yahoo for its split events. When an answer reports a split that is not
+**Splits are handled by the server.** Every price request (the morning, evening and 04:30 jobs, the
+bar cache and the candle collector) also asks Yahoo for its split events. When an answer reports a split that is not
 recorded yet and a stored price of the ticker is dated before it, the server fetches the ticker's
 bars again from its oldest stored day through the last finished day and, in one step, overwrites
-the stored bars and records the split in `price_splits` (`apps/server/src/market/splits.ts`). The
+the stored bars and records the split in `price_splits` (`apps/server/src/market/splits.ts`), and the
+stored candles of the ticker from before the split day are adjusted in the same step. The
 stored prices of a ticker are therefore on one scale: adjusted for exactly the splits recorded as
 the provider's. You get one notice per recorded split, naming the runs on the ticker. Infinite
 Buying runs assume the split until you answer it on the run page; mean-reversion and Value

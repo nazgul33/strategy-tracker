@@ -1,0 +1,1 @@
+ALTER TABLE `price_bar_tickers` ADD `held_at` timestamp;

@@ -3,6 +3,7 @@ import type { DayDeps } from './day'
 import { runEveningCloses } from './evening-closes'
 import { runDecemberNudge, runMorningPipeline, runReminder } from './day'
 import { runIbMorning } from './ib-day'
+import { runPriceBars } from './price-bars'
 
 const sentLine = (what: string, failed: number) =>
   failed === 0 ? `${what} sent` : `${what} sent with ${failed} failure(s)`
@@ -49,6 +50,17 @@ export function startJobs(deps: DayDeps, log?: (msg: string) => void): Cron[] {
     }
   })
   jobs.push(ibMorning('30 4 * * 1-5', false), ibMorning('0 5,6 * * 1-5', false), ibMorning('0 7 * * 1-5', true))
+
+  // minutes 3 and 33 of every hour from 04:33 through 21:03: 34 runs, clear of the jobs above (hour, :30, 16:05)
+  const priceBars = (pattern: string) => new Cron(pattern, { timezone: 'America/New_York' }, async () => {
+    try {
+      const res = await runPriceBars(deps)
+      log?.(typeof res === 'string' ? `price bars: ${res}` : `price bars: ${res.tickers} tickers, ${res.stored} stored, ${res.held} held, ${res.failed} failed, ${res.backfilled} backfilled`)
+    } catch (e) {
+      log?.(`price bars error: ${String(e)}`)
+    }
+  })
+  jobs.push(priceBars('33 4 * * 1-5'), priceBars('3,33 5-19 * * 1-5'), priceBars('3,33 20 * * 1-5'), priceBars('3 21 * * 1-5'))
 
   const nudge = new Cron('0 8 1 12 *', { timezone: 'America/New_York' }, async () => {
     try {

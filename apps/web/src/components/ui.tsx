@@ -126,6 +126,16 @@ export function Input({ invalid, ...props }: React.InputHTMLAttributes<HTMLInput
   );
 }
 
+export function Textarea({ invalid, ...props }: React.TextareaHTMLAttributes<HTMLTextAreaElement> & { invalid?: boolean }) {
+  return (
+    <textarea
+      {...props}
+      aria-invalid={invalid || undefined}
+      className={`${INPUT_CLASS} ${invalid ? 'border-destructive' : 'border-input'} focus:border-primary ${props.className ?? ''}`}
+    />
+  );
+}
+
 export function Select(props: React.SelectHTMLAttributes<HTMLSelectElement>) {
   return <select {...props} className={`${INPUT_CLASS} border-input focus:border-primary ${props.className ?? ''}`} />;
 }

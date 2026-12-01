@@ -6,6 +6,7 @@
     "@st/calendar": "workspace:*"
   },
   "exports": {
-    ".": "./src/yahoo.ts"
+    ".": "./src/yahoo.ts",
+    "./intraday": "./src/intraday.ts"
   }
 }

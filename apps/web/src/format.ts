@@ -166,6 +166,33 @@ export function isoDateTime(iso: string | null | undefined): string {
   );
 }
 
+const nyFormatter = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'America/New_York',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+
+/**
+ * An ISO instant (`…Z` or with an offset) → `YYYY-MM-DD HH:MM` in New York wall-clock time, whatever the browser's zone is.
+ * `null`/empty/garbage → `—`.
+ */
+export function nyDateTime(iso: string | null | undefined): string {
+  if (!iso) return '—';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '—';
+  const part = Object.fromEntries(nyFormatter.formatToParts(date).map((p) => [p.type, p.value]));
+  return `${part.year}-${part.month}-${part.day} ${part.hour}:${part.minute}`;
+}
+
+/** An ISO instant → `YYYY-MM-DD`, the New York date of `nyDateTime`. `null`/empty/garbage → `—`. */
+export function nyDate(iso: string | null | undefined): string {
+  return nyDateTime(iso).slice(0, 10);
+}
+
 /** `YYYY-MM-DD` for a Date, in the browser's local calendar. */
 export function todayIso(local: Date = new Date()): string {
   const pad = (n: number) => String(n).padStart(2, '0');

@@ -2,6 +2,7 @@ import { eq, and, gte, lte, isNotNull, inArray, sql } from 'drizzle-orm'
 import * as s from './schema'
 import type { Db, DbOrTx } from './db-type'
 import type { PriceSplitRepo } from '../domain/repo-types'
+import { adjustBarsBefore } from './price-bar-adjust'
 
 // Tickers arrive from many places (DB rows, client query params, Yahoo bars);
 // price_history keys must be canonical or the cache would fragment.
@@ -118,6 +119,8 @@ export function getBarRepos(
             if (existing?.source === 'provider') return 'exists'
             if (existing) await tx.update(s.priceSplits).set(provider).where(at)
             else await tx.insert(s.priceSplits).values({ ticker, effectiveOn: split.effectiveOn, ...provider })
+            // an owner's split (recordOwner) moves no price; the provider's split puts the stored candles of the days before it into its terms
+            await adjustBarsBefore(tx, { ...split, ticker })
             for (let i = 0; i < bars.length; i += SPLIT_BAR_CHUNK) await upsertBarRows(tx, bars.slice(i, i + SPLIT_BAR_CHUNK))
             if (lastCloseRef) {
               await tx.update(s.ibReferencePrices).set({ price: lastCloseRef.price }).where(and(
