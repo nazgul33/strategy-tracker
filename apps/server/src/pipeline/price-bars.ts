@@ -34,11 +34,14 @@ export const BACKFILLS_PER_RUN = 2
 const STALE_AFTER_MS = 5 * 24 * 3600 * 1000
 const HELD: readonly CollectOutcome[] = ['split-pending', 'splits-changed', 'terms-changed', 'gap']
 
-let running = false
+/** A run older than this never finished (a database call has no time limit of its own) and is taken over by the next call. */
+const STUCK_AFTER_MS = 30 * 60 * 1000
+
+let running: { token: object; startedAt: number } | null = null
 let last: { at: Date; result: PriceBarsCounts } | null = null
 
 /** True while a run is going; tests read it to see that a run, however it ended, let go of it. */
-export const priceBarsRunning = (): boolean => running
+export const priceBarsRunning = (): boolean => running !== null
 
 /** The newest run that got as far as the tickers, with its start; null before the first one. */
 export const lastPriceBarsResult = (): { at: Date; result: PriceBarsCounts } | null => last
@@ -140,18 +143,35 @@ async function serveTicker(ticker: string, source: 'run' | 'owner', run: RunStat
   return outcome
 }
 
+// The clock of the run, with the real one when the injected one throws (the run then fails in its own try).
+function startOf(deps: DayDeps): number {
+  try {
+    return (deps.now?.() ?? new Date()).getTime()
+  } catch {
+    return Date.now()
+  }
+}
+
 /**
  * Collects the candles of every live ticker (active and paused runs of all three strategies) and of the owner's list, in that
  * order, one request at a time. No run lock, no change to any run or order; its only message is the once-a-day notice of
  * candles that fell behind or are not being stored (`notifyPriceBars`). Never throws; a ticker that
  * goes wrong is logged and counted as failed, and the others go on. One run at a time: a call while one is going answers
- * 'busy'. The crons call it at 34 minutes of the trading day; nothing runs at start-up.
+ * 'busy', unless that run is more than 30 minutes old: it is then taken over (one error line, a new token), and the old run, if
+ * it ever resumes, stops before its next ticker and before the notice. The crons call it at 34 minutes of the trading day;
+ * nothing runs at start-up.
  */
 export async function runPriceBars(deps: DayDeps): Promise<PriceBarsResult> {
   const priceBars = deps.priceBars
   if (!priceBars) return 'off'
-  if (running) return 'busy'
-  running = true
+  const startedAt = startOf(deps)
+  if (running) {
+    if (startedAt - running.startedAt <= STUCK_AFTER_MS) return 'busy'
+    console.error(`price bars: a run from ${new Date(running.startedAt).toISOString()} never finished; starting a new one`)
+  }
+  const token = {}
+  running = { token, startedAt }
+  const current = () => running?.token === token
   const outcomes: Record<string, CollectOutcome> = {}
   const run: RunState = { priceBars, at: new Date(), mayBackfill: false, backfilled: 0 }
   const summary = (): PriceBarsCounts => {
@@ -172,6 +192,7 @@ export async function runPriceBars(deps: DayDeps): Promise<PriceBarsResult> {
     run.mayBackfill = time >= BACKFILL_FROM
 
     for (const { ticker, source } of await tickerList(deps, priceBars.ownerTickers)) {
+      if (!current()) return summary() // taken over while a request hung: the new run serves the tickers
       try {
         outcomes[ticker] = await serveTicker(ticker, source, run)
       } catch (e) {
@@ -180,6 +201,7 @@ export async function runPriceBars(deps: DayDeps): Promise<PriceBarsResult> {
       }
     }
     const result = summary()
+    if (!current()) return result
     last = { at, result }
     await notifyPriceBars(deps, result)
     return result
@@ -187,6 +209,6 @@ export async function runPriceBars(deps: DayDeps): Promise<PriceBarsResult> {
     console.error('[price-bars] run failed:', String(e))
     return summary()
   } finally {
-    running = false
+    if (current()) running = null
   }
 }
