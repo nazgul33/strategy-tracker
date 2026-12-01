@@ -413,16 +413,18 @@ read them. Collecting starts when you deploy this version and the server first r
   ticker: its source (*Run* for a ticker of a run, *Listed* for one from your list), the number of
   stored 30-minute and 1-hour candles, the oldest and newest stored 30-minute candle (both in New
   York time, as `YYYY-MM-DD HH:MM`) and its state. A ticker you save, or whose run you create,
-  appears in the table after the next run. The table is read when the page opens and after a save;
-  it does not reload by itself. The states, in the order they are judged, and what to do:
+  appears in the table after the next run. The table is read when the page opens, after a save and
+  after a *Start again* is made; it does not reload by itself otherwise. The states, in the order they are judged, and what to do:
   - *No longer collected*: the ticker is not on any active or paused run and not on your list now.
     Nothing to do; its candles are kept.
   - *Stopped: prices changed like a split*: most of the candles the app already holds (more than half
     of those it could compare) came back from the provider with a close that differs by a factor of
     1.4 or more either way, and no split is recorded for the ticker. Storing the new candles beside the
     old ones would mix two share counts, so the ticker is held (kept in the database, so a restart does
-    not forget it) and nothing is stored for it. One corrected candle is not a stop: when only a few of
-    the candles differ, the app logs them, keeps the stored candles as they are and goes on storing.
+    not forget it) and nothing is stored for it. One corrected candle among many is not a stop: when
+    only a few of the candles compared differ, the app logs them, keeps the stored candles as they are
+    and goes on storing. (A corrected candle that is the only one compared does hold the ticker; the
+    60-day fetch from 08:00 compares many and ends that stop.)
     Under the state the table says what the app saw: "Since 2026-12-02: 118 of 120 candles came back at
     ×4.00." (the date is the New York day the stop began; ×0.50 means half the stored price) and, when
     the factor looks like one, "Looks like a 2-for-1 split." or "Looks like a 1-for-4 reverse split."
@@ -441,8 +443,9 @@ read them. Collecting starts when you deploy this version and the server first r
     For those there is the **Start again** button (below).
   - **Start again**: a stopped row has this button. It asks first ("Start X again?") and says what it
     does: it deletes every stored candle of that ticker, both sizes, and its backfill marks, and fetches
-    again as for a new ticker: its last 5 days at the next run, and from 08:00 New York 60 trading
-    days of 30-minute candles and about three years of 1-hour candles. What comes back is only what
+    again as for a new ticker: when the next run is before 08:00 New York it fetches the last 5 days,
+    and from 08:00 on 60 trading days of 30-minute candles and about three years of 1-hour candles
+    (a next run after 08:00 does that at once; at most two tickers are filled in a run). What comes back is only what
     the provider still serves, so 30-minute candles older than 60 trading days are lost. Use it when
     the provider never reports the split. A ticker that is not stopped has no button. If a run is in
     the middle of that ticker while it is started again, it can be stopped once more with nothing

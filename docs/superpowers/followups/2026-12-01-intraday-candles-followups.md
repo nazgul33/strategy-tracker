@@ -214,8 +214,10 @@ After the candle-holds change (`price-bar-daily.ts`, `price-bar-terms.ts`, the s
 20. **The check of a wide answer that overlaps nothing stored, for a ticker that is not held, against the
    daily prices is not built** (the design's non-goal): a `60d` or `730d` answer with no overlap is stored
    with only the splits the provider reports for the gap to go by (see the known limits).
-21. **A held ticker's 1-hour answer never releases it**: `judgeByDaily` judges the 30-minute size only,
-   and a 1-hour answer with no overlap stays `terms-changed`.
+21. **A held ticker's 1-hour answer that overlaps nothing never releases it**: `judgeByDaily` judges the
+   30-minute size only (`price-bar-daily.ts:52`), so a 1-hour answer with no overlap stays `terms-changed`.
+   A 1-hour answer that overlaps the stored candles and agrees releases the hold, whatever the size
+   (`price-bars.ts:104-111`).
 22. **"Start again" and a run that is in the middle of that ticker.** `restart` takes the split rows and
    the ticker's row with a lock and deletes in one transaction. A collector call that read `held` before
    it answers `terms-changed` with nothing stored and does not hold the ticker again (no stored candle is
@@ -232,6 +234,15 @@ After the candle-holds change (`price-bar-daily.ts`, `price-bar-terms.ts`, the s
    provider reports a split with no effect on its prices, as when every price already answers in the new
    terms). The earlier steps run on the same days as before. The step closes the run of CNDA and narrows
    the owner's list to CNDC before the clock moves.
+25. **`collectBars` has seven outcomes, not six**: `no-data` (the provider says it does not know the
+   symbol, `MarketDataError('no-data')` of the intraday request, `price-bars.ts:75-80`) is its own
+   outcome; the job counts it with `failed` (`pipeline/price-bars.ts:182`) and `barWhy` reads it as
+   `unknown-symbol`. With `gap` (11) as the sixth, `no-data` makes the seventh.
+26. **Not built, and not goals of the candle-holds change**: knowing why a ticker does not trade (a
+   halt, an SEC suspension, a delisting: the provider does not say, and the table says only that the
+   provider answers and has nothing new); overwriting a stored candle of an earlier day with the
+   provider's corrected figures (earlier days stay insert-only); candles of markets outside the US
+   (GitHub issue #182).
 
 ## Known limits
 
@@ -294,8 +305,8 @@ Found by the build:
   then trip guard 4 and hold the ticker, the 1-hour ones stay wrong).
 - **A split of a factor under 1.4 that the provider never reports passes every guard** (a 5-for-4, for
   one): the line of guard 4 is 1.4 either way, and its candles stay in mixed terms.
-- **A ticker the provider has no data for is requested on every run** (`no-data` is `failed`, no mark
-  is written, so a backfill of it is tried again at every run after 08:00; it does not use the budget).
+- **A ticker the provider has no data for is requested on every run** (`no-data` is its own outcome, counted
+  under `failed` in the job's counts; no mark is written, so a backfill of it is tried again at every run after 08:00; it does not use the budget).
   It is reported: with no candle at all it is `no-candles`, its row says why ("The provider does not
   know this symbol.", from the `no-data` outcome) and it is named in the daily message (the line is
   worded for a typo; a first fetch held by a pending split reads the same). A valid new ticker on a
@@ -332,8 +343,8 @@ Found by the build:
 - **A ticker whose runs fail all day reads "Up to date" until the next trading day**: the state is the
   newest candle's day against the last finished trading day.
 - **`store`'s deadlock retry (five attempts) has no test.**
-- **The table on the Settings page does not reload by itself**: it is read when the page opens and
-  after a save, and a saved ticker appears after its first run.
+- **The table on the Settings page does not reload by itself**: it is read when the page opens, after
+  a save and after a "Start again" is made, and a saved ticker appears after its first run.
 - **Measured about the provider's answers:** a regular session can hold rows with null prices
   (left out); past days can have holes (a missing candle is filled in by a later run only while the
   provider serves it); a few after-market candles carry volume above 0 (stored as given); the live
