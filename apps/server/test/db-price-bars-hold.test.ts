@@ -172,7 +172,7 @@ describeIf('price bar holds and restart on the real repos', () => {
       const [a, b] = [freshTicker(), freshTicker()]
       await seedHeld(a)
       await seedHeld(b)
-      expect(await repos.priceBarRepo.restart(a.toLowerCase())).toBe('restarted')
+      expect(await repos.priceBarRepo.restart(a.toLowerCase(), '2026-12-16')).toBe('restarted')
       expect(await bars(a)).toEqual([])
       expect(await bars(b)).toHaveLength(3)
       expect(await repos.priceBarRepo.tickers.get(a)).toEqual({ backfilled30m: false, backfilled1h: false, backfilled30mAt: null, held: false, heldThrough: null })
@@ -186,7 +186,7 @@ describeIf('price bar holds and restart on the real repos', () => {
       await seedHeld(ticker)
       await repos.priceBarRepo.tickers.hold(ticker, { compared: 10, differed: 10, factorPpm: 500_000, through: '2026-12-10' })
       expect((await repos.priceBarRepo.tickers.get(ticker))!.heldThrough).toBe('2026-12-10')
-      expect(await repos.priceBarRepo.restart(ticker)).toBe('restarted')
+      expect(await repos.priceBarRepo.restart(ticker, '2026-12-16')).toBe('restarted')
       expect((await repos.priceBarRepo.tickers.get(ticker))!.heldThrough).toBeNull()
     })
 
@@ -194,10 +194,10 @@ describeIf('price bar holds and restart on the real repos', () => {
       const ticker = freshTicker()
       await seedHeld(ticker)
       await repos.priceBarRepo.tickers.release(ticker)
-      expect(await repos.priceBarRepo.restart(ticker)).toBe('not-held')
+      expect(await repos.priceBarRepo.restart(ticker, '2026-12-16')).toBe('not-held')
       expect(await bars(ticker)).toHaveLength(3)
       expect(await repos.priceBarRepo.tickers.get(ticker)).toMatchObject({ backfilled30m: true, backfilled1h: true })
-      expect(await repos.priceBarRepo.restart(freshTicker())).toBe('not-found')
+      expect(await repos.priceBarRepo.restart(freshTicker(), '2026-12-16')).toBe('not-found')
     })
 
     test('it reads the ticker\'s split rows with a lock before it deletes: a split row locked by another transaction makes it wait, and it holds no candle lock meanwhile', async () => {
@@ -220,7 +220,7 @@ describeIf('price bar holds and restart on the real repos', () => {
         ])
       })
       await held
-      const restarting = repos.priceBarRepo.restart(ticker)
+      const restarting = repos.priceBarRepo.restart(ticker, '2026-12-16')
       try {
         expect(await Promise.race([restarting, never(300)])).toBe('pending')
       } finally {
@@ -235,7 +235,7 @@ describeIf('price bar holds and restart on the real repos', () => {
     test('candles stored after a restart are kept; nothing of the old terms is left', async () => {
       const ticker = freshTicker()
       await seedHeld(ticker)
-      await repos.priceBarRepo.restart(ticker)
+      await repos.priceBarRepo.restart(ticker, '2026-12-16')
       await repos.priceBarRepo.store(ticker, '30m', [candle('2026-12-15', 0, { close: 100_000n })], '2026-12-15', '')
       expect((await bars(ticker)).map((r) => [r.startAt, r.close])).toEqual([[startOf('2026-12-15', 0), 100_000n]])
     })

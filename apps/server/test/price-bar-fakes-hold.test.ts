@@ -62,7 +62,7 @@ describe('price bar holds and restart (fakes)', () => {
       await priceBarRepo.store(t, '1h', [candle('2026-12-14', 0)], '2026-12-14', '')
       await priceBarRepo.tickers.hold(t, { compared: 120, differed: 118, factorPpm: 500_000, through: null })
     }
-    expect(await priceBarRepo.restart('aaa')).toBe('restarted')
+    expect(await priceBarRepo.restart('aaa', '2026-12-14')).toBe('restarted')
     expect(rows.filter((r) => r.ticker === 'AAA')).toEqual([])
     expect(rows.filter((r) => r.ticker === 'BBB')).toHaveLength(3)
     expect(await priceBarRepo.tickers.get('AAA')).toEqual({ backfilled30m: false, backfilled1h: false, backfilled30mAt: null, held: false, heldThrough: null })
@@ -75,10 +75,10 @@ describe('price bar holds and restart (fakes)', () => {
     await priceBarRepo.tickers.ensure('AAA', 'run')
     await priceBarRepo.tickers.markBackfilled('AAA', '30m')
     await priceBarRepo.store('AAA', '30m', [candle('2026-12-14', 0)], '2026-12-14', '')
-    expect(await priceBarRepo.restart('AAA')).toBe('not-held')
+    expect(await priceBarRepo.restart('AAA', '2026-12-14')).toBe('not-held')
     expect(rows).toHaveLength(1)
     expect(await priceBarRepo.tickers.get('AAA')).toMatchObject({ backfilled30m: true })
-    expect(await priceBarRepo.restart('ZZZ')).toBe('not-found')
+    expect(await priceBarRepo.restart('ZZZ', '2026-12-14')).toBe('not-found')
   })
 
   it('hold keeps the later of the days it kept, a null day leaves the stored one, and release and restart clear it', async () => {
@@ -99,7 +99,7 @@ describe('price bar holds and restart (fakes)', () => {
     expect(await through()).toBeNull()
     await priceBarRepo.tickers.hold('AAA', { ...figures, through: '2026-12-09' })
     expect(await through()).toBe('2026-12-09')
-    expect(await priceBarRepo.restart('AAA')).toBe('restarted')
+    expect(await priceBarRepo.restart('AAA', '2026-12-14')).toBe('restarted')
     expect(await through()).toBeNull()
   })
 
@@ -111,5 +111,25 @@ describe('price bar holds and restart (fakes)', () => {
     expect((await priceBarRepo.lastRegularCloses('AAA', 3, '2026-12-05')).map((r) => r.tradeDate)).toEqual(['2026-12-04', '2026-12-03', '2026-12-02'])
     expect(await priceBarRepo.lastRegularCloses('AAA', 3, '2026-11-30')).toEqual([])
     expect(await priceBarRepo.lastRegularCloses('AAA', 2)).toHaveLength(2)
+  })
+
+  it('restart keeps its day and nothing clears it; a provider\'s split dated on or before it adjusts none of the ticker\'s candles, one dated after it does, as the real repository does', async () => {
+    const { priceBarRepo, priceSplitRepo, rows, tickerRows } = makePriceBarFakes()
+    const [a, b] = ['AAA', 'BBB']
+    for (const t of [a, b]) {
+      await priceBarRepo.tickers.hold(t)
+      await priceBarRepo.restart(t, t === a ? '2026-12-15' : '2026-12-14')
+      await priceBarRepo.store(t, '30m', [candle('2026-12-14', 0)], '2026-12-16', '')
+      await priceBarRepo.store(t, '1h', [candle('2026-12-14', 0)], '2026-12-16', '')
+    }
+    await priceBarRepo.tickers.hold(a)
+    await priceBarRepo.tickers.release(a)
+    expect(tickerRows.get(a)!.restartedOn).toBe('2026-12-15')
+    const split = (ticker: string) => ({ ticker, effectiveOn: '2026-12-15', numerator: 2, denominator: 1 })
+    expect(await priceSplitRepo.record(split(a), [], null)).toBe('recorded')
+    expect(await priceSplitRepo.record(split(b), [], null)).toBe('recorded')
+    expect(rows.filter((r) => r.ticker === a).map((r) => r.close)).toEqual([200_000n, 200_000n])
+    expect(rows.filter((r) => r.ticker === b).map((r) => r.close)).toEqual([100_000n, 100_000n])
+    expect(rows.filter((r) => r.ticker === b).map((r) => r.volume)).toEqual([2_000n, 2_000n])
   })
 })

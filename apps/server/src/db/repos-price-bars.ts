@@ -101,7 +101,7 @@ export function getPriceBarRepos(
         return close === undefined ? [] : [{ tradeDate: r.tradeDate, close }]
       })
     },
-    async restart(ticker) {
+    async restart(ticker, today) {
       const t = normTicker(ticker)
       return retryDeadlocks(() => db.transaction(async (tx) => {
         // the split rows first, as store reads them: a split being recorded either has committed before the deletion or waits for it
@@ -110,7 +110,7 @@ export function getPriceBarRepos(
         if (!row) return 'not-found' as const
         if (row.heldAt === null) return 'not-held' as const
         await tx.delete(s.priceBars).where(eq(s.priceBars.ticker, t))
-        await tx.update(s.priceBarTickers).set({ ...NOT_HELD, backfilled30mAt: null, backfilled1hAt: null }).where(eq(s.priceBarTickers.ticker, t))
+        await tx.update(s.priceBarTickers).set({ ...NOT_HELD, backfilled30mAt: null, backfilled1hAt: null, restartedOn: today }).where(eq(s.priceBarTickers.ticker, t))
         return 'restarted' as const
       }))
     },

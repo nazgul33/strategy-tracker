@@ -183,10 +183,12 @@ export interface PriceBarRepo {
   lastRegularCloses(ticker: string, days: number, through?: ISODate): Promise<{ tradeDate: ISODate; close: bigint }[]>
   /**
    * For a held ticker, one transaction (the ticker's split rows are read with a lock first, as `store` does): every candle of the
-   * ticker, both sizes, is deleted and `held_at`, the evidence and both backfill marks are cleared. The only deleter of candles.
+   * ticker, both sizes, is deleted and `held_at`, the evidence (the day it kept included) and both backfill marks are cleared,
+   * and `today`, the New York day of the restart, is kept (nothing clears it): a provider's split dated on or before it adjusts
+   * none of the ticker's candles, which were fetched in the terms of that day. The only deleter of candles.
    * 'not-held' (nothing changed) for a ticker that is not held, 'not-found' for one with no row.
    */
-  restart(ticker: string): Promise<'restarted' | 'not-held' | 'not-found'>
+  restart(ticker: string, today: ISODate): Promise<'restarted' | 'not-held' | 'not-found'>
   /** Every collected ticker, ascending, in two aggregate queries. */
   status(): Promise<PriceBarStatusRow[]>
   tickers: {

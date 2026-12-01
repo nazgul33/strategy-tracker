@@ -178,7 +178,7 @@ describe('collectBars, a hold and "Start again" or nothing stored', () => {
     const t = setup()
     t.seed([at('2026-12-14', 0, WHOLE), at('2026-12-14', 12, WHOLE)])
     await t.f.priceBarRepo.tickers.hold(TICKER, EVIDENCE)
-    t.intraday.meanwhile = async () => { expect(await t.f.priceBarRepo.restart(TICKER)).toBe('restarted') }
+    t.intraday.meanwhile = async () => { expect(await t.f.priceBarRepo.restart(TICKER, '2026-12-16')).toBe('restarted') }
     t.intraday.bars = recent(WHOLE)
     expect(await t.collect()).toBe('terms-changed')
     expect(t.stored()).toEqual([])

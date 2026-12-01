@@ -96,6 +96,8 @@ export async function sequence(o: { split: ISODate; adjustAt: Date | null; befor
   }
   const rows = (size: BarSize = '30m') => t.bars.rows.filter((r) => r.ticker === TICKER && r.barSize === size)
   const state = async () => (await t.bars.priceBarRepo.tickers.get(TICKER))
-  return { ...t, provider, warnings, runAt, runDay, runDays, rows, state, today, split: o.split }
+  // the owner's "Start again" on a day (the route passes the day of the request)
+  const restart = (date: ISODate) => t.bars.priceBarRepo.restart(TICKER, date)
+  return { ...t, provider, warnings, runAt, runDay, runDays, rows, state, restart, today, split: o.split }
 }
 export type Sequence = Awaited<ReturnType<typeof sequence>>

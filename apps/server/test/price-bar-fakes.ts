@@ -1,5 +1,6 @@
 import { roundDiv } from '@st/core/money'
 import type { BarSize, IntradayBar } from '@st/market-data/intraday'
+import { skippedSplitLine } from '../src/db/price-bar-adjust'
 import { normTicker } from '../src/db/repos-bars'
 import type { HoldEvidence, PriceBarRepo, PriceBarStatusRow, PriceSplitRow } from '../src/domain/repo-types'
 import { makePriceSplitFake } from './day-fakes'
@@ -18,7 +19,7 @@ const providerKey = (splits: readonly PriceSplitRow[], ticker: string): string =
 export function makePriceBarFake(splits: () => readonly PriceSplitRow[], now: () => number = Date.now) {
   const rows: FakeBarRow[] = []
   // the marks are the times (epoch milliseconds, by `now`) the backfills were stamped; a test may set one to age it
-  const tickerRows = new Map<string, { source: 'run' | 'owner'; backfilled30mAt: number | null; backfilled1hAt: number | null; heldAt: number | null; evidence: HoldEvidence | null; heldThrough: string | null }>()
+  const tickerRows = new Map<string, { source: 'run' | 'owner'; backfilled30mAt: number | null; backfilled1hAt: number | null; heldAt: number | null; evidence: HoldEvidence | null; heldThrough: string | null; restartedOn: string | null }>()
   const of = (ticker: string, size: BarSize) => rows.filter((r) => r.ticker === normTicker(ticker) && r.barSize === size)
 
   const priceBarRepo = {
@@ -45,13 +46,13 @@ export function makePriceBarFake(splits: () => readonly PriceSplitRow[], now: ()
       const dates = [...new Set(regular.map((r) => r.tradeDate))].sort().reverse().slice(0, days)
       return dates.map((tradeDate) => ({ tradeDate, close: regular.filter((r) => r.tradeDate === tradeDate).sort((a, b) => b.startAt - a.startAt)[0]!.close }))
     },
-    async restart(ticker) {
+    async restart(ticker, today) {
       const t = normTicker(ticker)
       const had = tickerRows.get(t)
       if (!had) return 'not-found'
       if (had.heldAt === null) return 'not-held'
       for (let i = rows.length - 1; i >= 0; i--) if (rows[i]!.ticker === t) rows.splice(i, 1)
-      Object.assign(had, { heldAt: null, evidence: null, heldThrough: null, backfilled30mAt: null, backfilled1hAt: null })
+      Object.assign(had, { heldAt: null, evidence: null, heldThrough: null, backfilled30mAt: null, backfilled1hAt: null, restartedOn: today })
       return 'restarted'
     },
     async status(): Promise<PriceBarStatusRow[]> {
@@ -71,7 +72,7 @@ export function makePriceBarFake(splits: () => readonly PriceSplitRow[], now: ()
       async ensure(ticker, source) {
         const t = normTicker(ticker)
         const had = tickerRows.get(t)
-        tickerRows.set(t, { backfilled30mAt: null, backfilled1hAt: null, heldAt: null, evidence: null, heldThrough: null, ...had, source })
+        tickerRows.set(t, { backfilled30mAt: null, backfilled1hAt: null, heldAt: null, evidence: null, heldThrough: null, restartedOn: null, ...had, source })
       },
       async markBackfilled(ticker, size) {
         const had = tickerRows.get(normTicker(ticker))
@@ -90,7 +91,7 @@ export function makePriceBarFake(splits: () => readonly PriceSplitRow[], now: ()
       async hold(ticker: string, evidence?: HoldEvidence) {
         const t = normTicker(ticker)
         const had = tickerRows.get(t)
-        if (!had) tickerRows.set(t, { source: 'run', backfilled30mAt: null, backfilled1hAt: null, heldAt: now(), evidence: evidence ?? null, heldThrough: evidence?.through ?? null })
+        if (!had) tickerRows.set(t, { source: 'run', backfilled30mAt: null, backfilled1hAt: null, heldAt: now(), evidence: evidence ?? null, heldThrough: evidence?.through ?? null, restartedOn: null })
         else {
           if (had.heldAt === null) had.heldAt = now()
           if (evidence) {
@@ -108,7 +109,13 @@ export function makePriceBarFake(splits: () => readonly PriceSplitRow[], now: ()
   } satisfies PriceBarRepo
 
   // price * denominator / numerator, half up; volume * numerator / denominator, down (bigint division truncates)
+  // nothing for a ticker that was started again on or after the split's day (see `adjustBarsBefore`)
   const adjustBefore = (split: { ticker: string; effectiveOn: string; numerator: number; denominator: number }): void => {
+    const restartedOn = tickerRows.get(normTicker(split.ticker))?.restartedOn ?? null
+    if (restartedOn !== null && restartedOn >= split.effectiveOn) {
+      console.warn(skippedSplitLine(normTicker(split.ticker), split.effectiveOn, restartedOn))
+      return
+    }
     const n = BigInt(split.numerator)
     const d = BigInt(split.denominator)
     for (const r of rows) {

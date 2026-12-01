@@ -32,6 +32,15 @@ describe('POST /api/price-bars/:ticker/restart', () => {
     expect(row).toMatchObject({ held: false, hold: null, backfilled30m: false, backfilled1h: false, count30m: 0, count1h: 0 })
   })
 
+  test('the route passes the day of the request, which the repository keeps as the day of the restart', async () => {
+    const { f, restart } = await setup()
+    await seed(f, 'QID', true)
+    await seed(f, 'OTHER', true)
+    expect((await restart('QID')).status).toBe(200)
+    expect(f.bars.tickerRows.get('QID')!.restartedOn).toBe('2026-11-10') // the fake `today` of the HTTP deps
+    expect(f.bars.tickerRows.get('OTHER')!.restartedOn).toBeNull()
+  })
+
   test('a ticker that is not held: 409 not-held, and nothing changes', async () => {
     const { f, restart } = await setup()
     await seed(f, 'QID', false)

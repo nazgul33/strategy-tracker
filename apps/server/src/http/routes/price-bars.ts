@@ -48,7 +48,7 @@ export function priceBarsRouter(deps: HttpDeps, last: LastResult = lastPriceBars
     })
   })
   r.post('/price-bars/:ticker/restart', async (c) => {
-    const answer = await deps.repos.priceBarRepo.restart(c.req.param('ticker').trim().toUpperCase())
+    const answer = await deps.repos.priceBarRepo.restart(c.req.param('ticker').trim().toUpperCase(), deps.today())
     if (answer === 'not-found') return c.json({ error: 'not-found' }, 404)
     if (answer === 'not-held') return c.json({ error: 'not-held' }, 409)
     return c.json({ ok: true })
