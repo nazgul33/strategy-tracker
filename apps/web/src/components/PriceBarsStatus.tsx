@@ -12,7 +12,8 @@ export function PriceBarsStatus({ refresh = 0 }: { refresh?: number }) {
   const title = <SectionTitle>{t('settings.bars.title')}</SectionTitle>;
   if (error) return <>{title}<ErrorNote message={error} /></>;
   if (!data) return title;
-  if (data.tickers.length === 0) return <>{title}<EmptyNote>{t('settings.bars.empty')}</EmptyNote></>;
+  const note = <p data-bars-note className="mt-2 text-xs text-muted-foreground">{t('settings.bars.note')}</p>;
+  if (data.tickers.length === 0) return <>{title}<EmptyNote>{t('settings.bars.empty')}</EmptyNote>{note}</>;
   return (
     <>
       {title}
@@ -42,6 +43,7 @@ export function PriceBarsStatus({ refresh = 0 }: { refresh?: number }) {
           ))}
         </tbody>
       </TableWrap>
+      {note}
     </>
   );
 }

@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { ApiError, api } from '../api';
 import { useAsync } from '../components/hooks';
 import { PriceBarsStatus } from '../components/PriceBarsStatus';
-import { Button, ErrorNote, Field, Input, SectionTitle, Select, Spinner } from '../components/ui';
+import { Button, ErrorNote, Field, Input, SectionTitle, Select, Spinner, Textarea } from '../components/ui';
 import { errorText } from '../errortext';
 import { useT } from '../i18n';
 
@@ -95,7 +95,7 @@ export function SettingsPage() {
           </Select>
         </Field>
         <Field label={t('settings.barTickers')} hint={t('settings.barTickersHint')}>
-          <Input data-testid="barTickers" value={barTickers} onChange={(e) => setBarTickers(e.target.value)} placeholder="TQQQ, SOXL" autoComplete="off" />
+          <Textarea data-testid="barTickers" rows={2} value={barTickers} onChange={(e) => setBarTickers(e.target.value)} placeholder="TQQQ, SOXL" autoComplete="off" />
         </Field>
         {notice && (
           <div className="rounded-lg border border-good/30 bg-good/10 px-4 py-2 text-sm text-good">{notice}</div>

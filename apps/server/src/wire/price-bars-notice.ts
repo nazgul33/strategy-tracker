@@ -7,28 +7,33 @@ import { nyNow } from '../pipeline/evening-closes'
 import type { PriceBarsCounts } from '../pipeline/price-bars'
 import { broadcastNotice } from './broadcast'
 
-export type BarState = 'ok' | 'backfilling' | 'behind' | 'terms-changed'
+export type BarState = 'ok' | 'backfilling' | 'behind' | 'terms-changed' | 'no-candles' | 'not-collected'
 
 /** The settings key that holds the New York day of the last candle notice. */
 export const BAR_NOTICE_DAY = 'barNoticeDay'
 
 /**
- * A ticker's candles: `terms-changed` when this run's outcome for it was that (nothing is stored of the state); else
- * `backfilling` until its 30-minute backfill is marked; else `behind` when it has no candle or its newest candle's day is
- * before the last finished trading day (`prevTradingDay(today)`); else `ok`.
+ * A ticker's candles, the first state that holds of these: `not-collected` (the job does not collect the ticker now: the caller
+ * says so); `terms-changed` (the ticker is held, which the repository keeps); `no-candles` (no 30-minute candle at all and the
+ * newest run did not store: `outcome`; with no outcome known the ticker has not had a run yet and is `backfilling`); `behind`
+ * (its newest candle's day is before the last finished trading day, `prevTradingDay(today)`, whatever its backfill mark);
+ * `backfilling` (its 30-minute backfill is not marked); `ok`.
  */
 export function barState(
-  row: Pick<PriceBarStatusRow, 'backfilled30m' | 'newestTradeDate30m'>, lastFinishedDay: ISODate, held: CollectOutcome | undefined,
+  row: Pick<PriceBarStatusRow, 'backfilled30m' | 'newestTradeDate30m' | 'held'>, lastFinishedDay: ISODate,
+  outcome: CollectOutcome | undefined, collected: boolean,
 ): BarState {
-  if (held === 'terms-changed') return 'terms-changed'
+  if (!collected) return 'not-collected'
+  if (row.held) return 'terms-changed'
+  if (row.newestTradeDate30m === null && outcome !== undefined && outcome !== 'stored') return 'no-candles'
+  if (row.newestTradeDate30m !== null && row.newestTradeDate30m < lastFinishedDay) return 'behind'
   if (!row.backfilled30m) return 'backfilling'
-  if (row.newestTradeDate30m === null || row.newestTradeDate30m < lastFinishedDay) return 'behind'
   return 'ok'
 }
 
 /**
- * After a run that got as far as the tickers: one message a New York day, when a ticker of the run is behind or its
- * candles are not being stored. The day is remembered (`barNoticeDay`) only when the broadcast recorded a copy, so that a
+ * After a run that got as far as the tickers: one message a New York day, when a ticker of the run is behind, held for changed
+ * terms or has no candle (a line for each, in that order). The day is remembered (`barNoticeDay`) only when the broadcast recorded a copy, so that a
  * message that reached nobody is tried again by the next run; when the day cannot be read nothing is sent, so that the
  * provider failing for a day never gives 34 messages. Never throws.
  */
@@ -40,20 +45,19 @@ export async function notifyPriceBars(deps: DayDeps, result: PriceBarsCounts): P
     if ((await priceBars.settings.getAll())[BAR_NOTICE_DAY] === today) return
 
     const lastFinished = prevTradingDay(today)
-    const behind: string[] = []
-    const termsChanged: string[] = []
+    const named: Record<'behind' | 'terms-changed' | 'no-candles', string[]> = { behind: [], 'terms-changed': [], 'no-candles': [] }
     for (const row of await priceBars.repo.status()) {
-      const held = result.outcomes[row.ticker]
-      if (held === undefined) continue
-      const state = barState(row, lastFinished, held)
-      if (state === 'behind') behind.push(row.ticker)
-      else if (state === 'terms-changed') termsChanged.push(row.ticker)
+      const outcome = result.outcomes[row.ticker]
+      if (outcome === undefined) continue // not served by this run: judged by the status route, never by the notice
+      const state = barState(row, lastFinished, outcome, true)
+      if (state === 'behind' || state === 'terms-changed' || state === 'no-candles') named[state].push(row.ticker)
     }
-    if (behind.length === 0 && termsChanged.length === 0) return
+    if (named.behind.length + named['terms-changed'].length + named['no-candles'].length === 0) return
 
     const lines: string[] = []
-    if (behind.length > 0) lines.push(t('bars-behind', deps.digestLang, { tickers: behind.join(', ') }))
-    if (termsChanged.length > 0) lines.push(t('bars-terms-changed', deps.digestLang, { tickers: termsChanged.join(', ') }))
+    if (named.behind.length > 0) lines.push(t('bars-behind', deps.digestLang, { tickers: named.behind.join(', ') }))
+    if (named['terms-changed'].length > 0) lines.push(t('bars-terms-changed', deps.digestLang, { tickers: named['terms-changed'].join(', ') }))
+    if (named['no-candles'].length > 0) lines.push(t('bars-no-candles', deps.digestLang, { tickers: named['no-candles'].join(', ') }))
     const { recorded } = await broadcastNotice(
       { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: deps.repos.notificationRepo },
       null, lines.join('\n'), { kind: 'price-bars', label: '[price-bars] notice failed:' },

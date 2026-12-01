@@ -21,3 +21,12 @@ export function parseBarTickers(raw: unknown): string[] | null {
   }
   return out.length > BAR_TICKERS_MAX ? null : out
 }
+
+/** The owner's list as the job and the status route read it from the settings on every call: a stored value that is not a list is logged and counts as none. */
+export async function ownerBarTickers(settings: { getAll(): Promise<Record<string, string>> }): Promise<string[]> {
+  const raw = (await settings.getAll()).barTickers
+  if (raw === undefined) return []
+  const list = parseBarTickers(raw)
+  if (list === null) console.error('[price-bars] the stored list of extra tickers is not usable, so none is collected:', JSON.stringify(raw))
+  return list ?? []
+}

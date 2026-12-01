@@ -4,6 +4,13 @@ import type { DayDeps } from './day'
 
 type Listed = { ticker: string; status: string }
 
+/** What `liveTickers` reads: the three strategies' run lists. */
+export interface LiveRepos {
+  runRepo: { list(): Promise<Listed[]> }
+  vrRunRepo: { list(): Promise<Listed[]> }
+  ibRunRepo: { list(): Promise<Listed[]> }
+}
+
 async function counted(list: () => Promise<Listed[]>, kind: string, label: string): Promise<string[]> {
   try {
     return (await list()).filter((r) => r.status === 'active' || r.status === 'paused').map((r) => r.ticker)
@@ -14,7 +21,7 @@ async function counted(list: () => Promise<Listed[]>, kind: string, label: strin
 }
 
 /** The distinct tickers of the active or paused runs of every strategy, mean reversion first, then VR, then IB; a failing list is logged under `label`. */
-export async function liveTickers(deps: DayDeps, label: string): Promise<string[]> {
+export async function liveTickers(deps: { repos: LiveRepos }, label: string): Promise<string[]> {
   const mr = await counted(() => deps.repos.runRepo.list(), 'MR', label)
   const vr = await counted(() => deps.repos.vrRunRepo.list(), 'VR', label)
   const ib = await counted(() => deps.repos.ibRunRepo.list(), 'IB', label)

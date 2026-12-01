@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { Hono } from 'hono'
+import { emptyState } from '@st/core'
 import { createApp } from '../src/http/app'
 import { priceBarsRouter } from '../src/http/routes/price-bars'
 import type { PriceBarsCounts } from '../src/pipeline/price-bars'
@@ -15,6 +16,9 @@ async function seed(f: Fakes, ticker: string, source: 'run' | 'owner', days: str
   if (backfilled) await f.bars.priceBarRepo.tickers.markBackfilled(ticker, '30m')
   days.forEach((d, i) => f.bars.rows.push({ ...candle(d, i), ticker, barSize: '30m' }))
 }
+
+// the owner's list in the settings, as the settings route stores it: what the job collects besides the tickers of live runs
+const listed = (f: Fakes, ...tickers: string[]) => { f.settings.barTickers = tickers.join(',') }
 
 const last = (outcomes: PriceBarsCounts['outcomes'] | null) => () =>
   outcomes === null ? null : { at: new Date(), result: { tickers: 0, stored: 0, failed: 0, held: 0, backfilled: 0, outcomes } }
@@ -33,7 +37,9 @@ describe('GET /api/price-bars/status', () => {
     await seed(f, 'BBB', 'owner', [], false)
     await seed(f, 'DDD', 'owner', ['2026-11-09'])
     f.bars.rows.push({ ...candle('2026-11-09', 0), ticker: 'AAA', barSize: '1h' })
-    const { res } = await getStatus(f, { AAA: 'stored', DDD: 'terms-changed' })
+    await f.bars.priceBarRepo.tickers.hold('DDD')
+    listed(f, 'AAA', 'BBB', 'CCC', 'DDD')
+    const { res } = await getStatus(f, { AAA: 'stored' })
     expect(res.status).toBe(200)
     const aaa = f.bars.rows.filter((r) => r.ticker === 'AAA' && r.barSize === '30m')
     expect(await res.json()).toEqual({
@@ -50,19 +56,60 @@ describe('GET /api/price-bars/status', () => {
     const f = makeFakes()
     await seed(f, 'AAA', 'owner', ['2026-11-09'])
     await seed(f, 'BBB', 'owner', ['2026-11-04'])
+    listed(f, 'AAA', 'BBB')
     const { res } = await getStatus(f, null)
     expect(res.status).toBe(200)
     expect(((await res.json()) as { tickers: { state: string }[] }).tickers.map((x) => x.state)).toEqual(['ok', 'behind'])
   })
 
-  test('a ticker whose last outcome was failed keeps the state of its stored candles; an outcome of a ticker that is not stored is ignored', async () => {
+  test('a ticker whose last outcome was failed keeps the state of its stored candles when it has some; an outcome of a ticker that is not stored is ignored', async () => {
     const f = makeFakes()
     await seed(f, 'AAA', 'owner', ['2026-11-09'])
     await seed(f, 'BBB', 'owner', ['2026-11-04'])
     await seed(f, 'CCC', 'owner', ['2026-11-09'])
+    listed(f, 'AAA', 'BBB', 'CCC')
     const { res } = await getStatus(f, { AAA: 'failed', BBB: 'failed', GONE: 'terms-changed' })
     expect(((await res.json()) as { tickers: { ticker: string; state: string }[] }).tickers.map((x) => [x.ticker, x.state]))
       .toEqual([['AAA', 'ok'], ['BBB', 'behind'], ['CCC', 'ok']])
+  })
+
+  test('a ticker with no candle whose newest run failed is no-candles; with no run since the start it is backfilling', async () => {
+    const f = makeFakes()
+    await seed(f, 'AAA', 'owner', [], false)
+    listed(f, 'AAA')
+    const states = async (outcomes: PriceBarsCounts['outcomes'] | null) =>
+      ((await (await getStatus(f, outcomes)).res.json()) as { tickers: { state: string }[] }).tickers.map((x) => x.state)
+    expect(await states({ AAA: 'failed' })).toEqual(['no-candles'])
+    expect(await states(null)).toEqual(['backfilling'])
+  })
+
+  test('not-collected: a ticker whose run closed and one taken off the list, worked out from the runs and the settings at the request, with no run of the job since the start', async () => {
+    const f = makeFakes()
+    for (const tk of ['RUN', 'CLOSED', 'PAUSED', 'LISTED', 'OFF']) await seed(f, tk, tk === 'LISTED' || tk === 'OFF' ? 'owner' : 'run', ['2026-11-09'])
+    const create = (ticker: string) => f.repos.runRepo.create({ strategyKey: 'mean-reversion', ticker, name: ticker, poolCents: 1, costPpm: 0, initialRunState: emptyState(10) })
+    await create('RUN')
+    const closed = await create('CLOSED')
+    const paused = await create('PAUSED')
+    await f.repos.runRepo.updateStatus(closed, 'closed')
+    await f.repos.runRepo.updateStatus(paused, 'paused')
+    listed(f, 'LISTED') // OFF was on the list once
+    const states = async () =>
+      ((await (await getStatus(f, null)).res.json()) as { tickers: { ticker: string; state: string }[] }).tickers.map((x) => [x.ticker, x.state])
+    expect(await states()).toEqual([['CLOSED', 'not-collected'], ['LISTED', 'ok'], ['OFF', 'not-collected'], ['PAUSED', 'ok'], ['RUN', 'ok']])
+    // the list is read at every request: a ticker put back on it is collected again
+    listed(f, 'LISTED', 'OFF', 'CLOSED')
+    expect(await states()).toEqual([['CLOSED', 'ok'], ['LISTED', 'ok'], ['OFF', 'ok'], ['PAUSED', 'ok'], ['RUN', 'ok']])
+  })
+
+  test('terms-changed comes from the hold the repository keeps, with no run of the job since the start; a held ticker that is not collected is not-collected', async () => {
+    const f = makeFakes()
+    await seed(f, 'AAA', 'owner', ['2026-11-09'])
+    await seed(f, 'BBB', 'owner', ['2026-11-09'])
+    await f.bars.priceBarRepo.tickers.hold('AAA')
+    await f.bars.priceBarRepo.tickers.hold('BBB')
+    listed(f, 'AAA')
+    const { res } = await getStatus(f, null)
+    expect(((await res.json()) as { tickers: { ticker: string; state: string }[] }).tickers.map((x) => [x.ticker, x.state])).toEqual([['AAA', 'terms-changed'], ['BBB', 'not-collected']])
   })
 
   test('an empty table answers an empty list', async () => {
@@ -79,6 +126,7 @@ describe('GET /api/price-bars/status', () => {
 
   test('it reads the newest run of the job itself: a ticker the run held for changed terms says so', async () => {
     const t = await setupJob({ now: NINE_03, owner: ['AAA', 'BBB'] })
+    t.f.settings.barTickers = 'AAA,BBB'
     t.script.answers.set('BBB', 'terms-changed')
     await t.run()
     const deps = { ...makeDeps(makeFakes()), repos: { ...t.f.repos, priceBarRepo: t.bars.priceBarRepo }, today: () => '2026-12-16' }

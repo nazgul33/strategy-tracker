@@ -4,7 +4,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import type { FetchCalls, Route } from '../testing/fetchStub';
-import { elementByTestId, inputByTestId, setInputValue } from '../testing/dom';
+import { elementByTestId, inputByTestId, setInputValue, textareaByTestId } from '../testing/dom';
 
 GlobalRegistrator.register();
 
@@ -190,31 +190,42 @@ describe('SettingsPage', () => {
   describe('the extra tickers for price candles', () => {
     it('shows the stored list joined by a comma and saves the text as typed', async () => {
       await render();
-      const field = inputByTestId('barTickers');
+      const field = textareaByTestId('barTickers');
       expect(field.value).toBe('TQQQ, SOXL, UPRO');
       expect(container.textContent).toContain('Extra tickers for price candles');
-      expect(container.textContent).toContain('Up to 20 tickers, separated by commas. Tickers of active and paused runs are collected anyway.');
+      expect(container.textContent).toContain('Up to 20 tickers, separated by commas, spaces or line breaks. Tickers of active and paused runs are collected anyway.');
 
       await act(async () => setInputValue(field, 'tqqq, soxl upro'));
       getRoute.json = { ...loaded, barTickers: ['TQQQ', 'SOXL', 'UPRO'] };
       await save();
       expect(stub).toHaveLength(1);
       expect(stub[0]!.body).toEqual({ barTickers: 'tqqq, soxl upro' });
-      expect(inputByTestId('barTickers').value).toBe('TQQQ, SOXL, UPRO');
+      expect(textareaByTestId('barTickers').value).toBe('TQQQ, SOXL, UPRO');
       expect(container.textContent).toContain('Settings saved.');
+    });
+
+    it('is a textarea of two rows, and a paste with line breaks is sent with them', async () => {
+      await render();
+      const field = textareaByTestId('barTickers');
+      expect(field.getAttribute('rows')).toBe('2');
+      await act(async () => setInputValue(field, 'tqqq\nsoxl\nupro'));
+      expect(textareaByTestId('barTickers').value).toBe('tqqq\nsoxl\nupro');
+      getRoute.json = { ...loaded, barTickers: ['TQQQ', 'SOXL', 'UPRO'] };
+      await save();
+      expect(stub[0]!.body).toEqual({ barTickers: 'tqqq\nsoxl\nupro' });
     });
 
     it('the list a save stored is what the field shows next, and clearing it sends an empty text', async () => {
       await render();
-      await act(async () => setInputValue(inputByTestId('barTickers'), 'spy'));
+      await act(async () => setInputValue(textareaByTestId('barTickers'), 'spy'));
       getRoute.json = { ...loaded, barTickers: ['SPY'] };
       await save();
-      expect(inputByTestId('barTickers').value).toBe('SPY');
-      await act(async () => setInputValue(inputByTestId('barTickers'), ''));
+      expect(textareaByTestId('barTickers').value).toBe('SPY');
+      await act(async () => setInputValue(textareaByTestId('barTickers'), ''));
       getRoute.json = { ...loaded, barTickers: [] };
       await save();
       expect(stub.map((c) => c.body)).toEqual([{ barTickers: 'spy' }, { barTickers: '' }]);
-      expect(inputByTestId('barTickers').value).toBe('');
+      expect(textareaByTestId('barTickers').value).toBe('');
     });
 
     it('is sent only when it changed, and not when put back', async () => {
@@ -223,8 +234,8 @@ describe('SettingsPage', () => {
       await save();
       expect(stub[0]!.body).toEqual({ visionModel: 'other-model' });
       stub.reset();
-      await act(async () => setInputValue(inputByTestId('barTickers'), 'AAA'));
-      await act(async () => setInputValue(inputByTestId('barTickers'), 'TQQQ, SOXL, UPRO'));
+      await act(async () => setInputValue(textareaByTestId('barTickers'), 'AAA'));
+      await act(async () => setInputValue(textareaByTestId('barTickers'), 'TQQQ, SOXL, UPRO'));
       await save();
       expect(stub).toHaveLength(0);
     });
@@ -233,12 +244,12 @@ describe('SettingsPage', () => {
       put.status = 400;
       put.json = { error: 'invalid barTickers' };
       await render();
-      await act(async () => setInputValue(inputByTestId('barTickers'), 'TQ QQ$'));
+      await act(async () => setInputValue(textareaByTestId('barTickers'), 'TQ QQ$'));
       barsRoute.json = { tickers: [{ ticker: 'NEW', source: 'owner', count30m: 1, count1h: 0, oldest30m: null, newest30m: null, state: 'ok' }] };
       await save();
-      expect(container.textContent).toContain('Use up to 20 tickers of letters, digits, "." and "-", separated by commas.');
+      expect(container.textContent).toContain('Use up to 20 tickers of 1 to 10 letters, digits, "." and "-", separated by commas.');
       expect(container.textContent).not.toContain('Settings saved.');
-      expect(inputByTestId('barTickers').value).toBe('TQ QQ$');
+      expect(textareaByTestId('barTickers').value).toBe('TQ QQ$');
       expect(container.textContent).not.toContain('NEW');
     });
 
@@ -246,7 +257,7 @@ describe('SettingsPage', () => {
       await render();
       expect(container.textContent).toContain('No ticker is collected yet.');
       barsRoute.json = { tickers: [{ ticker: 'SPY', source: 'owner', count30m: 12, count1h: 3, oldest30m: null, newest30m: null, state: 'backfilling' }] };
-      await act(async () => setInputValue(inputByTestId('barTickers'), 'spy'));
+      await act(async () => setInputValue(textareaByTestId('barTickers'), 'spy'));
       getRoute.json = { ...loaded, barTickers: ['SPY'] };
       await save();
       expect(container.textContent).toContain('SPY');

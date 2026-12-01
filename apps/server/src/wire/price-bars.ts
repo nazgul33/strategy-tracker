@@ -2,7 +2,7 @@ import type { ISODate } from '@st/calendar'
 import { fetchDailyBarsAndSplits } from '@st/market-data'
 import { fetchIntradayBars } from '@st/market-data/intraday'
 import type { getRepos } from '../db/repos'
-import { parseBarTickers } from '../domain/bar-tickers'
+import { ownerBarTickers } from '../domain/bar-tickers'
 import { collectBars, type CollectDeps } from '../market/price-bars'
 import type { RecordSplits } from '../market/splits'
 import type { PriceBarsDeps } from '../pipeline/price-bars'
@@ -29,13 +29,7 @@ export function makePriceBarsDeps(w: PriceBarsWiring): PriceBarsDeps {
   return {
     repo: priceBarRepo,
     collect: (ticker, size, range) => collectBars(ticker, size, range, collectDeps),
-    ownerTickers: async () => {
-      const raw = (await settingsRepo.getAll()).barTickers
-      if (raw === undefined) return []
-      const list = parseBarTickers(raw)
-      if (list === null) console.error('[price-bars] the stored list of extra tickers is not usable, so none is collected:', JSON.stringify(raw))
-      return list ?? []
-    },
+    ownerTickers: () => ownerBarTickers(settingsRepo),
     settings: settingsRepo,
   }
 }

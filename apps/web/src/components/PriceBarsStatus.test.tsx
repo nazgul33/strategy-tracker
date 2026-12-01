@@ -74,6 +74,33 @@ describe('PriceBarsStatus', () => {
     await render();
     expect(container.textContent).toContain('No ticker is collected yet.');
     expect(container.querySelector('table')).toBeNull();
+    expect(container.querySelector('[data-bars-note]')?.textContent).toBe('A ticker appears here after the next run (every 30 minutes on trading days, 04:33 to 21:03 New York).');
+  });
+
+  it('says under the table that a saved ticker appears after the next run', async () => {
+    route.json = { tickers: [row('AAA')] };
+    await render();
+    const note = container.querySelector('[data-bars-note]');
+    expect(note?.textContent).toBe('A ticker appears here after the next run (every 30 minutes on trading days, 04:33 to 21:03 New York).');
+    expect(container.querySelector('table')!.compareDocumentPosition(note!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('shows the two states of a ticker that has no candle or is no longer collected', async () => {
+    route.json = {
+      tickers: [
+        row('AAA', { source: 'owner', count30m: 0, count1h: 0, oldest30m: null, newest30m: null, state: 'no-candles' }),
+        row('BBB', { state: 'not-collected' }),
+      ],
+    };
+    await render();
+    expect(cells('AAA')[6]).toBe('Nothing fetched: check the symbol');
+    expect(cells('BBB')[6]).toBe('No longer collected');
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await render('ko');
+    expect(cells('AAA')[6]).toBe('가져온 캔들 없음: 티커를 확인하세요');
+    expect(cells('BBB')[6]).toBe('더 이상 수집하지 않음');
+    expect(container.querySelector('[data-bars-note]')?.textContent).toBe('티커는 다음 실행 뒤에 여기에 나타납니다 (거래일 30분마다, 뉴욕 시간 04:33부터 21:03까지).');
   });
 
   it('renders one row per ticker with its source, plain integer counts, its times and its state', async () => {

@@ -1,35 +1,8 @@
 import { describe, expect, test } from 'bun:test'
-import { BAR_NOTICE_DAY, barState } from '../src/wire/price-bars-notice'
+import { BAR_NOTICE_DAY } from '../src/wire/price-bars-notice'
 import { candle } from './price-bar-fixture'
-import { FOUR_33, NINE_03, WED, at, setup } from './price-bars-job-fixture'
+import { DAY, FOUR_33, NINE_03, WED, at, setup } from './price-bars-job-fixture'
 import { quietly } from './split-recorder-fixture'
-
-const row = (newestTradeDate30m: string | null, backfilled30m = true) => ({ backfilled30m, newestTradeDate30m })
-
-describe('barState', () => {
-  test('terms-changed when this run\'s outcome for the ticker was that, before any other state', () => {
-    expect(barState(row('2026-12-15'), '2026-12-15', 'terms-changed')).toBe('terms-changed')
-    expect(barState(row(null, false), '2026-12-15', 'terms-changed')).toBe('terms-changed')
-  })
-
-  test('backfilling while the 30-minute backfill is not marked, whatever the newest candle is', () => {
-    expect(barState(row(null, false), '2026-12-15', undefined)).toBe('backfilling')
-    expect(barState(row('2026-12-01', false), '2026-12-15', 'failed')).toBe('backfilling')
-  })
-
-  test('behind with no candle or a newest candle older than the last finished trading day; ok from that day on', () => {
-    expect(barState(row(null), '2026-12-15', undefined)).toBe('behind')
-    expect(barState(row('2026-12-14'), '2026-12-15', 'stored')).toBe('behind')
-    expect(barState(row('2026-12-15'), '2026-12-15', 'stored')).toBe('ok')
-    expect(barState(row('2026-12-16'), '2026-12-15', 'stored')).toBe('ok')
-  })
-
-  test('another held outcome does not change the state: the candles are judged by the days they hold', () => {
-    expect(barState(row('2026-12-15'), '2026-12-15', 'split-pending')).toBe('ok')
-    expect(barState(row('2026-12-10'), '2026-12-15', 'splits-changed')).toBe('behind')
-    expect(barState(row('2026-12-10'), '2026-12-15', 'failed')).toBe('behind')
-  })
-})
 
 const MON = '2026-12-14'
 
@@ -52,7 +25,7 @@ describe('the price candle notice, once a day', () => {
       expect(typeof (await t.run())).toBe('object')
     }
     expect(t.sent).toEqual([
-      'Price candles are behind for AAA: nothing new was stored for the last trading day. The app tries again every 30 minutes.',
+      'Price candles are behind for AAA: nothing new was stored for the last trading day. The app tries again every 30 minutes; the Settings page shows each ticker\'s state.',
     ])
     expect(t.f.notifications).toHaveLength(1)
     expect(t.f.notifications[0]).toMatchObject({ runId: null, chatId: 'c1' })
@@ -86,11 +59,32 @@ describe('the price candle notice, once a day', () => {
     expect(t.sent).toEqual([])
     expect(t.f.notifications).toEqual([])
     expect(t.f.settings[BAR_NOTICE_DAY]).toBeUndefined()
-    // a ticker whose first fetch failed is only backfilling, however old its newest candle is: it is left alone too
-    t.owner.list = ['AAA', 'BBB', 'ZZZ']
+  })
+
+  test('a ticker that never gets a first candle is reported on the first day (it is no longer backfilling for ever)', async () => {
+    const t = await setup({ now: NINE_03, owner: ['AAA', 'ZZZ'] })
+    await seed(t, 'AAA', '2026-12-15')
     t.script.answers.set('ZZZ', 'failed')
     await quietly(() => t.run())
-    expect(t.sent).toEqual([])
+    expect(t.sent).toEqual(['No price candles could be fetched for ZZZ. Check the symbol on the Settings page; the app tries again every 30 minutes.'])
+    expect(t.f.settings[BAR_NOTICE_DAY]).toBe(WED)
+  })
+
+  test('a ticker whose fetches fail for weeks is reported every trading day, also after its backfill mark has been cleared as stale', async () => {
+    const t = await setup({ now: FOUR_33, owner: ['AAA'] })
+    await seed(t, 'AAA', '2026-12-08')
+    t.bars.tickerRows.get('AAA')!.backfilled30mAt = FOUR_33.getTime() - 30 * DAY
+    t.script.answers.set('AAA', 'failed')
+    // Wed 16, Thu 17, Fri 18 and Mon 21: two runs each, the second after the mark has been cleared
+    for (const day of ['2026-12-16', '2026-12-17', '2026-12-18', '2026-12-21']) {
+      for (const time of ['09:33', '15:03']) {
+        t.clock.now = at(time, day)
+        await quietly(() => t.run())
+      }
+    }
+    expect(await t.markOf('AAA')).toBeNull()
+    expect(t.sent).toHaveLength(4)
+    for (const m of t.sent) expect(m).toStartWith('Price candles are behind for AAA:')
   })
 
   test('a broadcast that recorded nothing does not mark the day, and the next run tries again', async () => {
@@ -162,18 +156,18 @@ describe('the price candle notice, once a day', () => {
     expect(t.f.settings[BAR_NOTICE_DAY]).toBe(WED)
   })
 
-  test('a ticker whose candles were held for terms-changed is named in the second text', async () => {
+  test('a ticker held for changed terms is named in the second text, from the hold the repository keeps', async () => {
     const t = await setup({ now: FOUR_33, owner: ['AAA'] })
     await seed(t, 'AAA', '2026-12-15')
     t.script.answers.set('AAA', 'terms-changed')
     await t.run()
     expect(t.sent).toEqual([
-      'Price candles for AAA are not being stored: the provider\'s prices changed like a stock split that is not recorded. Check the ticker for a split.',
+      'Price candles for AAA are not being stored: the provider\'s prices changed like a stock split that is not recorded. Collecting goes on by itself once the provider reports the split; entering a split by hand does not restart it.',
     ])
   })
 
-  test('both lines, behind first, when both states occur; the Korean texts when the digest language is ko', async () => {
-    const t = await setup({ now: FOUR_33, owner: ['AAA', 'BBB', 'CCC'] })
+  test('the three lines in one message, in the order behind, terms-changed, no candles; the Korean texts when the digest language is ko', async () => {
+    const t = await setup({ now: FOUR_33, owner: ['AAA', 'BBB', 'CCC', 'DDD'] })
     t.deps.digestLang = 'en'
     await seed(t, 'AAA', '2026-12-10')
     await seed(t, 'BBB', '2026-12-15')
@@ -181,19 +175,26 @@ describe('the price candle notice, once a day', () => {
     t.script.silent.add('AAA')
     t.script.silent.add('CCC')
     t.script.answers.set('BBB', 'terms-changed')
-    await t.run()
+    t.script.answers.set('DDD', 'failed')
+    await quietly(() => t.run())
     expect(t.sent).toHaveLength(1)
     const lines = t.sent[0]!.split('\n')
-    expect(lines).toHaveLength(2)
+    expect(lines).toHaveLength(3)
     expect(lines[0]).toStartWith('Price candles are behind for AAA, CCC:')
     expect(lines[1]).toStartWith('Price candles for BBB are not being stored')
+    expect(lines[2]).toStartWith('No price candles could be fetched for DDD.')
 
-    const k = await setup({ now: FOUR_33, owner: ['AAA'] })
+    const k = await setup({ now: FOUR_33, owner: ['AAA', 'BBB', 'CCC'] })
     k.deps.digestLang = 'ko'
     await seed(k, 'AAA', '2026-12-10')
+    await seed(k, 'BBB', '2026-12-15')
     k.script.silent.add('AAA')
-    await k.run()
-    expect(k.sent[0]).toContain('AAA')
+    k.script.answers.set('BBB', 'terms-changed')
+    k.script.answers.set('CCC', 'failed')
+    await quietly(() => k.run())
+    const ko = k.sent[0]!.split('\n')
+    expect(ko).toHaveLength(3)
+    expect(ko.map((l, i) => l.includes(['AAA', 'BBB', 'CCC'][i]!))).toEqual([true, true, true])
     expect(k.sent[0]).not.toContain('Price candles')
   })
 

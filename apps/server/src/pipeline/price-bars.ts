@@ -3,7 +3,7 @@ import type { BarSize } from '@st/market-data/intraday'
 import type { PriceBarRepo } from '../domain/repo-types'
 import type { CollectOutcome, CollectRange } from '../market/price-bars'
 import { notifyPriceBars } from '../wire/price-bars-notice'
-import { liveTickers } from './close-catchup'
+import { liveTickers, type LiveRepos } from './close-catchup'
 import type { DayDeps } from './day'
 import { nyNow } from './evening-closes'
 
@@ -52,7 +52,8 @@ interface RunState {
 
 const upper = (t: string): string => String(t).trim().toUpperCase()
 
-async function tickerList(deps: DayDeps, priceBars: PriceBarsDeps): Promise<{ ticker: string; source: 'run' | 'owner' }[]> {
+/** The tickers a run collects, in order: the live ones (source `run`), then the owner's, each once; the status route asks it too. */
+export async function tickerList(deps: { repos: LiveRepos }, ownerTickers: () => Promise<string[]>): Promise<{ ticker: string; source: 'run' | 'owner' }[]> {
   const out: { ticker: string; source: 'run' | 'owner' }[] = []
   const seen = new Set<string>()
   const add = (raw: string, source: 'run' | 'owner') => {
@@ -63,7 +64,7 @@ async function tickerList(deps: DayDeps, priceBars: PriceBarsDeps): Promise<{ ti
   }
   for (const t of await liveTickers(deps, 'price bars')) add(t, 'run')
   try {
-    for (const t of await priceBars.ownerTickers()) add(t, 'owner')
+    for (const t of await ownerTickers()) add(t, 'owner')
   } catch (e) {
     console.error('[price-bars] owner list failed:', String(e))
   }
@@ -170,7 +171,7 @@ export async function runPriceBars(deps: DayDeps): Promise<PriceBarsResult> {
     run.at = at
     run.mayBackfill = time >= BACKFILL_FROM
 
-    for (const { ticker, source } of await tickerList(deps, priceBars)) {
+    for (const { ticker, source } of await tickerList(deps, priceBars.ownerTickers)) {
       try {
         outcomes[ticker] = await serveTicker(ticker, source, run)
       } catch (e) {

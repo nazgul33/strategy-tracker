@@ -2,7 +2,7 @@
 import { getToken } from './api';
 import { ApiError, call, type Http } from './api.call';
 
-export type PriceBarState = 'ok' | 'backfilling' | 'behind' | 'terms-changed';
+export type PriceBarState = 'ok' | 'backfilling' | 'behind' | 'terms-changed' | 'no-candles' | 'not-collected';
 
 export interface PriceBarTickerDto {
   ticker: string;
