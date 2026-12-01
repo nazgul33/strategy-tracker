@@ -10,13 +10,14 @@ export type EveningResult = { stored: number; behind: number } | 'closed' | 'too
 export const EVENING_FROM = '16:30'
 
 // One instant when a clock is injected; otherwise today first, so a skew across midnight can only make the job too early.
-function nyNow(deps: DayDeps): { today: ISODate; time: string } {
+export function nyNow(deps: DayDeps): { at: Date; today: ISODate; time: string } {
   if (deps.now) {
     const at = deps.now()
-    return { today: todayEt(at), time: etTime(at) }
+    return { at, today: todayEt(at), time: etTime(at) }
   }
   const today = deps.today()
-  return { today, time: etTime(new Date()) }
+  const at = new Date()
+  return { at, today, time: etTime(at) }
 }
 
 /**

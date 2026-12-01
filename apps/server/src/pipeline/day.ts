@@ -12,6 +12,7 @@ import type { RecordSplits } from '../market/splits'
 import { fetchCheckedClose } from './close'
 import { catchUpCloses } from './close-catchup'
 import { notifyDay } from './notify'
+import type { PriceBarsDeps } from './price-bars'
 import { processVrRuns } from './vr-day'
 
 export interface DayDeps {
@@ -34,6 +35,8 @@ export interface DayDeps {
   fetchPreMarketPrice?: (ticker: string, date: ISODate) => Promise<bigint | null>
   /** optional: records a reported split together with a refresh of the stored prices; while one is pending the close counts as missing */
   recordSplits?: RecordSplits
+  /** optional: the candle collector's job; absent, `runPriceBars` answers 'off' */
+  priceBars?: PriceBarsDeps
 }
 
 export type MorningResult = 'weekend' | 'closed' | 'conflict' | 'data-error' | 'sent'
