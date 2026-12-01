@@ -414,8 +414,9 @@ read them. Collecting starts when you deploy this version and the server first r
   ticker: its source (*Run* for a ticker of a run, *Listed* for one from your list), the number of
   stored 30-minute and 1-hour candles, the oldest and newest stored 30-minute candle (both in New
   York time, as `YYYY-MM-DD HH:MM`) and its state. A ticker you save, or whose run you create,
-  appears in the table after the next run. The table is read when the page opens, after a save and
-  after a *Start again* is made; it does not reload by itself otherwise. The states, in the order
+  appears in the table after the next run. The table is read when the page opens, after a save,
+  after a *Start again* is made and after any decision on the split calendar (one refresh reads both
+  lists); it does not reload by itself otherwise. The states, in the order
   they are judged, and what to do:
   - *No longer collected*: the ticker is not on any active or paused run and not on your list now.
     Nothing to do; its candles are kept.
@@ -572,7 +573,7 @@ twice in a row (postponed or cancelled) is *gone*; a gone or dismissed entry is 
   recorded), *Entered by you* (you entered the split on a run, no provider's report), *Needs your
   decision*, *Dismissed* and *Gone from the calendar*. Above it: "Last read 2026-12-02 04:15 (New York)"
   and, when the last read is more than two days old, "The calendar could not be read for more than two
-  days; this list may be out of date.". **Dismiss** is on an entry that is upcoming or waiting (you can
+  days; this list may be out of date.". **Dismiss** is on an entry that is upcoming or waiting, or whose state is *Needs your decision* with an open *not seen* item (you can
   dismiss an entry at any time before the provider's split records it, not only from an item: the 07:00
   message of an Infinite Buying run sends you here on the first morning), **Take back** on a dismissed
   one. A correction you make on one Infinite Buying run (a split or "fix shares and price") covers that

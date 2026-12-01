@@ -14,7 +14,7 @@ Plan: `docs/superpowers/plans/2026-12-01-split-calendar.md` (written before the 
 - **The messages** (`wire/split-decisions-notice.ts`, the changed daily message in `wire/price-bars-notice.ts`, the new line of the split announcement in `wire/split-notice.ts`, `packages/telegram/src/i18n-split-calendar.ts`, `i18n-price-bars.ts`, `i18n-ib.ts`): each ends by saying where to decide.
 - **Infinite Buying** (`domain/ib/expected-split.ts`, `reference-price.ts`, `pipeline/ib-day.ts`, `wire/ib-after-split.ts`): a run is blocked while a listed split is unanswered; the job waits, the 07:00 pass gives the day up with a message, nothing sends orders for a blocked run, the orders go out by themselves once the provider's split is recorded.
 - **The web**: the Settings page's "Needs your decision" and "Split calendar", the held row's texts without a button or a hint, and the banner of a blocked run (`IbExpectedSplitBanner`).
-- **The operator smoke** has two stories on this: `scripts/e2e-split-calendar.ts` (with `-more` and `-kit`), the last step of the candle story, and `scripts/e2e-split-calendar-ib.ts`, the last step of the Infinite Buying steps; 1067 assertions in all (939 before). `AGENTS.md` and `README.md` ("Split calendar") describe the feature.
+- **The operator smoke** has two stories on this: `scripts/e2e-split-calendar.ts` (with `-more` and `-kit`), the last step of the candle story, and `scripts/e2e-split-calendar-ib.ts`, the last step of the Infinite Buying steps; 1066 assertions in all (939 before). `AGENTS.md` and `README.md` ("Split calendar") describe the feature.
 
 ## Deploy notes
 
@@ -51,9 +51,8 @@ The behaviour is the design's, with these rulings made during the build (each on
 
 Found while the smoke was written (the code does this and the documents say so):
 
-15. **A stop that was explained by a calendar entry becomes a "not seen" item the moment the hold ends and the entry is still unanswered**, because the item needs the ticker to be not held. The smoke's SPC, after "Start again" at the end of its explanation, shows it at once and the owner dismisses the entry.
-16. **A list with no row dated from the asked day on is a failed read, also when nothing is wrong**: a quiet fortnight (no split dated in the last 14 days or ahead) would count as unreadable and, after two days, as stale. The real list seems never to be that empty; if it is, that is a false "could not be read".
-17. **An entry whose day is more than 14 days past gains no misses any more** (the read asks 14 days back), so an entry dropped from the list after that stays as it is.
+15. **A list with no row dated from the asked day on is a failed read, also when nothing is wrong**: a quiet fortnight (no split dated in the last 14 days or ahead) would count as unreadable and, after two days, as stale. The real list seems never to be that empty; if it is, that is a false "could not be read".
+16. **An entry whose day is more than 14 days past gains no misses any more** (the read asks 14 days back), so an entry dropped from the list after that stays as it is.
 
 ## Known limits
 
@@ -81,7 +80,7 @@ Found by the build:
 - **A gone entry of a ticker that is no longer tracked is not told gone.**
 - **The "not on the split calendar" line needs a read in the last two days**: with the calendar stale, never read or unreadable the announcement says nothing either way.
 - **The flaky DB failure**: twice an implementer's run of the DB suite showed one failure whose name was not caught; 25 runs by the controller showed none. Suspected: two test commands against `st_test` at once.
-- **The smoke's `not on the split calendar` assertion on CNDB's split depends on the order of the stories**: the Infinite Buying half has read the calendar before it, and its read time is stamped with the step's clock (ahead of the real one), so that the read counts as fresh.
+- **The smoke's split announcements follow the stories' clock**: both kits give `makeSplitNotice` their clock (`now`), and the candle story clears the setting `splitCalendarReadAt` before its first step (one direct write), so that CNDB's announcement does not depend on the Infinite Buying half having read the calendar before it, and neither assertion depends on the real date. The smoke's other wall-clock reads, checked: the capture handlers of `e2e.ts` (`today` only: `/status` takes the order day from the real time of day), the dashboard route when `http.now` is unset (the stories set it), `e2e.ts`'s scratch database name.
 
 ## Deferred follow-ups
 
@@ -96,7 +95,8 @@ Code:
 - The run lists are read twice per advance notice (once for the tickers, once for the runs text); the advance notice's "no run is on this ticker" overlaps the split notice's `split-recorded-none`.
 - Lowering the hold's line of 1.4 now that it counts a majority (it would catch small splits the calendar does not list); the Korean calendar (KRX KIND) with issue #182; recording a split by itself on the split morning from the calendar and the pre-market price (the design's second approach, dropped).
 - A "recovered" message when a held ticker is released; the Settings lists reloading by themselves; a "last run failed" state.
-- A list that is quiet for a fortnight counts as an unreadable one (16): accept a list with no row from the asked day on when the answer is otherwise well formed, or ask from further back.
+- **A "not seen" item that is wrong for a ticker that was started again.** When a hold ends ("Start again", or on its own) and its calendar entry is still open, past its day and unanswered, the entry becomes a `not-seen` item at once, because the item needs the ticker to be not held (the smoke's SPC, after "Start again" at the end of its explanation: told by message, then dismissed). Its text, "the price provider shows neither a report nor a price change", is false for that entry: the ticker was held for that very price change, and the candles fetched after the restart are in the new terms, so the change is no longer visible in them. To fix (the controller will have the wording fixed in the branch's final fix wave; this item stays until then): word the item for that case, or do not open it for an entry that explained a hold.
+- A list that is quiet for a fortnight counts as an unreadable one (15): accept a list with no row from the asked day on when the answer is otherwise well formed, or ask from further back.
 - One `60d` comparison some days after a "Start again" (or after any recorded split: clear the 30-minute backfill mark at the record), which closes the window where a restarted ticker with an unadjusted past is not compared any more.
 
 Tests:

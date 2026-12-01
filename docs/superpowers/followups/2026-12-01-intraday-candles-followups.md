@@ -221,7 +221,7 @@ After the candle-holds change (`price-bar-daily.ts`, `price-bar-terms.ts`, the s
    30-minute size only (`price-bar-daily.ts:56`, which now logs `hold kept`), so a 1-hour answer with no
    overlap stays `terms-changed`. A 1-hour answer that overlaps the stored candles of the held days and
    agrees releases the hold, whatever the size (`price-bars.ts:111-130`).
-22. [Split calendar: `price-bars-hold-daily.test.ts` was removed with the daily judgement.] **"Start again" and a run that is in the middle of that ticker.** `restart` takes the split rows and
+22. [Split calendar: `price-bars-hold-daily.test.ts` was removed with the daily judgement; the restart sequences are tested in `price-bars-hold-restart.test.ts` and `price-bars-hold-sequence.test.ts`.] **"Start again" and a run that is in the middle of that ticker.** `restart` takes the split rows and
    the ticker's row with a lock and deletes in one transaction. A collector call that read `held` before
    it answers `terms-changed` with nothing stored and does not hold the ticker again (no stored candle is
    left to compare); a hold written anyway, by a call between its comparison and its `hold`, is released
@@ -261,7 +261,7 @@ After the review of the whole addition (the amendments of the candle-holds desig
    differ, and `judgeByDaily` reads the newest five stored dates on or before it. A hold from before
    `0030` has no day and is judged on every candle, as before. The figures a hold keeps (`held_compared`)
    count the same scope: 300, not 315, for the smoke's CNDC.
-28. [Split calendar: a `60d` or `730d` answer that compares nothing of the held days keeps the hold too (no daily comparison follows); a held ticker's `5d` still asks no daily price.] **A `5d` answer never ends a hold it cannot compare, and a held ticker's `5d` asks no daily price.**
+28. [Split calendar: a `60d` or `730d` answer that compares nothing of the held days keeps the hold too (no daily comparison follows); a held ticker's `5d` still asks no daily price, and guard 3's daily request, for its splits only, is still made for its `60d` and `730d` calls.] **A `5d` answer never ends a hold it cannot compare, and a held ticker's `5d` asks no daily price.**
    When no candle of the held days is in the answer, the `5d` answer is `terms-changed` with a `hold
    kept` line; only a `60d` or `730d` answer goes on to the daily comparison, which judges and stores
    in one call. Before, the 04:33 `5d` released the hold through the daily prices and answered `gap`, and
@@ -285,7 +285,7 @@ After the review of the whole addition (the amendments of the candle-holds desig
 31. **"Start again" on a row that is no longer stopped** (409 `not-held`) says so in the dialog, offers
    only Close and reads the table again; the dialog's body says what happens when the provider reports
    the split later (`settings.bars.restartGone`, `settings.bars.restartBody`).
-32. [Split calendar: the smoke has 1067 assertions now; the two silent returns of `judgeByDaily` and `DailyVerdict` are gone with it.] **Housekeeping of this change:** the two silent returns of `judgeByDaily` log `hold kept`; the
+32. [Split calendar: the smoke has 1066 assertions now; the two silent returns of `judgeByDaily` and `DailyVerdict` are gone with it.] **Housekeeping of this change:** the two silent returns of `judgeByDaily` log `hold kept`; the
    `newestTradeDate30m !== null` part of `barState` is gone; `DailyVerdict` is no longer exported; the
    sequences of the review are tests through the real job on the fakes (`price-bars-hold-sequence`,
    `price-bars-hold-restart`, `price-bars-seq-fixture.ts`); `price-bars-hold-through` pins the day a hold
@@ -390,7 +390,7 @@ Found by the build:
   ticker that is not held**: a `5d` answer is then a `gap`, but a `60d` or `730d` answer with no
   overlap (a ticker back after more than 60 trading days, a first backfill) is stored, with only the
   splits the provider reports for the gap (guard 3) to go by (20). A held ticker is judged by the
-  provider's daily prices instead (15).
+  provider's daily prices instead (15). [Split calendar: no longer; a held ticker's answer is judged by its candles alone, and one that compares nothing of the held days keeps the hold.]
 - **A first backfill made after the provider adjusted its prices and before it reports the event stores
   candles that the later record adjusts a second time** (suspected, not provoked; `restarted_on` covers
   only the candles of a "Start again", not a first backfill). What detects it now is the comparison: an
@@ -477,7 +477,7 @@ Code:
 
 Tests:
 
-- The smoke does not provoke "Start again" in the middle of a run. [Split calendar: the daily request that fails, the split pending in the daily answer of a held ticker and the daily comparison's third check, and the unit tests `price-bars-hold-series.test.ts` and `price-bars-hold-daily.test.ts`, are gone with the daily comparison.] Its hold figures use the database's `now()` for `since`, which it only checks to be a date.
+- The smoke does not provoke "Start again" in the middle of a run. [Split calendar: the daily comparison's third check, with its unit tests `price-bars-hold-series.test.ts` and `price-bars-hold-daily.test.ts`, is gone with the judgement by daily prices. Not gone: guard 3 still makes the daily request for a held ticker's `60d` or `730d` call, which can fail (`failed`) or report a split that is pending (`split-pending`); the smoke still does not provoke either.] Its hold figures use the database's `now()` for `since`, which it only checks to be a date.
 - The limit-pin test in `packages/market-data/test/timeout.test.ts` leaves 15-second timers behind (the
   test run ends before they fire).
 - The fake candle store (`apps/server/test/price-bar-fakes.ts`) keeps whole candles, `endAt` included;
