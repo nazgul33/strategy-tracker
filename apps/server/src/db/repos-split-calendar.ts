@@ -34,10 +34,17 @@ export function getSplitCalendarRepos(db: Db) {
       if (answer.length === 0) return
       await db.transaction(async (tx) => {
         // the stored rows of the source from that day on are locked: what the answer lacks is counted against what is there now
-        const stored = await tx.select({ id: t.id, ticker: t.ticker, effectiveOn: t.effectiveOn }).from(t)
+        const stored = await tx.select({ id: t.id, ticker: t.ticker, effectiveOn: t.effectiveOn, missed: t.missed }).from(t)
           .where(and(eq(t.source, source), gte(t.effectiveOn, from))).for('update')
         const listed = new Set(answer.map((r) => `${normTicker(r.symbol)}|${r.effectiveOn}`))
         const lacking = stored.filter((r) => !listed.has(`${r.ticker}|${r.effectiveOn}`)).map((r) => r.id)
+        // An entry back from gone (two misses or more) is a new announcement: the marks that it was announced and told gone are cleared
+        // before the upsert sets `missed` to 0. A statement of its own, because Drizzle emits an upsert's assignments in the table's
+        // column order (`missed` first), so one upsert could not read the old `missed` for them.
+        const back = stored.filter((r) => r.missed >= 2 && listed.has(`${r.ticker}|${r.effectiveOn}`)).map((r) => r.id)
+        for (let i = 0; i < back.length; i += CHUNK) {
+          await tx.update(t).set({ announcedAt: null, goneToldAt: null }).where(inArray(t.id, back.slice(i, i + CHUNK)))
+        }
         for (let i = 0; i < answer.length; i += CHUNK) {
           await tx.insert(t).values(answer.slice(i, i + CHUNK).map((r) => ({
             ticker: normTicker(r.symbol), effectiveOn: r.effectiveOn, numerator: r.numerator, denominator: r.denominator, ratioText: r.ratioText, source,

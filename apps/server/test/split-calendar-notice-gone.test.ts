@@ -64,3 +64,43 @@ describe('the message of an entry that turned gone', () => {
     expect(t.sent).toHaveLength(1)
   })
 })
+
+describe('an entry that is back on the list after it was gone', () => {
+  const seedGone = (t: Awaited<ReturnType<typeof setup>>, day: string) =>
+    t.cal.seed([{ ticker: 'AAA', effectiveOn: day, announcedAt: 1, goneToldAt: 1, missed: 2 }])[0]!
+
+  test('is announced again when its day is today or later, once', async () => {
+    const t = await setup({ owner: ['AAA'] })
+    const e = seedGone(t, '2026-12-20')
+    t.script.answer = [listed('AAA', '2026-12-20')]
+    expect(await t.run()).toEqual({ rows: 1, announced: 1 })
+    expect(t.sent).toEqual(['Split calendar: AAA 2-for-1 on 2026-12-20. No run is on this ticker.'])
+    expect(e).toMatchObject({ missed: 0, goneToldAt: null })
+    expect(e.announcedAt).not.toBeNull()
+
+    t.clock.now = at('17:15')
+    expect(await t.run()).toEqual({ rows: 1, announced: 0 })
+    expect(t.sent).toHaveLength(1)
+  })
+
+  test('is not announced when its day has passed', async () => {
+    const t = await setup({ owner: ['AAA'] })
+    seedGone(t, '2026-12-15')
+    t.script.answer = [listed('AAA', '2026-12-15')]
+    expect(await t.run()).toEqual({ rows: 1, announced: 0 })
+    expect(t.sent).toEqual([])
+  })
+
+  test('is told gone again when it goes again', async () => {
+    const t = await setup({ owner: ['AAA'] })
+    seedGone(t, '2026-12-20')
+    t.script.answer = [listed('AAA', '2026-12-20')]
+    await t.run()
+    t.script.answer = [listed('CCC', '2026-12-22')]
+    t.clock.now = at('17:15')
+    await t.run()
+    t.clock.now = at('09:15', '2026-12-17')
+    await t.run()
+    expect(t.sent).toEqual(['Split calendar: AAA 2-for-1 on 2026-12-20. No run is on this ticker.', GONE])
+  })
+})

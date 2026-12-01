@@ -75,6 +75,34 @@ export function splitCalendarCases(env: () => CalendarEnv): void {
     expect(await repo.listForTicker(a)).toEqual([{ ...row!, missed: 0, lastSeenAt: expect.any(Number) }])
   })
 
+  test('an entry that comes back from gone loses the marks that it was announced and told gone; one that missed once keeps its marks', async () => {
+    const { repo, ticker } = env()
+    const [gone, once, only] = [ticker(), ticker(), ticker()]
+    await repo.applyAnswer('nasdaq', '2026-12-01', [calendarSplit(gone, '2026-12-10'), calendarSplit(once, '2026-12-11'), calendarSplit(only, '2026-12-12')])
+    for (const t of [gone, once]) for (const what of ['announced', 'asked'] as const) await repo.mark(await idOf(t, t === gone ? '2026-12-10' : '2026-12-11'), what)
+    await repo.mark(await idOf(gone, '2026-12-10'), 'goneTold')
+    await repo.mark(await idOf(once, '2026-12-11'), 'goneTold')
+    await repo.applyAnswer('nasdaq', '2026-12-01', [calendarSplit(only, '2026-12-12')]) // gone and once miss once
+    await repo.applyAnswer('nasdaq', '2026-12-01', [calendarSplit(only, '2026-12-12'), calendarSplit(once, '2026-12-11')]) // gone misses twice, once is back
+    const [goneRow] = await repo.listForTicker(gone)
+    expect(goneRow).toMatchObject({ missed: 2, announcedAt: expect.any(Number), goneToldAt: expect.any(Number) })
+    await repo.applyAnswer('nasdaq', '2026-12-01', [calendarSplit(gone, '2026-12-10'), calendarSplit(once, '2026-12-11'), calendarSplit(only, '2026-12-12')])
+    expect((await repo.listForTicker(gone))[0]).toMatchObject({ missed: 0, announcedAt: null, goneToldAt: null, askedAt: goneRow!.askedAt })
+    expect((await repo.listForTicker(once))[0]).toMatchObject({ missed: 0, announcedAt: expect.any(Number), goneToldAt: expect.any(Number) })
+  })
+
+  test('a row that is back from gone and one that is new are written in one answer', async () => {
+    const { repo, ticker } = env()
+    const [back, fresh] = [ticker(), ticker()]
+    await repo.applyAnswer('nasdaq', '2026-12-01', [calendarSplit(back, '2026-12-10'), calendarSplit(fresh, '2026-12-20')])
+    await repo.mark(await idOf(back, '2026-12-10'), 'announced')
+    await repo.applyAnswer('nasdaq', '2026-12-01', [calendarSplit(fresh, '2026-12-20')])
+    await repo.applyAnswer('nasdaq', '2026-12-01', [calendarSplit(fresh, '2026-12-20')])
+    await repo.applyAnswer('nasdaq', '2026-12-01', [calendarSplit(back, '2026-12-10'), calendarSplit(fresh, '2026-12-20'), calendarSplit(ticker(), '2026-12-21')])
+    expect((await repo.listForTicker(back))[0]).toMatchObject({ missed: 0, announcedAt: null })
+    expect((await repo.listForTicker(fresh))[0]).toMatchObject({ missed: 0 })
+  })
+
   test('a lower-case symbol is stored upper-cased, updates the stored row of its ticker and is not also counted as missed', async () => {
     const { repo, ticker } = env()
     const t = ticker()
