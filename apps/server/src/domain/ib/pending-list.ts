@@ -1,8 +1,8 @@
 import type { ISODate } from '@st/core'
 import type { IbAssumedOutcome } from '@st/strategies/infinite-buying'
 import { loadDaysExpected } from './pending-days'
-import { currentMarks } from './pending-dups'
-import { labelRows, looseMarks, type IbLabelled, type IbPendingLabel } from './pending-labels'
+import { shownMarks } from './pending-dups'
+import { labelRows, type IbDayExpected, type IbLabelled, type IbPendingLabel } from './pending-labels'
 import { isIbEdited } from './pending-review'
 import type { IbFillRow, IbPendingRow, IbRepos, IbRunRow } from './repo-types'
 import type { IbReadDeps } from './runs'
@@ -30,13 +30,13 @@ export interface IbPendingView extends Omit<IbPendingRow, 'runId' | 'status' | '
 
 /**
  * The labels of the waiting rows together, by row id, as the list and the intake count them: against the day's orders and the fills booked for
- * those days. `loose` is the marks the booked fills the app cannot tie to one order give (`looseMarks`). The orders are read once for both.
+ * those days. The days are returned too: the orders are read once for the labels and the marks.
  */
 async function labelWaiting(
   run: IbRunRow, rows: IbPendingRow[], fills: readonly IbFillRow[], deps: IbPendingDeps,
-): Promise<{ labelled: Map<number, IbLabelled>; loose: Map<number, bigint> }> {
+): Promise<{ labelled: Map<number, IbLabelled>; days: Map<ISODate, IbDayExpected> }> {
   const days = await loadDaysExpected(run, rows.map((r) => r.filledOn), deps.repos)
-  return { labelled: labelRows(rows, days, fills), loose: looseMarks(rows, days, fills) }
+  return { labelled: labelRows(rows, days, fills), days }
 }
 
 /**
@@ -54,13 +54,13 @@ export async function listIbPendingDays(run: IbRunRow, deps: IbPendingDeps, date
     deps.repos.captureImageRepo.existingIds([...new Set(rows.map((r) => r.captureId))]),
     labelWaiting(run, rows, booked, deps),
   ])
-  const { labelled, loose } = labels
-  const marks = currentMarks(run.ticker, rows, booked, deps.now.today)
+  const { labelled, days: expected } = labels
+  const marks = shownMarks(run.ticker, rows, expected, booked, deps.now.today)
   return rows.map((r) => {
     const { label, row } = labelled.get(r.id)!
     return {
       id: r.id, captureId: r.captureId, side: r.side, shares: r.shares, price: r.price, fee: r.fee, filledOn: r.filledOn, dateRead: r.dateRead,
-      dateAfterToday: r.filledOn > deps.now.today, dupPrice: r.dupPrice ?? marks.get(r.id) ?? loose.get(r.id) ?? null, orderPrice: r.orderPrice, hasImage: withImage.has(r.captureId), createdAt: r.createdAt,
+      dateAfterToday: r.filledOn > deps.now.today, dupPrice: marks.get(r.id) ?? null, orderPrice: r.orderPrice, hasImage: withImage.has(r.captureId), createdAt: r.createdAt,
       label, edited: isIbEdited(r),
       order: row === null ? null : {
         side: row.order.side, type: row.order.type, kind: row.order.kind, price: row.order.price, shares: row.order.shares, outcome: row.outcome, fillPrice: row.fillPrice,

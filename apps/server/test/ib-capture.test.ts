@@ -2,7 +2,7 @@ import { describe, test, expect } from 'bun:test'
 import type { RawFill } from '@st/ingest'
 import { ingestIbCapture } from '../src/domain/ib/capture'
 import { listIbPending } from '../src/domain/ib/pending'
-import { A_DAY, A_NEXT, A_TICKER, DAY_ORDERS, assumedSetup } from './ib-assumed-fixture'
+import { A_DAY, A_NEXT, A_TICKER, DAY_ORDERS, assumedSetup, order } from './ib-assumed-fixture'
 import { fakeRepos } from './booking-fakes'
 import { decideReject } from './ib-review-fixture'
 
@@ -18,11 +18,20 @@ async function setup() {
   const b = fakeRepos()
   const repos = { ...s.f.repos, captureRepo: b.repos.captureRepo }
   const run = (await repos.ibRunRepo.get(s.runId))!
-  const take = (image: ReturnType<typeof img>, fills: RawFill[]) => ingestIbCapture(run, image, fills, { repos, today: TODAY })
   const rows = (status?: 'pending' | 'confirmed' | 'rejected') => repos.ibPendingRepo.listForRun(s.runId, status)
+  const list = () => listIbPending(run, { repos, now: { today: TODAY, time: '10:00' } })
+  /** Every intake of this file is checked against the list: the reply counts exactly the new rows that the list shows as possible duplicates. */
+  const take = async (image: ReturnType<typeof img>, fills: RawFill[]) => {
+    const before = new Set((await rows('pending')).map((r) => r.id))
+    const out = await ingestIbCapture(run, image, fills, { repos, today: TODAY })
+    if (out !== 'duplicate') {
+      const shown = (await list()).filter((r) => !before.has(r.id) && r.dupPrice !== null).length
+      expect(out.possibleDuplicates).toBe(shown)
+    }
+    return out
+  }
   const bookAssumed = (side: 'buy' | 'sell', shares: number, price: bigint, filledOn: string, orderPrice: bigint) =>
     repos.ibFillRepo.insert({ runId: s.runId, side, shares, price, fee: 0, filledOn, source: 'assumed', orderKind: 'main', orderPrice })
-  const list = () => listIbPending(run, { repos, now: { today: TODAY, time: '10:00' } })
   return { ...s, b, repos, run, take, rows, bookAssumed, list }
 }
 
@@ -156,12 +165,28 @@ describe('ingestIbCapture', () => {
 
   test('booked fills reach the matcher with their order price: another ladder row at the same close is kept unmarked', async () => {
     const s = await setup()
-    for (const op of [314_000n, 312_000n, 310_000n]) await s.bookAssumed('buy', 1, 310_200n, A_DAY, op)
-    // The matcher marks nothing; the day has no sent orders, so its booked fills are loose and the list shows the row as a possible duplicate.
-    expect(await s.take(img(1), [fill({ shares: 1, orderPrice: '30.80' })])).toMatchObject({ waiting: 1, dropped: 0, possibleDuplicates: 1 })
+    const ladder = [314_000n, 312_000n, 310_000n, 308_000n]
+    await s.sent(A_DAY, ladder.map((p) => order('buy', 'loc', 'ladder', p, 1)))
+    await s.close(A_DAY, 310_200n, 318_000n)
+    // As a confirmed screenshot row is booked: the kind of its order and the order price.
+    for (const op of ladder.slice(0, 3)) await s.repos.ibFillRepo.insert({ runId: s.runId, side: 'buy', shares: 1, price: 310_200n, fee: 0, filledOn: A_DAY, source: 'capture', orderKind: 'ladder', orderPrice: op })
+    expect(await s.take(img(1), [fill({ shares: 1, orderPrice: '30.80' })])).toEqual(counts(1, 0, 0, { differs: 1 }))
     expect((await s.rows('pending'))[0]).toMatchObject({ dupPrice: null, orderPrice: 308_000n })
-    expect((await s.list())[0]).toMatchObject({ dupPrice: 310_200n })
+    expect((await s.list())[0]).toMatchObject({ dupPrice: null })
   })
+
+  for (const orderPrice of [undefined, '31.40']) {
+    test(`two identical screenshot fills${orderPrice ? ' with an order price' : ''} against one booked fill that answers its order: one is dropped, the other is kept and shown as a possible duplicate`, async () => {
+      const s = await setup()
+      await s.sent(A_DAY, DAY_ORDERS)
+      await s.close(A_DAY, 310_200n, 318_000n)
+      await s.fill('buy', 12, 310_200n, A_DAY, 'main')
+      const out = await s.take(img(1), [fill({ orderPrice }), fill({ orderPrice })])
+      expect(out).toMatchObject({ waiting: 1, dropped: 1, possibleDuplicates: 1 })
+      expect((await s.rows('pending'))[0]!.dupPrice).toBeNull()
+      expect((await s.list()).map((r) => r.dupPrice)).toEqual([310_200n])
+    })
+  }
 
   test('a fill booked as assumed with an order price is dropped when the screenshot shows it with no order price', async () => {
     const s = await setup()
