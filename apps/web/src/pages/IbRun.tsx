@@ -1,4 +1,4 @@
-// IB run page: header with the status actions and the screenshot upload, the split-hold, assumed-split, assumed-days and
+// IB run page: header with the status actions and the screenshot upload, the split-hold, expected-split, assumed-split, assumed-days and
 // waiting-fills banners, summary, today's orders and the Fills / Pending / Corrections / Cycles / Daily log / Alerts tabs.
 // The Pending tab holds both the days that run on assumed fills and the screenshot fills that wait to be confirmed; its count
 // is the two added, and an upload that took rows in opens it.
@@ -9,6 +9,7 @@ import type { RunStatus } from '../api';
 import { ibApi } from '../api.ib';
 import { IbCorrectionsPanel } from '../components/ib/IbCorrectionsPanel';
 import { IbCyclesPanel } from '../components/ib/IbCyclesPanel';
+import { IbExpectedSplitBanner } from '../components/ib/IbExpectedSplitBanner';
 import { IbFillsPanel } from '../components/ib/IbFillsPanel';
 import { IbHoldBanner } from '../components/ib/IbHoldBanner';
 import { IbLogPanel } from '../components/ib/IbLogPanel';
@@ -154,6 +155,7 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
       {actionError !== null && <ErrorNote message={actionError} />}
 
       <IbHoldBanner run={run} hold={data.splitHold} today={data.today} onChanged={splitAnswered} />
+      <IbExpectedSplitBanner runId={id} today={data.today} expected={data.plan.expectedSplit} onChanged={splitAnswered} />
       <IbSplitBanner runId={id} splits={data.plan.assumedSplits} today={data.today} onChanged={splitAnswered} />
       {data.pendingCount > 0 && (
         <div data-testid="ibAssumedBanner" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning/40 bg-warning/10 p-4">
@@ -195,7 +197,7 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
       <Card>
         {tab === 'fills' && <IbFillsPanel key={`f${panelKey}`} {...fillsProps} />}
         {tab === 'pending' && <IbPendingPanel key={`p${panelKey}`} runId={id} detail={data} onChanged={panelProps.onChanged} />}
-        {tab === 'corrections' && <IbCorrectionsPanel key={`c${panelKey}`} {...panelProps} />}
+        {tab === 'corrections' && <IbCorrectionsPanel key={`c${panelKey}`} {...panelProps} expectedSplit={data.plan.expectedSplit} />}
         {tab === 'cycles' && <IbCyclesPanel key={`y${panelKey}`} {...panelProps} />}
         {tab === 'log' && <IbLogPanel key={`l${panelKey}`} {...panelProps} />}
         {tab === 'alerts' && <NotificationsPanel key={`n${panelKey}`} runId={id} />}

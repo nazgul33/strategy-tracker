@@ -122,7 +122,7 @@ describe('PriceBarsStatus', () => {
     expect([aaa[4], aaa[5]]).toEqual(['2026-10-05 09:30', '2026-11-09 15:00']);
     expect(cells('BBB')).toEqual(['BBB', 'Listed', '0', '0', '—', '—', 'Filling in history']);
     expect(cells('CCC')[6]).toBe('Behind');
-    expect(cells('DDD')[6]).toBe('Stopped: prices changed like a splitStart again');
+    expect(cells('DDD')[6]).toBe('Stopped: needs your decision');
   });
 
   it('is worded in Korean when the language is Korean', async () => {

@@ -155,6 +155,7 @@ describe('IbOrdersPanel', () => {
     ['paused', 'No orders for this day: the run is paused or closed.'],
     ['no-close', 'No closing price is stored for the last trading day, so the orders cannot be computed yet.'],
     ['no-funds', 'This cycle has ended and the cash left (with the surplus) is too little to start a new cycle, so no orders are placed.'],
+    ['split-expected', 'No orders for this day: the split calendar lists a split that the price provider has not reported yet. The orders go out by themselves once it does.'],
   ] as const)('a plan blocked as %s shows its sentence instead of the table and no buttons', async (blocked, sentence) => {
     await render(withPlan(ibPlan({ blocked, orders: [], explain: [], lastClose: null, ref: null, provisional: true })));
     expect(byId('ibBlocked')!.textContent).toBe(sentence);

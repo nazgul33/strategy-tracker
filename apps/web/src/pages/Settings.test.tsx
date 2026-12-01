@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import type { FetchCalls, Route } from '../testing/fetchStub';
 import { elementByTestId, inputByTestId, setInputValue, textareaByTestId } from '../testing/dom';
+import { splitBoard } from '../testing/splitCalendar';
 
 GlobalRegistrator.register();
 
@@ -65,7 +66,7 @@ describe('SettingsPage', () => {
     put = { method: 'PUT', url: '/api/settings', json: { ok: true } };
     getRoute = { url: '/api/settings', json: loaded };
     barsRoute = { url: '/api/price-bars/status', json: { tickers: [] } };
-    stub = installFetchStub([put, getRoute, barsRoute]);
+    stub = installFetchStub([put, getRoute, barsRoute, { url: '/api/split-calendar', json: splitBoard() }]);
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
