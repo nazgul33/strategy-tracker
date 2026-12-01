@@ -83,6 +83,14 @@ describe('GET /api/price-bars/status', () => {
     expect(await states(null)).toEqual(['backfilling'])
   })
 
+  test('a marked ticker with no candle and no run since the start reads backfilling with no reason, not up to date', async () => {
+    const f = makeFakes()
+    await seed(f, 'AAA', 'owner', [])
+    listed(f, 'AAA')
+    const { res } = await getStatus(f, null)
+    expect(((await res.json()) as { tickers: { state: string; why: string | null }[] }).tickers.map((x) => [x.state, x.why])).toEqual([['backfilling', null]])
+  })
+
   test('not-collected: a ticker whose run closed and one taken off the list, worked out from the runs and the settings at the request, with no run of the job since the start', async () => {
     const f = makeFakes()
     for (const tk of ['RUN', 'CLOSED', 'PAUSED', 'LISTED', 'OFF']) await seed(f, tk, tk === 'LISTED' || tk === 'OFF' ? 'owner' : 'run', ['2026-11-09'])

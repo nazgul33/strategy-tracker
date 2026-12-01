@@ -40,7 +40,7 @@ const row = (ticker: string, over: Record<string, unknown> = {}) => ({
   state: 'ok', why: null, hold: null, ...over,
 });
 const held = (ticker: string, hold: Record<string, unknown>) => row(ticker, { state: 'terms-changed', hold });
-// 2026-12-02T01:00Z is 2 December 20:00 in New York and 3 December in Seoul and UTC: the date shown is New York's
+// 2026-12-02T01:00Z is 1 December 20:00 in New York and already 2 December in UTC and Seoul: the date shown is New York's
 const SINCE = '2026-12-02T01:00:00.000Z';
 
 describe('PriceBarsStatus: reasons, holds and the restart', () => {
@@ -78,6 +78,13 @@ describe('PriceBarsStatus: reasons, holds and the restart', () => {
   const button = (label: string) => [...(dialog() ?? container).querySelectorAll('button')].find((b) => b.textContent === label)!;
   const click = async (el: Element) => {
     await act(async () => (el as HTMLElement).click());
+    await flush();
+  };
+
+  const escape = async () => {
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
     await flush();
   };
 
@@ -165,6 +172,16 @@ describe('PriceBarsStatus: reasons, holds and the restart', () => {
     expect(calls).toHaveLength(0);
   });
 
+  it('Escape cancels the dialog while idle and sends nothing', async () => {
+    status.json = { tickers: [held('QID', { since: SINCE, compared: 120, differed: 118, factorPpm: 500_000 })] };
+    await render();
+    await click(button('Start again'));
+    expect(dialog()).not.toBeNull();
+    await escape();
+    expect(dialog()).toBeNull();
+    expect(calls).toHaveLength(0);
+  });
+
   it('Confirm posts once to the ticker\'s restart route, closes the dialog and reads the table again', async () => {
     status.json = { tickers: [held('QID', { since: SINCE, compared: 120, differed: 118, factorPpm: 500_000 })] };
     await render();
@@ -182,9 +199,12 @@ describe('PriceBarsStatus: reasons, holds and the restart', () => {
     await click(button('Start again'));
     const gate = holdNext('POST', '/restart');
     await click(button('Delete and start again'));
-    expect((button('Cancel') as HTMLButtonElement).disabled).toBe(true);
-    expect([...dialog()!.querySelectorAll('button')].filter((b) => b.disabled).length).toBeGreaterThanOrEqual(2);
-    await click(dialog()!.querySelector('[data-bars-restart-confirm]')!);
+    const confirmButton = dialog()!.querySelector('[data-bars-restart-confirm]') as HTMLButtonElement;
+    expect(confirmButton.disabled).toBe(true);
+    expect((dialog()!.querySelector('[data-bars-restart-cancel]') as HTMLButtonElement).disabled).toBe(true);
+    await escape();
+    expect(dialog()).not.toBeNull();
+    await click(confirmButton);
     await act(async () => gate.release());
     await flush();
     expect(calls).toHaveLength(1);

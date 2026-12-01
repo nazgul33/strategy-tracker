@@ -40,6 +40,10 @@ describe('barState, the six states in the order they are tested', () => {
     expect(barState(row(null, { backfilled30m: false }), LAST, undefined, true)).toBe('backfilling')
   })
 
+  test('a ticker with no candle, its backfill marked and no outcome known (after a restart, before any run) is backfilling, never ok', () => {
+    expect(barState(row(null), LAST, undefined, true)).toBe('backfilling')
+  })
+
   test('behind: candles whose newest day is before the last finished trading day, whatever the backfill mark is (a stale ticker that lost its mark is behind, not backfilling)', () => {
     expect(barState(row('2026-12-14'), LAST, 'stored', true)).toBe('behind')
     expect(barState(row('2026-12-01', { backfilled30m: false }), LAST, 'failed', true)).toBe('behind')

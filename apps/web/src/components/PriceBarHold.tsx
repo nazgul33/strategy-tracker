@@ -67,7 +67,7 @@ export function PriceBarRestartDialog({ ticker, onClose, onDone }: { ticker: str
   };
 
   return (
-    <Modal title={t('settings.bars.restartTitle', { ticker })} onClose={onClose} closeOnEscape={false} dismissible={!busy}>
+    <Modal title={t('settings.bars.restartTitle', { ticker })} onClose={onClose} dismissible={!busy}>
       <div className="space-y-3">
         {error !== null && <ErrorNote message={error} />}
         <p className="text-sm text-muted-foreground">{t('settings.bars.restartBody', { ticker })}</p>
