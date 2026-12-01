@@ -10,6 +10,7 @@ import type { IbDayLogRepo, IbRunRepo, IbRunRow } from '../domain/ib/repo-types'
 import { SENT_KINDS } from '../domain/ib/sent-orders'
 import { closeOn } from '../domain/ib/split-check'
 import type { NewPriceSplit } from '../domain/repo-types'
+import { withRunLock } from '../domain/run-lock'
 import type { BroadcastDeps } from './broadcast'
 import { sendChangedOrders } from './ib-orders'
 
@@ -59,10 +60,15 @@ export function makeIbAfterSplit(deps: IbAfterSplitDeps): (split: Pick<NewPriceS
     const waiting: IbRunRow[] = []
     for (const run of runs) {
       try {
-        if (await repos.ibDayLogRepo.latestForDate(run.id, today, SENT_KINDS)) continue
-        // Whatever rows came after the skip (a provisional one of the owner's resend, say), the day was skipped for the split.
-        const skipped = await repos.ibDayLogRepo.latestForDate(run.id, today, ['skipped'])
-        if (skipped !== null && blockedOf(skipped.stateJson) === 'split-expected') waiting.push(run)
+        // Under the run lock: the 07:00 pass reads its plan and writes the skipped row in one hold of it, so a record that commits
+        // between the two is read here only after the row exists. The lock is let go before the orders are sent (that takes it itself).
+        const isWaiting = await withRunLock(run.id, async () => {
+          if (await repos.ibDayLogRepo.latestForDate(run.id, today, SENT_KINDS)) return false
+          // Whatever rows came after the skip (a provisional one of the owner's resend, say), the day was skipped for the split.
+          const skipped = await repos.ibDayLogRepo.latestForDate(run.id, today, ['skipped'])
+          return skipped !== null && blockedOf(skipped.stateJson) === 'split-expected'
+        })
+        if (isWaiting) waiting.push(run)
       } catch (e) {
         console.error('ib orders after a recorded split failed:', { runId: run.id }, String(e))
       }

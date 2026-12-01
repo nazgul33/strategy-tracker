@@ -1,5 +1,6 @@
 import { describe, expect, spyOn, test } from 'bun:test'
 import { logIbPlan } from '../src/domain/ib/resend'
+import { withRunLock } from '../src/domain/run-lock'
 import { inOrder } from '../src/wire/ib-after-split'
 import { IB_PREV, IB_TODAY, addIbRun, silence } from './ib-day-fixture'
 import { skippedForSplit, type Setup } from './ib-expected-split-fixture'
@@ -90,6 +91,30 @@ describe('after a split is recorded', () => {
       await record()
       expect(kinds(s)).toEqual(['skipped'])
     } finally {
+      restore()
+    }
+  })
+
+  test('the reads of the log go through the run lock: while it is held the step waits, and it sends once the lock is let go', async () => {
+    const restore = silence()
+    let release: (() => void) | undefined
+    try {
+      const { s, record } = await skippedForSplit()
+      const gate = new Promise<void>((r) => { release = r })
+      const held = withRunLock(s.runId, () => gate)
+      const reads = spyOn(s.f.repos.ibDayLogRepo, 'latestForDate')
+      const recording = record()
+      const outcome = await Promise.race([recording.then(() => 'done'), new Promise<string>((r) => setTimeout(() => r('waiting'), 50))])
+      expect(outcome).toBe('waiting')
+      expect(reads).not.toHaveBeenCalled()
+      expect(kinds(s)).toEqual(['skipped'])
+      release!()
+      await held
+      expect(await recording).toEqual({ recorded: 1, pending: 0 })
+      expect(reads).toHaveBeenCalled()
+      expect(kinds(s)).toEqual(['skipped', 'resend'])
+    } finally {
+      release?.()
       restore()
     }
   })
