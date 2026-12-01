@@ -7,6 +7,7 @@
  * are a provider's split, candles that come back in other terms, a ticker that fell behind and a closed day.
  */
 import { runPriceBars } from '../apps/server/src/pipeline/price-bars'
+import { priceBarsRouter } from '../apps/server/src/http/routes/price-bars'
 import type { HttpDeps } from '../apps/server/src/http/app'
 import type { DayDeps } from '../apps/server/src/pipeline/day'
 import { checkPriceBarsMore } from './e2e-price-bars-more'
@@ -32,6 +33,13 @@ export async function checkPriceBars(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps
     status: async () => {
       const res = await c.req('GET', '/price-bars/status', undefined, c.token)
       c.ok(res.status === 200, 'GET /api/price-bars/status -> 200')
+      const { tickers } = await jsonOf(res)
+      for (const r of tickers) story.seen.add(r.state)
+      return tickers
+    },
+    restartedStatus: async () => {
+      const res = await priceBarsRouter(http, () => null).request('/price-bars/status')
+      c.ok(res.status === 200, 'GET /api/price-bars/status after a restart -> 200')
       const { tickers } = await jsonOf(res)
       for (const r of tickers) story.seen.add(r.state)
       return tickers

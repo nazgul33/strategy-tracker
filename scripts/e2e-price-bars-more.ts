@@ -1,12 +1,13 @@
 /**
  * The later steps of the intraday candles e2e (e2e-price-bars.ts runs the first three): a provider's 2-for-1 split reported in an answer
  * (CNDB), candles that come back in other terms with no split (CNDC: `terms-changed`, one message a day), a ticker whose newest candle
- * is old and whose backfill mark is old (CNDD: `5d` before 08:00, `60d` after), a day the market is closed, and the status route's
- * states.
+ * is old and whose backfill mark is old (CNDD: a `5d` that is a gap before 08:00, `60d` after), a day the market is closed, and the status route's
+ * states; e2e-price-bars-end.ts adds a symbol the provider does not know and a ticker taken off the list.
  */
 import type { IntradayBar } from '../packages/market-data/src/intraday'
 import { renderSplitRecorded } from '../packages/telegram/src/splits'
 import { runPriceBars } from '../apps/server/src/pipeline/price-bars'
+import { checkPriceBarsEnd } from './e2e-price-bars-end'
 import { dailyClose, HOLIDAY, iso, P, slotAt, T, T1, type Story } from './e2e-price-bars-kit'
 import { jsonOf } from './e2e-ctx'
 
@@ -75,6 +76,9 @@ export async function checkPriceBarsMore(s: Story): Promise<void> {
   s.at(T1, '05:03:20')
   await s.run()
   c.ok(sentTerms() === 2, 'and only once that day')
+  const restarted5 = await s.restartedStatus()
+  c.ok(restarted5.find((r) => r.ticker === 'CNDC')?.state === 'terms-changed' && restarted5.every((r) => r.ticker === 'CNDC' || r.state === 'ok'),
+    `a restarted server (no run of the job in memory) still shows CNDC as terms-changed, from the hold the database keeps: ${JSON.stringify(restarted5.map((r) => [r.ticker, r.state]))}`)
 
   // ---- 6. a ticker whose newest candle and backfill mark are both old: a 5d answer that cannot be compared (a gap, nothing stored) before 08:00, then 60d
   const seedStart = slotAt('2027-01-27', '10:30')
@@ -119,4 +123,5 @@ export async function checkPriceBarsMore(s: Story): Promise<void> {
   c.ok(stored.every(([a, b, x, y]) => a === x && b === y && a! > 0 && b! > 0), `its counts are the rows of price_bars: ${JSON.stringify(stored)}`)
   c.ok(k.provider.violations.length === 0, 'every chart request asked for events=splits, and every candles request for includePrePost=true')
   c.ok(['ok', 'backfilling', 'behind', 'terms-changed'].every((st) => s.seen.has(st)), `the four states were each shown at least once: ${[...s.seen]}`)
+  await checkPriceBarsEnd(s)
 }

@@ -29,8 +29,8 @@ export interface PriceBarsCounts {
 export type PriceBarsResult = 'closed' | 'busy' | 'off' | PriceBarsCounts
 
 /** No backfill in a run that starts before this New York wall time, so that the mornings' order jobs never share the provider with one. */
-export const BACKFILL_FROM = '08:00'
-export const BACKFILLS_PER_RUN = 2
+const BACKFILL_FROM = '08:00'
+const BACKFILLS_PER_RUN = 2
 const STALE_AFTER_MS = 5 * 24 * 3600 * 1000
 const HELD: readonly CollectOutcome[] = ['split-pending', 'splits-changed', 'terms-changed', 'gap']
 

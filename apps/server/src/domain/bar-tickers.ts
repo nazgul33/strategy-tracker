@@ -1,4 +1,4 @@
-export const BAR_TICKERS_MAX = 20
+const BAR_TICKERS_MAX = 20
 
 const TICKER = /^[A-Za-z0-9.-]{1,10}$/
 

@@ -17,12 +17,13 @@ export interface CollectDeps {
 }
 
 /**
- * The first New York day an answer of this range can hold, taken one day earlier than the range's own window: `5d` is
- * five trading days counting today when it is one, and this is five trading days back from a trading day and six from any
- * other day. The provider's real window was not measured, and an extra daily request is cheap where a missed split is
- * permanent. The other ranges are calendar days.
+ * The first New York day an answer of this range can hold. `5d` is five session windows: measured at night, before the
+ * pre-market of a trading day opens, it is the five previous trading days, so five trading days back from a trading day is
+ * where its answer can begin (the extra day is needed there, not a margin); from a day that is not a trading day this goes one
+ * day further, the margin that is left. The provider's `60d` and `730d` are also trading days (60 and 730 session windows),
+ * and they are taken as calendar days here: that only makes guard 3 ask more often, where a missed split is permanent.
  */
-export function rangeStart(range: CollectRange, today: ISODate): ISODate {
+function rangeStart(range: CollectRange, today: ISODate): ISODate {
   if (range !== '5d') return addDays(today, range === '60d' ? -60 : -730)
   let day = today
   for (let steps = isTradingDay(today) ? 5 : 6; steps > 0; steps--) day = prevTradingDay(day)

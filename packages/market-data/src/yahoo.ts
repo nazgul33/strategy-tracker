@@ -33,7 +33,6 @@ function parseBars(json: any): { ts: number[]; q: any } | null {
   return { ts, q };
 }
 
-// The split events of a chart answer, sorted by day; an event that cannot be used is logged and left out.
 export async function fetchDailyBarsAndSplits(
   ticker: string,
   from: ISODate,

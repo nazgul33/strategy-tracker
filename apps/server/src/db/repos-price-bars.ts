@@ -8,7 +8,7 @@ import type { PriceBarRepo, PriceBarStatusRow } from '../domain/repo-types'
 // A backfill is about 12,000 rows; they are written this many to a statement.
 const BAR_CHUNK = 500
 
-export function splitsKey(rows: readonly { effectiveOn: string; numerator: number; denominator: number; source: 'provider' | 'owner' }[]): string {
+function splitsKey(rows: readonly { effectiveOn: string; numerator: number; denominator: number; source: 'provider' | 'owner' }[]): string {
   return rows.filter((r) => r.source === 'provider').map((r) => `${r.effectiveOn}:${r.numerator}/${r.denominator}`).join(',')
 }
 

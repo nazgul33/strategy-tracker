@@ -24,6 +24,7 @@ export const TICKER = 'CNDA' // the ticker of a mean-reversion run
 export const T: ISODate = '2027-02-02' // Tuesday: the day of the first steps
 export const P: ISODate = prevTradingDay(T)
 export const T1: ISODate = nextTradingDay(T)
+export const T2: ISODate = nextTradingDay(T1)
 export const HOLIDAY: ISODate = '2027-02-15' // Presidents' Day
 const FIRST: ISODate = '2027-01-19' // the first day the provider has candles for
 
@@ -165,7 +166,7 @@ export function makeKit(dayDeps: DayDeps, repos: Repos, pool: Pool) {
     at: (date: ISODate, hms: string): void => { provider.clock.at = etInstant(date, hms) },
     /** The requests the provider has answered since `from` (an index of `provider.requests`), as `TICKER interval range`. */
     since: (from: number): string[] => provider.requests.slice(from).map((r) => [r.ticker, r.interval, r.range].filter(Boolean).join(' ')),
-    notice: (kind: 'behind' | 'terms-changed', tickers: string): string => t(`bars-${kind}`, 'en', { tickers }),
+    notice: (kind: 'behind' | 'terms-changed' | 'no-candles', tickers: string): string => t(`bars-${kind}`, 'en', { tickers }),
   }
 }
 export type Kit = ReturnType<typeof makeKit>
@@ -178,6 +179,8 @@ export interface Story {
   pool: Pool
   at(date: ISODate, hms: string): void
   run(): Promise<PriceBarsCounts>
+  /** The status route as a restarted server answers it: a router with no run of the job in memory (`lastPriceBarsResult` empty). */
+  restartedStatus(): Promise<{ ticker: string; source: string; count30m: number; count1h: number; oldest30m: string | null; newest30m: string | null; state: string }[]>
   /** GET /api/price-bars/status; every state it shows is remembered in `seen`. */
   status(): Promise<{ ticker: string; source: string; count30m: number; count1h: number; oldest30m: string | null; newest30m: string | null; state: string }[]>
   seen: Set<string>

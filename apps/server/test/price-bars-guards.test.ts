@@ -147,7 +147,7 @@ describe('collectBars, guard 3: a ticker that comes back after months', () => {
     expect(satInside.daily.calls).toEqual([])
   })
 
-  test('the 60-day and 730-day ranges begin that many calendar days back', async () => {
+  test('the 60-day and 730-day ranges are taken as that many calendar days back (the provider\'s are trading days, so guard 3 only asks more often)', async () => {
     const sixty = setup()
     sixty.seed([at('2026-10-18', 0, WHOLE)]) // 59 days back: inside
     sixty.intraday.bars = [at(TODAY, 0, WHOLE)]

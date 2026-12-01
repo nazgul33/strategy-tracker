@@ -55,6 +55,7 @@ export function epochToEtDate(ts: number): string {
   return `${y}-${m}-${d}`;
 }
 
+// The split events of a chart answer, sorted by day; an event that cannot be used is logged and left out.
 export function parseSplits(json: any, ticker: string): SplitEvent[] {
   const events = json?.chart?.result?.[0]?.events?.splits;
   if (!events || typeof events !== 'object') return [];
