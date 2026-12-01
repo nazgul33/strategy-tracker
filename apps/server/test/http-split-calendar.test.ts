@@ -49,12 +49,20 @@ describe('GET /api/split-calendar', () => {
       firstSeenAt: expect.any(String), lastSeenAt: expect.any(String), dismissedAt: null, askAfter: null, acknowledgedAt: null, announcedAt: null, goneToldAt: null, askedAt: null, ...over,
     })
     expect(body).toEqual({
-      decisions: [{ kind: 'not-seen', entry: dto(t.e) }],
+      decisions: [{ kind: 'not-seen', entry: dto(t.e), restartedOn: null }],
       entries: [{ ...dto(t.e), state: 'decision' }, { ...dto(upcoming), numerator: null, denominator: null, ratioText: 'odd', state: 'upcoming' }],
       readAt: '2026-11-09T09:15:00.000Z',
       stale: false,
     })
     expect(Date.parse(body.entries[0].firstSeenAt)).toBe(t.e.firstSeenAt)
+  })
+
+  test('a not-seen item carries the day its ticker was started again, when that is within five trading days before the entry\'s day', async () => {
+    const t = await withNotSeen()
+    t.f.bars.tickerRows.get('TQQQ')!.restartedOn = '2026-11-09'
+    expect((await t.get()).body.decisions).toMatchObject([{ kind: 'not-seen', restartedOn: '2026-11-09' }])
+    t.f.bars.tickerRows.get('TQQQ')!.restartedOn = '2026-10-28' // the bound is Thursday 10-29
+    expect((await t.get()).body.decisions).toMatchObject([{ kind: 'not-seen', restartedOn: null }])
   })
 
   test('stale when the read is more than two days old, and when there was none (readAt null)', async () => {
