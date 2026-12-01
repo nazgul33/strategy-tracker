@@ -138,8 +138,13 @@ describe('collectBars, a split of a factor under 1.4 that the calendar lists', (
     t.calendar.factors = [FIVE_FOR_FOUR]
     t.intraday.bars = twenty(FOUR_FIFTHS)
     expect(await t.collect()).toBe('terms-changed')
+    t.warnings.length = 0
     expect(await t.collect()).toBe('terms-changed')
     expect(await isHeld(t)).toBe(true)
+    // the calendar's check runs before the release, for a held ticker too
+    expect(t.warnings).toHaveLength(1)
+    expect(t.warnings[0]).toContain('terms changed as the split calendar lists')
+    expect(t.warnings[0]).not.toContain('hold kept')
     expect(t.closes()).toEqual(Array(20).fill(WHOLE))
   })
 

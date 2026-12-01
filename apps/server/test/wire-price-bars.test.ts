@@ -151,7 +151,7 @@ describe('makePriceBarsDeps', () => {
       expect(await factors([entry({ effectiveOn: b }), entry({ effectiveOn: a }), entry({ effectiveOn: c, numerator: 3, denominator: 1 })])).toEqual([[a, 5, 4], [c, 3, 1], [b, 5, 4]])
     })
 
-    test('collect holds a ticker whose stored candles come back at the factor of an entry it reads from the repositories, and stores when the entry is dismissed', async () => {
+    test('collect holds a ticker whose stored candles come back at the factor of an entry it reads from the repositories, and keeps it held when the entry is dismissed', async () => {
       const fixtureBars = parseIntradayBars(JSON.parse(fixture('intraday-30m-5d')), '30m').filter((b) => b.tradeDate < TODAY)
       const t = setup()
       for (const b of fixtureBars) t.f.rows.push({ ...b, close: (b.close * 5n) / 4n, ticker: 'TQQQ', barSize: '30m' })

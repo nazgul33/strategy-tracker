@@ -108,6 +108,55 @@ describe('collectBars, a held ticker is released only by candles that agree', ()
   })
 })
 
+describe('collectBars, a held day that still comes back in other terms keeps the hold, whatever the days after it do', () => {
+  const HELD_DAYS = ['2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11', '2026-12-14']
+  const HALF = 100_000n
+  // five days stored at 200000, held through 2026-12-11 (today is 2026-12-16)
+  async function heldFiveDays() {
+    const t = setup()
+    t.seed(HELD_DAYS.flatMap((d) => day(d, 13)))
+    await t.f.priceBarRepo.tickers.hold(TICKER, { compared: 39, differed: 39, factorPpm: 500_000, through: '2026-12-11' })
+    return t
+  }
+  // the oldest held day still at half, the two after it equal
+  const blocks = () => [...day('2026-12-09', 13, HALF), ...day('2026-12-10', 13), ...day('2026-12-11', 13)]
+
+  test('the oldest held day at half and the later held days equal, with one candle of 2026-12-14 at twice (a revision that moves the first comparison\'s day past the one kept): terms-changed, still held, nothing stored', async () => {
+    const t = await heldFiveDays()
+    const revised = day('2026-12-14', 13)
+    revised[5] = at('2026-12-14', 5, 2n * WHOLE)
+    t.intraday.bars = [...blocks(), ...revised]
+    expect(await t.collect()).toBe('terms-changed')
+    expect(await isHeld(t)).toBe(true)
+    expect(t.closes()).toEqual(Array(65).fill(WHOLE))
+    // the first comparison saw a revision only; the release judged the held days and kept the hold
+    expect(t.warnings).toHaveLength(2)
+    expect(t.warnings[0]).toContain('revised candles')
+    expect(t.warnings[1]).toContain('hold kept, answer against stored candles')
+    expect(t.warnings[1]).toContain('compared 13 differed 13 factor 500000')
+  })
+
+  test('the same answer without that candle: the first comparison holds it (the line of 1.4, not the release\'s)', async () => {
+    const t = await heldFiveDays()
+    t.intraday.bars = [...blocks(), ...day('2026-12-14', 13)]
+    expect(await t.collect()).toBe('terms-changed')
+    expect(await isHeld(t)).toBe(true)
+    expect(t.warnings).toHaveLength(1)
+    expect(t.warnings[0]).toContain('terms changed, ticker held:')
+    expect(t.warnings[0]).not.toContain('hold kept')
+    expect(await holdOf(t)).toMatchObject({ compared: 13, differed: 13, factorPpm: 500_000 })
+  })
+
+  test('the held days all equal with the same revision after them: released (the scoped comparison sees nothing differ)', async () => {
+    const t = await heldFiveDays()
+    const revised = day('2026-12-14', 13)
+    revised[5] = at('2026-12-14', 5, 2n * WHOLE)
+    t.intraday.bars = [...day('2026-12-09', 13), ...day('2026-12-10', 13), ...day('2026-12-11', 13), ...revised]
+    expect(await t.collect()).toBe('stored')
+    expect(await isHeld(t)).toBe(false)
+  })
+})
+
 describe('collectBars, a held ticker whose answer compares nothing of the held days', () => {
   const OLD = ['2026-09-01', '2026-09-02', '2026-09-03', '2026-09-04', '2026-09-08'] // 70 trading days before 2026-12-16
   const RECENT = ['2026-12-09', '2026-12-10', '2026-12-11', '2026-12-14', '2026-12-15']

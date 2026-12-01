@@ -129,8 +129,8 @@ export async function collectBars(ticker: string, size: BarSize, range: CollectR
 
     if (held) {
       // A hold ends only on agreement, and only candles dated on or before the day the hold kept say whether it may: the ones after
-      // it agree whatever the terms. More than half of them within 2% of the stored close; nothing compared keeps it (a 5-day answer
-      // is never appended beside the old candles, and no other price decides: only a comparison of candles can end a hold).
+      // it agree whatever the terms. More than half of them within 2% of the stored close, and the line of 1.4 not moved over them;
+      // nothing compared keeps it (a 5-day answer is never appended beside the old candles, and no other price decides).
       const upTo = <V>(m: ReadonlyMap<number, V>) => new Map([...m].filter(([startAt]) => through === null || dayOf(startAt) <= through))
       const a = agreement(upTo(storedPast), upTo(fetchedPast))
       if (a.compared === 0) {
@@ -139,6 +139,13 @@ export async function collectBars(ticker: string, size: BarSize, range: CollectR
       }
       if (!termsAgree(a)) {
         console.warn('[price-bars] hold kept, answer against stored candles:', `${ticker} ${size} ${range} compared ${a.compared} agreed ${a.agreed}`)
+        return 'terms-changed'
+      }
+      // and the held days alone must not still show a change of terms: the comparison above counts up to the newest candle that
+      // differs anywhere in the answer, so a revision dated after the day kept can outvote a block of held days that came back changed
+      const scoped = compareTerms(upTo(storedPast), upTo(fetchedPast), dayOf)
+      if (termsMoved(scoped)) {
+        console.warn('[price-bars] hold kept, answer against stored candles:', termsLine(ticker, size, range, scoped))
         return 'terms-changed'
       }
       await priceBarRepo.tickers.release(ticker)
