@@ -302,9 +302,11 @@ From the design:
   candles of those days agrees with them, or, when none overlaps, a `60d` or `730d` answer whose provider
   daily prices agree with the stored candles up to that day and with the answer and run on without a
   step of 1.4 or more (15, 28). What remains: the provider adjusted its prices and never reports the
-  split (the daily closes keep disagreeing, every run logs `hold kept`, the message goes out every
-  trading day, nothing is stored and every 30-minute candle from the day of the hold on is lost as it
-  leaves the provider's window); a real one-day move of 40% or more inside a hold; and a hold on which
+  split (the daily closes keep disagreeing, every `5d` run logs `hold kept`, and so does the `60d`
+  once nothing of the held days overlaps it, while it logs `terms changed, ticker held` as long as
+  they overlap; the message goes out every trading day, nothing is stored and every 30-minute candle
+  from the day of the hold on is lost as it leaves the provider's window); a real one-day move of 40%
+  or more inside a hold; and a hold on which
   the figures cannot be judged (16). The way out of all of them is the button on the Settings table,
   which deletes the ticker's candles of both sizes and fetches again what the provider still serves
   (about 60 trading days of 30-minute candles and about three years of 1-hour candles; older 30-minute
@@ -320,10 +322,37 @@ From the design:
 - **Check (c) of the daily comparison can miss a 3-for-2 step**: when the split day itself moved about
   7% the right way and the daily prices are unadjusted while the intraday ones are adjusted, the
   step in the daily closes is under 1.4 and the three checks pass.
-- **A skipped adjustment that should have been applied is caught by the next comparison**: when a
-  ticker was started again and the refetched candles did not include the split the provider reports
-  later, the record leaves them as they are (29), the next answer that overlaps them differs, and the
-  ticker is held again; "Start again" is the way out again.
+- **A skipped adjustment that should have been applied is caught by the next comparison only while
+  an answer still contains a candle dated before the split's day**: when a ticker was started again
+  and the refetched candles did not include the split the provider reports later, the record leaves
+  them as they are (29); an answer that overlaps them then differs and the ticker is held again
+  ("Start again" is the way out again). A `5d` answer holds such a candle for about four trading
+  days, and no `60d` is asked for a ticker that is up to date, so later than that nothing compares
+  them and they stay in the provider's earlier terms.
+- **"Start again" during a reverse lag stores candles in two sets of terms.** When a split is
+  already recorded and the provider's intraday prices are not yet adjusted for it, the ticker is
+  held; if the owner presses "Start again" then, the refetched candles of the days before the split
+  are unadjusted beside the recorded split. When the provider's prices follow while a `5d` answer
+  still holds a day before the split (about four trading days), the comparison holds the ticker
+  again; later than that, nothing compares them and the row reads "Up to date" (run on the fakes by
+  the reviewer: 741 30-minute and 1,064 1-hour candles left unadjusted). Without the press the
+  reverse lag ends by itself: held, then released by the `60d` once the provider's prices follow.
+  The row invites the press: it shows the button, and its hint reads the factor the wrong way round
+  ("Looks like a 1-for-2 reverse split" for a recorded 2-for-1). Until this is closed: do not press
+  "Start again" for a stop that began right after a split of that ticker was announced; wait.
+- **A corrected candle dated after a real, unreported change widens the count.** The majority is
+  counted up to the newest candle that differs, and a hold keeps the later day. A candle corrected
+  by 1.4 or more among the candles stored since the change moves both past the change: a first
+  detection can pass as "revised candles", and a held ticker is released when the days before the
+  change leave the `60d` window (about 58 trading days). It needs both anomalies at once.
+- **A corrected candle that is the only compared candle of the oldest compared day holds the ticker
+  for that day:** the `5d` holds it, the `60d` from 08:00 releases and stores, the next `5d` holds it
+  again, until the day leaves the `5d` window (reasoned, not run).
+- **A hold whose stored candles on or before its kept day have no regular-session candle cannot be
+  judged by the daily prices** and stays until "Start again".
+- **A hold from before migration `0030` has no kept day and is judged on every candle**, so the
+  daily release-and-hold of a ticker with candles stored since the change remains for such a row;
+  none exists in production, because nothing of this was deployed before `0030`.
 - **After a gap of more than five trading days a ticker stores nothing until its `60d` gets a
   place**: its `5d` is a `gap`, so nothing is stored before 08:00, and from 08:00 two tickers a run
   are healed. Nothing inside the provider's window is lost by the wait, except that a restart late
@@ -421,6 +450,13 @@ Found by the build:
 
 Code:
 
+- "Start again" while a provider's split of the ticker is recorded on or after the hold's kept day:
+  warn in the dialog or refuse in the route (wording such as "A split of {ticker} dated {day} is
+  recorded. The provider's candles may not be adjusted for it yet; the stop ends by itself when they
+  are."), and do not show the split hint on such a row.
+- One `60d` comparison some days after a "Start again" (or after any recorded split: clear the
+  ticker's 30-minute backfill mark at the record), which closes the window of the reverse-lag limit
+  above.
 - A "recovered" message when a held ticker is released; the Settings table reloading by itself; "last
   run failed" as a state; `liveTickers` reporting a failed list; the provider's symbol spellings (a
   symbol with a class suffix).

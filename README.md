@@ -406,15 +406,17 @@ read them. Collecting starts when you deploy this version and the server first r
   never appended beside stored candles it cannot be compared with (none of its candles is stored
   already): the app then asks for 60 days at every run from 08:00 until that answer is stored.
 - **Splits.** The provider's candles are adjusted for splits, and a candle cannot be fetched again
-  after 60 trading days. When a stock split the provider reports is recorded (see "Bar-cache caveat"), the
-  stored candles of that ticker from before the split day are adjusted with it: prices divided and
-  volumes multiplied by the ratio, rounded to 0.0001. A split you enter by hand changes no candle.
+  after 60 trading days. When a stock split the provider reports is recorded (see "Bar-cache
+  caveat"), the stored candles of that ticker from before the split day are adjusted with it: prices
+  divided and volumes multiplied by the ratio, rounded to 0.0001. A split you enter by hand changes
+  no candle.
 - **The table on the Settings page** (under the field, **Price candles**) has a row per collected
   ticker: its source (*Run* for a ticker of a run, *Listed* for one from your list), the number of
   stored 30-minute and 1-hour candles, the oldest and newest stored 30-minute candle (both in New
   York time, as `YYYY-MM-DD HH:MM`) and its state. A ticker you save, or whose run you create,
   appears in the table after the next run. The table is read when the page opens, after a save and
-  after a *Start again* is made; it does not reload by itself otherwise. The states, in the order they are judged, and what to do:
+  after a *Start again* is made; it does not reload by itself otherwise. The states, in the order
+  they are judged, and what to do:
   - *No longer collected*: the ticker is not on any active or paused run and not on your list now.
     Nothing to do; its candles are kept.
   - *Stopped: prices changed like a split*: most of the candles the app already holds came back from
@@ -445,22 +447,26 @@ read them. Collecting starts when you deploy this version and the server first r
     a jump of 40% or more between two days; for that the provider has to have reported the split (the
     app then records it and adjusts the stored candles) or its prices have to be back. Only a 60-day
     answer, which the app asks for at every run from 08:00, can end a stop that way and stores its
-    candles in the same run; a 5-day answer never ends a stop. What remains: a provider that changed
-    its prices and never reports the split keeps the ticker stopped, and so does a real move of 40% or
-    more in one day during a stop. For those there is the **Start again** button (below).
+    candles in the same run; a 5-day answer that holds no candle of those days never ends a stop (the
+    wider fetch from 08:00 New York does the comparison with the daily prices). What remains: a
+    provider that changed its prices and never reports the split keeps the ticker stopped, and so
+    does a real move of 40% or more in one day during a stop. For those there is the **Start again**
+    button (below).
   - **Start again**: a stopped row has this button. It asks first ("Start X again?") and says what it
     does: it deletes every stored candle of that ticker, both sizes, and its backfill marks, and fetches
     again as for a new ticker: when the next run is before 08:00 New York it fetches the last 5 days,
     and from 08:00 on 60 trading days of 30-minute candles and about three years of 1-hour candles
     (a next run after 08:00 does that at once; at most two tickers are filled in a run). What comes
     back is only what the provider still serves, so 30-minute candles older than 60 trading days are
-    lost. Use it when the provider never reports the split. If the provider reports the split later,
-    the candles fetched from then on are left as they are: they were fetched in the terms the provider
-    already had, so the split is recorded as always and adjusts none of them a second time (a split
-    dated after the day you pressed the button adjusts as always). A ticker that is not stopped has no
-    button, and if it is no longer stopped when you confirm, the app says so and deletes nothing. If a
-    run is in the middle of that ticker while it is started again, it can be stopped once more with
-    nothing stored, and the next run ends that stop.
+    lost. Use it when the provider never reports the split. When a stop begins right after the app
+    announced a split of that ticker, wait rather than press it: the stop ends by itself once the
+    provider's candles follow the split. If the provider reports the split later, the candles fetched
+    from then on are left as they are: they were fetched in the terms the provider already had, so the
+    split is recorded as always and adjusts none of them a second time (a split dated after the day
+    you pressed the button adjusts as always). A ticker that is not stopped has no button, and if it
+    is no longer stopped when you confirm, the app says so and deletes nothing. If a run is in the
+    middle of that ticker while it is started again, it can be stopped once more with nothing stored,
+    and the next run ends that stop.
   - *Nothing fetched: check the symbol*: the ticker has no 30-minute candle at all and a run has
     served it since the server started (until then such a ticker reads *Filling in history*). Under
     the state the table says why: "The provider does not know this symbol." (a typo, or a symbol the
@@ -476,8 +482,8 @@ read them. Collecting starts when you deploy this version and the server first r
     whatever its backfill. The app tries again at every run. Under the state the table says why:
     "The provider answers but has nothing new: the ticker may not be trading." (the provider does not
     say whether it is halted, suspended or delisted), "The requests to the provider fail.", "The
-    provider does not know this symbol." or "Catching up by itself at one of the next runs." (a stopped
-    ticker the app has just released, or a 5-day answer the app waits to widen). No reason is shown
+    provider does not know this symbol." or "Catching up by itself at one of the next runs." (a 5-day
+    answer the app waits to widen). No reason is shown
     right after a restart of the server, until a run has served the ticker. Nothing to do, unless the
     ticker is suspended or delisted: then take it off the list or close its run.
   - *Filling in history*: its first backfill has not been made yet (it waits for 08:00 New York or
