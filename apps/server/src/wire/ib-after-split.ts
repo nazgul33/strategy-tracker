@@ -44,7 +44,8 @@ function blockedOf(stateJson: string): unknown {
  * that the recorded split leaves unblocked (the expected split is worked out as the plan does: another calendar entry may still wait)
  * gets its orders through the path that sends changed orders after a settle. The plan shows the recorded split as assumed.
  * A provisional plan is avoided: today's reference price is stored first when it is not (once for the ticker), as the 04:30 job would for a
- * planned run: the pre-market price, else the last close of the day before, which the split's record has just refreshed to the new basis.
+ * planned run: the pre-market price, else the close of the day's stored 04:00 candle, else the last close of the day before, which the
+ * split's record has just refreshed to the new basis.
  * With neither, nothing is stored and nothing is sent. The step acts only while the order day is today: once the day's session is over the
  * orders are left to the next morning's 04:30 job, which plans the run with that morning's pre-market price (one log line says so).
  * A run that has been sent since (this one or a resend) is left alone, so a second record sends nothing. Never rejects.

@@ -125,6 +125,7 @@ async function planRun(deps: DayDeps, listed: IbRunRow, today: ISODate, pass: Pa
     return skippedDay(deps, listed.id, today, 'no-data')
   }
 
+  // The request, then the day's stored 04:00 candle (the 04:33 collector run stores it, so from the 05:00 pass on), then the last close.
   const ref = await referencePrice(deps, listed.ticker, today, lastClose)
   const step = await withRunLock(listed.id, async () => {
     const run = await repos.ibRunRepo.get(listed.id)
@@ -173,7 +174,10 @@ async function waitingDay(deps: DayDeps, run: IbRunRow, today: ISODate, final: b
   return 'failed'
 }
 
-/** The pre-market price as the day's reference price, when none is stored and one is fetched: never the last close, which is on the old basis. Never throws. */
+/**
+ * The pre-market price as the day's reference price, when none is stored and one is fetched or the day's 04:00 candle is stored (the candle
+ * is today's trades, on the new basis): never the last close, which is on the old basis. Never throws.
+ */
 async function storePremarket(deps: DayDeps, ticker: string, today: ISODate): Promise<void> {
   try {
     await referencePrice(deps, ticker, today, null)
