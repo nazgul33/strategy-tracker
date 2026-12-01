@@ -19,8 +19,12 @@ export async function checkPriceBarsMore(s: Story): Promise<void> {
   k.provider.splits.set('CNDB', [{ date: P, numerator: 2, denominator: 1 }])
   const before4 = await k.rows('CNDB')
   s.at(T, '11:33:20')
+  const asked4 = k.provider.requests.length
   const r4 = await s.run()
-  c.ok(r4.outcomes.CNDB === 'stored' && r4.stored === 3 && r4.held === 0 && r4.failed === 0, `run at 11:33: CNDB stored with its split recorded first: ${JSON.stringify(r4)}`)
+  c.ok(r4.outcomes.CNDB === 'stored' && r4.stored === 4 && r4.held === 0 && r4.failed === 0 && r4.backfilled === 1, `run at 11:33: CNDB stored with its split recorded first: ${JSON.stringify(r4)}`)
+  c.ok(same(k.since(asked4), ['CNDA 30m 5d', 'CNDB 30m 5d', 'CNDB 1d', 'CNDC 30m 5d', 'CNDE 30m 60d', 'CNDE 1h 730d']), `the split recorder's refresh asks CNDB's daily bars, and the third new ticker (CNDE) is backfilled by the next run, which it had waited for: ${k.since(asked4)}`)
+  const cnde = await repos.priceBarRepo.tickers.get('CNDE')
+  c.ok(cnde?.backfilled30m === true && cnde.backfilled1h === true && (await k.rows('CNDE', '30m')).length === 315 && (await k.rows('CNDE', '1h')).length === 168, 'CNDE: marked, 315 candles of 30 minutes and 168 of 1 hour (the 1-hour candle of 10:30 is over at 11:33)')
   const recorded = await repos.priceSplitRepo.listForTicker('CNDB')
   c.ok(recorded.length === 1 && recorded[0]!.effectiveOn === P && recorded[0]!.numerator === 2 && recorded[0]!.denominator === 1 && recorded[0]!.source === 'provider',
     `the split is recorded as the provider's: 2-for-1 from ${P}`)
@@ -54,10 +58,10 @@ export async function checkPriceBarsMore(s: Story): Promise<void> {
   const before5 = await k.rows('CNDC')
   s.at(T, '12:03:20')
   const r5 = await s.run()
-  c.ok(r5.outcomes.CNDC === 'terms-changed' && r5.held === 1 && r5.stored === 2 && r5.failed === 0, `run at 12:03: CNDC is terms-changed, the others stored: ${JSON.stringify(r5)}`)
+  c.ok(r5.outcomes.CNDC === 'terms-changed' && r5.held === 1 && r5.stored === 3 && r5.failed === 0, `run at 12:03: CNDC is terms-changed, the others stored: ${JSON.stringify(r5)}`)
   c.ok(same(await k.rows('CNDC'), before5), 'nothing of its answer is stored: the 11:00 and 11:30 candles are missing, no stored candle is doubled')
   const rows5 = await s.status()
-  c.ok(same(rows5.map((r) => [r.ticker, r.state]), [['CNDA', 'ok'], ['CNDB', 'ok'], ['CNDC', 'terms-changed']]), `status route: CNDC terms-changed: ${JSON.stringify(rows5.map((r) => [r.ticker, r.state]))}`)
+  c.ok(same(rows5.map((r) => [r.ticker, r.state]), [['CNDA', 'ok'], ['CNDB', 'ok'], ['CNDC', 'terms-changed'], ['CNDE', 'ok']]), `status route: CNDC terms-changed: ${JSON.stringify(rows5.map((r) => [r.ticker, r.state]))}`)
   c.ok(sentTerms() === 1 && k.sends.length === 2 && (await repos.settingsRepo.getAll()).barNoticeDay === T, `exactly one message went out, naming CNDC; the day ${T} is remembered`)
   const feed = (await jsonOf(await c.req('GET', '/notifications?limit=50', undefined, c.token))).entries as { text: string }[]
   c.ok(feed.filter((e) => e.text === terms).length === 1, 'the notices feed holds it once')
@@ -79,20 +83,20 @@ export async function checkPriceBarsMore(s: Story): Promise<void> {
   c.ok((await repos.priceBarRepo.store('CNDD', '30m', [seed], T1, '')) === 'stored', 'CNDD: one candle of 2027-01-27 stored')
   await repos.priceBarRepo.tickers.markBackfilled('CNDD', '30m')
   await pool.query("UPDATE price_bar_tickers SET backfilled_30m_at = '2020-01-01 00:00:00' WHERE ticker = 'CNDD'")
-  c.ok((await s.setTickers('cndb, cndc, cndd')) === 200, 'barTickers gains cndd -> 200')
+  c.ok((await s.setTickers('cndb, cndc, cnde, cndd')) === 200, 'barTickers gains cndd -> 200')
   s.at(T1, '05:10:00')
   const row6 = (await s.status()).find((r) => r.ticker === 'CNDD')
   c.ok(row6?.state === 'behind' && row6.count30m === 1, `status route before the run: CNDD is behind (its newest candle is 2027-01-27): ${JSON.stringify(row6)}`)
   s.at(T1, '05:33:20')
   const from6 = k.provider.requests.length
   const r6 = await s.run()
-  c.ok(same(k.since(from6), ['CNDA 30m 5d', 'CNDB 30m 5d', 'CNDC 30m 5d', 'CNDD 30m 5d']) && r6.backfilled === 0 && r6.outcomes.CNDD === 'stored', `run at 05:33: before 08:00 every request is 5d: ${k.since(from6)}`)
+  c.ok(same(k.since(from6), ['CNDA 30m 5d', 'CNDB 30m 5d', 'CNDC 30m 5d', 'CNDE 30m 5d', 'CNDD 30m 5d']) && r6.backfilled === 0 && r6.outcomes.CNDD === 'stored', `run at 05:33: before 08:00 every request is 5d: ${k.since(from6)}`)
   c.ok((await repos.priceBarRepo.tickers.get('CNDD'))?.backfilled30m === false, 'its old backfill mark is cleared: the need for a 60d outlives the 5d fetch')
   c.ok((await s.status()).find((r) => r.ticker === 'CNDD')?.state === 'backfilling' && (await k.rows('CNDD', '30m')).every((r) => r.tradeDate !== '2027-01-22'), 'status route: CNDD is backfilling, and its hole of 2027-01-22 is still there')
   s.at(T1, '08:03:20')
   const from6b = k.provider.requests.length
   const r6b = await s.run()
-  c.ok(same(k.since(from6b), ['CNDA 30m 5d', 'CNDB 30m 5d', 'CNDC 30m 5d', 'CNDD 30m 60d', 'CNDD 1h 730d']) && r6b.backfilled === 1, `run at 08:03: CNDD gets its 60d, then its 1-hour backfill: ${k.since(from6b)}`)
+  c.ok(same(k.since(from6b), ['CNDA 30m 5d', 'CNDB 30m 5d', 'CNDC 30m 5d', 'CNDE 30m 5d', 'CNDD 30m 60d', 'CNDD 1h 730d']) && r6b.backfilled === 1, `run at 08:03: CNDD gets its 60d, then its 1-hour backfill: ${k.since(from6b)}`)
   const marks6 = await repos.priceBarRepo.tickers.get('CNDD')
   c.ok(marks6?.backfilled30m === true && marks6.backfilled1h === true && (await k.rows('CNDD', '30m')).filter((r) => r.tradeDate === '2027-01-22').length === 30, 'CNDD is marked and the hole of 2027-01-22 is filled (30 candles)')
   const row6b = (await s.status()).find((r) => r.ticker === 'CNDD')
@@ -108,9 +112,10 @@ export async function checkPriceBarsMore(s: Story): Promise<void> {
   // ---- 8. the status route: every state seen, counts as stored
   s.at(T1, '08:10:00')
   const rows8 = await s.status()
-  c.ok(same(rows8.map((r) => [r.ticker, r.source, r.state]), [['CNDA', 'run', 'ok'], ['CNDB', 'owner', 'ok'], ['CNDC', 'owner', 'terms-changed'], ['CNDD', 'owner', 'ok']]),
+  c.ok(same(rows8.map((r) => [r.ticker, r.source, r.state]), [['CNDA', 'run', 'ok'], ['CNDB', 'owner', 'ok'], ['CNDC', 'owner', 'terms-changed'], ['CNDD', 'owner', 'ok'], ['CNDE', 'owner', 'ok']]),
     `status route: one row per collected ticker, in order: ${JSON.stringify(rows8.map((r) => [r.ticker, r.state]))}`)
   const stored = await Promise.all(rows8.map(async (r) => [r.count30m, r.count1h, (await k.rows(r.ticker, '30m')).length, (await k.rows(r.ticker, '1h')).length]))
   c.ok(stored.every(([a, b, x, y]) => a === x && b === y && a! > 0 && b! > 0), `its counts are the rows of price_bars: ${JSON.stringify(stored)}`)
+  c.ok(k.provider.violations.length === 0, 'every chart request asked for events=splits, and every candles request for includePrePost=true')
   c.ok(['ok', 'backfilling', 'behind', 'terms-changed'].every((st) => s.seen.has(st)), `the four states were each shown at least once: ${[...s.seen]}`)
 }

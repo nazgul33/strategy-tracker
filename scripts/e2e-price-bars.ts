@@ -1,9 +1,9 @@
 /**
- * Intraday candles step of the operator e2e, on tickers of its own (CNDA of a mean-reversion run; CNDB, CNDC and CNDD of the owner's
+ * Intraday candles step of the operator e2e, on tickers of its own (CNDA of a mean-reversion run; CNDB, CNDC, CNDE and CNDD of the owner's
  * list) over the trading days from Tuesday 2027-02-02, with its own clock (the job's and the HTTP deps') and a fake price provider
  * behind the real collector, repositories and split recorder (e2e-price-bars-kit.ts). The first run collects the finished candles
  * of the morning and leaves the forming one and the live row; the second stores the next candle, takes a late print, leaves a past
- * day's candle alone and fills a missing one in; a list from the settings route adds tickers; the later steps (e2e-price-bars-more.ts)
+ * day's candle alone and fills a missing one in; a list from the settings route adds tickers (three new ones: the cap of two backfills a run); the later steps (e2e-price-bars-more.ts)
  * are a provider's split, candles that come back in other terms, a ticker that fell behind and a closed day.
  */
 import { runPriceBars } from '../apps/server/src/pipeline/price-bars'
@@ -26,6 +26,7 @@ export async function checkPriceBars(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps
     run: async () => {
       const res = await runPriceBars(k.deps)
       if (typeof res === 'string') throw new Error(`E2E FAILED: the candle run answered '${res}'`)
+      if (k.provider.violations.length > 0) throw new Error(`E2E FAILED: the collector asked the provider wrongly: ${k.provider.violations.join('; ')}`)
       return res
     },
     status: async () => {
@@ -80,22 +81,24 @@ export async function checkPriceBars(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps
     c.ok((await story.status())[0]!.count30m === 313 && (await k.rows(TICKER, '30m')).filter((r) => r.tradeDate === T).length === 13, '313 candles of 30 minutes: 13 of today, the 09:30 candle once')
 
     // ---- 3. tickers from the owner's list, next to the run's
-    c.ok((await story.setTickers('cndb, cndc\ncndb')) === 200, "PUT /api/settings barTickers 'cndb, cndc\\ncndb' -> 200")
-    c.ok(same((await jsonOf(await c.req('GET', '/settings', undefined, c.token))).barTickers, ['CNDB', 'CNDC']), 'GET /api/settings: ["CNDB","CNDC"], upper case, once each')
+    c.ok((await story.setTickers('cndb, cndc\ncnde cndb')) === 200, "PUT /api/settings barTickers 'cndb, cndc\\ncnde cndb' -> 200")
+    c.ok(same((await jsonOf(await c.req('GET', '/settings', undefined, c.token))).barTickers, ['CNDB', 'CNDC', 'CNDE']), 'GET /api/settings: ["CNDB","CNDC","CNDE"], upper case, once each')
     const bad = await c.req('PUT', '/settings', { barTickers: 'AAPL, bad!' }, c.token)
     c.ok(bad.status === 400 && (await jsonOf(bad)).error === 'invalid barTickers', "an invalid list ('bad!') -> 400 invalid barTickers")
-    c.ok(same((await jsonOf(await c.req('GET', '/settings', undefined, c.token))).barTickers, ['CNDB', 'CNDC']) && !(await story.status()).some((r) => r.ticker === 'AAPL'), 'the list stays as it was and nothing is stored for the refused tickers')
+    c.ok(same((await jsonOf(await c.req('GET', '/settings', undefined, c.token))).barTickers, ['CNDB', 'CNDC', 'CNDE']) && !(await story.status()).some((r) => r.ticker === 'AAPL'), 'the list stays as it was and nothing is stored for the refused tickers')
     // daily prices of CNDB before the split of step 4, so that the split recorder refreshes (and announces) them
     await repos.priceHistoryRepo.upsertMany(daysBetween('2027-01-19', P).map((d) => ({ ticker: 'CNDB', tradeDate: d, close: dailyClose('CNDB', d) })))
     story.at(T, '11:03:20')
     const asked3 = k.provider.requests.length
     const r3 = await story.run()
-    c.ok(r3.tickers === 3 && r3.stored === 3 && r3.backfilled === 2 && same(Object.keys(r3.outcomes), [TICKER, 'CNDB', 'CNDC']), `run at 11:03: the run's ticker first, then the list: ${JSON.stringify(r3)}`)
-    c.ok(same(k.since(asked3), [`${TICKER} 30m 5d`, 'CNDB 30m 60d', 'CNDB 1h 730d', 'CNDC 30m 60d', 'CNDC 1h 730d']), `the two new tickers are backfilled, in one run: ${k.since(asked3)}`)
+    c.ok(r3.tickers === 4 && r3.stored === 4 && r3.backfilled === 2 && same(Object.keys(r3.outcomes), [TICKER, 'CNDB', 'CNDC', 'CNDE']), `run at 11:03: the run's ticker first, then the list: ${JSON.stringify(r3)}`)
+    c.ok(same(k.since(asked3), [`${TICKER} 30m 5d`, 'CNDB 30m 60d', 'CNDB 1h 730d', 'CNDC 30m 60d', 'CNDC 1h 730d', 'CNDE 30m 5d']),
+      `the cap: of three new tickers two are backfilled in one run (CNDB, CNDC), the third (CNDE) gets 5 days only: ${k.since(asked3)}`)
     const rows3 = await story.status()
-    c.ok(same(rows3.map((r) => [r.ticker, r.source, r.count30m, r.count1h, r.state]), [[TICKER, 'run', 314, 166, 'ok'], ['CNDB', 'owner', 314, 167, 'ok'], ['CNDC', 'owner', 314, 167, 'ok']]),
-      `status route: CNDA of a run, CNDB and CNDC of the owner, all ok: ${JSON.stringify(rows3)}`)
+    c.ok(same(rows3.map((r) => [r.ticker, r.source, r.count30m, r.count1h, r.state]), [[TICKER, 'run', 314, 166, 'ok'], ['CNDB', 'owner', 314, 167, 'ok'], ['CNDC', 'owner', 314, 167, 'ok'], ['CNDE', 'owner', 134, 0, 'backfilling']]),
+      `status route: CNDA of a run, CNDB and CNDC of the owner ok, CNDE (5 days: 4 past days of 30 and 14 of today) filling in history: ${JSON.stringify(rows3)}`)
 
+    c.ok((await repos.priceBarRepo.tickers.get('CNDE'))?.backfilled30m === false, 'CNDE has no backfill mark yet: it waits for the next run')
     await checkPriceBarsMore(story)
   } finally {
     http.today = realToday

@@ -29,7 +29,7 @@ const FIRST: ISODate = '2027-01-19' // the first day the provider has candles fo
 
 const DAYS: ISODate[] = [FIRST]
 while (DAYS.length < 20) DAYS.push(nextTradingDay(DAYS.at(-1)!))
-const BASE: Record<string, number> = { CNDA: 200, CNDB: 300, CNDC: 150, CNDD: 50 }
+const BASE: Record<string, number> = { CNDA: 200, CNDB: 300, CNDC: 150, CNDD: 50, CNDE: 120 }
 // session windows in seconds after 04:00 New York: pre 04:00-09:30, regular 09:30-16:00, post 16:00-20:00
 const WINDOWS: [string, number, number][] = [['pre', 0, 19_800], ['regular', 19_800, 43_200], ['post', 43_200, 57_600]]
 const SIZE: Record<string, number> = { '30m': 1800, '1h': 3600 }
@@ -44,6 +44,8 @@ export interface Provider {
   fetch: typeof fetch
   /** every request, in order */
   requests: Request[]
+  /** what a request lacked that the collector must send (`includePrePost=true` for candles, `events=splits` for every chart request) */
+  violations: string[]
   /** candles left out of an answer, by `${ticker}@${startAt}` */
   omit: Set<string>
   /** cents added to the close and high of a candle, by `${ticker}@${startAt}` */
@@ -59,7 +61,7 @@ const cents = (ticker: string, date: ISODate, startAt: number, bump: number): nu
   BASE[ticker]! * 100 + DAYS.indexOf(date) * 40 + ((startAt - dayStart(date)) / 1800) * 4 + bump
 
 export function makeProvider(): Provider {
-  const p: Provider = { fetch: undefined as never, requests: [], omit: new Set(), bump: new Map(), splits: new Map(), scale: new Map(), clock: { at: new Date(0) } }
+  const p: Provider = { fetch: undefined as never, requests: [], violations: [], omit: new Set(), bump: new Map(), splits: new Map(), scale: new Map(), clock: { at: new Date(0) } }
   /** What a share of `date` is worth in the provider's terms, divided by this; volumes are multiplied by it. */
   const ratioAfter = (ticker: string, date: ISODate) => (p.splits.get(ticker) ?? []).filter((s) => s.date > date).reduce((r, s) => (r * s.numerator) / s.denominator, 1)
   const factorOf = (ticker: string, date: ISODate) => { const s = p.scale.get(ticker); return s && date < s.before ? s.factor : 1 }
@@ -122,6 +124,8 @@ export function makeProvider(): Provider {
     const ticker = decodeURIComponent(url.pathname.split('/').at(-1)!)
     const interval = url.searchParams.get('interval')!
     p.requests.push({ ticker, interval: interval === '1d' ? '1d' : interval, range: url.searchParams.get('range') })
+    if (url.searchParams.get('events') !== 'splits') p.violations.push(`${ticker} ${interval}: the request has no events=splits`)
+    if (interval !== '1d' && url.searchParams.get('includePrePost') !== 'true') p.violations.push(`${ticker} ${interval}: the request has no includePrePost=true`)
     if (BASE[ticker] === undefined) return new Response(JSON.stringify({ chart: { result: null, error: { code: 'Not Found', description: 'No data found' } } }), { status: 404 })
     return body(interval === '1d' ? daily(ticker, url) : intraday(ticker, interval, url.searchParams.get('range')!))
   }) as typeof fetch
