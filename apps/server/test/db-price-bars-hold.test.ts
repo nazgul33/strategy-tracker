@@ -48,15 +48,28 @@ describeIf('price bar holds and restart on the real repos', () => {
       expect(await repos.priceBarRepo.tickers.get(ticker)).toMatchObject({ held: true })
     })
 
+    test('status answers the day the hold kept, and the time the ticker\'s row was made in epoch milliseconds', async () => {
+      const ticker = freshTicker()
+      const before = Date.now()
+      await repos.priceBarRepo.tickers.hold(ticker, { compared: 20, differed: 18, factorPpm: 500_000, through: '2026-12-03' })
+      const row = await holdOf(ticker)
+      expect(row!.hold).toEqual({ at: expect.any(Number), compared: 20, differed: 18, factorPpm: 500_000, through: '2026-12-03' })
+      expect(Math.abs(row!.createdAt - before)).toBeLessThan(60_000)
+      await repos.priceBarRepo.tickers.hold(ticker)
+      expect((await holdOf(ticker))!.hold!.through).toBe('2026-12-03')
+      await repos.priceBarRepo.tickers.release(ticker)
+      expect(await holdOf(ticker)).toMatchObject({ hold: null, createdAt: row!.createdAt })
+    })
+
     test('a second hold keeps the time and replaces the figures; a hold with no evidence keeps the figures', async () => {
       const ticker = freshTicker()
       await repos.priceBarRepo.tickers.hold(ticker, { compared: 120, differed: 118, factorPpm: 500_000, through: null })
       await db.update(s.priceBarTickers).set({ heldAt: '2026-01-02 03:04:05' }).where(eq(s.priceBarTickers.ticker, ticker))
       const at = (await holdOf(ticker))!.hold!.at
       await repos.priceBarRepo.tickers.hold(ticker.toLowerCase(), { compared: 90, differed: 60, factorPpm: 1_800_000, through: null })
-      expect((await holdOf(ticker))!.hold).toEqual({ at, compared: 90, differed: 60, factorPpm: 1_800_000 })
+      expect((await holdOf(ticker))!.hold).toEqual({ at, compared: 90, differed: 60, factorPpm: 1_800_000, through: null })
       await repos.priceBarRepo.tickers.hold(ticker)
-      expect((await holdOf(ticker))!.hold).toEqual({ at, compared: 90, differed: 60, factorPpm: 1_800_000 })
+      expect((await holdOf(ticker))!.hold).toEqual({ at, compared: 90, differed: 60, factorPpm: 1_800_000, through: null })
     })
 
     test('a factor of no figure is stored as none', async () => {

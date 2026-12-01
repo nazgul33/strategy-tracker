@@ -4,7 +4,9 @@ import { renderSplitRecorded, renderSplitRecordedHead, type SplitRecordedView } 
 import { normTicker } from '../db/repos-bars'
 import type { IbCorrectionRepo } from '../domain/ib/repo-types'
 import { differingRatio, splitAnswerOn } from '../domain/ib/splits'
-import type { NewPriceSplit, PriceSplitRepo } from '../domain/repo-types'
+import type { NewPriceSplit, PriceSplitRepo, SplitCalendarRepo } from '../domain/repo-types'
+import { near as nearDay } from '../domain/split-calendar'
+import { SPLIT_CALENDAR_READ_AT, calendarStale } from '../domain/split-calendar-read'
 import { broadcastNotice, type BroadcastDeps } from './broadcast'
 
 interface RunLine { id: number; name: string; ticker: string; status: string }
@@ -15,7 +17,11 @@ export interface SplitNoticeDeps {
   repos: {
     runRepo: RunLister; vrRunRepo: RunLister; ibRunRepo: RunLister; ibCorrectionRepo: Pick<IbCorrectionRepo, 'listForRun'>
     priceSplitRepo: Pick<PriceSplitRepo, 'listForTicker'>; notificationRepo: BroadcastDeps<null>['notificationRepo']
+    /** Both given: the notice says when the split calendar, read in the last two days, lists no entry near the split's day. */
+    splitCalendarRepo?: Pick<SplitCalendarRepo, 'listForTicker'>; settingsRepo?: { getAll(): Promise<Record<string, string>> }
   }
+  /** The clock the calendar's last read is aged by; the real time by default. */
+  now?: () => Date
   allowedChatIds: string[]
   send: (chatId: string, text: string) => Promise<void>
   lang: Lang
@@ -75,6 +81,22 @@ export function makeSplitNotice(deps: SplitNoticeDeps): (split: NewPriceSplit, r
     return near?.day ?? null
   }
 
+  /**
+   * True when the split calendar was read within two days and has no entry of the ticker (gone or not, dismissed or not) within
+   * three trading days of the split's day; false while it is stale, never read, not given or cannot be read (no claim either way).
+   */
+  async function notOnCalendar(split: NewPriceSplit): Promise<boolean> {
+    const { splitCalendarRepo, settingsRepo } = repos
+    if (!splitCalendarRepo || !settingsRepo) return false
+    try {
+      if (calendarStale((await settingsRepo.getAll())[SPLIT_CALENDAR_READ_AT], deps.now?.() ?? new Date())) return false
+      return !(await splitCalendarRepo.listForTicker(split.ticker)).some((e) => nearDay(e.effectiveOn, split.effectiveOn))
+    } catch (e) {
+      console.error('split notice: the split calendar could not be read:', normTicker(split.ticker), split.effectiveOn, String(e))
+      return false
+    }
+  }
+
   return async (split, replacedOwner) => {
     const ticker = normTicker(split.ticker)
     const head = { ticker, effectiveOn: split.effectiveOn, numerator: split.numerator, denominator: split.denominator, replacedOwner }
@@ -89,7 +111,7 @@ export function makeSplitNotice(deps: SplitNoticeDeps): (split: NewPriceSplit, r
       const [mr, vr, ib] = await Promise.all([repos.runRepo.list(), repos.vrRunRepo.list(), repos.ibRunRepo.list()])
       // A record that replaced the owner's split has taken its place: there is no second one to point at.
       const near = replacedOwner ? null : await nearOwnerSplit(split)
-      const view: SplitRecordedView = { ...head, ...(await ibGroups(onTicker(ib), split)), other: [...onTicker(mr), ...onTicker(vr)], nearOwnerSplit: near }
+      const view: SplitRecordedView = { ...head, ...(await ibGroups(onTicker(ib), split)), other: [...onTicker(mr), ...onTicker(vr)], nearOwnerSplit: near, notOnCalendar: await notOnCalendar(split) }
       text = renderSplitRecorded(view, deps.lang)
     } catch (e) {
       // The split is recorded and the prices are refreshed either way: say that much.

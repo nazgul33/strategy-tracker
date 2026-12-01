@@ -107,6 +107,7 @@ export function getPriceBarRepos(
         ...getTableColumns(s.priceBarTickers),
         heldAtMs: sql<string | number | null>`unix_timestamp(${s.priceBarTickers.heldAt}) * 1000`,
         askedAtMs: sql<string | number | null>`unix_timestamp(${s.priceBarTickers.askedAt}) * 1000`,
+        createdAtMs: sql<string | number>`unix_timestamp(${s.priceBarTickers.createdAt}) * 1000`,
       })
         .from(s.priceBarTickers).orderBy(asc(s.priceBarTickers.ticker))
       const is30m = sql`${s.priceBars.barSize} = '30m'`
@@ -127,8 +128,8 @@ export function getPriceBarRepos(
           count30m: num(c?.count30m) ?? 0, count1h: num(c?.count1h) ?? 0,
           oldest30m: num(c?.oldest30m), newest30m: num(c?.newest30m), newestTradeDate30m: c?.newestTradeDate30m ?? null,
           backfilled30m: t.backfilled30mAt !== null, backfilled1h: t.backfilled1hAt !== null, held: t.heldAt !== null,
-          hold: t.heldAt === null ? null : { at: Number(t.heldAtMs), compared: t.heldCompared, differed: t.heldDiffered, factorPpm: t.heldFactorPpm },
-          askedAt: num(t.askedAtMs), restartedOn: t.restartedOn,
+          hold: t.heldAt === null ? null : { at: Number(t.heldAtMs), compared: t.heldCompared, differed: t.heldDiffered, factorPpm: t.heldFactorPpm, through: t.heldThrough },
+          askedAt: num(t.askedAtMs), restartedOn: t.restartedOn, createdAt: Number(t.createdAtMs),
         }
       })
     },

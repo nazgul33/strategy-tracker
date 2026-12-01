@@ -123,8 +123,8 @@ describeIf('price bar repository on the real repos', () => {
 
     const status = (await priceBarRepo.status()).filter((r) => r.ticker === a || r.ticker === b)
     const expected: PriceBarStatusRow[] = [
-      { ticker: a, source: 'run', count30m: 3, count1h: 1, oldest30m: startOf('2026-12-14', 0), newest30m: startOf('2026-12-15', 0), newestTradeDate30m: '2026-12-15', backfilled30m: true, backfilled1h: false, held: false, hold: null, askedAt: null, restartedOn: null },
-      { ticker: b, source: 'owner', count30m: 0, count1h: 2, oldest30m: null, newest30m: null, newestTradeDate30m: null, backfilled30m: false, backfilled1h: false, held: false, hold: null, askedAt: null, restartedOn: null },
+      { ticker: a, source: 'run', count30m: 3, count1h: 1, oldest30m: startOf('2026-12-14', 0), newest30m: startOf('2026-12-15', 0), newestTradeDate30m: '2026-12-15', backfilled30m: true, backfilled1h: false, held: false, hold: null, askedAt: null, restartedOn: null, createdAt: expect.any(Number) },
+      { ticker: b, source: 'owner', count30m: 0, count1h: 2, oldest30m: null, newest30m: null, newestTradeDate30m: null, backfilled30m: false, backfilled1h: false, held: false, hold: null, askedAt: null, restartedOn: null, createdAt: expect.any(Number) },
     ]
     expect(status).toEqual(expected.sort((x, y) => (x.ticker < y.ticker ? -1 : 1)))
   })

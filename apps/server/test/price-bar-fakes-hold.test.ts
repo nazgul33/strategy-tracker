@@ -12,15 +12,25 @@ describe('price bar holds and restart (fakes)', () => {
     expect(await holdOf(priceBarRepo, 'AAA')).toMatchObject({ held: true, hold: { at: 1_800_000_000_000, compared: 120, differed: 118, factorPpm: 500_000 } })
   })
 
+  it('status answers the day the hold kept and the time the row was made', async () => {
+    const { priceBarRepo } = makePriceBarFakes(() => 1_800_000_000_000)
+    await priceBarRepo.tickers.hold('AAA', { compared: 20, differed: 18, factorPpm: 500_000, through: '2026-12-03' })
+    expect(await holdOf(priceBarRepo, 'AAA')).toMatchObject({ createdAt: 1_800_000_000_000, hold: { through: '2026-12-03' } })
+    await priceBarRepo.tickers.hold('AAA')
+    expect((await holdOf(priceBarRepo, 'AAA'))!.hold!.through).toBe('2026-12-03')
+    await priceBarRepo.tickers.release('AAA')
+    expect(await holdOf(priceBarRepo, 'AAA')).toMatchObject({ hold: null, createdAt: 1_800_000_000_000 })
+  })
+
   it('a second hold keeps the time and replaces the figures; a hold with no evidence keeps the figures', async () => {
     let clock = 1_000
     const { priceBarRepo } = makePriceBarFakes(() => clock)
     await priceBarRepo.tickers.hold('AAA', { compared: 120, differed: 118, factorPpm: 500_000, through: null })
     clock = 9_000
     await priceBarRepo.tickers.hold('aaa', { compared: 90, differed: 60, factorPpm: 1_800_000, through: null })
-    expect((await holdOf(priceBarRepo, 'AAA'))!.hold).toEqual({ at: 1_000, compared: 90, differed: 60, factorPpm: 1_800_000 })
+    expect((await holdOf(priceBarRepo, 'AAA'))!.hold).toEqual({ at: 1_000, compared: 90, differed: 60, factorPpm: 1_800_000, through: null })
     await priceBarRepo.tickers.hold('AAA')
-    expect((await holdOf(priceBarRepo, 'AAA'))!.hold).toEqual({ at: 1_000, compared: 90, differed: 60, factorPpm: 1_800_000 })
+    expect((await holdOf(priceBarRepo, 'AAA'))!.hold).toEqual({ at: 1_000, compared: 90, differed: 60, factorPpm: 1_800_000, through: null })
   })
 
   it('release clears the time and the figures; a hold with no evidence after it has null figures; a ticker that is not held answers hold null', async () => {

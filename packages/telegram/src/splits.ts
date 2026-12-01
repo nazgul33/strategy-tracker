@@ -13,6 +13,8 @@ export interface SplitRecordedView {
   other: Run[]
   /** The day of an owner's split recorded near this one, which may be the same split entered a day off; null for none. */
   nearOwnerSplit: string | null
+  /** True when the split calendar was read lately and lists no entry near this split's day; absent or false says nothing. */
+  notOnCalendar?: boolean
 }
 
 /** Runs as every split text lists them: `#id name`, joined by a comma. */
@@ -36,5 +38,11 @@ export function renderSplitRecorded(v: SplitRecordedView, lang: Lang): string {
   if (v.other.length) lines.push(t('split-recorded-other', lang, { list: runList(v.other) }))
   if (!v.ib.length && !v.ibAnswered.length && !v.ibMismatch.length && !v.other.length) lines.push(t('split-recorded-none', lang))
   if (v.nearOwnerSplit !== null) lines.push(t('split-recorded-near-owner', lang, { date: v.nearOwnerSplit }))
+  if (v.notOnCalendar === true) lines.push(t('split-recorded-not-on-calendar', lang))
   return lines.join('\n')
+}
+
+/** A split ratio in words (`2-for-1`), or, when the calendar's text could not be read, the text as given. */
+export function ratioLabel(numerator: number | null, denominator: number | null, text: string, lang: Lang): string {
+  return numerator !== null && denominator !== null ? t('ratio-split', lang, { num: numerator, den: denominator }) : t('ratio-unread', lang, { text })
 }

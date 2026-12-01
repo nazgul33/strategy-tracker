@@ -157,12 +157,17 @@ export interface PriceBarStatusRow {
   backfilled1h: boolean
   /** The ticker's candles are held for terms that changed (`tickers.hold`). */
   held: boolean
-  /** `at`: when it was held, in epoch milliseconds. The figures are what the check that held it saw; null for a hold made before they were kept. */
-  hold: { at: number; compared: number | null; differed: number | null; factorPpm: number | null } | null
+  /**
+   * `at`: when it was held, in epoch milliseconds. The figures are what the check that held it saw; null for a hold made before they were kept.
+   * `through`: the day the hold kept (see `tickers.hold`); null for a hold made before it was kept.
+   */
+  hold: { at: number; compared: number | null; differed: number | null; factorPpm: number | null; through: ISODate | null } | null
   /** When the owner was asked about the hold (`tickers.markAsked`), in epoch milliseconds; null for never, after a release or a restart and for a new hold. */
   askedAt: number | null
   /** The New York day of the last "Start again"; null for none. */
   restartedOn: ISODate | null
+  /** When the ticker's row was made, in epoch milliseconds: the first time the app collected it. */
+  createdAt: number
 }
 /**
  * What the check that holds a ticker saw: the candles compared, how many differed, the typical new-to-stored price ratio in

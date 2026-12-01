@@ -2,14 +2,24 @@ import { describe, expect, test } from 'bun:test'
 import { CATALOG, t } from '../src/i18n'
 import { PRICE_BARS_CATALOG } from '../src/i18n-price-bars'
 
+const placeholders = (text: string): string[] => [...new Set([...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]!))].sort()
+
 describe('the price candle notice texts', () => {
   test('the English texts are the ones the design words, with the tickers filled in', () => {
     expect(t('bars-behind', 'en', { tickers: 'TQQQ, NVDA' })).toBe(
       'Price candles are behind for TQQQ, NVDA: nothing new was stored for the last trading day. The app tries again every 30 minutes; the Settings page shows each ticker\'s state.',
     )
     expect(t('bars-terms-changed', 'en', { tickers: 'SOXL' })).toBe(
-      'Price candles for SOXL are not being stored: the provider\'s prices changed like a stock split that is not recorded. Collecting goes on by itself once the provider reports the split. If it never does, use "Start again" on the Settings page.',
+      'Price candles for SOXL are not being stored: the provider\'s prices changed and neither a reported split nor the split calendar explains it. Decide on the Settings page ("Needs your decision").',
     )
+    expect(t('bars-terms-explained', 'en', { tickers: 'SOXL, QID' })).toBe(
+      'Price candles for SOXL, QID wait for a split to be recorded or for the provider\'s candles to follow it. Nothing to do.',
+    )
+    expect(t('bars-decisions', 'en', { items: 'SOXL (calendar), QID (calendar)' })).toBe(
+      'Waiting for your decision on the Settings page ("Needs your decision"): SOXL (calendar), QID (calendar).',
+    )
+    expect(t('bars-calendar-stale', 'en', { date: '2026-12-08' })).toBe('The split calendar could not be read since 2026-12-08.')
+    expect(t('bars-calendar-never', 'en')).toBe('The split calendar has not been read yet.')
     expect(t('bars-no-candles', 'en', { tickers: 'ZZZ, QQQ1' })).toBe(
       'No price candles could be fetched for ZZZ, QQQ1. Check the symbol on the Settings page; the app tries again every 30 minutes.',
     )
@@ -19,22 +29,30 @@ describe('the price candle notice texts', () => {
     expect(t('bars-behind', 'ko', { tickers: 'TQQQ, NVDA' })).toContain('TQQQ, NVDA')
     expect(t('bars-terms-changed', 'ko', { tickers: 'SOXL' })).toContain('SOXL')
     expect(t('bars-no-candles', 'ko', { tickers: 'ZZZ' })).toContain('ZZZ')
+    expect(t('bars-terms-explained', 'ko', { tickers: 'QID' })).toContain('QID')
+    expect(t('bars-decisions', 'ko', { items: 'QID (calendar)' })).toContain('QID (calendar)')
+    expect(t('bars-calendar-stale', 'ko', { date: '2026-12-08' })).toContain('2026-12-08')
     expect(t('bars-behind', 'ko', { tickers: 'A' })).not.toContain('{')
+    expect(t('bars-calendar-never', 'ko')).toMatch(/[가-힣]/)
   })
 
-  test('the Korean terms-changed text says the provider reports (보고) the split and names the button', () => {
+  test('the Korean unexplained-hold text says the provider reports (보고) the split and where to decide', () => {
     const ko = t('bars-terms-changed', 'ko', { tickers: 'SOXL' })
     expect(ko).toContain('보고')
-    expect(ko).toContain('설정')
+    expect(ko).toContain('설정 페이지')
+    expect(ko).toContain('"결정이 필요한 항목"')
     expect(ko).not.toContain('직접 입력')
   })
 
-  test('the three texts are registered in the catalog with a {tickers} placeholder in each language', () => {
-    for (const key of Object.keys(PRICE_BARS_CATALOG)) {
-      expect(CATALOG[key]).toBe(PRICE_BARS_CATALOG[key]!)
-      expect(CATALOG[key]!.en).toContain('{tickers}')
-      expect(CATALOG[key]!.ko).toContain('{tickers}')
+  test('every text is registered in the catalog with the same placeholders in each language', () => {
+    for (const [key, entry] of Object.entries(PRICE_BARS_CATALOG)) {
+      expect(CATALOG[key]).toBe(entry)
+      expect(placeholders(entry.ko)).toEqual(placeholders(entry.en))
     }
-    expect(Object.keys(PRICE_BARS_CATALOG).sort()).toEqual(['bars-behind', 'bars-no-candles', 'bars-terms-changed'])
+    for (const key of ['bars-behind', 'bars-no-candles', 'bars-terms-changed', 'bars-terms-explained']) expect(placeholders(PRICE_BARS_CATALOG[key]!.en)).toEqual(['tickers'])
+    expect(placeholders(PRICE_BARS_CATALOG['bars-decisions']!.en)).toEqual(['items'])
+    expect(placeholders(PRICE_BARS_CATALOG['bars-calendar-stale']!.en)).toEqual(['date'])
+    expect(placeholders(PRICE_BARS_CATALOG['bars-calendar-never']!.en)).toEqual([])
+    expect(Object.keys(PRICE_BARS_CATALOG).sort()).toEqual(['bars-behind', 'bars-calendar-never', 'bars-calendar-stale', 'bars-decisions', 'bars-no-candles', 'bars-terms-changed', 'bars-terms-explained'])
   })
 })

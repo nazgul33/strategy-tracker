@@ -44,10 +44,10 @@ describe('GET /api/price-bars/status', () => {
     const aaa = f.bars.rows.filter((r) => r.ticker === 'AAA' && r.barSize === '30m')
     expect(await res.json()).toEqual({
       tickers: [
-        { ticker: 'AAA', source: 'run', count30m: 3, count1h: 1, oldest30m: new Date(Math.min(...aaa.map((r) => r.startAt)) * 1000).toISOString(), newest30m: new Date(Math.max(...aaa.map((r) => r.startAt)) * 1000).toISOString(), state: 'ok', why: null, hold: null },
-        { ticker: 'BBB', source: 'owner', count30m: 0, count1h: 0, oldest30m: null, newest30m: null, state: 'backfilling', why: null, hold: null },
-        { ticker: 'CCC', source: 'owner', count30m: 1, count1h: 0, oldest30m: '2026-11-05T14:30:00.000Z', newest30m: '2026-11-05T14:30:00.000Z', state: 'behind', why: null, hold: null },
-        { ticker: 'DDD', source: 'owner', count30m: 1, count1h: 0, oldest30m: '2026-11-09T14:30:00.000Z', newest30m: '2026-11-09T14:30:00.000Z', state: 'terms-changed', why: null, hold: { since: expect.any(String), compared: null, differed: null, factorPpm: null } },
+        { ticker: 'AAA', source: 'run', count30m: 3, count1h: 1, oldest30m: new Date(Math.min(...aaa.map((r) => r.startAt)) * 1000).toISOString(), newest30m: new Date(Math.max(...aaa.map((r) => r.startAt)) * 1000).toISOString(), state: 'ok', why: null, explanation: null, hold: null },
+        { ticker: 'BBB', source: 'owner', count30m: 0, count1h: 0, oldest30m: null, newest30m: null, state: 'backfilling', why: null, explanation: null, hold: null },
+        { ticker: 'CCC', source: 'owner', count30m: 1, count1h: 0, oldest30m: '2026-11-05T14:30:00.000Z', newest30m: '2026-11-05T14:30:00.000Z', state: 'behind', why: null, explanation: null, hold: null },
+        { ticker: 'DDD', source: 'owner', count30m: 1, count1h: 0, oldest30m: '2026-11-09T14:30:00.000Z', newest30m: '2026-11-09T14:30:00.000Z', state: 'terms-changed', why: null, explanation: null, hold: { since: expect.any(String), compared: null, differed: null, factorPpm: null } },
       ],
     })
   })

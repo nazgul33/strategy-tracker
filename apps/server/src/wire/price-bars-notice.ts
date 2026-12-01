@@ -1,11 +1,15 @@
 import { prevTradingDay, type ISODate } from '@st/calendar'
 import { t } from '@st/telegram/i18n'
 import type { PriceBarStatusRow } from '../domain/repo-types'
+import { calendarRead } from '../domain/split-calendar-read'
+import { explanationOf } from '../domain/split-decisions'
 import type { CollectOutcome } from '../market/price-bars'
 import type { DayDeps } from '../pipeline/day'
 import { nyNow } from '../pipeline/evening-closes'
 import type { PriceBarsCounts } from '../pipeline/price-bars'
+import { todayEt } from './deps'
 import { broadcastNotice } from './broadcast'
+import { boardOf } from './split-decisions-notice'
 
 export type BarState = 'ok' | 'backfilling' | 'behind' | 'terms-changed' | 'no-candles' | 'not-collected'
 
@@ -53,7 +57,10 @@ export function barWhy(state: BarState, outcome: CollectOutcome | undefined): Ba
 
 /**
  * After a run that got as far as the tickers: one message a New York day, when a ticker of the run is behind, held for changed
- * terms or has no candle (a line for each, in that order). The day is remembered (`barNoticeDay`) only when the broadcast recorded a copy, so that a
+ * terms or has no candle, when a decision of the split calendar is open or when the split calendar could not be read for two days.
+ * Its lines, in this order: behind; held with no explanation (the owner decides); held with an explanation (nothing to do); no
+ * candle; the tickers of the open calendar decisions (`TICKER (calendar)`; a hold nothing explains is named by its own line); the
+ * calendar's last read. The day is remembered (`barNoticeDay`) only when the broadcast recorded a copy, so that a
  * message that reached nobody is tried again by the next run; when the day cannot be read nothing is sent, so that the
  * provider failing for a day never gives 34 messages. Never throws.
  */
@@ -61,23 +68,36 @@ export async function notifyPriceBars(deps: DayDeps, result: PriceBarsCounts): P
   try {
     const priceBars = deps.priceBars
     if (!priceBars) return
-    const { today } = nyNow(deps)
+    const { at, today } = nyNow(deps)
     if ((await priceBars.settings.getAll())[BAR_NOTICE_DAY] === today) return
 
     const lastFinished = prevTradingDay(today)
-    const named: Record<'behind' | 'terms-changed' | 'no-candles', string[]> = { behind: [], 'terms-changed': [], 'no-candles': [] }
+    const calendar = deps.splitCalendar
+    const named: Record<'behind' | 'unexplained' | 'explained' | 'no-candles', string[]> = { behind: [], unexplained: [], explained: [], 'no-candles': [] }
     for (const row of await priceBars.repo.status()) {
       const outcome = result.outcomes[row.ticker]
       if (outcome === undefined) continue // not served by this run: judged by the status route, never by the notice
       const state = barState(row, lastFinished, outcome, true)
-      if (state === 'behind' || state === 'terms-changed' || state === 'no-candles') named[state].push(row.ticker)
+      if (state === 'behind' || state === 'no-candles') named[state].push(row.ticker)
+      else if (state === 'terms-changed') {
+        const explanation = await explanationOf({ splitCalendarRepo: calendar?.repo, priceSplitRepo: deps.repos.priceSplitRepo }, row, today)
+        named[explanation === null ? 'unexplained' : 'explained'].push(row.ticker)
+      }
     }
-    if (named.behind.length + named['terms-changed'].length + named['no-candles'].length === 0) return
+    const items = [...new Set((await boardOf(deps, today))?.decisions.flatMap((d) => (d.kind === 'prices-changed' ? [] : [d.entry.ticker])) ?? [])].sort()
+    const read = calendar ? calendarRead(await calendar.settings.getAll(), at) : null
+    const stale = read?.stale === true
+    if (named.behind.length + named.unexplained.length + named.explained.length + named['no-candles'].length + items.length === 0 && !stale) return
 
+    const lang = deps.digestLang
     const lines: string[] = []
-    if (named.behind.length > 0) lines.push(t('bars-behind', deps.digestLang, { tickers: named.behind.join(', ') }))
-    if (named['terms-changed'].length > 0) lines.push(t('bars-terms-changed', deps.digestLang, { tickers: named['terms-changed'].join(', ') }))
-    if (named['no-candles'].length > 0) lines.push(t('bars-no-candles', deps.digestLang, { tickers: named['no-candles'].join(', ') }))
+    const line = (key: string, tickers: string[]) => { if (tickers.length > 0) lines.push(t(key, lang, { tickers: tickers.join(', ') })) }
+    line('bars-behind', named.behind)
+    line('bars-terms-changed', named.unexplained)
+    line('bars-terms-explained', named.explained)
+    line('bars-no-candles', named['no-candles'])
+    if (items.length > 0) lines.push(t('bars-decisions', lang, { items: items.map((x) => `${x} (calendar)`).join(', ') }))
+    if (read?.stale) lines.push(read.readAt === null ? t('bars-calendar-never', lang) : t('bars-calendar-stale', lang, { date: todayEt(new Date(read.readAt)) }))
     const { recorded } = await broadcastNotice(
       { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: deps.repos.notificationRepo },
       null, lines.join('\n'), { kind: 'price-bars', label: '[price-bars] notice failed:' },

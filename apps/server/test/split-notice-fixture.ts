@@ -1,5 +1,8 @@
 import { spyOn } from 'bun:test'
+import type { ISODate } from '@st/calendar'
+import { SPLIT_CALENDAR_READ_AT } from '../src/domain/split-calendar-read'
 import { makeSplitNotice } from '../src/wire/split-notice'
+import { makeSplitCalendarFake, type SeedRow } from './split-calendar-fakes'
 
 // Shared by the split-notice*.test.ts files.
 export interface Run { id: number; name: string; ticker: string; status: string }
@@ -15,6 +18,11 @@ export interface Opts {
   corrections?: Record<number, Corr[]>; failCorrections?: number
   /** The splits already recorded for the ticker (the one being announced is not among them); `failSplits` makes their read throw. */
   recorded?: { effectiveOn: string; source: 'provider' | 'owner' }[]; failSplits?: boolean
+  /**
+   * The split calendar the notice reads: the entries of TQQQ (the day of each is a `SeedRow`), the instant of the last complete read
+   * (`readAt`: an ISO instant, none by default) and the clock (2026-12-08 at 15:00 UTC); `failRead` makes the entries' read throw.
+   */
+  calendar?: { entries?: (Partial<SeedRow> & { effectiveOn: string })[]; readAt?: string; failRead?: boolean }
 }
 
 export function setup(o: Opts = {}) {
@@ -25,8 +33,17 @@ export function setup(o: Opts = {}) {
     if (o.failList === strategy) throw new Error('db-down')
     return o[strategy] ?? []
   }
+  const cal = makeSplitCalendarFake()
+  cal.seed((o.calendar?.entries ?? []).map((e) => ({ ticker: 'TQQQ', ...e, effectiveOn: e.effectiveOn as ISODate })))
+  const settings: Record<string, string> = o.calendar?.readAt === undefined ? {} : { [SPLIT_CALENDAR_READ_AT]: o.calendar.readAt }
+  const calendarRepos = o.calendar === undefined ? {} : {
+    splitCalendarRepo: { listForTicker: async (ticker: string) => { if (o.calendar?.failRead) throw new Error('db-down'); return cal.splitCalendarRepo.listForTicker(ticker) } },
+    settingsRepo: { getAll: async () => ({ ...settings }) },
+  }
   const notice = makeSplitNotice({
+    now: () => new Date('2026-12-08T15:00:00Z'),
     repos: {
+      ...calendarRepos,
       runRepo: { list: list('mr') },
       vrRunRepo: { list: list('vr') },
       ibRunRepo: { list: list('ib') },
