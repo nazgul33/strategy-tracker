@@ -1,10 +1,25 @@
-import { eq, and, count } from 'drizzle-orm'
+import { eq, and, count, sql } from 'drizzle-orm'
 import * as s from './schema'
 import type { Db } from './db-type'
-import type { IbPendingRepo, IbPendingStatus } from '../domain/ib/repo-types'
+import type { IbPendingRepo, IbPendingStatus, NewIbVisionReview } from '../domain/ib/repo-types'
 
 /** A row that was not waiting inside a transaction: the transaction rolls back and the repo answers null. */
 class NotWaiting extends Error {}
+
+type Tx = Parameters<Parameters<Db['transaction']>[0]>[0]
+
+/** A record belongs to the row it freezes: anything else is a caller's bug, refused before anything is written. */
+function checkReview(runId: number, id: number, review: NewIbVisionReview) {
+  if (review.runId !== runId || review.pendingFillId !== id) {
+    throw new Error(`review of run ${review.runId} row ${review.pendingFillId} given for run ${runId} row ${id}`)
+  }
+}
+
+/** The frozen record of a decision and, when asked, the keep flag of its screenshot: inside the decision's transaction, after the flip matched. */
+async function freeze(tx: Tx, review: NewIbVisionReview, keep: boolean) {
+  await tx.insert(s.ibVisionReviews).values(review)
+  if (keep) await tx.update(s.captureImages).set({ keep: true }).where(eq(s.captureImages.captureId, review.captureId))
+}
 
 export function getIbPendingRepo(db: Db): IbPendingRepo {
   // Every guarded write is one UPDATE ... WHERE status = 'pending', checked by affectedRows.
@@ -33,6 +48,8 @@ export function getIbPendingRepo(db: Db): IbPendingRepo {
           const [res] = await tx.insert(s.ibPendingFills).values({
             runId: r.runId, captureId: r.captureId, side: r.side, shares: r.shares, price: r.price, fee: r.fee,
             filledOn: r.filledOn, dateRead: r.dateRead, dupPrice: r.dupPrice, orderPrice: r.orderPrice,
+            detectedSide: r.side, detectedShares: r.shares, detectedPrice: r.price, detectedFee: r.fee, detectedFilledOn: r.filledOn,
+            detectedAt: sql`now()`,
           })
           ids.push(res.insertId)
         }
@@ -45,26 +62,30 @@ export function getIbPendingRepo(db: Db): IbPendingRepo {
         .where(pendingWhere(runId, id))
       return res.affectedRows > 0
     },
-    async confirm(runId, id, fill) {
+    async confirm(runId, id, fill, { review, keep }) {
       if (fill.runId !== runId) throw new Error(`confirm: fill.runId ${fill.runId} differs from runId ${runId}`)
+      checkReview(runId, id, review)
       return db.transaction(async (tx) => {
         const [res] = await tx.update(s.ibPendingFills).set({ status: 'confirmed' }).where(pendingWhere(runId, id))
         if (res.affectedRows === 0) return null
         const [ins] = await tx.insert(s.ibFills).values(fill)
+        await freeze(tx, review, keep)
         return ins.insertId
       })
     },
     async confirmMany(runId, items) {
       const foreign = items.find((i) => i.fill.runId !== runId)
       if (foreign !== undefined) throw new Error(`confirmMany: fill.runId ${foreign.fill.runId} differs from runId ${runId}`)
+      for (const i of items) checkReview(runId, i.id, i.review)
       if (items.length === 0) return []
       try {
         return await db.transaction(async (tx) => {
           const ids: number[] = []
-          for (const { id, fill } of items) {
+          for (const { id, fill, review } of items) {
             const [res] = await tx.update(s.ibPendingFills).set({ status: 'confirmed' }).where(pendingWhere(runId, id))
             if (res.affectedRows === 0) throw new NotWaiting()
             const [ins] = await tx.insert(s.ibFills).values(fill)
+            await freeze(tx, review, false)
             ids.push(ins.insertId)
           }
           return ids
@@ -74,9 +95,14 @@ export function getIbPendingRepo(db: Db): IbPendingRepo {
         throw e
       }
     },
-    async reject(runId, id) {
-      const [res] = await db.update(s.ibPendingFills).set({ status: 'rejected' }).where(pendingWhere(runId, id))
-      return res.affectedRows > 0
+    async reject(runId, id, { review, keep }) {
+      checkReview(runId, id, review)
+      return db.transaction(async (tx) => {
+        const [res] = await tx.update(s.ibPendingFills).set({ status: 'rejected' }).where(pendingWhere(runId, id))
+        if (res.affectedRows === 0) return false
+        await freeze(tx, review, keep)
+        return true
+      })
     },
     async countPending(runId) {
       const [r] = await db.select({ n: count() }).from(s.ibPendingFills)

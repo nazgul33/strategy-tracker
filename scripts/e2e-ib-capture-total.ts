@@ -3,11 +3,12 @@
  *   - a day booked as one total: the owner types one fill for the sum of two orders, so the two screenshot rows of the day are shown as possible
  *     duplicates and "Confirm all" books nothing;
  *   - an edited row confirmed with what the page showed (`seen`), and a confirm whose `seen` is out of date: 409 ib-pending-changed.
- * The run closes at the end, so that a step appended later starts quiet.
+ * Then the keep step (e2e-ib-capture-keep.ts), days 11 to 13. The run closes at the end, so that a step appended later starts quiet.
  */
 import { jsonOf } from './e2e-ctx'
 import { evening, morning, usd } from './e2e-ib-assumed-kit'
 import { NO_LABELS, P, at, books, call, fill, fillsOf, followsRows, newestSent, outcomeOf, pendingOf, readFill, upload, type Ledger } from './e2e-ib-capture-kit'
+import { checkCaptureKeep } from './e2e-ib-capture-keep'
 import type { IbKit } from './e2e-ib-kit'
 
 /** The main row and the average row of `day`, as sent: both fill at the close 38.00 (they are at or over it). */
@@ -21,6 +22,7 @@ async function bothRows(k: IbKit, day: ReturnType<typeof P>) {
 export async function checkCaptureTotals(k: IbKit, ledger: Ledger): Promise<void> {
   await dayBookedAsTotal(k, ledger)
   await editedRowWithSeen(k, ledger)
+  await checkCaptureKeep(k, ledger)
   const { c } = k
   c.ok((await k.send('PATCH', `/ib/runs/${k.state.id}`, { status: 'closed' })).status === 200, 'the run closes, so that a step appended later starts quiet')
 }

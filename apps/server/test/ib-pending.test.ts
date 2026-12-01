@@ -2,8 +2,9 @@ import { describe, test, expect } from 'bun:test'
 import { DomainError } from '@st/core'
 import { defaultIbSettings } from '@st/strategies/infinite-buying'
 import { IbNotFoundError } from '../src/domain/ib/booking'
-import { dropImageIfDone, editIbPending, listIbPending, rejectIbPending } from '../src/domain/ib/pending'
+import { confirmIbPending, dropImageIfDone, editIbPending, listIbPending, rejectIbPending } from '../src/domain/ib/pending'
 import { A_DAY, A_NEXT, A_START, A_TICKER, DAY_ORDERS, assumedSetup } from './ib-assumed-fixture'
+import { decide, decideReject } from './ib-review-fixture'
 
 const NOW = { today: A_NEXT, time: '10:00' }
 const GOOD = { side: 'sell', shares: 4, price: '36.20', fee: '0.50', filledOn: A_DAY }
@@ -44,7 +45,7 @@ describe('listIbPending', () => {
     expect(rows.map((r) => [r.id, r.label])).toEqual([[exact, 'as-expected'], [loose, 'not-expected'], [late, 'no-orders']])
     expect(rows[0]).toEqual({
       id: exact, captureId: 7, side: 'buy', shares: 12, price: 310_200n, fee: null, filledOn: A_DAY, dateRead: true, dupPrice: null, orderPrice: 314_000n,
-      createdAt: expect.any(String), dateAfterToday: false, hasImage: true, label: 'as-expected',
+      createdAt: expect.any(String), dateAfterToday: false, hasImage: true, imageKept: false, label: 'as-expected', edited: false,
       order: { side: 'buy', type: 'loc', kind: 'main', price: 314_000n, shares: 12, outcome: 'filled', fillPrice: 310_200n },
     })
     expect(rows[1]!.order).toBeNull()
@@ -76,12 +77,57 @@ describe('listIbPending', () => {
     expect((await listIbPending(t.run, t.deps)).map((r) => r.hasImage)).toEqual([false, false])
   })
 
+  test('imageKept is true for the rows of a kept screenshot, false for another capture and for a row whose image is gone', async () => {
+    const t = await setup()
+    await t.sent(A_DAY, DAY_ORDERS)
+    await t.close(A_DAY, 310_200n, 318_000n)
+    const first = await t.pending({ orderPrice: 314_000n })
+    const sibling = await t.pending({ shares: 3, price: 320_000n, filledOn: A_NEXT }, false)
+    await t.pending({ shares: 5, captureId: 8 })
+    await t.pending({ shares: 6, captureId: 9 }, false)
+    const kept = () => listIbPending(t.run, t.deps).then((rows) => rows.map((r) => [r.captureId, r.hasImage, r.imageKept]))
+    expect(await kept()).toEqual([[7, true, false], [8, true, false], [9, false, false], [7, true, false]])
+    await confirmIbPending(t.run, first, t.deps, undefined, true)
+    expect(await kept()).toEqual([[8, true, false], [9, false, false], [7, true, true]])
+    expect((await listIbPending(t.run, t.deps)).find((r) => r.id === sibling)!.imageKept).toBe(true)
+    t.f.captureImages.length = 0
+    expect((await kept()).map((r) => r[2])).toEqual([false, false, false])
+  })
+
   test('a day with orders and no stored close is not checked; a run with nothing waiting lists nothing', async () => {
     const t = await setup()
     expect(await listIbPending(t.run, t.deps)).toEqual([])
     await t.sent(A_DAY, DAY_ORDERS)
     await t.pending()
     expect((await listIbPending(t.run, t.deps)).map((r) => [r.label, r.order])).toEqual([['not-checked', null]])
+  })
+
+  test('a fresh row lists as not edited, and an edit of its price makes it edited', async () => {
+    const t = await setup()
+    const id = await t.pending()
+    expect((await listIbPending(t.run, t.deps)).map((r) => [r.id, r.edited])).toEqual([[id, false]])
+    await editIbPending(t.run, id, { side: 'buy', shares: 12, price: '31.03', fee: '', filledOn: A_DAY }, t.deps)
+    expect((await listIbPending(t.run, t.deps)).map((r) => [r.id, r.edited])).toEqual([[id, true]])
+  })
+
+  test('an undated row left as it came is not edited', async () => {
+    const t = await setup()
+    const id = await t.pending({ dateRead: false })
+    expect((await listIbPending(t.run, t.deps)).map((r) => [r.id, r.edited])).toEqual([[id, false]])
+    await editIbPending(t.run, id, { side: 'buy', shares: 12, price: '31.02', fee: '', filledOn: A_DAY }, t.deps)
+    expect((await listIbPending(t.run, t.deps)).map((r) => [r.id, r.edited])).toEqual([[id, false]])
+  })
+
+  test('a row from before the snapshot is never edited, and the view carries no detected value', async () => {
+    const t = await setup()
+    await t.pending({ shares: 99 })
+    const repo = t.f.repos.ibPendingRepo
+    const legacy = async (...a: Parameters<typeof repo.listForRun>) =>
+      (await repo.listForRun(...a)).map((r) => ({ ...r, detectedAt: null, detectedSide: null, detectedShares: null, detectedPrice: null, detectedFee: null, detectedFilledOn: null }))
+    const deps = { ...t.deps, repos: { ...t.deps.repos, ibPendingRepo: { ...repo, listForRun: legacy } } }
+    const [view] = await listIbPending(t.run, deps)
+    expect(view!.edited).toBe(false)
+    expect(Object.keys(view!).filter((k) => k.startsWith('detected'))).toEqual([])
   })
 })
 
@@ -152,7 +198,7 @@ describe('a row that is not waiting', () => {
     const rejected = await t.pending()
     const confirmed = await t.pending({ shares: 3 }, false)
     await rejectIbPending(t.run, rejected, t.deps)
-    await t.f.repos.ibPendingRepo.confirm(t.runId, confirmed, { runId: t.runId, side: 'buy', shares: 3, price: 310_200n, fee: 0, filledOn: A_DAY, source: 'capture', orderKind: null, orderPrice: null })
+    await t.f.repos.ibPendingRepo.confirm(t.runId, confirmed, { runId: t.runId, side: 'buy', shares: 3, price: 310_200n, fee: 0, filledOn: A_DAY, source: 'capture', orderKind: null, orderPrice: null }, decide(t.runId, confirmed))
     for (const id of [rejected, confirmed]) {
       expect(await code(editIbPending(t.run, id, GOOD, t.deps))).toBe('ib-not-pending')
       expect(await code(rejectIbPending(t.run, id, t.deps))).toBe('ib-not-pending')
@@ -231,7 +277,8 @@ describe('dropImageIfDone', () => {
     await t.pending()
     await dropImageIfDone(7, t.deps)
     expect(t.f.captureImages).toHaveLength(1)
-    await t.f.repos.ibPendingRepo.reject(t.runId, (await t.f.repos.ibPendingRepo.listForRun(t.runId))[0]!.id)
+    const first = (await t.f.repos.ibPendingRepo.listForRun(t.runId))[0]!.id
+    await t.f.repos.ibPendingRepo.reject(t.runId, first, decideReject(t.runId, first))
     await dropImageIfDone(7, t.deps)
     expect(t.f.captureImages).toHaveLength(0)
   })

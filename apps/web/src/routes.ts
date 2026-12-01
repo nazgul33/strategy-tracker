@@ -5,7 +5,7 @@ export type Route =
   | { page: 'runs' }
   | { page: 'run'; id: number; tab?: 'notifications'; notice?: number }
   | { page: 'pending' }
-  | { page: 'visionReview' }
+  | { page: 'visionReview'; strategy: 'mr' | 'ib' }
   | { page: 'sim' }
   | { page: 'simRun'; id: number }
   | { page: 'vrRuns' }
@@ -45,7 +45,7 @@ function mrRoute(parts: string[], query: URLSearchParams, hash: string): Route {
   const notFound: Route = { page: 'notFound', hash };
   if (parts.length === 1) return { page: 'runs' };
   if (parts[1] === 'pending') return parts.length === 2 ? { page: 'pending' } : notFound;
-  if (parts[1] === 'vision-review') return parts.length === 2 ? { page: 'visionReview' } : notFound;
+  if (parts[1] === 'vision-review') return parts.length === 2 ? { page: 'visionReview', strategy: 'mr' } : notFound;
   if (parts[1] === 'sim') {
     if (parts.length === 2) return { page: 'sim' };
     const simId = parts.length === 3 ? positiveId(parts[2]) : null;
@@ -67,6 +67,7 @@ function sectionRoute(strategy: 'vr' | 'ib', parts: string[], query: URLSearchPa
   if (section !== undefined) {
     if (parts.length !== 2) return notFound;
     if (section === 'pending') return strategy === 'vr' ? { page: 'vrPending' } : { page: 'ibPending' };
+    if (section === 'visionReview' && strategy === 'ib') return { page: 'visionReview', strategy };
     return { page: 'unavailable', strategy, section };
   }
   const id = parts.length === 2 ? positiveId(parts[1]) : null;

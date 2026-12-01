@@ -1,6 +1,6 @@
 import { Hono } from 'hono'
 import { jsonBig, type HttpDeps } from '../app'
-import { confirmIbPending, editIbPending, listIbPending, parseSeen, rejectIbPending } from '../../domain/ib/pending'
+import { confirmIbPending, editIbPending, listIbPending, parseKeepImage, parseSeen, rejectIbPending } from '../../domain/ib/pending'
 import { confirmAllIbPending } from '../../domain/ib/pending-all'
 import { ibRouteHelpers } from './ib-entries'
 
@@ -14,11 +14,13 @@ export function ibPendingRouter(deps: HttpDeps): Hono {
     await editIbPending(run, pid, await readBody(c), readDeps())
     return c.body(null, 204)
   }, 'pid'))
-  // The optional body `{ seen: { label, kind, marked } }` is what the page showed of the row; a row that reads otherwise now is 409 `ib-pending-changed`.
+  // The optional body `{ seen: { label, kind, marked }, keepImage }`: `seen` is what the page showed of the row (a row that reads otherwise now is 409
+  // `ib-pending-changed`), `keepImage: true` keeps the screenshot (a refused confirm keeps nothing). The reject reads `keepImage` the same way.
   // The confirm is committed before the orders are sent again; the resend never rejects, and `resent` says whether the orders went out.
   r.post('/runs/:id/pending/:pid/confirm', route(async (c, run, pid) => {
     const rd = readDeps()
-    const fillId = await confirmIbPending(run, pid, rd, parseSeen(await readBody(c)))
+    const body = await readBody(c)
+    const fillId = await confirmIbPending(run, pid, rd, parseSeen(body), parseKeepImage(body))
     return c.json({ fillId, resent: await resendAfter(run, rd.now) }, 201)
   }, 'pid'))
   // The rows are booked a day at a time, each day whole or not at all; the orders are sent again once, after the last day, and only when a row was booked.
@@ -30,7 +32,7 @@ export function ibPendingRouter(deps: HttpDeps): Hono {
     return c.json({ ...res, resent: res.confirmed > 0 && (await resendAfter(run, rd.now)) })
   }))
   r.post('/runs/:id/pending/:pid/reject', route(async (c, run, pid) => {
-    await rejectIbPending(run, pid, readDeps())
+    await rejectIbPending(run, pid, readDeps(), parseKeepImage(await readBody(c)))
     return c.body(null, 204)
   }, 'pid'))
   return r

@@ -18,21 +18,22 @@ export async function loadDaysExpected(run: IbRunRow, dates: readonly ISODate[],
   const days = [...new Set(dates)].sort()
   const out = new Map<ISODate, IbDayExpected>()
   if (days.length === 0) return out
-  const [logs, stored, splits, corrections] = await Promise.all([
-    Promise.all(days.map((d) => repos.ibDayLogRepo.latestForDate(run.id, d, SENT_KINDS))),
+  const [sent, stored, splits, corrections] = await Promise.all([
+    repos.ibDayLogRepo.ordersForDates(run.id, days, SENT_KINDS),
     repos.priceHistoryRepo.listForTicker(run.ticker, days[0]),
     repos.priceSplitRepo.listForTicker(run.ticker),
     repos.ibCorrectionRepo.listForRun(run.id),
   ])
   const closes = new Map(stored.map((r) => [r.tradeDate, r]))
+  const logs = new Map(sent.map((r) => [r.tradeDate, r]))
   const priceSplits = priceSplitsOf(splits, corrections)
-  days.forEach((date, n) => {
+  for (const date of days) {
     const { close, high } = dayPrices(date, closes.get(date), priceSplits)
-    const log = logs[n]
-    const orders = log === null || log === undefined ? null : ordersOf(log.ordersJson)
+    const log = logs.get(date)
+    const orders = log === undefined ? null : ordersOf(log.ordersJson)
     if (orders === null || orders.length === 0) out.set(date, { date, rows: null, checked: true, close, high })
     else if (close === null) out.set(date, { date, rows: null, checked: false, close, high, orders })
     else out.set(date, { date, rows: ibAssumeDay(orders, close, high), checked: true, close, high })
-  })
+  }
   return out
 }

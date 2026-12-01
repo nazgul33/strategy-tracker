@@ -11,6 +11,7 @@ export async function verify(s: Shared, made: Made[], app: ReturnType<typeof cre
     if (res.status !== 200) throw new Error(`GET /api${path} -> ${res.status}`)
     return res.json()
   }
+  const raw = (path: string): Promise<Response> => Promise.resolve(app.request(`/api${path}`, { headers: { authorization: `Bearer ${token}` } }))
   const [today, yesterday] = [s.today, s.P(1)]
   const byLabel = new Map(made.map((m) => [m.label, m]))
   const detail = (l: string) => get(`/ib/runs/${byLabel.get(l)!.id}`)
@@ -109,7 +110,7 @@ export async function verify(s: Shared, made: Made[], app: ReturnType<typeof cre
       `dashboard ${l}: ${d.books.shares} sh, cash ${centsS(row?.cashCents ?? 0)}, waiting ${row?.waiting} (${d.pendingCount} days + ${d.waitingCount} rows)`)
   }
   check(ibGroup.runs.length === 6 && dash.closesBehind === false, 'dashboard: six active IB runs, closes up to date')
-  await verifyScreenshots(s, byLabel.get('G')!, get, listed('G'))
+  await verifyScreenshots(s, byLabel.get('G')!, get, raw, listed('G'))
 }
 const rowKind = (d: any, kind: string): string => d.rows.find((r: any) => r.kind === kind)?.outcome
 

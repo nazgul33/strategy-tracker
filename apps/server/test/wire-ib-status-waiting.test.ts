@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { defaultIbSettings } from '@st/strategies/infinite-buying'
 import { makeCapture } from './wire-capture-fakes'
+import { decide, decideReject } from './ib-review-fixture'
 
 type Harness = ReturnType<typeof makeCapture>
 
@@ -29,7 +30,7 @@ describe('/status and the waiting screenshot fills of an IB run', () => {
     await waiting(h, id, 2)
     await h.handlers.onStatus('777')
     expect(h.sent[2]!.text).toBe(`${IB_NO_LOG}\n3 screenshot fills wait on the run page.`)
-    await h.repos.ibPendingRepo.reject(id, first!)
+    await h.repos.ibPendingRepo.reject(id, first!, decideReject(id, first!))
     await h.handlers.onStatus('777')
     expect(h.sent[3]!.text).toBe(`${IB_NO_LOG}\n2 screenshot fills wait on the run page.`)
 
@@ -44,7 +45,8 @@ describe('/status and the waiting screenshot fills of an IB run', () => {
     const a = await seedIb(h, 'A')
     const b = await seedIb(h, 'B', 'SOXL')
     await waiting(h, a, 2)
-    await h.repos.ibPendingRepo.confirm(b, (await waiting(h, b, 1))[0]!, { runId: b, side: 'buy', shares: 1, price: 100_000n, fee: 0, filledOn: '2026-11-04', source: 'capture', orderKind: null, orderPrice: null })
+    const waitingId = (await waiting(h, b, 1))[0]!
+    await h.repos.ibPendingRepo.confirm(b, waitingId, { runId: b, side: 'buy', shares: 1, price: 100_000n, fee: 0, filledOn: '2026-11-04', source: 'capture', orderKind: null, orderPrice: null }, decide(b, waitingId))
     await h.handlers.onStatus('777')
     const [first, second] = h.sent[0]!.text.split('\n\n')
     expect(first).toContain('2 screenshot fills wait on the run page.')

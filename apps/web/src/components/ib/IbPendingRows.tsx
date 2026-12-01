@@ -9,6 +9,7 @@ import type { IbAssumedDayDto } from '../../api.ib.types';
 import { errorText, isRefusal } from '../../errortext';
 import { isoDate } from '../../format';
 import { useT } from '../../i18n';
+import { KeepImagePrompt } from '../forms/KeepImagePrompt';
 import { useAsync } from '../hooks';
 import { Button, ErrorNote } from '../ui';
 import { warnDayOf, type IbWarnDay } from './ibFillWarning';
@@ -16,6 +17,7 @@ import { IbConfirmAllSummary } from './IbConfirmAllSummary';
 import { IbPendingRowDialog } from './IbPendingRowDialog';
 import { IbPendingRowTable } from './IbPendingRowTable';
 import { groupPendingByDay, leftByConfirmAll, orderLineText, settlesDay, unmatchedFilled } from './ibPendingRowText';
+import { useKeepAsk } from './useKeepAsk';
 
 export interface IbPendingRowsProps {
   runId: number;
@@ -93,13 +95,13 @@ export function IbPendingRows({ runId, costPpm, days, onChanged, refreshKey, war
     }
   };
 
-  const decide = (row: IbPendingDto, action: 'confirm' | 'reject') =>
+  const decide = (row: IbPendingDto, action: 'confirm' | 'reject', keepImage?: boolean) =>
     exclusive(row.id, async () => {
       clearNotes();
       setRowErrors((prev) => ({ ...prev, [row.id]: '' }));
       try {
-        if (action === 'confirm') setResent((await ibApi.confirmPending(runId, row)).resent);
-        else await ibApi.rejectPending(runId, row.id);
+        if (action === 'confirm') setResent((await ibApi.confirmPending(runId, row, keepImage)).resent);
+        else await ibApi.rejectPending(runId, row.id, keepImage);
         await refresh();
       } catch (err) {
         if (isRefusal(err)) {
@@ -111,6 +113,8 @@ export function IbPendingRows({ runId, costPpm, days, onChanged, refreshKey, war
         }
       }
     });
+
+  const { keepAsk, asking, ask, closeAsk, choose } = useKeepAsk(acting, decide);
 
   const confirmAll = () =>
     exclusive('all', async () => {
@@ -156,8 +160,10 @@ export function IbPendingRows({ runId, costPpm, days, onChanged, refreshKey, war
       busy={blocked}
       busyRow={typeof busy === 'number' ? busy : null}
       rowErrors={rowErrors}
-      onEdit={setEditing}
-      onDecide={(row, action) => void decide(row, action)}
+      onEdit={(row) => {
+        if (!asking.current) setEditing(row);
+      }}
+      onDecide={ask}
     />
   );
 
@@ -211,7 +217,9 @@ export function IbPendingRows({ runId, costPpm, days, onChanged, refreshKey, war
             data-testid="ibPendingConfirmAll"
             busy={busy === 'all'}
             disabled={blocked}
-            onClick={() => void confirmAll()}
+            onClick={() => {
+              if (!asking.current) void confirmAll();
+            }}
           >
             {t('ib.pendingRows.confirmAll')}
           </Button>
@@ -246,6 +254,13 @@ export function IbPendingRows({ runId, costPpm, days, onChanged, refreshKey, war
           </section>
         );
       })}
+      {keepAsk && (
+        <KeepImagePrompt
+          action={keepAsk.action}
+          onDecide={choose}
+          onDismiss={closeAsk}
+        />
+      )}
       {editing && (
         <IbPendingRowDialog
           runId={runId}

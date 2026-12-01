@@ -151,7 +151,7 @@ describe('IbRunPage upload button', () => {
     const lines = [...document.querySelectorAll('[data-upload-result] a')] as HTMLAnchorElement[];
     expect(lines[0]!.getAttribute('href')).toBe('#/ib/5?tab=pending');
     expect(lines[0]!.textContent).toBe('SOXL → IB run #5: 2 waiting on its Pending tab');
-    expect(document.querySelector('[data-upload-result]')!.textContent).toContain('Of those: 1 as expected, 1 that differ from the order');
+    expect(document.querySelector('[data-upload-result]')!.textContent).toContain('Of those: 1 as expected, 1 differing from the order');
   });
 
   it('a waiting outcome for this run makes Go to pending the main button', async () => {

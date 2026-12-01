@@ -169,12 +169,14 @@ export function fakeRepos() {
       if (i >= 0) captureImages.splice(i, 1)
     },
     async discard(captureId: number) {
-      const i = captureImages.findIndex((x) => x.captureId === captureId)
-      if (i >= 0) captureImages.splice(i, 1)
+      const i = captureImages.findIndex((x) => x.captureId === captureId && x.keep)
+      if (i < 0 || !visionReviews.some((v) => v.captureId === captureId)) return false
+      captureImages.splice(i, 1)
       for (let j = visionReviews.length - 1; j >= 0; j--) if (visionReviews[j]!.captureId === captureId) visionReviews.splice(j, 1)
+      return true
     },
     async listKept(limit: number) {
-      return captureImages.filter((x) => x.keep).slice(0, limit).map((x) => ({ captureId: x.captureId, mime: x.mime, byteLen: x.byteLen, createdAt: '' }))
+      return captureImages.filter((x) => x.keep && visionReviews.some((v) => v.captureId === x.captureId)).slice(0, limit).map((x) => ({ captureId: x.captureId, mime: x.mime, byteLen: x.byteLen, createdAt: '' }))
     },
   }
   const visionReviewRepo = {

@@ -14,6 +14,7 @@ const React = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { act } = await import('react');
 const { VisionReviewPage } = await import('./VisionReview');
+const { MR_VISION_REVIEW } = await import('../visionreviewsources');
 
 const d = React.createElement;
 
@@ -70,7 +71,7 @@ describe('VisionReviewPage', () => {
       return stubbed(input, init);
     }) as typeof fetch;
     await act(async () => {
-      root.render(d(VisionReviewPage));
+      root.render(d(VisionReviewPage, MR_VISION_REVIEW));
     });
     await flush();
   }
@@ -204,7 +205,9 @@ describe('VisionReviewPage', () => {
   it('renders the empty note when nothing is archived', async () => {
     await render([]);
     expect(cards().length).toBe(0);
-    expect(container.textContent).toContain('No screenshots kept for review yet');
+    expect(container.textContent).toContain(
+      'No screenshots kept for review yet. You are asked whether to keep one when you confirm a fill you edited, or reject one.',
+    );
   });
 
   it('the first Delete click only arms the confirmation and calls nothing', async () => {
@@ -257,7 +260,7 @@ describe('VisionReviewPage', () => {
   it('a failed initial load shows once at page level', async () => {
     installFetchStub([{ url: '/api/vision-reviews', status: 500, json: { error: 'list-down' } }]);
     await act(async () => {
-      root.render(d(VisionReviewPage));
+      root.render(d(VisionReviewPage, MR_VISION_REVIEW));
     });
     await flush();
 

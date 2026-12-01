@@ -3,6 +3,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import type { PendingFillDto } from '../../api.types';
 import type { RowValues } from '../../pendingvalues';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
+import { DONT_KEEP } from '../../testing/keepPrompt';
 
 GlobalRegistrator.register();
 
@@ -104,7 +105,7 @@ describe('PendingTable comma-grouped price', () => {
 
   it('a grouped price that differs is posted without its commas', async () => {
     const calls = await typePriceAndConfirm('12,345.50');
-    const discard = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Discard')!;
+    const discard = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === DONT_KEEP)!;
     await act(async () => discard.click());
     await flush();
     expect(calls.length).toBe(1);

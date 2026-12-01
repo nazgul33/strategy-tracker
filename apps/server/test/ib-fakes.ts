@@ -3,14 +3,14 @@ import { normTicker } from '../src/db/repos-bars'
 import type { RunStatus } from '../src/domain/repo-types'
 import {
   IbNameTakenError,
-  type IbCorrectionRepo, type IbCorrectionRow, type IbCycleRepo, type IbCycleRow, type IbDayLogRepo, type IbDayLogRow, type IbFillPatch,
+  type IbCorrectionRepo, type IbCorrectionRow, type IbCycleRepo, type IbCycleRow, type IbDayLogRepo, type IbDayLogRow, type IbDayOrdersRow, type IbFillPatch,
   type IbFillRepo, type IbFillRow, type IbHoldRepo, type IbHoldRow, type IbLogKind, type IbRefPriceRepo, type IbRefPriceRow, type IbRepos,
-  type IbRunRepo, type IbRunRow, type IbSentRow, type IbSettledDayRepo, type IbSettledDayRow, type IbSettledHow, type NewIbCorrection, type NewIbCycle, type NewIbDayLog,
+  type IbRunRepo, type IbRunRow, type IbVisionReviewRepo, type IbVisionReviewRow, type IbSentRow, type IbSettledDayRepo, type IbSettledDayRow, type IbSettledHow, type NewIbCorrection, type NewIbCycle, type NewIbDayLog,
   type NewIbFill, type NewIbRun,
 } from '../src/domain/ib/repo-types'
 import type { SharedRunRow } from '../src/domain/vr/repo-types'
 import { FAKE_CREATED_AT } from './booking-fakes'
-import { makeIbPendingFake } from './ib-pending-fakes'
+import { makeIbPendingFake, type KeepStore } from './ib-pending-fakes'
 import type { Expect, IsNever, ArityMismatches } from './type-assert'
 
 // IB run ids start above every run id the host fakes hand out or tests pick by hand (VR starts at 100_000).
@@ -34,8 +34,9 @@ const idSource = () => {
 const byDateThenId = <T extends { id: number }>(date: (r: T) => string) => (a: T, b: T) => (date(a) < date(b) ? -1 : date(a) > date(b) ? 1 : a.id - b.id)
 
 /** In-memory IB repositories. `otherRuns` is read on every call, so rows a test pushes later are found. */
-export function makeIbFakes(opts: { otherRuns?: () => SharedRunRow[] } = {}) {
+export function makeIbFakes(opts: { otherRuns?: () => SharedRunRow[]; images?: KeepStore } = {}) {
   const other = opts.otherRuns ?? (() => [])
+  const images = opts.images ?? []
   const runs: IbRunRow[] = []
   const cycles: IbCycleRow[] = []
   const fills: IbFillRow[] = []
@@ -44,6 +45,7 @@ export function makeIbFakes(opts: { otherRuns?: () => SharedRunRow[] } = {}) {
   const refs: IbRefPriceRow[] = []
   const logs: IbDayLogRow[] = []
   const settled: IbSettledDayRow[] = []
+  const visionReviews: IbVisionReviewRow[] = []
   const cycleId = idSource()
   const fillId = idSource()
   const correctionId = idSource()
@@ -162,6 +164,13 @@ export function makeIbFakes(opts: { otherRuns?: () => SharedRunRow[] } = {}) {
       const rows = logs.filter((r) => r.runId === runId && r.tradeDate === tradeDate && kinds.includes(r.kind)).sort((a, b) => b.id - a.id)
       return rows[0] ? { ...rows[0] } : null
     },
+    async ordersForDates(runId: number, tradeDates: readonly string[], kinds: readonly IbLogKind[]) {
+      const newest = new Map<string, IbDayOrdersRow>()
+      for (const r of [...logs].sort((a, b) => b.id - a.id)) {
+        if (r.runId === runId && tradeDates.includes(r.tradeDate) && kinds.includes(r.kind) && !newest.has(r.tradeDate)) newest.set(r.tradeDate, { tradeDate: r.tradeDate, ordersJson: r.ordersJson })
+      }
+      return [...newest.values()].sort((a, b) => (a.tradeDate < b.tradeDate ? -1 : 1))
+    },
     async listSent(runId: number, from: string) {
       return logs.filter((r) => r.runId === runId && r.tradeDate >= from && (r.kind === 'morning' || r.kind === 'resend')).sort((a, b) => a.id - b.id)
         .map((r): IbSentRow => ({ id: r.id, tradeDate: r.tradeDate, ordersJson: r.ordersJson, cycleSeq: cycleSeqOf(r.stateJson) }))
@@ -185,10 +194,24 @@ export function makeIbFakes(opts: { otherRuns?: () => SharedRunRow[] } = {}) {
     },
   } satisfies IbSettledDayRepo
 
-  const { ibPendingRepo, pending } = makeIbPendingFake(ibFillRepo) // through the object: a test that replaces ibFillRepo.insert is seen by confirm
+  const ibVisionReviewRepo = {
+    async listForCaptures(captureIds: number[]) { return visionReviews.filter((r) => captureIds.includes(r.captureId)).sort((a, b) => a.id - b.id).map((r) => ({ ...r })) },
+    async deleteFor(captureId: number) {
+      for (let i = visionReviews.length - 1; i >= 0; i--) if (visionReviews[i]!.captureId === captureId) visionReviews.splice(i, 1)
+    },
+    async discard(captureId: number) {
+      const i = images.findIndex((x) => x.captureId === captureId && x.keep)
+      if (i < 0 || !visionReviews.some((r) => r.captureId === captureId)) return false
+      images.splice(i, 1)
+      for (let j = visionReviews.length - 1; j >= 0; j--) if (visionReviews[j]!.captureId === captureId) visionReviews.splice(j, 1)
+      return true
+    },
+  } satisfies IbVisionReviewRepo
 
-  const repos = { ibRunRepo, ibCycleRepo, ibFillRepo, ibCorrectionRepo, ibHoldRepo, ibRefPriceRepo, ibDayLogRepo, ibSettledDayRepo, ibPendingRepo }
-  return { repos, runs, cycles, fills, corrections, holds, refs, logs, settled, pending }
+  const { ibPendingRepo, pending } = makeIbPendingFake(ibFillRepo, visionReviews, images) // through the object: a test that replaces ibFillRepo.insert is seen by confirm
+
+  const repos = { ibRunRepo, ibCycleRepo, ibFillRepo, ibCorrectionRepo, ibHoldRepo, ibRefPriceRepo, ibDayLogRepo, ibSettledDayRepo, ibPendingRepo, ibVisionReviewRepo }
+  return { repos, runs, cycles, fills, corrections, holds, refs, logs, settled, pending, visionReviews }
 }
 
 type _ib = Expect<IsNever<ArityMismatches<ReturnType<typeof makeIbFakes>['repos'], IbRepos>>>

@@ -14,6 +14,8 @@ const base = {
   dateAfterToday: false,
   dupPrice: null,
   hasImage: true,
+  imageKept: false,
+  edited: false,
   createdAt: '2026-12-08 08:00:00',
   order: null,
 } satisfies Partial<IbPendingDto>;
@@ -48,6 +50,9 @@ export const IB_PENDING_FUTURE: IbPendingDto = {
   label: 'no-orders',
   createdAt: '2026-12-08 08:05:00',
 };
+
+/** As expected, after the owner changed its shares: not part of `IB_PENDING`. */
+export const IB_PENDING_EDITED: IbPendingDto = { ...IB_PENDING_BY_LABEL['as-expected'], id: 50, shares: 2, edited: true };
 
 /** Every fixture row in the order the server lists them: by day, then id. */
 export const IB_PENDING: IbPendingDto[] = [

@@ -5,6 +5,7 @@ import { restoreFetch } from '../../testing/fetchStub';
 import { setInputValue } from '../../testing/dom';
 import { PENDING_ROW as ROW } from '../../testing/pendingRow';
 import { pendingTableHelpers } from '../../testing/pendingTable';
+import { DONT_KEEP } from '../../testing/keepPrompt';
 
 GlobalRegistrator.register();
 
@@ -67,11 +68,11 @@ describe('PendingTable', () => {
       expect(calls[0]!.body).toEqual({ overrides: { shares: 11 }, keepImage: true });
     });
 
-    it('Discard posts the edit with no keepImage', async () => {
+    it("Don't keep posts the edit with no keepImage", async () => {
       const calls = await renderWithConfirmCalls(ROW);
       await editQty();
       await clickConfirm();
-      await pressButton('Discard');
+      await pressButton(DONT_KEEP);
 
       expect(calls.length).toBe(1);
       expect(calls[0]!.body).toEqual({ overrides: { shares: 11 } });
@@ -98,11 +99,11 @@ describe('PendingTable', () => {
       expect(container.textContent).not.toContain(RECORD_FAILED);
     });
 
-    it('Discard never shows the note', async () => {
+    it("Don't keep never shows the note", async () => {
       const calls = await renderWithConfirmCalls(ROW, { ok: true, archived: false });
       await editQty();
       await clickConfirm();
-      await pressButton('Discard');
+      await pressButton(DONT_KEEP);
 
       expect(calls.length).toBe(1);
       expect(container.textContent).not.toContain(RECORD_FAILED);
@@ -151,10 +152,10 @@ describe('PendingTable', () => {
       expect(calls[0]).toMatchObject({ method: 'POST', url: '/api/pending/9/reject', body: { keepImage: true } });
     });
 
-    it('rejecting prompts, and Discard posts a reject with no keepImage', async () => {
+    it("rejecting prompts, and Don't keep posts a reject with no keepImage", async () => {
       const calls = await renderWithConfirmCalls(ROW);
       await pressButton('Reject');
-      await pressButton('Discard');
+      await pressButton(DONT_KEEP);
 
       expect(calls.length).toBe(1);
       expect(calls[0]).toMatchObject({ method: 'POST', url: '/api/pending/9/reject' });

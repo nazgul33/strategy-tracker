@@ -12,6 +12,7 @@ import { IB_DAY_FILLED } from '../../testing/ibAssumed';
 import { IB_PENDING } from '../../testing/ibPending';
 import { goOffline } from '../../testing/offline';
 import { vrDialogHelpers } from '../../testing/vrDialog';
+import { DONT_KEEP } from '../../testing/keepPrompt';
 
 GlobalRegistrator.register();
 
@@ -120,6 +121,7 @@ describe('IbPendingRows actions', () => {
     confirm.json = { fillId: 52, resent: true };
     await h.clickId('ibPendingConfirm-44');
     await h.clickId('ibPendingReject-45');
+    await h.click(DONT_KEEP);
     expect(byId('ibPendingResent')).toBeNull();
   });
 
@@ -157,7 +159,7 @@ describe('IbPendingRows actions', () => {
     await h.clickId('ibPendingConfirm-41');
     expect(gets).toBe(before + 1);
     expect(byId('ibPendingRow-41')).toBeNull();
-    expect(text('ibPendingPanelError')).toBe('That screenshot fill was already confirmed or rejected. Reload the page.');
+    expect(text('ibPendingPanelError')).toBe('That screenshot fill was already confirmed or rejected.');
     expect(byId('ibPendingError-41')).toBeNull();
     expect(changed).toBe(1);
   });
@@ -194,6 +196,7 @@ describe('IbPendingRows actions', () => {
     list.json = without(44);
     const before = gets;
     await h.clickId('ibPendingReject-44');
+    await h.click(DONT_KEEP);
     expect([...calls]).toEqual([{ method: 'POST', url: '/api/ib/runs/5/pending/44/reject', body: {} }]);
     expect(gets).toBe(before + 1);
     expect(changed).toBe(1);
@@ -205,6 +208,7 @@ describe('IbPendingRows actions', () => {
     reject.status = 422;
     reject.json = { error: 'ib-settle-first' };
     await h.clickId('ibPendingReject-44');
+    await h.click(DONT_KEEP);
     expect(text('ibPendingError-44')).toBe(SETTLE_FIRST);
     expect(changed).toBe(0);
   });

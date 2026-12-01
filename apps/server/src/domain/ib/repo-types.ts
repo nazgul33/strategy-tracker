@@ -102,12 +102,19 @@ export interface IbDayLogRow {
 export type NewIbDayLog = Omit<IbDayLogRow, 'id' | 'createdAt'>
 /** What the assumption reads of a morning or resend row: the orders as text and the cycle number of its state, null when the state has none. */
 export interface IbSentRow { id: number; tradeDate: ISODate; ordersJson: string; cycleSeq: number | null }
+/** The orders of a day's newest row of the kinds asked for, as text. */
+export interface IbDayOrdersRow { tradeDate: ISODate; ordersJson: string }
 export interface IbDayLogRepo {
   insert(row: NewIbDayLog): Promise<number>
   get(runId: number, id: number): Promise<IbDayLogRow | null>
   /** Descending id; every row of the run when `before` is null. */
   listBefore(runId: number, before: number | null, limit: number): Promise<IbDayLogRow[]>
   latestForDate(runId: number, tradeDate: ISODate, kinds: readonly IbLogKind[]): Promise<IbDayLogRow | null>
+  /**
+   * For each of the days that has a row of one of the kinds, the orders of the newest such row (the highest id), without the state and the
+   * explanation. Ascending trade date; a day with no such row is not in the answer. Reads the same row as `latestForDate` does for each day.
+   */
+  ordersForDates(runId: number, tradeDates: readonly ISODate[], kinds: readonly IbLogKind[]): Promise<IbDayOrdersRow[]>
   /**
    * Rows of kind morning or resend with tradeDate on or after `from`, ascending id, without the state and the explanation.
    * `cycleSeq` is the integer `cycleSeq` of the row's state; null when the state is not JSON, has no such integer, or holds another kind of value.
@@ -142,8 +149,13 @@ export interface IbPendingRow {
   /** Read from the screenshot; null when the view has none or showed 0. */
   orderPrice: bigint | null
   status: IbPendingStatus; createdAt: string
+  /** What the intake wrote, frozen at insert (`insertMany` copies the row's own values) and never edited; all null on a row from before they existed. */
+  detectedSide: 'buy' | 'sell' | null; detectedShares: number | null; detectedPrice: bigint | null; detectedFee: number | null
+  detectedFilledOn: ISODate | null
+  /** The database's clock at insert; null marks a row from before the snapshot, which is never edited. */
+  detectedAt: string | null
 }
-export type NewIbPending = Omit<IbPendingRow, 'id' | 'status' | 'createdAt'>
+export type NewIbPending = Omit<IbPendingRow, 'id' | 'status' | 'createdAt' | 'detectedSide' | 'detectedShares' | 'detectedPrice' | 'detectedFee' | 'detectedFilledOn' | 'detectedAt'>
 export type IbPendingPatch = Pick<IbPendingRow, 'side' | 'shares' | 'price' | 'fee' | 'filledOn'>
 export interface IbPendingRepo {
   /** Ascending filledOn, then id; every status when omitted. */
@@ -155,25 +167,44 @@ export interface IbPendingRepo {
   /** Only a row of this run that is still pending; false (nothing written) otherwise. */
   update(runId: number, id: number, patch: IbPendingPatch): Promise<boolean>
   /**
-   * One transaction: the row goes from pending to confirmed and the fill is stored. The fill id; null, with nothing written, when the row is not
-   * a pending row of this run. A fill that carries another run's id throws before anything is written.
+   * One transaction: the row goes from pending to confirmed, the fill is stored, the frozen record is written and, for `keep`, the capture's image
+   * is flagged kept. The fill id; null, with nothing written, when the row is not a pending row of this run. A fill that carries another run's id,
+   * or a record that is not this row's, throws before anything is written. Nothing is written when any step fails.
    */
-  confirm(runId: number, id: number, fill: NewIbFill): Promise<number | null>
+  confirm(runId: number, id: number, fill: NewIbFill, extra: { review: NewIbVisionReview; keep: boolean }): Promise<number | null>
   /**
-   * One transaction: every row goes from pending to confirmed and its fill is stored, in the order given. The fill ids in that order; null, with
-   * nothing written, when any row is not a pending row of this run. A fill that carries another run's id throws before anything is written.
+   * One transaction: every row goes from pending to confirmed, its fill is stored and its record written, in the order given. The fill ids in that
+   * order; null, with nothing written, when any row is not a pending row of this run. A fill that carries another run's id, or a record that is not
+   * its row's, throws before anything is written. Never keeps an image.
    */
-  confirmMany(runId: number, items: { id: number; fill: NewIbFill }[]): Promise<number[] | null>
-  /** Only a row of this run that is still pending. */
-  reject(runId: number, id: number): Promise<boolean>
+  confirmMany(runId: number, items: { id: number; fill: NewIbFill; review: NewIbVisionReview }[]): Promise<number[] | null>
+  /** Only a row of this run that is still pending: it is rejected, its record written and, for `keep`, the image flagged kept, in one transaction. */
+  reject(runId: number, id: number, extra: { review: NewIbVisionReview; keep: boolean }): Promise<boolean>
   countPending(runId: number): Promise<number>
   hasPendingForCapture(captureId: number): Promise<boolean>
   /** A row of the capture in any status. */
   hasAnyForCapture(captureId: number): Promise<boolean>
 }
 
+/** What a decision froze: the values read from the screenshot, the values booked (null for a reject) and whether the owner changed something. */
+export interface NewIbVisionReview {
+  runId: number; captureId: number; pendingFillId: number; ticker: string; outcome: 'confirmed' | 'rejected'
+  detectedSide: 'buy' | 'sell' | null; detectedShares: number | null; detectedPrice: bigint | null; detectedFilledOn: ISODate | null; detectedFee: number | null
+  finalSide: 'buy' | 'sell' | null; finalShares: number | null; finalPrice: bigint | null; finalFilledOn: ISODate | null; finalFee: number | null
+  edited: boolean
+  feeOverridden: boolean
+}
+export type IbVisionReviewRow = NewIbVisionReview & { id: number; createdAt: string }
+export interface IbVisionReviewRepo {
+  /** Ascending id. */
+  listForCaptures(captureIds: number[]): Promise<IbVisionReviewRow[]>
+  deleteFor(captureId: number): Promise<void>
+  /** One transaction: false, nothing deleted, unless the capture is kept and has an IB record; otherwise the image and those records go. */
+  discard(captureId: number): Promise<boolean>
+}
+
 export interface IbRepos {
   ibRunRepo: IbRunRepo; ibCycleRepo: IbCycleRepo; ibFillRepo: IbFillRepo; ibCorrectionRepo: IbCorrectionRepo
   ibHoldRepo: IbHoldRepo; ibRefPriceRepo: IbRefPriceRepo; ibDayLogRepo: IbDayLogRepo; ibSettledDayRepo: IbSettledDayRepo
-  ibPendingRepo: IbPendingRepo
+  ibPendingRepo: IbPendingRepo; ibVisionReviewRepo: IbVisionReviewRepo
 }

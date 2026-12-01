@@ -157,7 +157,9 @@ export interface RepoSurface {
     isKept(captureId: number): Promise<boolean>
     setKeep(captureId: number): Promise<void>
     deleteFor(captureId: number): Promise<void>
-    discard(captureId: number): Promise<void>
+    /** One transaction: false, nothing deleted, unless the capture is kept and has a mean reversion record; otherwise the image and those records go. */
+    discard(captureId: number): Promise<boolean>
+    /** The kept captures that have a mean reversion record, newest first; the limit counts those only. */
     listKept(limit: number): Promise<CaptureImageListing[]>
   }
   visionReviewRepo: {

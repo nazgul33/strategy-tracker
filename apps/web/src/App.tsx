@@ -1,5 +1,5 @@
 // Tiny hash router, strategy first: #/dashboard (also the empty hash), #/mr, #/mr/:id, #/mr/pending, #/mr/vision-review, #/mr/sim, #/mr/sim/:id,
-// #/vr, #/vr/:id[?tab=pending], #/vr/pending, #/ib, #/ib/:id[?tab=pending], #/ib/pending, #/settings, #/login. An address that
+// #/vr, #/vr/:id[?tab=pending], #/vr/pending, #/ib, #/ib/:id[?tab=pending], #/ib/pending, #/ib/vision-review, #/settings, #/login. An address that
 // is not a page, the old flat ones (#/runs, ...) included, is replaced by #/dashboard (see
 // useHashRoute). Auth = a token in sessionStorage; without one every page (except login) redirects
 // to #/login.
@@ -26,6 +26,7 @@ import { VisionReviewPage } from './pages/VisionReview';
 import { SimPage } from './pages/Sim';
 import { SimRunPage } from './pages/SimRun';
 import { SettingsPage } from './pages/Settings';
+import { IB_VISION_REVIEW, MR_VISION_REVIEW } from './visionreviewsources';
 
 interface Placed {
   node: ReactNode;
@@ -71,7 +72,11 @@ function pageFor(route: Exclude<PageRoute, { page: 'login' }>): Placed {
     case 'pending':
       return { node: <PendingPage />, nav: 'mr', section: 'pending' };
     case 'visionReview':
-      return { node: <VisionReviewPage />, nav: 'mr', section: 'visionReview' };
+      return {
+        node: <VisionReviewPage key={route.strategy} {...(route.strategy === 'ib' ? IB_VISION_REVIEW : MR_VISION_REVIEW)} />,
+        nav: route.strategy,
+        section: 'visionReview',
+      };
     case 'sim':
       return { node: <SimPage />, nav: 'mr', section: 'sim' };
     case 'simRun':

@@ -1,4 +1,4 @@
-import { describe, test, expect, beforeAll } from 'bun:test'
+import { describe, test, expect, beforeAll, afterEach } from 'bun:test'
 import { sql, type SQL } from 'drizzle-orm'
 import { getDb, applyMigrations } from '../src/db/client'
 import type { Db } from '../src/db/db-type'
@@ -23,10 +23,20 @@ describeIf('db integration', () => {
   }
 
   describe('vision review storage', () => {
+    // Every capture a test makes, with its image and its records, goes after the test, a failing one too: st_test is shared.
+    const made: number[] = []
+    afterEach(async () => {
+      for (const captureId of made.splice(0)) {
+        await repos.captureImageRepo.deleteFor(captureId)
+        await repos.visionReviewRepo.deleteFor(captureId)
+      }
+    })
+
     async function newCapture(): Promise<{ runId: number; captureId: number }> {
       const stamp = Date.now() + '-' + Math.random().toString(36).slice(2)
       const runId = await repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'V' + stamp.slice(-8), name: 'vision-' + stamp, poolCents: 1000, costPpm: 10 })
       const ins = await repos.captureRepo.insert({ runId, chatId: 'c', imageHash: 'h' + stamp, status: 'pending' })
+      made.push(ins.id!)
       return { runId, captureId: ins.id! }
     }
     const review = (runId: number, captureId: number, pendingFillId: number, over: Record<string, unknown> = {}) => ({
@@ -55,7 +65,8 @@ describeIf('db integration', () => {
     })
 
     test('captureImageRepo: setKeep then deleteFor', async () => {
-      const { captureId } = await newCapture()
+      const { runId, captureId } = await newCapture()
+      await repos.visionReviewRepo.insertIgnore(review(runId, captureId, 1_000_000_000 + Math.floor(Math.random() * 1_000_000_000)))
       await repos.captureImageRepo.insertIgnore({ captureId, mime: 'image/png', bytes: Buffer.from('abcd'), byteLen: 4 })
       expect((await repos.captureImageRepo.listKept(1000)).some((r) => r.captureId === captureId)).toBe(false)
       expect(await repos.captureImageRepo.isKept(captureId)).toBe(false)
@@ -72,7 +83,10 @@ describeIf('db integration', () => {
     test('captureImageRepo: listKept is newest first, ties broken by capture id, and the limit drops the oldest', async () => {
       const [a, b, c] = [await newCapture(), await newCapture(), await newCapture()]
       const stamps = [[a, '2098-01-01 00:00:00'], [b, '2099-01-01 00:00:00'], [c, '2099-01-01 00:00:00']] as const
-      for (const [cap] of stamps) await repos.captureImageRepo.insertIgnore({ captureId: cap.captureId, mime: 'image/png', bytes: Buffer.from('x'), byteLen: 1 })
+      for (const [cap] of stamps) {
+        await repos.captureImageRepo.insertIgnore({ captureId: cap.captureId, mime: 'image/png', bytes: Buffer.from('x'), byteLen: 1 })
+        await repos.visionReviewRepo.insertIgnore(review(cap.runId, cap.captureId, 1_000_000_000 + Math.floor(Math.random() * 1_000_000_000)))
+      }
       try {
         for (const [cap, at] of stamps) {
           await repos.captureImageRepo.setKeep(cap.captureId)
@@ -93,6 +107,20 @@ describeIf('db integration', () => {
       await repos.captureImageRepo.insertIgnore({ captureId: a.captureId, mime: 'image/png', bytes: Buffer.from('abcd'), byteLen: 4 })
       expect([...(await repos.captureImageRepo.existingIds([a.captureId, b.captureId, 2_000_000_000]))]).toEqual([a.captureId])
       expect((await repos.captureImageRepo.existingIds([])).size).toBe(0)
+    })
+
+    test('captureImageRepo: keptIds reports only kept images among the ids asked for', async () => {
+      const kept = await newCapture()
+      const unkept = await newCapture()
+      const noImage = await newCapture()
+      for (const c of [kept, unkept]) await repos.captureImageRepo.insertIgnore({ captureId: c.captureId, mime: 'image/png', bytes: Buffer.from('abcd'), byteLen: 4 })
+      try {
+        await repos.captureImageRepo.setKeep(kept.captureId)
+        expect([...(await repos.captureImageRepo.keptIds([kept.captureId, unkept.captureId, noImage.captureId, 2_000_000_000]))]).toEqual([kept.captureId])
+        expect((await repos.captureImageRepo.keptIds([])).size).toBe(0)
+      } finally {
+        for (const c of [kept, unkept]) await repos.captureImageRepo.deleteFor(c.captureId)
+      }
     })
 
     test('visionReviewRepo: insertIgnore is idempotent per pendingFillId and listForCaptures groups by capture', async () => {

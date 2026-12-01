@@ -9,7 +9,8 @@
  * the in-process HTTP app and prints a table. The database stays for a server to be started against it.
  *   A  take-profit and a buy on one day, assumed     B  three kinds of days, one flagged     C  the cycle looks finished (assumed sell-out)
  *   D  many unsettled days                           E  closed with a day to settle           F  assumes from a later day
- *   G  screenshot fills waiting: one row of every label, made through the real intake (a fake vision endpoint answers the uploads)
+ *   G  screenshot fills waiting: one row of every label, made through the real intake (a fake vision endpoint answers the uploads, every
+ *      upload sends a sample picture), and one kept screenshot with an edited, confirmed fill and a rejected one (Vision review page)
  *
  * Without `--at` the real clock is used and the script refuses after 16:00 New York and on a day the market is closed, because then the real
  * "today" of a server is not the day the data were built for. `--at 2026-11-30T10:00:00-05:00` builds and verifies everything as of that
@@ -20,6 +21,7 @@
  * The tickers are fake: the real price provider's requests for them fail and are logged; the seeded closes stay as they are.
  */
 import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import { applyMigrations, closeDb, getDb } from '../apps/server/src/db/client'
 import { getRepos } from '../apps/server/src/db/repos'
 import { createApp, type HttpDeps } from '../apps/server/src/http/app'
@@ -34,6 +36,14 @@ import { describe, verify } from './demo-seed-verify'
 
 const PARENT_URL = 'mysql://root:test@127.0.0.1:3307/'
 const DEFAULT_DB = 'st_demo_ib'
+
+/**
+ * The pictures the uploads send: sample broker screenshots, so that a screenshot link on the pages shows a picture (the fake vision answer decides
+ * the fills, the picture is only what the owner sees). The same picture handed in twice for one run is a duplicate screenshot, so the n-th upload of
+ * the seed takes the n-th file and a sixth upload is refused here, before it could be mistaken for a duplicate.
+ */
+const PICTURES = ['IMG_2109.jpg', 'IMG_2110.jpg', 'IMG_2111.jpg', 'IMG_2112.jpg', 'IMG_2113.jpg']
+const PICTURE_DIR = 'resources/trade_images/mpop'
 
 /** An ISO date and time that ends in `Z` or an offset of the form `+hh:mm`. */
 const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/
@@ -126,9 +136,12 @@ async function main(): Promise<void> {
     const { token } = (await login.json()) as { token: string }
     const req = async (method: string, path: string, body?: unknown, tk?: string): Promise<Response> =>
       app.request(`/api${path}`, { method, headers: { 'content-type': 'application/json', ...(tk ? { authorization: `Bearer ${tk}` } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) })
+    let uploads = 0
     const upload: Shared['upload'] = async (runId, name, fills) => {
+      const file = PICTURES[uploads++]
+      if (file === undefined) throw new Error(`the seed has ${PICTURES.length} sample pictures and no more for the upload ${name}`)
       const form = new FormData()
-      form.append('image', new File([Buffer.from(name)], `${name}.png`, { type: 'image/png' }))
+      form.append('image', new File([await Bun.file(join(PICTURE_DIR, file)).arrayBuffer()], `${name}.jpg`, { type: 'image/jpeg' }))
       form.append('runId', String(runId))
       visionFills = fills
       try {

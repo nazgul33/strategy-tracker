@@ -4,7 +4,9 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { installFetchStub, restoreFetch } from './testing/fetchStub';
+import { holdNext } from './testing/holdFetch';
 import { IB_APP_ROUTES } from './testing/ib';
+import { EDITED, entry } from './testing/visionReview';
 
 GlobalRegistrator.register();
 
@@ -59,7 +61,12 @@ describe('App IB routes', () => {
   beforeEach(() => {
     root = undefined;
     container = undefined;
-    installFetchStub([{ url: '/api/dashboard', json: EMPTY_DASH }, ...IB_APP_ROUTES]);
+    installFetchStub([
+      { url: '/api/dashboard', json: EMPTY_DASH },
+      { url: '/api/ib/vision-reviews', json: { entries: [entry(5, [EDITED], 'SOXL')] } },
+      { url: '/api/vision-reviews', json: { entries: [entry(3, [EDITED], 'AAPL')] } },
+      ...IB_APP_ROUTES,
+    ]);
   });
 
   afterEach(() => {
@@ -107,6 +114,39 @@ describe('App IB routes', () => {
     expect(second).not.toBe(first);
     expect(first.isConnected).toBe(false);
     expect(second.getAttribute('data-run-id')).toBe('2');
+  });
+
+  it('#/ib/vision-review opens the Vision review page with IB and Vision review highlighted', async () => {
+    await open('#/ib/vision-review');
+    expect(document.querySelector('[data-testid="notAvailable"]')).toBeNull();
+    expect(document.querySelector('h1')?.textContent).toBe('Vision review');
+    expect(document.body.textContent).toContain('SOXL');
+    expect(document.body.textContent).not.toContain('AAPL');
+    expect(document.querySelector('[data-capture="5"] a[href="#/ib/7"]')).not.toBeNull();
+    const current = (selector: string) =>
+      [...document.querySelectorAll(`${selector} a`)].filter((a) => a.getAttribute('aria-current') === 'page').map((a) => a.textContent);
+    expect(current('[data-testid="topnav"]')).toEqual(['IB']);
+    expect(current('[data-testid="subnav"]')).toEqual(['Vision review']);
+  });
+
+  it('going from #/mr/vision-review to #/ib/vision-review reads again and shows nothing of the other list', async () => {
+    await open('#/mr/vision-review');
+    expect(document.body.textContent).toContain('AAPL');
+    expect(document.querySelector('[data-capture="3"] a[href="#/mr/7"]')).not.toBeNull();
+    const held = holdNext('GET', '/api/ib/vision-reviews');
+    await act(async () => {
+      window.location.hash = '#/ib/vision-review';
+      window.dispatchEvent(new window.Event('hashchange'));
+    });
+    await flush();
+    expect(document.body.textContent).not.toContain('AAPL');
+    expect(document.querySelector('[data-capture]')).toBeNull();
+    held.release();
+    await flush();
+    expect(document.body.textContent).toContain('SOXL');
+    expect(document.body.textContent).not.toContain('AAPL');
+    expect(document.querySelector('[data-capture="3"]')).toBeNull();
+    expect(document.querySelector('[data-capture="5"] a[href="#/ib/7"]')).not.toBeNull();
   });
 
   it('a malformed IB route opens the Dashboard with its top item highlighted and no second row', async () => {

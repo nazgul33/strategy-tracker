@@ -8,6 +8,7 @@ import type { RepoSurface } from '../repo-types'
 import { withRunLock } from '../run-lock'
 import { knownOrderPrice } from '../vr/capture-match'
 import { existingEntry, matchIbFills } from './capture-match'
+import { shownMarks } from './pending-dups'
 import { labelRows, type IbPendingLabel } from './pending-labels'
 import { loadDaysExpected, type IbDayRepos } from './pending-days'
 import type { IbRepos, IbRunRow, NewIbPending } from './repo-types'
@@ -60,20 +61,26 @@ export async function ingestIbCapture(
     }))
 
     const labels = NO_LABELS()
+    let possibleDuplicates = 0
     if (rows.length > 0) {
       // Labelled before anything is written, so a failed read leaves no row. The list labels all waiting rows of a day together, older ids first,
       // so the new rows are labelled with the rows that wait on the same days: they are inserted in this order, so their ids will ascend above every existing one.
       const dates = new Set(rows.map((r) => r.filledOn))
       const days = await loadDaysExpected(run, [...dates], repos)
       const firstNew = waiting.reduce((top, r) => Math.max(top, r.id), 0) + 1
-      const labelled = labelRows([
-        ...waiting.filter((r) => dates.has(r.filledOn)),
-        ...rows.map((r, n) => ({ id: firstNew + n, side: r.side, shares: r.shares, orderPrice: r.orderPrice, filledOn: r.filledOn })),
-      ], days, booked.filter((f) => dates.has(f.filledOn)))
-      for (let n = 0; n < rows.length; n++) labels[labelled.get(firstNew + n)!.label] += 1
+      const newRows = rows.map((r, n) => ({ ...r, id: firstNew + n }))
+      const bookedOfDays = booked.filter((f) => dates.has(f.filledOn))
+      const waitingOfDays = waiting.filter((r) => dates.has(r.filledOn))
+      const labelled = labelRows([...waitingOfDays, ...newRows], days, bookedOfDays)
+      // The reply counts what the list will show: the marks of the list's own rule, over the rows that wait on those days and the new ones.
+      const shown = shownMarks(run.ticker, [...waitingOfDays, ...newRows], days, bookedOfDays, today)
+      for (let n = 0; n < rows.length; n++) {
+        labels[labelled.get(firstNew + n)!.label] += 1
+        if (shown.has(firstNew + n)) possibleDuplicates += 1
+      }
       await repos.ibPendingRepo.insertMany(rows)
       await storeCaptureImage(repos, claim.id, image)
     }
-    return { waiting: rows.length, dropped, possibleDuplicates: rows.filter((r) => r.dupPrice !== null).length, labels }
+    return { waiting: rows.length, dropped, possibleDuplicates, labels }
   })
 }

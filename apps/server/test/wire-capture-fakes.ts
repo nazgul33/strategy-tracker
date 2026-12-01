@@ -115,7 +115,7 @@ export function makeCaptureFakes(opts: FakeOpts = {}) {
   };
   const correctionFake = fakeCorrectionRepo();
   // Ingest stores the screenshot and a resolution archives it; these tests do not inspect either.
-  const captureImageRepo = { async insertIgnore(_row: CaptureImageInsert) { return true }, async getBytes(_captureId: number) { return null }, async isKept(_captureId: number) { return false }, async setKeep(_captureId: number) {}, async deleteFor(_captureId: number) {}, async discard(_captureId: number) {}, async listKept(_limit: number) { return [] } };
+  const captureImageRepo = { async insertIgnore(_row: CaptureImageInsert) { return true }, async getBytes(_captureId: number) { return null }, async isKept(_captureId: number) { return false }, async setKeep(_captureId: number) {}, async deleteFor(_captureId: number) {}, async discard(_captureId: number) { return false }, async listKept(_limit: number) { return [] } };
   const visionReviewRepo = { async insertIgnore(_row: VisionReviewInsert) {}, async listForCaptures(_captureIds: number[]) { return [] }, async deleteFor(_captureId: number) {} };
   const ibFakes = makeIbFakes({ otherRuns: () => [...runs, ...vrFakes.runs] });
   const vrFakes = makeVrFakes({ otherRuns: () => [...runs, ...ibFakes.runs] });

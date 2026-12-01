@@ -43,4 +43,33 @@ describeIf('db integration: the rows listSent reads', () => {
     ])
     expect(typeof rows[0]!.cycleSeq).toBe('number')
   })
+
+  test('ordersForDates answers the orders of the row latestForDate gives, one query for the days, and nothing for a day with no row of the kinds', async () => {
+    const runId = await newRun()
+    const other = await newRun()
+    const log = (run: number, tradeDate: string, kind: 'morning' | 'resend' | 'provisional' | 'skipped' | 'paused', ordersJson: string) =>
+      repos.ibDayLogRepo.insert({ runId: run, tradeDate, kind, stateJson: '{"cycleSeq":1}', ordersJson, explainJson: '[]', engineVersion: 3 })
+    await log(runId, '2026-11-03', 'morning', '["morning 03"]')
+    const resend = await log(runId, '2026-11-03', 'resend', '["resend 03"]')
+    await log(runId, '2026-11-04', 'provisional', '["provisional 04"]')
+    await log(runId, '2026-11-05', 'morning', '["morning 05"]')
+    await log(runId, '2026-11-05', 'skipped', '["skipped 05"]')
+    await log(other, '2026-11-09', 'morning', '["other 09"]')
+    const days = ['2026-11-09', '2026-11-05', '2026-11-04', '2026-11-03', '2026-11-06']
+    const kinds = ['morning', 'resend'] as const
+    const rows = await repos.ibDayLogRepo.ordersForDates(runId, days, kinds)
+    expect(rows).toEqual([
+      { tradeDate: '2026-11-03', ordersJson: '["resend 03"]' },
+      { tradeDate: '2026-11-05', ordersJson: '["morning 05"]' },
+    ])
+    expect(rows.every((r) => Object.keys(r).sort().join() === 'ordersJson,tradeDate')).toBe(true)
+    for (const d of days) {
+      const latest = await repos.ibDayLogRepo.latestForDate(runId, d, kinds)
+      expect(rows.find((r) => r.tradeDate === d)?.ordersJson ?? null).toBe(latest?.ordersJson ?? null)
+    }
+    expect((await repos.ibDayLogRepo.latestForDate(runId, '2026-11-03', kinds))!.id).toBe(resend)
+    expect(await repos.ibDayLogRepo.ordersForDates(runId, days, ['provisional'])).toEqual([{ tradeDate: '2026-11-04', ordersJson: '["provisional 04"]' }])
+    expect(await repos.ibDayLogRepo.ordersForDates(runId, [], kinds)).toEqual([])
+    expect(await repos.ibDayLogRepo.ordersForDates(runId, days, [])).toEqual([])
+  })
 })

@@ -15,19 +15,29 @@ const FIELD_LABEL: Record<Field, string> = {
   fee: 'pendingColFee',
 };
 
-// A rejected fill has no final values; every field of a confirmed one is compared. The fee is
-// the exception: the system derives it when vision read none, so a differing fee is a change
-// only when the operator supplied one (`feeOverridden`). Checking `edited` instead would
-// highlight the derived fee again whenever any other field was corrected.
+// A rejected fill has no final values; every field of a confirmed one is compared. A field the
+// read left empty counts as changed only for an edited fill: a fill that arrived with no date
+// and was confirmed as it stands, and a fill decided before the read values were kept, are
+// booked values that were never compared with anything. The fee is the other exception: the
+// system derives it when vision read none, so a differing fee is a change only when the
+// operator supplied one (`feeOverridden`). Checking `edited` instead would highlight the
+// derived fee again whenever any other field was corrected.
 function changedFields(fill: VisionReviewFillDto): ReadonlySet<Field> {
   if (!fill.final) return new Set();
   const { detected, final } = fill;
-  return new Set(FIELDS.filter((f) => detected[f] !== final[f] && (f !== 'fee' || fill.feeOverridden)));
+  return new Set(
+    FIELDS.filter(
+      (f) => detected[f] !== final[f] && (f !== 'fee' || fill.feeOverridden) && (detected[f] !== null || fill.edited),
+    ),
+  );
 }
 
 // Vision read no fee and the operator did not supply one: the booked fee is the derived one.
+// Nothing is said when nothing at all was read (a fill decided before the read values were kept).
 function feeWasDerived(fill: VisionReviewFillDto): boolean {
-  return fill.final !== null && !fill.feeOverridden && fill.detected.fee === null && fill.final.fee !== null;
+  const { detected } = fill;
+  const nothingRead = FIELDS.every((f) => detected[f] === null);
+  return fill.final !== null && !fill.feeOverridden && !nothingRead && detected.fee === null && fill.final.fee !== null;
 }
 
 function FillRows({ fill }: { fill: VisionReviewFillDto }) {
@@ -112,6 +122,7 @@ function FillRows({ fill }: { fill: VisionReviewFillDto }) {
 // was booked, with the fields the operator changed marked.
 export function VisionReviewEntry({
   entry,
+  runHref,
   onDelete,
   busy = false,
   deleteDisabled = false,
@@ -119,6 +130,7 @@ export function VisionReviewEntry({
   onCancel,
 }: {
   entry: VisionReviewEntryDto;
+  runHref: string;
   onDelete: () => void;
   busy?: boolean;
   deleteDisabled?: boolean;
@@ -148,7 +160,7 @@ export function VisionReviewEntry({
       <div data-capture={entry.captureId} className="space-y-3">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <span className="font-semibold">{entry.ticker}</span>
-          <a href={`#/mr/${entry.runId}`} className="text-xs text-primary underline">
+          <a href={runHref} className="text-xs text-primary underline">
             {t('visionReviewRun', { id: entry.runId })}
           </a>
           <span className="text-xs tabular-nums text-muted-foreground">{isoDateTime(entry.createdAt)}</span>

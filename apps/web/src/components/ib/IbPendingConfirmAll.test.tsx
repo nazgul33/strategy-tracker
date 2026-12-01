@@ -169,7 +169,7 @@ describe('IbPendingRows confirm all', () => {
     await h.clickId('ibPendingConfirmAll');
     expect(byId('ibConfirmAllSummary')).toBeNull();
     expect(text('ibPendingPanelError')).toBe(
-      'The server had a problem (boom). Try again; if it keeps failing, check the server log. Some of them may have been booked. The list was read again.',
+      'The server had a problem (boom). Try again; if it keeps failing, check the server log. Some of them may have been booked.',
     );
     expect(gets).toBe(before + 1);
     expect(changed).toBe(1);

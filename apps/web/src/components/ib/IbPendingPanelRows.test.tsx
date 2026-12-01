@@ -126,7 +126,7 @@ describe('IbPendingPanel with waiting screenshot fills', () => {
     expect(h.dialogOpen()).toBe(false);
     expect(gets).toBe(2);
     expect(byId('ibPendingRow-41')).toBeNull();
-    expect(byId('ibPendingPanelError')!.textContent).toBe('That screenshot fill was already confirmed or rejected. Reload the page.');
+    expect(byId('ibPendingPanelError')!.textContent).toBe('That screenshot fill was already confirmed or rejected.');
     expect(changed).toBe(1);
   });
 

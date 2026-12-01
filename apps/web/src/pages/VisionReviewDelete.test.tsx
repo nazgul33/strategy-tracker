@@ -13,6 +13,7 @@ const React = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { act } = await import('react');
 const { VisionReviewPage } = await import('./VisionReview');
+const { MR_VISION_REVIEW } = await import('../visionreviewsources');
 
 const d = React.createElement;
 
@@ -56,7 +57,7 @@ describe('VisionReviewPage deletes', () => {
   async function render(routes: Route[]): Promise<FetchCalls> {
     const calls = installFetchStub(routes);
     await act(async () => {
-      root.render(d(VisionReviewPage));
+      root.render(d(VisionReviewPage, MR_VISION_REVIEW));
     });
     await flush();
     return calls;
