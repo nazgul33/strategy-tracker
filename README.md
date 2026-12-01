@@ -527,7 +527,10 @@ first time, while the table is empty) and nothing is read when the server starts
 this version the first read is the next of those times, and the Settings page says "The calendar has
 not been read yet." until then. A read that cannot be understood (a page that is not the list, a list
 with no row from the asked day on) changes nothing: the entries already stored keep counting, and if the
-calendar was not read for more than two days the app says so (below).
+calendar was not read for more than two days the app says so (below). So does an answer that lacks more
+than half of ten or more upcoming entries the last reads listed: a list that drops most of its rows at
+once has failed, it has not postponed them all (the log says "read refused"; with fewer than ten
+entries the answer is read as it is).
 
 **The calendar never records a split.** Only the price provider's report of a split records it (the
 stored prices of the ticker and its stored candles are then adjusted, see "Bar-cache caveat" and "Price
@@ -544,7 +547,11 @@ twice in a row (postponed or cancelled) is *gone*; a gone or dismissed entry is 
   The ratio is new shares for old ones, as the provider writes it: `1 : 4` is "1-for-4", one new share
   for four old ones. Percent entries are read as a stock dividend (`5%` is 21-for-20). When an entry that
   was announced is no longer on the list, one message says so ("Split calendar: the split of X listed for
-  2026-12-15 is no longer on the list."). A split the calendar lists for a ticker that has no run and is
+  2026-12-15 is no longer on the list."); when an active Infinite Buying run is on the ticker the
+  message adds "If a run's orders waited for this split today, send them again from the run's page."
+  (an entry that turns gone on a morning it blocked a run unblocks the run, and nothing sends the orders by
+  themselves then). An entry that comes back on the list after it was gone is announced again, and told
+  gone again if it goes again. A split the calendar lists for a ticker that has no run and is
   not on your list is stored and never told. Mean-reversion and Value Rebalancing books are not adjusted
   for a split (GitHub issue #158): the message names their runs, as the split announcement does.
 - **Needs your decision.** The Settings page has a list of what only you can decide, above the table of
@@ -557,7 +564,10 @@ twice in a row (postponed or cancelled) is *gone*; a gone or dismissed entry is 
     recorded. Button: **Start again** (what it does is under "Price candles"), or leave it as it is.
   - *Calendar split not seen*: the calendar listed a split of a ticker the app held prices of before
     its day, two trading days have passed since its day, no split of the ticker was recorded or entered
-    near it, the ticker is not stopped, and the provider shows neither a report nor a price change.
+    near it, the ticker is not stopped, and the provider shows neither a report nor a price change
+    (when the ticker was stopped and started again within five trading days before the entry's day, the
+    item says that instead: the provider has not reported the split, its prices changed and the
+    ticker's candles were started again on that day).
     Buttons: **Keep watching** (the item goes and comes back after five trading days, and is told by
     message again when it comes back) and **Dismiss** (it did not happen, or the calendar is wrong: the
     entry is ignored from then on).
@@ -566,7 +576,8 @@ twice in a row (postponed or cancelled) is *gone*; a gone or dismissed entry is 
     is the one recorded. It says to check the shares of your runs on the ticker. Button: **OK**.
   A stopped ticker whose entry is dismissed stays stopped (its candles still differ), and its stop is
   a decision. An entry whose split the provider never reports becomes a *not seen* item as soon as the
-  stop ends (by **Start again**, or on its own): dismiss it.
+  stop ends (by **Start again**, or on its own): dismiss it (its text then says that the candles were
+  started again, since the price change it would show is no longer in them).
 - **Split calendar table.** Under the list, the entries of the tickers the app collects, from 30 days
   back (and every entry that has an open item), newest day first, with their state: *Upcoming*,
   *Waiting for the provider* (its day is today or past), *Recorded* (the provider's split is
@@ -588,7 +599,8 @@ twice in a row (postponed or cancelled) is *gone*; a gone or dismissed entry is 
 - **The split announcement.** When the provider's split is recorded and announced, the message ends with
   "This split is not on the split calendar." when the calendar was read within two days and lists no
   entry of the ticker near that day (a gone or dismissed entry counts as listed, since the calendar did
-  list it).
+  list it). Of a split dated more than 120 days before today it says nothing: the calendar does not
+  reach back that far.
 
 ### An Infinite Buying run on a split morning
 
@@ -627,13 +639,17 @@ decision" (or the run's page, for an Infinite Buying run); the app has no link t
 
 - A split appears on the calendar for a ticker you track: "Split calendar: X 5-for-4 on 2026-12-15.
   Runs on this ticker: #3 My run." Once per entry; again as "Split calendar: the split of X listed for
-  2026-12-15 is no longer on the list." if it is gone.
+  2026-12-15 is no longer on the list." if it is gone (with the sentence about sending a run's orders
+  again when an active Infinite Buying run is on the ticker).
 - A stop that nothing explains: "Price candles for X are not being stored: the provider's prices changed
   and neither a reported split nor the split calendar explains it. Decide on the Settings page ("Needs
   your decision")." Once per stop; the daily message repeats it every day while it lasts.
 - A calendar split not seen: "The split calendar listed X 5-for-4 for 2026-12-15; the price provider
   shows neither a report nor a price change. Decide on the Settings page ("Needs your decision")." Once
-  per item, and again when "Keep watching" brings it back.
+  per item, and again when "Keep watching" brings it back. For a ticker that was started again just before
+  the entry's day: "The split calendar listed X 5-for-4 for 2026-12-15; the price provider has not
+  reported it, and this ticker's candles were started again on 2026-12-10 after its prices changed.
+  Decide on the Settings page ("Needs your decision")."
 - Ratios that differ: "X: the split calendar lists 5-for-4 for 2026-12-15; the price provider reported
   2-for-1, which is what is recorded. Decide on the Settings page ("Needs your decision")."
 - A stop that is explained is told in the daily message only: "Price candles for X wait for a split to be
