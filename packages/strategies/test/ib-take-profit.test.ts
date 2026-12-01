@@ -65,6 +65,11 @@ test('the daily high decides when no candle did, for one row written before 09:3
   expect(judge(low, null)?.outcome).toBe('uncertain')
 })
 
+test('a candle that reached the price is seen before the daily high is looked at, whatever the row\'s time', () => {
+  const j = judge([bar(10, 0, 'regular', PRICE)], PRICE + 100n)
+  expect(j).toMatchObject({ outcome: 'filled', seen: { by: 'candle', startAt: T(10, 0), session: 'regular' } })
+})
+
 test('the daily high does not decide for a row written at or after 09:30 while regular candles are stored', () => {
   const low = [bar(10, 0, 'regular', 510_000n)]
   expect(judge(low, PRICE + 100n, T(9, 45))?.outcome).toBe('uncertain')

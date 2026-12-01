@@ -14,6 +14,7 @@ export interface IbTakeProfitJudgement {
   seen: IbSeen | null
 }
 export interface IbJudgeInput {
+  /** The sent rows of the day, ascending by `sentAt` (the list's order breaks ties): the later row in the list is the one at the broker. */
   rows: readonly IbSentDay[]
   bars: readonly IbDayBar[]
   /** The daily bar's high in the day's basis; null when the day's close is not stored or no high is. */
@@ -34,13 +35,16 @@ interface Part { sentAt: number; takeProfit: IbOrder | null; bars: IbDayBar[] }
 
 const priceOf = (o: IbOrder): bigint => o.price as bigint
 
-/** The rows of the newest row's cycle with readable orders, each with its placed take-profit and its window of candles. */
+/**
+ * The rows of the newest row's cycle, each with its placed take-profit and its window of candles. A row whose orders cannot be read
+ * was still sent and replaced what was at the broker: it takes part with no take-profit and closes the window before it.
+ */
 function partsOf(rows: readonly IbSentDay[], bars: readonly IbDayBar[]): Part[] {
   const newest = rows[rows.length - 1]
   if (!newest) return []
   const parts: Part[] = rows
-    .filter((r) => r.cycleSeq === newest.cycleSeq && r.orders !== null)
-    .map((r) => ({ sentAt: r.sentAt, takeProfit: (r.orders as readonly IbOrder[]).find(placed) ?? null, bars: [] }))
+    .filter((r) => r.cycleSeq === newest.cycleSeq)
+    .map((r) => ({ sentAt: r.sentAt, takeProfit: r.orders?.find(placed) ?? null, bars: [] }))
   for (const c of bars) {
     let owner = -1
     parts.forEach((p, i) => { if (p.sentAt < c.startAt + CANDLE_SECONDS) owner = i })
@@ -62,9 +66,12 @@ const candleSeen = (c: IbDayBar): IbSeen => ({ by: 'candle', startAt: c.startAt,
 
 /**
  * Which sent row's take-profit was at the broker when its price was reached, before or after the close, and which candle showed it.
- * Null when no row that takes part has a placed limit take-profit.
+ * An uncertain judgement is only ever about the newest row's own placed limit take-profit. Null when the newest row cannot be read,
+ * or when no row that takes part has a placed limit take-profit, or when the newest row has none and no earlier row's was reached.
  */
 export function ibJudgeTakeProfit(input: IbJudgeInput): IbTakeProfitJudgement | null {
+  const newestRow = input.rows[input.rows.length - 1]
+  if (!newestRow || newestRow.orders === null) return null
   const parts = partsOf(input.rows, input.bars)
   const withTp = parts.filter((p) => p.takeProfit !== null)
   if (withTp.length === 0) return null
@@ -82,30 +89,31 @@ export function ibJudgeTakeProfit(input: IbJudgeInput): IbTakeProfitJudgement | 
     if (only && only.takeProfit && only.sentAt < input.regularOpenAt && high >= priceOf(only.takeProfit)) {
       return filled(only.takeProfit, 'before-close', { by: 'day-high' })
     }
-    if (!input.bars.some((c) => c.session === 'regular')) {
-      const newestTp = withTp[withTp.length - 1]!.takeProfit!
-      if (high >= priceOf(newestTp)) return filled(newestTp, 'before-close', { by: 'day-high' })
+    const own = parts[parts.length - 1]!.takeProfit
+    if (own && !input.bars.some((c) => c.session === 'regular') && high >= priceOf(own)) {
+      return filled(own, 'before-close', { by: 'day-high' })
     }
   }
 
   const last = parts[parts.length - 1]!
-  if (last.takeProfit) {
-    const c = earliestReaching(last.bars, ['post'], priceOf(last.takeProfit))
-    if (c) return filled(last.takeProfit, 'after-close', candleSeen(c))
-  }
-
-  const uncertain = last.takeProfit ?? withTp[withTp.length - 1]!.takeProfit!
-  return { order: uncertain, outcome: 'uncertain', place: null, seen: null }
+  if (!last.takeProfit) return null
+  const c = earliestReaching(last.bars, ['post'], priceOf(last.takeProfit))
+  if (c) return filled(last.takeProfit, 'after-close', candleSeen(c))
+  return { order: last.takeProfit, outcome: 'uncertain', place: null, seen: null }
 }
 
-/** The newest row's orders with its take-profit order replaced by the judged one, or the judged one added when the newest row has none. */
+/**
+ * The newest row's orders (`rows` ascending, as for `ibJudgeTakeProfit`), unchanged, except when an earlier row's take-profit was reached:
+ * then every take-profit order of the newest row, of any type and with any remark, is removed and the judged order takes the place of the
+ * first one removed (the end of the list when there was none). A judged list has at most one take-profit order.
+ */
 export function ibJudgedOrders(rows: readonly IbSentDay[], judgement: IbTakeProfitJudgement | null): IbOrder[] {
   const newest = rows[rows.length - 1]
   if (!newest || newest.orders === null) return []
   const orders = [...newest.orders]
-  if (judgement === null) return orders
-  const at = orders.findIndex(isTakeProfitLimit)
-  if (at >= 0) orders[at] = judgement.order
-  else orders.push(judgement.order)
-  return orders
+  if (judgement === null || judgement.outcome !== 'filled' || newest.orders.find(placed) === judgement.order) return orders
+  const at = orders.findIndex((o) => o.kind === 'take-profit')
+  const kept = orders.filter((o) => o.kind !== 'take-profit')
+  kept.splice(at >= 0 ? at : kept.length, 0, judgement.order)
+  return kept
 }

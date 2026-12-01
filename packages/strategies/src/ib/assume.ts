@@ -31,6 +31,7 @@ function judged(order: IbOrder, j: IbTakeProfitJudgement): IbAssumedRow {
 /**
  * What the close (and the high, when stored) of a day implies for each order sent that day. Rows come back in the order given.
  * With a take-profit judgement (from the day's candles) the limit take-profit row is the judgement's; every other row is judged as without.
+ * The list handed in must then be `ibJudgedOrders(rows, judgement)`: the judgement applies to the list's one limit take-profit order.
  */
 export function ibAssumeDay(orders: readonly IbOrder[], close: bigint, high: bigint | null, takeProfit?: IbTakeProfitJudgement | null): IbAssumedRow[] {
   const target = takeProfit ? orders.find(isTakeProfitLimit) : undefined
