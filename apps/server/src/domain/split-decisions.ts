@@ -196,7 +196,7 @@ export async function loadSplitBoard(deps: { repos: BoardRepos; today: ISODate; 
         decided.add(e.id)
       } else if (pastTwoTradingDays(e.effectiveOn, today) && answeredBy(e, splits) === null
         && (e.askAfter === null || e.askAfter <= today) && !row?.held && await heldPricesBefore(e.effectiveOn)) {
-        // a ticker started again within five trading days before the entry's day was held for the price change this very split
+        // a ticker started again on or after the fifth trading day before the entry's day was held for the price change this very split
         // brings: the item then says so, as "no price change" would be false
         const restarted = row?.restartedOn ?? null
         found.push({

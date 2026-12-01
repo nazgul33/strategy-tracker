@@ -565,9 +565,9 @@ twice in a row (postponed or cancelled) is *gone*; a gone or dismissed entry is 
   - *Calendar split not seen*: the calendar listed a split of a ticker the app held prices of before
     its day, two trading days have passed since its day, no split of the ticker was recorded or entered
     near it, the ticker is not stopped, and the provider shows neither a report nor a price change
-    (when the ticker was stopped and started again within five trading days before the entry's day, the
-    item says that instead: the provider has not reported the split, its prices changed and the
-    ticker's candles were started again on that day).
+    (when the ticker was stopped and started again, no earlier than five trading days before the
+    entry's day, the item says that instead: the provider has not reported the split, its prices
+    changed and the ticker's candles were started again on that day).
     Buttons: **Keep watching** (the item goes and comes back after five trading days, and is told by
     message again when it comes back) and **Dismiss** (it did not happen, or the calendar is wrong: the
     entry is ignored from then on).
@@ -646,8 +646,8 @@ decision" (or the run's page, for an Infinite Buying run); the app has no link t
   your decision")." Once per stop; the daily message repeats it every day while it lasts.
 - A calendar split not seen: "The split calendar listed X 5-for-4 for 2026-12-15; the price provider
   shows neither a report nor a price change. Decide on the Settings page ("Needs your decision")." Once
-  per item, and again when "Keep watching" brings it back. For a ticker that was started again just before
-  the entry's day: "The split calendar listed X 5-for-4 for 2026-12-15; the price provider has not
+  per item, and again when "Keep watching" brings it back. For a ticker that was started again around
+  the entry's day or after it (no earlier than five trading days before it): "The split calendar listed X 5-for-4 for 2026-12-15; the price provider has not
   reported it, and this ticker's candles were started again on 2026-12-10 after its prices changed.
   Decide on the Settings page ("Needs your decision")."
 - Ratios that differ: "X: the split calendar lists 5-for-4 for 2026-12-15; the price provider reported

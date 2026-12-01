@@ -85,7 +85,7 @@ async function planRun(deps: DayDeps, listed: IbRunRow, today: ISODate, pass: Pa
   const afterWaiting = async (outcome: Outcome | 'replan'): Promise<Outcome> => {
     if (outcome !== 'replan') return outcome
     if (!pass.retried) return planRun(deps, listed, today, { ...pass, retried: true })
-    console.log('ib morning: the run was blocked again after it was planned once more in this pass, left to the next pass:', { runId: listed.id, ticker: listed.ticker })
+    console.log('ib morning: the run was blocked again after it was planned once more in this pass, left to the next morning (no pass comes after the last):', { runId: listed.id, ticker: listed.ticker })
     return 'nothing'
   }
   if (await repos.ibDayLogRepo.latestForDate(listed.id, today, SENT_KINDS)) return 'nothing'

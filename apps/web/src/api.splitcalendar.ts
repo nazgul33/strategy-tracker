@@ -48,7 +48,7 @@ export type SplitDecisionDto =
   | {
       kind: 'not-seen';
       entry: SplitEntryDto;
-      /** the day the ticker's candles were started again, when that was within five trading days before the entry's day */
+      /** the day the ticker's candles were started again, when that was on or after the fifth trading day before the entry's day */
       restartedOn: string | null;
     }
   | { kind: 'ratios-differ'; entry: SplitEntryDto; recorded: { effectiveOn: string; numerator: number; denominator: number } };
