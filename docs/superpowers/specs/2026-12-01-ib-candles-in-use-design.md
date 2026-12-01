@@ -1,51 +1,75 @@
-# Infinite Buying reads the candles: the morning reference price and the take-profit — Design
+# Infinite Buying reads the candles: the take-profit and the morning reference price — Design
 
-Date: 2026-12-01
-Status: draft for the owner's approval
+Date: 2026-12-01 (revised the same day, after the candle collector and the split calendar were built)
+Status: for the owner's approval
 Size: a project (it changes how assumed fills are worked out)
-Depends on: `2026-12-01-intraday-candles-design.md` (the collector and the table `price_bars`)
+Depends on: `2026-12-01-intraday-candles-design.md` and `2026-12-01-candle-holds-design.md` (the
+collector, the table `price_bars`, holds), `2026-12-01-split-calendar-design.md` (a run blocked on a
+split morning, the send after a recorded split). `AGENTS.md` describes all three as built.
 
 ## Intent and why
 
 The method (`2026-11-28-ib-v4-method.md`, decisions D38, D43, D50) says two things the app only
 half does:
 
-- The reference price of a morning is the pre-market price at 04:30 New York. The app reads it
-  with a request of its own and keeps one number.
 - The "normal" take-profit is a limit order that works in the pre-market, the regular session and
-  the after-market. The app judges it by the regular session's high alone, so a take-profit that
-  filled outside it shows as "uncertain" and has to be booked by hand (#163).
+  the after-market. The app judges it by the regular session's high alone, and only once the day's
+  close is stored. So a take-profit that filled outside the regular session shows as "uncertain"
+  and has to be booked by hand (#163), and one that filled at 10:00 is not in the run's figures
+  until the next morning.
+- The reference price of a morning is the pre-market price at 04:30 New York. The app reads it
+  with a request of its own at 04:30. When that request has nothing, or when the day's orders are
+  made later (a hold answered after 07:00, a split morning answered on the web), the orders stand
+  on the last close and are marked provisional (#141, #195).
 
-With 30-minute candles of all three sessions stored, both can be read from one place, and the
-take-profit can be judged the way the order really works. The owner also wants the candles used
-during the day, and decided how: **when the candles show the take-profit price reached and the
-order type is "normal", assume the take-profit filled, at that moment.**
+With 30-minute candles of all three sessions stored, the take-profit can be judged the way the
+order really works, during the day, and a morning whose request failed still has a pre-market
+price in the database.
 
 ## The owner's decisions
 
-- The collected candles are shared with the 04:30 job, the take-profit rule and whatever else
-  can use them.
-- During the day, a "normal" take-profit whose price the candles show reached is assumed filled.
-  A take-profit of type LOC is never judged before the close.
+- The collected candles are shared with the 04:30 job, the take-profit rule and whatever else can
+  use them.
+- During the day, a "normal" take-profit whose price the candles show reached is assumed filled,
+  at that moment. A take-profit of type LOC is never judged before the close.
+- Orders are not sent again when the recalculated orders of the day are the same as the ones sent.
+- The reference price stays what D43 says: the pre-market price collected at 04:30, else the last
+  close.
+
+## What was measured since the first draft
+
+On 2026-12-01 at 04:31 and 04:33 New York (posted on #141): the provider serves today's pre-market
+bars live. The close of the 04:00 30-minute candle differed from the price of the 04:30 request by
+2 cents on both tickers measured (the request also counts the 04:30 minute bar), and at 04:31 the
+04:00 candle was not on the provider's grid yet (it was at 04:33). The first collector run that can
+store the 04:00 candle is the one at 04:33, after the 04:30 pass. So the candle cannot replace the
+request at 04:30, and the first draft's "measured equal" does not hold; the reference price below
+is changed accordingly.
 
 ## Goals
 
-1. The 04:30 job takes its reference price from the stored 04:00 candle, and falls back to
-   today's request when that candle is not there.
-2. A "normal" take-profit is assumed filled when a candle of its day, in any session, reached its
-   price; reached only in the after-market, it is counted after the day's close fills.
-3. On the day itself the take-profit is assumed filled as soon as a collector run sees the price
-   reached: the run's figures count it from then on, the Orders tab says so, and the owner gets
-   one Telegram line.
-4. A day with no stored candles is judged exactly as today.
+1. A "normal" take-profit is assumed filled when a stored candle of its day, in any session,
+   reached its price while the order was out; reached only in the after-market, it is counted
+   after the day's close fills.
+2. On the day itself the take-profit is assumed filled as soon as a collector run sees the price
+   reached: the run's figures count it from then on, the run page says so, and the owner gets one
+   Telegram line.
+3. A day with no stored candles is judged exactly as today.
+4. When a reference price is needed for today and none is stored, the stored 04:00 candle of today
+   is used before the last close: by the passes from 05:00 on, by the send after a recorded split,
+   and by every later reading of the day's plan.
 
 ## Non-goals
 
 - The close. Limit-on-close and market-on-close orders keep filling at the daily bar's official
   close; the last regular candle is a few cents off it.
 - Judging any other order during the day. Only the take-profit limit can fill before the close.
-- Changing today's orders when the take-profit is assumed filled: a fill dated a day counts from
-  the next trading morning, as now.
+- Changing today's orders when today's take-profit is assumed filled: a fill dated a day counts
+  from the next trading morning, as now.
+- Replacing the 04:30 request, or waiting for a pre-market price: when the 04:30 pass has no
+  pre-market price it uses the last close, as D43 says and as now. A reference price that is
+  stored is never replaced by a candle.
+- Running the collector from inside the 04:30 job.
 - Values during the day anywhere else (the dashboard keeps valuing at the last stored close).
 - Mean reversion and Value Rebalancing.
 - The simulator (the next round); it will read the same candles through the same rule.
@@ -54,216 +78,304 @@ order type is "normal", assume the take-profit filled, at that moment.**
 
 - A take-profit counted twice: once assumed from the candles and once booked by the owner.
 - A day already settled that changes because a later candle reached the price.
-- A morning priced on the last close because the candle was late, when today's request would
-  have had the pre-market price.
 - A Telegram line every 30 minutes for the same take-profit.
+- Orders sent again that are the same as the ones at the broker.
 - An assumption the owner cannot trace: wherever the take-profit is assumed filled, the page and
-  the message say in which session and at what time the price was reached.
+  the message say in which session and in which half hour the price was reached.
+- A reference price on the wrong share basis on a split morning.
 
 ## Approaches
 
 **The take-profit rule**
 
-1. **Judge by the candles of every session, from the moment the orders went out; fall back to
-   the daily high where no candles are stored** (chosen). It is what D38 describes, uses data
-   the app holds, and leaves every day before collecting began as it is.
+1. **Judge by the candles of every session, from the moment the orders went out; fall back to the
+   daily high where no candles are stored** (chosen). It is what D38 describes, uses data the app
+   holds, and leaves every day before collecting began as it is.
 2. **Keep the regular-session high and add an "after hours" tick-box for the owner.** No rule
    change, but it leaves the owner booking by hand what the app can see.
-3. **Fetch the day's candles on demand when a day is judged.** No stored data needed, but a
-   day older than 60 days could never be judged again, and every read would depend on the
+3. **Fetch the day's candles on demand when a day is judged.** No stored data needed, but a day
+   older than 60 trading days could never be judged again, and every read would depend on the
    provider.
 
 **During the day**
 
-1. **Assume at once, count at once, tell once** (chosen; the owner's decision). The figures move
-   when the price is reached.
+1. **Assume at once, count at once, tell once** (chosen; the owner's decision).
 2. **Tell at once, count next morning.** Simpler, but the page would show shares the owner no
    longer holds for the rest of the day, which is what the owner asked to end.
 
+**The reference price**
+
+1. **The 04:30 request first, the stored 04:00 candle as the fallback before the last close**
+   (chosen). The request is D43's price and is there at 04:30; the candle is in the database
+   afterwards, for every reading that today falls back to the last close.
+2. **The candle first** (the first draft). It would move the price by a cent or two against the
+   rule in use, and at 04:30 the candle is not stored, so the 04:30 job would have to run the
+   collector itself: a fetch that can hold a ticker or record a split in the middle of a pass.
+3. **Leave the reference price alone.** Keeps the provisional orders of #141 and #195.
+
 ## How it works
-
-### The reference price
-
-Each pass of the 04:30 job already begins by asking the provider for the last close and the split
-events of its tickers. Right after that, and before any run is planned, the pass runs the
-collector's regular fetch (the last 5 days, never a backfill, also for a ticker the collector has
-not seen yet) for each of those tickers. A split that fetch reports and the recorder cannot
-record makes the ticker `split-pending` for the pass, exactly as one reported by the close
-request does.
-
-The reference price of a ticker is then, in this order:
-
-1. the close of the stored 30-minute candle that starts at 04:00 New York today;
-2. when there is none (the provider had not put it on the grid yet, or the collector stored
-   nothing for the ticker): today's 1-minute request, as now (`fetchPreMarketPrice`);
-3. the last close, as now.
-
-It is stored once per ticker per day in `ib_reference_prices`, source `premarket` for 1 and 2.
-The two pre-market readings were measured equal on five days (the 04:00 candle's close is the
-last 1-minute close of 04:00 to 04:29). The 1-minute request stays as the second step because a
-grid candle was seen to lag its own window, and a missing reference price prices the whole day's
-orders on the last close.
 
 ### Which candles judge a take-profit
 
-**The orders of a day and their moments.** A day can have several sent rows: the morning one and
-resends. Each gets the moment it was sent, from the app's clock (a new column on `ib_day_logs`;
-rows from before it are read through their creation time). The take-profit that was at the broker
-at a given moment is the one of the row sent last before it.
+**The sent rows of a day and their moments.** A day can have several sent rows in the daily log:
+the morning one and resends (the kinds `morning` and `resend`). Each has the moment it was written
+(`ib_day_logs.created_at`, read as an instant; no new column). The take-profit that was at the
+broker at a given moment is the one of the row written last before it. Today the app keeps only the
+newest sent row of a day; the judgement needs all of them.
 
-**The windows.** Each sent row with a placed take-profit order of type `limit` has a window of
-30-minute candles of that `trade_date`, any session: from the candle that contains the row's
-moment up to, and not including, the candle that contains the next row's moment; the last row's
-window runs to the day's last stored candle.
+**The windows.** Each sent row with a placed take-profit order of type `limit` has a window of the
+stored 30-minute candles of that `trade_date`, any session: from the candle that contains the
+row's moment up to, and not including, the candle that contains the next sent row's moment; the
+last row's window runs to the day's last stored candle. (The 04:00 candle is before the 04:30 row's
+moment and is in no window.)
 
-**The judgement,** taking the rows in the order they were sent:
+**The judgement,** taking the rows in the order they were written:
 
 - **Reached before the close:** a `pre` or `regular` candle of a row's window has a high at or
   above that row's take-profit price. That row's take-profit is assumed filled, at its price and
-  with its shares, and counted before the day's close fills, as a limit fill is today. Later
-  rows' take-profit orders are not judged: the shares are sold. So a take-profit that was
-  assumed stays assumed when the orders are sent again later that day.
-- **The daily high still counts** when the day's only window starts before 09:30 (no resend
-  during the session): the daily bar's high at or above the price is "reached before the close"
-  too. The regular candles' highest high was measured below the daily bar's high on many days,
-  usually by a cent or two.
+  with its shares, and counted before the day's close fills, as a limit fill is today. Later rows'
+  take-profit orders are not judged: the shares are sold. So a take-profit that was assumed stays
+  assumed when the orders are sent again later that day.
+- **The daily high still counts** when the day has one sent row with a take-profit, written before
+  09:30, and the day's close is stored: the daily bar's high at or above the price is "reached
+  before the close" too. The regular candles' highest high was measured below the daily bar's high
+  on many days, usually by a cent or two.
 - **Reached after the close:** otherwise, a `post` candle of the last row's window has a high at
   or above its price. The order is assumed filled at its price and counted **after** the day's
   close fills.
-- **Not seen reached:** the outcome stays `uncertain` (counted as not filled), with the text
-  saying that no stored price reached it. The app does not claim "not filled": the after-market
-  data is thin.
-- **No stored regular-session candle for the day** (a day before collecting began, a hole the
-  provider no longer fills): today's rule, the daily bar's high.
+- **Not seen reached:** the outcome stays `uncertain` (counted as not filled), with the text saying
+  that no stored price reached it. The app does not claim "not filled": the after-market data is
+  thin.
+- **No stored regular-session candle for the day** (a day before collecting began, a ticker whose
+  candles were stopped all day, a hole the provider no longer fills): today's rule, the daily
+  bar's high, from the newest sent row.
 
-Candle highs are read in the day's own share basis, through the same conversion as the day's
-close and high (`dayPrices`). A take-profit with a range remark was not placed, as today. A
-take-profit of type LOC is judged at the close, as today. The other orders of a day are judged
-from its newest sent row, as today.
+The candle that decides is the earliest one that reached the price; its start and session are
+kept with the judgement for the texts.
 
-**The engine.** `ibAssumeDay` is handed, for the take-profit, what the server worked out from the
-windows (reached before the close, after it, or not seen, and for which row) and its filled row
-says which. `IB_ENGINE_VERSION` becomes 4. Everything that calls it follows: the assumption, the
-labels of waiting screenshot fills, the daily log, the morning message. The highs are loaded once
-with the run's other parts, so every assumption computed within one request reads the same ones.
+Candle highs are read in the day's own share basis, through the same conversion as the day's close
+and high (`dayPrices`): stored candles and stored daily prices are adjusted for the same recorded
+splits. A take-profit with a range remark was not placed, as today. A take-profit of type LOC is
+judged at the close, as today. The other orders of a day are judged from its newest sent row, as
+today.
 
-### A fill that counts after the close
+**One judgement, used everywhere.** One function works out a day's take-profit judgement from the
+day's sent rows, its stored candles and its daily high. `ibAssumeDay` (in `packages/strategies`,
+which does not import the server) is handed the result and its take-profit row says: filled or
+uncertain, from which sent row (price and shares), before or after the close, and the deciding
+candle. No new outcome value is added: an after-close take-profit is `filled` with a mark.
+`IB_ENGINE_VERSION` becomes 4. Everything that calls `ibAssumeDay` follows: the assumption, the
+labels of waiting screenshot fills, the daily log, the morning message. The candles of the days a
+read judges are loaded once with the run's other parts (one query per ticker), so every assumption
+computed within one request reads the same ones; a caller that hands in no candles gets today's
+rule.
 
-Within a day the engine orders fills by id, and assumed fills come after booked ones. That
-cannot place a booked after-market take-profit behind close fills that are still assumed, and
-the average price depends on the order. So "after the close" becomes a property of a fill:
+### A fill's place in its day
 
-- `ib_fills` gains `after_close` (false for every existing fill). Within a day the engine counts
-  the fills that are not after the close first, by id, then the ones that are, by id; assumed
-  fills follow the same two groups.
-- It is set by "Filled as assumed" for a take-profit assumed reached after the close; by a
-  confirm, or "Confirm all", of a screenshot fill matched to such an order; by "Edit and book"
-  for the line of such an order; and by the owner in the fill dialog, which gets a tick-box
-  "filled after the close" for a fill of kind take-profit.
-- `limitFirst` in the settle and `rankOf` in "Confirm all" put a limit fill first only when it
-  is not after the close.
+Within a day the engine orders fills by id, and assumed fills come after booked ones. That cannot
+place a booked after-market take-profit behind close fills that are still assumed, nor a
+take-profit typed late in front of close fills booked before it, and the average price depends on
+the order. So the place becomes a property of a fill, with three values: **before the close** (a
+limit take-profit that filled in the pre-market or the regular session), **at the close** (every
+LOC and MOC fill) and **after the close** (a limit take-profit that filled in the after-market).
 
-This is the first two points of #163.
+- `ib_fills` gains the place; every existing fill is "at the close", so nothing booked before this
+  change moves (today's order by id stays their order). Within a day the engine counts the fills
+  before the close, then the ones at the close, then the ones after it; within a place, booked
+  fills before assumed ones, each by id. Assumed fills carry the place the judgement gives them.
+- It is set from the order a fill answers: by "Filled as assumed" (a take-profit assumed reached
+  before or after the close); by a confirm, or "Confirm all", of a screenshot fill matched to such
+  an order; by "Edit and book" for the line of such an order. A fill the owner types with the kind
+  take-profit on a run whose take-profit is "normal" is before the close, unless the owner ticks
+  the fill dialog's new box "filled after the close"; on a run whose take-profit is LOC it is at
+  the close and there is no box. An edit that does not touch the box does not move a fill.
+- `limitFirst` in the settle and `rankOf` in "Confirm all" keep ordering what they store; a
+  take-profit after the close is not put first.
+
+This is the first three points of #163.
 
 ### The day itself
 
-Today's orders are out and its close is not counted yet (the order day before 16:00, then the day
-"not counted yet"). Until now nothing of such a day is assumed. New: **its take-profit can be**.
+Today nothing of a day is assumed before its close is counted: the order day itself (before 16:00,
+its orders out) is not an assumed day, and from 16:00 until its close is stored it is the day "not
+counted yet". New: **the take-profit of such a day can be assumed, alone.**
 
-- After every collector run, for each active IB run on a collected ticker whose orders went out
-  today with a `limit` take-profit: when the rule above says "reached" and the run has no booked
-  take-profit fill for today, the take-profit is assumed filled from now on.
+- When the rule above says "reached" for that day (from its candles only; the daily high is not
+  stored yet) and the run has no booked take-profit fill dated that day and the day is not
+  settled, the take-profit is assumed filled from then on. Nothing else of the day is judged
+  before its close is stored.
 - **Counted at once.** The assumed fill is part of the run's figures on every read from then on:
   the run page, the runs list, the dashboard, `/status`. It is computed, not stored, like every
-  assumed fill.
-- **Shown.** The Orders tab marks today's take-profit order "price reached at HH:MM (session),
-  assumed filled"; the Pending tab names today as "take-profit assumed filled; the rest is judged
-  at the close".
-- **Told once.** One Telegram line per run per day, when it is first seen: ticker and run, the
-  price, the candle's time and session, the shares, and that the fill is assumed. The app keeps
-  that it was sent (per run and day), so a restart or the next run does not repeat it.
+  assumed fill, and it is an assumed fill in every rule about assumed fills (no cycle opens on it;
+  a booked fill never rests on it).
+- **Shown.** The Orders tab marks today's take-profit order "price reached in the half hour from
+  HH:MM (session), assumed filled"; the Pending tab names the day: "take-profit assumed filled
+  (price reached in the half hour from HH:MM, session); the rest is judged at the close". Times are
+  New York time; the sessions are worded "pre-market", "regular session" and "after hours".
+- **Told once.** One Telegram line per run per day, when it is first seen: "{name} ({ticker}): the
+  take-profit price {price} was reached in the half hour from {time} New York ({session}).
+  {shares} shares are assumed sold at {price}. If the order did not fill, or filled otherwise,
+  book it on the run's page." The app keeps that it was sent (per run and day) only when the
+  message was really recorded, so a restart or the next collector run does not repeat it, and a
+  message that reached nobody is tried again.
 - **Not settled, not counted as waiting.** The day cannot be settled with "Filled as assumed" or
   "Edit and book" before its close is counted, as now, and it is not one of the days
-  `pendingCount` counts. A take-profit fill the owner types for today stands in for the order,
+  `pendingCount` counts. A take-profit fill the owner types for that day stands in for the order,
   and the assumed one is gone (the rule that exists for a typed take-profit). A fill of another
-  kind typed for today settles the day, as now, so the assumed take-profit is gone with it; the
-  fill dialog's existing warning names it.
-- **Every status.** A run paused or closed today keeps today's orders assumed, as now, and so
+  kind typed for that day settles the day, as now, so the assumed take-profit is gone with it; the
+  fill dialog's existing warning for such a day names it.
+- **Every status.** A run paused or closed that day keeps the day's orders assumed, as now, and so
   its take-profit; the line is sent for active and paused runs.
 - **Next orders unchanged.** Today's other orders stay as sent; the fill counts from the next
-  trading morning.
+  trading morning. Between 16:00 and the evening's close the next morning's plan, when looked at,
+  counts the take-profit and not yet the close fills; the "not counted yet" line says so.
 
-**After the close.** A take-profit reached in the after-market on a day the owner has not
-settled is assumed the same way (counted after the close fills) and told the same way. On a day
-that **is** already settled (by "Filled as assumed", "Edit and book" or a typed fill), nothing
-is assumed and nothing changes; the Telegram line then says that the price was reached and that
-the day is settled, so the fill has to be booked by hand if it happened.
+**After the close.** Once the day's close is stored the day is an ordinary assumed day, judged
+whole. A take-profit reached in the after-market on a day the owner has not settled is assumed
+(counted after the close fills) and told by the same line, when no line was sent for that run and
+day before. On a day that **is** already settled (by "Filled as assumed", "Edit and book" or a
+typed fill) nothing is assumed and nothing changes; the line then says: "{name} ({ticker}): the
+take-profit price {price} was reached in the half hour from {time} New York ({session}), but
+{date} is already settled, so nothing is assumed. If the order filled, book it on the run's page."
 
-**Who tells.** A step that runs after every collector run, next to it (the collector itself
-sends nothing). It judges today for every IB run with orders sent today, settled or not, without
-the run lock, and keeps "told" per run and day only once the line was really sent.
+**Who tells.** A step that runs after every collector run that got as far as the tickers, after
+the collector's own messages (the collector itself judges nothing). It judges New York's today for
+every active or paused Infinite Buying run with orders sent today, settled or not, without the run
+lock, and never throws into the collector.
+
+**What the candles of today are.** Only finished candles are stored, and the candles of today are
+written again by every collector run (a late print). The judgement is computed on every read from
+what is stored, so it follows them: the line can come up to about 33 minutes after the price was
+reached, and in the rare case that a later run takes a candle's high back below the price, the
+assumption is gone again and nothing more is said.
 
 ### A past day that moves
 
-A day's stored candles do not change once the day is over (the collector writes a past day's
-candle only when it is missing), so a judged day moves only when missing candles arrive: a hole
-that heals, a backfill, the first start after this is deployed. When a collector run stores
-candles of a day before today for a ticker, the step above also does for each active IB run on
-that ticker what a settle does: when the order day's final orders now differ from the ones last
-sent, they are sent again, saying that they replace the earlier ones (`sendChangedOrders`). The
-message explains the assumed days as every orders message does.
+A past day's stored candles do not change (the collector writes a past day's candle only when it is
+missing), so a judged day moves only when missing candles arrive: a hole that heals, a backfill,
+the first runs after this is deployed. The collector says, per ticker, which days before today
+gained candles in a run (it already reads which candles of an answer are stored). For each active
+Infinite Buying run on such a ticker the step above then does what a settle does, with one limit:
+when orders were sent for the order day and the order day's final orders now differ from them,
+they are sent again, saying that they replace the earlier ones (`sendChangedOrders`). Orders that
+are the same are not sent; a run with no orders sent for the order day is left alone (nothing is
+sent that was not sent before), and so is a blocked or provisional plan. The message explains the
+assumed days as every orders message does.
+
+### The reference price
+
+Unchanged at 04:30: each pass asks the provider for the pre-market price (the last 1-minute close
+from 04:00 through 04:30), per run that it plans. New: one more source between that request and
+the last close.
+
+The reference price of a ticker for today is, in this order:
+
+1. the stored reference price of the day (`ib_reference_prices`; never replaced, whatever its
+   source);
+2. the request, where it is made today: the passes of the 04:30 job and the send after a recorded
+   split;
+3. **new:** the close of the stored 30-minute candle that starts at 04:00 New York today (session
+   `pre`); stored as the day's reference with the source `premarket`;
+4. the last close, where it is used today (a planned run of a pass; the previous trading day's
+   close in the send after a recorded split); a waiting pass of a split morning still stores no
+   last close.
+
+**New readers.** The readings that today only look for a stored reference and otherwise stand on
+the last close as "provisional" also take step 3, for an order day that is today: the plan of the
+run page, "Resend" and every send after a settle, a confirm or a recorded split. The first reading
+that finds no stored reference and a stored 04:00 candle stores its close as the day's reference
+(the first writer wins, as now), so the page and the send use one price and a later rewrite of
+today's candle does not move it. The plan is then final, not provisional: a hold answered after
+07:00, a run resumed during the day and a split morning answered on the web get orders on a
+pre-market price. With no such candle everything is as today.
+
+**The share basis.** The candles of today are the provider's prices of today's trades. On a split
+morning the pre-market trades are at the new basis, like the request's price, which the waiting
+passes already store. A ticker whose candles are stopped has no candle of today, so step 3 is
+skipped for it.
 
 ### When this is deployed
 
-Assumed days that are still open and have stored candles (the backfill covers 60 days) are judged
-by the new rule from the first read: a take-profit that was "uncertain" can become "assumed
-filled", and the figures and the next orders move with it. The morning message explains each
-such day as it explains any assumed day. Settled days and closed cycles do not change: nothing
-shown for a closed cycle reads the candles.
+Assumed days that are still open and have stored candles (the backfill covers 60 trading days) are
+judged by the new rule from the first read: a take-profit that was "uncertain" can become "assumed
+filled", and the figures and the next orders move with it; the day's orders are sent again only
+when a collector run fills in candles of such a day (above), and otherwise the run page says that
+the orders differ from the ones sent, as it does today. The morning message explains each such day
+as it explains any assumed day. Settled days and closed cycles do not change: nothing shown for a
+closed cycle reads the candles.
 
 ## Constraints
 
 - Money is bigint myriadths; no float.
 - Assumed fills are computed on every read and never stored; the candles are read with one query
-  per ticker for the days being judged, not one per order.
-- The rule lives in `packages/strategies` (`ibAssumeDay`), which must not import the server; the
-  server hands it the highs.
+  per ticker for the days being judged, not one per order or per day.
+- The rule lives in `packages/strategies`, which must not import the server; the server hands it
+  the judgement's inputs.
 - The booked entries of a run still pass every check on their own; an assumed take-profit never
   carries a booked fill.
-- All texts through the en/ko catalogs.
+- The collector keeps its guarantees: the new step changes no candle, takes no part in holds and
+  cannot make a collector run fail; `market/splits.ts`, `priceSplitRepo.record` and
+  `adjustBarsBefore` do not change.
+- Every path that sends orders keeps reading the plan as it does now (under the run lock, with the
+  expected split): a run blocked by an expected split sends nothing and has no sent row, so
+  nothing of it is judged.
+- All texts through the en/ko catalogs. The English texts quoted in this document are verbatim.
+- No source or test file over ~300 lines.
 
 ## Issues this closes or touches
 
-- #163: a take-profit outside the regular session is assumed; a fill can be marked "after the
-  close" and is then counted after the close fills, also when the owner types it or books it in
-  "Edit and book". (A quarter sell typed as take-profit stays open.)
-- #141: the result of the 04:31 check goes there; the 1-minute request stays as the fallback.
+- #163: a take-profit outside the regular session is assumed; a take-profit fill has a place in
+  its day (before the close, or after it), also when the owner types it late or books it in "Edit
+  and book". (A quarter sell typed as take-profit stays open.)
+- #141, #195: a reading of today's plan with no stored reference price takes the stored 04:00
+  candle before the last close, so a hold answered after 07:00 and a split morning answered on the
+  web are no longer provisional when the candle is stored. The 04:30 request is unchanged.
 
 ## Left to the builder
 
-- Where "the line was sent" is kept (a row of the daily log with its own kind, or a small table).
-- The form in which the judgement reaches `ibAssumeDay`.
-- The migration: `ib_fills.after_close` and the sent moment on `ib_day_logs`.
-- The wording, English and Korean, of the three texts (Orders tab, Pending tab, Telegram line)
-  and of the changed "uncertain" text.
-- Whether the collector run for one ticker inside the 04:30 pass is the collector's own function
-  with a ticker filter or a smaller sibling.
-- The smoke's steps: a morning priced from the 04:00 candle; a take-profit reached in a regular
-  candle (assumed at once, told once, counted before the close fills); one reached only after the
-  close; a typed take-profit fill replacing the assumed one; a day with no candles judged by the
-  daily high; a settled day told but unchanged.
+- Where "the line was sent" is kept (a small table per run and day, or another place), and where
+  the judgement's deciding candle travels to the views.
+- The form in which the judgement reaches `ibAssumeDay`, and how every sent row of a day with its
+  moment is read (today one row per day is kept).
+- The migration (`0032`): the place of a fill on `ib_fills` and the storage of the told line.
+- The read of candles by ticker and trade dates (none exists; the index by ticker, size and trade
+  date does).
+- How the collector reports which past days gained candles.
+- The Korean of every text, and the English of the texts not quoted here: the changed "uncertain"
+  texts (web and Telegram: no stored price of the day reached it), the Orders tab and Pending tab
+  lines as worded above, the changed "not counted yet" line, the tick-box.
+- The smoke's steps: a take-profit reached in a regular candle on the day itself (assumed at once,
+  told once, counted before the close fills, a second collector run telling nothing); one reached
+  only after the close; one reached in the pre-market before the regular session; a typed
+  take-profit fill replacing the assumed one; a resend during the day with another take-profit
+  price (two windows); a day with no candles judged by the daily high; a settled day told but
+  unchanged; a past day that gains candles and has its changed orders sent once, and unchanged
+  orders not sent; a reading of the plan with no stored reference taking the 04:00 candle; a
+  morning whose request failed at 04:30 keeping the last close.
 
 ## Known limits
 
-- The moment an order really reaches the broker is not known; the window starts with the candle
-  in which the app sent it. A price reached in that same half hour before the owner placed the
-  order is counted.
-- The "Filled as assumed" button books the assumption as it stands when it is pressed, which
-  after a late candle can differ from what the message above it showed (as today when a close is
-  stored late).
-- The newest candle is provisional until the next collector run, so the line can come up to
-  about 33 minutes after the price was reached.
+- The moment an order really reaches the broker is not known; the window starts with the candle in
+  which the app wrote the orders. A price reached in that same half hour before the owner placed
+  the order is counted.
+- The "Filled as assumed" button books the assumption as it stands when it is pressed, which after
+  a late candle can differ from what the message above it showed (as today when a close is stored
+  late).
 - A limit order fills only if someone trades at its price; a candle's high at the price is taken
   as that, as the regular-session high is today.
+- A ticker whose candles are stopped has no candles for the days of the stop: its take-profit is
+  not assumed during the day and is judged by the daily high afterwards, as before this change,
+  and its mornings have no candle to fall back on.
+- A day with candles for only part of it (a stop that began during the day, a provider gap) is
+  judged by the candles that are there; when the orders were sent again during the regular
+  session the daily high does not help, and a price reached in the missing part stays "uncertain".
 - On a winter day the candles of 19:00 and 19:30 exist only when collected live; a take-profit
   reached only then on a day not collected stays "uncertain".
+- A candle's high converted through a recorded split can differ from the provider's own figure in
+  the last digit; and the candles of a ticker that was started again around a split are taken to
+  be in the provider's adjusted terms, which the collector's comparison checks for only a few
+  days.
+- When the 04:30 request has nothing, the 04:30 orders go out on the last close although a
+  pre-market price may exist three minutes later; that price is then not used for the day.
+- A day's orders sent again because a past day gained candles also carry any other change that
+  was waiting (a fill typed since, which by itself sends nothing).
