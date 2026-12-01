@@ -104,8 +104,15 @@ by candle. Today that is `terms-changed` for good. New rule, for the 30-minute s
    answer's earlier days against the daily close of that day. When more than half differ, the provider's
    intraday and daily prices are in different terms (one adjusted, the other not yet) and the ticker stays
    held. (An answer with no regular candle of an earlier day has nothing to compare and passes.)
-5. Both agree: the hold is released and the answer goes on through the rest of `collectBars` (a `5d` answer
-   is then a `gap`, which makes the job ask the wider range; a `60d` answer is stored).
+5. The daily bars themselves must be one series: steps 3 and 4 tie the stored candles to the daily closes of
+   old days and the answer to the daily closes of recent days, and say nothing of the days between. When two
+   consecutive daily closes of the request (from the oldest of the compared dates through the newest bar)
+   differ by a factor of 1.4 or more either way, the daily prices may be unadjusted across a split the
+   provider does not report, and the ticker stays held. (A recorded split leaves no such step, because the
+   provider's daily closes are adjusted for it. A real one-day move of that size during a hold also keeps the
+   ticker held; "Start again" is then the way out. Added during the build, on the implementer's concern.)
+6. All three pass: the hold is released and the answer goes on through the rest of `collectBars` (a `5d`
+   answer is then a `gap`, which makes the job ask the wider range; a `60d` answer is stored).
 
 A daily request that fails, or that has no bar for the stored dates, is no evidence: the ticker stays held.
 
