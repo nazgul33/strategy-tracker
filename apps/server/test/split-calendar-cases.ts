@@ -75,6 +75,17 @@ export function splitCalendarCases(env: () => CalendarEnv): void {
     expect(await repo.listForTicker(a)).toEqual([{ ...row!, missed: 0, lastSeenAt: expect.any(Number) }])
   })
 
+  test('a lower-case symbol is stored upper-cased, updates the stored row of its ticker and is not also counted as missed', async () => {
+    const { repo, ticker } = env()
+    const t = ticker()
+    await repo.applyAnswer('nasdaq', '2026-12-01', [calendarSplit(t, '2026-12-10')])
+    await repo.applyAnswer('nasdaq', '2026-12-01', [calendarSplit(t.toLowerCase(), '2026-12-10', { numerator: 3, denominator: 1, ratioText: '3 : 1' })])
+    expect(await repo.listForTicker(t)).toMatchObject([{ ticker: t, numerator: 3, denominator: 1, ratioText: '3 : 1', missed: 0 }])
+    const fresh = ticker()
+    await repo.applyAnswer('nasdaq', '2026-12-01', [calendarSplit(fresh.toLowerCase(), '2026-12-11')])
+    expect(await repo.listForTicker(fresh)).toMatchObject([{ ticker: fresh, missed: 0 }])
+  })
+
   test('a stored row dated before from is untouched, and a row of the same ticker on another day counts on its own', async () => {
     const { repo, ticker } = env()
     const t = ticker()

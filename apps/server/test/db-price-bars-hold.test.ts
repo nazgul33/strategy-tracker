@@ -107,6 +107,30 @@ describeIf('price bar holds and restart on the real repos', () => {
       expect(typeof row!.hold!.at).toBe('number')
     })
 
+    test('two first holds of one ticker at once both succeed: 20 pairs on two connections, each ticker held once', async () => {
+      const other = await getDb(process.env.TEST_DATABASE_URL!)
+      try {
+        const second = getRepos(other)
+        const tickers = Array.from({ length: 20 }, freshTicker)
+        const before = Date.now()
+        const calls = tickers.flatMap((t) => [
+          repos.priceBarRepo.tickers.hold(t, { compared: 10, differed: 10, factorPpm: 500_000, through: null }),
+          second.priceBarRepo.tickers.hold(t, { compared: 12, differed: 12, factorPpm: 500_000, through: null }),
+        ])
+        const outcomes = await Promise.allSettled(calls)
+        expect(outcomes.filter((o) => o.status === 'rejected').map((o) => String((o as PromiseRejectedResult).reason))).toEqual([])
+        const status = await repos.priceBarRepo.status()
+        for (const t of tickers) {
+          const rows = status.filter((r) => r.ticker === t)
+          expect(rows).toHaveLength(1)
+          expect(rows[0]).toMatchObject({ held: true, askedAt: null })
+          expect(Math.abs(rows[0]!.hold!.at - before)).toBeLessThan(60_000)
+        }
+      } finally {
+        await other.$client.end()
+      }
+    })
+
     test('a ticker that is not held answers hold null', async () => {
       const ticker = freshTicker()
       await repos.priceBarRepo.tickers.ensure(ticker, 'owner')

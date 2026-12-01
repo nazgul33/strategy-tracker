@@ -184,7 +184,9 @@ export function getPriceBarRepos(
         // given evidence replaces the figures and keeps the later of the two days (a null day leaves the stored one), none leaves them
         const figures = evidence ? { heldCompared: evidence.compared, heldDiffered: evidence.differed, heldFactorPpm: evidence.factorPpm, heldThrough: evidence.through } : {}
         const t = normTicker(ticker)
-        await db.transaction(async (tx) => {
+        // two first holds of a ticker with no row both take the gap lock of the update below and then wait for each other's: the one
+        // rolled back tries again and finds the row
+        await retryDeadlocks(() => db.transaction(async (tx) => {
           // a new hold (the ticker is not held yet) starts with no question asked: its own statement, before the upsert stamps held_at
           await tx.update(s.priceBarTickers).set({ askedAt: null }).where(and(eq(s.priceBarTickers.ticker, t), isNull(s.priceBarTickers.heldAt)))
           await tx.insert(s.priceBarTickers).values({ ticker: t, source: 'run', heldAt: sql`now()`, ...figures })
@@ -199,7 +201,7 @@ export function getPriceBarRepos(
                 } : {}),
               },
             })
-        })
+        }))
       },
       async release(ticker) {
         await db.update(s.priceBarTickers).set(NOT_HELD).where(eq(s.priceBarTickers.ticker, normTicker(ticker)))

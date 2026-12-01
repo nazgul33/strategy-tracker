@@ -72,6 +72,27 @@ describe('near', () => {
   })
 })
 
+describe('rows far away', () => {
+  test('a row years or more than 10 calendar days away is not near; one 4 or 5 calendar days away across a weekend still is', () => {
+    expect(near('2026-12-10', '2020-01-02')).toBe(false)
+    expect(near('2026-12-10', '2026-12-21')).toBe(false)
+    // Thursday to Monday: 4 calendar days, 2 trading days; Wednesday to Monday: 5 and 3
+    expect(near('2026-12-10', '2026-12-14')).toBe(true)
+    expect(near('2026-12-09', '2026-12-14')).toBe(true)
+    expect(near('2026-12-14', '2026-12-09')).toBe(true)
+  })
+
+  test('recordedBy and answeredBy skip an old row and still find the near one', () => {
+    const old = split('2020-01-02', 'provider')
+    const oldOwner = split('2020-01-02', 'owner')
+    const monday = split('2026-12-14', 'provider')
+    expect(recordedBy(entry(), [old, oldOwner])).toBeNull()
+    expect(answeredBy(entry(), [old, oldOwner])).toBeNull()
+    expect(recordedBy(entry(), [old, monday])).toBe(monday)
+    expect(answeredBy(entry(), [oldOwner, monday])).toBe(monday)
+  })
+})
+
 describe('recordedBy and answeredBy', () => {
   test('recordedBy takes a provider row within three trading days, either way, and ignores an owner row and a row 4 days off', () => {
     const owner = split('2026-12-10', 'owner')

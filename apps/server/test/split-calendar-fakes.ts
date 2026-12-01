@@ -31,12 +31,13 @@ export function makeSplitCalendarFake(now: () => number = Date.now) {
   const splitCalendarRepo = {
     async applyAnswer(source, from, answer) {
       if (answer.length === 0) return
-      const listed = new Set(answer.map((r) => `${r.symbol}|${r.effectiveOn}`))
+      const listed = new Set(answer.map((r) => `${normTicker(r.symbol)}|${r.effectiveOn}`))
       const lacking = rows.filter((r) => r.source === source && r.effectiveOn >= from && !listed.has(`${r.ticker}|${r.effectiveOn}`))
       for (const r of answer) {
-        const had = rows.find((x) => x.source === source && x.ticker === r.symbol && x.effectiveOn === r.effectiveOn)
+        const ticker = normTicker(r.symbol)
+        const had = rows.find((x) => x.source === source && x.ticker === ticker && x.effectiveOn === r.effectiveOn)
         if (had) Object.assign(had, { numerator: r.numerator, denominator: r.denominator, ratioText: r.ratioText, lastSeenAt: now(), missed: 0 })
-        else add({ ticker: r.symbol, effectiveOn: r.effectiveOn, numerator: r.numerator, denominator: r.denominator, ratioText: r.ratioText, source })
+        else add({ ticker, effectiveOn: r.effectiveOn, numerator: r.numerator, denominator: r.denominator, ratioText: r.ratioText, source })
       }
       for (const r of lacking) r.missed += 1
     },

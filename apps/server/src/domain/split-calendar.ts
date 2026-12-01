@@ -36,14 +36,21 @@ export function addTradingDays(day: ISODate, n: number): ISODate {
   return d
 }
 
+// Three trading days span at most a long weekend with a holiday on each side of it, and a day that is not a trading day moves to
+// the next one: days more than this many calendar days apart cannot be near, and are not walked.
+const MAX_CALENDAR_GAP = 10
+const DAY_MS = 86_400_000
+const farApart = (a: ISODate, b: ISODate): boolean => Math.abs(Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) > MAX_CALENDAR_GAP * DAY_MS
+
 /** Within three trading days of each other, either way. */
-export const near = (a: ISODate, b: ISODate): boolean => Math.abs(tradingDaysBetween(a, b)) <= 3
+export const near = (a: ISODate, b: ISODate): boolean => !farApart(a, b) && Math.abs(tradingDaysBetween(a, b)) <= 3
 
 // the nearest of the rows that are near the entry's day; the earlier one on a tie
 function nearest(entry: Pick<SplitCalendarRow, 'effectiveOn'>, splits: readonly PriceSplitRow[]): PriceSplitRow | null {
   let best: PriceSplitRow | null = null
   let bestGap = Infinity
   for (const r of splits) {
+    if (farApart(entry.effectiveOn, r.effectiveOn)) continue
     const gap = Math.abs(tradingDaysBetween(entry.effectiveOn, r.effectiveOn))
     if (gap > 3 || gap > bestGap || (gap === bestGap && best !== null && best.effectiveOn <= r.effectiveOn)) continue
     best = r

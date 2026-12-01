@@ -36,11 +36,11 @@ export function getSplitCalendarRepos(db: Db) {
         // the stored rows of the source from that day on are locked: what the answer lacks is counted against what is there now
         const stored = await tx.select({ id: t.id, ticker: t.ticker, effectiveOn: t.effectiveOn }).from(t)
           .where(and(eq(t.source, source), gte(t.effectiveOn, from))).for('update')
-        const listed = new Set(answer.map((r) => `${r.symbol}|${r.effectiveOn}`))
+        const listed = new Set(answer.map((r) => `${normTicker(r.symbol)}|${r.effectiveOn}`))
         const lacking = stored.filter((r) => !listed.has(`${r.ticker}|${r.effectiveOn}`)).map((r) => r.id)
         for (let i = 0; i < answer.length; i += CHUNK) {
           await tx.insert(t).values(answer.slice(i, i + CHUNK).map((r) => ({
-            ticker: r.symbol, effectiveOn: r.effectiveOn, numerator: r.numerator, denominator: r.denominator, ratioText: r.ratioText, source,
+            ticker: normTicker(r.symbol), effectiveOn: r.effectiveOn, numerator: r.numerator, denominator: r.denominator, ratioText: r.ratioText, source,
           }))).onDuplicateKeyUpdate({
             set: {
               numerator: sql`values(${t.numerator})`, denominator: sql`values(${t.denominator})`, ratioText: sql`values(${t.ratioText})`,
