@@ -5,7 +5,7 @@ Branch: `feat/intraday-candles` (stacked on `feat/ib-vision-review` at `6b238d2`
 Spec: `docs/superpowers/specs/2026-12-01-intraday-candles-design.md`
 Plan: `docs/superpowers/plans/2026-12-01-intraday-candles.md` (the readers of the candles are the design of the next change, `docs/superpowers/specs/2026-12-01-ib-candles-in-use-design.md`)
 
-This file was corrected after the whole-branch review (the persisted hold, the `gap` outcome, the six states, the take-over of a stuck run: see "Where the build departs from the design", 11 to 14) and again for the candle-holds change (`docs/superpowers/specs/2026-12-01-candle-holds-design.md`, plan `docs/superpowers/plans/2026-12-01-candle-holds.md`: a hold that ends by itself, what it remembers, the reasons in the table, "Start again"; see 15 to 24 and the first known limit); the sentences those changes made false are rewritten, not appended to.
+This file was corrected after the whole-branch review (the persisted hold, the `gap` outcome, the six states, the take-over of a stuck run: see "Where the build departs from the design", 11 to 14) and again for the candle-holds change (`docs/superpowers/specs/2026-12-01-candle-holds-design.md`, plan `docs/superpowers/plans/2026-12-01-candle-holds.md`: a hold that ends by itself, what it remembers, the reasons in the table, "Start again"; see 15 to 24 and the first known limit); and again after the review of the whole addition (spec section "Amendments after the review of the whole addition": the scoped majority, `held_through`, no judgement by a `5d` answer, `restarted_on`, the no-rows answer; see 27 to 32); the sentences those changes made false are rewritten, not appended to.
 
 ## What the branch does
 
@@ -154,7 +154,7 @@ After the whole-branch review:
    ticker until the stored candles and the provider's prices are in the same terms again: an answer
    that overlaps what is stored agrees with it (the provider reported the split and the record
    adjusted the stored candles, or its figures came back), or, with no overlap, the provider's daily
-   prices say so (15); and a sixth outcome, `gap`, is a `5d` answer (not held) with finished
+   prices say so (15; only a `60d` or `730d` answer judges, 28); and a sixth outcome, `gap`, is a `5d` answer (not held) with finished
    candles, none of them stored, beside stored candles of that size. The job clears the 30-minute mark
    on `gap` and `terms-changed`, so that the ticker asks `60d` at every run from 08:00 until it stores;
    a held ticker gets no 1-hour request.
@@ -177,7 +177,7 @@ After the candle-holds change (`price-bar-daily.ts`, `price-bar-terms.ts`, the s
 15. **The daily comparison has three checks, run in this order, and the third was added during the build.**
    `judgeByDaily` (`market/price-bar-daily.ts`) releases a held ticker whose answer overlaps nothing
    stored only when (a) the closes of the last regular candle of the newest five stored trade dates
-   agree with the provider's daily closes of those dates, (c) the daily closes of the request, from the
+   agree with the provider's daily closes of those dates (the newest five on or before the day the hold kept, 27), (c) the daily closes of the request, from the
    oldest of those dates on, are one series (no two consecutive ones differ by a factor of 1.4 or
    more) and (b) the answer's own last regular closes of its earlier days agree with the daily closes
    of those days. The design had (a) and (b). They tie the stored candles to the daily closes of old
@@ -195,7 +195,7 @@ After the candle-holds change (`price-bar-daily.ts`, `price-bar-terms.ts`, the s
    daily prices). A held ticker with no stored candle of either size is the one exception: it is
    released at once, because there is nothing to mix with.
 17. **A revised candle of an earlier day is logged and not overwritten.** When some candles of the
-   overlap differ by 1.4 or more and not more than half, one line (`[price-bars] revised candles, stored
+   overlap differ by 1.4 or more and not more than half of the ones up to the newest that differs (27), one line (`[price-bars] revised candles, stored
    as they are:` with the counts, the factor and the first candle) names them and the stored candles
    stay as they were; an earlier day is insert-only, so the stored candle stays the provider's old
    figure for good. A hold made on one of one compared candle (an answer whose only overlap is one
@@ -208,16 +208,17 @@ After the candle-holds change (`price-bar-daily.ts`, `price-bar-terms.ts`, the s
    `tickers.hold` without evidence is not called by the code.
 19. **`why` is the newest run's outcome, in memory.** It is null after a restart of the server until a run
    has served the ticker, and for a state that is not `behind` or `no-candles` (a held ticker has `hold`
-   instead). A ticker released by the first run of the day with a `gap` (its `5d` answer cannot be stored
-   until the `60d` of 08:00) reads `behind` with the reason "catching up" and is named in that day's
-   message; the smoke shows it.
+   instead). A ticker that is not held and whose `5d` answer is a `gap` (it cannot be stored until the `60d` of
+   08:00) reads `behind` with the reason "catching up" and is named in that day's message. A held
+   ticker's `5d` answer is never a `gap`: it is `terms-changed` (28), so the row reads `terms-changed`
+   until the `60d` ends the hold.
 20. **The check of a wide answer that overlaps nothing stored, for a ticker that is not held, against the
    daily prices is not built** (the design's non-goal): a `60d` or `730d` answer with no overlap is stored
    with only the splits the provider reports for the gap to go by (see the known limits).
 21. **A held ticker's 1-hour answer that overlaps nothing never releases it**: `judgeByDaily` judges the
-   30-minute size only (`price-bar-daily.ts:52`), so a 1-hour answer with no overlap stays `terms-changed`.
-   A 1-hour answer that overlaps the stored candles and agrees releases the hold, whatever the size
-   (`price-bars.ts:104-111`).
+   30-minute size only (`price-bar-daily.ts:56`, which now logs `hold kept`), so a 1-hour answer with no
+   overlap stays `terms-changed`. A 1-hour answer that overlaps the stored candles of the held days and
+   agrees releases the hold, whatever the size (`price-bars.ts:111-130`).
 22. **"Start again" and a run that is in the middle of that ticker.** `restart` takes the split rows and
    the ticker's row with a lock and deletes in one transaction. A collector call that read `held` before
    it answers `terms-changed` with nothing stored and does not hold the ticker again (no stored candle is
@@ -235,7 +236,7 @@ After the candle-holds change (`price-bar-daily.ts`, `price-bar-terms.ts`, the s
    terms). The earlier steps run on the same days as before. The step closes the run of CNDA and narrows
    the owner's list to CNDC before the clock moves.
 25. **`collectBars` has seven outcomes, not six**: `no-data` (the provider says it does not know the
-   symbol, `MarketDataError('no-data')` of the intraday request, `price-bars.ts:75-80`) is its own
+   symbol, `MarketDataError('no-data')` of the intraday request, `price-bars.ts:79-83`) is its own
    outcome; the job counts it with `failed` (`pipeline/price-bars.ts:182`) and `barWhy` reads it as
    `unknown-symbol`. With `gap` (11) as the sixth, `no-data` makes the seventh.
 26. **Not built, and not goals of the candle-holds change**: knowing why a ticker does not trade (a
@@ -244,26 +245,85 @@ After the candle-holds change (`price-bar-daily.ts`, `price-bar-terms.ts`, the s
    provider's corrected figures (earlier days stay insert-only); candles of markets outside the US
    (GitHub issue #182).
 
+After the review of the whole addition (the amendments of the candle-holds design):
+
+27. **The majority is counted up to the newest candle that differs, and a hold remembers that day.** The
+   design counted every compared candle. A change of terms moves every candle before one day and the
+   candles from that day on agree trivially, so a real change could pass as "revisions" (exactly half of
+   a `5d` overlap) and a hold could be released by the candles stored since the change. `compareTerms`
+   now takes the day of each entry and answers `through`, the day of the newest one that differs; when
+   something differs `compared` counts only the entries on or before it. A hold writes the day
+   (`price_bar_tickers.held_through`, migration `0030`; a later hold keeps the later day, `release` and
+   `restart` clear it), and a held ticker is judged by the candles dated on or before it: an overlapping
+   answer releases it only when candles of those days are compared and not more than half of them
+   differ, and `judgeByDaily` reads the newest five stored dates on or before it. A hold from before
+   `0030` has no day and is judged on every candle, as before. The figures a hold keeps (`held_compared`)
+   count the same scope: 300, not 315, for the smoke's CNDC.
+28. **A `5d` answer never ends a hold it cannot compare, and a held ticker's `5d` asks no daily price.**
+   When no candle of the held days is in the answer, the `5d` answer is `terms-changed` with a `hold
+   kept` line; only a `60d` or `730d` answer goes on to the daily comparison, which judges and stores
+   in one call. Before, the 04:33 `5d` released the hold through the daily prices and answered `gap`, and
+   the `60d` hours later was stored with no comparison of its own; and a `5d` that overlapped only
+   candles dated after the change released the hold and stored its candles, which the `60d` hours later
+   held again, every day (the review's sequence (b)). Guard 3's daily request is skipped for a held
+   ticker's `5d` (its answer is never stored and overlaps nothing when the guard fires); the `60d` call
+   asks it, from the oldest of the five dates, and records the split the answer lists.
+29. **"Start again" keeps its day, and a split dated on or before it adjusts none of the ticker's
+   candles** (`restarted_on`, `priceBarRepo.restart(ticker, today)`, `adjustBarsBefore`). The candles
+   fetched after the restart are in the provider's terms of that moment, which already had the split in
+   them; recording the split later halved them a second time and no check saw it (the ticker was not
+   held). The skip is inside the split recorder's transaction, after the split row and the ticker's row
+   and before any candle, and logs one line; the split row, the refreshed daily prices and the
+   announcement are as always. A split dated after the restart adjusts as always.
+30. **A symbol the provider knows but has no candle for is not an unknown symbol.** `fetchIntradayBars`
+   answers `{ bars: [], splits }` for a 200 whose result has no `timestamp` (measured: FRCB, SBNY,
+   GTII; fixture `intraday-30m-no-rows`) and keeps `no-data` for a 404, a `chart.error` and a 200 with
+   no result; the collector stores it as `stored` with nothing written, so the table reads `no-candles`
+   or `behind` with "nothing new" / "nothing usable" and not "does not know this symbol".
+31. **"Start again" on a row that is no longer stopped** (409 `not-held`) says so in the dialog, offers
+   only Close and reads the table again; the dialog's body says what happens when the provider reports
+   the split later (`settings.bars.restartGone`, `settings.bars.restartBody`).
+32. **Housekeeping of this change:** the two silent returns of `judgeByDaily` log `hold kept`; the
+   `newestTradeDate30m !== null` part of `barState` is gone; `DailyVerdict` is no longer exported; the
+   sequences of the review are tests through the real job on the fakes (`price-bars-hold-sequence`,
+   `price-bars-hold-restart`, `price-bars-seq-fixture.ts`); `price-bars-hold-through` pins the day a hold
+   keeps; the smoke has 939 assertions (928 before): CNDC's step follows 28, CNDE's has the restart story
+   of 29.
+
 ## Known limits
 
 From the design:
 
 - **A provider that changed its prices and never reports the split keeps the ticker held until the
   owner presses "Start again".** A ticker is held when more than half of the candles that can be compared
-  with the stored ones come back 1.4 times or more away (one corrected candle no longer holds it: 17).
-  A hold ends by itself, whatever its age, when an answer that overlaps the stored candles agrees with
-  them, or, when none overlaps, when the provider's daily prices agree with the stored candles and with
-  the answer and run on without a step of 1.4 or more (15). What remains: the provider adjusted its
-  prices and never reports the split (the daily closes keep disagreeing, every run logs `hold kept`, the
-  message goes out every trading day, nothing is stored and every 30-minute candle from the day of the
-  hold on is lost as it leaves the provider's window); a real one-day move of 40% or more inside a hold;
-  and a hold on which the figures cannot be judged (16). The way out of all of them is the button on
-  the Settings table, which deletes the ticker's candles of both sizes and fetches again what the
-  provider still serves (about 60 trading days of 30-minute candles and about three years of 1-hour
-  candles; older 30-minute candles are lost). The hold outlives collecting: a held ticker whose run
-  closed reads `not-collected` and is held again when it is collected again. The message's "Collecting
-  goes on by itself once the provider reports the split" is true whatever the age of the hold. Entering
-  a split by hand restarts nothing.
+  with the stored ones, counted up to the newest one that differs, come back 1.4 times or more away (one
+  corrected candle no longer holds it: 17; the candles after the change are no evidence: 27). A hold ends
+  by itself, whatever its age, only on evidence about the days it kept: an answer that overlaps the stored
+  candles of those days agrees with them, or, when none overlaps, a `60d` or `730d` answer whose provider
+  daily prices agree with the stored candles up to that day and with the answer and run on without a
+  step of 1.4 or more (15, 28). What remains: the provider adjusted its prices and never reports the
+  split (the daily closes keep disagreeing, every run logs `hold kept`, the message goes out every
+  trading day, nothing is stored and every 30-minute candle from the day of the hold on is lost as it
+  leaves the provider's window); a real one-day move of 40% or more inside a hold; and a hold on which
+  the figures cannot be judged (16). The way out of all of them is the button on the Settings table,
+  which deletes the ticker's candles of both sizes and fetches again what the provider still serves
+  (about 60 trading days of 30-minute candles and about three years of 1-hour candles; older 30-minute
+  candles are lost). The hold outlives collecting: a held ticker whose run closed reads `not-collected`
+  and is held again when it is collected again. The message's "Collecting goes on by itself once the
+  provider reports the split" is true whatever the age of the hold. Entering a split by hand restarts
+  nothing.
+- **The reverse lag keeps the ticker held until the provider's prices follow.** When the split is
+  recorded first (the provider reports it, or the 04:33 `5d` lists it) and the provider's intraday
+  prices are adjusted only days later, the comparison sees the adjusted stored candles against
+  unadjusted answers and holds the ticker, with nothing stored meanwhile, until the provider's prices
+  follow; candles of that time are lost as they leave its window.
+- **Check (c) of the daily comparison can miss a 3-for-2 step**: when the split day itself moved about
+  7% the right way and the daily prices are unadjusted while the intraday ones are adjusted, the
+  step in the daily closes is under 1.4 and the three checks pass.
+- **A skipped adjustment that should have been applied is caught by the next comparison**: when a
+  ticker was started again and the refetched candles did not include the split the provider reports
+  later, the record leaves them as they are (29), the next answer that overlaps them differs, and the
+  ticker is held again; "Start again" is the way out again.
 - **After a gap of more than five trading days a ticker stores nothing until its `60d` gets a
   place**: its `5d` is a `gap`, so nothing is stored before 08:00, and from 08:00 two tickers a run
   are healed. Nothing inside the provider's window is lost by the wait, except that a restart late
@@ -301,8 +361,12 @@ Found by the build:
   splits the provider reports for the gap (guard 3) to go by (20). A held ticker is judged by the
   provider's daily prices instead (15).
 - **A first backfill made after the provider adjusted its prices and before it reports the event stores
-  candles that the later record adjusts a second time** (suspected, not provoked; the 30-minute ones
-  then trip guard 4 and hold the ticker, the 1-hour ones stay wrong).
+  candles that the later record adjusts a second time** (suspected, not provoked; `restarted_on` covers
+  only the candles of a "Start again", not a first backfill). What detects it now is the comparison: an
+  answer that still holds candles from before the split day differs from the twice-adjusted stored
+  ones and holds the 30-minute size of the ticker (the 1-hour candles, which no later answer compares,
+  stay wrong); when the split is recorded more than five trading days after the backfill, no `5d`
+  answer holds such a candle and nothing compares them until a `60d` does.
 - **A split of a factor under 1.4 that the provider never reports passes every guard** (a 5-for-4, for
   one): the line of guard 4 is 1.4 either way, and its candles stay in mixed terms.
 - **A ticker the provider has no data for is requested on every run** (`no-data` is its own outcome, counted
@@ -369,15 +433,12 @@ Code:
 - `nyDateTime` (`apps/web/src/format.ts`) reads a string with no zone (no `Z`, no offset) in the
   browser's zone; the status route always answers an instant with `Z`.
 
-- Noted by the task reviews of the candle-holds change: the `size !== '30m'` and `dates.length === 0`
-  returns of `judgeByDaily` keep a hold without a log line; and the `newestTradeDate30m !== null &&`
-  part of the `behind` line of `barState` can no longer be false.
+- A check of a wide answer that overlaps nothing stored, for a ticker that is not held, against the daily
+  prices (20); clearing a ticker's backfill mark at every recorded split, so that a `60d` comparison
+  follows it; the smoke kit's 207 lines (it grew for the holds step).
 
 Tests:
 
-- A test with a literally empty answer on a held old ticker (it stays `terms-changed`: the case a ruling
-  turned from a release into a hold), and one that reaches `store` after `judgeByDaily` recorded a split
-  itself (`verdict.recorded`, reachable with a `60d` answer and no overlap), are not written.
 - The smoke does not provoke "Start again" in the middle of a run, a daily request that fails or a
   split still pending in the daily answer of a held ticker, and the daily comparison's third check has
   no smoke step (the unit tests `price-bars-hold-series.test.ts` and `price-bars-hold-daily.test.ts`

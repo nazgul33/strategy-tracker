@@ -417,48 +417,61 @@ read them. Collecting starts when you deploy this version and the server first r
   after a *Start again* is made; it does not reload by itself otherwise. The states, in the order they are judged, and what to do:
   - *No longer collected*: the ticker is not on any active or paused run and not on your list now.
     Nothing to do; its candles are kept.
-  - *Stopped: prices changed like a split*: most of the candles the app already holds (more than half
-    of those it could compare) came back from the provider with a close that differs by a factor of
-    1.4 or more either way, and no split is recorded for the ticker. Storing the new candles beside the
-    old ones would mix two share counts, so the ticker is held (kept in the database, so a restart does
-    not forget it) and nothing is stored for it. One corrected candle among many is not a stop: when
-    only a few of the candles compared differ, the app logs them, keeps the stored candles as they are
-    and goes on storing. (A corrected candle that is the only one compared does hold the ticker; the
-    60-day fetch from 08:00 compares many and ends that stop.)
+  - *Stopped: prices changed like a split*: most of the candles the app already holds came back from
+    the provider with a close that differs by a factor of 1.4 or more either way, and no split is
+    recorded for the ticker. A change of terms moves every candle before one day and leaves the
+    candles from that day on as they were, so the app counts only the candles up to the newest one that
+    differs ("more than half of the candles up to the newest one that differs"): the later ones agree
+    whatever the terms and say nothing. Storing the new candles beside the old ones would mix two
+    share counts, so the ticker is held (kept in the database, so a restart does not forget it) and
+    nothing is stored for it. One corrected candle among a day's candles is not a stop: when only a few
+    of the candles compared differ, the app logs them, keeps the stored candles as they are and goes
+    on storing. (A corrected candle that is the only one compared does hold the ticker; the 60-day
+    fetch from 08:00 compares many and ends that stop.)
     Under the state the table says what the app saw: "Since 2026-12-02: 118 of 120 candles came back at
     ×4.00." (the date is the New York day the stop began; ×0.50 means half the stored price) and, when
     the factor looks like one, "Looks like a 2-for-1 split." or "Looks like a 1-for-4 reverse split."
     A stop made before the app kept these figures shows only "Since 2026-12-02.".
-    A stop ends by itself, whatever its age, in two ways. When an answer of the provider overlaps the
-    stored candles and agrees with them (not more than half of them differ), because the provider
-    reported the split and the app adjusted the stored candles (the app records the split and, when a
-    daily price from before the split is stored, tells you; a ticker only you listed usually has none,
-    and its split is then recorded without a message), or because its prices came back. When no
-    answer overlaps the stored candles any more (the provider serves 30-minute candles for 60 trading
-    days only), the app compares the provider's daily prices with the newest stored days and with the
-    recent days of the answer, and ends the stop when both agree and the daily prices run on without a
-    jump of 40% or more between two days; for that the provider has to have reported the split (the app
-    then records it and adjusts the stored candles) or its prices have to be back. What remains: a provider that changed its prices and never reports
-    the split keeps the ticker stopped, and so does a real move of 40% or more in one day during a stop.
-    For those there is the **Start again** button (below).
+    A stop remembers the day its candles differed through, and it ends by itself, whatever its age, only
+    on evidence about the days up to that day: candles stored since the change agree trivially and end
+    nothing. It ends in two ways. When an answer of the provider overlaps the stored candles of those
+    days and agrees with them (not more than half of them differ), because the provider reported the
+    split and the app adjusted the stored candles (the app records the split and, when a daily price
+    from before the split is stored, tells you; a ticker only you listed usually has none, and its
+    split is then recorded without a message), or because its prices came back. When no answer
+    overlaps those days any more (the provider serves 30-minute candles for 60 trading days only), the
+    app compares the provider's daily prices with the newest stored days up to that day and with the
+    recent days of the answer, and ends the stop when both agree and the daily prices run on without
+    a jump of 40% or more between two days; for that the provider has to have reported the split (the
+    app then records it and adjusts the stored candles) or its prices have to be back. Only a 60-day
+    answer, which the app asks for at every run from 08:00, can end a stop that way and stores its
+    candles in the same run; a 5-day answer never ends a stop. What remains: a provider that changed
+    its prices and never reports the split keeps the ticker stopped, and so does a real move of 40% or
+    more in one day during a stop. For those there is the **Start again** button (below).
   - **Start again**: a stopped row has this button. It asks first ("Start X again?") and says what it
     does: it deletes every stored candle of that ticker, both sizes, and its backfill marks, and fetches
     again as for a new ticker: when the next run is before 08:00 New York it fetches the last 5 days,
     and from 08:00 on 60 trading days of 30-minute candles and about three years of 1-hour candles
-    (a next run after 08:00 does that at once; at most two tickers are filled in a run). What comes back is only what
-    the provider still serves, so 30-minute candles older than 60 trading days are lost. Use it when
-    the provider never reports the split. A ticker that is not stopped has no button. If a run is in
-    the middle of that ticker while it is started again, it can be stopped once more with nothing
-    stored, and the next run ends that stop.
+    (a next run after 08:00 does that at once; at most two tickers are filled in a run). What comes
+    back is only what the provider still serves, so 30-minute candles older than 60 trading days are
+    lost. Use it when the provider never reports the split. If the provider reports the split later,
+    the candles fetched from then on are left as they are: they were fetched in the terms the provider
+    already had, so the split is recorded as always and adjusts none of them a second time (a split
+    dated after the day you pressed the button adjusts as always). A ticker that is not stopped has no
+    button, and if it is no longer stopped when you confirm, the app says so and deletes nothing. If a
+    run is in the middle of that ticker while it is started again, it can be stopped once more with
+    nothing stored, and the next run ends that stop.
   - *Nothing fetched: check the symbol*: the ticker has no 30-minute candle at all and a run has
     served it since the server started (until then such a ticker reads *Filling in history*). Under
     the state the table says why: "The provider does not know this symbol." (a typo, or a symbol the
-    provider has no data for); "The requests to the provider fail."; "The provider answers but has no
-    candles the app can store. Markets outside the US are not supported yet." (it answered, but the
-    answer has none of the three US session windows, as a symbol of a market outside the US such as
-    `005930.KS` or `VOD.L`, a crypto pair or a fund; support for other markets is listed in GitHub
-    issue #182); or "Catching up by itself at one of the next runs.". Check the symbol on the
-    Settings page.
+    provider has no data for: it answers "not found"); "The requests to the provider fail."; "The
+    provider answers but has no candles the app can store. Markets outside the US are not supported
+    yet." (it answered with a result and no candle: the answer has none of the three US session
+    windows, as a symbol of a market outside the US such as `005930.KS` or `VOD.L`, a crypto pair or
+    a fund, or the provider knows the symbol and has no candle of it in the range, as a delisted bank
+    such as `FRCB`; neither is an unknown symbol; support for other markets is listed in GitHub issue
+    #182); or "Catching up by itself at one of the next runs.". Check the symbol on the Settings
+    page.
   - *Behind*: it has candles, but its newest one is older than the last finished trading day,
     whatever its backfill. The app tries again at every run. Under the state the table says why:
     "The provider answers but has nothing new: the ticker may not be trading." (the provider does not
