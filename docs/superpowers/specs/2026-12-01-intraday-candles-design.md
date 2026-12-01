@@ -19,8 +19,15 @@ This change makes the app collect them every 30 minutes and keep them. Nothing r
 
 What was measured on 2026-11-30 (TQQQ, SOXL, UPRO, TECL, FNGU), and holds for this design:
 
-- `…/v8/finance/chart/<T>?interval=30m&includePrePost=true&range=5d` answers 30 candles for a
-  full day: 11 pre-market, 13 regular, 6 after-market. After-market candles stop at 19:00.
+- `…/v8/finance/chart/<T>?interval=30m&includePrePost=true&range=5d` answers, for a full day,
+  11 pre-market candles, 13 regular ones and up to 8 after-market ones (16:00 to 19:30).
+- The provider cuts past days at 00:00 UTC. In summer time that is 20:00 New York and nothing is
+  lost; in winter time it is 19:00, so the candles of 19:00 and 19:30 are served only on the
+  evening itself and never again.
+- The newest rows of an answer are not final. While a candle is forming the answer usually holds
+  it on the 30-minute grid and, after it, one more row stamped with the current second (all four
+  prices equal to the last trade). A candle was also seen to change several minutes after its
+  window had ended (a late print).
 - 30-minute candles reach back 60 days, 1-hour candles 730 days, 1-minute candles 30 days.
 - `meta.tradingPeriods` lists each day's three session windows, half days included.
 - Volume is 0 on every candle outside the regular session.
@@ -104,28 +111,37 @@ Primary key (`ticker`, `bar_size`, `start_at`); an index on (`ticker`, `bar_size
 `trade_date`). A candle with no close in the answer (the provider sends nulls for an empty
 window) is not stored. A candle whose start is in no listed session window is not stored.
 
-### Which candles are finished
+### Which candles are stored
 
-A candle is stored only when it is over: its start plus its size is at or before the moment of
-the request, or a later candle of the same day is in the answer. The provider stamps the forming
-candle with the current minute (a candle at 18:41 in the measured answer); such a candle fails the
-first test and has no later candle, so it is left out and stored by a later run. The last candle
-of a session (the short one before 09:30, the one ending at an early close) follows the same
-rule against the end of its session window.
+A row of the answer is stored only when both hold:
+
+- **it is on the grid**: its start is its session window's start plus a whole number of candle
+  sizes (the live row stamped with the current second is not);
+- **it is over by the clock**: its start plus its size, or the end of its session window when
+  that comes first, is at or before the moment of the request.
+
+Nothing else decides it; whether a later row is in the answer does not matter.
+
+A stored candle can still change: a late print reaches the provider minutes after the window
+ended. Every run writes the whole answer again, so a candle is corrected by the runs that follow
+it. A reader treats the newest candle as provisional until the next run. (My call: the owner
+wants the candles during the day, so they are stored as soon as they are over and corrected,
+not held back.)
 
 ### The job
 
-`pipeline/price-bars.ts`, wired in `pipeline/wire.ts`: at minutes 1 and 31 of every hour from
-04:01 through 20:01 New York, Monday to Friday, on days the calendar says are trading days (33
-runs a day; a half day runs the whole window, because the after-market follows an early close).
-A run:
+`pipeline/price-bars.ts`, wired in `pipeline/wire.ts`: at minutes 3 and 33 of every hour from
+04:33 through 20:03 New York, then at 20:33 and 21:03, Monday to Friday, on days the calendar
+says are trading days (34 runs a day; a half day runs the whole window, because the after-market
+follows an early close). Minutes 3 and 33 keep it clear of the existing jobs, which start on the
+hour, at :30 and at 16:05. The two runs after 20:03 exist for the winter rule above: they read
+the candles of 19:00 and 19:30 again while the provider still serves them, so that a late print
+is not lost for good. A run:
 
 1. reads the tickers: the live ones (`liveTickers`: active and paused runs of all three
    strategies) plus the owner's list;
 2. for each ticker, in turn: one request for 30-minute candles of the last 5 days with
-   `events=splits`; hands the reported splits to the split recorder first (as every price request
-   does) and, when one of them could not be recorded, stores nothing for that ticker in this run;
-   otherwise upserts the finished candles;
+   `events=splits`, guarded and stored as "Splits" below says;
 3. never throws: a ticker that fails is logged and counted, the others go on.
 
 A run that is still going when the next one is due makes the next one skip (one run at a time).
@@ -140,25 +156,49 @@ run fetches `range=60d` instead of `range=5d` for it. Once per ticker it fetches
 candles of `range=730d` and stores them with `bar_size` `1h`; 1-hour candles are not kept up to
 date after that (newer hours can be built from the 30-minute ones).
 
-The 1-hour answer is about 900 KB. The backfills of one run are limited to two tickers, so a
-first start with many tickers spreads over a few runs.
+Both backfill requests carry `events=splits` and go through the same guards as the regular
+one. The 1-hour answer is about 900 KB. The backfills of one run are limited to two tickers, and
+no backfill is made in a run before 08:00 New York, so that the mornings' order jobs never share
+the provider with a large request. A first start with many tickers spreads over a few runs.
 
 ### Splits
 
 The provider's intraday candles are adjusted for every split it knows, like its daily bars, and
 candles older than 60 days cannot be fetched again. So when a provider's split is recorded
-(`market/splits.ts`, in the transaction that writes the record and the refreshed daily prices),
-every stored candle of the ticker with `trade_date` before the split day is adjusted by
-arithmetic: prices divided by the ratio (rounded to the myriadth, half up), volume multiplied.
-The invariant: **a stored candle dated before a recorded provider's split is in post-split terms,
-adjusted exactly once.** It holds because the collector records the splits of an answer before it
-stores that answer's candles, and stores nothing for a ticker while one of its reported splits is
-unrecorded. An upsert of a candle the provider already serves adjusted overwrites the arithmetic
-result with the provider's own figure, which is the same up to rounding.
+(`priceSplitRepo.record` in `db/repos-bars.ts`, the transaction that writes the record and the
+refreshed daily prices), every stored candle of the ticker with `trade_date` before the split day
+is adjusted by arithmetic in that same transaction: prices divided by the ratio (rounded to the
+myriadth, half up), volume multiplied.
 
-An owner's split changes no stored candle, as it changes no stored daily price. A split the
-recorder replaces (an owner's by the provider's) adjusts the candles once, at that record. The
-split's announcement to the owner is unchanged.
+The invariant: **a stored candle dated before a recorded provider's split is in post-split
+terms, adjusted exactly once.** Four guards hold it, for the regular request and for both
+backfills:
+
+1. **Splits first.** The splits an answer reports go to the split recorder before any of its
+   candles is stored. While one of them could not be recorded, nothing is stored for that ticker.
+2. **No split in between.** The ticker's recorded provider's splits are read before the request
+   and again inside the transaction that stores the candles; when they differ (another price
+   request recorded a split meanwhile), nothing is stored and the next run fetches again.
+3. **No gap the answer cannot see.** An answer lists only the splits dated inside its range. When
+   the ticker's newest stored candle is older than the range about to be fetched (a ticker that
+   comes back after months), one daily request with `events=splits` from that candle's date is
+   made first and its splits go to the recorder.
+4. **No silent change of terms.** Every run fetches candles the app already holds. When a
+   candle on or before the previous trading day comes back with a close that differs from the
+   stored one by a factor of 1.4 or more either way, the provider has changed the share terms
+   without the app having recorded a split for it (an event that comes late, or never). Nothing
+   is stored for that ticker in that run, and the ticker is reported (below) as "prices changed
+   like a split". When the event arrives, guard 1 adjusts the stored candles and the runs go on.
+
+An upsert of a candle the provider serves adjusted overwrites the arithmetic result with the
+provider's own figure, which is the same up to rounding. An owner's split changes no stored
+candle, as it changes no stored daily price; a provider's split that replaces an owner's adjusts
+the candles once, at that record. The split's announcement to the owner is unchanged.
+
+Known and accepted: the collector's first run of a day (04:33) is now often the first price
+request of the day, so a split is recorded and announced then, also for paused runs and for the
+owner's listed tickers. The 730-day backfill reports splits up to two years old; one with no
+stored daily price before it is recorded without a message, as today.
 
 ### The owner's list, and what the owner sees
 
@@ -167,26 +207,31 @@ digits, `.` and `-`; set on the Settings page as one text field. A ticker remove
 stops being fetched; its stored candles stay.
 
 `GET /api/price-bars/status` answers, per collected ticker: the source, the number of stored
-30-minute and 1-hour candles, the oldest and newest stored 30-minute candle, and whether it is
-behind (no stored candle for the last finished trading day). The Settings page shows it as a small
-table under the field.
+30-minute and 1-hour candles, the oldest and newest stored 30-minute candle, and its state: `ok`,
+`backfilling`, `behind` (no stored candle for the last finished trading day) or `terms-changed`
+(guard 4). The Settings page shows it as a small table under the field.
 
-When a ticker is behind at the first run of a trading day, one system notice is written for that
-day (the existing notices feed, like the stored-close notices), naming the tickers. Nothing is
-sent to Telegram.
+Once per trading day, after the first run that has finished its fetches, when a ticker is
+`behind` or `terms-changed` (tickers still `backfilling` do not count), one message goes to the
+allowed chats and into the notices feed through the existing broadcast (`broadcastNotice`),
+naming the tickers and which of the two it is. The day it was last sent is kept in `settings`, so
+a restart does not send it twice. (My call: the feed alone is shown only at the bottom of the
+mean-reversion runs list, and a collector that fails quietly loses history for good after 60
+days. One line a day while it lasts is the price.)
 
 ### Time limits
 
 Every request in `packages/market-data/src/yahoo.ts` gets a time limit of 15 seconds
 (`AbortSignal.timeout`, passed to the injectable `fetch`), the candles request included; a
 request that runs out counts as a failed request with the error the caller already handles. This
-is #132, and the timeout part of #141.
+is #132, and the timeout part of #141. For the 04:30 pre-market price it means that a request
+that hangs falls back to the last close after 15 seconds (today it would stall the pass).
 
 ### Size and load
 
-30 rows a ticker a trading day, about 7,600 a year; the backfill is about 1,800 rows of 30
-minutes and 12,000 of 1 hour per ticker. 33 requests a ticker a trading day, each about 11 KB.
-With 10 tickers: 330 small requests a day, one at a time.
+Up to 32 rows a ticker a trading day, about 8,000 a year; the backfill is about 1,800 rows of
+30 minutes and 12,000 of 1 hour per ticker. 34 requests a ticker a trading day, each about 11 KB.
+With 10 tickers: 340 small requests a day, one at a time.
 
 ## Constraints
 
@@ -212,12 +257,19 @@ With 10 tickers: 330 small requests a day, one at a time.
 
 ## Known limits
 
-- The provider serves no after-market candle after 19:00 and no volume outside the regular
-  session.
+- The provider serves no volume outside the regular session.
+- In winter time the candles of 19:00 and 19:30 exist only when a run collected them that
+  evening: a day that is backfilled, or whose evening runs failed, has 30 candles where a day
+  collected live has 32.
+- The newest stored candle can still change until the next run; the last candle of a day is
+  final after the 21:03 run at the earliest.
+- Guard 4 has no way out when the provider adjusts its prices for a split it never reports: the
+  ticker stays `terms-changed` and is reported daily until someone looks at it.
 - Whether the pre-market candles of today are served live at 04:30 was not measured when this was
   written (a check was scheduled for 04:31 on 2026-12-01; its result goes into #141).
 - The arithmetic adjustment of old candles is rounded to the myriadth; the provider's own
   adjusted figure can differ in the last digit.
 - A ticker added after it has traded for years has 30-minute history only from 60 days before
   its first fetch.
-- A candle is stored at most 31 minutes after it ends, at the earliest about one minute after.
+- A candle is stored about 3 minutes after it ends when the run works, and by a later run
+  otherwise.

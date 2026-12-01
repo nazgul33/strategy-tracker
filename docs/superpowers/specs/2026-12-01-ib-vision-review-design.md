@@ -56,13 +56,17 @@ available yet". This gives IB the same two things.
 ## How it works
 
 **What was read.** `ib_pending_fills` gains `detected_side`, `detected_shares`, `detected_price`,
-`detected_fee`, `detected_filled_on` and `detected_at`, written once by the intake with the row's
-own values (`detected_filled_on` is null when no date was read). An edit never touches them. Rows
-from before this change have `detected_at` null and never count as edited. Migration `0026`.
+`detected_fee`, `detected_filled_on` and `detected_at`, written once by the intake with the values
+the row starts with. For a row whose date was not read, `detected_filled_on` is the day the
+intake gave it; `date_read` already says that it was not on the screenshot. An edit never touches
+these columns. Rows from before this change have `detected_at` null and never count as edited.
+Migration `0026`.
 
-**Edited.** A waiting row is edited when it has `detected_at` and its side, shares, price or date
-differ from the read ones, or its fee does (a fee the owner cleared against one that was read, or
-the reverse; both empty is no difference). The list of waiting rows carries `edited` for each row.
+**Edited** means: the owner changed something. A waiting row is edited when it has `detected_at`
+and its side, shares, price or date differ from the values it started with, or its fee does (a
+fee typed or cleared; both empty is no difference). A row that arrived without a date and was
+confirmed on the day the intake gave it is not edited. The list of waiting rows carries `edited`
+for each row.
 
 **The prompt.** On the web, Confirm on an edited row and Reject on any row first show the keep
 prompt (`KeepImagePrompt`, with mean reversion's texts). Closing it cancels the action. Confirm on
@@ -74,14 +78,18 @@ asks nothing.
 
 **The frozen record.** Each decided row gets one row of `ib_vision_reviews`: run, capture, the
 waiting row's id (unique), ticker, outcome (`confirmed` or `rejected`), the five read values, the
-five final values (the booked fill's, with the fee as booked; null for a reject) and `edited`. It
-is written in the same transaction as the decision, by `confirm`, `confirmMany` and `reject` of
-`ibPendingRepo`, so there is no state to repair at start-up.
+five final values (the booked fill's, with the fee as booked; null for a reject), `edited` and
+`fee_overridden` (the row's fee differed from the read one when it was confirmed: the page
+highlights a fee, or calls it automatic, from this flag). The read date is recorded as empty when
+`date_read` is false. The record is written in the same transaction as the decision, by `confirm`,
+`confirmMany` and `reject` of `ibPendingRepo`.
 
-**Keep and delete.** Keeping sets `capture_images.keep` for the row's capture, under the run lock,
-before the decision is written; it is only ever raised. When the last waiting row of a capture is
-decided (`dropImageIfDone`): a kept capture keeps its image and its frozen records; any other has
-its image and its frozen records deleted. The start-up sweep already leaves kept images alone.
+**Keep and delete.** Keeping sets `capture_images.keep` for the row's capture inside the
+decision's transaction, so a confirm that is refused (`ib-settle-first`, `ib-pending-changed`)
+keeps nothing; the flag is only ever raised. When the last waiting row of a capture is decided
+(`dropImageIfDone`): a kept capture keeps its image and its frozen records; any other has its
+image and its frozen records deleted. `dropImageIfDone` only logs a failure and leaves the rest
+to the start-up sweep, so the sweep also removes the IB records of an image it deletes.
 
 **The page.** `GET /api/ib/vision-reviews` answers the kept captures that have IB records, newest
 first, capped at 1000, in the shape of `GET /api/vision-reviews`. `DELETE
@@ -90,9 +98,10 @@ is not kept or has no IB record is 404. The image comes from the existing
 `GET /api/captures/:id/image`. `#/ib/vision-review` renders the existing Vision review page
 components against those routes; the run link goes to `#/ib/<id>`.
 
-**Mean reversion's routes** are checked against the anti-goal: `GET /api/vision-reviews` already
-lists only kept captures with MR records; `DELETE /api/vision-reviews/:captureId` must refuse a
-kept capture that has none.
+**Mean reversion's routes** change so that the two pages stay apart: `GET /api/vision-reviews`
+caps at 1000 kept captures that have MR records (today it caps over every kept capture and
+filters afterwards), and `DELETE /api/vision-reviews/:captureId` answers 404 for a kept capture
+that has no MR record (`captureImageRepo.discard` deletes MR records only).
 
 ## Issues fixed on the way
 
