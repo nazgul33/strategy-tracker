@@ -74,7 +74,7 @@ describe('App menu', () => {
       { url: '/notifications', json: { entries: [], nextBefore: null } },
       { url: '/api/vision-reviews', json: { entries: [] } },
       { url: '/api/sim/3', status: 404, json: { error: 'not-found' } },
-      { url: '/api/settings', json: { visionBaseUrl: '', visionModel: '', hasVisionApiKey: false, digestLang: 'en', defaultCostPpm: 3_000 } },
+      { url: '/api/settings', json: { visionBaseUrl: '', visionModel: '', hasVisionApiKey: false, barTickers: [], digestLang: 'en', defaultCostPpm: 3_000 } },
       ...VR_APP_ROUTES,
       ...IB_APP_ROUTES,
       ...runDetailRoutes(() => RUN),

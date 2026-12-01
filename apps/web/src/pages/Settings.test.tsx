@@ -50,6 +50,7 @@ describe('SettingsPage', () => {
   let stub: FetchCalls;
   let put: Route;
   let getRoute: Route;
+  let barsRoute: Route;
   const loaded = {
     visionBaseUrl: 'http://env-host/v1',
     visionModel: 'env-model',
@@ -57,12 +58,14 @@ describe('SettingsPage', () => {
     visionTimeoutSec: 60,
     hasVisionApiKey: false,
     defaultCostPpm: 700,
+    barTickers: ['TQQQ', 'SOXL', 'UPRO'],
   };
 
   beforeEach(() => {
     put = { method: 'PUT', url: '/api/settings', json: { ok: true } };
     getRoute = { url: '/api/settings', json: loaded };
-    stub = installFetchStub([put, getRoute]);
+    barsRoute = { url: '/api/price-bars/status', json: { tickers: [] } };
+    stub = installFetchStub([put, getRoute, barsRoute]);
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
@@ -182,5 +185,84 @@ describe('SettingsPage', () => {
     expect(container.textContent).not.toContain('Settings saved.');
     expect(inputByTestId('visionTimeoutSec').value).toBe('3');
     expect(elementByTestId('visionTimeoutSec')).toBeTruthy();
+  });
+
+  describe('the extra tickers for price candles', () => {
+    it('shows the stored list joined by a comma and saves the text as typed', async () => {
+      await render();
+      const field = inputByTestId('barTickers');
+      expect(field.value).toBe('TQQQ, SOXL, UPRO');
+      expect(container.textContent).toContain('Extra tickers for price candles');
+      expect(container.textContent).toContain('Up to 20 tickers, separated by commas. Tickers of active and paused runs are collected anyway.');
+
+      await act(async () => setInputValue(field, 'tqqq, soxl upro'));
+      getRoute.json = { ...loaded, barTickers: ['TQQQ', 'SOXL', 'UPRO'] };
+      await save();
+      expect(stub).toHaveLength(1);
+      expect(stub[0]!.body).toEqual({ barTickers: 'tqqq, soxl upro' });
+      expect(inputByTestId('barTickers').value).toBe('TQQQ, SOXL, UPRO');
+      expect(container.textContent).toContain('Settings saved.');
+    });
+
+    it('the list a save stored is what the field shows next, and clearing it sends an empty text', async () => {
+      await render();
+      await act(async () => setInputValue(inputByTestId('barTickers'), 'spy'));
+      getRoute.json = { ...loaded, barTickers: ['SPY'] };
+      await save();
+      expect(inputByTestId('barTickers').value).toBe('SPY');
+      await act(async () => setInputValue(inputByTestId('barTickers'), ''));
+      getRoute.json = { ...loaded, barTickers: [] };
+      await save();
+      expect(stub.map((c) => c.body)).toEqual([{ barTickers: 'spy' }, { barTickers: '' }]);
+      expect(inputByTestId('barTickers').value).toBe('');
+    });
+
+    it('is sent only when it changed, and not when put back', async () => {
+      await render();
+      await act(async () => setInputValue(inputByTestId('visionModel'), 'other-model'));
+      await save();
+      expect(stub[0]!.body).toEqual({ visionModel: 'other-model' });
+      stub.reset();
+      await act(async () => setInputValue(inputByTestId('barTickers'), 'AAA'));
+      await act(async () => setInputValue(inputByTestId('barTickers'), 'TQQQ, SOXL, UPRO'));
+      await save();
+      expect(stub).toHaveLength(0);
+    });
+
+    it('a refused list is worded, keeps what was typed and does not reload the table', async () => {
+      put.status = 400;
+      put.json = { error: 'invalid barTickers' };
+      await render();
+      await act(async () => setInputValue(inputByTestId('barTickers'), 'TQ QQ$'));
+      barsRoute.json = { tickers: [{ ticker: 'NEW', source: 'owner', count30m: 1, count1h: 0, oldest30m: null, newest30m: null, state: 'ok' }] };
+      await save();
+      expect(container.textContent).toContain('Use up to 20 tickers of letters, digits, "." and "-", separated by commas.');
+      expect(container.textContent).not.toContain('Settings saved.');
+      expect(inputByTestId('barTickers').value).toBe('TQ QQ$');
+      expect(container.textContent).not.toContain('NEW');
+    });
+
+    it('the table loads with the page and again after a save', async () => {
+      await render();
+      expect(container.textContent).toContain('No ticker is collected yet.');
+      barsRoute.json = { tickers: [{ ticker: 'SPY', source: 'owner', count30m: 12, count1h: 3, oldest30m: null, newest30m: null, state: 'backfilling' }] };
+      await act(async () => setInputValue(inputByTestId('barTickers'), 'spy'));
+      getRoute.json = { ...loaded, barTickers: ['SPY'] };
+      await save();
+      expect(container.textContent).toContain('SPY');
+      expect(container.textContent).toContain('Filling in history');
+      expect(container.textContent).not.toContain('No ticker is collected yet.');
+    });
+
+    it('a table that cannot be loaded shows an error note and the rest of the page still works', async () => {
+      barsRoute.status = 500;
+      barsRoute.json = { error: 'boom' };
+      await render();
+      expect(container.querySelector('[role="alert"]')).toBeTruthy();
+      await act(async () => setInputValue(inputByTestId('visionModel'), 'other-model'));
+      await save();
+      expect(stub[0]!.body).toEqual({ visionModel: 'other-model' });
+      expect(container.textContent).toContain('Settings saved.');
+    });
   });
 });

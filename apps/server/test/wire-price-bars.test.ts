@@ -1,19 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
-import { makePriceBarsDeps, parseOwnerTickers } from '../src/wire/price-bars'
+import { makePriceBarsDeps } from '../src/wire/price-bars'
 import { makePriceBarFakes } from './price-bar-fakes'
 import { candle } from './price-bar-fixture'
+import { quietly } from './split-recorder-fixture'
 
 const fixture = (name: string) => readFileSync(new URL(`../../../packages/market-data/test/fixtures/${name}.json`, import.meta.url), 'utf8')
-
-describe('parseOwnerTickers', () => {
-  test('upper-cases, trims and leaves out what is empty; missing and empty are no ticker', () => {
-    expect(parseOwnerTickers('tqqq, NVDA ,,spy')).toEqual(['TQQQ', 'NVDA', 'SPY'])
-    expect(parseOwnerTickers('')).toEqual([])
-    expect(parseOwnerTickers(undefined)).toEqual([])
-    expect(parseOwnerTickers(' , ')).toEqual([])
-  })
-})
 
 describe('makePriceBarsDeps', () => {
   function setup(settings: Record<string, string> = {}) {
@@ -42,6 +34,16 @@ describe('makePriceBarsDeps', () => {
     expect(await t.deps.ownerTickers()).toEqual(['CCC'])
     delete settings.barTickers
     expect(await t.deps.ownerTickers()).toEqual([])
+  })
+
+  test('a stored list that is not usable counts as none and is logged once per call; an empty one is none and not logged', async () => {
+    const settings: Record<string, string> = { barTickers: 'AAA,BB$' }
+    const t = setup(settings)
+    const { out, logged } = await quietly(() => t.deps.ownerTickers())
+    expect(out).toEqual([])
+    expect(logged).toBe(1)
+    settings.barTickers = ''
+    expect(await quietly(() => t.deps.ownerTickers())).toMatchObject({ out: [], logged: 0 })
   })
 
   test('collect stores the provider\'s answer through the collector, with the real repository surface', async () => {

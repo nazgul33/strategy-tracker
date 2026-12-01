@@ -160,6 +160,8 @@ export interface SettingsDto {
   /** Time limit of one vision read, whole seconds (5 to 240). */
   visionTimeoutSec: number;
   hasVisionApiKey: boolean;
+  /** The owner's extra tickers for price candles, upper-case. */
+  barTickers: string[];
   /** Default per-side trading cost, integer ppm (from DEFAULT_COST_PERCENT). */
   defaultCostPpm: number;
 }
