@@ -142,4 +142,15 @@ describeIf('price bar repository on the real repos', () => {
     await tickers.markBackfilled(ticker, '30m')
     expect(await tickers.get(ticker)).toEqual({ backfilled30m: true, backfilled1h: true })
   })
+
+  test('markBackfilled answers true for a ticker that was ensured, also a second time, and false for one that was not', async () => {
+    const ticker = freshTicker()
+    const { tickers } = repos.priceBarRepo
+    expect(await tickers.markBackfilled(ticker, '30m')).toBe(false)
+    expect(await tickers.get(ticker)).toBeNull()
+    await tickers.ensure(ticker, 'run')
+    expect(await tickers.markBackfilled(ticker.toLowerCase(), '30m')).toBe(true)
+    expect(await tickers.markBackfilled(ticker, '30m')).toBe(true)
+    expect(await tickers.get(ticker)).toEqual({ backfilled30m: true, backfilled1h: false })
+  })
 })

@@ -172,8 +172,8 @@ export interface PriceBarRepo {
   tickers: {
     /** Adds the ticker; an existing row keeps its backfill marks and takes the given source. */
     ensure(ticker: string, source: 'run' | 'owner'): Promise<void>
-    /** Stamps the size's backfill with the time of the call; nothing happens for a ticker that was not ensured. */
-    markBackfilled(ticker: string, size: BarSize): Promise<void>
+    /** Stamps the size's backfill with the time of the call; false (nothing marked) for a ticker that was not ensured. */
+    markBackfilled(ticker: string, size: BarSize): Promise<boolean>
     get(ticker: string): Promise<{ backfilled30m: boolean; backfilled1h: boolean } | null>
   }
 }

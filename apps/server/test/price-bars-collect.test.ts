@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { parseIntradayBars, type IntradayBar } from '@st/market-data/intraday'
 import { MarketDataError } from '@st/market-data'
 import { candle, startOf } from './price-bar-fixture'
-import { TICKER, TODAY, setup } from './price-bars-fixture'
+import { TICKER, TODAY, setup } from './price-bars-collect-fixture'
 import { quietly } from './split-recorder-fixture'
 
 const CLOSE = 200_000n
@@ -51,6 +51,17 @@ describe('collectBars, which candles are stored', () => {
     expect(t.stored().map((r) => [r.tradeDate, r.startAt, r.close])).toEqual([
       ['2026-12-15', startOf('2026-12-15', 0), 100_000n], ['2026-12-15', startOf('2026-12-15', 1), 101_000n], [TODAY, startOf(TODAY, 0), CLOSE],
     ])
+  })
+
+  test('the clock is read before the request: a candle that ends while the request is out is not stored', async () => {
+    const t = setup({ now: new Date('2026-12-16T14:50:00Z') })
+    t.intraday.bars = [at(TODAY, 0)]
+    // candle 0 ends at 15:00; the fetch answers at 15:05, and the answer still holds the candle as it was forming
+    t.intraday.meanwhile = async () => { t.clock.now = new Date('2026-12-16T15:05:00Z') }
+    expect(await t.collect()).toBe('stored')
+    expect(t.stored()).toHaveLength(0)
+    expect(await t.collect()).toBe('stored')
+    expect(t.stored()).toHaveLength(1)
   })
 
   test('the clock is the injected one: every candle of a past answer is over for a later now', async () => {
@@ -108,6 +119,20 @@ describe('collectBars, a run that goes wrong', () => {
     t.deps.fetchDailySplits = async () => { throw new MarketDataError('http', 'HTTP 500') }
     expect((await quietly(() => t.collect())).out).toBe('failed')
     expect(t.intraday.calls).toEqual([])
+    expect(t.stored().map((r) => [r.tradeDate, r.close])).toEqual([['2026-09-17', CLOSE]])
+  })
+
+  test('a repository read that throws answers failed and stores nothing: providerSplitsKey, newestStart and closesOn', async () => {
+    for (const method of ['providerSplitsKey', 'newestStart', 'closesOn'] as const) {
+      const t = setup()
+      t.seed([at('2026-12-15', 0)])
+      // closesOn is read only when a past candle comes back, so the answer holds one
+      t.intraday.bars = [at('2026-12-15', 0), at('2026-12-15', 1), at(TODAY, 0)]
+      t.f.priceBarRepo[method] = async () => { throw new Error(`${method} broke`) }
+      expect((await quietly(() => t.collect())).out).toBe('failed')
+      expect(t.stored().map((r) => r.startAt)).toEqual([startOf('2026-12-15', 0)])
+      expect(t.events).not.toContain('store')
+    }
   })
 })
 

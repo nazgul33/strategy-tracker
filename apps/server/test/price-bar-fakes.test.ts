@@ -75,6 +75,15 @@ describe('price bar repository (fakes)', () => {
     expect(await tickers.get('AAA')).toEqual({ backfilled30m: false, backfilled1h: true })
     expect((await priceBarRepo.status())[0]).toMatchObject({ source: 'run', backfilled1h: true })
   })
+
+  it('markBackfilled answers true for a ticker that was ensured and false, marking nothing, for one that was not', async () => {
+    const { priceBarRepo } = setup()
+    expect(await priceBarRepo.tickers.markBackfilled('AAA', '30m')).toBe(false)
+    expect(await priceBarRepo.tickers.get('AAA')).toBeNull()
+    await priceBarRepo.tickers.ensure('AAA', 'run')
+    expect(await priceBarRepo.tickers.markBackfilled('aaa', '30m')).toBe(true)
+    expect(await priceBarRepo.tickers.get('AAA')).toEqual({ backfilled30m: true, backfilled1h: false })
+  })
 })
 
 describe('a recorded split adjusts the stored price bars (fakes)', () => {

@@ -108,7 +108,9 @@ export function getPriceBarRepos(
       },
       async markBackfilled(ticker, size) {
         const at = size === '30m' ? { backfilled30mAt: sql`now()` } : { backfilled1hAt: sql`now()` }
-        await db.update(s.priceBarTickers).set(at).where(eq(s.priceBarTickers.ticker, normTicker(ticker)))
+        // the connection counts matched rows, so an existing row answers true even when its stamp is unchanged
+        const [res] = await db.update(s.priceBarTickers).set(at).where(eq(s.priceBarTickers.ticker, normTicker(ticker)))
+        return res.affectedRows > 0
       },
       async get(ticker) {
         const [row] = await db.select().from(s.priceBarTickers).where(eq(s.priceBarTickers.ticker, normTicker(ticker)))

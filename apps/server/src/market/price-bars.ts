@@ -17,14 +17,15 @@ export interface CollectDeps {
 }
 
 /**
- * The first New York day an answer of this range can hold. `5d` is five trading days counting today when it is one, so
- * four steps back from a trading day and five from any other; the others are calendar days. It errs on the late side:
- * an extra daily request is cheap, a split missed is not.
+ * The first New York day an answer of this range can hold, taken one day earlier than the range's own window: `5d` is
+ * five trading days counting today when it is one, and this is five trading days back from a trading day and six from any
+ * other day. The provider's real window was not measured, and an extra daily request is cheap where a missed split is
+ * permanent. The other ranges are calendar days.
  */
 export function rangeStart(range: CollectRange, today: ISODate): ISODate {
   if (range !== '5d') return addDays(today, range === '60d' ? -60 : -730)
   let day = today
-  for (let steps = isTradingDay(today) ? 4 : 5; steps > 0; steps--) day = prevTradingDay(day)
+  for (let steps = isTradingDay(today) ? 5 : 6; steps > 0; steps--) day = prevTradingDay(day)
   return day
 }
 
@@ -67,6 +68,8 @@ export async function collectBars(ticker: string, size: BarSize, range: CollectR
       }
     }
 
+    // the moment is read before the request: a candle that ends while it is out is not over for this answer
+    const asked = deps.now()
     const answer = await deps.fetchIntraday(ticker, size, range)
 
     // Guard 1: the splits of the answer, before any of its candles.
@@ -74,7 +77,7 @@ export async function collectBars(ticker: string, size: BarSize, range: CollectR
     if (reported.pending) return 'split-pending'
     if (reported.any) key = await priceBarRepo.providerSplitsKey(ticker)
 
-    const finished = finishedBars(answer.bars, deps.now())
+    const finished = finishedBars(answer.bars, asked)
 
     // Guard 4: the candles of the past the app holds already, in the terms the stored ones are in now.
     const lastFinishedDay = prevTradingDay(today)

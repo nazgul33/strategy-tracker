@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import type { IntradayBar } from '@st/market-data/intraday'
 import { termsChanged } from '../src/market/price-bars'
 import { candle, startOf } from './price-bar-fixture'
-import { SPLIT_DAY, TICKER, TODAY, TWO_FOR_ONE, setup } from './price-bars-fixture'
+import { SPLIT_DAY, TICKER, TODAY, TWO_FOR_ONE, setup } from './price-bars-collect-fixture'
 
 const WHOLE = 200_000n // a close in pre-split terms
 const HALF = 100_000n // the same close after a 2-for-1 split
@@ -115,7 +115,7 @@ describe('collectBars, guard 3: a ticker that comes back after months', () => {
     expect(await empty.collect()).toBe('stored')
     expect(empty.daily.calls).toEqual([])
 
-    // today is a Wednesday: the 5-day answer begins on Thursday 12-10, four trading days back
+    // today is a Wednesday: the range starts five trading days back, on Wednesday 12-09, one day before the answer's own window
     const recent = setup()
     recent.seed([at('2026-12-10', 0, WHOLE)])
     recent.intraday.bars = [at(TODAY, 0, WHOLE)]
@@ -125,21 +125,25 @@ describe('collectBars, guard 3: a ticker that comes back after months', () => {
 
   test('the asking begins with the first day the range leaves out, from a trading day and from a weekend day', async () => {
     const wed = setup()
-    wed.seed([at('2026-12-09', 0, WHOLE)])
+    wed.seed([at('2026-12-08', 0, WHOLE)])
     wed.intraday.bars = [at(TODAY, 0, WHOLE)]
     await wed.collect()
-    expect(wed.daily.calls).toEqual([[TICKER, '2026-12-09', TODAY]])
+    expect(wed.daily.calls).toEqual([[TICKER, '2026-12-08', TODAY]])
+    const wedInside = setup()
+    wedInside.seed([at('2026-12-09', 0, WHOLE)])
+    await wedInside.collect()
+    expect(wedInside.daily.calls).toEqual([])
 
-    // Saturday 12-19: the five trading days back are 12-18, 17, 16, 15 and 14
-    const sat = setup({ today: '2026-12-19', now: new Date('2026-12-19T15:00:00Z') })
-    sat.seed([at('2026-12-11', 0, WHOLE)])
-    sat.intraday.bars = []
-    await sat.collect()
-    expect(sat.daily.calls).toEqual([[TICKER, '2026-12-11', '2026-12-19']])
-    const fri = setup({ today: '2026-12-19', now: new Date('2026-12-19T15:00:00Z') })
-    fri.seed([at('2026-12-14', 0, WHOLE)])
-    await fri.collect()
-    expect(fri.daily.calls).toEqual([])
+    // Saturday 12-19: six trading days back, 12-18, 17, 16, 15, 14 and 11, one more than the five of the answer
+    const satOutside = setup({ today: '2026-12-19', now: new Date('2026-12-19T15:00:00Z') })
+    satOutside.seed([at('2026-12-10', 0, WHOLE)])
+    satOutside.intraday.bars = []
+    await satOutside.collect()
+    expect(satOutside.daily.calls).toEqual([[TICKER, '2026-12-10', '2026-12-19']])
+    const satInside = setup({ today: '2026-12-19', now: new Date('2026-12-19T15:00:00Z') })
+    satInside.seed([at('2026-12-11', 0, WHOLE)])
+    await satInside.collect()
+    expect(satInside.daily.calls).toEqual([])
   })
 
   test('the 60-day and 730-day ranges begin that many calendar days back', async () => {
@@ -157,7 +161,7 @@ describe('collectBars, guard 3: a ticker that comes back after months', () => {
 })
 
 describe('collectBars, guard 4: a stored candle that comes back in other terms', () => {
-  test('a candle of the previous day at 100.0000 that comes back as 50.0000 with no split in the answer: nothing is stored', async () => {
+  test('a candle of the previous day at 10.0000 that comes back as 5.0000 with no split in the answer: nothing is stored', async () => {
     const t = setup()
     t.seed([at(SPLIT_DAY, 0, HALF)]) // the previous trading day of 12-16
     t.intraday.bars = [at(SPLIT_DAY, 0, HALF / 2n), at(SPLIT_DAY, 1, HALF / 2n), at(TODAY, 0, HALF / 2n)]
@@ -166,7 +170,7 @@ describe('collectBars, guard 4: a stored candle that comes back in other terms',
     expect(t.events).toEqual(['fetch'])
   })
 
-  test('the other way, 100.0000 that comes back as 200.0000, is the same', async () => {
+  test('the other way, 10.0000 that comes back as 20.0000, is the same', async () => {
     const t = setup()
     t.seed([at('2026-12-14', 0, HALF)])
     t.intraday.bars = [at('2026-12-14', 0, WHOLE), at(TODAY, 0, WHOLE)]

@@ -59,7 +59,9 @@ export function makePriceBarFake(splits: () => readonly PriceSplitRow[]) {
       },
       async markBackfilled(ticker, size) {
         const had = tickerRows.get(normTicker(ticker))
-        if (had) had[size === '30m' ? 'backfilled30m' : 'backfilled1h'] = true
+        if (!had) return false
+        had[size === '30m' ? 'backfilled30m' : 'backfilled1h'] = true
+        return true
       },
       async get(ticker) {
         const had = tickerRows.get(normTicker(ticker))
