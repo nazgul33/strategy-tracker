@@ -56,6 +56,7 @@ export async function referencePrice(deps: ReferencePriceDeps, ticker: string, d
  * The reference price a reading of the order day's plan stands on: the stored one, or, for an order day that is New York's today and from
  * 07:30 on, the one stored now from the day's 04:00 candle (the first reading wins, so the page and the send use one price). It never asks
  * the provider and never stores a last close. Null: the plan is provisional. Call it inside the run lock.
+ * The cut-off is a clock check: a pass of the 04:30 job still running at 07:30 would find the row a reading stored and not ask its request.
  */
 export function readingReference(
   deps: { repos: ReferencePriceDeps['repos']; now: { today: ISODate; time: string } }, ticker: string, orderDay: ISODate,

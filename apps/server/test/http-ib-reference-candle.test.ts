@@ -1,4 +1,6 @@
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, spyOn, test } from 'bun:test'
+import { A_DAY, A_NEXT, DAY_ORDERS } from './ib-assumed-fixture'
+import { assumedHttp } from './ib-assumed-http-fixture'
 import { ibSetup, newIbRun, seedClose, type IbSetup } from './ib-http-fixture'
 
 const DAY = '2026-12-08'
@@ -98,5 +100,85 @@ describe('POST /api/ib/runs/:id/resend and the 04:00 candle', () => {
     await s.req('POST', `/api/ib/runs/${id}/resend`, { send: false })
     expect(s.f.ib.logs.map((l) => l.kind)).toEqual(['provisional'])
     expect(s.f.ib.refs).toEqual([])
+  })
+})
+
+const CHATS = ['42']
+const EIGHT = '2026-12-08T13:00:00Z' // 08:00 New York
+const TEN_PAST_SEVEN = '2026-12-08T12:10:00Z' // 07:10 New York
+
+/** 100 shares held, Monday's orders sent and assumed (its buy fills at the close), nothing sent for Tuesday and no reference stored for it. */
+async function assumedMonday(now: string, withCandle: boolean) {
+  const s = await assumedHttp(now, { allowedChatIds: CHATS })
+  await s.hold(100)
+  await s.sent(A_DAY, DAY_ORDERS)
+  await s.close(A_DAY, 310_200n)
+  if (withCandle) candle(s, 312_000n)
+  return s
+}
+const resends = (s: Awaited<ReturnType<typeof assumedMonday>>) => s.f.ib.logs.filter((l) => l.tradeDate === A_NEXT && l.kind !== 'morning')
+
+describe('a settle and the 04:00 candle', () => {
+  test('at 09:00 the settle sends the day\'s orders once, final, on the candle\'s price, which is stored', async () => {
+    const s = await assumedMonday(NINE, true)
+    const res = await s.settle(A_DAY)
+    expect(res).toMatchObject({ status: 200, body: { days: [{ date: A_DAY }], resent: true } })
+    expect(resends(s).map((l) => l.kind)).toEqual(['resend'])
+    expect(JSON.parse(resends(s)[0]!.stateJson)).toMatchObject({ provisional: false, ref: { price: '312000', source: 'premarket' } })
+    expect(s.f.sent).toHaveLength(1)
+    expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: A_NEXT, price: 312_000n, source: 'premarket' }])
+  })
+
+  test('at 07:10 the plan is provisional: nothing is sent, stored or logged', async () => {
+    const s = await assumedMonday(TEN_PAST_SEVEN, true)
+    expect(await s.settle(A_DAY)).toMatchObject({ status: 200, body: { resent: false } })
+    expect(resends(s)).toEqual([])
+    expect(s.f.sent).toEqual([])
+    expect(s.f.ib.refs).toEqual([])
+  })
+
+  test('at 09:00 with no candle stored the plan is provisional: nothing is sent or stored', async () => {
+    const s = await assumedMonday(NINE, false)
+    expect(await s.settle(A_DAY)).toMatchObject({ status: 200, body: { resent: false } })
+    expect(resends(s)).toEqual([])
+    expect(s.f.sent).toEqual([])
+    expect(s.f.ib.refs).toEqual([])
+  })
+})
+
+describe('a plan blocked by an expected split and the 04:00 candle', () => {
+  test('the reading stores the candle as the reference, the plan stays blocked with no orders, nothing is sent and Resend answers 409', async () => {
+    const s = await assumedHttp(EIGHT, { allowedChatIds: CHATS })
+    await s.hold(100)
+    await s.close(A_DAY, 310_000n)
+    s.f.cal.seed([{ ticker: 'TQQQ', effectiveOn: A_NEXT }])
+    candle(s, 155_000n)
+    const detail = await s.detail()
+    expect(detail.plan).toMatchObject({ blocked: 'split-expected', orders: [], date: A_NEXT })
+    expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: A_NEXT, price: 155_000n, source: 'premarket' }])
+    expect(s.f.sent).toEqual([])
+    expect(s.f.ib.logs).toEqual([])
+    expect(await s.req('POST', `/api/ib/runs/${s.runId}/resend`, {})).toEqual({ status: 409, body: { error: 'ib-nothing-to-send' } })
+    expect(s.f.sent).toEqual([])
+    expect(s.f.ib.logs).toEqual([])
+  })
+
+  test('a settle on such a run sends nothing either', async () => {
+    const s = await assumedHttp(EIGHT, { allowedChatIds: CHATS })
+    await s.hold(100)
+    await s.sent(A_DAY, DAY_ORDERS)
+    await s.close(A_DAY, 310_200n)
+    s.f.cal.seed([{ ticker: 'TQQQ', effectiveOn: A_NEXT }])
+    candle(s, 155_000n)
+    const errors = spyOn(console, 'error').mockImplementation(() => {}) // a send that is tried and fails is logged, not thrown
+    try {
+      expect(await s.settle(A_DAY)).toMatchObject({ status: 200, body: { days: [{ date: A_DAY }], resent: false } })
+      expect(errors).not.toHaveBeenCalled()
+    } finally {
+      errors.mockRestore()
+    }
+    expect(s.f.sent).toEqual([])
+    expect(s.f.ib.logs.map((l) => l.kind)).toEqual(['morning'])
+    expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: A_NEXT, price: 155_000n, source: 'premarket' }])
   })
 })
