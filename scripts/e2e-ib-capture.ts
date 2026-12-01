@@ -9,6 +9,8 @@
  *          8-10. a sell only an earlier assumed buy can carry, a row for the take-profit order, a waiting row that holds nothing
  *          6, 7. the Telegram question and a pinned photo, a ticker shared with a VR run
  *          12. a fill typed by hand while its row waits
+ *   keep:  an edited row confirmed with `keepImage` (first refused with a `seen` that is out of date), a sibling rejected, the two Vision review pages,
+ *          and "Confirm all" keeping nothing (e2e-ib-capture-keep.ts)
  *   11. the counts of the run page, the runs list, the dashboard and /status are checked wherever rows wait or have just been decided.
  */
 import { prevTradingDay } from '../packages/calendar/src/index'
