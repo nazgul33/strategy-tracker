@@ -8,10 +8,11 @@ import { TICKER, setup } from './price-bars-collect-fixture'
 const at = (date: string, i: number, close: bigint): IntradayBar => candle(date, i, { open: close, high: close, low: close, close })
 const OLD = ['2026-09-01', '2026-09-02', '2026-09-03', '2026-09-04', '2026-09-08'] // 70 trading days before 2026-12-16
 const RECENT = ['2026-12-09', '2026-12-10', '2026-12-11', '2026-12-14', '2026-12-15']
-const EVIDENCE = { compared: 20, differed: 20, factorPpm: 500_000 }
+const FIGURES = { compared: 20, differed: 20, factorPpm: 500_000 }
+const EVIDENCE = { ...FIGURES, through: null }
 const series = (dates: string[], close: bigint) => dates.map((date) => ({ date, close }))
 
-// a held ticker: stored candles closing at `old`, a 5-day answer at `recent`, and daily bars in the same two terms
+// a held ticker: stored candles closing at `old`, an answer at `recent`, and daily bars in the same two terms
 async function held(old: bigint, recent: bigint) {
   const t = setup()
   t.seed(OLD.flatMap((d) => [at(d, 0, 150_000n), at(d, 12, old)]))
@@ -30,7 +31,7 @@ describe('collectBars, the daily prices of a hold are judged as one series', () 
       const t = await held(200_000n, 100_000n)
       expect(await t.collect('30m', range)).toBe('terms-changed')
       expect(await isHeld(t)).toBe(true)
-      expect(await holdOf(t)).toMatchObject(EVIDENCE)
+      expect(await holdOf(t)).toMatchObject(FIGURES)
       expect(t.stored()).toHaveLength(10)
       expect(t.daily.calls).toHaveLength(1)
     }
@@ -38,7 +39,7 @@ describe('collectBars, the daily prices of a hold are judged as one series', () 
 
   test('the same step the other way (the daily series doubles) holds too', async () => {
     const t = await held(100_000n, 200_000n)
-    expect(await t.collect()).toBe('terms-changed')
+    expect(await t.collect('30m', '60d')).toBe('terms-changed')
     expect(await isHeld(t)).toBe(true)
   })
 
@@ -50,32 +51,32 @@ describe('collectBars, the daily prices of a hold are judged as one series', () 
       ...series(OLD, 100_000n).map((b, i) => ({ ...b, close: 100_000n + BigInt(i) * 8_000n })),
       ...series(RECENT, 100_000n),
     ]
-    expect(await t.collect()).toBe('gap')
+    expect(await t.collect('30m', '60d')).toBe('stored')
     expect(t.recorder.calls).toHaveLength(1)
     expect(await isHeld(t)).toBe(false)
   })
 
   test('a step of a factor just under 1.4 is released, exactly 1.4 is not', async () => {
     const under = await held(100_000n, 72_000n) // 100000 / 72000 = 1.389
-    expect(await under.collect()).toBe('gap')
+    expect(await under.collect('30m', '60d')).toBe('stored')
     expect(await isHeld(under)).toBe(false)
 
     const exact = await held(140_000n, 100_000n)
-    expect(await exact.collect()).toBe('terms-changed')
+    expect(await exact.collect('30m', '60d')).toBe('terms-changed')
     expect(await isHeld(exact)).toBe(true)
   })
 
   test('a step before the oldest compared stored date is not in the request\'s range, so it is not seen', async () => {
     const t = await held(200_000n, 200_000n)
     t.daily.bars = [{ date: '2026-08-31', close: 400_000n }, ...t.daily.bars]
-    expect(await t.collect()).toBe('gap')
+    expect(await t.collect('30m', '60d')).toBe('stored')
     expect(await isHeld(t)).toBe(false)
   })
 
   test('a daily close of 0 or less is skipped, not a step', async () => {
     const t = await held(200_000n, 200_000n)
     t.daily.bars = [...series(OLD, 200_000n), { date: '2026-10-01', close: 0n }, ...series(RECENT, 200_000n)]
-    expect(await t.collect()).toBe('gap')
+    expect(await t.collect('30m', '60d')).toBe('stored')
     expect(await isHeld(t)).toBe(false)
   })
 })

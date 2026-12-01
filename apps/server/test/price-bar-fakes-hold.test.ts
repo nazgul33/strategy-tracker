@@ -8,16 +8,16 @@ describe('price bar holds and restart (fakes)', () => {
 
   it('hold stores the figures and status answers them with the time of the hold', async () => {
     const { priceBarRepo } = makePriceBarFakes(() => 1_800_000_000_000)
-    await priceBarRepo.tickers.hold('aaa', { compared: 120, differed: 118, factorPpm: 500_000 })
+    await priceBarRepo.tickers.hold('aaa', { compared: 120, differed: 118, factorPpm: 500_000, through: null })
     expect(await holdOf(priceBarRepo, 'AAA')).toMatchObject({ held: true, hold: { at: 1_800_000_000_000, compared: 120, differed: 118, factorPpm: 500_000 } })
   })
 
   it('a second hold keeps the time and replaces the figures; a hold with no evidence keeps the figures', async () => {
     let clock = 1_000
     const { priceBarRepo } = makePriceBarFakes(() => clock)
-    await priceBarRepo.tickers.hold('AAA', { compared: 120, differed: 118, factorPpm: 500_000 })
+    await priceBarRepo.tickers.hold('AAA', { compared: 120, differed: 118, factorPpm: 500_000, through: null })
     clock = 9_000
-    await priceBarRepo.tickers.hold('aaa', { compared: 90, differed: 60, factorPpm: 1_800_000 })
+    await priceBarRepo.tickers.hold('aaa', { compared: 90, differed: 60, factorPpm: 1_800_000, through: null })
     expect((await holdOf(priceBarRepo, 'AAA'))!.hold).toEqual({ at: 1_000, compared: 90, differed: 60, factorPpm: 1_800_000 })
     await priceBarRepo.tickers.hold('AAA')
     expect((await holdOf(priceBarRepo, 'AAA'))!.hold).toEqual({ at: 1_000, compared: 90, differed: 60, factorPpm: 1_800_000 })
@@ -27,7 +27,7 @@ describe('price bar holds and restart (fakes)', () => {
     const { priceBarRepo } = makePriceBarFakes()
     await priceBarRepo.tickers.ensure('BBB', 'owner')
     expect(await holdOf(priceBarRepo, 'BBB')).toMatchObject({ held: false, hold: null })
-    await priceBarRepo.tickers.hold('BBB', { compared: 1, differed: 1, factorPpm: null })
+    await priceBarRepo.tickers.hold('BBB', { compared: 1, differed: 1, factorPpm: null, through: null })
     await priceBarRepo.tickers.release('bbb')
     expect(await holdOf(priceBarRepo, 'BBB')).toMatchObject({ held: false, hold: null })
     await priceBarRepo.tickers.hold('BBB')
@@ -60,12 +60,12 @@ describe('price bar holds and restart (fakes)', () => {
       await priceBarRepo.tickers.markBackfilled(t, '1h')
       await priceBarRepo.store(t, '30m', [candle('2026-12-14', 0), candle('2026-12-14', 1)], '2026-12-14', '')
       await priceBarRepo.store(t, '1h', [candle('2026-12-14', 0)], '2026-12-14', '')
-      await priceBarRepo.tickers.hold(t, { compared: 120, differed: 118, factorPpm: 500_000 })
+      await priceBarRepo.tickers.hold(t, { compared: 120, differed: 118, factorPpm: 500_000, through: null })
     }
     expect(await priceBarRepo.restart('aaa')).toBe('restarted')
     expect(rows.filter((r) => r.ticker === 'AAA')).toEqual([])
     expect(rows.filter((r) => r.ticker === 'BBB')).toHaveLength(3)
-    expect(await priceBarRepo.tickers.get('AAA')).toEqual({ backfilled30m: false, backfilled1h: false, backfilled30mAt: null, held: false })
+    expect(await priceBarRepo.tickers.get('AAA')).toEqual({ backfilled30m: false, backfilled1h: false, backfilled30mAt: null, held: false, heldThrough: null })
     expect(await holdOf(priceBarRepo, 'AAA')).toMatchObject({ source: 'owner', count30m: 0, count1h: 0, held: false, hold: null })
     expect(await priceBarRepo.tickers.get('BBB')).toMatchObject({ backfilled30m: true, backfilled1h: true, held: true })
   })
@@ -79,5 +79,37 @@ describe('price bar holds and restart (fakes)', () => {
     expect(rows).toHaveLength(1)
     expect(await priceBarRepo.tickers.get('AAA')).toMatchObject({ backfilled30m: true })
     expect(await priceBarRepo.restart('ZZZ')).toBe('not-found')
+  })
+
+  it('hold keeps the later of the days it kept, a null day leaves the stored one, and release and restart clear it', async () => {
+    const { priceBarRepo } = makePriceBarFakes()
+    const figures = { compared: 10, differed: 10, factorPpm: 500_000 }
+    const through = async () => (await priceBarRepo.tickers.get('AAA'))?.heldThrough
+    await priceBarRepo.tickers.hold('AAA', { ...figures, through: '2026-12-10' })
+    expect(await through()).toBe('2026-12-10')
+    await priceBarRepo.tickers.hold('AAA', { ...figures, through: '2026-12-08' })
+    expect(await through()).toBe('2026-12-10')
+    await priceBarRepo.tickers.hold('AAA', { ...figures, through: null })
+    expect(await through()).toBe('2026-12-10')
+    await priceBarRepo.tickers.hold('AAA')
+    expect(await through()).toBe('2026-12-10')
+    await priceBarRepo.tickers.hold('AAA', { ...figures, through: '2026-12-14' })
+    expect(await through()).toBe('2026-12-14')
+    await priceBarRepo.tickers.release('AAA')
+    expect(await through()).toBeNull()
+    await priceBarRepo.tickers.hold('AAA', { ...figures, through: '2026-12-09' })
+    expect(await through()).toBe('2026-12-09')
+    expect(await priceBarRepo.restart('AAA')).toBe('restarted')
+    expect(await through()).toBeNull()
+  })
+
+  it('lastRegularCloses with through answers the newest dates on or before it', async () => {
+    const { priceBarRepo } = makePriceBarFakes()
+    const dates = ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-07', '2026-12-08', '2026-12-09']
+    await priceBarRepo.store('AAA', '30m', dates.map((d, k) => candle(d, 0, { close: BigInt(1000 + k) })), '2026-12-20', '')
+    expect((await priceBarRepo.lastRegularCloses('AAA', 3, '2026-12-04')).map((r) => r.tradeDate)).toEqual(['2026-12-04', '2026-12-03', '2026-12-02'])
+    expect((await priceBarRepo.lastRegularCloses('AAA', 3, '2026-12-05')).map((r) => r.tradeDate)).toEqual(['2026-12-04', '2026-12-03', '2026-12-02'])
+    expect(await priceBarRepo.lastRegularCloses('AAA', 3, '2026-11-30')).toEqual([])
+    expect(await priceBarRepo.lastRegularCloses('AAA', 2)).toHaveLength(2)
   })
 })

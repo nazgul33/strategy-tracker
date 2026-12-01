@@ -1,12 +1,14 @@
 import { describe, expect, test } from 'bun:test'
-import { compareTerms, termsMoved } from '../src/market/price-bar-terms'
+import { compareTerms as compare, termsMoved } from '../src/market/price-bar-terms'
 
 const m = <K extends number | string>(...entries: [K, bigint][]) => new Map<K, bigint>(entries)
+// every entry of these tests is dated the same day, so that the scope of the comparison is the whole of it (see price-bar-terms-scope.test.ts)
+const compareTerms = <K extends number | string>(stored: Map<K, bigint>, fetched: Map<K, bigint>) => compare(stored, fetched, () => '2026-12-14')
 
 describe('compareTerms', () => {
   test('nothing on both sides compares nothing and is not a change of terms', () => {
     const c = compareTerms(m(), m())
-    expect(c).toEqual({ compared: 0, differed: 0, factorPpm: null, first: null })
+    expect(c).toEqual({ compared: 0, differed: 0, factorPpm: null, first: null, through: null })
     expect(termsMoved(c)).toBe(false)
     // entries on one side only are not compared either
     expect(compareTerms(m([1, 100_000n]), m([2, 50_000n])).compared).toBe(0)
@@ -55,7 +57,7 @@ describe('compareTerms', () => {
 
   test('a stored value of 0 or less is not compared', () => {
     const c = compareTerms(m([1, 0n], [2, -5n], [3, 100_000n]), m([1, 50_000n], [2, 50_000n], [3, 100_000n]))
-    expect(c).toEqual({ compared: 1, differed: 0, factorPpm: null, first: null })
+    expect(c).toEqual({ compared: 1, differed: 0, factorPpm: null, first: null, through: null })
   })
 
   test('first is the differing entry with the smallest key, whatever the order of the maps', () => {

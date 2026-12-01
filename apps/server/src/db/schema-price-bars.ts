@@ -32,5 +32,9 @@ export const priceBarTickers = mysqlTable('price_bar_tickers', {
   heldCompared: int('held_compared'),
   heldDiffered: int('held_differed'),
   heldFactorPpm: bigint('held_factor_ppm', { mode: 'number' }),
+  // the trade date of the newest candle that differed when it was held (a later hold keeps the later day): only candles dated on or before it say whether the hold may end
+  heldThrough: date('held_through', { mode: 'string' }),
+  // the New York day of the last "Start again": a provider's split dated on or before it changes none of the ticker's candles, which were fetched in the terms of that day
+  restartedOn: date('restarted_on', { mode: 'string' }),
   createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
 })

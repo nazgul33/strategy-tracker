@@ -14,7 +14,8 @@ const OLD = ['2026-09-01', '2026-09-02', '2026-09-03', '2026-09-04', '2026-09-08
 const RECENT = ['2026-12-09', '2026-12-10', '2026-12-11', '2026-12-14', '2026-12-15']
 const FIVE_DAYS: [string, string, string] = [TICKER, '2026-09-01', '2026-12-16']
 const SPLIT = { date: '2026-10-20', numerator: 2, denominator: 1 }
-const EVIDENCE = { compared: 20, differed: 20, factorPpm: 500_000 }
+const FIGURES = { compared: 20, differed: 20, factorPpm: 500_000 }
+const EVIDENCE = { ...FIGURES, through: null }
 const bars = (dates: string[], close: bigint) => dates.map((date) => ({ date, close }))
 // each stored day: a first candle at another price and the last regular candle, whose close is the day's
 const oldCandles = () => OLD.flatMap((d) => [at(d, 0, 150_000n), at(d, 12, WHOLE)])
@@ -33,14 +34,16 @@ const holdOf = async (t: T) => (await t.f.priceBarRepo.status()).find((r) => r.t
 const isHeld = async (t: T) => (await t.f.priceBarRepo.tickers.get(TICKER))?.held
 
 describe('collectBars, a held ticker whose answer overlaps nothing stored is judged by the daily prices', () => {
-  test('the split was recorded meanwhile and the daily bars agree with the stored candles and the answer: a 5-day answer is a gap and the hold ends, with one daily request', async () => {
+  test('a 5-day answer never ends the hold, whatever the daily prices say: terms-changed, nothing judged, only guard 3\'s own daily request (from the newest stored day)', async () => {
     const t = await heldOld()
     await t.f.priceSplitRepo.record({ ticker: TICKER, effectiveOn: SPLIT.date, numerator: 2, denominator: 1 }, [], null)
     t.daily.bars = [...bars(OLD, HALF), ...bars(RECENT, HALF)]
-    expect(await t.collect()).toBe('gap')
-    expect(await isHeld(t)).toBe(false)
-    expect(t.daily.calls).toEqual([FIVE_DAYS])
+    expect(await t.collect()).toBe('terms-changed')
+    expect(await isHeld(t)).toBe(true)
+    expect(t.daily.calls).toEqual([[TICKER, '2026-09-08', '2026-12-16']])
     expect(t.stored()).toHaveLength(10)
+    expect(t.warnings).toHaveLength(1)
+    expect(t.warnings[0]).toContain('hold kept, 5-day answer compares no candle')
   })
 
   test('the same with a 60-day answer: stored, released, one daily request', async () => {
@@ -55,35 +58,43 @@ describe('collectBars, a held ticker whose answer overlaps nothing stored is jud
     expect(t.stored().filter((r) => r.tradeDate === '2026-09-08').map((r) => r.close)).toEqual([75_000n, HALF])
   })
 
-  test('the daily answer reports the split and the recorder records it: the stored candles are adjusted and the hold ends in that same call', async () => {
+  test('the daily answer reports the split and the recorder records it: the 5-day call records it and stays held, the 60-day call releases and stores', async () => {
     const t = await heldOld()
     t.daily.splits = [SPLIT]
     t.daily.bars = [...bars(OLD, HALF), ...bars(RECENT, HALF)]
-    expect(await t.collect()).toBe('gap')
+    expect(await t.collect()).toBe('terms-changed')
     expect(t.recorder.calls).toEqual([[SPLIT]])
+    expect(await isHeld(t)).toBe(true)
+    expect(t.daily.calls).toEqual([[TICKER, '2026-09-08', '2026-12-16']])
+    expect(t.stored().filter((r) => r.tradeDate === '2026-09-08').map((r) => r.close)).toEqual([75_000n, HALF])
+
+    t.daily.calls.length = 0
+    t.recorder.calls.length = 0
+    expect(await t.collect('30m', '60d')).toBe('stored')
     expect(await isHeld(t)).toBe(false)
     expect(t.daily.calls).toEqual([FIVE_DAYS])
-    expect(t.stored().filter((r) => r.tradeDate === '2026-09-08').map((r) => r.close)).toEqual([75_000n, HALF])
+    expect(t.recorder.calls).toEqual([[SPLIT]])
+    expect(t.stored()).toHaveLength(10 + 65)
   })
 
   test('the daily bars disagree with the stored closes (the split was never reported): terms-changed, still held, the evidence untouched', async () => {
     const t = await heldOld()
     t.daily.bars = [...bars(OLD, HALF), ...bars(RECENT, HALF)]
-    expect(await t.collect()).toBe('terms-changed')
-    expect(await holdOf(t)).toMatchObject(EVIDENCE)
+    expect(await t.collect('30m', '60d')).toBe('terms-changed')
+    expect(await holdOf(t)).toMatchObject(FIGURES)
     expect(t.stored()).toHaveLength(10)
     expect(t.daily.calls).toEqual([FIVE_DAYS])
     // and again at the next run: the daily bars decide each time
-    expect(await t.collect()).toBe('terms-changed')
+    expect(await t.collect('30m', '60d')).toBe('terms-changed')
     expect(t.daily.calls).toHaveLength(2)
   })
 
   test('the daily bars agree with the stored closes but the answer\'s own candles are at half the daily closes: the provider\'s two kinds of prices differ, still held', async () => {
     const t = await heldOld(HALF)
     t.daily.bars = [...bars(OLD, WHOLE), ...bars(RECENT, WHOLE)]
-    expect(await t.collect()).toBe('terms-changed')
+    expect(await t.collect('30m', '60d')).toBe('terms-changed')
     expect(await isHeld(t)).toBe(true)
-    expect(await holdOf(t)).toMatchObject(EVIDENCE)
+    expect(await holdOf(t)).toMatchObject(FIGURES)
     expect(t.stored()).toHaveLength(10)
   })
 
@@ -92,21 +103,21 @@ describe('collectBars, a held ticker whose answer overlaps nothing stored is jud
     t.daily.bars = [...bars(OLD, WHOLE), ...bars(RECENT, WHOLE)]
     // the first candle of a day and every candle of today may be in any terms; the last regular candle of each earlier day is what counts
     t.intraday.bars = [...recent(WHOLE).map((b) => (b.startAt === candle(b.tradeDate, 0).startAt ? { ...b, close: HALF } : b)), ...day('2026-12-16', 2, HALF)]
-    expect(await t.collect()).toBe('gap')
+    expect(await t.collect('30m', '60d')).toBe('stored')
     expect(await isHeld(t)).toBe(false)
   })
 
   test('a daily answer with no bar for any stored date is no evidence: terms-changed', async () => {
     const t = await heldOld(WHOLE)
     t.daily.bars = bars(RECENT, WHOLE)
-    expect(await t.collect()).toBe('terms-changed')
+    expect(await t.collect('30m', '60d')).toBe('terms-changed')
     expect(await isHeld(t)).toBe(true)
   })
 
   test('a daily request that throws answers failed and the ticker stays held', async () => {
     const t = await heldOld(WHOLE)
     t.daily.fail = new MarketDataError('http', 'HTTP 500')
-    expect((await quietly(() => t.collect())).out).toBe('failed')
+    expect((await quietly(() => t.collect('30m', '60d'))).out).toBe('failed')
     expect(await isHeld(t)).toBe(true)
     expect(t.stored()).toHaveLength(10)
   })
@@ -114,7 +125,7 @@ describe('collectBars, a held ticker whose answer overlaps nothing stored is jud
   test('a daily request that answers no-data is failed too, not no-data: only the intraday request says that', async () => {
     const t = await heldOld(WHOLE)
     t.daily.fail = new MarketDataError('no-data')
-    expect((await quietly(() => t.collect())).out).toBe('failed')
+    expect((await quietly(() => t.collect('30m', '60d'))).out).toBe('failed')
     expect(await isHeld(t)).toBe(true)
   })
 
@@ -134,7 +145,7 @@ describe('collectBars, a held ticker whose newest candle is inside the range ask
   const stored = () => [at('2026-12-14', 0, 150_000n), at('2026-12-14', 12, WHOLE)]
   const ask: [string, string, string] = [TICKER, '2026-12-14', '2026-12-16']
 
-  test('the daily answer reports the split, it is recorded, the stored closes are read again and agree: released (a gap)', async () => {
+  test('the daily answer reports the split, it is recorded, the stored closes are read again and agree: released and stored', async () => {
     const t = setup()
     t.seed(stored())
     await t.f.priceBarRepo.tickers.hold(TICKER, EVIDENCE)
@@ -142,11 +153,11 @@ describe('collectBars, a held ticker whose newest candle is inside the range ask
     t.daily.bars = bars(['2026-12-14', '2026-12-15'], HALF)
     // the answer has an earlier regular day that agrees with its daily close (nothing compared would keep the hold)
     t.intraday.bars = day('2026-12-15', 2, HALF)
-    expect(await t.collect()).toBe('gap') // released; a 5-day answer that overlaps nothing stored is not appended
+    expect(await t.collect('30m', '60d')).toBe('stored') // released, and the answer is stored in the same call
     expect(t.daily.calls).toEqual([ask])
     expect(t.recorder.calls).toHaveLength(1)
     expect(await isHeld(t)).toBe(false)
-    expect(t.closes()).toEqual([75_000n, HALF])
+    expect(t.closes()).toEqual([75_000n, HALF, HALF, HALF])
   })
 
   test('a split the recorder leaves pending: split-pending, still held', async () => {
@@ -156,7 +167,7 @@ describe('collectBars, a held ticker whose newest candle is inside the range ask
     t.daily.splits = [{ date: '2026-12-15', numerator: 2, denominator: 1 }]
     t.daily.bars = bars(['2026-12-14'], HALF)
     t.recorder.mode = 'pending'
-    expect(await t.collect()).toBe('split-pending')
+    expect(await t.collect('30m', '60d')).toBe('split-pending')
     expect(await isHeld(t)).toBe(true)
     expect(t.closes()).toEqual([150_000n, WHOLE])
   })

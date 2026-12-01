@@ -10,7 +10,8 @@ const at = (date: string, i: number, close: bigint, over: Partial<IntradayBar> =
 const day = (date: string, n: number, close: bigint, over: Partial<IntradayBar> = {}) => Array.from({ length: n }, (_, i) => at(date, i, close, over))
 const OLD = ['2026-09-01', '2026-09-02', '2026-09-03', '2026-09-04', '2026-09-08']
 const RECENT = ['2026-12-09', '2026-12-10', '2026-12-11', '2026-12-14', '2026-12-15']
-const EVIDENCE = { compared: 20, differed: 20, factorPpm: 500_000 }
+const FIGURES = { compared: 20, differed: 20, factorPpm: 500_000 }
+const EVIDENCE = { ...FIGURES, through: null }
 const series = (dates: string[], close: bigint) => dates.map((date) => ({ date, close }))
 
 // a held ticker with stored candles 70 trading days old, daily bars in one series that agrees with them, and no answer yet
@@ -31,7 +32,7 @@ describe('collectBars, stored closes of 0 are not a comparison', () => {
     await t.f.priceBarRepo.tickers.hold(TICKER, EVIDENCE)
     t.intraday.bars = [...day('2026-12-14', 3, WHOLE), at('2026-12-15', 0, WHOLE)]
     t.daily.bars = [{ date: '2026-12-14', close: HALF }]
-    expect(await t.collect()).toBe('terms-changed')
+    expect(await t.collect('30m', '60d')).toBe('terms-changed')
     expect(await isHeld(t)).toBe(true)
     expect(t.daily.calls).toHaveLength(1)
     expect(t.closes()).toEqual([0n, 0n])
@@ -42,19 +43,19 @@ describe('collectBars, an answer with nothing to compare with the daily closes d
   test('an answer with only today\'s candles: terms-changed, still held, nothing stored; the next call, whose answer has an earlier regular candle that agrees, releases', async () => {
     const t = await heldOld()
     t.intraday.bars = day('2026-12-16', 3, WHOLE)
-    expect(await t.collect()).toBe('terms-changed')
+    expect(await t.collect('30m', '60d')).toBe('terms-changed')
     expect(await isHeld(t)).toBe(true)
     expect(t.stored()).toHaveLength(10)
 
     t.intraday.bars = [...day('2026-12-15', 13, WHOLE), ...day('2026-12-16', 3, WHOLE)]
-    expect(await t.collect()).toBe('gap')
+    expect(await t.collect('30m', '60d')).toBe('stored')
     expect(await isHeld(t)).toBe(false)
   })
 
   test('an answer with only pre-market and after-market candles of earlier days is the same', async () => {
     const t = await heldOld()
     t.intraday.bars = [...day('2026-12-14', 3, WHOLE, { session: 'pre' }), ...day('2026-12-15', 3, WHOLE, { session: 'post' })]
-    expect(await t.collect()).toBe('terms-changed')
+    expect(await t.collect('30m', '60d')).toBe('terms-changed')
     expect(await isHeld(t)).toBe(true)
     expect(t.stored()).toHaveLength(10)
   })
@@ -63,7 +64,7 @@ describe('collectBars, an answer with nothing to compare with the daily closes d
     const t = await heldOld()
     t.daily.bars = series(OLD, WHOLE)
     t.intraday.bars = day('2026-12-15', 13, WHOLE)
-    expect(await t.collect()).toBe('terms-changed')
+    expect(await t.collect('30m', '60d')).toBe('terms-changed')
     expect(await isHeld(t)).toBe(true)
   })
 })
@@ -73,7 +74,7 @@ describe('collectBars, a hold that is kept says why', () => {
     const t = await heldOld()
     t.daily.bars = [...series(OLD, HALF), ...series(RECENT, HALF)]
     t.intraday.bars = RECENT.flatMap((d) => day(d, 13, HALF))
-    expect(await t.collect()).toBe('terms-changed')
+    expect(await t.collect('30m', '60d')).toBe('terms-changed')
     expect(t.warnings).toHaveLength(1)
     expect(t.warnings[0]).toContain('[price-bars]')
     expect(t.warnings[0]).toContain('hold kept')
@@ -87,7 +88,7 @@ describe('collectBars, a hold that is kept says why', () => {
     const answer = await heldOld()
     answer.daily.bars = [...series(OLD, WHOLE), ...series(RECENT, WHOLE)]
     answer.intraday.bars = RECENT.flatMap((d) => day(d, 13, HALF))
-    expect(await answer.collect()).toBe('terms-changed')
+    expect(await answer.collect('30m', '60d')).toBe('terms-changed')
     expect(answer.warnings).toHaveLength(1)
     expect(answer.warnings[0]).toContain('answer against daily closes')
     expect(answer.warnings[0]).toContain('compared 5 differed 5 factor 500000')
@@ -95,7 +96,7 @@ describe('collectBars, a hold that is kept says why', () => {
     const step = await heldOld()
     step.daily.bars = [...series(OLD, WHOLE), ...series(RECENT, HALF)]
     step.intraday.bars = RECENT.flatMap((d) => day(d, 13, HALF))
-    expect(await step.collect()).toBe('terms-changed')
+    expect(await step.collect('30m', '60d')).toBe('terms-changed')
     expect(step.warnings).toHaveLength(1)
     expect(step.warnings[0]).toContain('daily closes step')
     expect(step.warnings[0]).toContain('2026-09-08 200000 to 2026-12-09 100000')

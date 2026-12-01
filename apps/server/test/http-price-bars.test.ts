@@ -141,7 +141,7 @@ describe('GET /api/price-bars/status', () => {
     await seed(f, 'NEW', 'owner', ['2026-11-09'])
     await seed(f, 'OLD', 'owner', ['2026-11-09'])
     await seed(f, 'FREE', 'owner', ['2026-11-09'])
-    await f.bars.priceBarRepo.tickers.hold('NEW', { compared: 120, differed: 118, factorPpm: 4_000_000 })
+    await f.bars.priceBarRepo.tickers.hold('NEW', { compared: 120, differed: 118, factorPpm: 4_000_000, through: null })
     await f.bars.priceBarRepo.tickers.hold('OLD')
     f.bars.tickerRows.get('NEW')!.heldAt = Date.parse('2026-11-10T15:00:00Z')
     f.bars.tickerRows.get('OLD')!.heldAt = Date.parse('2026-11-08T15:00:00Z')

@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, getTableColumns, inArray, max, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, getTableColumns, inArray, lte, max, sql } from 'drizzle-orm'
 import type { BarSize, IntradayBar } from '@st/market-data/intraday'
 import * as s from './schema'
 import type { Db, DbOrTx } from './db-type'
@@ -39,7 +39,7 @@ const lockSplits = (tx: DbOrTx, ticker: string) =>
   tx.select({ effectiveOn: s.priceSplits.effectiveOn, numerator: s.priceSplits.numerator, denominator: s.priceSplits.denominator, source: s.priceSplits.source })
     .from(s.priceSplits).where(eq(s.priceSplits.ticker, ticker)).orderBy(asc(s.priceSplits.effectiveOn)).for('update')
 
-const NOT_HELD = { heldAt: null, heldCompared: null, heldDiffered: null, heldFactorPpm: null }
+const NOT_HELD = { heldAt: null, heldCompared: null, heldDiffered: null, heldFactorPpm: null, heldThrough: null }
 
 export function getPriceBarRepos(
   db: Db,
@@ -88,9 +88,9 @@ export function getPriceBarRepos(
       const [row] = await db.select({ newest: max(s.priceBars.startAt) }).from(s.priceBars).where(inSize(normTicker(ticker), size))
       return row?.newest ?? null
     },
-    async lastRegularCloses(ticker, days) {
+    async lastRegularCloses(ticker, days, through?: string) {
       const t = normTicker(ticker)
-      const regular30m = and(inSize(t, '30m'), eq(s.priceBars.session, 'regular'))
+      const regular30m = and(inSize(t, '30m'), eq(s.priceBars.session, 'regular'), through === undefined ? undefined : lte(s.priceBars.tradeDate, through))
       const newest = await db.select({ tradeDate: s.priceBars.tradeDate, startAt: max(s.priceBars.startAt) }).from(s.priceBars).where(regular30m)
         .groupBy(s.priceBars.tradeDate).orderBy(desc(s.priceBars.tradeDate)).limit(days)
       if (!newest.length) return []
@@ -160,15 +160,16 @@ export function getPriceBarRepos(
           at30: sql<string | number | null>`unix_timestamp(${s.priceBarTickers.backfilled30mAt}) * 1000`,
           at1h: s.priceBarTickers.backfilled1hAt,
           heldAt: s.priceBarTickers.heldAt,
+          heldThrough: s.priceBarTickers.heldThrough,
         }).from(s.priceBarTickers).where(eq(s.priceBarTickers.ticker, normTicker(ticker)))
         if (!row) return null
         const at30 = row.at30 === null ? null : Number(row.at30)
-        return { backfilled30m: at30 !== null, backfilled1h: row.at1h !== null, backfilled30mAt: at30, held: row.heldAt !== null }
+        return { backfilled30m: at30 !== null, backfilled1h: row.at1h !== null, backfilled30mAt: at30, held: row.heldAt !== null, heldThrough: row.heldThrough }
       },
       async hold(ticker: string, evidence?: HoldEvidence) {
         // an existing row keeps the time of its first hold and its source; no row is made with the source run;
-        // given evidence replaces the figures, none leaves them
-        const figures = evidence ? { heldCompared: evidence.compared, heldDiffered: evidence.differed, heldFactorPpm: evidence.factorPpm } : {}
+        // given evidence replaces the figures and keeps the later of the two days (a null day leaves the stored one), none leaves them
+        const figures = evidence ? { heldCompared: evidence.compared, heldDiffered: evidence.differed, heldFactorPpm: evidence.factorPpm, heldThrough: evidence.through } : {}
         await db.insert(s.priceBarTickers).values({ ticker: normTicker(ticker), source: 'run', heldAt: sql`now()`, ...figures })
           .onDuplicateKeyUpdate({
             set: {
@@ -176,6 +177,8 @@ export function getPriceBarRepos(
               ...(evidence ? {
                 heldCompared: sql`values(${s.priceBarTickers.heldCompared})`, heldDiffered: sql`values(${s.priceBarTickers.heldDiffered})`,
                 heldFactorPpm: sql`values(${s.priceBarTickers.heldFactorPpm})`,
+                // greatest() is null when either day is, and the coalesce then keeps the one that is there
+                heldThrough: sql`coalesce(greatest(${s.priceBarTickers.heldThrough}, values(${s.priceBarTickers.heldThrough})), ${s.priceBarTickers.heldThrough}, values(${s.priceBarTickers.heldThrough}))`,
               } : {}),
             },
           })

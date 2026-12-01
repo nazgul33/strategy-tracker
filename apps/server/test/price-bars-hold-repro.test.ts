@@ -48,7 +48,7 @@ describe('collectBars, the reviewers\' reproductions', () => {
     const recent = ['2026-12-09', '2026-12-10', '2026-12-11', '2026-12-14', '2026-12-15']
     t.seed(old.flatMap((d) => [at(d, 0, WHOLE), at(d, 12, WHOLE)]))
     // the provider's prices came back at half, with no split reported: a 60-day answer with nothing stored in it, held for 70 trading days
-    await t.f.priceBarRepo.tickers.hold(TICKER, { compared: 1, differed: 1, factorPpm: 500_000 })
+    await t.f.priceBarRepo.tickers.hold(TICKER, { compared: 1, differed: 1, factorPpm: 500_000, through: null })
     t.intraday.bars = recent.flatMap((d) => [at(d, 0, HALF), at(d, 12, HALF)])
     t.daily.bars = [...old, ...recent].map((date) => ({ date, close: HALF }))
     // the daily prices are in the provider's new terms too, but no split is reported yet: they do not agree with the stored candles
