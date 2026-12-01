@@ -33,7 +33,7 @@ describe('collectBars, the daily prices of a hold are judged as one series', () 
       expect(await isHeld(t)).toBe(true)
       expect(await holdOf(t)).toMatchObject(FIGURES)
       expect(t.stored()).toHaveLength(10)
-      expect(t.daily.calls).toHaveLength(1)
+      expect(t.daily.calls).toHaveLength(range === '5d' ? 0 : 1) // a 5-day answer asks no daily prices
     }
   })
 

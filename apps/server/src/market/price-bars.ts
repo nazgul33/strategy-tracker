@@ -54,9 +54,11 @@ export async function collectBars(ticker: string, size: BarSize, range: CollectR
     let daily: DailyAnswer | null = null
     if (newest !== null) {
       const newestDay = epochToEtDate(newest)
-      if (newestDay < rangeStart(range, today)) {
-        // a held ticker's request reaches back to the oldest of the dates the hold is judged by; only a wider range judges it
-        const dates = held && size === '30m' && range !== '5d' ? await priceBarRepo.lastRegularCloses(ticker, DAILY_DATES, through ?? undefined) : []
+      // a held ticker's 5-day answer is never stored and never judges the hold (it overlaps nothing when this guard fires), so it
+      // asks no daily prices: the wider range that can end the hold asks them, and its own answer lists the splits of its range
+      if (newestDay < rangeStart(range, today) && !(held && range === '5d')) {
+        // a held ticker's request reaches back to the oldest of the dates the hold is judged by (the newest five on or before the day it kept)
+        const dates = held && size === '30m' ? await priceBarRepo.lastRegularCloses(ticker, DAILY_DATES, through ?? undefined) : []
         const from = dates.length > 0 && dates[dates.length - 1]!.tradeDate < newestDay ? dates[dates.length - 1]!.tradeDate : newestDay
         daily = await deps.fetchDaily(ticker, from, today)
         if ((await recorded(deps, ticker, daily.splits)).pending) return 'split-pending'

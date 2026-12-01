@@ -34,13 +34,13 @@ const holdOf = async (t: T) => (await t.f.priceBarRepo.status()).find((r) => r.t
 const isHeld = async (t: T) => (await t.f.priceBarRepo.tickers.get(TICKER))?.held
 
 describe('collectBars, a held ticker whose answer overlaps nothing stored is judged by the daily prices', () => {
-  test('a 5-day answer never ends the hold, whatever the daily prices say: terms-changed, nothing judged, only guard 3\'s own daily request (from the newest stored day)', async () => {
+  test('a 5-day answer never ends the hold, whatever the daily prices say: terms-changed, nothing judged and no daily request at all', async () => {
     const t = await heldOld()
     await t.f.priceSplitRepo.record({ ticker: TICKER, effectiveOn: SPLIT.date, numerator: 2, denominator: 1 }, [], null)
     t.daily.bars = [...bars(OLD, HALF), ...bars(RECENT, HALF)]
     expect(await t.collect()).toBe('terms-changed')
     expect(await isHeld(t)).toBe(true)
-    expect(t.daily.calls).toEqual([[TICKER, '2026-09-08', '2026-12-16']])
+    expect(t.daily.calls).toEqual([])
     expect(t.stored()).toHaveLength(10)
     expect(t.warnings).toHaveLength(1)
     expect(t.warnings[0]).toContain('hold kept, 5-day answer compares no candle')
@@ -58,22 +58,20 @@ describe('collectBars, a held ticker whose answer overlaps nothing stored is jud
     expect(t.stored().filter((r) => r.tradeDate === '2026-09-08').map((r) => r.close)).toEqual([75_000n, HALF])
   })
 
-  test('the daily answer reports the split and the recorder records it: the 5-day call records it and stays held, the 60-day call releases and stores', async () => {
+  test('the daily answer reports the split and the recorder records it: the 5-day call asks nothing and stays held, the 60-day call records it, releases and stores in one call', async () => {
     const t = await heldOld()
     t.daily.splits = [SPLIT]
     t.daily.bars = [...bars(OLD, HALF), ...bars(RECENT, HALF)]
     expect(await t.collect()).toBe('terms-changed')
-    expect(t.recorder.calls).toEqual([[SPLIT]])
+    expect(t.recorder.calls).toEqual([])
     expect(await isHeld(t)).toBe(true)
-    expect(t.daily.calls).toEqual([[TICKER, '2026-09-08', '2026-12-16']])
-    expect(t.stored().filter((r) => r.tradeDate === '2026-09-08').map((r) => r.close)).toEqual([75_000n, HALF])
+    expect(t.daily.calls).toEqual([])
 
-    t.daily.calls.length = 0
-    t.recorder.calls.length = 0
     expect(await t.collect('30m', '60d')).toBe('stored')
+    expect(t.recorder.calls).toEqual([[SPLIT]])
     expect(await isHeld(t)).toBe(false)
     expect(t.daily.calls).toEqual([FIVE_DAYS])
-    expect(t.recorder.calls).toEqual([[SPLIT]])
+    expect(t.stored().filter((r) => r.tradeDate === '2026-09-08').slice(0, 2).map((r) => r.close)).toEqual([75_000n, HALF])
     expect(t.stored()).toHaveLength(10 + 65)
   })
 
