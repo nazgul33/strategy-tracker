@@ -107,7 +107,7 @@ by candle. Today that is `terms-changed` for good. New rule, for the 30-minute s
    the ticker stays held until an answer has one (ruled during the build: nothing compared is no evidence).
 5. The daily bars themselves must be one series: steps 3 and 4 tie the stored candles to the daily closes of
    old days and the answer to the daily closes of recent days, and say nothing of the days between. When two
-   consecutive daily closes of the request (from the oldest of the compared dates through the newest bar)
+   consecutive daily closes of the request (from the oldest of the five stored dates through the newest bar)
    differ by a factor of 1.4 or more either way, the daily prices may be unadjusted across a split the
    provider does not report, and the ticker stays held. (A recorded split leaves no such step, because the
    provider's daily closes are adjusted for it. A real one-day move of that size during a hold also keeps the
