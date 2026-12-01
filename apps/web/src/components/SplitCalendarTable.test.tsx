@@ -2,10 +2,8 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type { SplitBoardDto, SplitEntryState } from '../api.splitcalendar';
-import { holdNext } from '../testing/holdFetch';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
-import type { FetchCalls, Route } from '../testing/fetchStub';
-import { splitBoard, splitEntryRow } from '../testing/splitCalendar';
+import { notSeen, ratiosDiffer, splitBoard, splitEntryRow } from '../testing/splitCalendar';
 
 GlobalRegistrator.register();
 
@@ -40,14 +38,13 @@ const ALL_STATES: SplitEntryState[] = ['upcoming', 'recorded', 'owner', 'waiting
 describe('SplitCalendarTable', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
-  let decide: Route;
-  let calls: FetchCalls;
-  let changed = 0;
+  let decided: [number, string][] = [];
+  let busyNow = false;
 
   beforeEach(() => {
-    decide = { method: 'POST', url: '/decision', json: { ok: true } };
-    calls = installFetchStub([decide]);
-    changed = 0;
+    installFetchStub([]);
+    decided = [];
+    busyNow = false;
     localStorage.removeItem('st-lang');
     container = document.createElement('div');
     document.body.appendChild(container);
@@ -63,7 +60,7 @@ describe('SplitCalendarTable', () => {
 
   const render = async (board: SplitBoardDto, lang?: 'ko') => {
     if (lang) localStorage.setItem('st-lang', lang);
-    await act(async () => root.render(d(LangProvider, null, d(SplitCalendarTable, { board, onChanged: () => { changed += 1; } }))));
+    await act(async () => root.render(d(LangProvider, null, d(SplitCalendarTable, { board, busy: busyNow, decide: async (id: number, action: string) => { decided.push([id, action]); } }))));
     await flush();
   };
   const rowOf = (id: number) => container.querySelector(`[data-testid="split-entry-${id}"]`)!;
@@ -106,57 +103,46 @@ describe('SplitCalendarTable', () => {
     expect(cells(7)[2]).toBe('"Special"');
   });
 
-  it('has "Dismiss" on an upcoming, a waiting and a decision entry, "Take back" on a dismissed one, and no button on the rest', async () => {
+  it('has "Dismiss" on an upcoming and a waiting entry, "Take back" on a dismissed one, and no button on the rest', async () => {
     await render(splitBoard({ entries: everyState() }));
     const buttons = ALL_STATES.map((_, i) => [...rowOf(i + 1).querySelectorAll('button')].map((b) => b.textContent));
-    expect(buttons).toEqual([['Dismiss'], [], [], ['Dismiss'], ['Dismiss'], ['Take back'], []]);
+    expect(buttons).toEqual([['Dismiss'], [], [], ['Dismiss'], [], ['Take back'], []]);
   });
 
-  it('"Dismiss" posts dismiss for the entry and "Take back" posts restore; each says that the lists are to be read again', async () => {
+  it('a decision entry has "Dismiss" only when a not-seen item is open for it: the server refuses it for an entry a provider\'s split records', async () => {
+    const entries = [splitEntryRow('decision', { id: 8, ticker: 'NSN' }), splitEntryRow('decision', { id: 9, ticker: 'RDF' }), splitEntryRow('decision', { id: 10, ticker: 'OTH' })];
+    await render(splitBoard({ entries, decisions: [notSeen(), ratiosDiffer()] }));
+    expect([...rowOf(8).querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Dismiss']);
+    expect([...rowOf(9).querySelectorAll('button')].map((b) => b.textContent)).toEqual([]);
+    expect([...rowOf(10).querySelectorAll('button')].map((b) => b.textContent)).toEqual([]);
+  });
+
+  it('"Dismiss" asks the page to send dismiss for the entry and "Take back" restore, and sends nothing itself', async () => {
     await render(splitBoard({ entries: everyState() }));
     await press(1, 'Dismiss');
     await press(6, 'Take back');
-    expect(calls.map((c) => [c.method, c.url, c.body])).toEqual([
-      ['POST', '/api/split-calendar/1/decision', { action: 'dismiss' }],
-      ['POST', '/api/split-calendar/6/decision', { action: 'restore' }],
-    ]);
-    expect(changed).toBe(2);
+    expect(decided).toEqual([[1, 'dismiss'], [6, 'restore']]);
   });
 
   it('asks nothing before it dismisses', async () => {
     await render(splitBoard({ entries: [splitEntryRow('upcoming', { id: 1 })] }));
     await press(1, 'Dismiss');
     expect(document.querySelector('[role="dialog"]')).toBeNull();
-    expect(calls).toHaveLength(1);
+    expect(decided).toHaveLength(1);
   });
 
-  it('every button is off while a request runs, and the request is sent once', async () => {
+  it('every button is off while the page says a request runs', async () => {
+    busyNow = true;
     await render(splitBoard({ entries: everyState() }));
-    const gate = holdNext('POST', '/decision');
-    await press(1, 'Dismiss');
     const all = [...container.querySelectorAll('button')] as HTMLButtonElement[];
-    expect(all).toHaveLength(4);
+    expect(all).toHaveLength(3);
     expect(all.every((b) => b.disabled)).toBe(true);
-    for (const b of all) await act(async () => b.click());
-    await act(async () => gate.release());
-    await flush();
-    expect(calls).toHaveLength(1);
-    expect(changed).toBe(1);
   });
 
-  it('a 409 says that this was decided already and reads the lists again; any other failure shows the usual error and reads nothing', async () => {
-    decide.status = 409;
-    decide.json = { error: 'not-open' };
+  it('shows no note or error of its own: the page owns them', async () => {
     await render(splitBoard({ entries: [splitEntryRow('upcoming', { id: 1 })] }));
-    await press(1, 'Dismiss');
-    expect(changed).toBe(1);
-    expect(container.querySelector('[data-split-note]')?.textContent).toBe('This was decided already.');
-    decide.status = 500;
-    decide.json = { error: 'boom' };
-    await press(1, 'Dismiss');
-    expect(changed).toBe(1);
     expect(container.querySelector('[data-split-note]')).toBeNull();
-    expect(container.querySelector('[role="alert"]')?.textContent).toContain('(boom)');
+    expect(container.querySelector('[role="alert"]')).toBeNull();
   });
 
   it('says when the calendar was last read, in New York time', async () => {
@@ -165,13 +151,13 @@ describe('SplitCalendarTable', () => {
     expect(container.querySelector('[data-split-stale]')).toBeNull();
   });
 
-  it('warns when the calendar was last read more than two days ago, and when it was never read', async () => {
+  it('warns when the calendar was last read more than two days ago; never read says only that (the server also sends stale then, which would be false)', async () => {
     await render(splitBoard({ entries: [splitEntryRow('upcoming')], readAt: '2026-11-28T13:05:00.000Z', stale: true }));
     expect(container.querySelector('[data-split-read]')?.textContent).toBe('Last read 2026-11-28 08:05 (New York)');
     expect(container.querySelector('[data-split-stale]')?.textContent).toBe('The calendar could not be read for more than two days; this list may be out of date.');
     await render(splitBoard({ readAt: null, stale: true }));
     expect(container.querySelector('[data-split-read]')?.textContent).toBe('The calendar has not been read yet.');
-    expect(container.querySelector('[data-split-stale]')).not.toBeNull();
+    expect(container.querySelector('[data-split-stale]')).toBeNull();
   });
 
   it('says that no split is listed when there is no entry, with no table', async () => {

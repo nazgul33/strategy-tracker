@@ -1,6 +1,7 @@
 // react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register().
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { holdNext } from '../testing/holdFetch';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import type { FetchCalls, Route } from '../testing/fetchStub';
 import { setInputValue, textareaByTestId } from '../testing/dom';
@@ -147,6 +148,54 @@ describe('SettingsPage: decisions and the split calendar', () => {
     expect([count('/api/split-calendar'), count('/api/price-bars/status')]).toEqual([2, 2]);
     expect(container.querySelector('[data-decisions-note]')?.textContent).toBe('This was decided already.');
     expect(container.querySelector('[data-testid="decision-not-seen-8"]')).toBeNull();
+  });
+
+  it('a 409 from the calendar table shows the one line, too', async () => {
+    decide.status = 409;
+    decide.json = { error: 'not-open' };
+    await render();
+    await press('[data-testid="split-entry-8"]', 'Dismiss');
+    expect(container.querySelectorAll('[data-decisions-note]')).toHaveLength(1);
+    expect(container.querySelector('[data-decisions-note]')?.textContent).toBe('This was decided already.');
+  });
+
+  it('any other failure shows one error and reads nothing again', async () => {
+    decide.status = 500;
+    decide.json = { error: 'boom' };
+    await render();
+    await press('[data-testid="decision-not-seen-8"]', 'Dismiss');
+    expect([count('/api/split-calendar'), count('/api/price-bars/status')]).toEqual([1, 1]);
+    expect(container.querySelectorAll('[role="alert"]')).toHaveLength(1);
+  });
+
+  const buttonsDisabled = (scope: string) => ([...container.querySelectorAll(`${scope} button`)] as HTMLButtonElement[]).map((b) => b.disabled);
+
+  it('a request held open from the list turns off every button of the list and of the table, and is sent once', async () => {
+    board.json = splitBoard({
+      decisions: [notSeen(), pricesChanged()],
+      entries: [splitEntryRow('decision', { id: 8 }), splitEntryRow('upcoming', { id: 3, ticker: 'UPC' })],
+    });
+    await render();
+    const gate = holdNext('POST', '/decision');
+    await press('[data-testid="decision-not-seen-8"]', 'Keep watching');
+    expect(buttonsDisabled('[data-testid="split-decisions"]')).toEqual([true, true, true]);
+    expect(buttonsDisabled('[data-testid="split-calendar"]')).toEqual([true, true]);
+    for (const b of container.querySelectorAll('[data-testid="split-calendar"] button')) await act(async () => (b as HTMLElement).click());
+    await act(async () => gate.release());
+    await flush();
+    expect(calls).toHaveLength(1);
+    expect(buttonsDisabled('[data-testid="split-calendar"]')).toEqual([false, false]);
+  });
+
+  it('and a request held open from the table turns off the list\'s buttons, "Start again" included', async () => {
+    board.json = splitBoard({ decisions: [notSeen(), pricesChanged()], entries: [splitEntryRow('upcoming', { id: 3, ticker: 'UPC' })] });
+    await render();
+    const gate = holdNext('POST', '/decision');
+    await press('[data-testid="split-entry-3"]', 'Dismiss');
+    expect(buttonsDisabled('[data-testid="split-decisions"]')).toEqual([true, true, true]);
+    await act(async () => gate.release());
+    await flush();
+    expect(buttonsDisabled('[data-testid="split-decisions"]')).toEqual([false, false, false]);
   });
 
   it('saving the settings reads the decisions again too', async () => {

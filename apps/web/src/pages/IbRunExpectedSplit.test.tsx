@@ -6,7 +6,7 @@ import type { IbExpectedSplitDto } from '../api.ib.types';
 import { inputByTestId } from '../testing/dom';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import type { FetchCalls } from '../testing/fetchStub';
-import { IB_DETAIL, ibPlan } from '../testing/ib';
+import { IB_DETAIL, ibPlan, ibRunDetail } from '../testing/ib';
 
 GlobalRegistrator.register();
 
@@ -159,6 +159,30 @@ describe('IbRunPage: a split the calendar lists', () => {
 
   it('and opens empty and dated today when none is expected', async () => {
     detail = IB_DETAIL;
+    await render();
+    await click('Corrections');
+    await act(async () => (byId('ibCorrSplit') as HTMLButtonElement).click());
+    await flush();
+    expect([inputByTestId('ibSplitDate').value, inputByTestId('ibSplitNum').value, inputByTestId('ibSplitDen').value]).toEqual(['2026-12-08', '', '']);
+  });
+
+  it.each([['paused'], ['closed']] as const)('a %s run that carries an expected split shows no banner: no orders go out for it, whatever the provider reports', async (status) => {
+    detail = ibRunDetail({ status }, {
+      plan: ibPlan({ blocked: status === 'paused' ? 'paused' : null, orders: [], explain: [], expectedSplit: EXPECTED }),
+    });
+    await render();
+    expect(byId('ibExpectedSplitBanner')).toBeNull();
+    expect(document.body.textContent).not.toContain('The split calendar lists');
+  });
+
+  it('a plan that is blocked for another reason shows no banner either', async () => {
+    detail = { ...IB_DETAIL, plan: ibPlan({ blocked: 'no-close', orders: [], explain: [], expectedSplit: EXPECTED }) };
+    await render();
+    expect(byId('ibExpectedSplitBanner')).toBeNull();
+  });
+
+  it('the Corrections tab of a paused run opens "enter a split" empty and dated today', async () => {
+    detail = ibRunDetail({ status: 'paused' }, { plan: ibPlan({ blocked: 'paused', orders: [], explain: [], expectedSplit: EXPECTED }) });
     await render();
     await click('Corrections');
     await act(async () => (byId('ibCorrSplit') as HTMLButtonElement).click());

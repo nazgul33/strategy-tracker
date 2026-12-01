@@ -37,6 +37,12 @@ describe('the split calendar texts', () => {
     expect(koEntries['settings.decisions.title']).toBe('결정이 필요한 항목');
   });
 
+  test('the Korean ratios-differ text says recorded, as the English does', () => {
+    expect(enEntries['settings.decisions.ratiosDiffer']).toContain('which is what is recorded');
+    expect(koEntries['settings.decisions.ratiosDiffer']).toContain('기록된 것은 이쪽입니다');
+    expect(koEntries['settings.decisions.ratiosDiffer']).not.toContain('적용');
+  });
+
   test('the split hint of the candle table is gone', () => {
     for (const key of ['settings.bars.holdSplit', 'settings.bars.holdReverse']) {
       expect(key in enEntries).toBe(false);

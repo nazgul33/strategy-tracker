@@ -1,24 +1,28 @@
 import { useState } from 'react';
-import type { HoldExplanationDto, SplitDecisionDto } from '../api.splitcalendar';
+import type { HoldExplanationDto, SplitDecisionAction, SplitDecisionDto } from '../api.splitcalendar';
 import { nyDate } from '../format';
 import { useT } from '../i18n';
 import { factorText } from '../pricebarhold';
 import { ratioWords } from '../splitratio';
 import { PriceBarRestartDialog } from './PriceBarRestartDialog';
-import { useSplitDecision } from './useSplitDecision';
-import { Button, ErrorNote, SectionTitle } from './ui';
+import { Button, SectionTitle } from './ui';
 
 const TEXT = 'text-sm';
 const LINE = 'mt-1 text-xs text-muted-foreground';
 
 /**
  * "Needs your decision": what only the owner can decide, each item with its evidence and its buttons. Rendered from the board the
- * Settings page reads; every decision (and a restart) says through `onChanged` that the board and the candle table are to be read
- * again. Nothing is shown while there is no decision and nothing was just decided.
+ * Settings page reads. A decision goes through the page's `decide`, which is one at a time for both lists (`busy` turns off every
+ * button, "Start again" included); a restart says through `onChanged` that the board and the candle table are to be read again.
+ * Nothing is shown while there is no decision.
  */
-export function SplitDecisions({ decisions, onChanged }: { decisions: SplitDecisionDto[]; onChanged: () => void }) {
+export function SplitDecisions({ decisions, busy, decide, onChanged }: {
+  decisions: SplitDecisionDto[];
+  busy: boolean;
+  decide: (id: number, action: SplitDecisionAction) => void | Promise<void>;
+  onChanged: () => void;
+}) {
   const t = useT();
-  const { busy, decided, error, decide } = useSplitDecision(onChanged);
   const [restarting, setRestarting] = useState<string | null>(null);
 
   const contextText = (c: HoldExplanationDto) =>
@@ -73,11 +77,9 @@ export function SplitDecisions({ decisions, onChanged }: { decisions: SplitDecis
 
   return (
     <>
-      {(decisions.length > 0 || decided) && (
+      {decisions.length > 0 && (
         <section data-testid="split-decisions" className="mb-6">
           <SectionTitle>{t('settings.decisions.title')}</SectionTitle>
-          {decided && <p data-decisions-note role="status" className="mb-2 text-sm text-warning">{t('settings.decisions.decided')}</p>}
-          {error !== null && <ErrorNote message={error} />}
           <ul className="space-y-2">{items}</ul>
         </section>
       )}

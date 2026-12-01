@@ -2,7 +2,6 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type { SplitDecisionDto } from '../api.splitcalendar';
-import { holdNext } from '../testing/holdFetch';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import type { FetchCalls, Route } from '../testing/fetchStub';
 import { notSeen, pricesChanged, ratiosDiffer } from '../testing/splitCalendar';
@@ -42,12 +41,16 @@ describe('SplitDecisions', () => {
   let restart: Route;
   let calls: FetchCalls;
   let changed = 0;
+  let decided: [number, string][] = [];
+  let busyNow = false;
 
   beforeEach(() => {
     decide = { method: 'POST', url: '/decision', json: { ok: true } };
     restart = { method: 'POST', url: '/api/price-bars/QID/restart', json: { ok: true } };
     calls = installFetchStub([decide, restart]);
     changed = 0;
+    decided = [];
+    busyNow = false;
     localStorage.removeItem('st-lang');
     container = document.createElement('div');
     document.body.appendChild(container);
@@ -63,7 +66,7 @@ describe('SplitDecisions', () => {
 
   const render = async (decisions: SplitDecisionDto[], lang?: 'ko') => {
     if (lang) localStorage.setItem('st-lang', lang);
-    await act(async () => root.render(d(LangProvider, null, d(SplitDecisions, { decisions, onChanged: () => { changed += 1; } }))));
+    await act(async () => root.render(d(LangProvider, null, d(SplitDecisions, { decisions, busy: busyNow, decide: async (id: number, action: string) => { decided.push([id, action]); }, onChanged: () => { changed += 1; } }))));
     await flush();
   };
   const item = (id: string) => container.querySelector(`[data-testid="${id}"]`)!;
@@ -156,7 +159,7 @@ describe('SplitDecisions', () => {
     );
     expect(buttonsOf('decision-not-seen-8')).toEqual(['계속 지켜보기', '무시']);
     expect(itemText('decision-ratios-differ-9')).toBe(
-      'ABC: 분할 일정에는 2026-12-01자 3대 2 분할 항목이 올라 있지만, 가격 제공처가 보고한 2대 1 분할 기록이 있고 적용된 것은 이쪽입니다. 이 티커를 쓰는 런의 주식 수를 확인하세요.',
+      'ABC: 분할 일정에는 2026-12-01자 3대 2 분할 항목이 올라 있지만, 가격 제공처가 보고한 2대 1 분할 기록이 있고, 기록된 것은 이쪽입니다. 이 티커를 쓰는 런의 주식 수를 확인하세요.',
     );
     expect(buttonsOf('decision-ratios-differ-9')).toEqual(['확인']);
   });
@@ -164,66 +167,31 @@ describe('SplitDecisions', () => {
   it.each([
     ['Dismiss', 'dismiss'],
     ['Keep watching', 'watch'],
-  ])('"%s" posts %s for the entry once and says that the lists are to be read again', async (label, action) => {
+  ])('"%s" asks the page to send %s for the entry, and sends nothing itself', async (label, action) => {
     await render([notSeen()]);
     await press('decision-not-seen-8', label);
-    expect(calls.map((c) => [c.method, c.url, c.body])).toEqual([['POST', '/api/split-calendar/8/decision', { action }]]);
-    expect(changed).toBe(1);
+    expect(decided).toEqual([[8, action]]);
+    expect(calls).toHaveLength(0);
   });
 
-  it('"OK" posts ack for the entry', async () => {
+  it('"OK" asks for ack for the entry', async () => {
     await render([ratiosDiffer()]);
     await press('decision-ratios-differ-9', 'OK');
-    expect(calls.map((c) => [c.url, c.body])).toEqual([['/api/split-calendar/9/decision', { action: 'ack' }]]);
-    expect(changed).toBe(1);
+    expect(decided).toEqual([[9, 'ack']]);
   });
 
-  it('every button is off while a request runs, and the request is sent once', async () => {
+  it('every button is off while the page says a request runs, "Start again" included', async () => {
+    busyNow = true;
     await render([pricesChanged(), notSeen(), ratiosDiffer()]);
-    const gate = holdNext('POST', '/decision');
-    await press('decision-not-seen-8', 'Dismiss');
     const all = [...container.querySelectorAll('button')] as HTMLButtonElement[];
     expect(all).toHaveLength(4);
     expect(all.every((b) => b.disabled)).toBe(true);
-    for (const b of all) await act(async () => b.click());
-    await act(async () => gate.release());
-    await flush();
-    expect(calls).toHaveLength(1);
-    expect(changed).toBe(1);
-    expect(([...container.querySelectorAll('button')] as HTMLButtonElement[]).every((b) => !b.disabled)).toBe(true);
   });
 
-  it('a 409 says that this was decided already, reads the lists again, and keeps the line when the list is empty by then', async () => {
-    decide.status = 409;
-    decide.json = { error: 'not-open' };
+  it('shows no note or error of its own: the page owns them', async () => {
     await render([notSeen()]);
-    await press('decision-not-seen-8', 'Dismiss');
-    expect(changed).toBe(1);
-    expect(container.querySelector('[data-decisions-note]')?.textContent).toBe('This was decided already.');
-    await render([]);
-    expect(container.querySelector('[data-decisions-note]')?.textContent).toBe('This was decided already.');
-    expect(container.querySelector('h2')?.textContent).toBe('Needs your decision');
-  });
-
-  it('the line is taken away by the next decision', async () => {
-    decide.status = 409;
-    decide.json = { error: 'not-open' };
-    await render([notSeen(), ratiosDiffer()]);
-    await press('decision-not-seen-8', 'Dismiss');
-    decide.status = 200;
-    decide.json = { ok: true };
-    await press('decision-ratios-differ-9', 'OK');
     expect(container.querySelector('[data-decisions-note]')).toBeNull();
-  });
-
-  it('any other failure shows the usual error, reads nothing again and leaves the buttons on', async () => {
-    decide.status = 500;
-    decide.json = { error: 'boom' };
-    await render([notSeen()]);
-    await press('decision-not-seen-8', 'Dismiss');
-    expect(changed).toBe(0);
-    expect(container.querySelector('[role="alert"]')?.textContent).toBe('The server had a problem (boom). Try again; if it keeps failing, check the server log.');
-    expect(([...container.querySelectorAll('button')] as HTMLButtonElement[]).every((b) => !b.disabled)).toBe(true);
+    expect(container.querySelector('[role="alert"]')).toBeNull();
   });
 
   it('"Start again" opens the confirmation dialog for the ticker; Cancel closes it and sends nothing', async () => {

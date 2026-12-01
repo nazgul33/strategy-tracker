@@ -1,12 +1,11 @@
-import type { SplitBoardDto, SplitEntryRowDto } from '../api.splitcalendar';
+import type { SplitBoardDto, SplitDecisionAction, SplitEntryRowDto } from '../api.splitcalendar';
 import { isoDate, nyDateTime } from '../format';
 import { useT } from '../i18n';
 import { ratioWords } from '../splitratio';
-import { useSplitDecision } from './useSplitDecision';
-import { Button, EmptyNote, ErrorNote, SectionTitle, TableWrap, Td, Th } from './ui';
+import { Button, EmptyNote, SectionTitle, TableWrap, Td, Th } from './ui';
 
-/** An entry can be dismissed until a provider's split records it; a dismissal can be taken back. */
-const DISMISSIBLE = new Set(['upcoming', 'waiting', 'decision']);
+/** The server takes a dismissal until a provider's split records the entry; a dismissal can be taken back. */
+const DISMISSIBLE = new Set(['upcoming', 'waiting']);
 
 // newest day first, then by ticker
 const newestFirst = (a: SplitEntryRowDto, b: SplitEntryRowDto): number =>
@@ -14,13 +13,21 @@ const newestFirst = (a: SplitEntryRowDto, b: SplitEntryRowDto): number =>
 
 /**
  * "Split calendar": the entries of the collected tickers with their state, the time the calendar was last read (New York time)
- * and a warning when that is more than two days ago. Rendered from the board the Settings page reads; a dismissal or a "Take back"
- * says through `onChanged` that the board and the candle table are to be read again.
+ * and a warning when that is more than two days ago (not for a calendar that was never read: the server sends `stale` then too).
+ * Rendered from the board the Settings page reads; a dismissal or a "Take back" goes through the page's `decide`, one request at
+ * a time for both lists (`busy` turns off every button).
+ * A `decision` entry can be dismissed only while a `not-seen` item is open for it: a `ratios-differ` item exists only when a
+ * provider's split records the entry, and the server refuses a dismissal then.
  */
-export function SplitCalendarTable({ board, onChanged }: { board: SplitBoardDto; onChanged: () => void }) {
+export function SplitCalendarTable({ board, busy, decide }: {
+  board: SplitBoardDto;
+  busy: boolean;
+  decide: (id: number, action: SplitDecisionAction) => void | Promise<void>;
+}) {
   const t = useT();
-  const { busy, decided, error, decide } = useSplitDecision(onChanged);
   const entries = [...board.entries].sort(newestFirst);
+  const notSeen = new Set(board.decisions.flatMap((d) => (d.kind === 'not-seen' ? [d.entry.id] : [])));
+  const dismissible = (e: SplitEntryRowDto): boolean => DISMISSIBLE.has(e.state) || (e.state === 'decision' && notSeen.has(e.id));
 
   return (
     <section data-testid="split-calendar" className="mb-6">
@@ -28,9 +35,7 @@ export function SplitCalendarTable({ board, onChanged }: { board: SplitBoardDto;
       <p data-split-read className="mb-2 text-xs text-muted-foreground">
         {board.readAt === null ? t('settings.splits.neverRead') : t('settings.splits.readAt', { time: nyDateTime(board.readAt) })}
       </p>
-      {board.stale && <p data-split-stale role="status" className="mb-2 text-sm text-warning">{t('settings.splits.stale')}</p>}
-      {decided && <p data-split-note role="status" className="mb-2 text-sm text-warning">{t('settings.decisions.decided')}</p>}
-      {error !== null && <ErrorNote message={error} />}
+      {board.stale && board.readAt !== null && <p data-split-stale role="status" className="mb-2 text-sm text-warning">{t('settings.splits.stale')}</p>}
       {entries.length === 0 ? (
         <EmptyNote>{t('settings.splits.empty')}</EmptyNote>
       ) : (
@@ -52,7 +57,7 @@ export function SplitCalendarTable({ board, onChanged }: { board: SplitBoardDto;
                 <Td className="whitespace-nowrap">{ratioWords(t, e)}</Td>
                 <Td>{t(`settings.splits.state.${e.state}`)}</Td>
                 <Td className="text-right">
-                  {DISMISSIBLE.has(e.state) && (
+                  {dismissible(e) && (
                     <Button disabled={busy} onClick={() => void decide(e.id, 'dismiss')}>{t('settings.decisions.dismiss')}</Button>
                   )}
                   {e.state === 'dismissed' && (

@@ -800,7 +800,7 @@
   "settings.decisions.notSeen": "{ticker}: 분할 일정에 {date}자 {ratio} 항목이 올라 있었지만, 가격 제공처는 보고도 가격 변동도 보여 주지 않습니다.",
   "settings.decisions.pricesChanged": "{ticker}: {date}부터 캔들 {compared}개 중 {differed}개가 ×{factor} 가격으로 돌아왔습니다.",
   "settings.decisions.pricesChangedOld": "{ticker}: {date}부터 가격 제공처의 가격이 바뀌었습니다.",
-  "settings.decisions.ratiosDiffer": "{ticker}: 분할 일정에는 {date}자 {calendarRatio} 항목이 올라 있지만, 가격 제공처가 보고한 {recordedRatio} 기록이 있고 적용된 것은 이쪽입니다. 이 티커를 쓰는 런의 주식 수를 확인하세요.",
+  "settings.decisions.ratiosDiffer": "{ticker}: 분할 일정에는 {date}자 {calendarRatio} 항목이 올라 있지만, 가격 제공처가 보고한 {recordedRatio} 기록이 있고, 기록된 것은 이쪽입니다. 이 티커를 쓰는 런의 주식 수를 확인하세요.",
   "settings.decisions.title": "결정이 필요한 항목",
   "settings.decisions.watch": "계속 지켜보기",
   "settings.splits.colDay": "날짜",
