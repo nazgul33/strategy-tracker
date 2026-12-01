@@ -113,6 +113,7 @@ export function getIbRepos(db: Db): IbRepos {
       await db.update(s.ibFills)
         .set({
           side: p.side, shares: p.shares, price: p.price, fee: p.fee, filledOn: p.filledOn, orderKind: p.orderKind,
+          ...(p.dayPart === undefined ? {} : { dayPart: p.dayPart }),
           // A fill the owner edited is no longer the app's assumption.
           source: sql`CASE WHEN ${s.ibFills.source} = 'assumed' THEN 'manual' ELSE ${s.ibFills.source} END`,
         })

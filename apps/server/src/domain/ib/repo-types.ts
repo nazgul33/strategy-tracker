@@ -1,5 +1,5 @@
 import type { ISODate } from '@st/core'
-import type { IbSettings, IbSplits } from '@st/strategies/infinite-buying'
+import type { IbDayPlace, IbSettings, IbSplits } from '@st/strategies/infinite-buying'
 import type { RunStatus } from '../repo-types'
 import type { SharedRunRow } from '../vr/repo-types'
 
@@ -51,11 +51,14 @@ export interface IbFillRow {
   source: 'manual' | 'capture' | 'assumed'; orderKind: string | null
   /** The price of the order the fill answers, null when it is not known. */
   orderPrice: bigint | null
+  /** Where in its day the fill happened; every fill booked before the column existed is `close`. */
+  dayPart: IbDayPlace
   createdAt: string
 }
-export type NewIbFill = Omit<IbFillRow, 'id' | 'createdAt'>
-/** An edit never changes orderPrice, and changes the source only of an assumed fill, which becomes manual. */
-export type IbFillPatch = Pick<IbFillRow, 'side' | 'shares' | 'price' | 'fee' | 'filledOn' | 'orderKind'>
+/** `dayPart` absent: the fill is at the close. */
+export type NewIbFill = Omit<IbFillRow, 'id' | 'createdAt' | 'dayPart'> & { dayPart?: IbDayPlace }
+/** An edit never changes orderPrice, and changes the source only of an assumed fill, which becomes manual. `dayPart` absent: the stored one stays. */
+export type IbFillPatch = Pick<IbFillRow, 'side' | 'shares' | 'price' | 'fee' | 'filledOn' | 'orderKind'> & { dayPart?: IbDayPlace }
 export interface IbFillRepo {
   /** Ascending filledOn, then id. */
   listForRun(runId: number): Promise<IbFillRow[]>

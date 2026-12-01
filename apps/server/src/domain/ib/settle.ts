@@ -2,6 +2,7 @@ import { DomainError, type ISODate } from '@st/core'
 import { withRunLock } from '../run-lock'
 import { assumedFillOrders, assumption, type IbAssumedDay, type IbAssumedFlag, type IbAssumption } from './assumed'
 import { parseIbFill, withFee } from './booking'
+import { placeOfFill } from './fill-place'
 import { beginWrite, checkWrite, cycleEndMorning, endWrite, isIsoDate, wouldBeFills } from './entry'
 import { bookedSliceOf, type IbParts, type IbSentOrders } from './load'
 import type { IbCycleRow, IbRunRow, IbSettledHow, NewIbFill } from './repo-types'
@@ -41,7 +42,7 @@ async function openNextCycle(run: IbRunRow, deps: IbReadDeps, target: ISODate): 
 
 const assumedFillsOf = (runId: number, days: readonly IbAssumedDay[]): NewIbFill[] => days.flatMap((d) => assumedFillOrders(d).map(({ fill, order }): NewIbFill => ({
   runId, side: fill.side, shares: fill.shares, price: fill.price, fee: fill.feeCents, filledOn: fill.filledOn,
-  source: 'assumed', orderKind: order.kind, orderPrice: order.price,
+  source: 'assumed', orderKind: order.kind, orderPrice: order.price, dayPart: fill.place ?? 'close',
 })))
 
 /**
@@ -96,15 +97,16 @@ export function settleAsAssumed(run: IbRunRow, through: unknown, deps: IbReadDep
 }
 
 /**
- * The fills that answer a limit order sent that day first, the others after, each group in the order given. A limit order fills during the
- * day, before the close, and the average price depends on that order: the assumption counts them so (`filledRows`), and the lines of the
- * dialog come in the order the orders were sent. Unchanged when the day's sent orders cannot be read.
+ * The fills that answer a limit order sent that day first, the others after, each group in the order given; the fills after the close
+ * are stored last. A limit order fills during the day, before the close, and the average price depends on that order: the assumption
+ * counts them so (`filledRows`), and the lines of the dialog come in the order the orders were sent. A fill after the close is
+ * not put first, whatever it answers. Without the day's sent orders (they cannot be read) only the fills after the close move.
  */
 function limitFirst(fills: NewIbFill[], sent: IbSentOrders | undefined): NewIbFill[] {
-  if (sent?.orders == null) return fills
-  const limitKinds = new Set<string>(sent.orders.filter((o) => o.type === 'limit').map((o) => o.kind))
-  const isLimit = (f: NewIbFill): boolean => f.orderKind !== null && limitKinds.has(f.orderKind)
-  return [...fills.filter(isLimit), ...fills.filter((f) => !isLimit(f))]
+  const limitKinds = new Set<string>((sent?.orders ?? []).filter((o) => o.type === 'limit').map((o) => o.kind))
+  const late = (f: NewIbFill): boolean => f.dayPart === 'after-close'
+  const isLimit = (f: NewIbFill): boolean => !late(f) && f.orderKind !== null && limitKinds.has(f.orderKind)
+  return [...fills.filter(isLimit), ...fills.filter((f) => !isLimit(f) && !late(f)), ...fills.filter(late)]
 }
 
 /**
@@ -121,9 +123,11 @@ export function settleByHand(run: IbRunRow, day: string, body: unknown, deps: Ib
     const { run: current, parts, target } = await beginWrite(run, deps)
     const cycle = parts.cycles.at(-1)!
     if (!assumption(parts, cycle).days.some((d) => d.date === day)) throw new DomainError('ib-day-not-assumed')
-    const fills = limitFirst(given.map((g): NewIbFill => ({
-      runId: run.id, ...withFee(parseIbFill({ ...g, filledOn: day }, deps.now.today), cycle.costPpm), source: 'manual', orderPrice: null,
-    })), parts.sent.find((s) => s.tradeDate === day))
+    const fills = limitFirst(given.map((g): NewIbFill => {
+      const parsed = parseIbFill({ ...g, filledOn: day }, deps.now.today)
+      const dayPart = placeOfFill({ orderKind: parsed.orderKind, takeProfitType: current.takeProfitType, afterClose: parsed.afterClose ?? false })
+      return { runId: run.id, ...withFee(parsed, cycle.costPpm), source: 'manual', orderPrice: null, dayPart }
+    }), parts.sent.find((s) => s.tradeDate === day))
     checkWrite(parts, settledParts(parts, [day], 'manual', fills), cycle, day, target)
     const ids = await deps.repos.ibSettledDayRepo.settle(run.id, [{ tradeDate: day, how: 'manual' }], fills)
     await openNextCycle(current, deps, target)

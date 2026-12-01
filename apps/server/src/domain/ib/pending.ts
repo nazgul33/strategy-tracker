@@ -2,7 +2,7 @@ import { DomainError } from '@st/core'
 import { formatUsd } from '@st/core/money'
 import { withRunLock } from '../run-lock'
 import { bookIbFillLocked, IbNotFoundError, parseIbFill } from './booking'
-import { listIbPendingDays, type IbPendingDeps } from './pending-list'
+import { listIbPendingPlaced, type IbPendingDeps } from './pending-list'
 import { reviewOf } from './pending-review'
 import { IB_PENDING_LABELS, type IbPendingLabel } from './pending-labels'
 import type { IbPendingRow, IbRunRow } from './repo-types'
@@ -40,8 +40,8 @@ export function editIbPending(run: IbRunRow, id: number, body: unknown, deps: Ib
     await loadIbPending(run, id, deps)
     const b: any = body !== null && typeof body === 'object' ? body : {}
     const noFee = b.fee === undefined || b.fee === null || b.fee === ''
-    // A waiting row has no order kind: the body's is not read.
-    const p = parseIbFill({ ...b, fee: noFee ? undefined : b.fee, orderKind: undefined }, ANY_DAY)
+    // A waiting row has no order kind or place: the body's are not read.
+    const p = parseIbFill({ ...b, fee: noFee ? undefined : b.fee, orderKind: undefined, afterClose: undefined }, ANY_DAY)
     const patch = { side: p.side, shares: p.shares, price: p.price, fee: noFee ? null : p.fee, filledOn: p.filledOn }
     if (!(await deps.repos.ibPendingRepo.update(run.id, id, patch))) throw new DomainError('ib-not-pending')
   })
@@ -86,13 +86,14 @@ export const parseKeepImage = (body: unknown): boolean =>
 export async function confirmIbPending(run: IbRunRow, id: number, deps: IbPendingDeps, seen?: IbSeen, keepImage = false): Promise<number> {
   const { fillId, captureId } = await withRunLock(run.id, async () => {
     const row = await loadIbPending(run, id, deps)
-    const view = (await listIbPendingDays(run, deps, [row.filledOn])).find((r) => r.id === id)
+    const found = (await listIbPendingPlaced(run, deps, [row.filledOn])).find((r) => r.view.id === id)
+    const view = found?.view
     const kind = view?.order?.kind
     if (seen !== undefined && (view?.label !== seen.label || (kind ?? null) !== seen.kind || (view.dupPrice !== null) !== seen.marked)) {
       throw new DomainError('ib-pending-changed')
     }
     const fillId = await bookIbFillLocked(run, confirmBody(row, kind), {
-      source: 'capture', orderPrice: row.orderPrice, store: (fill) => deps.repos.ibPendingRepo.confirm(run.id, id, fill, { review: reviewOf(row, run.ticker, 'confirmed', fill), keep: keepImage }),
+      source: 'capture', orderPrice: row.orderPrice, judged: found?.judged, store: (fill) => deps.repos.ibPendingRepo.confirm(run.id, id, fill, { review: reviewOf(row, run.ticker, 'confirmed', fill), keep: keepImage }),
     }, deps)
     if (fillId === null) throw new DomainError('ib-not-pending')
     return { fillId, captureId: row.captureId }

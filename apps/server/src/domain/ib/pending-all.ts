@@ -3,7 +3,7 @@ import { withRunLock } from '../run-lock'
 import { bookIbFillsLocked } from './booking'
 import { confirmBody, dropImageIfDone } from './pending'
 import { reviewOf } from './pending-review'
-import { listIbPendingDays, type IbPendingDeps, type IbPendingView } from './pending-list'
+import { listIbPendingPlaced, type IbPendingDeps, type IbPendingView } from './pending-list'
 import type { IbRunRow, NewIbFill } from './repo-types'
 
 export interface IbConfirmAllResult {
@@ -24,7 +24,9 @@ const rankOf = (r: IbPendingView): number => (r.order?.type === 'limit' ? 0 : r.
  */
 function confirmDay(run: IbRunRow, day: string, result: IbConfirmAllResult, deps: IbPendingDeps): Promise<number[]> {
   return withRunLock(run.id, async () => {
-    const rows = await listIbPendingDays(run, deps, [day])
+    const placed = await listIbPendingPlaced(run, deps, [day])
+    const rows = placed.map((p) => p.view)
+    const judgedOf = new Map(placed.map((p) => [p.view.id, p.judged]))
     const marked = rows.filter((r) => r.dupPrice !== null)
     const unmarked = rows.filter((r) => r.dupPrice === null)
     const dated = unmarked.filter((r) => r.dateRead)
@@ -41,7 +43,7 @@ function confirmDay(run: IbRunRow, day: string, result: IbConfirmAllResult, deps
       return deps.repos.ibPendingRepo.confirmMany(run.id, items.map((i) => ({ id: i.id, fill: i.fill, review: reviewOf(i.row!, run.ticker, 'confirmed', i.fill) })))
     }
     try {
-      const ids = await bookIbFillsLocked(run, attempt.map((r) => ({ body: confirmBody(r, r.order?.kind), orderPrice: r.orderPrice })), { source: 'capture', store }, deps)
+      const ids = await bookIbFillsLocked(run, attempt.map((r) => ({ body: confirmBody(r, r.order?.kind), orderPrice: r.orderPrice, judged: judgedOf.get(r.id) })), { source: 'capture', store }, deps)
       if (ids === null) { refuse('ib-not-pending'); return [] }
       result.confirmed += attempt.length
       return attempt.map((r) => r.captureId)

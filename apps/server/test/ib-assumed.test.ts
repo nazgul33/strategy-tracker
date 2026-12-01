@@ -11,7 +11,7 @@ import { sentOrdersOfOrders } from './ib-fakes'
 
 // 12 shares at $31.02 with a fee of 0.07%: 26 cents.
 const BUY_FEE = 26
-const assumedBuy: IbFill = { id: ASSUMED_FILL_ID_BASE, side: 'buy', shares: 12, price: 310_200n, feeCents: BUY_FEE, filledOn: A_DAY }
+const assumedBuy: IbFill = { id: ASSUMED_FILL_ID_BASE, side: 'buy', shares: 12, price: 310_200n, feeCents: BUY_FEE, filledOn: A_DAY, place: 'close' }
 
 /** The day of the brief: sent on 12-07, closed at $31.02 with a high of $31.80. */
 async function daySetup() {
@@ -31,10 +31,10 @@ describe('assumption', () => {
       days: [{
         date: A_DAY, close: 310_200n, high: 318_000n, flag: null, open: true,
         rows: [
-          { order: DAY_ORDERS[0]!, outcome: 'filled', fillPrice: 310_200n, feeCents: BUY_FEE },
-          { order: DAY_ORDERS[1]!, outcome: 'not-filled', fillPrice: null, feeCents: null },
-          { order: DAY_ORDERS[2]!, outcome: 'not-filled', fillPrice: null, feeCents: null },
-          { order: DAY_ORDERS[3]!, outcome: 'uncertain', fillPrice: null, feeCents: null },
+          { order: DAY_ORDERS[0]!, outcome: 'filled', fillPrice: 310_200n, feeCents: BUY_FEE, place: 'close' },
+          { order: DAY_ORDERS[1]!, outcome: 'not-filled', fillPrice: null, feeCents: null, place: null },
+          { order: DAY_ORDERS[2]!, outcome: 'not-filled', fillPrice: null, feeCents: null, place: null },
+          { order: DAY_ORDERS[3]!, outcome: 'uncertain', fillPrice: null, feeCents: null, place: null },
         ],
         fills: [assumedBuy],
       }],
@@ -45,7 +45,7 @@ describe('assumption', () => {
     const s = await daySetup()
     const booked = await s.fill('buy', 100, 315_000n, '2026-12-01')
     const p = await s.partsAt(A_NEXT)
-    const bookedFill: IbFill = { id: booked, side: 'buy', shares: 100, price: 315_000n, feeCents: 0, filledOn: '2026-12-01' }
+    const bookedFill: IbFill = { id: booked, side: 'buy', shares: 100, price: 315_000n, feeCents: 0, filledOn: '2026-12-01', place: 'close' }
     expect(bookedSliceOf(p, latestCycle(p)).fills).toEqual([bookedFill])
     expect(sliceOf(p, latestCycle(p)).fills).toEqual([bookedFill, assumedBuy])
     // Everything else of the slice is the booked slice's.
@@ -122,7 +122,7 @@ describe('assumption', () => {
     expect(isSettled(p, A_DAY)).toBe(false)
     const day = assumedOf(p).days[0]!
     expect(day.rows.map((r) => r.outcome)).toEqual(['filled', 'not-filled', 'not-filled', 'booked'])
-    expect(day.rows[3]).toEqual({ order: DAY_ORDERS[3]!, outcome: 'booked', fillPrice: null, feeCents: null })
+    expect(day.rows[3]).toEqual({ order: DAY_ORDERS[3]!, outcome: 'booked', fillPrice: null, feeCents: null, place: null })
     expect(day.fills).toEqual([assumedBuy])
     expect(day.open).toBe(true)
     const slice = sliceOf(p, latestCycle(p))
@@ -184,7 +184,7 @@ describe('assumption', () => {
     const resent = [order('buy', 'loc', 'main', 314_000n, 5)]
     await s.sent(A_DAY, resent, { kind: 'resend' })
     const day = assumedOf(await s.partsAt(A_NEXT)).days[0]!
-    expect(day.rows).toEqual([{ order: resent[0]!, outcome: 'filled', fillPrice: 310_200n, feeCents: feeCents(310_200n, 5, A_COST_PPM) }])
+    expect(day.rows).toEqual([{ order: resent[0]!, outcome: 'filled', fillPrice: 310_200n, feeCents: feeCents(310_200n, 5, A_COST_PPM), place: 'close' }])
     expect(day.fills).toMatchObject([{ id: ASSUMED_FILL_ID_BASE, side: 'buy', shares: 5, price: 310_200n }])
   })
 
@@ -224,7 +224,7 @@ describe('assumption', () => {
       [DAY_ORDERS[0]!, 'filled'], [DAY_ORDERS[1]!, 'not-filled'], [DAY_ORDERS[2]!, 'not-filled'], [DAY_ORDERS[3]!, 'filled'],
     ])
     expect(day.fills).toEqual([
-      { id: ASSUMED_FILL_ID_BASE, side: 'sell', shares: 75, price: 362_000n, feeCents: tpFee, filledOn: A_DAY },
+      { id: ASSUMED_FILL_ID_BASE, side: 'sell', shares: 75, price: 362_000n, feeCents: tpFee, filledOn: A_DAY, place: 'before-close' },
       { ...assumedBuy, id: ASSUMED_FILL_ID_BASE + 1 },
     ])
     const slice = sliceOf(p, latestCycle(p))

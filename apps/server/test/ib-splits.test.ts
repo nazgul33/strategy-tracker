@@ -19,7 +19,7 @@ const cycle = (over: Partial<IbCycleRow> = {}): IbCycleRow => ({
   openFillId: 0, createdAt: 'x', ...over,
 })
 const fill = (id: number, side: 'buy' | 'sell', shares: number, price: bigint, filledOn: string): IbFillRow =>
-  ({ id, runId: 1, side, shares, price, fee: 0, filledOn, source: 'manual', orderKind: null, orderPrice: null, createdAt: 'x' })
+  ({ id, runId: 1, side, shares, price, fee: 0, filledOn, source: 'manual', orderKind: null, orderPrice: null, dayPart: 'close', createdAt: 'x' })
 const recorded = (over: Partial<PriceSplitRow> = {}): PriceSplitRow =>
   ({ ticker: 'TQQQ', effectiveOn: SPLIT_DAY, numerator: 2, denominator: 1, source: 'provider', recordedAt: 'x', ...over })
 const correction = (id: number, kind: IbCorrectionRow['kind'], effectiveOn: string, over: Partial<IbCorrectionRow> = {}): IbCorrectionRow =>

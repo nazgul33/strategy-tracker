@@ -20,7 +20,7 @@ const cycle = (over: Partial<IbCycleRow> = {}): IbCycleRow => ({
 })
 let seq = 0
 const fill = (side: 'buy' | 'sell', shares: number, price: bigint, filledOn: string): IbFillRow =>
-  ({ id: ++seq, runId: 1, side, shares, price, fee: 0, filledOn, source: 'manual', orderKind: null, orderPrice: null, createdAt: 'x' })
+  ({ id: ++seq, runId: 1, side, shares, price, fee: 0, filledOn, source: 'manual', orderKind: null, orderPrice: null, dayPart: 'close', createdAt: 'x' })
 /** `assumeBefore`: the order day the test reads the parts on. */
 const parts = (over: Partial<IbParts> = {}, assumeBefore = '2026-12-07'): IbParts => ({
   run: run(), cycles: [cycle()], fills: [], corrections: [], holds: [], closes: [{ date: '2026-12-04', close: 100_000n, high: null }], priceSplits: [],

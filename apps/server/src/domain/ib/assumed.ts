@@ -2,7 +2,7 @@ import { isTradingDay, prevTradingDay } from '@st/calendar'
 import type { ISODate } from '@st/core'
 import { feeCents } from '@st/core/money'
 import {
-  ibAssumeDay, ibCloseAt, type IbAssumedOutcome, type IbFill, type IbOrder, type IbPriceSplit,
+  ibAssumeDay, ibCloseAt, type IbAssumedOutcome, type IbDayPlace, type IbFill, type IbOrder, type IbPriceSplit,
 } from '@st/strategies/infinite-buying'
 import { daysThatGiveWay } from './assumed-fit'
 import { bookedSliceOf, type IbParts, type IbSentOrders, type IbStoredClose } from './load'
@@ -10,8 +10,11 @@ import type { IbCorrectionRow, IbCycleRow } from './repo-types'
 import { priceSplitsOf } from './splits'
 
 export type IbAssumedFlag = 'misfit' | 'old-cycle' | 'no-close' | 'bad-log'
-/** `booked`: the run has a booked take-profit fill that day, which stands in for the take-profit order. */
-export interface IbAssumedDayRow { order: IbOrder; outcome: IbAssumedOutcome | 'booked'; fillPrice: bigint | null; feeCents: number | null }
+/**
+ * `booked`: the run has a booked take-profit fill that day, which stands in for the take-profit order.
+ * `place`: where in its day the assumed fill is, null for a row that is not assumed filled.
+ */
+export interface IbAssumedDayRow { order: IbOrder; outcome: IbAssumedOutcome | 'booked'; fillPrice: bigint | null; feeCents: number | null; place: IbDayPlace | null }
 export interface IbAssumedDay {
   date: ISODate
   /** In the share basis of that day; null when not stored. A stored high below the close of its day is not a high: null. */
@@ -83,19 +86,19 @@ function dayOf(i: DayInput): IbAssumedDay {
   if (sent.cycleSeq !== null && sent.cycleSeq < cycle.seq) return flagged('old-cycle')
   if (close === null) return flagged('no-close')
   const rows = ibAssumeDay(sent.orders, close, high).map((r): IbAssumedDayRow => {
-    if (i.takeProfitBooked && r.order.kind === TAKE_PROFIT) return { order: r.order, outcome: 'booked', fillPrice: null, feeCents: null }
-    if (r.outcome !== 'filled' || r.fillPrice === null) return { order: r.order, outcome: r.outcome, fillPrice: null, feeCents: null }
-    return { order: r.order, outcome: 'filled', fillPrice: r.fillPrice, feeCents: feeCents(r.fillPrice, r.order.shares, cycle.costPpm) }
+    if (i.takeProfitBooked && r.order.kind === TAKE_PROFIT) return { order: r.order, outcome: 'booked', fillPrice: null, feeCents: null, place: null }
+    if (r.outcome !== 'filled' || r.fillPrice === null || r.place === null) return { order: r.order, outcome: r.outcome, fillPrice: null, feeCents: null, place: null }
+    return { order: r.order, outcome: 'filled', fillPrice: r.fillPrice, feeCents: feeCents(r.fillPrice, r.order.shares, cycle.costPpm), place: r.place }
   })
   // The ids here only order the fills within the day; `assumption` numbers the fills that count.
   const fills = filledRows(rows).map((r, n): IbFill => ({
-    id: ASSUMED_FILL_ID_BASE + n, side: r.order.side, shares: r.order.shares, price: r.fillPrice, feeCents: r.feeCents, filledOn: date,
+    id: ASSUMED_FILL_ID_BASE + n, side: r.order.side, shares: r.order.shares, price: r.fillPrice, feeCents: r.feeCents, filledOn: date, place: r.place,
   }))
   return { date, close, high, flag: null, rows, fills, open: fills.length > 0 }
 }
 
-type FilledRow = IbAssumedDayRow & { fillPrice: bigint; feeCents: number }
-const isFilled = (r: IbAssumedDayRow): r is FilledRow => r.outcome === 'filled' && r.fillPrice !== null && r.feeCents !== null
+type FilledRow = IbAssumedDayRow & { fillPrice: bigint; feeCents: number; place: IbDayPlace }
+const isFilled = (r: IbAssumedDayRow): r is FilledRow => r.outcome === 'filled' && r.fillPrice !== null && r.feeCents !== null && r.place !== null
 
 /** The filled rows of a day in the order their fills are numbered: the limit orders first, then the close orders, each group in the order sent. */
 function filledRows(rows: readonly IbAssumedDayRow[]): FilledRow[] {

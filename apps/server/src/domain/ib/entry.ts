@@ -21,7 +21,7 @@ export const WOULD_BE_FILL_ID = ASSUMED_FILL_ID_BASE - 1
  * assumed one, and in the order given. One fill gets `WOULD_BE_FILL_ID`.
  */
 export const wouldBeFills = (fills: readonly NewIbFill[]): IbFillRow[] =>
-  fills.map((f, n) => ({ ...f, id: ASSUMED_FILL_ID_BASE - fills.length + n, createdAt: '' }))
+  fills.map((f, n) => ({ ...f, dayPart: f.dayPart ?? 'close', id: ASSUMED_FILL_ID_BASE - fills.length + n, createdAt: '' }))
 export const MAX_NOTE = 255
 
 export function isIsoDate(v: unknown): v is ISODate {

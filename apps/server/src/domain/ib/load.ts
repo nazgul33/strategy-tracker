@@ -72,7 +72,7 @@ export function correctionOf(c: IbCorrectionRow): IbCorrection {
   }
 }
 
-const fillOf = (f: IbFillRow): IbFill => ({ id: f.id, side: f.side, shares: f.shares, price: f.price, feeCents: f.fee, filledOn: f.filledOn })
+const fillOf = (f: IbFillRow): IbFill => ({ id: f.id, side: f.side, shares: f.shares, price: f.price, feeCents: f.fee, filledOn: f.filledOn, place: f.dayPart })
 
 /**
  * What belongs to one cycle: the fills booked after it opened (up to the next one's mark) and the corrections dated within it.

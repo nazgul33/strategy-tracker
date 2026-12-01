@@ -1,21 +1,24 @@
 import { roundDiv } from '@st/core/money'
 import type { ISODate } from '@st/core'
 import { big, num } from './math'
+import type { IbDayPlace } from './take-profit'
 import type { IbBooks, IbCorrection, IbCycleParams, IbFill } from './types'
 
-type Event = { date: ISODate; rank: number; id: number } & ({ fill: IbFill } | { corr: IbCorrection })
+type Event = { date: ISODate; rank: number; place: number; id: number } & ({ fill: IbFill } | { corr: IbCorrection })
+
+const PLACE_RANK: Record<IbDayPlace, number> = { 'before-close': 0, close: 1, 'after-close': 2 }
 
 interface State { shares: bigint; avg: bigint; cash: bigint; fees: bigint; gross: bigint; buys: number; sells: number }
 
 function events(fills: readonly IbFill[], corrections: readonly IbCorrection[], morning?: ISODate): Event[] {
   const out: Event[] = []
   for (const corr of corrections) {
-    if (morning === undefined || corr.effectiveOn <= morning) out.push({ date: corr.effectiveOn, rank: 0, id: corr.id, corr })
+    if (morning === undefined || corr.effectiveOn <= morning) out.push({ date: corr.effectiveOn, rank: 0, place: 0, id: corr.id, corr })
   }
   for (const fill of fills) {
-    if (morning === undefined || fill.filledOn < morning) out.push({ date: fill.filledOn, rank: 1, id: fill.id, fill })
+    if (morning === undefined || fill.filledOn < morning) out.push({ date: fill.filledOn, rank: 1, place: PLACE_RANK[fill.place ?? 'close'], id: fill.id, fill })
   }
-  return out.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.rank - b.rank || a.id - b.id))
+  return out.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.rank - b.rank || a.place - b.place || a.id - b.id))
 }
 
 function apply(s: State, ev: Event): void {

@@ -55,6 +55,7 @@ export const ibFills = mysqlTable('ib_fills', {
   source: mysqlEnum('source', ['manual', 'capture', 'assumed']).notNull(),
   orderKind: varchar('order_kind', { length: 16 }),
   orderPrice: bigint('order_price', { mode: 'bigint' }),
+  dayPart: mysqlEnum('day_part', ['before-close', 'close', 'after-close']).notNull().default('close'),
   createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
 }, (t) => ({
   runIdx: index('ib_fills_run_idx').on(t.runId),
