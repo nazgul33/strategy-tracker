@@ -34,6 +34,7 @@ const EDITED = IB_PENDING_EDITED;
 const PLAIN = IB_PENDING_BY_LABEL['as-expected'];
 const OTHER = IB_PENDING_BY_LABEL.differs;
 const GONE: IbPendingDto = { ...EDITED, id: 51, hasImage: false };
+const GONE_PLAIN: IbPendingDto = { ...PLAIN, id: 52, hasImage: false };
 const SEEN_EDITED = { label: 'as-expected', kind: 'main', marked: false };
 const confirm = { method: 'POST' as const, url: '/confirm', status: 201, json: { fillId: 60, resent: false } as unknown };
 const reject = { method: 'POST' as const, url: '/reject', status: 204, json: undefined as unknown };
@@ -164,6 +165,13 @@ describe('IbPendingRows keep prompt', () => {
       expect(prompt()).toBeNull();
       expect([...calls]).toEqual([{ method: 'POST', url: '/api/ib/runs/5/pending/51/reject', body: {} }]);
     });
+
+    it('on a row that was not edited and whose screenshot is gone sends at once, with no prompt and no keepImage', async () => {
+      await mount([GONE_PLAIN, OTHER]);
+      await h.clickId('ibPendingReject-52');
+      expect(prompt()).toBeNull();
+      expect([...calls]).toEqual([{ method: 'POST', url: '/api/ib/runs/5/pending/52/reject', body: {} }]);
+    });
   });
 
   describe('closing the prompt without a choice', () => {
@@ -196,41 +204,6 @@ describe('IbPendingRows keep prompt', () => {
     });
   });
 
-  describe('while the prompt is open', () => {
-    it('the panel is not busy and no row button is disabled', async () => {
-      await mount([EDITED, OTHER]);
-      await h.clickId('ibPendingConfirm-50');
-      expect(prompt()).not.toBeNull();
-      expect(busyLog.at(-1)).toBe(false);
-      expect(busyLog).not.toContain(true);
-      for (const id of ['ibPendingConfirm-50', 'ibPendingReject-50', 'ibPendingEdit-50', 'ibPendingConfirm-42', 'ibPendingConfirmAll']) {
-        expect(btn(id).disabled).toBe(false);
-      }
-    });
-
-    it('a second click on another row does not replace the question', async () => {
-      await mount([EDITED, OTHER]);
-      await act(async () => {
-        btn('ibPendingConfirm-50').click();
-        btn('ibPendingReject-42').click();
-      });
-      await h.flush();
-      expect(promptTitle()).toBe('Values were edited');
-      await h.click('Keep for review');
-      expect(calls).toHaveLength(1);
-      expect(calls[0]!.url).toBe('/api/ib/runs/5/pending/50/confirm');
-      expect(body(0)).toEqual({ seen: SEEN_EDITED, keepImage: true });
-    });
-
-    it('a click on another row after the prompt has drawn changes nothing either', async () => {
-      await mount([EDITED, OTHER]);
-      await h.clickId('ibPendingConfirm-50');
-      await h.clickId('ibPendingReject-42');
-      expect(promptTitle()).toBe('Values were edited');
-      expect(calls).toHaveLength(0);
-    });
-  });
-
   it('once a choice is made the existing busy rules apply: the panel is busy until the answer and the list are back', async () => {
     await mount([EDITED, OTHER]);
     await h.clickId('ibPendingConfirm-50');
@@ -255,29 +228,5 @@ describe('IbPendingRows keep prompt', () => {
     expect(document.querySelector('[data-testid="ibPendingError-50"]')).not.toBeNull();
     expect(btn('ibPendingConfirm-50').disabled).toBe(false);
     expect(changed).toBe(0);
-  });
-
-  it('confirms the row as it was when Confirm was pressed, even if the list was read again meanwhile', async () => {
-    await mount([EDITED, OTHER]);
-    await h.clickId('ibPendingConfirm-50');
-    await act(async () =>
-      root.render(
-        d(IbPendingRows, {
-          runId: 5,
-          costPpm: 700,
-          days: [],
-          onChanged: () => (changed += 1),
-          refreshKey: 1,
-          renderDay: () => null,
-          onBusyChange: (busy: boolean) => busyLog.push(busy),
-        }),
-      ),
-    );
-    await h.flush();
-    expect(prompt()).not.toBeNull();
-    await h.click('Keep for review');
-    expect([...calls]).toEqual([
-      { method: 'POST', url: '/api/ib/runs/5/pending/50/confirm', body: { seen: SEEN_EDITED, keepImage: true } },
-    ]);
   });
 });

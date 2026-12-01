@@ -62,7 +62,9 @@ export function IbPendingRows({ runId, costPpm, days, onChanged, refreshKey, war
   }, [refreshKey, read]);
   const [editing, setEditing] = useState<IbPendingDto | null>(null);
   // The row as it was when the button was pressed: a confirm sends what the page showed then.
-  const [keepAsk, setKeepAsk] = useState<{ row: IbPendingDto; action: 'confirm' | 'reject' } | null>(null);
+  type KeepAsk = { row: IbPendingDto; action: 'confirm' | 'reject' };
+  const [keepAsk, setKeepAsk] = useState<KeepAsk | null>(null);
+  const asking = useRef<KeepAsk | null>(null);
   const [busy, setBusy] = useState<Busy>(null);
   const [rowErrors, setRowErrors] = useState<Record<number, string>>({});
   const [summary, setSummary] = useState<{ result: IbConfirmAllResult; rows: IbPendingDto[] } | null>(null);
@@ -116,11 +118,20 @@ export function IbPendingRows({ runId, costPpm, days, onChanged, refreshKey, war
     });
 
   // A reject, or a confirm of a row the owner edited, asks first whether to keep the screenshot, when there is one. Asking is not an
-  // action: nothing is busy and nothing is sent until a choice is made. A second question cannot replace the one that is open.
+  // action: nothing is busy and nothing is sent until a choice is made. While a question is open no row action, Edit or Confirm all
+  // starts, so a choice always meets an idle panel and the question cannot be replaced. `asking` is the ref of `keepAsk`, for the
+  // handlers of one batch of clicks.
   const ask = (row: IbPendingDto, action: 'confirm' | 'reject') => {
-    if (acting.current) return;
-    if (row.hasImage && (action === 'reject' || row.edited)) setKeepAsk((open) => open ?? { row, action });
-    else void decide(row, action);
+    if (acting.current || asking.current) return;
+    if (row.hasImage && (action === 'reject' || row.edited)) {
+      asking.current = { row, action };
+      setKeepAsk(asking.current);
+    } else void decide(row, action);
+  };
+
+  const closeAsk = () => {
+    asking.current = null;
+    setKeepAsk(null);
   };
 
   const confirmAll = () =>
@@ -167,7 +178,9 @@ export function IbPendingRows({ runId, costPpm, days, onChanged, refreshKey, war
       busy={blocked}
       busyRow={typeof busy === 'number' ? busy : null}
       rowErrors={rowErrors}
-      onEdit={setEditing}
+      onEdit={(row) => {
+        if (!asking.current) setEditing(row);
+      }}
       onDecide={ask}
     />
   );
@@ -222,7 +235,9 @@ export function IbPendingRows({ runId, costPpm, days, onChanged, refreshKey, war
             data-testid="ibPendingConfirmAll"
             busy={busy === 'all'}
             disabled={blocked}
-            onClick={() => void confirmAll()}
+            onClick={() => {
+              if (!asking.current) void confirmAll();
+            }}
           >
             {t('ib.pendingRows.confirmAll')}
           </Button>
@@ -261,10 +276,10 @@ export function IbPendingRows({ runId, costPpm, days, onChanged, refreshKey, war
         <KeepImagePrompt
           action={keepAsk.action}
           onDecide={(keep) => {
-            setKeepAsk(null);
+            closeAsk();
             void decide(keepAsk.row, keepAsk.action, keep ? true : undefined);
           }}
-          onDismiss={() => setKeepAsk(null)}
+          onDismiss={closeAsk}
         />
       )}
       {editing && (
