@@ -19,7 +19,7 @@ const providerKey = (splits: readonly PriceSplitRow[], ticker: string): string =
 export function makePriceBarFake(splits: () => readonly PriceSplitRow[], now: () => number = Date.now) {
   const rows: FakeBarRow[] = []
   // the marks are the times (epoch milliseconds, by `now`) the backfills were stamped; a test may set one to age it
-  const tickerRows = new Map<string, { source: 'run' | 'owner'; backfilled30mAt: number | null; backfilled1hAt: number | null; heldAt: number | null; evidence: HoldEvidence | null; heldThrough: string | null; restartedOn: string | null }>()
+  const tickerRows = new Map<string, { source: 'run' | 'owner'; backfilled30mAt: number | null; backfilled1hAt: number | null; heldAt: number | null; evidence: HoldEvidence | null; heldThrough: string | null; restartedOn: string | null; askedAt: number | null }>()
   const of = (ticker: string, size: BarSize) => rows.filter((r) => r.ticker === normTicker(ticker) && r.barSize === size)
 
   const priceBarRepo = {
@@ -52,7 +52,7 @@ export function makePriceBarFake(splits: () => readonly PriceSplitRow[], now: ()
       if (!had) return 'not-found'
       if (had.heldAt === null) return 'not-held'
       for (let i = rows.length - 1; i >= 0; i--) if (rows[i]!.ticker === t) rows.splice(i, 1)
-      Object.assign(had, { heldAt: null, evidence: null, heldThrough: null, backfilled30mAt: null, backfilled1hAt: null, restartedOn: today })
+      Object.assign(had, { heldAt: null, evidence: null, heldThrough: null, askedAt: null, backfilled30mAt: null, backfilled1hAt: null, restartedOn: today })
       return 'restarted'
     },
     async status(): Promise<PriceBarStatusRow[]> {
@@ -65,6 +65,7 @@ export function makePriceBarFake(splits: () => readonly PriceSplitRow[], now: ()
           newestTradeDate30m: thirty.length ? thirty.map((r) => r.tradeDate).sort().at(-1)! : null,
           backfilled30m: t.backfilled30mAt !== null, backfilled1h: t.backfilled1hAt !== null, held: t.heldAt !== null,
           hold: t.heldAt === null ? null : { at: t.heldAt, compared: t.evidence?.compared ?? null, differed: t.evidence?.differed ?? null, factorPpm: t.evidence?.factorPpm ?? null },
+          askedAt: t.askedAt, restartedOn: t.restartedOn,
         }
       })
     },
@@ -72,7 +73,7 @@ export function makePriceBarFake(splits: () => readonly PriceSplitRow[], now: ()
       async ensure(ticker, source) {
         const t = normTicker(ticker)
         const had = tickerRows.get(t)
-        tickerRows.set(t, { backfilled30mAt: null, backfilled1hAt: null, heldAt: null, evidence: null, heldThrough: null, restartedOn: null, ...had, source })
+        tickerRows.set(t, { backfilled30mAt: null, backfilled1hAt: null, heldAt: null, evidence: null, heldThrough: null, restartedOn: null, askedAt: null, ...had, source })
       },
       async markBackfilled(ticker, size) {
         const had = tickerRows.get(normTicker(ticker))
@@ -86,14 +87,18 @@ export function makePriceBarFake(splits: () => readonly PriceSplitRow[], now: ()
       },
       async get(ticker) {
         const had = tickerRows.get(normTicker(ticker))
-        return had ? { backfilled30m: had.backfilled30mAt !== null, backfilled1h: had.backfilled1hAt !== null, backfilled30mAt: had.backfilled30mAt, held: had.heldAt !== null, heldThrough: had.heldThrough } : null
+        return had ? { backfilled30m: had.backfilled30mAt !== null, backfilled1h: had.backfilled1hAt !== null, backfilled30mAt: had.backfilled30mAt, held: had.heldAt !== null, heldThrough: had.heldThrough, askedAt: had.askedAt, restartedOn: had.restartedOn } : null
+      },
+      async markAsked(ticker) {
+        const had = tickerRows.get(normTicker(ticker))
+        if (had) had.askedAt = now()
       },
       async hold(ticker: string, evidence?: HoldEvidence) {
         const t = normTicker(ticker)
         const had = tickerRows.get(t)
-        if (!had) tickerRows.set(t, { source: 'run', backfilled30mAt: null, backfilled1hAt: null, heldAt: now(), evidence: evidence ?? null, heldThrough: evidence?.through ?? null, restartedOn: null })
+        if (!had) tickerRows.set(t, { source: 'run', backfilled30mAt: null, backfilled1hAt: null, heldAt: now(), evidence: evidence ?? null, heldThrough: evidence?.through ?? null, restartedOn: null, askedAt: null })
         else {
-          if (had.heldAt === null) had.heldAt = now()
+          if (had.heldAt === null) { had.heldAt = now(); had.askedAt = null }
           if (evidence) {
             had.evidence = evidence
             // the later of the two days; a null day leaves the stored one
@@ -103,7 +108,7 @@ export function makePriceBarFake(splits: () => readonly PriceSplitRow[], now: ()
       },
       async release(ticker) {
         const had = tickerRows.get(normTicker(ticker))
-        if (had) { had.heldAt = null; had.evidence = null; had.heldThrough = null }
+        if (had) { had.heldAt = null; had.evidence = null; had.heldThrough = null; had.askedAt = null }
       },
     },
   } satisfies PriceBarRepo

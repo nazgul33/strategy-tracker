@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, getTableColumns, inArray, lte, max, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, getTableColumns, inArray, isNull, lte, max, sql } from 'drizzle-orm'
 import type { BarSize, IntradayBar } from '@st/market-data/intraday'
 import * as s from './schema'
 import type { Db, DbOrTx } from './db-type'
@@ -39,7 +39,7 @@ const lockSplits = (tx: DbOrTx, ticker: string) =>
   tx.select({ effectiveOn: s.priceSplits.effectiveOn, numerator: s.priceSplits.numerator, denominator: s.priceSplits.denominator, source: s.priceSplits.source })
     .from(s.priceSplits).where(eq(s.priceSplits.ticker, ticker)).orderBy(asc(s.priceSplits.effectiveOn)).for('update')
 
-const NOT_HELD = { heldAt: null, heldCompared: null, heldDiffered: null, heldFactorPpm: null, heldThrough: null }
+const NOT_HELD = { heldAt: null, heldCompared: null, heldDiffered: null, heldFactorPpm: null, heldThrough: null, askedAt: null }
 
 export function getPriceBarRepos(
   db: Db,
@@ -116,7 +116,11 @@ export function getPriceBarRepos(
     },
     async status(): Promise<PriceBarStatusRow[]> {
       // the time of the hold is read as epoch milliseconds by the database, so that the connection's time zone does not matter
-      const tickers = await db.select({ ...getTableColumns(s.priceBarTickers), heldAtMs: sql<string | number | null>`unix_timestamp(${s.priceBarTickers.heldAt}) * 1000` })
+      const tickers = await db.select({
+        ...getTableColumns(s.priceBarTickers),
+        heldAtMs: sql<string | number | null>`unix_timestamp(${s.priceBarTickers.heldAt}) * 1000`,
+        askedAtMs: sql<string | number | null>`unix_timestamp(${s.priceBarTickers.askedAt}) * 1000`,
+      })
         .from(s.priceBarTickers).orderBy(asc(s.priceBarTickers.ticker))
       const is30m = sql`${s.priceBars.barSize} = '30m'`
       const counts = await db.select({
@@ -137,6 +141,7 @@ export function getPriceBarRepos(
           oldest30m: num(c?.oldest30m), newest30m: num(c?.newest30m), newestTradeDate30m: c?.newestTradeDate30m ?? null,
           backfilled30m: t.backfilled30mAt !== null, backfilled1h: t.backfilled1hAt !== null, held: t.heldAt !== null,
           hold: t.heldAt === null ? null : { at: Number(t.heldAtMs), compared: t.heldCompared, differed: t.heldDiffered, factorPpm: t.heldFactorPpm },
+          askedAt: num(t.askedAtMs), restartedOn: t.restartedOn,
         }
       })
     },
@@ -161,27 +166,40 @@ export function getPriceBarRepos(
           at1h: s.priceBarTickers.backfilled1hAt,
           heldAt: s.priceBarTickers.heldAt,
           heldThrough: s.priceBarTickers.heldThrough,
+          askedAt: sql<string | number | null>`unix_timestamp(${s.priceBarTickers.askedAt}) * 1000`,
+          restartedOn: s.priceBarTickers.restartedOn,
         }).from(s.priceBarTickers).where(eq(s.priceBarTickers.ticker, normTicker(ticker)))
         if (!row) return null
         const at30 = row.at30 === null ? null : Number(row.at30)
-        return { backfilled30m: at30 !== null, backfilled1h: row.at1h !== null, backfilled30mAt: at30, held: row.heldAt !== null, heldThrough: row.heldThrough }
+        return {
+          backfilled30m: at30 !== null, backfilled1h: row.at1h !== null, backfilled30mAt: at30, held: row.heldAt !== null, heldThrough: row.heldThrough,
+          askedAt: row.askedAt === null ? null : Number(row.askedAt), restartedOn: row.restartedOn,
+        }
+      },
+      async markAsked(ticker) {
+        await db.update(s.priceBarTickers).set({ askedAt: sql`now()` }).where(eq(s.priceBarTickers.ticker, normTicker(ticker)))
       },
       async hold(ticker: string, evidence?: HoldEvidence) {
         // an existing row keeps the time of its first hold and its source; no row is made with the source run;
         // given evidence replaces the figures and keeps the later of the two days (a null day leaves the stored one), none leaves them
         const figures = evidence ? { heldCompared: evidence.compared, heldDiffered: evidence.differed, heldFactorPpm: evidence.factorPpm, heldThrough: evidence.through } : {}
-        await db.insert(s.priceBarTickers).values({ ticker: normTicker(ticker), source: 'run', heldAt: sql`now()`, ...figures })
-          .onDuplicateKeyUpdate({
-            set: {
-              heldAt: sql`coalesce(${s.priceBarTickers.heldAt}, now())`,
-              ...(evidence ? {
-                heldCompared: sql`values(${s.priceBarTickers.heldCompared})`, heldDiffered: sql`values(${s.priceBarTickers.heldDiffered})`,
-                heldFactorPpm: sql`values(${s.priceBarTickers.heldFactorPpm})`,
-                // greatest() is null when either day is, and the coalesce then keeps the one that is there
-                heldThrough: sql`coalesce(greatest(${s.priceBarTickers.heldThrough}, values(${s.priceBarTickers.heldThrough})), ${s.priceBarTickers.heldThrough}, values(${s.priceBarTickers.heldThrough}))`,
-              } : {}),
-            },
-          })
+        const t = normTicker(ticker)
+        await db.transaction(async (tx) => {
+          // a new hold (the ticker is not held yet) starts with no question asked: its own statement, before the upsert stamps held_at
+          await tx.update(s.priceBarTickers).set({ askedAt: null }).where(and(eq(s.priceBarTickers.ticker, t), isNull(s.priceBarTickers.heldAt)))
+          await tx.insert(s.priceBarTickers).values({ ticker: t, source: 'run', heldAt: sql`now()`, ...figures })
+            .onDuplicateKeyUpdate({
+              set: {
+                heldAt: sql`coalesce(${s.priceBarTickers.heldAt}, now())`,
+                ...(evidence ? {
+                  heldCompared: sql`values(${s.priceBarTickers.heldCompared})`, heldDiffered: sql`values(${s.priceBarTickers.heldDiffered})`,
+                  heldFactorPpm: sql`values(${s.priceBarTickers.heldFactorPpm})`,
+                  // greatest() is null when either day is, and the coalesce then keeps the one that is there
+                  heldThrough: sql`coalesce(greatest(${s.priceBarTickers.heldThrough}, values(${s.priceBarTickers.heldThrough})), ${s.priceBarTickers.heldThrough}, values(${s.priceBarTickers.heldThrough}))`,
+                } : {}),
+              },
+            })
+        })
       },
       async release(ticker) {
         await db.update(s.priceBarTickers).set(NOT_HELD).where(eq(s.priceBarTickers.ticker, normTicker(ticker)))

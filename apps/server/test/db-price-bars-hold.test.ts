@@ -175,7 +175,7 @@ describeIf('price bar holds and restart on the real repos', () => {
       expect(await repos.priceBarRepo.restart(a.toLowerCase(), '2026-12-16')).toBe('restarted')
       expect(await bars(a)).toEqual([])
       expect(await bars(b)).toHaveLength(3)
-      expect(await repos.priceBarRepo.tickers.get(a)).toEqual({ backfilled30m: false, backfilled1h: false, backfilled30mAt: null, held: false, heldThrough: null })
+      expect(await repos.priceBarRepo.tickers.get(a)).toEqual({ backfilled30m: false, backfilled1h: false, backfilled30mAt: null, held: false, heldThrough: null, askedAt: null, restartedOn: '2026-12-16' })
       expect(await holdOf(a)).toMatchObject({ source: 'owner', count30m: 0, count1h: 0, held: false, hold: null, backfilled30m: false, backfilled1h: false })
       expect(await repos.priceBarRepo.tickers.get(b)).toMatchObject({ backfilled30m: true, backfilled1h: true, held: true })
       expect((await holdOf(b))!.hold).toMatchObject({ compared: 120 })

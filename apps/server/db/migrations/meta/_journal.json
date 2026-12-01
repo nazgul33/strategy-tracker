@@ -218,6 +218,13 @@
       "when": 1796125541759,
       "tag": "0030_price_bar_hold_scope",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "5",
+      "when": 1796144919625,
+      "tag": "0031_split_calendar",
+      "breakpoints": true
     }
   ]
 }

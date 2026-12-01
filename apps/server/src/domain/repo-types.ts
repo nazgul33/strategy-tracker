@@ -1,5 +1,6 @@
 import type { ISODate, RunState } from '@st/core'
 import type { BarSize, IntradayBar } from '@st/market-data/intraday'
+import type { CalendarSplit } from '@st/market-data/split-calendar'
 import type { BarRow } from '../db/repos-bars'
 import type { CaptureImageInsert, CaptureImageListing } from '../db/repos-vision'
 import type { CaptureChoiceRepo } from './capture-choice'
@@ -157,6 +158,10 @@ export interface PriceBarStatusRow {
   held: boolean
   /** `at`: when it was held, in epoch milliseconds. The figures are what the check that held it saw; null for a hold made before they were kept. */
   hold: { at: number; compared: number | null; differed: number | null; factorPpm: number | null } | null
+  /** When the owner was asked about the hold (`tickers.markAsked`), in epoch milliseconds; null for never, after a release or a restart and for a new hold. */
+  askedAt: number | null
+  /** The New York day of the last "Start again"; null for none. */
+  restartedOn: ISODate | null
 }
 /**
  * What the check that holds a ticker saw: the candles compared, how many differed, the typical new-to-stored price ratio in
@@ -183,7 +188,7 @@ export interface PriceBarRepo {
   lastRegularCloses(ticker: string, days: number, through?: ISODate): Promise<{ tradeDate: ISODate; close: bigint }[]>
   /**
    * For a held ticker, one transaction (the ticker's split rows are read with a lock first, as `store` does): every candle of the
-   * ticker, both sizes, is deleted and `held_at`, the evidence (the day it kept included) and both backfill marks are cleared,
+   * ticker, both sizes, is deleted and `held_at`, the evidence (the day it kept included), `asked_at` and both backfill marks are cleared,
    * and `today`, the New York day of the restart, is kept (nothing clears it): a provider's split dated on or before it adjusts
    * none of the ticker's candles, which were fetched in the terms of that day. The only deleter of candles.
    * 'not-held' (nothing changed) for a ticker that is not held, 'not-found' for one with no row.
@@ -199,16 +204,48 @@ export interface PriceBarRepo {
     /** Clears the size's backfill mark, the other mark and the source staying; nothing happens for a ticker that was not ensured. */
     unmark(ticker: string, size: BarSize): Promise<void>
     /** `backfilled30mAt`: when the 30-minute backfill was last marked, in epoch milliseconds; null when it is not marked. */
-    get(ticker: string): Promise<{ backfilled30m: boolean; backfilled1h: boolean; backfilled30mAt: number | null; held: boolean; heldThrough: ISODate | null } | null>
+    get(ticker: string): Promise<{ backfilled30m: boolean; backfilled1h: boolean; backfilled30mAt: number | null; held: boolean; heldThrough: ISODate | null; askedAt: number | null; restartedOn: ISODate | null } | null>
+    /** Stamps `asked_at` with the database's now; nothing happens for a ticker that has no row. */
+    markAsked(ticker: string): Promise<void>
     /**
      * Holds the ticker for changed terms: stamps `held_at` with the database's now when it is not set; a ticker with no row gets one,
      * with the source `run`. Given evidence, it replaces the three figures kept and keeps the later of the stored `through` and
-     * the evidence's (a null one leaves the stored day); with none, everything stays as it was.
+     * the evidence's (a null one leaves the stored day); with none, everything stays as it was. A hold on a ticker that is not
+     * held (a new hold) clears `asked_at`; one on a ticker that is already held leaves it.
      */
     hold(ticker: string, evidence?: HoldEvidence): Promise<void>
-    /** Ends the hold and clears what it kept, the day included; nothing happens for a ticker that has no row. */
+    /** Ends the hold and clears what it kept, the day and `asked_at` included; nothing happens for a ticker that has no row. */
     release(ticker: string): Promise<void>
   }
+}
+
+export interface SplitCalendarRow {
+  id: number; ticker: string; effectiveOn: ISODate; numerator: number | null; denominator: number | null; ratioText: string
+  source: 'nasdaq'; firstSeenAt: number; lastSeenAt: number; missed: number                    // instants in epoch ms; missed 2 or more is gone
+  dismissedAt: number | null; askAfter: ISODate | null; acknowledgedAt: number | null          // the owner's decisions
+  announcedAt: number | null; goneToldAt: number | null; askedAt: number | null                // what was told
+}
+export interface SplitCalendarRepo {
+  /**
+   * One transaction: every row inserted or updated (ratio, text, last_seen_at, missed = 0; no decision or told column is
+   * touched); every stored row of the source dated on or after `from` that the answer lacks gets missed + 1. An empty answer
+   * changes nothing.
+   */
+  applyAnswer(source: 'nasdaq', from: ISODate, rows: readonly CalendarSplit[]): Promise<void>
+  isEmpty(): Promise<boolean>
+  get(id: number): Promise<SplitCalendarRow | null>
+  /** Ascending effectiveOn, then id. */
+  listForTicker(ticker: string): Promise<SplitCalendarRow[]>
+  /** The rows of these tickers dated on or after `from`, ascending effectiveOn, then id. */
+  listForTickers(tickers: readonly string[], from: ISODate): Promise<SplitCalendarRow[]>
+  /** dismissed_at = now */
+  dismiss(id: number): Promise<void>
+  /** dismissed_at = null */
+  restore(id: number): Promise<void>
+  watch(id: number, askAfter: ISODate): Promise<void>
+  acknowledge(id: number): Promise<void>
+  /** Stamps what was told (`announced_at`, `gone_told_at` or `asked_at`) with the database's now. */
+  mark(id: number, what: 'announced' | 'goneTold' | 'asked'): Promise<void>
 }
 
 export interface RepoSurface {

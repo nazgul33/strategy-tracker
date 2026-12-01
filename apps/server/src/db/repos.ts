@@ -5,6 +5,7 @@ import { getMrRunRepos } from './repos-mr-runs'
 import { getSimRepo } from './repos-sim'
 import { getBarRepos } from './repos-bars'
 import { getPriceBarRepos } from './repos-price-bars'
+import { getSplitCalendarRepos } from './repos-split-calendar'
 import { getVisionRepos } from './repos-vision'
 import { getVrRepos } from './repos-vr'
 import { getIbRepos } from './repos-ib'
@@ -172,5 +173,5 @@ export function getRepos(db: Db) {
   }
   const simRepo = getSimRepo(db)
   const { priceHistoryRepo, barCoverageRepo, priceSplitRepo } = getBarRepos(db)
-  return { runRepo, orderRepo, fillRepo, priceHistoryRepo, barCoverageRepo, priceSplitRepo, ...getPriceBarRepos(db), pendingRepo, correctionRepo, captureRepo, ledgerRepo, notificationRepo, bucketRepo, settingsRepo, poolEditRepo, simRepo, ...getVisionRepos(db), ...getVrRepos(db), ...getIbRepos(db), ...getCaptureChoiceRepos(db) }
+  return { runRepo, orderRepo, fillRepo, priceHistoryRepo, barCoverageRepo, priceSplitRepo, ...getPriceBarRepos(db), ...getSplitCalendarRepos(db), pendingRepo, correctionRepo, captureRepo, ledgerRepo, notificationRepo, bucketRepo, settingsRepo, poolEditRepo, simRepo, ...getVisionRepos(db), ...getVrRepos(db), ...getIbRepos(db), ...getCaptureChoiceRepos(db) }
 }

@@ -36,5 +36,7 @@ export const priceBarTickers = mysqlTable('price_bar_tickers', {
   heldThrough: date('held_through', { mode: 'string' }),
   // the New York day of the last "Start again": a provider's split dated on or before it changes none of the ticker's candles, which were fetched in the terms of that day
   restartedOn: date('restarted_on', { mode: 'string' }),
+  // when the owner was asked about the hold; a new hold, a release and a restart clear it
+  askedAt: timestamp('asked_at', { mode: 'string' }),
   createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
 })

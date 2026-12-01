@@ -65,7 +65,7 @@ describe('price bar holds and restart (fakes)', () => {
     expect(await priceBarRepo.restart('aaa', '2026-12-14')).toBe('restarted')
     expect(rows.filter((r) => r.ticker === 'AAA')).toEqual([])
     expect(rows.filter((r) => r.ticker === 'BBB')).toHaveLength(3)
-    expect(await priceBarRepo.tickers.get('AAA')).toEqual({ backfilled30m: false, backfilled1h: false, backfilled30mAt: null, held: false, heldThrough: null })
+    expect(await priceBarRepo.tickers.get('AAA')).toEqual({ backfilled30m: false, backfilled1h: false, backfilled30mAt: null, held: false, heldThrough: null, askedAt: null, restartedOn: '2026-12-14' })
     expect(await holdOf(priceBarRepo, 'AAA')).toMatchObject({ source: 'owner', count30m: 0, count1h: 0, held: false, hold: null })
     expect(await priceBarRepo.tickers.get('BBB')).toMatchObject({ backfilled30m: true, backfilled1h: true, held: true })
   })
