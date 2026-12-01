@@ -271,15 +271,17 @@ the day). The day of the upgrade itself is booked the old way.
 A vision model can misread a broker screenshot, and a screenshot is deleted as soon as the last of
 its rows is decided. To check a misread afterwards, you can keep the screenshot. On a run's Pending
 tab the app asks "Keep the screenshot for review?" in two cases, when the row still has its
-screenshot:
+screenshot and that screenshot is not kept yet:
 
 - when you **reject** a row (vision may have read a fill that is not there), and
 - when you **confirm a row you edited**, that is, changed its side, shares, price, date or fee from
   what vision read. (A row that arrived without a date and keeps the day the app gave it is not
   edited.)
 
-Confirming a row you did not change asks nothing. **Keep for review** carries on with the
-confirm or reject and keeps the screenshot; **Discard** carries on without keeping it; closing the
+Confirming a row you did not change asks nothing, and neither does a row of a screenshot you kept
+already (a kept screenshot stays kept, so the question could change nothing). **Keep for review**
+carries on with the confirm or reject and keeps the screenshot; **Don't keep** carries on without
+keeping it, and a screenshot that is not kept is deleted once its last fill is decided; closing the
 question (the close button or Escape) cancels, and the row stays as it was. Nothing is sent while the
 question is open, and no other row action, Edit or Confirm all starts until you answer. Keeping
 changes nothing that is booked: the confirm or reject is refused or accepted, and orders are sent
@@ -288,12 +290,14 @@ again, exactly as without it. A decision that is refused keeps nothing.
 **Confirm all as expected** never asks and never keeps.
 
 Every confirm or reject of a screenshot row also leaves a small record of what vision read and what
-you booked (nothing, for a reject). While the screenshot is deleted at its last decision, the records
+you booked (nothing, for a reject). When a screenshot is deleted at its last decision, its records
 go with it; a kept screenshot keeps all its records, including the ones of rows decided later (also
 by Confirm all), and a kept screenshot is never deleted by a later decision or by the server's
 clean-up at start. The **Vision review** page (`#/ib/vision-review`) lists the kept screenshots,
 newest first: the picture, the run, and for each fill decided from it what vision read next to what
-was booked, with the fields you changed marked, or "rejected". **Delete** removes the entry and the
+was booked, with the fields you changed marked, or "rejected". A field vision read nothing for is
+marked only for a fill you edited, and the "auto" tag on a fee (the app worked it out) is left off
+when nothing at all was read. **Delete** removes the entry and the
 picture for good. The page lists Infinite Buying screenshots only, and mean reversion's page lists
 only its own. A row that was already waiting before the upgrade has no read values: it never counts
 as edited, so confirming it asks nothing, and its record shows no read values.

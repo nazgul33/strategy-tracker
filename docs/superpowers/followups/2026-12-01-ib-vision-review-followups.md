@@ -26,7 +26,7 @@ Plan: `docs/superpowers/plans/2026-12-01-ib-vision-review.md` (piece 1 of 3; the
   `DELETE /api/ib/vision-reviews/:captureId`. Mean reversion's two routes now list and delete
   only captures with a mean reversion record, so the two pages stay apart.
 - **On the web** the Pending tab asks whether to keep the screenshot when an edited fill is
-  confirmed and when a fill is rejected, and `#/ib/vision-review` lists the kept screenshots with
+  confirmed and when a fill is rejected (not for a screenshot that is kept already), and `#/ib/vision-review` lists the kept screenshots with
   what vision read next to what was booked (it was a "not available yet" page). The shared page
   takes its strategy's source and run link as props.
 - **Three small fixes that touched the same files.** The reply to a screenshot counts the possible
@@ -35,9 +35,10 @@ Plan: `docs/superpowers/plans/2026-12-01-ib-vision-review.md` (piece 1 of 3; the
   (`ibDayLogRepo.ordersForDates`; #181). Three wordings (#177): "{n} differing from the order",
   and the lines "Some of them may have been booked." and "That screenshot fill was already
   confirmed or rejected." no longer claim that the list was read or tell the owner to reload.
-- **The operator smoke** has a keep step on days 11 and 12 of the IB screenshot story (a refused
+- **The operator smoke** has a keep step on days 11 to 13 of the IB screenshot story (a refused
   confirm that asks to keep, a confirm that keeps, a reject, both Vision review pages, the delete,
-  and "Confirm all" keeping nothing); **the demo seed** uploads a real sample picture for every
+  "Confirm all" keeping nothing, and a reject with `keepImage` whose screenshot is then kept, with
+  `imageKept` shown on the sibling that waits); **the demo seed** uploads a real sample picture for every
   screenshot (#179) and run G holds one kept screenshot.
 
 ## Deploy notes
@@ -56,8 +57,12 @@ Plan: `docs/superpowers/plans/2026-12-01-ib-vision-review.md` (piece 1 of 3; the
   tests on hand-written fixtures. Before relying on it, run the demo seed
   (`bun scripts/demo-seed.ts --at <an ISO instant before 16:00 New York on a trading day>`, see
   `AGENTS.md`), start a server on it and look at run G: its Vision review page lists one kept
-  screenshot with a picture, and its Pending tab asks the keep question on Reject and on a confirm
-  of an edited row.
+  screenshot with a picture, and its Pending tab asks the keep question on Reject (its screenshot
+  rows are not kept, so each asks). No waiting row of the seed is edited: edit one first to see
+  the question on a confirm. The seed has no waiting sibling of a kept screenshot, no record of a
+  fill that arrived without a date and no row from before migration `0026`, so the cases that
+  need them (no question for a kept screenshot, no mark on an undated or pre-migration fill) are
+  covered by the tests only.
 
 ## Where the build departs from the design
 
@@ -82,23 +87,49 @@ choice to the builder:
    settle buttons stay as they were.
 6. **The reply's possible-duplicate count uses all three sources of the list** (stored mark,
    `currentMarks`, `looseMarks`), so the reply, the Telegram message and the upload dialog agree with
-   the page. One test expectation changed with it: a ladder-day test now expects one possible
-   duplicate where it expected none (a day with no sent orders: every booked fill is loose).
+   the page.
+7. **The Vision review page marks a field with no read value only for an edited fill** (the design
+   reused the page as it was, which marks every field whose read value differs from the booked
+   one). A fill that arrived without a date and was confirmed as it stands, and a fill decided before
+   migration `0026`, would otherwise show fields as changed under an "As read" badge. The "auto"
+   tag of the fee is not shown when nothing at all was read (`changedFields`, `feeWasDerived` in
+   `VisionReviewEntry.tsx`). Mean reversion's page, which shares the component, loses a mark only on
+   its legacy rows (`edited: false` with every read value null).
+8. **The keep question is not asked for a screenshot that is kept already, and its second button
+   reads "Don't keep"** (the design asks on every reject and every edited confirm, and calls the button
+   "Discard"). The flag is only ever raised, so the question could change nothing for a kept
+   screenshot, and "Discard" next to a screenshot that stays was untrue. The list of waiting rows carries
+   `imageKept` for it (`captureImageRepo.keptIds`); the two body texts say that a screenshot that
+   is not kept is deleted once its last fill is decided. The texts are shared with mean reversion,
+   whose flag is also only ever raised, so its prompt reads "Don't keep" too (its question is
+   still asked on every reject and every edited confirm).
+9. **The label count reads "{n} differing from the order"** (`ib.pendingLabelCount.differs`,
+   `ib-capture-label-differs`), the design's example read "1 that differs from the order".
 
 ## Known limits
 
 - **A day with no sent orders makes the reply say "possible duplicate" for any booked fill of the
   side.** Every booked fill of such a day is loose (it can be tied to no order), so each new row of
   that side is shown marked; the reply and the page agree, and "Confirm all" leaves those rows.
-- **`visionReviewEmpty` says the question comes "when you edit or reject a fill"**, while it comes at
-  the confirm of an edited fill (or a reject). The same text is shown on mean reversion's page.
 - **When the list of waiting rows empties while the keep question is open**, the question
   disappears without being closed (the component returns early), and the old question can come back
-  when rows return. Nothing is sent in between.
-- **`apps/web/src/components/ib/IbPendingRows.tsx` is at 297 lines**, at the size limit; the prompt's
-  state could move to a hook.
-- **A kept screenshot's image can outlive its run**, and the Vision review page is the only way to
-  reach and remove it.
+  when rows return. Nothing is sent in between. The reviewers' note: a person cannot reach this (the
+  question is modal and nothing re-reads the list under it).
+- **Deleting an entry on the Vision review page while fills of that screenshot still wait** removes
+  the picture those rows show; they then ask nothing (the next read of the list says `hasImage:
+  false`).
+- **An edited fill that arrived without a date has its date marked as changed on the page**
+  also when only another field was changed (the read date is empty and the fill is edited).
+- **Fills decided before migration `0026` have no record**, so a screenshot kept afterwards lists
+  without them, and a row that waited across the upgrade shows its fee without the "auto" tag and
+  nothing as read.
+- **A decision with keep and a delete of the same capture at the same instant take their locks in
+  opposite order**, so the database may abort one of them: an error answer, nothing half written,
+  and a retry works.
+- **`keepImage: true` sent for a capture with no stored image** answers as usual and keeps nothing.
+- **"Don't keep" on a middle fill followed by "Keep for review" on a later one** keeps the
+  screenshot with the first fill listed too: the first fill's record was written when it was
+  decided, and the flag is raised by the later decision.
 - **A confirm with keep that races a delete of the same capture** (`DELETE /api/ib/vision-reviews/:id`
   while the confirm is in flight) can leave a record with no picture until the next start, when the
   sweep removes it. The list keys on kept images, so the record is never shown.
@@ -106,7 +137,8 @@ choice to the builder:
   update matches nothing; the record is removed by the next sweep.
 - **A fee set by the owner on a row whose fee was read is `fee_overridden` only for a confirm**; a
   reject records no final values and no override.
-- **`isIbEdited` calls a row with `detected_at` set and a null read value edited** (no writer
+- **`isIbEdited` calls a row with `detected_at` set and a null read value edited**, except a null
+  read fee with no fee, which is not an edit; a null read side, shares, price or date is (no writer
   produces such a row).
 - **`ordersForDates` reads every sent row of the given days and keeps the newest in code**; a
   `MAX(id)` subquery would do it in SQL (the orders are small).
@@ -128,17 +160,10 @@ Code:
 - **Value Rebalancing has neither the keep question nor a Vision review page**
   (`#/vr/vision-review` is still "not available yet"); IB's pieces (the records, the keep flag, the
   routes, the page's props) can be repeated for `vr_` tables.
-- Move the keep question's state of `IbPendingRows.tsx` into a hook, close it when the list empties
-  and word `visionReviewEmpty` per strategy or for both ("when you confirm an edited fill or reject
-  a fill").
-- Give the page a way to reach a kept screenshot whose run is gone, or to delete one without
-  opening it.
+- Close the keep question when the list empties under it (its state is in `useKeepAsk` now).
 - Make the keep flag and the record of a decision that races a delete impossible (lock the image row
   in `freeze`), instead of leaving the repair to the sweep.
 - Share `dropImageIfDone` with VR and mean reversion (three near copies).
-- The sweep's comment in `db/repos-vision.ts` ("a requested keep is written before the confirm or
-  reject flips its row") describes mean reversion's order; for IB the keep is written after the flip,
-  in the same transaction.
 
 Tests:
 
