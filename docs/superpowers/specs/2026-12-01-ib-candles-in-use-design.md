@@ -1,7 +1,7 @@
 # Infinite Buying reads the candles: the take-profit and the morning reference price — Design
 
 Date: 2026-12-01 (revised the same day, after the candle collector and the split calendar were built)
-Status: for the owner's approval
+Status: approved by the owner (2026-12-01)
 Size: a project (it changes how assumed fills are worked out)
 Depends on: `2026-12-01-intraday-candles-design.md` and `2026-12-01-candle-holds-design.md` (the
 collector, the table `price_bars`, holds), `2026-12-01-split-calendar-design.md` (a run blocked on a
