@@ -33,6 +33,7 @@ export interface HttpRepoSurface extends RepoSurface, VrRepos, IbRepos {
   pendingRepo: PendingRepo
   captureImageRepo: RepoSurface['captureImageRepo'] & {
     existingIds(captureIds: number[]): Promise<Set<number>>
+    keptIds(captureIds: number[]): Promise<Set<number>>
     /** Kept captures that have an IB record, newest first. */
     listKeptIb(limit: number): Promise<CaptureImageListing[]>
   }

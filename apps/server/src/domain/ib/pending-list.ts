@@ -9,7 +9,7 @@ import type { IbReadDeps } from './runs'
 
 export interface IbPendingDeps extends IbReadDeps {
   repos: IbReadDeps['repos'] & Pick<IbRepos, 'ibPendingRepo' | 'ibVisionReviewRepo'> & {
-    captureImageRepo: { deleteFor(captureId: number): Promise<void>; existingIds(ids: number[]): Promise<Set<number>>; isKept(captureId: number): Promise<boolean> }
+    captureImageRepo: { deleteFor(captureId: number): Promise<void>; existingIds(ids: number[]): Promise<Set<number>>; keptIds(ids: number[]): Promise<Set<number>>; isKept(captureId: number): Promise<boolean> }
   }
 }
 
@@ -18,6 +18,8 @@ export interface IbPendingView extends Omit<IbPendingRow, 'runId' | 'status' | '
   dupPrice: bigint | null
   dateAfterToday: boolean
   hasImage: boolean
+  /** The row's screenshot is kept for review (the flag is only ever raised): a decision on this row asks nothing about keeping. */
+  imageKept: boolean
   label: IbPendingLabel
   /** The owner changed side, shares, price, date or fee from what the intake wrote (`isIbEdited`). The values read are not part of the view. */
   edited: boolean
@@ -50,8 +52,10 @@ export async function listIbPendingDays(run: IbRunRow, deps: IbPendingDeps, date
   const rows = (await deps.repos.ibPendingRepo.listForRun(run.id, 'pending')).filter((r) => wanted === null || wanted.has(r.filledOn))
   const days = new Set(rows.map((r) => r.filledOn))
   const booked = (await deps.repos.ibFillRepo.listForRun(run.id)).filter((f) => days.has(f.filledOn))
-  const [withImage, labels] = await Promise.all([
-    deps.repos.captureImageRepo.existingIds([...new Set(rows.map((r) => r.captureId))]),
+  const captureIds = [...new Set(rows.map((r) => r.captureId))]
+  const [withImage, keptImage, labels] = await Promise.all([
+    deps.repos.captureImageRepo.existingIds(captureIds),
+    deps.repos.captureImageRepo.keptIds(captureIds),
     labelWaiting(run, rows, booked, deps),
   ])
   const { labelled, days: expected } = labels
@@ -60,7 +64,7 @@ export async function listIbPendingDays(run: IbRunRow, deps: IbPendingDeps, date
     const { label, row } = labelled.get(r.id)!
     return {
       id: r.id, captureId: r.captureId, side: r.side, shares: r.shares, price: r.price, fee: r.fee, filledOn: r.filledOn, dateRead: r.dateRead,
-      dateAfterToday: r.filledOn > deps.now.today, dupPrice: marks.get(r.id) ?? null, orderPrice: r.orderPrice, hasImage: withImage.has(r.captureId), createdAt: r.createdAt,
+      dateAfterToday: r.filledOn > deps.now.today, dupPrice: marks.get(r.id) ?? null, orderPrice: r.orderPrice, hasImage: withImage.has(r.captureId), imageKept: keptImage.has(r.captureId), createdAt: r.createdAt,
       label, edited: isIbEdited(r),
       order: row === null ? null : {
         side: row.order.side, type: row.order.type, kind: row.order.kind, price: row.order.price, shares: row.order.shares, outcome: row.outcome, fillPrice: row.fillPrice,

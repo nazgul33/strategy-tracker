@@ -14,6 +14,7 @@ const base = {
   dateAfterToday: false,
   dupPrice: null,
   hasImage: true,
+  imageKept: false,
   edited: false,
   createdAt: '2026-12-08 08:00:00',
   order: null,

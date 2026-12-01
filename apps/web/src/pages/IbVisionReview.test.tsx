@@ -132,6 +132,8 @@ describe('VisionReviewPage for IB', () => {
   it('an empty list shows the empty note', async () => {
     await render([]);
     expect(cards().length).toBe(0);
-    expect(container.textContent).toContain('No screenshots kept for review yet.');
+    expect(container.textContent).toContain(
+      'No screenshots kept for review yet. You are asked whether to keep one when you confirm a fill you edited, or reject one.',
+    );
   });
 });

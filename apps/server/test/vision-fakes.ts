@@ -39,6 +39,7 @@ export function makeVisionFakes(ibRecords: () => { captureId: number }[]) {
     // The kept captures that have a record of the strategy, newest first, ties by capture id, like the real repo; the limit counts those only.
     async listKept(limit: number) { return keptWithRecords(visionReviews, limit) },
     async listKeptIb(limit: number) { return keptWithRecords(ibRecords(), limit) },
+    async keptIds(captureIds: number[]) { return new Set<number>(captureImages.filter((x) => x.keep && captureIds.includes(x.captureId)).map((x) => x.captureId)) },
     async existingIds(captureIds: number[]) { return new Set<number>(captureImages.filter((x) => captureIds.includes(x.captureId)).map((x) => x.captureId)) },
   } satisfies HttpRepoSurface['captureImageRepo']
   const visionReviews: VisionReviewRow[] = []

@@ -9,6 +9,7 @@ import type { FetchCalls } from '../../testing/fetchStub';
 import { holdNext } from '../../testing/holdFetch';
 import { IB_PENDING_BY_LABEL, IB_PENDING_EDITED } from '../../testing/ibPending';
 import { vrDialogHelpers } from '../../testing/vrDialog';
+import { DONT_KEEP } from '../../testing/keepPrompt';
 
 GlobalRegistrator.register();
 
@@ -107,10 +108,10 @@ describe('IbPendingRows keep prompt', () => {
       expect(changed).toBe(1);
     });
 
-    it('"Discard" confirms without keepImage', async () => {
+    it("Don't keep confirms without keepImage", async () => {
       await mount([EDITED, OTHER]);
       await h.clickId('ibPendingConfirm-50');
-      await h.click('Discard');
+      await h.click(DONT_KEEP);
       expect(prompt()).toBeNull();
       expect([...calls]).toEqual([{ method: 'POST', url: '/api/ib/runs/5/pending/50/confirm', body: { seen: SEEN_EDITED } }]);
       expect(changed).toBe(1);
@@ -150,11 +151,11 @@ describe('IbPendingRows keep prompt', () => {
       expect(changed).toBe(1);
     });
 
-    it('"Discard" rejects with no body', async () => {
+    it("Don't keep rejects with no body", async () => {
       await mount([PLAIN, EDITED]);
       await h.clickId('ibPendingReject-50');
       expect(promptTitle()).toBe('Rejecting this fill');
-      await h.click('Discard');
+      await h.click(DONT_KEEP);
       expect([...calls]).toEqual([{ method: 'POST', url: '/api/ib/runs/5/pending/50/reject', body: {} }]);
       expect(changed).toBe(1);
     });
@@ -189,7 +190,7 @@ describe('IbPendingRows keep prompt', () => {
 
       await h.clickId('ibPendingConfirm-50');
       expect(promptTitle()).toBe('Values were edited');
-      await h.click('Discard');
+      await h.click(DONT_KEEP);
       expect([...calls]).toEqual([{ method: 'POST', url: '/api/ib/runs/5/pending/50/confirm', body: { seen: SEEN_EDITED } }]);
       expect(changed).toBe(1);
     });

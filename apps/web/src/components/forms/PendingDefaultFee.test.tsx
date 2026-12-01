@@ -2,6 +2,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type { PendingFillDto } from '../../api.types';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
+import { DONT_KEEP } from '../../testing/keepPrompt';
 
 GlobalRegistrator.register();
 
@@ -118,7 +119,7 @@ describe('auto fee popup', () => {
     expect(container.querySelector('[role=dialog]')!.textContent).toContain('Values were edited');
     expect(calls.length).toBe(0);
 
-    await pressButton('Discard');
+    await pressButton(DONT_KEEP);
     expect(calls.length).toBe(1);
     expect(calls[0]!.body).toEqual({ overrides: { feeCents: null } });
   });
@@ -274,7 +275,7 @@ describe('auto fee popup', () => {
     expect(table().closest('[inert]')).not.toBeNull();
     expect(container.querySelector('[role=dialog]')!.closest('[inert]')).toBeNull();
 
-    await pressButton('Discard');
+    await pressButton(DONT_KEEP);
     expect(container.querySelector('[role=dialog]')).toBeNull();
     expect(document.querySelector('[inert]')).toBeNull();
   });

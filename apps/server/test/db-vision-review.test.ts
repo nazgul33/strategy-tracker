@@ -109,6 +109,20 @@ describeIf('db integration', () => {
       expect((await repos.captureImageRepo.existingIds([])).size).toBe(0)
     })
 
+    test('captureImageRepo: keptIds reports only kept images among the ids asked for', async () => {
+      const kept = await newCapture()
+      const unkept = await newCapture()
+      const noImage = await newCapture()
+      for (const c of [kept, unkept]) await repos.captureImageRepo.insertIgnore({ captureId: c.captureId, mime: 'image/png', bytes: Buffer.from('abcd'), byteLen: 4 })
+      try {
+        await repos.captureImageRepo.setKeep(kept.captureId)
+        expect([...(await repos.captureImageRepo.keptIds([kept.captureId, unkept.captureId, noImage.captureId, 2_000_000_000]))]).toEqual([kept.captureId])
+        expect((await repos.captureImageRepo.keptIds([])).size).toBe(0)
+      } finally {
+        for (const c of [kept, unkept]) await repos.captureImageRepo.deleteFor(c.captureId)
+      }
+    })
+
     test('visionReviewRepo: insertIgnore is idempotent per pendingFillId and listForCaptures groups by capture', async () => {
       const a = await newCapture()
       const b = await newCapture()

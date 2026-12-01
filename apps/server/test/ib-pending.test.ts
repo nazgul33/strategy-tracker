@@ -2,7 +2,7 @@ import { describe, test, expect } from 'bun:test'
 import { DomainError } from '@st/core'
 import { defaultIbSettings } from '@st/strategies/infinite-buying'
 import { IbNotFoundError } from '../src/domain/ib/booking'
-import { dropImageIfDone, editIbPending, listIbPending, rejectIbPending } from '../src/domain/ib/pending'
+import { confirmIbPending, dropImageIfDone, editIbPending, listIbPending, rejectIbPending } from '../src/domain/ib/pending'
 import { A_DAY, A_NEXT, A_START, A_TICKER, DAY_ORDERS, assumedSetup } from './ib-assumed-fixture'
 import { decide, decideReject } from './ib-review-fixture'
 
@@ -45,7 +45,7 @@ describe('listIbPending', () => {
     expect(rows.map((r) => [r.id, r.label])).toEqual([[exact, 'as-expected'], [loose, 'not-expected'], [late, 'no-orders']])
     expect(rows[0]).toEqual({
       id: exact, captureId: 7, side: 'buy', shares: 12, price: 310_200n, fee: null, filledOn: A_DAY, dateRead: true, dupPrice: null, orderPrice: 314_000n,
-      createdAt: expect.any(String), dateAfterToday: false, hasImage: true, label: 'as-expected', edited: false,
+      createdAt: expect.any(String), dateAfterToday: false, hasImage: true, imageKept: false, label: 'as-expected', edited: false,
       order: { side: 'buy', type: 'loc', kind: 'main', price: 314_000n, shares: 12, outcome: 'filled', fillPrice: 310_200n },
     })
     expect(rows[1]!.order).toBeNull()
@@ -75,6 +75,23 @@ describe('listIbPending', () => {
     expect((await listIbPending(t.run, t.deps)).map((r) => [r.captureId, r.hasImage])).toEqual([[7, true], [8, false]])
     t.f.captureImages.length = 0
     expect((await listIbPending(t.run, t.deps)).map((r) => r.hasImage)).toEqual([false, false])
+  })
+
+  test('imageKept is true for the rows of a kept screenshot, false for another capture and for a row whose image is gone', async () => {
+    const t = await setup()
+    await t.sent(A_DAY, DAY_ORDERS)
+    await t.close(A_DAY, 310_200n, 318_000n)
+    const first = await t.pending({ orderPrice: 314_000n })
+    const sibling = await t.pending({ shares: 3, price: 320_000n, filledOn: A_NEXT }, false)
+    await t.pending({ shares: 5, captureId: 8 })
+    await t.pending({ shares: 6, captureId: 9 }, false)
+    const kept = () => listIbPending(t.run, t.deps).then((rows) => rows.map((r) => [r.captureId, r.hasImage, r.imageKept]))
+    expect(await kept()).toEqual([[7, true, false], [8, true, false], [9, false, false], [7, true, false]])
+    await confirmIbPending(t.run, first, t.deps, undefined, true)
+    expect(await kept()).toEqual([[8, true, false], [9, false, false], [7, true, true]])
+    expect((await listIbPending(t.run, t.deps)).find((r) => r.id === sibling)!.imageKept).toBe(true)
+    t.f.captureImages.length = 0
+    expect((await kept()).map((r) => r[2])).toEqual([false, false, false])
   })
 
   test('a day with orders and no stored close is not checked; a run with nothing waiting lists nothing', async () => {

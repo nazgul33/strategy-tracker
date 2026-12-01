@@ -1,5 +1,6 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { DONT_KEEP } from '../../testing/keepPrompt';
 
 GlobalRegistrator.register();
 
@@ -74,21 +75,23 @@ describe('KeepImagePrompt', () => {
     expect(container.querySelector('[role=dialog]')).toBeTruthy();
     expect(container.textContent).toContain('Values were edited');
     expect(container.textContent).toContain(
-      'You changed this fill before confirming, so vision may have misread the screenshot. Keep the screenshot for review?',
+      'You changed this fill before confirming, so vision may have misread the screenshot. Keep the screenshot for review? A screenshot that is not kept is deleted once its last fill is decided.',
     );
   });
 
   it('the reject variant leads with the rejection instead', async () => {
     await show('reject');
     expect(container.textContent).toContain('Rejecting this fill');
-    expect(container.textContent).toContain('Vision may have misread the screenshot. Keep the screenshot for review?');
+    expect(container.textContent).toContain(
+      'Vision may have misread the screenshot. Keep the screenshot for review? A screenshot that is not kept is deleted once its last fill is decided.',
+    );
     expect(container.textContent).not.toContain('Values were edited');
   });
 
-  it('leads with Keep for review as the primary button, Discard second', async () => {
+  it("leads with Keep for review as the primary button, Don't keep second", async () => {
     await show('confirm');
     const buttons = Array.from(container.querySelectorAll('button')).filter((b) => b.textContent !== '✕');
-    expect(buttons.map((b) => b.textContent)).toEqual(['Keep for review', 'Discard']);
+    expect(buttons.map((b) => b.textContent)).toEqual(['Keep for review', DONT_KEEP]);
     expect(buttons[0]!.className).toContain('bg-primary');
     expect(buttons[1]!.className).not.toContain('bg-primary');
   });
@@ -100,9 +103,9 @@ describe('KeepImagePrompt', () => {
     expect(dismissals).toBe(0);
   });
 
-  it('Discard decides false, and nothing else', async () => {
+  it("Don't keep decides false, and nothing else", async () => {
     await show('confirm');
-    await click('Discard');
+    await click(DONT_KEEP);
     expect(decisions).toEqual([false]);
     expect(dismissals).toBe(0);
   });
@@ -142,7 +145,7 @@ describe('KeepImagePrompt', () => {
     await act(async () => opener.focus()); // a real activation focuses the button; happy-dom click() does not
     await act(async () => opener.click());
     expect(container.textContent).toContain('Keep for review');
-    await click('Discard');
+    await click(DONT_KEEP);
     expect(decisions).toEqual([false]);
     expect(document.activeElement).toBe(opener);
   });

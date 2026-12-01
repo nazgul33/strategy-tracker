@@ -205,7 +205,9 @@ describe('VisionReviewPage', () => {
   it('renders the empty note when nothing is archived', async () => {
     await render([]);
     expect(cards().length).toBe(0);
-    expect(container.textContent).toContain('No screenshots kept for review yet');
+    expect(container.textContent).toContain(
+      'No screenshots kept for review yet. You are asked whether to keep one when you confirm a fill you edited, or reject one.',
+    );
   });
 
   it('the first Delete click only arms the confirmation and calls nothing', async () => {

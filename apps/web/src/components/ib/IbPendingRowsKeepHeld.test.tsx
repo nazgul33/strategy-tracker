@@ -8,6 +8,7 @@ import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
 import { IB_PENDING_BY_LABEL, IB_PENDING_EDITED } from '../../testing/ibPending';
 import { vrDialogHelpers } from '../../testing/vrDialog';
+import { DONT_KEEP } from '../../testing/keepPrompt';
 
 GlobalRegistrator.register();
 
@@ -174,7 +175,7 @@ describe('IbPendingRows keep prompt, the held row and the open prompt', () => {
     });
     await h.flush();
     expect(promptTitle()).toBe('Values were edited');
-    await h.click('Discard');
+    await h.click(DONT_KEEP);
     expect(calls.map((c) => c.url)).toEqual(['/api/ib/runs/5/pending/50/confirm']);
   });
 

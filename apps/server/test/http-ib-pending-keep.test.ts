@@ -36,6 +36,17 @@ describe('POST /api/ib/runs/:id/pending/:pid/confirm with keepImage', () => {
     expect(await s.kept()).toBe(true)
   })
 
+  test('the list then shows imageKept on the sibling that still waits, and not on a row of another capture', async () => {
+    const s = await threeDays()
+    const pid = await s.pending({ shares: 12, price: 310_200n, orderPrice: 314_000n })
+    const sibling = await s.pending({ shares: 3, price: 320_000n, filledOn: A_NEXT }, false)
+    const other = await s.pending({ shares: 4, price: 320_000n, filledOn: A_NEXT, captureId: 8 })
+    const list = () => s.req('GET', `/api/ib/runs/${s.runId}/pending`).then((r) => r.body.map((x: { id: number; imageKept: boolean }) => [x.id, x.imageKept]))
+    expect(await list()).toEqual([[pid, false], [sibling, false], [other, false]])
+    await s.confirm(pid, { keepImage: true })
+    expect(await list()).toEqual([[sibling, true], [other, false]])
+  })
+
   test("'yes', 1, false, null and a missing body all mean do not keep: the screenshot goes with its last row", async () => {
     for (const body of [{ keepImage: 'yes' }, { keepImage: 1 }, { keepImage: false }, { keepImage: null }, {}, undefined]) {
       const s = await threeDays()
