@@ -42,9 +42,10 @@ function blockedOf(stateJson: string): unknown {
  * After a split is recorded: every active IB run on its ticker whose newest log row of today is a skipped day written for an expected
  * split, and that has no sent row today, gets its orders through the path that sends changed orders after a settle. That path sends
  * nothing while the plan is still blocked (another entry waits) or provisional, and the plan shows the recorded split as assumed.
- * A provisional plan is avoided: the order day's reference price is stored first when it is not (once for the ticker), as the 04:30 job
- * would for a planned run: the pre-market price, else the last close of the day before, which the split's record has just refreshed to the
- * new basis. With neither, nothing is stored and nothing is sent.
+ * A provisional plan is avoided: today's reference price is stored first when it is not (once for the ticker), as the 04:30 job would for a
+ * planned run: the pre-market price, else the last close of the day before, which the split's record has just refreshed to the new basis.
+ * With neither, nothing is stored and nothing is sent. The step acts only while the order day is today: once the day's session is over the
+ * orders are left to the next morning's 04:30 job, which plans the run with that morning's pre-market price (one log line says so).
  * A run that has been sent since (this one or a resend) is left alone, so a second record sends nothing. Never rejects.
  */
 export function makeIbAfterSplit(deps: IbAfterSplitDeps): (split: Pick<NewPriceSplit, 'ticker'>) => Promise<void> {
@@ -79,7 +80,14 @@ export function makeIbAfterSplit(deps: IbAfterSplitDeps): (split: Pick<NewPriceS
       const now = nyNowOf(deps)
       const runs = await waitingRuns(split, now.today)
       if (runs.length === 0) return
-      if (!(await ensureReference(split.ticker, orderDay(now)))) return
+      // The record came before the close of the day the runs were skipped. After it the order day is tomorrow's: storing its reference price
+      // now would take the place of the pre-market price the 04:30 job stores, and its orders would go out the evening before.
+      const day = orderDay(now)
+      if (day !== now.today) {
+        console.log('ib orders after a recorded split: the order day is not today, the orders are left to the morning job:', { ticker: normTicker(split.ticker), today: now.today, orderDay: day })
+        return
+      }
+      if (!(await ensureReference(split.ticker, day))) return
       for (const run of runs) await sendChangedOrders(run, deps.lang, { repos, now, notify })
     } catch (e) {
       console.error('ib orders after a recorded split failed:', normTicker(split.ticker), String(e))

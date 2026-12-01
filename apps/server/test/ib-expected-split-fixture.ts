@@ -26,16 +26,17 @@ export async function waiting(opts: SetupOpts = {}, over: Parameters<typeof ibDa
  * A run skipped at 07:00 for the split the calendar lists (`jobPremarket`: what the job's passes fetch, a price by default so that the day's
  * reference is stored), then the provider's report of it at 09:40 through the real recorder, whose `onRecorded` is the step under test.
  * `afterPremarket`: what that step's pre-market fetch answers (none wired when it is left out; its calls are in `preCalls`).
+ * `at`: the moment of the record (09:40 by default).
  * `secondRun`: a second flat run on the ticker, skipped the same way. `bars`: what the recorder's refresh of the stored prices answers.
  */
-export async function skippedForSplit(o: { jobPremarket?: SetupOpts['premarket']; afterPremarket?: bigint | null | 'throw'; secondRun?: boolean; bars?: OHLCBar[] } = {}) {
+export async function skippedForSplit(o: { jobPremarket?: SetupOpts['premarket']; afterPremarket?: bigint | null | 'throw'; secondRun?: boolean; bars?: OHLCBar[]; at?: Date } = {}) {
   const s = await waiting({ premarket: o.jobPremarket === undefined ? 505_000n : o.jobPremarket })
   const second = o.secondRun ? await addIbRun(s.f, 'TQQQ', 'T2') : null
   const passed = await runIbMorning(s.deps, { last: true })
   if (passed === 'closed' || passed.skipped !== (o.secondRun ? 2 : 1)) throw new Error(`the 07:00 pass did not skip the run(s): ${JSON.stringify(passed)}`)
   const preCalls: [string, string][] = []
   const after = makeIbAfterSplit({
-    repos: s.f.repos, allowedChatIds: ['c1'], send: s.deps.send, lang: 'en', today: () => IB_TODAY, now: AT_09_40,
+    repos: s.f.repos, allowedChatIds: ['c1'], send: s.deps.send, lang: 'en', today: () => IB_TODAY, now: () => o.at ?? AT_09_40(),
     ...(o.afterPremarket === undefined ? {} : {
       fetchPreMarketPrice: async (ticker: string, date: string) => {
         preCalls.push([ticker, date])

@@ -106,3 +106,54 @@ describe('after a split is recorded: the day\'s reference price', () => {
     }
   })
 })
+
+describe('after a split is recorded: the clock', () => {
+  const at = (time: string) => new Date(`${IB_TODAY}T${time}:00Z`) // winter: New York is UTC-5
+
+  test('after the close nothing is stored or sent for today or the next trading day, and one line leaves the orders to the morning job', async () => {
+    const log = spyOn(console, 'log').mockImplementation(() => {})
+    const error = spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const { s, record, preCalls } = await skippedForSplit({ jobPremarket: null, afterPremarket: 505_000n, at: at('21:30') }) // 16:30 New York
+      log.mockClear()
+      await record()
+      expect(refs(s)).toEqual([])
+      expect(preCalls).toEqual([])
+      expect(kinds(s)).toEqual(['skipped'])
+      expect(s.sent).toHaveLength(1)
+      const said = log.mock.calls.filter((c) => String(c[0]).includes('left to the morning job'))
+      expect(said).toEqual([['ib orders after a recorded split: the order day is not today, the orders are left to the morning job:', { ticker: 'TQQQ', today: IB_TODAY, orderDay: '2026-12-09' }]])
+    } finally {
+      log.mockRestore()
+      error.mockRestore()
+    }
+  })
+
+  test('the same record at 15:30 New York stores the reference for today and sends the orders once', async () => {
+    const restore = silence()
+    try {
+      const { s, record } = await skippedForSplit({ jobPremarket: null, afterPremarket: 505_000n, at: at('20:30') })
+      await record()
+      expect(refs(s)).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 505_000n, source: 'premarket' }])
+      expect(kinds(s)).toEqual(['skipped', 'resend'])
+      expect(s.sent).toHaveLength(2)
+    } finally {
+      restore()
+    }
+  })
+
+  test('a record on a later day than the skip (the newest row of today is not a split-expected skip) does nothing', async () => {
+    const restore = silence()
+    try {
+      const { s, record, preCalls } = await skippedForSplit({ jobPremarket: null, afterPremarket: 505_000n })
+      s.f.ib.logs[0]!.tradeDate = IB_PREV
+      await record()
+      expect(refs(s)).toEqual([])
+      expect(preCalls).toEqual([])
+      expect(kinds(s)).toEqual(['skipped'])
+      expect(s.sent).toHaveLength(1)
+    } finally {
+      restore()
+    }
+  })
+})
