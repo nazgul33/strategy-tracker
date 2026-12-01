@@ -192,6 +192,13 @@ export function makeIbFakes(opts: { otherRuns?: () => SharedRunRow[]; images?: K
     async deleteFor(captureId: number) {
       for (let i = visionReviews.length - 1; i >= 0; i--) if (visionReviews[i]!.captureId === captureId) visionReviews.splice(i, 1)
     },
+    async discard(captureId: number) {
+      const i = images.findIndex((x) => x.captureId === captureId && x.keep)
+      if (i < 0 || !visionReviews.some((r) => r.captureId === captureId)) return false
+      images.splice(i, 1)
+      for (let j = visionReviews.length - 1; j >= 0; j--) if (visionReviews[j]!.captureId === captureId) visionReviews.splice(j, 1)
+      return true
+    },
   } satisfies IbVisionReviewRepo
 
   const { ibPendingRepo, pending } = makeIbPendingFake(ibFillRepo, visionReviews, images) // through the object: a test that replaces ibFillRepo.insert is seen by confirm

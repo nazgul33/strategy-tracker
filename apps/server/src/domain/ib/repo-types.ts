@@ -192,6 +192,8 @@ export interface IbVisionReviewRepo {
   /** Ascending id. */
   listForCaptures(captureIds: number[]): Promise<IbVisionReviewRow[]>
   deleteFor(captureId: number): Promise<void>
+  /** One transaction: false, nothing deleted, unless the capture is kept and has an IB record; otherwise the image and those records go. */
+  discard(captureId: number): Promise<boolean>
 }
 
 export interface IbRepos {

@@ -224,4 +224,50 @@ describeIf('vision janitor (db)', () => {
     expect(await repos.captureImageRepo.getBytes(a.captureId)).toBeNull()
     expect(await repos.captureImageRepo.getBytes(b.captureId)).toBeNull()
   })
+
+  const ibFill = (runId: number) => ({ runId, side: 'buy' as const, shares: 1, price: 100n, fee: 0, filledOn: '2026-02-10', source: 'capture' as const, orderKind: null, orderPrice: null })
+
+  test('sweepOrphans deletes the IB records of an unkept image it sweeps', async () => {
+    const { runId, captureId } = await newIbCapture()
+    await image(captureId)
+    const pid = await ibPending(runId, captureId)
+    await repos.ibPendingRepo.reject(runId, pid, decideReject(runId, pid, captureId))
+    expect(await repos.ibVisionReviewRepo.listForCaptures([captureId])).toHaveLength(1)
+    const swept: number[] = await repos.captureImageRepo.sweepOrphans()
+    expect(swept).toContain(captureId)
+    expect(await repos.captureImageRepo.getBytes(captureId)).toBeNull()
+    expect(await repos.ibVisionReviewRepo.listForCaptures([captureId])).toEqual([])
+  })
+
+  test('sweepOrphans leaves a kept IB screenshot decided over time, with all of its records (confirm with keep, a later reject, a confirm that keeps nothing)', async () => {
+    const { runId, captureId } = await newIbCapture()
+    await image(captureId)
+    const [a, b, c] = [await ibPending(runId, captureId), await ibPending(runId, captureId), await ibPending(runId, captureId)] as [number, number, number]
+    await repos.ibPendingRepo.confirm(runId, a, ibFill(runId), decide(runId, a, captureId, true))
+    await repos.ibPendingRepo.reject(runId, b, decideReject(runId, b, captureId))
+    await repos.ibPendingRepo.confirmMany(runId, [{ id: c, fill: ibFill(runId), review: decide(runId, c, captureId).review }])
+    const swept: number[] = await repos.captureImageRepo.sweepOrphans()
+    expect(swept).not.toContain(captureId)
+    expect(await repos.captureImageRepo.isKept(captureId)).toBe(true)
+    expect(await repos.captureImageRepo.getBytes(captureId)).not.toBeNull()
+    expect((await repos.ibVisionReviewRepo.listForCaptures([captureId])).map((r) => r.pendingFillId)).toEqual([a, b, c])
+  })
+
+  test('sweepOrphans deletes IB records left without an image and without a waiting row, but not those with a waiting sibling', async () => {
+    const orphan = await newIbCapture()
+    const sibling = await newIbCapture()
+    const oPid = await ibPending(orphan.runId, orphan.captureId)
+    await repos.ibPendingRepo.reject(orphan.runId, oPid, decideReject(orphan.runId, oPid, orphan.captureId))
+    const sPid = await ibPending(sibling.runId, sibling.captureId)
+    await repos.ibPendingRepo.reject(sibling.runId, sPid, decideReject(sibling.runId, sPid, sibling.captureId))
+    await ibPending(sibling.runId, sibling.captureId)
+
+    const swept: number[] = await repos.captureImageRepo.sweepOrphans()
+    expect(swept).toContain(orphan.captureId)
+    expect(swept).not.toContain(sibling.captureId)
+    expect(await repos.ibVisionReviewRepo.listForCaptures([orphan.captureId])).toEqual([])
+    expect(await repos.ibVisionReviewRepo.listForCaptures([sibling.captureId])).toHaveLength(1)
+    expect([...swept].sort((x, y) => x - y)).toEqual(swept)
+    expect(new Set(swept).size).toBe(swept.length)
+  })
 })

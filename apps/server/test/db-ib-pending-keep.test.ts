@@ -160,6 +160,17 @@ describeIf('db integration: IB decisions write a record and can keep the screens
     expect(await kept(other)).toBe(false)
   })
 
+  test('a record that cannot be stored (the unique index on the row) rolls back the reject, its flip and its flag', async () => {
+    const run = await newRun()
+    const cap = await newCapture(run)
+    const [id] = await repos.ibPendingRepo.insertMany([row(run, cap)]) as [number]
+    await db.insert(s.ibVisionReviews).values(review(run, cap, id))
+    await expect(repos.ibPendingRepo.reject(run, id, { review: review(run, cap, id, 'rejected'), keep: true })).rejects.toThrow()
+    expect((await repos.ibPendingRepo.get(run, id))!.status).toBe('pending')
+    expect(await kept(cap)).toBe(false)
+    expect((await recordsOf(cap)).map((r) => r.outcome)).toEqual(['confirmed'])
+  })
+
   test('a kept image is only flagged: its bytes are still there, and only the flagged capture changes', async () => {
     const run = await newRun()
     const cap = await newCapture(run)

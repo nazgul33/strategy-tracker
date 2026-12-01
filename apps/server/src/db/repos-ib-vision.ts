@@ -12,5 +12,16 @@ export function getIbVisionReviewRepo(db: Db): IbVisionReviewRepo {
     async deleteFor(captureId) {
       await db.delete(s.ibVisionReviews).where(eq(s.ibVisionReviews.captureId, captureId))
     },
+    async discard(captureId) {
+      return db.transaction(async (tx) => {
+        const kept = await tx.select({ keep: s.captureImages.keep }).from(s.captureImages)
+          .where(eq(s.captureImages.captureId, captureId)).limit(1).for('update')
+        if (kept[0]?.keep !== true) return false
+        const [res] = await tx.delete(s.ibVisionReviews).where(eq(s.ibVisionReviews.captureId, captureId))
+        if (res.affectedRows === 0) return false
+        await tx.delete(s.captureImages).where(eq(s.captureImages.captureId, captureId))
+        return true
+      })
+    },
   }
 }

@@ -3,6 +3,7 @@ import type { RepoSurface } from '../domain/booking'
 import type { CaptureChoiceRepo } from '../domain/capture-choice'
 import type { PoolBucketRepo } from '../domain/pool-edit'
 import type { OHLCBar } from '@st/market-data'
+import type { CaptureImageListing } from '../db/repos-vision'
 import type { FillRepo, NotificationRepo, OrderRepo, PendingRepo, PriceSplitRepo, RunRepo } from '../domain/repo-types'
 import type { IbRepos } from '../domain/ib/repo-types'
 import type { SharedRunRepo, VrRepos } from '../domain/vr/repo-types'
@@ -30,7 +31,11 @@ export interface HttpRepoSurface extends RepoSurface, VrRepos, IbRepos {
   fillRepo: FillRepo
   notificationRepo: NotificationRepo
   pendingRepo: PendingRepo
-  captureImageRepo: RepoSurface['captureImageRepo'] & { existingIds(captureIds: number[]): Promise<Set<number>> }
+  captureImageRepo: RepoSurface['captureImageRepo'] & {
+    existingIds(captureIds: number[]): Promise<Set<number>>
+    /** Kept captures that have an IB record, newest first. */
+    listKeptIb(limit: number): Promise<CaptureImageListing[]>
+  }
   simRepo: SimRepoSurface
   captureChoiceRepo: CaptureChoiceRepo
 }

@@ -55,7 +55,8 @@ describeIf('db integration', () => {
     })
 
     test('captureImageRepo: setKeep then deleteFor', async () => {
-      const { captureId } = await newCapture()
+      const { runId, captureId } = await newCapture()
+      await repos.visionReviewRepo.insertIgnore(review(runId, captureId, 1_000_000_000 + Math.floor(Math.random() * 1_000_000_000)))
       await repos.captureImageRepo.insertIgnore({ captureId, mime: 'image/png', bytes: Buffer.from('abcd'), byteLen: 4 })
       expect((await repos.captureImageRepo.listKept(1000)).some((r) => r.captureId === captureId)).toBe(false)
       expect(await repos.captureImageRepo.isKept(captureId)).toBe(false)
@@ -72,7 +73,10 @@ describeIf('db integration', () => {
     test('captureImageRepo: listKept is newest first, ties broken by capture id, and the limit drops the oldest', async () => {
       const [a, b, c] = [await newCapture(), await newCapture(), await newCapture()]
       const stamps = [[a, '2098-01-01 00:00:00'], [b, '2099-01-01 00:00:00'], [c, '2099-01-01 00:00:00']] as const
-      for (const [cap] of stamps) await repos.captureImageRepo.insertIgnore({ captureId: cap.captureId, mime: 'image/png', bytes: Buffer.from('x'), byteLen: 1 })
+      for (const [cap] of stamps) {
+        await repos.captureImageRepo.insertIgnore({ captureId: cap.captureId, mime: 'image/png', bytes: Buffer.from('x'), byteLen: 1 })
+        await repos.visionReviewRepo.insertIgnore(review(cap.runId, cap.captureId, 1_000_000_000 + Math.floor(Math.random() * 1_000_000_000)))
+      }
       try {
         for (const [cap, at] of stamps) {
           await repos.captureImageRepo.setKeep(cap.captureId)
