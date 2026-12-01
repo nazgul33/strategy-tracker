@@ -1,35 +1,15 @@
 import { describe, expect, spyOn, test } from 'bun:test'
-import { makeSplitRecorder } from '../src/market/splits'
-import { runIbMorning } from '../src/pipeline/ib-day'
-import { inOrder, makeIbAfterSplit } from '../src/wire/ib-after-split'
+import { inOrder } from '../src/wire/ib-after-split'
 import { IB_PREV, IB_TODAY, addIbRun, silence } from './ib-day-fixture'
-import { FRI, SPLIT, bar, waiting, type Setup } from './ib-expected-split-fixture'
+import { skippedForSplit, type Setup } from './ib-expected-split-fixture'
 
-const AT_09_40 = () => new Date(`${IB_TODAY}T14:40:00Z`) // winter: New York is UTC-5
-
-/**
- * A run skipped at 07:00 for the split the calendar lists, then the provider's report of it at 09:40 through the real recorder, whose
- * `onRecorded` is the step under test.
- */
-async function skipped() {
-  const s = await waiting({ premarket: 505_000n })
-  expect(await runIbMorning(s.deps, { last: true })).toMatchObject({ skipped: 1 })
-  const after = makeIbAfterSplit({
-    repos: s.f.repos, allowedChatIds: ['c1'], send: s.deps.send, lang: 'en', today: () => IB_TODAY, now: AT_09_40,
-  })
-  const record = makeSplitRecorder({
-    fetchBars: async () => ({ bars: [bar(FRI, 500_000n), bar(IB_PREV, 500_000n)], splits: [] }), repos: s.f.repos, today: () => IB_TODAY,
-    onRecorded: async (split) => after(split),
-  })
-  return { s, after, record: () => record('TQQQ', [SPLIT]) }
-}
 const kinds = (s: Setup) => s.f.ib.logs.map((l) => l.kind)
 
 describe('after a split is recorded', () => {
   test('a run skipped for it gets its orders once, with the recorded split as assumed', async () => {
     const restore = silence()
     try {
-      const { s, after, record } = await skipped()
+      const { s, after, record } = await skippedForSplit()
       expect(await record()).toEqual({ recorded: 1, pending: 0 })
       expect(kinds(s)).toEqual(['skipped', 'resend'])
       expect(s.f.ib.logs[1]).toMatchObject({ tradeDate: IB_TODAY })
@@ -53,7 +33,7 @@ describe('after a split is recorded', () => {
   test('a run that already has a sent row today gets nothing', async () => {
     const restore = silence()
     try {
-      const { s, record } = await skipped()
+      const { s, record } = await skippedForSplit()
       await s.f.repos.ibDayLogRepo.insert({ runId: s.runId, tradeDate: IB_TODAY, kind: 'resend', stateJson: '{"cycleSeq":1}', ordersJson: '[]', explainJson: '[]', engineVersion: 3 })
       await record()
       expect(kinds(s)).toEqual(['skipped', 'resend'])
@@ -66,7 +46,7 @@ describe('after a split is recorded', () => {
   test('a run still blocked by another entry gets nothing, and one more entry once it is answered sends', async () => {
     const restore = silence()
     try {
-      const { s, after, record } = await skipped()
+      const { s, after, record } = await skippedForSplit()
       // an older entry the split of 12-08 does not answer (four trading days apart); the run starts before it
       s.f.ib.cycles[0]!.startDate = '2026-12-01'
       const [older] = s.f.cal.seed([{ ticker: 'TQQQ', effectiveOn: '2026-12-02' }])
@@ -85,7 +65,7 @@ describe('after a split is recorded', () => {
   test('a run on another ticker, a paused run and a run skipped for another reason get nothing', async () => {
     const restore = silence()
     try {
-      const { s, record } = await skipped()
+      const { s, record } = await skippedForSplit()
       const other = await addIbRun(s.f, 'SOXL', 'Sx')
       const paused = await addIbRun(s.f, 'TQQQ', 'T2')
       await s.f.repos.ibRunRepo.updateStatus(paused, 'paused', null)
@@ -104,7 +84,7 @@ describe('after a split is recorded', () => {
   test('a skipped row of yesterday is not today\'s: nothing is sent', async () => {
     const restore = silence()
     try {
-      const { s, record } = await skipped()
+      const { s, record } = await skippedForSplit()
       s.f.ib.logs[0]!.tradeDate = IB_PREV
       await record()
       expect(kinds(s)).toEqual(['skipped'])
@@ -116,7 +96,7 @@ describe('after a split is recorded', () => {
   test('a failing read is logged and does not reject', async () => {
     const restore = silence()
     try {
-      const { s, after } = await skipped()
+      const { s, after } = await skippedForSplit()
       s.f.repos.ibRunRepo.list = async () => { throw new Error('db down') }
       await after({ ticker: 'TQQQ' })
       expect(kinds(s)).toEqual(['skipped'])

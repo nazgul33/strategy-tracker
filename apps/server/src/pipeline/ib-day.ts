@@ -6,7 +6,8 @@ import { assumedForPlan } from '../domain/ib/assumed-views'
 import { ensureCycle } from '../domain/ib/cycles'
 import { assumedLinesOf, logRow, ordersViewOf } from '../domain/ib/day-log'
 import { expectedSplitFor } from '../domain/ib/expected-split'
-import type { IbRefPriceRow, IbRunRow } from '../domain/ib/repo-types'
+import { referencePrice } from '../domain/ib/reference-price'
+import type { IbRunRow } from '../domain/ib/repo-types'
 import { SENT_KINDS } from '../domain/ib/sent-orders'
 import { closeOn, splitSuspected } from '../domain/ib/split-check'
 import { assumedSplitViews } from '../domain/ib/split-views'
@@ -246,18 +247,4 @@ async function skippedDay(deps: DayDeps, id: number, today: ISODate, reason: IbS
 /** The skip line of a waiting run, the assumed splits and days of its plan as the orders message words them, and their buttons. */
 function waitingNotice(view: { runId: number; name: string; ticker: string; date: ISODate }, plan: IbPlanView, deps: DayDeps): NoticeText {
   return ibOrdersNotice(view.runId, renderIbWaiting({ ...view, ...assumedLinesOf(plan) }, deps.digestLang), plan, deps.digestLang)
-}
-
-/** The stored reference price of the ticker and day, or the one stored now: the pre-market price, else the last close. */
-async function referencePrice(deps: DayDeps, ticker: string, today: ISODate, lastClose: bigint): Promise<IbRefPriceRow> {
-  const stored = await deps.repos.ibRefPriceRepo.get(ticker, today)
-  if (stored) return stored
-  let price: bigint | null = null
-  try {
-    const fetched = (await deps.fetchPreMarketPrice?.(ticker, today)) ?? null
-    price = fetched !== null && fetched > 0n ? fetched : null
-  } catch (e) {
-    console.error('pre-market price fetch failed:', ticker, String(e))
-  }
-  return deps.repos.ibRefPriceRepo.insertIfAbsent({ ticker, tradeDate: today, price: price ?? lastClose, source: price === null ? 'last-close' : 'premarket' })
 }

@@ -90,7 +90,7 @@ async function main(): Promise<void> {
     // The owner is told first; then a run that was skipped for a split the calendar listed gets its orders.
     onRecorded: inOrder('[splits] what follows a recorded split failed:', [
       makeSplitNotice({ repos, allowedChatIds: tg?.allowedChatIds ?? [], send, lang: digestLang }),
-      makeIbAfterSplit({ repos, allowedChatIds: tg?.allowedChatIds ?? [], send, lang: digestLang, today: todayEt }),
+      makeIbAfterSplit({ repos, allowedChatIds: tg?.allowedChatIds ?? [], send, lang: digestLang, today: todayEt, fetchPreMarketPrice: (ticker, date) => fetchPreMarketPrice(ticker, date) }),
     ]),
   })
 
