@@ -1,0 +1,90 @@
+import { addDays, isTradingDay, prevTradingDay, type ISODate } from '@st/calendar'
+import type { SplitEvent } from '@st/market-data'
+import { epochToEtDate, finishedBars, type BarSize, type IntradayBar } from '@st/market-data/intraday'
+import type { PriceBarRepo } from '../domain/repo-types'
+import type { RecordSplits } from './splits'
+
+export type CollectOutcome = 'stored' | 'split-pending' | 'splits-changed' | 'terms-changed' | 'failed'
+export type CollectRange = '5d' | '60d' | '730d'
+
+export interface CollectDeps {
+  fetchIntraday: (ticker: string, size: BarSize, range: CollectRange) => Promise<{ bars: IntradayBar[]; splits: SplitEvent[] }>
+  fetchDailySplits: (ticker: string, from: ISODate, to: ISODate) => Promise<SplitEvent[]>
+  recordSplits: RecordSplits
+  repos: { priceBarRepo: PriceBarRepo }
+  now: () => Date
+  today: () => ISODate
+}
+
+/**
+ * The first New York day an answer of this range can hold. `5d` is five trading days counting today when it is one, so
+ * four steps back from a trading day and five from any other; the others are calendar days. It errs on the late side:
+ * an extra daily request is cheap, a split missed is not.
+ */
+export function rangeStart(range: CollectRange, today: ISODate): ISODate {
+  if (range !== '5d') return addDays(today, range === '60d' ? -60 : -730)
+  let day = today
+  for (let steps = isTradingDay(today) ? 4 : 5; steps > 0; steps--) day = prevTradingDay(day)
+  return day
+}
+
+/** True when a candle present on both sides has a close that differs by a factor of 1.4 or more either way. */
+export function termsChanged(stored: ReadonlyMap<number, bigint>, fetched: readonly IntradayBar[]): boolean {
+  for (const b of fetched) {
+    const was = stored.get(b.startAt)
+    if (was === undefined) continue
+    const [min, max] = was < b.close ? [was, b.close] : [b.close, was]
+    if (max * 10n >= min * 14n) return true
+  }
+  return false
+}
+
+// Hands splits to the recorder (none: nothing to ask) and says whether one is still pending and whether any was recorded.
+async function recorded(deps: CollectDeps, ticker: string, splits: readonly SplitEvent[]): Promise<{ pending: boolean; any: boolean }> {
+  if (splits.length === 0) return { pending: false, any: false }
+  const result = await deps.recordSplits(ticker, splits)
+  return { pending: result.pending > 0, any: result.recorded > 0 }
+}
+
+/**
+ * Stores one ticker's answer for one size, keeping every stored candle in one set of share terms: see the four guards in
+ * `docs/superpowers/specs/2026-12-01-intraday-candles-design.md` ("Splits"). The only writer of candles. Never throws; stores
+ * nothing unless it answers 'stored'.
+ */
+export async function collectBars(ticker: string, size: BarSize, range: CollectRange, deps: CollectDeps): Promise<CollectOutcome> {
+  const { priceBarRepo } = deps.repos
+  try {
+    const today = deps.today()
+    let key = await priceBarRepo.providerSplitsKey(ticker)
+
+    // Guard 3: what the answer cannot list, a split dated between the newest stored candle and the start of its range.
+    const newest = await priceBarRepo.newestStart(ticker, size)
+    if (newest !== null) {
+      const newestDay = epochToEtDate(newest)
+      if (newestDay < rangeStart(range, today)) {
+        if ((await recorded(deps, ticker, await deps.fetchDailySplits(ticker, newestDay, today))).pending) return 'split-pending'
+        key = await priceBarRepo.providerSplitsKey(ticker)
+      }
+    }
+
+    const answer = await deps.fetchIntraday(ticker, size, range)
+
+    // Guard 1: the splits of the answer, before any of its candles.
+    const reported = await recorded(deps, ticker, answer.splits)
+    if (reported.pending) return 'split-pending'
+    if (reported.any) key = await priceBarRepo.providerSplitsKey(ticker)
+
+    const finished = finishedBars(answer.bars, deps.now())
+
+    // Guard 4: the candles of the past the app holds already, in the terms the stored ones are in now.
+    const lastFinishedDay = prevTradingDay(today)
+    const past = finished.filter((b) => b.tradeDate <= lastFinishedDay)
+    if (termsChanged(await priceBarRepo.closesOn(ticker, size, past.map((b) => b.startAt)), past)) return 'terms-changed'
+
+    // Guard 2 is inside the store: the split rows are read again there, in the transaction that writes.
+    return await priceBarRepo.store(ticker, size, finished, today, key)
+  } catch (e) {
+    console.error('[price-bars] collect failed:', ticker, size, range, String(e))
+    return 'failed'
+  }
+}

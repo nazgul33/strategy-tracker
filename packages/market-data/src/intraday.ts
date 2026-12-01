@@ -1,6 +1,8 @@
 import { type ISODate } from '@st/calendar';
 import { MarketDataError, type SplitEvent, epochToEtDate, notOkError, parseSplits, readJson, request, toMyriadths } from './provider';
 
+export { epochToEtDate } from './provider';
+
 export type BarSize = '30m' | '1h';
 export type BarSession = 'pre' | 'regular' | 'post';
 
