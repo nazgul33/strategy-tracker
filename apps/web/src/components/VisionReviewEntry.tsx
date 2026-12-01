@@ -112,6 +112,7 @@ function FillRows({ fill }: { fill: VisionReviewFillDto }) {
 // was booked, with the fields the operator changed marked.
 export function VisionReviewEntry({
   entry,
+  runHref,
   onDelete,
   busy = false,
   deleteDisabled = false,
@@ -119,6 +120,7 @@ export function VisionReviewEntry({
   onCancel,
 }: {
   entry: VisionReviewEntryDto;
+  runHref: string;
   onDelete: () => void;
   busy?: boolean;
   deleteDisabled?: boolean;
@@ -148,7 +150,7 @@ export function VisionReviewEntry({
       <div data-capture={entry.captureId} className="space-y-3">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <span className="font-semibold">{entry.ticker}</span>
-          <a href={`#/mr/${entry.runId}`} className="text-xs text-primary underline">
+          <a href={runHref} className="text-xs text-primary underline">
             {t('visionReviewRun', { id: entry.runId })}
           </a>
           <span className="text-xs tabular-nums text-muted-foreground">{isoDateTime(entry.createdAt)}</span>

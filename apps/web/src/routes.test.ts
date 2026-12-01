@@ -13,7 +13,7 @@ describe('parseHash', () => {
     expect(parseHash('#/mr/4')).toStrictEqual({ page: 'run', id: 4 });
     expect(parseHash('#/mr/3?tab=notifications&notice=12')).toStrictEqual({ page: 'run', id: 3, tab: 'notifications', notice: 12 });
     expect(parseHash('#/mr/pending')).toStrictEqual({ page: 'pending' });
-    expect(parseHash('#/mr/vision-review')).toStrictEqual({ page: 'visionReview' });
+    expect(parseHash('#/mr/vision-review')).toStrictEqual({ page: 'visionReview', strategy: 'mr' });
     expect(parseHash('#/mr/sim')).toStrictEqual({ page: 'sim' });
     expect(parseHash('#/mr/sim/7')).toStrictEqual({ page: 'simRun', id: 7 });
     for (const h of ['#/mr/abc', '#/mr/0', '#/mr/pending/x', '#/mr/vision-review/x', '#/mr/sim/7/x', '#/mr/sim/abc']) expect(parseHash(h).page).toBe('notFound');
@@ -42,10 +42,11 @@ describe('parseHash', () => {
     expect(parseHash('#/vr/vision-review')).toStrictEqual({ page: 'unavailable', strategy: 'vr', section: 'visionReview' });
     expect(parseHash('#/vr/sim')).toStrictEqual({ page: 'unavailable', strategy: 'vr', section: 'sim' });
     expect(parseHash('#/ib/pending')).toStrictEqual({ page: 'ibPending' });
-    expect(parseHash('#/ib/vision-review')).toStrictEqual({ page: 'unavailable', strategy: 'ib', section: 'visionReview' });
+    expect(parseHash('#/ib/vision-review')).toStrictEqual({ page: 'visionReview', strategy: 'ib' });
+    expect(parseHash('#/ib/vision-review?tab=pending')).toStrictEqual({ page: 'visionReview', strategy: 'ib' });
     expect(parseHash('#/ib/sim')).toStrictEqual({ page: 'unavailable', strategy: 'ib', section: 'sim' });
     expect(parseHash('#/vr/7?tab=pending')).toStrictEqual({ page: 'vrRun', id: 7, tab: 'pending' });
-    for (const h of ['#/vr/sim/3', '#/ib/pending/x']) expect(parseHash(h).page).toBe('notFound');
+    for (const h of ['#/vr/sim/3', '#/ib/pending/x', '#/ib/vision-review/x', '#/vr/vision-review/x']) expect(parseHash(h).page).toBe('notFound');
   });
 
   it('parses the VR routes', () => {

@@ -14,6 +14,7 @@ const React = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { act } = await import('react');
 const { VisionReviewPage } = await import('./VisionReview');
+const { MR_VISION_REVIEW } = await import('../visionreviewsources');
 
 const d = React.createElement;
 
@@ -70,7 +71,7 @@ describe('VisionReviewPage', () => {
       return stubbed(input, init);
     }) as typeof fetch;
     await act(async () => {
-      root.render(d(VisionReviewPage));
+      root.render(d(VisionReviewPage, MR_VISION_REVIEW));
     });
     await flush();
   }
@@ -257,7 +258,7 @@ describe('VisionReviewPage', () => {
   it('a failed initial load shows once at page level', async () => {
     installFetchStub([{ url: '/api/vision-reviews', status: 500, json: { error: 'list-down' } }]);
     await act(async () => {
-      root.render(d(VisionReviewPage));
+      root.render(d(VisionReviewPage, MR_VISION_REVIEW));
     });
     await flush();
 

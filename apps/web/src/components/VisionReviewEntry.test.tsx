@@ -45,7 +45,7 @@ afterAll(() => {
 });
 
 function render(fills: VisionReviewFillDto[]) {
-  act(() => root.render(d(LangProvider, null, d(VisionReviewEntry, { entry: entry(fills), onDelete: () => {} }))));
+  act(() => root.render(d(LangProvider, null, d(VisionReviewEntry, { entry: entry(fills), runHref: '#/mr/7', onDelete: () => {} }))));
 }
 
 describe('VisionReviewEntry accessibility', () => {

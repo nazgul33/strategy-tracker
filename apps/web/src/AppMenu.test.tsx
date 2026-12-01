@@ -134,6 +134,7 @@ describe('App menu', () => {
       ['#/ib/1', 'IB', 'Runs'],
       ['#/ib/1?tab=pending', 'IB', 'Runs'],
       ['#/ib/pending', 'IB', 'Pending'],
+      ['#/ib/vision-review', 'IB', 'Vision review'],
     ];
     for (const [hash, top, sub] of cases) {
       await open(hash);
@@ -147,7 +148,6 @@ describe('App menu', () => {
     const cases: Array<[string, string, string]> = [
       ['#/vr/vision-review', 'VR', 'Vision review'],
       ['#/vr/sim', 'VR', 'Sim'],
-      ['#/ib/vision-review', 'IB', 'Vision review'],
       ['#/ib/sim', 'IB', 'Sim'],
     ];
     for (const [hash, strategy, screen] of cases) {

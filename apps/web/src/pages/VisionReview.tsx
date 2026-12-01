@@ -1,20 +1,23 @@
 // Screenshots kept for review: what vision read, and what the operator booked.
 import { useEffect, useRef, useState } from 'react';
-import { ApiError, api } from '../api';
+import { ApiError } from '../api';
 import { VisionReviewEntry } from '../components/VisionReviewEntry';
 import { useAsync } from '../components/hooks';
 import { Button, EmptyNote, ErrorNote, Spinner } from '../components/ui';
 import { useT } from '../i18n';
 import { visionReviewErrorText } from '../visionreviewerrors';
+import type { VisionReviewProps } from '../visionreviewsources';
 
 const without = (errors: Record<number, unknown>, id: number) => {
   const { [id]: _dropped, ...rest } = errors;
   return rest;
 };
 
-export function VisionReviewPage() {
+// The source is fixed for the life of the page: the app keys the page by strategy, so a switch
+// to another strategy's address mounts a new page and reads again.
+export function VisionReviewPage({ source, runHref }: VisionReviewProps) {
   const t = useT();
-  const { data, error, failure, loading, reload } = useAsync(() => api.listVisionReviews(), []);
+  const { data, error, failure, loading, reload } = useAsync(() => source.list(), []);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [lastDeleteId, setLastDeleteId] = useState<number | null>(null);
   const [deleteErrors, setDeleteErrors] = useState<Record<number, unknown>>({});
@@ -44,7 +47,7 @@ export function VisionReviewPage() {
     setDeleteErrors((current) => without(current, id));
     let failed = false;
     try {
-      await api.deleteVisionReview(id);
+      await source.remove(id);
     } catch (err) {
       // Already gone is what the operator wanted.
       if (!(err instanceof ApiError && err.code === 'not-found')) {
@@ -108,6 +111,7 @@ export function VisionReviewPage() {
         <VisionReviewEntry
           key={entry.captureId}
           entry={entry}
+          runHref={runHref(entry.runId)}
           busy={busyId === entry.captureId}
           deleteDisabled={busyId !== null || reloading}
           error={entryError(entry.captureId)}

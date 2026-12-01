@@ -1,7 +1,7 @@
 // Typed client for the IB routes under /api/ib (apps/server/src/http/routes/ib*.ts). Same wire rules as api.ts.
 import { getToken } from './api';
 import { call, type Http } from './api.call';
-import type { RunStatus } from './api.types';
+import type { RunStatus, VisionReviewEntryDto } from './api.types';
 import type {
   IbCorrectionDto,
   IbCorrectionInput,
@@ -62,6 +62,10 @@ export interface IbApi {
   /** `keepImage` asks the server to keep the screenshot for review; it is sent only when true. */
   rejectPending(id: number, pendingId: number, keepImage?: boolean): Promise<void>;
   confirmAllPending(id: number): Promise<IbConfirmAllResult>;
+  /** The screenshots kept for review, newest first, with what was read against what was booked. */
+  listVisionReviews(): Promise<VisionReviewEntryDto[]>;
+  /** Deletes a kept screenshot and its record; an unknown capture is 404 `not-found`. */
+  deleteVisionReview(captureId: number): Promise<void>;
 }
 
 const SETTING_KEYS = [
@@ -169,6 +173,8 @@ export function createIbApi(http: Http, opts: { getToken: () => string | null } 
     rejectPending: (id, pendingId, keepImage) =>
       send<unknown>('POST', `${base(id)}/pending/${pendingId}/reject`, keepImage === true ? { keepImage: true } : undefined).then(() => undefined),
     confirmAllPending: (id) => send<IbConfirmAllResult>('POST', `${base(id)}/pending/confirm-all`),
+    listVisionReviews: () => get<{ entries: VisionReviewEntryDto[] }>('/api/ib/vision-reviews').then((r) => r.entries),
+    deleteVisionReview: (captureId) => send<unknown>('DELETE', `/api/ib/vision-reviews/${captureId}`).then(() => undefined),
   };
 }
 
