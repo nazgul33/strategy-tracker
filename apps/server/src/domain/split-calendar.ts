@@ -38,7 +38,7 @@ export function addTradingDays(day: ISODate, n: number): ISODate {
 
 // Three trading days span at most a long weekend with a holiday on each side of it, and a day that is not a trading day moves to
 // the next one: days more than this many calendar days apart cannot be near, and are not walked.
-const MAX_CALENDAR_GAP = 10
+export const MAX_CALENDAR_GAP = 10
 const DAY_MS = 86_400_000
 const farApart = (a: ISODate, b: ISODate): boolean => Math.abs(Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) > MAX_CALENDAR_GAP * DAY_MS
 

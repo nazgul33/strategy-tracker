@@ -18,7 +18,7 @@ const LAGGING_VALID_TRADING_DAYS = 10
 const RESTART_GUARD_TRADING_DAYS = 3
 const WITHIN_PPM = 20_000n
 /** Five trading days are at most this many calendar days; a day further off is not walked. */
-const REACH_CALENDAR_DAYS = 14
+export const REACH_CALENDAR_DAYS = 14
 const DAY_MS = 86_400_000
 
 const calendarGap = (a: ISODate, b: ISODate): number => Math.abs(Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / DAY_MS
