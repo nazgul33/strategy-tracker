@@ -46,11 +46,11 @@ export function normalizeSplitRatio(numerator: number, denominator: number): { n
   return null;
 }
 
-function toMyriadths(x: number): bigint {
+export function toMyriadths(x: number): bigint {
   return BigInt(Math.round(x * 10000));
 }
 
-function epochToEtDate(ts: number): string {
+export function epochToEtDate(ts: number): string {
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'America/New_York',
     year: 'numeric',
@@ -86,7 +86,7 @@ function parseBars(json: any): { ts: number[]; q: any } | null {
 }
 
 // The split events of a chart answer, sorted by day; an event that cannot be used is logged and left out.
-function parseSplits(json: any, ticker: string): SplitEvent[] {
+export function parseSplits(json: any, ticker: string): SplitEvent[] {
   const events = json?.chart?.result?.[0]?.events?.splits;
   if (!events || typeof events !== 'object') return [];
   const splits: SplitEvent[] = [];
@@ -106,16 +106,19 @@ function parseSplits(json: any, ticker: string): SplitEvent[] {
   return splits.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 }
 
-async function request(url: string, fetchImpl: typeof fetch): Promise<Response> {
+export const REQUEST_TIMEOUT_MS = 15_000;
+
+// Every request of the package has a time limit; a request that runs out is an 'http' error like any other failure.
+export async function request(url: string, fetchImpl: typeof fetch): Promise<Response> {
   try {
-    return await fetchImpl(url);
+    return await fetchImpl(url, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
   } catch (cause) {
     throw new MarketDataError('http', String(cause));
   }
 }
 
 // The body is read only on a non-OK answer and may not be JSON (an HTML error page).
-async function notOkError(res: Response, allowNoDataRange: boolean): Promise<MarketDataError> {
+export async function notOkError(res: Response, allowNoDataRange: boolean): Promise<MarketDataError> {
   const body: any = await res.json().catch(() => null);
   const error = body?.chart?.error;
   // An unknown or delisted symbol answers 404 "Not Found".
@@ -219,7 +222,7 @@ export async function fetchPreMarketPrice(
 ): Promise<bigint | null> {
   try {
     const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?interval=1m&includePrePost=true&range=1d`;
-    const res = await fetchImpl(url);
+    const res = await request(url, fetchImpl);
     if (!res.ok) return null;
     const parsed = parseBars(await res.json());
     if (!parsed) return null;
