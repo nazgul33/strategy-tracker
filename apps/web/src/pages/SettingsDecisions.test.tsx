@@ -157,6 +157,21 @@ describe('SettingsPage: decisions and the split calendar', () => {
     await press('[data-testid="split-entry-8"]', 'Dismiss');
     expect(container.querySelectorAll('[data-decisions-note]')).toHaveLength(1);
     expect(container.querySelector('[data-decisions-note]')?.textContent).toBe('This was decided already.');
+    expect([count('/api/split-calendar'), count('/api/price-bars/status')]).toEqual([2, 2]);
+  });
+
+  it('the 409 line is taken away by the next decision that succeeds', async () => {
+    decide.status = 409;
+    decide.json = { error: 'not-open' };
+    await render();
+    await press('[data-testid="decision-not-seen-8"]', 'Dismiss');
+    expect(container.querySelector('[data-decisions-note]')?.textContent).toBe('This was decided already.');
+    decide.status = 200;
+    decide.json = { ok: true };
+    await press('[data-testid="decision-not-seen-8"]', 'Keep watching');
+    expect(calls.map((c) => c.body)).toEqual([{ action: 'dismiss' }, { action: 'watch' }]);
+    expect(container.querySelector('[data-decisions-note]')).toBeNull();
+    expect(container.querySelector('[role="alert"]')).toBeNull();
   });
 
   it('any other failure shows one error and reads nothing again', async () => {
@@ -166,6 +181,20 @@ describe('SettingsPage: decisions and the split calendar', () => {
     await press('[data-testid="decision-not-seen-8"]', 'Dismiss');
     expect([count('/api/split-calendar'), count('/api/price-bars/status')]).toEqual([1, 1]);
     expect(container.querySelectorAll('[role="alert"]')).toHaveLength(1);
+  });
+
+  it('the buttons are back on after a failure, so that the decision can be sent again', async () => {
+    decide.status = 500;
+    decide.json = { error: 'boom' };
+    await render();
+    await press('[data-testid="decision-not-seen-8"]', 'Dismiss');
+    expect(container.querySelectorAll('[role="alert"]')).toHaveLength(1);
+    expect(([...container.querySelectorAll('[data-testid="split-decisions"] button, [data-testid="split-calendar"] button')] as HTMLButtonElement[]).map((b) => b.disabled)).toEqual([false, false, false]);
+    decide.status = 200;
+    decide.json = { ok: true };
+    await press('[data-testid="decision-not-seen-8"]', 'Dismiss');
+    expect(calls).toHaveLength(2);
+    expect(container.querySelector('[role="alert"]')).toBeNull();
   });
 
   const buttonsDisabled = (scope: string) => ([...container.querySelectorAll(`${scope} button`)] as HTMLButtonElement[]).map((b) => b.disabled);
