@@ -2,6 +2,7 @@ import { describe, test, expect, beforeAll, afterEach } from 'bun:test'
 import { getDb, applyMigrations } from '../src/db/client'
 import { getRepos } from '../src/db/repos'
 import * as s from '../src/db/schema'
+import { reviewOf } from '../src/domain/ib/pending-review'
 import type { NewIbFill, NewIbPending, NewIbVisionReview } from '../src/domain/ib/repo-types'
 
 const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
@@ -202,5 +203,22 @@ describeIf('db integration: IB decisions write a record and can keep the screens
     await repos.ibVisionReviewRepo.deleteFor(a)
     expect(await recordsOf(a)).toEqual([])
     expect(await recordsOf(b)).toHaveLength(1)
+  })
+
+  test('a row from before migration 0026 (the six read columns NULL) is read with nulls, and its kept record has no read values and is not edited', async () => {
+    const run = await newRun()
+    const cap = await newCapture(run)
+    const [res] = await db.insert(s.ibPendingFills).values({ runId: run, captureId: cap, side: 'buy', shares: 3, price: 451_500n, fee: 7, filledOn: '2026-11-03', dateRead: true })
+    const id = Number(res.insertId)
+    const stored = (await repos.ibPendingRepo.get(run, id))!
+    expect([stored.detectedSide, stored.detectedShares, stored.detectedPrice, stored.detectedFee, stored.detectedFilledOn, stored.detectedAt]).toEqual([null, null, null, null, null, null])
+    const booked = fill(run, { fee: 9 })
+    await repos.ibPendingRepo.confirm(run, id, booked, { review: reviewOf(stored, 'KEEP', 'confirmed', booked), keep: true })
+    expect(await kept(cap)).toBe(true)
+    const [rec] = await recordsOf(cap)
+    expect(rec).toMatchObject({
+      pendingFillId: id, outcome: 'confirmed', detectedSide: null, detectedShares: null, detectedPrice: null, detectedFilledOn: null, detectedFee: null,
+      finalPrice: 451_500n, finalFee: 9, edited: false, feeOverridden: false,
+    })
   })
 })

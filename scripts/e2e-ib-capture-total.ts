@@ -3,7 +3,7 @@
  *   - a day booked as one total: the owner types one fill for the sum of two orders, so the two screenshot rows of the day are shown as possible
  *     duplicates and "Confirm all" books nothing;
  *   - an edited row confirmed with what the page showed (`seen`), and a confirm whose `seen` is out of date: 409 ib-pending-changed.
- * Then the keep step (e2e-ib-capture-keep.ts), days 11 to 12. The run closes at the end, so that a step appended later starts quiet.
+ * Then the keep step (e2e-ib-capture-keep.ts), days 11 to 13. The run closes at the end, so that a step appended later starts quiet.
  */
 import { jsonOf } from './e2e-ctx'
 import { evening, morning, usd } from './e2e-ib-assumed-kit'

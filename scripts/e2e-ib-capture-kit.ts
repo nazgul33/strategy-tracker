@@ -20,6 +20,7 @@
  *   P10 38.00 / 38.40  the same.
  *   P11 38.00 / 38.40  the same: both rows are assumed filled, and a screenshot of them is the one the keep step edits, confirms and rejects.
  *   P12 38.00 / 38.40  the same: a screenshot of both rows for "Confirm all", and a third fill no order explains.
+ *   P13 38.00 / 38.40  the same: a screenshot of both rows whose main row is rejected with `keepImage: true`.
  */
 import { nextTradingDay, prevTradingDay, type ISODate } from '../packages/calendar/src/index'
 import { feeCents } from '../packages/core/src/money'
@@ -36,15 +37,15 @@ export const CP = 'IBCP'
 export const CP_NAME = 'E2E IB capture'
 
 const days: ISODate[] = [nextTradingDay(A(14))]
-while (days.length < 13) days.push(nextTradingDay(days.at(-1)!))
+while (days.length < 14) days.push(nextTradingDay(days.at(-1)!))
 /** The n-th trading day of the story, from the one after the last day of the assumed-fills story. */
 export const P = (n: number): ISODate => days[n - 1]!
 
 export const CLOSES: Record<string, string> = {
-  [prevTradingDay(P(1))]: '40.00', [P(1)]: '40.00', [P(2)]: '40.00', [P(3)]: '38.00', [P(4)]: '38.00', [P(5)]: '38.00', [P(6)]: '40.50', [P(7)]: '38.00', [P(8)]: '38.00', [P(9)]: '38.00', [P(10)]: '38.00', [P(11)]: '38.00', [P(12)]: '38.00',
+  [prevTradingDay(P(1))]: '40.00', [P(1)]: '40.00', [P(2)]: '40.00', [P(3)]: '38.00', [P(4)]: '38.00', [P(5)]: '38.00', [P(6)]: '40.50', [P(7)]: '38.00', [P(8)]: '38.00', [P(9)]: '38.00', [P(10)]: '38.00', [P(11)]: '38.00', [P(12)]: '38.00', [P(13)]: '38.00',
 }
 export const HIGHS: Record<string, string> = {
-  [P(1)]: '40.60', [P(2)]: '40.40', [P(3)]: '38.40', [P(4)]: '38.40', [P(5)]: '38.40', [P(6)]: '45.00', [P(7)]: '38.40', [P(8)]: '38.40', [P(9)]: '38.40', [P(10)]: '38.40', [P(11)]: '38.40', [P(12)]: '38.40',
+  [P(1)]: '40.60', [P(2)]: '40.40', [P(3)]: '38.40', [P(4)]: '38.40', [P(5)]: '38.40', [P(6)]: '45.00', [P(7)]: '38.40', [P(8)]: '38.40', [P(9)]: '38.40', [P(10)]: '38.40', [P(11)]: '38.40', [P(12)]: '38.40', [P(13)]: '38.40',
 }
 
 /** The kit of the story: ticker IBCP and its own fake provider; every morning's pre-market price is the day before's close. */

@@ -11,7 +11,7 @@ export type IbMarkRow = Pick<IbPendingRow, 'id' | 'side' | 'shares' | 'price' | 
  * (`matchIbFills`) with the booked fills as the only entries, over the rows that carry no stored mark. A row the rule drops (it equals a booked
  * fill) cites its own price; a row it marks cites that price. Rows that already carry a mark are not part of the run. Nothing is stored.
  */
-export function currentMarks(
+function currentMarks(
   ticker: string, rows: readonly IbMarkRow[], booked: readonly Omit<IbExisting, 'kind'>[], today: ISODate,
 ): Map<number, bigint> {
   const open = new Map(rows.filter((r) => r.dupPrice === null).map((r) => [rowAsFill(r, ticker), r] as const))

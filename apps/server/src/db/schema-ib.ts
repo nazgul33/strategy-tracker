@@ -126,7 +126,7 @@ export const ibPendingFills = mysqlTable('ib_pending_fills', {
   captureIdx: index('ib_pending_fills_capture_idx').on(t.captureId),
 }))
 
-// One frozen read-versus-booked record per decided fill of a kept screenshot.
+// One frozen read-versus-booked record per decided fill, written with the decision. It is removed with its screenshot unless the screenshot is kept.
 export const ibVisionReviews = mysqlTable('ib_vision_reviews', {
   id: int('id').primaryKey().autoincrement(),
   runId: int('run_id').notNull(),

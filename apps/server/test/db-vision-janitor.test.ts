@@ -203,10 +203,13 @@ describeIf('vision janitor (db)', () => {
   test('sweepOrphans keeps an unkept image while an IB pending row is waiting', async () => {
     const { runId, captureId } = await newIbCapture()
     await image(captureId)
+    const decided = await ibPending(runId, captureId)
+    await repos.ibPendingRepo.reject(runId, decided, decideReject(runId, decided, captureId))
     await ibPending(runId, captureId)
     const swept: number[] = await repos.captureImageRepo.sweepOrphans()
     expect(swept).not.toContain(captureId)
     expect(await repos.captureImageRepo.getBytes(captureId)).not.toBeNull()
+    expect((await repos.ibVisionReviewRepo.listForCaptures([captureId])).map((r) => r.pendingFillId)).toEqual([decided])
   })
 
   test('sweepOrphans deletes an image whose IB rows are only confirmed or rejected', async () => {

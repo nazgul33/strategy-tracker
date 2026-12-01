@@ -70,9 +70,11 @@ export function getVisionRepos(db: Db) {
     // Boot-time janitor for bytes and frozen rows stranded by a swallowed archive failure.
     // An image with a waiting MR, VR or IB row is kept. The MR and IB records of a swept image go with it, and records
     // of either strategy that have no image and no waiting row of their strategy are deleted.
-    // Run it only while nothing else is writing. A requested keep is written before the confirm
+    // Run it only while nothing else is writing. Mean reversion writes a requested keep before the confirm
     // or reject flips its row, so that image is safe; but a pass between the flip and the freeze
     // of a resolution that asked for no keep would delete an image it is still about to freeze.
+    // An IB decision flips its row, freezes its record and raises the keep flag in one transaction,
+    // so a pass sees all of it or none.
     async sweepOrphans(): Promise<number[]> {
       return db.transaction(async (tx) => {
         const liveFor = (captureId: AnyMySqlColumn) => tx.select({ one: sql`1` }).from(s.mrPendingFills)

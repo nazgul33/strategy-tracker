@@ -5,7 +5,7 @@ import type { CaptureImageListing } from '../../db/repos-vision'
 export const KEPT_LIMIT = 1000
 
 /** What both strategies' frozen records carry that a Vision review page shows. */
-export interface FrozenFill {
+interface FrozenFill {
   id: number; runId: number; captureId: number; ticker: string; outcome: 'confirmed' | 'rejected'
   detectedSide: string | null; detectedShares: number | null; detectedPrice: bigint | null; detectedFilledOn: string | null; detectedFee: number | null
   finalSide: string | null; finalShares: number | null; finalPrice: bigint | null; finalFilledOn: string | null; finalFee: number | null

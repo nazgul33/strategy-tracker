@@ -215,3 +215,37 @@ describe('the keep flag is only raised', () => {
     expect(t.f.captureImages).toHaveLength(1)
   })
 })
+
+describe('a failure while the screenshot is dropped', () => {
+  const quietly = async (fn: () => Promise<unknown>): Promise<string[]> => {
+    const log = console.error
+    const lines: string[] = []
+    console.error = (...a: unknown[]) => { lines.push(a.map(String).join(' ')) }
+    try { await fn() } finally { console.error = log }
+    return lines
+  }
+
+  test('a failing read of the keep flag leaves the image; the decision stands and the failure is logged', async () => {
+    const t = await threeDays()
+    const id = await t.pending({ shares: 12, price: 310_200n, orderPrice: 314_000n })
+    t.f.repos.captureImageRepo.isKept = async () => { throw new Error('db down') }
+    const lines = await quietly(() => confirmIbPending(t.run, id, t.deps))
+    expect(await status(t, id)).toBe('confirmed')
+    expect(t.f.captureImages).toHaveLength(1)
+    expect(reviews(t)).toHaveLength(1)
+    expect(lines).toHaveLength(1)
+    expect(lines[0]).toContain('db down')
+  })
+
+  test('a failing delete of the records leaves the image; the decision stands and the failure is logged', async () => {
+    const t = await threeDays()
+    const id = await t.pending({ shares: 12, price: 310_200n })
+    t.f.repos.ibVisionReviewRepo.deleteFor = async () => { throw new Error('db down') }
+    const lines = await quietly(() => rejectIbPending(t.run, id, t.deps))
+    expect(await status(t, id)).toBe('rejected')
+    expect(t.f.captureImages).toHaveLength(1)
+    expect(reviews(t)).toHaveLength(1)
+    expect(lines).toHaveLength(1)
+    expect(lines[0]).toContain('db down')
+  })
+})
