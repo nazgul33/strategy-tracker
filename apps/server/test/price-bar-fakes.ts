@@ -1,0 +1,93 @@
+import { roundDiv } from '@st/core/money'
+import type { BarSize, IntradayBar } from '@st/market-data/intraday'
+import { normTicker } from '../src/db/repos-bars'
+import type { PriceBarRepo, PriceBarStatusRow, PriceSplitRow } from '../src/domain/repo-types'
+import { makePriceSplitFake } from './day-fakes'
+
+export interface FakeBarRow extends IntradayBar { ticker: string; barSize: BarSize }
+
+const providerKey = (splits: readonly PriceSplitRow[], ticker: string): string =>
+  splits.filter((r) => r.ticker === ticker && r.source === 'provider').sort((a, b) => (a.effectiveOn < b.effectiveOn ? -1 : 1))
+    .map((r) => `${r.effectiveOn}:${r.numerator}/${r.denominator}`).join(',')
+
+/**
+ * In-memory priceBarRepo that behaves as the real one: a bar of today is written over, an earlier day's only where it is missing,
+ * and `store` answers 'splits-changed' with nothing written when the ticker's provider splits are not the expected ones.
+ * `splits` reads the split rows of the fake split repository; `adjustBefore` is what its `record` calls for a provider's split.
+ */
+export function makePriceBarFake(splits: () => readonly PriceSplitRow[]) {
+  const rows: FakeBarRow[] = []
+  const tickerRows = new Map<string, { source: 'run' | 'owner'; backfilled30m: boolean; backfilled1h: boolean }>()
+  const of = (ticker: string, size: BarSize) => rows.filter((r) => r.ticker === normTicker(ticker) && r.barSize === size)
+
+  const priceBarRepo = {
+    async store(ticker, size, bars, today, expectSplits) {
+      const t = normTicker(ticker)
+      if (providerKey(splits(), t) !== expectSplits) return 'splits-changed'
+      for (const b of bars) {
+        const at = rows.findIndex((r) => r.ticker === t && r.barSize === size && r.startAt === b.startAt)
+        if (at < 0) rows.push({ ...b, ticker: t, barSize: size })
+        else if (b.tradeDate === today) rows[at] = { ...b, ticker: t, barSize: size }
+      }
+      return 'stored'
+    },
+    async providerSplitsKey(ticker) { return providerKey(splits(), normTicker(ticker)) },
+    async closesOn(ticker, size, startAts) {
+      return new Map(of(ticker, size).filter((r) => startAts.includes(r.startAt)).sort((a, b) => a.startAt - b.startAt).map((r) => [r.startAt, r.close]))
+    },
+    async newestStart(ticker, size) {
+      const starts = of(ticker, size).map((r) => r.startAt)
+      return starts.length ? Math.max(...starts) : null
+    },
+    async status(): Promise<PriceBarStatusRow[]> {
+      return [...tickerRows].sort(([a], [b]) => (a < b ? -1 : 1)).map(([ticker, t]) => {
+        const thirty = of(ticker, '30m')
+        const starts = thirty.map((r) => r.startAt)
+        return {
+          ticker, source: t.source, count30m: thirty.length, count1h: of(ticker, '1h').length,
+          oldest30m: starts.length ? Math.min(...starts) : null, newest30m: starts.length ? Math.max(...starts) : null,
+          newestTradeDate30m: thirty.length ? thirty.map((r) => r.tradeDate).sort().at(-1)! : null,
+          backfilled30m: t.backfilled30m, backfilled1h: t.backfilled1h,
+        }
+      })
+    },
+    tickers: {
+      async ensure(ticker, source) {
+        const t = normTicker(ticker)
+        const had = tickerRows.get(t)
+        tickerRows.set(t, { backfilled30m: false, backfilled1h: false, ...had, source })
+      },
+      async markBackfilled(ticker, size) {
+        const had = tickerRows.get(normTicker(ticker))
+        if (had) had[size === '30m' ? 'backfilled30m' : 'backfilled1h'] = true
+      },
+      async get(ticker) {
+        const had = tickerRows.get(normTicker(ticker))
+        return had ? { backfilled30m: had.backfilled30m, backfilled1h: had.backfilled1h } : null
+      },
+    },
+  } satisfies PriceBarRepo
+
+  // price * denominator / numerator, half up; volume * numerator / denominator, down (bigint division truncates)
+  const adjustBefore = (split: { ticker: string; effectiveOn: string; numerator: number; denominator: number }): void => {
+    const n = BigInt(split.numerator)
+    const d = BigInt(split.denominator)
+    for (const r of rows) {
+      if (r.ticker !== normTicker(split.ticker) || r.tradeDate >= split.effectiveOn) continue
+      r.open = roundDiv(r.open * d, n)
+      r.high = roundDiv(r.high * d, n)
+      r.low = roundDiv(r.low * d, n)
+      r.close = roundDiv(r.close * d, n)
+      r.volume = (r.volume * n) / d
+    }
+  }
+  return { rows, priceBarRepo, adjustBefore }
+}
+
+/** The price split fake and the price bar fake wired together: `priceSplitRepo.record` of a provider's split adjusts the fake bars. */
+export function makePriceBarFakes() {
+  const priceHistory: { ticker: string; tradeDate: string; close: bigint }[] = []
+  const bars = makePriceBarFake(() => priceSplits)
+  const { priceSplits, priceSplitRepo } = makePriceSplitFake(priceHistory, [], bars)
+  return { rows: bars.rows, priceBarRepo: bars.priceBarRepo, priceSplitRepo, priceSplits, priceHistory }
+}

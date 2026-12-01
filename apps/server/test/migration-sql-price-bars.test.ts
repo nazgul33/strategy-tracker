@@ -1,0 +1,47 @@
+import { describe, test, expect } from 'bun:test'
+import { fileURLToPath } from 'node:url'
+
+describe('price bars migration', () => {
+  const migrationsDir = fileURLToPath(new URL('../db/migrations/', import.meta.url))
+
+  test('0027 creates price_bar_tickers and price_bars with the day index, and nothing else', async () => {
+    const files = [...new Bun.Glob('0027_*.sql').scanSync({ cwd: migrationsDir })]
+    expect(files).toEqual(['0027_price_bars.sql'])
+    const text = await Bun.file(migrationsDir + files[0]).text()
+    const stmts = text.split('--> statement-breakpoint').map((s) => s.trim()).filter((s) => s !== '')
+    expect(stmts).toEqual([
+      [
+        'CREATE TABLE `price_bar_tickers` (',
+        '\t`ticker` varchar(16) NOT NULL,',
+        "\t`source` enum('run','owner') NOT NULL,",
+        '\t`backfilled_30m_at` timestamp,',
+        '\t`backfilled_1h_at` timestamp,',
+        '\t`created_at` timestamp NOT NULL DEFAULT (now()),',
+        '\tCONSTRAINT `price_bar_tickers_ticker` PRIMARY KEY(`ticker`)',
+        ');',
+      ].join('\n'),
+      [
+        'CREATE TABLE `price_bars` (',
+        '\t`ticker` varchar(16) NOT NULL,',
+        "\t`bar_size` enum('30m','1h') NOT NULL,",
+        '\t`start_at` bigint NOT NULL,',
+        '\t`trade_date` date NOT NULL,',
+        "\t`session` enum('pre','regular','post') NOT NULL,",
+        '\t`open` bigint NOT NULL,',
+        '\t`high` bigint NOT NULL,',
+        '\t`low` bigint NOT NULL,',
+        '\t`close` bigint NOT NULL,',
+        '\t`volume` bigint NOT NULL,',
+        '\t`fetched_at` timestamp NOT NULL DEFAULT (now()),',
+        '\tCONSTRAINT `price_bars_ticker_bar_size_start_at_pk` PRIMARY KEY(`ticker`,`bar_size`,`start_at`)',
+        ');',
+      ].join('\n'),
+      'CREATE INDEX `price_bars_ticker_day_idx` ON `price_bars` (`ticker`,`bar_size`,`trade_date`);',
+    ])
+    expect(text).not.toMatch(/DROP|RENAME|ALTER/i)
+    const journal = (await Bun.file(`${migrationsDir}meta/_journal.json`).json()) as { entries: { when: number; tag: string }[] }
+    expect(journal.entries[27]?.tag).toBe('0027_price_bars')
+    expect(journal.entries[27]!.when).toBeGreaterThan(journal.entries[26]!.when)
+    expect(journal.entries[26]!.when).toBe(1796096257250)
+  })
+})

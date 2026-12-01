@@ -190,6 +190,13 @@
       "when": 1796096257250,
       "tag": "0026_ib_vision_reviews",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "5",
+      "when": 1796102194027,
+      "tag": "0027_price_bars",
+      "breakpoints": true
     }
   ]
 }

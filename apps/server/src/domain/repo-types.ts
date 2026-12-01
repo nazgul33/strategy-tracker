@@ -1,4 +1,5 @@
 import type { ISODate, RunState } from '@st/core'
+import type { BarSize, IntradayBar } from '@st/market-data/intraday'
 import type { BarRow } from '../db/repos-bars'
 import type { CaptureImageInsert, CaptureImageListing } from '../db/repos-vision'
 import type { CaptureChoiceRepo } from './capture-choice'
@@ -140,6 +141,41 @@ export interface PriceSplitRepo {
   recordOwner(split: NewPriceSplit): Promise<boolean>
   /** Deletes the row when its source is `owner`; false otherwise. */
   removeOwner(ticker: string, effectiveOn: ISODate): Promise<boolean>
+}
+
+export interface PriceBarStatusRow {
+  ticker: string
+  source: 'run' | 'owner'
+  count30m: number
+  count1h: number
+  oldest30m: number | null
+  newest30m: number | null
+  newestTradeDate30m: ISODate | null
+  backfilled30m: boolean
+  backfilled1h: boolean
+}
+export interface PriceBarRepo {
+  /**
+   * One transaction. First the ticker's provider splits are read (and locked against a split being recorded) and compared with
+   * `expectSplits`, the key `providerSplitsKey` answered before the candles were fetched: when they differ the answer is
+   * 'splits-changed' and nothing is written. Otherwise the bars dated `today` are written over any stored ones and the others
+   * only where no row with that start exists.
+   */
+  store(ticker: string, size: BarSize, bars: readonly IntradayBar[], today: ISODate, expectSplits: string): Promise<'stored' | 'splits-changed'>
+  /** The ticker's recorded provider splits as `<effectiveOn>:<numerator>/<denominator>`, oldest first, joined by a comma; '' for none. */
+  providerSplitsKey(ticker: string): Promise<string>
+  /** The stored close of each of these starts that has a row. */
+  closesOn(ticker: string, size: BarSize, startAts: readonly number[]): Promise<Map<number, bigint>>
+  newestStart(ticker: string, size: BarSize): Promise<number | null>
+  /** Every collected ticker, ascending, in two aggregate queries. */
+  status(): Promise<PriceBarStatusRow[]>
+  tickers: {
+    /** Adds the ticker; an existing row keeps its backfill marks and takes the given source. */
+    ensure(ticker: string, source: 'run' | 'owner'): Promise<void>
+    /** Stamps the size's backfill with the time of the call; nothing happens for a ticker that was not ensured. */
+    markBackfilled(ticker: string, size: BarSize): Promise<void>
+    get(ticker: string): Promise<{ backfilled30m: boolean; backfilled1h: boolean } | null>
+  }
 }
 
 export interface RepoSurface {
