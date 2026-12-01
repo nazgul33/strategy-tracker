@@ -110,6 +110,8 @@ export async function fetchIntradayBars(
   const res = await request(url, fetchImpl);
   if (!res.ok) throw await notOkError(res, false);
   const json = await readJson(res);
-  if (json?.chart?.error || !Array.isArray(json?.chart?.result?.[0]?.timestamp)) throw new MarketDataError('no-data');
+  // 404 and an error object say the provider does not know the symbol; a result with no `timestamp` is a symbol it knows that has
+  // no candle in the range (measured: FRCB, SBNY, GTII), an answer with no candle and not an error
+  if (json?.chart?.error || typeof json?.chart?.result?.[0] !== 'object' || json.chart.result[0] === null) throw new MarketDataError('no-data');
   return { bars: parseIntradayBars(json, size), splits: parseSplits(json, ticker) };
 }

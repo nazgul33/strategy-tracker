@@ -27,7 +27,7 @@ export function barState(
   if (row.held) return 'terms-changed'
   if (row.newestTradeDate30m === null && outcome !== undefined) return 'no-candles'
   if (row.newestTradeDate30m === null) return 'backfilling' // no run has seen it yet (a restart): a mark may stand for a backfill that stored nothing
-  if (row.newestTradeDate30m !== null && row.newestTradeDate30m < lastFinishedDay) return 'behind'
+  if (row.newestTradeDate30m < lastFinishedDay) return 'behind'
   if (!row.backfilled30m) return 'backfilling'
   return 'ok'
 }

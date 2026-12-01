@@ -211,22 +211,58 @@ describe('PriceBarsStatus: reasons, holds and the restart', () => {
     expect(dialog()).toBeNull();
   });
 
-  it('a failed restart shows the error in the dialog and keeps it open, with the buttons back', async () => {
+  it('a restart that fails for any other reason shows the usual error in the dialog and keeps it open, with the buttons back', async () => {
+    status.json = { tickers: [held('QID', { since: SINCE, compared: 120, differed: 118, factorPpm: 500_000 })] };
+    restart.status = 404;
+    restart.json = { error: 'not-found' };
+    await render();
+    await click(button('Start again'));
+    await click(button('Delete and start again'));
+    expect(dialog()).not.toBeNull();
+    expect(dialog()!.querySelector('[role="alert"]')?.textContent).toBe('The request failed (not-found).');
+    expect((button('Cancel') as HTMLButtonElement).disabled).toBe(false);
+    expect((button('Delete and start again') as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('a row that is no longer stopped (409 not-held): the dialog says nothing was deleted, offers only Close, and the table is read again', async () => {
     status.json = { tickers: [held('QID', { since: SINCE, compared: 120, differed: 118, factorPpm: 500_000 })] };
     restart.status = 409;
     restart.json = { error: 'not-held' };
     await render();
     await click(button('Start again'));
+    status.json = { tickers: [row('QID')] };
     await click(button('Delete and start again'));
-    expect(dialog()).not.toBeNull();
-    expect(dialog()!.querySelector('[role="alert"]')?.textContent).toBe('The request failed (not-held).');
-    expect((button('Cancel') as HTMLButtonElement).disabled).toBe(false);
-    expect((button('Delete and start again') as HTMLButtonElement).disabled).toBe(false);
+    expect(dialog()!.querySelector('[data-bars-restart-gone]')?.textContent).toBe('QID is no longer stopped; nothing was deleted.');
+    expect(dialog()!.querySelector('[role="alert"]')).toBeNull();
+    expect([...dialog()!.querySelectorAll('button')].map((b) => b.textContent).filter((x) => x !== '✕')).toEqual(['Close']); // the dialog's own ✕ is the other way out
+    expect(calls.map((c) => [c.method, c.url])).toEqual([['POST', '/api/price-bars/QID/restart']]);
+    expect(cell('QID').textContent).toBe('Up to date'); // the table was read again
+    await click(button('Close'));
+    expect(dialog()).toBeNull();
+    expect(calls).toHaveLength(1);
+  });
+
+  it('the dialog\'s body says what happens when the provider reports the split later', async () => {
+    status.json = { tickers: [held('QID', { since: SINCE, compared: 120, differed: 118, factorPpm: 500_000 })] };
+    await render();
+    await click(button('Start again'));
+    expect(dialog()?.textContent).toContain('Use it when the provider never reports the split. If the provider reports the split later, the candles fetched from now on are left as they are.');
+  });
+
+  it('the dialog is worded in Korean, the no-longer-stopped line included', async () => {
+    status.json = { tickers: [held('QID', { since: SINCE, compared: 120, differed: 118, factorPpm: 500_000 })] };
+    restart.status = 409;
+    restart.json = { error: 'not-held' };
+    await render('ko');
+    await click(button('다시 시작'));
+    expect(dialog()?.textContent).toContain('가격 제공처가 나중에 분할을 보고하더라도, 지금부터 가져온 캔들은 그대로 둡니다.');
+    await click(button('삭제하고 다시 시작'));
+    expect(dialog()!.querySelector('[data-bars-restart-gone]')?.textContent).toBe('QID은(는) 더 이상 중단된 상태가 아닙니다. 삭제된 캔들은 없습니다.');
   });
 
   it('both languages have every new key with the same placeholders', () => {
     const keys = Object.keys(en).filter((k) => /^settings\.bars\.(hold|restart|why\.)/.test(k));
-    expect(keys).toHaveLength(13);
+    expect(keys).toHaveLength(14);
     const placeholders = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
     for (const k of keys) {
       expect(typeof (ko as Record<string, string>)[k]).toBe('string');

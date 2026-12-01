@@ -1,0 +1,78 @@
+{
+  "chart": {
+    "result": [
+      {
+        "meta": {
+          "currency": "USD",
+          "symbol": "FRCB",
+          "exchangeName": "PNK",
+          "fullExchangeName": "OTC Markets OTCPK",
+          "instrumentType": "EQUITY",
+          "firstTradeDate": 1291905000,
+          "regularMarketTime": 1795813200,
+          "hasPrePostMarketData": false,
+          "gmtoffset": -18000,
+          "timezone": "EST",
+          "exchangeTimezoneName": "America/New_York",
+          "regularMarketPrice": 0.0003,
+          "regularMarketChangePercent": 0.0,
+          "fulldayPrice": 0.0003,
+          "fulldayChange": 0.0,
+          "fulldayChangePercent": 0.0,
+          "fiftyTwoWeekHigh": 0.3006,
+          "fiftyTwoWeekLow": 0.0001,
+          "regularMarketDayHigh": 0.003,
+          "regularMarketDayLow": 0.0003,
+          "regularMarketVolume": 95186,
+          "longName": "First Republic Bank",
+          "shortName": "First Republic Bank (San Franci",
+          "chartPreviousClose": 0.0003,
+          "previousClose": 0.0003,
+          "scale": 4,
+          "priceHint": 4,
+          "currentTradingPeriod": {
+            "pre": {
+              "timezone": "EST",
+              "start": 1796115600,
+              "end": 1796135400,
+              "gmtoffset": -18000
+            },
+            "regular": {
+              "timezone": "EST",
+              "start": 1796135400,
+              "end": 1796158800,
+              "gmtoffset": -18000
+            },
+            "post": {
+              "timezone": "EST",
+              "start": 1796158800,
+              "end": 1796173200,
+              "gmtoffset": -18000
+            }
+          },
+          "dataGranularity": "30m",
+          "range": "5d",
+          "validRanges": [
+            "1d",
+            "5d",
+            "1mo",
+            "3mo",
+            "6mo",
+            "1y",
+            "2y",
+            "5y",
+            "10y",
+            "ytd",
+            "max"
+          ]
+        },
+        "indicators": {
+          "quote": [
+            {}
+          ]
+        }
+      }
+    ],
+    "error": null
+  }
+}

@@ -207,6 +207,24 @@ describe('fetchIntradayBars', () => {
     expect(splits).toEqual([{ date: '2026-11-23', numerator: 2, denominator: 1 }]);
   });
 
+  test('a result with no timestamp (a symbol the provider knows that has no candle in the range, FRCB as recorded) is an answer with no candle, not an unknown symbol', async () => {
+    const body = load('intraday-30m-no-rows');
+    expect(body.chart.result[0].timestamp).toBeUndefined();
+    expect(body.chart.result[0].meta.symbol).toBe('FRCB');
+    expect(await fetchIntradayBars('FRCB', '30m', '5d', serve(body))).toEqual({ bars: [], splits: [] });
+    // its splits are parsed as always
+    body.chart.result[0].events = { splits: { '1795444200': { date: 1795444200, numerator: 1, denominator: 10 } } };
+    expect(await fetchIntradayBars('FRCB', '30m', '5d', serve(body))).toEqual({ bars: [], splits: [{ date: '2026-11-23', numerator: 1, denominator: 10 }] });
+  });
+
+  test('a 200 with no result at all, or an empty result list, stays an unknown symbol', async () => {
+    const kind = async (body: unknown) => ((await fetchIntradayBars('ZZZX', '30m', '5d', serve(body)).catch((e) => e)) as MarketDataError).kind;
+    expect(await kind({ chart: { result: null, error: null } })).toBe('no-data');
+    expect(await kind({ chart: { result: [], error: null } })).toBe('no-data');
+    expect(await kind({ chart: {} })).toBe('no-data');
+    expect(await kind({})).toBe('no-data');
+  });
+
   test('errors are the ones of the daily fetches', async () => {
     const kind = async (f: typeof fetch) => ((await fetchIntradayBars('TQQQ', '30m', '5d', f).catch((e) => e)) as MarketDataError).kind;
     expect(await kind(serve({ chart: { result: null, error: { code: 'Not Found' } } }, 404))).toBe('no-data');

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { ApiError } from '../api';
 import { priceBarsApi, type PriceBarTickerDto } from '../api.pricebars';
 import { errorText } from '../errortext';
 import { nyDate } from '../format';
@@ -45,11 +46,16 @@ export function PriceBarStateCell({ row, onRestart }: { row: PriceBarTickerDto; 
   );
 }
 
-/** Asks before a held ticker's candles are deleted. Both buttons are off while the request runs; a failure stays in the dialog. */
+/**
+ * Asks before a held ticker's candles are deleted. Both buttons are off while the request runs; a failure stays in the dialog.
+ * When the ticker is no longer stopped (409 `not-held`: the app released it meanwhile) nothing was deleted: the dialog says so,
+ * offers only to close, and the table is read again.
+ */
 export function PriceBarRestartDialog({ ticker, onClose, onDone }: { ticker: string; onClose: () => void; onDone: () => void }) {
   const t = useT();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [gone, setGone] = useState(false);
 
   const confirm = async () => {
     if (busy) return;
@@ -58,6 +64,12 @@ export function PriceBarRestartDialog({ ticker, onClose, onDone }: { ticker: str
     try {
       await priceBarsApi.restart(ticker);
     } catch (err) {
+      if (err instanceof ApiError && err.status === 409 && err.code === 'not-held') {
+        setGone(true);
+        setBusy(false);
+        onDone();
+        return;
+      }
       setError(errorText(err, t));
       setBusy(false);
       return;
@@ -65,6 +77,19 @@ export function PriceBarRestartDialog({ ticker, onClose, onDone }: { ticker: str
     onClose();
     onDone();
   };
+
+  if (gone) {
+    return (
+      <Modal title={t('settings.bars.restartTitle', { ticker })} onClose={onClose}>
+        <div className="space-y-3">
+          <p data-bars-restart-gone className="text-sm text-muted-foreground">{t('settings.bars.restartGone', { ticker })}</p>
+          <div className="flex justify-end">
+            <Button data-bars-restart-close onClick={onClose}>{t('close')}</Button>
+          </div>
+        </div>
+      </Modal>
+    );
+  }
 
   return (
     <Modal title={t('settings.bars.restartTitle', { ticker })} onClose={onClose} dismissible={!busy}>
