@@ -68,7 +68,7 @@ describe('Calendar split not seen', () => {
     }
   })
 
-  test('not for a dismissed or a gone entry, one dated more than 30 days ago; an entry with no ratio is asked about like any other', async () => {
+  test('not for a dismissed or a gone entry; an entry with no ratio is asked about like any other', async () => {
     const t = setup()
     await t.collected('TQQQ', '2026-09-01')
     const e = t.entry({ numerator: null, denominator: null, ratioText: 'odd' })
@@ -82,8 +82,55 @@ describe('Calendar split not seen', () => {
     expect(await kinds(t)).toEqual(['not-seen'])
     t.entry({ effectiveOn: '2026-11-09' as ISODate })
     t.entry({ effectiveOn: '2026-11-10' as ISODate })
-    expect((await t.load()).entries.map((x) => x.row.effectiveOn)).toEqual(['2026-11-10', '2026-12-07'])
-    expect((await kinds(t))).toEqual(['not-seen', 'not-seen'])
+    expect((await t.load()).entries.map((x) => x.row.effectiveOn)).toEqual(['2026-11-09', '2026-11-10', '2026-12-07'])
+    expect((await kinds(t))).toEqual(['not-seen', 'not-seen', 'not-seen'])
+  })
+})
+
+describe('an open decision never drops off the list', () => {
+  test('a not-seen item whose entry is 45 days old and was watched twice is listed once it reopens, with its entry and the state decision', async () => {
+    const t = setup()
+    await t.collected('TQQQ', '2026-09-01')
+    const e = t.entry({ effectiveOn: '2026-10-26' as ISODate })
+    for (const askAfter of ['2026-12-11', '2026-12-17']) { // watched until a day that is still ahead
+      e.askAfter = askAfter as ISODate
+      const board = await t.load()
+      expect(board.decisions).toEqual([])
+      expect(board.entries).toEqual([])
+    }
+    e.askAfter = '2026-12-10' as ISODate
+    const board = await t.load()
+    expect(board.decisions).toEqual([{ kind: 'not-seen', entry: e }])
+    expect(board.entries).toEqual([{ row: e, state: 'decision' }])
+  })
+
+  test('a ratios-differ item 40 days old is listed until it is acknowledged, then leaves both lists', async () => {
+    const t = setup()
+    const e = t.entry({ effectiveOn: '2026-10-31' as ISODate })
+    t.provider('2026-10-30', { numerator: 3, denominator: 1 })
+    const board = await t.load()
+    expect(board.decisions).toMatchObject([{ kind: 'ratios-differ', entry: { id: e.id } }])
+    expect(board.entries).toEqual([{ row: e, state: 'decision' }])
+    e.acknowledgedAt = 1
+    expect(await t.load()).toEqual({ decisions: [], entries: [], explanations: {} })
+  })
+
+  test('an entry older than 30 days with no decision is not listed, dismissed or not; a recent one is', async () => {
+    const t = setup()
+    await t.collected('TQQQ', '2026-09-01')
+    t.entry({ effectiveOn: '2026-10-31' as ISODate, dismissedAt: 1 })
+    t.entry({ effectiveOn: '2026-10-20' as ISODate, askAfter: '2026-12-20' as ISODate })
+    t.entry({ effectiveOn: '2026-10-15' as ISODate, missed: 2 })
+    const recent = t.entry({ effectiveOn: '2026-11-10' as ISODate, dismissedAt: 1 })
+    expect((await t.load()).entries.map((x) => [x.row.id, x.state])).toEqual([[recent.id, 'dismissed']])
+  })
+
+  test('the entry of an old open decision is in the entries beside the recent ones, in day order', async () => {
+    const t = setup()
+    await t.collected('TQQQ', '2026-09-01')
+    const old = t.entry({ effectiveOn: '2026-10-01' as ISODate })
+    const recent = t.entry({ effectiveOn: '2026-12-15' as ISODate })
+    expect((await t.load()).entries.map((x) => [x.row.id, x.state])).toEqual([[old.id, 'decision'], [recent.id, 'upcoming']])
   })
 })
 

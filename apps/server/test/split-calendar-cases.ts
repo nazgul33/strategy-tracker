@@ -153,6 +153,26 @@ export function splitCalendarCases(env: () => CalendarEnv): void {
     expect((await get()).dismissedAt).toBeNull()
   })
 
+  test('watch sets ask_after and clears asked_at, and changes no other column', async () => {
+    const { repo, ticker } = env()
+    const t = ticker()
+    await repo.applyAnswer('nasdaq', '2026-12-01', [calendarSplit(t, '2026-12-10')])
+    const id = await idOf(t, '2026-12-10')
+    const get = async () => (await repo.get(id))!
+    const base = await get()
+    await repo.mark(id, 'announced')
+    await repo.mark(id, 'asked')
+    const told = await get()
+    expect(told.askedAt).not.toBeNull()
+    await repo.watch(id, '2026-12-20')
+    expect(await get()).toEqual({ ...told, askAfter: '2026-12-20', askedAt: null })
+    expect((await get()).announcedAt).toBe(told.announcedAt)
+    await repo.mark(id, 'asked')
+    await repo.watch(id, '2026-12-27')
+    expect(await get()).toEqual({ ...told, askAfter: '2026-12-27', askedAt: null })
+    expect(base.askedAt).toBeNull()
+  })
+
   test('listForTickers filters by ticker and day, ascending by day then id; listForTicker is one ticker, ascending', async () => {
     const { repo, ticker } = env()
     const [a, b, c] = [ticker(), ticker(), ticker()]

@@ -55,7 +55,7 @@ export function makeSplitCalendarFake(now: () => number = Date.now) {
     },
     async dismiss(id) { const r = row(id); if (r) r.dismissedAt = now() },
     async restore(id) { const r = row(id); if (r) r.dismissedAt = null },
-    async watch(id, askAfter) { const r = row(id); if (r) r.askAfter = askAfter },
+    async watch(id, askAfter) { const r = row(id); if (r) { r.askAfter = askAfter; r.askedAt = null } },
     async acknowledge(id) { const r = row(id); if (r) r.acknowledgedAt = now() },
     async mark(id, what) {
       const r = row(id)

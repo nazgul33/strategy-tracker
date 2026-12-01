@@ -75,7 +75,7 @@ export function getSplitCalendarRepos(db: Db) {
       await db.update(t).set({ dismissedAt: null }).where(eq(t.id, id))
     },
     async watch(id, askAfter) {
-      await db.update(t).set({ askAfter }).where(eq(t.id, id))
+      await db.update(t).set({ askAfter, askedAt: null }).where(eq(t.id, id))
     },
     async acknowledge(id) {
       await db.update(t).set({ acknowledgedAt: sql`now()` }).where(eq(t.id, id))

@@ -24,6 +24,7 @@ export interface SplitCalendarRepo {
   dismiss(id: number): Promise<void>
   /** dismissed_at = null */
   restore(id: number): Promise<void>
+  /** `ask_after` = the day and `asked_at` = null, in one statement: the item is told again when it reopens. */
   watch(id: number, askAfter: ISODate): Promise<void>
   acknowledge(id: number): Promise<void>
   /** Stamps what was told (`announced_at`, `gone_told_at` or `asked_at`) with the database's now. */

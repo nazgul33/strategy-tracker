@@ -140,6 +140,14 @@ describe('POST /api/split-calendar/:id/decision', () => {
     expect((await t.decide(t.e.id, { action: 'watch' })).status).toBe(409)
   })
 
+  test('watch clears the told mark as it sets ask_after, so that the reopened item is told again', async () => {
+    const t = await withNotSeen()
+    t.e.askedAt = Date.now()
+    expect((await t.decide(t.e.id, { action: 'watch' })).status).toBe(200)
+    expect(t.e.askAfter).toBe('2026-11-17')
+    expect(t.e.askedAt).toBeNull()
+  })
+
   test('watch: 409 for an entry with no open not-seen item (upcoming, dismissed, ratios differ)', async () => {
     const t = await setup()
     await t.collected('TQQQ', '2026-11-01')

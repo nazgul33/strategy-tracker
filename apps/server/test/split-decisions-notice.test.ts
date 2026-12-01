@@ -114,16 +114,30 @@ describe('the message of a decision that opens', () => {
     expect(differs.askedAt).toBeNull()
   })
 
-  test('an entry that was told is not told again when it is asked after a watch', async () => {
+  test('a watched item is told once more on the day it reopens, and not before', async () => {
     const t = await setup({ owner: ['AAA'] })
     await t.seed('AAA')
     const e = t.entry('AAA', '2026-12-10')
+    const told = () => t.sent.filter((m) => m === NOT_SEEN('AAA', '2-for-1', '2026-12-10')).length
     await t.run()
-    expect(withoutDaily(t.sent)).toHaveLength(1)
-    e.askAfter = '2026-12-16'
-    t.at('10:03', '2026-12-16')
+    expect(told()).toBe(1)
+    // "Keep watching" on 12-16: asked again after five trading days, 12-23
+    await t.cal.splitCalendarRepo.watch(e.id, '2026-12-23')
+    expect(e.askedAt).toBeNull()
+    for (const [time, date] of [['10:03', '2026-12-16'], ['09:33', '2026-12-17'], ['09:33', '2026-12-22']] as const) {
+      t.at(time, date)
+      await t.run()
+      expect(told()).toBe(1)
+    }
+    t.at('09:33', '2026-12-23')
     await t.run()
-    expect(withoutDaily(t.sent)).toHaveLength(1)
+    expect(told()).toBe(2)
+    expect(e.askedAt).not.toBeNull()
+    t.at('10:03', '2026-12-23')
+    await t.run()
+    t.at('09:33', '2026-12-24')
+    await t.run()
+    expect(told()).toBe(2)
   })
 
   test('the Korean texts when the digest language is ko, each ending where to decide', async () => {

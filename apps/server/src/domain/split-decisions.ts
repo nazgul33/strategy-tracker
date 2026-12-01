@@ -109,7 +109,7 @@ export interface SplitBoard {
   explanations: Record<string, HoldExplanation>
 }
 
-/** Entries are listed from this many calendar days back. */
+/** The calendar table lists entries from this many calendar days back (an open decision's entry whatever its age). */
 const ENTRIES_BACK_DAYS = 30
 /** An entry is not seen until two trading days after its day. */
 const NOT_SEEN_AFTER_TRADING_DAYS = 2
@@ -119,11 +119,15 @@ const EARLIEST = '1970-01-01' as ISODate
 const NY_DATE = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' })
 const nyDateOf = (ms: number): ISODate => NY_DATE.format(new Date(ms)) as ISODate
 const upper = (t: string): string => String(t).trim().toUpperCase()
+// a week holds at least two trading days, so an old entry is not walked day by day
+const pastTwoTradingDays = (day: ISODate, today: ISODate): boolean =>
+  (day < today && calendarGap(day, today) >= 7) || tradingDaysBetween(day, today) >= NOT_SEEN_AFTER_TRADING_DAYS
 const KIND_ORDER = { 'prices-changed': 0, 'not-seen': 1, 'ratios-differ': 2 } as const
 
 /**
- * Everything the Settings page shows for the tracked tickers (the candle job's own list): the open decisions, the entries dated from
- * 30 days back with their state (the decisions are made from those entries), and each held ticker's explanation. The decisions are the spec's table: a held ticker with no
+ * Everything the Settings page shows for the tracked tickers (the candle job's own list): the open decisions (whatever the age of
+ * their entries: an undecided item never drops off), the entries dated from 30 days back with their state plus every entry that has an
+ * open decision, and each held ticker's explanation. The decisions are the spec's table: a held ticker with no
  * explanation (`prices-changed`); an entry the provider shows nothing of, two trading days past its day (`not-seen`: not answered,
  * `ask_after` not in the future, the ticker not held, and the app held prices of the ticker, by the day its candle row was made or its
  * oldest stored daily price, before the entry's day); an entry whose ratio differs by more than 2% from the provider's recorded split
@@ -168,15 +172,14 @@ export async function loadSplitBoard(deps: { repos: BoardRepos; today: ISODate; 
       return seenSince !== null && seenSince < day
     }
 
-    const recent = mine.filter((e) => e.effectiveOn >= listedFrom)
     const decided = new Set<number>()
-    for (const e of recent.filter(isOpen)) {
+    for (const e of mine.filter(isOpen)) {
       const recorded = recordedBy(e, splits)
       if (e.numerator !== null && e.denominator !== null && recorded !== null && e.acknowledgedAt === null
         && !sameRatio({ numerator: e.numerator, denominator: e.denominator }, recorded, RATIOS_PPM)) {
         found.push({ kind: 'ratios-differ', entry: e, recorded: { effectiveOn: recorded.effectiveOn, numerator: recorded.numerator, denominator: recorded.denominator } })
         decided.add(e.id)
-      } else if (tradingDaysBetween(e.effectiveOn, today) >= NOT_SEEN_AFTER_TRADING_DAYS && answeredBy(e, splits) === null
+      } else if (pastTwoTradingDays(e.effectiveOn, today) && answeredBy(e, splits) === null
         && (e.askAfter === null || e.askAfter <= today) && !row?.held && await heldPricesBefore(e.effectiveOn)) {
         found.push({ kind: 'not-seen', entry: e })
         decided.add(e.id)
@@ -184,7 +187,8 @@ export async function loadSplitBoard(deps: { repos: BoardRepos; today: ISODate; 
     }
     board.decisions.push(...found)
 
-    for (const e of recent) {
+    // the table lists the last 30 days; an entry with an open decision stays on it whatever its age
+    for (const e of mine.filter((x) => x.effectiveOn >= listedFrom || decided.has(x.id))) {
       board.entries.push({ row: e, state: entryState(e, splits, decided.has(e.id), today) })
     }
   }
