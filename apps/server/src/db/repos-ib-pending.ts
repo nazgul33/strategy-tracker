@@ -1,4 +1,4 @@
-import { eq, and, count } from 'drizzle-orm'
+import { eq, and, count, sql } from 'drizzle-orm'
 import * as s from './schema'
 import type { Db } from './db-type'
 import type { IbPendingRepo, IbPendingStatus } from '../domain/ib/repo-types'
@@ -33,6 +33,8 @@ export function getIbPendingRepo(db: Db): IbPendingRepo {
           const [res] = await tx.insert(s.ibPendingFills).values({
             runId: r.runId, captureId: r.captureId, side: r.side, shares: r.shares, price: r.price, fee: r.fee,
             filledOn: r.filledOn, dateRead: r.dateRead, dupPrice: r.dupPrice, orderPrice: r.orderPrice,
+            detectedSide: r.side, detectedShares: r.shares, detectedPrice: r.price, detectedFee: r.fee, detectedFilledOn: r.filledOn,
+            detectedAt: sql`now()`,
           })
           ids.push(res.insertId)
         }

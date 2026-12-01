@@ -49,7 +49,10 @@ describeIf('db integration: IB pending fills', () => {
     expect(typeof got.price).toBe('bigint')
     expect(typeof got.orderPrice).toBe('bigint')
     expect(typeof got.dupPrice).toBe('bigint')
-    expect(Object.keys(got).sort()).toEqual(['captureId', 'createdAt', 'dateRead', 'dupPrice', 'fee', 'filledOn', 'id', 'orderPrice', 'price', 'runId', 'shares', 'side', 'status'])
+    expect(Object.keys(got).sort()).toEqual([
+      'captureId', 'createdAt', 'dateRead', 'detectedAt', 'detectedFee', 'detectedFilledOn', 'detectedPrice', 'detectedShares', 'detectedSide',
+      'dupPrice', 'fee', 'filledOn', 'id', 'orderPrice', 'price', 'runId', 'shares', 'side', 'status',
+    ])
     expect(got.createdAt).toMatch(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/)
     expect(await repos.ibPendingRepo.get(run, c)).toMatchObject({ fee: null, dupPrice: null, dateRead: false, orderPrice: null })
     expect(await repos.ibPendingRepo.get(other, b)).toBeNull()
@@ -92,6 +95,25 @@ describeIf('db integration: IB pending fills', () => {
       expect(await repos.ibPendingRepo.update(run, decided, { ...patch, shares: 99 })).toBe(false)
       expect(await repos.ibPendingRepo.get(run, decided)).toEqual(before)
     }
+  })
+
+  test('insertMany freezes what the intake wrote and update never touches it', async () => {
+    const run = await newRun()
+    const cap = await newCapture(run)
+    const [id, undated] = await repos.ibPendingRepo.insertMany([
+      row(run, cap, { fee: 7 }), row(run, cap, { dateRead: false, filledOn: '2026-11-05' }),
+    ]) as [number, number]
+    const frozen = { detectedSide: 'buy', detectedShares: 3, detectedPrice: 451_500n, detectedFee: 7, detectedFilledOn: '2026-11-03' }
+    const fresh = (await repos.ibPendingRepo.get(run, id))!
+    expect(fresh).toMatchObject(frozen)
+    expect(fresh.detectedAt).toMatch(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/)
+    expect(typeof fresh.detectedPrice).toBe('bigint')
+    expect(await repos.ibPendingRepo.get(run, undated)).toMatchObject({ detectedFee: null, detectedFilledOn: '2026-11-05', dateRead: false })
+
+    expect(await repos.ibPendingRepo.update(run, id, { side: 'sell', shares: 5, price: 462_500n, fee: null, filledOn: '2026-11-04' })).toBe(true)
+    const after = (await repos.ibPendingRepo.get(run, id))!
+    expect(after).toMatchObject({ side: 'sell', shares: 5, price: 462_500n, fee: null, filledOn: '2026-11-04', ...frozen })
+    expect(after.detectedAt).toBe(fresh.detectedAt)
   })
 
   test('confirm flips the row and stores the fill in one transaction, and answers null for a row that is not pending', async () => {

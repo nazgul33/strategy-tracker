@@ -3,6 +3,7 @@ import type { IbAssumedOutcome } from '@st/strategies/infinite-buying'
 import { loadDaysExpected } from './pending-days'
 import { currentMarks } from './pending-dups'
 import { labelRows, looseMarks, type IbLabelled, type IbPendingLabel } from './pending-labels'
+import { isIbEdited } from './pending-review'
 import type { IbFillRow, IbPendingRow, IbRepos, IbRunRow } from './repo-types'
 import type { IbReadDeps } from './runs'
 
@@ -12,12 +13,14 @@ export interface IbPendingDeps extends IbReadDeps {
   }
 }
 
-export interface IbPendingView extends Omit<IbPendingRow, 'runId' | 'status'> {
+export interface IbPendingView extends Omit<IbPendingRow, 'runId' | 'status' | 'detectedSide' | 'detectedShares' | 'detectedPrice' | 'detectedFee' | 'detectedFilledOn' | 'detectedAt'> {
   /** The stored mark, or failing that the one computed now: against the fills booked since the row arrived (`currentMarks`), or from a booked fill of its day and side that no one sent order explains (`looseMarks`). The price of the fill it may duplicate. Never stored. */
   dupPrice: bigint | null
   dateAfterToday: boolean
   hasImage: boolean
   label: IbPendingLabel
+  /** The owner changed side, shares, price, date or fee from what the intake wrote (`isIbEdited`). The values read are not part of the view. */
+  edited: boolean
   /**
    * The order the row matches (as-expected, differs) or that a booked fill answers (already-booked): what was sent, and what the close implied for it.
    * On a day not checked yet it is the order the row is for, and `outcome` and `fillPrice` are null.
@@ -58,7 +61,7 @@ export async function listIbPendingDays(run: IbRunRow, deps: IbPendingDeps, date
     return {
       id: r.id, captureId: r.captureId, side: r.side, shares: r.shares, price: r.price, fee: r.fee, filledOn: r.filledOn, dateRead: r.dateRead,
       dateAfterToday: r.filledOn > deps.now.today, dupPrice: r.dupPrice ?? marks.get(r.id) ?? loose.get(r.id) ?? null, orderPrice: r.orderPrice, hasImage: withImage.has(r.captureId), createdAt: r.createdAt,
-      label,
+      label, edited: isIbEdited(r),
       order: row === null ? null : {
         side: row.order.side, type: row.order.type, kind: row.order.kind, price: row.order.price, shares: row.order.shares, outcome: row.outcome, fillPrice: row.fillPrice,
       },

@@ -142,8 +142,13 @@ export interface IbPendingRow {
   /** Read from the screenshot; null when the view has none or showed 0. */
   orderPrice: bigint | null
   status: IbPendingStatus; createdAt: string
+  /** What the intake wrote, frozen at insert (`insertMany` copies the row's own values) and never edited; all null on a row from before they existed. */
+  detectedSide: 'buy' | 'sell' | null; detectedShares: number | null; detectedPrice: bigint | null; detectedFee: number | null
+  detectedFilledOn: ISODate | null
+  /** The database's clock at insert; null marks a row from before the snapshot, which is never edited. */
+  detectedAt: string | null
 }
-export type NewIbPending = Omit<IbPendingRow, 'id' | 'status' | 'createdAt'>
+export type NewIbPending = Omit<IbPendingRow, 'id' | 'status' | 'createdAt' | 'detectedSide' | 'detectedShares' | 'detectedPrice' | 'detectedFee' | 'detectedFilledOn' | 'detectedAt'>
 export type IbPendingPatch = Pick<IbPendingRow, 'side' | 'shares' | 'price' | 'fee' | 'filledOn'>
 export interface IbPendingRepo {
   /** Ascending filledOn, then id; every status when omitted. */

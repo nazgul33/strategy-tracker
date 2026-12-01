@@ -44,7 +44,7 @@ describe('listIbPending', () => {
     expect(rows.map((r) => [r.id, r.label])).toEqual([[exact, 'as-expected'], [loose, 'not-expected'], [late, 'no-orders']])
     expect(rows[0]).toEqual({
       id: exact, captureId: 7, side: 'buy', shares: 12, price: 310_200n, fee: null, filledOn: A_DAY, dateRead: true, dupPrice: null, orderPrice: 314_000n,
-      createdAt: expect.any(String), dateAfterToday: false, hasImage: true, label: 'as-expected',
+      createdAt: expect.any(String), dateAfterToday: false, hasImage: true, label: 'as-expected', edited: false,
       order: { side: 'buy', type: 'loc', kind: 'main', price: 314_000n, shares: 12, outcome: 'filled', fillPrice: 310_200n },
     })
     expect(rows[1]!.order).toBeNull()
@@ -82,6 +82,34 @@ describe('listIbPending', () => {
     await t.sent(A_DAY, DAY_ORDERS)
     await t.pending()
     expect((await listIbPending(t.run, t.deps)).map((r) => [r.label, r.order])).toEqual([['not-checked', null]])
+  })
+
+  test('a fresh row lists as not edited, and an edit of its price makes it edited', async () => {
+    const t = await setup()
+    const id = await t.pending()
+    expect((await listIbPending(t.run, t.deps)).map((r) => [r.id, r.edited])).toEqual([[id, false]])
+    await editIbPending(t.run, id, { side: 'buy', shares: 12, price: '31.03', fee: '', filledOn: A_DAY }, t.deps)
+    expect((await listIbPending(t.run, t.deps)).map((r) => [r.id, r.edited])).toEqual([[id, true]])
+  })
+
+  test('an undated row left as it came is not edited', async () => {
+    const t = await setup()
+    const id = await t.pending({ dateRead: false })
+    expect((await listIbPending(t.run, t.deps)).map((r) => [r.id, r.edited])).toEqual([[id, false]])
+    await editIbPending(t.run, id, { side: 'buy', shares: 12, price: '31.02', fee: '', filledOn: A_DAY }, t.deps)
+    expect((await listIbPending(t.run, t.deps)).map((r) => [r.id, r.edited])).toEqual([[id, false]])
+  })
+
+  test('a row from before the snapshot is never edited, and the view carries no detected value', async () => {
+    const t = await setup()
+    await t.pending({ shares: 99 })
+    const repo = t.f.repos.ibPendingRepo
+    const legacy = async (...a: Parameters<typeof repo.listForRun>) =>
+      (await repo.listForRun(...a)).map((r) => ({ ...r, detectedAt: null, detectedSide: null, detectedShares: null, detectedPrice: null, detectedFee: null, detectedFilledOn: null }))
+    const deps = { ...t.deps, repos: { ...t.deps.repos, ibPendingRepo: { ...repo, listForRun: legacy } } }
+    const [view] = await listIbPending(t.run, deps)
+    expect(view!.edited).toBe(false)
+    expect(Object.keys(view!).filter((k) => k.startsWith('detected'))).toEqual([])
   })
 })
 

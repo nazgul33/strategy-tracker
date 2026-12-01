@@ -113,10 +113,43 @@ export const ibPendingFills = mysqlTable('ib_pending_fills', {
   dupPrice: bigint('dup_price', { mode: 'bigint' }),
   orderPrice: bigint('order_price', { mode: 'bigint' }),
   status: mysqlEnum('status', ['pending', 'confirmed', 'rejected']).notNull().default('pending'),
+  // What the intake wrote, frozen at insert and never edited; null on a row that predates these columns.
+  detectedSide: varchar('detected_side', { length: 8 }).$type<'buy' | 'sell'>(),
+  detectedShares: int('detected_shares'),
+  detectedPrice: bigint('detected_price', { mode: 'bigint' }),
+  detectedFee: int('detected_fee'),
+  detectedFilledOn: date('detected_filled_on', { mode: 'string' }),
+  detectedAt: timestamp('detected_at', { mode: 'string' }),
   createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
 }, (t) => ({
   runStatusIdx: index('ib_pending_fills_run_status_idx').on(t.runId, t.status),
   captureIdx: index('ib_pending_fills_capture_idx').on(t.captureId),
+}))
+
+// One frozen read-versus-booked record per decided fill of a kept screenshot.
+export const ibVisionReviews = mysqlTable('ib_vision_reviews', {
+  id: int('id').primaryKey().autoincrement(),
+  runId: int('run_id').notNull(),
+  captureId: int('capture_id').notNull(),
+  pendingFillId: int('pending_fill_id').notNull(),
+  ticker: varchar('ticker', { length: 16 }).notNull(),
+  outcome: mysqlEnum('outcome', ['confirmed', 'rejected']).notNull(),
+  detectedSide: varchar('detected_side', { length: 8 }),
+  detectedShares: int('detected_shares'),
+  detectedPrice: bigint('detected_price', { mode: 'bigint' }),
+  detectedFilledOn: date('detected_filled_on', { mode: 'string' }),
+  detectedFee: int('detected_fee'),
+  finalSide: varchar('final_side', { length: 8 }),
+  finalShares: int('final_shares'),
+  finalPrice: bigint('final_price', { mode: 'bigint' }),
+  finalFilledOn: date('final_filled_on', { mode: 'string' }),
+  finalFee: int('final_fee'),
+  edited: boolean('edited').notNull(),
+  feeOverridden: boolean('fee_overridden').notNull(),
+  createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
+}, (t) => ({
+  pendingFillUnique: uniqueIndex('ib_vision_reviews_pending_fill_unique').on(t.pendingFillId),
+  captureIdx: index('ib_vision_reviews_capture_idx').on(t.captureId),
 }))
 
 export const ibSettledDays = mysqlTable('ib_settled_days', {
