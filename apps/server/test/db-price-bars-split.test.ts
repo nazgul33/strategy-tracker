@@ -5,7 +5,7 @@ import { getRepos } from '../src/db/repos'
 import { adjustBarsBefore } from '../src/db/price-bar-adjust'
 import * as s from '../src/db/schema'
 import type { Db } from '../src/db/db-type'
-import { candle, PRICES } from './price-bar-fixture'
+import { candle } from './price-bar-fixture'
 
 const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
@@ -148,8 +148,11 @@ describeIf('a recorded split adjusts the stored price bars (real repos)', () => 
       })
       await written
       const storing = repos.priceBarRepo.store(ticker, '30m', [candle('2026-12-14', 0)], '2026-12-16', '')
-      expect(await Promise.race([storing, never(300)])).toBe('pending')
-      commit()
+      try {
+        expect(await Promise.race([storing, never(300)])).toBe('pending')
+      } finally {
+        commit()
+      }
       await recording
       expect(await storing).toBe('splits-changed')
       expect(await pick(ticker)).toEqual([])
@@ -170,8 +173,11 @@ describeIf('a recorded split adjusts the stored price bars (real repos)', () => 
       })
       await locked
       const recording = repos.priceSplitRepo.record(split(ticker, 2, 1), [], null)
-      expect(await Promise.race([recording, never(300)])).toBe('pending')
-      commit()
+      try {
+        expect(await Promise.race([recording, never(300)])).toBe('pending')
+      } finally {
+        commit()
+      }
       await storing
       expect(await recording).toBe('recorded')
       expect(await pick(ticker)).toMatchObject([{ close: 100_000n, volume: 20n }])

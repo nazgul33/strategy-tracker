@@ -52,6 +52,7 @@ export function getPriceBarRepos(
             // The locking read of the ticker's split rows (MariaDB has no FOR SHARE) is what makes the comparison hold until the
             // commit: a split being recorded either has committed (this read waits for it and sees it) or waits for this commit,
             // and its adjustment then covers the rows written here. With no row, the lock is a gap lock, which still stops the insert.
+            // The guard relies on those gap locks, so on the REPEATABLE READ isolation level the app runs at (READ COMMITTED takes none).
             const splits = await tx.select({ effectiveOn: s.priceSplits.effectiveOn, numerator: s.priceSplits.numerator, denominator: s.priceSplits.denominator, source: s.priceSplits.source })
               .from(s.priceSplits).where(eq(s.priceSplits.ticker, t)).orderBy(asc(s.priceSplits.effectiveOn)).for('update')
             if (splitsKey(splits) !== expectSplits) return 'splits-changed' as const

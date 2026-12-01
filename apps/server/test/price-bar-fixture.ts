@@ -11,5 +11,3 @@ export function candle(date: string, i: number, over: Partial<IntradayBar> = {})
     open: 200_000n, high: 210_000n, low: 190_000n, close: 200_000n, volume: 1_000n, ...over,
   }
 }
-
-export const PRICES = ['open', 'high', 'low', 'close'] as const

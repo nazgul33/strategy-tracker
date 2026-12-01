@@ -1,0 +1,30 @@
+import { mysqlTable, bigint, varchar, date, timestamp, mysqlEnum, index, primaryKey } from 'drizzle-orm/mysql-core'
+
+// Intraday candles keyed by (ticker, bar_size, start_at). Prices and volume are in the share terms of the newest provider split
+// recorded for the ticker: recording a provider's split adjusts every row dated before it. The provider keeps a 30-minute candle
+// for 60 days only, so a row cannot be fetched again.
+export const priceBars = mysqlTable('price_bars', {
+  ticker: varchar('ticker', { length: 16 }).notNull(),
+  barSize: mysqlEnum('bar_size', ['30m', '1h']).notNull(),
+  startAt: bigint('start_at', { mode: 'number' }).notNull(),
+  tradeDate: date('trade_date', { mode: 'string' }).notNull(),
+  session: mysqlEnum('session', ['pre', 'regular', 'post']).notNull(),
+  open: bigint('open', { mode: 'bigint' }).notNull(),
+  high: bigint('high', { mode: 'bigint' }).notNull(),
+  low: bigint('low', { mode: 'bigint' }).notNull(),
+  close: bigint('close', { mode: 'bigint' }).notNull(),
+  volume: bigint('volume', { mode: 'bigint' }).notNull(),
+  fetchedAt: timestamp('fetched_at', { mode: 'string' }).notNull().defaultNow(),
+}, (t) => ({
+  pk: primaryKey({ columns: [t.ticker, t.barSize, t.startAt] }),
+  tickerDayIdx: index('price_bars_ticker_day_idx').on(t.ticker, t.barSize, t.tradeDate),
+}))
+
+// The tickers whose candles are collected, and which sizes have had their backfill.
+export const priceBarTickers = mysqlTable('price_bar_tickers', {
+  ticker: varchar('ticker', { length: 16 }).primaryKey(),
+  source: mysqlEnum('source', ['run', 'owner']).notNull(),
+  backfilled30mAt: timestamp('backfilled_30m_at', { mode: 'string' }),
+  backfilled1hAt: timestamp('backfilled_1h_at', { mode: 'string' }),
+  createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
+})
