@@ -12,6 +12,10 @@ export interface CalendarSplit {
 const NUMBER = /^(\d+)(?:\.(\d+))?$/;
 const PERCENT = /^(\d+(?:\.\d+)?)\s*%$/;
 
+// The next task stores these in varchar(32) and varchar(16) columns: one long value must not fail a whole read.
+const MAX_RATIO_TEXT = 32;
+const MAX_SYMBOL = 16;
+
 // A decimal text as whole digits and the count of its decimals ('7.99' is 799 and 2).
 function scaled(text: string): { digits: bigint; decimals: number } | null {
   const m = NUMBER.exec(text.trim());
@@ -32,14 +36,17 @@ function reduced(n: bigint, d: bigint): { numerator: number; denominator: number
   return { numerator: Number(n / g), denominator: Number(d / g) };
 }
 
-/** New shares for old ones in lowest terms; null for a text of another form or a part outside 1..1_000_000. */
+/**
+ * New shares for old ones in lowest terms; null for a text of another form or a part outside 1..1_000_000. Equal parts
+ * and a percent of 0 are answered as 1 for 1 (no split: `parseSplitCalendar` leaves such a row out).
+ */
 export function parseSplitRatio(text: string): { numerator: number; denominator: number } | null {
   const trimmed = text.trim();
   const percent = PERCENT.exec(trimmed);
   if (percent) {
     // p% is 100 + p new shares for 100 old ones
     const p = scaled(percent[1]!);
-    if (!p || p.digits === 0n) return null;
+    if (!p) return null;
     const hundred = 100n * 10n ** BigInt(p.decimals);
     return reduced(hundred + p.digits, hundred);
   }
@@ -71,9 +78,10 @@ export function parseSplitCalendar(json: unknown): CalendarSplit[] | null {
     if (typeof row?.symbol !== 'string' || typeof row.ratio !== 'string' || typeof row.executionDate !== 'string') continue;
     const symbol = row.symbol.trim().toUpperCase();
     const effectiveOn = isoDay(row.executionDate);
-    if (!symbol || !effectiveOn) continue;
+    if (!symbol || symbol.length > MAX_SYMBOL || !effectiveOn) continue;
     const ratio = parseSplitRatio(row.ratio);
-    splits.push({ symbol, effectiveOn, numerator: ratio?.numerator ?? null, denominator: ratio?.denominator ?? null, ratioText: row.ratio });
+    if (ratio?.numerator === 1 && ratio.denominator === 1) continue;
+    splits.push({ symbol, effectiveOn, numerator: ratio?.numerator ?? null, denominator: ratio?.denominator ?? null, ratioText: row.ratio.slice(0, MAX_RATIO_TEXT) });
   }
   return splits.length > 0 ? splits : null;
 }
@@ -86,11 +94,14 @@ const HEADERS = {
   Referer: 'https://www.nasdaq.com/',
 };
 
-/** Every split with an effective date on or after `from`. Throws MarketDataError('http') for anything but a complete answer. */
+/** Every split with an effective date on or after `from`. Throws MarketDataError('http') for anything but a complete answer, one with no row from `from` on included. */
 export async function fetchSplitCalendar(from: ISODate, fetchImpl: typeof fetch = globalThis.fetch): Promise<CalendarSplit[]> {
   const res = await request(`https://api.nasdaq.com/api/calendar/splits?date=${from}`, fetchImpl, { headers: HEADERS });
   if (!res.ok) throw new MarketDataError('http', `the split list answered ${res.status}`);
   const splits = parseSplitCalendar(await readJson(res));
   if (!splits) throw new MarketDataError('http', 'the split list answer is not the list');
-  return splits.filter((s) => s.effectiveOn >= from);
+  // an answer with no row from the asked day on (the server ignoring `date`) is as good as no answer
+  const fromDay = splits.filter((s) => s.effectiveOn >= from);
+  if (fromDay.length === 0) throw new MarketDataError('http', `the split list has no row from ${from} on`);
+  return fromDay;
 }

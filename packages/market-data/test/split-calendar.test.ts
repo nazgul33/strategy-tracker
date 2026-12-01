@@ -30,7 +30,7 @@ describe('parseSplitRatio', () => {
   });
 
   test('another form, a zero part or a part outside 1..1_000_000 after reducing is null', () => {
-    for (const text of ['abc', '', '0 : 1', '1 : 0', '-1 : 2', '1 : 2000000', '1 : 2 : 3', '0%', '-5%', '5 %%', '1 :', ': 2', '1.2.3 : 1', '1e3 : 1']) {
+    for (const text of ['abc', '', '0 : 1', '1 : 0', '-1 : 2', '1 : 2000000', '1 : 2 : 3', '-5%', '5 %%', '1 :', ': 2', '1.2.3 : 1', '1e3 : 1']) {
       expect(parseSplitRatio(text)).toBeNull();
     }
     expect(parseSplitRatio('1 : 1000000')).toEqual({ numerator: 1, denominator: 1_000_000 });
@@ -38,8 +38,9 @@ describe('parseSplitRatio', () => {
     expect(parseSplitRatio('1000001 : 1')).toBeNull();
   });
 
-  test('parts that are equal are a ratio of 1 for 1, as written', () => {
+  test('equal parts and a percent of 0 are a ratio of 1 for 1 (parseSplitCalendar leaves such a row out)', () => {
     expect(parseSplitRatio('2 : 2')).toEqual({ numerator: 1, denominator: 1 });
+    expect(parseSplitRatio('0%')).toEqual({ numerator: 1, denominator: 1 });
   });
 });
 
@@ -87,9 +88,48 @@ describe('parseSplitCalendar on the recorded answer', () => {
     expect(parseSplitCalendar(answer('2/29/2028'))!.map((r) => r.effectiveOn)).toEqual(['2028-02-29', '2026-12-02']);
   });
 
-  test('a row that is not an object or has non-text fields is left out', () => {
-    const body = { data: { rows: [null, 'x', { symbol: 5, ratio: '1 : 2', executionDate: '12/2/2026' }, { symbol: 'C', ratio: 3, executionDate: '12/2/2026' }, { symbol: 'D', ratio: '1 : 2', executionDate: '12/2/2026' }] }, status: { rCode: 200 } };
+  test('a row that is not an object or has a missing or non-text field is left out', () => {
+    const body = {
+      data: {
+        rows: [
+          null,
+          'x',
+          { symbol: 5, ratio: '1 : 2', executionDate: '12/2/2026' },
+          { symbol: 'C', ratio: 3, executionDate: '12/2/2026' },
+          { symbol: 'E', ratio: '1 : 2' },
+          { symbol: 'F', ratio: '1 : 2', executionDate: null },
+          { symbol: 'D', ratio: '1 : 2', executionDate: '12/2/2026' },
+        ],
+      },
+      status: { rCode: 200 },
+    };
     expect(parseSplitCalendar(body)!.map((r) => r.symbol)).toEqual(['D']);
+  });
+
+  test('a row that is no split (1 for 1) is left out; a list of such rows is not complete', () => {
+    const row = (symbol: string, ratio: string) => ({ symbol, name: symbol, ratio, executionDate: '12/2/2026' });
+    const body = (rows: unknown[]) => ({ data: { rows }, status: { rCode: 200 } });
+    expect(parseSplitCalendar(body([row('A', '2 : 2'), row('B', '0%'), row('C', '1 : 2')]))!.map((r) => r.symbol)).toEqual(['C']);
+    expect(parseSplitCalendar(body([row('A', '2 : 2'), row('B', '0%')]))).toBeNull();
+  });
+
+  test('ratioText is cut to 32 characters and a symbol of more than 16 is left out', () => {
+    const long = '1 : 2' + ' '.repeat(40) + 'x';
+    const body = {
+      data: {
+        rows: [
+          { symbol: 'A', ratio: long, executionDate: '12/2/2026' },
+          { symbol: 'ABCDEFGHIJKLMNOPQ', ratio: '1 : 2', executionDate: '12/2/2026' },
+          { symbol: '  abcdefghijklmnop  ', ratio: '1 : 2', executionDate: '12/2/2026' },
+        ],
+      },
+      status: { rCode: 200 },
+    };
+    const rows = parseSplitCalendar(body)!;
+    expect(rows.map((r) => r.symbol)).toEqual(['A', 'ABCDEFGHIJKLMNOP']);
+    expect(rows[0]!.ratioText).toBe(long.slice(0, 32));
+    expect(rows[0]!.ratioText.length).toBe(32);
+    expect(rows[0]).toMatchObject({ numerator: null, denominator: null });
   });
 });
 
@@ -145,6 +185,14 @@ describe('fetchSplitCalendar', () => {
     expect(rows.every((r) => r.effectiveOn >= '2026-12-01')).toBe(true);
     expect(rows.some((r) => r.symbol === 'QID')).toBe(true);
     expect(rows.some((r) => r.symbol === 'DDC')).toBe(false);
+  });
+
+  test('an answer with no row from the asked day on is not a complete answer', async () => {
+    const error = await failure(fetchSplitCalendar('2027-01-01', serve(load())));
+    expect(error).toBeInstanceOf(MarketDataError);
+    expect(error.kind).toBe('http');
+    const lastDay = parseSplitCalendar(load())!.map((r) => r.effectiveOn).sort().pop()!;
+    expect((await fetchSplitCalendar(lastDay, serve(load()))).length).toBeGreaterThan(0);
   });
 
   test('its time limit is the package limit', async () => {
