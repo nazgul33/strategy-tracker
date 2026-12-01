@@ -1,6 +1,7 @@
 import { describe, test, expect } from 'bun:test'
 import type { Cron } from 'croner'
 import { startJobs } from '../src/pipeline/wire'
+import { makePriceBarFakes } from './price-bar-fakes'
 import { setup } from './vr-day-fixture'
 
 const EVENING = '0 17-19 * * 1-5'
@@ -98,6 +99,27 @@ describe('startJobs', () => {
       logs.length = 0
       await job.trigger()
       expect(logs).toEqual(['price bars: off'])
+    } finally {
+      for (const j of jobs) j.stop()
+    }
+  })
+
+  test('a candle job that is due while another run is going logs busy', async () => {
+    const { deps } = await setup({ today: () => '2026-12-16', now: () => new Date('2026-12-16T14:03:00Z') }, { vr: null })
+    let release!: () => void
+    const gate = new Promise<void>((r) => { release = r })
+    deps.priceBars = { repo: makePriceBarFakes().priceBarRepo, ownerTickers: async () => ['AAA'], collect: async () => { await gate; return 'stored' } }
+    const logs: string[] = []
+    const jobs = startJobs(deps, (m) => logs.push(m))
+    try {
+      const job = jobs.find((j) => pat(j) === PRICE_BARS[1])!
+      const first = job.trigger()
+      await new Promise((r) => setTimeout(r, 10))
+      await job.trigger()
+      expect(logs).toEqual(['price bars: busy'])
+      release()
+      await first
+      expect(logs).toEqual(['price bars: busy', 'price bars: 1 tickers, 1 stored, 0 held, 0 failed, 1 backfilled'])
     } finally {
       for (const j of jobs) j.stop()
     }

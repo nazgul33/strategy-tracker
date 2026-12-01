@@ -112,9 +112,19 @@ export function getPriceBarRepos(
         const [res] = await db.update(s.priceBarTickers).set(at).where(eq(s.priceBarTickers.ticker, normTicker(ticker)))
         return res.affectedRows > 0
       },
+      async unmark(ticker, size) {
+        const cleared = size === '30m' ? { backfilled30mAt: null } : { backfilled1hAt: null }
+        await db.update(s.priceBarTickers).set(cleared).where(eq(s.priceBarTickers.ticker, normTicker(ticker)))
+      },
       async get(ticker) {
-        const [row] = await db.select().from(s.priceBarTickers).where(eq(s.priceBarTickers.ticker, normTicker(ticker)))
-        return row ? { backfilled30m: row.backfilled30mAt !== null, backfilled1h: row.backfilled1hAt !== null } : null
+        // read as epoch milliseconds by the database, so that the connection's time zone does not matter
+        const [row] = await db.select({
+          at30: sql<string | number | null>`unix_timestamp(${s.priceBarTickers.backfilled30mAt}) * 1000`,
+          at1h: s.priceBarTickers.backfilled1hAt,
+        }).from(s.priceBarTickers).where(eq(s.priceBarTickers.ticker, normTicker(ticker)))
+        if (!row) return null
+        const at30 = row.at30 === null ? null : Number(row.at30)
+        return { backfilled30m: at30 !== null, backfilled1h: row.at1h !== null, backfilled30mAt: at30 }
       },
     },
   } satisfies PriceBarRepo

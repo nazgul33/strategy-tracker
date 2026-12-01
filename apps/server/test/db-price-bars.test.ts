@@ -134,13 +134,13 @@ describeIf('price bar repository on the real repos', () => {
     const { tickers } = repos.priceBarRepo
     expect(await tickers.get(ticker)).toBeNull()
     await tickers.ensure(ticker, 'owner')
-    expect(await tickers.get(ticker)).toEqual({ backfilled30m: false, backfilled1h: false })
+    expect(await tickers.get(ticker)).toEqual({ backfilled30m: false, backfilled1h: false, backfilled30mAt: null })
     await tickers.markBackfilled(ticker.toLowerCase(), '1h')
     await tickers.ensure(ticker, 'run')
-    expect(await tickers.get(ticker)).toEqual({ backfilled30m: false, backfilled1h: true })
+    expect(await tickers.get(ticker)).toEqual({ backfilled30m: false, backfilled1h: true, backfilled30mAt: null })
     expect((await repos.priceBarRepo.status()).find((r) => r.ticker === ticker)).toMatchObject({ source: 'run', backfilled1h: true })
     await tickers.markBackfilled(ticker, '30m')
-    expect(await tickers.get(ticker)).toEqual({ backfilled30m: true, backfilled1h: true })
+    expect(await tickers.get(ticker)).toEqual({ backfilled30m: true, backfilled1h: true, backfilled30mAt: expect.any(Number) })
   })
 
   test('markBackfilled answers true for a ticker that was ensured, also a second time, and false for one that was not', async () => {
@@ -151,6 +151,27 @@ describeIf('price bar repository on the real repos', () => {
     await tickers.ensure(ticker, 'run')
     expect(await tickers.markBackfilled(ticker.toLowerCase(), '30m')).toBe(true)
     expect(await tickers.markBackfilled(ticker, '30m')).toBe(true)
-    expect(await tickers.get(ticker)).toEqual({ backfilled30m: true, backfilled1h: false })
+    expect(await tickers.get(ticker)).toEqual({ backfilled30m: true, backfilled1h: false, backfilled30mAt: expect.any(Number) })
+  })
+
+  test('get answers the time of the 30-minute mark in epoch milliseconds, whatever the connection\'s zone; unmark clears one mark and keeps the other and the source', async () => {
+    const ticker = freshTicker()
+    const { tickers } = repos.priceBarRepo
+    await tickers.ensure(ticker, 'owner')
+    const before = Date.now()
+    await tickers.markBackfilled(ticker, '30m')
+    await tickers.markBackfilled(ticker, '1h')
+    const marked = (await tickers.get(ticker))!.backfilled30mAt!
+    // the column holds whole seconds, and the database's clock may differ a little from this one's
+    expect(marked % 1000).toBe(0)
+    expect(Math.abs(marked - before)).toBeLessThan(5000)
+
+    await tickers.unmark(ticker.toLowerCase(), '30m')
+    expect(await tickers.get(ticker)).toEqual({ backfilled30m: false, backfilled1h: true, backfilled30mAt: null })
+    expect((await repos.priceBarRepo.status()).find((r) => r.ticker === ticker)).toMatchObject({ source: 'owner', backfilled30m: false, backfilled1h: true })
+    await tickers.markBackfilled(ticker, '30m')
+    await tickers.unmark(ticker, '1h')
+    expect(await tickers.get(ticker)).toEqual({ backfilled30m: true, backfilled1h: false, backfilled30mAt: expect.any(Number) })
+    await tickers.unmark(freshTicker(), '30m')
   })
 })

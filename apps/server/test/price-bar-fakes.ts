@@ -15,9 +15,10 @@ const providerKey = (splits: readonly PriceSplitRow[], ticker: string): string =
  * and `store` answers 'splits-changed' with nothing written when the ticker's provider splits are not the expected ones.
  * `splits` reads the split rows of the fake split repository; `adjustBefore` is what its `record` calls for a provider's split.
  */
-export function makePriceBarFake(splits: () => readonly PriceSplitRow[]) {
+export function makePriceBarFake(splits: () => readonly PriceSplitRow[], now: () => number = Date.now) {
   const rows: FakeBarRow[] = []
-  const tickerRows = new Map<string, { source: 'run' | 'owner'; backfilled30m: boolean; backfilled1h: boolean }>()
+  // the marks are the times (epoch milliseconds, by `now`) the backfills were stamped; a test may set one to age it
+  const tickerRows = new Map<string, { source: 'run' | 'owner'; backfilled30mAt: number | null; backfilled1hAt: number | null }>()
   const of = (ticker: string, size: BarSize) => rows.filter((r) => r.ticker === normTicker(ticker) && r.barSize === size)
 
   const priceBarRepo = {
@@ -47,7 +48,7 @@ export function makePriceBarFake(splits: () => readonly PriceSplitRow[]) {
           ticker, source: t.source, count30m: thirty.length, count1h: of(ticker, '1h').length,
           oldest30m: starts.length ? Math.min(...starts) : null, newest30m: starts.length ? Math.max(...starts) : null,
           newestTradeDate30m: thirty.length ? thirty.map((r) => r.tradeDate).sort().at(-1)! : null,
-          backfilled30m: t.backfilled30m, backfilled1h: t.backfilled1h,
+          backfilled30m: t.backfilled30mAt !== null, backfilled1h: t.backfilled1hAt !== null,
         }
       })
     },
@@ -55,17 +56,21 @@ export function makePriceBarFake(splits: () => readonly PriceSplitRow[]) {
       async ensure(ticker, source) {
         const t = normTicker(ticker)
         const had = tickerRows.get(t)
-        tickerRows.set(t, { backfilled30m: false, backfilled1h: false, ...had, source })
+        tickerRows.set(t, { backfilled30mAt: null, backfilled1hAt: null, ...had, source })
       },
       async markBackfilled(ticker, size) {
         const had = tickerRows.get(normTicker(ticker))
         if (!had) return false
-        had[size === '30m' ? 'backfilled30m' : 'backfilled1h'] = true
+        had[size === '30m' ? 'backfilled30mAt' : 'backfilled1hAt'] = now()
         return true
+      },
+      async unmark(ticker, size) {
+        const had = tickerRows.get(normTicker(ticker))
+        if (had) had[size === '30m' ? 'backfilled30mAt' : 'backfilled1hAt'] = null
       },
       async get(ticker) {
         const had = tickerRows.get(normTicker(ticker))
-        return had ? { backfilled30m: had.backfilled30m, backfilled1h: had.backfilled1h } : null
+        return had ? { backfilled30m: had.backfilled30mAt !== null, backfilled1h: had.backfilled1hAt !== null, backfilled30mAt: had.backfilled30mAt } : null
       },
     },
   } satisfies PriceBarRepo
@@ -83,13 +88,13 @@ export function makePriceBarFake(splits: () => readonly PriceSplitRow[]) {
       r.volume = (r.volume * n) / d
     }
   }
-  return { rows, priceBarRepo, adjustBefore }
+  return { rows, priceBarRepo, adjustBefore, tickerRows }
 }
 
 /** The price split fake and the price bar fake wired together: `priceSplitRepo.record` of a provider's split adjusts the fake bars. */
-export function makePriceBarFakes() {
+export function makePriceBarFakes(now?: () => number) {
   const priceHistory: { ticker: string; tradeDate: string; close: bigint }[] = []
-  const bars = makePriceBarFake(() => priceSplits)
+  const bars = makePriceBarFake(() => priceSplits, now)
   const { priceSplits, priceSplitRepo } = makePriceSplitFake(priceHistory, [], bars)
-  return { rows: bars.rows, priceBarRepo: bars.priceBarRepo, priceSplitRepo, priceSplits, priceHistory }
+  return { rows: bars.rows, priceBarRepo: bars.priceBarRepo, priceSplitRepo, priceSplits, priceHistory, tickerRows: bars.tickerRows }
 }

@@ -67,17 +67,38 @@ async function tickerList(deps: DayDeps, priceBars: PriceBarsDeps): Promise<{ ti
   return out
 }
 
+// A mark that cannot be written is logged on its own: the candles are stored, so the ticker's outcome stands, and the ticker
+// is backfilled again at the next run (earlier days are inserted only where they are missing).
+async function mark(repo: PriceBarRepo, ticker: string, size: BarSize): Promise<void> {
+  try {
+    if (!(await repo.tickers.markBackfilled(ticker, size))) console.error('[price-bars] no row to mark:', ticker, size)
+  } catch (e) {
+    console.error('[price-bars] marking failed:', ticker, size, String(e))
+  }
+}
+
 /**
- * One ticker: the 30-minute fetch (`60d` as a backfill when the ticker has none yet or its newest candle is more than 5 days
- * old and a backfill is allowed, else `5d`), then the 1-hour backfill once. A backfill is marked only after `stored`, and a
- * ticker whose 30-minute fetch did not store gets no 1-hour request. Its 30-minute and 1-hour backfills count as one of the two.
+ * One ticker: the 30-minute fetch (`60d` as a backfill when the ticker is not marked backfilled and a backfill is allowed,
+ * else `5d`), then the 1-hour backfill once. A backfill is marked only after `stored`, and a ticker whose 30-minute fetch
+ * did not store gets no 1-hour request. Its 30-minute and 1-hour backfills count as one of the two.
+ *
+ * A marked ticker whose newest candle is more than 5 days old and whose mark is itself more than 5 days old has a gap that the
+ * `5d` fetch cannot close: the mark is cleared first, so that the need for a `60d` outlives the `5d` fetches it gets while it
+ * waits for a place, which would otherwise make it look current. A stale ticker with a recent mark (its last backfill found
+ * nothing newer, a suspended ticker) is left alone, so that it is retried once in 5 days and not at every run.
  */
 async function serveTicker(ticker: string, source: 'run' | 'owner', run: RunState): Promise<CollectOutcome> {
   const { collect, repo } = run.priceBars
   await repo.tickers.ensure(ticker, source)
   const state = await repo.tickers.get(ticker)
-  const newest = await repo.newestStart(ticker, '30m')
-  const stale = state?.backfilled30m !== true || newest === null || newest * 1000 < run.at.getTime() - STALE_AFTER_MS
+  let backfilled30m = state?.backfilled30m === true
+  if (backfilled30m && state?.backfilled30mAt != null && run.at.getTime() - state.backfilled30mAt > STALE_AFTER_MS) {
+    const newest = await repo.newestStart(ticker, '30m')
+    if (newest === null || newest * 1000 < run.at.getTime() - STALE_AFTER_MS) {
+      await repo.tickers.unmark(ticker, '30m')
+      backfilled30m = false
+    }
+  }
 
   let counted = false
   const mayBackfill = () => run.mayBackfill && (counted || run.backfilled < BACKFILLS_PER_RUN)
@@ -86,16 +107,16 @@ async function serveTicker(ticker: string, source: 'run' | 'owner', run: RunStat
     counted = true
   }
 
-  const backfill = stale && mayBackfill()
+  const backfill = !backfilled30m && mayBackfill()
   const outcome = await collect(ticker, '30m', backfill ? '60d' : '5d')
   if (backfill && outcome === 'stored') {
     count()
-    await repo.tickers.markBackfilled(ticker, '30m')
+    await mark(repo, ticker, '30m')
   }
   if (outcome === 'stored' && state?.backfilled1h !== true && mayBackfill()) {
     if ((await collect(ticker, '1h', '730d')) === 'stored') {
       count()
-      await repo.tickers.markBackfilled(ticker, '1h')
+      await mark(repo, ticker, '1h')
     }
   }
   return outcome

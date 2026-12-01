@@ -174,7 +174,10 @@ export interface PriceBarRepo {
     ensure(ticker: string, source: 'run' | 'owner'): Promise<void>
     /** Stamps the size's backfill with the time of the call; false (nothing marked) for a ticker that was not ensured. */
     markBackfilled(ticker: string, size: BarSize): Promise<boolean>
-    get(ticker: string): Promise<{ backfilled30m: boolean; backfilled1h: boolean } | null>
+    /** Clears the size's backfill mark, the other mark and the source staying; nothing happens for a ticker that was not ensured. */
+    unmark(ticker: string, size: BarSize): Promise<void>
+    /** `backfilled30mAt`: when the 30-minute backfill was last marked, in epoch milliseconds; null when it is not marked. */
+    get(ticker: string): Promise<{ backfilled30m: boolean; backfilled1h: boolean; backfilled30mAt: number | null } | null>
   }
 }
 

@@ -72,8 +72,27 @@ describe('price bar repository (fakes)', () => {
     await tickers.ensure('AAA', 'owner')
     await tickers.markBackfilled('aaa', '1h')
     await tickers.ensure('AAA', 'run')
-    expect(await tickers.get('AAA')).toEqual({ backfilled30m: false, backfilled1h: true })
+    expect(await tickers.get('AAA')).toEqual({ backfilled30m: false, backfilled1h: true, backfilled30mAt: null })
     expect((await priceBarRepo.status())[0]).toMatchObject({ source: 'run', backfilled1h: true })
+  })
+
+  it('get answers when the 30-minute backfill was marked, by the fake\'s clock, and unmark clears one mark only', async () => {
+    let now = Date.parse('2026-12-01T10:00:00Z')
+    const { priceBarRepo } = makePriceBarFakes(() => now)
+    const { tickers } = priceBarRepo
+    await tickers.ensure('AAA', 'owner')
+    expect(await tickers.get('AAA')).toEqual({ backfilled30m: false, backfilled1h: false, backfilled30mAt: null })
+    await tickers.markBackfilled('AAA', '30m')
+    now += 1000
+    await tickers.markBackfilled('AAA', '1h')
+    expect(await tickers.get('AAA')).toEqual({ backfilled30m: true, backfilled1h: true, backfilled30mAt: Date.parse('2026-12-01T10:00:00Z') })
+    await tickers.unmark('aaa', '30m')
+    expect(await tickers.get('AAA')).toEqual({ backfilled30m: false, backfilled1h: true, backfilled30mAt: null })
+    expect((await priceBarRepo.status())[0]).toMatchObject({ source: 'owner', backfilled30m: false, backfilled1h: true })
+    await tickers.unmark('AAA', '1h')
+    expect((await tickers.get('AAA'))?.backfilled1h).toBe(false)
+    await tickers.unmark('ZZZ', '30m')
+    expect(await tickers.get('ZZZ')).toBeNull()
   })
 
   it('markBackfilled answers true for a ticker that was ensured and false, marking nothing, for one that was not', async () => {
@@ -82,7 +101,7 @@ describe('price bar repository (fakes)', () => {
     expect(await priceBarRepo.tickers.get('AAA')).toBeNull()
     await priceBarRepo.tickers.ensure('AAA', 'run')
     expect(await priceBarRepo.tickers.markBackfilled('aaa', '30m')).toBe(true)
-    expect(await priceBarRepo.tickers.get('AAA')).toEqual({ backfilled30m: true, backfilled1h: false })
+    expect(await priceBarRepo.tickers.get('AAA')).toEqual({ backfilled30m: true, backfilled1h: false, backfilled30mAt: expect.any(Number) })
   })
 })
 

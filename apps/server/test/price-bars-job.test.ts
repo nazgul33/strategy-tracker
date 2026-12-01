@@ -1,59 +1,9 @@
 import { describe, test, expect } from 'bun:test'
 import { emptyState } from '@st/core'
-import type { CollectOutcome, CollectRange } from '../src/market/price-bars'
-import { lastPriceBarsResult, priceBarsRunning, runPriceBars, type PriceBarsDeps } from '../src/pipeline/price-bars'
-import type { BarSize } from '@st/market-data/intraday'
-import { makePriceBarFakes } from './price-bar-fakes'
 import { candle } from './price-bar-fixture'
+import { lastPriceBarsResult, priceBarsRunning } from '../src/pipeline/price-bars'
+import { FOUR_33, NINE_03, at, names, setup } from './price-bars-job-fixture'
 import { quietly } from './split-recorder-fixture'
-import { setup as setupDay } from './vr-day-fixture'
-
-const WED = '2026-12-16'
-const at = (time: string, date = WED) => new Date(`${date}T${time}:00Z`) // winter: New York is UTC-5
-const NINE_03 = at('14:03')
-const FOUR_33 = at('09:33')
-const DAY = 24 * 3600 * 1000
-
-type Call = [string, BarSize, CollectRange]
-
-// The job over a scripted collector: it records each request and, as the real one does for a 'stored' answer, leaves a candle
-// of the clock's day behind, so that the next run finds the ticker's newest candle recent.
-async function setup(o: { now?: Date; mr?: string; vr?: string | null; owner?: string[] } = {}) {
-  const day = await setupDay({}, { mr: o.mr, vr: o.vr === undefined ? null : o.vr })
-  const bars = makePriceBarFakes()
-  const clock = { now: o.now ?? NINE_03 }
-  day.deps.now = () => clock.now
-  const calls: Call[] = []
-  const script = {
-    answers: new Map<string, CollectOutcome>(),
-    throws: new Set<string>(),
-    gate: null as null | Promise<void>,
-  }
-  const key = (t: string, s: BarSize, r: CollectRange) => `${t}:${s}:${r}`
-  const owner = { list: o.owner ?? [], fail: false }
-  const priceBars: PriceBarsDeps = {
-    repo: bars.priceBarRepo,
-    ownerTickers: async () => {
-      if (owner.fail) throw new Error('settings down')
-      return owner.list
-    },
-    collect: async (ticker, size, range) => {
-      calls.push([ticker, size, range])
-      await script.gate
-      if (script.throws.has(ticker)) throw new Error(`collect broke for ${ticker}`)
-      const outcome = script.answers.get(key(ticker, size, range)) ?? script.answers.get(ticker) ?? 'stored'
-      if (outcome === 'stored') bars.rows.push({ ...candle('2026-12-16', calls.length), ticker, barSize: size })
-      return outcome
-    },
-  }
-  day.deps.priceBars = priceBars
-  const run = () => runPriceBars(day.deps)
-  const marks = async () => Object.fromEntries((await bars.priceBarRepo.status()).map((r) => [r.ticker, [r.backfilled30m, r.backfilled1h]]))
-  const forTicker = (t: string) => calls.filter((c) => c[0] === t).map((c) => `${c[1]} ${c[2]}`)
-  return { ...day, bars, clock, calls, script, owner, priceBars, run, marks, forTicker, key }
-}
-
-const names = (n: number) => Array.from({ length: n }, (_, i) => `T${String(i + 1).padStart(2, '0')}`)
 
 describe('runPriceBars, when it runs', () => {
   test('without the dependency it answers off and does nothing', async () => {
@@ -205,25 +155,20 @@ describe('runPriceBars, backfills (Review Focus 5)', () => {
     }
   })
 
-  test('a ticker whose newest candle is 6 days old gets 60d again, one of 4 days does not', async () => {
+  test('a ticker whose newest candle is 6 days old and whose mark is 30 days old gets 60d again, one of 4 days does not', async () => {
     const t = await setup({ owner: ['OLD', 'NEW'] })
-    await t.bars.priceBarRepo.tickers.ensure('OLD', 'owner')
-    await t.bars.priceBarRepo.tickers.ensure('NEW', 'owner')
-    for (const tk of ['OLD', 'NEW']) { await t.bars.priceBarRepo.tickers.markBackfilled(tk, '30m'); await t.bars.priceBarRepo.tickers.markBackfilled(tk, '1h') }
-    const stamp = (days: number) => (NINE_03.getTime() - days * DAY) / 1000
-    t.bars.rows.push({ ...candle('2026-12-10', 0), ticker: 'OLD', barSize: '30m', startAt: stamp(6) })
-    t.bars.rows.push({ ...candle('2026-12-12', 0), ticker: 'NEW', barSize: '30m', startAt: stamp(4) })
+    // the marks are 30 days old, so that the newest candle is the only difference
+    await t.seedTicker('OLD', 30, 6)
+    await t.seedTicker('NEW', 30, 4)
     await t.run()
     expect(t.forTicker('OLD')).toEqual(['30m 60d'])
     expect(t.forTicker('NEW')).toEqual(['30m 5d'])
     expect(t.calls.filter((c) => c[1] === '1h')).toEqual([])
   })
 
-  test('a backfilled ticker with no candle at all counts as old', async () => {
+  test('a backfilled ticker with no candle at all and a mark of 30 days counts as old', async () => {
     const t = await setup({ owner: ['AAA'] })
-    await t.bars.priceBarRepo.tickers.ensure('AAA', 'owner')
-    await t.bars.priceBarRepo.tickers.markBackfilled('AAA', '30m')
-    await t.bars.priceBarRepo.tickers.markBackfilled('AAA', '1h')
+    await t.seedTicker('AAA', 30, null)
     await t.run()
     expect(t.forTicker('AAA')).toEqual(['30m 60d'])
   })
