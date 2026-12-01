@@ -4,7 +4,7 @@
  * recorder and guard 3 ask for, the splits it knows), the script's own clock, and the reads of `price_bars` that neither the
  * repository nor the status route show (session, volume, one row at a time).
  * The days are New York time (EST, UTC-5, until 2027-03-13; EDT, UTC-4, from 2027-03-14): every price is an even number of cents, so that a
- * 2-for-1 split halves it exactly. The provider has 80 trading days from 2027-01-19, so that a clock can move far past the first story.
+ * 2-for-1 split halves it exactly. The provider has 130 trading days from 2027-01-19, so that a clock can move far past the first stories (the split calendar story of e2e-split-calendar.ts lives on the days after the holds step's).
  */
 import { nextTradingDay, prevTradingDay, type ISODate } from '../packages/calendar/src/index'
 import { fetchDailyBarsAndSplits } from '../packages/market-data/src/yahoo'
@@ -30,12 +30,12 @@ export const HOLIDAY: ISODate = '2027-02-15' // Presidents' Day
 const FIRST: ISODate = '2027-01-19' // the first day the provider has candles for
 
 const DAYS: ISODate[] = [FIRST]
-while (DAYS.length < 80) DAYS.push(nextTradingDay(DAYS.at(-1)!))
+while (DAYS.length < 130) DAYS.push(nextTradingDay(DAYS.at(-1)!))
 /** The n-th trading day the provider has candles for (0 is 2027-01-19). */
 export const tradingDay = (n: number): ISODate => DAYS[n]!
 /** New York's offset from UTC in hours on `date` (daylight saving time from 2027-03-14 to 2027-11-06). */
 const offsetHours = (date: ISODate): number => (date >= '2027-03-14' && date < '2027-11-07' ? 4 : 5)
-const BASE: Record<string, number> = { CNDA: 200, CNDB: 300, CNDC: 150, CNDD: 50, CNDE: 120 }
+const BASE: Record<string, number> = { CNDA: 200, CNDB: 300, CNDC: 150, CNDD: 50, CNDE: 120, SPA: 210, SPB: 310, SPC: 160, SPD: 60, SPE: 130 }
 // session windows in seconds after 04:00 New York: pre 04:00-09:30, regular 09:30-16:00, post 16:00-20:00
 const WINDOWS: [string, number, number][] = [['pre', 0, 19_800], ['regular', 19_800, 43_200], ['post', 43_200, 57_600]]
 const SIZE: Record<string, number> = { '30m': 1800, '1h': 3600 }
@@ -182,6 +182,7 @@ export type Kit = ReturnType<typeof makeKit>
 export interface StatusRow {
   ticker: string; source: string; count30m: number; count1h: number; oldest30m: string | null; newest30m: string | null; state: string
   why: string | null
+  explanation: string | null
   hold: { since: string; compared: number | null; differed: number | null; factorPpm: number | null } | null
 }
 

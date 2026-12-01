@@ -29,7 +29,8 @@ export async function checkPriceBarsMore(s: Story): Promise<void> {
   const recorded = await repos.priceSplitRepo.listForTicker('CNDB')
   c.ok(recorded.length === 1 && recorded[0]!.effectiveOn === P && recorded[0]!.numerator === 2 && recorded[0]!.denominator === 1 && recorded[0]!.source === 'provider',
     `the split is recorded as the provider's: 2-for-1 from ${P}`)
-  const notice = renderSplitRecorded({ ticker: 'CNDB', effectiveOn: P, numerator: 2, denominator: 1, replacedOwner: false, ib: [], ibAnswered: [], ibMismatch: [], other: [], nearOwnerSplit: null }, 'en')
+  // the split calendar was read before this step (by the Infinite Buying story of e2e-split-calendar-ib.ts, whose clock is ahead of the real one, so that the read counts as fresh) and lists no split near this day
+  const notice = renderSplitRecorded({ ticker: 'CNDB', effectiveOn: P, numerator: 2, denominator: 1, replacedOwner: false, ib: [], ibAnswered: [], ibMismatch: [], other: [], nearOwnerSplit: null, notOnCalendar: true }, 'en')
   c.ok(k.sends.length === 1 && k.sends[0] === notice, `the split recorder's message is the only message sent: ${JSON.stringify(k.sends)}`)
   const after4 = await k.rows('CNDB')
   const was = new Map(before4.map((r) => [`${r.size}@${r.startAt}`, r]))

@@ -6,10 +6,12 @@
  * CNDC, held since step 5, whose stored candles no 30-minute answer overlaps once the clock is far enough (its `5d` answer asks
  * nothing and leaves it held; its `60d` answer compares nothing of the held days and leaves it held: no price but a candle's ends a hold;
  * once the provider reports the split it is recorded and the stored candles are adjusted for it, and the ticker stays held with nothing stored).
+ * It ends by calling the split calendar story (e2e-split-calendar.ts), on tickers and days of its own.
  */
 import { nextTradingDay, type ISODate } from '../packages/calendar/src/index'
 import { iso, P, priceCents, slotAt, T, T1, T2, TICKER, tradingDay, type StatusRow, type Story } from './e2e-price-bars-kit'
 import { jsonOf } from './e2e-ctx'
+import { checkSplitCalendar } from './e2e-split-calendar'
 
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
 const T3: ISODate = nextTradingDay(T2)
@@ -174,4 +176,5 @@ export async function checkPriceBarsHolds(s: Story): Promise<void> {
   const row13 = await row('CNDC')
   c.ok(row13.state === 'terms-changed' && same(row13.hold, hold13) && (await repos.priceBarRepo.tickers.get('CNDC'))?.held === true && (await repos.priceBarRepo.tickers.get('CNDC'))?.heldThrough === P, `status route: CNDC is still held, with the same hold and the same day kept: ${JSON.stringify(row13)}`)
   c.ok(k.provider.violations.length === 0, 'every request of the holds step asked for events=splits, and every candles request for includePrePost=true')
+  await checkSplitCalendar(s)
 }
