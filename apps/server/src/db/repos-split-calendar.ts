@@ -60,6 +60,9 @@ export function getSplitCalendarRepos(db: Db) {
         }
       })
     },
+    async listedKeys(source, from) {
+      return db.select({ ticker: t.ticker, effectiveOn: t.effectiveOn }).from(t).where(and(eq(t.source, source), gte(t.effectiveOn, from), eq(t.missed, 0)))
+    },
     async isEmpty() {
       const [row] = await db.select({ id: t.id }).from(t).limit(1)
       return row === undefined

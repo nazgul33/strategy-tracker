@@ -46,6 +46,9 @@ export function makeSplitCalendarFake(now: () => number = Date.now) {
       }
       for (const r of lacking) r.missed += 1
     },
+    async listedKeys(source, from) {
+      return rows.filter((r) => r.source === source && r.effectiveOn >= from && r.missed === 0).map((r) => ({ ticker: r.ticker, effectiveOn: r.effectiveOn }))
+    },
     async isEmpty() { return rows.length === 0 },
     async get(id) {
       const r = row(id)

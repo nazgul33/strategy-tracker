@@ -9,11 +9,13 @@ export interface SplitCalendarRow {
 }
 export interface SplitCalendarRepo {
   /**
-   * One transaction: every row inserted or updated (ratio, text, last_seen_at, missed = 0; no decision or told column is
-   * touched); every stored row of the source dated on or after `from` that the answer lacks gets missed + 1. An empty answer
+   * One transaction: every row inserted or updated (ratio, text, last_seen_at, missed = 0; no decision column is touched, and no
+   * told column but for a row that was gone, missed 2 or more, which loses announced_at and gone_told_at: it is a new announcement); every stored row of the source dated on or after `from` that the answer lacks gets missed + 1. An empty answer
    * changes nothing.
    */
   applyAnswer(source: 'nasdaq', from: ISODate, rows: readonly CalendarSplit[]): Promise<void>
+  /** The ticker and day of every row of the source dated on or after `from` that the last answers listed (`missed` 0). */
+  listedKeys(source: 'nasdaq', from: ISODate): Promise<{ ticker: string; effectiveOn: ISODate }[]>
   isEmpty(): Promise<boolean>
   get(id: number): Promise<SplitCalendarRow | null>
   /** Ascending effectiveOn, then id. */
