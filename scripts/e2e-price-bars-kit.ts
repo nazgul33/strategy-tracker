@@ -3,7 +3,8 @@
  * the chart endpoint through the injectable `fetch` (30-minute and 1-hour candles with the session windows, the daily bars the split
  * recorder and guard 3 ask for, the splits it knows), the script's own clock, and the reads of `price_bars` that neither the
  * repository nor the status route show (session, volume, one row at a time).
- * The days are New York winter time (EST, UTC-5): every price is an even number of cents, so that a 2-for-1 split halves it exactly.
+ * The days are New York time (EST, UTC-5, until 2027-03-13; EDT, UTC-4, from 2027-03-14): every price is an even number of cents, so that a
+ * 2-for-1 split halves it exactly. The provider has 80 trading days from 2027-01-19, so that a clock can move far past the first story.
  */
 import { nextTradingDay, prevTradingDay, type ISODate } from '../packages/calendar/src/index'
 import { fetchDailyBarsAndSplits } from '../packages/market-data/src/yahoo'
@@ -29,14 +30,18 @@ export const HOLIDAY: ISODate = '2027-02-15' // Presidents' Day
 const FIRST: ISODate = '2027-01-19' // the first day the provider has candles for
 
 const DAYS: ISODate[] = [FIRST]
-while (DAYS.length < 20) DAYS.push(nextTradingDay(DAYS.at(-1)!))
+while (DAYS.length < 80) DAYS.push(nextTradingDay(DAYS.at(-1)!))
+/** The n-th trading day the provider has candles for (0 is 2027-01-19). */
+export const tradingDay = (n: number): ISODate => DAYS[n]!
+/** New York's offset from UTC in hours on `date` (daylight saving time from 2027-03-14 to 2027-11-06). */
+const offsetHours = (date: ISODate): number => (date >= '2027-03-14' && date < '2027-11-07' ? 4 : 5)
 const BASE: Record<string, number> = { CNDA: 200, CNDB: 300, CNDC: 150, CNDD: 50, CNDE: 120 }
 // session windows in seconds after 04:00 New York: pre 04:00-09:30, regular 09:30-16:00, post 16:00-20:00
 const WINDOWS: [string, number, number][] = [['pre', 0, 19_800], ['regular', 19_800, 43_200], ['post', 43_200, 57_600]]
 const SIZE: Record<string, number> = { '30m': 1800, '1h': 3600 }
 
 /** 04:00 New York of `date`, in epoch seconds. */
-export const dayStart = (date: ISODate): number => Date.parse(`${date}T09:00:00Z`) / 1000
+export const dayStart = (date: ISODate): number => Date.parse(`${date}T00:00:00Z`) / 1000 + (4 + offsetHours(date)) * 3600
 /** The start of the candle at New York wall time `hhmm` of `date`. */
 export const slotAt = (date: ISODate, hhmm: string): number => dayStart(date) + ((Number(hhmm.slice(0, 2)) - 4) * 60 + Number(hhmm.slice(3))) * 60
 
@@ -55,18 +60,20 @@ export interface Provider {
   splits: Map<string, { date: ISODate; numerator: number; denominator: number }[]>
   /** prices of the days before `before` answered times `factor`, with no split event: the provider changed its terms unannounced */
   scale: Map<string, { before: ISODate; factor: number }>
+  /** splits the provider reports with no effect on its prices (the prices already answer in the new terms, see `scale`) */
+  announced: Map<string, { date: ISODate; numerator: number; denominator: number }[]>
   clock: { at: Date }
 }
 
-const cents = (ticker: string, date: ISODate, startAt: number, bump: number): number =>
+export const priceCents = (ticker: string, date: ISODate, startAt: number, bump: number): number =>
   BASE[ticker]! * 100 + DAYS.indexOf(date) * 40 + ((startAt - dayStart(date)) / 1800) * 4 + bump
 
 export function makeProvider(): Provider {
-  const p: Provider = { fetch: undefined as never, requests: [], violations: [], omit: new Set(), bump: new Map(), splits: new Map(), scale: new Map(), clock: { at: new Date(0) } }
+  const p: Provider = { fetch: undefined as never, requests: [], violations: [], omit: new Set(), bump: new Map(), splits: new Map(), scale: new Map(), announced: new Map(), clock: { at: new Date(0) } }
   /** What a share of `date` is worth in the provider's terms, divided by this; volumes are multiplied by it. */
   const ratioAfter = (ticker: string, date: ISODate) => (p.splits.get(ticker) ?? []).filter((s) => s.date > date).reduce((r, s) => (r * s.numerator) / s.denominator, 1)
   const factorOf = (ticker: string, date: ISODate) => { const s = p.scale.get(ticker); return s && date < s.before ? s.factor : 1 }
-  const reported = (ticker: string, from: ISODate, to: ISODate) => Object.fromEntries((p.splits.get(ticker) ?? []).filter((s) => from <= s.date && s.date <= to)
+  const reported = (ticker: string, from: ISODate, to: ISODate) => Object.fromEntries([...(p.splits.get(ticker) ?? []), ...(p.announced.get(ticker) ?? [])].filter((s) => from <= s.date && s.date <= to)
     .map((s) => [String(dayStart(s.date) + 19_800), { date: dayStart(s.date) + 19_800, numerator: s.numerator, denominator: s.denominator, splitRatio: `${s.numerator}:${s.denominator}` }]))
   const quote = () => ({ open: [] as number[], high: [] as number[], low: [] as number[], close: [] as number[], volume: [] as number[] })
   const body = (json: unknown) => new Response(JSON.stringify(json), { status: 200, headers: { 'content-type': 'application/json' } })
@@ -75,7 +82,7 @@ export function makeProvider(): Provider {
     const nowSec = Math.floor(p.clock.at.getTime() / 1000)
     const today = todayEt(p.clock.at)
     const upto = DAYS.filter((d) => d <= today)
-    const days = range === '5d' ? upto.slice(-5) : upto
+    const days = range === '5d' ? upto.slice(-5) : range === '60d' ? upto.slice(-60) : upto
     const ts: number[] = []
     const q = quote()
     const push = (at: number, o: number, h: number, l: number, c: number, v: number) => { ts.push(at); q.open.push(o); q.high.push(h); q.low.push(l); q.close.push(c); q.volume.push(v) }
@@ -86,11 +93,11 @@ export function makeProvider(): Provider {
       const cutoff = Date.parse(`${d}T00:00:00Z`) / 1000 + 86_400
       const k = ratioAfter(ticker, d)
       for (const [session, a, b] of WINDOWS) {
-        periods[session]!.push([{ timezone: 'EST', start: base + a, end: base + b, gmtoffset: -18_000 }])
+        periods[session]!.push([{ timezone: offsetHours(d) === 4 ? 'EDT' : 'EST', start: base + a, end: base + b, gmtoffset: -offsetHours(d) * 3600 }])
         for (let s = base + a; s < base + b; s += SIZE[interval]!) {
           if (d === today ? s > nowSec : s >= cutoff) continue
           if (p.omit.has(`${ticker}@${s}`)) continue
-          const c = cents(ticker, d, s, p.bump.get(`${ticker}@${s}`) ?? 0)
+          const c = priceCents(ticker, d, s, p.bump.get(`${ticker}@${s}`) ?? 0)
           const f = factorOf(ticker, d) / k / 100
           push(s, (c - 2) * f, (c + 4) * f, (c - 4) * f, c * f, session === 'regular' ? Math.round((1000 + ((s - base) / 1800) * 10) * k) : 0)
         }
@@ -98,7 +105,7 @@ export function makeProvider(): Provider {
       // while a candle forms the answer holds one more row, stamped with the current second
       const window = d === today ? WINDOWS.find(([, a, b]) => base + a <= nowSec && nowSec < base + b) : undefined
       if (window && (nowSec - base - window[1]) % SIZE[interval]! !== 0) {
-        const c = (cents(ticker, d, base + Math.floor((nowSec - base) / 1800) * 1800, 0) * factorOf(ticker, d)) / k / 100
+        const c = (priceCents(ticker, d, base + Math.floor((nowSec - base) / 1800) * 1800, 0) * factorOf(ticker, d)) / k / 100
         push(nowSec, c, c, c, c, 0)
       }
     }
@@ -133,8 +140,8 @@ export function makeProvider(): Provider {
   return p
 }
 
-/** New York wall time `hms` of `date` as an instant (EST). */
-export const etInstant = (date: ISODate, hms: string): Date => new Date(Date.parse(`${date}T${hms}Z`) + 5 * 3_600_000)
+/** New York wall time `hms` of `date` as an instant. */
+export const etInstant = (date: ISODate, hms: string): Date => new Date(Date.parse(`${date}T${hms}Z`) + offsetHours(date) * 3_600_000)
 
 /** What the step wires: the clock, the sends it records, and the job's dependencies over the fake provider and the real repositories. */
 export function makeKit(dayDeps: DayDeps, repos: Repos, pool: Pool) {
@@ -171,6 +178,13 @@ export function makeKit(dayDeps: DayDeps, repos: Repos, pool: Pool) {
 }
 export type Kit = ReturnType<typeof makeKit>
 
+/** A row of the status route. */
+export interface StatusRow {
+  ticker: string; source: string; count30m: number; count1h: number; oldest30m: string | null; newest30m: string | null; state: string
+  why: string | null
+  hold: { since: string; compared: number | null; differed: number | null; factorPpm: number | null } | null
+}
+
 /** What a step module gets: the kit and the story's own helpers (clock on the kit and on the HTTP deps, one run, the status route). */
 export interface Story {
   c: E2eCtx
@@ -180,9 +194,9 @@ export interface Story {
   at(date: ISODate, hms: string): void
   run(): Promise<PriceBarsCounts>
   /** The status route as a restarted server answers it: a router with no run of the job in memory (`lastPriceBarsResult` empty). */
-  restartedStatus(): Promise<{ ticker: string; source: string; count30m: number; count1h: number; oldest30m: string | null; newest30m: string | null; state: string }[]>
+  restartedStatus(): Promise<StatusRow[]>
   /** GET /api/price-bars/status; every state it shows is remembered in `seen`. */
-  status(): Promise<{ ticker: string; source: string; count30m: number; count1h: number; oldest30m: string | null; newest30m: string | null; state: string }[]>
+  status(): Promise<StatusRow[]>
   seen: Set<string>
   /** PUT /api/settings with this list of extra tickers; the status code. */
   setTickers(list: string): Promise<number>

@@ -1,9 +1,10 @@
 /**
  * The last step of the intraday candles e2e, on the day after the others (T2): a symbol the provider does not know (ZZZX: the fake
  * provider's 404) put on the owner's list, which fails in every request while the other tickers go on, is `no-candles`, and is named in
- * the first message of the day next to CNDC's `terms-changed` line; then taken off the list, where it reads `not-collected` and keeps
- * its row; and the state of each after a restart.
+ * the first message of the day next to CNDC's `terms-changed` line and with the reason `unknown-symbol`; then taken off the list, where it reads
+ * `not-collected` and keeps its row; and the state of each after a restart. It ends with the holds step (e2e-price-bars-holds.ts).
  */
+import { checkPriceBarsHolds } from './e2e-price-bars-holds'
 import { T2, type Story } from './e2e-price-bars-kit'
 
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
@@ -25,10 +26,12 @@ export async function checkPriceBarsEnd(s: Story): Promise<void> {
     'status route: ZZZX is no-candles, CNDC terms-changed, the others ok')
   const zzzx = (await s.status()).find((r) => r.ticker === 'ZZZX')
   c.ok(zzzx?.count30m === 0 && zzzx.count1h === 0 && zzzx.oldest30m === null && zzzx.newest30m === null, 'ZZZX has no candle')
+  c.ok(zzzx?.why === 'unknown-symbol' && zzzx.hold === null, `ZZZX says why: the provider does not know the symbol (the newest run's no-data): ${JSON.stringify(zzzx)}`)
   c.ok(k.sends.length === sends9 + 1 && k.sends.at(-1) === `${k.notice('terms-changed', 'CNDC')}\n${k.notice('no-candles', 'ZZZX')}`,
     `the first message of the day has the terms-changed line and the no-candles line, in that order: ${JSON.stringify(k.sends.at(-1))}`)
   c.ok(same((await s.restartedStatus()).map((r) => [r.ticker, r.state]), [['CNDA', 'ok'], ['CNDB', 'ok'], ['CNDC', 'terms-changed'], ['CNDD', 'ok'], ['CNDE', 'ok'], ['ZZZX', 'backfilling']]),
     'after a restart ZZZX reads backfilling (no run has seen it yet) and CNDC terms-changed')
+  c.ok((await s.restartedStatus()).find((r) => r.ticker === 'ZZZX')?.why === null, 'and with no outcome in memory it gives no reason')
 
   // a later run of the same day: ZZZX asks for its 60d backfill, fails, uses up no place, and no second message goes out
   s.at(T2, '08:03:20')
@@ -49,4 +52,5 @@ export async function checkPriceBarsEnd(s: Story): Promise<void> {
   c.ok(!k.since(from10).some((r) => r.startsWith('ZZZX')), 'the next run no longer asks for it')
   c.ok(k.provider.violations.length === 0, 'every request of the step asked for events=splits, and every candles request for includePrePost=true')
   c.ok(['ok', 'backfilling', 'behind', 'terms-changed', 'no-candles', 'not-collected'].every((st) => s.seen.has(st)), `the six states were each shown at least once: ${[...s.seen]}`)
+  await checkPriceBarsHolds(s)
 }
