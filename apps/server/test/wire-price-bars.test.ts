@@ -63,4 +63,20 @@ describe('makePriceBarsDeps', () => {
     expect(t.urls.map((u) => (u.includes('interval=1d') ? 'daily' : 'intraday'))).toEqual(['daily', 'intraday'])
     expect(t.recorded).toEqual([[{ date: '2024-06-10', numerator: 10, denominator: 1 }]])
   })
+
+  test('a held ticker with nothing overlapping is judged by the bars of the same daily request: its closes by date, in myriadths', async () => {
+    const t = setup()
+    // the daily fixture's bar of 2024-06-07 closes at 120.888
+    t.f.rows.push({ ...candle('2024-06-07', 0, { close: 1_208_880n }), ticker: 'TQQQ', barSize: '30m' })
+    await t.f.priceBarRepo.tickers.hold('TQQQ')
+    expect(await t.deps.collect('TQQQ', '30m', '60d')).toBe('stored')
+    expect(t.urls.map((u) => (u.includes('interval=1d') ? 'daily' : 'intraday'))).toEqual(['daily', 'intraday'])
+    expect((await t.f.priceBarRepo.tickers.get('TQQQ'))?.held).toBe(false)
+
+    const other = setup()
+    other.f.rows.push({ ...candle('2024-06-07', 0, { close: 2_417_760n }), ticker: 'TQQQ', barSize: '30m' })
+    await other.f.priceBarRepo.tickers.hold('TQQQ')
+    expect(await other.deps.collect('TQQQ', '30m', '60d')).toBe('terms-changed')
+    expect((await other.f.priceBarRepo.tickers.get('TQQQ'))?.held).toBe(true)
+  })
 })

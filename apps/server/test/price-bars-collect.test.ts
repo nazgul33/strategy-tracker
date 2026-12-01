@@ -84,6 +84,18 @@ describe('collectBars, a run that goes wrong', () => {
     expect(t.events).toEqual(['fetch'])
   })
 
+  test('an intraday request the provider answers with no data for the symbol is no-data, logged once; the stored candles and a hold are left as they are', async () => {
+    const t = setup()
+    t.seed([at('2026-12-15', 0)])
+    await t.f.priceBarRepo.tickers.hold(TICKER)
+    t.intraday.fail = new MarketDataError('no-data')
+    const { out, logged } = await quietly(() => t.collect())
+    expect(out).toBe('no-data')
+    expect(logged).toBe(1)
+    expect(t.closes()).toEqual([CLOSE])
+    expect((await t.f.priceBarRepo.tickers.get(TICKER))?.held).toBe(true)
+  })
+
   test('the log line names the ticker, the size and the range', async () => {
     const t = setup()
     t.intraday.fail = new MarketDataError('http', 'HTTP 429')
@@ -116,7 +128,7 @@ describe('collectBars, a run that goes wrong', () => {
   test('a daily splits request that throws answers failed before the intraday request', async () => {
     const t = setup()
     t.seed([at('2026-09-17', 0)])
-    t.deps.fetchDailySplits = async () => { throw new MarketDataError('http', 'HTTP 500') }
+    t.daily.fail = new MarketDataError('http', 'HTTP 500')
     expect((await quietly(() => t.collect())).out).toBe('failed')
     expect(t.intraday.calls).toEqual([])
     expect(t.stored().map((r) => [r.tradeDate, r.close])).toEqual([['2026-09-17', CLOSE]])

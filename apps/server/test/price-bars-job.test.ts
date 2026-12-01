@@ -113,6 +113,12 @@ describe('runPriceBars, a ticker that goes wrong', () => {
     expect(await t.run()).toMatchObject({ tickers: 3, stored: 0, failed: 0, held: 3, backfilled: 0 })
   })
 
+  test('no-data counts with failed, and is neither stored nor held', async () => {
+    const t = await setup({ owner: ['AAA', 'BBB'] })
+    t.script.answers.set('AAA', 'no-data')
+    expect(await t.run()).toMatchObject({ tickers: 2, stored: 1, failed: 1, held: 0, outcomes: { AAA: 'no-data', BBB: 'stored' } })
+  })
+
   test('the last result is kept, with the time of the run', async () => {
     const t = await setup({ owner: ['AAA'] })
     t.script.answers.set('AAA', 'terms-changed')

@@ -18,8 +18,8 @@ export async function checkPriceBarsEnd(s: Story): Promise<void> {
   const sends9 = k.sends.length
   const from9 = k.provider.requests.length
   const r9 = await s.run()
-  c.ok(r9.tickers === 6 && r9.failed === 1 && r9.stored === 4 && r9.held === 1 && r9.outcomes.ZZZX === 'failed' && r9.outcomes.CNDC === 'terms-changed' && r9.backfilled === 0,
-    `run at 04:33: ZZZX failed, CNDC still terms-changed, the four others stored: ${JSON.stringify(r9)}`)
+  c.ok(r9.tickers === 6 && r9.failed === 1 && r9.stored === 4 && r9.held === 1 && r9.outcomes.ZZZX === 'no-data' && r9.outcomes.CNDC === 'terms-changed' && r9.backfilled === 0,
+    `run at 04:33: ZZZX no-data (counted as failed), CNDC still terms-changed, the four others stored: ${JSON.stringify(r9)}`)
   c.ok(k.since(from9).includes('ZZZX 30m 5d') && k.since(from9).includes('CNDE 30m 5d'), `the other tickers are served around the failing one: ${k.since(from9)}`)
   c.ok(same(await states(), [['CNDA', 'ok'], ['CNDB', 'ok'], ['CNDC', 'terms-changed'], ['CNDD', 'ok'], ['CNDE', 'ok'], ['ZZZX', 'no-candles']]),
     'status route: ZZZX is no-candles, CNDC terms-changed, the others ok')

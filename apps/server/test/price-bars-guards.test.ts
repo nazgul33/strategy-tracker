@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'bun:test'
 import type { IntradayBar } from '@st/market-data/intraday'
-import { termsChanged } from '../src/market/price-bars'
 import { candle, startOf } from './price-bar-fixture'
 import { SPLIT_DAY, TICKER, TODAY, TWO_FOR_ONE, setup } from './price-bars-collect-fixture'
 
@@ -218,25 +217,6 @@ describe('collectBars, guard 4: a stored candle that comes back in other terms',
     t.intraday.splits = [TWO_FOR_ONE]
     t.recorder.mode = 'pending'
     expect(await t.collect()).toBe('split-pending')
-  })
-})
-
-describe('termsChanged', () => {
-  const stored = new Map<number, bigint>([[1, 100_000n]])
-  const fetched = (close: bigint, startAt = 1) => [{ ...candle(TODAY, 0), startAt, close }]
-
-  test('the factor of 1.4 is the line, either way', () => {
-    expect(termsChanged(stored, fetched(140_000n))).toBe(true)
-    expect(termsChanged(stored, fetched(139_999n))).toBe(false)
-    expect(termsChanged(stored, fetched(71_428n))).toBe(true) // 100000 / 71428 = 1.40003
-    expect(termsChanged(stored, fetched(71_429n))).toBe(false) // 100000 / 71429 = 1.39999
-    expect(termsChanged(stored, fetched(100_000n))).toBe(false)
-  })
-
-  test('only a candle present on both sides is judged, and one that differs is enough', () => {
-    expect(termsChanged(stored, fetched(1n, 2))).toBe(false)
-    expect(termsChanged(new Map(), fetched(1n))).toBe(false)
-    expect(termsChanged(new Map([[1, 100_000n], [2, 100_000n]]), [{ ...fetched(100_000n)[0] }, { ...fetched(50_000n, 2)[0] }])).toBe(true)
   })
 })
 

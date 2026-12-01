@@ -59,6 +59,12 @@ export function getPriceBarRepos(
     }
   }
   const inSize = (ticker: string, size: BarSize) => and(eq(s.priceBars.ticker, ticker), eq(s.priceBars.barSize, size))
+  const closesOn = async (ticker: string, size: BarSize, startAts: readonly number[]): Promise<Map<number, bigint>> => {
+    if (!startAts.length) return new Map()
+    const rows = await db.select({ startAt: s.priceBars.startAt, close: s.priceBars.close }).from(s.priceBars)
+      .where(and(inSize(normTicker(ticker), size), inArray(s.priceBars.startAt, [...startAts]))).orderBy(asc(s.priceBars.startAt))
+    return new Map(rows.map((r) => [r.startAt, r.close]))
+  }
 
   const priceBarRepo = {
     async store(ticker, size, bars, today, expectSplits) {
@@ -77,12 +83,7 @@ export function getPriceBarRepos(
     async providerSplitsKey(ticker) {
       return splitsKey(await db.select().from(s.priceSplits).where(eq(s.priceSplits.ticker, normTicker(ticker))).orderBy(asc(s.priceSplits.effectiveOn)))
     },
-    async closesOn(ticker, size, startAts) {
-      if (!startAts.length) return new Map()
-      const rows = await db.select({ startAt: s.priceBars.startAt, close: s.priceBars.close }).from(s.priceBars)
-        .where(and(inSize(normTicker(ticker), size), inArray(s.priceBars.startAt, [...startAts]))).orderBy(asc(s.priceBars.startAt))
-      return new Map(rows.map((r) => [r.startAt, r.close]))
-    },
+    closesOn,
     async newestStart(ticker, size) {
       const [row] = await db.select({ newest: max(s.priceBars.startAt) }).from(s.priceBars).where(inSize(normTicker(ticker), size))
       return row?.newest ?? null
@@ -93,8 +94,12 @@ export function getPriceBarRepos(
       const newest = await db.select({ tradeDate: s.priceBars.tradeDate, startAt: max(s.priceBars.startAt) }).from(s.priceBars).where(regular30m)
         .groupBy(s.priceBars.tradeDate).orderBy(desc(s.priceBars.tradeDate)).limit(days)
       if (!newest.length) return []
-      const closes = await this.closesOn(t, '30m', newest.map((r) => r.startAt!))
-      return newest.map((r) => ({ tradeDate: r.tradeDate, close: closes.get(r.startAt!)! }))
+      const closes = await closesOn(t, '30m', newest.map((r) => r.startAt!))
+      // a candle that a restart removed between the two reads has no close: the date is left out
+      return newest.flatMap((r) => {
+        const close = closes.get(r.startAt!)
+        return close === undefined ? [] : [{ tradeDate: r.tradeDate, close }]
+      })
     },
     async restart(ticker) {
       const t = normTicker(ticker)

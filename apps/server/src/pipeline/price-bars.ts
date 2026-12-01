@@ -179,7 +179,7 @@ export async function runPriceBars(deps: DayDeps): Promise<PriceBarsResult> {
     return {
       tickers: all.length,
       stored: all.filter((o) => o === 'stored').length,
-      failed: all.filter((o) => o === 'failed').length,
+      failed: all.filter((o) => o === 'failed' || o === 'no-data').length,
       held: all.filter((o) => HELD.includes(o)).length,
       backfilled: run.backfilled,
       outcomes,

@@ -1,3 +1,5 @@
+import { spyOn } from 'bun:test'
+import type { ISODate } from '@st/calendar'
 import type { SplitEvent } from '@st/market-data'
 import type { BarSize, IntradayBar } from '@st/market-data/intraday'
 import { collectBars, type CollectDeps } from '../src/market/price-bars'
@@ -18,7 +20,8 @@ export function setup(opts: { now?: Date; today?: string } = {}) {
   const events: string[] = []
   // what the provider answers to the intraday request, and what runs before it answers (a split recorded "meanwhile")
   const intraday = { bars: [] as IntradayBar[], splits: [] as SplitEvent[], calls: [] as [string, BarSize, string][], meanwhile: null as null | (() => Promise<void>), fail: null as Error | null }
-  const daily = { splits: [] as SplitEvent[], calls: [] as [string, string, string][] }
+  // what the provider answers to the daily request: its bars (closes by date), the splits it reports, and a failure
+  const daily = { bars: [] as { date: ISODate; close: bigint }[], splits: [] as SplitEvent[], calls: [] as [string, string, string][], fail: null as Error | null }
   // 'record' writes each reported split; 'pending' records none and counts every one as pending
   const recorder = { mode: 'record' as 'record' | 'pending', calls: [] as SplitEvent[][] }
 
@@ -46,20 +49,30 @@ export function setup(opts: { now?: Date; today?: string } = {}) {
       await meanwhile?.()
       return { bars: intraday.bars, splits: intraday.splits }
     },
-    fetchDailySplits: async (ticker, from, to) => {
+    fetchDaily: async (ticker, from, to) => {
       events.push('daily')
       daily.calls.push([ticker, from, to])
-      return daily.splits
+      if (daily.fail) throw daily.fail
+      return { bars: daily.bars, splits: daily.splits }
     },
     recordSplits,
     repos: { priceBarRepo: f.priceBarRepo },
     now: () => clock.now,
     today: () => clock.today,
   }
-  const collect = (size: BarSize = '30m', range: '5d' | '60d' | '730d' = '5d') => collectBars(TICKER, size, range, deps)
+  // the collector's `console.warn` lines (a hold, a revision) are kept in `warnings` and not printed
+  const warnings: string[] = []
+  const collect = async (size: BarSize = '30m', range: '5d' | '60d' | '730d' = '5d') => {
+    const spy = spyOn(console, 'warn').mockImplementation((...args: unknown[]) => { warnings.push(args.join(' ')) })
+    try {
+      return await collectBars(TICKER, size, range, deps)
+    } finally {
+      spy.mockRestore()
+    }
+  }
   const stored = (size: BarSize = '30m') => f.rows.filter((r) => r.barSize === size).sort((a, b) => a.startAt - b.startAt)
   const closes = (size: BarSize = '30m') => stored(size).map((r) => r.close)
   // candles that are stored already, as an earlier run left them
   const seed = (bars: IntradayBar[], size: BarSize = '30m') => { for (const b of bars) f.rows.push({ ...b, ticker: TICKER, barSize: size }) }
-  return { f, clock, events, intraday, daily, recorder, deps, collect, stored, closes, seed }
+  return { f, clock, events, intraday, daily, recorder, deps, collect, warnings, stored, closes, seed }
 }

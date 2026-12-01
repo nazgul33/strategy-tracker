@@ -112,6 +112,9 @@ describeIf('price bar holds and restart on the real repos', () => {
         { tradeDate: '2026-12-04', close: 3003n }, { tradeDate: '2026-12-03', close: 3002n },
       ])
       expect(await repos.priceBarRepo.lastRegularCloses(ticker, 100)).toHaveLength(7)
+      // the method does not depend on the object it is called on
+      const { lastRegularCloses } = repos.priceBarRepo
+      expect(await lastRegularCloses(ticker, 2)).toHaveLength(2)
     })
 
     test('no candle answers an empty list; a ticker with 1-hour candles only does too', async () => {

@@ -1,15 +1,17 @@
 import { addDays, isTradingDay, prevTradingDay, type ISODate } from '@st/calendar'
-import type { SplitEvent } from '@st/market-data'
+import { MarketDataError, type SplitEvent } from '@st/market-data'
 import { epochToEtDate, finishedBars, type BarSize, type IntradayBar } from '@st/market-data/intraday'
 import type { PriceBarRepo } from '../domain/repo-types'
+import { DAILY_DATES, judgeByDaily, recorded, type DailyAnswer } from './price-bar-daily'
+import { compareTerms, termsLine, termsMoved } from './price-bar-terms'
 import type { RecordSplits } from './splits'
 
-export type CollectOutcome = 'stored' | 'split-pending' | 'splits-changed' | 'terms-changed' | 'gap' | 'failed'
+export type CollectOutcome = 'stored' | 'split-pending' | 'splits-changed' | 'terms-changed' | 'gap' | 'failed' | 'no-data'
 export type CollectRange = '5d' | '60d' | '730d'
 
 export interface CollectDeps {
   fetchIntraday: (ticker: string, size: BarSize, range: CollectRange) => Promise<{ bars: IntradayBar[]; splits: SplitEvent[] }>
-  fetchDailySplits: (ticker: string, from: ISODate, to: ISODate) => Promise<SplitEvent[]>
+  fetchDaily: (ticker: string, from: ISODate, to: ISODate) => Promise<DailyAnswer>
   recordSplits: RecordSplits
   repos: { priceBarRepo: PriceBarRepo }
   now: () => Date
@@ -30,77 +32,86 @@ function rangeStart(range: CollectRange, today: ISODate): ISODate {
   return day
 }
 
-/** True when a candle present on both sides has a close that differs by a factor of 1.4 or more either way. */
-export function termsChanged(stored: ReadonlyMap<number, bigint>, fetched: readonly IntradayBar[]): boolean {
-  for (const b of fetched) {
-    const was = stored.get(b.startAt)
-    if (was === undefined) continue
-    const [min, max] = was < b.close ? [was, b.close] : [b.close, was]
-    if (max * 10n >= min * 14n) return true
-  }
-  return false
-}
-
-// Hands splits to the recorder (none: nothing to ask) and says whether one is still pending and whether any was recorded.
-async function recorded(deps: CollectDeps, ticker: string, splits: readonly SplitEvent[]): Promise<{ pending: boolean; any: boolean }> {
-  if (splits.length === 0) return { pending: false, any: false }
-  const result = await deps.recordSplits(ticker, splits)
-  return { pending: result.pending > 0, any: result.recorded > 0 }
-}
-
 /**
  * Stores one ticker's answer for one size, keeping every stored candle in one set of share terms: see the four guards in
- * `docs/superpowers/specs/2026-12-01-intraday-candles-design.md` ("Splits"). The only writer of candles. Never throws; stores
- * nothing unless it answers 'stored'.
+ * `docs/superpowers/specs/2026-12-01-intraday-candles-design.md` ("Splits") and the rules of a hold in
+ * `docs/superpowers/specs/2026-12-01-candle-holds-design.md`. The only writer of candles. Never throws; stores nothing unless it
+ * answers 'stored'.
  */
 export async function collectBars(ticker: string, size: BarSize, range: CollectRange, deps: CollectDeps): Promise<CollectOutcome> {
   const { priceBarRepo } = deps.repos
   try {
     const today = deps.today()
     let key = await priceBarRepo.providerSplitsKey(ticker)
+    // the hold is the ticker's, whatever the size of this answer; read first, because guard 3's daily request is also the one
+    // that judges a hold (at most one daily request in a call)
+    let held = (await priceBarRepo.tickers.get(ticker))?.held === true
 
     // Guard 3: what the answer cannot list, a split dated between the newest stored candle and the start of its range.
     const newest = await priceBarRepo.newestStart(ticker, size)
+    let daily: DailyAnswer | null = null
     if (newest !== null) {
       const newestDay = epochToEtDate(newest)
       if (newestDay < rangeStart(range, today)) {
-        if ((await recorded(deps, ticker, await deps.fetchDailySplits(ticker, newestDay, today))).pending) return 'split-pending'
+        // a held ticker's request reaches back to the oldest of the dates the hold is judged by
+        const dates = held && size === '30m' ? await priceBarRepo.lastRegularCloses(ticker, DAILY_DATES) : []
+        const from = dates.length > 0 && dates[dates.length - 1]!.tradeDate < newestDay ? dates[dates.length - 1]!.tradeDate : newestDay
+        daily = await deps.fetchDaily(ticker, from, today)
+        if ((await recorded(deps, ticker, daily.splits)).pending) return 'split-pending'
         key = await priceBarRepo.providerSplitsKey(ticker)
       }
     }
 
-    // the hold is the ticker's, whatever the size of this answer
-    const held = (await priceBarRepo.tickers.get(ticker))?.held === true
+    // a held ticker with no stored candle of either size has nothing to mix with
+    if (held && newest === null && (await priceBarRepo.newestStart(ticker, size === '30m' ? '1h' : '30m')) === null) {
+      await priceBarRepo.tickers.release(ticker)
+      held = false
+    }
 
     // the moment is read before the request: a candle that ends while it is out is not over for this answer
-    const asked = deps.now()
-    const answer = await deps.fetchIntraday(ticker, size, range)
+    const askedAt = deps.now()
+    let answer: Awaited<ReturnType<CollectDeps['fetchIntraday']>>
+    try {
+      answer = await deps.fetchIntraday(ticker, size, range)
+    } catch (e) {
+      if (!(e instanceof MarketDataError) || e.kind !== 'no-data') throw e
+      console.error('[price-bars] the provider has no data:', ticker, size, range)
+      return 'no-data'
+    }
 
     // Guard 1: the splits of the answer, before any of its candles.
     const reported = await recorded(deps, ticker, answer.splits)
     if (reported.pending) return 'split-pending'
     if (reported.any) key = await priceBarRepo.providerSplitsKey(ticker)
 
-    const finished = finishedBars(answer.bars, asked)
+    const finished = finishedBars(answer.bars, askedAt)
 
-    // Guard 4: the candles of the past the app holds already, in the terms the stored ones are in now. A ticker whose terms
-    // changed is held (stored, so that a restart keeps it) until an answer that overlaps what is stored agrees with it.
+    // Guard 4: the candles of the past the app holds already, in the terms the stored ones are in now. When most of them come
+    // back in other terms the ticker is held (stored, so that a restart keeps it) until the provider's prices and the stored
+    // candles agree again; a few that differ are revisions, which the stored candles do not take.
     const lastFinishedDay = prevTradingDay(today)
     const past = finished.filter((b) => b.tradeDate <= lastFinishedDay)
     const storedCloses = await priceBarRepo.closesOn(ticker, size, finished.map((b) => b.startAt))
     const storedPast = new Map(past.filter((b) => storedCloses.has(b.startAt)).map((b) => [b.startAt, storedCloses.get(b.startAt)!]))
-    if (termsChanged(storedPast, past)) {
-      await priceBarRepo.tickers.hold(ticker)
+    const c = compareTerms(storedPast, new Map(past.map((b) => [b.startAt, b.close])))
+    if (termsMoved(c)) {
+      await priceBarRepo.tickers.hold(ticker, { compared: c.compared, differed: c.differed, factorPpm: c.factorPpm })
+      console.warn('[price-bars] terms changed, ticker held:', termsLine(ticker, size, range, c))
       return 'terms-changed'
     }
+    if (c.differed > 0) console.warn('[price-bars] revised candles, stored as they are:', termsLine(ticker, size, range, c))
+
     if (held) {
-      // a range that cannot be compared with what is stored never ends a hold
-      if (storedPast.size === 0) return 'terms-changed'
+      if (storedPast.size === 0) {
+        // nothing to compare candle by candle: the provider's daily prices decide
+        const verdict = await judgeByDaily({ ticker, size, today, finished, deps, daily })
+        if (!verdict.agrees) return verdict.outcome
+        if (verdict.recorded) key = await priceBarRepo.providerSplitsKey(ticker)
+      }
       await priceBarRepo.tickers.release(ticker)
-    } else if (newest !== null && finished.length > 0 && storedCloses.size === 0 && range === '5d') {
-      // only a wider range may bridge a gap: a 5-day answer is never appended beside candles it cannot be compared with
-      return 'gap'
     }
+    // only a wider range may bridge a gap: a 5-day answer is never appended beside candles it cannot be compared with
+    if (newest !== null && finished.length > 0 && storedCloses.size === 0 && range === '5d') return 'gap'
 
     // Guard 2 is inside the store: the split rows are read again there, in the transaction that writes.
     return await priceBarRepo.store(ticker, size, finished, today, key)

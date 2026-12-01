@@ -20,7 +20,10 @@ export function makePriceBarsDeps(w: PriceBarsWiring): PriceBarsDeps {
   const { priceBarRepo, settingsRepo } = w.repos
   const collectDeps: CollectDeps = {
     fetchIntraday: (ticker, size, range) => fetchIntradayBars(ticker, size, range, w.fetchImpl),
-    fetchDailySplits: async (ticker, from, to) => (await fetchDailyBarsAndSplits(ticker, from, to, w.fetchImpl)).splits,
+    fetchDaily: async (ticker, from, to) => {
+      const daily = await fetchDailyBarsAndSplits(ticker, from, to, w.fetchImpl)
+      return { bars: daily.bars.map((b) => ({ date: b.date, close: b.close })), splits: daily.splits }
+    },
     recordSplits: w.recordSplits,
     repos: { priceBarRepo },
     now: w.now ?? (() => new Date()),
