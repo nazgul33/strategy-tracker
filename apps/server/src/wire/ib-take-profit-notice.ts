@@ -83,9 +83,11 @@ async function toldOf(deps: DayDeps, run: IbRunRow, today: ISODate, order: ISODa
  * run does not repeat the line and a line that reached nobody is tried again. Returns the number of lines told and marked. Never throws; a run
  * that goes wrong is logged and the others go on.
  * The step has no flag of its own: its one caller is `runPriceBars`, which runs one collector run at a time (its flag, with the takeover and
- * token), so the read of the mark and its write are never raced by a second call.
+ * token). A run that hangs more than 30 minutes inside this step is taken over, and the next run's step could then overlap with it and race
+ * the read of a mark with its write: `stillCurrent` (the job passes its token check; absent: always current) is asked before each run, so the
+ * old run, once it resumes, serves no more runs.
  */
-export async function notifyIbTakeProfit(deps: DayDeps): Promise<number> {
+export async function notifyIbTakeProfit(deps: DayDeps, stillCurrent: () => boolean = () => true): Promise<number> {
   let told = 0
   try {
     const { ibRunRepo, ibDayLogRepo, ibDayNoticeRepo } = deps.repos
@@ -94,6 +96,7 @@ export async function notifyIbTakeProfit(deps: DayDeps): Promise<number> {
     const { today } = now
     const order = orderDay(now)
     for (const run of (await ibRunRepo.list()).filter((r) => r.status === 'active' || r.status === 'paused')) {
+      if (!stillCurrent()) break
       try {
         if (!(await ibDayLogRepo.latestForDate(run.id, today, SENT_KINDS)) || (await ibDayNoticeRepo.has(run.id, today, TAKE_PROFIT))) continue
         const found = await toldOf(deps, run, today, order)

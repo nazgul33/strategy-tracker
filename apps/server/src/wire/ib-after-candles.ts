@@ -1,0 +1,67 @@
+import type { ISODate } from '@st/calendar'
+import { normTicker } from '../db/repos-bars'
+import { nyNowOf } from '../domain/ib/order-day'
+import type { IbRunRow } from '../domain/ib/repo-types'
+import { unsettledWithSent } from '../domain/ib/resend'
+import type { IbReadDeps } from '../domain/ib/runs'
+import type { DayDeps } from '../pipeline/day'
+import { waitingNotice } from '../pipeline/ib-day'
+import { notifyDay } from '../pipeline/notify'
+import { sendChangedOrders } from './ib-orders'
+
+const WAITING = 'settle-waiting'
+
+/**
+ * The message the 07:00 pass sends for a run that waits to be settled, with its buttons, once per run and order day (`ib_day_notices`, kind
+ * `settle-waiting`, written only when the broadcast recorded a copy). True when it was told and marked. Only for a plan that waits to be settled
+ * while orders were sent for its day: those orders are out at the broker and belong to a cycle that now looks finished.
+ */
+async function tellWaiting(run: IbRunRow, deps: DayDeps, read: IbReadDeps): Promise<boolean> {
+  const { ibDayNoticeRepo } = deps.repos
+  const plan = await unsettledWithSent(run, read)
+  if (plan === null || (await ibDayNoticeRepo.has(run.id, plan.date, WAITING))) return false
+  const text = waitingNotice({ runId: run.id, name: run.name, ticker: run.ticker, date: plan.date }, plan, deps)
+  const { recorded } = await notifyDay(deps, run.id, text, 'ib-skipped')
+  if (recorded < 1) return false
+  await ibDayNoticeRepo.put(run.id, plan.date, WAITING)
+  return true
+}
+
+/**
+ * After a candle run that stored candles of past days (`gained`: ticker to the dates, as the collector reported them): for every active
+ * Infinite Buying run on such a ticker, the order day's orders are sent again when orders were sent for that day and the order day's final
+ * orders now differ from them (`sendChangedOrders` with `onlyReplace`: the message says that it replaces the earlier ones and explains the
+ * assumed days). Orders that are the same, a run with none sent for the order day, a blocked plan and a provisional plan are sent nothing, so
+ * nothing is ever sent that was not sent before; after 16:00 the order day is the next trading day, for which nothing was sent.
+ * When the new judgement leaves the plan waiting to be settled while the day's orders are out, nothing is sent as orders and the owner is
+ * told once that day, as the 07:00 pass tells a run that waits to be settled. Returns the number of runs sent orders or told.
+ * The run list is read without the lock; each run is read and written under its own lock by the calls above. `stillCurrent` is asked before
+ * each run: a job run that hung in the step and was taken over serves no more runs, so that two steps never serve one run at the same time.
+ * Never throws; a run that goes wrong is logged and the others go on.
+ */
+export async function resendAfterCandles(deps: DayDeps, gained: Record<string, ISODate[]>, stillCurrent: () => boolean = () => true): Promise<number> {
+  let done = 0
+  try {
+    const tickers = new Set(Object.entries(gained).filter(([, dates]) => dates.length > 0).map(([ticker]) => normTicker(ticker)))
+    if (tickers.size === 0) return 0
+    const { ibRunRepo, ibDayLogRepo, ibDayNoticeRepo } = deps.repos
+    if (!ibRunRepo || !ibDayLogRepo || !ibDayNoticeRepo) return 0
+    const read: IbReadDeps = { repos: deps.repos, now: nyNowOf(deps) }
+    const notify = { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: deps.repos.notificationRepo }
+    for (const run of (await ibRunRepo.list()).filter((r) => r.status === 'active' && tickers.has(normTicker(r.ticker)))) {
+      if (!stillCurrent()) {
+        console.log('[ib-after-candles] the job run was taken over, no more runs are served')
+        break
+      }
+      try {
+        if (await sendChangedOrders(run, deps.digestLang, { ...read, notify }, { onlyReplace: true })) done++
+        else if (await tellWaiting(run, deps, read)) done++
+      } catch (e) {
+        console.error('[ib-after-candles] run failed:', { runId: run.id }, String(e))
+      }
+    }
+  } catch (e) {
+    console.error('[ib-after-candles] step failed:', String(e))
+  }
+  return done
+}

@@ -22,6 +22,11 @@ export interface CollectDeps {
   repos: { priceBarRepo: PriceBarRepo }
   now: () => Date
   today: () => ISODate
+  /**
+   * Called once, after a 30-minute answer that was stored, with the distinct trade dates before today of its finished candles that were not
+   * stored before, ascending, when there is at least one. Today's candles never count (every run writes them again). A throw is logged.
+   */
+  onGained?: (ticker: string, dates: ISODate[]) => void
 }
 
 // Hands splits to the recorder (none: nothing to ask) and says whether one is still pending and whether any was recorded.
@@ -43,6 +48,18 @@ function rangeStart(range: CollectRange, today: ISODate): ISODate {
   let day = today
   for (let steps = isTradingDay(today) ? 5 : 6; steps > 0; steps--) day = prevTradingDay(day)
   return day
+}
+
+// The past days that gained candles in a stored answer: the candles whose start was not stored before the write. Never throws: the answer is stored.
+function reportGained(ticker: string, finished: readonly IntradayBar[], storedBefore: ReadonlyMap<number, bigint>, today: ISODate, deps: Pick<CollectDeps, 'onGained'>): void {
+  if (!deps.onGained) return
+  const dates = [...new Set(finished.filter((b) => b.tradeDate < today && !storedBefore.has(b.startAt)).map((b) => b.tradeDate))].sort()
+  if (dates.length === 0) return
+  try {
+    deps.onGained(ticker, dates)
+  } catch (e) {
+    console.error('[price-bars] gained days not reported:', ticker, String(e))
+  }
 }
 
 /**
@@ -155,7 +172,9 @@ export async function collectBars(ticker: string, size: BarSize, range: CollectR
     if (newest !== null && finished.length > 0 && storedCloses.size === 0 && range === '5d') return 'gap'
 
     // Guard 2 is inside the store: the split rows are read again there, in the transaction that writes.
-    return await priceBarRepo.store(ticker, size, finished, today, key)
+    const outcome = await priceBarRepo.store(ticker, size, finished, today, key)
+    if (outcome === 'stored' && size === '30m') reportGained(ticker, finished, storedCloses, today, deps)
+    return outcome
   } catch (e) {
     console.error('[price-bars] collect failed:', ticker, size, range, String(e))
     return 'failed'

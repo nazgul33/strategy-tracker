@@ -264,6 +264,6 @@ async function skippedDay(deps: DayDeps, id: number, today: ISODate, reason: IbS
 }
 
 /** The skip line of a waiting run, the assumed splits and days of its plan as the orders message words them, and their buttons. */
-function waitingNotice(view: { runId: number; name: string; ticker: string; date: ISODate }, plan: IbPlanView, deps: DayDeps): NoticeText {
+export function waitingNotice(view: { runId: number; name: string; ticker: string; date: ISODate }, plan: IbPlanView, deps: DayDeps): NoticeText {
   return ibOrdersNotice(view.runId, renderIbWaiting({ ...view, ...assumedLinesOf(plan) }, deps.digestLang), plan, deps.digestLang)
 }

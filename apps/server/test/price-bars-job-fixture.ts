@@ -1,3 +1,4 @@
+import type { ISODate } from '@st/calendar'
 import type { CollectOutcome, CollectRange } from '../src/market/price-bars'
 import { runPriceBars, type PriceBarsDeps } from '../src/pipeline/price-bars'
 import type { BarSize } from '@st/market-data/intraday'
@@ -27,6 +28,8 @@ export async function setup(o: { now?: Date; mr?: string; vr?: string | null; ow
     throws: new Set<string>(),
     silent: new Set<string>(),
     gate: null as null | Promise<void>,
+    /** the past days a ticker's stored 30-minute answer reports as gained (the real collector's `onGained`) */
+    gained: new Map<string, ISODate[]>(),
   }
   const key = (t: string, s: BarSize, r: CollectRange) => `${t}:${s}:${r}`
   const owner = { list: o.owner ?? [], fail: false }
@@ -37,7 +40,7 @@ export async function setup(o: { now?: Date; mr?: string; vr?: string | null; ow
       if (owner.fail) throw new Error('settings down')
       return owner.list
     },
-    collect: async (ticker, size, range) => {
+    collect: async (ticker, size, range, onGained) => {
       calls.push([ticker, size, range])
       await script.gate
       if (script.throws.has(ticker)) throw new Error(`collect broke for ${ticker}`)
@@ -45,6 +48,7 @@ export async function setup(o: { now?: Date; mr?: string; vr?: string | null; ow
       // the real collector holds the ticker when the terms changed
       if (outcome === 'terms-changed') await bars.priceBarRepo.tickers.hold(ticker)
       if (outcome === 'stored' && !script.silent.has(ticker)) bars.rows.push({ ...candle(WED, 0), startAt: Math.floor(clock.now.getTime() / 1000) - 1800, ticker, barSize: size })
+      if (outcome === 'stored' && size === '30m' && script.gained.has(ticker)) onGained?.(ticker, script.gained.get(ticker)!)
       return outcome
     },
   }

@@ -1,7 +1,8 @@
-import { dayInfo } from '@st/calendar'
+import { dayInfo, type ISODate } from '@st/calendar'
 import type { BarSize } from '@st/market-data/intraday'
 import type { PriceBarRepo } from '../domain/repo-types'
 import type { CollectOutcome, CollectRange } from '../market/price-bars'
+import { resendAfterCandles } from '../wire/ib-after-candles'
 import { notifyIbTakeProfit } from '../wire/ib-take-profit-notice'
 import { notifyPriceBars } from '../wire/price-bars-notice'
 import { notifySplitDecisions } from '../wire/split-decisions-notice'
@@ -10,14 +11,17 @@ import type { DayDeps } from './day'
 import { nyNow } from './evening-closes'
 
 export interface PriceBarsDeps {
-  collect: (ticker: string, size: BarSize, range: CollectRange) => Promise<CollectOutcome>
+  /** `onGained`: handed to the collector (`CollectDeps.onGained`) for this call only. */
+  collect: (ticker: string, size: BarSize, range: CollectRange, onGained?: (ticker: string, dates: ISODate[]) => void) => Promise<CollectOutcome>
   repo: PriceBarRepo
   /** The owner's list (settings key `barTickers`); a throw counts as an empty list. */
   ownerTickers: () => Promise<string[]>
   /** The settings table: the day of the last candle notice (`barNoticeDay`) is kept there. */
   settings: { getAll(): Promise<Record<string, string>>; set(key: string, value: string): Promise<void> }
-  /** The step after the collector's messages (`notifyIbTakeProfit` when absent); a test injects another to see what a failing one changes. */
-  takeProfit?: (deps: DayDeps) => Promise<number>
+  /** The step after the collector's messages (`notifyIbTakeProfit` when absent); a test injects another to see what a failing one changes. `stillCurrent`: false once the job run was taken over. */
+  takeProfit?: (deps: DayDeps, stillCurrent: () => boolean) => Promise<number>
+  /** The step after that one, with the past days that gained candles in the run (`resendAfterCandles` when absent); injected like `takeProfit`. */
+  afterCandles?: (deps: DayDeps, gained: Record<string, ISODate[]>, stillCurrent: () => boolean) => Promise<number>
 }
 
 export interface PriceBarsCounts {
@@ -28,6 +32,8 @@ export interface PriceBarsCounts {
   backfilled: number
   /** the 30-minute outcome of each ticker */
   outcomes: Record<string, CollectOutcome>
+  /** the past days that gained 30-minute candles in this run, by ticker (the collector's reports); absent when no ticker gained any */
+  gained?: Record<string, ISODate[]>
 }
 
 export type PriceBarsResult = 'closed' | 'busy' | 'off' | PriceBarsCounts
@@ -55,6 +61,7 @@ interface RunState {
   at: Date
   mayBackfill: boolean
   backfilled: number
+  gained: Record<string, ISODate[]>
 }
 
 const upper = (t: string): string => String(t).trim().toUpperCase()
@@ -132,7 +139,7 @@ async function serveTicker(ticker: string, source: 'run' | 'owner', run: RunStat
   }
 
   const backfill = !backfilled30m && mayBackfill()
-  const outcome = await collect(ticker, '30m', backfill ? '60d' : '5d')
+  const outcome = await collect(ticker, '30m', backfill ? '60d' : '5d', (t, dates) => { run.gained[t] = dates })
   if (backfill && outcome === 'stored') {
     count()
     await mark(repo, ticker, '30m')
@@ -157,19 +164,30 @@ function startOf(deps: DayDeps): number {
 }
 
 // The step after the collector's own messages: it judges nothing the collector stores, and a failure of it changes neither the run's result nor `lastPriceBarsResult`.
-async function tellTakeProfits(deps: DayDeps): Promise<void> {
+async function tellTakeProfits(deps: DayDeps, current: () => boolean): Promise<void> {
   try {
-    await (deps.priceBars?.takeProfit ?? notifyIbTakeProfit)(deps)
+    await (deps.priceBars?.takeProfit ?? notifyIbTakeProfit)(deps, current)
   } catch (e) {
     console.error('[ib-take-profit] step failed:', String(e))
+  }
+}
+
+// The step after that one: the orders of the day sent again when a past day that gained candles moved them. Caught like the one before it
+// (`resendAfterCandles` never throws itself; a seam that does is logged under the step's own prefix).
+async function sendAfterCandles(deps: DayDeps, gained: Record<string, ISODate[]>, current: () => boolean): Promise<void> {
+  try {
+    await (deps.priceBars?.afterCandles ?? resendAfterCandles)(deps, gained, current)
+  } catch (e) {
+    console.error('[ib-after-candles] step failed:', String(e))
   }
 }
 
 /**
  * Collects the candles of every live ticker (active and paused runs of all three strategies) and of the owner's list, in that
  * order, one request at a time. No run lock, no change to any run or order; its only message is the once-a-day notice of
- * candles that fell behind or are not being stored (`notifyPriceBars`), the messages of newly opened decisions (`notifySplitDecisions`) and,
- * last, the line that tells once per run and day that a take-profit price was reached (`notifyIbTakeProfit`). Never throws; a ticker that
+ * candles that fell behind or are not being stored (`notifyPriceBars`), the messages of newly opened decisions (`notifySplitDecisions`), the
+ * line that tells once per run and day that a take-profit price was reached (`notifyIbTakeProfit`) and, last, the orders of the day sent again
+ * when a past day that gained candles in this run moved them (`resendAfterCandles`, only where orders were sent for that day). Never throws; a ticker that
  * goes wrong is logged and counted as failed, and the others go on. One run at a time: a call while one is going answers
  * 'busy', unless that run is more than 30 minutes old: it is then taken over (one error line, a new token), and the old run, if
  * it ever resumes, stops before its next ticker and before the notice. The crons call it at 34 minutes of the trading day;
@@ -187,7 +205,7 @@ export async function runPriceBars(deps: DayDeps): Promise<PriceBarsResult> {
   running = { token, startedAt }
   const current = () => running?.token === token
   const outcomes: Record<string, CollectOutcome> = {}
-  const run: RunState = { priceBars, at: new Date(), mayBackfill: false, backfilled: 0 }
+  const run: RunState = { priceBars, at: new Date(), mayBackfill: false, backfilled: 0, gained: {} }
   const summary = (): PriceBarsCounts => {
     const all = Object.values(outcomes)
     return {
@@ -197,6 +215,7 @@ export async function runPriceBars(deps: DayDeps): Promise<PriceBarsResult> {
       held: all.filter((o) => HELD.includes(o)).length,
       backfilled: run.backfilled,
       outcomes,
+      ...(Object.keys(run.gained).length > 0 ? { gained: run.gained } : {}),
     }
   }
   try {
@@ -219,7 +238,8 @@ export async function runPriceBars(deps: DayDeps): Promise<PriceBarsResult> {
     last = { at, result }
     await notifyPriceBars(deps, result)
     await notifySplitDecisions(deps)
-    if (current()) await tellTakeProfits(deps)
+    if (current()) await tellTakeProfits(deps, current)
+    if (current()) await sendAfterCandles(deps, run.gained, current)
     return result
   } catch (e) {
     console.error('[price-bars] run failed:', String(e))

@@ -55,13 +55,27 @@ export function logIbPlan(
  * ones last sent for that day, or none were sent. Null otherwise; nothing is written then.
  * `chunks` is the Telegram text, to be sent after the lock is released, and `plan` what its buttons are built from.
  * Like every read of the run it first freezes the next cycle when the last one has ended; a caller that has just written has done that.
+ * `onlyReplace`: orders are only ever replaced, never sent first: a plan against which nothing was sent for its day answers null too.
  */
-export function resendIfChanged(run: IbRunRow, lang: Lang, deps: IbReadDeps): Promise<{ logId: number; chunks: string[]; plan: IbPlanView } | null> {
+export function resendIfChanged(
+  run: IbRunRow, lang: Lang, deps: IbReadDeps, opts: { onlyReplace?: boolean } = {},
+): Promise<{ logId: number; chunks: string[]; plan: IbPlanView } | null> {
   return withRunLock(run.id, async () => {
     const read = await orderDayPlan(run, deps)
     if (read.plan.blocked !== null || read.plan.provisional) return null
     const sent = sentAgainst(read.parts, read.plan)
-    if (sent === 'same') return null
+    if (sent === 'same' || (sent === 'none' && opts.onlyReplace === true)) return null
     return { ...(await logPlan(read, sent === 'differs', lang, deps)), plan: read.plan }
+  })
+}
+
+/**
+ * The order day's plan when it waits to be settled (`unsettled`: the cycle looks ended on an assumption) while orders were sent for that day,
+ * those orders being out at the broker; null for any other plan. Read inside the run lock, as `resendIfChanged` reads it.
+ */
+export function unsettledWithSent(run: IbRunRow, deps: IbReadDeps): Promise<IbPlanView | null> {
+  return withRunLock(run.id, async () => {
+    const read = await orderDayPlan(run, deps)
+    return read.plan.blocked === 'unsettled' && sentAgainst(read.parts, read.plan) !== 'none' ? read.plan : null
   })
 }

@@ -59,7 +59,7 @@ export function makePriceBarsDeps(w: PriceBarsWiring): PriceBarsDeps {
   }
   return {
     repo: priceBarRepo,
-    collect: (ticker, size, range) => collectBars(ticker, size, range, collectDeps),
+    collect: (ticker, size, range, onGained) => collectBars(ticker, size, range, onGained ? { ...collectDeps, onGained } : collectDeps),
     ownerTickers: () => ownerBarTickers(settingsRepo),
     settings: settingsRepo,
   }

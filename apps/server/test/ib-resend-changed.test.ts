@@ -19,7 +19,7 @@ async function setup(o: { ref?: boolean; close?: boolean } = {}) {
   const deps = { repos: f.repos, now: TUE_10H }
   const run = async () => (await f.repos.ibRunRepo.get(runId))!
   return {
-    f, runId,
+    f, runId, deps, run,
     changed: async () => resendIfChanged(await run(), 'en', deps),
     /** The plan logged as the resend route logs it. */
     log: async () => {
@@ -104,6 +104,36 @@ describe('resendIfChanged', () => {
     await s.f.repos.ibDayLogRepo.insert({ runId: s.runId, tradeDate: IB_TODAY, kind: 'morning', stateJson: '{"cycleSeq":1}', ordersJson: '{not json', explainJson: '[]', engineVersion: 3 })
     expect(await s.changed()).not.toBeNull()
     expect(s.rows()).toEqual([['morning', IB_TODAY], ['resend', IB_TODAY]])
+  })
+
+  test('onlyReplace: nothing sent for the day answers null and writes nothing; orders that differ from the sent ones are logged, as without the option', async () => {
+    const s = await setup()
+    expect(await resendIfChanged(await s.run(), 'en', s.deps, { onlyReplace: true })).toBeNull()
+    expect(s.f.ib.logs).toEqual([])
+    // the same call without the option is as before
+    expect(await s.changed()).not.toBeNull()
+    expect(s.rows()).toEqual([['resend', IB_TODAY]])
+
+    // sent, then changed: replaced
+    s.f.ib.logs[0]!.kind = 'morning'
+    expect(await resendIfChanged(await s.run(), 'en', s.deps, { onlyReplace: true })).toBeNull() // the same
+    await ibFill(s.f, s.runId, 'buy', 9, 100_000n, IB_PREV)
+    const res = (await resendIfChanged(await s.run(), 'en', s.deps, { onlyReplace: true }))!
+    expect(res.plan).toMatchObject({ kind: 'first-half', shares: 9 })
+    expect(s.rows()).toEqual([['morning', IB_TODAY], ['resend', IB_TODAY]])
+    expect(res.chunks.join('\n')).toContain('These replace the orders sent earlier today.')
+  })
+
+  test('onlyReplace: a provisional plan and a blocked plan answer null even with orders sent for the day', async () => {
+    const provisional = await setup({ ref: false })
+    await provisional.f.repos.ibDayLogRepo.insert({ runId: provisional.runId, tradeDate: IB_TODAY, kind: 'morning', stateJson: '{"cycleSeq":1}', ordersJson: '[]', explainJson: '[]', engineVersion: 3 })
+    expect(await resendIfChanged(await provisional.run(), 'en', provisional.deps, { onlyReplace: true })).toBeNull()
+
+    const paused = await setup()
+    await paused.f.repos.ibDayLogRepo.insert({ runId: paused.runId, tradeDate: IB_TODAY, kind: 'morning', stateJson: '{"cycleSeq":1}', ordersJson: '[]', explainJson: '[]', engineVersion: 3 })
+    await paused.f.repos.ibRunRepo.updateStatus(paused.runId, 'paused', null)
+    expect(await resendIfChanged(await paused.run(), 'en', paused.deps, { onlyReplace: true })).toBeNull()
+    expect(paused.f.ib.logs).toHaveLength(1)
   })
 
   test('provisional: without the day\'s reference price nothing is answered and nothing is written', async () => {
