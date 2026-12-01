@@ -157,7 +157,7 @@ export function makeKit(dayDeps: DayDeps, repos: Repos, pool: Pool) {
     fetchBars: (ticker, from, to) => fetchDailyBarsAndSplits(ticker, from, to, provider.fetch),
     repos,
     today,
-    onRecorded: makeSplitNotice({ repos, allowedChatIds: dayDeps.allowedChatIds, send, lang: 'en' }),
+    onRecorded: makeSplitNotice({ repos, allowedChatIds: dayDeps.allowedChatIds, send, lang: 'en', now }),
   })
   const deps: DayDeps = {
     ...dayDeps, repos: dayRepos, now, today, send,

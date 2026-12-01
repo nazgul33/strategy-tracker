@@ -106,7 +106,8 @@ export function makeIbKit(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, sent: rea
     }),
   })
   function makeRecorded(day: ISODate) {
-    const notice = makeSplitNotice({ repos, allowedChatIds: dayDeps.allowedChatIds, send: dayDeps.send, lang: 'en' })
+    // the story's clock, as the announcement's judgement of a stale calendar reads `now` (the real one would age a story-stamped read of 2027)
+    const notice = makeSplitNotice({ repos, allowedChatIds: dayDeps.allowedChatIds, send: dayDeps.send, lang: 'en', now: () => (http.now ?? (() => new Date()))() })
     if (!options.afterSplit) return notice
     const after = makeIbAfterSplit({
       repos, allowedChatIds: dayDeps.allowedChatIds, send: sendOf, lang: 'en', today: () => day, now: () => http.now!(),

@@ -3,9 +3,8 @@
  * dismissed and restored, SPC's explanation running out, a failed read and the stale line, a recovered read, and a gone entry.
  */
 import { renderSplitRecorded } from '../packages/telegram/src/splits'
-import { calendarStale } from '../apps/server/src/domain/split-calendar-read'
 import { advance, daily, entryOf, goneText, noRun, notSeen, pricesChanged, type Cal } from './e2e-split-calendar-kit'
-import { etInstant, priceCents } from './e2e-price-bars-kit'
+import { dailyClose, daysBetween, etInstant, priceCents } from './e2e-price-bars-kit'
 import { jsonOf } from './e2e-ctx'
 
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
@@ -106,20 +105,37 @@ async function ranOut(w: Cal): Promise<void> {
   c.ok(dismissed.status === 200 && entryOf(await w.board(), 'SPC', d4).state === 'dismissed' && same(kinds(await w.board()), [['prices-changed', 'SPE'], ['not-seen', 'SPD']]), "the owner dismisses SPC's entry (it never happened): POST /decision { dismiss } -> 200, the item is gone")
 }
 
-// ---- days 11 to 13: the list cannot be read ------------------------------------------------------------------------------------------------
+// ---- days 11 to 13: the list cannot be read -----------------------------------------------------------------------------------------------
+// The last complete read was at 04:15 New York on day 10 (2027-05-18); the day's candle run is at 04:33:20 and the calendar is stale when its last read
+// is more than 48 hours old: day 11 (Wednesday 2027-05-19) 24 h 18 min, not stale; day 12 (Thursday 05-20) 48 h 18 min, stale; day 13 (Friday 05-21)
+// 72 h 18 min, stale. Worked out by hand, not by `calendarStale`, which is the function under test.
+const STALE: Record<number, boolean> = { 11: false, 12: true, 13: true }
+
 async function failedRead(w: Cal): Promise<void> {
-  const { c } = w.s
-  const [d10, d11, d12, d13] = [w.dd(10), w.dd(11), w.dd(12), w.dd(13)]
+  const { c, k, repos } = w.s
+  const [d10, d13] = [w.dd(10), w.dd(13)]
   const readAt = etInstant(d10, '04:15:00').toISOString()
   w.list.fail = 'html'
-  for (const [n, day] of [[11, d11], [12, d12], [13, d13]] as const) {
+  for (const n of [11, 12, 13]) {
+    const day = w.dd(n)
+    // day 13: a split is recorded while the calendar is stale (SPD, with a daily price stored before it so that it is announced)
+    if (n === 13) {
+      await repos.priceHistoryRepo.upsertMany(daysBetween('2027-01-19', w.dd(1)).map((d) => ({ ticker: 'SPD', tradeDate: d, close: dailyClose('SPD', d) })))
+      k.provider.splits.set('SPD', [{ date: d13, numerator: 2, denominator: 1 }])
+    }
     const res = await w.morning(day)
-    const stale = calendarStale(readAt, etInstant(day, '04:33:20'))
     const board = await w.board()
-    c.ok(res.read === 'failed' && board.readAt === readAt && board.stale === calendarStale(readAt, etInstant(day, '04:33:20')) && board.entries.every((e: any) => e.missed === 0),
+    c.ok(res.read === 'failed' && board.readAt === readAt && board.stale === STALE[n] && board.entries.every((e: any) => e.missed === 0),
       `day ${n}: the list answers a page that is not the list: the read fails, the read time stays ${readAt}, no entry counts a miss (stale ${board.stale})`)
-    c.ok(same(res.msgs, [daily({ unexplained: ['SPE'], items: ['SPD'], staleSince: stale ? d10 : undefined })]), `day ${n}: the day's message ${stale ? 'ends with the stale line' : 'has no stale line yet'}: ${JSON.stringify(res.msgs)}`)
-    if (n === 13) c.ok(stale && board.stale === true, `day 13: the calendar has not been read for more than two days: stale, since ${d10}`)
+    const daily1 = daily({ unexplained: ['SPE'], items: ['SPD'], staleSince: STALE[n] ? d10 : undefined })
+    if (n === 13) {
+      // the announcement has no "not on the split calendar" line: the calendar lists nothing near the split, but it was last read more than two days ago
+      const announced = renderSplitRecorded({ ticker: 'SPD', effectiveOn: d13, numerator: 2, denominator: 1, replacedOwner: false, ib: [], ibAnswered: [], ibMismatch: [], other: [], nearOwnerSplit: null }, 'en')
+      c.ok(same(res.msgs, [announced, daily1]) && (await repos.priceSplitRepo.listForTicker('SPD')).length === 1,
+        `day 13: the provider's split of SPD is recorded and announced with no "not on the split calendar" line (stale calendar), then the day's message: ${JSON.stringify(res.msgs)}`)
+    } else {
+      c.ok(same(res.msgs, [daily1]), `day ${n}: the day's message ${STALE[n] ? 'ends with the stale line' : 'has no stale line yet'}: ${JSON.stringify(res.msgs)}`)
+    }
   }
 }
 
