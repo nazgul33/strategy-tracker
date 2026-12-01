@@ -95,4 +95,25 @@ describe('IB fills: the place a typed fill gets', () => {
     await afterClose.addFill({ ...fillBody('sell', 75, '36.2', A_DAY, 'take-profit'), afterClose: true })
     expect(await afterClose.books()).toMatchObject({ shares: 37, avg: '314486' })
   })
+
+  it('a take-profit fill booked before the place existed stays at the close when its fee is edited, and moves when the owner touches the box', async () => {
+    const s = await holding()
+    await s.fill('buy', 12, 310_200n, A_DAY, 'main')
+    // Stored as every fill was before the column: no place given, so it reads `close`; its id is above the buy's.
+    const id = await s.f.repos.ibFillRepo.insert({ runId: s.runId, side: 'sell', shares: 75, price: 362_000n, fee: 0, filledOn: A_DAY, source: 'manual', orderKind: 'take-profit', orderPrice: null })
+    expect(partOf(s, id)).toBe('close')
+    // Buy first, sell after: 112 shares at 31.4486.
+    const before = await s.books()
+    expect(before).toMatchObject({ shares: 37, avg: '314486' })
+    // Without `afterClose` in the body the stored place stays: placeOfFill alone would give `before-close` for a take-profit of a normal run.
+    expect((await s.editFill(id, { ...TP({ shares: 75, price: '36.2' }), fee: '1' })).status).toBe(204)
+    expect(partOf(s, id)).toBe('close')
+    expect(s.f.ib.fills.find((f) => f.id === id)!.fee).toBe(100)
+    expect(await s.books()).toMatchObject({ shares: 37, avg: '314486' })
+    expect((await s.books()).avg).toBe(before.avg)
+    // With the box in the body (false is a touch too) the place is worked out again: before the close, so the sell is counted before the buy.
+    expect((await s.editFill(id, { ...TP({ shares: 75, price: '36.2' }), afterClose: false })).status).toBe(204)
+    expect(partOf(s, id)).toBe('before-close')
+    expect(await s.books()).toMatchObject({ shares: 37, avg: '313443' })
+  })
 })
