@@ -9,23 +9,28 @@ import { tickerList } from '../pipeline/price-bars'
 import { broadcastNotice } from './broadcast'
 
 interface RunLine { id: number; name: string; ticker: string; status: string }
-type Runs = Map<string, { id: number; name: string }[]>
+interface Runs {
+  byTicker: Map<string, { id: number; name: string }[]>
+  /** The tickers of the active Infinite Buying runs: the runs whose orders a split can hold back. */
+  activeIb: Set<string>
+}
 
 // every day, whatever a gone entry's day: the table holds a few hundred rows at most
 const EARLIEST = '1970-01-01' as ISODate
 
-/** The active and paused runs of the three strategies by ticker, mean reversion first, then VR, then IB; null when a list cannot be read. */
+/** The active and paused runs of the three strategies by ticker, mean reversion first, then VR, then IB, and the tickers of the active IB runs; null when a list cannot be read. */
 async function runsByTicker(deps: DayDeps): Promise<Runs | null> {
   try {
     const { runRepo, vrRunRepo, ibRunRepo } = deps.repos
     const lists: RunLine[][] = []
     for (const repo of [runRepo, vrRunRepo, ibRunRepo]) lists.push(await repo.list())
-    const out: Runs = new Map()
+    const out: Runs = { byTicker: new Map(), activeIb: new Set() }
     for (const r of lists.flat()) {
       if (r.status !== 'active' && r.status !== 'paused') continue
       const ticker = normTicker(r.ticker)
-      out.set(ticker, [...(out.get(ticker) ?? []), { id: r.id, name: r.name }])
+      out.byTicker.set(ticker, [...(out.byTicker.get(ticker) ?? []), { id: r.id, name: r.name }])
     }
+    for (const r of lists[2]!) if (r.status === 'active') out.activeIb.add(normTicker(r.ticker))
     return out
   } catch (e) {
     console.error('[split-calendar] the runs could not be listed:', String(e))
@@ -36,8 +41,14 @@ async function runsByTicker(deps: DayDeps): Promise<Runs | null> {
 // The runs on a ticker as the split notice lists them; nothing when they could not be read (no claim either way).
 function runsText(runs: Runs | null, ticker: string, lang: DayDeps['digestLang']): string {
   if (runs === null) return ''
-  const on = runs.get(normTicker(ticker)) ?? []
+  const on = runs.byTicker.get(normTicker(ticker)) ?? []
   return on.length > 0 ? t('calendar-runs', lang, { list: runList(on) }) : t('calendar-no-run', lang)
+}
+
+// The gone message; with an active Infinite Buying run on the ticker it adds what to do if that run's orders waited for the split.
+function goneText(row: SplitCalendarRow, runs: Runs | null, lang: DayDeps['digestLang']): string {
+  const text = t('calendar-split-gone', lang, { ticker: row.ticker, date: row.effectiveOn })
+  return runs?.activeIb.has(normTicker(row.ticker)) ? `${text} ${t('calendar-gone-orders', lang)}` : text
 }
 
 function upcomingText(row: SplitCalendarRow, runs: Runs | null, lang: DayDeps['digestLang']): string {
@@ -68,7 +79,7 @@ export async function notifySplitCalendar(deps: DayDeps, today: ISODate): Promis
     if (upcoming.length + gone.length === 0) return 0
 
     const lang = deps.digestLang
-    const runs = upcoming.length > 0 ? await runsByTicker(deps) : null
+    const runs = await runsByTicker(deps)
     const tell = async (row: SplitCalendarRow, text: string, what: 'announced' | 'goneTold') => {
       try {
         const { recorded } = await broadcastNotice(
@@ -83,7 +94,7 @@ export async function notifySplitCalendar(deps: DayDeps, today: ISODate): Promis
       }
     }
     for (const row of upcoming) await tell(row, upcomingText(row, runs, lang), 'announced')
-    for (const row of gone) await tell(row, t('calendar-split-gone', lang, { ticker: row.ticker, date: row.effectiveOn }), 'goneTold')
+    for (const row of gone) await tell(row, goneText(row, runs, lang), 'goneTold')
   } catch (e) {
     console.error('[split-calendar] notice failed:', String(e))
   }

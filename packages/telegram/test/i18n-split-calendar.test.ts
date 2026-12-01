@@ -15,6 +15,8 @@ describe('the split calendar notice texts', () => {
     expect(t('calendar-split-gone', 'en', { ticker: 'AAA', date: '2026-12-20' })).toBe(
       'Split calendar: the split of AAA listed for 2026-12-20 is no longer on the list.',
     )
+    expect(t('calendar-gone-orders', 'en')).toBe("If a run's orders waited for this split today, send them again from the run's page.")
+    expect(t('calendar-gone-orders', 'ko')).toBe('오늘 이 분할을 기다리느라 런의 주문이 나가지 않았다면, 런 페이지에서 주문을 다시 보내세요.')
     expect(t('calendar-runs', 'en', { list: '#1 A, #2 B' })).toBe('Runs on this ticker: #1 A, #2 B.')
     expect(t('calendar-no-run', 'en')).toBe('No run is on this ticker.')
   })
@@ -67,7 +69,7 @@ describe('the split calendar notice texts', () => {
 
   test('both languages have every key with the same placeholders, and the catalog joins the shared one', () => {
     expect(Object.keys(SPLIT_CALENDAR_CATALOG).sort()).toEqual([
-      'calendar-no-run', 'calendar-runs', 'calendar-split', 'calendar-split-gone', 'calendar-split-unread',
+      'calendar-gone-orders', 'calendar-no-run', 'calendar-runs', 'calendar-split', 'calendar-split-gone', 'calendar-split-unread',
       'decision-not-seen', 'decision-not-seen-restarted', 'decision-prices-changed', 'decision-ratios-differ', 'ratio-split', 'ratio-unread', 'split-recorded-not-on-calendar',
     ])
     for (const [key, entry] of Object.entries(SPLIT_CALENDAR_CATALOG)) {
