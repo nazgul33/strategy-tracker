@@ -1,0 +1,207 @@
+# Intraday candles — deploy notes, where the build departs from the design, known limits and deferred follow-ups
+
+Date: 2026-12-01
+Branch: `feat/intraday-candles` (stacked on `feat/ib-vision-review` at `6b238d2`, which holds migration `0026`)
+Spec: `docs/superpowers/specs/2026-12-01-intraday-candles-design.md`
+Plan: `docs/superpowers/plans/2026-12-01-intraday-candles.md` (the readers of the candles are the next plan, `docs/superpowers/specs/2026-12-01-ib-candles-in-use-design.md`)
+
+## What the branch does
+
+- **A 15-second limit on every request to the price provider** (`REQUEST_TIMEOUT_MS`, `request` in
+  `packages/market-data/src/provider.ts`; #132 and the timeout part of #141). The shared pieces of
+  `yahoo.ts` (`MarketDataError`, `SplitEvent`, the split parser, `epochToEtDate`, `toMyriadths`) moved
+  into `provider.ts`; `yahoo.ts` re-exports what it exported before.
+- **Intraday candles from the provider** (`packages/market-data/src/intraday.ts`): `fetchIntradayBars`
+  (30-minute or 1-hour candles with `includePrePost=true` and `events=splits`), `parseIntradayBars`
+  (the grid and the session of each row from the answer's own windows) and `finishedBars` (over by the
+  clock).
+- **Two shared tables**, `price_bars` and `price_bar_tickers` (migration `0027_price_bars.sql`,
+  `db/schema-price-bars.ts`), and `priceBarRepo` (`db/repos-price-bars.ts`): `store` with its two write
+  rules and its `splits-changed` answer, `closesOn`, `newestStart`, `providerSplitsKey`, `status` and
+  the ticker marks.
+- **A recorded provider's split adjusts the stored candles** (`db/price-bar-adjust.ts`, called inside
+  `priceSplitRepo.record`), in the same transaction as the record and the refreshed daily prices.
+- **The collector** (`market/price-bars.ts`, `collectBars`) behind the four guards, and **the job**
+  (`pipeline/price-bars.ts`, `runPriceBars`): 34 runs a trading day (the four crons in
+  `pipeline/wire.ts`), the backfill rule, one run at a time, `lastPriceBarsResult`.
+- **The once-a-day notice** (`wire/price-bars-notice.ts`, `packages/telegram/src/i18n-price-bars.ts`)
+  for a ticker that is behind or whose candles are not being stored.
+- **The owner's list and the status**: the setting `barTickers` (`domain/bar-tickers.ts`, the
+  settings routes), `GET /api/price-bars/status` (`http/routes/price-bars.ts`), and on the Settings
+  page the field and the table (`PriceBarsStatus.tsx`, `api.pricebars.ts`, `nyDateTime`).
+- **The operator smoke** has a last step, `scripts/e2e-price-bars.ts` (with `-kit` and `-more`): a
+  fake provider behind the real collector, repositories, split recorder and `broadcastNotice`, with its
+  own clock; 852 assertions in all (790 before). `AGENTS.md` and `README.md` describe the feature
+  ("Price candles").
+
+## Deploy notes
+
+- **Migration `0027_price_bars.sql` is applied at start-up.** It creates `price_bars` and
+  `price_bar_tickers` and changes nothing that exists. Take the usual database backup before the first
+  start.
+- **The first runs backfill.** Every ticker of an active or paused run, and every ticker the owner
+  lists, is backfilled once: 60 days of 30-minute candles (about 1,800 rows) and 730 days of 1-hour
+  candles (about 12,000 rows, an answer of about 900 KB). No backfill starts before 08:00 New York and
+  at most two tickers are backfilled per run, so with N tickers the history fills in over about N/2
+  runs from the 08:03 run of the first trading day; until then the ticker is "Filling in history" on
+  the Settings page and the runs before 08:00 fetch 5 days only.
+- **A split up to two years old can be recorded and announced by the 1-hour backfill** (`730d`): its
+  answer lists the splits of those two years, and the split recorder records each one not recorded yet
+  and, when a daily price from before it is stored, refreshes the stored prices and tells the owner
+  (one message per split). A split with no stored daily price before it is recorded without a message.
+  The 04:33 run, often the first price request of the day, can also record and announce a split, for a
+  paused run and for a ticker only the owner listed.
+- **This branch is stacked on `feat/ib-vision-review`** (migration `0026`); rebase it onto `main` once
+  that branch is merged.
+- **History starts when collecting starts**: 30-minute candles older than 60 days can never be
+  fetched later (the README says so).
+- **The 15-second limit applies to every request to the provider**, the morning, evening, catch-up and
+  04:30 jobs included: a request that used to wait without end now fails after 15 seconds (the 04:30
+  pre-market price falls back to the last close).
+- **No new environment variable.** The new settings keys are `barTickers` (the owner's list) and
+  `barNoticeDay` (the day of the last notice, kept by the job).
+- **Browser tabs open on the old version must be reloaded** to get the Settings field and table.
+- **Nobody has looked at the Settings field and the table in a browser**, and **the job has not been
+  run against the real provider for a full trading day**. The unit and DB suites, the web component
+  tests (hand-written fixtures) and the operator smoke (a fake provider that answers recorded-shape
+  chart answers) cover the code. Before relying on it: start the server on a trading day, open
+  Settings after the 04:33 and the 08:03 runs, and read the `[price-bars]` lines of the log.
+
+## Where the build departs from the design
+
+The behaviour is the design's. These are the places where the build chose, refined a rule or found the
+design silent:
+
+1. **The time limit also covers the body read.** The design puts `AbortSignal.timeout` on the request.
+   The build reads the body under the same limit (`readJson`): a request that stalls after its
+   headers, and a 200 body that is not JSON (an HTML error page), are `MarketDataError('http')`.
+   Without it a stalled body would hang the collector. The limit sits in `provider.ts`, shared by
+   `yahoo.ts` and `intraday.ts`, not in `yahoo.ts` alone.
+2. **`store` takes a locking read (`FOR UPDATE`) of the ticker's split rows, and the guard relies on
+   gap locks, so on REPEATABLE READ.** The design says the splits are "read again inside the
+   transaction". A plain read does not stop a split from being recorded between the read and the
+   commit; the locking read does (a split being recorded either committed before, and the read sees it,
+   or waits for this commit, and its adjustment covers the rows written here). With no split row the
+   lock is a gap lock, which READ COMMITTED does not take. A deadlock between the two is retried (five
+   attempts).
+3. **The collector reads its clock just before the fetch**, and `rangeStart` for `5d` is five trading
+   days back from a trading day and six from any other day. The design says "the moment of the
+   request"; reading it after a slow answer would count as over a candle that ended while the request
+   was out. The range start is taken one day earlier than the provider's own window because its real
+   window was not measured and an extra daily request is cheap where a missed split is permanent.
+4. **The backfill budget of two per run counts a ticker only when a backfill answered `stored`, and a
+   ticker whose 30-minute fetch did not store gets no 1-hour backfill that run.** The design does not
+   say what counts. A failing ticker would otherwise use the budget up and starve the others, and its
+   1-hour request would go out with no 30-minute base stored.
+5. **A stale ticker whose backfill mark is old is unmarked before its fetch.** The design fetches
+   `60d` "whenever its newest stored candle is more than 5 days old". A ticker that waits for a place
+   (before 08:00, or behind two others) gets `5d` fetches that make its newest candle fresh, so the
+   rule would never fire again and the hole would stay. A mark more than 5 days old with a newest
+   candle more than 5 days old means a `60d` is due, so the mark is cleared. A ticker whose `60d`
+   stored but left it stale (suspended) keeps its recent mark and is retried once in 5 days instead
+   of at every run.
+6. **The daily notice judges only the tickers of the run's outcomes, and marks the day only when the
+   broadcast recorded something.** The design says "after the first run that has finished its
+   fetches, when a ticker is behind or terms-changed". A ticker that is no longer collected (its run
+   closed, removed from the list) keeps its row and would be `behind` for ever; a message that reached
+   nobody should be tried again by the next run; and when the settings cannot be read nothing is sent,
+   so that the provider failing for a day never gives 34 messages.
+7. **The ticker list takes ASCII tickers only** (checked before upper-casing, which turns "ß" into
+   "SS"), and **the candle times on the Settings page are New York time** (`nyDateTime`). The design
+   says "letters, digits, `.` and `-`" and is silent on the zone.
+8. **`terms-changed` is not stored.** The design lists it as a state of the status route; the build
+   takes it from the newest run's outcomes, kept in memory (`lastPriceBarsResult`), so a restart
+   forgets it until a run sees it again.
+9. **Choices the design left to the builder:** `start_at` is epoch seconds in a BIGINT;
+   `price_bar_tickers` is a table; there is no pause between two tickers' requests (one at a time); the
+   Korean of the Settings texts and of the notice is in the two catalogs.
+
+## Known limits
+
+From the design:
+
+- The provider serves no volume outside the regular session.
+- In winter the candles of 19:00 and 19:30 exist only when a run collected them that evening: a day
+  that is backfilled, or whose evening runs failed, has 30 candles where a day collected live has 32.
+- The newest stored candle can still change until the next run; the last candle of a day is final after
+  the 21:03 run at the earliest.
+- Guard 4 has no way out when the provider adjusts its prices for a split it never reports: the ticker
+  stays `terms-changed` and is reported daily until someone looks at it (there is no setting that makes
+  the app accept the new prices).
+- Whether the pre-market candles of today are served live at 04:30 was not measured when the design was
+  written; a check was scheduled for 04:31 on 2026-12-01 and its result goes into #141.
+- The arithmetic adjustment of old candles is rounded to the myriadth; the provider's own adjusted
+  figure can differ in the last digit.
+- A ticker added after it has traded for years has 30-minute history only from 60 days before its first
+  fetch.
+- A candle is stored about 3 minutes after it ends when the run works, and by a later run otherwise.
+
+Found by the build:
+
+- **On a half day the provider sends the last 1-hour candle of the regular session empty** (12:30 New
+  York, no close; `intraday-1h-halfday.json`), so it is not stored; the 30-minute candles of the same
+  half hour are.
+- **Guard 4 cannot see the provider reporting a split before it adjusts its prices when no stored past
+  candle overlaps the answer** (a first backfill, or a ticker back after more than the range): it
+  compares candles present on both sides only.
+- **A split of a factor under 1.4 that the provider never reports passes every guard** (a 5-for-4, for
+  one): the line of guard 4 is 1.4 either way, and its candles stay in mixed terms.
+- **A ticker the provider has no data for is requested on every run** (`no-data` is `failed`, no mark
+  is written, so a backfill of it is tried again at every run after 08:00; it does not use the budget).
+- **A suspended ticker is retried with `60d` once every 5 days** (see 5 above).
+- **A run skipped as busy at 21:03 in winter can lose the 19:00 and 19:30 candles**, which that run was
+  the last to be able to read (a run is skipped only when the one before it is still going after 30
+  minutes).
+- **The regular-session high of the 30-minute candles can be a cent or two below the daily bar's
+  high**, so a reader that compares a limit price with both can disagree.
+- **The guard in `store` relies on REPEATABLE READ** (see 2 above); a change of the isolation level of
+  the app's connection pool would silently remove it.
+- **The status route's `terms-changed` follows the newest run only** (see 8 above): after a restart a
+  ticker the collector stopped storing shows as `behind` or `ok` until the next run sees it, and the
+  daily notice for that day may already have been sent.
+- **Nothing was looked at in a browser** (the Settings field and the table), and **the job was not run
+  against the real provider for a full day** (see the deploy notes).
+
+## Deferred follow-ups
+
+Code:
+
+- The comment that describes `parseSplits` ("The split events of a chart answer, sorted by day ...")
+  stayed above `fetchDailyBarsAndSplits` in `packages/market-data/src/yahoo.ts` when the function moved
+  to `provider.ts`; move or reword it.
+- Make guard 4 able to end: a way for the owner to say that the provider's new prices are right (adjust
+  the stored candles by the observed factor, or drop them), instead of a daily message.
+- Store the `terms-changed` state (or recompute it from the stored candles at the status route) so that
+  a restart does not forget it.
+- Nothing reads the candles yet: the 04:30 job and the take-profit rule are the next plan
+  (`docs/superpowers/specs/2026-12-01-ib-candles-in-use-design.md`).
+- `nyDateTime` (`apps/web/src/format.ts`) reads a string with no zone (no `Z`, no offset) in the
+  browser's zone; the status route always answers an instant with `Z`.
+
+Tests:
+
+- The limit-pin test in `packages/market-data/test/timeout.test.ts` leaves 15-second timers behind (the
+  test run ends before they fire).
+- The fake candle store (`apps/server/test/price-bar-fakes.ts`) keeps whole candles, `endAt` included;
+  the real table has no such column.
+- A test name in `apps/server/test/db-price-bars-split.test.ts` says more than the test checks.
+- The test of the busy log line waits on a real timer.
+- The Korean catalog test of the notice (`packages/telegram/test/i18n-price-bars.test.ts`) pins that a
+  ticker is present in the text only, not the wording.
+- The smoke covers guards 1 and 4 and the split adjustment through the real recorder; guards 2 and 3
+  are covered by `price-bars-guards.test.ts` and the DB suites only. Its fake provider is a model of
+  the answers (recorded-shape JSON built in the step), not a recording.
+
+Documents:
+
+- The task bodies of the plan are as first written; its head and Global Constraints are current.
+
+## For the controller to post
+
+- **#132:** every request to the price provider (the four fetches of `yahoo.ts` and the candles request)
+  now has a 15-second limit, the reading of the body included (`provider.ts`, `request` and `readJson`);
+  a request that runs out, one that stalls after its headers and a 200 body that is not JSON are
+  `MarketDataError('http')`. Done in `feat/intraday-candles`.
+- **#141:** the timeout part is done (the pre-market price of the 04:30 job falls back to the last close
+  after 15 seconds, like any failed request). The live check that pre-market data is served at 04:31
+  was scheduled separately and its result is not part of this branch.
