@@ -51,6 +51,7 @@ export async function sequence(o: { split: ISODate; adjustAt: Date | null; befor
   const split = (inside: boolean): SplitEvent[] => (provider.reports && inside ? [{ date: o.split, numerator: 2, denominator: 1 }] : [])
 
   const deps: CollectDeps = {
+    calendarFactors: async () => [],
     fetchIntraday: async (ticker, size, range) => {
       provider.calls.push(`${size} ${range}`)
       const days = daysOf(range)

@@ -34,24 +34,6 @@ describe('price bar holds and restart (fakes)', () => {
     expect((await holdOf(priceBarRepo, 'BBB'))!.hold).toMatchObject({ compared: null, differed: null, factorPpm: null })
   })
 
-  it('lastRegularCloses answers the close of the last regular candle of each of the newest dates that have one, newest first', async () => {
-    const { priceBarRepo } = makePriceBarFakes()
-    const dates = ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-07', '2026-12-08', '2026-12-09']
-    const all = dates.flatMap((d, k) => [
-      candle(d, -3, { session: 'pre', close: 7n }), candle(d, 0, { close: BigInt(1000 + k) }), candle(d, 1, { close: BigInt(2000 + k) }),
-      candle(d, 12, { close: BigInt(3000 + k) }), candle(d, 13, { session: 'post', close: 9n }),
-    ])
-    all.push(candle('2026-12-10', -3, { session: 'pre', close: 5n }))
-    await priceBarRepo.store('AAA', '30m', all, '2026-12-20', '')
-    await priceBarRepo.store('AAA', '1h', dates.concat('2026-12-10').map((d) => candle(d, 0, { close: 4n })), '2026-12-20', '')
-    expect(await priceBarRepo.lastRegularCloses('aaa', 5)).toEqual([
-      { tradeDate: '2026-12-09', close: 3006n }, { tradeDate: '2026-12-08', close: 3005n }, { tradeDate: '2026-12-07', close: 3004n },
-      { tradeDate: '2026-12-04', close: 3003n }, { tradeDate: '2026-12-03', close: 3002n },
-    ])
-    expect(await priceBarRepo.lastRegularCloses('AAA', 100)).toHaveLength(7)
-    expect(await priceBarRepo.lastRegularCloses('ZZZ', 5)).toEqual([])
-  })
-
   it('restart deletes the held ticker\'s candles of both sizes and clears the hold and both marks, and touches no other ticker', async () => {
     const { priceBarRepo, rows } = makePriceBarFakes()
     for (const t of ['AAA', 'BBB']) {
@@ -101,16 +83,6 @@ describe('price bar holds and restart (fakes)', () => {
     expect(await through()).toBe('2026-12-09')
     expect(await priceBarRepo.restart('AAA', '2026-12-14')).toBe('restarted')
     expect(await through()).toBeNull()
-  })
-
-  it('lastRegularCloses with through answers the newest dates on or before it', async () => {
-    const { priceBarRepo } = makePriceBarFakes()
-    const dates = ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-07', '2026-12-08', '2026-12-09']
-    await priceBarRepo.store('AAA', '30m', dates.map((d, k) => candle(d, 0, { close: BigInt(1000 + k) })), '2026-12-20', '')
-    expect((await priceBarRepo.lastRegularCloses('AAA', 3, '2026-12-04')).map((r) => r.tradeDate)).toEqual(['2026-12-04', '2026-12-03', '2026-12-02'])
-    expect((await priceBarRepo.lastRegularCloses('AAA', 3, '2026-12-05')).map((r) => r.tradeDate)).toEqual(['2026-12-04', '2026-12-03', '2026-12-02'])
-    expect(await priceBarRepo.lastRegularCloses('AAA', 3, '2026-11-30')).toEqual([])
-    expect(await priceBarRepo.lastRegularCloses('AAA', 2)).toHaveLength(2)
   })
 
   it('restart keeps its day and nothing clears it; a provider\'s split dated on or before it adjusts none of the ticker\'s candles, one dated after it does, as the real repository does', async () => {

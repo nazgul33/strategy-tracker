@@ -53,7 +53,7 @@ describe('collectBars, a held ticker is released only by candles dated on or bef
     expect((await t.f.priceBarRepo.status())[0]!.hold).toMatchObject({ compared: 26, differed: 26, factorPpm: 500_000 })
   })
 
-  test('a 60-day answer with nothing up to that day is judged by the daily prices: the stored closes up to the day against the daily closes, not the newest stored dates', async () => {
+  test('a 60-day answer with nothing up to that day stays held, whatever the daily prices say: no daily request, the candles after the day kept do not judge it', async () => {
     const OLD = ['2026-09-01', '2026-09-02', '2026-09-03', '2026-09-04', '2026-09-08']
     const NEWER = ['2026-12-09', '2026-12-10', '2026-12-11']
     const t = setup()
@@ -61,28 +61,14 @@ describe('collectBars, a held ticker is released only by candles dated on or bef
     await t.f.priceBarRepo.tickers.hold(TICKER, { ...EVIDENCE, through: '2026-09-08' })
     // the provider's daily prices are all in the new terms, the stored candles after the day it kept are too, and the ones up to it are not
     t.daily.bars = series([...OLD, ...NEWER, '2026-12-14', '2026-12-15'], HALF)
-    t.intraday.bars = ['2026-12-14', '2026-12-15'].flatMap((d) => day(d, 13, HALF))
+    t.intraday.bars = [...NEWER, '2026-12-14', '2026-12-15'].flatMap((d) => day(d, 13, HALF))
     expect(await t.collect('30m', '60d')).toBe('terms-changed')
     expect(await isHeld(t)).toBe(true)
-    // the request starts at the oldest of the five dates up to the day the hold kept
-    expect(t.daily.calls).toEqual([[TICKER, '2026-09-01', '2026-12-16']])
-    expect(t.warnings.at(-1)).toContain('stored closes against daily closes')
-    expect(t.warnings.at(-1)).toContain('compared 5 differed 5')
-  })
-
-  test('the same ticker once the split is reported: the stored candles up to the day are adjusted, the hold ends and the answer is stored in that call', async () => {
-    const OLD = ['2026-09-01', '2026-09-02', '2026-09-03', '2026-09-04', '2026-09-08']
-    const t = setup()
-    t.seed([...OLD.flatMap((d) => day(d, 13, WHOLE)), ...day('2026-12-11', 13, HALF)])
-    await t.f.priceBarRepo.tickers.hold(TICKER, { ...EVIDENCE, through: '2026-09-08' })
-    t.daily.bars = series([...OLD, '2026-12-11', '2026-12-14', '2026-12-15'], HALF)
-    t.daily.splits = [{ date: '2026-10-20', numerator: 2, denominator: 1 }]
-    t.intraday.bars = ['2026-12-14', '2026-12-15'].flatMap((d) => day(d, 13, HALF))
-    expect(await t.collect('30m', '60d')).toBe('stored')
-    expect(await isHeld(t)).toBe(false)
-    expect(await heldThrough(t)).toBeNull()
-    expect(new Set(t.closes())).toEqual(new Set([HALF]))
-    expect(t.stored()).toHaveLength(5 * 13 + 13 + 26)
+    expect(await heldThrough(t)).toBe('2026-09-08')
+    expect(t.daily.calls).toEqual([])
+    expect(t.warnings).toHaveLength(1)
+    expect(t.warnings[0]).toContain('compares no candle of the held days (through 2026-09-08)')
+    expect(t.stored()).toHaveLength(8 * 13)
   })
 })
 
@@ -101,8 +87,8 @@ describe('collectBars, an answer that holds nothing to compare', () => {
   })
 })
 
-describe('collectBars, a hold kept by a check that cannot compare says so', () => {
-  test('a 1-hour answer: the daily prices judge the 30-minute size only', async () => {
+describe('collectBars, a hold kept because nothing could be compared says so', () => {
+  test('a 1-hour answer that overlaps none of the held days', async () => {
     const t = setup()
     t.seed(day('2026-09-01', 7, WHOLE), '1h')
     await t.f.priceBarRepo.tickers.hold(TICKER, { ...EVIDENCE, through: '2026-09-01' })
@@ -110,12 +96,11 @@ describe('collectBars, a hold kept by a check that cannot compare says so', () =
     expect(await t.collect('1h', '730d')).toBe('terms-changed')
     expect(t.daily.calls).toEqual([])
     expect(t.warnings).toHaveLength(1)
-    expect(t.warnings[0]).toContain('hold kept')
-    expect(t.warnings[0]).toContain('only the 30-minute size')
+    expect(t.warnings[0]).toContain('hold kept, answer compares no candle of the held days (through 2026-09-01)')
     expect(t.warnings[0]).toContain(`${TICKER} 1h`)
   })
 
-  test('a 30-minute answer of a ticker with no stored 30-minute candle on or before the day: no stored candle to compare', async () => {
+  test('a 30-minute answer of a ticker with no stored 30-minute candle on or before the day', async () => {
     const t = setup()
     t.seed(day('2026-09-01', 7, WHOLE), '1h')
     await t.f.priceBarRepo.tickers.hold(TICKER, { ...EVIDENCE, through: '2026-09-01' })
@@ -123,7 +108,7 @@ describe('collectBars, a hold kept by a check that cannot compare says so', () =
     expect(await t.collect('30m', '60d')).toBe('terms-changed')
     expect(await isHeld(t)).toBe(true)
     expect(t.warnings).toHaveLength(1)
-    expect(t.warnings[0]).toContain('hold kept, no stored candle to compare')
+    expect(t.warnings[0]).toContain('hold kept, answer compares no candle of the held days (through 2026-09-01)')
     expect(t.warnings[0]).toContain(`${TICKER} 30m`)
   })
 })

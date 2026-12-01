@@ -183,11 +183,6 @@ export interface PriceBarRepo {
   closesOn(ticker: string, size: BarSize, startAts: readonly number[]): Promise<Map<number, bigint>>
   newestStart(ticker: string, size: BarSize): Promise<number | null>
   /**
-   * The close of the last regular-session 30-minute candle of each of the newest `days` trade dates that have one, newest date
-   * first; with `through`, of the newest `days` dates on or before it.
-   */
-  lastRegularCloses(ticker: string, days: number, through?: ISODate): Promise<{ tradeDate: ISODate; close: bigint }[]>
-  /**
    * For a held ticker, one transaction (the ticker's split rows are read with a lock first, as `store` does): every candle of the
    * ticker, both sizes, is deleted and `held_at`, the evidence (the day it kept included), `asked_at` and both backfill marks are cleared,
    * and `today`, the New York day of the restart, is kept (nothing clears it): a provider's split dated on or before it adjusts

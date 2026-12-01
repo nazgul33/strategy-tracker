@@ -138,49 +138,6 @@ describeIf('price bar holds and restart on the real repos', () => {
     })
   })
 
-  describe('lastRegularCloses', () => {
-    test('the close of the last regular candle of each of the newest dates that have one, newest first', async () => {
-      const ticker = freshTicker()
-      const dates = ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-07', '2026-12-08', '2026-12-09']
-      const all = dates.flatMap((d, k) => [
-        candle(d, -3, { session: 'pre', close: 7n }),
-        candle(d, 0, { close: BigInt(1000 + k) }),
-        candle(d, 1, { close: BigInt(2000 + k) }),
-        candle(d, 12, { close: BigInt(3000 + k) }),
-        candle(d, 13, { session: 'post', close: 9n }),
-      ])
-      // 2026-12-10 has pre-market candles only
-      all.push(candle('2026-12-10', -3, { session: 'pre', close: 5n }), candle('2026-12-10', -2, { session: 'pre', close: 6n }))
-      await repos.priceBarRepo.store(ticker, '30m', all, '2026-12-20', '')
-      await repos.priceBarRepo.store(ticker, '1h', dates.concat('2026-12-10').map((d) => candle(d, 0, { close: 4n })), '2026-12-20', '')
-      const out = await repos.priceBarRepo.lastRegularCloses(ticker.toLowerCase(), 5)
-      expect(out).toEqual([
-        { tradeDate: '2026-12-09', close: 3006n }, { tradeDate: '2026-12-08', close: 3005n }, { tradeDate: '2026-12-07', close: 3004n },
-        { tradeDate: '2026-12-04', close: 3003n }, { tradeDate: '2026-12-03', close: 3002n },
-      ])
-      expect(await repos.priceBarRepo.lastRegularCloses(ticker, 100)).toHaveLength(7)
-      // the method does not depend on the object it is called on
-      const { lastRegularCloses } = repos.priceBarRepo
-      expect(await lastRegularCloses(ticker, 2)).toHaveLength(2)
-    })
-
-    test('with through, the newest dates on or before it', async () => {
-      const ticker = freshTicker()
-      const dates = ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-07', '2026-12-08', '2026-12-09']
-      await repos.priceBarRepo.store(ticker, '30m', dates.map((d, k) => candle(d, 0, { close: BigInt(1000 + k) })), '2026-12-20', '')
-      expect((await repos.priceBarRepo.lastRegularCloses(ticker, 3, '2026-12-04')).map((r) => r.tradeDate)).toEqual(['2026-12-04', '2026-12-03', '2026-12-02'])
-      expect((await repos.priceBarRepo.lastRegularCloses(ticker, 3, '2026-12-05')).map((r) => r.tradeDate)).toEqual(['2026-12-04', '2026-12-03', '2026-12-02'])
-      expect(await repos.priceBarRepo.lastRegularCloses(ticker, 3, '2026-11-30')).toEqual([])
-    })
-
-    test('no candle answers an empty list; a ticker with 1-hour candles only does too', async () => {
-      const ticker = freshTicker()
-      expect(await repos.priceBarRepo.lastRegularCloses(ticker, 5)).toEqual([])
-      await repos.priceBarRepo.store(ticker, '1h', [candle('2026-12-01', 0)], '2026-12-20', '')
-      expect(await repos.priceBarRepo.lastRegularCloses(ticker, 5)).toEqual([])
-    })
-  })
-
   describe('restart', () => {
     const seedHeld = async (ticker: string) => {
       const r = repos.priceBarRepo

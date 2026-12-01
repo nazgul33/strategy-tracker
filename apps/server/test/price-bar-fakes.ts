@@ -41,11 +41,6 @@ export function makePriceBarFake(splits: () => readonly PriceSplitRow[], now: ()
       const starts = of(ticker, size).map((r) => r.startAt)
       return starts.length ? Math.max(...starts) : null
     },
-    async lastRegularCloses(ticker, days, through?: string) {
-      const regular = of(ticker, '30m').filter((r) => r.session === 'regular' && (through === undefined || r.tradeDate <= through))
-      const dates = [...new Set(regular.map((r) => r.tradeDate))].sort().reverse().slice(0, days)
-      return dates.map((tradeDate) => ({ tradeDate, close: regular.filter((r) => r.tradeDate === tradeDate).sort((a, b) => b.startAt - a.startAt)[0]!.close }))
-    },
     async restart(ticker, today) {
       const t = normTicker(ticker)
       const had = tickerRows.get(t)

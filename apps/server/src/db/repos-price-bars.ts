@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, getTableColumns, inArray, isNull, lte, max, sql } from 'drizzle-orm'
+import { and, asc, eq, getTableColumns, inArray, isNull, max, sql } from 'drizzle-orm'
 import type { BarSize, IntradayBar } from '@st/market-data/intraday'
 import * as s from './schema'
 import type { Db, DbOrTx } from './db-type'
@@ -87,19 +87,6 @@ export function getPriceBarRepos(
     async newestStart(ticker, size) {
       const [row] = await db.select({ newest: max(s.priceBars.startAt) }).from(s.priceBars).where(inSize(normTicker(ticker), size))
       return row?.newest ?? null
-    },
-    async lastRegularCloses(ticker, days, through?: string) {
-      const t = normTicker(ticker)
-      const regular30m = and(inSize(t, '30m'), eq(s.priceBars.session, 'regular'), through === undefined ? undefined : lte(s.priceBars.tradeDate, through))
-      const newest = await db.select({ tradeDate: s.priceBars.tradeDate, startAt: max(s.priceBars.startAt) }).from(s.priceBars).where(regular30m)
-        .groupBy(s.priceBars.tradeDate).orderBy(desc(s.priceBars.tradeDate)).limit(days)
-      if (!newest.length) return []
-      const closes = await closesOn(t, '30m', newest.map((r) => r.startAt!))
-      // a candle that a restart removed between the two reads has no close: the date is left out
-      return newest.flatMap((r) => {
-        const close = closes.get(r.startAt!)
-        return close === undefined ? [] : [{ tradeDate: r.tradeDate, close }]
-      })
     },
     async restart(ticker, today) {
       const t = normTicker(ticker)

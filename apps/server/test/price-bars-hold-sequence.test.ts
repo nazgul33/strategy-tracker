@@ -52,7 +52,7 @@ describe('the provider adjusts its past candles on S+2, after the runs of the mo
 })
 
 describe('the provider adjusts its past candles on S, at 11:00, after the 10:03 run stored one candle of S', () => {
-  test('(b) and (c) the 5-day answers of the days after cannot end the hold, and neither can the 60-day ones: the ticker is still held at S+30 and S+70, and the split ends it', async () => {
+  test('(b) and (c) the 5-day answers of the days after cannot end the hold, and neither can the 60-day ones: the ticker is still held at S+30 and S+70; the split\'s report records it and ends nothing, and "Start again" does', async () => {
     const t = await sequence({ split: S, adjustAt: nyInstant(S, '11:00') })
     await t.runDays(dayAfter(S, -6), dayAfter(S, -1))
     expect(await t.runDay(S, ['04:33', '08:03', '10:03'])).toEqual(['stored', 'stored', 'stored'])
@@ -87,11 +87,22 @@ describe('the provider adjusts its past candles on S, at 11:00, after the 10:03 
       if (d === dayAfter(S, 30)) await t.runDays(dayAfter(d, 1), dayAfter(S, 69), ['08:03'])
     }
 
-    // the provider reports the split: the stored candles are put into its terms, the hold ends, one set of terms is left
+    // the provider reports the split: it is recorded and the stored candles are put into its terms, but no 60-day answer holds a
+    // candle of the days that differed and no price but a candle's judges a hold: nothing is stored and the ticker stays held
     t.provider.reports = true
-    expect(await t.runDay(dayAfter(S, 71), ['04:33', '08:03'])).toEqual(['terms-changed', 'stored'])
+    expect(await t.runDay(dayAfter(S, 71), ['04:33', '08:03'])).toEqual(['terms-changed', 'terms-changed'])
+    expect(await heldNow(t)).toBe(true)
+    expect(t.bars.priceSplits).toMatchObject([{ ticker: TICKER, effectiveOn: S, numerator: 2, denominator: 1, source: 'provider' }])
+    expect(closes(t)).toEqual(new Set([HALF]))
+    expect(closes(t, '1h')).toEqual(new Set([HALF]))
+    expect(t.rows()).toHaveLength(stored)
+
+    // the owner's "Start again" is the way out: the candles are fetched again in the provider's terms, one set of terms is left
+    expect(await t.restart(dayAfter(S, 71))).toBe('restarted')
+    expect(await t.runAt(dayAfter(S, 71), '16:33')).toBe('stored')
     expect(await heldNow(t)).toBe(false)
     expect(closes(t)).toEqual(new Set([HALF]))
     expect(closes(t, '1h')).toEqual(new Set([HALF]))
+    expect(t.rows().length).toBeGreaterThan(stored)
   })
 })

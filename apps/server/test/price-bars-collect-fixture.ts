@@ -3,6 +3,7 @@ import type { ISODate } from '@st/calendar'
 import type { SplitEvent } from '@st/market-data'
 import type { BarSize, IntradayBar } from '@st/market-data/intraday'
 import { collectBars, type CollectDeps } from '../src/market/price-bars'
+import type { CalendarFactor } from '../src/market/price-bar-terms'
 import type { RecordSplits } from '../src/market/splits'
 import { makePriceBarFakes } from './price-bar-fakes'
 
@@ -39,7 +40,14 @@ export function setup(opts: { now?: Date; today?: string } = {}) {
   const store = f.priceBarRepo.store
   f.priceBarRepo.store = async (...args) => { events.push('store'); return store(...args) }
 
+  // the calendar entries the collector looks for: none unless a test sets them
+  const calendar = { factors: [] as CalendarFactor[], calls: [] as [string, ISODate][] }
+
   const deps: CollectDeps = {
+    calendarFactors: async (ticker, today) => {
+      calendar.calls.push([ticker, today])
+      return calendar.factors
+    },
     fetchIntraday: async (ticker, size, range) => {
       events.push('fetch')
       intraday.calls.push([ticker, size, range])
@@ -74,5 +82,5 @@ export function setup(opts: { now?: Date; today?: string } = {}) {
   const closes = (size: BarSize = '30m') => stored(size).map((r) => r.close)
   // candles that are stored already, as an earlier run left them
   const seed = (bars: IntradayBar[], size: BarSize = '30m') => { for (const b of bars) f.rows.push({ ...b, ticker: TICKER, barSize: size }) }
-  return { f, clock, events, intraday, daily, recorder, deps, collect, warnings, stored, closes, seed }
+  return { f, clock, events, intraday, daily, recorder, calendar, deps, collect, warnings, stored, closes, seed }
 }
