@@ -5,6 +5,7 @@ import { SENT_KINDS } from '../domain/ib/sent-orders'
 import type { Db } from './db-type'
 import { normTicker } from './repos-bars'
 import { getIbPendingRepo } from './repos-ib-pending'
+import { getIbVisionReviewRepo } from './repos-ib-vision'
 import {
   IbNameTakenError,
   type IbCorrectionRepo, type IbCycleRepo, type IbDayLogRepo, type IbFillRepo, type IbHoldRepo,
@@ -220,6 +221,7 @@ export function getIbRepos(db: Db): IbRepos {
   } satisfies IbSettledDayRepo
 
   const ibPendingRepo = getIbPendingRepo(db)
+  const ibVisionReviewRepo = getIbVisionReviewRepo(db)
 
-  return { ibRunRepo, ibCycleRepo, ibFillRepo, ibCorrectionRepo, ibHoldRepo, ibRefPriceRepo, ibDayLogRepo, ibSettledDayRepo, ibPendingRepo }
+  return { ibRunRepo, ibCycleRepo, ibFillRepo, ibCorrectionRepo, ibHoldRepo, ibRefPriceRepo, ibDayLogRepo, ibSettledDayRepo, ibPendingRepo, ibVisionReviewRepo }
 }

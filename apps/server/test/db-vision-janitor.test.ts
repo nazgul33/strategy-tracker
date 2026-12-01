@@ -2,6 +2,7 @@ import { describe, test, expect, beforeAll, afterAll } from 'bun:test'
 import { getDb, applyMigrations } from '../src/db/client'
 import { getRepos } from '../src/db/repos'
 import { NO_SNAPSHOT } from './booking-fakes'
+import { decide, decideReject } from './ib-review-fixture'
 
 const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
@@ -212,10 +213,11 @@ describeIf('vision janitor (db)', () => {
     const a = await newIbCapture()
     await image(a.captureId)
     const pid = await ibPending(a.runId, a.captureId)
-    await repos.ibPendingRepo.confirm(a.runId, pid, { runId: a.runId, side: 'buy', shares: 1, price: 100n, fee: 0, filledOn: '2026-02-10', source: 'capture', orderKind: null, orderPrice: null })
+    await repos.ibPendingRepo.confirm(a.runId, pid, { runId: a.runId, side: 'buy', shares: 1, price: 100n, fee: 0, filledOn: '2026-02-10', source: 'capture', orderKind: null, orderPrice: null }, decide(a.runId, pid, a.captureId))
     const b = await newIbCapture()
     await image(b.captureId)
-    await repos.ibPendingRepo.reject(b.runId, await ibPending(b.runId, b.captureId))
+    const rejectedId = await ibPending(b.runId, b.captureId)
+    await repos.ibPendingRepo.reject(b.runId, rejectedId, decideReject(b.runId, rejectedId, b.captureId))
     const swept: number[] = await repos.captureImageRepo.sweepOrphans()
     expect(swept).toContain(a.captureId)
     expect(swept).toContain(b.captureId)

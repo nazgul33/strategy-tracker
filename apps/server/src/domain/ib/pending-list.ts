@@ -8,8 +8,8 @@ import type { IbFillRow, IbPendingRow, IbRepos, IbRunRow } from './repo-types'
 import type { IbReadDeps } from './runs'
 
 export interface IbPendingDeps extends IbReadDeps {
-  repos: IbReadDeps['repos'] & Pick<IbRepos, 'ibPendingRepo'> & {
-    captureImageRepo: { deleteFor(captureId: number): Promise<void>; existingIds(ids: number[]): Promise<Set<number>> }
+  repos: IbReadDeps['repos'] & Pick<IbRepos, 'ibPendingRepo' | 'ibVisionReviewRepo'> & {
+    captureImageRepo: { deleteFor(captureId: number): Promise<void>; existingIds(ids: number[]): Promise<Set<number>>; isKept(captureId: number): Promise<boolean> }
   }
 }
 

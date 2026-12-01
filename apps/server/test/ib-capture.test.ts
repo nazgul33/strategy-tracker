@@ -3,6 +3,7 @@ import type { RawFill } from '@st/ingest'
 import { ingestIbCapture } from '../src/domain/ib/capture'
 import { A_DAY, A_NEXT, A_TICKER, DAY_ORDERS, assumedSetup } from './ib-assumed-fixture'
 import { fakeRepos } from './booking-fakes'
+import { decideReject } from './ib-review-fixture'
 
 const TODAY = A_NEXT
 const img = (n: number) => ({ base64: Buffer.from(`ib-screenshot-${n}`).toString('base64'), mime: 'image/png' })
@@ -43,7 +44,8 @@ describe('ingestIbCapture', () => {
     const s = await setup()
     await s.take(img(1), [fill()])
     expect(await s.take(img(1), [fill()])).toBe('duplicate')
-    await s.repos.ibPendingRepo.reject(s.runId, (await s.rows('pending'))[0]!.id)
+    const first = (await s.rows('pending'))[0]!.id
+    await s.repos.ibPendingRepo.reject(s.runId, first, decideReject(s.runId, first))
     expect(await s.take(img(1), [fill()])).toBe('duplicate')
     expect(await s.rows()).toHaveLength(1)
     expect(s.f.captureImages).toHaveLength(1)
@@ -92,7 +94,7 @@ describe('ingestIbCapture', () => {
     await s.take(img(1), [fill({ orderPrice: '31.40' }), fill({ shares: 5, price: '30.50', orderPrice: '30.55' })])
     expect(await s.take(img(2), [fill({ orderPrice: '31.40' })])).toEqual(counts(0, 1))
     const rejected = (await s.rows('pending')).find((r) => r.shares === 5)!
-    await s.repos.ibPendingRepo.reject(s.runId, rejected.id)
+    await s.repos.ibPendingRepo.reject(s.runId, rejected.id, decideReject(s.runId, rejected.id))
     expect(await s.take(img(3), [fill({ shares: 5, price: '30.50', orderPrice: '30.55' })])).toEqual(counts(0, 1))
     expect(await s.rows()).toHaveLength(2)
   })

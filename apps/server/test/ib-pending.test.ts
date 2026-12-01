@@ -4,6 +4,7 @@ import { defaultIbSettings } from '@st/strategies/infinite-buying'
 import { IbNotFoundError } from '../src/domain/ib/booking'
 import { dropImageIfDone, editIbPending, listIbPending, rejectIbPending } from '../src/domain/ib/pending'
 import { A_DAY, A_NEXT, A_START, A_TICKER, DAY_ORDERS, assumedSetup } from './ib-assumed-fixture'
+import { decide, decideReject } from './ib-review-fixture'
 
 const NOW = { today: A_NEXT, time: '10:00' }
 const GOOD = { side: 'sell', shares: 4, price: '36.20', fee: '0.50', filledOn: A_DAY }
@@ -180,7 +181,7 @@ describe('a row that is not waiting', () => {
     const rejected = await t.pending()
     const confirmed = await t.pending({ shares: 3 }, false)
     await rejectIbPending(t.run, rejected, t.deps)
-    await t.f.repos.ibPendingRepo.confirm(t.runId, confirmed, { runId: t.runId, side: 'buy', shares: 3, price: 310_200n, fee: 0, filledOn: A_DAY, source: 'capture', orderKind: null, orderPrice: null })
+    await t.f.repos.ibPendingRepo.confirm(t.runId, confirmed, { runId: t.runId, side: 'buy', shares: 3, price: 310_200n, fee: 0, filledOn: A_DAY, source: 'capture', orderKind: null, orderPrice: null }, decide(t.runId, confirmed))
     for (const id of [rejected, confirmed]) {
       expect(await code(editIbPending(t.run, id, GOOD, t.deps))).toBe('ib-not-pending')
       expect(await code(rejectIbPending(t.run, id, t.deps))).toBe('ib-not-pending')
@@ -259,7 +260,8 @@ describe('dropImageIfDone', () => {
     await t.pending()
     await dropImageIfDone(7, t.deps)
     expect(t.f.captureImages).toHaveLength(1)
-    await t.f.repos.ibPendingRepo.reject(t.runId, (await t.f.repos.ibPendingRepo.listForRun(t.runId))[0]!.id)
+    const first = (await t.f.repos.ibPendingRepo.listForRun(t.runId))[0]!.id
+    await t.f.repos.ibPendingRepo.reject(t.runId, first, decideReject(t.runId, first))
     await dropImageIfDone(7, t.deps)
     expect(t.f.captureImages).toHaveLength(0)
   })

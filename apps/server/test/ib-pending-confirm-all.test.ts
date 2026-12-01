@@ -5,6 +5,7 @@ import { confirmAllIbPending } from '../src/domain/ib/pending-all'
 import { sliceOf } from '../src/domain/ib/slice'
 import { A_DAY, A_NEXT, A_START, DAY_ORDERS, latestCycle, order } from './ib-assumed-fixture'
 import { confirmSetup, threeDays, WED, type ConfirmSetup } from './ib-pending-confirm-fixture'
+import { decideReject } from './ib-review-fixture'
 
 const ZEROS = { confirmed: 0, refused: [], skippedDuplicates: 0, skippedUndated: 0, skippedLabel: 0 }
 const labels = async (t: ConfirmSetup) => (await listIbPending(t.run, t.deps)).map((r) => [r.id, r.label])
@@ -91,7 +92,7 @@ describe('confirmAllIbPending', () => {
     const confirmMany = t.f.repos.ibPendingRepo.confirmMany
     let calls = 0
     t.f.repos.ibPendingRepo.confirmMany = async (runId, items) => {
-      if (++calls === 1) await t.f.repos.ibPendingRepo.reject(t.runId, buy)
+      if (++calls === 1) await t.f.repos.ibPendingRepo.reject(t.runId, buy, decideReject(t.runId, buy))
       return confirmMany(runId, items)
     }
     expect(await confirmAllIbPending(t.run, t.deps)).toEqual({

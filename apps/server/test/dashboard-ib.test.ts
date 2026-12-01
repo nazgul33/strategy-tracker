@@ -2,6 +2,7 @@ import { describe, test, expect } from 'bun:test'
 import { defaultIbSettings } from '@st/strategies/infinite-buying'
 import { buildDashboard, loadDashboard, type DashboardRunInput } from '../src/domain/dashboard'
 import { makeFakes } from './http-fakes'
+import { decideReject } from './ib-review-fixture'
 
 const TODAY = '2026-11-26'
 const EXPECTED = '2026-11-25'
@@ -149,13 +150,13 @@ describe('loadDashboard: infinite buying', () => {
     const [a, b] = await f.repos.ibPendingRepo.insertMany([row(id), row(id), row(other)])
     expect(await load()).toEqual([[id, 3], [other, 1]])
     // A decided row stops counting.
-    await f.repos.ibPendingRepo.reject(id, a!)
+    await f.repos.ibPendingRepo.reject(id, a!, decideReject(id, a!))
     expect(await load()).toEqual([[id, 2], [other, 1]])
     // A paused run counts them too.
     await f.repos.ibRunRepo.updateStatus(id, 'paused', null)
     expect(await load()).toEqual([[id, 2], [other, 1]])
     await f.repos.ibSettledDayRepo.mark(id, '2026-11-25', 'manual')
-    await f.repos.ibPendingRepo.reject(id, b!)
+    await f.repos.ibPendingRepo.reject(id, b!, decideReject(id, b!))
     expect(await load()).toEqual([[id, 0], [other, 1]])
   })
 
