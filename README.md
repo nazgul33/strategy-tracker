@@ -386,9 +386,13 @@ read them. Collecting starts when you deploy this version and the server first r
   stores the candles that are over; a candle that is still forming is left for the next run. The
   candles of today are written again by every run (a late print can change a candle minutes after it
   ended); a candle of an earlier day is stored only when it is missing, so a day that is over does not
-  change afterwards. The runs at 20:33 and 21:03 exist because in winter the provider stops serving a
-  past day's candles after 19:00, so the candles of 19:00 and 19:30 can only be collected on the
-  evening itself.
+  change afterwards. In winter the provider stops serving a past day's
+  candles after 19:00, so the candles of 19:00 and 19:30 can be stored only by a run of that evening
+  (the 19:00 candle from the 19:33 run on, the 19:30 candle from the 20:03 run on). The runs at 20:33
+  and 21:03 read them again while the provider still serves them: they pick up a late print, and a
+  ticker whose earlier evening run failed gets them after all. If every run of an evening fails for
+  a ticker (or the server is down), those two candles are lost: a day filled in later by a backfill
+  has 30 candles where a day collected live has 32.
 - **History starts when collecting starts.** The provider serves 30-minute candles for the last 60
   days only, so older ones can never be fetched later. A ticker seen for the first time is backfilled
   once: 60 days of 30-minute candles and 730 days of 1-hour candles. Backfills are large, so they

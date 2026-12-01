@@ -31,7 +31,7 @@ Plan: `docs/superpowers/plans/2026-12-01-intraday-candles.md` (the readers of th
   page the field and the table (`PriceBarsStatus.tsx`, `api.pricebars.ts`, `nyDateTime`).
 - **The operator smoke** has a last step, `scripts/e2e-price-bars.ts` (with `-kit` and `-more`): a
   fake provider behind the real collector, repositories, split recorder and `broadcastNotice`, with its
-  own clock; 852 assertions in all (790 before). `AGENTS.md` and `README.md` describe the feature
+  own clock; 856 assertions in all (790 before). `AGENTS.md` and `README.md` describe the feature
   ("Price candles").
 
 ## Deploy notes
@@ -75,8 +75,10 @@ design silent:
 1. **The time limit also covers the body read.** The design puts `AbortSignal.timeout` on the request.
    The build reads the body under the same limit (`readJson`): a request that stalls after its
    headers, and a 200 body that is not JSON (an HTML error page), are `MarketDataError('http')`.
-   Without it a stalled body would hang the collector. The limit sits in `provider.ts`, shared by
-   `yahoo.ts` and `intraday.ts`, not in `yahoo.ts` alone.
+   Without it a stalled body would hang the collector. This is so for the three fetches that throw
+   (`fetchDailyBarsAndSplits`, `fetchLastClose`, `fetchIntradayBars`); `fetchPreMarketPrice` reads its
+   body itself and answers null on any failure, as it always did. The limit sits in `provider.ts`,
+   shared by `yahoo.ts` and `intraday.ts`, not in `yahoo.ts` alone.
 2. **`store` takes a locking read (`FOR UPDATE`) of the ticker's split rows, and the guard relies on
    gap locks, so on REPEATABLE READ.** The design says the splits are "read again inside the
    transaction". A plain read does not stop a split from being recorded between the read and the
@@ -87,12 +89,13 @@ design silent:
 3. **The collector reads its clock just before the fetch**, and `rangeStart` for `5d` is five trading
    days back from a trading day and six from any other day. The design says "the moment of the
    request"; reading it after a slow answer would count as over a candle that ended while the request
-   was out. The range start is taken one day earlier than the provider's own window because its real
+   was out. The range start is taken one trading day earlier than the provider's own window (five trading days counting today) because its real
    window was not measured and an extra daily request is cheap where a missed split is permanent.
 4. **The backfill budget of two per run counts a ticker only when a backfill answered `stored`, and a
    ticker whose 30-minute fetch did not store gets no 1-hour backfill that run.** The design does not
    say what counts. A failing ticker would otherwise use the budget up and starve the others, and its
-   1-hour request would go out with no 30-minute base stored.
+   1-hour request, made only after the same run's 30-minute request stored, would go out with no
+   30-minute base stored.
 5. **A stale ticker whose backfill mark is old is unmarked before its fetch.** The design fetches
    `60d` "whenever its newest stored candle is more than 5 days old". A ticker that waits for a place
    (before 08:00, or behind two others) gets `5d` fetches that make its newest candle fresh, so the
@@ -107,12 +110,15 @@ design silent:
    nobody should be tried again by the next run; and when the settings cannot be read nothing is sent,
    so that the provider failing for a day never gives 34 messages.
 7. **The ticker list takes ASCII tickers only** (checked before upper-casing, which turns "ß" into
-   "SS"), and **the candle times on the Settings page are New York time** (`nyDateTime`). The design
+   "SS"), and **the two candle time columns of the Settings table are headed "(New York)" and shown in New
+   York time** (`nyDateTime`). The design
    says "letters, digits, `.` and `-`" and is silent on the zone.
 8. **`terms-changed` is not stored.** The design lists it as a state of the status route; the build
    takes it from the newest run's outcomes, kept in memory (`lastPriceBarsResult`), so a restart
    forgets it until a run sees it again.
-9. **Choices the design left to the builder:** `start_at` is epoch seconds in a BIGINT;
+9. **The two tables are defined in `db/schema-price-bars.ts` and re-exported from `schema.ts`.** The
+   design defines them in `schema.ts`; the 300-line limit decided.
+10. **Choices the design left to the builder:** `start_at` is epoch seconds in a BIGINT;
    `price_bar_tickers` is a table; there is no pause between two tickers' requests (one at a time); the
    Korean of the Settings texts and of the notice is in the two catalogs.
 
@@ -121,8 +127,12 @@ design silent:
 From the design:
 
 - The provider serves no volume outside the regular session.
-- In winter the candles of 19:00 and 19:30 exist only when a run collected them that evening: a day
-  that is backfilled, or whose evening runs failed, has 30 candles where a day collected live has 32.
+- In winter the candles of 19:00 and 19:30 exist only when a run of that evening collected them (the
+  provider cuts a past day at 00:00 UTC, which is 19:00 New York): the 19:00 candle is stored from the
+  19:33 run on, the 19:30 candle from the 20:03 run on, and the 20:33 and 21:03 runs read them again
+  for a late print or a failed earlier run. When every run of an evening from 19:33 on fails for a
+  ticker (or the server is down that evening), its 19:00 and 19:30 candles of that day are lost; a day
+  that is backfilled later has 30 candles where a day collected live has 32.
 - The newest stored candle can still change until the next run; the last candle of a day is final after
   the 21:03 run at the earliest.
 - Guard 4 has no way out when the provider adjusts its prices for a split it never reports: the ticker
@@ -149,11 +159,10 @@ Found by the build:
 - **A ticker the provider has no data for is requested on every run** (`no-data` is `failed`, no mark
   is written, so a backfill of it is tried again at every run after 08:00; it does not use the budget).
 - **A suspended ticker is retried with `60d` once every 5 days** (see 5 above).
-- **A run skipped as busy at 21:03 in winter can lose the 19:00 and 19:30 candles**, which that run was
-  the last to be able to read (a run is skipped only when the one before it is still going after 30
-  minutes).
 - **The regular-session high of the 30-minute candles can be a cent or two below the daily bar's
-  high**, so a reader that compares a limit price with both can disagree.
+  high.** This is a measurement, not a property of the code: it is recorded in
+  `docs/superpowers/specs/2026-12-01-ib-candles-in-use-design.md` ("measured below the daily bar's
+  high on many days, usually by a cent or two"), where the reader of the candles has to allow for it.
 - **The guard in `store` relies on REPEATABLE READ** (see 2 above); a change of the isolation level of
   the app's connection pool would silently remove it.
 - **The status route's `terms-changed` follows the newest run only** (see 8 above): after a restart a
@@ -198,10 +207,12 @@ Documents:
 
 ## For the controller to post
 
-- **#132:** every request to the price provider (the four fetches of `yahoo.ts` and the candles request)
-  now has a 15-second limit, the reading of the body included (`provider.ts`, `request` and `readJson`);
-  a request that runs out, one that stalls after its headers and a 200 body that is not JSON are
-  `MarketDataError('http')`. Done in `feat/intraday-candles`.
+- **#132:** every request to the price provider (`fetchDailyBarsAndSplits`, `fetchLastClose` and
+  `fetchPreMarketPrice` in `yahoo.ts`, `fetchIntradayBars` in `intraday.ts`) now has a 15-second limit,
+  the reading of the body included (`provider.ts`, `request` and `readJson`). In the three fetches that
+  throw, a request that runs out, one that stalls after its headers and a 200 body that is not JSON are
+  `MarketDataError('http')`; `fetchPreMarketPrice` answers null on any failure, as it always did.
+  Done in `feat/intraday-candles`.
 - **#141:** the timeout part is done (the pre-market price of the 04:30 job falls back to the last close
   after 15 seconds, like any failed request). The live check that pre-market data is served at 04:31
   was scheduled separately and its result is not part of this branch.
