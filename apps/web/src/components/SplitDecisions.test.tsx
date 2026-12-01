@@ -134,6 +134,21 @@ describe('SplitDecisions', () => {
     );
   });
 
+  it('not seen after a restart: says the candles were started again on that day, with the same buttons', async () => {
+    await render([notSeen({}, '2026-11-30')]);
+    expect(itemText('decision-not-seen-8')).toBe(
+      "QID: the split calendar listed 2-for-1 for 2026-12-01; the price provider has not reported it. Its prices changed and this ticker's candles were started again on 2026-11-30.",
+    );
+    expect(buttonsOf('decision-not-seen-8')).toEqual(['Keep watching', 'Dismiss']);
+  });
+
+  it('not seen after a restart is worded in Korean', async () => {
+    await render([notSeen({}, '2026-11-30')], 'ko');
+    expect(itemText('decision-not-seen-8')).toBe(
+      'QID: 분할 일정에 2026-12-01자 2대 1 분할 항목이 올라 있었지만, 가격 제공처는 이를 보고하지 않았습니다. 가격이 바뀌어 2026-11-30에 이 티커의 캔들을 다시 시작했습니다.',
+    );
+  });
+
   it('ratios differ: both ratios, what is recorded and what to check, and one button "OK"', async () => {
     await render([ratiosDiffer()]);
     expect(itemText('decision-ratios-differ-9')).toBe(

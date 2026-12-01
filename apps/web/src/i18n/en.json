@@ -798,6 +798,7 @@
   "settings.decisions.decided": "This was decided already.",
   "settings.decisions.dismiss": "Dismiss",
   "settings.decisions.notSeen": "{ticker}: the split calendar listed {ratio} for {date}; the price provider shows neither a report nor a price change.",
+  "settings.decisions.notSeenRestarted": "{ticker}: the split calendar listed {ratio} for {date}; the price provider has not reported it. Its prices changed and this ticker's candles were started again on {restarted}.",
   "settings.decisions.pricesChanged": "{ticker}: since {date}, {differed} of {compared} candles came back at ×{factor}.",
   "settings.decisions.pricesChangedOld": "{ticker}: since {date}, the provider's prices changed.",
   "settings.decisions.ratiosDiffer": "{ticker}: the split calendar lists {calendarRatio} for {date}; the provider reported {recordedRatio}, which is what is recorded. Check the shares of your runs on this ticker.",

@@ -20,7 +20,9 @@ export function pricesChanged(over: Partial<Extract<SplitDecisionDto, { kind: 'p
   return { kind: 'prices-changed', ticker: 'QID', since: HELD_SINCE, compared: 120, differed: 118, factorPpm: 500_000, context: null, askedAt: null, ...over };
 }
 
-export const notSeen = (over: Partial<SplitEntryDto> = {}): SplitDecisionDto => ({ kind: 'not-seen', entry: splitEntry({ id: 8, ...over }) });
+export const notSeen = (over: Partial<SplitEntryDto> = {}, restartedOn: string | null = null): SplitDecisionDto => ({
+  kind: 'not-seen', entry: splitEntry({ id: 8, ...over }), restartedOn,
+});
 
 export const ratiosDiffer = (over: Partial<SplitEntryDto> = {}): SplitDecisionDto => ({
   kind: 'ratios-differ',

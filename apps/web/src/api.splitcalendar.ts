@@ -45,7 +45,12 @@ export type SplitDecisionDto =
       context: HoldExplanationDto | null;
       askedAt: string | null;
     }
-  | { kind: 'not-seen'; entry: SplitEntryDto }
+  | {
+      kind: 'not-seen';
+      entry: SplitEntryDto;
+      /** the day the ticker's candles were started again, when that was within five trading days before the entry's day */
+      restartedOn: string | null;
+    }
   | { kind: 'ratios-differ'; entry: SplitEntryDto; recorded: { effectiveOn: string; numerator: number; denominator: number } };
 
 export interface SplitBoardDto {

@@ -98,8 +98,8 @@ async function ranOut(w: Cal): Promise<void> {
   const early = await w.run(d10, '05:03:20')
   const late = await w.run(d10, '08:03:20')
   const stored = await k.rows('SPC')
-  c.ok(early.run.outcomes.SPC === 'stored' && late.run.outcomes.SPC === 'stored' && late.run.backfilled === 1 && same(early.msgs, [notSeen('SPC', 5, 4, d4)]) && late.msgs.length === 0,
-    `SPC is stored again (the calendar's 5-for-4 is not looked for in candles that already come back in its terms) and the new item is told once: ${JSON.stringify(early.msgs)}`)
+  c.ok(early.run.outcomes.SPC === 'stored' && late.run.outcomes.SPC === 'stored' && late.run.backfilled === 1 && same(early.msgs, [notSeen('SPC', 5, 4, d4, d10)]) && late.msgs.length === 0,
+    `SPC is stored again (the calendar's 5-for-4 is not looked for in candles that already come back in its terms) and the new item is told once, saying that the candles were started again on ${d10}: ${JSON.stringify(early.msgs)}`)
   c.ok(stored.length > 400 && stored.every((r) => r.close === priceCents('SPC', r.tradeDate, r.startAt, 0) * (r.tradeDate < d4 ? 80 : 100)) && (await w.row('SPC')).state === 'ok', `its ${stored.length} candles are the provider's figures (x0.80 before ${d4}), and it is ok`)
   const dismissed = await w.decide(await w.entryId('SPC', d4), 'dismiss')
   c.ok(dismissed.status === 200 && entryOf(await w.board(), 'SPC', d4).state === 'dismissed' && same(kinds(await w.board()), [['prices-changed', 'SPE'], ['not-seen', 'SPD']]), "the owner dismisses SPC's entry (it never happened): POST /decision { dismiss } -> 200, the item is gone")

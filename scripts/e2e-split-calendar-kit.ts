@@ -64,8 +64,10 @@ export const noRun = (): string => t('calendar-no-run', 'en')
 export const runsOn = (list: string): string => t('calendar-runs', 'en', { list })
 export const goneText = (ticker: string, date: ISODate): string => t('calendar-split-gone', 'en', { ticker, date })
 export const pricesChanged = (ticker: string): string => t('decision-prices-changed', 'en', { ticker })
-export const notSeen = (ticker: string, numerator: number, denominator: number, date: ISODate): string =>
-  t('decision-not-seen', 'en', { ticker, ratio: ratioLabel(numerator, denominator, '', 'en'), date })
+export const notSeen = (ticker: string, numerator: number, denominator: number, date: ISODate, restarted?: ISODate): string => {
+  const params = { ticker, ratio: ratioLabel(numerator, denominator, '', 'en'), date }
+  return restarted === undefined ? t('decision-not-seen', 'en', params) : t('decision-not-seen-restarted', 'en', { ...params, restarted })
+}
 
 /** An entry of `GET /api/split-calendar` by ticker and day. */
 export const entryOf = (board: { entries: any[] }, ticker: string, effectiveOn: ISODate): any => board.entries.find((e) => e.ticker === ticker && e.effectiveOn === effectiveOn)

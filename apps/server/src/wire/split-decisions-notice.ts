@@ -29,7 +29,9 @@ function textOf(d: SplitDecision, lang: DayDeps['digestLang']): string | null {
       return d.askedAt === null ? t('decision-prices-changed', lang, { ticker: d.ticker }) : null
     case 'not-seen': {
       const e = d.entry
-      return !d.told ? t('decision-not-seen', lang, { ticker: e.ticker, ratio: ratioLabel(e.numerator, e.denominator, e.ratioText, lang), date: e.effectiveOn }) : null
+      if (d.told) return null
+      const params = { ticker: e.ticker, ratio: ratioLabel(e.numerator, e.denominator, e.ratioText, lang), date: e.effectiveOn }
+      return d.restartedOn === null ? t('decision-not-seen', lang, params) : t('decision-not-seen-restarted', lang, { ...params, restarted: d.restartedOn })
     }
     case 'ratios-differ': {
       const e = d.entry

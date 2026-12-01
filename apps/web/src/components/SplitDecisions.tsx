@@ -62,7 +62,9 @@ export function SplitDecisions({ decisions, busy, decide, onChanged }: {
     const e = d.entry;
     const calendar = ratioWords(t, e);
     const text = d.kind === 'not-seen'
-      ? t('settings.decisions.notSeen', { ticker: e.ticker, ratio: calendar, date: e.effectiveOn })
+      ? d.restartedOn === null
+        ? t('settings.decisions.notSeen', { ticker: e.ticker, ratio: calendar, date: e.effectiveOn })
+        : t('settings.decisions.notSeenRestarted', { ticker: e.ticker, ratio: calendar, date: e.effectiveOn, restarted: d.restartedOn })
       : t('settings.decisions.ratiosDiffer', {
           ticker: e.ticker, calendarRatio: calendar, date: e.effectiveOn,
           recordedRatio: ratioWords(t, { numerator: d.recorded.numerator, denominator: d.recorded.denominator, ratioText: '' }),

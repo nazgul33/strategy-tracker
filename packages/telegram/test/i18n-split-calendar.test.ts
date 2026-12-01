@@ -30,6 +30,12 @@ describe('the split calendar notice texts', () => {
     expect(t('decision-ratios-differ', 'en', params)).toBe(
       'SOXL: the split calendar lists 1-for-15 for 2026-12-20; the price provider reported 1-for-16, which is what is recorded. Decide on the Settings page ("Needs your decision").',
     )
+    expect(t('decision-not-seen-restarted', 'en', { ...params, restarted: '2026-12-04' })).toBe(
+      'The split calendar listed SOXL 1-for-15 for 2026-12-20; the price provider has not reported it, and this ticker\'s candles were started again on 2026-12-04 after its prices changed. Decide on the Settings page ("Needs your decision").',
+    )
+    expect(t('decision-not-seen-restarted', 'ko', { ...params, restarted: '2026-12-04' })).toBe(
+      '분할 일정에 SOXL의 분할(1-for-15)이 2026-12-20로 올라 있었지만, 가격 제공처는 이를 보고하지 않았고, 이 종목의 캔들은 가격이 바뀐 뒤 2026-12-04에 다시 시작되었습니다. 설정 페이지의 "결정이 필요한 항목"에서 결정하세요.',
+    )
     for (const key of ['decision-prices-changed', 'decision-not-seen', 'decision-ratios-differ']) {
       const ko = t(key, 'ko', params)
       expect(ko).toContain('SOXL')
@@ -62,7 +68,7 @@ describe('the split calendar notice texts', () => {
   test('both languages have every key with the same placeholders, and the catalog joins the shared one', () => {
     expect(Object.keys(SPLIT_CALENDAR_CATALOG).sort()).toEqual([
       'calendar-no-run', 'calendar-runs', 'calendar-split', 'calendar-split-gone', 'calendar-split-unread',
-      'decision-not-seen', 'decision-prices-changed', 'decision-ratios-differ', 'ratio-split', 'ratio-unread', 'split-recorded-not-on-calendar',
+      'decision-not-seen', 'decision-not-seen-restarted', 'decision-prices-changed', 'decision-ratios-differ', 'ratio-split', 'ratio-unread', 'split-recorded-not-on-calendar',
     ])
     for (const [key, entry] of Object.entries(SPLIT_CALENDAR_CATALOG)) {
       expect(CATALOG[key]).toBe(entry)

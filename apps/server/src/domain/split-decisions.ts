@@ -78,7 +78,7 @@ export const holdContext = (i: HoldFigures): HoldExplanation | null => candidate
 
 export type SplitDecision =
   | { kind: 'prices-changed'; ticker: string; since: string; compared: number | null; differed: number | null; factorPpm: number | null; context: HoldExplanation | null; askedAt: number | null }
-  | { kind: 'not-seen'; entry: SplitCalendarRow; told: boolean }
+  | { kind: 'not-seen'; entry: SplitCalendarRow; told: boolean; restartedOn: ISODate | null }
   | { kind: 'ratios-differ'; entry: SplitCalendarRow; recorded: { effectiveOn: ISODate; numerator: number; denominator: number }; told: boolean }
 export type EntryState = 'upcoming' | 'recorded' | 'owner' | 'waiting' | 'decision' | 'dismissed' | 'gone'
 
@@ -123,6 +123,8 @@ export interface SplitBoard {
 const ENTRIES_BACK_DAYS = 30
 /** An entry is not seen until two trading days after its day. */
 const NOT_SEEN_AFTER_TRADING_DAYS = 2
+/** A "Start again" on or after this many trading days before an entry's day is told with the entry's `not-seen` item. */
+const RESTARTED_TRADING_DAYS = 5
 /** Ratios that differ by more than this are a decision. */
 const RATIOS_PPM = 20_000
 const EARLIEST = '1970-01-01' as ISODate
@@ -194,7 +196,13 @@ export async function loadSplitBoard(deps: { repos: BoardRepos; today: ISODate; 
         decided.add(e.id)
       } else if (pastTwoTradingDays(e.effectiveOn, today) && answeredBy(e, splits) === null
         && (e.askAfter === null || e.askAfter <= today) && !row?.held && await heldPricesBefore(e.effectiveOn)) {
-        found.push({ kind: 'not-seen', entry: e, told: e.askedAt !== null })
+        // a ticker started again within five trading days before the entry's day was held for the price change this very split
+        // brings: the item then says so, as "no price change" would be false
+        const restarted = row?.restartedOn ?? null
+        found.push({
+          kind: 'not-seen', entry: e, told: e.askedAt !== null,
+          restartedOn: restarted !== null && restarted >= addTradingDays(e.effectiveOn, -RESTARTED_TRADING_DAYS) ? (restarted as ISODate) : null,
+        })
         decided.add(e.id)
       }
     }

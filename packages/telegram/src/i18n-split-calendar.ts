@@ -24,6 +24,10 @@ export const SPLIT_CALENDAR_CATALOG: Record<string, MsgEntry> = {
     en: 'The split calendar listed {ticker} {ratio} for {date}; the price provider shows neither a report nor a price change. Decide on the Settings page ("Needs your decision").',
     ko: '분할 일정에 {ticker}의 분할({ratio})이 {date}로 올라 있었지만, 가격 제공처는 보고도 가격 변동도 보여 주지 않습니다. 설정 페이지의 "결정이 필요한 항목"에서 결정하세요.',
   },
+  'decision-not-seen-restarted': {
+    en: 'The split calendar listed {ticker} {ratio} for {date}; the price provider has not reported it, and this ticker\'s candles were started again on {restarted} after its prices changed. Decide on the Settings page ("Needs your decision").',
+    ko: '분할 일정에 {ticker}의 분할({ratio})이 {date}로 올라 있었지만, 가격 제공처는 이를 보고하지 않았고, 이 종목의 캔들은 가격이 바뀐 뒤 {restarted}에 다시 시작되었습니다. 설정 페이지의 "결정이 필요한 항목"에서 결정하세요.',
+  },
   'decision-ratios-differ': {
     en: '{ticker}: the split calendar lists {calendarRatio} for {date}; the price provider reported {recordedRatio}, which is what is recorded. Decide on the Settings page ("Needs your decision").',
     ko: '{ticker}: 분할 일정에는 {date}에 {calendarRatio} 분할이 올라 있지만, 가격 제공처는 {recordedRatio} 분할을 보고했고, 기록된 것은 가격 제공처의 분할입니다. 설정 페이지의 "결정이 필요한 항목"에서 결정하세요.',
