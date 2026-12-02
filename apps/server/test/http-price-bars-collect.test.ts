@@ -100,6 +100,38 @@ describe('POST /api/price-bars/:ticker/collect', () => {
     expect(f.bars.tickerRows.has('SOXL')).toBe(true)
   })
 
+  test('30m that stores nothing on a ticker this call made: 404 no-candles, no mark, no row left', async () => {
+    const { f, collect, post, row } = await setup()
+    collect.effect = async () => {}
+    const res = await post('ZZZY')
+    expect(res.status).toBe(404)
+    expect(await res.json()).toEqual({ error: 'no-candles' })
+    expect(await row('ZZZY')).toBeUndefined()
+    expect(f.bars.tickerRows.size).toBe(0)
+  })
+
+  test('30m that stores nothing on an existing owner row: 404 no-candles, no mark, the row stays an owner row', async () => {
+    const { f, collect, post, row } = await setup()
+    await f.bars.priceBarRepo.tickers.ensure('QQQ', 'owner')
+    collect.effect = async () => {}
+    const res = await post('QQQ')
+    expect(res.status).toBe(404)
+    expect(await res.json()).toEqual({ error: 'no-candles' })
+    expect(await row('QQQ')).toMatchObject({ source: 'owner', backfilled30m: false, simUsedOn: '2026-11-10', count30m: 0 })
+    expect(f.bars.tickerRows.get('QQQ')!.backfilled30mAt).toBeNull()
+  })
+
+  test('1h that stores nothing after the 30-minute backfill: 200 with count 0 and the 1-hour mark', async () => {
+    const { f, collect, post, row } = await setup()
+    expect((await post('SOXL', { size: '30m' })).status).toBe(200)
+    collect.effect = async () => {}
+    const res = await post('SOXL', { size: '1h' })
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ ok: true, count: 0 })
+    expect(await row('SOXL')).toMatchObject({ backfilled30m: true, backfilled1h: true, count1h: 0 })
+    expect(f.bars.tickerRows.get('SOXL')!.backfilled1hAt).not.toBeNull()
+  })
+
   test('failed, split-pending and splits-changed: 502 try-again, no mark written', async () => {
     const { f, collect, post } = await setup()
     collect.effect = async () => {}
