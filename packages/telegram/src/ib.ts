@@ -1,12 +1,17 @@
 import { formatUsd } from '@st/core'
 import { t, type Lang } from './i18n'
-import { assumedDayBlocks, assumedSplitLines, type IbAssumedDayLine, type IbAssumedSplitLine } from './ib-assumed'
+import { assumedDayBlocks, assumedSplitLines, candleTime, type IbAssumedDayLine, type IbAssumedSplitLine } from './ib-assumed'
 import { px, word } from './ib-words'
 
 export { renderIbTakeProfit, type IbTakeProfitView } from './ib-take-profit'
 export { ibAssumedThrough, type IbAssumedDayLine, type IbAssumedRowLine, type IbAssumedSplitLine } from './ib-assumed'
 
 export interface IbOrderLine { side: 'buy' | 'sell'; type: 'loc' | 'moc' | 'limit'; kind: string; price: bigint | null; shares: number; remarks: string[] }
+/**
+ * The take-profit of the message's own day when the app already counts it: `assumed` (its price was reached in the stored candle starting at
+ * `at`, an ISO instant, and the shares are assumed sold) or `booked` (a fill is booked for it).
+ */
+export type IbOrdersEarly = { why: 'assumed'; shares: number; price: bigint; at: string; session: 'pre' | 'regular' | 'post' } | { why: 'booked' }
 export interface IbOrdersView {
   runId: number; name: string; ticker: string; date: string; provisional: boolean; cycleSeq: number
   kind: 'first-buy' | 'first-half' | 'second-half' | 'reverse'; reverseDay: number; reverseEnteredOn: string | null; reverseReason: 't' | 'cash' | null
@@ -16,6 +21,8 @@ export interface IbOrdersView {
   orders: IbOrderLine[]; warnings: string[]
   /** These orders replace orders sent earlier the same day: the message says so right after its head line. */
   replacesSent?: boolean
+  /** The day's take-profit the app already counts as filled: said right after the head line (and the replace line). */
+  early?: IbOrdersEarly
   /** The recorded splits the run has not answered: each is explained right after the head line. */
   assumedSplits: IbAssumedSplitLine[]
   /** The days whose fills are assumed, oldest first: each is explained after the assumed splits. */
@@ -89,6 +96,12 @@ function modeLine(v: IbOrdersView, lang: Lang): string {
   })
 }
 
+function earlyLine(e: IbOrdersEarly | undefined, lang: Lang): string[] {
+  if (e === undefined) return []
+  if (e.why === 'booked') return [t('ib-orders-early-booked', lang)]
+  return [t('ib-orders-early-assumed', lang, { shares: e.shares, price: px(e.price), time: candleTime(e.at), session: t(`ib-session-${e.session}`, lang) })]
+}
+
 function starLine(v: IbOrdersView, lang: Lang): string[] {
   if (v.starPrice === null) return []
   if (v.kind === 'reverse') return [t('ib-star-reverse', lang, { price: px(v.starPrice) })]
@@ -99,6 +112,7 @@ export function renderIbOrders(v: IbOrdersView, lang: Lang): string[] {
   const lines: (string | string[])[] = [
     t('ib-orders-head', lang, { name: v.name, ticker: v.ticker, date: v.date, cycle: v.cycleSeq }),
     ...(v.replacesSent ? [t('ib-orders-replace', lang)] : []),
+    ...earlyLine(v.early, lang),
     ...assumedSplitLines(v.assumedSplits, lang),
     ...assumedDayBlocks(v.assumedDays, lang),
     modeLine(v, lang),

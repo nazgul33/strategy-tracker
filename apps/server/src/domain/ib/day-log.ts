@@ -1,5 +1,5 @@
 import { IB_ENGINE_VERSION, type IbExplainStep } from '@st/strategies/infinite-buying'
-import type { IbOrdersView } from '@st/telegram/ib'
+import type { IbOrdersEarly, IbOrdersView } from '@st/telegram/ib'
 import type { IbAssumedDayView, IbAssumedRowView } from './assumed-views'
 import { orderDto, type IbOrderDto } from './order-wire'
 import type { IbCycleRow, IbDayLogRow, IbLogKind, IbRunRow, NewIbDayLog } from './repo-types'
@@ -72,9 +72,19 @@ export function assumedLinesOf(plan: Pick<IbPlanView, 'assumedSplits' | 'assumed
   }
 }
 
+/** The plan's early entry dated the plan's own day that the app counts (assumed or booked), as the message words it. */
+function earlyOf(plan: IbPlanView): IbOrdersEarly | undefined {
+  const e = plan.early.find((x) => x.date === plan.date)
+  if (e === undefined) return undefined
+  if (e.why === 'booked') return { why: 'booked' }
+  if (e.why === 'assumed' && e.order.price !== null) return { why: 'assumed', shares: e.order.shares, price: BigInt(e.order.price), at: e.seen.at, session: e.seen.session }
+  return undefined
+}
+
 /** What the Telegram message shows. Only for a plan that is not blocked. `replacesSent`: orders went out for that day before, and these replace them. */
 export function ordersViewOf(run: IbRunRow, cycle: IbCycleRow, plan: IbPlanView, replacesSent = false): IbOrdersView {
   const { kind, ref, lastClose } = plan
+  const early = earlyOf(plan)
   if (plan.blocked !== null || ref === null || lastClose === null || kind === 'held' || kind === 'cycle-ended') {
     throw new Error(`ib run ${run.id}: no orders to show for ${plan.date} (${plan.blocked ?? kind})`)
   }
@@ -84,6 +94,7 @@ export function ordersViewOf(run: IbRunRow, cycle: IbCycleRow, plan: IbPlanView,
     t: plan.t, splits: cycle.splits, starPpm: plan.starPpm, starPrice: plan.starPrice, ref, lastClose,
     shares: plan.shares, avg: plan.avg, cashCents: plan.cashCents,
     orders: plan.orders.map((o) => ({ ...o, remarks: [...o.remarks] })), warnings: [...plan.warnings], replacesSent,
+    ...(early === undefined ? {} : { early }),
     ...assumedLinesOf(plan),
   }
 }
