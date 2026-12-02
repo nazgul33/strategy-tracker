@@ -25,23 +25,23 @@ export function makeIbSimFake() {
       return id
     },
     async list() {
-      return [...sims].sort((a, b) => b.id - a.id).map((r) => ({
+      return structuredClone([...sims].sort((a, b) => b.id - a.id).map((r) => ({
         id: r.id, ticker: r.ticker, from: r.from, to: r.to, poolCents: r.settings.poolCents, resultCents: r.figures.resultCents, createdAt: r.createdAt,
-      }))
+      })))
     },
-    async get(id: number) { return sims.find((r) => r.id === id) ?? null },
+    async get(id: number) { return structuredClone(sims.find((r) => r.id === id) ?? null) },
     async cycles(id: number) {
-      return cycleRows.filter((c) => c.simId === id).sort((a, b) => a.seq - b.seq).map(({ simId: _id, ...c }) => c)
+      return structuredClone(cycleRows.filter((c) => c.simId === id).sort((a, b) => a.seq - b.seq).map(({ simId: _id, ...c }) => c))
     },
     async days(id: number, cycleSeq: number, page: { offset: number; limit: number }) {
       const all = dayRows.filter((d) => d.simId === id && d.cycleSeq === cycleSeq).sort((a, b) => (a.date < b.date ? -1 : 1))
-      return { days: all.slice(page.offset, page.offset + page.limit).map(lightOf), total: all.length }
+      return { days: structuredClone(all.slice(page.offset, page.offset + page.limit).map(lightOf)), total: all.length }
     },
     async day(id: number, date: string) {
       const d = dayRows.find((r) => r.simId === id && r.date === date)
       if (!d) return null
       const { simId: _id, ...rest } = d
-      return rest
+      return structuredClone(rest)
     },
     async remove(id: number) {
       const at = sims.findIndex((r) => r.id === id)

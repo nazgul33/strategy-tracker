@@ -47,8 +47,11 @@ export function getIbSimRepos(db: Db): { ibSimRepo: IbSimRepo } {
       })
     },
     async list() {
-      const rows = await db.select().from(s.ibSimRuns).orderBy(desc(s.ibSimRuns.id))
-      return rows.map((r) => ({ id: r.id, ticker: r.ticker, from: r.fromDate, to: r.toDate, poolCents: r.poolCents, resultCents: r.resultCents, createdAt: r.createdAt }))
+      const rows = await db.select({
+        id: s.ibSimRuns.id, ticker: s.ibSimRuns.ticker, from: s.ibSimRuns.fromDate, to: s.ibSimRuns.toDate,
+        poolCents: s.ibSimRuns.poolCents, resultCents: s.ibSimRuns.resultCents, createdAt: s.ibSimRuns.createdAt,
+      }).from(s.ibSimRuns).orderBy(desc(s.ibSimRuns.id))
+      return rows
     },
     async get(id: number): Promise<IbSimRow | null> {
       const [r] = await db.select().from(s.ibSimRuns).where(eq(s.ibSimRuns.id, id))

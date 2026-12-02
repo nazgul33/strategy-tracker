@@ -96,7 +96,7 @@ export function getPriceBarRepos(
     async simBars(ticker, from, to) {
       // at one start the 30-minute candle comes first, which neither the text nor the enum order of the size gives
       return db.select({ size: s.priceBars.barSize, startAt: s.priceBars.startAt, tradeDate: s.priceBars.tradeDate, session: s.priceBars.session, open: s.priceBars.open, high: s.priceBars.high, close: s.priceBars.close })
-        .from(s.priceBars).where(and(eq(s.priceBars.ticker, normTicker(ticker)), gte(s.priceBars.tradeDate, from), lte(s.priceBars.tradeDate, to)))
+        .from(s.priceBars).where(and(eq(s.priceBars.ticker, normTicker(ticker)), inArray(s.priceBars.barSize, ['30m', '1h']), gte(s.priceBars.tradeDate, from), lte(s.priceBars.tradeDate, to)))
         .orderBy(asc(s.priceBars.startAt), sql`${s.priceBars.barSize} = '1h'`)
     },
     async restart(ticker, today) {
