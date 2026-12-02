@@ -13,12 +13,14 @@
  * The unknown symbol is ZZZY, not ZZZX: the earlier step keeps ZZZX's row, so that "no row is left" could not be told from it.
  * The story's other tickers (rows of the earlier steps, which no run or list keeps) are put on the owner's list around each check, so that only
  * SIMA is idle; the list is put back to SIMB alone before the job runs.
+ * The step ends by calling the Infinite Buying simulator story (e2e-ib-sim.ts), on tickers and days of its own.
  */
 import { addDays, isTradingDay, nextTradingDay, type ISODate } from '../packages/calendar/src/index'
 import { t } from '../packages/telegram/src/i18n'
 import { runBarRemoval } from '../apps/server/src/pipeline/bar-removal'
 import { tradingDay, type StatusRow, type Story } from './e2e-price-bars-kit'
 import { jsonOf } from './e2e-ctx'
+import { checkIbSim } from './e2e-ib-sim'
 
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
 const D: ISODate = tradingDay(91)
@@ -117,4 +119,5 @@ export async function checkBarUse(s: Story): Promise<void> {
   c.ok(simbAfter.length === simb.length && same(simbAfter, simb) && (await row('SIMB'))?.removeOn === null, "SIMB's candles are as they were")
   c.ok(k.sends.every((m) => !(m.startsWith('The price candles of these unused tickers') && m.includes('SIMB'))), 'SIMB was never told')
   c.ok(k.provider.violations.length === 0, 'every request of the candle use story asked for events=splits, and every candles request for includePrePost=true')
+  await checkIbSim(s)
 }

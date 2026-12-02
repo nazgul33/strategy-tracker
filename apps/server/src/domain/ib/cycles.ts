@@ -55,6 +55,15 @@ export function endsOnAssumption(parts: IbParts, cycle: IbCycleRow, morning: ISO
 }
 
 /**
+ * What `ensureCycle` does when the latest cycle looks ended on `morning`: `waiting` while the end rests on an assumption, else the next
+ * cycle's frozen row (null when the reserve cannot fund one). Pure: nothing is written.
+ */
+export function nextCycleAt(parts: IbParts, cycle: IbCycleRow, morning: ISODate): { waiting: true } | { waiting: false; next: NewIbCycle | null } {
+  if (endsOnAssumption(parts, cycle, morning)) return { waiting: true }
+  return { waiting: false, next: nextCycle(parts.run, cycle, endBooks(parts, cycle, morning).cashCents, morning, lastFillId(parts.fills)) }
+}
+
+/**
  * The cycle before the latest, when its end rests on the split of `day`: the latest cycle starts that day and the earlier one still held
  * shares before it. Null otherwise. The answer to that split is what the latest cycle stands on.
  */
@@ -80,10 +89,10 @@ export async function ensureCycle(
     if (!cycle) throw new Error(`ib run ${run.id} has no cycle`)
     const morning = ibReplay({ ...sliceOf(parts, cycle), target })
     if (morning.kind !== 'cycle-ended' || round >= MAX_ROUNDS) return { parts, cycle, morning, waiting: false }
-    if (endsOnAssumption(parts, cycle, morning.date)) return { parts, cycle, morning, waiting: true }
-    const next = nextCycle(run, cycle, endBooks(parts, cycle, morning.date).cashCents, morning.date, lastFillId(parts.fills))
-    if (next === null) return { parts, cycle, morning, waiting: false }
-    await repos.ibCycleRepo.open(next)
+    const r = nextCycleAt(parts, cycle, morning.date)
+    if (r.waiting) return { parts, cycle, morning, waiting: true }
+    if (r.next === null) return { parts, cycle, morning, waiting: false }
+    await repos.ibCycleRepo.open(r.next)
     parts = await loadIbParts(run, repos, target)
   }
 }

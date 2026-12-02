@@ -39,10 +39,20 @@ export interface PriceBarsStatusDto {
   tickers: PriceBarTickerDto[];
 }
 
+/** Whether a ticker's candles of each size are stored (GET /api/price-bars/:ticker/ready) and whether they are held. */
+export interface BarReadyDto {
+  bars30m: 'done' | 'needed';
+  bars1h: 'done' | 'needed';
+  held: boolean;
+}
+
 export interface PriceBarsApi {
   status(): Promise<PriceBarsStatusDto>;
   /** Deletes a held ticker's candles and fetches it again as a new one (POST /api/price-bars/:ticker/restart); 409 `not-held` or `explained` deletes nothing. */
   restart(ticker: string): Promise<void>;
+  ready(ticker: string): Promise<BarReadyDto>;
+  /** Fetches one size of a ticker's candles for a simulation (POST /api/price-bars/:ticker/collect) and answers how many it stores. */
+  collect(ticker: string, size: '30m' | '1h'): Promise<{ ok: true; count: number }>;
 }
 
 /** A 200 that is not the status (an empty or HTML body from a proxy) is a failed request, so the page shows its error note. */
@@ -68,6 +78,13 @@ export function createPriceBarsApi(http: Http, opts: { getToken: () => string | 
     restart: async (ticker) => {
       await call<unknown>(http, `/api/price-bars/${encodeURIComponent(ticker)}/restart`, { method: 'POST', headers: authHeaders() });
     },
+    ready: (ticker) => call<BarReadyDto>(http, `/api/price-bars/${encodeURIComponent(ticker)}/ready`, { headers: authHeaders() }),
+    collect: (ticker, size) =>
+      call<{ ok: true; count: number }>(http, `/api/price-bars/${encodeURIComponent(ticker)}/collect`, {
+        method: 'POST',
+        headers: { ...authHeaders(), 'content-type': 'application/json' },
+        body: JSON.stringify({ size }),
+      }),
   };
 }
 

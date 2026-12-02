@@ -156,20 +156,20 @@ describe('makeCachedBarReader', () => {
     } finally { warn.mockRestore() }
   })
 
-  // dayInfo degrades to weekends-only outside NYSE_YEARS, so a pre-2025 holiday
+  // dayInfo degrades to weekends-only outside NYSE_YEARS, so a pre-2024 holiday
   // looks open and upstream answers no-data for it. Before the per-gap swallow,
   // that gap was never covered and every retry of the range failed identically.
   test('a single no-data day inside a covered range self-heals and is not re-queried', async () => {
-    up.state.missing.add('2024-01-01') // New Year's Day: the calendar table does not know 2024
+    up.state.missing.add('2023-01-02') // New Year's Day observed: the calendar table does not know 2023
     const warn = spyOn(console, 'warn').mockImplementation(() => {})
     try {
-      await read('AAPL', '2024-01-02', '2024-01-31')
+      await read('AAPL', '2023-01-03', '2023-01-31')
       up.state.reset()
-      const bars = await read('AAPL', '2024-01-01', '2024-01-31')
-      expect(up.state.ranges).toEqual([['2024-01-01', '2024-01-01']])
-      expect(bars[0]!.date).toBe('2024-01-02')
+      const bars = await read('AAPL', '2023-01-02', '2023-01-31')
+      expect(up.state.ranges).toEqual([['2023-01-02', '2023-01-02']])
+      expect(bars[0]!.date).toBe('2023-01-03')
       up.state.reset()
-      const again = await read('AAPL', '2024-01-01', '2024-01-31')
+      const again = await read('AAPL', '2023-01-02', '2023-01-31')
       expect(up.state.calls).toBe(0)
       expect(again).toEqual(bars)
     } finally { warn.mockRestore() }

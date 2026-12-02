@@ -10,6 +10,7 @@ import type { FillRepo, NotificationRepo, OrderRepo, PendingRepo, PriceBarRepo, 
 import type { IbRepos } from '../domain/ib/repo-types'
 import type { SharedRunRepo, VrRepos } from '../domain/vr/repo-types'
 import type { SimRepoSurface } from '../sim/sim'
+import type { IbSimRepo } from '../sim/ib-sim-types'
 import { authMiddleware, makeToken } from './auth'
 import type { BarCacheRepos } from '../market/bars'
 import type { RouteCapture } from '../wire/capture-route'
@@ -24,7 +25,7 @@ export interface HttpRepoSurface extends RepoSurface, VrRepos, IbRepos {
     oldestDate(ticker: string): Promise<string | null>
   }
   priceSplitRepo: PriceSplitRepo
-  priceBarRepo: Pick<PriceBarRepo, 'status' | 'restart' | 'barsOn' | 'tickers'>
+  priceBarRepo: Pick<PriceBarRepo, 'status' | 'restart' | 'barsOn' | 'simBars' | 'tickers'>
   splitCalendarRepo: Pick<SplitCalendarRepo, 'get' | 'listForTicker' | 'listForTickers' | 'dismiss' | 'restore' | 'watch' | 'acknowledge'>
   barCoverageRepo: BarCacheRepos['barCoverageRepo']
   settingsRepo: { getAll(): Promise<Record<string, string>>; set(key: string, value: string): Promise<void> }
@@ -42,6 +43,7 @@ export interface HttpRepoSurface extends RepoSurface, VrRepos, IbRepos {
     listKeptIb(limit: number): Promise<CaptureImageListing[]>
   }
   simRepo: SimRepoSurface
+  ibSimRepo: IbSimRepo
   captureChoiceRepo: CaptureChoiceRepo
 }
 

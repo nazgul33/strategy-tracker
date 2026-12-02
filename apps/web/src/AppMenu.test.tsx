@@ -74,6 +74,7 @@ describe('App menu', () => {
       { url: '/notifications', json: { entries: [], nextBefore: null } },
       { url: '/api/vision-reviews', json: { entries: [] } },
       { url: '/api/sim/3', status: 404, json: { error: 'not-found' } },
+      { url: '/api/ib/sims/12', status: 404, json: { error: 'not-found' } },
       { url: '/api/settings', json: { visionBaseUrl: '', visionModel: '', hasVisionApiKey: false, barTickers: [], digestLang: 'en', defaultCostPpm: 3_000 } },
       ...VR_APP_ROUTES,
       ...IB_APP_ROUTES,
@@ -135,6 +136,9 @@ describe('App menu', () => {
       ['#/ib/1?tab=pending', 'IB', 'Runs'],
       ['#/ib/pending', 'IB', 'Pending'],
       ['#/ib/vision-review', 'IB', 'Vision review'],
+      ['#/ib/sim', 'IB', 'Sim'],
+      ['#/ib/sim?again=12', 'IB', 'Sim'],
+      ['#/ib/sim/12', 'IB', 'Sim'],
     ];
     for (const [hash, top, sub] of cases) {
       await open(hash);
@@ -148,7 +152,6 @@ describe('App menu', () => {
     const cases: Array<[string, string, string]> = [
       ['#/vr/vision-review', 'VR', 'Vision review'],
       ['#/vr/sim', 'VR', 'Sim'],
-      ['#/ib/sim', 'IB', 'Sim'],
     ];
     for (const [hash, strategy, screen] of cases) {
       await open(hash);
@@ -181,6 +184,14 @@ describe('App menu', () => {
     expect(document.querySelector('h1')?.textContent).toBe('Pending');
     expect(current(TOP)).toEqual(['VR']);
     expect(current(SUB)).toEqual(['Pending']);
+  });
+
+  it('#/ib/sim opens the simulation page, not the "not available yet" page', async () => {
+    await open('#/ib/sim');
+    expect(document.querySelector('[data-testid="notAvailable"]')).toBeNull();
+    expect(document.querySelector('[data-testid="ib-sim-page"] h1')?.textContent).toBe('Infinite Buying simulation');
+    expect(current(TOP)).toEqual(['IB']);
+    expect(current(SUB)).toEqual(['Sim']);
   });
 
   it('#/ib/pending opens the IB pending page with IB and Pending highlighted', async () => {

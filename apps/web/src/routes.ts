@@ -14,6 +14,8 @@ export type Route =
   | { page: 'ibRuns' }
   | { page: 'ibRun'; id: number; tab?: 'pending' }
   | { page: 'ibPending' }
+  | { page: 'ibSim'; again?: number }
+  | { page: 'ibSimRun'; id: number }
   | { page: 'unavailable'; strategy: 'vr' | 'ib'; section: 'visionReview' | 'sim' }
   | { page: 'settings' }
   | { page: 'login' }
@@ -60,9 +62,19 @@ function mrRoute(parts: string[], query: URLSearchParams, hash: string): Route {
     : { page: 'run', id, tab: 'notifications' };
 }
 
+function ibSimRoute(parts: string[], query: URLSearchParams, hash: string): Route {
+  if (parts.length === 2) {
+    const again = positiveId(query.get('again') ?? undefined);
+    return again === null ? { page: 'ibSim' } : { page: 'ibSim', again };
+  }
+  const id = parts.length === 3 ? positiveId(parts[2]) : null;
+  return id === null ? { page: 'notFound', hash } : { page: 'ibSimRun', id };
+}
+
 function sectionRoute(strategy: 'vr' | 'ib', parts: string[], query: URLSearchParams, hash: string): Route {
   const notFound: Route = { page: 'notFound', hash };
   if (parts.length === 1) return strategy === 'vr' ? { page: 'vrRuns' } : { page: 'ibRuns' };
+  if (strategy === 'ib' && parts[1] === 'sim') return ibSimRoute(parts, query, hash);
   const section = SECTIONS.get(parts[1] ?? '');
   if (section !== undefined) {
     if (parts.length !== 2) return notFound;

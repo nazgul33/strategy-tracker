@@ -7,10 +7,10 @@ import { ibApi } from '../../api.ib';
 import type { IbAssumedDayDto, IbRunDetailDto, IbSettleResultDto } from '../../api.ib.types';
 import { errorText } from '../../errortext';
 import { useT } from '../../i18n';
-import { Button, EmptyNote, ErrorNote, Modal, TableWrap, Td, Th } from '../ui';
+import { Button, EmptyNote, ErrorNote, Modal } from '../ui';
 import { IbAssumedDialog } from './IbAssumedDialog';
-import { assumedDayHead, assumedFlagText, assumedOutcomeText, assumedThrough, countText, foldAssumedRows, needsReread, settleResultTexts } from './ibAssumedText';
-import { IbOrderCells, IbOrderHeads } from './IbOrderTable';
+import { IbAssumedDayTable } from './IbAssumedDayTable';
+import { assumedDayHead, assumedFlagText, assumedThrough, countText, needsReread, settleResultTexts } from './ibAssumedText';
 import { IbPendingRows } from './IbPendingRows';
 import { earlyPendingText, notCountedYetText } from './ibSeenText';
 
@@ -18,36 +18,6 @@ export interface IbPendingPanelProps {
   runId: number;
   detail: IbRunDetailDto;
   onChanged: () => void;
-}
-
-function DayTable({ day }: { day: IbAssumedDayDto }) {
-  const t = useT();
-  return (
-    <TableWrap>
-      <thead>
-        <tr>
-          <IbOrderHeads />
-          <Th>{t('orderColStatus')}</Th>
-        </tr>
-      </thead>
-      <tbody>
-        {foldAssumedRows(day.rows).map((line, i) =>
-          'folded' in line ? (
-            <tr key={i} data-testid="ibAssumedFold">
-              <Td colSpan={6} className="text-muted-foreground">
-                {countText(t, 'ib.assumed.ladderNotFilled', line.folded)}
-              </Td>
-            </tr>
-          ) : (
-            <tr key={i} data-testid="ibAssumedRow">
-              <IbOrderCells order={line.row} />
-              <Td>{assumedOutcomeText(t, line.row)}</Td>
-            </tr>
-          ),
-        )}
-      </tbody>
-    </TableWrap>
-  );
 }
 
 export function IbPendingPanel({ runId, detail, onChanged }: IbPendingPanelProps) {
@@ -115,7 +85,7 @@ export function IbPendingPanel({ runId, detail, onChanged }: IbPendingPanelProps
         </Button>
       </div>
       {day.flag === null ? (
-        <DayTable day={day} />
+        <IbAssumedDayTable day={day} />
       ) : (
         <p data-testid={`ibAssumedFlag-${day.date}`} className="text-sm text-warning">
           {assumedFlagText(t, day.flag)}

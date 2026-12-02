@@ -55,6 +55,33 @@ describe('priceBarsApi', () => {
     expect(await createPriceBarsApi(http, { getToken: () => 't' }).restart('X').catch((e: unknown) => e)).toBeInstanceOf(NetworkError);
   });
 
+  test('ready sends GET /api/price-bars/:ticker/ready with the ticker encoded and resolves to the parsed body', async () => {
+    const ready = { bars30m: 'done', bars1h: 'needed', held: false };
+    const { calls, api } = recorder(200, ready);
+    expect(await api.ready('BRK.B/x')).toEqual(ready as never);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.url).toBe('/api/price-bars/BRK.B%2Fx/ready');
+    expect(calls[0]!.init?.method).toBeUndefined();
+    expect(new Headers(calls[0]!.init?.headers).get('authorization')).toBe('Bearer t');
+  });
+
+  test('collect sends POST /api/price-bars/:ticker/collect with the size and resolves to the count', async () => {
+    const { calls, api } = recorder(200, { ok: true, count: 2311 });
+    expect(await api.collect('LABU', '30m')).toEqual({ ok: true, count: 2311 });
+    expect(calls[0]!.url).toBe('/api/price-bars/LABU/collect');
+    expect(calls[0]!.init?.method).toBe('POST');
+    expect(JSON.parse(String(calls[0]!.init?.body))).toEqual({ size: '30m' });
+    expect(new Headers(calls[0]!.init?.headers).get('authorization')).toBe('Bearer t');
+    expect(new Headers(calls[0]!.init?.headers).get('content-type')).toBe('application/json');
+  });
+
+  test('ready and collect reject with the ApiError of an error body', async () => {
+    expect(await recorder(400, { error: 'invalid-ticker' }).api.ready('X').catch((e: unknown) => e)).toMatchObject({ status: 400, code: 'invalid-ticker' });
+    for (const [status, code] of [[409, 'bars-30m-first'], [409, 'ticker-held'], [404, 'unknown-symbol'], [404, 'no-candles'], [502, 'try-again'], [503, 'off']] as const) {
+      expect(await recorder(status, { error: code }).api.collect('X', '1h').catch((e: unknown) => e)).toMatchObject({ status, code });
+    }
+  });
+
   const malformed: [string, unknown][] = [
     ['an empty object', {}],
     ['an array', []],

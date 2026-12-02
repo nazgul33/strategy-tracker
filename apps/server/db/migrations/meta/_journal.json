@@ -246,6 +246,13 @@
       "when": 1796215459684,
       "tag": "0034_price_bar_use",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "5",
+      "when": 1796254091146,
+      "tag": "0035_ib_sims",
+      "breakpoints": true
     }
   ]
 }

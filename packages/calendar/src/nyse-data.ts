@@ -7,6 +7,25 @@ export interface YearData {
 }
 
 export const NYSE_YEARS: Record<string, YearData> = {
+  '2024': {
+    holidays: [
+      { date: '2024-01-01', en: "New Year's Day", ko: '신년' },
+      { date: '2024-01-15', en: 'Martin Luther King Jr. Day', ko: '마틴 루터 킹 데이' },
+      { date: '2024-02-19', en: "Presidents' Day", ko: '대통령의 날' },
+      { date: '2024-03-29', en: 'Good Friday', ko: '성 금요일' },
+      { date: '2024-05-27', en: 'Memorial Day', ko: '메모리얼 데이' },
+      { date: '2024-06-19', en: 'Juneteenth', ko: '준틴스' },
+      { date: '2024-07-04', en: 'Independence Day', ko: '독립기념일' },
+      { date: '2024-09-02', en: 'Labor Day', ko: '노동절' },
+      { date: '2024-11-28', en: 'Thanksgiving', ko: '추수감사절' },
+      { date: '2024-12-25', en: 'Christmas', ko: '크리스마스' },
+    ],
+    earlyCloses: [
+      { date: '2024-07-03', et: '13:00' },
+      { date: '2024-11-29', et: '13:00' },
+      { date: '2024-12-24', et: '13:00' },
+    ],
+  },
   '2025': {
     holidays: [
       { date: '2025-01-01', en: "New Year's Day", ko: '신년' },

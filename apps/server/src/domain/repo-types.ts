@@ -192,6 +192,8 @@ export interface PriceBarStatusRow {
 export interface HoldEvidence { compared: number; differed: number; factorPpm: number | null; through: ISODate | null }
 /** One stored 30-minute candle of a day: what a judgement of the day's price reads of it. */
 export interface DayBar { startAt: number; tradeDate: ISODate; session: 'pre' | 'regular' | 'post'; high: bigint; close: bigint }
+/** One stored candle of either size, as a simulation reads it. */
+export interface SimBar { size: '30m' | '1h'; startAt: number; tradeDate: ISODate; session: 'pre' | 'regular' | 'post'; open: bigint; high: bigint; close: bigint }
 export interface PriceBarRepo {
   /**
    * One transaction. First the ticker's provider splits are read (and locked against a split being recorded) and compared with
@@ -207,6 +209,8 @@ export interface PriceBarRepo {
   newestStart(ticker: string, size: BarSize): Promise<number | null>
   /** The stored 30-minute candles of the ticker dated on one of these trade dates, ascending start, in one statement; no query for no date. */
   barsOn(ticker: string, tradeDates: readonly ISODate[]): Promise<DayBar[]>
+  /** The ticker's stored candles of both sizes dated `from` through `to`, ascending start, then 30m before 1h. */
+  simBars(ticker: string, from: ISODate, to: ISODate): Promise<SimBar[]>
   /**
    * For a held ticker, one transaction (the ticker's split rows are read with a lock first, as `store` does): every candle of the
    * ticker, both sizes, is deleted and `held_at`, the evidence (the day it kept included), `asked_at` and both backfill marks are cleared,

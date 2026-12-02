@@ -59,9 +59,7 @@ function start(cycle: IbCycleParams): State {
   return { shares: 0n, avg: 0n, cash: big('poolCents', cycle.poolCents), fees: 0n, gross: 0n, buys: 0, sells: 0 }
 }
 
-export function ibBooks(cycle: IbCycleParams, fills: readonly IbFill[], corrections: readonly IbCorrection[], morning?: ISODate): IbBooks {
-  const s = start(cycle)
-  for (const ev of events(fills, corrections, morning)) apply(s, ev)
+function summary(s: State): IbBooks {
   return {
     shares: num(s.shares),
     avg: s.avg,
@@ -70,6 +68,35 @@ export function ibBooks(cycle: IbCycleParams, fills: readonly IbFill[], correcti
     realizedCents: num(s.gross - s.fees),
     buys: s.buys,
     sells: s.sells,
+  }
+}
+
+export function ibBooks(cycle: IbCycleParams, fills: readonly IbFill[], corrections: readonly IbCorrection[], morning?: ISODate): IbBooks {
+  const s = start(cycle)
+  for (const ev of events(fills, corrections, morning)) apply(s, ev)
+  return summary(s)
+}
+
+/**
+ * `ibBooks(cycle, fills, corrections, morning)` for mornings that never go back, each step applying only the events it adds.
+ * The events of a morning are the corrections dated on or before it and the fills dated before it. In the sorted list (by date, then
+ * corrections before fills) that set is a prefix: everything dated before the morning, then the morning's own corrections. So each call
+ * applies the next events of the one sorted list while they belong to the morning and answers the same books as a fresh `ibBooks`.
+ */
+export function ibBooksStepper(cycle: IbCycleParams, fills: readonly IbFill[], corrections: readonly IbCorrection[]): (morning: ISODate) => IbBooks {
+  const all = events(fills, corrections)
+  const s = start(cycle)
+  let next = 0
+  let last: ISODate | null = null
+  return (morning) => {
+    if (last !== null && morning < last) throw new RangeError(`morning ${morning} is before the previous morning ${last}`)
+    last = morning
+    for (; next < all.length; next++) {
+      const ev = all[next]!
+      if (!(ev.date < morning || (ev.date === morning && 'corr' in ev))) break
+      apply(s, ev)
+    }
+    return summary(s)
   }
 }
 

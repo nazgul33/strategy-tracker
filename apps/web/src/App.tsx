@@ -1,5 +1,5 @@
 // Tiny hash router, strategy first: #/dashboard (also the empty hash), #/mr, #/mr/:id, #/mr/pending, #/mr/vision-review, #/mr/sim, #/mr/sim/:id,
-// #/vr, #/vr/:id[?tab=pending], #/vr/pending, #/ib, #/ib/:id[?tab=pending], #/ib/pending, #/ib/vision-review, #/settings, #/login. An address that
+// #/vr, #/vr/:id[?tab=pending], #/vr/pending, #/ib, #/ib/:id[?tab=pending], #/ib/pending, #/ib/vision-review, #/ib/sim, #/ib/sim?again=:id, #/ib/sim/:id, #/settings, #/login. An address that
 // is not a page, the old flat ones (#/runs, ...) included, is replaced by #/dashboard (see
 // useHashRoute). Auth = a token in sessionStorage; without one every page (except login) redirects
 // to #/login.
@@ -20,6 +20,8 @@ import { VrPendingPage } from './pages/VrPending';
 import { IbRunsPage } from './pages/IbRuns';
 import { IbRunPage } from './pages/IbRun';
 import { IbPendingPage } from './pages/IbPending';
+import { IbSimPage } from './pages/IbSim';
+import { IbSimRunPage } from './pages/IbSimRun';
 import { PendingPage } from './pages/Pending';
 import { NotAvailablePage } from './pages/NotAvailable';
 import { VisionReviewPage } from './pages/VisionReview';
@@ -81,6 +83,10 @@ function pageFor(route: Exclude<PageRoute, { page: 'login' }>): Placed {
       return { node: <SimPage />, nav: 'mr', section: 'sim' };
     case 'simRun':
       return { node: <SimRunPage id={route.id} />, nav: 'mr', section: 'sim' };
+    case 'ibSim':
+      return { node: <IbSimPage key={route.again ?? ''} again={route.again} />, nav: 'ib', section: 'sim' };
+    case 'ibSimRun':
+      return { node: <IbSimRunPage key={route.id} id={route.id} />, nav: 'ib', section: 'sim' };
     case 'unavailable':
       return {
         node: <NotAvailablePage strategy={route.strategy} section={route.section} />,

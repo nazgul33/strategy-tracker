@@ -1,6 +1,6 @@
 export * from './ib/types'
 export { ibT, formatT, cmpFrac, starPpm, starPrice, reverseStarPrice, reverseExitAbove, splitBand } from './ib/math'
-export { ibBooks, ibBookIssue } from './ib/books'
+export { ibBooks, ibBooksStepper, ibBookIssue } from './ib/books'
 export { ibReplay, ibCloseAt } from './ib/replay'
 export { ibPlan } from './ib/orders'
 export type { IbRef, IbOrderKind, IbOrderType, IbRemark, IbOrder, IbPlanInput, IbPlan } from './ib/orders'

@@ -82,6 +82,17 @@ export type ApiErrorCode =
   | 'not-held'
   | 'explained'
   | 'not-open'
+  // price-bar and simulator routes
+  | 'invalid-ticker'
+  | 'ticker-held'
+  | 'unknown-symbol'
+  | 'no-candles'
+  | 'bars-30m-first'
+  | 'try-again'
+  | 'off'
+  | 'bars-not-ready'
+  | 'not-enough-bars'
+  | `market-data:${string}`
   | `http-${number}`;
 
 export class ApiError extends Error {

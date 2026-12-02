@@ -25,7 +25,7 @@ export async function checkPriceBars(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps
   http.collectBars = k.deps.priceBars!.collect
   http.morningIdle = async () => {}
   const story: Story = {
-    c, k, repos, pool,
+    c, k, repos, pool, http,
     seen: new Set<string>(),
     at: (date, hms) => { k.at(date, hms); http.today = () => date; http.now = () => k.provider.clock.at },
     run: async () => {
