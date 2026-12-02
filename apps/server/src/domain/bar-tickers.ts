@@ -1,3 +1,6 @@
+import { addDays, type ISODate } from '@st/calendar'
+import type { PriceBarRepo } from './repo-types'
+
 const BAR_TICKERS_MAX = 20
 
 const TICKER = /^[A-Za-z0-9.-]{1,10}$/
@@ -29,4 +32,12 @@ export async function ownerBarTickers(settings: { getAll(): Promise<Record<strin
   const list = parseBarTickers(raw)
   if (list === null) console.error('[price-bars] the stored list of extra tickers is not usable, so none is collected:', JSON.stringify(raw))
   return list ?? []
+}
+
+/** How many New York days a ticker is collected for after a simulation last used it (the day itself counts as the first). */
+export const SIM_COLLECT_DAYS = 60
+
+/** The tickers a sim used less than 60 days before `today`: the job, the status route and the split calendar read it on every call. */
+export function simBarTickers(repo: { tickers: Pick<PriceBarRepo['tickers'], 'simTickers'> }, today: ISODate): Promise<string[]> {
+  return repo.tickers.simTickers(addDays(today, -(SIM_COLLECT_DAYS - 1)))
 }

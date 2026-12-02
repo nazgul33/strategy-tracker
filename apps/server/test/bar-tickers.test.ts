@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { parseBarTickers } from '../src/domain/bar-tickers'
+import { parseBarTickers, simBarTickers } from '../src/domain/bar-tickers'
 
 const names = (n: number) => Array.from({ length: n }, (_, i) => `T${i + 1}`)
 
@@ -49,5 +49,14 @@ describe('parseBarTickers', () => {
     expect(parseBarTickers([])).toEqual([])
     expect(parseBarTickers(['TQQQ', 5])).toBeNull()
     for (const bad of [undefined, null, 5, true, {}, { 0: 'A' }]) expect(parseBarTickers(bad)).toBeNull()
+  })
+})
+
+describe('simBarTickers', () => {
+  test('asks for the days from 59 days before today', async () => {
+    const asked: string[] = []
+    const repo = { tickers: { simTickers: async (from: string) => { asked.push(from); return ['CCC'] } } }
+    expect(await simBarTickers(repo, '2027-03-01')).toEqual(['CCC'])
+    expect(asked).toEqual(['2027-01-01'])
   })
 })

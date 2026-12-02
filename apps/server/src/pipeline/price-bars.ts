@@ -1,6 +1,7 @@
 import { dayInfo, type ISODate } from '@st/calendar'
 import type { BarSize } from '@st/market-data/intraday'
-import type { PriceBarRepo } from '../domain/repo-types'
+import { simBarTickers } from '../domain/bar-tickers'
+import type { BarSource, PriceBarRepo } from '../domain/repo-types'
 import type { CollectOutcome, CollectRange } from '../market/price-bars'
 import { resendAfterCandles } from '../wire/ib-after-candles'
 import { notifyIbTakeProfit } from '../wire/ib-take-profit-notice'
@@ -66,11 +67,19 @@ interface RunState {
 
 const upper = (t: string): string => String(t).trim().toUpperCase()
 
-/** The tickers a run collects, in order: the live ones (source `run`), then the owner's, each once; the status route asks it too. */
-export async function tickerList(deps: { repos: LiveRepos }, ownerTickers: () => Promise<string[]>): Promise<{ ticker: string; source: 'run' | 'owner' }[]> {
-  const out: { ticker: string; source: 'run' | 'owner' }[] = []
+/**
+ * The tickers a run collects, in order: the live ones (source `run`), then the owner's, then those a simulation used lately (source
+ * `sim`), each once, the first source winning; the status route, the split calendar and the two notices ask it too. A list that
+ * throws is logged and counts as none.
+ */
+export async function tickerList(
+  deps: { repos: LiveRepos },
+  ownerTickers: () => Promise<string[]>,
+  simTickers: () => Promise<string[]>,
+): Promise<{ ticker: string; source: BarSource }[]> {
+  const out: { ticker: string; source: BarSource }[] = []
   const seen = new Set<string>()
-  const add = (raw: string, source: 'run' | 'owner') => {
+  const add = (raw: string, source: BarSource) => {
     const ticker = upper(raw)
     if (ticker === '' || seen.has(ticker)) return
     seen.add(ticker)
@@ -81,6 +90,11 @@ export async function tickerList(deps: { repos: LiveRepos }, ownerTickers: () =>
     for (const t of await ownerTickers()) add(t, 'owner')
   } catch (e) {
     console.error('[price-bars] owner list failed:', String(e))
+  }
+  try {
+    for (const t of await simTickers()) add(t, 'sim')
+  } catch (e) {
+    console.error('[price-bars] sim list failed:', String(e))
   }
   return out
 }
@@ -118,7 +132,7 @@ async function unmarkQuietly(repo: PriceBarRepo, ticker: string, size: BarSize):
  * with what is stored, and only the range that overlaps it (`60d`) can bridge the gap or end the hold, so the ticker asks for
  * it at every run that may backfill until one stores. A held ticker gets no 1-hour request.
  */
-async function serveTicker(ticker: string, source: 'run' | 'owner', run: RunState): Promise<CollectOutcome> {
+async function serveTicker(ticker: string, source: BarSource, run: RunState): Promise<CollectOutcome> {
   const { collect, repo } = run.priceBars
   await repo.tickers.ensure(ticker, source)
   const state = await repo.tickers.get(ticker)
@@ -224,7 +238,7 @@ export async function runPriceBars(deps: DayDeps): Promise<PriceBarsResult> {
     run.at = at
     run.mayBackfill = time >= BACKFILL_FROM
 
-    for (const { ticker, source } of await tickerList(deps, priceBars.ownerTickers)) {
+    for (const { ticker, source } of await tickerList(deps, priceBars.ownerTickers, () => simBarTickers(priceBars.repo, today))) {
       if (!current()) return summary() // taken over while a request hung: the new run serves the tickers
       try {
         outcomes[ticker] = await serveTicker(ticker, source, run)

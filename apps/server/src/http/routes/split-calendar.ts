@@ -1,6 +1,6 @@
 import type { ISODate } from '@st/calendar'
 import { Hono } from 'hono'
-import { ownerBarTickers } from '../../domain/bar-tickers'
+import { ownerBarTickers, simBarTickers } from '../../domain/bar-tickers'
 import type { SplitCalendarRow } from '../../domain/repo-types'
 import { addTradingDays, recordedBy } from '../../domain/split-calendar'
 import { calendarRead } from '../../domain/split-calendar-read'
@@ -31,7 +31,9 @@ function decisionDto(d: SplitDecision) {
 
 /** The board of the tickers the candle job collects now (its own list, worked out at every request). */
 async function boardOf(deps: HttpDeps): Promise<SplitBoard> {
-  const tracked = (await tickerList(deps, () => ownerBarTickers(deps.repos.settingsRepo))).map((x) => x.ticker)
+  const tracked = (
+    await tickerList(deps, () => ownerBarTickers(deps.repos.settingsRepo), () => simBarTickers(deps.repos.priceBarRepo, deps.today()))
+  ).map((x) => x.ticker)
   return loadSplitBoard({ repos: deps.repos, today: deps.today() as ISODate, tracked })
 }
 

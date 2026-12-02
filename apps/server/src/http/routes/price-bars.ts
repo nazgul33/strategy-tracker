@@ -1,6 +1,6 @@
 import { prevTradingDay } from '@st/calendar'
 import { Hono } from 'hono'
-import { ownerBarTickers } from '../../domain/bar-tickers'
+import { ownerBarTickers, simBarTickers } from '../../domain/bar-tickers'
 import { explanationOf } from '../../domain/split-decisions'
 import { lastPriceBarsResult, tickerList } from '../../pipeline/price-bars'
 import { barState, barWhy } from '../../wire/price-bars-notice'
@@ -23,7 +23,9 @@ export function priceBarsRouter(deps: HttpDeps, last: LastResult = lastPriceBars
   r.get('/price-bars/status', async (c) => {
     const lastFinished = prevTradingDay(deps.today())
     const outcomes = last()?.result.outcomes ?? {}
-    const collected = new Set((await tickerList(deps, () => ownerBarTickers(deps.repos.settingsRepo))).map((x) => x.ticker))
+    const collected = new Set(
+      (await tickerList(deps, () => ownerBarTickers(deps.repos.settingsRepo), () => simBarTickers(deps.repos.priceBarRepo, deps.today()))).map((x) => x.ticker),
+    )
     const rows = await deps.repos.priceBarRepo.status()
     const today = deps.today()
     const explained = await Promise.all(rows.map((row) => explanationOf(deps.repos, row, today)))
