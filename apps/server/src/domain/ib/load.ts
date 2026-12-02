@@ -80,7 +80,11 @@ const fillOf = (f: IbFillRow): IbFill => ({ id: f.id, side: f.side, shares: f.sh
  * No assumed fill is in it: the books the app shows are `sliceOf`'s (`./slice`).
  * `corrections`: the run's correction rows to read, for a would-be write; the stored ones by default.
  */
-export function bookedSliceOf(parts: IbParts, cycle: IbCycleRow, corrections: readonly IbCorrectionRow[] = parts.corrections): IbSlice {
+export function bookedSliceOf(
+  parts: Pick<IbParts, 'cycles' | 'fills' | 'corrections' | 'holds' | 'closes' | 'priceSplits'>,
+  cycle: IbCycleRow,
+  corrections: readonly IbCorrectionRow[] = parts.corrections,
+): IbSlice {
   const next = parts.cycles.find((c) => c.seq === cycle.seq + 1)
   const fills = parts.fills.filter((f) => f.id > cycle.openFillId && (next === undefined || f.id <= next.openFillId))
   const stored = corrections.filter((c) => c.effectiveOn >= cycle.startDate && (next === undefined || c.effectiveOn < next.startDate)).map(correctionOf)

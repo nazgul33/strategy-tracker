@@ -1,6 +1,6 @@
 import type { ISODate } from '@st/core'
 import type { OHLCBar } from '@st/market-data'
-import type { IbDayKind, IbSettings } from '@st/strategies/infinite-buying'
+import type { IbDayKind, IbSettings, IbSplits } from '@st/strategies/infinite-buying'
 import type { IbAssumedFlag } from '../domain/ib/assumed'
 import type { IbSeenView } from '../domain/ib/assumed-views'
 import type { IbStoredClose } from '../domain/ib/load'
@@ -37,6 +37,17 @@ export interface IbSimResult {
   firstDay: ISODate; lastDay: ISODate
   days: IbSimDayRecord[]; cycles: IbCycleRow[]; fills: IbFillRow[]
   stop: { reason: 'no-funds'; on: ISODate } | null
+}
+
+export interface IbSimFigures {
+  endValueCents: number; resultCents: number; cycles: number; cyclesEnded: number; days: number
+  /** The lowest day value less the starting pool, negative; null when no day was under the starting pool. */
+  deepestLossCents: number | null; deepestLossOn: ISODate | null
+  reverseDays: number; feesCents: number; first30mDay: ISODate | null
+}
+export interface IbSimCycleRecord {
+  seq: number; startDate: ISODate; endDate: ISODate | null; days: number; poolCents: number; surplusCents: number
+  splits: IbSplits; volatilityPpm: number; costPpm: number; highestT: string; reverseDays: number; feesCents: number; resultCents: number; ended: boolean
 }
 
 export interface SimState {
