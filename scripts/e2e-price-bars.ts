@@ -21,6 +21,9 @@ export async function checkPriceBars(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps
   const k = makeKit(dayDeps, repos, pool)
   const realToday = http.today
   const realNow = http.now
+  // The collect route of the candle use story (e2e-bar-use.ts), wired as main.ts wires it: the job's own collector, over the fake provider.
+  http.collectBars = k.deps.priceBars!.collect
+  http.morningIdle = async () => {}
   const story: Story = {
     c, k, repos, pool,
     seen: new Set<string>(),
@@ -115,5 +118,7 @@ export async function checkPriceBars(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps
   } finally {
     http.today = realToday
     http.now = realNow
+    http.collectBars = undefined
+    http.morningIdle = undefined
   }
 }
