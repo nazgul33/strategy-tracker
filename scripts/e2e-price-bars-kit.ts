@@ -35,7 +35,8 @@ while (DAYS.length < 130) DAYS.push(nextTradingDay(DAYS.at(-1)!))
 export const tradingDay = (n: number): ISODate => DAYS[n]!
 /** New York's offset from UTC in hours on `date` (daylight saving time from 2027-03-14 to 2027-11-06). */
 const offsetHours = (date: ISODate): number => (date >= '2027-03-14' && date < '2027-11-07' ? 4 : 5)
-const BASE: Record<string, number> = { CNDA: 200, CNDB: 300, CNDC: 150, CNDD: 50, CNDE: 120, SPA: 210, SPB: 310, SPC: 160, SPD: 60, SPE: 130 }
+// IBCN is the ticker of the Infinite Buying candles story (e2e-ib-candles-kit.ts): its candles come from `shapes`, its base only makes the symbol known
+const BASE: Record<string, number> = { CNDA: 200, CNDB: 300, CNDC: 150, CNDD: 50, CNDE: 120, SPA: 210, SPB: 310, SPC: 160, SPD: 60, SPE: 130, IBCN: 9 }
 // session windows in seconds after 04:00 New York: pre 04:00-09:30, regular 09:30-16:00, post 16:00-20:00
 const WINDOWS: [string, number, number][] = [['pre', 0, 19_800], ['regular', 19_800, 43_200], ['post', 43_200, 57_600]]
 const SIZE: Record<string, number> = { '30m': 1800, '1h': 3600 }
@@ -62,14 +63,21 @@ export interface Provider {
   scale: Map<string, { before: ISODate; factor: number }>
   /** splits the provider reports with no effect on its prices (the prices already answer in the new terms, see `scale`) */
   announced: Map<string, { date: ISODate; numerator: number; denominator: number }[]>
+  /** the price of a ticker's candle in cents, chosen by the story instead of the formula: `undefined` leaves the formula (close, and high, which is 4 cents over it when none is given) */
+  shapes: Map<string, (date: ISODate, startAt: number) => { close: number; high?: number } | undefined>
   clock: { at: Date }
 }
 
 export const priceCents = (ticker: string, date: ISODate, startAt: number, bump: number): number =>
   BASE[ticker]! * 100 + DAYS.indexOf(date) * 40 + ((startAt - dayStart(date)) / 1800) * 4 + bump
 
-export function makeProvider(): Provider {
-  const p: Provider = { fetch: undefined as never, requests: [], violations: [], omit: new Set(), bump: new Map(), splits: new Map(), scale: new Map(), announced: new Map(), clock: { at: new Date(0) } }
+/** `now`: a clock of the caller's, which the provider then follows (a story that owns another clock); without it the provider has the `clock` of its own. */
+export function makeProvider(now?: () => Date): Provider {
+  const own = { at: new Date(0) }
+  const p: Provider = {
+    fetch: undefined as never, requests: [], violations: [], omit: new Set(), bump: new Map(), splits: new Map(), scale: new Map(), announced: new Map(), shapes: new Map(),
+    clock: now === undefined ? own : { get at() { return now() }, set at(v: Date) { own.at = v } },
+  }
   /** What a share of `date` is worth in the provider's terms, divided by this; volumes are multiplied by it. */
   const ratioAfter = (ticker: string, date: ISODate) => (p.splits.get(ticker) ?? []).filter((s) => s.date > date).reduce((r, s) => (r * s.numerator) / s.denominator, 1)
   const factorOf = (ticker: string, date: ISODate) => { const s = p.scale.get(ticker); return s && date < s.before ? s.factor : 1 }
@@ -97,9 +105,10 @@ export function makeProvider(): Provider {
         for (let s = base + a; s < base + b; s += SIZE[interval]!) {
           if (d === today ? s > nowSec : s >= cutoff) continue
           if (p.omit.has(`${ticker}@${s}`)) continue
-          const c = priceCents(ticker, d, s, p.bump.get(`${ticker}@${s}`) ?? 0)
+          const shaped = p.shapes.get(ticker)?.(d, s)
+          const c = shaped?.close ?? priceCents(ticker, d, s, p.bump.get(`${ticker}@${s}`) ?? 0)
           const f = factorOf(ticker, d) / k / 100
-          push(s, (c - 2) * f, (c + 4) * f, (c - 4) * f, c * f, session === 'regular' ? Math.round((1000 + ((s - base) / 1800) * 10) * k) : 0)
+          push(s, (c - 2) * f, (shaped?.high ?? c + 4) * f, (c - 4) * f, c * f, session === 'regular' ? Math.round((1000 + ((s - base) / 1800) * 10) * k) : 0)
         }
       }
       // while a candle forms the answer holds one more row, stamped with the current second
@@ -140,6 +149,9 @@ export function makeProvider(): Provider {
   return p
 }
 
+/** A run repository whose list holds only the runs `keep` says yes to: a story's candle job collects its own tickers and no other story's. */
+export const only = <R extends { list(): Promise<any[]> }>(repo: R, keep: (r: any) => boolean): R => Object.create(repo, { list: { value: async () => (await repo.list()).filter(keep) } })
+
 /** New York wall time `hms` of `date` as an instant. */
 export const etInstant = (date: ISODate, hms: string): Date => new Date(Date.parse(`${date}T${hms}Z`) + offsetHours(date) * 3_600_000)
 
@@ -151,7 +163,6 @@ export function makeKit(dayDeps: DayDeps, repos: Repos, pool: Pool) {
   const today = () => todayEt(provider.clock.at)
   const send = async (_chat: string, text: string) => { sends.push(text) }
   // The step is about its own tickers: the run lists the job reads hold the mean-reversion run of TICKER only.
-  const only = <R extends { list(): Promise<any[]> }>(repo: R, keep: (r: any) => boolean): R => Object.create(repo, { list: { value: async () => (await repo.list()).filter(keep) } })
   const dayRepos = { ...dayDeps.repos, runRepo: only(dayDeps.repos.runRepo, (r) => r.ticker === TICKER), vrRunRepo: only(dayDeps.repos.vrRunRepo, () => false), ibRunRepo: only(dayDeps.repos.ibRunRepo, () => false) }
   const recordSplits = makeSplitRecorder({
     fetchBars: (ticker, from, to) => fetchDailyBarsAndSplits(ticker, from, to, provider.fetch),

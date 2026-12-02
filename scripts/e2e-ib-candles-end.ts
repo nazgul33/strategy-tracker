@@ -1,0 +1,125 @@
+/**
+ * The Infinite Buying candles step, days 9 to 12 (e2e-ib-candles.ts and e2e-ib-candles-more.ts have the earlier days):
+ *   day 9, 10  a past day that gains candles: day 9's collector runs stop at 10:33, so its afternoon (a 14:00 candle that reaches the take-profit) is a hole
+ *              the next morning's 04:33 run fills in; the orders of day 10, sent at 04:30 on the old judgement, are sent again once, saying that they
+ *              replace the earlier ones; a second run sends nothing
+ *   day 11     a gained day that changes nothing sends nothing; the 04:30 request had no price, so the reference is the last close and stays it
+ *              although the 04:00 candle is stored three minutes later
+ *   day 12     the run is paused through the morning and resumed: a reading before 07:30 is provisional and stores nothing; from 07:30 the plan
+ *              takes the stored 04:00 candle as its reference (final, `premarket`), and "Resend" sends the orders on it
+ */
+import { t } from '../packages/telegram/src/i18n'
+import { jsonOf } from './e2e-ctx'
+import { CN, CN_NAME, S, dayOf, morningOf, px, same, startOf, tpOf, tpRow, usd, type CandlesKit } from './e2e-ib-candles-kit'
+import { row } from './e2e-ib-kit'
+
+export async function checkCandlesEnd(k: CandlesKit): Promise<void> {
+  await pastDayGains(k)
+  await referencePrices(k)
+  const { c, provider } = k
+  c.ok(provider.violations.length === 0 && provider.requests.some((r) => r.interval === '30m'), `every request of the story asked for events=splits, and every candles request for includePrePost=true (${provider.requests.length} requests)`)
+  c.ok((await k.send('PATCH', `/ib/runs/${k.state.id}`, { status: 'closed' })).status === 200, `the run of ${CN} is closed`)
+}
+
+const uncertainLine = (o: { shares: number; price: bigint }): string =>
+  t('ib-assumed-uncertain', 'en', { side: t('ib-side-sell', 'en'), type: t('ib-type-limit', 'en'), shares: o.shares, price: px(o.price), kind: t('ib-kind-take-profit', 'en') })
+const seenLine = (o: { shares: number; price: bigint }, time: string): string =>
+  t('ib-assumed-filled-seen', 'en', { side: t('ib-side-sell', 'en'), type: t('ib-type-limit', 'en'), shares: o.shares, price: px(o.price), kind: t('ib-kind-take-profit', 'en'), time, session: t('ib-session-regular', 'en') })
+
+// ---- days 9 and 10: a past day gains candles ----------------------------------------------------------------------------------------------------
+async function pastDayGains(k: CandlesKit): Promise<void> {
+  const { c } = k
+  const id = k.state.id
+  const hole = S(9)
+  const day = S(10)
+
+  // day 9: the collector runs in the morning only; the price is reached at 14:00, which the provider has and the app has not stored
+  const { tp } = await morningOf(k, hole, 'day 9')
+  const first = await k.collect(hole, '04:33')
+  c.ok(same(first.counts.gained, { [CN]: [S(8)] }) && first.msgs.length === 0, 'the 04:33 run fills in the afternoon of day 8 and sends nothing: the orders are the same')
+  c.ok((await k.collect(hole, '10:33')).msgs.length === 0, 'the 10:33 run: nothing reached, nothing said')
+  k.candle(hole, '14:00', tp.price)
+  await k.closeDay(hole)
+  const d1 = await k.detail()
+  c.ok(tpRow(dayOf(d1, hole)).outcome === 'uncertain' && d1.pendingCount === 1 && !(await k.repos.priceBarRepo.barsOn(CN, [hole])).some((b) => b.startAt === slot(hole, '14:00')),
+    'at the close of day 9 the 14:00 candle is not stored and no stored price reached the take-profit: uncertain, counted as not filled')
+
+  // day 10: the morning's orders are made on that judgement; the 04:33 run fills the hole in, the sale is assumed, the orders change
+  const morning = await k.pass(day, '04:30')
+  const before = tpOf(await k.detail())
+  c.ok(morning.counts.sent === 1 && morning.msgs[0]!.includes(uncertainLine(tp)), `the 04:30 orders of day 10 explain day 9: ${uncertainLine(tp)}`)
+  const run = await k.collect(day, '04:33')
+  const d2 = await k.detail()
+  const after = tpOf(d2)
+  const text = run.msgs[0] ?? ''
+  c.ok(same(run.counts.gained, { [CN]: [hole] }) && run.msgs.length === 1, `the 04:33 run fills in day 9's afternoon and sends one message: ${JSON.stringify(run.counts.gained)}`)
+  c.ok(text.startsWith(t('ib-orders-head', 'en', { name: CN_NAME, ticker: CN, date: day, cycle: 1 })) && text.includes(t('ib-orders-replace', 'en')), 'it is the orders message, and it says that it replaces the earlier orders')
+  c.ok(text.includes(t('ib-assumed-day', 'en', { date: hole, close: px(usd('9.00')) })) && text.includes(seenLine(tp, '14:00')), `day 9 is explained with the half hour the take-profit was reached in: ${seenLine(tp, '14:00')}`)
+  c.ok(after.shares < before.shares && text.includes(row('sell', 'limit', 'take-profit', after.shares, after.price)) && !text.includes(row('sell', 'limit', 'take-profit', before.shares, before.price)),
+    `the sale is counted, so the take-profit is ${after.shares} sh (it was ${before.shares}) and the message has the new order only`)
+  c.ok(same(await k.sentRows(day), [{ kind: 'morning', tp: before.price }, { kind: 'resend', tp: after.price }]) && d2.sent === 'same' && !(await k.notified(day, 'settle-waiting')),
+    "the day's log has the morning row and one resend row; the orders stand as sent; the waiting message was not needed")
+  const second = await k.collect(day, '05:03')
+  c.ok(second.msgs.length === 0 && second.counts.gained === undefined && (await k.sentRows(day)).length === 2, 'a second run gains nothing and sends nothing')
+
+  await k.collect(day, '10:33')
+  k.clock(day, '10:40')
+  const press = await jsonOf(await k.send('POST', `/ib/runs/${id}/assumed`, { through: hole }))
+  const fills = (await k.fills()).filter((f) => f.filledOn === hole)
+  const d3 = await k.detail()
+  c.ok(press.days[0].date === hole && press.resent === false && fills[0].orderKind === 'take-profit' && fills[0].dayPart === 'before-close' && fills[0].source === 'assumed' && d3.pendingCount === d2.pendingCount - 1,
+    '"Filled as assumed" for day 9 stores the sale before the close and sends nothing')
+  await k.closeDay(day)
+}
+
+const slot = (date: string, hhmm: string): number => Date.parse(startOf(date, hhmm)) / 1000
+
+// ---- days 11 and 12: the reference price ---------------------------------------------------------------------------------------------------------------
+async function referencePrices(k: CandlesKit): Promise<void> {
+  const { c, repos } = k
+  const id = k.state.id
+
+  // day 11: the request of the 04:30 pass has no price: the last close is the day's reference, and a candle stored later does not replace it
+  const gained = S(11)
+  k.candle(gained, '04:00', usd('9.30'), 930)
+  const job = await k.pass(gained, '04:30')
+  const ref = await repos.ibRefPriceRepo.get(CN, gained)
+  c.ok(job.counts.sent === 1 && ref?.price === usd('9.00') && ref.source === 'last-close', `the 04:30 request had no price: the reference is the last close ${px(usd('9.00'))} (${ref?.source})`)
+  const run = await k.collect(gained, '04:33')
+  const bar = (await repos.priceBarRepo.barsOn(CN, [gained])).find((b) => b.startAt === slot(gained, '04:00'))
+  c.ok(same(run.counts.gained, { [CN]: [S(10)] }) && run.msgs.length === 0 && same(await k.sentRows(gained), [{ kind: 'morning', tp: tpOf(await k.detail()).price }]),
+    "the 04:33 run fills in day 10's afternoon, which changes nothing: no message, no row")
+  k.clock(gained, '09:00')
+  const d = await k.detail()
+  c.ok(bar?.close === usd('9.30') && d.plan.provisional === false && d.plan.ref.source === 'last-close' && d.plan.ref.price === usd('9.00').toString() && same(await repos.ibRefPriceRepo.get(CN, gained), ref),
+    `the 04:00 candle (${bar ? px(bar.close) : '-'}) is stored and the reference stays the last close: a stored reference is never replaced`)
+  await k.closeDay(gained)
+
+  // day 12: paused through the morning, so no pass planned it and no reference is stored
+  const day = S(12)
+  k.clock(day, '04:00')
+  c.ok((await k.send('PATCH', `/ib/runs/${id}`, { status: 'paused' })).status === 200, 'PATCH paused before the 04:30 job -> 200')
+  const pass = await k.pass(day, '04:30')
+  c.ok(pass.counts.sent === 0 && pass.msgs.length === 0 && (await k.sentRows(day)).length === 0 && (await repos.ibRefPriceRepo.get(CN, day)) === null, `the paused run is sent nothing and has no reference price: ${JSON.stringify(pass.counts)}`)
+  k.candle(day, '04:00', usd('9.25'), 925)
+  const stored = await k.collect(day, '04:33')
+  c.ok(stored.counts.stored === 1 && stored.msgs.length === 0, 'the 04:33 run stores the 04:00 candle and sends nothing (a paused run is sent no orders)')
+  k.clock(day, '07:15')
+  c.ok((await k.send('PATCH', `/ib/runs/${id}`, { status: 'active' })).status === 200, 'PATCH active at 07:15 -> 200')
+  k.clock(day, '07:29')
+  const early = await k.detail()
+  c.ok(early.plan.provisional === true && early.plan.ref.source === 'provisional-close' && (await repos.ibRefPriceRepo.get(CN, day)) === null, 'a reading at 07:29 is provisional on the last close and stores nothing: before 07:30 the passes of the 04:30 job own the reference')
+  k.clock(day, '07:30')
+  const late = await k.detail()
+  const stored730 = await repos.ibRefPriceRepo.get(CN, day)
+  c.ok(late.plan.provisional === false && late.plan.ref.source === 'premarket' && late.plan.ref.price === usd('9.25').toString() && stored730?.price === usd('9.25') && stored730.source === 'premarket' && late.sent === 'none',
+    `a reading at 07:30 takes the 04:00 candle: final, ${px(usd('9.25'))}, stored as the day's reference (premarket); the orders are not sent yet`)
+  k.clock(day, '09:00')
+  const webBefore = k.httpSent.length
+  const resend = await k.send('POST', `/ib/runs/${id}/resend`)
+  const body = await jsonOf(resend)
+  const web = k.web(webBefore)
+  c.ok(resend.status === 200 && body.sent === true && web.length === 1 && web[0]!.includes(t('ib-ref-premarket', 'en', { price: px(usd('9.25')) })) && !web[0]!.includes(t('ib-provisional', 'en')),
+    `POST /resend -> the orders go out once on the candle's reference: ${web[0]?.split('\n').find((l) => l.includes(px(usd('9.25'))))}`)
+  c.ok((await k.sentRows(day)).map((r) => r.kind).join() === 'resend' && (await k.detail()).sent === 'same', 'the day has one resend row and the orders stand as sent')
+}
