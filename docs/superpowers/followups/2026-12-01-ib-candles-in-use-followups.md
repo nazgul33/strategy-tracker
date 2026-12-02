@@ -13,7 +13,7 @@ Plan: `docs/superpowers/plans/2026-12-01-ib-candles-in-use.md` (written before t
 - **A past day that gains candles** (`market/price-bars.ts` `reportGained`, `wire/ib-after-candles.ts`): the order day's orders are sent again once when the new judgement changes them.
 - **The reference price** (`domain/ib/reference-price.ts`): the stored 04:00 candle between the 04:30 request and the last close, for the passes from 05:00 on, the send after a recorded split and, from 07:30 New York, every reading of the day's plan.
 - **The web**: the Orders and Pending tabs say where a take-profit was reached, the explanations and the fill warning follow, and the fill dialog and the lines of "Edit and book" have the box "Filled after the close".
-- **The operator smoke** has a story for this, the last of the Infinite Buying steps: `scripts/e2e-ib-candles.ts` (with `-kit`, `-more` and `-end`), over the real 04:30, evening and candle jobs, the real collector and routes; the count was 1066 before the branch and is 1165.
+- **The operator smoke** has a story for this, the last of the Infinite Buying steps: `scripts/e2e-ib-candles.ts` (with `-kit`, `-more` and `-end`), over the real 04:30, evening and candle jobs, the real collector and routes; the count was 1066 before the branch and is 1167.
 
 ## Deploy notes
 
@@ -21,6 +21,7 @@ Plan: `docs/superpowers/plans/2026-12-01-ib-candles-in-use.md` (written before t
 - **Nothing new runs at start-up and no cron is added.** The two new steps run inside `runPriceBars`, after the collector's own messages, so the first of them is the next candle run of a trading day. No new environment variable and no new setting.
 - **The first read after the deploy judges open assumed days by the new rule.** An open assumed day (not settled by a mark or a booked fill) whose sent day has stored candles is judged from them: a take-profit that was "uncertain" can become "assumed filled" (counted after the close fills when only an after-hours candle reached it), the figures of the run page, the runs list and the dashboard move with it, and so does the plan of the next orders. The day's orders are sent again only when a candle run fills in candles of a past day (a gap that heals, a backfill); otherwise the run page says that the orders differ from the ones sent (`sent: 'differs'`) and the owner presses "Resend". The morning message explains each such day as it explains any assumed day. Settled days and closed cycles do not change: nothing shown for a closed cycle reads the candles.
 - **The first candle run of the day after the deploy can tell for today.** No take-profit line has been told before, so for a run with orders sent today whose take-profit the stored candles already show reached, the line comes at that run (once). A ticker collected for the first time (a new run's, or an owner's) reports days as "gained" at its first run whatever the time: the 5-day fetch of a run before 08:00 reports the days of that fetch, and the 60-day backfill of a run from 08:00 on reports every past day it stores; an Infinite Buying run on it whose orders for the order day now differ gets them sent again (once) at that run.
+- **Before the deploy, settle every open assumed day** (the Pending tab's "Filled as assumed" or "Edit and book"), so that nothing is left to be judged by the new rule. **After it, open each run's Pending tab before pressing a button under an older Telegram message:** the button books the day as the app judges it now, which can differ from what that message showed.
 - **Log rows written before the deploy keep what they say.** `IB_ENGINE_VERSION` 4 is written to new rows only; an old row's assumed days have no `place` and no `seen`, and the page words them plainly.
 - **Do not restart the server in the minutes after a candle run that gained days.** The gained days live in the run's memory (see the known limits).
 
@@ -39,8 +40,11 @@ Plan: `docs/superpowers/plans/2026-12-01-ib-candles-in-use.md` (written before t
 - **The step after a candle run waits for a running pass of the 04:30 job before it serves any run** (`ibMorningIdle`), and sends only through `sendChangedOrders` with `onlyReplace`: nothing is sent that was not sent before.
 - **The message for a cycle that looks finished after a past day gained candles has a text of its own** (`ib-waiting-after-candles`; the 07:00 message says that no orders were sent), and is sent only when a gained day's take-profit, seen in a candle, is assumed filled (not for a wait with another cause, nor for a sale seen only in the day's high).
 - **`ibDayLogRepo.ordersForDates` is removed:** the labels read `sentForDates` and `barsOn`.
-- **The summary's note "These figures include assumed fills." also shows for an early sale.**
-- **The smoke's two direct writes** (the candle story lists its own): the database stamps `ib_day_logs.created_at` with its clock, which the judgement reads as the moment orders were sent, so `scripts/e2e-ib-candles-kit.ts` wraps `ibDayLogRepo.insert` for the story and sets the story's clock on each row right after the insert; and the story deletes its ticker's rows of `price_bars` and `price_bar_tickers` when it ends, so that the candle story's status route starts empty. Every candle is stored by the collector. `scripts/e2e.ts` hands `db.$client` to `checkIbStories` for this (one changed line, none added).
+- **The summary's note "These figures include assumed fills." also shows for an early sale.** The summary's shares, cash and average price are the books' (what the run holds now); one line names the position today's orders were computed from when it differs.
+- **An orders message says when the plan's own day has a take-profit the app already counts** (`ib-orders-early-assumed`, `ib-orders-early-booked`, from `plan.early`; nothing for `misfit`).
+- **A sent row's moment is written by the app** (`ib_day_logs.created_at` = `FROM_UNIXTIME(at)` from the clock of the job or the HTTP deps; the database's now only when no moment is given).
+- **A new fill's date defaults to today** when today's take-profit is assumed (the Telegram line invites that fill).
+- **The smoke's direct write** (the candle story lists its own): the story deletes its ticker's rows of `price_bars` and `price_bar_tickers` when it ends, so that the candle story's status route starts empty. Every candle is stored by the collector. `scripts/e2e.ts` hands `db.$client` to `checkIbStories` for this (one changed line, none added). A sent row's moment is written by the app from the story's clock (the kit's `pass` gives the job `now`).
 
 ## Known limits
 
@@ -65,15 +69,18 @@ Found by the build:
 - **The log check of a `provisional` row** logged before 07:30 reads as changed once a reading stored the candle as the reference.
 - **A `no-close` day** (its close missing for more than a day) counts as nothing, its early take-profit too.
 - **No way to say "it did not fill" before the day's close is counted:** the figures carry the assumed sale until "Edit and book" after the close.
-- **Which days gained candles is kept in memory by the collector run:** after a restart of the server or a failed send the changed orders are not sent again by themselves (the run page says they differ).
-- **The step after a candle run waits for a running morning pass with no upper bound** (inside the collector's flag, until the collector's 30-minute takeover) and logs nothing when the wait is long; a Telegram send or a database call that never returns inside a pass or a step stalls it the same way.
+- **Which days gained candles is kept in memory by the collector run:** after a restart of the server before the step ran the changed orders are not sent again by themselves (the run page says they differ); after a Telegram failure the `resend` row is already written, so the page reads "sent" and the owner presses "Resend" if the message did not arrive.
+- **The step after a candle run waits for a running morning pass with no upper bound** (inside the collector's flag, until the collector's 30-minute takeover) and logs one line when it starts to wait for a pass (`[ib-after-candles]`), nothing more when the wait is long; a Telegram send or a database call that never returns inside a pass or a step stalls it the same way.
 - **The same "replacement before the original" gap that the wait closes for the morning pass exists, more rarely, for a settle, "Resend", a confirm and the send after a recorded split:** their `resend` row is logged under the run lock and sent after it.
 - **The candles of today can be rewritten by a later collector run:** in the rare case that a high is taken back below the price, the assumed sale is gone again and nothing more is said (the line was sent).
 - **The step that tells and the run page read without the run lock** (as `/status` does).
 - **The waiting message after a gained day is filed in the notices feed with the kind of a skipped day** (`ib-skipped`).
 - **`loadIbParts` reads candles also for days settled by a booked fill (no mark);** the settled line needs one more candle read for a day settled by a mark.
 - **A booked fill's place is not shown anywhere but in the fill dialog's box.**
-- **A sent row's moment is the database's clock** (`created_at`), the candles' starts are the provider's. A skew of seconds between the two moves a window boundary only for a row written within seconds of a half-hour boundary.
+- **A sent row's moment is the app's clock, the candles' starts are the provider's.** A skew of seconds between the two moves a window boundary only for a row written within seconds of a half-hour boundary.
+- **A second sent row with the same take-profit** (a "Resend" of unchanged orders) switches off the daily-high rule for that day: the rule reads a day with a single row written before 09:30, so a price that only the day's high shows is then "uncertain" unless a candle shows it.
+- **An unreported split followed by "Start again":** the refetched candles of days before the split are in the provider's new terms and an owner's split converts nothing for a day's own basis, so open assumed days before a reverse split could read as reached (a candle's high in new terms against an order price in old ones).
+- **A take-profit screenshot row confirmed on a day not counted yet** is stored before the close whatever the candle says (the place of the order it is labelled against is judged without the close; the window is the hour between 16:00 and the evening close).
 - **The Telegram line `ib-ref-premarket` says "pre-market price at 04:30"** also when the day's reference is the close of the 04:00 candle (found by the smoke: "Reference price: $9.25 (pre-market price at 04:30)" for a run resumed at 07:15 and read at 07:30). The page and the log say `premarket` for both.
 - **A reading of the run page can write the day's reference price** (from 07:30, when none is stored and the 04:00 candle is): the first writer wins, as the spec says, so the page and the send use one price.
 
@@ -92,11 +99,9 @@ Code:
 
 Tests:
 
-- `db-ib-sent.test.ts` bounds `sentAt` within 5 seconds of the host clock (the database container's clock can drift): compare with `SELECT unix_timestamp()`.
 - `db-price-bars-days.test.ts` cleans `price_bars` only.
-- No test pins the identity check in `ibJudgedOrders` (two equal but separate orders); no test fails if the would-be fills of the write check lacked the place (no check reads the order within a day today); the early filter of `log-check.ts` has no test; `http-ib-early.test.ts`'s title names `/status`, which it does not check.
+- No test pins the identity check in `ibJudgedOrders` (two equal but separate orders); no test fails if the would-be fills of the write check lacked the place (no check reads the order within a day today).
 - `limitFirst` reads a flagged day's orders unjudged (as before the change); the early clause of `endsOnAssumption` cannot change the answer for a real caller.
-- `ib-after-candles-pass.test.ts` decides "not yet settled" with a 30 ms timer race.
 - Two true lines for one early day on the Pending tab.
 - The smoke does not drive: the "cycle may be finished" message of a gained day (`ib-after-candles-waiting.test.ts` does), a `misfit` early day, a flagged day judged with candles, a candle before a recorded split (`ib-assumed-candles-splits.test.ts`), a take-profit of type LOC, a run paused or closed on a day with an early sale, the dashboard's figures with an early sale.
 

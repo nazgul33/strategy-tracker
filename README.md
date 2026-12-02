@@ -292,7 +292,10 @@ it did not fill. A day with no stored candles is judged as it always was.
 
 **During the day.** The take-profit of today's orders is assumed filled, and counted, as soon as a
 candle run stores the candle that reached its price (the run that follows the half hour, so up to
-about half an hour later). The run page's shares drop and its cash rises at once and the Orders tab says where
+about half an hour later). The run page shows what the run holds: its shares drop and its cash rises at
+once, and a line under the figures names the position today's orders were computed from ("Today's
+orders were computed from the position before today's fills: 98 shares, cash $5,131.20, average
+$60.86."; no line while the two are the same). The Orders tab says where
 (under the take-profit row: "Price reached in the half hour from 10:00 (regular session); assumed
 filled."); the Pending tab has a line for the day ("2026-12-08: take-profit assumed filled (price
 reached in the half hour from 10:00, regular session); the rest is judged at the close."); the
@@ -309,6 +312,18 @@ day, the first time the app sees it:
 (The session reads "pre-market", "regular session" or "after hours"; when only the day's stored high
 shows it, the line says "was reached in the regular session (the day's high was $11.60)".) The line
 is not repeated by the next run or after a restart, and a line that reached nobody is tried again.
+
+Orders sent again later the same day (a settle, **Resend**, or the app itself) are made on the
+position before today's fills, so they still list a take-profit. When the day's take-profit is
+already assumed or booked, such a message says so in a line right after its first line (and the line
+"These replace the orders sent earlier today."):
+
+> Today's take-profit (74 @ $11.50) is already assumed filled: the price was reached in the half hour
+> from 10:00 New York (regular session). Place the take-profit below only if that order did not fill.
+
+or, when a take-profit fill is booked for the day: "Today's take-profit is already booked as filled.
+Do not place the take-profit below." Nothing is said when nothing is assumed (a morning message, or
+a take-profit that does not fit the run's fills).
 
 - **If it filled otherwise**, type the fill on the run's page: a take-profit fill typed (or
   confirmed from a screenshot) for that day stands in for the assumed one, and the sale counts once.
@@ -346,12 +361,21 @@ that waits on a split or is provisional. If the new judgement shows the cycle ma
 assumed take-profit sold the last shares) while today's orders are out, you get one message instead:
 "... New price data for an earlier day shows the cycle may be finished: an assumed take-profit sold
 the last shares. The orders sent for 2026-12-10 were made before that and belong to the cycle that
-looks finished. Settle the assumed days on the run page to start the next cycle; if the take-profit
-did not fill, use "Edit and book" there." The app does not remember which days gained candles: after
-a restart, or when a send fails, the run page says that the orders differ from the ones sent and you
+looks finished: if the take-profit did fill, cancel them at your broker. Settle the assumed days on
+the run page to start the next cycle; if the take-profit did not fill, use "Edit and book" there."
+The app does not remember which days gained candles: after
+a restart of the server before the step ran, the run page says that the orders differ from the ones
+sent and you press **Resend**. When a Telegram send fails after the orders were logged, the page
+reads "sent" (the row is written before the message goes out): if the message did not reach you,
 press **Resend**. The first read after you update can move figures: an open assumed day with stored
 candles (60 trading days at most) is judged by the new rule, so a take-profit that was "uncertain"
 can become "assumed filled".
+
+**Before and after an update that changes how days are judged.** Settle every open assumed day
+before the deploy (the Pending tab's "Filled as assumed" or "Edit and book"), so that nothing is
+left to be judged by the new rule. After it, open each run's Pending tab before you press a button
+under an older Telegram message: the button books the day as the app judges it now, which can
+differ from what that message showed.
 
 **The reference price of a day** is, in this order: the one already stored for the day, the
 pre-market price the 04:30 job asks the provider for (unchanged), the close of the day's 04:00
