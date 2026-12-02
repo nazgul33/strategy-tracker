@@ -92,7 +92,13 @@ Code:
 - A stored record of the gained days, so that a restart does not lose the report.
 - A marker like the morning pass's around the sends after a settle, "Resend", a confirm and a recorded split (the gap above).
 - A way to say "it did not fill" before the close is counted; showing a booked fill's place (the fills table).
-- The text of `ib-ref-premarket` for a candle's close (the web says "pre-market price" for both sources, which is right); the web's `ib.provisional` ("... The 04:30 job makes the orders final.") does not say that a reading from 07:30 with a stored 04:00 candle makes them final too.
+- The text of `ib-ref-premarket` ("pre-market price at 04:30") is also used for a 04:00 candle's close, which is the last pre-market trade before 04:30 (the web says "pre-market price" for both sources).
+- **The orders message's "already booked" line needs a stored candle.** An early entry exists only when a stored candle shows the take-profit price, so a take-profit fill typed before the collector run that stores the candle (or on a ticker whose candles are stopped), followed by a resend the same day, gets a replacement message that lists a take-profit with no line. This is as before the change; deriving the line from a booked take-profit fill dated the plan's day would close it.
+- **"Do not place the take-profit below" is too strong after a partial fill.** `ib-orders-early-booked` is sent for any take-profit fill booked for the day, whatever its shares: after a fill of 30 of 74 shares the replacement orders' take-profit still covers shares the first order did not sell. The assumed line can likewise point at a take-profit the new orders do not contain. Softer wording ("only for shares that order did not sell") is the fix.
+- **Telegram `/orders` lists today's sent take-profit with no word that it is assumed or booked** (it prints the orders as sent).
+- **The summary's basis line says "Today's orders" when none went out** (a paused or blocked plan with a fill dated today), and Mode, T, Star and Unit beside the books' shares are still the plan's, with no word.
+- **A `resend` row carries the clock read at the start of its request or step**, not at the insert, so a day's rows can ascend by id while their moments do not, by seconds; the window rule then gives a candle to the later row from its earlier stamp. It cannot reach the 04:00 candle unless a request that began before 04:30:00 logs its row after the pass stored the reference.
+- **`FROM_UNIXTIME` into a TIMESTAMP round-trips the instant in any session time zone except the repeated hour of a daylight-saving zone**, a Sunday night and never a trading time.
 - `reference-price.ts` (domain) imports `etTime` from `wire/deps`, as `order-day.ts` does.
 - `placeOf` in `pending-all.ts` works the place out a second time next to `bookIbFillsLocked` (they cannot differ for an as-expected row).
 - The simulator reading the same rule (the next round).
