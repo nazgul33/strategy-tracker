@@ -1,4 +1,5 @@
 import { Cron } from 'croner'
+import { runBarRemoval } from './bar-removal'
 import type { DayDeps } from './day'
 import { runEveningCloses } from './evening-closes'
 import { runDecemberNudge, runMorningPipeline, runReminder } from './day'
@@ -73,6 +74,17 @@ export function startJobs(deps: DayDeps, log?: (msg: string) => void): Cron[] {
     }
   })
   jobs.push(splitCalendar)
+
+  // every day at 09:45: clear of the candle runs (minutes 3 and 33), the calendar reads (:15) and the jobs on the hour and at :30
+  const barRemoval = new Cron('45 9 * * *', { timezone: 'America/New_York' }, async () => {
+    try {
+      const res = await runBarRemoval(deps)
+      log?.(typeof res === 'string' ? `bar removal: ${res}` : `bar removal: ${res.inUse} in use, ${res.told} told, ${res.removed} removed`)
+    } catch (e) {
+      log?.(`bar removal error: ${String(e)}`)
+    }
+  })
+  jobs.push(barRemoval)
 
   const nudge = new Cron('0 8 1 12 *', { timezone: 'America/New_York' }, async () => {
     try {
