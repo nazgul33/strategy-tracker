@@ -19,27 +19,33 @@ Stage 1 of the Infinite Buying simulator is built: a third candle source `sim`, 
 - A stored `barTickers` that is not a list makes the check fail for the day (nothing stamped, told or removed), where the design says "cannot be read": an unusable list is treated as an unread one, not as none, because none would make every listed ticker look idle.
 - `removeOn` (the day shown in the status route and the Settings table) of a told row with no last use at all is the day of the telling + 7 (the design does not cover it; the job stamps a row before it can be told).
 - A new row that a collect leaves behind after `failed` or `terms-changed` stays as a `sim` row with no candle; only `no-data` (an unknown symbol) removes it. It is collected for 60 days like any sim ticker, then removed by the daily check.
+- `priceBarRepo.remove(ticker, expect?)` takes the three use dates the daily check read and deletes nothing when the row's dates differ now, and the check reads what is in use again before a removal. A collect that finds its row gone after `stored` (the check removed it while the candles were fetched, so they may be gone too) makes the row again, writes no mark and answers 502 `try-again`, where the plan's Review Focus said "makes the row again and marks it": a mark would say `ready` for candles that are not there, and the fresh mark would keep the job on `5d`, so it would never heal. The next collect fetches again and marks.
 - `simBarTickers` asks for the tickers whose `sim_used_on` is on or after today less 59 days, which is the design's "less than 60 days before today".
 - The smoke departs from the brief's wording in three places, each said in its header: the unknown symbol is ZZZY (the earlier step keeps ZZZX's row, so "no row is left" could not be told from it); the story's other tickers are put on the owner's list around each check so that SIMA alone is idle (the earlier steps' rows are in no run or list, and would be told and removed too); the fake provider has 200 trading days instead of 130 (the removal check needs the clock 113 calendar days after the first collect). What the fake answers for the days the earlier steps use is unchanged, and no existing assertion changed.
 
 ## Known limits
 
 - Removing a ticker's candles loses what the provider no longer serves: its 30-minute candles older than about 60 trading days (the 1-hour ones go back about three years). A later collect fetches only what the provider still holds.
-- A removal is silent: the telling is the only message. A telling that reached no chat is not recorded, so the ticker is told again the next day and is never removed while no copy is recorded.
+- A removal is silent: the telling is the only message. A telling counts once its row in the notices feed is written, even when every Telegram send failed (`wire/broadcast.ts`); it is tried again the next day only when no copy at all was recorded, and the ticker is never removed while no copy is recorded.
 - The ready route's rule "marked today" reads the mark's time from the database clock, which the smoke's story clock cannot move; the smoke's `ready` answers rest on the newest-candle rule, and the other branch is covered by `bar-ready.test.ts`.
 - The check loads every IB run's summary once a day, which replays each run's books.
 - A collect on a held ticker answers 409 `ticker-held`: the owner starts it again from the Settings page first.
 
 ## What is left open
 
-- `dropIfEmpty`'s candle probe is a plain read, so a `store` that runs at the same moment on a ticker with no recorded split (no split row to lock) can leave candles with no row. A locking read would close it.
+- `dropIfEmpty`'s candle probe is a plain read, so a `store` that runs at the same moment on a ticker with no recorded split can leave candles with no row. A locking read on the probe would not close it: the store waits on the gap lock of the split rows and inserts after the row is gone. A `store` that commits after a deleter leaves candles with no row, and that state heals by itself: the job's next run `ensure`s the row, and the collect route makes it again.
 - `useForSim` is an `INSERT IGNORE` and then an `UPDATE`: the update is outside the deadlock retry, and the retry for a row that vanishes between the two has no test. `INSERT IGNORE` also swallows an error that is not a duplicate key (tickers are normalised and at most 16 characters, so nothing is truncated today).
-- The daily check reads what is in use once, before its loop, and `remove` does not check again, so a simulation or a run that starts in that moment can lose its candles. A conditional remove would close it.
+- The daily check reads what is in use again before each removal and `remove` deletes only while the row's three use dates are the ones the check read, so a simulation (`useForSim`) or a run that starts after the first read does not lose its candles. What is left is a run or a list entry added in the milliseconds between that second read and the delete: its candles go, and a new backfill heals it.
 - The ready route has no error handling of its own: a throwing `status()` is a bare 500.
-- In the collect route the second `markBackfilled` after the row was made again is not checked.
 - `apps/server/src/domain/repo-types.ts` is a little over 300 lines; the price-bar types could move to a file of their own.
 - `scripts/measure-bar-backfill.ts` skips the recording of reported splits (a fresh database has none to record), and reads `today` after the fetch.
-- Small test gaps: no test for `status()` throwing in the daily check; `price-bars-job-sim.test.ts` has two `useForSim` calls that do nothing in its list test.
+- Small test gaps: `price-bars-job-sim.test.ts` has two `useForSim` calls that do nothing in its list test.
+- For the plan of stage 2, to decide before the web calls the collect route:
+  - A sim ticker that has no candle (a symbol the provider knows and has nothing for answers `stored` with nothing written: the route marks it and answers 200 with count 0) or that falls behind (a halt) is named by the daily candle message (`bars-no-candles`, `bars-behind`) every day for up to 60 days, and the owner has no way to stop it (a listed ticker can be taken off the list; a sim ticker cannot). The simplest rule: leave `sim`-source tickers out of those two lines. Also decide what a collect that stored nothing should answer.
+  - The collect route passes no `onGained` to the collector: when it fills a hole of a past day for a ticker with an active Infinite Buying run, the job's next run finds those candles stored and the "orders sent again" step does not fire for them.
+  - The message says "run a simulation on {ticker}", which the owner cannot do until stage 2 is built (mean reversion's simulator does not count as use). The first telling can come 53 days after the deploy of this stage.
+  - "Will be removed on {date}" stays in the Settings table after the owner puts a told ticker on the list, until the next 09:45 check clears the telling.
+  - `GET .../ready` and `POST .../collect` read `status()`, which aggregates every candle of every ticker; `tickers.get` has the marks and the hold. Fine today; the popup of stage 2 calls these per step.
 
 ## Measured
 
