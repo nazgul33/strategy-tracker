@@ -21,6 +21,7 @@ import { IbRunsPage } from './pages/IbRuns';
 import { IbRunPage } from './pages/IbRun';
 import { IbPendingPage } from './pages/IbPending';
 import { IbSimPage } from './pages/IbSim';
+import { IbSimRunPage } from './pages/IbSimRun';
 import { PendingPage } from './pages/Pending';
 import { NotAvailablePage } from './pages/NotAvailable';
 import { VisionReviewPage } from './pages/VisionReview';
@@ -85,7 +86,7 @@ function pageFor(route: Exclude<PageRoute, { page: 'login' }>): Placed {
     case 'ibSim':
       return { node: <IbSimPage key={route.again ?? ''} again={route.again} />, nav: 'ib', section: 'sim' };
     case 'ibSimRun':
-      return { node: <div data-testid="ib-sim-run-page">{`#${route.id}`}</div>, nav: 'ib', section: 'sim' };
+      return { node: <IbSimRunPage key={route.id} id={route.id} />, nav: 'ib', section: 'sim' };
     case 'unavailable':
       return {
         node: <NotAvailablePage strategy={route.strategy} section={route.section} />,

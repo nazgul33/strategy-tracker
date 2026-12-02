@@ -102,7 +102,7 @@ describe('labels', () => {
   const ORDER_KINDS: IbOrderKind[] = ['main', 'average', 'ladder', 'quarter', 'take-profit', 'reverse-sell', 'reverse-buy'];
   const REMARKS: IbRemark[] = ['above-range', 'below-range', 'forced-minimum', 'big-number'];
   const WARNINGS: IbWarning[] = ['forced-minimum', 'no-cash', 'ref-fallback', 'missing-close', 'short-closes'];
-  const SOURCES: IbRefSource[] = ['premarket', 'last-close', 'provisional-close'];
+  const SOURCES: IbRefSource[] = ['premarket', 'last-close', 'provisional-close', 'premarket-1h'];
 
   type Label = (t: typeof en, value: never) => string;
   const CASES: [string, string[], Label][] = [
