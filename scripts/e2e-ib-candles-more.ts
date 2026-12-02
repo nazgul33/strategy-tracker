@@ -10,7 +10,7 @@ import { formatUsd } from '../packages/core/src/money'
 import { t } from '../packages/telegram/src/i18n'
 import { jsonOf } from './e2e-ctx'
 import { at, call, pendingOf, readFill, upload } from './e2e-ib-capture-kit'
-import { CN, CN_NAME, S, dayOf, morningOf, netShares, px, proceeds, same, settledLine, startOf, toldLine, tpOf, tpRow, type CandlesKit, type TpOrder } from './e2e-ib-candles-kit'
+import { CN, CN_NAME, S, dayOf, morningOf, netShares, nothing, px, proceeds, same, settledLine, startOf, toldLine, tpOf, tpRow, type CandlesKit, type TpOrder } from './e2e-ib-candles-kit'
 import { row } from './e2e-ib-kit'
 
 export async function checkCandlesMore(k: CandlesKit): Promise<void> {
@@ -37,8 +37,9 @@ async function typedTakeProfit(k: CandlesKit): Promise<void> {
   c.ok(d1.plan.early.length === 1 && d1.plan.early[0].why === 'assumed', 'plan.early: the day is assumed')
 
   k.clock(day, '10:45')
+  const since = await k.mark()
   const typed = await k.send('POST', `/ib/runs/${id}/fills`, { side: 'sell', shares: tp.shares, price: formatUsd(tp.price), filledOn: day, orderKind: 'take-profit' })
-  c.ok(typed.status === 201, `POST /fills sell ${tp.shares} sh @ ${formatUsd(tp.price)} (take-profit) dated ${day} -> 201`)
+  c.ok(typed.status === 201 && nothing(await since()), `POST /fills sell ${tp.shares} sh @ ${formatUsd(tp.price)} (take-profit) dated ${day} -> 201, and a typed fill sends nothing`)
   const d2 = await k.detail()
   c.ok(d2.plan.early.length === 1 && d2.plan.early[0].why === 'booked' && d2.plan.early[0].order.price === tp.order.price, `plan.early now says booked: ${d2.plan.early[0]?.why}`)
   c.ok(d2.books.shares === d1.books.shares && d2.books.cashCents === d1.books.cashCents && d2.pendingCount === d1.pendingCount && d2.sent === 'same',
@@ -84,7 +85,7 @@ async function resendDuringTheDay(k: CandlesKit): Promise<{ price: bigint; share
   'one message: the orders replace the earlier ones, with the new take-profit and not the old')
   c.ok(same(await k.sentRows(day), [{ kind: 'morning', tp: first.price }, { kind: 'resend', tp: second.price }]) && d2.sent === 'same', "the day's log has the morning row and one resend row, the orders stand as sent")
   const stamps = (await k.repos.ibDayLogRepo.listSent(id, day)).filter((r) => r.tradeDate === day).map((r) => r.sentAt)
-  c.ok(same(stamps, [Date.parse(`${day}T09:30:00Z`) / 1000, Date.parse(`${day}T16:00:00Z`) / 1000]), 'the rows are stamped with the story\'s clock (04:30 and 11:00 New York), the moments the windows start from')
+  c.ok(same(stamps, [Date.parse(`${day}T09:30:00Z`) / 1000, Date.parse(`${day}T16:00:00Z`) / 1000]), 'the kit\'s stamping wrapper reached both writers of a sent row (the job at 04:30 and the HTTP route at 11:00): the rows carry the story\'s clock, the moments the windows start from (this restates the kit\'s own write)')
   c.ok(same(d2.plan.early, [{ date: day, order: first.order, seen: { by: 'candle', at: startOf(day, '10:00'), session: 'regular' }, place: 'before-close', why: 'assumed' }]),
     "the first row's price, reached at 10:00, stays assumed (its order, not the new one)")
   c.ok(d2.books.shares === d1.books.shares && d2.pendingCount === d1.pendingCount - 1, 'the sale still fits and is counted once; day 5 is settled')
@@ -115,11 +116,12 @@ async function noCandles(k: CandlesKit, sold: { price: bigint; shares: number })
   c.ok(waiting.label === 'as-expected' && waiting.order.kind === 'take-profit' && waiting.order.price === sold.price.toString() && waiting.order.outcome === 'filled' && waiting.dupPrice === null,
     `the waiting row at the first row's price is as expected: ${waiting?.label}`)
   const before = await k.detail()
+  const confirmSince = await k.mark()
   const confirm = await call(k, 'POST', `/pending/${waiting.id}/confirm`, {})
   const confirmed = await jsonOf(confirm)
   const fill = (await k.fills()).find((f) => f.id === confirmed.fillId)
-  c.ok(confirm.status === 201 && confirmed.resent === false && fill.source === 'capture' && fill.orderKind === 'take-profit' && fill.dayPart === 'before-close' && String(fill.orderPrice) === sold.price.toString(),
-    'confirm: stored as a capture fill of the take-profit, before the close (the place of the order it answers), with its order price')
+  c.ok(confirm.status === 201 && confirmed.resent === false && nothing(await confirmSince()) && fill.source === 'capture' && fill.orderKind === 'take-profit' && fill.dayPart === 'before-close' && String(fill.orderPrice) === sold.price.toString(),
+    'confirm: stored as a capture fill of the take-profit, before the close (the place of the order it answers), with its order price, and nothing is sent (the stand-in fill changes no order)')
   const after = await k.detail()
   c.ok(same(after.books, before.books) && after.pendingCount === before.pendingCount && after.waitingCount === 0, 'the take-profit stands as booked: no figure moves')
 
@@ -132,9 +134,10 @@ async function noCandles(k: CandlesKit, sold: { price: bigint; shares: number })
   c.ok(evening.stored === 1 && (await k.repos.priceBarRepo.barsOn(CN, [day])).length === 0 && d.plan.early.length === 0, 'no candle of the day is stored, and nothing is early')
   c.ok(tpRow(a).outcome === 'filled' && tpRow(a).place === 'before-close' && same(tpRow(a).seen, { by: 'day-high' }) && a.high === tp.price.toString() && !(await k.notified(day, 'take-profit')),
     "judged by the day's high as before this change: filled before the close, seen by the day's high, no line told")
+  const settleSince = await k.mark()
   const settle = await jsonOf(await k.send('POST', `/ib/runs/${id}/assumed`, { through: day }))
   const stored = (await k.fills()).filter((f) => f.filledOn === day)
-  c.ok(settle.days.map((x: any) => x.date).includes(day) && stored[0].orderKind === 'take-profit' && stored[0].dayPart === 'before-close' && stored[0].source === 'assumed', `"Filled as assumed" stores the day's sale before the close: ${JSON.stringify(settle.days)}`)
+  c.ok(settle.days.map((x: any) => x.date).includes(day) && nothing(await settleSince()) && stored[0].orderKind === 'take-profit' && stored[0].dayPart === 'before-close' && stored[0].source === 'assumed', `"Filled as assumed" stores the day's sale before the close: ${JSON.stringify(settle.days)}`)
 }
 
 // ---- day 8: a settled day, told but unchanged ----------------------------------------------------------------------------------------------------
@@ -145,12 +148,13 @@ async function settledDay(k: CandlesKit): Promise<void> {
   const first = await k.collect(day, '04:33')
   c.ok(same(first.counts.gained, { [CN]: [S(6), S(7)] }) && first.msgs.length === 0, 'the 04:33 run fills in the afternoons of days 6 and 7, and sends nothing: the orders are the same')
   k.clock(day, '09:00')
+  const typedSince = await k.mark()
   const typed = await k.send('POST', `/ib/runs/${k.state.id}/fills`, { side: 'buy', shares: 5, price: '9.00', filledOn: day })
-  c.ok(typed.status === 201, 'POST /fills buy 5 sh @ 9.00 dated day 8 -> 201: the owner settles the day with a fill of another kind')
+  c.ok(typed.status === 201 && nothing(await typedSince()), 'POST /fills buy 5 sh @ 9.00 dated day 8 -> 201, nothing sent: the owner settles the day with a fill of another kind')
   const d1 = await k.detail()
   k.candle(day, '10:00', tp.price)
   const told = await k.collect(day, '10:33')
-  c.ok(same(told.msgs, [settledLine(tp.price, tp.shares, '10:00', 'regular', day)]), `the 10:33 run tells the settled line, exactly: ${told.msgs[0]}`)
+  c.ok(same(told.msgs, [settledLine(tp.price, '10:00', 'regular', day)]), `the 10:33 run tells the settled line, exactly: ${told.msgs[0]}`)
   const d2 = await k.detail()
   c.ok(d2.plan.early.length === 0 && same(d2.books, d1.books) && d2.pendingCount === d1.pendingCount && d2.sent === 'same', 'nothing is assumed: no early day, no figure moves, the orders stand')
   c.ok((await k.collect(day, '11:03')).msgs.length === 0 && await k.notified(day, 'take-profit'), 'the 11:03 run tells nothing; ib_day_notices has the day')

@@ -44,9 +44,11 @@ export const same = (a: unknown, b: unknown): boolean => text(a) === text(b)
 /** The line the owner is told once when the candles show a take-profit reached (`ib-take-profit-assumed`). */
 export const toldLine = (price: bigint, shares: number, time: string, session: 'pre' | 'regular' | 'post'): string =>
   t('ib-take-profit-assumed', 'en', { name: CN_NAME, ticker: CN, price: px(price), shares, time, session: sessionWord(session) })
-/** The line when the day is settled already (`ib-take-profit-settled`). */
-export const settledLine = (price: bigint, shares: number, time: string, session: 'pre' | 'regular' | 'post', date: ISODate): string =>
-  t('ib-take-profit-settled', 'en', { name: CN_NAME, ticker: CN, price: px(price), shares, time, session: sessionWord(session), date })
+/** The line when the day is settled already (`ib-take-profit-settled`: it names no share count). */
+export const settledLine = (price: bigint, time: string, session: 'pre' | 'regular' | 'post', date: ISODate): string =>
+  t('ib-take-profit-settled', 'en', { name: CN_NAME, ticker: CN, price: px(price), time, session: sessionWord(session), date })
+/** True when an action (see `mark`) sent nothing: no web message, no job or collector message, no log row. */
+export const nothing = (s: { web: string[]; msgs: string[]; rows: number }): boolean => s.web.length === 0 && s.msgs.length === 0 && s.rows === 0
 
 /** A take-profit order of the wire form: price in myriadths as text. */
 export interface TpOrder { side: 'sell'; type: 'limit'; kind: 'take-profit'; price: string; shares: number; remarks: string[] }
@@ -138,6 +140,16 @@ export async function makeCandlesKit(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps
     },
     /** What the web told the chat (a settle or a resend through the routes) since `from` (an index of `httpSent`). */
     web: (from: number): string[] => k.httpSent.slice(from),
+    /**
+     * A mark taken BEFORE an action: the returned function says what the action sent since (the web's messages of the routes, the job's and the
+     * collector's messages, and the log rows written: a resend writes one). An action that must send nothing is checked with `nothing(await since())`.
+     */
+    mark: async () => {
+      const web = k.httpSent.length
+      const msgs = sent.length
+      const rows = (await k.log()).length
+      return async () => ({ web: k.httpSent.slice(web), msgs: sent.slice(msgs).map((s) => s.text), rows: (await k.log()).length - rows })
+    },
     /** The ticker's rows in `price_bars` and `price_bar_tickers` are deleted, so that the candle story starts with none. */
     cleanup: async () => {
       await pool.query('DELETE FROM price_bars WHERE ticker = ?', [CN])

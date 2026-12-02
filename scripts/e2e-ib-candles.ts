@@ -12,12 +12,12 @@
  * The step's asserts are relative to the run page as it was a moment before (what a sale changes), and exact for the take-profit order, the
  * messages (as the catalogs word them) and the rows of the tables.
  */
-import { formatUsd } from '../packages/core/src/money'
+import { formatUsd, roundDiv } from '../packages/core/src/money'
 import type { HttpDeps } from '../apps/server/src/http/app'
 import type { DayDeps } from '../apps/server/src/pipeline/day'
 import { jsonOf, type E2eCtx } from './e2e-ctx'
 import { checkCandlesEnd } from './e2e-ib-candles-end'
-import { CN, CN_NAME, S, dayOf, makeCandlesKit, morningOf, netShares, proceeds, same, startOf, toldLine, tpRow, type CandlesKit } from './e2e-ib-candles-kit'
+import { CN, CN_NAME, S, dayOf, makeCandlesKit, morningOf, netShares, nothing, proceeds, px, same, startOf, toldLine, tpRow, type CandlesKit } from './e2e-ib-candles-kit'
 import { checkCandlesMore } from './e2e-ib-candles-more'
 import { closeOthers } from './e2e-split-calendar-ib'
 import type { Pool, Repos } from './e2e-price-bars-kit'
@@ -33,8 +33,12 @@ export async function checkIbCandles(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps
     await checkCandlesMore(k)
     await checkCandlesEnd(k)
   } finally {
-    await k.cleanup()
-    k.restore()
+    // the wrapped `insert` and the clock go back first, whatever a step did; the clean-up then runs even if the restore threw
+    try {
+      k.restore()
+    } finally {
+      await k.cleanup()
+    }
   }
 }
 
@@ -98,11 +102,11 @@ async function reachedInTheDay(k: CandlesKit): Promise<void> {
   c.ok(d3.books.shares === d0.books.shares + netShares(a) && a.rows.filter((r: any) => r.kind === 'take-profit').length === 1, "the sale is counted once, beside the day's buys")
 
   // "Filled as assumed": the sale is stored before the close, and no figure moves
+  const since = await k.mark()
   const press = await k.send('POST', `/ib/runs/${k.state.id}/assumed`, { through: day })
   const body = await jsonOf(press)
-  const texts = k.texts().length
   const fills = (await k.fills()).filter((f) => f.filledOn === day)
-  c.ok(press.status === 200 && body.days.length === 1 && body.days[0].date === day && body.days[0].fills === fills.length && body.resent === false && k.texts().length === texts,
+  c.ok(press.status === 200 && body.days.length === 1 && body.days[0].date === day && body.days[0].fills === fills.length && body.resent === false && nothing(await since()),
     `POST /assumed through ${day} -> ${fills.length} fills, nothing sent again: ${JSON.stringify(body)}`)
   c.ok(fills[0].side === 'sell' && fills[0].orderKind === 'take-profit' && fills[0].dayPart === 'before-close' && fills[0].source === 'assumed' && String(fills[0].orderPrice) === tp.order.price
     && fills.slice(1).every((f) => f.side === 'buy' && f.dayPart === 'close' && f.source === 'assumed'), 'the take-profit is the first fill of the day, before the close (day_part), the buys at the close')
@@ -134,14 +138,30 @@ async function reachedAfterHours(k: CandlesKit): Promise<void> {
     `the take-profit is assumed filled after the close, seen in the 17:30 candle: ${JSON.stringify(tpRow(a).seen)}`)
   c.ok(d2.books.shares === d0.books.shares + netShares(a) && (await k.collect(day, '18:33')).msgs.length === 0 && await k.notified(day, 'take-profit'), "the sale is counted once, a second run tells nothing, ib_day_notices has the day")
 
+  // The run's average after the day, worked out here from the day's rows by the order the books apply them in (the buys at the close, in the
+  // order of the rows, then the sale after the close). A buy makes avg = roundDiv(avg * shares + price * n, shares + n) and shares += n; a sale
+  // leaves the average as it is. A sale counted first would leave fewer shares when the buys average in, which gives another average.
+  const buys = a.rows.filter((r: any) => r.outcome === 'filled' && r.side === 'buy')
+  const averageAfter = (saleFirst: boolean): bigint => {
+    let shares = BigInt(d0.books.shares) - (saleFirst ? BigInt(tp.shares) : 0n)
+    let avg = BigInt(d0.books.avg)
+    for (const r of buys) {
+      avg = roundDiv(avg * shares + BigInt(r.fillPrice) * BigInt(r.shares), shares + BigInt(r.shares))
+      shares += BigInt(r.shares)
+    }
+    return avg
+  }
+  c.ok(averageAfter(false) !== averageAfter(true) && d2.books.avg === averageAfter(false).toString(),
+    `the average after the day is ${px(averageAfter(false))}, the buys then the sale (the sale first would give ${px(averageAfter(true))}): ${d2.books.avg}`)
+  const since = await k.mark()
   const body = await jsonOf(await k.send('POST', `/ib/runs/${k.state.id}/assumed`, { through: day }))
   const fills = (await k.fills()).filter((f) => f.filledOn === day)
   const last = fills.at(-1)
-  c.ok(body.resent === false && body.days[0].fills === fills.length && last.side === 'sell' && last.orderKind === 'take-profit' && last.dayPart === 'after-close'
+  c.ok(body.resent === false && nothing(await since()) && body.days[0].fills === fills.length && last.side === 'sell' && last.orderKind === 'take-profit' && last.dayPart === 'after-close'
     && fills.slice(0, -1).every((f) => f.side === 'buy' && f.dayPart === 'close') && last.id > Math.max(...fills.slice(0, -1).map((f) => f.id)),
   'the take-profit is stored last, after the close (day_part), behind the buys at the close')
   const d3 = await k.detail()
-  c.ok(same(d3.books, d2.books) && d3.pendingCount === 0, 'no figure moves')
+  c.ok(same(d3.books, d2.books) && d3.books.avg === averageAfter(false).toString() && d3.pendingCount === 0, 'no figure moves: the booked fills give the same average')
 }
 
 // ---- day 4: reached in the 08:00 pre-market candle --------------------------------------------------------------------------------------------
@@ -160,10 +180,11 @@ async function reachedInPreMarket(k: CandlesKit): Promise<void> {
 
   // "Edit and book": the sale as the owner books it (a take-profit fill of a normal take-profit is before the close), the day's buys as not filled
   await k.closeDay(day)
+  const since = await k.mark()
   const edit = await k.send('PUT', `/ib/runs/${k.state.id}/assumed/${day}`, { fills: [{ side: 'sell', shares: tp.shares, price: formatUsd(tp.price), orderKind: 'take-profit' }] })
   const body = await jsonOf(edit)
   const fills = (await k.fills()).filter((f) => f.filledOn === day)
-  c.ok(edit.status === 201 && body.ids.length === 1 && body.resent === false && fills.length === 1 && fills[0].source === 'manual' && fills[0].orderKind === 'take-profit' && fills[0].dayPart === 'before-close',
+  c.ok(edit.status === 201 && body.ids.length === 1 && body.resent === false && nothing(await since()) && fills.length === 1 && fills[0].source === 'manual' && fills[0].orderKind === 'take-profit' && fills[0].dayPart === 'before-close',
     `PUT /assumed/${day} with the take-profit line -> 201: stored manual, before the close: ${JSON.stringify(body)}`)
   const d2 = await k.detail()
   c.ok(d2.books.shares === d0.books.shares - tp.shares && d2.pendingCount === 0 && same((await k.repos.ibSettledDayRepo.listForRun(k.state.id)).map((m) => `${m.tradeDate} ${m.how}`).slice(-1), [`${day} manual`]),

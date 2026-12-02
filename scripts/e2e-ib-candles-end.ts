@@ -10,7 +10,7 @@
  */
 import { t } from '../packages/telegram/src/i18n'
 import { jsonOf } from './e2e-ctx'
-import { CN, CN_NAME, S, dayOf, morningOf, px, same, startOf, tpOf, tpRow, usd, type CandlesKit } from './e2e-ib-candles-kit'
+import { CN, CN_NAME, S, dayOf, morningOf, nothing, px, same, startOf, tpOf, tpRow, usd, type CandlesKit } from './e2e-ib-candles-kit'
 import { row } from './e2e-ib-kit'
 
 export async function checkCandlesEnd(k: CandlesKit): Promise<void> {
@@ -46,7 +46,8 @@ async function pastDayGains(k: CandlesKit): Promise<void> {
 
   // day 10: the morning's orders are made on that judgement; the 04:33 run fills the hole in, the sale is assumed, the orders change
   const morning = await k.pass(day, '04:30')
-  const before = tpOf(await k.detail())
+  const dBefore = await k.detail()
+  const before = tpOf(dBefore)
   c.ok(morning.counts.sent === 1 && morning.msgs[0]!.includes(uncertainLine(tp)), `the 04:30 orders of day 10 explain day 9: ${uncertainLine(tp)}`)
   const run = await k.collect(day, '04:33')
   const d2 = await k.detail()
@@ -55,8 +56,11 @@ async function pastDayGains(k: CandlesKit): Promise<void> {
   c.ok(same(run.counts.gained, { [CN]: [hole] }) && run.msgs.length === 1, `the 04:33 run fills in day 9's afternoon and sends one message: ${JSON.stringify(run.counts.gained)}`)
   c.ok(text.startsWith(t('ib-orders-head', 'en', { name: CN_NAME, ticker: CN, date: day, cycle: 1 })) && text.includes(t('ib-orders-replace', 'en')), 'it is the orders message, and it says that it replaces the earlier orders')
   c.ok(text.includes(t('ib-assumed-day', 'en', { date: hole, close: px(usd('9.00')) })) && text.includes(seenLine(tp, '14:00')), `day 9 is explained with the half hour the take-profit was reached in: ${seenLine(tp, '14:00')}`)
-  c.ok(after.shares < before.shares && text.includes(row('sell', 'limit', 'take-profit', after.shares, after.price)) && !text.includes(row('sell', 'limit', 'take-profit', before.shares, before.price)),
-    `the sale is counted, so the take-profit is ${after.shares} sh (it was ${before.shares}) and the message has the new order only`)
+  // the sale counts once: the plan holds exactly what the first plan held less the shares of day 9's take-profit, and the new take-profit is what is left after the quarter
+  const left = dBefore.plan.shares - tp.shares
+  c.ok(d2.plan.shares === left && after.shares === left - Math.floor(left / 4) && d2.books.shares === dBefore.books.shares - tp.shares
+    && text.includes(row('sell', 'limit', 'take-profit', after.shares, after.price)) && !text.includes(row('sell', 'limit', 'take-profit', before.shares, before.price)),
+    `the sale is counted once: ${dBefore.plan.shares} sh - ${tp.shares} sold = ${left} sh, so the take-profit is ${after.shares} sh (it was ${before.shares}) and the message has the new order only`)
   c.ok(same(await k.sentRows(day), [{ kind: 'morning', tp: before.price }, { kind: 'resend', tp: after.price }]) && d2.sent === 'same' && !(await k.notified(day, 'settle-waiting')),
     "the day's log has the morning row and one resend row; the orders stand as sent; the waiting message was not needed")
   const second = await k.collect(day, '05:03')
@@ -64,10 +68,11 @@ async function pastDayGains(k: CandlesKit): Promise<void> {
 
   await k.collect(day, '10:33')
   k.clock(day, '10:40')
+  const since = await k.mark()
   const press = await jsonOf(await k.send('POST', `/ib/runs/${id}/assumed`, { through: hole }))
   const fills = (await k.fills()).filter((f) => f.filledOn === hole)
   const d3 = await k.detail()
-  c.ok(press.days[0].date === hole && press.resent === false && fills[0].orderKind === 'take-profit' && fills[0].dayPart === 'before-close' && fills[0].source === 'assumed' && d3.pendingCount === d2.pendingCount - 1,
+  c.ok(press.days[0].date === hole && press.resent === false && nothing(await since()) && fills[0].orderKind === 'take-profit' && fills[0].dayPart === 'before-close' && fills[0].source === 'assumed' && d3.pendingCount === d2.pendingCount - 1,
     '"Filled as assumed" for day 9 stores the sale before the close and sends nothing')
   await k.closeDay(day)
 }
