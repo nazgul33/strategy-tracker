@@ -132,6 +132,7 @@ async function main(): Promise<void> {
     allowedChatIds: tg?.allowedChatIds ?? [],
     send,
     routeCapture: makeCaptureRouting(captureRouteDeps),
+    collectBars: dayDeps.priceBars!.collect,
   })
 
   // web build if `bun run --cwd apps/web build` was run; SPA fallback for deep links
