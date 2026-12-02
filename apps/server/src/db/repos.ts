@@ -9,6 +9,7 @@ import { getSplitCalendarRepos } from './repos-split-calendar'
 import { getVisionRepos } from './repos-vision'
 import { getVrRepos } from './repos-vr'
 import { getIbRepos } from './repos-ib'
+import { getIbSimRepos } from './repos-ib-sim'
 import { getCaptureChoiceRepos } from './repos-capture-choice'
 import type { CorrectionRepo, CorrectionRow } from '../domain/correction-types'
 import type {
@@ -173,5 +174,5 @@ export function getRepos(db: Db) {
   }
   const simRepo = getSimRepo(db)
   const { priceHistoryRepo, barCoverageRepo, priceSplitRepo } = getBarRepos(db)
-  return { runRepo, orderRepo, fillRepo, priceHistoryRepo, barCoverageRepo, priceSplitRepo, ...getPriceBarRepos(db), ...getSplitCalendarRepos(db), pendingRepo, correctionRepo, captureRepo, ledgerRepo, notificationRepo, bucketRepo, settingsRepo, poolEditRepo, simRepo, ...getVisionRepos(db), ...getVrRepos(db), ...getIbRepos(db), ...getCaptureChoiceRepos(db) }
+  return { runRepo, orderRepo, fillRepo, priceHistoryRepo, barCoverageRepo, priceSplitRepo, ...getPriceBarRepos(db), ...getSplitCalendarRepos(db), pendingRepo, correctionRepo, captureRepo, ledgerRepo, notificationRepo, bucketRepo, settingsRepo, poolEditRepo, simRepo, ...getVisionRepos(db), ...getVrRepos(db), ...getIbRepos(db), ...getIbSimRepos(db), ...getCaptureChoiceRepos(db) }
 }

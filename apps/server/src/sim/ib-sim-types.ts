@@ -57,3 +57,24 @@ export interface SimState {
   candles: Map<ISODate, SimDayCandles>
   nextFillId: number; nextSentId: number
 }
+
+export interface IbSimHead {
+  ticker: string; from: ISODate; to: ISODate; firstDay: ISODate; lastDay: ISODate; settings: IbSettings; costPpm: number; engineVersion: number
+  figures: IbSimFigures; stopReason: 'no-funds' | null; stoppedOn: ISODate | null
+}
+export interface IbSimRow extends IbSimHead { id: number; createdAt: string }
+export interface IbSimListRow { id: number; ticker: string; from: ISODate; to: ISODate; poolCents: number; resultCents: number; createdAt: string }
+export interface IbSimRepo {
+  /** One transaction: the sim, its cycles, its days (100 a statement); nothing is left when any of it fails. */
+  insert(head: IbSimHead, cycles: IbSimCycleRecord[], days: IbSimDayRecord[]): Promise<number>
+  /** Newest first. */
+  list(): Promise<IbSimListRow[]>
+  get(id: number): Promise<IbSimRow | null>
+  /** Ascending seq. */
+  cycles(id: number): Promise<IbSimCycleRecord[]>
+  /** The light columns only, ascending date, `limit` rows from the `offset`-th, and the cycle's number of days. */
+  days(id: number, cycleSeq: number, page: { offset: number; limit: number }): Promise<{ days: IbSimDayLight[]; total: number }>
+  day(id: number, date: ISODate): Promise<IbSimDayRecord | null>
+  /** One transaction; false when there is no such sim. */
+  remove(id: number): Promise<boolean>
+}

@@ -17,6 +17,7 @@ import { candle } from './price-bar-fixture'
 import type { BarSize } from '@st/market-data/intraday'
 import type { CollectOutcome, CollectRange } from '../src/market/price-bars'
 import { makeSplitCalendarFake } from './split-calendar-fakes'
+import { makeIbSimFake } from './ib-sim-fakes'
 
 export function makeFakes() {
   let runIdSeq = 1
@@ -132,6 +133,7 @@ export function makeFakes() {
     async insert(input: { runId: number; poolCents: number }) { poolEdits.push({ id: poolEdits.length + 1, ...input }) },
   } satisfies HttpRepoSurface['poolEditRepo']
   const { repo: simRepo, simRuns, simDays } = fakeSimRepo()
+  const ibSim = makeIbSimFake()
   type FakeBar = { ticker: string; tradeDate: string; open?: bigint; high?: bigint; low?: bigint; close: bigint }
   const priceHistory: FakeBar[] = []
   const priceHistoryRepo = {
@@ -206,11 +208,11 @@ export function makeFakes() {
   const { priceSplits, priceSplitRepo } = makePriceSplitFake(priceHistory, ibFakes.refs)
   const repos = {
     ...vrFakes.repos, ...ibFakes.repos, captureChoiceRepo: choiceFakes.captureChoiceRepo, runRepo, bucketRepo, orderRepo, fillRepo, pendingRepo, correctionRepo: correctionFake.repo, captureRepo, captureImageRepo, visionReviewRepo, ledgerRepo, notificationRepo,
-    settingsRepo, poolEditRepo, simRepo, priceHistoryRepo, barCoverageRepo, priceSplitRepo, priceBarRepo, splitCalendarRepo: cal.splitCalendarRepo,
+    settingsRepo, poolEditRepo, simRepo, ibSimRepo: ibSim.repo, priceHistoryRepo, barCoverageRepo, priceSplitRepo, priceBarRepo, splitCalendarRepo: cal.splitCalendarRepo,
   } satisfies HttpRepoSurface
   const vr = { runs: vrFakes.runs, cycles: vrFakes.cycles, fills: vrFakes.fills, cash: vrFakes.cash, pending: vrFakes.pending }
   const ib = { runs: ibFakes.runs, cycles: ibFakes.cycles, fills: ibFakes.fills, corrections: ibFakes.corrections, holds: ibFakes.holds, refs: ibFakes.refs, logs: ibFakes.logs, settled: ibFakes.settled, pending: ibFakes.pending, visionReviews: ibFakes.visionReviews }
-  return { repos, vr, ib, choices: choiceFakes.choices, corrections: correctionFake.store, runs, poolEdits, fills, ledger, orders, pending, captureImages, visionReviews, notifications, sent, settings, states, simRuns, simDays, priceHistory, coverage, priceSplits, bars, cal }
+  return { repos, vr, ib, choices: choiceFakes.choices, corrections: correctionFake.store, runs, poolEdits, fills, ledger, orders, pending, captureImages, visionReviews, notifications, sent, settings, states, simRuns, simDays, ibSim, priceHistory, coverage, priceSplits, bars, cal }
 }
 
 export const PASSWORD = 'secret'
