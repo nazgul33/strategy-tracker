@@ -36,7 +36,7 @@ describe('IbSummary', () => {
     [...container.querySelectorAll('*')].find((e) => e.children.length === 0 && e.textContent === label)!
       .nextElementSibling as HTMLElement;
   const stat = (label: string) => valueEl(label).textContent;
-  const note = () => container.querySelector('[data-testid="ibFillsTodayNote"]');
+  const note = () => container.querySelector('[data-testid="ibPlanBasis"]');
 
   beforeEach(() => {
     container = document.createElement('div');
@@ -93,16 +93,16 @@ describe('IbSummary', () => {
     expect([...container.querySelectorAll('*')].some((e) => e.children.length === 0 && e.textContent === 'Star %')).toBe(false);
   });
 
-  it('takes the position from the plan and the value and fees from the books, with a note when the shares differ', async () => {
+  it('takes every figure from the books, with a line naming the plan\'s position when they differ', async () => {
     await render({
       ...IB_DETAIL,
       books: { ...IB_DETAIL.books, shares: 11, valueCents: 700_000, runFeesCents: 123 },
     });
-    expect(stat('Shares')).toBe('8');
+    expect(stat('Shares')).toBe('11');
     expect(stat('Value')).toBe('$7,000.00');
     expect(stat('Total fees')).toBe('$1.23');
     expect(note()!.textContent).toBe(
-      "The shares, cash and T above are the position the orders are based on. Fills dated on the order day count from the next morning.",
+      "Today's orders were computed from the position before today's fills: 8 shares, cash $5,131.20, average $60.86.",
     );
   });
 

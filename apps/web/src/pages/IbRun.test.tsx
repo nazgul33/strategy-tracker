@@ -142,7 +142,7 @@ describe('IbRunPage', () => {
     expect(document.querySelectorAll('[data-testid="ibExplain"] li')).toHaveLength(12);
     expect(byId('ibHoldBanner')).toBeNull();
     expect(byId('ibSplitBanner')).toBeNull();
-    expect(byId('ibFillsTodayNote')).toBeNull();
+    expect(byId('ibPlanBasis')).toBeNull();
   });
 
   it('shows the five parts in order: header, summary, orders, tabs', async () => {
@@ -232,11 +232,11 @@ describe('IbRunPage', () => {
     expect(byId('ibWarnings')!.textContent).toBe('No pre-market price was available, so the last close is the reference price.');
   });
 
-  it('notes that fills dated on the order day count from the next morning when the books differ from the plan', async () => {
+  it('shows the books\' figures and names the position the orders were computed from when the books differ from the plan', async () => {
     detail = { ...IB_DETAIL, books: { ...IB_DETAIL.books, shares: 11 } };
     await render();
-    expect(byId('ibFillsTodayNote')).not.toBeNull();
-    expect(stat('Shares')).toBe('8');
+    expect(byId('ibPlanBasis')).not.toBeNull();
+    expect(stat('Shares')).toBe('11');
   });
 
   it('keeps the root attributes while loading and then shows the run', async () => {
