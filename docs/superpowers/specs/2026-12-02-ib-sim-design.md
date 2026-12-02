@@ -45,6 +45,12 @@ Two things come with it:
 11. Build order: candles for sims, then the sim, then the run page.
 12. The popup has the mockup's four lines, each a request of its own, so that "Daily prices" and
     "Running the simulation" fail and are retried apart.
+13. (2026-12-02, after stage 1 was merged) A sim ticker is named neither on the "behind" nor on the
+    "no candles" line of the daily candle message, and the removal message is one message a check
+    listing the tickers (both built). A 30-minute collect that leaves the ticker with no candle at
+    all stops the popup with a reason of its own: the route answers 404 `no-candles` and marks
+    nothing (built in stage 2, first task). A ticker that has candles but lacks some days is not
+    stopped: those days are judged on daily prices, as a real run with no candle for a day is.
 
 Everything else in this document is the writer's call and is marked "(call)" where it decides
 something the owner would notice.
@@ -193,6 +199,10 @@ ticker is upper-cased and must pass the owner list's rule (1 to 10 ASCII letters
   `unknown-symbol` for `no-data`, removing the row again when this call made it and it has no
   candle; 409 `bars-30m-first` for a `1h` call before the 30-minute backfill is marked; and 502
   `try-again` for any other outcome (`failed`, `split-pending`, `splits-changed`).
+  (Decision 13, built in stage 2: a `30m` collect that answers `stored` while the ticker then has no
+  30-minute candle at all answers 404 `no-candles` instead, writes no mark, and removes the row
+  again when this call made it; a `1h` collect that stores nothing is not refused, as the
+  30-minute candles carry the recent days.)
 
 The collector is used as it is: its guards, its hold and its split recording apply, and a split it
 records is announced as always. A step is therefore the candle request and, at times, guard 3's
@@ -357,7 +367,8 @@ about 3 years" (the collect route, a step that is `done` already shown as done),
 running, done (the candle steps with the count stored) or failed (with the reason and "Try again",
 which resumes at that step), so a failure of the price provider and a failure of the sim are on
 lines of their own. `ticker-held` says the ticker's candles are stopped and points to the Settings
-page; `unknown-symbol` says the price provider does not know the symbol. Cancel and Close stop the
+page; `unknown-symbol` says the price provider does not know the symbol; `no-candles` says the
+price provider has no intraday candles for the ticker (decision 13). Cancel and Close stop the
 popup after the running request; what is stored stays. A ticker whose candles are ready shows no
 popup: the last two requests run behind the button's busy state, and a failure of either is shown
 on the form.
