@@ -3,7 +3,7 @@ import { MarketDataError } from '@st/market-data'
 import { Hono, type Context } from 'hono'
 import { oneBarTicker } from '../../domain/bar-ready'
 import { IbBadInput } from '../../domain/ib/runs'
-import { parseIbSimBody, parseSimRange, readSimDaily, runIbSim, type IbSimDeps } from '../../sim/ib-sim-run'
+import { parseIbSimBody, parseSimRange, readSimDaily, realDay, runIbSim, type IbSimDeps } from '../../sim/ib-sim-run'
 import { jsonBig, type HttpDeps } from '../app'
 
 const MAX_PAGE = 100
@@ -82,7 +82,8 @@ export function ibSimRouter(deps: HttpDeps): Hono {
 
   r.get('/sims/:id/days/:date', async (c) => {
     const id = idOf(c.req.param('id'))
-    const day = id === null ? null : await deps.repos.ibSimRepo.day(id, c.req.param('date'))
+    const date = c.req.param('date')
+    const day = id === null || !realDay(date) ? null : await deps.repos.ibSimRepo.day(id, date)
     if (day === null) return c.json(notFound, 404)
     const { stateJson, ordersJson, explainJson, assumedJson, assumedExplainJson, ...light } = day
     return c.json(jsonBig({

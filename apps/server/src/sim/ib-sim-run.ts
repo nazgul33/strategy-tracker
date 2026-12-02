@@ -13,7 +13,7 @@ import type { IbSimInput, IbSimRepo } from './ib-sim-types'
 export const SIM_REACH_DAYS = 730
 export const SIM_LEAD_DAYS = 20
 
-const realDay = (v: unknown): v is ISODate =>
+export const realDay = (v: unknown): v is ISODate =>
   typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && addDays(v, 0) === v
 
 /** Throws IbBadInput('from' | 'to' | 'range'): from a real day not before today - 730 days; to a real day not after the last finished trading day; from <= to; a trading day between. */

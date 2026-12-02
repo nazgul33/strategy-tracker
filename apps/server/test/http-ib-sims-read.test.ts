@@ -96,6 +96,19 @@ describe('reading sims', () => {
     expect((await s.req('DELETE', '/api/ib/sims/x')).status).toBe(404)
   })
 
+  test('a day address that is not a real date answers 404 before the repository is read', async () => {
+    const s = await twoSims()
+    const asked: string[] = []
+    const day = s.f.ibSim.repo.day
+    s.f.ibSim.repo.day = async (id, date) => { asked.push(date); return day(id, date) }
+    for (const date of ['2027-02-30', 'x', '2027-1-4', '20270104', '2027-01-04x']) {
+      expect({ date, status: (await s.req('GET', `/api/ib/sims/1/days/${date}`)).status }).toEqual({ date, status: 404 })
+    }
+    expect(asked).toEqual([])
+    expect((await s.req('GET', '/api/ib/sims/1/days/2027-01-04')).status).toBe(200)
+    expect(asked).toEqual(['2027-01-04'])
+  })
+
   test('delete: 204, then 404, and the sim\'s routes answer 404; the other sim stays', async () => {
     const s = await twoSims()
     expect((await s.req('DELETE', '/api/ib/sims/1')).status).toBe(204)
