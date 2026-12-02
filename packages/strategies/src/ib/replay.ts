@@ -1,7 +1,7 @@
 import { roundDiv } from '@st/core/money'
 import type { ISODate } from '@st/core'
 import { isTradingDay, nextTradingDay, prevTradingDay } from '@st/calendar'
-import { ibBooks } from './books'
+import { ibBooksStepper } from './books'
 import { cmpFrac, ibT, reverseExitAbove } from './math'
 import type { IbClose, IbCorrection, IbCycleParams, IbDayKind, IbFill, IbHold, IbMode, IbMorning, IbPriceSplit, IbWarning } from './types'
 
@@ -47,14 +47,18 @@ export function ibReplay(i: {
   let reverseEnteredOn: ISODate | null = null
   let reverseReason: 't' | 'cash' | null = null
   let returned = false
+  const booksAt = ibBooksStepper(cycle, fills, corrections)
+  let seen = 0
 
   for (; d <= target; d = nextTradingDay(d)) {
-    const books = ibBooks(cycle, fills, corrections, d)
+    const books = booksAt(d)
     const t = ibT(books.shares, books.avg, cycle.poolCents, n)
     const prev = prevTradingDay(d)
-    const before = closes.filter((c) => c.date < d)
-    const prevCloses = before.slice(-5).map((c) => ibCloseAt(c, priceSplits, d))
-    const lastRow = before.filter((c) => c.date === prev).pop()
+    while (seen < closes.length && closes[seen]!.date < d) seen++
+    const prevCloses = closes.slice(Math.max(0, seen - 5), seen).map((c) => ibCloseAt(c, priceSplits, d))
+    let row = seen - 1
+    while (row >= 0 && closes[row]!.date > prev) row--
+    const lastRow = row >= 0 && closes[row]!.date === prev ? closes[row] : undefined
     const lastClose = lastRow ? ibCloseAt(lastRow, priceSplits, d) : null
     const warnings: IbWarning[] = d === target && lastClose === null ? ['missing-close'] : []
     const out = (kind: IbDayKind): IbMorning => ({
