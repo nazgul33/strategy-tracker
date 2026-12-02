@@ -6,7 +6,7 @@ export type PriceBarState = 'ok' | 'backfilling' | 'behind' | 'terms-changed' | 
 
 export interface PriceBarTickerDto {
   ticker: string;
-  source: 'run' | 'owner';
+  source: 'run' | 'owner' | 'sim';
   count30m: number;
   count1h: number;
   /** ISO instants of the oldest and the newest stored 30-minute candle; null when none is stored */
@@ -19,6 +19,8 @@ export interface PriceBarTickerDto {
   explanation: PriceBarExplanation | null;
   /** a held ticker's hold: the instant it began and what it compared (null figures for a hold made before they were kept) */
   hold: PriceBarHoldDto | null;
+  /** the day (YYYY-MM-DD) an idle ticker's candles are removed; null until the owner was told */
+  removeOn: string | null;
 }
 
 export type PriceBarExplanation = 'calendar' | 'lagging';
