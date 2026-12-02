@@ -44,7 +44,7 @@ describe('IbFillsPanel', () => {
   const mount = async () => {
     await act(async () => root.render(null));
     await act(async () =>
-      root.render(d(IbFillsPanel, { runId: 5, costPpm: 700, fillDate: '2026-12-09', onChanged: () => (changed += 1) })),
+      root.render(d(IbFillsPanel, { runId: 5, costPpm: 700, fillDate: '2026-12-09', takeProfitType: 'loc', onChanged: () => (changed += 1) })),
     );
     await h.flush();
   };

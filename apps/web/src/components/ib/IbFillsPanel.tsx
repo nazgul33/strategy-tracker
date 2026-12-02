@@ -23,7 +23,7 @@ export interface IbFillsPanelProps {
   /** The days whose take-profit is assumed early, handed to the fill dialog's warning. */
   early?: IbEarlyDto[];
   /** The run's take-profit type: the fill dialog has its "Filled after the close" box only for `normal`. */
-  takeProfitType?: IbTakeProfitType;
+  takeProfitType: IbTakeProfitType;
   onChanged: () => void;
 }
 

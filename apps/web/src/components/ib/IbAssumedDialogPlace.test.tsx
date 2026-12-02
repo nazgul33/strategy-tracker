@@ -42,7 +42,7 @@ describe('IbAssumedDialog after-close box', () => {
   let root: ReturnType<typeof createRoot>;
   let calls: FetchCalls;
 
-  const mount = async (day: IbAssumedDayDto, takeProfitType?: 'normal' | 'loc') => {
+  const mount = async (day: IbAssumedDayDto, takeProfitType: 'normal' | 'loc') => {
     await act(async () => root.render(null));
     await act(async () => root.render(d(IbAssumedDialog, { runId: 5, day, costPpm: 700, takeProfitType, onClose: () => {}, onSaved: () => {} })));
     await h.flush();
@@ -76,10 +76,8 @@ describe('IbAssumedDialog after-close box', () => {
     expect(box(0)!.checked).toBe(false);
   });
 
-  it('has no box on a run whose take-profit is loc, nor where the run is not told', async () => {
+  it('has no box on a run whose take-profit is loc', async () => {
     await mount(dayOf(filledTp({})), 'loc');
-    expect(box(0)).toBeNull();
-    await mount(dayOf(filledTp({})));
     expect(box(0)).toBeNull();
   });
 

@@ -41,7 +41,7 @@ describe('IbFillDialog errors', () => {
   const mount = async (props: Record<string, unknown> = {}) => {
     await act(async () =>
       root.render(
-        d(IbFillDialog, { runId: 5, costPpm: 700, fillDate: '2026-12-09', onClose: () => {}, onSaved: () => (saved += 1), ...props }),
+        d(IbFillDialog, { runId: 5, costPpm: 700, fillDate: '2026-12-09', takeProfitType: 'loc', onClose: () => {}, onSaved: () => (saved += 1), ...props }),
       ),
     );
     await h.flush();

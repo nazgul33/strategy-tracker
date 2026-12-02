@@ -50,7 +50,7 @@ describe('IbFillDialog settle warning', () => {
 
   const mount = async (props: Record<string, unknown> = {}) => {
     await act(async () =>
-      root.render(d(IbFillDialog, { runId: 5, costPpm: 700, fillDate: '2026-12-07', warnDays: WARN_DAYS, onClose: () => {}, onSaved: () => {}, ...props })),
+      root.render(d(IbFillDialog, { runId: 5, costPpm: 700, fillDate: '2026-12-07', takeProfitType: 'loc', warnDays: WARN_DAYS, onClose: () => {}, onSaved: () => {}, ...props })),
     );
     await h.flush();
   };

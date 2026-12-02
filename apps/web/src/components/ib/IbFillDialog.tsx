@@ -26,8 +26,8 @@ export interface IbFillDialogProps {
   warnDays?: IbWarnDay[];
   /** The days whose take-profit is assumed before their close is counted (`plan.early`): the warning names the one a typed fill takes away. */
   early?: IbEarlyDto[];
-  /** The run's take-profit type: only a run whose take-profit is `normal` has the "Filled after the close" box. Without it the box is not shown. */
-  takeProfitType?: IbTakeProfitType;
+  /** The run's take-profit type: only a run whose take-profit is `normal` has the "Filled after the close" box. */
+  takeProfitType: IbTakeProfitType;
   /** Open on the delete confirmation (the row's Delete button). */
   startOnDelete?: boolean;
   onClose: () => void;
@@ -43,9 +43,9 @@ export function IbFillDialog({ runId, costPpm, fillDate, fill, warnDays, early, 
   const [filledOn, setFilledOn] = useState(fill ? isoDate(fill.filledOn) : fillDate);
   const [orderKind, setOrderKind] = useState(fill?.orderKind ?? '');
   const [feeTouched, setFeeTouched] = useState(false);
-  // The box shows where the fill is; an edit sends it only once it was changed here, so that an edit of the fee, the price or the date keeps the place.
+  // The box shows where the fill is. The server places a fill from `afterClose` whenever the body has it, so an edit sends it only when the box ends
+  // up different from the stored place: an edit of the fee, the price or the date, or a box ticked and unticked again, keeps the place.
   const [afterClose, setAfterClose] = useState(fill?.dayPart === 'after-close');
-  const [afterTouched, setAfterTouched] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [step, setStep] = useState<'form' | 'delete'>(startOnDelete && fill ? 'delete' : 'form');
@@ -70,7 +70,7 @@ export function IbFillDialog({ runId, costPpm, fillDate, fill, warnDays, early, 
     const sendFee = fill !== undefined || feeTouched;
     const body: IbFillInput = { ...checked.value, fee: sendFee ? checked.value.fee : undefined };
     if (orderKind !== '') body.orderKind = orderKind;
-    if (hasBox && (fill === undefined || afterTouched)) body.afterClose = afterClose;
+    if (hasBox && (fill === undefined || afterClose !== (fill.dayPart === 'after-close'))) body.afterClose = afterClose;
     return body;
   };
 
@@ -215,10 +215,7 @@ export function IbFillDialog({ runId, costPpm, fillDate, fill, warnDays, early, 
               type="checkbox"
               data-testid="ibFillAfterClose"
               checked={afterClose}
-              onChange={(e) => {
-                setAfterClose(e.target.checked);
-                setAfterTouched(true);
-              }}
+              onChange={(e) => setAfterClose(e.target.checked)}
             />
             {t('ib.fill.afterClose')}
           </label>

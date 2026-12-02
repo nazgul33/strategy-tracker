@@ -32,7 +32,7 @@ describe('IbFillDialog auto fee', () => {
 
   const mount = async (costPpm: number) => {
     await act(async () =>
-      root.render(d(IbFillDialog, { runId: 5, costPpm, fillDate: '2026-12-09', onClose: () => {}, onSaved: () => {} })),
+      root.render(d(IbFillDialog, { runId: 5, costPpm, fillDate: '2026-12-09', takeProfitType: 'loc', onClose: () => {}, onSaved: () => {} })),
     );
     await h.flush();
   };

@@ -45,6 +45,7 @@ describe('IbFillDialog', () => {
           runId: 5,
           costPpm: 700,
           fillDate: '2026-12-09',
+          takeProfitType: 'loc',
           onClose: () => (closed += 1),
           onSaved: () => (saved += 1),
           ...props,

@@ -21,7 +21,7 @@ export interface IbAssumedDialogProps {
   /** The fee rate of the day's cycle: the fee of a line the owner adds or changes. */
   costPpm: number;
   /** The run's take-profit type: only a run whose take-profit is `normal` has the "Filled after the close" box on its take-profit lines. */
-  takeProfitType?: IbTakeProfitType;
+  takeProfitType: IbTakeProfitType;
   onClose: () => void;
   /**
    * The day was booked (`resent`: the changed orders were sent), or a request failed in a way that may have booked it or

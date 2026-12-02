@@ -1,5 +1,6 @@
 // IbFillDialog: the "Filled after the close" box of a take-profit fill. The server places a fill from `afterClose` whenever the body has it
-// (true or false) and keeps a stored fill's place when it has not, so the dialog sends it for a new fill and, for an edit, only once the box was touched.
+// (true or false) and keeps a stored fill's place when it has not, so the dialog sends it for a new fill and, for an edit, only when the box's
+// final state differs from the fill's stored place.
 // react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register().
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
@@ -85,11 +86,8 @@ describe('IbFillDialog after-close box', () => {
     expect(box()).toBeNull();
   });
 
-  it('has no box on a run whose take-profit is loc, nor where the run is not told', async () => {
+  it('has no box on a run whose take-profit is loc', async () => {
     await mount({ takeProfitType: 'loc' });
-    await h.choose('ibFillKindSelect', 'take-profit');
-    expect(box()).toBeNull();
-    await mount({ takeProfitType: undefined });
     await h.choose('ibFillKindSelect', 'take-profit');
     expect(box()).toBeNull();
   });
@@ -160,8 +158,14 @@ describe('IbFillDialog after-close box', () => {
     }
   });
 
-  it('sends afterClose for an edit once the box was touched, as the box stands', async () => {
+  it('sends afterClose for an edit whose box ends up different from the fill\'s place, as the box stands', async () => {
     await mount({ fill: { ...TP, dayPart: 'before-close' } });
+    await toggle();
+    await h.submit();
+    expect(body().afterClose).toBe(true);
+
+    calls = installFetchStub([post, put]);
+    await mount({ fill: { ...TP, dayPart: 'close' } });
     await toggle();
     await h.submit();
     expect(body().afterClose).toBe(true);
@@ -171,6 +175,24 @@ describe('IbFillDialog after-close box', () => {
     await toggle();
     await h.submit();
     expect(body().afterClose).toBe(false);
+  });
+
+  it('sends no afterClose for an edit whose box was ticked and unticked again, or unticked and ticked again', async () => {
+    await mount({ fill: { ...TP, dayPart: 'close' } });
+    await toggle();
+    await toggle();
+    expect(box()!.checked).toBe(false);
+    await h.submit();
+    expect(calls[0]!.method).toBe('PUT');
+    expect('afterClose' in body()).toBe(false);
+
+    calls = installFetchStub([post, put]);
+    await mount({ fill: { ...TP, dayPart: 'after-close' } });
+    await toggle();
+    await toggle();
+    expect(box()!.checked).toBe(true);
+    await h.submit();
+    expect('afterClose' in body()).toBe(false);
   });
 
   it('sends nothing for the box of an edit whose kind was changed away from take-profit', async () => {
