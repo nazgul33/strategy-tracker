@@ -3,6 +3,7 @@ import { jsonBig, type HttpDeps } from '../app'
 import { ibEntriesRouter, ibRunParam } from './ib-entries'
 import { ibLogRouter } from './ib-log'
 import { ibPendingRouter } from './ib-pending'
+import { ibSimRouter } from './ib-sim'
 import { ibVisionReviewRouter } from './ib-vision-review'
 import { RUN_STATUSES_SERVER } from './runs'
 import { IbNameTakenError } from '../../domain/ib/repo-types'
@@ -18,6 +19,7 @@ export function ibRouter(deps: HttpDeps): Hono {
   const readDeps = () => ({ repos: deps.repos, now: nyNowOf(deps) })
   const notFound = { error: 'not found' }
 
+  r.route('/', ibSimRouter(deps))
   r.get('/runs', async (c) => c.json(jsonBig(await loadIbSummaries(readDeps()))))
   r.post('/runs', async (c) => {
     const body = await c.req.json().catch(() => ({}))
