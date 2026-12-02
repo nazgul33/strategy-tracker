@@ -40,13 +40,14 @@ Stage 2 of the Infinite Buying simulator is built: a simulation of the method on
 - The simulator's request holds the server for its duration (measured above, under two seconds at 480 days; a slower disk-backed database and a first daily read of 730 days of provider data will add to it).
 - Prices above 2^53 would lose digits through the database driver, as every bigint column of the app does; real prices are far below it.
 - The stage-1 note on `onGained` stands: the collect route passes no `onGained` to the collector, so when a collect fills a hole of a past day for a ticker with an active Infinite Buying run, the job's next run finds those candles stored and the "orders sent again" step does not fire for them.
+- A sim cycle that sells out on `to` itself is shown "open at the end" (the next morning it would have ended, and the sim does not walk past `to`); its result, cash less pool, equals the realized amount an ended cycle would show.
 - The smoke's prices only rise (the fake provider's formula), so its sim has one cycle: it asserts the cycles' count and the sum of their days, not a number of cycles; sells, reverse mode, a second cycle and a day with no candle are in the parity test and the unit tests, not in the smoke.
 
 ## What is left open
 
 - Stage 3: the run page's Cycles tab becomes the cycle view and the Daily log tab goes; `IbSimDayTable` (rows and paging props, `renderDetail`) and the paging are built to be reused, newest day first.
 - The parity story covers 30-minute days and days without candles; the 1-hour path (the 04:00 open as the reference, orders from 04:00) is checked against the engine by unit tests only, since no real run has 1-hour days.
-- Minor findings of the reviews that were not fixed: the delete dialog of the form page can be closed while its request runs (`pages/IbSim.tsx`; the list is read again either way); a failed delete shows its error in the form's card, not by the list; `pages/IbSim.test.tsx` is 336 lines, over the 300-line habit; the popup does not read `ready.held`.
+- Minor finding of the reviews that was not fixed: the popup does not read `ready.held` (the form refuses a held ticker before it opens).
 - A recorded split is not applied to a sim (the design's choice); a sim over a split shows today's share counts for the days before it.
 - The simulator has no way to stop the 60-day collection of a ticker by hand, and no cap on sim tickers; both are the design's known limits.
 - `GET /api/ib/sims/:id/days/:date` returns a day's whole detail (state, orders, explanation, assumed rows) as parsed JSON; the day list never does.

@@ -85,7 +85,7 @@ export async function checkIbSim(s: Story): Promise<void> {
     const made = await c.req('POST', '/ib/sims', simBody('SIMC'), c.token)
     const { id } = await jsonOf(made)
     c.ok(made.status === 200 && Number.isInteger(id), `POST /api/ib/sims SIMC ${from}..${lastFinished}, pool 10000.00 -> 200 { id: ${id} }`)
-    c.ok((await repos.priceBarRepo.status()).find((r) => r.ticker === 'SIMC')?.simUsedOn === day, `the ticker's last use by a simulation is the story's today, ${day}`)
+    c.ok((await repos.priceBarRepo.status()).find((r) => r.ticker === 'SIMC')?.simUsedOn === day, `the ticker's last use by a simulation is still the story's today, ${day}, after the sim (its own write is pinned by http-ib-sims.test.ts)`)
 
     // ---- 5. the list and the sim
     const listed = await sims()

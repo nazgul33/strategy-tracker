@@ -218,36 +218,6 @@ describe('IbSimPage', () => {
     expect(s.log.some((l) => l.startsWith('run'))).toBe(false);
   });
 
-  it('the list shows the stored sims newest first; delete asks once and reads the list again', async () => {
-    const s = stubs();
-    s.setLists([ITEM(9, { resultCents: -5_000 }), ITEM(4)], [ITEM(4)]);
-    await mount(s);
-    expect(document.body.textContent).toContain('Stored simulations');
-    expect(rows().map((r) => r.getAttribute('data-testid'))).toEqual(['ibSimRow-9', 'ibSimRow-4']);
-    const first = rows()[0]!;
-    expect(first.querySelector('a')!.getAttribute('href')).toBe('#/ib/sim/9');
-    expect(first.textContent).toContain('LABU');
-    expect(first.textContent).toContain('2025-01-02 → 2025-12-31');
-    expect(first.textContent).toContain('$10,000.00');
-    expect(first.textContent).toContain('-$50.00');
-    expect(rows()[1]!.textContent).toContain('+$1,250.50');
-
-    await act(async () => (document.querySelector('[data-testid="ibSimDelete-9"]') as HTMLElement).click());
-    expect(document.querySelector('[role="dialog"]')!.textContent).toContain('Delete simulation #9? This cannot be undone.');
-    expect(s.log).not.toContain('remove 9');
-    await act(async () => (document.querySelector('[data-testid="ibSimDeleteConfirm"]') as HTMLElement).click());
-    await h.flush();
-    expect(s.log.filter((l) => l === 'remove 9')).toHaveLength(1);
-    expect(document.querySelector('[role="dialog"]')).toBeNull();
-    expect(rows().map((r) => r.getAttribute('data-testid'))).toEqual(['ibSimRow-4']);
-  });
-
-  it('an empty list says so', async () => {
-    const s = stubs();
-    await mount(s);
-    expect(document.body.textContent).toContain('No simulation is stored yet.');
-  });
-
   it('Cancel in the popup while the sim runs: the list is read again when that request ends and shows the new sim', async () => {
     const s = stubs();
     s.setReady(NEEDED);

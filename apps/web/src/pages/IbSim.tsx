@@ -40,6 +40,7 @@ export function IbSimPage({ again, bars = priceBarsApi, sims = ibSimApi }: IbSim
   const [prepare, setPrepare] = useState<{ body: IbSimBody; ready: BarReadyDto } | null>(null);
   const [deleting, setDeleting] = useState<number | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   useEffect(() => {
     if (again === undefined) return;
@@ -96,10 +97,11 @@ export function IbSimPage({ again, bars = priceBarsApi, sims = ibSimApi }: IbSim
 
   const confirmDelete = async (id: number) => {
     setDeleteBusy(true);
+    setDeleteError(null);
     try {
       await sims.remove(id);
     } catch (err) {
-      setError(errorText(err, t));
+      setDeleteError(errorText(err, t));
     }
     setDeleteBusy(false);
     setDeleting(null);
@@ -150,6 +152,7 @@ export function IbSimPage({ again, bars = priceBarsApi, sims = ibSimApi }: IbSim
 
       <Card>
         <SectionTitle>{t('ib.sim.listTitle')}</SectionTitle>
+        {deleteError !== null && <ErrorNote message={deleteError} />}
         {list.loading ? (
           <Spinner />
         ) : list.error ? (
@@ -213,10 +216,12 @@ export function IbSimPage({ again, bars = priceBarsApi, sims = ibSimApi }: IbSim
       )}
 
       {deleting !== null && (
-        <Modal title={t('ib.sim.delete')} onClose={() => setDeleting(null)}>
+        <Modal title={t('ib.sim.delete')} dismissible={!deleteBusy} onClose={() => setDeleting(null)}>
           <p className="text-sm">{t('ib.sim.deleteAsk', { id: deleting })}</p>
           <div className="mt-4 flex justify-end gap-2">
-            <Button onClick={() => setDeleting(null)}>{t('cancel')}</Button>
+            <Button disabled={deleteBusy} onClick={() => setDeleting(null)}>
+              {t('cancel')}
+            </Button>
             <Button variant="danger" busy={deleteBusy} data-testid="ibSimDeleteConfirm" onClick={() => void confirmDelete(deleting)}>
               {t('ib.sim.delete')}
             </Button>

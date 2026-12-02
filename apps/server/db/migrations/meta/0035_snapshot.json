@@ -1,7 +1,7 @@
 {
   "version": "5",
   "dialect": "mysql",
-  "id": "1ee8dcfa-50ce-47c2-869c-00129821a818",
+  "id": "1dc811b8-4d85-476c-9b1a-7e405080acfe",
   "prevId": "0c7331df-9a62-4c9b-b5c7-8fe535b42e34",
   "tables": {
     "bar_coverage": {
@@ -3534,14 +3534,14 @@
         },
         "state_json": {
           "name": "state_json",
-          "type": "text",
+          "type": "mediumtext",
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
         },
         "explain_json": {
           "name": "explain_json",
-          "type": "text",
+          "type": "mediumtext",
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
