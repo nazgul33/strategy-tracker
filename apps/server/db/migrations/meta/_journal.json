@@ -239,6 +239,13 @@
       "when": 1796167136222,
       "tag": "0033_ib_day_notices",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "5",
+      "when": 1796215459684,
+      "tag": "0034_price_bar_use",
+      "breakpoints": true
     }
   ]
 }

@@ -1,4 +1,4 @@
-import { and, asc, eq, getTableColumns, inArray, max, sql } from 'drizzle-orm'
+import { and, asc, eq, getTableColumns, gte, inArray, max, sql } from 'drizzle-orm'
 import type { BarSize, IntradayBar } from '@st/market-data/intraday'
 import * as s from './schema'
 import type { Db, DbOrTx } from './db-type'
@@ -106,12 +106,25 @@ export function getPriceBarRepos(
         return 'restarted' as const
       }))
     },
+    async remove(ticker) {
+      const t = normTicker(ticker)
+      return retryDeadlocks(() => db.transaction(async (tx) => {
+        // the same order as restart and store: the split rows, then the ticker's row, then its candles
+        await lockSplits(tx, t)
+        const [row] = await tx.select({ ticker: s.priceBarTickers.ticker }).from(s.priceBarTickers).where(eq(s.priceBarTickers.ticker, t)).for('update')
+        if (!row) return false
+        await tx.delete(s.priceBars).where(eq(s.priceBars.ticker, t))
+        await tx.delete(s.priceBarTickers).where(eq(s.priceBarTickers.ticker, t))
+        return true
+      }))
+    },
     async status(): Promise<PriceBarStatusRow[]> {
       // the time of the hold is read as epoch milliseconds by the database, so that the connection's time zone does not matter
       const tickers = await db.select({
         ...getTableColumns(s.priceBarTickers),
         heldAtMs: sql<string | number | null>`unix_timestamp(${s.priceBarTickers.heldAt}) * 1000`,
         askedAtMs: sql<string | number | null>`unix_timestamp(${s.priceBarTickers.askedAt}) * 1000`,
+        backfilled30mAtMs: sql<string | number | null>`unix_timestamp(${s.priceBarTickers.backfilled30mAt}) * 1000`,
         createdAtMs: sql<string | number>`unix_timestamp(${s.priceBarTickers.createdAt}) * 1000`,
       })
         .from(s.priceBarTickers).orderBy(asc(s.priceBarTickers.ticker))
@@ -132,7 +145,8 @@ export function getPriceBarRepos(
           ticker: t.ticker, source: t.source,
           count30m: num(c?.count30m) ?? 0, count1h: num(c?.count1h) ?? 0,
           oldest30m: num(c?.oldest30m), newest30m: num(c?.newest30m), newestTradeDate30m: c?.newestTradeDate30m ?? null,
-          backfilled30m: t.backfilled30mAt !== null, backfilled1h: t.backfilled1hAt !== null, held: t.heldAt !== null,
+          backfilled30m: t.backfilled30mAt !== null, backfilled30mAt: num(t.backfilled30mAtMs), backfilled1h: t.backfilled1hAt !== null, held: t.heldAt !== null,
+          simUsedOn: t.simUsedOn, usedOn: t.usedOn, removalToldOn: t.removalToldOn,
           hold: t.heldAt === null ? null : { at: Number(t.heldAtMs), compared: t.heldCompared, differed: t.heldDiffered, factorPpm: t.heldFactorPpm, through: t.heldThrough },
           askedAt: num(t.askedAtMs), restartedOn: t.restartedOn, createdAt: Number(t.createdAtMs),
         }
@@ -141,6 +155,46 @@ export function getPriceBarRepos(
     tickers: {
       async ensure(ticker, source) {
         await db.insert(s.priceBarTickers).values({ ticker: normTicker(ticker), source }).onDuplicateKeyUpdate({ set: { source: sql`values(${s.priceBarTickers.source})` } })
+      },
+      async useForSim(ticker, today) {
+        const t = normTicker(ticker)
+        // The connection counts matched rows, so an update that changes no column answers like an insert: the bare insert tells them
+        // apart. A row deleted between the insert and the update (a removal) is made again by the next round.
+        for (let attempt = 1; ; attempt++) {
+          const made = await retryDeadlocks(async () => {
+            const [res] = await db.insert(s.priceBarTickers).ignore().values({ ticker: t, source: 'sim', simUsedOn: today })
+            return res.affectedRows > 0
+          })
+          if (made) return 'made'
+          const [res] = await db.update(s.priceBarTickers).set({ simUsedOn: today, removalToldOn: null }).where(eq(s.priceBarTickers.ticker, t))
+          if (res.affectedRows > 0) return 'existed'
+          if (attempt >= 5) throw new Error(`useForSim: no row for ${t} after ${attempt} rounds`)
+        }
+      },
+      async dropIfEmpty(ticker) {
+        const t = normTicker(ticker)
+        return retryDeadlocks(() => db.transaction(async (tx) => {
+          await lockSplits(tx, t)
+          const [row] = await tx.select({ ticker: s.priceBarTickers.ticker }).from(s.priceBarTickers).where(eq(s.priceBarTickers.ticker, t)).for('update')
+          if (!row) return false
+          const [bar] = await tx.select({ startAt: s.priceBars.startAt }).from(s.priceBars).where(eq(s.priceBars.ticker, t)).limit(1)
+          if (bar) return false
+          await tx.delete(s.priceBarTickers).where(eq(s.priceBarTickers.ticker, t))
+          return true
+        }))
+      },
+      async simTickers(from) {
+        const rows = await db.select({ ticker: s.priceBarTickers.ticker }).from(s.priceBarTickers)
+          .where(gte(s.priceBarTickers.simUsedOn, from)).orderBy(asc(s.priceBarTickers.ticker))
+        return rows.map((r) => r.ticker)
+      },
+      async setUse(ticker, use) {
+        const set = {
+          ...(use.usedOn !== undefined ? { usedOn: use.usedOn } : {}),
+          ...(use.removalToldOn !== undefined ? { removalToldOn: use.removalToldOn } : {}),
+        }
+        if (Object.keys(set).length === 0) return
+        await db.update(s.priceBarTickers).set(set).where(eq(s.priceBarTickers.ticker, normTicker(ticker)))
       },
       async markBackfilled(ticker, size) {
         const at = size === '30m' ? { backfilled30mAt: sql`now()` } : { backfilled1hAt: sql`now()` }

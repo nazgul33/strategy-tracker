@@ -2,7 +2,7 @@ import { roundDiv } from '@st/core/money'
 import type { BarSize, IntradayBar } from '@st/market-data/intraday'
 import { skippedSplitLine } from '../src/db/price-bar-adjust'
 import { normTicker } from '../src/db/repos-bars'
-import type { DayBar, HoldEvidence, PriceBarRepo, PriceBarStatusRow, PriceSplitRow } from '../src/domain/repo-types'
+import type { BarSource, DayBar, HoldEvidence, PriceBarRepo, PriceBarStatusRow, PriceSplitRow } from '../src/domain/repo-types'
 import { makePriceSplitFake } from './day-fakes'
 
 export interface FakeBarRow extends IntradayBar { ticker: string; barSize: BarSize }
@@ -19,7 +19,7 @@ const providerKey = (splits: readonly PriceSplitRow[], ticker: string): string =
 export function makePriceBarFake(splits: () => readonly PriceSplitRow[], now: () => number = Date.now) {
   const rows: FakeBarRow[] = []
   // the marks are the times (epoch milliseconds, by `now`) the backfills were stamped; a test may set one to age it
-  const tickerRows = new Map<string, { source: 'run' | 'owner'; backfilled30mAt: number | null; backfilled1hAt: number | null; heldAt: number | null; evidence: HoldEvidence | null; heldThrough: string | null; restartedOn: string | null; askedAt: number | null; createdAt: number }>()
+  const tickerRows = new Map<string, { source: BarSource; backfilled30mAt: number | null; backfilled1hAt: number | null; heldAt: number | null; evidence: HoldEvidence | null; heldThrough: string | null; restartedOn: string | null; askedAt: number | null; simUsedOn: string | null; usedOn: string | null; removalToldOn: string | null; createdAt: number }>()
   const of = (ticker: string, size: BarSize) => rows.filter((r) => r.ticker === normTicker(ticker) && r.barSize === size)
 
   const priceBarRepo = {
@@ -54,6 +54,13 @@ export function makePriceBarFake(splits: () => readonly PriceSplitRow[], now: ()
       Object.assign(had, { heldAt: null, evidence: null, heldThrough: null, askedAt: null, backfilled30mAt: null, backfilled1hAt: null, restartedOn: today })
       return 'restarted'
     },
+    async remove(ticker) {
+      const t = normTicker(ticker)
+      if (!tickerRows.has(t)) return false
+      for (let i = rows.length - 1; i >= 0; i--) if (rows[i]!.ticker === t) rows.splice(i, 1)
+      tickerRows.delete(t)
+      return true
+    },
     async status(): Promise<PriceBarStatusRow[]> {
       return [...tickerRows].sort(([a], [b]) => (a < b ? -1 : 1)).map(([ticker, t]) => {
         const thirty = of(ticker, '30m')
@@ -62,7 +69,8 @@ export function makePriceBarFake(splits: () => readonly PriceSplitRow[], now: ()
           ticker, source: t.source, count30m: thirty.length, count1h: of(ticker, '1h').length,
           oldest30m: starts.length ? Math.min(...starts) : null, newest30m: starts.length ? Math.max(...starts) : null,
           newestTradeDate30m: thirty.length ? thirty.map((r) => r.tradeDate).sort().at(-1)! : null,
-          backfilled30m: t.backfilled30mAt !== null, backfilled1h: t.backfilled1hAt !== null, held: t.heldAt !== null,
+          backfilled30m: t.backfilled30mAt !== null, backfilled30mAt: t.backfilled30mAt, backfilled1h: t.backfilled1hAt !== null, held: t.heldAt !== null,
+          simUsedOn: t.simUsedOn, usedOn: t.usedOn, removalToldOn: t.removalToldOn,
           hold: t.heldAt === null ? null : { at: t.heldAt, compared: t.evidence?.compared ?? null, differed: t.evidence?.differed ?? null, factorPpm: t.evidence?.factorPpm ?? null, through: t.heldThrough },
           askedAt: t.askedAt, restartedOn: t.restartedOn, createdAt: t.createdAt,
         }
@@ -72,7 +80,32 @@ export function makePriceBarFake(splits: () => readonly PriceSplitRow[], now: ()
       async ensure(ticker, source) {
         const t = normTicker(ticker)
         const had = tickerRows.get(t)
-        tickerRows.set(t, { backfilled30mAt: null, backfilled1hAt: null, heldAt: null, evidence: null, heldThrough: null, restartedOn: null, askedAt: null, createdAt: now(), ...had, source })
+        tickerRows.set(t, { backfilled30mAt: null, backfilled1hAt: null, heldAt: null, evidence: null, heldThrough: null, restartedOn: null, askedAt: null, simUsedOn: null, usedOn: null, removalToldOn: null, createdAt: now(), ...had, source })
+      },
+      async useForSim(ticker, today) {
+        const t = normTicker(ticker)
+        const had = tickerRows.get(t)
+        if (!had) {
+          tickerRows.set(t, { source: 'sim', backfilled30mAt: null, backfilled1hAt: null, heldAt: null, evidence: null, heldThrough: null, restartedOn: null, askedAt: null, simUsedOn: today, usedOn: null, removalToldOn: null, createdAt: now() })
+          return 'made'
+        }
+        Object.assign(had, { simUsedOn: today, removalToldOn: null })
+        return 'existed'
+      },
+      async dropIfEmpty(ticker) {
+        const t = normTicker(ticker)
+        if (!tickerRows.has(t) || rows.some((r) => r.ticker === t)) return false
+        tickerRows.delete(t)
+        return true
+      },
+      async simTickers(from) {
+        return [...tickerRows].filter(([, r]) => r.simUsedOn !== null && r.simUsedOn >= from).map(([t]) => t).sort()
+      },
+      async setUse(ticker, use) {
+        const had = tickerRows.get(normTicker(ticker))
+        if (!had) return
+        if (use.usedOn !== undefined) had.usedOn = use.usedOn
+        if (use.removalToldOn !== undefined) had.removalToldOn = use.removalToldOn
       },
       async markBackfilled(ticker, size) {
         const had = tickerRows.get(normTicker(ticker))
@@ -95,7 +128,7 @@ export function makePriceBarFake(splits: () => readonly PriceSplitRow[], now: ()
       async hold(ticker: string, evidence?: HoldEvidence) {
         const t = normTicker(ticker)
         const had = tickerRows.get(t)
-        if (!had) tickerRows.set(t, { source: 'run', backfilled30mAt: null, backfilled1hAt: null, heldAt: now(), evidence: evidence ?? null, heldThrough: evidence?.through ?? null, restartedOn: null, askedAt: null, createdAt: now() })
+        if (!had) tickerRows.set(t, { source: 'run', backfilled30mAt: null, backfilled1hAt: null, heldAt: now(), evidence: evidence ?? null, heldThrough: evidence?.through ?? null, restartedOn: null, askedAt: null, simUsedOn: null, usedOn: null, removalToldOn: null, createdAt: now() })
         else {
           if (had.heldAt === null) { had.heldAt = now(); had.askedAt = null }
           if (evidence) {

@@ -23,7 +23,7 @@ export const priceBars = mysqlTable('price_bars', {
 // The tickers whose candles are collected, and which sizes have had their backfill.
 export const priceBarTickers = mysqlTable('price_bar_tickers', {
   ticker: varchar('ticker', { length: 16 }).primaryKey(),
-  source: mysqlEnum('source', ['run', 'owner']).notNull(),
+  source: mysqlEnum('source', ['run', 'owner', 'sim']).notNull(),
   backfilled30mAt: timestamp('backfilled_30m_at', { mode: 'string' }),
   backfilled1hAt: timestamp('backfilled_1h_at', { mode: 'string' }),
   // set while the provider's prices have changed like a split that is not recorded: nothing is stored for the ticker until an answer agrees
@@ -38,5 +38,11 @@ export const priceBarTickers = mysqlTable('price_bar_tickers', {
   restartedOn: date('restarted_on', { mode: 'string' }),
   // when the owner was asked about the hold; a new hold, a release and a restart clear it
   askedAt: timestamp('asked_at', { mode: 'string' }),
+  // the New York day a simulation last asked for the ticker's candles; a new request clears removal_told_on
+  simUsedOn: date('sim_used_on', { mode: 'string' }),
+  // the New York day the ticker's candles were last in use by a run, the owner's list or a simulation
+  usedOn: date('used_on', { mode: 'string' }),
+  // the New York day the owner was told the ticker's candles will be removed
+  removalToldOn: date('removal_told_on', { mode: 'string' }),
   createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
 })
