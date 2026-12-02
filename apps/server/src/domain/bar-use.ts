@@ -1,8 +1,17 @@
 import { addDays, type ISODate } from '@st/calendar'
-import { loadIbSummaries } from './ib/runs'
+import { normTicker } from '../db/repos-bars'
+import { loadIbSummaries, type IbViewDeps } from './ib/runs'
 import { nyNowOf } from './ib/order-day'
 import { parseBarTickers } from './bar-tickers'
-import type { DayDeps } from '../pipeline/day'
+import type { DayRepoSurface } from './repo-types'
+
+/** What `tickersInUse` reads; the pipeline's `DayDeps` is assignable to it. */
+export interface BarUseDeps {
+  today: () => ISODate
+  now?: () => Date
+  repos: IbViewDeps['repos'] & Pick<DayRepoSurface, 'runRepo' | 'vrRunRepo' | 'ibRunRepo'>
+  priceBars?: { settings: { getAll(): Promise<Record<string, string>> } }
+}
 
 /** A ticker idle this many days is told it will be removed. */
 export const TELL_AFTER_DAYS = 53
@@ -42,19 +51,19 @@ export function barUseStep(row: BarUse, inUse: boolean, today: ISODate): BarUseS
 }
 
 /**
- * The tickers in use today, upper-case: those of the active and paused runs of the three strategies, the owner's list (`barTickers`)
+ * The tickers in use today, trimmed and upper-case (`normTicker`, as the job and the repository write them): those of the active and paused runs of the three strategies, the owner's list (`barTickers`)
  * and those of an IB run of any status with days to settle or waiting screenshot rows. Throws when a run list, the IB summaries or
  * the settings cannot be read or the stored list is not a list: the caller must tell "cannot be read" from "none", because an
  * unread list would let a ticker in use look idle.
  */
-export async function tickersInUse(deps: DayDeps): Promise<Set<string>> {
+export async function tickersInUse(deps: BarUseDeps): Promise<Set<string>> {
   const priceBars = deps.priceBars
   if (!priceBars) throw new Error('the candle job is not wired')
   const live = (rows: { ticker: string; status: string }[]) => rows.filter((r) => r.status === 'active' || r.status === 'paused').map((r) => r.ticker)
   const out = new Set<string>()
   for (const ticker of [
     ...live(await deps.repos.runRepo.list()), ...live(await deps.repos.vrRunRepo.list()), ...live(await deps.repos.ibRunRepo.list()),
-  ]) out.add(ticker.toUpperCase())
+  ]) out.add(normTicker(ticker))
   const raw = (await priceBars.settings.getAll()).barTickers
   if (raw !== undefined) {
     const list = parseBarTickers(raw)
@@ -62,7 +71,7 @@ export async function tickersInUse(deps: DayDeps): Promise<Set<string>> {
     for (const ticker of list) out.add(ticker)
   }
   for (const s of await loadIbSummaries({ repos: deps.repos, now: nyNowOf(deps) })) {
-    if (s.pendingCount > 0 || s.waitingCount > 0) out.add(s.ticker.toUpperCase())
+    if (s.pendingCount > 0 || s.waitingCount > 0) out.add(normTicker(s.ticker))
   }
   return out
 }

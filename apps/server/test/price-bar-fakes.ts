@@ -54,9 +54,11 @@ export function makePriceBarFake(splits: () => readonly PriceSplitRow[], now: ()
       Object.assign(had, { heldAt: null, evidence: null, heldThrough: null, askedAt: null, backfilled30mAt: null, backfilled1hAt: null, restartedOn: today })
       return 'restarted'
     },
-    async remove(ticker) {
+    async remove(ticker, expect?: Parameters<PriceBarRepo['remove']>[1]) {
       const t = normTicker(ticker)
-      if (!tickerRows.has(t)) return false
+      const had = tickerRows.get(t)
+      if (!had) return false
+      if (expect && (had.simUsedOn !== expect.simUsedOn || had.usedOn !== expect.usedOn || had.removalToldOn !== expect.removalToldOn)) return false
       for (let i = rows.length - 1; i >= 0; i--) if (rows[i]!.ticker === t) rows.splice(i, 1)
       tickerRows.delete(t)
       return true

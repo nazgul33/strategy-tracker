@@ -12,7 +12,8 @@ async function setup(over: { morningIdle?: () => Promise<void>; withCollect?: bo
   const post = (ticker: string, body: unknown = { size: '30m' }, auth = true) =>
     app.request(`/api/price-bars/${ticker}/collect`, { method: 'POST', body: body === null ? undefined : JSON.stringify(body), headers: auth ? { ...json, ...headers } : json })
   const row = async (ticker: string) => (await f.bars.priceBarRepo.status()).find((r) => r.ticker === ticker)
-  return { f, collect, post, row }
+  const ready = async (ticker: string) => (await app.request(`/api/price-bars/${ticker}/ready`, { headers })).json()
+  return { f, collect, post, row, ready }
 }
 
 describe('POST /api/price-bars/:ticker/collect', () => {
@@ -135,16 +136,26 @@ describe('POST /api/price-bars/:ticker/collect', () => {
     expect(collect.calls).toHaveLength(1)
   })
 
-  test('the row removed during the fetch: after stored it exists again, marked, with source sim', async () => {
-    const { f, collect, post, row } = await setup()
+  test('the row removed during the fetch: 502 try-again, the row exists again with source sim and is not marked; the next collect marks', async () => {
+    const { f, collect, post, row, ready } = await setup()
+    const stores = collect.effect
     collect.effect = async (ticker, size) => {
       await f.bars.priceBarRepo.remove(ticker)
       f.bars.rows.push({ ...candle('2026-11-09', 0), ticker, barSize: size })
     }
     const res = await post('SOXL')
-    expect(res.status).toBe(200)
-    expect(await row('SOXL')).toMatchObject({ source: 'sim', backfilled30m: true, simUsedOn: '2026-11-10', count30m: 1 })
+    expect(res.status).toBe(502)
+    expect(await res.json()).toEqual({ error: 'try-again' })
+    expect(await row('SOXL')).toMatchObject({ source: 'sim', backfilled30m: false, simUsedOn: '2026-11-10', count30m: 1 })
+    expect(await ready('SOXL')).toMatchObject({ bars30m: 'needed' })
     expect([...new Set(f.bars.rows.map((r) => r.ticker))].every((t) => f.bars.tickerRows.has(t))).toBe(true)
+
+    collect.effect = stores
+    const again = await post('SOXL')
+    expect(again.status).toBe(200)
+    expect(await again.json()).toEqual({ ok: true, count: 2 })
+    expect(await row('SOXL')).toMatchObject({ backfilled30m: true, count30m: 2 })
+    expect(await ready('SOXL')).toMatchObject({ bars30m: 'done' })
   })
 
   test('two requests for one new ticker at once: both 200, one row', async () => {

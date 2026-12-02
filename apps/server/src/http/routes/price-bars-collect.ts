@@ -8,7 +8,8 @@ import type { HttpDeps } from '../app'
  * What a simulation needs of a ticker's candles, and the one request that fetches a size of them. `GET /price-bars/:ticker/ready`
  * answers `barReady`; `POST /price-bars/:ticker/collect { size }` makes the ticker's row when it has none (source `sim`, an
  * existing row keeps its source), waits for a running pass of the 04:30 job, asks the collector once (`60d` for 30-minute candles,
- * `730d` for 1-hour ones), writes the backfill mark and answers the count of that size. It never throws.
+ * `730d` for 1-hour ones), writes the backfill mark and answers the count of that size; when the row was removed meanwhile it makes
+ * the row again, writes no mark and answers 502 `try-again`. It never throws.
  */
 export function priceBarsCollectRouter(deps: HttpDeps): Hono {
   const r = new Hono()
@@ -38,10 +39,12 @@ export function priceBarsCollectRouter(deps: HttpDeps): Hono {
       await (deps.morningIdle ?? ibMorningIdle)()
       const outcome = await collectBars(ticker, size, size === '30m' ? '60d' : '730d')
       if (outcome === 'stored') {
-        // the row may have been removed while the candles were fetched: make it again, so that no candle is left without its row
+        // The row was removed while the candles were fetched (the daily check), so they may be gone with it. Make the row again, so
+        // that no candle is left without one, but do not mark: a mark would say "ready" for candles that are not there. The next
+        // collect fetches again and marks.
         if (!(await bars().tickers.markBackfilled(ticker, size))) {
           await bars().tickers.useForSim(ticker, today)
-          await bars().tickers.markBackfilled(ticker, size)
+          return c.json({ error: 'try-again' }, 502)
         }
         const stored = (await bars().status()).find((x) => x.ticker === ticker)
         return c.json({ ok: true, count: (size === '30m' ? stored?.count30m : stored?.count1h) ?? 0 })

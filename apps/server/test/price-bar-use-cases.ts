@@ -106,6 +106,34 @@ export function useCases(make: () => Promise<UseCaseSetup>): void {
     expect(await repo.remove(x)).toBe(false)
   })
 
+  test('remove with the dates the caller read deletes and answers true', async () => {
+    const { repo, seedBar, name = (l) => l } = await make()
+    const t = name('EXPECT')
+    await repo.tickers.ensure(t, 'sim')
+    await repo.tickers.setUse(t, { usedOn: '2027-01-01', removalToldOn: '2027-02-20' })
+    await seedBar(t, '30m', '2027-03-01')
+    const read = (await rowOf(repo, t))!
+    const expectDates = { simUsedOn: read.simUsedOn, usedOn: read.usedOn, removalToldOn: read.removalToldOn }
+    expect(expectDates).toEqual({ simUsedOn: null, usedOn: '2027-01-01', removalToldOn: '2027-02-20' })
+    expect(await repo.remove(t, expectDates)).toBe(true)
+    expect(await repo.newestStart(t, '30m')).toBeNull()
+    expect(await rowOf(repo, t)).toBeUndefined()
+  })
+
+  test('remove with dates that are stale (a simulation used the ticker since) deletes neither candle nor row', async () => {
+    const { repo, seedBar, name = (l) => l } = await make()
+    const t = name('STALE')
+    await repo.tickers.ensure(t, 'sim')
+    await repo.tickers.setUse(t, { usedOn: '2027-01-01', removalToldOn: '2027-02-20' })
+    await seedBar(t, '30m', '2027-03-01')
+    const read = (await rowOf(repo, t))!
+    const expectDates = { simUsedOn: read.simUsedOn, usedOn: read.usedOn, removalToldOn: read.removalToldOn }
+    await repo.tickers.useForSim(t, '2027-03-01')
+    expect(await repo.remove(t, expectDates)).toBe(false)
+    expect(await repo.newestStart(t, '30m')).not.toBeNull()
+    expect(await rowOf(repo, t)).toMatchObject({ simUsedOn: '2027-03-01', removalToldOn: null, count30m: 1 })
+  })
+
   test('status carries the time of the 30-minute mark', async () => {
     const { repo, name = (l) => l } = await make()
     const t = name('MARK')

@@ -106,13 +106,15 @@ export function getPriceBarRepos(
         return 'restarted' as const
       }))
     },
-    async remove(ticker) {
+    async remove(ticker, expect) {
       const t = normTicker(ticker)
       return retryDeadlocks(() => db.transaction(async (tx) => {
         // the same order as restart and store: the split rows, then the ticker's row, then its candles
         await lockSplits(tx, t)
-        const [row] = await tx.select({ ticker: s.priceBarTickers.ticker }).from(s.priceBarTickers).where(eq(s.priceBarTickers.ticker, t)).for('update')
+        const [row] = await tx.select({ simUsedOn: s.priceBarTickers.simUsedOn, usedOn: s.priceBarTickers.usedOn, removalToldOn: s.priceBarTickers.removalToldOn })
+          .from(s.priceBarTickers).where(eq(s.priceBarTickers.ticker, t)).for('update')
         if (!row) return false
+        if (expect && (row.simUsedOn !== expect.simUsedOn || row.usedOn !== expect.usedOn || row.removalToldOn !== expect.removalToldOn)) return false
         await tx.delete(s.priceBars).where(eq(s.priceBars.ticker, t))
         await tx.delete(s.priceBarTickers).where(eq(s.priceBarTickers.ticker, t))
         return true

@@ -185,12 +185,90 @@ describe('runBarRemoval', () => {
     })
   })
 
+  test('a notice that cannot be recorded names its kind: the kind reaches no stored row, only the failure line', async () => {
+    const t = await setup()
+    await t.seed('SOXL', { usedOn: '2027-01-07' })
+    t.f.repos.notificationRepo.insert = async () => { throw new Error('db down') }
+    const error = spyOn(console, 'error').mockImplementation(() => {})
+    await t.run()
+    expect(error.mock.calls.map((c) => c.slice(0, 2))).toEqual([['[price-bars] removal notice failed:', 'price-bars-removal']])
+  })
+
+  test('status throwing answers failed with nothing stamped, told or removed', async () => {
+    const t = await setup()
+    await t.seed('IDLE', { usedOn: '2027-01-07' })
+    await t.seed('GONE', { usedOn: '2026-12-31', removalToldOn: '2027-02-22' })
+    t.f.repos.priceBarRepo.status = async () => { throw new Error('db down') }
+    const { out } = await quietly(() => t.run())
+    expect(out).toBe('failed')
+    expect(t.row('IDLE')).toMatchObject({ usedOn: '2027-01-07', removalToldOn: null })
+    expect(t.row('GONE')).toMatchObject({ usedOn: '2026-12-31', removalToldOn: '2027-02-22' })
+    expect(t.sent).toEqual([])
+    expect(t.f.bars.rows).toHaveLength(2)
+  })
+
+  test('a run whose ticker has a surrounding space and lower case keeps its candles in use', async () => {
+    const t = await setup()
+    await t.seed('SOXL', { usedOn: '2026-12-31', removalToldOn: '2027-02-22' })
+    const list = t.f.repos.runRepo.list
+    t.f.repos.runRepo.list = async () => (await list()).map((r) => (r.ticker === 'MRA' ? { ...r, ticker: ' soxl ' } : r))
+    expect(await t.run()).toMatchObject({ removed: 0 })
+    expect(t.row('SOXL')).toMatchObject({ usedOn: TODAY, removalToldOn: null })
+    expect(t.f.bars.rows).toHaveLength(1)
+  })
+
+  test('a ticker that came into use between the first read and the removal is stamped and keeps its candles', async () => {
+    const t = await setup()
+    await t.seed('GONE', { usedOn: '2026-12-31', removalToldOn: '2027-02-22' })
+    const getAll = t.deps.priceBars!.settings.getAll
+    let reads = 0
+    t.deps.priceBars!.settings.getAll = async () => ({ ...(await getAll()), ...(++reads > 1 ? { barTickers: 'GONE' } : {}) })
+    const log = logged()
+    expect(await t.run()).toEqual({ inUse: 2, told: 0, removed: 0 })
+    expect(reads).toBe(2)
+    expect(t.row('GONE')).toMatchObject({ usedOn: TODAY, removalToldOn: null })
+    expect(t.f.bars.rows).toHaveLength(1)
+    expect(log.mock.calls).toEqual([])
+  })
+
+  test('a simulation that used the ticker after the row was read leaves its candles and its row', async () => {
+    const t = await setup()
+    await t.seed('GONE', { usedOn: '2026-12-31', removalToldOn: '2027-02-22' })
+    const remove = t.f.repos.priceBarRepo.remove
+    t.f.repos.priceBarRepo.remove = async (ticker, expect) => {
+      await t.f.repos.priceBarRepo.tickers.useForSim(ticker, TODAY)
+      return remove(ticker, expect)
+    }
+    const log = logged()
+    expect(await t.run()).toEqual({ inUse: 2, told: 0, removed: 0 })
+    expect(t.row('GONE')).toMatchObject({ simUsedOn: TODAY, removalToldOn: null })
+    expect(t.f.bars.rows).toHaveLength(1)
+    expect(log.mock.calls).toEqual([])
+  })
+
+  test('the second in-use read throwing removes nothing of that ticker and the others go on', async () => {
+    const t = await setup()
+    await t.seed('GONE', { usedOn: '2026-12-31', removalToldOn: '2027-02-22' })
+    await t.seed('IDLE', { usedOn: '2027-01-07' })
+    const getAll = t.deps.priceBars!.settings.getAll
+    let reads = 0
+    t.deps.priceBars!.settings.getAll = async () => { if (++reads > 1) throw new Error('db down'); return getAll() }
+    const log = logged()
+    const { out, logged: errors } = await quietly(() => t.run())
+    expect(out).toEqual({ inUse: 2, told: 1, removed: 0 })
+    expect(errors).toBe(1)
+    expect(t.row('GONE')).toMatchObject({ usedOn: '2026-12-31', removalToldOn: '2027-02-22' })
+    expect(t.f.bars.rows).toHaveLength(2)
+    expect(t.row('IDLE')!.removalToldOn).toBe(TODAY)
+    expect(log.mock.calls).toEqual([])
+  })
+
   test('a ticker whose removal throws is logged and the others go on', async () => {
     const t = await setup()
     await t.seed('AAA', { usedOn: '2026-12-31', removalToldOn: '2027-02-22' })
     await t.seed('BBB', { usedOn: '2026-12-31', removalToldOn: '2027-02-22' })
     const remove = t.f.repos.priceBarRepo.remove
-    t.f.repos.priceBarRepo.remove = async (ticker) => { if (ticker === 'AAA') throw new Error('db down'); return remove(ticker) }
+    t.f.repos.priceBarRepo.remove = async (ticker, expect) => { if (ticker === 'AAA') throw new Error('db down'); return remove(ticker, expect) }
     const log = logged()
     const { out, logged: errors } = await quietly(() => t.run())
     expect(out).toEqual({ inUse: 2, told: 0, removed: 1 })

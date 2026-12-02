@@ -218,8 +218,10 @@ export interface PriceBarRepo {
   /**
    * One transaction (the ticker's split rows, then its row, are locked first, as `restart` does): every candle of the ticker, both
    * sizes, and then the ticker's row are deleted. False, with nothing deleted, for a ticker that has no row.
+   * `expect`: the three use dates the caller read; when the row's dates differ now (a simulation or the check wrote one since),
+   * nothing is deleted and the answer is false. The comparison is made on the locked row, before anything is deleted.
    */
-  remove(ticker: string): Promise<boolean>
+  remove(ticker: string, expect?: { simUsedOn: ISODate | null; usedOn: ISODate | null; removalToldOn: ISODate | null }): Promise<boolean>
   /** Every collected ticker, ascending, in two aggregate queries. */
   status(): Promise<PriceBarStatusRow[]>
   tickers: {
