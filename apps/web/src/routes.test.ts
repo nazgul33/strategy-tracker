@@ -44,7 +44,12 @@ describe('parseHash', () => {
     expect(parseHash('#/ib/pending')).toStrictEqual({ page: 'ibPending' });
     expect(parseHash('#/ib/vision-review')).toStrictEqual({ page: 'visionReview', strategy: 'ib' });
     expect(parseHash('#/ib/vision-review?tab=pending')).toStrictEqual({ page: 'visionReview', strategy: 'ib' });
-    expect(parseHash('#/ib/sim')).toStrictEqual({ page: 'unavailable', strategy: 'ib', section: 'sim' });
+    expect(parseHash('#/ib/sim')).toStrictEqual({ page: 'ibSim' });
+    expect(parseHash('#/ib/sim?again=12')).toStrictEqual({ page: 'ibSim', again: 12 });
+    expect(parseHash('#/ib/sim?again=x')).toStrictEqual({ page: 'ibSim' });
+    expect(parseHash('#/ib/sim/12')).toStrictEqual({ page: 'ibSimRun', id: 12 });
+    expect(parseHash('#/ib/sim/x').page).toBe('notFound');
+    expect(parseHash('#/ib/sim/12/x').page).toBe('notFound');
     expect(parseHash('#/vr/7?tab=pending')).toStrictEqual({ page: 'vrRun', id: 7, tab: 'pending' });
     for (const h of ['#/vr/sim/3', '#/ib/pending/x', '#/ib/vision-review/x', '#/vr/vision-review/x']) expect(parseHash(h).page).toBe('notFound');
   });
