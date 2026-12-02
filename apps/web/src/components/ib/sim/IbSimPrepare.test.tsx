@@ -218,6 +218,43 @@ describe('IbSimPrepare', () => {
     expect(done).toEqual([]);
   });
 
+  it('an unmounted popup starts no later step and never calls onDone', async () => {
+    const s = stubs();
+    await mount(s, { bars30m: 'done', bars1h: 'done', held: false });
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await s.ok('daily', { ok: true, count: 3 });
+    expect(s.log).toEqual(['daily LABU 2025-01-02 2025-12-31']);
+    expect(done).toEqual([]);
+  });
+
+  it('survives StrictMode mounting twice: one request, and the steps go on', async () => {
+    const s = stubs();
+    await act(async () =>
+      root.render(
+        d(React.StrictMode, null, d(IbSimPrepare, { body: BODY, ready: { bars30m: 'done', bars1h: 'done', held: false }, onDone: (id: number) => done.push(id), onClose: () => undefined, bars: s.bars, sims: s.sims })),
+      ),
+    );
+    await h.flush();
+    await s.ok('daily', { ok: true, count: 3 });
+    await s.ok('run', { id: 8 });
+    expect(s.log).toEqual(['daily LABU 2025-01-02 2025-12-31', 'run LABU']);
+    expect(done).toEqual([8]);
+  });
+
+  it('a second Try again while the request runs starts no second loop', async () => {
+    const s = stubs();
+    await mount(s, { bars30m: 'done', bars1h: 'done', held: false });
+    await s.fail('daily', new ApiError(502, 'try-again'));
+    const retry = h.button('Try again');
+    await act(async () => {
+      retry.click();
+      retry.click();
+    });
+    await h.flush();
+    expect(s.log).toEqual(['daily LABU 2025-01-02 2025-12-31', 'daily LABU 2025-01-02 2025-12-31']);
+  });
+
   it('Close after a failure calls onClose with no request', async () => {
     const s = stubs();
     await mount(s);

@@ -42,42 +42,55 @@ export function IbSimPrepare({ body, ready, onDone, onClose, bars = priceBarsApi
   const running = useRef<Promise<unknown> | null>(null);
   const stopped = useRef(false);
   const started = useRef(false);
+  const busy = useRef(false);
 
   const put = (i: number, line: Line) => setLines((all) => all.map((x, j) => (j === i ? line : x)));
 
-  const request = (step: IbSimStep): Promise<{ count?: number; id?: number }> => {
+  const request = (step: IbSimStep): Promise<{ count: number } | { id: number }> => {
     if (step === 'daily') return sims.dailyPrices({ ticker: body.ticker, from: body.from, to: body.to });
     if (step === 'sim') return sims.run(body);
     return bars.collect(body.ticker, step);
   };
 
   const runFrom = async (from: number) => {
-    for (let i = from; i < STEPS.length && !stopped.current; i += 1) {
-      put(i, { state: 'running' });
-      const asked = request(STEPS[i]!);
-      running.current = asked.then(
-        () => undefined,
-        () => undefined,
-      );
-      let answer: { count?: number; id?: number };
-      try {
-        answer = await asked;
-      } catch (err) {
+    if (busy.current) return;
+    busy.current = true;
+    try {
+      for (let i = from; i < STEPS.length && !stopped.current; i += 1) {
+        put(i, { state: 'running' });
+        const asked = request(STEPS[i]!);
+        running.current = asked.then(
+          () => undefined,
+          () => undefined,
+        );
+        let answer: { count: number } | { id: number };
+        try {
+          answer = await asked;
+        } catch (err) {
+          running.current = null;
+          if (!stopped.current) put(i, { state: 'failed', ...ibSimFailure(t, err) });
+          return;
+        }
         running.current = null;
-        if (!stopped.current) put(i, { state: 'failed', ...ibSimFailure(t, err) });
-        return;
+        if (stopped.current) return;
+        put(i, { state: 'done', ...('count' in answer ? { count: answer.count } : {}) });
+        if ('id' in answer) onDone(answer.id);
       }
-      running.current = null;
-      if (stopped.current) return;
-      put(i, { state: 'done', ...(i < 2 ? { count: answer.count } : {}) });
-      if (i === STEPS.length - 1) onDone(answer.id as number);
+    } finally {
+      busy.current = false;
     }
   };
 
+  // The cleanup stops the steps of an unmounted popup; StrictMode's second run of the effect takes the stop back.
   useEffect(() => {
-    if (started.current) return;
-    started.current = true;
-    void runFrom(Math.max(0, lines.findIndex((l) => l.state !== 'done')));
+    stopped.current = false;
+    if (!started.current) {
+      started.current = true;
+      void runFrom(Math.max(0, lines.findIndex((l) => l.state !== 'done')));
+    }
+    return () => {
+      stopped.current = true;
+    };
   }, []);
 
   const stop = () => {
