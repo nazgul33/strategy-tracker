@@ -125,6 +125,26 @@ describe('PriceBarsStatus', () => {
     expect(cells('DDD')[6]).toBe('Stopped: needs your decision');
   });
 
+  it('a sim ticker shows "Simulation" as its source', async () => {
+    route.json = { tickers: [row('SIM', { source: 'sim' })] };
+    await render();
+    expect(cells('SIM')[1]).toBe('Simulation');
+  });
+
+  it('a row with removeOn shows "Will be removed on 2027-03-08" under its state; a row without shows no such line', async () => {
+    route.json = { tickers: [row('AAA', { removeOn: '2027-03-08' }), row('BBB', { removeOn: null }), row('CCC', { state: 'behind', why: 'request-failed', removeOn: '2027-03-08' })] };
+    await render();
+    const line = (ticker: string) => container.querySelector(`[data-testid="bars-${ticker}"] [data-bars-remove-on]`)?.textContent;
+    expect(line('AAA')).toBe('Will be removed on 2027-03-08');
+    expect(cells('AAA')[6]).toBe('Up to dateWill be removed on 2027-03-08');
+    expect(line('BBB')).toBeUndefined();
+    expect(line('CCC')).toBe('Will be removed on 2027-03-08');
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await render('ko');
+    expect(line('AAA')).toBe('2027-03-08에 삭제됩니다');
+  });
+
   it('is worded in Korean when the language is Korean', async () => {
     route.json = { tickers: [row('AAA', { source: 'owner', state: 'behind' })] };
     await render('ko');

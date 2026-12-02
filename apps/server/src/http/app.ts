@@ -3,6 +3,8 @@ import type { RepoSurface } from '../domain/booking'
 import type { CaptureChoiceRepo } from '../domain/capture-choice'
 import type { PoolBucketRepo } from '../domain/pool-edit'
 import type { OHLCBar } from '@st/market-data'
+import type { BarSize } from '@st/market-data/intraday'
+import type { CollectOutcome, CollectRange } from '../market/price-bars'
 import type { CaptureImageListing } from '../db/repos-vision'
 import type { FillRepo, NotificationRepo, OrderRepo, PendingRepo, PriceBarRepo, PriceSplitRepo, RunRepo, SplitCalendarRepo } from '../domain/repo-types'
 import type { IbRepos } from '../domain/ib/repo-types'
@@ -22,7 +24,7 @@ export interface HttpRepoSurface extends RepoSurface, VrRepos, IbRepos {
     oldestDate(ticker: string): Promise<string | null>
   }
   priceSplitRepo: PriceSplitRepo
-  priceBarRepo: Pick<PriceBarRepo, 'status' | 'restart' | 'barsOn'>
+  priceBarRepo: Pick<PriceBarRepo, 'status' | 'restart' | 'barsOn' | 'tickers'>
   splitCalendarRepo: Pick<SplitCalendarRepo, 'get' | 'listForTicker' | 'listForTickers' | 'dismiss' | 'restore' | 'watch' | 'acknowledge'>
   barCoverageRepo: BarCacheRepos['barCoverageRepo']
   settingsRepo: { getAll(): Promise<Record<string, string>>; set(key: string, value: string): Promise<void> }
@@ -57,6 +59,10 @@ export interface HttpDeps {
   routeCapture: RouteCapture
   /** optional: the clock the dashboard and the IB pages read the New York date and time from; the real time by default */
   now?: () => Date
+  /** optional: fetches one size of a ticker's candles on demand (the candle job's collector); without it the collect route answers 503 */
+  collectBars?: (ticker: string, size: BarSize, range: CollectRange) => Promise<CollectOutcome>
+  /** resolves when no pass of the 04:30 job is running; `ibMorningIdle` when absent */
+  morningIdle?: () => Promise<void>
 }
 
 import { runsRouter } from './routes/runs'
@@ -72,6 +78,7 @@ import { vrRouter } from './routes/vr'
 import { dashboardRouter } from './routes/dashboard'
 import { ibRouter } from './routes/ib'
 import { priceBarsRouter } from './routes/price-bars'
+import { priceBarsCollectRouter } from './routes/price-bars-collect'
 import { splitCalendarRouter } from './routes/split-calendar'
 
 export function jsonBig(x: unknown): unknown {
@@ -102,6 +109,7 @@ export function createApp(deps: HttpDeps): Hono {
   app.route('/api', capturesRouter(deps))
   app.route('/api', dashboardRouter(deps))
   app.route('/api', priceBarsRouter(deps))
+  app.route('/api', priceBarsCollectRouter(deps))
   app.route('/api', splitCalendarRouter(deps))
   app.route('/api/sim', simRouter(deps))
   app.route('/api/vr', vrRouter(deps))

@@ -2,6 +2,7 @@ import type { ISODate } from '@st/calendar'
 import { t } from '@st/telegram/i18n'
 import { runList } from '@st/telegram/splits'
 import { normTicker } from '../db/repos-bars'
+import { simBarTickers } from '../domain/bar-tickers'
 import { isGone, isOpen } from '../domain/split-calendar'
 import type { SplitCalendarRow } from '../domain/repo-types'
 import type { DayDeps } from '../pipeline/day'
@@ -71,7 +72,9 @@ export async function notifySplitCalendar(deps: DayDeps, today: ISODate): Promis
   try {
     const calendar = deps.splitCalendar
     if (!calendar) return 0
-    const tracked = (await tickerList(deps, calendar.ownerTickers)).map((x) => x.ticker)
+    const tracked = (
+      await tickerList(deps, calendar.ownerTickers, () => (deps.priceBars ? simBarTickers(deps.priceBars.repo, today) : Promise.resolve([])))
+    ).map((x) => x.ticker)
     if (tracked.length === 0) return 0
     const rows = await calendar.repo.listForTickers(tracked, EARLIEST)
     const upcoming = rows.filter((r) => isOpen(r) && r.effectiveOn >= today && r.announcedAt === null)

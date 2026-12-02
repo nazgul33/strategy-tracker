@@ -13,16 +13,17 @@ const IB_LAST = '0 7 * * 1-5'
 const pat = (j: Cron): string => j.getPattern() ?? ''
 const PRICE_BARS = ['33 4 * * 1-5', '3,33 5-19 * * 1-5', '3,33 20 * * 1-5', '3 21 * * 1-5']
 const SPLIT_CALENDAR = '15 4,12,20 * * *'
+const BAR_REMOVAL = '45 9 * * *'
 
 describe('startJobs', () => {
-  test('registers the morning, reminder, December, evening, the three IB jobs, the four candle jobs and the split calendar job', async () => {
+  test('registers the morning, reminder, December, evening, the three IB jobs, the four candle jobs, the split calendar job and the candle removal check', async () => {
     const { deps } = await setup({ today: () => '2026-11-26' }, { vr: null })
     const logs: string[] = []
     const jobs = startJobs(deps, (m) => logs.push(m))
     try {
       const patterns = jobs.map((j) => j.getPattern())
-      for (const p of ['30 7 * * 1-5', '5 16 * * 1-5', '0 8 1 12 *', EVENING, IB_FIRST, IB_RETRIES, IB_LAST, ...PRICE_BARS, SPLIT_CALENDAR]) expect(patterns).toContain(p)
-      expect(jobs).toHaveLength(12)
+      for (const p of ['30 7 * * 1-5', '5 16 * * 1-5', '0 8 1 12 *', EVENING, IB_FIRST, IB_RETRIES, IB_LAST, ...PRICE_BARS, SPLIT_CALENDAR, BAR_REMOVAL]) expect(patterns).toContain(p)
+      expect(jobs).toHaveLength(13)
       for (const j of jobs) expect(j.options.timezone).toBe('America/New_York')
 
       const ib = (p: string) => jobs.find((j) => j.getPattern() === p)!
@@ -150,6 +151,48 @@ describe('startJobs', () => {
       t.deps.splitCalendar = undefined
       await job.trigger()
       expect(logs).toEqual(['split calendar: off'])
+    } finally {
+      for (const j of jobs) j.stop()
+    }
+  })
+
+  test('the candle removal check fires at 09:45 New York every day, Saturday included, in a minute no other job uses', async () => {
+    const { deps } = await setup({ today: () => '2026-12-01' }, { vr: null })
+    const jobs = startJobs(deps, () => {})
+    try {
+      const job = jobs.find((j) => pat(j) === BAR_REMOVAL)!
+      expect(job.options.timezone).toBe('America/New_York')
+      const ny = (d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d)
+      expect(job.nextRuns(2, new Date('2026-12-05T05:00:00Z')).map(ny)).toEqual(['2026-12-05, 09:45', '2026-12-06, 09:45'])
+      expect(job.nextRuns(1, new Date('2027-03-14T06:00:00Z')).map((d) => d.toISOString())).toEqual(['2027-03-14T13:45:00.000Z'])
+      const from = new Date('2026-12-01T05:00:00Z')
+      const to = new Date('2026-12-02T05:00:00Z')
+      const minute = (d: Date) => new Intl.DateTimeFormat('en-GB', { timeZone: 'America/New_York', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d)
+      const others = jobs.filter((j) => j !== job).flatMap((j) => j.nextRuns(200, from)).filter((d) => d < to).map(minute)
+      expect(others.filter((m) => m === '09:45')).toEqual([])
+    } finally {
+      for (const j of jobs) j.stop()
+    }
+  })
+
+  test('the candle removal check logs one line: off, failed or what it did', async () => {
+    const { deps } = await setup({ today: () => '2026-12-16', now: () => new Date('2026-12-16T15:00:00Z') }, { vr: null })
+    const settings = { values: {} as Record<string, string> }
+    deps.priceBars = { repo: makePriceBarFakes().priceBarRepo, settings: { getAll: async () => ({ ...settings.values }), set: async () => {} }, ownerTickers: async () => [], collect: async () => 'stored' }
+    const logs: string[] = []
+    const jobs = startJobs(deps, (m) => logs.push(m))
+    try {
+      const job = jobs.find((j) => pat(j) === BAR_REMOVAL)!
+      await job.trigger()
+      expect(logs).toEqual(['bar removal: 0 in use, 0 told, 0 removed'])
+      logs.length = 0
+      settings.values.barTickers = '###'
+      await quietly(() => job.trigger())
+      expect(logs).toEqual(['bar removal: failed'])
+      logs.length = 0
+      deps.priceBars = undefined
+      await job.trigger()
+      expect(logs).toEqual(['bar removal: off'])
     } finally {
       for (const j of jobs) j.stop()
     }

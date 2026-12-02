@@ -30,4 +30,8 @@ export const PRICE_BARS_CATALOG: Record<string, MsgEntry> = {
     en: 'The split calendar has not been read yet.',
     ko: '분할 일정을 아직 읽지 못했습니다.',
   },
+  'bars-removal': {
+    en: 'Price candles for {ticker} will be removed on {date}: no run or simulation has used them since {lastUse}. To keep them, run a simulation on {ticker} or add it to the list on the Settings page.',
+    ko: '{ticker}의 가격 캔들은 {date}에 삭제됩니다: {lastUse} 이후 어떤 런이나 시뮬레이션도 사용하지 않았습니다. 보관하려면 {ticker}로 시뮬레이션을 실행하거나 설정 페이지의 목록에 추가하세요.',
+  },
 }

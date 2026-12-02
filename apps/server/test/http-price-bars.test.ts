@@ -44,10 +44,10 @@ describe('GET /api/price-bars/status', () => {
     const aaa = f.bars.rows.filter((r) => r.ticker === 'AAA' && r.barSize === '30m')
     expect(await res.json()).toEqual({
       tickers: [
-        { ticker: 'AAA', source: 'run', count30m: 3, count1h: 1, oldest30m: new Date(Math.min(...aaa.map((r) => r.startAt)) * 1000).toISOString(), newest30m: new Date(Math.max(...aaa.map((r) => r.startAt)) * 1000).toISOString(), state: 'ok', why: null, explanation: null, hold: null },
-        { ticker: 'BBB', source: 'owner', count30m: 0, count1h: 0, oldest30m: null, newest30m: null, state: 'backfilling', why: null, explanation: null, hold: null },
-        { ticker: 'CCC', source: 'owner', count30m: 1, count1h: 0, oldest30m: '2026-11-05T14:30:00.000Z', newest30m: '2026-11-05T14:30:00.000Z', state: 'behind', why: null, explanation: null, hold: null },
-        { ticker: 'DDD', source: 'owner', count30m: 1, count1h: 0, oldest30m: '2026-11-09T14:30:00.000Z', newest30m: '2026-11-09T14:30:00.000Z', state: 'terms-changed', why: null, explanation: null, hold: { since: expect.any(String), compared: null, differed: null, factorPpm: null } },
+        { ticker: 'AAA', source: 'run', count30m: 3, count1h: 1, oldest30m: new Date(Math.min(...aaa.map((r) => r.startAt)) * 1000).toISOString(), newest30m: new Date(Math.max(...aaa.map((r) => r.startAt)) * 1000).toISOString(), state: 'ok', why: null, explanation: null, hold: null, removeOn: null },
+        { ticker: 'BBB', source: 'owner', count30m: 0, count1h: 0, oldest30m: null, newest30m: null, state: 'backfilling', why: null, explanation: null, hold: null, removeOn: null },
+        { ticker: 'CCC', source: 'owner', count30m: 1, count1h: 0, oldest30m: '2026-11-05T14:30:00.000Z', newest30m: '2026-11-05T14:30:00.000Z', state: 'behind', why: null, explanation: null, hold: null, removeOn: null },
+        { ticker: 'DDD', source: 'owner', count30m: 1, count1h: 0, oldest30m: '2026-11-09T14:30:00.000Z', newest30m: '2026-11-09T14:30:00.000Z', state: 'terms-changed', why: null, explanation: null, hold: { since: expect.any(String), compared: null, differed: null, factorPpm: null }, removeOn: null },
       ],
     })
   })
@@ -151,6 +151,20 @@ describe('GET /api/price-bars/status', () => {
       ['FREE', null],
       ['NEW', { since: '2026-11-10T15:00:00.000Z', compared: 120, differed: 118, factorPpm: 4_000_000 }],
       ['OLD', { since: '2026-11-08T15:00:00.000Z', compared: null, differed: null, factorPpm: null }],
+    ])
+  })
+
+  test('a sim ticker reads source sim; a told row carries the day it is removed, any other row null', async () => {
+    const f = makeFakes()
+    await f.bars.priceBarRepo.tickers.useForSim('SIM', '2026-11-10')
+    await seed(f, 'TOLD', 'owner', ['2026-11-09'])
+    await seed(f, 'PLAIN', 'owner', ['2026-11-09'])
+    await f.bars.priceBarRepo.tickers.setUse('TOLD', { usedOn: '2027-01-07', removalToldOn: '2027-03-01' })
+    const { res } = await getStatus(f, null)
+    expect(((await res.json()) as { tickers: { ticker: string; source: string; removeOn: string | null }[] }).tickers.map((x) => [x.ticker, x.source, x.removeOn])).toEqual([
+      ['PLAIN', 'owner', null],
+      ['SIM', 'sim', null],
+      ['TOLD', 'owner', '2027-03-08'],
     ])
   })
 

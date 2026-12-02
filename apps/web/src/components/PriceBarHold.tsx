@@ -8,7 +8,8 @@ const LINE = 'mt-1 text-xs text-muted-foreground';
 
 /**
  * The state cell of a ticker: the state, why a ticker that is behind or has no candle is so, and for a held one what it waits for
- * (the decision list has the button that starts it again) and the hold's figures.
+ * (the decision list has the button that starts it again) and the hold's figures, then, for any state, the day the ticker's candles
+ * are removed when it is idle and the owner was told.
  */
 export function PriceBarStateCell({ row }: { row: PriceBarTickerDto }) {
   const t = useT();
@@ -31,6 +32,7 @@ export function PriceBarStateCell({ row }: { row: PriceBarTickerDto }) {
             : t('settings.bars.hold', { date: nyDate(hold.since), differed: figures.differed, compared: figures.compared, factor: factorText(figures.factorPpm) })}
         </p>
       )}
+      {row.removeOn && <p data-bars-remove-on className={LINE}>{t('settings.bars.removeOn', { date: row.removeOn })}</p>}
     </Td>
   );
 }

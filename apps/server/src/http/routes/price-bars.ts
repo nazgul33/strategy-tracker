@@ -1,6 +1,7 @@
 import { prevTradingDay } from '@st/calendar'
 import { Hono } from 'hono'
-import { ownerBarTickers } from '../../domain/bar-tickers'
+import { ownerBarTickers, simBarTickers } from '../../domain/bar-tickers'
+import { removeOn } from '../../domain/bar-use'
 import { explanationOf } from '../../domain/split-decisions'
 import { lastPriceBarsResult, tickerList } from '../../pipeline/price-bars'
 import { barState, barWhy } from '../../wire/price-bars-notice'
@@ -16,14 +17,17 @@ const iso = (seconds: number | null): string | null => (seconds === null ? null 
  * the repository, so a restart does not lose it). `last` is where the newest run's outcomes come from, which only tell a ticker
  * with no candle at all that its fetches failed and gives `why` to a ticker that is behind or has no candle (null after a
  * restart, until a run has served the ticker); tests give their own. A held row also carries the figures the hold kept
- * (`hold`, null figures for a hold made before they were kept). `POST /price-bars/:ticker/restart` is the owner's way out of a hold.
+ * (`hold`, null figures for a hold made before they were kept). `removeOn` is the day an idle ticker's candles are removed (null
+ * until the owner was told). `POST /price-bars/:ticker/restart` is the owner's way out of a hold.
  */
 export function priceBarsRouter(deps: HttpDeps, last: LastResult = lastPriceBarsResult): Hono {
   const r = new Hono()
   r.get('/price-bars/status', async (c) => {
     const lastFinished = prevTradingDay(deps.today())
     const outcomes = last()?.result.outcomes ?? {}
-    const collected = new Set((await tickerList(deps, () => ownerBarTickers(deps.repos.settingsRepo))).map((x) => x.ticker))
+    const collected = new Set(
+      (await tickerList(deps, () => ownerBarTickers(deps.repos.settingsRepo), () => simBarTickers(deps.repos.priceBarRepo, deps.today()))).map((x) => x.ticker),
+    )
     const rows = await deps.repos.priceBarRepo.status()
     const today = deps.today()
     const explained = await Promise.all(rows.map((row) => explanationOf(deps.repos, row, today)))
@@ -47,6 +51,7 @@ export function priceBarsRouter(deps: HttpDeps, last: LastResult = lastPriceBars
             differed: row.hold.differed,
             factorPpm: row.hold.factorPpm,
           },
+          removeOn: removeOn(row),
         }
       }),
     })

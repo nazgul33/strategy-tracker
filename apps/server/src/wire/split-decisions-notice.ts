@@ -1,6 +1,7 @@
 import type { ISODate } from '@st/calendar'
 import { t } from '@st/telegram/i18n'
 import { ratioLabel } from '@st/telegram/splits'
+import { simBarTickers } from '../domain/bar-tickers'
 import { loadSplitBoard, type SplitBoard, type SplitDecision } from '../domain/split-decisions'
 import type { DayDeps } from '../pipeline/day'
 import { nyNow } from '../pipeline/evening-closes'
@@ -14,7 +15,7 @@ import { broadcastNotice } from './broadcast'
 export async function boardOf(deps: DayDeps, today: ISODate): Promise<SplitBoard | null> {
   const { priceBars, splitCalendar } = deps
   if (!priceBars || !splitCalendar) return null
-  const tracked = (await tickerList(deps, splitCalendar.ownerTickers)).map((x) => x.ticker)
+  const tracked = (await tickerList(deps, splitCalendar.ownerTickers, () => simBarTickers(priceBars.repo, today))).map((x) => x.ticker)
   return loadSplitBoard({
     repos: { splitCalendarRepo: splitCalendar.repo, priceSplitRepo: deps.repos.priceSplitRepo, priceBarRepo: priceBars.repo, priceHistoryRepo: deps.repos.priceHistoryRepo },
     today,

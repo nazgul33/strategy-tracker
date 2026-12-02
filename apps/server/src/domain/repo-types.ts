@@ -151,16 +151,26 @@ export interface PriceSplitRepo {
   removeOwner(ticker: string, effectiveOn: ISODate): Promise<boolean>
 }
 
+/** Why a ticker's candles are collected: a run is on it, the owner listed it, or a simulation asked for it. */
+export type BarSource = 'run' | 'owner' | 'sim'
 export interface PriceBarStatusRow {
   ticker: string
-  source: 'run' | 'owner'
+  source: BarSource
   count30m: number
   count1h: number
   oldest30m: number | null
   newest30m: number | null
   newestTradeDate30m: ISODate | null
   backfilled30m: boolean
+  /** When the 30-minute backfill was last marked, in epoch milliseconds; null when it is not marked. */
+  backfilled30mAt: number | null
   backfilled1h: boolean
+  /** The New York day a simulation last asked for the ticker's candles (`tickers.useForSim`); null for never. */
+  simUsedOn: ISODate | null
+  /** The New York day the ticker's candles were last found in use (`tickers.setUse`); null for never. */
+  usedOn: ISODate | null
+  /** The New York day the owner was told the candles will be removed (`tickers.setUse`); null for not told. */
+  removalToldOn: ISODate | null
   /** The ticker's candles are held for terms that changed (`tickers.hold`). */
   held: boolean
   /**
@@ -201,15 +211,34 @@ export interface PriceBarRepo {
    * For a held ticker, one transaction (the ticker's split rows are read with a lock first, as `store` does): every candle of the
    * ticker, both sizes, is deleted and `held_at`, the evidence (the day it kept included), `asked_at` and both backfill marks are cleared,
    * and `today`, the New York day of the restart, is kept (nothing clears it): a provider's split dated on or before it adjusts
-   * none of the ticker's candles, which were fetched in the terms of that day. The only deleter of candles.
+   * none of the ticker's candles, which were fetched in the terms of that day. One of the two deleters of candles (`remove` is the other).
    * 'not-held' (nothing changed) for a ticker that is not held, 'not-found' for one with no row.
    */
   restart(ticker: string, today: ISODate): Promise<'restarted' | 'not-held' | 'not-found'>
+  /**
+   * One transaction (the ticker's split rows, then its row, are locked first, as `restart` does): every candle of the ticker, both
+   * sizes, and then the ticker's row are deleted. False, with nothing deleted, for a ticker that has no row.
+   * `expect`: the three use dates the caller read; when the row's dates differ now (a simulation or the check wrote one since),
+   * nothing is deleted and the answer is false. The comparison is made on the locked row, before anything is deleted.
+   */
+  remove(ticker: string, expect?: { simUsedOn: ISODate | null; usedOn: ISODate | null; removalToldOn: ISODate | null }): Promise<boolean>
   /** Every collected ticker, ascending, in two aggregate queries. */
   status(): Promise<PriceBarStatusRow[]>
   tickers: {
     /** Adds the ticker; an existing row keeps its backfill marks and takes the given source. */
-    ensure(ticker: string, source: 'run' | 'owner'): Promise<void>
+    ensure(ticker: string, source: BarSource): Promise<void>
+    /**
+     * A simulation asks for the ticker's candles on `today`: a ticker with no row gets one with the source `sim` ('made'); an
+     * existing row keeps its source and marks. Either way `sim_used_on` is `today` and `removal_told_on` is cleared. 'existed'
+     * when the row was there already (also when the call changed nothing).
+     */
+    useForSim(ticker: string, today: ISODate): Promise<'made' | 'existed'>
+    /** Deletes the ticker's row when no candle of it is stored (one transaction, locked as `remove`); true when it was deleted. */
+    dropIfEmpty(ticker: string): Promise<boolean>
+    /** The tickers whose `sim_used_on` is on or after `from`, whatever their source, ascending. */
+    simTickers(from: ISODate): Promise<string[]>
+    /** Writes the fields it is given (`null` clears `removalToldOn`) and leaves the rest; nothing happens for a ticker with no row. */
+    setUse(ticker: string, use: { usedOn?: ISODate; removalToldOn?: ISODate | null }): Promise<void>
     /** Stamps the size's backfill with the time of the call; false (nothing marked) for a ticker that was not ensured. */
     markBackfilled(ticker: string, size: BarSize): Promise<boolean>
     /** Clears the size's backfill mark, the other mark and the source staying; nothing happens for a ticker that was not ensured. */

@@ -13,6 +13,9 @@ import { makeChoiceFakes } from './capture-choice-fakes'
 import { makePriceSplitFake } from './day-fakes'
 import { normTicker } from '../src/db/repos-bars'
 import { makePriceBarFakes } from './price-bar-fakes'
+import { candle } from './price-bar-fixture'
+import type { BarSize } from '@st/market-data/intraday'
+import type { CollectOutcome, CollectRange } from '../src/market/price-bars'
 import { makeSplitCalendarFake } from './split-calendar-fakes'
 
 export function makeFakes() {
@@ -256,4 +259,28 @@ export async function seedTwoHeldBuckets(f: ReturnType<typeof makeFakes>, runId:
   await f.repos.orderRepo.insertMany([0, 9].flatMap((bucketIdx) => (['sell_loc', 'stop_sell'] as const).map((kind) => ({
     runId, tradeDate: '2026-11-10', kind, bucketIdx, limitPrice: kind === 'sell_loc' ? 1_030_000n : 970_000n, shares: 10, status: 'open' as const,
   }))))
+}
+
+/**
+ * A recording `collectBars` for the HTTP deps: `outcome` is what it answers and `effect` what it does to the candle fake meanwhile
+ * (by default it stores two candles of the asked size, as a collector would after a `stored` answer).
+ */
+export function makeCollectFake(bars: ReturnType<typeof makeFakes>['bars']) {
+  const calls: { ticker: string; size: BarSize; range: CollectRange }[] = []
+  const fake = {
+    calls,
+    outcome: 'stored' as CollectOutcome,
+    effect: async (ticker: string, size: BarSize): Promise<void> => {
+      for (const i of [0, 1]) {
+        const c = candle('2026-11-09', i)
+        if (!bars.rows.some((r) => r.ticker === normTicker(ticker) && r.barSize === size && r.startAt === c.startAt)) bars.rows.push({ ...c, ticker: normTicker(ticker), barSize: size })
+      }
+    },
+    collectBars: async (ticker: string, size: BarSize, range: CollectRange): Promise<CollectOutcome> => {
+      calls.push({ ticker, size, range })
+      await fake.effect(ticker, size)
+      return fake.outcome
+    },
+  }
+  return fake
 }

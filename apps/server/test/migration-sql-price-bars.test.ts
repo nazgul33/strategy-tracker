@@ -87,4 +87,20 @@ describe('price bars migration', () => {
     expect(journal.entries[30]!.when).toBeGreaterThan(journal.entries[29]!.when)
     expect(journal.entries[29]!.when).toBe(1796120659685)
   })
+
+  test('0034 adds the sim source and the three use dates, and nothing else', async () => {
+    const files = [...new Bun.Glob('0034_*.sql').scanSync({ cwd: migrationsDir })]
+    expect(files).toEqual(['0034_price_bar_use.sql'])
+    const text = await Bun.file(migrationsDir + files[0]).text()
+    const stmts = text.split('--> statement-breakpoint').map((s) => s.trim()).filter((s) => s !== '')
+    expect(stmts).toEqual([
+      "ALTER TABLE `price_bar_tickers` MODIFY COLUMN `source` enum('run','owner','sim') NOT NULL;",
+      'ALTER TABLE `price_bar_tickers` ADD `sim_used_on` date;',
+      'ALTER TABLE `price_bar_tickers` ADD `used_on` date;',
+      'ALTER TABLE `price_bar_tickers` ADD `removal_told_on` date;',
+    ])
+    const journal = (await Bun.file(`${migrationsDir}meta/_journal.json`).json()) as { entries: { when: number; tag: string }[] }
+    expect(journal.entries[34]?.tag).toBe('0034_price_bar_use')
+    expect(journal.entries[34]!.when).toBeGreaterThan(journal.entries[33]!.when)
+  })
 })
