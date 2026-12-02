@@ -180,7 +180,11 @@ export function makeIbFakes(opts: {
     logs.filter((r) => match(r) && (r.kind === 'morning' || r.kind === 'resend')).sort((a, b) => a.id - b.id)
       .map((r) => ({ id: r.id, tradeDate: r.tradeDate, ordersJson: r.ordersJson, cycleSeq: cycleSeqOf(r.stateJson), sentAt: sentAtOf(r) }))
   const ibDayLogRepo = {
-    async insert(row: NewIbDayLog) { const id = logId(logs); logs.push({ ...row, id, createdAt: FAKE_CREATED_AT }); return id },
+    async insert({ at, ...row }: NewIbDayLog) {
+      const id = logId(logs)
+      logs.push({ ...row, id, createdAt: at === undefined ? FAKE_CREATED_AT : new Date(at * 1000).toISOString().slice(0, 19).replace('T', ' ') })
+      return id
+    },
     async get(runId: number, id: number) { const r = logs.find((x) => x.id === id && x.runId === runId); return r ? { ...r } : null },
     async listBefore(runId: number, before: number | null, limit: number) {
       return logs.filter((r) => r.runId === runId && (before === null || r.id < before)).sort((a, b) => b.id - a.id).slice(0, limit).map((r) => ({ ...r }))

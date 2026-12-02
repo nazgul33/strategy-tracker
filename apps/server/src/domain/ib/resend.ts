@@ -32,7 +32,7 @@ async function logPlan(
   { parts, cycle, plan }: OrderDayPlan, replacesSent: boolean, lang: Lang, deps: IbReadDeps,
 ): Promise<{ logId: number; chunks: string[] }> {
   const chunks = renderIbOrders(ordersViewOf(parts.run, cycle, plan, replacesSent), lang)
-  const logId = await deps.repos.ibDayLogRepo.insert(logRow(plan.provisional ? 'provisional' : 'resend', parts.run.id, cycle.seq, plan))
+  const logId = await deps.repos.ibDayLogRepo.insert(logRow(plan.provisional ? 'provisional' : 'resend', parts.run.id, cycle.seq, plan, deps.now.at))
   return { logId, chunks }
 }
 

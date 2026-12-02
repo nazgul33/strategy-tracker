@@ -102,7 +102,8 @@ export interface IbDayLogRow {
   id: number; runId: number; tradeDate: ISODate; kind: IbLogKind
   stateJson: string; ordersJson: string; explainJson: string; engineVersion: number; createdAt: string
 }
-export type NewIbDayLog = Omit<IbDayLogRow, 'id' | 'createdAt'>
+/** `at`: the moment the row is written, in epoch seconds, from the writer's own clock; absent, the database's now. */
+export type NewIbDayLog = Omit<IbDayLogRow, 'id' | 'createdAt'> & { at?: number }
 /**
  * What the assumption reads of a morning or resend row: the orders as text and the cycle number of its state, null when the state has none.
  * `sentAt`: when the row was written, in epoch seconds (the column has second precision; rows of one second tie and the id orders them).

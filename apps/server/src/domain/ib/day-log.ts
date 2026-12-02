@@ -51,15 +51,19 @@ export function logDto(r: IbDayLogRow, ctx: IbLogContext): IbLogDto {
 
 /**
  * The daily log row of a plan: the state without the orders and the explanation (the assumed splits, the assumed days and the day not
- * counted yet are part of it), the orders, the explanation, and the engine version.
+ * counted yet are part of it), the orders, the explanation, and the engine version. `at`: the moment of writing, from the writer's clock; a
+ * sent row's moment decides which stored candles belong to it, so the app's clock stamps it and not the database's.
  */
-export function logRow(kind: IbLogKind, runId: number, cycleSeq: number, plan: IbPlanView): NewIbDayLog {
+export function logRow(kind: IbLogKind, runId: number, cycleSeq: number, plan: IbPlanView, at?: number): NewIbDayLog {
   const { orders, explain, ...state } = plan
   return {
     runId, tradeDate: plan.date, kind, stateJson: wire({ ...state, cycleSeq }), ordersJson: wire(orders.map(orderDto)), explainJson: wire(explain),
-    engineVersion: IB_ENGINE_VERSION,
+    engineVersion: IB_ENGINE_VERSION, ...(at === undefined ? {} : { at }),
   }
 }
+
+/** A clock's moment in whole epoch seconds: what a sent row is stamped with (`NewIbDayLog.at`). The real time when there is no injected clock. */
+export const epochSeconds = (now?: () => Date): number => Math.floor((now ? now() : new Date()).getTime() / 1000)
 
 /** What a message says about the assumptions a plan stands on: its assumed splits and its assumed days. For a blocked plan too. */
 export function assumedLinesOf(plan: Pick<IbPlanView, 'assumedSplits' | 'assumedDays'>): Pick<IbOrdersView, 'assumedSplits' | 'assumedDays'> {

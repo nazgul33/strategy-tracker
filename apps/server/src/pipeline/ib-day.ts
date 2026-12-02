@@ -4,7 +4,7 @@ import { t } from '@st/telegram/i18n'
 import { assumption } from '../domain/ib/assumed'
 import { assumedForPlan } from '../domain/ib/assumed-views'
 import { ensureCycle } from '../domain/ib/cycles'
-import { assumedLinesOf, logRow, ordersViewOf } from '../domain/ib/day-log'
+import { assumedLinesOf, epochSeconds, logRow, ordersViewOf } from '../domain/ib/day-log'
 import { expectedSplitFor, expectedSplitNow } from '../domain/ib/expected-split'
 import { referencePrice } from '../domain/ib/reference-price'
 import type { IbRunRow } from '../domain/ib/repo-types'
@@ -158,7 +158,7 @@ async function planRun(deps: DayDeps, listed: IbRunRow, today: ISODate, pass: Pa
     }
     if (plan.blocked !== null) return { outcome: 'skipped' as const, reason: plan.blocked === 'no-close' ? ('no-data' as const) : plan.blocked }
     const chunks = renderIbOrders(ordersViewOf(run, cycle, plan), deps.digestLang)
-    await repos.ibDayLogRepo.insert(logRow('morning', run.id, cycle.seq, plan))
+    await repos.ibDayLogRepo.insert(logRow('morning', run.id, cycle.seq, plan, epochSeconds(deps.now)))
     return { outcome: 'sent' as const, run, chunks, plan }
   })
   if (!step) return 'nothing'

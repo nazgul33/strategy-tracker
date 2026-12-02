@@ -4,9 +4,9 @@
  * for real: `runPriceBars` with the real collector, repositories and notifier, so that the steps after a collector run (the told line, the
  * orders sent again) run as the job calls them and their messages are recorded like every other message of the story.
  *
- * The story has two direct writes, both here: the database stamps `ib_day_logs.created_at` with its own clock, which the judgement of a day
- * reads as the moment orders were sent, so every log row is stamped with the story's clock right after it is inserted (`install`); and the
- * rows of IBCN in `price_bars` and `price_bar_tickers` are deleted when the story ends (`cleanup`), so that the candle story's empty status route holds.
+ * The story has one direct write, here: the rows of IBCN in `price_bars` and `price_bar_tickers` are deleted when the story ends (`cleanup`),
+ * so that the candle story's empty status route holds. A sent row's moment (which the judgement of a day reads as the moment orders were sent)
+ * is written by the app from the clock of the job or of the HTTP deps, which is the story's clock.
  * Every candle is stored by the collector. A candle's price is the story's own (`candle`): 9.00 with a high of 9.10 unless the step sets another.
  * The days are New York time in February and March (EST, UTC-5): the run lives on twelve trading days from the one after the split calendar's.
  */
@@ -14,6 +14,7 @@ import { nextTradingDay, prevTradingDay, type ISODate } from '../packages/calend
 import { ceilDiv, formatUsd, parseUsd } from '../packages/core/src/money'
 import { t } from '../packages/telegram/src/i18n'
 import type { HttpDeps } from '../apps/server/src/http/app'
+import { runIbMorning } from '../apps/server/src/pipeline/ib-day'
 import { runPriceBars } from '../apps/server/src/pipeline/price-bars'
 import type { DayDeps } from '../apps/server/src/pipeline/day'
 import { makePriceBarsDeps } from '../apps/server/src/wire/price-bars'
@@ -94,20 +95,9 @@ export async function makeCandlesKit(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps
     ibRunRepo: only(dayDeps.repos.ibRunRepo, (r) => r.id === k.state.id),
   }
 
-  // The database stamps a log row with its own clock; the judgement reads that as the moment the orders were sent (see the header).
-  const log = repos.ibDayLogRepo
-  const insert = log.insert
-  const stamped: typeof insert = async (row) => {
-    const id = await insert.call(log, row)
-    await pool.query('UPDATE ib_day_logs SET created_at = FROM_UNIXTIME(?) WHERE id = ?', [Math.floor(http.now!().getTime() / 1000), id])
-    return id
-  }
-
   return {
     ...k,
     provider,
-    install: () => { k.install(); log.insert = stamped },
-    restore: () => { log.insert = insert; k.restore() },
     /** Sets the candle that starts at New York time `hhmm` of `date`: its high, and its close (9.00 by default). */
     candle: (date: ISODate, hhmm: string, high: bigint, close = 900) => { shapes.set(`${date}@${slotAt(date, hhmm)}`, { close, high: Math.max(close, centsOf(high)) }) },
     /** One run of the candle job at `hhmm` on `date`: its counts and every message sent during it. */
@@ -129,7 +119,8 @@ export async function makeCandlesKit(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps
     pass: async (date: ISODate, hhmm: string, last = false) => {
       k.clock(date, hhmm)
       const before = sent.length
-      const counts: any = await k.job(date, last)
+      // the job's clock is the story's: it stamps the sent row it writes
+      const counts: any = await runIbMorning({ ...k.deps(date), now: () => http.now!() }, { last })
       return { counts, msgs: sent.slice(before).map((s) => s.text) }
     },
     /** The evening job at 17:00; the clock is left at 17:05. */

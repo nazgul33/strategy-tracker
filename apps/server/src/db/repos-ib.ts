@@ -177,8 +177,9 @@ export function getIbRepos(db: Db): IbRepos {
     return rows.map((r) => ({ ...r, cycleSeq: r.cycleSeq === null ? null : Number(r.cycleSeq), sentAt: Number(r.sentAt) }))
   }
   const ibDayLogRepo = {
-    async insert(row) {
-      const [res] = await db.insert(s.ibDayLogs).values(row)
+    async insert({ at, ...row }) {
+      // A TIMESTAMP column: FROM_UNIXTIME reads the epoch seconds in the session's zone and the column stores the instant, whatever the zone.
+      const [res] = await db.insert(s.ibDayLogs).values(at === undefined ? row : { ...row, createdAt: sql`FROM_UNIXTIME(${at})` })
       return res.insertId
     },
     async get(runId, id) {

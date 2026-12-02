@@ -33,7 +33,7 @@ export async function checkIbCandles(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps
     await checkCandlesMore(k)
     await checkCandlesEnd(k)
   } finally {
-    // the wrapped `insert` and the clock go back first, whatever a step did; the clean-up then runs even if the restore threw
+    // the clock goes back first, whatever a step did; the clean-up then runs even if the restore threw
     try {
       k.restore()
     } finally {

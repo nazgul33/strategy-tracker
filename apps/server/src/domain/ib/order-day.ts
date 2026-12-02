@@ -2,17 +2,19 @@ import type { ISODate } from '@st/core'
 import { isTradingDay, nextTradingDay, prevTradingDay } from '@st/calendar'
 import { etTime, todayEt } from '../../wire/deps'
 
-export interface NyNow { today: ISODate; time: string }
+/** `at`: the same instant in whole epoch seconds, when the clock gave one; a row written under this clock is stamped with it. */
+export interface NyNow { today: ISODate; time: string; at?: number }
 export const IB_SESSION_END = '16:00'
 
 // One instant when a clock is injected; otherwise today first, so a skew across midnight can only make the date older.
 export function nyNowOf(deps: { today: () => string; now?: () => Date }): NyNow {
   if (deps.now) {
     const at = deps.now()
-    return { today: todayEt(at), time: etTime(at) }
+    return { today: todayEt(at), time: etTime(at), at: Math.floor(at.getTime() / 1000) }
   }
   const today = deps.today()
-  return { today, time: etTime(new Date()) }
+  const real = new Date()
+  return { today, time: etTime(real), at: Math.floor(real.getTime() / 1000) }
 }
 
 /** The trading day whose orders the page shows: today until the close, then the next trading day. */

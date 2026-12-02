@@ -43,6 +43,13 @@ describe('an orders message sent while the day\'s take-profit is assumed or book
     expect(lines[2]).toStartWith(`${LINE}${s.tp.shares} @ $${price.slice(0, -2)}.${price.slice(-2)}) is already assumed filled: the price was reached in the half hour from 10:00 New York (regular session).`)
   })
 
+  it('the resend row is stamped with the HTTP clock', async () => {
+    const s = await wednesday()
+    expect((await s.settleByHand(A_DAY, [{ side: 'buy', shares: 5, price: '31', orderKind: 'main' }])).body.resent).toBe(true)
+    const rows = await s.f.repos.ibDayLogRepo.listSent(s.runId, WED)
+    expect(rows.map((r) => r.sentAt)).toEqual([Date.parse(`${WED}T09:30:00Z`) / 1000, Date.parse(WED_1100) / 1000])
+  })
+
   it('"Resend" says it too; a typed take-profit fill makes it "booked"', async () => {
     const s = await wednesday()
     expect((await s.req('POST', `/api/ib/runs/${s.runId}/resend`, {})).body.sent).toBe(true)

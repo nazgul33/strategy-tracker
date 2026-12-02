@@ -87,7 +87,7 @@ async function resendDuringTheDay(k: CandlesKit): Promise<{ price: bigint; share
     "the message's line right after the replace line says that the day's take-profit, the first row's, is already assumed filled, with its half hour")
   c.ok(same(await k.sentRows(day), [{ kind: 'morning', tp: first.price }, { kind: 'resend', tp: second.price }]) && d2.sent === 'same', "the day's log has the morning row and one resend row, the orders stand as sent")
   const stamps = (await k.repos.ibDayLogRepo.listSent(id, day)).filter((r) => r.tradeDate === day).map((r) => r.sentAt)
-  c.ok(same(stamps, [Date.parse(`${day}T09:30:00Z`) / 1000, Date.parse(`${day}T16:00:00Z`) / 1000]), 'the kit\'s stamping wrapper reached both writers of a sent row (the job at 04:30 and the HTTP route at 11:00): the rows carry the story\'s clock, the moments the windows start from (this restates the kit\'s own write)')
+  c.ok(same(stamps, [Date.parse(`${day}T09:30:00Z`) / 1000, Date.parse(`${day}T16:00:00Z`) / 1000]), 'both writers of a sent row (the job at 04:30 and the HTTP route at 11:00) stamped it with the clock they planned with: the rows carry the story\'s clock, the moments the windows start from')
   c.ok(same(d2.plan.early, [{ date: day, order: first.order, seen: { by: 'candle', at: startOf(day, '10:00'), session: 'regular' }, place: 'before-close', why: 'assumed' }]),
     "the first row's price, reached at 10:00, stays assumed (its order, not the new one)")
   c.ok(d2.books.shares === d1.books.shares && d2.pendingCount === d1.pendingCount - 1, 'the sale still fits and is counted once; day 5 is settled')

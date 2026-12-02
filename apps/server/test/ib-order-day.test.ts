@@ -50,8 +50,8 @@ describe('pauseFrom', () => {
 
 describe('nyNowOf', () => {
   test('an injected clock is read once for the date and the time', () => {
-    expect(nyNowOf({ today: () => '1999-01-01', now: () => new Date('2026-12-05T16:00:00Z') })).toEqual({ today: '2026-12-05', time: '11:00' })
-    expect(nyNowOf({ today: () => '1999-01-01', now: () => new Date('2026-12-06T03:30:00Z') })).toEqual({ today: '2026-12-05', time: '22:30' })
+    expect(nyNowOf({ today: () => '1999-01-01', now: () => new Date('2026-12-05T16:00:00Z') })).toEqual({ today: '2026-12-05', time: '11:00', at: Date.parse('2026-12-05T16:00:00Z') / 1000 })
+    expect(nyNowOf({ today: () => '1999-01-01', now: () => new Date('2026-12-06T03:30:00Z') })).toEqual({ today: '2026-12-05', time: '22:30', at: Date.parse('2026-12-06T03:30:00Z') / 1000 })
   })
   test('without a clock the date comes from today()', () => {
     const n = nyNowOf({ today: () => '2026-12-08' })
