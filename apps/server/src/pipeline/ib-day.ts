@@ -43,6 +43,9 @@ export function runIbMorning(deps: DayDeps, opts: { last: boolean }): Promise<Ib
 /** The passes of the job that are running now, each until it has returned or thrown: a pass logs a run's orders under the run lock and sends them after it. */
 const passes = new Set<Promise<unknown>>()
 
+/** Whether a pass of the job is running now. */
+export const ibMorningBusy = (): boolean => passes.size > 0
+
 /**
  * Resolves at once when no pass of the job is running, and otherwise when the passes running now have returned, whatever their outcome. A
  * step that may send orders again awaits it first: its replacement must not reach the owner before the morning message it replaces.

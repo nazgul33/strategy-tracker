@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { feeCents, formatUsd } from '@st/core/money'
 import type { IbOrderDto } from '../src/domain/ib/order-wire'
+import { ibStatusBlocks } from '../src/wire/ib-status'
 import { A_COST_PPM, A_TICKER, order } from './ib-assumed-fixture'
 import { assumedHttp, fillBody } from './ib-assumed-http-fixture'
 import { candlesKit, nyAt } from './ib-candles-fixture'
@@ -51,6 +52,18 @@ describe('GET /api/ib/runs/:id on the day itself, with the take-profit reached',
     expect((await s.req('GET', '/api/ib/runs')).body).toMatchObject([{ id: s.runId, shares: left, cashCents: s.base.books.cashCents + sale, pendingCount: 0 }])
     const dash = (await s.req('GET', '/api/dashboard')).body.groups[2].runs
     expect(dash).toMatchObject([{ id: s.runId, shares: left, cashCents: s.base.books.cashCents + sale, waiting: 0 }])
+  })
+
+  it('/status counts the sale: its shares and cash are the books\' with the early sale', async () => {
+    const s = await wednesday()
+    const sale = Number((s.price * BigInt(s.tp.shares)) / 100n) - feeCents(s.price, s.tp.shares, A_COST_PPM)
+    const left = s.base.books.shares - s.tp.shares
+    const cash = (cents: number) => `$${(cents / 100).toFixed(2)}`
+    const [block] = await ibStatusBlocks(s.f.repos, 'en', WED, WED)
+    expect(block).toContain(`Shares: ${left}  Cash: ${cash(s.base.books.cashCents + sale)}`)
+    s.f.bars.rows.length = 0
+    const [without] = await ibStatusBlocks(s.f.repos, 'en', WED, WED)
+    expect(without).toContain(`Shares: ${s.base.books.shares}  Cash: ${cash(s.base.books.cashCents)}`)
   })
 
   it('without the candle the figures are the booked ones', async () => {

@@ -90,7 +90,7 @@ describe('renderIbOrders', () => {
   })
 
   test('provisional adds its line', () => {
-    expect(text({ ...FIRST_HALF, provisional: true })).toContain('The 04:30 job makes the orders final.')
+    expect(text({ ...FIRST_HALF, provisional: true })).toContain('They become final once a pre-market price is stored for the day.')
   })
 
   test('every remark and every warning is worded', () => {

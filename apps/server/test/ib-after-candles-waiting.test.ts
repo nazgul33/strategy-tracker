@@ -9,7 +9,7 @@ import { REACHED, TP_PRICE, TUE, WED, setup } from './ib-after-candles-fixture'
 // Tuesday's orders sell the whole holding of 100 at 36.20; Wednesday's orders went out on that sale being uncertain.
 const SELL_ALL = [order('sell', 'limit', 'take-profit', TP_PRICE, 100)]
 const WED_ORDERS = [order('buy', 'loc', 'main', 310_000n, 12)]
-const HEAD = 'Tq  TQQQ — New price data for an earlier day shows the cycle may be finished: an assumed take-profit sold the last shares. The orders sent for 2026-12-09 were made before that and belong to the cycle that looks finished. Settle the assumed days on the run page to start the next cycle; if the take-profit did not fill, use "Edit and book" there.'
+const HEAD = 'Tq  TQQQ — New price data for an earlier day shows the cycle may be finished: an assumed take-profit sold the last shares. The orders sent for 2026-12-09 were made before that and belong to the cycle that looks finished: if the take-profit did fill, cancel them at your broker. Settle the assumed days on the run page to start the next cycle; if the take-profit did not fill, use "Edit and book" there.'
 
 async function waiting() {
   const t = await setup({ tuesday: SELL_ALL })

@@ -205,7 +205,7 @@ describe('IbRunPage', () => {
   it('a provisional plan shows the label and both buttons', async () => {
     detail = { ...IB_DETAIL, plan: ibPlan({ provisional: true, ref: { price: '600000', source: 'provisional-close' } }) };
     await render();
-    expect(byId('ibProvisional')!.textContent).toBe('Provisional: no pre-market price is stored for this day, so the last close stands in. The 04:30 job makes the orders final.');
+    expect(byId('ibProvisional')!.textContent).toBe('Provisional: no pre-market price is stored for this day, so the last close stands in. They become final once a pre-market price is stored for the day.');
     expect(findButton('Resend to Telegram')).toBeDefined();
     expect(findButton('Save to log')).toBeDefined();
     expect(valueEl('Reference price').nextElementSibling!.textContent).toBe('last close (provisional)');

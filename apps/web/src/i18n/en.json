@@ -434,7 +434,7 @@
   "ib.poolHint": "The money for one cycle, divided into the number of buys below.",
   "ib.poolLabel": "Pool (USD)",
   "ib.priceMoc": "market on close",
-  "ib.provisional": "Provisional: no pre-market price is stored for this day, so the last close stands in. The 04:30 job makes the orders final.",
+  "ib.provisional": "Provisional: no pre-market price is stored for this day, so the last close stands in. They become final once a pre-market price is stored for the day.",
   "ib.reason.cash": "cash fell below one unit",
   "ib.reason.t": "T went above the number of splits − 1",
   "ib.refSource.lastClose": "last close",

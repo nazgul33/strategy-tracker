@@ -92,6 +92,25 @@ describe('IbRunPage dialogs of take-profit fills', () => {
     expect(elementByTestId('ibFillSettleWarning').textContent).toContain('The take-profit assumed for that day will no longer count.');
   });
 
+  it('a new fill is dated today when today\'s take-profit is assumed, and the day the server gives otherwise', async () => {
+    const dateOf = () => (elementByTestId('ibFillDateInput') as HTMLInputElement).value;
+    expect(IB_DETAIL.today).toBe('2026-12-08');
+    expect(IB_DETAIL.fillDate).toBe('2026-12-07');
+    for (const [early, want] of [
+      [[ibEarly({ date: '2026-12-08', why: 'assumed' })], '2026-12-08'],
+      [[ibEarly({ date: '2026-12-08', why: 'booked' })], '2026-12-07'],
+      [[ibEarly({ date: '2026-12-08', why: 'misfit' })], '2026-12-07'],
+      [[ibEarly({ date: '2026-12-07', why: 'assumed' })], '2026-12-07'],
+      [[], '2026-12-07'],
+    ] as const) {
+      detail = { ...IB_DETAIL, plan: ibPlan({ early: [...early] }) };
+      await render('fills');
+      await h.clickId('ibAddFill');
+      expect(dateOf()).toBe(want);
+      await act(async () => root.render(null));
+    }
+  });
+
   it('"Edit and book" has the box on a take-profit line of a normal run, and not of a loc run', async () => {
     const day = { ...IB_DAY_FILLED, rows: IB_DAY_FILLED.rows.map((r) => (r.kind === 'take-profit' ? { ...r, outcome: 'filled' as const, fillPrice: r.price, feeCents: 31 } : r)) };
     detail = ibAssumedDetail([day]);

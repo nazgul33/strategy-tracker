@@ -114,9 +114,11 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
   const openCount = data.pendingCount + data.waitingCount;
   const actions = runActions(run.status).filter((action) => !(action === 'resume' && run.holdReason !== null));
   const panelProps = { runId: id, costPpm: data.cycle.costPpm, today: data.today, onChanged: () => void reload() };
+  // The Telegram line about today's assumed take-profit invites the owner to type that fill, which is dated today; before 16:00 the server's default is the day before.
+  const todayAssumed = (data.plan.early ?? []).some((e) => e.date === data.today && e.why === 'assumed');
   const fillsProps = {
     ...panelProps,
-    fillDate: data.fillDate,
+    fillDate: todayAssumed ? data.today : data.fillDate,
     warnDays: data.warnDays,
     early: data.plan.early,
     takeProfitType: data.run.settings.takeProfitType,

@@ -141,7 +141,7 @@ describe('resendIfChanged', () => {
     expect(await s.changed()).toBeNull()
     expect(s.f.ib.logs).toEqual([])
     // The resend route does log such a plan, as a provisional row.
-    expect((await s.log()).chunks[0]).toContain('The 04:30 job makes the orders final.')
+    expect((await s.log()).chunks[0]).toContain('They become final once a pre-market price is stored for the day.')
     expect(s.rows()).toEqual([['provisional', IB_TODAY]])
     expect(await s.changed()).toBeNull()
     expect(s.f.ib.logs).toHaveLength(1)

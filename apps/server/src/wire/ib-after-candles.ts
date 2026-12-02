@@ -8,7 +8,7 @@ import { unsettledWithSent } from '../domain/ib/resend'
 import type { IbReadDeps } from '../domain/ib/runs'
 import type { IbPlanView } from '../domain/ib/view'
 import type { DayDeps } from '../pipeline/day'
-import { ibMorningIdle } from '../pipeline/ib-day'
+import { ibMorningBusy, ibMorningIdle } from '../pipeline/ib-day'
 import { notifyDay } from '../pipeline/notify'
 import { ibOrdersNotice, sendChangedOrders } from './ib-orders'
 
@@ -64,6 +64,7 @@ export async function resendAfterCandles(deps: DayDeps, gained: Record<string, I
     if (!ibRunRepo || !ibDayLogRepo || !ibDayNoticeRepo) return 0
     // A running pass of the 04:30 job has logged a run's orders and may not have sent them yet: a replacement sent now could arrive before
     // them. Waiting is not skipping: the gained days are reported once, and a run skipped here would not be looked at again.
+    if (ibMorningBusy()) console.log('[ib-after-candles] a pass of the 04:30 job is running; waiting for it to return before the orders are looked at')
     await ibMorningIdle()
     const read: IbReadDeps = { repos: deps.repos, now: nyNowOf(deps) }
     const notify = { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: deps.repos.notificationRepo }

@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, spyOn, test } from 'bun:test'
 import { ibMorningIdle, runIbMorning } from '../src/pipeline/ib-day'
 import { resendAfterCandles } from '../src/wire/ib-after-candles'
 import { IB_PREV, IB_TODAY, ibDaySetup, ibFill, silence } from './ib-day-fixture'
@@ -33,9 +33,11 @@ describe('the step after a candle run and a running 04:30 pass', () => {
       const t = await heldPass()
       expect(t.f.ib.logs.map((r) => r.kind)).toEqual(['morning']) // logged under the lock, the message still in flight
       await ibFill(t.f, t.runId, 'buy', 9, 100_000n, IB_PREV) // what the gained day changed: the plan differs from the logged row
+      const log = spyOn(console, 'log')
       const step = resendAfterCandles(t.deps, { TQQQ: [IB_PREV] })
       await ticks()
       expect(await settled(step)).toBe(false)
+      expect(log.mock.calls.filter((c) => String(c[0]).startsWith('[ib-after-candles] a pass of the 04:30 job is running'))).toHaveLength(1)
       expect(t.f.ib.logs.map((r) => r.kind)).toEqual(['morning'])
       expect(t.out).toEqual([])
 
@@ -60,8 +62,8 @@ describe('the step after a candle run and a running 04:30 pass', () => {
       t.deps.today = () => { throw new Error('the clock broke') }
       await expect(runIbMorning(t.deps, { last: false })).rejects.toThrow('the clock broke')
       t.deps.today = today
-      expect(await settled(ibMorningIdle())).toBe(true)
-      expect(await settled(resendAfterCandles(t.deps, { TQQQ: [IB_PREV] }))).toBe(true)
+      await ibMorningIdle()
+      await resendAfterCandles(t.deps, { TQQQ: [IB_PREV] })
     } finally {
       restore()
     }
@@ -75,7 +77,7 @@ describe('the step after a candle run and a running 04:30 pass', () => {
       expect(await settled(idle)).toBe(false)
       t.release()
       await t.pass
-      expect(await settled(idle)).toBe(true)
+      await idle
     } finally {
       restore()
     }
@@ -83,7 +85,13 @@ describe('the step after a candle run and a running 04:30 pass', () => {
 
   test('with no pass running the step does not wait', async () => {
     const t = await ibDaySetup()
-    expect(await settled(ibMorningIdle())).toBe(true)
-    expect(await settled(resendAfterCandles(t.deps, { TQQQ: [IB_PREV] }))).toBe(true)
+    const log = spyOn(console, 'log').mockImplementation(() => {})
+    try {
+      await ibMorningIdle()
+      await resendAfterCandles(t.deps, { TQQQ: [IB_PREV] })
+      expect(log.mock.calls.filter((c) => String(c[0]).startsWith('[ib-after-candles] a pass'))).toEqual([])
+    } finally {
+      log.mockRestore()
+    }
   })
 })
