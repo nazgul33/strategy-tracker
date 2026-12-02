@@ -11,6 +11,7 @@ import { fetchDailyBarsAndSplits } from '../packages/market-data/src/yahoo'
 import { t } from '../packages/telegram/src/i18n'
 import type { getRepos } from '../apps/server/src/db/repos'
 import { makeSplitRecorder } from '../apps/server/src/market/splits'
+import type { HttpDeps } from '../apps/server/src/http/app'
 import type { DayDeps } from '../apps/server/src/pipeline/day'
 import { todayEt } from '../apps/server/src/wire/deps'
 import { makePriceBarsDeps } from '../apps/server/src/wire/price-bars'
@@ -36,7 +37,9 @@ export const tradingDay = (n: number): ISODate => DAYS[n]!
 /** New York's offset from UTC in hours on `date` (daylight saving time from 2027-03-14 to 2027-11-06). */
 const offsetHours = (date: ISODate): number => (date >= '2027-03-14' && date < '2027-11-07' ? 4 : 5)
 // IBCN is the ticker of the Infinite Buying candles story (e2e-ib-candles-kit.ts): its candles come from `shapes`, its base only makes the symbol known
-const BASE: Record<string, number> = { CNDA: 200, CNDB: 300, CNDC: 150, CNDD: 50, CNDE: 120, SPA: 210, SPB: 310, SPC: 160, SPD: 60, SPE: 130, SIMA: 220, SIMB: 320, IBCN: 9 }
+const BASE: Record<string, number> = { CNDA: 200, CNDB: 300, CNDC: 150, CNDD: 50, CNDE: 120, SPA: 210, SPB: 310, SPC: 160, SPD: 60, SPE: 130, SIMA: 220, SIMB: 320, SIMC: 240, IBCN: 9 }
+// a symbol the provider knows that has no candle in the range: a 200 whose result has no `timestamp` (the fixture intraday-30m-no-rows), as the Infinite Buying simulator's collect step needs it
+const NO_CANDLES = 'ZZNC'
 // session windows in seconds after 04:00 New York: pre 04:00-09:30, regular 09:30-16:00, post 16:00-20:00
 const WINDOWS: [string, number, number][] = [['pre', 0, 19_800], ['regular', 19_800, 43_200], ['post', 43_200, 57_600]]
 const SIZE: Record<string, number> = { '30m': 1800, '1h': 3600 }
@@ -143,6 +146,7 @@ export function makeProvider(now?: () => Date): Provider {
     p.requests.push({ ticker, interval: interval === '1d' ? '1d' : interval, range: url.searchParams.get('range') })
     if (url.searchParams.get('events') !== 'splits') p.violations.push(`${ticker} ${interval}: the request has no events=splits`)
     if (interval !== '1d' && url.searchParams.get('includePrePost') !== 'true') p.violations.push(`${ticker} ${interval}: the request has no includePrePost=true`)
+    if (ticker === NO_CANDLES) return body({ chart: { result: [{ meta: { symbol: ticker }, indicators: { quote: [quote()] } }], error: null } })
     if (BASE[ticker] === undefined) return new Response(JSON.stringify({ chart: { result: null, error: { code: 'Not Found', description: 'No data found' } } }), { status: 404 })
     return body(interval === '1d' ? daily(ticker, url) : intraday(ticker, interval, url.searchParams.get('range')!))
   }) as typeof fetch
@@ -205,6 +209,8 @@ export interface Story {
   k: Kit
   repos: Repos
   pool: Pool
+  /** The HTTP deps the story's requests go through (a step may swap one dependency for its length). */
+  http: HttpDeps
   at(date: ISODate, hms: string): void
   run(): Promise<PriceBarsCounts>
   /** The status route as a restarted server answers it: a router with no run of the job in memory (`lastPriceBarsResult` empty). */
