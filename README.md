@@ -279,16 +279,20 @@ orders it sent that day: the first candle (any session) whose high reached the t
 while that order was out says when it filled, at its own price and for its own shares. When you
 send the orders again during the day (a settle, **Resend**, or the app itself, see below) the
 order that was out when the price was reached is the one that counts, and a later order's
-take-profit is not judged. A price reached only after hours (from 16:00) is counted after the
-day's close fills. With no stored candle that reached it, the daily high decides in the two cases
-where it can be put to one order (the day's orders were sent before 09:30 and not again, or the
-day has no stored regular-session candle at all, as a day before collecting began), and otherwise the
-take-profit is *uncertain*: counted as not filled, and the app does not say that it did not fill. A
-day with no stored candles is judged as it always was.
+take-profit is not judged. The app looks in this order, and the first that holds decides: (1) a
+pre-market or regular-session candle reached the price (counted before the close fills); (2) once
+the day's close is stored, the daily high reached it, in the two cases where the high can be put to
+one order: the day's orders were sent once, before 09:30, or the day has no stored regular-session
+candle at all (as a day before collecting began): counted before the close fills too, so on a day
+with one set of orders where the daily high reached the price but no stored candle did, the sale
+counts before the close, even if an after-hours candle reached it as well; (3) an after-hours
+candle (from 16:00) reached the price of the last orders: counted after the day's close fills;
+(4) otherwise the take-profit is *uncertain*: counted as not filled, and the app does not say that
+it did not fill. A day with no stored candles is judged as it always was.
 
 **During the day.** The take-profit of today's orders is assumed filled, and counted, as soon as a
 candle run stores the candle that reached its price (the run that follows the half hour, so up to
-about half an hour later). The run page's shares and cash drop at once and the Orders tab says where
+about half an hour later). The run page's shares drop and its cash rises at once and the Orders tab says where
 (under the take-profit row: "Price reached in the half hour from 10:00 (regular session); assumed
 filled."); the Pending tab has a line for the day ("2026-12-08: take-profit assumed filled (price
 reached in the half hour from 10:00, regular session); the rest is judged at the close."); the
@@ -310,7 +314,9 @@ is not repeated by the next run or after a restart, and a line that reached nobo
   confirmed from a screenshot) for that day stands in for the assumed one, and the sale counts once.
   A fill of another kind typed for that day settles the day, so the assumed take-profit goes with
   it (the dialog warns). Nothing is assumed, and no line is sent, when the run's books do not hold
-  with the sale (you booked something for the day since the orders went out): the Orders tab then
+  with the sale (for example you booked a sell for an earlier day, or entered a "fix shares and price"
+  correction, after the orders went out, so that the run holds fewer shares than the take-profit
+  sells): the Orders tab then
   says "Price reached in the half hour from 10:00 (regular session); nothing is assumed, because it
   does not fit this run's fills."
 - **If it did not fill**, use **Edit and book** once the day's close is counted. Before that there
@@ -361,7 +367,7 @@ as before. The Telegram line says "pre-market price at 04:30" also when the pric
 
 What does not change: the 04:30 request, limit-on-close and market-on-close orders (they fill at the
 day's close, the last candle is a few cents off it), a take-profit of type LOC (judged at the
-close), the dashboard (valued at the last stored close) and the other strategies. A limit order
+close), the price the dashboard values at (the last stored close; an Infinite Buying run's figures there do count the assumed sale: its shares and cash) and the other strategies. A limit order
 fills only if someone trades at its price: a candle's high at the price counts as that. The window
 of a take-profit starts with the half hour in which the app wrote the orders, which can be before
 you placed them.
