@@ -17,6 +17,8 @@ export interface IbAssumedLineState {
   orderKind: string;
   /** The line is for a limit order: the server counts those before the close fills, and so does the list. */
   limit: boolean;
+  /** The "Filled after the close" box: ticked when the line's order was judged to fill after the close. Sent only while the box is shown. */
+  afterClose: boolean;
   /** The uncertain order this line was ticked from. */
   uncertain?: number;
 }
@@ -30,11 +32,14 @@ export interface IbAssumedLineProps {
   index: number;
   /** The field of the line that failed a client check, which is marked; the line itself is tinted. */
   invalid: IbFillField | null;
+  /** The run's take-profit is `normal`: a line of kind take-profit has the "Filled after the close" box. */
+  afterCloseBox: boolean;
   onChange: (patch: Partial<IbAssumedLineText>) => void;
+  onAfterClose: (checked: boolean) => void;
   onRemove: () => void;
 }
 
-export function IbAssumedLine({ line, index, invalid, onChange, onRemove }: IbAssumedLineProps) {
+export function IbAssumedLine({ line, index, invalid, afterCloseBox, onChange, onAfterClose, onRemove }: IbAssumedLineProps) {
   const t = useT();
   return (
     <tr data-testid="ibAssumedLine" className={invalid !== null ? 'bg-destructive/10' : undefined}>
@@ -98,6 +103,17 @@ export function IbAssumedLine({ line, index, invalid, onChange, onRemove }: IbAs
             </option>
           ))}
         </Select>
+        {afterCloseBox && line.orderKind === 'take-profit' && (
+          <label className="mt-1 flex items-center gap-2 text-xs">
+            <input
+              type="checkbox"
+              data-testid={`ibAssumedAfterClose-${index}`}
+              checked={line.afterClose}
+              onChange={(e) => onAfterClose(e.target.checked)}
+            />
+            {t('ib.fill.afterClose')}
+          </label>
+        )}
       </Td>
       <Td className="text-right">
         <Button data-testid={`ibAssumedRemove-${index}`} aria-label={t('ib.assumed.removeLine', { n: index + 1 })} onClick={onRemove}>

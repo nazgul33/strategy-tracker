@@ -188,6 +188,12 @@ export function nyDateTime(iso: string | null | undefined): string {
   return `${part.year}-${part.month}-${part.day} ${part.hour}:${part.minute}`;
 }
 
+/** An ISO instant → `HH:MM`, the New York wall-clock time of `nyDateTime`. `null`/empty/garbage → `—`. */
+export function nyClock(iso: string | null | undefined): string {
+  const text = nyDateTime(iso);
+  return text === '—' ? text : text.slice(11);
+}
+
 /** An ISO instant → `YYYY-MM-DD`, the New York date of `nyDateTime`. `null`/empty/garbage → `—`. */
 export function nyDate(iso: string | null | undefined): string {
   return nyDateTime(iso).slice(0, 10);

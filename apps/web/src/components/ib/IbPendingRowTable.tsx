@@ -1,7 +1,6 @@
 // The waiting screenshot fills of one day of an IB run, one row each: the figures read, how the fill stands against the orders
 // sent that day (label, the order it matches, what was assumed for it), the notes, and Edit, Confirm and Reject.
 import type { IbPendingDto } from '../../api.ib.pending.types';
-import type { IbAssumedDayDto } from '../../api.ib.types';
 import { centsUsd } from '../../format';
 import { useT } from '../../i18n';
 import { ScreenshotLink } from '../ScreenshotLink';
@@ -13,8 +12,6 @@ const NUM = 'text-right tabular-nums';
 
 export interface IbPendingRowTableProps {
   rows: IbPendingDto[];
-  /** The day when it is one of the assumed days: whether its high is stored changes how an uncertain order is worded. */
-  day?: IbAssumedDayDto;
   /** True while any action runs; `busyRow` is the row whose action it is. */
   busy: boolean;
   busyRow: number | null;
@@ -23,7 +20,7 @@ export interface IbPendingRowTableProps {
   onDecide: (row: IbPendingDto, action: 'confirm' | 'reject') => void;
 }
 
-export function IbPendingRowTable({ rows, day, busy, busyRow, rowErrors, onEdit, onDecide }: IbPendingRowTableProps) {
+export function IbPendingRowTable({ rows, busy, busyRow, rowErrors, onEdit, onDecide }: IbPendingRowTableProps) {
   const t = useT();
   return (
     <TableWrap>
@@ -71,7 +68,7 @@ export function IbPendingRowTable({ rows, day, busy, busyRow, rowErrors, onEdit,
                     </p>
                     {r.order.outcome !== null && (
                       <p data-testid={`ibPendingAssumed-${r.id}`} className="text-muted-foreground">
-                        {t('ib.pendingRows.assumed', { outcome: pendingOutcomeText(t, { ...r.order, outcome: r.order.outcome }, day) })}
+                        {t('ib.pendingRows.assumed', { outcome: pendingOutcomeText(t, { ...r.order, outcome: r.order.outcome }) })}
                       </p>
                     )}
                   </>

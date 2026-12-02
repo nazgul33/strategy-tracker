@@ -1,6 +1,6 @@
 // Wire shapes of the IB routes (apps/server/src/domain/ib/{view,day-log,log-check,entry-views}.ts).
 // Cents are integers, prices are myriadth strings, T is the engine's 3-decimal text.
-import type { IbAssumedDayDto } from './api.ib.assumed.types';
+import type { IbAssumedDayDto, IbDayPartDto, IbEarlyDto } from './api.ib.assumed.types';
 import type { RunStatus } from './api.types';
 
 export type * from './api.ib.assumed.types';
@@ -164,6 +164,8 @@ export interface IbPlanDto {
   assumedDays: IbAssumedDayDto[];
   /** The newest finished day whose close is not stored yet; it is not one of the days. */
   notCountedYet: string | null;
+  /** The days whose take-profit alone is assumed from the candles before their close is counted (and the ones that are not, with `why`). */
+  early: IbEarlyDto[];
   /** The calendar entry no answer covers yet; set while the plan is `split-expected` (and also for a paused run, which is `paused`). */
   expectedSplit: IbExpectedSplitDto | null;
 }
@@ -197,13 +199,14 @@ export interface IbRunDetailDto {
 /**
  * The plan as it was logged: without its orders and explanation, plus the cycle it belongs to.
  * `assumedSplits` is missing in a row logged before splits were assumed, `assumedDays` and `notCountedYet` in one logged before fills were,
- * `expectedSplit` in one logged before the split calendar.
+ * `expectedSplit` in one logged before the split calendar, `early` in one logged before the candles were read.
  */
-export type IbLogStateDto = Omit<IbPlanDto, 'orders' | 'explain' | 'assumedSplits' | 'assumedDays' | 'notCountedYet' | 'expectedSplit'> & {
+export type IbLogStateDto = Omit<IbPlanDto, 'orders' | 'explain' | 'assumedSplits' | 'assumedDays' | 'notCountedYet' | 'early' | 'expectedSplit'> & {
   cycleSeq: number;
   assumedSplits?: IbAssumedSplitDto[];
   assumedDays?: IbAssumedDayDto[];
   notCountedYet?: string | null;
+  early?: IbEarlyDto[];
   expectedSplit?: IbExpectedSplitDto | null;
 };
 
@@ -247,6 +250,8 @@ export interface IbFillDto {
   /** The price of the order the fill is for, when it is known. */
   orderPrice: string | null;
   orderKind: string | null;
+  /** Where in its day the fill is. */
+  dayPart: IbDayPartDto;
   createdAt: string;
   cycleSeq: number;
 }
@@ -280,6 +285,11 @@ export interface IbFillInput {
   fee?: string;
   filledOn: string;
   orderKind?: string;
+  /**
+   * The fill happened after the close: only a take-profit fill of a run whose take-profit is `normal` has the box. The server places the fill
+   * from it whenever it is present (true or false) and keeps a stored fill's place when it is left out, so an edit sends it only when the owner changed the box.
+   */
+  afterClose?: boolean;
 }
 
 /**

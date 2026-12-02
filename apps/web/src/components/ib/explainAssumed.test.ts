@@ -42,13 +42,10 @@ describe('explainSentence of an assumed day', () => {
     expect(sentence).not.toContain('@');
   });
 
-  it('words an uncertain order with the day high, or without it when none is stored', () => {
-    expect(explainSentence(en, step('assumed-uncertain', UNSURE))).toBe(
-      '2026-12-09: Take profit 75 @ $36.20 was not reached in the regular session (high $31.80); assumed not filled.',
-    );
-    expect(explainSentence(en, step('assumed-uncertain', { ...UNSURE, high: '' }))).toBe(
-      '2026-12-09: Take profit 75 @ $36.20 was not reached at the close; assumed not filled.',
-    );
+  it('words an uncertain order in one sentence, whether or not the step carries a high', () => {
+    const sentence = '2026-12-09: Take profit 75 @ $36.20: no stored price of the day reached it; assumed not filled.';
+    expect(explainSentence(en, step('assumed-uncertain', UNSURE))).toBe(sentence);
+    expect(explainSentence(en, step('assumed-uncertain', { ...UNSURE, high: '' }))).toBe(sentence);
   });
 
   it('reads `kind` of these steps as an order kind and of a mode step as a day mode', () => {

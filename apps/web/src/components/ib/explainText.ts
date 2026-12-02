@@ -2,8 +2,9 @@
 // sentence `ib.explain.<code>` is filled in, so a person never sees a raw code or a ppm number.
 import type { IbDayKind, IbExplainStep, IbOrderKind, IbOrderType, IbRefSource, IbWarning } from '../../api.ib.types';
 import type { Translate } from '../../errortext';
-import { costPercentText } from '../../format';
+import { costPercentText, nyClock } from '../../format';
 import { IB_ORDER_KINDS } from './ibEntryText';
+import { sessionText } from './ibSeenText';
 import { modeText, orderTypeText, ppmPercent, refSourceText, rowKindText, warningText } from './ibText';
 
 type Param = string | number;
@@ -46,6 +47,7 @@ function paramText(t: Translate, step: IbExplainStep, key: string, value: Param)
   if (key === 'kind') return text === 'reverse' ? t('ib.mode.reverseMode') : modeText(t, text as IbDayKind, 0);
   if (key === 'source') return step.code === 'ref' ? refSourceText(t, text as IbRefSource) : word(t, 'budget', text);
   if (key === 'type') return orderTypeText(t, text as IbOrderType);
+  if (key === 'session' && step.code === 'assumed-fill') return text === 'pre' || text === 'regular' || text === 'post' ? sessionText(t, text) : text;
   if (key === 'code') return warningText(t, text as IbWarning);
   if (key === 'reason' || key === 'which' || key === 'basis') return word(t, key, text);
   if (key === 'feePpm') return costPercentText(Number(value));
@@ -60,6 +62,8 @@ function paramText(t: Translate, step: IbExplainStep, key: string, value: Param)
 function explainParams(t: Translate, step: IbExplainStep): Record<string, Param> {
   const out: Record<string, Param> = {};
   for (const [key, value] of Object.entries(step.params)) out[key] = paramText(t, step, key, value);
+  // The half hour of a take-profit seen in a candle: the candle's start, as the clock in New York.
+  if (step.code === 'assumed-fill' && step.params.seen === 'candle') out.time = nyClock(String(step.params.at));
   const star = step.params.starPpm;
   if (step.code === 'star' && typeof star === 'number') {
     out.starTerm = star < 0 ? `− ${ppmPercent(-star)}%` : `+ ${ppmPercent(star)}%`;
@@ -69,13 +73,16 @@ function explainParams(t: Translate, step: IbExplainStep): Record<string, Param>
 
 /**
  * The sentence of a step. A flagged assumed day reads as its date and the flag's text; an order without a price of its own
- * (market on close) and an uncertain order with no stored high have their own sentences.
+ * (market on close) and a take-profit seen in a candle (and one after the close) have their own sentences. A step of an older log has
+ * none of the params that say where a price was seen, and reads as it did.
  */
 export function explainSentence(t: Translate, step: IbExplainStep): string {
   const { code, params } = step;
   if (code === 'assumed-day' && ASSUMED_FLAGS.has(String(params.flag))) return `${params.date}: ${t(`ib.assumed.flag.${params.flag}`)}`;
   let key = `ib.explain.${code}`;
   if (code === 'assumed-fill' && params.price === '') key += '-market';
-  if (code === 'assumed-uncertain' && params.high === '') key += '-nohigh';
+  else if (code === 'assumed-fill' && params.seen === 'candle' && typeof params.at === 'string' && params.at !== '') {
+    key += params.place === 'after-close' ? '-seen-after-close' : '-seen';
+  }
   return t(key, explainParams(t, step));
 }

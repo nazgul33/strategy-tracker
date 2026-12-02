@@ -114,7 +114,13 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
   const openCount = data.pendingCount + data.waitingCount;
   const actions = runActions(run.status).filter((action) => !(action === 'resume' && run.holdReason !== null));
   const panelProps = { runId: id, costPpm: data.cycle.costPpm, today: data.today, onChanged: () => void reload() };
-  const fillsProps = { ...panelProps, fillDate: data.fillDate, warnDays: data.warnDays };
+  const fillsProps = {
+    ...panelProps,
+    fillDate: data.fillDate,
+    warnDays: data.warnDays,
+    early: data.plan.early,
+    takeProfitType: data.run.settings.takeProfitType,
+  };
 
   return root(
     <>

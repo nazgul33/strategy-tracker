@@ -36,6 +36,7 @@ const put = { method: 'PUT' as const, url: '/api/ib/runs/5/assumed/', status: 20
 
 const LIMIT_SELL: IbAssumedRowDto = {
   side: 'sell', type: 'limit', kind: 'take-profit', price: '730400', shares: 6, remarks: [], outcome: 'filled', fillPrice: '730400', feeCents: 31,
+  place: 'before-close', seen: { by: 'day-high' },
 };
 const TAKE_PROFIT = { side: 'sell', shares: 6, price: '73.0400', fee: '0.31', orderKind: 'take-profit' };
 // The order the server counts a day's fills in: the filled limit orders first, then the close fills, each group as sent.

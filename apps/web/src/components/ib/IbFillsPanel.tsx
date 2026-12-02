@@ -2,7 +2,7 @@
 import { useState } from 'react';
 
 import { ibApi } from '../../api.ib';
-import type { IbCycleDto, IbFillDto } from '../../api.ib.types';
+import type { IbCycleDto, IbEarlyDto, IbFillDto, IbTakeProfitType } from '../../api.ib.types';
 import { centsUsd, isoDate, priceUsd } from '../../format';
 import { useT } from '../../i18n';
 import { useAsync } from '../hooks';
@@ -20,12 +20,16 @@ export interface IbFillsPanelProps {
   fillDate: string;
   /** The unsettled days a typed fill would settle, handed to the fill dialog. */
   warnDays?: IbWarnDay[];
+  /** The days whose take-profit is assumed early, handed to the fill dialog's warning. */
+  early?: IbEarlyDto[];
+  /** The run's take-profit type: the fill dialog has its "Filled after the close" box only for `normal`. */
+  takeProfitType?: IbTakeProfitType;
   onChanged: () => void;
 }
 
 const NUM = 'text-right tabular-nums';
 
-export function IbFillsPanel({ runId, costPpm, fillDate, warnDays, onChanged }: IbFillsPanelProps) {
+export function IbFillsPanel({ runId, costPpm, fillDate, warnDays, early, takeProfitType, onChanged }: IbFillsPanelProps) {
   const t = useT();
   const { data, error, loading, reload } = useAsync(async () => {
     // The cycles only mark fills of earlier ones and give an edit its own cycle's fee rate; the list stands without them.
@@ -123,6 +127,8 @@ export function IbFillsPanel({ runId, costPpm, fillDate, warnDays, onChanged }: 
           fillDate={fillDate}
           fill={dialog.fill}
           warnDays={warnDays}
+          early={early}
+          takeProfitType={takeProfitType}
           startOnDelete={dialog.deleting}
           onClose={() => setDialog(null)}
           onSaved={() => {

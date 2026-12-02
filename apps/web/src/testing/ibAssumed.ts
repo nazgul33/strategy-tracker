@@ -13,6 +13,8 @@ const row = (over: Partial<IbAssumedRowDto>): IbAssumedRowDto => ({
   outcome: 'not-filled',
   fillPrice: null,
   feeCents: null,
+  place: null,
+  seen: null,
   ...over,
 });
 

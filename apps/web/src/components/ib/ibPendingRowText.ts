@@ -48,9 +48,9 @@ export function orderLineText(t: Translate, order: OrderFields): string {
   ].join(' · ');
 }
 
-/** What the day's close implied for the order a row matches (one whose outcome is known); `day` (when the day is one of the assumed days) says whether its high is stored. */
-export const pendingOutcomeText = (t: Translate, order: IbPendingOrderDto & { outcome: NonNullable<IbPendingOrderDto['outcome']> }, day?: Pick<IbAssumedDayDto, 'high'>): string =>
-  assumedOutcomeText(t, order, day);
+/** What the day's close implied for the order a row matches (one whose outcome is known). */
+export const pendingOutcomeText = (t: Translate, order: IbPendingOrderDto & { outcome: NonNullable<IbPendingOrderDto['outcome']> }): string =>
+  assumedOutcomeText(t, order);
 
 /** A fill as the confirm-all summary names it: side, shares, price (as read) and date. */
 export const pendingFillText = (t: Translate, row: Pick<IbPendingDto, 'side' | 'shares' | 'price' | 'filledOn'>): string =>

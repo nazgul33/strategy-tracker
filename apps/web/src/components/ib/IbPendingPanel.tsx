@@ -12,6 +12,7 @@ import { IbAssumedDialog } from './IbAssumedDialog';
 import { assumedDayHead, assumedFlagText, assumedOutcomeText, assumedThrough, countText, foldAssumedRows, needsReread, settleResultTexts } from './ibAssumedText';
 import { IbOrderCells, IbOrderHeads } from './IbOrderTable';
 import { IbPendingRows } from './IbPendingRows';
+import { earlyPendingText, notCountedYetText } from './ibSeenText';
 
 export interface IbPendingPanelProps {
   runId: number;
@@ -40,7 +41,7 @@ function DayTable({ day }: { day: IbAssumedDayDto }) {
           ) : (
             <tr key={i} data-testid="ibAssumedRow">
               <IbOrderCells order={line.row} />
-              <Td>{assumedOutcomeText(t, line.row, day)}</Td>
+              <Td>{assumedOutcomeText(t, line.row)}</Td>
             </tr>
           ),
         )}
@@ -66,7 +67,9 @@ export function IbPendingPanel({ runId, detail, onChanged }: IbPendingPanelProps
   const [rowsBusy, setRowsBusy] = useState(false);
   const blocked = busy || rowsBusy;
 
-  const { assumedDays: days, notCountedYet } = detail.plan;
+  const { assumedDays: days } = detail.plan;
+  const notCountedYet = notCountedYetText(t, detail.plan);
+  const earlyAssumed = (detail.plan.early ?? []).filter((e) => e.why === 'assumed');
   const unflagged = days.filter((d) => d.flag === null).length;
   const through = assumedThrough(days);
   // A run that existed before the upgrade assumes from a later day than its cycle's start.
@@ -131,9 +134,14 @@ export function IbPendingPanel({ runId, detail, onChanged }: IbPendingPanelProps
       )}
       {notCountedYet !== null && (
         <p data-testid="ibNotCountedYet" className="text-sm text-muted-foreground">
-          {t('ib.assumed.notCountedYet', { date: notCountedYet })}
+          {notCountedYet}
         </p>
       )}
+      {earlyAssumed.map((e) => (
+        <p key={e.date} data-testid={`ibEarlyPending-${e.date}`} className="text-sm text-muted-foreground">
+          {earlyPendingText(t, e)}
+        </p>
+      ))}
       {(result !== null || handResent) && (
         <div data-testid="ibAssumedResult" className="space-y-1 rounded border border-border bg-muted/40 p-3 text-sm">
           {(result === null ? [] : settleResultTexts(t, result)).map((text) => (
@@ -142,7 +150,7 @@ export function IbPendingPanel({ runId, detail, onChanged }: IbPendingPanelProps
           {(result?.resent === true || handResent) && <p>{t('ib.assumed.resultResent')}</p>}
         </div>
       )}
-      {days.length === 0 && <EmptyNote>{t('ib.assumed.empty')}</EmptyNote>}
+      {days.length === 0 && earlyAssumed.length === 0 && <EmptyNote>{t('ib.assumed.empty')}</EmptyNote>}
       {through !== null && (
         <Button variant="primary" data-testid="ibFilledAsAssumed" disabled={blocked} onClick={() => ask(true)}>
           {countText(t, 'ib.assumed.filledAs', unflagged)}
@@ -180,6 +188,7 @@ export function IbPendingPanel({ runId, detail, onChanged }: IbPendingPanelProps
           runId={runId}
           day={editing}
           costPpm={detail.cycle.costPpm}
+          takeProfitType={detail.run.settings.takeProfitType}
           onClose={() => setEditing(null)}
           onSaved={({ resent }) => {
             setResult(null);
