@@ -24,7 +24,8 @@ const fills: IbFill[] = [
   fill(12, 'buy', 6, 375_000n, D[6]!),
   fill(11, 'sell', 2, 470_000n, D[6]!, { place: 'after-close' }),
   fill(20, 'buy', 8, 360_000n, D[8]!),
-  fill(21, 'sell', 26 + 8 - 8, 500_000n, D[10]!, { place: 'before-close' }),
+  // a large partial sell: 42 shares are held after the manual correction, the split and the earlier fills, so 16 are left
+  fill(21, 'sell', 26, 500_000n, D[10]!, { place: 'before-close' }),
   fill(30, 'buy', 5, 350_000n, D[12]!),
 ]
 // one of each kind dated on a fill day, one before the cycle, one on a morning no fill has
