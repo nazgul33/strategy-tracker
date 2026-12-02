@@ -163,6 +163,20 @@ describe('IbSimRunPage', () => {
     expect(text('ibSimDayFlag-2025-04-01')).toBe("No close is stored for that day. Nothing is assumed; book that day's fills.");
   });
 
+  it('a misfit day shows its orders and the flag text, not an assumed table', async () => {
+    const api = sims(SIM_1, (date) => {
+      const day = { ...simDays(2).find((x) => x.date === date)!, flag: 'misfit' as const };
+      return simDetail(day, { assumed: { date, close: '550000', high: null, flag: 'misfit', open: true, rows: [] }, assumedExplain: [] });
+    });
+    await mount(12, api);
+    await click('ibSimCycle-2');
+    await click('ibSimDay-2025-04-01');
+    const detail = q('ibSimDayDetail-2025-04-01')!;
+    expect(detail.querySelectorAll('[data-testid="ibOrderRow"]')).toHaveLength(7);
+    expect(detail.querySelector('[data-testid="ibAssumedRow"]')).toBeNull();
+    expect(text('ibSimDayFlag-2025-04-01')).toBe("The books cannot carry what the close implies for that day's orders. Nothing is assumed; book that day's fills.");
+  });
+
   it('an unknown sim shows the not-found note', async () => {
     await mount(99);
     expect(document.body.textContent).toContain('This simulation does not exist. It may have been deleted.');

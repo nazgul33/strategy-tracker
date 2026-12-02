@@ -24,7 +24,7 @@ function Opened({ day }: { day: IbSimDayDetailDto }) {
         </div>
         <section data-testid={`ibSimDayOrders-${day.date}`} className="space-y-1">
           <h4 className="text-sm font-semibold">{t('ib.sim.ordersTitle')}</h4>
-          {day.assumed !== null ? (
+          {day.assumed !== null && day.assumed.flag === null ? (
             <IbAssumedDayTable day={day.assumed} />
           ) : day.orders.length === 0 ? (
             <EmptyNote>{t('ib.logNoOrders')}</EmptyNote>

@@ -10,7 +10,7 @@ import { toneFor } from '../../../viewmodels';
 import { Badge, Button, ErrorNote, Spinner, TableWrap, Td, Th } from '../../ui';
 import { ppmPercent } from '../ibText';
 import { IbSimDayDetail } from './IbSimDayDetail';
-import { IbSimDayTable } from './IbSimDayTable';
+import { IbSimDayTable, SIM_DAY_PAGE } from './IbSimDayTable';
 import { ibSimFailure } from './ibSimErrors';
 import { SIM_TONE_CLASS, simPercentText } from './ibSimText';
 
@@ -55,7 +55,7 @@ export function IbSimCycleTable({ simId, cycles, sims }: IbSimCycleTableProps) {
     reading.current.add(seq);
     patch(seq, (cur) => ({ ...cur, busy: true, error: null }));
     try {
-      const page = await sims.days(simId, seq, offset);
+      const page = await sims.days(simId, seq, offset, SIM_DAY_PAGE);
       patch(seq, (cur) => ({ days: [...cur.days, ...page.days], total: page.total, busy: false, error: null }));
     } catch (err) {
       patch(seq, (cur) => ({ ...cur, busy: false, error: ibSimFailure(t, err).text }));
@@ -146,7 +146,7 @@ export function IbSimCycleTable({ simId, cycles, sims }: IbSimCycleTableProps) {
                         <IbSimDayTable
                           days={state.days}
                           total={state.total}
-                          paging={{ key: c.seq, busy: state.busy, error: state.error, onMore: () => void load(c.seq, state.days.length) }}
+                          paging={{ key: c.seq, pageSize: SIM_DAY_PAGE, busy: state.busy, error: state.error, onMore: () => void load(c.seq, state.days.length) }}
                           renderDetail={(day) => <IbSimDayDetail day={day} read={readDay} />}
                         />
                       )}

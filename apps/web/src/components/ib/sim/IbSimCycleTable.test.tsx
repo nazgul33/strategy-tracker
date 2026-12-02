@@ -101,7 +101,7 @@ describe('IbSimCycleTable', () => {
     const s = stubs();
     await mount(s);
     await click('ibSimCycle-2');
-    expect(s.log).toEqual(['days 12 2 0']);
+    expect(s.log).toEqual(['days 12 2 0 10']);
     expect(text('ibSimCycleLine-2')).toBe('Surplus $123.45 · 40 splits · volatility 20% · fee 0.070%');
     expect(days(2).map((r) => r.getAttribute('data-testid'))).toEqual(['ibSimDay-2025-04-01', 'ibSimDay-2025-04-02']);
     expect(q('ibSimDayMore-2')).toBeNull();
@@ -109,7 +109,7 @@ describe('IbSimCycleTable', () => {
     expect(q('ibSimCycleDays-2')).toBeNull();
     await click('ibSimCycle-2');
     expect(days(2)).toHaveLength(2);
-    expect(s.log).toEqual(['days 12 2 0']);
+    expect(s.log).toEqual(['days 12 2 0 10']);
   });
 
   it('a cycle of 23 days shows 10, then 10 more, then the last 3, and the button is gone', async () => {
@@ -120,13 +120,13 @@ describe('IbSimCycleTable', () => {
     expect(text('ibSimDayMore-1')).toBe('Show 10 more days');
     expect(text('ibSimDayCount-1')).toBe('10 of 23 days');
     await click('ibSimDayMore-1');
-    expect(s.log).toEqual(['days 12 1 0', 'days 12 1 10']);
+    expect(s.log).toEqual(['days 12 1 0 10', 'days 12 1 10 10']);
     expect(days(1)).toHaveLength(20);
     expect(days(1)[10]!.getAttribute('data-testid')).toBe('ibSimDay-2025-03-11');
     expect(text('ibSimDayMore-1')).toBe('Show 3 more days');
     expect(text('ibSimDayCount-1')).toBe('20 of 23 days');
     await click('ibSimDayMore-1');
-    expect(s.log.at(-1)).toBe('days 12 1 20');
+    expect(s.log.at(-1)).toBe('days 12 1 20 10');
     expect(days(1)).toHaveLength(23);
     expect(q('ibSimDayMore-1')).toBeNull();
     expect(q('ibSimDayCount-1')).toBeNull();
@@ -145,7 +145,7 @@ describe('IbSimCycleTable', () => {
     await act(async () => (q('ibSimDayMore-1') as HTMLElement).click());
     expect((q('ibSimDayMore-1') as HTMLButtonElement).disabled).toBe(true);
     await act(async () => (q('ibSimDayMore-1') as HTMLElement).click());
-    expect(s.log.filter((l) => l === 'days 12 1 10')).toHaveLength(1);
+    expect(s.log.filter((l) => l === 'days 12 1 10 10')).toHaveLength(1);
     release();
     await h.flush();
     expect(days(1)).toHaveLength(20);
@@ -187,13 +187,13 @@ describe('IbSimCycleTable', () => {
     await mount(s);
     await click('ibSimCycle-2');
     await click('ibSimDay-2025-04-02');
-    expect(s.log).toEqual(['days 12 2 0', 'day 12 2025-04-02']);
+    expect(s.log).toEqual(['days 12 2 0 10', 'day 12 2025-04-02']);
     expect(q('ibSimDayDetail-2025-04-02')).not.toBeNull();
     await click('ibSimDay-2025-04-02');
     expect(q('ibSimDayDetail-2025-04-02')).toBeNull();
     await click('ibSimDay-2025-04-02');
     expect(q('ibSimDayDetail-2025-04-02')).not.toBeNull();
-    expect(s.log).toEqual(['days 12 2 0', 'day 12 2025-04-02']);
+    expect(s.log).toEqual(['days 12 2 0 10', 'day 12 2025-04-02']);
   });
 
   it('a failed read of a day says so and "Retry" reads it again', async () => {

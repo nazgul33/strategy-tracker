@@ -10,9 +10,14 @@ import { Button, ErrorNote, TableWrap, Td, Th } from '../../ui';
 import { modeText } from '../ibText';
 import { simFilledText } from './ibSimText';
 
+/** The days a page of a cycle holds. */
+export const SIM_DAY_PAGE = 10;
+
 export interface IbSimDayPaging {
   /** The suffix of the test ids `ibSimDayMore-<key>` and `ibSimDayCount-<key>`. */
   key: string | number;
+  /** The days a page adds: the label of the button; the caller asks for the same number. */
+  pageSize: number;
   busy: boolean;
   error: string | null;
   onMore: () => void;
@@ -25,7 +30,6 @@ export interface IbSimDayTableProps {
   renderDetail: (day: IbSimDayDto) => ReactNode;
 }
 
-const PAGE = 10;
 const NUM = 'text-right tabular-nums';
 
 export function IbSimDayTable({ days, total, paging, renderDetail }: IbSimDayTableProps) {
@@ -86,7 +90,7 @@ export function IbSimDayTable({ days, total, paging, renderDetail }: IbSimDayTab
       {left > 0 && (
         <div className="flex flex-wrap items-center gap-3">
           <Button data-testid={`ibSimDayMore-${paging.key}`} busy={paging.busy} disabled={paging.busy} onClick={paging.onMore}>
-            {t('ib.sim.moreDays', { n: Math.min(PAGE, left) })}
+            {t('ib.sim.moreDays', { n: Math.min(paging.pageSize, left) })}
           </Button>
           <span data-testid={`ibSimDayCount-${paging.key}`} className="text-xs text-muted-foreground">
             {t('ib.sim.daysShown', { shown: days.length, total })}
