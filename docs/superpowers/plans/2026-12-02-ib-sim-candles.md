@@ -71,6 +71,8 @@ test('useForSim on a new ticker makes a sim row', ...)
 test('useForSim on an existing row keeps its source, stamps the day and clears the telling', ...)
 // ensure('QQQ','owner'); setUse('QQQ',{ removalToldOn: '2027-02-20' }); useForSim('qqq','2027-03-01') -> 'existed'
 // status row: source 'owner', simUsedOn '2027-03-01', removalToldOn null
+test('a second useForSim on the same day answers existed and changes nothing', ...)
+// useForSim('NEW','2027-03-01') -> 'made'; again with the same day -> 'existed' (the update then changes no column)
 test('two useForSim calls at once leave one row and do not throw', ...)
 // Promise.all of two calls for 'NEW'; one status row for NEW
 test('simTickers lists the rows used on or after the day, ascending, whatever their source', ...)
@@ -90,7 +92,7 @@ test('status carries the time of the 30-minute mark', ...)
 - [ ] **Step 6: Types and fake.** Add the interface above to `repo-types.ts` (the doc comment of `restart` no longer says "The only deleter of candles": `remove` is the second) and implement the methods in `price-bar-fakes.ts`. Run the fake test; expected PASS.
 
 - [ ] **Step 7: The real repository.** In `repos-price-bars.ts`:
-  - `useForSim`: one statement, `INSERT ... (ticker, source, sim_used_on) VALUES (t, 'sim', today) ON DUPLICATE KEY UPDATE sim_used_on = VALUES(sim_used_on), removal_told_on = NULL` (the source is not in the update); `'made'` when the statement inserted.
+  - `useForSim`: one statement, `INSERT ... (ticker, source, sim_used_on) VALUES (t, 'sim', today) ON DUPLICATE KEY UPDATE sim_used_on = VALUES(sim_used_on), removal_told_on = NULL` (the source is not in the update); `'made'` when the statement inserted. The connection counts matched rows (see the comment in `markBackfilled`), so an update that changes no column reports the same affected-rows figure as an insert: tell the two apart another way (an `INSERT IGNORE` of the bare row first, whose affected rows say whether it inserted, then the update; or a locking read in one transaction).
   - `remove`: one transaction under `retryDeadlocks`, in `restart`'s lock order (`lockSplits`, then the ticker's row `FOR UPDATE`), deleting the ticker's `price_bars` rows and then its `price_bar_tickers` row; false when there was no row.
   - `dropIfEmpty`: one transaction with the same locks; deletes the row only when the ticker has no `price_bars` row.
   - `status()` returns the four new fields.
