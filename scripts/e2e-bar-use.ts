@@ -28,9 +28,9 @@ export async function checkBarUse(s: Story): Promise<void> {
   const row = async (ticker: string): Promise<StatusRow | undefined> => (await s.status()).find((r) => r.ticker === ticker)
   const ready = async (ticker: string) => jsonOf(await c.req('GET', `/price-bars/${ticker}/ready`, undefined, c.token))
   const collect = (ticker: string, size: string) => c.req('POST', `/price-bars/${ticker}/collect`, { size }, c.token)
-  const removalText = (ticker: string, date: ISODate, lastUse: ISODate) => t('bars-removal', 'en', { ticker, date, lastUse })
-  const literal = (ticker: string, date: ISODate, lastUse: ISODate) =>
-    `Price candles for ${ticker} will be removed on ${date}: no run or simulation has used them since ${lastUse}. To keep them, run a simulation on ${ticker} or add it to the list on the Settings page.`
+  const removalText = (tickers: string, date: ISODate) => t('bars-removal', 'en', { tickers, date })
+  const literal = (tickers: string, date: ISODate) =>
+    `The price candles of these unused tickers will be removed on ${date}, 7 days from now: ${tickers}. To keep a ticker's candles, start a run on it, add it to the list on the Settings page, or run a simulation on it.`
   /** The daily check at 09:45 of `day`, with every row but SIMA kept in use by the owner's list (put back to SIMB alone after it). */
   const check = async (day: ISODate) => {
     s.at(day, '09:45:00')
@@ -81,7 +81,7 @@ export async function checkBarUse(s: Story): Promise<void> {
   const simaCount = (await k.rows('SIMA')).length
   const day4 = await check(U)
   c.ok(typeof day4.result === 'object' && day4.result.told === 1 && day4.result.removed === 0, `the check of ${U} tells of one ticker and removes none: ${JSON.stringify(day4.result)}`)
-  c.ok(same(day4.msgs, [removalText('SIMA', addDays(D, 60), D)]) && same(day4.msgs, [literal('SIMA', addDays(D, 60), D)]),
+  c.ok(same(day4.msgs, [removalText('SIMA', addDays(D, 60))]) && same(day4.msgs, [literal('SIMA', addDays(D, 60))]),
     `one message, about SIMA, the catalog's text and the spec's sentence: ${JSON.stringify(day4.msgs)}`)
   s.at(U, '09:45:00')
   const rows4 = await s.status()
@@ -97,7 +97,7 @@ export async function checkBarUse(s: Story): Promise<void> {
   // ---- 6. day U + 53: told again, once
   const U53 = addDays(U, 53)
   const day6 = await check(U53)
-  c.ok(typeof day6.result === 'object' && day6.result.told === 1 && day6.result.removed === 0 && same(day6.msgs, [removalText('SIMA', addDays(U, 60), U)]) && same(day6.msgs, [literal('SIMA', addDays(U, 60), U)]),
+  c.ok(typeof day6.result === 'object' && day6.result.told === 1 && day6.result.removed === 0 && same(day6.msgs, [removalText('SIMA', addDays(U, 60))]) && same(day6.msgs, [literal('SIMA', addDays(U, 60))]),
     `the check of ${U53} tells of SIMA again, once, with the new last use ${U}: ${JSON.stringify(day6.msgs)}`)
 
   // ---- 7. the first trading day from U + 60: the candles are removed
@@ -115,6 +115,6 @@ export async function checkBarUse(s: Story): Promise<void> {
   c.ok((await k.rows('SIMA')).length === 0 && (await row('SIMA')) === undefined, 'no candle and no row of SIMA is left')
   const simbAfter = await k.rows('SIMB')
   c.ok(simbAfter.length === simb.length && same(simbAfter, simb) && (await row('SIMB'))?.removeOn === null, "SIMB's candles are as they were")
-  c.ok(k.sends.every((m) => !m.startsWith('Price candles for SIMB will be removed')), 'SIMB was never told')
+  c.ok(k.sends.every((m) => !(m.startsWith('The price candles of these unused tickers') && m.includes('SIMB'))), 'SIMB was never told')
   c.ok(k.provider.violations.length === 0, 'every request of the candle use story asked for events=splits, and every candles request for includePrePost=true')
 }

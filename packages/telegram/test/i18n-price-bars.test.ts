@@ -53,7 +53,7 @@ describe('the price candle notice texts', () => {
     expect(placeholders(PRICE_BARS_CATALOG['bars-decisions']!.en)).toEqual(['items'])
     expect(placeholders(PRICE_BARS_CATALOG['bars-calendar-stale']!.en)).toEqual(['date'])
     expect(placeholders(PRICE_BARS_CATALOG['bars-calendar-never']!.en)).toEqual([])
-    expect(placeholders(PRICE_BARS_CATALOG['bars-removal']!.en)).toEqual(['date', 'lastUse', 'ticker'])
+    expect(placeholders(PRICE_BARS_CATALOG['bars-removal']!.en)).toEqual(['date', 'tickers'])
     expect(Object.keys(PRICE_BARS_CATALOG).sort()).toEqual(['bars-behind', 'bars-calendar-never', 'bars-calendar-stale', 'bars-decisions', 'bars-no-candles', 'bars-removal', 'bars-terms-changed', 'bars-terms-explained'])
   })
 })

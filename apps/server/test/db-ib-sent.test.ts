@@ -13,8 +13,10 @@ describeIf('db integration: the rows listSent reads', () => {
     repos = getRepos(db)
   })
 
+  // the millisecond alone is not unique: two runs made in one millisecond took one name
+  let seq = 0
   const newRun = () => {
-    const u = `${Date.now()}`
+    const u = `${Date.now()}${seq++}`
     return repos.ibRunRepo.create({
       ticker: 'S' + u.slice(-10), name: 'ib-sent-' + u, costPpm: 25, startDate: '2026-11-02',
       splits: 40, poolCents: 2_000_000, volatilityPpm: 150_000, compounding: false, takeProfitPpm: 150_000, takeProfitType: 'normal',

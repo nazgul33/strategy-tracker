@@ -58,7 +58,7 @@ export function barWhy(state: BarState, outcome: CollectOutcome | undefined): Ba
 /**
  * After a run that got as far as the tickers: one message a New York day, when a ticker of the run is behind, held for changed
  * terms or has no candle, when a decision of the split calendar is open or when the split calendar could not be read for two days.
- * Its lines, in this order: behind; held with no explanation (the owner decides); held with an explanation (nothing to do); no
+ * Its lines, in this order: behind (a ticker of the source `sim` is not named here, nor under no candle); held with no explanation (the owner decides); held with an explanation (nothing to do); no
  * candle; the tickers of the open calendar decisions (`TICKER (calendar)`; a hold nothing explains is named by its own line); the
  * calendar's last read. The day is remembered (`barNoticeDay`) only when the broadcast recorded a copy, so that a
  * message that reached nobody is tried again by the next run; when the day cannot be read nothing is sent, so that the
@@ -78,7 +78,9 @@ export async function notifyPriceBars(deps: DayDeps, result: PriceBarsCounts): P
       const outcome = result.outcomes[row.ticker]
       if (outcome === undefined) continue // not served by this run: judged by the status route, never by the notice
       const state = barState(row, lastFinished, outcome, true)
-      if (state === 'behind' || state === 'no-candles') named[state].push(row.ticker)
+      // a ticker only a simulation keeps is not named as behind or without candles: the owner cannot take it off a list, and its
+      // candles are removed after 60 days unused anyway
+      if (state === 'behind' || state === 'no-candles') { if (row.source !== 'sim') named[state].push(row.ticker) }
       else if (state === 'terms-changed') {
         const explanation = await explanationOf({ splitCalendarRepo: calendar?.repo, priceSplitRepo: deps.repos.priceSplitRepo }, row, today)
         named[explanation === null ? 'unexplained' : 'explained'].push(row.ticker)

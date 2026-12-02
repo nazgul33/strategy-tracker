@@ -7,8 +7,8 @@ import { setup as setupDay } from './vr-day-fixture'
 
 const NOON = (day: string) => new Date(`${day}T17:00:00Z`)
 const TODAY = '2027-03-01'
-const MESSAGE = (ticker: string, date: string, lastUse: string) =>
-  `Price candles for ${ticker} will be removed on ${date}: no run or simulation has used them since ${lastUse}. To keep them, run a simulation on ${ticker} or add it to the list on the Settings page.`
+const MESSAGE = (tickers: string, date: string) =>
+  `The price candles of these unused tickers will be removed on ${date}, 7 days from now: ${tickers}. To keep a ticker's candles, start a run on it, add it to the list on the Settings page, or run a simulation on it.`
 
 type Use = { simUsedOn?: string | null; usedOn?: string | null; removalToldOn?: string | null }
 
@@ -84,9 +84,21 @@ describe('runBarRemoval', () => {
     const t = await setup()
     await t.seed('SOXL', { usedOn: '2027-01-07' })
     expect(await t.run()).toEqual({ inUse: 2, told: 1, removed: 0 })
-    expect(t.sent).toEqual([MESSAGE('SOXL', '2027-03-08', '2027-01-07')])
-    expect(t.f.notifications.map((n) => [n.runId, n.chatId, n.text])).toEqual([[null, 'c1', MESSAGE('SOXL', '2027-03-08', '2027-01-07')]])
+    expect(t.sent).toEqual([MESSAGE('SOXL', '2027-03-08')])
+    expect(t.f.notifications.map((n) => [n.runId, n.chatId, n.text])).toEqual([[null, 'c1', MESSAGE('SOXL', '2027-03-08')]])
     expect(t.row('SOXL')!.removalToldOn).toBe(TODAY)
+  })
+
+  test('several tickers idle for 53 days are told in one message, in ticker order, and each is marked', async () => {
+    const t = await setup()
+    await t.seed('SOXL', { usedOn: '2027-01-07' })
+    await t.seed('AAPL', { usedOn: '2027-01-05' })
+    await t.seed('KEEP', { usedOn: '2027-01-08' })
+    expect(await t.run()).toEqual({ inUse: 2, told: 2, removed: 0 })
+    expect(t.sent).toEqual([MESSAGE('AAPL, SOXL', '2027-03-08')])
+    expect(t.row('AAPL')!.removalToldOn).toBe(TODAY)
+    expect(t.row('SOXL')!.removalToldOn).toBe(TODAY)
+    expect(t.row('KEEP')!.removalToldOn).toBeNull()
   })
 
   test('the message is in Korean when the digest language is', async () => {
@@ -97,8 +109,7 @@ describe('runBarRemoval', () => {
     expect(t.sent).toHaveLength(1)
     expect(t.sent[0]).toContain('SOXL')
     expect(t.sent[0]).toContain('2027-03-08')
-    expect(t.sent[0]).toContain('2027-01-07')
-    expect(t.sent[0]).not.toContain('Price candles')
+    expect(t.sent[0]).not.toContain('price candles')
   })
 
   test('a message that reached nobody leaves the row untold, and the next run tells again', async () => {
@@ -154,7 +165,7 @@ describe('runBarRemoval', () => {
     t.clock.day = '2027-04-24'
     expect(await t.run()).toEqual({ inUse: 2, told: 1, removed: 0 })
     expect(t.sent).toHaveLength(2)
-    expect(t.sent[1]).toBe(MESSAGE('SOXL', '2027-05-01', '2027-03-02'))
+    expect(t.sent[1]).toBe(MESSAGE('SOXL', '2027-05-01'))
   })
 
   describe('a list that cannot be read stops the check with nothing stamped, told or removed', () => {

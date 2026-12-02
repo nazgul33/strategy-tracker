@@ -4,15 +4,15 @@ import type { DayDeps } from '../pipeline/day'
 import { broadcastNotice } from './broadcast'
 
 /**
- * Tells the owner that a ticker's candles will be removed on `removeOn` (kind `price-bars-removal`, through `broadcastNotice`: the allowed
- * chats and the notices feed). True when the broadcast recorded a copy, so that a message that reached nobody is tried again by the next
- * check. Never throws.
+ * Tells the owner in one message that the candles of `tickers` will be removed on `removeOn` (kind `price-bars-removal`, through
+ * `broadcastNotice`: the allowed chats and the notices feed). True when the broadcast recorded a copy, so that a message that reached
+ * nobody is tried again by the next check. Never throws.
  */
-export async function tellBarRemoval(deps: DayDeps, m: { ticker: string; lastUse: ISODate; removeOn: ISODate }): Promise<boolean> {
+export async function tellBarRemoval(deps: DayDeps, m: { tickers: readonly string[]; removeOn: ISODate }): Promise<boolean> {
   try {
     const { recorded } = await broadcastNotice(
       { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: deps.repos.notificationRepo },
-      null, t('bars-removal', deps.digestLang, { ticker: m.ticker, date: m.removeOn, lastUse: m.lastUse }),
+      null, t('bars-removal', deps.digestLang, { tickers: m.tickers.join(', '), date: m.removeOn }),
       { kind: 'price-bars-removal', label: '[price-bars] removal notice failed:' },
     )
     return recorded >= 1

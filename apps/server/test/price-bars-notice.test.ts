@@ -174,6 +174,23 @@ describe('the price candle notice, once a day', () => {
     expect(t.sent).toEqual(['No price candles could be fetched for AAA. Check the symbol on the Settings page; the app tries again every 30 minutes.'])
   })
 
+  test('a ticker only a simulation keeps is named neither as behind nor as without candles; one of the owner\'s list still is', async () => {
+    const t = await setup({ now: FOUR_33, owner: ['OWN'] })
+    await seed(t, 'OWN', '2026-12-10')
+    for (const tk of ['SIMB', 'SIMN']) {
+      await t.bars.priceBarRepo.tickers.useForSim(tk, WED)
+      await t.bars.priceBarRepo.tickers.markBackfilled(tk, '30m')
+      await t.bars.priceBarRepo.tickers.markBackfilled(tk, '1h')
+    }
+    t.bars.rows.push({ ...candle('2026-12-10', 0), ticker: 'SIMB', barSize: '30m' })
+    for (const tk of ['OWN', 'SIMB', 'SIMN']) t.script.silent.add(tk)
+    await t.run()
+    expect(t.bars.tickerRows.get('SIMB')!.source).toBe('sim')
+    expect(t.sent).toEqual([
+      'Price candles are behind for OWN: nothing new was stored for the last trading day. The app tries again every 30 minutes; the Settings page shows each ticker\'s state.',
+    ])
+  })
+
   test('the three lines in one message, in the order behind, terms-changed, no candles; the Korean texts when the digest language is ko', async () => {
     const t = await setup({ now: FOUR_33, owner: ['AAA', 'BBB', 'CCC', 'DDD'] })
     t.deps.digestLang = 'en'
