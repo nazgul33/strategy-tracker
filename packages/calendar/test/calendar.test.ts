@@ -67,7 +67,7 @@ test('2027-12-31 open', () => {
 });
 
 test('weekday consistency', () => {
-  for (const y of ['2025','2026','2027']) {
+  for (const y of ['2024','2025','2026','2027']) {
     for (const h of (require('../src/nyse-data').NYSE_YEARS[y].holidays)) {
       const wd = new Date(h.date + 'T12:00:00Z').getUTCDay();
       expect(wd).not.toBe(0);
@@ -75,6 +75,16 @@ test('weekday consistency', () => {
       expect(dayInfo(h.date).open).toBe(false);
     }
   }
+});
+
+test('2024 holidays and early closes', () => {
+  expect(isTradingDay('2024-12-25')).toBe(false);
+  expect(isTradingDay('2024-11-28')).toBe(false);
+  expect(isTradingDay('2024-07-04')).toBe(false);
+  expect(isTradingDay('2024-12-24')).toBe(true);
+  expect(dayInfo('2024-12-24').earlyCloseET).toBe('13:00');
+  expect(nextTradingDay('2024-12-24')).toBe('2024-12-26');
+  expect(prevTradingDay('2025-01-02')).toBe('2024-12-31');
 });
 
 test('crosscheck garbage', async () => {

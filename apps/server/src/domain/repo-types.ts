@@ -192,6 +192,8 @@ export interface PriceBarStatusRow {
 export interface HoldEvidence { compared: number; differed: number; factorPpm: number | null; through: ISODate | null }
 /** One stored 30-minute candle of a day: what a judgement of the day's price reads of it. */
 export interface DayBar { startAt: number; tradeDate: ISODate; session: 'pre' | 'regular' | 'post'; high: bigint; close: bigint }
+/** One stored candle of either size, as a simulation reads it. */
+export interface SimBar { size: '30m' | '1h'; startAt: number; tradeDate: ISODate; session: 'pre' | 'regular' | 'post'; open: bigint; high: bigint; close: bigint }
 export interface PriceBarRepo {
   /**
    * One transaction. First the ticker's provider splits are read (and locked against a split being recorded) and compared with

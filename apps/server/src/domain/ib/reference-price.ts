@@ -24,7 +24,7 @@ export function candleReferenceOpen(now: Date): boolean {
 }
 
 /** The close of the day's stored 30-minute candle that starts at 04:00 New York (session `pre`), when it is above 0. */
-function candleClose(bars: readonly DayBar[], day: ISODate): bigint | null {
+export function candleClose(bars: readonly DayBar[], day: ISODate): bigint | null {
   const bar = bars.find((b) => b.tradeDate === day && b.session === 'pre' && etTime(new Date(b.startAt * 1000)) === CANDLE_START)
   return bar && bar.close > 0n ? bar.close : null
 }
