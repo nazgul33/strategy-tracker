@@ -30,7 +30,7 @@ export function firstCycleRow(input: IbSimInput, firstDay: ISODate): IbCycleRow 
 export function partsOf(
   s: SimState, cycle: IbCycleRow, o: { through: 'before' | 'on'; d: ISODate; sent: IbSentOrders[]; bars: DayBar[] },
 ): IbParts {
-  const from = addDays(cycle.startDate, -CLOSES_LEAD_DAYS)
+  const from = addDays(s.cycles[0]!.startDate, -CLOSES_LEAD_DAYS)
   const closes = s.closes.filter((c) => c.date >= from && (o.through === 'before' ? c.date < o.d : c.date <= o.d))
   return {
     run: s.run, cycles: s.cycles, fills: s.fills, corrections: [], holds: [], closes, priceSplits: [], sent: o.sent, settled: [],

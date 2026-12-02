@@ -1,5 +1,5 @@
 import { DomainError, type ISODate } from '@st/core'
-import type { IbOrder } from '@st/strategies/infinite-buying'
+import type { IbDayPlace, IbOrder } from '@st/strategies/infinite-buying'
 import { withRunLock } from '../run-lock'
 import { assumedFillOrders, assumption, type IbAssumedDay, type IbAssumedFlag, type IbAssumption } from './assumed'
 import { parseIbFill, withFee } from './booking'
@@ -41,7 +41,9 @@ async function openNextCycle(run: IbRunRow, deps: IbReadDeps, target: ISODate): 
   }
 }
 
-export const assumedFillsOf = (runId: number, days: readonly IbAssumedDay[]): NewIbFill[] => days.flatMap((d) => assumedFillOrders(d).map(({ fill, order }): NewIbFill => ({
+type AssumedNewFill = NewIbFill & { dayPart: IbDayPlace }
+
+export const assumedFillsOf = (runId: number, days: readonly IbAssumedDay[]): AssumedNewFill[] => days.flatMap((d) => assumedFillOrders(d).map(({ fill, order }): AssumedNewFill => ({
   runId, side: fill.side, shares: fill.shares, price: fill.price, fee: fill.feeCents, filledOn: fill.filledOn,
   source: 'assumed', orderKind: order.kind, orderPrice: order.price, dayPart: fill.place ?? 'close',
 })))

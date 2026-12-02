@@ -16,6 +16,8 @@ import type { IbSimDayRecord, IbSimFilled, SimState } from './ib-sim-types'
 
 export type { SimState } from './ib-sim-types'
 
+const MAX_ROUNDS = 50
+
 const NOTHING: IbSimFilled = { bought: 0, sold: 0, takeProfit: null }
 
 /** What a day's filled rows come to, in the three figures the day list shows. A flagged day has none. */
@@ -25,8 +27,10 @@ export function filledOf(view: IbAssumedDayView | undefined): IbSimFilled {
   const isTakeProfit = (r: { kind: string; type: string }): boolean => r.kind === 'take-profit' && r.type === 'limit'
   const row = view.rows.find(isTakeProfit)
   let takeProfit: IbSimFilled['takeProfit'] = null
-  if (row?.outcome === 'filled') takeProfit = { outcome: 'filled', shares: row.shares, place: row.place === 'after-close' ? 'after-close' : 'before-close', seen: row.seen }
-  else if (row?.outcome === 'uncertain') takeProfit = { outcome: 'uncertain' }
+  if (row?.outcome === 'filled') {
+    if (row.place !== 'before-close' && row.place !== 'after-close') throw new Error(`ib sim: a filled limit take-profit has the place ${row.place}`)
+    takeProfit = { outcome: 'filled', shares: row.shares, place: row.place, seen: row.seen }
+  } else if (row?.outcome === 'uncertain') takeProfit = { outcome: 'uncertain' }
   const shares = (side: 'buy' | 'sell'): number => filled.filter((r) => r.side === side && !isTakeProfit(r)).reduce((n, r) => n + r.shares, 0)
   return { bought: shares('buy'), sold: shares('sell'), takeProfit }
 }
@@ -36,7 +40,7 @@ export function filledOf(view: IbAssumedDayView | undefined): IbSimFilled {
  * 'no-funds' when the reserve cannot fund one.
  */
 export function cycleOn(s: SimState, d: ISODate): { cycle: IbCycleRow; morning: IbMorning } | 'no-funds' {
-  for (;;) {
+  for (let round = 0; round < MAX_ROUNDS; round++) {
     const cycle = s.cycles.at(-1)!
     const parts = partsOf(s, cycle, { through: 'before', d, sent: [], bars: [] })
     const morning = ibReplay({ ...sliceOf(parts, cycle), target: d })
@@ -46,6 +50,7 @@ export function cycleOn(s: SimState, d: ISODate): { cycle: IbCycleRow; morning: 
     if (r.next === null) return 'no-funds'
     s.cycles.push({ ...r.next, id: r.next.seq, createdAt: '' })
   }
+  throw new Error(`ib sim: more than ${MAX_ROUNDS} cycles opened on ${d}`)
 }
 
 /** One day: the plan, its sent row, the judgement by the day's close and candles, "Filled as assumed" (the fills pushed onto `s.fills`), the record. */
@@ -74,7 +79,7 @@ export function simDay(s: SimState, d: ISODate, at: { cycle: IbCycleRow; morning
     if (judged === undefined) flag = 'no-close'
     else {
       flag = judged.flag
-      if (flag === null) for (const f of assumedFillsOf(run.id, [judged])) s.fills.push({ ...f, id: s.nextFillId++, dayPart: f.dayPart ?? 'close', createdAt: '' })
+      if (flag === null) for (const f of assumedFillsOf(run.id, [judged])) s.fills.push({ ...f, id: s.nextFillId++, createdAt: '' })
     }
     view = assumedDayViews(a, nextTradingDay(d)).find((v) => v.date === d)
   }
