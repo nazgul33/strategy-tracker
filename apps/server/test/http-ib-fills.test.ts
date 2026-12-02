@@ -27,7 +27,7 @@ describe('IB fills', () => {
     expect(res.body.map((f: any) => f.filledOn)).toEqual(['2026-12-08', '2026-12-02'])
     expect(res.body[0]).toEqual({
       id: s.f.ib.fills[1]!.id, side: 'buy', shares: 3, price: '1100000', fee: 50, filledOn: '2026-12-08', source: 'manual', orderKind: 'ladder',
-      orderPrice: null, createdAt: s.f.ib.fills[1]!.createdAt, cycleSeq: 1,
+      orderPrice: null, dayPart: 'close', createdAt: s.f.ib.fills[1]!.createdAt, cycleSeq: 1,
     })
     expect(res.body[1]).toMatchObject({ price: '1000000', fee: 7, orderKind: null, cycleSeq: 1 })
   })

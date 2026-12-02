@@ -102,6 +102,7 @@ function settleFillBody(f: IbSettleFillInput): Record<string, unknown> {
   const body: Record<string, unknown> = { side: f.side, shares: f.shares, price: f.price };
   if (f.fee !== undefined && f.fee !== '') body.fee = f.fee;
   if (f.orderKind !== undefined) body.orderKind = f.orderKind;
+  if (f.afterClose !== undefined) body.afterClose = f.afterClose;
   return body;
 }
 

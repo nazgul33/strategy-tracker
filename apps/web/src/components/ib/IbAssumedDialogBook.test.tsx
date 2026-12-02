@@ -46,7 +46,7 @@ describe('IbAssumedDialog booking', () => {
 
   const mount = async (day: IbAssumedDayDto = IB_DAY_FILLED) => {
     await act(async () =>
-      root.render(d(IbAssumedDialog, { runId: 5, day, costPpm: 700, onClose: () => (closed += 1), onSaved: () => (saved += 1) })),
+      root.render(d(IbAssumedDialog, { runId: 5, day, costPpm: 700, takeProfitType: 'loc', onClose: () => (closed += 1), onSaved: () => (saved += 1) })),
     );
     await h.flush();
   };

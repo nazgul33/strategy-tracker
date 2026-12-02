@@ -4,7 +4,7 @@
 import { useRef, useState, type FormEvent } from 'react';
 
 import { ibApi } from '../../api.ib';
-import type { IbAssumedDayDto, IbAssumedRowDto, IbSettleFillInput } from '../../api.ib.types';
+import type { IbAssumedDayDto, IbAssumedRowDto, IbSettleFillInput, IbTakeProfitType } from '../../api.ib.types';
 import { autoFeeUsd } from '../../autofee';
 import { errorText } from '../../errortext';
 import { centsToUsdText, isoDate, priceInputValue } from '../../format';
@@ -20,6 +20,8 @@ export interface IbAssumedDialogProps {
   day: IbAssumedDayDto;
   /** The fee rate of the day's cycle: the fee of a line the owner adds or changes. */
   costPpm: number;
+  /** The run's take-profit type: only a run whose take-profit is `normal` has the "Filled after the close" box on its take-profit lines. */
+  takeProfitType: IbTakeProfitType;
   onClose: () => void;
   /**
    * The day was booked (`resent`: the changed orders were sent), or a request failed in a way that may have booked it or
@@ -30,10 +32,12 @@ export interface IbAssumedDialogProps {
 
 const EMPTY_LINE: LineText = { side: 'buy', shares: '', price: '', fee: '', orderKind: '' };
 
-export function IbAssumedDialog({ runId, day, costPpm, onClose, onSaved }: IbAssumedDialogProps) {
+export function IbAssumedDialog({ runId, day, costPpm, takeProfitType, onClose, onSaved }: IbAssumedDialogProps) {
   const t = useT();
   const nextId = useRef(0);
-  const newLine = (text: LineText, limit = false, uncertain?: number): Line => ({ id: nextId.current++, feeTouched: false, limit, uncertain, ...text });
+  const newLine = (text: LineText, limit = false, uncertain?: number, afterClose = false): Line => ({
+    id: nextId.current++, feeTouched: false, limit, uncertain, afterClose, ...text,
+  });
   const orderLine = (row: IbAssumedRowDto, price: string | null, fee: string): LineText => ({
     side: row.side,
     shares: String(row.shares),
@@ -46,7 +50,8 @@ export function IbAssumedDialog({ runId, day, costPpm, onClose, onSaved }: IbAss
   // The server counts a day's filled limit orders before its close fills, each group as sent: the lines are listed in that order.
   const [lines, setLines] = useState<Line[]>(() => {
     const filled = day.rows.filter((row) => row.outcome === 'filled');
-    const line = (row: IbAssumedRowDto) => newLine(orderLine(row, row.fillPrice, centsToUsdText(row.feeCents)), row.type === 'limit');
+    const line = (row: IbAssumedRowDto) =>
+      newLine(orderLine(row, row.fillPrice, centsToUsdText(row.feeCents)), row.type === 'limit', undefined, row.place === 'after-close');
     return [...filled.filter((row) => row.type === 'limit'), ...filled.filter((row) => row.type !== 'limit')].map(line);
   });
   const [step, setStep] = useState<'form' | 'nothing'>('form');
@@ -56,6 +61,8 @@ export function IbAssumedDialog({ runId, day, costPpm, onClose, onSaved }: IbAss
   // `busy` is the state of the render a handler was made in; this also stops a second call made before the next render.
   const sending = useRef(false);
   const date = isoDate(day.date);
+  const afterCloseBox = takeProfitType === 'normal';
+  const hasBox = (line: Line): boolean => afterCloseBox && line.orderKind === 'take-profit';
 
   const change = (id: number, patch: Partial<LineText>) =>
     setLines((all) =>
@@ -87,7 +94,11 @@ export function IbAssumedDialog({ runId, day, costPpm, onClose, onSaved }: IbAss
       const result = ibFillChecks(t, { side: line.side, shares: line.shares, price: line.price, fee: line.fee, filledOn: date });
       if ('error' in result) return { line: line.id, field: result.field, error: result.error };
       const { side, shares, price, fee } = result.value;
-      fills.push({ side, shares, price, fee, ...(line.orderKind === '' ? {} : { orderKind: line.orderKind }) });
+      fills.push({
+        side, shares, price, fee,
+        ...(line.orderKind === '' ? {} : { orderKind: line.orderKind }),
+        ...(hasBox(line) ? { afterClose: line.afterClose } : {}),
+      });
     }
     return fills;
   };
@@ -181,7 +192,9 @@ export function IbAssumedDialog({ runId, day, costPpm, onClose, onSaved }: IbAss
                   line={line}
                   index={i}
                   invalid={line.id === bad?.line ? bad.field : null}
+                  afterCloseBox={afterCloseBox}
                   onChange={(patch) => change(line.id, patch)}
+                  onAfterClose={(afterClose) => setLines((all) => all.map((x) => (x.id === line.id ? { ...x, afterClose } : x)))}
                   onRemove={() => setLines((all) => all.filter((x) => x.id !== line.id))}
                 />
               ))}

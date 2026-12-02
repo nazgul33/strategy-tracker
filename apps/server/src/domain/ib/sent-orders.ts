@@ -5,8 +5,13 @@ import type { IbSentRow } from './repo-types'
 /** The log rows that say a day's orders went out: the job's own and a resend. A provisional row is written before the day's reference price. */
 export const SENT_KINDS = ['morning', 'resend'] as const
 
-/** The orders sent for a day: the newest morning or resend row of that trade date. `orders` is null when the row cannot be read. */
-export interface IbSentOrders { tradeDate: ISODate; cycleSeq: number | null; orders: IbOrder[] | null }
+/** One morning or resend row of a day: when it was written (epoch seconds), its cycle number and its orders, null when they cannot be read. */
+export interface IbSentDayRow { id: number; sentAt: number; cycleSeq: number | null; orders: IbOrder[] | null }
+/**
+ * The orders sent for a day: the newest morning or resend row of that trade date. `orders` is null when the row cannot be read.
+ * `rows` is every such row of the day, ascending id, the newest one included.
+ */
+export interface IbSentOrders { tradeDate: ISODate; cycleSeq: number | null; orders: IbOrder[] | null; rows: IbSentDayRow[] }
 
 // Every value the engine can write; a record, so a value added to the engine's type is missed here at compile time.
 const SIDES: Record<IbOrder['side'], true> = { buy: true, sell: true }
@@ -55,16 +60,18 @@ export function ordersOf(ordersJson: string): IbOrder[] | null {
 }
 
 /**
- * What was sent, day by day: of the morning and resend rows given, the newest of each trade date (the highest id), ascending trade date.
+ * What was sent, day by day: of the morning and resend rows given, the newest of each trade date (the highest id) gives the day's
+ * orders and cycle number, and every row of the day is listed beside them, ascending id; ascending trade date.
  * The orders are read apart from the cycle number, which the repository reads from the state, and reading never throws.
  */
 export function sentOrdersOf(rows: readonly IbSentRow[]): IbSentOrders[] {
-  const newest = new Map<ISODate, IbSentRow>()
-  for (const row of rows) {
-    const seen = newest.get(row.tradeDate)
-    if (seen === undefined || row.id > seen.id) newest.set(row.tradeDate, row)
-  }
-  return [...newest.values()]
-    .sort((a, b) => (a.tradeDate < b.tradeDate ? -1 : 1))
-    .map((row) => ({ tradeDate: row.tradeDate, cycleSeq: row.cycleSeq, orders: ordersOf(row.ordersJson) }))
+  const days = new Map<ISODate, IbSentRow[]>()
+  for (const row of rows) days.set(row.tradeDate, [...(days.get(row.tradeDate) ?? []), row])
+  return [...days.entries()]
+    .sort(([a], [b]) => (a < b ? -1 : 1))
+    .map(([tradeDate, dayRows]) => {
+      const byId = dayRows.map((r) => ({ id: r.id, sentAt: r.sentAt, cycleSeq: r.cycleSeq, orders: ordersOf(r.ordersJson) })).sort((a, b) => a.id - b.id)
+      const newest = byId.at(-1)!
+      return { tradeDate, cycleSeq: newest.cycleSeq, orders: newest.orders, rows: byId }
+    })
 }

@@ -2,7 +2,7 @@ import { roundDiv } from '@st/core/money'
 import type { BarSize, IntradayBar } from '@st/market-data/intraday'
 import { skippedSplitLine } from '../src/db/price-bar-adjust'
 import { normTicker } from '../src/db/repos-bars'
-import type { HoldEvidence, PriceBarRepo, PriceBarStatusRow, PriceSplitRow } from '../src/domain/repo-types'
+import type { DayBar, HoldEvidence, PriceBarRepo, PriceBarStatusRow, PriceSplitRow } from '../src/domain/repo-types'
 import { makePriceSplitFake } from './day-fakes'
 
 export interface FakeBarRow extends IntradayBar { ticker: string; barSize: BarSize }
@@ -40,6 +40,10 @@ export function makePriceBarFake(splits: () => readonly PriceSplitRow[], now: ()
     async newestStart(ticker, size) {
       const starts = of(ticker, size).map((r) => r.startAt)
       return starts.length ? Math.max(...starts) : null
+    },
+    async barsOn(ticker, tradeDates) {
+      return of(ticker, '30m').filter((r) => tradeDates.includes(r.tradeDate)).sort((a, b) => a.startAt - b.startAt)
+        .map((r): DayBar => ({ startAt: r.startAt, tradeDate: r.tradeDate, session: r.session, high: r.high, close: r.close }))
     },
     async restart(ticker, today) {
       const t = normTicker(ticker)

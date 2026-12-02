@@ -24,7 +24,7 @@ describe('an assumed day gives way to what is booked', () => {
     await sold.fill('sell', 10, 311_000n, A_NEXT)
     expect(assumedOf(await sold.partsAt('2026-12-09')).days).toEqual([{
       date: A_DAY, close: 310_200n, high: null, flag: 'misfit', open: true, fills: [],
-      rows: [{ order: sell(15)[0]!, outcome: 'filled', fillPrice: 310_200n, feeCents: 33 }],
+      rows: [{ order: sell(15)[0]!, outcome: 'filled', fillPrice: 310_200n, feeCents: 33, place: 'close', seen: null }],
     }])
     // A buy is assumed for 12-07; all the cash but $100 is taken out on 12-08.
     const paid = await assumedSetup()
@@ -33,7 +33,7 @@ describe('an assumed day gives way to what is booked', () => {
     await cash(paid, A_NEXT, -990_000)
     expect(assumedOf(await paid.partsAt('2026-12-09')).days).toEqual([{
       date: A_DAY, close: 310_200n, high: null, flag: 'misfit', open: true, fills: [],
-      rows: [{ order: BUY, outcome: 'filled', fillPrice: 310_200n, feeCents: 26 }],
+      rows: [{ order: BUY, outcome: 'filled', fillPrice: 310_200n, feeCents: 26, place: 'close', seen: null }],
     }])
   })
 

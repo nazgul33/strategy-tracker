@@ -1,9 +1,10 @@
-// Wire shapes of the IB routes (apps/server/src/domain/ib/{view,day-log,log-check,entry-views}.ts).
+// Wire shapes of the IB routes (apps/server/src/domain/ib/{view,day-log,log-check}.ts; the fills, corrections and input bodies are in api.ib.entries.types.ts).
 // Cents are integers, prices are myriadth strings, T is the engine's 3-decimal text.
-import type { IbAssumedDayDto } from './api.ib.assumed.types';
+import type { IbAssumedDayDto, IbEarlyDto } from './api.ib.assumed.types';
 import type { RunStatus } from './api.types';
 
 export type * from './api.ib.assumed.types';
+export type * from './api.ib.entries.types';
 
 export type IbSplits = 20 | 30 | 40;
 export type IbTakeProfitType = 'normal' | 'loc';
@@ -164,6 +165,8 @@ export interface IbPlanDto {
   assumedDays: IbAssumedDayDto[];
   /** The newest finished day whose close is not stored yet; it is not one of the days. */
   notCountedYet: string | null;
+  /** The days whose take-profit alone is assumed from the candles before their close is counted (and the ones that are not, with `why`). */
+  early: IbEarlyDto[];
   /** The calendar entry no answer covers yet; set while the plan is `split-expected` (and also for a paused run, which is `paused`). */
   expectedSplit: IbExpectedSplitDto | null;
 }
@@ -197,13 +200,14 @@ export interface IbRunDetailDto {
 /**
  * The plan as it was logged: without its orders and explanation, plus the cycle it belongs to.
  * `assumedSplits` is missing in a row logged before splits were assumed, `assumedDays` and `notCountedYet` in one logged before fills were,
- * `expectedSplit` in one logged before the split calendar.
+ * `expectedSplit` in one logged before the split calendar, `early` in one logged before the candles were read.
  */
-export type IbLogStateDto = Omit<IbPlanDto, 'orders' | 'explain' | 'assumedSplits' | 'assumedDays' | 'notCountedYet' | 'expectedSplit'> & {
+export type IbLogStateDto = Omit<IbPlanDto, 'orders' | 'explain' | 'assumedSplits' | 'assumedDays' | 'notCountedYet' | 'early' | 'expectedSplit'> & {
   cycleSeq: number;
   assumedSplits?: IbAssumedSplitDto[];
   assumedDays?: IbAssumedDayDto[];
   notCountedYet?: string | null;
+  early?: IbEarlyDto[];
   expectedSplit?: IbExpectedSplitDto | null;
 };
 
@@ -234,60 +238,3 @@ export interface IbLogCheckDto {
   ordersChanged: boolean;
   now: IbPlanDto;
 }
-
-export interface IbFillDto {
-  id: number;
-  side: IbSide;
-  shares: number;
-  price: string;
-  fee: number;
-  filledOn: string;
-  /** `assumed` for a fill booked from the assumption ("Filled as assumed"). */
-  source: 'manual' | 'capture' | 'assumed';
-  /** The price of the order the fill is for, when it is known. */
-  orderPrice: string | null;
-  orderKind: string | null;
-  createdAt: string;
-  cycleSeq: number;
-}
-
-export interface IbCorrectionDto {
-  id: number;
-  kind: 'split' | 'manual' | 'none' | 'cash';
-  effectiveOn: string;
-  ratioNum: number | null;
-  ratioDen: number | null;
-  shares: number | null;
-  avgPrice: string | null;
-  amountCents: number | null;
-  note: string | null;
-  createdAt: string;
-  cycleSeq: number;
-  /** True for the current answer to a recorded split, which can be taken back. */
-  answersSplit: boolean;
-  /** That answer is a split whose ratio is not the recorded one; `recordedRatio` is then the recorded one, null otherwise. */
-  ratioMismatch: boolean;
-  recordedRatio: { ratioNum: number; ratioDen: number } | null;
-}
-
-export type IbCreateInput = { name: string; ticker: string; poolCents: number } & Partial<IbSettingsDto> & { costPpm?: number };
-
-/** Prices and fees are USD strings ("71.80"); a blank or missing fee is left to the server (the cycle's cost rate). */
-export interface IbFillInput {
-  side: IbSide;
-  shares: number;
-  price: string;
-  fee?: string;
-  filledOn: string;
-  orderKind?: string;
-}
-
-/**
- * The four bodies of POST /corrections. A `split` answers the split recorded for its date, whose ratio it takes.
- * A "none" answer to a split hold may leave its date out.
- */
-export type IbCorrectionInput =
-  | { kind: 'split'; effectiveOn: string; note?: string }
-  | { kind: 'manual'; effectiveOn: string; shares: number; avgPrice: string; note?: string }
-  | { kind: 'cash'; effectiveOn: string; amountCents: number; note?: string }
-  | { kind: 'none'; effectiveOn?: string; note?: string };

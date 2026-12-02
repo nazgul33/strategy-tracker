@@ -7,11 +7,11 @@ const TUE_AM = '2026-12-08T15:00:00Z'
 
 // The four orders of DAY_ORDERS as the wire carries them.
 const sentRow = (kind: string, type: string, side: string, price: string, shares: number) => ({ side, type, kind, price, shares, remarks: [] })
-const none = { outcome: 'not-filled', fillPrice: null, feeCents: null }
+const none = { outcome: 'not-filled', fillPrice: null, feeCents: null, place: null, seen: null }
 const MONDAY = {
   date: A_DAY, close: '310200', high: '318000', flag: null, open: true,
   rows: [
-    { ...sentRow('main', 'loc', 'buy', '314000', 12), outcome: 'filled', fillPrice: '310200', feeCents: 26 },
+    { ...sentRow('main', 'loc', 'buy', '314000', 12), outcome: 'filled', fillPrice: '310200', feeCents: 26, place: 'close', seen: null },
     { ...sentRow('average', 'loc', 'buy', '305500', 12), ...none },
     { ...sentRow('quarter', 'loc', 'sell', '331000', 25), ...none },
     { ...sentRow('take-profit', 'limit', 'sell', '362000', 75), ...none, outcome: 'uncertain' },
@@ -37,7 +37,7 @@ describe('GET /api/ib/runs/:id with assumed days', () => {
     expect(res.body).toMatchObject({ pendingCount: 1, sent: 'none', warnDays: [{ date: A_DAY, assumedFills: 1 }], books: { shares: 112, runFeesCents: 26 } })
     expect(res.body.plan.explain.slice(0, 4)).toEqual([
       { code: 'assumed-day', params: { date: A_DAY, close: '31.02', high: '31.80', filled: 1, notFilled: 2, uncertain: 1, notPlaced: 0, flag: '' } },
-      { code: 'assumed-fill', params: { date: A_DAY, side: 'buy', type: 'loc', kind: 'main', shares: 12, price: '31.40', fillPrice: '31.02' } },
+      { code: 'assumed-fill', params: { date: A_DAY, side: 'buy', type: 'loc', kind: 'main', shares: 12, price: '31.40', fillPrice: '31.02', place: 'close', seen: '', at: '', session: '' } },
       { code: 'assumed-uncertain', params: { date: A_DAY, kind: 'take-profit', shares: 75, price: '36.20', high: '31.80' } },
       { code: 'mode', params: { kind: res.body.plan.kind } },
     ])

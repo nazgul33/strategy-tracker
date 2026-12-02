@@ -95,7 +95,7 @@ describe('assumption flags', () => {
     // The row stays for display; the fill is dropped.
     expect(assumedOf(p).days).toEqual([{
       date: A_DAY, close: 310_200n, high: null, flag: 'misfit', open: true, fills: [],
-      rows: [{ order: sell, outcome: 'filled', fillPrice: 310_200n, feeCents: 54 }],
+      rows: [{ order: sell, outcome: 'filled', fillPrice: 310_200n, feeCents: 54, place: 'close', seen: null }],
     }])
     expect(sliceOf(p, latestCycle(p))).toEqual(bookedSliceOf(p, latestCycle(p)))
   })

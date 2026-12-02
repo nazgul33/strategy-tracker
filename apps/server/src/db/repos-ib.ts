@@ -8,7 +8,7 @@ import { getIbPendingRepo } from './repos-ib-pending'
 import { getIbVisionReviewRepo } from './repos-ib-vision'
 import {
   IbNameTakenError,
-  type IbCorrectionRepo, type IbCycleRepo, type IbDayLogRepo, type IbDayOrdersRow, type IbFillRepo, type IbHoldRepo,
+  type IbCorrectionRepo, type IbCycleRepo, type IbDayLogRepo, type IbDayNoticeRepo, type IbFillRepo, type IbHoldRepo,
   type IbRefPriceRepo, type IbRefPriceRow,
   type IbRepos, type IbRunRepo, type IbRunRow, type IbSettledDayRepo, type IbSettledHow,
 } from '../domain/ib/repo-types'
@@ -113,6 +113,7 @@ export function getIbRepos(db: Db): IbRepos {
       await db.update(s.ibFills)
         .set({
           side: p.side, shares: p.shares, price: p.price, fee: p.fee, filledOn: p.filledOn, orderKind: p.orderKind,
+          ...(p.dayPart === undefined ? {} : { dayPart: p.dayPart }),
           // A fill the owner edited is no longer the app's assumption.
           source: sql`CASE WHEN ${s.ibFills.source} = 'assumed' THEN 'manual' ELSE ${s.ibFills.source} END`,
         })
@@ -164,9 +165,21 @@ export function getIbRepos(db: Db): IbRepos {
     },
   } satisfies IbRefPriceRepo
 
+  // The state of a row lists every open assumed day: only its cycle number leaves the database, and an unreadable state is a null.
+  // The time is read as epoch seconds by the database, so that the connection's time zone and string dates do not matter.
+  const sentRows = async (where: ReturnType<typeof and>) => {
+    const seqType = sql`JSON_TYPE(JSON_EXTRACT(${s.ibDayLogs.stateJson}, '$.cycleSeq'))`
+    const rows = await db.select({
+      id: s.ibDayLogs.id, tradeDate: s.ibDayLogs.tradeDate, ordersJson: s.ibDayLogs.ordersJson,
+      cycleSeq: sql<string | number | null>`CASE WHEN JSON_VALID(${s.ibDayLogs.stateJson}) AND ${seqType} = 'INTEGER' THEN CAST(JSON_VALUE(${s.ibDayLogs.stateJson}, '$.cycleSeq') AS SIGNED) END`,
+      sentAt: sql<string | number>`unix_timestamp(${s.ibDayLogs.createdAt})`,
+    }).from(s.ibDayLogs).where(where).orderBy(s.ibDayLogs.id)
+    return rows.map((r) => ({ ...r, cycleSeq: r.cycleSeq === null ? null : Number(r.cycleSeq), sentAt: Number(r.sentAt) }))
+  }
   const ibDayLogRepo = {
-    async insert(row) {
-      const [res] = await db.insert(s.ibDayLogs).values(row)
+    async insert({ at, ...row }) {
+      // A TIMESTAMP column: FROM_UNIXTIME reads the epoch seconds in the session's zone and the column stores the instant, whatever the zone.
+      const [res] = await db.insert(s.ibDayLogs).values(at === undefined ? row : { ...row, createdAt: sql`FROM_UNIXTIME(${at})` })
       return res.insertId
     },
     async get(runId, id) {
@@ -185,26 +198,12 @@ export function getIbRepos(db: Db): IbRepos {
         .orderBy(desc(s.ibDayLogs.id)).limit(1)
       return rows[0] ?? null
     },
-    // Only the orders leave the database: the state and the explanation are MEDIUMTEXT.
-    async ordersForDates(runId, tradeDates, kinds) {
-      if (tradeDates.length === 0 || kinds.length === 0) return []
-      const rows = await db.select({ tradeDate: s.ibDayLogs.tradeDate, ordersJson: s.ibDayLogs.ordersJson }).from(s.ibDayLogs)
-        .where(and(eq(s.ibDayLogs.runId, runId), inArray(s.ibDayLogs.tradeDate, [...tradeDates]), inArray(s.ibDayLogs.kind, [...kinds])))
-        .orderBy(desc(s.ibDayLogs.id))
-      const newest = new Map<string, IbDayOrdersRow>()
-      for (const r of rows) if (!newest.has(r.tradeDate)) newest.set(r.tradeDate, r)
-      return [...newest.values()].sort((a, b) => (a.tradeDate < b.tradeDate ? -1 : 1))
-    },
-    // The state of a row lists every open assumed day: only its cycle number leaves the database, and an unreadable state is a null.
     async listSent(runId, from) {
-      const seqType = sql`JSON_TYPE(JSON_EXTRACT(${s.ibDayLogs.stateJson}, '$.cycleSeq'))`
-      const rows = await db.select({
-        id: s.ibDayLogs.id, tradeDate: s.ibDayLogs.tradeDate, ordersJson: s.ibDayLogs.ordersJson,
-        cycleSeq: sql<string | number | null>`CASE WHEN JSON_VALID(${s.ibDayLogs.stateJson}) AND ${seqType} = 'INTEGER' THEN CAST(JSON_VALUE(${s.ibDayLogs.stateJson}, '$.cycleSeq') AS SIGNED) END`,
-      }).from(s.ibDayLogs)
-        .where(and(eq(s.ibDayLogs.runId, runId), gte(s.ibDayLogs.tradeDate, from), inArray(s.ibDayLogs.kind, [...SENT_KINDS])))
-        .orderBy(s.ibDayLogs.id)
-      return rows.map((r) => ({ ...r, cycleSeq: r.cycleSeq === null ? null : Number(r.cycleSeq) }))
+      return sentRows(and(eq(s.ibDayLogs.runId, runId), gte(s.ibDayLogs.tradeDate, from), inArray(s.ibDayLogs.kind, [...SENT_KINDS])))
+    },
+    async sentForDates(runId, tradeDates) {
+      if (tradeDates.length === 0) return []
+      return sentRows(and(eq(s.ibDayLogs.runId, runId), inArray(s.ibDayLogs.tradeDate, [...tradeDates]), inArray(s.ibDayLogs.kind, [...SENT_KINDS])))
     },
   } satisfies IbDayLogRepo
 
@@ -230,8 +229,20 @@ export function getIbRepos(db: Db): IbRepos {
     },
   } satisfies IbSettledDayRepo
 
+  // The no-op update keeps the row that is there, as `markIn` does.
+  const ibDayNoticeRepo = {
+    async has(runId, tradeDate, kind) {
+      const rows = await db.select({ runId: s.ibDayNotices.runId }).from(s.ibDayNotices)
+        .where(and(eq(s.ibDayNotices.runId, runId), eq(s.ibDayNotices.tradeDate, tradeDate), eq(s.ibDayNotices.kind, kind))).limit(1)
+      return rows.length > 0
+    },
+    async put(runId, tradeDate, kind) {
+      await db.insert(s.ibDayNotices).values({ runId, tradeDate, kind }).onDuplicateKeyUpdate({ set: { runId: sql`${s.ibDayNotices.runId}` } })
+    },
+  } satisfies IbDayNoticeRepo
+
   const ibPendingRepo = getIbPendingRepo(db)
   const ibVisionReviewRepo = getIbVisionReviewRepo(db)
 
-  return { ibRunRepo, ibCycleRepo, ibFillRepo, ibCorrectionRepo, ibHoldRepo, ibRefPriceRepo, ibDayLogRepo, ibSettledDayRepo, ibPendingRepo, ibVisionReviewRepo }
+  return { ibRunRepo, ibCycleRepo, ibFillRepo, ibCorrectionRepo, ibHoldRepo, ibRefPriceRepo, ibDayLogRepo, ibSettledDayRepo, ibDayNoticeRepo, ibPendingRepo, ibVisionReviewRepo }
 }

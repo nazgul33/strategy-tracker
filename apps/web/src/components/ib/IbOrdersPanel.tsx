@@ -3,13 +3,14 @@
 import { useState } from 'react';
 
 import { ibApi } from '../../api.ib';
-import type { IbRunDetailDto } from '../../api.ib.types';
+import type { IbOrderDto, IbRunDetailDto } from '../../api.ib.types';
 import { errorText } from '../../errortext';
 import { isoDate } from '../../format';
 import { useT } from '../../i18n';
 import { Button, EmptyNote, ErrorNote, SectionTitle } from '../ui';
 import { IbExplain } from './IbExplain';
 import { IbOrderTable } from './IbOrderTable';
+import { earlyNote, earlyOnPlanDay, notCountedYetText } from './ibSeenText';
 import { blockedText, warningText } from './ibText';
 
 export interface IbOrdersPanelProps {
@@ -18,9 +19,23 @@ export interface IbOrdersPanelProps {
   onChanged: () => void;
 }
 
+const sameOrder = (a: IbOrderDto, b: IbOrderDto): boolean =>
+  a.side === b.side && a.type === b.type && a.kind === b.kind && a.price === b.price && a.shares === b.shares;
+
 export function IbOrdersPanel({ detail, onChanged }: IbOrdersPanelProps) {
   const t = useT();
   const { plan } = detail;
+  const early = earlyOnPlanDay(plan);
+  const notCountedYet = notCountedYetText(t, plan);
+  // The mark stands under the take-profit row when that is the order whose price was reached; any other plan names the order in a line of its own.
+  const markAt = early === null ? -1 : plan.orders.findIndex((o) => sameOrder(o, early.order));
+  const onRow = early !== null && markAt >= 0 ? earlyNote(t, early) : null;
+  const apart = early !== null && onRow === null ? earlyNote(t, early, true) : null;
+  const apartNote = apart !== null && (
+    <p data-testid="ibEarlyNote" className="text-sm text-muted-foreground">
+      {apart}
+    </p>
+  );
   const runId = detail.run.id;
   const [busy, setBusy] = useState<'send' | 'save' | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -59,9 +74,9 @@ export function IbOrdersPanel({ detail, onChanged }: IbOrdersPanelProps) {
           {t('ib.provisional')}
         </p>
       )}
-      {plan.notCountedYet && (
+      {notCountedYet !== null && (
         <p data-testid="ibNotCountedYet" role="status" className="text-sm text-muted-foreground">
-          {t('ib.assumed.notCountedYet', { date: isoDate(plan.notCountedYet) })}
+          {notCountedYet}
         </p>
       )}
       {plan.blocked !== null ? (
@@ -69,6 +84,7 @@ export function IbOrdersPanel({ detail, onChanged }: IbOrdersPanelProps) {
           <p data-testid="ibBlocked" className="text-sm">
             {blockedText(t, plan.blocked)}
           </p>
+          {apartNote}
           {detail.sent === 'differs' && (
             <p data-testid="ibOrdersSentBefore" role="status" className="text-sm text-warning">
               {t('ib.ordersSentBefore')}
@@ -83,8 +99,9 @@ export function IbOrdersPanel({ detail, onChanged }: IbOrdersPanelProps) {
               <span data-testid="ibNoOrders">{t('ib.noOrders')}</span>
             </EmptyNote>
           ) : (
-            <IbOrderTable orders={plan.orders} />
+            <IbOrderTable orders={plan.orders} note={onRow === null ? undefined : { index: markAt, text: onRow, testId: 'ibEarlyNote' }} />
           )}
+          {apartNote}
           {detail.sent === 'differs' && (
             <p data-testid="ibOrdersDiffer" role="status" className="text-sm text-warning">
               {t('ib.ordersDiffer')}

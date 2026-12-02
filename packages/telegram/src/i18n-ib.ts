@@ -22,7 +22,15 @@ export const IB_CATALOG: Record<string, MsgEntry> = {
   'ib-ref-provisional-close': { en: 'Reference price: {price} (the last close, provisional)', ko: '기준가: {price} (최근 종가, 임시)' },
   'ib-books': { en: 'Cash: {cash}  Shares: {shares}  Average price: {avg}', ko: '현금: {cash}  보유: {shares}주  평단가: {avg}' },
   'ib-books-flat': { en: 'Cash: {cash}  No shares held', ko: '현금: {cash}  보유 주식 없음' },
-  'ib-provisional': { en: 'Provisional: no pre-market price is stored for this day, so the last close stands in. The 04:30 job makes the orders final.', ko: '임시 주문입니다: 이 날의 프리마켓 가격이 저장되지 않아 직전 종가로 대신했습니다. 04:30 작업이 주문을 확정합니다.' },
+  'ib-orders-early-assumed': {
+    en: 'Today\'s take-profit ({shares} @ {price}) is already assumed filled: the price was reached in the half hour from {time} New York ({session}). Place the take-profit below only if that order did not fill.',
+    ko: '오늘의 익절({shares}주 @ {price})은 이미 체결된 것으로 가정했습니다: {time}(뉴욕 시간)부터 30분 사이에 이 가격에 도달했습니다 ({session}). 그 주문이 체결되지 않은 경우에만 아래 익절 주문을 내세요.',
+  },
+  'ib-orders-early-booked': {
+    en: 'Today\'s take-profit is already booked as filled. Do not place the take-profit below.',
+    ko: '오늘의 익절은 이미 체결된 것으로 기록되었습니다. 아래 익절 주문은 내지 마세요.',
+  },
+  'ib-provisional': { en: 'Provisional: no pre-market price is stored for this day, so the last close stands in. They become final once a pre-market price is stored for the day.', ko: '임시 주문입니다: 이 날의 프리마켓 가격이 저장되지 않아 직전 종가로 대신했습니다. 이 날의 프리마켓 가격이 저장되면 주문이 확정됩니다.' },
   'ib-no-orders': { en: 'No orders today.', ko: '오늘 주문이 없습니다.' },
   'ib-side-buy': { en: 'Buy', ko: '매수' },
   'ib-side-sell': { en: 'Sell', ko: '매도' },
@@ -67,6 +75,10 @@ export const IB_CATALOG: Record<string, MsgEntry> = {
   'ib-skipped-unsettled': {
     en: '{name}  {ticker} — No orders today ({date}): the cycle looks finished, but assumed days or an assumed split before its end are not settled yet. Settle them on the run page to start the next cycle.',
     ko: '{name}  {ticker} — 오늘({date}) 주문이 없습니다: 사이클이 끝난 것으로 보이지만 그 전에 체결 여부를 가정하고 있는 날이나 가정한 분할이 아직 확정되지 않았습니다. 런 페이지에서 확정하면 다음 사이클이 시작됩니다.',
+  },
+  'ib-waiting-after-candles': {
+    en: '{name}  {ticker} — New price data for an earlier day shows the cycle may be finished: an assumed take-profit sold the last shares. The orders sent for {date} were made before that and belong to the cycle that looks finished: if the take-profit did fill, cancel them at your broker. Settle the assumed days on the run page to start the next cycle; if the take-profit did not fill, use "Edit and book" there.',
+    ko: '{name}  {ticker} — 이전 날짜의 새 가격 데이터로 보면 사이클이 끝났을 수 있습니다: 가정한 익절이 마지막 주식을 매도했습니다. {date}에 보낸 주문은 그 이전에 만들어졌고 끝난 것으로 보이는 사이클에 속합니다. 익절이 체결되었다면 증권사에서 그 주문을 취소하세요. 런 페이지에서 체결 여부를 가정하고 있는 날을 확정하면 다음 사이클이 시작됩니다. 익절이 체결되지 않았다면 그곳의 "수정 후 기록"을 사용하세요.',
   },
   'ib-skipped-split-pending': {
     en: '{name}  {ticker} — No orders today ({date}): the provider reports a split, but the price history could not be refreshed. The day counts as a skipped day.',

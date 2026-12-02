@@ -99,7 +99,7 @@ describe('IbPendingPanel', () => {
       ['3 ladder rows not filled'],
       ['Buy', 'Limit on close (LOC)', '1', '$40.00', 'Ladder buy', 'not placed (outside the acceptance range)'],
       ['Sell', 'Limit on close (LOC)', '2', '$71.81', 'Quarter sell', 'not filled'],
-      ['Sell', 'Limit order', '6', '$73.04', 'Take profit', 'uncertain (not reached in the regular session)'],
+      ['Sell', 'Limit order', '6', '$73.04', 'Take profit', 'uncertain (no stored price of the day reached it)'],
     ]);
     expect(day('2026-12-07')!.querySelectorAll('[data-testid="ibAssumedFold"]')).toHaveLength(1);
     expect(byId('ibAssumedFlag-2026-12-07')).toBeNull();
@@ -138,7 +138,7 @@ describe('IbPendingPanel', () => {
   it('lists the days as given, oldest first, a day with nothing assumed filled like any other', async () => {
     await mountDays([IB_DAY_FILLED, IB_DAY_NO_CLOSE, IB_DAY_QUIET]);
     expect(dayIds()).toEqual(['ibAssumedDay-2026-12-07', 'ibAssumedDay-2026-12-08', 'ibAssumedDay-2026-12-09']);
-    expect(lines('2026-12-09').map((line) => line.at(-1))).toEqual(['not filled', 'uncertain (the close did not reach it)']);
+    expect(lines('2026-12-09').map((line) => line.at(-1))).toEqual(['not filled', 'uncertain (no stored price of the day reached it)']);
     expect(byId('ibEditAndBook-2026-12-09')).not.toBeNull();
   });
 

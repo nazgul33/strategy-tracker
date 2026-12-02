@@ -16,7 +16,7 @@ describe('what a day expected', () => {
     await s.close(A_DAY, 310_200n, 318_000n)
     const day = (await read(s, [A_DAY])).get(A_DAY)!
     expect(day).toEqual({ date: A_DAY, rows: ibAssumeDay(resent, 310_200n, 318_000n), checked: true, close: 310_200n, high: 318_000n })
-    expect(day.rows).toEqual([{ order: resent[0]!, outcome: 'not-filled', fillPrice: null }])
+    expect(day.rows).toEqual([{ order: resent[0]!, outcome: 'not-filled', fillPrice: null, place: null, seen: null }])
   })
 
   it('what the morning sent is read when nothing was resent, with the day\'s close and high', async () => {
@@ -74,7 +74,7 @@ describe('what a day expected', () => {
     const day = (await read(s, [A_DAY])).get(A_DAY)!
     expect(day).toMatchObject({ close: 365_000n, high: null })
     // With the high ignored the take-profit limit sell is judged on the close, which reached its price.
-    expect(day.rows?.[3]).toEqual({ order: DAY_ORDERS[3]!, outcome: 'filled', fillPrice: 362_000n })
+    expect(day.rows?.[3]).toEqual({ order: DAY_ORDERS[3]!, outcome: 'filled', fillPrice: 362_000n, place: 'before-close', seen: null })
   })
 
   it('a provider\'s split recorded for a later day: the stored close is read in the day\'s own basis', async () => {
@@ -98,17 +98,20 @@ describe('what a day expected', () => {
     expect((await read(s, [A_DAY])).get(A_DAY)).toMatchObject({ close: 310_200n, high: 318_000n })
   })
 
-  it('the days are read through the narrow read of the orders, once, and never through the whole rows', async () => {
+  it('the days are read through the sent rows and the candles, once each, and never through the whole rows', async () => {
     const s = await assumedSetup()
     await s.sent(A_DAY, DAY_ORDERS)
     await s.sent(A_NEXT, DAY_ORDERS)
     const log = s.f.repos.ibDayLogRepo
     const calls: string[] = []
-    const narrow = log.ordersForDates.bind(log)
-    log.ordersForDates = async (...args) => { calls.push('ordersForDates'); return narrow(...args) }
+    const sent = log.sentForDates.bind(log)
+    log.sentForDates = async (...args) => { calls.push('sentForDates'); return sent(...args) }
+    const bars = s.f.repos.priceBarRepo
+    const candles = bars.barsOn.bind(bars)
+    bars.barsOn = async (...args) => { calls.push('barsOn'); return candles(...args) }
     log.latestForDate = async () => { calls.push('latestForDate'); throw new Error('the whole row was read') }
     const days = await read(s, [A_NEXT, A_DAY])
-    expect(calls).toEqual(['ordersForDates'])
+    expect(calls.sort()).toEqual(['barsOn', 'sentForDates'])
     expect(days.get(A_DAY)).toMatchObject({ orders: DAY_ORDERS, checked: false })
     expect(days.get(A_NEXT)).toMatchObject({ orders: DAY_ORDERS, checked: false })
   })

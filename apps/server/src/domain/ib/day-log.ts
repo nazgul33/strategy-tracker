@@ -1,5 +1,5 @@
 import { IB_ENGINE_VERSION, type IbExplainStep } from '@st/strategies/infinite-buying'
-import type { IbOrdersView } from '@st/telegram/ib'
+import type { IbOrdersEarly, IbOrdersView } from '@st/telegram/ib'
 import type { IbAssumedDayView, IbAssumedRowView } from './assumed-views'
 import { orderDto, type IbOrderDto } from './order-wire'
 import type { IbCycleRow, IbDayLogRow, IbLogKind, IbRunRow, NewIbDayLog } from './repo-types'
@@ -51,15 +51,19 @@ export function logDto(r: IbDayLogRow, ctx: IbLogContext): IbLogDto {
 
 /**
  * The daily log row of a plan: the state without the orders and the explanation (the assumed splits, the assumed days and the day not
- * counted yet are part of it), the orders, the explanation, and the engine version.
+ * counted yet are part of it), the orders, the explanation, and the engine version. `at`: the moment of writing, from the writer's clock; a
+ * sent row's moment decides which stored candles belong to it, so the app's clock stamps it and not the database's.
  */
-export function logRow(kind: IbLogKind, runId: number, cycleSeq: number, plan: IbPlanView): NewIbDayLog {
+export function logRow(kind: IbLogKind, runId: number, cycleSeq: number, plan: IbPlanView, at?: number): NewIbDayLog {
   const { orders, explain, ...state } = plan
   return {
     runId, tradeDate: plan.date, kind, stateJson: wire({ ...state, cycleSeq }), ordersJson: wire(orders.map(orderDto)), explainJson: wire(explain),
-    engineVersion: IB_ENGINE_VERSION,
+    engineVersion: IB_ENGINE_VERSION, ...(at === undefined ? {} : { at }),
   }
 }
+
+/** A clock's moment in whole epoch seconds: what a sent row is stamped with (`NewIbDayLog.at`). The real time when there is no injected clock. */
+export const epochSeconds = (now?: () => Date): number => Math.floor((now ? now() : new Date()).getTime() / 1000)
 
 /** What a message says about the assumptions a plan stands on: its assumed splits and its assumed days. For a blocked plan too. */
 export function assumedLinesOf(plan: Pick<IbPlanView, 'assumedSplits' | 'assumedDays'>): Pick<IbOrdersView, 'assumedSplits' | 'assumedDays'> {
@@ -67,14 +71,24 @@ export function assumedLinesOf(plan: Pick<IbPlanView, 'assumedSplits' | 'assumed
     assumedSplits: plan.assumedSplits.map((s) => ({ ...s })),
     assumedDays: plan.assumedDays.map((d) => ({
       date: d.date, close: d.close, high: d.high, flag: d.flag,
-      rows: d.rows.map((r) => ({ side: r.side, type: r.type, kind: r.kind, price: r.price, shares: r.shares, outcome: r.outcome, fillPrice: r.fillPrice })),
+      rows: d.rows.map((r) => ({ side: r.side, type: r.type, kind: r.kind, price: r.price, shares: r.shares, outcome: r.outcome, fillPrice: r.fillPrice, place: r.place, seen: r.seen })),
     })),
   }
+}
+
+/** The plan's early entry dated the plan's own day that the app counts (assumed or booked), as the message words it. */
+function earlyOf(plan: IbPlanView): IbOrdersEarly | undefined {
+  const e = plan.early.find((x) => x.date === plan.date)
+  if (e === undefined) return undefined
+  if (e.why === 'booked') return { why: 'booked' }
+  if (e.why === 'assumed' && e.order.price !== null) return { why: 'assumed', shares: e.order.shares, price: BigInt(e.order.price), at: e.seen.at, session: e.seen.session }
+  return undefined
 }
 
 /** What the Telegram message shows. Only for a plan that is not blocked. `replacesSent`: orders went out for that day before, and these replace them. */
 export function ordersViewOf(run: IbRunRow, cycle: IbCycleRow, plan: IbPlanView, replacesSent = false): IbOrdersView {
   const { kind, ref, lastClose } = plan
+  const early = earlyOf(plan)
   if (plan.blocked !== null || ref === null || lastClose === null || kind === 'held' || kind === 'cycle-ended') {
     throw new Error(`ib run ${run.id}: no orders to show for ${plan.date} (${plan.blocked ?? kind})`)
   }
@@ -84,6 +98,7 @@ export function ordersViewOf(run: IbRunRow, cycle: IbCycleRow, plan: IbPlanView,
     t: plan.t, splits: cycle.splits, starPpm: plan.starPpm, starPrice: plan.starPrice, ref, lastClose,
     shares: plan.shares, avg: plan.avg, cashCents: plan.cashCents,
     orders: plan.orders.map((o) => ({ ...o, remarks: [...o.remarks] })), warnings: [...plan.warnings], replacesSent,
+    ...(early === undefined ? {} : { early }),
     ...assumedLinesOf(plan),
   }
 }

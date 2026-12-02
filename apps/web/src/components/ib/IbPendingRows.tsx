@@ -153,10 +153,9 @@ export function IbPendingRows({ runId, costPpm, days, onChanged, refreshKey, war
   const rows = error === undefined ? (data ?? []) : [];
   const groups = groupPendingByDay(rows);
   const assumedDates = new Set(days.map((d) => d.date));
-  const table = (list: IbPendingDto[], day?: IbAssumedDayDto) => (
+  const table = (list: IbPendingDto[]) => (
     <IbPendingRowTable
       rows={list}
-      day={day}
       busy={blocked}
       busyRow={typeof busy === 'number' ? busy : null}
       rowErrors={rowErrors}
@@ -193,7 +192,7 @@ export function IbPendingRows({ runId, costPpm, days, onChanged, refreshKey, war
             {t('ib.pendingRows.oneByOne')}
           </p>
         )}
-        {table(list, day)}
+        {table(list)}
       </div>
     );
   };

@@ -42,7 +42,7 @@ export async function checkIbSplitCalendar(c: E2eCtx, dayDeps: DayDeps, http: Ht
 }
 
 /** Closes the runs of the stories before this one, so that the 04:30 job serves the run of this story alone. */
-async function closeOthers(k: IbKit): Promise<void> {
+export async function closeOthers(k: IbKit): Promise<void> {
   for (const r of ((await k.get('/ib/runs')) as any[]).filter((x) => x.status !== 'closed')) {
     k.c.ok((await k.send('PATCH', `/ib/runs/${r.id}`, { status: 'closed' })).status === 200, `the earlier run #${r.id} is closed before this story`)
   }

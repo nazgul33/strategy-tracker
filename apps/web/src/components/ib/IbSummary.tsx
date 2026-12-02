@@ -1,5 +1,6 @@
-// The cycle line and the stats of an IB run. Position figures come from the plan (the morning's books the orders are
-// based on); the value and the fees come from the books, which include fills dated on the order day.
+// The cycle line and the stats of an IB run. Shares, cash and the average price are what the run holds now (the books, which include fills
+// dated on the order day: an early take-profit that is assumed counts at once, the order day's own too, so the note about assumed fills
+// follows `plan.early` as well as the assumed days). The plan's position, the one today's orders were computed from, is named in a line of its own when it differs.
 import type { IbRunDetailDto } from '../../api.ib.types';
 import { centsUsd, isoDate, priceUsd } from '../../format';
 import { useT } from '../../i18n';
@@ -23,9 +24,9 @@ export function IbSummary({ detail }: { detail: IbRunDetailDto }) {
           <Stat label={t('ib.statStar')} value={plan.starPpm === null ? '—' : `${ppmPercent(plan.starPpm)}%`} />
         )}
         <Stat label={t(reverse ? 'ib.statStarPriceReverse' : 'ib.statStarPrice')} value={priceUsd(plan.starPrice)} />
-        <Stat label={t('ib.statAvg')} value={priceUsd(plan.avg)} />
-        <Stat label={t('ib.colShares')} value={plan.shares} />
-        <Stat label={t('ib.colCash')} value={centsUsd(plan.cashCents)} />
+        <Stat label={t('ib.statAvg')} value={priceUsd(books.avg)} />
+        <Stat label={t('ib.colShares')} value={books.shares} />
+        <Stat label={t('ib.colCash')} value={centsUsd(books.cashCents)} />
         <Stat label={t('ib.statSurplus')} value={centsUsd(books.surplusCents)} />
         <Stat label={t('ib.statPool')} value={centsUsd(cycle.poolCents)} />
         <Stat label={t('ib.statUnit')} value={centsUsd(plan.unitCents)} />
@@ -43,14 +44,15 @@ export function IbSummary({ detail }: { detail: IbRunDetailDto }) {
           sub={plan.ref === null ? undefined : refSourceText(t, plan.ref.source)}
         />
       </div>
-      {plan.assumedDays.some((day) => day.flag === null && day.rows.some((row) => row.outcome === 'filled')) && (
+      {(plan.assumedDays.some((day) => day.flag === null && day.rows.some((row) => row.outcome === 'filled')) ||
+        (plan.early ?? []).some((e) => e.why === 'assumed')) && (
         <p data-testid="ibAssumedIncluded" role="status" className="text-sm text-warning">
           {t('ib.assumedIncluded')}
         </p>
       )}
-      {books.shares !== plan.shares && (
-        <p data-testid="ibFillsTodayNote" role="status" className="text-sm text-muted-foreground">
-          {t('ib.fillsTodayNote')}
+      {(books.shares !== plan.shares || books.cashCents !== plan.cashCents || books.avg !== plan.avg) && (
+        <p data-testid="ibPlanBasis" role="status" className="text-sm text-muted-foreground">
+          {t('ib.summary.planBasis', { shares: plan.shares, cash: centsUsd(plan.cashCents), avg: priceUsd(plan.avg) })}
         </p>
       )}
     </div>

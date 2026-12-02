@@ -228,24 +228,16 @@ describe('fake ibDayLogRepo', () => {
     expect(await f.repos.ibDayLogRepo.listSent(1, '2026-11-06')).toEqual([])
   })
 
-  test('ordersForDates answers the orders of the row latestForDate gives, ascending by day, and nothing for a day with no row of the kinds', async () => {
+  test('a sent row\'s moment is its createdAt as epoch seconds, and a createdAt of another form throws instead of reading as NaN', async () => {
     const f = makeIbFakes()
-    const put = (runId: number, tradeDate: string, kind: 'morning' | 'resend' | 'provisional' | 'skipped', ordersJson: string) =>
-      f.repos.ibDayLogRepo.insert({ runId, tradeDate, kind, stateJson: '{}', ordersJson, explainJson: '[]', engineVersion: 1 })
-    await put(1, '2026-11-03', 'morning', '["morning 03"]')
-    await put(1, '2026-11-03', 'resend', '["resend 03"]')
-    await put(1, '2026-11-04', 'provisional', '["provisional 04"]')
-    await put(1, '2026-11-05', 'morning', '["morning 05"]')
-    await put(1, '2026-11-05', 'skipped', '["skipped 05"]')
-    await put(2, '2026-11-09', 'morning', '["other 09"]')
-    const days = ['2026-11-09', '2026-11-05', '2026-11-04', '2026-11-03', '2026-11-06']
-    const kinds = ['morning', 'resend'] as const
-    const rows = await f.repos.ibDayLogRepo.ordersForDates(1, days, kinds)
-    expect(rows).toEqual([{ tradeDate: '2026-11-03', ordersJson: '["resend 03"]' }, { tradeDate: '2026-11-05', ordersJson: '["morning 05"]' }])
-    for (const d of days) expect(rows.find((r) => r.tradeDate === d)?.ordersJson ?? null).toBe((await f.repos.ibDayLogRepo.latestForDate(1, d, kinds))?.ordersJson ?? null)
-    expect(await f.repos.ibDayLogRepo.ordersForDates(1, days, ['provisional'])).toEqual([{ tradeDate: '2026-11-04', ordersJson: '["provisional 04"]' }])
-    expect(await f.repos.ibDayLogRepo.ordersForDates(1, [], ['morning'])).toEqual([])
-    expect(await f.repos.ibDayLogRepo.ordersForDates(1, days, [])).toEqual([])
+    const id = await log(f, 1, '2026-11-03', 'morning')
+    f.logs.find((r) => r.id === id)!.createdAt = '2026-11-03 14:30:15'
+    expect((await f.repos.ibDayLogRepo.sentForDates(1, ['2026-11-03']))[0]!.sentAt).toBe(Date.UTC(2026, 10, 3, 14, 30, 15) / 1000)
+    for (const bad of ['2026-11-03T14:30:15Z', '2026-11-03', 'now', '']) {
+      f.logs.find((r) => r.id === id)!.createdAt = bad
+      await expect(f.repos.ibDayLogRepo.sentForDates(1, ['2026-11-03'])).rejects.toThrow(`createdAt '${bad}'`)
+      await expect(f.repos.ibDayLogRepo.listSent(1, '2026-11-03')).rejects.toThrow('is not')
+    }
   })
 })
 

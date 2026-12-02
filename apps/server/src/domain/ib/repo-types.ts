@@ -1,5 +1,5 @@
 import type { ISODate } from '@st/core'
-import type { IbSettings, IbSplits } from '@st/strategies/infinite-buying'
+import type { IbDayPlace, IbSettings, IbSplits } from '@st/strategies/infinite-buying'
 import type { RunStatus } from '../repo-types'
 import type { SharedRunRow } from '../vr/repo-types'
 
@@ -51,11 +51,14 @@ export interface IbFillRow {
   source: 'manual' | 'capture' | 'assumed'; orderKind: string | null
   /** The price of the order the fill answers, null when it is not known. */
   orderPrice: bigint | null
+  /** Where in its day the fill happened; every fill booked before the column existed is `close`. */
+  dayPart: IbDayPlace
   createdAt: string
 }
-export type NewIbFill = Omit<IbFillRow, 'id' | 'createdAt'>
-/** An edit never changes orderPrice, and changes the source only of an assumed fill, which becomes manual. */
-export type IbFillPatch = Pick<IbFillRow, 'side' | 'shares' | 'price' | 'fee' | 'filledOn' | 'orderKind'>
+/** `dayPart` absent: the fill is at the close. */
+export type NewIbFill = Omit<IbFillRow, 'id' | 'createdAt' | 'dayPart'> & { dayPart?: IbDayPlace }
+/** An edit never changes orderPrice, and changes the source only of an assumed fill, which becomes manual. `dayPart` absent: the stored one stays. */
+export type IbFillPatch = Pick<IbFillRow, 'side' | 'shares' | 'price' | 'fee' | 'filledOn' | 'orderKind'> & { dayPart?: IbDayPlace }
 export interface IbFillRepo {
   /** Ascending filledOn, then id. */
   listForRun(runId: number): Promise<IbFillRow[]>
@@ -99,11 +102,13 @@ export interface IbDayLogRow {
   id: number; runId: number; tradeDate: ISODate; kind: IbLogKind
   stateJson: string; ordersJson: string; explainJson: string; engineVersion: number; createdAt: string
 }
-export type NewIbDayLog = Omit<IbDayLogRow, 'id' | 'createdAt'>
-/** What the assumption reads of a morning or resend row: the orders as text and the cycle number of its state, null when the state has none. */
-export interface IbSentRow { id: number; tradeDate: ISODate; ordersJson: string; cycleSeq: number | null }
-/** The orders of a day's newest row of the kinds asked for, as text. */
-export interface IbDayOrdersRow { tradeDate: ISODate; ordersJson: string }
+/** `at`: the moment the row is written, in epoch seconds, from the writer's own clock; absent, the database's now. */
+export type NewIbDayLog = Omit<IbDayLogRow, 'id' | 'createdAt'> & { at?: number }
+/**
+ * What the assumption reads of a morning or resend row: the orders as text and the cycle number of its state, null when the state has none.
+ * `sentAt`: when the row was written, in epoch seconds (the column has second precision; rows of one second tie and the id orders them).
+ */
+export interface IbSentRow { id: number; tradeDate: ISODate; ordersJson: string; cycleSeq: number | null; sentAt: number }
 export interface IbDayLogRepo {
   insert(row: NewIbDayLog): Promise<number>
   get(runId: number, id: number): Promise<IbDayLogRow | null>
@@ -111,15 +116,12 @@ export interface IbDayLogRepo {
   listBefore(runId: number, before: number | null, limit: number): Promise<IbDayLogRow[]>
   latestForDate(runId: number, tradeDate: ISODate, kinds: readonly IbLogKind[]): Promise<IbDayLogRow | null>
   /**
-   * For each of the days that has a row of one of the kinds, the orders of the newest such row (the highest id), without the state and the
-   * explanation. Ascending trade date; a day with no such row is not in the answer. Reads the same row as `latestForDate` does for each day.
-   */
-  ordersForDates(runId: number, tradeDates: readonly ISODate[], kinds: readonly IbLogKind[]): Promise<IbDayOrdersRow[]>
-  /**
    * Rows of kind morning or resend with tradeDate on or after `from`, ascending id, without the state and the explanation.
    * `cycleSeq` is the integer `cycleSeq` of the row's state; null when the state is not JSON, has no such integer, or holds another kind of value.
    */
   listSent(runId: number, from: ISODate): Promise<IbSentRow[]>
+  /** The same rows for the given trade dates only (every morning and resend row of those days, ascending id); none for no date. */
+  sentForDates(runId: number, tradeDates: readonly ISODate[]): Promise<IbSentRow[]>
 }
 
 export type IbSettledHow = 'assumed' | 'manual' | 'capture' | 'fill'
@@ -134,6 +136,14 @@ export interface IbSettledDayRepo {
    * Every fill must be a fill of run `runId`: one that carries another run's id throws before anything is written.
    */
   settle(runId: number, days: { tradeDate: ISODate; how: IbSettledHow }[], fills: NewIbFill[]): Promise<number[]>
+}
+
+export type IbDayNoticeKind = 'take-profit' | 'settle-waiting'
+/** What the owner was told about a run on a day, kept only when the message was recorded, so that it is told once. */
+export interface IbDayNoticeRepo {
+  has(runId: number, tradeDate: ISODate, kind: IbDayNoticeKind): Promise<boolean>
+  /** Keeps that the owner was told; a second call for the same run, day and kind changes nothing and is no error. */
+  put(runId: number, tradeDate: ISODate, kind: IbDayNoticeKind): Promise<void>
 }
 
 export type IbPendingStatus = 'pending' | 'confirmed' | 'rejected'
@@ -206,5 +216,5 @@ export interface IbVisionReviewRepo {
 export interface IbRepos {
   ibRunRepo: IbRunRepo; ibCycleRepo: IbCycleRepo; ibFillRepo: IbFillRepo; ibCorrectionRepo: IbCorrectionRepo
   ibHoldRepo: IbHoldRepo; ibRefPriceRepo: IbRefPriceRepo; ibDayLogRepo: IbDayLogRepo; ibSettledDayRepo: IbSettledDayRepo
-  ibPendingRepo: IbPendingRepo; ibVisionReviewRepo: IbVisionReviewRepo
+  ibPendingRepo: IbPendingRepo; ibVisionReviewRepo: IbVisionReviewRepo; ibDayNoticeRepo: IbDayNoticeRepo
 }

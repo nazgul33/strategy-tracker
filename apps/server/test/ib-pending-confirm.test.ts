@@ -15,7 +15,7 @@ describe('confirmIbPending', () => {
     expect(fillId).toBeLessThan(ASSUMED_FILL_ID_BASE)
     expect(await t.f.repos.ibFillRepo.get(t.runId, fillId)).toEqual({
       id: fillId, runId: t.runId, side: 'buy', shares: 12, price: 310_200n, fee: feeCents(310_200n, 12, 700), filledOn: A_DAY,
-      source: 'capture', orderKind: 'main', orderPrice: 314_000n, createdAt: expect.any(String),
+      source: 'capture', orderKind: 'main', orderPrice: 314_000n, dayPart: 'close', createdAt: expect.any(String),
     })
     expect((await t.f.repos.ibPendingRepo.get(t.runId, id))!.status).toBe('confirmed')
     expect(await t.f.repos.ibPendingRepo.listForRun(t.runId, 'pending')).toEqual([])

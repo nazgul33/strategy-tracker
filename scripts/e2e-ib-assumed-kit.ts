@@ -103,9 +103,9 @@ export function filledLine(o: OrderWire, fillPrice: bigint): string {
   return o.price === null ? t('ib-assumed-filled-market', 'en', p) : t('ib-assumed-filled', 'en', { ...p, price: px(BigInt(o.price)) })
 }
 
-/** The line of an order the day's high did not reach: "uncertain". */
-export function uncertainLine(o: OrderWire, high: bigint): string {
-  return t('ib-assumed-uncertain', 'en', { side: sideWord(o.side), type: typeWord(o.type), shares: o.shares, price: px(BigInt(o.price!)), kind: kindWord(o.kind), high: px(high) })
+/** The line of a take-profit that no stored price of the day reached: "uncertain". */
+export function uncertainLine(o: OrderWire): string {
+  return t('ib-assumed-uncertain', 'en', { side: sideWord(o.side), type: typeWord(o.type), shares: o.shares, price: px(BigInt(o.price!)), kind: kindWord(o.kind) })
 }
 
 export const notFilledLine = (n: number): string => (n === 1 ? t('ib-assumed-not-filled-one', 'en') : t('ib-assumed-not-filled', 'en', { n }))

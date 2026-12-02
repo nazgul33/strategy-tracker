@@ -23,27 +23,18 @@ describe('assumedDayHead', () => {
 
 describe('assumedOutcomeText', () => {
   it('words each outcome, a filled one with its shares and fill price', () => {
-    const texts = IB_DAY_FILLED.rows.map((row) => assumedOutcomeText(en, row, IB_DAY_FILLED));
+    const texts = IB_DAY_FILLED.rows.map((row) => assumedOutcomeText(en, row));
     expect(texts[0]).toBe('filled 3 @ $60.00');
     expect(texts[2]).toBe('not filled');
     expect(texts[5]).toBe('not placed (outside the acceptance range)');
-    expect(texts[7]).toBe('uncertain (not reached in the regular session)');
-    expect(assumedOutcomeText(en, { ...IB_DAY_FILLED.rows[7]!, outcome: 'booked' }, IB_DAY_FILLED)).toBe('booked by you');
-  });
-
-  it('says of an uncertain order of a day with no stored high that the close did not reach it', () => {
-    const uncertain = IB_DAY_FILLED.rows[7]!;
-    const noHigh = { ...IB_DAY_FILLED, high: null };
-    expect(assumedOutcomeText(en, uncertain, noHigh)).toBe('uncertain (the close did not reach it)');
-    expect(assumedOutcomeText(en, uncertain, IB_DAY_FILLED)).toBe('uncertain (not reached in the regular session)');
-    expect(assumedOutcomeText(en, { ...uncertain, outcome: 'not-filled' }, noHigh)).toBe('not filled');
-    expect(assumedOutcomeText(ko, uncertain, noHigh)).toBe('불확실 (종가가 도달하지 않음)');
+    expect(texts[7]).toBe('uncertain (no stored price of the day reached it)');
+    expect(assumedOutcomeText(en, { ...IB_DAY_FILLED.rows[7]!, outcome: 'booked' })).toBe('booked by you');
   });
 
   it('has words for every outcome in both languages', () => {
     const outcomes: IbAssumedOutcome[] = ['filled', 'not-filled', 'uncertain', 'not-placed', 'booked'];
     for (const t of [en, ko]) {
-      for (const outcome of outcomes) expect(assumedOutcomeText(t, { ...IB_DAY_FILLED.rows[0]!, outcome }, IB_DAY_FILLED)).not.toContain('ib.assumed');
+      for (const outcome of outcomes) expect(assumedOutcomeText(t, { ...IB_DAY_FILLED.rows[0]!, outcome })).not.toContain('ib.assumed');
     }
   });
 });

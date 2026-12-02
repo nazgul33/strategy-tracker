@@ -1,0 +1,1 @@
+ALTER TABLE `ib_fills` ADD `day_part` enum('before-close','close','after-close') DEFAULT 'close' NOT NULL;

@@ -1,10 +1,11 @@
 import type { ISODate } from '@st/core'
+import type { IbDayPlace } from '@st/strategies/infinite-buying'
 import type { IbCorrectionRow, IbCycleRow, IbFillRow } from './repo-types'
 import { splitAnsweredBy, type IbSplitState } from './splits'
 
 export interface IbFillDto {
   id: number; side: 'buy' | 'sell'; shares: number; price: bigint; fee: number; filledOn: ISODate; source: 'manual' | 'capture' | 'assumed'
-  orderKind: string | null; orderPrice: bigint | null; createdAt: string; cycleSeq: number
+  orderKind: string | null; orderPrice: bigint | null; dayPart: IbDayPlace; createdAt: string; cycleSeq: number
 }
 export interface IbCorrectionDto {
   id: number; kind: 'split' | 'manual' | 'none' | 'cash'; effectiveOn: ISODate; ratioNum: number | null; ratioDen: number | null; shares: number | null
@@ -29,7 +30,7 @@ export function cycleOfDate(cycles: readonly IbCycleRow[], date: ISODate): IbCyc
 export function fillDto(f: IbFillRow, cycles: readonly IbCycleRow[]): IbFillDto {
   return {
     id: f.id, side: f.side, shares: f.shares, price: f.price, fee: f.fee, filledOn: f.filledOn, source: f.source, orderKind: f.orderKind,
-    orderPrice: f.orderPrice, createdAt: f.createdAt, cycleSeq: cycleOfFill(cycles, f.id).seq,
+    orderPrice: f.orderPrice, dayPart: f.dayPart, createdAt: f.createdAt, cycleSeq: cycleOfFill(cycles, f.id).seq,
   }
 }
 

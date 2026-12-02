@@ -180,6 +180,8 @@ export interface PriceBarStatusRow {
  * millionths (null for none) and the trade date of the newest candle that differed (null for none).
  */
 export interface HoldEvidence { compared: number; differed: number; factorPpm: number | null; through: ISODate | null }
+/** One stored 30-minute candle of a day: what a judgement of the day's price reads of it. */
+export interface DayBar { startAt: number; tradeDate: ISODate; session: 'pre' | 'regular' | 'post'; high: bigint; close: bigint }
 export interface PriceBarRepo {
   /**
    * One transaction. First the ticker's provider splits are read (and locked against a split being recorded) and compared with
@@ -193,6 +195,8 @@ export interface PriceBarRepo {
   /** The stored close of each of these starts that has a row. */
   closesOn(ticker: string, size: BarSize, startAts: readonly number[]): Promise<Map<number, bigint>>
   newestStart(ticker: string, size: BarSize): Promise<number | null>
+  /** The stored 30-minute candles of the ticker dated on one of these trade dates, ascending start, in one statement; no query for no date. */
+  barsOn(ticker: string, tradeDates: readonly ISODate[]): Promise<DayBar[]>
   /**
    * For a held ticker, one transaction (the ticker's split rows are read with a lock first, as `store` does): every candle of the
    * ticker, both sizes, is deleted and `held_at`, the evidence (the day it kept included), `asked_at` and both backfill marks are cleared,
@@ -266,6 +270,8 @@ export interface DayRepoSurface extends RepoSurface, VrRepos, IbRepos {
   priceSplitRepo: PriceSplitRepo
   /** The 04:30 job reads the calendar's entries of an IB run's ticker: an entry nothing has answered blocks the run. */
   splitCalendarRepo: Pick<SplitCalendarRepo, 'listForTicker'>
+  /** An IB run's parts carry the stored candles of the days its assumption may judge. */
+  priceBarRepo: Pick<PriceBarRepo, 'barsOn'>
   /** Every VR run's cycle is held while a Telegram screenshot waits for its strategy. */
   captureChoiceRepo: Pick<CaptureChoiceRepo, 'countOpen'>
   bucketRepo: RepoSurface['bucketRepo'] & {

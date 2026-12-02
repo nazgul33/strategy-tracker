@@ -35,7 +35,7 @@ describe('IbFillsPanel source and settle warning', () => {
   let fills: IbFillDto[];
 
   const mount = async (props: Record<string, unknown> = {}) => {
-    await act(async () => root.render(d(IbFillsPanel, { runId: 5, costPpm: 700, fillDate: '2026-12-09', onChanged: () => {}, ...props })));
+    await act(async () => root.render(d(IbFillsPanel, { runId: 5, costPpm: 700, fillDate: '2026-12-09', takeProfitType: 'loc', onChanged: () => {}, ...props })));
     await h.flush();
   };
   const badge = (id: number) => document.querySelector(`[data-testid="ibFillSource-${id}"]`);
@@ -76,7 +76,7 @@ describe('IbFillsPanel source and settle warning', () => {
     try {
       const { LangProvider } = await import('../../i18n');
       await act(async () =>
-        root.render(d(LangProvider, null, d(IbFillsPanel, { runId: 5, costPpm: 700, fillDate: '2026-12-09', onChanged: () => {} }))),
+        root.render(d(LangProvider, null, d(IbFillsPanel, { runId: 5, costPpm: 700, fillDate: '2026-12-09', takeProfitType: 'loc', onChanged: () => {} }))),
       );
       await h.flush();
       expect(badge(31)!.textContent).toBe('가정');

@@ -19,7 +19,7 @@ const cycle = (over: Partial<IbCycleRow> = {}): IbCycleRow => ({
   openFillId: 0, createdAt: 'x', ...over,
 })
 const fill = (id: number, side: 'buy' | 'sell', shares: number, price: bigint, filledOn: string): IbFillRow =>
-  ({ id, runId: 1, side, shares, price, fee: 0, filledOn, source: 'manual', orderKind: null, orderPrice: null, createdAt: 'x' })
+  ({ id, runId: 1, side, shares, price, fee: 0, filledOn, source: 'manual', orderKind: null, orderPrice: null, dayPart: 'close', createdAt: 'x' })
 const recorded = (over: Partial<PriceSplitRow> = {}): PriceSplitRow =>
   ({ ticker: 'TQQQ', effectiveOn: SPLIT_DAY, numerator: 2, denominator: 1, source: 'provider', recordedAt: 'x', ...over })
 const correction = (id: number, kind: IbCorrectionRow['kind'], effectiveOn: string, over: Partial<IbCorrectionRow> = {}): IbCorrectionRow =>
@@ -29,7 +29,7 @@ const splitAnswer = (id: number, effectiveOn = SPLIT_DAY) => correction(id, 'spl
 /** 10 shares bought at 100.0000 on 2026-12-02 and a 2-for-1 split recorded for 2026-12-08. */
 const parts = (over: Partial<IbParts> = {}): IbParts => ({
   run, cycles: [cycle()], fills: [fill(1, 'buy', 10, 1_000_000n, '2026-12-02')], corrections: [], holds: [], closes: [], priceSplits: [recorded()],
-  sent: [], settled: [], assumeBefore: '2026-12-09', ...over,
+  sent: [], settled: [], assumeBefore: '2026-12-09', bars: [], ...over,
 })
 function books(p: IbParts, morning?: string, of: IbCycleRow = p.cycles.at(-1)!) {
   const slice = sliceOf(p, of)

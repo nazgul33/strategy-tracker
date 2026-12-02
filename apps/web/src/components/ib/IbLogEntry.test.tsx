@@ -90,7 +90,7 @@ describe('IbLogEntry', () => {
       }),
     );
     expect(container.textContent).toContain('No orders were logged for this day.');
-    expect(container.textContent).toContain('Provisional: no pre-market price is stored for this day, so the last close stands in. The 04:30 job makes the orders final.');
+    expect(container.textContent).toContain('Provisional: no pre-market price is stored for this day, so the last close stands in. They become final once a pre-market price is stored for the day.');
     expect(container.textContent).toContain('There is not enough cash for one share, so no buy orders are placed today.');
     expect(container.querySelector('[data-testid="ibExplain"]')).toBeNull();
   });

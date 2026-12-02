@@ -1,5 +1,5 @@
 import type { ISODate } from '@st/core'
-import type { IbAssumedOutcome } from '@st/strategies/infinite-buying'
+import type { IbAssumedOutcome, IbDayPlace } from '@st/strategies/infinite-buying'
 import { loadDaysExpected } from './pending-days'
 import { shownMarks } from './pending-dups'
 import { labelRows, type IbDayExpected, type IbLabelled, type IbPendingLabel } from './pending-labels'
@@ -48,6 +48,14 @@ async function labelWaiting(
  * since the row arrived (`currentMarks`), or the one a loose booked fill gives (`looseMarks`); it is computed on every list and never stored.
  */
 export async function listIbPendingDays(run: IbRunRow, deps: IbPendingDeps, dates?: readonly ISODate[]): Promise<IbPendingView[]> {
+  return (await listIbPendingPlaced(run, deps, dates)).map((r) => r.view)
+}
+
+/**
+ * The same rows, each with `judged`: the place the assumption gives the order the row is labelled against, when that order was assumed filled,
+ * otherwise null. What a confirm stores as the fill's place; the view itself does not show it.
+ */
+export async function listIbPendingPlaced(run: IbRunRow, deps: IbPendingDeps, dates?: readonly ISODate[]): Promise<{ view: IbPendingView; judged: IbDayPlace | null }[]> {
   const wanted = dates === undefined ? null : new Set(dates)
   const rows = (await deps.repos.ibPendingRepo.listForRun(run.id, 'pending')).filter((r) => wanted === null || wanted.has(r.filledOn))
   const days = new Set(rows.map((r) => r.filledOn))
@@ -62,7 +70,7 @@ export async function listIbPendingDays(run: IbRunRow, deps: IbPendingDeps, date
   const marks = shownMarks(run.ticker, rows, expected, booked, deps.now.today)
   return rows.map((r) => {
     const { label, row } = labelled.get(r.id)!
-    return {
+    const view: IbPendingView = {
       id: r.id, captureId: r.captureId, side: r.side, shares: r.shares, price: r.price, fee: r.fee, filledOn: r.filledOn, dateRead: r.dateRead,
       dateAfterToday: r.filledOn > deps.now.today, dupPrice: marks.get(r.id) ?? null, orderPrice: r.orderPrice, hasImage: withImage.has(r.captureId), imageKept: keptImage.has(r.captureId), createdAt: r.createdAt,
       label, edited: isIbEdited(r),
@@ -70,6 +78,7 @@ export async function listIbPendingDays(run: IbRunRow, deps: IbPendingDeps, date
         side: row.order.side, type: row.order.type, kind: row.order.kind, price: row.order.price, shares: row.order.shares, outcome: row.outcome, fillPrice: row.fillPrice,
       },
     }
+    return { view, judged: row?.outcome === 'filled' ? row.place ?? null : null }
   })
 }
 

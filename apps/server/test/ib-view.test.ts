@@ -8,6 +8,7 @@ import type { IbAssumedSplitView } from '../src/domain/ib/split-views'
 import { buildIbDetail, buildIbSummary, cycleViews, planView } from '../src/domain/ib/view'
 import type { PriceSplitRow } from '../src/domain/repo-types'
 import { NO_ASSUMED } from './ib-assumed-fixture'
+import { sentOrdersOfOrders } from './ib-fakes'
 
 const run = (over: Partial<IbRunRow> = {}): IbRunRow => ({
   id: 1, strategyKey: 'infinite-buying', ticker: 'TQQQ', name: 'ib', costPpm: 0, status: 'active', createdAt: 'x',
@@ -19,11 +20,11 @@ const cycle = (over: Partial<IbCycleRow> = {}): IbCycleRow => ({
 })
 let seq = 0
 const fill = (side: 'buy' | 'sell', shares: number, price: bigint, filledOn: string): IbFillRow =>
-  ({ id: ++seq, runId: 1, side, shares, price, fee: 0, filledOn, source: 'manual', orderKind: null, orderPrice: null, createdAt: 'x' })
+  ({ id: ++seq, runId: 1, side, shares, price, fee: 0, filledOn, source: 'manual', orderKind: null, orderPrice: null, dayPart: 'close', createdAt: 'x' })
 /** `assumeBefore`: the order day the test reads the parts on. */
 const parts = (over: Partial<IbParts> = {}, assumeBefore = '2026-12-07'): IbParts => ({
   run: run(), cycles: [cycle()], fills: [], corrections: [], holds: [], closes: [{ date: '2026-12-04', close: 100_000n, high: null }], priceSplits: [],
-  sent: [], settled: [], assumeBefore, ...over,
+  sent: [], settled: [], assumeBefore, bars: [], ...over,
 })
 const MON_AM: NyNow = { today: '2026-12-07', time: '10:00' }
 const stored = (price: bigint, source: IbRefPriceRow['source'] = 'premarket', date = '2026-12-07'): IbRefPriceRow => ({ ticker: 'TQQQ', tradeDate: date, price, source })
@@ -137,7 +138,7 @@ describe('books', () => {
     const f = [{ ...fill('buy', 9, 110_000n, '2026-12-07'), fee: 7 }, { ...fill('sell', 9, 120_000n, '2026-12-08'), fee: 5 }]
     const cycles = [cycle({ id: 1 }), cycle({ id: 2, seq: 2, startDate: '2026-12-09', openFillId: f[1]!.id, costPpm: 1000 })]
     const sentBuy = (shares: number): IbParts['sent'] =>
-      [{ tradeDate: '2026-12-09', cycleSeq: 2, orders: [{ side: 'buy', type: 'loc', kind: 'main', price: 110_000n, shares, remarks: [] }] }]
+      [sentOrdersOfOrders('2026-12-09', [{ side: 'buy', type: 'loc', kind: 'main', price: 110_000n, shares, remarks: [] }], 2)]
     const closes = [{ date: '2026-12-09', close: 105_000n, high: null }]
     const p = parts({ run: run({ assumeFrom: '2026-12-09' }), fills: f, cycles, sent: sentBuy(9), closes }, '2026-12-10')
     const THU_AM: NyNow = { today: '2026-12-10', time: '10:00' }
@@ -153,7 +154,7 @@ describe('books', () => {
   test('the run\'s books include the assumed fill', () => {
     // 12-07: a buy of 9 at $11.00 or less was sent and the day closed at $10.50; the fee rate is 0.1%.
     const sent: IbParts['sent'] = [
-      { tradeDate: '2026-12-07', cycleSeq: 1, orders: [{ side: 'buy', type: 'loc', kind: 'main', price: 110_000n, shares: 9, remarks: [] }] },
+      sentOrdersOfOrders('2026-12-07', [{ side: 'buy', type: 'loc', kind: 'main', price: 110_000n, shares: 9, remarks: [] }]),
     ]
     const closes = [{ date: '2026-12-04', close: 100_000n, high: null }, { date: '2026-12-07', close: 105_000n, high: null }]
     const p = parts({ run: run({ assumeFrom: '2026-12-07' }), cycles: [cycle({ costPpm: 1000 })], sent, closes }, '2026-12-08')

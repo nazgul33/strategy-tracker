@@ -1,5 +1,5 @@
 import type { ISODate } from '@st/core'
-import type { IbAssumedRow, IbOrder } from '@st/strategies/infinite-buying'
+import type { IbAssumedRow, IbDayPlace, IbOrder } from '@st/strategies/infinite-buying'
 import type { IbFillRow, IbPendingRow } from './repo-types'
 
 export const IB_PENDING_LABELS = ['as-expected', 'differs', 'already-booked', 'not-expected', 'no-orders', 'not-checked'] as const
@@ -17,8 +17,8 @@ export interface IbDayExpected {
   date: ISODate; rows: IbAssumedRow[] | null; checked: boolean; close: bigint | null; high: bigint | null; orders?: readonly IbOrder[]
 }
 
-/** An order sent that day; on a day not checked yet it has no outcome. */
-export interface IbMatchedOrder { order: IbOrder; outcome: IbAssumedRow['outcome'] | null; fillPrice: bigint | null }
+/** An order sent that day; on a day not checked yet it has no outcome. `place`: where in its day the assumption puts the fill, when it is assumed filled. */
+export interface IbMatchedOrder { order: IbOrder; outcome: IbAssumedRow['outcome'] | null; fillPrice: bigint | null; place?: IbDayPlace | null }
 
 /**
  * `row`: the order a waiting row matches, for `as-expected`, `differs` and `already-booked` (the order a booked fill answers), and on a day not

@@ -1,9 +1,11 @@
 import { DomainError } from '@st/core'
+import type { IbDayPlace } from '@st/strategies/infinite-buying'
 import { withRunLock } from '../run-lock'
 import { bookIbFillsLocked } from './booking'
+import { placeOfFill } from './fill-place'
 import { confirmBody, dropImageIfDone } from './pending'
 import { reviewOf } from './pending-review'
-import { listIbPendingDays, type IbPendingDeps, type IbPendingView } from './pending-list'
+import { listIbPendingPlaced, type IbPendingDeps, type IbPendingView } from './pending-list'
 import type { IbRunRow, NewIbFill } from './repo-types'
 
 export interface IbConfirmAllResult {
@@ -14,8 +16,12 @@ export interface IbConfirmAllResult {
   skippedLabel: number
 }
 
-/** Within a day: the fills that answer a limit order first (the take-profit is counted before the close fills), then buys, then sells. */
-const rankOf = (r: IbPendingView): number => (r.order?.type === 'limit' ? 0 : r.side === 'buy' ? 1 : 2)
+/**
+ * Within a day, by the place the row's fill is stored with: the fills before the close first (the take-profit is counted before the close
+ * fills), then the close fills, buys before sells, then the fills after the close. Ids follow this order, so they match the day's.
+ */
+export const rankOf = (side: IbPendingView['side'], place: IbDayPlace): number =>
+  place === 'before-close' ? 0 : place === 'after-close' ? 3 : side === 'buy' ? 1 : 2
 
 /**
  * One day of "Confirm all", in one hold of the run lock: the day's waiting rows are read again with their labels and marks, those that need no
@@ -24,11 +30,16 @@ const rankOf = (r: IbPendingView): number => (r.order?.type === 'limit' ? 0 : r.
  */
 function confirmDay(run: IbRunRow, day: string, result: IbConfirmAllResult, deps: IbPendingDeps): Promise<number[]> {
   return withRunLock(run.id, async () => {
-    const rows = await listIbPendingDays(run, deps, [day])
+    const placed = await listIbPendingPlaced(run, deps, [day])
+    const rows = placed.map((p) => p.view)
+    const judgedOf = new Map(placed.map((p) => [p.view.id, p.judged]))
+    // The place `bookIbFillsLocked` stores each row with: a confirmed row is never read with the box.
+    const placeOf = (r: IbPendingView): IbDayPlace =>
+      placeOfFill({ orderKind: r.order?.kind ?? null, takeProfitType: run.takeProfitType, afterClose: false, judged: judgedOf.get(r.id) })
     const marked = rows.filter((r) => r.dupPrice !== null)
     const unmarked = rows.filter((r) => r.dupPrice === null)
     const dated = unmarked.filter((r) => r.dateRead)
-    const attempt = dated.filter((r) => r.label === 'as-expected').sort((a, b) => rankOf(a) - rankOf(b) || a.id - b.id)
+    const attempt = dated.filter((r) => r.label === 'as-expected').sort((a, b) => rankOf(a.side, placeOf(a)) - rankOf(b.side, placeOf(b)) || a.id - b.id)
     result.skippedDuplicates += marked.length
     result.skippedUndated += unmarked.length - dated.length
     result.skippedLabel += dated.length - attempt.length
@@ -41,7 +52,7 @@ function confirmDay(run: IbRunRow, day: string, result: IbConfirmAllResult, deps
       return deps.repos.ibPendingRepo.confirmMany(run.id, items.map((i) => ({ id: i.id, fill: i.fill, review: reviewOf(i.row!, run.ticker, 'confirmed', i.fill) })))
     }
     try {
-      const ids = await bookIbFillsLocked(run, attempt.map((r) => ({ body: confirmBody(r, r.order?.kind), orderPrice: r.orderPrice })), { source: 'capture', store }, deps)
+      const ids = await bookIbFillsLocked(run, attempt.map((r) => ({ body: confirmBody(r, r.order?.kind), orderPrice: r.orderPrice, judged: judgedOf.get(r.id) })), { source: 'capture', store }, deps)
       if (ids === null) { refuse('ib-not-pending'); return [] }
       result.confirmed += attempt.length
       return attempt.map((r) => r.captureId)
@@ -57,7 +68,7 @@ function confirmDay(run: IbRunRow, day: string, result: IbConfirmAllResult, deps
  * Books the waiting rows that need no second look: labelled as expected, not marked as a possible duplicate, dated from the screenshot.
  * It works one day at a time, oldest first, the days being those of the waiting rows when the press arrives (one read, for the dates only).
  * A day is booked whole or not at all (`confirmDay`): when its check refuses, every row of it that was to go in is listed as refused with that
- * code, nothing of the day is written and the press goes on with the next day. Within a day the fills are stored in the order of `rankOf`.
+ * code, nothing of the day is written and the press goes on with the next day. Within a day the fills are stored in the order of `rankOf`: by place, then buys before sells, then by id.
  */
 export async function confirmAllIbPending(run: IbRunRow, deps: IbPendingDeps): Promise<IbConfirmAllResult> {
   const days = [...new Set((await deps.repos.ibPendingRepo.listForRun(run.id, 'pending')).map((r) => r.filledOn))].sort()

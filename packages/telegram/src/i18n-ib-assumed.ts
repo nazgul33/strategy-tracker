@@ -17,13 +17,20 @@ export const IB_ASSUMED_CATALOG: Record<string, MsgEntry> = {
   },
   'ib-assumed-not-filled': { en: '  not filled  {n} other orders', ko: '  미체결  그 밖의 주문 {n}건' },
   'ib-assumed-not-filled-one': { en: '  not filled  1 other order', ko: '  미체결  그 밖의 주문 1건' },
-  'ib-assumed-uncertain': {
-    en: '  uncertain   {side} {type} {shares} @ {price} ({kind}): the day high was {high}. If it filled before or after hours, book it as a take-profit fill.',
-    ko: '  불확실  {side} {type} {shares}주 @ {price} ({kind}): 그날 고가는 {high}입니다. 장 시작 전이나 장 마감 후에 체결되었다면 익절 체결로 기록하세요.',
+  'ib-assumed-filled-seen': {
+    en: '  filled      {side} {type} {shares} @ {price} ({kind}): the price was reached in the half hour from {time} New York ({session}).',
+    ko: '  체결  {side} {type} {shares}주 @ {price} ({kind}): {time}(뉴욕 시간)부터 30분 사이에 이 가격에 도달했습니다 ({session}).',
   },
-  'ib-assumed-uncertain-nohigh': {
-    en: '  uncertain   {side} {type} {shares} @ {price} ({kind}): the close did not reach it. If it filled during the day or after hours, book it as a take-profit fill.',
-    ko: '  불확실  {side} {type} {shares}주 @ {price} ({kind}): 종가가 이 가격에 미치지 못했습니다. 장중이나 장 마감 후에 체결되었다면 익절 체결로 기록하세요.',
+  'ib-assumed-filled-seen-after': {
+    en: '  filled      {side} {type} {shares} @ {price} ({kind}): the price was reached in the half hour from {time} New York ({session}), after the close.',
+    ko: '  체결  {side} {type} {shares}주 @ {price} ({kind}): {time}(뉴욕 시간)부터 30분 사이에 이 가격에 도달했습니다 ({session}). 종가 이후의 시간대입니다.',
+  },
+  'ib-session-pre': { en: 'pre-market', ko: '프리마켓' },
+  'ib-session-regular': { en: 'regular session', ko: '정규장' },
+  'ib-session-post': { en: 'after hours', ko: '장 마감 후' },
+  'ib-assumed-uncertain': {
+    en: '  uncertain   {side} {type} {shares} @ {price} ({kind}): no stored price of the day reached it. If it filled, book it as a take-profit fill.',
+    ko: '  불확실  {side} {type} {shares}주 @ {price} ({kind}): 그날 저장된 가격 중 이 가격에 도달한 것이 없습니다. 체결되었다면 익절 체결로 기록하세요.',
   },
   'ib-assumed-not-placed': {
     en: '  not placed  {side} {type} {shares} @ {price} ({kind}): outside the order price acceptance range',

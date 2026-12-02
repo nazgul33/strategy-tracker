@@ -55,6 +55,7 @@ export const ibFills = mysqlTable('ib_fills', {
   source: mysqlEnum('source', ['manual', 'capture', 'assumed']).notNull(),
   orderKind: varchar('order_kind', { length: 16 }),
   orderPrice: bigint('order_price', { mode: 'bigint' }),
+  dayPart: mysqlEnum('day_part', ['before-close', 'close', 'after-close']).notNull().default('close'),
   createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
 }, (t) => ({
   runIdx: index('ib_fills_run_idx').on(t.runId),
@@ -150,6 +151,16 @@ export const ibVisionReviews = mysqlTable('ib_vision_reviews', {
 }, (t) => ({
   pendingFillUnique: uniqueIndex('ib_vision_reviews_pending_fill_unique').on(t.pendingFillId),
   captureIdx: index('ib_vision_reviews_capture_idx').on(t.captureId),
+}))
+
+// One row says that the owner was told of a kind of event of a run on a day; it is written only when the message was recorded.
+export const ibDayNotices = mysqlTable('ib_day_notices', {
+  runId: int('run_id').notNull(),
+  tradeDate: date('trade_date', { mode: 'string' }).notNull(),
+  kind: mysqlEnum('kind', ['take-profit', 'settle-waiting']).notNull(),
+  createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
+}, (t) => ({
+  pk: primaryKey({ columns: [t.runId, t.tradeDate, t.kind] }),
 }))
 
 export const ibSettledDays = mysqlTable('ib_settled_days', {

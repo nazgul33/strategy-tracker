@@ -1,5 +1,7 @@
 // The order table of one day: side, order type, shares, price, which row it is and its worded remarks. Shared by the
 // run page's orders and the daily log; the cells that word an order are shared with the Pending tab.
+import { Fragment } from 'react';
+
 import type { IbOrderDto } from '../../api.ib.types';
 import { priceUsd } from '../../format';
 import { useT } from '../../i18n';
@@ -46,7 +48,14 @@ function OrderRow({ order }: { order: IbOrderDto }) {
   );
 }
 
-export function IbOrderTable({ orders, testId }: { orders: IbOrderDto[]; testId?: string }) {
+/** A line that stands under the row of `orders[index]`, across the whole table. */
+export interface IbOrderNote {
+  index: number;
+  text: string;
+  testId: string;
+}
+
+export function IbOrderTable({ orders, testId, note }: { orders: IbOrderDto[]; testId?: string; note?: IbOrderNote }) {
   const t = useT();
   const table = (
     <TableWrap>
@@ -58,7 +67,16 @@ export function IbOrderTable({ orders, testId }: { orders: IbOrderDto[]; testId?
       </thead>
       <tbody>
         {orders.map((order, i) => (
-          <OrderRow key={i} order={order} />
+          <Fragment key={i}>
+            <OrderRow order={order} />
+            {note?.index === i && (
+              <tr data-testid={note.testId}>
+                <Td colSpan={6} className="text-muted-foreground">
+                  {note.text}
+                </Td>
+              </tr>
+            )}
+          </Fragment>
         ))}
       </tbody>
     </TableWrap>

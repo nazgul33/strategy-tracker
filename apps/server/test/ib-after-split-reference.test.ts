@@ -39,6 +39,25 @@ describe('after a split is recorded: the day\'s reference price', () => {
     },
   )
 
+  test.each([['no price', null], ['no fetch wired', undefined]] as const)(
+    'with %s and the 04:00 candle stored, the candle\'s close is the reference (premarket), not the last close, and the orders are sent once', async (_name, afterPremarket) => {
+      const restore = silence()
+      try {
+        const { s, record, preCalls } = await skippedForSplit({ jobPremarket: null, afterPremarket })
+        const startAt = Date.parse(`${IB_TODAY}T09:00:00Z`) / 1000 // winter: 04:00 New York
+        s.f.bars.rows.push({ startAt, endAt: startAt + 1800, tradeDate: IB_TODAY, session: 'pre', open: 507_000n, high: 507_000n, low: 507_000n, close: 507_000n, volume: 0n, ticker: 'TQQQ', barSize: '30m' })
+        await record()
+        expect(refs(s)).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 507_000n, source: 'premarket' }])
+        expect(preCalls).toEqual(afterPremarket === undefined ? [] : [['TQQQ', IB_TODAY]])
+        expect(kinds(s)).toEqual(['skipped', 'resend'])
+        expect(s.sent).toHaveLength(2)
+        expect(s.sent[1]).toContain('(pre-market price at 04:30)')
+      } finally {
+        restore()
+      }
+    },
+  )
+
   test('with neither a pre-market price nor a stored close of the previous trading day nothing is stored or sent, and one line says so', async () => {
     const error = spyOn(console, 'error').mockImplementation(() => {})
     const log = spyOn(console, 'log').mockImplementation(() => {})

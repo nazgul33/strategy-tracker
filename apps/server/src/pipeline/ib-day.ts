@@ -4,7 +4,7 @@ import { t } from '@st/telegram/i18n'
 import { assumption } from '../domain/ib/assumed'
 import { assumedForPlan } from '../domain/ib/assumed-views'
 import { ensureCycle } from '../domain/ib/cycles'
-import { assumedLinesOf, logRow, ordersViewOf } from '../domain/ib/day-log'
+import { assumedLinesOf, epochSeconds, logRow, ordersViewOf } from '../domain/ib/day-log'
 import { expectedSplitFor, expectedSplitNow } from '../domain/ib/expected-split'
 import { referencePrice } from '../domain/ib/reference-price'
 import type { IbRunRow } from '../domain/ib/repo-types'
@@ -32,7 +32,27 @@ type Outcome = keyof Counts | 'nothing'
  * A run on a ticker whose split the calendar lists and nothing has answered is not planned either (`split-expected`), whatever its closes.
  * `last` is the 07:00 pass: a run still without its last close, with a split still pending or expected, or still waiting to be settled, then gets a skipped day.
  */
-export async function runIbMorning(deps: DayDeps, opts: { last: boolean }): Promise<IbMorningResult> {
+export function runIbMorning(deps: DayDeps, opts: { last: boolean }): Promise<IbMorningResult> {
+  const pass = ibMorningPass(deps, opts)
+  passes.add(pass)
+  const done = () => { passes.delete(pass) }
+  pass.then(done, done)
+  return pass
+}
+
+/** The passes of the job that are running now, each until it has returned or thrown: a pass logs a run's orders under the run lock and sends them after it. */
+const passes = new Set<Promise<unknown>>()
+
+/** Whether a pass of the job is running now. */
+export const ibMorningBusy = (): boolean => passes.size > 0
+
+/**
+ * Resolves at once when no pass of the job is running, and otherwise when the passes running now have returned, whatever their outcome. A
+ * step that may send orders again awaits it first: its replacement must not reach the owner before the morning message it replaces.
+ */
+export const ibMorningIdle = async (): Promise<void> => { await Promise.allSettled([...passes]) }
+
+async function ibMorningPass(deps: DayDeps, opts: { last: boolean }): Promise<IbMorningResult> {
   const today = deps.today()
   if (!isTradingDay(today)) return 'closed'
   const counts: Counts = { sent: 0, paused: 0, skipped: 0, failed: 0 }
@@ -125,6 +145,7 @@ async function planRun(deps: DayDeps, listed: IbRunRow, today: ISODate, pass: Pa
     return skippedDay(deps, listed.id, today, 'no-data')
   }
 
+  // The request, then the day's stored 04:00 candle (the 04:33 collector run stores it, so from the 05:00 pass on), then the last close.
   const ref = await referencePrice(deps, listed.ticker, today, lastClose)
   const step = await withRunLock(listed.id, async () => {
     const run = await repos.ibRunRepo.get(listed.id)
@@ -140,7 +161,7 @@ async function planRun(deps: DayDeps, listed: IbRunRow, today: ISODate, pass: Pa
     }
     if (plan.blocked !== null) return { outcome: 'skipped' as const, reason: plan.blocked === 'no-close' ? ('no-data' as const) : plan.blocked }
     const chunks = renderIbOrders(ordersViewOf(run, cycle, plan), deps.digestLang)
-    await repos.ibDayLogRepo.insert(logRow('morning', run.id, cycle.seq, plan))
+    await repos.ibDayLogRepo.insert(logRow('morning', run.id, cycle.seq, plan, epochSeconds(deps.now)))
     return { outcome: 'sent' as const, run, chunks, plan }
   })
   if (!step) return 'nothing'
@@ -173,7 +194,10 @@ async function waitingDay(deps: DayDeps, run: IbRunRow, today: ISODate, final: b
   return 'failed'
 }
 
-/** The pre-market price as the day's reference price, when none is stored and one is fetched: never the last close, which is on the old basis. Never throws. */
+/**
+ * The pre-market price as the day's reference price, when none is stored and one is fetched or the day's 04:00 candle is stored (the candle
+ * is today's trades, on the new basis): never the last close, which is on the old basis. Never throws.
+ */
 async function storePremarket(deps: DayDeps, ticker: string, today: ISODate): Promise<void> {
   try {
     await referencePrice(deps, ticker, today, null)
@@ -260,6 +284,6 @@ async function skippedDay(deps: DayDeps, id: number, today: ISODate, reason: IbS
 }
 
 /** The skip line of a waiting run, the assumed splits and days of its plan as the orders message words them, and their buttons. */
-function waitingNotice(view: { runId: number; name: string; ticker: string; date: ISODate }, plan: IbPlanView, deps: DayDeps): NoticeText {
+export function waitingNotice(view: { runId: number; name: string; ticker: string; date: ISODate }, plan: IbPlanView, deps: DayDeps): NoticeText {
   return ibOrdersNotice(view.runId, renderIbWaiting({ ...view, ...assumedLinesOf(plan) }, deps.digestLang), plan, deps.digestLang)
 }

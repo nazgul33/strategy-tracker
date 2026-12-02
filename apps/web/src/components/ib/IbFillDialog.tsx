@@ -2,7 +2,7 @@
 // one; the server decides whether the cycle of the date still takes changes.
 import { useState, type FormEvent } from 'react';
 import { ibApi } from '../../api.ib';
-import type { IbFillDto, IbFillInput, IbSide } from '../../api.ib.types';
+import type { IbEarlyDto, IbFillDto, IbFillInput, IbSide, IbTakeProfitType } from '../../api.ib.types';
 import { autoFeeUsd } from '../../autofee';
 import { errorText } from '../../errortext';
 import { centsToUsdText, isoDate, priceInputValue } from '../../format';
@@ -24,13 +24,17 @@ export interface IbFillDialogProps {
   fill?: IbFillDto;
   /** The unsettled days a typed fill would settle (from the run page); the dialog warns when the chosen date is one of them. */
   warnDays?: IbWarnDay[];
+  /** The days whose take-profit is assumed before their close is counted (`plan.early`): the warning names the one a typed fill takes away. */
+  early?: IbEarlyDto[];
+  /** The run's take-profit type: only a run whose take-profit is `normal` has the "Filled after the close" box. */
+  takeProfitType: IbTakeProfitType;
   /** Open on the delete confirmation (the row's Delete button). */
   startOnDelete?: boolean;
   onClose: () => void;
   onSaved: () => void;
 }
 
-export function IbFillDialog({ runId, costPpm, fillDate, fill, warnDays, startOnDelete = false, onClose, onSaved }: IbFillDialogProps) {
+export function IbFillDialog({ runId, costPpm, fillDate, fill, warnDays, early, takeProfitType, startOnDelete = false, onClose, onSaved }: IbFillDialogProps) {
   const t = useT();
   const [side, setSide] = useState<IbSide>(fill?.side ?? 'buy');
   const [shares, setShares] = useState(fill ? String(fill.shares) : '');
@@ -39,6 +43,9 @@ export function IbFillDialog({ runId, costPpm, fillDate, fill, warnDays, startOn
   const [filledOn, setFilledOn] = useState(fill ? isoDate(fill.filledOn) : fillDate);
   const [orderKind, setOrderKind] = useState(fill?.orderKind ?? '');
   const [feeTouched, setFeeTouched] = useState(false);
+  // The box shows where the fill is. The server places a fill from `afterClose` whenever the body has it, so an edit sends it only when the box ends
+  // up different from the stored place: an edit of the fee, the price or the date, or a box ticked and unticked again, keeps the place.
+  const [afterClose, setAfterClose] = useState(fill?.dayPart === 'after-close');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [step, setStep] = useState<'form' | 'delete'>(startOnDelete && fill ? 'delete' : 'form');
@@ -52,6 +59,8 @@ export function IbFillDialog({ runId, costPpm, fillDate, fill, warnDays, startOn
     if (!feeTouched) setFee(autoFeeUsd(nextShares, nextPrice, costPpm));
   };
 
+  const hasBox = takeProfitType === 'normal' && orderKind === 'take-profit';
+
   // The request body, or the message of the first failed client check.
   const input = (): IbFillInput | string => {
     const checked = ibFillChecks(t, { side, shares, price, fee, filledOn });
@@ -61,6 +70,7 @@ export function IbFillDialog({ runId, costPpm, fillDate, fill, warnDays, startOn
     const sendFee = fill !== undefined || feeTouched;
     const body: IbFillInput = { ...checked.value, fee: sendFee ? checked.value.fee : undefined };
     if (orderKind !== '') body.orderKind = orderKind;
+    if (hasBox && (fill === undefined || afterClose !== (fill.dayPart === 'after-close'))) body.afterClose = afterClose;
     return body;
   };
 
@@ -99,7 +109,7 @@ export function IbFillDialog({ runId, costPpm, fillDate, fill, warnDays, startOn
     }
   };
 
-  const settleWarning = fillSettleWarning(t, warnDays ?? [], { filledOn, orderKind }, fill);
+  const settleWarning = fillSettleWarning(t, warnDays ?? [], { filledOn, orderKind }, fill, early);
 
   const errorLine = error !== null && (
     <p data-testid="error" className="text-sm text-red-600 dark:text-red-400">
@@ -199,6 +209,17 @@ export function IbFillDialog({ runId, costPpm, fillDate, fill, warnDays, startOn
             ))}
           </Select>
         </Field>
+        {hasBox && (
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              data-testid="ibFillAfterClose"
+              checked={afterClose}
+              onChange={(e) => setAfterClose(e.target.checked)}
+            />
+            {t('ib.fill.afterClose')}
+          </label>
+        )}
         {settleWarning !== null && (
           <p data-testid="ibFillSettleWarning" role="status" className="rounded border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-warning">
             {settleWarning}

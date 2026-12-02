@@ -6,8 +6,9 @@ const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
 describeIf('db integration: the rows listSent reads', () => {
   let repos: ReturnType<typeof getRepos>
+  let db: Awaited<ReturnType<typeof getDb>>
   beforeAll(async () => {
-    const db = await getDb(process.env.TEST_DATABASE_URL!)
+    db = await getDb(process.env.TEST_DATABASE_URL!)
     await applyMigrations(db)
     repos = getRepos(db)
   })
@@ -32,44 +33,71 @@ describeIf('db integration: the rows listSent reads', () => {
     const nul = await log('2026-11-10', 'null')
     const list = await log('2026-11-11', '[1,2]')
     const rows = await repos.ibDayLogRepo.listSent(runId, '2026-11-03')
+    const sentAt = expect.any(Number)
     expect(rows).toEqual([
-      { id: normal, tradeDate: '2026-11-03', ordersJson: '[]', cycleSeq: 3 },
-      { id: broken, tradeDate: '2026-11-04', ordersJson: '[]', cycleSeq: null },
-      { id: none, tradeDate: '2026-11-05', ordersJson: '[]', cycleSeq: null },
-      { id: text, tradeDate: '2026-11-06', ordersJson: '[]', cycleSeq: null },
-      { id: fraction, tradeDate: '2026-11-09', ordersJson: '[]', cycleSeq: null },
-      { id: nul, tradeDate: '2026-11-10', ordersJson: '[]', cycleSeq: null },
-      { id: list, tradeDate: '2026-11-11', ordersJson: '[]', cycleSeq: null },
+      { id: normal, tradeDate: '2026-11-03', ordersJson: '[]', cycleSeq: 3, sentAt },
+      { id: broken, tradeDate: '2026-11-04', ordersJson: '[]', cycleSeq: null, sentAt },
+      { id: none, tradeDate: '2026-11-05', ordersJson: '[]', cycleSeq: null, sentAt },
+      { id: text, tradeDate: '2026-11-06', ordersJson: '[]', cycleSeq: null, sentAt },
+      { id: fraction, tradeDate: '2026-11-09', ordersJson: '[]', cycleSeq: null, sentAt },
+      { id: nul, tradeDate: '2026-11-10', ordersJson: '[]', cycleSeq: null, sentAt },
+      { id: list, tradeDate: '2026-11-11', ordersJson: '[]', cycleSeq: null, sentAt },
     ])
     expect(typeof rows[0]!.cycleSeq).toBe('number')
   })
 
-  test('ordersForDates answers the orders of the row latestForDate gives, one query for the days, and nothing for a day with no row of the kinds', async () => {
+  test('listSent and sentForDates answer when each row was written, in whole seconds; sentForDates answers every sent row of the days and nothing for no day', async () => {
     const runId = await newRun()
     const other = await newRun()
-    const log = (run: number, tradeDate: string, kind: 'morning' | 'resend' | 'provisional' | 'skipped' | 'paused', ordersJson: string) =>
+    const log = (run: number, tradeDate: string, kind: 'morning' | 'resend' | 'skipped', ordersJson: string) =>
       repos.ibDayLogRepo.insert({ runId: run, tradeDate, kind, stateJson: '{"cycleSeq":1}', ordersJson, explainJson: '[]', engineVersion: 3 })
-    await log(runId, '2026-11-03', 'morning', '["morning 03"]')
-    const resend = await log(runId, '2026-11-03', 'resend', '["resend 03"]')
-    await log(runId, '2026-11-04', 'provisional', '["provisional 04"]')
-    await log(runId, '2026-11-05', 'morning', '["morning 05"]')
-    await log(runId, '2026-11-05', 'skipped', '["skipped 05"]')
-    await log(other, '2026-11-09', 'morning', '["other 09"]')
-    const days = ['2026-11-09', '2026-11-05', '2026-11-04', '2026-11-03', '2026-11-06']
-    const kinds = ['morning', 'resend'] as const
-    const rows = await repos.ibDayLogRepo.ordersForDates(runId, days, kinds)
-    expect(rows).toEqual([
-      { tradeDate: '2026-11-03', ordersJson: '["resend 03"]' },
-      { tradeDate: '2026-11-05', ordersJson: '["morning 05"]' },
-    ])
-    expect(rows.every((r) => Object.keys(r).sort().join() === 'ordersJson,tradeDate')).toBe(true)
-    for (const d of days) {
-      const latest = await repos.ibDayLogRepo.latestForDate(runId, d, kinds)
-      expect(rows.find((r) => r.tradeDate === d)?.ordersJson ?? null).toBe(latest?.ordersJson ?? null)
+    const first = await log(runId, '2026-11-03', 'morning', '["first 03"]')
+    await log(runId, '2026-11-04', 'skipped', '["skipped 04"]')
+    const second = await log(runId, '2026-11-03', 'resend', '["second 03"]')
+    const third = await log(runId, '2026-11-05', 'morning', '["third 05"]')
+    await log(other, '2026-11-03', 'morning', '["other 03"]')
+    const listed = await repos.ibDayLogRepo.listSent(runId, '2026-11-03')
+    expect(listed.map((r) => r.id)).toEqual([first, second, third])
+    // Without `at` the database's own clock stamps the row: read it back, as the database says it is now.
+    const [[{ now }]] =  (await db.$client.query('SELECT unix_timestamp() AS now')) as unknown as [{ now: string | number }[]]
+    for (const r of listed) {
+      expect(Number.isInteger(r.sentAt)).toBe(true)
+      expect(Math.abs(r.sentAt - Number(now))).toBeLessThanOrEqual(5)
     }
-    expect((await repos.ibDayLogRepo.latestForDate(runId, '2026-11-03', kinds))!.id).toBe(resend)
-    expect(await repos.ibDayLogRepo.ordersForDates(runId, days, ['provisional'])).toEqual([{ tradeDate: '2026-11-04', ordersJson: '["provisional 04"]' }])
-    expect(await repos.ibDayLogRepo.ordersForDates(runId, [], kinds)).toEqual([])
-    expect(await repos.ibDayLogRepo.ordersForDates(runId, days, [])).toEqual([])
+    const one = await repos.ibDayLogRepo.sentForDates(runId, ['2026-11-03'])
+    expect(one).toEqual([
+      { id: first, tradeDate: '2026-11-03', ordersJson: '["first 03"]', cycleSeq: 1, sentAt: listed[0]!.sentAt },
+      { id: second, tradeDate: '2026-11-03', ordersJson: '["second 03"]', cycleSeq: 1, sentAt: listed[1]!.sentAt },
+    ])
+    expect((await repos.ibDayLogRepo.sentForDates(runId, ['2026-11-05', '2026-11-04', '2026-11-03'])).map((r) => r.id)).toEqual([first, second, third])
+    expect(await repos.ibDayLogRepo.sentForDates(runId, ['2026-11-04'])).toEqual([])
+    expect(await repos.ibDayLogRepo.sentForDates(runId, [])).toEqual([])
+  })
+
+  test('an insert with `at` reads back that moment exactly, whatever the database\'s clock; every kind of row takes it', async () => {
+    const runId = await newRun()
+    const log = (tradeDate: string, kind: 'morning' | 'resend' | 'skipped', at?: number) =>
+      repos.ibDayLogRepo.insert({ runId, tradeDate, kind, stateJson: '{"cycleSeq":1}', ordersJson: '[]', explainJson: '[]', engineVersion: 3, ...(at === undefined ? {} : { at }) })
+    // 04:30:00 New York on 2026-12-08, a moment in the past of the database's clock and one in its future; the day before the winter clock change and a summer moment.
+    const moments = [Date.parse('2026-12-08T09:30:00Z') / 1000, Date.parse('2030-06-03T08:30:01Z') / 1000, Date.parse('2026-03-08T06:59:59Z') / 1000]
+    const ids = [await log('2026-11-03', 'morning', moments[0]), await log('2026-11-04', 'resend', moments[1]), await log('2026-11-05', 'morning', moments[2])]
+    const rows = await repos.ibDayLogRepo.listSent(runId, '2026-11-03')
+    expect(rows.map((r) => [r.id, r.sentAt])).toEqual(ids.map((id, i) => [id, moments[i]]))
+    expect((await repos.ibDayLogRepo.sentForDates(runId, ['2026-11-04']))[0]!.sentAt).toBe(moments[1]!)
+    // createdAt as the row's own read says it: the same instant.
+    const skipped = await log('2026-11-06', 'skipped', moments[0])
+    const row = await repos.ibDayLogRepo.get(runId, skipped)
+    const [[{ seconds }]] = (await db.$client.query('SELECT unix_timestamp(created_at) AS seconds FROM ib_day_logs WHERE id = ?', [skipped])) as unknown as [{ seconds: string | number }[]]
+    expect(Number(seconds)).toBe(moments[0]!)
+    expect(row!.id).toBe(skipped)
+  })
+
+  test('an insert without `at` is stamped by the database\'s now', async () => {
+    const runId = await newRun()
+    const id = await repos.ibDayLogRepo.insert({ runId, tradeDate: '2026-11-03', kind: 'morning', stateJson: '{"cycleSeq":1}', ordersJson: '[]', explainJson: '[]', engineVersion: 3 })
+    const [[{ now }]] = (await db.$client.query('SELECT unix_timestamp() AS now')) as unknown as [{ now: string | number }[]]
+    const [row] = await repos.ibDayLogRepo.listSent(runId, '2026-11-03')
+    expect(row!.id).toBe(id)
+    expect(Math.abs(row!.sentAt - Number(now))).toBeLessThanOrEqual(5)
   })
 })

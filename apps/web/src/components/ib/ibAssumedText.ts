@@ -3,6 +3,7 @@ import type { IbAssumedDayDto, IbAssumedFlag, IbAssumedRowDto, IbSettleResultDto
 import { ApiError } from '../../api';
 import { isRefusal, type Translate } from '../../errortext';
 import { isoDate, priceUsd } from '../../format';
+import { seenParams } from './ibSeenText';
 
 /** Refusals that mean what the page shows is out of date: it re-reads, and the worded error stays on screen. */
 const STALE_REFUSALS = new Set(['ib-settle-with-later', 'ib-day-not-assumed']);
@@ -24,16 +25,19 @@ export function assumedDayHead(t: Translate, day: IbAssumedDayDto): string {
 export const assumedFlagText = (t: Translate, flag: IbAssumedFlag): string => t(`ib.assumed.flag.${flag}`);
 
 /**
- * What is assumed for an order; a filled one with its shares and fill price. An uncertain order of a day with no stored
- * high says that the close did not reach it, since the day's range is not known (`day` left out: the range is taken as known).
+ * What is assumed for an order; a filled one with its shares and fill price. A filled take-profit seen in a stored candle says which half
+ * hour and session, and, for the place after the close, that it was after the close; one seen in the day's high, a close fill and a row
+ * of an older log (no `place`, no `seen`) keep the plain "filled". An uncertain order has one text: no stored price of the day reached it.
  */
 export function assumedOutcomeText(
   t: Translate,
-  row: Pick<IbAssumedRowDto, 'outcome' | 'shares' | 'fillPrice'>,
-  day?: Pick<IbAssumedDayDto, 'high'>,
+  row: Pick<IbAssumedRowDto, 'outcome' | 'shares' | 'fillPrice'> & Partial<Pick<IbAssumedRowDto, 'place' | 'seen'>>,
 ): string {
-  const key = row.outcome === 'uncertain' && day?.high === null ? 'uncertainNoHigh' : row.outcome;
-  return t(`ib.assumed.outcome.${key}`, { shares: row.shares, price: priceUsd(row.fillPrice) });
+  const seen = row.seen ?? null;
+  if (row.outcome === 'filled' && seen?.by === 'candle') {
+    return t(row.place === 'after-close' ? 'ib.assumed.outcome.filledAfterClose' : 'ib.assumed.outcome.filledSeen', seenParams(t, seen));
+  }
+  return t(`ib.assumed.outcome.${row.outcome}`, { shares: row.shares, price: priceUsd(row.fillPrice) });
 }
 
 /** A line of a day's table: an order, or a run of ladder rows that are not filled. */

@@ -94,6 +94,7 @@ export const IB_PLAN: IbPlanDto = {
   assumedSplits: [],
   assumedDays: [],
   notCountedYet: null,
+  early: [],
   expectedSplit: null,
 };
 
