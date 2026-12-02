@@ -41,7 +41,7 @@ async function openNextCycle(run: IbRunRow, deps: IbReadDeps, target: ISODate): 
   }
 }
 
-const assumedFillsOf = (runId: number, days: readonly IbAssumedDay[]): NewIbFill[] => days.flatMap((d) => assumedFillOrders(d).map(({ fill, order }): NewIbFill => ({
+export const assumedFillsOf = (runId: number, days: readonly IbAssumedDay[]): NewIbFill[] => days.flatMap((d) => assumedFillOrders(d).map(({ fill, order }): NewIbFill => ({
   runId, side: fill.side, shares: fill.shares, price: fill.price, fee: fill.feeCents, filledOn: fill.filledOn,
   source: 'assumed', orderKind: order.kind, orderPrice: order.price, dayPart: fill.place ?? 'close',
 })))
