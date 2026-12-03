@@ -223,22 +223,13 @@ describe('IbRunPage actions', () => {
     expect(inputByTestId('ibPoolInput').value).toBe('10000.00');
   });
 
-  it('Resend calls resend(id, true) and shows the note', async () => {
+  it('Resend posts an empty body and shows the note', async () => {
     await render();
     await click('Resend to Telegram');
-    expect([...calls]).toEqual([{ method: 'POST', url: '/api/ib/runs/5/resend', body: { send: true } }]);
+    expect([...calls]).toEqual([{ method: 'POST', url: '/api/ib/runs/5/resend', body: {} }]);
     expect(document.querySelector('[data-testid="ibResendNote"]')!.textContent).toBe(
       'Sent to Telegram and saved to the daily log (entry #41).',
     );
-  });
-
-  it('Save to log calls resend(id, false) on a provisional plan', async () => {
-    resend.json = { logId: 42, sent: false };
-    detail = { ...IB_DETAIL, plan: ibPlan({ provisional: true }) };
-    await render();
-    await click('Save to log');
-    expect([...calls]).toEqual([{ method: 'POST', url: '/api/ib/runs/5/resend', body: { send: false } }]);
-    expect(document.querySelector('[data-testid="ibResendNote"]')!.textContent).toBe('Saved to the daily log (entry #42).');
   });
 
   it('words ib-nothing-to-send', async () => {

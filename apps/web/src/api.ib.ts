@@ -9,6 +9,7 @@ import type {
   IbFillDto,
   IbFillInput,
   IbLogCheckDto,
+  IbReferenceOutcome,
   IbRunDetailDto,
   IbRunSummaryDto,
   IbSettingsDto,
@@ -49,7 +50,9 @@ export interface IbApi {
   /** Removes a split entered by hand that no run has answered. */
   removeSplit(id: number, effectiveOn: string): Promise<void>;
   checkLog(id: number, logId: number): Promise<IbLogCheckDto>;
-  resend(id: number, send: boolean): Promise<{ logId: number; sent: boolean }>;
+  resend(id: number): Promise<{ logId: number; sent: boolean }>;
+  /** Tries to store the day's pre-market price for provisional orders; `resent` says whether the changed orders went to Telegram. */
+  fetchReference(id: number): Promise<{ outcome: IbReferenceOutcome; resent: boolean }>;
   /** "Filled as assumed": books what is assumed for every unflagged assumed day up to `through`. */
   settleAsAssumed(id: number, through: string): Promise<IbSettleResultDto>;
   /** "Edit and book": books these fills, possibly none, as the fills of the assumed day `date`. */
@@ -157,7 +160,8 @@ export function createIbApi(http: Http, opts: { getToken: () => string | null } 
     enterSplit: (id, s) => send<{ id: number; applied: boolean }>('POST', `${base(id)}/splits`, s),
     removeSplit: (id, effectiveOn) => send<unknown>('DELETE', `${base(id)}/splits/${effectiveOn}`).then(() => undefined),
     checkLog: (id, logId) => get<IbLogCheckDto>(`${base(id)}/log/${logId}/check`),
-    resend: (id, sendNow) => send<{ logId: number; sent: boolean }>('POST', `${base(id)}/resend`, { send: sendNow }),
+    resend: (id) => send<{ logId: number; sent: boolean }>('POST', `${base(id)}/resend`, {}),
+    fetchReference: (id) => send<{ outcome: IbReferenceOutcome; resent: boolean }>('POST', `${base(id)}/reference`, {}),
     settleAsAssumed: (id, through) => send<IbSettleResultDto>('POST', `${base(id)}/assumed`, { through }),
     settleByHand: (id, date, fills) => send<IbSettleByHandDto>('PUT', `${base(id)}/assumed/${date}`, { fills: fills.map(settleFillBody) }),
     listPending: (id) => get<IbPendingDto[]>(`${base(id)}/pending`),

@@ -49,7 +49,8 @@ const ROWS: Row[] = [
   ['cycleDays with a limit', (a) => a.cycleDays(5, 2, 0, 10), undefined, '/api/ib/runs/5/cycles/2/days?offset=0&limit=10'],
   ['cycleDay', (a) => a.cycleDay(5, 2, '2026-12-01'), undefined, '/api/ib/runs/5/cycles/2/days/2026-12-01'],
   ['checkLog', (a) => a.checkLog(5, 21), undefined, '/api/ib/runs/5/log/21/check'],
-  ['resend', (a) => a.resend(5, true), 'POST', '/api/ib/runs/5/resend', { send: true }],
+  ['resend', (a) => a.resend(5), 'POST', '/api/ib/runs/5/resend', {}],
+  ['fetchReference', (a) => a.fetchReference(5), 'POST', '/api/ib/runs/5/reference', {}],
   ['settleAsAssumed', (a) => a.settleAsAssumed(5, '2026-12-08'), 'POST', '/api/ib/runs/5/assumed', { through: '2026-12-08' }],
   ['settleByHand', (a) => a.settleByHand(5, '2026-12-08', [SETTLE_FILL, FILL]), 'PUT', '/api/ib/runs/5/assumed/2026-12-08', SETTLE_BODY],
   ['settleByHand with no fill', (a) => a.settleByHand(5, '2026-12-08', []), 'PUT', '/api/ib/runs/5/assumed/2026-12-08', { fills: [] }],
@@ -92,10 +93,14 @@ describe('IbApi log', () => {
     await expect(api.cycleDays(3, 1, 0)).resolves.toEqual(page as never);
   });
 
-  test('resend posts { send: false } to save without sending, and resolves to the result', async () => {
-    const { calls, api } = recorder(200, { logId: 8, sent: false });
-    await expect(api.resend(3, false)).resolves.toEqual({ logId: 8, sent: false });
-    expect(JSON.parse(String(calls[0]!.init?.body))).toEqual({ send: false });
+  test('resend resolves to the result', async () => {
+    const { api } = recorder(200, { logId: 8, sent: false });
+    await expect(api.resend(3)).resolves.toEqual({ logId: 8, sent: false });
+  });
+
+  test('fetchReference resolves to the outcome', async () => {
+    const { api } = recorder(200, { outcome: 'stored', resent: true });
+    await expect(api.fetchReference(3)).resolves.toEqual({ outcome: 'stored', resent: true });
   });
 });
 
@@ -220,7 +225,7 @@ describe('IbApi failures', () => {
 
   test('a 409 ib-nothing-to-send on resend keeps its code', async () => {
     const { api } = recorder(409, { error: 'ib-nothing-to-send' });
-    await expect(api.resend(5, true)).rejects.toMatchObject({ status: 409, code: 'ib-nothing-to-send' });
+    await expect(api.resend(5)).rejects.toMatchObject({ status: 409, code: 'ib-nothing-to-send' });
   });
 
   test('a fetch that throws becomes a NetworkError', async () => {
