@@ -15,10 +15,10 @@ Plan: `docs/superpowers/plans/2026-12-03-ib-reverse-followups.md`.
 - `updateIbSettings` now judges the owner's choice itself, so its answer changed from `boolean` to `{ honoured, changeOn } | null`. Six assertions of `apps/server/test/ib-reverse-save.test.ts` (lines 66, 109, 149, 164, 184, 204) read the old answer and were rewritten to the exact new one; `setup()` there stores the closes of 2026-12-07 and 2026-12-08 so that its plan is not blocked, and `ib-reverse-carry.test.ts` (written in Task 1) was made stricter for the same reason. The shared case "deleting a cycle deletes its change rows and no other" was rewritten into the move rule. No other existing test changed.
 - `reverseChoiceApplies` and `blockedNow` live in `domain/ib/plan-blocked.ts` and take the plan's read, not the run: `reverseChoiceApplies(run, deps)` called `readForPlan` from `runs.ts`, and `runs.ts` importing the module that holds it would be a cycle. The callers read the plan themselves.
 - #214 has no server part (the design's revision drops `cause`): the modal words the flip by the check's `deferrable`, with no new field and no extra replay.
-- `repos-ib.ts` and `ib-fakes.ts` are near 300 lines, so the move of the change rows (`moveReverseChangesOnDelete`) and the take-back write are in `db/repos-ib-reverse.ts`, and the fake's move and take-back are in `ib-fakes-reverse-repo.ts`; `ib-fakes.ts` changes only the line that calls the fake's drop.
+- `repos-ib.ts` and `ib-fakes.ts` are near 300 lines, so the move of the change rows (`moveReverseChangesOnDelete`) and the take-back write are in `db/repos-ib-reverse.ts`, and the fake's move and take-back are in `ib-fakes-reverse-repo.ts`; two lines of `ib-fakes.ts` change: the fake's construction (it is given the runs) and the call in `deleteById` (the move, before the splice).
 - The notify helper is `httpNotify(deps)` in `http/routes/ib-entries.ts` and returns `BroadcastDeps<number>`, which `sendChangedOrders` and `sendIbOrders` both take; the settings, reference, entries and log routes use it.
 - The smoke's helpers (`saveBody`, `check`, `save`, `changes` with an optional cycle seq, `mark`, the story's days) moved unchanged into `scripts/e2e-ib-reverse-kit.ts`, imported by `e2e-ib-reverse.ts` and `e2e-ib-reverse-more.ts`, so that the two files do not import each other. No assertion of the smoke changed.
-- Task 8, the speed-ups, did not run: every timed route is under 500 ms (see "Measured"). No lever was applied, so there is no `listLight(runId, from?)`, no `cycleDayPage` and no skipped second replay in the check, and AGENTS.md does not describe any. Issues #209 and #215 need no change at this size.
+- Task 8, the speed-ups, did not run: every timed route is under 500 ms (see "Measured"). No lever was applied, so there is no `listLight(runId, from?)`, no `cycleDayPage` and no skipped second replay in the check, and AGENTS.md does not describe any. Issues #215 and #209 need no change at this size.
 
 ## Known limits
 
@@ -42,7 +42,7 @@ Minor findings of the reviews of this branch that were deferred and are not fixe
 
 ## Measured
 
-Issues #209 (the settings check) and #215 (the cycle view) on a run whose one cycle has 730 trading days, before any change. The owner's bar is 500 ms at most per request. `scripts/measure-ib-routes.ts` (with `scripts/measure-ib-routes-seed.ts`; not part of the smoke) makes a scratch database `st_measure_<random>`, stores the simulator's own 731-day result through the real repositories, calls the routes through the real app in the same process and drops the database again:
+Issues #215 (the settings check) and #209 (the cycle view routes) on a run whose one cycle has 730 trading days, before any change. The owner's bar is 500 ms at most per request. `scripts/measure-ib-routes.ts` (with `scripts/measure-ib-routes-seed.ts`; not part of the smoke) makes a scratch database `st_measure_<random>`, stores the simulator's own 731-day result through the real repositories, calls the routes through the real app in the same process and drops the database again:
 
 ```
 TEST_DATABASE_URL=mysql://root:test@127.0.0.1:3307/st_test bun scripts/measure-ib-routes.ts
@@ -63,7 +63,7 @@ One warm-up, then 5 timed calls per route (the request through `app.request`, th
 | `GET /api/ib/runs/:id` (context) | 276 | 299 | no |
 | `POST /api/ib/runs/:id/settings`, no key, no flip (context) | 39 | 52 | no |
 
-No route is over the bar, so none is optimized (#209 and #215 need no change at this size).
+No route is over the bar, so none is optimized (#215 and #209 need no change at this size).
 
 Sizes: 731 days, 11,657 fills in the sim (11,563 stored: the settled ones; the other 94 are 63 assumed on the three open days and 31 the sim books on D itself, the order day the real run does not judge), 731 log rows, 178 candles of 30 minutes and 1,342 of 1 hour. Machine: Intel Core Ultra 5 250K Plus; Bun 1.4.5; MariaDB 11.8.10 (the test container, same host).
 

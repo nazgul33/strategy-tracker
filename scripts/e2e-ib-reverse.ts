@@ -8,7 +8,11 @@
  *          writes a change dated day 4
  *   day 4  normal mode again (returned); the rows of days 2 to 4 check out; a change dated day 5 is written and then deleted by a save with no
  *          flip, which replaces the day-4 row; a threshold that does not fit the splits is refused; the run is closed
- * The story books nothing after day 1: each day it does not book is settled as nothing filled, so that no order of it is assumed.
+ * The three parts of `e2e-ib-reverse-more.ts` are called inside day 4: the take-back of the pending day-5 change (right after it is written), the
+ * carry-over (after day 4 is settled: a sale of every share dated day 3 ends cycle 1, a change is written in cycle 2, deleting the sale reopens
+ * cycle 1, which takes the change over, and the change is taken back there) and, after the close, the refusal of a take-back on a closed run.
+ * The story books nothing after day 1 but the carry-over's sale, which it deletes again: each day it does not book is settled as nothing filled,
+ * so that no order of it is assumed.
  */
 import { prevTradingDay, type ISODate } from '../packages/calendar/src/index'
 import { formatUsd } from '../packages/core/src/money'
