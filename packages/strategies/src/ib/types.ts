@@ -3,7 +3,7 @@ import type { IbReverseSchedule } from './reverse'
 import type { IbDayPlace } from './take-profit'
 
 export const INFINITE_BUYING = 'infinite-buying'
-export const IB_ENGINE_VERSION = 4
+export const IB_ENGINE_VERSION = 5
 
 export type IbSplits = 20 | 30 | 40
 export type IbTakeProfitType = 'normal' | 'loc'
@@ -24,6 +24,8 @@ export interface IbSettings extends IbShaping {
   compounding: boolean
   /** Tenths; null or absent: N − 1 of the cycle's own N. */
   reverseAboveTenths?: number | null
+  /** Absent: off. */
+  reverseOnPrice?: boolean
 }
 
 export function defaultIbSettings(ticker: string, poolCents: number): IbSettings {
@@ -77,10 +79,11 @@ export interface IbMorning {
   mode: IbMode
   reverseDay: number
   reverseEnteredOn: ISODate | null
-  reverseReason: 't' | 'cash' | null
+  reverseReason: 't' | 'price' | null
   /** The threshold, in tenths, that applied to this morning; ibReplay always sets it (absent only in hand-built values: (splits − 1) × 10). */
   reverseAboveTenths?: number
-  returned: boolean
+  /** The price trigger that applied to this morning. */
+  reverseOnPrice: boolean
   lastClose: bigint | null
   prevCloses: bigint[]
   warnings: IbWarning[]

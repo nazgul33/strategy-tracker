@@ -16,7 +16,7 @@ describe('POST /api/ib/sims', () => {
     const result = simulateIb(input, { daily: s.story.daily, candles: s.story.candles.filter((c) => c.tradeDate >= input.from && c.tradeDate <= input.to) })
     const expected = simFigures(result, s.story.settings.poolCents)
     expect(s.f.ibSim.sims).toHaveLength(1)
-    expect(s.f.ibSim.sims[0]).toMatchObject({ ticker: 'SIMQ', from: '2027-01-04', to: '2027-03-31', firstDay: result.firstDay, lastDay: result.lastDay, costPpm: 700, engineVersion: 4, stopReason: null, stoppedOn: null })
+    expect(s.f.ibSim.sims[0]).toMatchObject({ ticker: 'SIMQ', from: '2027-01-04', to: '2027-03-31', firstDay: result.firstDay, lastDay: result.lastDay, costPpm: 700, engineVersion: 5, stopReason: null, stoppedOn: null })
     expect(s.f.ibSim.sims[0]!.figures).toEqual(expected.figures)
     expect(s.f.ibSim.sims[0]!.settings).toEqual(s.story.settings)
     expect(s.f.ibSim.cycleRows.map(({ simId: _id, ...c }) => c)).toEqual(expected.cycles)

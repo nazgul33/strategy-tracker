@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import type { IbOrder } from '@st/strategies/infinite-buying'
+import { IB_ENGINE_VERSION, type IbOrder } from '@st/strategies/infinite-buying'
 import { cycleDayDetail } from '../src/domain/ib/cycle-day-detail'
 import { logContextOf, logDto } from '../src/domain/ib/day-log'
 import { orderDto } from '../src/domain/ib/order-wire'
@@ -8,7 +8,7 @@ import { assumedDayViews } from '../src/domain/ib/assumed-views'
 import { A_DAY, A_NEXT, DAY_ORDERS, assumedOf, assumedSetup, latestCycle } from './ib-assumed-fixture'
 import { nyAt } from './ib-candles-fixture'
 
-const ROW = { engineVersion: 4, explainJson: '[]', stateJson: '{"cycleSeq":1}' }
+const ROW = { engineVersion: IB_ENGINE_VERSION, explainJson: '[]', stateJson: '{"cycleSeq":1}' }
 
 /** Fill of 100 shares on 12-01, orders sent on `A_DAY` at 04:30 and (as a resend) at 11:00, and a provisional row after them. */
 async function setup() {

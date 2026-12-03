@@ -1,4 +1,5 @@
 import { describe, test, expect, spyOn } from 'bun:test'
+import { IB_ENGINE_VERSION } from '@st/strategies/infinite-buying'
 import { buildIbOrdersKeyboard } from '@st/telegram'
 import { renderIbOrders, type IbOrdersView } from '@st/telegram/ib'
 import { createRun } from './http-fakes'
@@ -9,7 +10,7 @@ const TUE_AM = '2026-12-08T15:00:00Z'
 const TUE_17H = '2026-12-08T22:00:00Z'
 
 const addLog = (s: IbSetup, runId: number, tradeDate: string, kind: 'morning' | 'resend' | 'provisional' | 'skipped' | 'paused' = 'morning') =>
-  s.f.repos.ibDayLogRepo.insert({ runId, tradeDate, kind, stateJson: '{"kind":"first-buy"}', ordersJson: '[]', explainJson: '[]', engineVersion: 1 })
+  s.f.repos.ibDayLogRepo.insert({ runId, tradeDate, kind, stateJson: '{"kind":"first-buy"}', ordersJson: '[]', explainJson: '[]', engineVersion: IB_ENGINE_VERSION })
 
 /** Logs the plan through the resend route, which sends it; what was sent is forgotten, so that a test counts its own messages. */
 async function saveLog(s: IbSetup, runId: number): Promise<number> {
@@ -73,7 +74,7 @@ describe('the daily log rows', () => {
     const rows = await listLog(s, id)
     expect(rows.map((e) => e.id)).toEqual([b, a])
     expect(rows[0]).toEqual({
-      id: b, tradeDate: '2026-12-03', kind: 'skipped', createdAt: expect.any(String), engineVersion: 1, state: { kind: 'first-buy' }, orders: [], explain: [],
+      id: b, tradeDate: '2026-12-03', kind: 'skipped', createdAt: expect.any(String), engineVersion: IB_ENGINE_VERSION, state: { kind: 'first-buy' }, orders: [], explain: [],
       checkable: true, laterSplits: [], at: expect.any(String),
     })
   })

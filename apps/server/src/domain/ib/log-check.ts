@@ -64,7 +64,7 @@ export function checkLog(row: IbDayLogRow, parts: IbParts, storedRef: IbRefPrice
   // is read with the schedule stored now, and so is a row whose recorded value does not fit the cycle's splits (a state edited by hand).
   const recorded: unknown = logged?.reverseAboveTenths
   const replayed = Number.isInteger(recorded) && reverseFits(recorded as number, cycle.splits)
-    ? { ...slice, cycle: { ...slice.cycle, reverse: scheduleFixedOn(slice.cycle.reverse, row.tradeDate, recorded as number) } }
+    ? { ...slice, cycle: { ...slice.cycle, reverse: scheduleFixedOn(slice.cycle.reverse, row.tradeDate, recorded as number, false) } }
     : slice
   const morning = ibReplay({ ...replayed, target: row.tradeDate })
   const ref = storedRef ?? loggedRef(logged, parts.run.ticker, row.tradeDate)

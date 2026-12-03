@@ -67,7 +67,7 @@ describe('checkIbSettings', () => {
       .toMatchObject({ flip: null, date: '2026-12-07' })
   })
 
-  test('a fee-rate change alone is checked too: an assumed buy leaves the cash exactly at one split\'s worth, and a fee tips it', async () => {
+  test('a fee-rate change alone is checked too: a fee tips T above the threshold through the fee of the assumed buy', async () => {
     const f = makeFakes()
     const runId = await f.repos.ibRunRepo.create(ibRunInput('TQQQ', 'Tq', '2026-12-01'))
     await ibFill(f, runId, 'buy', 150, 100_000n, '2026-12-03')
@@ -94,7 +94,7 @@ describe('checkIbSettings', () => {
       ordersJson: JSON.stringify([orderDto(order('buy', 'loc', 'main', 100_000n, 40))]),
     })
     const check = async (s: IbSettings, costPpm: number) => checkIbSettings((await f.repos.ibRunRepo.get(runId))!, s, costPpm, { repos: f.repos, now: AM })
-    // The fee tips the cash trigger (see the test above): the threshold carried along (190, the default) changes nothing.
+    // The fee tips T above the threshold (see the test above): the threshold carried along (190, the default) changes nothing.
     expect(await check(base({ reverseAboveTenths: 190 }), 700)).toMatchObject({ flip: 'enters', deferrable: false })
     expect(await check(base({ reverseAboveTenths: null }), 700)).toMatchObject({ flip: 'enters', deferrable: false })
     // T is 19.0 with the assumed buy counted: a threshold of 100 (T above 10.0) flips with no fee at all, and dating it tomorrow avoids that.

@@ -36,12 +36,13 @@ export const cycleOfLog = <C extends { startDate: string }>(cycles: readonly C[]
   [...cycles].reverse().find((c) => c.startDate <= tradeDate) ?? cycles[0]
 
 /**
- * Where a log row stands. It is checkable only in the latest cycle of a run that is not closed: an ended cycle stands on its own records,
- * whatever the stored prices become, and says which splits came after it.
+ * Where a log row stands. It is checkable only in the latest cycle of a run that is not closed, and only when it was written by this engine:
+ * an ended cycle stands on its own records, whatever the stored prices become, and says which splits came after it; a row of another engine
+ * version was written under rules that no longer exist. Both say which splits came after the cycle.
  */
-export function logStanding(r: Pick<IbDayLogRow, 'tradeDate'>, ctx: IbLogContext): Pick<IbLogDto, 'checkable' | 'laterSplits'> {
+export function logStanding(r: Pick<IbDayLogRow, 'tradeDate' | 'engineVersion'>, ctx: IbLogContext): Pick<IbLogDto, 'checkable' | 'laterSplits'> {
   const cycle = cycleOfLog(ctx.cycles, r.tradeDate)
-  return { checkable: !ctx.runClosed && cycle?.ended === false, laterSplits: cycle?.laterSplits ?? [] }
+  return { checkable: !ctx.runClosed && cycle?.ended === false && r.engineVersion === IB_ENGINE_VERSION, laterSplits: cycle?.laterSplits ?? [] }
 }
 
 export function logDto(r: IbDayLogRow, ctx: IbLogContext): IbLogDto {

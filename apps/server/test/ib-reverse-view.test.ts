@@ -51,12 +51,12 @@ describe('the run detail\'s reverse', () => {
 
   test('rawReverseOn: undefined -> null; openTenths before the first change; the change of the day itself', () => {
     expect(rawReverseOn(undefined, '2026-12-08')).toBeNull()
-    const schedule = { openTenths: 150, changes: [{ from: '2026-12-10', tenths: 170 }, { from: '2026-12-12', tenths: null }] }
+    const schedule = { openTenths: 150, openOnPrice: false, changes: [{ from: '2026-12-10', tenths: 170, onPrice: false }, { from: '2026-12-12', tenths: null, onPrice: false }] }
     expect(rawReverseOn(schedule, '2026-12-09')).toBe(150)
     expect(rawReverseOn(schedule, '2026-12-10')).toBe(170)
     expect(rawReverseOn(schedule, '2026-12-11')).toBe(170)
     expect(rawReverseOn(schedule, '2026-12-12')).toBeNull()
-    expect(rawReverseOn({ openTenths: null, changes: [] }, '2026-12-08')).toBeNull()
+    expect(rawReverseOn({ openTenths: null, openOnPrice: false, changes: [] }, '2026-12-08')).toBeNull()
   })
 
   test('a latest cycle that ended with no funds: the run\'s own value and no pending', async () => {

@@ -5,7 +5,7 @@ import type { IbCycleParams, IbDayKind, IbBooks, IbFrac, IbMorning, IbOrder, IbO
 const S: IbShaping = { takeProfitPpm: 150_000, takeProfitType: 'normal', acceptancePpm: 300_000, firstBigPpm: 100_000, midBigPpm: 150_000, ladderCoverPpm: 300_000, ladderMaxRows: 30 }
 const cycle = (splits: 20 | 30 | 40, poolCents: number, volatilityPpm: number): IbCycleParams => ({ startDate: '2026-12-07', poolCents, surplusCents: 0, splits, volatilityPpm, costPpm: 0 })
 const morning = (kind: IbDayKind, books: Partial<IbBooks>, t: IbFrac = { num: 0n, den: 1n }, extra: Partial<IbMorning> = {}): IbMorning => ({
-  date: '2026-12-08', kind, t, mode: 'normal', reverseDay: 0, reverseEnteredOn: null, reverseReason: null, returned: false,
+  date: '2026-12-08', kind, t, mode: 'normal', reverseDay: 0, reverseEnteredOn: null, reverseReason: null, reverseOnPrice: false,
   lastClose: null, prevCloses: [], warnings: [],
   books: { shares: 0, avg: 0n, cashCents: 0, feesCents: 0, realizedCents: 0, buys: 0, sells: 0, t: { num: 0n, den: 1n }, ...books },
   ...extra,
@@ -15,7 +15,7 @@ const buysOf = (orders: IbOrder[]) => orders.filter((o) => o.side === 'buy')
 const sellsOf = (orders: IbOrder[]) => orders.filter((o) => o.side === 'sell')
 
 const soxl = (price: bigint, shaping: IbShaping = { ...S, takeProfitPpm: 200_000 }, costPpm = 0) =>
-  ibPlan(morning('first-half', { shares: 8, avg: 608_600n, cashCents: 513_120 }, { num: 1n, den: 1n }),
+  ibPlan(morning('first-half', { shares: 8, avg: 608_600n, cashCents: 950_000 }, { num: 1n, den: 1n }),
     { cycle: cycle(20, 1_000_000, 200_000), ref: { price, source: 'premarket' }, shaping, costPpm })
 const planAt = (price: bigint) => soxl(price)
 const firstBuy = (cashCents: number, price = 459_300n, shaping: IbShaping = S, poolCents = 2_471_560) =>
@@ -50,7 +50,7 @@ describe('ib orders: the author\'s tables', () => {
     expect(buys.slice(1).map((o) => o.price)).toEqual([608_600n, 555_500n, 500_000n, 454_500n, 416_600n])
   })
   test('second half: the author\'s table (B 568.50, 141 shares, T 32.81 of 40)', () => {
-    const m = morning('second-half', { shares: 141, avg: 658_800n, cashCents: 500_000 }, { num: 3281n, den: 100n })
+    const m = morning('second-half', { shares: 141, avg: 658_800n, cashCents: 408_752 }, { num: 3281n, den: 100n })
     const p = ibPlan(m, { cycle: cycle(40, 2_274_000, 150_000), ref: { price: 480_000n, source: 'premarket' }, shaping: S, costPpm: 0 })
     expect(buysOf(p.orders).map((o) => [o.kind, o.price, o.shares])).toEqual([
       ['main', 595_400n, 9], ['ladder', 568_500n, 1], ['ladder', 516_800n, 1], ['ladder', 473_700n, 1], ['ladder', 437_300n, 1], ['ladder', 406_000n, 1], ['ladder', 379_000n, 1], ['ladder', 355_300n, 1],
@@ -58,7 +58,7 @@ describe('ib orders: the author\'s tables', () => {
     expect(sellsOf(p.orders).map((o) => [o.kind, o.price, o.shares])).toEqual([['quarter', 595_500n, 35], ['take-profit', 757_700n, 106]])
   })
   test('big number merges every row above it (B 1000, average 39.71, reference 30.00)', () => {
-    const m = morning('first-half', { shares: 281, avg: 397_100n, cashCents: 500_000 }, { num: 7247n, den: 1000n })
+    const m = morning('first-half', { shares: 281, avg: 397_100n, cashCents: 1_275_300 }, { num: 7247n, den: 1000n })
     const p = ibPlan(m, { cycle: cycle(20, 2_000_000, 150_000), ref: { price: 300_000n, source: 'premarket' }, shaping: S, costPpm: 0 })
     const buys = buysOf(p.orders)
     expect(buys[0]).toEqual({ side: 'buy', type: 'loc', kind: 'main', price: 345_000n, shares: 28, remarks: ['big-number'] })
@@ -108,12 +108,12 @@ describe('ib orders: settings and sizing', () => {
     expect(sellsOf(p.orders).map((o) => o.kind)).toEqual(['quarter', 'take-profit'])
     expect(p.warnings).toContain('no-cash')
   })
-  test('cash below the unit after a return: the buy amount is the cash', () => {
-    const m = morning('first-half', { shares: 10, avg: 100_000n, cashCents: 6_000 }, { num: 1n, den: 1n }, { returned: true })
-    const p = ibPlan(m, { cycle: cycle(20, 200_000, 150_000), ref: { price: 100_000n, source: 'premarket' }, shaping: S, costPpm: 0 })
+  test('N − T of 1 or less: the buy amount is all the cash', () => {
+    const m = morning('second-half', { shares: 10, avg: 100_000n, cashCents: 6_000 }, { num: 39n, den: 2n })
+    const p = ibPlan(m, { cycle: cycle(20, 200_000, 150_000), ref: { price: 100_000n, source: 'premarket' }, shaping: S, costPpm: 10_000 })
     expect(p.buyAmountCents).toBe(6_000)
     expect(buysOf(p.orders).length).toBeGreaterThan(0)
-    expect(p.explain.find((s) => s.code === 'buy-amount')!.params.source).toBe('cash')
+    expect(p.explain.find((s) => s.code === 'buy-amount')!.params.source).toBe('all-cash')
   })
   test('the average row is left out when it would have no shares', () => {
     const m = morning('first-half', { shares: 1, avg: 60_000n, cashCents: 10_000 }, { num: 3n, den: 5n })

@@ -17,20 +17,20 @@ const exitCloses = [close('2026-12-07', 80_000n), close('2026-12-08', 84_000n), 
 
 describe('ib replay with a reverse threshold', () => {
   test('no schedule: the replay is the default', () => {
-    const open = { openTenths: null, changes: [] }
+    const open = { openTenths: null, openOnPrice: false, changes: [] }
     for (const day of ['2026-12-08', '2026-12-09', '2026-12-10']) {
       expect(run(byT(), day, undefined, exitCloses)).toEqual(run(byT(), day, open, exitCloses))
       expect(run(t175(), day, undefined, exitCloses)).toEqual(run(t175(), day, open, exitCloses))
     }
   })
   test('T 17.500 against 17.5 stays normal (not above); against 17.4 enters reverse by T on 12-08', () => {
-    expect(run(t175(), '2026-12-08', { openTenths: 175, changes: [] }).kind).toBe('second-half')
-    expect(run(t175(), '2026-12-08', { openTenths: 174, changes: [] })).toMatchObject({
+    expect(run(t175(), '2026-12-08', { openTenths: 175, openOnPrice: false, changes: [] }).kind).toBe('second-half')
+    expect(run(t175(), '2026-12-08', { openTenths: 174, openOnPrice: false, changes: [] })).toMatchObject({
       kind: 'reverse', reverseReason: 't', reverseDay: 1, reverseAboveTenths: 174,
     })
   })
   test('a change from 12-09: 12-08 keeps second-half, 12-09 enters reverse', () => {
-    const reverse = { openTenths: null, changes: [{ from: '2026-12-09', tenths: 170 }] }
+    const reverse = { openTenths: null, openOnPrice: false, changes: [{ from: '2026-12-09', tenths: 170, onPrice: false }] }
     const m8 = run(t175(), '2026-12-08', reverse)
     expect(m8.kind).toBe('second-half')
     expect(m8.reverseAboveTenths).toBe(190)
@@ -40,13 +40,13 @@ describe('ib replay with a reverse threshold', () => {
   })
   test("the exit test uses the morning's value: byT() and exitCloses, a change to 19.5 from 12-10 exits on 12-10", () => {
     expect(run(byT(), '2026-12-10', undefined, exitCloses)).toMatchObject({ kind: 'reverse', reverseDay: 3 })
-    const reverse = { openTenths: null, changes: [{ from: '2026-12-10', tenths: 195 }] }
+    const reverse = { openTenths: null, openOnPrice: false, changes: [{ from: '2026-12-10', tenths: 195, onPrice: false }] }
     expect(run(byT(), '2026-12-09', reverse, exitCloses)).toMatchObject({ kind: 'reverse', reverseDay: 2 })
-    expect(run(byT(), '2026-12-10', reverse, exitCloses)).toMatchObject({ kind: 'second-half', returned: true })
+    expect(run(byT(), '2026-12-10', reverse, exitCloses)).toMatchObject({ kind: 'second-half', reverseDay: 0 })
   })
   test('reverseAboveTenths is the value of the morning (190 with no schedule)', () => {
     expect(run(t175(), '2026-12-08').reverseAboveTenths).toBe(190)
     expect(run([], '2026-12-07').reverseAboveTenths).toBe(190)
-    expect(run(t175(), '2026-12-08', { openTenths: 160, changes: [] }).reverseAboveTenths).toBe(160)
+    expect(run(t175(), '2026-12-08', { openTenths: 160, openOnPrice: false, changes: [] }).reverseAboveTenths).toBe(160)
   })
 })

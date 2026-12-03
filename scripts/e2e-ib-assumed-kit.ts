@@ -8,7 +8,7 @@
  */
 import { nextTradingDay, prevTradingDay, type ISODate } from '../packages/calendar/src/index'
 import { feeCents, formatUsd, parseUsd } from '../packages/core/src/money'
-import { ibBooks, ibT, formatT, type IbCycleParams, type IbFill } from '../packages/strategies/src/infinite-buying'
+import { ibBooks, formatT, type IbCycleParams, type IbFill } from '../packages/strategies/src/infinite-buying'
 import { t } from '../packages/telegram/src/i18n'
 import type { HttpDeps } from '../apps/server/src/http/app'
 import type { DayDeps } from '../apps/server/src/pipeline/day'
@@ -80,8 +80,7 @@ export const fill = (side: 'buy' | 'sell', shares: number, price: string, filled
 /** The books of cycle 1 from the fills given: every fill counts, whatever its date. */
 export const booksOf = (fills: readonly IbFill[]) => {
   const b = ibBooks(cycleA, fills, [])
-  const tt = ibT(b.shares, b.avg, AQ_POOL_CENTS, AQ_SPLITS)
-  return { ...b, t: formatT(tt) }
+  return { ...b, t: formatT(b.t) }
 }
 
 // ---- the lines of an orders message, from the catalog -----------------------------------------------------------------------------------

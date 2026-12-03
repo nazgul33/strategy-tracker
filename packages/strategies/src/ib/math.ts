@@ -14,16 +14,6 @@ export function num(x: bigint): number {
   return Number(x)
 }
 
-export function ibT(shares: number, avg: bigint, poolCents: number, splits: IbSplits): IbFrac {
-  const pool = big('poolCents', poolCents)
-  if (pool <= 0n) throw new RangeError('poolCents must be positive')
-  if (shares <= 0) return { num: 0n, den: 1n }
-  const n = BigInt(splits)
-  const den = pool * 100n
-  const top = big('shares', shares) * avg * n
-  return top > n * den ? { num: n, den: 1n } : { num: top, den }
-}
-
 /** The normal daily budget in cents: cash × (N − T)⁻¹, rounded half up; the cash itself when N − T ≤ 1 (and when cash ≤ 0). */
 export function ibBudgetCents(cashCents: number, t: IbFrac, splits: IbSplits): number {
   if (cashCents <= 0) return cashCents

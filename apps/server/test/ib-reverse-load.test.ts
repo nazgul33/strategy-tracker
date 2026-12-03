@@ -59,9 +59,9 @@ describe('a run reads its reverse threshold schedule', () => {
     const row = (cycleId: number, tenths: number): IbReverseChangeRow => ({ id: cycleId, runId: 1, cycleId, effectiveOn: '2026-12-09', reverseAboveTenths: tenths, createdAt: 'x' })
     expect(reverseScheduleOf(cycle, [row(2, 150)])).toBeUndefined()
     expect(reverseScheduleOf({ ...cycle, reverseAboveTenths: 174 }, [row(2, 150), row(1, 160)])).toEqual({
-      openTenths: 174, changes: [{ from: '2026-12-09', tenths: 160 }],
+      openTenths: 174, openOnPrice: false, changes: [{ from: '2026-12-09', tenths: 160, onPrice: false }],
     })
-    expect(reverseScheduleOf(cycle, [row(1, 160)])).toEqual({ openTenths: null, changes: [{ from: '2026-12-09', tenths: 160 }] })
+    expect(reverseScheduleOf(cycle, [row(1, 160)])).toEqual({ openTenths: null, openOnPrice: false, changes: [{ from: '2026-12-09', tenths: 160, onPrice: false }] })
   })
 })
 
@@ -106,8 +106,8 @@ describe('nextCycle and the closed cycle', () => {
     expect(f.ib.cycles[0]).toMatchObject({ seq: 1, reverseAboveTenths: 174 })
     expect(f.ib.reverseChanges).toEqual([{ id: 1, runId, cycleId: f.ib.cycles[0]!.id, effectiveOn: '2026-12-08', reverseAboveTenths: 160, createdAt: 'x' }])
     const [c1, c2] = r.parts.cycles as [IbCycleRow, IbCycleRow]
-    expect(reverseScheduleOf(c1, r.parts.reverseChanges)).toEqual({ openTenths: 174, changes: [{ from: '2026-12-08', tenths: 160 }] })
-    expect(reverseScheduleOf(c2, r.parts.reverseChanges)).toEqual({ openTenths: 150, changes: [] })
+    expect(reverseScheduleOf(c1, r.parts.reverseChanges)).toEqual({ openTenths: 174, openOnPrice: false, changes: [{ from: '2026-12-08', tenths: 160, onPrice: false }] })
+    expect(reverseScheduleOf(c2, r.parts.reverseChanges)).toEqual({ openTenths: 150, openOnPrice: false, changes: [] })
   })
 })
 
@@ -121,12 +121,12 @@ describe('bookedSliceOf', () => {
   test('a cycle with a value or a row has its schedule; parts without change rows read none', async () => {
     const s = await setup(174)
     const parts = await loadIbParts(await s.run(), s.f.repos, TODAY)
-    expect(bookedSliceOf(parts, parts.cycles[0]!).cycle.reverse).toEqual({ openTenths: 174, changes: [] })
+    expect(bookedSliceOf(parts, parts.cycles[0]!).cycle.reverse).toEqual({ openTenths: 174, openOnPrice: false, changes: [] })
     s.change('2026-12-09', 170)
     const withRow = await loadIbParts(await s.run(), s.f.repos, TODAY)
     expect(withRow.reverseChanges).toHaveLength(1)
-    expect(bookedSliceOf(withRow, withRow.cycles[0]!).cycle.reverse).toEqual({ openTenths: 174, changes: [{ from: '2026-12-09', tenths: 170 }] })
+    expect(bookedSliceOf(withRow, withRow.cycles[0]!).cycle.reverse).toEqual({ openTenths: 174, openOnPrice: false, changes: [{ from: '2026-12-09', tenths: 170, onPrice: false }] })
     const { reverseChanges: _drop, ...partial } = withRow
-    expect(bookedSliceOf(partial, withRow.cycles[0]!).cycle.reverse).toEqual({ openTenths: 174, changes: [] })
+    expect(bookedSliceOf(partial, withRow.cycles[0]!).cycle.reverse).toEqual({ openTenths: 174, openOnPrice: false, changes: [] })
   })
 })

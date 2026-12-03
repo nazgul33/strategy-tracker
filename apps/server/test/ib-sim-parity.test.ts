@@ -54,7 +54,7 @@ describe.each([false, true])('a real run settled as assumed every evening and th
     // the story reaches what it must
     const kinds = new Set(sim.days.map((d) => d.kind))
     for (const k of ['first-half', 'second-half', 'reverse'] as const) expect(kinds.has(k)).toBe(true)
-    expect(sim.days.some((d) => JSON.parse(d.stateJson).returned === true)).toBe(true)
+    expect(sim.days.some((d, i) => i > 0 && sim.days[i - 1]!.kind === 'reverse' && d.kind !== 'reverse' && d.cycleSeq === sim.days[i - 1]!.cycleSeq)).toBe(true)
     expect(sim.cycles.length).toBeGreaterThanOrEqual(2)
     const seen = (session: string) => sim.days.some((d) => {
       const tp = d.filled.takeProfit

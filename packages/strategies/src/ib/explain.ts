@@ -5,7 +5,7 @@ import { tenthsText } from './reverse'
 import type { IbMorning, IbWarning } from './types'
 
 export type IbExplainCode =
-  | 'mode' | 'reverse-entered' | 'reverse-exit-test' | 'returned' | 't' | 'half' | 'cash' | 'buy-amount' | 'star' | 'star-reverse' | 'ref'
+  | 'mode' | 'reverse-entered' | 'reverse-stay-test' | 't-running' | 'half' | 'cash' | 'buy-amount' | 'star' | 'star-reverse' | 'ref'
   | 'row-main' | 'row-average' | 'ladder' | 'big-number' | 'quarter' | 'take-profit' | 'reverse-sell' | 'warning'
   | 'assumed-day' | 'assumed-fill' | 'assumed-uncertain'
 export interface IbExplainStep { code: IbExplainCode; params: Record<string, string | number> }
@@ -15,7 +15,7 @@ export interface IbTrace {
   input: IbPlanInput
   orders: IbOrder[]
   warnings: IbWarning[]
-  budget: { source: 'unit' | 'cash' | 'quarter-cash'; cents: number; netCents: bigint } | null
+  budget: { source: 'budget' | 'all-cash' | 'quarter-cash' | 'quarter-capped'; cents: number; netCents: bigint } | null
   star: bigint | null
   starPpm: number | null
   closes: bigint[] | null
@@ -34,28 +34,30 @@ export function ibExplain(x: IbTrace): IbExplainStep[] {
   const reverse = m.kind === 'reverse'
   const out: IbExplainStep[] = []
   const add = (code: IbExplainCode, params: Record<string, string | number>): void => { out.push({ code, params }) }
-  const unit = formatUsd(roundDiv(big('poolCents', cycle.poolCents), BigInt(cycle.splits)) * 100n)
   const t = formatT(m.t)
   const order = (kind: IbOrder['kind']): IbOrder | undefined => x.orders.find((o) => o.kind === kind)
 
   add('mode', { kind: m.kind })
   if (reverse) {
-    const exit = reverseExitAbove(m.books.avg, cycle.volatilityPpm)
+    const line = reverseExitAbove(m.books.avg, cycle.volatilityPpm)
     const standard = (cycle.splits - 1) * 10
     const above = m.reverseAboveTenths ?? standard
     const entered: Record<string, string | number> = { on: m.reverseEnteredOn ?? '', reason: m.reverseReason ?? '', day: m.reverseDay }
     if (m.reverseReason === 't' && above !== standard) entered.above = tenthsText(above)
     add('reverse-entered', entered)
-    add('reverse-exit-test', {
-      lastClose: usd(m.lastClose), exitAbove: formatUsd(roundDiv(exit.num, exit.den)), t, tMax: above % 10 === 0 ? above / 10 : tenthsText(above),
+    add('reverse-stay-test', {
+      lastClose: usd(m.lastClose),
+      line: formatUsd(roundDiv(line.num, line.den)),
+      oneShare: m.lastClose === null ? '' : formatUsd(roundDiv(m.lastClose * (M + big('costPpm', cycle.costPpm)), M)),
+      t,
+      tMax: above % 10 === 0 ? above / 10 : tenthsText(above),
     })
   }
-  if (m.returned && !reverse && m.kind !== 'first-buy') add('returned', {})
-  if (m.books.shares > 0) add('t', { shares: m.books.shares, avg: formatUsd(m.books.avg), unit, t })
+  if (m.books.shares > 0) add('t-running', { t, n: cycle.splits })
   if (m.kind === 'first-half' || m.kind === 'second-half') {
     add('half', { t, half: cycle.splits / 2, which: m.kind === 'first-half' ? 'first' : 'second' })
   }
-  add('cash', { cash: dollars(m.books.cashCents), unit, surplus: dollars(cycle.surplusCents) })
+  add('cash', { cash: dollars(m.books.cashCents), surplus: dollars(cycle.surplusCents) })
   if (x.budget) {
     add('buy-amount', { source: x.budget.source, amount: dollars(x.budget.cents), feePpm: costPpm, net: formatUsd(x.budget.netCents * 100n) })
   }

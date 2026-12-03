@@ -2,7 +2,7 @@ import type { ISODate } from '@st/core'
 import { roundDiv } from '@st/core/money'
 import { prevTradingDay } from '@st/calendar'
 import {
-  formatT, ibBooks, ibCloseAt, ibPlan, splitBand,
+  formatT, ibBooks, ibBudgetCents, ibCloseAt, ibPlan, splitBand,
   type IbDayKind, type IbExplainStep, type IbMode, type IbMorning, type IbOrder, type IbRef, type IbSettings, type IbShaping, type IbWarning,
 } from '@st/strategies/infinite-buying'
 import type { RunStatus } from '../repo-types'
@@ -25,9 +25,9 @@ export interface IbRunView {
 }
 export interface IbPlanView {
   date: ISODate; provisional: boolean; blocked: 'paused' | 'split-expected' | 'no-close' | 'no-funds' | 'unsettled' | null
-  kind: IbDayKind; mode: IbMode; reverseDay: number; reverseEnteredOn: ISODate | null; reverseReason: 't' | 'cash' | null; returned: boolean
+  kind: IbDayKind; mode: IbMode; reverseDay: number; reverseEnteredOn: ISODate | null; reverseReason: 't' | 'price' | null
   t: string; shares: number; avg: bigint | null; cashCents: number
-  unitCents: number; buyAmountCents: number; starPrice: bigint | null; starPpm: number | null
+  budgetCents: number; buyAmountCents: number; starPrice: bigint | null; starPpm: number | null
   ref: IbRef | null; lastClose: bigint | null; prevCloses: bigint[]
   orders: IbOrder[]; warnings: IbWarning[]; explain: IbExplainStep[]
   /** The recorded splits the run has not answered yet; the figures above already count them. */
@@ -45,6 +45,8 @@ export interface IbPlanView {
   expectedSplit: IbExpectedSplit | null
   /** The threshold, in tenths, the plan's morning used (resolved: never null). Logged with the state. */
   reverseAboveTenths: number
+  /** Whether the price trigger applied to the plan's morning. Logged with the state. */
+  reverseOnPrice: boolean
 }
 export interface IbLaterSplit { effectiveOn: ISODate; ratioNum: number; ratioDen: number }
 export interface IbCycleView {
@@ -118,11 +120,11 @@ export function planView(i: {
   const assumedSteps = assumedExplain(assumedDays)
   const base: IbPlanView = {
     date: i.date ?? m.date, provisional: false, blocked: null, kind: m.kind, mode: m.mode, reverseDay: m.reverseDay, reverseEnteredOn: m.reverseEnteredOn,
-    reverseReason: m.reverseReason, returned: m.returned, t: formatT(m.t), shares: m.books.shares, avg: m.books.shares > 0 ? m.books.avg : null,
-    cashCents: m.books.cashCents, unitCents: Number(roundDiv(BigInt(cycle.poolCents), BigInt(cycle.splits))), buyAmountCents: 0, starPrice: null,
+    reverseReason: m.reverseReason, t: formatT(m.t), shares: m.books.shares, avg: m.books.shares > 0 ? m.books.avg : null,
+    cashCents: m.books.cashCents, budgetCents: ibBudgetCents(m.books.cashCents, m.t, cycle.splits), buyAmountCents: 0, starPrice: null,
     starPpm: null, ref: null, lastClose, prevCloses: m.prevCloses, orders: [], warnings: m.warnings, explain: assumedSteps,
     assumedSplits: i.assumedSplits, assumedDays, notCountedYet: i.notCountedYet, early: i.early, expectedSplit: i.expectedSplit,
-    reverseAboveTenths: m.reverseAboveTenths ?? (cycle.splits - 1) * 10,
+    reverseAboveTenths: m.reverseAboveTenths ?? (cycle.splits - 1) * 10, reverseOnPrice: m.reverseOnPrice,
   }
   if (run.status !== 'active' || m.kind === 'held') return { ...base, blocked: 'paused' }
   if (i.expectedSplit !== null) return { ...base, blocked: 'split-expected' }

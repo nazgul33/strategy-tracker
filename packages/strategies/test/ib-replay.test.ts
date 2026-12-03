@@ -13,6 +13,7 @@ interface Opts { corrections?: IbCorrection[]; holds?: IbHold[]; closes?: IbClos
 const run = (fills: IbFill[], target: string, o: Opts = {}) =>
   ibReplay({ cycle: o.cycle ?? cycle, fills, corrections: o.corrections ?? [], holds: o.holds ?? [], closes: o.closes ?? [], priceSplits: o.priceSplits ?? [], target })
 
+const cycleP: IbCycleParams = { ...cycle, reverse: { openTenths: null, openOnPrice: true, changes: [] } }
 const byCash = () => [buy(190, 100_000n, '2026-12-07', 500)]
 const byT = () => [buy(191, 100_000n, '2026-12-07')]
 const exitCloses = [close('2026-12-07', 80_000n), close('2026-12-08', 84_000n), close('2026-12-09', 86_000n)]
@@ -34,30 +35,15 @@ describe('ib replay', () => {
     expect(formatT(lo.t)).toBe('9.900')
     expect(run([buy(100, 100_000n, '2026-12-07')], '2026-12-08').kind).toBe('second-half')
   })
-  test('entry by cash', () => {
-    const m = run(byCash(), '2026-12-08')
-    expect(m).toMatchObject({ kind: 'reverse', mode: 'reverse', reverseDay: 1, reverseReason: 'cash', reverseEnteredOn: '2026-12-08' })
-    expect(formatT(m.t)).toBe('19.000')
-  })
   test('entry by T', () => {
     expect(run(byT(), '2026-12-08')).toMatchObject({ kind: 'reverse', reverseReason: 't', reverseDay: 1 })
   })
-  test('a cash correction moves the trigger', () => {
-    const corr: IbCorrection[] = [{ id: 1, kind: 'cash', effectiveOn: '2026-12-08', amountCents: 1_000 }]
-    expect(run(byCash(), '2026-12-08', { corrections: corr }).kind).toBe('second-half')
-  })
-  test('exit needs both the price test and T', () => {
-    const o = { closes: exitCloses }
-    expect(run(byCash(), '2026-12-09', o)).toMatchObject({ kind: 'reverse', reverseDay: 2 })
-    expect(run(byCash(), '2026-12-10', o)).toMatchObject({ kind: 'second-half', returned: true, reverseDay: 0, mode: 'normal', reverseReason: null, reverseEnteredOn: null })
+  test('exit needs every stay condition false', () => {
+    const o = { closes: exitCloses, cycle: cycleP }
+    const fills = [buy(190, 100_000n, '2026-12-07')]
+    expect(run(fills, '2026-12-09', o)).toMatchObject({ kind: 'reverse', reverseDay: 2 })
+    expect(run(fills, '2026-12-10', o)).toMatchObject({ kind: 'second-half', reverseDay: 0, mode: 'normal', reverseReason: null, reverseEnteredOn: null })
     expect(run(byT(), '2026-12-10', o)).toMatchObject({ kind: 'reverse', reverseDay: 3 })
-  })
-  test('after a return the cash test is off; a T breach re-enters', () => {
-    const closes = [...exitCloses, close('2026-12-10', 86_000n)]
-    const fills = byCash()
-    expect(run(fills, '2026-12-11', { closes }).kind).toBe('second-half')
-    const again = run([...fills, buy(2, 100_000n, '2026-12-10')], '2026-12-11', { closes })
-    expect(again).toMatchObject({ kind: 'reverse', reverseReason: 't', reverseDay: 1, returned: true })
   })
   test('held days do not count', () => {
     const closes = [close('2026-12-07', 80_000n), close('2026-12-08', 80_000n), close('2026-12-09', 80_000n), close('2026-12-10', 80_000n)]
@@ -83,7 +69,7 @@ describe('ib replay', () => {
     expect(early).toMatchObject({ kind: 'reverse', reverseDay: 1, lastClose: 100_000n, prevCloses: [100_000n] })
     expect(early.books).toMatchObject({ shares: 190, avg: 100_000n })
     const m = run(byCash(), '2026-12-10', o)
-    expect(m).toMatchObject({ kind: 'second-half', returned: true, lastClose: 53_000n, prevCloses: [50_000n, 52_000n, 53_000n] })
+    expect(m).toMatchObject({ kind: 'reverse', reverseDay: 3, lastClose: 53_000n, prevCloses: [50_000n, 52_000n, 53_000n] })
     expect(m.books).toMatchObject({ shares: 380, avg: 50_000n })
     const alreadySplit = [buy(380, 50_000n, '2026-12-07', 500)]
     expect(m).toEqual(run(alreadySplit, '2026-12-10', { closes: adjustedCloses, priceSplits: [] }))

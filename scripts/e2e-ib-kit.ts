@@ -7,7 +7,7 @@
 import { nextTradingDay, prevTradingDay, type ISODate } from '../packages/calendar/src/index'
 import { ceilDiv, floorCents, formatUsd, parseUsd, roundDiv } from '../packages/core/src/money'
 import type { OHLCBar, SplitEvent } from '../packages/market-data/src/yahoo'
-import { formatT, ibBooks, ibT, starPrice, type IbCorrection, type IbCycleParams, type IbFill } from '../packages/strategies/src/infinite-buying'
+import { formatT, ibBooks, starPrice, type IbCorrection, type IbCycleParams, type IbFill } from '../packages/strategies/src/infinite-buying'
 import { evalCents } from '../packages/strategies/src/value-rebalancing'
 import { t } from '../packages/telegram/src/i18n'
 import type { HttpDeps } from '../apps/server/src/http/app'
@@ -131,7 +131,7 @@ export function makeIbKit(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, sent: rea
   /** The books of the first cycle at the morning of `day`, from the ledger; without a day, every fill counts. */
   const at = (day?: ISODate) => {
     const b = ibBooks(cycle1, ledger.fills, ledger.corrections, day)
-    const tt = ibT(b.shares, b.avg, POOL_CENTS, SPLITS)
+    const tt = b.t
     return { b, t: tt, text: formatT(tt), star: b.shares > 0 ? starPrice(b.avg, tt, SPLITS, VOLATILITY_PPM) : 0n }
   }
 

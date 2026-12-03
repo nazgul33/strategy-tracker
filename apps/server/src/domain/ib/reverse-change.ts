@@ -12,7 +12,7 @@ export function reverseScheduleOf(cycle: IbCycleRow, changes: readonly IbReverse
   const own = (changes ?? []).filter((c) => c.cycleId === cycle.id)
   const openTenths = cycle.reverseAboveTenths ?? null
   if (openTenths === null && own.length === 0) return undefined
-  return { openTenths, changes: own.map((c) => ({ from: c.effectiveOn, tenths: c.reverseAboveTenths })) }
+  return { openTenths, openOnPrice: false, changes: own.map((c) => ({ from: c.effectiveOn, tenths: c.reverseAboveTenths, onPrice: false })) }
 }
 
 /** The raw value on `day`: the last change dated on or before it, else openTenths; null (N − 1) with no schedule. */

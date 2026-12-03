@@ -23,28 +23,31 @@ export interface IbPlan {
 const M = 1_000_000n
 const CENT = 100n
 
-interface Budget { source: 'unit' | 'cash' | 'quarter-cash'; cents: number; bnNum: bigint; bnDen: bigint }
+interface Budget { source: 'budget' | 'all-cash' | 'quarter-cash' | 'quarter-capped'; cents: number; bnNum: bigint; bnDen: bigint }
 interface Day { buys: IbOrder[]; sells: IbOrder[] }
 interface Ctx { m: IbMorning; input: IbPlanInput; trace: IbTrace; warn: (w: IbWarning) => void }
 
 const order = (side: 'buy' | 'sell', type: IbOrderType, kind: IbOrderKind, price: bigint | null, shares: bigint | number, remarks: IbRemark[] = []): IbOrder =>
   ({ side, type, kind, price, shares: typeof shares === 'bigint' ? num(shares) : shares, remarks })
 
-function budget(cashCents: number, cycle: IbCycleParams, costPpm: number, reverse: boolean): Budget {
-  const cash = big('cashCents', cashCents)
-  const pool = big('poolCents', cycle.poolCents)
-  const splits = BigInt(cycle.splits)
-  let source: Budget['source'] = 'unit'
-  let top = pool
-  let den = splits
-  if (reverse) {
+function budget(m: IbMorning, cycle: IbCycleParams, costPpm: number, reverse: boolean): Budget {
+  const cash = big('cashCents', m.books.cashCents)
+  const left = BigInt(cycle.splits) * m.t.den - m.t.num
+  let source: Budget['source']
+  let top: bigint
+  let den: bigint
+  if (reverse && left <= 4n * m.t.den) {
     source = 'quarter-cash'
     top = cash
     den = 4n
-  } else if (pool > cash * splits) {
-    source = 'cash'
+  } else if (!reverse && left <= m.t.den) {
+    source = 'all-cash'
     top = cash
     den = 1n
+  } else {
+    source = reverse ? 'quarter-capped' : 'budget'
+    top = cash * m.t.den
+    den = left
   }
   return { source, cents: num(roundDiv(top, den)), bnNum: top * CENT * M, bnDen: den * (M + big('costPpm', costPpm)) }
 }
@@ -88,7 +91,7 @@ function setBudget(c: Ctx, b: Budget, buys: IbOrder[]): void {
 
 function normalDay(c: Ctx): Day {
   const { m, input: { cycle, ref, shaping, costPpm } } = c
-  const b = budget(m.books.cashCents, cycle, costPpm, false)
+  const b = budget(m, cycle, costPpm, false)
   const first = m.kind === 'first-buy'
   const day: Day = { buys: [], sells: [] }
   let mainPrice: bigint
@@ -153,7 +156,7 @@ function reverseDay(c: Ctx): Day {
   if (held <= 0n) return day
   const half = 2n * held / BigInt(cycle.splits)
   const qs = half < 1n ? 1n : half
-  const b = budget(m.books.cashCents, cycle, costPpm, true)
+  const b = budget(m, cycle, costPpm, true)
   const price = s - CENT
   const nb = m.books.cashCents > 0 && price > 0n ? b.bnNum / (b.bnDen * price) : 0n
   if (m.reverseDay === 1 || nb < 1n) {

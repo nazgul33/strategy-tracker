@@ -2,8 +2,8 @@ import { roundDiv } from '@st/core/money'
 import type { ISODate } from '@st/core'
 import { isTradingDay, nextTradingDay, prevTradingDay } from '@st/calendar'
 import { ibBooksStepper } from './books'
-import { cmpFrac, cmpTenths, ibT, reverseExitAbove } from './math'
-import { reverseAboveOn } from './reverse'
+import { cmpFrac, cmpTenths, reverseExitAbove } from './math'
+import { reverseAboveOn, reverseOnPriceOn } from './reverse'
 import type { IbClose, IbCorrection, IbCycleParams, IbDayKind, IbFill, IbHold, IbMode, IbMorning, IbPriceSplit, IbWarning } from './types'
 
 /** A stored close in the share basis of `morning`, read through the splits recorded for the ticker. */
@@ -46,14 +46,13 @@ export function ibReplay(i: {
   let mode: IbMode = 'normal'
   let reverseDay = 0
   let reverseEnteredOn: ISODate | null = null
-  let reverseReason: 't' | 'cash' | null = null
-  let returned = false
+  let reverseReason: 't' | 'price' | null = null
   const booksAt = ibBooksStepper(cycle, fills, corrections)
   let seen = 0
 
   for (; d <= target; d = nextTradingDay(d)) {
     const books = booksAt(d)
-    const t = ibT(books.shares, books.avg, cycle.poolCents, n)
+    const t = books.t
     const prev = prevTradingDay(d)
     while (seen < closes.length && closes[seen]!.date < d) seen++
     const prevCloses = closes.slice(Math.max(0, seen - 5), seen).map((c) => ibCloseAt(c, priceSplits, d))
@@ -63,8 +62,9 @@ export function ibReplay(i: {
     const lastClose = lastRow ? ibCloseAt(lastRow, priceSplits, d) : null
     const warnings: IbWarning[] = d === target && lastClose === null ? ['missing-close'] : []
     const above = reverseAboveOn(cycle, d)
+    const onPrice = reverseOnPriceOn(cycle, d)
     const out = (kind: IbDayKind): IbMorning => ({
-      date: d, kind, books, t, mode, reverseDay, reverseEnteredOn, reverseReason, reverseAboveTenths: above, returned, lastClose, prevCloses, warnings,
+      date: d, kind, books, t, mode, reverseDay, reverseEnteredOn, reverseReason, reverseAboveTenths: above, reverseOnPrice: onPrice, lastClose, prevCloses, warnings,
     })
 
     if (books.shares === 0 && books.sells > 0) return out('cycle-ended')
@@ -82,27 +82,26 @@ export function ibReplay(i: {
     }
 
     let kind: IbDayKind = 'reverse'
+    const line = reverseExitAbove(books.avg, cycle.volatilityPpm).num
+    const overT = cmpTenths(t, above) > 0
     if (mode === 'reverse') {
-      const exit = lastClose !== null
-        && lastClose * 1_000_000n > reverseExitAbove(books.avg, cycle.volatilityPpm).num
-        && cmpTenths(t, above) <= 0
-      if (exit) {
+      const below = lastClose === null || lastClose * 1_000_000n < line
+      const short = lastClose !== null && lastClose * (1_000_000n + BigInt(cycle.costPpm)) > BigInt(books.cashCents) * 100n * 1_000_000n
+      if (below || short || overT) {
+        reverseDay++
+      } else {
         mode = 'normal'
         reverseDay = 0
         reverseEnteredOn = null
         reverseReason = null
-        returned = true
-      } else {
-        reverseDay++
       }
     } else {
-      const byT = cmpTenths(t, above) > 0
-      const byCash = !returned && books.cashCents * n < cycle.poolCents
-      if (byT || byCash) {
+      const byPrice = onPrice && lastClose !== null && lastClose * 1_000_000n < line
+      if (overT || byPrice) {
         mode = 'reverse'
         reverseDay = 1
         reverseEnteredOn = d
-        reverseReason = byT ? 't' : 'cash'
+        reverseReason = overT ? 't' : 'price'
       }
     }
     if (mode === 'normal') kind = cmpFrac(t, n / 2) < 0 ? 'first-half' : 'second-half'

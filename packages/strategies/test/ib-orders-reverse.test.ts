@@ -7,8 +7,8 @@ const cycle = (splits: 20 | 30 | 40): IbCycleParams => ({ startDate: '2026-12-07
 const five = [486_200n, 486_200n, 486_200n, 486_200n, 486_200n]
 
 const reverse = (o: { reverseDay?: number; shares?: number; cashCents?: number; prevCloses?: bigint[] } = {}): IbMorning => ({
-  date: '2026-12-08', kind: 'reverse', t: { num: 3281n, den: 100n }, mode: 'reverse', reverseDay: o.reverseDay ?? 2,
-  reverseEnteredOn: '2026-12-07', reverseReason: 't', returned: false, lastClose: 486_200n, prevCloses: o.prevCloses ?? five, warnings: [],
+  date: '2026-12-08', kind: 'reverse', t: { num: 3950n, den: 100n }, mode: 'reverse', reverseDay: o.reverseDay ?? 2,
+  reverseEnteredOn: '2026-12-07', reverseReason: 't', reverseOnPrice: false, lastClose: 486_200n, prevCloses: o.prevCloses ?? five, warnings: [],
   books: { shares: o.shares ?? 190, avg: 600_000n, cashCents: o.cashCents ?? 217_788, feesCents: 0, realizedCents: 0, buys: 1, sells: 0, t: { num: 0n, den: 1n } },
 })
 const run = (m: IbMorning, price = 400_000n, splits: 20 | 40 = 40) => ibPlan(m, { cycle: cycle(splits), ref: { price, source: 'premarket' }, shaping: S, costPpm: 0 })
@@ -27,6 +27,16 @@ describe('ib reverse mode orders', () => {
     expect(p.starPrice).toBe(486_200n)
     expect(p.starPpm).toBeNull()
     expect(p.buyAmountCents).toBe(54_447)
+  })
+  test('day 2 with T 32.81 of 40: the quarter is capped at cash ÷ (N − T)', () => {
+    const m = { ...reverse(), t: { num: 3281n, den: 100n } }
+    const p = run(m)
+    expect(buysOf(p.orders).map((o) => [o.kind, o.price, o.shares])).toEqual([
+      ['reverse-buy', 486_100n, 6], ['ladder', 432_700n, 1], ['ladder', 378_600n, 1], ['ladder', 336_500n, 1], ['ladder', 302_900n, 1],
+    ])
+    expect(sellsOf(p.orders)).toEqual([{ side: 'sell', type: 'loc', kind: 'reverse-sell', price: 486_200n, shares: 9, remarks: [] }])
+    expect(p.buyAmountCents).toBe(30_290)
+    expect(p.explain.find((s) => s.code === 'buy-amount')!.params).toEqual({ source: 'quarter-capped', amount: '302.90', feePpm: 0, net: '302.90' })
   })
   test('day 1: one market-on-close sell and no buy', () => {
     const p = run(reverse({ reverseDay: 1 }))

@@ -7,7 +7,7 @@ export const IB_CATALOG: Record<string, MsgEntry> = {
   'ib-mode-reverse': { en: 'Mode: reverse day {day}, since {since}{why}', ko: '모드: 리버스 {day}일째, {since}부터{why}' },
   'ib-why-t': { en: ', because T went above N − 1', ko: ', T가 N − 1을 넘었기 때문' },
   'ib-why-t-above': { en: ', because T went above {above}', ko: ', T가 {above}을(를) 넘었기 때문' },
-  'ib-why-cash': { en: ', because the cash fell below one unit', ko: ', 현금이 1회 매수금보다 적어졌기 때문' },
+  'ib-why-price': { en: ', because the last close fell below average × (1 − accepted volatility range)', ko: ', 직전 종가가 평단가 × (1 − 허용 변동폭) 아래로 내려갔기 때문' },
   'ib-day-first-buy': { en: 'first buy', ko: '첫 매수' },
   'ib-day-first-half': { en: 'first half', ko: '전반전' },
   'ib-day-second-half': { en: 'second half', ko: '후반전' },
