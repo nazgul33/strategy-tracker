@@ -1,9 +1,9 @@
-import type { IbCycleRow, IbReverseChangeRepo, IbReverseChangeRow, NewIbReverseChange } from '../src/domain/ib/repo-types'
+import type { IbCycleRow, IbReverseChangeRepo, IbReverseChangeRow, IbRunRow, NewIbReverseChange } from '../src/domain/ib/repo-types'
 import { carryReverseChanges } from '../src/domain/ib/reverse-change'
 import { FAKE_CREATED_AT } from './booking-fakes'
 
 /** The change rows of the in-memory IB repositories and the one write the real `updateSettings` makes to them. */
-export function makeIbReverseFake(cycles: IbCycleRow[]) {
+export function makeIbReverseFake(cycles: IbCycleRow[], runs: IbRunRow[]) {
   const changes: IbReverseChangeRow[] = []
   let last = 0 // like AUTO_INCREMENT: an id is never handed out again after a delete
   const byCycleDayId = (a: IbReverseChangeRow, b: IbReverseChangeRow) =>
@@ -11,6 +11,17 @@ export function makeIbReverseFake(cycles: IbCycleRow[]) {
 
   const ibReverseChangeRepo = {
     async listForRun(runId: number) { return changes.filter((c) => c.runId === runId).sort(byCycleDayId).map((c) => ({ ...c })) },
+    async takeBack(runId: number, cycleId: number, effectiveOn: string, runTenths: number | null) {
+      const i = changes.findIndex((c) => c.runId === runId && c.cycleId === cycleId && c.effectiveOn === effectiveOn)
+      if (i < 0) return false
+      changes.splice(i, 1)
+      const run = runs.find((r) => r.id === runId)
+      if (run !== undefined) {
+        if (runTenths === null) delete run.reverseAboveTenths
+        else run.reverseAboveTenths = runTenths
+      }
+      return true
+    },
   } satisfies IbReverseChangeRepo
 
   /** Throws for a change that is not a change of a cycle of run `runId`; the caller checks before it writes anything. */

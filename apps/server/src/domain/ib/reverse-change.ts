@@ -15,6 +15,13 @@ export function reverseScheduleOf(cycle: IbCycleRow, changes: readonly IbReverse
   return { openTenths, changes: own.map((c) => ({ from: c.effectiveOn, tenths: c.reverseAboveTenths })) }
 }
 
+/** The raw value on `day`: the last change dated on or before it, else openTenths; null (N − 1) with no schedule. */
+export function rawReverseOn(schedule: IbReverseSchedule | undefined, day: ISODate): number | null {
+  let tenths = schedule?.openTenths ?? null
+  for (const c of schedule?.changes ?? []) if (c.from <= day) tenths = c.tenths
+  return tenths
+}
+
 /**
  * The row to write so that `tenths` applies from `day` in `cycle`, or null when the resolved value on `day` is already `tenths`
  * and the cycle has no row after `day`.

@@ -77,7 +77,7 @@ export function makeIbFakes(opts: {
   const settled: IbSettledDayRow[] = []
   const notices: { runId: number; tradeDate: string; kind: IbDayNoticeKind }[] = []
   const visionReviews: IbVisionReviewRow[] = []
-  const reverse = makeIbReverseFake(cycles)
+  const reverse = makeIbReverseFake(cycles, runs)
   const cycleId = idSource()
   const fillId = idSource()
   const correctionId = idSource()

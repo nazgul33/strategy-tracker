@@ -1,8 +1,12 @@
 import { Hono } from 'hono'
+import { DomainError } from '@st/core'
 import type { HttpDeps } from '../app'
+import { IbNotFoundError } from '../../domain/ib/entry'
 import { nyNowOf } from '../../domain/ib/order-day'
+import { takeBackReverseChange } from '../../domain/ib/reverse-take-back'
 import { IbBadInput, parseIbSettings, updateIbSettings } from '../../domain/ib/runs'
 import { checkIbSettings, reverseChoiceApplies } from '../../domain/ib/settings-check'
+import { realDay } from '../../sim/ib-sim-run'
 import { sendChangedOrders } from '../../wire/ib-orders'
 import { ibRunParam } from './ib-entries'
 
@@ -51,6 +55,20 @@ export function ibSettingsRouter(deps: HttpDeps): Hono {
       ...read, notify: { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: deps.repos.notificationRepo },
     }, { onlyReplace: true })
     return c.json({ resent })
+  })
+
+  r.delete('/runs/:id/reverse-changes/:date', async (c) => {
+    const run = await ibRunParam(deps, c.req.param('id') ?? '')
+    const date = c.req.param('date') ?? ''
+    if (!run || !realDay(date)) return c.json(NOT_FOUND, 404)
+    try {
+      await takeBackReverseChange(run, date, readDeps())
+      return c.body(null, 204)
+    } catch (e) {
+      if (e instanceof IbNotFoundError) return c.json(NOT_FOUND, 404)
+      if (e instanceof DomainError) return c.json({ error: e.kind }, 409)
+      throw e
+    }
   })
 
   return r

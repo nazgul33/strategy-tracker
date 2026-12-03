@@ -173,6 +173,53 @@ export function reverseRepoCases(make: () => Promise<ReverseRepos>): void {
     expect(await r.ibReverseChangeRepo.listForRun(other)).toEqual([])
   })
 
+  test('takeBack deletes the one row and writes the run\'s value (a number, and null); other rows, cycles and runs untouched', async () => {
+    const r = await make()
+    const input = newRun()
+    const id = await r.ibRunRepo.create(input)
+    const c1 = (await r.ibCycleRepo.latest(id))!.id
+    const c2 = await r.ibCycleRepo.open(newCycle(id, 2))
+    const change = (cycleId: number, effectiveOn: string, tenths: number) =>
+      r.ibRunRepo.updateSettings(id, { ...input, reverseAboveTenths: tenths }, 25, { runId: id, cycleId, effectiveOn, reverseAboveTenths: tenths })
+    await change(c1, '2027-01-10', 120)
+    await change(c2, '2027-02-10', 110)
+    await change(c2, '2027-02-20', 105)
+    const otherInput = newRun()
+    const other = await r.ibRunRepo.create(otherInput)
+    const otherCycle = (await r.ibCycleRepo.latest(other))!.id
+    await r.ibRunRepo.updateSettings(other, { ...otherInput, reverseAboveTenths: 130 }, 25, { runId: other, cycleId: otherCycle, effectiveOn: '2027-02-20', reverseAboveTenths: 130 })
+
+    expect(await r.ibReverseChangeRepo.takeBack(id, c2, '2027-02-20', 110)).toBe(true)
+    expect(shown(await r.ibReverseChangeRepo.listForRun(id))).toEqual([[c1, '2027-01-10', 120], [c2, '2027-02-10', 110]])
+    expect((await r.ibRunRepo.get(id))!.reverseAboveTenths ?? null).toBe(110)
+    expect(await r.ibReverseChangeRepo.takeBack(id, c2, '2027-02-10', null)).toBe(true)
+    expect(shown(await r.ibReverseChangeRepo.listForRun(id))).toEqual([[c1, '2027-01-10', 120]])
+    expect((await r.ibRunRepo.get(id))!.reverseAboveTenths ?? null).toBeNull()
+    expect((await r.ibCycleRepo.listForRun(id)).map((c) => c.id)).toEqual([c1, c2])
+    // Another run's row of the same day, and the run's value of another run.
+    expect(shown(await r.ibReverseChangeRepo.listForRun(other))).toEqual([[otherCycle, '2027-02-20', 130]])
+    expect((await r.ibRunRepo.get(other))!.reverseAboveTenths ?? null).toBe(130)
+    // A row named with another run's id or another cycle's is no row.
+    expect(await r.ibReverseChangeRepo.takeBack(id, otherCycle, '2027-02-20', 140)).toBe(false)
+    expect(await r.ibReverseChangeRepo.takeBack(other, c2, '2027-02-20', 140)).toBe(false)
+    expect(shown(await r.ibReverseChangeRepo.listForRun(other))).toEqual([[otherCycle, '2027-02-20', 130]])
+    expect((await r.ibRunRepo.get(other))!.reverseAboveTenths ?? null).toBe(130)
+    expect((await r.ibRunRepo.get(id))!.reverseAboveTenths ?? null).toBeNull()
+  })
+
+  test('takeBack of a day with no row answers false and leaves the run\'s value as it was', async () => {
+    const r = await make()
+    const input = newRun({ reverseAboveTenths: 160 })
+    const id = await r.ibRunRepo.create(input)
+    const c1 = (await r.ibCycleRepo.latest(id))!.id
+    await r.ibRunRepo.updateSettings(id, { ...input, reverseAboveTenths: 170 }, 25, { runId: id, cycleId: c1, effectiveOn: '2027-01-10', reverseAboveTenths: 170 })
+    expect(await r.ibReverseChangeRepo.takeBack(id, c1, '2027-01-11', 150)).toBe(false)
+    expect(shown(await r.ibReverseChangeRepo.listForRun(id))).toEqual([[c1, '2027-01-10', 170]])
+    expect((await r.ibRunRepo.get(id))!.reverseAboveTenths ?? null).toBe(170)
+    expect(await r.ibReverseChangeRepo.takeBack(id, c1 + 1000, '2027-01-10', 150)).toBe(false)
+    expect((await r.ibRunRepo.get(id))!.reverseAboveTenths ?? null).toBe(170)
+  })
+
   test('ibCycleRepo.open stores reverseAboveTenths', async () => {
     const r = await make()
     const id = await r.ibRunRepo.create(newRun())
