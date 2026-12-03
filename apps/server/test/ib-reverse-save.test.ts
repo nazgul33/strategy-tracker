@@ -133,7 +133,40 @@ describe('updateIbSettings writes the change row', () => {
     expect(t.rows()).toEqual([[t.cycleId, '2026-12-08', null]])
   })
 
-  test('a closed cycle\'s rows are untouched by a save', async () => {
+  test('a cycle that waits to be settled (an unanswered split) gets no row; the run\'s value is saved', async () => {
+    const f = makeFakes()
+    const runId = await f.repos.ibRunRepo.create(ibRunInput('TQQQ', 'Tq', '2026-12-01'))
+    await f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-12-03', numerator: 2, denominator: 1 }, [], null)
+    const fill = (side: 'buy' | 'sell', shares: number, price: bigint, filledOn: string) =>
+      f.repos.ibFillRepo.insert({ runId, side, shares, price, fee: 0, filledOn, source: 'manual', orderKind: null, orderPrice: null })
+    await fill('buy', 10, 1_000_000n, '2026-12-02')
+    await fill('sell', 20, 600_000n, '2026-12-04')
+    const now = { today: '2026-12-07', time: '05:00' }
+    expect((await ensureCycle((await f.repos.ibRunRepo.get(runId))!, f.repos, '2026-12-07')).waiting).toBe(true)
+    f.ib.reverseChanges.push({ id: 1, runId, cycleId: f.ib.cycles[0]!.id, effectiveOn: '2026-12-03', reverseAboveTenths: 150, createdAt: 'x' })
+
+    expect(await updateIbSettings(runId, base({ reverseAboveTenths: 174 }), 0, { repos: f.repos, now })).toBe(true)
+    expect(f.ib.reverseChanges.map((r) => [r.effectiveOn, r.reverseAboveTenths])).toEqual([['2026-12-03', 150]])
+    expect(f.ib.cycles).toHaveLength(1)
+    expect((await f.repos.ibRunRepo.get(runId))!.reverseAboveTenths).toBe(174)
+  })
+
+  test('a cycle that ended with no funds for the next gets no row; the run\'s value is saved', async () => {
+    const f = makeFakes()
+    const runId = await f.repos.ibRunRepo.create(ibRunInput('TQQQ', 'Tq', '2026-12-07'))
+    const fill = (side: 'buy' | 'sell', price: bigint, filledOn: string) =>
+      f.repos.ibFillRepo.insert({ runId, side, shares: 9, price, fee: 0, filledOn, source: 'manual', orderKind: null, orderPrice: null })
+    await fill('buy', 2_000_000_000n, '2026-12-07')
+    await fill('sell', 1n, '2026-12-08')
+    const now = { today: '2026-12-10', time: '05:00' }
+    expect(await updateIbSettings(runId, base({ reverseAboveTenths: 174 }), 0, { repos: f.repos, now })).toBe(true)
+    expect(f.ib.reverseChanges).toEqual([])
+    expect(f.ib.cycles).toHaveLength(1)
+    expect((await f.repos.ibRunRepo.get(runId))!.reverseAboveTenths).toBe(174)
+    await expect(updateIbSettings(runId, base({ splits: 40, reverseAboveTenths: 300 }), 0, { repos: f.repos, now })).rejects.toMatchObject({ field: 'reverseAboveTenths' })
+  })
+
+  test('a save writes its row to the latest cycle and leaves an earlier cycle\'s rows alone', async () => {
     const s = await setup()
     s.f.ib.reverseChanges.push({ id: 90, runId: s.runId, cycleId: s.cycleId, effectiveOn: '2026-12-08', reverseAboveTenths: 150, createdAt: 'x' })
     await s.f.repos.ibCycleRepo.open({

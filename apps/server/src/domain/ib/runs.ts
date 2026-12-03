@@ -147,18 +147,20 @@ export type IbReverseFrom = 'order-day' | 'next-day'
  * False when the run does not exist. An ended cycle is frozen first, so the fee rate lands on the cycle that is current. The threshold (the
  * body's, else the run's) must fit the latest cycle's splits and the saved ones, else IbBadInput('reverseAboveTenths') and nothing is written.
  * When the body carried the key (`s.reverseAboveTenths` not undefined) the change is dated the order day, or with `from` 'next-day' the
- * trading day after it; a save without the key never writes or moves a change row.
+ * trading day after it; a save without the key never writes or moves a change row, and neither does a save while the latest cycle has ended
+ * (waiting to be settled, or out of funds): only the run's value changes then.
  */
 export function updateIbSettings(runId: number, s: IbSettings, costPpm: number, deps: IbReadDeps, from: IbReverseFrom = 'order-day'): Promise<boolean> {
   return withRunLock(runId, async () => {
     const run = await deps.repos.ibRunRepo.get(runId)
     if (!run) return false
     const target = orderDay(deps.now)
-    const { parts, cycle } = await ensureCycle(run, deps.repos, target)
+    const { parts, cycle, morning } = await ensureCycle(run, deps.repos, target)
     const carried = s.reverseAboveTenths !== undefined
     const resolved = carried ? (s.reverseAboveTenths ?? null) : (run.reverseAboveTenths ?? null)
     checkReverseFits(resolved, [cycle.splits, s.splits])
-    const change = carried ? changeToWrite(parts, cycle, from === 'next-day' ? nextTradingDay(target) : target, resolved) : null
+    // A cycle that has ended is never touched: the next one opens with the run's value, which this save sets.
+    const change = carried && morning.kind !== 'cycle-ended' ? changeToWrite(parts, cycle, from === 'next-day' ? nextTradingDay(target) : target, resolved) : null
     await deps.repos.ibRunRepo.updateSettings(runId, { ...s, reverseAboveTenths: resolved }, costPpm, change ?? undefined)
     return true
   })
