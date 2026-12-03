@@ -21,11 +21,11 @@ export function runFilledText(t: Translate, day: Pick<IbRunDayDto, 'filled' | 's
   if (booked !== null) {
     const what = [
       booked.bought > 0 ? t('ib.sim.filled.bought', { n: booked.bought }) : null,
-      booked.sold > 0 ? t('ib.sim.filled.sold', { n: booked.sold }) : null,
+      booked.sold > 0 ? t('ib.cycles.filled.sold', { n: booked.sold }) : null,
     ].filter((x): x is string => x !== null);
     if (what.length > 0) parts.push(t('ib.cycles.filled.booked', { what: what.join(' · ') }));
   }
-  if (assumed !== null) parts.push(t('ib.cycles.filled.assumed', { what: simFilledText(t, { filled: assumed, flag: null }) }));
+  if (assumed !== null && (assumed.bought > 0 || assumed.sold > 0 || assumed.takeProfit !== null)) parts.push(t('ib.cycles.filled.assumed', { what: simFilledText(t, { filled: assumed, flag: null }) }));
   if (early !== null) {
     parts.push(
       early.seen.by === 'candle'

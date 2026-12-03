@@ -34,7 +34,21 @@ describe('runFilledText', () => {
   it('words the booked fills and the assumed ones apart, with the sim\'s words for the figures', () => {
     expect(runFilledText(t, { filled: { ...NONE, booked: { bought: 6, sold: 0 } }, sent: [M] })).toBe('booked bought 6');
     expect(runFilledText(t, { filled: { ...NONE, assumed: { bought: 6, sold: 0, takeProfit: null } }, sent: [M] })).toBe('assumed bought 6');
-    expect(runFilledText(t, { filled: { ...NONE, booked: { bought: 2, sold: 3 } }, sent: [M] })).toBe('booked bought 2 · sold 3 at the close');
+    expect(runFilledText(t, { filled: { ...NONE, booked: { bought: 2, sold: 3 } }, sent: [M] })).toBe('booked bought 2 · sold 3');
+  });
+
+  it('a booked sale is not said to be at the close; an assumed sale at the close still is', () => {
+    expect(runFilledText(t, { filled: { ...NONE, booked: { bought: 0, sold: 3 } }, sent: [M] })).toBe('booked sold 3');
+    expect(runFilledText(t, { filled: { ...NONE, assumed: { bought: 0, sold: 3, takeProfit: null } }, sent: [M] })).toBe('assumed sold 3 at the close');
+  });
+
+  it('an assumed day with nothing filled does not read "assumed nothing filled"', () => {
+    const empty = { bought: 0, sold: 0, takeProfit: null };
+    expect(runFilledText(t, { filled: { ...NONE, assumed: empty }, sent: [M] })).toBe('nothing filled');
+    expect(runFilledText(t, { filled: { ...NONE, assumed: empty, notCountedYet: true }, sent: [M] })).toBe('not counted yet');
+    expect(runFilledText(t, { filled: { ...NONE, assumed: { ...empty, takeProfit: { outcome: 'uncertain' } } }, sent: [M] })).toBe(
+      'assumed take-profit not reached',
+    );
   });
 
   it('an assumed take-profit is worded as the simulator words it', () => {

@@ -62,9 +62,11 @@ function Opened({ runId, day, onOpenPending }: { runId: number; day: IbRunDayDet
   const t = useT();
   const [showEarlier, setShowEarlier] = useState(false);
   const head = day.rows.find((r) => r.id === day.headId) ?? null;
-  const earlier = day.rows.filter((r) => r !== head);
+  const earlier = day.rows.filter((r) => head !== null && r.id < head.id);
+  const later = day.rows.filter((r) => head !== null && r.id > head.id);
 
   const titleOf = (row: Row): string => {
+    if (head !== null && row.id > head.id) return t('ib.cycles.detail.later', { kind: logKindText(t, row.kind), time: nyClock(row.at) });
     if (!isSent(row)) return logKindText(t, row.kind);
     const before = day.rows.filter((r) => isSent(r) && r.id < row.id).at(-1);
     return before === undefined
@@ -122,15 +124,14 @@ function Opened({ runId, day, onOpenPending }: { runId: number; day: IbRunDayDet
       >
         {fills}
       </IbLogEntry>
-      {showEarlier &&
-        earlier.map((row) => (
-          <div key={row.id} className="space-y-2">
-            <h4 data-testid={`ibRunDayRowTitle-${row.id}`} className="text-sm font-semibold">
-              {titleOf(row)}
-            </h4>
-            <IbLogEntry runId={runId} entry={row} />
-          </div>
-        ))}
+      {[...later, ...(showEarlier ? earlier : [])].map((row) => (
+        <div key={row.id} className="space-y-2">
+          <h4 data-testid={`ibRunDayRowTitle-${row.id}`} className="text-sm font-semibold">
+            {titleOf(row)}
+          </h4>
+          <IbLogEntry runId={runId} entry={row} />
+        </div>
+      ))}
     </div>
   );
 }

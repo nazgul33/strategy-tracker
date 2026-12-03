@@ -88,6 +88,20 @@ describe('IbRunDayDetail', () => {
     expect(h.button('show the 2 earlier rows')).toBeTruthy();
   });
 
+  it('a row written after the head is a later row, shown on its own and not under the earlier link', async () => {
+    const provisional = { ...IB_RUN_DAY_DETAIL.rows[0]!, id: 33, kind: 'provisional' as const, at: '2026-12-01T17:00:00.000Z' };
+    await mount({ ...IB_RUN_DAY_DETAIL, rows: [...IB_RUN_DAY_DETAIL.rows, provisional] });
+    expect(q('ibRunDayHead')!.textContent).toBe('Sent 11:00 (replaced the 04:30 orders)');
+    expect(entries()).toEqual(['32', '33']);
+    expect(q('ibRunDayRowTitle-33')!.textContent).toBe('Provisional view 12:00');
+    expect(h.button('show the 04:30 row')).toBeTruthy();
+    await h.click('show the 04:30 row');
+    expect(entries()).toEqual(['32', '33', '31']);
+    expect(q('ibRunDayRowTitle-31')!.textContent).toBe('Sent 04:30');
+    await h.click('hide the earlier rows');
+    expect(entries()).toEqual(['32', '33']);
+  });
+
   it('a head row that was only sent once has no "replaced" and no link when it is the only row', async () => {
     const only = IB_RUN_DAY_DETAIL.rows[0]!;
     await mount({ ...IB_RUN_DAY_DETAIL, rows: [only], headId: only.id, assumed: null, open: false });
