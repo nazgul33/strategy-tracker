@@ -130,6 +130,15 @@ describe('IbCycleTable', () => {
     expect(cells('runDay-2026-02-01')).toEqual(['2026-02-01', '—', '—', '—', '—', 'filled 2026-02-01', '5', '$10.00', '$10.00']);
   });
 
+  it('an ended cycle has no badge; a resultNote shows after the result only where it is not null', async () => {
+    const m = mountProps({ resultNote: (c: IbCycleLine) => (c.ended ? null : 'at last close') });
+    await mount(m.props);
+    expect(cells('runCycle-1')[0]).toBe('1');
+    expect(cells('runCycle-2')[0]).toBe('2 open');
+    expect(cells('runCycle-1')[8]).toBe('+$123.45');
+    expect(cells('runCycle-2')[8]).toBe('—at last close');
+  });
+
   it('the Sent column shows only when sentText is given, between Close and Filled', async () => {
     const without = mountProps({ initiallyOpen: [2] });
     await mount(without.props);

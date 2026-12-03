@@ -275,7 +275,7 @@
   "ib.costHint": "한 쪽 기준, 소수점 3자리까지. 변경하면 현재 사이클과 이후 사이클에 적용되고, 이전 사이클에는 적용되지 않습니다.",
   "ib.created": "IB 런 #{id} 생성됨",
   "ib.cycleLine": "사이클 {seq} · 시작일 {start}",
-  "ib.cycles.colSent": "발송",
+  "ib.cycles.col.sent": "발송",
   "ib.cyclesEmpty": "아직 사이클이 없습니다.",
   "ib.early.assumed": "{time}부터 30분 사이({session})에 가격에 도달했습니다. 체결된 것으로 가정합니다.",
   "ib.early.misfit": "{time}부터 30분 사이({session})에 가격에 도달했지만, 이 런의 체결과 맞지 않아 아무것도 가정하지 않습니다.",

@@ -275,7 +275,7 @@
   "ib.costHint": "Per side, up to 3 decimals. A change applies to the current cycle and later ones, never to an earlier cycle.",
   "ib.created": "IB run #{id} created",
   "ib.cycleLine": "Cycle {seq} · started {start}",
-  "ib.cycles.colSent": "Sent",
+  "ib.cycles.col.sent": "Sent",
   "ib.cyclesEmpty": "No cycles yet.",
   "ib.early.assumed": "Price reached in the half hour from {time} ({session}); assumed filled.",
   "ib.early.misfit": "Price reached in the half hour from {time} ({session}); nothing is assumed, because it does not fit this run's fills.",

@@ -70,7 +70,7 @@ export function IbCycleDayTable<D extends IbCycleDayLine>({ idPrefix, days, tota
             <Th className="text-right">{t('ib.colT')}</Th>
             <Th className="text-right">{t('ib.sim.col.reference')}</Th>
             <Th className="text-right">{t('ib.sim.col.close')}</Th>
-            {sentText !== undefined && <Th>{t('ib.cycles.colSent')}</Th>}
+            {sentText !== undefined && <Th>{t('ib.cycles.col.sent')}</Th>}
             <Th>{t('ib.sim.col.filled')}</Th>
             <Th className="text-right">{t('ib.colShares')}</Th>
             <Th className="text-right">{t('ib.statAvg')}</Th>

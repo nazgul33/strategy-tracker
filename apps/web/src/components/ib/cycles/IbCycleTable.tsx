@@ -6,8 +6,8 @@ import { centsUsd, signedCentsUsd } from '../../../format';
 import { useT } from '../../../i18n';
 import { toneFor } from '../../../viewmodels';
 import { Button, ErrorNote, Spinner, TableWrap, Td, Th } from '../../ui';
-import { SIM_TONE_CLASS, simPercentText } from '../sim/ibSimText';
 import { DAY_PAGE, IbCycleDayTable, type IbCycleDayLine, type IbCycleDayTableProps } from './IbCycleDayTable';
+import { percentText, TONE_CLASS } from './cycleText';
 
 export interface IbCycleLine {
   seq: number;
@@ -48,6 +48,7 @@ interface Loaded<D> {
   error: string | null;
 }
 
+const EMPTY: Loaded<never> = { days: [], total: null, busy: false, error: null };
 const NUM = 'text-right tabular-nums';
 
 export function IbCycleTable<C extends IbCycleLine, D extends IbCycleDayLine>({
@@ -65,9 +66,8 @@ export function IbCycleTable<C extends IbCycleLine, D extends IbCycleDayLine>({
   const [open, setOpen] = useState<ReadonlySet<number>>(() => new Set(initiallyOpen));
   const [loaded, setLoaded] = useState<Readonly<Record<number, Loaded<D>>>>({});
   const reading = useRef(new Set<number>());
-  const empty: Loaded<D> = { days: [], total: null, busy: false, error: null };
 
-  const patch = (seq: number, change: (cur: Loaded<D>) => Loaded<D>) => setLoaded((all) => ({ ...all, [seq]: change(all[seq] ?? empty) }));
+  const patch = (seq: number, change: (cur: Loaded<D>) => Loaded<D>) => setLoaded((all) => ({ ...all, [seq]: change(all[seq] ?? EMPTY) }));
 
   const load = async (seq: number, offset: number) => {
     if (reading.current.has(seq)) return;
@@ -93,7 +93,7 @@ export function IbCycleTable<C extends IbCycleLine, D extends IbCycleDayLine>({
     if (next.delete(seq)) return setOpen(next);
     next.add(seq);
     setOpen(next);
-    if ((loaded[seq] ?? empty).total === null) void load(seq, 0);
+    if ((loaded[seq] ?? EMPTY).total === null) void load(seq, 0);
   };
 
   return (
@@ -114,8 +114,8 @@ export function IbCycleTable<C extends IbCycleLine, D extends IbCycleDayLine>({
       </thead>
       <tbody>
         {cycles.map((c) => {
-          const tone = SIM_TONE_CLASS[toneFor(c.resultCents)];
-          const state = loaded[c.seq] ?? empty;
+          const tone = TONE_CLASS[toneFor(c.resultCents)];
+          const state: Loaded<D> = loaded[c.seq] ?? EMPTY;
           const note = resultNote?.(c) ?? null;
           const badgeNode = badge(c);
           return (
@@ -143,7 +143,7 @@ export function IbCycleTable<C extends IbCycleLine, D extends IbCycleDayLine>({
                   {signedCentsUsd(c.resultCents)}
                   {note !== null && <span className="ml-1 text-muted-foreground">{note}</span>}
                 </Td>
-                <Td className={`${NUM} ${tone}`}>{c.resultCents === null ? '—' : simPercentText(c.resultCents, c.poolCents)}</Td>
+                <Td className={`${NUM} ${tone}`}>{c.resultCents === null ? '—' : percentText(c.resultCents, c.poolCents)}</Td>
               </tr>
               {open.has(c.seq) && (
                 <tr data-testid={`${idPrefix}CycleDays-${c.seq}`}>
