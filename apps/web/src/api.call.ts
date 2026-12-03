@@ -58,6 +58,8 @@ export type ApiErrorCode =
   | 'ib-fill-after-cycle-end'
   | 'ib-negative-shares'
   | 'ib-negative-cash'
+  | 'ib-cash-after-buy'
+  | 'ib-manual-not-split'
   | 'ib-too-large'
   | 'ib-no-split-hold'
   | 'ib-no-recorded-split'

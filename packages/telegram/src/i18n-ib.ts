@@ -70,8 +70,8 @@ export const IB_CATALOG: Record<string, MsgEntry> = {
     ko: '{name}  {ticker} — 오늘({date}) 주문이 없습니다: 최근 종가를 가져오지 못했습니다. 이 날은 건너뛴 날로 처리합니다.',
   },
   'ib-skipped-no-funds': {
-    en: '{name}  {ticker} — No orders today ({date}): there is not enough cash to start a new cycle. The day counts as a skipped day.',
-    ko: '{name}  {ticker} — 오늘({date}) 주문이 없습니다: 새 사이클을 시작할 현금이 부족합니다. 이 날은 건너뛴 날로 처리합니다.',
+    en: '{name}  {ticker} — No orders today ({date}): there is not enough cash to start a new cycle. The day counts as a skipped day. Close this run and start a new one.',
+    ko: '{name}  {ticker} — 오늘({date}) 주문이 없습니다: 새 사이클을 시작할 현금이 부족합니다. 이 날은 건너뛴 날로 처리합니다. 이 런을 종료하고 새 런을 시작하세요.',
   },
   'ib-skipped-unsettled': {
     en: '{name}  {ticker} — No orders today ({date}): the cycle looks finished, but assumed days or an assumed split before its end are not settled yet. Settle them on the run page to start the next cycle.',

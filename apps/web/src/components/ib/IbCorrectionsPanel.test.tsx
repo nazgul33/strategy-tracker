@@ -1,6 +1,7 @@
 // react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register().
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { lookup } from '../../i18n/catalog';
 import { IB_CORRECTIONS } from '../../testing/ibEntries';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
@@ -37,12 +38,13 @@ describe('IbCorrectionsPanel', () => {
   let calls: FetchCalls;
   let changed = 0;
   let gets = 0;
+  let cashAdjustable = true;
 
   const rows = () => [...container.querySelectorAll('tbody tr')].map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent ?? ''));
   const mount = async () => {
     await act(async () => root.render(null));
     await act(async () =>
-      root.render(d(IbCorrectionsPanel, { runId: 5, costPpm: 700, today: '2026-12-09', onChanged: () => (changed += 1) })),
+      root.render(d(IbCorrectionsPanel, { runId: 5, costPpm: 700, today: '2026-12-09', cashAdjustable, cycleStart: '2026-12-01', onChanged: () => (changed += 1) })),
     );
     await h.flush();
   };
@@ -56,6 +58,7 @@ describe('IbCorrectionsPanel', () => {
     list.json = IB_CORRECTIONS;
     changed = 0;
     gets = 0;
+    cashAdjustable = true;
     calls = installFetchStub([
       post,
       splitPost,
@@ -122,7 +125,7 @@ describe('IbCorrectionsPanel', () => {
     const rowButtons = () => [...container.querySelectorAll('tbody button')].map((b) => b.getAttribute('data-testid'));
     expect(rowButtons()).toEqual(['ibCorrTakeBack-4']);
     const labels = [...container.querySelectorAll('button')].map((b) => b.textContent);
-    expect(labels).toEqual(['Cash adjustment', 'Split', 'Fix shares and price', 'Take back']);
+    expect(labels).toEqual(['Cash adjustment', 'Split', 'Take back']);
     expect(container.textContent).toContain(
       'Corrections cannot be edited. An answer to a split can be taken back; to fix any other correction, add another.',
     );
@@ -165,12 +168,12 @@ describe('IbCorrectionsPanel', () => {
 
   it('adds a cash adjustment, then reloads the list and reports the change', async () => {
     await h.clickId('ibCorrCash');
-    expect(h.value('ibCashDateInput')).toBe('2026-12-09');
+    expect(document.querySelector('[data-testid="ibCashDateInput"]')).toBeNull();
     await h.type('ibCashAmountInput', '-12.34');
     const before = gets;
     await h.submit();
     expect(calls).toHaveLength(1);
-    expect(calls[0]!.body).toEqual({ kind: 'cash', effectiveOn: '2026-12-09', amountCents: -1234 });
+    expect(calls[0]!.body).toEqual({ kind: 'cash', amountCents: -1234 });
     expect(gets).toBe(before + 1);
     expect(changed).toBe(1);
     expect(h.dialogOpen()).toBe(false);
@@ -194,16 +197,30 @@ describe('IbCorrectionsPanel', () => {
     expect(h.dialogOpen()).toBe(false);
   });
 
-  it('opens the shares-and-price dialog on today, and reloads after it', async () => {
-    await h.clickId('ibCorrManual');
-    expect(h.value('ibManualDate')).toBe('2026-12-09');
-    await h.type('ibManualShares', '190');
-    await h.type('ibManualAvg', '30.43');
-    const before = gets;
+  it('the tab has no Fix shares and price button; the banners keep theirs', () => {
+    expect(document.querySelector('[data-testid="ibCorrManual"]')).toBeNull();
+    expect([...container.querySelectorAll('button')].map((b) => b.textContent)).not.toContain('Fix shares and price');
+  });
+
+  it('a cycle with a buy: no cash button', async () => {
+    cashAdjustable = false;
+    await mount();
+    expect(document.querySelector('[data-testid="ibCorrCash"]')).toBeNull();
+    expect(document.querySelector('[data-testid="ibCorrSplit"]')).not.toBeNull();
+  });
+
+  it('words the refusals of a late cash adjustment and of a manual fix that answers no split', async () => {
+    post.status = 422;
+    post.json = { error: 'ib-cash-after-buy' };
+    await h.clickId('ibCorrCash');
+    await h.type('ibCashAmountInput', '5');
     await h.submit();
-    expect(calls[0]!.body).toEqual({ kind: 'manual', effectiveOn: '2026-12-09', shares: 190, avgPrice: '30.43' });
-    expect(gets).toBe(before + 1);
-    expect(changed).toBe(1);
+    expect(h.errorText()).toBe("A cash adjustment is allowed only before the current cycle's first buy.");
+    expect(lookup('en', 'ibErr.ib-manual-not-split')).toBe(
+      'Shares and price can be fixed only as the answer to a split: a recorded split, a split hold or a split the calendar expects.',
+    );
+    expect(lookup('ko', 'ibErr.ib-cash-after-buy')).toBe('현금 조정은 현재 사이클의 첫 매수 전에만 할 수 있습니다.');
+    expect(lookup('ko', 'ibErr.ib-manual-not-split')).toBe('주식 수와 가격은 분할에 대한 답으로만 고칠 수 있습니다: 기록된 분할, 분할 보류, 또는 캘린더가 예고한 분할.');
   });
 
   it('words a server refusal in the dialog and reports no change', async () => {

@@ -64,5 +64,5 @@ export interface IbFillInput {
 export type IbCorrectionInput =
   | { kind: 'split'; effectiveOn: string; note?: string }
   | { kind: 'manual'; effectiveOn: string; shares: number; avgPrice: string; note?: string }
-  | { kind: 'cash'; effectiveOn: string; amountCents: number; note?: string }
+  | { kind: 'cash'; amountCents: number; note?: string }
   | { kind: 'none'; effectiveOn?: string; note?: string };

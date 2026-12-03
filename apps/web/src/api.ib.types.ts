@@ -227,6 +227,8 @@ export interface IbRunDetailDto {
   /** The orders of the order day against the ones sent that day: none sent, the same, or others. */
   sent: 'none' | 'same' | 'differs';
   warnDays: { date: string; assumedFills: number | null }[];
+  /** The latest cycle has no buy yet, so a cash adjustment is accepted. */
+  cashAdjustable: boolean;
   /** Absent from an older server: no line. */
   reverse?: IbReverseDto;
 }
