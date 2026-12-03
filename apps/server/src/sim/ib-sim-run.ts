@@ -53,8 +53,8 @@ export async function readSimDaily(ticker: string, range: { from: ISODate; to: I
 
 /**
  * DomainError('ticker-held') when the ticker is held, DomainError('bars-not-ready') when barReady says a step is needed (both before anything
- * is written); then useForSim(ticker, today); the daily bars (MarketDataError propagates); DomainError('not-enough-bars') when none is dated in
- * the range; simBars(ticker, from, to); simulateIb; simFigures; insert. The new id.
+ * is written); then the daily bars (MarketDataError propagates); DomainError('not-enough-bars') when none is dated in the range; simBars(ticker,
+ * from, to); simulateIb; simFigures; insert; then useForSim(ticker, today): a stored sim is the use, a sim that fails writes nothing. The new id.
  */
 export async function runIbSim(input: IbSimInput, deps: IbSimDeps): Promise<number> {
   const { priceBarRepo, ibSimRepo } = deps.repos
@@ -64,14 +64,15 @@ export async function runIbSim(input: IbSimInput, deps: IbSimDeps): Promise<numb
   if (ready.held) throw new DomainError('ticker-held')
   if (ready.bars30m !== 'done' || ready.bars1h !== 'done') throw new DomainError('bars-not-ready')
 
-  await priceBarRepo.tickers.useForSim(input.ticker, today)
   const daily = await dailyOf(input.ticker, input, deps)
   if (!daily.some((b) => b.date >= input.from && b.date <= input.to)) throw new DomainError('not-enough-bars')
   const candles = await priceBarRepo.simBars(input.ticker, input.from, input.to)
   const result = simulateIb(input, { daily, candles })
   const { figures, cycles } = simFigures(result, input.settings.poolCents)
-  return ibSimRepo.insert({
+  const id = await ibSimRepo.insert({
     ticker: input.ticker, from: input.from, to: input.to, firstDay: result.firstDay, lastDay: result.lastDay, settings: input.settings, costPpm: input.costPpm,
     engineVersion: IB_ENGINE_VERSION, figures, stopReason: result.stop?.reason ?? null, stoppedOn: result.stop?.on ?? null,
   }, cycles, result.days)
+  await priceBarRepo.tickers.useForSim(input.ticker, today)
+  return id
 }

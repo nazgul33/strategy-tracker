@@ -67,6 +67,7 @@ describe('POST /api/ib/sims', () => {
     const res = await s.req('POST', '/api/ib/sims', s.form())
     expect(res).toEqual({ status: 502, body: { error: 'market-data:http' } })
     expect(s.f.ibSim.sims).toEqual([])
+    expect(s.f.bars.tickerRows.get('SIMQ')!.simUsedOn).toBeNull()
   })
 
   test('a range with daily bars only in the lead: 422 not-enough-bars', async () => {
@@ -75,6 +76,7 @@ describe('POST /api/ib/sims', () => {
     const res = await s.req('POST', '/api/ib/sims', s.form())
     expect(res).toEqual({ status: 422, body: { error: 'not-enough-bars' } })
     expect(s.f.ibSim.sims).toEqual([])
+    expect(s.f.bars.tickerRows.get('SIMQ')!.simUsedOn).toBeNull()
   })
 
   test('the body is refused with its field', async () => {
