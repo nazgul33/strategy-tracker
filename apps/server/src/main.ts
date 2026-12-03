@@ -134,7 +134,7 @@ async function main(): Promise<void> {
     send,
     routeCapture: makeCaptureRouting(captureRouteDeps),
     collectBars: dayDeps.priceBars!.collect,
-    askSplits: (ticker) => askTickerSplits(dayDeps, ticker, todayEt()),
+    askSplits: (ticker, today) => askTickerSplits(dayDeps, ticker, today),
     fetchPreMarketPrice: dayDeps.fetchPreMarketPrice,
   })
 

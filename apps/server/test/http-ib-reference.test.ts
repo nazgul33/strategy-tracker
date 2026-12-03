@@ -3,12 +3,13 @@ import { ibSetup, newIbRun, seedClose, type IbSetup } from './ib-http-fixture'
 
 const DAY = '2026-12-08'
 const SIX = '2026-12-08T11:00:00Z' // 06:00 New York
+const EIGHT = '2026-12-08T13:00:00Z' // 08:00 New York
 
-async function seeded(over: Parameters<typeof ibSetup>[1] = {}) {
+async function seeded(over: Parameters<typeof ibSetup>[1] = {}, at = SIX) {
   const calls: string[] = []
   const price = { value: 105_000n as bigint | null }
-  const s = await ibSetup(SIX, {
-    askSplits: async (ticker) => { calls.push(`splits:${ticker}`); return false },
+  const s = await ibSetup(at, {
+    askSplits: async (ticker, today) => { calls.push(`splits:${ticker}:${today}`); return false },
     fetchPreMarketPrice: async (ticker) => { calls.push(`price:${ticker}`); return price.value },
     morningIdle: async () => { calls.push('idle') },
     ...over,
@@ -39,6 +40,20 @@ describe('POST /api/ib/runs/:id/reference', () => {
     expect(s.f.sent).toHaveLength(1)
     expect(s.f.sent[0]!.text).toContain('These replace the orders sent earlier today.')
     expect(await planOf(s, id)).toMatchObject({ plan: { provisional: false }, sent: 'same' })
+  })
+
+  test('at 08:00 with the 04:00 candle stored and no reference: the plan\'s own reading stores it, which counts as stored and sends the replacement', async () => {
+    const { s, id, calls } = await seeded({}, EIGHT)
+    const startAt = Date.parse(`${DAY}T09:00:00Z`) / 1000
+    await sentAtMorning(s, id)
+    s.f.bars.rows.push({ startAt, endAt: startAt + 1800, tradeDate: DAY, session: 'pre', open: 105_000n, high: 105_000n, low: 105_000n, close: 105_000n, volume: 0n, ticker: 'TQQQ', barSize: '30m' })
+    expect(s.f.ib.refs).toEqual([])
+    expect(await press(s, id)).toEqual({ status: 200, body: { outcome: 'stored', resent: true } })
+    expect(calls).toEqual(['idle', `splits:TQQQ:${DAY}`])
+    expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: DAY, price: 105_000n, source: 'premarket' }])
+    expect(s.f.ib.logs.map((l) => l.kind)).toEqual(['morning', 'resend'])
+    expect(s.f.sent).toHaveLength(1)
+    expect(s.f.sent[0]!.text).toContain('These replace the orders sent earlier today.')
   })
 
   test('no orders sent today: stored, not resent, no row and no message; the run page reads sent "none"', async () => {

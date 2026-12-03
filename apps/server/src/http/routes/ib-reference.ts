@@ -14,7 +14,7 @@ export function ibReferenceRouter(deps: HttpDeps): Hono {
     if (!run) return c.json({ error: 'not found' }, 404)
     if (!deps.askSplits) return c.json({ error: 'off' }, 503)
     await (deps.morningIdle ?? ibMorningIdle)()
-    if (await deps.askSplits(run.ticker)) return c.json({ error: 'ib-split-pending' }, 409)
+    if (await deps.askSplits(run.ticker, nyNowOf(deps).today)) return c.json({ error: 'ib-split-pending' }, 409)
     const outcome = await fetchIbReference(run, { repos: deps.repos, now: nyNowOf(deps), fetchPreMarketPrice: deps.fetchPreMarketPrice })
     const resent = outcome === 'stored' && await sendChangedOrders(run, deps.defaultSettings.digestLang, {
       repos: deps.repos, now: nyNowOf(deps), notify: { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: deps.repos.notificationRepo },
