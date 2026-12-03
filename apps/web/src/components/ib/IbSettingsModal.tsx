@@ -2,20 +2,36 @@
 import { useState } from 'react';
 
 import { ibApi } from '../../api.ib';
-import type { IbRunDto, IbSplits, IbTakeProfitType } from '../../api.ib.types';
+import type { IbRunDto, IbSettingsCheckDto, IbSettingsDto, IbSplits, IbTakeProfitType } from '../../api.ib.types';
 import { errorText } from '../../errortext';
 import { centsToUsdText, costInputText } from '../../format';
 import { isPercentText, percentTextToPpm } from '../../gaps';
 import { useT } from '../../i18n';
 import { Button, ErrorNote, Field, Input, Modal, Select } from '../ui';
+import { IbReverseChoice } from './IbReverseChoice';
 import { parseIbSettingsText, ppmInputText } from './ibText';
+import { reverseFitsSplits, reverseInputText } from './reverseText';
 
 const SPLITS: IbSplits[] = [20, 30, 40];
 const TAKE_PROFIT_TYPES: IbTakeProfitType[] = ['normal', 'loc'];
 
-export function IbSettingsModal({ run, onClose, onSaved }: { run: IbRunDto; onClose: () => void; onSaved: () => void }) {
+type Body = IbSettingsDto & { costPpm: number };
+
+export function IbSettingsModal({
+  run,
+  cycleSplits,
+  onClose,
+  onSaved,
+}: {
+  run: IbRunDto;
+  /** The split count of the run's current cycle, which a new threshold applies to at once; the run's own count by default. */
+  cycleSplits?: IbSplits;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
   const t = useT();
   const s = run.settings;
+  const currentSplits = cycleSplits ?? s.splits;
   const [pool, setPool] = useState(centsToUsdText(s.poolCents));
   const [splits, setSplits] = useState<IbSplits>(s.splits);
   const [volatility, setVolatility] = useState(ppmInputText(s.volatilityPpm));
@@ -27,10 +43,31 @@ export function IbSettingsModal({ run, onClose, onSaved }: { run: IbRunDto; onCl
   const [ladderCover, setLadderCover] = useState(ppmInputText(s.ladderCoverPpm));
   const [ladderRows, setLadderRows] = useState(String(s.ladderMaxRows));
   const [compounding, setCompounding] = useState(s.compounding);
+  const [reverseAbove, setReverseAbove] = useState(reverseInputText(s.reverseAboveTenths));
   const [cost, setCost] = useState(costInputText(run.costPpm));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [saved, setSaved] = useState(false);
+  const [saved, setSaved] = useState<{ resent: boolean } | null>(null);
+  const [ask, setAsk] = useState<{ body: Body; check: IbSettingsCheckDto } | null>(null);
+
+  // Runs one request; a failure is worded on the form (or on the question), and the buttons are off meanwhile.
+  const guarded = async (work: () => Promise<void>) => {
+    setBusy(true);
+    try {
+      await work();
+    } catch (err) {
+      setError(errorText(err, t, 'ibErr'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const persist = async (body: Body, from?: 'now' | 'next') => {
+    const res = await ibApi.saveSettings(run.id, body, from);
+    setAsk(null);
+    setSaved({ resent: res?.resent === true });
+    onSaved();
+  };
 
   const submit = async () => {
     if (busy) return;
@@ -47,19 +84,31 @@ export function IbSettingsModal({ run, onClose, onSaved }: { run: IbRunDto; onCl
       ladderCover,
       ladderRows,
       compounding,
+      reverseAbove,
     });
     if ('errorKey' in parsed) return setError(t(parsed.errorKey));
     if (!isPercentText(cost.trim(), 3)) return setError(t('runInvalidCostPpm'));
-    setBusy(true);
-    try {
-      await ibApi.saveSettings(run.id, { ...parsed.settings, costPpm: percentTextToPpm(cost.trim(), 3) });
-      setSaved(true);
-      onSaved();
-    } catch (err) {
-      setError(errorText(err, t, 'ibErr'));
-    } finally {
-      setBusy(false);
+    // The key goes only when the field differs from the stored value (null when emptied).
+    const { reverseAboveTenths: typed, ...rest } = parsed.settings;
+    const proposed = typed ?? null;
+    const changed = proposed !== (s.reverseAboveTenths ?? null);
+    if (changed && proposed !== null && !reverseFitsSplits(proposed, currentSplits)) {
+      return setError(t('ib.invalidReverseAboveCycle', { splits: currentSplits }));
     }
+    const body: Body = { ...rest, ...(changed ? { reverseAboveTenths: proposed } : {}), costPpm: percentTextToPpm(cost.trim(), 3) };
+    if (run.status !== 'active') return guarded(() => persist(body));
+    await guarded(async () => {
+      const check = await ibApi.checkSettings(run.id, body);
+      const flip = check?.flip;
+      if (flip === 'enters' || flip === 'leaves') return setAsk({ body, check });
+      await persist(body);
+    });
+  };
+
+  const choose = (from: 'now' | 'next') => {
+    if (busy || ask === null) return;
+    setError(null);
+    void guarded(() => persist(ask.body, from));
   };
 
   const percent = (testId: string, value: string, set: (v: string) => void) => (
@@ -68,14 +117,28 @@ export function IbSettingsModal({ run, onClose, onSaved }: { run: IbRunDto; onCl
 
   return (
     <Modal title={t('ib.settingsTitle')} onClose={onClose} closeOnEscape={false}>
-      {saved ? (
+      {saved !== null ? (
         <div className="space-y-3">
           <div role="status" className="rounded border border-positive/40 bg-positive/10 px-3 py-2 text-sm text-positive">
-            {t('ib.settingsSaved')}
+            {t(saved.resent ? 'ib.settingsSavedResent' : 'ib.settingsSaved')}
           </div>
           <div className="flex justify-end">
             <Button onClick={onClose}>{t('close')}</Button>
           </div>
+        </div>
+      ) : ask !== null ? (
+        <div className="space-y-3">
+          {error !== null && <ErrorNote message={error} />}
+          <IbReverseChoice
+            check={ask.check}
+            busy={busy}
+            onNow={() => choose('now')}
+            onNext={() => choose('next')}
+            onCancel={() => {
+              setError(null);
+              setAsk(null);
+            }}
+          />
         </div>
       ) : (
         <div className="space-y-3">
@@ -102,6 +165,15 @@ export function IbSettingsModal({ run, onClose, onSaved }: { run: IbRunDto; onCl
                   </option>
                 ))}
               </Select>
+            </Field>
+            <Field label={t('ib.reverseAboveLabel')} hint={t('ib.reverseAboveHint')}>
+              <Input
+                data-testid="ibReverseAboveInput"
+                value={reverseAbove}
+                onChange={(e) => setReverseAbove(e.target.value)}
+                inputMode="decimal"
+                placeholder={reverseInputText((splits - 1) * 10)}
+              />
             </Field>
             <Field label={t('ib.volatilityLabel')} hint={t('ib.volatilityHint')}>
               {percent('ibVolatilityInput', volatility, setVolatility)}

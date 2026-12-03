@@ -25,8 +25,12 @@ export interface IbRunRepo {
   create(input: NewIbRun): Promise<number>
   /** Only a run that has an ib_runs row; the status and the hold reason are written together. */
   updateStatus(id: number, status: RunStatus, holdReason: 'split-suspected' | null): Promise<void>
-  /** One transaction: ib_runs, strategy_runs.cost_ppm and the cost_ppm of the run's latest cycle; no earlier cycle changes. */
-  updateSettings(id: number, s: IbSettings, costPpm: number): Promise<void>
+  /**
+   * One transaction: ib_runs (reverse_above_tenths only when s.reverseAboveTenths !== undefined), strategy_runs.cost_ppm, the latest cycle's cost_ppm,
+   * and with `change`: the change's cycle loses its rows dated after change.effectiveOn and gets the change (replacing a row of that day).
+   * No earlier cycle changes.
+   */
+  updateSettings(id: number, s: IbSettings, costPpm: number, change?: NewIbReverseChange): Promise<void>
 }
 
 export interface IbCycleRow {
@@ -34,6 +38,8 @@ export interface IbCycleRow {
   splits: IbSplits; volatilityPpm: number; costPpm: number
   /** The highest ib_fills.id of the run when the cycle opened, 0 for none. */
   openFillId: number
+  /** The value the cycle opened with; null or absent: N − 1. */
+  reverseAboveTenths?: number | null
   createdAt: string
 }
 export type NewIbCycle = Omit<IbCycleRow, 'id' | 'createdAt'>
@@ -43,7 +49,18 @@ export interface IbCycleRepo {
   latest(runId: number): Promise<IbCycleRow | null>
   /** Rejects a duplicate (runId, seq). */
   open(cycle: NewIbCycle): Promise<number>
+  /** One transaction: the cycle's reverse change rows go with it. */
   deleteById(runId: number, id: number): Promise<void>
+}
+
+/** A change of the threshold made inside a cycle, from `effectiveOn` on; null is N − 1 again. */
+export interface IbReverseChangeRow {
+  id: number; runId: number; cycleId: number; effectiveOn: ISODate; reverseAboveTenths: number | null; createdAt: string
+}
+export type NewIbReverseChange = Pick<IbReverseChangeRow, 'runId' | 'cycleId' | 'effectiveOn' | 'reverseAboveTenths'>
+export interface IbReverseChangeRepo {
+  /** Every change row of the run, ascending cycle id, then effective day (then id). */
+  listForRun(runId: number): Promise<IbReverseChangeRow[]>
 }
 
 export interface IbFillRow {
@@ -225,5 +242,5 @@ export interface IbVisionReviewRepo {
 export interface IbRepos {
   ibRunRepo: IbRunRepo; ibCycleRepo: IbCycleRepo; ibFillRepo: IbFillRepo; ibCorrectionRepo: IbCorrectionRepo
   ibHoldRepo: IbHoldRepo; ibRefPriceRepo: IbRefPriceRepo; ibDayLogRepo: IbDayLogRepo; ibSettledDayRepo: IbSettledDayRepo
-  ibPendingRepo: IbPendingRepo; ibVisionReviewRepo: IbVisionReviewRepo; ibDayNoticeRepo: IbDayNoticeRepo
+  ibPendingRepo: IbPendingRepo; ibVisionReviewRepo: IbVisionReviewRepo; ibDayNoticeRepo: IbDayNoticeRepo; ibReverseChangeRepo: IbReverseChangeRepo
 }

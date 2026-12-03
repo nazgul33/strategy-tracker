@@ -49,6 +49,9 @@ function paramText(t: Translate, step: IbExplainStep, key: string, value: Param)
   if (key === 'type') return orderTypeText(t, text as IbOrderType);
   if (key === 'session' && step.code === 'assumed-fill') return text === 'pre' || text === 'regular' || text === 'post' ? sessionText(t, text) : text;
   if (key === 'code') return warningText(t, text as IbWarning);
+  if (key === 'reason' && step.code === 'reverse-entered' && text === 't' && typeof step.params.above === 'string') {
+    return t('ib.reason.tAbove', { above: step.params.above });
+  }
   if (key === 'reason' || key === 'which' || key === 'basis') return word(t, key, text);
   if (key === 'feePpm') return costPercentText(Number(value));
   if (PERCENT_PARAMS.has(key)) return `${ppmPercent(Number(value))}%`;

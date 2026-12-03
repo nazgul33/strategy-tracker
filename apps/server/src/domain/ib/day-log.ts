@@ -1,4 +1,4 @@
-import { IB_ENGINE_VERSION, type IbExplainStep } from '@st/strategies/infinite-buying'
+import { IB_ENGINE_VERSION, tenthsText, type IbExplainStep } from '@st/strategies/infinite-buying'
 import type { IbOrdersEarly, IbOrdersView } from '@st/telegram/ib'
 import type { IbAssumedDayView, IbAssumedRowView } from './assumed-views'
 import type { IbParts } from './load'
@@ -102,6 +102,7 @@ export function ordersViewOf(run: IbRunRow, cycle: IbCycleRow, plan: IbPlanView,
     shares: plan.shares, avg: plan.avg, cashCents: plan.cashCents,
     orders: plan.orders.map((o) => ({ ...o, remarks: [...o.remarks] })), warnings: [...plan.warnings], replacesSent,
     ...(early === undefined ? {} : { early }),
+    ...(plan.reverseAboveTenths === (cycle.splits - 1) * 10 ? {} : { reverseAbove: tenthsText(plan.reverseAboveTenths) }),
     ...assumedLinesOf(plan),
   }
 }

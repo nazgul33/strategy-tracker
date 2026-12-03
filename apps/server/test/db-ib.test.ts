@@ -48,7 +48,7 @@ describeIf('db integration: infinite buying repositories', () => {
     })
     expect(Object.keys(row).sort()).toEqual([
       'acceptancePpm', 'assumeFrom', 'compounding', 'costPpm', 'createdAt', 'firstBigPpm', 'holdReason', 'id', 'ladderCoverPpm', 'ladderMaxRows',
-      'midBigPpm', 'name', 'poolCents', 'splits', 'status', 'strategyKey', 'takeProfitPpm', 'takeProfitType', 'ticker', 'volatilityPpm',
+      'midBigPpm', 'name', 'poolCents', 'reverseAboveTenths', 'splits', 'status', 'strategyKey', 'takeProfitPpm', 'takeProfitType', 'ticker', 'volatilityPpm',
     ])
     expect(await repos.ibCycleRepo.listForRun(id)).toHaveLength(1)
     expect(await repos.ibCycleRepo.latest(id)).toMatchObject({

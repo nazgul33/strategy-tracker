@@ -250,7 +250,7 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
         />
       )}
 
-      {showSettings && <IbSettingsModal run={run} onClose={() => setShowSettings(false)} onSaved={() => void reload()} />}
+      {showSettings && <IbSettingsModal run={run} cycleSplits={data.cycle.splits} onClose={() => setShowSettings(false)} onSaved={() => void reload()} />}
     </>,
   );
 }

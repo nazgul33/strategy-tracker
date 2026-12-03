@@ -211,7 +211,7 @@ export function makeFakes() {
     settingsRepo, poolEditRepo, simRepo, ibSimRepo: ibSim.repo, priceHistoryRepo, barCoverageRepo, priceSplitRepo, priceBarRepo, splitCalendarRepo: cal.splitCalendarRepo,
   } satisfies HttpRepoSurface
   const vr = { runs: vrFakes.runs, cycles: vrFakes.cycles, fills: vrFakes.fills, cash: vrFakes.cash, pending: vrFakes.pending }
-  const ib = { runs: ibFakes.runs, cycles: ibFakes.cycles, fills: ibFakes.fills, corrections: ibFakes.corrections, holds: ibFakes.holds, refs: ibFakes.refs, logs: ibFakes.logs, settled: ibFakes.settled, pending: ibFakes.pending, visionReviews: ibFakes.visionReviews }
+  const ib = { runs: ibFakes.runs, cycles: ibFakes.cycles, fills: ibFakes.fills, corrections: ibFakes.corrections, holds: ibFakes.holds, refs: ibFakes.refs, logs: ibFakes.logs, settled: ibFakes.settled, pending: ibFakes.pending, visionReviews: ibFakes.visionReviews, reverseChanges: ibFakes.reverseChanges }
   return { repos, vr, ib, choices: choiceFakes.choices, corrections: correctionFake.store, runs, poolEdits, fills, ledger, orders, pending, captureImages, visionReviews, notifications, sent, settings, states, simRuns, simDays, ibSim, priceHistory, coverage, priceSplits, bars, cal }
 }
 

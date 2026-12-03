@@ -2,7 +2,8 @@ import { addDays } from '@st/calendar'
 import type { ISODate } from '@st/core'
 import type { IbClose, IbCorrection, IbCycleParams, IbFill, IbHold, IbPriceSplit } from '@st/strategies/infinite-buying'
 import type { DayBar, PriceBarRepo, PriceSplitRepo, PriceSplitRow, SplitCalendarRepo } from '../repo-types'
-import type { IbCorrectionRow, IbCycleRow, IbFillRow, IbHoldRow, IbRepos, IbRunRow, IbSettledDayRow } from './repo-types'
+import type { IbCorrectionRow, IbCycleRow, IbFillRow, IbHoldRow, IbRepos, IbReverseChangeRow, IbRunRow, IbSettledDayRow } from './repo-types'
+import { reverseScheduleOf } from './reverse-change'
 import { sentOrdersOf, type IbSentOrders } from './sent-orders'
 import { assumedCorrections, priceSplitsOf, splitStates } from './splits'
 
@@ -20,9 +21,11 @@ export interface IbParts {
   assumeBefore: ISODate
   /** The stored 30-minute candles of the trade dates of `sent` that are not settled and of `assumeBefore`, ascending start. */
   bars: DayBar[]
+  /** The run's change rows (`ibReverseChangeRepo.listForRun`); absent: none. */
+  reverseChanges?: IbReverseChangeRow[]
 }
 export interface IbLoadRepos
-  extends Pick<IbRepos, 'ibRunRepo' | 'ibCycleRepo' | 'ibFillRepo' | 'ibCorrectionRepo' | 'ibHoldRepo' | 'ibRefPriceRepo' | 'ibDayLogRepo' | 'ibSettledDayRepo'> {
+  extends Pick<IbRepos, 'ibRunRepo' | 'ibCycleRepo' | 'ibFillRepo' | 'ibCorrectionRepo' | 'ibHoldRepo' | 'ibRefPriceRepo' | 'ibDayLogRepo' | 'ibSettledDayRepo' | 'ibReverseChangeRepo'> {
   priceHistoryRepo: { listForTicker(ticker: string, from?: string): Promise<{ tradeDate: string; close: bigint; high: bigint | null }[]> }
   priceSplitRepo: Pick<PriceSplitRepo, 'listForTicker'>
   priceBarRepo: Pick<PriceBarRepo, 'barsOn'>
@@ -35,9 +38,9 @@ const CLOSES_LEAD_DAYS = 20
 
 /** `assumeBefore`: the order day the reader works with; it is carried in the parts as given. */
 export async function loadIbParts(run: IbRunRow, repos: IbLoadRepos, assumeBefore: ISODate): Promise<IbParts> {
-  const [cycles, fills, corrections, holds, priceSplits, settled] = await Promise.all([
+  const [cycles, fills, corrections, holds, priceSplits, settled, reverseChanges] = await Promise.all([
     repos.ibCycleRepo.listForRun(run.id), repos.ibFillRepo.listForRun(run.id), repos.ibCorrectionRepo.listForRun(run.id), repos.ibHoldRepo.listForRun(run.id),
-    repos.priceSplitRepo.listForTicker(run.ticker), repos.ibSettledDayRepo.listForRun(run.id),
+    repos.priceSplitRepo.listForTicker(run.ticker), repos.ibSettledDayRepo.listForRun(run.id), repos.ibReverseChangeRepo.listForRun(run.id),
   ])
   const from = cycles[0] ? addDays(cycles[0].startDate, -CLOSES_LEAD_DAYS) : undefined
   const latest = cycles.at(-1)
@@ -51,12 +54,18 @@ export async function loadIbParts(run: IbRunRow, repos: IbLoadRepos, assumeBefor
   const bars = await repos.priceBarRepo.barsOn(run.ticker, barDays)
   return {
     run, cycles, fills, corrections, holds, closes: rows.map((r) => ({ date: r.tradeDate, close: r.close, high: r.high })), priceSplits,
-    sent, settled, assumeBefore, bars,
+    sent, settled, assumeBefore, bars, reverseChanges,
   }
 }
 
-export const paramsOf = (c: IbCycleRow): IbCycleParams =>
-  ({ startDate: c.startDate, poolCents: c.poolCents, surplusCents: c.surplusCents, splits: c.splits, volatilityPpm: c.volatilityPpm })
+/** The cycle's params; `reverse` only when the cycle opened with a value or has a change row (so a default cycle's params are as before). */
+export const paramsOf = (c: IbCycleRow, changes?: readonly IbReverseChangeRow[]): IbCycleParams => {
+  const reverse = reverseScheduleOf(c, changes)
+  return {
+    startDate: c.startDate, poolCents: c.poolCents, surplusCents: c.surplusCents, splits: c.splits, volatilityPpm: c.volatilityPpm,
+    ...(reverse === undefined ? {} : { reverse }),
+  }
+}
 
 const need = <T>(c: IbCorrectionRow, v: T | null): T => {
   if (v === null) throw new Error(`ib correction ${c.id} (${c.kind}) is missing a value`)
@@ -89,7 +98,7 @@ export const isLatestCycle = (parts: Pick<IbParts, 'cycles'>, cycle: IbCycleRow)
  * `corrections`: the run's correction rows to read, for a would-be write; the stored ones by default.
  */
 export function bookedSliceOf(
-  parts: Pick<IbParts, 'cycles' | 'fills' | 'corrections' | 'holds' | 'closes' | 'priceSplits'>,
+  parts: Pick<IbParts, 'cycles' | 'fills' | 'corrections' | 'holds' | 'closes' | 'priceSplits' | 'reverseChanges'>,
   cycle: IbCycleRow,
   corrections: readonly IbCorrectionRow[] = parts.corrections,
 ): IbSlice {
@@ -98,7 +107,7 @@ export function bookedSliceOf(
   const stored = corrections.filter((c) => c.effectiveOn >= cycle.startDate && (next === undefined || c.effectiveOn < next.startDate)).map(correctionOf)
   const assumed = next === undefined ? assumedCorrections(splitStates(parts, corrections)) : []
   return {
-    cycle: paramsOf(cycle), fills: fills.map(fillOf), corrections: [...stored, ...assumed], holds: parts.holds, closes: parts.closes,
+    cycle: paramsOf(cycle, parts.reverseChanges), fills: fills.map(fillOf), corrections: [...stored, ...assumed], holds: parts.holds, closes: parts.closes,
     priceSplits: priceSplitsOf(parts.priceSplits, corrections),
   }
 }

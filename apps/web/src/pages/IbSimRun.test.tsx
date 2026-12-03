@@ -85,6 +85,23 @@ describe('IbSimRunPage', () => {
     expect(q('ibSimAgain')!.textContent).toBe('Run again with these settings');
   });
 
+  it('says where reverse mode starts for a sim that set it', async () => {
+    await mount(12, sims({ ...SIM_1, settings: { ...SIM_1.settings, reverseAboveTenths: 174 } }));
+    expect(text('ibSimReverseAbove')).toBe('Reverse mode starts above T = 17.4.');
+  });
+
+  it('says nothing about it for a sim whose value is null or absent', async () => {
+    await mount(12, sims({ ...SIM_1, settings: { ...SIM_1.settings, reverseAboveTenths: null } }));
+    expect(text('ibSimHead')).not.toBeNull();
+    expect(q('ibSimReverseAbove')).toBeNull();
+  });
+
+  it('says nothing about it for a sim stored before the setting', async () => {
+    await mount(12);
+    expect(text('ibSimHead')).not.toBeNull();
+    expect(q('ibSimReverseAbove')).toBeNull();
+  });
+
   it('words a loss, a loc take-profit and compounding', async () => {
     const sim = withFigures({ resultCents: -150_000, deepestLossCents: null, deepestLossOn: null }, { settings: { ...SIM_1.settings, takeProfitType: 'loc', compounding: true } });
     await mount(12, sims(sim));

@@ -124,6 +124,24 @@ describe('IbCreateForm', () => {
     expect(body()).toEqual(DEFAULT_BODY);
   });
 
+  it('posts the reverse threshold in tenths when typed, and nothing for an empty field', async () => {
+    await fillValid({ ibReverseAboveInput: '37.4' });
+    await submit();
+    expect(body()).toEqual({ ...DEFAULT_BODY, reverseAboveTenths: 374 });
+  });
+
+  it('refuses a threshold outside the splits chosen, before any request', async () => {
+    await fillValid({ ibReverseAboveInput: '40' });
+    await submit();
+    expect(stub).toHaveLength(0);
+    expect(alertText()).toBe(lookup('en', 'ib.invalidReverseAbove'));
+  });
+
+  it('shows the placeholder splits − 1 and an empty field', () => {
+    expect(inputByTestId('ibReverseAboveInput').value).toBe('');
+    expect(inputByTestId('ibReverseAboveInput').placeholder).toBe('39.0');
+  });
+
   it('posts 20 % for both percentages when the ticker is SOXL', async () => {
     await fillValid({ ibTickerInput: 'soxl' });
     await submit();

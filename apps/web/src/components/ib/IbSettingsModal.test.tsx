@@ -124,7 +124,10 @@ describe('IbSettingsModal', () => {
 
   it('posts the unchanged settings with the cost rate', async () => {
     await save();
-    expect([...calls]).toEqual([{ method: 'POST', url: '/api/ib/runs/5/settings', body: { ...IB_SETTINGS, costPpm: 700 } }]);
+    expect([...calls]).toEqual([
+      { method: 'POST', url: '/api/ib/runs/5/settings/check', body: { ...IB_SETTINGS, costPpm: 700 } },
+      { method: 'POST', url: '/api/ib/runs/5/settings', body: { ...IB_SETTINGS, costPpm: 700 } },
+    ]);
   });
 
   it('sends every setting in ppm and cents', async () => {
@@ -141,8 +144,9 @@ describe('IbSettingsModal', () => {
     await act(async () => inputByTestId('ibCompoundingInput').click());
     await type('ibCostInput', '0.1');
     await save();
-    expect(calls).toHaveLength(1);
-    expect(calls[0]).toEqual({
+    expect(calls).toHaveLength(2);
+    expect(calls[0]!.url).toBe('/api/ib/runs/5/settings/check');
+    expect(calls[1]).toEqual({
       method: 'POST',
       url: '/api/ib/runs/5/settings',
       body: {

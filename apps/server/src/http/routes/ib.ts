@@ -5,12 +5,13 @@ import { ibEntriesRouter, ibRunParam } from './ib-entries'
 import { ibLogRouter } from './ib-log'
 import { ibPendingRouter } from './ib-pending'
 import { ibReferenceRouter } from './ib-reference'
+import { ibSettingsRouter } from './ib-settings'
 import { ibSimRouter } from './ib-sim'
 import { ibVisionReviewRouter } from './ib-vision-review'
 import { RUN_STATUSES_SERVER } from './runs'
 import { IbNameTakenError } from '../../domain/ib/repo-types'
 import { nyNowOf } from '../../domain/ib/order-day'
-import { IbBadInput, loadIbDetail, loadIbSummaries, parseIbCreate, parseIbSettings, setIbStatus, updateIbSettings } from '../../domain/ib/runs'
+import { IbBadInput, loadIbDetail, loadIbSummaries, parseIbCreate, setIbStatus } from '../../domain/ib/runs'
 
 export { ibRunParam }
 
@@ -48,19 +49,7 @@ export function ibRouter(deps: HttpDeps): Hono {
     if (result === 'split-hold') return c.json({ error: 'ib-split-hold' }, 409)
     return c.json({ ok: true })
   })
-  r.post('/runs/:id/settings', async (c) => {
-    const run = await ibRunParam(deps, c.req.param('id'))
-    if (!run) return c.json(notFound, 404)
-    const body = await c.req.json().catch(() => ({}))
-    try {
-      const { settings, costPpm } = parseIbSettings(body, null)
-      if (!(await updateIbSettings(run.id, settings, costPpm!, readDeps()))) return c.json(notFound, 404)
-    } catch (e) {
-      if (e instanceof IbBadInput) return c.json({ error: e.message }, 400)
-      throw e
-    }
-    return c.body(null, 204)
-  })
+  r.route('/', ibSettingsRouter(deps))
   r.route('/', ibCyclesRouter(deps))
   r.route('/', ibEntriesRouter(deps))
   r.route('/', ibPendingRouter(deps))

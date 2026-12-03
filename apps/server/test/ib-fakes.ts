@@ -8,11 +8,12 @@ import {
   type IbCorrectionRepo, type IbCorrectionRow, type IbCycleRepo, type IbCycleRow, type IbDayLogRepo, type IbDayLogRow, type IbDayLogRowAt, type IbDayNoticeKind, type IbDayNoticeRepo, type IbFillPatch,
   type IbFillRepo, type IbFillRow, type IbHoldRepo, type IbHoldRow, type IbLogKind, type IbLogLight, type IbRefPriceRepo, type IbRefPriceRow, type IbRepos,
   type IbRunRepo, type IbRunRow, type IbVisionReviewRepo, type IbVisionReviewRow, type IbSentRow, type IbSettledDayRepo, type IbSettledDayRow, type IbSettledHow, type NewIbCorrection, type NewIbCycle, type NewIbDayLog,
-  type NewIbFill, type NewIbRun,
+  type NewIbFill, type NewIbReverseChange, type NewIbRun,
 } from '../src/domain/ib/repo-types'
 import type { SharedRunRow } from '../src/domain/vr/repo-types'
 import { FAKE_CREATED_AT } from './booking-fakes'
 import { makeIbPendingFake, type KeepStore } from './ib-pending-fakes'
+import { makeIbReverseFake } from './ib-fakes-reverse-repo'
 import { makeSplitCalendarFake } from './split-calendar-fakes'
 import type { Expect, IsNever, ArityMismatches } from './type-assert'
 
@@ -76,6 +77,7 @@ export function makeIbFakes(opts: {
   const settled: IbSettledDayRow[] = []
   const notices: { runId: number; tradeDate: string; kind: IbDayNoticeKind }[] = []
   const visionReviews: IbVisionReviewRow[] = []
+  const reverse = makeIbReverseFake(cycles)
   const cycleId = idSource()
   const fillId = idSource()
   const correctionId = idSource()
@@ -93,11 +95,12 @@ export function makeIbFakes(opts: {
         splits: input.splits, poolCents: input.poolCents, volatilityPpm: input.volatilityPpm, compounding: input.compounding,
         takeProfitPpm: input.takeProfitPpm, takeProfitType: input.takeProfitType, acceptancePpm: input.acceptancePpm, firstBigPpm: input.firstBigPpm,
         midBigPpm: input.midBigPpm, ladderCoverPpm: input.ladderCoverPpm, ladderMaxRows: input.ladderMaxRows, holdReason: null,
-        assumeFrom: input.startDate,
+        assumeFrom: input.startDate, ...(input.reverseAboveTenths == null ? {} : { reverseAboveTenths: input.reverseAboveTenths }),
       })
       cycles.push({
         id: cycleId(cycles), runId: id, seq: 1, startDate: input.startDate, poolCents: input.poolCents, surplusCents: 0, splits: input.splits,
         volatilityPpm: input.volatilityPpm, costPpm: input.costPpm, openFillId: 0, createdAt: FAKE_CREATED_AT,
+        ...(input.reverseAboveTenths == null ? {} : { reverseAboveTenths: input.reverseAboveTenths }),
       })
       return id
     },
@@ -105,16 +108,23 @@ export function makeIbFakes(opts: {
       const r = runs.find((x) => x.id === id)
       if (r) { r.status = status; r.holdReason = holdReason }
     },
-    async updateSettings(id: number, v: IbSettings, costPpm: number) {
+    async updateSettings(id: number, v: IbSettings, costPpm: number, change?: NewIbReverseChange) {
       const r = runs.find((x) => x.id === id)
+      if (change !== undefined) {
+        if (change.runId !== id) throw new Error(`ib reverse change for run ${change.runId} was given with the settings of run ${id}`)
+        if (r) reverse.checkChange(id, change)
+      }
       if (!r) return
       Object.assign(r, {
         splits: v.splits, poolCents: v.poolCents, volatilityPpm: v.volatilityPpm, compounding: v.compounding, takeProfitPpm: v.takeProfitPpm,
         takeProfitType: v.takeProfitType, acceptancePpm: v.acceptancePpm, firstBigPpm: v.firstBigPpm, midBigPpm: v.midBigPpm,
         ladderCoverPpm: v.ladderCoverPpm, ladderMaxRows: v.ladderMaxRows, costPpm,
       })
+      if (v.reverseAboveTenths === null) delete r.reverseAboveTenths
+      else if (v.reverseAboveTenths !== undefined) r.reverseAboveTenths = v.reverseAboveTenths
       const latest = cycles.filter((c) => c.runId === id).sort((a, b) => b.seq - a.seq)[0]
       if (latest) latest.costPpm = costPpm
+      if (change !== undefined) reverse.applyChange(change)
     },
   } satisfies IbRunRepo
 
@@ -132,7 +142,7 @@ export function makeIbFakes(opts: {
     },
     async deleteById(runId: number, id: number) {
       const i = cycles.findIndex((c) => c.id === id && c.runId === runId)
-      if (i >= 0) cycles.splice(i, 1)
+      if (i >= 0) { cycles.splice(i, 1); reverse.dropCycle(runId, id) }
     },
   } satisfies IbCycleRepo
 
@@ -262,9 +272,9 @@ export function makeIbFakes(opts: {
 
   const repos = {
     ibRunRepo, ibCycleRepo, ibFillRepo, ibCorrectionRepo, ibHoldRepo, ibRefPriceRepo, ibDayLogRepo, ibSettledDayRepo, ibDayNoticeRepo, ibPendingRepo, ibVisionReviewRepo,
-    splitCalendarRepo: cal.splitCalendarRepo, priceBarRepo,
+    ibReverseChangeRepo: reverse.ibReverseChangeRepo, splitCalendarRepo: cal.splitCalendarRepo, priceBarRepo,
   }
-  return { repos, runs, cycles, fills, corrections, holds, refs, logs, settled, notices, pending, visionReviews, cal }
+  return { repos, runs, cycles, fills, corrections, holds, refs, logs, settled, notices, pending, visionReviews, reverseChanges: reverse.changes, cal }
 }
 
 type _ib = Expect<IsNever<ArityMismatches<ReturnType<typeof makeIbFakes>['repos'], IbRepos>>>

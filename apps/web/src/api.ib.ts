@@ -12,6 +12,7 @@ import type {
   IbReferenceOutcome,
   IbRunDetailDto,
   IbRunSummaryDto,
+  IbSettingsCheckDto,
   IbSettingsDto,
   IbSettleFillInput,
   IbSettleByHandDto,
@@ -29,7 +30,10 @@ export interface IbApi {
   createRun(input: IbCreateInput): Promise<{ id: number }>;
   getRun(id: number): Promise<IbRunDetailDto>;
   setStatus(id: number, status: RunStatus): Promise<void>;
-  saveSettings(id: number, s: IbSettingsDto & { costPpm: number }): Promise<void>;
+  /** What the save would do to the order day's mode; `flip` null (or absent) means nothing to ask. */
+  checkSettings(id: number, s: IbSettingsDto & { costPpm: number }): Promise<IbSettingsCheckDto>;
+  /** `from` says when a changed reverse threshold applies when the check found a flip: 'now' (resolves `{ resent }`) or 'next'. A 204 resolves undefined. */
+  saveSettings(id: number, s: IbSettingsDto & { costPpm: number }, from?: 'now' | 'next'): Promise<{ resent: boolean } | undefined>;
   /** Newest first. */
   listCycles(id: number): Promise<IbRunCycleDto[]>;
   /** One page of a cycle's days, newest first, `total` being the cycle's number of days. */
@@ -87,6 +91,7 @@ const SETTING_KEYS = [
   'ladderCoverPpm',
   'ladderMaxRows',
   'compounding',
+  'reverseAboveTenths',
   'costPpm',
 ] as const;
 
@@ -100,8 +105,11 @@ function createBody(input: IbCreateInput): Record<string, unknown> {
   return body;
 }
 
-function settingsBody(s: IbSettingsDto & { costPpm: number }): Record<string, unknown> {
-  return Object.fromEntries(SETTING_KEYS.map((key) => [key, s[key]]));
+// `reverseAboveTenths` goes only when given (null clears it); `reverseFrom` only when the owner chose.
+function settingsBody(s: IbSettingsDto & { costPpm: number }, from?: 'now' | 'next'): Record<string, unknown> {
+  const body: Record<string, unknown> = Object.fromEntries(SETTING_KEYS.filter((key) => s[key] !== undefined).map((key) => [key, s[key]]));
+  if (from !== undefined) body.reverseFrom = from;
+  return body;
 }
 
 // A fill without its date, which the settle route takes from its address.
@@ -145,7 +153,11 @@ export function createIbApi(http: Http, opts: { getToken: () => string | null } 
     createRun: (input) => send<{ id: number }>('POST', '/api/ib/runs', createBody(input)),
     getRun: (id) => get<IbRunDetailDto>(base(id)),
     setStatus: (id, status) => send<unknown>('PATCH', base(id), { status }).then(() => undefined),
-    saveSettings: (id, s) => send<unknown>('POST', `${base(id)}/settings`, settingsBody(s)).then(() => undefined),
+    checkSettings: (id, s) => send<IbSettingsCheckDto>('POST', `${base(id)}/settings/check`, settingsBody(s)),
+    saveSettings: (id, s, from) =>
+      send<{ resent?: unknown } | undefined>('POST', `${base(id)}/settings`, settingsBody(s, from)).then((res) =>
+        typeof res?.resent === 'boolean' ? { resent: res.resent } : undefined,
+      ),
     listCycles: (id) => get<IbRunCycleDto[]>(`${base(id)}/cycles`),
     cycleDays: (id, seq, offset, limit) =>
       get<{ days: IbRunDayDto[]; total: number }>(`${base(id)}/cycles/${seq}/days?offset=${offset}${limit === undefined ? '' : `&limit=${limit}`}`),

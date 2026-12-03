@@ -16,6 +16,8 @@ export interface IbOrdersView {
   runId: number; name: string; ticker: string; date: string; provisional: boolean; cycleSeq: number
   kind: 'first-buy' | 'first-half' | 'second-half' | 'reverse'; reverseDay: number; reverseEnteredOn: string | null; reverseReason: 't' | 'cash' | null
   t: string; splits: number; starPpm: number | null; starPrice: bigint | null
+  /** Set only when the plan's threshold is not N − 1: the mode line names it. */
+  reverseAbove?: string
   ref: { price: bigint; source: 'premarket' | 'last-close' | 'provisional-close' }; lastClose: bigint
   shares: number; avg: bigint | null; cashCents: number
   orders: IbOrderLine[]; warnings: string[]
@@ -91,9 +93,10 @@ const orderLines = (orders: IbOrderLine[], lang: Lang): string[] => (orders.leng
 
 function modeLine(v: IbOrdersView, lang: Lang): string {
   if (v.kind !== 'reverse') return t('ib-mode', lang, { mode: t(`ib-day-${v.kind}`, lang) })
-  return t('ib-mode-reverse', lang, {
-    day: v.reverseDay, since: v.reverseEnteredOn ?? '?', why: v.reverseReason === null ? '' : t(`ib-why-${v.reverseReason}`, lang),
-  })
+  const why = v.reverseReason === null ? ''
+    : v.reverseReason === 't' && v.reverseAbove !== undefined ? t('ib-why-t-above', lang, { above: v.reverseAbove })
+    : t(`ib-why-${v.reverseReason}`, lang)
+  return t('ib-mode-reverse', lang, { day: v.reverseDay, since: v.reverseEnteredOn ?? '?', why })
 }
 
 function earlyLine(e: IbOrdersEarly | undefined, lang: Lang): string[] {

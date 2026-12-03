@@ -104,6 +104,44 @@ describe('IbApi log', () => {
   });
 });
 
+describe('IbApi reverse threshold', () => {
+  const SAVE = { ...SETTINGS, costPpm: 700 };
+
+  test('checkSettings posts the whole body to /settings/check and resolves to the answer', async () => {
+    const answer = { flip: 'enters', deferrable: true, date: '2026-12-08', t: '17.500', reverseDay: 0, aboveTenths: 174 };
+    const { calls, api } = recorder(200, answer);
+    await expect(api.checkSettings(5, SAVE)).resolves.toEqual(answer as never);
+    expect(calls[0]!.url).toBe('/api/ib/runs/5/settings/check');
+    expect(calls[0]!.init?.method).toBe('POST');
+    expect(JSON.parse(String(calls[0]!.init?.body))).toEqual(SAVE);
+  });
+
+  test('saveSettings sends a cleared threshold as null and the choice as reverseFrom', async () => {
+    const { calls, api } = recorder(204);
+    await api.saveSettings(5, { ...SAVE, reverseAboveTenths: null }, 'next');
+    expect(JSON.parse(String(calls[0]!.init?.body))).toEqual({ ...SAVE, reverseAboveTenths: null, reverseFrom: 'next' });
+  });
+
+  test('saveSettings sends neither key when they are not given', async () => {
+    const { calls, api } = recorder(204);
+    await api.saveSettings(5, SAVE);
+    const body = JSON.parse(String(calls[0]!.init?.body));
+    expect('reverseAboveTenths' in body).toBe(false);
+    expect('reverseFrom' in body).toBe(false);
+  });
+
+  test('saveSettings resolves { resent } on a 200 and undefined on a 204', async () => {
+    await expect(recorder(200, { resent: true }).api.saveSettings(5, SAVE, 'now')).resolves.toEqual({ resent: true });
+    await expect(recorder(204).api.saveSettings(5, SAVE, 'now')).resolves.toBeUndefined();
+  });
+
+  test('createRun sends the threshold when given', async () => {
+    const { calls, api } = recorder();
+    await api.createRun({ name: 'R', ticker: 'SOXL', poolCents: 1000, reverseAboveTenths: 174 });
+    expect(JSON.parse(String(calls[0]!.init?.body))).toEqual({ name: 'R', ticker: 'SOXL', poolCents: 1000, reverseAboveTenths: 174 });
+  });
+});
+
 describe('IbApi void methods', () => {
   test.each([
     ['setStatus', (a: IbApi) => a.setStatus(5, 'closed')],
