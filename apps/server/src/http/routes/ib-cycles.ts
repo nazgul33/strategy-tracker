@@ -1,6 +1,6 @@
 import { Hono } from 'hono'
 import { jsonBig, type HttpDeps } from '../app'
-import { wholeIn } from '../params'
+import { DEFAULT_PAGE, INT32_MAX, MAX_PAGE, parseId, wholeIn } from '../params'
 import { ibRunParam } from './ib-entries'
 import { cycleDayDetail } from '../../domain/ib/cycle-day-detail'
 import { cycleDays, cycleList } from '../../domain/ib/cycle-days'
@@ -8,9 +8,6 @@ import { loadIbParts } from '../../domain/ib/load'
 import { nyNowOf, orderDay } from '../../domain/ib/order-day'
 import { realDay } from '../../sim/ib-sim-run'
 
-const MAX_PAGE = 100
-const DEFAULT_PAGE = 10
-const INT32_MAX = 2_147_483_647
 const NOT_FOUND = { error: 'not found' }
 
 const isoOf = (at: number): string => new Date(at * 1000).toISOString()
@@ -22,7 +19,10 @@ export function ibCyclesRouter(deps: HttpDeps): Hono {
     const run = await ibRunParam(deps, id)
     return run === null ? null : { run, parts: await loadIbParts(run, deps.repos, orderDay(nyNowOf(deps))) }
   }
-  const seqOf = (raw: string): number | null => (/^[1-9]\d*$/.test(raw) && Number(raw) <= INT32_MAX ? Number(raw) : null)
+  const seqOf = (raw: string): number | null => {
+    const seq = parseId(raw)
+    return seq !== null && seq <= INT32_MAX ? seq : null
+  }
 
   r.get('/runs/:id/cycles', async (c) => {
     const read = await partsOf(c.req.param('id'))
@@ -35,9 +35,9 @@ export function ibCyclesRouter(deps: HttpDeps): Hono {
     const limit = wholeIn(c.req.query('limit'), DEFAULT_PAGE, 1, MAX_PAGE)
     if (offset === null) return c.json({ error: 'invalid offset' }, 400)
     if (limit === null) return c.json({ error: 'invalid limit' }, 400)
-    const read = await partsOf(c.req.param('id'))
     const seq = seqOf(c.req.param('seq'))
-    const cycle = read === null || seq === null ? undefined : read.parts.cycles.find((x) => x.seq === seq)
+    const read = seq === null ? null : await partsOf(c.req.param('id'))
+    const cycle = read === null ? undefined : read.parts.cycles.find((x) => x.seq === seq)
     if (!read || !cycle) return c.json(NOT_FOUND, 404)
     const days = cycleDays(read.parts, await deps.repos.ibDayLogRepo.listLight(read.run.id), cycle)
     return c.json(jsonBig({
@@ -48,9 +48,9 @@ export function ibCyclesRouter(deps: HttpDeps): Hono {
 
   r.get('/runs/:id/cycles/:seq/days/:date', async (c) => {
     const date = c.req.param('date')
-    const read = realDay(date) ? await partsOf(c.req.param('id')) : null
     const seq = seqOf(c.req.param('seq'))
-    const cycle = read === null || seq === null ? undefined : read.parts.cycles.find((x) => x.seq === seq)
+    const read = seq === null || !realDay(date) ? null : await partsOf(c.req.param('id'))
+    const cycle = read === null ? undefined : read.parts.cycles.find((x) => x.seq === seq)
     if (!read || !cycle) return c.json(NOT_FOUND, 404)
     const detail = cycleDayDetail(read.parts, await deps.repos.ibDayLogRepo.listForDate(read.run.id, date), cycle, date)
     if (detail === null) return c.json(NOT_FOUND, 404)

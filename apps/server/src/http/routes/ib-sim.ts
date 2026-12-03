@@ -5,11 +5,8 @@ import { oneBarTicker } from '../../domain/bar-ready'
 import { IbBadInput } from '../../domain/ib/runs'
 import { parseIbSimBody, parseSimRange, readSimDaily, realDay, runIbSim, type IbSimDeps } from '../../sim/ib-sim-run'
 import { jsonBig, type HttpDeps } from '../app'
-import { wholeIn } from '../params'
+import { DEFAULT_PAGE, INT32_MAX, MAX_PAGE, wholeIn } from '../params'
 
-const MAX_PAGE = 100
-const DEFAULT_PAGE = 10
-const INT32_MAX = 2_147_483_647
 const STATUS_OF: Record<string, 409 | 422> = { 'ticker-held': 409, 'bars-not-ready': 409, 'not-enough-bars': 422 }
 
 const idOf = (v: string): number | null => {

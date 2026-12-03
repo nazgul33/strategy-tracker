@@ -114,6 +114,24 @@ describe('GET /api/ib/runs/:id/cycles/:seq/days/:date', () => {
     expect(res.body.fills).toHaveLength(1)
   })
 
+  test('a date that is not a real day and a malformed seq answer 404 with no repository read', async () => {
+    const { s, id } = await twoCycles()
+    const calls: string[] = []
+    const { ibRunRepo, ibDayLogRepo } = s.f.repos
+    const run = ibRunRepo.get.bind(ibRunRepo)
+    const light = ibDayLogRepo.listLight.bind(ibDayLogRepo)
+    const forDate = ibDayLogRepo.listForDate.bind(ibDayLogRepo)
+    ibRunRepo.get = async (rid) => { calls.push('run'); return run(rid) }
+    ibDayLogRepo.listLight = async (rid) => { calls.push('light'); return light(rid) }
+    ibDayLogRepo.listForDate = async (rid, d) => { calls.push('date'); return forDate(rid, d) }
+    for (const path of [`cycles/1/days/2026-02-30`, `cycles/x/days/${D1}`, 'cycles/0/days', 'cycles/x/days']) {
+      expect(await s.req('GET', `/api/ib/runs/${id}/${path}`)).toEqual({ status: 404, body: { error: 'not found' } })
+    }
+    expect(calls).toEqual([])
+    expect((await s.req('GET', `/api/ib/runs/${id}/cycles/1/days/${D1}`)).status).toBe(200)
+    expect(calls).toContain('date')
+  })
+
   test('2026-02-30 answers 404 before any read; a date with no row and no fill 404; another run\'s day 404', async () => {
     const { s, id } = await twoCycles()
     const notFound = { status: 404, body: { error: 'not found' } }
