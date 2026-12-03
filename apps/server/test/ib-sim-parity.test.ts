@@ -80,5 +80,10 @@ test('a non-default threshold: the real run and the sim agree, and reverse mode 
   expect(sim.cycles.length).toBeGreaterThanOrEqual(2)
   expect(sim.stop).toBeNull()
 
+  const cycle2 = sim.days.find((d) => d.cycleSeq === 2)!
+  expect(JSON.parse(cycle2.stateJson).reverseAboveTenths).toBe(174)
+  const realCycle2 = real.logs.find((r) => r.tradeDate === cycle2.date)!
+  expect(JSON.parse(realCycle2.stateJson).reverseAboveTenths).toBe(174)
+
   expectParity(sim, real)
 })

@@ -50,7 +50,12 @@ export function simStory(o: { compounding: boolean; reverseAboveTenths?: number 
     if (spike) candles.push(c30(d, spike[0], spike[1], { open: r, high: p * 2n, close: r }))
   })
   return {
-    ticker: 'SIMQ', settings: simSettings({ compounding: o.compounding, ...(o.reverseAboveTenths === undefined ? {} : { reverseAboveTenths: o.reverseAboveTenths }) }), costPpm: COST_PPM, firstDay: FIRST_DAY, lastDay: dates.at(-1)!, daily,
+    ticker: 'SIMQ',
+    settings: simSettings({
+      compounding: o.compounding,
+      ...(o.reverseAboveTenths === undefined ? {} : { reverseAboveTenths: o.reverseAboveTenths }),
+    }),
+    costPpm: COST_PPM, firstDay: FIRST_DAY, lastDay: dates.at(-1)!, daily,
     candles: candles.sort((a, b) => a.startAt - b.startAt),
   }
 }
