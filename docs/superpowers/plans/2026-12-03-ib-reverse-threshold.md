@@ -37,7 +37,7 @@ None. Every open point is a builder's call below.
 - The warning check is its own route, `POST /api/ib/runs/:id/settings/check`, with the save's body. It answers `{ flip: 'enters' | 'leaves' | null, date, t, reverseDay, aboveTenths }`. Like every read of a run, it may freeze the next cycle (`ensureCycle`); it writes nothing else.
 - The save takes `reverseFrom: 'now' | 'next'`. Absent means from the order day with nothing sent (204, as today). `'next'` means from the trading day after the order day (204). `'now'` means from the order day, then `sendChangedOrders(..., { onlyReplace: true })`, and the answer is 200 `{ resent }`. Any other value is 400 `invalid reverseFrom`.
 - A change row is written only when the body carries `reverseAboveTenths` and either the value that applies on the change day differs from it or the cycle has rows after that day. Values are compared resolved, so null equals N − 1. A save that does not carry the key never moves a pending "next day" change.
-- The modal calls the check only when the threshold field differs from the stored value. A save of other fields alone is one request, as today.
+- (Owner's ruling, 2026-12-03: the design's version stands.) The modal calls the check before every save of an active run, with the whole proposed body, so a fee-rate change that tips the cash trigger is asked about too. The key `reverseAboveTenths` is still sent only when the field differs from the stored value. A paused or closed run saves in one request as today (the check would answer `flip: null`). Existing modal tests that pin one request for an active run may gain the check request in front; that is the only allowed change to an existing assertion, and each such change is listed in the task's report.
 - `IB_ENGINE_VERSION` stays 4: with the default nothing a logged figure means changes, and the new state field is additive.
 - The reason line ("because T went above …") names the threshold of the plan's morning, not of the morning reverse mode was entered on.
 - The run page's summary does not show the threshold. The settings modal shows it, and the plan's explanation (the exit test) prints it.
@@ -440,8 +440,8 @@ export function IbReverseChoice(p: { check: IbSettingsCheckDto; busy: boolean; o
 - The field (test id `ibReverseAboveInput`, `inputMode="decimal"`, placeholder `tenthsText((splits − 1) × 10)`, for example `19.0`) sits after the splits select in `IbSettingsFields` (the create form and the sim form) and in the modal.
 - The modal:
   - it parses as today; a value that does not fit `cycleSplits` gives `ib.invalidReverseAboveCycle`;
-  - when the field's tenths equal the stored value (`run.settings.reverseAboveTenths ?? null`), it saves exactly as today, without the key;
-  - otherwise it sends the key (null when emptied), calls `checkSettings` first, and saves at once without `reverseFrom` when `flip` is null;
+  - when the field's tenths equal the stored value (`run.settings.reverseAboveTenths ?? null`), the body has no key; otherwise it carries the key (null when emptied);
+  - for an active run it calls `checkSettings` with that body first (whatever field changed: the owner's ruling) and saves at once without `reverseFrom` when `flip` is null; a paused or closed run saves at once, one request, as today;
   - when `flip` is set, it shows `IbReverseChoice` in place of the form: Now → `saveSettings(…, 'now')`, Next → `'next'`, Cancel → back to the form with nothing sent;
   - every button is off while a request runs.
 - `explainText`: for `reverse-entered` with `reason: 't'` and a string `above`, the reason reads `t('ib.reason.tAbove', { above })`.
@@ -470,7 +470,9 @@ English copy (Korean in `ko.json`):
 
 ```ts
 it('shows the stored value ("17.4") and an empty field for a run without one', ...)
-it('an unchanged field saves in one request, without the key (as IbSettingsModal.test.tsx pins)', ...)
+it('an unchanged threshold field on an active run: check then save, neither body with the key', ...)
+it('a fee-rate change alone on an active run whose check answers flip "enters": the question is shown', ...)
+it('a paused run: one save request, no check', ...)
 it('a changed field with flip null: check, then save without reverseFrom; the saved note', ...)
 it('flip "enters": the question with the three buttons; "Enter reverse mode now and resend orders" saves with reverseFrom "now" and shows settingsSavedResent when resent', ...)
 it('"Start from the next trading day" saves with reverseFrom "next"; Cancel returns to the form and sends nothing more', ...)
