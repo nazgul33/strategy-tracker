@@ -4,7 +4,7 @@ import type { ISODate } from '@st/core'
 import { ibBooks, ibBooksStepper } from '@st/strategies/infinite-buying'
 import type { IbCorrection, IbCycleParams, IbFill } from '@st/strategies/infinite-buying'
 
-const cycle: IbCycleParams = { startDate: '2026-12-07', poolCents: 500_000, surplusCents: 0, splits: 20, volatilityPpm: 150_000 }
+const cycle: IbCycleParams = { startDate: '2026-12-07', poolCents: 500_000, surplusCents: 0, splits: 20, volatilityPpm: 150_000, costPpm: 0 }
 const mornings = (n: number, from: ISODate = '2026-12-04'): ISODate[] => {
   const out: ISODate[] = []
   for (let d = from, i = 0; i < n; d = nextTradingDay(d), i++) out.push(d)

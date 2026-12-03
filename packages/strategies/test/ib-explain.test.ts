@@ -7,8 +7,8 @@ const morning = (kind: IbDayKind, b: IbBooks, t: IbFrac, extra: Partial<IbMornin
   date: '2026-12-08', kind, books: b, t, mode: 'normal', reverseDay: 0, reverseEnteredOn: null, reverseReason: null, returned: false,
   lastClose: null, prevCloses: [], warnings: [], ...extra,
 })
-const books = (shares: number, avg: bigint, cashCents: number): IbBooks => ({ shares, avg, cashCents, feesCents: 0, realizedCents: 0, buys: 1, sells: 0 })
-const cyc = (splits: 20 | 40, poolCents: number, volatilityPpm: number) => ({ startDate: '2026-12-07', poolCents, surplusCents: 0, splits, volatilityPpm } as const)
+const books = (shares: number, avg: bigint, cashCents: number): IbBooks => ({ shares, avg, cashCents, feesCents: 0, realizedCents: 0, buys: 1, sells: 0, t: { num: 0n, den: 1n } })
+const cyc = (splits: 20 | 40, poolCents: number, volatilityPpm: number) => ({ startDate: '2026-12-07', poolCents, surplusCents: 0, splits, volatilityPpm, costPpm: 0 } as const)
 
 const firstHalf = () => ibPlan(morning('first-half', books(8, 608_600n, 513_120), { num: 1n, den: 1n }),
   { cycle: cyc(20, 1_000_000, 200_000), ref: { price: 600_000n, source: 'premarket' }, shaping: { ...S, takeProfitPpm: 200_000 }, costPpm: 0 })

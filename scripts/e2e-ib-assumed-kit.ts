@@ -33,7 +33,7 @@ export const usd = parseUsd
 export const px = (p: bigint): string => '$' + formatUsd(p)
 export const feeOf = (price: bigint, shares: number): number => feeCents(price, shares, AQ_COST_PPM)
 /** The books of cycle 1 as the story's own ledger holds them. */
-export const cycleA: IbCycleParams = { startDate: A(1), poolCents: AQ_POOL_CENTS, surplusCents: 0, splits: AQ_SPLITS, volatilityPpm: AQ_VOLATILITY_PPM }
+export const cycleA: IbCycleParams = { startDate: A(1), poolCents: AQ_POOL_CENTS, surplusCents: 0, splits: AQ_SPLITS, volatilityPpm: AQ_VOLATILITY_PPM, costPpm: AQ_COST_PPM }
 
 // What each day's close and high do to the orders sent that morning (the orders are named by their kind; "buy" rows are LOC buys at their price,
 // the take-profit is a limit sell). A buy fills at the close when the close is at or below its price; a limit sell fills at its price when the

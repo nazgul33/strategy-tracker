@@ -3,7 +3,7 @@ import { ibReplay } from '@st/strategies/infinite-buying'
 import type { IbClose, IbCycleParams, IbFill, IbReverseSchedule } from '@st/strategies/infinite-buying'
 
 const cycle = (reverse?: IbReverseSchedule): IbCycleParams => ({
-  startDate: '2026-12-07', poolCents: 200_000, surplusCents: 0, splits: 20, volatilityPpm: 150_000, ...(reverse ? { reverse } : {}),
+  startDate: '2026-12-07', poolCents: 200_000, surplusCents: 0, splits: 20, volatilityPpm: 150_000, costPpm: 0, ...(reverse ? { reverse } : {}),
 })
 let seq = 0
 const buy = (shares: number, price: bigint, filledOn: string): IbFill => ({ id: ++seq, side: 'buy', shares, price, feeCents: 0, filledOn })

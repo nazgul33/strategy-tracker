@@ -3,13 +3,13 @@ import { ibPlan } from '@st/strategies/infinite-buying'
 import type { IbBooks, IbMorning, IbShaping } from '@st/strategies/infinite-buying'
 
 const S: IbShaping = { takeProfitPpm: 150_000, takeProfitType: 'normal', acceptancePpm: 300_000, firstBigPpm: 100_000, midBigPpm: 150_000, ladderCoverPpm: 300_000, ladderMaxRows: 30 }
-const books = (shares: number, avg: bigint, cashCents: number): IbBooks => ({ shares, avg, cashCents, feesCents: 0, realizedCents: 0, buys: 1, sells: 0 })
+const books = (shares: number, avg: bigint, cashCents: number): IbBooks => ({ shares, avg, cashCents, feesCents: 0, realizedCents: 0, buys: 1, sells: 0, t: { num: 0n, den: 1n } })
 const reverseDay = (extra: Partial<IbMorning>): IbMorning => ({
   date: '2026-12-08', kind: 'reverse', t: { num: 1750n, den: 100n }, mode: 'reverse', reverseDay: 2, reverseEnteredOn: '2026-12-07', reverseReason: 't', returned: false,
   lastClose: 486_200n, prevCloses: [486_200n, 486_200n, 486_200n, 486_200n, 486_200n], warnings: [], books: books(190, 600_000n, 217_788), ...extra,
 })
 const plan = (m: IbMorning) => ibPlan(m, {
-  cycle: { startDate: '2026-12-07', poolCents: 2_274_000, surplusCents: 0, splits: 20, volatilityPpm: 200_000 },
+  cycle: { startDate: '2026-12-07', poolCents: 2_274_000, surplusCents: 0, splits: 20, volatilityPpm: 200_000, costPpm: 0 },
   ref: { price: 400_000n, source: 'premarket' }, shaping: S, costPpm: 0,
 })
 const step = (m: IbMorning, code: 'reverse-entered' | 'reverse-exit-test') => plan(m).explain.find((s) => s.code === code)!

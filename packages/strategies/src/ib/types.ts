@@ -45,7 +45,7 @@ export function defaultIbSettings(ticker: string, poolCents: number): IbSettings
 
 export interface IbFrac { num: bigint; den: bigint }
 export interface IbCycleParams {
-  startDate: ISODate; poolCents: number; surplusCents: number; splits: IbSplits; volatilityPpm: number
+  startDate: ISODate; poolCents: number; surplusCents: number; splits: IbSplits; volatilityPpm: number; costPpm: number
   /** Absent: N − 1 on every morning. */
   reverse?: IbReverseSchedule
 }
@@ -64,7 +64,7 @@ export interface IbClose { date: ISODate; close: bigint }
  */
 export interface IbPriceSplit { effectiveOn: ISODate; ratioNum: number; ratioDen: number; adjusted: boolean; denied: boolean }
 
-export interface IbBooks { shares: number; avg: bigint; cashCents: number; feesCents: number; realizedCents: number; buys: number; sells: number }
+export interface IbBooks { shares: number; avg: bigint; cashCents: number; feesCents: number; realizedCents: number; buys: number; sells: number; t: IbFrac }
 
 export type IbMode = 'normal' | 'reverse'
 export type IbDayKind = 'first-buy' | 'first-half' | 'second-half' | 'reverse' | 'held' | 'cycle-ended'

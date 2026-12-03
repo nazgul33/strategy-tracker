@@ -2,7 +2,7 @@ import { describe, test, expect } from 'bun:test'
 import { formatT, ibReplay } from '@st/strategies/infinite-buying'
 import type { IbClose, IbCorrection, IbCycleParams, IbFill, IbHold, IbPriceSplit } from '@st/strategies/infinite-buying'
 
-const cycle: IbCycleParams = { startDate: '2026-12-07', poolCents: 200_000, surplusCents: 0, splits: 20, volatilityPpm: 150_000 }
+const cycle: IbCycleParams = { startDate: '2026-12-07', poolCents: 200_000, surplusCents: 0, splits: 20, volatilityPpm: 150_000, costPpm: 0 }
 
 let seq = 0
 const buy = (shares: number, price: bigint, filledOn: string, feeCents = 0): IbFill => ({ id: ++seq, side: 'buy', shares, price, feeCents, filledOn })

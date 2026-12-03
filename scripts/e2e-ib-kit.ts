@@ -35,7 +35,7 @@ export const D = (n: number): ISODate => days[n - 1]!
 
 export const usd = parseUsd
 export const px = (p: bigint): string => '$' + formatUsd(p)
-export const cycle1: IbCycleParams = { startDate: D(1), poolCents: POOL_CENTS, surplusCents: 0, splits: SPLITS, volatilityPpm: VOLATILITY_PPM }
+export const cycle1: IbCycleParams = { startDate: D(1), poolCents: POOL_CENTS, surplusCents: 0, splits: SPLITS, volatilityPpm: VOLATILITY_PPM, costPpm: 0 }
 export const joined = (texts: readonly string[]): string => texts.join('\n')
 export const head = (date: string, cycle: number): string => t('ib-orders-head', 'en', { name: NAME, ticker: TICKER, date, cycle })
 

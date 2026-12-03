@@ -2,7 +2,7 @@ import { describe, test, expect } from 'bun:test'
 import { ibBooks } from '@st/strategies/infinite-buying'
 import type { IbCycleParams, IbDayPlace, IbFill } from '@st/strategies/infinite-buying'
 
-const cycle: IbCycleParams = { startDate: '2026-12-07', poolCents: 200_000, surplusCents: 0, splits: 20, volatilityPpm: 150_000 }
+const cycle: IbCycleParams = { startDate: '2026-12-07', poolCents: 200_000, surplusCents: 0, splits: 20, volatilityPpm: 150_000, costPpm: 0 }
 const DAY = '2026-12-08'
 // 10 shares at 40 the day before, so that the order of the day's buy and sell moves the average.
 const held: IbFill = { id: 1, side: 'buy', shares: 10, price: 400_000n, feeCents: 0, filledOn: '2026-12-07' }

@@ -3,11 +3,11 @@ import { ibPlan } from '@st/strategies/infinite-buying'
 import type { IbCycleParams, IbDayKind, IbBooks, IbFrac, IbMorning, IbOrder, IbOrderKind, IbShaping } from '@st/strategies/infinite-buying'
 
 const S: IbShaping = { takeProfitPpm: 150_000, takeProfitType: 'normal', acceptancePpm: 300_000, firstBigPpm: 100_000, midBigPpm: 150_000, ladderCoverPpm: 300_000, ladderMaxRows: 30 }
-const cycle = (splits: 20 | 30 | 40, poolCents: number, volatilityPpm: number): IbCycleParams => ({ startDate: '2026-12-07', poolCents, surplusCents: 0, splits, volatilityPpm })
+const cycle = (splits: 20 | 30 | 40, poolCents: number, volatilityPpm: number): IbCycleParams => ({ startDate: '2026-12-07', poolCents, surplusCents: 0, splits, volatilityPpm, costPpm: 0 })
 const morning = (kind: IbDayKind, books: Partial<IbBooks>, t: IbFrac = { num: 0n, den: 1n }, extra: Partial<IbMorning> = {}): IbMorning => ({
   date: '2026-12-08', kind, t, mode: 'normal', reverseDay: 0, reverseEnteredOn: null, reverseReason: null, returned: false,
   lastClose: null, prevCloses: [], warnings: [],
-  books: { shares: 0, avg: 0n, cashCents: 0, feesCents: 0, realizedCents: 0, buys: 0, sells: 0, ...books },
+  books: { shares: 0, avg: 0n, cashCents: 0, feesCents: 0, realizedCents: 0, buys: 0, sells: 0, t: { num: 0n, den: 1n }, ...books },
   ...extra,
 })
 const prices = (orders: IbOrder[], kind: IbOrderKind): bigint[] => orders.filter((o) => o.kind === kind).map((o) => o.price!)

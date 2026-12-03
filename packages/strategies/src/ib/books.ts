@@ -2,13 +2,40 @@ import { roundDiv } from '@st/core/money'
 import type { ISODate } from '@st/core'
 import { big, num } from './math'
 import type { IbDayPlace } from './take-profit'
-import type { IbBooks, IbCorrection, IbCycleParams, IbFill } from './types'
+import type { IbBooks, IbCorrection, IbCycleParams, IbFill, IbFrac } from './types'
 
 type Event = { date: ISODate; rank: number; place: number; id: number } & ({ fill: IbFill } | { corr: IbCorrection })
 
 const PLACE_RANK: Record<IbDayPlace, number> = { 'before-close': 0, close: 1, 'after-close': 2 }
 
-interface State { shares: bigint; avg: bigint; cash: bigint; fees: bigint; gross: bigint; buys: number; sells: number }
+/** T in billionths is how finely a sell or a cash correction rounds T; it keeps K's denominator within 10⁹ × the cash. */
+const G = 1_000_000_000n
+
+/**
+ * `n` is the cycle's splits. T = N − K × cash with K = kn / kd: a buy only moves the cash, so T rises by exactly the
+ * cash used; a sell or a cash correction sets K again so that T keeps its value (a sell: the share the remaining shares hold).
+ */
+interface State { shares: bigint; avg: bigint; cash: bigint; fees: bigint; gross: bigint; buys: number; sells: number; n: bigint; kn: bigint; kd: bigint }
+
+function tOf(s: State): IbFrac {
+  if (s.cash <= 0n) return { num: s.n, den: 1n }
+  const num = s.n * s.kd - s.kn * s.cash
+  if (num <= 0n) return { num: 0n, den: 1n }
+  if (num >= s.n * s.kd) return { num: s.n, den: 1n }
+  return { num, den: s.kd }
+}
+
+/** `tB`: T in billionths, clamped to 0..N × 10⁹. */
+function setK(s: State, tB: bigint): void {
+  const c = tB < 0n ? 0n : tB > s.n * G ? s.n * G : tB
+  if (s.cash <= 0n) {
+    s.kn = 0n
+    s.kd = 1n
+    return
+  }
+  s.kn = s.n * G - c
+  s.kd = G * s.cash
+}
 
 function events(fills: readonly IbFill[], corrections: readonly IbCorrection[], morning?: ISODate): Event[] {
   const out: Event[] = []
@@ -33,11 +60,14 @@ function apply(s: State, ev: Event): void {
       s.shares += n
       s.buys++
     } else {
+      const t = tOf(s)
+      const before = s.shares
       s.cash += cost - big('feeCents', f.feeCents)
       s.gross += roundDiv((f.price - s.avg) * n, 100n)
       s.shares -= n
       if (s.shares === 0n) s.avg = 0n
       s.sells++
+      setK(s, before <= 0n || s.shares <= 0n ? 0n : roundDiv(t.num * G * s.shares, t.den * before))
     }
     return
   }
@@ -51,12 +81,16 @@ function apply(s: State, ev: Event): void {
     s.shares = big('shares', c.shares)
     s.avg = c.avgPrice
   } else if (c.kind === 'cash') {
+    const t = tOf(s)
     s.cash += big('amountCents', c.amountCents)
+    setK(s, roundDiv(t.num * G, t.den))
   }
 }
 
 function start(cycle: IbCycleParams): State {
-  return { shares: 0n, avg: 0n, cash: big('poolCents', cycle.poolCents), fees: 0n, gross: 0n, buys: 0, sells: 0 }
+  const pool = big('poolCents', cycle.poolCents)
+  const n = BigInt(cycle.splits)
+  return { shares: 0n, avg: 0n, cash: pool, fees: 0n, gross: 0n, buys: 0, sells: 0, n, kn: n, kd: pool }
 }
 
 function summary(s: State): IbBooks {
@@ -68,6 +102,7 @@ function summary(s: State): IbBooks {
     realizedCents: num(s.gross - s.fees),
     buys: s.buys,
     sells: s.sells,
+    t: tOf(s),
   }
 }
 

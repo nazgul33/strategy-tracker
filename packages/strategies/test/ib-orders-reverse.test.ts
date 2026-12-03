@@ -3,13 +3,13 @@ import { ibPlan } from '@st/strategies/infinite-buying'
 import type { IbCycleParams, IbMorning, IbOrder, IbShaping } from '@st/strategies/infinite-buying'
 
 const S: IbShaping = { takeProfitPpm: 150_000, takeProfitType: 'normal', acceptancePpm: 300_000, firstBigPpm: 100_000, midBigPpm: 150_000, ladderCoverPpm: 300_000, ladderMaxRows: 30 }
-const cycle = (splits: 20 | 30 | 40): IbCycleParams => ({ startDate: '2026-12-07', poolCents: 2_274_000, surplusCents: 0, splits, volatilityPpm: 200_000 })
+const cycle = (splits: 20 | 30 | 40): IbCycleParams => ({ startDate: '2026-12-07', poolCents: 2_274_000, surplusCents: 0, splits, volatilityPpm: 200_000, costPpm: 0 })
 const five = [486_200n, 486_200n, 486_200n, 486_200n, 486_200n]
 
 const reverse = (o: { reverseDay?: number; shares?: number; cashCents?: number; prevCloses?: bigint[] } = {}): IbMorning => ({
   date: '2026-12-08', kind: 'reverse', t: { num: 3281n, den: 100n }, mode: 'reverse', reverseDay: o.reverseDay ?? 2,
   reverseEnteredOn: '2026-12-07', reverseReason: 't', returned: false, lastClose: 486_200n, prevCloses: o.prevCloses ?? five, warnings: [],
-  books: { shares: o.shares ?? 190, avg: 600_000n, cashCents: o.cashCents ?? 217_788, feesCents: 0, realizedCents: 0, buys: 1, sells: 0 },
+  books: { shares: o.shares ?? 190, avg: 600_000n, cashCents: o.cashCents ?? 217_788, feesCents: 0, realizedCents: 0, buys: 1, sells: 0, t: { num: 0n, den: 1n } },
 })
 const run = (m: IbMorning, price = 400_000n, splits: 20 | 40 = 40) => ibPlan(m, { cycle: cycle(splits), ref: { price, source: 'premarket' }, shaping: S, costPpm: 0 })
 const buysOf = (orders: IbOrder[]) => orders.filter((o) => o.side === 'buy')

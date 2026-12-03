@@ -24,6 +24,14 @@ export function ibT(shares: number, avg: bigint, poolCents: number, splits: IbSp
   return top > n * den ? { num: n, den: 1n } : { num: top, den }
 }
 
+/** The normal daily budget in cents: cash × (N − T)⁻¹, rounded half up; the cash itself when N − T ≤ 1 (and when cash ≤ 0). */
+export function ibBudgetCents(cashCents: number, t: IbFrac, splits: IbSplits): number {
+  if (cashCents <= 0) return cashCents
+  const rest = BigInt(splits) * t.den - t.num
+  if (rest <= t.den) return cashCents
+  return num(roundDiv(big('cashCents', cashCents) * t.den, rest))
+}
+
 export function formatT(t: IbFrac): string {
   const scaled = (t.num * 2000n + t.den) / (2n * t.den)
   const frac = (scaled % 1000n).toString().padStart(3, '0')

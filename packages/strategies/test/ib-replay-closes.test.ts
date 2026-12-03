@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { ibReplay } from '@st/strategies/infinite-buying'
 import type { IbClose, IbCycleParams } from '@st/strategies/infinite-buying'
 
-const cycle: IbCycleParams = { startDate: '2026-12-07', poolCents: 500_000, surplusCents: 0, splits: 20, volatilityPpm: 150_000 }
+const cycle: IbCycleParams = { startDate: '2026-12-07', poolCents: 500_000, surplusCents: 0, splits: 20, volatilityPpm: 150_000, costPpm: 0 }
 const morning = (target: string, closes: IbClose[]) =>
   ibReplay({ cycle, fills: [], corrections: [], holds: [], closes, priceSplits: [], target })
 
