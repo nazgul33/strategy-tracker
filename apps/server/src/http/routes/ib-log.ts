@@ -2,7 +2,7 @@ import { Hono, type Context } from 'hono'
 import { jsonBig, type HttpDeps } from '../app'
 import { parseId } from '../params'
 import { ibRunParam } from './ib-entries'
-import { logContextOf, logDto, logStanding } from '../../domain/ib/day-log'
+import { logContextOf, logStanding } from '../../domain/ib/day-log'
 import { loadIbParts } from '../../domain/ib/load'
 import { checkDto, checkLog } from '../../domain/ib/log-check'
 import { nyNowOf, orderDay } from '../../domain/ib/order-day'
@@ -11,8 +11,6 @@ import { logIbPlan } from '../../domain/ib/resend'
 import { sendIbOrders } from '../../wire/ib-orders'
 
 const NOT_FOUND = { error: 'not found' }
-const LOG_PAGE_DEFAULT = 10
-const LOG_PAGE_MAX = 50
 
 export function ibLogRouter(deps: HttpDeps): Hono {
   const r = new Hono()
@@ -21,19 +19,6 @@ export function ibLogRouter(deps: HttpDeps): Hono {
     const run = await ibRunParam(deps, c.req.param('id') ?? '')
     return run ? fn(c, run) : c.json(NOT_FOUND, 404)
   }
-
-  r.get('/runs/:id/log', withRun(async (c, run) => {
-    const rawBefore = c.req.query('before')
-    const rawLimit = c.req.query('limit')
-    const before = rawBefore === undefined ? null : parseId(rawBefore)
-    if (rawBefore !== undefined && before === null) return c.json({ error: 'invalid before' }, 400)
-    const limit = rawLimit === undefined ? LOG_PAGE_DEFAULT : parseId(rawLimit)
-    if (limit === null || limit > LOG_PAGE_MAX) return c.json({ error: 'invalid limit' }, 400)
-    const [rows, parts] = await Promise.all([deps.repos.ibDayLogRepo.listBefore(run.id, before, limit + 1), loadIbParts(run, deps.repos, orderDay(nyNowOf(deps)))])
-    const page = rows.slice(0, limit)
-    const ctx = logContextOf(parts)
-    return c.json({ entries: page.map((row) => logDto(row, ctx)), nextBefore: rows.length > limit ? page[page.length - 1]!.id : null })
-  }))
 
   r.get('/runs/:id/log/:logId/check', withRun(async (c, run) => {
     const logId = parseId(c.req.param('logId') ?? '')

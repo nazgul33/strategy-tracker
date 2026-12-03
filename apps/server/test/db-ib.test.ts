@@ -245,23 +245,19 @@ describeIf('db integration: infinite buying repositories', () => {
     expect(await selectRows(sql`SELECT ticker FROM ib_reference_prices WHERE ticker = ${ticker.toUpperCase()}`)).toEqual([{ ticker: ticker.toUpperCase() }])
   })
 
-  test('day logs page newest first, honour kinds and are run-scoped', async () => {
+  test('day logs honour kinds and are run-scoped', async () => {
     const a = await repos.ibRunRepo.create(newIb())
     const b = await repos.ibRunRepo.create(newIb())
     const log = (runId: number, tradeDate: string, kind: 'morning' | 'resend' | 'provisional' | 'skipped' | 'paused') =>
       repos.ibDayLogRepo.insert({ runId, tradeDate, kind, stateJson: '{"s":1}', ordersJson: '[]', explainJson: '[]', engineVersion: 1 })
-    const l1 = await log(a, '2026-11-02', 'morning')
+    await log(a, '2026-11-02', 'morning')
     const l2 = await log(a, '2026-11-03', 'provisional')
     const l3 = await log(a, '2026-11-03', 'morning')
     const l4 = await log(a, '2026-11-03', 'resend')
     const l5 = await log(a, '2026-11-04', 'skipped')
     const foreign = await log(b, '2026-11-03', 'morning')
-    const page1 = await repos.ibDayLogRepo.listBefore(a, null, 2)
-    expect(page1.map((r) => r.id)).toEqual([l5, l4])
-    const page2 = await repos.ibDayLogRepo.listBefore(a, page1[1]!.id, 2)
-    expect(page2.map((r) => r.id)).toEqual([l3, l2])
-    expect((await repos.ibDayLogRepo.listBefore(a, page2[1]!.id, 2)).map((r) => r.id)).toEqual([l1])
-    expect(page1[0]).toMatchObject({ runId: a, tradeDate: '2026-11-04', kind: 'skipped', stateJson: '{"s":1}', ordersJson: '[]', explainJson: '[]', engineVersion: 1 })
+    expect((await repos.ibDayLogRepo.listForDate(a, '2026-11-03')).map((r) => r.id)).toEqual([l2, l3, l4])
+    expect((await repos.ibDayLogRepo.listForDate(a, '2026-11-04'))[0]).toMatchObject({ id: l5, runId: a, tradeDate: '2026-11-04', kind: 'skipped', stateJson: '{"s":1}', ordersJson: '[]', explainJson: '[]', engineVersion: 1 })
     expect((await repos.ibDayLogRepo.latestForDate(a, '2026-11-03', ['morning', 'resend']))!.id).toBe(l4)
     expect((await repos.ibDayLogRepo.latestForDate(a, '2026-11-03', ['morning']))!.id).toBe(l3)
     expect((await repos.ibDayLogRepo.latestForDate(a, '2026-11-03', ['provisional']))!.id).toBe(l2)

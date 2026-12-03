@@ -1,4 +1,4 @@
-import { eq, and, desc, lt, gte, isNull, inArray, sql, getTableColumns } from 'drizzle-orm'
+import { eq, and, desc, gte, isNull, inArray, sql, getTableColumns } from 'drizzle-orm'
 import { INFINITE_BUYING } from '@st/strategies/infinite-buying'
 import * as s from './schema'
 import { lightFields } from '../domain/ib/log-light'
@@ -206,11 +206,6 @@ export function getIbRepos(db: Db): IbRepos {
     async get(runId, id) {
       const rows = await db.select().from(s.ibDayLogs).where(and(eq(s.ibDayLogs.id, id), eq(s.ibDayLogs.runId, runId)))
       return rows[0] ?? null
-    },
-    async listBefore(runId, before, limit) {
-      return db.select().from(s.ibDayLogs)
-        .where(before === null ? eq(s.ibDayLogs.runId, runId) : and(eq(s.ibDayLogs.runId, runId), lt(s.ibDayLogs.id, before)))
-        .orderBy(desc(s.ibDayLogs.id)).limit(limit)
     },
     async latestForDate(runId, tradeDate, kinds) {
       if (kinds.length === 0) return null

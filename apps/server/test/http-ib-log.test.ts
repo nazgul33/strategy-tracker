@@ -2,7 +2,7 @@ import { describe, test, expect, spyOn } from 'bun:test'
 import { buildIbOrdersKeyboard } from '@st/telegram'
 import { renderIbOrders, type IbOrdersView } from '@st/telegram/ib'
 import { createRun } from './http-fakes'
-import { ibSetup, newIbRun, seedClose, seedIbFill, type IbSetup } from './ib-http-fixture'
+import { ibSetup, listIbLog, newIbRun, seedClose, seedIbFill, type IbSetup } from './ib-http-fixture'
 
 const THU_AM = '2026-12-03T15:00:00Z'
 const TUE_AM = '2026-12-08T15:00:00Z'
@@ -12,7 +12,7 @@ const addLog = (s: IbSetup, runId: number, tradeDate: string, kind: 'morning' | 
   s.f.repos.ibDayLogRepo.insert({ runId, tradeDate, kind, stateJson: '{"kind":"first-buy"}', ordersJson: '[]', explainJson: '[]', engineVersion: 1 })
 
 const saveLog = async (s: IbSetup, runId: number): Promise<number> => (await s.req('POST', `/api/ib/runs/${runId}/resend`, { send: false })).body.logId
-const listLog = async (s: IbSetup, runId: number) => (await s.req('GET', `/api/ib/runs/${runId}/log`)).body.entries
+const listLog = (s: IbSetup, runId: number) => listIbLog(s.req, runId)
 const NOT_CHECKABLE = { status: 409, body: { error: 'ib-log-not-checkable' } }
 const SPLIT = { effectiveOn: '2026-12-08', ratioNum: 2, ratioDen: 1 }
 
@@ -49,41 +49,27 @@ function viewOf(runId: number, plan: any): IbOrdersView {
   }
 }
 
-describe('GET /api/ib/runs/:id/log', () => {
-  test('pages newest first with nextBefore', async () => {
+describe('the daily log rows', () => {
+  test('GET /api/ib/runs/:id/log answers 404: the cycle view\'s routes read the log', async () => {
     const s = await ibSetup(TUE_AM)
     const id = await newIbRun(s)
-    const a = await addLog(s, id, '2026-12-02')
-    const b = await addLog(s, id, '2026-12-03')
-    const c = await addLog(s, id, '2026-12-04', 'skipped')
-    const first = await s.req('GET', `/api/ib/runs/${id}/log?limit=2`)
-    expect(first.status).toBe(200)
-    expect(first.body.entries.map((e: { id: number }) => e.id)).toEqual([c, b])
-    expect(first.body.nextBefore).toBe(b)
-    expect(first.body.entries[0]).toEqual({
-      id: c, tradeDate: '2026-12-04', kind: 'skipped', createdAt: expect.any(String), engineVersion: 1, state: { kind: 'first-buy' }, orders: [], explain: [],
-      checkable: true, laterSplits: [],
-    })
-    const second = await s.req('GET', `/api/ib/runs/${id}/log?limit=2&before=${first.body.nextBefore}`)
-    expect(second.body.entries.map((e: { id: number }) => e.id)).toEqual([a])
-    expect(second.body.nextBefore).toBeNull()
-  })
-  test('a page that ends exactly at the last entry has no nextBefore', async () => {
-    const s = await ibSetup(TUE_AM)
-    const id = await newIbRun(s)
-    await addLog(s, id, '2026-12-02')
     await addLog(s, id, '2026-12-03')
-    expect((await s.req('GET', `/api/ib/runs/${id}/log?limit=2`)).body.nextBefore).toBeNull()
+    const res = await s.app.request(`/api/ib/runs/${id}/log`, { headers: s.auth })
+    expect(res.status).toBe(404)
   })
-  test('the default page is ten entries and leaves out another run', async () => {
+  test('the day route lists a day\'s rows, ascending, with the log fields and `at`', async () => {
     const s = await ibSetup(TUE_AM)
     const id = await newIbRun(s)
     const other = await newIbRun(s, { name: 'other' })
-    for (let i = 0; i < 11; i++) await addLog(s, id, '2026-12-03')
+    const a = await addLog(s, id, '2026-12-03')
+    const b = await addLog(s, id, '2026-12-03', 'skipped')
     await addLog(s, other, '2026-12-03')
-    const res = await s.req('GET', `/api/ib/runs/${id}/log`)
-    expect(res.body.entries).toHaveLength(10)
-    expect(res.body.nextBefore).toBe(res.body.entries[9].id)
+    const rows = await listLog(s, id)
+    expect(rows.map((e) => e.id)).toEqual([b, a])
+    expect(rows[0]).toEqual({
+      id: b, tradeDate: '2026-12-03', kind: 'skipped', createdAt: expect.any(String), engineVersion: 1, state: { kind: 'first-buy' }, orders: [], explain: [],
+      checkable: true, laterSplits: [], at: expect.any(String),
+    })
   })
   test('parses the three JSON columns', async () => {
     const s = await ibSetup(TUE_AM)
@@ -93,7 +79,7 @@ describe('GET /api/ib/runs/:id/log', () => {
       ordersJson: '[{"side":"buy","type":"loc","kind":"main","price":"111100","shares":3,"remarks":[]}]',
       explainJson: '[{"code":"unit","params":{"unit":"5000"}}]', engineVersion: 1,
     })
-    const [entry] = (await s.req('GET', `/api/ib/runs/${id}/log`)).body.entries
+    const [entry] = await listLog(s, id)
     expect(entry.state).toEqual({ kind: 'first-half', cycleSeq: 1 })
     expect(entry.orders).toEqual([{ side: 'buy', type: 'loc', kind: 'main', price: '111100', shares: 3, remarks: [] }])
     expect(entry.explain).toEqual([{ code: 'unit', params: { unit: '5000' } }])
@@ -117,26 +103,10 @@ describe('GET /api/ib/runs/:id/log', () => {
     expect(entries.map((e: { id: number; checkable: boolean }) => [e.id, e.checkable])).toEqual([[second, false], [first, false]])
     expect(entries.map((e: { laterSplits: unknown[] }) => e.laterSplits)).toEqual([[], [SPLIT]])
   })
-  test.each(['0', '51', 'x', '1.5', '-1', ''])('limit=%s is refused', async (limit) => {
-    const s = await ibSetup(TUE_AM)
-    const id = await newIbRun(s)
-    expect(await s.req('GET', `/api/ib/runs/${id}/log?limit=${limit}`)).toEqual({ status: 400, body: { error: 'invalid limit' } })
-  })
-  test.each(['0', 'x', '1.5', '-1', ''])('before=%s is refused', async (before) => {
-    const s = await ibSetup(TUE_AM)
-    const id = await newIbRun(s)
-    expect(await s.req('GET', `/api/ib/runs/${id}/log?before=${before}`)).toEqual({ status: 400, body: { error: 'invalid before' } })
-  })
-  test('limit 50 is accepted', async () => {
-    const s = await ibSetup(TUE_AM)
-    const id = await newIbRun(s)
-    expect((await s.req('GET', `/api/ib/runs/${id}/log?limit=50`)).status).toBe(200)
-  })
   test('another strategy’s run, an unknown run and a malformed id answer 404', async () => {
     const s = await ibSetup(TUE_AM)
     const mr = await createRun(s.app, s.auth, { name: 'mr', ticker: 'AAPL', costPpm: 0, poolCents: 100_000 })
     for (const id of [mr, 99_999_999, 'abc']) {
-      expect(await s.req('GET', `/api/ib/runs/${id}/log`)).toEqual({ status: 404, body: { error: 'not found' } })
       expect(await s.req('GET', `/api/ib/runs/${id}/log/1/check`)).toEqual({ status: 404, body: { error: 'not found' } })
       expect(await s.req('POST', `/api/ib/runs/${id}/resend`, {})).toEqual({ status: 404, body: { error: 'not found' } })
     }

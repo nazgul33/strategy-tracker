@@ -119,8 +119,6 @@ export type IbDayLogRowAt = IbDayLogRow & { at: number }
 export interface IbDayLogRepo {
   insert(row: NewIbDayLog): Promise<number>
   get(runId: number, id: number): Promise<IbDayLogRow | null>
-  /** Descending id; every row of the run when `before` is null. */
-  listBefore(runId: number, before: number | null, limit: number): Promise<IbDayLogRow[]>
   latestForDate(runId: number, tradeDate: ISODate, kinds: readonly IbLogKind[]): Promise<IbDayLogRow | null>
   /**
    * Rows of kind morning or resend with tradeDate on or after `from`, ascending id, without the state and the explanation.

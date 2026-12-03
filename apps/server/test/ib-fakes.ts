@@ -201,9 +201,6 @@ export function makeIbFakes(opts: {
       return id
     },
     async get(runId: number, id: number) { const r = logs.find((x) => x.id === id && x.runId === runId); return r ? { ...r } : null },
-    async listBefore(runId: number, before: number | null, limit: number) {
-      return logs.filter((r) => r.runId === runId && (before === null || r.id < before)).sort((a, b) => b.id - a.id).slice(0, limit).map((r) => ({ ...r }))
-    },
     async latestForDate(runId: number, tradeDate: string, kinds: readonly IbLogKind[]) {
       const rows = logs.filter((r) => r.runId === runId && r.tradeDate === tradeDate && kinds.includes(r.kind)).sort((a, b) => b.id - a.id)
       return rows[0] ? { ...rows[0] } : null
