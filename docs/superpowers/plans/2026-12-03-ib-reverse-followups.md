@@ -64,7 +64,7 @@ None. Every open point is a builder's call below.
 ### Task 1: Carry-over: a reopened cycle keeps the deleted cycle's changes
 
 **Files:**
-- Modify: `apps/server/src/domain/ib/reverse-change.ts` (`carryReverseChanges`), `apps/server/src/domain/ib/entry.ts:70-78` (`landing`'s `after`), `apps/server/src/db/repos-ib-reverse.ts` (`moveReverseChangesOnDelete`), `apps/server/src/db/repos-ib.ts:111-116` (`ibCycleRepo.deleteById` calls it), `apps/server/src/domain/ib/repo-types.ts:52` (doc comment), `apps/server/test/ib-fakes-reverse-repo.ts` (`moveOnDelete` replaces `dropCycle`), `apps/server/test/ib-fakes.ts:143-146`, `apps/server/test/ib-reverse-repo-cases.ts` (the delete case rewritten)
+- Modify: `apps/server/src/domain/ib/reverse-change.ts` (`carryReverseChanges`), `apps/server/src/domain/ib/entry.ts:66-75` (`landing`'s `after`, line 74), `apps/server/src/db/repos-ib-reverse.ts` (`moveReverseChangesOnDelete`), `apps/server/src/db/repos-ib.ts:111-116` (`ibCycleRepo.deleteById` calls it), `apps/server/src/domain/ib/repo-types.ts:52` (doc comment), `apps/server/test/ib-fakes-reverse-repo.ts` (`moveOnDelete` replaces `dropCycle`), `apps/server/test/ib-fakes.ts:143-146`, `apps/server/test/ib-reverse-repo-cases.ts` (the delete case rewritten)
 - Test: `apps/server/test/ib-reverse-carry.test.ts` (new), `apps/server/test/ib-fakes-reverse.test.ts` and `db-ib-reverse.test.ts` (run the shared cases; unchanged)
 
 **Interfaces:**
@@ -81,10 +81,10 @@ export function carryReverseChanges(changes: readonly IbReverseChangeRow[], from
 /** The cycle (of `runId`) with the greatest seq below `cycleId`'s is the reopened one: its rows dated on or after the oldest row of `cycleId`
  *  are deleted, then `cycle_id` of `cycleId`'s rows is set to it. No earlier cycle: the rows are deleted. A cycle of another run: nothing. */
 export async function moveReverseChangesOnDelete(tx: Tx, runId: number, cycleId: number): Promise<void>
-// test/ib-fakes-reverse-repo.ts: makeIbReverseFake(...) returns moveOnDelete(runId, cycleId, toCycleId: number | null) in place of dropCycle
+// test/ib-fakes-reverse-repo.ts: makeIbReverseFake(...) returns moveOnDelete(runId, cycleId) in place of dropCycle (mirrors the real function's arguments)
 ```
 
-`landing` sets `after` to `{ ...parts, cycles: cycles.slice(0, -1), ...(parts.reverseChanges === undefined ? {} : { reverseChanges: carryReverseChanges(parts.reverseChanges, latest.id, cycles.at(-2)!.id) }) }` when it reopens. The fake's `deleteById` finds the reopened cycle (same run, greatest seq below the deleted one's) before it splices, and calls `moveOnDelete`, whose body is `carryReverseChanges` over the run's rows written back into the array. The `deleteById` doc comment says: "One transaction: the cycle's reverse change rows move to the cycle before it (`moveReverseChangesOnDelete`), then the cycle row is deleted."
+`landing` sets `after` to `{ ...parts, cycles: cycles.slice(0, -1), ...(parts.reverseChanges === undefined ? {} : { reverseChanges: carryReverseChanges(parts.reverseChanges, latest.id, cycles.at(-2)!.id) }) }` when it reopens. `moveOnDelete(runId, cycleId)` finds the reopened cycle itself in the fake's own `cycles` array (same run, greatest seq below the deleted one's; null when none; nothing for a cycle of another run) and writes `carryReverseChanges` over the run's rows back into the array. The fake's `deleteById` in `ib-fakes.ts` calls it before it splices the cycle; that call is the only line of `ib-fakes.ts` (280 lines) that changes. The `deleteById` doc comment says: "One transaction: the cycle's reverse change rows move to the cycle before it (`moveReverseChangesOnDelete`), then the cycle row is deleted."
 
 - [ ] **Step 1: Failing tests.** `ib-reverse-carry.test.ts`, pure helper (rows built by hand; c1 = 1, c2 = 2):
 
@@ -100,11 +100,14 @@ test('landing: a write that reopens hands its checks the carried rows; one that 
 Domain case in the same file (on `makeFakes`, N 20, pool 200_000, cost 0; 175 shares bought at 10.00 on 2026-12-07 and sold on 2026-12-08, closes 10.00 stored for both days; the read at 2026-12-09 05:00 opens cycle 2):
 
 ```ts
-test('deleting the sell that ended cycle 1 while cycle 2 holds a next-day change: cycle 1 holds the change, the detail shows it pending and the morning of 12-10 replays with it', ...)
+test('deleting the sell that ended cycle 1 while cycle 2 holds a next-day change: cycle 1 holds the change and the morning of 12-10 replays with it; earlier mornings do not', ...)
 // updateIbSettings(..., base({ reverseAboveTenths: 180 }), 0, deps, 'next-day') -> f.ib.reverseChanges = [[c2, '2026-12-10', 180]]
+//   (the run is active and the plan of 12-09 is not blocked: the closes of 12-07 and 12-08 are stored, so the choice stays honoured after Task 3)
 // deleteIbFill(run, sellId, deps) -> f.ib.cycles has c1 only; f.ib.reverseChanges = [[c1, '2026-12-10', 180]] (same id as before)
-// (await ensureCycle(run, f.repos, '2026-12-10')).morning.reverseAboveTenths === 180; ... '2026-12-09' -> 190
+// (await ensureCycle(run, f.repos, '2026-12-10')).morning.reverseAboveTenths === 180; ... '2026-12-09' -> 190; ... '2026-12-08' -> 190 (anti-goal: a morning before the deleted cycle opened)
 ```
+
+The run detail's `reverse` does not exist until Task 2; Task 2's `ib-reverse-view.test.ts` reads it after this reopen.
 
 The shared case `'deleting a cycle deletes its change rows and no other'` in `ib-reverse-repo-cases.ts` is rewritten as `'deleting a cycle moves its change rows to the cycle before it'` (the one existing test the owner's decision changes; rewritten, not loosened; listed in the report):
 
@@ -167,7 +170,10 @@ test('a next-day change to 180: pending { from: "2026-12-09", aboveTenths: 180, 
 test('a next-day change back to empty on a 174 run: pending { from: "2026-12-09", aboveTenths: 190, isDefault: true }', ...)
 test('rawReverseOn: undefined -> null; openTenths before the first change; the change of the day itself', ...)
 test('a latest cycle that ended with no funds: the run\'s own value and no pending', ...)          // the "no funds" fixture of ib-reverse-save.test.ts:176
+test('after a reopen (Task 1\'s story: the sell that ended cycle 1 deleted), the moved row is pending: { from: "2026-12-10", aboveTenths: 180 }', ...)
 ```
+
+Every test in this task that needs a pending row on a paused run makes it with a `'next-day'` save while the run is active and its plan is not blocked (closes stored), and pauses after. On a cycle that waits to be settled it pushes the row into `f.ib.reverseChanges`, as the existing tests do. A `'next-day'` save on a paused run or a blocked plan would be dated the order day once Task 3 lands, so it would break this task's tests. The HTTP tests `seedClose` the closes their `reverseFrom: 'next'` save needs: the route already judges the choice today.
 
 `ib-reverse-take-back.test.ts` (same setup; every case asserts `f.ib.logs` and the notifications unchanged):
 
@@ -236,7 +242,8 @@ export function httpNotify(deps: HttpDeps): BroadcastDeps<number>   // { allowed
 - The settings route: `updateIbSettings(run.id, settings, costPpm!, read, reverseFrom === 'now' ? 'order-day' : reverseFrom === 'next' ? 'next-day' : undefined)`; null → 404; for `'now'`, `resent = saved.honoured && await sendChangedOrders(run, lang, { ...read, notify: httpNotify(deps) }, { onlyReplace: true })`. The four literals in `ib-settings.ts`, `ib-reference.ts`, `ib-entries.ts` (`resendAfter`) and `ib-log.ts` become `httpNotify(deps)`; routes outside IB, `wire/` and `pipeline/` keep theirs.
 
 Existing assertions edited (listed in the report; reason: #216.4 changes the answer's type):
-- `ib-reverse-save.test.ts:66` `.toBe(true)` → `.toEqual({ honoured: false, changeOn: '2026-12-08' })`; `:109` → `.toEqual({ honoured: false, changeOn: null })`; `:149`, `:164`, `:184` → `.toEqual({ honoured: false, changeOn: <the day the test's own next assertion reads from the stored row, or null where it asserts no row> })`; `:204` `.toBe(false)` → `.toBeNull()`.
+- `ib-reverse-save.test.ts:66` `.toBe(true)` → `.toEqual({ honoured: false, changeOn: '2026-12-08' })`; `:109` → `.toEqual({ honoured: false, changeOn: '2026-12-08' })` (that save writes the row (12-08, null) that line 112 asserts); `:149` → `.toEqual({ honoured: false, changeOn: '2026-12-07' })`; `:164` → `.toEqual({ honoured: false, changeOn: A_NEXT })`; `:184` → `.toEqual({ honoured: false, changeOn: null })`; `:204` `.toBe(false)` → `.toBeNull()`.
+- Task 1's `ib-reverse-carry.test.ts` and Task 2's tests pass unchanged after this task. If one does not, stop and ask.
 - Fixture: `setup()` in the same file stores closes of 10.00 for 2026-12-07 and 2026-12-08 (`f.repos.priceHistoryRepo.upsertClose`), so its plan is not blocked (see "Where the design and the code disagree"). If a `'next-day'` test then dates its row otherwise, stop and ask.
 
 - [ ] **Step 1: Failing tests.**
@@ -314,7 +321,7 @@ it('a 500 is worded and does not call onChanged', ...)
 
 - [ ] **Step 2:** `bun test apps/web/src/components/ib/IbReverseLine.test.tsx apps/web/src/pages/IbRunReverse.test.tsx apps/web/src/api.ib.test.ts`; expected FAIL.
 - [ ] **Step 3: Implement** with both catalogs. Run `bun test apps/web`; expected PASS, the existing files unchanged (`IbSummary` tests pass `detail` only).
-- [ ] **Step 4: Commit.** `bun run typecheck && bun test`; `git commit -m "feat(web): the IB summary shows the reverse threshold and a pending change with Take back"`.
+- [ ] **Step 4: Commit.** `bun run typecheck && bun test`; `git commit -m "feat: the IB summary shows the reverse threshold and a pending change with Take back"`.
 
 ---
 
@@ -362,9 +369,11 @@ it('while the save of "now" runs, Cancel, "Start from the next trading day" and 
 // every button of ibReverseChoice disabled; release(); flush(); the saved note shown
 ```
 
+`IbSettingsModalReverse.test.tsx` is 254 lines. If the three cases take it past about 300, move its harness (mount, `type`, `choose`, `press`, the stubs) into `apps/web/src/testing/ibSettingsModal.ts`. Both files then import it and the new cases go into a new `IbSettingsModalReverseMore.test.tsx`. Nothing is copied, and no existing assertion changes.
+
 - [ ] **Step 2:** `bun test apps/web/src/components/ib/IbReverseChoice.test.tsx apps/web/src/components/ib/ReverseAboveField.test.tsx apps/web/src/components/ib/IbSettingsModalReverse.test.tsx`; expected FAIL.
 - [ ] **Step 3: Implement** with both catalogs. The create form, the sim form (through `IbSettingsFields`) and the modal render `ReverseAboveField`. Run `bun test apps/web`; expected PASS, the existing files unchanged.
-- [ ] **Step 4: Commit.** `bun run typecheck && bun test`; `git commit -m "feat(web): the flip question names the threshold only when it caused the flip; one reverse threshold field; the splits message"`.
+- [ ] **Step 4: Commit.** `bun run typecheck && bun test`; `git commit -m "feat: the flip question names the threshold only when it caused the flip; one reverse threshold field; the splits message"`.
 
 ---
 
@@ -409,7 +418,7 @@ Script (header comment as `measure-bar-backfill.ts` has, with the run command `T
 - [ ] **Step 1: Write the script.** `bun run typecheck` (scripts are checked); expected PASS.
 - [ ] **Step 2: Run it** with the command above. Expected: the sanity check passes, the table prints, the scratch database is gone (`SHOW DATABASES LIKE 'st_measure_%'` empty).
 - [ ] **Step 3: Write the "Measured" section** of the followups file: the table (min and max per route, before any change), the sizes, the machine, Bun and MariaDB versions, and which routes are over the bar.
-- [ ] **Step 4: Commit.** `bun test`; `git commit -m "chore: measure the IB settings check and cycle routes on a 730-day cycle"`.
+- [ ] **Step 4: Commit.** `bun run typecheck && bun test`; `git commit -m "chore: measure the IB settings check and cycle routes on a 730-day cycle"`.
 
 ---
 
@@ -417,7 +426,7 @@ Script (header comment as `measure-bar-backfill.ts` has, with the run command `T
 
 Skip this task, and say so in the followups file, when every route's maximum is at most 500 ms.
 
-**Files:** per route over the bar, among `apps/server/src/domain/ib/settings-check.ts`, `apps/server/src/domain/ib/cycle-days.ts`, `apps/server/src/domain/ib/cycle-day-detail.ts`, `apps/server/src/http/routes/ib-cycles.ts`, `apps/server/src/db/repos-ib.ts` (`listLight`), the replay or books in `packages/strategies/src/ib/`; tests `apps/server/test/ib-cycle-days-reference.ts` (a verbatim copy of the current `cycleDays` and `cycleList`, made before any change), `apps/server/test/ib-cycle-days-same.test.ts`, `apps/server/test/ib-settings-check-same.test.ts`.
+**Files:** per route over the bar, among `apps/server/src/domain/ib/settings-check.ts`, `apps/server/src/domain/ib/cycle-days.ts`, `apps/server/src/domain/ib/cycle-day-detail.ts`, `apps/server/src/http/routes/ib-cycles.ts`, `apps/server/src/db/repos-ib.ts` (`listLight`), the replay or books in `packages/strategies/src/ib/`; tests `apps/server/test/ib-cycle-days-reference.ts` (a verbatim copy of the current `cycleDays` and `cycleList`, made before any change), `apps/server/test/ib-settings-check-reference.ts` (likewise, of the current `checkIbSettings`, only when the check is over the bar), `apps/server/test/ib-cycle-days-same.test.ts`, `apps/server/test/ib-settings-check-same.test.ts`. Each reference file is headed with the commit it was copied from and says that it is a frozen test oracle (the design's "the current function kept as the reference"), not shared logic: reviewers do not treat it as duplication.
 
 **Interfaces:**
 - Produces (only those a lever needs):
@@ -435,7 +444,7 @@ Order of the work (the owner's), each step measured again with the script:
 3. **Stop rule:** when profiling cannot bring a route under the bar, stop; write the numbers, the profile and what was tried in the followups file and leave the issue (#215 or #209) open.
 - **Not without the owner's consent:** a cache between requests (in memory or elsewhere) and computed days or books stored in the database.
 
-- [ ] **Step 1: The identical-answers tests, before any change** (they pass against the current code):
+- [ ] **Step 1: The identical-answers tests, before any change.** They pass against the current code. `cycleDayPage` is first added as `{ days: cycleDays(...).slice(offset, offset + limit), total }`, so that its test is green before a lever replaces its body:
 
 ```ts
 // ib-cycle-days-same.test.ts, on the multi-cycle fixtures of ib-cycle-days.test.ts, ib-cycles*.test.ts and http-ib-cycles.test.ts
@@ -454,11 +463,11 @@ test('checkIbSettings answers exactly what the reference answers (toEqual)', ...
 ### Task 9: The smoke, AGENTS.md, the followups file
 
 **Files:**
-- Create: `scripts/e2e-ib-reverse-more.ts`
-- Modify: `scripts/e2e-ib-reverse.ts` (calls the new parts), `AGENTS.md`, `docs/superpowers/followups/2026-12-03-ib-reverse-followups-followups.md`
+- Create: `scripts/e2e-ib-reverse-more.ts`, `scripts/e2e-ib-reverse-kit.ts`
+- Modify: `scripts/e2e-ib-reverse.ts` (calls the new parts; its helpers move to the kit), `AGENTS.md`, `docs/superpowers/followups/2026-12-03-ib-reverse-followups-followups.md`
 
 **Interfaces:**
-- Consumes: the `IbKit` helpers of `e2e-ib-reverse.ts` (`save`, `check`, `changes`, `mark`, `k.detail()`, `k.send`, `k.settle`), exported for the new file.
+- Consumes: the helpers of `e2e-ib-reverse.ts` (`saveBody`, `save`, `check`, `changes`, `mark`, the story's days `R`), moved unchanged into `scripts/e2e-ib-reverse-kit.ts` and imported by both files, so that the two do not import each other. `changes` gains an optional cycle seq (default 1). No assertion changes. Also `k.detail()`, `k.send` and `k.settle`.
 - Produces: `takeBackOnDay4(k: IbKit): Promise<void>`, `carryOver(k: IbKit): Promise<void>`, `closedRefusal(k: IbKit): Promise<void>`.
 
 - [ ] **Step 1: The smoke**, through the routes with no direct write; no existing assertion changes. Each line is an assert.
@@ -468,7 +477,7 @@ test('checkIbSettings answers exactly what the reference answers (toEqual)', ...
 - [ ] **Step 2: Run the smoke** `TEST_DATABASE_URL=mysql://root:test@127.0.0.1:3307/st_test bun scripts/e2e.ts`. Expected: every earlier step passes unchanged and the new asserts pass. Note the assertion counts before (run it once before Step 1) and after.
 - [ ] **Step 3: `AGENTS.md`.**
   - Overview, the reverse-threshold sentence gains: the summary line and Take back; carry-over on a reopen; the question worded by `deferrable`; the measurement script, its bar of 500 ms and the followups file (named with its path).
-  - Conventions, the reverse-threshold bullet gains: `DELETE /api/ib/runs/:id/reverse-changes/:date` and its answers in order (404 `not found`, 409 `ib-run-closed`, 409 `ib-cycle-closed`, 404 `not found`, 409 `ib-reverse-change-applies`, 204; nothing sent, the run's raw value of the order day written); `IbRunDetail.reverse`; the move in `ibCycleRepo.deleteById` (`moveReverseChangesOnDelete`, `carryReverseChanges` in `landing`); the log check's `reverseFits`; `updateIbSettings`'s `{ honoured, changeOn } | null`; `httpNotify`.
-  - Repo map: `domain/ib/{reverse-view,reverse-take-back,plan-blocked}.ts`, `components/ib/{IbReverseLine,ReverseAboveField}`, the new tests, `scripts/e2e-ib-reverse-more.ts`, and `scripts/measure-ib-routes.ts` beside `measure-bar-backfill.ts` as "not part of the smoke"; the smoke's `e2e-ib-reverse.ts` line gains the two parts.
+  - Conventions, the reverse-threshold bullet gains: `DELETE /api/ib/runs/:id/reverse-changes/:date` and its answers in order (404 `not found`, 409 `ib-run-closed`, 409 `ib-cycle-closed`, 404 `not found`, 409 `ib-reverse-change-applies`, 204; nothing sent, the run's raw value of the order day written); `IbRunDetail.reverse`; the move in `ibCycleRepo.deleteById` (`moveReverseChangesOnDelete`, `carryReverseChanges` in `landing`); the log check's `reverseFits`; `updateIbSettings`'s `{ honoured, changeOn } | null`; `httpNotify`; and each lever Task 8 applied (for example `listLight(runId, from?)`, `cycleDayPage`, the check's second replay skipped when the proposal writes no change row).
+  - Repo map: `domain/ib/{reverse-view,reverse-take-back,plan-blocked}.ts`, `components/ib/{IbReverseLine,ReverseAboveField}`, the new tests, `scripts/e2e-ib-reverse-more.ts` and `scripts/e2e-ib-reverse-kit.ts`, and `scripts/measure-ib-routes.ts` beside `measure-bar-backfill.ts` as "not part of the smoke"; the smoke's `e2e-ib-reverse.ts` line gains the two parts.
 - [ ] **Step 4: The followups file**, completing Task 7's: deploy notes (no migration; one more route; a reopen now moves existing change rows); where the build departs from the design (this plan's "Where the design and the code disagree", as built); known limits (the design's three: different splits in the two cycles, the opening value not moved, one pending row); what is left open; Measured (Tasks 7 and 8); the smoke's assertion counts before and after.
-- [ ] **Step 5: Commit.** `bun run typecheck && bun test`; `git commit -m "docs: the reverse-threshold follow-ups in the smoke, AGENTS.md and the followups file"`.
+- [ ] **Step 5: Commit, in two commits.** `bun run typecheck && bun test` before each. First, after Step 2: `git commit -m "test: take-back and carry-over in the reverse-threshold smoke"` (the scripts). Then: `git commit -m "docs: the reverse-threshold follow-ups in AGENTS.md and the followups file"`.
