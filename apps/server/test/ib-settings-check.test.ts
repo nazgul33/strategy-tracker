@@ -1,0 +1,94 @@
+import { describe, test, expect } from 'bun:test'
+import { ensureCycle } from '../src/domain/ib/cycles'
+import { orderDto } from '../src/domain/ib/order-wire'
+import { checkIbSettings } from '../src/domain/ib/settings-check'
+import { IbBadInput } from '../src/domain/ib/runs'
+import { defaultIbSettings, type IbSettings } from '@st/strategies/infinite-buying'
+import { makeFakes } from './http-fakes'
+import { order } from './ib-assumed-fixture'
+import { ibFill, ibRunInput, seedCloses } from './ib-day-fixture'
+
+const AM = { today: '2026-12-08', time: '05:00' }
+const base = (over: Partial<IbSettings> = {}): IbSettings => ({ ...defaultIbSettings('TQQQ', 200_000), splits: 20, ...over })
+
+// N 20, pool 200_000 (100.00 a split): 175 shares at 10.00 are T 17.5, second-half with the default 19.0, reverse above 17.4.
+async function setup(o: { shares?: number; reverse?: number; status?: 'paused' } = {}) {
+  const f = makeFakes()
+  const runId = await f.repos.ibRunRepo.create({ ...ibRunInput('TQQQ', 'Tq', '2026-12-07'), ...(o.reverse === undefined ? {} : { reverseAboveTenths: o.reverse }) })
+  await ibFill(f, runId, 'buy', o.shares ?? 175, 100_000n, '2026-12-07')
+  await seedCloses(f, 'TQQQ', [['2026-12-07', 100_000n]])
+  if (o.status !== undefined) await f.repos.ibRunRepo.updateStatus(runId, o.status, null)
+  const run = async () => (await f.repos.ibRunRepo.get(runId))!
+  const check = async (s: IbSettings, costPpm = 0, now = AM) => checkIbSettings(await run(), s, costPpm, { repos: f.repos, now })
+  const snapshot = async () => JSON.stringify([await run(), f.ib.reverseChanges, f.ib.cycles, f.ib.logs])
+  return { f, runId, run, check, snapshot }
+}
+
+describe('checkIbSettings', () => {
+  test('174 -> enters; 175 -> null (T is not above 17.5)', async () => {
+    const s = await setup()
+    expect(await s.check(base({ reverseAboveTenths: 174 }))).toEqual({ flip: 'enters', date: '2026-12-08', t: '17.500', reverseDay: 1, aboveTenths: 174 })
+    expect(await s.check(base({ reverseAboveTenths: 175 }))).toEqual({ flip: null, date: '2026-12-08', t: '17.500', reverseDay: 0, aboveTenths: 175 })
+  })
+
+  test('a body without the key checks the run\'s value; no change means no flip', async () => {
+    const s = await setup({ reverse: 174 })
+    expect(await s.check(base())).toMatchObject({ flip: null, reverseDay: 1, aboveTenths: 174 })
+  })
+
+  test('a run in reverse at 174, the check with null -> leaves (the run never enters reverse that morning)', async () => {
+    const s = await setup({ reverse: 174 })
+    expect(await s.check(base({ reverseAboveTenths: null }))).toEqual({ flip: 'leaves', date: '2026-12-08', t: '17.500', reverseDay: 0, aboveTenths: 190 })
+  })
+
+  test('a value that does not fit the latest cycle\'s splits or the saved ones is refused', async () => {
+    const s = await setup()
+    await expect(s.check(base({ reverseAboveTenths: 200 }))).rejects.toBeInstanceOf(IbBadInput)
+    await expect(s.check(base({ splits: 40, reverseAboveTenths: 300 }))).rejects.toMatchObject({ field: 'reverseAboveTenths' })
+  })
+
+  test('a paused run, a plan blocked by an expected split, a plan waiting to be settled: flip null', async () => {
+    const paused = await setup({ status: 'paused' })
+    expect(await paused.check(base({ reverseAboveTenths: 174 }))).toMatchObject({ flip: null, date: '2026-12-08', aboveTenths: 174 })
+
+    const split = await setup()
+    split.f.cal.seed([{ ticker: 'TQQQ', effectiveOn: '2026-12-08' }])
+    expect(await split.check(base({ reverseAboveTenths: 174 }))).toMatchObject({ flip: null })
+
+    // The cycle looks ended on a split that is only assumed: no cycle is opened on an assumption, so the plan waits to be settled.
+    const f = makeFakes()
+    const runId = await f.repos.ibRunRepo.create(ibRunInput('TQQQ', 'Tq', '2026-12-01'))
+    await f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-12-03', numerator: 2, denominator: 1 }, [], null)
+    await ibFill(f, runId, 'buy', 10, 1_000_000n, '2026-12-02')
+    await ibFill(f, runId, 'sell', 20, 600_000n, '2026-12-04')
+    const now = { today: '2026-12-07', time: '05:00' }
+    expect((await ensureCycle((await f.repos.ibRunRepo.get(runId))!, f.repos, '2026-12-07')).waiting).toBe(true)
+    expect(await checkIbSettings((await f.repos.ibRunRepo.get(runId))!, base({ reverseAboveTenths: 174 }), 0, { repos: f.repos, now }))
+      .toMatchObject({ flip: null, date: '2026-12-07' })
+  })
+
+  test('a fee-rate change alone is checked too: an assumed buy leaves the cash exactly at one split\'s worth, and a fee tips it', async () => {
+    const f = makeFakes()
+    const runId = await f.repos.ibRunRepo.create(ibRunInput('TQQQ', 'Tq', '2026-12-01'))
+    await ibFill(f, runId, 'buy', 150, 100_000n, '2026-12-03')
+    await seedCloses(f, 'TQQQ', [['2026-12-07', 100_000n]])
+    // The orders sent for 12-07: a 40-share LOC buy at 10.00 that the 10.00 close fills, so the day is assumed (not settled): cash 500.00 - 400.00 = 100.00.
+    await f.repos.ibDayLogRepo.insert({
+      runId, tradeDate: '2026-12-07', kind: 'morning', engineVersion: 3, explainJson: '[]', stateJson: JSON.stringify({ cycleSeq: 1 }),
+      ordersJson: JSON.stringify([orderDto(order('buy', 'loc', 'main', 100_000n, 40))]),
+    })
+    const check = async (costPpm: number) => checkIbSettings((await f.repos.ibRunRepo.get(runId))!, base(), costPpm, { repos: f.repos, now: AM })
+    expect(await check(0)).toMatchObject({ flip: null, reverseDay: 0 })
+    expect(await check(700)).toMatchObject({ flip: 'enters', reverseDay: 1, aboveTenths: 190 })
+    expect((await f.repos.ibRunRepo.get(runId))!.costPpm).toBe(0)
+    expect(f.ib.cycles[0]!.costPpm).toBe(0)
+  })
+
+  test('nothing is written: change rows, the run row, the cycles and the log as before', async () => {
+    const s = await setup()
+    const before = await s.snapshot()
+    await s.check(base({ reverseAboveTenths: 174, volatilityPpm: 120_000 }), 500)
+    expect(await s.snapshot()).toBe(before)
+    expect(s.f.ib.reverseChanges).toEqual([])
+  })
+})
