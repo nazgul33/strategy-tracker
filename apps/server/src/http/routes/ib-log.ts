@@ -2,20 +2,17 @@ import { Hono, type Context } from 'hono'
 import { jsonBig, type HttpDeps } from '../app'
 import { parseId } from '../params'
 import { ibRunParam } from './ib-entries'
-import { logDto, logStanding, type IbLogContext } from '../../domain/ib/day-log'
-import { loadIbParts, type IbParts } from '../../domain/ib/load'
+import { logContextOf, logDto, logStanding } from '../../domain/ib/day-log'
+import { loadIbParts } from '../../domain/ib/load'
 import { checkDto, checkLog } from '../../domain/ib/log-check'
 import { nyNowOf, orderDay } from '../../domain/ib/order-day'
 import type { IbRunRow } from '../../domain/ib/repo-types'
 import { logIbPlan } from '../../domain/ib/resend'
-import { cycleViews } from '../../domain/ib/view'
 import { sendIbOrders } from '../../wire/ib-orders'
 
 const NOT_FOUND = { error: 'not found' }
 const LOG_PAGE_DEFAULT = 10
 const LOG_PAGE_MAX = 50
-
-const logContext = (parts: IbParts): IbLogContext => ({ cycles: cycleViews(parts), runClosed: parts.run.status === 'closed' })
 
 export function ibLogRouter(deps: HttpDeps): Hono {
   const r = new Hono()
@@ -34,7 +31,7 @@ export function ibLogRouter(deps: HttpDeps): Hono {
     if (limit === null || limit > LOG_PAGE_MAX) return c.json({ error: 'invalid limit' }, 400)
     const [rows, parts] = await Promise.all([deps.repos.ibDayLogRepo.listBefore(run.id, before, limit + 1), loadIbParts(run, deps.repos, orderDay(nyNowOf(deps)))])
     const page = rows.slice(0, limit)
-    const ctx = logContext(parts)
+    const ctx = logContextOf(parts)
     return c.json({ entries: page.map((row) => logDto(row, ctx)), nextBefore: rows.length > limit ? page[page.length - 1]!.id : null })
   }))
 
@@ -43,7 +40,7 @@ export function ibLogRouter(deps: HttpDeps): Hono {
     const row = logId === null ? null : await deps.repos.ibDayLogRepo.get(run.id, logId)
     if (!row) return c.json(NOT_FOUND, 404)
     const [parts, storedRef] = await Promise.all([loadIbParts(run, deps.repos, orderDay(nyNowOf(deps))), deps.repos.ibRefPriceRepo.get(run.ticker, row.tradeDate)])
-    if (!logStanding(row, logContext(parts)).checkable) return c.json({ error: 'ib-log-not-checkable' }, 409)
+    if (!logStanding(row, logContextOf(parts)).checkable) return c.json({ error: 'ib-log-not-checkable' }, 409)
     return c.json(jsonBig(checkDto(checkLog(row, parts, storedRef))))
   }))
 

@@ -2,7 +2,7 @@ import type { ISODate } from '@st/core'
 import type { OHLCBar } from '@st/market-data'
 import type { IbDayKind, IbSettings, IbSplits } from '@st/strategies/infinite-buying'
 import type { IbAssumedFlag } from '../domain/ib/assumed'
-import type { IbSeenView } from '../domain/ib/assumed-views'
+import type { IbDayFilled, IbDayTakeProfit } from '../domain/ib/day-filled'
 import type { IbStoredClose } from '../domain/ib/load'
 import type { IbCycleRow, IbFillRow, IbRunRow } from '../domain/ib/repo-types'
 import type { SimBar } from '../domain/repo-types'
@@ -12,11 +12,8 @@ export interface IbSimInput { ticker: string; from: ISODate; to: ISODate; settin
 /** `daily`: ascending, the lead included; `candles`: ascending start, both sizes. */
 export interface IbSimPrices { daily: readonly OHLCBar[]; candles: readonly SimBar[] }
 
-export type IbSimTakeProfit =
-  | { outcome: 'filled'; shares: number; place: 'before-close' | 'after-close'; seen: IbSeenView | null }
-  | { outcome: 'uncertain' }
-/** `bought`: shares of the filled buy rows; `sold`: shares of the filled sell rows other than the limit take-profit; `takeProfit`: the limit take-profit row (null: none that day, or not placed). */
-export interface IbSimFilled { bought: number; sold: number; takeProfit: IbSimTakeProfit | null }
+export type IbSimTakeProfit = IbDayTakeProfit
+export type IbSimFilled = IbDayFilled
 
 export interface IbSimDayLight {
   date: ISODate; cycleSeq: number; kind: IbDayKind; reverseDay: number; t: string
