@@ -2,21 +2,20 @@
 import { useState } from 'react';
 
 import { ibApi } from '../../api.ib';
-import type { IbRunDto, IbSettingsCheckDto, IbSettingsDto, IbSplits, IbTakeProfitType } from '../../api.ib.types';
+import type { IbRunDto, IbSettingsCheckDto, IbSplits, IbTakeProfitType } from '../../api.ib.types';
 import { errorText } from '../../errortext';
 import { centsToUsdText, costInputText } from '../../format';
-import { isPercentText, percentTextToPpm } from '../../gaps';
 import { useT } from '../../i18n';
 import { Button, ErrorNote, Field, Input, Modal, Select } from '../ui';
 import { IbReverseChoice } from './IbReverseChoice';
-import { parseIbSettingsText, ppmInputText } from './ibText';
+import { settingsBody, type IbSettingsBody } from './ibSettingsBody';
+import { ppmInputText } from './ibText';
 import { ReverseAboveField } from './ReverseAboveField';
-import { reverseFitsSplits, reverseInputText } from './reverseText';
+import { ReverseOnPriceField } from './ReverseOnPriceField';
+import { reverseInputText } from './reverseText';
 
 const SPLITS: IbSplits[] = [20, 30, 40];
 const TAKE_PROFIT_TYPES: IbTakeProfitType[] = ['normal', 'loc'];
-
-type Body = IbSettingsDto & { costPpm: number };
 
 export function IbSettingsModal({
   run,
@@ -45,11 +44,12 @@ export function IbSettingsModal({
   const [ladderRows, setLadderRows] = useState(String(s.ladderMaxRows));
   const [compounding, setCompounding] = useState(s.compounding);
   const [reverseAbove, setReverseAbove] = useState(reverseInputText(s.reverseAboveTenths));
+  const [reverseOnPrice, setReverseOnPrice] = useState(s.reverseOnPrice === true);
   const [cost, setCost] = useState(costInputText(run.costPpm));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState<{ resent: boolean } | null>(null);
-  const [ask, setAsk] = useState<{ body: Body; check: IbSettingsCheckDto } | null>(null);
+  const [ask, setAsk] = useState<{ body: IbSettingsBody; check: IbSettingsCheckDto } | null>(null);
 
   // Runs one request; a failure is worded on the form (or on the question), and the buttons are off meanwhile.
   const guarded = async (work: () => Promise<void>) => {
@@ -63,7 +63,7 @@ export function IbSettingsModal({
     }
   };
 
-  const persist = async (body: Body, from?: 'now' | 'next') => {
+  const persist = async (body: IbSettingsBody, from?: 'now' | 'next') => {
     const res = await ibApi.saveSettings(run.id, body, from);
     setAsk(null);
     setSaved({ resent: res?.resent === true });
@@ -73,35 +73,28 @@ export function IbSettingsModal({
   const submit = async () => {
     if (busy) return;
     setError(null);
-    // A value left as stored that the new split count cannot hold is named as such, before the generic range message.
-    const stored = s.reverseAboveTenths;
-    if (splits !== s.splits && typeof stored === 'number' && reverseAbove === reverseInputText(stored) && !reverseFitsSplits(stored, splits)) {
-      return setError(t('ib.invalidReverseAboveSplits', { value: reverseInputText(stored), splits }));
-    }
-    const parsed = parseIbSettingsText({
-      pool,
-      splits,
-      volatility,
-      takeProfit,
-      takeProfitType,
-      acceptance,
-      firstBig,
-      midBig,
-      ladderCover,
-      ladderRows,
-      compounding,
-      reverseAbove,
+    const made = settingsBody({
+      form: {
+        pool,
+        splits,
+        volatility,
+        takeProfit,
+        takeProfitType,
+        acceptance,
+        firstBig,
+        midBig,
+        ladderCover,
+        ladderRows,
+        compounding,
+        reverseAbove,
+        reverseOnPrice,
+      },
+      stored: s,
+      currentSplits,
+      cost,
     });
-    if ('errorKey' in parsed) return setError(t(parsed.errorKey));
-    if (!isPercentText(cost.trim(), 3)) return setError(t('runInvalidCostPpm'));
-    // The key goes only when the field differs from the stored value (null when emptied).
-    const { reverseAboveTenths: typed, ...rest } = parsed.settings;
-    const proposed = typed ?? null;
-    const changed = proposed !== (s.reverseAboveTenths ?? null);
-    if (changed && proposed !== null && !reverseFitsSplits(proposed, currentSplits)) {
-      return setError(t('ib.invalidReverseAboveCycle', { splits: currentSplits }));
-    }
-    const body: Body = { ...rest, ...(changed ? { reverseAboveTenths: proposed } : {}), costPpm: percentTextToPpm(cost.trim(), 3) };
+    if ('errorKey' in made) return setError(t(made.errorKey, made.params));
+    const { body } = made;
     if (run.status !== 'active') return guarded(() => persist(body));
     await guarded(async () => {
       const check = await ibApi.checkSettings(run.id, body);
@@ -137,6 +130,7 @@ export function IbSettingsModal({
           {error !== null && <ErrorNote message={error} />}
           <IbReverseChoice
             check={ask.check}
+            body={ask.body}
             busy={busy}
             onNow={() => choose('now')}
             onNext={() => choose('next')}
@@ -173,6 +167,7 @@ export function IbSettingsModal({
               </Select>
             </Field>
             <ReverseAboveField value={reverseAbove} onChange={setReverseAbove} splits={splits} />
+            <ReverseOnPriceField checked={reverseOnPrice} onChange={setReverseOnPrice} />
             <Field label={t('ib.volatilityLabel')} hint={t('ib.volatilityHint')}>
               {percent('ibVolatilityInput', volatility, setVolatility)}
             </Field>

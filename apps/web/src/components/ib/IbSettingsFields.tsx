@@ -6,6 +6,7 @@ import { useT } from '../../i18n';
 import { Field, Input, Select } from '../ui';
 import { IB_DEFAULT_SETTINGS_TEXT, defaultPercentText, ppmInputText, type IbSettingsText } from './ibText';
 import { ReverseAboveField } from './ReverseAboveField';
+import { ReverseOnPriceField } from './ReverseOnPriceField';
 import { reverseInputText } from './reverseText';
 
 const SPLITS: IbSplits[] = [20, 30, 40];
@@ -25,10 +26,12 @@ export interface IbSettingsFormState {
   ladderRows: string;
   compounding: boolean;
   reverseAbove: string;
+  reverseOnPrice: boolean;
 }
 
 export const IB_SETTINGS_FORM_START: IbSettingsFormState = {
   ...IB_DEFAULT_SETTINGS_TEXT,
+  reverseOnPrice: false,
   volatility: null,
   takeProfit: null,
 };
@@ -54,6 +57,7 @@ export function formStateOf(s: IbSettingsDto): IbSettingsFormState {
     ladderRows: String(s.ladderMaxRows),
     compounding: s.compounding,
     reverseAbove: reverseInputText(s.reverseAboveTenths),
+    reverseOnPrice: s.reverseOnPrice === true,
   };
 }
 
@@ -91,6 +95,7 @@ export function IbSettingsFields({
         </Select>
       </Field>
       <ReverseAboveField value={value.reverseAbove} onChange={(v) => set('reverseAbove', v)} splits={value.splits} />
+      <ReverseOnPriceField checked={value.reverseOnPrice} onChange={(v) => set('reverseOnPrice', v)} />
       <Field label={t('ib.volatilityLabel')} hint={t('ib.volatilityHint')}>
         <Input
           data-testid="ibVolatilityInput"

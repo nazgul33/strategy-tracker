@@ -77,8 +77,8 @@ describe('renderIbOrders', () => {
     expect(out).not.toContain('Star ')
   })
 
-  test('a reverse day entered on cash says so', () => {
-    expect(text({ ...REVERSE, reverseReason: 'cash' })).toContain('cash')
+  test('a reverse day entered on price says so', () => {
+    expect(text({ ...REVERSE, reverseReason: 'price' })).toContain('the last close fell below average × (1 − accepted volatility range)')
   })
 
   test('first buy and second half are named; a run with no shares has no average', () => {

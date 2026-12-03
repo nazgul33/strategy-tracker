@@ -26,7 +26,7 @@ describe('reading sims', () => {
     const res = await s.req('GET', '/api/ib/sims/1')
     expect(res.status).toBe(200)
     expect(res.body).toMatchObject({
-      id: 1, ticker: 'SIMQ', from: '2027-01-04', to: '2027-04-30', firstDay: '2027-01-04', costPpm: 700, engineVersion: 4, stopReason: null, stoppedOn: null,
+      id: 1, ticker: 'SIMQ', from: '2027-01-04', to: '2027-04-30', firstDay: '2027-01-04', costPpm: 700, engineVersion: 5, stopReason: null, stoppedOn: null,
       settings: { splits: 20, poolCents: 100_000 },
     })
     expect(res.body.figures).toEqual(s.f.ibSim.sims[0]!.figures)

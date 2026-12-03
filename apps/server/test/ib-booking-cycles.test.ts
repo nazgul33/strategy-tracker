@@ -90,16 +90,16 @@ describe('cycles and fills', () => {
     expect((await s.req('GET', `/api/ib/runs/${id}`)).body.books.shares).toBe(1)
   })
 
-  test('a cash correction dated inside cycle 1 while cycle 2 is empty freezes cycle 2 again with the new numbers', async () => {
-    const { s, id } = await endedRun()
+  test('a fill of cycle 1 edited while cycle 2 is empty freezes cycle 2 again with the new numbers', async () => {
+    const { s, id, sell } = await endedRun()
     s.setNow(TUE_5PM)
     await s.req('GET', `/api/ib/runs/${id}`)
     const surplus = s.f.ib.cycles[1]!.surplusCents
-    const res = await s.req('POST', `/api/ib/runs/${id}/corrections`, { kind: 'cash', effectiveOn: '2026-12-08', amountCents: -500 })
-    expect(res.status).toBe(201)
+    const res = await s.req('PUT', `/api/ib/runs/${id}/fills/${sell}`, fill('sell', 9, '115', '2026-12-08'))
+    expect(res.status).toBe(204)
     expect(s.f.ib.cycles).toHaveLength(2)
-    expect(s.f.ib.cycles[1]).toMatchObject({ seq: 2, startDate: '2026-12-09', surplusCents: surplus - 500 })
-    expect((await s.req('GET', `/api/ib/runs/${id}/corrections`)).body[0]).toMatchObject({ cycleSeq: 1 })
+    expect(s.f.ib.cycles[1]).toMatchObject({ seq: 2, startDate: '2026-12-09', surplusCents: surplus - 4_500 })
+    expect((await s.req('GET', `/api/ib/runs/${id}/fills`)).body.find((f: any) => f.id === sell)).toMatchObject({ cycleSeq: 1 })
   })
 
   describe('once a buy is booked in cycle 2', () => {
@@ -148,7 +148,7 @@ describe('cycles and fills', () => {
     test('a correction dated inside cycle 1 answers ib-cycle-closed and changes nothing', async () => {
       const { s, id } = await withCycleTwo()
       const before = snapshot(s)
-      const res = await s.req('POST', `/api/ib/runs/${id}/corrections`, { kind: 'cash', effectiveOn: '2026-12-08', amountCents: -500 })
+      const res = await s.req('POST', `/api/ib/runs/${id}/splits`, { effectiveOn: '2026-12-08', ratioNum: 2, ratioDen: 1 })
       expect(res).toEqual({ status: 422, body: { error: 'ib-cycle-closed' } })
       expect(snapshot(s)).toEqual(before)
     })
@@ -162,7 +162,7 @@ describe('cycles and fills', () => {
 
     test('a correction in cycle 2 makes the correction list report cycle 2', async () => {
       const { s, id } = await withCycleTwo()
-      await s.req('POST', `/api/ib/runs/${id}/corrections`, { kind: 'cash', effectiveOn: '2026-12-09', amountCents: -500 })
+      expect((await s.req('POST', `/api/ib/runs/${id}/splits`, { effectiveOn: '2026-12-09', ratioNum: 2, ratioDen: 1 })).status).toBe(201)
       expect((await s.req('GET', `/api/ib/runs/${id}/corrections`)).body[0]).toMatchObject({ effectiveOn: '2026-12-09', cycleSeq: 2 })
     })
   })
@@ -219,7 +219,7 @@ describe('cycles and fills', () => {
       const { s, id, sell } = await closedRun(1, 3)
       const before = snapshot(s)
       const refused = { status: 422, body: { error: 'ib-negative-shares' } }
-      expect(await s.req('POST', `/api/ib/runs/${id}/corrections`, { kind: 'cash', effectiveOn: '2026-12-08', amountCents: -500 })).toEqual(refused)
+      expect(await s.req('POST', `/api/ib/runs/${id}/fills`, fill('sell', 1, '120', '2026-12-08'))).toEqual(refused)
       expect(await s.req('POST', `/api/ib/runs/${id}/fills`, fill('buy', 1, '100', '2026-12-08'))).toEqual(refused)
       expect(await s.req('PUT', `/api/ib/runs/${id}/fills/${sell}`, fill('sell', 8, '120', '2026-12-08'))).toEqual(refused)
       expect(snapshot(s)).toEqual(before)

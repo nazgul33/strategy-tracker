@@ -2,7 +2,7 @@ import { describe, test, expect } from 'bun:test'
 import { ibBookIssue, ibBooks } from '@st/strategies/infinite-buying'
 import type { IbCorrection, IbCycleParams, IbFill } from '@st/strategies/infinite-buying'
 
-const cycle: IbCycleParams = { startDate: '2026-12-07', poolCents: 200_000, surplusCents: 0, splits: 20, volatilityPpm: 150_000 }
+const cycle: IbCycleParams = { startDate: '2026-12-07', poolCents: 200_000, surplusCents: 0, splits: 20, volatilityPpm: 150_000, costPpm: 0 }
 const buy = (id: number, shares: number, price: bigint, filledOn: string, feeCents = 0): IbFill => ({ id, side: 'buy', shares, price, feeCents, filledOn })
 const sell = (id: number, shares: number, price: bigint, filledOn: string, feeCents = 0): IbFill => ({ id, side: 'sell', shares, price, feeCents, filledOn })
 

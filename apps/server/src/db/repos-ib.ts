@@ -6,7 +6,7 @@ import { SENT_KINDS } from '../domain/ib/sent-orders'
 import type { Db } from './db-type'
 import { normTicker } from './repos-bars'
 import { getIbPendingRepo } from './repos-ib-pending'
-import { getIbReverseRepo, moveReverseChangesOnDelete } from './repos-ib-reverse'
+import { getIbReverseRepo, moveReverseChangesOnDelete, rewriteReverseChanges } from './repos-ib-reverse'
 import { getIbVisionReviewRepo } from './repos-ib-vision'
 import {
   IbNameTakenError,
@@ -23,6 +23,7 @@ const ibRunColumns = {
   takeProfitPpm: s.ibRuns.takeProfitPpm, takeProfitType: s.ibRuns.takeProfitType, acceptancePpm: s.ibRuns.acceptancePpm,
   firstBigPpm: s.ibRuns.firstBigPpm, midBigPpm: s.ibRuns.midBigPpm, ladderCoverPpm: s.ibRuns.ladderCoverPpm, ladderMaxRows: s.ibRuns.ladderMaxRows,
   holdReason: s.ibRuns.holdReason, assumeFrom: s.ibRuns.assumeFrom, reverseAboveTenths: s.ibRuns.reverseAboveTenths,
+  reverseOnPrice: s.ibRuns.reverseOnPrice,
 }
 
 // drizzle wraps the driver error: the code and key name are on `.cause`.
@@ -50,11 +51,12 @@ export function getIbRepos(db: Db): IbRepos {
             runId, splits: input.splits, poolCents: input.poolCents, volatilityPpm: input.volatilityPpm, takeProfitPpm: input.takeProfitPpm,
             takeProfitType: input.takeProfitType, acceptancePpm: input.acceptancePpm, firstBigPpm: input.firstBigPpm, midBigPpm: input.midBigPpm,
             ladderCoverPpm: input.ladderCoverPpm, ladderMaxRows: input.ladderMaxRows, compounding: input.compounding, assumeFrom: input.startDate,
-            reverseAboveTenths: input.reverseAboveTenths ?? null,
+            reverseAboveTenths: input.reverseAboveTenths ?? null, reverseOnPrice: input.reverseOnPrice ?? false,
           })
           await tx.insert(s.ibCycles).values({
             runId, seq: 1, startDate: input.startDate, poolCents: input.poolCents, surplusCents: 0, splits: input.splits,
             volatilityPpm: input.volatilityPpm, costPpm: input.costPpm, openFillId: 0, reverseAboveTenths: input.reverseAboveTenths ?? null,
+            reverseOnPrice: input.reverseOnPrice ?? false,
           })
           return runId
         })
@@ -71,8 +73,8 @@ export function getIbRepos(db: Db): IbRepos {
         await tx.update(s.ibRuns).set({ holdReason }).where(eq(s.ibRuns.runId, id))
       })
     },
-    async updateSettings(id, v, costPpm, change) {
-      if (change !== undefined && change.runId !== id) throw new Error(`ib reverse change for run ${change.runId} was given with the settings of run ${id}`)
+    async updateSettings(id, v, costPpm, rewrite) {
+      if (rewrite !== undefined && rewrite.runId !== id) throw new Error(`ib reverse rewrite for run ${rewrite.runId} was given with the settings of run ${id}`)
       await db.transaction(async (tx) => {
         const has = await tx.select({ runId: s.ibRuns.runId }).from(s.ibRuns).where(eq(s.ibRuns.runId, id))
         if (has.length === 0) return
@@ -81,19 +83,12 @@ export function getIbRepos(db: Db): IbRepos {
           takeProfitType: v.takeProfitType, acceptancePpm: v.acceptancePpm, firstBigPpm: v.firstBigPpm, midBigPpm: v.midBigPpm,
           ladderCoverPpm: v.ladderCoverPpm, ladderMaxRows: v.ladderMaxRows,
           ...(v.reverseAboveTenths === undefined ? {} : { reverseAboveTenths: v.reverseAboveTenths }),
+          ...(v.reverseOnPrice === undefined ? {} : { reverseOnPrice: v.reverseOnPrice }),
         }).where(eq(s.ibRuns.runId, id))
         await tx.update(s.strategyRuns).set({ costPpm }).where(eq(s.strategyRuns.id, id))
         const latest = await tx.select({ id: s.ibCycles.id }).from(s.ibCycles).where(eq(s.ibCycles.runId, id)).orderBy(desc(s.ibCycles.seq)).limit(1)
         if (latest[0]) await tx.update(s.ibCycles).set({ costPpm }).where(eq(s.ibCycles.id, latest[0].id))
-        if (change !== undefined) {
-          const cycle = await tx.select({ id: s.ibCycles.id }).from(s.ibCycles).where(and(eq(s.ibCycles.id, change.cycleId), eq(s.ibCycles.runId, id)))
-          if (cycle.length === 0) throw new Error(`ib reverse change names cycle ${change.cycleId}, which is not a cycle of run ${id}`)
-          // The change's own day goes with the later ones: it is the one row of that day.
-          await tx.delete(s.ibReverseChanges).where(and(eq(s.ibReverseChanges.cycleId, change.cycleId), gte(s.ibReverseChanges.effectiveOn, change.effectiveOn)))
-          await tx.insert(s.ibReverseChanges).values({
-            runId: id, cycleId: change.cycleId, effectiveOn: change.effectiveOn, reverseAboveTenths: change.reverseAboveTenths,
-          })
-        }
+        if (rewrite !== undefined) await rewriteReverseChanges(tx, id, rewrite)
       })
     },
   } satisfies IbRunRepo

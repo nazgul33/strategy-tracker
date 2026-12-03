@@ -6,7 +6,7 @@
  *          sends the replacing orders once (a resend row, the reason line names 17.4) and both rows of the day still check out
  *   day 3  reverse day 2; the check says that leaving the threshold empty leaves reverse mode; the save "from the next trading day" sends nothing and
  *          writes a change dated day 4
- *   day 4  normal mode again (returned); the rows of days 2 to 4 check out; a change dated day 5 is written and then deleted by a save with no
+ *   day 4  normal mode again; the rows of days 2 to 4 check out; a change dated day 5 is written and then deleted by a save with no
  *          flip, which replaces the day-4 row; a threshold that does not fit the splits is refused; the run is closed
  * The three parts of `e2e-ib-reverse-more.ts` are called inside day 4: the take-back of the pending day-5 change (right after it is written), the
  * carry-over (after day 4 is settled: a sale of every share dated day 3 ends cycle 1, a change is written in cycle 2, deleting the sale reopens
@@ -157,9 +157,9 @@ async function normalAgain(k: IbKit): Promise<void> {
   k.clock(R(4), '10:00')
   const text4 = joined(day4.msgs)
   const plan = (await k.detail()).plan
-  c.ok(day4.msgs.length === 1 && plan.mode === 'normal' && plan.kind === 'second-half' && plan.returned === true && plan.reverseDay === 0
+  c.ok(day4.msgs.length === 1 && plan.mode === 'normal' && plan.kind === 'second-half' && plan.reverseDay === 0
     && text4.includes(t('ib-mode', 'en', { mode: t('ib-day-second-half', 'en') })) && k.normalLines(R(4), false).every((l) => text4.includes(l)),
-  'day 4: normal mode again (second half), flagged as returned, with the normal lines')
+  'day 4: normal mode again (second half), with the normal lines')
   c.ok(await checkRows(k, R(2), R(4), 'on day 4') === 4, 'the rows of days 2 to 4 (day 2 has two) all check out')
 
   const next = await save(k, 180, 'next')

@@ -8,7 +8,7 @@
  */
 import { nextTradingDay, prevTradingDay, type ISODate } from '../packages/calendar/src/index'
 import { feeCents, formatUsd, parseUsd } from '../packages/core/src/money'
-import { ibBooks, ibT, formatT, type IbCycleParams, type IbFill } from '../packages/strategies/src/infinite-buying'
+import { ibBooks, formatT, type IbCycleParams, type IbFill } from '../packages/strategies/src/infinite-buying'
 import { t } from '../packages/telegram/src/i18n'
 import type { HttpDeps } from '../apps/server/src/http/app'
 import type { DayDeps } from '../apps/server/src/pipeline/day'
@@ -33,7 +33,7 @@ export const usd = parseUsd
 export const px = (p: bigint): string => '$' + formatUsd(p)
 export const feeOf = (price: bigint, shares: number): number => feeCents(price, shares, AQ_COST_PPM)
 /** The books of cycle 1 as the story's own ledger holds them. */
-export const cycleA: IbCycleParams = { startDate: A(1), poolCents: AQ_POOL_CENTS, surplusCents: 0, splits: AQ_SPLITS, volatilityPpm: AQ_VOLATILITY_PPM }
+export const cycleA: IbCycleParams = { startDate: A(1), poolCents: AQ_POOL_CENTS, surplusCents: 0, splits: AQ_SPLITS, volatilityPpm: AQ_VOLATILITY_PPM, costPpm: AQ_COST_PPM }
 
 // What each day's close and high do to the orders sent that morning (the orders are named by their kind; "buy" rows are LOC buys at their price,
 // the take-profit is a limit sell). A buy fills at the close when the close is at or below its price; a limit sell fills at its price when the
@@ -80,8 +80,7 @@ export const fill = (side: 'buy' | 'sell', shares: number, price: string, filled
 /** The books of cycle 1 from the fills given: every fill counts, whatever its date. */
 export const booksOf = (fills: readonly IbFill[]) => {
   const b = ibBooks(cycleA, fills, [])
-  const tt = ibT(b.shares, b.avg, AQ_POOL_CENTS, AQ_SPLITS)
-  return { ...b, t: formatT(tt) }
+  return { ...b, t: formatT(b.t) }
 }
 
 // ---- the lines of an orders message, from the catalog -----------------------------------------------------------------------------------

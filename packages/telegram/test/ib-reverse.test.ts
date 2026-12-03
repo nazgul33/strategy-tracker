@@ -28,9 +28,9 @@ describe('the reverse day line with a threshold of its own', () => {
     expect(text(REVERSE)).toContain('because T went above N − 1')
   })
 
-  test('a cash entry never names the threshold', () => {
-    const out = text({ ...REVERSE, reverseReason: 'cash', reverseAbove: '17.4' })
-    expect(out).toContain('cash')
+  test('a price entry never names the threshold', () => {
+    const out = text({ ...REVERSE, reverseReason: 'price', reverseAbove: '17.4' })
+    expect(out).toContain('last close fell below')
     expect(out).not.toContain('17.4')
   })
 })

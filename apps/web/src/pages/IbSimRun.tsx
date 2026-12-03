@@ -67,6 +67,11 @@ function Result({ sim }: { sim: IbSimDto }) {
           {t('ib.sim.reverseAbove', { value: reverseInputText(sim.settings.reverseAboveTenths) })}
         </p>
       )}
+      {sim.settings.reverseOnPrice === true && (
+        <p data-testid="ibSimReversePrice" className="text-sm text-muted-foreground">
+          {t('ib.sim.reversePrice')}
+        </p>
+      )}
       <Card>
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
           <Figure id="endValue" label={t('ib.sim.fig.endValue')}>

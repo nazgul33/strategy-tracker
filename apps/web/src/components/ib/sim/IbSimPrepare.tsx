@@ -27,18 +27,24 @@ export interface IbSimPrepareProps {
   sims?: Pick<IbSimApi, 'dailyPrices' | 'run'>;
 }
 
-const initialLines = (ready: BarReadyDto): Line[] => [
-  ready.bars30m === 'done' ? { state: 'done', already: true } : { state: 'wait' },
-  ready.bars1h === 'done' ? { state: 'done', already: true } : { state: 'wait' },
-  { state: 'wait' },
-  { state: 'wait' },
-];
+const initialLines = (ready: BarReadyDto, heldText: string): Line[] => {
+  const lines: Line[] = [
+    ready.bars30m === 'done' ? { state: 'done', already: true } : { state: 'wait' },
+    ready.bars1h === 'done' ? { state: 'done', already: true } : { state: 'wait' },
+    { state: 'wait' },
+    { state: 'wait' },
+  ];
+  // A held ticker's candles cannot be collected: the first line that would need a request says why, and nothing is requested.
+  const first = lines.findIndex((l) => l.state !== 'done');
+  if (ready.held && first >= 0) lines[first] = { state: 'failed', text: heldText, retry: false };
+  return lines;
+};
 
 const ICON: Record<Line['state'], string> = { wait: '·', running: '↻', done: '✓', failed: '✗' };
 
 export function IbSimPrepare({ body, ready, onDone, onClose, bars = priceBarsApi, sims = ibSimApi }: IbSimPrepareProps) {
   const t = useT();
-  const [lines, setLines] = useState<Line[]>(() => initialLines(ready));
+  const [lines, setLines] = useState<Line[]>(() => initialLines(ready, t('ib.sim.err.ticker-held')));
   const running = useRef<Promise<unknown> | null>(null);
   const stopped = useRef(false);
   const started = useRef(false);
@@ -86,7 +92,7 @@ export function IbSimPrepare({ body, ready, onDone, onClose, bars = priceBarsApi
     stopped.current = false;
     if (!started.current) {
       started.current = true;
-      void runFrom(Math.max(0, lines.findIndex((l) => l.state !== 'done')));
+      if (!ready.held) void runFrom(Math.max(0, lines.findIndex((l) => l.state !== 'done')));
     }
     return () => {
       stopped.current = true;
@@ -101,7 +107,12 @@ export function IbSimPrepare({ body, ready, onDone, onClose, bars = priceBarsApi
   const both = ready.bars30m === 'needed' && ready.bars1h === 'needed';
 
   return (
-    <Modal title={t('ib.sim.prepare.title', { ticker: body.ticker })} onClose={stop} closeOnEscape={false}>
+    <Modal
+      title={t('ib.sim.prepare.title', { ticker: body.ticker })}
+      onClose={stop}
+      // Escape stays off: a stray key must not cancel a 730-day fetch; Cancel, the X and the backdrop close it.
+      closeOnEscape={false}
+    >
       <p className="mb-3 text-sm text-muted-foreground">{t(both ? 'ib.sim.prepare.new' : 'ib.sim.prepare.some')}</p>
       <ul className="mb-4 space-y-2 text-sm">
         {STEPS.map((step, i) => {

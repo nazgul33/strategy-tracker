@@ -89,6 +89,24 @@ test('a sim that stopped for no-funds has every cycle ended', () => {
   expect(figures.endValueCents).toBe(98_000)
 })
 
+test('a last cycle that sells out on `to` counts as ended with its realized result', () => {
+  // Cycle 2 buys 5 at 10.00 (fee 0.03) on D3 and sells all 5 at 12.00 (fee 0.04) on D5, the last day: gross 10.00 less the fees 0.03 and 0.04 is 9.93
+  const sold = result({
+    days: [
+      day(D1, 1, 'first-buy', '1.000', 80_000n, 10, 90_000),
+      day(D2, 1, 'second-half', '9.412', 120_000n, 0, 101_992, '1h'),
+      day(D3, 2, 'first-buy', '10.001', 100_000n, 5, 94_997, '30m'),
+      day(D4, 2, 'second-half', '9.412', 120_000n, 5, 94_997, '30m'),
+      day(D5, 2, 'second-half', '9.999', 120_000n, 0, 100_993, '30m'),
+    ],
+    fills: [...result().fills, fill(4, 'sell', 5, 120_000n, 4, D5)],
+  })
+  const { cycles, figures } = simFigures(sold, START_POOL)
+  expect(cycles[1]).toMatchObject({ seq: 2, endDate: D5, days: 3, ended: true, feesCents: 7, resultCents: 993 })
+  expect(figures.cycles).toBe(2)
+  expect(figures.cyclesEnded).toBe(figures.cycles)
+})
+
 test('highest T is the greatest of the days\' t, compared as numbers (9.412 under 10.001)', () => {
   const { cycles } = simFigures(result(), START_POOL)
   expect(cycles[0]!.highestT).toBe('9.412')

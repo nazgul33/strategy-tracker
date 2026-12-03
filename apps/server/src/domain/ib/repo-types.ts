@@ -26,11 +26,11 @@ export interface IbRunRepo {
   /** Only a run that has an ib_runs row; the status and the hold reason are written together. */
   updateStatus(id: number, status: RunStatus, holdReason: 'split-suspected' | null): Promise<void>
   /**
-   * One transaction: ib_runs (reverse_above_tenths only when s.reverseAboveTenths !== undefined), strategy_runs.cost_ppm, the latest cycle's cost_ppm,
-   * and with `change`: the change's cycle loses its rows dated after change.effectiveOn and gets the change (replacing a row of that day).
-   * No earlier cycle changes.
+   * One transaction: ib_runs (reverse_above_tenths only when s.reverseAboveTenths !== undefined, reverse_on_price only when s.reverseOnPrice !== undefined),
+   * strategy_runs.cost_ppm, the latest cycle's cost_ppm, and with `rewrite`: the rewrite's cycle has its rows from `rewrite.from` on replaced by
+   * `rewrite.rows`. No earlier cycle changes.
    */
-  updateSettings(id: number, s: IbSettings, costPpm: number, change?: NewIbReverseChange): Promise<void>
+  updateSettings(id: number, s: IbSettings, costPpm: number, rewrite?: IbReverseRewrite): Promise<void>
 }
 
 export interface IbCycleRow {
@@ -40,6 +40,8 @@ export interface IbCycleRow {
   openFillId: number
   /** The value the cycle opened with; null or absent: N − 1. */
   reverseAboveTenths?: number | null
+  /** What the cycle opened with; absent: false. */
+  reverseOnPrice?: boolean
   createdAt: string
 }
 export type NewIbCycle = Omit<IbCycleRow, 'id' | 'createdAt'>
@@ -53,19 +55,21 @@ export interface IbCycleRepo {
   deleteById(runId: number, id: number): Promise<void>
 }
 
-/** A change of the threshold made inside a cycle, from `effectiveOn` on; null is N − 1 again. */
+/** A change of the reverse settings made inside a cycle, from `effectiveOn` on: the threshold (null is N − 1 again) and the price trigger. */
 export interface IbReverseChangeRow {
-  id: number; runId: number; cycleId: number; effectiveOn: ISODate; reverseAboveTenths: number | null; createdAt: string
+  id: number; runId: number; cycleId: number; effectiveOn: ISODate; reverseAboveTenths: number | null; reverseOnPrice: boolean; createdAt: string
 }
-export type NewIbReverseChange = Pick<IbReverseChangeRow, 'runId' | 'cycleId' | 'effectiveOn' | 'reverseAboveTenths'>
+export type NewIbReverseChange = Pick<IbReverseChangeRow, 'runId' | 'cycleId' | 'effectiveOn' | 'reverseAboveTenths' | 'reverseOnPrice'>
+/** The cycle's rows dated on or after `from` are replaced by `rows` (each dated on or after `from`). */
+export interface IbReverseRewrite { runId: number; cycleId: number; from: ISODate; rows: NewIbReverseChange[] }
 export interface IbReverseChangeRepo {
   /** Every change row of the run, ascending cycle id, then effective day (then id). */
   listForRun(runId: number): Promise<IbReverseChangeRow[]>
   /**
-   * One transaction: deletes the run's row of `cycleId` dated `effectiveOn` and, when one was deleted, writes ib_runs.reverse_above_tenths = runTenths.
-   * False (nothing written) when there was no such row.
+   * One transaction: deletes the run's row of `cycleId` dated `effectiveOn` and, when one was deleted, writes ib_runs.reverse_above_tenths = runTenths
+   * and ib_runs.reverse_on_price = runOnPrice. False (nothing written) when there was no such row.
    */
-  takeBack(runId: number, cycleId: number, effectiveOn: ISODate, runTenths: number | null): Promise<boolean>
+  takeBack(runId: number, cycleId: number, effectiveOn: ISODate, runTenths: number | null, runOnPrice: boolean): Promise<boolean>
 }
 
 export interface IbFillRow {

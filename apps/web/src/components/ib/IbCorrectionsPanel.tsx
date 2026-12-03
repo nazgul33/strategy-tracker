@@ -1,5 +1,5 @@
 // Corrections tab of an IB run: splits, share and price fixes and cash adjustments, newest first. They cannot be edited;
-// the answer to a recorded split can be taken back.
+// the answer to a recorded split can be taken back. A cash adjustment is offered only before the cycle's first buy.
 import { useState } from 'react';
 
 import { ibApi } from '../../api.ib';
@@ -11,7 +11,6 @@ import { useAsync } from '../hooks';
 import { Button, EmptyNote, ErrorNote, Modal, Spinner, TableWrap, Td, Th } from '../ui';
 import { VrPanelState } from '../vr/VrPanelState';
 import { IbCashDialog } from './IbCashDialog';
-import { IbManualDialog } from './IbManualDialog';
 import { IbSplitDialog } from './IbSplitDialog';
 import { correctionKindText, correctionSetText } from './ibEntryText';
 
@@ -19,14 +18,18 @@ export interface IbCorrectionsPanelProps {
   runId: number;
   costPpm: number;
   today: string;
+  /** The run detail's `cashAdjustable`: the latest cycle has no buy yet. */
+  cashAdjustable: boolean;
+  /** The start date of the current cycle, shown in the cash dialog. */
+  cycleStart: string;
   onChanged: () => void;
   /** The split the calendar lists and nothing has answered: "enter a split" opens filled in with its day and ratio. */
   expectedSplit?: IbExpectedSplitDto | null;
 }
 
-type Open = 'cash' | 'split' | 'manual' | null;
+type Open = 'cash' | 'split' | null;
 
-export function IbCorrectionsPanel({ runId, today, onChanged, expectedSplit = null }: IbCorrectionsPanelProps) {
+export function IbCorrectionsPanel({ runId, today, cashAdjustable, cycleStart, onChanged, expectedSplit = null }: IbCorrectionsPanelProps) {
   const t = useT();
   const { data, error, loading, reload } = useAsync(() => ibApi.listCorrections(runId), [runId]);
   const [open, setOpen] = useState<Open>(null);
@@ -110,19 +113,18 @@ export function IbCorrectionsPanel({ runId, today, onChanged, expectedSplit = nu
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-muted-foreground">{t('ib.corrAppendOnly')}</p>
         <div className="flex flex-wrap gap-2">
-          <Button data-testid="ibCorrCash" onClick={() => setOpen('cash')}>
-            {t('ib.corrCash')}
-          </Button>
+          {cashAdjustable && (
+            <Button data-testid="ibCorrCash" onClick={() => setOpen('cash')}>
+              {t('ib.corrCash')}
+            </Button>
+          )}
           <Button data-testid="ibCorrSplit" onClick={() => setOpen('split')}>
             {t('ib.corrSplit')}
-          </Button>
-          <Button data-testid="ibCorrManual" onClick={() => setOpen('manual')}>
-            {t('ib.hold.fixShares')}
           </Button>
         </div>
       </div>
       {body()}
-      {open === 'cash' && <IbCashDialog {...dialogProps} onSaved={done} />}
+      {open === 'cash' && <IbCashDialog runId={runId} cycleStart={cycleStart} onClose={() => setOpen(null)} onSaved={done} />}
       {open === 'split' && (
         <IbSplitDialog
           {...dialogProps}
@@ -131,7 +133,6 @@ export function IbCorrectionsPanel({ runId, today, onChanged, expectedSplit = nu
           onDone={done}
         />
       )}
-      {open === 'manual' && <IbManualDialog {...dialogProps} hold={null} onDone={done} />}
       {takeBackId !== null && (
         <Modal title={t('ib.corrTakeBack')} onClose={() => askTakeBack(null)} closeOnEscape={false} dismissible={!busy}>
           <div className="space-y-3">

@@ -2,8 +2,11 @@ import { DomainError, type ISODate } from '@st/core'
 import { prevTradingDay } from '@st/calendar'
 import { withRunLock } from '../run-lock'
 import { isInt32 } from '../vr/runs'
+import { assumption } from './assumed'
 import { reopenEarlier } from './booking'
+import { cashLanding } from './cash-rule'
 import { cycleEndedBySplit } from './cycles'
+import { expectedSplitFor } from './expected-split'
 import { beginWrite, checkWrite, endWrite, IbNotFoundError, isIsoDate, landing, MAX_NOTE, NEW_ENTRY_ID, usd } from './entry'
 import type { IbParts } from './load'
 import { orderDay } from './order-day'
@@ -15,11 +18,14 @@ const KINDS: readonly IbCorrectionRow['kind'][] = ['split', 'manual', 'cash', 'n
 
 type ParsedCorrection = Omit<NewIbCorrection, 'runId' | 'effectiveOn'> & { effectiveOn: ISODate | null }
 
-/** A split's ratio is not read here: it comes from the recorded split (`recordedRatio`). */
+/**
+ * A split's ratio is not read here: it comes from the recorded split (`recordedRatio`). A cash body's `effectiveOn` is not read either: the
+ * server dates a cash correction (`cashLanding`), so its parsed date is null.
+ */
 function parseIbCorrection(body: any, today: ISODate): ParsedCorrection {
   const kind = body?.kind
   if (!KINDS.includes(kind)) throw new DomainError('invalid-kind')
-  const dateless = kind === 'none' && (body.effectiveOn === undefined || body.effectiveOn === null)
+  const dateless = kind === 'cash' || (kind === 'none' && (body.effectiveOn === undefined || body.effectiveOn === null))
   if (!dateless) {
     if (!isIsoDate(body.effectiveOn)) throw new DomainError('invalid-date')
     if (body.effectiveOn > today) throw new DomainError('correction-date-in-future')
@@ -61,6 +67,20 @@ function falseAlarmDate(parts: IbParts, today: ISODate): ISODate {
   return prevTradingDay(hold ? hold.fromDate : today)
 }
 
+/** The date a new cash correction is stored with: the latest cycle's start, while it has no buy and is not waiting to be settled. */
+function cashDate(parts: IbParts, waiting: boolean): ISODate {
+  const latest = parts.cycles.at(-1)!
+  const date = cashLanding(parts, latest, assumption(parts, latest), waiting)
+  if (date === null) throw new DomainError('ib-cash-after-buy')
+  return date
+}
+
+/** A manual correction dated on or after the day of a calendar entry no answer covers yet answers that expected split. */
+async function answersExpectedSplit(parts: IbParts, deps: IbReadDeps, target: ISODate, day: ISODate): Promise<boolean> {
+  const entry = await expectedSplitFor(parts, deps.repos, target)
+  return entry !== null && day >= entry.effectiveOn
+}
+
 /** A correction that is not stored yet, as its row will be: after every stored correction of its day. */
 export const wouldBeCorrection = (entry: NewIbCorrection): IbCorrectionRow => ({ ...entry, id: NEW_ENTRY_ID, createdAt: '' })
 
@@ -73,16 +93,19 @@ export async function releaseSplitHold(run: IbRunRow, deps: IbReadDeps): Promise
 
 export function addIbCorrection(run: IbRunRow, body: unknown, deps: IbReadDeps): Promise<number> {
   return withRunLock(run.id, async () => {
-    const { run: current, parts, target } = await beginWrite(run, deps)
+    const { run: current, parts, target, waiting } = await beginWrite(run, deps)
     const parsed = parseIbCorrection(body, deps.now.today)
     const held = current.holdReason !== null
-    if (parsed.effectiveOn === null && !held) throw new DomainError('ib-no-split-hold')
-    const effectiveOn = parsed.effectiveOn ?? falseAlarmDate(parts, deps.now.today)
+    if (parsed.kind !== 'cash' && parsed.effectiveOn === null && !held) throw new DomainError('ib-no-split-hold')
+    const effectiveOn = parsed.kind === 'cash' ? cashDate(parts, waiting) : (parsed.effectiveOn ?? falseAlarmDate(parts, deps.now.today))
     // The recorded split a split, manual or no-split correction of this date answers; a cash correction answers none.
     const split = splitStates(parts, parts.corrections).find((s) => isSplitAnswerOn({ kind: parsed.kind, effectiveOn }, s.effectiveOn))
     if (parsed.kind === 'split' && split === undefined) throw new DomainError('ib-no-recorded-split')
     if (split !== undefined && split.answer !== null) throw new DomainError('ib-split-answered')
     if (parsed.kind === 'none' && split === undefined && !held) throw new DomainError('ib-no-split-hold')
+    if (parsed.kind === 'manual' && split === undefined && !held && !(await answersExpectedSplit(parts, deps, target, effectiveOn))) {
+      throw new DomainError('ib-manual-not-split')
+    }
     const ratio = parsed.kind === 'split' && split !== undefined ? recordedRatio(body, split) : {}
     const entry: NewIbCorrection = { ...parsed, ...ratio, runId: run.id, effectiveOn }
     // A "no split" answer that names no recorded split is a marker for the split check, not a books event: its date never refuses it.

@@ -143,8 +143,8 @@ test('rows come back in the order given, one per order', () => {
   expect(ibAssumeDay([], 600_000n, null)).toEqual([])
 })
 
-test('the engine version is 4 and the assumption steps are explain codes', () => {
+test('the engine version is 5 and the assumption steps are explain codes', () => {
   const codes: IbExplainCode[] = ['assumed-day', 'assumed-fill', 'assumed-uncertain']
-  expect(IB_ENGINE_VERSION).toBe(4)
+  expect(IB_ENGINE_VERSION).toBe(5)
   expect(codes).toHaveLength(3)
 })

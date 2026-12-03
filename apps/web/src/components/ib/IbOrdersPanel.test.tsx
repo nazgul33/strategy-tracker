@@ -158,7 +158,7 @@ describe('IbOrdersPanel', () => {
   it.each([
     ['paused', 'No orders for this day: the run is paused or closed.'],
     ['no-close', 'No closing price is stored for the last trading day, so the orders cannot be computed yet.'],
-    ['no-funds', 'This cycle has ended and the cash left (with the surplus) is too little to start a new cycle, so no orders are placed.'],
+    ['no-funds', 'This cycle has ended and the cash left (with the surplus) is too little to start a new cycle, so no orders are placed. Close this run and start a new one.'],
     ['split-expected', 'No orders for this day: the split calendar lists a split that the price provider has not reported yet. The orders go out by themselves once it does.'],
   ] as const)('a plan blocked as %s shows its sentence instead of the table and no buttons', async (blocked, sentence) => {
     await render(withPlan(ibPlan({ blocked, orders: [], explain: [], lastClose: null, ref: null, provisional: true })));
@@ -176,6 +176,12 @@ describe('IbOrdersPanel', () => {
     expect(shown).toContain('too little to start a new cycle');
     expect(shown).not.toContain('until the next cycle starts');
     expect(lookup('ko', 'ib.blocked.noFunds')).toContain('새 사이클을 시작하기에 부족');
+  });
+
+  it('the no-funds note tells the owner to close the run', async () => {
+    await render(withPlan(ibPlan({ blocked: 'no-funds', orders: [], explain: [], lastClose: null, ref: null })));
+    expect(byId('ibBlocked')!.textContent).toContain('Close this run and start a new one.');
+    expect(lookup('ko', 'ib.blocked.noFunds')).toContain('이 런을 종료하고 새 런을 시작하세요.');
   });
 
   it('words the waiting state', async () => {

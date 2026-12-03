@@ -74,7 +74,7 @@ export async function checkIbEnd(k: IbKit): Promise<void> {
   // ---- 11. the dashboard, and an oversell ------------------------------------------
   k.clock(D(10), '10:00')
   await k.book('buy', Number(n2), '5.61', D(10), k.ledger.second)
-  const cycle2: IbCycleParams = { startDate: D(10), poolCents: pool2, surplusCents: surplus2, splits: SPLITS, volatilityPpm: VOLATILITY_PPM }
+  const cycle2: IbCycleParams = { startDate: D(10), poolCents: pool2, surplusCents: surplus2, splits: SPLITS, volatilityPpm: VOLATILITY_PPM, costPpm: 0 }
   const b2 = ibBooks(cycle2, k.ledger.second, [])
   await k.dash('in cycle 2', { shares: b2.shares, cashCents: b2.cashCents + surplus2, close: k.close(D(9)), closeDate: D(9) })
   const fillsBefore = ((await k.get(`${runs}/fills`)) as any[]).length

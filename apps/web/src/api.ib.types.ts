@@ -16,7 +16,7 @@ export type IbRemark = 'above-range' | 'below-range' | 'forced-minimum' | 'big-n
 export type IbWarning = 'forced-minimum' | 'no-cash' | 'ref-fallback' | 'missing-close' | 'short-closes';
 export type IbRefSource = 'premarket' | 'last-close' | 'provisional-close' | 'premarket-1h';
 export type IbExplainCode =
-  | 'mode' | 'reverse-entered' | 'reverse-exit-test' | 'returned' | 't' | 'half' | 'cash' | 'buy-amount' | 'star' | 'star-reverse' | 'ref'
+  | 'mode' | 'reverse-entered' | 'reverse-exit-test' | 'reverse-stay-test' | 'returned' | 't' | 't-running' | 'half' | 'cash' | 'buy-amount' | 'star' | 'star-reverse' | 'ref'
   | 'row-main' | 'row-average' | 'ladder' | 'big-number' | 'quarter' | 'take-profit' | 'reverse-sell' | 'warning'
   | 'assumed-day' | 'assumed-fill' | 'assumed-uncertain';
 export type IbLogKind = 'morning' | 'resend' | 'provisional' | 'skipped' | 'paused';
@@ -38,6 +38,8 @@ export interface IbSettingsDto {
   compounding: boolean;
   /** Reverse mode starts above this T, in tenths; null or absent: splits − 1. */
   reverseAboveTenths?: number | null;
+  /** Reverse mode is also entered on a close below average × (1 − accepted volatility range); absent: off. */
+  reverseOnPrice?: boolean;
 }
 
 /** What saving the settings would do to the order day's mode (`POST /settings/check`); `flip` is null when nothing changes or nothing is asked. */
@@ -158,15 +160,19 @@ export interface IbPlanDto {
   mode: IbMode;
   reverseDay: number;
   reverseEnteredOn: string | null;
-  reverseReason: 't' | 'cash' | null;
+  /** A logged state of engine 4 may say `cash`. */
+  reverseReason: 't' | 'cash' | 'price' | null;
   /** The threshold the plan was computed with, in tenths; absent in a plan logged before the setting. */
   reverseAboveTenths?: number;
-  returned: boolean;
+  /** The price trigger the plan was computed with; absent in a plan logged before it. */
+  reverseOnPrice?: boolean;
   t: string;
   shares: number;
   avg: string | null;
   cashCents: number;
-  unitCents: number;
+  /** A logged state has `budgetCents` (engine 5) or `unitCents` (engine 4), not both. */
+  unitCents?: number;
+  budgetCents?: number;
   buyAmountCents: number;
   starPrice: string | null;
   starPpm: number | null;
@@ -195,11 +201,12 @@ export interface IbSplitHoldDto {
   suggested: { ratioNum: number; ratioDen: number } | null;
 }
 
-/** The reverse threshold (tenths of T) that applies on the order day and the change dated after it, if any; `isDefault` is N − 1. */
+/** The reverse settings that apply on the order day and the change dated after it, if any; `isDefault` is N − 1, `onPrice` the price trigger. */
 export interface IbReverseDto {
   aboveTenths: number;
   isDefault: boolean;
-  pending: { from: string; aboveTenths: number; isDefault: boolean } | null;
+  onPrice: boolean;
+  pending: { from: string; aboveTenths: number; isDefault: boolean; onPrice: boolean } | null;
 }
 
 export interface IbRunDetailDto {
@@ -220,6 +227,8 @@ export interface IbRunDetailDto {
   /** The orders of the order day against the ones sent that day: none sent, the same, or others. */
   sent: 'none' | 'same' | 'differs';
   warnDays: { date: string; assumedFills: number | null }[];
+  /** The latest cycle has no buy yet, so a cash adjustment is accepted. */
+  cashAdjustable: boolean;
   /** Absent from an older server: no line. */
   reverse?: IbReverseDto;
 }

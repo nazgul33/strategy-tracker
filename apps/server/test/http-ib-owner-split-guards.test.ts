@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'bun:test'
-import { addRun, books, correct, DAY, enter, fill, position, refused, sell, THREE_FOR_TWO, THU_AM } from './ib-owner-split-fixture'
-import type { IbSetup } from './ib-http-fixture'
+import { addRun, books, DAY, enter, fill, position, refused, sell, THREE_FOR_TWO, THU_AM } from './ib-owner-split-fixture'
+import { seedIbCorrection, type IbSetup } from './ib-http-fixture'
 
 const HALVE = { effectiveOn: DAY, ratioNum: 1, ratioDen: 2 }
 const nothingWritten = (s: IbSetup) => expect([s.f.priceSplits, s.f.ib.corrections]).toEqual([[], []])
@@ -70,7 +70,7 @@ describe('IB split entered by hand: the other runs on the ticker', () => {
   it('reads a sibling that already has an answer for the day with that answer, not with the split assumed', async () => {
     const { s, id } = await position()
     const other = await addRun(s, 10, 'other')
-    const manual = (await correct(s, other, { kind: 'manual', effectiveOn: DAY, shares: 10, avgPrice: '90' })).body.id
+    const manual = await seedIbCorrection(s, other, { kind: 'manual', effectiveOn: DAY, shares: 10, avgPrice: 900_000n })
     s.setNow(THU_AM)
     expect((await sell(s, other, 8)).status).toBe(201)
     expect((await enter(s, id, HALVE)).status).toBe(201)

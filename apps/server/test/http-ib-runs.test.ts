@@ -133,7 +133,7 @@ describe('GET /api/ib/runs/:id', () => {
       books: { shares: 0, avg: null, cashCents: 200_000, surplusCents: 0, evalCents: 0, valueCents: 200_000, runFeesCents: 0 },
       plan: {
         date: '2026-12-08', provisional: true, blocked: null, kind: 'first-buy', mode: 'normal', reverseDay: 0, reverseEnteredOn: null, reverseReason: null,
-        returned: false, t: '0.000', shares: 0, avg: null, cashCents: 200_000, unitCents: 5_000, starPrice: null, starPpm: null,
+        t: '0.000', shares: 0, avg: null, cashCents: 200_000, budgetCents: 5_000, starPrice: null, starPpm: null, reverseOnPrice: false,
         ref: { price: '100000', source: 'provisional-close' }, lastClose: '100000', prevCloses: ['100000'],
       },
       splitHold: null,
@@ -297,7 +297,7 @@ describe('POST /api/ib/runs/:id/settings', () => {
     const s = await ibSetup(TUE_AM)
     const id = await newIbRun(s, { splits: 20, poolCents: 220_000 })
     await seedClose(s, 'TQQQ', '2026-12-07', 100_000n)
-    const unit = async () => (await s.req('GET', `/api/ib/runs/${id}`)).body.plan.unitCents
+    const unit = async () => (await s.req('GET', `/api/ib/runs/${id}`)).body.plan.budgetCents
     expect(await unit()).toBe(11_000)
     await s.req('POST', `/api/ib/runs/${id}/settings`, full(await settingsOf(s, id), { splits: 40, poolCents: 100_000 }))
     expect(await unit()).toBe(11_000)

@@ -39,7 +39,7 @@ describe('IbCashDialog', () => {
 
   const mount = async () => {
     await act(async () =>
-      root.render(d(IbCashDialog, { runId: 5, today: '2026-12-09', onClose: () => (closed += 1), onSaved: () => (saved += 1) })),
+      root.render(d(IbCashDialog, { runId: 5, cycleStart: '2026-12-01', onClose: () => (closed += 1), onSaved: () => (saved += 1) })),
     );
     await h.flush();
   };
@@ -61,11 +61,12 @@ describe('IbCashDialog', () => {
     restoreFetch();
   });
 
-  it('starts on today with the amount focused', async () => {
+  it("shows the hint with the cycle's start, with the amount focused", async () => {
     await mount();
-    expect(h.value('ibCashDateInput')).toBe('2026-12-09');
+    expect(document.querySelector('[data-testid="ibCashDateInput"]')).toBeNull();
     expect(document.activeElement).toBe(elementByTestId('ibCashAmountInput'));
     expect(document.querySelector('[role="dialog"]')!.textContent).toContain('Cash adjustment');
+    expect(document.querySelector('[role="dialog"]')!.textContent).toContain('(2026-12-01)');
   });
 
   it('sends an amount of -12.34 as -1234 cents', async () => {
@@ -75,18 +76,17 @@ describe('IbCashDialog', () => {
     expect(calls).toHaveLength(1);
     expect(calls[0]!.method).toBe('POST');
     expect(calls[0]!.url).toBe('/api/ib/runs/5/corrections');
-    expect(calls[0]!.body).toEqual({ kind: 'cash', effectiveOn: '2026-12-09', amountCents: -1234 });
+    expect(calls[0]!.body).toEqual({ kind: 'cash', amountCents: -1234 });
     expect(saved).toBe(1);
     expect(closed).toBe(1);
   });
 
-  it('sends a positive amount, the typed date and the note', async () => {
+  it('sends a positive amount and the note', async () => {
     await mount();
     await h.type('ibCashAmountInput', '100');
-    await h.type('ibCashDateInput', '2026-12-01');
     await h.type('ibCashNoteInput', '  dividend  ');
     await h.submit();
-    expect(calls[0]!.body).toEqual({ kind: 'cash', effectiveOn: '2026-12-01', amountCents: 10_000, note: 'dividend' });
+    expect(calls[0]!.body).toEqual({ kind: 'cash', amountCents: 10_000, note: 'dividend' });
   });
 
   const AMOUNTS: [string, number][] = [
@@ -106,22 +106,20 @@ describe('IbCashDialog', () => {
     });
   }
 
-  const CHECKS: [string, string, string, string][] = [
-    ['zero', '0', '2026-12-09', 'ib.invalidCashAmount'],
-    ['plus zero', '+0.00', '2026-12-09', 'ib.invalidCashAmount'],
-    ['negative zero', '-0.00', '2026-12-09', 'ib.invalidCashAmount'],
-    ['text', 'abc', '2026-12-09', 'ib.invalidCashFormat'],
-    ['two signs', '+-5', '2026-12-09', 'ib.invalidCashFormat'],
-    ['a misplaced comma', '1,00', '2026-12-09', 'ib.invalidCashFormat'],
-    ['a blank amount', '', '2026-12-09', 'ib.invalidCashFormat'],
-    ['an amount too large for the books', '21474836.48', '2026-12-09', 'ib.cashAmountTooLarge'],
-    ['a blank date', '5', '', 'manualInvalidDate'],
+  const CHECKS: [string, string, string][] = [
+    ['zero', '0', 'ib.invalidCashAmount'],
+    ['plus zero', '+0.00', 'ib.invalidCashAmount'],
+    ['negative zero', '-0.00', 'ib.invalidCashAmount'],
+    ['text', 'abc', 'ib.invalidCashFormat'],
+    ['two signs', '+-5', 'ib.invalidCashFormat'],
+    ['a misplaced comma', '1,00', 'ib.invalidCashFormat'],
+    ['a blank amount', '', 'ib.invalidCashFormat'],
+    ['an amount too large for the books', '21474836.48', 'ib.cashAmountTooLarge'],
   ];
-  for (const [name, amount, date, key] of CHECKS) {
+  for (const [name, amount, key] of CHECKS) {
     it(`refuses ${name} without a request`, async () => {
       await mount();
       await h.type('ibCashAmountInput', amount);
-      await h.type('ibCashDateInput', date);
       await h.submitForm();
       expect(calls).toHaveLength(0);
       expect(h.errorText()).toBe(lookup('en', key));

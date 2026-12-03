@@ -255,6 +255,26 @@ describe('IbSimPrepare', () => {
     expect(s.log).toEqual(['daily LABU 2025-01-02 2025-12-31', 'daily LABU 2025-01-02 2025-12-31']);
   });
 
+  it('a held ticker: no request, the first open line says the ticker is held, Close only', async () => {
+    const s = stubs();
+    await mount(s, { bars30m: 'needed', bars1h: 'needed', held: true });
+    expect(['30m', '1h', 'daily', 'sim'].map(state)).toEqual(['failed', 'wait', 'wait', 'wait']);
+    expect(line('30m').textContent).toContain("This ticker's candles are stopped.");
+    expect(h.findButton('Try again')).toBeUndefined();
+    expect(h.findButton('Cancel')).toBeUndefined();
+    expect(h.findButton('Close')).toBeDefined();
+    expect(s.log).toEqual([]);
+  });
+
+  it('held with both candle steps done: the daily line says it', async () => {
+    const s = stubs();
+    await mount(s, { bars30m: 'done', bars1h: 'done', held: true });
+    expect(['30m', '1h', 'daily', 'sim'].map(state)).toEqual(['done', 'done', 'failed', 'wait']);
+    expect(line('daily').textContent).toContain("This ticker's candles are stopped.");
+    expect(h.findButton('Try again')).toBeUndefined();
+    expect(s.log).toEqual([]);
+  });
+
   it('Close after a failure calls onClose with no request', async () => {
     const s = stubs();
     await mount(s);

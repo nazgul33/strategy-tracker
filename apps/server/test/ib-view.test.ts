@@ -46,7 +46,7 @@ describe('plan', () => {
     expect(d.plan.orders).toEqual(expected.orders)
     expect(d.plan.explain).toEqual(expected.explain)
     expect(d.plan.orders[0]).toMatchObject({ kind: 'main', price: 110_000n, shares: 9 })
-    expect(d.plan.unitCents).toBe(10_000)
+    expect(d.plan.budgetCents).toBe(10_000)
     expect(d.plan.buyAmountCents).toBe(expected.buyAmountCents)
   })
   test('a stored last-close reference is passed as it is and warns', () => {
@@ -161,7 +161,7 @@ describe('books', () => {
     const TUE_AM: NyNow = { today: '2026-12-08', time: '10:00' }
     const d = detail(p, TUE_AM, null)
     expect(d.books).toMatchObject({ shares: 9, avg: 105_000n, cashCents: 200_000 - 9_450 - 9, evalCents: 9_450, valueCents: 200_000 - 9 })
-    expect(d.plan).toMatchObject({ shares: 9, avg: 105_000n, cashCents: 190_541, kind: 'first-half', t: '0.945' })
+    expect(d.plan).toMatchObject({ shares: 9, avg: 105_000n, cashCents: 190_541, kind: 'first-half', t: '0.946' })
     expect(d.cycle.feesCents).toBe(9)
     const morning = ibReplay({ ...sliceOf(p, p.cycles[0]!), target: '2026-12-08' })
     expect(buildIbSummary({ parts: p, cycle: p.cycles[0]!, morning, waitingCount: 0 })).toMatchObject({ kind: 'first-half', shares: 9, cashCents: 190_541, valueCents: 199_991 })

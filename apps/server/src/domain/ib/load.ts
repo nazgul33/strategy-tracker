@@ -63,6 +63,7 @@ export const paramsOf = (c: IbCycleRow, changes?: readonly IbReverseChangeRow[])
   const reverse = reverseScheduleOf(c, changes)
   return {
     startDate: c.startDate, poolCents: c.poolCents, surplusCents: c.surplusCents, splits: c.splits, volatilityPpm: c.volatilityPpm,
+    costPpm: c.costPpm,
     ...(reverse === undefined ? {} : { reverse }),
   }
 }

@@ -1,21 +1,9 @@
 import { describe, test, expect } from 'bun:test'
 import {
-  cmpFrac, defaultIbSettings, formatT, ibT, reverseExitAbove, reverseStarPrice, splitBand, starPpm, starPrice,
+  defaultIbSettings, formatT, reverseExitAbove, reverseStarPrice, splitBand, starPpm, starPrice,
 } from '@st/strategies/infinite-buying'
 
 describe('ib math', () => {
-  test('T from the holding (D8): 100 shares at 20.00, pool 10,000, 40 splits', () => {
-    const t = ibT(100, 200_000n, 1_000_000, 40)
-    expect(cmpFrac(t, 8)).toBe(0)
-    expect(formatT(t)).toBe('8.000')
-  })
-  test('T is capped at N', () => {
-    expect(formatT(ibT(250, 100_000n, 200_000, 20))).toBe('20.000')
-  })
-  test('T is 0 with nothing held', () => {
-    expect(ibT(0, 0n, 200_000, 20)).toEqual({ num: 0n, den: 1n })
-    expect(formatT(ibT(0, 0n, 200_000, 20))).toBe('0.000')
-  })
   test('formatT rounds half up to 3 decimals', () => {
     expect(formatT({ num: 1n, den: 3n })).toBe('0.333')
     expect(formatT({ num: 2n, den: 3n })).toBe('0.667')

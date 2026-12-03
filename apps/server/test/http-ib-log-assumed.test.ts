@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test'
+import { IB_ENGINE_VERSION } from '@st/strategies/infinite-buying'
 import { A_DAY, A_NEXT, A_TICKER, DAY_ORDERS } from './ib-assumed-fixture'
 import { listIbLog } from './ib-http-fixture'
 import { assumedHttp, fillBody, type AssumedHttp } from './ib-assumed-http-fixture'
@@ -102,7 +103,7 @@ describe('the IB daily log with assumed days', () => {
   it('a row logged without the assumed days is listed and checked as before', async () => {
     const { s } = await tuesdayLogged()
     const old = await s.f.repos.ibDayLogRepo.insert({
-      runId: s.runId, tradeDate: A_NEXT, kind: 'morning', stateJson: '{"kind":"second-half","cycleSeq":1}', ordersJson: '[]', explainJson: '[]', engineVersion: 2,
+      runId: s.runId, tradeDate: A_NEXT, kind: 'morning', stateJson: '{"kind":"second-half","cycleSeq":1}', ordersJson: '[]', explainJson: '[]', engineVersion: IB_ENGINE_VERSION,
     })
     const [entry] = await entries(s)
     expect(entry).toMatchObject({ id: old, state: { kind: 'second-half', cycleSeq: 1 }, checkable: true })

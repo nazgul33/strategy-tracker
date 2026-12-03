@@ -12,7 +12,7 @@ import type { IbLoadRepos } from './load'
 import { orderDay, pauseFrom, type NyNow } from './order-day'
 import { reverseChoiceApplies } from './plan-blocked'
 import { readingReference } from './reference-price'
-import { changeToWrite } from './reverse-change'
+import { withChange, type IbReverseCarried } from './reverse-change'
 import { SENT_KINDS } from './sent-orders'
 import type { IbRepos, IbRunRow, NewIbRun } from './repo-types'
 import { buildIbDetail, buildIbSummary, type IbRunDetail, type IbRunSummary } from './view'
@@ -40,8 +40,9 @@ export function checkReverseFits(tenths: number | null | undefined, splits: read
 }
 
 /**
- * `defaults` fills the settings a body leaves out; with null every setting and the fee rate are required, except `reverseAboveTenths`:
- * it is carried only when the body (or the defaults) has it, null meaning N − 1, and must fit the body's splits.
+ * `defaults` fills the settings a body leaves out; with null every setting and the fee rate are required, except the two reverse
+ * settings: `reverseAboveTenths` is carried only when the body (or the defaults) has it, null meaning N − 1, and must fit the body's splits;
+ * `reverseOnPrice` is carried only when present and must then be a boolean.
  */
 export function parseIbSettings(body: any, defaults: IbSettings | null): { settings: IbSettings; costPpm: number | undefined } {
   const pick = (k: keyof IbSettings): unknown => (present(body?.[k]) || defaults === null ? body?.[k] : defaults[k])
@@ -62,6 +63,8 @@ export function parseIbSettings(body: any, defaults: IbSettings | null): { setti
   const reverse = pick('reverseAboveTenths')
   if (reverse !== undefined && reverse !== null && typeof reverse !== 'number') throw new IbBadInput('reverseAboveTenths')
   checkReverseFits(reverse, [splits])
+  const onPrice = pick('reverseOnPrice')
+  if (onPrice !== undefined && typeof onPrice !== 'boolean') throw new IbBadInput('reverseOnPrice')
   let costPpm: number | undefined
   if (present(body?.costPpm)) {
     if (!isValidCostPpm(body.costPpm)) throw new IbBadInput('costPpm')
@@ -74,6 +77,7 @@ export function parseIbSettings(body: any, defaults: IbSettings | null): { setti
       splits: splits as IbSplits, poolCents, volatilityPpm, takeProfitPpm, takeProfitType: takeProfitType as IbTakeProfitType, acceptancePpm,
       firstBigPpm, midBigPpm, ladderCoverPpm, ladderMaxRows, compounding,
       ...(reverse === undefined ? {} : { reverseAboveTenths: reverse }),
+      ...(onPrice === undefined ? {} : { reverseOnPrice: onPrice }),
     },
     costPpm,
   }
@@ -142,6 +146,11 @@ export function setIbStatus(run: IbRunRow, status: RunStatus, deps: IbReadDeps):
   })
 }
 
+/** The reverse keys a settings body carries: a key that is present is carried (tenths null: N − 1). */
+export function carriedOf(s: IbSettings): IbReverseCarried {
+  return { ...(s.reverseAboveTenths !== undefined ? { tenths: s.reverseAboveTenths } : {}), ...(s.reverseOnPrice !== undefined ? { onPrice: s.reverseOnPrice } : {}) }
+}
+
 export type IbReverseFrom = 'order-day' | 'next-day'
 
 export interface IbSettingsSaved {
@@ -154,9 +163,10 @@ export interface IbSettingsSaved {
 /**
  * Null when the run does not exist. An ended cycle is frozen first, so the fee rate lands on the cycle that is current. The threshold (the
  * body's, else the run's) must fit the latest cycle's splits and the saved ones, else IbBadInput('reverseAboveTenths') and nothing is written.
- * When the body carried the key (`s.reverseAboveTenths` not undefined) the change is dated the order day, or with `choice` 'next-day' the
- * trading day after it; a save without the key never writes or moves a change row, and neither does a save while the latest cycle has ended
- * with no funds for the next: only the run's value changes then. A cycle that waits to be settled gets the row (it may go on).
+ * When the body carries a reverse key (`reverseAboveTenths` or `reverseOnPrice`, not undefined) `withChange` gives the cycle's rows from the
+ * order day, or with `choice` 'next-day' from the trading day after it, and they replace the cycle's rows from that day; a save without a
+ * reverse key never writes or moves a row, and neither does a save while the latest cycle has ended with no funds for the next: only the
+ * run's values change then. With rows the run holds the raw values of the last one. A cycle that waits to be settled gets the rows.
  * `choice` is the owner's choice of day for the change. Absent: the change is dated the order day and `honoured` is false. Given: the plan is
  * read under the lock (`readForPlan`, in place of `ensureCycle`) and `honoured` is whether the choice means anything for the run
  * (`reverseChoiceApplies`); a choice that is not honoured is read as 'order-day'.
@@ -171,14 +181,20 @@ export function updateIbSettings(
     const planned = choice === undefined ? null : await readForPlan(run, deps)
     const { parts, cycle, morning, waiting } = planned ?? (await ensureCycle(run, deps.repos, target))
     const honoured = planned !== null && reverseChoiceApplies(planned)
-    const day: IbReverseFrom = honoured && choice === 'next-day' ? 'next-day' : 'order-day'
-    const carried = s.reverseAboveTenths !== undefined
-    const resolved = carried ? (s.reverseAboveTenths ?? null) : (run.reverseAboveTenths ?? null)
+    const carried = carriedOf(s)
+    const resolved = carried.tenths !== undefined ? carried.tenths : (run.reverseAboveTenths ?? null)
     checkReverseFits(resolved, [cycle.splits, s.splits])
-    // A cycle that has ended with no funds is never touched: the next one opens with the run's value, which this save sets. One that waits
-    // to be settled may go on (settled as not filled), so it gets the row.
-    const change = carried && (morning.kind !== 'cycle-ended' || waiting) ? changeToWrite(parts, cycle, day === 'next-day' ? nextTradingDay(target) : target, resolved) : null
-    await deps.repos.ibRunRepo.updateSettings(runId, { ...s, reverseAboveTenths: resolved }, costPpm, change ?? undefined)
-    return { honoured, changeOn: change?.effectiveOn ?? null }
+    // A cycle that has ended with no funds is never touched: the next one opens with the run's values, which this save sets. One that waits
+    // to be settled may go on (settled as not filled), so it gets the rows.
+    const day = honoured && choice === 'next-day' ? nextTradingDay(target) : target
+    const rows = (carried.tenths !== undefined || carried.onPrice !== undefined) && (morning.kind !== 'cycle-ended' || waiting) ? withChange(parts, cycle, day, carried) : null
+    const rewrite = rows === null ? undefined : { runId, cycleId: cycle.id, from: day, rows }
+    // With a rewrite the run holds what its last row says, so that the run's values and the replay never drift apart.
+    const last = rows?.[rows.length - 1]
+    const { reverseAboveTenths: _t, reverseOnPrice: _p, ...rest } = s
+    const stored = last !== undefined ? { reverseAboveTenths: last.reverseAboveTenths, reverseOnPrice: last.reverseOnPrice }
+      : { ...(carried.tenths !== undefined ? { reverseAboveTenths: carried.tenths } : {}), ...(carried.onPrice !== undefined ? { reverseOnPrice: carried.onPrice } : {}) }
+    await deps.repos.ibRunRepo.updateSettings(runId, { ...rest, ...stored }, costPpm, rewrite)
+    return { honoured, changeOn: rewrite === undefined ? null : day }
   })
 }

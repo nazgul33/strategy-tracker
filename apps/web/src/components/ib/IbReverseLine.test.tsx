@@ -35,9 +35,19 @@ async function flush() {
   }
 }
 
-const DEFAULT: IbReverseDto = { aboveTenths: 190, isDefault: true, pending: null };
-const SET: IbReverseDto = { aboveTenths: 174, isDefault: false, pending: { from: '2027-03-15', aboveTenths: 180, isDefault: false } };
-const BACK: IbReverseDto = { aboveTenths: 174, isDefault: false, pending: { from: '2027-03-15', aboveTenths: 190, isDefault: true } };
+const DEFAULT: IbReverseDto = { aboveTenths: 190, isDefault: true, onPrice: false, pending: null };
+const SET: IbReverseDto = {
+  aboveTenths: 174,
+  isDefault: false,
+  onPrice: false,
+  pending: { from: '2027-03-15', aboveTenths: 180, isDefault: false, onPrice: false },
+};
+const BACK: IbReverseDto = {
+  aboveTenths: 174,
+  isDefault: false,
+  onPrice: false,
+  pending: { from: '2027-03-15', aboveTenths: 190, isDefault: true, onPrice: false },
+};
 
 describe('IbReverseLine', () => {
   let container: HTMLDivElement;
@@ -159,5 +169,37 @@ describe('IbReverseLine', () => {
     await press();
     expect(byId('ibReverseNote')!.textContent).toContain('(boom)');
     expect(changed).toBe(0);
+  });
+
+  it('with the box on: "Reverse mode above T 19.0 (default) or on a close below average × (1 − accepted volatility range)"', async () => {
+    await mount({ ...DEFAULT, onPrice: true });
+    expect(byId('ibReverseLine')!.textContent).toBe(
+      'Reverse mode above T 19.0 (default) or on a close below average × (1 − accepted volatility range)',
+    );
+  });
+
+  it('a pending change names the box only when it differs: "(from 2027-03-15: 18.0, price trigger on, Take back)"', async () => {
+    await mount({ ...SET, pending: { ...SET.pending!, onPrice: true } });
+    expect(byId('ibReverseLine')!.textContent).toBe('Reverse mode above T 17.4 (from 2027-03-15: 18.0, price trigger on, Take back)');
+    await mount({ ...SET, onPrice: true, pending: { ...SET.pending!, onPrice: false } });
+    expect(byId('ibReverseLine')!.textContent).toBe(
+      'Reverse mode above T 17.4 or on a close below average × (1 − accepted volatility range) (from 2027-03-15: 18.0, price trigger off, Take back)',
+    );
+    await mount({ ...SET, onPrice: true, pending: { ...SET.pending!, onPrice: true } });
+    expect(byId('ibReverseLine')!.textContent).toBe(
+      'Reverse mode above T 17.4 or on a close below average × (1 − accepted volatility range) (from 2027-03-15: 18.0, Take back)',
+    );
+  });
+
+  it('is worded in Korean with the box', async () => {
+    await mount({ ...SET, pending: { ...SET.pending!, onPrice: true } }, false, 'ko');
+    expect(byId('ibReverseLine')!.textContent).toBe('리버스 모드 시작: T 17.4 초과 (2027-03-15부터 18.0, 가격 조건 켜짐, 되돌리기)');
+  });
+
+  it('Take back is an inline link-style button', async () => {
+    await mount(SET);
+    expect(takeBack()!.className).toContain('underline');
+    expect(takeBack()!.className).not.toContain('px-3');
+    expect(takeBack()!.type).toBe('button');
   });
 });

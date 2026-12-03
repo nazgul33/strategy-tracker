@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'bun:test'
-import { ibSetup, newIbRun, seedClose, seedIbFill, startCycleOn, type IbSetup } from './ib-http-fixture'
+import { ibSetup, newIbRun, seedClose, seedIbCorrection, seedIbFill, startCycleOn, type IbSetup } from './ib-http-fixture'
 
 const TUE_AM = '2026-12-08T15:00:00Z'
 const THU_AM = '2026-12-10T15:00:00Z'
@@ -101,7 +101,7 @@ describe('IB split answers', () => {
       expect((await post(s, id, first)).status).toBe(201)
       for (const second of [SPLIT, { ...SPLIT, ratioNum: 3, ratioDen: 1 }, NONE, MANUAL]) expect(await post(s, id, second)).toEqual(refused('ib-split-answered'))
       expect(s.f.ib.corrections).toHaveLength(1)
-      expect((await post(s, id, { kind: 'cash', effectiveOn: SPLIT_DAY, amountCents: 100 })).status).toBe(201)
+      await seedIbCorrection(s, id, { kind: 'cash', effectiveOn: SPLIT_DAY, amountCents: 100 })
     }
   })
 
@@ -166,8 +166,8 @@ describe('IB split answers', () => {
 
   it('refuses to take back a cash correction, a hold answer, an unknown id', async () => {
     const { s, id } = await assumed()
-    const cash = (await post(s, id, { kind: 'cash', effectiveOn: SPLIT_DAY, amountCents: -500 })).body.id
-    const fix = (await post(s, id, { kind: 'manual', effectiveOn: '2026-12-04', shares: 10, avgPrice: '99' })).body.id
+    const cash = await seedIbCorrection(s, id, { kind: 'cash', effectiveOn: SPLIT_DAY, amountCents: -500 })
+    const fix = await seedIbCorrection(s, id, { kind: 'manual', effectiveOn: '2026-12-04', shares: 10, avgPrice: 990_000n })
     await hold(s, id, SPLIT_DAY)
     const falseAlarm = (await post(s, id, { kind: 'none' })).body.id
     expect(s.f.ib.corrections.find((c) => c.id === falseAlarm)).toMatchObject({ kind: 'none', effectiveOn: '2026-12-07' })
@@ -184,8 +184,8 @@ describe('IB split answers', () => {
     const row = { runId: id, effectiveOn: SPLIT_DAY, ratioNum: null, ratioDen: null, shares: null, avgPrice: null, amountCents: null, note: null }
     const older = await s.f.repos.ibCorrectionRepo.insert({ ...row, kind: 'none' })
     const current = await s.f.repos.ibCorrectionRepo.insert({ ...row, kind: 'split', ratioNum: 2, ratioDen: 1 })
-    await post(s, id, { kind: 'cash', effectiveOn: SPLIT_DAY, amountCents: 100 })
-    await post(s, id, { kind: 'manual', effectiveOn: '2026-12-04', shares: 10, avgPrice: '99' })
+    await seedIbCorrection(s, id, { kind: 'cash', effectiveOn: SPLIT_DAY, amountCents: 100 })
+    await seedIbCorrection(s, id, { kind: 'manual', effectiveOn: '2026-12-04', shares: 10, avgPrice: 990_000n })
     const rows: { id: number; kind: string; answersSplit: boolean }[] = await list(s, id)
     expect(rows.map((c) => [c.kind, c.answersSplit])).toEqual([['cash', false], ['split', true], ['none', false], ['manual', false]])
     expect(rows.find((c) => c.answersSplit)!.id).toBe(current)

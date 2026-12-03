@@ -54,7 +54,7 @@ describe.each([false, true])('a real run settled as assumed every evening and th
     // the story reaches what it must
     const kinds = new Set(sim.days.map((d) => d.kind))
     for (const k of ['first-half', 'second-half', 'reverse'] as const) expect(kinds.has(k)).toBe(true)
-    expect(sim.days.some((d) => JSON.parse(d.stateJson).returned === true)).toBe(true)
+    expect(sim.days.some((d, i) => i > 0 && sim.days[i - 1]!.kind === 'reverse' && d.kind !== 'reverse' && d.cycleSeq === sim.days[i - 1]!.cycleSeq)).toBe(true)
     expect(sim.cycles.length).toBeGreaterThanOrEqual(2)
     const seen = (session: string) => sim.days.some((d) => {
       const tp = d.filled.takeProfit
@@ -84,6 +84,26 @@ test('a non-default threshold: the real run and the sim agree, and reverse mode 
   expect(JSON.parse(cycle2.stateJson).reverseAboveTenths).toBe(174)
   const realCycle2 = real.logs.find((r) => r.tradeDate === cycle2.date)!
   expect(JSON.parse(realCycle2.stateJson).reverseAboveTenths).toBe(174)
+
+  expectParity(sim, real)
+})
+
+test('the price trigger: the real run and the sim agree, reverse mode is entered by price and earlier than in the default story', async () => {
+  const firstReverse = (r: IbSimResult) => r.days.find((d) => d.kind === 'reverse')!.date
+  const byDefault = await bothRuns(simStory({ compounding: false }))
+  const story = simStory({ compounding: false, reverseOnPrice: true })
+  const { sim, real } = await bothRuns(story)
+
+  expect(story.settings.reverseOnPrice).toBe(true)
+  const byPrice = sim.days.filter((d) => JSON.parse(d.stateJson).reverseReason === 'price')
+  expect(byPrice.length).toBeGreaterThan(0)
+  expect(firstReverse(sim)).toBe('2027-01-27')
+  expect(firstReverse(sim) < firstReverse(byDefault.sim)).toBe(true)
+  expect(sim.cycles.length).toBeGreaterThanOrEqual(2)
+  expect(sim.stop).toBeNull()
+
+  const realByPrice = real.logs.filter((r) => JSON.parse(r.stateJson).reverseReason === 'price')
+  expect(realByPrice.map((r) => r.tradeDate)).toEqual(byPrice.map((d) => d.date))
 
   expectParity(sim, real)
 })

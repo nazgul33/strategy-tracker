@@ -2,12 +2,13 @@ import type { ISODate } from '@st/core'
 import { roundDiv } from '@st/core/money'
 import { prevTradingDay } from '@st/calendar'
 import {
-  formatT, ibBooks, ibCloseAt, ibPlan, splitBand,
+  formatT, ibBooks, ibBudgetCents, ibCloseAt, ibPlan, splitBand,
   type IbDayKind, type IbExplainStep, type IbMode, type IbMorning, type IbOrder, type IbRef, type IbSettings, type IbShaping, type IbWarning,
 } from '@st/strategies/infinite-buying'
 import type { RunStatus } from '../repo-types'
 import { assumption, countedFillsOf, type IbAssumption } from './assumed'
 import { assumedExplain, assumedForPlan, warnDays, type IbAssumedDayView, type IbEarlyView } from './assumed-views'
+import { cashLanding } from './cash-rule'
 import type { IbExpectedSplit } from './expected-split'
 import { paramsOf, type IbParts } from './load'
 import type { IbCycleRow, IbRefPriceRow, IbRunRow } from './repo-types'
@@ -16,6 +17,9 @@ import { orderDto, sameOrders } from './order-wire'
 import { reverseView, type IbReverseView } from './reverse-view'
 import { sliceOf } from './slice'
 import { assumedSplitViews, type IbAssumedSplitView } from './split-views'
+import { cycleViewOf, type IbCycleView } from './view-cycles'
+
+export { cycleViews, type IbCycleView, type IbLaterSplit } from './view-cycles'
 
 export interface IbRunView {
   id: number; name: string; ticker: string; status: RunStatus; costPpm: number; createdAt: string
@@ -25,9 +29,9 @@ export interface IbRunView {
 }
 export interface IbPlanView {
   date: ISODate; provisional: boolean; blocked: 'paused' | 'split-expected' | 'no-close' | 'no-funds' | 'unsettled' | null
-  kind: IbDayKind; mode: IbMode; reverseDay: number; reverseEnteredOn: ISODate | null; reverseReason: 't' | 'cash' | null; returned: boolean
+  kind: IbDayKind; mode: IbMode; reverseDay: number; reverseEnteredOn: ISODate | null; reverseReason: 't' | 'price' | null
   t: string; shares: number; avg: bigint | null; cashCents: number
-  unitCents: number; buyAmountCents: number; starPrice: bigint | null; starPpm: number | null
+  budgetCents: number; buyAmountCents: number; starPrice: bigint | null; starPpm: number | null
   ref: IbRef | null; lastClose: bigint | null; prevCloses: bigint[]
   orders: IbOrder[]; warnings: IbWarning[]; explain: IbExplainStep[]
   /** The recorded splits the run has not answered yet; the figures above already count them. */
@@ -45,13 +49,8 @@ export interface IbPlanView {
   expectedSplit: IbExpectedSplit | null
   /** The threshold, in tenths, the plan's morning used (resolved: never null). Logged with the state. */
   reverseAboveTenths: number
-}
-export interface IbLaterSplit { effectiveOn: ISODate; ratioNum: number; ratioDen: number }
-export interface IbCycleView {
-  id: number; seq: number; startDate: ISODate; endDate: ISODate | null; poolCents: number; surplusCents: number; splits: number; volatilityPpm: number
-  costPpm: number; feesCents: number; realizedCents: number; ended: boolean
-  /** The recorded splits dated after `endDate`, oldest first: an ended cycle's figures are in the shares of its own days. None for the open cycle. */
-  laterSplits: IbLaterSplit[]
+  /** Whether the price trigger applied to the plan's morning. Logged with the state. */
+  reverseOnPrice: boolean
 }
 export interface IbBooksView {
   shares: number; avg: bigint | null; cashCents: number; surplusCents: number; evalCents: number | null; valueCents: number | null
@@ -75,6 +74,8 @@ export interface IbRunDetail {
   warnDays: { date: ISODate; assumedFills: number | null }[]
   /** The reverse threshold on the order day, and the change that waits to apply (`reverseView`). */
   reverse: IbReverseView
+  /** Whether a cash correction is accepted now: the latest cycle has no buy and does not wait to be settled (`cashLanding`). */
+  cashAdjustable: boolean
 }
 export interface IbRunSummary extends IbRunView {
   cycleSeq: number; kind: IbDayKind; reverseDay: number; t: string; shares: number; cashCents: number; surplusCents: number; valueCents: number | null
@@ -90,6 +91,7 @@ export function runView(r: IbRunRow): IbRunView {
       splits: r.splits, poolCents: r.poolCents, volatilityPpm: r.volatilityPpm, takeProfitPpm: r.takeProfitPpm, takeProfitType: r.takeProfitType,
       acceptancePpm: r.acceptancePpm, firstBigPpm: r.firstBigPpm, midBigPpm: r.midBigPpm, ladderCoverPpm: r.ladderCoverPpm, ladderMaxRows: r.ladderMaxRows,
       compounding: r.compounding, ...(r.reverseAboveTenths == null ? {} : { reverseAboveTenths: r.reverseAboveTenths }),
+      ...(r.reverseOnPrice ? { reverseOnPrice: true } : {}),
     },
   }
 }
@@ -118,11 +120,11 @@ export function planView(i: {
   const assumedSteps = assumedExplain(assumedDays)
   const base: IbPlanView = {
     date: i.date ?? m.date, provisional: false, blocked: null, kind: m.kind, mode: m.mode, reverseDay: m.reverseDay, reverseEnteredOn: m.reverseEnteredOn,
-    reverseReason: m.reverseReason, returned: m.returned, t: formatT(m.t), shares: m.books.shares, avg: m.books.shares > 0 ? m.books.avg : null,
-    cashCents: m.books.cashCents, unitCents: Number(roundDiv(BigInt(cycle.poolCents), BigInt(cycle.splits))), buyAmountCents: 0, starPrice: null,
+    reverseReason: m.reverseReason, t: formatT(m.t), shares: m.books.shares, avg: m.books.shares > 0 ? m.books.avg : null,
+    cashCents: m.books.cashCents, budgetCents: ibBudgetCents(m.books.cashCents, m.t, cycle.splits), buyAmountCents: 0, starPrice: null,
     starPpm: null, ref: null, lastClose, prevCloses: m.prevCloses, orders: [], warnings: m.warnings, explain: assumedSteps,
     assumedSplits: i.assumedSplits, assumedDays, notCountedYet: i.notCountedYet, early: i.early, expectedSplit: i.expectedSplit,
-    reverseAboveTenths: m.reverseAboveTenths ?? (cycle.splits - 1) * 10,
+    reverseAboveTenths: m.reverseAboveTenths ?? (cycle.splits - 1) * 10, reverseOnPrice: m.reverseOnPrice,
   }
   if (run.status !== 'active' || m.kind === 'held') return { ...base, blocked: 'paused' }
   if (i.expectedSplit !== null) return { ...base, blocked: 'split-expected' }
@@ -157,32 +159,6 @@ function booksView(parts: IbParts, cycle: IbCycleRow, morning: ISODate, a: IbAss
     valueCents: evalCents === null ? null : evalCents + b.cashCents + cycle.surplusCents,
     runFeesCents: parts.fills.reduce((s, f) => s + f.fee, 0) + countedFillsOf(a).reduce((s, f) => s + f.feeCents, 0),
   }
-}
-
-/** Whatever the source: the provider's and the owner's alike changed the share count after `day`. */
-function splitsAfter(parts: IbParts, day: ISODate): IbLaterSplit[] {
-  return parts.priceSplits
-    .filter((s) => s.effectiveOn > day)
-    .sort((a, b) => (a.effectiveOn < b.effectiveOn ? -1 : a.effectiveOn > b.effectiveOn ? 1 : 0))
-    .map((s) => ({ effectiveOn: s.effectiveOn, ratioNum: s.numerator, ratioDen: s.denominator }))
-}
-
-/** Read from the cycle's own fills and corrections, never from a stored close: an ended cycle's figures do not move when prices are rewritten. */
-function cycleViewOf(parts: IbParts, c: IbCycleRow): IbCycleView {
-  const slice = sliceOf(parts, c)
-  const b = ibBooks(slice.cycle, slice.fills, slice.corrections)
-  const ended = parts.cycles.at(-1)?.id !== c.id
-  const lastFill = slice.fills.reduce<ISODate>((d, f) => (f.filledOn > d ? f.filledOn : d), c.startDate)
-  return {
-    id: c.id, seq: c.seq, startDate: c.startDate, endDate: ended ? lastFill : null, poolCents: c.poolCents, surplusCents: c.surplusCents, splits: c.splits,
-    volatilityPpm: c.volatilityPpm, costPpm: c.costPpm, feesCents: b.feesCents, realizedCents: b.realizedCents, ended,
-    laterSplits: ended ? splitsAfter(parts, lastFill) : [],
-  }
-}
-
-/** Ascending seq. */
-export function cycleViews(parts: IbParts): IbCycleView[] {
-  return parts.cycles.map((c) => cycleViewOf(parts, c))
 }
 
 function splitHoldView(parts: IbParts): IbSplitHoldView | null {
@@ -224,6 +200,7 @@ export function buildIbDetail(i: {
     books: booksView(parts, cycle, i.morning.date, a), plan, splitHold: splitHoldView(parts),
     pendingCount: openDays(a), waitingCount: i.waitingCount, sent: sentAgainst(parts, plan), warnDays: warnDays(parts, cycle, a, i.now.today),
     reverse: reverseView(parts, cycle, target, i.morning.kind === 'cycle-ended' && !i.waiting),
+    cashAdjustable: cashLanding(parts, cycle, a, i.waiting ?? false) !== null,
   }
 }
 

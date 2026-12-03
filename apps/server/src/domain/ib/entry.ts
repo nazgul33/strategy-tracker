@@ -1,6 +1,6 @@
 import { DomainError, type ISODate } from '@st/core'
 import { parseUsd } from '@st/core/money'
-import { ibReplay, type IbCorrection, type IbFill } from '@st/strategies/infinite-buying'
+import { ibReplay, type IbCorrection, type IbFill, type IbMorning } from '@st/strategies/infinite-buying'
 import { ASSUMED_FILL_ID_BASE } from './assumed'
 import { bookFault } from './assumed-fit'
 import { ensureCycle } from './cycles'
@@ -40,12 +40,14 @@ export function usd(v: unknown, code: string): bigint {
   }
 }
 
-/** Reads the run again under the lock and freezes the next cycle when the last one has ended. */
-export async function beginWrite(run: IbRunRow, deps: IbReadDeps): Promise<{ run: IbRunRow; parts: IbParts; target: ISODate }> {
+/** Reads the run again under the lock and freezes the next cycle when the last one has ended. `waiting` is `ensureCycle`'s. */
+export async function beginWrite(
+  run: IbRunRow, deps: IbReadDeps,
+): Promise<{ run: IbRunRow; parts: IbParts; target: ISODate; morning: IbMorning; waiting: boolean }> {
   const current = (await deps.repos.ibRunRepo.get(run.id)) ?? run
   const target = orderDay(deps.now)
-  const { parts } = await ensureCycle(current, deps.repos, target)
-  return { run: current, parts, target }
+  const { parts, morning, waiting } = await ensureCycle(current, deps.repos, target)
+  return { run: current, parts, target, morning, waiting }
 }
 
 export async function endWrite(run: IbRunRow, deps: IbReadDeps, target: ISODate): Promise<void> {

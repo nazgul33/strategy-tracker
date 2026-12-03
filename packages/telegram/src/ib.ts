@@ -14,7 +14,7 @@ export interface IbOrderLine { side: 'buy' | 'sell'; type: 'loc' | 'moc' | 'limi
 export type IbOrdersEarly = { why: 'assumed'; shares: number; price: bigint; at: string; session: 'pre' | 'regular' | 'post' } | { why: 'booked' }
 export interface IbOrdersView {
   runId: number; name: string; ticker: string; date: string; provisional: boolean; cycleSeq: number
-  kind: 'first-buy' | 'first-half' | 'second-half' | 'reverse'; reverseDay: number; reverseEnteredOn: string | null; reverseReason: 't' | 'cash' | null
+  kind: 'first-buy' | 'first-half' | 'second-half' | 'reverse'; reverseDay: number; reverseEnteredOn: string | null; reverseReason: 't' | 'price' | null
   t: string; splits: number; starPpm: number | null; starPrice: bigint | null
   /** Set only when the plan's threshold is not N − 1: the mode line names it. */
   reverseAbove?: string

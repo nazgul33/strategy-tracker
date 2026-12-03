@@ -208,7 +208,13 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
       <Card>
         {tab === 'fills' && <IbFillsPanel key={`f${panelKey}`} {...fillsProps} />}
         {tab === 'pending' && <IbPendingPanel key={`p${panelKey}`} runId={id} detail={data} onChanged={panelProps.onChanged} />}
-        {tab === 'corrections' && <IbCorrectionsPanel key={`c${panelKey}`} {...panelProps} expectedSplit={expectedSplit} />}
+        {tab === 'corrections' && <IbCorrectionsPanel
+            key={`c${panelKey}`}
+            {...panelProps}
+            cashAdjustable={data.cashAdjustable}
+            cycleStart={data.cycle.startDate}
+            expectedSplit={expectedSplit}
+          />}
         {tab === 'cycles' && <IbRunCyclesPanel key={`y${panelKey}`} runId={id} status={run.status} onOpenPending={openPending} />}
         {tab === 'alerts' && <NotificationsPanel key={`n${panelKey}`} runId={id} />}
       </Card>

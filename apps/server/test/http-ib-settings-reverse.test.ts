@@ -157,3 +157,15 @@ describe('POST /api/ib/runs/:id/settings with reverseFrom', () => {
     }
   })
 })
+
+describe('POST /api/ib/runs/:id/settings with the price trigger', () => {
+  test('a box tick from the next day: 204, a row (next day, no threshold, box on), the detail shows it pending, the run keeps the box', async () => {
+    const { s, id } = await seeded()
+    expect((await s.req('POST', `/api/ib/runs/${id}/settings`, await bodyOf(s, id, { reverseOnPrice: true, reverseFrom: 'next' }))).status).toBe(204)
+    expect(s.f.ib.reverseChanges.map((r) => [r.effectiveOn, r.reverseAboveTenths, r.reverseOnPrice])).toEqual([[NEXT, null, true]])
+    expect((await planOf(s, id)).reverse).toEqual({ aboveTenths: 190, isDefault: true, onPrice: false, pending: { from: NEXT, aboveTenths: 190, isDefault: true, onPrice: true } })
+    expect((await s.f.repos.ibRunRepo.get(id))!.reverseOnPrice).toBe(true)
+    expect(s.f.sent).toEqual([])
+  })
+})
+

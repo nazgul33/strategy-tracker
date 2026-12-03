@@ -8,7 +8,6 @@ import type { IbReverseDto } from '../../api.ib.types';
 import { errorText } from '../../errortext';
 import { isoDate } from '../../format';
 import { useT } from '../../i18n';
-import { Button } from '../ui';
 import { reverseInputText } from './reverseText';
 
 export function IbReverseLine({
@@ -53,16 +52,24 @@ export function IbReverseLine({
     <div className="space-y-1">
       <p data-testid="ibReverseLine" className="text-sm text-muted-foreground">
         {t('ib.summary.reverse', { value: worded(reverse.aboveTenths, reverse.isDefault) })}
+        {reverse.onPrice && ` ${t('ib.summary.reversePrice')}`}
         {pending !== null && (
           <>
             {' ('}
             {t('ib.summary.reverseFrom', { date: isoDate(pending.from), value: worded(pending.aboveTenths, pending.isDefault) })}
+            {pending.onPrice !== reverse.onPrice && `, ${t(pending.onPrice ? 'ib.summary.reversePriceOn' : 'ib.summary.reversePriceOff')}`}
             {!closed && (
               <>
                 {', '}
-                <Button data-testid="ibReverseTakeBack" disabled={busy} onClick={() => void takeBack()}>
+                <button
+                  type="button"
+                  data-testid="ibReverseTakeBack"
+                  className="text-sm text-muted-foreground underline disabled:opacity-50"
+                  disabled={busy}
+                  onClick={() => void takeBack()}
+                >
                   {t('ib.summary.reverseTakeBack')}
-                </Button>
+                </button>
               </>
             )}
             {')'}

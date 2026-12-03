@@ -213,7 +213,7 @@ describe('IbApi corrections', () => {
   test.each<IbCorrectionInput>([
     { kind: 'split', effectiveOn: '2026-12-08' },
     { kind: 'manual', effectiveOn: '2026-12-08', shares: 10, avgPrice: '60.86', note: 'broker' },
-    { kind: 'cash', effectiveOn: '2026-12-08', amountCents: -2500 },
+    { kind: 'cash', amountCents: -2500 },
     { kind: 'none' },
     { kind: 'none', effectiveOn: '2026-12-08' },
   ])('sends the %o body as given', async (input) => {

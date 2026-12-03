@@ -260,6 +260,13 @@
       "when": 1796297639160,
       "tag": "0036_ib_reverse_threshold",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "5",
+      "when": 1796331268647,
+      "tag": "0037_ib_reverse_price",
+      "breakpoints": true
     }
   ]
 }

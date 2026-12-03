@@ -8,19 +8,19 @@ import { runIbMorning } from '../src/pipeline/ib-day'
 import { IB_TODAY, addIbRun, ibDaySetup, ibFill, seedCloses, silence, type Fakes } from './ib-day-fixture'
 
 // N 20, pool 200_000: 175 shares at 10.00 are T 17.5, which is second-half with the default 19.0 and reverse above 17.4.
-async function logged(shares = 175) {
+async function logged(shares = 175, close07 = 100_000n) {
   const s = await ibDaySetup({}, { runs: 0 })
   const runId = await addIbRun(s.f, 'TQQQ', 'Tq', '2026-12-02')
   await ibFill(s.f, runId, 'buy', shares, 100_000n, '2026-12-04')
-  await seedCloses(s.f, 'TQQQ', [['2026-12-03', 100_000n], ['2026-12-04', 100_000n], ['2026-12-07', 100_000n], ['2026-12-08', 100_000n]])
+  await seedCloses(s.f, 'TQQQ', [['2026-12-03', 100_000n], ['2026-12-04', 100_000n], ['2026-12-07', close07], ['2026-12-08', 100_000n]])
   const restore = silence()
   try {
     expect(await runIbMorning(s.deps, { last: false })).toMatchObject({ sent: 1 })
   } finally {
     restore()
   }
-  const change = (effectiveOn: string, tenths: number | null) =>
-    s.f.ib.reverseChanges.push({ id: s.f.ib.reverseChanges.length + 1, runId, cycleId: s.f.ib.cycles[0]!.id, effectiveOn, reverseAboveTenths: tenths, createdAt: 'x' })
+  const change = (effectiveOn: string, tenths: number | null, onPrice = false) =>
+    s.f.ib.reverseChanges.push({ id: s.f.ib.reverseChanges.length + 1, runId, cycleId: s.f.ib.cycles[0]!.id, effectiveOn, reverseAboveTenths: tenths, reverseOnPrice: onPrice, createdAt: 'x' })
   /** Writes the row of `kind` for `day` from the plan the run page reads then, as the job and "Resend" do. */
   const logPlan = async (kind: 'morning' | 'resend', day: string) => {
     const detail = await loadIbDetail((await s.f.repos.ibRunRepo.get(runId))!, { repos: s.f.repos, now: { today: day, time: '09:00' } })
@@ -56,6 +56,17 @@ describe('checkLog with a reverse threshold', () => {
     expect(res).toMatchObject({ same: true, fields: [], ordersChanged: false })
     expect(res.now).toMatchObject({ kind: 'reverse', reverseAboveTenths: 174 })
     expect(await check(f, runId, row)).toMatchObject({ same: true })
+  })
+
+  test('a row whose state records the box is checked with it fixed for its morning', async () => {
+    // 12-07 closes at 8.40, under the exit line 8.50 of the 10.00 average: the box alone would enter reverse mode on 12-08
+    const { f, runId, row, change, logPlan } = await logged(175, 84_000n)
+    expect(JSON.parse(row.stateJson)).toMatchObject({ kind: 'second-half', reverseAboveTenths: 190, reverseOnPrice: false })
+    change(IB_TODAY, null, true)
+    const resent = await logPlan('resend', IB_TODAY)
+    expect(JSON.parse(resent.stateJson)).toMatchObject({ kind: 'reverse', reverseAboveTenths: 190, reverseOnPrice: true })
+    expect(await check(f, runId, row)).toMatchObject({ same: true, fields: [], ordersChanged: false })
+    expect(await check(f, runId, resent)).toMatchObject({ same: true, fields: [], ordersChanged: false })
   })
 
   test('a row without the field (written before this change) is checked with the stored schedule: same: true for a default run', async () => {

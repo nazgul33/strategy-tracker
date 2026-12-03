@@ -55,7 +55,7 @@ export function makeCaptureKit(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, sent
 }
 
 // ---- the run's ledger: every fill that counts, booked or assumed, in the order they count --------------------------------------------------
-const cycleP: IbCycleParams = { startDate: P(1), poolCents: AQ_POOL_CENTS, surplusCents: 0, splits: AQ_SPLITS, volatilityPpm: AQ_VOLATILITY_PPM }
+const cycleP: IbCycleParams = { startDate: P(1), poolCents: AQ_POOL_CENTS, surplusCents: 0, splits: AQ_SPLITS, volatilityPpm: AQ_VOLATILITY_PPM, costPpm: AQ_COST_PPM }
 let fillSeq = 0
 export const feeOf = (price: string, shares: number): number => feeCents(usd(price), shares, AQ_COST_PPM)
 export const fill = (side: 'buy' | 'sell', shares: number, price: string, filledOn: ISODate): IbFill =>

@@ -12,6 +12,10 @@ describe('renderIbSkipped', () => {
     expect(renderIbSkipped({ ...v, reason: 'no-funds' }, 'en')).toContain('cash')
     expect(renderIbSkipped(v, 'ko')).not.toBe(out)
   })
+  test('the no-funds skip says to close the run and start a new one', () => {
+    expect(renderIbSkipped({ ...v, reason: 'no-funds' }, 'en')).toContain('Close this run and start a new one.')
+    expect(renderIbSkipped({ ...v, reason: 'no-funds' }, 'ko')).toContain('이 런을 종료하고 새 런을 시작하세요.')
+  })
   test('an unsettled cycle has its own line in both languages', () => {
     expect(renderIbSkipped({ ...v, reason: 'unsettled' }, 'en')).toBe(
       'Soxl  SOXL — No orders today (2026-12-08): the cycle looks finished, but assumed days or an assumed split before its end are not settled yet. Settle them on the run page to start the next cycle.',

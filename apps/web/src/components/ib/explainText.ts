@@ -11,7 +11,7 @@ type Param = string | number;
 
 const USD_PARAMS = new Set([
   'avg', 'unit', 'cash', 'surplus', 'amount', 'net', 'star', 'price', 'low', 'high', 'top', 'bottom', 'floor', 'lastClose', 'exitAbove',
-  'close', 'fillPrice',
+  'close', 'fillPrice', 'line', 'oneShare',
 ]);
 
 // Steps whose `kind` is the kind of an order (the orders table's words) and whose `side` is the side of one; every other `kind` is a day mode.
@@ -20,10 +20,17 @@ const ASSUMED_FLAGS = new Set(['misfit', 'old-cycle', 'no-close', 'bad-log']);
 const PERCENT_PARAMS = new Set(['cPpm', 'starPpm', 'pPpm']);
 
 const WORD_KEYS: Record<string, Record<string, string>> = {
-  reason: { t: 'ib.reason.t', cash: 'ib.reason.cash' },
+  reason: { t: 'ib.reason.t', cash: 'ib.reason.cash', price: 'ib.reason.price' },
   which: { first: 'ib.which.first', second: 'ib.which.second' },
   basis: { first: 'ib.basis.first', star: 'ib.basis.star', reverse: 'ib.basis.reverse' },
-  budget: { unit: 'ib.budgetSource.unit', cash: 'ib.budgetSource.cash', 'quarter-cash': 'ib.budgetSource.quarterCash' },
+  budget: {
+    unit: 'ib.budgetSource.unit',
+    cash: 'ib.budgetSource.cash',
+    'quarter-cash': 'ib.budgetSource.quarterCash',
+    budget: 'ib.budgetSource.budget',
+    'all-cash': 'ib.budgetSource.allCash',
+    'quarter-capped': 'ib.budgetSource.quarterCapped',
+  },
 };
 
 /** `5131.20` → `$5,131.20`; an empty or unreadable value (a price that does not exist) → `—`. */

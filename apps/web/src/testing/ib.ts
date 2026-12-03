@@ -76,7 +76,6 @@ export const IB_PLAN: IbPlanDto = {
   reverseDay: 0,
   reverseEnteredOn: null,
   reverseReason: null,
-  returned: false,
   t: '1.000',
   shares: 8,
   avg: '608600',
@@ -161,6 +160,7 @@ export const IB_DETAIL: IbRunDetailDto = {
   waitingCount: 0,
   sent: 'same',
   warnDays: [],
+  cashAdjustable: true,
 };
 
 /** The run detail with another id and name (the same books and plan). */

@@ -90,6 +90,23 @@ describe('IbSimRunPage', () => {
     expect(text('ibSimReverseAbove')).toBe('Reverse mode starts above T = 17.4.');
   });
 
+  it('a sim with the box shows "Reverse mode also starts on a close below average × (1 − accepted volatility range)."', async () => {
+    await mount(12, sims({ ...SIM_1, settings: { ...SIM_1.settings, reverseOnPrice: true } }));
+    expect(text('ibSimReversePrice')).toBe('Reverse mode also starts on a close below average × (1 − accepted volatility range).');
+  });
+
+  it('says nothing about the price trigger for a sim without the box', async () => {
+    await mount(12);
+    expect(text('ibSimHead')).not.toBeNull();
+    expect(q('ibSimReversePrice')).toBeNull();
+  });
+
+  it('says nothing about the price trigger for a sim with the box off', async () => {
+    await mount(12, sims({ ...SIM_1, settings: { ...SIM_1.settings, reverseOnPrice: false } }));
+    expect(text('ibSimHead')).not.toBeNull();
+    expect(q('ibSimReversePrice')).toBeNull();
+  });
+
   it('says nothing about it for a sim whose value is null or absent', async () => {
     await mount(12, sims({ ...SIM_1, settings: { ...SIM_1.settings, reverseAboveTenths: null } }));
     expect(text('ibSimHead')).not.toBeNull();

@@ -1,5 +1,5 @@
 import { describe, test, expect } from 'bun:test'
-import { ibSetup, newIbRun, startCycleOn, type IbSetup } from './ib-http-fixture'
+import { ibSetup, newIbRun, seedIbCorrection, startCycleOn, type IbSetup } from './ib-http-fixture'
 
 const MON_AM = '2026-12-07T15:00:00Z'
 const WED_AM = '2026-12-09T15:00:00Z'
@@ -65,6 +65,7 @@ describe('a fill change that would end the cycle before a booked fill', () => {
     await post(s, id, fill('buy', 4, '110', '2026-12-07'))
     await post(s, id, fill('sell', 3, '120', '2026-12-08'))
     await post(s, id, fill('buy', 2, '100', '2026-12-09'))
+    await s.f.repos.priceSplitRepo.recordOwner({ ticker: 'TQQQ', effectiveOn: '2026-12-08', numerator: 2, denominator: 1 })
     const before = snapshot(s)
     const body = { kind: 'manual', effectiveOn: '2026-12-08', shares: 3, avgPrice: '110' }
     expect(await s.req('POST', `/api/ib/runs/${id}/corrections`, body)).toEqual(REFUSED)
@@ -137,7 +138,7 @@ describe('a correction dated on the end morning', () => {
   test('belongs to the new cycle only, and is counted once', async () => {
     const { s, id } = await newRun()
     await post(s, id, fill('buy', 4, '110', '2026-12-07'))
-    expect((await s.req('POST', `/api/ib/runs/${id}/corrections`, { kind: 'cash', effectiveOn: '2026-12-09', amountCents: 10_000 })).status).toBe(201)
+    await seedIbCorrection(s, id, { kind: 'cash', effectiveOn: '2026-12-09', amountCents: 10_000 })
     expect((await post(s, id, fill('sell', 4, '120', '2026-12-08'))).status).toBe(201)
 
     expect(s.f.ib.cycles).toHaveLength(2)

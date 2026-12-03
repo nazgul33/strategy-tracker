@@ -28,11 +28,11 @@ describe('DELETE /api/ib/runs/:id/reverse-changes/:date', () => {
     const { s, id } = await seeded()
     expect((await s.req('POST', `/api/ib/runs/${id}/settings`, await bodyOf(s, id, { reverseAboveTenths: 180, reverseFrom: 'next' }))).status).toBe(204)
     expect(rows(s)).toEqual([[NEXT, 180]])
-    expect((await s.req('GET', `/api/ib/runs/${id}`)).body.reverse).toEqual({ aboveTenths: 190, isDefault: true, pending: { from: NEXT, aboveTenths: 180, isDefault: false } })
+    expect((await s.req('GET', `/api/ib/runs/${id}`)).body.reverse).toEqual({ aboveTenths: 190, isDefault: true, onPrice: false, pending: { from: NEXT, aboveTenths: 180, isDefault: false, onPrice: false } })
 
     expect(await del(s, id, NEXT)).toEqual({ status: 204, body: null })
     expect(rows(s)).toEqual([])
-    expect((await s.req('GET', `/api/ib/runs/${id}`)).body.reverse).toEqual({ aboveTenths: 190, isDefault: true, pending: null })
+    expect((await s.req('GET', `/api/ib/runs/${id}`)).body.reverse).toEqual({ aboveTenths: 190, isDefault: true, onPrice: false, pending: null })
     expect((await s.f.repos.ibRunRepo.get(id))!.reverseAboveTenths ?? null).toBeNull()
     expect(s.f.sent).toEqual([])
     expect(s.f.ib.logs).toEqual([])
@@ -71,8 +71,8 @@ describe('DELETE /api/ib/runs/:id/reverse-changes/:date', () => {
 
   test('GET /api/ib/runs/:id carries reverse: { aboveTenths, isDefault, pending }', async () => {
     const { s, id } = await seeded()
-    expect((await s.req('GET', `/api/ib/runs/${id}`)).body.reverse).toEqual({ aboveTenths: 190, isDefault: true, pending: null })
+    expect((await s.req('GET', `/api/ib/runs/${id}`)).body.reverse).toEqual({ aboveTenths: 190, isDefault: true, onPrice: false, pending: null })
     await s.req('POST', `/api/ib/runs/${id}/settings`, await bodyOf(s, id, { reverseAboveTenths: 174 }))
-    expect((await s.req('GET', `/api/ib/runs/${id}`)).body.reverse).toEqual({ aboveTenths: 174, isDefault: false, pending: null })
+    expect((await s.req('GET', `/api/ib/runs/${id}`)).body.reverse).toEqual({ aboveTenths: 174, isDefault: false, onPrice: false, pending: null })
   })
 })
