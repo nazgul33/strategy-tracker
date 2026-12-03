@@ -1,7 +1,7 @@
 import { and, desc, eq, gte, lt, min } from 'drizzle-orm'
 import * as s from './schema'
 import type { Db, Tx } from './db-type'
-import type { IbReverseChangeRepo } from '../domain/ib/repo-types'
+import type { IbReverseChangeRepo, IbReverseRewrite } from '../domain/ib/repo-types'
 
 export function getIbReverseRepo(db: Db): IbReverseChangeRepo {
   return {
@@ -18,6 +18,27 @@ export function getIbReverseRepo(db: Db): IbReverseChangeRepo {
         return true
       })
     },
+  }
+}
+
+/**
+ * The cycle's rows dated on or after `rewrite.from` are deleted and `rewrite.rows` are inserted, inside the caller's transaction. Throws for a
+ * cycle that is not a cycle of `runId`, a row of another run or cycle, and a row dated before `from`: nothing has been written then.
+ */
+export async function rewriteReverseChanges(tx: Tx, runId: number, rewrite: IbReverseRewrite): Promise<void> {
+  if (rewrite.runId !== runId) throw new Error(`ib reverse rewrite for run ${rewrite.runId} was given with the settings of run ${runId}`)
+  const cycle = await tx.select({ id: s.ibCycles.id }).from(s.ibCycles).where(and(eq(s.ibCycles.id, rewrite.cycleId), eq(s.ibCycles.runId, runId)))
+  if (cycle.length === 0) throw new Error(`ib reverse rewrite names cycle ${rewrite.cycleId}, which is not a cycle of run ${runId}`)
+  for (const r of rewrite.rows) {
+    if (r.runId !== runId || r.cycleId !== rewrite.cycleId) throw new Error('ib reverse rewrite has a row of another run or cycle')
+    if (r.effectiveOn < rewrite.from) throw new Error(`ib reverse rewrite has a row dated ${r.effectiveOn}, before ${rewrite.from}`)
+  }
+  const rows = s.ibReverseChanges
+  await tx.delete(rows).where(and(eq(rows.cycleId, rewrite.cycleId), gte(rows.effectiveOn, rewrite.from)))
+  if (rewrite.rows.length > 0) {
+    await tx.insert(rows).values(rewrite.rows.map((r) => ({
+      runId, cycleId: r.cycleId, effectiveOn: r.effectiveOn, reverseAboveTenths: r.reverseAboveTenths, reverseOnPrice: r.reverseOnPrice,
+    })))
   }
 }
 

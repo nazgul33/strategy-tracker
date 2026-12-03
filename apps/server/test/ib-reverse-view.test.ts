@@ -70,7 +70,7 @@ describe('the run detail\'s reverse', () => {
     const read = async () => (await loadIbDetail((await f.repos.ibRunRepo.get(runId))!, { repos: f.repos, now }))
     expect((await read()).reverse).toEqual({ aboveTenths: 190, isDefault: true, pending: null })
     await updateIbSettings(runId, base({ reverseAboveTenths: 174 }), 0, { repos: f.repos, now })
-    f.ib.reverseChanges.push({ id: 1, runId, cycleId: f.ib.cycles[0]!.id, effectiveOn: '2026-12-20', reverseAboveTenths: 150, createdAt: 'x' })
+    f.ib.reverseChanges.push({ id: 1, runId, cycleId: f.ib.cycles[0]!.id, effectiveOn: '2026-12-20', reverseAboveTenths: 150, reverseOnPrice: false, createdAt: 'x' })
     const detail = await read()
     expect(detail.plan.blocked).toBe('no-funds')
     expect(detail.reverse).toEqual({ aboveTenths: 174, isDefault: false, pending: null })

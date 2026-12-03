@@ -92,6 +92,7 @@ export function runView(r: IbRunRow): IbRunView {
       splits: r.splits, poolCents: r.poolCents, volatilityPpm: r.volatilityPpm, takeProfitPpm: r.takeProfitPpm, takeProfitType: r.takeProfitType,
       acceptancePpm: r.acceptancePpm, firstBigPpm: r.firstBigPpm, midBigPpm: r.midBigPpm, ladderCoverPpm: r.ladderCoverPpm, ladderMaxRows: r.ladderMaxRows,
       compounding: r.compounding, ...(r.reverseAboveTenths == null ? {} : { reverseAboveTenths: r.reverseAboveTenths }),
+      ...(r.reverseOnPrice ? { reverseOnPrice: true } : {}),
     },
   }
 }

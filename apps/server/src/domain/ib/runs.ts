@@ -40,8 +40,9 @@ export function checkReverseFits(tenths: number | null | undefined, splits: read
 }
 
 /**
- * `defaults` fills the settings a body leaves out; with null every setting and the fee rate are required, except `reverseAboveTenths`:
- * it is carried only when the body (or the defaults) has it, null meaning N − 1, and must fit the body's splits.
+ * `defaults` fills the settings a body leaves out; with null every setting and the fee rate are required, except the two reverse
+ * settings: `reverseAboveTenths` is carried only when the body (or the defaults) has it, null meaning N − 1, and must fit the body's splits;
+ * `reverseOnPrice` is carried only when present and must then be a boolean.
  */
 export function parseIbSettings(body: any, defaults: IbSettings | null): { settings: IbSettings; costPpm: number | undefined } {
   const pick = (k: keyof IbSettings): unknown => (present(body?.[k]) || defaults === null ? body?.[k] : defaults[k])
@@ -62,6 +63,8 @@ export function parseIbSettings(body: any, defaults: IbSettings | null): { setti
   const reverse = pick('reverseAboveTenths')
   if (reverse !== undefined && reverse !== null && typeof reverse !== 'number') throw new IbBadInput('reverseAboveTenths')
   checkReverseFits(reverse, [splits])
+  const onPrice = pick('reverseOnPrice')
+  if (onPrice !== undefined && typeof onPrice !== 'boolean') throw new IbBadInput('reverseOnPrice')
   let costPpm: number | undefined
   if (present(body?.costPpm)) {
     if (!isValidCostPpm(body.costPpm)) throw new IbBadInput('costPpm')
@@ -74,6 +77,7 @@ export function parseIbSettings(body: any, defaults: IbSettings | null): { setti
       splits: splits as IbSplits, poolCents, volatilityPpm, takeProfitPpm, takeProfitType: takeProfitType as IbTakeProfitType, acceptancePpm,
       firstBigPpm, midBigPpm, ladderCoverPpm, ladderMaxRows, compounding,
       ...(reverse === undefined ? {} : { reverseAboveTenths: reverse }),
+      ...(onPrice === undefined ? {} : { reverseOnPrice: onPrice }),
     },
     costPpm,
   }
@@ -178,7 +182,8 @@ export function updateIbSettings(
     // A cycle that has ended with no funds is never touched: the next one opens with the run's value, which this save sets. One that waits
     // to be settled may go on (settled as not filled), so it gets the row.
     const change = carried && (morning.kind !== 'cycle-ended' || waiting) ? changeToWrite(parts, cycle, day === 'next-day' ? nextTradingDay(target) : target, resolved) : null
-    await deps.repos.ibRunRepo.updateSettings(runId, { ...s, reverseAboveTenths: resolved }, costPpm, change ?? undefined)
+    await deps.repos.ibRunRepo.updateSettings(runId, { ...s, reverseAboveTenths: resolved }, costPpm,
+      change === null ? undefined : { runId, cycleId: change.cycleId, from: change.effectiveOn, rows: [change] })
     return { honoured, changeOn: change?.effectiveOn ?? null }
   })
 }

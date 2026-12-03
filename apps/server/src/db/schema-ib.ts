@@ -18,6 +18,8 @@ export const ibRuns = mysqlTable('ib_runs', {
   assumeFrom: date('assume_from', { mode: 'string' }),
   // The T above which reverse mode starts, in tenths, as the run's cycles open with it; null: N − 1 of the cycle's own N.
   reverseAboveTenths: int('reverse_above_tenths'),
+  // Whether reverse mode also starts on the price trigger, as the run's cycles open with it.
+  reverseOnPrice: boolean('reverse_on_price').notNull().default(false),
 })
 
 export const ibCycles = mysqlTable('ib_cycles', {
@@ -33,18 +35,21 @@ export const ibCycles = mysqlTable('ib_cycles', {
   openFillId: int('open_fill_id').notNull().default(0),
   // The value the cycle opened with, in tenths; null: N − 1 of the cycle's own N.
   reverseAboveTenths: int('reverse_above_tenths'),
+  // Whether the price trigger was on when the cycle opened.
+  reverseOnPrice: boolean('reverse_on_price').notNull().default(false),
   createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
 }, (t) => ({
   runSeqUnique: uniqueIndex('ib_cycles_run_seq_unique').on(t.runId, t.seq),
 }))
 
-// A change of the threshold made inside a cycle, from `effective_on` on; null is N − 1 again. A later change of the cycle deletes the rows dated after it.
+// A change of the reverse settings made inside a cycle, from `effective_on` on: the threshold (null is N − 1 again) and the price trigger. A later change of the cycle deletes the rows dated after it.
 export const ibReverseChanges = mysqlTable('ib_reverse_changes', {
   id: int('id').primaryKey().autoincrement(),
   runId: int('run_id').notNull(),
   cycleId: int('cycle_id').notNull(),
   effectiveOn: date('effective_on', { mode: 'string' }).notNull(),
   reverseAboveTenths: int('reverse_above_tenths'),
+  reverseOnPrice: boolean('reverse_on_price').notNull().default(false),
   createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
 }, (t) => ({
   cycleDayUnique: uniqueIndex('ib_reverse_changes_cycle_day_unique').on(t.cycleId, t.effectiveOn),

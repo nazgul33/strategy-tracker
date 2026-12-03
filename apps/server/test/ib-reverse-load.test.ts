@@ -1,10 +1,11 @@
 import { describe, test, expect } from 'bun:test'
 import { defaultIbSettings } from '@st/strategies/infinite-buying'
 import { ensureCycle, nextCycle } from '../src/domain/ib/cycles'
-import { bookedSliceOf, loadIbParts } from '../src/domain/ib/load'
+import { bookedSliceOf, loadIbParts, paramsOf, type IbParts } from '../src/domain/ib/load'
+import { runView } from '../src/domain/ib/view'
 import { ordersViewOf } from '../src/domain/ib/day-log'
 import { loadIbDetail } from '../src/domain/ib/runs'
-import { reverseScheduleOf } from '../src/domain/ib/reverse-change'
+import { changeToWrite, reverseScheduleOf } from '../src/domain/ib/reverse-change'
 import type { IbCycleRow, IbReverseChangeRow, IbRunRow } from '../src/domain/ib/repo-types'
 import { makeFakes } from './http-fakes'
 import { ibFill, ibRunInput, seedCloses } from './ib-day-fixture'
@@ -20,7 +21,7 @@ async function setup(reverseAboveTenths?: number | null) {
   await seedCloses(f, 'TQQQ', [['2026-12-04', 100_000n], ['2026-12-07', 100_000n]])
   const run = async () => (await f.repos.ibRunRepo.get(runId))!
   const change = (effectiveOn: string, reverseAboveTenths: number | null, cycleId = f.ib.cycles[0]!.id): IbReverseChangeRow => {
-    const row: IbReverseChangeRow = { id: f.ib.reverseChanges.length + 1, runId, cycleId, effectiveOn, reverseAboveTenths, createdAt: 'x' }
+    const row: IbReverseChangeRow = { id: f.ib.reverseChanges.length + 1, runId, cycleId, effectiveOn, reverseAboveTenths, reverseOnPrice: false, createdAt: 'x' }
     f.ib.reverseChanges.push(row)
     return row
   }
@@ -56,7 +57,7 @@ describe('a run reads its reverse threshold schedule', () => {
 
   test('a change row of another cycle is not this cycle\'s', () => {
     const cycle = { id: 1, reverseAboveTenths: null } as IbCycleRow
-    const row = (cycleId: number, tenths: number): IbReverseChangeRow => ({ id: cycleId, runId: 1, cycleId, effectiveOn: '2026-12-09', reverseAboveTenths: tenths, createdAt: 'x' })
+    const row = (cycleId: number, tenths: number): IbReverseChangeRow => ({ id: cycleId, runId: 1, cycleId, effectiveOn: '2026-12-09', reverseAboveTenths: tenths, reverseOnPrice: false, createdAt: 'x' })
     expect(reverseScheduleOf(cycle, [row(2, 150)])).toBeUndefined()
     expect(reverseScheduleOf({ ...cycle, reverseAboveTenths: 174 }, [row(2, 150), row(1, 160)])).toEqual({
       openTenths: 174, openOnPrice: false, changes: [{ from: '2026-12-09', tenths: 160, onPrice: false }],
@@ -98,16 +99,59 @@ describe('nextCycle and the closed cycle', () => {
     const runId = await f.repos.ibRunRepo.create({ ...ibRunInput('TQQQ', 'Tq', '2026-12-07'), reverseAboveTenths: 174 })
     await ibFill(f, runId, 'buy', 9, 110_000n, '2026-12-07')
     await ibFill(f, runId, 'sell', 9, 120_000n, '2026-12-08')
-    f.ib.reverseChanges.push({ id: 1, runId, cycleId: f.ib.cycles[0]!.id, effectiveOn: '2026-12-08', reverseAboveTenths: 160, createdAt: 'x' })
+    f.ib.reverseChanges.push({ id: 1, runId, cycleId: f.ib.cycles[0]!.id, effectiveOn: '2026-12-08', reverseAboveTenths: 160, reverseOnPrice: false, createdAt: 'x' })
     Object.assign(f.ib.runs[0]!, { reverseAboveTenths: 150 })
 
     const r = await ensureCycle((await f.repos.ibRunRepo.get(runId))!, f.repos, '2026-12-10')
     expect(r.cycle).toMatchObject({ seq: 2, reverseAboveTenths: 150 })
     expect(f.ib.cycles[0]).toMatchObject({ seq: 1, reverseAboveTenths: 174 })
-    expect(f.ib.reverseChanges).toEqual([{ id: 1, runId, cycleId: f.ib.cycles[0]!.id, effectiveOn: '2026-12-08', reverseAboveTenths: 160, createdAt: 'x' }])
+    expect(f.ib.reverseChanges).toEqual([{ id: 1, runId, cycleId: f.ib.cycles[0]!.id, effectiveOn: '2026-12-08', reverseAboveTenths: 160, reverseOnPrice: false, createdAt: 'x' }])
     const [c1, c2] = r.parts.cycles as [IbCycleRow, IbCycleRow]
     expect(reverseScheduleOf(c1, r.parts.reverseChanges)).toEqual({ openTenths: 174, openOnPrice: false, changes: [{ from: '2026-12-08', tenths: 160, onPrice: false }] })
     expect(reverseScheduleOf(c2, r.parts.reverseChanges)).toEqual({ openTenths: 150, openOnPrice: false, changes: [] })
+  })
+})
+
+describe('the price trigger box', () => {
+  const run = (over: Partial<IbRunRow> = {}): IbRunRow => ({
+    id: 1, strategyKey: 'infinite-buying', ticker: 'TQQQ', name: 'ib', costPpm: 0, status: 'active', createdAt: 'x',
+    ...defaultIbSettings('TQQQ', 200_000), splits: 20, holdReason: null, assumeFrom: null, ...over,
+  })
+  const prev: IbCycleRow = {
+    id: 1, runId: 1, seq: 1, startDate: '2026-12-07', poolCents: 200_000, surplusCents: 0, splits: 20, volatilityPpm: 150_000, costPpm: 0, openFillId: 0, createdAt: 'x',
+  }
+
+  test("a cycle opened with the box has a schedule; nextCycle copies the run's box", () => {
+    expect(reverseScheduleOf({ ...prev, reverseOnPrice: true }, [])).toEqual({ openTenths: null, openOnPrice: true, changes: [] })
+    expect(reverseScheduleOf({ ...prev, reverseOnPrice: false }, [])).toBeUndefined()
+    expect(reverseScheduleOf(prev, [])).toBeUndefined()
+    const row = (onPrice: boolean): IbReverseChangeRow => ({ id: 1, runId: 1, cycleId: 1, effectiveOn: '2026-12-09', reverseAboveTenths: null, reverseOnPrice: onPrice, createdAt: 'x' })
+    expect(reverseScheduleOf(prev, [row(true)])).toEqual({ openTenths: null, openOnPrice: false, changes: [{ from: '2026-12-09', tenths: null, onPrice: true }] })
+    expect(nextCycle(run({ reverseOnPrice: true }), prev, 200_000, '2026-12-09', 2)).toMatchObject({ reverseOnPrice: true })
+    expect('reverseOnPrice' in nextCycle(run({ reverseOnPrice: false }), prev, 200_000, '2026-12-09', 2)!).toBe(false)
+    expect('reverseOnPrice' in nextCycle(run(), prev, 200_000, '2026-12-09', 2)!).toBe(false)
+    expect('reverse' in paramsOf({ ...prev }, [])).toBe(false)
+  })
+
+  test('a threshold change row carries the box that applies on its day', () => {
+    const parts = (rows: IbReverseChangeRow[]) => ({ reverseChanges: rows }) as IbParts
+    const row = (effectiveOn: string, onPrice: boolean): IbReverseChangeRow => ({ id: 1, runId: 1, cycleId: 1, effectiveOn, reverseAboveTenths: null, reverseOnPrice: onPrice, createdAt: 'x' })
+    expect(changeToWrite(parts([]), prev, '2026-12-09', 174)).toEqual({ runId: 1, cycleId: 1, effectiveOn: '2026-12-09', reverseAboveTenths: 174, reverseOnPrice: false })
+    expect(changeToWrite(parts([]), { ...prev, reverseOnPrice: true }, '2026-12-09', 174)).toMatchObject({ reverseOnPrice: true })
+    const withRows = parts([row('2026-12-08', true), row('2026-12-12', false)])
+    expect(changeToWrite(withRows, prev, '2026-12-10', 174)).toMatchObject({ reverseOnPrice: true })
+    expect(changeToWrite(withRows, { ...prev, reverseOnPrice: true }, '2026-12-07', 174)).toMatchObject({ reverseOnPrice: true })
+    expect(changeToWrite(withRows, prev, '2026-12-13', 174)).toMatchObject({ reverseOnPrice: false })
+  })
+
+  test('a run created with the box: cycle 1 opens with it and the detail shows settings.reverseOnPrice', async () => {
+    const f = makeFakes()
+    const runId = await f.repos.ibRunRepo.create({ ...ibRunInput('TQQQ', 'Tq', '2026-12-07'), reverseOnPrice: true })
+    expect(f.ib.cycles[0]).toMatchObject({ reverseOnPrice: true })
+    const loaded = (await f.repos.ibRunRepo.get(runId))!
+    expect(runView(loaded).settings.reverseOnPrice).toBe(true)
+    const plain = await f.repos.ibRunRepo.create(ibRunInput('SOXL', 'So', '2026-12-07'))
+    expect('reverseOnPrice' in runView((await f.repos.ibRunRepo.get(plain))!).settings).toBe(false)
   })
 })
 

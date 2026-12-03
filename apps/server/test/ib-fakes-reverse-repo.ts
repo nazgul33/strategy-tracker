@@ -1,4 +1,4 @@
-import type { IbCycleRow, IbReverseChangeRepo, IbReverseChangeRow, IbRunRow, NewIbReverseChange } from '../src/domain/ib/repo-types'
+import type { IbCycleRow, IbReverseChangeRepo, IbReverseChangeRow, IbReverseRewrite, IbRunRow } from '../src/domain/ib/repo-types'
 import { carryReverseChanges } from '../src/domain/ib/reverse-change'
 import { FAKE_CREATED_AT } from './booking-fakes'
 
@@ -24,20 +24,26 @@ export function makeIbReverseFake(cycles: IbCycleRow[], runs: IbRunRow[]) {
     },
   } satisfies IbReverseChangeRepo
 
-  /** Throws for a change that is not a change of a cycle of run `runId`; the caller checks before it writes anything. */
-  function checkChange(runId: number, change: NewIbReverseChange): void {
-    if (change.runId !== runId) throw new Error(`ib reverse change for run ${change.runId} was given with the settings of run ${runId}`)
-    if (!cycles.some((c) => c.id === change.cycleId && c.runId === runId)) throw new Error(`ib reverse change names cycle ${change.cycleId}, which is not a cycle of run ${runId}`)
+  /** What `rewriteReverseChanges` does, so the caller's other writes stay unmade when it throws: call `checkRewrite` first. */
+  function checkRewrite(runId: number, rewrite: IbReverseRewrite): void {
+    if (rewrite.runId !== runId) throw new Error(`ib reverse rewrite for run ${rewrite.runId} was given with the settings of run ${runId}`)
+    if (!cycles.some((c) => c.id === rewrite.cycleId && c.runId === runId)) throw new Error(`ib reverse rewrite names cycle ${rewrite.cycleId}, which is not a cycle of run ${runId}`)
+    for (const r of rewrite.rows) {
+      if (r.runId !== runId || r.cycleId !== rewrite.cycleId) throw new Error('ib reverse rewrite has a row of another run or cycle')
+      if (r.effectiveOn < rewrite.from) throw new Error(`ib reverse rewrite has a row dated ${r.effectiveOn}, before ${rewrite.from}`)
+    }
   }
 
-  /** The cycle loses its rows dated on or after the change's day, then gets the change. */
-  function applyChange(change: NewIbReverseChange): void {
+  /** The cycle loses its rows dated on or after `from`, then gets the given rows. */
+  function applyRewrite(rewrite: IbReverseRewrite): void {
     for (let i = changes.length - 1; i >= 0; i--) {
       const c = changes[i]!
-      if (c.cycleId === change.cycleId && c.effectiveOn >= change.effectiveOn) changes.splice(i, 1)
+      if (c.cycleId === rewrite.cycleId && c.effectiveOn >= rewrite.from) changes.splice(i, 1)
     }
-    last = Math.max(last, ...changes.map((c) => c.id)) + 1
-    changes.push({ ...change, id: last, createdAt: FAKE_CREATED_AT })
+    for (const row of rewrite.rows) {
+      last = Math.max(last, ...changes.map((c) => c.id)) + 1
+      changes.push({ ...row, id: last, createdAt: FAKE_CREATED_AT })
+    }
   }
 
   /** What the real `moveReverseChangesOnDelete` does; call it before the cycle is spliced out of `cycles`. */
@@ -50,5 +56,5 @@ export function makeIbReverseFake(cycles: IbCycleRow[], runs: IbRunRow[]) {
     changes.push(...carried)
   }
 
-  return { changes, ibReverseChangeRepo, checkChange, applyChange, moveOnDelete }
+  return { changes, ibReverseChangeRepo, checkRewrite, applyRewrite, moveOnDelete }
 }

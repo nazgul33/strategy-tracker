@@ -75,7 +75,7 @@ describe('takeBackReverseChange', () => {
     const now = { today: '2026-12-09', time: '05:00' }
     await ensureCycle((await f.repos.ibRunRepo.get(runId))!, f.repos, '2026-12-09')
     expect(f.ib.cycles).toHaveLength(2)
-    f.ib.reverseChanges.push({ id: 1, runId, cycleId: f.ib.cycles[0]!.id, effectiveOn: '2026-12-15', reverseAboveTenths: 150, createdAt: 'x' })
+    f.ib.reverseChanges.push({ id: 1, runId, cycleId: f.ib.cycles[0]!.id, effectiveOn: '2026-12-15', reverseAboveTenths: 150, reverseOnPrice: false, createdAt: 'x' })
     expect(await refused(takeBackReverseChange((await f.repos.ibRunRepo.get(runId))!, '2026-12-15', { repos: f.repos, now }))).toBeInstanceOf(IbNotFoundError)
     expect(f.ib.reverseChanges).toHaveLength(1)
   })
@@ -83,7 +83,7 @@ describe('takeBackReverseChange', () => {
   test('a row dated the order day, or before it -> ib-reverse-change-applies, nothing written', async () => {
     const s = await setup()
     await s.save(base({ reverseAboveTenths: 180 }), 'order-day')
-    s.f.ib.reverseChanges.push({ id: 90, runId: s.runId, cycleId: s.cycleId, effectiveOn: '2026-12-07', reverseAboveTenths: 150, createdAt: 'x' })
+    s.f.ib.reverseChanges.push({ id: 90, runId: s.runId, cycleId: s.cycleId, effectiveOn: '2026-12-07', reverseAboveTenths: 150, reverseOnPrice: false, createdAt: 'x' })
     const before = s.rows()
     expect(kind(await refused(s.takeBack('2026-12-08')))).toBe('ib-reverse-change-applies')
     expect(kind(await refused(s.takeBack('2026-12-07')))).toBe('ib-reverse-change-applies')
@@ -133,7 +133,7 @@ describe('takeBackReverseChange', () => {
     await fill('buy', 2_000_000_000n, '2026-12-07')
     await fill('sell', 1n, '2026-12-08')
     const ended = { repos: f.repos, now: { today: '2026-12-10', time: '05:00' } }
-    f.ib.reverseChanges.push({ id: 1, runId, cycleId: f.ib.cycles[0]!.id, effectiveOn: '2026-12-20', reverseAboveTenths: 150, createdAt: 'x' })
+    f.ib.reverseChanges.push({ id: 1, runId, cycleId: f.ib.cycles[0]!.id, effectiveOn: '2026-12-20', reverseAboveTenths: 150, reverseOnPrice: false, createdAt: 'x' })
     expect(kind(await refused(takeBackReverseChange((await f.repos.ibRunRepo.get(runId))!, '2026-12-20', ended)))).toBe('ib-cycle-closed')
     expect(f.ib.reverseChanges).toHaveLength(1)
     expect(f.ib.cycles).toHaveLength(1)
@@ -147,7 +147,7 @@ describe('takeBackReverseChange', () => {
     await wfill('sell', 20, 600_000n, '2026-12-04')
     const deps = { repos: w.repos, now: { today: '2026-12-07', time: '05:00' } }
     expect((await ensureCycle((await w.repos.ibRunRepo.get(wid))!, w.repos, '2026-12-07')).waiting).toBe(true)
-    w.ib.reverseChanges.push({ id: 1, runId: wid, cycleId: w.ib.cycles[0]!.id, effectiveOn: '2026-12-08', reverseAboveTenths: 150, createdAt: 'x' })
+    w.ib.reverseChanges.push({ id: 1, runId: wid, cycleId: w.ib.cycles[0]!.id, effectiveOn: '2026-12-08', reverseAboveTenths: 150, reverseOnPrice: false, createdAt: 'x' })
     await w.repos.ibRunRepo.updateSettings(wid, { ...ibRunInput('TQQQ', 'Tq', '2026-12-01'), reverseAboveTenths: 150 }, 0)
 
     await takeBackReverseChange((await w.repos.ibRunRepo.get(wid))!, '2026-12-08', deps)

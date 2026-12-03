@@ -20,7 +20,7 @@ async function logged(shares = 175) {
     restore()
   }
   const change = (effectiveOn: string, tenths: number | null) =>
-    s.f.ib.reverseChanges.push({ id: s.f.ib.reverseChanges.length + 1, runId, cycleId: s.f.ib.cycles[0]!.id, effectiveOn, reverseAboveTenths: tenths, createdAt: 'x' })
+    s.f.ib.reverseChanges.push({ id: s.f.ib.reverseChanges.length + 1, runId, cycleId: s.f.ib.cycles[0]!.id, effectiveOn, reverseAboveTenths: tenths, reverseOnPrice: false, createdAt: 'x' })
   /** Writes the row of `kind` for `day` from the plan the run page reads then, as the job and "Resend" do. */
   const logPlan = async (kind: 'morning' | 'resend', day: string) => {
     const detail = await loadIbDetail((await s.f.repos.ibRunRepo.get(runId))!, { repos: s.f.repos, now: { today: day, time: '09:00' } })

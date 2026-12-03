@@ -13,7 +13,7 @@ import { ibRunInput } from './ib-day-fixture'
 const C1 = 1
 const C2 = 2
 const mk = (id: number, cycleId: number, effectiveOn: string, reverseAboveTenths: number | null): IbReverseChangeRow =>
-  ({ id, runId: 7, cycleId, effectiveOn, reverseAboveTenths, createdAt: `t${id}` })
+  ({ id, runId: 7, cycleId, effectiveOn, reverseAboveTenths, reverseOnPrice: false, createdAt: `t${id}` })
 const shown = (rows: readonly IbReverseChangeRow[]) => rows.map((r) => [r.cycleId, r.effectiveOn, r.reverseAboveTenths, r.id])
 
 describe('carryReverseChanges', () => {

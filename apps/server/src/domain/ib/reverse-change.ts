@@ -4,15 +4,16 @@ import type { IbParts } from './load'
 import type { IbCycleRow, IbReverseChangeRow, NewIbReverseChange } from './repo-types'
 
 /**
- * The cycle's threshold schedule: the value it opened with and its own change rows, in the order given (`ibReverseChangeRepo.listForRun`:
- * ascending day within a cycle). Undefined when the cycle has no value (null or absent) and no row of `changes` is its own, so that a
- * default cycle's params carry no `reverse` key.
+ * The cycle's reverse schedule: the threshold and price trigger it opened with and its own change rows, in the order given
+ * (`ibReverseChangeRepo.listForRun`: ascending day within a cycle). Undefined when the cycle opened with no threshold (null or absent) and
+ * no price trigger and no row of `changes` is its own, so that a default cycle's params carry no `reverse` key.
  */
 export function reverseScheduleOf(cycle: IbCycleRow, changes: readonly IbReverseChangeRow[] | undefined): IbReverseSchedule | undefined {
   const own = (changes ?? []).filter((c) => c.cycleId === cycle.id)
   const openTenths = cycle.reverseAboveTenths ?? null
-  if (openTenths === null && own.length === 0) return undefined
-  return { openTenths, openOnPrice: false, changes: own.map((c) => ({ from: c.effectiveOn, tenths: c.reverseAboveTenths, onPrice: false })) }
+  const openOnPrice = cycle.reverseOnPrice ?? false
+  if (openTenths === null && !openOnPrice && own.length === 0) return undefined
+  return { openTenths, openOnPrice, changes: own.map((c) => ({ from: c.effectiveOn, tenths: c.reverseAboveTenths, onPrice: c.reverseOnPrice })) }
 }
 
 /** The raw value on `day`: the last change dated on or before it, else openTenths; null (N − 1) with no schedule. */
@@ -31,7 +32,10 @@ export function changeToWrite(parts: IbParts, cycle: IbCycleRow, day: ISODate, t
   const applies = reverseAboveOn({ splits: cycle.splits, ...(reverse === undefined ? {} : { reverse }) }, day)
   const laterRow = (parts.reverseChanges ?? []).some((c) => c.cycleId === cycle.id && c.effectiveOn > day)
   if (applies === (tenths ?? (cycle.splits - 1) * 10) && !laterRow) return null
-  return { runId: cycle.runId, cycleId: cycle.id, effectiveOn: day, reverseAboveTenths: tenths }
+  // Interim (replaced when the price-trigger box is saved): the box that applies on `day` stays as it is.
+  const own = (parts.reverseChanges ?? []).filter((c) => c.cycleId === cycle.id && c.effectiveOn <= day)
+  const onPrice = own.length === 0 ? (cycle.reverseOnPrice ?? false) : own[own.length - 1]!.reverseOnPrice
+  return { runId: cycle.runId, cycleId: cycle.id, effectiveOn: day, reverseAboveTenths: tenths, reverseOnPrice: onPrice }
 }
 
 /**

@@ -8,7 +8,7 @@ import {
   type IbCorrectionRepo, type IbCorrectionRow, type IbCycleRepo, type IbCycleRow, type IbDayLogRepo, type IbDayLogRow, type IbDayLogRowAt, type IbDayNoticeKind, type IbDayNoticeRepo, type IbFillPatch,
   type IbFillRepo, type IbFillRow, type IbHoldRepo, type IbHoldRow, type IbLogKind, type IbLogLight, type IbRefPriceRepo, type IbRefPriceRow, type IbRepos,
   type IbRunRepo, type IbRunRow, type IbVisionReviewRepo, type IbVisionReviewRow, type IbSentRow, type IbSettledDayRepo, type IbSettledDayRow, type IbSettledHow, type NewIbCorrection, type NewIbCycle, type NewIbDayLog,
-  type NewIbFill, type NewIbReverseChange, type NewIbRun,
+  type NewIbFill, type IbReverseRewrite, type NewIbRun,
 } from '../src/domain/ib/repo-types'
 import type { SharedRunRow } from '../src/domain/vr/repo-types'
 import { FAKE_CREATED_AT } from './booking-fakes'
@@ -96,11 +96,13 @@ export function makeIbFakes(opts: {
         takeProfitPpm: input.takeProfitPpm, takeProfitType: input.takeProfitType, acceptancePpm: input.acceptancePpm, firstBigPpm: input.firstBigPpm,
         midBigPpm: input.midBigPpm, ladderCoverPpm: input.ladderCoverPpm, ladderMaxRows: input.ladderMaxRows, holdReason: null,
         assumeFrom: input.startDate, ...(input.reverseAboveTenths == null ? {} : { reverseAboveTenths: input.reverseAboveTenths }),
+        ...(input.reverseOnPrice ? { reverseOnPrice: true } : {}),
       })
       cycles.push({
         id: cycleId(cycles), runId: id, seq: 1, startDate: input.startDate, poolCents: input.poolCents, surplusCents: 0, splits: input.splits,
         volatilityPpm: input.volatilityPpm, costPpm: input.costPpm, openFillId: 0, createdAt: FAKE_CREATED_AT,
         ...(input.reverseAboveTenths == null ? {} : { reverseAboveTenths: input.reverseAboveTenths }),
+        ...(input.reverseOnPrice ? { reverseOnPrice: true } : {}),
       })
       return id
     },
@@ -108,11 +110,11 @@ export function makeIbFakes(opts: {
       const r = runs.find((x) => x.id === id)
       if (r) { r.status = status; r.holdReason = holdReason }
     },
-    async updateSettings(id: number, v: IbSettings, costPpm: number, change?: NewIbReverseChange) {
+    async updateSettings(id: number, v: IbSettings, costPpm: number, rewrite?: IbReverseRewrite) {
       const r = runs.find((x) => x.id === id)
-      if (change !== undefined) {
-        if (change.runId !== id) throw new Error(`ib reverse change for run ${change.runId} was given with the settings of run ${id}`)
-        if (r) reverse.checkChange(id, change)
+      if (rewrite !== undefined) {
+        if (rewrite.runId !== id) throw new Error(`ib reverse rewrite for run ${rewrite.runId} was given with the settings of run ${id}`)
+        if (r) reverse.checkRewrite(id, rewrite)
       }
       if (!r) return
       Object.assign(r, {
@@ -122,9 +124,11 @@ export function makeIbFakes(opts: {
       })
       if (v.reverseAboveTenths === null) delete r.reverseAboveTenths
       else if (v.reverseAboveTenths !== undefined) r.reverseAboveTenths = v.reverseAboveTenths
+      if (v.reverseOnPrice === false) delete r.reverseOnPrice
+      else if (v.reverseOnPrice === true) r.reverseOnPrice = true
       const latest = cycles.filter((c) => c.runId === id).sort((a, b) => b.seq - a.seq)[0]
       if (latest) latest.costPpm = costPpm
-      if (change !== undefined) reverse.applyChange(change)
+      if (rewrite !== undefined) reverse.applyRewrite(rewrite)
     },
   } satisfies IbRunRepo
 

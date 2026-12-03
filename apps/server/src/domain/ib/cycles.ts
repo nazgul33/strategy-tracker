@@ -17,6 +17,7 @@ export function nextCycle(run: IbRunRow, prev: IbCycleRow, endCashCents: number,
     runId: run.id, seq: prev.seq + 1, startDate, poolCents, surplusCents: reserve - poolCents,
     splits: run.splits, volatilityPpm: run.volatilityPpm, costPpm: run.costPpm, openFillId,
     ...(run.reverseAboveTenths == null ? {} : { reverseAboveTenths: run.reverseAboveTenths }),
+    ...(run.reverseOnPrice ? { reverseOnPrice: true } : {}),
   }
 }
 

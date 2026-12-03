@@ -27,6 +27,18 @@ describe('POST /api/ib/runs', () => {
     expect(s.f.ib.cycles).toHaveLength(1)
     expect(s.f.ib.cycles[0]).toMatchObject({ seq: 1, startDate: '2026-12-08', poolCents: 200_000, surplusCents: 0, costPpm: 700, openFillId: 0 })
   })
+  test('reverseOnPrice true is stored on the run and on cycle 1 and shown in the settings; absent shows no key', async () => {
+    const s = await ibSetup(TUE_AM)
+    const res = await s.req('POST', '/api/ib/runs', { ...BASE, reverseOnPrice: true })
+    expect(res.status).toBe(201)
+    expect(s.f.ib.runs[0]).toMatchObject({ reverseOnPrice: true })
+    expect(s.f.ib.cycles[0]).toMatchObject({ reverseOnPrice: true })
+    expect((await settingsOf(s, res.body.id)).settings.reverseOnPrice).toBe(true)
+    const plain = await s.req('POST', '/api/ib/runs', { ...BASE, name: 'plain', reverseOnPrice: false })
+    expect(plain.status).toBe(201)
+    expect('reverseOnPrice' in (await settingsOf(s, plain.body.id)).settings).toBe(false)
+    expect('reverseOnPrice' in s.f.ib.runs[1]!).toBe(false)
+  })
   test('a SOXL run defaults to 200_000 twice', async () => {
     const s = await ibSetup(TUE_AM)
     await newIbRun(s, { ticker: 'SOXL' })
@@ -66,6 +78,7 @@ describe('POST /api/ib/runs', () => {
     ['ladderCoverPpm', { ladderCoverPpm: 0 }], ['ladderCoverPpm', { ladderCoverPpm: 1_000_000 }],
     ['ladderMaxRows', { ladderMaxRows: -1 }], ['ladderMaxRows', { ladderMaxRows: 31 }],
     ['compounding', { compounding: 'yes' }], ['compounding', { compounding: 1 }],
+    ['reverseOnPrice', { reverseOnPrice: 'yes' }], ['reverseOnPrice', { reverseOnPrice: 1 }], ['reverseOnPrice', { reverseOnPrice: null }],
     ['costPpm', { costPpm: 5 }], ['costPpm', { costPpm: 1_000_010 }], ['costPpm', { costPpm: -10 }],
   ]
   for (const [field, patch] of bad) {
