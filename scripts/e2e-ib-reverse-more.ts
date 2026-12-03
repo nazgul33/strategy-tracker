@@ -12,7 +12,7 @@ const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.str
 export async function takeBackOnDay4(k: IbKit): Promise<void> {
   const { c } = k
   const pending = (await k.detail()).reverse
-  c.ok(same(pending, { aboveTenths: 190, isDefault: true, pending: { from: R(5), aboveTenths: 180, isDefault: false } }),
+  c.ok(same(pending, { aboveTenths: 190, isDefault: true, onPrice: false, pending: { from: R(5), aboveTenths: 180, isDefault: false, onPrice: false } }),
     `the run detail's reverse: 190 (default) today and 180 pending from day 5: ${JSON.stringify(pending)}`)
 
   const since = await mark(k)
@@ -51,7 +51,7 @@ export async function carryOver(k: IbKit): Promise<void> {
   c.ok(removed.status === 204, 'DELETE /fills of the sale -> 204')
   const detail = await k.detail()
   c.ok(detail.cycle.seq === 1, 'cycle 1 is reopened: the run is in cycle 1 again')
-  c.ok(same(await changes(k, 1), [[R(2), 174], [R(4), 185], [R(5), 180]]) && same(detail.reverse.pending, { from: R(5), aboveTenths: 180, isDefault: false }),
+  c.ok(same(await changes(k, 1), [[R(2), 174], [R(4), 185], [R(5), 180]]) && same(detail.reverse.pending, { from: R(5), aboveTenths: 180, isDefault: false, onPrice: false }),
     `cycle 1 holds the moved change: (day 2, 174), (day 4, 185), (day 5, 180), and the detail shows it pending: ${JSON.stringify(detail.reverse)}`)
 
   const back = await takeBack(k, R(5))

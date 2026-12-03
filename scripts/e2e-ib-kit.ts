@@ -194,15 +194,20 @@ export function makeIbKit(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, sent: rea
     },
     /** Settles `day` as nothing filled, so that the orders sent that day are not assumed filled. */
     settle: (day: ISODate) => repos.ibSettledDayRepo.mark(state.id, day, 'manual'),
-    /** The order lines of a normal-mode day: main row, average row (first half only), quarter sell and take-profit. */
+    /**
+     * The order lines of a normal-mode day: main row, average row (first half only), quarter sell and take-profit. The buy amount is
+     * cash / (N - T) in myriadths (all the cash when N - T is 1 or less), as the engine's budget; day 1 (T 0) is the pool / N `UNIT`.
+     */
     normalLines: (day: ISODate, firstHalf: boolean): string[] => {
-      const { b, star } = at(day)
+      const { b, t: tt, star } = at(day)
       const main = star - 100n
-      const n1 = UNIT / ((firstHalf ? 2n : 1n) * main)
+      const left = BigInt(SPLITS) * tt.den - tt.num
+      const [bn, bd] = left <= tt.den ? [BigInt(b.cashCents) * 100n, 1n] : [BigInt(b.cashCents) * 100n * tt.den, left]
+      const n1 = bn / (bd * (firstHalf ? 2n : 1n) * main)
       const held = BigInt(b.shares)
       const q = held / 4n
       const out = [row('buy', 'loc', 'main', n1, main)]
-      if (firstHalf) out.push(row('buy', 'loc', 'average', UNIT / floorCents(b.avg) - n1, floorCents(b.avg)))
+      if (firstHalf) out.push(row('buy', 'loc', 'average', bn / (bd * floorCents(b.avg)) - n1, floorCents(b.avg)))
       if (q >= 1n) out.push(row('sell', 'loc', 'quarter', q, star))
       out.push(row('sell', 'limit', 'take-profit', held - q, ceilDiv(b.avg * 1_150_000n, 100_000_000n) * 100n))
       return out

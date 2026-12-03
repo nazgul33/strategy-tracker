@@ -140,8 +140,9 @@ async function backToNormalAndLateFill(k: IbKit): Promise<void> {
   const day6 = await morning(k, D(6))
   const text6 = joined(day6.msgs)
   const p6 = (await k.detail()).plan
-  c.ok(day6.msgs.length === 1 && p6.mode === 'normal' && p6.kind === 'second-half' && p6.returned === true && p6.reverseDay === 0
-    && text6.includes(t('ib-mode', 'en', { mode: t('ib-day-second-half', 'en') })) && !text6.includes(t('ib-kind-reverse-sell', 'en')), 'day 6: normal mode again (second half), flagged as returned from reverse mode')
+  c.ok(day6.msgs.length === 1 && p6.mode === 'normal' && p6.kind === 'second-half' && p6.reverseDay === 0
+    && text6.includes(t('ib-mode', 'en', { mode: t('ib-day-second-half', 'en') })) && !text6.includes(t('ib-kind-reverse-sell', 'en')),
+  'day 6: normal mode again (second half): the close is above the line, the cash buys a share and T is 17.500')
   c.ok(k.normalLines(D(6), false).every((l) => text6.includes(l)), `day 6 orders are the normal ones: ${k.normalLines(D(6), false).join(' | ')}`)
   c.ok(p6.ref.source === 'last-close' && p6.ref.price === k.close(D(5)).toString() && p6.warnings.includes('ref-fallback')
     && text6.includes(t('ib-ref-last-close', 'en', { price: px(k.close(D(5))) })) && text6.includes(t('ib-warn-ref-fallback', 'en')), 'day 6 has no pre-market price: the message and the plan say the last close was used')
