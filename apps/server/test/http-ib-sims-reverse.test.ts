@@ -19,3 +19,14 @@ test('a sim with 174 stores the settings with reverseAboveTenths 174 and GET /ap
   expect('reverseAboveTenths' in s.f.ibSim.sims[1]!.settings).toBe(false)
   expect('reverseAboveTenths' in (await s.req('GET', '/api/ib/sims/2')).body.settings).toBe(false)
 })
+
+test('POST /api/ib/sims with reverseOnPrice true stores it in the settings; a string answers 400 invalid reverseOnPrice', async () => {
+  const s = await simHttp()
+  expect(await s.req('POST', '/api/ib/sims', s.form({ reverseOnPrice: 'yes' }))).toEqual({ status: 400, body: { error: 'invalid reverseOnPrice' } })
+  expect(s.f.ibSim.sims).toEqual([])
+  expect(s.calls).toEqual([])
+
+  expect((await s.req('POST', '/api/ib/sims', s.form({ reverseOnPrice: true }))).body).toEqual({ id: 1 })
+  expect(s.f.ibSim.sims[0]!.settings.reverseOnPrice).toBe(true)
+  expect((await s.req('GET', '/api/ib/sims/1')).body.settings.reverseOnPrice).toBe(true)
+})

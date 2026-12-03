@@ -564,6 +564,7 @@
   "ib.sim.prepare.some": "이 종목의 캔들 중 일부가 아직 저장되지 않았습니다. 한 번 가져온 뒤 계속 최신 상태로 유지됩니다.",
   "ib.sim.prepare.title": "{ticker} 준비 중",
   "ib.sim.reverseAbove": "리버스 모드 시작 기준: T > {value}.",
+  "ib.sim.reversePrice": "종가가 평단가 × (1 − 허용 변동폭) 아래이면 리버스 모드에도 들어갑니다.",
   "ib.sim.run": "시뮬레이션 실행",
   "ib.sim.runTitle": "시뮬레이션 #{id} · {ticker}",
   "ib.sim.stateTitle": "그날 아침의 상태",

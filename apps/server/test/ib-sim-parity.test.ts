@@ -87,3 +87,23 @@ test('a non-default threshold: the real run and the sim agree, and reverse mode 
 
   expectParity(sim, real)
 })
+
+test('the price trigger: the real run and the sim agree, reverse mode is entered by price and earlier than in the default story', async () => {
+  const firstReverse = (r: IbSimResult) => r.days.find((d) => d.kind === 'reverse')!.date
+  const byDefault = await bothRuns(simStory({ compounding: false }))
+  const story = simStory({ compounding: false, reverseOnPrice: true })
+  const { sim, real } = await bothRuns(story)
+
+  expect(story.settings.reverseOnPrice).toBe(true)
+  const byPrice = sim.days.filter((d) => JSON.parse(d.stateJson).reverseReason === 'price')
+  expect(byPrice.length).toBeGreaterThan(0)
+  expect(firstReverse(sim)).toBe('2027-01-27')
+  expect(firstReverse(sim) < firstReverse(byDefault.sim)).toBe(true)
+  expect(sim.cycles.length).toBeGreaterThanOrEqual(2)
+  expect(sim.stop).toBeNull()
+
+  const realByPrice = real.logs.filter((r) => JSON.parse(r.stateJson).reverseReason === 'price')
+  expect(realByPrice.map((r) => r.tradeDate)).toEqual(byPrice.map((d) => d.date))
+
+  expectParity(sim, real)
+})

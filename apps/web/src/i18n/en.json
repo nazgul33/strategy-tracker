@@ -564,6 +564,7 @@
   "ib.sim.prepare.some": "Some of this ticker's candles are not stored yet. They are fetched once and then kept up to date.",
   "ib.sim.prepare.title": "Getting {ticker} ready",
   "ib.sim.reverseAbove": "Reverse mode starts above T = {value}.",
+  "ib.sim.reversePrice": "Reverse mode also starts on a close below average × (1 − accepted volatility range).",
   "ib.sim.run": "Run simulation",
   "ib.sim.runTitle": "Sim #{id} · {ticker}",
   "ib.sim.stateTitle": "State that morning",
