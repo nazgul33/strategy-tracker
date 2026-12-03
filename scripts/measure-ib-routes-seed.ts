@@ -1,5 +1,5 @@
 /**
- * The story and the writes of `measure-ib-routes.ts`: one Infinite Buying run whose first cycle has 730 settled trading days, written through
+ * The story and the writes of `measure-ib-routes.ts`: one Infinite Buying run whose first cycle has 727 settled trading days, 3 open (assumed) days and the order day, written through
  * the real repositories so that the routes read what a real run would have stored. Not part of the smoke.
  *
  * The prices keep the shape of `ib-sim-scale.test.ts` (a 04:00 `pre` candle and regular candles, 1-hour candles on the older days and 30-minute

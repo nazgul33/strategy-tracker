@@ -79,7 +79,8 @@ async function main(): Promise<void> {
     // The sanity check: the run page's plan for D is the sim's day D.
     const detail = await json('GET', `/ib/runs/${runId}`)
     const simD = JSON.parse(sim.days.find((d) => d.date === orderDay)!.stateJson)
-    const planOk = detail.plan.kind === simD.kind && detail.plan.t === simD.t && detail.plan.shares === simD.shares
+    const defined = [simD.kind, simD.t, simD.shares, detail.plan.kind, detail.plan.t, detail.plan.shares].every((x) => x !== undefined && x !== null)
+    const planOk = defined && detail.plan.kind === simD.kind && detail.plan.t === simD.t && detail.plan.shares === simD.shares
     if (!planOk) {
       throw new Error(`the stored run is not the sim's: plan ${detail.plan.kind} T ${detail.plan.t} ${detail.plan.shares} sh, sim ${simD.kind} T ${simD.t} ${simD.shares} sh`)
     }
@@ -94,9 +95,9 @@ async function main(): Promise<void> {
       return (await res.json()) as any
     }
     // A threshold that flips the order day's mode and could start the next trading day instead.
-    const tThousandths = Number(String(detail.plan.t).replace('.', ''))
+    const tThousandths = BigInt(String(detail.plan.t).replace('.', ''))
     let flipTenths: number | null = null
-    for (const v of [Math.floor(tThousandths / 100) - 1, 199, 100]) {
+    for (const v of [Number(tThousandths / 100n) - 1, 199, 100]) {
       if (v < 100 || v > 199) continue
       const a = await check({ reverseAboveTenths: v })
       if (a.flip !== null && a.deferrable === true) { flipTenths = v; break }

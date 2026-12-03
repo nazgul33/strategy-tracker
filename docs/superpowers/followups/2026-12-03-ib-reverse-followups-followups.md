@@ -27,6 +27,6 @@ One warm-up, then 5 timed calls per route (the request through `app.request`, th
 
 No route is over the bar, so none is optimized (#209 and #215 need no change at this size).
 
-Sizes: 731 days, 11,657 fills in the sim (11,563 stored: the settled ones; the other 94 are assumed on the three open days), 731 log rows, 178 candles of 30 minutes and 1,342 of 1 hour. Machine: Intel Core Ultra 5 250K Plus; Bun 1.4.5; MariaDB 11.8.10 (the test container, same host).
+Sizes: 731 days, 11,657 fills in the sim (11,563 stored: the settled ones; the other 94 are 63 assumed on the three open days and 31 the sim books on D itself, the order day the real run does not judge), 731 log rows, 178 candles of 30 minutes and 1,342 of 1 hour. Machine: Intel Core Ultra 5 250K Plus; Bun 1.4.5; MariaDB 11.8.10 (the test container, same host).
 
 Limits of the measurement: the run has no `resend` rows (one `morning` row a day), one price path and one reverse threshold; a run with many resends a day would read more log rows per route. The numbers are for one request at a time on a warm connection pool, in process, with no network in front of it.
