@@ -22,6 +22,8 @@ export interface IbSettings extends IbShaping {
   poolCents: number
   volatilityPpm: number
   compounding: boolean
+  /** Tenths; null or absent: N − 1 of the cycle's own N. */
+  reverseAboveTenths?: number | null
 }
 
 export function defaultIbSettings(ticker: string, poolCents: number): IbSettings {
