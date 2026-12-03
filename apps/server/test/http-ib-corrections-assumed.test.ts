@@ -29,11 +29,13 @@ describe('IB corrections next to assumed days', () => {
     // A sell of 28 of those 37 is booked for 12-08: with the assumed sell of 12-04 alone only 25 would be left for it.
     await s.fill('sell', 28, 311_000n, A_NEXT)
     expect(await s.flags()).toEqual([[FRI, null], [A_DAY, null]])
-    const res = await s.enterSplit({ effectiveOn: A_DAY, ratioNum: 2, ratioDen: 1 })
+    // A 4-for-5 reverse split dated 12-07. The booked fills alone fit (100 x 4/5 - 28). With the assumed sell of 12-04 alone the holding is
+    // (100 - 75) x 4/5 = 20 shares on 12-08, short of the sell of 28; the assumed buy of 12-07 makes it 32, so the write is not refused.
+    const res = await s.enterSplit({ effectiveOn: A_DAY, ratioNum: 4, ratioDen: 5 })
     expect(res.status).toBe(201)
-    expect(s.f.ib.corrections).toMatchObject([{ id: res.body.id, kind: 'split', effectiveOn: A_DAY, ratioNum: 2, ratioDen: 1 }])
+    expect(s.f.ib.corrections).toMatchObject([{ id: res.body.id, kind: 'split', effectiveOn: A_DAY, ratioNum: 4, ratioDen: 5 }])
     expect(await s.flags()).toEqual([[FRI, null], [A_DAY, null]])
-    expect((await s.books()).shares).toBe(34)
+    expect((await s.books()).shares).toBe(20 + 12 - 28)
   })
 
   it('a later assumed buy that keeps the cycle alive is not left out of the cycle-end check', async () => {
@@ -45,13 +47,15 @@ describe('IB corrections next to assumed days', () => {
     await s.close(A_DAY, 310_200n)
     // Booked: a sell of 25 for 12-08 and a buy of 1 for 12-09. With the assumed sell of 12-04 alone the holding would be empty on the
     // morning of 12-09, before that buy; the assumed buy of 12-07 leaves 12 shares, so the cycle does not end.
-    await s.fill('sell', 25, 311_000n, A_NEXT)
+    await s.fill('sell', 20, 311_000n, A_NEXT)
     await s.fill('buy', 1, 311_000n, WED)
-    expect((await s.books()).shares).toBe(100 - 75 + 12 - 25 + 1)
-    expect((await s.enterSplit({ effectiveOn: A_DAY, ratioNum: 2, ratioDen: 1 })).status).toBe(201)
+    expect((await s.books()).shares).toBe(100 - 75 + 12 - 20 + 1)
+    // A 4-for-5 reverse split dated 12-07 makes the holding (100 - 75) x 4/5 = 20 shares on 12-08: with the assumed sell of 12-04 alone it is
+    // empty on the morning of 12-09 after the sell of 20, before the buy; the assumed buy of 12-07 leaves 12 shares, so the cycle does not end.
+    expect((await s.enterSplit({ effectiveOn: A_DAY, ratioNum: 4, ratioDen: 5 })).status).toBe(201)
     expect(await s.flags()).toEqual([[FRI, null], [A_DAY, null]])
     expect(s.f.ib.cycles).toHaveLength(1)
-    expect((await s.books()).shares).toBe(38)
+    expect((await s.books()).shares).toBe(20 + 12 - 20 + 1)
   })
 
   it('answering a split dated after an assumed day counts that day\'s assumed fills', async () => {

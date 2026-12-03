@@ -38,6 +38,11 @@ export async function assumedHttp(nowIso = WED_AM, over: Parameters<typeof ibSet
     settle: (through: unknown) => s.req('POST', at('/assumed'), { through }),
     /** "Edit and book" for one day. */
     settleByHand: (day: string, fills: unknown) => s.req('PUT', at(`/assumed/${day}`), { fills }),
+    /** The run paused for a suspected split from the order day: a "fix shares and price" answer is then accepted (it answers the hold). */
+    splitHold: async () => {
+      await s.f.repos.ibRunRepo.updateStatus(runId, 'paused', 'split-suspected')
+      await s.f.repos.ibHoldRepo.insert({ runId, fromDate: WED, toDate: null, reason: 'split-suspected' })
+    },
     detail: async () => (await s.req('GET', at(''))).body,
     books: async () => (await s.req('GET', at(''))).body.books,
     /** The assumed days of the latest cycle, each with its flag, as a reader on `orderDay` sees them. */
