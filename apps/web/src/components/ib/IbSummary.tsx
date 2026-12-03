@@ -6,8 +6,9 @@ import { centsUsd, isoDate, priceUsd } from '../../format';
 import { useT } from '../../i18n';
 import { Stat } from '../ui';
 import { modeText, ppmPercent, refSourceText } from './ibText';
+import { IbReverseLine } from './IbReverseLine';
 
-export function IbSummary({ detail }: { detail: IbRunDetailDto }) {
+export function IbSummary({ detail, onChanged }: { detail: IbRunDetailDto; onChanged?: () => void }) {
   const t = useT();
   const { cycle, books, plan, lastClose } = detail;
   const reverse = plan.mode === 'reverse';
@@ -44,6 +45,12 @@ export function IbSummary({ detail }: { detail: IbRunDetailDto }) {
           sub={plan.ref === null ? undefined : refSourceText(t, plan.ref.source)}
         />
       </div>
+      <IbReverseLine
+        runId={detail.run.id}
+        reverse={detail.reverse}
+        closed={detail.run.status === 'closed' || onChanged === undefined}
+        onChanged={onChanged ?? (() => {})}
+      />
       {(plan.assumedDays.some((day) => day.flag === null && day.rows.some((row) => row.outcome === 'filled')) ||
         (plan.early ?? []).some((e) => e.why === 'assumed')) && (
         <p data-testid="ibAssumedIncluded" role="status" className="text-sm text-warning">

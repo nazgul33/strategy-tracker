@@ -5,6 +5,7 @@ import { centsToUsdText } from '../../format';
 import { useT } from '../../i18n';
 import { Field, Input, Select } from '../ui';
 import { IB_DEFAULT_SETTINGS_TEXT, defaultPercentText, ppmInputText, type IbSettingsText } from './ibText';
+import { ReverseAboveField } from './ReverseAboveField';
 import { reverseInputText } from './reverseText';
 
 const SPLITS: IbSplits[] = [20, 30, 40];
@@ -89,15 +90,7 @@ export function IbSettingsFields({
           ))}
         </Select>
       </Field>
-      <Field label={t('ib.reverseAboveLabel')} hint={t('ib.reverseAboveHint')}>
-        <Input
-          data-testid="ibReverseAboveInput"
-          value={value.reverseAbove}
-          onChange={(e) => set('reverseAbove', e.target.value)}
-          inputMode="decimal"
-          placeholder={reverseInputText((value.splits - 1) * 10)}
-        />
-      </Field>
+      <ReverseAboveField value={value.reverseAbove} onChange={(v) => set('reverseAbove', v)} splits={value.splits} />
       <Field label={t('ib.volatilityLabel')} hint={t('ib.volatilityHint')}>
         <Input
           data-testid="ibVolatilityInput"

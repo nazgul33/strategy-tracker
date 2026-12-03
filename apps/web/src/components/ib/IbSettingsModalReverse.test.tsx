@@ -2,12 +2,11 @@
 // react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register().
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import type { IbRunDto, IbSettingsCheckDto } from '../../api.ib.types';
 import { lookup } from '../../i18n/catalog';
-import { elementByTestId, inputByTestId, setInputValue } from '../../testing/dom';
-import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
+import { elementByTestId, inputByTestId } from '../../testing/dom';
 import type { FetchCalls } from '../../testing/fetchStub';
-import { IB_RUN, IB_SETTINGS } from '../../testing/ib';
+import { IB_RUN } from '../../testing/ib';
+import { BASE_BODY, ENTERS, settingsModalHarness, withThreshold } from '../../testing/ibSettingsModal';
 
 GlobalRegistrator.register();
 
@@ -15,8 +14,6 @@ const React = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { act } = await import('react');
 const { IbSettingsModal } = await import('./IbSettingsModal');
-
-const d = React.createElement;
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined;
@@ -28,70 +25,19 @@ afterAll(() => {
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
 
-async function flush() {
-  for (let i = 0; i < 6; i += 1) {
-    await act(async () => {
-      await Promise.resolve();
-    });
-  }
-}
-
-const ENTERS: IbSettingsCheckDto = { flip: 'enters', deferrable: true, date: '2026-12-09', t: '17.500', reverseDay: 0, aboveTenths: 174 };
-const BASE_BODY = { ...IB_SETTINGS, costPpm: 700 };
-
 describe('IbSettingsModal reverse threshold', () => {
-  let container: HTMLDivElement;
-  let root: ReturnType<typeof createRoot>;
   let calls: FetchCalls;
   let saved = 0;
-  let mounts = 0;
-  const check = { method: 'POST' as const, url: '/api/ib/runs/5/settings/check', status: 200, json: { flip: null } as unknown };
-  const save = { method: 'POST' as const, url: '/api/ib/runs/5/settings', status: 200, json: { resent: false } as unknown };
-
-  const buttonByText = (text: string) => {
-    const btn = [...document.querySelectorAll('button')].find((b) => b.textContent === text);
-    if (!btn) throw new Error(`button [${text}] not found`);
-    return btn;
-  };
-  const type = (id: string, value: string) => act(async () => setInputValue(inputByTestId(id), value));
-  const choose = (id: string, value: string) =>
-    act(async () => {
-      const select = elementByTestId(id) as HTMLSelectElement;
-      select.value = value;
-      select.dispatchEvent(new Event('change', { bubbles: true }));
-    });
-  const press = async (text: string) => {
-    await act(async () => buttonByText(text).click());
-    await flush();
-  };
-  const alertText = () => document.querySelector('[role="alert"]')?.textContent;
-  const statusText = () => document.querySelector('[role="status"]')?.textContent;
-  const mount = async (run: IbRunDto = IB_RUN, cycleSplits?: 20 | 30 | 40) => {
-    await act(async () =>
-      root.render(d(IbSettingsModal, { key: (mounts += 1), run, cycleSplits, onClose: () => {}, onSaved: () => (saved += 1) })),
-    );
-    await flush();
-  };
-  const withThreshold = (tenths: number | null): IbRunDto => ({ ...IB_RUN, settings: { ...IB_SETTINGS, reverseAboveTenths: tenths } });
+  const h = settingsModalHarness({ act, createRoot, createElement: React.createElement, IbSettingsModal, onSaved: () => (saved += 1) });
+  const { check, save, buttonByText, type, choose, press, alertText, statusText, mount } = h;
 
   beforeEach(async () => {
-    check.status = 200;
-    check.json = { flip: null };
-    save.json = { resent: false };
-    save.status = 200;
     saved = 0;
-    calls = installFetchStub([check, save]);
-    container = document.createElement('div');
-    document.body.appendChild(container);
-    root = createRoot(container);
+    calls = h.start();
     await mount();
   });
 
-  afterEach(() => {
-    act(() => root.unmount());
-    container.remove();
-    restoreFetch();
-  });
+  afterEach(() => h.stop());
 
   it('shows the stored value ("17.4") and an empty field for a run without one', async () => {
     expect(inputByTestId('ibReverseAboveInput').value).toBe('');

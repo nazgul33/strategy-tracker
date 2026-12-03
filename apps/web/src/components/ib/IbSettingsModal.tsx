@@ -10,6 +10,7 @@ import { useT } from '../../i18n';
 import { Button, ErrorNote, Field, Input, Modal, Select } from '../ui';
 import { IbReverseChoice } from './IbReverseChoice';
 import { parseIbSettingsText, ppmInputText } from './ibText';
+import { ReverseAboveField } from './ReverseAboveField';
 import { reverseFitsSplits, reverseInputText } from './reverseText';
 
 const SPLITS: IbSplits[] = [20, 30, 40];
@@ -72,6 +73,11 @@ export function IbSettingsModal({
   const submit = async () => {
     if (busy) return;
     setError(null);
+    // A value left as stored that the new split count cannot hold is named as such, before the generic range message.
+    const stored = s.reverseAboveTenths;
+    if (splits !== s.splits && typeof stored === 'number' && reverseAbove === reverseInputText(stored) && !reverseFitsSplits(stored, splits)) {
+      return setError(t('ib.invalidReverseAboveSplits', { value: reverseInputText(stored), splits }));
+    }
     const parsed = parseIbSettingsText({
       pool,
       splits,
@@ -166,15 +172,7 @@ export function IbSettingsModal({
                 ))}
               </Select>
             </Field>
-            <Field label={t('ib.reverseAboveLabel')} hint={t('ib.reverseAboveHint')}>
-              <Input
-                data-testid="ibReverseAboveInput"
-                value={reverseAbove}
-                onChange={(e) => setReverseAbove(e.target.value)}
-                inputMode="decimal"
-                placeholder={reverseInputText((splits - 1) * 10)}
-              />
-            </Field>
+            <ReverseAboveField value={reverseAbove} onChange={setReverseAbove} splits={splits} />
             <Field label={t('ib.volatilityLabel')} hint={t('ib.volatilityHint')}>
               {percent('ibVolatilityInput', volatility, setVolatility)}
             </Field>

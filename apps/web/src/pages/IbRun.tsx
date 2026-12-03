@@ -183,7 +183,7 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
       )}
 
       <Card>
-        <IbSummary detail={data} />
+        <IbSummary detail={data} onChanged={() => void reload()} />
       </Card>
       <Card>
         <IbOrdersPanel detail={data} onChanged={ordersChanged} />

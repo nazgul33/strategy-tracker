@@ -6,7 +6,7 @@ import { SENT_KINDS } from '../domain/ib/sent-orders'
 import type { Db } from './db-type'
 import { normTicker } from './repos-bars'
 import { getIbPendingRepo } from './repos-ib-pending'
-import { getIbReverseRepo } from './repos-ib-reverse'
+import { getIbReverseRepo, moveReverseChangesOnDelete } from './repos-ib-reverse'
 import { getIbVisionReviewRepo } from './repos-ib-vision'
 import {
   IbNameTakenError,
@@ -110,7 +110,7 @@ export function getIbRepos(db: Db): IbRepos {
     },
     async deleteById(runId, id) {
       await db.transaction(async (tx) => {
-        await tx.delete(s.ibReverseChanges).where(and(eq(s.ibReverseChanges.cycleId, id), eq(s.ibReverseChanges.runId, runId)))
+        await moveReverseChangesOnDelete(tx, runId, id)
         await tx.delete(s.ibCycles).where(and(eq(s.ibCycles.id, id), eq(s.ibCycles.runId, runId)))
       })
     },

@@ -49,7 +49,7 @@ export interface IbCycleRepo {
   latest(runId: number): Promise<IbCycleRow | null>
   /** Rejects a duplicate (runId, seq). */
   open(cycle: NewIbCycle): Promise<number>
-  /** One transaction: the cycle's reverse change rows go with it. */
+  /** One transaction: the cycle's reverse change rows move to the cycle before it (`moveReverseChangesOnDelete`), then the cycle row is deleted. */
   deleteById(runId: number, id: number): Promise<void>
 }
 
@@ -61,6 +61,11 @@ export type NewIbReverseChange = Pick<IbReverseChangeRow, 'runId' | 'cycleId' | 
 export interface IbReverseChangeRepo {
   /** Every change row of the run, ascending cycle id, then effective day (then id). */
   listForRun(runId: number): Promise<IbReverseChangeRow[]>
+  /**
+   * One transaction: deletes the run's row of `cycleId` dated `effectiveOn` and, when one was deleted, writes ib_runs.reverse_above_tenths = runTenths.
+   * False (nothing written) when there was no such row.
+   */
+  takeBack(runId: number, cycleId: number, effectiveOn: ISODate, runTenths: number | null): Promise<boolean>
 }
 
 export interface IbFillRow {

@@ -13,6 +13,7 @@ import { paramsOf, type IbParts } from './load'
 import type { IbCycleRow, IbRefPriceRow, IbRunRow } from './repo-types'
 import { fillDay, orderDay, type NyNow } from './order-day'
 import { orderDto, sameOrders } from './order-wire'
+import { reverseView, type IbReverseView } from './reverse-view'
 import { sliceOf } from './slice'
 import { assumedSplitViews, type IbAssumedSplitView } from './split-views'
 
@@ -72,6 +73,8 @@ export interface IbRunDetail {
   sent: 'none' | 'same' | 'differs'
   /** `warnDays`': the days a typed fill would settle. */
   warnDays: { date: ISODate; assumedFills: number | null }[]
+  /** The reverse threshold on the order day, and the change that waits to apply (`reverseView`). */
+  reverse: IbReverseView
 }
 export interface IbRunSummary extends IbRunView {
   cycleSeq: number; kind: IbDayKind; reverseDay: number; t: string; shares: number; cashCents: number; surplusCents: number; valueCents: number | null
@@ -126,6 +129,7 @@ export function planView(i: {
   if (m.kind === 'cycle-ended') return { ...base, blocked: i.waiting ? 'unsettled' : 'no-funds' }
   if (lastClose === null) return { ...base, blocked: 'no-close' }
   const ref: IbRef = storedRef ? { price: storedRef.price, source: storedRef.source } : { price: lastClose, source: 'provisional-close' }
+  // `ibPlan` reads the threshold from the morning (`m.reverseAboveTenths`), never from `cycle.reverse`: only the replay calls `reverseAboveOn`.
   const plan = ibPlan(m, { cycle: paramsOf(cycle), ref, shaping: shapingOf(run), costPpm: cycle.costPpm })
   return {
     ...base, provisional: storedRef === null, ref, buyAmountCents: plan.buyAmountCents, starPrice: plan.starPrice, starPpm: plan.starPpm,
@@ -219,6 +223,7 @@ export function buildIbDetail(i: {
     run: runView(parts.run), today: i.now.today, nowTime: i.now.time, fillDate: fillDay(i.now), lastClose: last, cycle: cycleViewOf(parts, cycle),
     books: booksView(parts, cycle, i.morning.date, a), plan, splitHold: splitHoldView(parts),
     pendingCount: openDays(a), waitingCount: i.waitingCount, sent: sentAgainst(parts, plan), warnDays: warnDays(parts, cycle, a, i.now.today),
+    reverse: reverseView(parts, cycle, target, i.morning.kind === 'cycle-ended' && !i.waiting),
   }
 }
 

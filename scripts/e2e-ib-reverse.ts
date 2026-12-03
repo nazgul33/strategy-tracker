@@ -8,26 +8,25 @@
  *          writes a change dated day 4
  *   day 4  normal mode again (returned); the rows of days 2 to 4 check out; a change dated day 5 is written and then deleted by a save with no
  *          flip, which replaces the day-4 row; a threshold that does not fit the splits is refused; the run is closed
- * The story books nothing after day 1: each day it does not book is settled as nothing filled, so that no order of it is assumed.
+ * The three parts of `e2e-ib-reverse-more.ts` are called inside day 4: the take-back of the pending day-5 change (right after it is written), the
+ * carry-over (after day 4 is settled: a sale of every share dated day 3 ends cycle 1, a change is written in cycle 2, deleting the sale reopens
+ * cycle 1, which takes the change over, and the change is taken back there) and, after the close, the refusal of a take-back on a closed run.
+ * The story books nothing after day 1 but the carry-over's sale, which it deletes again: each day it does not book is settled as nothing filled,
+ * so that no order of it is assumed.
  */
-import { nextTradingDay, prevTradingDay, type ISODate } from '../packages/calendar/src/index'
+import { prevTradingDay, type ISODate } from '../packages/calendar/src/index'
 import { formatUsd } from '../packages/core/src/money'
 import { t } from '../packages/telegram/src/i18n'
 import type { HttpDeps } from '../apps/server/src/http/app'
 import type { DayDeps } from '../apps/server/src/pipeline/day'
 import { jsonOf, type E2eCtx } from './e2e-ctx'
 import { morning } from './e2e-ib-assumed-kit'
-import { S } from './e2e-ib-candles-kit'
 import { joined, makeIbKit, px, row, SPLITS, type IbKit } from './e2e-ib-kit'
+import { takeBackOnDay4, carryOver, closedRefusal } from './e2e-ib-reverse-more'
+import { changes, check, mark, R, RV, RV_NAME, save, saveBody } from './e2e-ib-reverse-kit'
 import { closeOthers } from './e2e-split-calendar-ib'
 
-const RV = 'IBRV'
-const RV_NAME = 'E2E IB reverse'
 const POOL_CENTS = 200_000
-const days: ISODate[] = [nextTradingDay(S(13))]
-while (days.length < 5) days.push(nextTradingDay(days.at(-1)!))
-/** The n-th trading day of the story (1 to 5; day 5 is only a date a change is dated). */
-const R = (n: number): ISODate => days[n - 1]!
 /** 2000.00 less 175 sh at 10.00. */
 const CASH_CENTS = 25_000
 const usd = (cents: number): string => '$' + formatUsd(BigInt(cents) * 100n)
@@ -48,30 +47,6 @@ export async function checkIbReverse(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps
 }
 
 // ---- the helpers ---------------------------------------------------------------------------------------------------------------------------
-/** The whole proposed save: the run's settings and fee rate with the threshold given (null: empty), and what else the caller adds. */
-async function saveBody(k: IbKit, tenths: number | null, extra: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
-  const { run } = await k.detail()
-  return { ...run.settings, costPpm: run.costPpm, reverseAboveTenths: tenths, ...extra }
-}
-const check = async (k: IbKit, tenths: number | null) => jsonOf(await k.send('POST', `/ib/runs/${k.state.id}/settings/check`, await saveBody(k, tenths)))
-const save = async (k: IbKit, tenths: number | null, reverseFrom?: 'now' | 'next') =>
-  k.send('POST', `/ib/runs/${k.state.id}/settings`, await saveBody(k, tenths, reverseFrom === undefined ? {} : { reverseFrom }))
-
-/** The change rows of the run's cycle 1 as [day, tenths]. */
-async function changes(k: IbKit): Promise<[ISODate, number | null][]> {
-  const cycle = ((await k.get(`/ib/runs/${k.state.id}/cycles`)) as { id: number; seq: number }[]).find((x) => x.seq === 1)!
-  const rows = await k.repos.ibReverseChangeRepo.listForRun(k.state.id)
-  return rows.filter((r) => r.cycleId === cycle.id).map((r) => [r.effectiveOn, r.reverseAboveTenths])
-}
-
-/** What an action sent: the messages (the routes' and the job's) and the log rows written since the mark. */
-async function mark(k: IbKit) {
-  const web = k.httpSent.length
-  const texts = k.texts().length
-  const rows = (await k.log()).length
-  return async () => ({ msgs: [...k.httpSent.slice(web), ...k.texts().slice(texts)], rows: (await k.log()).length - rows })
-}
-
 const rowsOf = async (k: IbKit, day: ISODate): Promise<string[]> => (await k.log()).filter((e) => e.tradeDate === day).map((e) => e.kind)
 /** The log rows of days `from` through `to` that were sent (morning or resend) must all check out as they were logged. */
 async function checkRows(k: IbKit, from: ISODate, to: ISODate, label: string): Promise<number> {
@@ -189,6 +164,7 @@ async function normalAgain(k: IbKit): Promise<void> {
 
   const next = await save(k, 180, 'next')
   c.ok(next.status === 204 && JSON.stringify(await changes(k)) === JSON.stringify([[R(2), 174], [R(4), null], [R(5), 180]]), 'a save of 180 with reverseFrom next writes (day 5, 180)')
+  await takeBackOnDay4(k)
   const quiet = await check(k, 185)
   c.ok(quiet.flip === null && quiet.aboveTenths === 185, `T 17.5 is not above 18.5: the check says flip null: ${JSON.stringify(quiet)}`)
   const since = await mark(k)
@@ -207,6 +183,8 @@ async function normalAgain(k: IbKit): Promise<void> {
   'splits 40 with 300 fits the next cycle and not this one: 400 invalid reverseAboveTenths on the save and the check, nothing stored (the run still reads 20 splits and 185)')
 
   await k.settle(R(4))
+  await carryOver(k)
   const closed = await k.send('PATCH', `/ib/runs/${k.state.id}`, { status: 'closed' })
   c.ok(closed.status === 200 && (await k.detail()).run.status === 'closed', 'the run is closed')
+  await closedRefusal(k)
 }

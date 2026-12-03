@@ -45,6 +45,7 @@ const ROWS: Row[] = [
   ['removeCorrection', (a) => a.removeCorrection(5, 9), 'DELETE', '/api/ib/runs/5/corrections/9', {}],
   ['enterSplit', (a) => a.enterSplit(5, RATIO), 'POST', '/api/ib/runs/5/splits', RATIO],
   ['removeSplit', (a) => a.removeSplit(5, '2026-12-08'), 'DELETE', '/api/ib/runs/5/splits/2026-12-08', {}],
+  ['takeBackReverseChange', (a) => a.takeBackReverseChange(5, '2027-03-15'), 'DELETE', '/api/ib/runs/5/reverse-changes/2027-03-15', {}],
   ['cycleDays', (a) => a.cycleDays(5, 2, 10), undefined, '/api/ib/runs/5/cycles/2/days?offset=10'],
   ['cycleDays with a limit', (a) => a.cycleDays(5, 2, 0, 10), undefined, '/api/ib/runs/5/cycles/2/days?offset=0&limit=10'],
   ['cycleDay', (a) => a.cycleDay(5, 2, '2026-12-01'), undefined, '/api/ib/runs/5/cycles/2/days/2026-12-01'],
@@ -150,6 +151,7 @@ describe('IbApi void methods', () => {
     ['deleteFill', (a: IbApi) => a.deleteFill(5, 12)],
     ['removeCorrection', (a: IbApi) => a.removeCorrection(5, 9)],
     ['removeSplit', (a: IbApi) => a.removeSplit(5, '2026-12-08')],
+    ['takeBackReverseChange', (a: IbApi) => a.takeBackReverseChange(5, '2027-03-15')],
   ])('%s resolves to undefined on a 204', async (_label, call) => {
     const { api } = recorder(204);
     await expect(call(api)).resolves.toBeUndefined();

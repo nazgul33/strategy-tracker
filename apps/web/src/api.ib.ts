@@ -34,6 +34,8 @@ export interface IbApi {
   checkSettings(id: number, s: IbSettingsDto & { costPpm: number }): Promise<IbSettingsCheckDto>;
   /** `from` says when a changed reverse threshold applies when the check found a flip: 'now' (resolves `{ resent }`) or 'next'. A 204 resolves undefined. */
   saveSettings(id: number, s: IbSettingsDto & { costPpm: number }, from?: 'now' | 'next'): Promise<{ resent: boolean } | undefined>;
+  /** Takes back a reverse-threshold change dated after the order day; nothing is sent. */
+  takeBackReverseChange(id: number, date: string): Promise<void>;
   /** Newest first. */
   listCycles(id: number): Promise<IbRunCycleDto[]>;
   /** One page of a cycle's days, newest first, `total` being the cycle's number of days. */
@@ -158,6 +160,7 @@ export function createIbApi(http: Http, opts: { getToken: () => string | null } 
       send<{ resent?: unknown } | undefined>('POST', `${base(id)}/settings`, settingsBody(s, from)).then((res) =>
         typeof res?.resent === 'boolean' ? { resent: res.resent } : undefined,
       ),
+    takeBackReverseChange: (id, date) => send<unknown>('DELETE', `${base(id)}/reverse-changes/${date}`).then(() => undefined),
     listCycles: (id) => get<IbRunCycleDto[]>(`${base(id)}/cycles`),
     cycleDays: (id, seq, offset, limit) =>
       get<{ days: IbRunDayDto[]; total: number }>(`${base(id)}/cycles/${seq}/days?offset=${offset}${limit === undefined ? '' : `&limit=${limit}`}`),

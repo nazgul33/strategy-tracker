@@ -1,4 +1,4 @@
-import { ibReplay, scheduleFixedOn } from '@st/strategies/infinite-buying'
+import { ibReplay, reverseFits, scheduleFixedOn } from '@st/strategies/infinite-buying'
 import { assumption, type IbAssumption } from './assumed'
 import { assumedForPlan } from './assumed-views'
 import { endsOnAssumption } from './cycles'
@@ -61,9 +61,9 @@ export function checkLog(row: IbDayLogRow, parts: IbParts, storedRef: IbRefPrice
   const logged = JSON.parse(row.stateJson)
   const slice = sliceOf(parts, cycle)
   // A row is judged by the rules it was written with: the threshold its state records. A row without one (written before it was recorded)
-  // is read with the schedule stored now.
+  // is read with the schedule stored now, and so is a row whose recorded value does not fit the cycle's splits (a state edited by hand).
   const recorded: unknown = logged?.reverseAboveTenths
-  const replayed = Number.isInteger(recorded)
+  const replayed = Number.isInteger(recorded) && reverseFits(recorded as number, cycle.splits)
     ? { ...slice, cycle: { ...slice.cycle, reverse: scheduleFixedOn(slice.cycle.reverse, row.tradeDate, recorded as number) } }
     : slice
   const morning = ibReplay({ ...replayed, target: row.tradeDate })

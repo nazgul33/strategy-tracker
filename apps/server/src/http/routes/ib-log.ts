@@ -1,7 +1,7 @@
 import { Hono, type Context } from 'hono'
 import { jsonBig, type HttpDeps } from '../app'
 import { parseId } from '../params'
-import { ibRunParam } from './ib-entries'
+import { httpNotify, ibRunParam } from './ib-entries'
 import { logContextOf, logStanding } from '../../domain/ib/day-log'
 import { loadIbParts } from '../../domain/ib/load'
 import { checkDto, checkLog } from '../../domain/ib/log-check'
@@ -33,8 +33,7 @@ export function ibLogRouter(deps: HttpDeps): Hono {
     const lang = deps.defaultSettings.digestLang
     const logged = await logIbPlan(run, lang, { repos: deps.repos, now: nyNowOf(deps) })
     if (logged === 'blocked') return c.json({ error: 'ib-nothing-to-send' }, 409)
-    const notify = { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: deps.repos.notificationRepo }
-    const sent = (await sendIbOrders(notify, run.id, logged.chunks, logged, lang)).recorded > 0
+    const sent = (await sendIbOrders(httpNotify(deps), run.id, logged.chunks, logged, lang)).recorded > 0
     return c.json({ logId: logged.logId, sent })
   }))
 
