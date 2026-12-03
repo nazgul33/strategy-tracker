@@ -1,5 +1,6 @@
 import { Hono } from 'hono'
 import { jsonBig, type HttpDeps } from '../app'
+import { ibCyclesRouter } from './ib-cycles'
 import { ibEntriesRouter, ibRunParam } from './ib-entries'
 import { ibLogRouter } from './ib-log'
 import { ibPendingRouter } from './ib-pending'
@@ -7,10 +8,8 @@ import { ibSimRouter } from './ib-sim'
 import { ibVisionReviewRouter } from './ib-vision-review'
 import { RUN_STATUSES_SERVER } from './runs'
 import { IbNameTakenError } from '../../domain/ib/repo-types'
-import { loadIbParts } from '../../domain/ib/load'
-import { nyNowOf, orderDay } from '../../domain/ib/order-day'
+import { nyNowOf } from '../../domain/ib/order-day'
 import { IbBadInput, loadIbDetail, loadIbSummaries, parseIbCreate, parseIbSettings, setIbStatus, updateIbSettings } from '../../domain/ib/runs'
-import { cycleViews } from '../../domain/ib/view'
 
 export { ibRunParam }
 
@@ -61,11 +60,7 @@ export function ibRouter(deps: HttpDeps): Hono {
     }
     return c.body(null, 204)
   })
-  r.get('/runs/:id/cycles', async (c) => {
-    const run = await ibRunParam(deps, c.req.param('id'))
-    if (!run) return c.json(notFound, 404)
-    return c.json(jsonBig(cycleViews(await loadIbParts(run, deps.repos, orderDay(nyNowOf(deps)))).reverse()))
-  })
+  r.route('/', ibCyclesRouter(deps))
   r.route('/', ibEntriesRouter(deps))
   r.route('/', ibPendingRouter(deps))
   r.route('/', ibLogRouter(deps))

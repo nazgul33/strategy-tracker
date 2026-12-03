@@ -5,18 +5,13 @@ import { oneBarTicker } from '../../domain/bar-ready'
 import { IbBadInput } from '../../domain/ib/runs'
 import { parseIbSimBody, parseSimRange, readSimDaily, realDay, runIbSim, type IbSimDeps } from '../../sim/ib-sim-run'
 import { jsonBig, type HttpDeps } from '../app'
+import { wholeIn } from '../params'
 
 const MAX_PAGE = 100
 const DEFAULT_PAGE = 10
 const INT32_MAX = 2_147_483_647
 const STATUS_OF: Record<string, 409 | 422> = { 'ticker-held': 409, 'bars-not-ready': 409, 'not-enough-bars': 422 }
 
-const wholeIn = (v: string | undefined, fallback: number, min: number, max: number): number | null => {
-  if (v === undefined) return fallback
-  if (!/^\d+$/.test(v)) return null
-  const n = Number(v)
-  return n >= min && n <= max ? n : null
-}
 const idOf = (v: string): number | null => {
   const n = /^\d+$/.test(v) ? Number(v) : NaN
   return Number.isSafeInteger(n) && n <= INT32_MAX ? n : null
