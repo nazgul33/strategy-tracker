@@ -31,7 +31,7 @@ describe('IB corrections', () => {
     expect(res.body[2]).toMatchObject({ kind: 'cash', amountCents: 100, shares: null, avgPrice: null, answersSplit: false })
   })
 
-  test('a cash correction of -500 lowers the books and the plan cash by 500 from its date', async () => {
+  test('a cash correction of -500 lowers the books and the plan cash by 500 and leaves the shares', async () => {
     const s = await ibSetup(TUE_AM)
     const id = await newIbRun(s)
     await seedClose(s, 'TQQQ', '2026-12-07', 1_000_000n)

@@ -34,6 +34,7 @@ export async function rewriteReverseChanges(tx: Tx, runId: number, rewrite: IbRe
     if (r.effectiveOn < rewrite.from) throw new Error(`ib reverse rewrite has a row dated ${r.effectiveOn}, before ${rewrite.from}`)
   }
   const rows = s.ibReverseChanges
+  // Intended: the rewritten rows get new ids and created_at; nothing reads either across a save, the rows are a snapshot of the settings from their day.
   await tx.delete(rows).where(and(eq(rows.cycleId, rewrite.cycleId), gte(rows.effectiveOn, rewrite.from)))
   if (rewrite.rows.length > 0) {
     await tx.insert(rows).values(rewrite.rows.map((r) => ({

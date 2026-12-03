@@ -54,6 +54,14 @@ describe('a cash correction', () => {
     expect(s.f.ib.corrections).toMatchObject([{ kind: 'cash', effectiveOn: '2026-12-01', amountCents: 500 }])
   })
 
+  test('a closed run whose latest cycle has no buy: accepted and dated the cycle\'s start (the rule ignores the status)', async () => {
+    const { s, id } = await noBuy()
+    expect((await s.req('PATCH', `/api/ib/runs/${id}`, { status: 'closed' })).status).toBe(200)
+    expect((await detail(s, id)).cashAdjustable).toBe(true)
+    expect(await post(s, id, cash(500))).toEqual({ status: 201, body: { id: s.f.ib.corrections[0]!.id } })
+    expect(s.f.ib.corrections).toMatchObject([{ kind: 'cash', effectiveOn: '2026-12-01', amountCents: 500 }])
+  })
+
   test('a cycle that waits to be settled: refused; once "Filled as assumed" opens the next cycle, accepted', async () => {
     const s = await assumedHttp()
     await s.fill('buy', 10, 300_000n, '2026-12-01')

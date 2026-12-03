@@ -15,9 +15,9 @@ export interface IbSettingsCheck {
    */
   flip: 'enters' | 'leaves' | null
   /**
-   * True only when `flip` is not null and the same proposal with the threshold change dated the next trading day (the rest of the save as it
+   * True only when `flip` is not null and the same proposal with the reverse-settings change dated the next trading day (the rest of the save as it
    * is) gives no flip on the order day, so that "start from the next trading day" defers something. False for a null flip, and for a flip
-   * the threshold does not cause (a fee rate that tips the cash trigger).
+   * the reverse settings do not cause (a fee rate that tips stay condition 2: the cash cannot buy one share).
    */
   deferrable: boolean
   /** The order day. */
@@ -33,7 +33,7 @@ export interface IbSettingsCheck {
 /**
  * What the order day's mode would be with the whole save `s` and the fee rate `costPpm`, against what it is now. Under the run lock; nothing is
  * written but the cycle `ensureCycle` may freeze. The proposal is the run with `s`, the latest cycle with `costPpm` (the one cycle a settings
- * save changes) and, when `s` carries the key, the change `updateIbSettings` would write for the order day. Throws IbBadInput as it does.
+ * save changes) and, when `s` carries the reverse keys, the change `updateIbSettings` would write for the order day. Throws IbBadInput as it does.
  */
 export function checkIbSettings(run: IbRunRow, s: IbSettings, costPpm: number, deps: IbReadDeps): Promise<IbSettingsCheck> {
   return withRunLock(run.id, async () => {
