@@ -11,6 +11,7 @@ import type { IbRunRow } from '../../domain/ib/repo-types'
 import type { IbReadDeps } from '../../domain/ib/runs'
 import { settleAsAssumed, settleByHand } from '../../domain/ib/settle'
 import { splitStates } from '../../domain/ib/splits'
+import type { BroadcastDeps } from '../../wire/broadcast'
 import { sendChangedOrders } from '../../wire/ib-orders'
 
 const NOT_FOUND = { error: 'not found' }
@@ -25,6 +26,11 @@ function ibFail(c: Context, e: unknown) {
   if (e instanceof IbNotFoundError) return c.json(NOT_FOUND, 404)
   if (e instanceof DomainError) return c.json({ error: e.kind }, e.kind === 'ib-not-pending' || e.kind === 'ib-pending-changed' ? 409 : 422)
   throw e
+}
+
+/** What a route hands `sendChangedOrders` and the other senders: the allowed chats, the send function and the notification repository. */
+export function httpNotify(deps: HttpDeps): BroadcastDeps<number> {
+  return { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: deps.repos.notificationRepo }
 }
 
 export function ibRouteHelpers(deps: HttpDeps) {
@@ -44,7 +50,7 @@ export function ibRouteHelpers(deps: HttpDeps) {
   }
   // The orders of the order day are sent again when a write changed them and they are final; true when they were (never rejects).
   const resendAfter = (run: IbRunRow, now: IbReadDeps['now']) => sendChangedOrders(run, deps.defaultSettings.digestLang, {
-    repos: deps.repos, now, notify: { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: deps.repos.notificationRepo },
+    repos: deps.repos, now, notify: httpNotify(deps),
   })
   return { readDeps, readBody, route, resendAfter }
 }

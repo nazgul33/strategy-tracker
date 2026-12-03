@@ -95,7 +95,7 @@ describe('a reopened cycle', () => {
     expect(f.ib.cycles).toHaveLength(2)
     const c1 = f.ib.cycles[0]!.id
     const c2 = f.ib.cycles[1]!.id
-    expect(await updateIbSettings(runId, base({ reverseAboveTenths: 180 }), 0, deps, 'next-day')).toBe(true)
+    expect(await updateIbSettings(runId, base({ reverseAboveTenths: 180 }), 0, deps, 'next-day')).toEqual({ honoured: true, changeOn: '2026-12-10' })
     const rows = () => f.ib.reverseChanges.map((r) => [r.cycleId, r.effectiveOn, r.reverseAboveTenths])
     expect(rows()).toEqual([[c2, '2026-12-10', 180]])
     const id = f.ib.reverseChanges[0]!.id

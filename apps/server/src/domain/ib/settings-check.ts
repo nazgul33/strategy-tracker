@@ -2,11 +2,11 @@ import { nextTradingDay } from '@st/calendar'
 import type { ISODate } from '@st/core'
 import { formatT, ibReplay, type IbSettings } from '@st/strategies/infinite-buying'
 import { withRunLock } from '../run-lock'
+import { blockedNow } from './plan-blocked'
 import { changeToWrite, withChange } from './reverse-change'
 import type { IbRunRow } from './repo-types'
 import { checkReverseFits, readForPlan, type IbReadDeps } from './runs'
 import { sliceOf } from './slice'
-import { planView } from './view'
 
 export interface IbSettingsCheck {
   /**
@@ -28,26 +28,6 @@ export interface IbSettingsCheck {
   reverseDay: number
   /** The value that would apply to the order day, resolved. */
   aboveTenths: number
-}
-
-type PlanRead = Awaited<ReturnType<typeof readForPlan>>
-
-/**
- * Whether the order day's plan is blocked as the run stands (a pause, a hold, a split the calendar expects, an ended cycle, no close): the plan
- * is built with no stored reference and no assumptions, which only the orders depend on.
- */
-function blockedNow({ parts, cycle, morning, waiting, target, expectedSplit }: PlanRead): boolean {
-  return planView({
-    run: parts.run, cycle, morning, storedRef: null, date: target, waiting, assumedSplits: [], assumedDays: [], notCountedYet: null, early: [], expectedSplit,
-  }).blocked !== null
-}
-
-/**
- * Whether the owner's "now / next trading day" choice means anything for this run: it is active and its order day's plan is not blocked.
- * Inside the run lock (it may freeze the next cycle, as every read does).
- */
-export async function reverseChoiceApplies(run: IbRunRow, deps: IbReadDeps): Promise<boolean> {
-  return !blockedNow(await readForPlan(run, deps))
 }
 
 /**

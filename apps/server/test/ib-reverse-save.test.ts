@@ -16,6 +16,7 @@ const bodyOf = (over: Record<string, unknown> = {}) => ({ ...base(), costPpm: 0,
 async function setup(reverseAboveTenths?: number) {
   const f = makeFakes()
   const runId = await f.repos.ibRunRepo.create({ ...ibRunInput('TQQQ', 'Tq', '2026-12-07'), ...(reverseAboveTenths === undefined ? {} : { reverseAboveTenths }) })
+  for (const tradeDate of ['2026-12-07', '2026-12-08']) await f.repos.priceHistoryRepo.upsertClose({ ticker: 'TQQQ', tradeDate, close: 100_000n, high: null })
   const run = async () => (await f.repos.ibRunRepo.get(runId))!
   const save = (s: IbSettings, now = AM, from?: 'order-day' | 'next-day') => updateIbSettings(runId, s, 0, { repos: f.repos, now }, from)
   const rows = () => f.ib.reverseChanges.map((r) => [r.cycleId, r.effectiveOn, r.reverseAboveTenths])
@@ -63,7 +64,7 @@ describe('parseIbSettings and the threshold', () => {
 describe('updateIbSettings writes the change row', () => {
   test('174 from the order day: one row (cycle 1, 2026-12-08, 174); the run\'s value is 174', async () => {
     const s = await setup()
-    expect(await s.save(base({ reverseAboveTenths: 174 }))).toBe(true)
+    expect(await s.save(base({ reverseAboveTenths: 174 }))).toEqual({ honoured: false, changeOn: '2026-12-08' })
     expect(s.rows()).toEqual([[s.cycleId, '2026-12-08', 174]])
     expect((await s.run()).reverseAboveTenths).toBe(174)
   })
@@ -106,7 +107,7 @@ describe('updateIbSettings writes the change row', () => {
     const s = await setup(150)
     await expect(s.save(base({ splits: 40 }))).rejects.toMatchObject({ field: 'reverseAboveTenths' })
     expect(await s.run()).toMatchObject({ splits: 20, reverseAboveTenths: 150 })
-    expect(await s.save(base({ splits: 40, reverseAboveTenths: null }))).toBe(true)
+    expect(await s.save(base({ splits: 40, reverseAboveTenths: null }))).toEqual({ honoured: false, changeOn: '2026-12-08' })
     expect(await s.run()).toMatchObject({ splits: 40 })
     expect((await s.run()).reverseAboveTenths ?? null).toBeNull()
     expect(s.rows()).toEqual([[s.cycleId, '2026-12-08', null]])
@@ -146,7 +147,7 @@ describe('updateIbSettings writes the change row', () => {
     expect((await ensureCycle((await f.repos.ibRunRepo.get(runId))!, f.repos, '2026-12-07')).waiting).toBe(true)
     f.ib.reverseChanges.push({ id: 1, runId, cycleId: f.ib.cycles[0]!.id, effectiveOn: '2026-12-03', reverseAboveTenths: 150, createdAt: 'x' })
 
-    expect(await updateIbSettings(runId, base({ reverseAboveTenths: 174 }), 0, { repos: f.repos, now })).toBe(true)
+    expect(await updateIbSettings(runId, base({ reverseAboveTenths: 174 }), 0, { repos: f.repos, now })).toEqual({ honoured: false, changeOn: '2026-12-07' })
     expect(f.ib.reverseChanges.map((r) => [r.effectiveOn, r.reverseAboveTenths])).toEqual([['2026-12-03', 150], ['2026-12-07', 174]])
     expect(f.ib.cycles).toHaveLength(1)
     expect((await f.repos.ibRunRepo.get(runId))!.reverseAboveTenths).toBe(174)
@@ -161,7 +162,7 @@ describe('updateIbSettings writes the change row', () => {
     const deps = { repos: s.f.repos, now }
     expect((await ensureCycle((await s.f.repos.ibRunRepo.get(s.runId))!, s.f.repos, A_NEXT)).waiting).toBe(true)
 
-    expect(await updateIbSettings(s.runId, base({ poolCents: 1_000_000, reverseAboveTenths: 174 }), 700, deps)).toBe(true)
+    expect(await updateIbSettings(s.runId, base({ poolCents: 1_000_000, reverseAboveTenths: 174 }), 700, deps)).toEqual({ honoured: false, changeOn: A_NEXT })
     const cycleId = s.f.ib.cycles[0]!.id
     expect(s.f.ib.reverseChanges.map((r) => [r.cycleId, r.effectiveOn, r.reverseAboveTenths])).toEqual([[cycleId, A_NEXT, 174]])
 
@@ -181,7 +182,7 @@ describe('updateIbSettings writes the change row', () => {
     await fill('buy', 2_000_000_000n, '2026-12-07')
     await fill('sell', 1n, '2026-12-08')
     const now = { today: '2026-12-10', time: '05:00' }
-    expect(await updateIbSettings(runId, base({ reverseAboveTenths: 174 }), 0, { repos: f.repos, now })).toBe(true)
+    expect(await updateIbSettings(runId, base({ reverseAboveTenths: 174 }), 0, { repos: f.repos, now })).toEqual({ honoured: false, changeOn: null })
     expect(f.ib.reverseChanges).toEqual([])
     expect(f.ib.cycles).toHaveLength(1)
     expect((await f.repos.ibRunRepo.get(runId))!.reverseAboveTenths).toBe(174)
@@ -199,9 +200,29 @@ describe('updateIbSettings writes the change row', () => {
     expect(s.rows()).toEqual([[s.cycleId, '2026-12-08', 150], [cycle2.id, '2026-12-08', 174]])
   })
 
-  test('false for a run that does not exist', async () => {
+  test('null for a run that does not exist', async () => {
     const s = await setup()
-    expect(await updateIbSettings(1, base(), 0, { repos: s.f.repos, now: AM })).toBe(false)
+    expect(await updateIbSettings(1, base(), 0, { repos: s.f.repos, now: AM })).toBeNull()
+  })
+
+  test('a next-day choice on an active run with a final plan: { honoured: true, changeOn: "2026-12-09" }', async () => {
+    const s = await setup()
+    expect(await s.save(base({ reverseAboveTenths: 174 }), AM, 'next-day')).toEqual({ honoured: true, changeOn: '2026-12-09' })
+    expect(s.rows()).toEqual([[s.cycleId, '2026-12-09', 174]])
+  })
+
+  test('a next-day choice on a paused run: { honoured: false, changeOn: "2026-12-08" }', async () => {
+    const s = await setup()
+    await s.f.repos.ibRunRepo.updateStatus(s.runId, 'paused', null)
+    expect(await s.save(base({ reverseAboveTenths: 174 }), AM, 'next-day')).toEqual({ honoured: false, changeOn: '2026-12-08' })
+    expect(s.rows()).toEqual([[s.cycleId, '2026-12-08', 174]])
+  })
+
+  test('no choice: honoured false; a body without the key: changeOn null', async () => {
+    const s = await setup()
+    expect(await s.save(base({ reverseAboveTenths: 174 }))).toEqual({ honoured: false, changeOn: '2026-12-08' })
+    expect(await s.save(base({ volatilityPpm: 120_000 }), AM, 'next-day')).toEqual({ honoured: true, changeOn: null })
+    expect(await s.save(base({ volatilityPpm: 120_000 }))).toEqual({ honoured: false, changeOn: null })
   })
 })
 

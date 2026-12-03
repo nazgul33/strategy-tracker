@@ -8,10 +8,10 @@ import { runIbMorning } from '../src/pipeline/ib-day'
 import { IB_TODAY, addIbRun, ibDaySetup, ibFill, seedCloses, silence, type Fakes } from './ib-day-fixture'
 
 // N 20, pool 200_000: 175 shares at 10.00 are T 17.5, which is second-half with the default 19.0 and reverse above 17.4.
-async function logged() {
+async function logged(shares = 175) {
   const s = await ibDaySetup({}, { runs: 0 })
   const runId = await addIbRun(s.f, 'TQQQ', 'Tq', '2026-12-02')
-  await ibFill(s.f, runId, 'buy', 175, 100_000n, '2026-12-04')
+  await ibFill(s.f, runId, 'buy', shares, 100_000n, '2026-12-04')
   await seedCloses(s.f, 'TQQQ', [['2026-12-03', 100_000n], ['2026-12-04', 100_000n], ['2026-12-07', 100_000n], ['2026-12-08', 100_000n]])
   const restore = silence()
   try {
@@ -71,6 +71,14 @@ describe('checkLog with a reverse threshold', () => {
     const res = await check(f, runId, { ...row, stateJson: JSON.stringify(old) })
     expect(res.same).toBe(false)
     expect(res.fields).toContainEqual({ field: 'kind', logged: 'second-half', now: 'reverse' })
+  })
+
+  test('a row whose state records 300 under 20 splits is checked with the stored schedule', async () => {
+    // 195 shares at 10.00 are T 19.5: reverse by default (above 19.0), not above 30.0
+    const { f, runId, row } = await logged(195)
+    expect(JSON.parse(row.stateJson)).toMatchObject({ kind: 'reverse', reverseAboveTenths: 190 })
+    const edited = { ...JSON.parse(row.stateJson), reverseAboveTenths: 300 }
+    expect(await check(f, runId, { ...row, stateJson: JSON.stringify(edited) })).toMatchObject({ same: true, fields: [] })
   })
 
   test('a row of the day after a "next day" change checks with its own logged value', async () => {

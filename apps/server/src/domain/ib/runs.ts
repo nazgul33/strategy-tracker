@@ -10,6 +10,7 @@ import { ensureCycle } from './cycles'
 import { expectedSplitFor } from './expected-split'
 import type { IbLoadRepos } from './load'
 import { orderDay, pauseFrom, type NyNow } from './order-day'
+import { reverseChoiceApplies } from './plan-blocked'
 import { readingReference } from './reference-price'
 import { changeToWrite } from './reverse-change'
 import { SENT_KINDS } from './sent-orders'
@@ -143,24 +144,34 @@ export function setIbStatus(run: IbRunRow, status: RunStatus, deps: IbReadDeps):
 
 export type IbReverseFrom = 'order-day' | 'next-day'
 
+export interface IbSettingsSaved {
+  /** The choice was given and judged to apply under the save's lock. */
+  honoured: boolean
+  /** The change row's day; null when none was written. */
+  changeOn: ISODate | null
+}
+
 /**
- * False when the run does not exist. An ended cycle is frozen first, so the fee rate lands on the cycle that is current. The threshold (the
+ * Null when the run does not exist. An ended cycle is frozen first, so the fee rate lands on the cycle that is current. The threshold (the
  * body's, else the run's) must fit the latest cycle's splits and the saved ones, else IbBadInput('reverseAboveTenths') and nothing is written.
- * When the body carried the key (`s.reverseAboveTenths` not undefined) the change is dated the order day, or with `from` 'next-day' the
+ * When the body carried the key (`s.reverseAboveTenths` not undefined) the change is dated the order day, or with `choice` 'next-day' the
  * trading day after it; a save without the key never writes or moves a change row, and neither does a save while the latest cycle has ended
  * with no funds for the next: only the run's value changes then. A cycle that waits to be settled gets the row (it may go on).
- * `honours`, read under the lock before anything is written: whether the owner's choice of day means anything for this run; when it answers
- * false, `from` is read as 'order-day' (the caller keeps what it answered).
+ * `choice` is the owner's choice of day for the change. Absent: the change is dated the order day and `honoured` is false. Given: the plan is
+ * read under the lock (`readForPlan`, in place of `ensureCycle`) and `honoured` is whether the choice means anything for the run
+ * (`reverseChoiceApplies`); a choice that is not honoured is read as 'order-day'.
  */
 export function updateIbSettings(
-  runId: number, s: IbSettings, costPpm: number, deps: IbReadDeps, from: IbReverseFrom = 'order-day', honours?: (run: IbRunRow) => Promise<boolean>,
-): Promise<boolean> {
+  runId: number, s: IbSettings, costPpm: number, deps: IbReadDeps, choice?: IbReverseFrom,
+): Promise<IbSettingsSaved | null> {
   return withRunLock(runId, async () => {
     const run = await deps.repos.ibRunRepo.get(runId)
-    if (!run) return false
-    const day: IbReverseFrom = honours === undefined || (await honours(run)) ? from : 'order-day'
+    if (!run) return null
     const target = orderDay(deps.now)
-    const { parts, cycle, morning, waiting } = await ensureCycle(run, deps.repos, target)
+    const planned = choice === undefined ? null : await readForPlan(run, deps)
+    const { parts, cycle, morning, waiting } = planned ?? (await ensureCycle(run, deps.repos, target))
+    const honoured = planned !== null && reverseChoiceApplies(planned)
+    const day: IbReverseFrom = honoured && choice === 'next-day' ? 'next-day' : 'order-day'
     const carried = s.reverseAboveTenths !== undefined
     const resolved = carried ? (s.reverseAboveTenths ?? null) : (run.reverseAboveTenths ?? null)
     checkReverseFits(resolved, [cycle.splits, s.splits])
@@ -168,6 +179,6 @@ export function updateIbSettings(
     // to be settled may go on (settled as not filled), so it gets the row.
     const change = carried && (morning.kind !== 'cycle-ended' || waiting) ? changeToWrite(parts, cycle, day === 'next-day' ? nextTradingDay(target) : target, resolved) : null
     await deps.repos.ibRunRepo.updateSettings(runId, { ...s, reverseAboveTenths: resolved }, costPpm, change ?? undefined)
-    return true
+    return { honoured, changeOn: change?.effectiveOn ?? null }
   })
 }

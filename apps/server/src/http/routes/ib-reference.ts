@@ -4,7 +4,7 @@ import { fetchIbReference } from '../../domain/ib/fetch-reference'
 import { nyNowOf } from '../../domain/ib/order-day'
 import { ibMorningIdle } from '../../pipeline/ib-day'
 import { sendChangedOrders } from '../../wire/ib-orders'
-import { ibRunParam } from './ib-entries'
+import { httpNotify, ibRunParam } from './ib-entries'
 
 export function ibReferenceRouter(deps: HttpDeps): Hono {
   const r = new Hono()
@@ -17,7 +17,7 @@ export function ibReferenceRouter(deps: HttpDeps): Hono {
     if (await deps.askSplits(run.ticker, nyNowOf(deps).today)) return c.json({ error: 'ib-split-pending' }, 409)
     const outcome = await fetchIbReference(run, { repos: deps.repos, now: nyNowOf(deps), fetchPreMarketPrice: deps.fetchPreMarketPrice })
     const resent = outcome === 'stored' && await sendChangedOrders(run, deps.defaultSettings.digestLang, {
-      repos: deps.repos, now: nyNowOf(deps), notify: { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: deps.repos.notificationRepo },
+      repos: deps.repos, now: nyNowOf(deps), notify: httpNotify(deps),
     }, { onlyReplace: true })
     return c.json({ outcome, resent })
   })
