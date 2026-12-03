@@ -108,6 +108,48 @@ describe('T in the books walk', () => {
     expect(last.t.den <= 1_000_000_000n * BigInt(max)).toBe(true)
   })
 
+  describe('no cash left', () => {
+    const toZero: IbCorrection[] = [
+      { id: 1, kind: 'cash', effectiveOn: '2026-12-07', amountCents: -200_000 },
+      { id: 2, kind: 'cash', effectiveOn: '2026-12-08', amountCents: 200_000 },
+    ]
+    const mornings = ['2026-12-07', '2026-12-08', '2026-12-09'] as const
+
+    test('a cash correction to 0 and back leaves T 0 and the budget pool / N', () => {
+      const zero = ibBooks(cycle, [], toZero, '2026-12-07')
+      expect(zero.cashCents).toBe(0)
+      expect(formatT(zero.t)).toBe('0.000')
+      const back = ibBooks(cycle, [], toZero, '2026-12-09')
+      expect(back.cashCents).toBe(200_000)
+      expect(formatT(back.t)).toBe('0.000')
+      expect(ibBudgetCents(back.cashCents, back.t, 20)).toBe(10_000)
+    })
+
+    test('a cash correction to 0 and back keeps a T above 0', () => {
+      const buy = [fill(1, 'buy', 99, 100_000n, '2026-12-07')]
+      const corr: IbCorrection[] = [
+        { id: 1, kind: 'cash', effectiveOn: '2026-12-08', amountCents: -101_000 },
+        { id: 2, kind: 'cash', effectiveOn: '2026-12-09', amountCents: 101_000 },
+      ]
+      const zero = ibBooks(cycle, buy, corr, '2026-12-08')
+      expect(zero.cashCents).toBe(0)
+      expect(formatT(zero.t)).toBe('9.900')
+      const back = ibBooks(cycle, buy, corr, '2026-12-09')
+      expect(back.cashCents).toBe(101_000)
+      expect(formatT(back.t)).toBe('9.900')
+    })
+
+    test('a sell from 0 shares gives T 0', () => {
+      const b = ibBooks(cycle, [fill(1, 'sell', 5, 100_000n, '2026-12-07')], [], '2026-12-08')
+      expect(b.t).toEqual({ num: 0n, den: 1n })
+    })
+
+    test('ibBooksStepper equals ibBooks on every morning', () => {
+      const step = ibBooksStepper(cycle, [], toZero)
+      for (const m of mornings) expect(step(m)).toEqual(ibBooks(cycle, [], toZero, m))
+    })
+  })
+
   test('ibBudgetCents: cash when N − T <= 1, rounded half up otherwise', () => {
     expect(ibBudgetCents(6_000, { num: 39n, den: 2n }, 20)).toBe(6_000)
     expect(ibBudgetCents(140_000, { num: 5n, den: 1n }, 20)).toBe(9_333)

@@ -14,11 +14,16 @@ const G = 1_000_000_000n
 /**
  * `n` is the cycle's splits. T = N − K × cash with K = kn / kd: a buy only moves the cash, so T rises by exactly the
  * cash used; a sell or a cash correction sets K again so that T keeps its value (a sell: the share the remaining shares hold).
+ * With no cash left K cannot hold T, so `tParked` keeps T itself, in billionths, after a sell or a cash correction; a buy that
+ * leaves no cash makes T = N (`tParked` null).
  */
-interface State { shares: bigint; avg: bigint; cash: bigint; fees: bigint; gross: bigint; buys: number; sells: number; n: bigint; kn: bigint; kd: bigint }
+interface State {
+  shares: bigint; avg: bigint; cash: bigint; fees: bigint; gross: bigint; buys: number; sells: number; n: bigint; kn: bigint; kd: bigint
+  tParked: bigint | null
+}
 
 function tOf(s: State): IbFrac {
-  if (s.cash <= 0n) return { num: s.n, den: 1n }
+  if (s.cash <= 0n) return s.tParked === null ? { num: s.n, den: 1n } : { num: s.tParked, den: G }
   const num = s.n * s.kd - s.kn * s.cash
   if (num <= 0n) return { num: 0n, den: 1n }
   if (num >= s.n * s.kd) return { num: s.n, den: 1n }
@@ -31,8 +36,10 @@ function setK(s: State, tB: bigint): void {
   if (s.cash <= 0n) {
     s.kn = 0n
     s.kd = 1n
+    s.tParked = c
     return
   }
+  s.tParked = null
   s.kn = s.n * G - c
   s.kd = G * s.cash
 }
@@ -59,6 +66,7 @@ function apply(s: State, ev: Event): void {
       s.avg = s.shares > 0n ? roundDiv(s.avg * s.shares + f.price * n, s.shares + n) : f.price
       s.shares += n
       s.buys++
+      if (s.cash <= 0n) s.tParked = null
     } else {
       const t = tOf(s)
       const before = s.shares
@@ -90,7 +98,7 @@ function apply(s: State, ev: Event): void {
 function start(cycle: IbCycleParams): State {
   const pool = big('poolCents', cycle.poolCents)
   const n = BigInt(cycle.splits)
-  return { shares: 0n, avg: 0n, cash: pool, fees: 0n, gross: 0n, buys: 0, sells: 0, n, kn: n, kd: pool }
+  return { shares: 0n, avg: 0n, cash: pool, fees: 0n, gross: 0n, buys: 0, sells: 0, n, kn: n, kd: pool, tParked: null }
 }
 
 function summary(s: State): IbBooks {
