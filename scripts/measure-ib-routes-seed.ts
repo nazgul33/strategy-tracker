@@ -2,8 +2,9 @@
  * The story and the writes of `measure-ib-routes.ts`: one Infinite Buying run whose first cycle has 730 settled trading days, written through
  * the real repositories so that the routes read what a real run would have stored. Not part of the smoke.
  *
- * The prices are the shape of `ib-sim-scale.test.ts`: a close that falls 0.2% a day, a 04:00 `pre` candle and regular candles whose highs stay at
- * the reference (below any take-profit), 1-hour candles on the older days and 30-minute candles on the last 60. The run is the sim's own result:
+ * The prices keep the shape of `ib-sim-scale.test.ts` (a 04:00 `pre` candle and regular candles, 1-hour candles on the older days and 30-minute
+ * candles on the last 60) but oscillate: a daily wave on a drift that falls hard once (T goes into reverse mode), recovers, falls a little and
+ * then keeps falling slowly, so that orders fill on most days through the last one and no price reaches the take-profit (the cycle never ends). The run is the sim's own result:
  * its fills and day rows are stored as a real run settled as assumed every evening would have stored them, except the three days before the order
  * day D, which are neither settled nor booked (a real run's assumed days), and D, which has its sent row and its 04:00 candle only.
  */
@@ -21,7 +22,10 @@ export const TICKER = 'SIMQ'
 export const COST_PPM = 700
 export const TRADING_DAYS = 731
 const FIRST_DAY: ISODate = '2024-01-02'
-const FALL_PPM = -2_000
+/** A drift down with falls hard enough to push T into reverse mode and rises that stay below the take-profit, in [days, ppm a day] segments. */
+const DRIFT_SEGMENTS: [days: number, ppm: number][] = [[150, -1_500], [120, -9_000], [160, 2_500], [150, -1_500], [151, -2_500]]
+/** A daily wave (ppm of the previous close, a period of ten days), so that buys and sells fill on most days. */
+const WAVE_PPM = [20_000, 30_000, 10_000, -20_000, -35_000, -20_000, 15_000, 35_000, 5_000, -40_000]
 const CANDLE_DAYS = 60
 const START_CLOSE = 100_000n
 /** The last days before the order day that are neither settled nor booked. */
@@ -44,19 +48,21 @@ export function buildStory(): Story {
     if (isTradingDay(d)) daily.push(bar(d, START_CLOSE))
   }
   const candles: SimBar[] = []
+  const drift = DRIFT_SEGMENTS.flatMap(([n, ppm]) => Array<number>(n).fill(ppm))
   let close = START_CLOSE
   dates.forEach((d, i) => {
     const prev = close
-    close = roundDiv(close * BigInt(1_000_000 + FALL_PPM), 1_000_000n * 100n) * 100n
-    daily.push(bar(d, close))
+    close = roundDiv(close * BigInt(1_000_000 + drift[i]! + WAVE_PPM[i % WAVE_PPM.length]!), 1_000_000n * 100n) * 100n
+    const high = close > prev ? close : prev
+    daily.push({ ...bar(d, close), high })
     if (i >= dates.length - CANDLE_DAYS) {
       candles.push(
         candle('30m', d, '04:00', 'pre', { high: prev, close: prev }),
-        candle('30m', d, '09:30', 'regular', { open: prev, high: prev, close }),
-        candle('30m', d, '15:30', 'regular', { open: prev, high: prev, close }),
+        candle('30m', d, '09:30', 'regular', { open: prev, high, close }),
+        candle('30m', d, '15:30', 'regular', { open: prev, high, close }),
       )
     } else {
-      candles.push(candle('1h', d, '04:00', 'pre', { open: prev, high: prev, close: prev }), candle('1h', d, '09:30', 'regular', { open: prev, high: prev, close }))
+      candles.push(candle('1h', d, '04:00', 'pre', { open: prev, high: prev, close: prev }), candle('1h', d, '09:30', 'regular', { open: prev, high, close }))
     }
   })
   const settings: IbSettings = { ...defaultIbSettings(TICKER, 100_000), splits: 20, takeProfitPpm: 100_000, volatilityPpm: 100_000, poolCents: 100_000_000 }

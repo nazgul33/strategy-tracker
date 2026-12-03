@@ -83,7 +83,8 @@ async function main(): Promise<void> {
     if (!planOk) {
       throw new Error(`the stored run is not the sim's: plan ${detail.plan.kind} T ${detail.plan.t} ${detail.plan.shares} sh, sim ${simD.kind} T ${simD.t} ${simD.shares} sh`)
     }
-    console.log(`sanity: plan for ${orderDay} is ${detail.plan.kind}, T ${detail.plan.t}, ${detail.plan.shares} shares, as the sim has it`)
+    if (!(detail.pendingCount >= 1)) throw new Error(`the three unsettled days assume no fill: pendingCount ${detail.pendingCount}`)
+    console.log(`sanity: plan for ${orderDay} is ${detail.plan.kind}, T ${detail.plan.t}, ${detail.plan.shares} shares, as the sim has it; pendingCount ${detail.pendingCount}`)
 
     const { reverseAboveTenths: _stored, ...settings } = detail.run.settings as Record<string, unknown>
     const base = { ...settings, costPpm: detail.run.costPpm }
@@ -142,6 +143,9 @@ async function main(): Promise<void> {
     for (const r of results) console.log(`${r.label} | ${r.min} | ${r.max} | ${r.max > BAR_MS ? 'OVER' : 'no'}`)
     console.log(`\nover the bar: ${results.filter((r) => r.max > BAR_MS).map((r) => r.label).join('; ') || 'none'}`)
     console.log(`\ntrading days: ${TRADING_DAYS} (D ${orderDay}, sim days ${sim.days.length}, the last three before D not settled: from ${prevTradingDay(prevTradingDay(prevTradingDay(orderDay)))})`)
+    const reverse = sim.days.map((d) => d.kind === 'reverse')
+    const stretches = reverse.filter((r, i) => r && !reverse[i - 1]).length
+    console.log(`days with fills: ${new Set(sim.fills.map((f) => f.filledOn)).size}; reverse days: ${reverse.filter(Boolean).length} in ${stretches} stretch(es); assumed days open: ${detail.pendingCount}`)
     console.log(`fills: ${await count(`SELECT COUNT(*) AS n FROM ib_fills WHERE run_id = ${runId}`)} (sim ${sim.fills.length})`)
     console.log(`log rows: ${await count(`SELECT COUNT(*) AS n FROM ib_day_logs WHERE run_id = ${runId}`)}`)
     console.log(`candles 30m: ${await count(`SELECT COUNT(*) AS n FROM price_bars WHERE bar_size = '30m'`)}, 1h: ${await count(`SELECT COUNT(*) AS n FROM price_bars WHERE bar_size = '1h'`)}`)
