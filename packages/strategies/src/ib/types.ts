@@ -1,4 +1,5 @@
 import type { ISODate } from '@st/core'
+import type { IbReverseSchedule } from './reverse'
 import type { IbDayPlace } from './take-profit'
 
 export const INFINITE_BUYING = 'infinite-buying'
@@ -41,7 +42,11 @@ export function defaultIbSettings(ticker: string, poolCents: number): IbSettings
 }
 
 export interface IbFrac { num: bigint; den: bigint }
-export interface IbCycleParams { startDate: ISODate; poolCents: number; surplusCents: number; splits: IbSplits; volatilityPpm: number }
+export interface IbCycleParams {
+  startDate: ISODate; poolCents: number; surplusCents: number; splits: IbSplits; volatilityPpm: number
+  /** Absent: N − 1 on every morning. */
+  reverse?: IbReverseSchedule
+}
 /** `place`: where in its day the fill happened (absent: at the close). Within a day the books apply fills in that order, then by id. */
 export interface IbFill { id: number; side: 'buy' | 'sell'; shares: number; price: bigint; feeCents: number; filledOn: ISODate; place?: IbDayPlace }
 export type IbCorrection =
@@ -71,6 +76,8 @@ export interface IbMorning {
   reverseDay: number
   reverseEnteredOn: ISODate | null
   reverseReason: 't' | 'cash' | null
+  /** The threshold, in tenths, that applied to this morning; ibReplay always sets it (absent only in hand-built values: (splits − 1) × 10). */
+  reverseAboveTenths?: number
   returned: boolean
   lastClose: bigint | null
   prevCloses: bigint[]

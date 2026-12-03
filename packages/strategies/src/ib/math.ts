@@ -35,6 +35,13 @@ export function cmpFrac(a: IbFrac, whole: number): -1 | 0 | 1 {
   return a.num < rhs ? -1 : a.num > rhs ? 1 : 0
 }
 
+/** `a` against `tenths / 10`, exactly. */
+export function cmpTenths(a: IbFrac, tenths: number): -1 | 0 | 1 {
+  const lhs = a.num * 10n
+  const rhs = big('tenths', tenths) * a.den
+  return lhs < rhs ? -1 : lhs > rhs ? 1 : 0
+}
+
 export function starPpm(t: IbFrac, splits: IbSplits, volatilityPpm: number): number {
   const nd = BigInt(splits) * t.den
   return num(roundDiv(big('volatilityPpm', volatilityPpm) * (nd - 2n * t.num), nd))

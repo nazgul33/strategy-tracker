@@ -1,6 +1,7 @@
 import { formatUsd, roundDiv } from '@st/core/money'
 import { big, formatT, reverseExitAbove } from './math'
 import type { IbOrder, IbPlanInput } from './orders'
+import { tenthsText } from './reverse'
 import type { IbMorning, IbWarning } from './types'
 
 export type IbExplainCode =
@@ -40,8 +41,14 @@ export function ibExplain(x: IbTrace): IbExplainStep[] {
   add('mode', { kind: m.kind })
   if (reverse) {
     const exit = reverseExitAbove(m.books.avg, cycle.volatilityPpm)
-    add('reverse-entered', { on: m.reverseEnteredOn ?? '', reason: m.reverseReason ?? '', day: m.reverseDay })
-    add('reverse-exit-test', { lastClose: usd(m.lastClose), exitAbove: formatUsd(roundDiv(exit.num, exit.den)), t, tMax: cycle.splits - 1 })
+    const standard = (cycle.splits - 1) * 10
+    const above = m.reverseAboveTenths ?? standard
+    const entered: Record<string, string | number> = { on: m.reverseEnteredOn ?? '', reason: m.reverseReason ?? '', day: m.reverseDay }
+    if (m.reverseReason === 't' && above !== standard) entered.above = tenthsText(above)
+    add('reverse-entered', entered)
+    add('reverse-exit-test', {
+      lastClose: usd(m.lastClose), exitAbove: formatUsd(roundDiv(exit.num, exit.den)), t, tMax: above % 10 === 0 ? above / 10 : tenthsText(above),
+    })
   }
   if (m.returned && !reverse && m.kind !== 'first-buy') add('returned', {})
   if (m.books.shares > 0) add('t', { shares: m.books.shares, avg: formatUsd(m.books.avg), unit, t })

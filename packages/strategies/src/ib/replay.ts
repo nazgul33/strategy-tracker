@@ -2,7 +2,8 @@ import { roundDiv } from '@st/core/money'
 import type { ISODate } from '@st/core'
 import { isTradingDay, nextTradingDay, prevTradingDay } from '@st/calendar'
 import { ibBooksStepper } from './books'
-import { cmpFrac, ibT, reverseExitAbove } from './math'
+import { cmpFrac, cmpTenths, ibT, reverseExitAbove } from './math'
+import { reverseAboveOn } from './reverse'
 import type { IbClose, IbCorrection, IbCycleParams, IbDayKind, IbFill, IbHold, IbMode, IbMorning, IbPriceSplit, IbWarning } from './types'
 
 /** A stored close in the share basis of `morning`, read through the splits recorded for the ticker. */
@@ -61,8 +62,9 @@ export function ibReplay(i: {
     const lastRow = row >= 0 && closes[row]!.date === prev ? closes[row] : undefined
     const lastClose = lastRow ? ibCloseAt(lastRow, priceSplits, d) : null
     const warnings: IbWarning[] = d === target && lastClose === null ? ['missing-close'] : []
+    const above = reverseAboveOn(cycle, d)
     const out = (kind: IbDayKind): IbMorning => ({
-      date: d, kind, books, t, mode, reverseDay, reverseEnteredOn, reverseReason, returned, lastClose, prevCloses, warnings,
+      date: d, kind, books, t, mode, reverseDay, reverseEnteredOn, reverseReason, reverseAboveTenths: above, returned, lastClose, prevCloses, warnings,
     })
 
     if (books.shares === 0 && books.sells > 0) return out('cycle-ended')
@@ -83,7 +85,7 @@ export function ibReplay(i: {
     if (mode === 'reverse') {
       const exit = lastClose !== null
         && lastClose * 1_000_000n > reverseExitAbove(books.avg, cycle.volatilityPpm).num
-        && cmpFrac(t, n - 1) <= 0
+        && cmpTenths(t, above) <= 0
       if (exit) {
         mode = 'normal'
         reverseDay = 0
@@ -94,7 +96,7 @@ export function ibReplay(i: {
         reverseDay++
       }
     } else {
-      const byT = cmpFrac(t, n - 1) > 0
+      const byT = cmpTenths(t, above) > 0
       const byCash = !returned && books.cashCents * n < cycle.poolCents
       if (byT || byCash) {
         mode = 'reverse'
