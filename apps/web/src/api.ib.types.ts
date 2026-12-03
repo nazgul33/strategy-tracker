@@ -36,6 +36,17 @@ export interface IbSettingsDto {
   ladderCoverPpm: number;
   ladderMaxRows: number;
   compounding: boolean;
+  /** Reverse mode starts above this T, in tenths; null or absent: splits − 1. */
+  reverseAboveTenths?: number | null;
+}
+
+/** What saving the settings would do to the order day's mode (`POST /settings/check`); `flip` is null when nothing changes or nothing is asked. */
+export interface IbSettingsCheckDto {
+  flip: 'enters' | 'leaves' | null;
+  date: string;
+  t: string;
+  reverseDay: number;
+  aboveTenths: number;
 }
 
 export interface IbRunDto {
@@ -146,6 +157,8 @@ export interface IbPlanDto {
   reverseDay: number;
   reverseEnteredOn: string | null;
   reverseReason: 't' | 'cash' | null;
+  /** The threshold the plan was computed with, in tenths; absent in a plan logged before the setting. */
+  reverseAboveTenths?: number;
   returned: boolean;
   t: string;
   shares: number;

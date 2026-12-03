@@ -1,0 +1,83 @@
+// react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register().
+import { GlobalRegistrator } from '@happy-dom/global-registrator';
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import type { IbSettingsCheckDto } from '../../api.ib.types';
+
+GlobalRegistrator.register();
+
+const React = await import('react');
+const { createRoot } = await import('react-dom/client');
+const { act } = await import('react');
+const { IbReverseChoice } = await import('./IbReverseChoice');
+
+const d = React.createElement;
+
+declare global {
+  var IS_REACT_ACT_ENVIRONMENT: boolean | undefined;
+}
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+afterAll(() => {
+  GlobalRegistrator.unregister();
+  delete globalThis.IS_REACT_ACT_ENVIRONMENT;
+});
+
+const CHECK: IbSettingsCheckDto = { flip: 'enters', date: '2026-12-09', t: '17.500', reverseDay: 0, aboveTenths: 174 };
+
+describe('IbReverseChoice', () => {
+  let container: HTMLDivElement;
+  let root: ReturnType<typeof createRoot>;
+  let log: string[];
+
+  const mount = (check: IbSettingsCheckDto, busy = false) =>
+    act(async () =>
+      root.render(
+        d(IbReverseChoice, {
+          check,
+          busy,
+          onNow: () => log.push('now'),
+          onNext: () => log.push('next'),
+          onCancel: () => log.push('cancel'),
+        }),
+      ),
+    );
+  const buttons = () => [...document.querySelectorAll('button')];
+  const byText = (text: string) => buttons().find((b) => b.textContent === text)!;
+
+  beforeEach(() => {
+    log = [];
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  it('words the entering question with the three buttons', async () => {
+    await mount(CHECK);
+    expect(container.textContent).toContain('With 17.4, the plan for 2026-12-09 enters reverse mode (T is 17.500).');
+    expect(buttons().map((b) => b.textContent)).toEqual(['Cancel', 'Start from the next trading day', 'Enter reverse mode now and resend orders']);
+  });
+
+  it('words the leaving question and its button', async () => {
+    await mount({ ...CHECK, flip: 'leaves', aboveTenths: 190 });
+    expect(container.textContent).toContain('With 19.0, the plan for 2026-12-09 leaves reverse mode (T is 17.500).');
+    expect(byText('Leave reverse mode now and resend orders')).toBeDefined();
+  });
+
+  it('each button calls its own handler', async () => {
+    await mount(CHECK);
+    await act(async () => byText('Enter reverse mode now and resend orders').click());
+    await act(async () => byText('Start from the next trading day').click());
+    await act(async () => byText('Cancel').click());
+    expect(log).toEqual(['now', 'next', 'cancel']);
+  });
+
+  it('every button is off while busy', async () => {
+    await mount(CHECK, true);
+    expect(buttons().map((b) => b.disabled)).toEqual([true, true, true]);
+  });
+});

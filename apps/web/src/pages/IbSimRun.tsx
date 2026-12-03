@@ -5,6 +5,7 @@ import type { IbSimDto } from '../api.ib.sim.types';
 import { ApiError } from '../api.call';
 import { useAsync } from '../components/hooks';
 import { ppmPercent } from '../components/ib/ibText';
+import { reverseInputText } from '../components/ib/reverseText';
 import { IbSimCycleTable } from '../components/ib/sim/IbSimCycleTable';
 import { ibSimFailure } from '../components/ib/sim/ibSimErrors';
 import { SIM_TONE_CLASS, simPercentText } from '../components/ib/sim/ibSimText';
@@ -61,6 +62,11 @@ function Result({ sim }: { sim: IbSimDto }) {
       <p data-testid="ibSimHead" className="text-sm text-muted-foreground">
         {headLine(t, sim)}
       </p>
+      {typeof sim.settings.reverseAboveTenths === 'number' && (
+        <p data-testid="ibSimReverseAbove" className="text-sm text-muted-foreground">
+          {t('ib.sim.reverseAbove', { value: reverseInputText(sim.settings.reverseAboveTenths) })}
+        </p>
+      )}
       <Card>
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
           <Figure id="endValue" label={t('ib.sim.fig.endValue')}>

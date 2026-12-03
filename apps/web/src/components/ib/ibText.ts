@@ -13,6 +13,7 @@ import type {
 } from '../../api.ib.types';
 import type { Translate } from '../../errortext';
 import { usdToCents } from '../../usd';
+import { parseReverseText, reverseFitsSplits } from './reverseText';
 
 export const IB_TICKER_RE = /^[A-Za-z.]{1,10}$/;
 export const IB_MAX_NAME = 128;
@@ -124,6 +125,8 @@ export interface IbSettingsText {
   ladderCover: string;
   ladderRows: string;
   compounding: boolean;
+  /** The reverse-mode threshold as typed (one decimal); empty: splits − 1. */
+  reverseAbove: string;
 }
 
 /** The form's starting text; the two percentages come from `defaultPercentText`, the pool is typed. */
@@ -139,6 +142,7 @@ export const IB_DEFAULT_SETTINGS_TEXT: IbSettingsText = {
   ladderCover: '30',
   ladderRows: '30',
   compounding: false,
+  reverseAbove: '',
 };
 
 type Range = { min: number; max: number };
@@ -169,6 +173,10 @@ export function parseIbSettingsText(s: IbSettingsText): { settings: IbSettingsDt
   const rowsText = s.ladderRows.trim();
   const ladderMaxRows = Number(rowsText);
   if (!/^\d+$/.test(rowsText) || ladderMaxRows > 30) return { errorKey: 'ib.invalidLadderRows' };
+  const reverseAboveTenths = parseReverseText(s.reverseAbove);
+  if (reverseAboveTenths === 'invalid' || (reverseAboveTenths !== null && !reverseFitsSplits(reverseAboveTenths, s.splits))) {
+    return { errorKey: 'ib.invalidReverseAbove' };
+  }
   return {
     settings: {
       splits: s.splits,
@@ -182,6 +190,7 @@ export function parseIbSettingsText(s: IbSettingsText): { settings: IbSettingsDt
       ladderCoverPpm,
       ladderMaxRows,
       compounding: s.compounding,
+      ...(reverseAboveTenths === null ? {} : { reverseAboveTenths }),
     },
   };
 }

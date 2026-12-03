@@ -211,6 +211,23 @@ describe('parseIbSettingsText', () => {
     expect(zero).toMatchObject({ settings: { firstBigPpm: 0, midBigPpm: 0, ladderMaxRows: 30, takeProfitPpm: 5_000_000 } });
   });
 
+  it('adds the reverse threshold in tenths only when the field is not empty', () => {
+    const with20 = { ...base, splits: 20 as const };
+    expect(parseIbSettingsText({ ...with20, reverseAbove: '17.4' })).toMatchObject({ settings: { reverseAboveTenths: 174 } });
+    expect(parseIbSettingsText({ ...with20, reverseAbove: '10' })).toMatchObject({ settings: { reverseAboveTenths: 100 } });
+    const empty = parseIbSettingsText(with20);
+    expect('settings' in empty && 'reverseAboveTenths' in empty.settings).toBe(false);
+  });
+
+  it('refuses a reverse threshold that is malformed or outside half the splits to below the splits, after the ladder rows', () => {
+    const with20 = { ...base, splits: 20 as const };
+    for (const text of ['20', '9.9', '17.55', 'abc', '-1']) {
+      expect(parseIbSettingsText({ ...with20, reverseAbove: text })).toEqual({ errorKey: 'ib.invalidReverseAbove' });
+    }
+    expect(parseIbSettingsText({ ...base, reverseAbove: '17.4' })).toEqual({ errorKey: 'ib.invalidReverseAbove' });
+    expect(parseIbSettingsText({ ...with20, ladderRows: '31', reverseAbove: 'x' })).toEqual({ errorKey: 'ib.invalidLadderRows' });
+  });
+
   it('reports the first failing field in form order', () => {
     expect(parseIbSettingsText({ ...base, pool: '', volatility: 'x' })).toEqual({ errorKey: 'ib.invalidPool' });
     expect(parseIbSettingsText({ ...base, volatility: 'x', takeProfit: 'x' })).toEqual({ errorKey: 'ib.invalidVolatility' });
