@@ -54,11 +54,11 @@ The three items of #219 that were decided to stay:
 
 The deferred minors of the reviews of this branch, not fixed:
 
-- Task 1: no test for a cash correction to 0 or less (T becomes N) or a sell from 0 shares (T becomes 0); `ibBudgetCents` answers a negative cash as it is; the 730-day bound test of T's denominator is near-tautological (`ib-sim-scale.test.ts`, 1.8 s, is the real guard).
+- Task 1: `ibBudgetCents` answers a negative cash as it is; the 730-day bound test of T's denominator is near-tautological (`ib-sim-scale.test.ts`, 1.8 s, is the real guard).
 - Task 2: `http-ib-log.test.ts` inserts a log row with `engineVersion: 1` (a parse-only test).
 - Task 3: the fake `ibCycleRepo.open` stores `reverseOnPrice: false` as a key when it is passed (no caller passes it); the fake's `applyRewrite` finds ids by a quadratic scan (tests only).
-- Task 4: stale doc comments in `settings-check.ts` ("the threshold change", "the key"); the "carried and the cycle not ended with no funds" condition is written twice (`runs.ts`, `settings-check.ts`); the take-back's closed check runs after `ensureCycle` and may open a closed run's next cycle first; the second half of `ib-reverse-take-back.test.ts` asserts rows only, not the run's values.
-- Task 5: no test posts a cash correction on a closed run whose latest cycle has no buy (the status-independence ruling); the title of the test at `http-ib-corrections.test.ts:34` says "from its date" though the date is no longer read; `cashLanding`'s `waiting` argument never decides in a reachable state (a waiting cycle has bought, so `cycleHasBuy` already refuses it), kept as the design says.
+- Task 4: the "carried and the cycle not ended with no funds" condition is written twice (`runs.ts`, `settings-check.ts`); the take-back's closed check runs after `ensureCycle` and may open a closed run's next cycle first; the second half of `ib-reverse-take-back.test.ts` asserts rows only, not the run's values.
+- Task 5: `cashLanding`'s `waiting` argument never decides in a reachable state (a waiting cycle has bought, so `cycleHasBuy` already refuses it), kept as the design says.
 - Task 6: `IbSummary.tsx` chooses the label by `typeof budgetCents` and the value by `??` (`IbLogState.tsx` uses one ternary); `IbReverseChoice` types its body as `object`; no test for a closed run with a pending box change (no button, the box named).
 - Task 7: the title of a test in `IbCorrectionsPanel.test.tsx` promises "the banners keep theirs" but asserts nothing about banners; the JSX of the new block in `IbRun.tsx` is laid out oddly; a new test in `IbOrdersPanel.test.tsx` repeats the edited `it.each` row.
 - Task 8: `IbSimRun.test.tsx` duplicates the mount of the "stored before the setting" case; the sim HTTP case does not pin that `false` is stored (or absent) when the box is not sent.
