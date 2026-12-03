@@ -19,7 +19,8 @@ export function firstCycleRow(input: IbSimInput, firstDay: ISODate): IbCycleRow 
   const { settings } = input
   return {
     id: 1, runId: 0, seq: 1, startDate: firstDay, poolCents: settings.poolCents, surplusCents: 0, splits: settings.splits,
-    volatilityPpm: settings.volatilityPpm, costPpm: input.costPpm, openFillId: 0, createdAt: '',
+    volatilityPpm: settings.volatilityPpm, costPpm: input.costPpm, openFillId: 0,
+    reverseAboveTenths: settings.reverseAboveTenths ?? null, createdAt: '',
   }
 }
 

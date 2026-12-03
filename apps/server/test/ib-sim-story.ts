@@ -26,7 +26,7 @@ const cents = (price: bigint, ppm: number): bigint => roundDiv(price * BigInt(1_
  * pre-market candle (the day's reference, within 0.1% of the last close) and regular candles whose highs stay at the reference, below any
  * take-profit; the daily high is the close. A fall, then a rise that sells the first cycle out by the daily high, then spike days.
  */
-export function simStory(o: { compounding: boolean }): SimStory {
+export function simStory(o: { compounding: boolean; reverseAboveTenths?: number }): SimStory {
   const closes: bigint[] = []
   for (const [n, ppm] of SEGMENTS) for (let i = 0; i < n; i++) closes.push(cents(closes.at(-1) ?? LEAD_CLOSE, ppm))
   const dates: ISODate[] = [FIRST_DAY]
@@ -50,7 +50,7 @@ export function simStory(o: { compounding: boolean }): SimStory {
     if (spike) candles.push(c30(d, spike[0], spike[1], { open: r, high: p * 2n, close: r }))
   })
   return {
-    ticker: 'SIMQ', settings: simSettings({ compounding: o.compounding }), costPpm: COST_PPM, firstDay: FIRST_DAY, lastDay: dates.at(-1)!, daily,
+    ticker: 'SIMQ', settings: simSettings({ compounding: o.compounding, ...(o.reverseAboveTenths === undefined ? {} : { reverseAboveTenths: o.reverseAboveTenths }) }), costPpm: COST_PPM, firstDay: FIRST_DAY, lastDay: dates.at(-1)!, daily,
     candles: candles.sort((a, b) => a.startAt - b.startAt),
   }
 }
