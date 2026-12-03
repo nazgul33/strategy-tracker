@@ -8,7 +8,7 @@ GlobalRegistrator.register();
 const React = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { act } = await import('react');
-const { IbReverseChoice } = await import('./IbReverseChoice');
+const { IbReverseChoice, reverseChoiceWording } = await import('./IbReverseChoice');
 
 const d = React.createElement;
 
@@ -29,11 +29,12 @@ describe('IbReverseChoice', () => {
   let root: ReturnType<typeof createRoot>;
   let log: string[];
 
-  const mount = (check: IbSettingsCheckDto, busy = false) =>
+  const mount = (check: IbSettingsCheckDto, busy = false, body: object = {}) =>
     act(async () =>
       root.render(
         d(IbReverseChoice, {
           check,
+          body,
           busy,
           onNow: () => log.push('now'),
           onNext: () => log.push('next'),
@@ -110,5 +111,22 @@ describe('IbReverseChoice', () => {
     expect(container.querySelector('p')!.textContent).toBe('With 17.4, the plan for 2026-12-09 enters reverse mode (T is 17.500).');
     await mount({ ...CHECK, flip: 'leaves', aboveTenths: 190 });
     expect(container.querySelector('p')!.textContent).toBe('With 19.0, the plan for 2026-12-09 leaves reverse mode (T is 17.500).');
+  });
+
+  it('reverseChoiceWording: threshold wording only with deferrable true and no reverseOnPrice in the body', () => {
+    expect(reverseChoiceWording(CHECK, {})).toBe('ib.reverseChoice.enters');
+    expect(reverseChoiceWording(CHECK, { reverseAboveTenths: 174 })).toBe('ib.reverseChoice.enters');
+    expect(reverseChoiceWording({ ...CHECK, flip: 'leaves' }, {})).toBe('ib.reverseChoice.leaves');
+    expect(reverseChoiceWording(CHECK, { reverseOnPrice: true })).toBe('ib.reverseChoice.entersSettings');
+    expect(reverseChoiceWording(CHECK, { reverseOnPrice: false })).toBe('ib.reverseChoice.entersSettings');
+    expect(reverseChoiceWording({ ...CHECK, flip: 'leaves' }, { reverseOnPrice: false })).toBe('ib.reverseChoice.leavesSettings');
+    expect(reverseChoiceWording({ ...CHECK, deferrable: false }, {})).toBe('ib.reverseChoice.entersSettings');
+    expect(reverseChoiceWording({ ...CHECK, flip: 'leaves', deferrable: false }, {})).toBe('ib.reverseChoice.leavesSettings');
+  });
+
+  it('a body with the box asks with the settings wording and still offers the next-day button when deferrable', async () => {
+    await mount({ ...CHECK, aboveTenths: 190 }, false, { reverseOnPrice: true });
+    expect(container.querySelector('p')!.textContent).toBe('With the new settings, the plan for 2026-12-09 enters reverse mode (T is 17.500).');
+    expect(buttons().map((b) => b.textContent)).toEqual(['Cancel', 'Start from the next trading day', 'Enter reverse mode now and resend orders']);
   });
 });

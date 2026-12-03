@@ -94,6 +94,7 @@ const SETTING_KEYS = [
   'ladderMaxRows',
   'compounding',
   'reverseAboveTenths',
+  'reverseOnPrice',
   'costPpm',
 ] as const;
 
@@ -107,7 +108,7 @@ function createBody(input: IbCreateInput): Record<string, unknown> {
   return body;
 }
 
-// `reverseAboveTenths` goes only when given (null clears it); `reverseFrom` only when the owner chose.
+// `reverseAboveTenths` and `reverseOnPrice` go only when given (null clears the threshold); `reverseFrom` only when the owner chose.
 function settingsBody(s: IbSettingsDto & { costPpm: number }, from?: 'now' | 'next'): Record<string, unknown> {
   const body: Record<string, unknown> = Object.fromEntries(SETTING_KEYS.filter((key) => s[key] !== undefined).map((key) => [key, s[key]]));
   if (from !== undefined) body.reverseFrom = from;

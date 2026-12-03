@@ -20,7 +20,7 @@ export function IbLogState({ state: s, title }: { state: IbLogStateDto; title?: 
     [t('ib.statAvg'), priceUsd(s.avg)],
     [t('ib.colShares'), s.shares],
     [t('ib.colCash'), centsUsd(s.cashCents)],
-    [t('ib.statUnit'), centsUsd(s.unitCents)],
+    typeof s.budgetCents === 'number' ? [t('ib.statBudget'), centsUsd(s.budgetCents)] : [t('ib.statUnit'), centsUsd(s.unitCents ?? null)],
     [t('ib.statRef'), s.ref === null ? '—' : `${priceUsd(s.ref.price)} (${refSourceText(t, s.ref.source)})`],
     [t('ib.colLastClose'), priceUsd(s.lastClose)],
   );

@@ -81,7 +81,7 @@ describe('IbExplain', () => {
       'Mode: First half.',
       'T = shares 8 × average price $60.86 ÷ unit $500.00 = 1.000 (at most the number of splits).',
       'Half: T 1.000 against half the splits (10) puts this day in the first half.',
-      'Cash $5,131.20; unit $500.00; surplus set aside $0.00.',
+      'Cash $5,131.20; surplus set aside $0.00.',
       'Buy amount = one unit (pool ÷ splits) = $500.00; divided by (1 + fee rate 0.000%) the orders are sized on $500.00.',
       'Star % = accepted volatility range 20% × (1 − 2 × T 1.000 ÷ 20 splits) = 18%; star price = average $60.86 × (1 + 18%) = $71.81.',
       'Reference price $60.00 (pre-market price); the order price acceptance range is $42.00 to $78.00.',
@@ -156,6 +156,37 @@ describe('IbExplain', () => {
 
   it('groups thousands in dollar values', async () => {
     await render([step('cash', { cash: '12345.60', unit: '1000.00', surplus: '0.00' })]);
-    expect(lines()[0]).toBe('Cash $12,345.60; unit $1,000.00; surplus set aside $0.00.');
+    expect(lines()[0]).toBe('Cash $12,345.60; surplus set aside $0.00.');
+  });
+
+  it('words t-running, reverse-stay-test, the new budget sources and the price reason', async () => {
+    await render([
+      step('t-running', { t: '13.436', n: 40 }),
+      step('reverse-stay-test', { lastClose: '31.02', line: '34.17', oneShare: '31.25', t: '39.214', tMax: 39 }),
+      step('buy-amount', { source: 'budget', amount: '544.47', feePpm: 700, net: '544.09' }),
+      step('buy-amount', { source: 'all-cash', amount: '544.47', feePpm: 0, net: '544.47' }),
+      step('buy-amount', { source: 'quarter-capped', amount: '544.47', feePpm: 0, net: '544.47' }),
+      step('reverse-entered', { on: '2026-12-02', reason: 'price', day: 1 }),
+    ]);
+    const [running, stay, budget, allCash, capped, entered] = lines();
+    expect(running).toBe(
+      'T = 13.436 of 40 splits: each buy adds (splits − T) × the cash it used ÷ the cash before it, and each sell keeps the share of T the remaining shares hold.',
+    );
+    expect(stay).toBe(
+      'Reverse mode stays on while the last close ($31.02) is below average × (1 − accepted volatility range) = $34.17, the cash cannot buy one share at the last close with the fee ($31.25), or T (39.214) is above 39.',
+    );
+    expect(budget).toContain('Buy amount = cash ÷ (splits − T) = $544.47');
+    expect(allCash).toContain('= all the cash (splits − T is 1 or less) =');
+    expect(capped).toContain('= cash ÷ (splits − T), which is less than a quarter of the cash (reverse mode) =');
+    expect(entered).toBe(
+      'Reverse mode, day 1: entered on 2026-12-02 because the last close fell below average × (1 − accepted volatility range).',
+    );
+  });
+
+  it('words the new steps in Korean', async () => {
+    localStorage.setItem('st-lang', 'ko');
+    await render([step('t-running', { t: '13.436', n: 40 }), step('reverse-entered', { on: '2026-12-02', reason: 'price', day: 1 })]);
+    expect(lines()[0]).toBe('T = 13.436 (분할 40): 매수할 때마다 (분할 수 − T) × 쓴 현금 ÷ 매수 전 현금만큼 늘고, 매도할 때마다 남은 주식의 비율만큼 줄어듭니다.');
+    expect(lines()[1]).toContain('직전 종가가 평단가 × (1 − 허용 변동폭) 아래로 내려감');
   });
 });

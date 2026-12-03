@@ -34,8 +34,13 @@ async function flush() {
   }
 }
 
-const PENDING: IbReverseDto = { aboveTenths: 190, isDefault: true, pending: { from: '2026-12-09', aboveTenths: 174, isDefault: false } };
-const TAKEN_BACK: IbReverseDto = { aboveTenths: 190, isDefault: true, pending: null };
+const PENDING: IbReverseDto = {
+  aboveTenths: 190,
+  isDefault: true,
+  onPrice: false,
+  pending: { from: '2026-12-09', aboveTenths: 174, isDefault: false, onPrice: false },
+};
+const TAKEN_BACK: IbReverseDto = { aboveTenths: 190, isDefault: true, onPrice: false, pending: null };
 
 describe('IbRunPage: the reverse threshold line', () => {
   let container: HTMLDivElement;
@@ -44,6 +49,7 @@ describe('IbRunPage: the reverse threshold line', () => {
   let reverse: IbReverseDto | undefined;
   let status: 'active' | 'closed';
   let detailGets: number;
+  const del = { method: 'DELETE' as const, url: '/api/ib/runs/5/reverse-changes/2026-12-09', status: 204, json: undefined as unknown };
 
   const byId = (id: string) => document.querySelector(`[data-testid="${id}"]`);
   const render = async () => {
@@ -55,8 +61,10 @@ describe('IbRunPage: the reverse threshold line', () => {
     reverse = PENDING;
     status = 'active';
     detailGets = 0;
+    del.status = 204;
+    del.json = undefined;
     calls = installFetchStub([
-      { method: 'DELETE', url: '/api/ib/runs/5/reverse-changes/2026-12-09', status: 204, json: undefined },
+      del,
       { url: '/corrections', json: [] },
       { url: '/notifications', json: [] },
       { url: '/cycles', json: [] },
@@ -96,6 +104,19 @@ describe('IbRunPage: the reverse threshold line', () => {
     expect(detailGets).toBe(2);
     expect(byId('ibReverseLine')!.textContent).toBe('Reverse mode above T 19.0 (default)');
     expect(byId('ibReverseTakeBack')).toBeNull();
+  });
+
+  it('the "no longer pending" note survives the re-read after a 404', async () => {
+    await render();
+    del.status = 404;
+    del.json = { error: 'not found' };
+    reverse = TAKEN_BACK;
+    await act(async () => (byId('ibReverseTakeBack') as HTMLButtonElement).click());
+    await flush();
+    expect(detailGets).toBe(2);
+    expect(byId('ibReverseTakeBack')).toBeNull();
+    expect(byId('ibReverseLine')!.textContent).toBe('Reverse mode above T 19.0 (default)');
+    expect(byId('ibReverseNote')!.textContent).toBe('This change is no longer pending.');
   });
 
   it('a closed run shows the pending change without the button', async () => {

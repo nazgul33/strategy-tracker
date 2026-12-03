@@ -134,4 +134,13 @@ describe('IbSummary', () => {
     await render({ ...IB_DETAIL, pendingCount: 0 });
     expect(included()).toBeNull();
   });
+
+  it('a plan with budgetCents shows "Daily budget"; one with unitCents shows "Unit"', async () => {
+    const { unitCents: _unit, ...engine5 } = IB_DETAIL.plan;
+    await render({ ...IB_DETAIL, plan: { ...engine5, budgetCents: 31_250 } });
+    expect(stat('Daily budget')).toBe('$312.50');
+    expect([...container.querySelectorAll('dt, div, span')].some((e) => e.children.length === 0 && e.textContent === 'Unit')).toBe(false);
+    await render(IB_DETAIL);
+    expect(stat('Unit')).toBe('$500.00');
+  });
 });

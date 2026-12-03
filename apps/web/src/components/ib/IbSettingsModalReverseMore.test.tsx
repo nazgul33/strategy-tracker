@@ -1,11 +1,13 @@
-// More cases of the settings dialog's reverse threshold: the wording by `deferrable`, the splits message, the question's buttons while a save runs.
+// More cases of the settings dialog's reverse settings: the wording by `deferrable` and the box, the splits message, the price-trigger box,
+// the question's buttons while a save runs.
 // react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register().
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { lookup } from '../../i18n/catalog';
-import { elementByTestId } from '../../testing/dom';
+import { elementByTestId, inputByTestId } from '../../testing/dom';
 import type { FetchCalls } from '../../testing/fetchStub';
 import { holdNext } from '../../testing/holdFetch';
+import { IB_RUN, IB_SETTINGS } from '../../testing/ib';
 import { BASE_BODY, ENTERS, settingsModalHarness, withThreshold } from '../../testing/ibSettingsModal';
 
 GlobalRegistrator.register();
@@ -82,5 +84,57 @@ describe('IbSettingsModal reverse threshold, more', () => {
     expect(calls[1]!.body).toEqual({ ...BASE_BODY, reverseAboveTenths: 174, reverseFrom: 'now' });
     expect(statusText()).toBe(lookup('en', 'ib.settingsSaved'));
     expect(saved).toBe(1);
+  });
+
+  const withBox = (onPrice: boolean) => ({ ...IB_RUN, settings: { ...IB_SETTINGS, reverseOnPrice: onPrice } });
+  const tick = () => act(async () => inputByTestId('ibReverseOnPrice').click());
+
+  it('sends reverseOnPrice only when the box differs from the stored value', async () => {
+    await tick();
+    await press('Save');
+    expect(calls.map((c) => c.url)).toEqual(['/api/ib/runs/5/settings/check', '/api/ib/runs/5/settings']);
+    expect(calls[0]!.body).toEqual({ ...BASE_BODY, reverseOnPrice: true });
+    expect(calls[1]!.body).toEqual({ ...BASE_BODY, reverseOnPrice: true });
+
+    await mount(withBox(true));
+    expect(inputByTestId('ibReverseOnPrice').checked).toBe(true);
+    await press('Save');
+    expect('reverseOnPrice' in (calls[2]!.body as object)).toBe(false);
+    expect(calls[2]!.body).toEqual(BASE_BODY);
+
+    await mount(withBox(true));
+    await tick();
+    await press('Save');
+    expect(calls[4]!.body).toEqual({ ...BASE_BODY, reverseOnPrice: false });
+  });
+
+  it('a box flip asks with the settings wording even when deferrable is true; "Start from the next trading day" shows', async () => {
+    check.json = { ...ENTERS, t: '10.000' };
+    await tick();
+    await press('Save');
+    expect(elementByTestId('ibReverseChoice').querySelector('p')!.textContent).toBe(
+      'With the new settings, the plan for 2026-12-09 enters reverse mode (T is 10.000).',
+    );
+    const buttons = [...elementByTestId('ibReverseChoice').querySelectorAll('button')];
+    expect(buttons.map((b) => b.textContent)).toEqual(['Cancel', 'Start from the next trading day', 'Enter reverse mode now and resend orders']);
+    await press('Start from the next trading day');
+    expect(calls[1]!.body).toEqual({ ...BASE_BODY, reverseOnPrice: true, reverseFrom: 'next' });
+  });
+
+  it('a stored 17.4 typed " 17.4 " with the splits changed to 40 gives the splits message (the field text is trimmed)', async () => {
+    await mount(withThreshold(174));
+    await choose('ibSplitsSelect', '40');
+    await type('ibReverseAboveInput', ' 17.4 ');
+    await press('Save');
+    expect(calls).toHaveLength(0);
+    expect(alertText()).toBe(lookup('en', 'ib.invalidReverseAboveSplits', { value: '17.4', splits: 40 }));
+  });
+
+  it('a paused run saves the box in one request', async () => {
+    await mount({ ...IB_RUN, status: 'paused' });
+    await tick();
+    await press('Save');
+    expect(calls.map((c) => c.url)).toEqual(['/api/ib/runs/5/settings']);
+    expect(calls[0]!.body).toEqual({ ...BASE_BODY, reverseOnPrice: true });
   });
 });

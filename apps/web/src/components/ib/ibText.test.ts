@@ -219,6 +219,15 @@ describe('parseIbSettingsText', () => {
     expect('settings' in empty && 'reverseAboveTenths' in empty.settings).toBe(false);
   });
 
+  it('adds reverseOnPrice: true only when the box is ticked', () => {
+    const on = parseIbSettingsText({ ...base, reverseOnPrice: true });
+    expect(on).toMatchObject({ settings: { reverseOnPrice: true } });
+    for (const text of [base, { ...base, reverseOnPrice: false }]) {
+      const off = parseIbSettingsText(text);
+      expect('settings' in off && 'reverseOnPrice' in off.settings).toBe(false);
+    }
+  });
+
   it('refuses a reverse threshold that is malformed or outside half the splits to below the splits, after the ladder rows', () => {
     const with20 = { ...base, splits: 20 as const };
     for (const text of ['20', '9.9', '17.55', 'abc', '-1']) {

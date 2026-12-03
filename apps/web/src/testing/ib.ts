@@ -76,7 +76,6 @@ export const IB_PLAN: IbPlanDto = {
   reverseDay: 0,
   reverseEnteredOn: null,
   reverseReason: null,
-  returned: false,
   t: '1.000',
   shares: 8,
   avg: '608600',

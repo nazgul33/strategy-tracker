@@ -5,14 +5,29 @@ import { useT } from '../../i18n';
 import { Button } from '../ui';
 import { reverseInputText } from './reverseText';
 
+type Wording = 'ib.reverseChoice.enters' | 'ib.reverseChoice.leaves' | 'ib.reverseChoice.entersSettings' | 'ib.reverseChoice.leavesSettings';
+
+/**
+ * The threshold is named only when it alone caused the flip: the check says that dating the change the next trading day avoids it
+ * (`deferrable`) and the save does not carry the price-trigger box. Otherwise the new settings as a whole did.
+ */
+export function reverseChoiceWording(check: IbSettingsCheckDto, body: object): Wording {
+  const byThreshold = check.deferrable === true && !('reverseOnPrice' in body);
+  if (check.flip === 'enters') return byThreshold ? 'ib.reverseChoice.enters' : 'ib.reverseChoice.entersSettings';
+  return byThreshold ? 'ib.reverseChoice.leaves' : 'ib.reverseChoice.leavesSettings';
+}
+
 export function IbReverseChoice({
   check,
+  body,
   busy,
   onNow,
   onNext,
   onCancel,
 }: {
   check: IbSettingsCheckDto;
+  /** The save's body, which says whether the price-trigger box is part of it. */
+  body: object;
   busy: boolean;
   onNow: () => void;
   onNext: () => void;
@@ -20,19 +35,10 @@ export function IbReverseChoice({
 }) {
   const t = useT();
   const enters = check.flip === 'enters';
-  // The threshold is named only when it alone caused the flip (the next-day choice is offered then); otherwise the new settings did.
-  const byThreshold = check.deferrable === true;
-  const wording = enters
-    ? byThreshold
-      ? 'ib.reverseChoice.enters'
-      : 'ib.reverseChoice.entersSettings'
-    : byThreshold
-      ? 'ib.reverseChoice.leaves'
-      : 'ib.reverseChoice.leavesSettings';
   return (
     <div className="space-y-3" data-testid="ibReverseChoice">
       <p className="text-sm">
-        {t(wording, {
+        {t(reverseChoiceWording(check, body), {
           value: reverseInputText(check.aboveTenths),
           date: check.date,
           t: check.t,

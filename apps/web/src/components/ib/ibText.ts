@@ -127,6 +127,8 @@ export interface IbSettingsText {
   compounding: boolean;
   /** The reverse-mode threshold as typed (one decimal); empty: splits − 1. */
   reverseAbove: string;
+  /** The price trigger box; absent: off. */
+  reverseOnPrice?: boolean;
 }
 
 /** The form's starting text; the two percentages come from `defaultPercentText`, the pool is typed. */
@@ -191,6 +193,7 @@ export function parseIbSettingsText(s: IbSettingsText): { settings: IbSettingsDt
       ladderMaxRows,
       compounding: s.compounding,
       ...(reverseAboveTenths === null ? {} : { reverseAboveTenths }),
+      ...(s.reverseOnPrice === true ? { reverseOnPrice: true } : {}),
     },
   };
 }
