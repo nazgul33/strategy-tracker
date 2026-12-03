@@ -1,5 +1,5 @@
 /**
- * The Infinite Buying candles step, days 9 to 12 (e2e-ib-candles.ts and e2e-ib-candles-more.ts have the earlier days):
+ * The Infinite Buying candles step, days 9 to 13 (e2e-ib-candles.ts and e2e-ib-candles-more.ts have the earlier days):
  *   day 9, 10  a past day that gains candles: day 9's collector runs stop at 10:33, so its afternoon (a 14:00 candle that reaches the take-profit) is a hole
  *              the next morning's 04:33 run fills in; the orders of day 10, sent at 04:30 on the old judgement, are sent again once, saying that they
  *              replace the earlier ones; a second run sends nothing
@@ -7,8 +7,13 @@
  *              although the 04:00 candle is stored three minutes later
  *   day 12     the run is paused through the morning and resumed: a reading before 07:30 is provisional and stores nothing; from 07:30 the plan
  *              takes the stored 04:00 candle as its reference (final, `premarket`), and "Resend" sends the orders on it
+ *   day 13     the run is paused through the morning and resumed at 06:00 (no orders sent, the plan provisional, no candle stored): the button
+ *              "Try fetching the current price" (`POST /reference`) asks the provider for splits as a pass does, stores the pre-market price the
+ *              fake has (`stored`, nothing sent, the plan final with the orders not sent), answers `final` the second time, and "Resend" then
+ *              sends the orders once. The story's HTTP deps get `askSplits` and `fetchPreMarketPrice` for the step's length only.
  */
 import { t } from '../packages/telegram/src/i18n'
+import { askTickerSplits } from '../apps/server/src/pipeline/ib-day'
 import { jsonOf } from './e2e-ctx'
 import { CN, CN_NAME, S, dayOf, morningOf, nothing, px, same, startOf, tpOf, tpRow, usd, type CandlesKit } from './e2e-ib-candles-kit'
 import { row } from './e2e-ib-kit'
@@ -16,6 +21,7 @@ import { row } from './e2e-ib-kit'
 export async function checkCandlesEnd(k: CandlesKit): Promise<void> {
   await pastDayGains(k)
   await referencePrices(k)
+  await fetchReference(k)
   const { c, provider } = k
   c.ok(provider.violations.length === 0 && provider.requests.some((r) => r.interval === '30m'), `every request of the story asked for events=splits, and every candles request for includePrePost=true (${provider.requests.length} requests)`)
   c.ok((await k.send('PATCH', `/ib/runs/${k.state.id}`, { status: 'closed' })).status === 200, `the run of ${CN} is closed`)
@@ -127,4 +133,53 @@ async function referencePrices(k: CandlesKit): Promise<void> {
   c.ok(resend.status === 200 && body.sent === true && web.length === 1 && web[0]!.includes(t('ib-ref-premarket', 'en', { price: px(usd('9.25')) })) && !web[0]!.includes(t('ib-provisional', 'en')),
     `POST /resend -> the orders go out once on the candle's reference: ${web[0]?.split('\n').find((l) => l.includes(px(usd('9.25'))))}`)
   c.ok((await k.sentRows(day)).map((r) => r.kind).join() === 'resend' && (await k.detail()).sent === 'same', 'the day has one resend row and the orders stand as sent')
+}
+
+// ---- day 13: the button "Try fetching the current price" ----------------------------------------------------------------------------------------------
+async function fetchReference(k: CandlesKit): Promise<void> {
+  const { c, repos, http } = k
+  const id = k.state.id
+  const day = S(13)
+  const route = `/ib/runs/${id}/reference`
+  const askSplits = http.askSplits
+  const fetchPreMarketPrice = http.fetchPreMarketPrice
+  http.askSplits = (ticker, today) => askTickerSplits(k.deps(today), ticker, today)
+  http.fetchPreMarketPrice = (ticker, date) => k.deps(date).fetchPreMarketPrice!(ticker, date)
+  try {
+    await k.closeDay(S(12))
+    k.clock(day, '04:00')
+    c.ok((await k.send('PATCH', `/ib/runs/${id}`, { status: 'paused' })).status === 200, 'PATCH paused before the 04:30 job on day 13 -> 200')
+    const pass = await k.pass(day, '04:30')
+    c.ok(pass.counts.sent === 0 && pass.msgs.length === 0 && (await k.sentRows(day)).length === 0 && (await repos.ibRefPriceRepo.get(CN, day)) === null, `day 13: the paused run is sent nothing and has no reference price: ${JSON.stringify(pass.counts)}`)
+    k.clock(day, '06:00')
+    c.ok((await k.send('PATCH', `/ib/runs/${id}`, { status: 'active' })).status === 200, 'PATCH active at 06:00 -> 200')
+    const before = await k.detail()
+    c.ok(before.plan.provisional === true && before.plan.blocked === null && before.plan.date === day && before.plan.ref.source === 'provisional-close' && before.sent === 'none' && (await repos.ibRefPriceRepo.get(CN, day)) === null,
+      'at 06:00 the plan is provisional on the last close, no reference is stored and no orders were sent')
+
+    const since = await k.mark()
+    const first = await k.send('POST', route)
+    const firstBody = await jsonOf(first)
+    const stored = await repos.ibRefPriceRepo.get(CN, day)
+    const final = await k.detail()
+    c.ok(first.status === 200 && same(firstBody, { outcome: 'stored', resent: false }) && stored?.price === usd('9.10') && stored.source === 'premarket' && nothing(await since()),
+      `POST /reference -> { outcome: 'stored', resent: false }: the pre-market price ${px(usd('9.10'))} is stored as the day's reference (premarket), and nothing is sent`)
+    c.ok(final.plan.provisional === false && final.plan.ref.source === 'premarket' && final.plan.ref.price === usd('9.10').toString() && final.sent === 'none' && (await k.sentRows(day)).length === 0,
+      'the plan is final on that price and the orders are not sent: the run page says so')
+
+    const second = await k.send('POST', route)
+    c.ok(second.status === 200 && same(await jsonOf(second), { outcome: 'final', resent: false }) && same(await repos.ibRefPriceRepo.get(CN, day), stored) && nothing(await since()),
+      "a second press -> { outcome: 'final', resent: false }: a stored reference is never replaced, and nothing is sent")
+
+    k.clock(day, '09:00')
+    const webBefore = k.httpSent.length
+    const resend = await k.send('POST', `/ib/runs/${id}/resend`)
+    const web = k.web(webBefore)
+    c.ok(resend.status === 200 && (await jsonOf(resend)).sent === true && web.length === 1 && web[0]!.includes(t('ib-ref-premarket', 'en', { price: px(usd('9.10')) })) && !web[0]!.includes(t('ib-provisional', 'en')),
+      `POST /resend -> the orders go out once on the fetched price: ${web[0]?.split('\n').find((l) => l.includes(px(usd('9.10'))))}`)
+    c.ok((await k.sentRows(day)).map((r) => r.kind).join() === 'resend' && (await k.detail()).sent === 'same', 'the day has one resend row and the orders stand as sent')
+  } finally {
+    http.askSplits = askSplits
+    http.fetchPreMarketPrice = fetchPreMarketPrice
+  }
 }
