@@ -195,6 +195,13 @@ export interface IbSplitHoldDto {
   suggested: { ratioNum: number; ratioDen: number } | null;
 }
 
+/** The reverse threshold (tenths of T) that applies on the order day and the change dated after it, if any; `isDefault` is N − 1. */
+export interface IbReverseDto {
+  aboveTenths: number;
+  isDefault: boolean;
+  pending: { from: string; aboveTenths: number; isDefault: boolean } | null;
+}
+
 export interface IbRunDetailDto {
   run: IbRunDto;
   today: string;
@@ -213,6 +220,8 @@ export interface IbRunDetailDto {
   /** The orders of the order day against the ones sent that day: none sent, the same, or others. */
   sent: 'none' | 'same' | 'differs';
   warnDays: { date: string; assumedFills: number | null }[];
+  /** Absent from an older server: no line. */
+  reverse?: IbReverseDto;
 }
 
 /**
