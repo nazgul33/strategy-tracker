@@ -1,5 +1,6 @@
+import { nextTradingDay } from '@st/calendar'
 import type { ISODate } from '@st/core'
-import { defaultIbSettings, type IbSettings, type IbSplits, type IbTakeProfitType } from '@st/strategies/infinite-buying'
+import { defaultIbSettings, reverseFits, type IbSettings, type IbSplits, type IbTakeProfitType } from '@st/strategies/infinite-buying'
 import { RUN_TRANSITIONS } from '../../http/routes/runs'
 import { isValidCostPpm } from '../ppm'
 import type { RunStatus } from '../repo-types'
@@ -10,6 +11,7 @@ import { expectedSplitFor } from './expected-split'
 import type { IbLoadRepos } from './load'
 import { orderDay, pauseFrom, type NyNow } from './order-day'
 import { readingReference } from './reference-price'
+import { changeToWrite } from './reverse-change'
 import { SENT_KINDS } from './sent-orders'
 import type { IbRepos, IbRunRow, NewIbRun } from './repo-types'
 import { buildIbDetail, buildIbSummary, type IbRunDetail, type IbRunSummary } from './view'
@@ -30,7 +32,16 @@ function intIn(field: string, v: unknown, min: number, max: number): number {
   return v as number
 }
 
-/** `defaults` fills the settings a body leaves out; with null every setting and the fee rate are required. */
+/** Throws IbBadInput('reverseAboveTenths') unless the value is null/undefined or fits every one of `splits`. */
+export function checkReverseFits(tenths: number | null | undefined, splits: readonly IbSplits[]): void {
+  if (tenths === null || tenths === undefined) return
+  if (!splits.every((n) => reverseFits(tenths, n))) throw new IbBadInput('reverseAboveTenths')
+}
+
+/**
+ * `defaults` fills the settings a body leaves out; with null every setting and the fee rate are required, except `reverseAboveTenths`:
+ * it is carried only when the body (or the defaults) has it, null meaning N − 1, and must fit the body's splits.
+ */
 export function parseIbSettings(body: any, defaults: IbSettings | null): { settings: IbSettings; costPpm: number | undefined } {
   const pick = (k: keyof IbSettings): unknown => (present(body?.[k]) || defaults === null ? body?.[k] : defaults[k])
   const splits = pick('splits')
@@ -47,6 +58,9 @@ export function parseIbSettings(body: any, defaults: IbSettings | null): { setti
   const ladderMaxRows = intIn('ladderMaxRows', pick('ladderMaxRows'), 0, 30)
   const compounding = pick('compounding')
   if (typeof compounding !== 'boolean') throw new IbBadInput('compounding')
+  const reverse = pick('reverseAboveTenths')
+  if (reverse !== undefined && reverse !== null && typeof reverse !== 'number') throw new IbBadInput('reverseAboveTenths')
+  checkReverseFits(reverse, [splits])
   let costPpm: number | undefined
   if (present(body?.costPpm)) {
     if (!isValidCostPpm(body.costPpm)) throw new IbBadInput('costPpm')
@@ -58,6 +72,7 @@ export function parseIbSettings(body: any, defaults: IbSettings | null): { setti
     settings: {
       splits: splits as IbSplits, poolCents, volatilityPpm, takeProfitPpm, takeProfitType: takeProfitType as IbTakeProfitType, acceptancePpm,
       firstBigPpm, midBigPpm, ladderCoverPpm, ladderMaxRows, compounding,
+      ...(reverse === undefined ? {} : { reverseAboveTenths: reverse }),
     },
     costPpm,
   }
@@ -126,13 +141,25 @@ export function setIbStatus(run: IbRunRow, status: RunStatus, deps: IbReadDeps):
   })
 }
 
-/** False when the run does not exist. An ended cycle is frozen first, so the fee rate lands on the cycle that is current. */
-export function updateIbSettings(runId: number, s: IbSettings, costPpm: number, deps: IbReadDeps): Promise<boolean> {
+export type IbReverseFrom = 'order-day' | 'next-day'
+
+/**
+ * False when the run does not exist. An ended cycle is frozen first, so the fee rate lands on the cycle that is current. The threshold (the
+ * body's, else the run's) must fit the latest cycle's splits and the saved ones, else IbBadInput('reverseAboveTenths') and nothing is written.
+ * When the body carried the key (`s.reverseAboveTenths` not undefined) the change is dated the order day, or with `from` 'next-day' the
+ * trading day after it; a save without the key never writes or moves a change row.
+ */
+export function updateIbSettings(runId: number, s: IbSettings, costPpm: number, deps: IbReadDeps, from: IbReverseFrom = 'order-day'): Promise<boolean> {
   return withRunLock(runId, async () => {
     const run = await deps.repos.ibRunRepo.get(runId)
     if (!run) return false
-    await ensureCycle(run, deps.repos, orderDay(deps.now))
-    await deps.repos.ibRunRepo.updateSettings(runId, s, costPpm)
+    const target = orderDay(deps.now)
+    const { parts, cycle } = await ensureCycle(run, deps.repos, target)
+    const carried = s.reverseAboveTenths !== undefined
+    const resolved = carried ? (s.reverseAboveTenths ?? null) : (run.reverseAboveTenths ?? null)
+    checkReverseFits(resolved, [cycle.splits, s.splits])
+    const change = carried ? changeToWrite(parts, cycle, from === 'next-day' ? nextTradingDay(target) : target, resolved) : null
+    await deps.repos.ibRunRepo.updateSettings(runId, { ...s, reverseAboveTenths: resolved }, costPpm, change ?? undefined)
     return true
   })
 }

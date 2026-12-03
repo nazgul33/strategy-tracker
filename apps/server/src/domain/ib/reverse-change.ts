@@ -1,5 +1,7 @@
-import type { IbReverseSchedule } from '@st/strategies/infinite-buying'
-import type { IbCycleRow, IbReverseChangeRow } from './repo-types'
+import type { ISODate } from '@st/core'
+import { reverseAboveOn, type IbReverseSchedule } from '@st/strategies/infinite-buying'
+import type { IbParts } from './load'
+import type { IbCycleRow, IbReverseChangeRow, NewIbReverseChange } from './repo-types'
 
 /**
  * The cycle's threshold schedule: the value it opened with and its own change rows, in the order given (`ibReverseChangeRepo.listForRun`:
@@ -11,4 +13,22 @@ export function reverseScheduleOf(cycle: IbCycleRow, changes: readonly IbReverse
   const openTenths = cycle.reverseAboveTenths ?? null
   if (openTenths === null && own.length === 0) return undefined
   return { openTenths, changes: own.map((c) => ({ from: c.effectiveOn, tenths: c.reverseAboveTenths })) }
+}
+
+/**
+ * The row to write so that `tenths` applies from `day` in `cycle`, or null when the resolved value on `day` is already `tenths`
+ * and the cycle has no row after `day`.
+ */
+export function changeToWrite(parts: IbParts, cycle: IbCycleRow, day: ISODate, tenths: number | null): NewIbReverseChange | null {
+  const reverse = reverseScheduleOf(cycle, parts.reverseChanges)
+  const applies = reverseAboveOn({ splits: cycle.splits, ...(reverse === undefined ? {} : { reverse }) }, day)
+  const laterRow = (parts.reverseChanges ?? []).some((c) => c.cycleId === cycle.id && c.effectiveOn > day)
+  if (applies === (tenths ?? (cycle.splits - 1) * 10) && !laterRow) return null
+  return { runId: cycle.runId, cycleId: cycle.id, effectiveOn: day, reverseAboveTenths: tenths }
+}
+
+/** The parts as they would be after `change` is written (the cycle's rows after its day dropped, its day's row replaced). */
+export function withChange(parts: IbParts, change: NewIbReverseChange): IbParts {
+  const kept = (parts.reverseChanges ?? []).filter((c) => c.cycleId !== change.cycleId || c.effectiveOn < change.effectiveOn)
+  return { ...parts, reverseChanges: [...kept, { ...change, id: 0, createdAt: '' }] }
 }
