@@ -1,6 +1,7 @@
-import { eq, and, desc, lt, gte, isNull, inArray, sql } from 'drizzle-orm'
+import { eq, and, desc, lt, gte, isNull, inArray, sql, getTableColumns } from 'drizzle-orm'
 import { INFINITE_BUYING } from '@st/strategies/infinite-buying'
 import * as s from './schema'
+import { lightFields } from '../domain/ib/log-light'
 import { SENT_KINDS } from '../domain/ib/sent-orders'
 import type { Db } from './db-type'
 import { normTicker } from './repos-bars'
@@ -176,7 +177,27 @@ export function getIbRepos(db: Db): IbRepos {
     }).from(s.ibDayLogs).where(where).orderBy(s.ibDayLogs.id)
     return rows.map((r) => ({ ...r, cycleSeq: r.cycleSeq === null ? null : Number(r.cycleSeq), sentAt: Number(r.sentAt) }))
   }
+  // A field leaves the database only when the state holds it as the type named; the price strings are checked and read in JavaScript.
+  const stateField = (path: string, type: 'STRING' | 'INTEGER') =>
+    sql`CASE WHEN JSON_VALID(${s.ibDayLogs.stateJson}) AND JSON_TYPE(JSON_EXTRACT(${s.ibDayLogs.stateJson}, ${path})) = ${type} THEN JSON_VALUE(${s.ibDayLogs.stateJson}, ${path}) END`
   const ibDayLogRepo = {
+    async listLight(runId) {
+      const rows = await db.select({
+        id: s.ibDayLogs.id, tradeDate: s.ibDayLogs.tradeDate, kind: s.ibDayLogs.kind, at: sql<string | number>`unix_timestamp(${s.ibDayLogs.createdAt})`,
+        kindOf: stateField('$.kind', 'STRING'), reverseDay: sql<string | number | null>`CAST(${stateField('$.reverseDay', 'INTEGER')} AS SIGNED)`,
+        t: sql<string | null>`${stateField('$.t', 'STRING')}`, refPrice: sql<string | null>`${stateField('$.ref.price', 'STRING')}`,
+        refSource: sql<string | null>`${stateField('$.ref.source', 'STRING')}`, lastClose: sql<string | null>`${stateField('$.lastClose', 'STRING')}`,
+      }).from(s.ibDayLogs).where(eq(s.ibDayLogs.runId, runId)).orderBy(s.ibDayLogs.id)
+      return rows.map(({ kindOf, at, ...r }) => ({
+        id: r.id, tradeDate: r.tradeDate, kind: r.kind, at: Number(at),
+        ...lightFields({ kind: kindOf as string | null, reverseDay: r.reverseDay, t: r.t, refPrice: r.refPrice, refSource: r.refSource, lastClose: r.lastClose }),
+      }))
+    },
+    async listForDate(runId, tradeDate) {
+      const rows = await db.select({ ...getTableColumns(s.ibDayLogs), at: sql<string | number>`unix_timestamp(${s.ibDayLogs.createdAt})` })
+        .from(s.ibDayLogs).where(and(eq(s.ibDayLogs.runId, runId), eq(s.ibDayLogs.tradeDate, tradeDate))).orderBy(s.ibDayLogs.id)
+      return rows.map((r) => ({ ...r, at: Number(r.at) }))
+    },
     async insert({ at, ...row }) {
       // A TIMESTAMP column: FROM_UNIXTIME reads the epoch seconds in the session's zone and the column stores the instant, whatever the zone.
       const [res] = await db.insert(s.ibDayLogs).values(at === undefined ? row : { ...row, createdAt: sql`FROM_UNIXTIME(${at})` })

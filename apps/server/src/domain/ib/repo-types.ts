@@ -1,5 +1,5 @@
 import type { ISODate } from '@st/core'
-import type { IbDayPlace, IbSettings, IbSplits } from '@st/strategies/infinite-buying'
+import type { IbDayKind, IbDayPlace, IbSettings, IbSplits } from '@st/strategies/infinite-buying'
 import type { RunStatus } from '../repo-types'
 import type { SharedRunRow } from '../vr/repo-types'
 
@@ -109,6 +109,13 @@ export type NewIbDayLog = Omit<IbDayLogRow, 'id' | 'createdAt'> & { at?: number 
  * `sentAt`: when the row was written, in epoch seconds (the column has second precision; rows of one second tie and the id orders them).
  */
 export interface IbSentRow { id: number; tradeDate: ISODate; ordersJson: string; cycleSeq: number | null; sentAt: number }
+/** A log row's few fields, its state's read in SQL: each null when the state is not JSON, lacks the field or holds another type. `at`: epoch seconds of created_at. */
+export interface IbLogLight {
+  id: number; tradeDate: ISODate; kind: IbLogKind; at: number
+  stateKind: IbDayKind | null; reverseDay: number | null; t: string | null
+  refPrice: bigint | null; refSource: 'premarket' | 'last-close' | 'provisional-close' | null; lastClose: bigint | null
+}
+export type IbDayLogRowAt = IbDayLogRow & { at: number }
 export interface IbDayLogRepo {
   insert(row: NewIbDayLog): Promise<number>
   get(runId: number, id: number): Promise<IbDayLogRow | null>
@@ -122,6 +129,10 @@ export interface IbDayLogRepo {
   listSent(runId: number, from: ISODate): Promise<IbSentRow[]>
   /** The same rows for the given trade dates only (every morning and resend row of those days, ascending id); none for no date. */
   sentForDates(runId: number, tradeDates: readonly ISODate[]): Promise<IbSentRow[]>
+  /** Every row of the run, ascending id. */
+  listLight(runId: number): Promise<IbLogLight[]>
+  /** Every row of the run dated `tradeDate`, whole, ascending id. */
+  listForDate(runId: number, tradeDate: ISODate): Promise<IbDayLogRowAt[]>
 }
 
 export type IbSettledHow = 'assumed' | 'manual' | 'capture' | 'fill'

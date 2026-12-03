@@ -1,11 +1,12 @@
 import { INFINITE_BUYING, type IbOrder, type IbSettings } from '@st/strategies/infinite-buying'
 import { normTicker } from '../src/db/repos-bars'
+import { lightFields, lightRawOf } from '../src/domain/ib/log-light'
 import type { IbSentOrders } from '../src/domain/ib/sent-orders'
 import type { PriceBarRepo, RunStatus } from '../src/domain/repo-types'
 import {
   IbNameTakenError,
-  type IbCorrectionRepo, type IbCorrectionRow, type IbCycleRepo, type IbCycleRow, type IbDayLogRepo, type IbDayLogRow, type IbDayNoticeKind, type IbDayNoticeRepo, type IbFillPatch,
-  type IbFillRepo, type IbFillRow, type IbHoldRepo, type IbHoldRow, type IbLogKind, type IbRefPriceRepo, type IbRefPriceRow, type IbRepos,
+  type IbCorrectionRepo, type IbCorrectionRow, type IbCycleRepo, type IbCycleRow, type IbDayLogRepo, type IbDayLogRow, type IbDayLogRowAt, type IbDayNoticeKind, type IbDayNoticeRepo, type IbFillPatch,
+  type IbFillRepo, type IbFillRow, type IbHoldRepo, type IbHoldRow, type IbLogKind, type IbLogLight, type IbRefPriceRepo, type IbRefPriceRow, type IbRepos,
   type IbRunRepo, type IbRunRow, type IbVisionReviewRepo, type IbVisionReviewRow, type IbSentRow, type IbSettledDayRepo, type IbSettledDayRow, type IbSettledHow, type NewIbCorrection, type NewIbCycle, type NewIbDayLog,
   type NewIbFill, type NewIbRun,
 } from '../src/domain/ib/repo-types'
@@ -198,6 +199,13 @@ export function makeIbFakes(opts: {
     },
     async sentForDates(runId: number, tradeDates: readonly string[]) {
       return sentRows((r) => r.runId === runId && tradeDates.includes(r.tradeDate))
+    },
+    async listLight(runId: number): Promise<IbLogLight[]> {
+      return logs.filter((r) => r.runId === runId).sort((a, b) => a.id - b.id)
+        .map((r) => ({ id: r.id, tradeDate: r.tradeDate, kind: r.kind, at: sentAtOf(r), ...lightFields(lightRawOf(r.stateJson)) }))
+    },
+    async listForDate(runId: number, tradeDate: string): Promise<IbDayLogRowAt[]> {
+      return logs.filter((r) => r.runId === runId && r.tradeDate === tradeDate).sort((a, b) => a.id - b.id).map((r) => ({ ...r, at: sentAtOf(r) }))
     },
   } satisfies IbDayLogRepo
 
