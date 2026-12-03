@@ -11,7 +11,7 @@ export function makeIbReverseFake(cycles: IbCycleRow[], runs: IbRunRow[]) {
 
   const ibReverseChangeRepo = {
     async listForRun(runId: number) { return changes.filter((c) => c.runId === runId).sort(byCycleDayId).map((c) => ({ ...c })) },
-    async takeBack(runId: number, cycleId: number, effectiveOn: string, runTenths: number | null) {
+    async takeBack(runId: number, cycleId: number, effectiveOn: string, runTenths: number | null, runOnPrice: boolean) {
       const i = changes.findIndex((c) => c.runId === runId && c.cycleId === cycleId && c.effectiveOn === effectiveOn)
       if (i < 0) return false
       changes.splice(i, 1)
@@ -19,6 +19,8 @@ export function makeIbReverseFake(cycles: IbCycleRow[], runs: IbRunRow[]) {
       if (run !== undefined) {
         if (runTenths === null) delete run.reverseAboveTenths
         else run.reverseAboveTenths = runTenths
+        if (runOnPrice) run.reverseOnPrice = true
+        else delete run.reverseOnPrice
       }
       return true
     },

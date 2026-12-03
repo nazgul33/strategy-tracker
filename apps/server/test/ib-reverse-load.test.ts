@@ -5,7 +5,7 @@ import { bookedSliceOf, loadIbParts, paramsOf, type IbParts } from '../src/domai
 import { runView } from '../src/domain/ib/view'
 import { ordersViewOf } from '../src/domain/ib/day-log'
 import { loadIbDetail } from '../src/domain/ib/runs'
-import { changeToWrite, reverseScheduleOf } from '../src/domain/ib/reverse-change'
+import { reverseScheduleOf, withChange } from '../src/domain/ib/reverse-change'
 import type { IbCycleRow, IbReverseChangeRow, IbRunRow } from '../src/domain/ib/repo-types'
 import { makeFakes } from './http-fakes'
 import { ibFill, ibRunInput, seedCloses } from './ib-day-fixture'
@@ -136,12 +136,12 @@ describe('the price trigger box', () => {
   test('a threshold change row carries the box that applies on its day', () => {
     const parts = (rows: IbReverseChangeRow[]) => ({ reverseChanges: rows }) as IbParts
     const row = (effectiveOn: string, onPrice: boolean): IbReverseChangeRow => ({ id: 1, runId: 1, cycleId: 1, effectiveOn, reverseAboveTenths: null, reverseOnPrice: onPrice, createdAt: 'x' })
-    expect(changeToWrite(parts([]), prev, '2026-12-09', 174)).toEqual({ runId: 1, cycleId: 1, effectiveOn: '2026-12-09', reverseAboveTenths: 174, reverseOnPrice: false })
-    expect(changeToWrite(parts([]), { ...prev, reverseOnPrice: true }, '2026-12-09', 174)).toMatchObject({ reverseOnPrice: true })
+    expect(withChange(parts([]), prev, '2026-12-09', { tenths: 174 })).toEqual([{ runId: 1, cycleId: 1, effectiveOn: '2026-12-09', reverseAboveTenths: 174, reverseOnPrice: false }])
+    expect(withChange(parts([]), { ...prev, reverseOnPrice: true }, '2026-12-09', { tenths: 174 })![0]).toMatchObject({ reverseOnPrice: true })
     const withRows = parts([row('2026-12-08', true), row('2026-12-12', false)])
-    expect(changeToWrite(withRows, prev, '2026-12-10', 174)).toMatchObject({ reverseOnPrice: true })
-    expect(changeToWrite(withRows, { ...prev, reverseOnPrice: true }, '2026-12-07', 174)).toMatchObject({ reverseOnPrice: true })
-    expect(changeToWrite(withRows, prev, '2026-12-13', 174)).toMatchObject({ reverseOnPrice: false })
+    expect(withChange(withRows, prev, '2026-12-10', { tenths: 174 })![0]).toMatchObject({ reverseOnPrice: true })
+    expect(withChange(withRows, { ...prev, reverseOnPrice: true }, '2026-12-07', { tenths: 174 })![0]).toMatchObject({ reverseOnPrice: true })
+    expect(withChange(withRows, prev, '2026-12-13', { tenths: 174 })![0]).toMatchObject({ reverseOnPrice: false })
   })
 
   test('a run created with the box: cycle 1 opens with it and the detail shows settings.reverseOnPrice', async () => {

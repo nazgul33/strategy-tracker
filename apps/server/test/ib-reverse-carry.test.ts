@@ -74,13 +74,13 @@ describe('a reopened cycle', () => {
     const { f, runId, run } = await endedCycleOne()
     await ensureCycle(await run(), f.repos, '2026-12-09')
     const [c1, c2] = f.ib.cycles.map((c) => c.id) as [number, number]
-    f.ib.reverseChanges.push(mk(1, c1, '2027-01-10', 120), mk(2, c2, '2027-01-10', 110), mk(3, c2, '2027-02-20', 105))
+    f.ib.reverseChanges.push(mk(1, c1, '2027-01-10', 120), mk(2, c2, '2026-12-07', 110), mk(3, c2, '2026-12-08', 105))
     f.ib.reverseChanges.forEach((r) => { r.runId = runId })
     const parts = await loadIbParts(await run(), f.repos, '2026-12-09')
 
     const reopened = landing(parts, null, parts.cycles[0]!)
     expect(reopened.reopen).toBe(true)
-    expect(shown(reopened.after.reverseChanges!)).toEqual([[c1, '2027-01-10', 110, 2], [c1, '2027-02-20', 105, 3]])
+    expect(shown(reopened.after.reverseChanges!)).toEqual([[c1, '2026-12-07', 110, 2], [c1, '2026-12-08', 105, 3]])
     expect(parts.reverseChanges).toHaveLength(3)
     expect(reopened.after.cycles.map((c) => c.id)).toEqual([c1])
 
@@ -109,5 +109,19 @@ describe('a reopened cycle', () => {
     expect(await at('2026-12-10')).toBe(180)
     expect(await at('2026-12-09')).toBe(190)
     expect(await at('2026-12-08')).toBe(190)
+  })
+
+  test('carry-over moves the box with the rows', async () => {
+    const { f, runId, run, sellId, deps } = await endedCycleOne()
+    await ensureCycle(await run(), f.repos, '2026-12-09')
+    const c1 = f.ib.cycles[0]!.id
+    const c2 = f.ib.cycles[1]!.id
+    await updateIbSettings(runId, base({ reverseOnPrice: true }), 0, deps, 'next-day')
+    expect(f.ib.reverseChanges.map((r) => [r.cycleId, r.effectiveOn, r.reverseAboveTenths, r.reverseOnPrice])).toEqual([[c2, '2026-12-10', null, true]])
+
+    await deleteIbFill(await run(), sellId, deps)
+
+    expect(f.ib.reverseChanges.map((r) => [r.cycleId, r.effectiveOn, r.reverseAboveTenths, r.reverseOnPrice])).toEqual([[c1, '2026-12-10', null, true]])
+    expect(await run()).toMatchObject({ reverseOnPrice: true })
   })
 })

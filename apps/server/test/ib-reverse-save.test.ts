@@ -2,7 +2,7 @@ import { describe, test, expect } from 'bun:test'
 import { ensureCycle } from '../src/domain/ib/cycles'
 import { loadIbParts } from '../src/domain/ib/load'
 import { checkReverseFits, IbBadInput, parseIbCreate, parseIbSettings, updateIbSettings } from '../src/domain/ib/runs'
-import { changeToWrite, withChange } from '../src/domain/ib/reverse-change'
+import { partsWith, withChange } from '../src/domain/ib/reverse-change'
 import { defaultIbSettings, type IbSettings } from '@st/strategies/infinite-buying'
 import { makeFakes } from './http-fakes'
 import { A_DAY, A_NEXT, assumedSetup, order } from './ib-assumed-fixture'
@@ -226,31 +226,34 @@ describe('updateIbSettings writes the change row', () => {
   })
 })
 
-describe('changeToWrite and withChange', () => {
-  test('changeToWrite is null for the applying value and a row otherwise; withChange drops the cycle\'s later rows', async () => {
+describe('withChange and partsWith', () => {
+  test('withChange answers the rows from its day, or null; partsWith replaces them', async () => {
     const s = await setup()
     s.f.ib.reverseChanges.push({ id: 1, runId: s.runId, cycleId: s.cycleId, effectiveOn: '2026-12-09', reverseAboveTenths: 170, reverseOnPrice: false, createdAt: 'x' })
     const parts = await loadIbParts(await s.run(), s.f.repos, '2026-12-08')
     const cycle = parts.cycles[0]!
     const row = { runId: s.runId, cycleId: s.cycleId, effectiveOn: '2026-12-08', reverseAboveTenths: null, reverseOnPrice: false }
-    expect(changeToWrite(parts, cycle, '2026-12-08', null)).toEqual(row) // 190 applies on 12-08, but a row follows it
-    expect(changeToWrite(parts, cycle, '2026-12-09', 170)).toBeNull()
-    expect(changeToWrite(parts, cycle, '2026-12-09', null)).toEqual({ ...row, effectiveOn: '2026-12-09' })
-    expect(changeToWrite(parts, cycle, '2026-12-08', 190)).toEqual({ ...row, reverseAboveTenths: 190 })
+    expect(withChange(parts, cycle, '2026-12-08', { tenths: null })).toEqual([row]) // 190 applies on 12-08, but a row follows it
+    expect(withChange(parts, cycle, '2026-12-09', { tenths: 170 })).toBeNull()
+    expect(withChange(parts, cycle, '2026-12-09', { tenths: null })).toEqual([{ ...row, effectiveOn: '2026-12-09' }])
+    expect(withChange(parts, cycle, '2026-12-08', { tenths: 190 })).toEqual([{ ...row, reverseAboveTenths: 190 }])
 
-    const after = withChange(parts, row)
+    const after = partsWith(parts, { runId: s.runId, cycleId: s.cycleId, from: row.effectiveOn, rows: [row] })
     expect(after.reverseChanges!.map((r) => [r.effectiveOn, r.reverseAboveTenths])).toEqual([['2026-12-08', null]])
     expect(parts.reverseChanges).toHaveLength(1)
-    const same = withChange(parts, { ...row, effectiveOn: '2026-12-09', reverseAboveTenths: 160 })
+    const same = partsWith(parts, { runId: s.runId, cycleId: s.cycleId, from: '2026-12-09', rows: [{ ...row, effectiveOn: '2026-12-09', reverseAboveTenths: 160 }] })
     expect(same.reverseChanges!.map((r) => [r.effectiveOn, r.reverseAboveTenths])).toEqual([['2026-12-09', 160]])
   })
 
-  test('withChange keeps another cycle\'s rows and the rows before the day', async () => {
+  test('partsWith keeps another cycle\'s rows and the rows before the day', async () => {
     const s = await setup()
     const parts = await loadIbParts(await s.run(), s.f.repos, '2026-12-08')
     const mk = (id: number, cycleId: number, effectiveOn: string, t: number) => ({ id, runId: s.runId, cycleId, effectiveOn, reverseAboveTenths: t, reverseOnPrice: false, createdAt: 'x' })
     const rows = [mk(1, 99, '2026-12-10', 150), mk(2, s.cycleId, '2026-12-08', 160), mk(3, s.cycleId, '2026-12-10', 170)]
-    const after = withChange({ ...parts, reverseChanges: rows }, { runId: s.runId, cycleId: s.cycleId, effectiveOn: '2026-12-09', reverseAboveTenths: 180, reverseOnPrice: false })
+    const after = partsWith({ ...parts, reverseChanges: rows }, {
+      runId: s.runId, cycleId: s.cycleId, from: '2026-12-09',
+      rows: [{ runId: s.runId, cycleId: s.cycleId, effectiveOn: '2026-12-09', reverseAboveTenths: 180, reverseOnPrice: false }],
+    })
     expect(after.reverseChanges!.map((r) => [r.cycleId, r.effectiveOn, r.reverseAboveTenths])).toEqual([[99, '2026-12-10', 150], [s.cycleId, '2026-12-08', 160], [s.cycleId, '2026-12-09', 180]])
   })
 })

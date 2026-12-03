@@ -41,7 +41,7 @@ describe('takeBackReverseChange', () => {
     await s.takeBack('2026-12-09')
     expect(s.rows()).toEqual([])
     expect(await s.value()).toBeNull()
-    expect(await s.reverse()).toEqual({ aboveTenths: 190, isDefault: true, pending: null })
+    expect(await s.reverse()).toEqual({ aboveTenths: 190, isDefault: true, onPrice: false, pending: null })
     s.quiet()
   })
 
@@ -55,7 +55,27 @@ describe('takeBackReverseChange', () => {
     await s.takeBack('2026-12-09')
     expect(s.rows()).toEqual([[s.cycleId, '2026-12-08', 174]])
     expect(await s.value()).toBe(174)
-    expect(await s.reverse()).toEqual({ aboveTenths: 174, isDefault: false, pending: null })
+    expect(await s.reverse()).toEqual({ aboveTenths: 174, isDefault: false, onPrice: false, pending: null })
+    s.quiet()
+  })
+
+  test('taking back a box change restores both run values', async () => {
+    const s = await setup()
+    await s.save(base({ reverseAboveTenths: 174 }), 'order-day')
+    await s.save(base({ reverseOnPrice: true }), 'next-day')
+    expect(s.f.ib.reverseChanges.map((r) => [r.effectiveOn, r.reverseAboveTenths, r.reverseOnPrice])).toEqual([['2026-12-08', 174, false], ['2026-12-09', 174, true]])
+    expect(await s.run()).toMatchObject({ reverseAboveTenths: 174, reverseOnPrice: true })
+    expect(await s.reverse()).toMatchObject({ aboveTenths: 174, onPrice: false, pending: { from: '2026-12-09', aboveTenths: 174, onPrice: true } })
+
+    await s.takeBack('2026-12-09')
+    expect(s.f.ib.reverseChanges.map((r) => [r.effectiveOn, r.reverseAboveTenths, r.reverseOnPrice])).toEqual([['2026-12-08', 174, false]])
+    expect(await s.run()).toMatchObject({ reverseAboveTenths: 174 })
+    expect((await s.run()).reverseOnPrice ?? false).toBe(false)
+    expect(await s.reverse()).toMatchObject({ aboveTenths: 174, onPrice: false, pending: null })
+
+    await s.save(base({ reverseOnPrice: true }), 'next-day')
+    await s.takeBack('2026-12-09')
+    expect(s.f.ib.reverseChanges.map((r) => [r.effectiveOn, r.reverseAboveTenths, r.reverseOnPrice])).toEqual([['2026-12-08', 174, false]])
     s.quiet()
   })
 

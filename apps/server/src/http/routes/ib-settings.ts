@@ -4,7 +4,7 @@ import type { HttpDeps } from '../app'
 import { IbNotFoundError } from '../../domain/ib/entry'
 import { nyNowOf } from '../../domain/ib/order-day'
 import { takeBackReverseChange } from '../../domain/ib/reverse-take-back'
-import { IbBadInput, parseIbSettings, updateIbSettings } from '../../domain/ib/runs'
+import { IbBadInput, parseIbSettings, updateIbSettings, type IbSettingsSaved } from '../../domain/ib/runs'
 import { checkIbSettings } from '../../domain/ib/settings-check'
 import { realDay } from '../../sim/ib-sim-run'
 import { sendChangedOrders } from '../../wire/ib-orders'
@@ -38,7 +38,7 @@ export function ibSettingsRouter(deps: HttpDeps): Hono {
     // One clock reading for the whole request: the judgement, the save and the resend share one order day.
     const read = readDeps()
     // Whether the choice meant anything is judged by the save, under its own lock, from the run as it stood before the save.
-    let saved
+    let saved: IbSettingsSaved | null
     try {
       const { settings, costPpm } = parseIbSettings(body, null)
       saved = await updateIbSettings(run.id, settings, costPpm!, read, reverseFrom === 'now' ? 'order-day' : reverseFrom === 'next' ? 'next-day' : undefined)

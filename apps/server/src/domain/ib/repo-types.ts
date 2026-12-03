@@ -66,10 +66,10 @@ export interface IbReverseChangeRepo {
   /** Every change row of the run, ascending cycle id, then effective day (then id). */
   listForRun(runId: number): Promise<IbReverseChangeRow[]>
   /**
-   * One transaction: deletes the run's row of `cycleId` dated `effectiveOn` and, when one was deleted, writes ib_runs.reverse_above_tenths = runTenths.
-   * False (nothing written) when there was no such row.
+   * One transaction: deletes the run's row of `cycleId` dated `effectiveOn` and, when one was deleted, writes ib_runs.reverse_above_tenths = runTenths
+   * and ib_runs.reverse_on_price = runOnPrice. False (nothing written) when there was no such row.
    */
-  takeBack(runId: number, cycleId: number, effectiveOn: ISODate, runTenths: number | null): Promise<boolean>
+  takeBack(runId: number, cycleId: number, effectiveOn: ISODate, runTenths: number | null, runOnPrice: boolean): Promise<boolean>
 }
 
 export interface IbFillRow {

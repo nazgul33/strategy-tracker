@@ -1,7 +1,7 @@
 import type { ISODate } from '@st/core'
-import { reverseAboveOn, type IbReverseSchedule } from '@st/strategies/infinite-buying'
+import type { IbReverseSchedule } from '@st/strategies/infinite-buying'
 import type { IbParts } from './load'
-import type { IbCycleRow, IbReverseChangeRow, NewIbReverseChange } from './repo-types'
+import type { IbCycleRow, IbReverseChangeRow, IbReverseRewrite, NewIbReverseChange } from './repo-types'
 
 /**
  * The cycle's reverse schedule: the threshold and price trigger it opened with and its own change rows, in the order given
@@ -23,19 +23,44 @@ export function rawReverseOn(schedule: IbReverseSchedule | undefined, day: ISODa
   return tenths
 }
 
+/** The tenths a raw value stands for: null is N − 1 (the one place that says so). */
+export const resolveTenths = (raw: number | null, splits: number): number => raw ?? (splits - 1) * 10
+
+/** The raw box on `day`: the last change dated on or before it, else openOnPrice; false with no schedule. */
+export function rawOnPriceOn(schedule: IbReverseSchedule | undefined, day: ISODate): boolean {
+  let onPrice = schedule?.openOnPrice ?? false
+  for (const c of schedule?.changes ?? []) if (c.from <= day) onPrice = c.onPrice
+  return onPrice
+}
+
+/** The keys a save carries; a present key is carried (tenths null: N − 1). */
+export interface IbReverseCarried { tenths?: number | null; onPrice?: boolean }
+
 /**
- * The row to write so that `tenths` applies from `day` in `cycle`, or null when the resolved value on `day` is already `tenths`
- * and the cycle has no row after `day`.
+ * The cycle's rows dated on or after `day` after a save that carries `carried` from `day`, or null when nothing changes. The first row is
+ * `day`'s: the raw values that apply on `day` with the carried keys overwritten. Each later row of the cycle has the carried keys
+ * overwritten too and is dropped when it equals the row kept before it; two rows are equal when their resolved tenths and their box are.
+ * Null when the first row equals what applies on `day` and the cycle has no row after `day`.
  */
-export function changeToWrite(parts: IbParts, cycle: IbCycleRow, day: ISODate, tenths: number | null): NewIbReverseChange | null {
-  const reverse = reverseScheduleOf(cycle, parts.reverseChanges)
-  const applies = reverseAboveOn({ splits: cycle.splits, ...(reverse === undefined ? {} : { reverse }) }, day)
-  const laterRow = (parts.reverseChanges ?? []).some((c) => c.cycleId === cycle.id && c.effectiveOn > day)
-  if (applies === (tenths ?? (cycle.splits - 1) * 10) && !laterRow) return null
-  // Interim (replaced when the price-trigger box is saved): the box that applies on `day` stays as it is.
-  const own = (parts.reverseChanges ?? []).filter((c) => c.cycleId === cycle.id && c.effectiveOn <= day)
-  const onPrice = own.length === 0 ? (cycle.reverseOnPrice ?? false) : own[own.length - 1]!.reverseOnPrice
-  return { runId: cycle.runId, cycleId: cycle.id, effectiveOn: day, reverseAboveTenths: tenths, reverseOnPrice: onPrice }
+export function withChange(parts: IbParts, cycle: IbCycleRow, day: ISODate, carried: IbReverseCarried): NewIbReverseChange[] | null {
+  const own = (parts.reverseChanges ?? []).filter((c) => c.cycleId === cycle.id).sort((a, b) => (a.effectiveOn < b.effectiveOn ? -1 : a.effectiveOn > b.effectiveOn ? 1 : 0))
+  const schedule = reverseScheduleOf(cycle, parts.reverseChanges)
+  const row = (effectiveOn: ISODate, tenths: number | null, onPrice: boolean): NewIbReverseChange =>
+    ({ runId: cycle.runId, cycleId: cycle.id, effectiveOn, reverseAboveTenths: carried.tenths !== undefined ? carried.tenths : tenths, reverseOnPrice: carried.onPrice ?? onPrice })
+  const same = (a: NewIbReverseChange, b: NewIbReverseChange) =>
+    resolveTenths(a.reverseAboveTenths, cycle.splits) === resolveTenths(b.reverseAboveTenths, cycle.splits) && a.reverseOnPrice === b.reverseOnPrice
+  const applies: NewIbReverseChange = {
+    runId: cycle.runId, cycleId: cycle.id, effectiveOn: day, reverseAboveTenths: rawReverseOn(schedule, day), reverseOnPrice: rawOnPriceOn(schedule, day),
+  }
+  const head = row(day, applies.reverseAboveTenths, applies.reverseOnPrice)
+  const later = own.filter((c) => c.effectiveOn > day)
+  if (same(head, applies) && later.length === 0) return null
+  const rows = [head]
+  for (const c of later) {
+    const next = row(c.effectiveOn, c.reverseAboveTenths, c.reverseOnPrice)
+    if (!same(next, rows[rows.length - 1]!)) rows.push(next)
+  }
+  return rows
 }
 
 /**
@@ -51,8 +76,8 @@ export function carryReverseChanges(changes: readonly IbReverseChangeRow[], from
   return [...kept, ...carried].sort((a, b) => a.cycleId - b.cycleId || (a.effectiveOn < b.effectiveOn ? -1 : a.effectiveOn > b.effectiveOn ? 1 : 0) || a.id - b.id)
 }
 
-/** The parts as they would be after `change` is written (the cycle's rows after its day dropped, its day's row replaced). */
-export function withChange(parts: IbParts, change: NewIbReverseChange): IbParts {
-  const kept = (parts.reverseChanges ?? []).filter((c) => c.cycleId !== change.cycleId || c.effectiveOn < change.effectiveOn)
-  return { ...parts, reverseChanges: [...kept, { ...change, id: 0, createdAt: '' }] }
+/** The parts with the rewrite's cycle's rows dated on or after `rewrite.from` replaced by `rewrite.rows` (id 0, createdAt ''). */
+export function partsWith(parts: IbParts, rewrite: IbReverseRewrite): IbParts {
+  const kept = (parts.reverseChanges ?? []).filter((c) => c.cycleId !== rewrite.cycleId || c.effectiveOn < rewrite.from)
+  return { ...parts, reverseChanges: [...kept, ...rewrite.rows.map((r) => ({ ...r, id: 0, createdAt: '' }))] }
 }

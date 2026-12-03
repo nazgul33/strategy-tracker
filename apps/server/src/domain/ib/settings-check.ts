@@ -3,9 +3,9 @@ import type { ISODate } from '@st/core'
 import { formatT, ibReplay, type IbSettings } from '@st/strategies/infinite-buying'
 import { withRunLock } from '../run-lock'
 import { blockedNow } from './plan-blocked'
-import { changeToWrite, withChange } from './reverse-change'
+import { partsWith, resolveTenths, withChange } from './reverse-change'
 import type { IbRunRow } from './repo-types'
-import { checkReverseFits, readForPlan, type IbReadDeps } from './runs'
+import { carriedOf, checkReverseFits, readForPlan, type IbReadDeps } from './runs'
 import { sliceOf } from './slice'
 
 export interface IbSettingsCheck {
@@ -39,16 +39,16 @@ export function checkIbSettings(run: IbRunRow, s: IbSettings, costPpm: number, d
   return withRunLock(run.id, async () => {
     const read = await readForPlan(run, deps)
     const { parts, cycle, morning, waiting, target } = read
-    const carried = s.reverseAboveTenths !== undefined
-    const resolved = carried ? (s.reverseAboveTenths ?? null) : (parts.run.reverseAboveTenths ?? null)
+    const carried = carriedOf(s)
+    const resolved = carried.tenths !== undefined ? carried.tenths : (parts.run.reverseAboveTenths ?? null)
     checkReverseFits(resolved, [cycle.splits, s.splits])
     const proposedCycle = { ...cycle, costPpm }
-    const writes = carried && (morning.kind !== 'cycle-ended' || waiting)
+    const writes = (carried.tenths !== undefined || carried.onPrice !== undefined) && (morning.kind !== 'cycle-ended' || waiting)
     const replayWith = (day: ISODate) => {
-      const change = writes ? changeToWrite(parts, cycle, day, resolved) : null
+      const rows = writes ? withChange(parts, cycle, day, carried) : null
       const proposed = {
-        ...(change === null ? parts : withChange(parts, change)),
-        run: { ...parts.run, ...s, costPpm, reverseAboveTenths: resolved },
+        ...(rows === null ? parts : partsWith(parts, { runId: run.id, cycleId: cycle.id, from: day, rows })),
+        run: { ...parts.run, ...s, costPpm },
         cycles: [...parts.cycles.slice(0, -1), proposedCycle],
       }
       return ibReplay({ ...sliceOf(proposed, proposedCycle), target })
@@ -57,6 +57,6 @@ export function checkIbSettings(run: IbRunRow, s: IbSettings, costPpm: number, d
     const was = morning.kind === 'reverse'
     const flip = blockedNow(read) || was === (next.kind === 'reverse') ? null : next.kind === 'reverse' ? 'enters' : 'leaves'
     const deferrable = flip !== null && (replayWith(nextTradingDay(target)).kind === 'reverse') === was
-    return { flip, deferrable, date: target, t: formatT(next.t), reverseDay: next.reverseDay, aboveTenths: next.reverseAboveTenths ?? (cycle.splits - 1) * 10 }
+    return { flip, deferrable, date: target, t: formatT(next.t), reverseDay: next.reverseDay, aboveTenths: next.reverseAboveTenths ?? resolveTenths(null, cycle.splits) }
   })
 }

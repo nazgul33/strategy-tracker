@@ -9,12 +9,12 @@ export function getIbReverseRepo(db: Db): IbReverseChangeRepo {
       return db.select().from(s.ibReverseChanges).where(eq(s.ibReverseChanges.runId, runId))
         .orderBy(s.ibReverseChanges.cycleId, s.ibReverseChanges.effectiveOn, s.ibReverseChanges.id)
     },
-    async takeBack(runId, cycleId, effectiveOn, runTenths) {
+    async takeBack(runId, cycleId, effectiveOn, runTenths, runOnPrice) {
       return db.transaction(async (tx) => {
         const rows = s.ibReverseChanges
         const [res] = await tx.delete(rows).where(and(eq(rows.runId, runId), eq(rows.cycleId, cycleId), eq(rows.effectiveOn, effectiveOn)))
         if (res.affectedRows === 0) return false
-        await tx.update(s.ibRuns).set({ reverseAboveTenths: runTenths }).where(eq(s.ibRuns.runId, runId))
+        await tx.update(s.ibRuns).set({ reverseAboveTenths: runTenths, reverseOnPrice: runOnPrice }).where(eq(s.ibRuns.runId, runId))
         return true
       })
     },

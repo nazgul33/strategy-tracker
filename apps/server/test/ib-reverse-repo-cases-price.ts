@@ -102,4 +102,22 @@ export function reversePriceRepoCases(make: () => Promise<ReverseRepos>): void {
     expect(after.every((x) => x.cycleId === c1)).toBe(true)
     expect(shownBoth(after)).toEqual([['2027-01-10', 120, false], ['2027-02-05', null, true], ['2027-02-20', 105, false]])
   })
+
+  test('takeBack writes both run values', async () => {
+    const r = await make()
+    const input = newRun()
+    const id = await r.ibRunRepo.create(input)
+    const c1 = (await r.ibCycleRepo.latest(id))!.id
+    await r.ibRunRepo.updateSettings(id, input, 25, rw({ runId: id, cycleId: c1, effectiveOn: '2027-01-10', reverseAboveTenths: 170, reverseOnPrice: true }))
+    await r.ibRunRepo.updateSettings(id, { ...input, reverseAboveTenths: 170, reverseOnPrice: true }, 25)
+    expect(await r.ibReverseChangeRepo.takeBack(id, c1, '2027-01-10', 150, false)).toBe(true)
+    const back = (await r.ibRunRepo.get(id))!
+    expect([back.reverseAboveTenths ?? null, back.reverseOnPrice ?? false]).toEqual([150, false])
+    await r.ibRunRepo.updateSettings(id, input, 25, rw({ runId: id, cycleId: c1, effectiveOn: '2027-01-10', reverseAboveTenths: 170, reverseOnPrice: false }))
+    expect(await r.ibReverseChangeRepo.takeBack(id, c1, '2027-01-10', null, true)).toBe(true)
+    const again = (await r.ibRunRepo.get(id))!
+    expect([again.reverseAboveTenths ?? null, again.reverseOnPrice ?? false]).toEqual([null, true])
+    expect(await r.ibReverseChangeRepo.takeBack(id, c1, '2027-01-10', 160, false)).toBe(false)
+    expect([(await r.ibRunRepo.get(id))!.reverseAboveTenths ?? null, (await r.ibRunRepo.get(id))!.reverseOnPrice ?? false]).toEqual([null, true])
+  })
 }
