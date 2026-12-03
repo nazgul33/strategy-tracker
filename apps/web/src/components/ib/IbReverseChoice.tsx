@@ -1,4 +1,5 @@
-// The question of the settings dialog when the new reverse threshold changes today's mode: now (and resend), from the next trading day, or cancel.
+// The question of the settings dialog when the save changes today's mode: now (and resend), from the next trading day (only when the check says
+// that defers the flip), or cancel.
 import type { IbSettingsCheckDto } from '../../api.ib.types';
 import { useT } from '../../i18n';
 import { Button } from '../ui';
@@ -32,9 +33,11 @@ export function IbReverseChoice({
         <Button disabled={busy} data-testid="ibReverseCancel" onClick={onCancel}>
           {t('cancel')}
         </Button>
-        <Button disabled={busy} data-testid="ibReverseNext" onClick={onNext}>
-          {t('ib.reverseChoice.next')}
-        </Button>
+        {check.deferrable === true && (
+          <Button disabled={busy} data-testid="ibReverseNext" onClick={onNext}>
+            {t('ib.reverseChoice.next')}
+          </Button>
+        )}
         <Button variant="primary" disabled={busy} data-testid="ibReverseNow" onClick={onNow}>
           {t(enters ? 'ib.reverseChoice.nowEnter' : 'ib.reverseChoice.nowLeave')}
         </Button>

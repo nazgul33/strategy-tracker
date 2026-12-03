@@ -108,7 +108,7 @@ describe('IbApi reverse threshold', () => {
   const SAVE = { ...SETTINGS, costPpm: 700 };
 
   test('checkSettings posts the whole body to /settings/check and resolves to the answer', async () => {
-    const answer = { flip: 'enters', date: '2026-12-08', t: '17.500', reverseDay: 0, aboveTenths: 174 };
+    const answer = { flip: 'enters', deferrable: true, date: '2026-12-08', t: '17.500', reverseDay: 0, aboveTenths: 174 };
     const { calls, api } = recorder(200, answer);
     await expect(api.checkSettings(5, SAVE)).resolves.toEqual(answer as never);
     expect(calls[0]!.url).toBe('/api/ib/runs/5/settings/check');

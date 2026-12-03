@@ -22,7 +22,7 @@ afterAll(() => {
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
 
-const CHECK: IbSettingsCheckDto = { flip: 'enters', date: '2026-12-09', t: '17.500', reverseDay: 0, aboveTenths: 174 };
+const CHECK: IbSettingsCheckDto = { flip: 'enters', deferrable: true, date: '2026-12-09', t: '17.500', reverseDay: 0, aboveTenths: 174 };
 
 describe('IbReverseChoice', () => {
   let container: HTMLDivElement;
@@ -66,6 +66,14 @@ describe('IbReverseChoice', () => {
     await mount({ ...CHECK, flip: 'leaves', aboveTenths: 190 });
     expect(container.textContent).toContain('With 19.0, the plan for 2026-12-09 leaves reverse mode (T is 17.500).');
     expect(byText('Leave reverse mode now and resend orders')).toBeDefined();
+  });
+
+  it('without the next-day button when deferring would not avoid the flip (deferrable false or missing)', async () => {
+    await mount({ ...CHECK, deferrable: false });
+    expect(buttons().map((b) => b.textContent)).toEqual(['Cancel', 'Enter reverse mode now and resend orders']);
+    const { deferrable: _gone, ...old } = CHECK;
+    await mount(old as IbSettingsCheckDto);
+    expect(buttons().map((b) => b.textContent)).toEqual(['Cancel', 'Enter reverse mode now and resend orders']);
   });
 
   it('each button calls its own handler', async () => {

@@ -5,6 +5,7 @@ import { checkReverseFits, IbBadInput, parseIbCreate, parseIbSettings, updateIbS
 import { changeToWrite, withChange } from '../src/domain/ib/reverse-change'
 import { defaultIbSettings, type IbSettings } from '@st/strategies/infinite-buying'
 import { makeFakes } from './http-fakes'
+import { A_DAY, A_NEXT, assumedSetup, order } from './ib-assumed-fixture'
 import { ibRunInput } from './ib-day-fixture'
 
 const AM = { today: '2026-12-08', time: '05:00' }
@@ -133,7 +134,7 @@ describe('updateIbSettings writes the change row', () => {
     expect(t.rows()).toEqual([[t.cycleId, '2026-12-08', null]])
   })
 
-  test('a cycle that waits to be settled (an unanswered split) gets no row; the run\'s value is saved', async () => {
+  test('a cycle that waits to be settled (an unanswered split) gets the row, dated the order day; the run\'s value is saved', async () => {
     const f = makeFakes()
     const runId = await f.repos.ibRunRepo.create(ibRunInput('TQQQ', 'Tq', '2026-12-01'))
     await f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-12-03', numerator: 2, denominator: 1 }, [], null)
@@ -146,9 +147,30 @@ describe('updateIbSettings writes the change row', () => {
     f.ib.reverseChanges.push({ id: 1, runId, cycleId: f.ib.cycles[0]!.id, effectiveOn: '2026-12-03', reverseAboveTenths: 150, createdAt: 'x' })
 
     expect(await updateIbSettings(runId, base({ reverseAboveTenths: 174 }), 0, { repos: f.repos, now })).toBe(true)
-    expect(f.ib.reverseChanges.map((r) => [r.effectiveOn, r.reverseAboveTenths])).toEqual([['2026-12-03', 150]])
+    expect(f.ib.reverseChanges.map((r) => [r.effectiveOn, r.reverseAboveTenths])).toEqual([['2026-12-03', 150], ['2026-12-07', 174]])
     expect(f.ib.cycles).toHaveLength(1)
     expect((await f.repos.ibRunRepo.get(runId))!.reverseAboveTenths).toBe(174)
+  })
+
+  test('a wait settled as not filled: the cycle goes on and the next morning replays with the value saved during the wait', async () => {
+    const s = await assumedSetup()
+    await s.fill('buy', 10, 300_000n, '2026-12-01')
+    await s.sent(A_DAY, [order('sell', 'loc', 'quarter', 310_000n, 3), order('sell', 'limit', 'take-profit', 340_000n, 7)])
+    await s.close(A_DAY, 345_000n, 350_000n)
+    const now = { today: A_NEXT, time: '05:00' }
+    const deps = { repos: s.f.repos, now }
+    expect((await ensureCycle((await s.f.repos.ibRunRepo.get(s.runId))!, s.f.repos, A_NEXT)).waiting).toBe(true)
+
+    expect(await updateIbSettings(s.runId, base({ poolCents: 1_000_000, reverseAboveTenths: 174 }), 700, deps)).toBe(true)
+    const cycleId = s.f.ib.cycles[0]!.id
+    expect(s.f.ib.reverseChanges.map((r) => [r.cycleId, r.effectiveOn, r.reverseAboveTenths])).toEqual([[cycleId, A_NEXT, 174]])
+
+    await s.mark(A_DAY) // "Edit and book" with nothing filled: the take-profit did not fill
+    const r = await ensureCycle((await s.f.repos.ibRunRepo.get(s.runId))!, s.f.repos, A_NEXT)
+    expect(r.waiting).toBe(false)
+    expect(r.cycle.seq).toBe(1)
+    expect(r.morning.kind).not.toBe('cycle-ended')
+    expect(r.morning.reverseAboveTenths).toBe(174)
   })
 
   test('a cycle that ended with no funds for the next gets no row; the run\'s value is saved', async () => {

@@ -1,3 +1,4 @@
+import { nextTradingDay } from '@st/calendar'
 import type { ISODate } from '@st/core'
 import { formatT, ibReplay, type IbSettings } from '@st/strategies/infinite-buying'
 import { withRunLock } from '../run-lock'
@@ -13,6 +14,12 @@ export interface IbSettingsCheck {
    * and always null for a run that is not active or a plan that is blocked now.
    */
   flip: 'enters' | 'leaves' | null
+  /**
+   * True only when `flip` is not null and the same proposal with the threshold change dated the next trading day (the rest of the save as it
+   * is) gives no flip on the order day, so that "start from the next trading day" defers something. False for a null flip, and for a flip
+   * the threshold does not cause (a fee rate that tips the cash trigger).
+   */
+  deferrable: boolean
   /** The order day. */
   date: ISODate
   /** `formatT` of the proposed morning's T. */
@@ -51,21 +58,25 @@ export async function reverseChoiceApplies(run: IbRunRow, deps: IbReadDeps): Pro
 export function checkIbSettings(run: IbRunRow, s: IbSettings, costPpm: number, deps: IbReadDeps): Promise<IbSettingsCheck> {
   return withRunLock(run.id, async () => {
     const read = await readForPlan(run, deps)
-    const { parts, cycle, morning, target } = read
+    const { parts, cycle, morning, waiting, target } = read
     const carried = s.reverseAboveTenths !== undefined
     const resolved = carried ? (s.reverseAboveTenths ?? null) : (parts.run.reverseAboveTenths ?? null)
     checkReverseFits(resolved, [cycle.splits, s.splits])
-    const change = carried && morning.kind !== 'cycle-ended' ? changeToWrite(parts, cycle, target, resolved) : null
     const proposedCycle = { ...cycle, costPpm }
-    const proposed = {
-      ...(change === null ? parts : withChange(parts, change)),
-      run: { ...parts.run, ...s, costPpm, reverseAboveTenths: resolved },
-      cycles: [...parts.cycles.slice(0, -1), proposedCycle],
+    const writes = carried && (morning.kind !== 'cycle-ended' || waiting)
+    const replayWith = (day: ISODate) => {
+      const change = writes ? changeToWrite(parts, cycle, day, resolved) : null
+      const proposed = {
+        ...(change === null ? parts : withChange(parts, change)),
+        run: { ...parts.run, ...s, costPpm, reverseAboveTenths: resolved },
+        cycles: [...parts.cycles.slice(0, -1), proposedCycle],
+      }
+      return ibReplay({ ...sliceOf(proposed, proposedCycle), target })
     }
-    const next = ibReplay({ ...sliceOf(proposed, proposedCycle), target })
+    const next = replayWith(target)
     const was = morning.kind === 'reverse'
-    const will = next.kind === 'reverse'
-    const flip = blockedNow(read) || was === will ? null : will ? 'enters' : 'leaves'
-    return { flip, date: target, t: formatT(next.t), reverseDay: next.reverseDay, aboveTenths: next.reverseAboveTenths ?? (cycle.splits - 1) * 10 }
+    const flip = blockedNow(read) || was === (next.kind === 'reverse') ? null : next.kind === 'reverse' ? 'enters' : 'leaves'
+    const deferrable = flip !== null && (replayWith(nextTradingDay(target)).kind === 'reverse') === was
+    return { flip, deferrable, date: target, t: formatT(next.t), reverseDay: next.reverseDay, aboveTenths: next.reverseAboveTenths ?? (cycle.splits - 1) * 10 }
   })
 }

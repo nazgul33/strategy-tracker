@@ -31,13 +31,15 @@ export function ibSettingsRouter(deps: HttpDeps): Hono {
     const body = await c.req.json().catch(() => ({}))
     const reverseFrom = body?.reverseFrom
     if (reverseFrom !== undefined && reverseFrom !== 'now' && reverseFrom !== 'next') return c.json({ error: 'invalid reverseFrom' }, 400)
+    // One clock reading for the whole request: the judgement, the save and the resend share one order day.
+    const read = readDeps()
     // Whether the choice meant anything is read under the save's own lock, from the run as it stood before the save.
     let honoured = false
     try {
       const { settings, costPpm } = parseIbSettings(body, null)
       const saved = await updateIbSettings(
-        run.id, settings, costPpm!, readDeps(), reverseFrom === 'next' ? 'next-day' : 'order-day',
-        reverseFrom === undefined ? undefined : async (locked) => { honoured = await reverseChoiceApplies(locked, readDeps()); return honoured },
+        run.id, settings, costPpm!, read, reverseFrom === 'next' ? 'next-day' : 'order-day',
+        reverseFrom === undefined ? undefined : async (locked) => { honoured = await reverseChoiceApplies(locked, read); return honoured },
       )
       if (!saved) return c.json(NOT_FOUND, 404)
     } catch (e) {
@@ -46,7 +48,7 @@ export function ibSettingsRouter(deps: HttpDeps): Hono {
     }
     if (reverseFrom !== 'now') return c.body(null, 204)
     const resent = honoured && await sendChangedOrders(run, deps.defaultSettings.digestLang, {
-      ...readDeps(), notify: { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: deps.repos.notificationRepo },
+      ...read, notify: { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: deps.repos.notificationRepo },
     }, { onlyReplace: true })
     return c.json({ resent })
   })

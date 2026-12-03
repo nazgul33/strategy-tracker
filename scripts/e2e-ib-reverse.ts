@@ -59,9 +59,9 @@ const save = async (k: IbKit, tenths: number | null, reverseFrom?: 'now' | 'next
 
 /** The change rows of the run's cycle 1 as [day, tenths]. */
 async function changes(k: IbKit): Promise<[ISODate, number | null][]> {
-  const [cycle] = (await k.get(`/ib/runs/${k.state.id}/cycles`)) as { id: number }[]
+  const cycle = ((await k.get(`/ib/runs/${k.state.id}/cycles`)) as { id: number; seq: number }[]).find((x) => x.seq === 1)!
   const rows = await k.repos.ibReverseChangeRepo.listForRun(k.state.id)
-  return rows.filter((r) => r.cycleId === cycle!.id).map((r) => [r.effectiveOn, r.reverseAboveTenths])
+  return rows.filter((r) => r.cycleId === cycle.id).map((r) => [r.effectiveOn, r.reverseAboveTenths])
 }
 
 /** What an action sent: the messages (the routes' and the job's) and the log rows written since the mark. */
@@ -123,9 +123,9 @@ async function reverseNow(k: IbKit): Promise<void> {
   await checkRows(k, R(2), R(2), 'before the change')
 
   const same = await check(k, 175)
-  c.ok(same.flip === null && same.date === R(2) && same.t === '17.500' && same.aboveTenths === 175, `POST /settings/check with 175 -> flip null: ${JSON.stringify(same)}`)
+  c.ok(same.flip === null && same.deferrable === false && same.date === R(2) && same.t === '17.500' && same.aboveTenths === 175, `POST /settings/check with 175 -> flip null: ${JSON.stringify(same)}`)
   const enters = await check(k, 174)
-  c.ok(enters.flip === 'enters' && enters.t === '17.500' && enters.date === R(2) && enters.reverseDay === 1 && enters.aboveTenths === 174,
+  c.ok(enters.flip === 'enters' && enters.deferrable === true && enters.t === '17.500' && enters.date === R(2) && enters.reverseDay === 1 && enters.aboveTenths === 174,
     `POST /settings/check with 174 -> { flip: 'enters', t: '17.500' }: ${JSON.stringify(enters)}`)
   c.ok((await changes(k)).length === 0 && (await k.detail()).plan.kind === 'second-half', 'the checks wrote nothing: no change row, the plan is still second half')
 
@@ -201,8 +201,10 @@ async function normalAgain(k: IbKit): Promise<void> {
 
   const refused = await k.send('POST', `/ib/runs/${k.state.id}/settings`, await saveBody(k, 300, { splits: 40 }))
   const refusedCheck = await k.send('POST', `/ib/runs/${k.state.id}/settings/check`, await saveBody(k, 300, { splits: 40 }))
+  const unchanged = (await k.detail()).run.settings
   c.ok(refused.status === 400 && (await jsonOf(refused)).error === 'invalid reverseAboveTenths' && refusedCheck.status === 400
-    && JSON.stringify(await changes(k)) === JSON.stringify([[R(2), 174], [R(4), 185]]), 'splits 40 with 300 fits the next cycle and not this one: 400 invalid reverseAboveTenths on the save and the check, nothing stored')
+    && JSON.stringify(await changes(k)) === JSON.stringify([[R(2), 174], [R(4), 185]]) && unchanged.splits === SPLITS && unchanged.reverseAboveTenths === 185,
+  'splits 40 with 300 fits the next cycle and not this one: 400 invalid reverseAboveTenths on the save and the check, nothing stored (the run still reads 20 splits and 185)')
 
   await k.settle(R(4))
   const closed = await k.send('PATCH', `/ib/runs/${k.state.id}`, { status: 'closed' })

@@ -39,7 +39,7 @@ describe('POST /api/ib/runs/:id/settings/check', () => {
   test('answers the flip; 400 invalid reverseAboveTenths for 200; 404 for no run', async () => {
     const { s, id } = await seeded()
     expect(await s.req('POST', `/api/ib/runs/${id}/settings/check`, await bodyOf(s, id, { reverseAboveTenths: 174 })))
-      .toEqual({ status: 200, body: { flip: 'enters', date: DAY, t: '17.500', reverseDay: 1, aboveTenths: 174 } })
+      .toEqual({ status: 200, body: { flip: 'enters', deferrable: true, date: DAY, t: '17.500', reverseDay: 1, aboveTenths: 174 } })
     expect(await s.req('POST', `/api/ib/runs/${id}/settings/check`, await bodyOf(s, id, { reverseAboveTenths: 175 })))
       .toMatchObject({ status: 200, body: { flip: null } })
     expect(await s.req('POST', `/api/ib/runs/${id}/settings/check`, await bodyOf(s, id, { reverseAboveTenths: 200 })))
@@ -112,6 +112,19 @@ describe('POST /api/ib/runs/:id/settings with reverseFrom', () => {
       .toEqual({ status: 204, body: null })
     expect(rows(s)).toEqual([[DAY, 174]])
     expect(s.f.sent).toEqual([])
+  })
+
+  test('an active run whose plan is blocked (the calendar expects a split): "now" and "next" are read as the order day, nothing sent', async () => {
+    for (const reverseFrom of ['now', 'next']) {
+      const { s, id } = await seeded({ sent: false })
+      s.f.cal.seed([{ ticker: 'TQQQ', effectiveOn: DAY }])
+      expect(await planOf(s, id)).toMatchObject({ plan: { blocked: 'split-expected' } })
+      expect(await s.req('POST', `/api/ib/runs/${id}/settings`, await bodyOf(s, id, { reverseAboveTenths: 174, reverseFrom })))
+        .toEqual(reverseFrom === 'now' ? { status: 200, body: { resent: false } } : { status: 204, body: null })
+      expect(rows(s)).toEqual([[DAY, 174]])
+      expect(s.f.ib.logs).toEqual([])
+      expect(s.f.sent).toEqual([])
+    }
   })
 
   test('"later": 400 invalid reverseFrom, nothing written; so is null', async () => {

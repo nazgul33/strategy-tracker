@@ -148,7 +148,7 @@ export type IbReverseFrom = 'order-day' | 'next-day'
  * body's, else the run's) must fit the latest cycle's splits and the saved ones, else IbBadInput('reverseAboveTenths') and nothing is written.
  * When the body carried the key (`s.reverseAboveTenths` not undefined) the change is dated the order day, or with `from` 'next-day' the
  * trading day after it; a save without the key never writes or moves a change row, and neither does a save while the latest cycle has ended
- * (waiting to be settled, or out of funds): only the run's value changes then.
+ * with no funds for the next: only the run's value changes then. A cycle that waits to be settled gets the row (it may go on).
  * `honours`, read under the lock before anything is written: whether the owner's choice of day means anything for this run; when it answers
  * false, `from` is read as 'order-day' (the caller keeps what it answered).
  */
@@ -160,12 +160,13 @@ export function updateIbSettings(
     if (!run) return false
     const day: IbReverseFrom = honours === undefined || (await honours(run)) ? from : 'order-day'
     const target = orderDay(deps.now)
-    const { parts, cycle, morning } = await ensureCycle(run, deps.repos, target)
+    const { parts, cycle, morning, waiting } = await ensureCycle(run, deps.repos, target)
     const carried = s.reverseAboveTenths !== undefined
     const resolved = carried ? (s.reverseAboveTenths ?? null) : (run.reverseAboveTenths ?? null)
     checkReverseFits(resolved, [cycle.splits, s.splits])
-    // A cycle that has ended is never touched: the next one opens with the run's value, which this save sets.
-    const change = carried && morning.kind !== 'cycle-ended' ? changeToWrite(parts, cycle, day === 'next-day' ? nextTradingDay(target) : target, resolved) : null
+    // A cycle that has ended with no funds is never touched: the next one opens with the run's value, which this save sets. One that waits
+    // to be settled may go on (settled as not filled), so it gets the row.
+    const change = carried && (morning.kind !== 'cycle-ended' || waiting) ? changeToWrite(parts, cycle, day === 'next-day' ? nextTradingDay(target) : target, resolved) : null
     await deps.repos.ibRunRepo.updateSettings(runId, { ...s, reverseAboveTenths: resolved }, costPpm, change ?? undefined)
     return true
   })

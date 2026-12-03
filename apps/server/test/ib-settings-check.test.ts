@@ -27,8 +27,8 @@ async function setup(o: { shares?: number; reverse?: number; status?: 'paused' }
 describe('checkIbSettings', () => {
   test('174 -> enters; 175 -> null (T is not above 17.5)', async () => {
     const s = await setup()
-    expect(await s.check(base({ reverseAboveTenths: 174 }))).toEqual({ flip: 'enters', date: '2026-12-08', t: '17.500', reverseDay: 1, aboveTenths: 174 })
-    expect(await s.check(base({ reverseAboveTenths: 175 }))).toEqual({ flip: null, date: '2026-12-08', t: '17.500', reverseDay: 0, aboveTenths: 175 })
+    expect(await s.check(base({ reverseAboveTenths: 174 }))).toEqual({ flip: 'enters', deferrable: true, date: '2026-12-08', t: '17.500', reverseDay: 1, aboveTenths: 174 })
+    expect(await s.check(base({ reverseAboveTenths: 175 }))).toEqual({ flip: null, deferrable: false, date: '2026-12-08', t: '17.500', reverseDay: 0, aboveTenths: 175 })
   })
 
   test('a body without the key checks the run\'s value; no change means no flip', async () => {
@@ -38,7 +38,7 @@ describe('checkIbSettings', () => {
 
   test('a run in reverse at 174, the check with null -> leaves (the run never enters reverse that morning)', async () => {
     const s = await setup({ reverse: 174 })
-    expect(await s.check(base({ reverseAboveTenths: null }))).toEqual({ flip: 'leaves', date: '2026-12-08', t: '17.500', reverseDay: 0, aboveTenths: 190 })
+    expect(await s.check(base({ reverseAboveTenths: null }))).toEqual({ flip: 'leaves', deferrable: true, date: '2026-12-08', t: '17.500', reverseDay: 0, aboveTenths: 190 })
   })
 
   test('a value that does not fit the latest cycle\'s splits or the saved ones is refused', async () => {
@@ -79,9 +79,26 @@ describe('checkIbSettings', () => {
     })
     const check = async (costPpm: number) => checkIbSettings((await f.repos.ibRunRepo.get(runId))!, base(), costPpm, { repos: f.repos, now: AM })
     expect(await check(0)).toMatchObject({ flip: null, reverseDay: 0 })
-    expect(await check(700)).toMatchObject({ flip: 'enters', reverseDay: 1, aboveTenths: 190 })
+    expect(await check(700)).toMatchObject({ flip: 'enters', deferrable: false, reverseDay: 1, aboveTenths: 190 })
     expect((await f.repos.ibRunRepo.get(runId))!.costPpm).toBe(0)
     expect(f.ib.cycles[0]!.costPpm).toBe(0)
+  })
+
+  test('deferrable: a fee-only flip is false even with a threshold in the body that is not what flips it; a threshold-only flip is true', async () => {
+    const f = makeFakes()
+    const runId = await f.repos.ibRunRepo.create(ibRunInput('TQQQ', 'Tq', '2026-12-01'))
+    await ibFill(f, runId, 'buy', 150, 100_000n, '2026-12-03')
+    await seedCloses(f, 'TQQQ', [['2026-12-07', 100_000n]])
+    await f.repos.ibDayLogRepo.insert({
+      runId, tradeDate: '2026-12-07', kind: 'morning', engineVersion: 3, explainJson: '[]', stateJson: JSON.stringify({ cycleSeq: 1 }),
+      ordersJson: JSON.stringify([orderDto(order('buy', 'loc', 'main', 100_000n, 40))]),
+    })
+    const check = async (s: IbSettings, costPpm: number) => checkIbSettings((await f.repos.ibRunRepo.get(runId))!, s, costPpm, { repos: f.repos, now: AM })
+    // The fee tips the cash trigger (see the test above): the threshold carried along (190, the default) changes nothing.
+    expect(await check(base({ reverseAboveTenths: 190 }), 700)).toMatchObject({ flip: 'enters', deferrable: false })
+    expect(await check(base({ reverseAboveTenths: null }), 700)).toMatchObject({ flip: 'enters', deferrable: false })
+    // T is 19.0 with the assumed buy counted: a threshold of 100 (T above 10.0) flips with no fee at all, and dating it tomorrow avoids that.
+    expect(await check(base({ reverseAboveTenths: 100 }), 0)).toMatchObject({ flip: 'enters', deferrable: true })
   })
 
   test('nothing is written: change rows, the run row, the cycles and the log as before', async () => {

@@ -43,6 +43,8 @@ export interface IbSettingsDto {
 /** What saving the settings would do to the order day's mode (`POST /settings/check`); `flip` is null when nothing changes or nothing is asked. */
 export interface IbSettingsCheckDto {
   flip: 'enters' | 'leaves' | null;
+  /** True when dating the threshold change the next trading day avoids the flip; "Start from the next trading day" is offered only then (absent reads as false). */
+  deferrable: boolean;
   date: string;
   t: string;
   reverseDay: number;

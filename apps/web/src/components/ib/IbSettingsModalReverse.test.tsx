@@ -36,7 +36,7 @@ async function flush() {
   }
 }
 
-const ENTERS: IbSettingsCheckDto = { flip: 'enters', date: '2026-12-09', t: '17.500', reverseDay: 0, aboveTenths: 174 };
+const ENTERS: IbSettingsCheckDto = { flip: 'enters', deferrable: true, date: '2026-12-09', t: '17.500', reverseDay: 0, aboveTenths: 174 };
 const BASE_BODY = { ...IB_SETTINGS, costPpm: 700 };
 
 describe('IbSettingsModal reverse threshold', () => {
@@ -118,12 +118,16 @@ describe('IbSettingsModal reverse threshold', () => {
   });
 
   it('a fee-rate change alone on an active run whose check answers flip "enters": the question is shown', async () => {
-    check.json = ENTERS;
+    check.json = { ...ENTERS, deferrable: false };
     await type('ibCostInput', '0.1');
     await press('Save');
     expect(calls).toHaveLength(1);
     expect(calls[0]!.body).toEqual({ ...BASE_BODY, costPpm: 1000 });
     expect(document.querySelector('[data-testid="ibReverseChoice"]')).not.toBeNull();
+    expect([...elementByTestId('ibReverseChoice').querySelectorAll('button')].map((b) => b.textContent)).toEqual([
+      'Cancel',
+      'Enter reverse mode now and resend orders',
+    ]);
     expect(document.querySelector('[data-testid="ibPoolInput"]')).toBeNull();
     expect(saved).toBe(0);
   });
