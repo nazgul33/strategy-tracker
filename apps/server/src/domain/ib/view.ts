@@ -42,6 +42,8 @@ export interface IbPlanView {
   early: IbEarlyView[]
   /** The calendar entry no answer covers yet: the plan is `split-expected` while it is set (and the run is not paused). */
   expectedSplit: IbExpectedSplit | null
+  /** The threshold, in tenths, the plan's morning used (resolved: never null). Logged with the state. */
+  reverseAboveTenths: number
 }
 export interface IbLaterSplit { effectiveOn: ISODate; ratioNum: number; ratioDen: number }
 export interface IbCycleView {
@@ -84,7 +86,7 @@ export function runView(r: IbRunRow): IbRunView {
     settings: {
       splits: r.splits, poolCents: r.poolCents, volatilityPpm: r.volatilityPpm, takeProfitPpm: r.takeProfitPpm, takeProfitType: r.takeProfitType,
       acceptancePpm: r.acceptancePpm, firstBigPpm: r.firstBigPpm, midBigPpm: r.midBigPpm, ladderCoverPpm: r.ladderCoverPpm, ladderMaxRows: r.ladderMaxRows,
-      compounding: r.compounding,
+      compounding: r.compounding, ...(r.reverseAboveTenths == null ? {} : { reverseAboveTenths: r.reverseAboveTenths }),
     },
   }
 }
@@ -117,6 +119,7 @@ export function planView(i: {
     cashCents: m.books.cashCents, unitCents: Number(roundDiv(BigInt(cycle.poolCents), BigInt(cycle.splits))), buyAmountCents: 0, starPrice: null,
     starPpm: null, ref: null, lastClose, prevCloses: m.prevCloses, orders: [], warnings: m.warnings, explain: assumedSteps,
     assumedSplits: i.assumedSplits, assumedDays, notCountedYet: i.notCountedYet, early: i.early, expectedSplit: i.expectedSplit,
+    reverseAboveTenths: m.reverseAboveTenths ?? (cycle.splits - 1) * 10,
   }
   if (run.status !== 'active' || m.kind === 'held') return { ...base, blocked: 'paused' }
   if (i.expectedSplit !== null) return { ...base, blocked: 'split-expected' }

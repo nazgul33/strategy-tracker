@@ -1,4 +1,4 @@
-import { ibReplay } from '@st/strategies/infinite-buying'
+import { ibReplay, scheduleFixedOn } from '@st/strategies/infinite-buying'
 import { assumption, type IbAssumption } from './assumed'
 import { assumedForPlan } from './assumed-views'
 import { endsOnAssumption } from './cycles'
@@ -59,7 +59,14 @@ export function checkLog(row: IbDayLogRow, parts: IbParts, storedRef: IbRefPrice
   const cycle = cycleOfLog(parts.cycles, row.tradeDate)
   if (!cycle) throw new Error(`ib run ${parts.run.id} has no cycle`)
   const logged = JSON.parse(row.stateJson)
-  const morning = ibReplay({ ...sliceOf(parts, cycle), target: row.tradeDate })
+  const slice = sliceOf(parts, cycle)
+  // A row is judged by the rules it was written with: the threshold its state records. A row without one (written before it was recorded)
+  // is read with the schedule stored now.
+  const recorded: unknown = logged?.reverseAboveTenths
+  const replayed = Number.isInteger(recorded)
+    ? { ...slice, cycle: { ...slice.cycle, reverse: scheduleFixedOn(slice.cycle.reverse, row.tradeDate, recorded as number) } }
+    : slice
+  const morning = ibReplay({ ...replayed, target: row.tradeDate })
   const ref = storedRef ?? loggedRef(logged, parts.run.ticker, row.tradeDate)
   // As `ensureCycle` reads it: an end that rests on an assumption is waiting to be settled, not short of funds.
   const waiting = morning.kind === 'cycle-ended' && endsOnAssumption(parts, cycle, morning.date)
