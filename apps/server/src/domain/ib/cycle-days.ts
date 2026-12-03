@@ -6,7 +6,7 @@ import { assumedDayViews, earlyViews, type IbSeenView } from './assumed-views'
 import { cycleOfLog } from './day-log'
 import { dayPrices } from './day-judgement'
 import { filledOf, type IbDayFilled } from './day-filled'
-import { bookedSliceOf, type IbParts, type IbSlice } from './load'
+import { bookedSliceOf, isLatestCycle, type IbParts, type IbSlice } from './load'
 import type { IbCycleRow, IbLogKind, IbLogLight } from './repo-types'
 import { SENT_KINDS } from './sent-orders'
 import { priceSplitsOf } from './splits'
@@ -42,8 +42,6 @@ export function headOf<R extends { id: number; kind: IbLogKind }>(rows: readonly
   const newest = (list: readonly R[]): R | null => list.reduce<R | null>((m, r) => (m === null || r.id > m.id ? r : m), null)
   return newest(rows.filter((r) => isSent(r.kind))) ?? newest(rows)
 }
-
-const isLatest = (parts: IbParts, cycle: IbCycleRow): boolean => parts.cycles.at(-1)?.id === cycle.id
 
 const lightsOfCycle = (parts: IbParts, lights: readonly IbLogLight[], cycle: IbCycleRow): IbLogLight[] =>
   lights.filter((l) => cycleOfLog(parts.cycles, l.tradeDate)?.seq === cycle.seq)
@@ -84,15 +82,21 @@ export function cycleList(parts: IbParts, lights: readonly IbLogLight[]): IbRunC
   }).reverse()
 }
 
-/** What a day of the latest cycle shows of the assumption; nothing for any other cycle. */
-function assumedOf(a: IbAssumption | null, date: ISODate): Pick<IbRunDayFilled, 'assumed' | 'flag' | 'early' | 'notCountedYet'> {
-  if (a === null) return { assumed: null, flag: null, early: null, notCountedYet: false }
-  const day = a.days.find((d) => d.date === date)
-  const view = assumedDayViews(a, nextTradingDay(date)).find((v) => v.date === date)
-  const early = earlyViews(a).find((e) => e.date === date && e.why === 'assumed')
-  return {
-    assumed: view?.open ? filledOf(view) : null, flag: day?.flag ?? null,
-    early: early === undefined ? null : { shares: early.order.shares, seen: early.seen }, notCountedYet: a.notCountedYet === date,
+/** The assumption's day views and early entries by date, built once; null for a cycle that is not the latest. */
+function assumedByDate(a: IbAssumption | null): ((date: ISODate) => Pick<IbRunDayFilled, 'assumed' | 'flag' | 'early' | 'notCountedYet'>) {
+  if (a === null) return () => ({ assumed: null, flag: null, early: null, notCountedYet: false })
+  const days = new Map(a.days.map((d) => [d.date, d]))
+  const last = a.days.at(-1)
+  // Only open days are used, and every open day is listed whatever the order date.
+  const views = new Map((last === undefined ? [] : assumedDayViews(a, nextTradingDay(last.date))).map((v) => [v.date, v]))
+  const early = new Map(earlyViews(a).filter((e) => e.why === 'assumed').map((e) => [e.date, e]))
+  return (date) => {
+    const view = views.get(date)
+    const e = early.get(date)
+    return {
+      assumed: view?.open ? filledOf(view) : null, flag: days.get(date)?.flag ?? null,
+      early: e === undefined ? null : { shares: e.order.shares, seen: e.seen }, notCountedYet: a.notCountedYet === date,
+    }
   }
 }
 
@@ -106,13 +110,17 @@ function bookedOf(slice: IbSlice, date: ISODate): IbRunDayFilled['booked'] {
 /**
  * Newest day first. The books of a day are the next trading morning's: the booked fills and corrections of the cycle and, for the latest
  * cycle, the assumed fills that count. The close of the latest cycle's day is the stored one in the day's own basis; an ended cycle reads
- * no stored close: its close is the `lastClose` the next trading day's head row logged, empty when that day has no row.
+ * no stored close: its close is the `lastClose` the next trading day's head row logged, empty when that day has no row. That figure is in
+ * the next morning's share basis, which differs from the day's own when a split takes effect that morning. For an ended
+ * cycle's day that is not a trading day (a fill dated on a weekend), the next trading day is the Monday, so its close is the previous trading
+ * day's.
  */
 export function cycleDays(parts: IbParts, lights: readonly IbLogLight[], cycle: IbCycleRow): IbRunDay[] {
-  const latest = isLatest(parts, cycle)
+  const latest = isLatestCycle(parts, cycle)
   const a = latest ? assumption(parts, cycle) : null
   const booked = bookedSliceOf(parts, cycle)
   const slice: IbSlice = a === null ? booked : { ...booked, fills: [...booked.fills, ...countedFillsOf(a)] }
+  const assumedAt = assumedByDate(a)
   const books = ibBooksStepper(slice.cycle, slice.fills, slice.corrections)
   const rowsOf = groupByDate(lights)
   const stored = new Map(parts.closes.map((c) => [c.date, c]))
@@ -131,7 +139,7 @@ export function cycleDays(parts: IbParts, lights: readonly IbLogLight[], cycle: 
       refPrice: head?.refPrice ?? null, refSource: head?.refSource ?? null,
       close: latest ? dayPrices(date, stored.get(date), priceSplits).close : headAt(nextTradingDay(date))?.lastClose ?? null,
       sent: rows.filter((r) => isSent(r.kind)).map((r) => ({ kind: r.kind as 'morning' | 'resend', at: r.at })),
-      filled: { booked: bookedOf(booked, date), ...assumedOf(a, date) },
+      filled: { booked: bookedOf(booked, date), ...assumedAt(date) },
       shares: b.shares, avg: b.shares > 0 ? b.avg : null, cashCents: b.cashCents,
     }
   })

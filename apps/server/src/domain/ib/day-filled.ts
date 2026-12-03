@@ -16,7 +16,7 @@ export function filledOf(view: IbAssumedDayView | undefined): IbDayFilled {
   const row = view.rows.find(isTakeProfit)
   let takeProfit: IbDayFilled['takeProfit'] = null
   if (row?.outcome === 'filled') {
-    if (row.place !== 'before-close' && row.place !== 'after-close') throw new Error(`ib sim: a filled limit take-profit has the place ${row.place}`)
+    if (row.place !== 'before-close' && row.place !== 'after-close') throw new Error(`ib: a filled limit take-profit has the place ${row.place}`)
     takeProfit = { outcome: 'filled', shares: row.shares, place: row.place, seen: row.seen }
   } else if (row?.outcome === 'uncertain') takeProfit = { outcome: 'uncertain' }
   const shares = (side: 'buy' | 'sell'): number => filled.filter((r) => r.side === side && !isTakeProfit(r)).reduce((n, r) => n + r.shares, 0)
