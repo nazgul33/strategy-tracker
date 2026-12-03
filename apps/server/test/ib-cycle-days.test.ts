@@ -83,7 +83,7 @@ describe('the days of a cycle', () => {
     const day = cycleDays(parts, await s.lights(), parts.cycles[1]!).find((d) => d.date === D4)!
     expect(day).toMatchObject({
       cycleSeq: 2, headKind: null, kind: null, reverseDay: null, t: null, refPrice: null, refSource: null, sent: [],
-      filled: { booked: { bought: 2, sold: 0 }, assumed: null, flag: null, early: null, notCountedYet: false },
+      filled: { booked: { bought: 2, sold: 0 }, assumed: null, flag: null, early: null, notCountedYet: false, orderDay: false },
     })
   })
 
@@ -169,8 +169,8 @@ describe('the latest cycle', () => {
     expect(days.map((d) => d.date)).toEqual([A_NEXT, A_DAY, '2026-12-01'])
     const [next, day, first] = days
     // Monday's main order of 12 shares fills at the close; its take-profit is not reached by any stored price.
-    expect(day!.filled).toEqual({ booked: null, assumed: { bought: 12, sold: 0, takeProfit: { outcome: 'uncertain' } }, flag: null, early: null, notCountedYet: false })
-    expect(next!.filled).toEqual({ booked: null, assumed: null, flag: null, early: null, notCountedYet: true })
+    expect(day!.filled).toEqual({ booked: null, assumed: { bought: 12, sold: 0, takeProfit: { outcome: 'uncertain' } }, flag: null, early: null, notCountedYet: false, orderDay: false })
+    expect(next!.filled).toEqual({ booked: null, assumed: null, flag: null, early: null, notCountedYet: true, orderDay: false })
     expect(first!.filled.booked).toEqual({ bought: 100, sold: 0 })
     // The books of Tuesday morning count the assumed buy: 100 at 31.50 and 12 at 31.02 with its fee of 0.26: 10000.00 - 3150.00 - 372.24 - 0.26.
     expect([day!.shares, day!.cashCents]).toEqual([112, 647_750])
@@ -182,7 +182,7 @@ describe('the latest cycle', () => {
     await s.sent('2026-12-03', DAY_ORDERS)
     const parts = await s.partsAt(A_NEXT)
     const day = cycleDays(parts, await s.f.repos.ibDayLogRepo.listLight(s.runId), latestCycle(parts)).find((d) => d.date === '2026-12-03')!
-    expect(day.filled).toEqual({ booked: null, assumed: { bought: 0, sold: 0, takeProfit: null }, flag: 'no-close', early: null, notCountedYet: false })
+    expect(day.filled).toEqual({ booked: null, assumed: { bought: 0, sold: 0, takeProfit: null }, flag: 'no-close', early: null, notCountedYet: false, orderDay: false })
   })
 })
 
@@ -199,4 +199,27 @@ test('the order day\'s early take-profit shows in filled.early, with the candle 
   expect(day!.filled.early).toEqual({ shares: 75, seen: { by: 'candle', at: new Date(nyAt(A_DAY, '10:00') * 1000).toISOString(), session: 'regular' } })
   // The early sale counts in the books of the next morning: 100 - 75 shares.
   expect(day!.shares).toBe(25)
+})
+
+describe('the order day', () => {
+  test('at 10:00 the order day with orders out is marked orderDay; other days, a day with no sent row and the earlier cycles are not', async () => {
+    const f = makeFakes()
+    const runId = await f.repos.ibRunRepo.create({ ...defaultIbSettings(A_TICKER, 1_000_000), splits: 20, ticker: A_TICKER, name: 'Tq', costPpm: 700, startDate: '2026-12-01' })
+    const k = candlesKit(f, runId, A_TICKER)
+    await k.fill('buy', 100, 315_000n, '2026-12-01')
+    await k.sentAt(A_DAY, '04:30', DAY_ORDERS)
+    const parts = await k.partsAt(A_DAY)
+    const days = cycleDays(parts, await f.repos.ibDayLogRepo.listLight(runId), latestCycle(parts))
+    expect(days.map((d) => [d.date, d.filled.orderDay])).toEqual([[A_DAY, true], ['2026-12-01', false]])
+    // Orders not sent yet for the order day: nothing to say about it (the day has no row, so it is no day of the cycle).
+    const later = await k.partsAt(A_NEXT)
+    expect(cycleDays(later, await f.repos.ibDayLogRepo.listLight(runId), latestCycle(later)).map((d) => [d.date, d.filled.orderDay])).toEqual([[A_DAY, false], ['2026-12-01', false]])
+  })
+
+  test('the order day keeps its booked fills next to the mark; an ended cycle never has it', async () => {
+    const s = await twoCycles()
+    const parts = await s.partsAt(D5)
+    expect(cycleDays(parts, await s.lights(), parts.cycles[0]!).map((d) => d.filled.orderDay)).toEqual([false, false])
+    expect(cycleDays(parts, await s.lights(), parts.cycles[1]!).map((d) => [d.date, d.filled.orderDay])).toEqual([[D5, true], [D4, false], [D3, false]])
+  })
 })

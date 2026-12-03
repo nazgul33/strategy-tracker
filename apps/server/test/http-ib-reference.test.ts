@@ -3,6 +3,7 @@ import { ibSetup, newIbRun, seedClose, type IbSetup } from './ib-http-fixture'
 
 const DAY = '2026-12-08'
 const SIX = '2026-12-08T11:00:00Z' // 06:00 New York
+const FOUR_TEN = '2026-12-08T09:10:00Z' // 04:10 New York
 const EIGHT = '2026-12-08T13:00:00Z' // 08:00 New York
 
 async function seeded(over: Parameters<typeof ibSetup>[1] = {}, at = SIX) {
@@ -63,6 +64,15 @@ describe('POST /api/ib/runs/:id/reference', () => {
     expect(s.f.ib.logs).toEqual([])
     expect(s.f.sent).toEqual([])
     expect(await planOf(s, id)).toMatchObject({ plan: { provisional: false }, sent: 'none' })
+  })
+
+  test('at 04:10: too-early, nothing stored, logged or sent', async () => {
+    const { s, id } = await seeded({}, FOUR_TEN)
+    await sentAtMorning(s, id)
+    expect(await press(s, id)).toEqual({ status: 200, body: { outcome: 'too-early', resent: false } })
+    expect(s.f.ib.refs).toEqual([])
+    expect(s.f.ib.logs.map((l) => l.kind)).toEqual(['morning'])
+    expect(s.f.sent).toEqual([])
   })
 
   test('no price: no-price, nothing stored, logged or sent', async () => {

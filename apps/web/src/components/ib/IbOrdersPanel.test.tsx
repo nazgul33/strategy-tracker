@@ -198,14 +198,14 @@ describe('IbOrdersPanel', () => {
     await render(IB_DETAIL);
     await click('Resend to Telegram');
     expect([...calls]).toEqual([{ method: 'POST', url: `/api/ib/runs/${IB_RUN.id}/resend`, body: {} }]);
-    expect(byId('ibResendNote')!.textContent).toBe('Sent to Telegram and saved to the daily log (entry #31).');
+    expect(byId('ibResendNote')!.textContent).toBe('Sent to Telegram (entry #31).');
   });
 
   it('says so when nothing went to Telegram', async () => {
     resend.json = { logId: 32, sent: false };
     await render(IB_DETAIL);
     await click('Resend to Telegram');
-    expect(byId('ibResendNote')!.textContent).toBe('Saved to the daily log (entry #32); nothing was sent to Telegram.');
+    expect(byId('ibResendNote')!.textContent).toBe('Nothing was sent to Telegram (entry #32).');
   });
 
   it('there is no "Save to log" button', async () => {
@@ -224,12 +224,21 @@ describe('IbOrdersPanel', () => {
     expect(byId('ibFetchRef')).toBeNull();
   });
 
+  it('hides the button before 04:30 New York, the time of the method\'s reference price, and shows it from 04:30', async () => {
+    await render({ ...withPlan(ibPlan({ provisional: true })), nowTime: '04:29' });
+    expect(byId('ibFetchRef')).toBeNull();
+    expect(byId('ibProvisional')).not.toBeNull();
+    await render({ ...withPlan(ibPlan({ provisional: true })), nowTime: '04:30' });
+    expect(byId('ibFetchRef')).not.toBeNull();
+  });
+
   it.each([
     ['stored', false, 'A pre-market price was stored: the orders are final.'],
     ['stored', true, 'A pre-market price was stored: the orders are final and were sent to Telegram, replacing the earlier ones.'],
     ['final', false, 'The orders are final already: a reference price was stored meanwhile.'],
     ['blocked', false, 'No orders can be sent now, so nothing was fetched.'],
     ['not-today', false, 'These orders are for a later day; no pre-market price exists for it yet.'],
+    ['too-early', false, 'The pre-market price is taken at 04:30 New York; try again after 04:30.'],
     ['no-price', false, 'No pre-market price could be fetched. The orders shown are provisional: they are worked out from the last close.'],
   ] as const)('a press: busy while it runs, then the note of the outcome %s (resent %s) and onChanged', async (outcome, resent, text) => {
     reference.json = { outcome, resent };
@@ -245,6 +254,32 @@ describe('IbOrdersPanel', () => {
     expect(byId('ibFetchRefNote')!.textContent).toBe(text);
     expect(changed).toBe(1);
     expect([...container.querySelectorAll('button')].every((b) => !b.disabled)).toBe(true);
+  });
+
+  it.each([
+    ['stored', 'text-positive'],
+    ['storedSent', 'text-positive'],
+    ['final', 'text-positive'],
+    ['blocked', 'text-warning'],
+    ['not-today', 'text-warning'],
+    ['too-early', 'text-warning'],
+    ['no-price', 'text-warning'],
+  ] as const)('the note of the outcome %s has the tone %s', async (outcome, tone) => {
+    reference.json = { outcome: outcome === 'storedSent' ? 'stored' : outcome, resent: outcome === 'storedSent' };
+    await render(withPlan(ibPlan({ provisional: true })));
+    await act(async () => (byId('ibFetchRef') as HTMLButtonElement).click());
+    await flush();
+    expect(byId('ibFetchRefNote')!.className).toContain(tone);
+  });
+
+  it('a blocked note stays visible when the page re-reads and the plan turns blocked', async () => {
+    reference.json = { outcome: 'blocked', resent: false };
+    await render(withPlan(ibPlan({ provisional: true })));
+    await act(async () => (byId('ibFetchRef') as HTMLButtonElement).click());
+    await flush();
+    await render(withPlan(ibPlan({ provisional: true, blocked: 'unsettled', orders: [], explain: [] })));
+    expect(byId('ibBlocked')).not.toBeNull();
+    expect(byId('ibFetchRefNote')!.textContent).toBe('No orders can be sent now, so nothing was fetched.');
   });
 
   it('a 409 ib-split-pending shows its error text', async () => {

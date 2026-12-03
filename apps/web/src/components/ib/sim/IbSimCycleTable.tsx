@@ -1,5 +1,5 @@
 // The cycles of a simulation, oldest first: the shared cycle table (`IbCycleTable`) with the simulator's reads, words and test ids
-// (`ibSimCycle-<seq>` and the like). An opened cycle shows its days, ten at a time (`IbSimDayTable`).
+// (`ibSimCycle-<seq>` and the like). An opened cycle shows its days, ten at a time (`IbCycleDayTable`).
 import { useRef } from 'react';
 
 import type { IbSimApi } from '../../../api.ib.sim';

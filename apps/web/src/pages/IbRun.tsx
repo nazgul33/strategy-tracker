@@ -66,6 +66,9 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
     void reload();
   };
 
+  // A resend or a fetched price logs a row: the open tab (the cycle view) lists it.
+  const ordersChanged = splitAnswered;
+
   const setStatus = async (status: RunStatus) => {
     setBusyStatus(status);
     setActionError(null);
@@ -183,7 +186,7 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
         <IbSummary detail={data} />
       </Card>
       <Card>
-        <IbOrdersPanel detail={data} onChanged={panelProps.onChanged} />
+        <IbOrdersPanel detail={data} onChanged={ordersChanged} />
       </Card>
 
       <div className="flex flex-wrap gap-1">
@@ -206,7 +209,7 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
         {tab === 'fills' && <IbFillsPanel key={`f${panelKey}`} {...fillsProps} />}
         {tab === 'pending' && <IbPendingPanel key={`p${panelKey}`} runId={id} detail={data} onChanged={panelProps.onChanged} />}
         {tab === 'corrections' && <IbCorrectionsPanel key={`c${panelKey}`} {...panelProps} expectedSplit={expectedSplit} />}
-        {tab === 'cycles' && <IbRunCyclesPanel key={`y${panelKey}`} runId={id} onOpenPending={openPending} />}
+        {tab === 'cycles' && <IbRunCyclesPanel key={`y${panelKey}`} runId={id} status={run.status} onOpenPending={openPending} />}
         {tab === 'alerts' && <NotificationsPanel key={`n${panelKey}`} runId={id} />}
       </Card>
 

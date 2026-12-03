@@ -162,6 +162,25 @@ describe('IbCycleTable', () => {
     expect(text('runDayCount-1')).toBe('20 of 23 days');
   });
 
+  it('a day that arrived while the tab was open shifts the offsets: the repeated day is shown once', async () => {
+    const m = mountProps({ initiallyOpen: [1] });
+    const read = m.props.loadDays;
+    let shifted = false;
+    m.props.loadDays = async (seq: number, offset: number, limit: number) => {
+      if (!shifted) return read(seq, offset, limit);
+      // A new newest day has arrived: the second page starts with the day that was last on the first.
+      const all = [day(1, 99), ...(ALL[1] ?? [])];
+      return { days: all.slice(offset, offset + limit), total: all.length };
+    };
+    await mount(m.props);
+    shifted = true;
+    await click('runDayMore-1');
+    const dates = [...document.querySelectorAll('[data-testid^="runDay-"]')].map((tr) => tr.getAttribute('data-testid'));
+    expect(dates).toHaveLength(19);
+    expect(new Set(dates).size).toBe(19);
+    expect(text('runDayCount-1')).toBe('19 of 24 days');
+  });
+
   it('a failed first read shows failureText and Retry, which reads again', async () => {
     const m = mountProps();
     m.state.fail = true;

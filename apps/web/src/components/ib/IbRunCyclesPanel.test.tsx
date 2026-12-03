@@ -33,17 +33,19 @@ describe('IbRunCyclesPanel', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
   let urls: string[];
+  let status: 'active' | 'paused' | 'closed' = 'active';
 
   const mount = async () => {
     urls = [];
     await act(async () => root.render(null));
-    await act(async () => root.render(d(IbRunCyclesPanel, { runId: 5, onOpenPending: () => {} })));
+    await act(async () => root.render(d(IbRunCyclesPanel, { runId: 5, status, onOpenPending: () => {} })));
     await h.flush();
   };
   const q = (id: string) => container.querySelector(`[data-testid="${id}"]`);
   const cells = (id: string) => [...q(id)!.querySelectorAll('td')].map((c) => c.textContent);
 
   beforeEach(async () => {
+    status = 'active';
     list.status = 200;
     list.json = IB_RUN_CYCLES;
     installFetchStub([days, list]);
@@ -75,6 +77,13 @@ describe('IbRunCyclesPanel', () => {
     expect(q('ibRunCycleDays-3')).not.toBeNull();
     expect(q('ibRunCycleDays-2')).toBeNull();
     expect(q('ibRunCycleLine-3')!.textContent).toBe('Surplus $0.00 · 20 splits · volatility 20% · fee 0.070%');
+  });
+
+  it('a closed run\'s last cycle is badged closed, not running', async () => {
+    status = 'closed';
+    await mount();
+    expect(cells('ibRunCycle-3')[0]).toBe('3 closed');
+    expect(cells('ibRunCycle-2')[0]).toBe('2');
   });
 
   it('an ended cycle shows its result and percent, and its later-splits remark in the cycle line when opened', async () => {

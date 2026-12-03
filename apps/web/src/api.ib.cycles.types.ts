@@ -17,6 +17,8 @@ export interface IbRunDayFilledDto {
   flag: IbAssumedFlag | null;
   early: { shares: number; seen: IbSeenDto } | null;
   notCountedYet: boolean;
+  /** The latest cycle's order day with orders sent: they are out and nothing has filled yet. */
+  orderDay: boolean;
 }
 
 export interface IbRunDayDto {

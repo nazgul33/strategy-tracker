@@ -141,6 +141,28 @@ describe('fetchIbReference', () => {
     expect(calls).toEqual([])
   })
 
+  test('at 04:10 the 04:30 price is not taken yet: too-early, nothing fetched or stored', async () => {
+    const s = await setup({ today: IB_TODAY, time: '04:10' })
+    candle(s.f, 105_000n)
+    expect(await s.plan()).toMatchObject({ blocked: null, provisional: true, date: IB_TODAY })
+    expect(await s.fetch()).toBe('too-early')
+    expect(s.f.ib.refs).toEqual([])
+    expect(s.calls).toEqual([])
+  })
+
+  test('at 04:30 sharp the press goes on', async () => {
+    const s = await setup({ today: IB_TODAY, time: '04:30' })
+    expect(await s.fetch()).toBe('stored')
+  })
+
+  test('before 04:30 a blocked plan is still blocked and a stored reference still final', async () => {
+    const s = await setup({ today: IB_TODAY, time: '04:10' })
+    await s.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 102_000n, source: 'premarket' })
+    expect(await s.fetch()).toBe('final')
+    await s.f.repos.ibRunRepo.updateStatus(s.runId, 'paused', null)
+    expect(await s.fetch()).toBe('blocked')
+  })
+
   test('after 16:00 the order day is tomorrow: not-today, nothing fetched', async () => {
     const s = await setup(FIVE_PM)
     await seedCloses(s.f, 'TQQQ', [[IB_TODAY, 100_000n]])

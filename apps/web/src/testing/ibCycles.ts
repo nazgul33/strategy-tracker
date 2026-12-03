@@ -41,14 +41,14 @@ const day = (date: string, over: Partial<IbRunDayDto>): IbRunDayDto => ({
   refSource: 'premarket',
   close: '381000',
   sent: [{ kind: 'morning', at: '2026-12-01T09:30:00.000Z' }],
-  filled: { booked: null, assumed: null, flag: null, early: null, notCountedYet: false },
+  filled: { booked: null, assumed: null, flag: null, early: null, notCountedYet: false, orderDay: false },
   shares: 41,
   avg: '378900',
   cashCents: 844_531,
   ...over,
 });
 
-const NONE = { booked: null, assumed: null, flag: null, early: null, notCountedYet: false };
+const NONE = { booked: null, assumed: null, flag: null, early: null, notCountedYet: false, orderDay: false };
 
 /** Cycle 3's days, newest first. */
 export const IB_RUN_DAYS: IbRunDayDto[] = [

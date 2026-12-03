@@ -127,7 +127,7 @@ describe('GET /api/ib/runs/:id', () => {
     expect(res.status).toBe(200)
     expect(res.body).toMatchObject({
       run: { id, name: 'ib', ticker: 'TQQQ', status: 'active', costPpm: 0, holdReason: null, settings: { splits: 40, poolCents: 200_000 } },
-      today: '2026-12-08',
+      today: '2026-12-08', nowTime: expect.stringMatching(/^\d\d:\d\d$/),
       lastClose: { date: '2026-12-07', close: '100000' },
       cycle: { seq: 1, startDate: '2026-12-08', endDate: null, poolCents: 200_000, surplusCents: 0, splits: 40, ended: false, feesCents: 0, realizedCents: 0 },
       books: { shares: 0, avg: null, cashCents: 200_000, surplusCents: 0, evalCents: 0, valueCents: 200_000, runFeesCents: 0 },

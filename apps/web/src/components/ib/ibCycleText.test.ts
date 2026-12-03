@@ -8,7 +8,7 @@ import { runFilledText, runSentText } from './ibCycleText';
 const tr = (lang: Lang) => (key: string, params?: Record<string, string | number>) => lookup(lang, key, params);
 const t = tr('en');
 
-const NONE: IbRunDayFilledDto = { booked: null, assumed: null, flag: null, early: null, notCountedYet: false };
+const NONE: IbRunDayFilledDto = { booked: null, assumed: null, flag: null, early: null, notCountedYet: false, orderDay: false };
 const M = { kind: 'morning', at: '2026-12-01T09:30:00.000Z' } as const;
 const R = { kind: 'resend', at: '2026-12-01T16:00:00.000Z' } as const;
 const CANDLE = { by: 'candle', at: '2026-12-01T15:00:00.000Z', session: 'regular' } as const;
@@ -64,6 +64,16 @@ describe('runFilledText', () => {
 
   it('a day whose close is not stored says so', () => {
     expect(runFilledText(t, { filled: { ...NONE, notCountedYet: true }, sent: [M] })).toBe('not counted yet');
+  });
+
+  it('the order day with orders out reads "orders out" in place of "nothing filled"; booked fills and an early take-profit come first', () => {
+    const today = { ...NONE, orderDay: true };
+    expect(runFilledText(t, { filled: today, sent: [M] })).toBe('orders out');
+    expect(runFilledText(tr('ko'), { filled: today, sent: [M] })).not.toBe('orders out');
+    expect(runFilledText(t, { filled: { ...today, booked: { bought: 6, sold: 0 } }, sent: [M] })).toBe('booked bought 6');
+    expect(runFilledText(t, { filled: { ...today, early: { shares: 6, seen: CANDLE } }, sent: [M] })).toBe('take-profit 6 assumed (half hour from 10:00, regular session)');
+    expect(runFilledText(t, { filled: { ...today, flag: 'misfit' }, sent: [M] })).toBe(assumedFlagText(t, 'misfit'));
+    expect(runFilledText(t, { filled: today, sent: [] })).toBe('—');
   });
 
   it('a sent day with nothing filled says so; a day with nothing sent is "—"', () => {

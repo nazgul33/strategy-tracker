@@ -1,5 +1,6 @@
 // One day of a run's cycle opened: the row that was sent last (or written last) as the daily log shows it, with the day's assumption in
-// place of its logged orders while the day is assumed, then the booked fills; the earlier rows of the day behind a link. Read once per mount.
+// place of its logged orders while the day is assumed, then the booked fills; the earlier rows of the day behind a link and the rows after the head shown below it.
+// Read once per mount.
 import { useState } from 'react';
 
 import { ibApi } from '../../api.ib';

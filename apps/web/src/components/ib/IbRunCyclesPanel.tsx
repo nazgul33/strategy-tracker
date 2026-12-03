@@ -1,5 +1,6 @@
 // Cycles tab of an IB run: the cycles newest first, the running one open with its days (newest first, ten at a time). A day shows what was
 // sent and what filled, and opens into the day's log row, its assumption and its booked fills. The shared cycle table does the work.
+import type { RunStatus } from '../../api';
 import { ibApi } from '../../api.ib';
 import type { IbRunCycleDto, IbRunDayDto } from '../../api.ib.cycles.types';
 import { errorText } from '../../errortext';
@@ -19,7 +20,7 @@ interface Line extends IbRunCycleDto {
   resultCents: number | null;
 }
 
-export function IbRunCyclesPanel({ runId, onOpenPending }: { runId: number; onOpenPending: () => void }) {
+export function IbRunCyclesPanel({ runId, status, onOpenPending }: { runId: number; status: RunStatus; onOpenPending: () => void }) {
   const t = useT();
   const { data, error, loading, reload } = useAsync(() => ibApi.listCycles(runId), [runId]);
 
@@ -34,7 +35,7 @@ export function IbRunCyclesPanel({ runId, onOpenPending }: { runId: number; onOp
         initiallyOpen={cycles.filter((c) => !c.ended).map((c) => c.seq)}
         loadDays={(seq, offset, limit) => ibApi.cycleDays(runId, seq, offset, limit)}
         failureText={(err) => errorText(err, t, 'ibErr')}
-        badge={(c) => (c.ended ? null : <Badge tone="info">{t('ib.cycles.running')}</Badge>)}
+        badge={(c) => (c.ended ? null : status === 'closed' ? <Badge tone="neutral">{t('ib.cycles.closed')}</Badge> : <Badge tone="info">{t('ib.cycles.running')}</Badge>)}
         cycleLine={(c) => (
           <>
             {t('ib.sim.cycleLine', {

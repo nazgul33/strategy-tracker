@@ -60,7 +60,7 @@ export interface IbSplitHoldView {
   suggested: { ratioNum: number; ratioDen: number } | null
 }
 export interface IbRunDetail {
-  run: IbRunView; today: ISODate; fillDate: ISODate; lastClose: { date: ISODate; close: bigint } | null
+  run: IbRunView; today: ISODate; /** The New York time of the read, 'HH:MM'. */ nowTime: string; fillDate: ISODate; lastClose: { date: ISODate; close: bigint } | null
   cycle: IbCycleView; books: IbBooksView; plan: IbPlanView; splitHold: IbSplitHoldView | null
   /** The open assumed days of the latest cycle, flagged ones included. */
   pendingCount: number
@@ -213,7 +213,7 @@ export function buildIbDetail(i: {
     assumedSplits: assumedSplitViews(parts, cycle), ...assumedForPlan(a, target), expectedSplit: i.expectedSplit,
   })
   return {
-    run: runView(parts.run), today: i.now.today, fillDate: fillDay(i.now), lastClose: last, cycle: cycleViewOf(parts, cycle),
+    run: runView(parts.run), today: i.now.today, nowTime: i.now.time, fillDate: fillDay(i.now), lastClose: last, cycle: cycleViewOf(parts, cycle),
     books: booksView(parts, cycle, i.morning.date, a), plan, splitHold: splitHoldView(parts),
     pendingCount: openDays(a), waitingCount: i.waitingCount, sent: sentAgainst(parts, plan), warnDays: warnDays(parts, cycle, a, i.now.today),
   }

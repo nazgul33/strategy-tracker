@@ -22,6 +22,8 @@ export interface IbRunDayFilled {
   /** An early take-profit of the day with why 'assumed'. */
   early: { shares: number; seen: IbSeenView } | null
   notCountedYet: boolean
+  /** The latest cycle's order day (the day the parts were loaded for) with orders sent: they are out and nothing has filled yet. */
+  orderDay: boolean
 }
 export interface IbRunDay {
   date: ISODate; cycleSeq: number
@@ -65,7 +67,7 @@ function thousandths(t: string): number | null {
   return m === null ? null : Number(m[1]) * 1000 + Number(m[2])
 }
 
-/** Newest cycle first. Reads no close. */
+/** Newest cycle first. Uses no close. */
 export function cycleList(parts: IbParts, lights: readonly IbLogLight[]): IbRunCycle[] {
   return cycleViews(parts).map((view): IbRunCycle => {
     const cycle = parts.cycles.find((c) => c.seq === view.seq)!
@@ -83,7 +85,7 @@ export function cycleList(parts: IbParts, lights: readonly IbLogLight[]): IbRunC
 }
 
 /** The assumption's day views and early entries by date, built once; null for a cycle that is not the latest. */
-function assumedByDate(a: IbAssumption | null): ((date: ISODate) => Pick<IbRunDayFilled, 'assumed' | 'flag' | 'early' | 'notCountedYet'>) {
+function assumedByDate(a: IbAssumption | null): ((date: ISODate) => Omit<IbRunDayFilled, 'booked' | 'orderDay'>) {
   if (a === null) return () => ({ assumed: null, flag: null, early: null, notCountedYet: false })
   const days = new Map(a.days.map((d) => [d.date, d]))
   const last = a.days.at(-1)
@@ -134,12 +136,13 @@ export function cycleDays(parts: IbParts, lights: readonly IbLogLight[], cycle: 
     const rows = lightsOfCycle(parts, rowsOf.get(date) ?? [], cycle)
     const head = headOf(rows)
     const b = books(nextTradingDay(date))
+    const sent = rows.filter((r) => isSent(r.kind))
     return {
       date, cycleSeq: cycle.seq, headKind: head?.kind ?? null, kind: head?.stateKind ?? null, reverseDay: head?.reverseDay ?? null, t: head?.t ?? null,
       refPrice: head?.refPrice ?? null, refSource: head?.refSource ?? null,
       close: latest ? dayPrices(date, stored.get(date), priceSplits).close : headAt(nextTradingDay(date))?.lastClose ?? null,
-      sent: rows.filter((r) => isSent(r.kind)).map((r) => ({ kind: r.kind as 'morning' | 'resend', at: r.at })),
-      filled: { booked: bookedOf(booked, date), ...assumedAt(date) },
+      sent: sent.map((r) => ({ kind: r.kind as 'morning' | 'resend', at: r.at })),
+      filled: { booked: bookedOf(booked, date), ...assumedAt(date), orderDay: latest && date === parts.assumeBefore && sent.length > 0 },
       shares: b.shares, avg: b.shares > 0 ? b.avg : null, cashCents: b.cashCents,
     }
   })

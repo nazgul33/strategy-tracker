@@ -13,9 +13,12 @@ export function runSentText(t: Translate, day: Pick<IbRunDayDto, 'sent' | 'headK
   return day.sent.map((s) => (s.kind === 'resend' ? t('ib.cycles.sent.resend', { time: nyClock(s.at) }) : nyClock(s.at))).join(' · ');
 }
 
-/** The Filled column: booked fills, then what is assumed, an early take-profit and the day whose close is not counted yet. */
+/**
+ * The Filled column: booked fills, then what is assumed, an early take-profit and the day whose close is not counted yet. Where none of those
+ * says anything, the order day with orders out reads "orders out" and any other day with a sent row "nothing filled".
+ */
 export function runFilledText(t: Translate, day: Pick<IbRunDayDto, 'filled' | 'sent'>): string {
-  const { booked, assumed, flag, early, notCountedYet } = day.filled;
+  const { booked, assumed, flag, early, notCountedYet, orderDay } = day.filled;
   if (flag !== null) return assumedFlagText(t, flag);
   const parts: string[] = [];
   if (booked !== null) {
@@ -35,5 +38,6 @@ export function runFilledText(t: Translate, day: Pick<IbRunDayDto, 'filled' | 's
   }
   if (notCountedYet) parts.push(t('ib.cycles.filled.notCountedYet'));
   if (parts.length > 0) return parts.join(' · ');
-  return day.sent.length === 0 ? '—' : t('ib.sim.filled.nothing');
+  if (day.sent.length === 0) return '—';
+  return orderDay ? t('ib.cycles.filled.ordersOut') : t('ib.sim.filled.nothing');
 }

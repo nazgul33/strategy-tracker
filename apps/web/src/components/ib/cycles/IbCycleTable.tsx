@@ -75,7 +75,11 @@ export function IbCycleTable<C extends IbCycleLine, D extends IbCycleDayLine>({
     patch(seq, (cur) => ({ ...cur, busy: true, error: null }));
     try {
       const page = await loadDays(seq, offset, DAY_PAGE);
-      patch(seq, (cur) => ({ days: [...cur.days, ...page.days], total: page.total, busy: false, error: null }));
+      // A day that arrived meanwhile shifts the offsets, so a page may repeat a day already shown.
+      patch(seq, (cur) => {
+        const shown = new Set(cur.days.map((x) => x.date));
+        return { days: [...cur.days, ...page.days.filter((x) => !shown.has(x.date))], total: page.total, busy: false, error: null };
+      });
     } catch (err) {
       patch(seq, (cur) => ({ ...cur, busy: false, error: failureText(err) }));
     } finally {

@@ -228,7 +228,7 @@ describe('IbRunPage actions', () => {
     await click('Resend to Telegram');
     expect([...calls]).toEqual([{ method: 'POST', url: '/api/ib/runs/5/resend', body: {} }]);
     expect(document.querySelector('[data-testid="ibResendNote"]')!.textContent).toBe(
-      'Sent to Telegram and saved to the daily log (entry #41).',
+      'Sent to Telegram (entry #41).',
     );
   });
 

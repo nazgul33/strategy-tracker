@@ -150,6 +150,7 @@ export const IB_CYCLE: IbCycleDto = {
 export const IB_DETAIL: IbRunDetailDto = {
   run: IB_RUN,
   today: '2026-12-08',
+  nowTime: '06:00',
   fillDate: '2026-12-07',
   lastClose: { date: '2026-12-07', close: '600000' },
   cycle: IB_CYCLE,
