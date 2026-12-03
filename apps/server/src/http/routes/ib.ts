@@ -4,6 +4,7 @@ import { ibCyclesRouter } from './ib-cycles'
 import { ibEntriesRouter, ibRunParam } from './ib-entries'
 import { ibLogRouter } from './ib-log'
 import { ibPendingRouter } from './ib-pending'
+import { ibReferenceRouter } from './ib-reference'
 import { ibSimRouter } from './ib-sim'
 import { ibVisionReviewRouter } from './ib-vision-review'
 import { RUN_STATUSES_SERVER } from './runs'
@@ -64,6 +65,7 @@ export function ibRouter(deps: HttpDeps): Hono {
   r.route('/', ibEntriesRouter(deps))
   r.route('/', ibPendingRouter(deps))
   r.route('/', ibLogRouter(deps))
+  r.route('/', ibReferenceRouter(deps))
   r.route('/', ibVisionReviewRouter(deps))
   return r
 }

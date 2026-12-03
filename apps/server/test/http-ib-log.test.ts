@@ -11,7 +11,13 @@ const TUE_17H = '2026-12-08T22:00:00Z'
 const addLog = (s: IbSetup, runId: number, tradeDate: string, kind: 'morning' | 'resend' | 'provisional' | 'skipped' | 'paused' = 'morning') =>
   s.f.repos.ibDayLogRepo.insert({ runId, tradeDate, kind, stateJson: '{"kind":"first-buy"}', ordersJson: '[]', explainJson: '[]', engineVersion: 1 })
 
-const saveLog = async (s: IbSetup, runId: number): Promise<number> => (await s.req('POST', `/api/ib/runs/${runId}/resend`, { send: false })).body.logId
+/** Logs the plan through the resend route, which sends it; what was sent is forgotten, so that a test counts its own messages. */
+async function saveLog(s: IbSetup, runId: number): Promise<number> {
+  const logId = (await s.req('POST', `/api/ib/runs/${runId}/resend`)).body.logId
+  s.f.sent.length = 0
+  s.f.notifications.length = 0
+  return logId
+}
 const listLog = (s: IbSetup, runId: number) => listIbLog(s.req, runId)
 const NOT_CHECKABLE = { status: 409, body: { error: 'ib-log-not-checkable' } }
 const SPLIT = { effectiveOn: '2026-12-08', ratioNum: 2, ratioDen: 1 }
@@ -128,7 +134,7 @@ describe('GET /api/ib/runs/:id/log/:logId/check', () => {
     const s = await ibSetup(TUE_AM)
     const id = await newIbRun(s)
     await seedClose(s, 'TQQQ', '2026-12-07', 100_000n)
-    const saved = await s.req('POST', `/api/ib/runs/${id}/resend`, { send: false })
+    const saved = await s.req('POST', `/api/ib/runs/${id}/resend`)
     const res = await s.req('GET', `/api/ib/runs/${id}/log/${saved.body.logId}/check`)
     expect(res.status).toBe(200)
     expect(res.body).toMatchObject({ same: true, fields: [], ordersChanged: false })
@@ -211,17 +217,6 @@ describe('POST /api/ib/runs/:id/resend', () => {
     expect(s.f.sent).toHaveLength(1)
     expect(s.f.sent[0]!.text).toContain('They become final once a pre-market price is stored for the day.')
     expect(s.f.sent[0]!.text).toBe(renderIbOrders(viewOf(id, plan), 'en')[0]!)
-  })
-  test('send: false writes the row and sends nothing', async () => {
-    const s = await ibSetup(TUE_AM)
-    const id = await newIbRun(s)
-    await seedClose(s, 'TQQQ', '2026-12-07', 100_000n)
-    const res = await s.req('POST', `/api/ib/runs/${id}/resend`, { send: false })
-    expect(res).toEqual({ status: 200, body: { logId: s.f.ib.logs[0]!.id, sent: false } })
-    expect(s.f.ib.logs).toHaveLength(1)
-    expect(s.f.ib.logs[0]!.kind).toBe('provisional')
-    expect(s.f.sent).toEqual([])
-    expect(s.f.notifications).toEqual([])
   })
   test('when no copy of the notice could be recorded, the row is written and sent is false', async () => {
     const s = await ibSetup(TUE_AM)

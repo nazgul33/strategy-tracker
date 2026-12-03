@@ -42,9 +42,9 @@ export async function checkIbEnd(k: IbKit): Promise<void> {
   const logAfter = await k.log()
   c.ok(resent.status === 200 && resentBody.sent === true && k.httpSent.length === httpBefore + 1 && k.httpSent.at(-1)!.includes(head(D(9), 1)), 'POST /resend sends one message with the orders')
   c.ok(logAfter.length === logBefore + 1 && logAfter[0].kind === 'resend' && logAfter[0].id === resentBody.logId && logAfter[0].tradeDate === D(9), 'and writes one log row of kind resend')
-  const saved = await jsonOf(await k.send('POST', `${runs}/resend`, { send: false }))
-  const logSaved = await k.log()
-  c.ok(saved.sent === false && k.httpSent.length === httpBefore + 1 && logSaved.length === logAfter.length + 1 && logSaved[0].kind === 'resend', 'POST /resend { send: false } writes a row and sends nothing')
+  const noBody = await jsonOf(await k.send('POST', `${runs}/resend`, { send: false }))
+  const logNoBody = await k.log()
+  c.ok(noBody.sent === true && k.httpSent.length === httpBefore + 2 && logNoBody.length === logAfter.length + 1 && logNoBody[0].kind === 'resend', 'POST /resend reads no body: a body of { send: false } sends too')
 
   // ---- 10. everything sold: the next morning opens cycle 2 ------------------------
   k.clock(D(9), '10:00')

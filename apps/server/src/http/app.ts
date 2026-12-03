@@ -65,6 +65,10 @@ export interface HttpDeps {
   collectBars?: (ticker: string, size: BarSize, range: CollectRange) => Promise<CollectOutcome>
   /** resolves when no pass of the 04:30 job is running; `ibMorningIdle` when absent */
   morningIdle?: () => Promise<void>
+  /** optional: the 04:30 pass's split step for a ticker (`askTickerSplits` over the job's deps); without it POST /api/ib/runs/:id/reference answers 503 off */
+  askSplits?: (ticker: string) => Promise<boolean>
+  /** optional: the provider's pre-market price, as the 04:30 job reads it */
+  fetchPreMarketPrice?: (ticker: string, date: string) => Promise<bigint | null>
 }
 
 import { runsRouter } from './routes/runs'

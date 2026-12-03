@@ -11,10 +11,10 @@ import { readForPlan, type IbReadDeps } from './runs'
 import { assumedSplitViews, type IbAssumedSplitView } from './split-views'
 import { planView, sentAgainst, type IbPlanView } from './view'
 
-interface OrderDayPlan { parts: IbParts; cycle: IbCycleRow; plan: IbPlanView }
+export interface OrderDayPlan { parts: IbParts; cycle: IbCycleRow; plan: IbPlanView }
 
 /** Inside the run lock: the order day's plan as the run page shows it, with what it was read from. */
-async function orderDayPlan(run: IbRunRow, deps: IbReadDeps): Promise<OrderDayPlan> {
+export async function orderDayPlan(run: IbRunRow, deps: IbReadDeps): Promise<OrderDayPlan> {
   const { parts, cycle, morning, waiting, target, expectedSplit } = await readForPlan(run, deps)
   const storedRef = await readingReference(deps, parts.run.ticker, target)
   const plan = planView({

@@ -6,7 +6,13 @@ import { assumedHttp, fillBody, type AssumedHttp } from './ib-assumed-http-fixtu
 /** Tuesday 2026-12-08, 10:00 New York. */
 const TUE_AM = '2026-12-08T15:00:00Z'
 
-const saveLog = async (s: AssumedHttp): Promise<number> => (await s.req('POST', `/api/ib/runs/${s.runId}/resend`, { send: false })).body.logId
+/** Logs the plan through the resend route, which sends it; what was sent is forgotten, so that a test counts its own messages. */
+async function saveLog(s: AssumedHttp): Promise<number> {
+  const logId = (await s.req('POST', `/api/ib/runs/${s.runId}/resend`)).body.logId
+  s.f.sent.length = 0
+  s.f.notifications.length = 0
+  return logId
+}
 const entries = (s: AssumedHttp) => listIbLog(s.req, s.runId)
 const check = (s: AssumedHttp, logId: number) => s.req('GET', `/api/ib/runs/${s.runId}/log/${logId}/check`)
 const planNow = async (s: AssumedHttp) => (await s.req('GET', `/api/ib/runs/${s.runId}`)).body.plan

@@ -1,0 +1,26 @@
+import { withRunLock } from '../run-lock'
+import { referencePrice, type ReferencePriceDeps } from './reference-price'
+import type { IbRunRow } from './repo-types'
+import type { IbReadDeps } from './runs'
+import { orderDayPlan } from './resend'
+
+export type IbReferenceOutcome = 'stored' | 'final' | 'blocked' | 'not-today' | 'no-price'
+
+/**
+ * "Try fetching the current price": under the run lock the plan is read again; a blocked plan, one that is final already (a stored reference
+ * is never replaced) or one for another day than today stores nothing. Otherwise the pre-market price, else the close of the day's stored
+ * 04:00 candle, is stored as the day's reference: never the last close, which is what a provisional plan already stands on.
+ * The caller has asked the provider for splits first, as a pass of the 04:30 job does.
+ */
+export function fetchIbReference(
+  run: IbRunRow, deps: IbReadDeps & { fetchPreMarketPrice?: ReferencePriceDeps['fetchPreMarketPrice'] },
+): Promise<IbReferenceOutcome> {
+  return withRunLock(run.id, async () => {
+    const { plan } = await orderDayPlan(run, deps)
+    if (plan.blocked !== null) return 'blocked' as const
+    if (!plan.provisional) return 'final' as const
+    if (plan.date !== deps.now.today) return 'not-today' as const
+    const stored = await referencePrice({ repos: deps.repos, fetchPreMarketPrice: deps.fetchPreMarketPrice }, run.ticker, plan.date, null)
+    return stored === null ? ('no-price' as const) : ('stored' as const)
+  })
+}
