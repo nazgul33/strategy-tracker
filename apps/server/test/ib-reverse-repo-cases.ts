@@ -55,7 +55,7 @@ export function reverseRepoCases(make: () => Promise<ReverseRepos>): void {
     const c2 = await r.ibCycleRepo.open(newCycle(id, 2))
     const change = (cycleId: number, effectiveOn: string, tenths: number | null) =>
       r.ibRunRepo.updateSettings(id, { ...input, reverseAboveTenths: tenths }, 25, { runId: id, cycleId, effectiveOn, reverseAboveTenths: tenths })
-    // Rows are written in ascending day order (a later write would delete the later days), the second cycle's first, so that ids and cycles disagree.
+    // Rows are written in ascending day order (a later write would delete the later days), the second cycle's first: the list is ordered by cycle, not by write order.
     await change(c2, '2027-02-20', 110)
     await change(c1, '2027-01-10', 120)
     await change(c1, '2027-01-20', 130)
@@ -88,6 +88,47 @@ export function reverseRepoCases(make: () => Promise<ReverseRepos>): void {
     await r.ibRunRepo.updateSettings(id, { ...noValue, reverseAboveTenths: null }, 30)
     expect((await r.ibRunRepo.get(id))!.reverseAboveTenths ?? null).toBeNull()
     expect((await r.ibCycleRepo.latest(id))!.reverseAboveTenths ?? null).toBe(160)
+  })
+
+  test('deleting a cycle deletes its change rows and no other', async () => {
+    const r = await make()
+    const input = newRun()
+    const id = await r.ibRunRepo.create(input)
+    const c1 = (await r.ibCycleRepo.latest(id))!.id
+    const c2 = await r.ibCycleRepo.open(newCycle(id, 2))
+    const change = (cycleId: number, effectiveOn: string, tenths: number) =>
+      r.ibRunRepo.updateSettings(id, { ...input, reverseAboveTenths: tenths }, 25, { runId: id, cycleId, effectiveOn, reverseAboveTenths: tenths })
+    await change(c1, '2027-01-10', 120)
+    await change(c2, '2027-02-10', 110)
+    await change(c2, '2027-02-20', 105)
+    const otherInput = newRun()
+    const other = await r.ibRunRepo.create(otherInput)
+    const otherCycle = (await r.ibCycleRepo.latest(other))!.id
+    await r.ibRunRepo.updateSettings(other, otherInput, 25, { runId: other, cycleId: otherCycle, effectiveOn: '2027-01-12', reverseAboveTenths: 130 })
+    await r.ibCycleRepo.deleteById(id, c2)
+    expect(shown(await r.ibReverseChangeRepo.listForRun(id))).toEqual([[c1, '2027-01-10', 120]])
+    expect(shown(await r.ibReverseChangeRepo.listForRun(other))).toEqual([[otherCycle, '2027-01-12', 130]])
+    // A cycle named with another run's id is not deleted, and neither are its change rows.
+    await r.ibCycleRepo.deleteById(id, otherCycle)
+    expect(shown(await r.ibReverseChangeRepo.listForRun(other))).toEqual([[otherCycle, '2027-01-12', 130]])
+    expect((await r.ibCycleRepo.listForRun(other)).map((c) => c.id)).toEqual([otherCycle])
+  })
+
+  test('a change of another run\'s cycle, or with another run\'s id, throws and the settings stay as they were', async () => {
+    const r = await make()
+    const input = newRun({ reverseAboveTenths: 160 })
+    const id = await r.ibRunRepo.create(input)
+    const other = await r.ibRunRepo.create(newRun())
+    const foreignCycle = (await r.ibCycleRepo.latest(other))!.id
+    const own = (await r.ibCycleRepo.latest(id))!.id
+    const next = { ...input, poolCents: 3_000_000, reverseAboveTenths: 170 }
+    await expect(r.ibRunRepo.updateSettings(id, next, 30, { runId: id, cycleId: foreignCycle, effectiveOn: '2027-01-10', reverseAboveTenths: 170 })).rejects.toThrow()
+    await expect(r.ibRunRepo.updateSettings(id, next, 30, { runId: other, cycleId: own, effectiveOn: '2027-01-10', reverseAboveTenths: 170 })).rejects.toThrow()
+    const run = (await r.ibRunRepo.get(id))!
+    expect([run.poolCents, run.costPpm, run.reverseAboveTenths ?? null]).toEqual([input.poolCents, 25, 160])
+    expect((await r.ibCycleRepo.latest(id))!.costPpm).toBe(25)
+    expect(await r.ibReverseChangeRepo.listForRun(id)).toEqual([])
+    expect(await r.ibReverseChangeRepo.listForRun(other)).toEqual([])
   })
 
   test('ibCycleRepo.open stores reverseAboveTenths', async () => {

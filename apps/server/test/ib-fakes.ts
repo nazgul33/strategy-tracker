@@ -109,8 +109,11 @@ export function makeIbFakes(opts: {
       if (r) { r.status = status; r.holdReason = holdReason }
     },
     async updateSettings(id: number, v: IbSettings, costPpm: number, change?: NewIbReverseChange) {
-      if (change !== undefined && change.runId !== id) throw new Error(`ib reverse change for run ${change.runId} was given with the settings of run ${id}`)
       const r = runs.find((x) => x.id === id)
+      if (change !== undefined) {
+        if (change.runId !== id) throw new Error(`ib reverse change for run ${change.runId} was given with the settings of run ${id}`)
+        if (r) reverse.checkChange(id, change)
+      }
       if (!r) return
       Object.assign(r, {
         splits: v.splits, poolCents: v.poolCents, volatilityPpm: v.volatilityPpm, compounding: v.compounding, takeProfitPpm: v.takeProfitPpm,
@@ -121,7 +124,7 @@ export function makeIbFakes(opts: {
       else if (v.reverseAboveTenths !== undefined) r.reverseAboveTenths = v.reverseAboveTenths
       const latest = cycles.filter((c) => c.runId === id).sort((a, b) => b.seq - a.seq)[0]
       if (latest) latest.costPpm = costPpm
-      if (change !== undefined) reverse.applyChange(id, change)
+      if (change !== undefined) reverse.applyChange(change)
     },
   } satisfies IbRunRepo
 
@@ -139,7 +142,7 @@ export function makeIbFakes(opts: {
     },
     async deleteById(runId: number, id: number) {
       const i = cycles.findIndex((c) => c.id === id && c.runId === runId)
-      if (i >= 0) cycles.splice(i, 1)
+      if (i >= 0) { cycles.splice(i, 1); reverse.dropCycle(runId, id) }
     },
   } satisfies IbCycleRepo
 

@@ -109,7 +109,10 @@ export function getIbRepos(db: Db): IbRepos {
       return res.insertId
     },
     async deleteById(runId, id) {
-      await db.delete(s.ibCycles).where(and(eq(s.ibCycles.id, id), eq(s.ibCycles.runId, runId)))
+      await db.transaction(async (tx) => {
+        await tx.delete(s.ibReverseChanges).where(and(eq(s.ibReverseChanges.cycleId, id), eq(s.ibReverseChanges.runId, runId)))
+        await tx.delete(s.ibCycles).where(and(eq(s.ibCycles.id, id), eq(s.ibCycles.runId, runId)))
+      })
     },
   } satisfies IbCycleRepo
 
