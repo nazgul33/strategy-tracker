@@ -57,7 +57,7 @@ None. Every open point is a builder's call below.
 - All web copy in `apps/web/src/i18n/en.json` and `ko.json`; Telegram texts in `packages/telegram/src/i18n-ib.ts` (en and ko). English is fixed below; write Korean in the style of the neighbouring entries. No Chinese or Russian characters anywhere.
 - Migration: edit `db/schema-ib.ts`, then `bun run --cwd apps/server db:generate --name ib_reverse_threshold` (plain `drizzle-kit generate --name ib_reverse_threshold` output, written by hand nowhere), pinned whole in a migration test; `0035` and every earlier migration are not edited.
 - Commit style `feat|fix|docs|test|refactor|chore:`. `export PATH=$HOME/.bun/bin:$PATH`. Run `bun run typecheck` and `bun test` before each commit. Run the DB-gated tests with `TEST_DATABASE_URL=mysql://root:test@127.0.0.1:3307/st_test`.
-- No existing test assertion is edited; a test file may only gain cases.
+- No existing test assertion is edited; a test file may only gain cases. The one exception is the owner's ruling in Builder's calls: the two assertions of `IbSettingsModal.test.tsx` named in Task 7.
 
 ## Review Focus
 
@@ -118,7 +118,7 @@ test('cmpTenths is exact', ...)          // cmpTenths({ num: 35n, den: 2n }, 175
 test('scheduleFixedOn keeps earlier changes and replaces the morning and later ones', ...)
 ```
 
-`ib-replay-reverse.test.ts` (the `cycle` and `buy` helpers of `ib-replay.test.ts`: pool 200_000, N 20; 175 shares at 100_000n make T exactly 17.500, cash 250.00 keeps the cash trigger off):
+`ib-replay-reverse.test.ts` (its own small `cycle`, `buy` and `run` helpers, as those of `ib-replay.test.ts` are file-local: pool 200_000, N 20; 175 shares at 100_000n make T exactly 17.500, cash 250.00 keeps the cash trigger off):
 
 ```ts
 test('no schedule: the replay is the default (toEqual a replay with openTenths null)', ...)
@@ -176,7 +176,7 @@ export interface IbReverseChangeRepo {
 export function getIbReverseRepo(db: Db): IbReverseChangeRepo
 ```
 
-`create` writes `reverse_above_tenths` of `ib_runs` and of cycle 1 from `input.reverseAboveTenths ?? null`. `ibCycleRepo.open` stores the field when it is given. `ibRunColumns` reads `reverseAboveTenths: s.ibRuns.reverseAboveTenths`. The fake (`makeIbFakes`) keeps `ib.reverseChanges` and implements the same rules: `create` copies the value to cycle 1, `updateSettings` applies `change`, `listForRun` sorts. The fake writes `reverseAboveTenths` on a run or cycle row only when it is not null, so that existing `toEqual` checks of `f.ib.runs` and `f.ib.cycles` hold.
+`create` writes `reverse_above_tenths` of `ib_runs` and of cycle 1 from `input.reverseAboveTenths ?? null`. `ibCycleRepo.open` stores the field when it is given. `ibRunColumns` reads `reverseAboveTenths: s.ibRuns.reverseAboveTenths`. The fake (`makeIbFakes`) keeps `ib.reverseChanges` and implements the same rules: `create` copies the value to cycle 1, `updateSettings` applies `change`, `listForRun` sorts. The fake writes `reverseAboveTenths` on a run or cycle row only when it is not null, so that existing `toEqual` checks of `f.ib.runs` and `f.ib.cycles` hold. The shared case list therefore compares the value as `row.reverseAboveTenths ?? null` (MariaDB reads `null`). If `ib-fakes.ts` (270 lines) would pass about 300 lines, the fake change repository goes in a new `apps/server/test/ib-fakes-reverse-repo.ts` that `makeIbFakes` uses.
 
 - [ ] **Step 1: Failing tests.** One case list (`ib-reverse-repo-cases.ts`, in the form of `ib-sim-repo-cases.ts`), run on the fake (`ib-fakes-reverse.test.ts`) and, gated by `TEST_DATABASE_URL`, on the database (`db-ib-reverse.test.ts`):
 
@@ -221,7 +221,7 @@ export function reverseScheduleOf(cycle: IbCycleRow, changes: readonly IbReverse
 ```
 
 - `loadIbParts` reads `repos.ibReverseChangeRepo.listForRun(run.id)` with the other reads.
-- `bookedSliceOf` passes `paramsOf(cycle, parts.reverseChanges)`.
+- `bookedSliceOf` passes `paramsOf(cycle, parts.reverseChanges)`; its `parts` Pick gains `'reverseChanges'` (optional, so the partial parts of `sim/ib-sim-figures.ts` and `sim/ib-sim-day.ts` still type-check).
 - `nextCycle` adds `reverseAboveTenths: run.reverseAboveTenths` only when it is not null or absent, so a new cycle opens with the run's current value. Null and absent mean the same thing, and `ib-cycles.test.ts:43` compares the whole row with `toEqual`, so no key is written for them.
 - `planView` sets `reverseAboveTenths: m.reverseAboveTenths ?? (cycle.splits - 1) * 10`.
 - `runView` adds `reverseAboveTenths` to `settings` only when it is not null.
@@ -345,6 +345,7 @@ Routes (`http/routes/ib-settings.ts`, both 404 `{ error: 'not found' }` for no r
   - absent: `from 'order-day'`, 204.
   - `'next'`: `'next-day'`, 204.
   - `'now'`: `'order-day'`, then `sendChangedOrders(run, deps.defaultSettings.digestLang, { repos, now, notify }, { onlyReplace: true })` as `ib-reference.ts` wires it, and 200 `{ resent }`.
+  - Call 4 (pre-flight ruling F4): `reverseFrom` is honoured only for an active run whose order-day plan is not blocked (the predicate `checkIbSettings` uses for `flip: null`, exported from `settings-check.ts` and evaluated under the run lock of the save). For any other run or plan, `'next'` is read as `'order-day'` (204) and `'now'` as `'order-day'` with nothing sent (200 `{ resent: false }`).
 
 "Blocked now" means: `planView` of `readForPlan`'s morning for the order day (no stored reference, no assumptions, `expectedSplit` and `waiting` as read) has `blocked !== null`. The mode compared is `morning.kind === 'reverse'`.
 
@@ -352,13 +353,15 @@ Routes (`http/routes/ib-settings.ts`, both 404 `{ error: 'not found' }` for no r
 
 ```ts
 test('174 -> { flip: "enters", date: "2026-12-08", t: "17.500", reverseDay: 1, aboveTenths: 174 }; 175 -> flip null (T is not above 17.5)', ...)
-test('a run in reverse at 174, the check with null -> flip "leaves" (the exit test passes on a close of 10.00)', ...)
+test('a run in reverse at 174, the check with null -> flip "leaves" (dated the order day, the run never enters reverse that morning)', ...)
 test('a paused run, a plan blocked by an expected split, a plan waiting to be settled: flip null', ...)          // Review Focus 5
 test('a fee-rate change alone is checked too (the proposal carries costPpm into the latest cycle)', ...)
+// Pre-flight ruling F10: this case must be able to fail. Build an assumed buy day (orders sent for 2026-12-07 whose close fills a LOC buy, not settled)
+// with cash close enough to one split's worth that the proposed fee rate tips the cash trigger: flip "enters" with the new costPpm, null with the stored one.
 test('nothing is written: change rows and the run row as before', ...)
 ```
 
-`http-ib-settings-reverse.test.ts` (on `ibSetup` and `newIbRun` of `ib-http-fixture.ts`, orders sent at 04:30 by a `morning` row written through `logRow`, as `http-ib-reference.test.ts` does):
+`http-ib-settings-reverse.test.ts` (on `ibSetup` and `newIbRun` of `ib-http-fixture.ts`, orders sent at 04:30 by a `morning` row written with `logRow('morning', id, 1, plan)` from the domain plan (`loadIbDetail(...).plan`, an `IbPlanView`) or by running the 04:30 job. Not with the hand literal of `http-ib-reference.test.ts`: its `stateJson` is `{ cycleSeq: 1 }`, which cannot check `same: true`):
 
 ```ts
 test('POST /settings/check answers the flip; 400 invalid reverseAboveTenths for 200; 404 for no run', ...)
@@ -366,6 +369,7 @@ test('save with reverseFrom "now": 200 { resent: true }, one resend row, one mes
 test('save with reverseFrom "now" and no orders sent today: 200 { resent: false }, no row, no message', ...)
 test('save with reverseFrom "next": 204, nothing sent, the run page\'s plan is still second-half; the next morning\'s plan is reverse', ...)
 test('a paused run saved with reverseFrom "now": 200 { resent: false }, nothing sent, the change dated the order day', ...)   // Review Focus 5
+test('a paused run saved with reverseFrom "next": 204, the change dated the order day (Call 4)', ...)
 test('reverseFrom "later" -> 400 invalid reverseFrom, nothing written', ...)
 test('the 04:30 row and the resend row both check same: true through GET /log/:logId/check', ...)                            // Review Focus 2
 ```
@@ -381,14 +385,14 @@ The settings cases of `http-ib-runs*.test.ts` pass unchanged (the moved route st
 ### Task 6: The simulator takes the value; parity with a non-default value
 
 **Files:**
-- Modify: `apps/server/src/sim/ib-sim-parts.ts` (`firstCycleRow`), `apps/server/test/ib-sim-story.ts` and `apps/server/test/ib-sim-fixture.ts` (an optional `reverseAboveTenths` for `simStory` / `simSettings`), `apps/server/test/ib-sim-parity.test.ts` (a new `test`)
+- Modify: `apps/server/src/sim/ib-sim-parts.ts` (`firstCycleRow`), `apps/server/test/ib-sim-story.ts` (an optional `reverseAboveTenths` for `simStory`; `simSettings(over: Partial<IbSettings>)` already takes the key, so `ib-sim-fixture.ts` needs no change), `apps/server/test/ib-sim-parity.test.ts` (a new `test`)
 - Test: `apps/server/test/ib-sim-parity.test.ts`, `apps/server/test/http-ib-sims-reverse.test.ts`
 
 **Interfaces:**
 - Consumes: Task 2's `IbSettings.reverseAboveTenths`, Task 3's `nextCycle`, Task 4's `parseIbSettings` (the sim route already parses through it).
 - Produces: `firstCycleRow` sets `reverseAboveTenths: input.settings.reverseAboveTenths ?? null`. `simStory(o: { compounding: boolean; reverseAboveTenths?: number })`.
 
-- [ ] **Step 1: Failing tests.** In `ib-sim-parity.test.ts`, a new test with the same assertions as the existing one:
+- [ ] **Step 1: Failing tests.** In `ib-sim-parity.test.ts`, a new test with the same comparisons as the existing one. Pre-flight ruling F12: do not copy them. Move the comparison block of the existing test (fills, the real run's log rows, cycles, books) unchanged into a local helper `expectParity(story, sim, real)` that both tests call; the "story reaches what it must" block stays in the existing test, and the new test asserts its own reach (a reverse day before the default story's first one). The moved lines must be identical in the diff:
 
 ```ts
 test('a non-default threshold: the real run and the sim agree, and reverse mode starts earlier than in the default story', ...)
@@ -424,8 +428,9 @@ test('a sim with 174 stores the settings with reverseAboveTenths 174 and GET /ap
 export interface IbSettingsCheckDto { flip: 'enters' | 'leaves' | null; date: string; t: string; reverseDay: number; aboveTenths: number }
 // IbApi
 checkSettings(id: number, s: IbSettingsDto & { costPpm: number }): Promise<IbSettingsCheckDto>;            // POST /settings/check
-saveSettings(id: number, s: IbSettingsDto & { costPpm: number }, from?: 'now' | 'next'): Promise<{ resent: boolean }>;
-// settingsBody: reverseAboveTenths only when !== undefined (null kept); reverseFrom only when given. A 204 resolves { resent: false }.
+saveSettings(id: number, s: IbSettingsDto & { costPpm: number }, from?: 'now' | 'next'): Promise<{ resent: boolean } | undefined>;
+// settingsBody: reverseAboveTenths only when !== undefined (null kept); reverseFrom only when given. A 204 resolves undefined (api.ib.test.ts pins
+// "saveSettings resolves to undefined on a 204"; pre-flight ruling F5), a 200 resolves { resent }; the modal reads undefined as not resent.
 // reverseText.ts
 /** '' -> null; up to three digits with at most one decimal -> tenths ('17.5' -> 175, '17' -> 170); anything else -> 'invalid'. */
 export function parseReverseText(text: string): number | null | 'invalid'
@@ -441,7 +446,8 @@ export function IbReverseChoice(p: { check: IbSettingsCheckDto; busy: boolean; o
 - The modal:
   - it parses as today; a value that does not fit `cycleSplits` gives `ib.invalidReverseAboveCycle`;
   - when the field's tenths equal the stored value (`run.settings.reverseAboveTenths ?? null`), the body has no key; otherwise it carries the key (null when emptied);
-  - for an active run it calls `checkSettings` with that body first (whatever field changed: the owner's ruling) and saves at once without `reverseFrom` when `flip` is null; a paused or closed run saves at once, one request, as today;
+  - for an active run it calls `checkSettings` with that body first (whatever field changed: the owner's ruling) and saves at once without `reverseFrom` when `flip` is null; a check answer whose `flip` is neither `'enters'` nor `'leaves'` counts as null; a paused or closed run saves at once, one request, as today;
+  - existing `IbSettingsModal.test.tsx` (pre-flight ruling F6): its setup stays as it is (its route `'/api/ib/runs/5/settings'` also matches the check URL by substring and answers `{ ok: true }`, read as no flip); only the assertions at lines 127 and 144-145 (one call; `calls[0]` the save) change, to expect the check call in front, and both are listed in the report;
   - when `flip` is set, it shows `IbReverseChoice` in place of the form: Now → `saveSettings(…, 'now')`, Next → `'next'`, Cancel → back to the form with nothing sent;
   - every button is off while a request runs.
 - `explainText`: for `reverse-entered` with `reason: 't'` and a string `above`, the reason reads `t('ib.reason.tAbove', { above })`.
@@ -548,6 +554,7 @@ it('splits 20 -> 40 with 30.0 while the cycle has 20 splits: the cycle error, no
     - The reason line names the plan's morning's value, not the one on the entry morning.
     - The check may freeze the next cycle.
     - A value that does not fit the next splits is refused, not deferred.
+    - A flip caused by the fee rate alone (no threshold in the save) still asks the question with the threshold's wording, and "Start from the next trading day" defers nothing then: the fee rate applies at once (spec Call 5).
   - What is left open.
   - The smoke's assertion counts.
 - [ ] **Step 5: Commit.** `bun run typecheck && bun test`, then `git commit -m "test: the smoke changes a run's reverse threshold now and from the next trading day; docs"`.
