@@ -2,17 +2,7 @@ import { describe, expect, it } from 'bun:test'
 import { A_DAY, A_NEXT, A_TICKER, order } from './ib-assumed-fixture'
 import { FRI, SETTLE_FIRST, WED, assumedHttp, refused, sellAtClose } from './ib-assumed-http-fixture'
 
-const cash = (amountCents: number, effectiveOn: string) => ({ kind: 'cash', effectiveOn, amountCents })
 const BUY = order('buy', 'loc', 'main', 314_000n, 12)
-
-/** 100 shares booked ($6,850 of cash left) and 12-07 assumed with a buy of 12 at its close of $31.02, which leaves $6,477.50. */
-async function assumedBuy() {
-  const s = await assumedHttp()
-  await s.hold(100)
-  await s.sent(A_DAY, [BUY])
-  await s.close(A_DAY, 310_200n)
-  return s
-}
 
 /**
  * 100 shares booked, a split recorded for 12-08 and 12-07 assumed with a sell of 60 at $31.20 in the share basis of that day (the stored
@@ -28,49 +18,6 @@ async function assumedSellBeforeSplit(numerator: number, denominator: number, so
 }
 
 describe('IB corrections next to assumed days', () => {
-  it('a cash correction is checked with the assumed fills before its day', async () => {
-    const s = await assumedBuy()
-    const before = s.stored()
-    // The booked cash of $6,850 carries a withdrawal of $6,600; the $6,477.50 left after the assumed buy does not.
-    expect(await s.addCorrection(cash(-660_000, A_NEXT))).toEqual(SETTLE_FIRST)
-    expect(s.stored()).toEqual(before)
-    expect(await s.flags()).toEqual([[A_DAY, null]])
-    expect((await s.addCorrection(cash(-640_000, A_NEXT))).status).toBe(201)
-    expect(await s.books()).toMatchObject({ shares: 112, cashCents: 647_750 - 640_000 })
-    expect(await s.flags()).toEqual([[A_DAY, null]])
-  })
-
-  it('a cash correction dated the assumed day itself is not refused: that day gives way', async () => {
-    const s = await assumedBuy()
-    expect((await s.addCorrection(cash(-660_000, A_DAY))).status).toBe(201)
-    expect(await s.flags()).toEqual([[A_DAY, 'misfit']])
-    expect(await s.books()).toMatchObject({ shares: 100, cashCents: 685_000 - 660_000 })
-    // A correction settles no day.
-    expect(s.marks()).toEqual([])
-  })
-
-  it('a cash correction that fails on the booked entries alone keeps its own code', async () => {
-    const s = await assumedBuy()
-    const before = s.stored()
-    expect(await s.addCorrection(cash(-690_000, A_NEXT))).toEqual(refused('ib-negative-cash'))
-    expect(s.stored()).toEqual(before)
-  })
-
-  it('a cash correction the booked cash cannot carry but the cash after an earlier assumed sell can answers ib-settle-first', async () => {
-    const s = await assumedHttp()
-    await s.hold(100)
-    // 12-07: the close of $31.02 fills a sell of 60 for $1,861.20 less a fee of $1.30: $8,709.90 of cash are shown, $6,850 are booked.
-    await s.sent(A_DAY, sellAtClose(60))
-    await s.close(A_DAY, 310_200n)
-    expect(await s.books()).toMatchObject({ shares: 40, cashCents: 870_990 })
-    const before = s.stored()
-    expect(await s.addCorrection(cash(-700_000, A_NEXT))).toEqual(SETTLE_FIRST)
-    // More than the cash after the assumed sell: the own code stands.
-    expect(await s.addCorrection(cash(-880_000, A_NEXT))).toEqual(refused('ib-negative-cash'))
-    expect(s.stored()).toEqual(before)
-    expect(await s.flags()).toEqual([[A_DAY, null]])
-  })
-
   it('an innocent write is not refused when a later booked sell rests on a later assumed buy', async () => {
     const s = await assumedHttp()
     await s.hold(100)
@@ -82,11 +29,11 @@ describe('IB corrections next to assumed days', () => {
     // A sell of 28 of those 37 is booked for 12-08: with the assumed sell of 12-04 alone only 25 would be left for it.
     await s.fill('sell', 28, 311_000n, A_NEXT)
     expect(await s.flags()).toEqual([[FRI, null], [A_DAY, null]])
-    const res = await s.addCorrection(cash(10_000, A_DAY))
+    const res = await s.enterSplit({ effectiveOn: A_DAY, ratioNum: 2, ratioDen: 1 })
     expect(res.status).toBe(201)
-    expect(s.f.ib.corrections).toMatchObject([{ id: res.body.id, kind: 'cash', effectiveOn: A_DAY, amountCents: 10_000 }])
+    expect(s.f.ib.corrections).toMatchObject([{ id: res.body.id, kind: 'split', effectiveOn: A_DAY, ratioNum: 2, ratioDen: 1 }])
     expect(await s.flags()).toEqual([[FRI, null], [A_DAY, null]])
-    expect((await s.books()).shares).toBe(9)
+    expect((await s.books()).shares).toBe(34)
   })
 
   it('a later assumed buy that keeps the cycle alive is not left out of the cycle-end check', async () => {
@@ -101,9 +48,10 @@ describe('IB corrections next to assumed days', () => {
     await s.fill('sell', 25, 311_000n, A_NEXT)
     await s.fill('buy', 1, 311_000n, WED)
     expect((await s.books()).shares).toBe(100 - 75 + 12 - 25 + 1)
-    expect((await s.addCorrection(cash(10_000, A_DAY))).status).toBe(201)
+    expect((await s.enterSplit({ effectiveOn: A_DAY, ratioNum: 2, ratioDen: 1 })).status).toBe(201)
     expect(await s.flags()).toEqual([[FRI, null], [A_DAY, null]])
     expect(s.f.ib.cycles).toHaveLength(1)
+    expect((await s.books()).shares).toBe(38)
   })
 
   it('answering a split dated after an assumed day counts that day\'s assumed fills', async () => {

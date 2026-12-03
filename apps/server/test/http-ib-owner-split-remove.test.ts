@@ -1,11 +1,12 @@
 import { describe, it, expect } from 'bun:test'
+import { seedIbCorrection } from './ib-http-fixture'
 import { addRun, books, correct, DAY, enter, enteredAndTakenBack, fill, gone, notFound, position, refused, remove, sell, take, THREE_FOR_TWO, THU_AM } from './ib-owner-split-fixture'
 
 describe('removing an IB split entered by hand', () => {
   it('removes an owner\'s split once its answer is taken back', async () => {
     const { s, id } = await position()
     const corrId = (await enter(s, id, THREE_FOR_TWO)).body.id
-    expect((await correct(s, id, { kind: 'cash', effectiveOn: DAY, amountCents: 100 })).status).toBe(201)
+    await seedIbCorrection(s, id, { kind: 'cash', effectiveOn: DAY, amountCents: 100 })
     expect(await take(s, id, corrId)).toEqual(gone)
     expect((await books(s, id)).shares).toBe(15)
     expect(await remove(s, id, DAY)).toEqual(gone)

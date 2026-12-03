@@ -1,4 +1,5 @@
 import { expect } from 'bun:test'
+import type { NewIbCorrection } from '../src/domain/ib/repo-types'
 import { createApp } from '../src/http/app'
 import { todayEt } from '../src/wire/deps'
 import { makeFakes, makeDeps, loginAs, json } from './http-fakes'
@@ -36,6 +37,12 @@ export async function listIbLog(req: IbSetup['req'], runId: number): Promise<any
 
 export const seedIbFill = (s: IbSetup, runId: number, side: 'buy' | 'sell', shares: number, price: bigint, filledOn: string, fee = 0) =>
   s.f.repos.ibFillRepo.insert({ runId, side, shares, price, fee, filledOn, source: 'manual', orderKind: null, orderPrice: null })
+
+/** A correction stored through the repository, as one stored before this change: no route check runs. */
+export const seedIbCorrection = (s: IbSetup, runId: number, c: { kind: 'cash' | 'manual' | 'none' | 'split'; effectiveOn: string } & Partial<NewIbCorrection>): Promise<number> =>
+  s.f.repos.ibCorrectionRepo.insert({
+    runId, ratioNum: null, ratioDen: null, shares: null, avgPrice: null, amountCents: null, note: null, ...c,
+  })
 
 export const seedClose = (s: IbSetup, ticker: string, tradeDate: string, close: bigint) => s.f.repos.priceHistoryRepo.upsertMany([{ ticker, tradeDate, close }])
 

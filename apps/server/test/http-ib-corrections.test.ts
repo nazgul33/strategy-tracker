@@ -1,47 +1,25 @@
 import { describe, test, expect } from 'bun:test'
-import { ibSetup, newIbRun, seedClose, seedIbFill, startCycleOn, type IbSetup } from './ib-http-fixture'
+import { detail, heldRun, noBuy, post, recordSplit, TUE_AM, withPosition } from './ib-corrections-fixture'
+import { ibSetup, newIbRun, seedClose, seedIbCorrection, seedIbFill, type IbSetup } from './ib-http-fixture'
 
-const TUE_AM = '2026-12-08T15:00:00Z'
 const notFound = { status: 404, body: { error: 'not found' } }
-
-const post = (s: IbSetup, id: number, body: unknown) => s.req('POST', `/api/ib/runs/${id}/corrections`, body)
-const detail = async (s: IbSetup, id: number) => (await s.req('GET', `/api/ib/runs/${id}`)).body
-/** A split correction answers a recorded split: this is the record the owner's ratio entry writes first. */
-const recordSplit = (s: IbSetup, numerator = 2, denominator = 1) =>
-  s.f.repos.priceSplitRepo.recordOwner({ ticker: 'TQQQ', effectiveOn: '2026-12-08', numerator, denominator })
-
-async function withPosition() {
-  const s = await ibSetup(TUE_AM)
-  const id = await newIbRun(s)
-  startCycleOn(s, id, '2026-12-01')
-  await seedIbFill(s, id, 'buy', 10, 1_000_000n, '2026-12-02')
-  return { s, id }
-}
-
-async function heldRun() {
-  const { s, id } = await withPosition()
-  await seedClose(s, 'TQQQ', '2026-12-07', 1_000_000n)
-  await s.f.repos.ibRunRepo.updateStatus(id, 'paused', 'split-suspected')
-  await s.f.repos.ibHoldRepo.insert({ runId: id, fromDate: '2026-12-08', toDate: null, reason: 'split-suspected' })
-  return { s, id }
-}
 
 describe('IB corrections', () => {
   test('a cash correction answers 201 and is stored', async () => {
-    const { s, id } = await withPosition()
+    const { s, id } = await noBuy()
     const res = await post(s, id, { kind: 'cash', effectiveOn: '2026-12-08', amountCents: -500, note: 'fee difference' })
     expect(res).toEqual({ status: 201, body: { id: s.f.ib.corrections[0]!.id } })
     expect(s.f.ib.corrections[0]).toMatchObject({
-      runId: id, kind: 'cash', effectiveOn: '2026-12-08', amountCents: -500, note: 'fee difference', ratioNum: null, ratioDen: null, shares: null, avgPrice: null,
+      runId: id, kind: 'cash', effectiveOn: '2026-12-01', amountCents: -500, note: 'fee difference', ratioNum: null, ratioDen: null, shares: null, avgPrice: null,
     })
   })
 
   test('GET lists the corrections newest first with the wire shape', async () => {
     const { s, id } = await withPosition()
     await recordSplit(s)
-    await post(s, id, { kind: 'cash', effectiveOn: '2026-12-03', amountCents: 100 })
+    await seedIbCorrection(s, id, { kind: 'cash', effectiveOn: '2026-12-03', amountCents: 100 })
     await post(s, id, { kind: 'split', effectiveOn: '2026-12-08', ratioNum: 2, ratioDen: 1, note: 'ex-date' })
-    await post(s, id, { kind: 'manual', effectiveOn: '2026-12-04', shares: 4, avgPrice: '55.5' })
+    await seedIbCorrection(s, id, { kind: 'manual', effectiveOn: '2026-12-04', shares: 4, avgPrice: 555_000n })
     const res = await s.req('GET', `/api/ib/runs/${id}/corrections`)
     expect(res.status).toBe(200)
     expect(res.body.map((c: any) => c.effectiveOn)).toEqual(['2026-12-08', '2026-12-04', '2026-12-03'])
@@ -69,6 +47,7 @@ describe('IB corrections', () => {
   test('a manual correction replaces the shares and the average', async () => {
     const { s, id } = await withPosition()
     expect((await detail(s, id)).books).toMatchObject({ shares: 10, avg: '1000000' })
+    await recordSplit(s)
     expect((await post(s, id, { kind: 'manual', effectiveOn: '2026-12-08', shares: 4, avgPrice: '50' })).status).toBe(201)
     expect((await detail(s, id)).books).toMatchObject({ shares: 4, avg: '500000' })
     expect(s.f.ib.corrections[0]).toMatchObject({ kind: 'manual', shares: 4, avgPrice: 500_000n })
@@ -84,7 +63,7 @@ describe('IB corrections', () => {
   })
 
   test('a note is stored as sent, and an empty note or none is stored as null', async () => {
-    const { s, id } = await withPosition()
+    const { s, id } = await noBuy()
     await post(s, id, { kind: 'cash', effectiveOn: '2026-12-08', amountCents: 1, note: '' })
     await post(s, id, { kind: 'cash', effectiveOn: '2026-12-08', amountCents: 1, note: null })
     await post(s, id, { kind: 'cash', effectiveOn: '2026-12-08', amountCents: 1 })
@@ -93,11 +72,16 @@ describe('IB corrections', () => {
   })
 
   test('the limits are accepted', async () => {
-    const { s, id } = await withPosition()
+    const { s, id } = await noBuy()
     for (const body of [
       { kind: 'cash', effectiveOn: '2026-12-08', amountCents: 2_147_483_647 }, { kind: 'cash', effectiveOn: '2026-12-08', amountCents: -1 },
-      { kind: 'manual', effectiveOn: '2026-12-08', shares: 1, avgPrice: '0.0001' }, { kind: 'manual', effectiveOn: '2026-12-08', shares: 2_147_483_647, avgPrice: '1' },
     ]) expect((await post(s, id, body)).status).toBe(201)
+    for (const body of [
+      { kind: 'manual', effectiveOn: '2026-12-08', shares: 1, avgPrice: '0.0001' }, { kind: 'manual', effectiveOn: '2026-12-08', shares: 2_147_483_647, avgPrice: '1' },
+    ]) {
+      const held = await heldRun()
+      expect((await post(held.s, held.id, body)).status).toBe(201)
+    }
   })
 
   test('a split is booked with the recorded ratio, whatever its size', async () => {
@@ -111,10 +95,8 @@ describe('IB corrections', () => {
   const base = { effectiveOn: '2026-12-08' }
   const bad: [string, Record<string, unknown>][] = [
     ['invalid-kind', { kind: 'x' }], ['invalid-kind', {}], ['invalid-kind', { kind: 5 }],
-    ['invalid-date', { kind: 'cash', amountCents: 1, effectiveOn: undefined }], ['invalid-date', { kind: 'cash', amountCents: 1, effectiveOn: '2026-02-30' }],
     ['invalid-date', { kind: 'split', ratioNum: 2, ratioDen: 1, effectiveOn: '12/08' }], ['invalid-date', { kind: 'manual', shares: 1, avgPrice: '1', effectiveOn: 5 }],
     ['invalid-date', { kind: 'none', effectiveOn: 'tomorrow' }],
-    ['correction-date-in-future', { kind: 'cash', amountCents: 1, effectiveOn: '2026-12-09' }],
     ['correction-date-in-future', { kind: 'split', ratioNum: 2, ratioDen: 1, effectiveOn: '2026-12-09' }],
     ['correction-date-in-future', { kind: 'none', effectiveOn: '2026-12-09' }],
     ['ib-no-recorded-split', { kind: 'split', ratioNum: 2, ratioDen: 1 }], ['ib-no-recorded-split', { kind: 'split' }],
@@ -130,8 +112,7 @@ describe('IB corrections', () => {
     ['invalid-amount', { kind: 'cash' }],
     ['invalid-note', { kind: 'cash', amountCents: 1, note: 5 }], ['invalid-note', { kind: 'cash', amountCents: 1, note: 'n'.repeat(256) }],
     ['invalid-note', { kind: 'split', ratioNum: 2, ratioDen: 1, note: {} }], ['invalid-note', { kind: 'none', note: 5 }],
-    ['ib-before-start', { kind: 'cash', amountCents: 1, effectiveOn: '2026-11-30' }],
-    ['ib-before-start', { kind: 'manual', shares: 1, avgPrice: '1', effectiveOn: '2026-11-30' }],
+    ['ib-manual-not-split', { kind: 'manual', shares: 1, avgPrice: '1', effectiveOn: '2026-11-30' }],
   ]
   for (const [error, body] of bad) {
     test(`${error} ${JSON.stringify(body)} is refused and changes nothing`, async () => {
@@ -142,7 +123,7 @@ describe('IB corrections', () => {
   }
 
   test('ib-negative-shares: a manual correction below what a later sell needs', async () => {
-    const { s, id } = await withPosition()
+    const { s, id } = await heldRun()
     await seedIbFill(s, id, 'sell', 10, 1_100_000n, '2026-12-04')
     const res = await post(s, id, { kind: 'manual', effectiveOn: '2026-12-03', shares: 1, avgPrice: '100' })
     expect(res).toEqual({ status: 422, body: { error: 'ib-negative-shares' } })
@@ -150,7 +131,7 @@ describe('IB corrections', () => {
   })
 
   test('ib-negative-cash: a withdrawal larger than the cash', async () => {
-    const { s, id } = await withPosition()
+    const { s, id } = await noBuy()
     const res = await post(s, id, { kind: 'cash', effectiveOn: '2026-12-08', amountCents: -2_000_000 })
     expect(res).toEqual({ status: 422, body: { error: 'ib-negative-cash' } })
     expect(s.f.ib.corrections).toHaveLength(0)
@@ -164,7 +145,7 @@ describe('IB corrections', () => {
   })
 
   test('corrections cannot be edited', async () => {
-    const { s, id } = await withPosition()
+    const { s, id } = await noBuy()
     const cid = (await post(s, id, { kind: 'cash', effectiveOn: '2026-12-08', amountCents: 1 })).body.id
     for (const method of ['PUT', 'PATCH']) {
       const res = await s.app.request(`/api/ib/runs/${id}/corrections/${cid}`, { method, headers: s.auth })
@@ -212,7 +193,7 @@ describe('IB corrections', () => {
     })
 
     test('a cash correction leaves the run held', async () => {
-      const { s, id } = await heldRun()
+      const { s, id } = await heldRun(noBuy)
       expect((await post(s, id, { kind: 'cash', effectiveOn: '2026-12-08', amountCents: -100 })).status).toBe(201)
       expect(s.f.ib.runs.find((r) => r.id === id)).toMatchObject({ status: 'paused', holdReason: 'split-suspected' })
       expect(s.f.ib.holds).toMatchObject([{ toDate: null }])

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import { A_DAY, A_NEXT, A_START, A_TICKER, order } from './ib-assumed-fixture'
-import { assumedHttp, type AssumedHttp } from './ib-assumed-http-fixture'
+import { assumedHttp, refused, type AssumedHttp } from './ib-assumed-http-fixture'
 
 /** Tuesday 2026-12-08, 10:00 New York. */
 const TUE_AM = '2026-12-08T15:00:00Z'
@@ -68,7 +68,7 @@ describe('the run detail while the calendar expects a split', () => {
 
   it('a manual correction ("fix shares and price") dated on the entry\'s day unblocks it; one dated before does not', async () => {
     const s = await listed()
-    expect((await s.addCorrection({ kind: 'manual', effectiveOn: A_DAY, shares: 100, avgPrice: '31.5' })).status).toBe(201)
+    expect(await s.addCorrection({ kind: 'manual', effectiveOn: A_DAY, shares: 100, avgPrice: '31.5' })).toEqual(refused('ib-manual-not-split'))
     expect((await s.detail()).plan).toMatchObject({ blocked: 'split-expected', expectedSplit: ENTRY })
 
     expect((await s.addCorrection({ kind: 'manual', effectiveOn: A_NEXT, shares: 200, avgPrice: '15.75' })).status).toBe(201)

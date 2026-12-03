@@ -8,6 +8,7 @@ import {
 import type { RunStatus } from '../repo-types'
 import { assumption, countedFillsOf, type IbAssumption } from './assumed'
 import { assumedExplain, assumedForPlan, warnDays, type IbAssumedDayView, type IbEarlyView } from './assumed-views'
+import { cashLanding } from './cash-rule'
 import type { IbExpectedSplit } from './expected-split'
 import { paramsOf, type IbParts } from './load'
 import type { IbCycleRow, IbRefPriceRow, IbRunRow } from './repo-types'
@@ -16,6 +17,9 @@ import { orderDto, sameOrders } from './order-wire'
 import { reverseView, type IbReverseView } from './reverse-view'
 import { sliceOf } from './slice'
 import { assumedSplitViews, type IbAssumedSplitView } from './split-views'
+import { cycleViewOf, type IbCycleView } from './view-cycles'
+
+export { cycleViews, type IbCycleView, type IbLaterSplit } from './view-cycles'
 
 export interface IbRunView {
   id: number; name: string; ticker: string; status: RunStatus; costPpm: number; createdAt: string
@@ -48,13 +52,6 @@ export interface IbPlanView {
   /** Whether the price trigger applied to the plan's morning. Logged with the state. */
   reverseOnPrice: boolean
 }
-export interface IbLaterSplit { effectiveOn: ISODate; ratioNum: number; ratioDen: number }
-export interface IbCycleView {
-  id: number; seq: number; startDate: ISODate; endDate: ISODate | null; poolCents: number; surplusCents: number; splits: number; volatilityPpm: number
-  costPpm: number; feesCents: number; realizedCents: number; ended: boolean
-  /** The recorded splits dated after `endDate`, oldest first: an ended cycle's figures are in the shares of its own days. None for the open cycle. */
-  laterSplits: IbLaterSplit[]
-}
 export interface IbBooksView {
   shares: number; avg: bigint | null; cashCents: number; surplusCents: number; evalCents: number | null; valueCents: number | null
   /** The fees of the booked fills of every cycle and of the assumed fills that count (the early take-profits included). */
@@ -77,6 +74,8 @@ export interface IbRunDetail {
   warnDays: { date: ISODate; assumedFills: number | null }[]
   /** The reverse threshold on the order day, and the change that waits to apply (`reverseView`). */
   reverse: IbReverseView
+  /** Whether a cash correction is accepted now: the latest cycle has no buy and does not wait to be settled (`cashLanding`). */
+  cashAdjustable: boolean
 }
 export interface IbRunSummary extends IbRunView {
   cycleSeq: number; kind: IbDayKind; reverseDay: number; t: string; shares: number; cashCents: number; surplusCents: number; valueCents: number | null
@@ -162,32 +161,6 @@ function booksView(parts: IbParts, cycle: IbCycleRow, morning: ISODate, a: IbAss
   }
 }
 
-/** Whatever the source: the provider's and the owner's alike changed the share count after `day`. */
-function splitsAfter(parts: IbParts, day: ISODate): IbLaterSplit[] {
-  return parts.priceSplits
-    .filter((s) => s.effectiveOn > day)
-    .sort((a, b) => (a.effectiveOn < b.effectiveOn ? -1 : a.effectiveOn > b.effectiveOn ? 1 : 0))
-    .map((s) => ({ effectiveOn: s.effectiveOn, ratioNum: s.numerator, ratioDen: s.denominator }))
-}
-
-/** Read from the cycle's own fills and corrections, never from a stored close: an ended cycle's figures do not move when prices are rewritten. */
-function cycleViewOf(parts: IbParts, c: IbCycleRow): IbCycleView {
-  const slice = sliceOf(parts, c)
-  const b = ibBooks(slice.cycle, slice.fills, slice.corrections)
-  const ended = parts.cycles.at(-1)?.id !== c.id
-  const lastFill = slice.fills.reduce<ISODate>((d, f) => (f.filledOn > d ? f.filledOn : d), c.startDate)
-  return {
-    id: c.id, seq: c.seq, startDate: c.startDate, endDate: ended ? lastFill : null, poolCents: c.poolCents, surplusCents: c.surplusCents, splits: c.splits,
-    volatilityPpm: c.volatilityPpm, costPpm: c.costPpm, feesCents: b.feesCents, realizedCents: b.realizedCents, ended,
-    laterSplits: ended ? splitsAfter(parts, lastFill) : [],
-  }
-}
-
-/** Ascending seq. */
-export function cycleViews(parts: IbParts): IbCycleView[] {
-  return parts.cycles.map((c) => cycleViewOf(parts, c))
-}
-
 function splitHoldView(parts: IbParts): IbSplitHoldView | null {
   if (parts.run.holdReason === null) return null
   const hold = parts.holds.filter((h) => h.toDate === null && h.reason === 'split-suspected').at(-1)
@@ -227,6 +200,7 @@ export function buildIbDetail(i: {
     books: booksView(parts, cycle, i.morning.date, a), plan, splitHold: splitHoldView(parts),
     pendingCount: openDays(a), waitingCount: i.waitingCount, sent: sentAgainst(parts, plan), warnDays: warnDays(parts, cycle, a, i.now.today),
     reverse: reverseView(parts, cycle, target, i.morning.kind === 'cycle-ended' && !i.waiting),
+    cashAdjustable: cashLanding(parts, cycle, a, i.waiting ?? false) !== null,
   }
 }
 

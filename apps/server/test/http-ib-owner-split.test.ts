@@ -1,6 +1,6 @@
 import { describe, it, expect, spyOn } from 'bun:test'
 import { makeSplitRecorder } from '../src/market/splits'
-import { newIbRun, seedClose, seedIbFill } from './ib-http-fixture'
+import { newIbRun, seedClose, seedIbCorrection, seedIbFill } from './ib-http-fixture'
 import {
   addRun, books, correct, DAY, detail, direct, enter, fill, gone, hold, list, notFound, position, refused, remove, sell, statusOf, take, THREE_FOR_TWO, THU_AM,
 } from './ib-owner-split-fixture'
@@ -148,7 +148,7 @@ describe('IB split entered by hand', () => {
 
   it('on a day the run fixed by hand, records the split and keeps the manual correction as the answer', async () => {
     const { s, id } = await position()
-    const manual = (await correct(s, id, { kind: 'manual', effectiveOn: DAY, shares: 21, avgPrice: '48.00' })).body.id
+    const manual = await seedIbCorrection(s, id, { kind: 'manual', effectiveOn: DAY, shares: 21, avgPrice: 480_000n })
     await hold(s, id)
     expect(await enter(s, id, { effectiveOn: DAY, ratioNum: 2, ratioDen: 1 })).toEqual({ status: 201, body: { id: manual, applied: false } })
     expect(s.f.priceSplits).toMatchObject([{ ticker: 'TQQQ', effectiveOn: DAY, numerator: 2, denominator: 1, source: 'owner' }])
