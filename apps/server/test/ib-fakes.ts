@@ -1,6 +1,6 @@
 import { INFINITE_BUYING, type IbOrder, type IbSettings } from '@st/strategies/infinite-buying'
 import { normTicker } from '../src/db/repos-bars'
-import { lightFields, lightRawOf } from '../src/domain/ib/log-light'
+import { lightFields, type IbLogLightRaw } from '../src/domain/ib/log-light'
 import type { IbSentOrders } from '../src/domain/ib/sent-orders'
 import type { PriceBarRepo, RunStatus } from '../src/domain/repo-types'
 import {
@@ -26,6 +26,20 @@ function cycleSeqOf(stateJson: string): number | null {
     return typeof seq === 'number' && Number.isInteger(seq) ? seq : null
   } catch {
     return null
+  }
+}
+
+/** The fields the real repository extracts in SQL from a state, read in JavaScript: it mirrors the SQL only for JSON the app writes (`3.0` would be DOUBLE in SQL, and is the integer 3 here). */
+function lightRawOf(stateJson: string): IbLogLightRaw {
+  let state: unknown
+  try { state = JSON.parse(stateJson) } catch { state = null }
+  const at = (o: unknown, k: string): unknown => (typeof o === 'object' && o !== null && !Array.isArray(o) ? (o as Record<string, unknown>)[k] : undefined)
+  const str = (v: unknown) => (typeof v === 'string' ? v : null)
+  const ref = at(state, 'ref')
+  const day = at(state, 'reverseDay')
+  return {
+    kind: str(at(state, 'kind')), reverseDay: typeof day === 'number' && Number.isInteger(day) ? day : null, t: str(at(state, 't')),
+    refPrice: str(at(ref, 'price')), refSource: str(at(ref, 'source')), lastClose: str(at(state, 'lastClose')),
   }
 }
 

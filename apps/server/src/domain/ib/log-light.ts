@@ -1,8 +1,11 @@
-import type { IbDayKind } from '@st/strategies/infinite-buying'
+import type { IbDayKind, IbRef } from '@st/strategies/infinite-buying'
 import type { IbLogLight } from './repo-types'
 
-const DAY_KINDS: readonly string[] = ['first-buy', 'first-half', 'second-half', 'reverse', 'held', 'cycle-ended'] satisfies IbDayKind[]
-const REF_SOURCES: readonly string[] = ['premarket', 'last-close', 'provisional-close'] satisfies NonNullable<IbLogLight['refSource']>[]
+// Keyed by the type, so that a new kind or source fails the typecheck until it is listed here.
+const DAY_KINDS: Record<IbDayKind, true> = { 'first-buy': true, 'first-half': true, 'second-half': true, reverse: true, held: true, 'cycle-ended': true }
+const REF_SOURCES: Record<IbRef['source'], true> = { premarket: true, 'last-close': true, 'provisional-close': true }
+const isKind = (v: string): v is IbDayKind => Object.hasOwn(DAY_KINDS, v)
+const isSource = (v: string): v is IbRef['source'] => Object.hasOwn(REF_SOURCES, v)
 
 /** What the database hands over for a state's fields: a string or an integer where the state held that type, else null. */
 export interface IbLogLightRaw {
@@ -14,25 +17,11 @@ const price = (v: string | null): bigint | null => (v !== null && /^\d+$/.test(v
 
 export function lightFields(raw: IbLogLightRaw): Pick<IbLogLight, 'stateKind' | 'reverseDay' | 't' | 'refPrice' | 'refSource' | 'lastClose'> {
   return {
-    stateKind: raw.kind !== null && DAY_KINDS.includes(raw.kind) ? (raw.kind as IbDayKind) : null,
+    stateKind: raw.kind !== null && isKind(raw.kind) ? raw.kind : null,
     reverseDay: raw.reverseDay === null ? null : Number(raw.reverseDay),
     t: raw.t,
     refPrice: price(raw.refPrice),
-    refSource: raw.refSource !== null && REF_SOURCES.includes(raw.refSource) ? (raw.refSource as IbLogLight['refSource']) : null,
+    refSource: raw.refSource !== null && isSource(raw.refSource) ? raw.refSource : null,
     lastClose: price(raw.lastClose),
-  }
-}
-
-/** The same fields read from a state's text in JavaScript, by the rules the SQL applies (for a fake repository). */
-export function lightRawOf(stateJson: string): IbLogLightRaw {
-  let state: unknown
-  try { state = JSON.parse(stateJson) } catch { state = null }
-  const at = (o: unknown, k: string): unknown => (typeof o === 'object' && o !== null && !Array.isArray(o) ? (o as Record<string, unknown>)[k] : undefined)
-  const str = (v: unknown) => (typeof v === 'string' ? v : null)
-  const ref = at(state, 'ref')
-  const day = at(state, 'reverseDay')
-  return {
-    kind: str(at(state, 'kind')), reverseDay: typeof day === 'number' && Number.isInteger(day) ? day : null, t: str(at(state, 't')),
-    refPrice: str(at(ref, 'price')), refSource: str(at(ref, 'source')), lastClose: str(at(state, 'lastClose')),
   }
 }

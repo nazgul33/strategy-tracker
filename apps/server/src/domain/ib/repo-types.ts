@@ -1,5 +1,5 @@
 import type { ISODate } from '@st/core'
-import type { IbDayKind, IbDayPlace, IbSettings, IbSplits } from '@st/strategies/infinite-buying'
+import type { IbDayKind, IbDayPlace, IbRef, IbSettings, IbSplits } from '@st/strategies/infinite-buying'
 import type { RunStatus } from '../repo-types'
 import type { SharedRunRow } from '../vr/repo-types'
 
@@ -113,7 +113,7 @@ export interface IbSentRow { id: number; tradeDate: ISODate; ordersJson: string;
 export interface IbLogLight {
   id: number; tradeDate: ISODate; kind: IbLogKind; at: number
   stateKind: IbDayKind | null; reverseDay: number | null; t: string | null
-  refPrice: bigint | null; refSource: 'premarket' | 'last-close' | 'provisional-close' | null; lastClose: bigint | null
+  refPrice: bigint | null; refSource: IbRef['source'] | null; lastClose: bigint | null
 }
 export type IbDayLogRowAt = IbDayLogRow & { at: number }
 export interface IbDayLogRepo {
