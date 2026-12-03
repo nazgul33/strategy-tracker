@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, spyOn, test } from 'bun:test'
 import { addDays } from '@st/calendar'
 import { MarketDataError } from '@st/market-data'
 import { simFigures } from '../src/sim/ib-sim-figures'
@@ -22,6 +22,22 @@ describe('POST /api/ib/sims', () => {
     expect(s.f.ibSim.cycleRows.map(({ simId: _id, ...c }) => c)).toEqual(expected.cycles)
     expect(s.f.ibSim.dayRows).toHaveLength(result.days.length)
     expect(s.f.bars.tickerRows.get('SIMQ')).toMatchObject({ source: 'owner', simUsedOn: s.today, removalToldOn: null })
+  })
+
+  test('a useForSim that throws after the insert: 200 with the id, the sim is listed, one log line', async () => {
+    const s = await simHttp()
+    s.f.bars.priceBarRepo.tickers.useForSim = async () => { throw new Error('db gone') }
+    const errors = spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const res = await s.req('POST', '/api/ib/sims', s.form())
+      expect(res).toEqual({ status: 200, body: { id: 1 } })
+      expect(errors.mock.calls).toEqual([['[ib-sim] could not mark SIMQ used for the sim 1: db gone']])
+    } finally {
+      errors.mockRestore()
+    }
+    const list = await s.req('GET', '/api/ib/sims')
+    expect(list.status).toBe(200)
+    expect(list.body.map((r: { id: number }) => r.id)).toEqual([1])
   })
 
   test('the daily bars are read from 20 days before from through to', async () => {

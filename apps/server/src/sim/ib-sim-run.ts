@@ -54,7 +54,7 @@ export async function readSimDaily(ticker: string, range: { from: ISODate; to: I
 /**
  * DomainError('ticker-held') when the ticker is held, DomainError('bars-not-ready') when barReady says a step is needed (both before anything
  * is written); then the daily bars (MarketDataError propagates); DomainError('not-enough-bars') when none is dated in the range; simBars(ticker,
- * from, to); simulateIb; simFigures; insert; then useForSim(ticker, today): a stored sim is the use, a sim that fails writes nothing. The new id.
+ * from, to); simulateIb; simFigures; insert; then useForSim(ticker, today): a stored sim is the use, a sim that fails writes nothing, and a failure to mark the use is logged and the id still answers. The new id.
  */
 export async function runIbSim(input: IbSimInput, deps: IbSimDeps): Promise<number> {
   const { priceBarRepo, ibSimRepo } = deps.repos
@@ -73,6 +73,10 @@ export async function runIbSim(input: IbSimInput, deps: IbSimDeps): Promise<numb
     ticker: input.ticker, from: input.from, to: input.to, firstDay: result.firstDay, lastDay: result.lastDay, settings: input.settings, costPpm: input.costPpm,
     engineVersion: IB_ENGINE_VERSION, figures, stopReason: result.stop?.reason ?? null, stoppedOn: result.stop?.on ?? null,
   }, cycles, result.days)
-  await priceBarRepo.tickers.useForSim(input.ticker, today)
+  try {
+    await priceBarRepo.tickers.useForSim(input.ticker, today)
+  } catch (e) {
+    console.error(`[ib-sim] could not mark ${input.ticker} used for the sim ${id}: ${e instanceof Error ? e.message : String(e)}`)
+  }
   return id
 }
