@@ -28,8 +28,7 @@ The spec's estimate of "about 15" decision-5 assertions was low: 45 tests post a
 
 ## Where the spec cannot be built as written, and how this plan resolves it
 
-- **The no-funds cash correction's date.** The spec dates it "the trading day before the order day" so that `endBooks` adds it. But `ensureCycle` calls `nextCycleAt(parts, cycle, morning.date)` with the *end morning* E (the first morning with no shares after a sell), and `endBooks` counts corrections dated before E. When the order day is later than E (the run sat blocked for days), a correction dated the day before the order day is after E and is not counted: the run stays `no-funds`. Resolution: the correction is dated **the ended cycle's last fill day** (its `endDate`), which is before E, never before the last fill, and equals the spec's date whenever E is the order day. The next cycle then opens on E with it. Listed as a departure in the followups file.
-- **"No funds" is read from the cycle, not from the plan.** `planView` reports `paused` before `no-funds`; the exception applies whenever the latest cycle has ended with no funds for the next (`morning.kind === 'cycle-ended' && !waiting`), whatever the run's status, so that a paused run can be funded too. Listed in the followups file.
+- **The owner's rulings after the plan review (in the spec's decision 5 and call 13):** no cash adjustment funds a run that ended with no funds (the owner closes it and starts a new run; the texts say so); the cash rule does not depend on the run's status; a cash adjustment is refused with `ib-cash-after-buy` while a cycle waits to be settled. The correction route has no status check today (a closed run's correction is checked like any other) and keeps none.
 - **`withChange` keeps its name but changes shape**, and `changeToWrite` is folded into it (the spec names one helper). The two tests of the old pair in `ib-reverse-save.test.ts` are rewritten to the new signature with the same values (Task 4).
 - **Old wording stays for old rows**: the web's `IbExplainCode` keeps `t`, `returned`, `reverse-exit-test`; the engine's union drops them.
 
@@ -59,7 +58,7 @@ The spec's estimate of "about 15" decision-5 assertions was low: 45 tests post a
 
 ## Review Focus
 
-1. **A cycle that ended with no funds days before the order day** (the run sat blocked). Expected: a cash adjustment is accepted, the next cycle opens on the end morning with the cash in its pool, the plan is a first buy. Test in Task 5 (order day three trading days after the end morning).
+1. **A cycle that waits to be settled** (an assumed sell-out not settled yet). Expected: a cash adjustment answers `ib-cash-after-buy` and `cashAdjustable` is false; after "Filled as assumed" opens the next cycle, it is accepted and dated that cycle's start. Test in Task 5.
 2. **A run whose first buy is only assumed** (no booked fill, the first-buy day's close fills the main row). Expected: a cash adjustment answers `ib-cash-after-buy`, and `cashAdjustable` is false. Test in Task 5.
 3. **A box ticked "from the next trading day" while a threshold change for the next day is already pending.** Expected: one row of the next day with both values; the threshold change is not lost; take-back of that row restores both run values. Tests in Task 4.
 4. **A reverse morning with no stored last close.** Expected: the run stays in reverse mode (stay needs a close to leave). Test in Task 2.
@@ -427,20 +426,19 @@ test('carry-over moves the box with the rows', ...)
 /** A booked buy fill of the cycle (`cycleFillRows`) or a buy among the assumed fills that count (`countedFillsOf(a)`). */
 export function cycleHasBuy(parts: IbParts, cycle: IbCycleRow, a: IbAssumption): boolean
 /**
- * The date a new cash correction is stored with, or null when it is refused (ib-cash-after-buy).
- * `ended`: the latest cycle has ended with no funds for the next (morning.kind === 'cycle-ended' && !waiting): the ended cycle's last fill day
- * (its endDate), so that endBooks counts it and the next cycle opens with it. Else, while the cycle has no buy: cycle.startDate.
+ * The date a new cash correction is stored with (cycle.startDate), or null when it is refused (ib-cash-after-buy): while the cycle waits to be
+ * settled (`waiting`, ensureCycle's) or has a buy. Whatever the run's status. A cycle that ended with no funds has bought: null.
  */
-export function cashLanding(parts: IbParts, cycle: IbCycleRow, a: IbAssumption, ended: boolean): ISODate | null
+export function cashLanding(parts: IbParts, cycle: IbCycleRow, a: IbAssumption, waiting: boolean): ISODate | null
 // entry.ts
 export async function beginWrite(run: IbRunRow, deps: IbReadDeps): Promise<{ run: IbRunRow; parts: IbParts; target: ISODate; morning: IbMorning; waiting: boolean }>
-// view.ts IbRunDetail gains:  cashAdjustable: boolean   // cashLanding(...) !== null, same `ended`
+// view.ts IbRunDetail gains:  cashAdjustable: boolean   // cashLanding(parts, cycle, a, i.waiting ?? false) !== null
 // test/ib-http-fixture.ts
 /** A correction stored through the repository, as one stored before this change: no route check runs. */
 export const seedIbCorrection = (s: IbSetup, runId: number, c: { kind: 'cash' | 'manual' | 'none' | 'split'; effectiveOn: string } & Partial<NewIbCorrection>): Promise<number>
 ```
 
-`addIbCorrection` order: `parseIbCorrection` (a `cash` body's `effectiveOn` is not read: no date check for it; amount and note as today) → `ib-no-split-hold` checks as today → for `manual`: `split` (as today) is found, or the run is held (`holdReason === 'split-suspected'`), or `expectedSplitFor(parts, deps.repos, target)` is not null and `effectiveOn >= entry.effectiveOn`; else `DomainError('ib-manual-not-split')` → for `cash`: `effectiveOn = cashLanding(parts, latest, assumption(parts, latest), morning.kind === 'cycle-ended' && !waiting)` or `DomainError('ib-cash-after-buy')` → the rest as today. Both refusals answer 422 through the existing `ibFail` mapping.
+`addIbCorrection` order: `parseIbCorrection` (a `cash` body's `effectiveOn` is not read: no date check for it; amount and note as today) → `ib-no-split-hold` checks as today → for `manual`: `split` (as today) is found, or the run is held (`holdReason === 'split-suspected'`), or `expectedSplitFor(parts, deps.repos, target)` is not null and `effectiveOn >= entry.effectiveOn`; else `DomainError('ib-manual-not-split')` → for `cash`: `effectiveOn = cashLanding(parts, latest, assumption(parts, latest), waiting)` or `DomainError('ib-cash-after-buy')` → the rest as today. Both refusals answer 422 through the existing `ibFail` mapping.
 
 **Changed assertions** (all run in the prototype except where marked):
 
@@ -478,12 +476,15 @@ test('a cash body\'s effectiveOn is not read: undefined, "2026-02-30", "2026-12-
 test('cash after a booked buy and after an assumed buy answers ib-cash-after-buy', ...)
 // booked: withPosition() -> 422 ib-cash-after-buy, nothing stored. Assumed (Review Focus 2): assumedHttp() with no hold(), s.sent(A_DAY, [BUY]),
 // s.close(A_DAY, 310_200n) -> addCorrection({ kind: 'cash', amountCents: 100 }) 422 ib-cash-after-buy; detail.cashAdjustable false
-test('cashAdjustable follows the rule: true before the first buy, false after, true on a no-funds plan', ...)
-test('a no-funds cycle: cash is accepted, dated the last fill day, and the next cycle opens with it', ...)   // (not run) Review Focus 1
-// cycle 1 from 12-07; seedIbFill buy 200 @ 100_000n on 12-07 (cash 0), sell 200 @ 5n on 12-08 (10 cents back: reserve 10 < 20); seedClose 12-11 100_000n;
-// clock 2026-12-14T15:00:00Z (order day 12-14, three trading days after the end morning 12-09): detail.plan.blocked 'no-funds', cashAdjustable true;
-// POST { kind: 'cash', amountCents: 200_000 } -> 201, stored effectiveOn '2026-12-08'; detail: cycle { seq: 2, startDate: '2026-12-09', poolCents: 200_000,
-// surplusCents: 10 }, plan { kind: 'first-buy', blocked: null }; the ended cycle's view shows the cash (its T 0)
+test('cashAdjustable follows the rule: true before the first buy, false after', ...)
+test('a paused run whose latest cycle has no buy: accepted and dated the cycle\'s start', ...)   // noBuy(), PATCH status paused, cash +500 -> 201 effectiveOn '2026-12-01'
+test('a cycle that waits to be settled: refused; once "Filled as assumed" opens the next cycle, accepted', ...)   // (not run) Review Focus 1
+// assumedHttp(); s.fill('buy', 10, 300_000n, A_START); s.sent(FRI, [order('sell', 'moc', 'quarter', null, 10)]); s.close(FRI, 312_000n):
+// detail.plan.blocked 'unsettled', cashAdjustable false; addCorrection({ kind: 'cash', amountCents: 100 }) -> 422 ib-cash-after-buy, s.stored() unchanged;
+// s.settle(FRI) -> cycle 2 opens (no buy): cashAdjustable true; cash -> 201, effectiveOn cycle 2's startDate
+test('a no-funds run: refused with ib-cash-after-buy and cashAdjustable false', ...)   // (not run)
+// cycle 1 from 12-07; seedIbFill buy 200 @ 100_000n on 12-07, sell 200 @ 5n on 12-08 (reserve 10 cents < 20); seedClose 12-11 100_000n;
+// clock 2026-12-14T15:00:00Z: detail.plan.blocked 'no-funds', cashAdjustable false; cash +200_000 -> 422 ib-cash-after-buy, nothing stored, cycles 1
 test('a cycle that ended with funds whose next cycle has a buy: ib-cash-after-buy', ...)
 test('manual answers (a) a recorded split of its day, (b) a split hold, (c) an expected split from the entry\'s day; anything else: ib-manual-not-split', ...)
 test('an answered split stays ib-split-answered for manual', ...)
@@ -494,7 +495,7 @@ test('stored cash and manual corrections still count in the books', ...)        
 - [ ] **Step 2:** `bun test apps/server/test/http-ib-corrections-rules.test.ts`; expected FAIL.
 - [ ] **Step 3: Implement**; split `view.ts` first (`wc -l` under 300 for both files).
 - [ ] **Step 4:** Apply the changed assertions; `bun test`; expected PASS with exactly the listed changes. The smoke's one manual correction answers a split (`e2e-ib-splits.ts`) and is unaffected.
-- [ ] **Step 5: Commit.** `bun run typecheck && bun test`; `git commit -m "feat: IB cash adjustments only before a cycle's first buy or to fund the next cycle; fix shares and price only as a split answer"`.
+- [ ] **Step 5: Commit.** `bun run typecheck && bun test`; `git commit -m "feat: IB cash adjustments only before a cycle's first buy, never while a cycle waits; fix shares and price only as a split answer"`.
 
 ---
 
@@ -569,22 +570,22 @@ it('the box is sent as reverseOnPrice: true only when ticked', ...)
 
 ---
 
-### Task 7: The web: the cash dialog, the Corrections tab, the no-funds note
+### Task 7: The web and Telegram: the cash dialog, the Corrections tab, the no-funds texts
 
 **Files:**
-- Modify: `apps/web/src/api.ib.types.ts` (`IbRunDetailDto.cashAdjustable: boolean`), `apps/web/src/api.ib.entries.types.ts` (the cash body is `{ kind: 'cash'; amountCents: number; note?: string }`), `apps/web/src/components/ib/IbCashDialog.tsx`, `IbCorrectionsPanel.tsx`, `apps/web/src/pages/IbRun.tsx`, `apps/web/src/testing/ib.ts` (`cashAdjustable: true` in the detail fixture), `apps/web/src/i18n/en.json`, `ko.json`
-- Test: `IbCashDialog.test.tsx`, `IbCorrectionsPanel.test.tsx`, `api.ib.test.ts`
+- Modify: `apps/web/src/api.ib.types.ts` (`IbRunDetailDto.cashAdjustable: boolean`), `apps/web/src/api.ib.entries.types.ts` (the cash body is `{ kind: 'cash'; amountCents: number; note?: string }`), `apps/web/src/components/ib/IbCashDialog.tsx`, `IbCorrectionsPanel.tsx`, `apps/web/src/pages/IbRun.tsx`, `apps/web/src/testing/ib.ts` (`cashAdjustable: true` in the detail fixture), `apps/web/src/i18n/en.json`, `ko.json`, `packages/telegram/src/i18n-ib.ts` (`ib-skipped-no-funds`)
+- Test: `IbCashDialog.test.tsx`, `IbCorrectionsPanel.test.tsx`, `api.ib.test.ts`, `packages/telegram/test/ib-skipped.test.ts` (case)
 
 **Interfaces:**
 - Produces:
 
 ```ts
-export interface IbCashDialogProps { runId: number; cycleStart: string; noFunds: boolean; onClose: () => void; onSaved: () => void }
-// IbCorrectionsPanelProps gain: cashAdjustable: boolean; cycleStart: string; noFunds: boolean
-// IbRun.tsx passes detail.cashAdjustable, detail.cycle.startDate, detail.plan.blocked === 'no-funds'
+export interface IbCashDialogProps { runId: number; cycleStart: string; onClose: () => void; onSaved: () => void }
+// IbCorrectionsPanelProps gain: cashAdjustable: boolean; cycleStart: string
+// IbRun.tsx passes detail.cashAdjustable, detail.cycle.startDate
 ```
 
-The dialog has no date field; its hint is `t('ib.cash.hint', { date: cycleStart })`, or `ib.cash.hintNoFunds` when `noFunds`. The tab shows `ibCorrCash` only when `cashAdjustable`; `ibCorrManual` is removed (the banners keep `IbManualDialog`). Keys verbatim from the spec: `ib.cash.hint` (reworded), `ib.cash.hintNoFunds`, `ib.blocked.noFunds` (reworded; `IbOrdersPanel.test.tsx` reads it by `lookup` and its Korean substring stays), `ibErr.ib-cash-after-buy`, `ibErr.ib-manual-not-split`.
+The dialog has no date field; its hint is `t('ib.cash.hint', { date: cycleStart })`. The tab shows `ibCorrCash` only when `cashAdjustable`; `ibCorrManual` is removed (the banners keep `IbManualDialog`). Keys verbatim from the spec: `ib.cash.hint` (reworded), `ib.blocked.noFunds` (reworded: "… so no orders are placed. Close this run and start a new one." / "… 주문을 내지 않습니다. 이 런을 종료하고 새 런을 시작하세요."; `IbOrdersPanel.test.tsx` reads it by `lookup` and its Korean substring "새 사이클을 시작하기에 부족" stays: no assertion changes), `ibErr.ib-cash-after-buy` ("A cash adjustment is allowed only before the current cycle's first buy." / "현금 조정은 현재 사이클의 첫 매수 전에만 할 수 있습니다."), `ibErr.ib-manual-not-split`. Telegram `ib-skipped-no-funds` keeps its two sentences and adds "Close this run and start a new one." / "이 런을 종료하고 새 런을 시작하세요." (`ib-skipped.test.ts` checks only `toContain('cash')`: no assertion changes).
 
 **Changed assertions:**
 - `IbCashDialog.test.tsx` `'starts on today with the amount focused'` → `'shows the hint with the cycle\'s start, with the amount focused'`: `h.value('ibCashDateInput')` → no element `ibCashDateInput`, the dialog text contains `'(2026-12-01)'`; the focus and title assertions unchanged. `'sends an amount of -12.34 as -1234 cents'`: body `{ kind: 'cash', effectiveOn: '2026-12-09', amountCents: -1234 }` → `{ kind: 'cash', amountCents: -1234 }`. `'sends a positive amount, the typed date and the note'` → `'sends a positive amount and the note'`: no date typed, body `{ kind: 'cash', amountCents: 10_000, note: 'dividend' }`. The `CHECKS` row `'a blank date'` — deleted (no date field); the other rows drop their date argument and keep their keys.
@@ -595,14 +596,16 @@ The dialog has no date field; its hint is `t('ib.cash.hint', { date: cycleStart 
 
 ```ts
 it('a cycle with a buy: no cash button', ...)                                  // cashAdjustable false -> ibCorrCash absent
-it('the no-funds hint', ...)                                                   // noFunds -> lookup('en', 'ib.cash.hintNoFunds')
+it('the no-funds note tells the owner to close the run', ...)               // IbOrdersPanel: blocked 'no-funds' text contains 'Close this run and start a new one.'
+// ib-skipped.test.ts
+test('the no-funds skip says to close the run and start a new one', ...)       // en contains 'Close this run and start a new one.', ko contains '이 런을 종료하고 새 런을 시작하세요.'
 it('ib-cash-after-buy and ib-manual-not-split are worded', ...)
 ```
 
-- [ ] **Step 2:** `bun test apps/web/src/components/ib/IbCashDialog.test.tsx apps/web/src/components/ib/IbCorrectionsPanel.test.tsx`; expected FAIL.
+- [ ] **Step 2:** `bun test apps/web/src/components/ib/IbCashDialog.test.tsx apps/web/src/components/ib/IbCorrectionsPanel.test.tsx apps/web/src/components/ib/IbOrdersPanel.test.tsx packages/telegram/test/ib-skipped.test.ts`; expected FAIL.
 - [ ] **Step 3: Implement.**
-- [ ] **Step 4:** `bun test apps/web`; expected PASS with only the listed changes.
-- [ ] **Step 5: Commit.** `bun run typecheck && bun test`; `git commit -m "feat: the IB cash dialog counts from the cycle's start; the Corrections tab follows the new rules"`.
+- [ ] **Step 4:** `bun test apps/web packages/telegram`; expected PASS with only the listed changes.
+- [ ] **Step 5: Commit.** `bun run typecheck && bun test`; `git commit -m "feat: the IB cash dialog counts from the cycle's start; the Corrections tab follows the new rules; a run with no funds is to be closed"`.
 
 ---
 
@@ -715,12 +718,12 @@ New step `e2e-ib-price.ts` (ticker IBPT, 20 splits, pool 2000.00, cost 0, `rever
 
 - [ ] **Step 1: The method document**: apply Appendix A of the spec verbatim (§0 the fifth-round table with D52 and the `#` column marks; §3, §4, §10 boxes; §10.1 line; §11.1 rows; §11.2; §11.3; §11.4; §11.5; §11.7; §11.8; §13; §14).
 - [ ] **Step 2: AGENTS.md** (spec "Also part of the work"): the overview sentence on Infinite Buying (the running T, `cash / (N − T)`, the price trigger, the narrowed corrections, D52; design and plan paths and the followups file); the Conventions bullets: the IB replay bullet (T from the books walk; `IB_ENGINE_VERSION` 5; engine-4 rows not checkable), the reverse-threshold bullet (the price trigger stored the same way, snapshot rows, `withChange`, `IbReverseRewrite`, both take-back values, `reverseOnPrice` on the check and the save), the cash trigger wording removed everywhere, the corrections rules (`cashLanding`, `ib-cash-after-buy`, `ib-manual-not-split`, `cashAdjustable`), the simulator bullet (`useForSim` after the stored sim; a cycle sold out on `to` is ended; the box), the migrations list (`0037_ib_reverse_price.sql`, pinned whole in `migration-sql-ib-reverse-price.test.ts`); the repo map (new files: `cash-rule.ts`, `view-cycles.ts`, `ReverseOnPriceField.tsx`, `ibSettingsBody.ts`, `e2e-ib-price.ts`, the new tests); the smoke lines of `e2e-ib.ts`, `e2e-ib-assumed.ts`, `e2e-ib-reverse.ts` and the new `e2e-ib-price.ts`.
-- [ ] **Step 3: The followups file**: deploy notes (migration 0037; every IB figure recomputed; old log rows not checkable; the first day's `sent: 'differs'` and the replacement sent by the next settle, confirm or resend), where the build departs from the design (the no-funds cash date; no-funds read from the cycle; `withChange`'s new shape; the four deleted `http-ib-corrections-assumed` tests; the measured decision-5 radius of 45 tests against the spec's 15), known limits (#206's removal-day window; a moved value not re-checked against the reopened cycle's splits; rounding at sells to 10⁻⁹; a fee-rate change re-judging the cycle's earlier mornings), what is left open (#219's three items: the moved value, no message when a move drops later rows, many resend rows a day), the measured route times and the smoke counts (Task 11).
+- [ ] **Step 3: The followups file**: deploy notes (migration 0037; every IB figure recomputed; old log rows not checkable; the first day's `sent: 'differs'` and the replacement sent by the next settle, confirm or resend), where the build departs from the design (`withChange`'s new shape; the four deleted `http-ib-corrections-assumed` tests; the measured decision-5 radius of 45 tests against the spec's 15), known limits (#206's removal-day window; a moved value not re-checked against the reopened cycle's splits; rounding at sells to 10⁻⁹; a fee-rate change re-judging the cycle's earlier mornings), the owner's rulings (a run with no funds is closed by the owner; the cash rule ignores the run's status and refuses while a cycle waits; the correction route keeps no status check), what is left open (#219's three items: the moved value, no message when a move drops later rows, many resend rows a day), the measured route times and the smoke counts (Task 11).
 - [ ] **Step 4: Commit.** `bun run typecheck && bun test`; `git commit -m "docs: D52 in the IB method, AGENTS.md and the followups of the T rework"`.
 
 ---
 
 ## Self-review
 
-- **Spec coverage:** T rule and K (Task 1); budget, entry / stay / leave, reason, reverse buy cap, explain, version, logStanding (Task 2); storage and migration (Task 3); snapshot rows, check, wording rule input, take-back, carry-over, log check (Tasks 3–4, 6); decision 5 with the no-funds exception and `cashAdjustable` (Tasks 5, 7); Telegram (Task 2); web (Tasks 6, 7); simulator (Task 8); #205–#207 (Task 9); #219: resolveTenths, one run read, `let saved`, `honoured` order-day test, take-back button, trimmed splits text, wording function, landing dates (Tasks 4, 6), the three open items (Task 12); smoke, seed, timings, method doc, AGENTS.md, followups (Tasks 10–12).
+- **Spec coverage:** T rule and K (Task 1); budget, entry / stay / leave, reason, reverse buy cap, explain, version, logStanding (Task 2); storage and migration (Task 3); snapshot rows, check, wording rule input, take-back, carry-over, log check (Tasks 3–4, 6); decision 5 with the owner's rulings (status-independent, refused while waiting, no funding of a no-funds run) and `cashAdjustable` (Tasks 5, 7); Telegram (Task 2); web (Tasks 6, 7); simulator (Task 8); #205–#207 (Task 9); #219: resolveTenths, one run read, `let saved`, `honoured` order-day test, take-back button, trimmed splits text, wording function, landing dates (Tasks 4, 6), the three open items (Task 12); smoke, seed, timings, method doc, AGENTS.md, followups (Tasks 10–12).
 - **Type consistency:** `IbReverseRewrite`, `withChange(parts, cycle, day, carried)`, `partsWith(parts, rewrite)`, `takeBack(…, runTenths, runOnPrice)`, `cashLanding`, `beginWrite`'s `morning` / `waiting`, `ibBudgetCents` are named the same in every task that uses them.
