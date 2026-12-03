@@ -27,6 +27,19 @@ export function changeToWrite(parts: IbParts, cycle: IbCycleRow, day: ISODate, t
   return { runId: cycle.runId, cycleId: cycle.id, effectiveOn: day, reverseAboveTenths: tenths }
 }
 
+/**
+ * The change rows after cycle `fromCycleId` is deleted. Its rows move to `toCycleId` (ids, days, values, createdAt kept) after the rows of
+ * `toCycleId` dated on or after the oldest moved day are dropped; with `toCycleId` null they are dropped. Other rows as given.
+ * Ordered by cycle id, then day, then id (`listForRun`'s order).
+ */
+export function carryReverseChanges(changes: readonly IbReverseChangeRow[], fromCycleId: number, toCycleId: number | null): IbReverseChangeRow[] {
+  const moved = changes.filter((c) => c.cycleId === fromCycleId)
+  const oldest = moved.reduce<ISODate | null>((day, c) => (day === null || c.effectiveOn < day ? c.effectiveOn : day), null)
+  const kept = changes.filter((c) => c.cycleId !== fromCycleId && (oldest === null || c.cycleId !== toCycleId || c.effectiveOn < oldest))
+  const carried = toCycleId === null ? [] : moved.map((c) => ({ ...c, cycleId: toCycleId }))
+  return [...kept, ...carried].sort((a, b) => a.cycleId - b.cycleId || (a.effectiveOn < b.effectiveOn ? -1 : a.effectiveOn > b.effectiveOn ? 1 : 0) || a.id - b.id)
+}
+
 /** The parts as they would be after `change` is written (the cycle's rows after its day dropped, its day's row replaced). */
 export function withChange(parts: IbParts, change: NewIbReverseChange): IbParts {
   const kept = (parts.reverseChanges ?? []).filter((c) => c.cycleId !== change.cycleId || c.effectiveOn < change.effectiveOn)

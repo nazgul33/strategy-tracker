@@ -142,7 +142,7 @@ export function makeIbFakes(opts: {
     },
     async deleteById(runId: number, id: number) {
       const i = cycles.findIndex((c) => c.id === id && c.runId === runId)
-      if (i >= 0) { cycles.splice(i, 1); reverse.dropCycle(runId, id) }
+      if (i >= 0) { reverse.moveOnDelete(runId, id); cycles.splice(i, 1) }
     },
   } satisfies IbCycleRepo
 

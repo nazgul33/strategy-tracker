@@ -8,6 +8,7 @@ import type { IbReadDeps } from './runs'
 import { bookedSliceOf, type IbParts, type IbSlice } from './load'
 import { orderDay } from './order-day'
 import type { IbCycleRow, IbFillRow, IbRunRow, NewIbFill } from './repo-types'
+import { carryReverseChanges } from './reverse-change'
 import { sliceOf, writeSliceOf } from './slice'
 
 export class IbNotFoundError extends Error {}
@@ -71,7 +72,12 @@ export function landing(parts: IbParts, date: ISODate | null, belongs: IbCycleRo
   const reopen = cycle.id !== latest.id
   if (reopen && !(canReopen(parts) && cycle.id === cycles.at(-2)!.id)) throw new DomainError('ib-cycle-closed')
   if (date !== null && date < cycle.startDate) throw new DomainError('ib-cycle-closed')
-  return { cycle, reopen, after: reopen ? { ...parts, cycles: cycles.slice(0, -1) } : parts }
+  if (!reopen) return { cycle, reopen, after: parts }
+  const after: IbParts = {
+    ...parts, cycles: cycles.slice(0, -1),
+    ...(parts.reverseChanges === undefined ? {} : { reverseChanges: carryReverseChanges(parts.reverseChanges, latest.id, cycles.at(-2)!.id) }),
+  }
+  return { cycle, reopen, after }
 }
 
 /** The would-be entries of the cycle must keep the shares and the cash at or above 0 and the books inside the safe integer range. */

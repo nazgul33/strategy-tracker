@@ -49,7 +49,7 @@ export interface IbCycleRepo {
   latest(runId: number): Promise<IbCycleRow | null>
   /** Rejects a duplicate (runId, seq). */
   open(cycle: NewIbCycle): Promise<number>
-  /** One transaction: the cycle's reverse change rows go with it. */
+  /** One transaction: the cycle's reverse change rows move to the cycle before it (`moveReverseChangesOnDelete`), then the cycle row is deleted. */
   deleteById(runId: number, id: number): Promise<void>
 }
 

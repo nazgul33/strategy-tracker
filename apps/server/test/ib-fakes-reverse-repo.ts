@@ -1,4 +1,5 @@
 import type { IbCycleRow, IbReverseChangeRepo, IbReverseChangeRow, NewIbReverseChange } from '../src/domain/ib/repo-types'
+import { carryReverseChanges } from '../src/domain/ib/reverse-change'
 import { FAKE_CREATED_AT } from './booking-fakes'
 
 /** The change rows of the in-memory IB repositories and the one write the real `updateSettings` makes to them. */
@@ -28,10 +29,15 @@ export function makeIbReverseFake(cycles: IbCycleRow[]) {
     changes.push({ ...change, id: last, createdAt: FAKE_CREATED_AT })
   }
 
-  /** What the real `ibCycleRepo.deleteById` does with a cycle's change rows. */
-  function dropCycle(runId: number, cycleId: number): void {
-    for (let i = changes.length - 1; i >= 0; i--) if (changes[i]!.cycleId === cycleId && changes[i]!.runId === runId) changes.splice(i, 1)
+  /** What the real `moveReverseChangesOnDelete` does; call it before the cycle is spliced out of `cycles`. */
+  function moveOnDelete(runId: number, cycleId: number): void {
+    const own = cycles.find((c) => c.id === cycleId && c.runId === runId)
+    if (own === undefined) return
+    const before = cycles.filter((c) => c.runId === runId && c.seq < own.seq).sort((a, b) => b.seq - a.seq)[0]
+    const carried = carryReverseChanges(changes.filter((c) => c.runId === runId), cycleId, before?.id ?? null)
+    for (let i = changes.length - 1; i >= 0; i--) if (changes[i]!.runId === runId) changes.splice(i, 1)
+    changes.push(...carried)
   }
 
-  return { changes, ibReverseChangeRepo, checkChange, applyChange, dropCycle }
+  return { changes, ibReverseChangeRepo, checkChange, applyChange, moveOnDelete }
 }
