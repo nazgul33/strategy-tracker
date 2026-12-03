@@ -1,5 +1,5 @@
 // IB run page: header with the status actions and the screenshot upload, the split-hold, expected-split, assumed-split, assumed-days and
-// waiting-fills banners, summary, today's orders and the Fills / Pending / Corrections / Cycles / Daily log / Alerts tabs.
+// waiting-fills banners, summary, today's orders and the Fills / Pending / Corrections / Cycles / Alerts tabs.
 // The Pending tab holds both the days that run on assumed fills and the screenshot fills that wait to be confirmed; its count
 // is the two added, and an upload that took rows in opens it.
 import { useState } from 'react';
@@ -8,13 +8,12 @@ import type { ReactNode } from 'react';
 import type { RunStatus } from '../api';
 import { ibApi } from '../api.ib';
 import { IbCorrectionsPanel } from '../components/ib/IbCorrectionsPanel';
-import { IbCyclesPanel } from '../components/ib/IbCyclesPanel';
 import { IbExpectedSplitBanner } from '../components/ib/IbExpectedSplitBanner';
 import { IbFillsPanel } from '../components/ib/IbFillsPanel';
 import { IbHoldBanner } from '../components/ib/IbHoldBanner';
-import { IbLogPanel } from '../components/ib/IbLogPanel';
 import { IbOrdersPanel } from '../components/ib/IbOrdersPanel';
 import { IbPendingPanel } from '../components/ib/IbPendingPanel';
+import { IbRunCyclesPanel } from '../components/ib/IbRunCyclesPanel';
 import { IbSettingsModal } from '../components/ib/IbSettingsModal';
 import { IbSplitBanner } from '../components/ib/IbSplitBanner';
 import { IbSummary } from '../components/ib/IbSummary';
@@ -29,14 +28,13 @@ import { costPercentText, isoDateTime } from '../format';
 import { useT } from '../i18n';
 import { enumLabelKey, runActions, runStatusTone } from '../viewmodels';
 
-type Tab = 'fills' | 'pending' | 'corrections' | 'cycles' | 'log' | 'alerts';
+type Tab = 'fills' | 'pending' | 'corrections' | 'cycles' | 'alerts';
 
 const TABS: { id: Tab; labelKey: string }[] = [
   { id: 'fills', labelKey: 'tabFills' },
   { id: 'pending', labelKey: 'tabPending' },
   { id: 'corrections', labelKey: 'ib.tabCorrections' },
   { id: 'cycles', labelKey: 'ib.tabCycles' },
-  { id: 'log', labelKey: 'ib.tabLog' },
   { id: 'alerts', labelKey: 'tabNotifications' },
 ];
 
@@ -208,8 +206,7 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
         {tab === 'fills' && <IbFillsPanel key={`f${panelKey}`} {...fillsProps} />}
         {tab === 'pending' && <IbPendingPanel key={`p${panelKey}`} runId={id} detail={data} onChanged={panelProps.onChanged} />}
         {tab === 'corrections' && <IbCorrectionsPanel key={`c${panelKey}`} {...panelProps} expectedSplit={expectedSplit} />}
-        {tab === 'cycles' && <IbCyclesPanel key={`y${panelKey}`} {...panelProps} />}
-        {tab === 'log' && <IbLogPanel key={`l${panelKey}`} {...panelProps} />}
+        {tab === 'cycles' && <IbRunCyclesPanel key={`y${panelKey}`} runId={id} onOpenPending={openPending} />}
         {tab === 'alerts' && <NotificationsPanel key={`n${panelKey}`} runId={id} />}
       </Card>
 

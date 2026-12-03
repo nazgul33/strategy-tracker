@@ -87,7 +87,6 @@ describe('IbRunPage actions', () => {
           return [];
         },
       },
-      { url: '/log', json: { entries: [], nextBefore: null } },
       {
         url: '/api/ib/runs/5',
         get json() {

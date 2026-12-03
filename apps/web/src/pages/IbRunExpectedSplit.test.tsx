@@ -71,7 +71,6 @@ describe('IbRunPage: a split the calendar lists', () => {
       { url: '/notifications', json: [] },
       { url: '/cycles', json: [] },
       { url: '/fills', json: [] },
-      { url: '/log', json: { entries: [], nextBefore: null } },
       {
         url: '/api/ib/runs/5',
         get json() {

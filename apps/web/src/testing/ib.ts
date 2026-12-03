@@ -234,7 +234,6 @@ export const IB_APP_ROUTES: Route[] = [
   { url: '/cycles', json: [] },
   { url: '/fills', json: [] },
   { url: '/corrections', json: [] },
-  { url: '/log', json: { entries: [], nextBefore: null } },
   { url: '/notifications', json: [] },
   { url: '/pending', json: [] },
   { url: '/api/ib/runs/1', json: ibDetail({ id: 1, name: 'First IB run' }) },

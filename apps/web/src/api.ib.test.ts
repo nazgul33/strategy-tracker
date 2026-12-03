@@ -45,7 +45,9 @@ const ROWS: Row[] = [
   ['removeCorrection', (a) => a.removeCorrection(5, 9), 'DELETE', '/api/ib/runs/5/corrections/9', {}],
   ['enterSplit', (a) => a.enterSplit(5, RATIO), 'POST', '/api/ib/runs/5/splits', RATIO],
   ['removeSplit', (a) => a.removeSplit(5, '2026-12-08'), 'DELETE', '/api/ib/runs/5/splits/2026-12-08', {}],
-  ['listLog', (a) => a.listLog(5), undefined, '/api/ib/runs/5/log'],
+  ['cycleDays', (a) => a.cycleDays(5, 2, 10), undefined, '/api/ib/runs/5/cycles/2/days?offset=10'],
+  ['cycleDays with a limit', (a) => a.cycleDays(5, 2, 0, 10), undefined, '/api/ib/runs/5/cycles/2/days?offset=0&limit=10'],
+  ['cycleDay', (a) => a.cycleDay(5, 2, '2026-12-01'), undefined, '/api/ib/runs/5/cycles/2/days/2026-12-01'],
   ['checkLog', (a) => a.checkLog(5, 21), undefined, '/api/ib/runs/5/log/21/check'],
   ['resend', (a) => a.resend(5, true), 'POST', '/api/ib/runs/5/resend', { send: true }],
   ['settleAsAssumed', (a) => a.settleAsAssumed(5, '2026-12-08'), 'POST', '/api/ib/runs/5/assumed', { through: '2026-12-08' }],
@@ -79,29 +81,15 @@ describe('IbApi verbs, URLs and bodies', () => {
 });
 
 describe('IbApi log', () => {
-  test('listLog sends before and limit when given', async () => {
-    const { calls, api } = recorder(200, { entries: [], nextBefore: null });
-    await api.listLog(3, 40, 20);
-    expect(calls[0]!.url).toBe('/api/ib/runs/3/log?before=40&limit=20');
+  test('the daily log has no list of its own any more', () => {
+    const { api } = recorder();
+    expect('listLog' in api).toBe(false);
   });
 
-  test('listLog without arguments requests no query', async () => {
-    const { calls, api } = recorder(200, { entries: [], nextBefore: null });
-    await api.listLog(3);
-    expect(calls[0]!.url).toBe('/api/ib/runs/3/log');
-  });
-
-  test('listLog sends only the argument that is given', async () => {
-    const { calls, api } = recorder(200, { entries: [], nextBefore: null });
-    await api.listLog(3, undefined, 20);
-    await api.listLog(3, 40);
-    expect(calls.map((c) => c.url)).toEqual(['/api/ib/runs/3/log?limit=20', '/api/ib/runs/3/log?before=40']);
-  });
-
-  test('listLog resolves to the page', async () => {
-    const page = { entries: [{ id: 9 }], nextBefore: 9 };
+  test('cycleDays resolves to the page', async () => {
+    const page = { days: [{ date: '2026-12-01' }], total: 1 };
     const { api } = recorder(200, page);
-    await expect(api.listLog(3)).resolves.toEqual(page as never);
+    await expect(api.cycleDays(3, 1, 0)).resolves.toEqual(page as never);
   });
 
   test('resend posts { send: false } to save without sending, and resolves to the result', async () => {
