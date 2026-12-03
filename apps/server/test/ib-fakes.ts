@@ -1,11 +1,12 @@
 import { INFINITE_BUYING, type IbOrder, type IbSettings } from '@st/strategies/infinite-buying'
 import { normTicker } from '../src/db/repos-bars'
+import { lightFields, type IbLogLightRaw } from '../src/domain/ib/log-light'
 import type { IbSentOrders } from '../src/domain/ib/sent-orders'
 import type { PriceBarRepo, RunStatus } from '../src/domain/repo-types'
 import {
   IbNameTakenError,
-  type IbCorrectionRepo, type IbCorrectionRow, type IbCycleRepo, type IbCycleRow, type IbDayLogRepo, type IbDayLogRow, type IbDayNoticeKind, type IbDayNoticeRepo, type IbFillPatch,
-  type IbFillRepo, type IbFillRow, type IbHoldRepo, type IbHoldRow, type IbLogKind, type IbRefPriceRepo, type IbRefPriceRow, type IbRepos,
+  type IbCorrectionRepo, type IbCorrectionRow, type IbCycleRepo, type IbCycleRow, type IbDayLogRepo, type IbDayLogRow, type IbDayLogRowAt, type IbDayNoticeKind, type IbDayNoticeRepo, type IbFillPatch,
+  type IbFillRepo, type IbFillRow, type IbHoldRepo, type IbHoldRow, type IbLogKind, type IbLogLight, type IbRefPriceRepo, type IbRefPriceRow, type IbRepos,
   type IbRunRepo, type IbRunRow, type IbVisionReviewRepo, type IbVisionReviewRow, type IbSentRow, type IbSettledDayRepo, type IbSettledDayRow, type IbSettledHow, type NewIbCorrection, type NewIbCycle, type NewIbDayLog,
   type NewIbFill, type NewIbRun,
 } from '../src/domain/ib/repo-types'
@@ -25,6 +26,20 @@ function cycleSeqOf(stateJson: string): number | null {
     return typeof seq === 'number' && Number.isInteger(seq) ? seq : null
   } catch {
     return null
+  }
+}
+
+/** The fields the real repository extracts in SQL from a state, read in JavaScript: it mirrors the SQL only for JSON the app writes (`3.0` would be DOUBLE in SQL, and is the integer 3 here). */
+function lightRawOf(stateJson: string): IbLogLightRaw {
+  let state: unknown
+  try { state = JSON.parse(stateJson) } catch { state = null }
+  const at = (o: unknown, k: string): unknown => (typeof o === 'object' && o !== null && !Array.isArray(o) ? (o as Record<string, unknown>)[k] : undefined)
+  const str = (v: unknown) => (typeof v === 'string' ? v : null)
+  const ref = at(state, 'ref')
+  const day = at(state, 'reverseDay')
+  return {
+    kind: str(at(state, 'kind')), reverseDay: typeof day === 'number' && Number.isInteger(day) ? day : null, t: str(at(state, 't')),
+    refPrice: str(at(ref, 'price')), refSource: str(at(ref, 'source')), lastClose: str(at(state, 'lastClose')),
   }
 }
 
@@ -186,9 +201,6 @@ export function makeIbFakes(opts: {
       return id
     },
     async get(runId: number, id: number) { const r = logs.find((x) => x.id === id && x.runId === runId); return r ? { ...r } : null },
-    async listBefore(runId: number, before: number | null, limit: number) {
-      return logs.filter((r) => r.runId === runId && (before === null || r.id < before)).sort((a, b) => b.id - a.id).slice(0, limit).map((r) => ({ ...r }))
-    },
     async latestForDate(runId: number, tradeDate: string, kinds: readonly IbLogKind[]) {
       const rows = logs.filter((r) => r.runId === runId && r.tradeDate === tradeDate && kinds.includes(r.kind)).sort((a, b) => b.id - a.id)
       return rows[0] ? { ...rows[0] } : null
@@ -198,6 +210,13 @@ export function makeIbFakes(opts: {
     },
     async sentForDates(runId: number, tradeDates: readonly string[]) {
       return sentRows((r) => r.runId === runId && tradeDates.includes(r.tradeDate))
+    },
+    async listLight(runId: number): Promise<IbLogLight[]> {
+      return logs.filter((r) => r.runId === runId).sort((a, b) => a.id - b.id)
+        .map((r) => ({ id: r.id, tradeDate: r.tradeDate, kind: r.kind, at: sentAtOf(r), ...lightFields(lightRawOf(r.stateJson)) }))
+    },
+    async listForDate(runId: number, tradeDate: string): Promise<IbDayLogRowAt[]> {
+      return logs.filter((r) => r.runId === runId && r.tradeDate === tradeDate).sort((a, b) => a.id - b.id).map((r) => ({ ...r, at: sentAtOf(r) }))
     },
   } satisfies IbDayLogRepo
 

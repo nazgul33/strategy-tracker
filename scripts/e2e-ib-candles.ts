@@ -1,6 +1,6 @@
 /**
  * Infinite Buying reads the candles, the last step of the Infinite Buying story of the operator e2e: one run on a ticker of its own (IBCN: 20 splits,
- * pool 2000.00, cost 0, compounding off, 98 shares typed on day 1 at 10.00, every close 9.00) over twelve trading days, through the real HTTP app,
+ * pool 2000.00, cost 0, compounding off, 98 shares typed on day 1 at 10.00, every close 9.00) over thirteen trading days, through the real HTTP app,
  * the real 04:30, evening and candle jobs (the collector stores every candle over a fake chart endpoint, e2e-ib-candles-kit.ts) and the real
  * routes. The steps are the take-profit judged by the candles, the orders sent again, and the reference price:
  *   day 2   the take-profit is reached in the 10:00 regular candle: the 10:33 run tells once, the run counts the sale at once, the evening close makes

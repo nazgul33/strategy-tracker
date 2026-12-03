@@ -1,0 +1,171 @@
+// react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register().
+import { GlobalRegistrator } from '@happy-dom/global-registrator';
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import type { IbRunDayDetailDto } from '../../api.ib.cycles.types';
+import { elementByTestId } from '../../testing/dom';
+import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
+import { IB_ORDERS, ibLog } from '../../testing/ib';
+import { IB_RUN_DAY_DETAIL } from '../../testing/ibCycles';
+import { IB_FILLS } from '../../testing/ibEntries';
+import { vrDialogHelpers } from '../../testing/vrDialog';
+
+GlobalRegistrator.register();
+
+const React = await import('react');
+const { createRoot } = await import('react-dom/client');
+const { act } = await import('react');
+const { IbRunDayDetail } = await import('./IbRunDayDetail');
+
+const d = React.createElement;
+const h = vrDialogHelpers(act);
+
+declare global {
+  var IS_REACT_ACT_ENVIRONMENT: boolean | undefined;
+}
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+afterAll(() => {
+  GlobalRegistrator.unregister();
+  delete globalThis.IS_REACT_ACT_ENVIRONMENT;
+});
+
+const route = { url: '/api/ib/runs/5/cycles/3/days/2026-12-01', status: 200, json: IB_RUN_DAY_DETAIL as unknown };
+const CHECK = { url: '/log/32/check', json: { same: true, fields: [], ordersChanged: false, now: IB_RUN_DAY_DETAIL.rows[1]!.state } };
+
+describe('IbRunDayDetail', () => {
+  let container: HTMLDivElement;
+  let root: ReturnType<typeof createRoot>;
+  let urls: string[];
+  let opened: number;
+
+  const mount = async (detail: IbRunDayDetailDto = IB_RUN_DAY_DETAIL) => {
+    route.json = detail;
+    urls = [];
+    await act(async () => root.render(null));
+    await act(async () => root.render(d(IbRunDayDetail, { runId: 5, seq: 3, date: '2026-12-01', onOpenPending: () => void (opened += 1) })));
+    await h.flush();
+  };
+  const entries = () => [...container.querySelectorAll('[data-testid="ibLogEntry"]')].map((e) => e.getAttribute('data-log-id'));
+  const q = (id: string) => container.querySelector(`[data-testid="${id}"]`);
+
+  beforeEach(async () => {
+    opened = 0;
+    route.status = 200;
+    installFetchStub([CHECK, route]);
+    const stub = globalThis.fetch;
+    globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+      urls.push(String(input));
+      return stub(input, init);
+    }) as typeof fetch;
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    await mount();
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    restoreFetch();
+  });
+
+  it('shows the head row, its time with the orders it replaced, and a link that shows the earlier row', async () => {
+    expect(urls).toEqual(['/api/ib/runs/5/cycles/3/days/2026-12-01']);
+    expect(q('ibRunDayHead')!.textContent).toBe('Sent 11:00 (replaced the 04:30 orders)');
+    expect(entries()).toEqual(['32']);
+    expect(h.button('show the 04:30 row')).toBeTruthy();
+    await h.click('show the 04:30 row');
+    expect(entries()).toEqual(['32', '31']);
+    expect(h.button('hide the earlier rows')).toBeTruthy();
+    await h.click('hide the earlier rows');
+    expect(entries()).toEqual(['32']);
+  });
+
+  it('says how many earlier rows there are when there are several', async () => {
+    const third = { ...IB_RUN_DAY_DETAIL.rows[0]!, id: 33, kind: 'resend' as const, at: '2026-12-01T17:00:00.000Z' };
+    await mount({ ...IB_RUN_DAY_DETAIL, rows: [...IB_RUN_DAY_DETAIL.rows, third], headId: 33 });
+    expect(q('ibRunDayHead')!.textContent).toBe('Sent 12:00 (replaced the 11:00 orders)');
+    expect(h.button('show the 2 earlier rows')).toBeTruthy();
+  });
+
+  it('a row written after the head is a later row, shown on its own and not under the earlier link', async () => {
+    const provisional = { ...IB_RUN_DAY_DETAIL.rows[0]!, id: 33, kind: 'provisional' as const, at: '2026-12-01T17:00:00.000Z' };
+    await mount({ ...IB_RUN_DAY_DETAIL, rows: [...IB_RUN_DAY_DETAIL.rows, provisional] });
+    expect(q('ibRunDayHead')!.textContent).toBe('Sent 11:00 (replaced the 04:30 orders)');
+    expect(entries()).toEqual(['32', '33']);
+    expect(q('ibRunDayRowTitle-33')!.textContent).toBe('Provisional view 12:00');
+    expect(h.button('show the 04:30 row')).toBeTruthy();
+    await h.click('show the 04:30 row');
+    expect(entries()).toEqual(['32', '33', '31']);
+    expect(q('ibRunDayRowTitle-31')!.textContent).toBe('Sent 04:30');
+    await h.click('hide the earlier rows');
+    expect(entries()).toEqual(['32', '33']);
+  });
+
+  it('a head row that was only sent once has no "replaced" and no link when it is the only row', async () => {
+    const only = IB_RUN_DAY_DETAIL.rows[0]!;
+    await mount({ ...IB_RUN_DAY_DETAIL, rows: [only], headId: only.id, assumed: null, open: false });
+    expect(q('ibRunDayHead')!.textContent).toBe('Sent 04:30');
+    expect(container.querySelector('[data-testid="ibRunDayEarlier"]')).toBeNull();
+  });
+
+  it('a head row that sent nothing is worded by its kind', async () => {
+    const skipped = { ...IB_RUN_DAY_DETAIL.rows[0]!, id: 40, kind: 'skipped' as const, orders: [], explain: [] };
+    await mount({ ...IB_RUN_DAY_DETAIL, rows: [skipped], headId: 40, assumed: null, open: false });
+    expect(q('ibRunDayHead')!.textContent).toBe('Skipped: no orders');
+  });
+
+  it('an open assumed day shows the orders with their outcomes and the line that sends the owner to the Pending tab', async () => {
+    expect(container.querySelectorAll('[data-testid="ibAssumedRow"], [data-testid="ibAssumedFold"]').length).toBeGreaterThan(0);
+    expect(container.querySelector('[data-testid="ibLogOrders"]')).toBeNull();
+    expect(container.textContent).toContain('Orders and what happened');
+    await h.click('Settle this day on the Pending tab.');
+    expect(opened).toBe(1);
+  });
+
+  it('a settled day shows the logged orders and the booked fills under them, and no settle line', async () => {
+    const fill = { ...IB_FILLS[0]!, filledOn: '2026-12-01' };
+    await mount({ ...IB_RUN_DAY_DETAIL, assumed: null, open: false, fills: [fill] });
+    expect(container.querySelector('[data-testid="ibAssumedRow"]')).toBeNull();
+    expect(container.querySelectorAll('[data-testid="ibLogOrders"] tbody tr')).toHaveLength(IB_ORDERS.length);
+    expect(container.textContent).toContain('Booked fills');
+    const rows = [...elementByTestId('ibRunDayFills').querySelectorAll('tbody tr')];
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.textContent).toContain('$71.80');
+    expect(container.textContent).not.toContain('Settle this day');
+  });
+
+  it('a flagged assumed day shows the logged orders and its flag', async () => {
+    await mount({ ...IB_RUN_DAY_DETAIL, assumed: { ...IB_RUN_DAY_DETAIL.assumed!, flag: 'misfit', rows: [] }, open: true });
+    expect(container.querySelector('[data-testid="ibAssumedRow"]')).toBeNull();
+    expect(container.querySelector('[data-testid="ibLogOrders"]')).not.toBeNull();
+    expect(q('ibRunDayFlag')!.textContent).toContain('The books cannot carry what the close implies');
+  });
+
+  it('the check button is on a checkable row only', async () => {
+    expect(q('ibLogCheck')).not.toBeNull();
+    await h.clickId('ibLogCheck');
+    expect(urls.at(-1)).toBe('/api/ib/runs/5/log/32/check');
+    const row = ibLog({ ...IB_RUN_DAY_DETAIL.rows[1]!, checkable: false });
+    await mount({ ...IB_RUN_DAY_DETAIL, rows: [{ ...row, at: IB_RUN_DAY_DETAIL.rows[1]!.at }] });
+    expect(q('ibLogCheck')).toBeNull();
+    expect(q('ibLogNotCheckable')).not.toBeNull();
+  });
+
+  it('a day with fills and no row shows the fills only', async () => {
+    const fill = { ...IB_FILLS[0]!, filledOn: '2026-12-01' };
+    await mount({ ...IB_RUN_DAY_DETAIL, rows: [], headId: null, assumed: null, open: false, fills: [fill] });
+    expect(entries()).toEqual([]);
+    expect(q('ibRunDayHead')).toBeNull();
+    expect(elementByTestId('ibRunDayFills').querySelectorAll('tbody tr')).toHaveLength(1);
+  });
+
+  it('a failed read shows the error and Retry reads again', async () => {
+    route.status = 500;
+    await mount();
+    expect(document.querySelector('[role="alert"]')).not.toBeNull();
+    route.status = 200;
+    await h.click('Retry');
+    expect(entries()).toEqual(['32']);
+  });
+});

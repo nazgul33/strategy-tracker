@@ -1,9 +1,9 @@
 // "Orders for <date>": the day's orders (or why there are none), their warnings and explanation, and the Resend and
-// Save-to-log buttons.
+// "Try fetching the current price" buttons.
 import { useState } from 'react';
 
 import { ibApi } from '../../api.ib';
-import type { IbOrderDto, IbRunDetailDto } from '../../api.ib.types';
+import type { IbOrderDto, IbReferenceOutcome, IbRunDetailDto } from '../../api.ib.types';
 import { errorText } from '../../errortext';
 import { isoDate } from '../../format';
 import { useT } from '../../i18n';
@@ -18,6 +18,29 @@ export interface IbOrdersPanelProps {
   /** A resend logged a row: the page re-reads, so the note about the sent orders is up to date. */
   onChanged: () => void;
 }
+
+const FETCH_REF_KEYS: Record<Exclude<IbReferenceOutcome, 'stored'>, string> = {
+  final: 'ib.fetchRef.final',
+  blocked: 'ib.fetchRef.blocked',
+  'not-today': 'ib.fetchRef.notToday',
+  'too-early': 'ib.fetchRef.tooEarly',
+  'no-price': 'ib.fetchRef.noPrice',
+};
+
+/** The press stored nothing and the orders stay provisional (or blocked): not a success. */
+const NEUTRAL_OUTCOMES: readonly IbReferenceOutcome[] = ['blocked', 'not-today', 'too-early', 'no-price'];
+
+/** The method's reference price is the one at 04:30 New York; the server refuses an earlier press. */
+const REFERENCE_FROM = '04:30';
+
+interface Note {
+  testId: string;
+  text: string;
+  tone: 'positive' | 'warning';
+}
+
+const fetchRefKey = (outcome: IbReferenceOutcome, resent: boolean): string =>
+  outcome === 'stored' ? (resent ? 'ib.fetchRef.storedSent' : 'ib.fetchRef.stored') : FETCH_REF_KEYS[outcome];
 
 const sameOrder = (a: IbOrderDto, b: IbOrderDto): boolean =>
   a.side === b.side && a.type === b.type && a.kind === b.kind && a.price === b.price && a.shares === b.shares;
@@ -37,17 +60,17 @@ export function IbOrdersPanel({ detail, onChanged }: IbOrdersPanelProps) {
     </p>
   );
   const runId = detail.run.id;
-  const [busy, setBusy] = useState<'send' | 'save' | null>(null);
-  const [note, setNote] = useState<string | null>(null);
+  const [busy, setBusy] = useState<'send' | 'fetch' | null>(null);
+  const [note, setNote] = useState<Note | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const canFetch = plan.provisional && plan.blocked === null && plan.date === detail.today && detail.nowTime >= REFERENCE_FROM;
 
-  const send = async (sendNow: boolean) => {
-    setBusy(sendNow ? 'send' : 'save');
+  const run = async (kind: 'send' | 'fetch', act: () => Promise<Note>) => {
+    setBusy(kind);
     setNote(null);
     setError(null);
     try {
-      const res = await ibApi.resend(runId, sendNow);
-      setNote(t(res.sent ? 'ib.resendSent' : sendNow ? 'ib.resendNoSend' : 'ib.resendSaved', { id: res.logId }));
+      setNote(await act());
       onChanged();
     } catch (err) {
       setError(errorText(err, t, 'ibErr'));
@@ -55,6 +78,20 @@ export function IbOrdersPanel({ detail, onChanged }: IbOrdersPanelProps) {
       setBusy(null);
     }
   };
+  const send = () =>
+    run('send', async () => {
+      const res = await ibApi.resend(runId);
+      return { testId: 'ibResendNote', text: t(res.sent ? 'ib.resendSent' : 'ib.resendNoSend', { id: res.logId }), tone: res.sent ? 'positive' : 'warning' };
+    });
+  const fetchRef = () =>
+    run('fetch', async () => {
+      const res = await ibApi.fetchReference(runId);
+      return {
+        testId: 'ibFetchRefNote',
+        text: t(fetchRefKey(res.outcome, res.resent)),
+        tone: NEUTRAL_OUTCOMES.includes(res.outcome) ? 'warning' : 'positive',
+      };
+    });
 
   // A blocked plan keeps the assumed-day steps of its explanation.
   const explanation = (plan.blocked === null || plan.explain.length > 0) && (
@@ -121,23 +158,23 @@ export function IbOrdersPanel({ detail, onChanged }: IbOrdersPanelProps) {
           )}
           {explanation}
           <div className="flex flex-wrap items-center gap-2">
-            <Button busy={busy === 'send'} disabled={busy !== null} onClick={() => void send(true)}>
+            <Button busy={busy === 'send'} disabled={busy !== null} onClick={() => void send()}>
               {t('ib.resend')}
             </Button>
-            {plan.provisional && (
-              <Button busy={busy === 'save'} disabled={busy !== null} onClick={() => void send(false)}>
-                {t('ib.saveToLog')}
+            {canFetch && (
+              <Button data-testid="ibFetchRef" busy={busy === 'fetch'} disabled={busy !== null} onClick={() => void fetchRef()}>
+                {t('ib.fetchRef')}
               </Button>
             )}
           </div>
-          {note !== null && (
-            <p data-testid="ibResendNote" role="status" className="text-sm text-positive">
-              {note}
-            </p>
-          )}
-          {error !== null && <ErrorNote message={error} />}
         </>
       )}
+      {note !== null && (
+        <p data-testid={note.testId} role="status" className={note.tone === 'positive' ? 'text-sm text-positive' : 'text-sm text-warning'}>
+          {note.text}
+        </p>
+      )}
+      {error !== null && <ErrorNote message={error} />}
     </div>
   );
 }

@@ -1,10 +1,11 @@
 import { IB_ENGINE_VERSION, type IbExplainStep } from '@st/strategies/infinite-buying'
 import type { IbOrdersEarly, IbOrdersView } from '@st/telegram/ib'
 import type { IbAssumedDayView, IbAssumedRowView } from './assumed-views'
+import type { IbParts } from './load'
 import { orderDto, type IbOrderDto } from './order-wire'
 import type { IbCycleRow, IbDayLogRow, IbLogKind, IbRunRow, NewIbDayLog } from './repo-types'
 import type { IbAssumedSplitView } from './split-views'
-import type { IbCycleView, IbLaterSplit, IbPlanView } from './view'
+import { cycleViews, type IbCycleView, type IbLaterSplit, type IbPlanView } from './view'
 
 export type IbAssumedSplitDto = Omit<IbAssumedSplitView, 'avgBefore' | 'avg'> & { avgBefore: string | null; avg: string | null }
 export type IbAssumedRowDto = Omit<IbAssumedRowView, 'price' | 'fillPrice'> & { price: string | null; fillPrice: string | null }
@@ -22,6 +23,8 @@ export interface IbLogDto {
 }
 /** `cycles` is `cycleViews`', ascending seq. */
 export interface IbLogContext { cycles: readonly IbCycleView[]; runClosed: boolean }
+
+export const logContextOf = (parts: IbParts): IbLogContext => ({ cycles: cycleViews(parts), runClosed: parts.run.status === 'closed' })
 
 // Prices are bigints; the wire form writes them as decimal strings.
 export const wire = (x: unknown): string => JSON.stringify(x, (_k, v) => (typeof v === 'bigint' ? v.toString() : v))

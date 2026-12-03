@@ -100,7 +100,7 @@ describe('GET /api/ib/runs/:id with assumed days', () => {
   it('sent follows the orders sent for the order day', async () => {
     const s = await monday()
     await s.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'TQQQ', tradeDate: A_NEXT, price: 311_000n, source: 'premarket' })
-    expect(await s.req('POST', `/api/ib/runs/${s.runId}/resend`, { send: false })).toMatchObject({ status: 200 })
+    expect(await s.req('POST', `/api/ib/runs/${s.runId}/resend`)).toMatchObject({ status: 200 })
     expect(s.f.ib.logs.at(-1)).toMatchObject({ tradeDate: A_NEXT, kind: 'resend' })
     const sent = (await s.req('GET', `/api/ib/runs/${s.runId}`)).body
     expect(sent).toMatchObject({ sent: 'same', warnDays: [{ date: A_DAY, assumedFills: 1 }, { date: A_NEXT, assumedFills: null }] })

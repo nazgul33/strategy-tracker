@@ -19,6 +19,7 @@ import { makeSplitNotice } from '../apps/server/src/wire/split-notice'
 import { inOrder, makeIbAfterSplit } from '../apps/server/src/wire/ib-after-split'
 import { runSplitCalendar } from '../apps/server/src/pipeline/split-calendar'
 import { jsonOf, type E2eCtx } from './e2e-ctx'
+import { ibRunLog } from './ib-run-log'
 
 export const NAME = 'E2E IB'
 export const TICKER = 'IBTQ'
@@ -185,7 +186,7 @@ export function makeIbKit(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, sent: rea
     },
     texts: () => sent.filter((s) => s.text.includes(ticker)).map((s) => s.text),
     detail: () => get(`/ib/runs/${state.id}`),
-    log: async (): Promise<any[]> => (await get(`/ib/runs/${state.id}/log?limit=50`)).entries,
+    log: (): Promise<any[]> => ibRunLog(get, state.id),
     book: async (side: 'buy' | 'sell', shares: number, price: string, filledOn: ISODate, into: IbFill[] = ledger.fills) => {
       const res = await send('POST', `/ib/runs/${state.id}/fills`, { side, shares, price, filledOn })
       c.ok(res.status === 201, `POST /api/ib/runs/:id/fills ${side} ${shares} sh @ ${price} dated ${filledOn} -> 201`)

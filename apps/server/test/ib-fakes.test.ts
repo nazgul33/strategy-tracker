@@ -192,19 +192,14 @@ describe('fake ibDayLogRepo', () => {
   const log = (f: ReturnType<typeof makeIbFakes>, runId: number, tradeDate: string, kind: 'morning' | 'resend' | 'provisional' | 'skipped' | 'paused') =>
     f.repos.ibDayLogRepo.insert({ runId, tradeDate, kind, stateJson: '{}', ordersJson: '[]', explainJson: '[]', engineVersion: 1 })
 
-  test('pages newest first, honours kinds and is run-scoped', async () => {
+  test('honours kinds and is run-scoped', async () => {
     const f = makeIbFakes()
-    const l1 = await log(f, 1, '2026-11-02', 'morning')
-    const l2 = await log(f, 1, '2026-11-03', 'provisional')
+    await log(f, 1, '2026-11-02', 'morning')
+    await log(f, 1, '2026-11-03', 'provisional')
     const l3 = await log(f, 1, '2026-11-03', 'morning')
     const l4 = await log(f, 1, '2026-11-03', 'resend')
-    const l5 = await log(f, 1, '2026-11-04', 'skipped')
+    await log(f, 1, '2026-11-04', 'skipped')
     const foreign = await log(f, 2, '2026-11-03', 'morning')
-    const page1 = await f.repos.ibDayLogRepo.listBefore(1, null, 2)
-    expect(page1.map((r) => r.id)).toEqual([l5, l4])
-    const page2 = await f.repos.ibDayLogRepo.listBefore(1, page1[1]!.id, 2)
-    expect(page2.map((r) => r.id)).toEqual([l3, l2])
-    expect((await f.repos.ibDayLogRepo.listBefore(1, page2[1]!.id, 2)).map((r) => r.id)).toEqual([l1])
     expect((await f.repos.ibDayLogRepo.latestForDate(1, '2026-11-03', ['morning', 'resend']))!.id).toBe(l4)
     expect((await f.repos.ibDayLogRepo.latestForDate(1, '2026-11-03', ['morning']))!.id).toBe(l3)
     expect(await f.repos.ibDayLogRepo.latestForDate(1, '2026-11-03', ['paused'])).toBeNull()

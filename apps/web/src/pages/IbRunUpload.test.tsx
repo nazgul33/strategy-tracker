@@ -64,7 +64,6 @@ describe('IbRunPage upload button', () => {
       { url: '/pending', json: [] },
       { url: '/fills', json: [] },
       { url: '/corrections', json: [] },
-      { url: '/log', json: { entries: [], nextBefore: null } },
       {
         url: '/api/ib/runs/5',
         get json() {

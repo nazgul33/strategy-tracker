@@ -24,6 +24,16 @@ export async function newIbRun(s: IbSetup, body: Record<string, unknown> = {}): 
   return res.body.id as number
 }
 
+/** Every daily log row of the run, newest id first, read through the cycle view's routes. */
+export async function listIbLog(req: IbSetup['req'], runId: number): Promise<any[]> {
+  const rows: any[] = []
+  for (const cycle of (await req('GET', `/api/ib/runs/${runId}/cycles`)).body) {
+    const { days } = (await req('GET', `/api/ib/runs/${runId}/cycles/${cycle.seq}/days?limit=100`)).body
+    for (const day of days) rows.push(...(await req('GET', `/api/ib/runs/${runId}/cycles/${cycle.seq}/days/${day.date}`)).body.rows)
+  }
+  return rows.sort((a, b) => b.id - a.id)
+}
+
 export const seedIbFill = (s: IbSetup, runId: number, side: 'buy' | 'sell', shares: number, price: bigint, filledOn: string, fee = 0) =>
   s.f.repos.ibFillRepo.insert({ runId, side, shares, price, fee, filledOn, source: 'manual', orderKind: null, orderPrice: null })
 

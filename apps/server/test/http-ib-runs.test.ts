@@ -127,7 +127,7 @@ describe('GET /api/ib/runs/:id', () => {
     expect(res.status).toBe(200)
     expect(res.body).toMatchObject({
       run: { id, name: 'ib', ticker: 'TQQQ', status: 'active', costPpm: 0, holdReason: null, settings: { splits: 40, poolCents: 200_000 } },
-      today: '2026-12-08',
+      today: '2026-12-08', nowTime: expect.stringMatching(/^\d\d:\d\d$/),
       lastClose: { date: '2026-12-07', close: '100000' },
       cycle: { seq: 1, startDate: '2026-12-08', endDate: null, poolCents: 200_000, surplusCents: 0, splits: 40, ended: false, feesCents: 0, realizedCents: 0 },
       books: { shares: 0, avg: null, cashCents: 200_000, surplusCents: 0, evalCents: 0, valueCents: 200_000, runFeesCents: 0 },
@@ -207,8 +207,8 @@ describe('GET /api/ib/runs/:id/cycles', () => {
     const res = await s.req('GET', `/api/ib/runs/${id}/cycles`)
     expect(res.status).toBe(200)
     expect(res.body).toEqual([
-      { id: expect.any(Number), seq: 2, startDate: '2026-12-09', endDate: null, poolCents: 200_000, surplusCents: 896, splits: 20, volatilityPpm: 150_000, costPpm: 0, feesCents: 0, realizedCents: 0, ended: false, laterSplits: [] },
-      { id: expect.any(Number), seq: 1, startDate: '2026-12-07', endDate: '2026-12-08', poolCents: 200_000, surplusCents: 0, splits: 20, volatilityPpm: 150_000, costPpm: 0, feesCents: 4, realizedCents: 896, ended: true, laterSplits: [] },
+      { id: expect.any(Number), seq: 2, startDate: '2026-12-09', endDate: null, poolCents: 200_000, surplusCents: 896, splits: 20, volatilityPpm: 150_000, costPpm: 0, feesCents: 0, realizedCents: 0, ended: false, laterSplits: [], days: 0, highestT: null, reverseDays: 0 },
+      { id: expect.any(Number), seq: 1, startDate: '2026-12-07', endDate: '2026-12-08', poolCents: 200_000, surplusCents: 0, splits: 20, volatilityPpm: 150_000, costPpm: 0, feesCents: 4, realizedCents: 896, ended: true, laterSplits: [], days: 2, highestT: null, reverseDays: 0 },
     ])
   })
 })

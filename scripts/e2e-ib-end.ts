@@ -4,6 +4,7 @@
  *   shares sold. Day 10 opens cycle 2 with the pool capped at 2000.00: the dashboard, a refused oversell, and cycle 1 as a record.
  *   Days 11 to 14: a split entered by hand and a split hold (two more closes halve). Then the run is paused, and closed on day 15.
  */
+import { nextTradingDay } from '../packages/calendar/src/index'
 import { roundDiv } from '../packages/core/src/money'
 import { ibBooks, type IbCycleParams } from '../packages/strategies/src/infinite-buying'
 import { jsonOf } from './e2e-ctx'
@@ -42,9 +43,9 @@ export async function checkIbEnd(k: IbKit): Promise<void> {
   const logAfter = await k.log()
   c.ok(resent.status === 200 && resentBody.sent === true && k.httpSent.length === httpBefore + 1 && k.httpSent.at(-1)!.includes(head(D(9), 1)), 'POST /resend sends one message with the orders')
   c.ok(logAfter.length === logBefore + 1 && logAfter[0].kind === 'resend' && logAfter[0].id === resentBody.logId && logAfter[0].tradeDate === D(9), 'and writes one log row of kind resend')
-  const saved = await jsonOf(await k.send('POST', `${runs}/resend`, { send: false }))
-  const logSaved = await k.log()
-  c.ok(saved.sent === false && k.httpSent.length === httpBefore + 1 && logSaved.length === logAfter.length + 1 && logSaved[0].kind === 'resend', 'POST /resend { send: false } writes a row and sends nothing')
+  const noBody = await jsonOf(await k.send('POST', `${runs}/resend`, { send: false }))
+  const logNoBody = await k.log()
+  c.ok(noBody.sent === true && k.httpSent.length === httpBefore + 2 && logNoBody.length === logAfter.length + 1 && logNoBody[0].kind === 'resend', 'POST /resend reads no body: a body of { send: false } sends too')
 
   // ---- 10. everything sold: the next morning opens cycle 2 ------------------------
   k.clock(D(9), '10:00')
@@ -66,6 +67,7 @@ export async function checkIbEnd(k: IbKit): Promise<void> {
   const cycles = (await k.get(`${runs}/cycles`)) as any[]
   c.ok(cycles.length === 2 && cycles[0].seq === 2 && cycles[0].startDate === D(10) && cycles[0].poolCents === pool2 && cycles[0].surplusCents === surplus2 && cycles[0].splits === SPLITS && cycles[0].ended === false
     && cycles[1].seq === 1 && cycles[1].ended === true && cycles[1].endDate === D(9), `GET /cycles: cycle 2 from ${D(10)} with pool ${pool2}c and surplus ${surplus2}c; cycle 1 ended ${D(9)}`)
+  await checkCycleView(k, cycles, reserve - POOL_CENTS, [resentBody.logId, noBody.logId])
   const second = await k.detail()
   c.ok(second.cycle.seq === 2 && second.plan.kind === 'first-buy' && second.books.shares === 0 && second.books.cashCents === pool2 && second.books.surplusCents === surplus2, 'the run page shows cycle 2: first buy, pool as cash, the rest as surplus')
 
@@ -108,4 +110,75 @@ export async function checkIbEnd(k: IbKit): Promise<void> {
   c.ok(closed.status === 200, 'the paused run closes -> 200')
   const after = ((await k.get('/ib/runs')) as any[]).find((r) => r.id === id)
   c.ok(after?.status === 'closed' && (await k.log()).every((e) => e.checkable === false), 'GET /api/ib/runs lists the run as closed, and no log row of a closed run is checkable')
+}
+
+const PAGE = 10
+const thousandths = (t: string): number => Number(t.replace('.', ''))
+
+/**
+ * The run's cycle view over its routes, once cycle 2 exists: every cycle's days read ten a page, the figures of the list against its days,
+ * the Close of an ended cycle's days against the next morning's logged last close, a day that was sent again, and the routes that are gone.
+ * `resends` are the ids of the two resend rows of day 9, oldest first.
+ */
+async function checkCycleView(k: IbKit, cycles: any[], realized: number, resends: number[]): Promise<void> {
+  const { c } = k
+  const runs = `/ib/runs/${k.state.id}`
+  const daysOf = async (seq: number): Promise<any[]> => {
+    const days: any[] = []
+    for (let total = 1; days.length < total;) {
+      const page = (await k.get(`${runs}/cycles/${seq}/days?offset=${days.length}&limit=${PAGE}`)) as { days: any[]; total: number }
+      if (page.days.length === 0) break
+      total = page.total
+      days.push(...page.days)
+    }
+    return days
+  }
+  const dayRoute = async (seq: number, date: string) => jsonOf(await k.send('GET', `${runs}/cycles/${seq}/days/${date}`))
+  const byCycle = new Map<number, any[]>()
+  for (const cycle of cycles) byCycle.set(cycle.seq, await daysOf(cycle.seq))
+
+  for (const cycle of cycles) {
+    const days = byCycle.get(cycle.seq)!
+    const dates = days.map((d) => d.date)
+    const first = (await k.get(`${runs}/cycles/${cycle.seq}/days?limit=${PAGE}`)) as { days: any[]; total: number }
+    c.ok(cycle.days === days.length && cycle.days === first.total && days.length > 0 && first.days.length === Math.min(PAGE, days.length),
+      `cycle ${cycle.seq}: the list says ${cycle.days} days, its days route has ${first.total} and a page holds at most ${PAGE}`)
+    c.ok(dates.every((d, i) => i === 0 || dates[i - 1] > d) && new Set(dates).size === dates.length && days.every((d) => d.cycleSeq === cycle.seq),
+      `cycle ${cycle.seq}: its ${days.length} days read ${PAGE} a page are newest first, each date once`)
+    const heads = days.filter((d) => d.t !== null)
+    const highest = heads.reduce<any>((m, d) => (m === null || thousandths(d.t) > thousandths(m.t) ? d : m), null)
+    const reverse = days.filter((d) => d.kind === 'reverse').length
+    c.ok((highest === null ? cycle.highestT === null : cycle.highestT === highest.t) && cycle.reverseDays === reverse,
+      `cycle ${cycle.seq}: highest T ${cycle.highestT} is the greatest head T of its days and ${reverse} of them are reverse days`)
+  }
+
+  const one = cycles.find((x) => x.seq === 1)
+  const oneDays = byCycle.get(1)!
+  c.ok(one.ended === true && one.reverseDays > 0 && one.realizedCents === realized && one.realizedCents > 0,
+    `cycle 1 is ended with a result of ${one.realizedCents}c (the reserve less the pool) and ${one.reverseDays} reverse days`)
+  let withRow = 0
+  const mismatches: string[] = []
+  for (const day of oneDays) {
+    const next = nextTradingDay(day.date)
+    let row: any = null
+    for (const seq of byCycle.keys()) {
+      if (!byCycle.get(seq)!.some((d) => d.date === next)) continue
+      const detail = await dayRoute(seq, next)
+      row = detail.rows.find((r: any) => r.id === detail.headId) ?? null
+    }
+    if (row !== null) withRow++
+    if (day.close !== (row === null ? null : row.state.lastClose)) mismatches.push(day.date)
+  }
+  c.ok(withRow > 0 && mismatches.length === 0, `cycle 1: the Close of each of its ${oneDays.length} days is the last close the next trading day's head row logged (${withRow} have one): ${mismatches.join(', ') || 'none differ'}`)
+
+  const day9 = oneDays.find((d) => d.date === D(9))
+  const detail9 = await dayRoute(1, D(9))
+  const sentIds = detail9.rows.filter((r: any) => r.kind === 'morning' || r.kind === 'resend').map((r: any) => r.id)
+  c.ok(day9.sent.map((s: any) => s.kind).join() === 'morning,resend,resend' && sentIds.length === 3 && sentIds.slice(1).join() === resends.join() && detail9.headId === resends[1]
+    && day9.sent.every((s: any, i: number, all: any[]) => i === 0 || all[i - 1].at <= s.at),
+    `day 9 lists its morning and its two resends in Sent, and its detail's head row is the newest resend (${detail9.headId})`)
+  const check = await k.send('GET', `${runs}/log/${detail9.headId}/check`)
+  c.ok(detail9.rows.length >= 3 && detail9.rows.every((r: any) => r.checkable === false) && check.status === 409 && (await jsonOf(check)).error === 'ib-log-not-checkable',
+    'the rows of a cycle 1 day are not checkable, and the check answers 409 ib-log-not-checkable')
+  c.ok((await k.send('GET', `${runs}/log`)).status === 404, 'GET /api/ib/runs/:id/log (the paged daily log) -> 404: the route is gone')
 }

@@ -1,0 +1,27 @@
+import type { IbDayKind, IbRef } from '@st/strategies/infinite-buying'
+import type { IbLogLight } from './repo-types'
+
+// Keyed by the type, so that a new kind or source fails the typecheck until it is listed here.
+const DAY_KINDS: Record<IbDayKind, true> = { 'first-buy': true, 'first-half': true, 'second-half': true, reverse: true, held: true, 'cycle-ended': true }
+const REF_SOURCES: Record<IbRef['source'], true> = { premarket: true, 'last-close': true, 'provisional-close': true }
+const isKind = (v: string): v is IbDayKind => Object.hasOwn(DAY_KINDS, v)
+const isSource = (v: string): v is IbRef['source'] => Object.hasOwn(REF_SOURCES, v)
+
+/** What the database hands over for a state's fields: a string or an integer where the state held that type, else null. */
+export interface IbLogLightRaw {
+  kind: string | null; reverseDay: string | number | null; t: string | null
+  refPrice: string | null; refSource: string | null; lastClose: string | null
+}
+
+const price = (v: string | null): bigint | null => (v !== null && /^\d+$/.test(v) ? BigInt(v) : null)
+
+export function lightFields(raw: IbLogLightRaw): Pick<IbLogLight, 'stateKind' | 'reverseDay' | 't' | 'refPrice' | 'refSource' | 'lastClose'> {
+  return {
+    stateKind: raw.kind !== null && isKind(raw.kind) ? raw.kind : null,
+    reverseDay: raw.reverseDay === null ? null : Number(raw.reverseDay),
+    t: raw.t,
+    refPrice: price(raw.refPrice),
+    refSource: raw.refSource !== null && isSource(raw.refSource) ? raw.refSource : null,
+    lastClose: price(raw.lastClose),
+  }
+}

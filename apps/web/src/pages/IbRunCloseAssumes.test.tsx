@@ -72,7 +72,6 @@ describe('IbRunPage closing and pausing with orders sent today', () => {
       { url: '/notifications', json: [] },
       { url: '/fills', json: [] },
       { url: '/corrections', json: [] },
-      { url: '/log', json: { entries: [], nextBefore: null } },
       { url: '/api/ib/runs/5', get json() { return detail; } },
     ]);
     container = document.createElement('div');

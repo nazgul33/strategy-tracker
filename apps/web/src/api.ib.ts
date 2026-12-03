@@ -6,11 +6,10 @@ import type {
   IbCorrectionDto,
   IbCorrectionInput,
   IbCreateInput,
-  IbCycleDto,
   IbFillDto,
   IbFillInput,
   IbLogCheckDto,
-  IbLogDto,
+  IbReferenceOutcome,
   IbRunDetailDto,
   IbRunSummaryDto,
   IbSettingsDto,
@@ -19,9 +18,11 @@ import type {
   IbSettleResultDto,
 } from './api.ib.types';
 import type { IbConfirmAllResult, IbPendingDto, IbPendingInput } from './api.ib.pending.types';
+import type { IbRunCycleDto, IbRunDayDetailDto, IbRunDayDto } from './api.ib.cycles.types';
 
 export type * from './api.ib.types';
 export type * from './api.ib.pending.types';
+export type * from './api.ib.cycles.types';
 
 export interface IbApi {
   listRuns(): Promise<IbRunSummaryDto[]>;
@@ -29,7 +30,12 @@ export interface IbApi {
   getRun(id: number): Promise<IbRunDetailDto>;
   setStatus(id: number, status: RunStatus): Promise<void>;
   saveSettings(id: number, s: IbSettingsDto & { costPpm: number }): Promise<void>;
-  listCycles(id: number): Promise<IbCycleDto[]>;
+  /** Newest first. */
+  listCycles(id: number): Promise<IbRunCycleDto[]>;
+  /** One page of a cycle's days, newest first, `total` being the cycle's number of days. */
+  cycleDays(id: number, seq: number, offset: number, limit?: number): Promise<{ days: IbRunDayDto[]; total: number }>;
+  /** The rows, the assumed day and the booked fills of one day of a cycle. */
+  cycleDay(id: number, seq: number, date: string): Promise<IbRunDayDetailDto>;
   listFills(id: number): Promise<IbFillDto[]>;
   addFill(id: number, f: IbFillInput): Promise<{ id: number }>;
   updateFill(id: number, fillId: number, f: IbFillInput): Promise<void>;
@@ -43,9 +49,10 @@ export interface IbApi {
   enterSplit(id: number, s: { effectiveOn: string; ratioNum: number; ratioDen: number }): Promise<{ id: number; applied: boolean }>;
   /** Removes a split entered by hand that no run has answered. */
   removeSplit(id: number, effectiveOn: string): Promise<void>;
-  listLog(id: number, before?: number, limit?: number): Promise<{ entries: IbLogDto[]; nextBefore: number | null }>;
   checkLog(id: number, logId: number): Promise<IbLogCheckDto>;
-  resend(id: number, send: boolean): Promise<{ logId: number; sent: boolean }>;
+  resend(id: number): Promise<{ logId: number; sent: boolean }>;
+  /** Tries to store the day's pre-market price for provisional orders; `resent` says whether the changed orders went to Telegram. */
+  fetchReference(id: number): Promise<{ outcome: IbReferenceOutcome; resent: boolean }>;
   /** "Filled as assumed": books what is assumed for every unflagged assumed day up to `through`. */
   settleAsAssumed(id: number, through: string): Promise<IbSettleResultDto>;
   /** "Edit and book": books these fills, possibly none, as the fills of the assumed day `date`. */
@@ -117,14 +124,6 @@ function pendingBody(p: IbPendingInput): Record<string, unknown> {
   return body;
 }
 
-function logQuery(before?: number, limit?: number): string {
-  const query = new URLSearchParams();
-  if (before !== undefined) query.set('before', String(before));
-  if (limit !== undefined) query.set('limit', String(limit));
-  const text = query.toString();
-  return text === '' ? '' : `?${text}`;
-}
-
 export function createIbApi(http: Http, opts: { getToken: () => string | null } = { getToken }): IbApi {
   const headers = (extra: Record<string, string> = {}): Record<string, string> => {
     const out: Record<string, string> = { ...extra };
@@ -147,7 +146,10 @@ export function createIbApi(http: Http, opts: { getToken: () => string | null } 
     getRun: (id) => get<IbRunDetailDto>(base(id)),
     setStatus: (id, status) => send<unknown>('PATCH', base(id), { status }).then(() => undefined),
     saveSettings: (id, s) => send<unknown>('POST', `${base(id)}/settings`, settingsBody(s)).then(() => undefined),
-    listCycles: (id) => get<IbCycleDto[]>(`${base(id)}/cycles`),
+    listCycles: (id) => get<IbRunCycleDto[]>(`${base(id)}/cycles`),
+    cycleDays: (id, seq, offset, limit) =>
+      get<{ days: IbRunDayDto[]; total: number }>(`${base(id)}/cycles/${seq}/days?offset=${offset}${limit === undefined ? '' : `&limit=${limit}`}`),
+    cycleDay: (id, seq, date) => get<IbRunDayDetailDto>(`${base(id)}/cycles/${seq}/days/${encodeURIComponent(date)}`),
     listFills: (id) => get<IbFillDto[]>(`${base(id)}/fills`),
     addFill: (id, f) => send<{ id: number }>('POST', `${base(id)}/fills`, fillBody(f)),
     updateFill: (id, fillId, f) => send<unknown>('PUT', `${base(id)}/fills/${fillId}`, fillBody(f)).then(() => undefined),
@@ -157,10 +159,9 @@ export function createIbApi(http: Http, opts: { getToken: () => string | null } 
     removeCorrection: (id, correctionId) => send<unknown>('DELETE', `${base(id)}/corrections/${correctionId}`).then(() => undefined),
     enterSplit: (id, s) => send<{ id: number; applied: boolean }>('POST', `${base(id)}/splits`, s),
     removeSplit: (id, effectiveOn) => send<unknown>('DELETE', `${base(id)}/splits/${effectiveOn}`).then(() => undefined),
-    listLog: (id, before, limit) =>
-      get<{ entries: IbLogDto[]; nextBefore: number | null }>(`${base(id)}/log${logQuery(before, limit)}`),
     checkLog: (id, logId) => get<IbLogCheckDto>(`${base(id)}/log/${logId}/check`),
-    resend: (id, sendNow) => send<{ logId: number; sent: boolean }>('POST', `${base(id)}/resend`, { send: sendNow }),
+    resend: (id) => send<{ logId: number; sent: boolean }>('POST', `${base(id)}/resend`, {}),
+    fetchReference: (id) => send<{ outcome: IbReferenceOutcome; resent: boolean }>('POST', `${base(id)}/reference`, {}),
     settleAsAssumed: (id, through) => send<IbSettleResultDto>('POST', `${base(id)}/assumed`, { through }),
     settleByHand: (id, date, fills) => send<IbSettleByHandDto>('PUT', `${base(id)}/assumed/${date}`, { fills: fills.map(settleFillBody) }),
     listPending: (id) => get<IbPendingDto[]>(`${base(id)}/pending`),

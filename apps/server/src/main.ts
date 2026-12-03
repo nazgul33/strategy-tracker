@@ -13,6 +13,7 @@ import { makeCachedBarReader } from './market/bars'
 import { recordKnownSplits } from './market/known-splits'
 import { makeSplitRecorder } from './market/splits'
 import { runMorningPipeline, type DayDeps } from './pipeline/day'
+import { askTickerSplits } from './pipeline/ib-day'
 import { startJobs } from './pipeline/wire'
 import { runBootSweeps } from './wire/boot-sweeps'
 import { makeCaptureHandlers, type CaptureDeps } from './wire/capture'
@@ -133,6 +134,8 @@ async function main(): Promise<void> {
     send,
     routeCapture: makeCaptureRouting(captureRouteDeps),
     collectBars: dayDeps.priceBars!.collect,
+    askSplits: (ticker, today) => askTickerSplits(dayDeps, ticker, today),
+    fetchPreMarketPrice: dayDeps.fetchPreMarketPrice,
   })
 
   // web build if `bun run --cwd apps/web build` was run; SPA fallback for deep links

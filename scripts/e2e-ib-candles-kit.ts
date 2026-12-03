@@ -1,5 +1,5 @@
 /**
- * Plumbing of the Infinite Buying candles step (e2e-ib-candles*.ts): a run of its own on ticker IBCN over twelve trading days, the IB kit's fake
+ * Plumbing of the Infinite Buying candles step (e2e-ib-candles*.ts): a run of its own on ticker IBCN over thirteen trading days, the IB kit's fake
  * provider for the closes and pre-market prices, and the candle job over the candle story's fake chart endpoint (e2e-price-bars-kit.ts), run
  * for real: `runPriceBars` with the real collector, repositories and notifier, so that the steps after a collector run (the told line, the
  * orders sent again) run as the job calls them and their messages are recorded like every other message of the story.
@@ -8,7 +8,7 @@
  * so that the candle story's empty status route holds. A sent row's moment (which the judgement of a day reads as the moment orders were sent)
  * is written by the app from the clock of the job or of the HTTP deps, which is the story's clock.
  * Every candle is stored by the collector. A candle's price is the story's own (`candle`): 9.00 with a high of 9.10 unless the step sets another.
- * The days are New York time in February and March (EST, UTC-5): the run lives on twelve trading days from the one after the split calendar's.
+ * The days are New York time in February and March (EST, UTC-5): the run lives on thirteen trading days from the one after the split calendar's.
  */
 import { nextTradingDay, prevTradingDay, type ISODate } from '../packages/calendar/src/index'
 import { ceilDiv, formatUsd, parseUsd } from '../packages/core/src/money'
@@ -30,8 +30,8 @@ export const CN_NAME = 'E2E IB candles'
 const calendarDays: ISODate[] = [nextTradingDay(P(14))]
 while (calendarDays.length < 6) calendarDays.push(nextTradingDay(calendarDays.at(-1)!))
 const days: ISODate[] = [nextTradingDay(calendarDays.at(-1)!)]
-while (days.length < 12) days.push(nextTradingDay(days.at(-1)!))
-/** The n-th trading day of the story (1 to 12). */
+while (days.length < 13) days.push(nextTradingDay(days.at(-1)!))
+/** The n-th trading day of the story (1 to 13). */
 export const S = (n: number): ISODate => days[n - 1]!
 
 export const usd = parseUsd
@@ -84,6 +84,7 @@ export async function makeCandlesKit(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps
   const PRE: Record<string, string> = {}
   for (let d = prevTradingDay(S(1)), n = 0; n <= 13; d = nextTradingDay(d), n++) CLOSE[d] = '9.00'
   for (let n = 1; n <= 10; n++) PRE[S(n)] = '9.10'
+  PRE[S(13)] = '9.10'
   const k = makeIbKit(c, dayDeps, http, sent, { ticker: CN, name: CN_NAME, closes: CLOSE, highs: {}, pre: PRE, splits: {} })
 
   const provider = makeProvider(() => http.now!())
@@ -97,6 +98,7 @@ export async function makeCandlesKit(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps
 
   return {
     ...k,
+    http,
     provider,
     /** Sets the candle that starts at New York time `hhmm` of `date`: its high, and its close (9.00 by default). */
     candle: (date: ISODate, hhmm: string, high: bigint, close = 900) => { shapes.set(`${date}@${slotAt(date, hhmm)}`, { close, high: Math.max(close, centsOf(high)) }) },

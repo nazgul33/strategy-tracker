@@ -220,6 +220,20 @@ describe('IbLogEntry', () => {
     expect(container.querySelector('[data-testid="ibCheckResult"]')).not.toBeNull();
   });
 
+  it('an orders slot stands in place of the logged orders, and children come after it', async () => {
+    await act(async () => root.render(null));
+    await act(async () =>
+      root.render(d(IbLogEntry, { runId: 5, entry: IB_LOG, orders: d('p', { 'data-testid': 'slotOrders' }, 'slot orders') }, d('p', { 'data-testid': 'slotChild' }, 'child'))),
+    );
+    await h.flush();
+    expect(container.querySelector('[data-testid="ibLogOrders"]')).toBeNull();
+    expect(container.textContent).not.toContain('Logged orders');
+    const orders = elementByTestId('slotOrders');
+    const child = elementByTestId('slotChild');
+    expect(orders.compareDocumentPosition(child) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(container.querySelector('[data-testid="ibExplain"]')).not.toBeNull();
+  });
+
   it('words an unreachable server', async () => {
     goOffline('GET', '/log/21/check');
     await h.clickId('ibLogCheck');

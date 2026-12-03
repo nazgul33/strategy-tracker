@@ -3,6 +3,7 @@ import { createApp } from '../apps/server/src/http/app'
 import { t } from '../packages/telegram/src/i18n'
 import { check, centsS, find, money, price, type Made, type Shared } from './demo-seed-kit'
 import { verifyScreenshots } from './demo-seed-capture'
+import { ibRunLog } from './ib-run-log'
 
 // ---- verification, through the HTTP app on the real clock -----------------------------------------------------------------------------
 export async function verify(s: Shared, made: Made[], app: ReturnType<typeof createApp>, token: string): Promise<void> {
@@ -16,7 +17,7 @@ export async function verify(s: Shared, made: Made[], app: ReturnType<typeof cre
   const byLabel = new Map(made.map((m) => [m.label, m]))
   const detail = (l: string) => get(`/ib/runs/${byLabel.get(l)!.id}`)
   const notices = async (l: string): Promise<{ text: string }[]> => get(`/runs/${byLabel.get(l)!.id}/notifications`)
-  const logOf = async (l: string): Promise<any[]> => (await get(`/ib/runs/${byLabel.get(l)!.id}/log?limit=50`)).entries
+  const logOf = (l: string): Promise<any[]> => ibRunLog(get, byLabel.get(l)!.id)
   const day = (d: any, date: string) => d.plan.assumedDays.find((x: any) => x.date === date)
   const kinds = (v: any, outcome: string): string[] => v.rows.filter((r: any) => r.outcome === outcome).map((r: any) => r.kind)
   const head = (l: string) => t('ib-orders-head', 'en', { name: byLabel.get(l)!.name, ticker: byLabel.get(l)!.ticker, date: today, cycle: 1 })

@@ -80,9 +80,14 @@ async function ibMorningPass(deps: DayDeps, opts: { last: boolean }): Promise<Ib
 async function askForSplits(deps: DayDeps, runs: readonly IbRunRow[], today: ISODate): Promise<Set<string>> {
   const pending = new Set<string>()
   for (const ticker of new Set(runs.filter((r) => r.status === 'active').map((r) => r.ticker))) {
-    if ((await fetchCloseOutcome(deps, ticker, today)).splitsPending) pending.add(ticker)
+    if (await askTickerSplits(deps, ticker, today)) pending.add(ticker)
   }
   return pending
+}
+
+/** The pass's split step for one ticker: the last close and its splits asked, a reported split recorded; true while one is pending. Never throws. */
+export async function askTickerSplits(deps: DayDeps, ticker: string, today: ISODate): Promise<boolean> {
+  return (await fetchCloseOutcome(deps, ticker, today)).splitsPending
 }
 
 /** `splitPending`: the pass-start request reported a split of the run's ticker that could not be recorded. */

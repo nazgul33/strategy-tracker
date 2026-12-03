@@ -150,6 +150,7 @@ export const IB_CYCLE: IbCycleDto = {
 export const IB_DETAIL: IbRunDetailDto = {
   run: IB_RUN,
   today: '2026-12-08',
+  nowTime: '06:00',
   fillDate: '2026-12-07',
   lastClose: { date: '2026-12-07', close: '600000' },
   cycle: IB_CYCLE,
@@ -234,7 +235,6 @@ export const IB_APP_ROUTES: Route[] = [
   { url: '/cycles', json: [] },
   { url: '/fills', json: [] },
   { url: '/corrections', json: [] },
-  { url: '/log', json: { entries: [], nextBefore: null } },
   { url: '/notifications', json: [] },
   { url: '/pending', json: [] },
   { url: '/api/ib/runs/1', json: ibDetail({ id: 1, name: 'First IB run' }) },

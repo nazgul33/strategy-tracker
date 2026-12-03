@@ -52,7 +52,6 @@ const routes = () => [
   { url: '/cycles', json: [] },
   { url: '/fills', json: [] },
   { url: '/corrections', json: [] },
-  { url: '/log', json: { entries: [], nextBefore: null } },
   {
     url: '/api/ib/runs/5',
     get status() {
@@ -202,12 +201,13 @@ describe('IbRunPage', () => {
     expect(stat('Mode')).toBe('Paused');
   });
 
-  it('a provisional plan shows the label and both buttons', async () => {
+  it('a provisional plan shows the label, Resend and the fetch button', async () => {
     detail = { ...IB_DETAIL, plan: ibPlan({ provisional: true, ref: { price: '600000', source: 'provisional-close' } }) };
     await render();
     expect(byId('ibProvisional')!.textContent).toBe('Provisional: no pre-market price is stored for this day, so the last close stands in. They become final once a pre-market price is stored for the day.');
     expect(findButton('Resend to Telegram')).toBeDefined();
-    expect(findButton('Save to log')).toBeDefined();
+    expect(findButton('Try fetching the current price')).toBeDefined();
+    expect(findButton('Save to log')).toBeUndefined();
     expect(valueEl('Reference price').nextElementSibling!.textContent).toBe('last close (provisional)');
   });
 
@@ -265,7 +265,7 @@ describe('IbRunPage', () => {
   it('lists the tabs, starts on Fills and shows each panel when selected', async () => {
     await render();
     const tabs = [...document.querySelectorAll('[data-testid^="ibTab-"]')].map((b) => b.textContent);
-    expect(tabs).toEqual(['Fills', 'Pending', 'Corrections', 'Cycles', 'Daily log', 'Alerts']);
+    expect(tabs).toEqual(['Fills', 'Pending', 'Corrections', 'Cycles', 'Alerts']);
     expect(byId('ibFillsPanel')).not.toBeNull();
     const before = detailGets;
 
@@ -275,10 +275,10 @@ describe('IbRunPage', () => {
     expect(detailGets).toBe(before + 1);
 
     await click('Cycles');
-    expect(byId('ibCyclesPanel')).not.toBeNull();
-    await click('Daily log');
-    expect(byId('ibLogPanel')).not.toBeNull();
-    expect(byId('ibCyclesPanel')).toBeNull();
+    expect(byId('ibRunCyclesPanel')).not.toBeNull();
+    expect(byId('ibTab-log')).toBeNull();
+    await click('Alerts');
+    expect(byId('ibRunCyclesPanel')).toBeNull();
   });
 
   it('opens the add-fill dialog on the server\'s fillDate, not on today', async () => {

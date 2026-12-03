@@ -44,7 +44,6 @@ const routes = () => [
   { url: '/pending', json: [] },
   { url: '/fills', json: [] },
   { url: '/corrections', json: [] },
-  { url: '/log', json: { entries: [], nextBefore: null } },
   {
     url: '/api/ib/runs/5',
     get json() {
@@ -87,14 +86,14 @@ describe('IbRunPage Pending tab', () => {
 
   it('lists the tabs in order, the Pending one without a count when no day is open', async () => {
     await render();
-    expect(tabLabels()).toEqual(['Fills', 'Pending', 'Corrections', 'Cycles', 'Daily log', 'Alerts']);
+    expect(tabLabels()).toEqual(['Fills', 'Pending', 'Corrections', 'Cycles', 'Alerts']);
     expect(byId('ibAssumedBanner')).toBeNull();
   });
 
   it('shows the number of open days on the Pending tab', async () => {
     detail = ibAssumedDetail();
     await render();
-    expect(tabLabels()).toEqual(['Fills', 'Pending 2', 'Corrections', 'Cycles', 'Daily log', 'Alerts']);
+    expect(tabLabels()).toEqual(['Fills', 'Pending 2', 'Corrections', 'Cycles', 'Alerts']);
   });
 
   it('counts the open days and the waiting screenshot fills together on the Pending tab', async () => {

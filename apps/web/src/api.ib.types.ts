@@ -21,6 +21,7 @@ export type IbExplainCode =
   | 'assumed-day' | 'assumed-fill' | 'assumed-uncertain';
 export type IbLogKind = 'morning' | 'resend' | 'provisional' | 'skipped' | 'paused';
 export type IbBlocked = 'paused' | 'split-expected' | 'no-close' | 'no-funds' | 'unsettled';
+export type IbReferenceOutcome = 'stored' | 'final' | 'blocked' | 'not-today' | 'too-early' | 'no-price';
 export type IbSide = 'buy' | 'sell';
 
 export interface IbSettingsDto {
@@ -182,6 +183,8 @@ export interface IbSplitHoldDto {
 export interface IbRunDetailDto {
   run: IbRunDto;
   today: string;
+  /** The New York time of the read, HH:MM. */
+  nowTime: string;
   /** The default trade date of a new fill: the last trading day whose close has passed. */
   fillDate: string;
   lastClose: { date: string; close: string } | null;
