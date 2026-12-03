@@ -88,4 +88,27 @@ describe('IbReverseChoice', () => {
     await mount(CHECK, true);
     expect(buttons().map((b) => b.disabled)).toEqual([true, true, true]);
   });
+
+  it('deferrable false, entering: "With the new settings, the plan for 2026-12-09 enters reverse mode (T is 17.500)."', async () => {
+    await mount({ ...CHECK, deferrable: false });
+    expect(container.querySelector('p')!.textContent).toBe('With the new settings, the plan for 2026-12-09 enters reverse mode (T is 17.500).');
+  });
+
+  it('deferrable false, leaving: "With the new settings, the plan for 2026-12-09 leaves reverse mode (T is 17.500)."', async () => {
+    await mount({ ...CHECK, flip: 'leaves', aboveTenths: 190, deferrable: false });
+    expect(container.querySelector('p')!.textContent).toBe('With the new settings, the plan for 2026-12-09 leaves reverse mode (T is 17.500).');
+  });
+
+  it('deferrable missing (an older server): the settings wording', async () => {
+    const { deferrable: _gone, ...old } = CHECK;
+    await mount(old as IbSettingsCheckDto);
+    expect(container.querySelector('p')!.textContent).toBe('With the new settings, the plan for 2026-12-09 enters reverse mode (T is 17.500).');
+  });
+
+  it('deferrable true keeps the threshold wording for entering and leaving', async () => {
+    await mount(CHECK);
+    expect(container.querySelector('p')!.textContent).toBe('With 17.4, the plan for 2026-12-09 enters reverse mode (T is 17.500).');
+    await mount({ ...CHECK, flip: 'leaves', aboveTenths: 190 });
+    expect(container.querySelector('p')!.textContent).toBe('With 19.0, the plan for 2026-12-09 leaves reverse mode (T is 17.500).');
+  });
 });
