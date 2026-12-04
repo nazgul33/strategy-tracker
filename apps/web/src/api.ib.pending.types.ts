@@ -45,6 +45,12 @@ export interface IbPendingDto {
   order: IbPendingOrderDto | null;
   /** Dated in a cycle that has ended: it can no longer be booked (Edit and Reject stay). */
   cycleClosed: boolean;
+  /** The order kind the owner saved on the row; null for none. Labels do not read it. */
+  orderKind: IbOrderKind | null;
+  /** The kind a confirm books: the saved kind, else the matched order's kind, else none. */
+  bookKind: IbOrderKind | null;
+  /** The row's day was settled with "Edit and book": Confirm all leaves the row. */
+  settledByHand: boolean;
 }
 
 /** USD strings; a blank or missing fee is left to the server at confirm. */
@@ -54,6 +60,8 @@ export interface IbPendingInput {
   price: string;
   fee?: string;
   filledOn: string;
+  /** The order the fill answers; null clears it (the row books the matched order's kind). Left out, the server stores null. */
+  orderKind?: IbOrderKind | null;
 }
 
 export interface IbConfirmAllResult {

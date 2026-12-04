@@ -85,6 +85,7 @@ export function IbPendingRows({ runId, costPpm, days, onChanged, refreshKey, war
       busy={blocked}
       busyRow={typeof busy === 'number' ? busy : null}
       rowErrors={rowErrors}
+      warnDays={warnDays}
       onEdit={(row) => {
         if (!asking.current) setEditing(row);
       }}

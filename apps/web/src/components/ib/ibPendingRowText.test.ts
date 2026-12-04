@@ -80,3 +80,22 @@ describe('groupPendingByDay', () => {
     ]);
   });
 });
+
+describe('leftByConfirmAllWhy: settled by hand and the saved kind', () => {
+  it('names a day settled by hand after the closed cycle and before every other reason', () => {
+    expect(leftByConfirmAllWhy({ ...MAIN, settledByHand: true })).toBe('settled-by-hand');
+    expect(leftByConfirmAllWhy({ ...IB_PENDING_BY_LABEL['not-expected'], dupPrice: '600000', settledByHand: true })).toBe('settled-by-hand');
+    expect(leftByConfirmAllWhy({ ...MAIN, settledByHand: true, cycleClosed: true })).toBe('closed-cycle');
+    expect(leftByConfirmAll({ ...MAIN, settledByHand: true })).toBe(true);
+  });
+
+  it('leaves a row whose saved kind is not its matched order\'s, and books one whose saved kind is', () => {
+    expect(leftByConfirmAllWhy({ ...MAIN, orderKind: 'quarter' })).toBe('kind');
+    expect(leftByConfirmAllWhy({ ...MAIN, orderKind: 'main' })).toBeNull();
+    expect(leftByConfirmAllWhy({ ...MAIN, orderKind: null })).toBeNull();
+  });
+
+  it('a row that is not as expected is left for that reason, whatever its saved kind', () => {
+    expect(leftByConfirmAllWhy({ ...IB_PENDING_BY_LABEL.differs, orderKind: 'quarter' })).toBe('other');
+  });
+});

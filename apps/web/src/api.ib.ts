@@ -78,13 +78,18 @@ export interface IbApi {
    */
   confirmPending(
     id: number,
-    row: Pick<IbPendingDto, 'id' | 'label' | 'order' | 'dupPrice'>,
+    row: Pick<IbPendingDto, 'id' | 'label' | 'bookKind' | 'dupPrice'>,
     keepImage?: boolean,
     accept?: IbAccept,
   ): Promise<{ fillId: number; resent: boolean }>;
   /** `keepImage` asks the server to keep the screenshot for review; it is sent only when true. */
   rejectPending(id: number, pendingId: number, keepImage?: boolean): Promise<void>;
   confirmAllPending(id: number, accept?: IbAccept): Promise<IbConfirmAllResult>;
+  /**
+   * Takes back the run's newest settle (`lastSettle.id` of the run detail): its fills are deleted and its days run on assumed fills again. `resent` says
+   * whether the changed orders went out. 404, 409 `ib-settle-not-latest` / `ib-settle-has-later`, 422 `ib-cycle-closed`, `ib-undo-ends-cycle` or a books code.
+   */
+  undoSettle(id: number, settleId: number): Promise<{ days: string[]; fills: number; resent: boolean }>;
   /** The screenshots kept for review, newest first, with what was read against what was booked. */
   listVisionReviews(): Promise<VisionReviewEntryDto[]>;
   /** Deletes a kept screenshot and its record; an unknown capture is 404 `not-found`. */
@@ -146,10 +151,11 @@ function fillBody(f: IbFillInput): Record<string, unknown> {
   return { ...settleFillBody(f), filledOn: f.filledOn };
 }
 
-// A waiting row has no order kind; a blank fee is left out.
+// The order kind goes when given (null clears it); a blank fee is left out.
 function pendingBody(p: IbPendingInput): Record<string, unknown> {
   const body: Record<string, unknown> = { side: p.side, shares: p.shares, price: p.price, filledOn: p.filledOn };
   if (p.fee !== undefined && p.fee !== '') body.fee = p.fee;
+  if (p.orderKind !== undefined) body.orderKind = p.orderKind;
   return body;
 }
 
@@ -205,13 +211,14 @@ export function createIbApi(http: Http, opts: { getToken: () => string | null } 
       send<unknown>('PUT', `${base(id)}/pending/${pendingId}`, pendingBody(input)).then(() => undefined),
     confirmPending: (id, row, keepImage, accept) =>
       send<{ fillId: number; resent: boolean }>('POST', `${base(id)}/pending/${row.id}/confirm`, {
-        seen: { label: row.label, kind: row.order?.kind ?? null, marked: row.dupPrice !== null },
+        seen: { label: row.label, kind: row.bookKind, marked: row.dupPrice !== null },
         ...(keepImage === true ? { keepImage: true } : {}),
         ...acceptBody(accept),
       }),
     rejectPending: (id, pendingId, keepImage) =>
       send<unknown>('POST', `${base(id)}/pending/${pendingId}/reject`, keepImage === true ? { keepImage: true } : undefined).then(() => undefined),
     confirmAllPending: (id, accept) => send<IbConfirmAllResult>('POST', `${base(id)}/pending/confirm-all`, acceptBody(accept)),
+    undoSettle: (id, settleId) => send<{ days: string[]; fills: number; resent: boolean }>('DELETE', `${base(id)}/settles/${settleId}`),
     listVisionReviews: () => get<{ entries: VisionReviewEntryDto[] }>('/api/ib/vision-reviews').then((r) => r.entries),
     deleteVisionReview: (captureId) => send<unknown>('DELETE', `/api/ib/vision-reviews/${captureId}`).then(() => undefined),
   };

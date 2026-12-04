@@ -27,7 +27,7 @@ export interface IbCycleEndBlockedDto {
   days: { date: string; why: 'flagged' | 'wait-close' | 'sale-before-close'; flag?: string }[];
 }
 
-/** The newest settle record of a run (read by the Undo; not used before it is built). */
+/** The newest settle record of a run's latest cycle: what the Undo offers to take back. */
 export interface IbLastSettleDto {
   id: number;
   how: 'assumed' | 'manual' | 'close';

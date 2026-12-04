@@ -796,7 +796,7 @@ The settle record is written by the domain; the reply to a settle is as today.
   `ib-cycle-end-why-wait-close`, `ib-cycle-end-why-sale-before-close` (decision 17)
 - `ibErr.ib-settle-not-latest` "A newer settle exists. Reload the page." / "더 최근의 확정이 있습니다. 페이지를 새로 고치세요."
 - `ibErr.ib-settle-has-later` "A fill or correction entered after this settle depends on it. Delete it first." / "이 확정 뒤에 입력한 체결이나 보정이 있습니다. 먼저 그것을 삭제하세요."
-- `ibErr.ib-undo-ends-cycle` "Undoing this settle would end the cycle: a fill changed after it relies on its fills. Change that fill back first." / "이 확정을 되돌리면 사이클이 끝납니다. 확정 뒤에 바꾼 체결이 이 확정의 체결에 기대고 있습니다. 먼저 그 체결을 되돌리세요."
+- `ibErr.ib-undo-ends-cycle` "Undoing this settle would end the cycle: without its fills, the fills booked so far sell every share. Nothing was changed." / "이 확정을 되돌리면 사이클이 끝납니다. 이 확정의 체결이 없으면 지금까지 기록된 체결만으로 모든 주식이 팔립니다. 아무것도 바뀌지 않았습니다."
 
 ## Tests and the smoke: the measured blast radius
 

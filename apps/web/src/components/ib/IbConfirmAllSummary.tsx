@@ -1,4 +1,4 @@
-// What Confirm all as expected did: how many rows were booked, each refused row with its reason, the three kinds of row it left
+// What Confirm all as expected did: how many rows were booked, each refused row with its reason, the kinds of row it left
 // the stop of a day that would end the cycle or could not be booked, and whether the orders were sent again.
 import { ApiError, type ApiErrorCode } from '../../api';
 import type { IbConfirmAllResult, IbPendingDto } from '../../api.ib.pending.types';
@@ -27,12 +27,17 @@ export function IbConfirmAllSummary({ result, rows }: { result: IbConfirmAllResu
           <p>{t('ib.confirmAll.refusedHead')}</p>
           <ul data-testid="ibConfirmAllRefused">
             {result.refused.map((r) => (
-              <li key={r.id}>{t('ib.confirmAll.refusedRow', { fill: fillText(r.id), reason: codeText(r.error) })}</li>
+              <li key={r.id}>
+                {r.by === undefined
+                  ? t('ib.confirmAll.refusedRow', { fill: fillText(r.id), reason: codeText(r.error) })
+                  : t('ib.confirmAll.heldRow', { fill: fillText(r.id), other: fillText(r.by) })}
+              </li>
             ))}
           </ul>
         </>
       )}
       {result.skippedClosedCycle > 0 && <p>{t('ib.confirmAll.leftClosedCycle', { n: result.skippedClosedCycle })}</p>}
+      {result.skippedSettledByHand > 0 && <p>{t('ib.confirmAll.leftSettledByHand', { n: result.skippedSettledByHand })}</p>}
       {result.skippedDuplicates > 0 && <p>{t('ib.confirmAll.leftDuplicates', { n: result.skippedDuplicates })}</p>}
       {result.skippedUndated > 0 && <p>{t('ib.confirmAll.leftUndated', { n: result.skippedUndated })}</p>}
       {result.skippedLabel > 0 && <p>{t('ib.confirmAll.leftLabel', { n: result.skippedLabel })}</p>}

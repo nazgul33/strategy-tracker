@@ -77,6 +77,7 @@ export type ApiErrorCode =
   | 'ib-settle-with-later'
   | 'ib-settle-not-latest'
   | 'ib-settle-has-later'
+  | 'ib-undo-ends-cycle'
   | 'ib-cycle-ends'
   | 'ib-cycle-end-blocked'
   | 'ib-early-sale-lost'

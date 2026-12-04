@@ -1,6 +1,7 @@
 // Wire shapes of the IB routes (apps/server/src/domain/ib/{view,day-log,log-check}.ts; the fills, corrections and input bodies are in api.ib.entries.types.ts).
 // Cents are integers, prices are myriadth strings, T is the engine's 3-decimal text.
 import type { IbAssumedDayDto, IbEarlyDto } from './api.ib.assumed.types';
+import type { IbLastSettleDto } from './api.ib.settle.types';
 import type { RunStatus } from './api.types';
 
 export type * from './api.ib.assumed.types';
@@ -230,6 +231,10 @@ export interface IbRunDetailDto {
   warnDays: { date: string; assumedFills: number | null }[];
   /** The latest cycle has no buy yet, so a cash adjustment is accepted. */
   cashAdjustable: boolean;
+  /** The days that would be assumed days but for their booked fills, with those fills' ids. */
+  settledByFills: { date: string; fillIds: number[] }[];
+  /** The newest settle record of the latest cycle; null for none. */
+  lastSettle: IbLastSettleDto | null;
   /** Absent from an older server: no line. */
   reverse?: IbReverseDto;
 }

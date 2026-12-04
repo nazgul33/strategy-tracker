@@ -19,13 +19,16 @@ const base = {
   createdAt: '2026-12-08 08:00:00',
   order: null,
   cycleClosed: false,
+  orderKind: null,
+  bookKind: null,
+  settledByHand: false,
 } satisfies Partial<IbPendingDto>;
 
 /** One row per label: 41 as expected, 42 differs, 43 already booked, 44 not expected, 45 no orders, 46 not checked. */
 export const IB_PENDING_BY_LABEL: Record<IbPendingLabel, IbPendingDto> = {
-  'as-expected': { ...base, id: 41, side: 'buy', shares: 3, price: '600000', orderPrice: '718000', label: 'as-expected', order: ORDER_MAIN },
-  differs: { ...base, id: 42, side: 'buy', shares: 4, price: '600000', orderPrice: '608600', label: 'differs', order: ORDER_AVERAGE },
-  'already-booked': { ...base, id: 43, side: 'buy', shares: 1, price: '555500', orderPrice: '555500', label: 'already-booked', order: ORDER_BOOKED },
+  'as-expected': { ...base, id: 41, side: 'buy', shares: 3, price: '600000', orderPrice: '718000', label: 'as-expected', order: ORDER_MAIN, bookKind: 'main' },
+  differs: { ...base, id: 42, side: 'buy', shares: 4, price: '600000', orderPrice: '608600', label: 'differs', order: ORDER_AVERAGE, bookKind: 'average' },
+  'already-booked': { ...base, id: 43, side: 'buy', shares: 1, price: '555500', orderPrice: '555500', label: 'already-booked', order: ORDER_BOOKED, bookKind: 'ladder' },
   'not-expected': { ...base, id: 44, side: 'sell', shares: 2, price: '640000', orderPrice: null, label: 'not-expected' },
   'no-orders': { ...base, id: 45, side: 'buy', shares: 2, price: '600000', orderPrice: null, filledOn: '2026-12-04', label: 'no-orders' },
   'not-checked': { ...base, id: 46, side: 'buy', shares: 2, price: '600000', orderPrice: null, filledOn: '2026-12-05', label: 'not-checked' },
