@@ -68,6 +68,17 @@ describe('IbRunPage notes around an assumed day', () => {
     );
   });
 
+  it('hands the assumed days of the plan to the add dialog: a take-profit typed against a filled quarter sell warns', async () => {
+    const day = { ...IB_DAY_FILLED, rows: IB_DAY_FILLED.rows.map((r) => (r.kind === 'quarter' ? { ...r, outcome: 'filled' as const, fillPrice: '600000' } : r)) };
+    detail = { ...IB_DETAIL, fillDate: '2026-12-07', plan: ibPlan({ assumedDays: [day] }) };
+    await render();
+    await h.clickId('ibAddFill');
+    await h.choose('ibFillSideSelect', 'sell');
+    await h.type('ibFillSharesInput', '2');
+    await h.choose('ibFillKindSelect', 'take-profit');
+    expect(byId('ibFillSettleWarning')!.textContent).toContain('On 2026-12-07 the take-profit order is not assumed filled');
+  });
+
   it('shows no warning in the dialog when no day would be settled', async () => {
     await render();
     await h.clickId('ibAddFill');

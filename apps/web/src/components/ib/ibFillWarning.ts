@@ -1,7 +1,10 @@
-// The warning of the fill dialog: booking a typed fill settles its day, and the day's assumed fills stop counting.
-import type { IbEarlyDto, IbFillDto } from '../../api.ib.types';
+// The warnings of the fill dialog: booking a typed fill settles its day (and the day's assumed fills stop counting), a take-profit typed
+// for an order another filled order answers, and a fill whose edit puts the day it alone settles back on assumed fills.
+import type { IbAssumedDayDto, IbEarlyDto, IbFillDto } from '../../api.ib.types';
 import type { Translate } from '../../errortext';
-import { isoDate } from '../../format';
+import { isoDate, priceToMyriadths } from '../../format';
+import { ungroupUsd } from '../../usd';
+import { orderLineText } from './ibPendingRowText';
 
 /** An unsettled day with sent orders: the number of assumed fills it counts, null while its close is not in. */
 export interface IbWarnDay {
@@ -42,4 +45,45 @@ export function fillSettleWarning(
   }
   if (early.some((e) => e.date === chosen.filledOn && e.why === 'assumed')) sentences.push(t('ib.fill.settlesEarly'));
   return sentences.length === 0 ? null : sentences.join(' ');
+}
+
+const isTakeProfit = (kind: string): boolean => kind === 'take-profit';
+
+/**
+ * Decision 5: the stored fill alone settles its day (`settled`: the days that would be assumed but for their booked fills) and the edit takes it
+ * away from that day: a delete, a new date, or the kind changed to take-profit (a take-profit fill settles nothing). Null otherwise.
+ */
+export function fillUnsettleWarning(
+  t: Translate,
+  settled: readonly { date: string; fillIds: number[] }[],
+  fill: Pick<IbFillDto, 'id' | 'filledOn' | 'orderKind'>,
+  chosen: { filledOn: string; orderKind: string } | 'delete',
+): string | null {
+  const date = isoDate(fill.filledOn);
+  const day = settled.find((d) => d.date === date);
+  if (day === undefined || day.fillIds.length !== 1 || day.fillIds[0] !== fill.id) return null;
+  const leaves = chosen === 'delete' || chosen.filledOn !== date || isTakeProfit(chosen.orderKind);
+  return leaves ? t('ib.fill.unsettles', { date }) : null;
+}
+
+/**
+ * Decision 2: a take-profit sell typed on an unflagged assumed day whose take-profit order is not assumed filled for those shares, while another
+ * sell order of that day is assumed filled for them: the fill probably answers that order, and as a take-profit it would be counted next to it.
+ * `price` is the typed text; the order named among several is the one whose fill price or price equals it, else the first sent.
+ */
+export function takeProfitOtherWarning(
+  t: Translate,
+  days: readonly IbAssumedDayDto[],
+  chosen: { side: string; orderKind: string; filledOn: string; shares: number; price: string },
+): string | null {
+  if (chosen.side !== 'sell' || !isTakeProfit(chosen.orderKind)) return null;
+  const day = days.find((d) => d.date === chosen.filledOn);
+  if (day === undefined || day.flag !== null) return null;
+  const filledFor = (row: IbAssumedDayDto['rows'][number]) => row.outcome === 'filled' && row.shares === chosen.shares;
+  if (day.rows.some((row) => isTakeProfit(row.kind) && filledFor(row))) return null;
+  const others = day.rows.filter((row) => row.side === 'sell' && !isTakeProfit(row.kind) && filledFor(row));
+  if (others.length === 0) return null;
+  const typed = priceToMyriadths(ungroupUsd(chosen.price));
+  const named = (typed !== null && others.find((row) => row.fillPrice === typed || row.price === typed)) || others[0]!;
+  return t('ib.fill.takeProfitOther', { date: day.date, order: orderLineText(t, named), shares: chosen.shares });
 }

@@ -1,20 +1,18 @@
 // Add, edit and delete dialog of one IB fill. The fee is left to the server (the cycle's rate) until the operator types
 // one; the server decides whether the cycle of the date still takes changes.
-import { useRef, useState, type FormEvent } from 'react';
-import { ApiError } from '../../api';
+import { useState, type FormEvent } from 'react';
 import { ibApi } from '../../api.ib';
-import type { IbAccept, IbEarlyDto, IbFillDto, IbFillInput, IbSide, IbTakeProfitType } from '../../api.ib.types';
+import type { IbAssumedDayDto, IbEarlyDto, IbFillDto, IbFillInput, IbSide, IbTakeProfitType } from '../../api.ib.types';
 import { autoFeeUsd } from '../../autofee';
 import { centsToUsdText, isoDate, priceInputValue } from '../../format';
 import { useT } from '../../i18n';
 import { VrDeleteStep } from '../vr/VrDeleteStep';
 import { Button, Field, Input, Modal, Select } from '../ui';
-import { ibWriteErrorText } from './cycleEndText';
 import { IB_ORDER_KINDS } from './ibEntryText';
 import { ibFillChecks } from './ibFillChecks';
-import { fillSettleWarning, type IbWarnDay } from './ibFillWarning';
+import { fillSettleWarning, fillUnsettleWarning, takeProfitOtherWarning, type IbWarnDay } from './ibFillWarning';
 import { rowKindText } from './ibText';
-import { useCycleEndAccept } from './useCycleEndAccept';
+import { useFillWrite } from './useFillWrite';
 
 export interface IbFillDialogProps {
   runId: number;
@@ -28,6 +26,10 @@ export interface IbFillDialogProps {
   warnDays?: IbWarnDay[];
   /** The days whose take-profit is assumed before their close is counted (`plan.early`): the warning names the one a typed fill takes away. */
   early?: IbEarlyDto[];
+  /** The open assumed days with their rows (`plan.assumedDays`): the warning for a take-profit typed against another filled order reads them. */
+  assumedDays?: IbAssumedDayDto[];
+  /** The days that only booked fills keep settled (`detail.settledByFills`): the warning for a fill that alone settles its day reads them. */
+  settledByFills?: { date: string; fillIds: number[] }[];
   /** The run's take-profit type: only a run whose take-profit is `normal` has the "Filled after the close" box. */
   takeProfitType: IbTakeProfitType;
   /** Open on the delete confirmation (the row's Delete button). */
@@ -36,7 +38,7 @@ export interface IbFillDialogProps {
   onSaved: () => void;
 }
 
-export function IbFillDialog({ runId, costPpm, fillDate, fill, warnDays, early, takeProfitType, startOnDelete = false, onClose, onSaved }: IbFillDialogProps) {
+export function IbFillDialog({ runId, costPpm, fillDate, fill, warnDays, early, assumedDays, settledByFills, takeProfitType, startOnDelete = false, onClose, onSaved }: IbFillDialogProps) {
   const t = useT();
   const [side, setSide] = useState<IbSide>(fill?.side ?? 'buy');
   const [shares, setShares] = useState(fill ? String(fill.shares) : '');
@@ -48,32 +50,11 @@ export function IbFillDialog({ runId, costPpm, fillDate, fill, warnDays, early, 
   // The box shows where the fill is. The server places a fill from `afterClose` whenever the body has it, so an edit sends it only when the box ends
   // up different from the stored place: an edit of the fee, the price or the date, or a box ticked and unticked again, keeps the place.
   const [afterClose, setAfterClose] = useState(fill?.dayPart === 'after-close');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [step, setStep] = useState<'form' | 'delete'>(startOnDelete && fill ? 'delete' : 'form');
-  const { withAccept, dialog } = useCycleEndAccept();
-  // The acceptance belongs to one exact request: its method, the fill and the body. It is sent again only with that same request (a refusal that
-  // comes after the end check, such as the loss of an early sale, is answered and the request repeated); any other request asks again, and any
-  // failure of an accepted request other than that refusal takes it back.
-  const accepted = useRef<string | null>(null);
-
-  const write = <T,>(key: string, request: (accept: IbAccept) => Promise<T>): Promise<T | null> =>
-    withAccept(async (accepting) => {
-      if (accepting) accepted.current = key;
-      else if (accepted.current !== key) accepted.current = null;
-      const sent = accepted.current === key;
-      try {
-        return await request({ acceptCycleEnd: sent });
-      } catch (err) {
-        if (sent && !(err instanceof ApiError && err.code === 'ib-early-sale-lost')) accepted.current = null;
-        throw err;
-      }
-    });
-
-  const finish = () => {
+  const { send, busy, error, fail, clear, dialogs } = useFillWrite(() => {
     onSaved();
     onClose();
-  };
+  });
 
   const syncAutoFee = (nextShares: string, nextPrice: string) => {
     if (!feeTouched) setFee(autoFeeUsd(nextShares, nextPrice, costPpm));
@@ -94,42 +75,29 @@ export function IbFillDialog({ runId, costPpm, fillDate, fill, warnDays, early, 
     return body;
   };
 
-  const submit = async (e: FormEvent) => {
+  const submit = (e: FormEvent) => {
     e.preventDefault();
     if (busy) return;
-    setError(null);
     const body = input();
     if (typeof body === 'string') {
-      setError(body);
+      fail(body);
       return;
     }
-    setBusy(true);
-    try {
-      const key = `${fill ? `put:${fill.id}` : 'post'}:${JSON.stringify(body)}`;
-      const done = await write<unknown>(key, (accept) => (fill ? ibApi.updateFill(runId, fill.id, body, accept) : ibApi.addFill(runId, body, accept)));
-      if (done !== null) finish();
-    } catch (err) {
-      setError(ibWriteErrorText(err, t));
-    } finally {
-      setBusy(false);
-    }
+    const key = `${fill ? `put:${fill.id}` : 'post'}:${JSON.stringify(body)}`;
+    send(key, (accept) => (fill ? ibApi.updateFill(runId, fill.id, body, accept) : ibApi.addFill(runId, body, accept)));
   };
 
-  const remove = async () => {
-    if (!fill || busy) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const done = await write(`delete:${fill.id}`, (accept) => ibApi.deleteFill(runId, fill.id, accept));
-      if (done !== null) finish();
-    } catch (err) {
-      setError(ibWriteErrorText(err, t));
-    } finally {
-      setBusy(false);
-    }
+  const remove = () => {
+    if (fill && !busy) send(`delete:${fill.id}`, (accept) => ibApi.deleteFill(runId, fill.id, accept), true);
   };
 
-  const settleWarning = fillSettleWarning(t, warnDays ?? [], { filledOn, orderKind }, fill, early);
+  const sharesTyped = /^\d+$/.test(shares.trim()) ? Number(shares.trim()) : NaN;
+  const unsettles = fill ? fillUnsettleWarning(t, settledByFills ?? [], fill, step === 'delete' ? 'delete' : { filledOn, orderKind }) : null;
+  const warnings = [
+    fillSettleWarning(t, warnDays ?? [], { filledOn, orderKind }, fill, early),
+    unsettles,
+    takeProfitOtherWarning(t, assumedDays ?? [], { side, orderKind, filledOn, shares: sharesTyped, price }),
+  ].filter((w): w is string => w !== null);
 
   const errorLine = error !== null && (
     <p data-testid="error" className="whitespace-pre-line text-sm text-red-600 dark:text-red-400">
@@ -143,17 +111,22 @@ export function IbFillDialog({ runId, costPpm, fillDate, fill, warnDays, early, 
         <VrDeleteStep
           message={t('ib.fill.deleteWarning', { n: fill.shares })}
           busy={busy}
-          onDelete={() => void remove()}
+          onDelete={remove}
           onBack={() => {
-            setError(null);
+            clear();
             if (startOnDelete) onClose();
             else setStep('form');
           }}
           onClose={onClose}
         >
+          {unsettles !== null && (
+            <p data-testid="ibFillUnsettles" className="mt-2 text-sm text-warning">
+              {unsettles}
+            </p>
+          )}
           {errorLine}
         </VrDeleteStep>
-        {dialog}
+        {dialogs}
       </>
     );
   }
@@ -161,7 +134,7 @@ export function IbFillDialog({ runId, costPpm, fillDate, fill, warnDays, early, 
   return (
     <>
       <Modal title={fill ? t('dialog.editFill') : t('dialog.addFill')} onClose={onClose} closeOnEscape={false}>
-        <form onSubmit={(e) => void submit(e)} className="space-y-3">
+        <form onSubmit={submit} className="space-y-3">
           <Field label={t('manualSide')}>
             <Select
               data-testid="ibFillSideSelect"
@@ -244,10 +217,12 @@ export function IbFillDialog({ runId, costPpm, fillDate, fill, warnDays, early, 
               {t('ib.fill.afterClose')}
             </label>
           )}
-          {settleWarning !== null && (
-            <p data-testid="ibFillSettleWarning" role="status" className="rounded border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-warning">
-              {settleWarning}
-            </p>
+          {warnings.length > 0 && (
+            <div data-testid="ibFillSettleWarning" role="status" className="space-y-1 rounded border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-warning">
+              {warnings.map((w) => (
+                <p key={w}>{w}</p>
+              ))}
+            </div>
           )}
           {errorLine}
           <div className="flex items-center gap-3">
@@ -256,7 +231,7 @@ export function IbFillDialog({ runId, costPpm, fillDate, fill, warnDays, early, 
               <Button
                 data-testid="ibFillDeleteBtn"
                 onClick={() => {
-                  setError(null);
+                  clear();
                   setStep('delete');
                 }}
               >
@@ -269,7 +244,7 @@ export function IbFillDialog({ runId, costPpm, fillDate, fill, warnDays, early, 
           </div>
         </form>
       </Modal>
-      {dialog}
+      {dialogs}
     </>
   );
 }

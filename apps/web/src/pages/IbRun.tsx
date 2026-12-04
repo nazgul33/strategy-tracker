@@ -122,6 +122,8 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
     fillDate: todayAssumed ? data.today : data.fillDate,
     warnDays: data.warnDays,
     early: data.plan.early,
+    assumedDays: data.plan.assumedDays,
+    settledByFills: data.settledByFills,
     takeProfitType: data.run.settings.takeProfitType,
   };
 
