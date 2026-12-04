@@ -144,6 +144,15 @@ describe('taking back the answer an ended cycle stands on', () => {
     expect(snapshot(s)).toEqual(withFill)
   })
 
+  test('an answer dated in cycle 1 once cycle 2 exists answers ib-cycle-closed, not ib-correction-not-removable, and writes nothing', async () => {
+    const { s, id } = await endedRun()
+    await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-12-08', numerator: 2, denominator: 1 }, [], null)
+    const answer = await s.f.repos.ibCorrectionRepo.insert({ runId: id, kind: 'split', effectiveOn: '2026-12-08', ratioNum: 2, ratioDen: 1, shares: null, avgPrice: null, amountCents: null, note: null })
+    const before = snapshot(s)
+    expect(await s.req('DELETE', `/api/ib/runs/${id}/corrections/${answer}`)).toEqual(closed)
+    expect(snapshot(s)).toEqual(before)
+  })
+
   test('an answer dated inside the latest cycle once a record ended it answers ib-cycle-closed', async () => {
     const s = await ibSetup(MON_AM)
     const id = await newIbRun(s, { splits: 20, costPpm: 0 })

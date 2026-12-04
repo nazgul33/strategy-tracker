@@ -127,7 +127,10 @@ export function addIbCorrection(run: IbRunRow, body: unknown, deps: IbReadDeps):
 export function removeIbSplitAnswer(run: IbRunRow, correctionId: number, deps: IbReadDeps): Promise<void> {
   return withRunLock(run.id, async () => {
     const { run: current, parts, target, ended } = await beginWrite(run, deps)
-    if (!parts.corrections.some((c) => c.id === correctionId)) throw new IbNotFoundError()
+    const stored = parts.corrections.find((c) => c.id === correctionId)
+    if (stored === undefined) throw new IbNotFoundError()
+    // `splitStates` lists the latest cycle's splits only: an answer dated in an earlier cycle is locked, not merely not removable.
+    if (stored.kind !== 'cash' && stored.effectiveOn < parts.cycles.at(-1)!.startDate) throw new DomainError('ib-cycle-closed')
     const answered = splitAnsweredBy(splitStates(parts, parts.corrections), correctionId)
     if (answered === undefined) throw new DomainError('ib-correction-not-removable')
     if (cycleEndedBySplit(parts, answered.effectiveOn) !== null) throw new DomainError('ib-cycle-closed')
