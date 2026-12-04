@@ -110,7 +110,7 @@ export const IB_ASSUMED_CATALOG: Record<string, MsgEntry> = {
   },
   'ib-cycle-ends-day': { en: '{date}: {fills}', ko: '{date}: {fills}' },
   'ib-cycle-ends-day-none': { en: '{date}: nothing filled', ko: '{date}: 체결 없음' },
-  'ib-cycle-ends-fill': { en: '{kind} {side} {shares} sh @ {price}', ko: '{kind} {side} {shares}주 @ {price}' },
+  'ib-cycle-ends-fill': { en: '{side} {shares} sh @ {price} ({kind})', ko: '{side} {shares}주 @ {price} ({kind})' },
   'ib-cycle-ends-ask': { en: 'Confirm to book this and end the cycle.', ko: '기록하고 사이클을 끝내려면 확인을 누르세요.' },
   'ib-cycle-end-confirm': { en: 'Confirm', ko: '확인' },
   'ib-cycle-end-cancel': { en: 'Cancel', ko: '취소' },

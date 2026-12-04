@@ -126,4 +126,16 @@ describe('a settle into an ended cycle', () => {
     expect(await s.settle(A_DAY)).toEqual(closed)
     expect(s.stored()).toEqual(before)
   })
+
+  it('"Edit and book" with an invalid fill body answers the body error, not ib-cycle-closed, and writes nothing', async () => {
+    const s = await assumedHttp(TUE_AM_ISO)
+    await s.hold(10)
+    await s.sent(A_DAY, [BUY_2])
+    await s.close(A_DAY, 310_000n)
+    await s.f.repos.ibSettledDayRepo.settle(s.runId, { cycleId: s.f.ib.cycles[0]!.id, how: 'close', endedCycle: true }, [], [])
+    const before = s.stored()
+    expect(await s.settleByHand(A_DAY, [{ side: 'hold', shares: 1, price: '31' }])).toEqual({ status: 422, body: { error: 'invalid-side' } })
+    expect(await s.settleByHand(A_DAY, 'buy')).toEqual({ status: 422, body: { error: 'invalid-body' } })
+    expect(s.stored()).toEqual(before)
+  })
 })

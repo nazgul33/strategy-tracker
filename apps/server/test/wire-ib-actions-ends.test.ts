@@ -29,7 +29,7 @@ describe('onIbAction: "Filled as assumed" that would end the cycle', () => {
     const stored = s.stored()
     expect(await logged(() => s.press(A_DAY))).toEqual([])
     expect(s.messages).toEqual([{ chatId: 'c1', text: renderIbCycleEnds({ ...NOW, endsOn: A_NEXT, book: sellOutBook }, 'en'), extra: withKeyboard(s, `ib:fc:${s.runId}:${A_DAY}`) }])
-    expect(s.messages[0]!.text).toContain('2026-12-07: quarter sell Sell 10 sh @ $34.50')
+    expect(s.messages[0]!.text).toContain('2026-12-07: Sell 10 sh @ $34.50 (quarter sell)')
     expect(s.stored()).toEqual(stored)
   })
 

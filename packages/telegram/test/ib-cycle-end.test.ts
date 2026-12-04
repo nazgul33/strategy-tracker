@@ -15,14 +15,14 @@ describe('renderIbCycleEnds', () => {
       'Tq (TQQQ): this ends cycle 1 and starts the next one on 2026-12-08. It cannot be undone, and nothing of cycle 1 can be changed afterwards.',
       'These days still run on assumed fills. Their assumed fills will be booked as filled:',
       '2026-12-04: nothing filled',
-      '2026-12-07: take-profit Sell 7 sh @ $34.00, quarter sell Sell 3 sh @ $34.50',
+      '2026-12-07: Sell 7 sh @ $34.00 (take-profit), Sell 3 sh @ $34.50 (quarter sell)',
       'Confirm to book this and end the cycle.',
     ].join('\n'))
     expect(renderIbCycleEnds({ ...head, book }, 'ko')).toBe([
       'Tq (TQQQ): 이 기록으로 1번째 사이클이 끝나고 2026-12-08에 다음 사이클이 시작됩니다. 되돌릴 수 없으며, 이후에는 1번째 사이클의 어떤 것도 바꿀 수 없습니다.',
       '다음 날들은 아직 체결을 가정하고 있습니다. 가정한 체결이 체결된 것으로 기록됩니다:',
       '2026-12-04: 체결 없음',
-      '2026-12-07: 익절 매도 7주 @ $34.00, 쿼터 매도 매도 3주 @ $34.50',
+      '2026-12-07: 매도 7주 @ $34.00 (익절), 매도 3주 @ $34.50 (쿼터 매도)',
       '기록하고 사이클을 끝내려면 확인을 누르세요.',
     ].join('\n'))
   })
