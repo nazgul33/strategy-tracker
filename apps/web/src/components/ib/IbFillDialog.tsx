@@ -52,18 +52,20 @@ export function IbFillDialog({ runId, costPpm, fillDate, fill, warnDays, early, 
   const [error, setError] = useState<string | null>(null);
   const [step, setStep] = useState<'form' | 'delete'>(startOnDelete && fill ? 'delete' : 'form');
   const { withAccept, dialog } = useCycleEndAccept();
-  // Once the owner accepted the end of the cycle the flag goes with every later try (a refusal that comes after the end check, such as the
-  // loss of an early sale, is answered and the request repeated); any other failure takes the acceptance back.
-  const endAccepted = useRef(false);
+  // The acceptance belongs to one exact request: its method, the fill and the body. It is sent again only with that same request (a refusal that
+  // comes after the end check, such as the loss of an early sale, is answered and the request repeated); any other request asks again, and any
+  // failure of an accepted request other than that refusal takes it back.
+  const accepted = useRef<string | null>(null);
 
-  const write = <T,>(request: (accept: IbAccept) => Promise<T>): Promise<T | null> =>
+  const write = <T,>(key: string, request: (accept: IbAccept) => Promise<T>): Promise<T | null> =>
     withAccept(async (accepting) => {
-      if (accepting) endAccepted.current = true;
-      const sent = endAccepted.current;
+      if (accepting) accepted.current = key;
+      else if (accepted.current !== key) accepted.current = null;
+      const sent = accepted.current === key;
       try {
         return await request({ acceptCycleEnd: sent });
       } catch (err) {
-        if (sent && !(err instanceof ApiError && err.code === 'ib-early-sale-lost')) endAccepted.current = false;
+        if (sent && !(err instanceof ApiError && err.code === 'ib-early-sale-lost')) accepted.current = null;
         throw err;
       }
     });
@@ -103,7 +105,8 @@ export function IbFillDialog({ runId, costPpm, fillDate, fill, warnDays, early, 
     }
     setBusy(true);
     try {
-      const done = await write<unknown>((accept) => (fill ? ibApi.updateFill(runId, fill.id, body, accept) : ibApi.addFill(runId, body, accept)));
+      const key = `${fill ? `put:${fill.id}` : 'post'}:${JSON.stringify(body)}`;
+      const done = await write<unknown>(key, (accept) => (fill ? ibApi.updateFill(runId, fill.id, body, accept) : ibApi.addFill(runId, body, accept)));
       if (done !== null) finish();
     } catch (err) {
       setError(ibWriteErrorText(err, t));
@@ -117,7 +120,7 @@ export function IbFillDialog({ runId, costPpm, fillDate, fill, warnDays, early, 
     setBusy(true);
     setError(null);
     try {
-      const done = await write((accept) => ibApi.deleteFill(runId, fill.id, accept));
+      const done = await write(`delete:${fill.id}`, (accept) => ibApi.deleteFill(runId, fill.id, accept));
       if (done !== null) finish();
     } catch (err) {
       setError(ibWriteErrorText(err, t));

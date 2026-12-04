@@ -152,6 +152,59 @@ describe('IbFillDialog cycle end', () => {
     expect([saved, closed]).toEqual([1, 1]);
   });
 
+  const acceptThenLoseEarlySale = async (route: 'post' | 'put') => {
+    await mount(props(route));
+    refuse(route);
+    await press(route);
+    routes[route].status = 409;
+    routes[route].json = { error: 'ib-early-sale-lost', dates: ['2026-12-09'] };
+    await h.click('Accept');
+    expect(calls).toHaveLength(2);
+    expect((calls[1]!.body as Record<string, unknown>).acceptCycleEnd).toBe(true);
+    expect(warning()).toBeNull();
+    refuse(route);
+  };
+
+  it('the acceptance belongs to that request: a changed form asks again, for an add and for an edit', async () => {
+    for (const route of ['post', 'put'] as const) {
+      calls.reset();
+      await act(async () => root.render(null));
+      await acceptThenLoseEarlySale(route);
+      await h.type('ibFillSharesInput', '4');
+      await h.submit();
+      expect(calls).toHaveLength(3);
+      expect((calls[2]!.body as Record<string, unknown>).acceptCycleEnd).toBeUndefined();
+      expect(warning()).not.toBeNull();
+      expect([saved, closed]).toEqual([0, 0]);
+      await h.click('Cancel', warning()!);
+    }
+  });
+
+  it('the acceptance of a save is not carried into the delete step', async () => {
+    await acceptThenLoseEarlySale('put');
+    await h.clickId('ibFillDeleteBtn');
+    refuse('del');
+    await h.click('Delete for real');
+    expect(calls).toHaveLength(3);
+    expect(calls[2]!.method).toBe('DELETE');
+    expect((calls[2]!.body as Record<string, unknown>).acceptCycleEnd).toBeUndefined();
+    expect(warning()).not.toBeNull();
+    expect([saved, closed]).toEqual([0, 0]);
+  });
+
+  it('an accepted delete repeated unchanged after an early-loss refusal keeps its flag', async () => {
+    await mount(props('del'));
+    refuse('del');
+    await press('del');
+    del.json = { error: 'ib-early-sale-lost', dates: ['2026-12-09'] };
+    await h.click('Accept');
+    allow('del');
+    await h.click('Delete for real');
+    expect(calls).toHaveLength(3);
+    expect((calls[2]!.body as Record<string, unknown>).acceptCycleEnd).toBe(true);
+    expect([saved, closed]).toEqual([1, 1]);
+  });
+
   it('an acceptance is taken back when the accepted request fails for another reason', async () => {
     await mount(props('post'));
     refuse('post');

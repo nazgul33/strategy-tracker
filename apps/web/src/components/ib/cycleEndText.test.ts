@@ -21,6 +21,11 @@ describe('cycleEndBlockedText', () => {
     );
   });
 
+  test('shows a reason the web does not know as the date alone', () => {
+    const err = new ApiError(422, 'ib-cycle-end-blocked', { days: [{ date: '2026-12-09', why: 'something-new' }, { date: '2026-12-10', why: 'wait-close' }] });
+    expect(cycleEndBlockedText(err, en)!.split('\n').slice(1)).toEqual(['2026-12-09', en('ib.cycleEnd.why.waitClose', { date: '2026-12-10' })]);
+  });
+
   test('is the refusal alone when the body lists no day, and null for any other error', () => {
     expect(cycleEndBlockedText(new ApiError(422, 'ib-cycle-end-blocked'), en)).toBe(en('ibErr.ib-cycle-end-blocked'));
     expect(cycleEndBlockedText(new ApiError(409, 'ib-cycle-ends', CYCLE_ENDS_BODY), en)).toBeNull();

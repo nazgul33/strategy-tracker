@@ -41,7 +41,8 @@ export function cycleEndDayText(t: Translate, day: IbCycleEndBookDto): string {
 export function cycleEndBlockedText(err: unknown, t: Translate): string | null {
   if (!(err instanceof ApiError) || err.code !== 'ib-cycle-end-blocked') return null;
   const days = Array.isArray(err.body.days) ? (err.body.days as IbCycleEndBlockedDto['days']) : [];
-  const lines = days.map((d) => t(WHY_KEY[d.why] ?? WHY_KEY.flagged, { date: isoDate(d.date) }));
+  // A reason this version does not know is shown as the date alone.
+  const lines = days.map((d) => (Object.hasOwn(WHY_KEY, d.why) ? t(WHY_KEY[d.why], { date: isoDate(d.date) }) : isoDate(d.date)));
   return [t('ibErr.ib-cycle-end-blocked'), ...lines].join('\n');
 }
 
