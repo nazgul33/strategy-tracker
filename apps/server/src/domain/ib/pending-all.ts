@@ -1,4 +1,4 @@
-import { DomainError } from '@st/core'
+import { DomainError, type ISODate } from '@st/core'
 import type { IbDayPlace } from '@st/strategies/infinite-buying'
 import { withRunLock } from '../run-lock'
 import { bookIbFillsLocked } from './booking'
@@ -7,13 +7,18 @@ import { confirmBody, dropImageIfDone } from './pending'
 import { reviewOf } from './pending-review'
 import { listIbPendingPlaced, type IbPendingDeps, type IbPendingView } from './pending-list'
 import type { IbRunRow, NewIbFill } from './repo-types'
+import type { IbCycleEndBlockedDay, IbCycleEndBookDay } from './write-errors'
 
 export interface IbConfirmAllResult {
   confirmed: number
-  refused: { id: number; error: string }[]
+  refused: { id: number; error: string; by?: number }[]
   skippedDuplicates: number
   skippedUndated: number
   skippedLabel: number
+  skippedSettledByHand: number
+  skippedClosedCycle: number
+  cycleEnds: { date: ISODate; endsOn: ISODate; seq: number; book: IbCycleEndBookDay[] } | null
+  cycleEndBlocked: { date: ISODate; days: IbCycleEndBlockedDay[] } | null
 }
 
 /**
@@ -36,10 +41,13 @@ function confirmDay(run: IbRunRow, day: string, result: IbConfirmAllResult, deps
     // The place `bookIbFillsLocked` stores each row with: a confirmed row is never read with the box.
     const placeOf = (r: IbPendingView): IbDayPlace =>
       placeOfFill({ orderKind: r.order?.kind ?? null, takeProfitType: run.takeProfitType, afterClose: false, judged: judgedOf.get(r.id) })
-    const marked = rows.filter((r) => r.dupPrice !== null)
-    const unmarked = rows.filter((r) => r.dupPrice === null)
+    const closed = rows.filter((r) => r.cycleClosed)
+    const open = rows.filter((r) => !r.cycleClosed)
+    const marked = open.filter((r) => r.dupPrice !== null)
+    const unmarked = open.filter((r) => r.dupPrice === null)
     const dated = unmarked.filter((r) => r.dateRead)
     const attempt = dated.filter((r) => r.label === 'as-expected').sort((a, b) => rankOf(a.side, placeOf(a)) - rankOf(b.side, placeOf(b)) || a.id - b.id)
+    result.skippedClosedCycle += closed.length
     result.skippedDuplicates += marked.length
     result.skippedUndated += unmarked.length - dated.length
     result.skippedLabel += dated.length - attempt.length
@@ -72,7 +80,10 @@ function confirmDay(run: IbRunRow, day: string, result: IbConfirmAllResult, deps
  */
 export async function confirmAllIbPending(run: IbRunRow, deps: IbPendingDeps): Promise<IbConfirmAllResult> {
   const days = [...new Set((await deps.repos.ibPendingRepo.listForRun(run.id, 'pending')).map((r) => r.filledOn))].sort()
-  const result: IbConfirmAllResult = { confirmed: 0, refused: [], skippedDuplicates: 0, skippedUndated: 0, skippedLabel: 0 }
+  const result: IbConfirmAllResult = {
+    confirmed: 0, refused: [], skippedDuplicates: 0, skippedUndated: 0, skippedLabel: 0,
+    skippedSettledByHand: 0, skippedClosedCycle: 0, cycleEnds: null, cycleEndBlocked: null,
+  }
   for (const day of days) {
     const captures = await confirmDay(run, day, result, deps)
     for (const id of new Set(captures)) await dropImageIfDone(id, deps)

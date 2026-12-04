@@ -82,11 +82,12 @@ describe('a fill change that would end the cycle before a booked fill', () => {
     expect(fills.body.map((f: any) => f.cycleSeq)).toEqual([2, 1, 1])
   })
 
-  test('a same-day sell-out and buy still work', async () => {
+  test('a same-day buy and sell-out typed buy first keep the cycle open', async () => {
     const { s, id } = await newRun()
     await post(s, id, fill('buy', 4, '110', '2026-12-07'))
-    await post(s, id, fill('sell', 4, '120', '2026-12-08'))
     expect((await post(s, id, fill('buy', 1, '100', '2026-12-08'))).status).toBe(201)
+    expect((await post(s, id, fill('sell', 4, '120', '2026-12-08'))).status).toBe(201)
+    expect((await s.req('GET', `/api/ib/runs/${id}`)).body.books.shares).toBe(1)
     expect(s.f.ib.cycles).toHaveLength(1)
   })
 })

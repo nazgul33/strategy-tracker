@@ -7,7 +7,7 @@ import type { Db } from './db-type'
 import { normTicker } from './repos-bars'
 import { getIbPendingRepo } from './repos-ib-pending'
 import { getIbSettleRepos } from './repos-ib-settle'
-import { getIbReverseRepo, moveReverseChangesOnDelete, rewriteReverseChanges } from './repos-ib-reverse'
+import { getIbReverseRepo, rewriteReverseChanges } from './repos-ib-reverse'
 import { getIbVisionReviewRepo } from './repos-ib-vision'
 import {
   IbNameTakenError,
@@ -103,12 +103,6 @@ export function getIbRepos(db: Db): IbRepos {
     async open(cycle) {
       const [res] = await db.insert(s.ibCycles).values(cycle)
       return res.insertId
-    },
-    async deleteById(runId, id) {
-      await db.transaction(async (tx) => {
-        await moveReverseChangesOnDelete(tx, runId, id)
-        await tx.delete(s.ibCycles).where(and(eq(s.ibCycles.id, id), eq(s.ibCycles.runId, runId)))
-      })
     },
   } satisfies IbCycleRepo
 

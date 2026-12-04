@@ -87,7 +87,7 @@ describe('fake ibRunRepo', () => {
 })
 
 describe('fake ibCycleRepo', () => {
-  test('open rejects a duplicate (runId, seq); reads order by seq; deleteById is run-scoped', async () => {
+  test('open rejects a duplicate (runId, seq); reads order by seq', async () => {
     const f = makeIbFakes()
     const id = await f.repos.ibRunRepo.create(newRun())
     const third = await f.repos.ibCycleRepo.open(newCycle(id, 3, { openFillId: 9 }))
@@ -95,10 +95,6 @@ describe('fake ibCycleRepo', () => {
     await expect(f.repos.ibCycleRepo.open(newCycle(id, 2))).rejects.toThrow()
     expect((await f.repos.ibCycleRepo.listForRun(id)).map((c) => c.seq)).toEqual([1, 2, 3])
     expect(await f.repos.ibCycleRepo.latest(id)).toMatchObject({ id: third, seq: 3, openFillId: 9 })
-    await f.repos.ibCycleRepo.deleteById(id + 1, third)
-    expect(f.cycles).toHaveLength(3)
-    await f.repos.ibCycleRepo.deleteById(id, third)
-    expect((await f.repos.ibCycleRepo.latest(id))!.seq).toBe(2)
   })
 })
 
@@ -250,7 +246,7 @@ describe('fake ids are never reused after a delete', () => {
     const f = makeIbFakes()
     const id = await f.repos.ibRunRepo.create(newRun())
     const second = await f.repos.ibCycleRepo.open(newCycle(id, 2))
-    await f.repos.ibCycleRepo.deleteById(id, second)
+    f.cycles.splice(f.cycles.findIndex((c) => c.id === second), 1)
     expect(await f.repos.ibCycleRepo.open(newCycle(id, 2))).toBeGreaterThan(second)
   })
 

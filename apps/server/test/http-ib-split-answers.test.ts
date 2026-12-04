@@ -67,7 +67,7 @@ describe('IB split answers', () => {
     s.f.priceSplits.length = 0
     s.f.priceSplits.push({ ticker: 'TQQQ', effectiveOn: '2026-11-30', numerator: 2, denominator: 1, source: 'provider', recordedAt: '' })
     s.f.priceSplits.push({ ticker: 'SOXL', effectiveOn: SPLIT_DAY, numerator: 2, denominator: 1, source: 'provider', recordedAt: '' })
-    expect(await post(s, id, { kind: 'split', effectiveOn: '2026-11-30' })).toEqual(refused('ib-no-recorded-split'))
+    expect(await post(s, id, { kind: 'split', effectiveOn: '2026-11-30' })).toEqual(refused('ib-before-start'))
     expect(await post(s, id, SPLIT)).toEqual(refused('ib-no-recorded-split'))
     expect(s.f.ib.corrections).toHaveLength(0)
   })

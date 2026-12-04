@@ -94,7 +94,7 @@ describe('IB split entered by hand', () => {
 
   it('refuses a day before the latest cycle', async () => {
     const { s, id } = await position()
-    expect(await enter(s, id, { ...THREE_FOR_TWO, effectiveOn: '2026-11-30' })).toEqual(refused('ib-cycle-closed'))
+    expect(await enter(s, id, { ...THREE_FOR_TWO, effectiveOn: '2026-11-30' })).toEqual(refused('ib-before-start'))
     expect(s.f.priceSplits).toEqual([])
     expect(s.f.ib.corrections).toHaveLength(0)
     // on the cycle's first day it is taken; the shares bought the day after are not split

@@ -2,6 +2,7 @@ import { describe, test, expect } from 'bun:test'
 import { addIbFill } from '../src/domain/ib/booking'
 import { ensureCycle } from '../src/domain/ib/cycles'
 import { confirmIbPending, rejectIbPending } from '../src/domain/ib/pending'
+import { listIbPendingDays } from '../src/domain/ib/pending-list'
 import { A_DAY, A_NEXT, A_START } from './ib-assumed-fixture'
 import { codeOf, confirmSetup, threeDays, WED } from './ib-pending-confirm-fixture'
 
@@ -57,7 +58,7 @@ describe('a refused confirm stores nothing', () => {
 })
 
 describe('a row decided before the lock was taken', () => {
-  /** Cycle 1 sold out on 12-02 and cycle 2 frozen and empty: a fill dated 12-02 would remove cycle 2 and land in cycle 1. */
+  /** Cycle 1 sold out on 12-02 and cycle 2 frozen and empty: a fill dated 12-02 is dated in an ended cycle. */
   async function reopenable() {
     const t = await confirmSetup()
     await t.fill('buy', 10, 300_000n, A_START)
@@ -88,11 +89,12 @@ describe('a row decided before the lock was taken', () => {
     expect(await t.snapshot()).toEqual(before)
   })
 
-  test('a row that was waiting books and reopens the previous cycle, as a typed fill does', async () => {
+  test('a row dated in cycle 1 while cycle 2 is empty is refused with ib-cycle-closed, stays waiting, and the list shows it cycleClosed', async () => {
     const t = await reopenable()
     const id = await t.pending({ filledOn: '2026-12-02', side: 'buy', shares: 1, price: 310_000n })
-    const fillId = await confirmIbPending(t.run, id, t.deps)
-    expect(await t.f.repos.ibFillRepo.get(t.runId, fillId)).toMatchObject({ source: 'capture', filledOn: '2026-12-02' })
-    expect(t.f.ib.cycles.map((c) => c.seq)).toEqual([1])
+    expect((await listIbPendingDays(t.run, t.deps)).map((r) => [r.id, r.cycleClosed])).toEqual([[id, true]])
+    await refused(t, id, 'ib-cycle-closed')
+    expect(t.f.ib.cycles.map((c) => c.seq)).toEqual([1, 2])
+    expect((await listIbPendingDays(t.run, t.deps)).map((r) => [r.id, r.cycleClosed])).toEqual([[id, true]])
   })
 })

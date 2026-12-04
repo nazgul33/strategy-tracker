@@ -1,5 +1,8 @@
 import type { ISODate } from '@st/core'
 import type { IbAssumedOutcome, IbDayPlace } from '@st/strategies/infinite-buying'
+import { latestEnded } from './entry'
+import { loadIbParts } from './load'
+import { orderDay } from './order-day'
 import { loadDaysExpected } from './pending-days'
 import { shownMarks } from './pending-dups'
 import { labelRows, type IbDayExpected, type IbLabelled, type IbPendingLabel } from './pending-labels'
@@ -18,6 +21,8 @@ export interface IbPendingView extends Omit<IbPendingRow, 'runId' | 'status' | '
   dupPrice: bigint | null
   dateAfterToday: boolean
   hasImage: boolean
+  /** The row is dated in a cycle that has ended (decision 14): before the latest cycle's start, or the latest cycle has ended. It cannot be booked. */
+  cycleClosed: boolean
   /** The row's screenshot is kept for review (the flag is only ever raised): a decision on this row asks nothing about keeping. */
   imageKept: boolean
   label: IbPendingLabel
@@ -42,6 +47,17 @@ async function labelWaiting(
 }
 
 /**
+ * The day before which a waiting row is dated in an ended cycle: the latest cycle's start, or null when the latest cycle has itself ended
+ * (decision 14: every row is then closed). The parts are loaded for the order day, the one a write would be checked on.
+ */
+async function closedFromOf(run: IbRunRow, deps: IbPendingDeps): Promise<ISODate | null> {
+  const parts = await loadIbParts(run, deps.repos, orderDay(deps.now))
+  const latest = parts.cycles.at(-1)
+  if (latest === undefined) return null
+  return latestEnded(parts, await deps.repos.ibSettleRepo.latestForCycle(run.id, latest.id)) ? null : latest.startDate
+}
+
+/**
  * The waiting rows by day then id, labelled together so the labels are the ones the intake counted: those of the given days, or of every day
  * when `dates` is omitted. Labels, the possible-duplicate matching and the loose rule are all per day, so a day read alone is the day as the
  * full list shows it. The view's `dupPrice` is the stored mark or, failing that, the one the intake's rule gives now against the fills booked
@@ -61,10 +77,11 @@ export async function listIbPendingPlaced(run: IbRunRow, deps: IbPendingDeps, da
   const days = new Set(rows.map((r) => r.filledOn))
   const booked = (await deps.repos.ibFillRepo.listForRun(run.id)).filter((f) => days.has(f.filledOn))
   const captureIds = [...new Set(rows.map((r) => r.captureId))]
-  const [withImage, keptImage, labels] = await Promise.all([
+  const [withImage, keptImage, labels, closedFrom] = await Promise.all([
     deps.repos.captureImageRepo.existingIds(captureIds),
     deps.repos.captureImageRepo.keptIds(captureIds),
     labelWaiting(run, rows, booked, deps),
+    closedFromOf(run, deps),
   ])
   const { labelled, days: expected } = labels
   const marks = shownMarks(run.ticker, rows, expected, booked, deps.now.today)
@@ -73,7 +90,7 @@ export async function listIbPendingPlaced(run: IbRunRow, deps: IbPendingDeps, da
     const view: IbPendingView = {
       id: r.id, captureId: r.captureId, side: r.side, shares: r.shares, price: r.price, fee: r.fee, filledOn: r.filledOn, dateRead: r.dateRead,
       dateAfterToday: r.filledOn > deps.now.today, dupPrice: marks.get(r.id) ?? null, orderPrice: r.orderPrice, hasImage: withImage.has(r.captureId), imageKept: keptImage.has(r.captureId), createdAt: r.createdAt,
-      label, edited: isIbEdited(r),
+      label, edited: isIbEdited(r), cycleClosed: closedFrom === null || r.filledOn < closedFrom,
       order: row === null ? null : {
         side: row.order.side, type: row.order.type, kind: row.order.kind, price: row.order.price, shares: row.order.shares, outcome: row.outcome, fillPrice: row.fillPrice,
       },

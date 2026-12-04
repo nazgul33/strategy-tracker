@@ -52,8 +52,6 @@ export interface IbCycleRepo {
   latest(runId: number): Promise<IbCycleRow | null>
   /** Rejects a duplicate (runId, seq). */
   open(cycle: NewIbCycle): Promise<number>
-  /** One transaction: the cycle's reverse change rows move to the cycle before it (`moveReverseChangesOnDelete`), then the cycle row is deleted. */
-  deleteById(runId: number, id: number): Promise<void>
 }
 
 /** A change of the reverse settings made inside a cycle, from `effectiveOn` on: the threshold (null is N − 1 again) and the price trigger. */

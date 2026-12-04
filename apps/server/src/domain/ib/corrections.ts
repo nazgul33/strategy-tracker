@@ -3,14 +3,13 @@ import { prevTradingDay } from '@st/calendar'
 import { withRunLock } from '../run-lock'
 import { isInt32 } from '../vr/runs'
 import { assumption } from './assumed'
-import { reopenEarlier } from './booking'
 import { cashLanding } from './cash-rule'
 import { cycleEndedBySplit } from './cycles'
 import { expectedSplitFor } from './expected-split'
 import { beginWrite, checkWrite, endWrite, IbNotFoundError, isIsoDate, landing, MAX_NOTE, NEW_ENTRY_ID, usd } from './entry'
 import type { IbParts } from './load'
 import { orderDay } from './order-day'
-import type { IbCorrectionRow, IbRunRow, NewIbCorrection } from './repo-types'
+import type { IbCorrectionRow, IbCycleRow, IbRunRow, NewIbCorrection } from './repo-types'
 import type { IbReadDeps } from './runs'
 import { isSplitAnswerOn, splitAnsweredBy, splitStates, type IbSplitState } from './splits'
 
@@ -93,13 +92,15 @@ export async function releaseSplitHold(run: IbRunRow, deps: IbReadDeps): Promise
 
 export function addIbCorrection(run: IbRunRow, body: unknown, deps: IbReadDeps): Promise<number> {
   return withRunLock(run.id, async () => {
-    const { run: current, parts, target, waiting } = await beginWrite(run, deps)
+    const { run: current, parts, target, waiting, ended } = await beginWrite(run, deps)
     const parsed = parseIbCorrection(body, deps.now.today)
     const held = current.holdReason !== null
     if (parsed.kind !== 'cash' && parsed.effectiveOn === null && !held) throw new DomainError('ib-no-split-hold')
     const effectiveOn = parsed.kind === 'cash' ? cashDate(parts, waiting) : (parsed.effectiveOn ?? falseAlarmDate(parts, deps.now.today))
     // The recorded split a split, manual or no-split correction of this date answers; a cash correction answers none.
     const split = splitStates(parts, parts.corrections).find((s) => isSplitAnswerOn({ kind: parsed.kind, effectiveOn }, s.effectiveOn))
+    // The lock comes before the split rules. A "no split" answer that names no recorded split is a marker for the split check, not a books event.
+    const cycle = parsed.kind === 'none' && split === undefined ? parts.cycles.at(-1)! : landing(parts, effectiveOn, null, ended)
     if (parsed.kind === 'split' && split === undefined) throw new DomainError('ib-no-recorded-split')
     if (split !== undefined && split.answer !== null) throw new DomainError('ib-split-answered')
     if (parsed.kind === 'none' && split === undefined && !held) throw new DomainError('ib-no-split-hold')
@@ -108,11 +109,9 @@ export function addIbCorrection(run: IbRunRow, body: unknown, deps: IbReadDeps):
     }
     const ratio = parsed.kind === 'split' && split !== undefined ? recordedRatio(body, split) : {}
     const entry: NewIbCorrection = { ...parsed, ...ratio, runId: run.id, effectiveOn }
-    // A "no split" answer that names no recorded split is a marker for the split check, not a books event: its date never refuses it.
+    // A "no split" answer that names no recorded split is a marker, not a books event: its date never refuses it.
     if (entry.kind !== 'none' || split !== undefined) {
-      const { cycle, reopen, after } = landing(parts, effectiveOn, null)
-      checkWrite(after, { ...after, corrections: [...after.corrections, wouldBeCorrection(entry)] }, cycle, effectiveOn, target)
-      if (reopen && !(await reopenEarlier(parts, deps.repos))) throw new DomainError('ib-cycle-closed')
+      checkWrite(parts, { ...parts, corrections: [...parts.corrections, wouldBeCorrection(entry)] }, cycle, effectiveOn, target)
     }
     const id = await deps.repos.ibCorrectionRepo.insert(entry)
     if (entry.kind !== 'cash') await releaseSplitHold(current, deps)
@@ -122,22 +121,24 @@ export function addIbCorrection(run: IbRunRow, body: unknown, deps: IbReadDeps):
 }
 
 /**
- * Takes back the current answer to a recorded split of the latest cycle; the split is assumed again.
- * When the cycle before the latest ended on that answer, the latest cycle is removed with it: the earlier one is the latest again and waits
- * on the assumed split. That is refused (`ib-cycle-closed`) once the latest cycle holds anything else.
+ * Takes back the current answer to a recorded split of the latest cycle; the split is assumed again. Refused (`ib-cycle-closed`) when an
+ * ended cycle stands on the answer: it ended the cycle before the latest, or it is dated inside a cycle that has ended.
  */
 export function removeIbSplitAnswer(run: IbRunRow, correctionId: number, deps: IbReadDeps): Promise<void> {
   return withRunLock(run.id, async () => {
-    const { run: current, parts, target } = await beginWrite(run, deps)
+    const { run: current, parts, target, ended } = await beginWrite(run, deps)
     if (!parts.corrections.some((c) => c.id === correctionId)) throw new IbNotFoundError()
     const answered = splitAnsweredBy(splitStates(parts, parts.corrections), correctionId)
     if (answered === undefined) throw new DomainError('ib-correction-not-removable')
+    if (cycleEndedBySplit(parts, answered.effectiveOn) !== null) throw new DomainError('ib-cycle-closed')
+    let cycle: IbCycleRow
+    try {
+      cycle = landing(parts, answered.effectiveOn, null, ended)
+    } catch (e) {
+      throw e instanceof DomainError ? new DomainError('ib-cycle-closed') : e
+    }
     const without: IbParts = { ...parts, corrections: parts.corrections.filter((c) => c.id !== correctionId) }
-    const { cycle, reopen, after } = landing(without, null, cycleEndedBySplit(parts, answered.effectiveOn) ?? parts.cycles.at(-1)!)
-    // `after` is the run without the answer; the run as stored is the same cycles with the stored corrections.
-    checkWrite({ ...after, corrections: parts.corrections }, after, cycle, answered.effectiveOn, target)
-    // The cycle row goes first: were the answer's removal to fail, the next read would open the same cycle again.
-    if (reopen && !(await reopenEarlier(without, deps.repos))) throw new DomainError('ib-cycle-closed')
+    checkWrite(parts, without, cycle, answered.effectiveOn, target)
     await deps.repos.ibCorrectionRepo.deleteById(run.id, correctionId)
     await endWrite(current, deps, target)
   })

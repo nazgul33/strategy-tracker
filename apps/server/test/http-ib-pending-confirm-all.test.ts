@@ -5,7 +5,7 @@ import { WED_AM, assumedHttp, type AssumedHttp } from './ib-assumed-http-fixture
 
 const NOT_FOUND = { status: 404, body: { error: 'not found' } }
 const CHATS = ['42', '43']
-const ZEROS = { confirmed: 0, refused: [], skippedDuplicates: 0, skippedUndated: 0, skippedLabel: 0, resent: false }
+const ZEROS = { confirmed: 0, refused: [], skippedDuplicates: 0, skippedUndated: 0, skippedLabel: 0, skippedSettledByHand: 0, skippedClosedCycle: 0, cycleEnds: null, cycleEndBlocked: null, resent: false }
 
 /** 100 shares booked; Monday's close of $30.00 fills the main buy and the average buy of 12 (assumed); Tuesday fills nothing. Wednesday's plan is final. */
 async function twoBuys(over: Parameters<typeof assumedHttp>[1] = { allowedChatIds: CHATS }) {
@@ -50,7 +50,7 @@ describe('POST /api/ib/runs/:id/pending/confirm-all', () => {
     expect(res.status).toBe(200)
     expect(res.body).toMatchObject({ confirmed: 2, refused: [], skippedDuplicates: 0, skippedUndated: 0, skippedLabel: 0 })
     expect(typeof res.body.resent).toBe('boolean')
-    expect(Object.keys(res.body).sort()).toEqual(['confirmed', 'refused', 'resent', 'skippedDuplicates', 'skippedLabel', 'skippedUndated'])
+    expect(Object.keys(res.body).sort()).toEqual(['confirmed', 'cycleEndBlocked', 'cycleEnds', 'refused', 'resent', 'skippedClosedCycle', 'skippedDuplicates', 'skippedLabel', 'skippedSettledByHand', 'skippedUndated'])
     for (const id of [main, average]) expect((await s.f.repos.ibPendingRepo.get(s.runId, id))!.status).toBe('confirmed')
     expect(s.f.ib.fills.filter((f) => f.source === 'capture').map((f) => [f.orderKind, f.orderPrice])).toEqual([['main', 314_000n], ['average', 305_500n]])
     expect(s.f.captureImages).toHaveLength(0)

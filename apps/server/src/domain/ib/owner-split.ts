@@ -5,7 +5,7 @@ import { normTicker } from '../../db/repos-bars'
 import type { NewPriceSplit, PriceSplitRepo, PriceSplitRow } from '../repo-types'
 import { withRunLock } from '../run-lock'
 import { parseNote, releaseSplitHold, wouldBeCorrection } from './corrections'
-import { beginWrite, checkBooked, checkWrite, endWrite, IbNotFoundError, isIsoDate } from './entry'
+import { beginWrite, checkBooked, checkWrite, endWrite, IbNotFoundError, isIsoDate, landing } from './entry'
 import { loadIbParts, type IbLoadRepos, type IbParts } from './load'
 import type { NyNow } from './order-day'
 import type { IbCorrectionRepo, IbRunRepo, IbRunRow, NewIbCorrection } from './repo-types'
@@ -83,11 +83,10 @@ function refusedUntilSettled(check: () => void): DomainError | null {
  */
 export function enterIbSplit(run: IbRunRow, body: unknown, deps: IbSplitDeps): Promise<{ id: number; applied: boolean }> {
   return withRunLock(run.id, async () => {
-    const { run: current, parts, target } = await beginWrite(run, deps)
+    const { run: current, parts, target, ended } = await beginWrite(run, deps)
     const { effectiveOn, numerator, denominator, note } = parseOwnerSplit(body, deps.now.today)
+    const latest = landing(parts, effectiveOn, null, ended)
     if (parts.priceSplits.some((s) => s.effectiveOn === effectiveOn)) throw new DomainError('ib-split-recorded')
-    const latest = parts.cycles.at(-1)!
-    if (effectiveOn < latest.startDate) throw new DomainError('ib-cycle-closed')
     const split: NewPriceSplit = { ticker: current.ticker, effectiveOn, numerator, denominator }
     const entry: NewIbCorrection = {
       runId: run.id, kind: 'split', effectiveOn, ratioNum: numerator, ratioDen: denominator, shares: null, avgPrice: null, amountCents: null, note,

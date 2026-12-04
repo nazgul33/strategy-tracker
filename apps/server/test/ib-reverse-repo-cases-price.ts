@@ -88,21 +88,6 @@ export function reversePriceRepoCases(make: () => Promise<ReverseRepos>): void {
     expect(rows.map((c) => [c.seq, c.reverseOnPrice ?? false])).toEqual([[1, false], [2, true], [3, false]])
   })
 
-  test('deleting a cycle moves its rows with both values', async () => {
-    const r = await make()
-    const input = newRun()
-    const id = await r.ibRunRepo.create(input)
-    const c1 = (await r.ibCycleRepo.latest(id))!.id
-    const c2 = await r.ibCycleRepo.open(newCycle(id, 2))
-    await r.ibRunRepo.updateSettings(id, input, 25, rw({ runId: id, cycleId: c1, effectiveOn: '2027-01-10', reverseAboveTenths: 120, reverseOnPrice: false }))
-    await r.ibRunRepo.updateSettings(id, input, 25, rw({ runId: id, cycleId: c2, effectiveOn: '2027-02-05', reverseAboveTenths: null, reverseOnPrice: true }))
-    await r.ibRunRepo.updateSettings(id, input, 25, rw({ runId: id, cycleId: c2, effectiveOn: '2027-02-20', reverseAboveTenths: 105, reverseOnPrice: false }))
-    await r.ibCycleRepo.deleteById(id, c2)
-    const after = await r.ibReverseChangeRepo.listForRun(id)
-    expect(after.every((x) => x.cycleId === c1)).toBe(true)
-    expect(shownBoth(after)).toEqual([['2027-01-10', 120, false], ['2027-02-05', null, true], ['2027-02-20', 105, false]])
-  })
-
   test('takeBack writes both run values', async () => {
     const r = await make()
     const input = newRun()

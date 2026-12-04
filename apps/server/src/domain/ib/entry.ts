@@ -3,12 +3,11 @@ import { parseUsd } from '@st/core/money'
 import { ibReplay, type IbCorrection, type IbFill, type IbMorning } from '@st/strategies/infinite-buying'
 import { ASSUMED_FILL_ID_BASE } from './assumed'
 import { bookFault } from './assumed-fit'
-import { ensureCycle } from './cycles'
+import { endsOnAssumption, ensureCycle } from './cycles'
 import type { IbReadDeps } from './runs'
 import { bookedSliceOf, type IbParts, type IbSlice } from './load'
 import { orderDay } from './order-day'
-import type { IbCycleRow, IbFillRow, IbRunRow, NewIbFill } from './repo-types'
-import { carryReverseChanges } from './reverse-change'
+import type { IbCycleRow, IbFillRow, IbRunRow, IbSettleRow, NewIbFill } from './repo-types'
 import { sliceOf, writeSliceOf } from './slice'
 
 export class IbNotFoundError extends Error {}
@@ -40,46 +39,56 @@ export function usd(v: unknown, code: string): bigint {
   }
 }
 
-/** Reads the run again under the lock and freezes the next cycle when the last one has ended. `waiting` is `ensureCycle`'s. */
+/**
+ * Decision 14, pure (no cycle is opened): the latest cycle has ended when the replay to the order day finds it ended on a morning that does
+ * not rest on an assumption, or when `record` (its newest settle record) says an accepted write ended it. Every cycle before the latest has
+ * ended by definition.
+ */
+export function latestEnded(parts: IbParts, record: IbSettleRow | null): boolean {
+  if (record?.endedCycle === true) return true
+  const latest = parts.cycles.at(-1)!
+  try {
+    const morning = ibReplay({ ...sliceOf(parts, latest), target: parts.assumeBefore })
+    return morning.kind === 'cycle-ended' && !endsOnAssumption(parts, latest, morning.date)
+  } catch (e) {
+    if (!(e instanceof RangeError)) throw e
+    return false
+  }
+}
+
+/**
+ * Reads the run again under the lock and freezes the next cycle when the last one has ended. `waiting` is `ensureCycle`'s. `ended`: the latest
+ * cycle is ended and locked (decision 14): the replay finds it ended with no funds for the next (a cycle that waits on an assumption has not
+ * ended), or its newest settle record says an accepted write ended it.
+ */
 export async function beginWrite(
   run: IbRunRow, deps: IbReadDeps,
-): Promise<{ run: IbRunRow; parts: IbParts; target: ISODate; morning: IbMorning; waiting: boolean }> {
+): Promise<{ run: IbRunRow; parts: IbParts; target: ISODate; morning: IbMorning; waiting: boolean; ended: boolean }> {
   const current = (await deps.repos.ibRunRepo.get(run.id)) ?? run
   const target = orderDay(deps.now)
   const { parts, morning, waiting } = await ensureCycle(current, deps.repos, target)
-  return { run: current, parts, target, morning, waiting }
+  const record = await deps.repos.ibSettleRepo.latestForCycle(current.id, parts.cycles.at(-1)!.id)
+  const ended = (morning.kind === 'cycle-ended' && !waiting) || record?.endedCycle === true
+  return { run: current, parts, target, morning, waiting, ended }
 }
 
 export async function endWrite(run: IbRunRow, deps: IbReadDeps, target: ISODate): Promise<void> {
   await ensureCycle(run, deps.repos, target)
 }
 
-/** Plan call 11: the latest cycle can be removed when it holds nothing and an earlier cycle exists. A "no split" answer is a marker, not content. */
-export function canReopen(parts: IbParts): boolean {
-  const latest = parts.cycles.at(-1)
-  return parts.cycles.length > 1 && latest !== undefined && parts.fills.every((f) => f.id <= latest.openFillId) && parts.corrections.every((c) => c.kind === 'none' || c.effectiveOn < latest.startDate)
-}
-
 /**
- * The cycle a write lands in. `belongs` is the cycle of a fill that is edited or deleted, null for a new entry; `date` is the date the entry will carry.
- * Only the latest cycle takes writes, unless it can be removed and the entry belongs in the one before it.
- * `after` is what the write's checks read: the parts once the latest cycle is removed, when the write removes it. The cycle before it is then
- * the latest again and assumes its unanswered splits.
+ * The lock. `date` is the date the entry will carry; `belongs` is the cycle of a fill that is edited or deleted, null for a new entry.
+ * Throws `ib-before-start` for a date before the first cycle, then `ib-cycle-closed` for a fill of a cycle that is not the latest, a date before
+ * the latest cycle's start, or a latest cycle that has ended. Answers the latest cycle, the only one that takes writes; no cycle is reopened.
  */
-export function landing(parts: IbParts, date: ISODate | null, belongs: IbCycleRow | null): { cycle: IbCycleRow; reopen: boolean; after: IbParts } {
+export function landing(parts: IbParts, date: ISODate | null, belongs: IbCycleRow | null, ended: boolean): IbCycleRow {
   const { cycles } = parts
   if (date !== null && date < cycles[0]!.startDate) throw new DomainError('ib-before-start')
   const latest = cycles.at(-1)!
-  const cycle = belongs ?? (date! >= latest.startDate ? latest : (cycles.at(-2) ?? latest))
-  const reopen = cycle.id !== latest.id
-  if (reopen && !(canReopen(parts) && cycle.id === cycles.at(-2)!.id)) throw new DomainError('ib-cycle-closed')
-  if (date !== null && date < cycle.startDate) throw new DomainError('ib-cycle-closed')
-  if (!reopen) return { cycle, reopen, after: parts }
-  const after: IbParts = {
-    ...parts, cycles: cycles.slice(0, -1),
-    ...(parts.reverseChanges === undefined ? {} : { reverseChanges: carryReverseChanges(parts.reverseChanges, latest.id, cycles.at(-2)!.id) }),
-  }
-  return { cycle, reopen, after }
+  if (belongs !== null && belongs.id !== latest.id) throw new DomainError('ib-cycle-closed')
+  if (date !== null && date < latest.startDate) throw new DomainError('ib-cycle-closed')
+  if (ended) throw new DomainError('ib-cycle-closed')
+  return latest
 }
 
 /** The would-be entries of the cycle must keep the shares and the cash at or above 0 and the books inside the safe integer range. */
@@ -162,9 +171,7 @@ function shownPasses(then: IbParts, cycle: IbCycleRow, target: ISODate): boolean
  * assumed one. A write the booked entries alone refuse stays refused. Its code is the check's own when the reader's would-be slice
  * (`sliceOf(then)`) fails too; when that slice passes both checks, only an assumed fill is missing, the write is right once the assumed
  * days are settled, and the refusal is `ib-settle-first`.
- * `now` and `then` are built from `landing`'s `after`. Known and accepted: when the write reopens the cycle before the latest, `after.sent`
- * was loaded from the removed cycle's start. The reopened cycle's own left-behind days, which had no assumed fill and no flag when it closed,
- * are then no candidates here; the days of the removed cycle are, with the orders that were sent on them.
+ * `now` is the run as stored and `then` the run as the write would leave it; the cycle is always the latest (`landing`).
  */
 export function checkWrite(now: IbParts, then: IbParts, cycle: IbCycleRow, day: ISODate, target: ISODate): void {
   try {

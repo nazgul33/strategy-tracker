@@ -7,7 +7,7 @@ import { A_DAY, A_NEXT, A_START, DAY_ORDERS, latestCycle, order } from './ib-ass
 import { confirmSetup, threeDays, WED, type ConfirmSetup } from './ib-pending-confirm-fixture'
 import { decideReject } from './ib-review-fixture'
 
-const ZEROS = { confirmed: 0, refused: [], skippedDuplicates: 0, skippedUndated: 0, skippedLabel: 0 }
+const ZEROS = { confirmed: 0, refused: [], skippedDuplicates: 0, skippedUndated: 0, skippedLabel: 0, skippedSettledByHand: 0, skippedClosedCycle: 0, cycleEnds: null, cycleEndBlocked: null }
 const labels = async (t: ConfirmSetup) => (await listIbPending(t.run, t.deps)).map((r) => [r.id, r.label])
 const statusOf = async (t: ConfirmSetup, id: number) => (await t.f.repos.ibPendingRepo.get(t.runId, id))!.status
 const booked = (t: ConfirmSetup) => t.f.repos.ibFillRepo.listForRun(t.runId)
@@ -32,7 +32,7 @@ describe('confirmAllIbPending', () => {
     const undated = await t.pending({ shares: 7, price: 320_000n, filledOn: A_NEXT, dateRead: false }, false)
     const notChecked = await t.pending({ shares: 4, price: 310_000n, filledOn: WED }, false)
     expect((await labels(t)).map(([, l]) => l).sort()).toEqual(['as-expected', 'differs', 'not-checked', 'not-expected', 'not-expected', 'not-expected'])
-    expect(await confirmAllIbPending(t.run, t.deps)).toEqual({ confirmed: 1, refused: [], skippedDuplicates: 1, skippedUndated: 1, skippedLabel: 3 })
+    expect(await confirmAllIbPending(t.run, t.deps)).toEqual({ ...ZEROS, confirmed: 1, skippedDuplicates: 1, skippedUndated: 1, skippedLabel: 3 })
     expect(await statusOf(t, asExpected)).toBe('confirmed')
     for (const id of [differs, notExpected, marked, undated, notChecked]) expect(await statusOf(t, id)).toBe('pending')
     expect(await booked(t)).toHaveLength(2)

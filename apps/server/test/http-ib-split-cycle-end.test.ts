@@ -36,38 +36,18 @@ async function endedByAnswer() {
 }
 
 describe('taking back a split answer a cycle ended on', () => {
-  it('taking back the answer that ended a cycle reopens it: one cycle, waiting again', async () => {
+  it('taking back the answer that ended a cycle answers ib-cycle-closed, with cycle 2 empty or not', async () => {
     const { s, id, answer } = await endedByAnswer()
-    expect(await take(s, id, answer)).toEqual({ status: 204, body: null })
-    expect(s.f.ib.cycles).toMatchObject([{ seq: 1, startDate: '2026-12-01' }])
-    expect(s.f.ib.corrections).toEqual([])
-    expect(await list(s, id)).toEqual([])
-    const d = await detail(s, id)
-    expect(d.cycle).toMatchObject({ seq: 1, ended: false })
-    expect(d.books.shares).toBe(0)
-    expect(d.plan).toMatchObject({ blocked: 'unsettled', kind: 'cycle-ended' })
-    expect(s.f.ib.cycles).toHaveLength(1)
-  })
+    const before = snapshot(s)
+    expect(await take(s, id, answer)).toEqual(closed)
+    expect(snapshot(s)).toEqual(before)
+    expect(s.f.ib.cycles).toMatchObject([{ seq: 1 }, { seq: 2, startDate: SPLIT_DAY }])
+    expect((await detail(s, id)).cycle).toMatchObject({ seq: 2 })
 
-  it('after the reopen, no split leaves the old cycle running with its shares', async () => {
-    const { s, id, answer } = await endedByAnswer()
-    expect((await take(s, id, answer)).status).toBe(204)
-    expect((await post(s, id, { kind: 'none', effectiveOn: SPLIT_DAY })).status).toBe(201)
-    expect(s.f.ib.cycles).toHaveLength(1)
-    const d = await detail(s, id)
-    expect(d.cycle.seq).toBe(1)
-    expect(d.books).toMatchObject({ shares: 10, avg: '500000' })
-    expect(d.plan.kind).not.toBe('cycle-ended')
-    expect(d.plan.blocked).not.toBe('unsettled')
-    expect(s.f.ib.cycles).toHaveLength(1)
-  })
-
-  it('after the reopen, the same answer ends the cycle again', async () => {
-    const { s, id, answer } = await endedByAnswer()
-    const before = snapshot(s).cycles[1]!
-    expect((await take(s, id, answer)).status).toBe(204)
-    expect((await post(s, id, SPLIT)).status).toBe(201)
-    expect(s.f.ib.cycles).toMatchObject([{ seq: 1 }, { seq: 2, startDate: before.startDate, poolCents: before.poolCents, openFillId: before.openFillId }])
+    expect((await s.req('POST', `/api/ib/runs/${id}/fills`, { side: 'buy', shares: 1, price: '100', fee: '0', filledOn: SPLIT_DAY })).status).toBe(201)
+    const withFill = snapshot(s)
+    expect(await take(s, id, answer)).toEqual(closed)
+    expect(snapshot(s)).toEqual(withFill)
   })
 
   it('refuses the take-back once the new cycle has a fill', async () => {

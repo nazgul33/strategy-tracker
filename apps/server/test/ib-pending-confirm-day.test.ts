@@ -5,7 +5,7 @@ import { settleAsAssumed } from '../src/domain/ib/settle'
 import { A_DAY, A_NEXT, A_START, order } from './ib-assumed-fixture'
 import { confirmSetup, type ConfirmSetup } from './ib-pending-confirm-fixture'
 
-const ZEROS = { confirmed: 0, refused: [], skippedDuplicates: 0, skippedUndated: 0, skippedLabel: 0 }
+const ZEROS = { confirmed: 0, refused: [], skippedDuplicates: 0, skippedUndated: 0, skippedLabel: 0, skippedSettledByHand: 0, skippedClosedCycle: 0, cycleEnds: null, cycleEndBlocked: null }
 const FRIDAY = '2026-12-04'
 const status = async (t: ConfirmSetup, id: number) => (await t.f.repos.ibPendingRepo.get(t.runId, id))!.status
 const booked = (t: ConfirmSetup) => t.f.repos.ibFillRepo.listForRun(t.runId)
