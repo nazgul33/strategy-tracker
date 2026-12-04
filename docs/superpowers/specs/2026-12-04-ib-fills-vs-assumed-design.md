@@ -563,9 +563,11 @@ with the rest. These are the days `assumption(then, cycle)` lists before M; ruli
 stored blocks the end:
 
 - a flagged day (`bad-log`, `old-cycle`, `no-close`, `misfit`): `why: 'flagged'` (with the flag);
-- the day not counted yet (its close is not stored) and the order day itself when its orders are out and its close is not in (a sell-out
-  typed during its own day with the kind `take-profit`, which settles nothing): `why: 'wait-close'`;
-- an early take-profit before M: it is always on one of those two days, so it is covered by `wait-close`.
+- the day not counted yet (its close is not stored) and the order day itself when its orders are out and its close is not in:
+  `why: 'wait-close'`;
+- the write's own day, when the write is a take-profit sale that would end the cycle and that day's close is not stored (a take-profit
+  sell-out typed, or confirmed from a screenshot, before its day's close): `why: 'sale-before-close'` (decision 17);
+- an early take-profit before M: it is always on one of those days, so it is covered by `wait-close`.
 
 The write is then refused with 422 `ib-cycle-end-blocked` listing those days, whatever the flag says, and writes nothing. The owner books a
 flagged day by hand ("Edit and book"; that write may itself end the cycle, with the warning), and waits for the close of a `wait-close` day
@@ -632,6 +634,31 @@ checked for the days the press leaves from M on.
 
 The split press uses the same head, days and buttons (its own confirm data `ib:sc:`), so no split-specific key is needed; the earlier
 `ib-settle-ends-cycle`, `ib-split-ends-cycle` and their `-button` keys of the previous revision are replaced by these.
+
+### 17. A take-profit sell-out before its day's close (the owner's decision)
+
+The owner's decision, 2026-12-04 (the question ruling B raised): a sale with the kind `take-profit` that would end the cycle, typed (`POST`
+or `PUT /api/ib/runs/:id/fills`) or confirmed from a screenshot (a confirm or "Confirm all") before its day's close is stored, is refused
+until the close is stored. A take-profit fill settles nothing, so the day's other orders still wait for the close, which ruling B cannot
+book yet. The refusal is 422 `ib-cycle-end-blocked` (decision 16), whatever `acceptCycleEnd` says, with the write's own day listed as
+`why: 'sale-before-close'`; nothing is written. Meanwhile the day's early take-profit already counts in the books when the price candles
+show its price reached ("The day itself"), so the run's figures show the sale before it is booked. Once the close is stored (the evening job,
+from about 17:00 New York) the same write gets the warning of decision 15 and, accepted, ends the cycle. A sale typed with another kind
+settles its day and is not refused for this reason. On a "Confirm all" press the day is refused like any blocked day (its rows listed with
+`ib-cycle-end-blocked`) and the press goes on.
+
+Texts (the reason line of the refusal; on the web after `ibErr.ib-cycle-end-blocked`, on Telegram after `ib-cycle-end-blocked`, though no
+Telegram press can type a fill):
+
+- `ib.cycleEnd.why.saleBeforeClose` "{date}: this take-profit sale would sell the last shares and end the cycle. It can be booked once
+  {date}'s close is stored (after about 17:00 New York). Until then the take-profit already counts as assumed filled, when the price
+  candles show its price reached." / "{date}: 이 익절 매도는 남은 주식을 모두 팔아 사이클을 끝냅니다. {date}의 종가가 저장된 뒤(뉴욕 시간 약
+  17:00 이후)에 기록할 수 있습니다. 그때까지는 가격 캔들이 익절가 도달을 보여 주면 익절이 이미 체결된 것으로 가정되어 반영됩니다."
+- `ib-cycle-end-why-sale-before-close` (Telegram, same text) / (same Korean).
+
+Tests: a typed take-profit sell-out at 11:00 on its day answers 422 with `why: 'sale-before-close'` with and without the flag, writes
+nothing, and the books show the early take-profit; after the close is stored the same request answers 409 `ib-cycle-ends` and with the flag
+ends the cycle; the same for a confirm of a screenshot row; a sell-out typed with the kind `quarter` the same morning gets the warning.
 
 ## How it works per layer
 
@@ -758,12 +785,12 @@ The settle record is written by the domain; the reply to a settle is as today.
 - `ib.undo.blocked.later` "It can no longer be undone: a fill or correction was entered after it." / "그 뒤에 체결이나 보정이 입력되어 더 이상 되돌릴 수 없습니다."
 - `ib.undo.blocked.ended` "It cannot be undone: it ended the cycle." / "이 확정으로 사이클이 끝나 되돌릴 수 없습니다."
 - Rulings A and B (texts in decision 16): web `ib.cycleEnd.title`, `ib.cycleEnd.body`, `ib.cycleEnd.booksHead`, `ib.cycleEnd.bookDay`,
-  `ib.cycleEnd.bookDayNone`, `ib.cycleEnd.fill`, `ib.cycleEnd.accept`, `ib.cycleEnd.why.flagged`, `ib.cycleEnd.why.waitClose`,
+  `ib.cycleEnd.bookDayNone`, `ib.cycleEnd.fill`, `ib.cycleEnd.accept`, `ib.cycleEnd.why.flagged`, `ib.cycleEnd.why.waitClose`, `ib.cycleEnd.why.saleBeforeClose`,
   `ib.confirmAll.cycleEnds`, `ib.confirmAll.cycleEndBlocked`, `ib.confirmAll.leftClosedCycle`, `ib.pendingRows.cycleClosed`,
   `ibErr.ib-cycle-ends`, `ibErr.ib-cycle-end-blocked`, `ibErr.ib-cycle-closed` (reworded), `ib.undo.howClose`; Telegram
   `ib-cycle-ends-head`, `ib-cycle-ends-books`, `ib-cycle-ends-day`, `ib-cycle-ends-day-none`, `ib-cycle-ends-fill`, `ib-cycle-ends-ask`,
   `ib-cycle-end-confirm`, `ib-cycle-end-cancel`, `ib-cycle-end-cancelled`, `ib-cycle-end-blocked`, `ib-cycle-end-why-flagged`,
-  `ib-cycle-end-why-wait-close`
+  `ib-cycle-end-why-wait-close`, `ib-cycle-end-why-sale-before-close` (decision 17)
 - `ibErr.ib-settle-not-latest` "A newer settle exists. Reload the page." / "더 최근의 확정이 있습니다. 페이지를 새로 고치세요."
 - `ibErr.ib-settle-has-later` "A fill or correction entered after this settle depends on it. Delete it first." / "이 확정 뒤에 입력한 체결이나 보정이 있습니다. 먼저 그것을 삭제하세요."
 
@@ -830,7 +857,7 @@ deleted are those whose subject ruling A removes, each named with the test of th
   `close` record, and the 409 payload listed exactly those fills; the same through "Filled as assumed", "Edit and book", a confirm,
   "Confirm all", a correction and the Telegram Confirm; a flagged day before M answers 422 `ib-cycle-end-blocked` with `why: 'flagged'` and
   writes nothing, with or without the flag, and once it is booked by hand the end goes through; the day not counted yet and the order day
-  with its orders out (a take-profit-kind sell-out typed during its day) answer `wait-close`, and the end goes through once the close is
+  with its orders out answer `wait-close` (a take-profit-kind sell-out typed during its day, `sale-before-close`: decision 17), and the end goes through once the close is
   stored; a store that fails in the transaction leaves nothing (fake and MariaDB); the next cycle's pool equals the books with the days
   booked; the 07:00 "cycle looks finished" message's button leads to the warning; a `close` record is never undoable.
 - "Confirm all" and a manual day: rows left with the count and the line; an `assumed` day booked as today.
@@ -897,17 +924,14 @@ deleted are those whose subject ruling A removes, each named with the test of th
 25. **`endsOnAssumption` stays** as the read side: an assumed sell-out no write caused still waits (`unsettled`, the 07:00 message, the
     after-candles notice); only the press that settles it changes, leading to the warning.
 
+26. **A take-profit sell-out before its day's close is refused** (decision 17, the owner's decision), with its own reason
+    `sale-before-close` and text.
+
 ## Questions only the owner can answer
 
-The controller settled calls 3 and 9; ruling A raises none (its consequence, that a fill forgotten before a cycle ended can never be
-booked into it, is what "nothing of it can change" says, and is a non-goal). Ruling B raises one, about a consequence of call 20:
-
-1. A sell-out of every share typed during its own day with the kind `take-profit` (a take-profit fill settles nothing, so the day's other
-   orders still wait for the close) is refused with `ib-cycle-end-blocked` (`wait-close`) until the evening close is stored; typed with
-   another kind, or after 17:00 New York, it goes through with the warning. Is that acceptable? The alternative keeps such a write and lets
-   the cycle wait until a later press ends it, but then a cycle could open on a read with no warning when the close shows nothing else
-   filled, unless no cycle ever opens without an accepted-end record, which changes the read side (`ensureCycle`) and the read-side
-   waiting tests (18 files). The design takes the refusal.
+None left. The controller settled calls 3 and 9; ruling A raises none (its consequence, that a fill forgotten before a cycle ended can
+never be booked into it, is what "nothing of it can change" says, and is a non-goal); the one question ruling B raised was answered by the
+owner and is recorded as decision 17.
 
 ## Left to the builder
 
