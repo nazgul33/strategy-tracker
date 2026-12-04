@@ -50,7 +50,7 @@ export async function assumedHttp(nowIso = WED_AM, over: Parameters<typeof ibSet
     marks: () => s.f.ib.settled.map((d) => [d.tradeDate, d.how]),
     /** A copy of everything a write can change: a refused write leaves it equal. */
     stored: () => structuredClone({
-      fills: s.f.ib.fills, corrections: s.f.ib.corrections, settled: s.f.ib.settled, cycles: s.f.ib.cycles, priceSplits: s.f.priceSplits,
+      fills: s.f.ib.fills, corrections: s.f.ib.corrections, settled: s.f.ib.settled, settles: s.f.ib.settles, cycles: s.f.ib.cycles, priceSplits: s.f.priceSplits,
     }),
   }
 }

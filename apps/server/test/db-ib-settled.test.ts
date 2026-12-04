@@ -44,19 +44,19 @@ describeIf('db integration: infinite buying settled days', () => {
     const a = await newRunId()
     const b = await newRunId()
     await repos.ibSettledDayRepo.mark(a, '2026-11-03', 'assumed')
-    await repos.ibSettledDayRepo.mark(a, '2026-11-03', 'fill')
-    await repos.ibSettledDayRepo.mark(b, '2026-11-03', 'fill')
+    await repos.ibSettledDayRepo.mark(a, '2026-11-03', 'manual')
+    await repos.ibSettledDayRepo.mark(b, '2026-11-03', 'manual')
     const rows = await repos.ibSettledDayRepo.listForRun(a)
     expect(rows.map((d) => [d.runId, d.tradeDate, d.how])).toEqual([[a, '2026-11-03', 'assumed']])
-    expect(Object.keys(rows[0]!).sort()).toEqual(['createdAt', 'how', 'runId', 'tradeDate'])
+    expect(Object.keys(rows[0]!).sort()).toEqual(['createdAt', 'how', 'runId', 'settleId', 'tradeDate'])
     expect(typeof rows[0]!.createdAt).toBe('string')
-    expect((await repos.ibSettledDayRepo.listForRun(b)).map((d) => d.how)).toEqual(['fill'])
+    expect((await repos.ibSettledDayRepo.listForRun(b)).map((d) => d.how)).toEqual(['manual'])
   })
 
   test('a mark with a value the column does not know is refused, on a new day and on a marked one', async () => {
     const a = await newRunId()
     await repos.ibSettledDayRepo.mark(a, '2026-11-03', 'assumed')
-    const unknown = 'later' as 'fill'
+    const unknown = 'later' as 'manual'
     await expect(repos.ibSettledDayRepo.mark(a, '2026-11-04', unknown)).rejects.toThrow()
     await expect(repos.ibSettledDayRepo.mark(a, '2026-11-03', unknown)).rejects.toThrow()
     expect((await repos.ibSettledDayRepo.listForRun(a)).map((d) => [d.tradeDate, d.how])).toEqual([['2026-11-03', 'assumed']])
@@ -66,11 +66,12 @@ describeIf('db integration: infinite buying settled days', () => {
     const a = await newRunId()
     await repos.ibSettledDayRepo.mark(a, '2026-11-04', 'manual')
     const earlier = await repos.ibFillRepo.insert(fill(a, '2026-11-02', 1, { source: 'manual', orderKind: null, orderPrice: null }))
-    const ids = await repos.ibSettledDayRepo.settle(
+    const ids = (await repos.ibSettledDayRepo.settle(
       a,
+      { cycleId: 1, how: 'assumed', endedCycle: false },
       [{ tradeDate: '2026-11-05', how: 'assumed' }, { tradeDate: '2026-11-04', how: 'assumed' }, { tradeDate: '2026-11-03', how: 'assumed' }],
       [fill(a, '2026-11-05', 7), fill(a, '2026-11-03', 5, { side: 'sell', orderKind: 'limit', orderPrice: 600_000n }), fill(a, '2026-11-03', 6)],
-    )
+    )).fillIds
     expect(ids).toHaveLength(3)
     expect(ids[0]).toBeGreaterThan(earlier)
     expect(ids[1]).toBeGreaterThan(ids[0]!)
@@ -84,8 +85,9 @@ describeIf('db integration: infinite buying settled days', () => {
 
   test('settle with no fills writes only the marks', async () => {
     const a = await newRunId()
-    expect(await repos.ibSettledDayRepo.settle(a, [{ tradeDate: '2026-11-03', how: 'manual' }], [])).toEqual([])
-    expect(await repos.ibSettledDayRepo.settle(a, [], [])).toEqual([])
+    expect(await repos.ibSettledDayRepo.settle(a, { cycleId: 1, how: 'manual', endedCycle: false }, [{ tradeDate: '2026-11-03', how: 'manual' }], []))
+      .toMatchObject({ settleId: expect.any(Number), fillIds: [] })
+    expect(await repos.ibSettledDayRepo.settle(a, { cycleId: 1, how: 'manual', endedCycle: false }, [], [])).toEqual({ settleId: null, fillIds: [] })
     expect(await repos.ibFillRepo.listForRun(a)).toEqual([])
     expect((await repos.ibSettledDayRepo.listForRun(a)).map((d) => [d.tradeDate, d.how])).toEqual([['2026-11-03', 'manual']])
   })
@@ -96,6 +98,7 @@ describeIf('db integration: infinite buying settled days', () => {
     const tooMany = 3_000_000_000
     await expect(repos.ibSettledDayRepo.settle(
       a,
+      { cycleId: 1, how: 'assumed', endedCycle: false },
       [{ tradeDate: '2026-11-03', how: 'assumed' }],
       [fill(a, '2026-11-03', 5), fill(a, '2026-11-03', tooMany)],
     )).rejects.toThrow()
@@ -108,6 +111,7 @@ describeIf('db integration: infinite buying settled days', () => {
     const tooMany = 3_000_000_000
     await expect(repos.ibSettledDayRepo.settle(
       a,
+      { cycleId: 1, how: 'assumed', endedCycle: false },
       [{ tradeDate: '2026-11-03', how: 'assumed' }, { tradeDate: '2026-11-04', how: 'assumed' }],
       [fill(a, '2026-11-03', 5), fill(a, '2026-11-04', tooMany)],
     )).rejects.toThrow()
@@ -118,7 +122,7 @@ describeIf('db integration: infinite buying settled days', () => {
   test('settle refuses a fill of another run before it writes anything', async () => {
     const a = await newRunId()
     const b = await newRunId()
-    await expect(repos.ibSettledDayRepo.settle(a, [{ tradeDate: '2026-11-03', how: 'assumed' }], [fill(a, '2026-11-03', 5), fill(b, '2026-11-03', 6)]))
+    await expect(repos.ibSettledDayRepo.settle(a, { cycleId: 1, how: 'assumed', endedCycle: false }, [{ tradeDate: '2026-11-03', how: 'assumed' }], [fill(a, '2026-11-03', 5), fill(b, '2026-11-03', 6)]))
       .rejects.toThrow(`run ${b}`)
     expect(await repos.ibFillRepo.listForRun(a)).toEqual([])
     expect(await repos.ibFillRepo.listForRun(b)).toEqual([])

@@ -78,6 +78,8 @@ export const ibFills = mysqlTable('ib_fills', {
   orderKind: varchar('order_kind', { length: 16 }),
   orderPrice: bigint('order_price', { mode: 'bigint' }),
   dayPart: mysqlEnum('day_part', ['before-close', 'close', 'after-close']).notNull().default('close'),
+  // The settle record that wrote the fill (`ib_settles.id`); null for a fill typed, confirmed or booked before the record existed.
+  settleId: int('settle_id'),
   createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
 }, (t) => ({
   runIdx: index('ib_fills_run_idx').on(t.runId),
@@ -135,6 +137,7 @@ export const ibPendingFills = mysqlTable('ib_pending_fills', {
   dateRead: boolean('date_read').notNull(),
   dupPrice: bigint('dup_price', { mode: 'bigint' }),
   orderPrice: bigint('order_price', { mode: 'bigint' }),
+  orderKind: varchar('order_kind', { length: 16 }),
   status: mysqlEnum('status', ['pending', 'confirmed', 'rejected']).notNull().default('pending'),
   // What the intake wrote, frozen at insert and never edited; null on a row that predates these columns.
   detectedSide: varchar('detected_side', { length: 8 }).$type<'buy' | 'sell'>(),
@@ -188,8 +191,24 @@ export const ibDayNotices = mysqlTable('ib_day_notices', {
 export const ibSettledDays = mysqlTable('ib_settled_days', {
   runId: int('run_id').notNull(),
   tradeDate: date('trade_date', { mode: 'string' }).notNull(),
-  how: mysqlEnum('how', ['assumed', 'manual', 'capture', 'fill']).notNull(),
+  how: mysqlEnum('how', ['assumed', 'manual']).notNull(),
+  // The settle record or cycle end that wrote the mark; null for a mark written before the record existed or by `mark`.
+  settleId: int('settle_id'),
   createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
 }, (t) => ({
   pk: primaryKey({ columns: [t.runId, t.tradeDate] }),
+}))
+
+// One row per settle (or accepted cycle end): what it wrote is the fills and the marks that carry its id, and the run's greatest fill and correction ids after it.
+export const ibSettles = mysqlTable('ib_settles', {
+  id: int('id').primaryKey().autoincrement(),
+  runId: int('run_id').notNull(),
+  cycleId: int('cycle_id').notNull(),
+  how: mysqlEnum('how', ['assumed', 'manual', 'close']).notNull(),
+  endedCycle: boolean('ended_cycle').notNull(),
+  fillHighId: int('fill_high_id').notNull(),
+  correctionHighId: int('correction_high_id').notNull(),
+  createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
+}, (t) => ({
+  runIdx: index('ib_settles_run_idx').on(t.runId),
 }))

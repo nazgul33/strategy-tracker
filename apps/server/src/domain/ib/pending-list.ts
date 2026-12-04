@@ -13,7 +13,7 @@ export interface IbPendingDeps extends IbReadDeps {
   }
 }
 
-export interface IbPendingView extends Omit<IbPendingRow, 'runId' | 'status' | 'detectedSide' | 'detectedShares' | 'detectedPrice' | 'detectedFee' | 'detectedFilledOn' | 'detectedAt'> {
+export interface IbPendingView extends Omit<IbPendingRow, 'runId' | 'status' | 'orderKind' | 'detectedSide' | 'detectedShares' | 'detectedPrice' | 'detectedFee' | 'detectedFilledOn' | 'detectedAt'> {
   /** The stored mark, or failing that the one computed now: against the fills booked since the row arrived (`currentMarks`), or from a booked fill of its day and side that no one sent order explains (`looseMarks`). The price of the fill it may duplicate. Never stored. */
   dupPrice: bigint | null
   dateAfterToday: boolean

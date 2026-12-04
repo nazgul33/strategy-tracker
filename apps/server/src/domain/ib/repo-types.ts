@@ -1,6 +1,7 @@
 import type { ISODate } from '@st/core'
 import type { IbDayKind, IbDayPlace, IbRef, IbSettings, IbSplits } from '@st/strategies/infinite-buying'
 import type { RunStatus } from '../repo-types'
+import type { IbSettledDayRepo, IbSettleRepo } from './repo-types-settle'
 import type { SharedRunRow } from '../vr/repo-types'
 
 export type IbHoldReason = 'owner' | 'split-suspected' | 'no-data'
@@ -159,19 +160,7 @@ export interface IbDayLogRepo {
   listForDate(runId: number, tradeDate: ISODate): Promise<IbDayLogRowAt[]>
 }
 
-export type IbSettledHow = 'assumed' | 'manual' | 'capture' | 'fill'
-export interface IbSettledDayRow { runId: number; tradeDate: ISODate; how: IbSettledHow; createdAt: string }
-export interface IbSettledDayRepo {
-  /** Ascending tradeDate. */
-  listForRun(runId: number): Promise<IbSettledDayRow[]>
-  /** Marks the day; a mark that is already there is kept as it is. */
-  mark(runId: number, tradeDate: ISODate, how: IbSettledHow): Promise<void>
-  /**
-   * One transaction: the fills, then a mark for each day (an existing mark is kept). The new fill ids, in the order given.
-   * Every fill must be a fill of run `runId`: one that carries another run's id throws before anything is written.
-   */
-  settle(runId: number, days: { tradeDate: ISODate; how: IbSettledHow }[], fills: NewIbFill[]): Promise<number[]>
-}
+export * from './repo-types-settle'
 
 export type IbDayNoticeKind = 'take-profit' | 'settle-waiting'
 /** What the owner was told about a run on a day, kept only when the message was recorded, so that it is told once. */
@@ -193,6 +182,8 @@ export interface IbPendingRow {
   dupPrice: bigint | null
   /** Read from the screenshot; null when the view has none or showed 0. */
   orderPrice: bigint | null
+  /** The kind of the order the row was labelled against when it was stored; null for none (and for every row that predates the column). */
+  orderKind: string | null
   status: IbPendingStatus; createdAt: string
   /** What the intake wrote, frozen at insert (`insertMany` copies the row's own values) and never edited; all null on a row from before they existed. */
   detectedSide: 'buy' | 'sell' | null; detectedShares: number | null; detectedPrice: bigint | null; detectedFee: number | null
@@ -200,7 +191,7 @@ export interface IbPendingRow {
   /** The database's clock at insert; null marks a row from before the snapshot, which is never edited. */
   detectedAt: string | null
 }
-export type NewIbPending = Omit<IbPendingRow, 'id' | 'status' | 'createdAt' | 'detectedSide' | 'detectedShares' | 'detectedPrice' | 'detectedFee' | 'detectedFilledOn' | 'detectedAt'>
+export type NewIbPending = Omit<IbPendingRow, 'id' | 'status' | 'createdAt' | 'orderKind' | 'detectedSide' | 'detectedShares' | 'detectedPrice' | 'detectedFee' | 'detectedFilledOn' | 'detectedAt'>
 export type IbPendingPatch = Pick<IbPendingRow, 'side' | 'shares' | 'price' | 'fee' | 'filledOn'>
 export interface IbPendingRepo {
   /** Ascending filledOn, then id; every status when omitted. */
@@ -250,6 +241,6 @@ export interface IbVisionReviewRepo {
 
 export interface IbRepos {
   ibRunRepo: IbRunRepo; ibCycleRepo: IbCycleRepo; ibFillRepo: IbFillRepo; ibCorrectionRepo: IbCorrectionRepo
-  ibHoldRepo: IbHoldRepo; ibRefPriceRepo: IbRefPriceRepo; ibDayLogRepo: IbDayLogRepo; ibSettledDayRepo: IbSettledDayRepo
+  ibHoldRepo: IbHoldRepo; ibRefPriceRepo: IbRefPriceRepo; ibDayLogRepo: IbDayLogRepo; ibSettledDayRepo: IbSettledDayRepo; ibSettleRepo: IbSettleRepo
   ibPendingRepo: IbPendingRepo; ibVisionReviewRepo: IbVisionReviewRepo; ibDayNoticeRepo: IbDayNoticeRepo; ibReverseChangeRepo: IbReverseChangeRepo
 }

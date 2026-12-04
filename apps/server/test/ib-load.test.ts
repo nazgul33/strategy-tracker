@@ -153,7 +153,7 @@ describe('loadIbParts', () => {
     const other = await f.repos.ibRunRepo.create(ibRunInput('SOXL', 'Sx', START))
     await f.repos.ibSettledDayRepo.mark(runId, '2026-12-04', 'manual')
     await f.repos.ibSettledDayRepo.mark(runId, '2026-12-03', 'assumed')
-    await f.repos.ibSettledDayRepo.mark(other, '2026-12-03', 'fill')
+    await f.repos.ibSettledDayRepo.mark(other, '2026-12-03', 'manual')
     expect((await load()).settled.map((d) => [d.runId, d.tradeDate, d.how])).toEqual([[runId, '2026-12-03', 'assumed'], [runId, '2026-12-04', 'manual']])
   })
 

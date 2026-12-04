@@ -7,11 +7,12 @@ import {
   IbNameTakenError,
   type IbCorrectionRepo, type IbCorrectionRow, type IbCycleRepo, type IbCycleRow, type IbDayLogRepo, type IbDayLogRow, type IbDayLogRowAt, type IbDayNoticeKind, type IbDayNoticeRepo, type IbFillPatch,
   type IbFillRepo, type IbFillRow, type IbHoldRepo, type IbHoldRow, type IbLogKind, type IbLogLight, type IbRefPriceRepo, type IbRefPriceRow, type IbRepos,
-  type IbRunRepo, type IbRunRow, type IbVisionReviewRepo, type IbVisionReviewRow, type IbSentRow, type IbSettledDayRepo, type IbSettledDayRow, type IbSettledHow, type NewIbCorrection, type NewIbCycle, type NewIbDayLog,
+  type IbRunRepo, type IbRunRow, type IbVisionReviewRepo, type IbVisionReviewRow, type IbSentRow, type IbSettledDayRow, type NewIbCorrection, type NewIbCycle, type NewIbDayLog,
   type NewIbFill, type IbReverseRewrite, type NewIbRun,
 } from '../src/domain/ib/repo-types'
 import type { SharedRunRow } from '../src/domain/vr/repo-types'
 import { FAKE_CREATED_AT } from './booking-fakes'
+import { makeIbSettleFake } from './ib-fakes-settle'
 import { makeIbPendingFake, type KeepStore } from './ib-pending-fakes'
 import { makeIbReverseFake } from './ib-fakes-reverse-repo'
 import { makeSplitCalendarFake } from './split-calendar-fakes'
@@ -234,22 +235,7 @@ export function makeIbFakes(opts: {
     },
   } satisfies IbDayLogRepo
 
-  const mark = (runId: number, tradeDate: string, how: IbSettledHow) => {
-    if (!settled.some((d) => d.runId === runId && d.tradeDate === tradeDate)) settled.push({ runId, tradeDate, how, createdAt: FAKE_CREATED_AT })
-  }
-  const ibSettledDayRepo = {
-    async listForRun(runId: number) {
-      return settled.filter((d) => d.runId === runId).sort((a, b) => (a.tradeDate < b.tradeDate ? -1 : 1)).map((d) => ({ ...d }))
-    },
-    async mark(runId: number, tradeDate: string, how: IbSettledHow) { mark(runId, tradeDate, how) },
-    async settle(runId: number, days: { tradeDate: string; how: IbSettledHow }[], newFills: NewIbFill[]) {
-      const foreign = newFills.find((f) => f.runId !== runId)
-      if (foreign !== undefined) throw new Error(`ib settle for run ${runId} was given a fill of run ${foreign.runId}`)
-      const ids = newFills.map((f) => { const id = fillId(fills); fills.push({ ...f, dayPart: f.dayPart ?? 'close', id, createdAt: FAKE_CREATED_AT }); return id })
-      for (const d of days) mark(runId, d.tradeDate, d.how)
-      return ids
-    },
-  } satisfies IbSettledDayRepo
+  const { ibSettledDayRepo, ibSettleRepo, settles, fillSettle } = makeIbSettleFake({ fills, settled, corrections, nextFillId: () => fillId(fills) })
 
   const ibDayNoticeRepo = {
     async has(runId: number, tradeDate: string, kind: IbDayNoticeKind) { return notices.some((n) => n.runId === runId && n.tradeDate === tradeDate && n.kind === kind) },
@@ -275,10 +261,10 @@ export function makeIbFakes(opts: {
   const { ibPendingRepo, pending } = makeIbPendingFake(ibFillRepo, visionReviews, images) // through the object: a test that replaces ibFillRepo.insert is seen by confirm
 
   const repos = {
-    ibRunRepo, ibCycleRepo, ibFillRepo, ibCorrectionRepo, ibHoldRepo, ibRefPriceRepo, ibDayLogRepo, ibSettledDayRepo, ibDayNoticeRepo, ibPendingRepo, ibVisionReviewRepo,
+    ibRunRepo, ibCycleRepo, ibFillRepo, ibCorrectionRepo, ibHoldRepo, ibRefPriceRepo, ibDayLogRepo, ibSettledDayRepo, ibSettleRepo, ibDayNoticeRepo, ibPendingRepo, ibVisionReviewRepo,
     ibReverseChangeRepo: reverse.ibReverseChangeRepo, splitCalendarRepo: cal.splitCalendarRepo, priceBarRepo,
   }
-  return { repos, runs, cycles, fills, corrections, holds, refs, logs, settled, notices, pending, visionReviews, reverseChanges: reverse.changes, cal }
+  return { repos, runs, cycles, fills, corrections, holds, refs, logs, settled, settles, fillSettle, notices, pending, visionReviews, reverseChanges: reverse.changes, cal }
 }
 
 type _ib = Expect<IsNever<ArityMismatches<ReturnType<typeof makeIbFakes>['repos'], IbRepos>>>

@@ -100,7 +100,8 @@ export async function seedRun(repos: Repos, story: Story, sim: IbSimResult): Pro
   const fills = sim.fills.filter((f) => f.filledOn < unsettledFrom).map((f) => ({
     runId, side: f.side, shares: f.shares, price: f.price, fee: f.fee, filledOn: f.filledOn, source: f.source, orderKind: f.orderKind, orderPrice: f.orderPrice, dayPart: f.dayPart,
   }))
-  await repos.ibSettledDayRepo.settle(runId, settledDays, fills)
+  const cycle = await repos.ibCycleRepo.latest(runId)
+  await repos.ibSettledDayRepo.settle(runId, { cycleId: cycle!.id, how: 'assumed', endedCycle: false }, settledDays, fills)
 
   for (const d of sim.days) {
     await repos.ibDayLogRepo.insert({

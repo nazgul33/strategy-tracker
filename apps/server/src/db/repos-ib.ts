@@ -6,13 +6,14 @@ import { SENT_KINDS } from '../domain/ib/sent-orders'
 import type { Db } from './db-type'
 import { normTicker } from './repos-bars'
 import { getIbPendingRepo } from './repos-ib-pending'
+import { getIbSettleRepos } from './repos-ib-settle'
 import { getIbReverseRepo, moveReverseChangesOnDelete, rewriteReverseChanges } from './repos-ib-reverse'
 import { getIbVisionReviewRepo } from './repos-ib-vision'
 import {
   IbNameTakenError,
   type IbCorrectionRepo, type IbCycleRepo, type IbDayLogRepo, type IbDayNoticeRepo, type IbFillRepo, type IbHoldRepo,
   type IbRefPriceRepo, type IbRefPriceRow,
-  type IbRepos, type IbRunRepo, type IbRunRow, type IbSettledDayRepo, type IbSettledHow,
+  type IbRepos, type IbRunRepo, type IbRunRow,
 } from '../domain/ib/repo-types'
 
 // Key order is the IbRunRow key order.
@@ -111,10 +112,12 @@ export function getIbRepos(db: Db): IbRepos {
     },
   } satisfies IbCycleRepo
 
+  // `settle_id` is the settle record's link, not a part of a fill.
+  const { settleId: _settleId, ...fillColumns } = getTableColumns(s.ibFills)
   const ibFillRepo = {
-    async listForRun(runId) { return db.select().from(s.ibFills).where(eq(s.ibFills.runId, runId)).orderBy(s.ibFills.filledOn, s.ibFills.id) },
+    async listForRun(runId) { return db.select(fillColumns).from(s.ibFills).where(eq(s.ibFills.runId, runId)).orderBy(s.ibFills.filledOn, s.ibFills.id) },
     async get(runId, id) {
-      const rows = await db.select().from(s.ibFills).where(and(eq(s.ibFills.id, id), eq(s.ibFills.runId, runId)))
+      const rows = await db.select(fillColumns).from(s.ibFills).where(and(eq(s.ibFills.id, id), eq(s.ibFills.runId, runId)))
       return rows[0] ?? null
     },
     async insert(f) {
@@ -234,29 +237,7 @@ export function getIbRepos(db: Db): IbRepos {
     },
   } satisfies IbDayLogRepo
 
-  // The no-op update keeps a mark that is already there; unlike INSERT IGNORE it still refuses a bad value.
-  const markIn = (q: Pick<Db, 'insert'>, runId: number, tradeDate: string, how: IbSettledHow) =>
-    q.insert(s.ibSettledDays).values({ runId, tradeDate, how }).onDuplicateKeyUpdate({ set: { runId: sql`${s.ibSettledDays.runId}` } })
-  const ibSettledDayRepo = {
-    async listForRun(runId) { return db.select().from(s.ibSettledDays).where(eq(s.ibSettledDays.runId, runId)).orderBy(s.ibSettledDays.tradeDate) },
-    async mark(runId, tradeDate, how) { await markIn(db, runId, tradeDate, how) },
-    async settle(runId, days, fills) {
-      const foreign = fills.find((f) => f.runId !== runId)
-      if (foreign !== undefined) throw new Error(`ib settle for run ${runId} was given a fill of run ${foreign.runId}`)
-      if (days.length === 0 && fills.length === 0) return []
-      return db.transaction(async (tx) => {
-        const ids: number[] = []
-        for (const f of fills) {
-          const [res] = await tx.insert(s.ibFills).values(f)
-          ids.push(res.insertId)
-        }
-        for (const d of days) await markIn(tx, runId, d.tradeDate, d.how)
-        return ids
-      })
-    },
-  } satisfies IbSettledDayRepo
-
-  // The no-op update keeps the row that is there, as `markIn` does.
+  // The no-op update keeps the row that is there, as a settled-day mark does.
   const ibDayNoticeRepo = {
     async has(runId, tradeDate, kind) {
       const rows = await db.select({ runId: s.ibDayNotices.runId }).from(s.ibDayNotices)
@@ -268,10 +249,11 @@ export function getIbRepos(db: Db): IbRepos {
     },
   } satisfies IbDayNoticeRepo
 
+  const { ibSettledDayRepo, ibSettleRepo } = getIbSettleRepos(db)
   const ibPendingRepo = getIbPendingRepo(db)
   const ibVisionReviewRepo = getIbVisionReviewRepo(db)
 
   const ibReverseChangeRepo = getIbReverseRepo(db)
 
-  return { ibRunRepo, ibCycleRepo, ibFillRepo, ibCorrectionRepo, ibHoldRepo, ibRefPriceRepo, ibDayLogRepo, ibSettledDayRepo, ibDayNoticeRepo, ibPendingRepo, ibVisionReviewRepo, ibReverseChangeRepo }
+  return { ibRunRepo, ibCycleRepo, ibFillRepo, ibCorrectionRepo, ibHoldRepo, ibRefPriceRepo, ibDayLogRepo, ibSettledDayRepo, ibSettleRepo, ibDayNoticeRepo, ibPendingRepo, ibVisionReviewRepo, ibReverseChangeRepo }
 }

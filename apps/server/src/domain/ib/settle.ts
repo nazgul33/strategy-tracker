@@ -19,7 +19,7 @@ const MAX_FILLS = 50
  * always settle its day: with no fill, or with only a take-profit fill, the day's assumed fills would still count.
  */
 function settledParts(parts: IbParts, days: readonly ISODate[], how: IbSettledHow, fills: readonly NewIbFill[]): IbParts {
-  const marks = days.map((tradeDate) => ({ runId: parts.run.id, tradeDate, how, createdAt: '' }))
+  const marks = days.map((tradeDate) => ({ runId: parts.run.id, tradeDate, how, settleId: null, createdAt: '' }))
   return { ...parts, fills: [...parts.fills, ...wouldBeFills(fills)], settled: [...parts.settled, ...marks] }
 }
 
@@ -93,7 +93,9 @@ export function settleAsAssumed(run: IbRunRow, through: unknown, deps: IbReadDep
     }
     const settledDates = new Set(dates)
     if (leftDays(now, settledDates) !== leftDays(assumption(then, cycle), settledDates)) throw new DomainError('ib-settle-flagged-first')
-    const fillIds = await deps.repos.ibSettledDayRepo.settle(run.id, dates.map((tradeDate) => ({ tradeDate, how: 'assumed' })), fills)
+    const { fillIds } = await deps.repos.ibSettledDayRepo.settle(
+      run.id, { cycleId: cycle.id, how: 'assumed', endedCycle: false }, dates.map((tradeDate) => ({ tradeDate, how: 'assumed' })), fills,
+    )
     await openNextCycle(current, deps, target)
     return { days: settled.map((d) => ({ date: d.date, fills: d.fills.length })), left, fillIds }
   })
@@ -136,8 +138,8 @@ export function settleByHand(run: IbRunRow, day: string, body: unknown, deps: Ib
       return { runId: run.id, ...withFee(parsed, cycle.costPpm), source: 'manual', orderPrice: null, dayPart }
     }), orders)
     checkWrite(parts, settledParts(parts, [day], 'manual', fills), cycle, day, target)
-    const ids = await deps.repos.ibSettledDayRepo.settle(run.id, [{ tradeDate: day, how: 'manual' }], fills)
+    const { fillIds } = await deps.repos.ibSettledDayRepo.settle(run.id, { cycleId: cycle.id, how: 'manual', endedCycle: false }, [{ tradeDate: day, how: 'manual' }], fills)
     await openNextCycle(current, deps, target)
-    return ids
+    return fillIds
   })
 }

@@ -45,14 +45,14 @@ describeIf('db integration: IB pending fills', () => {
     const got = (await repos.ibPendingRepo.get(run, b))!
     expect(got).toMatchObject({
       id: b, runId: run, captureId: cap, side: 'buy', shares: 3, price: 451_500n, fee: 7,
-      filledOn: '2026-11-03', dateRead: true, dupPrice: 444_000n, orderPrice: 443_900n, status: 'pending',
+      filledOn: '2026-11-03', dateRead: true, dupPrice: 444_000n, orderPrice: 443_900n, orderKind: null, status: 'pending',
     })
     expect(typeof got.price).toBe('bigint')
     expect(typeof got.orderPrice).toBe('bigint')
     expect(typeof got.dupPrice).toBe('bigint')
     expect(Object.keys(got).sort()).toEqual([
       'captureId', 'createdAt', 'dateRead', 'detectedAt', 'detectedFee', 'detectedFilledOn', 'detectedPrice', 'detectedShares', 'detectedSide',
-      'dupPrice', 'fee', 'filledOn', 'id', 'orderPrice', 'price', 'runId', 'shares', 'side', 'status',
+      'dupPrice', 'fee', 'filledOn', 'id', 'orderKind', 'orderPrice', 'price', 'runId', 'shares', 'side', 'status',
     ])
     expect(got.createdAt).toMatch(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/)
     expect(await repos.ibPendingRepo.get(run, c)).toMatchObject({ fee: null, dupPrice: null, dateRead: false, orderPrice: null })

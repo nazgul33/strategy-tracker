@@ -49,7 +49,7 @@ describeIf('db integration: the place of an infinite buying fill in its day', ()
 
   test('a settle stores the place of each fill it books', async () => {
     const a = await newRunId()
-    const ids = await repos.ibSettledDayRepo.settle(a, [{ tradeDate: '2026-11-03', how: 'assumed' }], [
+    const { fillIds: ids } = await repos.ibSettledDayRepo.settle(a, { cycleId: 1, how: 'assumed', endedCycle: false }, [{ tradeDate: '2026-11-03', how: 'assumed' }], [
       fill(a, { source: 'assumed', dayPart: 'before-close' }), fill(a, { source: 'assumed', side: 'buy', orderKind: 'main' }),
     ])
     expect(await Promise.all(ids.map((id) => partOf(a, id)))).toEqual(['before-close', 'close'])

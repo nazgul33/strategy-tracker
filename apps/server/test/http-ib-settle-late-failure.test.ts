@@ -19,9 +19,9 @@ function failAfterSettle(s: Awaited<ReturnType<typeof threeDays>>) {
   const settle = repo.settle.bind(repo)
   let committed = false
   repo.settle = async (...args) => {
-    const ids = await settle(...args)
+    const result = await settle(...args)
     committed = true
-    return ids
+    return result
   }
   const cycles = s.f.repos.ibCycleRepo
   const list = cycles.listForRun.bind(cycles)

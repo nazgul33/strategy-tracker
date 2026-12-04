@@ -187,9 +187,9 @@ describe('IB "Filled as assumed"', () => {
     repo.mark = async (...a) => { calls.push('mark'); return mark(...a) }
     s.f.repos.ibFillRepo.insert = async (...a) => { calls.push('insert'); return insert(...a) }
     // The fake refuses the second fill, as the database would refuse a row it cannot store.
-    repo.settle = async (runId, days, fills) => {
+    repo.settle = async (runId, record, days, fills) => {
       calls.push(`settle ${days.map((d) => `${d.tradeDate}:${d.how}`).join(' ')} with ${fills.map((f) => f.filledOn).join(' ')}`)
-      return settle(runId, days, fills.map((f, n) => (n === 1 ? { ...f, runId: runId + 1 } : f)))
+      return settle(runId, record, days, fills.map((f, n) => (n === 1 ? { ...f, runId: runId + 1 } : f)))
     }
     const before = s.stored()
     const errors = spyOn(console, 'error').mockImplementation(() => {})
