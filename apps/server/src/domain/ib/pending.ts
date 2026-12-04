@@ -61,10 +61,10 @@ export const confirmBody = (row: Pick<IbPendingRow, 'side' | 'shares' | 'price' 
 /** What the page showed of a waiting row when the owner pressed Confirm: its label, the kind of the order it matched, and whether it was a possible duplicate. */
 export interface IbSeen { label: IbPendingLabel; kind: string | null; marked: boolean }
 
-/** The `seen` of a confirm's body: undefined when there is none; `invalid-body` when it is not an object of that shape. */
-export function parseSeen(body: unknown): IbSeen | undefined {
+/** The `seen` of a confirm's body: `invalid-body` when there is none or it is not an object of that shape. */
+export function parseSeen(body: unknown): IbSeen {
   const raw = body !== null && typeof body === 'object' ? (body as { seen?: unknown }).seen : undefined
-  if (raw === undefined) return undefined
+  if (raw === undefined) throw new DomainError('invalid-body')
   const s = raw as Partial<Record<keyof IbSeen, unknown>> | null
   if (s === null || typeof s !== 'object' || !IB_PENDING_LABELS.includes(s.label as IbPendingLabel) || !(s.kind === null || typeof s.kind === 'string') || typeof s.marked !== 'boolean') {
     throw new DomainError('invalid-body')
@@ -79,20 +79,20 @@ export const parseKeepImage = (body: unknown): boolean =>
 /**
  * Books a waiting row as a fill with source `capture`, the kind of the order it matches (none when it matches no order) and its order price.
  * One hold of the run lock: the row is read as waiting, the fill passes every check of a typed fill, and the row flips with the fill's store in
- * one transaction (`ibPendingRepo.confirm`). Nothing is written when a check refuses. When `seen` is given and the row's label, order kind or
- * possible-duplicate mark, worked out again under the lock, is not what it says, the answer is `ib-pending-changed` and nothing is written.
+ * one transaction (`ibPendingRepo.confirm`). Nothing is written when a check refuses. When the row's label, order kind or possible-duplicate
+ * mark, worked out again under the lock, is not what `seen` says, the answer is `ib-pending-changed` and nothing is written.
  * The frozen record of the decision, built from the fill as booked, and for `keepImage` the keep flag of the screenshot are stored in that same
  * transaction, so a refused confirm keeps nothing and records nothing.
  */
 export async function confirmIbPending(
-  run: IbRunRow, id: number, deps: IbPendingDeps, seen?: IbSeen, keepImage = false, accept?: Pick<IbWriteAccept, 'acceptCycleEnd'>,
+  run: IbRunRow, id: number, deps: IbPendingDeps, seen: IbSeen, keepImage = false, accept?: Pick<IbWriteAccept, 'acceptCycleEnd'>,
 ): Promise<number> {
   const { fillId, captureId } = await withRunLock(run.id, async () => {
     const row = await loadIbPending(run, id, deps)
     const found = (await listIbPendingPlaced(run, deps, [row.filledOn])).find((r) => r.view.id === id)
     const view = found?.view
     const kind = view?.order?.kind
-    if (seen !== undefined && (view?.label !== seen.label || (kind ?? null) !== seen.kind || (view.dupPrice !== null) !== seen.marked)) {
+    if (view?.label !== seen.label || (kind ?? null) !== seen.kind || (view.dupPrice !== null) !== seen.marked) {
       throw new DomainError('ib-pending-changed')
     }
     const fillId = await bookIbFillLocked(run, confirmBody(row, kind), {

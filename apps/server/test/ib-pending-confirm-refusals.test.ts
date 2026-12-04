@@ -4,12 +4,12 @@ import { ensureCycle } from '../src/domain/ib/cycles'
 import { confirmIbPending, rejectIbPending } from '../src/domain/ib/pending'
 import { listIbPendingDays } from '../src/domain/ib/pending-list'
 import { A_DAY, A_NEXT, A_START } from './ib-assumed-fixture'
-import { codeOf, confirmSetup, threeDays, WED } from './ib-pending-confirm-fixture'
+import { codeOf, confirmSetup, seenOf, threeDays, WED } from './ib-pending-confirm-fixture'
 
 /** Every refusal stores nothing: fills, waiting rows, marks, screenshots and cycles are as they were, and the row keeps waiting. */
 async function refused(t: Awaited<ReturnType<typeof threeDays>>, id: number, code: string) {
   const before = await t.snapshot()
-  expect(await codeOf(confirmIbPending(t.run, id, t.deps))).toBe(code)
+  expect(await codeOf(confirmIbPending(t.run, id, t.deps, await seenOf(t, id)))).toBe(code)
   expect(await t.snapshot()).toEqual(before)
   expect((await t.f.repos.ibPendingRepo.get(t.runId, id))!.status).toBe('pending')
   expect(t.f.captureImages).toHaveLength(1)
@@ -23,7 +23,7 @@ describe('a refused confirm stores nothing', () => {
     await refused(t, id, 'ib-settle-first')
     // Once the earlier day is settled the same row books.
     await t.f.repos.ibSettledDayRepo.mark(t.runId, A_DAY, 'manual')
-    expect(typeof (await confirmIbPending(t.run, id, t.deps))).toBe('number')
+    expect(typeof (await confirmIbPending(t.run, id, t.deps, await seenOf(t, id)))).toBe('number')
   })
 
   test('fill-date-in-future: a row dated after today', async () => {
@@ -37,7 +37,7 @@ describe('a refused confirm stores nothing', () => {
     await refused(t, await t.pending({ side: 'sell', shares: 400, price: 320_000n, filledOn: A_NEXT }), 'ib-negative-shares')
     const zero = await t.pending({ price: 0n }, false)
     const before = await t.snapshot()
-    expect(await codeOf(confirmIbPending(t.run, zero, t.deps))).toBe('invalid-price')
+    expect(await codeOf(confirmIbPending(t.run, zero, t.deps, await seenOf(t, zero)))).toBe('invalid-price')
     expect(await t.snapshot()).toEqual(before)
   })
 
@@ -73,7 +73,8 @@ describe('a row decided before the lock was taken', () => {
     const id = await t.pending({ filledOn: '2026-12-02', side: 'buy', shares: 1, price: 310_000n })
     const before = await t.snapshot()
     // The reject takes the lock first; the confirm, waiting for it, finds the row decided.
-    const [, res] = await Promise.allSettled([rejectIbPending(t.run, id, t.deps), confirmIbPending(t.run, id, t.deps)])
+    const seen = await seenOf(t, id)
+    const [, res] = await Promise.allSettled([rejectIbPending(t.run, id, t.deps), confirmIbPending(t.run, id, t.deps, seen)])
     expect(res.status).toBe('rejected')
     expect(await codeOf(Promise.reject((res as PromiseRejectedResult).reason))).toBe('ib-not-pending')
     expect(t.f.ib.cycles).toEqual(before.cycles)
@@ -85,7 +86,7 @@ describe('a row decided before the lock was taken', () => {
     const id = await t.pending({ shares: 5, price: 310_000n })
     const before = await t.snapshot()
     t.f.repos.ibPendingRepo.confirm = async () => null
-    expect(await codeOf(confirmIbPending(t.run, id, t.deps))).toBe('ib-not-pending')
+    expect(await codeOf(confirmIbPending(t.run, id, t.deps, await seenOf(t, id)))).toBe('ib-not-pending')
     expect(await t.snapshot()).toEqual(before)
   })
 

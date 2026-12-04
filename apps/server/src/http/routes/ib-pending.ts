@@ -15,8 +15,9 @@ export function ibPendingRouter(deps: HttpDeps): Hono {
     await editIbPending(run, pid, await readBody(c), readDeps())
     return c.body(null, 204)
   }, 'pid'))
-  // The optional body `{ seen: { label, kind, marked }, keepImage }`: `seen` is what the page showed of the row (a row that reads otherwise now is 409
-  // `ib-pending-changed`), `keepImage: true` keeps the screenshot (a refused confirm keeps nothing). The reject reads `keepImage` the same way.
+  // The body `{ seen: { label, kind, marked }, keepImage }`: `seen` is required (422 `invalid-body` without it, nothing booked) and is what the page
+  // showed of the row (a row that reads otherwise now is 409 `ib-pending-changed`), `keepImage: true` keeps the screenshot (a refused confirm keeps
+  // nothing). The reject reads `keepImage` the same way.
   // `acceptCycleEnd: true` accepts that the confirm ends the cycle (else 409 `ib-cycle-ends`, and the row keeps waiting).
   // The confirm is committed before the orders are sent again; the resend never rejects, and `resent` says whether the orders went out.
   r.post('/runs/:id/pending/:pid/confirm', route(async (c, run, pid) => {

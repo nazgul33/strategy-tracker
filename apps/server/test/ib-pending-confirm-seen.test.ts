@@ -1,8 +1,9 @@
 import { describe, test, expect } from 'bun:test'
-import { confirmIbPending, listIbPending, parseSeen, type IbSeen } from '../src/domain/ib/pending'
+import { DomainError } from '@st/core'
+import { confirmIbPending, parseSeen, type IbSeen } from '../src/domain/ib/pending'
 import { settleAsAssumed } from '../src/domain/ib/settle'
 import { A_DAY, A_NEXT, A_START, DAY_ORDERS } from './ib-assumed-fixture'
-import { codeOf, confirmSetup, type ConfirmSetup } from './ib-pending-confirm-fixture'
+import { codeOf, confirmSetup, seenOf, type ConfirmSetup } from './ib-pending-confirm-fixture'
 
 /** 100 shares booked; 12-07's close of $30.00 fills the main and the average buy of 12. */
 async function bothBuys(): Promise<ConfirmSetup> {
@@ -12,20 +13,15 @@ async function bothBuys(): Promise<ConfirmSetup> {
   await t.close(A_DAY, 300_000n)
   return t
 }
-/** What the page shows of the row: the same fields the list answers. */
-const seenOf = async (t: ConfirmSetup, id: number): Promise<IbSeen> => {
-  const r = (await listIbPending(t.run, t.deps)).find((x) => x.id === id)!
-  return { label: r.label, kind: r.order?.kind ?? null, marked: r.dupPrice !== null }
-}
 const fills = (t: ConfirmSetup) => t.f.repos.ibFillRepo.listForRun(t.runId)
 
 describe('a confirm with `seen`', () => {
-  test('books the row when it reads as the page showed it, and when no `seen` is given', async () => {
+  test('books the row when it reads as the page showed it; without `seen` the route answers 422 invalid-body and books nothing', async () => {
     const t = await bothBuys()
     const a = await t.pending({ shares: 12, price: 300_000n, orderPrice: 314_000n })
     const b = await t.pending({ shares: 12, price: 300_000n, orderPrice: 305_500n }, false)
     await confirmIbPending(t.run, a, t.deps, await seenOf(t, a))
-    await confirmIbPending(t.run, b, t.deps)
+    await confirmIbPending(t.run, b, t.deps, await seenOf(t, b))
     expect(await fills(t)).toHaveLength(3)
   })
 
@@ -79,16 +75,14 @@ describe('a confirm with `seen`', () => {
     const t = await bothBuys()
     const id = await t.pending({ shares: 12, price: 300_000n, orderPrice: 314_000n })
     const seen = await seenOf(t, id)
-    await confirmIbPending(t.run, id, t.deps)
+    await confirmIbPending(t.run, id, t.deps, seen)
     expect(await codeOf(confirmIbPending(t.run, id, t.deps, seen))).toBe('ib-not-pending')
   })
 })
 
 describe('parseSeen', () => {
-  test('undefined without a seen; the shape is read', () => {
-    expect(parseSeen(undefined)).toBeUndefined()
-    expect(parseSeen({})).toBeUndefined()
-    expect(parseSeen(null)).toBeUndefined()
+  test('invalid-body without a seen; the shape is read', () => {
+    for (const body of [undefined, {}, null]) expect(() => parseSeen(body)).toThrow(new DomainError('invalid-body'))
     expect(parseSeen({ seen: { label: 'differs', kind: null, marked: false } })).toEqual({ label: 'differs', kind: null, marked: false })
     expect(parseSeen({ seen: { label: 'as-expected', kind: 'main', marked: true, extra: 1 } })).toEqual({ label: 'as-expected', kind: 'main', marked: true })
   })

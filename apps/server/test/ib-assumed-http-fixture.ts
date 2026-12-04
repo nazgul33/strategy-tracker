@@ -45,6 +45,11 @@ export async function assumedHttp(nowIso = WED_AM, over: Parameters<typeof ibSet
       await s.f.repos.ibRunRepo.updateStatus(runId, 'paused', 'split-suspected')
       await s.f.repos.ibHoldRepo.insert({ runId, fromDate: WED, toDate: null, reason: 'split-suspected' })
     },
+    /** The `seen` of a waiting row as listed now: what a page would send with its confirm. */
+    seenOf: async (pid: number) => {
+      const row = (await s.req('GET', at('/pending'))).body.find((r: { id: number }) => r.id === pid)
+      return { label: row.label, kind: row.order?.kind ?? null, marked: row.dupPrice !== null }
+    },
     detail: async () => (await s.req('GET', at(''))).body,
     books: async () => (await s.req('GET', at(''))).body.books,
     /** The assumed days of the latest cycle, each with its flag, as a reader on `orderDay` sees them. */

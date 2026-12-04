@@ -227,9 +227,10 @@ describe('the confirm routes at the end of a cycle', () => {
 
   it('POST /pending/:pid/confirm answers 409 ib-cycle-ends and the row waits; with acceptCycleEnd it answers 201', async () => {
     const { s, id } = await sellOutRow()
-    expect(await s.req('POST', pendingAt(s, `/${id}/confirm`), {})).toEqual(ends(THREE))
+    const seen = await s.seenOf(id)
+    expect(await s.req('POST', pendingAt(s, `/${id}/confirm`), { seen })).toEqual(ends(THREE))
     expect((await s.f.repos.ibPendingRepo.get(s.runId, id))!.status).toBe('pending')
-    expect((await s.req('POST', pendingAt(s, `/${id}/confirm`), ACCEPT)).status).toBe(201)
+    expect((await s.req('POST', pendingAt(s, `/${id}/confirm`), { ...ACCEPT, seen })).status).toBe(201)
     expect(s.f.ib.cycles).toHaveLength(2)
   })
 })

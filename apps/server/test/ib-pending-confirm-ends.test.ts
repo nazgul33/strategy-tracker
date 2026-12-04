@@ -4,7 +4,7 @@ import { confirmIbPending } from '../src/domain/ib/pending'
 import { confirmAllIbPending } from '../src/domain/ib/pending-all'
 import { settleByHand } from '../src/domain/ib/settle'
 import { A_DAY, A_NEXT, A_START, order } from './ib-assumed-fixture'
-import { confirmSetup, WED, type ConfirmSetup } from './ib-pending-confirm-fixture'
+import { confirmSetup, seenOf, WED, type ConfirmSetup } from './ib-pending-confirm-fixture'
 
 const THU = '2026-12-03'
 const FRI = '2026-12-04'
@@ -39,7 +39,7 @@ describe('a confirm that ends the cycle', () => {
     const t = await sellOutDay()
     const id = await t.pending({ side: 'sell', shares: 10, price: 340_000n, filledOn: A_NEXT })
     const before = await t.snapshot()
-    const e = await thrown(confirmIbPending(t.run, id, t.deps))
+    const e = await thrown(confirmIbPending(t.run, id, t.deps, await seenOf(t, id)))
     expect(e).toBeInstanceOf(IbCycleEndsError)
     expect(e).toMatchObject({ endsOn: WED, seq: 1, book: [
       { date: THU, fills: [{ side: 'buy', kind: 'main', shares: 2, price: 310_000n }] },
@@ -49,7 +49,7 @@ describe('a confirm that ends the cycle', () => {
     expect(await t.snapshot()).toEqual(before)
     expect((await t.f.repos.ibPendingRepo.get(t.runId, id))!.status).toBe('pending')
 
-    const fillId = await confirmIbPending(t.run, id, t.deps, undefined, false, ACCEPT)
+    const fillId = await confirmIbPending(t.run, id, t.deps, await seenOf(t, id), false, ACCEPT)
     expect((await t.f.repos.ibPendingRepo.get(t.runId, id))!.status).toBe('confirmed')
     expect(t.f.ib.settles).toMatchObject([{ how: 'close', endedCycle: true }])
     expect(t.f.ib.settles[0]!.fillIds).toHaveLength(2)
@@ -66,7 +66,7 @@ describe('a confirm that ends the cycle', () => {
     const deps = { repos: t.f.repos, now: { today: A_DAY, time: '11:00' } }
     const before = await t.snapshot()
     for (const accept of [undefined, ACCEPT]) {
-      const e = await thrown(confirmIbPending(t.run, id, deps, undefined, false, accept))
+      const e = await thrown(confirmIbPending(t.run, id, deps, await seenOf({ run: t.run, deps }, id), false, accept))
       expect(e).toBeInstanceOf(IbCycleEndBlockedError)
       expect(e).toMatchObject({ endsOn: A_NEXT, seq: 1, days: [{ date: A_DAY, why: 'sale-before-close' }] })
     }

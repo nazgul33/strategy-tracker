@@ -4,7 +4,7 @@ import { addIbFill } from '../src/domain/ib/booking'
 import { confirmIbPending, listIbPending } from '../src/domain/ib/pending'
 import { sliceOf } from '../src/domain/ib/slice'
 import { A_DAY, A_START, DAY_ORDERS, assumedOf, latestCycle, order } from './ib-assumed-fixture'
-import { confirmSetup, WED, type ConfirmSetup } from './ib-pending-confirm-fixture'
+import { confirmSetup, seenOf, WED, type ConfirmSetup } from './ib-pending-confirm-fixture'
 
 const THU = '2026-12-10'
 const TP_ROW = { side: 'sell', shares: 75, price: 362_000n, fee: 0, orderPrice: 362_000n, filledOn: WED } as const
@@ -32,7 +32,7 @@ describe('a row of a day that is not checked yet names its order', () => {
     expect((await listIbPending(confirmed.run, confirmed.deps))[0]).toMatchObject({
       label: 'not-checked', order: { side: 'sell', type: 'limit', kind: 'take-profit', price: 362_000n, shares: 75, outcome: null, fillPrice: null },
     })
-    const fillId = await confirmIbPending(confirmed.run, id, confirmed.deps)
+    const fillId = await confirmIbPending(confirmed.run, id, confirmed.deps, await seenOf(confirmed, id))
     expect(await confirmed.f.repos.ibFillRepo.get(confirmed.runId, fillId)).toMatchObject({ source: 'capture', orderKind: 'take-profit', orderPrice: 362_000n })
 
     const typed = await today()
@@ -49,7 +49,7 @@ describe('a row of a day that is not checked yet names its order', () => {
     const t = await today()
     const id = await t.pending({ shares: 12, price: 310_200n, orderPrice: 314_000n, filledOn: WED })
     expect((await listIbPending(t.run, t.deps))[0]).toMatchObject({ label: 'not-checked', order: { kind: 'main', outcome: null, fillPrice: null } })
-    const fillId = await confirmIbPending(t.run, id, t.deps)
+    const fillId = await confirmIbPending(t.run, id, t.deps, await seenOf(t, id))
     expect(await t.f.repos.ibFillRepo.get(t.runId, fillId)).toMatchObject({ orderKind: 'main', orderPrice: 314_000n })
   })
 
@@ -61,9 +61,9 @@ describe('a row of a day that is not checked yet names its order', () => {
     expect((await listIbPending(t.run, t.deps)).map((r) => [r.id, r.label, r.order?.kind ?? null])).toEqual([
       [tp, 'not-checked', 'take-profit'], [other, 'not-checked', null], [buy, 'not-checked', null],
     ])
-    const fillId = await confirmIbPending(t.run, tp, t.deps)
+    const fillId = await confirmIbPending(t.run, tp, t.deps, await seenOf(t, tp))
     expect((await t.f.repos.ibFillRepo.get(t.runId, fillId))!.orderKind).toBe('take-profit')
-    expect((await t.f.repos.ibFillRepo.get(t.runId, await confirmIbPending(t.run, other, t.deps)))!.orderKind).toBeNull()
+    expect((await t.f.repos.ibFillRepo.get(t.runId, await confirmIbPending(t.run, other, t.deps, await seenOf(t, other))))!.orderKind).toBeNull()
   })
 
   test('on a checked day with the take-profit uncertain, a row with no order price and its shares is `differs`, books as take-profit and leaves the rest of the day assumed', async () => {
@@ -76,7 +76,7 @@ describe('a row of a day that is not checked yet names its order', () => {
     const other = await t.pending({ side: 'sell', shares: 74, price: 362_000n }, false)
     const rows = await listIbPending(t.run, t.deps)
     expect(rows.map((r) => [r.id, r.label, r.order?.kind ?? null, r.order?.outcome ?? null])).toEqual([[tp, 'differs', 'take-profit', 'uncertain'], [other, 'not-expected', null, null]])
-    const fillId = await confirmIbPending(t.run, tp, t.deps)
+    const fillId = await confirmIbPending(t.run, tp, t.deps, await seenOf(t, tp))
     expect(await t.f.repos.ibFillRepo.get(t.runId, fillId)).toMatchObject({ orderKind: 'take-profit', orderPrice: null })
     const day = assumedOf(await t.partsAt(WED)).days[0]!
     expect([day.date, day.flag, day.fills.map((f) => [f.side, f.shares])]).toEqual([A_DAY, null, [['buy', 12]]])

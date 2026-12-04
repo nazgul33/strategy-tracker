@@ -26,7 +26,7 @@ describe('a confirm takes the place from the order the row is labelled against',
     const pid = await s.pending({ side: 'sell', shares: 75, price: 362_000n, orderPrice: 362_000n })
     const rows = (await s.req('GET', `/api/ib/runs/${s.runId}/pending`)).body
     expect(rows[0]).toMatchObject({ label: 'as-expected', order: { kind: 'take-profit', type: 'limit', outcome: 'filled' } })
-    expect((await s.req('POST', `/api/ib/runs/${s.runId}/pending/${pid}/confirm`)).status).toBe(201)
+    expect((await s.req('POST', `/api/ib/runs/${s.runId}/pending/${pid}/confirm`, { seen: await s.seenOf(pid) })).status).toBe(201)
     expect(booked(s)).toEqual([['take-profit', 'before-close']])
   })
 

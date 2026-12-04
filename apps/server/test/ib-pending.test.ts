@@ -4,6 +4,7 @@ import { defaultIbSettings } from '@st/strategies/infinite-buying'
 import { IbNotFoundError } from '../src/domain/ib/booking'
 import { confirmIbPending, dropImageIfDone, editIbPending, listIbPending, rejectIbPending } from '../src/domain/ib/pending'
 import { A_DAY, A_NEXT, A_START, A_TICKER, DAY_ORDERS, assumedSetup } from './ib-assumed-fixture'
+import { seenOf } from './ib-pending-confirm-fixture'
 import { decide, decideReject } from './ib-review-fixture'
 
 const NOW = { today: A_NEXT, time: '10:00' }
@@ -87,7 +88,7 @@ describe('listIbPending', () => {
     await t.pending({ shares: 6, captureId: 9 }, false)
     const kept = () => listIbPending(t.run, t.deps).then((rows) => rows.map((r) => [r.captureId, r.hasImage, r.imageKept]))
     expect(await kept()).toEqual([[7, true, false], [8, true, false], [9, false, false], [7, true, false]])
-    await confirmIbPending(t.run, first, t.deps, undefined, true)
+    await confirmIbPending(t.run, first, t.deps, await seenOf(t, first), true)
     expect(await kept()).toEqual([[8, true, false], [9, false, false], [7, true, true]])
     expect((await listIbPending(t.run, t.deps)).find((r) => r.id === sibling)!.imageKept).toBe(true)
     t.f.captureImages.length = 0
