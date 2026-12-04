@@ -34,11 +34,13 @@ export interface IbPendingRowsProps {
   disabled?: boolean;
   /** Told when a row action, Confirm all or a read of the list starts and ends: the panel's settle buttons wait for it. */
   onBusyChange?: (busy: boolean) => void;
+  /** Told when a row action or Confirm all starts: the panel drops the notes of its earlier results. */
+  onAction?: () => void;
   /** Draws an assumed day: its head and orders, with `rows` (its waiting fills; null when none wait) under them. */
   renderDay: (day: IbAssumedDayDto, rows: ReactNode) => ReactNode;
 }
 
-export function IbPendingRows({ runId, costPpm, days, onChanged, refreshKey, warnDays = [], disabled = false, onBusyChange, renderDay }: IbPendingRowsProps) {
+export function IbPendingRows({ runId, costPpm, days, onChanged, refreshKey, warnDays = [], disabled = false, onBusyChange, onAction, renderDay }: IbPendingRowsProps) {
   const t = useT();
   const { data, error, reload } = useAsync(() => ibApi.listPending(runId), [runId]);
   // Every read of the list after the first, whatever started it: the rows on screen are stale until it lands.
@@ -63,6 +65,7 @@ export function IbPendingRows({ runId, costPpm, days, onChanged, refreshKey, war
     data ?? [],
     read,
     onChanged,
+    onAction,
   );
   const { keepAsk, asking, ask, closeAsk, choose } = useKeepAsk(acting, decide);
 

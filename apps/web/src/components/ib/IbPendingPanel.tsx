@@ -41,6 +41,12 @@ export function IbPendingPanel({ runId, detail, onChanged }: IbPendingPanelProps
   // The Undo of the newest settle runs: the same guard, both ways. `undone` is the answer of the last one (whether the orders went out).
   const [undoing, setUndoing] = useState(false);
   const [undone, setUndone] = useState<{ resent: boolean } | null>(null);
+  const [undoError, setUndoError] = useState<string | null>(null);
+  // Any new action of the panel drops what an earlier Undo said.
+  const clearUndo = () => {
+    setUndone(null);
+    setUndoError(null);
+  };
   const blocked = busy || rowsBusy || undoing;
 
   const { assumedDays: days } = detail.plan;
@@ -61,12 +67,12 @@ export function IbPendingPanel({ runId, detail, onChanged }: IbPendingPanelProps
     settling.current = true;
     setBusy(true);
     setError(null);
+    clearUndo();
     try {
       const settled = await withAccept((acceptCycleEnd) => ibApi.settleAsAssumed(runId, day, { acceptCycleEnd }));
       // Cancelled at the warning: nothing was booked.
       if (settled === null) return;
       setResult(settled);
-      setUndone(null);
       setHandResent(false);
       setAsking(false);
       setRowsKey((k) => k + 1);
@@ -141,7 +147,10 @@ export function IbPendingPanel({ runId, detail, onChanged }: IbPendingPanelProps
           runId={runId}
           last={detail.lastSettle}
           disabled={blocked}
-          onBusyChange={setUndoing}
+          onBusyChange={(on) => {
+            setUndoing(on);
+            if (on) clearUndo();
+          }}
           onDone={({ resent }) => {
             setResult(null);
             setHandResent(false);
@@ -149,11 +158,17 @@ export function IbPendingPanel({ runId, detail, onChanged }: IbPendingPanelProps
             setRowsKey((k) => k + 1);
             onChanged();
           }}
-          onStale={() => {
+          onFailed={(message) => {
+            setUndoError(message);
             setRowsKey((k) => k + 1);
             onChanged();
           }}
         />
+      )}
+      {undoError !== null && (
+        <div data-testid="ibUndoError">
+          <ErrorNote message={undoError} />
+        </div>
       )}
       {days.length === 0 && earlyAssumed.length === 0 && <EmptyNote>{t('ib.assumed.empty')}</EmptyNote>}
       {through !== null && (
@@ -170,6 +185,7 @@ export function IbPendingPanel({ runId, detail, onChanged }: IbPendingPanelProps
         warnDays={detail.warnDays}
         disabled={busy || undoing}
         onBusyChange={setRowsBusy}
+        onAction={clearUndo}
         renderDay={renderDay}
       />
       {asking && through !== null && (
@@ -197,7 +213,7 @@ export function IbPendingPanel({ runId, detail, onChanged }: IbPendingPanelProps
           onClose={() => setEditing(null)}
           onSaved={({ resent }) => {
             setResult(null);
-            setUndone(null);
+            clearUndo();
             setHandResent(resent);
             setRowsKey((k) => k + 1);
             onChanged();

@@ -18,7 +18,14 @@ export interface PendingSummary {
 }
 
 /** `rows` is the list as the page shows it, `read` reads it again and `onChanged` lets the run page read the run again. */
-export function useIbPendingActions(runId: number, rows: IbPendingDto[], read: () => Promise<void>, onChanged: () => void) {
+export function useIbPendingActions(
+  runId: number,
+  rows: IbPendingDto[],
+  read: () => Promise<void>,
+  onChanged: () => void,
+  /** An action starts: the page drops the notes it holds about an earlier one. */
+  onAction?: () => void,
+) {
   const t = useT();
   const [busy, setBusy] = useState<PendingBusy>(null);
   const [rowErrors, setRowErrors] = useState<Record<number, string>>({});
@@ -30,6 +37,7 @@ export function useIbPendingActions(runId: number, rows: IbPendingDto[], read: (
   const { withAccept, dialog } = useCycleEndAccept();
 
   const clearNotes = () => {
+    onAction?.();
     setSummary(null);
     setPanelError(null);
     setResent(false);

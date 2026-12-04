@@ -3,6 +3,7 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type { IbLastSettleDto } from '../../api.ib.settle.types';
+import { lookup } from '../../i18n/catalog';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
 import { vrDialogHelpers } from '../../testing/vrDialog';
@@ -38,23 +39,21 @@ describe('IbSettleUndo', () => {
   let events: string[];
   let disabled = false;
 
-  const mount = async (last: IbLastSettleDto = LAST) => {
-    await act(async () =>
-      root.render(
-        d(
-          LangProvider,
-          null,
-          d(IbSettleUndo, {
-            runId: 5,
-            last,
-            disabled,
-            onBusyChange: (busy: boolean) => events.push(`busy ${busy}`),
-            onDone: (r: { resent: boolean }) => events.push(`done ${r.resent}`),
-            onStale: () => events.push('stale'),
-          }),
-        ),
-      ),
+  const view = (last: IbLastSettleDto) =>
+    d(
+      LangProvider,
+      null,
+      d(IbSettleUndo, {
+        runId: 5,
+        last,
+        disabled,
+        onBusyChange: (busy: boolean) => events.push(`busy ${busy}`),
+        onDone: (r: { resent: boolean }) => events.push(`done ${r.resent}`),
+        onFailed: (message: string) => events.push(`failed: ${message}`),
+      }),
     );
+  const mount = async (last: IbLastSettleDto = LAST) => {
+    await act(async () => root.render(view(last)));
     await h.flush();
   };
   const byId = (id: string) => document.querySelector(`[data-testid="${id}"]`);
@@ -115,46 +114,49 @@ describe('IbSettleUndo', () => {
     expect(events).toEqual(['busy true', 'done true', 'busy false']);
   });
 
-  it('words a refusal in the question, keeps it open and has the page read again', async () => {
+  it('on a refusal closes the question and hands the worded error to the page', async () => {
     del.status = 409;
     del.json = { error: 'ib-settle-has-later' };
     await mount();
     await h.clickId('ibSettleUndoButton');
     await h.clickId('ibSettleUndoConfirm');
-    expect(document.querySelector('[role="alert"]')!.textContent).toBe('A fill or correction entered after this settle depends on it. Delete it first.');
-    expect(h.dialogOpen()).toBe(true);
-    expect(events).toEqual(['busy true', 'stale', 'busy false']);
+    expect(h.dialogOpen()).toBe(false);
+    expect(events).toEqual(['busy true', 'failed: A fill or correction entered after this settle depends on it. Delete it first.', 'busy false']);
   });
 
   it.each([
     [409, 'ib-settle-not-latest', 'A newer settle exists. Reload the page.'],
+    [404, 'not found', 'The request failed (not found).'],
     [422, 'ib-cycle-closed', 'This belongs to a cycle that has ended. An ended cycle cannot be changed.'],
     [
       422,
       'ib-undo-ends-cycle',
       'Undoing this settle would end the cycle: without its fills, the fills booked so far sell every share. Nothing was changed.',
     ],
+    [422, 'ib-settle-first', lookup('en', 'ibErr.ib-settle-first')],
   ])('words %s %s', async (status, code, words) => {
     del.status = status;
     del.json = { error: code };
     await mount();
     await h.clickId('ibSettleUndoButton');
     await h.clickId('ibSettleUndoConfirm');
-    expect(document.querySelector('[role="alert"]')!.textContent).toBe(words);
+    expect(events).toContain(`failed: ${words}`);
+    expect(h.dialogOpen()).toBe(false);
+  });
+
+  it('the question acts on the settle it was opened for, even when the page brings a newer one meanwhile', async () => {
+    await mount();
+    await h.clickId('ibSettleUndoButton');
+    await act(async () => root.render(view({ ...LAST, id: 13, days: ['2026-12-09'], fills: 1 })));
+    expect(document.querySelector('[role="dialog"]')!.textContent).toContain('The 3 fills it booked are deleted and 2026-12-07, 2026-12-08 run');
+    await h.clickId('ibSettleUndoConfirm');
+    expect(calls.map((c) => c.url)).toEqual(['/api/ib/runs/5/settles/12']);
   });
 
   it('is off while the page is busy with a settle or a row action', async () => {
     disabled = true;
     await mount();
     expect((byId('ibSettleUndoButton') as HTMLButtonElement).disabled).toBe(true);
-  });
-
-  it('tells the page it is busy while the request runs', async () => {
-    await mount();
-    await h.clickId('ibSettleUndoButton');
-    await h.clickId('ibSettleUndoConfirm');
-    expect(events[0]).toBe('busy true');
-    expect(events.at(-1)).toBe('busy false');
   });
 
   it.each([
