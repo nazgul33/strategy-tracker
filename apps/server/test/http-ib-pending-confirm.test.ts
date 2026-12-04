@@ -6,6 +6,8 @@ import { WED_AM, assumedHttp, type AssumedHttp } from './ib-assumed-http-fixture
 const NOT_FOUND = { status: 404, body: { error: 'not found' } }
 const NOT_PENDING = { status: 409, body: { error: 'ib-not-pending' } }
 const CHATS = ['42', '43']
+/** A seen for a row the list no longer has (decided, unknown or another run's): the route reads the body first and refuses on the row after. */
+const NOT_LISTED = { seen: { label: 'as-expected', kind: 'main', marked: false } }
 
 /** 100 shares booked; Monday and Tuesday are assumed (Monday's main buy of 12 filled); Wednesday's plan is final and stored as a reference price. */
 async function threeDays(over: Parameters<typeof assumedHttp>[1] = { allowedChatIds: CHATS }) {
@@ -25,7 +27,7 @@ describe('POST /api/ib/runs/:id/pending/:pid/confirm', () => {
   test('201 with the fill id; the fill is a capture fill, the row is confirmed and the screenshot goes', async () => {
     const s = await threeDays()
     const pid = await s.pending({ shares: 12, price: 310_200n, orderPrice: 314_000n })
-    const res = await s.req('POST', s.at(pid))
+    const res = await s.req('POST', s.at(pid), { seen: await s.seenOf(pid) })
     expect(res.status).toBe(201)
     expect(Object.keys(res.body).sort()).toEqual(['fillId', 'resent'])
     const fill = await s.f.repos.ibFillRepo.get(s.runId, res.body.fillId)
@@ -36,11 +38,25 @@ describe('POST /api/ib/runs/:id/pending/:pid/confirm', () => {
     expect((await s.req('GET', `/api/ib/runs/${s.runId}/pending`)).body).toEqual([])
   })
 
+  test('a confirm without seen answers 422 invalid-body, the row waits and nothing is sent', async () => {
+    const s = await threeDays()
+    const pid = await s.pending({ shares: 12, price: 310_200n, orderPrice: 314_000n })
+    const before = s.stored()
+    const sentBefore = s.f.sent.length
+    for (const body of [undefined, {}, { keepImage: true }]) {
+      expect(await s.req('POST', s.at(pid), body)).toEqual({ status: 422, body: { error: 'invalid-body' } })
+    }
+    expect(s.stored()).toEqual(before)
+    expect(s.f.sent).toHaveLength(sentBefore)
+    expect((await s.f.repos.ibPendingRepo.get(s.runId, pid))!.status).toBe('pending')
+    expect(s.f.captureImages).toHaveLength(1)
+  })
+
   test('the confirm settles its day: the books follow the booked fill', async () => {
     const s = await threeDays()
     expect((await s.books()).shares).toBe(112)
     const pid = await s.pending({ shares: 5, price: 310_200n })
-    expect((await s.req('POST', s.at(pid))).status).toBe(201)
+    expect((await s.req('POST', s.at(pid), { seen: await s.seenOf(pid) })).status).toBe(201)
     expect((await s.books()).shares).toBe(105)
     expect(await s.flags()).toEqual([[A_NEXT, null]])
   })
@@ -51,7 +67,7 @@ describe('POST /api/ib/runs/:id/pending/:pid/confirm', () => {
     const sentBefore = s.f.sent.length
     // Monday is booked with 5 shares instead of the 12 assumed: Wednesday's plan is not the one sent.
     const pid = await s.pending({ shares: 5, price: 310_200n, orderPrice: 314_000n })
-    const res = await s.req('POST', s.at(pid))
+    const res = await s.req('POST', s.at(pid), { seen: await s.seenOf(pid) })
     expect(res).toMatchObject({ status: 201, body: { resent: true } })
     expect(s.f.sent.length).toBe(sentBefore + CHATS.length)
     expect(s.f.ib.logs.filter((l) => l.kind === 'resend')).toHaveLength(2)
@@ -65,7 +81,7 @@ describe('POST /api/ib/runs/:id/pending/:pid/confirm', () => {
     const logsBefore = s.f.ib.logs.length
     // Exactly what was assumed for Monday.
     const pid = await s.pending({ shares: 12, price: 310_200n, orderPrice: 314_000n, fee: 26 })
-    const res = await s.req('POST', s.at(pid))
+    const res = await s.req('POST', s.at(pid), { seen: await s.seenOf(pid) })
     expect(res).toMatchObject({ status: 201, body: { resent: false } })
     expect(s.f.sent).toHaveLength(sentBefore)
     expect(s.f.ib.logs).toHaveLength(logsBefore)
@@ -76,7 +92,7 @@ describe('POST /api/ib/runs/:id/pending/:pid/confirm', () => {
     const pid = await s.pending({ shares: 5, price: 310_200n })
     const errors = spyOn(console, 'error').mockImplementation(() => {})
     try {
-      const res = await s.req('POST', s.at(pid))
+      const res = await s.req('POST', s.at(pid), { seen: await s.seenOf(pid) })
       expect(res.status).toBe(201)
       expect(typeof res.body.fillId).toBe('number')
     } finally {
@@ -92,7 +108,7 @@ describe('POST /api/ib/runs/:id/pending/:pid/confirm', () => {
     s.f.repos.ibDayLogRepo.insert = async () => { throw new Error('db down') }
     const errors = spyOn(console, 'error').mockImplementation(() => {})
     try {
-      const res = await s.req('POST', s.at(pid))
+      const res = await s.req('POST', s.at(pid), { seen: await s.seenOf(pid) })
       expect(res).toMatchObject({ status: 201, body: { resent: false } })
     } finally {
       errors.mockRestore()
@@ -103,14 +119,14 @@ describe('POST /api/ib/runs/:id/pending/:pid/confirm', () => {
   test('409 for a decided row, with nothing sent; 404 for an unknown id', async () => {
     const s = await threeDays()
     const pid = await s.pending({ shares: 5, price: 310_200n })
-    expect((await s.req('POST', s.at(pid))).status).toBe(201)
+    expect((await s.req('POST', s.at(pid), { seen: await s.seenOf(pid) })).status).toBe(201)
     const before = s.stored()
     const sentBefore = s.f.sent.length
-    expect(await s.req('POST', s.at(pid))).toEqual(NOT_PENDING)
+    expect(await s.req('POST', s.at(pid), NOT_LISTED)).toEqual(NOT_PENDING)
     const rejected = await s.pending({ shares: 3, price: 310_200n }, false)
     await s.req('POST', `/api/ib/runs/${s.runId}/pending/${rejected}/reject`)
-    expect(await s.req('POST', s.at(rejected))).toEqual(NOT_PENDING)
-    expect(await s.req('POST', s.at(999))).toEqual(NOT_FOUND)
+    expect(await s.req('POST', s.at(rejected), NOT_LISTED)).toEqual(NOT_PENDING)
+    expect(await s.req('POST', s.at(999), NOT_LISTED)).toEqual(NOT_FOUND)
     expect(s.stored()).toEqual(before)
     expect(s.f.sent).toHaveLength(sentBefore)
   })
@@ -121,8 +137,8 @@ describe('POST /api/ib/runs/:id/pending/:pid/confirm', () => {
     const settleFirst = await s.pending({ shares: 215, price: 310_000n, filledOn: A_NEXT })
     const future = await s.pending({ filledOn: '2026-12-10' }, false)
     const before = s.stored()
-    expect(await s.req('POST', s.at(settleFirst))).toEqual({ status: 422, body: { error: 'ib-settle-first' } })
-    expect(await s.req('POST', s.at(future))).toEqual({ status: 422, body: { error: 'fill-date-in-future' } })
+    expect(await s.req('POST', s.at(settleFirst), { seen: await s.seenOf(settleFirst) })).toEqual({ status: 422, body: { error: 'ib-settle-first' } })
+    expect(await s.req('POST', s.at(future), { seen: await s.seenOf(future) })).toEqual({ status: 422, body: { error: 'fill-date-in-future' } })
     expect(s.stored()).toEqual(before)
     expect(s.f.sent).toEqual([])
     expect((await s.req('GET', `/api/ib/runs/${s.runId}/pending`)).body).toHaveLength(2)
@@ -130,7 +146,7 @@ describe('POST /api/ib/runs/:id/pending/:pid/confirm', () => {
   })
 })
 
-describe('the optional `seen` of the confirm', () => {
+describe('the `seen` of the confirm', () => {
   const SEEN = { label: 'as-expected', kind: 'main', marked: false }
 
   test('201 when the row reads as the page showed it', async () => {
@@ -174,7 +190,7 @@ describe('scoping and authentication', () => {
     expect(await s.req('POST', s.at('abc'))).toEqual(NOT_FOUND)
     const other = (await s.req('POST', '/api/ib/runs', { name: 'other', ticker: 'SOXL', poolCents: 200_000 })).body.id as number
     const [foreign] = await s.f.repos.ibPendingRepo.insertMany([{ runId: other, captureId: 9, side: 'buy', shares: 1, price: 10_000n, fee: 0, filledOn: A_START, dateRead: true, dupPrice: null, orderPrice: null }])
-    expect(await s.req('POST', s.at(foreign!))).toEqual(NOT_FOUND)
+    expect(await s.req('POST', s.at(foreign!), NOT_LISTED)).toEqual(NOT_FOUND)
     expect((await s.f.repos.ibPendingRepo.get(other, foreign!))!.status).toBe('pending')
   })
 

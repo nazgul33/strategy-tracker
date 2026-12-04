@@ -5,14 +5,16 @@ import { useRef, useState, type ReactNode } from 'react';
 
 import { ibApi } from '../../api.ib';
 import type { IbAssumedDayDto, IbRunDetailDto, IbSettleResultDto } from '../../api.ib.types';
-import { errorText } from '../../errortext';
 import { useT } from '../../i18n';
 import { Button, EmptyNote, ErrorNote, Modal } from '../ui';
 import { IbAssumedDialog } from './IbAssumedDialog';
 import { IbAssumedDayTable } from './IbAssumedDayTable';
+import { ibWriteErrorText } from './cycleEndText';
 import { assumedDayHead, assumedFlagText, assumedThrough, countText, needsReread, settleResultTexts } from './ibAssumedText';
 import { IbPendingRows } from './IbPendingRows';
+import { IbSettleUndo } from './IbSettleUndo';
 import { earlyPendingText, notCountedYetText } from './ibSeenText';
+import { useCycleEndAccept } from './useCycleEndAccept';
 
 export interface IbPendingPanelProps {
   runId: number;
@@ -31,11 +33,21 @@ export function IbPendingPanel({ runId, detail, onChanged }: IbPendingPanelProps
   const [handResent, setHandResent] = useState(false);
   // `busy` is the state of the render a handler was made in; this also stops a second call made before the next render.
   const settling = useRef(false);
+  const { withAccept, dialog: cycleEndDialog } = useCycleEndAccept();
   // A settle changes what the waiting rows stand against (their labels), so they are read again.
   const [rowsKey, setRowsKey] = useState(0);
   // A row action, Confirm all or a read of the list is running: no settle can start, as no row action can while a settle runs.
   const [rowsBusy, setRowsBusy] = useState(false);
-  const blocked = busy || rowsBusy;
+  // The Undo of the newest settle runs: the same guard, both ways. `undone` is the answer of the last one (whether the orders went out).
+  const [undoing, setUndoing] = useState(false);
+  const [undone, setUndone] = useState<{ resent: boolean } | null>(null);
+  const [undoError, setUndoError] = useState<string | null>(null);
+  // Any new action of the panel drops what an earlier Undo said.
+  const clearUndo = () => {
+    setUndone(null);
+    setUndoError(null);
+  };
+  const blocked = busy || rowsBusy || undoing;
 
   const { assumedDays: days } = detail.plan;
   const notCountedYet = notCountedYetText(t, detail.plan);
@@ -55,8 +67,12 @@ export function IbPendingPanel({ runId, detail, onChanged }: IbPendingPanelProps
     settling.current = true;
     setBusy(true);
     setError(null);
+    clearUndo();
     try {
-      setResult(await ibApi.settleAsAssumed(runId, day));
+      const settled = await withAccept((acceptCycleEnd) => ibApi.settleAsAssumed(runId, day, { acceptCycleEnd }));
+      // Cancelled at the warning: nothing was booked.
+      if (settled === null) return;
+      setResult(settled);
       setHandResent(false);
       setAsking(false);
       setRowsKey((k) => k + 1);
@@ -68,7 +84,7 @@ export function IbPendingPanel({ runId, detail, onChanged }: IbPendingPanelProps
         setRowsKey((k) => k + 1);
         onChanged();
       }
-      setError(errorText(err, t, 'ibErr'));
+      setError(ibWriteErrorText(err, t));
     } finally {
       settling.current = false;
       setBusy(false);
@@ -120,6 +136,40 @@ export function IbPendingPanel({ runId, detail, onChanged }: IbPendingPanelProps
           {(result?.resent === true || handResent) && <p>{t('ib.assumed.resultResent')}</p>}
         </div>
       )}
+      {undone !== null && (
+        <div data-testid="ibUndoDone" role="status" className="space-y-1 rounded border border-border bg-muted/40 p-3 text-sm">
+          <p>{t('ib.undo.done')}</p>
+          {undone.resent && <p>{t('ib.assumed.resultResent')}</p>}
+        </div>
+      )}
+      {detail.lastSettle !== null && (
+        <IbSettleUndo
+          runId={runId}
+          last={detail.lastSettle}
+          disabled={blocked}
+          onBusyChange={(on) => {
+            setUndoing(on);
+            if (on) clearUndo();
+          }}
+          onDone={({ resent }) => {
+            setResult(null);
+            setHandResent(false);
+            setUndone({ resent });
+            setRowsKey((k) => k + 1);
+            onChanged();
+          }}
+          onFailed={(message) => {
+            setUndoError(message);
+            setRowsKey((k) => k + 1);
+            onChanged();
+          }}
+        />
+      )}
+      {undoError !== null && (
+        <div data-testid="ibUndoError">
+          <ErrorNote message={undoError} />
+        </div>
+      )}
       {days.length === 0 && earlyAssumed.length === 0 && <EmptyNote>{t('ib.assumed.empty')}</EmptyNote>}
       {through !== null && (
         <Button variant="primary" data-testid="ibFilledAsAssumed" disabled={blocked} onClick={() => ask(true)}>
@@ -133,8 +183,9 @@ export function IbPendingPanel({ runId, detail, onChanged }: IbPendingPanelProps
         onChanged={onChanged}
         refreshKey={rowsKey}
         warnDays={detail.warnDays}
-        disabled={busy}
+        disabled={busy || undoing}
         onBusyChange={setRowsBusy}
+        onAction={clearUndo}
         renderDay={renderDay}
       />
       {asking && through !== null && (
@@ -162,12 +213,14 @@ export function IbPendingPanel({ runId, detail, onChanged }: IbPendingPanelProps
           onClose={() => setEditing(null)}
           onSaved={({ resent }) => {
             setResult(null);
+            clearUndo();
             setHandResent(resent);
             setRowsKey((k) => k + 1);
             onChanged();
           }}
         />
       )}
+      {cycleEndDialog}
     </div>
   );
 }

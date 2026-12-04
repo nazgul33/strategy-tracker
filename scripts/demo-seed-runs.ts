@@ -90,7 +90,7 @@ export async function storyC(s: Shared): Promise<Made> {
   const last: any = await st.k.job(s.today, true)
   check(last.skipped === 1 && last.sent === 0, `DEMOC ${s.today}: the 07:00 pass logs a skipped day (${JSON.stringify(last)})`)
   closeStory(st)
-  return { id: st.id, name: st.name, ticker: st.ticker, label: 'C', look: `Pending tab + Alerts: ${fri} sells everything on assumed fills; press "Filled as assumed" -> cycle 2 opens, final orders are sent` }
+  return { id: st.id, name: st.name, ticker: st.ticker, label: 'C', look: `Pending tab + Alerts: ${fri} sells everything on assumed fills; press "Filled as assumed" -> a warning that it ends cycle 1, Accept -> cycle 2 opens, final orders are sent` }
 }
 
 // ---- D: many unsettled days -----------------------------------------------------------------------------------------------------------

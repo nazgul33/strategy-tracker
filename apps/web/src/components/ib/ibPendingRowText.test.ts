@@ -3,7 +3,7 @@ import { describe, expect, it } from 'bun:test';
 import type { IbPendingDto } from '../../api.ib.pending.types';
 import { IB_DAY_FILLED, IB_DAY_MISFIT, IB_DAY_NO_CLOSE } from '../../testing/ibAssumed';
 import { IB_PENDING_BY_LABEL } from '../../testing/ibPending';
-import { groupPendingByDay, settlesDay, unmatchedFilled } from './ibPendingRowText';
+import { groupPendingByDay, leftByConfirmAll, leftByConfirmAllWhy, settlesDay, unmatchedFilled } from './ibPendingRowText';
 
 const MAIN = IB_PENDING_BY_LABEL['as-expected'];
 const AVERAGE = IB_PENDING_BY_LABEL.differs;
@@ -53,6 +53,23 @@ describe('settlesDay', () => {
   });
 });
 
+describe('leftByConfirmAllWhy', () => {
+  it('names the closed cycle before every other reason', () => {
+    const closed = { ...IB_PENDING_BY_LABEL['not-expected'], dupPrice: '600000', dateRead: false, cycleClosed: true };
+    expect(leftByConfirmAllWhy(closed)).toBe('closed-cycle');
+    expect(leftByConfirmAll(closed)).toBe(true);
+    expect(leftByConfirmAllWhy({ ...MAIN, cycleClosed: true })).toBe('closed-cycle');
+  });
+
+  it('names any other reason as other, and none for a row Confirm all books', () => {
+    expect(leftByConfirmAllWhy(IB_PENDING_BY_LABEL.differs)).toBe('other');
+    expect(leftByConfirmAllWhy({ ...MAIN, dupPrice: '600000' })).toBe('other');
+    expect(leftByConfirmAllWhy({ ...MAIN, dateRead: false })).toBe('other');
+    expect(leftByConfirmAllWhy(MAIN)).toBeNull();
+    expect(leftByConfirmAll(MAIN)).toBe(false);
+  });
+});
+
 describe('groupPendingByDay', () => {
   it('orders the days oldest first and keeps the order of the rows within a day', () => {
     const rows = [{ ...MAIN, id: 3, filledOn: '2026-12-09' }, { ...MAIN, id: 2 }, { ...MAIN, id: 1, filledOn: '2026-12-04' }, { ...MAIN, id: 4 }];
@@ -61,5 +78,24 @@ describe('groupPendingByDay', () => {
       ['2026-12-07', [2, 4]],
       ['2026-12-09', [3]],
     ]);
+  });
+});
+
+describe('leftByConfirmAllWhy: settled by hand and the saved kind', () => {
+  it('names a day settled by hand after the closed cycle and before every other reason', () => {
+    expect(leftByConfirmAllWhy({ ...MAIN, settledByHand: true })).toBe('settled-by-hand');
+    expect(leftByConfirmAllWhy({ ...IB_PENDING_BY_LABEL['not-expected'], dupPrice: '600000', settledByHand: true })).toBe('settled-by-hand');
+    expect(leftByConfirmAllWhy({ ...MAIN, settledByHand: true, cycleClosed: true })).toBe('closed-cycle');
+    expect(leftByConfirmAll({ ...MAIN, settledByHand: true })).toBe(true);
+  });
+
+  it('leaves a row whose saved kind is not its matched order\'s, and books one whose saved kind is', () => {
+    expect(leftByConfirmAllWhy({ ...MAIN, orderKind: 'quarter' })).toBe('kind');
+    expect(leftByConfirmAllWhy({ ...MAIN, orderKind: 'main' })).toBeNull();
+    expect(leftByConfirmAllWhy({ ...MAIN, orderKind: null })).toBeNull();
+  });
+
+  it('a row that is not as expected is left for that reason, whatever its saved kind', () => {
+    expect(leftByConfirmAllWhy({ ...IB_PENDING_BY_LABEL.differs, orderKind: 'quarter' })).toBe('other');
   });
 });

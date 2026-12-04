@@ -2,7 +2,7 @@
 import { useState } from 'react';
 
 import { ibApi } from '../../api.ib';
-import type { IbCycleDto, IbEarlyDto, IbFillDto, IbTakeProfitType } from '../../api.ib.types';
+import type { IbAssumedDayDto, IbCycleDto, IbEarlyDto, IbFillDto, IbTakeProfitType } from '../../api.ib.types';
 import { centsUsd, isoDate, priceUsd } from '../../format';
 import { useT } from '../../i18n';
 import { useAsync } from '../hooks';
@@ -22,6 +22,10 @@ export interface IbFillsPanelProps {
   warnDays?: IbWarnDay[];
   /** The days whose take-profit is assumed early, handed to the fill dialog's warning. */
   early?: IbEarlyDto[];
+  /** The open assumed days, handed to the fill dialog's warning for a take-profit typed against another filled order. */
+  assumedDays?: IbAssumedDayDto[];
+  /** The days that only booked fills keep settled, handed to the fill dialog's warning for a fill that alone settles its day. */
+  settledByFills?: { date: string; fillIds: number[] }[];
   /** The run's take-profit type: the fill dialog has its "Filled after the close" box only for `normal`. */
   takeProfitType: IbTakeProfitType;
   onChanged: () => void;
@@ -29,7 +33,7 @@ export interface IbFillsPanelProps {
 
 const NUM = 'text-right tabular-nums';
 
-export function IbFillsPanel({ runId, costPpm, fillDate, warnDays, early, takeProfitType, onChanged }: IbFillsPanelProps) {
+export function IbFillsPanel({ runId, costPpm, fillDate, warnDays, early, assumedDays, settledByFills, takeProfitType, onChanged }: IbFillsPanelProps) {
   const t = useT();
   const { data, error, loading, reload } = useAsync(async () => {
     // The cycles only mark fills of earlier ones and give an edit its own cycle's fee rate; the list stands without them.
@@ -128,6 +132,8 @@ export function IbFillsPanel({ runId, costPpm, fillDate, warnDays, early, takePr
           fill={dialog.fill}
           warnDays={warnDays}
           early={early}
+          assumedDays={assumedDays}
+          settledByFills={settledByFills}
           takeProfitType={takeProfitType}
           startOnDelete={dialog.deleting}
           onClose={() => setDialog(null)}

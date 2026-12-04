@@ -106,6 +106,8 @@ export const outcomeOf = (k: IbKit, outcome: unknown): string => JSON.stringify(
 
 export const pendingOf = (k: IbKit): Promise<any[]> => k.get(`/ib/runs/${k.state.id}/pending`)
 export const fillsOf = (k: IbKit): Promise<any[]> => k.get(`/ib/runs/${k.state.id}/fills`)
+/** What the page shows of a waiting row, as a confirm sends it: the label, the kind the confirm books and whether the row is marked as a possible duplicate. */
+export const seenOf = (r: any) => ({ label: r.label, kind: r.bookKind, marked: r.dupPrice !== null })
 export const call = (k: IbKit, method: string, path: string, body?: unknown) => k.send(method, `/ib/runs/${k.state.id}${path}`, body)
 export const marksOf = async (k: IbKit): Promise<string[]> => (await k.repos.ibSettledDayRepo.listForRun(k.state.id)).map((m) => `${m.tradeDate} ${m.how}`)
 

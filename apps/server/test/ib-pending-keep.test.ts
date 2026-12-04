@@ -3,7 +3,7 @@ import { feeCents } from '@st/core/money'
 import { confirmIbPending, rejectIbPending, type IbSeen } from '../src/domain/ib/pending'
 import { confirmAllIbPending } from '../src/domain/ib/pending-all'
 import { A_DAY, A_NEXT, A_START, DAY_ORDERS } from './ib-assumed-fixture'
-import { codeOf, confirmSetup, threeDays, type ConfirmSetup } from './ib-pending-confirm-fixture'
+import { codeOf, confirmSetup, seenOf, threeDays, type ConfirmSetup } from './ib-pending-confirm-fixture'
 
 const reviews = (t: ConfirmSetup) => t.f.ib.visionReviews
 const status = async (t: ConfirmSetup, id: number) => (await t.f.repos.ibPendingRepo.get(t.runId, id))!.status
@@ -11,7 +11,7 @@ const kept = (t: ConfirmSetup, captureId = 7) => t.f.repos.captureImageRepo.isKe
 /** The owner changes a waiting row, as the edit route does. */
 const edit = (t: ConfirmSetup, id: number, over: { shares?: number; price?: bigint; fee?: number | null; filledOn?: string }) =>
   t.f.repos.ibPendingRepo.get(t.runId, id).then((r) => t.f.repos.ibPendingRepo.update(t.runId, id, {
-    side: r!.side, shares: over.shares ?? r!.shares, price: over.price ?? r!.price, fee: over.fee === undefined ? r!.fee : over.fee, filledOn: over.filledOn ?? r!.filledOn,
+    side: r!.side, shares: over.shares ?? r!.shares, price: over.price ?? r!.price, fee: over.fee === undefined ? r!.fee : over.fee, filledOn: over.filledOn ?? r!.filledOn, orderKind: r!.orderKind,
   }))
 
 describe('a confirm that keeps the screenshot', () => {
@@ -19,7 +19,7 @@ describe('a confirm that keeps the screenshot', () => {
     const t = await threeDays()
     const id = await t.pending({ shares: 12, price: 310_200n, orderPrice: 314_000n })
     await edit(t, id, { price: 310_000n })
-    const fillId = await confirmIbPending(t.run, id, t.deps, undefined, true)
+    const fillId = await confirmIbPending(t.run, id, t.deps, await seenOf(t, id), true)
     expect(await kept(t)).toBe(true)
     expect(t.f.captureImages).toHaveLength(1)
     expect(reviews(t)).toEqual([{
@@ -36,8 +36,8 @@ describe('a confirm that keeps the screenshot', () => {
     const b = await threeDays()
     const ida = await a.pending({ shares: 12, price: 310_200n, orderPrice: 314_000n })
     const idb = await b.pending({ shares: 12, price: 310_200n, orderPrice: 314_000n })
-    await confirmIbPending(a.run, ida, a.deps, undefined, true)
-    await confirmIbPending(b.run, idb, b.deps)
+    await confirmIbPending(a.run, ida, a.deps, await seenOf(a, ida), true)
+    await confirmIbPending(b.run, idb, b.deps, await seenOf(b, idb))
     expect(a.f.ib.fills).toEqual(b.f.ib.fills)
     expect(await a.days()).toEqual(await b.days())
   })
@@ -48,9 +48,9 @@ describe('a confirm that keeps the screenshot', () => {
     const untouched = await t.pending({ shares: 5, price: 310_000n, filledOn: A_NEXT }, false)
     const read = await t.pending({ shares: 3, price: 320_000n, fee: 40, filledOn: A_NEXT }, false)
     await edit(t, typed, { fee: 55 })
-    await confirmIbPending(t.run, typed, t.deps, undefined, true)
-    await confirmIbPending(t.run, untouched, t.deps, undefined, true)
-    await confirmIbPending(t.run, read, t.deps, undefined, true)
+    await confirmIbPending(t.run, typed, t.deps, await seenOf(t, typed), true)
+    await confirmIbPending(t.run, untouched, t.deps, await seenOf(t, untouched), true)
+    await confirmIbPending(t.run, read, t.deps, await seenOf(t, read), true)
     expect(reviews(t).map((r) => [r.pendingFillId, r.detectedFee, r.finalFee, r.feeOverridden, r.edited])).toEqual([
       [typed, null, 55, true, true], [untouched, null, feeCents(310_000n, 5, 700), false, false], [read, 40, 40, false, false],
     ])
@@ -63,7 +63,7 @@ describe('a confirm that keeps the screenshot', () => {
       detectedSide: null, detectedShares: null, detectedPrice: null, detectedFee: null, detectedFilledOn: null, detectedAt: null,
     })
     await edit(t, id, { price: 310_000n, fee: 55 })
-    await confirmIbPending(t.run, id, t.deps, undefined, true)
+    await confirmIbPending(t.run, id, t.deps, await seenOf(t, id), true)
     expect(reviews(t)[0]).toMatchObject({
       outcome: 'confirmed', detectedSide: null, detectedShares: null, detectedPrice: null, detectedFilledOn: null, detectedFee: null,
       finalPrice: 310_000n, finalFee: 55, edited: false, feeOverridden: false,
@@ -73,7 +73,7 @@ describe('a confirm that keeps the screenshot', () => {
   test('a row that arrived without a date and keeps its day: the read date is null and the row is not edited', async () => {
     const t = await threeDays()
     const id = await t.pending({ shares: 12, price: 310_200n, orderPrice: 314_000n, dateRead: false })
-    await confirmIbPending(t.run, id, t.deps, undefined, true)
+    await confirmIbPending(t.run, id, t.deps, await seenOf(t, id), true)
     expect(reviews(t)[0]).toMatchObject({ detectedFilledOn: null, finalFilledOn: A_DAY, edited: false })
   })
 })
@@ -86,7 +86,7 @@ describe('a decision that keeps nothing', () => {
     await rejectIbPending(t.run, a, t.deps)
     expect(reviews(t)).toHaveLength(1)
     expect(t.f.captureImages).toHaveLength(1)
-    await confirmIbPending(t.run, b, t.deps)
+    await confirmIbPending(t.run, b, t.deps, await seenOf(t, b))
     expect(t.f.captureImages).toHaveLength(0)
     expect(reviews(t)).toEqual([])
   })
@@ -129,7 +129,7 @@ describe('a refused confirm that asked to keep', () => {
   test('ib-settle-first: the image is not kept, there is no record and the row waits', async () => {
     const t = await threeDays()
     const id = await t.pending({ shares: 215, price: 310_000n, filledOn: A_NEXT })
-    await untouched(t, id, () => confirmIbPending(t.run, id, t.deps, undefined, true), 'ib-settle-first')
+    await untouched(t, id, async () => confirmIbPending(t.run, id, t.deps, await seenOf(t, id), true), 'ib-settle-first')
   })
 
   test('ib-pending-changed: the image is not kept, there is no record and the row waits', async () => {
@@ -143,7 +143,7 @@ describe('a refused confirm that asked to keep', () => {
     const t = await threeDays()
     const id = await t.pending({ shares: 12, price: 310_200n, orderPrice: 314_000n })
     t.f.repos.ibFillRepo.insert = async () => { throw new Error('db down') }
-    await untouched(t, id, () => confirmIbPending(t.run, id, t.deps, undefined, true), 'db down')
+    await untouched(t, id, async () => confirmIbPending(t.run, id, t.deps, await seenOf(t, id), true), 'db down')
   })
 })
 
@@ -154,7 +154,7 @@ describe('a capture decided over time', () => {
     const second = await t.pending({ side: 'sell', shares: 3, price: 315_000n, filledOn: A_NEXT }, false)
     const third = await t.pending({ shares: 12, price: 300_000n, orderPrice: 305_500n }, false)
     await edit(t, first, { price: 300_100n })
-    await confirmIbPending(t.run, first, t.deps, undefined, true)
+    await confirmIbPending(t.run, first, t.deps, await seenOf(t, first), true)
     await rejectIbPending(t.run, second, t.deps)
     expect(await kept(t)).toBe(true)
     expect(await confirmAllIbPending(t.run, t.deps)).toMatchObject({ confirmed: 1, refused: [] })
@@ -209,8 +209,8 @@ describe('the keep flag is only raised', () => {
     const t = await threeDays()
     const a = await t.pending({ shares: 5, price: 310_000n })
     const b = await t.pending({ shares: 3, price: 320_000n, filledOn: A_NEXT }, false)
-    await confirmIbPending(t.run, a, t.deps, undefined, true)
-    await confirmIbPending(t.run, b, t.deps)
+    await confirmIbPending(t.run, a, t.deps, await seenOf(t, a), true)
+    await confirmIbPending(t.run, b, t.deps, await seenOf(t, b))
     expect(await kept(t)).toBe(true)
     expect(t.f.captureImages).toHaveLength(1)
   })
@@ -229,7 +229,7 @@ describe('a failure while the screenshot is dropped', () => {
     const t = await threeDays()
     const id = await t.pending({ shares: 12, price: 310_200n, orderPrice: 314_000n })
     t.f.repos.captureImageRepo.isKept = async () => { throw new Error('db down') }
-    const lines = await quietly(() => confirmIbPending(t.run, id, t.deps))
+    const lines = await quietly(async () => confirmIbPending(t.run, id, t.deps, await seenOf(t, id)))
     expect(await status(t, id)).toBe('confirmed')
     expect(t.f.captureImages).toHaveLength(1)
     expect(reviews(t)).toHaveLength(1)

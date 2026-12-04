@@ -31,7 +31,7 @@ function endBooks(parts: IbParts, cycle: IbCycleRow, morning: ISODate): IbBooks 
 }
 
 /** Whether the cycle still held shares before `morning`: an end found on that morning then rests on the split dated on it. */
-const heldBefore = (parts: IbParts, cycle: IbCycleRow, morning: ISODate): boolean => endBooks(parts, cycle, morning).shares > 0
+export const heldBefore = (parts: IbParts, cycle: IbCycleRow, morning: ISODate): boolean => endBooks(parts, cycle, morning).shares > 0
 
 /**
  * Whether the end found on `morning` rests on an assumption. The next cycle's pool is frozen from that end, so every day before the end

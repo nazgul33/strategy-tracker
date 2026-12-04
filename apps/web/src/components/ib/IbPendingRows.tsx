@@ -2,11 +2,9 @@
 // It reads the list once and draws each assumed day through `renderDay`, with that day's waiting rows under it; the days that
 // have waiting rows but are not assumed come after, each in a section of its own. Confirm all sits above the first group.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { ApiError } from '../../api';
 import { ibApi } from '../../api.ib';
-import type { IbConfirmAllResult, IbPendingDto } from '../../api.ib.pending.types';
+import type { IbPendingDto } from '../../api.ib.pending.types';
 import type { IbAssumedDayDto } from '../../api.ib.types';
-import { errorText, isRefusal } from '../../errortext';
 import { isoDate } from '../../format';
 import { useT } from '../../i18n';
 import { KeepImagePrompt } from '../forms/KeepImagePrompt';
@@ -17,6 +15,7 @@ import { IbConfirmAllSummary } from './IbConfirmAllSummary';
 import { IbPendingRowDialog } from './IbPendingRowDialog';
 import { IbPendingRowTable } from './IbPendingRowTable';
 import { groupPendingByDay, leftByConfirmAll, orderLineText, settlesDay, unmatchedFilled } from './ibPendingRowText';
+import { useIbPendingActions } from './useIbPendingActions';
 import { useKeepAsk } from './useKeepAsk';
 
 export interface IbPendingRowsProps {
@@ -35,14 +34,13 @@ export interface IbPendingRowsProps {
   disabled?: boolean;
   /** Told when a row action, Confirm all or a read of the list starts and ends: the panel's settle buttons wait for it. */
   onBusyChange?: (busy: boolean) => void;
+  /** Told when a row action or Confirm all starts: the panel drops the notes of its earlier results. */
+  onAction?: () => void;
   /** Draws an assumed day: its head and orders, with `rows` (its waiting fills; null when none wait) under them. */
   renderDay: (day: IbAssumedDayDto, rows: ReactNode) => ReactNode;
 }
 
-// One action at a time; 'list' is the re-read that follows an edit.
-type Busy = number | 'all' | 'list' | null;
-
-export function IbPendingRows({ runId, costPpm, days, onChanged, refreshKey, warnDays = [], disabled = false, onBusyChange, renderDay }: IbPendingRowsProps) {
+export function IbPendingRows({ runId, costPpm, days, onChanged, refreshKey, warnDays = [], disabled = false, onBusyChange, onAction, renderDay }: IbPendingRowsProps) {
   const t = useT();
   const { data, error, reload } = useAsync(() => ibApi.listPending(runId), [runId]);
   // Every read of the list after the first, whatever started it: the rows on screen are stale until it lands.
@@ -62,83 +60,14 @@ export function IbPendingRows({ runId, costPpm, days, onChanged, refreshKey, war
     void read();
   }, [refreshKey, read]);
   const [editing, setEditing] = useState<IbPendingDto | null>(null);
-  const [busy, setBusy] = useState<Busy>(null);
-  const [rowErrors, setRowErrors] = useState<Record<number, string>>({});
-  const [summary, setSummary] = useState<{ result: IbConfirmAllResult; rows: IbPendingDto[] } | null>(null);
-  const [panelError, setPanelError] = useState<string | null>(null);
-  const [resent, setResent] = useState(false);
-  // `busy` is the state of the render a handler was made in; this also stops a second call made before the next render.
-  const acting = useRef(false);
-
-  const clearNotes = () => {
-    setSummary(null);
-    setPanelError(null);
-    setResent(false);
-  };
-
-  // Re-reads the list, then lets the run page re-read its books, counts and assumed days.
-  const refresh = async () => {
-    await read();
-    onChanged();
-  };
-
-  // Runs one action: the second call before the first has ended is dropped.
-  const exclusive = async (who: Busy, run: () => Promise<void>) => {
-    if (acting.current) return;
-    acting.current = true;
-    setBusy(who);
-    try {
-      await run();
-    } finally {
-      acting.current = false;
-      setBusy(null);
-    }
-  };
-
-  const decide = (row: IbPendingDto, action: 'confirm' | 'reject', keepImage?: boolean) =>
-    exclusive(row.id, async () => {
-      clearNotes();
-      setRowErrors((prev) => ({ ...prev, [row.id]: '' }));
-      try {
-        if (action === 'confirm') setResent((await ibApi.confirmPending(runId, row, keepImage)).resent);
-        else await ibApi.rejectPending(runId, row.id, keepImage);
-        await refresh();
-      } catch (err) {
-        if (isRefusal(err)) {
-          setRowErrors((prev) => ({ ...prev, [row.id]: errorText(err, t, 'ibErr') }));
-        } else {
-          // The row may be gone (decided elsewhere) or the answer may have been lost: say it here, then look again.
-          setPanelError(errorText(err, t, 'ibErr'));
-          await refresh();
-        }
-      }
-    });
-
+  const { busy, rowErrors, setRowErrors, summary, panelError, resent, acting, decide, confirmAll, settle, dialog } = useIbPendingActions(
+    runId,
+    data ?? [],
+    read,
+    onChanged,
+    onAction,
+  );
   const { keepAsk, asking, ask, closeAsk, choose } = useKeepAsk(acting, decide);
-
-  const confirmAll = () =>
-    exclusive('all', async () => {
-      const snapshot = data ?? [];
-      setRowErrors({});
-      clearNotes();
-      try {
-        const result = await ibApi.confirmAllPending(runId);
-        setSummary({ result, rows: snapshot });
-        await refresh();
-      } catch (err) {
-        // The server books row by row, so some may have been booked before it failed.
-        setPanelError(`${errorText(err, t, 'ibErr')} ${t('ib.confirmAll.maybeBooked')}`);
-        await refresh();
-      }
-    });
-
-  // After an edit is saved, or after the dialog found its row already decided: stay busy until the list is back.
-  const settle = (message?: string) =>
-    exclusive('list', async () => {
-      clearNotes();
-      if (message !== undefined) setPanelError(message);
-      await refresh();
-    });
 
   const saved = () => {
     if (editing) setRowErrors((prev) => ({ ...prev, [editing.id]: '' }));
@@ -159,6 +88,7 @@ export function IbPendingRows({ runId, costPpm, days, onChanged, refreshKey, war
       busy={blocked}
       busyRow={typeof busy === 'number' ? busy : null}
       rowErrors={rowErrors}
+      warnDays={warnDays}
       onEdit={(row) => {
         if (!asking.current) setEditing(row);
       }}
@@ -270,6 +200,7 @@ export function IbPendingRows({ runId, costPpm, days, onChanged, refreshKey, war
           onStale={(message) => void settle(message)}
         />
       )}
+      {dialog}
     </div>
   );
 }

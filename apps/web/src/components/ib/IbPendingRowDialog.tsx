@@ -4,13 +4,15 @@ import { useRef, useState, type FormEvent } from 'react';
 import { ApiError } from '../../api';
 import { ibApi } from '../../api.ib';
 import type { IbPendingDto, IbPendingInput } from '../../api.ib.pending.types';
-import type { IbSide } from '../../api.ib.types';
+import type { IbOrderKind, IbSide } from '../../api.ib.types';
 import { autoFeeUsd } from '../../autofee';
 import { errorText, isRefusal } from '../../errortext';
 import { centsToUsdText, isoDate, priceInputValue } from '../../format';
 import { useT } from '../../i18n';
 import { Button, Field, Input, Modal, Select } from '../ui';
+import { IB_ORDER_KINDS } from './ibEntryText';
 import { ibFillChecks } from './ibFillChecks';
+import { rowKindText } from './ibText';
 
 export interface IbPendingRowDialogProps {
   runId: number;
@@ -33,6 +35,8 @@ export function IbPendingRowDialog({ runId, costPpm, row, onClose, onSaved, onSt
   const [price, setPrice] = useState(priceInputValue(row.price));
   const [fee, setFee] = useState(row.fee === null ? '' : centsToUsdText(row.fee));
   const [filledOn, setFilledOn] = useState(isoDate(row.filledOn));
+  // '' is no saved kind: the row books the matched order's kind, if it has one.
+  const [orderKind, setOrderKind] = useState<IbOrderKind | ''>(row.orderKind ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [stale, setStale] = useState(false);
@@ -53,7 +57,7 @@ export function IbPendingRowDialog({ runId, costPpm, row, onClose, onSaved, onSt
       setError(checked.error);
       return;
     }
-    const body: IbPendingInput = checked.value;
+    const body: IbPendingInput = { ...checked.value, orderKind: orderKind === '' ? null : orderKind };
     saving.current = true;
     setBusy(true);
     try {
@@ -111,6 +115,18 @@ export function IbPendingRowDialog({ runId, costPpm, row, onClose, onSaved, onSt
         </Field>
         <Field label={t('manualFilledOn')}>
           <Input type="date" data-testid="ibPendingDateInput" value={filledOn} onChange={(e) => setFilledOn(e.target.value)} required />
+        </Field>
+        <Field label={`${t('ib.fill.kind')} (${t('optional')})`}>
+          <Select data-testid="ibPendingKindSelect" value={orderKind} onChange={(e) => setOrderKind(e.target.value as IbOrderKind | '')}>
+            <option value="">
+              {row.order === null ? t('ib.fill.kindNone') : t('ib.pendingRows.kindFromOrder', { kind: rowKindText(t, row.order.kind) })}
+            </option>
+            {IB_ORDER_KINDS.map((kind) => (
+              <option key={kind} value={kind}>
+                {rowKindText(t, kind)}
+              </option>
+            ))}
+          </Select>
         </Field>
         {error !== null && (
           <p role="alert" data-testid="error" className="text-sm text-red-600 dark:text-red-400">

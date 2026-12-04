@@ -9,10 +9,10 @@
  *   day 4  normal mode again; the rows of days 2 to 4 check out; a change dated day 5 is written and then deleted by a save with no
  *          flip, which replaces the day-4 row; a threshold that does not fit the splits is refused; the run is closed
  * The three parts of `e2e-ib-reverse-more.ts` are called inside day 4: the take-back of the pending day-5 change (right after it is written), the
- * carry-over (after day 4 is settled: a sale of every share dated day 3 ends cycle 1, a change is written in cycle 2, deleting the sale reopens
- * cycle 1, which takes the change over, and the change is taken back there) and, after the close, the refusal of a take-back on a closed run.
- * The story books nothing after day 1 but the carry-over's sale, which it deletes again: each day it does not book is settled as nothing filled,
- * so that no order of it is assumed.
+ * locked cycle (after day 4 is settled: a sale of every share dated day 3 asks for the end of cycle 1 and, accepted, ends it, a change is written in
+ * cycle 2, the sale cannot be deleted or edited any more, and the change is taken back in cycle 2) and, after the close, the refusal of a take-back
+ * on a closed run. The story books nothing after day 1 but that sale: each day it does not book is settled as nothing filled, so that no order of
+ * it is assumed.
  */
 import { prevTradingDay, type ISODate } from '../packages/calendar/src/index'
 import { formatUsd } from '../packages/core/src/money'
@@ -22,7 +22,7 @@ import type { DayDeps } from '../apps/server/src/pipeline/day'
 import { jsonOf, type E2eCtx } from './e2e-ctx'
 import { morning } from './e2e-ib-assumed-kit'
 import { joined, makeIbKit, px, row, SPLITS, type IbKit } from './e2e-ib-kit'
-import { takeBackOnDay4, carryOver, closedRefusal } from './e2e-ib-reverse-more'
+import { takeBackOnDay4, lockedCycle, closedRefusal } from './e2e-ib-reverse-more'
 import { changes, check, mark, R, RV, RV_NAME, save, saveBody } from './e2e-ib-reverse-kit'
 import { closeOthers } from './e2e-split-calendar-ib'
 
@@ -183,7 +183,7 @@ async function normalAgain(k: IbKit): Promise<void> {
   'splits 40 with 300 fits the next cycle and not this one: 400 invalid reverseAboveTenths on the save and the check, nothing stored (the run still reads 20 splits and 185)')
 
   await k.settle(R(4))
-  await carryOver(k)
+  await lockedCycle(k)
   const closed = await k.send('PATCH', `/ib/runs/${k.state.id}`, { status: 'closed' })
   c.ok(closed.status === 200 && (await k.detail()).run.status === 'closed', 'the run is closed')
   await closedRefusal(k)

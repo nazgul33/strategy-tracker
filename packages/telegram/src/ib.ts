@@ -4,6 +4,7 @@ import { assumedDayBlocks, assumedSplitLines, candleTime, type IbAssumedDayLine,
 import { px, word } from './ib-words'
 
 export { renderIbTakeProfit, type IbTakeProfitView } from './ib-take-profit'
+export { renderIbCycleEnds, renderIbCycleEndBlocked, type IbCycleEndView, type IbCycleEndBlockedView } from './ib-cycle-end'
 export { ibAssumedThrough, type IbAssumedDayLine, type IbAssumedRowLine, type IbAssumedSplitLine } from './ib-assumed'
 
 export interface IbOrderLine { side: 'buy' | 'sell'; type: 'loc' | 'moc' | 'limit'; kind: string; price: bigint | null; shares: number; remarks: string[] }

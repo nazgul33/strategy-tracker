@@ -4,6 +4,7 @@ import { defaultIbSettings } from '@st/strategies/infinite-buying'
 import { IbNotFoundError } from '../src/domain/ib/booking'
 import { confirmIbPending, dropImageIfDone, editIbPending, listIbPending, rejectIbPending } from '../src/domain/ib/pending'
 import { A_DAY, A_NEXT, A_START, A_TICKER, DAY_ORDERS, assumedSetup } from './ib-assumed-fixture'
+import { seenOf } from './ib-pending-confirm-fixture'
 import { decide, decideReject } from './ib-review-fixture'
 
 const NOW = { today: A_NEXT, time: '10:00' }
@@ -45,7 +46,8 @@ describe('listIbPending', () => {
     expect(rows.map((r) => [r.id, r.label])).toEqual([[exact, 'as-expected'], [loose, 'not-expected'], [late, 'no-orders']])
     expect(rows[0]).toEqual({
       id: exact, captureId: 7, side: 'buy', shares: 12, price: 310_200n, fee: null, filledOn: A_DAY, dateRead: true, dupPrice: null, orderPrice: 314_000n,
-      createdAt: expect.any(String), dateAfterToday: false, hasImage: true, imageKept: false, label: 'as-expected', edited: false,
+      createdAt: expect.any(String), dateAfterToday: false, hasImage: true, imageKept: false, label: 'as-expected', edited: false, cycleClosed: false,
+      orderKind: null, bookKind: 'main', settledByHand: false,
       order: { side: 'buy', type: 'loc', kind: 'main', price: 314_000n, shares: 12, outcome: 'filled', fillPrice: 310_200n },
     })
     expect(rows[1]!.order).toBeNull()
@@ -87,7 +89,7 @@ describe('listIbPending', () => {
     await t.pending({ shares: 6, captureId: 9 }, false)
     const kept = () => listIbPending(t.run, t.deps).then((rows) => rows.map((r) => [r.captureId, r.hasImage, r.imageKept]))
     expect(await kept()).toEqual([[7, true, false], [8, true, false], [9, false, false], [7, true, false]])
-    await confirmIbPending(t.run, first, t.deps, undefined, true)
+    await confirmIbPending(t.run, first, t.deps, await seenOf(t, first), true)
     expect(await kept()).toEqual([[8, true, false], [9, false, false], [7, true, true]])
     expect((await listIbPending(t.run, t.deps)).find((r) => r.id === sibling)!.imageKept).toBe(true)
     t.f.captureImages.length = 0
@@ -162,10 +164,10 @@ describe('editIbPending', () => {
     }
   })
 
-  test('accepts a date after today; an order kind in the body is ignored', async () => {
+  test('accepts a date after today', async () => {
     const t = await setup()
     const id = await t.pending()
-    await editIbPending(t.run, id, { ...GOOD, filledOn: '2026-12-20', orderKind: 'no-such-kind' }, t.deps)
+    await editIbPending(t.run, id, { ...GOOD, filledOn: '2026-12-20' }, t.deps)
     expect((await t.stored(id))!.filledOn).toBe('2026-12-20')
   })
 

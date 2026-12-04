@@ -1,7 +1,8 @@
 import { Hono } from 'hono'
 import { jsonBig, type HttpDeps } from '../app'
 import { confirmIbPending, editIbPending, listIbPending, parseKeepImage, parseSeen, rejectIbPending } from '../../domain/ib/pending'
-import { confirmAllIbPending } from '../../domain/ib/pending-all'
+import { confirmAllIbPending, IbConfirmAllAborted, type IbConfirmAllResult } from '../../domain/ib/pending-all'
+import { readAccept } from '../../domain/ib/write-errors'
 import { ibRouteHelpers } from './ib-entries'
 
 /** The waiting rows of a screenshot: list, edit, confirm, reject. */
@@ -14,22 +15,34 @@ export function ibPendingRouter(deps: HttpDeps): Hono {
     await editIbPending(run, pid, await readBody(c), readDeps())
     return c.body(null, 204)
   }, 'pid'))
-  // The optional body `{ seen: { label, kind, marked }, keepImage }`: `seen` is what the page showed of the row (a row that reads otherwise now is 409
-  // `ib-pending-changed`), `keepImage: true` keeps the screenshot (a refused confirm keeps nothing). The reject reads `keepImage` the same way.
+  // The body `{ seen: { label, kind, marked }, keepImage }`: `seen` is required (422 `invalid-body` without it, nothing booked) and is what the page
+  // showed of the row (a row that reads otherwise now is 409 `ib-pending-changed`), `keepImage: true` keeps the screenshot (a refused confirm keeps
+  // nothing). The reject reads `keepImage` the same way.
+  // `acceptCycleEnd: true` accepts that the confirm ends the cycle (else 409 `ib-cycle-ends`, and the row keeps waiting).
   // The confirm is committed before the orders are sent again; the resend never rejects, and `resent` says whether the orders went out.
   r.post('/runs/:id/pending/:pid/confirm', route(async (c, run, pid) => {
     const rd = readDeps()
     const body = await readBody(c)
-    const fillId = await confirmIbPending(run, pid, rd, parseSeen(body), parseKeepImage(body))
+    const fillId = await confirmIbPending(run, pid, rd, parseSeen(body), parseKeepImage(body), readAccept(body))
     return c.json({ fillId, resent: await resendAfter(run, rd.now) }, 201)
   }, 'pid'))
   // The rows are booked a day at a time, each day whole or not at all; the orders are sent again once, after the last day, and only when a row was booked.
-  // An error that is not a refusal answers 500 and sends nothing, although days booked before it may have changed the orders: the web says that some
-  // rows may have been booked, and the run page's "orders differ" note (`sent`) offers the resend.
+  // The press reads `acceptCycleEnd` from its body: a day that would end the cycle stops it (`cycleEnds` in the answer) unless the owner accepted
+  // that end, which the flag does for one end only. The answer carries bigint prices, so it goes through `jsonBig`.
+  // An error that is not a refusal answers 500, but the days booked before it may have changed the orders: they are sent again first
+  // (`IbConfirmAllAborted` carries what was booked), and the web says that some rows may have been booked.
   r.post('/runs/:id/pending/confirm-all', route(async (c, run) => {
     const rd = readDeps()
-    const res = await confirmAllIbPending(run, rd)
-    return c.json({ ...res, resent: res.confirmed > 0 && (await resendAfter(run, rd.now)) })
+    const accept = readAccept(await readBody(c))
+    let res: IbConfirmAllResult
+    try {
+      res = await confirmAllIbPending(run, rd, accept)
+    } catch (e) {
+      if (!(e instanceof IbConfirmAllAborted)) throw e
+      if (e.result.confirmed > 0) await resendAfter(run, rd.now)
+      throw e.cause
+    }
+    return c.json(jsonBig({ ...res, resent: res.confirmed > 0 && (await resendAfter(run, rd.now)) }))
   }))
   r.post('/runs/:id/pending/:pid/reject', route(async (c, run, pid) => {
     await rejectIbPending(run, pid, readDeps(), parseKeepImage(await readBody(c)))

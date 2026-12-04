@@ -25,7 +25,7 @@ export interface IbParts {
   reverseChanges?: IbReverseChangeRow[]
 }
 export interface IbLoadRepos
-  extends Pick<IbRepos, 'ibRunRepo' | 'ibCycleRepo' | 'ibFillRepo' | 'ibCorrectionRepo' | 'ibHoldRepo' | 'ibRefPriceRepo' | 'ibDayLogRepo' | 'ibSettledDayRepo' | 'ibReverseChangeRepo'> {
+  extends Pick<IbRepos, 'ibRunRepo' | 'ibCycleRepo' | 'ibFillRepo' | 'ibCorrectionRepo' | 'ibHoldRepo' | 'ibRefPriceRepo' | 'ibDayLogRepo' | 'ibSettledDayRepo' | 'ibSettleRepo' | 'ibReverseChangeRepo'> {
   priceHistoryRepo: { listForTicker(ticker: string, from?: string): Promise<{ tradeDate: string; close: bigint; high: bigint | null }[]> }
   priceSplitRepo: Pick<PriceSplitRepo, 'listForTicker'>
   priceBarRepo: Pick<PriceBarRepo, 'barsOn'>

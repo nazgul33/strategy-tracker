@@ -125,7 +125,7 @@ describe('onIbAction: the "Split as assumed" button', () => {
   })
 
   test.each([
-    'ib:s:5:2026-13-40', 'ib:x:1', `ib:s:200001:${IB_TODAY}:x`, `ib:s:abc:${IB_TODAY}`, `ib:s::${IB_TODAY}`, `ib:s:200001:${IB_TODAY}\n`,
+    'ib:s:5:2026-13-40', 'ib:x:abc', `ib:s:200001:${IB_TODAY}:x`, `ib:s:abc:${IB_TODAY}`, `ib:s::${IB_TODAY}`, `ib:s:200001:${IB_TODAY}\n`,
     `ib:s:99999999999999999999:${IB_TODAY}`, `ib:s:0:${IB_TODAY}`, 'ib:', 'ib:s:200001',
   ])('%j answers ib-action-failed and reads nothing', async (data) => {
     const s = await setup()

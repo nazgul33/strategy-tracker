@@ -141,11 +141,6 @@ describeIf('db integration: infinite buying repositories', () => {
     expect((await repos.ibCycleRepo.listForRun(ibId)).map((c) => c.seq)).toEqual([1, 2, 3])
     expect(await repos.ibCycleRepo.latest(ibId)).toMatchObject({ id: third, seq: 3, openFillId: 4_321, surplusCents: 4_000, splits: 20 })
     expect(second).not.toBe(third)
-    const other = await repos.ibRunRepo.create(newIb())
-    await repos.ibCycleRepo.deleteById(other, third)
-    expect(await repos.ibCycleRepo.listForRun(ibId)).toHaveLength(3)
-    await repos.ibCycleRepo.deleteById(ibId, third)
-    expect((await repos.ibCycleRepo.latest(ibId))!.seq).toBe(2)
   })
 
   test('fills are run-scoped and listed by date, then id', async () => {

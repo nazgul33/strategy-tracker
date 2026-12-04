@@ -30,6 +30,8 @@ const days: ISODate[] = [nextTradingDay(R(5))]
 while (days.length < 3) days.push(nextTradingDay(days.at(-1)!))
 /** The n-th trading day of the story (1 to 3). */
 const P = (n: number): ISODate => days[n - 1]!
+/** The same day helper for the step that follows (its own name: the capture kit exports a `P` of its own). */
+export const PRICE_DAY = P
 
 export async function checkIbPrice(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, sent: readonly { text: string }[]): Promise<void> {
   const closes = { [prevTradingDay(P(1))]: '10.00', [P(1)]: '8.40', [P(2)]: '9.00' }

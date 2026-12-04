@@ -1,0 +1,50 @@
+// Words of the cycle-end refusals of the IB routes: the blocked refusal with a line per day, and the days the warning lists.
+import { ApiError } from '../../api';
+import type { IbCycleEndBookDto, IbCycleEndBlockedDto, IbCycleEndDto } from '../../api.ib.types';
+import { errorText, type Translate } from '../../errortext';
+import { isoDate, priceUsd } from '../../format';
+import { rowKindText } from './ibText';
+
+const WHY_KEY: Record<IbCycleEndBlockedDto['days'][number]['why'], string> = {
+  flagged: 'ib.cycleEnd.why.flagged',
+  'wait-close': 'ib.cycleEnd.why.waitClose',
+  'sale-before-close': 'ib.cycleEnd.why.saleBeforeClose',
+};
+
+/** The body of a 409 `ib-cycle-ends`, read defensively: a field that is missing or of another shape reads as empty. */
+export function cycleEndOf(body: Record<string, unknown>): IbCycleEndDto {
+  return {
+    endsOn: typeof body.endsOn === 'string' ? body.endsOn : '',
+    seq: typeof body.seq === 'number' ? body.seq : 0,
+    book: Array.isArray(body.book) ? (body.book as IbCycleEndBookDto[]) : [],
+  };
+}
+
+/** One day of the warning: its date and its assumed fills, or "nothing filled". */
+export function cycleEndDayText(t: Translate, day: IbCycleEndBookDto): string {
+  const date = isoDate(day.date);
+  if (day.fills.length === 0) return t('ib.cycleEnd.bookDayNone', { date });
+  const fills = day.fills
+    .map((f) =>
+      t('ib.cycleEnd.fill', {
+        side: t(f.side === 'buy' ? 'orderSideBuy' : 'orderSideSell'),
+        shares: f.shares,
+        price: priceUsd(f.price),
+        kind: rowKindText(t, f.kind),
+      }),
+    )
+    .join(', ');
+  return t('ib.cycleEnd.bookDay', { date, fills });
+}
+
+/** For an ApiError 'ib-cycle-end-blocked': the refusal's own line, then one line per day that cannot be booked yet. Null for any other error. */
+export function cycleEndBlockedText(err: unknown, t: Translate): string | null {
+  if (!(err instanceof ApiError) || err.code !== 'ib-cycle-end-blocked') return null;
+  const days = Array.isArray(err.body.days) ? (err.body.days as IbCycleEndBlockedDto['days']) : [];
+  // A reason this version does not know is shown as the date alone.
+  const lines = days.map((d) => (Object.hasOwn(WHY_KEY, d.why) ? t(WHY_KEY[d.why], { date: isoDate(d.date) }) : isoDate(d.date)));
+  return [t('ibErr.ib-cycle-end-blocked'), ...lines].join('\n');
+}
+
+/** The error place's text of a failed IB write: the blocked refusal with its days, else the worded code. */
+export const ibWriteErrorText = (err: unknown, t: Translate): string => cycleEndBlockedText(err, t) ?? errorText(err, t, 'ibErr');

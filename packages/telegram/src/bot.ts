@@ -155,3 +155,13 @@ export function buildIbOrdersKeyboard(runId: number, splits: { effectiveOn: stri
     ],
   }
 }
+
+/** The warning before a press ends a cycle: one row, Confirm (`confirmData`: `ib:fc:<runId>:<date>` or `ib:sc:<runId>:<date>`) and Cancel (`ib:x:<runId>`). */
+export function buildIbCycleEndKeyboard(runId: number, confirmData: string, labels: { confirm: string; cancel: string }) {
+  return {
+    inline_keyboard: [[
+      { text: labels.confirm, callback_data: confirmData },
+      { text: labels.cancel, callback_data: `ib:x:${runId}` },
+    ]],
+  }
+}

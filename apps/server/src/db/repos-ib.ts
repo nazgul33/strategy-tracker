@@ -3,17 +3,28 @@ import { INFINITE_BUYING } from '@st/strategies/infinite-buying'
 import * as s from './schema'
 import { lightFields } from '../domain/ib/log-light'
 import { SENT_KINDS } from '../domain/ib/sent-orders'
-import type { Db } from './db-type'
+import type { Db, DbOrTx } from './db-type'
 import { normTicker } from './repos-bars'
 import { getIbPendingRepo } from './repos-ib-pending'
-import { getIbReverseRepo, moveReverseChangesOnDelete, rewriteReverseChanges } from './repos-ib-reverse'
+import { getIbSettleRepos, writeClosing } from './repos-ib-settle'
+import { getIbReverseRepo, rewriteReverseChanges } from './repos-ib-reverse'
 import { getIbVisionReviewRepo } from './repos-ib-vision'
 import {
   IbNameTakenError,
-  type IbCorrectionRepo, type IbCycleRepo, type IbDayLogRepo, type IbDayNoticeRepo, type IbFillRepo, type IbHoldRepo,
+  type IbClosing, type IbCorrectionRepo, type IbCycleRepo, type IbDayLogRepo, type IbDayNoticeRepo, type IbFillRepo, type IbHoldRepo,
   type IbRefPriceRepo, type IbRefPriceRow,
-  type IbRepos, type IbRunRepo, type IbRunRow, type IbSettledDayRepo, type IbSettledHow,
+  type IbRepos, type IbRunRepo, type IbRunRow,
 } from '../domain/ib/repo-types'
+
+/** `write`, and with a closing (an accepted cycle end) its record in the same transaction: nothing of either stays when one fails. */
+async function inTransaction<T>(db: Db, closing: IbClosing | undefined, runId: number, write: (q: DbOrTx) => Promise<T>): Promise<T> {
+  if (closing === undefined) return write(db)
+  return db.transaction(async (tx) => {
+    const out = await write(tx)
+    await writeClosing(tx, runId, closing)
+    return out
+  })
+}
 
 // Key order is the IbRunRow key order.
 const ibRunColumns = {
@@ -103,36 +114,33 @@ export function getIbRepos(db: Db): IbRepos {
       const [res] = await db.insert(s.ibCycles).values(cycle)
       return res.insertId
     },
-    async deleteById(runId, id) {
-      await db.transaction(async (tx) => {
-        await moveReverseChangesOnDelete(tx, runId, id)
-        await tx.delete(s.ibCycles).where(and(eq(s.ibCycles.id, id), eq(s.ibCycles.runId, runId)))
-      })
-    },
   } satisfies IbCycleRepo
 
+  // `settle_id` is the settle record's link, not a part of a fill.
+  const { settleId: _settleId, ...fillColumns } = getTableColumns(s.ibFills)
   const ibFillRepo = {
-    async listForRun(runId) { return db.select().from(s.ibFills).where(eq(s.ibFills.runId, runId)).orderBy(s.ibFills.filledOn, s.ibFills.id) },
+    async listForRun(runId) { return db.select(fillColumns).from(s.ibFills).where(eq(s.ibFills.runId, runId)).orderBy(s.ibFills.filledOn, s.ibFills.id) },
     async get(runId, id) {
-      const rows = await db.select().from(s.ibFills).where(and(eq(s.ibFills.id, id), eq(s.ibFills.runId, runId)))
+      const rows = await db.select(fillColumns).from(s.ibFills).where(and(eq(s.ibFills.id, id), eq(s.ibFills.runId, runId)))
       return rows[0] ?? null
     },
-    async insert(f) {
-      const [res] = await db.insert(s.ibFills).values(f)
-      return res.insertId
+    async insert(f, closing) {
+      return inTransaction(db, closing, f.runId, async (q) => (await q.insert(s.ibFills).values(f))[0].insertId)
     },
-    async update(runId, id, p) {
-      await db.update(s.ibFills)
-        .set({
-          side: p.side, shares: p.shares, price: p.price, fee: p.fee, filledOn: p.filledOn, orderKind: p.orderKind,
-          ...(p.dayPart === undefined ? {} : { dayPart: p.dayPart }),
-          // A fill the owner edited is no longer the app's assumption.
-          source: sql`CASE WHEN ${s.ibFills.source} = 'assumed' THEN 'manual' ELSE ${s.ibFills.source} END`,
-        })
-        .where(and(eq(s.ibFills.id, id), eq(s.ibFills.runId, runId)))
+    async update(runId, id, p, closing) {
+      await inTransaction(db, closing, runId, async (q) => {
+        await q.update(s.ibFills)
+          .set({
+            side: p.side, shares: p.shares, price: p.price, fee: p.fee, filledOn: p.filledOn, orderKind: p.orderKind,
+            ...(p.dayPart === undefined ? {} : { dayPart: p.dayPart }),
+            // A fill the owner edited is no longer the app's assumption.
+            source: sql`CASE WHEN ${s.ibFills.source} = 'assumed' THEN 'manual' ELSE ${s.ibFills.source} END`,
+          })
+          .where(and(eq(s.ibFills.id, id), eq(s.ibFills.runId, runId)))
+      })
     },
-    async deleteById(runId, id) {
-      await db.delete(s.ibFills).where(and(eq(s.ibFills.id, id), eq(s.ibFills.runId, runId)))
+    async deleteById(runId, id, closing) {
+      await inTransaction(db, closing, runId, async (q) => { await q.delete(s.ibFills).where(and(eq(s.ibFills.id, id), eq(s.ibFills.runId, runId))) })
     },
   } satisfies IbFillRepo
 
@@ -140,9 +148,8 @@ export function getIbRepos(db: Db): IbRepos {
     async listForRun(runId) {
       return db.select().from(s.ibCorrections).where(eq(s.ibCorrections.runId, runId)).orderBy(s.ibCorrections.effectiveOn, s.ibCorrections.id)
     },
-    async insert(c) {
-      const [res] = await db.insert(s.ibCorrections).values(c)
-      return res.insertId
+    async insert(c, closing) {
+      return inTransaction(db, closing, c.runId, async (q) => (await q.insert(s.ibCorrections).values(c))[0].insertId)
     },
     async deleteById(runId, id) {
       await db.delete(s.ibCorrections).where(and(eq(s.ibCorrections.id, id), eq(s.ibCorrections.runId, runId)))
@@ -234,29 +241,7 @@ export function getIbRepos(db: Db): IbRepos {
     },
   } satisfies IbDayLogRepo
 
-  // The no-op update keeps a mark that is already there; unlike INSERT IGNORE it still refuses a bad value.
-  const markIn = (q: Pick<Db, 'insert'>, runId: number, tradeDate: string, how: IbSettledHow) =>
-    q.insert(s.ibSettledDays).values({ runId, tradeDate, how }).onDuplicateKeyUpdate({ set: { runId: sql`${s.ibSettledDays.runId}` } })
-  const ibSettledDayRepo = {
-    async listForRun(runId) { return db.select().from(s.ibSettledDays).where(eq(s.ibSettledDays.runId, runId)).orderBy(s.ibSettledDays.tradeDate) },
-    async mark(runId, tradeDate, how) { await markIn(db, runId, tradeDate, how) },
-    async settle(runId, days, fills) {
-      const foreign = fills.find((f) => f.runId !== runId)
-      if (foreign !== undefined) throw new Error(`ib settle for run ${runId} was given a fill of run ${foreign.runId}`)
-      if (days.length === 0 && fills.length === 0) return []
-      return db.transaction(async (tx) => {
-        const ids: number[] = []
-        for (const f of fills) {
-          const [res] = await tx.insert(s.ibFills).values(f)
-          ids.push(res.insertId)
-        }
-        for (const d of days) await markIn(tx, runId, d.tradeDate, d.how)
-        return ids
-      })
-    },
-  } satisfies IbSettledDayRepo
-
-  // The no-op update keeps the row that is there, as `markIn` does.
+  // The no-op update keeps the row that is there, as a settled-day mark does.
   const ibDayNoticeRepo = {
     async has(runId, tradeDate, kind) {
       const rows = await db.select({ runId: s.ibDayNotices.runId }).from(s.ibDayNotices)
@@ -268,10 +253,11 @@ export function getIbRepos(db: Db): IbRepos {
     },
   } satisfies IbDayNoticeRepo
 
+  const { ibSettledDayRepo, ibSettleRepo } = getIbSettleRepos(db)
   const ibPendingRepo = getIbPendingRepo(db)
   const ibVisionReviewRepo = getIbVisionReviewRepo(db)
 
   const ibReverseChangeRepo = getIbReverseRepo(db)
 
-  return { ibRunRepo, ibCycleRepo, ibFillRepo, ibCorrectionRepo, ibHoldRepo, ibRefPriceRepo, ibDayLogRepo, ibSettledDayRepo, ibDayNoticeRepo, ibPendingRepo, ibVisionReviewRepo, ibReverseChangeRepo }
+  return { ibRunRepo, ibCycleRepo, ibFillRepo, ibCorrectionRepo, ibHoldRepo, ibRefPriceRepo, ibDayLogRepo, ibSettledDayRepo, ibSettleRepo, ibDayNoticeRepo, ibPendingRepo, ibVisionReviewRepo, ibReverseChangeRepo }
 }

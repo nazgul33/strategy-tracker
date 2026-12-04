@@ -1,5 +1,8 @@
 import type { ISODate } from '@st/core'
 import type { IbAssumedOutcome, IbDayPlace } from '@st/strategies/infinite-buying'
+import { latestEnded } from './entry'
+import { loadIbParts } from './load'
+import { orderDay } from './order-day'
 import { loadDaysExpected } from './pending-days'
 import { shownMarks } from './pending-dups'
 import { labelRows, type IbDayExpected, type IbLabelled, type IbPendingLabel } from './pending-labels'
@@ -18,8 +21,16 @@ export interface IbPendingView extends Omit<IbPendingRow, 'runId' | 'status' | '
   dupPrice: bigint | null
   dateAfterToday: boolean
   hasImage: boolean
+  /** The row is dated in a cycle that has ended (decision 14): before the latest cycle's start, or the latest cycle has ended. It cannot be booked. */
+  cycleClosed: boolean
   /** The row's screenshot is kept for review (the flag is only ever raised): a decision on this row asks nothing about keeping. */
   imageKept: boolean
+  /** The order kind the owner saved on the row (`orderKind` of the row itself), null for none. Labels and marks do not read it. */
+  orderKind: string | null
+  /** The kind a confirm books: the saved one, else the matched order's, else none. */
+  bookKind: string | null
+  /** The row's day was settled with "Edit and book" (a `manual` mark): "Confirm all" leaves its rows. */
+  settledByHand: boolean
   label: IbPendingLabel
   /** The owner changed side, shares, price, date or fee from what the intake wrote (`isIbEdited`). The values read are not part of the view. */
   edited: boolean
@@ -42,6 +53,20 @@ async function labelWaiting(
 }
 
 /**
+ * Whether a waiting row dated so is in an ended cycle (decision 14): any row once the latest cycle has itself ended, otherwise a row dated on
+ * or after the first cycle's start and before the latest cycle's start. A row dated before the run began is in no cycle: its confirm answers
+ * `ib-before-start`. The parts are loaded for the order day, the one a write would be checked on.
+ */
+async function inEndedCycleOf(run: IbRunRow, deps: IbPendingDeps): Promise<(date: ISODate) => boolean> {
+  const parts = await loadIbParts(run, deps.repos, orderDay(deps.now))
+  const first = parts.cycles[0]
+  const latest = parts.cycles.at(-1)
+  if (first === undefined || latest === undefined) return () => true
+  if (latestEnded(parts, await deps.repos.ibSettleRepo.latestForCycle(run.id, latest.id))) return () => true
+  return (date) => date >= first.startDate && date < latest.startDate
+}
+
+/**
  * The waiting rows by day then id, labelled together so the labels are the ones the intake counted: those of the given days, or of every day
  * when `dates` is omitted. Labels, the possible-duplicate matching and the loose rule are all per day, so a day read alone is the day as the
  * full list shows it. The view's `dupPrice` is the stored mark or, failing that, the one the intake's rule gives now against the fills booked
@@ -61,19 +86,23 @@ export async function listIbPendingPlaced(run: IbRunRow, deps: IbPendingDeps, da
   const days = new Set(rows.map((r) => r.filledOn))
   const booked = (await deps.repos.ibFillRepo.listForRun(run.id)).filter((f) => days.has(f.filledOn))
   const captureIds = [...new Set(rows.map((r) => r.captureId))]
-  const [withImage, keptImage, labels] = await Promise.all([
+  const [withImage, keptImage, labels, inEndedCycle, marks] = await Promise.all([
     deps.repos.captureImageRepo.existingIds(captureIds),
     deps.repos.captureImageRepo.keptIds(captureIds),
     labelWaiting(run, rows, booked, deps),
+    inEndedCycleOf(run, deps),
+    deps.repos.ibSettledDayRepo.listForRun(run.id),
   ])
+  const byHand = new Set(marks.filter((m) => m.how === 'manual').map((m) => m.tradeDate))
   const { labelled, days: expected } = labels
-  const marks = shownMarks(run.ticker, rows, expected, booked, deps.now.today)
+  const dups = shownMarks(run.ticker, rows, expected, booked, deps.now.today)
   return rows.map((r) => {
     const { label, row } = labelled.get(r.id)!
     const view: IbPendingView = {
       id: r.id, captureId: r.captureId, side: r.side, shares: r.shares, price: r.price, fee: r.fee, filledOn: r.filledOn, dateRead: r.dateRead,
-      dateAfterToday: r.filledOn > deps.now.today, dupPrice: marks.get(r.id) ?? null, orderPrice: r.orderPrice, hasImage: withImage.has(r.captureId), imageKept: keptImage.has(r.captureId), createdAt: r.createdAt,
-      label, edited: isIbEdited(r),
+      dateAfterToday: r.filledOn > deps.now.today, dupPrice: dups.get(r.id) ?? null, orderPrice: r.orderPrice, hasImage: withImage.has(r.captureId), imageKept: keptImage.has(r.captureId), createdAt: r.createdAt,
+      label, edited: isIbEdited(r), cycleClosed: inEndedCycle(r.filledOn),
+      orderKind: r.orderKind, bookKind: r.orderKind ?? row?.order.kind ?? null, settledByHand: byHand.has(r.filledOn),
       order: row === null ? null : {
         side: row.order.side, type: row.order.type, kind: row.order.kind, price: row.order.price, shares: row.order.shares, outcome: row.outcome, fillPrice: row.fillPrice,
       },

@@ -173,7 +173,7 @@ describe('IbSplitBanner', () => {
     await mount([IB_ASSUMED_SPLIT]);
     await h.clickId(`ibSplitNo-${DAY}`);
     await h.click('Confirm');
-    expect(alertText()).toBe('This date belongs to a cycle that has already ended, so it cannot be changed.');
+    expect(alertText()).toBe('This belongs to a cycle that has ended. An ended cycle cannot be changed.');
     expect(h.dialogOpen()).toBe(true);
     expect(changed).toBe(0);
     await h.click('Cancel');

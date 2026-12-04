@@ -4,7 +4,7 @@ import { formatUsd } from '@st/core/money'
 import type { IbAssumedOutcome, IbDayPlace, IbExplainStep, IbSeen, IbSession } from '@st/strategies/infinite-buying'
 import { isSettled, type IbAssumedDay, type IbAssumedFlag, type IbAssumption } from './assumed'
 import type { IbEarlyWhy } from './assumed-early'
-import type { IbParts } from './load'
+import { cycleFillRows, type IbParts } from './load'
 import { orderDto, type IbOrderDto } from './order-wire'
 import type { IbCycleRow } from './repo-types'
 
@@ -111,4 +111,22 @@ export function warnDays(parts: IbParts, cycle: IbCycleRow, a: IbAssumption, tod
   return parts.sent
     .filter((s) => s.tradeDate >= cycle.startDate && s.tradeDate <= today && isTradingDay(s.tradeDate) && !isSettled(parts, s.tradeDate))
     .map((s) => ({ date: s.tradeDate, assumedFills: counted.get(s.tradeDate) ?? null }))
+}
+
+/**
+ * The days of the latest cycle that would be assumed days but for their booked fills: trading days with sent orders, from the cycle's start
+ * and the run's `assume_from` (a run that assumes nothing has none), on or before today, with no mark and at least one booked fill that is
+ * not a take-profit fill. `fillIds` are those fills' ids. Oldest first; none for a cycle that is not the latest.
+ */
+export function settledByFills(parts: IbParts, cycle: IbCycleRow, today: ISODate): { date: ISODate; fillIds: number[] }[] {
+  const from = parts.run.assumeFrom
+  if (from === null || parts.cycles.at(-1)?.id !== cycle.id) return []
+  const marked = new Set(parts.settled.map((d) => d.tradeDate))
+  const fills = cycleFillRows(parts, cycle).filter((f) => f.orderKind !== 'take-profit')
+  return parts.sent
+    .filter((s) => s.tradeDate >= cycle.startDate && s.tradeDate >= from && s.tradeDate <= today && isTradingDay(s.tradeDate) && !marked.has(s.tradeDate))
+    .flatMap((s) => {
+      const fillIds = fills.filter((f) => f.filledOn === s.tradeDate).map((f) => f.id)
+      return fillIds.length === 0 ? [] : [{ date: s.tradeDate, fillIds }]
+    })
 }

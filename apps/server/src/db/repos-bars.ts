@@ -3,6 +3,7 @@ import * as s from './schema'
 import type { Db, DbOrTx } from './db-type'
 import type { PriceSplitRepo, PriceSplitRow } from '../domain/repo-types'
 import { adjustBarsBefore } from './price-bar-adjust'
+import { writeClosing } from './repos-ib-settle'
 
 // Tickers arrive from many places (DB rows, client query params, Yahoo bars);
 // price_history keys must be canonical or the cache would fragment.
@@ -146,9 +147,17 @@ export function getBarRepos(
       })
       return res.affectedRows > 0
     },
-    async removeOwner(ticker, effectiveOn) {
-      const [res] = await db.delete(s.priceSplits).where(and(splitAt(ticker, effectiveOn), eq(s.priceSplits.source, 'owner')))
-      return res.affectedRows > 0
+    async removeOwner(ticker, effectiveOn, close?) {
+      const remove = async (q: DbOrTx) => {
+        const [res] = await q.delete(s.priceSplits).where(and(splitAt(ticker, effectiveOn), eq(s.priceSplits.source, 'owner')))
+        return res.affectedRows > 0
+      }
+      if (close === undefined) return remove(db)
+      return db.transaction(async (tx) => {
+        if (!(await remove(tx))) return false
+        await writeClosing(tx, close.runId, close.closing)
+        return true
+      })
     },
   } satisfies PriceSplitRepo
 

@@ -5,9 +5,9 @@ import { confirmAllIbPending } from '../src/domain/ib/pending-all'
 import { settleAsAssumed } from '../src/domain/ib/settle'
 import { sliceOf } from '../src/domain/ib/slice'
 import { A_DAY, A_NEXT, A_START, DAY_ORDERS, latestCycle, order } from './ib-assumed-fixture'
-import { confirmSetup, threeDays, WED, type ConfirmSetup } from './ib-pending-confirm-fixture'
+import { confirmSetup, seenOf, threeDays, WED, type ConfirmSetup } from './ib-pending-confirm-fixture'
 
-const ZEROS = { confirmed: 0, refused: [], skippedDuplicates: 0, skippedUndated: 0, skippedLabel: 0 }
+const ZEROS = { confirmed: 0, refused: [], skippedDuplicates: 0, skippedUndated: 0, skippedLabel: 0, skippedSettledByHand: 0, skippedClosedCycle: 0, cycleEnds: null, cycleEndBlocked: null }
 const labels = async (t: ConfirmSetup) => (await listIbPending(t.run, t.deps)).map((r) => [r.id, r.label])
 const captured = async (t: ConfirmSetup) => (await t.f.repos.ibFillRepo.listForRun(t.runId)).filter((f) => f.source === 'capture')
 
@@ -41,10 +41,10 @@ describe('two rows for the buys of one day: each order is taken once', () => {
     const t = await bothBuys()
     const first = await t.pending({ shares: 12, price: 299_000n })
     const second = await t.pending({ shares: 12, price: 299_500n }, false)
-    await confirmIbPending(t.run, first, t.deps)
+    await confirmIbPending(t.run, first, t.deps, await seenOf(t, first))
     // The main order has its fill: the second row is on the average order now, not on the main one again.
     expect((await listIbPending(t.run, t.deps))[0]).toMatchObject({ id: second, label: 'as-expected', order: { kind: 'average' } })
-    await confirmIbPending(t.run, second, t.deps)
+    await confirmIbPending(t.run, second, t.deps, await seenOf(t, second))
     expect((await captured(t)).map((f) => f.orderKind)).toEqual(['main', 'average'])
   })
 
@@ -88,7 +88,7 @@ describe('rows that wait while their day is booked', () => {
 
   test('an already booked row can still be confirmed by hand, with the kind of its order', async () => {
     const { t, exact } = await waitingThenBooked()
-    const fillId = await confirmIbPending(t.run, exact, t.deps)
+    const fillId = await confirmIbPending(t.run, exact, t.deps, await seenOf(t, exact))
     expect(await t.f.repos.ibFillRepo.get(t.runId, fillId)).toMatchObject({ source: 'capture', orderKind: 'main', orderPrice: 314_000n, shares: 12, filledOn: A_DAY })
     expect((await t.f.repos.ibPendingRepo.get(t.runId, exact))!.status).toBe('confirmed')
   })

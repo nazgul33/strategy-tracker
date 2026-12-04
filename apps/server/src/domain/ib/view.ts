@@ -7,14 +7,15 @@ import {
 } from '@st/strategies/infinite-buying'
 import type { RunStatus } from '../repo-types'
 import { assumption, countedFillsOf, type IbAssumption } from './assumed'
-import { assumedExplain, assumedForPlan, warnDays, type IbAssumedDayView, type IbEarlyView } from './assumed-views'
+import { assumedExplain, assumedForPlan, settledByFills, warnDays, type IbAssumedDayView, type IbEarlyView } from './assumed-views'
 import { cashLanding } from './cash-rule'
 import type { IbExpectedSplit } from './expected-split'
 import { paramsOf, type IbParts } from './load'
-import type { IbCycleRow, IbRefPriceRow, IbRunRow } from './repo-types'
+import type { IbCycleRow, IbRefPriceRow, IbRunRow, IbSettleRow } from './repo-types'
 import { fillDay, orderDay, type NyNow } from './order-day'
 import { orderDto, sameOrders } from './order-wire'
 import { reverseView, type IbReverseView } from './reverse-view'
+import { lastSettleView, type IbLastSettleView } from './settle-undo'
 import { sliceOf } from './slice'
 import { assumedSplitViews, type IbAssumedSplitView } from './split-views'
 import { cycleViewOf, type IbCycleView } from './view-cycles'
@@ -72,10 +73,14 @@ export interface IbRunDetail {
   sent: 'none' | 'same' | 'differs'
   /** `warnDays`': the days a typed fill would settle. */
   warnDays: { date: ISODate; assumedFills: number | null }[]
+  /** `settledByFills`': the days that would be assumed days but for their booked fills, with those fills' ids. */
+  settledByFills: { date: ISODate; fillIds: number[] }[]
   /** The reverse threshold on the order day, and the change that waits to apply (`reverseView`). */
   reverse: IbReverseView
   /** Whether a cash correction is accepted now: the latest cycle has no buy and does not wait to be settled (`cashLanding`). */
   cashAdjustable: boolean
+  /** The newest settle record of the latest cycle (`lastSettleView`): null when it has none. */
+  lastSettle: IbLastSettleView | null
 }
 export interface IbRunSummary extends IbRunView {
   cycleSeq: number; kind: IbDayKind; reverseDay: number; t: string; shares: number; cashCents: number; surplusCents: number; valueCents: number | null
@@ -185,7 +190,7 @@ export function sentAgainst(parts: IbParts, plan: Pick<IbPlanView, 'date' | 'ord
 
 export function buildIbDetail(i: {
   parts: IbParts; cycle: IbCycleRow; morning: IbMorning; storedRef: IbRefPriceRow | null; now: NyNow; waiting?: boolean; waitingCount: number
-  expectedSplit: IbExpectedSplit | null
+  expectedSplit: IbExpectedSplit | null; /** The latest cycle's newest settle record; absent: none. */ settle?: IbSettleRow | null
 }): IbRunDetail {
   const { parts, cycle } = i
   const last = newestClose(parts)
@@ -199,8 +204,10 @@ export function buildIbDetail(i: {
     run: runView(parts.run), today: i.now.today, nowTime: i.now.time, fillDate: fillDay(i.now), lastClose: last, cycle: cycleViewOf(parts, cycle),
     books: booksView(parts, cycle, i.morning.date, a), plan, splitHold: splitHoldView(parts),
     pendingCount: openDays(a), waitingCount: i.waitingCount, sent: sentAgainst(parts, plan), warnDays: warnDays(parts, cycle, a, i.now.today),
+    settledByFills: settledByFills(parts, cycle, i.now.today),
     reverse: reverseView(parts, cycle, target, i.morning.kind === 'cycle-ended' && !i.waiting),
     cashAdjustable: cashLanding(parts, cycle, a, i.waiting ?? false) !== null,
+    lastSettle: lastSettleView(parts, i.settle ?? null),
   }
 }
 

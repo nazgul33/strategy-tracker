@@ -1,7 +1,5 @@
 import { describe, test, expect } from 'bun:test'
 import { defaultIbSettings, type IbSettings } from '@st/strategies/infinite-buying'
-import { ensureCycle } from '../src/domain/ib/cycles'
-import { deleteIbFill } from '../src/domain/ib/booking'
 import { rawOnPriceOn, rawReverseOn } from '../src/domain/ib/reverse-change'
 import { loadIbDetail, updateIbSettings } from '../src/domain/ib/runs'
 import { makeFakes } from './http-fakes'
@@ -86,25 +84,5 @@ describe('the run detail\'s reverse', () => {
     const detail = await read()
     expect(detail.plan.blocked).toBe('no-funds')
     expect(detail.reverse).toEqual({ aboveTenths: 174, isDefault: false, onPrice: false, pending: null })
-  })
-
-  test('after a reopen (the sell that ended cycle 1 deleted), the moved row is pending: { from: "2026-12-10", aboveTenths: 180 }', async () => {
-    const f = makeFakes()
-    const runId = await f.repos.ibRunRepo.create(ibRunInput('TQQQ', 'Tq', '2026-12-07'))
-    const run = async () => (await f.repos.ibRunRepo.get(runId))!
-    const fill = (side: 'buy' | 'sell', filledOn: string) =>
-      f.repos.ibFillRepo.insert({ runId, side, shares: 175, price: 100_000n, fee: 0, filledOn, source: 'manual', orderKind: null, orderPrice: null })
-    await fill('buy', '2026-12-07')
-    const sellId = await fill('sell', '2026-12-08')
-    for (const tradeDate of ['2026-12-07', '2026-12-08']) await f.repos.priceHistoryRepo.upsertClose({ ticker: 'TQQQ', tradeDate, close: 100_000n, high: null })
-    const deps = { repos: f.repos, now: { today: '2026-12-09', time: '05:00' } }
-    await ensureCycle(await run(), f.repos, '2026-12-09')
-    expect(f.ib.cycles).toHaveLength(2)
-    await updateIbSettings(runId, base({ reverseAboveTenths: 180 }), 0, deps, 'next-day')
-    expect((await loadIbDetail(await run(), deps)).reverse).toEqual({ aboveTenths: 190, isDefault: true, onPrice: false, pending: { from: '2026-12-10', aboveTenths: 180, isDefault: false, onPrice: false } })
-
-    await deleteIbFill(await run(), sellId, deps)
-    expect(f.ib.cycles).toHaveLength(1)
-    expect((await loadIbDetail(await run(), deps)).reverse).toEqual({ aboveTenths: 190, isDefault: true, onPrice: false, pending: { from: '2026-12-10', aboveTenths: 180, isDefault: false, onPrice: false } })
   })
 })

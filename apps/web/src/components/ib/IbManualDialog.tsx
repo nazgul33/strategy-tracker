@@ -4,10 +4,11 @@ import { useState, type FormEvent } from 'react';
 
 import { ibApi } from '../../api.ib';
 import type { IbSplitHoldDto } from '../../api.ib.types';
-import { errorText } from '../../errortext';
 import { useT } from '../../i18n';
 import { ungroupUsd, usdOrNull } from '../../usd';
 import { Button, ErrorNote, Field, Input, Modal } from '../ui';
+import { ibWriteErrorText } from './cycleEndText';
+import { useCycleEndAccept } from './useCycleEndAccept';
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_SHARES = 2_147_483_647;
@@ -33,6 +34,7 @@ export function IbManualDialog({
   const [avgPrice, setAvgPrice] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { withAccept, dialog } = useCycleEndAccept();
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -45,60 +47,66 @@ export function IbManualDialog({
     if (!ISO_DATE.test(effectiveOn)) return setError(t('manualInvalidDate'));
     setBusy(true);
     try {
-      await ibApi.addCorrection(runId, { kind: 'manual', effectiveOn, shares: count, avgPrice: price });
-      onDone();
+      const added = await withAccept((acceptCycleEnd) =>
+        ibApi.addCorrection(runId, { kind: 'manual', effectiveOn, shares: count, avgPrice: price }, { acceptCycleEnd }),
+      );
+      // Cancelled at the warning: nothing was written.
+      if (added !== null) onDone();
     } catch (err) {
-      setError(errorText(err, t, 'ibErr'));
+      setError(ibWriteErrorText(err, t));
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <Modal title={t('ib.manual.title')} onClose={onClose} closeOnEscape={false} dismissible={!busy}>
-      <form onSubmit={(e) => void submit(e)} className="space-y-3">
-        {error !== null && <ErrorNote message={error} />}
-        <p className="text-sm text-muted-foreground">{t('ib.manual.hint')}</p>
-        <div className="grid grid-cols-2 gap-3">
-          <Field label={t('manualQty')}>
+    <>
+      <Modal title={t('ib.manual.title')} onClose={onClose} closeOnEscape={false} dismissible={!busy}>
+        <form onSubmit={(e) => void submit(e)} className="space-y-3">
+          {error !== null && <ErrorNote message={error} />}
+          <p className="text-sm text-muted-foreground">{t('ib.manual.hint')}</p>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label={t('manualQty')}>
+              <Input
+                data-testid="ibManualShares"
+                value={shares}
+                onChange={(e) => setShares(e.target.value)}
+                inputMode="numeric"
+                autoFocus
+                data-autofocus
+              />
+            </Field>
+            <Field label={t('ib.manual.avgPrice')}>
+              <Input
+                data-testid="ibManualAvg"
+                value={avgPrice}
+                onChange={(e) => setAvgPrice(e.target.value)}
+                inputMode="decimal"
+                placeholder="30.43"
+              />
+            </Field>
+          </div>
+          <Field label={t('ib.manual.date')}>
             <Input
-              data-testid="ibManualShares"
-              value={shares}
-              onChange={(e) => setShares(e.target.value)}
-              inputMode="numeric"
-              autoFocus
-              data-autofocus
+              type="date"
+              data-testid="ibManualDate"
+              value={effectiveOn}
+              readOnly={fixedDate !== undefined}
+              className={fixedDate !== undefined ? 'opacity-60' : undefined}
+              onChange={(e) => setEffectiveOn(e.target.value)}
             />
           </Field>
-          <Field label={t('ib.manual.avgPrice')}>
-            <Input
-              data-testid="ibManualAvg"
-              value={avgPrice}
-              onChange={(e) => setAvgPrice(e.target.value)}
-              inputMode="decimal"
-              placeholder="30.43"
-            />
-          </Field>
-        </div>
-        <Field label={t('ib.manual.date')}>
-          <Input
-            type="date"
-            data-testid="ibManualDate"
-            value={effectiveOn}
-            readOnly={fixedDate !== undefined}
-            className={fixedDate !== undefined ? 'opacity-60' : undefined}
-            onChange={(e) => setEffectiveOn(e.target.value)}
-          />
-        </Field>
-        <div className="flex justify-end gap-2">
-          <Button onClick={onClose} disabled={busy}>
-            {t('cancel')}
-          </Button>
-          <Button type="submit" variant="primary" busy={busy}>
-            {t('save')}
-          </Button>
-        </div>
-      </form>
-    </Modal>
+          <div className="flex justify-end gap-2">
+            <Button onClick={onClose} disabled={busy}>
+              {t('cancel')}
+            </Button>
+            <Button type="submit" variant="primary" busy={busy}>
+              {t('save')}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+      {dialog}
+    </>
   );
 }

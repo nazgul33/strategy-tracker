@@ -136,7 +136,7 @@ describe('the IB 04:30 job: a run waiting to be settled', () => {
       expect(s.f.notifications).toEqual([])
 
       const run = (await s.f.repos.ibRunRepo.get(s.runId))!
-      await addIbCorrection(run, { kind: 'split', effectiveOn: '2026-12-03' }, { repos: s.f.repos, now: { today: IB_TODAY, time: '04:45' } })
+      await addIbCorrection(run, { kind: 'split', effectiveOn: '2026-12-03' }, { repos: s.f.repos, now: { today: IB_TODAY, time: '04:45' } }, { acceptCycleEnd: true })
       expect(await runIbMorning(s.deps, { last: false })).toEqual({ sent: 1, paused: 0, skipped: 0, failed: 0 })
       expect(s.f.ib.logs.map((l) => [l.kind, JSON.parse(l.stateJson).cycleSeq])).toEqual([['morning', 2]])
       expect(s.sent).toHaveLength(1)

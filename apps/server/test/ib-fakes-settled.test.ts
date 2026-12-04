@@ -26,10 +26,10 @@ describe('fake ibSettledDayRepo', () => {
   test('mark keeps an earlier mark', async () => {
     const f = makeIbFakes()
     await f.repos.ibSettledDayRepo.mark(1, '2026-11-03', 'assumed')
-    await f.repos.ibSettledDayRepo.mark(1, '2026-11-03', 'fill')
-    await f.repos.ibSettledDayRepo.mark(2, '2026-11-03', 'fill')
+    await f.repos.ibSettledDayRepo.mark(1, '2026-11-03', 'manual')
+    await f.repos.ibSettledDayRepo.mark(2, '2026-11-03', 'manual')
     expect((await f.repos.ibSettledDayRepo.listForRun(1)).map((d) => [d.runId, d.tradeDate, d.how])).toEqual([[1, '2026-11-03', 'assumed']])
-    expect((await f.repos.ibSettledDayRepo.listForRun(2)).map((d) => d.how)).toEqual(['fill'])
+    expect((await f.repos.ibSettledDayRepo.listForRun(2)).map((d) => d.how)).toEqual(['manual'])
     expect(f.settled).toHaveLength(2)
   })
 
@@ -37,11 +37,12 @@ describe('fake ibSettledDayRepo', () => {
     const f = makeIbFakes()
     await f.repos.ibSettledDayRepo.mark(1, '2026-11-04', 'manual')
     const earlier = await f.repos.ibFillRepo.insert(fill(1, '2026-11-02', 1, { source: 'manual', orderKind: null, orderPrice: null }))
-    const ids = await f.repos.ibSettledDayRepo.settle(
+    const ids = (await f.repos.ibSettledDayRepo.settle(
       1,
+      { cycleId: 1, how: 'assumed', endedCycle: false },
       [{ tradeDate: '2026-11-05', how: 'assumed' }, { tradeDate: '2026-11-04', how: 'assumed' }, { tradeDate: '2026-11-03', how: 'assumed' }],
       [fill(1, '2026-11-05', 7), fill(1, '2026-11-03', 5, { side: 'sell', orderKind: 'limit', orderPrice: 600_000n }), fill(1, '2026-11-03', 6)],
-    )
+    )).fillIds
     expect(ids).toHaveLength(3)
     expect(ids[0]).toBeGreaterThan(earlier)
     expect(ids[1]).toBeGreaterThan(ids[0]!)
@@ -55,15 +56,16 @@ describe('fake ibSettledDayRepo', () => {
 
   test('settle with no fills writes only the marks', async () => {
     const f = makeIbFakes()
-    expect(await f.repos.ibSettledDayRepo.settle(1, [{ tradeDate: '2026-11-03', how: 'manual' }], [])).toEqual([])
-    expect(await f.repos.ibSettledDayRepo.settle(1, [], [])).toEqual([])
+    expect(await f.repos.ibSettledDayRepo.settle(1, { cycleId: 1, how: 'manual', endedCycle: false }, [{ tradeDate: '2026-11-03', how: 'manual' }], []))
+      .toMatchObject({ settleId: expect.any(Number), fillIds: [] })
+    expect(await f.repos.ibSettledDayRepo.settle(1, { cycleId: 1, how: 'manual', endedCycle: false }, [], [])).toEqual({ settleId: null, fillIds: [] })
     expect(await f.repos.ibFillRepo.listForRun(1)).toEqual([])
     expect((await f.repos.ibSettledDayRepo.listForRun(1)).map((d) => [d.tradeDate, d.how])).toEqual([['2026-11-03', 'manual']])
   })
 
   test('settle refuses a fill of another run before it writes anything', async () => {
     const f = makeIbFakes()
-    await expect(f.repos.ibSettledDayRepo.settle(1, [{ tradeDate: '2026-11-03', how: 'assumed' }], [fill(1, '2026-11-03', 5), fill(2, '2026-11-03', 6)]))
+    await expect(f.repos.ibSettledDayRepo.settle(1, { cycleId: 1, how: 'assumed', endedCycle: false }, [{ tradeDate: '2026-11-03', how: 'assumed' }], [fill(1, '2026-11-03', 5), fill(2, '2026-11-03', 6)]))
       .rejects.toThrow('run 2')
     expect(f.fills).toEqual([])
     expect(f.settled).toEqual([])

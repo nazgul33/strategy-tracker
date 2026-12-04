@@ -3,6 +3,7 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type { IbFillDto } from '../../api.ib.types';
+import { IB_DAY_FILLED } from '../../testing/ibAssumed';
 import { IB_CYCLES, IB_FILLS } from '../../testing/ibEntries';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import { vrDialogHelpers } from '../../testing/vrDialog';
@@ -100,6 +101,22 @@ describe('IbFillsPanel source and settle warning', () => {
     expect(document.querySelector('[data-testid="ibFillSettleWarning"]')).toBeNull();
     await h.type('ibFillDateInput', '2026-12-09');
     expect(document.querySelector('[data-testid="ibFillSettleWarning"]')!.textContent).toContain('Booking this settles 2026-12-09: nothing will be assumed');
+  });
+
+  it('hands the settled-by-fills days to the edit and the delete dialogs', async () => {
+    await mount({ settledByFills: [{ date: '2026-12-08', fillIds: [33] }] });
+    await h.clickId('ibFillDelete-33');
+    expect(document.querySelector('[data-testid="ibFillUnsettles"]')!.textContent).toContain('2026-12-08 is settled only by this fill.');
+  });
+
+  it('hands the assumed days to the add dialog: a take-profit typed against a filled quarter sell warns', async () => {
+    const filled = { ...IB_DAY_FILLED, date: '2026-12-09', rows: IB_DAY_FILLED.rows.map((r) => (r.kind === 'quarter' ? { ...r, outcome: 'filled' as const, fillPrice: '600000' } : r)) };
+    await mount({ assumedDays: [filled] });
+    await h.clickId('ibAddFill');
+    await h.choose('ibFillSideSelect', 'sell');
+    await h.type('ibFillSharesInput', '2');
+    await h.choose('ibFillKindSelect', 'take-profit');
+    expect(document.querySelector('[data-testid="ibFillSettleWarning"]')!.textContent).toContain('the take-profit order is not assumed filled');
   });
 
   it('shows no warning without days', async () => {

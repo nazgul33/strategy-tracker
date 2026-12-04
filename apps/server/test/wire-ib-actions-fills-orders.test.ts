@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { prevTradingDay } from '@st/calendar'
+import { buildIbCycleEndKeyboard } from '@st/telegram'
+import { renderIbCycleEnds } from '@st/telegram/ib'
 import { logIbPlan } from '../src/domain/ib/resend'
 import { nyNowOf } from '../src/domain/ib/order-day'
 import { makeIbActions } from '../src/wire/ib-actions'
@@ -11,6 +13,16 @@ import { IB_PREV, IB_TODAY, addIbRun } from './ib-day-fixture'
 const BOOKED_THREE = 'Tq  TQQQ — Booked as assumed: 2026-12-04 (1 fill), 2026-12-07 (2 fills), 2026-12-08 (nothing filled).'
 const SOLD_OUT = 'Tq  TQQQ — Booked as assumed: 2026-12-07 (2 fills).'
 const fillsButton = (runId: number, through: string) => [{ text: 'Filled as assumed', callback_data: `ib:f:${runId}:${through}` }]
+
+/** The warning a press of `through` gets when it sells the run out on Monday: the day booked with its two assumed fills, under Confirm and Cancel. */
+function sellOutWarning(runId: number, through: string) {
+  const text = renderIbCycleEnds({
+    name: 'Tq', ticker: 'TQQQ', seq: 1, endsOn: A_NEXT,
+    book: [{ date: A_DAY, fills: [{ side: 'sell', kind: 'take-profit', shares: 7, price: 340_000n }, { side: 'sell', kind: 'quarter', shares: 3, price: 345_000n }] }],
+  }, 'en')
+  const labels = { confirm: 'Confirm', cancel: 'Cancel' }
+  return { text, extra: { reply_markup: buildIbCycleEndKeyboard(runId, `ib:fc:${runId}:${through}`, labels) } }
+}
 
 /**
  * Tuesday 2026-12-08. The run holds 10 shares, and both sells sent on Monday are assumed filled, so the cycle looks ended and waits: the
@@ -54,44 +66,51 @@ describe('onIbAction: the orders after "Filled as assumed"', () => {
   test('after a settle that ends a cycle, the new cycle\'s orders are sent with their buttons and logged as a resend row', async () => {
     const s = await soldOutOnMonday(TUE_AM, { chats: ['c9'] })
     expect(s.f.ib.cycles).toHaveLength(1)
+    // The first press only warns: one message with Confirm and Cancel, and nothing is booked or sent.
+    const stored = s.stored()
     expect(await logged(() => s.press(A_DAY, 'c9'))).toEqual([])
+    expect(s.messages).toEqual([{ chatId: 'c9', ...sellOutWarning(s.runId, A_DAY) }])
+    expect(s.stored()).toEqual(stored)
+    expect(await logged(() => s.confirm(A_DAY, 'c9'))).toEqual([])
     expect(s.f.ib.cycles).toHaveLength(2)
     expect(s.f.ib.cycles[1]).toMatchObject({ seq: 2, startDate: A_NEXT })
-    // One reading of the clock serves the settle and the orders after it.
-    expect(s.clockReads()).toBe(1)
+    // One reading of the clock serves the settle and the orders after it (one more for the first press).
+    expect(s.clockReads()).toBe(2)
 
-    // The reply first, then the orders.
-    expect(s.messages).toHaveLength(2)
-    expect(s.messages[0]).toEqual({ chatId: 'c9', text: SOLD_OUT })
-    const lines = s.messages[1]!.text.split('\n')
+    // The warning first, then the reply, then the orders.
+    expect(s.messages).toHaveLength(3)
+    expect(s.messages[1]).toEqual({ chatId: 'c9', text: SOLD_OUT })
+    const lines = s.messages[2]!.text.split('\n')
     expect(lines.slice(0, 4)).toEqual([
       'Tq  TQQQ — Infinite Buying orders for 2026-12-08 (cycle 2)',
       'The provider reports a 2-for-1 split on 2026-12-08. Assumed until you answer; the run holds no shares.',
       'Answer with the button, or on the run page: split as assumed, fix shares and price, or no split.',
       'Mode: first buy',
     ])
-    expect(s.messages[1]).toMatchObject({ chatId: 'c9', extra: { reply_markup: { inline_keyboard: [[{ text: 'Split as assumed', callback_data: `ib:s:${s.runId}:${A_NEXT}` }]] } } })
+    expect(s.messages[2]).toMatchObject({ chatId: 'c9', extra: { reply_markup: { inline_keyboard: [[{ text: 'Split as assumed', callback_data: `ib:s:${s.runId}:${A_NEXT}` }]] } } })
 
     expect(s.logRows()).toEqual([['morning', A_DAY], ['skipped', A_NEXT], ['resend', A_NEXT]])
     const row = s.f.ib.logs.at(-1)!
     expect(JSON.parse(row.stateJson)).toMatchObject({ cycleSeq: 2, provisional: false, kind: 'first-buy', ref: { price: '172000', source: 'premarket' } })
     expect(JSON.parse(row.ordersJson).length).toBeGreaterThan(0)
-    // The orders are a notice of the run, recorded for the chat they went to; the reply is not.
+    // The orders are a notice of the run, recorded for the chat they went to; the warning and the reply are not.
     expect(s.f.notifications).toHaveLength(1)
-    expect(s.f.notifications[0]).toMatchObject({ runId: s.runId, chatId: 'c9', text: s.messages[1]!.text })
+    expect(s.f.notifications[0]).toMatchObject({ runId: s.runId, chatId: 'c9', text: s.messages[2]!.text })
 
     // A second press finds nothing to book and sends no orders again.
     await s.press(A_DAY, 'c9')
-    expect(s.texts().slice(2)).toEqual([`Tq  TQQQ — Nothing is left to book as assumed up to ${A_DAY}.`])
+    expect(s.texts().slice(3)).toEqual([`Tq  TQQQ — Nothing is left to book as assumed up to ${A_DAY}.`])
     expect(s.f.ib.logs).toHaveLength(3)
   })
 
   test('before 04:30 (no reference price stored for the order day) no orders are sent', async () => {
     const s = await soldOutOnMonday(TUE_0415, { ref: false })
     await s.press(A_DAY)
+    expect(s.messages).toEqual([{ chatId: 'c1', ...sellOutWarning(s.runId, A_DAY) }])
+    await s.confirm(A_DAY)
     // The cycle ended and the next one is open, but its orders are not final before the job stores the day's reference price.
     expect(s.f.ib.cycles).toHaveLength(2)
-    expect(s.messages).toEqual([{ chatId: 'c1', text: SOLD_OUT }])
+    expect(s.messages.slice(1)).toEqual([{ chatId: 'c1', text: SOLD_OUT }])
     expect(s.logRows()).toEqual([['morning', A_DAY], ['skipped', A_NEXT]])
     expect(s.f.notifications).toEqual([])
   })
@@ -155,7 +174,8 @@ describe('onIbAction: the orders after "Filled as assumed"', () => {
     // The first orders after a waiting morning (nothing was sent for the day) carry no such line.
     const after = await soldOutOnMonday(TUE_AM)
     await after.press(A_DAY)
-    expect(after.messages[1]!.text).not.toContain('replace')
+    await after.confirm(A_DAY)
+    expect(after.messages[2]!.text).not.toContain('replace')
   })
 
   test('a failing resend after a successful settle sends no second reply', async () => {

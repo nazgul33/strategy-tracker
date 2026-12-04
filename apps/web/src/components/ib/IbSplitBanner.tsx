@@ -2,12 +2,13 @@
 import { useState } from 'react';
 
 import { ibApi } from '../../api.ib';
-import type { IbAssumedSplitDto } from '../../api.ib.types';
-import { errorText } from '../../errortext';
+import type { IbAccept, IbAssumedSplitDto } from '../../api.ib.types';
 import { useT } from '../../i18n';
 import { Button, ErrorNote, Modal } from '../ui';
+import { ibWriteErrorText } from './cycleEndText';
 import { IbManualDialog } from './IbManualDialog';
 import { assumedSplitText } from './ibEntryText';
+import { useCycleEndAccept } from './useCycleEndAccept';
 
 type Open = { kind: 'manual' | 'none' | 'remove'; date: string } | null;
 
@@ -28,6 +29,7 @@ function AssumedSplits({ runId, splits, today, onChanged }: IbSplitBannerProps) 
   const [open, setOpen] = useState<Open>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { withAccept, dialog } = useCycleEndAccept();
 
   const show = (next: Open) => {
     setError(null);
@@ -39,14 +41,15 @@ function AssumedSplits({ runId, splits, today, onChanged }: IbSplitBannerProps) 
     onChanged();
   };
 
-  const send = async (request: () => Promise<unknown>) => {
+  const send = async (request: (accept: IbAccept) => Promise<unknown>) => {
     setBusy(true);
     setError(null);
     try {
-      await request();
-      done();
+      const sent = await withAccept((acceptCycleEnd) => request({ acceptCycleEnd }));
+      // Cancelled at the warning: nothing was written.
+      if (sent !== null) done();
     } catch (err) {
-      setError(errorText(err, t, 'ibErr'));
+      setError(ibWriteErrorText(err, t));
     } finally {
       setBusy(false);
     }
@@ -55,13 +58,13 @@ function AssumedSplits({ runId, splits, today, onChanged }: IbSplitBannerProps) 
   const oldestFirst = [...splits].sort((a, b) => a.effectiveOn.localeCompare(b.effectiveOn));
 
   // The two answers that are asked about first.
-  const question = (): { title: string; text: string; request: () => Promise<unknown> } | null => {
+  const question = (): { title: string; text: string; request: (accept: IbAccept) => Promise<unknown> } | null => {
     if (open?.kind === 'none') {
-      const request = () => ibApi.addCorrection(runId, { kind: 'none', effectiveOn: open.date });
+      const request = (accept: IbAccept) => ibApi.addCorrection(runId, { kind: 'none', effectiveOn: open.date }, accept);
       return { title: 'ib.hold.noSplit', text: 'ib.splitAssumed.noSplitConfirm', request };
     }
     if (open?.kind === 'remove') {
-      return { title: 'ib.splitAssumed.remove', text: 'ib.splitAssumed.removeConfirm', request: () => ibApi.removeSplit(runId, open.date) };
+      return { title: 'ib.splitAssumed.remove', text: 'ib.splitAssumed.removeConfirm', request: (accept) => ibApi.removeSplit(runId, open.date, accept) };
     }
     return null;
   };
@@ -81,7 +84,7 @@ function AssumedSplits({ runId, splits, today, onChanged }: IbSplitBannerProps) 
               variant="primary"
               data-testid={`ibSplitAsAssumed-${s.effectiveOn}`}
               disabled={busy}
-              onClick={() => void send(() => ibApi.addCorrection(runId, { kind: 'split', effectiveOn: s.effectiveOn }))}
+              onClick={() => void send((accept) => ibApi.addCorrection(runId, { kind: 'split', effectiveOn: s.effectiveOn }, accept))}
             >
               {t('ib.splitAssumed.confirm')}
             </Button>
@@ -118,6 +121,7 @@ function AssumedSplits({ runId, splits, today, onChanged }: IbSplitBannerProps) 
           </div>
         </Modal>
       )}
+      {dialog}
     </div>
   );
 }

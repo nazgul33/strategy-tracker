@@ -5,7 +5,10 @@ export type ExtractResult = { ok: true; fills: RawFill[] } | { ok: false; reason
 import { MPOP_FILL_EXTRACTION_PROMPT } from './prompt';
 import { maskKey } from './mask-key';
 
-const PRICE_RE = /^\d+(\.\d{1,4})?$/;
+// The bounds keep a read figure inside what the books store: a price of 9 digits before the point, a fee whose cents fit INT.
+const PRICE_RE = /^\d{1,9}(\.\d{1,4})?$/;
+const FEE_RE = /^\d{1,7}(\.\d{1,4})?$/;
+const ZERO_RE = /^0+(\.0+)?$/;
 const ORDER_PRICE_RE = /^\d{1,9}(\.\d{1,4})?$/;
 const MAX_ORDERED_SHARES = 1_000_000_000;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -17,9 +20,9 @@ export function validateFill(f: RawFill): boolean {
   if (!f || typeof f !== 'object') return false;
   if (f.side !== 'buy' && f.side !== 'sell') return false;
   if (!f.ticker || typeof f.ticker !== 'string') return false;
-  if (typeof f.shares !== 'number' || !Number.isInteger(f.shares) || f.shares <= 0) return false;
-  if (typeof f.price !== 'string' || !PRICE_RE.test(f.price)) return false;
-  if (f.fee !== undefined && (typeof f.fee !== 'string' || !PRICE_RE.test(f.fee))) return false;
+  if (typeof f.shares !== 'number' || !Number.isInteger(f.shares) || f.shares <= 0 || f.shares > MAX_ORDERED_SHARES) return false;
+  if (typeof f.price !== 'string' || !PRICE_RE.test(f.price) || ZERO_RE.test(f.price)) return false;
+  if (f.fee !== undefined && (typeof f.fee !== 'string' || !FEE_RE.test(f.fee))) return false;
   return true;
 }
 

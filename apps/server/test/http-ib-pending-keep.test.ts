@@ -20,7 +20,7 @@ describe('POST /api/ib/runs/:id/pending/:pid/confirm with keepImage', () => {
   test('true keeps the screenshot and writes the record; the answer is the same 201 { fillId, resent }', async () => {
     const s = await threeDays()
     const pid = await s.pending({ shares: 12, price: 310_200n, orderPrice: 314_000n })
-    const res = await s.confirm(pid, { keepImage: true })
+    const res = await s.confirm(pid, { keepImage: true, seen: await s.seenOf(pid) })
     expect(res.status).toBe(201)
     expect(Object.keys(res.body).sort()).toEqual(['fillId', 'resent'])
     expect(await s.kept()).toBe(true)
@@ -43,15 +43,15 @@ describe('POST /api/ib/runs/:id/pending/:pid/confirm with keepImage', () => {
     const other = await s.pending({ shares: 4, price: 320_000n, filledOn: A_NEXT, captureId: 8 })
     const list = () => s.req('GET', `/api/ib/runs/${s.runId}/pending`).then((r) => r.body.map((x: { id: number; imageKept: boolean }) => [x.id, x.imageKept]))
     expect(await list()).toEqual([[pid, false], [sibling, false], [other, false]])
-    await s.confirm(pid, { keepImage: true })
+    await s.confirm(pid, { keepImage: true, seen: await s.seenOf(pid) })
     expect(await list()).toEqual([[sibling, true], [other, false]])
   })
 
-  test("'yes', 1, false, null and a missing body all mean do not keep: the screenshot goes with its last row", async () => {
-    for (const body of [{ keepImage: 'yes' }, { keepImage: 1 }, { keepImage: false }, { keepImage: null }, {}, undefined]) {
+  test("'yes', 1, false, null and a body without keepImage all mean do not keep: the screenshot goes with its last row", async () => {
+    for (const body of [{ keepImage: 'yes' }, { keepImage: 1 }, { keepImage: false }, { keepImage: null }, {}]) {
       const s = await threeDays()
       const pid = await s.pending({ shares: 12, price: 310_200n, orderPrice: 314_000n })
-      const res = await s.confirm(pid, body)
+      const res = await s.confirm(pid, { ...body, seen: await s.seenOf(pid) })
       expect(res.status).toBe(201)
       expect(s.f.captureImages).toHaveLength(0)
       expect(s.records()).toEqual([])
@@ -61,7 +61,7 @@ describe('POST /api/ib/runs/:id/pending/:pid/confirm with keepImage', () => {
   test('ib-settle-first with keepImage: 422, the screenshot is not kept, no record, the row waits', async () => {
     const s = await threeDays()
     const pid = await s.pending({ shares: 215, price: 310_000n, filledOn: A_NEXT })
-    expect(await s.confirm(pid, { keepImage: true })).toEqual(SETTLE_FIRST)
+    expect(await s.confirm(pid, { keepImage: true, seen: await s.seenOf(pid) })).toEqual(SETTLE_FIRST)
     expect(await s.kept()).toBe(false)
     expect(s.f.captureImages).toHaveLength(1)
     expect(s.records()).toEqual([])

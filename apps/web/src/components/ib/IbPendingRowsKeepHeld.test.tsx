@@ -36,7 +36,7 @@ const SEEN_EDITED = { label: 'as-expected', kind: 'main', marked: false };
 const HELD_CALL = { method: 'POST', url: '/api/ib/runs/5/pending/50/confirm', body: { seen: SEEN_EDITED, keepImage: true } };
 const confirm = { method: 'POST' as const, url: '/confirm', status: 201, json: { fillId: 60, resent: false } as unknown };
 const reject = { method: 'POST' as const, url: '/reject', status: 204, json: undefined as unknown };
-const confirmAll = { method: 'POST' as const, url: '/pending/confirm-all', status: 200, json: { confirmed: 0, refused: [], skippedDuplicates: 0, skippedUndated: 0, skippedLabel: 0, resent: false } as unknown };
+const confirmAll = { method: 'POST' as const, url: '/pending/confirm-all', status: 200, json: { confirmed: 0, refused: [], skippedDuplicates: 0, skippedUndated: 0, skippedLabel: 0, skippedSettledByHand: 0, skippedClosedCycle: 0, cycleEnds: null, cycleEndBlocked: null, resent: false } as unknown };
 
 describe('IbPendingRows keep prompt, the held row and the open prompt', () => {
   let container: HTMLDivElement;

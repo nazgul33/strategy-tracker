@@ -3,6 +3,7 @@ import { getToken } from './api';
 import { call, type Http } from './api.call';
 import type { RunStatus, VisionReviewEntryDto } from './api.types';
 import type {
+  IbAccept,
   IbCorrectionDto,
   IbCorrectionInput,
   IbCreateInput,
@@ -43,26 +44,30 @@ export interface IbApi {
   /** The rows, the assumed day and the booked fills of one day of a cycle. */
   cycleDay(id: number, seq: number, date: string): Promise<IbRunDayDetailDto>;
   listFills(id: number): Promise<IbFillDto[]>;
-  addFill(id: number, f: IbFillInput): Promise<{ id: number }>;
-  updateFill(id: number, fillId: number, f: IbFillInput): Promise<void>;
-  deleteFill(id: number, fillId: number): Promise<void>;
+  /**
+   * A write that would end the cycle is refused with 409 `ib-cycle-ends` unless `accept.acceptCycleEnd` is true (the same for corrections, splits, the
+   * two settles and a confirm); each flag goes into the body only when true.
+   */
+  addFill(id: number, f: IbFillInput, accept?: IbAccept): Promise<{ id: number }>;
+  updateFill(id: number, fillId: number, f: IbFillInput, accept?: IbAccept): Promise<void>;
+  deleteFill(id: number, fillId: number, accept?: IbAccept): Promise<void>;
   listCorrections(id: number): Promise<IbCorrectionDto[]>;
-  addCorrection(id: number, c: IbCorrectionInput): Promise<{ id: number }>;
+  addCorrection(id: number, c: IbCorrectionInput, accept?: IbAccept): Promise<{ id: number }>;
   /** Takes back the answer to a recorded split. */
   removeCorrection(id: number, correctionId: number): Promise<void>;
   /** Enters a split by hand: records it and answers it for the run. */
   /** `applied` is false when the run's earlier answer for that day stands: the split is recorded, the ratio is not in the run's books. */
-  enterSplit(id: number, s: { effectiveOn: string; ratioNum: number; ratioDen: number }): Promise<{ id: number; applied: boolean }>;
+  enterSplit(id: number, s: { effectiveOn: string; ratioNum: number; ratioDen: number }, accept?: IbAccept): Promise<{ id: number; applied: boolean }>;
   /** Removes a split entered by hand that no run has answered. */
-  removeSplit(id: number, effectiveOn: string): Promise<void>;
+  removeSplit(id: number, effectiveOn: string, accept?: IbAccept): Promise<void>;
   checkLog(id: number, logId: number): Promise<IbLogCheckDto>;
   resend(id: number): Promise<{ logId: number; sent: boolean }>;
   /** Tries to store the day's pre-market price for provisional orders; `resent` says whether the changed orders went to Telegram. */
   fetchReference(id: number): Promise<{ outcome: IbReferenceOutcome; resent: boolean }>;
   /** "Filled as assumed": books what is assumed for every unflagged assumed day up to `through`. */
-  settleAsAssumed(id: number, through: string): Promise<IbSettleResultDto>;
+  settleAsAssumed(id: number, through: string, accept?: IbAccept): Promise<IbSettleResultDto>;
   /** "Edit and book": books these fills, possibly none, as the fills of the assumed day `date`. */
-  settleByHand(id: number, date: string, fills: IbSettleFillInput[]): Promise<IbSettleByHandDto>;
+  settleByHand(id: number, date: string, fills: IbSettleFillInput[], accept?: IbAccept): Promise<IbSettleByHandDto>;
   /** The screenshot fills waiting on the run, oldest day first. */
   listPending(id: number): Promise<IbPendingDto[]>;
   updatePending(id: number, pendingId: number, input: IbPendingInput): Promise<void>;
@@ -71,10 +76,20 @@ export interface IbApi {
    * possible duplicate); the server refuses with `ib-pending-changed` when the row reads otherwise now. `resent` says whether the changed orders went out.
    * `keepImage` asks the server to keep the screenshot for review; it is sent only when true.
    */
-  confirmPending(id: number, row: Pick<IbPendingDto, 'id' | 'label' | 'order' | 'dupPrice'>, keepImage?: boolean): Promise<{ fillId: number; resent: boolean }>;
+  confirmPending(
+    id: number,
+    row: Pick<IbPendingDto, 'id' | 'label' | 'bookKind' | 'dupPrice'>,
+    keepImage?: boolean,
+    accept?: IbAccept,
+  ): Promise<{ fillId: number; resent: boolean }>;
   /** `keepImage` asks the server to keep the screenshot for review; it is sent only when true. */
   rejectPending(id: number, pendingId: number, keepImage?: boolean): Promise<void>;
-  confirmAllPending(id: number): Promise<IbConfirmAllResult>;
+  confirmAllPending(id: number, accept?: IbAccept): Promise<IbConfirmAllResult>;
+  /**
+   * Takes back the run's newest settle (`lastSettle.id` of the run detail): its fills are deleted and its days run on assumed fills again. `resent` says
+   * whether the changed orders went out. 404, 409 `ib-settle-not-latest` / `ib-settle-has-later`, 422 `ib-cycle-closed`, `ib-undo-ends-cycle` or a books code.
+   */
+  undoSettle(id: number, settleId: number): Promise<{ days: string[]; fills: number; resent: boolean }>;
   /** The screenshots kept for review, newest first, with what was read against what was booked. */
   listVisionReviews(): Promise<VisionReviewEntryDto[]>;
   /** Deletes a kept screenshot and its record; an unknown capture is 404 `not-found`. */
@@ -124,14 +139,23 @@ function settleFillBody(f: IbSettleFillInput): Record<string, unknown> {
   return body;
 }
 
+// The flags a write carries, each only when true.
+function acceptBody(accept?: IbAccept): IbAccept {
+  return {
+    ...(accept?.acceptCycleEnd === true ? { acceptCycleEnd: true } : {}),
+    ...(accept?.acceptEarlyLoss === true ? { acceptEarlyLoss: true } : {}),
+  };
+}
+
 function fillBody(f: IbFillInput): Record<string, unknown> {
   return { ...settleFillBody(f), filledOn: f.filledOn };
 }
 
-// A waiting row has no order kind; a blank fee is left out.
+// The order kind goes when given (null clears it); a blank fee is left out.
 function pendingBody(p: IbPendingInput): Record<string, unknown> {
   const body: Record<string, unknown> = { side: p.side, shares: p.shares, price: p.price, filledOn: p.filledOn };
   if (p.fee !== undefined && p.fee !== '') body.fee = p.fee;
+  if (p.orderKind !== undefined) body.orderKind = p.orderKind;
   return body;
 }
 
@@ -167,30 +191,34 @@ export function createIbApi(http: Http, opts: { getToken: () => string | null } 
       get<{ days: IbRunDayDto[]; total: number }>(`${base(id)}/cycles/${seq}/days?offset=${offset}${limit === undefined ? '' : `&limit=${limit}`}`),
     cycleDay: (id, seq, date) => get<IbRunDayDetailDto>(`${base(id)}/cycles/${seq}/days/${encodeURIComponent(date)}`),
     listFills: (id) => get<IbFillDto[]>(`${base(id)}/fills`),
-    addFill: (id, f) => send<{ id: number }>('POST', `${base(id)}/fills`, fillBody(f)),
-    updateFill: (id, fillId, f) => send<unknown>('PUT', `${base(id)}/fills/${fillId}`, fillBody(f)).then(() => undefined),
-    deleteFill: (id, fillId) => send<unknown>('DELETE', `${base(id)}/fills/${fillId}`).then(() => undefined),
+    addFill: (id, f, accept) => send<{ id: number }>('POST', `${base(id)}/fills`, { ...fillBody(f), ...acceptBody(accept) }),
+    updateFill: (id, fillId, f, accept) =>
+      send<unknown>('PUT', `${base(id)}/fills/${fillId}`, { ...fillBody(f), ...acceptBody(accept) }).then(() => undefined),
+    deleteFill: (id, fillId, accept) => send<unknown>('DELETE', `${base(id)}/fills/${fillId}`, acceptBody(accept)).then(() => undefined),
     listCorrections: (id) => get<IbCorrectionDto[]>(`${base(id)}/corrections`),
-    addCorrection: (id, c) => send<{ id: number }>('POST', `${base(id)}/corrections`, c),
+    addCorrection: (id, c, accept) => send<{ id: number }>('POST', `${base(id)}/corrections`, { ...c, ...acceptBody(accept) }),
     removeCorrection: (id, correctionId) => send<unknown>('DELETE', `${base(id)}/corrections/${correctionId}`).then(() => undefined),
-    enterSplit: (id, s) => send<{ id: number; applied: boolean }>('POST', `${base(id)}/splits`, s),
-    removeSplit: (id, effectiveOn) => send<unknown>('DELETE', `${base(id)}/splits/${effectiveOn}`).then(() => undefined),
+    enterSplit: (id, s, accept) => send<{ id: number; applied: boolean }>('POST', `${base(id)}/splits`, { ...s, ...acceptBody(accept) }),
+    removeSplit: (id, effectiveOn, accept) => send<unknown>('DELETE', `${base(id)}/splits/${effectiveOn}`, acceptBody(accept)).then(() => undefined),
     checkLog: (id, logId) => get<IbLogCheckDto>(`${base(id)}/log/${logId}/check`),
     resend: (id) => send<{ logId: number; sent: boolean }>('POST', `${base(id)}/resend`, {}),
     fetchReference: (id) => send<{ outcome: IbReferenceOutcome; resent: boolean }>('POST', `${base(id)}/reference`, {}),
-    settleAsAssumed: (id, through) => send<IbSettleResultDto>('POST', `${base(id)}/assumed`, { through }),
-    settleByHand: (id, date, fills) => send<IbSettleByHandDto>('PUT', `${base(id)}/assumed/${date}`, { fills: fills.map(settleFillBody) }),
+    settleAsAssumed: (id, through, accept) => send<IbSettleResultDto>('POST', `${base(id)}/assumed`, { through, ...acceptBody(accept) }),
+    settleByHand: (id, date, fills, accept) =>
+      send<IbSettleByHandDto>('PUT', `${base(id)}/assumed/${date}`, { fills: fills.map(settleFillBody), ...acceptBody(accept) }),
     listPending: (id) => get<IbPendingDto[]>(`${base(id)}/pending`),
     updatePending: (id, pendingId, input) =>
       send<unknown>('PUT', `${base(id)}/pending/${pendingId}`, pendingBody(input)).then(() => undefined),
-    confirmPending: (id, row, keepImage) =>
+    confirmPending: (id, row, keepImage, accept) =>
       send<{ fillId: number; resent: boolean }>('POST', `${base(id)}/pending/${row.id}/confirm`, {
-        seen: { label: row.label, kind: row.order?.kind ?? null, marked: row.dupPrice !== null },
+        seen: { label: row.label, kind: row.bookKind, marked: row.dupPrice !== null },
         ...(keepImage === true ? { keepImage: true } : {}),
+        ...acceptBody(accept),
       }),
     rejectPending: (id, pendingId, keepImage) =>
       send<unknown>('POST', `${base(id)}/pending/${pendingId}/reject`, keepImage === true ? { keepImage: true } : undefined).then(() => undefined),
-    confirmAllPending: (id) => send<IbConfirmAllResult>('POST', `${base(id)}/pending/confirm-all`),
+    confirmAllPending: (id, accept) => send<IbConfirmAllResult>('POST', `${base(id)}/pending/confirm-all`, acceptBody(accept)),
+    undoSettle: (id, settleId) => send<{ days: string[]; fills: number; resent: boolean }>('DELETE', `${base(id)}/settles/${settleId}`),
     listVisionReviews: () => get<{ entries: VisionReviewEntryDto[] }>('/api/ib/vision-reviews').then((r) => r.entries),
     deleteVisionReview: (captureId) => send<unknown>('DELETE', `/api/ib/vision-reviews/${captureId}`).then(() => undefined),
   };

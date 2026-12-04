@@ -52,7 +52,7 @@ async function dayBookedAsTotal(k: IbKit, ledger: Ledger): Promise<void> {
 
   const all = await call(k, 'POST', '/pending/confirm-all', {})
   const allBody = await jsonOf(all)
-  c.ok(all.status === 200 && JSON.stringify(allBody) === JSON.stringify({ confirmed: 0, refused: [], skippedDuplicates: 2, skippedUndated: 0, skippedLabel: 0, resent: false }),
+  c.ok(all.status === 200 && JSON.stringify(allBody) === JSON.stringify({ confirmed: 0, refused: [], skippedDuplicates: 2, skippedUndated: 0, skippedLabel: 0, skippedSettledByHand: 0, skippedClosedCycle: 0, cycleEnds: null, cycleEndBlocked: null, resent: false }),
     `Confirm all books none of them: ${JSON.stringify(allBody)}`)
   const after = await books(k, 'after Confirm all the shares did not change', ledger)
   c.ok((await fillsOf(k)).length === fillsBefore + 1 && JSON.stringify(after.books) === JSON.stringify(d.books), 'no fill was added')

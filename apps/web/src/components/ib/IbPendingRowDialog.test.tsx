@@ -128,7 +128,7 @@ describe('IbPendingRowDialog', () => {
     expect(calls).toHaveLength(1);
     expect(calls[0]!.method).toBe('PUT');
     expect(calls[0]!.url).toBe('/api/ib/runs/5/pending/41');
-    expect(calls[0]!.body).toEqual({ side: 'buy', shares: 3, price: '60.0000', filledOn: '2026-12-07' });
+    expect(calls[0]!.body).toEqual({ side: 'buy', shares: 3, price: '60.0000', filledOn: '2026-12-07', orderKind: null });
     expect('fee' in (calls[0]!.body as object)).toBe(false);
   });
 
@@ -140,7 +140,7 @@ describe('IbPendingRowDialog', () => {
     await h.type('ibPendingPriceInput', '1,234.50');
     await h.type('ibPendingDateInput', '2026-12-04');
     await h.submit();
-    expect(calls[0]!.body).toEqual({ side: 'sell', shares: 5, price: '1234.50', fee: '0.09', filledOn: '2026-12-04' });
+    expect(calls[0]!.body).toEqual({ side: 'sell', shares: 5, price: '1234.50', fee: '0.09', filledOn: '2026-12-04', orderKind: null });
   });
 
   it('calls onSaved and then onClose, once each, on success', async () => {

@@ -5,7 +5,7 @@ import { settleAsAssumed, settleByHand } from '../src/domain/ib/settle'
 import { A_DAY, A_NEXT, A_START, DAY_ORDERS } from './ib-assumed-fixture'
 import { confirmSetup, type ConfirmSetup } from './ib-pending-confirm-fixture'
 
-const ZEROS = { confirmed: 0, refused: [], skippedDuplicates: 0, skippedUndated: 0, skippedLabel: 0 }
+const ZEROS = { confirmed: 0, refused: [], skippedDuplicates: 0, skippedUndated: 0, skippedLabel: 0, skippedSettledByHand: 0, skippedClosedCycle: 0, cycleEnds: null, cycleEndBlocked: null }
 
 /** 100 shares booked; 12-07's orders are main 12 and average 12, and its close of $30.00 fills both. */
 async function bothBuys(): Promise<ConfirmSetup> {
@@ -40,7 +40,7 @@ describe('a booked fill the app cannot tie to one sent order marks the rows of i
     const { main, average } = await twoRows(t)
     await settleByHand(t.run, A_DAY, { fills: [{ side: 'buy', shares: 24, price: '29.90' }] }, t.deps)
     expect(await view(t)).toEqual([[main, 'as-expected', 299_000n], [average, 'as-expected', 299_000n]])
-    expect(await confirmAllIbPending(t.run, t.deps)).toEqual({ ...ZEROS, skippedDuplicates: 2 })
+    expect(await confirmAllIbPending(t.run, t.deps)).toEqual({ ...ZEROS, skippedSettledByHand: 2, skippedDuplicates: 0 })
   })
 
   test('the total booked with the kind main answers the main order, whose row is already booked; both rows are marked', async () => {

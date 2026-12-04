@@ -35,6 +35,8 @@ export async function fillsSetup(o: { lang?: 'en' | 'ko'; at?: string; chats?: s
     hold: (shares: number) => kit.fill('buy', shares, 315_000n, A_START),
     /** A press of "Filled as assumed" under a message whose newest unflagged assumed day was `through`. */
     press: (through: string, chatId = 'c1') => actions.onIbAction(chatId, `ib:f:${runId}:${through}`),
+    /** A press of Confirm under the warning that a press of "Filled as assumed" would end the cycle. */
+    confirm: (through: string, chatId = 'c1') => actions.onIbAction(chatId, `ib:fc:${runId}:${through}`),
     pressData: (data: string) => actions.onIbAction('c1', data),
     /** Stores the reference price of `day`: with it that day's orders are final. */
     ref: (day: string, price: bigint) => f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: A_TICKER, tradeDate: day, price, source: 'premarket' }),

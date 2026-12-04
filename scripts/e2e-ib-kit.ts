@@ -187,8 +187,8 @@ export function makeIbKit(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, sent: rea
     texts: () => sent.filter((s) => s.text.includes(ticker)).map((s) => s.text),
     detail: () => get(`/ib/runs/${state.id}`),
     log: (): Promise<any[]> => ibRunLog(get, state.id),
-    book: async (side: 'buy' | 'sell', shares: number, price: string, filledOn: ISODate, into: IbFill[] = ledger.fills) => {
-      const res = await send('POST', `/ib/runs/${state.id}/fills`, { side, shares, price, filledOn })
+    book: async (side: 'buy' | 'sell', shares: number, price: string, filledOn: ISODate, into: IbFill[] = ledger.fills, accept?: { acceptCycleEnd: true }) => {
+      const res = await send('POST', `/ib/runs/${state.id}/fills`, { side, shares, price, filledOn, ...accept })
       c.ok(res.status === 201, `POST /api/ib/runs/:id/fills ${side} ${shares} sh @ ${price} dated ${filledOn} -> 201`)
       into.push({ id: ++fillSeq, side, shares, price: usd(price), feeCents: 0, filledOn })
     },

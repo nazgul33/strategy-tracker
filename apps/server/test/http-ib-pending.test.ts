@@ -25,11 +25,12 @@ describe('GET /api/ib/runs/:id/pending', () => {
     expect(res.status).toBe(200)
     expect(res.body.map((r: { id: number }) => r.id)).toEqual([first, late])
     expect(Object.keys(res.body[0]).sort()).toEqual([
-      'captureId', 'createdAt', 'dateAfterToday', 'dateRead', 'dupPrice', 'edited', 'fee', 'filledOn', 'hasImage', 'id', 'imageKept', 'label', 'order', 'orderPrice', 'price', 'shares', 'side',
+      'bookKind', 'captureId', 'createdAt', 'cycleClosed', 'dateAfterToday', 'dateRead', 'dupPrice', 'edited', 'fee', 'filledOn', 'hasImage', 'id', 'imageKept', 'label', 'order', 'orderKind', 'orderPrice', 'price', 'settledByHand', 'shares', 'side',
     ])
     expect(res.body[0]).toEqual({
       id: first, captureId: 7, side: 'buy', shares: 12, price: '310200', fee: 32, filledOn: '2026-12-07', dateRead: true, dateAfterToday: false,
-      dupPrice: null, orderPrice: '314000', hasImage: true, imageKept: false, createdAt: expect.any(String), label: 'as-expected', edited: false,
+      dupPrice: null, orderPrice: '314000', hasImage: true, imageKept: false, createdAt: expect.any(String), label: 'as-expected', edited: false, cycleClosed: false,
+      orderKind: null, bookKind: 'main', settledByHand: false,
       order: { side: 'buy', type: 'loc', kind: 'main', price: '314000', shares: 12, outcome: 'filled', fillPrice: '310200' },
     })
     expect(res.body[1]).toMatchObject({ id: late, dateAfterToday: true, hasImage: false, imageKept: false, dupPrice: '310300', fee: null, label: 'no-orders', order: null })

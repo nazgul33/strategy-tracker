@@ -6,9 +6,23 @@ import { useT } from '../../i18n';
 import { ScreenshotLink } from '../ScreenshotLink';
 import { readPriceUsd } from '../vr/vrText';
 import { Badge, Button, TableWrap, Td, Th } from '../ui';
-import { LABEL_TONE, labelHint, labelText, leftByConfirmAll, orderLineText, pendingOutcomeText } from './ibPendingRowText';
+import { warnDayOf, type IbWarnDay } from './ibFillWarning';
+import { LABEL_TONE, labelHint, labelText, leftByConfirmAllWhy, orderLineText, pendingOutcomeText } from './ibPendingRowText';
+import { rowKindText } from './ibText';
 
 const NUM = 'text-right tabular-nums';
+
+// The note under a row that Confirm all as expected leaves (a row dated in an ended cycle has its own note).
+const LEFT_KEY = {
+  'settled-by-hand': 'ib.pendingRows.settledByHand',
+  kind: 'ib.pendingRows.notInConfirmAllKind',
+  other: 'ib.pendingRows.notInConfirmAll',
+} as const;
+const LEFT_TESTID = {
+  'settled-by-hand': (id: number) => `ibPendingSettledByHand-${id}`,
+  kind: (id: number) => `ibPendingNotInConfirmAllKind-${id}`,
+  other: (id: number) => `ibPendingNotInConfirmAll-${id}`,
+} as const;
 
 export interface IbPendingRowTableProps {
   rows: IbPendingDto[];
@@ -16,11 +30,13 @@ export interface IbPendingRowTableProps {
   busy: boolean;
   busyRow: number | null;
   rowErrors: Record<number, string>;
+  /** The days a fill that books with no order kind would settle (`detail.warnDays`). */
+  warnDays?: IbWarnDay[];
   onEdit: (row: IbPendingDto) => void;
   onDecide: (row: IbPendingDto, action: 'confirm' | 'reject') => void;
 }
 
-export function IbPendingRowTable({ rows, busy, busyRow, rowErrors, onEdit, onDecide }: IbPendingRowTableProps) {
+export function IbPendingRowTable({ rows, busy, busyRow, rowErrors, warnDays = [], onEdit, onDecide }: IbPendingRowTableProps) {
   const t = useT();
   return (
     <TableWrap>
@@ -40,6 +56,9 @@ export function IbPendingRowTable({ rows, busy, busyRow, rowErrors, onEdit, onDe
       <tbody>
         {rows.map((r) => {
           const hint = labelHint(t, r.label);
+          const why = leftByConfirmAllWhy(r);
+          // A fill with no order kind settles its day: the same decision as the fill dialog's warning for a typed fill of that date.
+          const settles = r.bookKind === null ? warnDayOf(warnDays, r.filledOn) : null;
           return (
             <tr key={r.id} data-testid={`ibPendingRow-${r.id}`}>
               <Td>
@@ -71,8 +90,20 @@ export function IbPendingRowTable({ rows, busy, busyRow, rowErrors, onEdit, onDe
                         {t('ib.pendingRows.assumed', { outcome: pendingOutcomeText(t, { ...r.order, outcome: r.order.outcome }) })}
                       </p>
                     )}
+                    {r.order.outcome === 'not-placed' && (
+                      <p data-testid={`ibPendingNotPlaced-${r.id}`} className="mt-1">
+                        <Badge tone="warning">{t('ib.pendingRows.notPlaced')}</Badge>
+                      </p>
+                    )}
                   </>
                 )}
+                <p data-testid={`ibPendingBooks-${r.id}`} className={`mt-1 ${settles === null ? 'text-muted-foreground' : 'text-warning'}`}>
+                  {r.bookKind !== null
+                    ? t('ib.pendingRows.booksAs', { kind: rowKindText(t, r.bookKind) })
+                    : settles === null
+                      ? t('ib.pendingRows.booksNoKind')
+                      : t('ib.pendingRows.booksNoKindSettles', { date: settles.date })}
+                </p>
               </Td>
               <Td>
                 <div className="flex flex-wrap gap-1">
@@ -98,22 +129,29 @@ export function IbPendingRowTable({ rows, busy, busyRow, rowErrors, onEdit, onDe
                   <Button data-testid={`ibPendingEdit-${r.id}`} disabled={busy} onClick={() => onEdit(r)}>
                     {t('fillEdit')}
                   </Button>
-                  <Button
-                    variant="primary"
-                    data-testid={`ibPendingConfirm-${r.id}`}
-                    busy={busyRow === r.id}
-                    disabled={r.dateAfterToday || busy}
-                    onClick={() => onDecide(r, 'confirm')}
-                  >
-                    {t('pendingConfirm')}
-                  </Button>
+                  {!r.cycleClosed && (
+                    <Button
+                      variant="primary"
+                      data-testid={`ibPendingConfirm-${r.id}`}
+                      busy={busyRow === r.id}
+                      disabled={r.dateAfterToday || busy}
+                      onClick={() => onDecide(r, 'confirm')}
+                    >
+                      {t('pendingConfirm')}
+                    </Button>
+                  )}
                   <Button data-testid={`ibPendingReject-${r.id}`} disabled={busy} onClick={() => onDecide(r, 'reject')}>
                     {t('pendingReject')}
                   </Button>
                 </div>
-                {leftByConfirmAll(r) && (
-                  <p data-testid={`ibPendingNotInConfirmAll-${r.id}`} className="text-xs text-muted-foreground">
-                    {t('ib.pendingRows.notInConfirmAll')}
+                {r.cycleClosed && (
+                  <p data-testid={`ibPendingCycleClosed-${r.id}`} className="text-xs text-warning">
+                    {t('ib.pendingRows.cycleClosed')}
+                  </p>
+                )}
+                {why !== null && why !== 'closed-cycle' && (
+                  <p data-testid={LEFT_TESTID[why](r.id)} className="text-xs text-muted-foreground">
+                    {t(LEFT_KEY[why])}
                   </p>
                 )}
                 {r.dateAfterToday && (
@@ -122,7 +160,7 @@ export function IbPendingRowTable({ rows, busy, busyRow, rowErrors, onEdit, onDe
                   </p>
                 )}
                 {rowErrors[r.id] && (
-                  <p role="alert" data-testid={`ibPendingError-${r.id}`} className="text-xs text-destructive">
+                  <p role="alert" data-testid={`ibPendingError-${r.id}`} className="whitespace-pre-line text-xs text-destructive">
                     {rowErrors[r.id]}
                   </p>
                 )}

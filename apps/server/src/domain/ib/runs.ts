@@ -114,10 +114,11 @@ export async function readForPlan(run: IbRunRow, deps: IbReadDeps) {
 export function loadIbDetail(run: IbRunRow, deps: IbViewDeps): Promise<IbRunDetail> {
   return withRunLock(run.id, async () => {
     const read = await readForPlan(run, deps)
-    const [storedRef, waitingCount] = await Promise.all([
+    const [storedRef, waitingCount, settle] = await Promise.all([
       readingReference(deps, read.parts.run.ticker, read.target), deps.repos.ibPendingRepo.countPending(run.id),
+      deps.repos.ibSettleRepo.latestForCycle(run.id, read.parts.cycles.at(-1)!.id),
     ])
-    return buildIbDetail({ ...read, storedRef, now: deps.now, waitingCount })
+    return buildIbDetail({ ...read, storedRef, now: deps.now, waitingCount, settle })
   })
 }
 

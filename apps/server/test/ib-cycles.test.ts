@@ -148,7 +148,7 @@ describe('ensureCycle with an unanswered split', () => {
     const { f, id, sellId, get } = await soldOut()
     const now = { today: '2026-12-07', time: '10:00' }
     await ensureCycle(await get(), f.repos, '2026-12-07')
-    await addIbCorrection(await get(), { kind: 'split', effectiveOn: '2026-12-03' }, { repos: f.repos, now })
+    await addIbCorrection(await get(), { kind: 'split', effectiveOn: '2026-12-03' }, { repos: f.repos, now }, { acceptCycleEnd: true })
     expect(f.ib.cycles).toHaveLength(2)
     expect(f.ib.cycles[1]).toMatchObject({ runId: id, seq: 2, startDate: '2026-12-07', openFillId: sellId, poolCents: 200_000, surplusCents: 20_000 })
     const r = await ensureCycle(await get(), f.repos, '2026-12-07')
@@ -169,7 +169,7 @@ describe('ensureCycle with an unanswered split', () => {
     expect(f.ib.cycles).toHaveLength(1)
 
     // Once the split is answered the same end is a booked one.
-    await addIbCorrection(await get(), { kind: 'split', effectiveOn: '2026-12-04' }, { repos: f.repos, now: { today: '2026-12-07', time: '10:00' } })
+    await addIbCorrection(await get(), { kind: 'split', effectiveOn: '2026-12-04' }, { repos: f.repos, now: { today: '2026-12-07', time: '10:00' } }, { acceptCycleEnd: true })
     expect(f.ib.cycles).toHaveLength(2)
     expect(f.ib.cycles[1]).toMatchObject({ seq: 2, startDate: '2026-12-04' })
   })

@@ -66,7 +66,7 @@ describe('IB confirms of screenshot rows store the place', () => {
   it('a take-profit fill the day\'s high reached is stored before the close', async () => {
     const s = await monday()
     const pid = await s.pending({ side: 'sell', shares: 75, price: 362_000n, orderPrice: 362_000n })
-    expect((await s.req('POST', confirmAt(s, pid))).status).toBe(201)
+    expect((await s.req('POST', confirmAt(s, pid), { seen: await s.seenOf(pid) })).status).toBe(201)
     expect(booked(s)).toEqual([['take-profit', 'before-close']])
   })
 
@@ -76,7 +76,7 @@ describe('IB confirms of screenshot rows store the place', () => {
     await s.sent(A_DAY, DAY_ORDERS)
     await s.close(A_DAY, 310_200n, 330_000n)
     const pid = await s.pending({ side: 'sell', shares: 75, price: 362_000n })
-    expect((await s.req('POST', confirmAt(s, pid))).status).toBe(201)
+    expect((await s.req('POST', confirmAt(s, pid), { seen: await s.seenOf(pid) })).status).toBe(201)
     expect(booked(s)).toEqual([['take-profit', 'before-close']])
   })
 
@@ -88,7 +88,7 @@ describe('IB confirms of screenshot rows store the place', () => {
       await s.sent(A_DAY, [order('sell', type === 'loc' ? 'loc' : 'limit', 'take-profit', 362_000n, 75)])
       const pid = await s.pending({ side: 'sell', shares: 75, price: 362_000n })
       expect((await s.req('GET', `/api/ib/runs/${s.runId}/pending`)).body[0]).toMatchObject({ label: 'not-checked', order: { kind: 'take-profit' } })
-      expect((await s.req('POST', confirmAt(s, pid))).status).toBe(201)
+      expect((await s.req('POST', confirmAt(s, pid), { seen: await s.seenOf(pid) })).status).toBe(201)
       expect(booked(s)).toEqual([['take-profit', part]])
     }
   })

@@ -9,7 +9,7 @@ import { lookup } from '../../i18n/catalog';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
 import { IB_DAY_FILLED } from '../../testing/ibAssumed';
-import { IB_PENDING, IB_PENDING_BY_LABEL } from '../../testing/ibPending';
+import { CONFIRM_ALL_QUIET, IB_PENDING, IB_PENDING_BY_LABEL } from '../../testing/ibPending';
 import { vrDialogHelpers } from '../../testing/vrDialog';
 
 GlobalRegistrator.register();
@@ -41,6 +41,7 @@ const RESULT: IbConfirmAllResult = {
   skippedDuplicates: 1,
   skippedUndated: 1,
   skippedLabel: 4,
+  ...CONFIRM_ALL_QUIET,
   resent: true,
 };
 const confirmAll = { method: 'POST' as const, url: '/pending/confirm-all', status: 200, json: RESULT as unknown };
@@ -118,14 +119,14 @@ describe('IbPendingRows confirm all', () => {
   });
 
   it('shows the booked count even when it is zero, and a count of left rows only when it is above zero', async () => {
-    confirmAll.json = { confirmed: 0, refused: [], skippedDuplicates: 0, skippedUndated: 2, skippedLabel: 0, resent: false };
+    confirmAll.json = { confirmed: 0, refused: [], skippedDuplicates: 0, skippedUndated: 2, skippedLabel: 0, ...CONFIRM_ALL_QUIET, resent: false };
     await h.clickId('ibPendingConfirmAll');
     expect(lines()).toEqual(['Booked: 0.', 'Left without a date read from the screenshot: 2.']);
     expect(byId('ibConfirmAllRefused')).toBeNull();
   });
 
   it('shows nothing but the booked count when nothing was left', async () => {
-    confirmAll.json = { confirmed: 4, refused: [], skippedDuplicates: 0, skippedUndated: 0, skippedLabel: 0, resent: false };
+    confirmAll.json = { confirmed: 4, refused: [], skippedDuplicates: 0, skippedUndated: 0, skippedLabel: 0, ...CONFIRM_ALL_QUIET, resent: false };
     await h.clickId('ibPendingConfirmAll');
     expect(lines()).toEqual(['Booked: 4.']);
   });
@@ -141,6 +142,7 @@ describe('IbPendingRows confirm all', () => {
       skippedDuplicates: 0,
       skippedUndated: 0,
       skippedLabel: 0,
+      ...CONFIRM_ALL_QUIET,
       resent: false,
     };
     await h.clickId('ibPendingConfirmAll');
@@ -152,7 +154,7 @@ describe('IbPendingRows confirm all', () => {
   });
 
   it('a not-expected row is still listed after confirm all, as it is not booked by it', async () => {
-    confirmAll.json = { confirmed: 1, refused: [], skippedDuplicates: 1, skippedUndated: 1, skippedLabel: 3, resent: false };
+    confirmAll.json = { confirmed: 1, refused: [], skippedDuplicates: 1, skippedUndated: 1, skippedLabel: 3, ...CONFIRM_ALL_QUIET, resent: false };
     list.json = IB_PENDING.filter((r) => r.id !== 41);
     await h.clickId('ibPendingConfirmAll');
     expect(byId('ibPendingRow-41')).toBeNull();

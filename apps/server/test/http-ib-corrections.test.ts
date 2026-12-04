@@ -112,7 +112,7 @@ describe('IB corrections', () => {
     ['invalid-amount', { kind: 'cash' }],
     ['invalid-note', { kind: 'cash', amountCents: 1, note: 5 }], ['invalid-note', { kind: 'cash', amountCents: 1, note: 'n'.repeat(256) }],
     ['invalid-note', { kind: 'split', ratioNum: 2, ratioDen: 1, note: {} }], ['invalid-note', { kind: 'none', note: 5 }],
-    ['ib-manual-not-split', { kind: 'manual', shares: 1, avgPrice: '1', effectiveOn: '2026-11-30' }],
+    ['ib-before-start', { kind: 'manual', shares: 1, avgPrice: '1', effectiveOn: '2026-11-30' }],
   ]
   for (const [error, body] of bad) {
     test(`${error} ${JSON.stringify(body)} is refused and changes nothing`, async () => {
@@ -124,7 +124,7 @@ describe('IB corrections', () => {
 
   test('ib-negative-shares: a manual correction below what a later sell needs', async () => {
     const { s, id } = await heldRun()
-    await seedIbFill(s, id, 'sell', 10, 1_100_000n, '2026-12-04')
+    await seedIbFill(s, id, 'sell', 5, 1_100_000n, '2026-12-04')
     const res = await post(s, id, { kind: 'manual', effectiveOn: '2026-12-03', shares: 1, avgPrice: '100' })
     expect(res).toEqual({ status: 422, body: { error: 'ib-negative-shares' } })
     expect(s.f.ib.corrections).toHaveLength(0)
@@ -228,7 +228,7 @@ describe('IB corrections', () => {
       const day = (side: 'buy' | 'sell', shares: number, price: string, filledOn: string) => ({ side, shares, price, fee: '0', filledOn })
       await s.req('POST', `/api/ib/runs/${id}/fills`, day('buy', 9, '110', '2026-12-07'))
       s.setNow('2026-12-08T15:00:00Z')
-      await s.req('POST', `/api/ib/runs/${id}/fills`, day('sell', 9, '120', '2026-12-08'))
+      await s.req('POST', `/api/ib/runs/${id}/fills`, { ...day('sell', 9, '120', '2026-12-08'), acceptCycleEnd: true })
       s.setNow('2026-12-09T15:00:00Z')
       await s.req('POST', `/api/ib/runs/${id}/fills`, day('buy', 1, '100', '2026-12-09'))
       expect(s.f.ib.cycles).toHaveLength(2)

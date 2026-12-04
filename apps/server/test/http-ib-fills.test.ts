@@ -144,7 +144,7 @@ describe('IB fills', () => {
       const { s, id, before } = await held()
       expect(await s.req('POST', `/api/ib/runs/${id}/fills`, sell(4))).toEqual({ status: 422, body: { error: 'ib-negative-shares' } })
       expect(s.f.ib.fills).toEqual(before)
-      expect((await s.req('POST', `/api/ib/runs/${id}/fills`, sell(3))).status).toBe(201)
+      expect((await s.req('POST', `/api/ib/runs/${id}/fills`, { ...sell(3), acceptCycleEnd: true })).status).toBe(201)
     })
 
     test('editing a sell above the holding is refused too', async () => {

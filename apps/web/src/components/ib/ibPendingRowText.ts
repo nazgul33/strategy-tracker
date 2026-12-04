@@ -64,9 +64,23 @@ export const pendingFillText = (t: Translate, row: Pick<IbPendingDto, 'side' | '
 const sameOrder = (a: Pick<IbAssumedRowDto, 'side' | 'kind' | 'price' | 'shares'>, b: OrderFields): boolean =>
   a.side === b.side && a.kind === b.kind && a.price === b.price && a.shares === b.shares;
 
-/** Confirm all as expected books only a row that is as expected, not shown as a possible duplicate and dated from the screenshot. */
-export const leftByConfirmAll = (row: Pick<IbPendingDto, 'label' | 'dupPrice' | 'dateRead'>): boolean =>
-  row.label !== 'as-expected' || row.dupPrice !== null || !row.dateRead;
+export type IbLeftWhy = 'closed-cycle' | 'settled-by-hand' | 'kind' | 'other';
+
+/**
+ * Why Confirm all as expected leaves a row, the strongest reason first; null when it books it. It books only a row that is as expected, not shown
+ * as a possible duplicate, dated from the screenshot, not dated in an ended cycle, not on a day settled with "Edit and book", and whose saved
+ * order kind (if any) is the matched order's own.
+ */
+export function leftByConfirmAllWhy(
+  row: Pick<IbPendingDto, 'label' | 'dupPrice' | 'dateRead' | 'cycleClosed' | 'settledByHand' | 'orderKind'> & { order: Pick<IbPendingOrderDto, 'kind'> | null },
+): IbLeftWhy | null {
+  if (row.cycleClosed) return 'closed-cycle';
+  if (row.settledByHand) return 'settled-by-hand';
+  if (row.label !== 'as-expected' || row.dupPrice !== null || !row.dateRead) return 'other';
+  return row.orderKind !== null && row.orderKind !== row.order?.kind ? 'kind' : null;
+}
+
+export const leftByConfirmAll = (row: Parameters<typeof leftByConfirmAllWhy>[0]): boolean => leftByConfirmAllWhy(row) !== null;
 
 /** A confirm settles its day unless the order it matches is the take-profit order: that fill stands in for that order only. */
 export const settlesDay = (rows: readonly IbPendingDto[]): boolean => rows.some((r) => r.order?.kind !== 'take-profit');

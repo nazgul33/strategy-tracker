@@ -1,4 +1,6 @@
 import { DomainError } from '@st/core'
+import { listIbPending, type IbPendingDeps, type IbSeen } from '../src/domain/ib/pending'
+import type { IbRunRow } from '../src/domain/ib/repo-types'
 import { sliceOf } from '../src/domain/ib/slice'
 import { A_DAY, A_NEXT, DAY_ORDERS, assumedOf, assumedSetup, latestCycle } from './ib-assumed-fixture'
 
@@ -9,6 +11,12 @@ export const NOW = { today: WED, time: '10:00' }
 export const codeOf = async (p: Promise<unknown>) => {
   try { await p } catch (e) { return e instanceof DomainError ? e.kind : e }
   return 'resolved'
+}
+
+/** The seen of the row as listed now: what a page would send. */
+export async function seenOf(t: { run: IbRunRow; deps: IbPendingDeps }, id: number): Promise<IbSeen> {
+  const r = (await listIbPending(t.run, t.deps)).find((x) => x.id === id)!
+  return { label: r.label, kind: r.bookKind, marked: r.dupPrice !== null }
 }
 
 /** The assumed-fills run behind domain deps with the clock on `WED`. */

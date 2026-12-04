@@ -5,13 +5,14 @@ import type { IbSentOrders } from '../src/domain/ib/sent-orders'
 import type { PriceBarRepo, RunStatus } from '../src/domain/repo-types'
 import {
   IbNameTakenError,
-  type IbCorrectionRepo, type IbCorrectionRow, type IbCycleRepo, type IbCycleRow, type IbDayLogRepo, type IbDayLogRow, type IbDayLogRowAt, type IbDayNoticeKind, type IbDayNoticeRepo, type IbFillPatch,
+  type IbClosing, type IbCorrectionRepo, type IbCorrectionRow, type IbCycleRepo, type IbCycleRow, type IbDayLogRepo, type IbDayLogRow, type IbDayLogRowAt, type IbDayNoticeKind, type IbDayNoticeRepo, type IbFillPatch,
   type IbFillRepo, type IbFillRow, type IbHoldRepo, type IbHoldRow, type IbLogKind, type IbLogLight, type IbRefPriceRepo, type IbRefPriceRow, type IbRepos,
-  type IbRunRepo, type IbRunRow, type IbVisionReviewRepo, type IbVisionReviewRow, type IbSentRow, type IbSettledDayRepo, type IbSettledDayRow, type IbSettledHow, type NewIbCorrection, type NewIbCycle, type NewIbDayLog,
+  type IbRunRepo, type IbRunRow, type IbVisionReviewRepo, type IbVisionReviewRow, type IbSentRow, type IbSettledDayRow, type NewIbCorrection, type NewIbCycle, type NewIbDayLog,
   type NewIbFill, type IbReverseRewrite, type NewIbRun,
 } from '../src/domain/ib/repo-types'
 import type { SharedRunRow } from '../src/domain/vr/repo-types'
 import { FAKE_CREATED_AT } from './booking-fakes'
+import { makeIbSettleFake } from './ib-fakes-settle'
 import { makeIbPendingFake, type KeepStore } from './ib-pending-fakes'
 import { makeIbReverseFake } from './ib-fakes-reverse-repo'
 import { makeSplitCalendarFake } from './split-calendar-fakes'
@@ -80,6 +81,7 @@ export function makeIbFakes(opts: {
   const reverse = makeIbReverseFake(cycles, runs)
   const cycleId = idSource()
   const fillId = idSource()
+  const settleFake = makeIbSettleFake({ fills, settled, corrections, nextFillId: () => fillId(fills) })
   const correctionId = idSource()
   const holdId = idSource()
   const logId = idSource()
@@ -144,29 +146,33 @@ export function makeIbFakes(opts: {
       cycles.push({ ...cycle, id, createdAt: FAKE_CREATED_AT })
       return id
     },
-    async deleteById(runId: number, id: number) {
-      const i = cycles.findIndex((c) => c.id === id && c.runId === runId)
-      if (i >= 0) { reverse.moveOnDelete(runId, id); cycles.splice(i, 1) }
-    },
   } satisfies IbCycleRepo
 
   const ibFillRepo = {
     async listForRun(runId: number) { return fills.filter((f) => f.runId === runId).sort(byDateThenId((f) => f.filledOn)).map((f) => ({ ...f })) },
     async get(runId: number, id: number) { const f = fills.find((x) => x.id === id && x.runId === runId); return f ? { ...f } : null },
-    async insert(f: NewIbFill) { const id = fillId(fills); fills.push({ ...f, dayPart: f.dayPart ?? 'close', id, createdAt: FAKE_CREATED_AT }); return id },
-    async update(runId: number, id: number, p: IbFillPatch) {
-      const f = fills.find((x) => x.id === id && x.runId === runId)
-      if (f) Object.assign(f, { side: p.side, shares: p.shares, price: p.price, fee: p.fee, filledOn: p.filledOn, orderKind: p.orderKind, dayPart: p.dayPart ?? f.dayPart, source: f.source === 'assumed' ? 'manual' : f.source })
+    async insert(f: NewIbFill, closing?: IbClosing) {
+      return settleFake.withClosing(f.runId, closing, () => { const id = fillId(fills); fills.push({ ...f, dayPart: f.dayPart ?? 'close', id, createdAt: FAKE_CREATED_AT }); return id })
     },
-    async deleteById(runId: number, id: number) {
-      const i = fills.findIndex((x) => x.id === id && x.runId === runId)
-      if (i >= 0) fills.splice(i, 1)
+    async update(runId: number, id: number, p: IbFillPatch, closing?: IbClosing) {
+      settleFake.withClosing(runId, closing, () => {
+        const f = fills.find((x) => x.id === id && x.runId === runId)
+        if (f) Object.assign(f, { side: p.side, shares: p.shares, price: p.price, fee: p.fee, filledOn: p.filledOn, orderKind: p.orderKind, dayPart: p.dayPart ?? f.dayPart, source: f.source === 'assumed' ? 'manual' : f.source })
+      })
+    },
+    async deleteById(runId: number, id: number, closing?: IbClosing) {
+      settleFake.withClosing(runId, closing, () => {
+        const i = fills.findIndex((x) => x.id === id && x.runId === runId)
+        if (i >= 0) fills.splice(i, 1)
+      })
     },
   } satisfies IbFillRepo
 
   const ibCorrectionRepo = {
     async listForRun(runId: number) { return corrections.filter((c) => c.runId === runId).sort(byDateThenId((c) => c.effectiveOn)).map((c) => ({ ...c })) },
-    async insert(c: NewIbCorrection) { const id = correctionId(corrections); corrections.push({ ...c, id, createdAt: FAKE_CREATED_AT }); return id },
+    async insert(c: NewIbCorrection, closing?: IbClosing) {
+      return settleFake.withClosing(c.runId, closing, () => { const id = correctionId(corrections); corrections.push({ ...c, id, createdAt: FAKE_CREATED_AT }); return id })
+    },
     async deleteById(runId: number, id: number) {
       const i = corrections.findIndex((x) => x.id === id && x.runId === runId)
       if (i >= 0) corrections.splice(i, 1)
@@ -234,22 +240,7 @@ export function makeIbFakes(opts: {
     },
   } satisfies IbDayLogRepo
 
-  const mark = (runId: number, tradeDate: string, how: IbSettledHow) => {
-    if (!settled.some((d) => d.runId === runId && d.tradeDate === tradeDate)) settled.push({ runId, tradeDate, how, createdAt: FAKE_CREATED_AT })
-  }
-  const ibSettledDayRepo = {
-    async listForRun(runId: number) {
-      return settled.filter((d) => d.runId === runId).sort((a, b) => (a.tradeDate < b.tradeDate ? -1 : 1)).map((d) => ({ ...d }))
-    },
-    async mark(runId: number, tradeDate: string, how: IbSettledHow) { mark(runId, tradeDate, how) },
-    async settle(runId: number, days: { tradeDate: string; how: IbSettledHow }[], newFills: NewIbFill[]) {
-      const foreign = newFills.find((f) => f.runId !== runId)
-      if (foreign !== undefined) throw new Error(`ib settle for run ${runId} was given a fill of run ${foreign.runId}`)
-      const ids = newFills.map((f) => { const id = fillId(fills); fills.push({ ...f, dayPart: f.dayPart ?? 'close', id, createdAt: FAKE_CREATED_AT }); return id })
-      for (const d of days) mark(runId, d.tradeDate, d.how)
-      return ids
-    },
-  } satisfies IbSettledDayRepo
+  const { ibSettledDayRepo, ibSettleRepo, settles, fillSettle } = settleFake
 
   const ibDayNoticeRepo = {
     async has(runId: number, tradeDate: string, kind: IbDayNoticeKind) { return notices.some((n) => n.runId === runId && n.tradeDate === tradeDate && n.kind === kind) },
@@ -275,10 +266,12 @@ export function makeIbFakes(opts: {
   const { ibPendingRepo, pending } = makeIbPendingFake(ibFillRepo, visionReviews, images) // through the object: a test that replaces ibFillRepo.insert is seen by confirm
 
   const repos = {
-    ibRunRepo, ibCycleRepo, ibFillRepo, ibCorrectionRepo, ibHoldRepo, ibRefPriceRepo, ibDayLogRepo, ibSettledDayRepo, ibDayNoticeRepo, ibPendingRepo, ibVisionReviewRepo,
+    ibRunRepo, ibCycleRepo, ibFillRepo, ibCorrectionRepo, ibHoldRepo, ibRefPriceRepo, ibDayLogRepo, ibSettledDayRepo, ibSettleRepo, ibDayNoticeRepo, ibPendingRepo, ibVisionReviewRepo,
     ibReverseChangeRepo: reverse.ibReverseChangeRepo, splitCalendarRepo: cal.splitCalendarRepo, priceBarRepo,
   }
-  return { repos, runs, cycles, fills, corrections, holds, refs, logs, settled, notices, pending, visionReviews, reverseChanges: reverse.changes, cal }
+  /** The closing record of an accepted cycle end written by itself, for the fake price-split repository's removal (one transaction there). */
+  const closeIn = (runId: number, closing: IbClosing) => settleFake.withClosing(runId, closing, () => undefined)
+  return { repos, runs, cycles, fills, corrections, holds, refs, logs, settled, settles, fillSettle, notices, pending, visionReviews, reverseChanges: reverse.changes, cal, closeIn }
 }
 
 type _ib = Expect<IsNever<ArityMismatches<ReturnType<typeof makeIbFakes>['repos'], IbRepos>>>

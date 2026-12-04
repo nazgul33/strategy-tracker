@@ -161,6 +161,8 @@ export const IB_DETAIL: IbRunDetailDto = {
   sent: 'same',
   warnDays: [],
   cashAdjustable: true,
+  settledByFills: [],
+  lastSettle: null,
 };
 
 /** The run detail with another id and name (the same books and plan). */
