@@ -32,7 +32,7 @@ describe('"Confirm all" books a day whole or not at all', () => {
     expect(await t.shares()).toBe(22)
     const before = await t.snapshot()
     expect(await confirmAllIbPending(t.run, t.deps)).toEqual({
-      ...ZEROS, refused: [{ id: sell, error: 'ib-settle-first' }, { id: buy, error: 'ib-settle-first' }],
+      ...ZEROS, refused: [{ id: sell, error: 'ib-settle-first' }, { id: buy, error: 'ib-confirm-day-held', by: sell }],
     })
     expect(await t.snapshot()).toEqual(before)
     expect(await t.shares()).toBe(22)
@@ -47,7 +47,7 @@ describe('"Confirm all" books a day whole or not at all', () => {
     await t.close(A_NEXT, 310_200n)
     const later = await t.pending({ shares: 12, price: 310_200n, orderPrice: 314_000n, filledOn: A_NEXT }, false)
     expect(await confirmAllIbPending(t.run, t.deps)).toEqual({
-      ...ZEROS, confirmed: 1, refused: [{ id: sell, error: 'ib-settle-first' }, { id: buy, error: 'ib-settle-first' }],
+      ...ZEROS, confirmed: 1, refused: [{ id: sell, error: 'ib-settle-first' }, { id: buy, error: 'ib-confirm-day-held', by: sell }],
     })
     expect([await status(t, buy), await status(t, sell), await status(t, later)]).toEqual(['pending', 'pending', 'confirmed'])
     expect((await booked(t)).map((f) => [f.filledOn, f.side, f.shares])).toEqual([[A_START, 'buy', 50], [A_NEXT, 'buy', 12]])

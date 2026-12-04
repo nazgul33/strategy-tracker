@@ -96,26 +96,45 @@ export async function bookIbFillLocked(run: IbRunRow, body: unknown, origin: Fil
   return id
 }
 
+type DayFill = { body: unknown; orderPrice: bigint | null; judged?: IbDayPlace | null }
+type WriteRead = Awaited<ReturnType<typeof beginWrite>>
+
+/** The checks of a day's fills that come before the cycle-end check: each read as a typed fill, the lock, and `checkWrite` over every would-be fill. */
+function checkedFills(run: IbRunRow, read: WriteRead, fills: DayFill[], source: 'manual' | 'capture', deps: IbReadDeps) {
+  const { run: current, parts, target, ended } = read
+  const parsed = fills.map((f) => parseIbFill(f.body, deps.now.today))
+  const day = parsed[0]?.filledOn
+  if (day === undefined || parsed.some((p) => p.filledOn !== day)) throw new DomainError('invalid-date')
+  const cycle = landing(parts, day, null, ended)
+  const rows = parsed.map((p, n): NewIbFill => ({
+    runId: run.id, ...withFee(p, cycle.costPpm), source, orderPrice: fills[n]!.orderPrice,
+    dayPart: placeOfFill({ orderKind: p.orderKind, takeProfitType: current.takeProfitType, afterClose: p.afterClose ?? false, judged: fills[n]!.judged }),
+  }))
+  const then = withFills(parts, [...parts.fills, ...wouldBeFills(rows)])
+  checkWrite(parts, then, cycle, day, target)
+  return { rows, then, cycle, day }
+}
+
+/**
+ * What `bookIbFillsLocked` checks before the cycle-end check (parse, landing, `checkWrite`), with no cycle-end check and no store: it throws
+ * what the booking would throw and writes nothing. The caller holds the run lock and has called `beginWrite` for `read`.
+ */
+export function checkIbFillsLocked(run: IbRunRow, read: WriteRead, fills: DayFill[], deps: IbReadDeps): void {
+  checkedFills(run, read, fills, 'capture', deps)
+}
+
 /**
  * Several fills of one day booked as one write: each read as a typed fill, all checked together (`checkWrite` over every would-be fill, as
  * `settleByHand` checks a day) and stored by `store` in the order given, or nothing. The caller holds the run lock and must have established
  * under that hold that `store` will store. Null when `store` stored nothing. Every fill must carry the same date.
  */
 export async function bookIbFillsLocked(
-  run: IbRunRow, fills: { body: unknown; orderPrice: bigint | null; judged?: IbDayPlace | null }[],
+  run: IbRunRow, fills: DayFill[],
   origin: { source: 'manual' | 'capture'; acceptCycleEnd?: boolean; store: (fills: NewIbFill[], closing: IbClosing | undefined) => Promise<number[] | null> }, deps: IbReadDeps,
 ): Promise<number[] | null> {
-  const { run: current, parts, target, ended } = await beginWrite(run, deps)
-  const parsed = fills.map((f) => parseIbFill(f.body, deps.now.today))
-  const day = parsed[0]?.filledOn
-  if (day === undefined || parsed.some((p) => p.filledOn !== day)) throw new DomainError('invalid-date')
-  const cycle = landing(parts, day, null, ended)
-  const rows = parsed.map((p, n): NewIbFill => ({
-    runId: run.id, ...withFee(p, cycle.costPpm), source: origin.source, orderPrice: fills[n]!.orderPrice,
-    dayPart: placeOfFill({ orderKind: p.orderKind, takeProfitType: current.takeProfitType, afterClose: p.afterClose ?? false, judged: fills[n]!.judged }),
-  }))
-  const then = withFills(parts, [...parts.fills, ...wouldBeFills(rows)])
-  checkWrite(parts, then, cycle, day, target)
+  const read = await beginWrite(run, deps)
+  const { run: current, target } = read
+  const { rows, then, cycle, day } = checkedFills(run, read, fills, origin.source, deps)
   // A day is a take-profit sale only when every row is: any other row settles the day.
   const closing = guardCycleEnd(run, then, cycle, horizonOf(target, [day]), rows.every((r) => saleDayOf(r) !== null) ? day : null, origin)
   const ids = await origin.store(rows, closing)
