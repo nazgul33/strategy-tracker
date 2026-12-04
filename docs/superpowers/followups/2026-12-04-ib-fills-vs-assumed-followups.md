@@ -61,6 +61,8 @@ Smaller builder's calls the plan lists: `price` in the 409 `book` is the fill pr
 - **An owner's split is recorded before the transaction that writes its answer** (and, for an accepted end, its closing): `enterIbSplit` calls `recordOwner` and then stores the answer with `ibCorrectionRepo.insert`. A failure of the second step is undone by `removeOwner` and logged when the undo fails too (`owner split not removed after its correction could not be stored`). The removal of a split is one transaction with its closing.
 - **The Undo button does not predict `ib-undo-ends-cycle`.** `lastSettle.undoable` is true while the settle has no later entry and did not end its cycle; the refusal that the cycle would end without the settle's fills (an older fill edited after it) comes with the press.
 - **A waiting row of a cycle that has not been opened yet reads `cycleClosed` while the next cycle is not frozen** (`inEndedCycleOf` loads the parts for the order day and reads the latest cycle then): in the window between a write that ended a cycle and the read that opens the next one, "Confirm all" leaves such a row and a single confirm still books it.
+- **An owner's split dated before a run's first cycle cannot be removed through that run** (the removal takes the lock, which answers `ib-before-start` for it). The run page offers removal only for the splits of the latest cycle, so no screen leads there; such a split is removed through another run on the ticker, if one covers its day.
+- **Removing an owner's split checks the active and paused runs on the ticker only.** A closed run that assumed the split and whose booked fills sell out without it would find its cycle ended on its next read, with no acceptance and no record (the closed-run exclusion of `checkSplitChange` predates this work; `checkSiblingsEnd` follows it).
 
 ## What is left open
 
@@ -71,16 +73,15 @@ Smaller builder's calls the plan lists: `price` in the 409 `book` is the fill pr
 - No way to correct an ended cycle (a non-goal).
 - Early-loss warning for confirms, settles and corrections; the take-profit warning for the order day.
 
-The minor findings of the reviews that were deferred, not fixed:
+The minor findings of the reviews that were deferred, not fixed (the others were fixed in the final fix wave):
 
-- Task 1: `db/repos-ib-settle.ts` checks `foreignFill` and the empty case twice (in `settle` and in `writeSettle`); `rowsOf` names a single row; `ib-settle-repo-cases.ts` imports `newRun` and `newCycle` from the reverse cases.
-- Task 2: `listIbPendingPlaced` loads the run's parts twice per confirm (cost only); `closedFromOf` answers every row closed for a run with no cycle (unreachable); the replacement test of `http-ib-split-cycle-end.test.ts` duplicates a kept one in its second half.
-- Task 3: the doc comment of `writeSettle` says "nothing is written for no days and no fills" (an accepted end writes a record even then); in `ib-pending-fakes.ts` the fake freezes the record before the insert, so a throwing freeze's undo deletes a record that was there before; `http-ib-cycle-end.test.ts`'s accepted `PUT` asserts only `cycles.length`, not the close record.
+- Task 1: `ib-settle-repo-cases.ts` imports `newRun` and `newCycle` from the reverse cases.
+- Task 2: `listIbPendingPlaced` loads the run's parts twice per confirm (cost only); the replacement test of `http-ib-split-cycle-end.test.ts` duplicates a kept one in its second half.
 - Task 5: `useCycleEndAccept`'s promise never settles when the caller unmounts with the warning open.
 - Task 6: a failed accepted "Confirm all" drops the first press's booked count (the generic text stays true); `IbPendingRowsKeepHeld.test.tsx` carries a literal that could use the shared constant.
-- Task 8: `placeOf` in `pending-all.ts` ranks by the matched order's kind, which equals `bookKind` for every row that goes in; the doc comment of `confirmBody` is stale.
-- Task 9: `namedRefusals` calls `beginWrite` again (the same result under the lock, one extra read); the fallback of decision 7 (every row gets the day's code) cannot be reached while the two checks share code; `IbConfirmAllAborted` shadows `Error.cause` (it could pass `{ cause }` to `super`).
+- Task 9: `namedRefusals` calls `beginWrite` again (the same result under the lock, one extra read); the fallback of decision 7 (every row gets the day's code) cannot be reached while the two checks share code.
 - Task 12: `booksNoKindSettles` is shown on a `cycleClosed` row (it has no Confirm button, so the line only informs).
+- Final fix wave: the owner split removal's `ended` branch of the lock has no test (unreachable with an unanswered owner split); `makePriceSplitFake` (`apps/server/test/day-fakes.ts`) built without its `ibClosing` argument deletes the row and silently writes no closing when `removeOwner` is given one (no current test takes that path; it could throw instead).
 
 ## Measured
 
@@ -97,7 +98,7 @@ The blast radius the plan measured with a throw-away prototype on `ff5d663` (cou
 
 The spec's "141 write calls" next to cycle ends resolved to 47 tests that end a cycle through a route or a domain function.
 
-At the end of this branch (HEAD of Task 15, `8880d74`): `bun run typecheck` clean; `bun test` 7527 pass / 377 skip / 0 fail (the skips are the DB-gated files, which self-skip without `TEST_DATABASE_URL`); the DB suite (`TEST_DATABASE_URL=mysql://root:test@127.0.0.1:3307/st_test bun test`) 7859 pass / 0 fail; the demo seed 195 of 195 checks (a scratch `st_demo_ib_g5`, dropped afterwards).
+At the end of this branch (HEAD of Task 15, `8880d74`): `bun run typecheck` clean; `bun test` 7527 pass / 377 skip / 0 fail (the skips are the DB-gated files, which self-skip without `TEST_DATABASE_URL`); the DB suite (`TEST_DATABASE_URL=mysql://root:test@127.0.0.1:3307/st_test bun test`) 7859 pass / 0 fail; the demo seed 195 of 195 checks (a scratch `st_demo_ib_g5`, dropped afterwards). After the final fix wave (`930f7e7`): `bun test` 7545 pass / 380 skip / 0 fail; the DB suite 7880 pass / 0 fail; the smoke 1396.
 
 ## Smoke
 
