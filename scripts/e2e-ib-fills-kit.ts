@@ -15,7 +15,9 @@
 import { nextTradingDay, prevTradingDay, type ISODate } from '../packages/calendar/src/index'
 import type { HttpDeps } from '../apps/server/src/http/app'
 import type { DayDeps } from '../apps/server/src/pipeline/day'
+import type { IbFill, IbDayPlace } from '../packages/strategies/src/infinite-buying'
 import type { E2eCtx } from './e2e-ctx'
+import { usd } from './e2e-ib-assumed-kit'
 import { makeIbKit, type IbKit } from './e2e-ib-kit'
 import { PRICE_DAY } from './e2e-ib-price'
 
@@ -49,3 +51,25 @@ export async function eve(k: IbKit, day: ISODate): Promise<void> {
 
 /** What a fill is in a wire answer: side, order kind, shares and price. */
 export const wireFill = (f: any) => ({ side: f.side, kind: f.orderKind, shares: f.shares, price: String(f.price) })
+
+/** The messages sent since the call, the web routes' and the job's apart. */
+export function mark(k: IbKit) {
+  const web = k.httpSent.length
+  const job = k.texts().length
+  return () => ({ web: k.httpSent.slice(web), job: k.texts().slice(job) })
+}
+export const NOTHING = { web: [] as string[], job: [] as string[] }
+
+// ---- the story's own ledger: every fill that counts, booked or assumed, with the place the books apply it in --------------------------------------
+let fillSeq = 0
+/** Adds a fill to a ledger (the cycle 1 ledger of the kit unless `into` is given) and answers it. A fee is never charged: the run's cost is 0. */
+export function lf(k: IbKit, side: 'buy' | 'sell', shares: number, price: string, filledOn: ISODate, place?: IbDayPlace, into: IbFill[] = k.ledger.fills): IbFill {
+  const f: IbFill = { id: ++fillSeq, side, shares, price: usd(price), feeCents: 0, filledOn, ...(place === undefined ? {} : { place }) }
+  into.push(f)
+  return f
+}
+export const lfDrop = (into: IbFill[], f: IbFill): void => { into.splice(into.indexOf(f), 1) }
+/** The shares the fills hold and the cash they leave out of the pool, in whole cents (bigint: prices are whole cents). */
+export const heldOf = (fills: readonly IbFill[]): number => fills.reduce((n, f) => n + (f.side === 'buy' ? f.shares : -f.shares), 0)
+export const reserveOf = (poolCents: bigint, fills: readonly IbFill[]): bigint =>
+  fills.reduce((cash, f) => cash + (f.side === 'sell' ? 1n : -1n) * ((f.price * BigInt(f.shares)) / 100n), poolCents)

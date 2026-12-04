@@ -44,7 +44,7 @@ export async function lockedCycle(k: IbKit): Promise<void> {
   const fillsBefore = ((await k.get(`${runs}/fills`)) as any[]).length
   const asked = await k.send('POST', `${runs}/fills`, sale)
   const askedBody = await jsonOf(asked)
-  c.ok(asked.status === 409 && askedBody.error === 'ib-cycle-ends' && askedBody.endsOn === R(4) && askedBody.seq === 1 && same(askedBody.book, [])
+  c.ok(asked.status === 409 && same(askedBody, { error: 'ib-cycle-ends', endsOn: R(4), seq: 1, book: [] })
     && ((await k.get(`${runs}/fills`)) as any[]).length === fillsBefore && (await k.detail()).cycle.seq === 1,
   `POST /fills sell ${held} sh (all of them) @ 10.00 dated ${R(3)} -> 409 ib-cycle-ends: nothing written, the run is still in cycle 1`)
   const sold = await k.send('POST', `${runs}/fills`, { ...sale, acceptCycleEnd: true })

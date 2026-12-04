@@ -115,7 +115,7 @@ async function sellFromScreenshot(k: IbKit, ledger: Ledger): Promise<void> {
   c.ok(refusedAll.status === 200 && JSON.stringify(refusedBody) === JSON.stringify({
     confirmed: 0, refused: [{ id: sellRow.id, error: 'ib-settle-first' }, { id: mainRow.id, error: 'ib-confirm-day-held', by: sellRow.id }], skippedDuplicates: 0, skippedUndated: 0, skippedLabel: 0,
     skippedSettledByHand: 0, skippedClosedCycle: 0, cycleEnds: null, cycleEndBlocked: null, resent: false,
-  }), `Confirm all -> both rows of day 6 are refused with ib-settle-first, nothing is booked: ${JSON.stringify(refusedBody)}`)
+  }), `Confirm all -> the sell is refused with ib-settle-first and the main row of its day with ib-confirm-day-held (by the sell), nothing is booked: ${JSON.stringify(refusedBody)}`)
   const afterAll = await books(k, 'after the refused Confirm all', [...ledger, ...day6])
   c.ok((await fillsOf(k)).length === fills0.length && (await pendingOf(k)).length === 2 && JSON.stringify(afterAll.books) === JSON.stringify(beforeAll.books) && afterAll.plan.assumedDays.some((x: any) => x.date === P(6)),
     'no fill was added, both rows wait, the books are the same and day 6 is still assumed')

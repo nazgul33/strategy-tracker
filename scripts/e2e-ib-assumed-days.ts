@@ -121,8 +121,8 @@ async function typedTakeProfit(k: IbKit, ledger: Ledger): Promise<void> {
   const fillsBefore = ((await k.get(`/ib/runs/${id}/fills`)) as any[]).length
   const early = await k.send('POST', `/ib/runs/${id}/fills`, tpBody)
   const earlyBody = await jsonOf(early)
-  c.ok(early.status === 422 && earlyBody.error === 'ib-cycle-end-blocked' && earlyBody.endsOn === A(5) && earlyBody.seq === 1
-    && JSON.stringify(earlyBody.days) === JSON.stringify([{ date: A(4), why: 'sale-before-close' }]) && ((await k.get(`/ib/runs/${id}/fills`)) as any[]).length === fillsBefore,
+  c.ok(early.status === 422
+    && JSON.stringify(earlyBody) === JSON.stringify({ error: 'ib-cycle-end-blocked', endsOn: A(5), seq: 1, days: [{ date: A(4), why: 'sale-before-close' }] }) && ((await k.get(`/ib/runs/${id}/fills`)) as any[]).length === fillsBefore,
   'POST /fills { orderKind: take-profit } dated day 4 at 10:00 sells every share before the close -> 422 ib-cycle-end-blocked (sale-before-close), nothing written')
   // Close 45.00 is at or under the main row (about 45.08) and over the average row (about 39.83): the main row fills. The high 46.00 reaches the
   // take-profit (about 45.81), which the owner books after the close: it must not be assumed filled a second time.
