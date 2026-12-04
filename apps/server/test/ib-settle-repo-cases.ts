@@ -1,8 +1,9 @@
 import { describe, test, expect } from 'bun:test'
 import type { IbRepos, IbSettleRecord, NewIbCorrection, NewIbFill } from '../src/domain/ib/repo-types'
+import { closingRepoCases } from './ib-settle-repo-cases-closing'
 import { newCycle, newRun } from './ib-reverse-repo-cases'
 
-export type SettleRepos = Pick<IbRepos, 'ibRunRepo' | 'ibCycleRepo' | 'ibFillRepo' | 'ibCorrectionRepo' | 'ibSettledDayRepo' | 'ibSettleRepo'>
+export type SettleRepos = Pick<IbRepos, 'ibRunRepo' | 'ibCycleRepo' | 'ibFillRepo' | 'ibCorrectionRepo' | 'ibSettledDayRepo' | 'ibSettleRepo' | 'ibPendingRepo'>
 
 const fill = (runId: number, filledOn: string, shares: number, over: Partial<NewIbFill> = {}): NewIbFill =>
   ({ runId, side: 'buy', shares, price: 500_000n, fee: 3, filledOn, source: 'assumed', orderKind: 'loc', orderPrice: 512_300n, ...over })
@@ -15,6 +16,8 @@ const shown = (rows: { tradeDate: string; settleId: number | null }[]) => rows.m
 /** The settle record, its marks and the undo, written once for the in-memory fake and the real repositories. `make` is called once a test. */
 export function settleRepoCases(name: string, make: () => Promise<SettleRepos>): void {
   describe(name, () => {
+    closingRepoCases(make)
+
     async function newRun2(r: SettleRepos) {
       const runId = await r.ibRunRepo.create(newRun())
       return { runId, cycleId: (await r.ibCycleRepo.latest(runId))!.id }

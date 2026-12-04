@@ -19,7 +19,7 @@ export interface IbSettleRow {
   id: number; runId: number; cycleId: number; how: IbSettleHow; endedCycle: boolean; fillHighId: number; correctionHighId: number
   at: number; fillCount: number; fillIds: number[]
 }
-/** What an accepted cycle end writes with a write that is no settle (decision 16): a record `{ how: 'close', endedCycle: true }`, ruling B's fills and an `assumed` mark for each day. */
+/** What an accepted cycle end writes with a write that is no settle (decision 16): a record `{ how: 'close', endedCycle: true }`, ruling B's fills and an `assumed` mark for each day. The record is written even when `days` and `fills` are empty. */
 export interface IbClosing { cycleId: number; days: ISODate[]; fills: NewIbFill[] }
 export interface IbSettledDayRepo {
   /** Ascending tradeDate. */
@@ -29,7 +29,7 @@ export interface IbSettledDayRepo {
   /**
    * One transaction: the record, the fills (each with its `settle_id`), a mark per day with its `settle_id` (an existing mark is kept as it is),
    * then the record's `fill_high_id` and `correction_high_id` (the run's greatest ids, 0 for none). Nothing at all, `{ settleId: null, fillIds: [] }`,
-   * when `days` and `fills` are both empty. A fill of another run throws before anything is written.
+   * when `days` and `fills` are both empty and the record does not end the cycle (an end is always recorded: it locks the cycle). A fill of another run throws before anything is written.
    */
   settle(runId: number, record: IbSettleRecord, days: { tradeDate: ISODate; how: IbSettledHow }[], fills: NewIbFill[]): Promise<{ settleId: number | null; fillIds: number[] }>
 }

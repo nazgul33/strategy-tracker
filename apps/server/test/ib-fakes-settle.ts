@@ -1,5 +1,5 @@
 import type {
-  IbCorrectionRow, IbFillRow, IbSettledDayRepo, IbSettledDayRow, IbSettledHow, IbSettleRecord, IbSettleRepo, IbSettleRow, NewIbFill,
+  IbClosing, IbCorrectionRow, IbFillRow, IbSettledDayRepo, IbSettledDayRow, IbSettledHow, IbSettleRecord, IbSettleRepo, IbSettleRow, NewIbFill,
 } from '../src/domain/ib/repo-types'
 import { FAKE_CREATED_AT } from './booking-fakes'
 
@@ -35,7 +35,7 @@ export function makeIbSettleFake(store: { fills: IbFillRow[]; settled: IbSettled
 
   const writeSettle = (runId: number, record: IbSettleRecord, days: Days, fills: NewIbFill[]): { settleId: number | null; fillIds: number[] } => {
     foreignFill(runId, fills)
-    if (days.length === 0 && fills.length === 0) return { settleId: null, fillIds: [] }
+    if (days.length === 0 && fills.length === 0 && !record.endedCycle) return { settleId: null, fillIds: [] }
     const id = ++lastId
     const fillIds = fills.map((f) => {
       const fillId = store.nextFillId()
@@ -49,6 +49,34 @@ export function makeIbSettleFake(store: { fills: IbFillRow[]; settled: IbSettled
       correctionHighId: highOf(store.corrections, runId), at: FAKE_AT_MS, fillCount: fillIds.length, fillIds,
     })
     return { settleId: id, fillIds }
+  }
+
+  /** The closing record of an accepted cycle end, as `writeClosing` writes it. */
+  const closeIn = (runId: number, closing: IbClosing) =>
+    writeSettle(runId, { cycleId: closing.cycleId, how: 'close', endedCycle: true }, closing.days.map((tradeDate) => ({ tradeDate, how: 'assumed' as const })), closing.fills)
+
+  /**
+   * `write` and, with a closing, its record: all or nothing, as one transaction. The stores `write` and the closing change are put back when
+   * either throws.
+   */
+  const withClosing = <T>(runId: number, closing: IbClosing | undefined, write: () => T): T => {
+    if (closing === undefined) return write()
+    const copy = <R extends object>(rows: R[]): R[] => rows.map((x) => ({ ...x }))
+    const saved = { fills: copy(store.fills), settled: copy(store.settled), corrections: copy(store.corrections), settles: copy(settles), fillSettle: new Map(fillSettle), lastId }
+    try {
+      const out = write()
+      closeIn(runId, closing)
+      return out
+    } catch (e) {
+      store.fills.splice(0, store.fills.length, ...saved.fills)
+      store.settled.splice(0, store.settled.length, ...saved.settled)
+      store.corrections.splice(0, store.corrections.length, ...saved.corrections)
+      settles.splice(0, settles.length, ...saved.settles)
+      fillSettle.clear()
+      for (const [k, v] of saved.fillSettle) fillSettle.set(k, v)
+      lastId = saved.lastId
+      throw e
+    }
   }
 
   const ibSettledDayRepo = {
@@ -80,5 +108,5 @@ export function makeIbSettleFake(store: { fills: IbFillRow[]; settled: IbSettled
     },
   } satisfies IbSettleRepo
 
-  return { ibSettledDayRepo, ibSettleRepo, settles, fillSettle, writeSettle }
+  return { ibSettledDayRepo, ibSettleRepo, settles, fillSettle, writeSettle, withClosing }
 }

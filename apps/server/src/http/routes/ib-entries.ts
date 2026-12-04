@@ -11,6 +11,7 @@ import type { IbRunRow } from '../../domain/ib/repo-types'
 import type { IbReadDeps } from '../../domain/ib/runs'
 import { settleAsAssumed, settleByHand } from '../../domain/ib/settle'
 import { splitStates } from '../../domain/ib/splits'
+import { IbCycleEndBlockedError, IbCycleEndsError, IbEarlyLostError, readAccept } from '../../domain/ib/write-errors'
 import type { BroadcastDeps } from '../../wire/broadcast'
 import { sendChangedOrders } from '../../wire/ib-orders'
 
@@ -21,10 +22,16 @@ export async function ibRunParam(deps: HttpDeps, raw: string): Promise<IbRunRow 
   return id === null ? null : deps.repos.ibRunRepo.get(id)
 }
 
-// A domain refusal is a 422; a waiting screenshot row that was decided already, or that reads otherwise than the page showed, is a 409.
+const CONFLICTS: readonly string[] = ['ib-not-pending', 'ib-pending-changed', 'ib-cycle-ends', 'ib-early-sale-lost']
+
+// A domain refusal is a 422; a waiting screenshot row that was decided already or that reads otherwise than the page showed, a write that ends a
+// cycle or loses an early sale and was not accepted are 409s. The two that carry what the owner must read answer it with the error.
 function ibFail(c: Context, e: unknown) {
   if (e instanceof IbNotFoundError) return c.json(NOT_FOUND, 404)
-  if (e instanceof DomainError) return c.json({ error: e.kind }, e.kind === 'ib-not-pending' || e.kind === 'ib-pending-changed' ? 409 : 422)
+  if (e instanceof IbCycleEndsError) return c.json(jsonBig({ error: e.kind, endsOn: e.endsOn, seq: e.seq, book: e.book }), 409)
+  if (e instanceof IbCycleEndBlockedError) return c.json(jsonBig({ error: e.kind, endsOn: e.endsOn, seq: e.seq, days: e.days }), 422)
+  if (e instanceof IbEarlyLostError) return c.json({ error: e.kind, dates: e.dates }, 409)
+  if (e instanceof DomainError) return c.json({ error: e.kind }, CONFLICTS.includes(e.kind) ? 409 : 422)
   throw e
 }
 
@@ -63,13 +70,17 @@ export function ibEntriesRouter(deps: HttpDeps): Hono {
     const [fills, cycles] = await Promise.all([deps.repos.ibFillRepo.listForRun(run.id), deps.repos.ibCycleRepo.listForRun(run.id)])
     return c.json(jsonBig(fills.reverse().map((f) => fillDto(f, cycles))))
   }))
-  r.post('/runs/:id/fills', route(async (c, run) => c.json({ id: await addIbFill(run, await readBody(c), readDeps()) }, 201)))
+  r.post('/runs/:id/fills', route(async (c, run) => {
+    const body = await readBody(c)
+    return c.json({ id: await addIbFill(run, body, readDeps(), readAccept(body)) }, 201)
+  }))
   r.put('/runs/:id/fills/:fillId', route(async (c, run, fillId) => {
-    await editIbFill(run, fillId, await readBody(c), readDeps())
+    const body = await readBody(c)
+    await editIbFill(run, fillId, body, readDeps(), readAccept(body))
     return c.body(null, 204)
   }, 'fillId'))
   r.delete('/runs/:id/fills/:fillId', route(async (c, run, fillId) => {
-    await deleteIbFill(run, fillId, readDeps())
+    await deleteIbFill(run, fillId, readDeps(), readAccept(await readBody(c)))
     return c.body(null, 204)
   }, 'fillId'))
 
@@ -80,7 +91,10 @@ export function ibEntriesRouter(deps: HttpDeps): Hono {
     const states = splitStates({ cycles, priceSplits }, rows)
     return c.json(jsonBig(rows.reverse().map((x) => correctionDto(x, cycles, states))))
   }))
-  r.post('/runs/:id/corrections', route(async (c, run) => c.json({ id: await addIbCorrection(run, await readBody(c), readDeps()) }, 201)))
+  r.post('/runs/:id/corrections', route(async (c, run) => {
+    const body = await readBody(c)
+    return c.json({ id: await addIbCorrection(run, body, readDeps(), readAccept(body)) }, 201)
+  }))
   r.delete('/runs/:id/corrections/:corrId', route(async (c, run, corrId) => {
     await removeIbSplitAnswer(run, corrId, readDeps())
     return c.body(null, 204)
@@ -99,7 +113,10 @@ export function ibEntriesRouter(deps: HttpDeps): Hono {
     return c.json({ ids, resent: await resendAfter(run, rd.now) }, 201)
   }))
 
-  r.post('/runs/:id/splits', route(async (c, run) => c.json(await enterIbSplit(run, await readBody(c), readDeps()), 201)))
+  r.post('/runs/:id/splits', route(async (c, run) => {
+    const body = await readBody(c)
+    return c.json(await enterIbSplit(run, body, readDeps(), readAccept(body)), 201)
+  }))
   r.delete('/runs/:id/splits/:date', route(async (c, run) => {
     await removeIbOwnerSplit(run, c.req.param('date') ?? '', readDeps())
     return c.body(null, 204)

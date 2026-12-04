@@ -6,6 +6,7 @@ import { listIbPendingPlaced, type IbPendingDeps } from './pending-list'
 import { reviewOf } from './pending-review'
 import { IB_PENDING_LABELS, type IbPendingLabel } from './pending-labels'
 import type { IbPendingRow, IbRunRow } from './repo-types'
+import type { IbWriteAccept } from './write-errors'
 
 export { listIbPending, listIbPendingDays, type IbPendingDeps, type IbPendingView } from './pending-list'
 
@@ -83,7 +84,9 @@ export const parseKeepImage = (body: unknown): boolean =>
  * The frozen record of the decision, built from the fill as booked, and for `keepImage` the keep flag of the screenshot are stored in that same
  * transaction, so a refused confirm keeps nothing and records nothing.
  */
-export async function confirmIbPending(run: IbRunRow, id: number, deps: IbPendingDeps, seen?: IbSeen, keepImage = false): Promise<number> {
+export async function confirmIbPending(
+  run: IbRunRow, id: number, deps: IbPendingDeps, seen?: IbSeen, keepImage = false, accept?: Pick<IbWriteAccept, 'acceptCycleEnd'>,
+): Promise<number> {
   const { fillId, captureId } = await withRunLock(run.id, async () => {
     const row = await loadIbPending(run, id, deps)
     const found = (await listIbPendingPlaced(run, deps, [row.filledOn])).find((r) => r.view.id === id)
@@ -93,7 +96,8 @@ export async function confirmIbPending(run: IbRunRow, id: number, deps: IbPendin
       throw new DomainError('ib-pending-changed')
     }
     const fillId = await bookIbFillLocked(run, confirmBody(row, kind), {
-      source: 'capture', orderPrice: row.orderPrice, judged: found?.judged, store: (fill) => deps.repos.ibPendingRepo.confirm(run.id, id, fill, { review: reviewOf(row, run.ticker, 'confirmed', fill), keep: keepImage }),
+      source: 'capture', orderPrice: row.orderPrice, judged: found?.judged, ...accept,
+      store: (fill, closing) => deps.repos.ibPendingRepo.confirm(run.id, id, fill, { review: reviewOf(row, run.ticker, 'confirmed', fill), keep: keepImage, closing }),
     }, deps)
     if (fillId === null) throw new DomainError('ib-not-pending')
     return { fillId, captureId: row.captureId }

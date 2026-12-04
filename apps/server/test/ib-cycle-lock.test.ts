@@ -26,7 +26,7 @@ async function endedRun() {
   const id = await newIbRun(s, { splits: 20, costPpm: 0 })
   const buy = (await s.req('POST', `/api/ib/runs/${id}/fills`, fill('buy', 9, '110', '2026-12-07'))).body.id
   s.setNow(TUE_AM)
-  const sell = (await s.req('POST', `/api/ib/runs/${id}/fills`, fill('sell', 9, '120', '2026-12-08'))).body.id
+  const sell = (await s.req('POST', `/api/ib/runs/${id}/fills`, { ...fill('sell', 9, '120', '2026-12-08'), acceptCycleEnd: true })).body.id
   s.setNow(WED_AM)
   await s.req('GET', `/api/ib/runs/${id}`)
   expect(s.f.ib.cycles).toHaveLength(2)
@@ -128,7 +128,7 @@ describe('taking back the answer an ended cycle stands on', () => {
     await seedIbFill(s, id, 'sell', 10, 600_000n, '2026-12-03')
     await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-12-04', numerator: 1, denominator: 20 }, [], null)
     expect((await detail(s, id)).plan.blocked).toBe('unsettled')
-    const answer: number = (await postCorrection(s, id, { kind: 'split', effectiveOn: '2026-12-04' })).body.id
+    const answer: number = (await postCorrection(s, id, { kind: 'split', effectiveOn: '2026-12-04', acceptCycleEnd: true })).body.id
     expect(s.f.ib.cycles).toMatchObject([{ seq: 1 }, { seq: 2, startDate: '2026-12-04' }])
     return { s, id, answer }
   }

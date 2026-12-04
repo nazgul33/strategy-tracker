@@ -103,7 +103,7 @@ describe('a cash correction', () => {
     const fill = (side: string, shares: number, price: string, filledOn: string) => ({ side, shares, price, fee: '0', filledOn })
     await s.req('POST', `/api/ib/runs/${id}/fills`, fill('buy', 9, '110', '2026-12-07'))
     s.setNow('2026-12-08T15:00:00Z')
-    await s.req('POST', `/api/ib/runs/${id}/fills`, fill('sell', 9, '120', '2026-12-08'))
+    await s.req('POST', `/api/ib/runs/${id}/fills`, { ...fill('sell', 9, '120', '2026-12-08'), acceptCycleEnd: true })
     s.setNow('2026-12-09T15:00:00Z')
     expect((await detail(s, id)).cashAdjustable).toBe(true)
     await s.req('POST', `/api/ib/runs/${id}/fills`, fill('buy', 1, '100', '2026-12-09'))

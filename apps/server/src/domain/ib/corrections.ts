@@ -4,13 +4,15 @@ import { withRunLock } from '../run-lock'
 import { isInt32 } from '../vr/runs'
 import { assumption } from './assumed'
 import { cashLanding } from './cash-rule'
+import { guardCycleEnd, horizonOf } from './cycle-end'
 import { cycleEndedBySplit } from './cycles'
 import { expectedSplitFor } from './expected-split'
 import { beginWrite, checkWrite, endWrite, IbNotFoundError, isIsoDate, landing, MAX_NOTE, NEW_ENTRY_ID, usd } from './entry'
 import type { IbParts } from './load'
 import { orderDay } from './order-day'
-import type { IbCorrectionRow, IbCycleRow, IbRunRow, NewIbCorrection } from './repo-types'
+import type { IbClosing, IbCorrectionRow, IbCycleRow, IbRunRow, NewIbCorrection } from './repo-types'
 import type { IbReadDeps } from './runs'
+import type { IbWriteAccept } from './write-errors'
 import { isSplitAnswerOn, splitAnsweredBy, splitStates, type IbSplitState } from './splits'
 
 const KINDS: readonly IbCorrectionRow['kind'][] = ['split', 'manual', 'cash', 'none']
@@ -90,7 +92,7 @@ export async function releaseSplitHold(run: IbRunRow, deps: IbReadDeps): Promise
   await deps.repos.ibRunRepo.updateStatus(run.id, 'active', null)
 }
 
-export function addIbCorrection(run: IbRunRow, body: unknown, deps: IbReadDeps): Promise<number> {
+export function addIbCorrection(run: IbRunRow, body: unknown, deps: IbReadDeps, accept?: Pick<IbWriteAccept, 'acceptCycleEnd'>): Promise<number> {
   return withRunLock(run.id, async () => {
     const { run: current, parts, target, waiting, ended } = await beginWrite(run, deps)
     const parsed = parseIbCorrection(body, deps.now.today)
@@ -110,10 +112,13 @@ export function addIbCorrection(run: IbRunRow, body: unknown, deps: IbReadDeps):
     const ratio = parsed.kind === 'split' && split !== undefined ? recordedRatio(body, split) : {}
     const entry: NewIbCorrection = { ...parsed, ...ratio, runId: run.id, effectiveOn }
     // A "no split" answer that names no recorded split is a marker, not a books event: its date never refuses it.
+    let closing: IbClosing | undefined
     if (entry.kind !== 'none' || split !== undefined) {
-      checkWrite(parts, { ...parts, corrections: [...parts.corrections, wouldBeCorrection(entry)] }, cycle, effectiveOn, target)
+      const then = { ...parts, corrections: [...parts.corrections, wouldBeCorrection(entry)] }
+      checkWrite(parts, then, cycle, effectiveOn, target)
+      closing = guardCycleEnd(run, then, cycle, horizonOf(target, [effectiveOn]), null, accept)
     }
-    const id = await deps.repos.ibCorrectionRepo.insert(entry)
+    const id = await deps.repos.ibCorrectionRepo.insert(entry, closing)
     if (entry.kind !== 'cash') await releaseSplitHold(current, deps)
     await endWrite(current, deps, target)
     return id

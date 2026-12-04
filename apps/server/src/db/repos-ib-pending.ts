@@ -2,6 +2,7 @@ import { eq, and, count, sql } from 'drizzle-orm'
 import * as s from './schema'
 import type { Db } from './db-type'
 import type { IbPendingRepo, IbPendingStatus, NewIbVisionReview } from '../domain/ib/repo-types'
+import { writeClosing } from './repos-ib-settle'
 
 /** A row that was not waiting inside a transaction: the transaction rolls back and the repo answers null. */
 class NotWaiting extends Error {}
@@ -62,7 +63,7 @@ export function getIbPendingRepo(db: Db): IbPendingRepo {
         .where(pendingWhere(runId, id))
       return res.affectedRows > 0
     },
-    async confirm(runId, id, fill, { review, keep }) {
+    async confirm(runId, id, fill, { review, keep, closing }) {
       if (fill.runId !== runId) throw new Error(`confirm: fill.runId ${fill.runId} differs from runId ${runId}`)
       checkReview(runId, id, review)
       return db.transaction(async (tx) => {
@@ -70,10 +71,11 @@ export function getIbPendingRepo(db: Db): IbPendingRepo {
         if (res.affectedRows === 0) return null
         const [ins] = await tx.insert(s.ibFills).values(fill)
         await freeze(tx, review, keep)
+        if (closing !== undefined) await writeClosing(tx, runId, closing)
         return ins.insertId
       })
     },
-    async confirmMany(runId, items) {
+    async confirmMany(runId, items, closing) {
       const foreign = items.find((i) => i.fill.runId !== runId)
       if (foreign !== undefined) throw new Error(`confirmMany: fill.runId ${foreign.fill.runId} differs from runId ${runId}`)
       for (const i of items) checkReview(runId, i.id, i.review)
@@ -88,6 +90,7 @@ export function getIbPendingRepo(db: Db): IbPendingRepo {
             await freeze(tx, review, false)
             ids.push(ins.insertId)
           }
+          if (closing !== undefined) await writeClosing(tx, runId, closing)
           return ids
         })
       } catch (e) {

@@ -182,7 +182,7 @@ describe('ensureCycle with an assumed split and assumed fills together', () => {
     expect(s.f.ib.cycles).toHaveLength(1)
 
     // The answer is written through the route's own path, which opens the next cycle at once.
-    await addIbCorrection(await s.get(), { kind: 'split', effectiveOn: THU }, { repos: s.f.repos, now })
+    await addIbCorrection(await s.get(), { kind: 'split', effectiveOn: THU }, { repos: s.f.repos, now }, { acceptCycleEnd: true })
     expect(s.f.ib.cycles).toHaveLength(2)
     expect(s.f.ib.cycles[1]).toMatchObject({ seq: 2, startDate: A_NEXT, openFillId: sellId, poolCents: 1_000_000, surplusCents: 2_000 })
   })

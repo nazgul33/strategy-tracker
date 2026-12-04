@@ -30,7 +30,7 @@ async function reverseSplit(sold: number) {
 async function endedByAnswer() {
   const { s, id } = await reverseSplit(10)
   expect((await detail(s, id)).plan.blocked).toBe('unsettled')
-  const answer: number = (await post(s, id, SPLIT)).body.id
+  const answer: number = (await post(s, id, { ...SPLIT, acceptCycleEnd: true })).body.id
   expect(s.f.ib.cycles).toMatchObject([{ seq: 1 }, { seq: 2, startDate: SPLIT_DAY, poolCents: 160_000 }])
   return { s, id, answer }
 }

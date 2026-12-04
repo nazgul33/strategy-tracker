@@ -113,7 +113,7 @@ describe('confirmIbPending', () => {
     const quarter = await t.pending({ side: 'sell', shares: 3, price: 345_000n, orderPrice: 310_000n }, false)
     await confirmIbPending(t.run, tp, t.deps)
     expect(t.f.ib.cycles).toHaveLength(1)
-    await confirmIbPending(t.run, quarter, t.deps)
+    await confirmIbPending(t.run, quarter, t.deps, undefined, false, { acceptCycleEnd: true })
     expect(t.f.ib.cycles.map((c) => c.seq)).toEqual([1, 2])
   })
 

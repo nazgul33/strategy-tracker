@@ -6,7 +6,7 @@ import { placeOfFill } from './fill-place'
 import { confirmBody, dropImageIfDone } from './pending'
 import { reviewOf } from './pending-review'
 import { listIbPendingPlaced, type IbPendingDeps, type IbPendingView } from './pending-list'
-import type { IbRunRow, NewIbFill } from './repo-types'
+import type { IbClosing, IbRunRow, NewIbFill } from './repo-types'
 import type { IbCycleEndBlockedDay, IbCycleEndBookDay } from './write-errors'
 
 export interface IbConfirmAllResult {
@@ -54,10 +54,10 @@ function confirmDay(run: IbRunRow, day: string, result: IbConfirmAllResult, deps
     if (attempt.length === 0) return []
     const stored = new Map((await deps.repos.ibPendingRepo.listForRun(run.id, 'pending')).map((r) => [r.id, r]))
     const refuse = (error: string) => { for (const r of attempt) result.refused.push({ id: r.id, error }) }
-    const store = async (fills: NewIbFill[]) => {
+    const store = async (fills: NewIbFill[], closing: IbClosing | undefined) => {
       const items = attempt.map((r, n) => ({ id: r.id, fill: fills[n]!, row: stored.get(r.id) }))
       if (items.some((i) => i.row === undefined)) return null
-      return deps.repos.ibPendingRepo.confirmMany(run.id, items.map((i) => ({ id: i.id, fill: i.fill, review: reviewOf(i.row!, run.ticker, 'confirmed', i.fill) })))
+      return deps.repos.ibPendingRepo.confirmMany(run.id, items.map((i) => ({ id: i.id, fill: i.fill, review: reviewOf(i.row!, run.ticker, 'confirmed', i.fill) })), closing)
     }
     try {
       const ids = await bookIbFillsLocked(run, attempt.map((r) => ({ body: confirmBody(r, r.order?.kind), orderPrice: r.orderPrice, judged: judgedOf.get(r.id) })), { source: 'capture', store }, deps)

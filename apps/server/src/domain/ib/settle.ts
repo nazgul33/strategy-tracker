@@ -1,13 +1,16 @@
 import { DomainError, type ISODate } from '@st/core'
-import type { IbDayPlace, IbOrder } from '@st/strategies/infinite-buying'
+import type { IbOrder } from '@st/strategies/infinite-buying'
 import { withRunLock } from '../run-lock'
-import { assumedFillOrders, assumption, type IbAssumedDay, type IbAssumedFlag, type IbAssumption } from './assumed'
+import { assumption, type IbAssumedDay, type IbAssumedFlag, type IbAssumption } from './assumed'
 import { parseIbFill, withFee } from './booking'
+import { assumedFillsOf } from './cycle-end'
 import { placeOfFill } from './fill-place'
 import { beginWrite, checkWrite, cycleEndMorning, endWrite, isIsoDate, wouldBeFills } from './entry'
 import { bookedSliceOf, type IbParts } from './load'
 import type { IbCycleRow, IbRunRow, IbSettledHow, NewIbFill } from './repo-types'
 import type { IbReadDeps } from './runs'
+
+export { assumedFillsOf }
 
 /** `days`: the days settled, oldest first, each with the number of fills booked for it. `left`: the days up to `through` that are not settled: the flagged ones, and with the flag `old-cycle` the days from a cycle end on. */
 export interface IbSettleResult { days: { date: ISODate; fills: number }[]; left: { date: ISODate; flag: IbAssumedFlag }[]; fillIds: number[] }
@@ -40,13 +43,6 @@ async function openNextCycle(run: IbRunRow, deps: IbReadDeps, target: ISODate): 
     console.error('ib cycle after a settle failed:', { runId: run.id }, String(e))
   }
 }
-
-type AssumedNewFill = NewIbFill & { dayPart: IbDayPlace }
-
-export const assumedFillsOf = (runId: number, days: readonly IbAssumedDay[]): AssumedNewFill[] => days.flatMap((d) => assumedFillOrders(d).map(({ fill, order }): AssumedNewFill => ({
-  runId, side: fill.side, shares: fill.shares, price: fill.price, fee: fill.feeCents, filledOn: fill.filledOn,
-  source: 'assumed', orderKind: order.kind, orderPrice: order.price, dayPart: fill.place ?? 'close',
-})))
 
 /**
  * The morning on which the cycle would end once the assumed fills of `days` are booked, null when it does not end by `target`.

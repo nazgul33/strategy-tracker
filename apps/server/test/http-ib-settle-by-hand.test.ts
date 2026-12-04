@@ -113,7 +113,7 @@ describe('IB "Edit and book"', () => {
     await s.sent(FRI, [order('buy', 'loc', 'main', 290_000n, 2)])
     await s.close(FRI, 312_000n)
     await s.sent(A_NEXT, DAY_ORDERS)
-    expect((await s.addFill({ ...line('sell', 10, '32', 'quarter'), filledOn: A_DAY })).status).toBe(201)
+    expect((await s.addFill({ ...line('sell', 10, '32', 'quarter'), filledOn: A_DAY, acceptCycleEnd: true })).status).toBe(201)
     expect(s.f.ib.cycles).toMatchObject([{ seq: 1 }, { seq: 2, startDate: A_NEXT }])
     const before = s.stored()
     for (const day of [A_NEXT, FRI]) expect([day, await s.settleByHand(day, [])]).toEqual([day, NOT_ASSUMED])

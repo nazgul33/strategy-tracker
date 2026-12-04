@@ -33,15 +33,14 @@ describe('the code of an IB write that the booked entries alone refuse', () => {
     expect(s.f.ib.cycles).toHaveLength(1)
   })
 
-  it('a fill typed after a booked sell-out keeps its own code when no assumed fill keeps the cycle alive', async () => {
+  it('a sell-out typed while an earlier day is flagged is refused with ib-cycle-end-blocked, with or without the flag', async () => {
     const s = await tenHeld()
-    // No close is stored for the Friday: that day is flagged, nothing is assumed for it, and the cycle waits on it once it looks ended.
+    // No close is stored for the Friday: that day is flagged, and the cycle would end on the morning of 12-08 with that day unbooked.
     expect(await s.flags()).toEqual([[FRI, 'no-close']])
-    expect((await s.addFill(fillBody('sell', 10, '32', A_DAY, 'quarter'))).status).toBe(201)
-    expect((await s.books()).shares).toBe(0)
-    expect(s.f.ib.cycles).toHaveLength(1)
     const before = s.stored()
-    expect(await s.addFill(fillBody('buy', 1, '31', A_NEXT, 'main'))).toEqual(refused('ib-fill-after-cycle-end'))
+    const blocked = { status: 422, body: { error: 'ib-cycle-end-blocked', endsOn: A_NEXT, seq: 1, days: [{ date: FRI, why: 'flagged', flag: 'no-close' }] } }
+    expect(await s.addFill(fillBody('sell', 10, '32', A_DAY, 'quarter'))).toEqual(blocked)
+    expect(await s.addFill({ ...fillBody('sell', 10, '32', A_DAY, 'quarter'), acceptCycleEnd: true })).toEqual(blocked)
     expect(s.stored()).toEqual(before)
   })
 

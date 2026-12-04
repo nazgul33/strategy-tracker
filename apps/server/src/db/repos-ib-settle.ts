@@ -2,7 +2,7 @@ import { eq, and, desc, max, sql } from 'drizzle-orm'
 import type { ISODate } from '@st/core'
 import * as s from './schema'
 import type { Db, Tx } from './db-type'
-import type { IbSettledDayRepo, IbSettledHow, IbSettleRecord, IbSettleRepo, IbSettleRow, NewIbFill } from '../domain/ib/repo-types'
+import type { IbClosing, IbSettledDayRepo, IbSettledHow, IbSettleRecord, IbSettleRepo, IbSettleRow, NewIbFill } from '../domain/ib/repo-types'
 
 // The no-op update keeps a mark that is already there; unlike INSERT IGNORE it still refuses a bad value.
 const markIn = (q: Pick<Db, 'insert'>, runId: number, tradeDate: string, how: IbSettledHow, settleId: number | null) =>
@@ -21,7 +21,7 @@ export async function writeSettle(
   tx: Tx, runId: number, record: IbSettleRecord, days: { tradeDate: ISODate; how: IbSettledHow }[], fills: NewIbFill[],
 ): Promise<{ settleId: number | null; fillIds: number[] }> {
   foreignFill(runId, fills)
-  if (days.length === 0 && fills.length === 0) return { settleId: null, fillIds: [] }
+  if (days.length === 0 && fills.length === 0 && !record.endedCycle) return { settleId: null, fillIds: [] }
   const [rec] = await tx.insert(s.ibSettles).values({
     runId, cycleId: record.cycleId, how: record.how, endedCycle: record.endedCycle, fillHighId: 0, correctionHighId: 0,
   })
@@ -38,13 +38,17 @@ export async function writeSettle(
   return { settleId, fillIds }
 }
 
+/** The closing record of an accepted cycle end (decision 16), inside the write's own transaction. */
+export const writeClosing = (tx: Tx, runId: number, closing: IbClosing) =>
+  writeSettle(tx, runId, { cycleId: closing.cycleId, how: 'close', endedCycle: true }, closing.days.map((tradeDate) => ({ tradeDate, how: 'assumed' as const })), closing.fills)
+
 export function getIbSettleRepos(db: Db): { ibSettledDayRepo: IbSettledDayRepo; ibSettleRepo: IbSettleRepo } {
   const ibSettledDayRepo = {
     async listForRun(runId) { return db.select().from(s.ibSettledDays).where(eq(s.ibSettledDays.runId, runId)).orderBy(s.ibSettledDays.tradeDate) },
     async mark(runId, tradeDate, how) { await markIn(db, runId, tradeDate, how, null) },
     async settle(runId, record, days, fills) {
       foreignFill(runId, fills)
-      if (days.length === 0 && fills.length === 0) return { settleId: null, fillIds: [] }
+      if (days.length === 0 && fills.length === 0 && !record.endedCycle) return { settleId: null, fillIds: [] }
       return db.transaction((tx) => writeSettle(tx, runId, record, days, fills))
     },
   } satisfies IbSettledDayRepo

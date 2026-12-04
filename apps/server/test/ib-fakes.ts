@@ -5,7 +5,7 @@ import type { IbSentOrders } from '../src/domain/ib/sent-orders'
 import type { PriceBarRepo, RunStatus } from '../src/domain/repo-types'
 import {
   IbNameTakenError,
-  type IbCorrectionRepo, type IbCorrectionRow, type IbCycleRepo, type IbCycleRow, type IbDayLogRepo, type IbDayLogRow, type IbDayLogRowAt, type IbDayNoticeKind, type IbDayNoticeRepo, type IbFillPatch,
+  type IbClosing, type IbCorrectionRepo, type IbCorrectionRow, type IbCycleRepo, type IbCycleRow, type IbDayLogRepo, type IbDayLogRow, type IbDayLogRowAt, type IbDayNoticeKind, type IbDayNoticeRepo, type IbFillPatch,
   type IbFillRepo, type IbFillRow, type IbHoldRepo, type IbHoldRow, type IbLogKind, type IbLogLight, type IbRefPriceRepo, type IbRefPriceRow, type IbRepos,
   type IbRunRepo, type IbRunRow, type IbVisionReviewRepo, type IbVisionReviewRow, type IbSentRow, type IbSettledDayRow, type NewIbCorrection, type NewIbCycle, type NewIbDayLog,
   type NewIbFill, type IbReverseRewrite, type NewIbRun,
@@ -81,6 +81,7 @@ export function makeIbFakes(opts: {
   const reverse = makeIbReverseFake(cycles, runs)
   const cycleId = idSource()
   const fillId = idSource()
+  const settleFake = makeIbSettleFake({ fills, settled, corrections, nextFillId: () => fillId(fills) })
   const correctionId = idSource()
   const holdId = idSource()
   const logId = idSource()
@@ -150,20 +151,28 @@ export function makeIbFakes(opts: {
   const ibFillRepo = {
     async listForRun(runId: number) { return fills.filter((f) => f.runId === runId).sort(byDateThenId((f) => f.filledOn)).map((f) => ({ ...f })) },
     async get(runId: number, id: number) { const f = fills.find((x) => x.id === id && x.runId === runId); return f ? { ...f } : null },
-    async insert(f: NewIbFill) { const id = fillId(fills); fills.push({ ...f, dayPart: f.dayPart ?? 'close', id, createdAt: FAKE_CREATED_AT }); return id },
-    async update(runId: number, id: number, p: IbFillPatch) {
-      const f = fills.find((x) => x.id === id && x.runId === runId)
-      if (f) Object.assign(f, { side: p.side, shares: p.shares, price: p.price, fee: p.fee, filledOn: p.filledOn, orderKind: p.orderKind, dayPart: p.dayPart ?? f.dayPart, source: f.source === 'assumed' ? 'manual' : f.source })
+    async insert(f: NewIbFill, closing?: IbClosing) {
+      return settleFake.withClosing(f.runId, closing, () => { const id = fillId(fills); fills.push({ ...f, dayPart: f.dayPart ?? 'close', id, createdAt: FAKE_CREATED_AT }); return id })
     },
-    async deleteById(runId: number, id: number) {
-      const i = fills.findIndex((x) => x.id === id && x.runId === runId)
-      if (i >= 0) fills.splice(i, 1)
+    async update(runId: number, id: number, p: IbFillPatch, closing?: IbClosing) {
+      settleFake.withClosing(runId, closing, () => {
+        const f = fills.find((x) => x.id === id && x.runId === runId)
+        if (f) Object.assign(f, { side: p.side, shares: p.shares, price: p.price, fee: p.fee, filledOn: p.filledOn, orderKind: p.orderKind, dayPart: p.dayPart ?? f.dayPart, source: f.source === 'assumed' ? 'manual' : f.source })
+      })
+    },
+    async deleteById(runId: number, id: number, closing?: IbClosing) {
+      settleFake.withClosing(runId, closing, () => {
+        const i = fills.findIndex((x) => x.id === id && x.runId === runId)
+        if (i >= 0) fills.splice(i, 1)
+      })
     },
   } satisfies IbFillRepo
 
   const ibCorrectionRepo = {
     async listForRun(runId: number) { return corrections.filter((c) => c.runId === runId).sort(byDateThenId((c) => c.effectiveOn)).map((c) => ({ ...c })) },
-    async insert(c: NewIbCorrection) { const id = correctionId(corrections); corrections.push({ ...c, id, createdAt: FAKE_CREATED_AT }); return id },
+    async insert(c: NewIbCorrection, closing?: IbClosing) {
+      return settleFake.withClosing(c.runId, closing, () => { const id = correctionId(corrections); corrections.push({ ...c, id, createdAt: FAKE_CREATED_AT }); return id })
+    },
     async deleteById(runId: number, id: number) {
       const i = corrections.findIndex((x) => x.id === id && x.runId === runId)
       if (i >= 0) corrections.splice(i, 1)
@@ -231,7 +240,7 @@ export function makeIbFakes(opts: {
     },
   } satisfies IbDayLogRepo
 
-  const { ibSettledDayRepo, ibSettleRepo, settles, fillSettle } = makeIbSettleFake({ fills, settled, corrections, nextFillId: () => fillId(fills) })
+  const { ibSettledDayRepo, ibSettleRepo, settles, fillSettle } = settleFake
 
   const ibDayNoticeRepo = {
     async has(runId: number, tradeDate: string, kind: IbDayNoticeKind) { return notices.some((n) => n.runId === runId && n.tradeDate === tradeDate && n.kind === kind) },

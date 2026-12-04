@@ -1,7 +1,7 @@
 import type { ISODate } from '@st/core'
 import type { IbDayKind, IbDayPlace, IbRef, IbSettings, IbSplits } from '@st/strategies/infinite-buying'
 import type { RunStatus } from '../repo-types'
-import type { IbSettledDayRepo, IbSettleRepo } from './repo-types-settle'
+import type { IbClosing, IbSettledDayRepo, IbSettleRepo } from './repo-types-settle'
 import type { SharedRunRow } from '../vr/repo-types'
 
 export type IbHoldReason = 'owner' | 'split-suspected' | 'no-data'
@@ -88,9 +88,10 @@ export interface IbFillRepo {
   /** Ascending filledOn, then id. */
   listForRun(runId: number): Promise<IbFillRow[]>
   get(runId: number, id: number): Promise<IbFillRow | null>
-  insert(f: NewIbFill): Promise<number>
-  update(runId: number, id: number, patch: IbFillPatch): Promise<void>
-  deleteById(runId: number, id: number): Promise<void>
+  /** With `closing` (an accepted cycle end, decision 16): the write and the closing record, in one transaction; nothing of either stays when one fails. */
+  insert(f: NewIbFill, closing?: IbClosing): Promise<number>
+  update(runId: number, id: number, patch: IbFillPatch, closing?: IbClosing): Promise<void>
+  deleteById(runId: number, id: number, closing?: IbClosing): Promise<void>
 }
 
 export interface IbCorrectionRow {
@@ -102,7 +103,8 @@ export type NewIbCorrection = Omit<IbCorrectionRow, 'id' | 'createdAt'>
 export interface IbCorrectionRepo {
   /** Ascending effectiveOn, then id. */
   listForRun(runId: number): Promise<IbCorrectionRow[]>
-  insert(c: NewIbCorrection): Promise<number>
+  /** With `closing`: the correction and the closing record, in one transaction. */
+  insert(c: NewIbCorrection, closing?: IbClosing): Promise<number>
   deleteById(runId: number, id: number): Promise<void>
 }
 
@@ -201,17 +203,17 @@ export interface IbPendingRepo {
   /** Only a row of this run that is still pending; false (nothing written) otherwise. */
   update(runId: number, id: number, patch: IbPendingPatch): Promise<boolean>
   /**
-   * One transaction: the row goes from pending to confirmed, the fill is stored, the frozen record is written and, for `keep`, the capture's image
-   * is flagged kept. The fill id; null, with nothing written, when the row is not a pending row of this run. A fill that carries another run's id,
+   * One transaction: the row goes from pending to confirmed, the fill is stored, the frozen record is written, for `keep` the capture's image
+   * is flagged kept and, for `closing`, the closing record of an accepted cycle end is written. The fill id; null, with nothing written, when the row is not a pending row of this run. A fill that carries another run's id,
    * or a record that is not this row's, throws before anything is written. Nothing is written when any step fails.
    */
-  confirm(runId: number, id: number, fill: NewIbFill, extra: { review: NewIbVisionReview; keep: boolean }): Promise<number | null>
+  confirm(runId: number, id: number, fill: NewIbFill, extra: { review: NewIbVisionReview; keep: boolean; closing?: IbClosing }): Promise<number | null>
   /**
    * One transaction: every row goes from pending to confirmed, its fill is stored and its record written, in the order given. The fill ids in that
    * order; null, with nothing written, when any row is not a pending row of this run. A fill that carries another run's id, or a record that is not
    * its row's, throws before anything is written. Never keeps an image.
    */
-  confirmMany(runId: number, items: { id: number; fill: NewIbFill; review: NewIbVisionReview }[]): Promise<number[] | null>
+  confirmMany(runId: number, items: { id: number; fill: NewIbFill; review: NewIbVisionReview }[], closing?: IbClosing): Promise<number[] | null>
   /** Only a row of this run that is still pending: it is rejected, its record written and, for `keep`, the image flagged kept, in one transaction. */
   reject(runId: number, id: number, extra: { review: NewIbVisionReview; keep: boolean }): Promise<boolean>
   countPending(runId: number): Promise<number>

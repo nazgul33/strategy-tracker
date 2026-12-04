@@ -228,7 +228,7 @@ describe('IB corrections', () => {
       const day = (side: 'buy' | 'sell', shares: number, price: string, filledOn: string) => ({ side, shares, price, fee: '0', filledOn })
       await s.req('POST', `/api/ib/runs/${id}/fills`, day('buy', 9, '110', '2026-12-07'))
       s.setNow('2026-12-08T15:00:00Z')
-      await s.req('POST', `/api/ib/runs/${id}/fills`, day('sell', 9, '120', '2026-12-08'))
+      await s.req('POST', `/api/ib/runs/${id}/fills`, { ...day('sell', 9, '120', '2026-12-08'), acceptCycleEnd: true })
       s.setNow('2026-12-09T15:00:00Z')
       await s.req('POST', `/api/ib/runs/${id}/fills`, day('buy', 1, '100', '2026-12-09'))
       expect(s.f.ib.cycles).toHaveLength(2)

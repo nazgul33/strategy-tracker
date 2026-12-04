@@ -3,18 +3,28 @@ import { INFINITE_BUYING } from '@st/strategies/infinite-buying'
 import * as s from './schema'
 import { lightFields } from '../domain/ib/log-light'
 import { SENT_KINDS } from '../domain/ib/sent-orders'
-import type { Db } from './db-type'
+import type { Db, DbOrTx } from './db-type'
 import { normTicker } from './repos-bars'
 import { getIbPendingRepo } from './repos-ib-pending'
-import { getIbSettleRepos } from './repos-ib-settle'
+import { getIbSettleRepos, writeClosing } from './repos-ib-settle'
 import { getIbReverseRepo, rewriteReverseChanges } from './repos-ib-reverse'
 import { getIbVisionReviewRepo } from './repos-ib-vision'
 import {
   IbNameTakenError,
-  type IbCorrectionRepo, type IbCycleRepo, type IbDayLogRepo, type IbDayNoticeRepo, type IbFillRepo, type IbHoldRepo,
+  type IbClosing, type IbCorrectionRepo, type IbCycleRepo, type IbDayLogRepo, type IbDayNoticeRepo, type IbFillRepo, type IbHoldRepo,
   type IbRefPriceRepo, type IbRefPriceRow,
   type IbRepos, type IbRunRepo, type IbRunRow,
 } from '../domain/ib/repo-types'
+
+/** `write`, and with a closing (an accepted cycle end) its record in the same transaction: nothing of either stays when one fails. */
+async function inTransaction<T>(db: Db, closing: IbClosing | undefined, runId: number, write: (q: DbOrTx) => Promise<T>): Promise<T> {
+  if (closing === undefined) return write(db)
+  return db.transaction(async (tx) => {
+    const out = await write(tx)
+    await writeClosing(tx, runId, closing)
+    return out
+  })
+}
 
 // Key order is the IbRunRow key order.
 const ibRunColumns = {
@@ -114,22 +124,23 @@ export function getIbRepos(db: Db): IbRepos {
       const rows = await db.select(fillColumns).from(s.ibFills).where(and(eq(s.ibFills.id, id), eq(s.ibFills.runId, runId)))
       return rows[0] ?? null
     },
-    async insert(f) {
-      const [res] = await db.insert(s.ibFills).values(f)
-      return res.insertId
+    async insert(f, closing) {
+      return inTransaction(db, closing, f.runId, async (q) => (await q.insert(s.ibFills).values(f))[0].insertId)
     },
-    async update(runId, id, p) {
-      await db.update(s.ibFills)
-        .set({
-          side: p.side, shares: p.shares, price: p.price, fee: p.fee, filledOn: p.filledOn, orderKind: p.orderKind,
-          ...(p.dayPart === undefined ? {} : { dayPart: p.dayPart }),
-          // A fill the owner edited is no longer the app's assumption.
-          source: sql`CASE WHEN ${s.ibFills.source} = 'assumed' THEN 'manual' ELSE ${s.ibFills.source} END`,
-        })
-        .where(and(eq(s.ibFills.id, id), eq(s.ibFills.runId, runId)))
+    async update(runId, id, p, closing) {
+      await inTransaction(db, closing, runId, async (q) => {
+        await q.update(s.ibFills)
+          .set({
+            side: p.side, shares: p.shares, price: p.price, fee: p.fee, filledOn: p.filledOn, orderKind: p.orderKind,
+            ...(p.dayPart === undefined ? {} : { dayPart: p.dayPart }),
+            // A fill the owner edited is no longer the app's assumption.
+            source: sql`CASE WHEN ${s.ibFills.source} = 'assumed' THEN 'manual' ELSE ${s.ibFills.source} END`,
+          })
+          .where(and(eq(s.ibFills.id, id), eq(s.ibFills.runId, runId)))
+      })
     },
-    async deleteById(runId, id) {
-      await db.delete(s.ibFills).where(and(eq(s.ibFills.id, id), eq(s.ibFills.runId, runId)))
+    async deleteById(runId, id, closing) {
+      await inTransaction(db, closing, runId, async (q) => { await q.delete(s.ibFills).where(and(eq(s.ibFills.id, id), eq(s.ibFills.runId, runId))) })
     },
   } satisfies IbFillRepo
 
@@ -137,9 +148,8 @@ export function getIbRepos(db: Db): IbRepos {
     async listForRun(runId) {
       return db.select().from(s.ibCorrections).where(eq(s.ibCorrections.runId, runId)).orderBy(s.ibCorrections.effectiveOn, s.ibCorrections.id)
     },
-    async insert(c) {
-      const [res] = await db.insert(s.ibCorrections).values(c)
-      return res.insertId
+    async insert(c, closing) {
+      return inTransaction(db, closing, c.runId, async (q) => (await q.insert(s.ibCorrections).values(c))[0].insertId)
     },
     async deleteById(runId, id) {
       await db.delete(s.ibCorrections).where(and(eq(s.ibCorrections.id, id), eq(s.ibCorrections.runId, runId)))

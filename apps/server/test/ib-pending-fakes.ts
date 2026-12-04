@@ -1,4 +1,4 @@
-import type { IbFillRepo, IbPendingPatch, IbPendingRepo, IbPendingRow, IbPendingStatus, IbVisionReviewRow, NewIbFill, NewIbPending, NewIbVisionReview } from '../src/domain/ib/repo-types'
+import type { IbClosing, IbFillRepo, IbPendingPatch, IbPendingRepo, IbPendingRow, IbPendingStatus, IbVisionReviewRow, NewIbFill, NewIbPending, NewIbVisionReview } from '../src/domain/ib/repo-types'
 import { FAKE_CREATED_AT } from './booking-fakes'
 
 /** The part of the shared image store a decision writes: the keep flag, raised by capture id like the real `UPDATE capture_images SET keep = true`. */
@@ -50,7 +50,7 @@ export function makeIbPendingFake(ibFillRepo: Pick<IbFillRepo, 'insert' | 'delet
       Object.assign(r, { side: p.side, shares: p.shares, price: p.price, fee: p.fee, filledOn: p.filledOn })
       return true
     },
-    async confirm(runId: number, id: number, fill: NewIbFill, { review, keep }: { review: NewIbVisionReview; keep: boolean }) {
+    async confirm(runId: number, id: number, fill: NewIbFill, { review, keep, closing }: { review: NewIbVisionReview; keep: boolean; closing?: IbClosing }) {
       if (fill.runId !== runId) throw new Error(`confirm: fill.runId ${fill.runId} differs from runId ${runId}`)
       checkReview(runId, id, review)
       const r = findPending(runId, id)
@@ -58,16 +58,16 @@ export function makeIbPendingFake(ibFillRepo: Pick<IbFillRepo, 'insert' | 'delet
       r.status = 'confirmed' // before the first await, so a second confirm started now finds the row decided
       const kept = images.map((i) => i.keep)
       try {
-        const fillId = await ibFillRepo.insert(fill)
-        try { freeze(review, keep) } catch (e) { await ibFillRepo.deleteById(runId, fillId); throw e }
-        return fillId
+        freeze(review, keep)
+        return await ibFillRepo.insert(fill, closing) // atomic with its closing, when there is one
       } catch (e) {
         r.status = 'pending'
+        unfreeze(id)
         images.forEach((i, n) => { i.keep = kept[n]! })
         throw e
       }
     },
-    async confirmMany(runId: number, items: { id: number; fill: NewIbFill; review: NewIbVisionReview }[]) {
+    async confirmMany(runId: number, items: { id: number; fill: NewIbFill; review: NewIbVisionReview }[], closing?: IbClosing) {
       const foreign = items.find((i) => i.fill.runId !== runId)
       if (foreign !== undefined) throw new Error(`confirmMany: fill.runId ${foreign.fill.runId} differs from runId ${runId}`)
       for (const i of items) checkReview(runId, i.id, i.review)
@@ -76,7 +76,9 @@ export function makeIbPendingFake(ibFillRepo: Pick<IbFillRepo, 'insert' | 'delet
       rows.forEach((r) => { r!.status = 'confirmed' }) // before the first await, as in `confirm`
       const ids: number[] = []
       try {
-        for (const { fill, review } of items) { ids.push(await ibFillRepo.insert(fill)); freeze(review, false) }
+        for (const { review } of items) freeze(review, false)
+        // The closing goes with the last fill, whose insert is atomic with it; the earlier fills are deleted again below when it fails.
+        for (const [n, { fill }] of items.entries()) ids.push(await ibFillRepo.insert(fill, n === items.length - 1 ? closing : undefined))
       } catch (e) {
         // The real repo rolls back: the flips, the fills and the records stored so far.
         rows.forEach((r) => { r!.status = 'pending' })
