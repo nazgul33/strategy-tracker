@@ -98,20 +98,27 @@ export function IbPendingRowTable({ rows, busy, busyRow, rowErrors, onEdit, onDe
                   <Button data-testid={`ibPendingEdit-${r.id}`} disabled={busy} onClick={() => onEdit(r)}>
                     {t('fillEdit')}
                   </Button>
-                  <Button
-                    variant="primary"
-                    data-testid={`ibPendingConfirm-${r.id}`}
-                    busy={busyRow === r.id}
-                    disabled={r.dateAfterToday || busy}
-                    onClick={() => onDecide(r, 'confirm')}
-                  >
-                    {t('pendingConfirm')}
-                  </Button>
+                  {!r.cycleClosed && (
+                    <Button
+                      variant="primary"
+                      data-testid={`ibPendingConfirm-${r.id}`}
+                      busy={busyRow === r.id}
+                      disabled={r.dateAfterToday || busy}
+                      onClick={() => onDecide(r, 'confirm')}
+                    >
+                      {t('pendingConfirm')}
+                    </Button>
+                  )}
                   <Button data-testid={`ibPendingReject-${r.id}`} disabled={busy} onClick={() => onDecide(r, 'reject')}>
                     {t('pendingReject')}
                   </Button>
                 </div>
-                {leftByConfirmAll(r) && (
+                {r.cycleClosed && (
+                  <p data-testid={`ibPendingCycleClosed-${r.id}`} className="text-xs text-warning">
+                    {t('ib.pendingRows.cycleClosed')}
+                  </p>
+                )}
+                {!r.cycleClosed && leftByConfirmAll(r) && (
                   <p data-testid={`ibPendingNotInConfirmAll-${r.id}`} className="text-xs text-muted-foreground">
                     {t('ib.pendingRows.notInConfirmAll')}
                   </p>
@@ -122,7 +129,7 @@ export function IbPendingRowTable({ rows, busy, busyRow, rowErrors, onEdit, onDe
                   </p>
                 )}
                 {rowErrors[r.id] && (
-                  <p role="alert" data-testid={`ibPendingError-${r.id}`} className="text-xs text-destructive">
+                  <p role="alert" data-testid={`ibPendingError-${r.id}`} className="whitespace-pre-line text-xs text-destructive">
                     {rowErrors[r.id]}
                   </p>
                 )}

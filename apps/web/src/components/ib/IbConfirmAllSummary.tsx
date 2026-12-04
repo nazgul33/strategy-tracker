@@ -1,8 +1,9 @@
 // What Confirm all as expected did: how many rows were booked, each refused row with its reason, the three kinds of row it left
-// and whether the orders were sent again.
+// the stop of a day that would end the cycle or could not be booked, and whether the orders were sent again.
 import { ApiError, type ApiErrorCode } from '../../api';
 import type { IbConfirmAllResult, IbPendingDto } from '../../api.ib.pending.types';
 import { errorText } from '../../errortext';
+import { isoDate } from '../../format';
 import { useT } from '../../i18n';
 import { pendingFillText } from './ibPendingRowText';
 
@@ -31,9 +32,12 @@ export function IbConfirmAllSummary({ result, rows }: { result: IbConfirmAllResu
           </ul>
         </>
       )}
+      {result.skippedClosedCycle > 0 && <p>{t('ib.confirmAll.leftClosedCycle', { n: result.skippedClosedCycle })}</p>}
       {result.skippedDuplicates > 0 && <p>{t('ib.confirmAll.leftDuplicates', { n: result.skippedDuplicates })}</p>}
       {result.skippedUndated > 0 && <p>{t('ib.confirmAll.leftUndated', { n: result.skippedUndated })}</p>}
       {result.skippedLabel > 0 && <p>{t('ib.confirmAll.leftLabel', { n: result.skippedLabel })}</p>}
+      {result.cycleEnds !== null && <p>{t('ib.confirmAll.cycleEnds', { date: isoDate(result.cycleEnds.date), seq: result.cycleEnds.seq })}</p>}
+      {result.cycleEndBlocked !== null && <p>{t('ib.confirmAll.cycleEndBlocked', { date: isoDate(result.cycleEndBlocked.date) })}</p>}
       {result.resent && <p>{t('ib.assumed.resultResent')}</p>}
     </div>
   );

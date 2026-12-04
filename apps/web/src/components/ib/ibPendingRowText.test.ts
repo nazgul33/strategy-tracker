@@ -3,7 +3,7 @@ import { describe, expect, it } from 'bun:test';
 import type { IbPendingDto } from '../../api.ib.pending.types';
 import { IB_DAY_FILLED, IB_DAY_MISFIT, IB_DAY_NO_CLOSE } from '../../testing/ibAssumed';
 import { IB_PENDING_BY_LABEL } from '../../testing/ibPending';
-import { groupPendingByDay, settlesDay, unmatchedFilled } from './ibPendingRowText';
+import { groupPendingByDay, leftByConfirmAll, leftByConfirmAllWhy, settlesDay, unmatchedFilled } from './ibPendingRowText';
 
 const MAIN = IB_PENDING_BY_LABEL['as-expected'];
 const AVERAGE = IB_PENDING_BY_LABEL.differs;
@@ -50,6 +50,23 @@ describe('settlesDay', () => {
   it('is false when every row stands in for the take-profit order', () => {
     expect(settlesDay([TAKE_PROFIT])).toBe(false);
     expect(settlesDay([TAKE_PROFIT, { ...TAKE_PROFIT, id: 71 }])).toBe(false);
+  });
+});
+
+describe('leftByConfirmAllWhy', () => {
+  it('names the closed cycle before every other reason', () => {
+    const closed = { ...IB_PENDING_BY_LABEL['not-expected'], dupPrice: '600000', dateRead: false, cycleClosed: true };
+    expect(leftByConfirmAllWhy(closed)).toBe('closed-cycle');
+    expect(leftByConfirmAll(closed)).toBe(true);
+    expect(leftByConfirmAllWhy({ ...MAIN, cycleClosed: true })).toBe('closed-cycle');
+  });
+
+  it('names any other reason as other, and none for a row Confirm all books', () => {
+    expect(leftByConfirmAllWhy(IB_PENDING_BY_LABEL.differs)).toBe('other');
+    expect(leftByConfirmAllWhy({ ...MAIN, dupPrice: '600000' })).toBe('other');
+    expect(leftByConfirmAllWhy({ ...MAIN, dateRead: false })).toBe('other');
+    expect(leftByConfirmAllWhy(MAIN)).toBeNull();
+    expect(leftByConfirmAll(MAIN)).toBe(false);
   });
 });
 

@@ -52,7 +52,7 @@ describe('IbApi waiting screenshot fills', () => {
     await expect(rows.api.listPending(5)).resolves.toEqual([{ id: 41, label: 'as-expected' }] as never);
     const one = recorder(201, { fillId: 31, resent: true });
     await expect(one.api.confirmPending(5, IB_PENDING_BY_LABEL['as-expected'])).resolves.toEqual({ fillId: 31, resent: true });
-    const all = { confirmed: 2, refused: [{ id: 7, error: 'ib-settle-first' }], skippedDuplicates: 1, skippedUndated: 0, skippedLabel: 3, resent: false };
+    const all = { confirmed: 2, refused: [{ id: 7, error: 'ib-settle-first' }], skippedDuplicates: 1, skippedUndated: 0, skippedLabel: 3, skippedSettledByHand: 0, skippedClosedCycle: 0, cycleEnds: null, cycleEndBlocked: null, resent: false };
     const done = recorder(200, all);
     await expect(done.api.confirmAllPending(5)).resolves.toEqual(all);
   });
