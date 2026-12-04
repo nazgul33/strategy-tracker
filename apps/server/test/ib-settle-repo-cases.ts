@@ -46,6 +46,16 @@ export function settleRepoCases(name: string, make: () => Promise<SettleRepos>):
       expect('settleId' in stored!).toBe(false)
     })
 
+    test('a settle that ended its cycle stores ended_cycle true; one that did not stores false', async () => {
+      const r = await make()
+      const { runId, cycleId } = await newRun2(r)
+      const plain = await r.ibSettledDayRepo.settle(runId, assumed(cycleId), [day('2027-01-05')], [fill(runId, '2027-01-05', 2)])
+      expect(await r.ibSettleRepo.get(runId, plain.settleId!)).toMatchObject({ how: 'assumed', endedCycle: false })
+      const ended = await r.ibSettledDayRepo.settle(runId, { cycleId, how: 'manual', endedCycle: true }, [day('2027-01-06', 'manual')], [fill(runId, '2027-01-06', 3)])
+      expect(await r.ibSettleRepo.latestForCycle(runId, cycleId)).toMatchObject({ id: ended.settleId, how: 'manual', endedCycle: true, fillCount: 1 })
+      expect(await r.ibSettleRepo.get(runId, plain.settleId!)).toMatchObject({ endedCycle: false })
+    })
+
     test('a settle with only marks writes a record with fillCount 0; one with nothing writes none', async () => {
       const r = await make()
       const { runId, cycleId } = await newRun2(r)

@@ -37,7 +37,7 @@ function leftDays(a: IbAssumption, settled: ReadonlySet<ISODate>, from?: ISODate
 }
 
 /** The settle has committed: when the next cycle cannot be opened now the failure is logged, the settle still answers, and the next read opens it. */
-async function openNextCycle(run: IbRunRow, deps: IbReadDeps, target: ISODate): Promise<void> {
+export async function openNextCycle(run: IbRunRow, deps: IbReadDeps, target: ISODate): Promise<void> {
   try {
     await endWrite(run, deps, target)
   } catch (e) {

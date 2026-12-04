@@ -11,10 +11,11 @@ import { assumedExplain, assumedForPlan, settledByFills, warnDays, type IbAssume
 import { cashLanding } from './cash-rule'
 import type { IbExpectedSplit } from './expected-split'
 import { paramsOf, type IbParts } from './load'
-import type { IbCycleRow, IbRefPriceRow, IbRunRow } from './repo-types'
+import type { IbCycleRow, IbRefPriceRow, IbRunRow, IbSettleRow } from './repo-types'
 import { fillDay, orderDay, type NyNow } from './order-day'
 import { orderDto, sameOrders } from './order-wire'
 import { reverseView, type IbReverseView } from './reverse-view'
+import { lastSettleView, type IbLastSettleView } from './settle-undo'
 import { sliceOf } from './slice'
 import { assumedSplitViews, type IbAssumedSplitView } from './split-views'
 import { cycleViewOf, type IbCycleView } from './view-cycles'
@@ -78,6 +79,8 @@ export interface IbRunDetail {
   reverse: IbReverseView
   /** Whether a cash correction is accepted now: the latest cycle has no buy and does not wait to be settled (`cashLanding`). */
   cashAdjustable: boolean
+  /** The newest settle record of the latest cycle (`lastSettleView`): null when it has none. */
+  lastSettle: IbLastSettleView | null
 }
 export interface IbRunSummary extends IbRunView {
   cycleSeq: number; kind: IbDayKind; reverseDay: number; t: string; shares: number; cashCents: number; surplusCents: number; valueCents: number | null
@@ -187,7 +190,7 @@ export function sentAgainst(parts: IbParts, plan: Pick<IbPlanView, 'date' | 'ord
 
 export function buildIbDetail(i: {
   parts: IbParts; cycle: IbCycleRow; morning: IbMorning; storedRef: IbRefPriceRow | null; now: NyNow; waiting?: boolean; waitingCount: number
-  expectedSplit: IbExpectedSplit | null
+  expectedSplit: IbExpectedSplit | null; /** The latest cycle's newest settle record; absent: none. */ settle?: IbSettleRow | null
 }): IbRunDetail {
   const { parts, cycle } = i
   const last = newestClose(parts)
@@ -204,6 +207,7 @@ export function buildIbDetail(i: {
     settledByFills: settledByFills(parts, cycle, i.now.today),
     reverse: reverseView(parts, cycle, target, i.morning.kind === 'cycle-ended' && !i.waiting),
     cashAdjustable: cashLanding(parts, cycle, a, i.waiting ?? false) !== null,
+    lastSettle: lastSettleView(parts, i.settle ?? null),
   }
 }
 

@@ -10,6 +10,7 @@ import { enterIbSplit, removeIbOwnerSplit } from '../../domain/ib/owner-split'
 import type { IbRunRow } from '../../domain/ib/repo-types'
 import type { IbReadDeps } from '../../domain/ib/runs'
 import { settleAsAssumed, settleByHand } from '../../domain/ib/settle'
+import { undoIbSettle } from '../../domain/ib/settle-undo'
 import { splitStates } from '../../domain/ib/splits'
 import { IbCycleEndBlockedError, IbCycleEndsError, IbEarlyLostError, readAccept } from '../../domain/ib/write-errors'
 import type { BroadcastDeps } from '../../wire/broadcast'
@@ -22,7 +23,7 @@ export async function ibRunParam(deps: HttpDeps, raw: string): Promise<IbRunRow 
   return id === null ? null : deps.repos.ibRunRepo.get(id)
 }
 
-const CONFLICTS: readonly string[] = ['ib-not-pending', 'ib-pending-changed', 'ib-cycle-ends', 'ib-early-sale-lost']
+const CONFLICTS: readonly string[] = ['ib-not-pending', 'ib-pending-changed', 'ib-cycle-ends', 'ib-early-sale-lost', 'ib-settle-not-latest', 'ib-settle-has-later']
 
 // A domain refusal is a 422; a waiting screenshot row that was decided already or that reads otherwise than the page showed, a write that ends a
 // cycle or loses an early sale and was not accepted are 409s. The two that carry what the owner must read answer it with the error.
@@ -114,6 +115,12 @@ export function ibEntriesRouter(deps: HttpDeps): Hono {
     const ids = await settleByHand(run, c.req.param('date') ?? '', body, rd, readAccept(body))
     return c.json({ ids, resent: await resendAfter(run, rd.now) }, 201)
   }))
+  // The Undo of the newest settle of the latest cycle; the orders of the order day are sent again when they changed, as after a settle.
+  r.delete('/runs/:id/settles/:settleId', route(async (c, run, settleId) => {
+    const rd = readDeps()
+    const res = await undoIbSettle(run, settleId, rd)
+    return c.json({ ...res, resent: await resendAfter(run, rd.now) })
+  }, 'settleId'))
 
   r.post('/runs/:id/splits', route(async (c, run) => {
     const body = await readBody(c)
