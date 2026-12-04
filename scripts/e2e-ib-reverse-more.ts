@@ -1,5 +1,5 @@
 /**
- * The reverse-threshold story, second part: taking back a pending change, the carry-over of change rows when a cycle is reopened and the refusal on
+ * The reverse-threshold story, second part: taking back a pending change, the lock of an ended cycle and the refusal on
  * a closed run. Each part is called by `e2e-ib-reverse.ts` at its own point of the story (day 4), through the routes and with no direct write.
  */
 import type { IbKit } from './e2e-ib-kit'
@@ -33,29 +33,37 @@ export async function takeBackOnDay4(k: IbKit): Promise<void> {
 }
 
 /**
- * Day 4, after the day is settled: a sale of every share dated day 3 ends cycle 1 and opens cycle 2, where a change from day 5 is written. Deleting
- * the sale reopens cycle 1, which takes the change over, and the change is taken back there.
+ * Day 4, after the day is settled: a sale of every share dated day 3 ends cycle 1, which the owner has to accept, and opens cycle 2, where a change
+ * from day 5 is written. Cycle 1 is locked then: its sale cannot be deleted or edited. The change is taken back in cycle 2.
  */
-export async function carryOver(k: IbKit): Promise<void> {
+export async function lockedCycle(k: IbKit): Promise<void> {
   const { c } = k
+  const runs = `/ib/runs/${k.state.id}`
   const held = (await k.detail()).books.shares
-  const sold = await k.send('POST', `/ib/runs/${k.state.id}/fills`, { side: 'sell', shares: held, price: '10.00', filledOn: R(3) })
+  const sale = { side: 'sell', shares: held, price: '10.00', filledOn: R(3) }
+  const fillsBefore = ((await k.get(`${runs}/fills`)) as any[]).length
+  const asked = await k.send('POST', `${runs}/fills`, sale)
+  const askedBody = await jsonOf(asked)
+  c.ok(asked.status === 409 && askedBody.error === 'ib-cycle-ends' && askedBody.endsOn === R(4) && askedBody.seq === 1 && same(askedBody.book, [])
+    && ((await k.get(`${runs}/fills`)) as any[]).length === fillsBefore && (await k.detail()).cycle.seq === 1,
+  `POST /fills sell ${held} sh (all of them) @ 10.00 dated ${R(3)} -> 409 ib-cycle-ends: nothing written, the run is still in cycle 1`)
+  const sold = await k.send('POST', `${runs}/fills`, { ...sale, acceptCycleEnd: true })
   const fillId = ((await jsonOf(sold)) as { id: number }).id
-  c.ok(sold.status === 201, `POST /fills sell ${held} sh (all of them) @ 10.00 dated ${R(3)} -> 201`)
-  c.ok((await k.detail()).cycle.seq === 2, 'the sale ended cycle 1: the run is in cycle 2')
+  c.ok(sold.status === 201 && (await k.detail()).cycle.seq === 2, 'the same sale with acceptCycleEnd -> 201: cycle 1 ended and the run is in cycle 2')
 
   const next = await save(k, 180, 'next')
   c.ok(next.status === 204 && same(await changes(k, 2), [[R(5), 180]]), 'in cycle 2 a save of 180 with reverseFrom next writes (cycle 2, day 5, 180)')
 
-  const removed = await k.send('DELETE', `/ib/runs/${k.state.id}/fills/${fillId}`)
-  c.ok(removed.status === 204, 'DELETE /fills of the sale -> 204')
-  const detail = await k.detail()
-  c.ok(detail.cycle.seq === 1, 'cycle 1 is reopened: the run is in cycle 1 again')
-  c.ok(same(await changes(k, 1), [[R(2), 174], [R(4), 185], [R(5), 180]]) && same(detail.reverse.pending, { from: R(5), aboveTenths: 180, isDefault: false, onPrice: false }),
-    `cycle 1 holds the moved change: (day 2, 174), (day 4, 185), (day 5, 180), and the detail shows it pending: ${JSON.stringify(detail.reverse)}`)
+  const removed = await k.send('DELETE', `${runs}/fills/${fillId}`)
+  const edited = await k.send('PUT', `${runs}/fills/${fillId}`, { ...sale, shares: held - 1 })
+  c.ok(removed.status === 422 && (await jsonOf(removed)).error === 'ib-cycle-closed' && edited.status === 422 && (await jsonOf(edited)).error === 'ib-cycle-closed'
+    && ((await k.get(`${runs}/fills`)) as any[]).length === fillsBefore + 1 && (await k.detail()).cycle.seq === 2 && same(await changes(k, 2), [[R(5), 180]]),
+  'DELETE and PUT of the sale -> 422 ib-cycle-closed: cycle 1 stays ended, the run stays in cycle 2 and its change row stays')
 
   const back = await takeBack(k, R(5))
-  c.ok(back.status === 204 && (await k.detail()).run.settings.reverseAboveTenths === 185, "the change is taken back in cycle 1 and the run's value reads 185")
+  const after = await k.detail()
+  c.ok(back.status === 204 && same(await changes(k, 2), []) && same(await changes(k, 1), [[R(2), 174], [R(4), 185]]) && after.run.settings.reverseAboveTenths === 185 && after.reverse.pending === null,
+    "the change is taken back in cycle 2 (204): cycle 1's rows are as they were and the run's value reads 185")
 }
 
 /** After the close: a closed run's settings cannot be changed, a take-back included. */

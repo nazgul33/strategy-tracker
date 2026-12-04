@@ -19,7 +19,7 @@ import type { DayDeps } from '../apps/server/src/pipeline/day'
 import { jsonOf, type E2eCtx } from './e2e-ctx'
 import { AQ_COST_PPM, AQ_POOL_CENTS, AQ_SPLITS, evening, logOf, morning, usd } from './e2e-ib-assumed-kit'
 import {
-  CP, CP_NAME, NO_LABELS, P, books, call, fill, feeOf, fillsOf, followsRows, imageStatus, makeCaptureKit, marksOf, newestSent, outcomeOf, pendingOf, readFill, sentRowOf, upload, at,
+  CP, CP_NAME, NO_LABELS, P, books, call, fill, feeOf, fillsOf, followsRows, imageStatus, makeCaptureKit, marksOf, newestSent, outcomeOf, pendingOf, readFill, seenOf, sentRowOf, upload, at,
   type Ledger,
 } from './e2e-ib-capture-kit'
 import { checkCaptureDays } from './e2e-ib-capture-more'
@@ -127,8 +127,8 @@ async function fiveRows(k: IbKit, ledger: Ledger): Promise<void> {
   const sentBefore = k.httpSent.length
   const all = await call(k, 'POST', '/pending/confirm-all', {})
   const allBody = await jsonOf(all)
-  c.ok(all.status === 200 && JSON.stringify(allBody) === JSON.stringify({ confirmed: 2, refused: [], skippedDuplicates: 0, skippedUndated: 0, skippedLabel: 3, resent: false }),
-    `POST /pending/confirm-all -> confirmed 2, skippedLabel 3 (the three others), nothing to send again: ${JSON.stringify(allBody)}`)
+  c.ok(all.status === 200 && JSON.stringify(allBody) === JSON.stringify({ confirmed: 2, refused: [], skippedDuplicates: 0, skippedUndated: 0, skippedLabel: 2, skippedSettledByHand: 0, skippedClosedCycle: 1, cycleEnds: null, cycleEndBlocked: null, resent: false }),
+    `POST /pending/confirm-all -> confirmed 2, skippedLabel 2 (the ladder fill and the fill no order matches), skippedClosedCycle 1 (the row dated before the run began), nothing to send again: ${JSON.stringify(allBody)}`)
   const booked = await fillsOf(k)
   const fillFor = (kind: string) => booked.find((f) => f.filledOn === P(2) && f.orderKind === kind)
   c.ok(booked.length === 3 && [main, average].every((o) => {
@@ -144,7 +144,7 @@ async function fiveRows(k: IbKit, ledger: Ledger): Promise<void> {
   await books(k, 'after Confirm all', ledger)
 
   // 4. The row that differs, confirmed by hand: the ladder buy is booked (a share more: the plan of the day changes and is sent again).
-  const one = await call(k, 'POST', `/pending/${rLadder.id}/confirm`, {})
+  const one = await call(k, 'POST', `/pending/${rLadder.id}/confirm`, { seen: seenOf(rLadder) })
   const { fillId, resent } = await jsonOf(one)
   const newest = (await fillsOf(k))[0]
   ledger.push(fill('buy', 1, '33.30', P(2)))
@@ -154,7 +154,7 @@ async function fiveRows(k: IbKit, ledger: Ledger): Promise<void> {
   const resend = await logOf(k, P(3), 'resend')
   c.ok(resend.length === 1 && JSON.stringify(resend[0].orders) === JSON.stringify(changed.plan.orders) && k.httpSent.length === sentBefore + 1 && changed.sent === 'same' && (await marksOf(k)).join() === `${P(1)} assumed`,
     'the new orders are one resend row and one message; still no mark')
-  c.ok((await call(k, 'POST', `/pending/${rLadder.id}/confirm`, {})).status === 409, 'confirming it again -> 409 (ib-not-pending)')
+  c.ok((await call(k, 'POST', `/pending/${rLadder.id}/confirm`, { seen: seenOf(rLadder) })).status === 409, 'confirming it again -> 409 (ib-not-pending)')
   c.ok((await call(k, 'POST', `/pending/${rOther.id}/reject`)).status === 204 && await imageStatus(k, capture) === 200, 'reject the row that is not expected -> 204; the screenshot stays while the last row waits')
   c.ok((await call(k, 'POST', `/pending/${rNone.id}/reject`)).status === 204 && await imageStatus(k, capture) === 404, 'reject the row of the day with no orders -> 204; the last decision deletes the screenshot')
   const decided = [(await k.repos.ibPendingRepo.listForRun(k.state.id, 'rejected')).length, (await k.repos.ibPendingRepo.listForRun(k.state.id, 'pending')).length]

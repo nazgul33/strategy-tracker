@@ -2,7 +2,8 @@
  * The middle of the assumed-fills e2e (see e2e-ib-assumed.ts), days 2 to 7:
  *   4. day 2 is assumed with two fills and "Edit and book" changes one and leaves the other out
  *   5. day 3's close fills nothing: the day is not pending, and "Filled as assumed" on day 5 marks it with the day after it
- *   6. a take-profit fill typed before the close of day 4 settles nothing and is not counted twice
+ *   6. a take-profit fill that sells every share, typed before the close of day 4, is refused (sale-before-close); typed after the close it settles
+ *      nothing and is not counted twice
  *   7. a fill typed for day 5 replaces what day 5 assumed
  *   8. a typed sell that only an assumed buy of day 6 can carry is refused, and taken once that day is settled
  */
@@ -115,14 +116,24 @@ async function typedTakeProfit(k: IbKit, ledger: Ledger): Promise<void> {
   const main = sent4.find((o) => o.kind === 'main')!
   const takeProfit = sent4.find((o) => o.kind === 'take-profit')!
   k.clock(A(4), '10:00')
-  const typed = await k.send('POST', `/ib/runs/${id}/fills`, { side: 'sell', shares: takeProfit.shares, price: px(BigInt(takeProfit.price!)).slice(1), filledOn: A(4), orderKind: 'take-profit' })
-  ledger.push(fill('sell', takeProfit.shares, px(BigInt(takeProfit.price!)).slice(1), A(4)))
-  const marks = await k.repos.ibSettledDayRepo.listForRun(id)
-  c.ok(typed.status === 201 && !marks.some((m) => m.tradeDate === A(4)), 'POST /fills { orderKind: take-profit } dated day 4 -> 201, and the day is not marked')
+  // The take-profit sells every share before the close, which would end cycle 1 with no buy of the day yet to keep it alive: refused, nothing written.
+  const tpBody = { side: 'sell', shares: takeProfit.shares, price: px(BigInt(takeProfit.price!)).slice(1), filledOn: A(4), orderKind: 'take-profit' }
+  const fillsBefore = ((await k.get(`/ib/runs/${id}/fills`)) as any[]).length
+  const early = await k.send('POST', `/ib/runs/${id}/fills`, tpBody)
+  const earlyBody = await jsonOf(early)
+  c.ok(early.status === 422 && earlyBody.error === 'ib-cycle-end-blocked' && earlyBody.endsOn === A(5) && earlyBody.seq === 1
+    && JSON.stringify(earlyBody.days) === JSON.stringify([{ date: A(4), why: 'sale-before-close' }]) && ((await k.get(`/ib/runs/${id}/fills`)) as any[]).length === fillsBefore,
+  'POST /fills { orderKind: take-profit } dated day 4 at 10:00 sells every share before the close -> 422 ib-cycle-end-blocked (sale-before-close), nothing written')
   // Close 45.00 is at or under the main row (about 45.08) and over the average row (about 39.83): the main row fills. The high 46.00 reaches the
-  // take-profit (about 45.81), which the owner already booked: it must not be assumed filled a second time.
+  // take-profit (about 45.81), which the owner books after the close: it must not be assumed filled a second time.
   c.ok(BigInt(main.price!) >= usd('45.00') && BigInt(sent4.find((o) => o.kind === 'average')!.price!) < usd('45.00') && BigInt(takeProfit.price!) < usd('46.00'), 'day 4: the close fills the main row only, and the high reaches the take-profit')
   await evening(k, A(4))
+  k.clock(A(4), '17:30')
+  // The day's assumed main buy keeps the cycle alive now, so the same fill is taken.
+  const typed = await k.send('POST', `/ib/runs/${id}/fills`, tpBody)
+  ledger.push(fill('sell', takeProfit.shares, px(BigInt(takeProfit.price!)).slice(1), A(4)))
+  const marks = await k.repos.ibSettledDayRepo.listForRun(id)
+  c.ok(typed.status === 201 && !marks.some((m) => m.tradeDate === A(4)), 'the same fill typed at 17:30, after the close, -> 201, and the day is not marked')
   ledger.push(fill('buy', main.shares, '45.00', A(4)))
   const d = await figures(k, 'after day 4', ledger)
   const day4 = d.plan.assumedDays.find((x: any) => x.date === A(4))

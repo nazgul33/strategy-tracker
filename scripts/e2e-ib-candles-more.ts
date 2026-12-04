@@ -9,7 +9,7 @@
 import { formatUsd } from '../packages/core/src/money'
 import { t } from '../packages/telegram/src/i18n'
 import { jsonOf } from './e2e-ctx'
-import { at, call, pendingOf, readFill, upload } from './e2e-ib-capture-kit'
+import { at, call, pendingOf, readFill, seenOf, upload } from './e2e-ib-capture-kit'
 import { CN, CN_NAME, S, dayOf, morningOf, netShares, nothing, px, proceeds, same, settledLine, startOf, toldLine, tpOf, tpRow, type CandlesKit, type TpOrder } from './e2e-ib-candles-kit'
 import { row } from './e2e-ib-kit'
 
@@ -119,7 +119,7 @@ async function noCandles(k: CandlesKit, sold: { price: bigint; shares: number })
     `the waiting row at the first row's price is as expected: ${waiting?.label}`)
   const before = await k.detail()
   const confirmSince = await k.mark()
-  const confirm = await call(k, 'POST', `/pending/${waiting.id}/confirm`, {})
+  const confirm = await call(k, 'POST', `/pending/${waiting.id}/confirm`, { seen: seenOf(waiting) })
   const confirmed = await jsonOf(confirm)
   const fill = (await k.fills()).find((f) => f.id === confirmed.fillId)
   c.ok(confirm.status === 201 && confirmed.resent === false && nothing(await confirmSince()) && fill.source === 'capture' && fill.orderKind === 'take-profit' && fill.dayPart === 'before-close' && String(fill.orderPrice) === sold.price.toString(),

@@ -7,6 +7,7 @@ import { checkIb } from './e2e-ib'
 import { checkIbAssumed } from './e2e-ib-assumed'
 import { checkIbCandles } from './e2e-ib-candles'
 import { checkIbCapture } from './e2e-ib-capture'
+import { checkIbFills } from './e2e-ib-fills'
 import { checkIbPrice } from './e2e-ib-price'
 import { checkIbReverse } from './e2e-ib-reverse'
 import type { Pool } from './e2e-price-bars-kit'
@@ -20,4 +21,5 @@ export async function checkIbStories(c: E2eCtx, dayDeps: DayDeps, httpDeps: Http
   await checkIbCandles(c, dayDeps, httpDeps, sent, repos, pool) // the candles: a take-profit judged by them, told and counted during the day, orders sent again, the reference price
   await checkIbReverse(c, dayDeps, httpDeps, sent) // the reverse threshold: a change entered now with the orders sent again, one from the next trading day, the check route
   await checkIbPrice(c, dayDeps, httpDeps, sent) // the price trigger: reverse mode entered on a close below the line, normal again above it; the cash correction before the first buy only
+  await checkIbFills(c, dayDeps, httpDeps, sent) // typed and confirmed fills against assumed days: the settle's Undo, a saved order kind, a cycle end that is asked for and books the open days
 }
