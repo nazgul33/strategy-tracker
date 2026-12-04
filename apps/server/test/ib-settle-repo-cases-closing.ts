@@ -122,5 +122,53 @@ export function closingRepoCases(make: () => Promise<SettleRepos>): void {
       // The rows are still waiting, so a confirm without a closing goes through.
       expect(await r.ibPendingRepo.confirm(runId, a, typed(runId, '2027-01-04', { source: 'capture' }), decide(runId, a))).not.toBeNull()
     })
+
+    describe('the removal of an owner\'s split with a closing', () => {
+      let seq = 0
+      const day = '2027-01-04'
+      const freshTicker = () => 'RS' + `${Date.now()}${seq++}`.slice(-10)
+      const owner = (ticker: string) => ({ ticker, effectiveOn: day, numerator: 3, denominator: 2 })
+
+      test('deletes the row and writes the closing in one transaction', async () => {
+        const r = await make()
+        const { runId, cycleId } = await newRun2(r)
+        const ticker = freshTicker()
+        expect(await r.priceSplitRepo.recordOwner(owner(ticker))).toBe(true)
+
+        expect(await r.priceSplitRepo.removeOwner(ticker, day, { runId, closing: closing(runId, cycleId, '2027-01-05', '2027-01-06') })).toBe(true)
+
+        expect(await r.priceSplitRepo.listForTicker(ticker)).toEqual([])
+        const record = (await r.ibSettleRepo.latestForCycle(runId, cycleId))!
+        expect(record).toMatchObject({ how: 'close', endedCycle: true, fillCount: 2 })
+        expect(shown(await r.ibSettledDayRepo.listForRun(runId))).toEqual([['2027-01-05', record.id], ['2027-01-06', record.id]])
+      })
+
+      test('writes no closing for a row that is not an owner\'s or is not there', async () => {
+        const r = await make()
+        const { runId, cycleId } = await newRun2(r)
+        const ticker = freshTicker()
+        await r.priceSplitRepo.record(owner(ticker), [], null)
+
+        expect(await r.priceSplitRepo.removeOwner(ticker, day, { runId, closing: closing(runId, cycleId, '2027-01-05', '2027-01-06') })).toBe(false)
+        expect(await r.priceSplitRepo.removeOwner(freshTicker(), day, { runId, closing: closing(runId, cycleId, '2027-01-05', '2027-01-06') })).toBe(false)
+
+        expect(await r.priceSplitRepo.listForTicker(ticker)).toHaveLength(1)
+        await nothingWritten(r, runId, cycleId)
+      })
+
+      test('a closing that cannot be written leaves the row where it was', async () => {
+        const r = await make()
+        const { runId, cycleId } = await newRun2(r)
+        const other = await newRun2(r)
+        const ticker = freshTicker()
+        await r.priceSplitRepo.recordOwner(owner(ticker))
+        const bad: IbClosing = { cycleId, days: ['2027-01-05'], fills: [fill(runId, '2027-01-05', 2), fill(other.runId, '2027-01-05', 6)] }
+
+        await expect(r.priceSplitRepo.removeOwner(ticker, day, { runId, closing: bad })).rejects.toThrow(`run ${other.runId}`)
+
+        expect(await r.priceSplitRepo.listForTicker(ticker)).toMatchObject([{ effectiveOn: day, source: 'owner' }])
+        await nothingWritten(r, runId, cycleId)
+      })
+    })
   })
 }

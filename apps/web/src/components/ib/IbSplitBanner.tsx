@@ -64,7 +64,7 @@ function AssumedSplits({ runId, splits, today, onChanged }: IbSplitBannerProps) 
       return { title: 'ib.hold.noSplit', text: 'ib.splitAssumed.noSplitConfirm', request };
     }
     if (open?.kind === 'remove') {
-      return { title: 'ib.splitAssumed.remove', text: 'ib.splitAssumed.removeConfirm', request: () => ibApi.removeSplit(runId, open.date) };
+      return { title: 'ib.splitAssumed.remove', text: 'ib.splitAssumed.removeConfirm', request: (accept) => ibApi.removeSplit(runId, open.date, accept) };
     }
     return null;
   };

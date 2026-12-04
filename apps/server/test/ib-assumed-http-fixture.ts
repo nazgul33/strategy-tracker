@@ -35,7 +35,7 @@ export async function assumedHttp(nowIso = WED_AM, over: Parameters<typeof ibSet
     addCorrection: (body: unknown) => s.req('POST', at('/corrections'), body),
     removeCorrection: (id: number) => s.req('DELETE', at(`/corrections/${id}`)),
     enterSplit: (body: unknown) => s.req('POST', at('/splits'), body),
-    removeSplit: (day: string) => s.req('DELETE', at(`/splits/${day}`)),
+    removeSplit: (day: string, body?: unknown) => s.req('DELETE', at(`/splits/${day}`), body),
     /** "Filled as assumed" for every assumed day up to `through`. */
     settle: (through: unknown, accept: { acceptCycleEnd?: boolean } = {}) => s.req('POST', at('/assumed'), { through, ...accept }),
     /** "Edit and book" for one day. */

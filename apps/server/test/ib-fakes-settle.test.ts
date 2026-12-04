@@ -1,8 +1,12 @@
 import { describe, test, expect } from 'bun:test'
+import { makePriceSplitFake } from './day-fakes'
 import { makeIbFakes } from './ib-fakes'
 import { settleRepoCases } from './ib-settle-repo-cases'
 
-settleRepoCases('fake settle records', async () => makeIbFakes().repos)
+settleRepoCases('fake settle records', async () => {
+  const f = makeIbFakes()
+  return { ...f.repos, priceSplitRepo: makePriceSplitFake([], f.refs, undefined, f.closeIn).priceSplitRepo }
+})
 
 describe('fake settle records: what the fakes hand out', () => {
   test('makeIbFakes hands out the records and the fill links, and the repos carry ibSettleRepo', async () => {

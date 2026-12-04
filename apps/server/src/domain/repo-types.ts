@@ -5,7 +5,7 @@ import type { CaptureImageInsert, CaptureImageListing } from '../db/repos-vision
 import type { CaptureChoiceRepo } from './capture-choice'
 import type { CorrectionRepo } from './correction-types'
 import type { OrderRow } from './sell-match'
-import type { IbRepos } from './ib/repo-types'
+import type { IbClosing, IbRepos } from './ib/repo-types'
 import type { SplitCalendarRepo } from './split-calendar-types'
 import type { VrRepos } from './vr/repo-types'
 import type { ReviewedPendingRow, VisionReviewInsert, VisionReviewRow } from './vision-review'
@@ -147,8 +147,11 @@ export interface PriceSplitRepo {
   record(split: NewPriceSplit, bars: BarRow[], lastCloseRef: { tradeDate: ISODate; price: bigint } | null): Promise<'recorded' | 'replaced-owner' | 'exists'>
   /** An owner's split: the row with source `owner`, no price touched. False when any row exists for that ticker and day. */
   recordOwner(split: NewPriceSplit): Promise<boolean>
-  /** Deletes the row when its source is `owner`; false otherwise. */
-  removeOwner(ticker: string, effectiveOn: ISODate): Promise<boolean>
+  /**
+   * Deletes the row when its source is `owner`; false otherwise. With `closing` (an accepted cycle end of an IB run, `ib_settles`' `close`
+   * record with the open assumed days it books) the closing is written in the same transaction, and only when a row was deleted.
+   */
+  removeOwner(ticker: string, effectiveOn: ISODate, close?: { runId: number; closing: IbClosing }): Promise<boolean>
 }
 
 /** Why a ticker's candles are collected: a run is on it, the owner listed it, or a simulation asked for it. */

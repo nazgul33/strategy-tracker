@@ -1,9 +1,10 @@
 import { describe, test, expect } from 'bun:test'
+import type { PriceSplitRepo } from '../src/domain/repo-types'
 import type { IbRepos, IbSettleRecord, NewIbCorrection, NewIbFill } from '../src/domain/ib/repo-types'
 import { closingRepoCases } from './ib-settle-repo-cases-closing'
 import { newCycle, newRun } from './ib-reverse-repo-cases'
 
-export type SettleRepos = Pick<IbRepos, 'ibRunRepo' | 'ibCycleRepo' | 'ibFillRepo' | 'ibCorrectionRepo' | 'ibSettledDayRepo' | 'ibSettleRepo' | 'ibPendingRepo'>
+export type SettleRepos = Pick<IbRepos, 'ibRunRepo' | 'ibCycleRepo' | 'ibFillRepo' | 'ibCorrectionRepo' | 'ibSettledDayRepo' | 'ibSettleRepo' | 'ibPendingRepo'> & { priceSplitRepo: Pick<PriceSplitRepo, 'listForTicker' | 'record' | 'recordOwner' | 'removeOwner'> }
 
 const fill = (runId: number, filledOn: string, shares: number, over: Partial<NewIbFill> = {}): NewIbFill =>
   ({ runId, side: 'buy', shares, price: 500_000n, fee: 3, filledOn, source: 'assumed', orderKind: 'loc', orderPrice: 512_300n, ...over })

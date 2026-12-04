@@ -269,7 +269,9 @@ export function makeIbFakes(opts: {
     ibRunRepo, ibCycleRepo, ibFillRepo, ibCorrectionRepo, ibHoldRepo, ibRefPriceRepo, ibDayLogRepo, ibSettledDayRepo, ibSettleRepo, ibDayNoticeRepo, ibPendingRepo, ibVisionReviewRepo,
     ibReverseChangeRepo: reverse.ibReverseChangeRepo, splitCalendarRepo: cal.splitCalendarRepo, priceBarRepo,
   }
-  return { repos, runs, cycles, fills, corrections, holds, refs, logs, settled, settles, fillSettle, notices, pending, visionReviews, reverseChanges: reverse.changes, cal }
+  /** The closing record of an accepted cycle end written by itself, for the fake price-split repository's removal (one transaction there). */
+  const closeIn = (runId: number, closing: IbClosing) => settleFake.withClosing(runId, closing, () => undefined)
+  return { repos, runs, cycles, fills, corrections, holds, refs, logs, settled, settles, fillSettle, notices, pending, visionReviews, reverseChanges: reverse.changes, cal, closeIn }
 }
 
 type _ib = Expect<IsNever<ArityMismatches<ReturnType<typeof makeIbFakes>['repos'], IbRepos>>>

@@ -59,7 +59,7 @@ export interface IbApi {
   /** `applied` is false when the run's earlier answer for that day stands: the split is recorded, the ratio is not in the run's books. */
   enterSplit(id: number, s: { effectiveOn: string; ratioNum: number; ratioDen: number }, accept?: IbAccept): Promise<{ id: number; applied: boolean }>;
   /** Removes a split entered by hand that no run has answered. */
-  removeSplit(id: number, effectiveOn: string): Promise<void>;
+  removeSplit(id: number, effectiveOn: string, accept?: IbAccept): Promise<void>;
   checkLog(id: number, logId: number): Promise<IbLogCheckDto>;
   resend(id: number): Promise<{ logId: number; sent: boolean }>;
   /** Tries to store the day's pre-market price for provisional orders; `resent` says whether the changed orders went to Telegram. */
@@ -199,7 +199,7 @@ export function createIbApi(http: Http, opts: { getToken: () => string | null } 
     addCorrection: (id, c, accept) => send<{ id: number }>('POST', `${base(id)}/corrections`, { ...c, ...acceptBody(accept) }),
     removeCorrection: (id, correctionId) => send<unknown>('DELETE', `${base(id)}/corrections/${correctionId}`).then(() => undefined),
     enterSplit: (id, s, accept) => send<{ id: number; applied: boolean }>('POST', `${base(id)}/splits`, { ...s, ...acceptBody(accept) }),
-    removeSplit: (id, effectiveOn) => send<unknown>('DELETE', `${base(id)}/splits/${effectiveOn}`).then(() => undefined),
+    removeSplit: (id, effectiveOn, accept) => send<unknown>('DELETE', `${base(id)}/splits/${effectiveOn}`, acceptBody(accept)).then(() => undefined),
     checkLog: (id, logId) => get<IbLogCheckDto>(`${base(id)}/log/${logId}/check`),
     resend: (id) => send<{ logId: number; sent: boolean }>('POST', `${base(id)}/resend`, {}),
     fetchReference: (id) => send<{ outcome: IbReferenceOutcome; resent: boolean }>('POST', `${base(id)}/reference`, {}),

@@ -4,7 +4,7 @@ import { MAX_SPLIT_PART, normalizeSplitRatio } from '@st/market-data'
 import { normTicker } from '../../db/repos-bars'
 import type { NewPriceSplit, PriceSplitRepo, PriceSplitRow } from '../repo-types'
 import { withRunLock } from '../run-lock'
-import { guardCycleEnd, horizonOf } from './cycle-end'
+import { endsCycleAfter, guardCycleEnd, horizonOf } from './cycle-end'
 import { parseNote, releaseSplitHold, wouldBeCorrection } from './corrections'
 import { beginWrite, checkBooked, checkWrite, endWrite, IbNotFoundError, isIsoDate, landing } from './entry'
 import { loadIbParts, type IbLoadRepos, type IbParts } from './load'
@@ -114,13 +114,35 @@ export function enterIbSplit(run: IbRunRow, body: unknown, deps: IbSplitDeps, ac
   })
 }
 
-/** Removes an owner's split that no IB run has answered. The other runs on the ticker are read without their lock. */
-export function removeIbOwnerSplit(run: IbRunRow, effectiveOn: string, deps: IbSplitDeps): Promise<void> {
+/**
+ * A removal must not end the cycle of another live run on the ticker: the owner cannot accept that for a run that is not the one removing.
+ * Refused as `ib-split-in-use` when a run's latest cycle ends with the split gone and did not end before.
+ */
+function checkSiblingsEnd(runs: readonly IbParts[], without: (splits: PriceSplitRow[]) => PriceSplitRow[], target: ISODate, day: ISODate): void {
+  const horizon = horizonOf(target, [day])
+  for (const parts of runs) {
+    const cycle = parts.cycles.at(-1)
+    if (cycle === undefined) continue
+    if (endsCycleAfter({ ...parts, priceSplits: without(parts.priceSplits) }, cycle, horizon, null) !== null && endsCycleAfter(parts, cycle, horizon, null) === null) {
+      throw new DomainError('ib-split-in-use')
+    }
+  }
+}
+
+/**
+ * Removes an owner's split that no IB run has answered. The other runs on the ticker are read without their lock. A removal that ends this
+ * run's cycle (the split's end was the only thing it waited on) asks first, as every write that ends a cycle does: 409 `ib-cycle-ends` unless
+ * `acceptCycleEnd` is true, and the split's removal and the closing are stored in one transaction. One that would end another run's cycle is refused.
+ */
+export function removeIbOwnerSplit(run: IbRunRow, effectiveOn: string, deps: IbSplitDeps, accept?: Pick<IbWriteAccept, 'acceptCycleEnd'>): Promise<void> {
   const { repos } = deps
   return withRunLock(run.id, async () => {
-    const { run: current, parts, target } = await beginWrite(run, deps)
+    const { run: current, parts, target, ended } = await beginWrite(run, deps)
     const split = parts.priceSplits.find((s) => s.effectiveOn === effectiveOn)
     if (split === undefined) throw new IbNotFoundError()
+    // The lock (decision 14): a split dated before the run's first cycle is `ib-before-start`, one in an ended cycle or before the latest
+    // cycle's start `ib-cycle-closed`. It comes before the write's own rules.
+    const latest = landing(parts, split.effectiveOn, null, ended)
     if (split.source !== 'owner') throw new DomainError('ib-split-not-removable')
     const others = await siblingsOf(current, repos)
     for (const corrections of [parts.corrections, ...(await Promise.all(others.map((r) => repos.ibCorrectionRepo.listForRun(r.id))))]) {
@@ -129,15 +151,21 @@ export function removeIbOwnerSplit(run: IbRunRow, effectiveOn: string, deps: IbS
     const without = (splits: PriceSplitRow[]): PriceSplitRow[] => splits.filter((s) => s.effectiveOn !== split.effectiveOn)
     // The removing run is checked as a write of the split's day, like the entering one: `ib-settle-first` where only its assumed days
     // are in the way, and any other refusal of its books as the removal's own code. The other runs are checked on their booked entries.
+    const then: IbParts = { ...parts, priceSplits: without(parts.priceSplits) }
     let settleFirst: DomainError | null = null
     try {
-      settleFirst = refusedUntilSettled(() => checkWrite(parts, { ...parts, priceSplits: without(parts.priceSplits) }, parts.cycles.at(-1)!, split.effectiveOn, target))
+      settleFirst = refusedUntilSettled(() => checkWrite(parts, then, latest, split.effectiveOn, target))
     } catch (e) {
       throw e instanceof DomainError ? new DomainError('ib-split-in-use') : e
     }
-    checkSplitChange(await liveParts(others, repos, target), without, target, 'ib-split-in-use')
+    const live = await liveParts(others, repos, target)
+    checkSplitChange(live, without, target, 'ib-split-in-use')
+    checkSiblingsEnd(live, without, target, split.effectiveOn)
     if (settleFirst !== null) throw settleFirst
-    if (!(await repos.priceSplitRepo.removeOwner(current.ticker, split.effectiveOn))) throw new DomainError('ib-split-not-removable')
+    // With no unanswered split left, the books may now find the cycle ended: the owner accepts that, or nothing is removed.
+    const closing = guardCycleEnd(run, then, latest, horizonOf(target, [split.effectiveOn]), null, accept)
+    const removed = await repos.priceSplitRepo.removeOwner(current.ticker, split.effectiveOn, closing === undefined ? undefined : { runId: run.id, closing })
+    if (!removed) throw new DomainError('ib-split-not-removable')
     await endWrite(current, deps, target)
   })
 }

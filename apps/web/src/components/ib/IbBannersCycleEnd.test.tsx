@@ -3,7 +3,7 @@
 // react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register().
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import type { IbExpectedSplitDto } from '../../api.ib.types';
+import type { IbAssumedSplitDto, IbExpectedSplitDto } from '../../api.ib.types';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
 import { IB_ASSUMED_SPLIT, IB_RUN, IB_SPLIT_HOLD } from '../../testing/ib';
@@ -38,10 +38,13 @@ const EXPECTED: IbExpectedSplitDto = { entryId: 7, effectiveOn: '2026-12-07', nu
 const HELD = { ...IB_RUN, status: 'paused' as const, holdReason: 'split-suspected' as const };
 const CORRECTIONS = '/api/ib/runs/5/corrections';
 const SPLITS = '/api/ib/runs/5/splits';
+const OWNER_SPLIT: IbAssumedSplitDto = { ...IB_ASSUMED_SPLIT, source: 'owner' };
 
 interface Scenario {
   name: string;
   url: string;
+  /** The route's method; POST unless it says so. */
+  method?: 'DELETE';
   render: (changed: () => void) => ReturnType<typeof d>;
   /** Presses what sends the request (the dialogs' Save, the question's Confirm, a banner button). */
   trigger: () => Promise<void>;
@@ -59,6 +62,16 @@ const saveManual = async () => {
 };
 
 const SCENARIOS: Scenario[] = [
+  {
+    name: 'IbSplitBanner "Remove this split"',
+    url: `${SPLITS}/${DAY}`,
+    method: 'DELETE',
+    render: (changed) => d(IbSplitBanner, { runId: 5, splits: [OWNER_SPLIT], today: '2026-12-09', onChanged: changed }),
+    trigger: async () => {
+      await h.clickId(`ibSplitRemove-${DAY}`);
+      await h.click('Confirm');
+    },
+  },
   {
     name: 'IbSplitBanner "Split as assumed"',
     url: CORRECTIONS,
@@ -150,8 +163,8 @@ describe('correction and split callers: cycle end', () => {
     write.json = CYCLE_ENDS_BODY;
     changed = 0;
     // `status` and `json` are read on every request, so a test changes the answer mid-way through `write`.
-    const answering = (url: string) => ({
-      method: 'POST' as const,
+    const answering = (url: string, method: 'POST' | 'DELETE' = 'POST') => ({
+      method,
       url,
       get status() {
         return write.status;
@@ -160,7 +173,7 @@ describe('correction and split callers: cycle end', () => {
         return write.json;
       },
     });
-    calls = installFetchStub([{ method: 'GET', url: '/corrections', json: [] }, answering(CORRECTIONS), answering(SPLITS)]);
+    calls = installFetchStub([{ method: 'GET', url: '/corrections', json: [] }, answering(CORRECTIONS), answering(SPLITS), answering(`${SPLITS}/${DAY}`, 'DELETE')]);
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
@@ -178,6 +191,7 @@ describe('correction and split callers: cycle end', () => {
       await s.trigger();
       expect(calls).toHaveLength(1);
       expect(calls[0]!.url).toBe(s.url);
+      expect(calls[0]!.method).toBe(s.method ?? 'POST');
       expect(body(0).acceptCycleEnd).toBeUndefined();
       expect(warning()!.textContent).toContain(CYCLE_END_TEXT.body);
       expect(changed).toBe(0);
@@ -186,6 +200,7 @@ describe('correction and split callers: cycle end', () => {
       await h.click('Accept');
       expect(calls).toHaveLength(2);
       expect(calls[1]!.url).toBe(s.url);
+      expect(calls[1]!.method).toBe(s.method ?? 'POST');
       expect(body(1).acceptCycleEnd).toBe(true);
       expect(warning()).toBeNull();
       expect(changed).toBe(1);

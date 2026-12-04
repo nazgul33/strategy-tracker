@@ -127,7 +127,7 @@ export function ibEntriesRouter(deps: HttpDeps): Hono {
     return c.json(await enterIbSplit(run, body, readDeps(), readAccept(body)), 201)
   }))
   r.delete('/runs/:id/splits/:date', route(async (c, run) => {
-    await removeIbOwnerSplit(run, c.req.param('date') ?? '', readDeps())
+    await removeIbOwnerSplit(run, c.req.param('date') ?? '', readDeps(), readAccept(await readBody(c)))
     return c.body(null, 204)
   }))
   return r
