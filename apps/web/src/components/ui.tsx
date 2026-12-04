@@ -66,7 +66,7 @@ export function Spinner() {
   return <div className="animate-pulse py-6 text-center text-sm text-muted-foreground">…</div>;
 }
 
-const ERROR_NOTE_CLASS = 'rounded border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive';
+const ERROR_NOTE_CLASS = 'rounded border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive whitespace-pre-line';
 
 export function ErrorNote({ message, onDismiss }: { message: string; onDismiss?: () => void }) {
   const t = useT();

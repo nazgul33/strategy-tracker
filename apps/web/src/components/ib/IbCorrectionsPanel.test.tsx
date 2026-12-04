@@ -229,7 +229,7 @@ describe('IbCorrectionsPanel', () => {
     await h.clickId('ibCorrCash');
     await h.type('ibCashAmountInput', '5');
     await h.submit();
-    expect(h.errorText()).toBe('This date belongs to a cycle that has already ended, so it cannot be changed.');
+    expect(h.errorText()).toBe('This belongs to a cycle that has ended. An ended cycle cannot be changed.');
     expect(h.dialogOpen()).toBe(true);
     expect(changed).toBe(0);
   });

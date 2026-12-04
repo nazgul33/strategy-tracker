@@ -5,6 +5,7 @@ import type { RunStatus } from './api.types';
 
 export type * from './api.ib.assumed.types';
 export type * from './api.ib.entries.types';
+export type * from './api.ib.settle.types';
 
 export type IbSplits = 20 | 30 | 40;
 export type IbTakeProfitType = 'normal' | 'loc';

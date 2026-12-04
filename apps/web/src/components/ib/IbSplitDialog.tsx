@@ -5,9 +5,10 @@ import { useState, type FormEvent } from 'react';
 
 import { ibApi } from '../../api.ib';
 import type { IbSplitHoldDto } from '../../api.ib.types';
-import { errorText } from '../../errortext';
 import { useT } from '../../i18n';
 import { Button, ErrorNote, Field, Input, Modal } from '../ui';
+import { ibWriteErrorText } from './cycleEndText';
+import { useCycleEndAccept } from './useCycleEndAccept';
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_RATIO = 1_000_000;
@@ -41,6 +42,7 @@ export function IbSplitDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notApplied, setNotApplied] = useState(false);
+  const { withAccept, dialog } = useCycleEndAccept();
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -52,11 +54,13 @@ export function IbSplitDialog({
     if (!ISO_DATE.test(effectiveOn)) return setError(t('manualInvalidDate'));
     setBusy(true);
     try {
-      const { applied } = await ibApi.enterSplit(runId, { effectiveOn, ratioNum, ratioDen });
-      if (applied === false) setNotApplied(true);
+      const entered = await withAccept((acceptCycleEnd) => ibApi.enterSplit(runId, { effectiveOn, ratioNum, ratioDen }, { acceptCycleEnd }));
+      // Cancelled at the warning: nothing was recorded.
+      if (entered === null) return;
+      if (entered.applied === false) setNotApplied(true);
       else onDone();
     } catch (err) {
-      setError(errorText(err, t, 'ibErr'));
+      setError(ibWriteErrorText(err, t));
     } finally {
       setBusy(false);
     }
@@ -81,37 +85,40 @@ export function IbSplitDialog({
   }
 
   return (
-    <Modal title={t('ib.split.title')} onClose={onClose} closeOnEscape={false} dismissible={!busy}>
-      <form onSubmit={(e) => void submit(e)} className="space-y-3">
-        {error !== null && <ErrorNote message={error} />}
-        <p className="text-sm text-muted-foreground">{t('ib.split.hint')}</p>
-        <div className="grid grid-cols-2 gap-3">
-          <Field label={t('ib.split.new')}>
-            <Input
-              data-testid="ibSplitNum"
-              value={num}
-              onChange={(e) => setNum(e.target.value)}
-              inputMode="numeric"
-              autoFocus
-              data-autofocus
-            />
+    <>
+      <Modal title={t('ib.split.title')} onClose={onClose} closeOnEscape={false} dismissible={!busy}>
+        <form onSubmit={(e) => void submit(e)} className="space-y-3">
+          {error !== null && <ErrorNote message={error} />}
+          <p className="text-sm text-muted-foreground">{t('ib.split.hint')}</p>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label={t('ib.split.new')}>
+              <Input
+                data-testid="ibSplitNum"
+                value={num}
+                onChange={(e) => setNum(e.target.value)}
+                inputMode="numeric"
+                autoFocus
+                data-autofocus
+              />
+            </Field>
+            <Field label={t('ib.split.old')}>
+              <Input data-testid="ibSplitDen" value={den} onChange={(e) => setDen(e.target.value)} inputMode="numeric" />
+            </Field>
+          </div>
+          <Field label={t('ib.split.date')}>
+            <Input type="date" data-testid="ibSplitDate" value={effectiveOn} onChange={(e) => setEffectiveOn(e.target.value)} />
           </Field>
-          <Field label={t('ib.split.old')}>
-            <Input data-testid="ibSplitDen" value={den} onChange={(e) => setDen(e.target.value)} inputMode="numeric" />
-          </Field>
-        </div>
-        <Field label={t('ib.split.date')}>
-          <Input type="date" data-testid="ibSplitDate" value={effectiveOn} onChange={(e) => setEffectiveOn(e.target.value)} />
-        </Field>
-        <div className="flex justify-end gap-2">
-          <Button onClick={onClose} disabled={busy}>
-            {t('cancel')}
-          </Button>
-          <Button type="submit" variant="primary" busy={busy}>
-            {t('save')}
-          </Button>
-        </div>
-      </form>
-    </Modal>
+          <div className="flex justify-end gap-2">
+            <Button onClick={onClose} disabled={busy}>
+              {t('cancel')}
+            </Button>
+            <Button type="submit" variant="primary" busy={busy}>
+              {t('save')}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+      {dialog}
+    </>
   );
 }

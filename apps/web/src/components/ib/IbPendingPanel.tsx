@@ -5,14 +5,15 @@ import { useRef, useState, type ReactNode } from 'react';
 
 import { ibApi } from '../../api.ib';
 import type { IbAssumedDayDto, IbRunDetailDto, IbSettleResultDto } from '../../api.ib.types';
-import { errorText } from '../../errortext';
 import { useT } from '../../i18n';
 import { Button, EmptyNote, ErrorNote, Modal } from '../ui';
 import { IbAssumedDialog } from './IbAssumedDialog';
 import { IbAssumedDayTable } from './IbAssumedDayTable';
+import { ibWriteErrorText } from './cycleEndText';
 import { assumedDayHead, assumedFlagText, assumedThrough, countText, needsReread, settleResultTexts } from './ibAssumedText';
 import { IbPendingRows } from './IbPendingRows';
 import { earlyPendingText, notCountedYetText } from './ibSeenText';
+import { useCycleEndAccept } from './useCycleEndAccept';
 
 export interface IbPendingPanelProps {
   runId: number;
@@ -31,6 +32,7 @@ export function IbPendingPanel({ runId, detail, onChanged }: IbPendingPanelProps
   const [handResent, setHandResent] = useState(false);
   // `busy` is the state of the render a handler was made in; this also stops a second call made before the next render.
   const settling = useRef(false);
+  const { withAccept, dialog: cycleEndDialog } = useCycleEndAccept();
   // A settle changes what the waiting rows stand against (their labels), so they are read again.
   const [rowsKey, setRowsKey] = useState(0);
   // A row action, Confirm all or a read of the list is running: no settle can start, as no row action can while a settle runs.
@@ -56,7 +58,10 @@ export function IbPendingPanel({ runId, detail, onChanged }: IbPendingPanelProps
     setBusy(true);
     setError(null);
     try {
-      setResult(await ibApi.settleAsAssumed(runId, day));
+      const settled = await withAccept((acceptCycleEnd) => ibApi.settleAsAssumed(runId, day, { acceptCycleEnd }));
+      // Cancelled at the warning: nothing was booked.
+      if (settled === null) return;
+      setResult(settled);
       setHandResent(false);
       setAsking(false);
       setRowsKey((k) => k + 1);
@@ -68,7 +73,7 @@ export function IbPendingPanel({ runId, detail, onChanged }: IbPendingPanelProps
         setRowsKey((k) => k + 1);
         onChanged();
       }
-      setError(errorText(err, t, 'ibErr'));
+      setError(ibWriteErrorText(err, t));
     } finally {
       settling.current = false;
       setBusy(false);
@@ -168,6 +173,7 @@ export function IbPendingPanel({ runId, detail, onChanged }: IbPendingPanelProps
           }}
         />
       )}
+      {cycleEndDialog}
     </div>
   );
 }

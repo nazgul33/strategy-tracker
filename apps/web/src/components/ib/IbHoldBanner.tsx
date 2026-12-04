@@ -3,12 +3,13 @@ import { useState } from 'react';
 
 import { ibApi } from '../../api.ib';
 import type { IbRunDto, IbSplitHoldDto } from '../../api.ib.types';
-import { errorText } from '../../errortext';
 import { isoDate, priceUsd } from '../../format';
 import { useT } from '../../i18n';
 import { Button, ErrorNote, Modal } from '../ui';
+import { ibWriteErrorText } from './cycleEndText';
 import { IbManualDialog } from './IbManualDialog';
 import { IbSplitDialog } from './IbSplitDialog';
+import { useCycleEndAccept } from './useCycleEndAccept';
 
 type Open = 'split' | 'manual' | 'none' | null;
 
@@ -27,6 +28,7 @@ export function IbHoldBanner({
   const [open, setOpen] = useState<Open>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { withAccept, dialog } = useCycleEndAccept();
 
   if (run.holdReason === null) return null;
 
@@ -39,10 +41,11 @@ export function IbHoldBanner({
     setBusy(true);
     setError(null);
     try {
-      await ibApi.addCorrection(run.id, { kind: 'none' });
-      done();
+      const added = await withAccept((acceptCycleEnd) => ibApi.addCorrection(run.id, { kind: 'none' }, { acceptCycleEnd }));
+      // Cancelled at the warning: nothing was written.
+      if (added !== null) done();
     } catch (err) {
-      setError(errorText(err, t, 'ibErr'));
+      setError(ibWriteErrorText(err, t));
     } finally {
       setBusy(false);
     }
@@ -102,6 +105,7 @@ export function IbHoldBanner({
           </div>
         </Modal>
       )}
+      {dialog}
     </div>
   );
 }

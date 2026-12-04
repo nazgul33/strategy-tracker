@@ -75,6 +75,12 @@ export type ApiErrorCode =
   | 'ib-settle-first'
   | 'ib-settle-flagged-first'
   | 'ib-settle-with-later'
+  | 'ib-settle-not-latest'
+  | 'ib-settle-has-later'
+  | 'ib-cycle-ends'
+  | 'ib-cycle-end-blocked'
+  | 'ib-early-sale-lost'
+  | 'ib-confirm-day-held'
   | 'ib-not-pending'
   | 'ib-pending-changed'
   | 'correction-date-in-future'
@@ -98,7 +104,8 @@ export type ApiErrorCode =
   | `http-${number}`;
 
 export class ApiError extends Error {
-  constructor(readonly status: number, readonly code: ApiErrorCode) {
+  /** `body` is the parsed answer, so a refusal can carry its own figures (`endsOn`, `seq`, `book`, `days`). */
+  constructor(readonly status: number, readonly code: ApiErrorCode, readonly body: Record<string, unknown> = {}) {
     super(code);
   }
 }
@@ -123,7 +130,7 @@ export async function call<T>(http: Http, url: string, init?: RequestInit): Prom
   }
   if (!res.ok) {
     const code = typeof body.error === 'string' ? body.error : `http-${res.status}`;
-    throw new ApiError(res.status, code as ApiErrorCode);
+    throw new ApiError(res.status, code as ApiErrorCode, body);
   }
   return body as T;
 }
