@@ -31,6 +31,12 @@ The owner found places where that rule lets the books go wrong without a word, o
 And three decisions of the owner add behaviour: an Undo for the last settle (#166.3), "Confirm all" leaves the days the owner settled by
 hand (#174.6), and every confirm must say what the page showed (`seen`, #176.1).
 
+After the first review the owner added **ruling A: every ended cycle is locked.** Whatever write ends a cycle warns first that it closes the
+cycle, starts the next one and cannot be undone, and the owner accepts or cancels (on Telegram: a second press). Once a cycle has ended,
+nothing of it changes: no fill, correction or split answer of it is added, edited, deleted or taken back, so no cycle is ever reopened,
+and the reopen machinery (and the carry-over of reverse-threshold rows into a reopened cycle) goes. The settle Undo applies only to a settle
+that did not end its cycle. Decisions 14 and 15 below.
+
 ## Goals
 
 1. A waiting screenshot fill has an order kind the owner can set; the table shows the kind a confirm would book before the press (#175.1).
@@ -44,16 +50,25 @@ hand (#174.6), and every confirm must say what the page showed (`seen`, #176.1).
 8. The fill dialog says before the write that it makes an early sale stop counting (#200.9).
 9. A "differs" fill matched to an order that was not placed says so with a warning badge (#175.2).
 10. The `ib_settled_days.how` enum loses `fill` (and `capture`, call 9) (#166.4).
-11. Undo of the latest recorded settle (#166.3).
+11. Undo of the latest recorded settle of the latest cycle, when that settle did not end its cycle (#166.3).
 12. "Confirm all" leaves the waiting fills of a day the owner settled with "Edit and book" (#174.6).
 13. Every confirm of a waiting IB fill carries `seen` (#176.1).
+14. Ruling A, the lock: nothing of an ended cycle can be added, edited, deleted or taken back; no cycle is reopened; the reopen and
+    carry-over code goes.
+15. Ruling A, the warning: every write that ends a cycle (typed fill, edit, delete, confirm, "Confirm all", "Filled as assumed", "Edit
+    and book", a correction, a split answer, an owner's split) is refused with 409 `ib-cycle-ends` until the owner accepts; on Telegram the
+    "Filled as assumed" and "Split as assumed" presses ask for a second press.
 
 ## Non-goals
 
 - No change to how assumed fills are worked out, judged, flagged or numbered; no change to the early take-profit rule itself.
 - No change to the labels and possible-duplicate marks of waiting rows (#174.1 to #174.5 stay in #174, group G12).
-- No Undo of a settle made before this change (it has no record), of an older settle than the latest, or of a typed fill or a confirm.
-- No Telegram change: a settle made by the Telegram button is recorded like any other and is undone on the web.
+- No Undo of a settle made before this change (it has no record), of an older settle than the latest, of a settle that ended its cycle,
+  or of a typed fill or a confirm.
+- No Telegram change beyond the second press of ruling A: a settle made by the Telegram button is recorded like any other and is undone on
+  the web; no Telegram text speaks of the Undo.
+- No way to correct an ended cycle (ruling A): a fill the owner forgot to book before the cycle ended is not booked into it; the cycle
+  stands as it ended.
 - No change to VR's or mean reversion's pending fills, except that the shared vision validation drops the same bad rows for them too
   (call 3).
 - No new refusal of a typed take-profit fill (#200.25 is a warning only, by the owner's approval).
@@ -67,6 +82,7 @@ hand (#174.6), and every confirm must say what the page showed (`seen`, #176.1).
 - "Confirm all" books a day whole or not at all (the owner's earlier rule).
 - Orders are never sent by themselves except by the paths that send them today (a settle, a confirm, "Confirm all", a resend); the Undo
   sends as a settle does.
+- No write ever ends a cycle without the owner's acceptance in the same request (ruling A); no write ever changes an ended cycle.
 
 ## Constraints
 
@@ -76,7 +92,8 @@ hand (#174.6), and every confirm must say what the page showed (`seen`, #176.1).
   and undo wire types move to a new `api.ib.settle.types.ts`), `apps/web/src/components/ib/IbPendingRows.tsx` (275),
   `apps/server/src/domain/ib/repo-types.ts` (255), `apps/web/src/components/ib/IbFillDialog.tsx` (249) and
   `apps/web/src/components/ib/IbAssumedDialog.tsx` (249, untouched unless needed).
-- Every user-facing string in English and Korean (`apps/web/src/i18n/en.json` / `ko.json`); no Telegram text changes.
+- Every user-facing string in English and Korean (`apps/web/src/i18n/en.json` / `ko.json`, and for ruling A's second press
+  `packages/telegram/src/i18n-ib-assumed.ts` and `i18n-ib.ts`).
 - One migration, `drizzle-kit generate --name ib_settles` output (`0038_ib_settles.sql`) with one hand-prepended `UPDATE` (as `0020` and
   `0023` have hand-added statements), pinned whole in a new `apps/server/test/migration-sql-ib-settles.test.ts`; `0037` and earlier are
   not edited.
@@ -122,6 +139,20 @@ hand (#174.6), and every confirm must say what the page showed (`seen`, #176.1).
   (chosen here).** The owner reads it before anything is written.
 - 6B. Write, and answer the dates for a note after. Rejected: "the dialog should say so" reads as before the write, and the PUT and
   DELETE routes answer 204 with no body today.
+
+**How a write learns beforehand that it ends a cycle (ruling A)**
+
+- 7A. A dry-run check route (`POST .../check` with the write's body) that answers whether it would end the cycle. Rejected: every write
+  path (fills, corrections, owner splits, pending confirm, "Confirm all", both settles) would need a second route doing the same work, the
+  answer is stale the moment the lock is released, and the real write would still have to check again to be safe.
+- 7B. A flag on what the page already reads (`endsCycle` on each assumed day view and each pending row). Rejected as the authority: it can
+  only cover the writes whose content the server knows in advance ("Filled as assumed", a confirm), not a typed fill, an edit, "Edit and
+  book" lines or a correction, and it goes stale like 7A.
+- **7C. The write itself refuses with 409 `ib-cycle-ends` unless its request carries `acceptCycleEnd: true` (chosen here).** The test runs
+  inside the write, under the run lock, on exactly the state it would write (`then`), after every other check has passed, so it is never
+  stale and there is one code path per write. The web answers the 409 with the warning and repeats the same request with the flag;
+  Telegram answers it with the warning and a confirm button whose press carries the flag. The cost is one more round trip in the rare case;
+  the pattern is the one of decision 8 (`acceptEarlyLoss`).
 
 ## The owner's decisions (as decided)
 
@@ -189,7 +220,13 @@ carries the result so far and the cause. The route (`http/routes/ib-pending.ts`)
 
 A refused row is left out of the extraction as every unreadable row is; a screenshot with no valid row answers `empty` ("no valid fills"),
 whose texts exist on Telegram and on the web. The IB intake then never throws on these figures, and neither do VR's and mean reversion's
-(call 3). Nothing counts the rows left out (as today; followups).
+(call 3, decided by the controller: a price of 0 or an oversized figure is never a real fill in any of the three strategies, and dropping
+it only removes a 500). Nothing counts the rows left out (as today; followups).
+
+MR and VR tests it touches: none change. The only MR and VR tests with a price of `'0'` are edit or sell-leg validations that never pass
+through `validateFill` (`vr-pending.test.ts:191` and `ib-pending.test.ts:175`, the PUT of a waiting row; `booking-sell-cancel.test.ts`,
+`booking-sell-legs.test.ts` and `booking-sell-notify.test.ts`, a `market_sell` leg's order price); the extraction tests
+(`packages/ingest/test/extract.test.ts`, shared by the three strategies) gain the new cases. The VR and MR capture tests feed valid prices.
 
 ### 5. The warning before a fill leaves its day (#166.1)
 
@@ -248,6 +285,8 @@ are all of a day assumed now and keep their codes (checked by reading them; the 
   "이 변경으로 {dates}에 체결로 가정한 익절이 이 런의 체결과 맞지 않게 되어 더 이상 반영되지 않습니다."
   `ibErr.ib-early-sale-lost` (same text) for a caller that does not handle it.
 - Other writes (a confirm, a settle, a correction) are not covered: followups.
+- When a write both ends its cycle and loses an early sale, the cycle-end refusal (decision 15) comes first; the retry that accepts it may
+  then answer `ib-early-sale-lost`, and the dialog's second retry carries both flags.
 
 ### 9. A "differs" fill on an order that was not placed (#175.2)
 
@@ -259,66 +298,81 @@ With decision 1, the owner can set another kind before confirming.
 ### 10. The old mark values (#166.4)
 
 `ib_settled_days.how` becomes `enum('assumed','manual')`. The migration's first statement, hand-prepended, maps the two values nothing
-writes: `UPDATE ib_settled_days SET how = 'manual' WHERE how IN ('fill','capture');` (the owner says no such row exists in production).
+writes: `UPDATE ib_settled_days SET how = 'manual' WHERE how IN ('fill','capture');` (call 9, decided by the controller: the owner has
+only test runs and nothing has written either value since #162; a deploy note in the followups file).
 `IbSettledHow` becomes `'assumed' | 'manual'`. Tests that mark with `'fill'` to stand for "some mark" (`db-ib-settled.test.ts`,
 `ib-fakes-settled.test.ts`, `ib-load.test.ts`) use `'manual'`, with their intent kept; the `'later' as 'fill'` cast of the unknown-value
 test becomes `as 'manual'`.
 
 ### 11. Undo the last settle (#166.3)
 
-**The record.** A new table `ib_settles`: `id`, `run_id`, `cycle_id`, `how` (`assumed` | `manual`), `fill_high_id` and `correction_high_id`
-(INT NOT NULL: the greatest id of the run's `ib_fills` and of its `ib_corrections` right after the settle's own fills were written, 0 for
-none), `created_at`; index on `run_id`. `ib_fills.settle_id` and `ib_settled_days.settle_id`, nullable INT. Every settle writes, in its one
-transaction (`ibSettledDayRepo.settle`, moved to `db/repos-ib-settle.ts`, new signature
-`settle(runId, { cycleId, how }, days, fills): Promise<{ settleId; fillIds }>`): the record, the fills and the marks with its id, then the
-two high ids (read in the transaction, under the run lock every writer holds). A settle that books nothing and marks nothing writes no
-record (today it writes nothing). Earlier settles have no record and cannot be undone.
+**The record.** A new table `ib_settles`: `id`, `run_id`, `cycle_id`, `how` (`assumed` | `manual`), `ended_cycle` (BOOLEAN NOT NULL: the
+settle ended its cycle, the write that decision 15 asked the owner to accept), `fill_high_id` and `correction_high_id` (INT NOT NULL: the
+greatest id of the run's `ib_fills` and of its `ib_corrections` right after the settle's own fills were written, 0 for none), `created_at`;
+index on `run_id`. `ib_fills.settle_id` and `ib_settled_days.settle_id`, nullable INT. Every settle writes, in its one transaction
+(`ibSettledDayRepo.settle`, moved to `db/repos-ib-settle.ts`, new signature
+`settle(runId, { cycleId, how, endedCycle }, days, fills): Promise<{ settleId; fillIds }>`): the record, the fills and the marks with its
+id, then the two high ids (read in the transaction, under the run lock every writer holds). A settle that books nothing and marks nothing
+writes no record (today it writes nothing). Earlier settles have no record and cannot be undone.
+
+**Only a settle that did not end its cycle can be undone** (ruling A). A settle that ended a cycle is never undoable: the warning before it
+says so (`ib.cycleEnd.body`, decision 15), its record has `ended_cycle` true, and its cycle is locked anyway. So the Undo never removes a
+cycle row, never reopens a cycle, and never meets orders already sent under a next cycle.
 
 **What "depends on it" means** (decided here):
 
-- A later settle: only the run's newest record can be undone (`ib-settle-not-latest` otherwise).
+- A later settle: only the newest record of the latest cycle can be undone (`ib-settle-not-latest` otherwise; in practice a page read
+  before a newer settle).
 - A later fill or correction: any `ib_fills` id above `fill_high_id` or `ib_corrections` id above `correction_high_id` of the run
-  (`ib-settle-has-later`). This covers a typed fill, a confirmed screenshot fill, "Confirm all", a split answer, an owner's split, a cash
-  correction and the opening of nothing else. A later write that was deleted again no longer blocks.
-- An edit or delete of the settle's own fills does not block: the Undo removes the settle's fills as they stand (the dialog lists their
+  (`ib-settle-has-later`). This covers a typed fill, a confirmed screenshot fill, "Confirm all", a split answer, an owner's split and a cash
+  correction. A later write that was deleted again no longer blocks.
+- An edit or delete of the settle's own fills does not block: the Undo removes the settle's fills as they stand (the dialog gives their
   count as it is now). An edit of an older fill is not detected; the books check below catches anything that no longer holds.
-- A next cycle opened on it: allowed while that cycle is empty (`canReopen`, the rule a deleted fill reopens a cycle by): the empty latest
-  cycle row is removed first (`reopenEarlier`), as for a typed fill. A next cycle with a fill or correction is a later fill or correction
-  anyway; a record whose cycle is neither the latest nor the one before an empty latest answers `ib-cycle-closed`.
+- The cycle: the record's cycle must be the latest cycle and must not have ended (`ib-cycle-closed` otherwise, the lock's code). A later
+  write that ended the cycle is a later entry and is refused as such first; a settle that ended it has `ended_cycle`.
 - A resend sent after it: not a dependency. The orders of the order day are sent again after the Undo as after any settle.
 - The run's status: not read (as fills and corrections are not).
 
-**The check.** Under the run lock (`withRunLock`), `beginWrite`, then: the record (404 `not found` when it is not the run's), the newest
-record, the high ids, the cycle as above, then `checkBooked` on the booked entries without the settle's fills and marks (its own codes, no
-`ib-settle-first` remap: the days become assumed again on purpose). Then, when reopening, `reopenEarlier`; then `ibSettleRepo.undo`, one
-transaction that deletes the record's fills (`settle_id`), its marks (`settle_id`) and the record; then `endWrite` (logged on failure, as
-`openNextCycle` does). New file `domain/ib/settle-undo.ts`.
+**The check.** Under the run lock (`withRunLock`), `beginWrite`, then in this order: the record (404 `not found` when it is not the run's),
+`ended_cycle` or a cycle that is not the latest or has ended (`ib-cycle-closed`), the newest record of the cycle (`ib-settle-not-latest`),
+the high ids (`ib-settle-has-later`), then `checkBooked` on the booked entries without the settle's fills and marks (its own codes, no
+`ib-settle-first` remap: the days become assumed again on purpose). Then `ibSettleRepo.undo`, one transaction that deletes the record's
+fills (`settle_id`), its marks (`settle_id`) and the record; then `endWrite` (logged on failure, as `openNextCycle` does). Removing fills
+of a cycle that has not ended cannot end it (the days come back on assumption, and an end that rests on an assumption only waits), so the
+Undo needs no cycle-end acceptance. New file `domain/ib/settle-undo.ts`.
 
 **The route.** `DELETE /api/ib/runs/:id/settles/:settleId` (`http/routes/ib-entries.ts`, beside the settle routes): 200
 `{ days: ISODate[], fills: number, resent: boolean }` (`resent` from `resendAfter`, the full `sendChangedOrders`, as after a settle);
 404 `not found` for an unknown run or settle; 409 `ib-settle-not-latest` and 409 `ib-settle-has-later` (added to `ibFail`'s 409 list: the
 page is out of date or a later entry exists); 422 `ib-cycle-closed` and the books check's codes (as every write's).
 
-**What the run detail carries.** `lastSettle` (`IbRunDetail`, built in `settle-undo.ts` from `ibSettleRepo.latest(runId)`, read by
-`loadIbDetail` only, not by `loadIbParts`): null when the run has no record, or its newest record's cycle is neither the latest nor the one
-before an empty latest; else `{ id, how, days, fills, at, cycleSeq, opensCycle, undoable, blockedBy }`, `fills` the number of its fills now,
-`at` an ISO instant, `opensCycle` true when its cycle is not the latest, `blockedBy` `'later-entry'` or `'cycle'` or null, `undoable` when
-`blockedBy` is null.
+**What the run detail carries.** `lastSettle` (`IbRunDetail`, built in `settle-undo.ts` from `ibSettleRepo.latestForCycle(runId,
+cycleId)` of the latest cycle, read by `loadIbDetail` only, not by `loadIbParts`): null when the latest cycle has no record; else
+`{ id, how, days, fills, at, undoable, blockedBy }`, `fills` the number of its fills now, `at` an ISO instant, `blockedBy` one of:
 
-**The web.** On the Pending tab, above the days (new `components/ib/IbSettleUndo.tsx`, rendered by `IbPendingPanel`): when `lastSettle` is
-set, one line `ib.undo.line` and, when `undoable`, the button "Undo"; otherwise the reason line. The button opens a dialog
-(`ib.undo.title`, `ib.undo.body`, plus `ib.undo.bodyCycle` when `opensCycle`) with "Undo the settle" and Cancel; the answer shows
-`ib.undo.done` and `ib.assumed.resultResent` when `resent`, and a 409 is worded by its `ibErr` key; the page reads the run again.
+- `'ended-cycle'`: the settle ended the cycle. It can still be seen: the latest cycle stays the latest when it ended with no funds for the
+  next, and for a moment when the next cycle could not be opened after the settle (`openNextCycle` logged a failure; the next read opens it,
+  and the record then belongs to an earlier cycle and is no longer shown).
+- `'later-entry'`: a fill or correction was written after it (this also covers a later write that ended the cycle).
+- null: `undoable` is true.
+
+A newer settle cannot be the reason: `lastSettle` is the newest record of the latest cycle by definition (a page read before a newer
+settle gets `ib-settle-not-latest` from the route). The cross-cycle case and `blockedBy: 'cycle'` are gone with ruling A.
+
+**The web.** On the Pending tab, above the days (new `components/ib/IbSettleUndo.tsx`, rendered by `IbPendingPanel`): whenever
+`lastSettle` is set, one line `ib.undo.line` and either the button "Undo" (`undoable`) or the reason line (`ib.undo.blocked.ended` or
+`ib.undo.blocked.later`). The button opens a dialog (`ib.undo.title`, `ib.undo.body`) with "Undo the settle" and Cancel; the answer shows
+`ib.undo.done` and `ib.assumed.resultResent` when `resent`, and a 409 or 422 is worded by its `ibErr` key; the page reads the run again.
 The Undo shares the panel's busy guard: no settle, row action or Confirm all starts while it runs, and it does not start while they run.
 
-**Telegram.** Unchanged: the button's settle writes a record, and its reply is as today. The owner undoes it on the web.
+**Telegram.** No Undo there: the button's settle writes a record like the web's, and the owner undoes it on the web.
 
 ### 12. "Confirm all" and a day settled by hand (#174.6)
 
 - `listIbPendingPlaced` reads the run's marks (`ibSettledDayRepo.listForRun`) and the view gains `settledByHand: boolean`: the row's day
   carries a `manual` mark.
 - `confirmDay` counts every waiting row of such a day in a new `skippedSettledByHand` and books none of them; the classification order
-  is: settled by hand, then marked as a possible duplicate, then undated, then not as expected (so a row is counted once, by the strongest
+  is: dated in an ended cycle (decision 14), then settled by hand, then marked as a possible duplicate, then undated, then not as expected (so a row is counted once, by the strongest
   reason). A day with an `assumed` mark is as today.
 - The answer (`IbConfirmAllResult`, the route, the web type) gains `skippedSettledByHand`. The summary adds
   `ib.confirmAll.leftSettledByHand` "Left because their day was settled with \"Edit and book\": {n}." /
@@ -334,9 +388,142 @@ The Undo shares the panel's busy guard: no settle, row action or Confirm all sta
 - `confirmIbPending(run, id, deps, seen, keepImage?)`: `seen` is required in the type too, so that no path books without it.
 - Tests: a helper in the pending fixtures (e.g. `seenOf(run, id, deps)` in `ib-pending-confirm-fixture.ts`) reads the list and builds the
   `seen` of the row as listed; the calls that confirmed without it pass it (their intent is "confirm what the list shows").
-- #176.3 (a store that fails after a reopen) stays a known limit, unreachable today (every writer of a row's status holds the run lock),
-  written in the followups file; #176.4 (one render with enabled buttons) is handled by the required `seen`, which refuses a press made from
-  a stale render. Both close with #176.
+- #176.3 (a store that fails after a reopen) is moot: with ruling A no write reopens a cycle, so no cycle row is removed before a store
+  (decision 14); #176.4 (one render with enabled buttons) is handled by the required `seen`, which refuses a press made from a stale render.
+  Both close with #176.
+
+### 14. Ruling A: an ended cycle is locked
+
+**What "ended" is.** A cycle has ended when a later cycle exists (it is not `parts.cycles.at(-1)`), or when it is the latest and the
+replay finds it ended on booked entries with no funds for the next (`beginWrite`'s `morning.kind === 'cycle-ended'` with `waiting`
+false). A cycle whose end rests on an assumption (`waiting`) has not ended: it is still open to the writes that settle it.
+
+**What is refused**, with the existing code `ib-cycle-closed` (422 through `ibFail`, as today for a write into a closed cycle; its text is
+reworded to cover a fill or answer as well as a date, below):
+
+- a new fill, a new correction (split, manual, a "no split" answer to a recorded split) or an owner's split dated inside an ended cycle;
+- an edit or delete of a fill of an ended cycle (`cycleOfFill`), and an edit that moves a fill of the latest cycle into an ended one;
+- taking back a split answer that an ended cycle stands on: the answer's split ended the cycle before the latest
+  (`cycleEndedBySplit(parts, day)` not null: that function stays, as the lock's test for an answer) or the answer is dated inside an ended
+  cycle;
+- a confirm of a waiting screenshot row dated inside an ended cycle (the row can only be rejected or have its date edited);
+- an Undo of a settle of an ended cycle (decision 11).
+
+Not covered by the lock, as today: a "no split" marker that answers no recorded split (not a books event); a `cash` correction, whose own
+rule answers first with `ib-cash-after-buy` (the T-rework design's tests keep that code for a `no-funds` run); a reverse-setting change
+(already `ib-cycle-closed` on a latest cycle ended with no funds, `reverse-take-back.ts`); the run's settings, which the next cycle opens
+with.
+
+**The order of the checks** of every write: the run (404), the body and its date (`invalid-*`, `fill-date-in-future`), `ib-before-start`,
+then the lock (`ib-cycle-closed`), then the write's own rules (the split-answer rules of a correction, `ib-manual-not-split`, ...), then the
+books (`checkWrite`), then the cycle end (409 `ib-cycle-ends` unless accepted, decision 15), then the early sale (409 `ib-early-sale-lost`
+unless accepted, decision 8), then the store. For a correction the lock moves from after the split rules (today's `landing` call) to before
+them, so an answer dated in an ended cycle reads `ib-cycle-closed`, not a split code.
+
+**Where it lives.** `landing` (`domain/ib/entry.ts`) becomes the lock: it takes `ended` (from `beginWrite`) and answers the cycle the write
+lands in, which is always the latest, or throws `ib-cycle-closed`; it no longer answers `reopen` or `after`. `owner-split.ts` (its own date
+check against the latest cycle's start) and `removeIbSplitAnswer` call the same test.
+
+**A waiting row of an ended cycle.** `IbPendingView` gains `cycleClosed: boolean` (its date is before the latest cycle's start, or the
+latest cycle has ended). The Pending tab shows no Confirm button for it, keeps Edit (a misread date can be put right) and Reject, and says
+under it `ib.pendingRows.cycleClosed`. "Confirm all" leaves it, counted in a new `skippedClosedCycle` (first in the classification order of
+call 11), with the line in `leftByConfirmAll` and `ib.confirmAll.leftClosedCycle` in the summary.
+
+**No cycle is ever reopened.** Removed:
+
+| Code | Where | What happens to it |
+| --- | --- | --- |
+| `canReopen` | `domain/ib/entry.ts` | deleted |
+| `landing`'s reopen branch, `after`, the `carryReverseChanges` call and the "known and accepted" note on `after.sent` in `checkWrite`'s comment | `domain/ib/entry.ts` | deleted; `landing` is the lock |
+| `reopenEarlier`, `removeLatest` and every `if (reopen) ...` | `domain/ib/booking.ts` (add, book many, edit, delete) | deleted |
+| the two reopen branches of `addIbCorrection` and `removeIbSplitAnswer` | `domain/ib/corrections.ts` | deleted; the take-back of an answer an ended cycle stands on is refused |
+| `carryReverseChanges` | `domain/ib/reverse-change.ts` | deleted |
+| `moveReverseChangesOnDelete` | `db/repos-ib-reverse.ts` | deleted |
+| `IbCycleRepo.deleteById` | `domain/ib/repo-types.ts`, `db/repos-ib.ts`, `test/ib-fakes.ts`, `test/ib-fakes-reverse-repo.ts` (its carry helper) | deleted: no caller is left |
+
+What stays: `cycleEndedBySplit` (the lock's test for a split answer), `ensureCycle` and `nextCycleAt` (a cycle still opens on the read
+after the write that ended the previous one), `endsOnAssumption` (an end that rests on an assumption only waits), the cycle-end check of
+a write (`ib-fill-after-cycle-end`), `ib_reverse_changes` and every other reverse-setting rule (the take-back of a pending change in the
+latest cycle is unchanged).
+
+**Tests whose subject is removed**, each replaced by a test of the lock (new file `apps/server/test/ib-cycle-lock.test.ts` unless named):
+
+| Removed test | Replaced by |
+| --- | --- |
+| `ib-reverse-carry.test.ts`, whole file: 5 `carryReverseChanges` cases and 3 "a reopened cycle" cases | deleting the sale that ended cycle 1 answers `ib-cycle-closed` and cycle 2's change rows and cycle 1's are as they were |
+| `ib-reverse-repo-cases.ts`: "deleting the third cycle moves its rows to the second ...", "deleting the first cycle deletes its change rows", and the `deleteById` lines of the other-run case (it keeps its other assertions) | none needed beyond the lock (the repository method is gone); the shared cases keep every case of the change rows themselves |
+| `ib-reverse-repo-cases-price.ts`: "deleting a cycle moves its rows with both values" | as above |
+| `db-ib.test.ts`: the three `ibCycleRepo.deleteById` lines of the cycles case (the case keeps its other assertions) | as above |
+| `ib-reverse-view.test.ts`: "after a reopen (the sell that ended cycle 1 deleted), the moved row is pending" | the lock test above (the view of cycle 2 is unchanged after the refused delete) |
+| `ib-booking-cycles.test.ts`: "editing the sell to fewer shares while cycle 2 is empty removes cycle 2 ...", "deleting the sell while cycle 2 is empty removes cycle 2", "a fill dated inside cycle 1 while cycle 2 is empty goes into cycle 1 and removes cycle 2", "a fill of cycle 1 edited while cycle 2 is empty freezes cycle 2 again ...", "a \"no split\" answer dated inside cycle 2 is not content: a cycle-1 edit still reopens cycle 1", and the two split-reopen cases ("a fill that fits only with the split is taken, and the reopened cycle then waits ...", "a write the split would break is refused and cycle 2 stays") | in the same file: an edit, a delete and a fill dated inside cycle 1 while cycle 2 is empty each answer `ib-cycle-closed` and change nothing (cycle 2 stays, empty); "a refused write while cycle 2 is empty leaves cycle 2 in place" and "a cycle with only a correction cannot be removed, so a cycle-1 edit is closed" stay, the latter renamed to say any cycle-1 edit is closed |
+| `ib-pending-confirm-refusals.test.ts`: "a row that was waiting books and reopens the previous cycle, as a typed fill does" (and its `reopenable` setup where no other case uses it) | "a row dated in cycle 1 while cycle 2 is empty is refused with `ib-cycle-closed`, stays waiting, and the list shows it `cycleClosed`" |
+| `http-ib-split-cycle-end.test.ts`: "taking back the answer that ended a cycle reopens it ...", "after the reopen, no split leaves the old cycle running ...", "after the reopen, the same answer ends the cycle again" | "taking back the answer that ended a cycle answers `ib-cycle-closed`, with cycle 2 empty or not" (the file's "refuses the take-back once the new cycle has a fill" stays) |
+| Smoke `e2e-ib-reverse-more.ts` `carryOver` (the sale ended cycle 1, the change of cycle 2, the delete that reopened cycle 1, the take-back there) | `lockedCycle` in the same file: the sale of every share dated day 3 answers 409 `ib-cycle-ends` and writes nothing, then with `acceptCycleEnd: true` 201 and cycle 2 opens; a save of 180 with `reverseFrom: 'next'` writes (cycle 2, day 5, 180); `DELETE` and `PUT` of the sale answer 422 `ib-cycle-closed`; the change is taken back in cycle 2 (204) |
+
+### 15. Ruling A: the warning before a write ends a cycle
+
+**How a write knows** (approach 7C). After `checkWrite` passes, the write computes `endsCycleAfter(then, cycle, target)` (new, in
+`domain/ib/cycles.ts`): the replay of the latest cycle of `then` to `target` as `ensureCycle` replays it, and, when it finds the cycle
+ended, `nextCycleAt(then, cycle, morning.date)`; the answer is `{ endsOn, seq }` (the end morning, the next cycle's first day, and the
+cycle's number) when the cycle ends and the end does not wait on an assumption, else null. The cycle was not ended before the write (the lock
+would have refused it), so a non-null answer means this write ends it. Unless the request carries `acceptCycleEnd: true`, the write throws
+`IbCycleEndsError` (a `DomainError` of kind `ib-cycle-ends` with `endsOn` and `seq`) and writes nothing; `ibFail` answers 409
+`{ error: 'ib-cycle-ends', endsOn, seq }`. With the flag the write goes on as today, and `endWrite` opens the next cycle.
+
+**Every path** (the flag is read from the body of each route; the domain functions take it as an option):
+
+| Path | Route | With no flag |
+| --- | --- | --- |
+| typed fill, edit, delete | `POST`, `PUT`, `DELETE /api/ib/runs/:id/fills[/:fillId]` | 409 `ib-cycle-ends` |
+| correction (split answer, manual, "no split" answering a split) | `POST /api/ib/runs/:id/corrections` | 409 |
+| owner's split (the entering run's own answer) | `POST /api/ib/runs/:id/splits` | 409 (no split row is recorded either: the check runs before `recordOwner`) |
+| confirm of a waiting row | `POST .../pending/:pid/confirm` | 409; the row keeps waiting |
+| "Confirm all" | `POST .../pending/confirm-all` | 200: the press stops before the first day that would end the cycle; that day's and later days' rows stay waiting and are not counted; the answer's new `cycleEnds: { date, endsOn, seq }` names it. With `{ acceptCycleEnd: true }` that day is booked and the press goes on; the flag accepts one end only (a later day that would end the new cycle stops the press again) |
+| "Filled as assumed" | `POST /api/ib/runs/:id/assumed` `{ through, acceptCycleEnd }` | 409. With the flag it books up to the end and leaves the later days `old-cycle`, as today |
+| "Edit and book" | `PUT /api/ib/runs/:id/assumed/:date` `{ fills, acceptCycleEnd }` | 409 |
+| taking back a split answer, the settle Undo | `DELETE .../corrections/:id`, `DELETE .../settles/:id` | never end a cycle (a split taken back is assumed again, and an end on an assumption waits; decision 11), so no flag |
+
+The 04:30 job, the candle job's two IB steps and every read write no fills or corrections and never end a cycle; a read only opens the
+next cycle after an accepted write ended the previous one.
+
+**The web.** One helper (e.g. `useCycleEndAccept` in `components/ib/`) wraps a call: on 409 `ib-cycle-ends` it opens `IbCycleEndDialog.tsx`
+(new) and, on "End the cycle", repeats the same call with `acceptCycleEnd: true`; Cancel leaves nothing written. It is used by every web
+caller of the routes above: `IbFillDialog.tsx` (save and delete), `IbPendingRows.tsx` (confirm; Confirm all reads `cycleEnds` from its 200
+answer and offers the same dialog, then presses again with the flag), `IbPendingPanel.tsx` ("Filled as assumed"), `IbAssumedDialog.tsx`
+("Edit and book"), and the correction and split dialogs and banners (`IbSplitDialog.tsx`, `IbManualDialog.tsx`, `IbSplitBanner.tsx`,
+`IbHoldBanner.tsx`, `IbExpectedSplitBanner.tsx`, `IbCorrectionsPanel.tsx`). The early-loss step of decision 8 uses the same dialog shell with
+its own text.
+
+**Telegram.** `wire/ib-actions.ts`: a "Filled as assumed" press (`ib:f:<runId>:<through>`) whose settle throws `ib-cycle-ends` books nothing
+and answers `ib-settle-ends-cycle` with one button "Book and end the cycle" (`ib:fc:<runId>:<through>`); a press of that button settles
+with the flag and answers as a settle does, then sends the changed orders. "Split as assumed" (`ib:s:`) does the same with
+`ib-split-ends-cycle` and `ib:sc:<runId>:<date>`. The confirm button stays under its message (only the strategy question's buttons are taken
+off); a second press after the settle finds nothing left to settle and answers so (`ib-settled-nothing`), as a repeated press does today.
+`packages/telegram/src/bot.ts` gains the keyboard of the one confirm button (beside `buildIbOrdersKeyboard`).
+
+**Texts.**
+
+- `ib.cycleEnd.title` "This ends cycle {seq}" / "{seq}번째 사이클이 끝납니다"
+- `ib.cycleEnd.body` "After this, cycle {seq} holds no shares from {date} on: it ends, and the next cycle starts with its cash. An ended
+  cycle is locked: nothing of it can be changed afterwards, and this cannot be undone." / "이 기록 후 {seq}번째 사이클은 {date}부터 보유
+  주식이 없어 끝나고, 남은 현금으로 다음 사이클이 시작됩니다. 끝난 사이클은 잠기므로 이후에는 아무것도 바꿀 수 없으며, 이 기록도 되돌릴 수 없습니다."
+- `ib.cycleEnd.accept` "End the cycle" / "사이클 끝내기"
+- `ib.confirmAll.cycleEnds` "Stopped at {date}: booking it ends cycle {seq}." / "{date}에서 멈췄습니다. 이 날을 기록하면 {seq}번째 사이클이 끝납니다."
+- `ib.confirmAll.leftClosedCycle` "Left because they are dated in a cycle that has ended: {n}." / "끝난 사이클의 날짜여서 남긴 체결: {n}건."
+- `ib.pendingRows.cycleClosed` "Dated in a cycle that has ended: it can no longer be booked. Reject it, or edit its date if the screenshot
+  was misread." / "끝난 사이클의 날짜입니다. 더 이상 기록할 수 없습니다. 반려하거나, 날짜를 잘못 읽었다면 날짜를 고치세요."
+- `ibErr.ib-cycle-ends` "This ends the cycle. Accept it to go on." / "이 기록으로 사이클이 끝납니다. 계속하려면 수락하세요."
+- `ibErr.ib-cycle-closed` (reworded) "This belongs to a cycle that has ended. An ended cycle cannot be changed." / "이미 끝난 사이클에
+  속합니다. 끝난 사이클은 바꿀 수 없습니다."
+- Telegram (`packages/telegram/src/i18n-ib-assumed.ts`): `ib-settle-ends-cycle` "{name} ({ticker}): booking the assumed fills through {date}
+  sells the last shares and ends cycle {seq}. The next cycle starts, and the ended cycle cannot be changed or undone afterwards. Press the
+  button below to book it." / "{name} ({ticker}): {date}까지 가정한 체결을 기록하면 남은 주식이 모두 매도되어 {seq}번째 사이클이 끝납니다. 다음 사이클이
+  시작되며, 끝난 사이클은 이후 바꾸거나 되돌릴 수 없습니다. 기록하려면 아래 버튼을 누르세요."; `ib-settle-ends-cycle-button` "Book and end the
+  cycle" / "기록하고 사이클 끝내기".
+- Telegram (`packages/telegram/src/i18n-ib.ts`): `ib-split-ends-cycle` "{name} ({ticker}): taking the split of {date} as assumed ends cycle
+  {seq}. The next cycle starts, and the ended cycle cannot be changed or undone afterwards. Press the button below to answer it." /
+  "{name} ({ticker}): {date} 분할을 가정대로 답하면 {seq}번째 사이클이 끝납니다. 다음 사이클이 시작되며, 끝난 사이클은 이후 바꾸거나 되돌릴 수 없습니다.
+  답하려면 아래 버튼을 누르세요."; `ib-split-ends-cycle-button` "Answer and end the cycle" / "답하고 사이클 끝내기".
 
 ## How it works per layer
 
@@ -363,16 +550,25 @@ Nothing changes.
 | `domain/ib/pending-all.ts` `confirmAllIbPending` | a non-refusal error propagates | `IbConfirmAllAborted` with the result so far |
 | `domain/ib/booking.ts` | — | `checkIbFillsLocked` (check only); `acceptEarlyLoss` and `IbEarlyLostError` in add, edit, delete |
 | `domain/ib/entry.ts` `checkWrite` | remap when `sliceOf(then)` passes | remap when the slice with the un-settled days kept settled passes |
-| `domain/ib/settle.ts` | marks and fills | also the record (`{ cycleId, how }`) |
+| `domain/ib/settle.ts` | marks and fills | also the record (`{ cycleId, how, endedCycle }`); `acceptCycleEnd` on both settles |
 | `domain/ib/settle-undo.ts` (new) | — | `undoIbSettle`, `lastSettleView` |
 | `domain/ib/assumed-views.ts` | `warnDays` | also `settledByFills` |
 | `domain/ib/view.ts` `IbRunDetail` | — | `settledByFills`, `lastSettle` |
-| `domain/ib/repo-types.ts` | `IbSettledHow` with four values; `IbPendingRow` without a kind | two values; `settleId` on `IbSettledDayRow`; `IbSettleRepo`; `orderKind` on `IbPendingRow` and its update patch |
+| `domain/ib/repo-types.ts` | `IbSettledHow` with four values; `IbPendingRow` without a kind; `IbCycleRepo.deleteById` | two values; `settleId` on `IbSettledDayRow`; `IbSettleRepo`; `orderKind` on `IbPendingRow` and its update patch; no `deleteById` on cycles |
+| `domain/ib/entry.ts` `landing`, `canReopen` | reopens the cycle before the latest while the latest is empty; carries the change rows | `landing` is the lock (`ib-cycle-closed`), `canReopen` deleted (decision 14) |
+| `domain/ib/booking.ts` | `reopenEarlier`, `removeLatest` | deleted; `acceptCycleEnd` on add, edit, delete and the confirm paths (decision 15) |
+| `domain/ib/corrections.ts` | reopen on a correction and on a take-back | the lock before the split rules; `acceptCycleEnd` on add |
+| `domain/ib/owner-split.ts` | date check against the latest start | the lock; `acceptCycleEnd` |
+| `domain/ib/cycles.ts` | `cycleEndedBySplit` reopens | `cycleEndedBySplit` is the lock's test for an answer; new `endsCycleAfter`; new `IbCycleEndsError` (or in `entry.ts`) |
+| `domain/ib/reverse-change.ts` | `carryReverseChanges` | deleted |
+| `domain/ib/pending-list.ts` | — | also `cycleClosed` per row |
+| `domain/ib/pending-all.ts` | — | also `skippedClosedCycle`, `cycleEnds`, `acceptCycleEnd` |
+| `wire/ib-actions.ts` | `ib:f:`, `ib:s:` | also `ib:fc:`, `ib:sc:` and the two questions (decision 15) |
 
 ### DB and migration
 
 `0038_ib_settles.sql`, `drizzle-kit generate --name ib_settles` (schema in `db/schema-ib.ts`), with the one hand-prepended `UPDATE` of
-decision 10 as its first statement. It holds: `CREATE TABLE ib_settles`; `ib_fills` ADD `settle_id` int; `ib_pending_fills` ADD
+decision 10 as its first statement. It holds: `CREATE TABLE ib_settles` (with `ended_cycle`); Ruling A needs no schema change; `ib_fills` ADD `settle_id` int; `ib_pending_fills` ADD
 `order_kind` varchar(16); `ib_settled_days` ADD `settle_id` int and MODIFY `how` enum('assumed','manual') NOT NULL. The enum change and the
 new columns and table fit one migration: MariaDB applies each statement alone, the `UPDATE` runs before the `MODIFY`, and nothing reads the
 new columns before the code that writes them. Pinned whole in `migration-sql-ib-settles.test.ts`; regenerating drops the `UPDATE`, which
@@ -380,8 +576,9 @@ the pin catches (as for `0020` and `0023`).
 
 | Place | Today | Becomes |
 | --- | --- | --- |
-| `db/repos-ib.ts` | `ibSettledDayRepo` | moved out (file under 300) |
-| `db/repos-ib-settle.ts` (new) | — | `ibSettledDayRepo` (`settle` with the record), `ibSettleRepo` (`latest`, `get`, `undo`) |
+| `db/repos-ib.ts` | `ibSettledDayRepo`; `ibCycleRepo.deleteById` | moved out (file under 300); `deleteById` of cycles deleted |
+| `db/repos-ib-reverse.ts` | `moveReverseChangesOnDelete` | deleted |
+| `db/repos-ib-settle.ts` (new) | — | `ibSettledDayRepo` (`settle` with the record), `ibSettleRepo` (`latestForCycle`, `get`, `undo`) |
 | `db/repos-ib-pending.ts` | update of five fields | also `order_kind` |
 
 ### HTTP
@@ -391,12 +588,18 @@ the pin catches (as for `0020` and `0023`).
 | `PUT /api/ib/runs/:id/pending/:pid` | kind not read | `orderKind` (decision 1) |
 | `POST /api/ib/runs/:id/pending/:pid/confirm` | `seen` optional | required (422 `invalid-body`) |
 | `POST /api/ib/runs/:id/pending/confirm-all` | 500 sends nothing | sends for what was booked, then 500; `skippedSettledByHand`; `refused[].by` |
-| `POST`, `PUT`, `DELETE /api/ib/runs/:id/fills[/:fillId]` | — | `acceptEarlyLoss`; 409 `ib-early-sale-lost` with `dates` |
+| `POST`, `PUT`, `DELETE /api/ib/runs/:id/fills[/:fillId]` | reopen a cycle | `acceptEarlyLoss`, `acceptCycleEnd`; 409 `ib-early-sale-lost` with `dates`, 409 `ib-cycle-ends`; 422 `ib-cycle-closed` for any write into an ended cycle |
+| `POST /api/ib/runs/:id/corrections`, `POST .../splits` | reopen | `acceptCycleEnd`; the lock |
+| `DELETE /api/ib/runs/:id/corrections/:id` | reopens the cycle ended on the answer | 422 `ib-cycle-closed` for an answer an ended cycle stands on |
+| `POST /api/ib/runs/:id/assumed`, `PUT .../assumed/:date` | — | `acceptCycleEnd`; 409 `ib-cycle-ends` |
+| `POST .../pending/:pid/confirm` | — | also `acceptCycleEnd`; 422 `ib-cycle-closed` for a row of an ended cycle |
+| `POST .../pending/confirm-all` | — | also reads `{ acceptCycleEnd }`; `cycleEnds`, `skippedClosedCycle` |
 | `DELETE /api/ib/runs/:id/settles/:settleId` (new) | — | decision 11 |
 | `GET /api/ib/runs/:id` | — | `settledByFills`, `lastSettle` |
-| `GET /api/ib/runs/:id/pending` | — | `orderKind`, `bookKind`, `settledByHand` per row |
+| `GET /api/ib/runs/:id/pending` | — | `orderKind`, `bookKind`, `settledByHand`, `cycleClosed` per row |
 
-`ibFail`'s 409 list gains `ib-settle-not-latest`, `ib-settle-has-later` and `ib-early-sale-lost` (with `dates` in the body).
+`ibFail`'s 409 list gains `ib-settle-not-latest`, `ib-settle-has-later`, `ib-early-sale-lost` (with `dates` in the body) and
+`ib-cycle-ends` (with `endsOn` and `seq`).
 
 ### Web
 
@@ -413,10 +616,18 @@ the pin catches (as for `0020` and `0023`).
 | `ibFillWarning.ts` | settle warning | also `fillUnsettleWarning` and `takeProfitOtherWarning` |
 | `IbFillDialog.tsx`, `IbFillsPanel.tsx` | — | the two warnings, the early-loss step ("Save anyway"); the panel passes `assumedDays` and `settledByFills` (the dialog's early-loss step goes into a small component of its own to keep the file under 300) |
 | `IbSettleUndo.tsx` (new), `IbPendingPanel.tsx` | — | decision 11 |
+| `IbCycleEndDialog.tsx`, `useCycleEndAccept` (new), and the callers listed in decision 15 | — | the warning and the retry with `acceptCycleEnd` |
+| `IbPendingRowTable.tsx` | Confirm on every row | no Confirm on a `cycleClosed` row, its line |
 
 ### Telegram
 
-Nothing changes (the settle record is written by the domain; the reply is the same).
+| Place | Today | Becomes |
+| --- | --- | --- |
+| `wire/ib-actions.ts` | `ib:f:` settles, `ib:s:` answers | a press that would end the cycle asks (`ib-settle-ends-cycle`, `ib-split-ends-cycle`) with a confirm button `ib:fc:` / `ib:sc:` that carries the acceptance |
+| `packages/telegram/src/bot.ts` | `buildIbOrdersKeyboard` | also the one-button keyboard of the confirm |
+| `i18n-ib-assumed.ts`, `i18n-ib.ts` | — | the four keys of decision 15 |
+
+The settle record is written by the domain; the reply to a settle is as today.
 
 ### New catalog keys (English / Korean)
 
@@ -433,10 +644,12 @@ Nothing changes (the settle record is written by the domain; the reply is the sa
 - `ib.undo.howAssumed` "Filled as assumed" / "가정대로 체결"; `ib.undo.howManual` "Edit and book" / "수정 후 기록"
 - `ib.undo.button` "Undo" / "되돌리기"; `ib.undo.title` "Undo this settle?" / "이 확정을 되돌릴까요?"
 - `ib.undo.body` "The {n} fills it booked are deleted and {days} run on assumed fills again. If the orders of the order day change, they are sent again." / "이 확정으로 기록된 체결 {n}건이 삭제되고 {days}은(는) 다시 체결 여부를 가정합니다. 주문일의 주문이 바뀌면 다시 보냅니다."
-- `ib.undo.bodyCycle` "This settle started cycle {seq}. Undoing it ends that cycle again; orders already sent for it stay at your broker until you cancel them." / "이 확정으로 {seq}번째 사이클이 시작되었습니다. 되돌리면 그 사이클은 다시 끝나며, 이미 보낸 그 사이클의 주문은 직접 취소할 때까지 증권사에 남습니다."
 - `ib.undo.confirm` "Undo the settle" / "확정 되돌리기"; `ib.undo.done` "The settle was undone." / "확정을 되돌렸습니다."
 - `ib.undo.blocked.later` "It can no longer be undone: a fill or correction was entered after it." / "그 뒤에 체결이나 보정이 입력되어 더 이상 되돌릴 수 없습니다."
-- `ib.undo.blocked.cycle` "It can no longer be undone: the next cycle already has entries." / "다음 사이클에 이미 기록이 있어 더 이상 되돌릴 수 없습니다."
+- `ib.undo.blocked.ended` "It cannot be undone: it ended the cycle." / "이 확정으로 사이클이 끝나 되돌릴 수 없습니다."
+- Ruling A: `ib.cycleEnd.title`, `ib.cycleEnd.body`, `ib.cycleEnd.accept`, `ib.confirmAll.cycleEnds`, `ib.confirmAll.leftClosedCycle`,
+  `ib.pendingRows.cycleClosed`, `ibErr.ib-cycle-ends`, `ibErr.ib-cycle-closed` (reworded), and on Telegram `ib-settle-ends-cycle`,
+  `ib-settle-ends-cycle-button`, `ib-split-ends-cycle`, `ib-split-ends-cycle-button` (texts in decision 15)
 - `ibErr.ib-settle-not-latest` "A newer settle exists. Reload the page." / "더 최근의 확정이 있습니다. 페이지를 새로 고치세요."
 - `ibErr.ib-settle-has-later` "A fill or correction entered after this settle depends on it. Delete it first." / "이 확정 뒤에 입력한 체결이나 보정이 있습니다. 먼저 그것을 삭제하세요."
 
@@ -455,10 +668,17 @@ Measured by grep on `763fff5` (counts of call sites and assertions, not run):
 | Ingest (4) | none of the existing cases | `extract.test.ts` gains cases; MR and VR intake tests use valid prices |
 | Web | `seen.kind` from `bookKind` (values unchanged); fixtures gain fields; summary rows | `api.ib.pending.test.ts` 4 cases (fixture change only), `testing/ibPending.ts`, `IbPendingRowsKeepKept.test.tsx` 1 literal, `IbPendingConfirmAll.test.tsx` (refused rows), `testing/ib.ts` (`IB_DETAIL` gains `settledByFills: []`, `lastSettle: null`) |
 | DB suites | `db-ib-settled.test.ts` (signature, values), new record and undo cases | as above |
-| Smoke | confirms without `seen` (5: `e2e-ib-capture.ts` 2, `e2e-ib-capture-more.ts` 2, `e2e-ib-candles-more.ts` 1; the repeat confirm of `e2e-ib-capture.ts` sends `seen` so that it still answers 409 `ib-not-pending`); exact "Confirm all" bodies (`e2e-ib-capture-more.ts` 2: the new count, and the day-6 refusal: sell named `ib-settle-first`, main row `ib-confirm-day-held` by the sell) | 7 assertions in 3 files; the kit's direct `'manual'` marks stay |
+| Smoke | confirms without `seen` (5: `e2e-ib-capture.ts` 2, `e2e-ib-capture-more.ts` 2, `e2e-ib-candles-more.ts` 1; the repeat confirm of `e2e-ib-capture.ts` sends `seen` so that it still answers 409 `ib-not-pending`); exact "Confirm all" bodies (`e2e-ib-capture-more.ts` 2: the new counts `skippedSettledByHand` and `skippedClosedCycle` and `cycleEnds: null`, and the day-6 refusal: sell named `ib-settle-first`, main row `ib-confirm-day-held` by the sell) | 7 assertions in 3 files; the kit's direct `'manual'` marks stay |
+| Ruling A, removed subjects (decision 14) | tests of the reopen and the carry-over deleted, each replaced by a lock test (the table in decision 14) | `ib-reverse-carry.test.ts` whole (8 tests); `ib-booking-cycles.test.ts` 7 tests; `ib-pending-confirm-refusals.test.ts` 1; `http-ib-split-cycle-end.test.ts` 3; `ib-reverse-view.test.ts` 1; `ib-reverse-repo-cases.ts` 2 and part of 1; `ib-reverse-repo-cases-price.ts` 1; `db-ib.test.ts` 3 lines; the fake's carry helper (`ib-fakes-reverse-repo.ts`); 22 tests in all, plus the smoke's `carryOver` (6 assertions) |
+| Ruling A, writes that end a cycle (decision 15) | the write that ends a cycle gains `acceptCycleEnd: true` (its intent, the cycle end, kept); where the file has no 409 case yet, one assertion that the same write without the flag answers 409 and writes nothing | candidates by grep (files that write through a route or a domain function and reach a cycle 2 or a sell-out): `ib-booking-cycles` 18 write calls, `http-ib-settle-by-hand` 31, `http-ib-fills-assumed-code` 15, `wire-ib-actions-fills-orders` 11 (a sell-out press now answers the question; the test presses the confirm button), `http-ib-corrections` 9, `ib-pending-confirm-refusals` 9, `http-ib-fills-assumed-cycle` 7, `http-ib-settle-resend` 6, `ib-booking-cycle-end` 5, `http-ib-split-cycle-end` 5, `http-ib-expected-split` 3, `http-ib-settle` 3, `ib-cycles` 3, `ib-cycles-assumed` 3, `ib-reverse-carry` 3 (deleted), `ib-day-assumed-split` 2, `ib-day-retry` 2, and 1 each in `ib-assumed`, `ib-assumed-early`, `ib-assumed-flags`, `ib-assumed-views`, `ib-cycle-day-detail` (22 files, 141 write calls, of which only the ones that end a cycle change; grep cannot tell them apart, so the exact count comes from the plan's first run); `ib-sim-real.ts` (the parity test's real run settles every evening with the flag, since the simulator ends cycles by itself) |
+| Ruling A, smoke | `e2e-ib-end.ts` day 10: the typed sell-out answers 409 `ib-cycle-ends`, then 201 with the flag (`k.book` takes the flag); `e2e-ib-assumed-end.ts` step 9: the button press answers the question (no fill booked, no cycle), the confirm button books and opens cycle 2 (the step's message counts and `bot.sends` indices move by one); step 12: `POST /assumed` answers 409, then 200 with the flag; `e2e-ib-reverse-more.ts`: `carryOver` becomes `lockedCycle` | about 12 assertions in 3 files changed or added, the 6 of `carryOver` replaced; `demo-seed-runs.ts` run C's "look" text names the warning |
+| Web, ruling A | the callers of the ending routes gain the dialog; the fixtures gain `cycleClosed: false` and the result fields | `testing/ibPending.ts`, `IbPendingConfirmAll.test.tsx`, and new tests; no existing web test ends a cycle through a mocked route that would now answer 409 (the mocks answer what the test sets) |
 
-The radius is small and mechanical; no special staging. Rule for the plan: every assertion a decision changes is listed by the task that
-changes it, with the old and the new expected value and the intent it keeps; no test is deleted.
+The radius is mechanical but no longer small: ruling A touches every write that ends a cycle. Staging for the plan: first the lock and the
+removal of the reopen (decision 14, with its replacement tests), then the cycle-end refusal in the domain with the flag threaded through
+the tests that end cycles (decision 15), then the web and Telegram questions, then the rest of G5. Rule for the plan: every assertion a
+decision changes is listed by the task that changes it, with the old and the new expected value and the intent it keeps; the only tests
+deleted are those whose subject ruling A removes, each named with the test of the lock that replaces it (decision 14).
 
 ## New tests (minimum)
 
@@ -474,9 +694,18 @@ changes it, with the old and the new expected value and the intent it keeps; no 
 - Whole-day refusal: a parse failure named, a books failure named by the prefix rule, the others `ib-confirm-day-held` with `by`.
 - Early loss: a typed sell before the early day refused 409 with the date, accepted with the flag; the web step.
 - Undo: assumed and manual settles undone (fills and marks gone, days assumed again, record gone, orders resent); refused when not the
-  latest, after a typed fill, after a correction, after a confirm; a sell-out settle that opened an empty cycle undone (the cycle reopens),
-  refused once that cycle holds a fill; the shared repo cases against the fake and MariaDB; the migration pin; `lastSettle` on the detail;
-  `IbSettleUndo` and the busy guard.
+  latest, after a typed fill, after a correction, after a confirm; a settle that ended its cycle refused (`ib-cycle-closed`, with the next
+  cycle opened and, for a `no-funds` end, with none) and shown with `blockedBy: 'ended-cycle'` while its cycle is the latest; the shared
+  repo cases against the fake and MariaDB (`ended_cycle` written); the migration pin; `lastSettle` on the detail; `IbSettleUndo` and the
+  busy guard.
+- The lock (decision 14): for each path, a write into an ended cycle (a later cycle exists; and the latest ended with no funds) answers
+  `ib-cycle-closed` and writes nothing: a typed fill, an edit, a delete, a move into it, a correction, an owner's split, a confirm, the
+  take-back of the answer it stands on; a correction dated in it reads `ib-cycle-closed` before any split code; `cycleClosed` on a waiting
+  row and "Confirm all" leaving it; a cash correction on a `no-funds` run still answers `ib-cash-after-buy`.
+- The warning (decision 15): `endsCycleAfter` (ends, does not end, an end that waits on an assumption); each route of the table answers 409
+  with `endsOn` and `seq` and writes nothing, and with the flag ends the cycle; "Confirm all" stops before the day, names it, and with the
+  flag books it and goes on, stopping again at a second end; the Telegram question and the confirm button for both presses; the web dialog
+  and the retry for each caller.
 - "Confirm all" and a manual day: rows left with the count and the line; an `assumed` day booked as today.
 - Smoke: a new step `scripts/e2e-ib-fills.ts` (called last by `e2e-ib-stories.ts`, on a ticker of its own, e.g. IBFV, on the trading days
   after the price step's, on the IB kit) that undoes a "Filled as assumed" (fills and marks gone, `pendingCount` back, a second undo 404),
@@ -490,36 +719,52 @@ changes it, with the old and the new expected value and the intent it keeps; no 
 1. **The saved kind wins** over the matched order's kind, may be set on any row, and labels and marks ignore it; "Confirm all" leaves a
    row whose saved kind differs from its matched order's.
 2. **The #200.25 warning is web only**, from the plan's assumed days, and covers the assumed days only (not the order day).
-3. **Bad vision figures are dropped in the shared `validateFill`**, so mean reversion and VR drop them too; nothing counts the dropped
-   rows (as for any unreadable row today).
+3. **Bad vision figures are dropped in the shared `validateFill`**, so mean reversion and VR drop them too (decided by the controller: a
+   price of 0 or an oversized figure is never a real fill in any of the three strategies, and dropping it only removes a 500; no MR or VR
+   test changes, decision 4); nothing counts the dropped rows (as for any unreadable row today).
 4. **Whole-or-nothing stays** for "Confirm all"; the failing fill is found by parse failures first, then the shortest refused prefix in
    storing order; the other rows carry `ib-confirm-day-held` and `by`.
 5. **#200.9 is a refusal with an override** (`acceptEarlyLoss`), for the three typed-fill routes only; confirms, settles and corrections
    are left to the followups.
 6. **The remap of #166.2** keeps the days the write un-settles settled when it judges the reader's slice; `checkSettleFirst` is unchanged.
-7. **"Depends on" a settle** is: a newer settle record, or a fill or correction with a higher id than the settle's high ids; edits and
-   deletes of the settle's own fills do not block (the Undo removes them as they stand); an empty next cycle is reopened; a resend is no
-   dependency.
-8. **The Undo sends changed orders** with the full `sendChangedOrders` (as after a settle), and says before the press that orders sent for
-   a cycle the Undo ends stay at the broker.
-9. **`capture` goes with `fill`** from `ib_settled_days.how`: nothing writes either; both map to `manual`.
+7. **"Depends on" a settle** is: a newer settle record of the latest cycle, or a fill or correction with a higher id than the settle's
+   high ids; edits and deletes of the settle's own fills do not block (the Undo removes them as they stand); a resend is no dependency. A
+   settle that ended its cycle is never undoable (ruling A, `ended_cycle` on the record), so the Undo never removes or reopens a cycle and
+   never meets orders sent under a next cycle; `lastSettle` reads the latest cycle's settles only, and its reasons are `ended-cycle` and
+   `later-entry` (a newer settle cannot be the newest one's reason).
+8. **The Undo sends changed orders** with the full `sendChangedOrders` (as after a settle).
+9. **`capture` goes with `fill`** from `ib_settled_days.how` (decided by the controller: the owner has only test runs and nothing has
+   written either since #162); both map to `manual`; a deploy note.
 10. **A missing `seen` is 422 `invalid-body`**, and `seen` is required in the domain function's type too.
-11. **"Confirm all" counts a row once, by the strongest reason**: settled by hand, then possible duplicate, then undated, then the label.
-12. **The Undo is on the Pending tab** only (not the Cycles tab), shown with its reason when it cannot be undone.
+11. **"Confirm all" counts a row once, by the strongest reason**: dated in an ended cycle, then settled by hand, then possible duplicate, then undated, then the label.
+12. **The Undo is on the Pending tab** only (not the Cycles tab), shown with its reason whenever the latest cycle has a settle record.
+13. **A write learns that it ends a cycle by being refused** (409 `ib-cycle-ends`, approach 7C) and is repeated with `acceptCycleEnd:
+    true`; no dry-run route and no flag on the read views.
+14. **"Ended" includes a latest cycle that ended with no funds for the next**: it is locked like a cycle with a successor (the owner closes
+    such a run, by the T-rework design).
+15. **The lock's code is the existing `ib-cycle-closed`** (422), reworded; it is checked right after the body and its date, before a
+    correction's split rules. A `cash` correction keeps its own `ib-cash-after-buy` first; a "no split" marker that answers no split is not
+    locked (not a books event).
+16. **Every write that can end a cycle asks**, corrections and owner splits included, beyond the five the owner named; on Telegram
+    "Split as assumed" asks too, like "Filled as assumed".
+17. **"Confirm all" stops before the day that would end the cycle** (not a refusal of its rows) and names it; the flag accepts one end.
+18. **`cycleEndedBySplit` stays**, as the lock's test for a split answer; every other piece of the reopen goes (decision 14's table).
+19. **A waiting row of an ended cycle keeps Edit** (to put a misread date right) besides Reject; only Confirm is gone.
 
 ## Questions only the owner can answer
 
-1. Call 3: should mean reversion and VR drop a price-0 or oversized vision row too (one shared rule, chosen), or should the change be IB
-   only?
-2. Call 9: may `capture` leave the enum with `fill`? (`SELECT how, COUNT(*) FROM ib_settled_days GROUP BY how` on production says whether
-   any row holds either; the migration maps both to `manual` either way.)
+None left. The controller settled calls 3 and 9, and ruling A raises no question only the owner can answer: its one consequence the
+owner may not have weighed, that a fill forgotten before a cycle ended can never be booked into it, is what "nothing of it can change"
+says, and it is written as a non-goal.
 
 ## Left to the builder
 
 - Names marked as examples (`keepSettled`, `checkIbFillsLocked`, `seenOf`, the smoke ticker), within the meaning given.
 - The layout of the "books as" line, the undo line and the early-loss step.
 - How `IbFillDialog.tsx` and `IbPendingRows.tsx` are split to stay under 300 lines.
-- Whether `IbEarlyLostError` subclasses `DomainError` or `ibFail` reads `dates` from a field of a plain `DomainError`.
+- Whether `IbEarlyLostError` and `IbCycleEndsError` subclass `DomainError` or `ibFail` reads their fields from a plain `DomainError`.
+- Names marked as examples in decisions 14 and 15 (`endsCycleAfter`, `useCycleEndAccept`, `IbCycleEndDialog`, `lockedCycle`,
+  `ib-cycle-lock.test.ts`), within the meaning given; where `IbCycleEndsError` lives.
 
 ## Also part of the work
 
@@ -529,10 +774,18 @@ changes it, with the old and the new expected value and the intent it keeps; no 
   required, `orderKind`), "A confirm", "\"Confirm all\"" (the named failing row, `skippedSettledByHand`, the send after an error), "IB
   screenshot intake" (the vision bounds), the fill-dialog warnings in the web bullets; the migrations list (`0038`); the repo map (new files:
   `domain/ib/settle-undo.ts`, `db/repos-ib-settle.ts`, `components/ib/IbSettleUndo.tsx`, `api.ib.settle.types.ts`, `scripts/e2e-ib-fills.ts`,
-  the new tests); the smoke line of the new step and the changed lines of `e2e-ib-capture*.ts`.
+  the new tests); the smoke line of the new step and the changed lines of `e2e-ib-capture*.ts`. For ruling A: the overview sentence
+  (ended cycles are locked; every write that ends a cycle asks first, on Telegram by a second press); the Conventions bullets that state
+  the reopen ("No IB cycle opens on an assumption ... Taking back the answer a cycle ended on reopens that cycle ...", the reverse-threshold
+  bullet's "A reopened cycle keeps the threshold changes ..." and its known limit of a moved value, "The booked entries of an IB run" and
+  `landing`), the Telegram buttons bullet (`ib:fc:`, `ib:sc:`), the smoke lines of `e2e-ib-end.ts`, `e2e-ib-assumed-end.ts` and
+  `e2e-ib-reverse*.ts` (`carryOver` becomes `lockedCycle`), and the repo map (`ib-reverse-carry.test.ts` gone, `ib-cycle-lock.test.ts`,
+  `IbCycleEndDialog.tsx` added).
 - A followups file `docs/superpowers/followups/2026-12-04-ib-fills-vs-assumed-followups.md`: deploy notes (migration `0038` and its
-  `UPDATE`; earlier settles cannot be undone; an old browser tab confirms without `seen` until reloaded), where the build departs from this
-  design, known limits (#176.3 unreachable; the #200.25 warning on assumed days only; the early-loss check on the fill routes only;
-  dropped vision rows are not counted), what is left open, and the smoke's counts.
+  `UPDATE`, which maps any `fill` or `capture` mark to `manual`, none expected: the owner has only test runs; earlier settles cannot be
+  undone; an old browser tab confirms without `seen`, and ends a cycle without the warning only to get the 409, until reloaded; cycles that
+  ended before the deploy are locked from the deploy on), where the build departs from this design, known limits (the #200.25 warning on
+  assumed days only; the early-loss check on the fill routes only; dropped vision rows are not counted; a fill forgotten before a cycle
+  ended cannot be booked into it), what is left open, and the smoke's counts.
 - Closing: #175, #166, #176 and #163 close with the branch; #138 closes too (fixed by #151 and #193, the rest moved to #154). #174 stays
   open with 174.1 to 174.5 (G12); #200 stays open without items 9 and 25; #181 stays open with 181.2, 181.3 and 181.4.
