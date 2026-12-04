@@ -68,6 +68,10 @@ describe('a typed fill that makes an early take-profit stop counting', () => {
     expect(await s.addFill({ ...sellOut, acceptCycleEnd: true })).toEqual({ status: 409, body: { error: 'ib-early-sale-lost', dates: [WED] } })
     expect(s.stored()).toEqual(before)
     expect((await s.addFill({ ...sellOut, acceptCycleEnd: true, acceptEarlyLoss: true })).status).toBe(201)
-    expect(s.f.ib.cycles.length).toBeGreaterThanOrEqual(1)
+    // The sale of 100 closes cycle 1 on the morning of the early day, so the early sale of that day is no sale of cycle 2: nothing of it is booked.
+    expect(s.f.ib.cycles.map((c) => c.seq)).toEqual([1, 2])
+    expect(s.f.ib.settles).toEqual([expect.objectContaining({ how: 'close', endedCycle: true, cycleId: s.f.ib.cycles[0]!.id, fillIds: [] })])
+    expect(s.f.ib.fills.map((f) => [f.source, f.filledOn, f.side, f.shares])).toEqual([['manual', '2026-12-01', 'buy', 100], ['manual', TUE, 'sell', 100]])
+    expect((await s.detail()).plan.early).toEqual([])
   })
 })

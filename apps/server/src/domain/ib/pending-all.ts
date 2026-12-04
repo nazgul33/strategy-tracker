@@ -37,8 +37,8 @@ interface DayOutcome { captures: number[]; ended: boolean; stop: boolean }
  * those days changed, and then raises `cause`. The message is the cause's, so that a caller that only reads the message sees what it saw before.
  */
 export class IbConfirmAllAborted extends Error {
-  constructor(readonly result: IbConfirmAllResult, readonly cause: unknown) {
-    super(cause instanceof Error ? cause.message : String(cause))
+  constructor(readonly result: IbConfirmAllResult, cause: unknown) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause })
   }
 }
 
@@ -87,7 +87,7 @@ function confirmDay(run: IbRunRow, day: string, result: IbConfirmAllResult, deps
     const judgedOf = new Map(placed.map((p) => [p.view.id, p.judged]))
     // The place `bookIbFillsLocked` stores each row with: a confirmed row is never read with the box.
     const placeOf = (r: IbPendingView): IbDayPlace =>
-      placeOfFill({ orderKind: r.order?.kind ?? null, takeProfitType: run.takeProfitType, afterClose: false, judged: judgedOf.get(r.id) })
+      placeOfFill({ orderKind: r.bookKind, takeProfitType: run.takeProfitType, afterClose: false, judged: judgedOf.get(r.id) })
     const closed = rows.filter((r) => r.cycleClosed)
     const open = rows.filter((r) => !r.cycleClosed)
     const byHand = open.filter((r) => r.settledByHand)

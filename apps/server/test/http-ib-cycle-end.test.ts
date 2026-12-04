@@ -112,6 +112,7 @@ describe('PUT and DELETE /api/ib/runs/:id/fills that end the cycle', () => {
     const other = await eleven()
     expect((await other.s.editFill(other.sellId, { ...fillBody('sell', 11, '34', A_NEXT), ...ACCEPT })).status).toBe(204)
     expect(other.s.f.ib.cycles).toHaveLength(2)
+    expect(other.s.f.ib.settles).toMatchObject([{ how: 'close', endedCycle: true, fillIds: [], runId: other.s.runId }])
   })
 })
 
@@ -223,6 +224,16 @@ describe('the confirm routes at the end of a cycle', () => {
     expect((await s.req('POST', pendingAt(s, '/confirm-all'), ACCEPT)).body).toMatchObject({ confirmed: 1, cycleEnds: null })
     expect((await s.f.repos.ibPendingRepo.get(s.runId, id))!.status).toBe('confirmed')
     expect(s.f.ib.cycles).toHaveLength(2)
+  })
+
+  it('POST /pending/:pid/confirm with no seen answers 422 invalid-body, not the 409 of the cycle end, and writes nothing', async () => {
+    const { s, id } = await sellOutRow()
+    const before = s.stored()
+    const invalid = { status: 422, body: { error: 'invalid-body' } }
+    expect(await s.req('POST', pendingAt(s, `/${id}/confirm`), {})).toEqual(invalid)
+    expect(await s.req('POST', pendingAt(s, `/${id}/confirm`), ACCEPT)).toEqual(invalid)
+    expect(s.stored()).toEqual(before)
+    expect((await s.f.repos.ibPendingRepo.get(s.runId, id))!.status).toBe('pending')
   })
 
   it('POST /pending/:pid/confirm answers 409 ib-cycle-ends and the row waits; with acceptCycleEnd it answers 201', async () => {

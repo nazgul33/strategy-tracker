@@ -13,7 +13,7 @@ async function read(s: Awaited<ReturnType<typeof assumedSetup>>, orderDay: strin
 }
 
 describe('settledByFills', () => {
-  it('one non-take-profit fill, two fills, a take-profit fill only (none), a marked day (none), another cycle (none)', async () => {
+  it('one non-take-profit fill, two fills, a take-profit fill only (none), a marked day (none)', async () => {
     const s = await assumedSetup()
     await s.fill('buy', 20, 315_000n, '2026-12-01')
     // One typed fill settles Thursday; two fills settle Friday; a take-profit fill alone leaves Monday out; a mark leaves Tuesday out.

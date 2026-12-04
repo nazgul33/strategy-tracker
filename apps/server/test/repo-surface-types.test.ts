@@ -119,7 +119,7 @@ export async function _ibPins(r: HttpRepoSurface) {
   // @ts-expect-error 'late' is not a way a day is settled
   await r.ibSettledDayRepo.mark(1, '2026-01-01', 'late')
   // @ts-expect-error settle takes the days before the fills
-  await r.ibSettledDayRepo.settle(1, [{ ...fill, source: 'assumed', orderPrice: null }])
+  await r.ibSettledDayRepo.settle(1, { cycleId: 1, how: 'assumed', endedCycle: false }, [{ ...fill, source: 'assumed', orderPrice: null }], [])
   const _res: { settleId: number | null; fillIds: number[] } = await r.ibSettledDayRepo.settle(1, { cycleId: 1, how: 'assumed', endedCycle: false }, [], [])
   // @ts-expect-error settle answers the record's id and the new fill ids, not a list of strings
   const _ids: string[] = await r.ibSettledDayRepo.settle(1, { cycleId: 1, how: 'assumed', endedCycle: false }, [], [])

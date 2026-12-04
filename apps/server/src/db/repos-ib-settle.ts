@@ -48,14 +48,14 @@ export function getIbSettleRepos(db: Db): { ibSettledDayRepo: IbSettledDayRepo; 
     async listForRun(runId) { return db.select().from(s.ibSettledDays).where(eq(s.ibSettledDays.runId, runId)).orderBy(s.ibSettledDays.tradeDate) },
     async mark(runId, tradeDate, how) { await markIn(db, runId, tradeDate, how, null) },
     async settle(runId, record, days, fills) {
-      foreignFill(runId, fills)
+      // `writeSettle` refuses a fill of another run and writes nothing for an empty settle; no transaction is opened for the latter.
       if (days.length === 0 && fills.length === 0 && !record.endedCycle) return { settleId: null, fillIds: [] }
       return db.transaction((tx) => writeSettle(tx, runId, record, days, fills))
     },
   } satisfies IbSettledDayRepo
 
   // The time is read by the database as epoch milliseconds, so that the connection's time zone does not matter.
-  const rowsOf = async (where: ReturnType<typeof and>): Promise<IbSettleRow | null> => {
+  const rowOf = async (where: ReturnType<typeof and>): Promise<IbSettleRow | null> => {
     const [r] = await db.select({
       id: s.ibSettles.id, runId: s.ibSettles.runId, cycleId: s.ibSettles.cycleId, how: s.ibSettles.how, endedCycle: s.ibSettles.endedCycle,
       fillHighId: s.ibSettles.fillHighId, correctionHighId: s.ibSettles.correctionHighId, at: sql<string | number>`unix_timestamp(${s.ibSettles.createdAt}) * 1000`,
@@ -66,8 +66,8 @@ export function getIbSettleRepos(db: Db): { ibSettledDayRepo: IbSettledDayRepo; 
     return { ...r, at: Number(r.at), fillCount: fillIds.length, fillIds }
   }
   const ibSettleRepo = {
-    latestForCycle(runId, cycleId) { return rowsOf(and(eq(s.ibSettles.runId, runId), eq(s.ibSettles.cycleId, cycleId))) },
-    get(runId, id) { return rowsOf(and(eq(s.ibSettles.runId, runId), eq(s.ibSettles.id, id))) },
+    latestForCycle(runId, cycleId) { return rowOf(and(eq(s.ibSettles.runId, runId), eq(s.ibSettles.cycleId, cycleId))) },
+    get(runId, id) { return rowOf(and(eq(s.ibSettles.runId, runId), eq(s.ibSettles.id, id))) },
     async undo(runId, id) {
       return db.transaction(async (tx) => {
         const has = await tx.select({ id: s.ibSettles.id }).from(s.ibSettles).where(and(eq(s.ibSettles.runId, runId), eq(s.ibSettles.id, id)))

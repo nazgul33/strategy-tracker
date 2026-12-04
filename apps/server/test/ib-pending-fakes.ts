@@ -21,9 +21,10 @@ export function makeIbPendingFake(ibFillRepo: Pick<IbFillRepo, 'insert' | 'delet
     reviews.push({ ...r, id: ++lastReviewId, createdAt: FAKE_CREATED_AT })
     if (keep) for (const i of images) if (i.captureId === r.captureId) i.keep = true
   }
-  const unfreeze = (pendingFillId: number) => {
-    const i = reviews.findIndex((x) => x.pendingFillId === pendingFillId)
-    if (i >= 0) reviews.splice(i, 1)
+  /** The records as they are now, put back exactly by the function it answers: a rollback leaves a record that was there before the decision alone. */
+  const savedReviews = () => {
+    const saved = [...reviews]
+    return () => { reviews.splice(0, reviews.length, ...saved) }
   }
   let lastId = 0 // like AUTO_INCREMENT; a row a test pushes by hand with a higher id is respected
   const byDateThenId = (a: IbPendingRow, b: IbPendingRow) => (a.filledOn < b.filledOn ? -1 : a.filledOn > b.filledOn ? 1 : a.id - b.id)
@@ -57,12 +58,13 @@ export function makeIbPendingFake(ibFillRepo: Pick<IbFillRepo, 'insert' | 'delet
       if (!r) return null
       r.status = 'confirmed' // before the first await, so a second confirm started now finds the row decided
       const kept = images.map((i) => i.keep)
+      const restoreReviews = savedReviews()
       try {
         freeze(review, keep)
         return await ibFillRepo.insert(fill, closing) // atomic with its closing, when there is one
       } catch (e) {
         r.status = 'pending'
-        unfreeze(id)
+        restoreReviews()
         images.forEach((i, n) => { i.keep = kept[n]! })
         throw e
       }
@@ -75,6 +77,7 @@ export function makeIbPendingFake(ibFillRepo: Pick<IbFillRepo, 'insert' | 'delet
       if (rows.some((r) => r === undefined) || new Set(rows).size !== rows.length) return null
       rows.forEach((r) => { r!.status = 'confirmed' }) // before the first await, as in `confirm`
       const ids: number[] = []
+      const restoreReviews = savedReviews()
       try {
         for (const { review } of items) freeze(review, false)
         // The closing goes with the last fill, whose insert is atomic with it; the earlier fills are deleted again below when it fails.
@@ -83,7 +86,7 @@ export function makeIbPendingFake(ibFillRepo: Pick<IbFillRepo, 'insert' | 'delet
         // The real repo rolls back: the flips, the fills and the records stored so far.
         rows.forEach((r) => { r!.status = 'pending' })
         for (const id of ids) await ibFillRepo.deleteById(runId, id)
-        for (const { id } of items) unfreeze(id)
+        restoreReviews()
         throw e
       }
       return ids
