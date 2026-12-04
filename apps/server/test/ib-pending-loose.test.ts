@@ -40,7 +40,7 @@ describe('a booked fill the app cannot tie to one sent order marks the rows of i
     const { main, average } = await twoRows(t)
     await settleByHand(t.run, A_DAY, { fills: [{ side: 'buy', shares: 24, price: '29.90' }] }, t.deps)
     expect(await view(t)).toEqual([[main, 'as-expected', 299_000n], [average, 'as-expected', 299_000n]])
-    expect(await confirmAllIbPending(t.run, t.deps)).toEqual({ ...ZEROS, skippedDuplicates: 2 })
+    expect(await confirmAllIbPending(t.run, t.deps)).toEqual({ ...ZEROS, skippedSettledByHand: 2, skippedDuplicates: 0 })
   })
 
   test('the total booked with the kind main answers the main order, whose row is already booked; both rows are marked', async () => {

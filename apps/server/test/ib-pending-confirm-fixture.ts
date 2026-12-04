@@ -16,7 +16,7 @@ export const codeOf = async (p: Promise<unknown>) => {
 /** The seen of the row as listed now: what a page would send. */
 export async function seenOf(t: { run: IbRunRow; deps: IbPendingDeps }, id: number): Promise<IbSeen> {
   const r = (await listIbPending(t.run, t.deps)).find((x) => x.id === id)!
-  return { label: r.label, kind: r.order?.kind ?? null, marked: r.dupPrice !== null }
+  return { label: r.label, kind: r.bookKind, marked: r.dupPrice !== null }
 }
 
 /** The assumed-fills run behind domain deps with the clock on `WED`. */

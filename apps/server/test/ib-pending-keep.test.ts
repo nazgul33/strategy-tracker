@@ -11,7 +11,7 @@ const kept = (t: ConfirmSetup, captureId = 7) => t.f.repos.captureImageRepo.isKe
 /** The owner changes a waiting row, as the edit route does. */
 const edit = (t: ConfirmSetup, id: number, over: { shares?: number; price?: bigint; fee?: number | null; filledOn?: string }) =>
   t.f.repos.ibPendingRepo.get(t.runId, id).then((r) => t.f.repos.ibPendingRepo.update(t.runId, id, {
-    side: r!.side, shares: over.shares ?? r!.shares, price: over.price ?? r!.price, fee: over.fee === undefined ? r!.fee : over.fee, filledOn: over.filledOn ?? r!.filledOn,
+    side: r!.side, shares: over.shares ?? r!.shares, price: over.price ?? r!.price, fee: over.fee === undefined ? r!.fee : over.fee, filledOn: over.filledOn ?? r!.filledOn, orderKind: r!.orderKind,
   }))
 
 describe('a confirm that keeps the screenshot', () => {

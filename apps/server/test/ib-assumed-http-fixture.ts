@@ -48,7 +48,7 @@ export async function assumedHttp(nowIso = WED_AM, over: Parameters<typeof ibSet
     /** The `seen` of a waiting row as listed now: what a page would send with its confirm. */
     seenOf: async (pid: number) => {
       const row = (await s.req('GET', at('/pending'))).body.find((r: { id: number }) => r.id === pid)
-      return { label: row.label, kind: row.order?.kind ?? null, marked: row.dupPrice !== null }
+      return { label: row.label, kind: row.bookKind, marked: row.dupPrice !== null }
     },
     detail: async () => (await s.req('GET', at(''))).body,
     books: async () => (await s.req('GET', at(''))).body.books,

@@ -47,6 +47,7 @@ describe('listIbPending', () => {
     expect(rows[0]).toEqual({
       id: exact, captureId: 7, side: 'buy', shares: 12, price: 310_200n, fee: null, filledOn: A_DAY, dateRead: true, dupPrice: null, orderPrice: 314_000n,
       createdAt: expect.any(String), dateAfterToday: false, hasImage: true, imageKept: false, label: 'as-expected', edited: false, cycleClosed: false,
+      orderKind: null, bookKind: 'main', settledByHand: false,
       order: { side: 'buy', type: 'loc', kind: 'main', price: 314_000n, shares: 12, outcome: 'filled', fillPrice: 310_200n },
     })
     expect(rows[1]!.order).toBeNull()
@@ -163,10 +164,10 @@ describe('editIbPending', () => {
     }
   })
 
-  test('accepts a date after today; an order kind in the body is ignored', async () => {
+  test('accepts a date after today', async () => {
     const t = await setup()
     const id = await t.pending()
-    await editIbPending(t.run, id, { ...GOOD, filledOn: '2026-12-20', orderKind: 'no-such-kind' }, t.deps)
+    await editIbPending(t.run, id, { ...GOOD, filledOn: '2026-12-20' }, t.deps)
     expect((await t.stored(id))!.filledOn).toBe('2026-12-20')
   })
 

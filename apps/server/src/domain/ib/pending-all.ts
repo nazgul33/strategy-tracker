@@ -49,12 +49,17 @@ function confirmDay(run: IbRunRow, day: string, result: IbConfirmAllResult, deps
       placeOfFill({ orderKind: r.order?.kind ?? null, takeProfitType: run.takeProfitType, afterClose: false, judged: judgedOf.get(r.id) })
     const closed = rows.filter((r) => r.cycleClosed)
     const open = rows.filter((r) => !r.cycleClosed)
-    const marked = open.filter((r) => r.dupPrice !== null)
-    const unmarked = open.filter((r) => r.dupPrice === null)
+    const byHand = open.filter((r) => r.settledByHand)
+    const rest = open.filter((r) => !r.settledByHand)
+    const marked = rest.filter((r) => r.dupPrice !== null)
+    const unmarked = rest.filter((r) => r.dupPrice === null)
     const dated = unmarked.filter((r) => r.dateRead)
-    const attempt = dated.filter((r) => r.label === 'as-expected').sort((a, b) => rankOf(a.side, placeOf(a)) - rankOf(b.side, placeOf(b)) || a.id - b.id)
+    // A saved kind that is not the matched order's is the owner's own statement: the row is not "as expected" any more.
+    const attempt = dated.filter((r) => r.label === 'as-expected' && (r.orderKind === null || r.orderKind === r.order?.kind))
+      .sort((a, b) => rankOf(a.side, placeOf(a)) - rankOf(b.side, placeOf(b)) || a.id - b.id)
     const skipped = () => {
       result.skippedClosedCycle += closed.length
+      result.skippedSettledByHand += byHand.length
       result.skippedDuplicates += marked.length
       result.skippedUndated += unmarked.length - dated.length
       result.skippedLabel += dated.length - attempt.length
@@ -70,7 +75,7 @@ function confirmDay(run: IbRunRow, day: string, result: IbConfirmAllResult, deps
       return deps.repos.ibPendingRepo.confirmMany(run.id, items.map((i) => ({ id: i.id, fill: i.fill, review: reviewOf(i.row!, run.ticker, 'confirmed', i.fill) })), closing)
     }
     try {
-      const ids = await bookIbFillsLocked(run, attempt.map((r) => ({ body: confirmBody(r, r.order?.kind), orderPrice: r.orderPrice, judged: judgedOf.get(r.id) })), { source: 'capture', acceptCycleEnd: accepting, store }, deps)
+      const ids = await bookIbFillsLocked(run, attempt.map((r) => ({ body: confirmBody(r, r.bookKind ?? undefined), orderPrice: r.orderPrice, judged: judgedOf.get(r.id) })), { source: 'capture', acceptCycleEnd: accepting, store }, deps)
       skipped()
       if (ids === null) { refuse('ib-not-pending'); return none }
       result.confirmed += attempt.length

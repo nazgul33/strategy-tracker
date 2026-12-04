@@ -39,7 +39,7 @@ describe('fake ibPendingRepo behaves like the real one', () => {
     const f = makeIbFakes()
     const r = f.repos.ibPendingRepo
     const [id, toConfirm, toReject] = await r.insertMany([row(7, { dateRead: false, dupPrice: 400_000n, orderPrice: 400_000n }), row(7), row(7)]) as [number, number, number]
-    const patch = { side: 'sell' as const, shares: 5, price: 462_500n, fee: 9, filledOn: '2026-11-04' }
+    const patch = { side: 'sell' as const, shares: 5, price: 462_500n, fee: 9, filledOn: '2026-11-04', orderKind: 'average' }
     expect(await r.update(7, id, patch)).toBe(true)
     const after = (await r.get(7, id))!
     expect(after).toMatchObject({ ...patch, dateRead: false, dupPrice: 400_000n, orderPrice: 400_000n, status: 'pending' })
@@ -64,7 +64,7 @@ describe('fake ibPendingRepo behaves like the real one', () => {
     expect(fresh.detectedAt).not.toBeNull()
     expect(await r.get(7, undated)).toMatchObject({ detectedFee: null, detectedFilledOn: '2026-11-05', dateRead: false })
 
-    expect(await r.update(7, id, { side: 'sell', shares: 5, price: 462_500n, fee: null, filledOn: '2026-11-04' })).toBe(true)
+    expect(await r.update(7, id, { side: 'sell', shares: 5, price: 462_500n, fee: null, filledOn: '2026-11-04', orderKind: null })).toBe(true)
     const after = (await r.get(7, id))!
     expect(after).toMatchObject({ side: 'sell', shares: 5, price: 462_500n, fee: null, filledOn: '2026-11-04', ...frozen })
     expect(after.detectedAt).toBe(fresh.detectedAt)

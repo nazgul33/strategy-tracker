@@ -192,7 +192,7 @@ export interface IbPendingRow {
   detectedAt: string | null
 }
 export type NewIbPending = Omit<IbPendingRow, 'id' | 'status' | 'createdAt' | 'orderKind' | 'detectedSide' | 'detectedShares' | 'detectedPrice' | 'detectedFee' | 'detectedFilledOn' | 'detectedAt'>
-export type IbPendingPatch = Pick<IbPendingRow, 'side' | 'shares' | 'price' | 'fee' | 'filledOn'>
+export type IbPendingPatch = Pick<IbPendingRow, 'side' | 'shares' | 'price' | 'fee' | 'filledOn' | 'orderKind'>
 export interface IbPendingRepo {
   /** Ascending filledOn, then id; every status when omitted. */
   listForRun(runId: number, status?: IbPendingStatus): Promise<IbPendingRow[]>

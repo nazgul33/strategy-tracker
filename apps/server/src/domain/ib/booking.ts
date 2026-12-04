@@ -15,7 +15,7 @@ import type { IbWriteAccept } from './write-errors'
 export { IbNotFoundError }
 
 const TAKE_PROFIT = 'take-profit'
-const ORDER_KINDS: readonly IbOrderKind[] = ['main', 'average', 'ladder', 'quarter', 'take-profit', 'reverse-sell', 'reverse-buy']
+export const ORDER_KINDS: readonly IbOrderKind[] = ['main', 'average', 'ladder', 'quarter', 'take-profit', 'reverse-sell', 'reverse-buy']
 
 /** `afterClose`: the body's box, undefined when the body does not have it. */
 export type ParsedFill = Omit<IbFillPatch, 'fee' | 'dayPart'> & { fee: number | null; afterClose: boolean | undefined }

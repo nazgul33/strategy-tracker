@@ -82,7 +82,7 @@ describeIf('db integration: IB pending fills', () => {
     const [id, toConfirm, toReject] = await repos.ibPendingRepo.insertMany([
       row(run, cap, { dateRead: false, dupPrice: 400_000n, orderPrice: 400_000n }), row(run, cap), row(run, cap),
     ]) as [number, number, number]
-    const patch = { side: 'sell' as const, shares: 5, price: 462_500n, fee: 9, filledOn: '2026-11-04' }
+    const patch = { side: 'sell' as const, shares: 5, price: 462_500n, fee: 9, filledOn: '2026-11-04', orderKind: 'average' }
     expect(await repos.ibPendingRepo.update(run, id, patch)).toBe(true)
     const after = (await repos.ibPendingRepo.get(run, id))!
     expect(after).toMatchObject({ ...patch, dateRead: false, dupPrice: 400_000n, orderPrice: 400_000n, status: 'pending' })
@@ -111,7 +111,7 @@ describeIf('db integration: IB pending fills', () => {
     expect(typeof fresh.detectedPrice).toBe('bigint')
     expect(await repos.ibPendingRepo.get(run, undated)).toMatchObject({ detectedFee: null, detectedFilledOn: '2026-11-05', dateRead: false })
 
-    expect(await repos.ibPendingRepo.update(run, id, { side: 'sell', shares: 5, price: 462_500n, fee: null, filledOn: '2026-11-04' })).toBe(true)
+    expect(await repos.ibPendingRepo.update(run, id, { side: 'sell', shares: 5, price: 462_500n, fee: null, filledOn: '2026-11-04', orderKind: null })).toBe(true)
     const after = (await repos.ibPendingRepo.get(run, id))!
     expect(after).toMatchObject({ side: 'sell', shares: 5, price: 462_500n, fee: null, filledOn: '2026-11-04', ...frozen })
     expect(after.detectedAt).toBe(fresh.detectedAt)

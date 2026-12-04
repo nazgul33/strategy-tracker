@@ -41,9 +41,9 @@ export function editIbPending(run: IbRunRow, id: number, body: unknown, deps: Ib
     await loadIbPending(run, id, deps)
     const b: any = body !== null && typeof body === 'object' ? body : {}
     const noFee = b.fee === undefined || b.fee === null || b.fee === ''
-    // A waiting row has no order kind or place: the body's are not read.
-    const p = parseIbFill({ ...b, fee: noFee ? undefined : b.fee, orderKind: undefined, afterClose: undefined }, ANY_DAY)
-    const patch = { side: p.side, shares: p.shares, price: p.price, fee: noFee ? null : p.fee, filledOn: p.filledOn }
+    // The order kind is the typed fill's (absent or null stores null); a waiting row has no place, so the box is not read.
+    const p = parseIbFill({ ...b, fee: noFee ? undefined : b.fee, afterClose: undefined }, ANY_DAY)
+    const patch = { side: p.side, shares: p.shares, price: p.price, fee: noFee ? null : p.fee, filledOn: p.filledOn, orderKind: p.orderKind }
     if (!(await deps.repos.ibPendingRepo.update(run.id, id, patch))) throw new DomainError('ib-not-pending')
   })
 }
@@ -77,9 +77,10 @@ export const parseKeepImage = (body: unknown): boolean =>
   body !== null && typeof body === 'object' && (body as { keepImage?: unknown }).keepImage === true
 
 /**
- * Books a waiting row as a fill with source `capture`, the kind of the order it matches (none when it matches no order) and its order price.
+ * Books a waiting row as a fill with source `capture`, its `bookKind` (the kind the owner saved on it, else the kind of the order it matches, else
+ * none) and its order price.
  * One hold of the run lock: the row is read as waiting, the fill passes every check of a typed fill, and the row flips with the fill's store in
- * one transaction (`ibPendingRepo.confirm`). Nothing is written when a check refuses. When the row's label, order kind or possible-duplicate
+ * one transaction (`ibPendingRepo.confirm`). Nothing is written when a check refuses. When the row's label, book kind or possible-duplicate
  * mark, worked out again under the lock, is not what `seen` says, the answer is `ib-pending-changed` and nothing is written.
  * The frozen record of the decision, built from the fill as booked, and for `keepImage` the keep flag of the screenshot are stored in that same
  * transaction, so a refused confirm keeps nothing and records nothing.
@@ -91,12 +92,13 @@ export async function confirmIbPending(
     const row = await loadIbPending(run, id, deps)
     const found = (await listIbPendingPlaced(run, deps, [row.filledOn])).find((r) => r.view.id === id)
     const view = found?.view
-    const kind = view?.order?.kind
-    if (view?.label !== seen.label || (kind ?? null) !== seen.kind || (view.dupPrice !== null) !== seen.marked) {
+    if (view?.label !== seen.label || view.bookKind !== seen.kind || (view.dupPrice !== null) !== seen.marked) {
       throw new DomainError('ib-pending-changed')
     }
-    const fillId = await bookIbFillLocked(run, confirmBody(row, kind), {
-      source: 'capture', orderPrice: row.orderPrice, judged: found?.judged, ...accept,
+    // The judged place belongs to the matched order: a saved kind of another order gets the typed rule's place.
+    const judged = view.bookKind === (view.order?.kind ?? null) ? found?.judged : undefined
+    const fillId = await bookIbFillLocked(run, confirmBody(row, view.bookKind ?? undefined), {
+      source: 'capture', orderPrice: row.orderPrice, judged, ...accept,
       store: (fill, closing) => deps.repos.ibPendingRepo.confirm(run.id, id, fill, { review: reviewOf(row, run.ticker, 'confirmed', fill), keep: keepImage, closing }),
     }, deps)
     if (fillId === null) throw new DomainError('ib-not-pending')

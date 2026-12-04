@@ -59,7 +59,7 @@ export function getIbPendingRepo(db: Db): IbPendingRepo {
     },
     async update(runId, id, p) {
       const [res] = await db.update(s.ibPendingFills)
-        .set({ side: p.side, shares: p.shares, price: p.price, fee: p.fee, filledOn: p.filledOn })
+        .set({ side: p.side, shares: p.shares, price: p.price, fee: p.fee, filledOn: p.filledOn, orderKind: p.orderKind })
         .where(pendingWhere(runId, id))
       return res.affectedRows > 0
     },

@@ -16,7 +16,7 @@ export interface IbPendingDeps extends IbReadDeps {
   }
 }
 
-export interface IbPendingView extends Omit<IbPendingRow, 'runId' | 'status' | 'orderKind' | 'detectedSide' | 'detectedShares' | 'detectedPrice' | 'detectedFee' | 'detectedFilledOn' | 'detectedAt'> {
+export interface IbPendingView extends Omit<IbPendingRow, 'runId' | 'status' | 'detectedSide' | 'detectedShares' | 'detectedPrice' | 'detectedFee' | 'detectedFilledOn' | 'detectedAt'> {
   /** The stored mark, or failing that the one computed now: against the fills booked since the row arrived (`currentMarks`), or from a booked fill of its day and side that no one sent order explains (`looseMarks`). The price of the fill it may duplicate. Never stored. */
   dupPrice: bigint | null
   dateAfterToday: boolean
@@ -25,6 +25,12 @@ export interface IbPendingView extends Omit<IbPendingRow, 'runId' | 'status' | '
   cycleClosed: boolean
   /** The row's screenshot is kept for review (the flag is only ever raised): a decision on this row asks nothing about keeping. */
   imageKept: boolean
+  /** The order kind the owner saved on the row (`orderKind` of the row itself), null for none. Labels and marks do not read it. */
+  orderKind: string | null
+  /** The kind a confirm books: the saved one, else the matched order's, else none. */
+  bookKind: string | null
+  /** The row's day was settled with "Edit and book" (a `manual` mark): "Confirm all" leaves its rows. */
+  settledByHand: boolean
   label: IbPendingLabel
   /** The owner changed side, shares, price, date or fee from what the intake wrote (`isIbEdited`). The values read are not part of the view. */
   edited: boolean
@@ -77,20 +83,23 @@ export async function listIbPendingPlaced(run: IbRunRow, deps: IbPendingDeps, da
   const days = new Set(rows.map((r) => r.filledOn))
   const booked = (await deps.repos.ibFillRepo.listForRun(run.id)).filter((f) => days.has(f.filledOn))
   const captureIds = [...new Set(rows.map((r) => r.captureId))]
-  const [withImage, keptImage, labels, closedFrom] = await Promise.all([
+  const [withImage, keptImage, labels, closedFrom, marks] = await Promise.all([
     deps.repos.captureImageRepo.existingIds(captureIds),
     deps.repos.captureImageRepo.keptIds(captureIds),
     labelWaiting(run, rows, booked, deps),
     closedFromOf(run, deps),
+    deps.repos.ibSettledDayRepo.listForRun(run.id),
   ])
+  const byHand = new Set(marks.filter((m) => m.how === 'manual').map((m) => m.tradeDate))
   const { labelled, days: expected } = labels
-  const marks = shownMarks(run.ticker, rows, expected, booked, deps.now.today)
+  const dups = shownMarks(run.ticker, rows, expected, booked, deps.now.today)
   return rows.map((r) => {
     const { label, row } = labelled.get(r.id)!
     const view: IbPendingView = {
       id: r.id, captureId: r.captureId, side: r.side, shares: r.shares, price: r.price, fee: r.fee, filledOn: r.filledOn, dateRead: r.dateRead,
-      dateAfterToday: r.filledOn > deps.now.today, dupPrice: marks.get(r.id) ?? null, orderPrice: r.orderPrice, hasImage: withImage.has(r.captureId), imageKept: keptImage.has(r.captureId), createdAt: r.createdAt,
+      dateAfterToday: r.filledOn > deps.now.today, dupPrice: dups.get(r.id) ?? null, orderPrice: r.orderPrice, hasImage: withImage.has(r.captureId), imageKept: keptImage.has(r.captureId), createdAt: r.createdAt,
       label, edited: isIbEdited(r), cycleClosed: closedFrom === null || r.filledOn < closedFrom,
+      orderKind: r.orderKind, bookKind: r.orderKind ?? row?.order.kind ?? null, settledByHand: byHand.has(r.filledOn),
       order: row === null ? null : {
         side: row.order.side, type: row.order.type, kind: row.order.kind, price: row.order.price, shares: row.order.shares, outcome: row.outcome, fillPrice: row.fillPrice,
       },

@@ -47,7 +47,7 @@ export function makeIbPendingFake(ibFillRepo: Pick<IbFillRepo, 'insert' | 'delet
     async update(runId: number, id: number, p: IbPendingPatch) {
       const r = findPending(runId, id)
       if (!r) return false
-      Object.assign(r, { side: p.side, shares: p.shares, price: p.price, fee: p.fee, filledOn: p.filledOn })
+      Object.assign(r, { side: p.side, shares: p.shares, price: p.price, fee: p.fee, filledOn: p.filledOn, orderKind: p.orderKind })
       return true
     },
     async confirm(runId: number, id: number, fill: NewIbFill, { review, keep, closing }: { review: NewIbVisionReview; keep: boolean; closing?: IbClosing }) {
