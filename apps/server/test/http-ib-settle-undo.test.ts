@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { ensureCycle } from '../src/domain/ib/cycles'
 import { A_DAY, A_NEXT, A_START, order } from './ib-assumed-fixture'
 import { FRI, TUE_AM_ISO, assumedHttp, fillBody } from './ib-assumed-http-fixture'
 import { CHATS, undoSetup } from './ib-settle-undo-fixture'
@@ -136,5 +137,54 @@ describe('a settle that ended its cycle', () => {
     const cycleId = s.f.ib.cycles[0]!.id
     await s.f.repos.ibSettledDayRepo.settle(s.runId, { cycleId, how: 'close', endedCycle: true }, [], [])
     expect(await s.req('DELETE', `/api/ib/runs/${s.runId}/settles/${older.id}`)).toEqual({ status: 422, body: { error: 'ib-cycle-closed' } })
+  })
+})
+
+describe('an Undo never ends a cycle', () => {
+  const refused = { status: 422, body: { error: 'ib-undo-ends-cycle' } }
+  const THU = '2026-12-10'
+
+  /**
+   * "Filled as assumed" through Monday, a sale of 10 typed, "Edit and book" Tuesday with a buy of 50, and the sale edited to 112: it rests on
+   * the 50 shares that the last settle bought. The edit keeps the sale's id, so it is no later entry.
+   */
+  async function saleResting(sale: { filledOn: string; orderKind?: 'take-profit'; shares: number }) {
+    const u = await undoSetup()
+    expect((await u.s.settle(A_DAY)).status).toBe(200)
+    const body = (shares: number) => fillBody('sell', shares, '33', sale.filledOn, sale.orderKind)
+    const id = (await u.s.addFill(body(10))).body.id as number
+    expect((await u.s.settleByHand(A_NEXT, [{ side: 'buy', shares: 50, price: '31', orderKind: 'main' }])).status).toBe(201)
+    return { u, id, body, settle: await u.record() }
+  }
+
+  test('the Undo of a settle whose fills a changed older fill rests on is refused with ib-undo-ends-cycle, nothing is written, and no cycle opens', async () => {
+    const { u, id, body, settle } = await saleResting({ filledOn: '2026-12-09', shares: 10 })
+    expect((await u.s.editFill(id, body(112))).status).toBe(204)
+    expect((await u.s.detail()).lastSettle).toMatchObject({ id: settle.id, undoable: true, blockedBy: null })
+    const before = u.s.stored()
+    expect(await u.undo(settle.id)).toEqual(refused)
+    expect(u.s.stored()).toEqual(before)
+    u.s.setNow('2026-12-10T15:00:00Z')
+    expect((await u.s.detail()).cycle.seq).toBe(1)
+    await ensureCycle(await u.run(), u.s.f.repos, THU)
+    expect(u.s.f.ib.cycles.map((c) => c.seq)).toEqual([1])
+  })
+
+  test('the same with the sale dated before the order day: the Undo would open the next cycle itself, and is refused', async () => {
+    const { u, id, body, settle } = await saleResting({ filledOn: A_NEXT, orderKind: 'take-profit', shares: 10 })
+    expect((await u.s.editFill(id, body(112))).status).toBe(204)
+    const before = u.s.stored()
+    expect(await u.undo(settle.id)).toEqual(refused)
+    expect(u.s.stored()).toEqual(before)
+    expect(u.s.f.ib.cycles.map((c) => c.seq)).toEqual([1])
+  })
+
+  test('once the sale is edited back, the Undo is allowed', async () => {
+    const { u, id, body, settle } = await saleResting({ filledOn: '2026-12-09', shares: 10 })
+    expect((await u.s.editFill(id, body(112))).status).toBe(204)
+    expect(await u.undo(settle.id)).toEqual(refused)
+    expect((await u.s.editFill(id, body(10))).status).toBe(204)
+    expect(await u.undo(settle.id)).toMatchObject({ status: 200, body: { days: [A_NEXT], fills: 1 } })
+    expect(u.s.f.ib.cycles.map((c) => c.seq)).toEqual([1])
   })
 })

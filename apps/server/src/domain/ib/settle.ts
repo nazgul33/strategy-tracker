@@ -41,7 +41,7 @@ export async function openNextCycle(run: IbRunRow, deps: IbReadDeps, target: ISO
   try {
     await endWrite(run, deps, target)
   } catch (e) {
-    console.error('ib cycle after a settle failed:', { runId: run.id }, String(e))
+    console.error('ib cycle after a settle or an undo failed:', { runId: run.id }, String(e))
   }
 }
 

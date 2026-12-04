@@ -346,15 +346,18 @@ and never meets orders already sent under a next cycle.
 **The check.** Under the run lock (`withRunLock`), `beginWrite`, then in this order: the record (404 `not found` when it is not the run's),
 `ended_cycle` or a cycle that is not the latest or has ended (`ib-cycle-closed`), the newest record of the cycle (`ib-settle-not-latest`),
 the high ids (`ib-settle-has-later`), then `checkBooked` on the booked entries without the settle's fills and marks (its own codes, no
-`ib-settle-first` remap: the days become assumed again on purpose). Then `ibSettleRepo.undo`, one transaction that deletes the record's
-fills (`settle_id`), its marks (`settle_id`) and the record; then `endWrite` (logged on failure, as `openNextCycle` does). Removing fills
-of a cycle that has not ended cannot end it (the days come back on assumption, and an end that rests on an assumption only waits), so the
-Undo needs no cycle-end acceptance. New file `domain/ib/settle-undo.ts`.
+`ib-settle-first` remap: the days become assumed again on purpose), then the end check on the same entries (`endsCycleAfter`, at the
+horizon a write uses: the later of the order day and the trading day after the newest booked fill of the cycle): when, without the record,
+the cycle would end or look ended (an end, or a blocked end), the Undo is refused with 422 `ib-undo-ends-cycle` and nothing is written (an
+older fill edited after the settle keeps its id, so it is no later entry, and can rest on the settle's fills; the days come back as assumed
+days that hold nothing back, so the books check alone would not see the end). An Undo therefore never ends a cycle and needs no
+acceptance. Then `ibSettleRepo.undo`, one transaction that deletes the record's fills (`settle_id`), its marks (`settle_id`) and the
+record; then `endWrite` (logged on failure, as `openNextCycle` does). New file `domain/ib/settle-undo.ts`.
 
 **The route.** `DELETE /api/ib/runs/:id/settles/:settleId` (`http/routes/ib-entries.ts`, beside the settle routes): 200
 `{ days: ISODate[], fills: number, resent: boolean }` (`resent` from `resendAfter`, the full `sendChangedOrders`, as after a settle);
 404 `not found` for an unknown run or settle; 409 `ib-settle-not-latest` and 409 `ib-settle-has-later` (added to `ibFail`'s 409 list: the
-page is out of date or a later entry exists); 422 `ib-cycle-closed` and the books check's codes (as every write's).
+page is out of date or a later entry exists); 422 `ib-cycle-closed`, `ib-undo-ends-cycle` and the books check's codes (as every write's).
 
 **What the run detail carries.** `lastSettle` (`IbRunDetail`, built in `settle-undo.ts` from `ibSettleRepo.latestForCycle(runId,
 cycleId)` of the latest cycle, read by `loadIbDetail` only, not by `loadIbParts`): null when the latest cycle has no record; else
@@ -793,6 +796,7 @@ The settle record is written by the domain; the reply to a settle is as today.
   `ib-cycle-end-why-wait-close`, `ib-cycle-end-why-sale-before-close` (decision 17)
 - `ibErr.ib-settle-not-latest` "A newer settle exists. Reload the page." / "더 최근의 확정이 있습니다. 페이지를 새로 고치세요."
 - `ibErr.ib-settle-has-later` "A fill or correction entered after this settle depends on it. Delete it first." / "이 확정 뒤에 입력한 체결이나 보정이 있습니다. 먼저 그것을 삭제하세요."
+- `ibErr.ib-undo-ends-cycle` "Undoing this settle would end the cycle: a fill changed after it relies on its fills. Change that fill back first." / "이 확정을 되돌리면 사이클이 끝납니다. 확정 뒤에 바꾼 체결이 이 확정의 체결에 기대고 있습니다. 먼저 그 체결을 되돌리세요."
 
 ## Tests and the smoke: the measured blast radius
 

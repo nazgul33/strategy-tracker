@@ -1,7 +1,8 @@
 import { DomainError, type ISODate } from '@st/core'
 import { withRunLock } from '../run-lock'
+import { endsCycleAfter, horizonOf } from './cycle-end'
 import { beginWrite, checkBooked, IbNotFoundError } from './entry'
-import type { IbParts } from './load'
+import { cycleFillRows, type IbParts } from './load'
 import type { IbRunRow, IbSettleHow, IbSettleRow } from './repo-types'
 import type { IbReadDeps } from './runs'
 import { openNextCycle } from './settle'
@@ -35,8 +36,9 @@ export function lastSettleView(parts: IbParts, row: IbSettleRow | null): IbLastS
  * come back as assumed days. Under the run lock, in this order: no such record of the run (`IbNotFoundError`); a record that ended the
  * cycle, a cycle that is not the latest or one that has ended (`ib-cycle-closed`); a record that is not the newest of its cycle
  * (`ib-settle-not-latest`); a fill or a correction written after it (`ib-settle-has-later`); then the booked entries without the record's
- * fills and marks must pass the books check and the cycle-end check on their own (their own codes, no remap to `ib-settle-first`). Removing
- * the fills of a cycle that has not ended cannot end it, so no cycle-end acceptance is asked.
+ * fills and marks must pass the books check and the cycle-end check on their own (their own codes, no remap to `ib-settle-first`), and the
+ * cycle must not end or look ended without them (`ib-undo-ends-cycle`: an older fill edited after the settle can rest on its fills, and
+ * the days come back as assumed days that hold nothing back). An Undo never ends a cycle, so it asks no acceptance.
  */
 export function undoIbSettle(run: IbRunRow, settleId: number, deps: IbReadDeps): Promise<{ days: ISODate[]; fills: number }> {
   return withRunLock(run.id, async () => {
@@ -48,7 +50,10 @@ export function undoIbSettle(run: IbRunRow, settleId: number, deps: IbReadDeps):
     if ((await deps.repos.ibSettleRepo.latestForCycle(current.id, cycle.id))?.id !== row.id) throw new DomainError('ib-settle-not-latest')
     if (hasLaterEntry(parts, row)) throw new DomainError('ib-settle-has-later')
     const gone = new Set(row.fillIds)
-    checkBooked({ ...parts, fills: parts.fills.filter((f) => !gone.has(f.id)), settled: parts.settled.filter((d) => d.settleId !== row.id) }, cycle, target)
+    const then = { ...parts, fills: parts.fills.filter((f) => !gone.has(f.id)), settled: parts.settled.filter((d) => d.settleId !== row.id) }
+    checkBooked(then, cycle, target)
+    const horizon = horizonOf(target, cycleFillRows(then, cycle).map((f) => f.filledOn))
+    if (endsCycleAfter(then, cycle, horizon, null) !== null) throw new DomainError('ib-undo-ends-cycle')
     const days = parts.settled.filter((d) => d.settleId === row.id).map((d) => d.tradeDate)
     if (!(await deps.repos.ibSettleRepo.undo(current.id, row.id))) throw new IbNotFoundError()
     await openNextCycle(current, deps, target)
