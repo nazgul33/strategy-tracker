@@ -53,14 +53,17 @@ async function labelWaiting(
 }
 
 /**
- * The day before which a waiting row is dated in an ended cycle: the latest cycle's start, or null when the latest cycle has itself ended
- * (decision 14: every row is then closed). The parts are loaded for the order day, the one a write would be checked on.
+ * Whether a waiting row dated so is in an ended cycle (decision 14): any row once the latest cycle has itself ended, otherwise a row dated on
+ * or after the first cycle's start and before the latest cycle's start. A row dated before the run began is in no cycle: its confirm answers
+ * `ib-before-start`. The parts are loaded for the order day, the one a write would be checked on.
  */
-async function closedFromOf(run: IbRunRow, deps: IbPendingDeps): Promise<ISODate | null> {
+async function inEndedCycleOf(run: IbRunRow, deps: IbPendingDeps): Promise<(date: ISODate) => boolean> {
   const parts = await loadIbParts(run, deps.repos, orderDay(deps.now))
+  const first = parts.cycles[0]
   const latest = parts.cycles.at(-1)
-  if (latest === undefined) return null
-  return latestEnded(parts, await deps.repos.ibSettleRepo.latestForCycle(run.id, latest.id)) ? null : latest.startDate
+  if (first === undefined || latest === undefined) return () => true
+  if (latestEnded(parts, await deps.repos.ibSettleRepo.latestForCycle(run.id, latest.id))) return () => true
+  return (date) => date >= first.startDate && date < latest.startDate
 }
 
 /**
@@ -83,11 +86,11 @@ export async function listIbPendingPlaced(run: IbRunRow, deps: IbPendingDeps, da
   const days = new Set(rows.map((r) => r.filledOn))
   const booked = (await deps.repos.ibFillRepo.listForRun(run.id)).filter((f) => days.has(f.filledOn))
   const captureIds = [...new Set(rows.map((r) => r.captureId))]
-  const [withImage, keptImage, labels, closedFrom, marks] = await Promise.all([
+  const [withImage, keptImage, labels, inEndedCycle, marks] = await Promise.all([
     deps.repos.captureImageRepo.existingIds(captureIds),
     deps.repos.captureImageRepo.keptIds(captureIds),
     labelWaiting(run, rows, booked, deps),
-    closedFromOf(run, deps),
+    inEndedCycleOf(run, deps),
     deps.repos.ibSettledDayRepo.listForRun(run.id),
   ])
   const byHand = new Set(marks.filter((m) => m.how === 'manual').map((m) => m.tradeDate))
@@ -98,7 +101,7 @@ export async function listIbPendingPlaced(run: IbRunRow, deps: IbPendingDeps, da
     const view: IbPendingView = {
       id: r.id, captureId: r.captureId, side: r.side, shares: r.shares, price: r.price, fee: r.fee, filledOn: r.filledOn, dateRead: r.dateRead,
       dateAfterToday: r.filledOn > deps.now.today, dupPrice: dups.get(r.id) ?? null, orderPrice: r.orderPrice, hasImage: withImage.has(r.captureId), imageKept: keptImage.has(r.captureId), createdAt: r.createdAt,
-      label, edited: isIbEdited(r), cycleClosed: closedFrom === null || r.filledOn < closedFrom,
+      label, edited: isIbEdited(r), cycleClosed: inEndedCycle(r.filledOn),
       orderKind: r.orderKind, bookKind: r.orderKind ?? row?.order.kind ?? null, settledByHand: byHand.has(r.filledOn),
       order: row === null ? null : {
         side: row.order.side, type: row.order.type, kind: row.order.kind, price: row.order.price, shares: row.order.shares, outcome: row.outcome, fillPrice: row.fillPrice,
