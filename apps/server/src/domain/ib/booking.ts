@@ -3,14 +3,15 @@ import { centsFromUsd, feeCents } from '@st/core/money'
 import type { IbDayPlace, IbOrderKind } from '@st/strategies/infinite-buying'
 import { withRunLock } from '../run-lock'
 import { isInt32 } from '../vr/runs'
+import { earlyLostDates } from './assumed-early'
 import { beginWrite, checkWrite, endWrite, IbNotFoundError, isIsoDate, landing, usd, WOULD_BE_FILL_ID, wouldBeFills } from './entry'
 import { guardCycleEnd, horizonOf } from './cycle-end'
 import { cycleOfFill } from './entry-views'
 import { placeOfFill } from './fill-place'
 import type { IbParts } from './load'
-import type { IbClosing, IbFillPatch, IbFillRow, IbRunRow, NewIbFill } from './repo-types'
+import type { IbClosing, IbCycleRow, IbFillPatch, IbFillRow, IbRunRow, NewIbFill } from './repo-types'
 import type { IbReadDeps } from './runs'
-import type { IbWriteAccept } from './write-errors'
+import { IbEarlyLostError, type IbWriteAccept } from './write-errors'
 
 export { IbNotFoundError }
 
@@ -69,8 +70,18 @@ export interface FillOrigin {
   judged?: IbDayPlace | null
   /** The request accepts that the write ends the cycle (decision 15). */
   acceptCycleEnd?: boolean
+  /** A typed fill only: the write is refused when it makes an early sale stop counting (decision 8), unless the request accepts it. */
+  refuseEarlyLoss?: boolean
+  acceptEarlyLoss?: boolean
   /** Stores the fill in place of a plain insert, with the closing of an accepted cycle end. Null: nothing was stored. */
   store?: (fill: NewIbFill, closing: IbClosing | undefined) => Promise<number | null>
+}
+
+/** The early-sale check of a typed fill's write, after the cycle-end check: the sales it would make stop counting are named, nothing is written. */
+function checkEarlyLoss(now: IbParts, then: IbParts, cycle: IbCycleRow, accept: IbWriteAccept): void {
+  if (accept.acceptEarlyLoss === true) return
+  const dates = earlyLostDates(now, then, cycle)
+  if (dates.length > 0) throw new IbEarlyLostError(dates)
 }
 
 /** A take-profit sale settles nothing, so the cycle-end check holds its day to the close (decision 17). */
@@ -89,6 +100,7 @@ export async function bookIbFillLocked(run: IbRunRow, body: unknown, origin: Fil
   const then = withFills(parts, [...parts.fills, wouldBeRow(run.id, patch, origin)])
   checkWrite(parts, then, cycle, patch.filledOn, target)
   const closing = guardCycleEnd(run, then, cycle, horizonOf(target, [patch.filledOn]), saleDayOf(patch), origin)
+  if (origin.refuseEarlyLoss === true) checkEarlyLoss(parts, then, cycle, origin)
   const fill: NewIbFill = { runId: run.id, ...patch, source: origin.source, orderPrice: origin.orderPrice }
   const id = origin.store === undefined ? await deps.repos.ibFillRepo.insert(fill, closing) : await origin.store(fill, closing)
   if (id === null) return null
@@ -144,7 +156,7 @@ export async function bookIbFillsLocked(
 }
 
 export function addIbFill(run: IbRunRow, body: unknown, deps: IbReadDeps, accept: IbWriteAccept = {}): Promise<number> {
-  return withRunLock(run.id, async () => (await bookIbFillLocked(run, body, { source: 'manual', orderPrice: null, ...accept }, deps))!)
+  return withRunLock(run.id, async () => (await bookIbFillLocked(run, body, { source: 'manual', orderPrice: null, refuseEarlyLoss: true, ...accept }, deps))!)
 }
 
 /**
@@ -170,6 +182,7 @@ export function editIbFill(run: IbRunRow, fillId: number, body: unknown, deps: I
     const then = withFills(parts, parts.fills.map((f) => (f.id === fillId ? { ...f, ...patch } : f)))
     checkWrite(parts, then, cycle, day, target)
     const closing = guardCycleEnd(run, then, cycle, horizonOf(target, [stored.filledOn, patch.filledOn]), saleDayOf(patch), accept)
+    checkEarlyLoss(parts, then, cycle, accept)
     await deps.repos.ibFillRepo.update(run.id, fillId, patch, closing)
     await endWrite(current, deps, target)
   })
@@ -185,6 +198,7 @@ export function deleteIbFill(run: IbRunRow, fillId: number, deps: IbReadDeps, ac
     const then = withFills(parts, parts.fills.filter((f) => f.id !== fillId))
     checkWrite(parts, then, cycle, stored.filledOn, target)
     const closing = guardCycleEnd(run, then, cycle, horizonOf(target, [stored.filledOn]), null, accept)
+    checkEarlyLoss(parts, then, cycle, accept)
     await deps.repos.ibFillRepo.deleteById(run.id, fillId, closing)
     await endWrite(current, deps, target)
   })

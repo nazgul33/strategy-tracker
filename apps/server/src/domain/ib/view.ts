@@ -7,7 +7,7 @@ import {
 } from '@st/strategies/infinite-buying'
 import type { RunStatus } from '../repo-types'
 import { assumption, countedFillsOf, type IbAssumption } from './assumed'
-import { assumedExplain, assumedForPlan, warnDays, type IbAssumedDayView, type IbEarlyView } from './assumed-views'
+import { assumedExplain, assumedForPlan, settledByFills, warnDays, type IbAssumedDayView, type IbEarlyView } from './assumed-views'
 import { cashLanding } from './cash-rule'
 import type { IbExpectedSplit } from './expected-split'
 import { paramsOf, type IbParts } from './load'
@@ -72,6 +72,8 @@ export interface IbRunDetail {
   sent: 'none' | 'same' | 'differs'
   /** `warnDays`': the days a typed fill would settle. */
   warnDays: { date: ISODate; assumedFills: number | null }[]
+  /** `settledByFills`': the days that would be assumed days but for their booked fills, with those fills' ids. */
+  settledByFills: { date: ISODate; fillIds: number[] }[]
   /** The reverse threshold on the order day, and the change that waits to apply (`reverseView`). */
   reverse: IbReverseView
   /** Whether a cash correction is accepted now: the latest cycle has no buy and does not wait to be settled (`cashLanding`). */
@@ -199,6 +201,7 @@ export function buildIbDetail(i: {
     run: runView(parts.run), today: i.now.today, nowTime: i.now.time, fillDate: fillDay(i.now), lastClose: last, cycle: cycleViewOf(parts, cycle),
     books: booksView(parts, cycle, i.morning.date, a), plan, splitHold: splitHoldView(parts),
     pendingCount: openDays(a), waitingCount: i.waitingCount, sent: sentAgainst(parts, plan), warnDays: warnDays(parts, cycle, a, i.now.today),
+    settledByFills: settledByFills(parts, cycle, i.now.today),
     reverse: reverseView(parts, cycle, target, i.morning.kind === 'cycle-ended' && !i.waiting),
     cashAdjustable: cashLanding(parts, cycle, a, i.waiting ?? false) !== null,
   }

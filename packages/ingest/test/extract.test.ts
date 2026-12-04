@@ -244,6 +244,28 @@ describe('extract', () => {
     }
   });
 
+  test('validateFill refuses price "0" and "0.0000", a 10-digit price, shares above 1,000,000,000 and an 8-digit fee; fee "0" and the bounds themselves pass', () => {
+    const fill = (over: object) => ({ side: 'buy', ticker: 'TSLA', shares: 10, price: '340.22', ...over }) as any;
+    for (const price of ['0', '0.0', '0.0000', '000', '0.00']) expect(validateFill(fill({ price }))).toBe(false);
+    expect(validateFill(fill({ price: '1000000000' }))).toBe(false);
+    expect(validateFill(fill({ price: '999999999.9999' }))).toBe(true);
+    expect(validateFill(fill({ price: '0.0001' }))).toBe(true);
+    expect(validateFill(fill({ shares: 1_000_000_001 }))).toBe(false);
+    expect(validateFill(fill({ shares: 1_000_000_000 }))).toBe(true);
+    expect(validateFill(fill({ fee: '10000000' }))).toBe(false);
+    expect(validateFill(fill({ fee: '9999999.9999' }))).toBe(true);
+    expect(validateFill(fill({ fee: '0' }))).toBe(true);
+    expect(validateFill(fill({ fee: '0.00' }))).toBe(true);
+  });
+
+  test('a screenshot whose only row has a price of 0 extracts no fill (empty)', async () => {
+    const content = '{"fills":[{"side":"buy","ticker":"TSLA","shares":"5","price":"0.00"}]}';
+    expect(await extractFills(IMG, CFG, fakeFetch([okJson(content)]))).toEqual({ ok: false, reason: 'empty', detail: 'no valid fills' });
+    const two = '{"fills":[{"side":"buy","ticker":"TSLA","shares":"5","price":"0"},{"side":"buy","ticker":"TSLA","shares":"5","price":"3.50"}]}';
+    const r = await extractFills(IMG, CFG, fakeFetch([okJson(two)]));
+    expect(r.ok && r.fills.map((f) => f.price)).toEqual(['3.50']);
+  });
+
   test('a body that fails to parse as JSON is incompatible', async () => {
     expect(await extractFills(IMG, CFG, failedRead(new SyntaxError('Unexpected token <'))))
       .toEqual({ ok: false, reason: 'incompatible', detail: 'response body not json' });

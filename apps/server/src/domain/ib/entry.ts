@@ -1,7 +1,7 @@
 import { DomainError, type ISODate } from '@st/core'
 import { parseUsd } from '@st/core/money'
 import { ibReplay, type IbCorrection, type IbFill, type IbMorning } from '@st/strategies/infinite-buying'
-import { ASSUMED_FILL_ID_BASE } from './assumed'
+import { ASSUMED_FILL_ID_BASE, isSettled } from './assumed'
 import { bookFault } from './assumed-fit'
 import { endsOnAssumption, ensureCycle } from './cycles'
 import type { IbReadDeps } from './runs'
@@ -159,6 +159,17 @@ export function checkSettleFirst(now: IbParts, then: IbParts, cycle: IbCycleRow,
   if (shownEndsBeforeFill(sliceOf(then, cycle), then, cycle, target)) throw new DomainError('ib-settle-first')
 }
 
+/**
+ * `then` with a mark for every day that is settled in `now` and is not in `then`: the days the write itself puts back on assumed fills stay
+ * settled, so that the reader's slice is judged without the assumption the write brings back.
+ */
+function keepSettled(now: IbParts, then: IbParts): IbParts {
+  const days = [...new Set(now.fills.map((f) => f.filledOn))].filter((d) => isSettled(now, d) && !isSettled(then, d))
+  if (days.length === 0) return then
+  const marks = days.map((tradeDate) => ({ runId: then.run.id, tradeDate, how: 'manual' as const, settleId: null, createdAt: '' }))
+  return { ...then, settled: [...then.settled, ...marks] }
+}
+
 /** Whether the books check and the cycle-end check both pass on the reader's would-be slice: the books with every assumed fill that counts then. */
 function shownPasses(then: IbParts, cycle: IbCycleRow, target: ISODate): boolean {
   const shown = sliceOf(then, cycle)
@@ -170,14 +181,15 @@ function shownPasses(then: IbParts, cycle: IbCycleRow, target: ISODate): boolean
  * The invariant: the booked entries always pass the books check and the cycle-end check on their own, so no booked fill ever rests on an
  * assumed one. A write the booked entries alone refuse stays refused. Its code is the check's own when the reader's would-be slice
  * (`sliceOf(then)`) fails too; when that slice passes both checks, only an assumed fill is missing, the write is right once the assumed
- * days are settled, and the refusal is `ib-settle-first`.
+ * days are settled, and the refusal is `ib-settle-first`. That slice is judged with the days the write itself puts back on assumed fills
+ * kept settled (`keepSettled`): only a day assumed now can carry the write.
  * `now` is the run as stored and `then` the run as the write would leave it; the cycle is always the latest (`landing`).
  */
 export function checkWrite(now: IbParts, then: IbParts, cycle: IbCycleRow, day: ISODate, target: ISODate): void {
   try {
     checkBooked(then, cycle, target)
   } catch (e) {
-    throw e instanceof DomainError && shownPasses(then, cycle, target) ? new DomainError('ib-settle-first') : e
+    throw e instanceof DomainError && shownPasses(keepSettled(now, then), cycle, target) ? new DomainError('ib-settle-first') : e
   }
   checkSettleFirst(now, then, cycle, day, target)
 }
