@@ -190,7 +190,7 @@ describe('IB "Edit and book"', () => {
     expect(s.stored()).toEqual(before)
     expect(await s.deleteFill(later)).toEqual({ status: 204, body: null })
     // Monday's assumed sell of 3 is a later day's: it does not refuse the sell-out, and it has no part in the cycle that ends.
-    const res = await s.settleByHand(FRI, [line('sell', 10, '32', 'quarter')])
+    const res = await s.settleByHand(FRI, [line('sell', 10, '32', 'quarter')], { acceptCycleEnd: true })
     expect(res.status).toBe(201)
     expect(s.f.ib.cycles).toHaveLength(2)
     expect(s.f.ib.cycles[1]).toMatchObject({ seq: 2, startDate: A_DAY, openFillId: res.body.ids[0], poolCents: 1_000_000, surplusCents: 2_000 })

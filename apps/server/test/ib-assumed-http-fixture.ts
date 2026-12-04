@@ -5,6 +5,8 @@ import { ibSetup } from './ib-http-fixture'
 /** Wednesday 2026-12-09, 10:00 New York: the order day is 12-09, so 12-07 and 12-08 can be assumed days and a fill can be dated 12-09. */
 export const WED_AM = '2026-12-09T15:00:00Z'
 export const WED = '2026-12-09'
+/** Tuesday 2026-12-08, 10:00 New York: the order day is 12-08. */
+export const TUE_AM_ISO = '2026-12-08T15:00:00Z'
 export const FRI = '2026-12-04'
 
 export const refused = (error: string) => ({ status: 422, body: { error } })
@@ -35,9 +37,9 @@ export async function assumedHttp(nowIso = WED_AM, over: Parameters<typeof ibSet
     enterSplit: (body: unknown) => s.req('POST', at('/splits'), body),
     removeSplit: (day: string) => s.req('DELETE', at(`/splits/${day}`)),
     /** "Filled as assumed" for every assumed day up to `through`. */
-    settle: (through: unknown) => s.req('POST', at('/assumed'), { through }),
+    settle: (through: unknown, accept: { acceptCycleEnd?: boolean } = {}) => s.req('POST', at('/assumed'), { through, ...accept }),
     /** "Edit and book" for one day. */
-    settleByHand: (day: string, fills: unknown) => s.req('PUT', at(`/assumed/${day}`), { fills }),
+    settleByHand: (day: string, fills: unknown, accept: { acceptCycleEnd?: boolean } = {}) => s.req('PUT', at(`/assumed/${day}`), { fills, ...accept }),
     /** The run paused for a suspected split from the order day: a "fix shares and price" answer is then accepted (it answers the hold). */
     splitHold: async () => {
       await s.f.repos.ibRunRepo.updateStatus(runId, 'paused', 'split-suspected')

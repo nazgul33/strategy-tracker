@@ -15,7 +15,8 @@ const foreignFill = (runId: number, fills: NewIbFill[]) => {
 
 /**
  * The record, the fills and the marks that carry its id, then the record's high ids (the run's greatest fill and correction ids, 0 for none),
- * all inside the caller's transaction. Nothing is written for no days and no fills.
+ * all inside the caller's transaction. Nothing is written for no days and no fills, unless the record says it ended the cycle: that record is
+ * written even then, because it is what locks the cycle.
  */
 export async function writeSettle(
   tx: Tx, runId: number, record: IbSettleRecord, days: { tradeDate: ISODate; how: IbSettledHow }[], fills: NewIbFill[],

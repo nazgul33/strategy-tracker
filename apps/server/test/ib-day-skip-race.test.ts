@@ -27,7 +27,7 @@ describe('the IB 07:00 pass: a settle that came in between the plan and the skip
         // The second look for a sent row is the one under the plan's lock.
         if (kinds.includes('morning') && ++calls === 2) {
           const run = (await s.f.repos.ibRunRepo.get(s.runId))!
-          press = settleAsAssumed(run, IB_PREV, { repos: s.f.repos, now: { today: IB_TODAY, time: '07:00' } })
+          press = settleAsAssumed(run, IB_PREV, { repos: s.f.repos, now: { today: IB_TODAY, time: '07:00' } }, { acceptCycleEnd: true })
         }
         return latestForDate(runId, tradeDate, kinds)
       }

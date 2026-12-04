@@ -2,6 +2,8 @@ import { describe, expect, it } from 'bun:test'
 import { A_DAY, A_NEXT, A_START, order } from './ib-assumed-fixture'
 import { assumedHttp, FRI } from './ib-assumed-http-fixture'
 
+const ACCEPT = { acceptCycleEnd: true }
+
 /**
  * 10 shares booked at $30.00 and the cycle's $10,000 pool. The orders sent on 12-07 sell them all, and that day's close of $34.50 with a high of
  * $35.00 fills both (7 at the limit of $34.00 and 3 at the close): the cycle ends on the morning of 12-08. Orders were sent on 12-08 as well,
@@ -27,7 +29,7 @@ describe('IB "Filled as assumed" at the end of a cycle', () => {
 
   it('a press through the later day settles the days before the end and leaves the later day as an old-cycle day', async () => {
     const s = await sellOutAndALaterDay()
-    const res = await s.settle(A_NEXT)
+    const res = await s.settle(A_NEXT, ACCEPT)
     expect(res.status).toBe(200)
     expect(res.body).toMatchObject({ days: [{ date: A_DAY, fills: 2 }], left: [{ date: A_NEXT, flag: 'old-cycle' }] })
     expect(res.body.fillIds).toHaveLength(2)
@@ -43,7 +45,16 @@ describe('IB "Filled as assumed" at the end of a cycle', () => {
 
   it('a press through the day of the sell-out gives the same cycle', async () => {
     const s = await sellOutAndALaterDay()
-    const res = await s.settle(A_DAY)
+    const before = s.stored()
+    expect(await s.settle(A_DAY)).toEqual({
+      status: 409,
+      body: {
+        error: 'ib-cycle-ends', endsOn: A_NEXT, seq: 1,
+        book: [{ date: A_DAY, fills: [{ side: 'sell', kind: 'take-profit', shares: 7, price: '340000' }, { side: 'sell', kind: 'quarter', shares: 3, price: '345000' }] }],
+      },
+    })
+    expect(s.stored()).toEqual(before)
+    const res = await s.settle(A_DAY, ACCEPT)
     expect(res.status).toBe(200)
     expect(res.body).toMatchObject({ days: [{ date: A_DAY, fills: 2 }], left: [] })
     expect(s.f.ib.cycles).toHaveLength(2)
@@ -61,7 +72,7 @@ describe('IB "Filled as assumed" at the end of a cycle', () => {
     await s.close(A_DAY, 345_000n)
     await s.sent(A_NEXT, [order('buy', 'loc', 'main', 340_000n, 2)])
     await s.close(A_NEXT, 330_000n)
-    const res = await s.settle(A_NEXT)
+    const res = await s.settle(A_NEXT, ACCEPT)
     expect(res.status).toBe(200)
     expect(res.body).toMatchObject({ days: [{ date: FRI, fills: 1 }, { date: A_DAY, fills: 1 }], left: [{ date: A_NEXT, flag: 'old-cycle' }] })
     expect(s.f.ib.cycles).toHaveLength(2)

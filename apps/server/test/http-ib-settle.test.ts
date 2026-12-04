@@ -165,7 +165,7 @@ describe('IB "Filled as assumed"', () => {
     await s.sent(A_DAY, [order('sell', 'loc', 'quarter', 310_000n, 3), order('sell', 'limit', 'take-profit', 340_000n, 7)])
     await s.close(A_DAY, 345_000n, 350_000n)
     expect(s.f.ib.cycles).toHaveLength(1)
-    const res = await s.settle(A_DAY)
+    const res = await s.settle(A_DAY, { acceptCycleEnd: true })
     expect(res.body).toMatchObject({ days: [{ date: A_DAY, fills: 2 }], left: [] })
     expect(booked(s)).toEqual([
       [A_DAY, 'sell', 7, 340_000n, fee(340_000n, 7), 'assumed', 'take-profit', 340_000n],

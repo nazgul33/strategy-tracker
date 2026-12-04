@@ -100,4 +100,32 @@ export const IB_ASSUMED_CATALOG: Record<string, MsgEntry> = {
   'ib-orders-replace': { en: 'These replace the orders sent earlier today.', ko: '이 주문은 오늘 앞서 보낸 주문을 대체합니다.' },
   'ib-status-assumed': { en: '{n} days to settle on the run page.', ko: '런 페이지에서 확정할 날이 {n}일 있습니다.' },
   'ib-status-assumed-one': { en: '1 day to settle on the run page.', ko: '런 페이지에서 확정할 날이 1일 있습니다.' },
+  'ib-cycle-ends-head': {
+    en: '{name} ({ticker}): this ends cycle {seq} and starts the next one on {date}. It cannot be undone, and nothing of cycle {seq} can be changed afterwards.',
+    ko: '{name} ({ticker}): 이 기록으로 {seq}번째 사이클이 끝나고 {date}에 다음 사이클이 시작됩니다. 되돌릴 수 없으며, 이후에는 {seq}번째 사이클의 어떤 것도 바꿀 수 없습니다.',
+  },
+  'ib-cycle-ends-books': {
+    en: 'These days still run on assumed fills. Their assumed fills will be booked as filled:',
+    ko: '다음 날들은 아직 체결을 가정하고 있습니다. 가정한 체결이 체결된 것으로 기록됩니다:',
+  },
+  'ib-cycle-ends-day': { en: '{date}: {fills}', ko: '{date}: {fills}' },
+  'ib-cycle-ends-day-none': { en: '{date}: nothing filled', ko: '{date}: 체결 없음' },
+  'ib-cycle-ends-fill': { en: '{kind} {side} {shares} sh @ {price}', ko: '{kind} {side} {shares}주 @ {price}' },
+  'ib-cycle-ends-ask': { en: 'Confirm to book this and end the cycle.', ko: '기록하고 사이클을 끝내려면 확인을 누르세요.' },
+  'ib-cycle-end-confirm': { en: 'Confirm', ko: '확인' },
+  'ib-cycle-end-cancel': { en: 'Cancel', ko: '취소' },
+  'ib-cycle-end-cancelled': { en: 'Nothing was booked.', ko: '아무것도 기록하지 않았습니다.' },
+  'ib-cycle-end-blocked': {
+    en: '{name} ({ticker}): this would end cycle {seq}, but some of its days cannot be booked as assumed yet. Settle them on the run page first:',
+    ko: '{name} ({ticker}): 이 기록으로 {seq}번째 사이클이 끝나지만, 아직 가정대로 기록할 수 없는 날이 있습니다. 먼저 런 페이지에서 이 날들을 확정하세요:',
+  },
+  'ib-cycle-end-why-flagged': {
+    en: '{date}: could not be assumed; book it with "Edit and book"',
+    ko: '{date}: 체결 여부를 가정할 수 없었습니다. "수정 후 기록"으로 기록하세요',
+  },
+  'ib-cycle-end-why-wait-close': { en: '{date}: its close is not counted yet', ko: '{date}: 종가가 아직 반영되지 않았습니다' },
+  'ib-cycle-end-why-sale-before-close': {
+    en: "{date}: this take-profit sale would sell the last shares and end the cycle. It can be booked once {date}'s close is stored (after about 17:00 New York). Until then the take-profit already counts as assumed filled, when the price candles show its price reached.",
+    ko: '{date}: 이 익절 매도는 남은 주식을 모두 팔아 사이클을 끝냅니다. {date}의 종가가 저장된 뒤(뉴욕 시간 약 17:00 이후)에 기록할 수 있습니다. 그때까지는 가격 캔들이 익절가 도달을 보여 주면 익절이 이미 체결된 것으로 가정되어 반영됩니다.',
+  },
 }

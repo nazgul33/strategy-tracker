@@ -74,7 +74,7 @@ describe('a cash correction', () => {
     expect(await s.addCorrection(cash(100))).toEqual(AFTER_BUY)
     expect(s.stored()).toEqual(before)
 
-    expect((await s.settle(FRI)).status).toBe(200)
+    expect((await s.settle(FRI, { acceptCycleEnd: true })).status).toBe(200)
     expect(s.f.ib.cycles).toHaveLength(2)
     expect((await s.detail()).cashAdjustable).toBe(true)
     expect((await s.addCorrection(cash(100))).status).toBe(201)

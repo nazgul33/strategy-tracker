@@ -201,3 +201,35 @@ describe('a write that ends no cycle', () => {
     expect(s.f.ib.cycles).toHaveLength(1)
   })
 })
+
+describe('the confirm routes at the end of a cycle', () => {
+  const pendingAt = (s: AssumedHttp, path: string) => `/api/ib/runs/${s.runId}/pending${path}`
+
+  /** `threeDays` and the sell-out of 12-08, as a waiting screenshot row. */
+  async function sellOutRow() {
+    const s = await threeDays()
+    await s.sent(A_NEXT, [order('sell', 'moc', 'quarter', null, 10)])
+    await s.close(A_NEXT, 340_000n)
+    const id = await s.pending({ side: 'sell', shares: 10, price: 340_000n, filledOn: A_NEXT })
+    return { s, id }
+  }
+
+  it('POST /pending/confirm-all answers cycleEnds with the prices as strings; with the flag in the body it books the end', async () => {
+    const { s, id } = await sellOutRow()
+    const before = s.stored()
+    const res = await s.req('POST', pendingAt(s, '/confirm-all'), {})
+    expect(res).toMatchObject({ status: 200, body: { confirmed: 0, cycleEndBlocked: null, cycleEnds: { date: A_NEXT, endsOn: WED, seq: 1, book: THREE } } })
+    expect(s.stored()).toEqual(before)
+    expect((await s.req('POST', pendingAt(s, '/confirm-all'), ACCEPT)).body).toMatchObject({ confirmed: 1, cycleEnds: null })
+    expect((await s.f.repos.ibPendingRepo.get(s.runId, id))!.status).toBe('confirmed')
+    expect(s.f.ib.cycles).toHaveLength(2)
+  })
+
+  it('POST /pending/:pid/confirm answers 409 ib-cycle-ends and the row waits; with acceptCycleEnd it answers 201', async () => {
+    const { s, id } = await sellOutRow()
+    expect(await s.req('POST', pendingAt(s, `/${id}/confirm`), {})).toEqual(ends(THREE))
+    expect((await s.f.repos.ibPendingRepo.get(s.runId, id))!.status).toBe('pending')
+    expect((await s.req('POST', pendingAt(s, `/${id}/confirm`), ACCEPT)).status).toBe(201)
+    expect(s.f.ib.cycles).toHaveLength(2)
+  })
+})

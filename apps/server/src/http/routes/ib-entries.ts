@@ -100,16 +100,18 @@ export function ibEntriesRouter(deps: HttpDeps): Hono {
     return c.body(null, 204)
   }, 'corrId'))
 
-  // "Filled as assumed" for every assumed day up to `through`, and "Edit and book" for one assumed day.
+  // "Filled as assumed" for every assumed day up to `through`, and "Edit and book" for one assumed day; both read `acceptCycleEnd` from the body.
   // After a settle the orders of the order day are sent again when they changed, as after the Telegram press; `resent` says whether they were.
   r.post('/runs/:id/assumed', route(async (c, run) => {
     const rd = readDeps()
-    const res = await settleAsAssumed(run, (await readBody(c))?.through, rd)
+    const body = await readBody(c)
+    const res = await settleAsAssumed(run, body?.through, rd, readAccept(body))
     return c.json({ ...res, resent: res.days.length > 0 && (await resendAfter(run, rd.now)) })
   }))
   r.put('/runs/:id/assumed/:date', route(async (c, run) => {
     const rd = readDeps()
-    const ids = await settleByHand(run, c.req.param('date') ?? '', await readBody(c), rd)
+    const body = await readBody(c)
+    const ids = await settleByHand(run, c.req.param('date') ?? '', body, rd, readAccept(body))
     return c.json({ ids, resent: await resendAfter(run, rd.now) }, 201)
   }))
 
