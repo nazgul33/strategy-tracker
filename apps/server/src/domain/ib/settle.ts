@@ -134,14 +134,13 @@ export function settleByHand(run: IbRunRow, day: string, body: unknown, deps: Ib
     if (!isIsoDate(day)) throw new DomainError('invalid-date')
     const given: unknown = (body as { fills?: unknown } | null | undefined)?.fills
     if (!Array.isArray(given) || given.length > MAX_FILLS) throw new DomainError('invalid-body')
-    // The order of decision 14: the body first, then the lock. Whether the day is one to settle is kept ahead of the lock, as it was: an
-    // earlier cycle's day answers `ib-day-not-assumed` (pinned by 'refuses the day that is not counted yet and a day of an earlier cycle').
+    // The order of decision 14: the body, then the lock, then the write's own rules (is the day one to settle).
     const parsedFills = given.map((g) => parseIbFill({ ...g, filledOn: day }, deps.now.today))
     const { run: current, parts, target, ended } = await beginWrite(run, deps)
     const cycle = parts.cycles.at(-1)!
+    landing(parts, day, null, ended)
     const assumed = assumption(parts, cycle).days.find((d) => d.date === day)
     if (assumed === undefined) throw new DomainError('ib-day-not-assumed')
-    landing(parts, day, null, ended)
     // A flagged day keeps no rows: its orders are the newest sent row's, unjudged.
     const orders = assumed.rows.length > 0 ? assumed.rows.map((r) => r.order) : parts.sent.find((s) => s.tradeDate === day)?.orders ?? []
     const fills = limitFirst(parsedFills.map((parsed): NewIbFill => {

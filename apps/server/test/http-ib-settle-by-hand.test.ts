@@ -116,7 +116,8 @@ describe('IB "Edit and book"', () => {
     expect((await s.addFill({ ...line('sell', 10, '32', 'quarter'), filledOn: A_DAY, acceptCycleEnd: true })).status).toBe(201)
     expect(s.f.ib.cycles).toMatchObject([{ seq: 1 }, { seq: 2, startDate: A_NEXT }])
     const before = s.stored()
-    for (const day of [A_NEXT, FRI]) expect([day, await s.settleByHand(day, [])]).toEqual([day, NOT_ASSUMED])
+    // The lock comes before the day's own rules: a day of an earlier cycle is `ib-cycle-closed`.
+    for (const [day, answer] of [[A_NEXT, NOT_ASSUMED], [FRI, refused('ib-cycle-closed')]] as const) expect([day, await s.settleByHand(day, [])]).toEqual([day, answer])
     expect(s.stored()).toEqual(before)
   })
 
