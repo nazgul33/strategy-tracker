@@ -31,6 +31,15 @@ take a price the app cannot trust.
 4. **The controller's calls, not objected to:** (a) a later pass, the candle step and the button try the same sources in the same order as
    the 04:30 pass (the provider's pre-market price first, then the 04:00 `pre` candle's close); a reading never asks the provider. (b) The
    replacing message says why in one line, and both sources keep one label, "pre-market price", worded so that it is true for both (200.11).
+5. **Readings only read** (the owner's answer to this design's first question): the run page and every send read the stored reference and
+   never store one (decision 3).
+6. **After a split is recorded with no pre-market price, the orders go out provisional** (the owner's answer to the second question;
+   decision 10).
+
+Two more calls of the controller, made after the builder's check (each with its reason in the decision it changes):
+
+- **A. A provisional send made before its order day's 04:30 pass is not a sent row** (decision 2).
+- **B. The app replaces orders by itself only when the same call has just stored the day's reference** (decisions 4 and 6).
 
 ## Goals
 
@@ -79,18 +88,43 @@ wins, unchanged); else null and nothing stored.
   the run's recorded splits and answers (`packages/strategies/src/ib/replay.ts:62`), so a run that denies a split or entered one today gets
   its own basis. A pre-market price is today's trading, in today's basis for every run.
 
-### 2. A provisional plan that goes out is a sent row
+### 2. A provisional plan that goes out on its order day is a sent row (with the controller's call A)
 
-`logPlan` (`domain/ib/resend.ts:35`) writes `resend` for every plan it logs, provisional or not; the log kind `provisional` is no longer
-written (the type keeps it; old rows are read as before and are not in `SENT_KINDS`). The 04:30 job already writes `morning` for a
-provisional plan.
+`logPlan` (`domain/ib/resend.ts:35`) chooses the kind of the row it writes:
 
-Why: decision 2 replaces provisional orders "sent for the day"; orders the owner received by "Resend" or by the send after a recorded split
-(decision 10) are at the broker exactly as the 04:30 ones, so they must count as sent: for the replacement (`onlyReplace`), for the
-take-profit judgement and the assumption of the day (`domain/ib/sent-orders.ts`), for the "was it served" checks of the job and of pausing.
-A side effect for G7: item 165.3 ("a day whose only orders were provisional is never assumed") no longer arises for days after the deploy.
-A provisional "Resend" pressed before 04:30 now serves the day, so the 04:30 pass sends no `morning` row for that run; the pass's own
-replacement step (decision 4) then replaces it when a price is found.
+- a final plan: `resend` (as today);
+- a provisional plan logged on its order day from 04:30 New York on (`deps.now.today === plan.date && deps.now.time >= MORNING_PASS_AT`):
+  `resend`;
+- any other provisional plan (logged before 04:30 of its order day, or on an earlier day: from 16:00 the order day is the next trading day,
+  so a Resend pressed in the evening logs tomorrow's plan): `provisional`, as today.
+
+`MORNING_PASS_AT = '04:30'` is exported from `domain/ib/order-day.ts` (next to `IB_SESSION_END`); `fetchIbReference`'s local
+`REFERENCE_FROM` (`fetch-reference.ts:8`) is replaced by it, so the button and the log kind share one boundary. The clock is the one the
+send planned with (`deps.now`, `NyNow`: `today` and `time` from one reading, `nyNowOf`); the day is the plan's own `date`. The 04:30 job
+already writes `morning` for a provisional plan and is unchanged.
+
+Why `resend` from 04:30: decision 2 of the owner replaces provisional orders "sent for the day"; orders the owner received by "Resend" or
+by the send after a recorded split (decision 10, which only ever runs after the 07:00 pass's skipped row, so always from 04:30 of its
+order day) are at the broker exactly as the 04:30 ones, so they must count as sent: for the replacement (`onlyReplace`), for the take-profit
+judgement and the assumption of the day (`domain/ib/sent-orders.ts`), for the "was it served" checks of the job and of pausing.
+
+Why `provisional` before 04:30 (the controller's call A): a sent row stops the job for that run (`planRun` returns `nothing` at
+`pipeline/ib-day.ts:116`, and again inside the lock at line 158). A row written the evening before or before 04:30 would so skip, on the
+order day, the split-pending skip and its 07:00 message, the safety-net split hold (`splitSuspected`), the expected-split and unsettled
+waits and the `no-data` skip, and leave the evening's orders at the broker unchecked. Kept as `provisional` (not in `SENT_KINDS`), such a
+row leaves the 04:30 pass to plan and check the run and send the morning message: the owner may get the orders twice; no check is
+skipped.
+
+What does not change: `SENT_KINDS` (`morning`, `resend`), the guard in `planRun` and every reader of `SENT_KINDS` (the job, `/status`,
+pausing a run, `makeIbAfterSplit`'s `waitingRuns`, `listSent`/`sentForDates`). Only `logPlan` decides differently. The type `IbLogKind`
+keeps `provisional`; old rows are read as before.
+
+Known limit: the clock is a stand-in for "the 04:30 pass has served this run". A Resend pressed in the seconds after 04:30:00 while the
+04:30 pass has not yet reached the run writes a `resend` row, and that pass and the later ones then skip the run's checks for the day, as
+any sent row does today.
+
+A side effect for G7: item 165.3 ("a day whose only orders were provisional is never assumed") no longer arises for a provisional send made
+on its order day from 04:30; it remains for one made earlier on a day the 04:30 pass then does not serve (a blocked run).
 
 ### 3. Who stores the day's reference, and readings never write (201.9)
 
@@ -105,8 +139,8 @@ replacement step (decision 4) then replaces it when a price is found.
 `readingReference`, `REFERENCE_FROM_CANDLE_AT`, `candleReferenceOpenAt` and `candleReferenceOpen` are removed; `orderDayPlan`
 (`resend.ts:19`) and `loadIbDetail` (`runs.ts:118`) call `deps.repos.ibRefPriceRepo.get(ticker, target)`.
 
-Why readings stop storing, although the owner's decision 1 lists them among the possible storers: decision 3 forbids a path that cannot
-know the split state, and a reading cannot. Nothing is lost: the collector stores the 04:00 candle in a candle run, and the candle step runs
+The owner decided this (decision 5 above), on this reason: decision 3 forbids a path that cannot know the split state to store, and a
+reading cannot. Nothing is lost: the collector stores the 04:00 candle in a candle run, and the candle step runs
 at the end of that same run, so a reading can never be the first to find a stored candle that no storer has taken (except while the candle
 step fails, when the next run retries). A GET stops writing, and the 07:30 rule, which existed only so that readings did not race the
 passes, goes with it.
@@ -116,22 +150,39 @@ passes, goes with it.
 New module `apps/server/src/wire/ib-premarket.ts`:
 
 - `AUTO_REPLACE_UNTIL = '09:30'` (New York, compared with `nyNowOf(deps).time`).
-- `finalizeReference(deps: DayDeps, ticker, runs: IbRunRow[]): Promise<number>`: `referencePrice(deps, ticker, today)`; when it answers
-  null, nothing more. Otherwise, for each run of `runs` that is active and on the ticker (`normTicker`), and only while the clock, read
-  right before each run, is before 09:30 and the order day (`orderDay`) is today: `sendChangedOrders(run, lang, { repos, now, notify },
-  { onlyReplace: true, afterProvisional: true })`. Answers the number of runs sent orders. Never throws (a run that goes wrong is logged
-  under `[ib-reference]` and the others go on).
+- `storeReference(deps, ticker, day): Promise<{ row: IbRefPriceRow; storedNow: boolean } | null>` in `domain/ib/reference-price.ts`: what
+  `referencePrice` does (decision 1), with `storedNow` true only when this call's insert wrote the row. `referencePrice` becomes
+  `storeReference(...)` answering the row alone. For that, `IbRefPriceRepo.insertIfAbsent` (`domain/ib/repo-types.ts:124`) answers
+  `{ row, inserted }`, `inserted` from the `INSERT IGNORE`'s affected rows (`db/repos-ib.ts:178`, as `tickers.useForSim` tells `made`
+  from `existed`), and the fake (`test/ib-fakes.ts:197`) the same. A `get` that finds a row answers `storedNow: false` without asking.
+- `finalizeReference(deps: DayDeps, ticker, runs: IbRunRow[]): Promise<number>`: `storeReference(deps, ticker, today)`. When it answers
+  null or `storedNow: false`, nothing more (the controller's call B, below). Otherwise, for each run of `runs` that is active and on the
+  ticker (`normTicker`), and only while the clock, read right before each run, is before 09:30 and the order day (`orderDay`) is today:
+  `sendChangedOrders(run, lang, { repos, now, notify }, { onlyReplace: true, afterProvisional: true })`. Answers the number of runs sent
+  orders. Never throws (a run that goes wrong is logged under `[ib-reference]` and the others go on).
 - `resendIfChanged` (`domain/ib/resend.ts:60`) gains the option `afterProvisional`: inside the run lock it reads the newest sent row of
   the order day (`ibDayLogRepo.latestForDate(run.id, plan.date, SENT_KINDS)`) and answers null unless that row's state has
-  `provisional: true`. So the step only ever replaces provisional orders: a plan that differs from final orders for another reason (a typed
-  fill, which by design resends nothing) is not sent by it. A paused, held or blocked plan is null (`plan.blocked`), a plan still
-  provisional is null, orders equal to the sent ones are null (decision 6).
+  `provisional: true`. A paused, held or blocked plan is null (`plan.blocked`), a plan still provisional is null, orders equal to the sent
+  ones are null (decision 6).
+
+**The controller's call B: a replacement by itself only from the call that stored the price.** Only the call of `finalizeReference` whose
+own insert stored the day's reference sends; a later call (a later pass, a later candle run) that finds the reference stored sends nothing,
+whatever the plan now is. Why: the reference is the only cause this step answers for. Without B, a plan that changed for another reason
+after the switch (a fill typed by hand, which by design resends nothing) would be sent by the next pass or candle run before 09:30, and
+would carry the line that says it replaces provisional orders. With B, the step acts once per ticker and day, at the moment the price
+arrives, and `afterProvisional` remains as a second gate (the run's last sent orders must be the provisional ones). What B costs: a
+replacement whose send failed (the row is logged under the lock, the message after it) is not tried again by itself; the run page reads
+`sent: 'same'` then (the `resend` row is written) and the owner presses "Resend" if the message did not arrive, as for every other send.
+A run whose plan was blocked at the moment of the store (a pause, a hold) is not sent later by itself either.
 
 Where it runs:
 
-- **The passes.** `ibMorningPass` calls, after its loop over the runs, `finalizeReference` for each distinct ticker of the active runs that
-  is not in the pass's `pending` set (`askForSplits`). The 04:30 pass included: it covers a provisional "Resend" made before 04:30 and costs
-  one more pre-market request for a ticker that had none seconds earlier. A ticker whose reference is stored asks nothing (`get` first).
+- **The passes.** `ibMorningPass` calls `finalizeReference` for each distinct ticker of the active runs that is not in the pass's
+  `pending` set (`askForSplits`), **before** its loop over the runs. Before, because `planRun` stores the reference too (for a run not
+  served yet): a store made by the loop would be a store by another call, and by call B the served runs on the ticker would then never be
+  replaced. With the step first, the loop's `referencePrice` finds the row stored (a `get`, no request). In the 04:30 pass no sent row of
+  the day exists yet (a provisional send made before 04:30 is a `provisional` row, decision 2), so the step there only stores; the 05:00,
+  06:00 and 07:00 passes replace.
 - **The candle job.** A third IB step after a candle run, `referenceAfterCandles(deps, outcomes, stillCurrent)` in the same module, called
   by `runPriceBars` (`pipeline/price-bars.ts`) after `tellTakeProfits` and before `sendAfterCandles`, caught and logged under
   `[ib-reference] step failed:`, with a seam `PriceBarsDeps.reference` like `takeProfit` and `afterCandles`. It returns 0 at once when the
@@ -144,6 +195,10 @@ Where it runs:
 Why a step of its own rather than an extension of `resendAfterCandles`: its trigger is today's 04:00 candle, not past days that gained
 candles; its gate is the ticker's outcome and the 09:30 limit; and `resendAfterCandles` must keep refusing a provisional plan. It runs
 before `resendAfterCandles`, so a run whose orders change for both reasons gets one message.
+
+The candle step and a pass never overlap on a ticker's store: the step awaits `ibMorningIdle()` first, and the first-writer-wins insert
+decides `storedNow` for whichever call comes first; the button and `planRun` store under other calls and send (the button) or plan
+(`planRun`) themselves.
 
 After 09:30 the candle step still stores (until 16:00) and sends nothing: the run page shows the final plan with `sent: 'differs'` and the
 owner presses "Resend to Telegram"; a settle, a confirm or a gained day after that sends the replacing orders as it does today. The candle
@@ -167,7 +222,9 @@ in today's basis, which is what the day's reference is once the split is recorde
 ### 6. The same lines are not sent again
 
 When the real price gives order lines equal to the provisional ones (`sentAgainst` is `same`), nothing is sent; the page shows the plan final
-and `sent: 'same'`. The orders at the broker are right, and a message with nothing to place would be noise. (Controller's call.)
+and `sent: 'same'`. The orders at the broker are right, and a message with nothing to place would be noise. (Controller's call.) With
+call B that call was the step's only chance for the run: a fill typed later the same morning changes the plan, and no later pass or candle
+run sends it (the page shows `differs`, as for any typed fill).
 
 ### 7. Texts (200.11 and the reason line; the controller's call 4b)
 
@@ -188,7 +245,7 @@ and `sent: 'same'`. The orders at the broker are right, and a message with nothi
 | `ib-provisional` | Provisional: no pre-market price is stored for this day yet, so the last close stands in. If one is stored before 09:30 New York, the orders that replace these are sent by themselves; after that, the run page shows the new orders and "Resend to Telegram" sends them. | 임시 주문입니다: 이 날의 프리마켓 가격이 아직 저장되지 않아 직전 종가로 대신했습니다. 뉴욕 시간 09:30 전에 저장되면 이 주문을 대체하는 주문이 자동으로 전송됩니다. 그 이후에 저장되면 런 페이지에 새 주문이 표시되며 "텔레그램으로 다시 보내기"로 보낼 수 있습니다. |
 | `ib.provisional` (web) | Provisional: no pre-market price is stored for this day yet, so the last close stands in. If one is stored before 09:30 New York, the orders that replace these are sent to Telegram by themselves; after that, the orders shown here change and "Resend to Telegram" sends them. | 임시 주문입니다. 이 날의 프리마켓 가격이 아직 저장되지 않아 직전 종가로 대신했습니다. 뉴욕 시간 09:30 전에 저장되면 이 주문을 대체하는 주문이 텔레그램으로 자동 전송됩니다. 그 이후에 저장되면 여기 표시된 주문이 바뀌며 "텔레그램으로 다시 보내기"로 보낼 수 있습니다. |
 
-The Korean wording needs the owner's eyes (E).
+The Korean texts need the owner's eyes at review (E): they are the builder's wording until the owner reads them.
 
 ### 8. The log check judges a row by its own reference (200.13)
 
@@ -204,13 +261,14 @@ row of a day whose reference a later storer wrote is no longer read as changed.
 - A ticker whose candles are stopped (held: outcome `terms-changed`, nothing stored) or a provider with no pre-market answer: the day stays
   provisional unless a pass or the button gets the provider's price. The page and the message say so; nothing more is done (non-goal).
 
-### 10. The send after a recorded split (195.6, with G4)
+### 10. The send after a recorded split (195.6, with G4; the owner's decision 6)
 
 `ensureReference` (`wire/ib-after-split.ts:94`) calls `referencePrice({ repos, fetchPreMarketPrice }, ticker, day)` and no longer falls
 back to the previous trading day's close. With no price the orders still go out, provisional on the last close (which the record has just
 refreshed): `sendChangedOrders(run, lang, deps, { sendProvisional: true })`, a new option of `resendIfChanged` that lets a provisional plan
-through (no other caller passes it). The row is a `resend` row (decision 2), so a real price stored later replaces it by decision 4 before
-09:30, with the reason line, and after 09:30 the page shows `differs`. The `IbAfterSplitDeps.fetchPreMarketPrice` comment ("left out, the
+through (no other caller passes it). The send runs only after the 07:00 pass's skipped row of the order day, so its row is a `resend` row
+(decision 2), and a real price first stored later by a pass or the candle step replaces it by decision 4 before 09:30, with the reason
+line; after 09:30 the page shows `differs`. The `IbAfterSplitDeps.fetchPreMarketPrice` comment ("left out, the
 day's reference price is the last close") is reworded.
 
 195.6 has two halves. G1 closes the second ("a later final message does not say it replaces the provisional one": decisions 2 and 7).
@@ -219,7 +277,7 @@ reference is the replay's last close, which a `manual` correction does not conve
 
 ### 11. "Try fetching the current price" (#210)
 
-- `ibReferenceRouter` (`http/routes/ib-reference.ts`) answers `{ outcome: 'too-early', resent: false }` when `nyNowOf(deps).time < '04:30'`,
+- `ibReferenceRouter` (`http/routes/ib-reference.ts`) answers `{ outcome: 'too-early', resent: false }` when `nyNowOf(deps).time < MORNING_PASS_AT`,
   right after the 404 and 503 checks, before `morningIdle` and `askSplits`: no wait and no provider request before 04:30. The check inside
   `fetchIbReference` stays for a press that crosses 04:30 in between. A blocked plan pressed before 04:30 now reads `too-early` (the button
   is hidden then).
@@ -274,8 +332,10 @@ warning. Stored sims are never recomputed.
 | --- | --- | --- |
 | Engine | `packages/strategies/src/ib/orders.ts` | guard (12) |
 | Telegram | `packages/telegram/src/i18n-ib.ts`, `i18n-ib-assumed.ts`, `ib.ts` | texts, `replacesProvisional` (7) |
-| Domain | `domain/ib/reference-price.ts` | `referencePrice` without last close; reading functions removed (1, 3) |
-| Domain | `domain/ib/resend.ts` | `get` for readings; `logPlan` writes `resend`, reads the replaced row; options `afterProvisional`, `sendProvisional` (2, 4, 7, 10) |
+| Domain | `domain/ib/reference-price.ts` | `referencePrice` without last close; `storeReference` with `storedNow`; reading functions removed (1, 3, 4) |
+| Domain / DB | `domain/ib/repo-types.ts`, `db/repos-ib.ts`, `test/ib-fakes.ts` | `insertIfAbsent` answers `{ row, inserted }` (4) |
+| Domain | `domain/ib/order-day.ts` | `MORNING_PASS_AT` (2, 11) |
+| Domain | `domain/ib/resend.ts` | `get` for readings; `logPlan` chooses `resend` or `provisional` by `MORNING_PASS_AT` and reads the replaced row; options `afterProvisional`, `sendProvisional` (2, 4, 7, 10) |
 | Domain | `domain/ib/runs.ts`, `view.ts`, `day-log.ts`, `log-check.ts`, `fetch-reference.ts` | (3), (12), (7), (8), (11) |
 | Domain | `domain/ny-time.ts` (new) | (13) |
 | Pipeline | `pipeline/ib-day.ts`, `pipeline/price-bars.ts` | the pass's step, the candle step and its seam (4) |
@@ -300,7 +360,8 @@ Existing unit tests that change:
 | `ib-day-reference-candle.test.ts` (4 cases with no price, line 27's text) | provisional instead of `last-close`; "(pre-market price)" |
 | `ib-day-expected-split.test.ts:183` | no `last-close` row |
 | `ib-after-split-reference.test.ts` (2 `last-close`, 2 texts) | provisional send instead of a stored last close (10) |
-| `ib-after-split.test.ts:152,156`, `ib-resend-changed.test.ts:145`, `http-ib-log.test.ts:217` | a provisional resend is a `resend` row (2) |
+| `ib-after-split.test.ts:152,156`, `ib-resend-changed.test.ts:145`, `http-ib-log.test.ts:217`, `http-ib-reference-candle.test.ts:93,101` | a provisional resend is a `resend` row from 04:30 of its order day and stays `provisional` before (2): each assert is checked against its clock (a test whose clock is on the order day from 04:30, such as `ib-after-split.test.ts`'s 10:00, now reads `resend`) |
+| `ib-fakes.test.ts:164-180`, `db-ib.test.ts:231-235` | `insertIfAbsent` answers `{ row, inserted }` (4) |
 | `ib-log-check.test.ts`, `ib-log-check-split.test.ts`, `ib-log-check-early.test.ts`, `ib-log-check-reverse.test.ts`, `ib-plan-expected-split.test.ts`, `ib-assumed.test.ts` | `checkLog` loses its third argument (8) |
 | `ib-sim.test.ts:54` | the no-price day is `provisional-close` (14) |
 
@@ -330,14 +391,24 @@ The smoke:
 ## New tests (minimum)
 
 - `referencePrice`: never stores without a real price; candle after a failed fetch; the stored row first (1).
+- `storeReference` and `insertIfAbsent`: `storedNow`/`inserted` true for the writing call only; two calls at once, one true (4; the DB test
+  in `db-ib.test.ts` too).
 - `planRun`: no price → `morning` row with `provisional: true`, no reference stored; a later pass with a price → one `resend` row with the
   reason line, sent once; a third pass sends nothing; a paused run on the ticker stored for nothing sent; a pending ticker neither stores
   nor sends (4, 5).
+- The pass's order (call B): at 05:00 run A (sent provisional at 04:30) and run B (not served yet, no close at 04:30) on one ticker, a
+  price found: the step stores before the loop and replaces A once, the loop plans B final on the stored row and asks the provider no more.
 - `referenceAfterCandles`: outcome `stored` before 09:30 replaces once; at 09:30:00 stores and sends nothing; outcome `split-pending` or
-  `terms-changed` stores nothing; after 16:00 nothing; waits for a running pass; a typed fill's difference is not sent (`afterProvisional`);
-  `stillCurrent` false stops it; a throw is logged under `[ib-reference]` and the after-candles step still runs (4, 5).
-- `resendIfChanged`: `afterProvisional` with a final newest sent row is null; `sendProvisional` sends a provisional plan; `logPlan` writes
-  `resend` for a provisional plan (2, 4, 10).
+  `terms-changed` stores nothing; after 16:00 nothing; waits for a running pass; `stillCurrent` false stops it; a throw is logged under
+  `[ib-reference]` and the after-candles step still runs (4, 5).
+- Call B: a reference already stored when the step runs (by a pass, the button or an earlier candle run): nothing sent, whatever the plan.
+  The same-lines case: the 04:33 step stores the price, the lines equal the provisional ones, nothing sent; a fill typed at 07:00 then
+  changes the plan; the 07:03 to 09:03 candle runs and the 05:00 to 07:00 passes send nothing (`sent: 'differs'` on the page) (4, 6).
+- `resendIfChanged`: `afterProvisional` with a final newest sent row is null; `sendProvisional` sends a provisional plan (4, 10).
+- `logPlan`'s kind (call A): a provisional Resend at 04:29:59 of the order day and one at 20:00 the evening before (order day tomorrow)
+  are `provisional` rows, and the 04:30 pass then plans, checks and sends the run (a `morning` row, the message); a split-pending ticker
+  that morning still gets its skipped row and message, and a safety-net split hold still pauses the run; a provisional Resend at 04:30:00
+  of the order day is a `resend` row and the pass skips the run; a final Resend is `resend` at any hour (2).
 - `renderIbOrders`: the reason line after the replace line, only with `replacesProvisional`; the new `ib-ref-premarket` text (7).
 - `checkLog`: a provisional row checks same after a reference is stored; a `premarket` row is judged by its own price (8).
 - Readings: the run detail and `orderDayPlan` store nothing at any hour with a candle stored (3).
@@ -348,25 +419,33 @@ The smoke:
 
 ## Calls made in this design (the owner checks these while reading)
 
-1. Readings never store (3): a departure from the letter of the owner's decision 1, forced by decision 3; nothing is lost because the
-   candle step runs at the end of the very job run that stores the candle.
-2. A provisional plan that goes out is a `resend` row (2); the log kind `provisional` is no longer written.
-3. Equal order lines are not sent again (6).
-4. The button keeps sending the replacement after 09:30 (11): the owner's own press.
-5. The send after a recorded split with no price sends provisional orders instead of final ones on the refreshed last close (10).
+Decided by the owner on this design's questions (recorded above as the owner's decisions 5 and 6): readings never store (3), and the send
+after a recorded split with no price sends provisional orders (10).
+
+The controller's calls:
+
+1. A provisional plan that goes out on its order day from 04:30 is a `resend` row (2).
+2. **A** (after the builder's check): a provisional send made before 04:30 of its order day, or on an earlier day, stays a `provisional`
+   row, so the 04:30 pass still plans and checks the run (2).
+3. **B** (after the builder's check): only the call that stored the day's reference replaces orders by itself (4).
+4. Equal order lines are not sent again (6).
+5. The button keeps sending the replacement after 09:30 (11): the owner's own press.
 6. The candle step stores for paused runs' tickers too and sends to active runs only (4).
-7. The pass's replacement step runs in the 04:30 pass as well (4).
+7. The pass's step runs before the run loop in every pass; in the 04:30 pass it only stores (4).
 8. A blocked plan pressed before 04:30 reads `too-early` (11).
 
 ## Questions only the owner can answer
 
-- Calls 1 and 5 above change what the owner was told would happen; confirm them (recommended: yes to both).
-- The Korean texts of decision 7 (E).
+- None left on the rules. The Korean texts of decision 7 need the owner's eyes at review (E).
 
 ## Left open
 
 - After a settle, a confirm or a gained day, a provisional plan is still not sent (non-goal); a candidate for G6 if provisional days
   turn out to last.
+- A replacement whose send failed, or a run blocked at the moment the price was stored, is not sent again by itself (call B); the page and
+  "Resend" cover it.
+- The 04:30 boundary of call A is a clock, not "the pass has served this run": a Resend in the seconds the 04:30 pass is still running
+  can pre-empt that run's checks for the day (decision 2, known limit).
 - The type value `last-close`, the engine's `ref-fallback` warning and the split recorder's rewrite of a `last-close` row become reachable
   only through rows written before the deploy; their removal is a cleanup for G3/G14.
 - A split older than the candle answer's range that stays pending is not seen by the candle step (decision 5, known limit).
