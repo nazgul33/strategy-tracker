@@ -2,9 +2,9 @@
 import { jsonOf } from './e2e-ctx'
 import { filledKinds, morning, rowOf, usd } from './e2e-ib-assumed-kit'
 import { at, call, fillsOf, marksOf, pendingOf, seenOf, upload } from './e2e-ib-capture-kit'
-import { eve, F, FV, lf, mark, NOTHING } from './e2e-ib-fills-kit'
+import { cycle1, eve, F, FV, lf, mark, NOTHING } from './e2e-ib-fills-kit'
 import { asReplacement, dayBlock, normalOrders, ordersMessage } from './e2e-ib-fills-msg'
-import { cycle1, type IbKit } from './e2e-ib-kit'
+import type { IbKit } from './e2e-ib-kit'
 
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
 
@@ -60,7 +60,8 @@ async function handBooked(k: IbKit): Promise<void> {
 
   const sentAgain = mark(k)
   const again = await call(k, 'PUT', `/assumed/${F(2)}`, hand)
-  c.ok(again.status === 201 && (await jsonOf(again)).resent === true && same(sentAgain(), { web: [mainOnly], job: [] }) && (await marksOf(k)).join() === `${F(1)} assumed,${F(2)} manual`,
+  const againBody = await jsonOf(again)
+  c.ok(again.status === 201 && same({ ...againBody, ids: againBody.ids.length }, { ids: 1, resent: true }) && same(sentAgain(), { web: [mainOnly], job: [] }) && (await marksOf(k)).join() === `${F(1)} assumed,${F(2)} manual`,
     '"Edit and book" again -> 201 with resent true: the same replacing message as before')
 
   const sentAll = mark(k)

@@ -15,10 +15,10 @@
 import { nextTradingDay, prevTradingDay, type ISODate } from '../packages/calendar/src/index'
 import type { HttpDeps } from '../apps/server/src/http/app'
 import type { DayDeps } from '../apps/server/src/pipeline/day'
-import type { IbFill, IbDayPlace } from '../packages/strategies/src/infinite-buying'
+import type { IbCycleParams, IbFill, IbDayPlace } from '../packages/strategies/src/infinite-buying'
 import type { E2eCtx } from './e2e-ctx'
 import { usd } from './e2e-ib-assumed-kit'
-import { makeIbKit, type IbKit } from './e2e-ib-kit'
+import { cycle1 as firstStoryCycle1, makeIbKit, type IbKit } from './e2e-ib-kit'
 import { PRICE_DAY } from './e2e-ib-price'
 
 export const FV = 'IBFV'
@@ -35,6 +35,9 @@ const CLOSES: Record<string, string> = {
 const HIGHS: Record<string, string> = {
   [F(1)]: '40.60', [F(2)]: '40.40', [F(3)]: '38.40', [F(4)]: '50.00', [F(5)]: '38.40', [F(6)]: '40.60', [F(7)]: '46.20', [F(8)]: '40.40',
 }
+
+/** Cycle 1 of this story's run: the first story's parameters (pool, splits, volatility, cost) from the story's own first day. */
+export const cycle1: IbCycleParams = { ...firstStoryCycle1, startDate: F(1) }
 
 /** The kit of the story: ticker IBFV and its own fake provider; every morning's pre-market price is the day before's close. */
 export function makeFillsKit(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, sent: readonly { text: string }[]): IbKit {
@@ -68,7 +71,6 @@ export function lf(k: IbKit, side: 'buy' | 'sell', shares: number, price: string
   into.push(f)
   return f
 }
-export const lfDrop = (into: IbFill[], f: IbFill): void => { into.splice(into.indexOf(f), 1) }
 /** The shares the fills hold and the cash they leave out of the pool, in whole cents (bigint: prices are whole cents). */
 export const heldOf = (fills: readonly IbFill[]): number => fills.reduce((n, f) => n + (f.side === 'buy' ? f.shares : -f.shares), 0)
 export const reserveOf = (poolCents: bigint, fills: readonly IbFill[]): bigint =>

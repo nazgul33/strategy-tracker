@@ -21,10 +21,10 @@ import { jsonOf, type E2eCtx } from './e2e-ctx'
 import { morning, usd } from './e2e-ib-assumed-kit'
 import { call, fillsOf, marksOf } from './e2e-ib-capture-kit'
 import { checkFillsEnd } from './e2e-ib-fills-end'
-import { eve, F, FV, FV_NAME, lf, makeFillsKit, mark, NOTHING } from './e2e-ib-fills-kit'
+import { cycle1, eve, F, FV, FV_NAME, lf, makeFillsKit, mark, NOTHING } from './e2e-ib-fills-kit'
 import { dayBlock, firstBuyOrders, normalOrders, ordersMessage } from './e2e-ib-fills-msg'
 import { checkFillsRows } from './e2e-ib-fills-rows'
-import { cycle1, SPLITS, type IbKit } from './e2e-ib-kit'
+import { SPLITS, type IbKit } from './e2e-ib-kit'
 import { closeOthers } from './e2e-split-calendar-ib'
 
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
@@ -93,11 +93,12 @@ async function undoSettle(k: IbKit): Promise<void> {
   // 2. A new settle, then a typed fill: the settle has a later entry.
   const sentBySecond = mark(k)
   const resettled = await call(k, 'POST', '/assumed', { through: F(1) })
+  const resettledBody = await jsonOf(resettled)
   const second = (await k.detail()).lastSettle
   const typed = await call(k, 'POST', '/fills', { side: 'buy', shares: 1, price: '40.00', filledOn: F(1) })
   const typedId = ((await jsonOf(typed)) as { id: number }).id
   const blocked = (await k.detail()).lastSettle
-  c.ok(resettled.status === 200 && (await jsonOf(resettled)).resent === false && typed.status === 201 && blocked.id === second.id && blocked.undoable === false && blocked.blockedBy === 'later-entry'
+  c.ok(resettled.status === 200 && same({ ...resettledBody, fillIds: resettledBody.fillIds.length }, { days: [{ date: F(1), fills: 1 }], left: [], fillIds: 1, resent: false }) && typed.status === 201 && blocked.id === second.id && blocked.undoable === false && blocked.blockedBy === 'later-entry'
     && same(sentBySecond(), NOTHING), `after a new settle and a typed fill (no message) the settle is not undoable: ${JSON.stringify(blocked)}`)
   const refused = await call(k, 'DELETE', `/settles/${second.id}`)
   c.ok(refused.status === 409 && same(await jsonOf(refused), { error: 'ib-settle-has-later' }) && (await fillsOf(k)).length === 2 && same(await marksOf(k), [`${F(1)} assumed`]) && same(sentBySecond(), NOTHING),

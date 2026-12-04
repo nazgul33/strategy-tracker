@@ -4,9 +4,9 @@ import type { IbCycleParams } from '../packages/strategies/src/infinite-buying'
 import { jsonOf } from './e2e-ctx'
 import { filledKinds, logOf, morning, usd } from './e2e-ib-assumed-kit'
 import { call, fillsOf, marksOf } from './e2e-ib-capture-kit'
-import { eve, F, heldOf, lf, mark, NOTHING, reserveOf, wireFill } from './e2e-ib-fills-kit'
+import { cycle1, eve, F, heldOf, lf, mark, NOTHING, reserveOf, wireFill } from './e2e-ib-fills-kit'
 import { dayBlock, firstBuyOrders, normalOrders, ordersMessage } from './e2e-ib-fills-msg'
-import { cycle1, SPLITS, VOLATILITY_PPM, type IbKit } from './e2e-ib-kit'
+import { SPLITS, VOLATILITY_PPM, type IbKit } from './e2e-ib-kit'
 
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
 const POOL_CENTS = 200_000n
@@ -139,9 +139,10 @@ async function flaggedBlocksEnd(k: IbKit, cycle2: IbCycleParams): Promise<void> 
   c.ok(asked.status === 409 && same(await jsonOf(asked), { error: 'ib-cycle-ends', endsOn: F(9), seq: 2, book: [] }) && (await fillsOf(k)).length === fillsBefore && same(sentBlocked(), NOTHING),
     'the same sell-out now asks for the cycle end instead: 409 ib-cycle-ends with no day to book')
   const accepted = await call(k, 'POST', '/fills', { ...sale, acceptCycleEnd: true })
-  const sold = ((await jsonOf(accepted)) as { id: number }).id
+  const acceptedBody = (await jsonOf(accepted)) as { id: number }
+  const sold = acceptedBody.id
   const removed = await call(k, 'DELETE', `/fills/${sold}`)
-  c.ok(accepted.status === 201 && (await fillsOf(k)).length === fillsBefore + 1 && removed.status === 422 && same(await jsonOf(removed), { error: 'ib-cycle-closed' }) && same(sentBlocked(), NOTHING),
+  c.ok(accepted.status === 201 && same({ ...acceptedBody, id: typeof sold }, { id: 'number' }) && (await fillsOf(k)).length === fillsBefore + 1 && removed.status === 422 && same(await jsonOf(removed), { error: 'ib-cycle-closed' }) && same(sentBlocked(), NOTHING),
     'accepted -> 201, nothing sent, and cycle 2 is locked: deleting the sale -> 422 ib-cycle-closed')
   const closed = await k.send('PATCH', `/ib/runs/${k.state.id}`, { status: 'closed' })
   c.ok(closed.status === 200 && (await k.detail()).run.status === 'closed', 'the run is closed')

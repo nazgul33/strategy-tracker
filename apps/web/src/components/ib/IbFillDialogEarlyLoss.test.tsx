@@ -148,6 +148,21 @@ describe('IbFillDialog early loss', () => {
     expect([saved, closed]).toEqual([0, 0]);
   });
 
+  it('a second ib-early-sale-lost after "Save anyway" is worded in the dialog and closes the step: no loop, nothing saved', async () => {
+    await mount(props('post'));
+    refuseLost('post');
+    await press('post');
+    expect(step()).not.toBeNull();
+    await h.click('Save anyway');
+    expect(calls).toHaveLength(2);
+    expect(flags(1).acceptEarlyLoss).toBe(true);
+    expect(step()).toBeNull();
+    expect(h.errorText()).toBe("This change makes the take-profit assumed for an early day no longer fit the run's fills: it would stop counting.");
+    expect([saved, closed]).toEqual([0, 0]);
+    await h.flush();
+    expect(calls).toHaveLength(2);
+  });
+
   it('a cycle end accepted first, then an early loss: the second retry carries both flags', async () => {
     await mount(props('post'));
     post.status = 409;

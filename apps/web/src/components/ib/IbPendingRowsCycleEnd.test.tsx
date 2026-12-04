@@ -194,6 +194,19 @@ describe('IbPendingRows cycle end', () => {
     expect(changed).toBe(1);
   });
 
+  it('an accepted Confirm all that stops at a second cycle end shows the stop line of the second day and opens no dialog of its own', async () => {
+    await h.clickId('ibPendingConfirmAll');
+    expect(byId('ibCycleEnd')).not.toBeNull();
+    confirmAll.json = { ...STOPPED, cycleEnds: { ...ENDS, date: '2026-12-11', endsOn: '2026-12-11', seq: 3 } };
+    await h.click('Accept');
+    expect(calls).toHaveLength(2);
+    expect(calls[1]!.body).toEqual({ acceptCycleEnd: true });
+    expect(byId('ibCycleEnd')).toBeNull();
+    expect(lines()).toEqual([en('ib.confirmAll.booked', { n: 2 }), 'Stopped at 2026-12-11: booking it ends cycle 3.']);
+    expect(changed).toBe(1);
+    expect(calls).toHaveLength(2);
+  });
+
   it('Confirm all never carries the flag on a press of its own, after a stop that was accepted', async () => {
     await h.clickId('ibPendingConfirmAll');
     confirmAll.json = DONE;

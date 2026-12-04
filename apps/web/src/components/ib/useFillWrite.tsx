@@ -2,7 +2,9 @@
 // An acceptance belongs to one exact request: its method, the fill and the body. A write that ends a cycle asks first (409 `ib-cycle-ends`) and is
 // repeated with `acceptCycleEnd` on Accept; a write that makes an early take-profit stop counting (409 `ib-early-sale-lost`) shows its step and
 // "Save anyway" repeats the same request with `acceptEarlyLoss`, and with `acceptCycleEnd` when that request was accepted before. Any other request
-// asks again, and any failure of an accepted request other than the early-loss refusal takes the acceptance back.
+// asks again, and any failure of an accepted request other than the early-loss refusal takes the acceptance back. Cancel at the early-loss step
+// leaves the cycle-end acceptance alone: it belongs to that exact request, so pressing Save again for the same request does not ask about the end
+// twice; any other request asks again.
 import { useRef, useState, type ReactNode } from 'react';
 
 import { ApiError } from '../../api';
