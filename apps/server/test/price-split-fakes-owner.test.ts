@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'bun:test'
 import type { IbClosing, NewIbCorrection, NewIbFill } from '../src/domain/ib/repo-types'
+import { makePriceSplitFake } from './day-fakes'
 import { makeFakes } from './http-fakes'
+import { makeIbFakes } from './ib-fakes'
 
 const SPLIT = { ticker: 'aaa', effectiveOn: '2026-12-15', numerator: 2, denominator: 1 }
 const RUN = 1
@@ -120,5 +122,15 @@ describe('price split repository, owner answers (fakes with the IB answer hooks)
     expect((await priceSplitRepo.listForTicker('AAA')).map((r) => r.keptApart ?? false)).toEqual([true, false])
     expect(await priceSplitRepo.keepApart('aaa', '2026-12-20')).toBe(false)
     expect(await priceSplitRepo.keepApart('aaa', '2026-12-18')).toBe(false)
+  })
+
+  it('a fake built without the IB hooks or the closing writer throws and leaves no owner row', async () => {
+    const bare = makePriceSplitFake([], []).priceSplitRepo
+    await expect(bare.recordOwner(SPLIT, { entry: entry(), replaceId: null })).rejects.toThrow('without IB answer hooks')
+    expect(await bare.listForTicker('AAA')).toEqual([])
+    const noCloser = makePriceSplitFake([], [], undefined, undefined, makeIbFakes().answers).priceSplitRepo
+    await expect(noCloser.recordOwner(SPLIT, { entry: entry(), replaceId: null, closing: closing(RUN) })).rejects.toThrow('without a closing writer')
+    expect(await noCloser.listForTicker('AAA')).toEqual([])
+    await expect(noCloser.mergeOwner('aaa', '2026-12-15', '2026-12-16', [], { runId: RUN, closing: closing(RUN) })).resolves.toBe(false)
   })
 })

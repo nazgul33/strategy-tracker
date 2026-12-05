@@ -67,7 +67,7 @@ describe('IB split entered by hand: the other runs on the ticker', () => {
       const closeOpen = s.f.repos.ibHoldRepo.closeOpen
       s.f.repos.ibHoldRepo.closeOpen = async (runId, toDate) => { if (runId === failing) throw new Error('down'); return closeOpen(runId, toDate) }
       const res = await enter(s, id, split('2026-12-07'))
-      expect(res).toEqual({ status: 201, body: { id: s.f.ib.corrections[0]!.id, applied: true } })
+      expect(res).toEqual({ status: 201, body: { id: s.f.ib.corrections[0]!.id, applied: true, replaced: null } })
       expect(s.f.priceSplits.map((r) => r.effectiveOn)).toEqual(['2026-12-07'])
       const statusOf = (runId: number) => s.f.ib.runs.find((r) => r.id === runId)!.status
       expect([statusOf(failing), statusOf(released)]).toEqual(['paused', 'active'])

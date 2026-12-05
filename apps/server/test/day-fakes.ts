@@ -1,8 +1,7 @@
-import type { RunState } from '@st/core'
+import type { ISODate, RunState } from '@st/core'
 import type {
   DayRepoSurface, NewNotification, NewOrder, NewPriceSplit, NewRun, NotificationRow, OrderRecord, OrderStatus, PriceSplitRepo, PriceSplitRow, RunRow, RunStatus,
 } from '../src/domain/repo-types'
-import type { ISODate } from '@st/core'
 import type { IbClosing, IbOwnerAnswer, IbRefPriceRow, NewIbCorrection } from '../src/domain/ib/repo-types'
 import { fakeCorrectionRepo } from './fake-corrections'
 import { fakeRunRow, rehydrate, serializeState, FAKE_CREATED_AT } from './booking-fakes'
@@ -36,6 +35,10 @@ export function makePriceSplitFake(
     if (ibAnswers === undefined) throw new Error('this price split fake was built without IB answer hooks (the fifth argument of makePriceSplitFake)')
     return ibAnswers
   }
+  const closer = (): ((runId: number, closing: IbClosing) => void) => {
+    if (ibClosing === undefined) throw new Error('this price split fake was built without a closing writer (the fourth argument of makePriceSplitFake)')
+    return ibClosing
+  }
   const priceSplits: PriceSplitRow[] = []
   const find = (ticker: string, effectiveOn: string) => priceSplits.find((r) => r.ticker === normTicker(ticker) && r.effectiveOn === effectiveOn)
   const stored = (split: NewPriceSplit, source: PriceSplitRow['source']): PriceSplitRow => ({
@@ -65,16 +68,17 @@ export function makePriceSplitFake(
     },
     async recordOwner(split: NewPriceSplit, answer?: IbOwnerAnswer) {
       if (find(split.ticker, split.effectiveOn)) return { recorded: false, correctionId: null }
+      const hooks = answer === undefined ? null : answerHooks()
+      if (answer?.closing !== undefined) closer()
       const row = stored(split, 'owner')
       priceSplits.push(row)
-      if (answer === undefined) return { recorded: true, correctionId: null }
+      if (answer === undefined || hooks === null) return { recorded: true, correctionId: null }
       // One transaction: when a step throws, the owner's row and the corrections are back as they were.
-      const hooks = answerHooks()
       const restore = hooks.snapshot()
       try {
         if (answer.replaceId !== null) hooks.deleteById(answer.entry.runId, answer.replaceId)
         const correctionId = hooks.insert(answer.entry)
-        if (answer.closing !== undefined) ibClosing?.(answer.entry.runId, answer.closing)
+        if (answer.closing !== undefined) closer()(answer.entry.runId, answer.closing)
         return { recorded: true, correctionId }
       } catch (e) {
         priceSplits.splice(priceSplits.indexOf(row), 1)
@@ -86,12 +90,13 @@ export function makePriceSplitFake(
       const row = find(ticker, ownerOn)
       if (row?.source !== 'owner') return false
       const hooks = answerHooks()
+      if (close !== undefined) closer()
       const restore = hooks.snapshot()
       const at = priceSplits.indexOf(row)
       priceSplits.splice(at, 1)
       try {
         hooks.move(moves, providerOn)
-        if (close !== undefined) ibClosing?.(close.runId, close.closing)
+        if (close !== undefined) closer()(close.runId, close.closing)
         return true
       } catch (e) {
         priceSplits.splice(at, 0, row)
