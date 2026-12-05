@@ -5,8 +5,8 @@ Main code: `apps/server/src/db/schema.ts`, `apps/server/src/domain/run-lock.ts`,
 
 ## A run is a `strategy_runs` row plus its strategy's row
 Every run, of any strategy, has one row in the shared table `strategy_runs`: `id` (one id space for all three strategies), `strategy_key` (`mean-reversion`, `value-rebalancing` or `infinite-buying`), `ticker` (at most 16 characters), `name` (unique across every strategy), `cost_ppm`, `status` and `created_at`. The strategy's own settings and state live in a row keyed by `run_id` in `mr_runs`, `vr_runs` or `ib_runs`; the create of a run writes both in one transaction. A name that is taken answers 409 `vr-name-taken` on the VR create route and 409 `ib-name-taken` on the IB one (the unique index `strategy_runs_name_unique`).
-Tickers are compared and stored as `normTicker` writes them: trimmed, upper-case, cut to 16 characters.
-- Code: `apps/server/src/db/schema.ts` (`strategyRuns`), `apps/server/src/db/repos-vr.ts` (`getVrRepos`, `isDuplicateKey`), `apps/server/src/db/repos-ib.ts` (`IbNameTakenError`), `apps/server/src/domain/ticker.ts` (`normTicker`)
+A run's ticker is stored as the create request sent it (the web trims and upper-cases it first; the VR and IB creates refuse one over 16 characters). The price, split and candle repositories and the removal check compare and store tickers as `normTicker` writes them: trimmed, upper-case, cut to 16 characters.
+- Code: `apps/server/src/db/schema.ts` (`strategyRuns`), `apps/server/src/db/repos-vr.ts` (`getVrRepos`, `isDuplicateKey`), `apps/server/src/db/repos-ib.ts` (`IbNameTakenError`), `apps/server/src/http/routes/runs.ts` (`runsRouter`), `apps/server/src/domain/vr/runs.ts` (`parseVrCreate`), `apps/server/src/domain/ib/runs.ts` (`parseIbCreate`), `apps/server/src/domain/ticker.ts` (`normTicker`)
 - Spec: `docs/superpowers/specs/2026-11-24-mr-table-split-design.md`
 
 ## `runRepo` returns mean-reversion runs only
@@ -31,7 +31,7 @@ What reads the status: the capture route matches a strategy's screenshots agains
 - Spec: `docs/superpowers/specs/2026-11-11-run-lifecycle-bulk-status-design.md`
 
 ## `withRunLock`: one in-process lock per run, not reentrant
-`withRunLock(runId, fn)` chains `fn` after every earlier holder of the same run id (a promise chain per id), so the read-decide-write sections of one run never interleave: bookings, edits and deletes of fills, recalculation, the pipelines' planning, settles, confirms and corrections, the VR and IB status changes and settings saves, and mean reversion's pool edit take it; mean reversion's status `PATCH` and its `POST /api/runs/:id/gaps` take none. A rejection does not poison the chain: the next caller runs after it. The lock is in process only: a second app instance on the same database is not protected. It is not reentrant: calling `withRunLock` for a run from inside a section that holds that run's lock waits for itself and deadlocks, so a locked section never calls another locked function of the same run.
+`withRunLock(runId, fn)` chains `fn` after every earlier holder of the same run id (a promise chain per id), so the read-decide-write sections of one run never interleave: bookings, edits and deletes of fills, recalculation, the pipelines' planning, settles, confirms and corrections, the VR and IB status changes and settings saves, and mean reversion's pool edit take it; mean reversion's status `PATCH`, its `POST /api/runs/bulk-status` and its `POST /api/runs/:id/gaps` take none. A rejection does not poison the chain: the next caller runs after it. The lock is in process only: a second app instance on the same database is not protected. It is not reentrant: calling `withRunLock` for a run from inside a section that holds that run's lock waits for itself and deadlocks, so a locked section never calls another locked function of the same run.
 - Code: `apps/server/src/domain/run-lock.ts` (`withRunLock`), `apps/server/src/domain/pool-edit.ts` (`setRunPool`), `apps/server/src/http/routes/runs.ts` (`runsRouter`)
 - Tests: `apps/server/test/run-lock.test.ts`, `apps/server/test/run-lock-writers.test.ts`
 
@@ -45,4 +45,4 @@ The jobs and pages that only read take no run lock: Telegram `/status` and `/ord
 - Code: `apps/server/src/wire/vr-status.ts` (`vrStatusBlocks`), `apps/server/src/domain/dashboard.ts` (`loadDashboard`), `apps/server/src/domain/ib/runs.ts` (`readLocked`)
 
 ## Known limits
-- The run lock is per process; multi-instance protection (transactions with `SELECT ... FOR UPDATE` around every booking) does not exist. See `apps/server/src/domain/run-lock.ts`.
+- The run lock is per process; multi-instance protection (transactions with `SELECT ... FOR UPDATE` around every booking) does not exist. No followups file records it; the source is the header comment of `apps/server/src/domain/run-lock.ts` (`withRunLock`).

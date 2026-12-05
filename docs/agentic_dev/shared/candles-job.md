@@ -24,7 +24,7 @@ A run collects, one request at a time, the tickers of every active or paused run
 - Tests: `apps/server/test/price-bars-job-sim.test.ts`
 
 ## One run at a time, and the takeover
-A call while a run is going answers `busy` (the cron logs it), unless that run is more than 30 minutes old (`STUCK_AFTER_MS`; database calls have no time limit of their own). The call then logs one error line (`price bars: a run from <time> never finished; starting a new one`), takes the flag over with a new token and runs. The old run, if it ever resumes, checks its token before each ticker, before the notice and before each of the three steps after it, and stops without serving more, without replacing `lastPriceBarsResult` and without letting go of the new run's flag. A step after the tickers that is slow holds the flag too, with the same takeover.
+A call while a run is going answers `busy` (the cron logs it), unless that run is more than 30 minutes old (`STUCK_AFTER_MS`; database calls have no time limit of their own). The call then logs one error line (`price bars: a run from <time> never finished; starting a new one`), takes the flag over with a new token and runs. The old run, if it ever resumes, checks its token before each ticker, before the notice and before each of the three steps after it, and stops without serving more, without replacing `lastPriceBarsResult` and without letting go of the new run's flag. A step after the tickers that is slow holds the job's flag too, with the same takeover.
 - Code: `apps/server/src/pipeline/price-bars.ts` (`runPriceBars`, `STUCK_AFTER_MS`, `priceBarsRunning`)
 - Tests: `apps/server/test/price-bars-job-stuck.test.ts`, `apps/server/test/price-bars-job.test.ts`
 
@@ -39,7 +39,7 @@ After a run that got as far as the tickers, and only while it is current, the jo
 2. The day's reference price: `DayDeps.priceBars.reference`, `referenceAfterCandles` (`apps/server/src/wire/ib-premarket.ts`) by default, handed `PriceBarsCounts.outcomes`, the run's 30-minute outcome of each ticker, upper-case keys. What it stores and sends: [who stores the reference](../strategies/ib/morning.md#who-stores-the-reference-and-readings-that-never-store).
 3. The orders sent again for past days that gained candles: `DayDeps.priceBars.afterCandles`, `resendAfterCandles` (`apps/server/src/wire/ib-after-candles.ts`) by default, handed `PriceBarsCounts.gained`: the dates before today that gained 30-minute candles in the run, by ticker, as the collector reported them through `onGained`; absent when none did. What it sends: [orders sent again](../strategies/ib/telegram.md#orders-sent-again-after-a-past-day-gains-candles).
 
-Each step is caught and logged under its own prefix (`[ib-take-profit]`, `[ib-reference]`, `[ib-after-candles]`), so a failing step changes neither the run's result nor `lastPriceBarsResult` (a test injects another to see that), and a step that is slow holds the job's flag, with the takeover above.
+Each step is caught and logged under its own prefix (`[ib-take-profit]`, `[ib-reference]`, `[ib-after-candles]`), so a failing step changes neither the run's result nor `lastPriceBarsResult` (a test injects another to see that).
 - Code: `apps/server/src/pipeline/price-bars.ts` (`runPriceBars`, `tellTakeProfits`, `storeReferences`, `sendAfterCandles`, `PriceBarsDeps`), `apps/server/src/wire/ib-take-profit-notice.ts` (`notifyIbTakeProfit`), `apps/server/src/wire/ib-premarket.ts` (`referenceAfterCandles`), `apps/server/src/wire/ib-after-candles.ts` (`resendAfterCandles`)
 - Tests: `apps/server/test/price-bars-job-take-profit.test.ts`, `apps/server/test/price-bars-job-take-profit-order.test.ts`, `apps/server/test/price-bars-job-reference.test.ts`
 
@@ -112,12 +112,13 @@ stateDiagram-v2
         state "in use or counting" as counting
         state "told" as told
         [*] --> counting: a check stamps used_on (in use, or never stamped)
-        counting --> told: not in use, last use 53 days ago, the message recorded (removal_told_on)
+        counting --> told: not in use, last use 53 days ago or more, the message recorded (removal_told_on)
         told --> counting: in use again (used_on, telling cleared) or useForSim (sim_used_on, telling cleared)
     }
     [*] --> row
     row --> [*]: removeOn reached, not in use, use dates unchanged (remove)
 ```
+The diagram simplifies the edges of the state; [`barState`](#barstate-a-tickers-state) is authoritative. Two moves it leaves out: after "Start again" the route reads `no-candles` (no candle left, while the last run's outcome for the ticker is in memory) until a run stores candles; and a ticker that a `5d` store left with candles but no 30-minute backfill mark (a run before 08:00, or no backfill place left that run) reads `backfilling`, unless it is `behind`, until the backfill is marked.
 - Code: `apps/server/src/wire/price-bars-notice.ts` (`barState`), `apps/server/src/domain/bar-use.ts` (`barUseStep`), `apps/server/src/db/repos-price-bars.ts` (`remove`, `restart`)
 
 ## The daily removal check
@@ -134,7 +135,7 @@ A ticker is in use on a day (`tickersInUse` in `apps/server/src/domain/bar-use.t
 - Tests: `apps/server/test/bar-removal.test.ts`
 
 ## barUseStep: stamp, tell, remove or wait
-`barUseStep(row, inUse, today)` gives, in this order: a ticker in use is stamped (`used_on` = today, `removal_told_on` cleared); otherwise the last use is the later of `used_on` and `sim_used_on`, and a row with neither is stamped `used_on` = today (so that every ticker stored before the change has 60 days from the first check after the deploy); a row already told (`removal_told_on` not null) is removed when `removeOn(row)` is today or past (the telling + 7 days and the last use + 60 days both reached) and otherwise waits; a row not told is told when the last use is 53 days ago or more (`TELL_AFTER_DAYS`; `TELL_AHEAD_DAYS` 7, `REMOVE_AFTER_DAYS` 60) and otherwise waits.
+`barUseStep(row, inUse, today)` gives, in this order: a ticker in use is stamped (`used_on` = today, `removal_told_on` cleared); otherwise the last use is the later of `used_on` and `sim_used_on`, and a row with neither is stamped `used_on` = today (so a row with no use date has 60 days from the first check that sees it); a row already told (`removal_told_on` not null) is removed when `removeOn(row)` is today or past (the telling + 7 days and the last use + 60 days both reached) and otherwise waits; a row not told is told when the last use is 53 days ago or more (`TELL_AFTER_DAYS`; `TELL_AHEAD_DAYS` 7, `REMOVE_AFTER_DAYS` 60) and otherwise waits.
 
 `removeOn(row)` is the later of the last use + 60 days and the day the owner was told + 7; null for a ticker the owner was not told about, and the day of the telling + 7 for a told row with no last use. The status route carries it ([candles-ui.md](candles-ui.md#get-apiprice-barsstatus)).
 - Code: `apps/server/src/domain/bar-use.ts` (`barUseStep`, `removeOn`, `TELL_AFTER_DAYS`, `TELL_AHEAD_DAYS`, `REMOVE_AFTER_DAYS`)
@@ -149,6 +150,9 @@ The message (`tellBarRemoval` in `apps/server/src/wire/bar-removal-notice.ts`, t
 A removal is `priceBarRepo.remove` (both sizes' candles and the row, no message, one `[price-bars] removed {ticker}: unused since {lastUse}` log line, written only when `remove` answers true). Before it the check reads what is in use again (a ticker in use now is stamped instead and kept; a read that throws is logged and skips that removal until the next check) and passes `remove` the row's three use dates, so that a `useForSim` between the status read and the delete keeps the candles and the row ([`remove`](candles-store.md#remove-deletes-an-unused-tickers-candles-and-row)). Stored daily prices (`price_history`), recorded splits and calendar entries are never removed, nor is a ticker in use. A simulation or a collect of the ticker (`useForSim`) writes `sim_used_on` and clears the telling, so that the 60 days start again.
 - Code: `apps/server/src/pipeline/bar-removal.ts` (`runBarRemoval`), `apps/server/src/db/repos-price-bars.ts` (`remove`, `useForSim`)
 - Tests: `apps/server/test/bar-removal.test.ts`, `apps/server/test/db-price-bars-use.test.ts`
+
+## Removed or legacy
+- Rows stored before the use dates (migration `0034`) had none: the first check after the deploy stamped them `used_on`, so each got 60 days from then.
 
 ## Known limits
 - A run that was taken over and resumes finishes its current ticker, and a failing run list drops a strategy's tickers from a run quietly: `docs/superpowers/followups/2026-12-01-intraday-candles-followups.md`.

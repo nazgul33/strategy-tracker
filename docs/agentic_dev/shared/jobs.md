@@ -22,7 +22,7 @@ The times are spread so that the jobs do not run at once: the candle runs at min
 - Tests: `apps/server/test/pipeline-jobs.test.ts`
 
 ## What runs at start-up
-`main` applies the migrations, runs the start-up sweeps before the bot, the jobs and the HTTP server exist ([capture-and-bot.md](capture-and-bot.md#the-start-up-sweeps)), starts the bot when a token is set, reports the screenshots that expired while it was down, builds the one split recorder every price request uses, starts the jobs, starts `recordKnownSplits` without awaiting it ([splits.md](splits.md#known-splits-at-start)) and then serves HTTP (`idleTimeout` 255 seconds; the web app built by `bun run --cwd apps/web build`, from the `dist` folder of `apps/web`, with a fallback to its `index.html` for any path outside `/api`; without a build only `/api` is served). The vision URL and model and the digest language are read from the settings (else the environment) once, here.
+`main` applies the migrations, runs the start-up sweeps before the bot, the jobs and the HTTP server exist ([capture-and-bot.md](capture-and-bot.md#the-start-up-sweeps)), starts the bot when a token is set, reports the screenshots that expired while it was down, builds the one split recorder every price request uses, starts the jobs, starts `recordKnownSplits` without awaiting it ([splits.md](splits.md#known-splits-at-start)) and then serves HTTP (with [its `idleTimeout`](capture-and-bot.md#the-vision-read-and-its-time-limit); the web app built by `bun run --cwd apps/web build`, from the `dist` folder of `apps/web`, with a fallback to its `index.html` for any path outside `/api`; without a build only `/api` is served). It also reads [the settings that apply only from a start](settings.md#when-a-saved-value-takes-effect).
 - Code: `apps/server/src/main.ts` (`main`)
 - Tests: `apps/server/test/main-boot-order.test.ts`
 
@@ -36,7 +36,7 @@ The times are spread so that the jobs do not run at once: the candle runs at min
 - Tests: `apps/server/test/calendar-2028.test.ts`
 
 ## The calendar cross-check of the 07:30 morning
-Before it plans anything, the morning pipeline asks `howmanytradingdays.com` whether the day is a trading day (a 4-second limit). An answer that disagrees with `dayInfo` sends the global warning `warn-conflict` and the pipeline answers `conflict`, planning nothing that morning; a remote that cannot be reached, answers an error status or an answer it cannot read counts as agreeing, and the morning goes on with the local calendar. On a closed day the pipeline sends `closed` (or `closed-named` with the holiday's name) instead of a digest.
+The morning pipeline first answers `weekend` on a Saturday or Sunday, sending nothing, and on a weekday `dayInfo` says is closed sends `closed` (or `closed-named` with the holiday's name) instead of a digest and answers `closed`: on those days no cross-check is made. On an open day, before it plans anything, it asks `howmanytradingdays.com` whether the day is a trading day (a 4-second limit). An answer that disagrees with `dayInfo` sends the global warning `warn-conflict` and the pipeline answers `conflict`, planning nothing that morning; a remote that cannot be reached, answers an error status or an answer it cannot read counts as agreeing, and the morning goes on with the local calendar.
 - Code: `packages/calendar/src/crosscheck.ts` (`calendarCrossCheck`), `apps/server/src/pipeline/day.ts` (`runMorningPipeline`)
 - Tests: `packages/calendar/test/calendar.test.ts`, `apps/server/test/day.test.ts`
 

@@ -46,7 +46,7 @@ A parked row is deleted 24 hours after it arrived (`CHOICE_TTL_MS`). `deleteOlde
 - Tests: `apps/server/test/wire-capture-expiry.test.ts`, `apps/server/test/main-boot-order.test.ts`
 
 ## A parked photo holds every active VR run
-Any unexpired parked photo (`countOpen`), whichever strategy it turns out to be for, holds the next cycle step of every active VR run, because it may carry fills for any of them (see [Waiting fills hold the next cycle step](../strategies/vr/capture.md#waiting-fills-hold-the-next-cycle-step)). IB runs are never held by a parked photo.
+Any unexpired parked photo (`countOpen`) holds the next cycle step of every active VR run, and never an IB run ([Waiting fills hold the next cycle step](../strategies/vr/capture.md#waiting-fills-hold-the-next-cycle-step)).
 - Code: `apps/server/src/pipeline/vr-day.ts` (`decide`), `apps/server/src/db/repos-capture-choice.ts` (`countOpen`)
 
 ## Take-in failures are reported, never thrown
@@ -74,8 +74,8 @@ A screenshot scoped to a strategy groups its fills by ticker and matches each gr
 - Tests: `apps/server/test/capture-route-strategy.test.ts`
 
 ## The vision read and its time limit
-The read sends the screenshot to an OpenAI-compatible chat-completions endpoint (`VISION_BASE_URL`, `VISION_MODEL`; a non-empty Settings value wins over the env value, read once at start, so a URL or model changed in Settings applies after a restart) with the API key (the Settings key, else `VISION_API_KEY`, else none; read on every capture). Every read, on the web and on Telegram, stops after one time limit: the settings key `visionTimeoutSec`, whole seconds from 5 to 240, default 60 (a stored value outside the range or not a number counts as the default), set on the web Settings page (`PUT /api/settings` answers 400 `invalid visionTimeoutSec` before anything is written) and read on every capture, so a change applies without a restart. A read that runs out of time takes nothing in (detail `vision timed out`). The HTTP server's `idleTimeout` is 255 seconds, Bun's maximum, so a web upload's answer always arrives whatever the limit is.
-- Code: `apps/server/src/wire/deps.ts` (`resolveVisionTimeoutMs`, `parseVisionTimeoutSec`, `resolveVisionApiKey`), `apps/server/src/wire/capture-route.ts` (`extractWithin`, `VISION_TIMEOUT_DETAIL`), `apps/server/src/http/routes/settings.ts` (`settingsRouter`), `apps/server/src/main.ts` (`main`)
+The read sends the screenshot to an OpenAI-compatible chat-completions endpoint at the vision URL and model, with the API key (where each comes from, and that a URL or model change applies after a restart while the key applies at the next capture: [when a saved value takes effect](settings.md#when-a-saved-value-takes-effect)). Every read, on the web and on Telegram, stops after one time limit: the settings key `visionTimeoutSec`, whole seconds from 5 to 240, default 60 (a stored value outside the range or not a number counts as the default), set on the web Settings page ([its check](settings.md#put-apisettings)) and read on every capture, so a change applies without a restart. A read that runs out of time takes nothing in (detail `vision timed out`). The HTTP server's `idleTimeout` is 255 seconds, Bun's maximum, so a web upload's answer always arrives whatever the limit is.
+- Code: `apps/server/src/wire/deps.ts` (`resolveVisionTimeoutMs`, `parseVisionTimeoutSec`), `apps/server/src/wire/capture-route.ts` (`extractWithin`, `VISION_TIMEOUT_DETAIL`), `apps/server/src/main.ts` (`main`)
 - Tests: `apps/server/test/vision-timeout.test.ts`, `apps/server/test/wire-capture-queue-timeout.test.ts`
 
 ## A failed read: five messages, on Telegram and the web
@@ -105,7 +105,7 @@ A multipart upload of one file, `image`, with exactly one of the form fields `ru
 - Tests: `apps/server/test/capture-image.test.ts`
 
 ## The start-up sweeps
-Before the bot, the cron jobs and the HTTP server start, `runBootSweeps` runs four steps in order, each logging its own failure and never stopping the boot: mean-reversion sim drafts older than 7 days; orphaned screenshots (`sweepOrphans`); the rebuild of the review record of a kept mean-reversion screenshot whose decision crashed before its freeze (`refreezeKept`); then the parked photos older than 24 hours, whose per-chat counts `main.ts` reports once the bot exists. `sweepOrphans`, in one transaction, keeps every kept image and every image with a waiting MR, VR or IB row; it deletes any other image together with its capture's MR and IB review records, then the MR records of a capture with no image and no waiting MR row and the IB records of one with no image and no waiting IB row.
+Before the bot, the cron jobs and the HTTP server start, `runBootSweeps` runs four steps in order, each logging its own failure and never stopping the boot: mean reversion's sim draft sweep (`sweepDrafts`; [what it deletes](../strategies/mr/sim.md#the-draft-sweep-at-start)); orphaned screenshots (`sweepOrphans`); the rebuild of the review record of a kept mean-reversion screenshot whose decision crashed before its freeze (`refreezeKept`); then the parked photos older than 24 hours, whose per-chat counts `main.ts` reports once the bot exists. `sweepOrphans`, in one transaction, keeps every kept image and every image with a waiting MR, VR or IB row; it deletes any other image together with its capture's MR and IB review records, then the MR records of a capture with no image and no waiting MR row and the IB records of one with no image and no waiting IB row.
 - Code: `apps/server/src/wire/boot-sweeps.ts` (`runBootSweeps`), `apps/server/src/db/repos-vision.ts` (`sweepOrphans`)
 - Tests: `apps/server/test/boot-sweeps.test.ts`, `apps/server/test/main-boot-order.test.ts`
 

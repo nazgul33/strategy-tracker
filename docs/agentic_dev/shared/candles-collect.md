@@ -68,12 +68,17 @@ After the release: when the ticker is not held, has stored candles of this size,
 - Tests: `apps/server/test/price-bars-job-gaps.test.ts`, `apps/server/test/price-bars-hold.test.ts`
 
 ## Guard 2: a split recorded during the request
-The ticker's recorded provider splits are read before the request and compared again inside `store` ([`splits-changed`](candles-store.md#store-is-the-only-writer-of-candles)). After a 30-minute answer that answered `stored`, the collector reports the past days that gained candles to `CollectDeps.onGained` (`reportGained`); what it reports and who reads it: `docs/agentic_dev/strategies/ib/telegram.md`.
+The ticker's recorded provider splits are read before the request and compared again inside `store` ([`splits-changed`](candles-store.md#store-is-the-only-writer-of-candles)).
+- Code: `apps/server/src/market/price-bars.ts` (`collectBars`)
+- Tests: `apps/server/test/price-bars-guards.test.ts`
+
+## The past days that gained candles are reported
+After a 30-minute answer that answered `stored`, the collector reports the past days that gained candles to `CollectDeps.onGained` (`reportGained`); a throw there is logged and the outcome stands. What it reports and who reads it: [orders sent again](../strategies/ib/telegram.md#orders-sent-again-after-a-past-day-gains-candles).
 - Code: `apps/server/src/market/price-bars.ts` (`collectBars`, `reportGained`)
-- Tests: `apps/server/test/price-bars-guards.test.ts`, `apps/server/test/price-bars-collect-gained.test.ts`
+- Tests: `apps/server/test/price-bars-collect-gained.test.ts`
 
 ## How a hold ends, and what ends none
-A hold ends in two ways, whatever its age: an overlapping answer that compares candles dated on or before `T` and agrees, and the owner's "Start again" (`restart`), which the status route refuses while the hold has an explanation (409 `explained`, [the restart route](candles-ui.md#post-apiprice-barstickerrestart)). What a hold's explanation is: `docs/agentic_dev/shared/split-decisions.md`.
+A hold ends in two ways, whatever its age: an overlapping answer that compares candles dated on or before `T` and agrees, and the owner's "Start again" (`restart`; [the restart route](candles-ui.md#post-apiprice-barstickerrestart) refuses it while the hold has an explanation). What a hold's explanation is: `docs/agentic_dev/shared/split-decisions.md`.
 
 What ends no hold by itself: a ticker whose held days have left every answer (the provider serves 30-minute candles for 60 trading days; a split the provider reports later is recorded and the stored candles are adjusted, but no answer compares them, so the ticker stays held, as the smoke's CNDC does), a provider that changed its prices and never reports the split, and a real one-day move of 40% or more inside a hold. "Start again" is the way out of those; and when the split is reported later, the candles fetched after that restart are left as they are ([a split dated on or before a restart](candles-store.md#a-split-dated-on-or-before-a-restart-adjusts-nothing)).
 - Code: `apps/server/src/market/price-bars.ts` (`collectBars`), `apps/server/src/db/repos-price-bars.ts` (`restart`)
@@ -100,5 +105,5 @@ A 30-minute outcome of `gap` or `terms-changed` clears the 30-minute mark at onc
 - No daily price judges a hold: `judgeByDaily`, the file `price-bar-daily.ts` of `apps/server/src/market/` and `priceBarRepo.lastRegularCloses` no longer exist.
 
 ## Known limits
-- A provider that changed its prices and never reports the split keeps the ticker held until "Start again"; a split of a factor under 1.4 that the calendar does not list passes every guard: `docs/superpowers/followups/2026-12-01-intraday-candles-followups.md`.
+- A provider that changed its prices and never reports the split keeps the ticker held until "Start again"; a split of a factor under 1.4 that the calendar does not list and the provider never reports passes every guard (a reported split is recorded by guard 1): `docs/superpowers/followups/2026-12-01-intraday-candles-followups.md`.
 - After a gap of more than five trading days a ticker stores nothing until its `60d` gets a place, and a held ticker flaps when its 1-hour request is the one whose terms changed: `docs/superpowers/followups/2026-12-01-intraday-candles-followups.md`.

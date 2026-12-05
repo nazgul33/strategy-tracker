@@ -15,7 +15,7 @@ The split calendar is Nasdaq.com's stock splits list (`https://api.nasdaq.com/ap
 - `numerator` and `denominator`: new shares for old, in lowest terms ([ratio texts](#ratio-texts)).
 - `ratioText`: the text as given, cut to 32 characters.
 
-A row is left out when its `symbol`, `ratio` or `executionDate` is not a string, when its symbol is empty, when its date is not a real day and when its ratio reduces to 1 for 1. A `ratio` that is an empty string is kept, with a null ratio.
+A row is left out when its `symbol`, `ratio` or `executionDate` is not a string, when its symbol is empty, when its date is not a real day and when its ratio is no split ([ratio texts](#ratio-texts)). A `ratio` that is an empty string is kept, with a null ratio.
 - Code: `packages/market-data/src/split-calendar.ts` (`fetchSplitCalendar`, `parseSplitCalendar`, `CalendarSplit`, `MAX_SYMBOL`, `MAX_RATIO_TEXT`), `packages/market-data/src/provider.ts` (`request`, `REQUEST_TIMEOUT_MS`)
 - Tests: `packages/market-data/test/split-calendar.test.ts` (on the recorded answer `packages/market-data/test/fixtures/split-calendar-nasdaq.json`)
 - Spec: `docs/superpowers/specs/2026-12-01-split-calendar-design.md` (The calendar)
@@ -26,7 +26,7 @@ A row is left out when its `symbol`, `ratio` or `executionDate` is not a string,
 - Tests: `packages/market-data/test/split-calendar.test.ts`
 
 ## A complete answer
-An answer is complete only when it is a 200 whose body has `status.rCode` 200 and `data.rows` as an array with at least one usable row (`parseSplitCalendar` answers null otherwise), and at least one row is dated on or after the asked day (a server that ignores `date` would answer rows from before it). The rows dated before the asked day are dropped from the answer. Anything else (another status, a body that is not JSON or not the list, a request that runs out of time) throws `MarketDataError('http')` and changes nothing. A partial change of the list's format (most rows unreadable, one readable) still counts as complete, and the rows left out gain a miss ([applying an answer](#applying-an-answer)).
+An answer is complete only when its status is a 2xx (`res.ok`) and its body has `status.rCode` 200 and `data.rows` as an array with at least one usable row (`parseSplitCalendar` answers null otherwise), and at least one row is dated on or after the asked day (a server that ignores `date` would answer rows from before it). The rows dated before the asked day are dropped from the answer. Anything else (a status outside 2xx, a body that is not JSON or not the list, a request that runs out of time) throws `MarketDataError('http')` and changes nothing. A partial change of the list's format (most rows unreadable, one readable) still counts as complete, and the rows left out gain a miss ([applying an answer](#applying-an-answer)).
 - Code: `packages/market-data/src/split-calendar.ts` (`fetchSplitCalendar`, `parseSplitCalendar`), `packages/market-data/src/provider.ts` (`readJson`, `MarketDataError`)
 - Tests: `packages/market-data/test/split-calendar.test.ts`
 
@@ -52,7 +52,7 @@ An empty answer changes nothing. A read asks 14 days back, so a row whose day li
 - `listedKeys(source, from)`: the ticker and day of the rows of the source dated on or after `from` with `missed` 0 (the rows the last answers listed).
 - `isEmpty`: the table has no row. `get(id)`: one row, or null.
 - `listForTicker(ticker)`: ascending day, then id. `listForTickers(tickers, from)`: the rows of those tickers dated on or after `from`, ascending day, then id.
-- `dismiss` (`dismissed_at` = now), `restore` (`dismissed_at` = null), `watch(id, askAfter)` (`ask_after` = the day and `asked_at` = null in one statement: the item is told again when it reopens), `acknowledge` (`acknowledged_at` = now).
+- `dismiss` (`dismissed_at` = now), `restore` (`dismissed_at` = null), `watch(id, askAfter)` (`ask_after` = the day and `asked_at` = null in one statement; [what follows](split-decisions.md#when-an-item-is-told-again)), `acknowledge` (`acknowledged_at` = now).
 - `mark(id, 'announced' | 'goneTold' | 'asked')`: stamps `announced_at`, `gone_told_at` or `asked_at` with the database's now.
 - Code: `apps/server/src/db/repos-split-calendar.ts` (`getSplitCalendarRepos`, `listedKeys`, `isEmpty`, `listForTicker`, `listForTickers`, `dismiss`, `restore`, `watch`, `acknowledge`, `mark`), `apps/server/src/domain/split-calendar-types.ts` (`SplitCalendarRepo`)
 - Tests: `apps/server/test/db-split-calendar.test.ts`, `apps/server/test/split-calendar-fakes.test.ts` (the fake behaves as the real repository)
@@ -93,9 +93,12 @@ It lists the entries of the tracked tickers dated from 30 calendar days back (`E
 stateDiagram-v2
     [*] --> upcoming: first listed, its day after today
     [*] --> waiting: first listed, its day today or past
+    [*] --> recorded: first listed after a provider's split near it was recorded
     upcoming --> waiting: its day arrives
     upcoming --> recorded: provider's split recorded near it
     waiting --> recorded: provider's split recorded near it
+    upcoming --> decision: provider's split of another ratio recorded near it (ratios-differ)
+    waiting --> decision: provider's split of another ratio recorded near it (ratios-differ)
     upcoming --> owner: owner's split entered near it
     waiting --> owner: owner's split entered near it
     owner --> recorded: provider's split recorded near it
@@ -113,7 +116,7 @@ stateDiagram-v2
     gone --> waiting: listed again, missed 0 (the state its other fields give)
 ```
 
-A gone entry that comes back takes the state its other fields give (`dismissed` when it was dismissed). The route refuses `dismiss` once a provider's split records the entry, so `recorded` is never dismissed.
+The diagram shows the usual moves; the precedence table above is authoritative (an entry takes the first state that holds, whatever state it had). A gone entry that comes back takes the state its other fields give (`dismissed` when it was dismissed). A `recorded` entry is never dismissed ([the decision route](split-decisions.md#post-apisplit-calendariddecision) refuses it).
 - Code: `apps/server/src/domain/split-decisions.ts` (`entryState`, `EntryState`, `loadSplitBoard`, `ENTRIES_BACK_DAYS`)
 - Tests: `apps/server/test/split-decisions-board.test.ts`, `apps/server/test/split-decisions.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-01-split-calendar-design.md` (Decisions)

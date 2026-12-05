@@ -11,7 +11,7 @@ A shared table keyed by (`ticker`, `effective_on`): `effective_on` is the day fr
 - Tests: `packages/market-data/test/splits.test.ts`, `apps/server/test/db-price-splits.test.ts`
 
 ## Stored prices follow the provider's splits
-`price_history` holds the provider's split-adjusted figures and is adjusted for exactly the splits recorded with source `provider`: the record and the refreshed prices are written together. The ticker's stored candles dated before the split are adjusted in the same transaction, unless the ticker was started again on or after the split's day (see `docs/agentic_dev/shared/candles-store.md`). An owner's split changes no stored price and no candle; a run reads the closes through it. Mean-reversion and VR books are never adjusted for a split.
+`price_history` holds the provider's split-adjusted figures and is adjusted for exactly the splits recorded with source `provider`: the record and the refreshed prices are written together, and the same transaction adjusts the ticker's stored candles ([which candles, and when not](candles-store.md#a-providers-split-adjusts-the-stored-candles)). An owner's split changes no stored price; a run reads the closes through it. Mean-reversion and VR books are never adjusted for a split.
 - Code: `apps/server/src/db/repos-bars.ts` (`priceSplitRepo.record`), `apps/server/src/db/price-bar-adjust.ts` (`adjustBarsBefore`)
 - Spec: `docs/superpowers/specs/2026-11-29-ib-assumed-fills-design.md` (Part 4)
 
