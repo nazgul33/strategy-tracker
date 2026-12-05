@@ -3,7 +3,7 @@ Scope: every state machine of an Infinite Buying run (run status, cycle, mode, d
 Read with: [states-more.md](states-more.md), [Engine](engine.md), [Assumed fills](assumed.md), [Writes](writes.md), [The 04:30 job](morning.md).
 Main code: `apps/server/src/db/schema-ib.ts`, `packages/strategies/src/ib/types.ts`, `packages/strategies/src/ib/replay.ts`, `apps/server/src/domain/ib/view.ts`, `apps/server/src/domain/ib/cycles.ts`, `apps/server/src/domain/ib/entry.ts`, `apps/server/src/domain/ib/assumed.ts`
 
-No state here is a rule of its own: each table row sums a transition up and links the section that owns the rule. Only the run status, the hold, the waiting row's status and the settle record are stored; the rest is worked out on every read.
+No state here is a rule of its own: each table row sums a transition up and links the section that owns the rule. What is stored: the run status and `hold_reason`, the cycle rows, the holds, the answers (corrections), the recorded splits with `kept_apart`, the day marks, the sent and logged rows, the reference prices, the waiting rows and the settle records. What is worked out on every read from them: a cycle's state, the mode, a day's state, the plan's block and a waiting row's label.
 
 ## Run status
 `strategy_runs.status` (`active`, `paused`, `closed`; `RunStatus`) moves along the shared `RUN_TRANSITIONS` ([run status](../../shared/runs-and-locks.md#run-status-and-its-transitions)); `PATCH /api/ib/runs/:id` moves it under the run lock ([the route](api.md#runs)). `ib_runs.hold_reason` (null or `split-suspected`) marks a paused run held for a split.
@@ -24,18 +24,18 @@ stateDiagram-v2
 | From | To | Trigger | Code |
 | --- | --- | --- | --- |
 | (none) | `active` | `POST /api/ib/runs`: the run, its `ib_runs` row and cycle 1 in one transaction | `ibRunRepo.create` |
-| `active` | `paused` | the owner's pause: an `owner` hold from `pauseFrom` ([hold](states-more.md#hold)) | `setIbStatus` |
-| `paused` | `active` | the owner's resume: the open hold closed on the order day; refused 409 `ib-split-hold` while held | `setIbStatus` |
+| `active` | `paused` | the owner's pause, which opens an `owner` hold ([hold](states-more.md#hold)) | `setIbStatus` |
+| `paused` | `active` | the owner's resume, which closes the open hold; refused 409 `ib-split-hold` while held | `setIbStatus` |
 | `active` | held | a [split hold](split-holds.md#a-split-hold-and-what-raised-it) (`closes`, `missing` or `premarket`) | `pauseForSplit` |
 | held | `active` | an answer that [covers](split-holds.md#which-answer-covers-a-hold) the hold, or a recorded split that [explains](split-holds.md#a-recorded-split-releases-the-holds-it-explains) it | `releaseSplitHold`, `releaseExplainedHold` |
-| any but `closed` | `closed` | close: the open hold closed on the order day, `hold_reason` cleared | `setIbStatus` |
+| any but `closed` | `closed` | close, which closes the open hold and clears `hold_reason` | `setIbStatus` |
 | `closed` | (none) | final: 409 `invalid transition` | `RUN_TRANSITIONS` |
 
 A paused or held run's plan is blocked `paused` ([plan blocked](#plan-blocked)); every status keeps a day whose orders went out assumed ([the day itself](assumed.md#the-day-itself-early-take-profits)).
 - Code: `apps/server/src/domain/ib/runs.ts` (`setIbStatus`), `apps/server/src/db/repos-ib.ts` (`create`, `updateStatus`), `apps/server/src/domain/ib/split-hold.ts` (`pauseForSplit`, `releaseExplainedHold`), `apps/server/src/domain/ib/corrections.ts` (`releaseSplitHold`), `apps/server/src/http/routes/runs.ts` (`RUN_TRANSITIONS`), `apps/server/src/db/schema-ib.ts` (`holdReason`)
 
 ## Cycle
-An `ib_cycles` row is frozen when it opens (pool, surplus, N, volatility, fee rate, reverse values). Its state is worked out: the replay of the latest cycle to the order day (`ensureCycle`) and the cycle's newest `ib_settles` record (`beginWrite`'s `ended`). Only the latest cycle takes writes, and nothing of an ended one changes ([the lock](writes.md#the-lock-beginwrite-and-landing)).
+An `ib_cycles` row is frozen when it opens (pool, surplus, N, volatility, the opening reverse values), but for its fee rate, which a settings save rewrites while it is the latest ([fee rate](engine.md#each-cycle-carries-its-own-fee-rate)). Its state is worked out: the replay of the latest cycle to the order day (`ensureCycle`) and the cycle's newest `ib_settles` record (`beginWrite`'s `ended`). Only the latest cycle takes writes, and nothing of an ended one changes ([the lock](writes.md#the-lock-beginwrite-and-landing)).
 
 ```mermaid
 stateDiagram-v2
@@ -50,7 +50,7 @@ stateDiagram-v2
   open --> locked: write accepted with acceptCycleEnd
   waiting --> locked: settle or answer accepted
   locked --> ended: order day reaches the end morning
-  locked --> nofunds: reserve cannot fund the next
+  locked --> nofunds: next pool below N cents
   ended --> [*]
   nofunds --> [*]: owner closes the run
 ```
@@ -58,11 +58,11 @@ stateDiagram-v2
 | From | To | Trigger | Code |
 | --- | --- | --- | --- |
 | (none) | open | the run's create (cycle 1, the run's pool), or `ensureCycle` opening the next on the reserve ([replayed](engine.md#position-t-and-mode-are-replayed-never-stored)) | `ibRunRepo.create`, `nextCycle` |
-| open | looks ended, waiting | the replay ends it on a morning M, but the end rests on an unanswered split, an open assumed day, the day not counted yet or an early sale before M; plan `unsettled` ([no cycle opens on an assumption](writes.md#no-cycle-opens-on-an-assumption)) | `endsOnAssumption`, `nextCycleAt` |
+| open | looks ended, waiting | the replay ends it on a morning M, but the end rests on an assumption ([no cycle opens on an assumption](writes.md#no-cycle-opens-on-an-assumption)); plan `unsettled` | `endsOnAssumption`, `nextCycleAt` |
 | waiting | open | the days settled or the split answered so that the replay no longer ends it | `ensureCycle` |
 | open or waiting | ended by an accepted write | a write that ends it, 409 `ib-cycle-ends` then `acceptCycleEnd: true`: a record with `ended_cycle` ([a write that ends the cycle](writes.md#a-write-that-ends-the-cycle), [IbClosing](writes.md#ibclosing-an-accepted-end-in-the-writes-transaction)); 422 `ib-cycle-end-blocked` while a day before M blocks it | `guardCycleEnd`, `closingOf` |
 | ended by an accepted write | ended, next opened | the first read once the order day reaches M, the reserve funding a cycle | `ensureCycle` |
-| ended by an accepted write | ended, no funds | the reserve is below N; plan `no-funds`; no cash correction funds it ([cash corrections](writes.md#cash-corrections)) | `nextCycle` |
+| ended by an accepted write | ended, no funds | the next cycle's pool, in cents, is below the run's N (`poolCents < run.splits`); plan `no-funds`; no cash correction funds it ([cash corrections](writes.md#cash-corrections)) | `nextCycle` |
 | ended, no funds | (none) | the owner closes the run; the app does not | `setIbStatus` |
 
 Data written before the settle records ends as `ensureCycle` always did: open straight to ended, next opened. A write to an ended cycle is 422 `ib-cycle-closed`.
@@ -91,6 +91,12 @@ stateDiagram-v2
   reverse --> fb: no share and no sell yet
   normal --> ce: no share after a sell
   reverse --> ce: no share after a sell
+  fb --> held: a hold covers the morning
+  normal --> held: a hold covers the morning
+  reverse --> held: a hold covers the morning
+  held --> fb: hold over, no share
+  held --> normal: hold over, mode test resumes
+  held --> reverse: hold over, mode test resumes
   ce --> [*]
 ```
 
@@ -173,7 +179,7 @@ stateDiagram-v2
   sj --> paused: the run is held
   ok --> unsettled: cycle ends on an assumption
   unsettled --> ok: settled
-  ok --> nf: cycle ended, reserve below N
+  ok --> nf: cycle ended, next pool below N cents
   ok --> nc: no last close
   nc --> ok: close stored
 ```
@@ -187,7 +193,7 @@ stateDiagram-v2
 | 3 | `split-jump` | `splitBlock` `jump` | the run held, then `paused`; a split, manual or no-split correction dated today ([jump](split-holds.md#the-pre-market-jump)) | `holdForJump` |
 | 4 | `unsettled` | the morning is `cycle-ended` and `ensureCycle` waits | the days or the split before the end settled or answered | `failed`; on the 07:00 pass a skipped day with the waiting message ([skipped days](morning.md#skipped-days-waits-and-the-replan)) |
 | 4 | `no-funds` | ended, no next cycle | nothing: the owner closes the run | a skipped day `no-funds` |
-| 5 | `no-close` | no last close, or one of 0 or below | a close stored | a skipped day `no-data` |
+| 5 | `no-close` | no last close, or one of 0 or below | a close stored | a missing last close is `failed` and retried before the lock, a skipped day `no-data` on the last pass; a `no-close` plan under the lock is a skipped day `no-data` ([a pass](morning.md#how-a-pass-serves-one-run)) |
 - Code: `apps/server/src/domain/ib/view.ts` (`planView`, `IbPlanView`), `apps/server/src/domain/ib/split-block.ts` (`splitBlockFor`), `apps/server/src/domain/ib/expected-split.ts` (`expectedSplitFor`), `apps/server/src/domain/ib/plan-blocked.ts` (`blockedNow`), `apps/server/src/pipeline/ib-day.ts` (`planRun`, `waitingDay`, `skippedDay`, `holdForJump`)
 
 ## Reference price
@@ -200,18 +206,22 @@ stateDiagram-v2
   state "row stored (final)" as final
   state "final, orders differ" as diff
   [*] --> prov
+  prov --> prov: Resend before 04:30 (provisional row)
   prov --> psent: 04:30 row, Resend, send after a split
   prov --> final: price stored before any orders
-  psent --> final: price stored, replaced before 09:30
-  psent --> diff: price stored after 09:30
+  psent --> final: stored, replaced before 09:30
+  psent --> final: the button's own run, any hour
+  psent --> diff: stored after 09:30, other runs
   diff --> final: Resend
 ```
 
 | From | To | Trigger | Code |
 | --- | --- | --- | --- |
 | no row | row stored | the first insert of the day, first writer wins: a pass, the candle job's reference step, "Try fetching the current price" or the send after a recorded split; never the last close ([who stores](morning.md#who-stores-the-reference-and-readings-that-never-store)) | `storeReference` |
-| no row | provisional orders sent | the 04:30 `morning` row, "Resend" or the send after a recorded split (a `resend` row from 04:30 of the order day, a `provisional` row before: [outside a pass](day-log.md#a-plan-sent-outside-a-pass)) | `logPlan` |
-| provisional orders sent | final, replaced | the storing call's own insert, before 09:30 on the order day: one message with the replace and reason lines ([replacement](morning.md#replaceprovisional-the-replacement-before-0930)) | `replaceProvisional` |
-| provisional orders sent | final, `sent: 'differs'` | stored after 09:30, or the run was paused or blocked then; "Resend" sends ([Resend](morning.md#resend)) | `sentAgainst` |
+| no row | (unchanged) | "Resend" before 04:30 of the order day (or for a later order day): a `provisional` row, not in `SENT_KINDS`, so nothing replaces it and the 04:30 pass plans the run ([outside a pass](day-log.md#a-plan-sent-outside-a-pass)) | `logPlan` |
+| no row | provisional orders sent | the 04:30 `morning` row, or from 04:30 of the order day a `resend` row ("Resend", the send after a recorded split) | `logPlan` |
+| provisional orders sent | final, replaced | a pass's or the candle step's own insert, or the button's for the other active runs on the ticker, before 09:30 on the order day: one message with the replace and reason lines ([replacement](morning.md#replaceprovisional-the-replacement-before-0930)) | `replaceProvisional` |
+| provisional orders sent | final, replaced | "Try fetching the current price" for its own run: `stored` sends the replacing orders at any hour, no 09:30 limit ([the button](morning.md#try-fetching-the-current-price)) | `sendChangedOrders` |
+| provisional orders sent | final, `sent: 'differs'` | stored after 09:30 by a pass, the candle step or the button for another run, or the run was paused or blocked then; "Resend" sends ([Resend](morning.md#resend)) | `sentAgainst` |
 | row stored | run held | the price moved like a whole-number split on a run that holds shares: no replacement ([jump](split-holds.md#the-pre-market-jump)) | `holdSplitJumps` |
-- Code: `apps/server/src/domain/ib/reference-price.ts` (`storeReference`, `referencePrice`), `apps/server/src/wire/ib-premarket.ts` (`finalizePass`, `finalizeReference`, `replaceProvisional`), `apps/server/src/domain/ib/resend.ts` (`logPlan`), `apps/server/src/domain/ib/view.ts` (`sentAgainst`), `apps/server/src/wire/ib-split-jump.ts` (`holdSplitJumps`), `apps/server/src/db/schema-ib.ts` (`ibReferencePrices`)
+- Code: `apps/server/src/domain/ib/reference-price.ts` (`storeReference`, `referencePrice`), `apps/server/src/wire/ib-premarket.ts` (`finalizePass`, `finalizeReference`, `replaceProvisional`), `apps/server/src/http/routes/ib-reference.ts` (`ibReferenceRouter`), `apps/server/src/wire/ib-orders.ts` (`sendChangedOrders`), `apps/server/src/domain/ib/resend.ts` (`logPlan`), `apps/server/src/domain/ib/view.ts` (`sentAgainst`), `apps/server/src/wire/ib-split-jump.ts` (`holdSplitJumps`), `apps/server/src/db/schema-ib.ts` (`ibReferencePrices`)

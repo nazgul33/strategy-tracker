@@ -1,6 +1,6 @@
 # Infinite Buying (IB): agent index
 
-Scope: the Infinite Buying strategy (the V4.0 method): states, the engine, T and replay, reverse mode, the 04:30 job, assumed fills, settles and writes, splits, screenshot intake, the cycle view, the simulator, the web pages, Telegram, the routes and the feature history.
+Scope: the Infinite Buying strategy (the V4.0 method): the topics below, its state machines and its feature history.
 
 Infinite Buying spends a cycle's pool on one ticker over N turns. Every trading day at 04:30 New York the app sends the day's orders on Telegram and the owner places them at the broker.
 A cycle ends when a sale leaves no share; the next opens on the reserve. Nothing of a run's position is stored: shares, average, cash, T and the mode are replayed from fills, corrections, holds, stored closes and recorded splits.
@@ -12,7 +12,7 @@ IB tables carry the `ib_` prefix; the simulator's are `ib_sim_`.
 - **N**: the splits (20, 30 or 40), frozen per cycle. **T**: the turns used, an exact running figure of the cycle's fills ([T](engine.md#t-is-a-running-figure-of-the-cycles-fills)).
 - **Cycle**: an `ib_cycles` row frozen when it opens; only the latest takes writes, an ended one is locked ([lock](writes.md#the-lock-beginwrite-and-landing)).
 - **Order day**: today on a trading day before 16:00 New York, else the next trading day ([clock](morning.md#the-order-day-and-the-new-york-clock)).
-- **Assumed day**: a day of the latest cycle before the order day (not the day not counted yet), orders sent, not settled: its fills are assumed and counted ([day](assumed.md#an-assumed-day)).
+- **Assumed day**: a day of the latest cycle before the order day (not the day not counted yet), orders sent, not settled: its assumed fills count, a flagged one's none ([day](assumed.md#an-assumed-day)).
 - **Settle**: "Filled as assumed" or "Edit and book", recorded in `ib_settles` ([settles](settles.md), [Undo](settles.md#undo-the-latest-settle)).
 - **Early day**: the order day or the day not counted yet whose take-profit alone is assumed from a candle ([early](assumed.md#the-day-itself-early-take-profits)).
 - **Hold**: an `ib_holds` row covering mornings; a split hold pauses the run ([holds](split-holds.md)).
@@ -41,14 +41,14 @@ IB tables carry the `ib_` prefix; the simulator's are `ib_sim_`.
 | [states.md](states.md) | Run, cycle, mode, day, plan blocked, reference price | `apps/server/src/domain/ib/view.ts` |
 | [states-more.md](states-more.md) | Split and answer, pair, hold, waiting row, settle record | `apps/server/src/db/schema-ib.ts` |
 | [engine.md](engine.md) | Replay, closes through splits, T and K, budget, reverse entry, stay, exit and orders, engine version, fee rate | `packages/strategies/src/ib/` |
-| [day-log.md](day-log.md) | `ib_day_logs`: row kinds, sent rows, reads, the log check | `apps/server/src/domain/ib/day-log.ts` |
+| [day-log.md](day-log.md) | `ib_day_logs`: row kinds, sent rows, reads, the log check; a closed cycle reads no `price_history` | `apps/server/src/domain/ib/day-log.ts` |
 | [reverse.md](reverse.md) | Reverse threshold and price trigger: stores, schedule, save, check, `reverseFrom`, Take back, web | `apps/server/src/domain/ib/reverse-change.ts` |
-| [morning.md](morning.md) | The 04:30 job's passes, the order day, the reference price, provisional orders and their replacement, changed orders, "Resend", "Try fetching the current price" | `apps/server/src/pipeline/ib-day.ts` |
+| [morning.md](morning.md) | The 04:30 job's passes, skipped days, the order day, the reference price, provisional orders and their replacement, changed orders, "Resend", "Try fetching the current price" | `apps/server/src/pipeline/ib-day.ts` |
 | [telegram.md](telegram.md) | Every message by key, the take-profit line, gained days, `/status`, `/orders`, the screenshot reply | `packages/telegram/src/ib.ts` |
 | [telegram-buttons.md](telegram-buttons.md) | Assumed splits and days in a message, the buttons and each press | `apps/server/src/wire/ib-actions.ts` |
 | [assumed.md](assumed.md) | Assumed days, flags and the fit, take-profit by candles, early days, a fill's place | `apps/server/src/domain/ib/assumed.ts` |
-| [settles.md](settles.md) | "Filled as assumed", "Edit and book", `ib_settles`, the Undo | `apps/server/src/domain/ib/settle.ts` |
-| [writes.md](writes.md) | `checkWrite`, check order, the cycle lock, cycle ends, the early sale, cash and "fix shares and price" | `apps/server/src/domain/ib/entry.ts` |
+| [settles.md](settles.md) | "Filled as assumed", "Edit and book", `ib_settles`, the Undo, `lastSettle`, `settledByFills` | `apps/server/src/domain/ib/settle.ts` |
+| [writes.md](writes.md) | `checkWrite`, check order, the cycle lock, cycle ends, the early sale, cash and "fix shares and price", no cycle opens on an assumption | `apps/server/src/domain/ib/entry.ts` |
 | [splits.md](splits.md) | Assumed splits, answers, mismatches, the owner's split, ticker locks, pairs and merges | `apps/server/src/domain/ib/owner-split.ts` |
 | [split-holds.md](split-holds.md) | Split holds, the plan's split block, the pre-market jump, the fractional notice | `apps/server/src/domain/ib/split-hold.ts` |
 | [split-expected.md](split-expected.md) | A split the calendar expects, the 04:30 job's waits, what follows a recorded split | `apps/server/src/wire/ib-after-split.ts` |

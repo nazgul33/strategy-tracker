@@ -6,7 +6,7 @@ Main code: `apps/server/src/db/schema-ib.ts`, `apps/server/src/domain/ib/splits.
 As in [states.md](states.md), each table row sums a transition up and links the section that owns the rule.
 
 ## A recorded split and the run's answer
-A `price_splits` row (source `provider` or `owner`) dated within a run's latest cycle, as that run sees it. The answer is the run's `split`, `manual` ("fix shares and price") or `none` ("no split") correction dated that day; the one with the highest id counts. A split dated before the latest cycle's start is not assumed. The row's own life is [the owner's split and its pair](#an-owners-split-and-its-pair).
+A `price_splits` row (source `provider` or `owner`) dated within a run's latest cycle, as that run sees it. The answer is the run's `split`, `manual` ("fix shares and price") or `none` ("no split") correction dated that day ([which answer counts](splits.md#a-recorded-split-of-the-latest-cycle-is-assumed-until-answered)). A split dated before the latest cycle's start is not assumed. The row's own life is [the owner's split and its pair](#an-owners-split-and-its-pair).
 
 ```mermaid
 stateDiagram-v2
@@ -95,10 +95,11 @@ stateDiagram-v2
 | (none) | `no-data`, from today to the next trading day | a skipped day for `no-data` or `split-pending` ([skipped days](morning.md#skipped-days-waits-and-the-replan)) | `skippedDay` |
 | (none) | `split-suspected`, `closes` or `missing` | the 04:30 job's safety net; `missing` on the 07:00 pass only ([safety net](split-holds.md#the-safety-net-of-the-0430-job)) | `splitSuspected`, `pauseForSplit` |
 | (none) | `split-suspected`, `premarket` | the pre-market jump, where the day's price is stored ([jump](split-holds.md#the-pre-market-jump)) | `holdSplitJumps`, `pauseForJump` |
-| `split-suspected` | closed, run active | an answer that covers it; one that does not is refused before anything is written ([covers](split-holds.md#which-answer-covers-a-hold)) | `releaseSplitHold`, `coversHold` |
+| `split-suspected` | closed, run active | an answer that covers it; an answer that does not leaves the run held, and two kinds of it are refused ([which answer covers a hold](split-holds.md#which-answer-covers-a-hold)) | `releaseSplitHold`, `coversHold` |
 | `split-suspected` | closed, run active | a recorded split that explains it, or an owner's split on a sibling run ([explains](split-holds.md#a-recorded-split-releases-the-holds-it-explains)) | `releaseExplainedHold`, `releaseExplainedSiblings` |
-| `split-suspected` | (stays) | the owner's resume: 409 `ib-split-hold` | `setIbStatus` |
 | any open | closed | the run closed | `setIbStatus` |
+
+The owner's resume of a run held for a split is refused ([run status](states.md#run-status)).
 - Code: `apps/server/src/db/schema-ib.ts` (`ibHolds`), `apps/server/src/db/repos-ib.ts` (`closeOpen`), `apps/server/src/domain/ib/runs.ts` (`setIbStatus`), `apps/server/src/pipeline/ib-day.ts` (`skippedDay`), `apps/server/src/domain/ib/split-check.ts` (`splitSuspected`), `apps/server/src/domain/ib/split-hold.ts` (`pauseForSplit`, `pauseForJump`, `releaseExplainedHold`), `apps/server/src/domain/ib/split-hold-rule.ts` (`coversHold`, `explainsHold`), `apps/server/src/domain/ib/corrections.ts` (`releaseSplitHold`), `apps/server/src/wire/ib-split-jump.ts` (`holdSplitJumps`), `apps/server/src/domain/ib/split-others.ts` (`releaseExplainedSiblings`)
 
 ## Waiting screenshot row
@@ -128,8 +129,8 @@ The label is worked out at every read from the day's sent orders as judged, its 
 | --- | --- | --- |
 | `not-checked` | orders sent, no stored close; may still name an order for its kind ([not checked](capture.md#a-day-not-checked-yet)) | the day's close is stored |
 | `no-orders` | no sent orders, or the newest sent row unreadable | a readable sent row of the day |
-| `as-expected` | an unused order of its side (with its order price, when it has one) assumed filled with its shares ([passes](capture.md#how-a-checked-days-rows-take-its-orders)) | a booked fill answers that order, or a new sent row, candle or close judges the order otherwise |
-| `differs` | an unused order of its side with its order price, or with none the take-profit with its shares, whatever its outcome | as for `as-expected` |
+| `as-expected` | matched to an order assumed filled with its shares ([the passes](capture.md#how-a-checked-days-rows-take-its-orders)) | a booked fill answers that order, or a new sent row, candle or close judges the order otherwise |
+| `differs` | matched to an order whatever its outcome ([the passes](capture.md#how-a-checked-days-rows-take-its-orders)) | as for `as-expected` |
 | `already-booked` | an order a booked fill answers would have matched it | that fill is deleted or no longer answers the order |
 | `not-expected` | none of the above | a change of the day's orders, close or booked fills that leaves it an order |
 - Code: `apps/server/src/db/schema-ib.ts` (`ibPendingFills`), `apps/server/src/domain/ib/capture.ts` (`ingestIbCapture`), `apps/server/src/domain/ib/pending.ts` (`editIbPending`, `confirmIbPending`, `rejectIbPending`), `apps/server/src/domain/ib/pending-all.ts` (`confirmAllIbPending`), `apps/server/src/db/repos-ib-pending.ts` (`confirm`, `confirmMany`, `reject`), `apps/server/src/domain/ib/pending-labels.ts` (`labelRows`, `IB_PENDING_LABELS`)
