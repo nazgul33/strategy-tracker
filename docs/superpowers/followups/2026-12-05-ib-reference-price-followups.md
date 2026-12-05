@@ -3,7 +3,7 @@
 Spec: `docs/superpowers/specs/2026-12-05-ib-reference-price-design.md`.
 Plan: `docs/superpowers/plans/2026-12-05-ib-reference-price.md`.
 
-Issues: closes #210. #141 stays open (141.3 and 141.4 are built; 141.5 is left, group G9). #143 stays open (143.11b is built). #156 stays open (156.1 is built; 156.2 to 156.6 are left). #195 stays open (195.8 and the second half of 195.6 are built; 195.1 to 195.5, 195.7, 195.9 to 195.11 and the first half of 195.6 are left, group G4). #199 stays open (199.7 is delivered and waits for the owner's live check; its other items are left). #200 stays open (200.11 and 200.13 are built). #201 stays open (201.7, 201.8, 201.9 and 201.c are built; 201.1 to 201.6 and 201.10 to 201.16 are left). #202 stays open (202.1 is built; 202.2 to 202.11 are left). The owner's review of the four Korean texts is #224.
+Issues: closes #210. #141 stays open (141.3 and 141.4 are built; 141.1c, a ticker whose candles are stopped staying provisional unless a pass or the button gets a price, is accepted by the design; 141.5 is left, group G9). #143 stays open (143.11b is built). #156 stays open (156.1 is built; 156.2 to 156.6 are left). #195 stays open (195.8 and the second half of 195.6 are built; 195.1 to 195.5, 195.7, 195.9 to 195.11 and the first half of 195.6 are left, group G4). #199 stays open (199.7 is delivered and waits for the owner's live check; its other items are left). #200 stays open (200.11 and 200.13 are built). #201 stays open (201.7, 201.8, 201.9 and 201.c are built; 201.1 to 201.6 and 201.10 to 201.16 are left). #202 stays open (202.1 is built; 202.2 to 202.11 are left). The owner's review of the four Korean texts is #224.
 
 ## Deploy notes
 
@@ -82,7 +82,7 @@ At the end of this branch (HEAD of Task 10, `4c823fb`): `bun run typecheck` clea
 `TEST_DATABASE_URL=mysql://root:test@127.0.0.1:3307/st_test bun scripts/e2e.ts` counts, by stage of this work:
 
 - 1396 assertions at main, before this work.
-- 1398 after the rewrites of the existing steps (final): `e2e OK — 1398 assertions passed` (day 11 of `e2e-ib-candles-end.ts` 3 → 6, day 12 3 → 2, and the two one-for-one rewrites of `e2e-ib.ts` day 6 and `e2e-ib-splits.ts`).
+- 1398 after the rewrites of the existing steps (final, at `4c823fb`): `e2e OK — 1398 assertions passed` (day 11 of `e2e-ib-candles-end.ts` 3 → 6, day 12 3 → 2, and the two one-for-one rewrites of `e2e-ib.ts` day 6 and `e2e-ib-splits.ts`).
 
 The existing smoke assertions that changed: `e2e-ib.ts` day 6 (the plan is provisional on the last close: `provisional-close`, the `ib-provisional` line, no `ref-fallback` line, nothing stored); `e2e-ib-splits.ts` after "no split" (the plan is final at once, on the pre-market price the 04:30 pass stored before it held the run); `e2e-ib-candles-end.ts` day 11 (the provisional morning message; the 04:33 run stores the 04:00 candle as `premarket` and sends one message that replaces the provisional orders, a `resend` row stamped 04:33; the 05:00 pass sends nothing; both rows check `same: true`; the plan at 09:00 is final with `sent: 'same'`) and day 12 (the 04:33 run stores the paused run's ticker's reference and sends nothing; resumed at 07:15 the plan is final at once, the 07:29 and 07:30 labels are gone). Day 13 (the button) is unchanged.
 
