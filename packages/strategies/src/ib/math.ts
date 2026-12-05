@@ -71,3 +71,19 @@ export function splitBand(prevClose: bigint, lastClose: bigint): { ratioNum: num
   }
   return null
 }
+
+const FRACTIONS: readonly (readonly [number, number])[] = [[3, 2], [2, 3], [5, 4], [4, 5], [5, 2], [2, 5]]
+
+/**
+ * A 3-for-2, 2-for-3, 5-for-4, 4-for-5, 5-for-2 or 2-for-5 split within 2% of the price factor: `last × n × 100` within
+ * `prev × d × [98, 102]`, the ratios tried in that order; null for none or a price of 0 or below. Read only when splitBand is null.
+ */
+export function splitFraction(prev: bigint, last: bigint): { ratioNum: number; ratioDen: number } | null {
+  if (prev <= 0n || last <= 0n) return null
+  for (const [n, d] of FRACTIONS) {
+    const lhs = last * BigInt(n) * 100n
+    const base = prev * BigInt(d)
+    if (lhs >= base * 98n && lhs <= base * 102n) return { ratioNum: n, ratioDen: d }
+  }
+  return null
+}

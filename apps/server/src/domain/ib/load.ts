@@ -76,7 +76,7 @@ const need = <T>(c: IbCorrectionRow, v: T | null): T => {
 export function correctionOf(c: IbCorrectionRow): IbCorrection {
   switch (c.kind) {
     case 'split': return { id: c.id, kind: 'split', effectiveOn: c.effectiveOn, ratioNum: need(c, c.ratioNum), ratioDen: need(c, c.ratioDen) }
-    case 'manual': return { id: c.id, kind: 'manual', effectiveOn: c.effectiveOn, shares: need(c, c.shares), avgPrice: need(c, c.avgPrice) }
+    case 'manual': return { id: c.id, kind: 'manual', effectiveOn: c.effectiveOn, shares: need(c, c.shares), avgPrice: need(c, c.avgPrice), ...(c.amountCents === null ? {} : { cashCents: c.amountCents }) }
     case 'cash': return { id: c.id, kind: 'cash', effectiveOn: c.effectiveOn, amountCents: need(c, c.amountCents) }
     case 'none': return { id: c.id, kind: 'none', effectiveOn: c.effectiveOn }
   }

@@ -1,7 +1,7 @@
 export * from './ib/types'
 export { reverseAboveOn, reverseOnPriceOn, reverseFits, tenthsText, scheduleFixedOn } from './ib/reverse'
 export type { IbReverseChange, IbReverseSchedule } from './ib/reverse'
-export { ibBudgetCents, formatT, cmpFrac, cmpTenths, starPpm, starPrice, reverseStarPrice, reverseExitAbove, splitBand } from './ib/math'
+export { ibBudgetCents, formatT, cmpFrac, cmpTenths, starPpm, starPrice, reverseStarPrice, reverseExitAbove, splitBand, splitFraction } from './ib/math'
 export { ibBooks, ibBooksStepper, ibBookIssue } from './ib/books'
 export { ibReplay, ibCloseAt } from './ib/replay'
 export { ibPlan } from './ib/orders'
