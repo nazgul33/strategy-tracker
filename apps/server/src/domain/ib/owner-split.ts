@@ -1,7 +1,7 @@
 import { isTradingDay } from '@st/calendar'
 import { DomainError, type ISODate } from '@st/core'
 import { MAX_SPLIT_PART, normalizeSplitRatio } from '@st/market-data'
-import { normTicker } from '../../db/repos-bars'
+import { normTicker } from '../ticker'
 import type { NewPriceSplit, PriceSplitRepo, PriceSplitRow } from '../repo-types'
 import { withRunLock } from '../run-lock'
 import { endsCycleAfter, guardCycleEnd, horizonOf } from './cycle-end'

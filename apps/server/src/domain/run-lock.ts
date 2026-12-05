@@ -20,3 +20,12 @@ export function withRunLock<T>(runId: number, fn: () => Promise<T>): Promise<T> 
   })
   return run
 }
+
+/**
+ * The unique ids ascending, `withRunLock` nested in that order; no id runs `fn` at once. Every taker of more than one lock takes them in
+ * ascending id, so no cycle of waits can form; the locks are let go in reverse order when `fn` returns or throws.
+ */
+export function withRunLocks<T>(runIds: readonly number[], fn: () => Promise<T>): Promise<T> {
+  const ids = [...new Set(runIds)].sort((a, b) => a - b)
+  return ids.reduceRight<() => Promise<T>>((inner, id) => () => withRunLock(id, inner), fn)()
+}

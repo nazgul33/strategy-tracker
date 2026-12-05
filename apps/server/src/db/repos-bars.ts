@@ -5,11 +5,9 @@ import type { PriceSplitRepo, PriceSplitRow } from '../domain/repo-types'
 import { adjustBarsBefore } from './price-bar-adjust'
 import { writeClosing } from './repos-ib-settle'
 
-// Tickers arrive from many places (DB rows, client query params, Yahoo bars);
-// price_history keys must be canonical or the cache would fragment.
-export function normTicker(t: unknown): string {
-  return String(t).trim().toUpperCase().slice(0, 16)
-}
+import { normTicker } from '../domain/ticker'
+
+export { normTicker }
 
 const DAY_MS = 86_400_000
 

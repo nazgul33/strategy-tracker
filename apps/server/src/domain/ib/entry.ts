@@ -77,7 +77,8 @@ export async function endWrite(run: IbRunRow, deps: IbReadDeps, target: ISODate)
 }
 
 /**
- * The lock. `date` is the date the entry will carry; `belongs` is the cycle of a fill that is edited or deleted, null for a new entry.
+ * The lock. `date` is the date the entry will carry; `belongs` is the cycle of a fill that is edited or deleted, or of an answer that is taken
+ * back (the cycle the answer is dated in), null for a new entry.
  * Throws `ib-before-start` for a date before the first cycle, then `ib-cycle-closed` for a fill of a cycle that is not the latest, a date before
  * the latest cycle's start, or a latest cycle that has ended. Answers the latest cycle, the only one that takes writes; no cycle is reopened.
  */
