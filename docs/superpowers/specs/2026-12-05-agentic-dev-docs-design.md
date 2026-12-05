@@ -249,7 +249,10 @@ A test file run by `bun test` with no database (location left to the builder; `s
   reviewer checks that every unit's facts are at its destination. A unit, or part of one, may be
   marked `dropped: history` with a one-line reason when it only tells the past and neither current
   behavior nor stored data depends on it ("no existing assertion changed", "where it used to book the
-  others"); the reviewer checks each such reason. (Builder's call, settled in the design.)
+  others"); the reviewer checks each such reason. The Repo map's file lists may be marked
+  `dropped: listing` (the short repo map and the topic files' `Code:` and `Tests:` lines replace them;
+  an annotation on a listed file, such as what a test pins, is not a listing and gets a destination).
+  (Builder's call, settled in the design.)
 - **Disagreements**: when `AGENTS.md` or a spec says one thing and the code does another, the topic file
   describes what the code does, and the disagreement is logged in the followups file's "Doc and code
   disagree" list (what the old text said, what the code does, file and symbol, and whether it looks
