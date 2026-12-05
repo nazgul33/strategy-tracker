@@ -21,5 +21,7 @@ Scope: the Infinite Buying strategy (the V4.0 method): its runs and cycles, the 
 | [capture.md](capture.md) | Screenshot intake: the waiting rows it writes, the bounds of the vision read, the reply, matching against booked/waiting/rejected fills, the six labels, possible-duplicate marks and loose booked fills. | `apps/server/src/domain/ib/capture.ts` |
 | [pending.md](pending.md) | The waiting-row routes (list, edit, confirm with `seen`, reject, "Confirm all" day by day), their refusals, what a confirm books, and the waiting counts. | `apps/server/src/domain/ib/pending-all.ts` |
 | [vision-review.md](vision-review.md) | What a row remembers of the read, edited rows, frozen records, keeping and deleting screenshots, the start-up sweep, the IB Vision review routes and page, and the keep question. | `apps/server/src/domain/ib/pending-review.ts` |
+| [cycle-view.md](cycle-view.md) | The cycle view of a run: a cycle's days and head rows, the fields and Close of a day, the three cycle routes, the cycle and day tables shared with the simulator, the Cycles tab and a day's detail | `apps/server/src/domain/ib/cycle-days.ts`, `apps/web/src/components/ib/cycles/` |
+| [sim.md](sim.md) | The simulator: a sim day step by step, the reference price of 30-minute, 1-hour and candle-less days, the figures, the `ib_sim_` tables, the `/api/ib/sims` routes, the form, the "getting ready" popup and the result page | `apps/server/src/sim/`, `apps/web/src/components/ib/sim/` |
 
 ## Design record

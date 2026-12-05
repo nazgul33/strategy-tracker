@@ -1,0 +1,119 @@
+# IB: Cycle view
+Scope: the cycle view of an Infinite Buying run: the cycle list, a cycle's days and a day's detail on the server, and the run page's Cycles tab with the cycle and day tables it shares with the simulator.
+Read with: [IB: Simulator](sim.md) (the other user of the shared tables), [IB: Day log](day-log.md) (the log rows and their light read), [IB: Assumed fills](assumed.md) (assumed days, flags, early take-profits).
+Main code: `apps/server/src/domain/ib/cycle-days.ts`, `apps/server/src/domain/ib/cycle-day-detail.ts`, `apps/server/src/domain/ib/day-filled.ts`, `apps/server/src/domain/ib/view-cycles.ts`, `apps/server/src/http/routes/ib-cycles.ts`, `apps/web/src/components/ib/IbRunCyclesPanel.tsx`, `apps/web/src/components/ib/IbRunDayDetail.tsx`, `apps/web/src/components/ib/ibCycleText.ts`, `apps/web/src/components/ib/cycles/`
+
+## Worked out at every request, stored nowhere
+The cycle view is worked out from the run's records at every request and stores nothing. Its three routes are in `apps/server/src/http/routes/ib-cycles.ts`, mounted by `apps/server/src/http/routes/ib.ts`. Each loads the run's parts with `loadIbParts` for the order day of the request's clock (`orderDay(nyNowOf(deps))`), so `parts.assumeBefore` is that order day. The two lists read the run's log rows with `ibDayLogRepo.listLight` (every row, light fields only: [the reads of the log](day-log.md#the-reads-of-the-log)); a day's detail reads its rows whole with `ibDayLogRepo.listForDate`. The run is read by `ibRunParam` (a route id is a canonical positive decimal); an unknown run, or a run of another strategy, answers 404 `not found`.
+- Code: `apps/server/src/http/routes/ib-cycles.ts` (`ibCyclesRouter`), `apps/server/src/http/routes/ib.ts` (`ibRouter`), `apps/server/src/http/routes/ib-entries.ts` (`ibRunParam`), `apps/server/src/domain/ib/load.ts` (`loadIbParts`)
+- Tests: `apps/server/test/http-ib-cycles.test.ts`
+- Spec: `docs/superpowers/specs/2026-12-02-ib-sim-design.md` (Stage 3: the run page)
+
+## A cycle's days and a day's head row
+A cycle's days are the trade dates of the log rows that `cycleOfLog` puts in it (the last cycle that started on or before the row's trade date, else the first cycle) and the dates of the cycle's own fills (`cycleDates`, ascending; the day list answers them newest first). A cycle's fills are `cycleFillRows` in `apps/server/src/domain/ib/load.ts`: the fills with an id above the cycle's `openFillId` and, when a next cycle exists, not above the next cycle's `openFillId`. It is the one rule for a cycle's fills, also used by `bookedSliceOf` (which the day list reads them through) and by the day detail.
+
+A day's head row is its newest `morning` or `resend` row (the kinds of `SENT_KINDS`), else its newest row of any kind (`headOf`, by id). A day with fills and no row has no head.
+- Code: `apps/server/src/domain/ib/cycle-days.ts` (`cycleDates`, `headOf`), `apps/server/src/domain/ib/day-log.ts` (`cycleOfLog`), `apps/server/src/domain/ib/load.ts` (`cycleFillRows`, `bookedSliceOf`)
+- Tests: `apps/server/test/ib-cycle-days.test.ts`
+
+## The fields of a day
+Per day (`cycleDays`, type `IbRunDay`):
+- `headKind`, `kind` (the head's mode), `reverseDay`, `t`, `refPrice` and `refSource` come from the head's light fields; all are null for a day with no head (and a field the light read could not take is null).
+- `sent` lists every `morning` and `resend` row of the day (kind and `at`, ascending id).
+- `filled` holds `booked` (`bought` and `sold` shares of the cycle's booked fills dated that day; null for none), `assumed` (`filledOf` of the assumed day's view, set only for an open assumed day of the latest cycle, so a settled day shows its booked fills alone), `flag` (the day's assumed flag, latest cycle only), `early` (an early take-profit of the day whose `why` is `assumed`: its shares and where its price was seen), `notCountedYet` and `orderDay`. `orderDay` is true for the latest cycle's day that is `parts.assumeBefore`, the order day the parts were loaded for, when it has a sent row: the orders are out and nothing has filled yet. An ended cycle never has `assumed`, `flag`, `early`, `notCountedYet` or `orderDay`.
+- `shares`, `avg` and `cashCents` are the books of the next trading morning, walked by `ibBooksStepper`. For the latest cycle the walk takes the booked fills plus the assumed fills that count (`countedFillsOf`), as the summary has them; for an ended cycle the booked entries alone. `avg` is null when no share is held.
+
+The assumed day views, the flags and the early entries come from one `assumption` of the latest cycle; the rules they follow are in [IB: Assumed fills](assumed.md).
+- Code: `apps/server/src/domain/ib/cycle-days.ts` (`cycleDays`, `IbRunDayFilled`, `assumedByDate`, `bookedOf`), `apps/server/src/domain/ib/assumed.ts` (`assumption`, `countedFillsOf`), `packages/strategies/src/ib/books.ts` (`ibBooksStepper`)
+- Tests: `apps/server/test/ib-cycle-days.test.ts`
+
+## What a day's filled rows come to
+`filledOf` turns an assumed day's view into the three figures the day lists show (the cycle view's `filled.assumed` and the simulator's `filled`): `bought`, the shares of the filled buy rows; `sold`, the shares of the filled sell rows other than the limit take-profit; `takeProfit`, the limit take-profit row (kind `take-profit`, type `limit`): `{ outcome: 'filled', shares, place, seen }` when filled, `{ outcome: 'uncertain' }` when uncertain, null when the day has none or it was not placed. A flagged day, and no view, give 0, 0 and null. A filled limit take-profit whose place is neither `before-close` nor `after-close` throws.
+- Code: `apps/server/src/domain/ib/day-filled.ts` (`filledOf`, `IbDayFilled`)
+- Tests: `apps/server/test/ib-cycle-days.test.ts`, `apps/server/test/ib-sim.test.ts`
+
+## The Close of a day
+The Close of a day of the latest cycle is its stored close read in the day's own share basis (`dayPrices`, through the recorded splits and the run's answers). An ended cycle reads no stored close (the rule [a closed cycle reads no `price_history`](day-log.md#a-closed-cycle-reads-no-price_history)): its Close is the `lastClose` that the head row of the next trading day logged, in that morning's share basis (which differs from the day's own only when a split takes effect that morning). The head is looked up among every row of the run whatever its cycle, and the Close is null when that day has no row. A fill dated on a day that is not a trading day gets the previous trading day's close, because the next trading day's row names it.
+- Code: `apps/server/src/domain/ib/cycle-days.ts` (`cycleDays`), `apps/server/src/domain/ib/day-judgement.ts` (`dayPrices`)
+- Tests: `apps/server/test/ib-cycle-days.test.ts`, `apps/server/test/http-ib-cycles.test.ts`
+
+## GET /api/ib/runs/:id/cycles
+`GET /api/ib/runs/:id/cycles` answers the cycles newest first, each as `cycleViews` has it plus `days` (the number of its dates), `highestT` and `reverseDays`, and uses no close. `cycleViews` reads each cycle from its own fills and corrections (`cycleViewOf` over `sliceOf`, never a stored close): `id`, `seq`, `startDate`, `endDate` (for an ended cycle, the newest fill date of its slice), `poolCents`, `surplusCents`, `splits`, `volatilityPpm`, `costPpm`, `feesCents`, `realizedCents`, `ended` (every cycle but the last) and `laterSplits` (an ended cycle's later recorded splits; none for the open one). `highestT` is the greatest head `t` of the cycle's days, compared as thousandths; a head whose `t` is not of the form `\d+\.\d{3}` is skipped, and it is null for none. `reverseDays` counts the days whose head's mode is `reverse`.
+- Code: `apps/server/src/domain/ib/cycle-days.ts` (`cycleList`, `thousandths`), `apps/server/src/domain/ib/view-cycles.ts` (`cycleViews`, `cycleViewOf`)
+- Tests: `apps/server/test/ib-cycle-days.test.ts`, `apps/server/test/http-ib-cycles.test.ts`
+
+## GET /api/ib/runs/:id/cycles/:seq/days
+`GET /api/ib/runs/:id/cycles/:seq/days?offset=&limit=` answers `{ days, total }`: a cycle's days newest first, `limit` of them from the `offset`-th, and the cycle's number of days. `offset` is a whole number from 0 (default 0) and `limit` 1 to 100 (default 10); every day carries its `sent` instants as ISO strings and no state, orders or explanation. In the order the route decides:
+1. 400 `invalid offset`, then 400 `invalid limit` (both checked first);
+2. 404 `not found` for a `seq` that is not a positive whole number up to 2147483647 (checked before any repository read);
+3. 404 `not found` for an unknown run;
+4. 404 `not found` for a cycle that is not there.
+
+Each page builds all of the cycle's days and slices them.
+- Code: `apps/server/src/http/routes/ib-cycles.ts` (`ibCyclesRouter`), `apps/server/src/http/params.ts` (`wholeIn`, `parseId`, `INT32_MAX`, `DEFAULT_PAGE`, `MAX_PAGE`)
+- Tests: `apps/server/test/http-ib-cycles.test.ts`
+
+## GET /api/ib/runs/:id/cycles/:seq/days/:date
+`GET /api/ib/runs/:id/cycles/:seq/days/:date` answers one day (`cycleDayDetail`):
+- `rows`: every row of the date (when the date belongs to the cycle by `cycleOfLog`), ascending id, as `logDto` has them plus `at` as an ISO string, so each carries its own `checkable` and `laterSplits`;
+- `headId` (`headOf` of those rows; null for none);
+- `assumed`: the day's assumed view, for the latest cycle only (null for a day that is not an assumed day);
+- `open` (that assumed day is open);
+- `fills`: the cycle's booked fills dated that day (`cycleFillRows`), ascending id, as `fillDto` has them;
+- `notCountedYet`.
+
+It answers 404 `not found` for a date that is not a real day or a malformed `seq` (both before any repository read), an unknown run, a cycle that is not there, or a date that is no day of the cycle (no row of the date in it and no fill of it on that date). The route is per cycle, so a date in two cycles is never ambiguous.
+- Code: `apps/server/src/domain/ib/cycle-day-detail.ts` (`cycleDayDetail`), `apps/server/src/domain/ib/day-log.ts` (`logDto`, `logContextOf`), `apps/server/src/sim/ib-sim-run.ts` (`realDay`)
+- Tests: `apps/server/test/ib-cycle-day-detail.test.ts`, `apps/server/test/http-ib-cycles.test.ts`
+
+## The shared cycle and day tables
+`apps/web/src/components/ib/cycles/` holds `IbCycleTable`, `IbCycleDayTable` and `cycleText`: the cycle table and day table that the simulator's result page and a run's Cycles tab share. The cycles (in the order given), a day loader (`loadDays`), a detail renderer (`renderDetail`) and the page's differences (`badge`, `resultNote`, `cycleLine`, `filledText`, the optional `sentText`, `idPrefix`, `initiallyOpen`) are props.
+- The cycle table's columns are Cycle, Start, End, Days, Pool, Highest T, Reverse days, Fees, Result and % (`percentText`: a signed percent of the pool with one decimal, half away from zero, integer arithmetic only; "—" for a pool of 0 or less and for a null result).
+- A click opens a cycle: its `cycleLine`, then its days, read `DAY_PAGE` (10) at a time, with "Show {n} more days" and "{shown} of {total} days" while fewer than `total` are shown. What was read stays while the table lives, so closing and opening a cycle again asks for nothing; a page that repeats a day already shown (a day arrived meanwhile and shifted the offsets) drops it; a failed first read shows the error and a retry button.
+- The day table's columns are Day, Mode, T, Reference, Close, Sent (only when `sentText` is given), Filled, Shares, Average and Cash. A click opens a day into `renderDetail`.
+- Code: `apps/web/src/components/ib/cycles/IbCycleTable.tsx` (`IbCycleTable`), `apps/web/src/components/ib/cycles/IbCycleDayTable.tsx` (`IbCycleDayTable`, `DAY_PAGE`), `apps/web/src/components/ib/cycles/cycleText.ts` (`percentText`, `TONE_CLASS`)
+- Tests: `apps/web/src/components/ib/cycles/IbCycleTable.test.tsx`
+
+## The Cycles tab
+The Cycles tab of `#/ib/<id>` (`IbRunCyclesPanel`, in `apps/web/src/pages/IbRun.tsx`) reads `GET /api/ib/runs/:id/cycles` and renders the shared `IbCycleTable` (test ids `ibRun...`):
+- the cycles newest first, as the server answers them; the running ones (not ended) open on mount with their first page read; "No cycles yet." when there is none;
+- a badge on a cycle that has not ended: "running" (`ib.cycles.running`), or "closed" (`ib.cycles.closed`) for the last cycle of a closed run; an ended cycle has none;
+- Result is the realized amount of an ended cycle; Result and % are "—" for a cycle that has not ended;
+- the cycle line gives the surplus, splits, volatility and fee rate (`ib.sim.cycleLine`) and one line per later split (`laterSplitTexts`);
+- a cycle's days come newest first, 10 at first and 10 more at a time (`DAY_PAGE`), with the Sent column;
+- a day opens into `IbRunDayDetail`.
+
+The page remounts the tab (its panel key) when a tab is selected and after a resend, a fetched price or a split answer, so the list and an opened day are read again then.
+- Code: `apps/web/src/components/ib/IbRunCyclesPanel.tsx` (`IbRunCyclesPanel`), `apps/web/src/pages/IbRun.tsx` (`IbRunCyclesPanel`, `ordersChanged`), `apps/web/src/api.ib.ts` (`listCycles`, `cycleDays`, `cycleDay`)
+- Tests: `apps/web/src/components/ib/IbRunCyclesPanel.test.tsx`, `apps/web/src/pages/IbRunCyclesRefresh.test.tsx`
+
+## The Sent and Filled cells
+The Sent cell (`runSentText`) lists each sent row's New York time (`nyClock`), a resend as "resent HH:MM" (`ib.cycles.sent.resend`), joined by " · "; a day with no sent row shows its head row's kind (`logKindText`), or "—" when it has no head.
+
+The Filled cell (`runFilledText`), in this order of precedence:
+1. a flag: the flag's text alone;
+2. else the parts that apply, joined: booked fills as "booked bought 6" and "booked sold 4" (`ib.cycles.filled.booked`, `ib.cycles.filled.sold`), an open assumed day's rows as "assumed ..." (`ib.cycles.filled.assumed` over the simulator's `simFilledText`, only when something was bought or sold or the take-profit has an outcome), the early take-profit with its half hour and session (`ib.cycles.filled.early`), and "not counted yet" (`ib.cycles.filled.notCountedYet`);
+3. else "—" for a day with no sent row;
+4. else "orders out" (`ib.cycles.filled.ordersOut`) for the order day (`filled.orderDay`);
+5. else "nothing filled".
+- Code: `apps/web/src/components/ib/ibCycleText.ts` (`runSentText`, `runFilledText`)
+- Tests: `apps/web/src/components/ib/ibCycleText.test.ts`
+
+## A day's detail on the web
+`IbRunDayDetail` reads `GET /api/ib/runs/:id/cycles/:seq/days/:date` once per mount (a failure shows a retry button). With no head row it shows only the booked fills, if any. Otherwise:
+- the head row by `IbLogEntry` (its state, orders, explanation, check button and later-splits remark), titled with its sent time: "Sent 04:30" (`ib.cycles.detail.sent`), or "Sent 11:00 (replaced the 04:30 orders)" (`ib.cycles.detail.sentReplaced`) when an earlier sent row of the day exists; a head that is not a sent row is titled with its kind;
+- while the day is assumed and not flagged, the day's assumption (`IbAssumedDayTable`, an outcome per order) in place of the logged orders; a flagged assumed day keeps the logged orders and shows the flag's text;
+- the booked fills ("Booked fills": side, source badge for a fill that is not `manual`, shares, price, fee, kind);
+- for an open assumed day, a link "Settle this day on the Pending tab." that opens the Pending tab;
+- the rows after the head below it, each titled with its kind and time (`ib.cycles.detail.later`), and the rows before the head behind "show the {time} row" (one) or "show the {n} earlier rows", titled as the head is.
+- Code: `apps/web/src/components/ib/IbRunDayDetail.tsx` (`IbRunDayDetail`), `apps/web/src/components/ib/IbLogEntry.tsx` (`IbLogEntry`), `apps/web/src/components/ib/IbAssumedDayTable.tsx` (`IbAssumedDayTable`)
+- Tests: `apps/web/src/components/ib/IbRunDayDetail.test.tsx`
+
+## Removed or legacy
+- The Daily log tab, `IbLogPanel` and `IbCyclesPanel` are gone: the Cycles tab is the cycle view. What became of the paged log route is in [IB: Day log](day-log.md#removed-or-legacy).
+
+## Known limits
+- The cycle list and every page of a cycle's days read all of the run's light log rows and build all of the cycle's days before slicing: `docs/superpowers/followups/2026-12-03-ib-sim-stage3-followups.md`.
+- The Close of an ended cycle's last day is empty when the next trading day has no log row in the run (a run closed that evening): `docs/superpowers/followups/2026-12-03-ib-sim-stage3-followups.md`.
+- After 16:00 the order day is the next trading day, so the day that has just closed reads "not counted yet" until its close is stored: `docs/superpowers/followups/2026-12-03-ib-sim-stage3-followups.md`.
+- An opened day is not read again after a settle on another tab until the Cycles tab is opened again: `docs/superpowers/followups/2026-12-03-ib-sim-stage3-followups.md`.
