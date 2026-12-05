@@ -46,7 +46,7 @@ A parked row is deleted 24 hours after it arrived (`CHOICE_TTL_MS`). `deleteOlde
 - Tests: `apps/server/test/wire-capture-expiry.test.ts`, `apps/server/test/main-boot-order.test.ts`
 
 ## A parked photo holds every active VR run
-Any unexpired parked photo (`countOpen`), whichever strategy it turns out to be for, holds the next cycle step of every active VR run, because it may carry fills for any of them (see `docs/agentic_dev/strategies/vr/method.md`). IB runs are never held by a parked photo.
+Any unexpired parked photo (`countOpen`), whichever strategy it turns out to be for, holds the next cycle step of every active VR run, because it may carry fills for any of them (see [Waiting fills hold the next cycle step](../strategies/vr/capture.md#waiting-fills-hold-the-next-cycle-step)). IB runs are never held by a parked photo.
 - Code: `apps/server/src/pipeline/vr-day.ts` (`decide`), `apps/server/src/db/repos-capture-choice.ts` (`countOpen`)
 
 ## Take-in failures are reported, never thrown
