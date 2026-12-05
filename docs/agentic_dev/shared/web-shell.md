@@ -1,0 +1,55 @@
+# Shared: Web shell
+Scope: the web app's addresses and how an address that is no page is handled, the two-row menu, the "not available yet" pages, sign-in, the en/ko catalogs of the web and of Telegram, the theme, worded errors and dialogs.
+Read with: [dashboard.md](dashboard.md), [vision-review.md](vision-review.md), [notices.md](notices.md), [capture-and-bot.md](capture-and-bot.md).
+Main code: `apps/web/src/routes.ts`, `apps/web/src/App.tsx`, `apps/web/src/components/Layout.tsx`, `apps/web/src/components/hooks.tsx`, `apps/web/src/i18n/index.tsx`, `apps/web/src/i18n/catalog.ts`, `apps/web/src/errortext.ts`
+
+## Addresses
+The app uses hash addresses that start with the strategy. `#/dashboard` (also the empty address, and where the app opens and where sign-in leads), `#/mr`, `#/vr` and `#/ib` (each strategy's runs), `#/settings` and `#/login`. Below each strategy: `/:id` (a run's page, a positive whole number), `/pending`, `/vision-review` and `/sim`. Mean reversion also has a simulation's page, `#/mr/sim/:id`; Infinite Buying has the simulator `#/ib/sim` (`?again=<id>`, a positive id, opens the form filled in from that sim) and a sim's page `#/ib/sim/<id>`. A query picks a tab: `#/vr/:id?tab=pending` and `#/ib/:id?tab=pending` open the Pending tab; `#/mr/:id?tab=notifications` opens the Notifications tab, with `&notice=N` (a positive whole number) to highlight one notice. Any other `tab` value opens the run's page on its default tab. `parseHash` gives every address a `Route`; `pageFor` maps each to its page, its menu item and its section, and keys the pages that must remount when the address changes (a run's page by id and tab, the Vision review page by strategy, the IB simulator by `again`, a sim's page by id).
+- Code: `apps/web/src/routes.ts` (`parseHash`, `Route`, `PageRoute`), `apps/web/src/App.tsx` (`pageFor`, `App`)
+- Tests: `apps/web/src/routes.test.ts`, `apps/web/src/App.test.tsx`
+- Spec: `docs/superpowers/specs/2026-11-29-strategy-menus-design.md` (Part 1 and amendment A4)
+
+## An address that is not a page opens the Dashboard
+Every address `parseHash` cannot place is `notFound`: an unknown word, a run id that is not a positive whole number, an extra part, and the flat addresses of the first release (`#/runs`, `#/runs/:id`, `#/pending`, `#/vision-review`, `#/sim`, `#/sim/:id`). `useHashRoute` replaces it in the address bar by `#/dashboard` (`history.replaceState`, so no history entry is added and Back still leaves the app's previous page) and shows the Dashboard. There is no "Page not found" page. Signed out, such an address goes to the sign-in page like every other, and then to the Dashboard.
+- Code: `apps/web/src/components/hooks.tsx` (`useHashRoute`, `settle`)
+- Tests: `apps/web/src/routes.test.ts`, `apps/web/src/App.test.tsx`
+
+## The two-row menu
+The first row is Dashboard, MR, VR, IB, Settings, with the app name (a link to `#/dashboard`), the theme and language buttons and Sign out. On a strategy's screens a second row lists Runs, Pending, Vision review and Sim of that strategy (`#/<strategy>`, `/pending`, `/vision-review`, `/sim`). The current item of each row carries `aria-current="page"`: a run's page marks Runs, a sim's page Sim, a "not available yet" page its own section.
+- Code: `apps/web/src/components/Layout.tsx` (`Layout`, `NAV`, `SECTIONS`)
+- Tests: `apps/web/src/AppMenu.test.tsx`, `apps/web/src/AppVr.test.tsx`, `apps/web/src/AppIb.test.tsx`
+
+## "Not available yet" pages
+A screen a strategy does not have shows a page saying so ("{screen} is not available for {strategy} yet.", `unavailable.body`), under that strategy's menu: `#/vr/vision-review` and `#/vr/sim`. These are pages, not addresses that are no page. Mean reversion and Infinite Buying have every screen.
+- Code: `apps/web/src/routes.ts` (`sectionRoute`), `apps/web/src/pages/NotAvailable.tsx` (`NotAvailablePage`)
+- Tests: `apps/web/src/AppVr.test.tsx`
+
+## Sign-in and the session
+The only sign-in is the owner's password: `POST /api/login` with `{ password }` answers `{ token }` (an HMAC-signed expiry 30 days ahead, also set as the `st_session` cookie) or 401 `invalid password`. Every other `/api` address but `/api/health` needs the token (an `Authorization: Bearer` header or the cookie) and answers 401 `unauthorized` without a valid one. The web keeps the token in `sessionStorage` (`st_token`); without one every page but `#/login` sends the browser to `#/login`, and a 401 answer drops the token and does the same (`handleUnauthorized`).
+- Code: `apps/server/src/http/app.ts` (`createApp`), `apps/server/src/http/auth.ts` (`authMiddleware`, `makeToken`, `verifyToken`), `apps/web/src/components/hooks.tsx` (`requireAuth`, `handleUnauthorized`), `apps/web/src/pages/Login.tsx` (`LoginPage`)
+- Tests: `apps/web/src/api.test.ts`
+
+## The web catalogs
+All web copy is in `apps/web/src/i18n/en.json` and `apps/web/src/i18n/ko.json`, one flat string per key, merged into `{ en, ko }` entries: a key missing in Korean falls back to the English text, and an unknown key shows as itself. `{name}` placeholders are filled in one pass: values are inserted literally and never expanded again, and a placeholder with no value stays as written. The language is English or Korean, chosen with the EN / KO buttons and kept in `localStorage` (`st-lang`, English by default); it also sets the page's `lang`. The catalog tests pin the same keys in both files, each file sorted in `localeCompare` order, the same placeholders per key, no Chinese characters in the Korean values, and every notice code of the planner and the morning pipeline resolving in both.
+- Code: `apps/web/src/i18n/catalog.ts` (`catalogs`, `lookup`), `apps/web/src/i18n/index.tsx` (`LangProvider`, `useT`, `useLang`)
+- Tests: `apps/web/src/catalog.test.ts`
+
+## The Telegram catalog and the digest language
+Every Telegram text is in `packages/telegram/src/i18n.ts` (`CATALOG`, one `{ en, ko }` entry per key, joined with the strategy and feature catalogs `i18n-ib.ts`, `i18n-ib-assumed.ts`, `i18n-ib-capture.ts`, `i18n-ib-take-profit.ts`, `i18n-price-bars.ts` and `i18n-split-calendar.ts`). `t(code, lang, params)` fills `{name}` placeholders and leaves a placeholder with no value empty; an unknown code is sent as itself. The language of every message is the digest language: the Settings value `digestLang` (`en` or `ko`; `PUT /api/settings` answers 400 `invalid digestLang` for any other) when one is stored, else the environment's `DIGEST_LANG` (default `en`), read once at start.
+- Code: `packages/telegram/src/i18n.ts` (`CATALOG`, `t`), `apps/server/src/main.ts` (`main`), `apps/server/src/wire/deps.ts` (`parseEnv`)
+- Tests: `packages/telegram/test/i18n.test.ts`
+
+## The theme
+Dark by default; the theme button switches to light and back. The choice is kept in `localStorage` (`st-theme`) and toggles the `dark` class on `<html>`.
+- Code: `apps/web/src/i18n/index.tsx` (`ThemeProvider`, `useTheme`), `apps/web/src/components/ThemeLangToggle.tsx` (`ThemeLangToggle`)
+
+## Worded errors
+Every screen words a failed request with `errorText(err, t, keyPrefix?)`: no connection is `errNetwork`; a server code that the screen's own prefix has copy for (`fillErr.<code>`, `captureErr.<code>`, ...) is that copy; a 5xx answer or an `http-5xx` code is `errServer` ("The server had a problem ({code}). ..."); any other answer is `errRequest` ("The request failed ({code})."), so the code stays visible; anything else is its message. `isRefusal` is true for a 422, which leaves the server's data as it was. `useAsync` words its `error` this way and keeps the raw `failure`.
+- Code: `apps/web/src/errortext.ts` (`errorText`, `isRefusal`), `apps/web/src/components/hooks.tsx` (`useAsync`)
+- Tests: `apps/web/src/errortext.test.ts`
+- Spec: `docs/superpowers/specs/2026-11-23-web-errors-and-a11y-design.md`
+
+## Dialogs
+`Modal` traps focus inside its panel, closes on Escape unless `closeOnEscape` is off, returns focus to its opener, and with `dismissible={false}` turns off the backdrop, the close button and Escape together (work in flight). While it is open the page behind it is `inert`: `holdBackgroundInert` marks every sibling along the dialog's ancestor chain and undoes exactly what it set when the dialog closes (counted per element, so nested dialogs work and an element inert before any dialog is never touched).
+- Code: `apps/web/src/components/Modal.tsx` (`Modal`), `apps/web/src/components/inert.ts` (`holdBackgroundInert`)
+- Tests: `apps/web/src/components/Modal.test.tsx`, `apps/web/src/components/inert.test.ts`
