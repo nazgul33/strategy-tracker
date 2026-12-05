@@ -145,6 +145,13 @@ describe('ib orders: other days and references', () => {
       expect(p.explain).toEqual([{ code: 'mode', params: { kind } }])
     }
   })
+  test('a reference of 0 or below throws', () => {
+    const m = morning('first-buy', { cashCents: 2_471_560 })
+    const input = { cycle: cycle(40, 2_471_560, 150_000), ref: { price: 459_300n, source: 'premarket' as const }, shaping: S, costPpm: 0 }
+    expect(() => ibPlan(m, { ...input, ref: { price: 0n, source: 'premarket' } })).toThrow('ref.price must be above 0')
+    expect(() => ibPlan(m, { ...input, ref: { price: -1n, source: 'premarket' } })).toThrow('ref.price must be above 0')
+    expect(() => ibPlan(m, { ...input, ref: { price: 1n, source: 'premarket' } })).not.toThrow()
+  })
   test('a last-close reference adds ref-fallback', () => {
     const p = ibPlan(morning('first-buy', { cashCents: 2_471_560 }), { cycle: cycle(40, 2_471_560, 150_000), ref: { price: 459_300n, source: 'last-close' }, shaping: S, costPpm: 0 })
     expect(p.warnings).toEqual(['ref-fallback'])

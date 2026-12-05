@@ -2,10 +2,8 @@ import { withRunLock } from '../run-lock'
 import { referencePrice, type ReferencePriceDeps } from './reference-price'
 import type { IbRunRow } from './repo-types'
 import type { IbReadDeps } from './runs'
+import { MORNING_PASS_AT } from './order-day'
 import { orderDayPlan } from './resend'
-
-/** The method's reference price is the one at 04:30 New York: an earlier press would store a thinner, earlier price for the whole day. */
-const REFERENCE_FROM = '04:30'
 
 export type IbReferenceOutcome = 'stored' | 'final' | 'blocked' | 'not-today' | 'too-early' | 'no-price'
 
@@ -27,7 +25,8 @@ export function fetchIbReference(
     // From 07:30 the plan's own reading stores the 04:00 candle's close: that is a reference stored by this press.
     if (!plan.provisional) return before === null && plan.date === deps.now.today ? ('stored' as const) : ('final' as const)
     if (plan.date !== deps.now.today) return 'not-today' as const
-    if (deps.now.time < REFERENCE_FROM) return 'too-early' as const
+    // The method's reference price is the one at 04:30 New York: an earlier press would store a thinner, earlier price for the whole day.
+    if (deps.now.time < MORNING_PASS_AT) return 'too-early' as const
     const stored = await referencePrice({ repos: deps.repos, fetchPreMarketPrice: deps.fetchPreMarketPrice }, run.ticker, plan.date, null)
     return stored === null ? ('no-price' as const) : ('stored' as const)
   })

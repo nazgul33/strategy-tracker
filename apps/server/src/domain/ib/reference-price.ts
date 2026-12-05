@@ -1,5 +1,5 @@
 import type { ISODate } from '@st/core'
-import { etTime } from '../../wire/deps'
+import { etTime } from '../ny-time'
 import type { DayBar, PriceBarRepo } from '../repo-types'
 import type { IbRefPriceRepo, IbRefPriceRow } from './repo-types'
 

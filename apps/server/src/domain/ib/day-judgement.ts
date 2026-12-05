@@ -2,7 +2,7 @@ import type { ISODate } from '@st/core'
 import {
   ibCloseAt, ibJudgedOrders, ibJudgeTakeProfit, type IbDayBar, type IbOrder, type IbPriceSplit, type IbSentDay, type IbTakeProfitJudgement,
 } from '@st/strategies/infinite-buying'
-import { etTime } from '../../wire/deps'
+import { etTime } from '../ny-time'
 import type { DayBar } from '../repo-types'
 import type { IbSentDayRow } from './sent-orders'
 

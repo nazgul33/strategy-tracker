@@ -183,6 +183,7 @@ function markRange(orders: IbOrder[], ref: bigint, acceptancePpm: number): void 
 }
 
 export function ibPlan(m: IbMorning, i: IbPlanInput): IbPlan {
+  if (i.ref.price <= 0n) throw new RangeError('ref.price must be above 0')
   const warnings: IbWarning[] = [...m.warnings]
   const warn = (w: IbWarning): void => { if (!warnings.includes(w)) warnings.push(w) }
   const trace: IbTrace = { m, input: i, orders: [], warnings, budget: null, star: null, starPpm: null, closes: null, main: null, average: null, ladder: null, big: null }
