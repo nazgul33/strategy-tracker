@@ -700,6 +700,7 @@
   "ibErr.ib-negative-shares": "이 변경을 적용하면 보유 수량이 0주 미만이 됩니다. 이후의 매도 기록을 확인하세요.",
   "ibErr.ib-no-recorded-split": "가격 제공처가 그날 분할을 보고하지 않았습니다.",
   "ibErr.ib-no-split-hold": "이 런은 분할에 대한 답을 기다리고 있지 않습니다.",
+  "ibErr.ib-none-not-hold": "이 날짜는 분할 보류의 대상 날짜보다 이릅니다. 날짜를 비워 두거나 그날 이후로 고르세요.",
   "ibErr.ib-not-pending": "그 스크린샷 체결은 이미 확정되었거나 반려되었습니다.",
   "ibErr.ib-nothing-to-send": "보낼 주문이 없습니다. 런이 일시정지 상태이거나 종가가 없거나 현금이 남아 있지 않습니다.",
   "ibErr.ib-pending-changed": "이 체결은 더 이상 페이지에 표시된 내용과 같지 않습니다. 목록을 다시 읽었으니, 살펴본 뒤에 확정하세요.",

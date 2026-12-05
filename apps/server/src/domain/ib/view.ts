@@ -11,12 +11,13 @@ import { assumedExplain, assumedForPlan, settledByFills, warnDays, type IbAssume
 import { cashLanding } from './cash-rule'
 import type { IbExpectedSplit } from './expected-split'
 import { paramsOf, type IbParts } from './load'
-import type { IbCycleRow, IbRefPriceRow, IbRunRow, IbSettleRow } from './repo-types'
+import type { IbCycleRow, IbRefPriceRow, IbRunRow, IbSettleRow, IbSplitTrigger } from './repo-types'
 import { fillDay, orderDay, type NyNow } from './order-day'
 import { orderDto, sameOrders } from './order-wire'
 import { reverseView, type IbReverseView } from './reverse-view'
 import { lastSettleView, type IbLastSettleView } from './settle-undo'
 import { sliceOf } from './slice'
+import { holdSplitOn, openSplitHold } from './split-hold'
 import { assumedSplitViews, type IbAssumedSplitView } from './split-views'
 import { cycleViewOf, type IbCycleView } from './view-cycles'
 
@@ -61,6 +62,10 @@ export interface IbBooksView {
 export interface IbSplitHoldView {
   prevDate: ISODate | null; prevClose: bigint | null; lastDate: ISODate | null; lastClose: bigint | null
   suggested: { ratioNum: number; ratioDen: number } | null
+  /** What raised the hold; null for a hold stored before the evidence was kept (and for none). */
+  trigger: IbSplitTrigger | null
+  /** The day a split would take effect for the hold (`holdSplitOn`); null for none. */
+  splitOn: ISODate | null
 }
 export interface IbRunDetail {
   run: IbRunView; today: ISODate; /** The New York time of the read, 'HH:MM'. */ nowTime: string; fillDate: ISODate; lastClose: { date: ISODate; close: bigint } | null
@@ -166,16 +171,28 @@ function booksView(parts: IbParts, cycle: IbCycleRow, morning: ISODate, a: IbAss
   }
 }
 
+/**
+ * The open hold as its row tells it: a `closes` or `missing` hold names the two days before its own and the prices it saw; a `premarket` hold
+ * names the last close's day and the hold's own day with the two prices it compared; a hold with no trigger (stored before the evidence was
+ * kept) reads the closes stored now.
+ */
 function splitHoldView(parts: IbParts): IbSplitHoldView | null {
   if (parts.run.holdReason === null) return null
-  const hold = parts.holds.filter((h) => h.toDate === null && h.reason === 'split-suspected').at(-1)
-  if (!hold) return { prevDate: null, prevClose: null, lastDate: null, lastClose: null, suggested: null }
-  const lastDate = prevTradingDay(hold.fromDate)
-  const prevDate = prevTradingDay(lastDate)
-  const closeOn = (d: ISODate) => parts.closes.find((c) => c.date === d)?.close ?? null
-  const prevClose = closeOn(prevDate)
-  const lastClose = closeOn(lastDate)
-  return { prevDate, prevClose, lastDate, lastClose, suggested: prevClose === null || lastClose === null ? null : splitBand(prevClose, lastClose) }
+  const hold = openSplitHold(parts.holds)
+  if (!hold) return { prevDate: null, prevClose: null, lastDate: null, lastClose: null, suggested: null, trigger: null, splitOn: null }
+  const trigger = hold.splitTrigger ?? null
+  const splitOn = holdSplitOn(hold)
+  if (trigger === null) {
+    const prevDate = prevTradingDay(splitOn)
+    const closeOn = (d: ISODate) => parts.closes.find((c) => c.date === d)?.close ?? null
+    const prevClose = closeOn(prevDate)
+    const lastClose = closeOn(splitOn)
+    return { prevDate, prevClose, lastDate: splitOn, lastClose, suggested: prevClose === null || lastClose === null ? null : splitBand(prevClose, lastClose), trigger, splitOn }
+  }
+  const prevClose = hold.priceBefore ?? null
+  const lastClose = hold.priceAfter ?? null
+  const prevDate = prevTradingDay(trigger === 'premarket' ? hold.fromDate : splitOn)
+  return { prevDate, prevClose, lastDate: splitOn, lastClose, suggested: prevClose === null || lastClose === null ? null : splitBand(prevClose, lastClose), trigger, splitOn }
 }
 
 /**

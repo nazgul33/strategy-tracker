@@ -40,10 +40,10 @@ export async function assumedHttp(nowIso = WED_AM, over: Parameters<typeof ibSet
     settle: (through: unknown, accept: { acceptCycleEnd?: boolean } = {}) => s.req('POST', at('/assumed'), { through, ...accept }),
     /** "Edit and book" for one day. */
     settleByHand: (day: string, fills: unknown, accept: { acceptCycleEnd?: boolean } = {}) => s.req('PUT', at(`/assumed/${day}`), { fills, ...accept }),
-    /** The run paused for a suspected split from the order day: a "fix shares and price" answer is then accepted (it answers the hold). */
-    splitHold: async () => {
+    /** The run paused for a suspected split from `fromDate` (the order day by default): a "fix shares and price" answer that covers it is then accepted. */
+    splitHold: async (fromDate: string = WED) => {
       await s.f.repos.ibRunRepo.updateStatus(runId, 'paused', 'split-suspected')
-      await s.f.repos.ibHoldRepo.insert({ runId, fromDate: WED, toDate: null, reason: 'split-suspected' })
+      await s.f.repos.ibHoldRepo.insert({ runId, fromDate, toDate: null, reason: 'split-suspected' })
     },
     /** The `seen` of a waiting row as listed now: what a page would send with its confirm. */
     seenOf: async (pid: number) => {

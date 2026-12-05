@@ -62,6 +62,7 @@ export type ApiErrorCode =
   | 'ib-manual-not-split'
   | 'ib-too-large'
   | 'ib-no-split-hold'
+  | 'ib-none-not-hold'
   | 'ib-no-recorded-split'
   | 'ib-split-answered'
   | 'ib-split-mismatch'

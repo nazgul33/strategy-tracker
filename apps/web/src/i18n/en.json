@@ -700,6 +700,7 @@
   "ibErr.ib-negative-shares": "This change would leave the run with fewer than 0 shares. Check the sells that come after it.",
   "ibErr.ib-no-recorded-split": "The price provider reports no split on that day.",
   "ibErr.ib-no-split-hold": "This run is not waiting for an answer about a split.",
+  "ibErr.ib-none-not-hold": "This date is before the day the split hold is about. Leave the date empty, or pick that day or later.",
   "ibErr.ib-not-pending": "That screenshot fill was already confirmed or rejected.",
   "ibErr.ib-nothing-to-send": "There are no orders to send: the run is paused, has no closing price, or has no cash left.",
   "ibErr.ib-pending-changed": "This fill no longer reads as the page showed it. The list was read again: look at it before you confirm.",

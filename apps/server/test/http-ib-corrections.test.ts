@@ -124,8 +124,8 @@ describe('IB corrections', () => {
 
   test('ib-negative-shares: a manual correction below what a later sell needs', async () => {
     const { s, id } = await heldRun()
-    await seedIbFill(s, id, 'sell', 5, 1_100_000n, '2026-12-04')
-    const res = await post(s, id, { kind: 'manual', effectiveOn: '2026-12-03', shares: 1, avgPrice: '100' })
+    await seedIbFill(s, id, 'sell', 5, 1_100_000n, '2026-12-07')
+    const res = await post(s, id, { kind: 'manual', effectiveOn: '2026-12-07', shares: 1, avgPrice: '100' })
     expect(res).toEqual({ status: 422, body: { error: 'ib-negative-shares' } })
     expect(s.f.ib.corrections).toHaveLength(0)
   })
@@ -172,11 +172,12 @@ describe('IB corrections', () => {
       await answered(s, id)
     })
 
-    test('none with a date uses it', async () => {
+    test('a dated "no split" before the hold\'s day is refused ib-none-not-hold and writes nothing', async () => {
       const { s, id } = await heldRun()
-      expect((await post(s, id, { kind: 'none', effectiveOn: '2026-12-04' })).status).toBe(201)
-      expect(s.f.ib.corrections[0]).toMatchObject({ kind: 'none', effectiveOn: '2026-12-04' })
-      await answered(s, id)
+      expect(await post(s, id, { kind: 'none', effectiveOn: '2026-12-04' })).toEqual({ status: 422, body: { error: 'ib-none-not-hold' } })
+      expect(s.f.ib.corrections).toEqual([])
+      expect(s.f.ib.runs.find((r) => r.id === id)).toMatchObject({ status: 'paused', holdReason: 'split-suspected' })
+      expect(s.f.ib.holds).toMatchObject([{ toDate: null }])
     })
 
     test('a split clears the hold', async () => {

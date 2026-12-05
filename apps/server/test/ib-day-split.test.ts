@@ -10,7 +10,9 @@ describe('the IB 04:30 job: the split check', () => {
     await seedCloses(f, 'TQQQ', SPLIT_CLOSES)
     expect(await runIbMorning(deps, { last: false })).toEqual({ sent: 0, paused: 1, skipped: 0, failed: 0 })
     expect((await f.repos.ibRunRepo.get(runId))).toMatchObject({ status: 'paused', holdReason: 'split-suspected' })
-    expect(f.ib.holds).toEqual([{ id: expect.any(Number), runId, fromDate: IB_TODAY, toDate: null, reason: 'split-suspected' }])
+    expect(f.ib.holds).toEqual([{
+      id: expect.any(Number), runId, fromDate: IB_TODAY, toDate: null, reason: 'split-suspected', splitTrigger: 'closes', priceBefore: 100_000n, priceAfter: 50_000n,
+    }])
     expect(f.ib.logs.map((l) => [l.kind, l.tradeDate])).toEqual([['paused', IB_TODAY]])
     expect(JSON.parse(f.ib.logs[0]!.stateJson)).toMatchObject({ blocked: 'paused', cycleSeq: 1 })
     expect(sent).toHaveLength(1)
@@ -56,7 +58,9 @@ describe('the IB 04:30 job: the split check', () => {
     await seedCloses(f, 'TQQQ', [...SPLIT_CLOSES, ['2026-12-08', 25_000n]])
     await noneCorrection(f, runId, '2026-12-07')
     expect(await runIbMorning(deps, { last: false })).toEqual({ sent: 0, paused: 1, skipped: 0, failed: 0 })
-    expect(f.ib.holds).toEqual([{ id: expect.any(Number), runId, fromDate: '2026-12-09', toDate: null, reason: 'split-suspected' }])
+    expect(f.ib.holds).toEqual([{
+      id: expect.any(Number), runId, fromDate: '2026-12-09', toDate: null, reason: 'split-suspected', splitTrigger: 'closes', priceBefore: 50_000n, priceAfter: 25_000n,
+    }])
     expect(sent[0]).toContain('$5.00')
     expect(sent[0]).toContain('$2.50')
   })

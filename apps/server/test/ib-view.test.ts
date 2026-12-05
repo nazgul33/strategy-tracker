@@ -214,12 +214,12 @@ describe('split hold', () => {
   const now: NyNow = { today: '2026-12-09', time: '10:00' }
   test('suggests the ratio the two closes before the hold imply', () => {
     const d = detail(held([{ date: '2026-12-07', close: 100_000n }, { date: '2026-12-08', close: 50_000n }]), now, null)
-    expect(d.splitHold).toEqual({ prevDate: '2026-12-07', prevClose: 100_000n, lastDate: '2026-12-08', lastClose: 50_000n, suggested: { ratioNum: 2, ratioDen: 1 } })
+    expect(d.splitHold).toEqual({ prevDate: '2026-12-07', prevClose: 100_000n, lastDate: '2026-12-08', lastClose: 50_000n, suggested: { ratioNum: 2, ratioDen: 1 }, trigger: null, splitOn: '2026-12-08' })
     expect(d.run.holdReason).toBe('split-suspected')
   })
   test('a missing close leaves the suggestion empty', () => {
     const d = detail(held([{ date: '2026-12-08', close: 50_000n }]), now, null)
-    expect(d.splitHold).toEqual({ prevDate: '2026-12-07', prevClose: null, lastDate: '2026-12-08', lastClose: 50_000n, suggested: null })
+    expect(d.splitHold).toEqual({ prevDate: '2026-12-07', prevClose: null, lastDate: '2026-12-08', lastClose: 50_000n, suggested: null, trigger: null, splitOn: '2026-12-08' })
   })
   test('there is none without a hold reason', () => {
     expect(detail(parts(), MON_AM, null).splitHold).toBeNull()

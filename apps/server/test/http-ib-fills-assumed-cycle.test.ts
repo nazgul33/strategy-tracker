@@ -43,9 +43,9 @@ describe('IB fills typed next to an assumed sell-out', () => {
     // Booked for 12-08, after the assumed end of the cycle. Seeded through the repo: the route refuses that fill once the close of 12-07 is
     // stored; the state arises when that close is stored after the fill was typed.
     await s.fill('buy', 2, 340_000n, A_NEXT)
-    // A "fix shares and price" on the split hold, dated the Friday before, with exactly what the run holds that morning (10 at $30.00): 12-07
-    // is a later day, so the end its assumed sells imply is not held against the fill of 12-08.
-    await s.splitHold()
+    // A "fix shares and price" on the split hold (from Monday 12-07, so that the answer dated the Friday before covers it), with exactly what the
+    // run holds that morning (10 at $30.00): 12-07 is a later day, so the end its assumed sells imply is not held against the fill of 12-08.
+    await s.splitHold(A_DAY)
     expect((await s.addCorrection({ kind: 'manual', effectiveOn: FRI, shares: 10, avgPrice: '30' })).status).toBe(201)
     expect(await s.flags()).toEqual([[A_DAY, null]])
     expect((await s.books()).shares).toBe(10 - 10 + 2)

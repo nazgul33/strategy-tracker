@@ -108,7 +108,7 @@ export function enterIbSplit(run: IbRunRow, body: unknown, deps: IbSplitDeps, ac
     // False when another writer recorded a split for that day after the parts were read.
     if (!(await deps.repos.priceSplitRepo.recordOwner(split)).recorded) throw new DomainError('ib-split-recorded')
     const id = answeredBy ?? (await insertAnswer(entry, split, deps.repos, closing))
-    await releaseSplitHold(current, deps)
+    await releaseSplitHold(current, deps, effectiveOn)
     await endWrite(current, deps, target)
     return { id, applied: answeredBy === null }
   })

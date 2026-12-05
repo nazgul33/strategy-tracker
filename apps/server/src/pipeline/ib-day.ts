@@ -6,9 +6,10 @@ import { assumedForPlan } from '../domain/ib/assumed-views'
 import { ensureCycle } from '../domain/ib/cycles'
 import { assumedLinesOf, epochSeconds, logRow, ordersViewOf } from '../domain/ib/day-log'
 import { expectedSplitFor, expectedSplitNow } from '../domain/ib/expected-split'
-import type { IbRunRow } from '../domain/ib/repo-types'
+import type { IbHoldEvidence, IbRunRow } from '../domain/ib/repo-types'
 import { SENT_KINDS } from '../domain/ib/sent-orders'
 import { closeOn, splitSuspected } from '../domain/ib/split-check'
+import { logPaused, pauseForSplit } from '../domain/ib/split-hold'
 import { assumedSplitViews } from '../domain/ib/split-views'
 import { planView, type IbPlanView } from '../domain/ib/view'
 import type { DayRepoSurface } from '../domain/repo-types'
@@ -124,9 +125,13 @@ async function planRun(deps: DayDeps, listed: IbRunRow, today: ISODate, pass: Pa
   const corrections = await repos.ibCorrectionRepo.listForRun(listed.id)
   const recorded = await repos.priceSplitRepo.listForTicker(listed.ticker)
   if (splitSuspected({ closes, corrections, recorded, prev, prev2, last: final })) {
-    const run = await pauseForSplit(repos, listed.id, today)
+    const prevClose = closeOn(closes, prev2)
+    const evidence: IbHoldEvidence = lastClose !== null && prevClose !== null
+      ? { splitTrigger: 'closes', priceBefore: prevClose, priceAfter: lastClose }
+      : { splitTrigger: 'missing', priceBefore: null, priceAfter: null }
+    const run = await pauseForSplit(repos, listed.id, today, evidence)
     if (!run) return 'nothing'
-    const view = { runId: run.id, name: run.name, ticker: run.ticker, prevDate: prev2, prevClose: closeOn(closes, prev2), lastDate: prev, lastClose }
+    const view = { runId: run.id, name: run.name, ticker: run.ticker, prevDate: prev2, prevClose, lastDate: prev, lastClose }
     await notifyDay(deps, run.id, renderIbSplitHold(view, deps.digestLang), 'ib-split')
     return 'paused'
   }
@@ -195,26 +200,6 @@ function pausedDay(repos: DayRepoSurface, id: number, today: ISODate): Promise<O
     if (!run || run.status !== 'paused') return 'nothing'
     if (!(await repos.ibDayLogRepo.latestForDate(id, today, ['paused']))) await logPaused(repos, run, today)
     return 'paused'
-  })
-}
-
-async function logPaused(repos: DayRepoSurface, run: IbRunRow, today: ISODate): Promise<void> {
-  const { parts, cycle, morning, waiting } = await ensureCycle(run, repos, today)
-  const assumed = assumedForPlan(assumption(parts, cycle), today)
-  const expectedSplit = await expectedSplitFor(parts, repos, today)
-  const plan = planView({ run, cycle, morning, storedRef: null, date: today, waiting, assumedSplits: assumedSplitViews(parts, cycle), ...assumed, expectedSplit })
-  await repos.ibDayLogRepo.insert(logRow('paused', run.id, cycle.seq, plan))
-}
-
-/** Pauses the run for a suspected split: status, an open hold from today and a paused log row. Null when the run is not active any more. */
-function pauseForSplit(repos: DayRepoSurface, id: number, today: ISODate): Promise<IbRunRow | null> {
-  return withRunLock(id, async () => {
-    const run = await repos.ibRunRepo.get(id)
-    if (!run || run.status !== 'active') return null
-    await repos.ibRunRepo.updateStatus(id, 'paused', 'split-suspected')
-    await repos.ibHoldRepo.insert({ runId: id, fromDate: today, toDate: null, reason: 'split-suspected' })
-    await logPaused(repos, { ...run, status: 'paused', holdReason: 'split-suspected' }, today)
-    return run
   })
 }
 
