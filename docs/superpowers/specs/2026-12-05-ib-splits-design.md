@@ -90,8 +90,8 @@ manual correction is only ever a split answer, so its cash can only be booked on
   "splits and fix shares and price leave T" holds, and the rounding is the one a cash correction already does.
 - the realized figure (`gross`) gains `cashCents − roundDiv(sharesBefore × avgBefore − shares × avgPrice, 100)`: the cash less the cost basis
   the correction removed, whatever average the owner typed. Without cash `gross` is untouched, as today.
-- a manual correction that leaves 0 shares from a positive count counts as the cycle's last sale (`sells += 1`), so the next morning finds the
-  cycle ended as on a sell-out; the write then asks first (409 `ib-cycle-ends`, `acceptCycleEnd`), as every write that ends a cycle does.
+- a manual correction that leaves 0 shares from a positive count counts as the cycle's last sale (`sells += 1`), so the morning of the correction's own day finds the
+  cycle ended as on a sell-out (a correction counts on its own morning, a fill from the next); the write then asks first (409 `ib-cycle-ends`, `acceptCycleEnd`), as every write that ends a cycle does.
 
 **Taken back with the answer.** The cash is a field of the answer: `DELETE /api/ib/runs/:id/corrections/:id` of the manual answer
 (`removeIbSplitAnswer`) removes shares, price and cash in one delete. A manual correction answering a hold or an expected split (no recorded
@@ -270,7 +270,7 @@ column `ib_holds.split_trigger` (decision 7).
 **The ratios** (`splitFraction(prev, last)` in `packages/strategies/src/ib/math.ts`, beside `splitBand`, read only when `splitBand` is null):
 3-for-2, 2-for-3, 5-for-4, 4-for-5, 5-for-2 and 2-for-5 (5-for-2 and 2-for-5 fall between the whole bands: 2.5 is in neither the 2× nor the 3×
 band). Tolerance 2% of the price factor either way (**the controller's call 1**: a notice only, so a false match costs one message, while a
-narrower band would miss a real split on a day the market also moved) (`last × d × 100` within `prev × n × [98, 102]` for a split n-for-d, in bigint).
+narrower band would miss a real split on a day the market also moved) (`last × n × 100` within `prev × d × [98, 102]` for a split n-for-d, in bigint: the price after an n-for-d split is `prev × d / n`).
 
 **Both comparisons**, each with the day the split would take effect:
 
@@ -521,7 +521,7 @@ Measured with grep on 83c8643 (`apps/server/test`, `apps/web/src`, `scripts`, `p
 
 - Engine (`packages/strategies/test/ib-books-manual-cash.test.ts`): a manual with cash adds the cash, keeps T (rounded to 10⁻⁹) and resets K so
   the next buy's budget is `cash / (N − T)`; realized gains cash less the cost removed; a manual to 0 shares with cash counts a sale and the
-  replay ends the cycle the next morning; no cash, no change (an existing manual reads as before).
+  replay ends the cycle on the correction's own morning; no cash, no change (an existing manual reads as before).
 - `splitFraction` (`ib-math.test.ts`): each of the six ratios at ±1.9% matches and at ±2.1% does not; a whole-band move answers null.
 - Corrections (`http-ib-corrections-manual-cash.test.ts`): `amountCents` stored on a manual answer, 0 shares only with cash, taken back with
   the answer; refused `invalid-amount`; a cycle end by a manual to 0 asks (409) and books with `acceptCycleEnd`.
