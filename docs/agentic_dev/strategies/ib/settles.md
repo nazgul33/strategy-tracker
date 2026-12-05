@@ -70,7 +70,7 @@ An Undo never ends a cycle and asks no acceptance. The answer is `{ days, fills,
 - Tests: `apps/server/test/ib-settled-by-fills.test.ts`
 
 ## The Undo on the web
-The Pending tab shows one line for `lastSettle` (`IbSettleUndo.tsx`, rendered by `IbPendingPanel`: "Last settle: ...", with the reason while it is blocked) and the button "Undo" with its question. A refused Undo closes its dialog and the refusal is worded on the tab; the dialog acts only on the settle it was opened for; and the panel's busy guard covers the Undo too.
+The Pending tab shows one line for `lastSettle` (`apps/web/src/components/ib/IbSettleUndo.tsx`, rendered by `IbPendingPanel`: "Last settle: ...", with the reason while it is blocked) and the button "Undo" with its question. A refused Undo closes its dialog and the refusal is worded on the tab; the dialog acts only on the settle it was opened for; and the panel's busy guard covers the Undo too.
 - Code: `apps/web/src/components/ib/IbSettleUndo.tsx` (`IbSettleUndo`), `apps/web/src/components/ib/IbPendingPanel.tsx` (`IbPendingPanel`)
 - Tests: `apps/web/src/components/ib/IbSettleUndo.test.tsx`, `apps/web/src/components/ib/IbPendingPanelUndo.test.tsx`
 
