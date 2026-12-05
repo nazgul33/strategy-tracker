@@ -124,4 +124,16 @@ describe('an owner\'s split entered on a day the run answered already', () => {
     apart.s.f.priceSplits.push({ ticker: 'TQQQ', effectiveOn: '2026-12-01', numerator: 3, denominator: 2, source: 'provider', recordedAt: '' })
     expect((await enter(apart.s, apart.id, THREE_FOR_TWO)).status).toBe(201)
   })
+
+  it('a replaceAnswer whose answer was taken back meanwhile records the split as a fresh entry (replaced: null)', async () => {
+    const { s, id } = await position()
+    const manual = await seedIbCorrection(s, id, { kind: 'manual', effectiveOn: DAY, shares: 21, avgPrice: 480_000n })
+    expect((await enter(s, id, THREE_FOR_TWO)).status).toBe(409)
+    // the answer is taken back between the 409 and the confirm
+    s.f.ib.corrections.splice(0)
+    const stale = await enter(s, id, { ...THREE_FOR_TWO, replaceAnswer: manual })
+    expect(stale).toEqual({ status: 201, body: { id: s.f.ib.corrections[0]!.id, applied: true, replaced: null } })
+    expect(s.f.ib.corrections).toMatchObject([{ kind: 'split', ratioNum: 3, ratioDen: 2 }])
+    expect(s.f.ib.corrections).toHaveLength(1)
+  })
 })

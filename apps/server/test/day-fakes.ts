@@ -113,12 +113,13 @@ export function makePriceSplitFake(
     async removeOwner(ticker: string, effectiveOn: string, close?: { runId: number; closing: IbClosing }) {
       const row = find(ticker, effectiveOn)
       if (row?.source !== 'owner') return false
+      const closeIn = close === undefined ? null : closer()
       const at = priceSplits.indexOf(row)
       priceSplits.splice(at, 1)
-      if (close !== undefined) {
+      if (close !== undefined && closeIn !== null) {
         // One transaction: when the closing cannot be written the row is back, as a rollback leaves it.
         try {
-          ibClosing?.(close.runId, close.closing)
+          closeIn(close.runId, close.closing)
         } catch (e) {
           priceSplits.splice(at, 0, row)
           throw e
