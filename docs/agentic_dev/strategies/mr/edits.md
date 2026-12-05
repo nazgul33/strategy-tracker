@@ -24,7 +24,7 @@ No write reopens an order. When an edit or a delete makes a bucket held again (a
 - Spec: `docs/superpowers/specs/2026-11-16-cut-loss-and-sim-drafts-design.md` (Sibling cancel)
 
 ## Recalculating a run
-`POST /api/runs/:id/recalc` (404 `no-run`; a replay refusal 422 with its code) calls `recalcRunState` under the run lock: it replays the whole history, saves the result and books one `adjust` row (`recalc`) when the stored cash differs, and answers `{ ok: true, deltaCents, fillCount }`. It never touches fills, orders or pending rows. Only a seed makes the stored cash differ from the derived one; a pool edit moves both together ([Changing the pool](engine.md#changing-the-pool)). So the first recalculation of a seeded run may book one large `adjust` (the one-time re-anchoring to "pool minus history"), and a run whose pool was edited before pool edits moved the cash carries that difference until its first recalculation books it, once; a straight run answers 0 and books nothing.
+`POST /api/runs/:id/recalc` (404 `no-run`; a replay refusal 422 with its code) calls `recalcRunState` under the run lock: it replays the whole history, saves the result and books one `adjust` row (`recalc`) when the stored cash differs, and answers `{ ok: true, deltaCents, fillCount }`. It never touches fills, orders or pending rows. Only a seed makes the stored cash differ from the derived one (for older runs see [Removed or legacy](#removed-or-legacy)); a pool edit moves both together ([Changing the pool](engine.md#changing-the-pool)). So the first recalculation of a seeded run may book one large `adjust` (the one-time re-anchoring to "pool minus history"); a straight run answers 0 and books nothing.
 - Code: `apps/server/src/domain/recompute.ts` (`recalcRunState`), `apps/server/src/http/routes/fills.ts` (`fillsRouter`)
 - Tests: `apps/server/test/recalc.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-14-partial-sell-history-design.md` (Recalc and drift), `docs/superpowers/specs/2026-11-14-recalc-followups-design.md`
@@ -38,6 +38,8 @@ A correction is a price and fee proposed for a booked fill from a screenshot ([C
 ## Removed or legacy
 - `deleteLastFill`, `fillRepo.deleteLast` and `fillRepo.lastId`: replaced by `deleteFill` and its per-bucket rule.
 - `immutable-field`: no server path throws it any more (sells are editable); the web catalog still has `fillErr.immutable-field`.
+- A run whose pool was edited before a pool edit moved the stored cash still carries the difference of those edits (the pool moved, the cash did not) until its first recalculation books it as one `adjust`, once.
 
 ## Known limits
 - A rebuild (edit, delete, recalculation) books every held bucket as `held` and recomputes its age from its buy date, so a `force_sell` bucket reads `held` until the next morning's `advanceDay`; see `docs/superpowers/followups/2026-12-05-agentic-dev-docs-followups.md` ("Doc and code disagree").
+- An age is computed by `ageBuckets` against today, which already counts today as a trading day, and the morning's `advanceDay` adds 1 more. So a rebuild, or a new buy booked into an empty bucket, on a trading day before the 07:30 New York plan ages the bucket one day too many, and it can turn `force_sell` a day early; after the plan, or on a day the market is closed, the age is right. See `docs/superpowers/followups/2026-12-05-agentic-dev-docs-followups.md` ("Doc and code disagree").

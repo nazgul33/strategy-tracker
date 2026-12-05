@@ -109,3 +109,6 @@ Inside the run lock the plan reads the run's `stale` orders whose `reported_at` 
 - Code: `apps/server/src/pipeline/day.ts` (`planRun`), `apps/server/src/db/repos.ts` (`listUnreportedStale`, `markReported`)
 - Tests: `apps/server/test/day-unconfirmed.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-23-notice-followups-design.md`
+
+## Removed or legacy
+- `mr_orders.skip_reason` is no longer written (no plan stores a skipped order), but the web still renders it on old rows: `orderReasonText` in `apps/web/src/viewmodels.ts` shows a row's cancel reason, else its skip reason (catalog keys `orderReason` plus the code in camel case, such as `orderReasonMaxOpen`).
