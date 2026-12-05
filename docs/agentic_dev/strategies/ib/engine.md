@@ -1,0 +1,104 @@
+# IB: Engine
+Scope: what an Infinite Buying run's position, T and mode are replayed from, a stored close read through the recorded splits, the running T and K, the daily budget, reverse mode (entry, stay, exit and its orders), the engine version and the cycle's fee rate.
+Read with: [Reverse settings](reverse.md), [Day log](day-log.md).
+Main code: `packages/strategies/src/ib/replay.ts`, `packages/strategies/src/ib/books.ts`, `packages/strategies/src/ib/math.ts`, `packages/strategies/src/ib/orders.ts`, `packages/strategies/src/ib/explain.ts`, `packages/strategies/src/ib/types.ts`, `apps/server/src/domain/ib/load.ts`, `apps/server/src/domain/ib/cycles.ts`
+
+## Position, T and mode are replayed, never stored
+An IB run's position, T and mode are never stored. They are replayed from `ib_fills`, `ib_corrections`, `ib_holds`, the stored closes and the splits recorded for its ticker, morning by morning, within the cycle frozen in `ib_cycles`. The T above which a morning enters reverse mode, and whether the price trigger applies to it, come from the cycle's schedule ([the cycle's schedule](reverse.md#the-cycles-schedule)), so that a change never rewrites the mode of an earlier morning. The daily log is never read back as books ([what the log records](day-log.md#what-the-log-records-and-what-reads-it-back)).
+
+`loadIbParts` reads the run's records once per read (the stored closes from 20 calendar days before the first cycle's start); `bookedSliceOf` cuts one cycle out of them: the fills booked after the cycle opened (up to the next cycle's mark, `cycleFillRows`) and the corrections dated within it, with the cycle's params (`paramsOf`). The latest cycle's slice also carries the assumed split corrections (see `docs/agentic_dev/strategies/ib/splits.md`), and the books the app shows add the assumed fills that count (`sliceOf`, see `docs/agentic_dev/strategies/ib/assumed.md`). `ensureCycle` replays the latest cycle to the order day and opens the next cycle while the replay finds the last one ended (see `docs/agentic_dev/strategies/ib/writes.md` for when it waits instead).
+- Code: `apps/server/src/domain/ib/load.ts` (`loadIbParts`, `bookedSliceOf`, `cycleFillRows`, `paramsOf`), `apps/server/src/domain/ib/cycles.ts` (`ensureCycle`, `nextCycle`), `packages/strategies/src/ib/replay.ts` (`ibReplay`)
+- Tests: `apps/server/test/ib-load.test.ts`, `apps/server/test/ib-cycles.test.ts`, `packages/strategies/test/ib-replay.test.ts`
+- Spec: `docs/superpowers/specs/2026-11-28-ib-v4-method.md` (11.2, 11.3)
+
+## The morning the replay answers
+`ibReplay` walks every trading morning from the cycle's first trading day (its start, or the next trading day) to the target. On each morning:
+- the last close is the stored close dated the previous trading day (the last such row when there are several), else null; on the target morning a null last close adds the warning `missing-close`;
+- `prevCloses` are the last five stored closes dated before the morning, oldest first, each read in the morning's share basis;
+- the kind is, in this order: `cycle-ended` when the books hold no shares and the cycle has sold (the walk stops there); `held` while a hold covers the morning (`fromDate` on or before it and `toDate` null or after it; the mode test is skipped that morning); `first-buy` when no share is held (the mode goes back to normal, the reverse day to 0); otherwise the mode test below, then `reverse`, or `first-half` while T is below N / 2 and `second-half` from N / 2 on.
+
+The answer (`IbMorning`) carries the books, T, the mode, the reverse day, the day reverse mode was entered, `reverseReason`, the threshold and the price trigger that applied (`reverseAboveTenths`, `reverseOnPrice`), the last close, `prevCloses` and the warnings. A target before the cycle's first morning, or a target that is not a trading day, throws a RangeError.
+- Code: `packages/strategies/src/ib/replay.ts` (`ibReplay`), `packages/strategies/src/ib/types.ts` (`IbMorning`, `IbDayKind`)
+- Tests: `packages/strategies/test/ib-replay.test.ts`, `packages/strategies/test/ib-replay-closes.test.ts`
+
+## The books walk and the order of a day's events
+A fill dated day d counts from the next trading morning; a correction counts from its own morning. Within a day the corrections come first, then the fills by place (`before-close`, `close`, `after-close`: `PLACE_RANK`), then by id (`events`). Where a fill's place comes from is in `docs/agentic_dev/strategies/ib/assumed.md`.
+
+The replay walks the mornings with `ibBooksStepper`: it answers what `ibBooks` answers for each morning while applying only the events each new morning adds (everything dated before the morning, then the morning's own corrections), and throws a RangeError for a morning earlier than the one before it. `ibBookIssue` walks the same events and answers `negative-shares` or `negative-cash` at the end of the first day that leaves either below zero.
+- Code: `packages/strategies/src/ib/books.ts` (`events`, `PLACE_RANK`, `ibBooks`, `ibBooksStepper`, `ibBookIssue`)
+- Tests: `packages/strategies/test/ib-books-stepper.test.ts`, `packages/strategies/test/ib-replay-closes.test.ts`, `packages/strategies/test/ib-books-place.test.ts`, `packages/strategies/test/ib-books.test.ts`
+
+## A stored close is read through the recorded splits
+The replay reads a stored close through `ibCloseAt` with the ticker's recorded splits. For a morning d, a close dated c and a split of day E with ratio r:
+- a provider's split (its closes are stored adjusted) multiplies the close by r when c is before E and either d is before E or the run denies the split;
+- an owner's split (its closes are stored as traded) divides it by r when c is before E, d is on or after E and the run does not deny it.
+
+A close dated on or after E is read as stored. A run denies a split with a `none` correction dated that day. Several splits combine into one fraction, rounded half up once. The run page and the dashboard value the holding through the same conversion.
+- Code: `packages/strategies/src/ib/replay.ts` (`ibCloseAt`), `apps/server/src/domain/ib/splits.ts` (`priceSplitsOf`), `apps/server/src/domain/ib/view.ts` (`booksView`), `apps/server/src/domain/dashboard.ts` (`ibCloseAt`)
+- Tests: `packages/strategies/test/ib-close-at.test.ts`, `packages/strategies/test/ib-replay.test.ts`, `apps/server/test/dashboard-ib.test.ts`
+
+## T is a running figure of the cycle's fills
+T is kept by the books walk (`ibBooks` and `ibBooksStepper`; `IbBooks.t` is an exact `IbFrac` in bigint, no float), so that every reader (replay, plan, log check, simulator, cycle view, write checks, dashboard) gets the same T from the same walk:
+- T is 0 when the cycle opens.
+- Each buy fill, planned or typed, booked or assumed, adds `(N − T) × used ÷ before`. `used` is the cash the fill took, cost plus fee, exactly what the walk takes off the cash; `before` is the cycle cash just before it, the surplus never included. T becomes N when `before` is 0 or less or `used` is not less than it.
+- Each sell fill multiplies T by `remaining ÷ (remaining + sold)`. T becomes 0 when nothing remains (or nothing was held before the sell).
+- Splits and `manual`, `none` and `cash` corrections leave T as it is: a cash correction moves the budget, not T.
+- A day's fills apply in the order `events` and `PLACE_RANK` give.
+- T never exceeds N.
+- Code: `packages/strategies/src/ib/books.ts` (`apply`, `tOf`, `ibBooks`, `ibBooksStepper`), `packages/strategies/src/ib/types.ts` (`IbBooks`, `IbFrac`)
+- Tests: `packages/strategies/test/ib-books-t.test.ts`
+- Spec: `docs/superpowers/specs/2026-12-04-ib-t-rework-design.md` (1. The T rule), `docs/superpowers/specs/2026-11-28-ib-v4-method.md` (11.2, D52)
+
+## K keeps T exact and its fraction small
+The walk keeps `K`, the unused turns per cent of cash (`(N − T) ÷ cash`, a fraction of bigints), and works T out as `N − K × cash`, clamped to 0..N:
+- A buy leaves K as it is, so T's denominator never grows over a cycle.
+- Only a sell or a cash correction rounds T, half up to 10⁻⁹ of a turn, and sets K from the cash after it, so that the denominator is at most `10⁹ × cash`. A "fix shares and price" that carries cash does the same (see `docs/agentic_dev/strategies/ib/writes.md`).
+- With no cash left (0 or below) the walk keeps T itself, so a cash correction to 0 and back leaves T as it was, and only a buy that takes the last cash makes T = N.
+- For a cycle that has only bought, T is exactly `N × spent ÷ pool` and the budget exactly `pool ÷ N`, fee or no fee.
+- Code: `packages/strategies/src/ib/books.ts` (`tOf`, `setK`, `start`)
+- Tests: `packages/strategies/test/ib-books-t.test.ts`
+- Spec: `docs/superpowers/specs/2026-12-04-ib-t-rework-design.md` (Keeping T's fraction small)
+
+## The normal daily budget
+The normal daily budget is `cash / (N − T)` of the morning's books, at most the cash: all the cash when N − T is 1 or less. `ibBudgetCents` in `math.ts` gives it rounded half up to the cent for the plan's `budgetCents`; the orders size themselves on the exact fraction. The orders are sized on `B / (1 + fee rate)`. On a first-buy morning T is 0, so the budget is `cash / N`. `IbCycleParams.costPpm` is required, so that a replay judges the stay conditions with the cycle's fee rate.
+- Code: `packages/strategies/src/ib/math.ts` (`ibBudgetCents`), `packages/strategies/src/ib/orders.ts` (`budget`), `packages/strategies/src/ib/types.ts` (`IbCycleParams`), `apps/server/src/domain/ib/view.ts` (`planView`)
+- Tests: `packages/strategies/test/ib-books-t.test.ts`, `packages/strategies/test/ib-orders.test.ts`
+- Spec: `docs/superpowers/specs/2026-12-04-ib-t-rework-design.md` (2. The normal-mode budget)
+
+## Reverse mode: entry, stay and exit
+Reverse mode is entered, before each day's orders while shares are held, when the morning's T is above the threshold, or, when the price trigger applies to the morning, when the last close is strictly below `average × (1 − accepted volatility range)` (`reverseExitAbove`). T is compared with the threshold exactly (`cmpTenths`; the threshold and the trigger per morning are in [the reverse settings](reverse.md#the-threshold-and-the-price-trigger)).
+
+It stays on while at least one of three stay conditions holds:
+1. the last close is below that line;
+2. the cash cannot buy one share at the last close with the fee: `lastClose × (1 000 000 + costPpm) > cashCents × 100 × 1 000 000`;
+3. T is above the threshold.
+
+It leaves when none holds; with no last close it stays. Entry and exit take effect with the next day's orders. `reverseReason` is `'t'` or `'price'` (`'t'` when both fire the same morning). The reverse day is 1 on the morning of entry and counts up while the mode stays. The plan's explanation prints the three stay conditions in the stay test (`reverse-stay-test`).
+- Code: `packages/strategies/src/ib/replay.ts` (`ibReplay`), `packages/strategies/src/ib/math.ts` (`reverseExitAbove`, `cmpTenths`), `packages/strategies/src/ib/explain.ts` (`ibExplain`)
+- Tests: `packages/strategies/test/ib-replay-price.test.ts`, `packages/strategies/test/ib-replay-reverse.test.ts`, `packages/strategies/test/ib-replay.test.ts`
+- Spec: `docs/superpowers/specs/2026-12-04-ib-t-rework-design.md` (3. Reverse mode)
+
+## A reverse day's orders
+A reverse day's buy is `cash / 4`, at most `cash / (N − T)`, whatever the trigger. The sell quantity is `max(1, floor(2 × shares / N))`. The star price is the mean of the morning's previous closes (up to five), rounded to the cent; with none the plan has no orders and warns `missing-close`, and with fewer than five it warns `short-closes`. On reverse day 1, and on any day whose buy amount cannot buy one share at the star price less one cent, the day is one market-on-close sell and no buy. On the other days it is a LOC sell at the star price and a LOC buy at the star price less one cent, with the ladder and the big-number cap as in normal mode. A reverse day places no take-profit and no quarter sell.
+- Code: `packages/strategies/src/ib/orders.ts` (`reverseDay`, `budget`), `packages/strategies/src/ib/math.ts` (`reverseStarPrice`)
+- Tests: `packages/strategies/test/ib-orders-reverse.test.ts`
+- Spec: `docs/superpowers/specs/2026-11-28-ib-v4-method.md` (11.7)
+
+## The engine version
+`IB_ENGINE_VERSION` is 5 (`packages/strategies/src/ib/types.ts`): T and the budget changed what a log row's figures are computed from. Every log row stores the version it was written with (`engineVersion`); a row of another version is not checkable and is shown as logged ([the log check](day-log.md#the-log-check)). Nothing stored is migrated for T.
+- Code: `packages/strategies/src/ib/types.ts` (`IB_ENGINE_VERSION`), `apps/server/src/domain/ib/day-log.ts` (`logRow`, `logStanding`)
+- Tests: `apps/server/test/http-ib-log-engine.test.ts`
+- Spec: `docs/superpowers/specs/2026-12-04-ib-t-rework-design.md` (6. Switch-over)
+
+## Each cycle carries its own fee rate
+An IB cycle carries its own fee rate (`ib_cycles.cost_ppm`), which the replay, the plan and the assumed fills of that cycle read. A settings change writes the current cycle (the latest one, after an ended cycle is frozen) and the run (`strategy_runs.cost_ppm`), never an earlier cycle; the next cycle opens with the run's rate.
+- Code: `apps/server/src/db/repos-ib.ts` (`updateSettings`), `apps/server/src/domain/ib/runs.ts` (`updateIbSettings`), `apps/server/src/domain/ib/cycles.ts` (`nextCycle`), `apps/server/src/domain/ib/load.ts` (`paramsOf`)
+- Tests: `apps/server/test/http-ib-runs.test.ts`, `apps/server/test/db-ib.test.ts`
+
+## Removed or legacy
+- The budget `pool / N`, the cash trigger (`cash < pool / N`) and the `returned` flag are gone, and so are `ibT` and the holding formula. A log row of engine 4 may still say `reverseReason` `cash` and carry `unitCents`; the web keeps the catalog keys such a row names (`ib.reason.cash`, `ib.budgetSource.unit`, `ib.budgetSource.cash`, `ib.explain.t`, `ib.explain.returned`, `ib.explain.reverse-exit-test`, `ib.statUnit`) so that it is shown as logged.
+
+## Known limits
+- T is rounded half up to 10⁻⁹ of a turn at every sell and cash correction, so a hand calculation of a long cycle may differ in the ninth decimal: `docs/superpowers/followups/2026-12-04-ib-t-rework-followups.md`.
+- A fee-rate change re-judges every morning of the current cycle (assumed fees, sizing, stay condition 2), so an earlier engine-5 row may check `same: false`: `docs/superpowers/followups/2026-12-04-ib-t-rework-followups.md`.
+- A close exactly on the price line is not below it: it neither enters reverse mode nor keeps it on: `docs/superpowers/followups/2026-12-04-ib-t-rework-followups.md`.
