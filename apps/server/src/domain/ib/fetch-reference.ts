@@ -5,7 +5,8 @@ import type { IbReadDeps } from './runs'
 import { MORNING_PASS_AT } from './order-day'
 import { orderDayPlan } from './resend'
 
-export type IbReferenceOutcome = 'stored' | 'final' | 'blocked' | 'not-today' | 'too-early' | 'no-price'
+/** `split-held` is the route's: the stored price moved like a split and the run was paused (`holdSplitJumps`); `fetchIbReference` never answers it. */
+export type IbReferenceOutcome = 'stored' | 'final' | 'blocked' | 'not-today' | 'too-early' | 'no-price' | 'split-held'
 
 /**
  * "Try fetching the current price": under the run lock the plan is read again (a reading stores nothing); a blocked plan, one that is

@@ -13,6 +13,7 @@ import { orderDay } from './order-day'
 import type { IbClosing, IbCorrectionRow, IbCycleRow, IbRunRow, NewIbCorrection } from './repo-types'
 import type { IbReadDeps } from './runs'
 import type { IbWriteAccept } from './write-errors'
+import { coversHold, holdSplitOn, openSplitHold } from './split-hold-rule'
 import { isSplitAnswerOn, splitAnsweredBy, splitStates, type IbSplitState } from './splits'
 
 const KINDS: readonly IbCorrectionRow['kind'][] = ['split', 'manual', 'cash', 'none']
@@ -35,11 +36,21 @@ function parseIbCorrection(body: any, today: ISODate): ParsedCorrection {
     kind, effectiveOn: dateless ? null : body.effectiveOn, ratioNum: null, ratioDen: null, shares: null, avgPrice: null, amountCents: null, note: null,
   }
   if (kind === 'manual') {
-    if (!isInt32(body.shares) || body.shares < 1) throw new DomainError('invalid-shares')
-    const avg = usd(body.avgPrice, 'invalid-price')
-    if (avg <= 0n) throw new DomainError('invalid-price')
+    // The cash the broker paid for a fraction of a share (decision 1): absent or null is none; with it the answer may leave no share.
+    const cash = body.amountCents
+    if (cash !== undefined && cash !== null) {
+      if (!isInt32(cash) || cash <= 0) throw new DomainError('invalid-amount')
+      out.amountCents = cash
+    }
+    if (!isInt32(body.shares) || body.shares < (out.amountCents === null ? 1 : 0)) throw new DomainError('invalid-shares')
     out.shares = body.shares
-    out.avgPrice = avg
+    // A manual to no shares has no price to read.
+    out.avgPrice = 0n
+    if (body.shares > 0) {
+      const avg = usd(body.avgPrice, 'invalid-price')
+      if (avg <= 0n) throw new DomainError('invalid-price')
+      out.avgPrice = avg
+    }
   } else if (kind === 'cash') {
     if (!isInt32(body.amountCents) || body.amountCents === 0) throw new DomainError('invalid-amount')
     out.amountCents = body.amountCents
@@ -62,10 +73,10 @@ function recordedRatio(body: any, split: IbSplitState): Pick<NewIbCorrection, 'r
   return { ratioNum: split.ratioNum, ratioDen: split.ratioDen }
 }
 
-/** The day that tripped the check: the previous trading day of the open split hold. */
+/** The day that tripped the check: the day a split would take effect for the open split hold (`holdSplitOn`). */
 function falseAlarmDate(parts: IbParts, today: ISODate): ISODate {
-  const hold = parts.holds.filter((h) => h.toDate === null && h.reason === 'split-suspected').at(-1)
-  return prevTradingDay(hold ? hold.fromDate : today)
+  const hold = openSplitHold(parts.holds)
+  return hold ? holdSplitOn(hold) : prevTradingDay(today)
 }
 
 /** The date a new cash correction is stored with: the latest cycle's start, while it has no buy and is not waiting to be settled. */
@@ -85,14 +96,25 @@ async function answersExpectedSplit(parts: IbParts, deps: IbReadDeps, target: IS
 /** A correction that is not stored yet, as its row will be: after every stored correction of its day. */
 export const wouldBeCorrection = (entry: NewIbCorrection): IbCorrectionRow => ({ ...entry, id: NEW_ENTRY_ID, createdAt: '' })
 
-/** A split, manual or no-split correction answers a split hold: the hold ends on the order day and the run is active again. */
-export async function releaseSplitHold(run: IbRunRow, deps: IbReadDeps): Promise<void> {
-  if (run.holdReason === null) return
+/**
+ * An answer dated `effectiveOn` releases an open split hold only when it covers it (`coversHold`): the hold ends on the order day and the run is
+ * active again. A hold row that cannot be found is released by any answer, as the status says the run is held. True when released.
+ */
+export async function releaseSplitHold(run: IbRunRow, deps: IbReadDeps, effectiveOn: ISODate): Promise<boolean> {
+  if (run.holdReason === null) return false
+  const hold = openSplitHold(await deps.repos.ibHoldRepo.listForRun(run.id))
+  if (hold !== null && !coversHold(hold, effectiveOn)) return false
   await deps.repos.ibHoldRepo.closeOpen(run.id, orderDay(deps.now))
   await deps.repos.ibRunRepo.updateStatus(run.id, 'active', null)
+  return true
 }
 
-export function addIbCorrection(run: IbRunRow, body: unknown, deps: IbReadDeps, accept?: Pick<IbWriteAccept, 'acceptCycleEnd'>): Promise<number> {
+/**
+ * Stores a split, manual, no-split or cash correction. An answer a held run's hold would not release is refused before anything is written
+ * (`ib-manual-not-split`, `ib-none-not-hold`); a "no split" on the day of an older cycle's recorded split stores no row, only releases the hold
+ * it covers, and answers null.
+ */
+export function addIbCorrection(run: IbRunRow, body: unknown, deps: IbReadDeps, accept?: Pick<IbWriteAccept, 'acceptCycleEnd'>): Promise<number | null> {
   return withRunLock(run.id, async () => {
     const { run: current, parts, target, waiting, ended } = await beginWrite(run, deps)
     const parsed = parseIbCorrection(body, deps.now.today)
@@ -105,10 +127,23 @@ export function addIbCorrection(run: IbRunRow, body: unknown, deps: IbReadDeps, 
     const cycle = parsed.kind === 'none' && split === undefined ? parts.cycles.at(-1)! : landing(parts, effectiveOn, null, ended)
     if (parsed.kind === 'split' && split === undefined) throw new DomainError('ib-no-recorded-split')
     if (split !== undefined && split.answer !== null) throw new DomainError('ib-split-answered')
+    // The hold a held run's answer must cover to release it; null for a run that is not held (or whose hold row cannot be found).
+    const hold = held ? openSplitHold(parts.holds) : null
+    const uncovered = hold !== null && !coversHold(hold, effectiveOn)
+    // Decision 9: a "no split" on the day of a recorded split of an older cycle (`splitStates` does not list it) would be a marker that denies that
+    // split for good and cannot be taken back; the recorded split already stops the split check for that pair of days, so no row is stored. The
+    // answer only releases the hold it covers; one that releases nothing is refused. No lock applies: no row is written, so no cycle is touched.
+    if (parsed.kind === 'none' && split === undefined && parts.priceSplits.some((s) => s.effectiveOn === effectiveOn)) {
+      if (!held || uncovered) throw new DomainError('ib-none-not-hold')
+      await releaseSplitHold(current, deps, effectiveOn)
+      await endWrite(current, deps, target)
+      return null
+    }
     if (parsed.kind === 'none' && split === undefined && !held) throw new DomainError('ib-no-split-hold')
-    if (parsed.kind === 'manual' && split === undefined && !held && !(await answersExpectedSplit(parts, deps, target, effectiveOn))) {
+    if (parsed.kind === 'manual' && split === undefined && (!held || uncovered) && !(await answersExpectedSplit(parts, deps, target, effectiveOn))) {
       throw new DomainError('ib-manual-not-split')
     }
+    if (parsed.kind === 'none' && split === undefined && parsed.effectiveOn !== null && uncovered) throw new DomainError('ib-none-not-hold')
     const ratio = parsed.kind === 'split' && split !== undefined ? recordedRatio(body, split) : {}
     const entry: NewIbCorrection = { ...parsed, ...ratio, runId: run.id, effectiveOn }
     // A "no split" answer that names no recorded split is a marker, not a books event: its date never refuses it.
@@ -119,7 +154,7 @@ export function addIbCorrection(run: IbRunRow, body: unknown, deps: IbReadDeps, 
       closing = guardCycleEnd(run, then, cycle, horizonOf(target, [effectiveOn]), null, accept)
     }
     const id = await deps.repos.ibCorrectionRepo.insert(entry, closing)
-    if (entry.kind !== 'cash') await releaseSplitHold(current, deps)
+    if (entry.kind !== 'cash') await releaseSplitHold(current, deps, effectiveOn)
     await endWrite(current, deps, target)
     return id
   })

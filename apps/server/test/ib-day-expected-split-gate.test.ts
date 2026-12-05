@@ -68,7 +68,7 @@ describe('the IB 07:00 pass: the one retry', () => {
     const log = spyOn(console, 'log').mockImplementation(() => {})
     const restore = silence()
     try {
-      const s = await waiting({ premarket: 505_000n })
+      const s = await waiting({ premarket: 1_010_000n }, { now: () => new Date('2026-12-08T15:00:00Z') })
       const list = s.f.repos.splitCalendarRepo.listForTicker
       let reads = 0
       // blocked when the plan reads the entries first (odd reads), answered by the time the skipped day reads them again (even reads), twice over

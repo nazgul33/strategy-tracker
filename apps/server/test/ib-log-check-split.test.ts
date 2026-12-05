@@ -49,7 +49,7 @@ describe('checkLog of a row logged as blocked by an expected split', () => {
   })
 
   test('a row that was not blocked by an entry is read with none, though the calendar lists one now', async () => {
-    const s = await waiting({ premarket: 505_000n })
+    const s = await waiting({ premarket: 1_010_000n })
     s.f.cal.rows[0]!.dismissedAt = 1
     expect(await runIbMorning(s.deps, { last: false })).toMatchObject({ sent: 1 })
     const row = s.f.ib.logs[0]!

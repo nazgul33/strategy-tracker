@@ -1,5 +1,5 @@
 // Pure IB text helpers of the fills, corrections, cycles and daily log panels.
-import type { IbAssumedSplitDto, IbCorrectionDto, IbDayKind, IbLaterSplitDto, IbLogKind, IbOrderKind } from '../../api.ib.types';
+import type { IbAssumedSplitDto, IbCorrectionDto, IbDayKind, IbLaterSplitDto, IbLogKind, IbOrderKind, IbSplitAnswerDto } from '../../api.ib.types';
 import type { Translate } from '../../errortext';
 import { centsUsd, isoDate, priceUsd, signedCentsUsd } from '../../format';
 import { modeText, rowKindText } from './ibText';
@@ -30,17 +30,41 @@ const CORRECTION_KIND_KEY: Record<IbCorrectionDto['kind'], string> = {
 
 export const correctionKindText = (t: Translate, kind: IbCorrectionDto['kind']): string => t(CORRECTION_KIND_KEY[kind]);
 
-/** What a correction set: the ratio ("2 for 1", "1 for 4"), the shares and average price, the signed amount, or "no split". */
+/** What a correction set: the ratio ("2 for 1", "1 for 4"), the shares and average price (and the cash of a fraction), the signed amount, or "no split". */
 export function correctionSetText(t: Translate, c: IbCorrectionDto): string {
   switch (c.kind) {
     case 'split':
       return t('ib.corrRatio', { num: c.ratioNum ?? '—', den: c.ratioDen ?? '—' });
     case 'manual':
-      return t('ib.corrManualSet', { shares: c.shares ?? '—', price: priceUsd(c.avgPrice) });
+      return c.amountCents === null
+        ? t('ib.corrManualSet', { shares: c.shares ?? '—', price: priceUsd(c.avgPrice) })
+        : t('ib.corrManualCash', { shares: c.shares ?? '—', price: priceUsd(c.avgPrice), cash: centsUsd(c.amountCents) });
     case 'cash':
       return signedCentsUsd(c.amountCents);
     case 'none':
       return t('ib.hold.noSplit');
+  }
+}
+
+/** The answer of a 409 `ib-split-answer-exists`, read defensively; null when the body names none that can be worded. */
+export function splitAnswerOf(body: Record<string, unknown>): IbSplitAnswerDto | null {
+  const a = body.answer;
+  if (a === null || typeof a !== 'object') return null;
+  const answer = a as Partial<IbSplitAnswerDto>;
+  if (typeof answer.id !== 'number' || typeof answer.effectiveOn !== 'string') return null;
+  if (answer.kind !== 'split' && answer.kind !== 'manual' && answer.kind !== 'none') return null;
+  return { ratioNum: null, ratioDen: null, shares: null, avgPrice: null, amountCents: null, ...answer } as IbSplitAnswerDto;
+}
+
+/** The run's earlier answer, worded for the question whether to replace it. */
+export function splitAnswerText(t: Translate, a: IbSplitAnswerDto): string {
+  switch (a.kind) {
+    case 'none':
+      return t('ib.split.answerNone');
+    case 'manual':
+      return t('ib.split.answerManual', { shares: a.shares ?? '—', price: priceUsd(a.avgPrice) });
+    case 'split':
+      return t('ib.split.answerSplit', { num: a.ratioNum ?? '—', den: a.ratioDen ?? '—' });
   }
 }
 
@@ -52,9 +76,11 @@ export function laterSplitTexts(t: Translate, splits: IbLaterSplitDto[]): string
 }
 
 function assumedSplitKey(s: IbAssumedSplitDto): string {
+  // A run that held shares and holds none after the split: they were rounded down to nothing.
+  const emptied = s.sharesBefore > 0 && s.shares === 0;
   const flat = s.avg === null || s.avgBefore === null;
-  if (s.source === 'owner') return flat ? 'ib.splitAssumed.textOwnerFlat' : 'ib.splitAssumed.textOwner';
-  return flat ? 'ib.splitAssumed.textFlat' : 'ib.splitAssumed.text';
+  if (s.source === 'owner') return emptied ? 'ib.splitAssumed.textOwnerEmptied' : flat ? 'ib.splitAssumed.textOwnerFlat' : 'ib.splitAssumed.textOwner';
+  return emptied ? 'ib.splitAssumed.textEmptied' : flat ? 'ib.splitAssumed.textFlat' : 'ib.splitAssumed.text';
 }
 
 /** What an assumed split is and what it does to the run's figures; the shorter wording for a run that holds no shares. */

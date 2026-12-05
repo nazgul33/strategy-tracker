@@ -9,6 +9,7 @@ import { bookedSliceOf, type IbParts, type IbSlice } from './load'
 import { orderDay } from './order-day'
 import type { IbCycleRow, IbFillRow, IbRunRow, IbSettleRow, NewIbFill } from './repo-types'
 import { sliceOf, writeSliceOf } from './slice'
+import { splitBooksFault } from './split-block'
 
 export class IbNotFoundError extends Error {}
 
@@ -77,7 +78,8 @@ export async function endWrite(run: IbRunRow, deps: IbReadDeps, target: ISODate)
 }
 
 /**
- * The lock. `date` is the date the entry will carry; `belongs` is the cycle of a fill that is edited or deleted, null for a new entry.
+ * The lock. `date` is the date the entry will carry; `belongs` is the cycle of a fill that is edited or deleted, or of an answer that is taken
+ * back (the cycle the answer is dated in), null for a new entry.
  * Throws `ib-before-start` for a date before the first cycle, then `ib-cycle-closed` for a fill of a cycle that is not the latest, a date before
  * the latest cycle's start, or a latest cycle that has ended. Answers the latest cycle, the only one that takes writes; no cycle is reopened.
  */
@@ -183,12 +185,16 @@ function shownPasses(then: IbParts, cycle: IbCycleRow, target: ISODate): boolean
  * (`sliceOf(then)`) fails too; when that slice passes both checks, only an assumed fill is missing, the write is right once the assumed
  * days are settled, and the refusal is `ib-settle-first`. That slice is judged with the days the write itself puts back on assumed fills
  * kept settled (`keepSettled`): only a day assumed now can carry the write.
+ * When the run as stored fails the books check only because of an assumed split (`splitBooksFault`), a write that still fails is refused
+ * `ib-split-answer-first` instead of any of those codes: the split is to be answered first (a write that fixes the books passes).
  * `now` is the run as stored and `then` the run as the write would leave it; the cycle is always the latest (`landing`).
  */
 export function checkWrite(now: IbParts, then: IbParts, cycle: IbCycleRow, day: ISODate, target: ISODate): void {
   try {
     checkBooked(then, cycle, target)
   } catch (e) {
+    // The run as stored already fails the books check only because of an assumed split: whatever else the write does, the split is answered first.
+    if (e instanceof DomainError && splitBooksFault(now, cycle) !== null) throw new DomainError('ib-split-answer-first')
     throw e instanceof DomainError && shownPasses(keepSettled(now, then), cycle, target) ? new DomainError('ib-settle-first') : e
   }
   checkSettleFirst(now, then, cycle, day, target)

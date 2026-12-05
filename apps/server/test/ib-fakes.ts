@@ -271,7 +271,26 @@ export function makeIbFakes(opts: {
   }
   /** The closing record of an accepted cycle end written by itself, for the fake price-split repository's removal (one transaction there). */
   const closeIn = (runId: number, closing: IbClosing) => settleFake.withClosing(runId, closing, () => undefined)
-  return { repos, runs, cycles, fills, corrections, holds, refs, logs, settled, settles, fillSettle, notices, pending, visionReviews, reverseChanges: reverse.changes, cal, closeIn }
+  /** The corrections as the fake price-split repository's owner answers write them, in its one transaction (`IbAnswerHooks` of `day-fakes.ts`). */
+  const answers = {
+    insert(entry: NewIbCorrection) {
+      // the column is an enum: any other kind is refused as the database refuses it
+      if (!['split', 'manual', 'none', 'cash'].includes(entry.kind)) throw new Error(`ib correction kind '${entry.kind}' is not one of split, manual, none, cash`)
+      const id = correctionId(corrections)
+      corrections.push({ ...entry, id, createdAt: FAKE_CREATED_AT })
+      return id
+    },
+    deleteById(runId: number, id: number) {
+      const i = corrections.findIndex((x) => x.id === id && x.runId === runId)
+      if (i >= 0) corrections.splice(i, 1)
+    },
+    move(ids: readonly number[], day: string) { for (const c of corrections) if (ids.includes(c.id)) c.effectiveOn = day },
+    snapshot() {
+      const saved = corrections.map((c) => ({ ...c }))
+      return () => { corrections.splice(0, corrections.length, ...saved) }
+    },
+  }
+  return { repos, runs, cycles, fills, corrections, holds, refs, logs, settled, settles, fillSettle, notices, pending, visionReviews, reverseChanges: reverse.changes, cal, closeIn, answers }
 }
 
 type _ib = Expect<IsNever<ArityMismatches<ReturnType<typeof makeIbFakes>['repos'], IbRepos>>>

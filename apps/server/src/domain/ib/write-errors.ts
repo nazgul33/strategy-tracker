@@ -21,6 +21,28 @@ export class IbCycleEndBlockedError extends DomainError {
   }
 }
 
+export type IbSplitOthersCode = 'ib-split-breaks-run' | 'ib-split-in-use' | 'ib-split-ends-other-run' | 'ib-split-merge-conflict'
+
+/** A change of the ticker's recorded splits is refused because of other runs on the ticker: `runs` are their ids, ascending. */
+export class IbSplitOthersError extends DomainError {
+  constructor(code: IbSplitOthersCode, readonly runs: number[]) {
+    super(code)
+  }
+}
+
+/** The run's answer to a split of the entered day, as the entry names it to the owner. */
+export interface IbExistingAnswer {
+  id: number; kind: 'split' | 'manual' | 'none'; effectiveOn: ISODate; ratioNum: number | null; ratioDen: number | null
+  shares: number | null; avgPrice: bigint | null; amountCents: number | null
+}
+
+/** An owner's split was entered on a day the run answered already: the owner repeats the entry with `replaceAnswer` set to the answer's id. */
+export class IbAnswerExistsError extends DomainError {
+  constructor(readonly answer: IbExistingAnswer) {
+    super('ib-split-answer-exists')
+  }
+}
+
 /** A take-profit sale the write would book stops counting as assumed on these days (thrown from the early-sale check). */
 export class IbEarlyLostError extends DomainError {
   constructor(readonly dates: ISODate[]) {

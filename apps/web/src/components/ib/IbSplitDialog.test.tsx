@@ -26,9 +26,7 @@ afterAll(() => {
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
 
-const NOT_APPLIED =
-  "The split is recorded. This run's earlier answer for that day stands; take it back on the Corrections tab to apply the ratio.";
-const post = { method: 'POST' as const, url: '/api/ib/runs/5/splits', status: 201, json: { id: 9, applied: true } as unknown };
+const post = { method: 'POST' as const, url: '/api/ib/runs/5/splits', status: 201, json: { id: 9, applied: true, replaced: null } as unknown };
 
 describe('IbSplitDialog', () => {
   let container: HTMLDivElement;
@@ -38,7 +36,6 @@ describe('IbSplitDialog', () => {
   let closed = 0;
 
   const dialog = () => document.querySelector('[role="dialog"]')!;
-  const bodyButtons = () => [...dialog().querySelectorAll('[data-modal-body] button')].map((b) => b.textContent);
   const save = async () => {
     await h.type('ibSplitNum', '2');
     await h.type('ibSplitDen', '1');
@@ -47,14 +44,14 @@ describe('IbSplitDialog', () => {
 
   beforeEach(async () => {
     post.status = 201;
-    post.json = { id: 9, applied: true };
+    post.json = { id: 9, applied: true, replaced: null };
     done = 0;
     closed = 0;
     calls = installFetchStub([post]);
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
-    const props = { runId: 5, hold: null, today: '2026-12-08', onClose: () => (closed += 1), onDone: () => (done += 1) };
+    const props = { runId: 5, hold: null, today: '2026-12-08', onClose: () => void (closed += 1), onDone: () => void (done += 1) };
     await act(async () => root.render(d(IbSplitDialog, props)));
     await h.flush();
   });
@@ -72,33 +69,6 @@ describe('IbSplitDialog', () => {
     expect(document.querySelector('[data-testid="ibSplitNotApplied"]')).toBeNull();
   });
 
-  it('a split the run\'s earlier answer keeps from applying stays open with a note and one Close button', async () => {
-    post.json = { id: 4, applied: false };
-    await save();
-    expect([done, closed]).toEqual([0, 0]);
-    expect(document.querySelector('[data-testid="ibSplitNotApplied"]')!.textContent).toBe(NOT_APPLIED);
-    expect(bodyButtons()).toEqual(['Close']);
-    expect(dialog().querySelector('form')).toBeNull();
-    expect(dialog().querySelectorAll('input')).toHaveLength(0);
-    await h.click('Close');
-    expect([done, closed]).toEqual([1, 0]);
-    expect(calls).toHaveLength(1);
-  });
-
-  it('the note is in the Korean catalog too, and the dialog\'s own close also counts as done', async () => {
-    expect(lookup('ko', 'ib.split.notApplied')).toBe(
-      '분할을 기록했습니다. 이 런은 그날의 기존 답을 유지합니다. 비율을 적용하려면 보정 탭에서 답을 취소하세요.',
-    );
-    post.json = { id: 4, applied: false };
-    await save();
-    await h.pressEscape();
-    expect([done, closed]).toEqual([0, 0]);
-    const chrome = [...dialog().querySelectorAll('button')].find((b) => !b.closest('[data-modal-body]'))!;
-    await act(async () => chrome.click());
-    await h.flush();
-    expect([done, closed]).toEqual([1, 0]);
-  });
-
   it.each([
     [
       'ib-split-not-trading-day',
@@ -107,15 +77,15 @@ describe('IbSplitDialog', () => {
     ],
     [
       'ib-split-breaks-run',
-      'Another run on this ticker cannot carry this split. Correct that run first.',
-      '이 종목의 다른 런이 이 분할을 반영할 수 없습니다. 그 런을 먼저 바로잡으세요.',
+      'With this split, the books of run #7 would be wrong.',
+      '이 분할을 넣으면 런 #7의 장부가 맞지 않게 됩니다.',
     ],
   ])('words the refusal %s', async (code, en, ko) => {
     post.status = 422;
-    post.json = { error: code };
+    post.json = code === 'ib-split-breaks-run' ? { error: code, runs: [7] } : { error: code };
     await save();
     expect(document.querySelector('[role="alert"]')!.textContent).toBe(en);
-    expect(lookup('ko', `ibErr.${code}`)).toBe(ko);
+    expect(lookup('ko', `ibErr.${code}`, { runs: '#7' })).toBe(ko);
     expect([done, closed]).toEqual([0, 0]);
   });
 

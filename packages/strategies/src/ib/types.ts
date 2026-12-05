@@ -55,7 +55,7 @@ export interface IbCycleParams {
 export interface IbFill { id: number; side: 'buy' | 'sell'; shares: number; price: bigint; feeCents: number; filledOn: ISODate; place?: IbDayPlace }
 export type IbCorrection =
   | { id: number; kind: 'split'; effectiveOn: ISODate; ratioNum: number; ratioDen: number }
-  | { id: number; kind: 'manual'; effectiveOn: ISODate; shares: number; avgPrice: bigint }
+  | { id: number; kind: 'manual'; effectiveOn: ISODate; shares: number; avgPrice: bigint; cashCents?: number }
   | { id: number; kind: 'cash'; effectiveOn: ISODate; amountCents: number }
   | { id: number; kind: 'none'; effectiveOn: ISODate }
 export interface IbHold { fromDate: ISODate; toDate: ISODate | null }

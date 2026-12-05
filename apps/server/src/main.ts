@@ -23,6 +23,7 @@ import { makeIbActions } from './wire/ib-actions'
 import { inOrder, makeIbAfterSplit } from './wire/ib-after-split'
 import { makePriceBarsDeps } from './wire/price-bars'
 import { makeSend } from './wire/send'
+import { makeIbSplitMerge } from './wire/ib-split-merge'
 import { makeSplitNotice } from './wire/split-notice'
 
 async function main(): Promise<void> {
@@ -88,8 +89,10 @@ async function main(): Promise<void> {
     fetchBars: fetchDailyBarsAndSplits,
     repos,
     today: todayEt,
-    // The owner is told first; then a run that was skipped for a split the calendar listed gets its orders.
+    // An owner's split next to the record is merged first (or the owner is asked), so that the notice does not point at a row that is gone;
+    // the owner is told; then a run that was skipped for a split the calendar listed gets its orders.
     onRecorded: inOrder('[splits] what follows a recorded split failed:', [
+      makeIbSplitMerge({ repos, allowedChatIds: tg?.allowedChatIds ?? [], send, lang: digestLang, today: todayEt }),
       makeSplitNotice({ repos, allowedChatIds: tg?.allowedChatIds ?? [], send, lang: digestLang }),
       makeIbAfterSplit({ repos, allowedChatIds: tg?.allowedChatIds ?? [], send, lang: digestLang, today: todayEt, fetchPreMarketPrice: (ticker, date) => fetchPreMarketPrice(ticker, date) }),
     ]),

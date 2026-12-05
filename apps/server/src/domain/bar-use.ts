@@ -1,5 +1,5 @@
 import { addDays, type ISODate } from '@st/calendar'
-import { normTicker } from '../db/repos-bars'
+import { normTicker } from './ticker'
 import { loadIbSummaries, type IbViewDeps } from './ib/runs'
 import { nyNowOf } from './ib/order-day'
 import { parseBarTickers } from './bar-tickers'

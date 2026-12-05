@@ -1,6 +1,6 @@
 import { describe, test, expect } from 'bun:test'
 import {
-  defaultIbSettings, formatT, reverseExitAbove, reverseStarPrice, splitBand, starPpm, starPrice,
+  defaultIbSettings, formatT, reverseExitAbove, reverseStarPrice, splitBand, splitFraction, starPpm, starPrice,
 } from '@st/strategies/infinite-buying'
 
 describe('ib math', () => {
@@ -41,6 +41,19 @@ describe('ib math', () => {
     expect(splitBand(100_000n, 170_000n)).toEqual({ ratioNum: 1, ratioDen: 2 })
     expect(splitBand(100_000n, 169_900n)).toBeNull()
     expect(splitBand(100_000n, 105_000n)).toBeNull()
+  })
+  test.each([[3, 2], [2, 3], [5, 4], [4, 5], [5, 2], [2, 5]])('splitFraction %i-for-%i matches at ±1.9%% and not at ±2.1%%', (n, d) => {
+    const centre = (1_200_000n * BigInt(d)) / BigInt(n)
+    expect(splitFraction(1_200_000n, (centre * 1019n) / 1000n)).toEqual({ ratioNum: n, ratioDen: d })
+    expect(splitFraction(1_200_000n, (centre * 981n) / 1000n)).toEqual({ ratioNum: n, ratioDen: d })
+    expect(splitFraction(1_200_000n, (centre * 1021n) / 1000n)).toBeNull()
+    expect(splitFraction(1_200_000n, (centre * 979n) / 1000n)).toBeNull()
+  })
+  test('a whole-band move or a price of 0 answers null', () => {
+    expect(splitFraction(1_000_000n, 500_000n)).toBeNull()
+    expect(splitFraction(1_000_000n, 3_000_000n)).toBeNull()
+    expect(splitFraction(0n, 1n)).toBeNull()
+    expect(splitFraction(1n, 0n)).toBeNull()
   })
   test('default settings follow the ticker', () => {
     expect(defaultIbSettings(' soxl ', 1_000_000)).toMatchObject({ splits: 40, volatilityPpm: 200_000, takeProfitPpm: 200_000, takeProfitType: 'normal', compounding: false, ladderMaxRows: 30 })

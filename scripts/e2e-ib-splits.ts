@@ -142,7 +142,10 @@ export async function checkSplitByHand(k: IbKit, cycle2: IbCycleParams): Promise
 
   c.ok(splitBand(k.close(D(10)), k.close(E)) === null, `${px(k.close(D(10)))} -> ${px(k.close(E))}, two thirds, is in no split band of the safety net`)
   const { counts, msgs } = await pass(k, D(12))
-  c.ok(counts.sent === 1 && counts.paused === 0 && msgs.length === 1 && msgs[0]!.includes(head(D(12), 2)) && (await k.detail()).plan.shares === old.shares, `so day 12 is not held: its orders go out for the ${old.shares} sh on the books`)
+  const fraction = t('ib-split-fraction', 'en', { ticker: TICKER, num: 3, den: 2, date: E, before: px(usd('5.40')), after: px(usd('3.60')), runs: `#${k.state.id} ${NAME}` })
+  const orders = msgs.filter((m) => m.includes(head(D(12), 2)))
+  c.ok(counts.sent === 1 && counts.paused === 0 && msgs.length === 2 && orders.length === 1 && msgs.filter((m) => m === fraction).length === 1 && (await k.detail()).plan.shares === old.shares,
+    `so day 12 is not held: its orders go out for the ${old.shares} sh on the books and the 3-for-2-like move of day 11 is told once`)
 
   // ---- 6. the owner enters the split: recorded as the owner's, no stored close changes
   k.clock(D(12), '10:00')

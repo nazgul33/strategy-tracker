@@ -4,7 +4,7 @@ import type { IbAssumedDayView, IbEarlyView } from '../src/domain/ib/assumed-vie
 import { loadIbParts, type IbParts } from '../src/domain/ib/load'
 import { orderDto } from '../src/domain/ib/order-wire'
 import type { IbCycleRow, IbSettledHow, NewIbPending } from '../src/domain/ib/repo-types'
-import type { IbAssumedSplitView } from '../src/domain/ib/split-views'
+import type { IbAssumedSplitView, IbSplitMismatchView } from '../src/domain/ib/split-views'
 import { makeFakes } from './http-fakes'
 
 type Fakes = ReturnType<typeof makeFakes>
@@ -17,9 +17,11 @@ export const A_NEXT = '2026-12-08'
 /** 0.07%: a fee that is not zero and not a round number. */
 export const A_COST_PPM = 700
 
-/** What `planView` requires of a caller that has no assumed splits or days to show and expects no split from the calendar. */
-export const NO_ASSUMED: { assumedSplits: IbAssumedSplitView[]; assumedDays: IbAssumedDayView[]; notCountedYet: null; early: IbEarlyView[]; expectedSplit: null } =
-  { assumedSplits: [], assumedDays: [], notCountedYet: null, early: [], expectedSplit: null }
+/** What `planView` requires of a caller that has no assumed splits or days to show, expects no split from the calendar, has no split block and no ratio mismatch. */
+export const NO_ASSUMED: {
+  assumedSplits: IbAssumedSplitView[]; assumedDays: IbAssumedDayView[]; notCountedYet: null; early: IbEarlyView[]; expectedSplit: null
+  splitBlock: null; splitMismatches: IbSplitMismatchView[]
+} = { assumedSplits: [], assumedDays: [], notCountedYet: null, early: [], expectedSplit: null, splitBlock: null, splitMismatches: [] }
 
 export const order = (side: 'buy' | 'sell', type: IbOrderType, kind: IbOrderKind, price: bigint | null, shares: number, remarks: IbRemark[] = []): IbOrder =>
   ({ side, type, kind, price, shares, remarks })

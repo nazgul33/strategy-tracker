@@ -9,18 +9,17 @@ import { MORNING_PASS_AT } from './order-day'
 import type { IbCycleRow, IbDayLogRow, IbRunRow } from './repo-types'
 import { readForPlan, type IbReadDeps } from './runs'
 import { SENT_KINDS } from './sent-orders'
-import { assumedSplitViews, type IbAssumedSplitView } from './split-views'
+import { assumedSplitViews, splitMismatchViews, type IbAssumedSplitView } from './split-views'
 import { planView, sentAgainst, type IbPlanView } from './view'
 
 export interface OrderDayPlan { parts: IbParts; cycle: IbCycleRow; plan: IbPlanView }
 
 /** Inside the run lock: the order day's plan as the run page shows it, with what it was read from. */
 export async function orderDayPlan(run: IbRunRow, deps: IbReadDeps): Promise<OrderDayPlan> {
-  const { parts, cycle, morning, waiting, target, expectedSplit } = await readForPlan(run, deps)
-  const storedRef = await deps.repos.ibRefPriceRepo.get(parts.run.ticker, target)
+  const { parts, cycle, morning, waiting, target, expectedSplit, storedRef, splitBlock } = await readForPlan(run, deps)
   const plan = planView({
     run: parts.run, cycle, morning, storedRef, date: target, waiting, assumedSplits: assumedSplitViews(parts, cycle),
-    ...assumedForPlan(assumption(parts, cycle), target), expectedSplit,
+    ...assumedForPlan(assumption(parts, cycle), target), expectedSplit, splitBlock, splitMismatches: splitMismatchViews(parts, cycle),
   })
   return { parts, cycle, plan }
 }
@@ -64,15 +63,16 @@ async function logPlan(
 
 /**
  * Logs the order day's plan as the run page shows it. `blocked` writes nothing; `chunks` is the Telegram text, to be sent after the lock is
- * released, `assumedSplits` the splits that text asks the owner to answer and `assumedDays` the days it asks the owner to settle.
+ * released, `date` the plan's day, `assumedSplits` the splits that text asks the owner to answer and `assumedDays` the days it asks the owner
+ * to settle.
  */
 export function logIbPlan(
   run: IbRunRow, lang: Lang, deps: IbReadDeps,
-): Promise<'blocked' | { logId: number; chunks: string[]; assumedSplits: IbAssumedSplitView[]; assumedDays: IbAssumedDayView[] }> {
+): Promise<'blocked' | { logId: number; chunks: string[]; date: string; assumedSplits: IbAssumedSplitView[]; assumedDays: IbAssumedDayView[] }> {
   return withRunLock(run.id, async () => {
     const read = await orderDayPlan(run, deps)
     if (read.plan.blocked !== null) return 'blocked' as const
-    return { ...(await logPlan(read, sentAgainst(read.parts, read.plan) === 'differs', lang, deps)), assumedSplits: read.plan.assumedSplits, assumedDays: read.plan.assumedDays }
+    return { ...(await logPlan(read, sentAgainst(read.parts, read.plan) === 'differs', lang, deps)), date: read.plan.date, assumedSplits: read.plan.assumedSplits, assumedDays: read.plan.assumedDays }
   })
 }
 

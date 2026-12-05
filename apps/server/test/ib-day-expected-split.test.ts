@@ -105,13 +105,13 @@ describe('the IB 04:30 job: a split the calendar lists and nothing has answered'
   })
 
   test.each([
-    ['dismissed', (s: Setup) => s.f.repos.splitCalendarRepo.dismiss(s.f.cal.rows[0]!.id)],
-    ['covered by a manual correction', async (s: Setup) => {
+    ['dismissed', 1_010_000n, (s: Setup) => s.f.repos.splitCalendarRepo.dismiss(s.f.cal.rows[0]!.id)],
+    ['covered by a manual correction', 101_000n, async (s: Setup) => {
       await s.f.repos.ibCorrectionRepo.insert({ runId: s.runId, kind: 'manual', effectiveOn: IB_TODAY, ratioNum: null, ratioDen: null, shares: 20, avgPrice: 500_000n, amountCents: null, note: null })
     }],
-    ['answered by an owner\'s split', async (s: Setup) => { await s.f.repos.priceSplitRepo.recordOwner({ ticker: 'TQQQ', effectiveOn: IB_TODAY, numerator: 2, denominator: 1 }) }],
-  ])('an entry that is %s no longer blocks the run', async (_name, answer) => {
-    const s = await waiting()
+    ['answered by an owner\'s split', 505_000n, async (s: Setup) => { await s.f.repos.priceSplitRepo.recordOwner({ ticker: 'TQQQ', effectiveOn: IB_TODAY, numerator: 2, denominator: 1 }) }],
+  ])('an entry that is %s no longer blocks the run', async (_name, premarket, answer) => {
+    const s = await waiting({ premarket })
     await answer(s)
     expect(await runIbMorning(s.deps, { last: false })).toEqual({ ...none, sent: 1 })
     expect(rows(s)).toEqual([['morning', IB_TODAY]])

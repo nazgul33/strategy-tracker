@@ -62,6 +62,10 @@ export const ibHolds = mysqlTable('ib_holds', {
   fromDate: date('from_date', { mode: 'string' }).notNull(),
   toDate: date('to_date', { mode: 'string' }),
   reason: mysqlEnum('reason', ['owner', 'split-suspected', 'no-data']).notNull(),
+  // What raised a split hold: the trigger and the two prices compared (myriadths; null for a close that is missing). Null on every other hold.
+  splitTrigger: mysqlEnum('split_trigger', ['closes', 'missing', 'premarket']),
+  priceBefore: bigint('price_before', { mode: 'bigint' }),
+  priceAfter: bigint('price_after', { mode: 'bigint' }),
 }, (t) => ({
   runIdx: index('ib_holds_run_idx').on(t.runId),
 }))
@@ -182,7 +186,7 @@ export const ibVisionReviews = mysqlTable('ib_vision_reviews', {
 export const ibDayNotices = mysqlTable('ib_day_notices', {
   runId: int('run_id').notNull(),
   tradeDate: date('trade_date', { mode: 'string' }).notNull(),
-  kind: mysqlEnum('kind', ['take-profit', 'settle-waiting']).notNull(),
+  kind: mysqlEnum('kind', ['take-profit', 'settle-waiting', 'split-fraction']).notNull(),
   createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
 }, (t) => ({
   pk: primaryKey({ columns: [t.runId, t.tradeDate, t.kind] }),

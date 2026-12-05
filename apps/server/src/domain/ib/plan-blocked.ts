@@ -1,4 +1,5 @@
 import type { readForPlan } from './runs'
+import { splitMismatchViews } from './split-views'
 import { planView } from './view'
 
 export type IbPlanRead = Awaited<ReturnType<typeof readForPlan>>
@@ -7,9 +8,10 @@ export type IbPlanRead = Awaited<ReturnType<typeof readForPlan>>
  * Whether the order day's plan is blocked as the run stands (a pause, a hold, a split the calendar expects, an ended cycle, no close): the plan
  * is built with no stored reference and no assumptions, which only the orders depend on.
  */
-export function blockedNow({ parts, cycle, morning, waiting, target, expectedSplit }: IbPlanRead): boolean {
+export function blockedNow({ parts, cycle, morning, waiting, target, expectedSplit, splitBlock }: IbPlanRead): boolean {
   return planView({
     run: parts.run, cycle, morning, storedRef: null, date: target, waiting, assumedSplits: [], assumedDays: [], notCountedYet: null, early: [], expectedSplit,
+    splitBlock, splitMismatches: splitMismatchViews(parts, cycle),
   }).blocked !== null
 }
 

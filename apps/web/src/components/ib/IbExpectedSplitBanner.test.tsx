@@ -52,7 +52,7 @@ describe('IbExpectedSplitBanner', () => {
   const mount = async (expected: IbExpectedSplitDto | null, lang?: 'ko') => {
     if (lang) localStorage.setItem('st-lang', lang);
     await act(async () =>
-      root.render(d(LangProvider, null, d(IbExpectedSplitBanner, { runId: 5, today: '2026-12-08', expected, onChanged: () => (changed += 1) }))),
+      root.render(d(LangProvider, null, d(IbExpectedSplitBanner, { runId: 5, today: '2026-12-08', expected, onChanged: async () => void (changed += 1) }))),
     );
     await flush();
   };

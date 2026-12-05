@@ -48,6 +48,7 @@ export function simDay(s: SimState, d: ISODate, at: { cycle: IbCycleRow; morning
     : null
   const plan = planView({
     run, cycle, morning, storedRef, date: d, waiting: false, assumedSplits: [], assumedDays: [], notCountedYet: null, early: [], expectedSplit: null,
+    splitBlock: null, splitMismatches: [],
   })
   const sentAt = sentMoment(d, day.size)
   const log = logRow('morning', run.id, cycle.seq, plan, sentAt)

@@ -15,7 +15,7 @@ function plan(entries: IbEarlyView[], date = '2026-12-09'): IbPlanView {
   return {
     date, provisional: false, blocked: null, kind: 'second-half', reverseDay: 0, reverseEnteredOn: null, reverseReason: null, t: '11.000', starPpm: null, starPrice: null,
     ref: { price: 310_000n, source: 'premarket' }, lastClose: 310_000n, shares: 98, avg: 315_000n, cashCents: 100_000, orders: [], warnings: [],
-    assumedSplits: [], assumedDays: [], early: entries,
+    assumedSplits: [], splitMismatches: [], assumedDays: [], early: entries,
   } as unknown as IbPlanView
 }
 

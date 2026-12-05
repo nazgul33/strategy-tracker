@@ -130,7 +130,7 @@ describe('a manual correction ("fix shares and price")', () => {
     expect((await post(a.s, a.id, manual('2026-12-08'))).status).toBe(201)
 
     const b = await heldRun()
-    expect((await post(b.s, b.id, manual('2026-12-04'))).status).toBe(201)
+    expect((await post(b.s, b.id, manual('2026-12-07'))).status).toBe(201)
     expect(b.s.f.ib.runs.find((r) => r.id === b.id)).toMatchObject({ status: 'active', holdReason: null })
 
     const c = await assumedHttp(TUE_AM)

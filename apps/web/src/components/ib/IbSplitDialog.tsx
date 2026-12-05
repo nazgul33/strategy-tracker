@@ -1,13 +1,17 @@
 // A split entered by hand: the ratio and the first day at the new price. Records the split and answers it for the run.
-// When the run's earlier answer for that day stands, the dialog stays open to say so. `initial` fills it in (the split calendar's day
-// and ratio, the ratio left empty when the calendar's text could not be read); it wins over the hold's suggestion.
+// When the run answered that day already the server names the answer (409 `ib-split-answer-exists`) and the dialog asks whether to replace it.
+// `initial` fills it in (the split calendar's day and ratio, the ratio left empty when the calendar's text could not be read); it wins over
+// the hold's suggestion.
 import { useState, type FormEvent } from 'react';
 
+import { ApiError } from '../../api';
 import { ibApi } from '../../api.ib';
-import type { IbSplitHoldDto } from '../../api.ib.types';
+import type { IbSplitAnswerDto, IbSplitEntry, IbSplitHoldDto } from '../../api.ib.types';
+import { isoDate } from '../../format';
 import { useT } from '../../i18n';
 import { Button, ErrorNote, Field, Input, Modal } from '../ui';
 import { ibWriteErrorText } from './cycleEndText';
+import { splitAnswerOf, splitAnswerText } from './ibEntryText';
 import { useCycleEndAccept } from './useCycleEndAccept';
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -33,18 +37,36 @@ export function IbSplitDialog({
   today: string;
   initial?: { effectiveOn: string; ratioNum: number | null; ratioDen: number | null };
   onClose: () => void;
-  onDone: () => void;
+  onDone: () => void | Promise<void>;
 }) {
   const t = useT();
-  const [effectiveOn, setEffectiveOn] = useState(initial?.effectiveOn ?? hold?.lastDate ?? today);
+  const [effectiveOn, setEffectiveOn] = useState(initial?.effectiveOn ?? hold?.splitOn ?? hold?.lastDate ?? today);
   const [num, setNum] = useState(initial ? numberText(initial.ratioNum) : hold?.suggested ? String(hold.suggested.ratioNum) : '');
   const [den, setDen] = useState(initial ? numberText(initial.ratioDen) : hold?.suggested ? String(hold.suggested.ratioDen) : '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [notApplied, setNotApplied] = useState(false);
+  // The answer the day has already, while the owner is asked whether to replace it.
+  const [existing, setExisting] = useState<IbSplitAnswerDto | null>(null);
   const { withAccept, dialog } = useCycleEndAccept();
 
-  const submit = async (e: FormEvent) => {
+  // Posts the entry (replacing the answer `replaceAnswer` names, when given); done once it is booked, the replace step when the day is answered.
+  const post = async (entry: IbSplitEntry): Promise<void> => {
+    setBusy(true);
+    setError(null);
+    try {
+      const entered = await withAccept((acceptCycleEnd) => ibApi.enterSplit(runId, entry, { acceptCycleEnd }));
+      // Cancelled at the warning: nothing was recorded.
+      if (entered !== null) await onDone();
+    } catch (err) {
+      const answer = err instanceof ApiError && err.status === 409 && err.code === 'ib-split-answer-exists' ? splitAnswerOf(err.body) : null;
+      if (answer === null) setError(ibWriteErrorText(err, t));
+      else setExisting(answer);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submit = (e: FormEvent) => {
     e.preventDefault();
     if (busy) return;
     setError(null);
@@ -52,42 +74,43 @@ export function IbSplitDialog({
     const ratioDen = ratioPart(den);
     if (ratioNum === null || ratioDen === null || ratioNum === ratioDen) return setError(t('ibErr.invalid-ratio'));
     if (!ISO_DATE.test(effectiveOn)) return setError(t('manualInvalidDate'));
-    setBusy(true);
-    try {
-      const entered = await withAccept((acceptCycleEnd) => ibApi.enterSplit(runId, { effectiveOn, ratioNum, ratioDen }, { acceptCycleEnd }));
-      // Cancelled at the warning: nothing was recorded.
-      if (entered === null) return;
-      if (entered.applied === false) setNotApplied(true);
-      else onDone();
-    } catch (err) {
-      setError(ibWriteErrorText(err, t));
-    } finally {
-      setBusy(false);
-    }
+    void post({ effectiveOn, ratioNum, ratioDen });
   };
 
-  // The split is recorded by now, so every way out of the note is "done".
-  if (notApplied) {
+  const replace = (answer: IbSplitAnswerDto) => void post({ effectiveOn, ratioNum: ratioPart(num)!, ratioDen: ratioPart(den)!, replaceAnswer: answer.id });
+
+  if (existing !== null) {
+    const cancel = () => {
+      setError(null);
+      setExisting(null);
+    };
     return (
-      <Modal title={t('ib.split.title')} onClose={onDone} closeOnEscape={false}>
-        <div className="space-y-3">
-          <p data-testid="ibSplitNotApplied" className="text-sm">
-            {t('ib.split.notApplied')}
-          </p>
-          <div className="flex justify-end">
-            <Button variant="primary" onClick={onDone}>
-              {t('close')}
-            </Button>
+      <>
+        <Modal title={t('ib.split.replaceTitle')} onClose={cancel} closeOnEscape={false} dismissible={!busy}>
+          <div className="space-y-3">
+            {error !== null && <ErrorNote message={error} />}
+            <p data-testid="ibSplitReplace" className="text-sm">
+              {t('ib.split.replaceText', { date: isoDate(existing.effectiveOn), answer: splitAnswerText(t, existing) })}
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button disabled={busy} onClick={cancel}>
+                {t('cancel')}
+              </Button>
+              <Button variant="primary" busy={busy} onClick={() => replace(existing)}>
+                {t('ib.split.replace')}
+              </Button>
+            </div>
           </div>
-        </div>
-      </Modal>
+        </Modal>
+        {dialog}
+      </>
     );
   }
 
   return (
     <>
       <Modal title={t('ib.split.title')} onClose={onClose} closeOnEscape={false} dismissible={!busy}>
-        <form onSubmit={(e) => void submit(e)} className="space-y-3">
+        <form onSubmit={submit} className="space-y-3">
           {error !== null && <ErrorNote message={error} />}
           <p className="text-sm text-muted-foreground">{t('ib.split.hint')}</p>
           <div className="grid grid-cols-2 gap-3">

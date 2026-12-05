@@ -1,17 +1,19 @@
 // Fix the shares and the average price from a date on, as the answer to a suspected or an assumed split. Posts a `manual`
-// correction. With `fixedDate` (the day of the split being answered) the date cannot be changed.
+// correction, with the cash the broker paid for a fraction of a share when the owner enters it (then the shares may be 0).
+// With `fixedDate` (the day of the split being answered) the date cannot be changed.
 import { useState, type FormEvent } from 'react';
 
 import { ibApi } from '../../api.ib';
 import type { IbSplitHoldDto } from '../../api.ib.types';
 import { useT } from '../../i18n';
-import { ungroupUsd, usdOrNull } from '../../usd';
+import { ungroupUsd, usdOrNull, usdToCents } from '../../usd';
 import { Button, ErrorNote, Field, Input, Modal } from '../ui';
 import { ibWriteErrorText } from './cycleEndText';
 import { useCycleEndAccept } from './useCycleEndAccept';
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_SHARES = 2_147_483_647;
+const MAX_CENTS = 2_147_483_647;
 
 export function IbManualDialog({
   runId,
@@ -26,12 +28,13 @@ export function IbManualDialog({
   today: string;
   fixedDate?: string;
   onClose: () => void;
-  onDone: () => void;
+  onDone: () => void | Promise<void>;
 }) {
   const t = useT();
-  const [effectiveOn, setEffectiveOn] = useState(fixedDate ?? hold?.lastDate ?? today);
+  const [effectiveOn, setEffectiveOn] = useState(fixedDate ?? hold?.splitOn ?? hold?.lastDate ?? today);
   const [shares, setShares] = useState('');
   const [avgPrice, setAvgPrice] = useState('');
+  const [cash, setCash] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { withAccept, dialog } = useCycleEndAccept();
@@ -40,18 +43,27 @@ export function IbManualDialog({
     e.preventDefault();
     if (busy) return;
     setError(null);
+    const cashText = ungroupUsd(cash);
     const count = Number(shares.trim());
-    if (!/^\d+$/.test(shares.trim()) || count < 1 || count > MAX_SHARES) return setError(t('manualInvalidQty'));
-    const price = usdOrNull(ungroupUsd(avgPrice));
+    // With cash the shares may be 0, and then there is no price to give.
+    if (!/^\d+$/.test(shares.trim()) || count < (cashText === '' ? 1 : 0) || count > MAX_SHARES) return setError(t('manualInvalidQty'));
+    const price = count === 0 ? '0' : usdOrNull(ungroupUsd(avgPrice));
     if (price === null) return setError(t('manualInvalidPrice'));
+    let amountCents: number | undefined;
+    if (cashText !== '') {
+      const cents = usdOrNull(cashText) === null ? null : usdToCents(cashText);
+      if (cents === null || cents === 0) return setError(t('vr.invalidCash'));
+      if (cents > MAX_CENTS) return setError(t('ib.cashAmountTooLarge'));
+      amountCents = cents;
+    }
     if (!ISO_DATE.test(effectiveOn)) return setError(t('manualInvalidDate'));
     setBusy(true);
     try {
       const added = await withAccept((acceptCycleEnd) =>
-        ibApi.addCorrection(runId, { kind: 'manual', effectiveOn, shares: count, avgPrice: price }, { acceptCycleEnd }),
+        ibApi.addCorrection(runId, { kind: 'manual', effectiveOn, shares: count, avgPrice: price, ...(amountCents === undefined ? {} : { amountCents }) }, { acceptCycleEnd }),
       );
       // Cancelled at the warning: nothing was written.
-      if (added !== null) onDone();
+      if (added !== null) await onDone();
     } catch (err) {
       setError(ibWriteErrorText(err, t));
     } finally {
@@ -86,6 +98,10 @@ export function IbManualDialog({
               />
             </Field>
           </div>
+          <Field label={t('ib.manual.cash')}>
+            <Input data-testid="ibManualCash" value={cash} onChange={(e) => setCash(e.target.value)} inputMode="decimal" placeholder="12.34" />
+          </Field>
+          <p className="text-xs text-muted-foreground">{t('ib.manual.cashHint')}</p>
           <Field label={t('ib.manual.date')}>
             <Input
               type="date"

@@ -73,6 +73,9 @@ export function modeText(t: Translate, kind: IbDayKind, reverseDay: number): str
 const BLOCKED_KEY: Record<IbBlocked, string> = {
   paused: 'ib.blocked.paused',
   'split-expected': 'ib.blocked.splitExpected',
+  'split-merge': 'ib.blocked.splitMerge',
+  'split-books': 'ib.blocked.splitBooks',
+  'split-jump': 'ib.blocked.splitJump',
   'no-close': 'ib.blocked.noClose',
   'no-funds': 'ib.blocked.noFunds',
   unsettled: 'ib.blocked.unsettled',

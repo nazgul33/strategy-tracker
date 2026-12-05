@@ -5,11 +5,9 @@ import type { PriceSplitRepo, PriceSplitRow } from '../domain/repo-types'
 import { adjustBarsBefore } from './price-bar-adjust'
 import { writeClosing } from './repos-ib-settle'
 
-// Tickers arrive from many places (DB rows, client query params, Yahoo bars);
-// price_history keys must be canonical or the cache would fragment.
-export function normTicker(t: unknown): string {
-  return String(t).trim().toUpperCase().slice(0, 16)
-}
+import { normTicker } from '../domain/ticker'
+
+export { normTicker }
 
 const DAY_MS = 86_400_000
 
@@ -141,10 +139,33 @@ export function getBarRepos(
         }
       }
     },
-    async recordOwner(split) {
-      const [res] = await db.insert(s.priceSplits).ignore().values({
-        ticker: normTicker(split.ticker), effectiveOn: split.effectiveOn, numerator: split.numerator, denominator: split.denominator, source: 'owner',
+    async recordOwner(split, answer?) {
+      const row = { ticker: normTicker(split.ticker), effectiveOn: split.effectiveOn, numerator: split.numerator, denominator: split.denominator, source: 'owner' as const }
+      if (answer === undefined) {
+        const [res] = await db.insert(s.priceSplits).ignore().values(row)
+        return { recorded: res.affectedRows > 0, correctionId: null }
+      }
+      return db.transaction(async (tx) => {
+        const [res] = await tx.insert(s.priceSplits).ignore().values(row)
+        if (res.affectedRows === 0) return { recorded: false, correctionId: null }
+        const { entry, replaceId, closing } = answer
+        if (replaceId !== null) await tx.delete(s.ibCorrections).where(and(eq(s.ibCorrections.id, replaceId), eq(s.ibCorrections.runId, entry.runId)))
+        const [inserted] = await tx.insert(s.ibCorrections).values(entry)
+        if (closing !== undefined) await writeClosing(tx, entry.runId, closing)
+        return { recorded: true, correctionId: inserted.insertId }
       })
+    },
+    async mergeOwner(ticker, ownerOn, providerOn, moves, close?) {
+      return db.transaction(async (tx) => {
+        const [res] = await tx.delete(s.priceSplits).where(and(splitAt(ticker, ownerOn), eq(s.priceSplits.source, 'owner')))
+        if (res.affectedRows === 0) return false
+        if (moves.length > 0) await tx.update(s.ibCorrections).set({ effectiveOn: providerOn }).where(inArray(s.ibCorrections.id, [...moves]))
+        if (close !== undefined) await writeClosing(tx, close.runId, close.closing)
+        return true
+      })
+    },
+    async keepApart(ticker, ownerOn) {
+      const [res] = await db.update(s.priceSplits).set({ keptApart: true }).where(and(splitAt(ticker, ownerOn), eq(s.priceSplits.source, 'owner')))
       return res.affectedRows > 0
     },
     async removeOwner(ticker, effectiveOn, close?) {

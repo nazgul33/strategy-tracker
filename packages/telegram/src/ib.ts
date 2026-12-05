@@ -30,10 +30,19 @@ export interface IbOrdersView {
   early?: IbOrdersEarly
   /** The recorded splits the run has not answered: each is explained right after the head line. */
   assumedSplits: IbAssumedSplitLine[]
+  /** The answers whose ratio is not the recorded one, oldest first: each gets a line right after the assumed-split lines. Absent for none. */
+  splitMismatches?: IbSplitMismatchLine[]
   /** The days whose fills are assumed, oldest first: each is explained after the assumed splits. */
   assumedDays: IbAssumedDayLine[]
 }
-export interface IbSplitHoldView { runId: number; name: string; ticker: string; prevDate: string | null; prevClose: bigint | null; lastDate: string | null; lastClose: bigint | null }
+export interface IbSplitMismatchLine { effectiveOn: string; ratioNum: number; ratioDen: number; recordedNum: number; recordedDen: number }
+export interface IbSplitHoldView {
+  runId: number; name: string; ticker: string; prevDate: string | null; prevClose: bigint | null; lastDate: string | null; lastClose: bigint | null
+  /** What raised the hold: `premarket` words the two prices as the last close and the day's pre-market price; absent reads as the two closes. */
+  trigger?: 'closes' | 'missing' | 'premarket'
+  /** The New York time (HH:MM) of the newest orders sent today, when there are some: the `premarket` message then tells the owner to cancel them. */
+  sentAt?: string | null
+}
 export interface IbStatusView {
   runId: number; ticker: string; shares: number; cashCents: number; kind: string | null; reverseDay: number; t: string | null
   /** The open assumed days of the run's latest cycle. */
@@ -121,6 +130,9 @@ export function renderIbOrders(v: IbOrdersView, lang: Lang): string[] {
     ...(v.replacesSent && v.replacesProvisional ? [t('ib-orders-replace-provisional', lang)] : []),
     ...earlyLine(v.early, lang),
     ...assumedSplitLines(v.assumedSplits, lang),
+    ...(v.splitMismatches ?? []).map((m) => t('ib-split-ratio-mismatch', lang, {
+      date: m.effectiveOn, num: m.ratioNum, den: m.ratioDen, rnum: m.recordedNum, rden: m.recordedDen,
+    })),
     ...assumedDayBlocks(v.assumedDays, lang),
     modeLine(v, lang),
     t('ib-t-line', lang, { t: v.t, splits: v.splits }),
@@ -139,6 +151,13 @@ export function renderIbOrders(v: IbOrdersView, lang: Lang): string[] {
 
 /** The hold has two triggers: only with both closes known did prices move like a split; otherwise no close is stored for the two days. */
 export function renderIbSplitHold(v: IbSplitHoldView, lang: Lang): string {
+  if (v.trigger === 'premarket') {
+    const line = t('ib-split-premarket', lang, {
+      lastDate: v.prevDate ?? '?', lastClose: v.prevClose === null ? '?' : px(v.prevClose), date: v.lastDate ?? '?', price: v.lastClose === null ? '?' : px(v.lastClose),
+    })
+    const cancel = v.sentAt ? [t('ib-split-sent-cancel', lang, { time: v.sentAt })] : []
+    return [t('ib-split-head-premarket', lang, { name: v.name, ticker: v.ticker }), line, ...cancel, t('ib-split-answer', lang)].join('\n')
+  }
   const moved = v.prevClose !== null && v.lastClose !== null
   const closes = v.prevClose !== null && v.lastClose !== null
     ? t('ib-split-closes', lang, { prevDate: v.prevDate ?? '?', prevClose: px(v.prevClose), lastDate: v.lastDate ?? '?', lastClose: px(v.lastClose) })
@@ -148,15 +167,28 @@ export function renderIbSplitHold(v: IbSplitHoldView, lang: Lang): string {
   return [t(moved ? 'ib-split-head' : 'ib-split-head-nobars', lang, { name: v.name, ticker: v.ticker }), closes, t('ib-split-answer', lang)].join('\n')
 }
 
-export type IbSkipReason = 'no-data' | 'no-funds' | 'unsettled' | 'split-pending' | 'split-expected'
+export type IbSkipReason = 'no-data' | 'no-funds' | 'unsettled' | 'split-pending' | 'split-expected' | 'split-merge' | 'split-books'
 
 /** The split calendar's entry a run waits on: its day and ratio, `null` parts and the calendar's own text when the ratio could not be read. */
 export interface IbExpectedSplitLine { effectiveOn: string; numerator: number | null; denominator: number | null; ratioText: string }
 
-/** `expected` is required for the reason `split-expected`, whose line names the entry's day (not `date`) and ratio. */
+/** The split a plan is blocked by (`split-merge`: an owner's and a provider's split that may be one; `split-books`: an assumed split that breaks the books). */
+export type IbSplitBlockLine =
+  | { kind: 'merge'; ownerOn: string; providerOn: string; num: number; den: number }
+  | { kind: 'books'; effectiveOn: string; num: number; den: number }
+
+/**
+ * `expected` is required for the reason `split-expected`, whose line names the entry's day (not `date`) and ratio. `split` is required for
+ * `split-merge` and `split-books` and must be of that kind.
+ */
 export function renderIbSkipped(
-  v: { runId: number; name: string; ticker: string; date: string; reason?: IbSkipReason; expected?: IbExpectedSplitLine }, lang: Lang,
+  v: { runId: number; name: string; ticker: string; date: string; reason?: IbSkipReason; expected?: IbExpectedSplitLine; split?: IbSplitBlockLine }, lang: Lang,
 ): string {
+  if (v.reason === 'split-merge' || v.reason === 'split-books') {
+    const { split } = v
+    if (split === undefined || split.kind !== v.reason.slice('split-'.length)) throw new Error(`ib run ${v.runId}: no ${v.reason} split to word the skipped day of ${v.date}`)
+    return t(`ib-skipped-${v.reason}`, lang, { name: v.name, ticker: v.ticker, date: v.date, ...split })
+  }
   if (v.reason === 'split-expected') {
     if (v.expected === undefined) throw new Error(`ib run ${v.runId}: no calendar entry to word the skipped day of ${v.date}`)
     const { numerator, denominator, ratioText, effectiveOn } = v.expected

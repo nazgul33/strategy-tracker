@@ -32,7 +32,7 @@ const stored = (price: bigint, source: IbRefPriceRow['source'] = 'premarket', da
 function detail(p: IbParts, now: NyNow, storedRef: IbRefPriceRow | null) {
   const latest = p.cycles.at(-1)!
   const morning = ibReplay({ ...sliceOf(p, latest), target: orderDay(now) })
-  return buildIbDetail({ parts: p, cycle: latest, morning, storedRef, now, waitingCount: 0, expectedSplit: null })
+  return buildIbDetail({ parts: p, cycle: latest, morning, storedRef, now, waitingCount: 0, expectedSplit: null, splitBlock: null })
 }
 
 describe('plan', () => {
@@ -90,8 +90,8 @@ describe('plan', () => {
     expect(planView({ ...input, waiting: false }).blocked).toBe('no-funds')
     expect(planView(input).blocked).toBe('no-funds')
     const now: NyNow = { today: '2026-12-10', time: '10:00' }
-    expect(buildIbDetail({ parts: p, cycle: latest, morning, storedRef: null, now, waiting: true, waitingCount: 0, expectedSplit: null }).plan.blocked).toBe('unsettled')
-    expect(buildIbDetail({ parts: p, cycle: latest, morning, storedRef: null, now, waitingCount: 0, expectedSplit: null }).plan.blocked).toBe('no-funds')
+    expect(buildIbDetail({ parts: p, cycle: latest, morning, storedRef: null, now, waiting: true, waitingCount: 0, expectedSplit: null, splitBlock: null }).plan.blocked).toBe('unsettled')
+    expect(buildIbDetail({ parts: p, cycle: latest, morning, storedRef: null, now, waitingCount: 0, expectedSplit: null, splitBlock: null }).plan.blocked).toBe('no-funds')
   })
   test('waiting changes nothing on a morning that is not an ended cycle, and a paused run stays paused', () => {
     const p = parts()
@@ -214,12 +214,12 @@ describe('split hold', () => {
   const now: NyNow = { today: '2026-12-09', time: '10:00' }
   test('suggests the ratio the two closes before the hold imply', () => {
     const d = detail(held([{ date: '2026-12-07', close: 100_000n }, { date: '2026-12-08', close: 50_000n }]), now, null)
-    expect(d.splitHold).toEqual({ prevDate: '2026-12-07', prevClose: 100_000n, lastDate: '2026-12-08', lastClose: 50_000n, suggested: { ratioNum: 2, ratioDen: 1 } })
+    expect(d.splitHold).toEqual({ prevDate: '2026-12-07', prevClose: 100_000n, lastDate: '2026-12-08', lastClose: 50_000n, suggested: { ratioNum: 2, ratioDen: 1 }, trigger: null, splitOn: '2026-12-08' })
     expect(d.run.holdReason).toBe('split-suspected')
   })
   test('a missing close leaves the suggestion empty', () => {
     const d = detail(held([{ date: '2026-12-08', close: 50_000n }]), now, null)
-    expect(d.splitHold).toEqual({ prevDate: '2026-12-07', prevClose: null, lastDate: '2026-12-08', lastClose: 50_000n, suggested: null })
+    expect(d.splitHold).toEqual({ prevDate: '2026-12-07', prevClose: null, lastDate: '2026-12-08', lastClose: 50_000n, suggested: null, trigger: null, splitOn: '2026-12-08' })
   })
   test('there is none without a hold reason', () => {
     expect(detail(parts(), MON_AM, null).splitHold).toBeNull()

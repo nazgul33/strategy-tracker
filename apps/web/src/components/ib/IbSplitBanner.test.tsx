@@ -42,7 +42,7 @@ describe('IbSplitBanner', () => {
   let changed = 0;
 
   const mount = async (splits: IbAssumedSplitDto[]) => {
-    await act(async () => root.render(d(IbSplitBanner, { runId: 5, splits, today: '2026-12-09', onChanged: () => (changed += 1) })));
+    await act(async () => root.render(d(IbSplitBanner, { runId: 5, splits, today: '2026-12-09', onChanged: async () => void (changed += 1) })));
     await h.flush();
   };
   const byId = (id: string) => document.querySelector(`[data-testid="${id}"]`);
@@ -203,11 +203,11 @@ describe('IbSplitBanner', () => {
 
     it('shows a refusal to remove it and keeps the question open', async () => {
       del.status = 422;
-      del.json = { error: 'ib-split-in-use' };
+      del.json = { error: 'ib-split-in-use', runs: [7] };
       await mount([OWNER]);
       await h.clickId(`ibSplitRemove-${DAY}`);
       await h.click('Confirm');
-      expect(alertText()).toBe("A run's books need this split. Correct that run first.");
+      expect(alertText()).toBe('Run #7 needs this split: without it its books would be wrong.');
       expect(h.dialogOpen()).toBe(true);
       expect(changed).toBe(0);
     });

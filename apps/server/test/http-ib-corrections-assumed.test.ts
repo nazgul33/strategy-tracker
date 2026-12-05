@@ -109,7 +109,7 @@ describe('the owner\'s split next to assumed days', () => {
     expect(await s.flags()).toEqual([[A_DAY, null]])
     // A 2-for-1 split fits: (100 - 60) x 2 - 30.
     const res = await s.enterSplit({ effectiveOn: A_NEXT, ratioNum: 2, ratioDen: 1 })
-    expect(res).toEqual({ status: 201, body: { id: s.f.ib.corrections[0]!.id, applied: true } })
+    expect(res).toEqual({ status: 201, body: { id: s.f.ib.corrections[0]!.id, applied: true, replaced: null } })
     expect(await s.flags()).toEqual([[A_DAY, null]])
     expect((await s.books()).shares).toBe(50)
   })
@@ -156,7 +156,7 @@ describe('the owner\'s split next to assumed days', () => {
   it('removing the owner\'s split keeps its own code when the booked fills alone do not fit without it', async () => {
     const s = await assumedSellBeforeSplit(2, 1, 'owner', 312_000n)
     await s.fill('sell', 130, 155_000n, WED)
-    expect(await s.removeSplit(A_NEXT)).toEqual(refused('ib-split-in-use'))
+    expect(await s.removeSplit(A_NEXT)).toEqual(refused('ib-negative-shares'))
     expect(s.f.priceSplits).toHaveLength(1)
   })
 })

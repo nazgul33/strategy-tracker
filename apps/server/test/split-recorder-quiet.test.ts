@@ -69,7 +69,7 @@ describe('makeSplitRecorder: nothing to fetch', () => {
 
   it('calls onRecorded(split, true) when a no-fetch record replaces an owner\'s split', async () => {
     const s = await setup({ from: '2026-12-15', to: '2026-12-15' }) // no stored price before the split day
-    expect(await s.f.repos.priceSplitRepo.recordOwner({ ...AS_RECORDED, numerator: 3, denominator: 2 })).toBe(true)
+    expect(await s.f.repos.priceSplitRepo.recordOwner({ ...AS_RECORDED, numerator: 3, denominator: 2 })).toEqual({ recorded: true, correctionId: null })
 
     expect(await s.record('AAA', [SPLIT])).toEqual({ recorded: 1, pending: 0 })
 

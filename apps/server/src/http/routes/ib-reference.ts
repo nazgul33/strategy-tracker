@@ -3,9 +3,16 @@ import type { HttpDeps } from '../app'
 import { fetchIbReferenceResult } from '../../domain/ib/fetch-reference'
 import { MORNING_PASS_AT, nyNowOf } from '../../domain/ib/order-day'
 import { ibMorningIdle } from '../../pipeline/ib-day'
-import { replaceProvisional } from '../../wire/ib-premarket'
+import { replaceProvisional, type ReplaceEnv } from '../../wire/ib-premarket'
+import { noticePremarketFraction } from '../../wire/ib-split-fraction'
+import { holdSplitJumps } from '../../wire/ib-split-jump'
 import { sendChangedOrders } from '../../wire/ib-orders'
 import { httpNotify, ibRunParam } from './ib-entries'
+
+/** What the replacement and the jump hold need, from the HTTP deps. */
+export const httpReplaceEnv = (deps: HttpDeps): ReplaceEnv => ({
+  repos: deps.repos, today: deps.today, now: deps.now, notify: httpNotify(deps), lang: deps.defaultSettings.digestLang,
+})
 
 export function ibReferenceRouter(deps: HttpDeps): Hono {
   const r = new Hono()
@@ -19,15 +26,21 @@ export function ibReferenceRouter(deps: HttpDeps): Hono {
     await (deps.morningIdle ?? ibMorningIdle)()
     if (await deps.askSplits(run.ticker, nyNowOf(deps).today)) return c.json({ error: 'ib-split-pending' }, 409)
     const { outcome, storedNow } = await fetchIbReferenceResult(run, { repos: deps.repos, now: nyNowOf(deps), fetchPreMarketPrice: deps.fetchPreMarketPrice })
-    const resent = outcome === 'stored' && await sendChangedOrders(run, deps.defaultSettings.digestLang, {
+    // The price is the day's for every run on the ticker: when this press stored it, the runs it shows a split on are held before anything
+    // is sent, and the others' provisional orders are replaced too (before 09:30).
+    const env = httpReplaceEnv(deps)
+    const runs = storedNow ? await deps.repos.ibRunRepo.list() : []
+    const held = storedNow ? await holdSplitJumps(env, run.ticker, runs) : []
+    if (storedNow) await noticePremarketFraction(env, run.ticker, runs, nyNowOf(deps).today)
+    const pressed = held.includes(run.id)
+    const resent = !pressed && outcome === 'stored' && await sendChangedOrders(run, deps.defaultSettings.digestLang, {
       repos: deps.repos, now: nyNowOf(deps), notify: httpNotify(deps),
     }, { onlyReplace: true })
-    // The price is the day's for every run on the ticker: when this press stored it, the others' provisional orders are replaced too (before 09:30).
     if (storedNow) {
-      const others = (await deps.repos.ibRunRepo.list()).filter((o) => o.id !== run.id)
-      await replaceProvisional({ repos: deps.repos, today: deps.today, now: deps.now, notify: httpNotify(deps), lang: deps.defaultSettings.digestLang }, run.ticker, others)
+      const others = runs.filter((o) => o.id !== run.id && !held.includes(o.id))
+      await replaceProvisional(env, run.ticker, others)
     }
-    return c.json({ outcome, resent })
+    return c.json({ outcome: pressed ? 'split-held' : outcome, resent })
   })
 
   return r

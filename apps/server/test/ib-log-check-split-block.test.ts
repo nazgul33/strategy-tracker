@@ -1,0 +1,99 @@
+import { describe, expect, test } from 'bun:test'
+import { ensureCycle } from '../src/domain/ib/cycles'
+import { logRow } from '../src/domain/ib/day-log'
+import { loadIbParts } from '../src/domain/ib/load'
+import { checkLog, loggedSplitBlock } from '../src/domain/ib/log-check'
+import type { IbDayLogRow } from '../src/domain/ib/repo-types'
+import { planView } from '../src/domain/ib/view'
+import { runIbMorning } from '../src/pipeline/ib-day'
+import { NO_ASSUMED } from './ib-assumed-fixture'
+import { IB_TODAY, ibDaySetup, ibFill, noneCorrection, seedCloses, silence } from './ib-day-fixture'
+
+const FRI = '2026-12-04'
+const OWNER_ON = '2026-12-03'
+type Setup = Awaited<ReturnType<typeof ibDaySetup>>
+
+async function holding(): Promise<Setup> {
+  const s = await ibDaySetup({}, { premarket: 1_010_000n })
+  s.f.ib.cycles[0]!.startDate = '2026-12-01'
+  await ibFill(s.f, s.runId, 'buy', 10, 1_000_000n, '2026-12-02')
+  await seedCloses(s.f, 'TQQQ', [[FRI, 1_000_000n], ['2026-12-07', 1_000_000n]])
+  return s
+}
+
+async function check(s: Setup, row: IbDayLogRow) {
+  const run = (await s.f.repos.ibRunRepo.get(s.runId))!
+  return checkLog(row, await loadIbParts(run, s.f.repos, IB_TODAY))
+}
+
+describe('loggedSplitBlock', () => {
+  const merge = { kind: 'merge', ownerOn: OWNER_ON, providerOn: FRI, ratioNum: 2, ratioDen: 1 }
+  const books = { kind: 'books', effectiveOn: OWNER_ON, ratioNum: 1, ratioDen: 10, fault: 'negative-shares' }
+  const jump = { kind: 'jump', ratioNum: 2, ratioDen: 1, lastClose: '1000000', price: '505000' }
+
+  test('reads the block of a row blocked by a split, the prices of a jump back as bigints', () => {
+    expect(loggedSplitBlock({ blocked: 'split-merge', splitBlock: merge })).toEqual(merge as never)
+    expect(loggedSplitBlock({ blocked: 'split-books', splitBlock: books })).toEqual(books as never)
+    expect(loggedSplitBlock({ blocked: 'split-jump', splitBlock: jump })).toEqual({ ...jump, lastClose: 1_000_000n, price: 505_000n } as never)
+  })
+
+  test.each([
+    ['a row that is not blocked by a split', { blocked: null, splitBlock: merge }],
+    ['a paused row that kept the block', { blocked: 'paused', splitBlock: merge }],
+    ['a row with no block', { blocked: 'split-merge' }],
+    ['a block of another kind than the blocked state', { blocked: 'split-books', splitBlock: merge }],
+    ['a jump with a price that is not digits', { blocked: 'split-jump', splitBlock: { ...jump, price: '5.05' } }],
+    ['a jump with a price of 0', { blocked: 'split-jump', splitBlock: { ...jump, lastClose: '0' } }],
+    ['a merge with a day that is not a string', { blocked: 'split-merge', splitBlock: { ...merge, ownerOn: 7 } }],
+    ['a books block with a ratio that is not whole', { blocked: 'split-books', splitBlock: { ...books, ratioNum: 1.5 } }],
+    ['a state that is not an object', null],
+  ])('%s holds none', (_name, state) => {
+    expect(loggedSplitBlock(state)).toBeNull()
+  })
+})
+
+describe('checkLog and the split block', () => {
+  test('a row logged blocked split-merge (the 07:00 skipped row) checks same after the pair is kept apart', async () => {
+    const restore = silence()
+    try {
+      const s = await holding()
+      await s.f.repos.priceSplitRepo.recordOwner({ ticker: 'TQQQ', effectiveOn: OWNER_ON, numerator: 2, denominator: 1 })
+      await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: FRI, numerator: 2, denominator: 1 }, [], null)
+      expect(await runIbMorning(s.deps, { last: true })).toMatchObject({ skipped: 1 })
+      const row = s.f.ib.logs[0]!
+      expect(await check(s, row)).toMatchObject({ same: true, fields: [], ordersChanged: false, now: { blocked: 'split-merge', orders: [] } })
+      await s.f.repos.priceSplitRepo.keepApart('TQQQ', OWNER_ON)
+      expect(await check(s, row)).toMatchObject({ same: true, fields: [], ordersChanged: false, now: { blocked: 'split-merge' } })
+    } finally {
+      restore()
+    }
+  })
+
+  // No path writes a row blocked split-jump (a jump pauses the run and the paused row is planned with no stored reference), so the row is built by hand.
+  test('a row logged blocked split-jump (built by hand) checks same after the hold is answered', async () => {
+    const s = await holding()
+    const run = (await s.f.repos.ibRunRepo.get(s.runId))!
+    const ref = { ticker: 'TQQQ', tradeDate: IB_TODAY, price: 505_000n, source: 'premarket' as const }
+    const { parts, cycle, morning } = await ensureCycle(run, s.f.repos, IB_TODAY)
+    const block = { kind: 'jump' as const, ratioNum: 2, ratioDen: 1, lastClose: 1_000_000n, price: 505_000n }
+    const plan = planView({ run, cycle, morning, storedRef: ref, date: IB_TODAY, ...NO_ASSUMED, splitBlock: block, splitMismatches: [] })
+    expect(plan.blocked).toBe('split-jump')
+    await s.f.repos.ibDayLogRepo.insert(logRow('skipped', s.runId, cycle.seq, plan))
+    const row = s.f.ib.logs[0]!
+    expect(parts.corrections).toEqual([])
+    await noneCorrection(s.f, s.runId, IB_TODAY)
+    expect(await check(s, row)).toMatchObject({ same: true, fields: [], ordersChanged: false, now: { blocked: 'split-jump', splitBlock: block } })
+  })
+
+  test('a row logged before G2 (no splitBlock) checks as unblocked, whatever pair stands now', async () => {
+    const s = await holding()
+    expect(await runIbMorning(s.deps, { last: false })).toMatchObject({ sent: 1 })
+    const { splitBlock: _dropped, splitMismatches: _m, ...state } = JSON.parse(s.f.ib.logs[0]!.stateJson)
+    const row = { ...s.f.ib.logs[0]!, stateJson: JSON.stringify(state) }
+    await s.f.repos.priceSplitRepo.recordOwner({ ticker: 'TQQQ', effectiveOn: OWNER_ON, numerator: 2, denominator: 1 })
+    await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: FRI, numerator: 2, denominator: 1 }, [], null)
+    const res = await check(s, row)
+    expect(res.now).toMatchObject({ blocked: null, splitBlock: null })
+    expect(res.now.orders.length).toBeGreaterThan(0)
+  })
+})

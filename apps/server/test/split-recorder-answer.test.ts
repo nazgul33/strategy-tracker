@@ -42,7 +42,7 @@ describe('makeSplitRecorder: the splits of the refresh answer', () => {
     expect(known.told).toEqual([[AS_RECORDED, false]])
 
     const owned = await setup()
-    expect(await owned.f.repos.priceSplitRepo.recordOwner({ ...OLDER_RECORDED, numerator: 1, denominator: 5 })).toBe(true)
+    expect(await owned.f.repos.priceSplitRepo.recordOwner({ ...OLDER_RECORDED, numerator: 1, denominator: 5 })).toEqual({ recorded: true, correctionId: null })
     owned.provider.splits = [OLDER, SPLIT]
     expect(await owned.record('AAA', [SPLIT])).toEqual({ recorded: 2, pending: 0 })
     expect(owned.told).toEqual([[OLDER_RECORDED, true], [AS_RECORDED, false]])
@@ -114,7 +114,7 @@ describe('makeSplitRecorder: a recorded split reported with another ratio', () =
       expect(await quietly(() => s.record('AAA', [again]))).toEqual({ out: { recorded: 0, pending: 0 }, logged: 0, warned: [] })
     }
     const owned = await setup()
-    expect(await owned.f.repos.priceSplitRepo.recordOwner({ ...AS_RECORDED, numerator: 3, denominator: 2 })).toBe(true)
+    expect(await owned.f.repos.priceSplitRepo.recordOwner({ ...AS_RECORDED, numerator: 3, denominator: 2 })).toEqual({ recorded: true, correctionId: null })
     expect(await quietly(() => owned.record('AAA', [SPLIT]))).toEqual({ out: { recorded: 1, pending: 0 }, logged: 0, warned: [] })
   })
 })

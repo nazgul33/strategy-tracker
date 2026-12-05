@@ -167,7 +167,10 @@ describe('renderIbOrders: assumed splits', () => {
   test('a run that holds no shares gets the flat line', () => {
     expect(lines([FLAT])[1]).toBe('The provider reports a 2-for-1 split on 2026-12-08. Assumed until you answer; the run holds no shares.')
     expect(lines([FLAT], 'ko')[1]).toBe('가격 제공처가 2026-12-08에 2대 1 분할을 보고했습니다. 답하기 전까지 분할이 있었다고 가정합니다. 보유 주식은 없습니다.')
-    expect(lines([{ ...SPLIT, ratioNum: 1, ratioDen: 20, shares: 0, avg: null }])[1]).toContain('1-for-20 split on 2026-12-08. Assumed until you answer; the run holds no shares.')
+  })
+
+  test('a split that rounds the run\'s last shares down to none gets the emptied line', () => {
+    expect(lines([{ ...SPLIT, ratioNum: 1, ratioDen: 20, shares: 0, avg: null }])[1]).toContain('1-for-20 split on 2026-12-08. Assumed until you answer: it rounds the run\'s 4 shares down to none.')
   })
 
   test('a split entered by hand starts differently, with shares and without', () => {

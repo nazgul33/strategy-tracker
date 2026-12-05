@@ -62,7 +62,7 @@ describe('a candle before a split recorded later is read in the day\'s share bas
 
   it('an owner\'s split after the day changes no stored figure: the candle is as traded', async () => {
     const s = await setup((traded) => traded)
-    expect(await s.f.repos.priceSplitRepo.recordOwner({ ticker: A_TICKER, effectiveOn: SPLIT_DAY, numerator: 2, denominator: 1 })).toBe(true)
+    expect(await s.f.repos.priceSplitRepo.recordOwner({ ticker: A_TICKER, effectiveOn: SPLIT_DAY, numerator: 2, denominator: 1 })).toEqual({ recorded: true, correctionId: null })
     s.candle(A_DAY, '10:00', 'regular', TRADED)
     expect(await takeProfitOf(s)).toMatchObject({ outcome: 'filled', fillPrice: TRADED, place: 'before-close' })
   })

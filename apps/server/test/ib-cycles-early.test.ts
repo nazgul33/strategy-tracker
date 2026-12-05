@@ -57,6 +57,7 @@ describe('a cycle that would end on the early take-profit', () => {
     const plan = planView({
       run: await s.get(), cycle: r.cycle, morning: r.morning, storedRef: null, date: A_NEXT, waiting: r.waiting, assumedSplits: [],
       ...assumedForPlan(assumption(r.parts, r.cycle), A_NEXT), expectedSplit: null,
+      splitBlock: null, splitMismatches: [],
     })
     expect(plan).toMatchObject({ blocked: 'unsettled', kind: 'cycle-ended', orders: [] })
   })

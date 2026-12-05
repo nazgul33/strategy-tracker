@@ -1,18 +1,22 @@
 import { Hono, type Context } from 'hono'
-import { DomainError } from '@st/core'
+import { DomainError, type ISODate } from '@st/core'
 import { jsonBig, type HttpDeps } from '../app'
 import { parseId } from '../params'
 import { addIbFill, deleteIbFill, editIbFill, IbNotFoundError } from '../../domain/ib/booking'
 import { addIbCorrection, removeIbSplitAnswer } from '../../domain/ib/corrections'
+import { cycleEndedBySplit } from '../../domain/ib/cycles'
 import { correctionDto, fillDto } from '../../domain/ib/entry-views'
 import { nyNowOf } from '../../domain/ib/order-day'
-import { enterIbSplit, removeIbOwnerSplit } from '../../domain/ib/owner-split'
+import { enterIbSplit } from '../../domain/ib/owner-split'
+import { removeIbOwnerSplit } from '../../domain/ib/owner-split-remove'
 import type { IbRunRow } from '../../domain/ib/repo-types'
-import type { IbReadDeps } from '../../domain/ib/runs'
+import { readLocked, type IbReadDeps } from '../../domain/ib/runs'
+import { withRunLock } from '../../domain/run-lock'
 import { settleAsAssumed, settleByHand } from '../../domain/ib/settle'
 import { undoIbSettle } from '../../domain/ib/settle-undo'
+import { decideIbSplitMerge } from '../../domain/ib/split-merge-run'
 import { splitStates } from '../../domain/ib/splits'
-import { IbCycleEndBlockedError, IbCycleEndsError, IbEarlyLostError, readAccept } from '../../domain/ib/write-errors'
+import { IbAnswerExistsError, IbCycleEndBlockedError, IbCycleEndsError, IbEarlyLostError, IbSplitOthersError, readAccept } from '../../domain/ib/write-errors'
 import type { BroadcastDeps } from '../../wire/broadcast'
 import { sendChangedOrders } from '../../wire/ib-orders'
 
@@ -23,7 +27,7 @@ export async function ibRunParam(deps: HttpDeps, raw: string): Promise<IbRunRow 
   return id === null ? null : deps.repos.ibRunRepo.get(id)
 }
 
-const CONFLICTS: readonly string[] = ['ib-not-pending', 'ib-pending-changed', 'ib-cycle-ends', 'ib-early-sale-lost', 'ib-settle-not-latest', 'ib-settle-has-later']
+const CONFLICTS: readonly string[] = ['ib-not-pending', 'ib-pending-changed', 'ib-cycle-ends', 'ib-early-sale-lost', 'ib-settle-not-latest', 'ib-settle-has-later', 'ib-try-again', 'ib-split-no-pair']
 
 // A domain refusal is a 422; a waiting screenshot row that was decided already or that reads otherwise than the page showed, a write that ends a
 // cycle or loses an early sale and was not accepted are 409s. The two that carry what the owner must read answer it with the error.
@@ -32,6 +36,8 @@ function ibFail(c: Context, e: unknown) {
   if (e instanceof IbCycleEndsError) return c.json(jsonBig({ error: e.kind, endsOn: e.endsOn, seq: e.seq, book: e.book }), 409)
   if (e instanceof IbCycleEndBlockedError) return c.json(jsonBig({ error: e.kind, endsOn: e.endsOn, seq: e.seq, days: e.days }), 422)
   if (e instanceof IbEarlyLostError) return c.json({ error: e.kind, dates: e.dates }, 409)
+  if (e instanceof IbAnswerExistsError) return c.json(jsonBig({ error: e.kind, answer: e.answer }), 409)
+  if (e instanceof IbSplitOthersError) return c.json({ error: e.kind, runs: e.runs }, e.kind === 'ib-split-merge-conflict' ? 409 : 422)
   if (e instanceof DomainError) return c.json({ error: e.kind }, CONFLICTS.includes(e.kind) ? 409 : 422)
   throw e
 }
@@ -85,12 +91,13 @@ export function ibEntriesRouter(deps: HttpDeps): Hono {
     return c.body(null, 204)
   }, 'fillId'))
 
+  // Read under the run lock like every read of the run: the next cycle is frozen first, so the states and the cycles agree with the run page.
   r.get('/runs/:id/corrections', route(async (c, run) => {
-    const [rows, cycles, priceSplits] = await Promise.all([
-      deps.repos.ibCorrectionRepo.listForRun(run.id), deps.repos.ibCycleRepo.listForRun(run.id), deps.repos.priceSplitRepo.listForTicker(run.ticker),
-    ])
-    const states = splitStates({ cycles, priceSplits }, rows)
-    return c.json(jsonBig(rows.reverse().map((x) => correctionDto(x, cycles, states))))
+    const { parts } = await withRunLock(run.id, () => readLocked(run, readDeps()))
+    const rows = [...parts.corrections]
+    const states = splitStates(parts, rows)
+    const endedStands = (day: ISODate) => cycleEndedBySplit(parts, day) !== null
+    return c.json(jsonBig(rows.reverse().map((x) => correctionDto(x, parts.cycles, states, endedStands))))
   }))
   r.post('/runs/:id/corrections', route(async (c, run) => {
     const body = await readBody(c)
@@ -128,6 +135,12 @@ export function ibEntriesRouter(deps: HttpDeps): Hono {
   }))
   r.delete('/runs/:id/splits/:date', route(async (c, run) => {
     await removeIbOwnerSplit(run, c.req.param('date') ?? '', readDeps(), readAccept(await readBody(c)))
+    return c.body(null, 204)
+  }))
+  // The owner's decision about an owner's split and a provider's a few days off: the same split (merge) or two splits (apart).
+  r.post('/runs/:id/splits/:ownerOn/merge', route(async (c, run) => {
+    const body = await readBody(c)
+    await decideIbSplitMerge(run, c.req.param('ownerOn') ?? '', body, readDeps(), readAccept(body))
     return c.body(null, 204)
   }))
   return r

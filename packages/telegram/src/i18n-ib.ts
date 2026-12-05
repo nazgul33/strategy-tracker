@@ -107,9 +107,21 @@ export const IB_CATALOG: Record<string, MsgEntry> = {
     en: 'A {num}-for-{den} split on {date} was entered by hand. Assumed until you answer; the run holds no shares.',
     ko: '{date}의 {num}대 {den} 분할이 직접 입력되었습니다. 답하기 전까지 분할이 있었다고 가정합니다. 보유 주식은 없습니다.',
   },
+  'ib-assumed-split-emptied': {
+    en: 'The provider reports a {num}-for-{den} split on {date}. Assumed until you answer: it rounds the run\'s {sharesBefore} shares down to none. If your broker paid cash for them, answer with "fix shares and price" and the cash received.',
+    ko: '가격 제공처가 {date}에 {num}대 {den} 분할을 보고했습니다. 답하기 전까지 분할이 있었다고 가정합니다: 보유 {sharesBefore}주가 내림되어 0주가 됩니다. 증권사가 현금으로 지급했다면 "수량과 가격 수정"으로 받은 현금과 함께 답하세요.',
+  },
+  'ib-assumed-split-owner-emptied': {
+    en: 'A {num}-for-{den} split on {date} was entered by hand. Assumed until you answer: it rounds the run\'s {sharesBefore} shares down to none. If your broker paid cash for them, answer with "fix shares and price" and the cash received.',
+    ko: '{date}의 {num}대 {den} 분할이 직접 입력되었습니다. 답하기 전까지 분할이 있었다고 가정합니다: 보유 {sharesBefore}주가 내림되어 0주가 됩니다. 증권사가 현금으로 지급했다면 "수량과 가격 수정"으로 받은 현금과 함께 답하세요.',
+  },
   'ib-assumed-split-how': {
     en: 'Answer with the button, or on the run page: split as assumed, fix shares and price, or no split.',
     ko: '버튼으로 답하거나 런 페이지에서 답하세요: 가정대로 분할, 수량과 가격 수정, 분할 아님.',
+  },
+  'ib-split-ratio-mismatch': {
+    en: 'Your answer to the split of {date} is {num}-for-{den}; the recorded split is {rnum}-for-{rden}. Take the answer back on the run\'s page and answer again.',
+    ko: '{date} 분할에 대한 답은 {num}대 {den}인데 기록된 분할은 {rnum}대 {rden}입니다. 런 페이지에서 답을 취소하고 다시 답하세요.',
   },
   'ib-btn-split-assumed': { en: 'Split as assumed', ko: '가정대로 분할' },
   'ib-btn-split-assumed-dated': { en: 'Split as assumed ({date})', ko: '가정대로 분할 ({date})' },
@@ -127,6 +139,35 @@ export const IB_CATALOG: Record<string, MsgEntry> = {
   'ib-split-head-nobars': {
     en: '⚠️ {name}  {ticker} — a stock split may have happened. The run is paused.',
     ko: '⚠️ {name}  {ticker} — 주식 분할이 있었을 수 있습니다. 런을 일시정지했습니다.',
+  },
+  'ib-split-head-premarket': {
+    en: '⚠️ {name}  {ticker} — this morning\'s pre-market price moved like a stock split from the last close, and the provider reports none. The run is paused.',
+    ko: '⚠️ {name}  {ticker} — 오늘 프리마켓 가격이 직전 종가에서 주식 분할처럼 움직였지만 가격 제공처는 분할을 보고하지 않았습니다. 런을 일시정지했습니다.',
+  },
+  'ib-split-premarket': { en: 'Last close {lastDate} {lastClose}, pre-market price {date} {price}.', ko: '직전 종가 {lastDate} {lastClose}, 프리마켓 가격 {date} {price}.' },
+  'ib-split-sent-cancel': {
+    en: 'The orders sent today at {time} New York were computed on the old share count: cancel them at your broker.',
+    ko: '오늘 뉴욕 시간 {time}에 보낸 주문은 이전 보유 수량으로 계산되었습니다. 증권사에서 취소하세요.',
+  },
+  'ib-split-fraction': {
+    en: '{ticker}: prices moved like a {num}-for-{den} split on {date} ({before} → {after}), and the provider reports none. Orders still go out. If it was a split, enter it on the run\'s page (Corrections, "Enter a split"). Runs: {runs}',
+    ko: '{ticker}: {date}에 가격이 {num}대 {den} 분할처럼 움직였지만({before} → {after}) 가격 제공처는 분할을 보고하지 않았습니다. 주문은 그대로 나갑니다. 분할이었다면 런 페이지(보정 탭, "분할 입력")에서 입력하세요. 런: {runs}',
+  },
+  'ib-split-merged': {
+    en: '{ticker}: the {num}-for-{den} split you entered for {ownerOn} is the provider\'s split of {providerOn}. The answers moved to {providerOn} and your entry was removed.',
+    ko: '{ticker}: {ownerOn}로 직접 입력한 {num}대 {den} 분할은 가격 제공처가 보고한 {providerOn}의 분할과 같습니다. 답을 {providerOn}로 옮기고 직접 입력한 분할은 삭제했습니다.',
+  },
+  'ib-split-merge-ask': {
+    en: '{ticker}: the provider reports a {num}-for-{den} split on {providerOn}, and you entered one for {ownerOn}. Both count, and no orders go out for the runs on this ticker, until you decide on a run\'s page whether they are the same split.',
+    ko: '{ticker}: 가격 제공처가 {providerOn}에 {num}대 {den} 분할을 보고했고, {ownerOn}로 직접 입력한 분할도 있습니다. 같은 분할인지 런 페이지에서 정할 때까지 두 분할이 모두 반영되고 이 종목의 런에는 주문이 나가지 않습니다.',
+  },
+  'ib-skipped-split-merge': {
+    en: '{name}  {ticker} — No orders today ({date}): the {num}-for-{den} split you entered for {ownerOn} and the provider\'s of {providerOn} may be the same split, and both count now. Decide on the run\'s page.',
+    ko: '{name}  {ticker} — 오늘({date}) 주문이 없습니다: {ownerOn}로 직접 입력한 {num}대 {den} 분할과 가격 제공처의 {providerOn} 분할이 같은 분할일 수 있는데 지금은 둘 다 반영됩니다. 런 페이지에서 정하세요.',
+  },
+  'ib-skipped-split-books': {
+    en: '{name}  {ticker} — No orders today ({date}): the assumed {num}-for-{den} split of {effectiveOn} leaves the run\'s books below zero. Answer it on the run\'s page: fix shares and price, or no split.',
+    ko: '{name}  {ticker} — 오늘({date}) 주문이 없습니다: {effectiveOn}의 {num}대 {den} 분할을 가정하면 장부가 0 아래로 내려갑니다. 런 페이지에서 답하세요: 수량과 가격 수정, 또는 분할 아님.',
   },
   'ib-split-closes': { en: 'The last two closes: {prevDate} {prevClose}, {lastDate} {lastClose}.', ko: '최근 두 종가: {prevDate} {prevClose}, {lastDate} {lastClose}.' },
   'ib-split-nobars': { en: 'No bars were found for the last two trading days ({prevDate}, {lastDate}).', ko: '최근 두 거래일({prevDate}, {lastDate})의 시세를 찾지 못했습니다.' },

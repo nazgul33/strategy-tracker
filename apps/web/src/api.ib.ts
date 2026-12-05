@@ -19,6 +19,7 @@ import type {
   IbSettleByHandDto,
   IbSettleResultDto,
 } from './api.ib.types';
+import type { IbSplitEntry } from './api.ib.split.types';
 import type { IbConfirmAllResult, IbPendingDto, IbPendingInput } from './api.ib.pending.types';
 import type { IbRunCycleDto, IbRunDayDetailDto, IbRunDayDto } from './api.ib.cycles.types';
 
@@ -52,12 +53,21 @@ export interface IbApi {
   updateFill(id: number, fillId: number, f: IbFillInput, accept?: IbAccept): Promise<void>;
   deleteFill(id: number, fillId: number, accept?: IbAccept): Promise<void>;
   listCorrections(id: number): Promise<IbCorrectionDto[]>;
-  addCorrection(id: number, c: IbCorrectionInput, accept?: IbAccept): Promise<{ id: number }>;
+  /** `id` is null when no row was stored: a "no split" for a day on which a split is recorded already only releases the held run. */
+  addCorrection(id: number, c: IbCorrectionInput, accept?: IbAccept): Promise<{ id: number | null }>;
   /** Takes back the answer to a recorded split. */
   removeCorrection(id: number, correctionId: number): Promise<void>;
-  /** Enters a split by hand: records it and answers it for the run. */
-  /** `applied` is false when the run's earlier answer for that day stands: the split is recorded, the ratio is not in the run's books. */
-  enterSplit(id: number, s: { effectiveOn: string; ratioNum: number; ratioDen: number }, accept?: IbAccept): Promise<{ id: number; applied: boolean }>;
+  /**
+   * Enters a split by hand: records it and answers it for the run. A day the run answered already is refused with 409 `ib-split-answer-exists`
+   * (the body's `answer` is what would be replaced); the same entry with `replaceAnswer` set to that answer's id replaces it. `replaced` is the
+   * id of the answer that was replaced, or null.
+   */
+  enterSplit(id: number, s: IbSplitEntry, accept?: IbAccept): Promise<{ id: number; applied: true; replaced: number | null }>;
+  /**
+   * The owner's decision about the split he entered (`ownerOn`) and the provider's a few days off: the same split (`merge`) or two splits
+   * (`apart`). 409 `ib-split-no-pair` when the pair is gone, 409 `ib-split-merge-conflict` and 422 refusals that name `runs`.
+   */
+  mergeSplit(id: number, ownerOn: string, action: 'merge' | 'apart', accept?: IbAccept): Promise<void>;
   /** Removes a split entered by hand that no run has answered. */
   removeSplit(id: number, effectiveOn: string, accept?: IbAccept): Promise<void>;
   checkLog(id: number, logId: number): Promise<IbLogCheckDto>;
@@ -196,9 +206,11 @@ export function createIbApi(http: Http, opts: { getToken: () => string | null } 
       send<unknown>('PUT', `${base(id)}/fills/${fillId}`, { ...fillBody(f), ...acceptBody(accept) }).then(() => undefined),
     deleteFill: (id, fillId, accept) => send<unknown>('DELETE', `${base(id)}/fills/${fillId}`, acceptBody(accept)).then(() => undefined),
     listCorrections: (id) => get<IbCorrectionDto[]>(`${base(id)}/corrections`),
-    addCorrection: (id, c, accept) => send<{ id: number }>('POST', `${base(id)}/corrections`, { ...c, ...acceptBody(accept) }),
+    addCorrection: (id, c, accept) => send<{ id: number | null }>('POST', `${base(id)}/corrections`, { ...c, ...acceptBody(accept) }),
     removeCorrection: (id, correctionId) => send<unknown>('DELETE', `${base(id)}/corrections/${correctionId}`).then(() => undefined),
-    enterSplit: (id, s, accept) => send<{ id: number; applied: boolean }>('POST', `${base(id)}/splits`, { ...s, ...acceptBody(accept) }),
+    enterSplit: (id, s, accept) => send<{ id: number; applied: true; replaced: number | null }>('POST', `${base(id)}/splits`, { ...s, ...acceptBody(accept) }),
+    mergeSplit: (id, ownerOn, action, accept) =>
+      send<unknown>('POST', `${base(id)}/splits/${ownerOn}/merge`, { action, ...acceptBody(accept) }).then(() => undefined),
     removeSplit: (id, effectiveOn, accept) => send<unknown>('DELETE', `${base(id)}/splits/${effectiveOn}`, acceptBody(accept)).then(() => undefined),
     checkLog: (id, logId) => get<IbLogCheckDto>(`${base(id)}/log/${logId}/check`),
     resend: (id) => send<{ logId: number; sent: boolean }>('POST', `${base(id)}/resend`, {}),

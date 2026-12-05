@@ -9,6 +9,8 @@ export interface IbSplitState {
   answer: 'split' | 'manual' | 'none' | null; correctionId: number | null
   /** The answer is a split correction whose ratio is not the recorded one: the books are on one ratio and the prices on another. */
   ratioMismatch: boolean
+  /** The answer's own ratio when it is a split correction; null for any other answer and for none. */
+  answerRatio: { ratioNum: number; ratioDen: number } | null
 }
 
 type AnswerKind = 'split' | 'manual' | 'none'
@@ -54,6 +56,8 @@ export function splitStates(parts: Pick<IbParts, 'cycles' | 'priceSplits'>, corr
       return {
         effectiveOn: s.effectiveOn, ratioNum: s.numerator, ratioDen: s.denominator, source: s.source,
         answer: answer?.kind ?? null, correctionId: answer?.id ?? null, ratioMismatch: differingRatio(answer, s) !== null,
+        answerRatio: answer?.kind === 'split' && answer.ratioNum !== null && answer.ratioDen !== null
+          ? { ratioNum: answer.ratioNum, ratioDen: answer.ratioDen } : null,
       }
     })
 }

@@ -17,8 +17,8 @@ const fillsButton = (runId: number, through: string) => [{ text: 'Filled as assu
 const stateOf = (s: Setup) => JSON.parse(s.f.ib.logs.at(-1)!.stateJson)
 
 /** A run on TQQQ since Monday, whose buy of 9 at $11.00 or less was sent on Monday; Monday closed at `close`. */
-async function mondaySent(close = 105_000n, over: Parameters<typeof ibDaySetup>[0] = {}) {
-  const s = await ibDaySetup(over)
+async function mondaySent(close = 105_000n, over: Parameters<typeof ibDaySetup>[0] = {}, opts: Parameters<typeof ibDaySetup>[1] = {}) {
+  const s = await ibDaySetup(over, opts)
   const kit = assumedKit(s.f, s.runId)
   await kit.sent(IB_PREV, [BUY])
   await kit.close(IB_PREV, close)
@@ -154,7 +154,7 @@ describe('the IB 04:30 job: the message explains the assumed days', () => {
 
   test('an assumed split and an assumed day: both are explained, the split row first and the fills row last', async () => {
     // Monday's close is stored on the new basis ($5.25); on Monday itself the share traded at twice that.
-    const s = await mondaySent(52_500n)
+    const s = await mondaySent(52_500n, {}, { premarket: 52_500n })
     await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: IB_TODAY, numerator: 2, denominator: 1 }, [], null)
     expect(await runIbMorning(s.deps, { last: false })).toEqual(SENT_ONE)
     expect(linesOf(s).slice(1, 7)).toEqual([

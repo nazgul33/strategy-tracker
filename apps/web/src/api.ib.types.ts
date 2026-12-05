@@ -2,11 +2,13 @@
 // Cents are integers, prices are myriadth strings, T is the engine's 3-decimal text.
 import type { IbAssumedDayDto, IbEarlyDto } from './api.ib.assumed.types';
 import type { IbLastSettleDto } from './api.ib.settle.types';
+import type { IbSplitBlockDto, IbSplitMismatchDto } from './api.ib.split.types';
 import type { RunStatus } from './api.types';
 
 export type * from './api.ib.assumed.types';
 export type * from './api.ib.entries.types';
 export type * from './api.ib.settle.types';
+export type * from './api.ib.split.types';
 
 export type IbSplits = 20 | 30 | 40;
 export type IbTakeProfitType = 'normal' | 'loc';
@@ -22,8 +24,8 @@ export type IbExplainCode =
   | 'row-main' | 'row-average' | 'ladder' | 'big-number' | 'quarter' | 'take-profit' | 'reverse-sell' | 'warning'
   | 'assumed-day' | 'assumed-fill' | 'assumed-uncertain';
 export type IbLogKind = 'morning' | 'resend' | 'provisional' | 'skipped' | 'paused';
-export type IbBlocked = 'paused' | 'split-expected' | 'no-close' | 'no-funds' | 'unsettled';
-export type IbReferenceOutcome = 'stored' | 'final' | 'blocked' | 'not-today' | 'too-early' | 'no-price';
+export type IbBlocked = 'paused' | 'split-expected' | 'split-merge' | 'split-books' | 'split-jump' | 'no-close' | 'no-funds' | 'unsettled';
+export type IbReferenceOutcome = 'stored' | 'final' | 'blocked' | 'not-today' | 'too-early' | 'no-price' | 'split-held';
 export type IbSide = 'buy' | 'sell';
 
 export interface IbSettingsDto {
@@ -193,6 +195,10 @@ export interface IbPlanDto {
   early: IbEarlyDto[];
   /** The calendar entry no answer covers yet; set while the plan is `split-expected` (and also for a paused run, which is `paused`). */
   expectedSplit: IbExpectedSplitDto | null;
+  /** The split that blocks the plan first; null for none. */
+  splitBlock: IbSplitBlockDto | null;
+  /** The answers whose ratio is not the recorded one; kept on a blocked plan too. */
+  splitMismatches: IbSplitMismatchDto[];
 }
 
 export interface IbSplitHoldDto {
@@ -201,6 +207,10 @@ export interface IbSplitHoldDto {
   lastDate: string | null;
   lastClose: string | null;
   suggested: { ratioNum: number; ratioDen: number } | null;
+  /** What raised the hold; null for a hold stored before the evidence was kept. */
+  trigger: 'closes' | 'missing' | 'premarket' | null;
+  /** The day a split would take effect for the hold; null for none. */
+  splitOn: string | null;
 }
 
 /** The reverse settings that apply on the order day and the change dated after it, if any; `isDefault` is N − 1, `onPrice` the price trigger. */
@@ -242,15 +252,21 @@ export interface IbRunDetailDto {
 /**
  * The plan as it was logged: without its orders and explanation, plus the cycle it belongs to.
  * `assumedSplits` is missing in a row logged before splits were assumed, `assumedDays` and `notCountedYet` in one logged before fills were,
- * `expectedSplit` in one logged before the split calendar, `early` in one logged before the candles were read.
+ * `expectedSplit` in one logged before the split calendar, `early` in one logged before the candles were read, `splitBlock` and `splitMismatches` in one
+ * logged before split holds were worded.
  */
-export type IbLogStateDto = Omit<IbPlanDto, 'orders' | 'explain' | 'assumedSplits' | 'assumedDays' | 'notCountedYet' | 'early' | 'expectedSplit'> & {
+export type IbLogStateDto = Omit<
+  IbPlanDto,
+  'orders' | 'explain' | 'assumedSplits' | 'assumedDays' | 'notCountedYet' | 'early' | 'expectedSplit' | 'splitBlock' | 'splitMismatches'
+> & {
   cycleSeq: number;
   assumedSplits?: IbAssumedSplitDto[];
   assumedDays?: IbAssumedDayDto[];
   notCountedYet?: string | null;
   early?: IbEarlyDto[];
   expectedSplit?: IbExpectedSplitDto | null;
+  splitBlock?: IbSplitBlockDto | null;
+  splitMismatches?: IbSplitMismatchDto[];
 };
 
 export interface IbLogDto {

@@ -95,6 +95,8 @@ export const IB_PLAN: IbPlanDto = {
   notCountedYet: null,
   early: [],
   expectedSplit: null,
+  splitBlock: null,
+  splitMismatches: [],
 };
 
 export const IB_SUMMARY: IbRunSummaryDto = {
@@ -187,6 +189,8 @@ export const IB_SPLIT_HOLD: IbSplitHoldDto = {
   lastDate: '2026-12-07',
   lastClose: '300000',
   suggested: { ratioNum: 2, ratioDen: 1 },
+  trigger: null,
+  splitOn: null,
 };
 
 /** A 2-for-1 split the price provider reports for 2026-12-08, not answered yet: 10 shares at 100.00 are read as 20 at 50.00. */

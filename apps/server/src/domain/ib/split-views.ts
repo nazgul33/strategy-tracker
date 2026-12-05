@@ -10,6 +10,20 @@ export interface IbAssumedSplitView {
   sharesBefore: number; avgBefore: bigint | null; shares: number; avg: bigint | null
 }
 
+/** A split the run answered with a ratio other than the recorded one: the books are on the answer's ratio, the prices on the recorded one. */
+export interface IbSplitMismatchView { effectiveOn: ISODate; ratioNum: number; ratioDen: number; recordedNum: number; recordedDen: number }
+
+/** The latest cycle's answers whose ratio is not the recorded one, oldest first; empty for an earlier cycle. */
+export function splitMismatchViews(parts: IbParts, cycle: IbCycleRow): IbSplitMismatchView[] {
+  if (parts.cycles.at(-1)?.id !== cycle.id) return []
+  const out: IbSplitMismatchView[] = []
+  for (const s of splitStates(parts, parts.corrections)) {
+    if (!s.ratioMismatch || s.answerRatio === null) continue
+    out.push({ effectiveOn: s.effectiveOn, ratioNum: s.answerRatio.ratioNum, ratioDen: s.answerRatio.ratioDen, recordedNum: s.ratioNum, recordedDen: s.ratioDen })
+  }
+  return out
+}
+
 /**
  * The unanswered splits of the latest cycle with the books of the split morning without and with each. Every other correction, stored or
  * assumed, is in both sides. An average is null when that side holds no shares. Empty for an earlier cycle: nothing is assumed there.

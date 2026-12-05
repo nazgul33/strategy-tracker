@@ -86,8 +86,18 @@ function apply(s: State, ev: Event): void {
     s.shares = (s.shares * rn) / rd
     s.avg = s.shares > 0n ? roundDiv(s.avg * rd, rn) : 0n
   } else if (c.kind === 'manual') {
+    const sharesBefore = s.shares
+    const avgBefore = s.avg
     s.shares = big('shares', c.shares)
-    s.avg = c.avgPrice
+    s.avg = s.shares > 0n ? c.avgPrice : 0n
+    if (c.cashCents !== undefined) {
+      const t = tOf(s)
+      const cash = big('cashCents', c.cashCents)
+      s.cash += cash
+      setK(s, roundDiv(t.num * G, t.den))
+      s.gross += cash - roundDiv(sharesBefore * avgBefore - s.shares * c.avgPrice, 100n)
+    }
+    if (sharesBefore > 0n && s.shares === 0n) s.sells++
   } else if (c.kind === 'cash') {
     const t = tOf(s)
     s.cash += big('amountCents', c.amountCents)

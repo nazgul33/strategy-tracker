@@ -4,6 +4,7 @@ import type { IbCycleEndBookDto, IbCycleEndBlockedDto, IbCycleEndDto } from '../
 import { errorText, type Translate } from '../../errortext';
 import { isoDate, priceUsd } from '../../format';
 import { rowKindText } from './ibText';
+import { splitErrText } from './splitErrText';
 
 const WHY_KEY: Record<IbCycleEndBlockedDto['days'][number]['why'], string> = {
   flagged: 'ib.cycleEnd.why.flagged',
@@ -46,5 +47,6 @@ export function cycleEndBlockedText(err: unknown, t: Translate): string | null {
   return [t('ibErr.ib-cycle-end-blocked'), ...lines].join('\n');
 }
 
-/** The error place's text of a failed IB write: the blocked refusal with its days, else the worded code. */
-export const ibWriteErrorText = (err: unknown, t: Translate): string => cycleEndBlockedText(err, t) ?? errorText(err, t, 'ibErr');
+/** The error place's text of a failed IB write: the blocked refusal with its days, a split refusal with its runs, else the worded code. */
+export const ibWriteErrorText = (err: unknown, t: Translate): string =>
+  cycleEndBlockedText(err, t) ?? splitErrText(err, t) ?? errorText(err, t, 'ibErr');

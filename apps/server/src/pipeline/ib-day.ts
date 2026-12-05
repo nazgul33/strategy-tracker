@@ -6,15 +6,18 @@ import { assumedForPlan } from '../domain/ib/assumed-views'
 import { ensureCycle } from '../domain/ib/cycles'
 import { assumedLinesOf, epochSeconds, logRow, ordersViewOf } from '../domain/ib/day-log'
 import { expectedSplitFor, expectedSplitNow } from '../domain/ib/expected-split'
-import type { IbRunRow } from '../domain/ib/repo-types'
+import type { IbHoldEvidence, IbRunRow } from '../domain/ib/repo-types'
 import { SENT_KINDS } from '../domain/ib/sent-orders'
 import { closeOn, splitSuspected } from '../domain/ib/split-check'
-import { assumedSplitViews } from '../domain/ib/split-views'
+import { splitBlockFor, type IbSplitBlock } from '../domain/ib/split-block'
+import { logPaused, pauseForJump, pauseForSplit, splitBlockLine } from '../domain/ib/split-hold'
+import { assumedSplitViews, splitMismatchViews } from '../domain/ib/split-views'
 import { planView, type IbPlanView } from '../domain/ib/view'
 import type { DayRepoSurface } from '../domain/repo-types'
 import { withRunLock } from '../domain/run-lock'
 import type { NoticeText } from '../wire/broadcast'
 import { ibOrdersNotice, sendIbOrders } from '../wire/ib-orders'
+import { noticeSplitFractions } from '../wire/ib-split-fraction'
 import { finalizePass } from '../wire/ib-premarket'
 import { fetchClose, fetchCloseOutcome } from './close'
 import type { DayDeps } from './day'
@@ -33,6 +36,8 @@ type Outcome = keyof Counts | 'nothing'
  * Every pass first asks the provider about each active run's ticker, so a split reported this morning is recorded before any run is planned.
  * While a reported split could not be recorded, no run on that ticker is planned: its stored prices are still on the old basis.
  * A run on a ticker whose split the calendar lists and nothing has answered is not planned either (`split-expected`), whatever its closes.
+ * The same holds for a plan blocked by a pair of splits that may be one (`split-merge`) or by an assumed split that breaks the books
+ * (`split-books`); a plan blocked by a pre-market jump (`split-jump`) pauses the run with a hold and a message.
  * `last` is the 07:00 pass: a run still without its last close, with a split still pending or expected, or still waiting to be settled, then gets a skipped day.
  */
 export function runIbMorning(deps: DayDeps, opts: { last: boolean }): Promise<IbMorningResult> {
@@ -52,6 +57,7 @@ async function ibMorningPass(deps: DayDeps, opts: { last: boolean }): Promise<Ib
     return { ...counts, failed: 1 }
   }
   const pending = await askForSplits(deps, runs, today)
+  await noticeSplitFractions(deps, runs, today, pending)
   await finalizePass(deps, runs, pending)
   for (const run of runs) {
     const outcome = await processRun(deps, run, today, { final: opts.last, splitPending: pending.has(run.ticker) })
@@ -77,6 +83,8 @@ async function askForSplits(deps: DayDeps, runs: readonly IbRunRow[], today: ISO
 export async function askTickerSplits(deps: DayDeps, ticker: string, today: ISODate): Promise<boolean> {
   return (await fetchCloseOutcome(deps, ticker, today)).splitsPending
 }
+
+type SplitWait = 'split-expected' | 'split-merge' | 'split-books'
 
 /** `splitPending`: the pass-start request reported a split of the run's ticker that could not be recorded. */
 interface Pass { final: boolean; splitPending: boolean; retried?: boolean }
@@ -110,7 +118,7 @@ async function planRun(deps: DayDeps, listed: IbRunRow, today: ISODate, pass: Pa
     return 'failed'
   }
   // A split the calendar lists and nothing has answered: the books are in pre-split shares, so no run on it is planned, whatever its closes.
-  if (await expectedSplitNow(listed, repos, today)) return afterWaiting(await waitingDay(deps, listed, today, final))
+  if (await expectedSplitNow(listed, repos, today)) return afterWaiting(await waitingDay(deps, listed, today, final, 'split-expected'))
 
   const prev = prevTradingDay(today)
   const prev2 = prevTradingDay(prev)
@@ -124,9 +132,13 @@ async function planRun(deps: DayDeps, listed: IbRunRow, today: ISODate, pass: Pa
   const corrections = await repos.ibCorrectionRepo.listForRun(listed.id)
   const recorded = await repos.priceSplitRepo.listForTicker(listed.ticker)
   if (splitSuspected({ closes, corrections, recorded, prev, prev2, last: final })) {
-    const run = await pauseForSplit(repos, listed.id, today)
+    const prevClose = closeOn(closes, prev2)
+    const evidence: IbHoldEvidence = lastClose !== null && prevClose !== null
+      ? { splitTrigger: 'closes', priceBefore: prevClose, priceAfter: lastClose }
+      : { splitTrigger: 'missing', priceBefore: null, priceAfter: null }
+    const run = await pauseForSplit(repos, listed.id, today, evidence)
     if (!run) return 'nothing'
-    const view = { runId: run.id, name: run.name, ticker: run.ticker, prevDate: prev2, prevClose: closeOn(closes, prev2), lastDate: prev, lastClose }
+    const view = { runId: run.id, name: run.name, ticker: run.ticker, prevDate: prev2, prevClose, lastDate: prev, lastClose }
     await notifyDay(deps, run.id, renderIbSplitHold(view, deps.digestLang), 'ib-split')
     return 'paused'
   }
@@ -149,10 +161,18 @@ async function planRun(deps: DayDeps, listed: IbRunRow, today: ISODate, pass: Pa
     const { parts, cycle, morning, waiting } = await ensureCycle(run, repos, today)
     const assumed = assumedForPlan(assumption(parts, cycle), today)
     const expectedSplit = await expectedSplitFor(parts, repos, today)
-    const plan = planView({ run, cycle, morning, storedRef: ref, date: today, waiting, assumedSplits: assumedSplitViews(parts, cycle), ...assumed, expectedSplit })
+    const splitBlock = splitBlockFor(parts, ref, morning, today, today)
+    const plan = planView({
+      run, cycle, morning, storedRef: ref, date: today, waiting, assumedSplits: assumedSplitViews(parts, cycle), ...assumed, expectedSplit, splitBlock,
+      splitMismatches: splitMismatchViews(parts, cycle),
+    })
     if (plan.blocked === 'paused') {
       if (!(await repos.ibDayLogRepo.latestForDate(run.id, today, ['paused']))) await repos.ibDayLogRepo.insert(logRow('paused', run.id, cycle.seq, plan))
       return { outcome: 'paused' as const }
+    }
+    if (plan.blocked === 'split-jump') {
+      if (splitBlock?.kind !== 'jump') throw new Error(`ib run ${run.id}: the plan is blocked split-jump with no jump block`)
+      return { outcome: 'jump' as const, block: splitBlock }
     }
     if (plan.blocked !== null) return { outcome: 'skipped' as const, reason: plan.blocked === 'no-close' ? ('no-data' as const) : plan.blocked }
     const chunks = renderIbOrders(ordersViewOf(run, cycle, plan), deps.digestLang)
@@ -167,7 +187,10 @@ async function planRun(deps: DayDeps, listed: IbRunRow, today: ISODate, pass: Pa
     return 'sent'
   }
   if (step.outcome === 'paused') return 'paused'
-  if (step.reason === 'split-expected') return afterWaiting(await waitingDay(deps, listed, today, final))
+  if (step.outcome === 'jump') return holdForJump(deps, listed.id, today, step.block)
+  if (step.reason === 'split-expected' || step.reason === 'split-merge' || step.reason === 'split-books') {
+    return afterWaiting(await waitingDay(deps, listed, today, final, step.reason))
+  }
   // The owner may still settle what is assumed this morning, so only the last pass gives the day up.
   if (step.reason === 'unsettled' && !final) {
     console.log('ib morning: waiting to be settled, will retry:', { runId: listed.id, ticker: listed.ticker })
@@ -177,15 +200,24 @@ async function planRun(deps: DayDeps, listed: IbRunRow, today: ISODate, pass: Pa
 }
 
 /**
- * A run whose split the calendar lists and nothing has answered. The day's reference price is not stored here: the pass's step has tried
+ * A run whose plan waits for a split to be answered: one the calendar lists and nothing has answered (`split-expected`), a pair of splits that
+ * may be one (`split-merge`) or an assumed split that breaks the books (`split-books`). The day's reference price is not stored here: the pass's step has tried
  * both sources for the ticker before the loop, so the orders that go out once the split is answered are final when a price was found. A
  * pass that is not the last retries (the provider may report the split); the last gives the day up with a skipped row, no hold and a
  * message. `replan`: the split was answered while the pass waited, so the run is to be planned as an unblocked one; no later pass would do it.
  */
-async function waitingDay(deps: DayDeps, run: IbRunRow, today: ISODate, final: boolean): Promise<Outcome | 'replan'> {
-  if (final) return skippedDay(deps, run.id, today, 'split-expected')
-  console.log('ib morning: the split calendar lists a split the provider has not reported, will retry:', { runId: run.id, ticker: run.ticker })
+async function waitingDay(deps: DayDeps, run: IbRunRow, today: ISODate, final: boolean, reason: SplitWait): Promise<Outcome | 'replan'> {
+  if (final) return skippedDay(deps, run.id, today, reason)
+  console.log('ib morning: the plan waits for a split to be answered, will retry:', { runId: run.id, ticker: run.ticker, reason })
   return 'failed'
+}
+
+/** A run whose plan is blocked by a pre-market jump: paused with a hold and the message, outside the run lock (`pauseForJump` takes it). */
+async function holdForJump(deps: DayDeps, id: number, today: ISODate, block: Extract<IbSplitBlock, { kind: 'jump' }>): Promise<Outcome> {
+  const held = await pauseForJump(deps.repos, id, today, block)
+  if (!held) return 'nothing'
+  await notifyDay(deps, id, renderIbSplitHold(held.view, deps.digestLang), 'ib-split')
+  return 'paused'
 }
 
 /** One `paused` row per run and day, for a run the owner paused or that a hold covers. */
@@ -198,33 +230,14 @@ function pausedDay(repos: DayRepoSurface, id: number, today: ISODate): Promise<O
   })
 }
 
-async function logPaused(repos: DayRepoSurface, run: IbRunRow, today: ISODate): Promise<void> {
-  const { parts, cycle, morning, waiting } = await ensureCycle(run, repos, today)
-  const assumed = assumedForPlan(assumption(parts, cycle), today)
-  const expectedSplit = await expectedSplitFor(parts, repos, today)
-  const plan = planView({ run, cycle, morning, storedRef: null, date: today, waiting, assumedSplits: assumedSplitViews(parts, cycle), ...assumed, expectedSplit })
-  await repos.ibDayLogRepo.insert(logRow('paused', run.id, cycle.seq, plan))
-}
-
-/** Pauses the run for a suspected split: status, an open hold from today and a paused log row. Null when the run is not active any more. */
-function pauseForSplit(repos: DayRepoSurface, id: number, today: ISODate): Promise<IbRunRow | null> {
-  return withRunLock(id, async () => {
-    const run = await repos.ibRunRepo.get(id)
-    if (!run || run.status !== 'active') return null
-    await repos.ibRunRepo.updateStatus(id, 'paused', 'split-suspected')
-    await repos.ibHoldRepo.insert({ runId: id, fromDate: today, toDate: null, reason: 'split-suspected' })
-    await logPaused(repos, { ...run, status: 'paused', holdReason: 'split-suspected' }, today)
-    return run
-  })
-}
-
 /**
  * A day with no orders: one skipped log row, a hold for today only when the data is missing or cannot be used, and a message.
  * With a split pending the stored close is on the old basis, so the row is logged as a day without its last close.
  * A run that waits to be settled is also told what it waits on, with the buttons that settle it. A run that waits for a split the calendar
- * lists is told which one (no hold: nothing is wrong with the data, the run goes on when the split is answered).
+ * lists is told which one, and so is a run that waits on a pair of splits or on an assumed split that breaks its books (no hold: nothing is
+ * wrong with the data, the run goes on when the split is answered). The day's plan is read with no stored reference, so it holds no jump block.
  */
-function skippedDay(deps: DayDeps, id: number, today: ISODate, reason: 'split-expected'): Promise<Outcome | 'replan'>
+function skippedDay(deps: DayDeps, id: number, today: ISODate, reason: SplitWait): Promise<Outcome | 'replan'>
 function skippedDay(deps: DayDeps, id: number, today: ISODate, reason: IbSkipReason): Promise<Outcome>
 async function skippedDay(deps: DayDeps, id: number, today: ISODate, reason: IbSkipReason): Promise<Outcome | 'replan'> {
   const { repos } = deps
@@ -237,11 +250,14 @@ async function skippedDay(deps: DayDeps, id: number, today: ISODate, reason: IbS
     const morning = reason === 'split-pending' ? { ...replayed, lastClose: null } : replayed
     const assumed = assumedForPlan(assumption(parts, cycle), today)
     const expectedSplit = await expectedSplitFor(parts, repos, today)
-    const plan = planView({ run: fresh, cycle, morning, storedRef: null, date: today, waiting, assumedSplits: assumedSplitViews(parts, cycle), ...assumed, expectedSplit })
+    const plan = planView({
+      run: fresh, cycle, morning, storedRef: null, date: today, waiting, assumedSplits: assumedSplitViews(parts, cycle), ...assumed, expectedSplit,
+      splitBlock: splitBlockFor(parts, null, morning, today, today), splitMismatches: splitMismatchViews(parts, cycle),
+    })
     // A press queued between the plan and this lock may have settled the run: the cycle is open and its orders went out or will.
     // The same holds for a split that was answered or a calendar entry that was dismissed in between: with no orders sent for today the run
     // is not skipped but planned, as an unblocked run is.
-    if (reason === 'unsettled' || reason === 'split-expected') {
+    if (reason === 'unsettled' || reason === 'split-expected' || reason === 'split-merge' || reason === 'split-books') {
       const sent = () => repos.ibDayLogRepo.latestForDate(id, today, SENT_KINDS)
       if (plan.blocked === reason) {
         if (await sent()) return null
@@ -260,7 +276,7 @@ async function skippedDay(deps: DayDeps, id: number, today: ISODate, reason: IbS
   const view = { runId: id, name: step.run.name, ticker: step.run.ticker, date: today }
   const text = reason === 'unsettled'
     ? waitingNotice(view, step.plan, deps)
-    : renderIbSkipped({ ...view, reason, expected: step.plan.expectedSplit ?? undefined }, deps.digestLang)
+    : renderIbSkipped({ ...view, reason, expected: step.plan.expectedSplit ?? undefined, split: splitBlockLine(step.plan.splitBlock) ?? undefined }, deps.digestLang)
   await notifyDay(deps, id, text, 'ib-skipped')
   return 'skipped'
 }

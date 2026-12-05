@@ -60,7 +60,7 @@ describe('IbHoldBanner', () => {
   let changed = 0;
 
   const mount = async (run: IbRunDto, hold: IbSplitHoldDto | null) => {
-    await act(async () => root.render(d(IbHoldBanner, { run, hold, today: '2026-12-08', onChanged: () => (changed += 1) })));
+    await act(async () => root.render(d(IbHoldBanner, { run, hold, today: '2026-12-08', onChanged: async () => void (changed += 1) })));
     await flush();
   };
   const findButton = (text: string) => [...document.querySelectorAll('button')].find((b) => b.textContent === text);

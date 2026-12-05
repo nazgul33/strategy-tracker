@@ -100,6 +100,8 @@ export interface IbCorrectionRow {
   note: string | null; createdAt: string
 }
 export type NewIbCorrection = Omit<IbCorrectionRow, 'id' | 'createdAt'>
+/** A run's answer to an owner's split, written with the owner's row: `replaceId` is the run's own correction it replaces (null for none). */
+export interface IbOwnerAnswer { entry: NewIbCorrection; replaceId: number | null; closing?: IbClosing }
 export interface IbCorrectionRepo {
   /** Ascending effectiveOn, then id. */
   listForRun(runId: number): Promise<IbCorrectionRow[]>
@@ -108,7 +110,14 @@ export interface IbCorrectionRepo {
   deleteById(runId: number, id: number): Promise<void>
 }
 
-export interface IbHoldRow { id: number; runId: number; fromDate: ISODate; toDate: ISODate | null; reason: IbHoldReason }
+export type IbSplitTrigger = 'closes' | 'missing' | 'premarket'
+/** What raised a split hold: the two prices compared as compared (myriadths), null for a close that is missing. */
+export interface IbHoldEvidence { splitTrigger: IbSplitTrigger; priceBefore: bigint | null; priceAfter: bigint | null }
+/** The evidence is null or absent on every hold that is not a split hold and on every hold stored before it was kept. */
+export interface IbHoldRow {
+  id: number; runId: number; fromDate: ISODate; toDate: ISODate | null; reason: IbHoldReason
+  splitTrigger?: IbSplitTrigger | null; priceBefore?: bigint | null; priceAfter?: bigint | null
+}
 export interface IbHoldRepo {
   /** Ascending fromDate, then id. */
   listForRun(runId: number): Promise<IbHoldRow[]>
@@ -163,7 +172,7 @@ export interface IbDayLogRepo {
 
 export * from './repo-types-settle'
 
-export type IbDayNoticeKind = 'take-profit' | 'settle-waiting'
+export type IbDayNoticeKind = 'take-profit' | 'settle-waiting' | 'split-fraction'
 /** What the owner was told about a run on a day, kept only when the message was recorded, so that it is told once. */
 export interface IbDayNoticeRepo {
   has(runId: number, tradeDate: ISODate, kind: IbDayNoticeKind): Promise<boolean>

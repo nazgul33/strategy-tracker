@@ -85,7 +85,7 @@ describe('recordKnownSplits', () => {
     await runWithSplit(s.f, 'ib')
     await runWithSplit(s.f, 'lower-case', 'tqqq')
     await s.f.repos.ibRunRepo.create({ ...defaultIbSettings('SOXL', 200_000), ticker: 'SOXL', name: 'no corrections', costPpm: 0, startDate: '2026-12-01' })
-    expect(await s.f.repos.priceSplitRepo.recordOwner({ ticker: 'TQQQ', effectiveOn: SPLIT_DAY, numerator: 3, denominator: 1 })).toBe(true)
+    expect(await s.f.repos.priceSplitRepo.recordOwner({ ticker: 'TQQQ', effectiveOn: SPLIT_DAY, numerator: 3, denominator: 1 })).toEqual({ recorded: true, correctionId: null })
     s.provider.splits = [SPLIT]
 
     await s.step()

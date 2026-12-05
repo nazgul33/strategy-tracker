@@ -147,7 +147,7 @@ describe('makeSplitRecorder', () => {
 
   it('a split the owner entered is replaced by the provider\'s, and onRecorded is told', async () => {
     const s = await setup()
-    expect(await s.f.repos.priceSplitRepo.recordOwner({ ...AS_RECORDED, numerator: 3, denominator: 2 })).toBe(true)
+    expect(await s.f.repos.priceSplitRepo.recordOwner({ ...AS_RECORDED, numerator: 3, denominator: 2 })).toEqual({ recorded: true, correctionId: null })
 
     expect(await s.record('AAA', [SPLIT])).toEqual({ recorded: 1, pending: 0 })
 
