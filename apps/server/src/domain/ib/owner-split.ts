@@ -4,10 +4,10 @@ import { MAX_SPLIT_PART, normalizeSplitRatio } from '@st/market-data'
 import type { NewPriceSplit, PriceSplitRow } from '../repo-types'
 import { near } from '../split-calendar'
 import { guardCycleEnd, horizonOf } from './cycle-end'
-import { cycleEndedBySplit } from './cycles'
 import { parseNote, releaseSplitHold, wouldBeCorrection } from './corrections'
 import { beginWrite, checkWrite, endWrite, isIsoDate, landing } from './entry'
 import type { IbParts } from './load'
+import { replaceableAnswer } from './replaceable-answer'
 import type { IbCorrectionRow, IbRunRow, NewIbCorrection } from './repo-types'
 import { brokenBy, liveParts, refusedUntilSettled, releaseExplainedSiblings, type IbSplitDeps } from './split-others'
 import { splitAnswerOn } from './splits'
@@ -15,6 +15,7 @@ import { withTickerLocks } from './ticker-locks'
 import { IbAnswerExistsError, IbSplitOthersError, type IbExistingAnswer, type IbWriteAccept } from './write-errors'
 
 export type { IbSplitDeps } from './split-others'
+export { replaceableAnswer }
 
 const isRatioPart = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= MAX_SPLIT_PART
 
@@ -32,16 +33,6 @@ function parseOwnerSplit(body: any, today: ISODate): { effectiveOn: ISODate; num
 
 const sameRatio = (a: { numerator: number; denominator: number }, b: { numerator: number; denominator: number }): boolean =>
   BigInt(a.numerator) * BigInt(b.denominator) === BigInt(a.denominator) * BigInt(b.numerator)
-
-/**
- * A split, manual or no-split correction dated the entered day inside the run's latest cycle (not before its start, the latest cycle not
- * ended) that no ended cycle stands on (`cycleEndedBySplit`: the answer the previous cycle ended on). Anything else is locked.
- */
-export function replaceableAnswer(parts: IbParts, answer: IbCorrectionRow, ended: boolean): boolean {
-  const latest = parts.cycles.at(-1)
-  if (latest === undefined || ended || answer.kind === 'cash' || answer.effectiveOn < latest.startDate) return false
-  return cycleEndedBySplit(parts, answer.effectiveOn) === null
-}
 
 /** The answer as the 409 names it. */
 const existingOf = (a: IbCorrectionRow, kind: IbExistingAnswer['kind']): IbExistingAnswer => ({

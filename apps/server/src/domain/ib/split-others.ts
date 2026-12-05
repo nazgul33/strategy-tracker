@@ -9,14 +9,14 @@ import { releaseExplainedHold } from './split-hold'
 
 export interface IbSplitDeps { repos: IbLoadRepos & { priceSplitRepo: PriceSplitRepo; ibRunRepo: IbRunRepo; ibCorrectionRepo: IbCorrectionRepo }; now: NyNow }
 
-const isLive = (run: Pick<IbRunRow, 'status'>): boolean => run.status === 'active' || run.status === 'paused'
+export const isLive = (run: Pick<IbRunRow, 'status'>): boolean => run.status === 'active' || run.status === 'paused'
 
 /** The parts of the live runs (active, paused) of `runs`, as of the order day `target`. Call inside their locks (`withTickerLocks`). */
 export const liveParts = (runs: readonly IbRunRow[], repos: IbSplitDeps['repos'], target: ISODate): Promise<IbParts[]> =>
   Promise.all(runs.filter(isLive).map((r) => loadIbParts(r, repos, target)))
 
 /** Whether the booked entries of the run's latest cycle pass the books check and the cycle-end check. A run with no cycle passes. */
-function holds(parts: IbParts, target: ISODate): boolean {
+export function holds(parts: IbParts, target: ISODate): boolean {
   const cycle = parts.cycles.at(-1)
   if (cycle === undefined) return true
   try {

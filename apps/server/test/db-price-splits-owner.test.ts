@@ -143,6 +143,9 @@ describeIf('price split repository, owner answers (real repos)', () => {
     expect(await repos.priceSplitRepo.keepApart(ticker.toLowerCase(), DAY)).toBe(true)
 
     expect((await repos.priceSplitRepo.listForTicker(ticker)).map((r) => r.keptApart)).toEqual([true, false])
+    // a second call changes nothing and still answers true: the row is there (matched rows count)
+    expect(await repos.priceSplitRepo.keepApart(ticker, DAY)).toBe(true)
+    expect((await repos.priceSplitRepo.listForTicker(ticker)).map((r) => r.keptApart)).toEqual([true, false])
     expect(await repos.priceSplitRepo.keepApart(ticker, '2026-12-20')).toBe(false)
     expect(await repos.priceSplitRepo.keepApart(ticker, '2026-12-18')).toBe(false)
   })

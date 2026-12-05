@@ -52,6 +52,14 @@ export function renderIbSplitFraction(
   })
 }
 
+export interface IbSplitMergeView { ticker: string; num: number; den: number; ownerOn: string; providerOn: string }
+
+/** The owner's split and the provider's record of it a few days off were merged by themselves (`ib-split-merged`). */
+export const renderIbSplitMerged = (v: IbSplitMergeView, lang: Lang): string => t('ib-split-merged', lang, { ...v })
+
+/** The owner's split and the provider's record may be the same split and the owner decides (`ib-split-merge-ask`). */
+export const renderIbSplitMergeAsk = (v: IbSplitMergeView, lang: Lang): string => t('ib-split-merge-ask', lang, { ...v })
+
 /** A split ratio in words (`2-for-1`), or, when the calendar's text could not be read, the text as given. */
 export function ratioLabel(numerator: number | null, denominator: number | null, text: string, lang: Lang): string {
   return numerator !== null && denominator !== null ? t('ratio-split', lang, { num: numerator, den: denominator }) : t('ratio-unread', lang, { text })

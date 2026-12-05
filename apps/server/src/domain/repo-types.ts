@@ -155,7 +155,8 @@ export interface PriceSplitRepo {
   recordOwner(split: NewPriceSplit, answer?: IbOwnerAnswer): Promise<{ recorded: boolean; correctionId: number | null }>
   /**
    * One transaction: the corrections `moves` get `effective_on = providerOn`, the owner's row of `ownerOn` is deleted, the closing is
-   * written. False, nothing written, when no owner's row of that day is left.
+   * written. False, nothing written, when no owner's row of that day is left. `moves` are re-dated by id only, so the caller passes the
+   * answers dated the owner's day, worked out under the locks of every IB run on the ticker (`mergeMoves`).
    */
   mergeOwner(ticker: string, ownerOn: ISODate, providerOn: ISODate, moves: readonly number[], close?: { runId: number; closing: IbClosing }): Promise<boolean>
   /** Sets `kept_apart` on the owner's row of that day; false when there is none. */

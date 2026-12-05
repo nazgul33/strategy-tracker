@@ -141,6 +141,14 @@ export const IB_CATALOG: Record<string, MsgEntry> = {
     en: '{ticker}: prices moved like a {num}-for-{den} split on {date} ({before} → {after}), and the provider reports none. Orders still go out. If it was a split, enter it on the run\'s page (Corrections, "Enter a split"). Runs: {runs}',
     ko: '{ticker}: {date}에 가격이 {num}대 {den} 분할처럼 움직였지만({before} → {after}) 가격 제공처는 분할을 보고하지 않았습니다. 주문은 그대로 나갑니다. 분할이었다면 런 페이지(보정 탭, "분할 입력")에서 입력하세요. 런: {runs}',
   },
+  'ib-split-merged': {
+    en: '{ticker}: the {num}-for-{den} split you entered for {ownerOn} is the provider\'s split of {providerOn}. The answers moved to {providerOn} and your entry was removed.',
+    ko: '{ticker}: {ownerOn}로 직접 입력한 {num}대 {den} 분할은 가격 제공처가 보고한 {providerOn}의 분할과 같습니다. 답을 {providerOn}로 옮기고 직접 입력한 분할은 삭제했습니다.',
+  },
+  'ib-split-merge-ask': {
+    en: '{ticker}: the provider reports a {num}-for-{den} split on {providerOn}, and you entered one for {ownerOn}. Both count, and no orders go out for the runs on this ticker, until you decide on a run\'s page whether they are the same split.',
+    ko: '{ticker}: 가격 제공처가 {providerOn}에 {num}대 {den} 분할을 보고했고, {ownerOn}로 직접 입력한 분할도 있습니다. 같은 분할인지 런 페이지에서 정할 때까지 두 분할이 모두 반영되고 이 종목의 런에는 주문이 나가지 않습니다.',
+  },
   'ib-skipped-split-merge': {
     en: '{name}  {ticker} — No orders today ({date}): the {num}-for-{den} split you entered for {ownerOn} and the provider\'s of {providerOn} may be the same split, and both count now. Decide on the run\'s page.',
     ko: '{name}  {ticker} — 오늘({date}) 주문이 없습니다: {ownerOn}로 직접 입력한 {num}대 {den} 분할과 가격 제공처의 {providerOn} 분할이 같은 분할일 수 있는데 지금은 둘 다 반영됩니다. 런 페이지에서 정하세요.',
