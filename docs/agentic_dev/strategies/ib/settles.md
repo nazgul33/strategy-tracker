@@ -1,0 +1,80 @@
+# IB: Settles
+Scope: settling an IB run's assumed days ("Filled as assumed" and "Edit and book"), the settle record in `ib_settles`, the orders sent after a settle, and the Undo of the latest settle.
+Read with: [Assumed fills](assumed.md), [Writes](writes.md).
+Main code: `apps/server/src/domain/ib/settle.ts`, `apps/server/src/domain/ib/settle-undo.ts`, `apps/server/src/db/repos-ib-settle.ts`, `apps/server/src/http/routes/ib-entries.ts`, `apps/server/src/wire/ib-orders.ts`
+
+## Two ways settle an assumed day
+Two ways settle an [assumed day](assumed.md#an-assumed-day): "Filled as assumed" and "Edit and book". Each is one transaction of the settle record, its fills and its marks, under the run lock. Both store each fill's place ([A fill has a place in its day](assumed.md#a-fill-has-a-place-in-its-day)). Both take the lock of an ended cycle ([The lock](writes.md#the-lock-beginwrite-and-landing)): a day of an ended cycle answers 422 `ib-cycle-closed`. An early day (the order day or the day not counted yet) cannot be settled before its close is stored: both see assumed days only.
+- Code: `apps/server/src/domain/ib/settle.ts` (`settleAsAssumed`, `settleByHand`)
+- Spec: `docs/superpowers/specs/2026-11-29-ib-assumed-fills-design.md` (Part 2)
+
+## "Filled as assumed"
+`POST /api/ib/runs/:id/assumed` with `{ through }` books the assumed fills of every unflagged assumed day up to that day and marks those days `assumed`. The fills are booked as the assumption stands under the lock: source `assumed`, the order's kind and price (none for a MOC order) and the assumed fee, in the order the assumption numbers them, so the stored ids keep that order and no figure moves. A day with nothing assumed filled gets its mark only. A flagged day is left: the owner settles it by hand.
+
+When the booked fills would end the cycle on a morning M, the press stops there: the days from M on are left and listed as `old-cycle` (orders were sent on them for a cycle that is over). It moves no figure within the cycle; when it ends the cycle, the days it leaves from the end morning on stop counting once the next cycle opens.
+
+In this order: `through` that is not a real day is `invalid-date`; a press with no day to book answers at once and writes nothing; then the lock (`landing`); then `checkWrite` on the run with those days booked and marked, whose `ib-settle-first` is answered `ib-settle-with-later` (a booked fill fits only together with a later assumed day; any other code stays as it is); then [the cycle end](#a-settle-that-ends-the-cycle); then `ib-settle-flagged-first` when any day the press leaves (or the day not counted yet) would be judged differently afterwards (another flag or other fills): the owner books the flagged days by hand first. The answer is 200 `{ days, left, fillIds, resent }`: `days` the days settled, each with its number of fills, and `left` the days up to `through` not settled, each with its flag.
+- Code: `apps/server/src/domain/ib/settle.ts` (`settleAsAssumed`, `endAfterBooking`, `leftDays`), `apps/server/src/domain/ib/cycle-end.ts` (`assumedFillsOf`), `apps/server/src/http/routes/ib-entries.ts` (`ibEntriesRouter`)
+- Tests: `apps/server/test/http-ib-settle.test.ts`, `apps/server/test/http-ib-settle-left.test.ts`, `apps/server/test/http-ib-settle-candles.test.ts`
+
+## "Edit and book"
+`PUT /api/ib/runs/:id/assumed/:date` with `{ fills }` books the owner's fills for one assumed day (at most 50, possibly none: no fills records that nothing filled) as manual fills and marks the day `manual`. The mark settles the day whatever the fills are.
+
+In this order (decision 14 of the G5 design): the date (`invalid-date`); the body (`invalid-body` when `fills` is not an array or has more than 50); each fill read as a typed fill, with the day as its date whatever the body says (a typed fill's codes); then the lock (`landing`: `ib-before-start`, `ib-cycle-closed`); then `ib-day-not-assumed` for any day that is not an assumed day of the latest cycle (an early day too; a flagged assumed day is accepted); then `checkWrite` with its own codes; then [the cycle end](#a-settle-that-ends-the-cycle).
+
+Each line's place follows the typed rule, its box included. The fills that answer a limit order of that day are stored before the others and those after the close last (`limitFirst`), as the assumption counts them; the day's orders are the day's as judged ([A day's orders as judged](assumed.md#a-days-orders-as-judged)), or the newest sent row's for a flagged day. The answer is 201 `{ ids, resent }`, `ids` the owner's own fills.
+- Code: `apps/server/src/domain/ib/settle.ts` (`settleByHand`, `limitFirst`), `apps/server/src/domain/ib/booking.ts` (`parseIbFill`)
+- Tests: `apps/server/test/http-ib-settle-by-hand.test.ts`, `apps/server/test/http-ib-settle-by-hand-order.test.ts`
+
+## A settle that ends the cycle
+A settle that ends the cycle ("Filled as assumed" through the sell-out day or later, or an "Edit and book" whose fills sell out) asks first: 409 `ib-cycle-ends` with `book` the days it books before the end morning ([A write that ends the cycle](writes.md#a-write-that-ends-the-cycle)). With `acceptCycleEnd: true` it books every open day before the end morning (each assumed day before it is booked as assumed and marked `assumed`) and writes its record with `ended_cycle` true; for "Edit and book" those days come first in the stored ids, then the owner's lines.
+
+It is refused with 422 `ib-cycle-end-blocked` while a day before the end is flagged or has no stored close, so a "Filled as assumed" press that would end the cycle books nothing then. `ib-settle-with-later` and `ib-settle-flagged-first` keep their meaning for a press that does not end the cycle and for the days it leaves from the end morning on. "Edit and book" is never held to its day's close (`sale-before-close` does not apply: its mark settles the day).
+- Code: `apps/server/src/domain/ib/settle.ts` (`settleAsAssumed`, `settleByHand`), `apps/server/src/domain/ib/cycle-end.ts` (`endsCycleAfter`, `bookDays`)
+- Tests: `apps/server/test/http-ib-settle-ends.test.ts`, `apps/server/test/http-ib-settle-cycle-end.test.ts`, `apps/server/test/http-ib-settle-blocked.test.ts`
+- Spec: `docs/superpowers/specs/2026-12-04-ib-fills-vs-assumed-design.md` (decisions 15 and 16)
+
+## The settle record
+Every settle writes a record in `ib_settles` in its transaction (`ibSettledDayRepo.settle(runId, { cycleId, how, endedCycle }, days, fills)`): `how` `assumed` ("Filled as assumed") or `manual` ("Edit and book"), `ended_cycle`, and the run's greatest fill and correction ids right after the settle's own fills, `fill_high_id` and `correction_high_id`. The fills (`ib_fills.settle_id`) and the marks (`ib_settled_days.settle_id`) carry its id. A settle that books nothing, marks nothing and does not end the cycle writes no record; a record that ends the cycle is written even then, because it is what locks the cycle. A mark that is already there is kept as it is.
+
+Any other write that ends a cycle writes a record with `how` `close` ([IbClosing](writes.md#ibclosing-an-accepted-end-in-the-writes-transaction)). Marks are written only by the two settles and by an accepted cycle end (`assumed`, for the days it books), and only the Undo of a settle removes them.
+- Code: `apps/server/src/db/repos-ib-settle.ts` (`writeSettle`, `writeClosing`, `getIbSettleRepos`)
+- Tests: `apps/server/test/db-ib-settle.test.ts`, `apps/server/test/db-ib-settled.test.ts`, `apps/server/test/ib-fakes-settle.test.ts`, `apps/server/test/migration-sql-ib-settles.test.ts`
+
+## Orders sent after a settle
+After either settle, by the Telegram button or on the web, when the order day's final orders differ from the ones last sent (or none were sent), they go to every allowed chat and are logged as a `resend` row (`sendChangedOrders`, `resendIfChanged`; nothing for a blocked or provisional plan; their options are in `docs/agentic_dev/strategies/ib/morning.md`). Orders that replace earlier ones say so, and the two routes answer `resent` ("Filled as assumed" only when it settled a day). The button's reply goes to the pressing chat. `sendChangedOrders` never throws: the settle is done, and a failure is logged. When the next cycle cannot be opened after a committed settle or Undo, the failure is logged and the next read opens it (`openNextCycle`).
+
+A typed fill resends nothing. The run detail's `sent` (`none`, `same` or `differs`: the plan against the row last sent for its day, also for a blocked plan; `docs/agentic_dev/strategies/ib/day-log.md`) lets the run page say that the shown orders were not sent, differ from the sent ones, or were sent before the plan had none, and the owner resends them (`POST /api/ib/runs/:id/resend`).
+- Code: `apps/server/src/wire/ib-orders.ts` (`sendChangedOrders`), `apps/server/src/domain/ib/resend.ts` (`resendIfChanged`), `apps/server/src/domain/ib/settle.ts` (`openNextCycle`)
+- Tests: `apps/server/test/http-ib-settle-resend.test.ts`, `apps/server/test/http-ib-settle-late-failure.test.ts`
+
+## Undo the latest settle
+`DELETE /api/ib/runs/:id/settles/:settleId` (`undoIbSettle`, `ibSettleRepo.undo`) deletes the newest record of the latest cycle with its fills (as they stand now: an edited fill of it goes too) and its marks in one transaction, so that its days are assumed again, and sends the changed orders of the order day as a settle does. Under the run lock, in this order:
+1. 404 `not found`: no such record of the run.
+2. 422 `ib-cycle-closed`: the record ended the cycle (this covers the `close` record of an accepted end and the days it booked), or its cycle is not the latest, or the latest cycle has ended.
+3. 409 `ib-settle-not-latest`: not the newest record of its cycle.
+4. 409 `ib-settle-has-later`: a fill or a correction with an id above the record's `fill_high_id` or `correction_high_id`. A typed fill, a confirm, "Confirm all", a split answer, an owner's split and a cash correction all count; one deleted again no longer does; an edit or a delete of the settle's own fills never does.
+5. The booked entries without the record's fills and marks must pass the books check and the cycle-end check on their own (`checkBooked`, their own codes, no remap to `ib-settle-first`).
+6. 422 `ib-undo-ends-cycle`: the cycle would end or look ended without them (an older fill edited after the settle can rest on the settle's fills).
+
+An Undo never ends a cycle and asks no acceptance. The answer is `{ days, fills, resent }`. A settle made before migration `0038`, one that ended its cycle, a typed fill and a confirm cannot be undone.
+- Code: `apps/server/src/domain/ib/settle-undo.ts` (`undoIbSettle`, `hasLaterEntry`), `apps/server/src/db/repos-ib-settle.ts` (`undo`)
+- Tests: `apps/server/test/ib-settle-undo.test.ts`, `apps/server/test/http-ib-settle-undo.test.ts`
+- Spec: `docs/superpowers/specs/2026-12-04-ib-fills-vs-assumed-design.md` (decision 11)
+
+## What the run detail says about settles
+`lastSettle` (`lastSettleView`) is the latest cycle's newest record as `{ id, how, days, fills, at, undoable, blockedBy }`, null for a cycle with no record: `days` the marks that carry its id, ascending; `fills` the fills that carry it now; `at` an ISO instant; `blockedBy` `ended-cycle` (the record ended the cycle) or `later-entry` (a fill or a correction was written after it), null when it can be undone. It does not predict `ib-undo-ends-cycle`, so the button shows and the press gets the refusal.
+
+`settledByFills` lists the days of the latest cycle that would be assumed days but for their booked fills: trading days with sent orders, from the cycle's start and the run's `assume_from` (none when that is null), on or before today, with no mark and at least one booked fill that is not a take-profit fill, each with those fills' ids, oldest first.
+- Code: `apps/server/src/domain/ib/settle-undo.ts` (`lastSettleView`), `apps/server/src/domain/ib/assumed-views.ts` (`settledByFills`)
+- Tests: `apps/server/test/ib-settled-by-fills.test.ts`
+
+## The Undo on the web
+The Pending tab shows one line for `lastSettle` (`IbSettleUndo.tsx`, rendered by `IbPendingPanel`: "Last settle: ...", with the reason while it is blocked) and the button "Undo" with its question. A refused Undo closes its dialog and the refusal is worded on the tab; the dialog acts only on the settle it was opened for; and the panel's busy guard covers the Undo too.
+- Code: `apps/web/src/components/ib/IbSettleUndo.tsx` (`IbSettleUndo`), `apps/web/src/components/ib/IbPendingPanel.tsx` (`IbPendingPanel`)
+- Tests: `apps/web/src/components/ib/IbSettleUndo.test.tsx`, `apps/web/src/components/ib/IbPendingPanelUndo.test.tsx`
+
+## Known limits
+- "Filled as assumed" books the assumption as it stands when it is pressed, which after a late candle can differ from what the message above it showed: `docs/superpowers/followups/2026-12-01-ib-candles-in-use-followups.md`.
+- No Undo of a settle older than the latest, of one made before this change or of one that ended its cycle, and no Telegram text speaks of the Undo: `docs/superpowers/followups/2026-12-04-ib-fills-vs-assumed-followups.md`.
+- A cycle end is refused while a day before it is flagged or waits for its close, so a press that would end the cycle books nothing: `docs/superpowers/followups/2026-12-04-ib-fills-vs-assumed-followups.md`.
