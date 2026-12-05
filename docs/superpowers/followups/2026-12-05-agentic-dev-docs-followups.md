@@ -32,7 +32,7 @@ One row per unit. "Starts with" is the unit's first 80 characters as `list` prin
 | O-18 | Design: `docs/superpowers/specs/2026-11-29-strategy-menus-design.md`. | `docs/agentic_dev/shared/web-shell.md`, `docs/agentic_dev/shared/capture-and-bot.md` |
 | O-19 | Intraday candles (30-minute candles of the pre-market, the regular session and t | `docs/agentic_dev/shared/README.md` (Design record: "Intraday candles") |
 | O-20 | The holds of a ticker's candles (when a hold starts and ends, what it remembers, | `docs/agentic_dev/shared/README.md` (Design record: "Candle holds") |
-| O-21 | The split calendar (Nasdaq.com's list of announced stock splits, read three time | `docs/agentic_dev/shared/README.md` (design record) |
+| O-21 | The split calendar (Nasdaq.com's list of announced stock splits, read three time | `docs/agentic_dev/shared/README.md` (Design record: "Split calendar"); the topic's summary is the two files' Scope lines; the plan path is also in `docs/agentic_dev/shared/split-calendar.md` ("Known limits", with the followups file's warning that the plan predates the build's rulings) |
 | O-22 | Infinite Buying reads the candles (the take-profit is judged by the candles of e | `docs/agentic_dev/strategies/ib/history.md` |
 | O-23 | Candles for simulations (stage 1 of the Infinite Buying simulator; stage 2 is th | `docs/agentic_dev/shared/README.md` (Design record: "Candles for simulations") |
 | O-24 | The Infinite Buying simulator (stage 2; stage 3, the run page's cycle view, is t | `docs/agentic_dev/strategies/ib/history.md` |
@@ -136,15 +136,15 @@ One row per unit. "Starts with" is the unit's first 80 characters as `list` prin
 | C-22 | - The daily candle notice (`notifyPriceBars`, `barState` and `barWhy` in `wire/p | `docs/agentic_dev/shared/candles-job.md` ("The daily candle notice", "The notice's day is kept only when a copy was recorded", "barState: a ticker's state", "barWhy: why a ticker is behind or has no candles") |
 | C-23 | - The owner's list of extra tickers is the setting `barTickers` (stored as the l | `docs/agentic_dev/shared/candles-ui.md` ("The owner's list: barTickers", "GET /api/price-bars/status", "POST /api/price-bars/:ticker/restart", "The Settings field and the candle table", "The state cell", "The routes a simulation uses", "GET /api/price-bars/:ticker/ready", "POST /api/price-bars/:ticker/collect", "Removed or legacy"), `docs/agentic_dev/shared/candles-job.md` ("barUseStep: stamp, tell, remove or wait": the definition of `removeOn`) |
 | C-24 | - The daily check of the stored candles (`runBarRemoval` in `pipeline/bar-remova | `docs/agentic_dev/shared/candles-job.md` ("The daily removal check", "What is in use", "barUseStep: stamp, tell, remove or wait", "The removal message", "A removal", "A ticker's life") |
-| C-25 | - The split calendar is Nasdaq.com's stock splits list (`https://api.nasdaq.com/ | `docs/agentic_dev/shared/split-calendar.md` |
-| C-26 | - `split_calendar` (`db/schema-split-calendar.ts`, migration `0031`) holds the e | `docs/agentic_dev/shared/split-calendar.md` |
-| C-27 | - An entry is *gone* when `missed` is 2 or more (`isGone` in `domain/split-calen | `docs/agentic_dev/shared/split-calendar.md` |
-| C-28 | - The calendar job (`runSplitCalendar` in `pipeline/split-calendar.ts`; `DayDeps | `docs/agentic_dev/shared/split-calendar.md` |
-| C-29 | - A hold's explanation is worked out when it is asked for and never stored (`hol | `docs/agentic_dev/shared/split-decisions.md` |
-| C-30 | - The decisions (`loadSplitBoard` in `domain/split-decisions.ts`) are worked out | `docs/agentic_dev/shared/split-decisions.md` |
-| C-31 | - The routes of the split calendar (`http/routes/split-calendar.ts`, mounted by  | `docs/agentic_dev/shared/split-decisions.md` |
-| C-32 | - The decision messages (`notifySplitDecisions` in `wire/split-decisions-notice. | `docs/agentic_dev/shared/split-decisions.md` |
-| C-33 | - On the web the Settings page (`pages/Settings.tsx`) reads the board (`GET /api | `docs/agentic_dev/shared/split-decisions.md` |
+| C-25 | - The split calendar is Nasdaq.com's stock splits list (`https://api.nasdaq.com/ | `docs/agentic_dev/shared/split-calendar.md` ("The calendar never records a split", "Reading the list", "Ratio texts", "A complete answer") |
+| C-26 | - `split_calendar` (`db/schema-split-calendar.ts`, migration `0031`) holds the e | `docs/agentic_dev/shared/split-calendar.md` ("The table `split_calendar`", "Applying an answer", "The repository's reads and marks") |
+| C-27 | - An entry is *gone* when `missed` is 2 or more (`isGone` in `domain/split-calen | `docs/agentic_dev/shared/split-calendar.md` ("Gone and open", "Recorded, answered and near", "The last read and stale") |
+| C-28 | - The calendar job (`runSplitCalendar` in `pipeline/split-calendar.ts`; `DayDeps | `docs/agentic_dev/shared/split-calendar.md` ("The calendar job", "A read that lacks most of the listed entries is refused", "The advance notice") |
+| C-29 | - A hold's explanation is worked out when it is asked for and never stored (`hol | `docs/agentic_dev/shared/split-decisions.md` ("A hold's explanation", "Which explanation applies") |
+| C-30 | - The decisions (`loadSplitBoard` in `domain/split-decisions.ts`) are worked out | `docs/agentic_dev/shared/split-decisions.md` ("The board", "Prices changed", "Ratios differ", "Not seen"), `docs/agentic_dev/shared/split-calendar.md` ("Entry states": the entries' states and which entries are listed) |
+| C-31 | - The routes of the split calendar (`http/routes/split-calendar.ts`, mounted by  | `docs/agentic_dev/shared/split-decisions.md` ("GET /api/split-calendar", "POST /api/split-calendar/:id/decision"; the sentence on a correction that covers one run is in "Not seen") |
+| C-32 | - The decision messages (`notifySplitDecisions` in `wire/split-decisions-notice. | `docs/agentic_dev/shared/split-decisions.md` ("The decision messages", "When an item is told again") |
+| C-33 | - On the web the Settings page (`pages/Settings.tsx`) reads the board (`GET /api | `docs/agentic_dev/shared/split-decisions.md` ("The Settings page reads both lists", "Needs your decision", "The restart dialog", "The calendar table") |
 | C-34 | - Every request to the price provider has a 15-second limit (`REQUEST_TIMEOUT_MS | `docs/agentic_dev/shared/prices-and-closes.md` |
 | C-35 | - An IB run's position, T and mode are never stored: they are replayed from `ib_ | `docs/agentic_dev/strategies/ib/engine.md` (the replay), `docs/agentic_dev/strategies/ib/day-log.md` (`ib_day_logs` and the sent rows) |
 | C-36 | - The reverse threshold of an IB run (`reverseAboveTenths`, in tenths of T: 175  | `docs/agentic_dev/strategies/ib/reverse.md` |
@@ -213,6 +213,8 @@ What the old `AGENTS.md` (or a spec) said where the code does something else. Th
 
 | Doc | Old text said | Code does | Code | Looks like a bug? |
 |---|---|---|---|---|
+| `AGENTS.md` (C-25) | "a row with no symbol, no ratio text or a date that is not a day" is left out | A row is left out only when its `ratio` field is not a string; a `ratio` that is an empty string is kept, with null `numerator` and `denominator` (an entry whose ratio could not be read) | `packages/market-data/src/split-calendar.ts` (`parseSplitCalendar`) | Possibly: such an entry counts as an unreadable listed split (an IB run on the ticker would be blocked by it); Nasdaq is not known to send an empty ratio |
+| `apps/web/src/api.splitcalendar.ts` (comment on `SplitBoardDto.entries`) | the entries come "ascending day, then ticker" | `loadSplitBoard` sorts by `byDay` (day, then id), which never returns 0 for two entries, so its ticker tie-break never runs: ascending day, then id | `apps/server/src/domain/split-decisions.ts` (`loadSplitBoard`) | No (the web table sorts again, newest day first, then ticker) |
 
 ## Dropped tokens
 
