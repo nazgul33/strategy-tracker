@@ -18,5 +18,8 @@ Scope: the Infinite Buying strategy (the V4.0 method): its runs and cycles, the 
 | [splits.md](splits.md) | Assumed splits and the owner's answers (split, fix shares and price, no split) and their take-back, ratio mismatches, the owner's split (entry, replace, ticker locks, other runs, removal), pairs of an owner's and a provider's split and their merge | `apps/server/src/domain/ib/owner-split.ts` |
 | [split-holds.md](split-holds.md) | Split holds (triggers, the answers that cover them, the splits that explain them, release, view), the plan's split block (merge, books, jump), the pre-market jump hold and the fractional notice | `apps/server/src/domain/ib/split-hold.ts` |
 | [split-expected.md](split-expected.md) | Runs blocked by a split the calendar expects, how the 04:30 job waits on the split blocks, and what follows a recorded split (`makeIbAfterSplit`) | `apps/server/src/wire/ib-after-split.ts` |
+| [capture.md](capture.md) | Screenshot intake: the waiting rows it writes, the bounds of the vision read, the reply, matching against booked/waiting/rejected fills, the six labels, possible-duplicate marks and loose booked fills. | `apps/server/src/domain/ib/capture.ts` |
+| [pending.md](pending.md) | The waiting-row routes (list, edit, confirm with `seen`, reject, "Confirm all" day by day), their refusals, what a confirm books, and the waiting counts. | `apps/server/src/domain/ib/pending-all.ts` |
+| [vision-review.md](vision-review.md) | What a row remembers of the read, edited rows, frozen records, keeping and deleting screenshots, the start-up sweep, the IB Vision review routes and page, and the keep question. | `apps/server/src/domain/ib/pending-review.ts` |
 
 ## Design record
