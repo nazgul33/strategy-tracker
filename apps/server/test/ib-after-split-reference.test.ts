@@ -74,6 +74,7 @@ describe('after a split is recorded: the day\'s reference price', () => {
       expect(s.sent).toHaveLength(1)
       const said = log.mock.calls.filter((c) => String(c[0]).includes('no pre-market price'))
       expect(said).toEqual([['ib orders after a recorded split: no pre-market price for the day, the plan is provisional:', { ticker: 'TQQQ', day: IB_TODAY }]])
+      expect(error.mock.calls.filter((c) => String(c[0]).includes('ib orders after a recorded split failed'))).toEqual([])
     } finally {
       error.mockRestore()
       log.mockRestore()

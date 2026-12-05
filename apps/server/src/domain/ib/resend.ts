@@ -6,7 +6,6 @@ import { assumedForPlan, type IbAssumedDayView } from './assumed-views'
 import { logRow, ordersViewOf } from './day-log'
 import type { IbParts } from './load'
 import { MORNING_PASS_AT } from './order-day'
-import { readingReference } from './reference-price'
 import type { IbCycleRow, IbDayLogRow, IbRunRow } from './repo-types'
 import { readForPlan, type IbReadDeps } from './runs'
 import { SENT_KINDS } from './sent-orders'
@@ -18,7 +17,7 @@ export interface OrderDayPlan { parts: IbParts; cycle: IbCycleRow; plan: IbPlanV
 /** Inside the run lock: the order day's plan as the run page shows it, with what it was read from. */
 export async function orderDayPlan(run: IbRunRow, deps: IbReadDeps): Promise<OrderDayPlan> {
   const { parts, cycle, morning, waiting, target, expectedSplit } = await readForPlan(run, deps)
-  const storedRef = await readingReference(deps, parts.run.ticker, target)
+  const storedRef = await deps.repos.ibRefPriceRepo.get(parts.run.ticker, target)
   const plan = planView({
     run: parts.run, cycle, morning, storedRef, date: target, waiting, assumedSplits: assumedSplitViews(parts, cycle),
     ...assumedForPlan(assumption(parts, cycle), target), expectedSplit,
@@ -76,8 +75,9 @@ export function logIbPlan(
 }
 
 /**
- * The order day's orders, logged as a `resend` row, when they are final (the day's reference price is stored) and differ from the
- * ones last sent for that day, or none were sent. Null otherwise; nothing is written then.
+ * The order day's orders, logged as a `resend` row, when they differ from the ones last sent for that day, or none were sent. A
+ * provisional plan (no reference price stored for the day) is left alone unless `sendProvisional` says to send it. Null otherwise;
+ * nothing is written then.
  * `chunks` is the Telegram text, to be sent after the lock is released, and `plan` what its buttons are built from.
  * Like every read of the run it first freezes the next cycle when the last one has ended; a caller that has just written has done that.
  * `onlyReplace`: orders are only ever replaced, never sent first: a plan against which nothing was sent for its day answers null too.

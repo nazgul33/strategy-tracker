@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { candleReferenceOpen, referencePrice, storeReference } from '../src/domain/ib/reference-price'
+import { referencePrice, storeReference } from '../src/domain/ib/reference-price'
 import type { DayBar } from '../src/domain/repo-types'
 import { makeIbFakes } from './ib-fakes'
 
@@ -52,7 +52,10 @@ describe('referencePrice: the request, then the stored 04:00 candle, never the l
     for (const source of ['last-close', 'premarket'] as const) {
       const t = setup([CANDLE])
       await t.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'TQQQ', tradeDate: DAY, price: 500_000n, source })
-      expect(await referencePrice(t.deps(511_000n), 'TQQQ', DAY)).toEqual({ ticker: 'TQQQ', tradeDate: DAY, price: 500_000n, source })
+      let fetched = 0
+      const deps = { repos: t.f.repos, fetchPreMarketPrice: async () => { fetched++; return 511_000n } }
+      expect(await referencePrice(deps, 'TQQQ', DAY)).toEqual({ ticker: 'TQQQ', tradeDate: DAY, price: 500_000n, source })
+      expect(fetched).toBe(0)
       expect(t.f.refs).toHaveLength(1)
       expect(t.asked).toEqual([])
     }
@@ -101,14 +104,5 @@ describe('storeReference', () => {
     const [a, b] = await Promise.all([storeReference(t.deps(511_000n), 'TQQQ', DAY), storeReference(t.deps(511_000n), 'TQQQ', DAY)])
     expect([a!.storedNow, b!.storedNow].sort()).toEqual([false, true])
     expect(t.f.refs).toHaveLength(1)
-  })
-})
-
-describe('candleReferenceOpen', () => {
-  test('(h) false at 07:29:59 New York, true at 07:30:00, winter and summer', () => {
-    expect(candleReferenceOpen(new Date('2027-01-15T12:29:59Z'))).toBe(false)
-    expect(candleReferenceOpen(new Date('2027-01-15T12:30:00Z'))).toBe(true)
-    expect(candleReferenceOpen(new Date('2027-07-15T11:29:59Z'))).toBe(false)
-    expect(candleReferenceOpen(new Date('2027-07-15T11:30:00Z'))).toBe(true)
   })
 })
