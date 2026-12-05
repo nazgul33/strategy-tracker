@@ -124,7 +124,9 @@ export function decideIbSplitMerge(
       const ending = endedBy(others.map((p) => p.parts), mergedOf, target, laterDay(pair))
       if (ending.length > 0) throw new IbSplitOthersError('ib-split-ends-other-run', ending)
       if (heldBack !== null) throw heldBack
-      const closing = guardCycleEnd(run, mine.merged, latest, horizonOf(target, [laterDay(pair)]), null, accept)
+      // A run whose latest cycle is ended already (it has no move, `landing` would refuse one) writes nothing of its own and the merge does not end
+      // its cycle: no cycle-end guard and no closing, so nothing is written into the ended cycle.
+      const closing = ended ? undefined : guardCycleEnd(run, mine.merged, latest, horizonOf(target, [laterDay(pair)]), null, accept)
       const done = await repos.priceSplitRepo.mergeOwner(
         current.ticker, pair.ownerOn, pair.providerOn, plans.flatMap((p) => p.moves), closing === undefined ? undefined : { runId: run.id, closing },
       )
