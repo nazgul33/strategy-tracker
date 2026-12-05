@@ -1,0 +1,180 @@
+import { describe, expect, test } from 'bun:test'
+import type { OHLCBar, SplitEvent } from '@st/market-data'
+import { explainsHold } from '../src/domain/ib/split-hold'
+import type { IbHoldEvidence, IbSplitTrigger } from '../src/domain/ib/repo-types'
+import { makeSplitRecorder } from '../src/market/splits'
+import { makeIbAfterSplit, releaseExplainedHolds } from '../src/wire/ib-after-split'
+import { IB_PREV, IB_TODAY, ibDaySetup, ibFill, seedCloses, silence } from './ib-day-fixture'
+
+const FRI = '2026-12-04'
+const THU = '2026-12-03'
+const AT_09_40 = () => new Date(`${IB_TODAY}T14:40:00Z`) // winter: New York is UTC-5
+const bar = (date: string, close: bigint): OHLCBar => ({ date, open: close, high: close, low: close, close })
+
+type Setup = Awaited<ReturnType<typeof ibDaySetup>>
+
+/** A run holding 10 shares since FRI that is held `split-suspected` since `from`, the closes stored on the old basis. */
+async function held(trigger: IbSplitTrigger | null, from = IB_TODAY, over: { status?: 'paused' | 'active'; ticker?: string } = {}): Promise<Setup & { after: ReturnType<typeof makeIbAfterSplit> }> {
+  const s = await ibDaySetup({}, { premarket: 'absent' })
+  s.f.ib.cycles[0]!.startDate = THU
+  await ibFill(s.f, s.runId, 'buy', 10, 1_000_000n, THU)
+  await seedCloses(s.f, 'TQQQ', [[THU, 1_000_000n], [FRI, 1_000_000n], [IB_PREV, 1_000_000n]])
+  await s.f.repos.ibRunRepo.updateStatus(s.runId, over.status ?? 'paused', 'split-suspected')
+  const evidence: Partial<IbHoldEvidence> = trigger === null ? {} : { splitTrigger: trigger, priceBefore: 1_000_000n, priceAfter: 500_000n }
+  await s.f.repos.ibHoldRepo.insert({ runId: s.runId, fromDate: from, toDate: null, reason: 'split-suspected', ...evidence })
+  const after = makeIbAfterSplit({ repos: s.f.repos, allowedChatIds: ['c1'], send: s.deps.send, lang: 'en', today: () => IB_TODAY, now: AT_09_40 })
+  return { ...s, after }
+}
+const status = async (s: Setup) => (await s.f.repos.ibRunRepo.get(s.runId))!
+const kinds = (s: Setup) => s.f.ib.logs.map((l) => l.kind)
+const deps = (s: Setup) => ({ repos: s.f.repos, allowedChatIds: ['c1'], send: s.deps.send, lang: 'en' as const, today: () => IB_TODAY, now: AT_09_40 })
+
+describe('a recorded split releases the IB split holds it explains', () => {
+  test('a provider\'s split in the window of a closes hold raised today releases the run and sends the day\'s orders once (a resend row)', async () => {
+    const restore = silence()
+    try {
+      const s = await held('closes')
+      const split: SplitEvent = { date: IB_PREV, numerator: 2, denominator: 1 }
+      const record = makeSplitRecorder({
+        fetchBars: async () => ({ bars: [bar(THU, 500_000n), bar(FRI, 500_000n), bar(IB_PREV, 500_000n)], splits: [] }),
+        repos: s.f.repos, today: () => IB_TODAY, onRecorded: async (recorded) => s.after(recorded),
+      })
+      expect(await record('TQQQ', [split])).toEqual({ recorded: 1, pending: 0 })
+      expect(await status(s)).toMatchObject({ status: 'active', holdReason: null })
+      expect(s.f.ib.holds).toMatchObject([{ runId: s.runId, fromDate: IB_TODAY, toDate: IB_TODAY }])
+      expect(kinds(s)).toEqual(['resend'])
+      expect(s.sent).toHaveLength(1)
+      expect(s.sent[0]).toContain(`Infinite Buying orders for ${IB_TODAY}`)
+
+      // a second record of the same ticker sends nothing: the run has a sent row today
+      await s.after({ ticker: 'TQQQ', effectiveOn: IB_PREV })
+      expect(kinds(s)).toEqual(['resend'])
+      expect(s.sent).toHaveLength(1)
+    } finally {
+      restore()
+    }
+  })
+
+  test('a hold raised on an earlier day is released and nothing is sent', async () => {
+    const restore = silence()
+    try {
+      const s = await held('closes', IB_PREV)
+      // raised on 12-07 from the closes of 12-03 and 12-04: the split of 12-04 explains it
+      await s.after({ ticker: 'TQQQ', effectiveOn: FRI })
+      expect(await status(s)).toMatchObject({ status: 'active', holdReason: null })
+      expect(s.f.ib.holds[0]).toMatchObject({ toDate: IB_TODAY })
+      expect(kinds(s)).toEqual([])
+      expect(s.sent).toHaveLength(0)
+      expect(await releaseExplainedHolds(deps(s), { ticker: 'TQQQ', effectiveOn: FRI }, IB_TODAY)).toEqual([])
+    } finally {
+      restore()
+    }
+  })
+
+  test('a premarket hold is released by a split dated its own day, not by one the day before', async () => {
+    const restore = silence()
+    try {
+      const s = await held('premarket')
+      await s.after({ ticker: 'TQQQ', effectiveOn: IB_PREV })
+      expect(await status(s)).toMatchObject({ status: 'paused', holdReason: 'split-suspected' })
+      expect(s.f.ib.holds[0]).toMatchObject({ toDate: null })
+      expect(s.sent).toHaveLength(0)
+
+      await s.after({ ticker: 'TQQQ', effectiveOn: IB_TODAY })
+      expect(await status(s)).toMatchObject({ status: 'active', holdReason: null })
+      expect(s.f.ib.holds[0]).toMatchObject({ toDate: IB_TODAY })
+      expect(kinds(s)).toEqual(['resend'])
+    } finally {
+      restore()
+    }
+  })
+
+  test('a split outside the window leaves the hold; a run held for another reason (owner) is left; a call with no day releases nothing', async () => {
+    const restore = silence()
+    try {
+      const s = await held('closes')
+      // 12-04 is the day before the window (12-04, 12-07]; 12-08 is after it
+      await s.after({ ticker: 'TQQQ', effectiveOn: FRI })
+      await s.after({ ticker: 'TQQQ', effectiveOn: IB_TODAY })
+      await s.after({ ticker: 'TQQQ' })
+      await s.after({ ticker: 'SOXL', effectiveOn: IB_PREV })
+      expect(await status(s)).toMatchObject({ status: 'paused', holdReason: 'split-suspected' })
+      expect(s.f.ib.holds[0]).toMatchObject({ toDate: null })
+
+      // an owner's pause has no hold reason: the step does not read it as a split hold
+      await s.f.repos.ibRunRepo.updateStatus(s.runId, 'paused', null)
+      await s.after({ ticker: 'TQQQ', effectiveOn: IB_PREV })
+      expect(await status(s)).toMatchObject({ status: 'paused', holdReason: null })
+      expect(s.f.ib.holds[0]).toMatchObject({ toDate: null })
+      expect(s.sent).toHaveLength(0)
+    } finally {
+      restore()
+    }
+  })
+
+  test('a hold with no trigger (from before the migration) is read as closes', async () => {
+    const restore = silence()
+    try {
+      const s = await held(null)
+      await s.after({ ticker: 'TQQQ', effectiveOn: IB_PREV })
+      expect(await status(s)).toMatchObject({ status: 'active', holdReason: null })
+    } finally {
+      restore()
+    }
+  })
+
+  test('a released run that has a sent row today is not sent again', async () => {
+    const restore = silence()
+    try {
+      const s = await held('closes')
+      await s.f.repos.ibDayLogRepo.insert({ runId: s.runId, tradeDate: IB_TODAY, kind: 'morning', stateJson: '{"cycleSeq":1}', ordersJson: '[]', explainJson: '[]', engineVersion: 5 })
+      await s.after({ ticker: 'TQQQ', effectiveOn: IB_PREV })
+      expect(await status(s)).toMatchObject({ status: 'active', holdReason: null })
+      expect(kinds(s)).toEqual(['morning'])
+      expect(s.sent).toHaveLength(0)
+    } finally {
+      restore()
+    }
+  })
+
+  test('the release takes the run lock itself: it answers the released runs whose hold was raised today with no sent row', async () => {
+    const restore = silence()
+    try {
+      const s = await held('closes')
+      const answered = await releaseExplainedHolds(deps(s), { ticker: 'tqqq', effectiveOn: IB_PREV }, IB_TODAY)
+      expect(answered.map((r) => r.id)).toEqual([s.runId])
+    } finally {
+      restore()
+    }
+  })
+
+  test('a failing read is logged and does not reject', async () => {
+    const restore = silence()
+    try {
+      const s = await held('closes')
+      s.f.repos.ibRunRepo.list = async () => { throw new Error('db down') }
+      expect(await releaseExplainedHolds(deps(s), { ticker: 'TQQQ', effectiveOn: IB_PREV }, IB_TODAY)).toEqual([])
+      await s.after({ ticker: 'TQQQ', effectiveOn: IB_PREV })
+      expect(await status(s)).toMatchObject({ status: 'paused' })
+    } finally {
+      restore()
+    }
+  })
+})
+
+describe('explainsHold', () => {
+  test('closes, missing and no trigger: prev2 < day <= lastDate; premarket: the hold\'s own day', () => {
+    // a hold raised 2026-12-08: lastDate 12-07, prev2 12-04
+    for (const splitTrigger of ['closes', 'missing', null] as const) {
+      const hold = { fromDate: IB_TODAY, splitTrigger }
+      expect(explainsHold(hold, '2026-12-04')).toBe(false)
+      expect(explainsHold(hold, '2026-12-05')).toBe(true)
+      expect(explainsHold(hold, '2026-12-07')).toBe(true)
+      expect(explainsHold(hold, IB_TODAY)).toBe(false)
+    }
+    const premarket = { fromDate: IB_TODAY, splitTrigger: 'premarket' as const }
+    expect(explainsHold(premarket, IB_PREV)).toBe(false)
+    expect(explainsHold(premarket, IB_TODAY)).toBe(true)
+    expect(explainsHold(premarket, '2026-12-09')).toBe(false)
+  })
+})

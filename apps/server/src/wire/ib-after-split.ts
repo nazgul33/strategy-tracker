@@ -7,13 +7,14 @@ import { nyNowOf, orderDay } from '../domain/ib/order-day'
 import { referencePrice } from '../domain/ib/reference-price'
 import type { IbDayLogRepo, IbRunRepo, IbRunRow } from '../domain/ib/repo-types'
 import { SENT_KINDS } from '../domain/ib/sent-orders'
+import { explainsHold, openSplitHold } from '../domain/ib/split-hold-rule'
 import type { NewPriceSplit } from '../domain/repo-types'
 import { withRunLock } from '../domain/run-lock'
 import type { BroadcastDeps } from './broadcast'
 import { sendChangedOrders } from './ib-orders'
 
 export interface IbAfterSplitDeps {
-  repos: IbLoadRepos & { ibRunRepo: Pick<IbRunRepo, 'list'>; ibDayLogRepo: Pick<IbDayLogRepo, 'latestForDate'> } & Pick<BroadcastDeps<number>, 'notificationRepo'>
+  repos: IbLoadRepos & { ibRunRepo: Pick<IbRunRepo, 'list' | 'get' | 'updateStatus'>; ibDayLogRepo: Pick<IbDayLogRepo, 'latestForDate'> } & Pick<BroadcastDeps<number>, 'notificationRepo'>
   /** Where orders messages go. */
   allowedChatIds: string[]
   send: (chatId: string, text: string, extra?: Record<string, unknown>) => Promise<void>
@@ -37,6 +38,44 @@ function blockedOf(stateJson: string): unknown {
 }
 
 /**
+ * Under each run's lock, releases every paused IB run on the ticker held `split-suspected` whose open hold the split explains
+ * (`explainsHold`): the hold ends on the order day and the run is active again; the split is then assumed as any recorded split.
+ * Each run is read and released under its own lock, one after the other and never nested, so no lock of the after-split chain is held
+ * here. Answers the released runs whose hold was raised today and that have no sent row today: the ones whose orders the caller sends.
+ * Never throws; a run that goes wrong is logged and the others go on.
+ */
+export async function releaseExplainedHolds(deps: IbAfterSplitDeps, split: { ticker: string; effectiveOn: ISODate }, today: ISODate): Promise<IbRunRow[]> {
+  const { repos } = deps
+  const released: IbRunRow[] = []
+  let runs: IbRunRow[]
+  try {
+    runs = (await repos.ibRunRepo.list()).filter((r) => r.status === 'paused' && r.holdReason === 'split-suspected' && normTicker(r.ticker) === normTicker(split.ticker))
+  } catch (e) {
+    console.error('ib split holds released by a recorded split failed:', normTicker(split.ticker), String(e))
+    return released
+  }
+  const now = nyNowOf(deps)
+  for (const { id } of runs) {
+    try {
+      const answered = await withRunLock(id, async () => {
+        const run = await repos.ibRunRepo.get(id)
+        if (!run || run.status !== 'paused' || run.holdReason !== 'split-suspected') return null
+        const hold = openSplitHold(await repos.ibHoldRepo.listForRun(id))
+        if (hold === null || !explainsHold(hold, split.effectiveOn)) return null
+        await repos.ibHoldRepo.closeOpen(id, orderDay(now))
+        await repos.ibRunRepo.updateStatus(id, 'active', null)
+        const sent = await repos.ibDayLogRepo.latestForDate(id, today, SENT_KINDS)
+        return hold.fromDate === today && sent === null ? { ...run, status: 'active' as const, holdReason: null } : undefined
+      })
+      if (answered) released.push(answered)
+    } catch (e) {
+      console.error('ib split hold released by a recorded split failed:', { runId: id }, String(e))
+    }
+  }
+  return released
+}
+
+/**
  * After a split is recorded: every active IB run on its ticker that has a skipped row dated today written for an expected split and no
  * sent row today (whatever rows came after the skip, a provisional one included, so that the record makes provisional orders final) and
  * that the recorded split leaves unblocked (the expected split is worked out as the plan does: another calendar entry may still wait)
@@ -47,10 +86,12 @@ function blockedOf(stateJson: string): unknown {
  * `ib-provisional` line). The step acts only while the order day is today: once the day's session is over the
  * orders are left to the next morning's 04:30 job, which plans the run with that morning's pre-market price (one log line says so).
  * A run that has been sent since (this one or a resend) is left alone, so a second record sends nothing. Never rejects.
+ * With the split's day (`effectiveOn`) it first releases the runs held for a split it explains (`releaseExplainedHolds`); those whose hold was
+ * raised today and that have no sent row today join the runs sent below, each once.
  * It runs only for a record the recorder announces (`onRecorded`: one that came with a refresh of stored prices, or replaced an owner's
  * split). A split recorded alone, with no stored price before it, is not announced; the next morning's 04:30 job then plans the run.
  */
-export function makeIbAfterSplit(deps: IbAfterSplitDeps): (split: Pick<NewPriceSplit, 'ticker'>) => Promise<void> {
+export function makeIbAfterSplit(deps: IbAfterSplitDeps): (split: Pick<NewPriceSplit, 'ticker'> & { effectiveOn?: ISODate }) => Promise<void> {
   const { repos } = deps
   const notify = { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: repos.notificationRepo }
 
@@ -97,7 +138,11 @@ export function makeIbAfterSplit(deps: IbAfterSplitDeps): (split: Pick<NewPriceS
   return async (split) => {
     try {
       const now = nyNowOf(deps)
-      const runs = await unblocked(await waitingRuns(split, now.today), now.today)
+      // First, so that a run released here is planned and sent below as the runs that waited for an expected split are; a record with no day releases nothing.
+      const released = split.effectiveOn === undefined ? [] : await releaseExplainedHolds(deps, { ticker: split.ticker, effectiveOn: split.effectiveOn }, now.today)
+      const waiting = await waitingRuns(split, now.today)
+      const candidates = [...waiting, ...released.filter((r) => !waiting.some((w) => w.id === r.id))]
+      const runs = await unblocked(candidates, now.today)
       if (runs.length === 0) return
       // The record came before the close of the day the runs were skipped. After it the order day is tomorrow's: storing its reference price
       // now would take the place of the pre-market price the 04:30 job stores, and its orders would go out the evening before.

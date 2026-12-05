@@ -13,6 +13,8 @@ import { splitBlockFor, type IbSplitBlock } from './split-block'
 import { assumedSplitViews, splitMismatchViews } from './split-views'
 import { planView } from './view'
 
+export { explainsHold } from './split-hold-rule'
+
 /** One `paused` row for the run's plan of `today` (read with no stored reference, so it holds no jump block); call inside the run lock. */
 export async function logPaused(repos: IbLoadRepos, run: IbRunRow, today: ISODate): Promise<void> {
   const { parts, cycle, morning, waiting } = await ensureCycle(run, repos, today)
