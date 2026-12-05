@@ -15,5 +15,8 @@ Scope: the Infinite Buying strategy (the V4.0 method): its runs and cycles, the 
 | [assumed.md](assumed.md) | Assumed days, what a close implies for each order, flags and the fit, the candles read, the take-profit judged by candles, orders as judged, the day itself (early take-profits), a fill's place in its day | `apps/server/src/domain/ib/assumed.ts` |
 | [settles.md](settles.md) | "Filled as assumed" and "Edit and book", the settle record (`ib_settles`), orders sent after a settle, the Undo, `lastSettle` and `settledByFills` | `apps/server/src/domain/ib/settle.ts` |
 | [writes.md](writes.md) | `checkWrite` and `ib-settle-first`, the order of a write's checks, the lock of an ended cycle, a write that ends a cycle (409, 422, `IbClosing`), the early sale that stops counting, cash and "fix shares and price" corrections, no cycle opens on an assumption | `apps/server/src/domain/ib/entry.ts` |
+| [splits.md](splits.md) | Assumed splits and the owner's answers (split, fix shares and price, no split) and their take-back, ratio mismatches, the owner's split (entry, replace, ticker locks, other runs, removal), pairs of an owner's and a provider's split and their merge | `apps/server/src/domain/ib/owner-split.ts` |
+| [split-holds.md](split-holds.md) | Split holds (triggers, the answers that cover them, the splits that explain them, release, view), the plan's split block (merge, books, jump), the pre-market jump hold and the fractional notice | `apps/server/src/domain/ib/split-hold.ts` |
+| [split-expected.md](split-expected.md) | Runs blocked by a split the calendar expects, how the 04:30 job waits on the split blocks, and what follows a recorded split (`makeIbAfterSplit`) | `apps/server/src/wire/ib-after-split.ts` |
 
 ## Design record

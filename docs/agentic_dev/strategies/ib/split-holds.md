@@ -1,0 +1,120 @@
+# IB: Split holds, the plan's split block and the pre-market jump
+Scope: an IB run held for a suspected split (its three triggers, the answers that cover it, the splits that explain it, its view), the plan's split block (merge, books, jump), the pre-market jump hold and the fractional notice.
+Read with: [Splits and answers](splits.md), [Runs blocked by an expected split](split-expected.md).
+Main code: `apps/server/src/domain/ib/split-hold.ts`, `apps/server/src/domain/ib/split-hold-rule.ts`, `apps/server/src/domain/ib/split-check.ts`, `apps/server/src/domain/ib/split-block.ts`, `apps/server/src/domain/ib/corrections.ts`, `apps/server/src/wire/ib-after-split.ts`, `apps/server/src/wire/ib-split-jump.ts`, `apps/server/src/wire/ib-split-fraction.ts`, `packages/strategies/src/ib/math.ts`
+
+The texts of the hold, jump and fraction messages are in `docs/agentic_dev/strategies/ib/telegram.md`; migration `0039` is in `docs/agentic_dev/shared/migrations.md`.
+
+## A split hold and what raised it
+A split hold is a run with `holdReason` `split-suspected` and an open `ib_holds` row with that reason. The row says what raised it: `split_trigger` (ENUM `closes`, `missing`, `premarket`) and `price_before` and `price_after` (the two prices compared, in myriadths, as compared; null for a close that is missing), from migration `0039`. `pauseForSplit(repos, id, today, evidence)` writes it (`IbHoldEvidence`): under the run lock, the run's status, the hold from today and a `paused` log row (`logPaused`: the plan of today read with no stored reference, so it holds no jump block); it does nothing for a run that is no longer active. Three triggers raise it:
+- `closes`: the safety net of the 04:30 job ([below](#the-safety-net-of-the-0430-job)).
+- `missing`: on the 07:00 pass, neither close is stored while an older one is.
+- `premarket`: the pre-market jump ([below](#the-pre-market-jump)).
+
+While a run is held, `PATCH /api/ib/runs/:id` to `active` is refused with 409 `ib-split-hold`: only an answer ends a split hold.
+- Code: `apps/server/src/domain/ib/split-hold.ts` (`pauseForSplit`, `logPaused`), `apps/server/src/domain/ib/repo-types.ts` (`IbHoldEvidence`), `apps/server/src/domain/ib/runs.ts` (`setIbStatus`)
+- Tests: `apps/server/test/ib-split-hold-evidence.test.ts`, `apps/server/test/db-ib-holds-evidence.test.ts`
+- Spec: `docs/superpowers/specs/2026-12-05-ib-splits-design.md` (decision 7)
+
+## The safety net of the 04:30 job
+On each pass, after the pending-split and expected-split checks and before the last-close check, the 04:30 job runs `splitSuspected` for an active run on the closes of the two trading days before today, `prev2` and `prev` (a missing close of `prev` is fetched once first). It suspects a split when the two closes fall in a split band (`splitBand`), or when neither is stored while an older close is (only on the last pass). Two kinds of record suppress both triggers: a recorded split dated after the earlier of the two days and on or before the later (`prev2 < day ≤ prev`), and an answer (a split, manual or no-split correction) dated the later day or after. Two missing closes raise the hold only on the 07:00 pass (154.5, kept as decided: the earlier passes send nothing for such a run, and a close that arrives at 05:00 or 06:00 should not have held it). A suspected run is paused with the `closes` evidence (both closes) or the `missing` one (no prices), one message goes out (kind `ib-split`, `renderIbSplitHold`) and the pass counts it `paused`.
+
+The bands are whole-number ratios only (2-for-1 to 100-for-1 and the reverse): for k from 2 to 100, the first that fits wins; a later close within 85% to 115% of k times the earlier is a 1-for-k reverse split, and k times the later close within 85% to 115% of the earlier is a k-for-1 split; a price of 0 or below is no band.
+- Code: `apps/server/src/domain/ib/split-check.ts` (`splitSuspected`, `closeOn`), `apps/server/src/pipeline/ib-day.ts` (`planRun`), `packages/strategies/src/ib/math.ts` (`splitBand`)
+- Tests: `apps/server/test/ib-day-split.test.ts`, `apps/server/test/ib-split-hold-evidence.test.ts`, `packages/strategies/test/ib-math.test.ts` (`splitBand` and `splitFraction`)
+- Spec: `docs/superpowers/specs/2026-12-05-ib-splits-design.md` (decision 14)
+
+## Which answer covers a hold
+The hold is answered by entering the split by hand, by "fix shares and price" or by "no split", and only an answer that *covers* it releases it. `holdSplitOn` (in the leaf module `split-hold-rule.ts`, which `view.ts` and `split-hold.ts` both import) is the day a split would take effect for the hold: its own day for `premarket`, else the previous trading day of its first day. `coversHold` is an answer dated that day or later. `releaseSplitHold(run, deps, effectiveOn)` closes the open hold on the order day and makes the run active only then, and answers whether it did. A cash correction never releases. A held run whose hold row cannot be found is released by any non-cash answer.
+
+While a run is held, `addIbCorrection` refuses before anything is written:
+- a `manual` that does not cover the hold and answers no split: 422 `ib-manual-not-split` (one that answers a recorded or an expected split stays allowed and does not release the hold; see `docs/agentic_dev/strategies/ib/writes.md`);
+- a dated "no split" that does not cover it and answers no recorded split of the latest cycle: 422 `ib-none-not-hold` (the marker would release nothing and the next pass would hold the run again).
+
+A dateless "no split" is dated by `falseAlarmDate` (`holdSplitOn` of the hold; the previous trading day of today when no open hold row is found) and always covers. An owner's split entered on the held run releases the hold it covers too ([the owner enters a split](splits.md#the-owner-enters-a-split)).
+- Code: `apps/server/src/domain/ib/split-hold-rule.ts` (`openSplitHold`, `holdSplitOn`, `coversHold`), `apps/server/src/domain/ib/corrections.ts` (`releaseSplitHold`, `falseAlarmDate`, `addIbCorrection`)
+- Tests: `apps/server/test/http-ib-corrections-hold-cover.test.ts`, `apps/server/test/ib-day-split.test.ts`, `apps/server/test/http-ib-owner-split.test.ts`
+- Spec: `docs/superpowers/specs/2026-12-05-ib-splits-design.md` (decision 8)
+
+## A recorded split releases the holds it explains
+A recorded split releases the holds it *explains* (`explainsHold`, narrower than `coversHold`): `prev2 < day ≤ lastDate` for `closes`, `missing` and a hold with no trigger (the window `splitSuspected` uses, `lastDate` being `holdSplitOn` and `prev2` the trading day before it), and `day` equal to the hold's day for `premarket`. A split dated long after the days that raised the hold explains nothing.
+
+`releaseExplainedHolds` runs first in `makeIbAfterSplit`, which takes the split's day (a record with no day releases nothing). It ends, under each paused run's own lock (one after the other, never nested), the open hold of every IB run on the ticker held `split-suspected` that the split explains, on the order day (`releaseExplainedHold`, one log line says by what), and the run is active again. The split is then assumed as any recorded split. A released run whose hold was raised today and that has no sent row today is sent the day's orders as a run that waited for an expected split is ([after a split is recorded](split-expected.md#after-a-split-is-recorded)); so is a run held by a `premarket` hold raised today even when orders were sent that day (the hold's message told the owner to cancel them): the orders replace the sent ones with the replace line when they differ from the last sent row.
+
+An owner's split entered on one run releases the other held runs on the ticker whose hold it explains (`releaseExplainedSiblings`, under the ticker's locks) and sends them nothing (the run page's `sent` and "Resend" cover it); a sibling that cannot be released is logged and the entry stands. The release makes two writes (`closeOpen`, then `updateStatus`), not one transaction.
+- Code: `apps/server/src/domain/ib/split-hold-rule.ts` (`explainsHold`), `apps/server/src/domain/ib/split-hold.ts` (`releaseExplainedHold`), `apps/server/src/wire/ib-after-split.ts` (`releaseExplainedHolds`, `makeIbAfterSplit`), `apps/server/src/domain/ib/split-others.ts` (`releaseExplainedSiblings`)
+- Tests: `apps/server/test/ib-after-split-release.test.ts`, `apps/server/test/ib-after-split-release-sent.test.ts`, `apps/server/test/http-ib-owner-split-siblings.test.ts`
+- Spec: `docs/superpowers/specs/2026-12-05-ib-splits-design.md` (decision 7)
+
+## The hold's view
+The run detail's hold view (`splitHoldView`, `IbSplitHoldView`) reads the hold row (`trigger`, `splitOn` and the two prices) instead of the closes stored now: `lastDate` is `splitOn`, `prevDate` the trading day before it, and `suggested` the band of the two prices (`splitBand`; null when one is missing). A run whose hold row cannot be found gets a view with every field null. The Telegram head (`renderIbSplitHold` with the trigger) and the web banner (`IbHoldBanner`, its words chosen by `trigger`: `ib.hold.text`, `ib.hold.textNoBars`, `ib.hold.textPremarket` with `ib.hold.premarket`) say what raised it, never which closes are stored now. The banner's dialogs (`IbSplitDialog`, `IbManualDialog`) default their date to `splitOn`, so that the default always covers.
+- Code: `apps/server/src/domain/ib/view.ts` (`splitHoldView`), `packages/telegram/src/ib.ts` (`renderIbSplitHold`, `IbSplitHoldView`), `apps/web/src/components/ib/IbHoldBanner.tsx`
+- Tests: `apps/server/test/ib-split-hold-evidence.test.ts`, `packages/telegram/test/ib-split-hold.test.ts`, `apps/web/src/components/ib/IbHoldBannerTrigger.test.tsx`
+
+## The plan's split block
+`planView` takes `splitBlock: IbSplitBlock | null` as a required argument beside `expectedSplit`, and `splitMismatches` (both required; a caller that has none passes null on purpose). The simulator passes null and none. `checkLog` passes the block its logged row's state holds when the state's `blocked` is `split-merge`, `split-books` or `split-jump` (`loggedSplitBlock`, so that a row checks as it was). `logPaused` and `skippedDay` work the block out with `splitBlockFor(parts, null, ...)`, with no stored reference, so the merge and books blocks apply there and a jump block never arises.
+
+`splitBlockFor(parts, storedRef, morning, date, today)` answers the first that holds:
+1. `merge`: a pair that touches the run ([pairs](splits.md#pairs-the-same-split-twice)).
+2. `books`: `splitBooksFault` ([below](#the-books-block-and-ib-split-answer-first)).
+3. `jump`: `splitJumpOf` ([the pre-market jump](#the-pre-market-jump)).
+
+The plan is then `blocked` `split-merge`, `split-books` or `split-jump` with no orders, checked after `paused` and `split-expected` and before `cycle-ended` and `no-close`. `IbPlanView.splitBlock` keeps the block on a blocked plan and the logged state carries it (`IbSplitBlockDto`: a jump's two prices are decimal strings); the run detail has it, and `blockedNow` passes the computed block. `readForPlan` reads the day's stored reference and works the block out under the run lock, so `orderDayPlan`, `loadIbDetail`, "Resend" and every send after a settle, a confirm or a gained day read it, and a blocked plan sends nothing without a check of its own; the 04:30 loop works it out with the reference it read. How the 04:30 job treats each block: [waiting](split-expected.md#merge-and-books-blocks-wait-a-jump-holds). The run page words each blocked state (`ib.blocked.splitMerge`, `splitBooks`, `splitJump` in `apps/web/src/components/ib/ibText.ts`).
+- Code: `apps/server/src/domain/ib/split-block.ts` (`splitBlockFor`, `IbSplitBlock`, `IbSplitBlockDto`), `apps/server/src/domain/ib/view.ts` (`planView`), `apps/server/src/domain/ib/log-check.ts` (`loggedSplitBlock`), `apps/server/src/domain/ib/plan-blocked.ts` (`blockedNow`), `apps/server/src/domain/ib/runs.ts` (`readForPlan`)
+- Tests: `apps/server/test/ib-split-block.test.ts`, `apps/server/test/ib-plan-split-block.test.ts`, `apps/server/test/ib-log-check-split-block.test.ts`
+- Spec: `docs/superpowers/specs/2026-12-05-ib-splits-design.md` (decision 3)
+
+## The books block and ib-split-answer-first
+`splitBooksFault` holds when the latest cycle's booked entries fail the books check with the assumed split corrections counted while the same entries with only the stored corrections pass it; it names the oldest unanswered split and the fault. It is null for an earlier cycle (nothing is assumed there) and when the books fail without the assumed splits too (that failure is the entries' own).
+
+`checkWrite` first asks whether the run as stored fails the books check only because of an assumed split (`splitBooksFault` of the run as stored). When it does and the write's own books still fail, the refusal is 422 `ib-split-answer-first` instead of the books check's code or `ib-settle-first`, so that every write but the ones that fix the books (an answer to the split, an edit or a delete of the fill that breaks them) says what to do.
+
+On the web `IbSplitBanner` shows `ib.splitAssumed.breaks` above the split a `books` block names and hides its "Split as assumed" button (the answer would be refused with the same fault). Telegram never offers the button for a `books` split, since a blocked plan sends no orders message, and `ibOrderButtons` (which `ibOrdersNotice` calls) gives a button only to an assumed split dated on or before the plan's day (161.36).
+- Code: `apps/server/src/domain/ib/split-block.ts` (`splitBooksFault`), `apps/server/src/domain/ib/entry.ts` (`checkWrite`), `apps/server/src/wire/ib-orders.ts` (`ibOrderButtons`, `ibOrdersNotice`), `apps/web/src/components/ib/IbSplitBanner.tsx`
+- Tests: `apps/server/test/ib-split-books.test.ts`, `apps/server/test/ib-split-block.test.ts`, `apps/server/test/wire-ib-actions-split-ratio.test.ts`, `apps/web/src/components/ib/IbSplitBannerBreaks.test.tsx`
+- Spec: `docs/superpowers/specs/2026-12-05-ib-splits-design.md` (decision 10)
+
+## The pre-market jump
+`splitJumpOf` is a jump when all of these hold:
+- the plan's day is New York's today and the order day;
+- the day's stored reference exists with source `premarket` (the provider's price and the stored 04:00 candle's close are both stored so; a `last-close` row never counts);
+- the morning's `lastClose` (the replay's, read through the recorded splits and the run's answers, so a split recorded for today agrees with the price) is above 0;
+- `splitBand(lastClose, price)` is not null;
+- the run has no split, manual or no-split correction dated today (`isSplitAnswerOn`);
+- the run holds shares on the morning (`morning.books.shares > 0`, assumed fills counted).
+
+The test is per run, on the run's own share basis. A run with no shares gets no block, no hold and no message, and its orders go out on the pre-market price (a provisional 04:30 plan is replaced before 09:30 by `replaceProvisional`). A calendar entry that blocks the plan, a `merge` block and a `books` block come before it.
+
+The hold is raised right where the price is stored: `holdSplitJumps(env, ticker, runs)` (never throws) runs after a store whose own insert wrote the row (`storedNow`) and before `replaceProvisional`. For each active run on the ticker, under its lock, it reads the plan and the block (the calendar is read only for a jump, and a run an expected split blocks is not held), and for a `jump` calls `pauseForJump` (`pauseForSplit` with the trigger `premarket` and the last close and the price as evidence) outside the lock. It then sends one message (kind `ib-split`): `ib-split-head-premarket`, `ib-split-premarket` with the two prices, `ib-split-sent-cancel` naming the time of the newest `morning` or `resend` row of today when there is one, and `ib-split-answer`. The held runs are left out of the replacement, so a price that arrives at 05:00 after provisional orders went out at 04:30 holds the run and no replacement follows.
+
+It runs from:
+- `finalizeReference` (every pass of the 04:30 job, through its step before the loop, and the candle job's reference step, at any hour of the order day; see `docs/agentic_dev/strategies/ib/morning.md`);
+- `POST /api/ib/runs/:id/reference`, when the press's own insert stored the row;
+- the resume route (`PATCH /api/ib/runs/:id` to `active` on the order day, for that run: a price stored while it was paused);
+- the 04:30 loop (`planRun`: a plan blocked `split-jump`, a reference stored while the run was paused and then resumed; `holdForJump`).
+
+"Resend", settles, confirms and gained days read the plan only. The answers are the hold's three; a dateless "no split" to a `premarket` hold is dated the hold's own day, so the plan is final at once on the stored price and the owner presses "Resend" (the page reads `differs` when provisional orders went out).
+- Code: `apps/server/src/domain/ib/split-check.ts` (`splitJumpOf`), `apps/server/src/wire/ib-split-jump.ts` (`holdSplitJumps`), `apps/server/src/domain/ib/split-hold.ts` (`pauseForJump`), `apps/server/src/wire/ib-premarket.ts` (`finalizeReference`), `apps/server/src/http/routes/ib-reference.ts` (`ibReferenceRouter`), `apps/server/src/http/routes/ib.ts` (`holdSplitJumps`), `apps/server/src/pipeline/ib-day.ts` (`planRun`, `holdForJump`)
+- Tests: `apps/server/test/ib-split-jump.test.ts`, `apps/server/test/ib-day-split-jump.test.ts`, `apps/server/test/ib-day-split-jump-flat.test.ts`, `apps/server/test/http-ib-reference-jump.test.ts`, `apps/server/test/ib-day-split-blocks.test.ts`
+- Spec: `docs/superpowers/specs/2026-12-05-ib-splits-design.md` (decision 5)
+
+## The fractional notice
+`splitFraction(prev, last)` (read only when `splitBand` finds nothing) tells 3-for-2, 2-for-3, 5-for-4, 4-for-5, 5-for-2 and 2-for-5, tried in that order (`last × n × 100` within `prev × d × [98, 102]`, bigint, a tolerance of 2%; null for a price of 0 or below). `tellSplitFraction` sends one notice per ticker and split day, `ib-split-fraction` (kind `ib-split-fraction` through `broadcastNotice` with no run id), and holds nothing: the orders still go out. It is called from two comparisons:
+- `noticeSplitFractions`: once per pass for each distinct ticker of the active and paused runs, after `askForSplits` and before `finalizePass`, on the stored closes of the two trading days before today, the later one being the split day. A ticker with a pending split or a missing close is left alone.
+- `noticePremarketFraction`: the stored close of the previous trading day against the stored `premarket` reference, the split day being today, called right after `holdSplitJumps` in `finalizeReference` and in the button's route.
+
+A recorded split of the ticker, of either source, dated after the earlier price's day up to the split day, and an open calendar entry `near` the split day suppress it. It names the active and paused runs on the ticker that have no non-cash correction dated on or after the split day, whose books (`sliceOf` of the latest cycle) hold shares on the morning of the split day and that have no `ib_day_notices` mark `split-fraction` for that day; each is judged under its own lock. With none to name nothing is sent. A mark per named run is written only when the broadcast recorded a copy, so that the next morning's comparison of the same split says nothing and a message that reached nobody is tried again.
+- Code: `packages/strategies/src/ib/math.ts` (`splitFraction`), `apps/server/src/wire/ib-split-fraction.ts` (`tellSplitFraction`, `noticeSplitFractions`, `noticePremarketFraction`), `apps/server/src/pipeline/ib-day.ts` (`noticeSplitFractions`)
+- Tests: `apps/server/test/ib-split-fraction.test.ts`, `apps/server/test/http-ib-reference-jump.test.ts`, `packages/strategies/test/ib-math.test.ts`, `apps/server/test/db-ib-holds-evidence.test.ts`
+- Spec: `docs/superpowers/specs/2026-12-05-ib-splits-design.md` (decision 6)
+
+## Removed or legacy
+- A hold stored before migration `0039` (`split_trigger` null) reads the closes stored now until it is answered; `explainsHold` and `coversHold` read it as a `closes` hold.
+- A log row sent before migration `0039` holds no `splitBlock` and checks as unblocked.
+
+## Known limits
+See `docs/superpowers/followups/2026-12-05-ib-splits-followups.md` ("Known limits"):
+- The jump test is per run, the fractional notice per ticker.
+- `pauseForJump` does not re-check the jump block under the lock, so a "no split" that lands between the plan's read and the pause can still pause the run (the closes hold has the same race).
+- If the second of the release's two writes fails, the hold is closed while the run stays paused `split-suspected` with no hold row to answer; any non-cash answer then releases it (a resume is refused `ib-split-hold`).
+- A run blocked `split-jump` but not held (the block appeared after the last pass, or `holdSplitJumps` failed) has no "no split" (422 `ib-no-split-hold`) and no "fix shares and price" (422 `ib-manual-not-split`): the owner enters the split by hand or waits for the next day.
