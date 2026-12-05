@@ -32,7 +32,7 @@ describe('a manual correction with cash', () => {
     expect(b.realizedCents).toBe(-9_900)
   })
 
-  test('to 0 shares counts a sale and the replay ends the cycle on the correction's own morning', () => {
+  test('to 0 shares counts a sale and the replay ends the cycle on the own morning of the correction', () => {
     const fills = [buy(1, 1, 100_000n, D1)]
     const b = ibBooks(cycle, fills, [manual(1, D2, 0, 0n, 502)], D3)
     expect(b.shares).toBe(0)
