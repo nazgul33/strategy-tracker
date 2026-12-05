@@ -21,6 +21,7 @@ export interface IbAssumedDayLine {
 
 function assumedSplitLine(s: IbAssumedSplitLine, lang: Lang): string {
   const split = { num: s.ratioNum, den: s.ratioDen, date: s.effectiveOn }
+  if (s.sharesBefore > 0 && s.shares === 0) return t(s.source === 'owner' ? 'ib-assumed-split-owner-emptied' : 'ib-assumed-split-emptied', lang, { ...split, sharesBefore: s.sharesBefore })
   if (s.avg === null || s.avgBefore === null) return t(s.source === 'owner' ? 'ib-assumed-split-owner-flat' : 'ib-assumed-split-flat', lang, split)
   const books = { shares: s.shares, avg: px(s.avg), sharesBefore: s.sharesBefore, avgBefore: px(s.avgBefore) }
   return t(s.source === 'owner' ? 'ib-assumed-split-owner' : 'ib-assumed-split', lang, { ...split, ...books })

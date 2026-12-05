@@ -36,11 +36,21 @@ function parseIbCorrection(body: any, today: ISODate): ParsedCorrection {
     kind, effectiveOn: dateless ? null : body.effectiveOn, ratioNum: null, ratioDen: null, shares: null, avgPrice: null, amountCents: null, note: null,
   }
   if (kind === 'manual') {
-    if (!isInt32(body.shares) || body.shares < 1) throw new DomainError('invalid-shares')
-    const avg = usd(body.avgPrice, 'invalid-price')
-    if (avg <= 0n) throw new DomainError('invalid-price')
+    // The cash the broker paid for a fraction of a share (decision 1): absent or null is none; with it the answer may leave no share.
+    const cash = body.amountCents
+    if (cash !== undefined && cash !== null) {
+      if (!isInt32(cash) || cash <= 0) throw new DomainError('invalid-amount')
+      out.amountCents = cash
+    }
+    if (!isInt32(body.shares) || body.shares < (out.amountCents === null ? 1 : 0)) throw new DomainError('invalid-shares')
     out.shares = body.shares
-    out.avgPrice = avg
+    // A manual to no shares has no price to read.
+    out.avgPrice = 0n
+    if (body.shares > 0) {
+      const avg = usd(body.avgPrice, 'invalid-price')
+      if (avg <= 0n) throw new DomainError('invalid-price')
+      out.avgPrice = avg
+    }
   } else if (kind === 'cash') {
     if (!isInt32(body.amountCents) || body.amountCents === 0) throw new DomainError('invalid-amount')
     out.amountCents = body.amountCents

@@ -107,6 +107,14 @@ export const IB_CATALOG: Record<string, MsgEntry> = {
     en: 'A {num}-for-{den} split on {date} was entered by hand. Assumed until you answer; the run holds no shares.',
     ko: '{date}의 {num}대 {den} 분할이 직접 입력되었습니다. 답하기 전까지 분할이 있었다고 가정합니다. 보유 주식은 없습니다.',
   },
+  'ib-assumed-split-emptied': {
+    en: 'The provider reports a {num}-for-{den} split on {date}. Assumed until you answer: it rounds the run\'s {sharesBefore} shares down to none. If your broker paid cash for them, answer with "fix shares and price" and the cash received.',
+    ko: '가격 제공처가 {date}에 {num}대 {den} 분할을 보고했습니다. 답하기 전까지 분할이 있었다고 가정합니다: 보유 {sharesBefore}주가 내림되어 0주가 됩니다. 증권사가 현금으로 지급했다면 "수량과 가격 수정"으로 받은 현금과 함께 답하세요.',
+  },
+  'ib-assumed-split-owner-emptied': {
+    en: 'A {num}-for-{den} split on {date} was entered by hand. Assumed until you answer: it rounds the run\'s {sharesBefore} shares down to none. If your broker paid cash for them, answer with "fix shares and price" and the cash received.',
+    ko: '{date}의 {num}대 {den} 분할이 직접 입력되었습니다. 답하기 전까지 분할이 있었다고 가정합니다: 보유 {sharesBefore}주가 내림되어 0주가 됩니다. 증권사가 현금으로 지급했다면 "수량과 가격 수정"으로 받은 현금과 함께 답하세요.',
+  },
   'ib-assumed-split-how': {
     en: 'Answer with the button, or on the run page: split as assumed, fix shares and price, or no split.',
     ko: '버튼으로 답하거나 런 페이지에서 답하세요: 가정대로 분할, 수량과 가격 수정, 분할 아님.',
