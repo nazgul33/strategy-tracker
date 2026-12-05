@@ -83,6 +83,35 @@ describe('the IB passes replace provisional orders once the day\'s price is stor
     }
   })
 
+  test('no pre-market price at 05:00 but the day\'s 04:00 candle is stored: its close is stored as premarket and one replacement is sent', async () => {
+    const s = await premarketSetup()
+    await s.pass('04:30')
+    s.candle(101_000n)
+    expect(s.price.value).toBeNull()
+    expect(await s.pass('05:00')).toEqual(NONE)
+    expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 101_000n, source: 'premarket' }])
+    expect(s.kinds()).toEqual(['morning', 'resend'])
+    expect(s.sent).toHaveLength(2)
+    expect(s.sent[1]!.split('\n')[2]).toBe(t('ib-orders-replace-provisional', 'en'))
+    expect(s.sent[1]).toContain(t('ib-ref-premarket', 'en', { price: '$10.10' }))
+  })
+
+  test('a pre-market fetch that throws at 05:00 with no candle stored: nothing stored, nothing sent, the pass answers as before', async () => {
+    const restore = silence()
+    try {
+      const s = await premarketSetup()
+      await s.pass('04:30')
+      s.price.value = 'throw'
+      expect(await s.pass('05:00')).toEqual(NONE)
+      expect(s.f.ib.refs).toEqual([])
+      expect(s.kinds()).toEqual(['morning'])
+      expect(s.sent).toHaveLength(1)
+      expect(await s.sentNow()).toBe('same')
+    } finally {
+      restore()
+    }
+  })
+
   test('from 09:30 the step stores the price and sends nothing', async () => {
     const s = await premarketSetup()
     await s.pass('04:30')

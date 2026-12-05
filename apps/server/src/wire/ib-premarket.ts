@@ -2,7 +2,9 @@ import { normTicker } from '../db/repos-bars'
 import { storeReference } from '../domain/ib/reference-price'
 import { nyNowOf, orderDay } from '../domain/ib/order-day'
 import type { IbRunRow } from '../domain/ib/repo-types'
+import type { CollectOutcome } from '../market/price-bars'
 import type { DayDeps } from '../pipeline/day'
+import { ibMorningBusy, ibMorningIdle } from '../pipeline/ib-day'
 import { sendChangedOrders } from './ib-orders'
 
 /** New York time from which nothing is sent by itself when the day's reference price arrives: the owner's own "Resend" does it then. */
@@ -34,6 +36,43 @@ export async function finalizeReference(deps: DayDeps, ticker: string, runs: rea
     console.error('[ib-reference] ticker failed:', ticker, String(e))
   }
   return sent
+}
+
+/**
+ * The candle job's step, after a run's collector, notices and take-profit line: for each distinct ticker (`normTicker`) of an active or paused
+ * IB run whose 30-minute outcome in `outcomes` (upper-case keys, as the job writes them) is `stored`, `finalizeReference` with the runs: the
+ * day's 04:00 candle is stored as the reference as soon as it is there, and the active runs whose provisional orders it changes are sent the
+ * replacement before 09:30. A paused run's ticker is stored too (its resumed plan is final at once); only active runs are sent. 0 at once
+ * when the order day is not today (after 16:00) or the repositories have no IB. It waits for a running pass of the 04:30 job first
+ * (`ibMorningIdle`, one log line when a pass runs), so that a replacement never overtakes the message it replaces; `finalizeReference`
+ * itself never waits, because it runs inside a pass. `stillCurrent` is asked before each ticker. Never throws.
+ */
+export async function referenceAfterCandles(deps: DayDeps, outcomes: Record<string, CollectOutcome>, stillCurrent: () => boolean = () => true): Promise<number> {
+  let sent = 0
+  try {
+    const { ibRunRepo, ibRefPriceRepo } = deps.repos
+    if (!ibRunRepo || !ibRefPriceRepo || !orderDayIsToday(deps)) return 0
+    if (ibMorningBusy()) console.log('[ib-reference] a pass of the 04:30 job is running; waiting for it to return before the reference price is stored')
+    await ibMorningIdle()
+    const runs = (await ibRunRepo.list()).filter((r) => r.status === 'active' || r.status === 'paused')
+    const tickers = new Set(runs.map((r) => normTicker(r.ticker)).filter((t) => outcomes[t] === 'stored'))
+    for (const ticker of tickers) {
+      if (!stillCurrent()) {
+        console.log('[ib-reference] the job run was taken over, no more tickers are served')
+        break
+      }
+      if (!orderDayIsToday(deps)) break
+      sent += await finalizeReference(deps, ticker, runs)
+    }
+  } catch (e) {
+    console.error('[ib-reference] step failed:', String(e))
+  }
+  return sent
+}
+
+const orderDayIsToday = (deps: DayDeps): boolean => {
+  const now = nyNowOf(deps)
+  return orderDay(now) === now.today
 }
 
 /** The pass's step: `finalizeReference` for each distinct ticker of the active runs of `runs` that is not in `pending`, one after the other. */
