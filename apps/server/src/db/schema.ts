@@ -239,6 +239,8 @@ export const priceSplits = mysqlTable('price_splits', {
   denominator: int('denominator').notNull(),
   source: mysqlEnum('source', ['provider', 'owner']).notNull(),
   recordedAt: timestamp('recorded_at', { mode: 'string' }).notNull().defaultNow(),
+  // An owner's row the owner said is another split than a provider's near it.
+  keptApart: boolean('kept_apart').notNull().default(false),
 }, (t) => ({
   pk: primaryKey({ columns: [t.ticker, t.effectiveOn] }),
 }))

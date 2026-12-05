@@ -62,7 +62,7 @@ describe('price split repository (fakes)', () => {
     const { priceSplitRepo, ibRefPriceRepo, closeOn } = await seeded()
     await ibRefPriceRepo.insertIfAbsent(REF)
 
-    expect(await priceSplitRepo.recordOwner(SPLIT)).toBe(true)
+    expect(await priceSplitRepo.recordOwner(SPLIT)).toEqual({ recorded: true, correctionId: null })
 
     expect(await priceSplitRepo.listForTicker('aaa')).toEqual([
       { ticker: 'AAA', effectiveOn: '2026-12-15', numerator: 2, denominator: 1, source: 'owner', recordedAt: FAKE_CREATED_AT },
@@ -70,12 +70,12 @@ describe('price split repository (fakes)', () => {
     expect(await closeOn('2026-12-14')).toBe(300_000n)
     expect(await ibRefPriceRepo.get('AAA', '2026-12-15')).toEqual(REF)
 
-    expect(await priceSplitRepo.recordOwner({ ...SPLIT, numerator: 3 })).toBe(false)
+    expect(await priceSplitRepo.recordOwner({ ...SPLIT, numerator: 3 })).toEqual({ recorded: false, correctionId: null })
     expect(await priceSplitRepo.listForTicker('AAA')).toMatchObject([{ numerator: 2, denominator: 1, source: 'owner' }])
 
     const later = { ...SPLIT, effectiveOn: '2027-01-20' }
     await priceSplitRepo.record(later, [], null)
-    expect(await priceSplitRepo.recordOwner(later)).toBe(false)
+    expect(await priceSplitRepo.recordOwner(later)).toEqual({ recorded: false, correctionId: null })
     expect((await priceSplitRepo.listForTicker('AAA')).map((r) => r.source)).toEqual(['owner', 'provider'])
   })
 

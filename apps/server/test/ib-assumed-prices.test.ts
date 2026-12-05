@@ -46,7 +46,7 @@ describe('the prices an assumed day is read at', () => {
     await s.sent(A_DAY, DAY_ORDERS)
     // No stored price changes for a split entered by hand: the figures of 12-07 are as traded.
     await s.close(A_DAY, 310_200n, 318_000n)
-    expect(await s.f.repos.priceSplitRepo.recordOwner({ ticker: A_TICKER, effectiveOn: SPLIT_DAY, numerator: 2, denominator: 1 })).toBe(true)
+    expect(await s.f.repos.priceSplitRepo.recordOwner({ ticker: A_TICKER, effectiveOn: SPLIT_DAY, numerator: 2, denominator: 1 })).toEqual({ recorded: true, correctionId: null })
     const p = await s.partsAt(READ_ON)
     expect(assumedOf(p).days[0]).toMatchObject({ date: A_DAY, close: 310_200n, high: 318_000n, flag: null, fills: [assumedBuy] })
     expect(booksOf(p)).toMatchObject({ shares: 24, avg: 155_100n })

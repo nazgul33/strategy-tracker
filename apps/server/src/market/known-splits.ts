@@ -60,7 +60,7 @@ export async function recordKnownSplits(deps: KnownSplitsDeps): Promise<void> {
       }
       const as = `${ratio.numerator}:${ratio.denominator}`
       // False when the day got its record meanwhile: from another run's correction, or from another price request.
-      const recorded = await repos.priceSplitRepo.recordOwner({ ticker, effectiveOn: c.effectiveOn, ...ratio })
+      const { recorded } = await repos.priceSplitRepo.recordOwner({ ticker, effectiveOn: c.effectiveOn, ...ratio })
       warn(recorded
         ? `${at}: ${why(c.effectiveOn)}; the correction's split is recorded as the owner's, ${as}`
         : `${at}: ${why(c.effectiveOn)}; a split is recorded for that day already, the correction's ${as} is not`)

@@ -5,7 +5,7 @@ import type { CaptureImageInsert, CaptureImageListing } from '../db/repos-vision
 import type { CaptureChoiceRepo } from './capture-choice'
 import type { CorrectionRepo } from './correction-types'
 import type { OrderRow } from './sell-match'
-import type { IbClosing, IbRepos } from './ib/repo-types'
+import type { IbClosing, IbOwnerAnswer, IbRepos } from './ib/repo-types'
 import type { SplitCalendarRepo } from './split-calendar-types'
 import type { VrRepos } from './vr/repo-types'
 import type { ReviewedPendingRow, VisionReviewInsert, VisionReviewRow } from './vision-review'
@@ -133,6 +133,8 @@ export interface PriceSplitRow {
   recordedAt: string
   /** `recordedAt` as epoch milliseconds, read by the database (the string is in its time zone); absent from a row built in memory, the fakes' included. */
   recordedAtMs?: number
+  /** An owner's row the owner said is another split than a provider's near it; absent: false. */
+  keptApart?: boolean
 }
 export interface NewPriceSplit { ticker: string; effectiveOn: ISODate; numerator: number; denominator: number }
 export interface PriceSplitRepo {
@@ -145,8 +147,19 @@ export interface PriceSplitRepo {
    * ticker and day was replaced (ratio and source) in the same transaction.
    */
   record(split: NewPriceSplit, bars: BarRow[], lastCloseRef: { tradeDate: ISODate; price: bigint } | null): Promise<'recorded' | 'replaced-owner' | 'exists'>
-  /** An owner's split: the row with source `owner`, no price touched. False when any row exists for that ticker and day. */
-  recordOwner(split: NewPriceSplit): Promise<boolean>
+  /**
+   * An owner's split: the row with source `owner`, no price touched; `recorded` is false when any row exists for that ticker and day.
+   * With `answer`, one transaction: the owner's row, the delete of `replaceId` (of `entry.runId`), the insert of `entry` and the closing;
+   * nothing is written when the owner's row cannot be inserted (`recorded` false) or a later step throws. `correctionId` is the entry's id.
+   */
+  recordOwner(split: NewPriceSplit, answer?: IbOwnerAnswer): Promise<{ recorded: boolean; correctionId: number | null }>
+  /**
+   * One transaction: the corrections `moves` get `effective_on = providerOn`, the owner's row of `ownerOn` is deleted, the closing is
+   * written. False, nothing written, when no owner's row of that day is left.
+   */
+  mergeOwner(ticker: string, ownerOn: ISODate, providerOn: ISODate, moves: readonly number[], close?: { runId: number; closing: IbClosing }): Promise<boolean>
+  /** Sets `kept_apart` on the owner's row of that day; false when there is none. */
+  keepApart(ticker: string, ownerOn: ISODate): Promise<boolean>
   /**
    * Deletes the row when its source is `owner`; false otherwise. With `closing` (an accepted cycle end of an IB run, `ib_settles`' `close`
    * record with the open assumed days it books) the closing is written in the same transaction, and only when a row was deleted.

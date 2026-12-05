@@ -274,6 +274,13 @@
       "when": 1796411747513,
       "tag": "0038_ib_settles",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "5",
+      "when": 1796471388401,
+      "tag": "0039_ib_splits",
+      "breakpoints": true
     }
   ]
 }

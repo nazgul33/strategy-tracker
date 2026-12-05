@@ -127,7 +127,7 @@ describe('IB split entered by hand', () => {
     s.f.repos.ibCorrectionRepo.insert = insert
     // another writer recorded a split for the day after this one was read
     const recordOwner = s.f.repos.priceSplitRepo.recordOwner
-    s.f.repos.priceSplitRepo.recordOwner = async () => false
+    s.f.repos.priceSplitRepo.recordOwner = async () => ({ recorded: false, correctionId: null })
     await expect(direct(s, id)).rejects.toMatchObject({ name: 'DomainError', kind: 'ib-split-recorded' })
     expect(s.f.ib.corrections).toHaveLength(0)
     s.f.repos.priceSplitRepo.recordOwner = recordOwner

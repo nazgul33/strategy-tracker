@@ -106,7 +106,7 @@ export function enterIbSplit(run: IbRunRow, body: unknown, deps: IbSplitDeps, ac
     // The end is judged before anything is recorded; only a split this run takes as its answer can end its cycle.
     const closing = answeredBy === null ? guardCycleEnd(run, then, latest, horizonOf(target, [effectiveOn]), null, accept) : undefined
     // False when another writer recorded a split for that day after the parts were read.
-    if (!(await deps.repos.priceSplitRepo.recordOwner(split))) throw new DomainError('ib-split-recorded')
+    if (!(await deps.repos.priceSplitRepo.recordOwner(split)).recorded) throw new DomainError('ib-split-recorded')
     const id = answeredBy ?? (await insertAnswer(entry, split, deps.repos, closing))
     await releaseSplitHold(current, deps)
     await endWrite(current, deps, target)
