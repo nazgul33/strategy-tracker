@@ -235,7 +235,7 @@ assumed fills counted; the owner's decision 6).
 **A run with no shares on a jump morning** gets no block, no hold and no message of the jump: its plan is not `split-jump`, its orders go out
 as on any morning, priced and sized on the stored pre-market price (a provisional 04:30 plan is replaced before 09:30 by `replaceProvisional`
 as G1 does, since `holdSplitJumps` leaves it active), and it is not named by the fractional notice either (decision 6 names only runs that
-hold shares). A split it never saw changes nothing in books with no shares, and its new orders are sized on today's price. A provider's or owner's split recorded for today needs no rule of its own: it converts `lastClose`, so the two prices agree. An
+hold shares). A split it never saw changes nothing in books with no shares, and its new orders are sized on today's price. A provider's or owner's split recorded for today needs no rule of its own: the provider's record refreshes the stored closes (the morning reads them as they are), and an owner's split converts `lastClose` through `ibCloseAt`, so the two prices agree. An
 open calendar entry that blocks the plan (`split-expected`) comes first.
 
 **Every path that stores a reference meets it**, because the block is in the plan and the hold is raised right where the price is stored:
@@ -247,7 +247,7 @@ open calendar entry that blocks the plan (`split-expected`) comes first.
 | 04:30 loop (`planRun`) | a plan blocked `split-jump` (a reference stored earlier while the run was paused, then resumed) → `pauseForSplit` with the evidence and the hold message |
 | Candle job's reference step (`referenceAfterCandles` → `finalizeReference`) | as the passes; at any hour of the order day, not only before 09:30 |
 | "Try fetching the current price" (`POST /api/ib/runs/:id/reference`) | after `storedNow`, `holdSplitJumps` for every run on the ticker before the press's own send; the answer's outcome is the new `split-held` when the pressing run was held |
-| The send after a recorded split (`makeIbAfterSplit`) | the split converts `lastClose`: no jump |
+| The send after a recorded split (`makeIbAfterSplit`) | the split's record refreshed the stored closes (an owner's split converts `lastClose`): no jump |
 | Resume (`PATCH status active`, `setIbStatus`) | after a resume on the order day, `holdSplitJumps` for that run |
 | "Resend", settles, confirms, gained days | read the plan only: blocked, nothing sent |
 
