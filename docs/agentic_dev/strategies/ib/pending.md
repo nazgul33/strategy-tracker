@@ -79,7 +79,7 @@ No `ib_settled_days` mark is written. As a typed fill does, the confirmed fill s
 5. any other unmarked row (it has a date read) that is not `as-expected`, or that is `as-expected` with a saved kind that is not the matched order's kind: `skippedLabel`;
 6. the rest go in.
 
-A day with no row to book only counts its skips. A single confirm keeps its own path (`bookIbFillLocked`) and books a row whatever these reasons say.
+A day with no row to book only counts its skips. A single confirm keeps its own path (`bookIbFillLocked`): it books a marked, undated, settled-by-hand or otherwise labelled row under the checks of a typed fill, while a `cycleClosed` row is refused by `landing` (422 `ib-cycle-closed`).
 - Code: `apps/server/src/domain/ib/pending-all.ts` (`confirmAllIbPending`, `confirmDay`)
 - Tests: `apps/server/test/ib-pending-confirm-all.test.ts`, `apps/server/test/ib-pending-settled-by-hand.test.ts`
 
