@@ -95,14 +95,14 @@ describe('the IB passes replace provisional orders once the day\'s price is stor
     expect(await s.sentNow()).toBe('differs')
   })
 
-  test('no price all morning: one morning message, nothing stored; the provider is asked twice at 04:30 and once in each later pass', async () => {
+  test('no price all morning: one morning message, nothing stored; the provider is asked once in every pass (the step\'s request only)', async () => {
     const s = await premarketSetup()
     const asked: number[] = []
     for (const [hhmm, last] of [['04:30', false], ['05:00', false], ['06:00', false], ['07:00', true]] as const) {
       await s.pass(hhmm, last)
       asked.push(s.preCalls.length)
     }
-    expect(asked).toEqual([2, 3, 4, 5])
+    expect(asked).toEqual([1, 2, 3, 4])
     expect(s.sent).toHaveLength(1)
     expect(s.f.ib.refs).toEqual([])
   })

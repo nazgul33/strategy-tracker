@@ -1,41 +1,63 @@
+import type { Lang } from '@st/telegram/i18n'
 import { normTicker } from '../db/repos-bars'
 import { storeReference } from '../domain/ib/reference-price'
 import { nyNowOf, orderDay } from '../domain/ib/order-day'
 import type { IbRunRow } from '../domain/ib/repo-types'
+import type { IbReadDeps } from '../domain/ib/runs'
 import type { CollectOutcome } from '../market/price-bars'
 import type { DayDeps } from '../pipeline/day'
-import { ibMorningBusy, ibMorningIdle } from '../pipeline/ib-day'
+import { ibMorningBusy, ibMorningIdle } from '../pipeline/ib-morning-state'
+import type { BroadcastDeps } from './broadcast'
 import { sendChangedOrders } from './ib-orders'
 
 /** New York time from which nothing is sent by itself when the day's reference price arrives: the owner's own "Resend" does it then. */
 export const AUTO_REPLACE_UNTIL = '09:30'
 
+/** What a replacement needs: the repositories, the clock (`today`, and `now` when it is injected), the chats to tell and their language. */
+export interface ReplaceEnv {
+  repos: IbReadDeps['repos']
+  today: () => string
+  now?: () => Date
+  notify: BroadcastDeps<number>
+  lang: Lang
+}
+
+/**
+ * Sends the replacing orders of each active run of `runs` on the ticker whose last sent orders were provisional, once the day's reference
+ * price is stored (`onlyReplace`, `afterProvisional`: nothing for a blocked or still provisional plan, for orders equal to the sent ones or
+ * for a day with none sent). The clock is read right before each run, which is served only while it is before 09:30 and the order day is
+ * today. Answers the number of runs sent orders. Never throws; a run that goes wrong is logged and the others go on.
+ */
+export async function replaceProvisional(env: ReplaceEnv, ticker: string, runs: readonly IbRunRow[]): Promise<number> {
+  let sent = 0
+  for (const run of runs.filter((r) => r.status === 'active' && normTicker(r.ticker) === normTicker(ticker))) {
+    const now = nyNowOf(env)
+    if (now.time >= AUTO_REPLACE_UNTIL || orderDay(now) !== now.today) break
+    try {
+      if (await sendChangedOrders(run, env.lang, { repos: env.repos, now, notify: env.notify }, { onlyReplace: true, afterProvisional: true })) sent++
+    } catch (e) {
+      console.error('[ib-reference] run failed:', { runId: run.id }, String(e))
+    }
+  }
+  return sent
+}
+
 /**
  * Stores the ticker's reference price for New York's today (a pre-market price, else the day's stored 04:00 candle) and, only when this
  * call's own insert stored it (a call that finds the row stored sends nothing: the price is the one cause this step answers for), sends the
- * replacing orders of each active run of `runs` on the ticker whose last sent orders were provisional. The clock is read right before each
- * run, which is served only while it is before 09:30 and the order day is today. It runs inside a pass of the 04:30 job and never waits for
- * one. Answers the number of runs sent orders. Never throws; a run that goes wrong is logged and the others go on.
+ * replacing orders of each active run of `runs` on the ticker (`replaceProvisional`). It runs inside a pass of the 04:30 job and never
+ * waits for one. Answers the number of runs sent orders. Never throws.
  */
 export async function finalizeReference(deps: DayDeps, ticker: string, runs: readonly IbRunRow[]): Promise<number> {
-  let sent = 0
   try {
     const stored = await storeReference(deps, ticker, nyNowOf(deps).today)
     if (stored === null || !stored.storedNow) return 0
     const notify = { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: deps.repos.notificationRepo }
-    for (const run of runs.filter((r) => r.status === 'active' && normTicker(r.ticker) === normTicker(ticker))) {
-      const now = nyNowOf(deps)
-      if (now.time >= AUTO_REPLACE_UNTIL || orderDay(now) !== now.today) break
-      try {
-        if (await sendChangedOrders(run, deps.digestLang, { repos: deps.repos, now, notify }, { onlyReplace: true, afterProvisional: true })) sent++
-      } catch (e) {
-        console.error('[ib-reference] run failed:', { runId: run.id }, String(e))
-      }
-    }
+    return await replaceProvisional({ repos: deps.repos, today: deps.today, now: deps.now, notify, lang: deps.digestLang }, ticker, runs)
   } catch (e) {
     console.error('[ib-reference] ticker failed:', ticker, String(e))
+    return 0
   }
-  return sent
 }
 
 /**

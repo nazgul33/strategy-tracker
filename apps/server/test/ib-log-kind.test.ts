@@ -73,6 +73,21 @@ describe('the kind of a Resend row', () => {
     expect(kinds(s)).toEqual(['provisional', 'paused'])
   })
 
+  test('a provisional Resend on a Saturday for Monday\'s order day is a provisional row; Monday\'s 04:30 pass still plans and sends the run', async () => {
+    const MON = '2026-12-14'
+    const FRI = '2026-12-11'
+    const s = await ibDaySetup({
+      today: () => MON,
+      fetchLastClose: async () => ({ date: FRI, close: 100_000n }),
+    }, { premarket: null })
+    await seedCloses(s.f, 'TQQQ', [[FRI, 100_000n]])
+    await resend(s, at('10:00', '2026-12-12'))
+    expect(s.f.ib.logs.map((l) => [l.kind, l.tradeDate])).toEqual([['provisional', MON]])
+    expect(await runIbMorning(s.deps, { last: false })).toEqual({ sent: 1, paused: 0, skipped: 0, failed: 0 })
+    expect(s.f.ib.logs.map((l) => [l.kind, l.tradeDate])).toEqual([['provisional', MON], ['morning', MON]])
+    expect(s.sent).toHaveLength(1)
+  })
+
   test('a provisional Resend at 04:30 of the order day is a resend row and the 04:30 pass leaves the run', async () => {
     const s = await setup()
     await resend(s, at('04:30'))

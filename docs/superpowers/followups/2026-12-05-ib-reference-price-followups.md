@@ -42,6 +42,12 @@ Found during the build:
 11. The smoke checks the day-11 replacement message by its first three lines (the head, `ib-orders-replace`, `ib-orders-replace-provisional`), by the `ib-ref-premarket` line and by the absence of the provisional line, not whole against a message built from the plan.
 12. `loggedRef` (`log-check.ts`) and `planView` guard a price of 0 or below (a state edited by hand) so that the engine's new `RangeError` cannot reach the check route.
 
+Final review (one fix wave after the whole-branch review):
+
+13. R1: inside a pass only the step before the loop stores. `planRun` and `waitingDay` read the day's reference with `ibRefPriceRepo.get` alone, so a price that appears between two runs' plans can no longer be stored by the second run while the first stays provisional for good; the next pass's step or candle run stores it and replaces every provisional run on the ticker once. `ib-premarket-pass.test.ts` 'no price all morning' asks the provider once in every pass (`[2, 3, 4, 5]` became `[1, 2, 3, 4]`).
+14. R2: "Try fetching the current price" also replaces the other active runs on the ticker when its own insert stored the row (`fetchIbReferenceResult`'s `storedNow`, `replaceProvisional`, before 09:30 only; the pressed run's own send is unchanged).
+15. M1: the pass registry, `ibMorningBusy` and `ibMorningIdle` live in `pipeline/ib-morning-state.ts`, which breaks the import cycle between `wire/ib-premarket.ts` and `pipeline/ib-day.ts` (`ib-day.ts` re-exports both).
+
 Builder's calls the plan lists: `finalizePass` is the pass's loop over tickers, in `wire/ib-premarket.ts`, because `pipeline/ib-day.ts` is at 296 lines (the two modules import each other's functions, used at call time only); a pass's counts do not count the step's replacements, and the step's answer is logged by nothing; `ordersViewOf` puts `replacesProvisional` in the view only when it is true; `logPlan` sets `replacesProvisional = replacesSent && !plan.provisional && isProvisionalRow(newest sent row of the plan's day)`; only `referenceAfterCandles` awaits `ibMorningIdle` (the step inside a pass would wait on itself); the log prefix of the step is `[ib-reference]`.
 
 ## Known limits
@@ -49,7 +55,7 @@ Builder's calls the plan lists: `finalizePass` is the pass's loop over tickers, 
 - **Call A's boundary is a clock, not "the pass has served this run".** A "Resend" pressed in the seconds after 04:30:00, before the 04:30 pass reaches the run, writes a `resend` row, and that pass and the later ones then skip the run's checks for the day (the split-pending skip, the safety-net split hold, the expected-split and unsettled waits), as any sent row does.
 - **Call B: a replacement is tried once, by the call that stored the price.** A replacement whose send failed (its `resend` row is written under the lock, the message goes out after it, so the page reads `same`), a run that was paused or blocked when the price was stored, and a plan changed afterwards by a typed fill (which resends nothing by design) are not sent again by a later pass or candle run; the page shows `same` or `differs` and the owner presses "Resend". The same holds after the same-lines case (decision 6): the step's only chance for the run passed with nothing to send.
 - **A split older than the `5d` candle answer that stays pending is not seen by the candle step.** The pass still leaves the run unplanned while the split is pending (no provisional sent row exists to replace), and what is stored once it is recorded is today's trading, in today's basis.
-- **The provider is asked more than once while it has no price.** A pass asks once in the step and once more in `planRun` for a run it plans (one extra 1-minute request per ticker per pass). Until a ticker's reference row exists, every candle run that stored the ticker asks the provider's pre-market price once (`storeReference`), so a ticker of an IB run with no stored 04:00 `pre` candle and no provider price asks up to once per candle run for the rest of the day; each request is bounded by the 15-second limit and they are serial inside the job. A lever if it shows: let the candle step take the candle only after 09:30.
+- **A ticker with no price is asked once per pass and once per candle run.** Until a ticker's reference row exists, every pass asks the provider's pre-market price once in its step, and every candle run that stored the ticker asks once more (`storeReference`), so a ticker of an IB run with no stored 04:00 `pre` candle and no provider price asks up to once per candle run for the rest of the day; each request is bounded by the 15-second limit and they are serial inside the job. A lever if it shows: let the candle step take the candle only after 09:30.
 - **The basis of a provisional reference after "fix shares and price" with no split row** (195.6, first half, group G4): a provisional reference is the replay's last close, which a `manual` correction does not convert.
 - **A paused-only ticker is stored by the candle step alone.** The passes store for the tickers of active runs, as `askForSplits` lists them.
 - **After 09:30 nothing is replaced by itself**; a 04:00 candle first stored at 09:33 replaces nothing.
@@ -66,7 +72,7 @@ Builder's calls the plan lists: `finalizePass` is the pass's loop over tickers, 
 
 The minor findings of the reviews that were deferred, not fixed:
 
-- Task 2: `logPlan` reads `latestForDate` also when `replacesSent` is false (one extra query); no test of a provisional Resend on a non-trading day before the order day; the null and not-JSON branches of `isProvisionalRow` are untested.
+- Task 2: `logPlan` reads `latestForDate` also when `replacesSent` is false (one extra query);  the null and not-JSON branches of `isProvisionalRow` are untested.
 - Task 4: `http-ib-reference-candle.test.ts` calls `orderDayPlan` outside `withRunLock`; its kept 09:00 reading duplicates the first GET test (the plan's F12 allowed it).
 - Task 6: the test of the step's wait for a running pass uses a 20 ms timing.
 - Task 7: the condition of `loggedRef` at `log-check.ts:40` is long.
