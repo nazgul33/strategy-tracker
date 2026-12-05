@@ -22,7 +22,7 @@ A plan the owner or the app sends outside a pass is logged by `logPlan` (a provi
 - A provisional plan is a `resend` row, with `provisional: true` in its state, when it is sent on its order day from 04:30 New York (`MORNING_PASS_AT` in `apps/server/src/domain/ib/order-day.ts`, compared with the clock the send planned with, `NyNow.time`). The orders are at the broker as the 04:30 ones are, so the row counts as sent for the replacement, the take-profit judgement, the assumption and the "was it served" checks.
 - A provisional plan is a `provisional` row before 04:30, or on an earlier day than its order day (from 16:00 the order day is the next trading day, so a "Resend" pressed in the evening logs tomorrow's plan). The 04:30 pass then still plans and checks the run (the split-pending skip, the safety-net split hold, the expected-split and unsettled waits).
 
-The 04:30 job writes a `morning` row, provisional or not. The Telegram text says that the orders replace the ones sent earlier that day when they do, and why when the row they replace was provisional and the new plan is final (`isProvisionalRow`).
+The 04:30 job writes a `morning` row, provisional or not. `logPlan` also sets the message's replace line and its reason ([replaceProvisional](morning.md#replaceprovisional-the-replacement-before-0930)).
 - Code: `apps/server/src/domain/ib/resend.ts` (`logPlan`, `logIbPlan`, `resendIfChanged`, `isProvisionalRow`), `apps/server/src/domain/ib/order-day.ts` (`MORNING_PASS_AT`, `orderDay`)
 - Tests: `apps/server/test/ib-log-kind.test.ts`, `apps/server/test/ib-resend-provisional.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-05-ib-reference-price-design.md` (2. A provisional plan that goes out on its order day is a sent row)
@@ -51,7 +51,7 @@ The writers of a `morning` or `resend` row pass the clock they planned with: the
 ## The log check
 `GET /api/ib/runs/:id/log/:logId/check` re-checks one row: 404 `not found` for an unknown run, a run of another strategy, a malformed id or a log id that is no row of the run; then 409 `ib-log-not-checkable` when the row is not checkable; else 200 `{ same, fields, ordersChanged, now }`, prices as decimal strings.
 
-A row is checkable only in the latest cycle of a run that is not closed, and only when its `engineVersion` is the current `IB_ENGINE_VERSION` (`logStanding`, `checkable`); any other row answers 409 `ib-log-not-checkable` and is shown as logged. The row's cycle is the last one that started on or before its trade date, else the first (`cycleOfLog`).
+A row is checkable only in the latest cycle of a run that is not closed, and only when its `engineVersion` is the current `IB_ENGINE_VERSION` ([the engine version](engine.md#the-engine-version); `logStanding`, `checkable`); any other row answers 409 `ib-log-not-checkable` and is shown as logged. The row's cycle is the last one that started on or before its trade date, else the first (`cycleOfLog`).
 
 `checkLog(row, parts)` replays the row's day in its cycle with the fills, corrections, holds and closes stored now and compares the result with the row (`kind`, `mode`, `reverseDay`, `t`, `shares`, `avg`, `cashCents`, `starPrice`, `ref.price`, `lastClose`, and the orders). It reads only. The run is taken as active: whether the day was held comes from the holds. A row is judged by the rules it was written with:
 - **Reverse settings.** When the row's state records `reverseAboveTenths` (a value that fits the cycle's splits), the row is replayed with that value and the recorded `reverseOnPrice` (absent: off) fixed for its morning (`scheduleFixedOn(schedule, morning, tenths, onPrice)`: the changes before the morning kept, those on or after it replaced by one change on it). So the 04:30 row of a day re-planned "now" still checks clean, and so does the `resend` row sent after it. A row without the field is read with the schedule stored now (such a row is of an earlier engine and is not checkable at all), and so is a row whose recorded value does not fit (a state edited by hand).
@@ -63,14 +63,13 @@ A row is checkable only in the latest cycle of a run that is not closed, and onl
 - Spec: `docs/superpowers/specs/2026-12-05-ib-reference-price-design.md` (8. The log check judges a row by its own reference), `docs/superpowers/specs/2026-12-03-ib-reverse-threshold-design.md` (Calls made after the builder check, 1)
 
 ## A closed cycle reads no `price_history`
-Nothing shown for a closed IB cycle reads `price_history`: its figures come from its own fills and corrections (`cycleViewOf`) and its log rows are shown as stored. An ended cycle and its log rows list the splits recorded after its end (`laterSplits`: every recorded split, of either source, dated after the cycle's last fill), because their figures are in the shares of their own days.
+Nothing shown for a closed IB cycle reads `price_history`: its figures come from its own fills and corrections ([`cycleViewOf`](cycle-view.md#get-apiibrunsidcycles)) and its log rows are shown as stored. An ended cycle and its log rows list the splits recorded after its end (the cycle's `laterSplits`, which `logStanding` hands each of its rows), because their figures are in the shares of their own days.
 - Code: `apps/server/src/domain/ib/view-cycles.ts` (`cycleViewOf`, `splitsAfter`), `apps/server/src/domain/ib/day-log.ts` (`logStanding`, `logDto`)
 - Tests: `apps/server/test/http-ib-log.test.ts`
 
 ## Removed or legacy
 - The paged log route (`GET /api/ib/runs/:id/log`) answers 404 and `ibDayLogRepo.listBefore` is gone: the cycle view's routes read the log (see [cycle-view.md](cycle-view.md#worked-out-at-every-request-stored-nowhere)). `GET /api/ib/runs/:id/log/:logId/check` stays.
 - No code writes a `last-close` reference any more; `loggedRef` still reads one in a row stored before that rule.
-- A row written by an earlier engine version is not checkable and is shown as logged ([the engine version](engine.md#the-engine-version)).
 
 ## Known limits
 - The 04:30 boundary is a clock, not "the pass has served this run": a "Resend" pressed in the seconds after 04:30:00, before the pass reaches the run, writes a `resend` row, and the pass and the later ones then skip that run's checks for the day, as any sent row does: `docs/superpowers/followups/2026-12-05-ib-reference-price-followups.md`.

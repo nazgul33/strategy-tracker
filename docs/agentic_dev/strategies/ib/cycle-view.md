@@ -38,8 +38,8 @@ The Close of a day of the latest cycle is its stored close read in the day's own
 - Tests: `apps/server/test/ib-cycle-days.test.ts`, `apps/server/test/http-ib-cycles.test.ts`
 
 ## GET /api/ib/runs/:id/cycles
-`GET /api/ib/runs/:id/cycles` answers the cycles newest first, each as `cycleViews` has it plus `days` (the number of its dates), `highestT` and `reverseDays`, and uses no close. `cycleViews` reads each cycle from its own fills and corrections (`cycleViewOf` over `sliceOf`, never a stored close): `id`, `seq`, `startDate`, `endDate` (for an ended cycle, the newest fill date of its slice), `poolCents`, `surplusCents`, `splits`, `volatilityPpm`, `costPpm`, `feesCents`, `realizedCents`, `ended` (every cycle but the last) and `laterSplits` (an ended cycle's later recorded splits; none for the open one). `highestT` is the greatest head `t` of the cycle's days, compared as thousandths; a head whose `t` is not of the form `\d+\.\d{3}` is skipped, and it is null for none. `reverseDays` counts the days whose head's mode is `reverse`.
-- Code: `apps/server/src/domain/ib/cycle-days.ts` (`cycleList`, `thousandths`), `apps/server/src/domain/ib/view-cycles.ts` (`cycleViews`, `cycleViewOf`)
+`GET /api/ib/runs/:id/cycles` answers the cycles newest first, each as `cycleViews` has it plus `days` (the number of its dates), `highestT` and `reverseDays`, and uses no close. `cycleViews` reads each cycle from its own fills and corrections (`cycleViewOf` over `sliceOf`, never a stored close): `id`, `seq`, `startDate`, `endDate` (for an ended cycle, the newest fill date of its slice), `poolCents`, `surplusCents`, `splits`, `volatilityPpm`, `costPpm`, `feesCents`, `realizedCents`, `ended` (every cycle but the last) and `laterSplits` (an ended cycle's later recorded splits, `splitsAfter`: every recorded split, of either source, dated after the cycle's last fill; none for the open one). `highestT` is the greatest head `t` of the cycle's days, compared as thousandths; a head whose `t` is not of the form `\d+\.\d{3}` is skipped, and it is null for none. `reverseDays` counts the days whose head's mode is `reverse`.
+- Code: `apps/server/src/domain/ib/cycle-days.ts` (`cycleList`, `thousandths`), `apps/server/src/domain/ib/view-cycles.ts` (`cycleViews`, `cycleViewOf`, `splitsAfter`)
 - Tests: `apps/server/test/ib-cycle-days.test.ts`, `apps/server/test/http-ib-cycles.test.ts`
 
 ## GET /api/ib/runs/:id/cycles/:seq/days
@@ -80,7 +80,7 @@ The Cycles tab of `#/ib/<id>` (`IbRunCyclesPanel`, in `apps/web/src/pages/IbRun.
 - a badge on a cycle that has not ended: "running" (`ib.cycles.running`), or "closed" (`ib.cycles.closed`) for the last cycle of a closed run; an ended cycle has none;
 - Result is the realized amount of an ended cycle; Result and % are "—" for a cycle that has not ended;
 - the cycle line gives the surplus, splits, volatility and fee rate (`ib.sim.cycleLine`) and one line per later split (`laterSplitTexts`);
-- a cycle's days come newest first, 10 at first and 10 more at a time (`DAY_PAGE`), with the Sent column;
+- a cycle's days come newest first, [a page of `DAY_PAGE` at a time](#the-shared-cycle-and-day-tables), with the Sent column;
 - a day opens into `IbRunDayDetail`.
 
 The page remounts the tab (its panel key) when a tab is selected and after a resend, a fetched price or a split answer, so the list and an opened day are read again then.
