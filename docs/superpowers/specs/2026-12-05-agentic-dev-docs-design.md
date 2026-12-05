@@ -61,8 +61,9 @@ one topic file its task needs.
   document counterpart of the 300-line source rule). A topic over the cap is split and its index
   updated.
 - `AGENTS.md` changes in every feature PR. The work is done on branch `docs/agentic-dev-docs` in its own
-  worktree, from base commit `216bf95`; before it merges, any change to `AGENTS.md` on `main` since that
-  base is carried into the right topic file (the ledger records the base commit it covers).
+  worktree, from base commit `216bf95`. The owner has paused all other work while this runs, so no
+  branch edits `AGENTS.md` meanwhile; still, just before merge, any change to `AGENTS.md` on `main`
+  since that base is carried into the right topic file (the ledger records the base commit it covers).
 
 ## Approaches
 
@@ -82,6 +83,12 @@ one topic file its task needs.
 - Approach 2.
 - The strategy detail moves out of `AGENTS.md` (not "add pointers and keep everything").
 - `AGENTS.md` gets rules to manage the index files.
+- **Depth of MR and VR** (the owner's "safe to go" on the proposal): their logic topics hold the rules
+  their specs and `README.md` state, checked against the code, each with its `Code:` pointer; their
+  `states.md` and `api.md` are complete (every state machine, every route with its error codes in the
+  order the code decides them). Rules the specs never stated are not reverse-engineered now; they are
+  written down when a later change touches them (the "same change" rule). Where a spec was superseded,
+  the latest spec and the code decide. MR and VR come out at roughly a quarter of IB's size.
 
 ## The tree (builder's call within the caps; this is the starting layout)
 
@@ -239,7 +246,17 @@ A test file run by `bun test` with no database (location left to the builder; `s
   (each sentence group of the overview, each Conventions bullet, each Commands item, each e2e story),
   and each unit gets its destination file and heading. The ledger is committed as
   `docs/superpowers/followups/2026-12-05-agentic-dev-docs-followups.md` with the base commit named; a
-  reviewer checks that every unit's facts are at its destination.
+  reviewer checks that every unit's facts are at its destination. A unit, or part of one, may be
+  marked `dropped: history` with a one-line reason when it only tells the past and neither current
+  behavior nor stored data depends on it ("no existing assertion changed", "where it used to book the
+  others"); the reviewer checks each such reason. (Builder's call, settled in the design.)
+- **Disagreements**: when `AGENTS.md` or a spec says one thing and the code does another, the topic file
+  describes what the code does, and the disagreement is logged in the followups file's "Doc and code
+  disagree" list (what the old text said, what the code does, file and symbol, and whether it looks
+  like a bug). Nothing stops on one, and no product code changes; the owner decides afterwards which
+  become issues. (Builder's call, settled in the design.)
+- **Reviewer**: a review subagent, not the owner, checks the ledger, the accuracy and the fresh-agent
+  questions; the owner reviews the finished branch. (Builder's call, settled in the design.)
 - **Writing**: subagents in the worktree, one per strategy and one for shared plus testing, working
   from the ledger, `AGENTS.md` at the base, the code, and for MR and VR the specs (latest spec and code
   win; MR's `README.md` sections on Telegram and screenshots too). The `AGENTS.md` rewrite comes last.
