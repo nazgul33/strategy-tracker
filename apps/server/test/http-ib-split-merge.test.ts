@@ -84,11 +84,24 @@ describe('the merge route: POST /api/ib/runs/:id/splits/:ownerOn/merge', () => {
     expect(s.f.ib.settles.map((r) => [r.runId, r.how, r.endedCycle])).toEqual([[id, 'close', true]])
   })
 
-  test('a pair before the pressing run\'s first cycle is ib-before-start', async () => {
+  // Changed under fix 2: the pressing run's date check is on the dates its merge writes; with nothing to move it has none.
+  test('a run whose answer to the owner\'s day is before its cycle has nothing to move: 204, the owner\'s row is deleted, the answer stays', async () => {
     const { s, id } = await paired()
     startCycleOn(s, id, '2026-12-04')
-    expect(await merge(s, id)).toEqual({ status: 422, body: { error: 'ib-before-start' } })
-    expect(days(s)).toEqual([[OWNER_ON, 'owner'], [PROVIDER_ON, 'provider']])
+    expect(await merge(s, id)).toEqual(ok)
+    expect([days(s), answerDays(s, id)]).toEqual([[[PROVIDER_ON, 'provider']], [OWNER_ON]])
+  })
+
+  test('a move that would date the pressing run\'s answer before its first cycle is ib-before-start, nothing written', async () => {
+    const s = await ibSetup(TUE_AM)
+    const id = await newIbRun(s, { splits: 20, costPpm: 0 })
+    startCycleOn(s, id, OWNER_ON)
+    await s.f.repos.priceSplitRepo.recordOwner({ ticker: 'TQQQ', effectiveOn: PROVIDER_ON, numerator: 2, denominator: 1 })
+    await answer(s, id, PROVIDER_ON)
+    await provider(s, '2026-12-02')
+    expect(await merge(s, id, { action: 'merge' }, PROVIDER_ON)).toEqual({ status: 422, body: { error: 'ib-before-start' } })
+    expect(days(s)).toEqual([[PROVIDER_ON, 'owner'], ['2026-12-02', 'provider']])
+    expect(answerDays(s, id)).toEqual([PROVIDER_ON])
   })
 
   test('another run broken by the merge: 422 ib-split-in-use with the run; another run whose cycle would end: 422 ib-split-ends-other-run', async () => {
@@ -109,7 +122,7 @@ describe('the merge route: POST /api/ib/runs/:id/splits/:ownerOn/merge', () => {
     expect(await merge(s, id)).toEqual(ok)
   })
 
-  test('another run whose answer the merge would date before its own latest cycle counts as broken', async () => {
+  test.each(['active', 'closed'] as const)('another %s run whose answer the merge would date before its own latest cycle counts as broken: ib-split-in-use with the run, nothing moved, the owner\'s row kept', async (status) => {
     const s = await ibSetup(TUE_AM)
     const id = await addRun(s, 10, 'a')
     const other = await newIbRun(s, { name: 'late', splits: 20, costPpm: 0 })
@@ -118,8 +131,10 @@ describe('the merge route: POST /api/ib/runs/:id/splits/:ownerOn/merge', () => {
     await s.f.repos.priceSplitRepo.recordOwner({ ticker: 'TQQQ', effectiveOn: PROVIDER_ON, numerator: 2, denominator: 1 })
     await provider(s, '2026-12-02')
     await answer(s, other, PROVIDER_ON)
+    if (status === 'closed') await s.f.repos.ibRunRepo.updateStatus(other, 'closed', null)
     expect(await merge(s, id, { action: 'merge' }, PROVIDER_ON)).toEqual({ status: 422, body: { error: 'ib-split-in-use', runs: [other] } })
     expect(days(s)).toEqual([[PROVIDER_ON, 'owner'], ['2026-12-02', 'provider']])
+    expect(answerDays(s, other)).toEqual([PROVIDER_ON])
   })
 
   test('a run with answers on both days: 409 ib-split-merge-conflict with the run, nothing written', async () => {

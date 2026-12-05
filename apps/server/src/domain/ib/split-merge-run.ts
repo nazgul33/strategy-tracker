@@ -34,6 +34,12 @@ async function planAll(runs: readonly IbRunRow[], deps: IbSplitDeps, target: ISO
 const laterDay = (pair: IbSplitPair): ISODate => (pair.ownerOn > pair.providerOn ? pair.ownerOn : pair.providerOn)
 const earlierDay = (pair: IbSplitPair): ISODate => (pair.ownerOn < pair.providerOn ? pair.ownerOn : pair.providerOn)
 
+/** The run has an answer dated `day` in its latest cycle (an answer of an earlier cycle is locked and says nothing about the latest). */
+function answeredInLatest(parts: IbParts, day: ISODate): boolean {
+  const latest = parts.cycles.at(-1)
+  return latest !== undefined && day >= latest.startDate && splitAnswerOn(parts.corrections, day) !== null
+}
+
 /** Whether the run's latest cycle ends with the booked entries alone (the cycle-end check's own reading, `endsCycleAfter`). */
 function endsNow(parts: IbParts, horizon: ISODate): boolean {
   const cycle = parts.cycles.at(-1)
@@ -46,7 +52,7 @@ function endsNow(parts: IbParts, horizon: ISODate): boolean {
  * path that holds one records a provider's split today. A pair is an owner's split `near` the provider's of the same ratio (`pairsOf`).
  * It merges, in one `mergeOwner` call (every live answer dated the owner's day of any run moves to the provider's day, an answer inside an
  * ended cycle stays, the owner's row is deleted), when every run the pair touches booked nothing between the two days, none has an answer
- * dated the provider's day and no move would date an answer before the run's latest cycle; and every live touched run's booked entries pass
+ * dated the provider's day in its latest cycle and no move would date an answer before the run's latest cycle; and every live touched run's booked entries pass
  * the books check and the cycle-end check with the merge and its cycle does not end before or after it. A closed run's answer moves unchecked.
  * Otherwise nothing is written and the owner decides (`asked`: every touched run's plan is blocked `split-merge`). `none` when no pair has
  * the provider's day, or when the owner's row was gone already.
@@ -58,7 +64,7 @@ export function autoMergeSplit(deps: IbSplitDeps, split: NewPriceSplit): Promise
     const target = orderDay(deps.now)
     const horizon = horizonOf(target, [laterDay(pair)])
     const touched = (await planAll(onTicker, deps, target, pair)).filter((p) => touchedBy(p.parts, pair))
-    const clean = touched.every((p) => bookedNothingBetween(p.parts, pair) && splitAnswerOn(p.parts.corrections, pair.providerOn) === null && !strandsAnswers(p.parts, pair, p.moves)
+    const clean = touched.every((p) => bookedNothingBetween(p.parts, pair) && !answeredInLatest(p.parts, pair.providerOn) && !strandsAnswers(p.parts, pair, p.moves)
       && (!isLive(p.parts.run) || (holds(p.merged, target) && !endsNow(p.parts, horizon) && !endsNow(p.merged, horizon))))
     if (!clean) return { outcome: 'asked', pair }
     const merged = await deps.repos.priceSplitRepo.mergeOwner(split.ticker, pair.ownerOn, pair.providerOn, touched.flatMap((p) => p.moves))
@@ -69,12 +75,14 @@ export function autoMergeSplit(deps: IbSplitDeps, split: NewPriceSplit): Promise
 /**
  * The owner's decision about a pair (`ownerOn` is the owner's split's day): `{ action: 'apart' }` keeps the two splits apart (the pair is gone,
  * both count), `{ action: 'merge' }` merges them: every run's live answers dated the owner's day move to the provider's day and the owner's row
- * is deleted. Under every lock of the ticker. The pressing run keeps its own refusal codes (as the removal of an owner's split does: a
- * date before its cycle `ib-cycle-closed`, the books and the cycle-end check with the merge applied) and its cycle end asks (409
- * `ib-cycle-ends`, `acceptCycleEnd`); another live run that passes before the merge and fails after it is `ib-split-in-use`, one whose cycle would
- * end `ib-split-ends-other-run` (with the runs), and one with a live answer on the owner's day and an answer on the provider's day makes the merge
- * `ib-split-merge-conflict`. A run whose answer the merge would date before its own latest cycle counts as broken. A run held for a split the
- * provider's day explains is released. 404 for a day with no split near it, 409 `ib-split-no-pair` when no pair has that owner's day.
+ * is deleted. Under every lock of the ticker. The pressing run keeps its own refusal codes (as the removal of an owner's split does: the
+ * lock, `landing`, on the dates its merge writes, so `ib-cycle-closed` / `ib-before-start` for a move that would date its answer before its
+ * latest cycle, and none for a run with nothing to move; then the books and the cycle-end check with the merge applied) and its cycle end
+ * asks (409 `ib-cycle-ends`, `acceptCycleEnd`); another live run that passes before the merge and fails after it is `ib-split-in-use`, one
+ * whose cycle would end `ib-split-ends-other-run` (with the runs), and one with a live answer on the owner's day and an answer on the
+ * provider's day in its latest cycle makes the merge `ib-split-merge-conflict`. Another run of any status whose answer the merge would date before its own latest cycle is
+ * `ib-split-in-use` too. A run held for a split the provider's day explains is released. 404 for a day with no split near it, 409
+ * `ib-split-no-pair` when no pair has that owner's day.
  */
 export function decideIbSplitMerge(
   run: IbRunRow, ownerOn: string, body: unknown, deps: IbSplitDeps, accept?: Pick<IbWriteAccept, 'acceptCycleEnd'>,
@@ -94,18 +102,23 @@ export function decideIbSplitMerge(
         return
       }
       const plans = await planAll(onTicker, deps, target, pair, [{ parts, ended }])
-      const conflict = plans.filter((p) => p.moves.length > 0 && splitAnswerOn(p.parts.corrections, pair.providerOn) !== null).map((p) => p.parts.run.id).sort((a, b) => a - b)
+      const conflict = plans.filter((p) => p.moves.length > 0 && answeredInLatest(p.parts, pair.providerOn)).map((p) => p.parts.run.id).sort((a, b) => a - b)
       if (conflict.length > 0) throw new IbSplitOthersError('ib-split-merge-conflict', conflict)
       const mine = plans.find((p) => p.parts.run.id === run.id)!
       const earlier = earlierDay(pair)
-      const latest = landing(parts, earlier, null, ended)
+      // The lock (decision 14) on the dates the merge writes: where it moves this run's answers, from the owner's day to the provider's. A run
+      // with nothing to move gets no date check: the merge only deletes the owner's row, which no cycle reads.
+      if (mine.moves.length > 0) for (const day of [earlier, laterDay(pair)]) landing(parts, day, null, ended)
+      const latest = parts.cycles.at(-1)!
       // The ones the owner clears on this run (`ib-settle-first`, `ib-split-answer-first`) wait until the other runs have been checked.
       const heldBack = refusedUntilSettled(() => checkWrite(parts, mine.merged, latest, earlier, target))
-      const others = plans.filter((p) => p.parts.run.id !== run.id && isLive(p.parts.run))
+      const rest = plans.filter((p) => p.parts.run.id !== run.id)
+      const others = rest.filter((p) => isLive(p.parts.run))
       const mergedOf = (p: IbParts): IbParts => others.find((o) => o.parts.run.id === p.run.id)!.merged
+      // Whatever its status, another run whose answer the merge would date before its own latest cycle is refused (a closed run is not checked otherwise).
       const broken = [...new Set([
         ...brokenBy(others.map((p) => p.parts), mergedOf, target),
-        ...others.filter((p) => strandsAnswers(p.parts, pair, p.moves)).map((p) => p.parts.run.id),
+        ...rest.filter((p) => strandsAnswers(p.parts, pair, p.moves)).map((p) => p.parts.run.id),
       ])].sort((a, b) => a - b)
       if (broken.length > 0) throw new IbSplitOthersError('ib-split-in-use', broken)
       const ending = endedBy(others.map((p) => p.parts), mergedOf, target, laterDay(pair))
