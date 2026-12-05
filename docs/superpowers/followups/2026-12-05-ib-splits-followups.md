@@ -56,6 +56,7 @@ Found during the build, and the controller's rulings:
 22. The smoke: `e2e-ib-split-morning.ts` has its own EDT clock (`clock(http, day, hhmm)`, its days fall in daylight time while the IB kit's clock is fixed to EST), calls `runIbMorning` with `now: () => http.now!()` as the candles kit does, and reads `k.httpSent` and filters `k.log()` for the web routes' messages and rows.
 23. `planView`'s `splitMismatches` is a required argument, as `splitBlock` is: the plan's builder's call said optional (default `[]`), and the pre-flight finding F12 made it required, so every caller passes it (the simulator passes `[]`).
 24. The pre-flight scan (`preflight.md`, 22 findings F1 to F22, no deadlock found): every proposed ruling was adopted as written (each fixes a listed assertion or caller the plan missed, orders a step as the spec orders it, or names a helper or file). Cost if wrong: a review round.
+25. The final review's ruling: decision 7's send condition (a released run is sent the day's orders when its hold was raised today and no row was sent today) is extended to a `premarket` hold raised today, sent row or not (`releaseExplainedHolds`), because that hold's own message says to cancel the orders already sent, so without it the owner holds nothing at the broker after the provider records the split. Cost if wrong: one extra orders message with the replace line on such a morning.
 
 ## Known limits
 
@@ -73,6 +74,7 @@ Found during the build, and the controller's rulings:
 - **The gate test's wall-clock dependence is fixed only there**: other tests that inject `today` without `now` may still read the real New York time.
 - **The cash of a fraction is not offered by the one-press "Split as assumed"** (the owner's decision 1).
 - **`apps/server/src/domain/repo-types.ts` is 331 lines** (317 before this branch): a candidate split (`PriceSplitRow`, `NewPriceSplit` and `PriceSplitRepo` into a sibling).
+- **A run whose plan is blocked `split-jump` but that is not held** (the block appears after the last pass: a merge, books or expected-split block resolved after 07:00, or `holdSplitJumps` failed for it) has no "no split" answer (422 `ib-no-split-hold`) and no "fix shares and price" (422 `ib-manual-not-split`): the owner enters the split by hand or waits for the next day (the jump test needs the plan's day to be today).
 
 ## What is left open
 
@@ -83,10 +85,11 @@ Found during the build, and the controller's rulings:
 - Holds and splits of mean-reversion and VR runs (known limit 3 of `docs/superpowers/followups/2026-11-29-ib-splits-followups.md`).
 - #161's other bullets, #164's other items and #195's other items.
 - #224: the owner's review of the Korean texts (G1's four and G2's keys).
+- A stale Telegram "Split as assumed" press on a split a `books` block names is refused `ib-split-answer-first` and answered with the generic `ib-action-failed`; it could word the real refusal (G12).
+- The provider's record that replaces an owner's row of the same day keeps that row's `kept_apart` (harmless: `pairsOf` reads the flag on owner rows only).
 
 Minor findings of the reviews that were deferred, not fixed:
 
-- Task 2: the title of a test in `ib-books-manual-cash.test.ts` (around line 200) says "next morning" where the correction counts on its own morning; no 10⁻⁹ rounding case of a manual with cash is pinned.
 - Task 3: the lock tests use 5 ms timers; the late-run lock is not asserted held inside `fn`.
 - Task 8: `ReplaceEnv.notify` is widened to `BroadcastDeps` (run id `number | null`), so the jump hold's run id is no longer type-guarded (`wire/ib-split-jump.ts`).
 - Task 16: the merge banner's `gone` note is never cleared; one error line of a dialog is unreachable.
@@ -98,7 +101,7 @@ The blast radius the plan measured with a throw-away prototype on `e0d8868` (`ma
 
 The 19 failing tests by cause: hold evidence 2 (`ib-day-split.test.ts`); call 4 (a hold the answer's date does not cover) 4 (`http-ib-corrections.test.ts` 2, `http-ib-corrections-rules.test.ts`, `http-ib-fills-assumed-cycle.test.ts`); fixtures on another share basis than their closes (jump mornings) 5 (`ib-log-check-split.test.ts`, `ib-day-expected-split.test.ts` 2, `ib-day-assumed-split.test.ts`, `ib-day-assumed-fills.test.ts`); the gate test's read count 1; codes and `runs` of entry and removal 4 measured plus 6 assertions whose body gains `runs`; replace 2 (`http-ib-owner-split.test.ts`); `recordedRatio` always 1 (`http-ib-corrections.test.ts`). Found by grep, not by the prototype: `recordOwner`'s answer (11 assertions in 8 files), the `main.ts` wiring pin `split-notice.test.ts`, and the web tests of `ib.split.notApplied`, `applied: false`, `ibErr.ib-split-breaks-run` and `ibErr.ib-split-in-use`.
 
-At the end of this branch (HEAD of Task 18, `6a3ee10`, and this task's documents): `bun run typecheck` clean; `bun test` 7917 pass / 394 skip / 0 fail (the skips are the DB-gated files, which self-skip without `TEST_DATABASE_URL`; the baseline had 381: the 13 more are the DB-gated tests this work added); the DB suite 8264 pass / 0 fail (baseline 7946); the smoke `e2e OK — 1417 assertions passed` (from 1398: day 12 of `e2e-ib-splits.ts` is one assertion extended, and the new step `e2e-ib-split-morning.ts` adds 19, counted by the shared `ok` counter, the kit helpers' included); the demo seed (`bun scripts/demo-seed.ts st_demo_ib_g2 --at 2026-11-30T10:00:00-05:00`) 195 of 195 checks, the scratch database dropped afterwards. No existing smoke assertion changed beyond day 12 of `e2e-ib-splits.ts`; IBAQ's `e2e-ib-assumed-end.ts:69` (`first.msgs.length === 0`) is unchanged.
+At the end of this branch (HEAD of Task 18, `6a3ee10`, and this task's documents): `bun run typecheck` clean; `bun test` 7920 pass / 394 skip / 0 fail after the final review's fixes (7917 before; the skips are the DB-gated files, which self-skip without `TEST_DATABASE_URL`; the baseline had 381: the 13 more are the DB-gated tests this work added); the DB suite 8267 pass / 0 fail (8264 before the fixes; baseline 7946); the smoke `e2e OK — 1417 assertions passed` (from 1398: day 12 of `e2e-ib-splits.ts` is one assertion extended, and the new step `e2e-ib-split-morning.ts` adds 19, counted by the shared `ok` counter, the kit helpers' included); the demo seed (`bun scripts/demo-seed.ts st_demo_ib_g2 --at 2026-11-30T10:00:00-05:00`) 195 of 195 checks, the scratch database dropped afterwards. No existing smoke assertion changed beyond day 12 of `e2e-ib-splits.ts`; IBAQ's `e2e-ib-assumed-end.ts:69` (`first.msgs.length === 0`) is unchanged.
 
 ## Smoke
 
