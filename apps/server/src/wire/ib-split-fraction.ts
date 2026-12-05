@@ -41,7 +41,8 @@ export async function tellSplitFraction(env: ReplaceEnv, ticker: string, runs: r
       ticker: symbol, num: ratio.ratioNum, den: ratio.ratioDen, date: move.day, before: move.before, after: move.after,
       runs: named.map((r) => ({ id: r.id, name: r.name })),
     }, env.lang)
-    const { recorded } = await broadcastNotice(env.notify, named[0]!.id, text, {
+    // One notice for the ticker and the runs it names: filed as a system notice, as the split announcements are.
+    const { recorded } = await broadcastNotice(env.notify, null, text, {
       kind: 'ib-split-fraction', label: '[ib-split-fraction] notice failed:', extra: { tradeDate: move.day },
     })
     if (recorded < 1) return false
@@ -96,13 +97,16 @@ const noticeEnv = (deps: DayDeps): ReplaceEnv => ({
 /**
  * The pass's step, after `askForSplits`: for each distinct ticker (`normTicker`) of the active and paused runs of `runs`, the stored closes of
  * the two trading days before `today` against each other (the split day is the later one), told by `tellSplitFraction`. A ticker with either
- * close missing is left alone. Never throws.
+ * close missing, or in `pending` (a reported split that could not be recorded: its stored closes are on the old basis), is left alone.
+ * Never throws.
  */
-export async function noticeSplitFractions(deps: DayDeps, runs: readonly IbRunRow[], today: ISODate): Promise<void> {
+export async function noticeSplitFractions(deps: DayDeps, runs: readonly IbRunRow[], today: ISODate, pending: ReadonlySet<string>): Promise<void> {
   const prev = prevTradingDay(today)
   const prev2 = prevTradingDay(prev)
   const env = noticeEnv(deps)
+  const skipped = new Set([...pending].map(normTicker))
   for (const ticker of new Set(runs.filter((r) => r.status === 'active' || r.status === 'paused').map((r) => normTicker(r.ticker)))) {
+    if (skipped.has(ticker)) continue
     try {
       const closes = await deps.repos.priceHistoryRepo.listForTicker(ticker)
       const before = closeOn(closes, prev2)

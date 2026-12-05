@@ -57,7 +57,7 @@ async function ibMorningPass(deps: DayDeps, opts: { last: boolean }): Promise<Ib
     return { ...counts, failed: 1 }
   }
   const pending = await askForSplits(deps, runs, today)
-  await noticeSplitFractions(deps, runs, today)
+  await noticeSplitFractions(deps, runs, today, pending)
   await finalizePass(deps, runs, pending)
   for (const run of runs) {
     const outcome = await processRun(deps, run, today, { final: opts.last, splitPending: pending.has(run.ticker) })

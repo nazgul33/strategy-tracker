@@ -20,7 +20,7 @@ export interface ReplaceEnv {
   repos: IbReadDeps['repos'] & Pick<IbRepos, 'ibDayNoticeRepo'>
   today: () => string
   now?: () => Date
-  notify: BroadcastDeps<number>
+  notify: BroadcastDeps
   lang: Lang
 }
 
@@ -47,9 +47,9 @@ export async function replaceProvisional(env: ReplaceEnv, ticker: string, runs: 
 /**
  * Stores the ticker's reference price for New York's today (a pre-market price, else the day's stored 04:00 candle) and, only when this
  * call's own insert stored it (a call that finds the row stored sends nothing: the price is the one cause this step answers for), holds
- * the runs the price shows a split on (`holdSplitJumps`), tells a fractional move once (`noticePremarketFraction`) and then sends the replacing orders of each other active run of `runs` on the
- * ticker (`replaceProvisional`). It runs inside a pass of the 04:30 job and never
- * waits for one. Answers the number of runs sent orders. Never throws.
+ * the runs the price shows a split on (`holdSplitJumps`), tells a fractional move once (`noticePremarketFraction`) and then sends the
+ * replacing orders of each other active run of `runs` on the ticker (`replaceProvisional`). It runs inside a pass of the 04:30 job and
+ * never waits for one. Answers the number of runs sent orders. Never throws.
  */
 export async function finalizeReference(deps: DayDeps, ticker: string, runs: readonly IbRunRow[]): Promise<number> {
   try {

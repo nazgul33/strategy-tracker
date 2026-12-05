@@ -29,14 +29,15 @@ export function ibReferenceRouter(deps: HttpDeps): Hono {
     // The price is the day's for every run on the ticker: when this press stored it, the runs it shows a split on are held before anything
     // is sent, and the others' provisional orders are replaced too (before 09:30).
     const env = httpReplaceEnv(deps)
-    const held = storedNow ? await holdSplitJumps(env, run.ticker, await deps.repos.ibRunRepo.list()) : []
-    if (storedNow) await noticePremarketFraction(env, run.ticker, await deps.repos.ibRunRepo.list(), nyNowOf(deps).today)
+    const runs = storedNow ? await deps.repos.ibRunRepo.list() : []
+    const held = storedNow ? await holdSplitJumps(env, run.ticker, runs) : []
+    if (storedNow) await noticePremarketFraction(env, run.ticker, runs, nyNowOf(deps).today)
     const pressed = held.includes(run.id)
     const resent = !pressed && outcome === 'stored' && await sendChangedOrders(run, deps.defaultSettings.digestLang, {
       repos: deps.repos, now: nyNowOf(deps), notify: httpNotify(deps),
     }, { onlyReplace: true })
     if (storedNow) {
-      const others = (await deps.repos.ibRunRepo.list()).filter((o) => o.id !== run.id && !held.includes(o.id))
+      const others = runs.filter((o) => o.id !== run.id && !held.includes(o.id))
       await replaceProvisional(env, run.ticker, others)
     }
     return c.json({ outcome: pressed ? 'split-held' : outcome, resent })

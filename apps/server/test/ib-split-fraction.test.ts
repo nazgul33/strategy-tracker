@@ -46,6 +46,7 @@ describe('a fractional move is told once and holds nothing', () => {
     expect(s.sent[1]).toContain('Tq')
     expect(s.sent[1]).not.toContain('prices moved like')
     expect(s.f.ib.notices).toEqual([{ runId: s.runId, tradeDate: IB_PREV, kind: 'split-fraction' }])
+    expect(s.f.notifications.filter((n) => n.text.startsWith('TQQQ: prices moved like')).map((n) => n.runId)).toEqual([null])
     expect(await s.f.repos.ibRunRepo.get(s.runId)).toMatchObject({ status: 'active', holdReason: null })
     expect(s.f.ib.holds).toEqual([])
     expect(s.kinds()).toEqual(['morning'])
@@ -62,7 +63,7 @@ describe('a fractional move is told once and holds nothing', () => {
     // The next morning's closes (IB_PREV $100.00, IB_TODAY $80.00) show the same split, day IB_TODAY.
     await seedCloses(s.f, 'TQQQ', [[IB_TODAY, 800_000n]])
     const before = s.sent.length
-    await noticeSplitFractions(s.deps, await runsOf(s), '2026-12-09')
+    await noticeSplitFractions(s.deps, await runsOf(s), '2026-12-09', new Set())
     expect(s.sent).toHaveLength(before)
     expect(s.f.ib.notices).toEqual([{ runId: s.runId, tradeDate: IB_TODAY, kind: 'split-fraction' }])
   })
@@ -151,7 +152,7 @@ describe('what suppresses it and whom it names', () => {
     expect(s.f.ib.notices.map((n) => n.runId)).toEqual([s.runId, paused])
   })
 
-  test('a broadcast that reached nobody writes no mark: the next pass tells again', async () => {
+  test('a call whose broadcast reached nobody writes no mark: a second call tells again, a third says nothing', async () => {
     const s = await holding()
     const env = envOf(s)
     const dead = { ...env, notify: { ...env.notify, notificationRepo: { insert: async () => { throw new Error('db down') } } } }
@@ -189,12 +190,23 @@ describe('which moves are fractions', () => {
   })
 })
 
+describe('a ticker with a pending reported split', () => {
+  test('a ticker in the pass\'s pending set gets no notice although its closes moved by a fraction; without it the notice goes', async () => {
+    const s = await holding()
+    await noticeSplitFractions(s.deps, await runsOf(s), IB_TODAY, new Set(['TQQQ']))
+    expect(s.sent).toEqual([])
+    expect(s.f.ib.notices).toEqual([])
+    await noticeSplitFractions(s.deps, await runsOf(s), IB_TODAY, new Set(['SOXL']))
+    expect(fractionMessages(s)).toEqual([text(`#${s.runId} Tq`)])
+  })
+})
+
 describe('a run on " tqqq " is named once', () => {
   test('two runs on one ticker, one with spaces and lower case: one message for the ticker, each run named once', async () => {
     const s = await holding()
     const spaced = await s.f.repos.ibRunRepo.create(ibRunInput(' tqqq ', 'T2'))
     await ibFill(s.f, spaced, 'buy', 10, 1_000_000n, FRI)
-    await noticeSplitFractions(s.deps, await runsOf(s), IB_TODAY)
+    await noticeSplitFractions(s.deps, await runsOf(s), IB_TODAY, new Set())
     expect(fractionMessages(s)).toEqual([text(`#${s.runId} Tq, #${spaced} T2`)])
     expect(s.f.ib.notices.map((n) => n.runId)).toEqual([s.runId, spaced])
   })
