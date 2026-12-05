@@ -378,16 +378,20 @@ under an older Telegram message: the button books the day as the app judges it n
 differ from what that message showed.
 
 **The reference price of a day** is, in this order: the one already stored for the day, the
-pre-market price the 04:30 job asks the provider for (unchanged), the close of the day's 04:00
-candle (stored by the 04:33 candle run, so from the 05:00 pass of the job on), and the last close.
-The first one stored is kept for the day. The run page, **Resend** and every send after a settle
-look for the stored price and, from 07:30 New York on, take the 04:00 candle's close when none is
-stored, so the orders of a hold answered after 07:00, of a run resumed during the day or of a split
-morning answered on the web are final, on a pre-market price, and no longer "provisional" (before
-07:30 the passes of the job own the price, so a reading then is as it was). When the 04:30 request
-has no price, the 04:30 orders stand on the last close and keep it, although the candle is stored
-three minutes later. A ticker whose candles are stopped has no candle of the day: its orders are
-as before. The Telegram line says "pre-market price at 04:30" also when the price is the candle's.
+pre-market price the 04:30 job asks the provider for (unchanged), and the close of the day's 04:00
+candle (stored by the 04:33 candle run). The first one stored is kept for the day. Yesterday's
+close is never stored as a day's reference: when there is no pre-market price at 04:30, the orders
+go out **provisional** on the last close (the message and the run page say so) and nothing is
+stored. The first real price of the day, stored by a pass of the 04:30 job (05:00, 06:00, 07:00),
+by the candle run that stores the 04:00 candle (from 04:33 on), by "Try fetching the current price"
+or by the send after a recorded split, makes the plan final, and **before 09:30 New York** the
+orders that replace the provisional ones are sent by themselves, once, saying why. If the new
+orders are the same lines, nothing is sent. After 09:30 nothing is sent by itself: the run page
+shows the new orders and **Resend** sends them. A run that is paused or blocked when the price
+arrives is not sent later by itself either; press **Resend**. The run page and every send after a
+settle only read the stored price, they never store one. A ticker whose candles are stopped has no
+candle of the day: its orders stay provisional until a pass or the button gets the provider's price.
+The Telegram line says "pre-market price", true for both sources.
 
 What does not change: the 04:30 request, limit-on-close and market-on-close orders (they fill at the
 day's close, the last candle is a few cents off it), a take-profit of type LOC (judged at the
@@ -500,7 +504,7 @@ leave the key unset.
 The app collects 30-minute price candles for the pre-market (04:00 to 09:30 New York), the regular
 session and the after-market (16:00 to 20:00) and keeps them in its database (the table
 `price_bars`). Infinite Buying reads them: its take-profit is judged by them and a morning's
-reference price falls back on the 04:00 candle (see "The take-profit during the day"); nothing else
+reference price falls back on the 04:00 candle (see "The reference price of a day"); nothing else
 reads them yet. Collecting starts when you deploy this version and the server first runs on a
 trading day.
 
@@ -643,7 +647,8 @@ trading day.
   A ticker that is *Stopped* is named every day while it lasts, and so is an open decision.
 - **Time limit.** Every request to the price provider (these and the existing ones) stops after 15
   seconds and counts as failed, so a hanging request no longer stalls a job; the pre-market price of
-  the 04:30 job falls back to the day's stored 04:00 candle when there is one, else to the last close.
+  the 04:30 job falls back to the day's stored 04:00 candle when there is one, else the plan is
+  provisional on the last close and nothing is stored.
 
 ## Split calendar
 
@@ -758,10 +763,11 @@ as assumed as on any morning after a recorded split (a run that has been sent si
 second record sends nothing). When the split is recorded after the close, or recorded with no stored
 daily price before it (then it is not announced), nothing goes out by itself: the next morning's 04:30
 job plans the run. If no reference price was stored that morning and a web answer unblocks the run, the
-orders stand on the 04:00 candle's close from 07:30 on when the candle is stored (final); with no
-candle (the ticker's candles are stopped) or before 07:30 they are provisional and stand on the last
-close, which after "fix shares and price" is on the old basis for that day (GitHub issue #141): the
-run page marks them provisional.
+orders are provisional and stand on the last close until a pass of the job, the candle run or the
+"Try fetching the current price" button stores the day's price (the run page marks them provisional);
+after "fix shares and price" that last close is on the old basis for that day (GitHub issue #141).
+When the provider reports the split and no price is stored, the orders that follow the record go out
+provisional on the last close, and a price stored later replaces them before 09:30.
 
 ### What the Telegram messages say
 
