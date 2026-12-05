@@ -1,7 +1,7 @@
 import { buildIbOrdersKeyboard } from '@st/telegram'
 import { ibAssumedThrough } from '@st/telegram/ib'
 import { t, type Lang } from '@st/telegram/i18n'
-import { resendIfChanged } from '../domain/ib/resend'
+import { resendIfChanged, type IbResendOpts } from '../domain/ib/resend'
 import type { IbRunRow } from '../domain/ib/repo-types'
 import type { IbReadDeps } from '../domain/ib/runs'
 import type { IbPlanView } from '../domain/ib/view'
@@ -51,7 +51,7 @@ export function sendIbOrders(
  * Never throws: the settle is done, so a failure here is logged and nothing more is said; the owner has the run page.
  */
 export async function sendChangedOrders(
-  run: IbRunRow, lang: Lang, deps: IbReadDeps & { notify: BroadcastDeps<number> }, opts: { onlyReplace?: boolean } = {},
+  run: IbRunRow, lang: Lang, deps: IbReadDeps & { notify: BroadcastDeps<number> }, opts: IbResendOpts = {},
 ): Promise<boolean> {
   try {
     const fresh = await resendIfChanged(run, lang, deps, opts)

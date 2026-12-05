@@ -17,7 +17,7 @@ async function morningLogged() {
 
 async function check(f: Fakes, runId: number, row: IbDayLogRow) {
   const run = (await f.repos.ibRunRepo.get(runId))!
-  return checkLog(row, await loadIbParts(run, f.repos, IB_TODAY), await f.repos.ibRefPriceRepo.get(run.ticker, row.tradeDate))
+  return checkLog(row, await loadIbParts(run, f.repos, IB_TODAY))
 }
 
 describe('checkLog', () => {
@@ -52,11 +52,12 @@ describe('checkLog', () => {
     expect(res.fields.map((x) => x.field)).not.toContain('shares')
   })
 
-  test('the stored reference price of that day is used, so a later change of the logged one shows as ref.price', async () => {
+  test('a reference stored after the row is not read: the row checks against its own price', async () => {
     const { f, runId, row } = await morningLogged()
     f.ib.refs[0]!.price = 102_000n
     const res = await check(f, runId, row)
-    expect(res.fields).toContainEqual({ field: 'ref.price', logged: '101000', now: '102000' })
+    expect(res.same).toBe(true)
+    expect(res.fields).toEqual([])
   })
 
   test('with no reference price stored the logged one is kept', async () => {

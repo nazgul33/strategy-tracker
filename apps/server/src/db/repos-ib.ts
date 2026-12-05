@@ -175,12 +175,12 @@ export function getIbRepos(db: Db): IbRepos {
   }
   const ibRefPriceRepo = {
     get: getRef,
-    async insertIfAbsent(row): Promise<IbRefPriceRow> {
+    async insertIfAbsent(row): Promise<{ row: IbRefPriceRow; inserted: boolean }> {
       const ticker = normTicker(row.ticker)
-      await db.insert(s.ibReferencePrices).ignore().values({ ticker, tradeDate: row.tradeDate, price: row.price, source: row.source })
+      const [res] = await db.insert(s.ibReferencePrices).ignore().values({ ticker, tradeDate: row.tradeDate, price: row.price, source: row.source })
       const stored = await getRef(ticker, row.tradeDate)
       if (!stored) throw new Error(`reference price missing after insert: ${ticker} ${row.tradeDate}`)
-      return stored
+      return { row: stored, inserted: res.affectedRows === 1 }
     },
   } satisfies IbRefPriceRepo
 

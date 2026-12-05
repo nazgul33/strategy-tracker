@@ -8,7 +8,7 @@ import { waiting, type Setup } from './ib-expected-split-fixture'
 
 async function check(s: Setup, row: IbDayLogRow) {
   const run = (await s.f.repos.ibRunRepo.get(s.runId))!
-  return checkLog(row, await loadIbParts(run, s.f.repos, IB_TODAY), await s.f.repos.ibRefPriceRepo.get(run.ticker, row.tradeDate))
+  return checkLog(row, await loadIbParts(run, s.f.repos, IB_TODAY))
 }
 
 // the 07:00 pass skips the day: the calendar lists a 2-for-1 split of today and nothing has answered it

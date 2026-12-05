@@ -1,4 +1,3 @@
-import { prevTradingDay } from '@st/calendar'
 import type { ISODate } from '@st/core'
 import type { Lang } from '@st/telegram/i18n'
 import { normTicker } from '../db/repos-bars'
@@ -8,7 +7,6 @@ import { nyNowOf, orderDay } from '../domain/ib/order-day'
 import { referencePrice } from '../domain/ib/reference-price'
 import type { IbDayLogRepo, IbRunRepo, IbRunRow } from '../domain/ib/repo-types'
 import { SENT_KINDS } from '../domain/ib/sent-orders'
-import { closeOn } from '../domain/ib/split-check'
 import type { NewPriceSplit } from '../domain/repo-types'
 import { withRunLock } from '../domain/run-lock'
 import type { BroadcastDeps } from './broadcast'
@@ -22,7 +20,7 @@ export interface IbAfterSplitDeps {
   lang: Lang
   today: () => string
   now?: () => Date
-  /** The 04:30 job's pre-market fetch; left out, the day's reference price is the last close. */
+  /** The 04:30 job's pre-market fetch; left out, only the day's stored 04:00 candle can give the day's reference price, and with none the orders go out provisional on the last close. */
   fetchPreMarketPrice?: (ticker: string, date: ISODate) => Promise<bigint | null>
 }
 
@@ -43,10 +41,10 @@ function blockedOf(stateJson: string): unknown {
  * sent row today (whatever rows came after the skip, a provisional one included, so that the record makes provisional orders final) and
  * that the recorded split leaves unblocked (the expected split is worked out as the plan does: another calendar entry may still wait)
  * gets its orders through the path that sends changed orders after a settle. The plan shows the recorded split as assumed.
- * A provisional plan is avoided: today's reference price is stored first when it is not (once for the ticker), as the 04:30 job would for a
- * planned run: the pre-market price, else the close of the day's stored 04:00 candle, else the last close of the day before, which the
- * split's record has just refreshed to the new basis.
- * With neither, nothing is stored and nothing is sent. The step acts only while the order day is today: once the day's session is over the
+ * Today's reference price is stored first when it is not (once for the ticker), as the 04:30 job would for a planned run: the pre-market
+ * price, else the close of the day's stored 04:00 candle, never the last close. With neither, one line says so and the orders go out
+ * provisional on the last close, which the split's record has just refreshed to the new basis, and the owner is told so (the plan's own
+ * `ib-provisional` line). The step acts only while the order day is today: once the day's session is over the
  * orders are left to the next morning's 04:30 job, which plans the run with that morning's pre-market price (one log line says so).
  * A run that has been sent since (this one or a resend) is left alone, so a second record sends nothing. Never rejects.
  * It runs only for a record the recorder announces (`onRecorded`: one that came with a refresh of stored prices, or replaced an owner's
@@ -90,12 +88,10 @@ export function makeIbAfterSplit(deps: IbAfterSplitDeps): (split: Pick<NewPriceS
     return free
   }
 
-  /** False when the day has no reference price and none could be made. */
-  async function ensureReference(ticker: string, day: ISODate): Promise<boolean> {
-    const closes = await repos.priceHistoryRepo.listForTicker(ticker)
-    const ref = await referencePrice({ repos, fetchPreMarketPrice: deps.fetchPreMarketPrice }, ticker, day, closeOn(closes, prevTradingDay(day)))
-    if (ref === null) console.error('ib orders after a recorded split: no reference price for the day, nothing sent:', { ticker: normTicker(ticker), day })
-    return ref !== null
+  /** Stores the day's reference price when there is one to store; with none the plan is provisional and one line says so. */
+  async function ensureReference(ticker: string, day: ISODate): Promise<void> {
+    const ref = await referencePrice({ repos, fetchPreMarketPrice: deps.fetchPreMarketPrice }, ticker, day)
+    if (ref === null) console.log('ib orders after a recorded split: no pre-market price for the day, the plan is provisional:', { ticker: normTicker(ticker), day })
   }
 
   return async (split) => {
@@ -110,8 +106,8 @@ export function makeIbAfterSplit(deps: IbAfterSplitDeps): (split: Pick<NewPriceS
         console.log('ib orders after a recorded split: the order day is not today, the orders are left to the morning job:', { ticker: normTicker(split.ticker), today: now.today, orderDay: day })
         return
       }
-      if (!(await ensureReference(split.ticker, day))) return
-      for (const run of runs) await sendChangedOrders(run, deps.lang, { repos, now, notify })
+      await ensureReference(split.ticker, day)
+      for (const run of runs) await sendChangedOrders(run, deps.lang, { repos, now, notify }, { sendProvisional: true })
     } catch (e) {
       console.error('ib orders after a recorded split failed:', normTicker(split.ticker), String(e))
     }

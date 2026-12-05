@@ -134,7 +134,7 @@ export function planView(i: {
   if (run.status !== 'active' || m.kind === 'held') return { ...base, blocked: 'paused' }
   if (i.expectedSplit !== null) return { ...base, blocked: 'split-expected' }
   if (m.kind === 'cycle-ended') return { ...base, blocked: i.waiting ? 'unsettled' : 'no-funds' }
-  if (lastClose === null) return { ...base, blocked: 'no-close' }
+  if (lastClose === null || lastClose <= 0n) return { ...base, blocked: 'no-close' }
   const ref: IbRef = storedRef ? { price: storedRef.price, source: storedRef.source } : { price: lastClose, source: 'provisional-close' }
   // `ibPlan` reads the threshold from the morning (`m.reverseAboveTenths`), never from `cycle.reverse`: only the replay calls `reverseAboveOn`.
   const plan = ibPlan(m, { cycle: paramsOf(cycle), ref, shaping: shapingOf(run), costPpm: cycle.costPpm })

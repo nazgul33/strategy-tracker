@@ -51,7 +51,7 @@ test('a day record holds what logRow writes for the plan', () => {
   expect(state.cycleSeq).toBe(1)
   expect(state.kind).toBe(day.kind)
   expect(state.t).toBe(day.t)
-  expect(state.ref).toEqual({ price: day.refPrice!.toString(), source: 'last-close' })
+  expect(state.ref).toEqual({ price: day.refPrice!.toString(), source: 'provisional-close' })
   const orders = ordersOf(day.ordersJson)!
   expect(orders.length).toBeGreaterThan(0)
   expect(JSON.parse(day.explainJson).length).toBeGreaterThan(0)
@@ -83,13 +83,14 @@ test("a 1-hour day stands on the 04:00 open and its 04:00 candle belongs to the 
   })
 })
 
-test('a day with no candle stands on the last close and warns ref-fallback', () => {
+test('a day with no candle stands on the last close, provisional, with no ref-fallback warning', () => {
   const r = simulateIb(input(D2), prices([bar(D1, 99_000n), bar(D2, 98_000n)]))
   const day = r.days[1]!
   expect(day.refSource).toBe('last-close')
   expect(day.refPrice).toBe(99_000n)
   expect(day.candles).toBe('none')
-  expect(stateOf(day.stateJson).warnings).toContain('ref-fallback')
+  expect(stateOf(day.stateJson).warnings).not.toContain('ref-fallback')
+  expect(stateOf(day.stateJson).provisional).toBe(true)
 })
 
 test('a take-profit seen in a regular and in an after-hours candle is filled before and after the close', () => {

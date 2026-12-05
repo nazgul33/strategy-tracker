@@ -84,13 +84,13 @@ describe('fetchIbReference', () => {
     expect(s.calls).toEqual([])
   })
 
-  test('at 08:00 the plan\'s own reading stores the 04:00 candle: stored, not final', async () => {
+  test('at 08:00 with only the 04:00 candle stored the press stores its close: stored', async () => {
     const s = await setup({ today: IB_TODAY, time: '08:00' })
     s.price.value = null
     candle(s.f, 105_000n)
     expect(await s.fetch()).toBe('stored')
     expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 105_000n, source: 'premarket' }])
-    expect(s.calls).toEqual([])
+    expect(s.calls).toEqual([['TQQQ', IB_TODAY]])
   })
 
   test('at 08:00 with a reference stored before the press: final', async () => {

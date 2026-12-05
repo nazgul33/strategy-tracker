@@ -11,7 +11,6 @@ import { expectedSplitFor } from './expected-split'
 import type { IbLoadRepos } from './load'
 import { orderDay, pauseFrom, type NyNow } from './order-day'
 import { reverseChoiceApplies } from './plan-blocked'
-import { readingReference } from './reference-price'
 import { withChange, type IbReverseCarried } from './reverse-change'
 import { SENT_KINDS } from './sent-orders'
 import type { IbRepos, IbRunRow, NewIbRun } from './repo-types'
@@ -115,7 +114,7 @@ export function loadIbDetail(run: IbRunRow, deps: IbViewDeps): Promise<IbRunDeta
   return withRunLock(run.id, async () => {
     const read = await readForPlan(run, deps)
     const [storedRef, waitingCount, settle] = await Promise.all([
-      readingReference(deps, read.parts.run.ticker, read.target), deps.repos.ibPendingRepo.countPending(run.id),
+      deps.repos.ibRefPriceRepo.get(read.parts.run.ticker, read.target), deps.repos.ibPendingRepo.countPending(run.id),
       deps.repos.ibSettleRepo.latestForCycle(run.id, read.parts.cycles.at(-1)!.id),
     ])
     return buildIbDetail({ ...read, storedRef, now: deps.now, waitingCount, settle })

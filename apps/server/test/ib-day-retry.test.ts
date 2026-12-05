@@ -8,19 +8,20 @@ import { IB_PREV, IB_TODAY, ibDaySetup, ibFill, seedCloses, silence } from './ib
 
 const UNSETTLED = `Tq  TQQQ — No orders today (${IB_TODAY}): the cycle looks finished, but assumed days or an assumed split before its end are not settled yet. Settle them on the run page to start the next cycle.`
 
-const snapshot = (s: Awaited<ReturnType<typeof ibDaySetup>>) =>
-  JSON.stringify([s.f.ib.logs, s.f.ib.holds, s.f.ib.refs, s.f.ib.cycles, s.f.ib.runs, s.sent, s.f.notifications], (_k, v) => (typeof v === 'bigint' ? v.toString() : v))
+const snapshotWithoutRefs = (s: Awaited<ReturnType<typeof ibDaySetup>>) =>
+  JSON.stringify([s.f.ib.logs, s.f.ib.holds, s.f.ib.cycles, s.f.ib.runs, s.sent, s.f.notifications], (_k, v) => (typeof v === 'bigint' ? v.toString() : v))
 
 describe('the IB 04:30 job: retries', () => {
-  test('a failing close fetch without last: the run fails, nothing is written or sent; a later pass sends the orders', async () => {
+  test('a failing close fetch without last: the run fails and nothing of it is written or sent; the step stores the ticker\'s price; a later pass sends the orders on it', async () => {
     const restore = silence()
     try {
       const s = await ibDaySetup({}, { close: 'throw' })
       await seedCloses(s.f, 'TQQQ', [['2026-12-04', 100_000n]])
-      const before = snapshot(s)
+      const before = snapshotWithoutRefs(s)
       expect(await runIbMorning(s.deps, { last: false })).toEqual({ sent: 0, paused: 0, skipped: 0, failed: 1 })
-      expect(snapshot(s)).toBe(before)
-      expect(s.preCalls).toEqual([])
+      expect(snapshotWithoutRefs(s)).toBe(before)
+      expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 101_000n, source: 'premarket' }])
+      expect(s.preCalls).toEqual([['TQQQ', IB_TODAY]])
 
       s.deps.fetchLastClose = async () => ({ date: IB_PREV, close: 100_000n })
       expect(await runIbMorning(s.deps, { last: false })).toEqual({ sent: 1, paused: 0, skipped: 0, failed: 0 })
@@ -47,8 +48,8 @@ describe('the IB 04:30 job: retries', () => {
       expect(s.sent[0]).toContain(IB_TODAY)
       expect(s.sent[0]).not.toContain('Buy ')
       expect(s.f.notifications[0]).toMatchObject({ runId: s.runId, text: s.sent[0] })
-      expect(s.f.ib.refs).toEqual([])
-      expect(s.preCalls).toEqual([])
+      expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 101_000n, source: 'premarket' }])
+      expect(s.preCalls).toEqual([['TQQQ', IB_TODAY]])
       expect((await s.f.repos.ibRunRepo.get(s.runId))).toMatchObject({ status: 'active', holdReason: null })
     } finally {
       restore()

@@ -89,8 +89,11 @@ function earlyOf(plan: IbPlanView): IbOrdersEarly | undefined {
   return undefined
 }
 
-/** What the Telegram message shows. Only for a plan that is not blocked. `replacesSent`: orders went out for that day before, and these replace them. */
-export function ordersViewOf(run: IbRunRow, cycle: IbCycleRow, plan: IbPlanView, replacesSent = false): IbOrdersView {
+/**
+ * What the Telegram message shows. Only for a plan that is not blocked. `replacesSent`: orders went out for that day before, and these replace
+ * them; `replacesProvisional`: the ones they replace were provisional (the last close stood in for the pre-market price), and the message says why.
+ */
+export function ordersViewOf(run: IbRunRow, cycle: IbCycleRow, plan: IbPlanView, replacesSent = false, replacesProvisional = false): IbOrdersView {
   const { kind, ref, lastClose } = plan
   const early = earlyOf(plan)
   if (plan.blocked !== null || ref === null || lastClose === null || kind === 'held' || kind === 'cycle-ended') {
@@ -102,6 +105,7 @@ export function ordersViewOf(run: IbRunRow, cycle: IbCycleRow, plan: IbPlanView,
     t: plan.t, splits: cycle.splits, starPpm: plan.starPpm, starPrice: plan.starPrice, ref, lastClose,
     shares: plan.shares, avg: plan.avg, cashCents: plan.cashCents,
     orders: plan.orders.map((o) => ({ ...o, remarks: [...o.remarks] })), warnings: [...plan.warnings], replacesSent,
+    ...(replacesProvisional ? { replacesProvisional } : {}),
     ...(early === undefined ? {} : { early }),
     ...(plan.reverseAboveTenths === (cycle.splits - 1) * 10 ? {} : { reverseAbove: tenthsText(plan.reverseAboveTenths) }),
     ...assumedLinesOf(plan),

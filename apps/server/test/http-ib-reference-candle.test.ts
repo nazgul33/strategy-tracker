@@ -1,4 +1,5 @@
 import { describe, expect, spyOn, test } from 'bun:test'
+import { orderDayPlan } from '../src/domain/ib/resend'
 import { A_DAY, A_NEXT, DAY_ORDERS } from './ib-assumed-fixture'
 import { assumedHttp } from './ib-assumed-http-fixture'
 import { ibSetup, newIbRun, seedClose, type IbSetup } from './ib-http-fixture'
@@ -27,16 +28,25 @@ async function seeded(now: string) {
 const planOf = async (s: IbSetup, id: number) => (await s.req('GET', `/api/ib/runs/${id}`)).body.plan
 
 describe('GET /api/ib/runs/:id and the 04:00 candle', () => {
-  test('at 09:00 with no stored reference and the candle stored: the plan is final on the candle, which is stored; a later rewrite does not move it', async () => {
+  test('at 09:00 with the candle stored and no reference: provisional on the last close, nothing stored (a reading never stores)', async () => {
     const { s, id } = await seeded(NINE)
     candle(s, 105_000n)
     const plan = await planOf(s, id)
-    expect(plan).toMatchObject({ provisional: false, ref: { price: '105000', source: 'premarket' } })
-    expect(plan.orders[0].price).toBe('115500')
-    expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: DAY, price: 105_000n, source: 'premarket' }])
+    expect(plan).toMatchObject({ provisional: true, ref: { price: '100000', source: 'provisional-close' } })
+    expect(plan.orders[0].price).toBe('110000')
+    expect(s.f.ib.refs).toEqual([])
     candle(s, 120_000n)
-    expect(await planOf(s, id)).toMatchObject({ provisional: false, ref: { price: '105000', source: 'premarket' } })
-    expect(s.f.ib.refs).toHaveLength(1)
+    expect(await planOf(s, id)).toMatchObject({ provisional: true, ref: { price: '100000', source: 'provisional-close' } })
+    expect(s.f.ib.refs).toEqual([])
+  })
+
+  test('orderDayPlan at 09:00 with the candle stored stores nothing', async () => {
+    const { s, id } = await seeded(NINE)
+    candle(s, 105_000n)
+    const run = (await s.f.repos.ibRunRepo.get(id))!
+    const { plan } = await orderDayPlan(run, { repos: s.f.repos, now: { today: DAY, time: '09:00' } })
+    expect(plan.provisional).toBe(true)
+    expect(s.f.ib.refs).toEqual([])
   })
 
   test('no candle: provisional on the last close and nothing stored, as before', async () => {
@@ -53,16 +63,15 @@ describe('GET /api/ib/runs/:id and the 04:00 candle', () => {
     expect(s.f.ib.refs).toHaveLength(1)
   })
 
-  test('at 07:00 and at 07:29:59 New York: provisional and nothing stored; from 07:30:00 the candle is taken', async () => {
+  test('at 07:00, 07:29, 07:30 and 09:00 with the candle stored: provisional, nothing stored', async () => {
     const { s, id } = await seeded(SEVEN)
     candle(s, 105_000n)
     expect(await planOf(s, id)).toMatchObject({ provisional: true, ref: { source: 'provisional-close' } })
-    s.setNow(SEVEN_29)
-    expect(await planOf(s, id)).toMatchObject({ provisional: true })
+    for (const at of [SEVEN_29, SEVEN_30, NINE]) {
+      s.setNow(at)
+      expect(await planOf(s, id)).toMatchObject({ provisional: true, ref: { source: 'provisional-close' } })
+    }
     expect(s.f.ib.refs).toEqual([])
-    s.setNow(SEVEN_30)
-    expect(await planOf(s, id)).toMatchObject({ provisional: false, ref: { price: '105000', source: 'premarket' } })
-    expect(s.f.ib.refs).toHaveLength(1)
   })
 
   test('after 16:00 the order day is tomorrow: provisional, and today\'s candle is not stored for it', async () => {
@@ -76,29 +85,31 @@ describe('GET /api/ib/runs/:id and the 04:00 candle', () => {
 })
 
 describe('POST /api/ib/runs/:id/resend and the 04:00 candle', () => {
-  test('at 09:00 after a hold was answered: a resend row, not provisional, on the candle\'s price', async () => {
+  test('at 09:00 with the candle stored and no reference: Resend logs a resend row provisional on the last close and stores nothing', async () => {
     const { s, id } = await seeded(NINE)
     candle(s, 105_000n)
     const res = await s.req('POST', `/api/ib/runs/${id}/resend`)
     expect(res.status).toBe(200)
     expect(s.f.ib.logs.map((l) => [l.kind, l.tradeDate])).toEqual([['resend', DAY]])
-    expect(JSON.parse(s.f.ib.logs[0]!.stateJson)).toMatchObject({ provisional: false, ref: { price: '105000', source: 'premarket' } })
-    expect(JSON.parse(s.f.ib.logs[0]!.ordersJson)[0]).toMatchObject({ kind: 'main', price: '115500' })
-    expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: DAY, price: 105_000n, source: 'premarket' }])
-  })
-
-  test('with no candle the row is a provisional one, as before', async () => {
-    const { s, id } = await seeded(NINE)
-    await s.req('POST', `/api/ib/runs/${id}/resend`)
-    expect(s.f.ib.logs.map((l) => l.kind)).toEqual(['provisional'])
+    expect(JSON.parse(s.f.ib.logs[0]!.stateJson)).toMatchObject({ provisional: true, ref: { price: '100000', source: 'provisional-close' } })
+    expect(JSON.parse(s.f.ib.logs[0]!.ordersJson)[0]).toMatchObject({ kind: 'main', price: '110000' })
     expect(s.f.ib.refs).toEqual([])
   })
 
-  test('at 07:00 a resend is provisional even with the candle stored', async () => {
+  test('with no candle, at 09:00 of the order day, the Resend row is a resend row with a provisional state', async () => {
+    const { s, id } = await seeded(NINE)
+    await s.req('POST', `/api/ib/runs/${id}/resend`)
+    expect(s.f.ib.logs.map((l) => l.kind)).toEqual(['resend'])
+    expect(JSON.parse(s.f.ib.logs[0]!.stateJson).provisional === true).toBe(true)
+    expect(s.f.ib.refs).toEqual([])
+  })
+
+  test('at 07:00 a resend is a resend row with a provisional state even with the candle stored', async () => {
     const { s, id } = await seeded(SEVEN)
     candle(s, 105_000n)
     await s.req('POST', `/api/ib/runs/${id}/resend`)
-    expect(s.f.ib.logs.map((l) => l.kind)).toEqual(['provisional'])
+    expect(s.f.ib.logs.map((l) => l.kind)).toEqual(['resend'])
+    expect(JSON.parse(s.f.ib.logs[0]!.stateJson).provisional === true).toBe(true)
     expect(s.f.ib.refs).toEqual([])
   })
 })
@@ -119,14 +130,13 @@ async function assumedMonday(now: string, withCandle: boolean) {
 const resends = (s: Awaited<ReturnType<typeof assumedMonday>>) => s.f.ib.logs.filter((l) => l.tradeDate === A_NEXT && l.kind !== 'morning')
 
 describe('a settle and the 04:00 candle', () => {
-  test('at 09:00 the settle sends the day\'s orders once, final, on the candle\'s price, which is stored', async () => {
+  test('at 09:00 with the candle stored and no reference the plan is provisional: the settle sends, stores and logs nothing', async () => {
     const s = await assumedMonday(NINE, true)
     const res = await s.settle(A_DAY)
-    expect(res).toMatchObject({ status: 200, body: { days: [{ date: A_DAY }], resent: true } })
-    expect(resends(s).map((l) => l.kind)).toEqual(['resend'])
-    expect(JSON.parse(resends(s)[0]!.stateJson)).toMatchObject({ provisional: false, ref: { price: '312000', source: 'premarket' } })
-    expect(s.f.sent).toHaveLength(1)
-    expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: A_NEXT, price: 312_000n, source: 'premarket' }])
+    expect(res).toMatchObject({ status: 200, body: { days: [{ date: A_DAY }], resent: false } })
+    expect(resends(s).map((l) => l.kind)).toEqual([])
+    expect(s.f.sent).toEqual([])
+    expect(s.f.ib.refs).toEqual([])
   })
 
   test('at 07:10 the plan is provisional: nothing is sent, stored or logged', async () => {
@@ -147,7 +157,7 @@ describe('a settle and the 04:00 candle', () => {
 })
 
 describe('a plan blocked by an expected split and the 04:00 candle', () => {
-  test('the reading stores the candle as the reference, the plan stays blocked with no orders, nothing is sent and Resend answers 409', async () => {
+  test('the reading stores nothing, the plan stays blocked with no orders, nothing is sent and Resend answers 409', async () => {
     const s = await assumedHttp(EIGHT, { allowedChatIds: CHATS })
     await s.hold(100)
     await s.close(A_DAY, 310_000n)
@@ -155,7 +165,7 @@ describe('a plan blocked by an expected split and the 04:00 candle', () => {
     candle(s, 155_000n)
     const detail = await s.detail()
     expect(detail.plan).toMatchObject({ blocked: 'split-expected', orders: [], date: A_NEXT })
-    expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: A_NEXT, price: 155_000n, source: 'premarket' }])
+    expect(s.f.ib.refs).toEqual([])
     expect(s.f.sent).toEqual([])
     expect(s.f.ib.logs).toEqual([])
     expect(await s.req('POST', `/api/ib/runs/${s.runId}/resend`, {})).toEqual({ status: 409, body: { error: 'ib-nothing-to-send' } })
@@ -179,6 +189,6 @@ describe('a plan blocked by an expected split and the 04:00 candle', () => {
     }
     expect(s.f.sent).toEqual([])
     expect(s.f.ib.logs.map((l) => l.kind)).toEqual(['morning'])
-    expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: A_NEXT, price: 155_000n, source: 'premarket' }])
+    expect(s.f.ib.refs).toEqual([])
   })
 })

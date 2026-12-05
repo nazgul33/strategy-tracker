@@ -6,7 +6,6 @@ import { assumedForPlan } from '../domain/ib/assumed-views'
 import { ensureCycle } from '../domain/ib/cycles'
 import { assumedLinesOf, epochSeconds, logRow, ordersViewOf } from '../domain/ib/day-log'
 import { expectedSplitFor, expectedSplitNow } from '../domain/ib/expected-split'
-import { referencePrice } from '../domain/ib/reference-price'
 import type { IbRunRow } from '../domain/ib/repo-types'
 import { SENT_KINDS } from '../domain/ib/sent-orders'
 import { closeOn, splitSuspected } from '../domain/ib/split-check'
@@ -16,9 +15,13 @@ import type { DayRepoSurface } from '../domain/repo-types'
 import { withRunLock } from '../domain/run-lock'
 import type { NoticeText } from '../wire/broadcast'
 import { ibOrdersNotice, sendIbOrders } from '../wire/ib-orders'
+import { finalizePass } from '../wire/ib-premarket'
 import { fetchClose, fetchCloseOutcome } from './close'
 import type { DayDeps } from './day'
+import { ibMorningBusy, ibMorningIdle, registerPass } from './ib-morning-state'
 import { notifyDay } from './notify'
+
+export { ibMorningBusy, ibMorningIdle }
 
 type Counts = { sent: number; paused: number; skipped: number; failed: number }
 export type IbMorningResult = 'closed' | Counts
@@ -33,24 +36,8 @@ type Outcome = keyof Counts | 'nothing'
  * `last` is the 07:00 pass: a run still without its last close, with a split still pending or expected, or still waiting to be settled, then gets a skipped day.
  */
 export function runIbMorning(deps: DayDeps, opts: { last: boolean }): Promise<IbMorningResult> {
-  const pass = ibMorningPass(deps, opts)
-  passes.add(pass)
-  const done = () => { passes.delete(pass) }
-  pass.then(done, done)
-  return pass
+  return registerPass(ibMorningPass(deps, opts))
 }
-
-/** The passes of the job that are running now, each until it has returned or thrown: a pass logs a run's orders under the run lock and sends them after it. */
-const passes = new Set<Promise<unknown>>()
-
-/** Whether a pass of the job is running now. */
-export const ibMorningBusy = (): boolean => passes.size > 0
-
-/**
- * Resolves at once when no pass of the job is running, and otherwise when the passes running now have returned, whatever their outcome. A
- * step that may send orders again awaits it first: its replacement must not reach the owner before the morning message it replaces.
- */
-export const ibMorningIdle = async (): Promise<void> => { await Promise.allSettled([...passes]) }
 
 async function ibMorningPass(deps: DayDeps, opts: { last: boolean }): Promise<IbMorningResult> {
   const today = deps.today()
@@ -65,6 +52,7 @@ async function ibMorningPass(deps: DayDeps, opts: { last: boolean }): Promise<Ib
     return { ...counts, failed: 1 }
   }
   const pending = await askForSplits(deps, runs, today)
+  await finalizePass(deps, runs, pending)
   for (const run of runs) {
     const outcome = await processRun(deps, run, today, { final: opts.last, splitPending: pending.has(run.ticker) })
     if (outcome !== 'nothing') counts[outcome]++
@@ -150,8 +138,10 @@ async function planRun(deps: DayDeps, listed: IbRunRow, today: ISODate, pass: Pa
     return skippedDay(deps, listed.id, today, 'no-data')
   }
 
-  // The request, then the day's stored 04:00 candle (the 04:33 collector run stores it, so from the 05:00 pass on), then the last close.
-  const ref = await referencePrice(deps, listed.ticker, today, lastClose)
+  // Inside a pass only the step before the loop stores the day's price (the request, else the stored 04:00 candle); the loop only reads it,
+  // and with none stored the plan is provisional. A price that appears meanwhile is stored by the next pass's step or candle run, which
+  // replaces every provisional run on the ticker once.
+  const ref = await repos.ibRefPriceRepo.get(listed.ticker, today)
   const step = await withRunLock(listed.id, async () => {
     const run = await repos.ibRunRepo.get(listed.id)
     if (!run || run.status !== 'active') return null
@@ -187,28 +177,15 @@ async function planRun(deps: DayDeps, listed: IbRunRow, today: ISODate, pass: Pa
 }
 
 /**
- * A run whose split the calendar lists and nothing has answered. The day's reference price is stored when a pre-market price can be
- * fetched, so that the orders that go out once the split is answered are final. A pass that is not the last retries (the provider may
- * report the split); the last gives the day up with a skipped row, no hold and a message. `replan`: the split was answered while the pass
- * waited (the fetch above takes time), so the run is to be planned as an unblocked one; no later pass would do it.
+ * A run whose split the calendar lists and nothing has answered. The day's reference price is not stored here: the pass's step has tried
+ * both sources for the ticker before the loop, so the orders that go out once the split is answered are final when a price was found. A
+ * pass that is not the last retries (the provider may report the split); the last gives the day up with a skipped row, no hold and a
+ * message. `replan`: the split was answered while the pass waited, so the run is to be planned as an unblocked one; no later pass would do it.
  */
 async function waitingDay(deps: DayDeps, run: IbRunRow, today: ISODate, final: boolean): Promise<Outcome | 'replan'> {
-  await storePremarket(deps, run.ticker, today)
   if (final) return skippedDay(deps, run.id, today, 'split-expected')
   console.log('ib morning: the split calendar lists a split the provider has not reported, will retry:', { runId: run.id, ticker: run.ticker })
   return 'failed'
-}
-
-/**
- * The pre-market price as the day's reference price, when none is stored and one is fetched or the day's 04:00 candle is stored (the candle
- * is today's trades, on the new basis): never the last close, which is on the old basis. Never throws.
- */
-async function storePremarket(deps: DayDeps, ticker: string, today: ISODate): Promise<void> {
-  try {
-    await referencePrice(deps, ticker, today, null)
-  } catch (e) {
-    console.error('pre-market price of a waiting run not stored:', ticker, String(e))
-  }
 }
 
 /** One `paused` row per run and day, for a run the owner paused or that a hold covers. */

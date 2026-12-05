@@ -37,6 +37,22 @@ describe('fetchPreMarketPrice', () => {
     expect(await fetchPreMarketPrice('TQQQ', DATE, answer(fixture) as any)).toBe(490200n);
   });
 
+  test('in summer the bar stamped 04:30 New York is the one at 08:30 UTC', async () => {
+    // 2027-07-15 is EDT (UTC-4): a bar stamped h:m New York is h + 4 UTC.
+    const summer = {
+      chart: {
+        error: null,
+        result: [
+          {
+            timestamp: [[4, 29], [4, 30], [4, 31]].map(([h, m]) => Date.UTC(2027, 6, 15, h! + 4, m!) / 1000),
+            indicators: { quote: [{ close: [48, 49.02, 50] }] },
+          },
+        ],
+      },
+    };
+    expect(await fetchPreMarketPrice('TQQQ', '2027-07-15', answer(summer) as any)).toBe(490200n);
+  });
+
   test('the request is the one-minute chart with pre and post market data', async () => {
     let seen = '';
     const fetchImpl = (url: any) => {

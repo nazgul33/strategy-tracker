@@ -140,8 +140,10 @@ describe('after a split is recorded: rows that came after the skip', () => {
     const set = await skippedForSplit({ jobPremarket: null, afterPremarket: 505_000n, at: AT_10_00 })
     const { s } = set
     await s.f.repos.splitCalendarRepo.dismiss(s.f.cal.rows[0]!.id)
-    if (resend === 'provisional') await logIbPlan((await s.f.repos.ibRunRepo.get(s.runId))!, 'en', { repos: s.f.repos, now: { today: IB_TODAY, time: '10:00' } })
-    else await s.f.repos.ibDayLogRepo.insert({ runId: s.runId, tradeDate: IB_TODAY, kind: 'resend', stateJson: '{"cycleSeq":1}', ordersJson: '[]', explainJson: '[]', engineVersion: 3 })
+    // A provisional row is one written before the deploy, or by a Resend before 04:30; the Resend of 10:00 is a sent row.
+    const row = { runId: s.runId, tradeDate: IB_TODAY, ordersJson: '[]', explainJson: '[]', engineVersion: 3 }
+    if (resend === 'provisional') await s.f.repos.ibDayLogRepo.insert({ ...row, kind: 'provisional', stateJson: '{"cycleSeq":1,"provisional":true}' })
+    else await s.f.repos.ibDayLogRepo.insert({ ...row, kind: 'resend', stateJson: '{"cycleSeq":1}' })
     return set
   }
 
@@ -158,6 +160,23 @@ describe('after a split is recorded: rows that came after the skip', () => {
       expect(s.sent).toHaveLength(2)
       expect(s.sent[1]).toContain(`Infinite Buying orders for ${IB_TODAY}`)
       expect(s.sent[1]).not.toContain('Provisional')
+    } finally {
+      restore()
+    }
+  })
+
+  test('the owner\'s Resend at 10:00 of a provisional plan is a sent row: the record leaves the run alone', async () => {
+    const restore = silence()
+    try {
+      const { s, record } = await skippedForSplit({ jobPremarket: null, afterPremarket: 505_000n, at: AT_10_00 })
+      await s.f.repos.splitCalendarRepo.dismiss(s.f.cal.rows[0]!.id)
+      await logIbPlan((await s.f.repos.ibRunRepo.get(s.runId))!, 'en', { repos: s.f.repos, now: { today: IB_TODAY, time: '10:00' } })
+      expect(kinds(s)).toEqual(['skipped', 'resend'])
+      expect(JSON.parse(s.f.ib.logs[1]!.stateJson)).toMatchObject({ provisional: true })
+      await record()
+      expect(s.f.ib.refs).toEqual([])
+      expect(kinds(s)).toEqual(['skipped', 'resend'])
+      expect(s.sent).toHaveLength(1)
     } finally {
       restore()
     }

@@ -73,7 +73,7 @@ describe('assumption', () => {
     // A row logged for 12-08, checked a day later: that morning is replayed with the fill assumed for 12-07.
     const logId = await s.sent(A_NEXT, [])
     const row = (await s.f.repos.ibDayLogRepo.get(s.runId, logId))!
-    expect(checkLog(row, await s.partsAt('2026-12-09'), null).now).toMatchObject({ date: A_NEXT, shares: 12, avg: 310_200n })
+    expect(checkLog(row, await s.partsAt('2026-12-09')).now).toMatchObject({ date: A_NEXT, shares: 12, avg: 310_200n })
   })
 
   it('a day with nothing assumed filled is not open', async () => {

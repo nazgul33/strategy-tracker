@@ -34,7 +34,7 @@ describe('checkLog keeps of the early days only those dated before the logged da
 
   it('a row checked on a later day: the early days before it stay, the ones on or after it go', async () => {
     const { parts } = await setup()
-    const early = (day: string) => checkLog(rowOf(day), parts, null).now.early.map((e) => e.date)
+    const early = (day: string) => checkLog(rowOf(day), parts).now.early.map((e) => e.date)
     expect(early(WED)).toEqual([])
     expect(early(THU)).toEqual([WED])
     expect(early(FRI)).toEqual([WED, THU])
@@ -43,7 +43,7 @@ describe('checkLog keeps of the early days only those dated before the logged da
   it('the day not counted yet follows the same rule', async () => {
     const { parts } = await setup()
     expect(assumedOf(parts).notCountedYet).toBe(WED)
-    expect(checkLog(rowOf(WED), parts, null).now.notCountedYet).toBeNull()
-    expect(checkLog(rowOf(THU), parts, null).now.notCountedYet).toBe(WED)
+    expect(checkLog(rowOf(WED), parts).now.notCountedYet).toBeNull()
+    expect(checkLog(rowOf(THU), parts).now.notCountedYet).toBe(WED)
   })
 })

@@ -98,6 +98,10 @@ export const IB_ASSUMED_CATALOG: Record<string, MsgEntry> = {
   },
   'ib-settle-failed': { en: 'That did not work. Settle on the run page.', ko: '처리하지 못했습니다. 런 페이지에서 확정하세요.' },
   'ib-orders-replace': { en: 'These replace the orders sent earlier today.', ko: '이 주문은 오늘 앞서 보낸 주문을 대체합니다.' },
+  'ib-orders-replace-provisional': {
+    en: 'The earlier orders used the last close because no pre-market price was available; these use the pre-market price.',
+    ko: '앞서 보낸 주문은 프리마켓 가격이 없어 직전 종가로 계산했고, 이 주문은 프리마켓 가격으로 계산했습니다.',
+  },
   'ib-status-assumed': { en: '{n} days to settle on the run page.', ko: '런 페이지에서 확정할 날이 {n}일 있습니다.' },
   'ib-status-assumed-one': { en: '1 day to settle on the run page.', ko: '런 페이지에서 확정할 날이 1일 있습니다.' },
   'ib-cycle-ends-head': {

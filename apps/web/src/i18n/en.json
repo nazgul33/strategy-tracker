@@ -484,7 +484,7 @@
   "ib.poolHint": "The money for one cycle, divided into the number of buys below.",
   "ib.poolLabel": "Pool (USD)",
   "ib.priceMoc": "market on close",
-  "ib.provisional": "Provisional: no pre-market price is stored for this day, so the last close stands in. They become final once a pre-market price is stored for the day.",
+  "ib.provisional": "Provisional: no pre-market price is stored for this day yet, so the last close stands in. If one is stored before 09:30 New York, the orders that replace these are sent to Telegram by themselves; after that, the orders shown here change and \"Resend to Telegram\" sends them.",
   "ib.reason.cash": "cash fell below one unit",
   "ib.reason.price": "the last close fell below average × (1 − accepted volatility range)",
   "ib.reason.t": "T went above the number of splits − 1",

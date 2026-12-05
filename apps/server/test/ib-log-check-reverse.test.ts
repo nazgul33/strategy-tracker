@@ -32,7 +32,7 @@ async function logged(shares = 175, close07 = 100_000n) {
 
 async function check(f: Fakes, runId: number, row: IbDayLogRow, orderDay = IB_TODAY) {
   const run = (await f.repos.ibRunRepo.get(runId))!
-  return checkLog(row, await loadIbParts(run, f.repos, orderDay), await f.repos.ibRefPriceRepo.get(run.ticker, row.tradeDate))
+  return checkLog(row, await loadIbParts(run, f.repos, orderDay))
 }
 
 describe('checkLog with a reverse threshold', () => {

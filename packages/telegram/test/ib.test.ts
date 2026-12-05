@@ -60,6 +60,12 @@ describe('renderIbOrders', () => {
     expect(out).not.toContain('Provisional')
   })
 
+  test('a premarket reference reads "(pre-market price)" with no time', () => {
+    const out = text({ ...FIRST_HALF, ref: { price: 718_000n, source: 'premarket' } })
+    expect(out).toContain('Reference price: $71.80 (pre-market price)')
+    expect(out).not.toContain('04:30')
+  })
+
   test('a reference price that fell back to the last close says so', () => {
     const out = text({ ...FIRST_HALF, ref: { price: 598_000n, source: 'last-close' }, warnings: ['ref-fallback'] })
     expect(out).toContain('Reference price: $59.80 (the last close')
@@ -90,7 +96,7 @@ describe('renderIbOrders', () => {
   })
 
   test('provisional adds its line', () => {
-    expect(text({ ...FIRST_HALF, provisional: true })).toContain('They become final once a pre-market price is stored for the day.')
+    expect(text({ ...FIRST_HALF, provisional: true })).toContain('If one is stored before 09:30 New York, the orders that replace these are sent by themselves')
   })
 
   test('every remark and every warning is worded', () => {

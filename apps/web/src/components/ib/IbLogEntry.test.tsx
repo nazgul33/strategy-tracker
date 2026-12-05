@@ -90,7 +90,7 @@ describe('IbLogEntry', () => {
       }),
     );
     expect(container.textContent).toContain('No orders were logged for this day.');
-    expect(container.textContent).toContain('Provisional: no pre-market price is stored for this day, so the last close stands in. They become final once a pre-market price is stored for the day.');
+    expect(container.textContent).toContain('Provisional: no pre-market price is stored for this day yet, so the last close stands in. If one is stored before 09:30 New York, the orders that replace these are sent to Telegram by themselves; after that, the orders shown here change and "Resend to Telegram" sends them.');
     expect(container.textContent).toContain('There is not enough cash for one share, so no buy orders are placed today.');
     expect(container.querySelector('[data-testid="ibExplain"]')).toBeNull();
   });
