@@ -47,3 +47,5 @@ Every path is repo-root relative and in backticks, with no line numbers. One fac
 ## Keeping it true
 
 The rules for this tree (where a fact goes, the fact format, the size caps, updating a topic file in the same change as the code) live in the "Agent docs" section of `AGENTS.md`. `bun test` runs the checker `scripts/agentic-docs.test.ts` (rules in `scripts/agentic-docs-check.ts`): every backticked repo path exists, every `Code:` symbol occurs in its file, every topic is linked from its folder index and every folder index from this one, every relative link and anchor resolves, every file is under its size cap, and no Hanzi or Cyrillic character appears.
+
+The ledger that maps every unit of the old `AGENTS.md` to its home, the disagreements found between docs and code, and the tokens deliberately dropped are in `docs/superpowers/followups/2026-12-05-agentic-dev-docs-followups.md`.
