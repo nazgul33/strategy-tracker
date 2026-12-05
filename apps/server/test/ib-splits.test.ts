@@ -44,7 +44,7 @@ describe('an assumed split', () => {
     expect(books(p)).toMatchObject({ shares: 20, avg: 500_000n, cashCents: 100_000 })
     expect(books(p, '2026-12-07')).toMatchObject({ shares: 10, avg: 1_000_000n })
     expect(books(p, SPLIT_DAY)).toMatchObject({ shares: 20, avg: 500_000n })
-    expect(states(p)).toEqual([{ effectiveOn: SPLIT_DAY, ratioNum: 2, ratioDen: 1, source: 'provider', answer: null, correctionId: null, ratioMismatch: false }])
+    expect(states(p)).toEqual([{ effectiveOn: SPLIT_DAY, ratioNum: 2, ratioDen: 1, source: 'provider', answer: null, correctionId: null, ratioMismatch: false, answerRatio: null }])
     const { corrections, priceSplits } = latestSlice(p)
     expect(corrections).toEqual([{ id: expect.any(Number), kind: 'split', effectiveOn: SPLIT_DAY, ratioNum: 2, ratioDen: 1 }])
     expect(corrections[0]!.id).toBeLessThan(0)

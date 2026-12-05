@@ -7,7 +7,7 @@ import { logRow } from './day-log'
 import { expectedSplitFor } from './expected-split'
 import type { IbLoadRepos } from './load'
 import type { IbHoldEvidence, IbRunRow } from './repo-types'
-import { assumedSplitViews } from './split-views'
+import { assumedSplitViews, splitMismatchViews } from './split-views'
 import { planView } from './view'
 
 /** One `paused` row for the run's plan of `today`; call inside the run lock. */
@@ -15,7 +15,10 @@ export async function logPaused(repos: IbLoadRepos, run: IbRunRow, today: ISODat
   const { parts, cycle, morning, waiting } = await ensureCycle(run, repos, today)
   const assumed = assumedForPlan(assumption(parts, cycle), today)
   const expectedSplit = await expectedSplitFor(parts, repos, today)
-  const plan = planView({ run, cycle, morning, storedRef: null, date: today, waiting, assumedSplits: assumedSplitViews(parts, cycle), ...assumed, expectedSplit })
+  const plan = planView({
+    run, cycle, morning, storedRef: null, date: today, waiting, assumedSplits: assumedSplitViews(parts, cycle), ...assumed, expectedSplit,
+    splitBlock: null, splitMismatches: splitMismatchViews(parts, cycle),
+  })
   await repos.ibDayLogRepo.insert(logRow('paused', run.id, cycle.seq, plan))
 }
 

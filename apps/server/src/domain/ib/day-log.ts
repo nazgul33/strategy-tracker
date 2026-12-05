@@ -4,15 +4,16 @@ import type { IbAssumedDayView, IbAssumedRowView } from './assumed-views'
 import type { IbParts } from './load'
 import { orderDto, type IbOrderDto } from './order-wire'
 import type { IbCycleRow, IbDayLogRow, IbLogKind, IbRunRow, NewIbDayLog } from './repo-types'
+import type { IbSplitBlockDto } from './split-block'
 import type { IbAssumedSplitView } from './split-views'
 import { cycleViews, type IbCycleView, type IbLaterSplit, type IbPlanView } from './view'
 
 export type IbAssumedSplitDto = Omit<IbAssumedSplitView, 'avgBefore' | 'avg'> & { avgBefore: string | null; avg: string | null }
 export type IbAssumedRowDto = Omit<IbAssumedRowView, 'price' | 'fillPrice'> & { price: string | null; fillPrice: string | null }
 export type IbAssumedDayDto = Omit<IbAssumedDayView, 'close' | 'high' | 'rows'> & { close: string | null; high: string | null; rows: IbAssumedRowDto[] }
-export type IbPlanDto = Omit<IbPlanView, 'avg' | 'starPrice' | 'ref' | 'lastClose' | 'prevCloses' | 'orders' | 'assumedSplits' | 'assumedDays'> & {
+export type IbPlanDto = Omit<IbPlanView, 'avg' | 'starPrice' | 'ref' | 'lastClose' | 'prevCloses' | 'orders' | 'assumedSplits' | 'assumedDays' | 'splitBlock'> & {
   avg: string | null; starPrice: string | null; ref: { price: string; source: string } | null; lastClose: string | null; prevCloses: string[]; orders: IbOrderDto[]
-  assumedSplits: IbAssumedSplitDto[]; assumedDays: IbAssumedDayDto[]
+  assumedSplits: IbAssumedSplitDto[]; assumedDays: IbAssumedDayDto[]; splitBlock: IbSplitBlockDto | null
 }
 export interface IbLogDto {
   id: number; tradeDate: string; kind: IbLogKind; createdAt: string; engineVersion: number; state: object; orders: IbOrderDto[]; explain: IbExplainStep[]

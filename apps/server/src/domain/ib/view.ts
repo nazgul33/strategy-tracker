@@ -18,7 +18,8 @@ import { reverseView, type IbReverseView } from './reverse-view'
 import { lastSettleView, type IbLastSettleView } from './settle-undo'
 import { sliceOf } from './slice'
 import { holdSplitOn, openSplitHold } from './split-hold-rule'
-import { assumedSplitViews, type IbAssumedSplitView } from './split-views'
+import type { IbSplitBlock } from './split-block'
+import { assumedSplitViews, splitMismatchViews, type IbAssumedSplitView, type IbSplitMismatchView } from './split-views'
 import { cycleViewOf, type IbCycleView } from './view-cycles'
 
 export { cycleViews, type IbCycleView, type IbLaterSplit } from './view-cycles'
@@ -30,7 +31,8 @@ export interface IbRunView {
   assumeFrom: ISODate | null
 }
 export interface IbPlanView {
-  date: ISODate; provisional: boolean; blocked: 'paused' | 'split-expected' | 'no-close' | 'no-funds' | 'unsettled' | null
+  date: ISODate; provisional: boolean
+  blocked: 'paused' | 'split-expected' | 'split-merge' | 'split-books' | 'split-jump' | 'no-close' | 'no-funds' | 'unsettled' | null
   kind: IbDayKind; mode: IbMode; reverseDay: number; reverseEnteredOn: ISODate | null; reverseReason: 't' | 'price' | null
   t: string; shares: number; avg: bigint | null; cashCents: number
   budgetCents: number; buyAmountCents: number; starPrice: bigint | null; starPpm: number | null
@@ -49,6 +51,10 @@ export interface IbPlanView {
   early: IbEarlyView[]
   /** The calendar entry no answer covers yet: the plan is `split-expected` while it is set (and the run is not paused). */
   expectedSplit: IbExpectedSplit | null
+  /** The split the owner has to deal with first (`splitBlockFor`): the plan is `split-<kind>` while it is set, unless the run is paused or a calendar entry blocks it. */
+  splitBlock: IbSplitBlock | null
+  /** The answers to a recorded split whose ratio is not the recorded one (`splitMismatchViews`); kept on a blocked plan too. */
+  splitMismatches: IbSplitMismatchView[]
   /** The threshold, in tenths, the plan's morning used (resolved: never null). Logged with the state. */
   reverseAboveTenths: number
   /** Whether the price trigger applied to the plan's morning. Logged with the state. */
@@ -119,10 +125,14 @@ const shapingOf = (r: IbRunRow): IbShaping => ({
  * come before the plan's own, which a blocked plan does not have. All four are required: a caller that has none passes none, on purpose.
  * `expectedSplit` is `expectedSplitFor`'s, required for the same reason: a plan read back as it was logged passes none. With one, a plan
  * that is not `paused` is `split-expected` and has no orders, whatever the closes and the cycle say.
+ * `splitBlock` is `splitBlockFor`'s, required for the same reason (a caller that has none passes null on purpose): a plan that is neither
+ * `paused` nor `split-expected` is then `split-merge`, `split-books` or `split-jump`, with no orders, before the cycle's end and the close are
+ * looked at. `splitMismatches` is `splitMismatchViews`'; it and the block are kept on a blocked plan too.
  */
 export function planView(i: {
   run: IbRunRow; cycle: IbCycleRow; morning: IbMorning; storedRef: IbRefPriceRow | null; date?: ISODate; waiting?: boolean
   assumedSplits: IbAssumedSplitView[]; assumedDays: IbAssumedDayView[]; notCountedYet: ISODate | null; early: IbEarlyView[]; expectedSplit: IbExpectedSplit | null
+  splitBlock: IbSplitBlock | null; splitMismatches: IbSplitMismatchView[]
 }): IbPlanView {
   const { run, cycle, morning: m, storedRef } = i
   const lastClose = m.lastClose
@@ -134,10 +144,12 @@ export function planView(i: {
     cashCents: m.books.cashCents, budgetCents: ibBudgetCents(m.books.cashCents, m.t, cycle.splits), buyAmountCents: 0, starPrice: null,
     starPpm: null, ref: null, lastClose, prevCloses: m.prevCloses, orders: [], warnings: m.warnings, explain: assumedSteps,
     assumedSplits: i.assumedSplits, assumedDays, notCountedYet: i.notCountedYet, early: i.early, expectedSplit: i.expectedSplit,
+    splitBlock: i.splitBlock, splitMismatches: i.splitMismatches,
     reverseAboveTenths: m.reverseAboveTenths ?? (cycle.splits - 1) * 10, reverseOnPrice: m.reverseOnPrice,
   }
   if (run.status !== 'active' || m.kind === 'held') return { ...base, blocked: 'paused' }
   if (i.expectedSplit !== null) return { ...base, blocked: 'split-expected' }
+  if (i.splitBlock !== null) return { ...base, blocked: `split-${i.splitBlock.kind}` }
   if (m.kind === 'cycle-ended') return { ...base, blocked: i.waiting ? 'unsettled' : 'no-funds' }
   if (lastClose === null || lastClose <= 0n) return { ...base, blocked: 'no-close' }
   const ref: IbRef = storedRef ? { price: storedRef.price, source: storedRef.source } : { price: lastClose, source: 'provisional-close' }
@@ -211,7 +223,8 @@ export function buildIbDetail(i: {
   const a = assumption(parts, cycle)
   const plan = planView({
     run: parts.run, cycle, morning: i.morning, storedRef: i.storedRef, date: target, waiting: i.waiting,
-    assumedSplits: assumedSplitViews(parts, cycle), ...assumedForPlan(a, target), expectedSplit: i.expectedSplit,
+    assumedSplits: assumedSplitViews(parts, cycle), ...assumedForPlan(a, target), expectedSplit: i.expectedSplit, splitBlock: null,
+    splitMismatches: splitMismatchViews(parts, cycle),
   })
   return {
     run: runView(parts.run), today: i.now.today, nowTime: i.now.time, fillDate: fillDay(i.now), lastClose: last, cycle: cycleViewOf(parts, cycle),

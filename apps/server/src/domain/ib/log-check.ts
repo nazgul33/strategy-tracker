@@ -8,7 +8,7 @@ import type { IbParts } from './load'
 import { orderDto, sameOrders } from './order-wire'
 import type { IbDayLogRow, IbRefPriceRow } from './repo-types'
 import { sliceOf } from './slice'
-import { assumedSplitViews } from './split-views'
+import { assumedSplitViews, splitMismatchViews } from './split-views'
 import { planView, type IbPlanView } from './view'
 
 export interface IbLogFieldDiff { field: string; logged: string; now: string }
@@ -76,6 +76,7 @@ export function checkLog(row: IbDayLogRow, parts: IbParts): IbLogCheck {
   const now = planView({
     run: { ...parts.run, status: 'active' }, cycle, morning, storedRef: ref, waiting, assumedSplits: assumedSplitViews(parts, cycle),
     ...assumedForPlan(assumedBefore(assumption(parts, cycle), row.tradeDate), row.tradeDate), expectedSplit: loggedExpectedSplit(logged),
+    splitBlock: null, splitMismatches: splitMismatchViews(parts, cycle),
   })
   const nowState = planDto(now)
   const fields = FIELDS.map((field) => ({ field, logged: text(logged, field), now: text(nowState, field) })).filter((f) => f.logged !== f.now)

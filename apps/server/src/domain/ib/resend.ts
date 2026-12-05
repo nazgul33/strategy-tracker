@@ -9,7 +9,7 @@ import { MORNING_PASS_AT } from './order-day'
 import type { IbCycleRow, IbDayLogRow, IbRunRow } from './repo-types'
 import { readForPlan, type IbReadDeps } from './runs'
 import { SENT_KINDS } from './sent-orders'
-import { assumedSplitViews, type IbAssumedSplitView } from './split-views'
+import { assumedSplitViews, splitMismatchViews, type IbAssumedSplitView } from './split-views'
 import { planView, sentAgainst, type IbPlanView } from './view'
 
 export interface OrderDayPlan { parts: IbParts; cycle: IbCycleRow; plan: IbPlanView }
@@ -20,7 +20,7 @@ export async function orderDayPlan(run: IbRunRow, deps: IbReadDeps): Promise<Ord
   const storedRef = await deps.repos.ibRefPriceRepo.get(parts.run.ticker, target)
   const plan = planView({
     run: parts.run, cycle, morning, storedRef, date: target, waiting, assumedSplits: assumedSplitViews(parts, cycle),
-    ...assumedForPlan(assumption(parts, cycle), target), expectedSplit,
+    ...assumedForPlan(assumption(parts, cycle), target), expectedSplit, splitBlock: null, splitMismatches: splitMismatchViews(parts, cycle),
   })
   return { parts, cycle, plan }
 }

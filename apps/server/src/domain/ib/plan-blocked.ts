@@ -1,4 +1,5 @@
 import type { readForPlan } from './runs'
+import { splitMismatchViews } from './split-views'
 import { planView } from './view'
 
 export type IbPlanRead = Awaited<ReturnType<typeof readForPlan>>
@@ -10,6 +11,7 @@ export type IbPlanRead = Awaited<ReturnType<typeof readForPlan>>
 export function blockedNow({ parts, cycle, morning, waiting, target, expectedSplit }: IbPlanRead): boolean {
   return planView({
     run: parts.run, cycle, morning, storedRef: null, date: target, waiting, assumedSplits: [], assumedDays: [], notCountedYet: null, early: [], expectedSplit,
+    splitBlock: null, splitMismatches: splitMismatchViews(parts, cycle),
   }).blocked !== null
 }
 

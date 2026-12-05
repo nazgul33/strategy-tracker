@@ -10,7 +10,7 @@ import type { IbHoldEvidence, IbRunRow } from '../domain/ib/repo-types'
 import { SENT_KINDS } from '../domain/ib/sent-orders'
 import { closeOn, splitSuspected } from '../domain/ib/split-check'
 import { logPaused, pauseForSplit } from '../domain/ib/split-hold'
-import { assumedSplitViews } from '../domain/ib/split-views'
+import { assumedSplitViews, splitMismatchViews } from '../domain/ib/split-views'
 import { planView, type IbPlanView } from '../domain/ib/view'
 import type { DayRepoSurface } from '../domain/repo-types'
 import { withRunLock } from '../domain/run-lock'
@@ -154,10 +154,18 @@ async function planRun(deps: DayDeps, listed: IbRunRow, today: ISODate, pass: Pa
     const { parts, cycle, morning, waiting } = await ensureCycle(run, repos, today)
     const assumed = assumedForPlan(assumption(parts, cycle), today)
     const expectedSplit = await expectedSplitFor(parts, repos, today)
-    const plan = planView({ run, cycle, morning, storedRef: ref, date: today, waiting, assumedSplits: assumedSplitViews(parts, cycle), ...assumed, expectedSplit })
+    const plan = planView({
+      run, cycle, morning, storedRef: ref, date: today, waiting, assumedSplits: assumedSplitViews(parts, cycle), ...assumed, expectedSplit, splitBlock: null,
+      splitMismatches: splitMismatchViews(parts, cycle),
+    })
     if (plan.blocked === 'paused') {
       if (!(await repos.ibDayLogRepo.latestForDate(run.id, today, ['paused']))) await repos.ibDayLogRepo.insert(logRow('paused', run.id, cycle.seq, plan))
       return { outcome: 'paused' as const }
+    }
+    // Unreachable while no caller computes a split block (it is null above); the block's own handling replaces this.
+    if (plan.blocked === 'split-merge' || plan.blocked === 'split-books' || plan.blocked === 'split-jump') {
+      console.log('ib morning: the plan is blocked by a split block, will retry:', { runId: run.id, ticker: run.ticker, blocked: plan.blocked })
+      return { outcome: 'failed' as const }
     }
     if (plan.blocked !== null) return { outcome: 'skipped' as const, reason: plan.blocked === 'no-close' ? ('no-data' as const) : plan.blocked }
     const chunks = renderIbOrders(ordersViewOf(run, cycle, plan), deps.digestLang)
@@ -172,6 +180,7 @@ async function planRun(deps: DayDeps, listed: IbRunRow, today: ISODate, pass: Pa
     return 'sent'
   }
   if (step.outcome === 'paused') return 'paused'
+  if (step.outcome === 'failed') return 'failed'
   if (step.reason === 'split-expected') return afterWaiting(await waitingDay(deps, listed, today, final))
   // The owner may still settle what is assumed this morning, so only the last pass gives the day up.
   if (step.reason === 'unsettled' && !final) {
@@ -222,7 +231,10 @@ async function skippedDay(deps: DayDeps, id: number, today: ISODate, reason: IbS
     const morning = reason === 'split-pending' ? { ...replayed, lastClose: null } : replayed
     const assumed = assumedForPlan(assumption(parts, cycle), today)
     const expectedSplit = await expectedSplitFor(parts, repos, today)
-    const plan = planView({ run: fresh, cycle, morning, storedRef: null, date: today, waiting, assumedSplits: assumedSplitViews(parts, cycle), ...assumed, expectedSplit })
+    const plan = planView({
+      run: fresh, cycle, morning, storedRef: null, date: today, waiting, assumedSplits: assumedSplitViews(parts, cycle), ...assumed, expectedSplit,
+      splitBlock: null, splitMismatches: splitMismatchViews(parts, cycle),
+    })
     // A press queued between the plan and this lock may have settled the run: the cycle is open and its orders went out or will.
     // The same holds for a split that was answered or a calendar entry that was dismissed in between: with no orders sent for today the run
     // is not skipped but planned, as an unblocked run is.
