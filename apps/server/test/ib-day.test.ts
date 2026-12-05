@@ -55,7 +55,7 @@ describe('the IB 04:30 job: a new run', () => {
     expect(fetched).toEqual(['TQQQ', 'TQQQ', 'TQQQ'])
   })
 
-  test.each([['null', null], ['a throw', 'throw'], ['no fetch wired', 'absent'], ['zero', 0n], ['negative', -5n]] as const)('pre-market price: %s → the last close, said so, with the warning', async (_n, premarket) => {
+  test.each([['null', null], ['a throw', 'throw'], ['no fetch wired', 'absent'], ['zero', 0n], ['negative', -5n]] as const)('pre-market price: %s → provisional on the last close, nothing stored', async (_n, premarket) => {
     const { f, deps, sent } = await ibDaySetup({}, { premarket })
     const restore = silence()
     try {
@@ -63,10 +63,14 @@ describe('the IB 04:30 job: a new run', () => {
     } finally {
       restore()
     }
-    expect(f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 100_000n, source: 'last-close' }])
+    expect(f.ib.refs).toEqual([])
     expect(sent[0]).toContain('Reference price: $10.00 (the last close')
-    expect(JSON.parse(f.ib.logs[0]!.stateJson).warnings).toContain('ref-fallback')
-    expect(JSON.parse(f.ib.logs[0]!.stateJson).ref).toEqual({ price: '100000', source: 'last-close' })
+    expect(sent[0]).toContain(t('ib-provisional', 'en'))
+    expect(f.ib.logs[0]!.kind).toBe('morning')
+    const state = JSON.parse(f.ib.logs[0]!.stateJson)
+    expect(state.warnings).not.toContain('ref-fallback')
+    expect(state.ref).toEqual({ price: '100000', source: 'provisional-close' })
+    expect(state.provisional).toBe(true)
   })
 
   test('a stored reference price is not fetched again', async () => {

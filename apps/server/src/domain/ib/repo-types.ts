@@ -121,7 +121,8 @@ export interface IbRefPriceRow { ticker: string; tradeDate: ISODate; price: bigi
 export interface IbRefPriceRepo {
   get(ticker: string, tradeDate: ISODate): Promise<IbRefPriceRow | null>
   /** The stored row, whichever writer won; the ticker is normalised with normTicker. */
-  insertIfAbsent(row: IbRefPriceRow): Promise<IbRefPriceRow>
+  /** The stored row, whichever writer won; `inserted`: this call's insert wrote it. The ticker is normalised with normTicker. */
+  insertIfAbsent(row: IbRefPriceRow): Promise<{ row: IbRefPriceRow; inserted: boolean }>
 }
 
 export type IbLogKind = 'morning' | 'resend' | 'provisional' | 'skipped' | 'paused'

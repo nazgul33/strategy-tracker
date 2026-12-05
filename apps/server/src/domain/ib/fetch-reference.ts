@@ -27,7 +27,7 @@ export function fetchIbReference(
     if (plan.date !== deps.now.today) return 'not-today' as const
     // The method's reference price is the one at 04:30 New York: an earlier press would store a thinner, earlier price for the whole day.
     if (deps.now.time < MORNING_PASS_AT) return 'too-early' as const
-    const stored = await referencePrice({ repos: deps.repos, fetchPreMarketPrice: deps.fetchPreMarketPrice }, run.ticker, plan.date, null)
+    const stored = await referencePrice({ repos: deps.repos, fetchPreMarketPrice: deps.fetchPreMarketPrice }, run.ticker, plan.date)
     return stored === null ? ('no-price' as const) : ('stored' as const)
   })
 }

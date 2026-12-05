@@ -29,6 +29,8 @@ export async function orderDayPlan(run: IbRunRow, deps: IbReadDeps): Promise<Ord
 export interface IbResendOpts {
   /** Orders are only ever replaced, never sent first: a plan against which nothing was sent for its day answers null. */
   onlyReplace?: boolean
+  /** A provisional plan is sent too (the send after a recorded split, from 04:30): the row is a `resend` row with `provisional: true`. */
+  sendProvisional?: boolean
 }
 
 /** True when the row's state has `provisional: true`; false for null, a state that is not JSON or has no such flag. */
@@ -85,7 +87,7 @@ export function resendIfChanged(
 ): Promise<{ logId: number; chunks: string[]; plan: IbPlanView } | null> {
   return withRunLock(run.id, async () => {
     const read = await orderDayPlan(run, deps)
-    if (read.plan.blocked !== null || read.plan.provisional) return null
+    if (read.plan.blocked !== null || (read.plan.provisional && opts.sendProvisional !== true)) return null
     const sent = sentAgainst(read.parts, read.plan)
     if (sent === 'same' || (sent === 'none' && opts.onlyReplace === true)) return null
     return { ...(await logPlan(read, sent === 'differs', lang, deps)), plan: read.plan }

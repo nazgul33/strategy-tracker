@@ -233,11 +233,22 @@ describeIf('db integration: infinite buying repositories', () => {
     const first = await repos.ibRefPriceRepo.insertIfAbsent({ ticker, tradeDate: '2026-11-10', price: 451_500n, source: 'premarket' })
     const second = await repos.ibRefPriceRepo.insertIfAbsent({ ticker, tradeDate: '2026-11-10', price: 999_999n, source: 'last-close' })
     const want = { ticker: ticker.toUpperCase(), tradeDate: '2026-11-10', price: 451_500n, source: 'premarket' as const }
-    expect(first).toEqual(want)
-    expect(second).toEqual(want)
+    expect(first).toEqual({ row: want, inserted: true })
+    expect(second).toEqual({ row: want, inserted: false })
     expect(await repos.ibRefPriceRepo.get(ticker, '2026-11-10')).toEqual(want)
     expect(await repos.ibRefPriceRepo.get(ticker, '2026-11-11')).toBeNull()
     expect(await selectRows(sql`SELECT ticker FROM ib_reference_prices WHERE ticker = ${ticker.toUpperCase()}`)).toEqual([{ ticker: ticker.toUpperCase() }])
+  })
+
+  test('reference prices: two inserts at once: one row, exactly one inserted', async () => {
+    const ticker = ('q' + uniq().slice(-9)).toLowerCase()
+    const [a, b] = await Promise.all([
+      repos.ibRefPriceRepo.insertIfAbsent({ ticker, tradeDate: '2026-11-10', price: 1n, source: 'premarket' }),
+      repos.ibRefPriceRepo.insertIfAbsent({ ticker, tradeDate: '2026-11-10', price: 2n, source: 'premarket' }),
+    ])
+    expect(a.row).toEqual(b.row)
+    expect([a.inserted, b.inserted].sort()).toEqual([false, true])
+    expect(await selectRows(sql`SELECT ticker FROM ib_reference_prices WHERE ticker = ${ticker.toUpperCase()}`)).toHaveLength(1)
   })
 
   test('day logs honour kinds and are run-scoped', async () => {

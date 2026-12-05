@@ -166,8 +166,8 @@ describe('fake ibRefPriceRepo', () => {
     const first = await f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'tqqq', tradeDate: '2026-11-10', price: 451_500n, source: 'premarket' })
     const second = await f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'TQQQ', tradeDate: '2026-11-10', price: 1n, source: 'last-close' })
     const want = { ticker: 'TQQQ', tradeDate: '2026-11-10', price: 451_500n, source: 'premarket' as const }
-    expect(first).toEqual(want)
-    expect(second).toEqual(want)
+    expect(first).toEqual({ row: want, inserted: true })
+    expect(second).toEqual({ row: want, inserted: false })
     expect(f.refs).toHaveLength(1)
     expect(await f.repos.ibRefPriceRepo.get(' tqqq ', '2026-11-10')).toEqual(want)
     expect(await f.repos.ibRefPriceRepo.get('TQQQ', '2026-11-11')).toBeNull()
@@ -179,7 +179,8 @@ describe('fake ibRefPriceRepo', () => {
       f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'TQQQ', tradeDate: '2026-11-10', price: 1n, source: 'premarket' }),
       f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'TQQQ', tradeDate: '2026-11-10', price: 2n, source: 'last-close' }),
     ])
-    expect(a).toEqual(b)
+    expect(a.row).toEqual(b.row)
+    expect([a.inserted, b.inserted].sort()).toEqual([false, true])
     expect(f.refs).toHaveLength(1)
   })
 })

@@ -177,9 +177,10 @@ describe('the IB 04:30 job: the reference price of a run that waits', () => {
     }
   })
 
-  test('a run that is not blocked still gets the last close when no pre-market price is there', async () => {
+  test('a run that is not blocked is provisional on the last close, nothing stored', async () => {
     const s = await ibDaySetup({}, { premarket: null })
     expect(await runIbMorning(s.deps, { last: false })).toEqual({ ...none, sent: 1 })
-    expect(s.f.ib.refs).toMatchObject([{ source: 'last-close' }])
+    expect(s.f.ib.refs).toEqual([])
+    expect(JSON.parse(s.f.ib.logs[0]!.stateJson).provisional).toBe(true)
   })
 })

@@ -32,7 +32,7 @@ export interface DayDeps {
   latestStoredCloseDate?: (ticker: string) => Promise<ISODate | null>
   /** optional: the clock the VR hold ages Telegram questions with, and the evening close job's 16:30 guard reads; the real time by default */
   now?: () => Date
-  /** optional: the pre-market price an IB run's reference price is read from; absent, null or a throw means the last close is used */
+  /** optional: the pre-market price an IB run's reference price is read from; absent, null or a throw: the day's stored 04:00 candle, else the plan is provisional on the last close and nothing is stored */
   fetchPreMarketPrice?: (ticker: string, date: ISODate) => Promise<bigint | null>
   /** optional: records a reported split together with a refresh of the stored prices; while one is pending the close counts as missing */
   recordSplits?: RecordSplits

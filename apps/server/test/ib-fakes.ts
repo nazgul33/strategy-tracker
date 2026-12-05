@@ -197,10 +197,10 @@ export function makeIbFakes(opts: {
     async insertIfAbsent(row: IbRefPriceRow) {
       const ticker = normTicker(row.ticker)
       const hit = refs.find((x) => x.ticker === ticker && x.tradeDate === row.tradeDate)
-      if (hit) return { ...hit }
+      if (hit) return { row: { ...hit }, inserted: false }
       const stored = { ticker, tradeDate: row.tradeDate, price: row.price, source: row.source }
       refs.push(stored)
-      return { ...stored }
+      return { row: { ...stored }, inserted: true }
     },
   } satisfies IbRefPriceRepo
 
