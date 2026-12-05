@@ -50,7 +50,7 @@ With no stored reference the plan is provisional on the last close: the `morning
 2. The pre-market price the provider is asked for (`fetchPreMarketPrice`: the last 1-minute close from 04:00 through 04:30 New York of that day, above 0). A fetch that throws is logged and counts as none.
 3. Only when the fetch gave no price: the close of the day's stored 30-minute candle that starts at 04:00 New York (`candleClose`: session `pre`, close above 0, its start read in New York time by `etTime`). A candle that starts at 04:30, or a regular one at 04:00, is not it.
 
-A price is stored with the source `premarket` by `ibRefPriceRepo.insertIfAbsent`, an `INSERT IGNORE` (the first writer wins), which answers `{ row, inserted }` with `inserted` from the affected rows; `storedNow` is true only for the call whose own insert wrote the row. With none of the three nothing is stored and the answer is null: yesterday's close is never stored as a day's reference, and no code writes a `last-close` row. `referencePrice` is `storeReference`'s row alone. The Telegram line `ib-ref-premarket` ("Reference price: {price} (pre-market price)") is true for the fetched price and for a candle's close.
+A price is stored with the source `premarket` by `ibRefPriceRepo.insertIfAbsent`, an `INSERT IGNORE` (the first writer wins), which answers `{ row, inserted }` with `inserted` from the affected rows; `storedNow` is true only for the call whose own insert wrote the row. With none of the three nothing is stored and the answer is null: yesterday's close is never stored as a day's reference, and no code writes a `last-close` row. `referencePrice` is `storeReference`'s row alone. Its line: [`ib-ref-premarket`](telegram.md#the-provisional-line-and-the-replacement-lines).
 - Code: `apps/server/src/domain/ib/reference-price.ts` (`storeReference`, `candleClose`, `referencePrice`), `apps/server/src/domain/ny-time.ts` (`etTime`), `apps/server/src/db/repos-ib.ts` (`insertIfAbsent`), `packages/market-data/src/yahoo.ts` (`fetchPreMarketPrice`)
 - Tests: `apps/server/test/ib-reference-candle.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-05-ib-reference-price-design.md` (decision 1)
@@ -95,7 +95,7 @@ Not sent by itself (the owner presses "Resend"): equal order lines (the page rea
 ## "Resend"
 `POST /api/ib/runs/:id/resend` reads no body and always sends: `logIbPlan` logs the order day's plan under the run lock (replace line when it differs from the last sent row, reason line when that row was provisional and this plan is final), then the message goes to every allowed chat. The answer is `{ logId, sent }`, `sent` false only when no copy was recorded; 409 `ib-nothing-to-send` for a blocked plan (nothing written); 404 `not found` for an unknown run. A provisional plan is sent too (`resend` or `provisional` row by the clock: `day-log.md`). The web words the log kind `resend` "Sent again" (`ib.logKind.resend`).
 - Code: `apps/server/src/http/routes/ib-log.ts` (`ibLogRouter`), `apps/server/src/domain/ib/resend.ts` (`logIbPlan`)
-- Tests: `apps/server/test/http-ib-reference.test.ts`, `apps/server/test/ib-log-kind.test.ts`
+- Tests: `apps/server/test/http-ib-log.test.ts`, `apps/server/test/http-ib-reference.test.ts`, `apps/server/test/ib-log-kind.test.ts`
 
 ## "Try fetching the current price"
 `POST /api/ib/runs/:id/reference` turns the order day's provisional orders into final ones when the passes found no price (issue #203). The route, in this order:
@@ -127,11 +127,11 @@ The Orders tab shows the button (test id `ibFetchRef`, label `ib.fetchRef`) whil
 - The run page's "Save to log" and the resend route's `send: false` are gone.
 
 ## Known limits
-All in the [followups](../../../superpowers/followups/2026-12-05-ib-reference-price-followups.md) unless named:
+All in the [followups](../../../superpowers/followups/2026-12-05-ib-reference-price-followups.md):
 - A "Resend" in the seconds after 04:30:00, before the pass reaches the run, is a sent row: the passes then skip the run's checks for the day.
 - A provisional "Resend" before 04:30 is a `provisional` row: the owner may get the orders twice.
 - A replacement is tried once, by the call that stored the price.
 - Until a ticker's row exists every candle run that stored it asks the provider again: with no 04:00 candle and no provider price, once per candle run all day, serially, 15 seconds at most each.
 - A ticker of paused runs only is stored by the candle step alone.
 - A provisional reference after "fix shares and price" with no split row is the last close on the old basis (#141, #195).
-- `POST /reference` can answer 500 after it sent, or `stored` for a price another writer stored.
+- `POST /reference` can answer 500 after it stored the price (nothing sent), or `stored` for a price another writer stored.
