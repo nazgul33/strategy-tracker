@@ -42,7 +42,7 @@ describe('IbSplitBanner', () => {
   let changed = 0;
 
   const mount = async (splits: IbAssumedSplitDto[]) => {
-    await act(async () => root.render(d(IbSplitBanner, { runId: 5, splits, today: '2026-12-09', onChanged: () => (changed += 1) })));
+    await act(async () => root.render(d(IbSplitBanner, { runId: 5, splits, today: '2026-12-09', onChanged: async () => void (changed += 1) })));
     await h.flush();
   };
   const byId = (id: string) => document.querySelector(`[data-testid="${id}"]`);

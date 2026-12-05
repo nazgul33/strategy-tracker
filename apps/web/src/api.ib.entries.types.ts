@@ -35,8 +35,9 @@ export interface IbCorrectionDto {
   cycleSeq: number;
   /** True for the current answer to a recorded split, which can be taken back. */
   answersSplit: boolean;
-  /** That answer is a split whose ratio is not the recorded one; `recordedRatio` is then the recorded one, null otherwise. */
+  /** That answer is a split whose ratio is not the recorded one. */
   ratioMismatch: boolean;
+  /** The recorded ratio of the split this correction is the current answer to (any answer, not only a mismatch); null for any other correction. */
   recordedRatio: { ratioNum: number; ratioDen: number } | null;
 }
 
@@ -63,6 +64,6 @@ export interface IbFillInput {
  */
 export type IbCorrectionInput =
   | { kind: 'split'; effectiveOn: string; note?: string }
-  | { kind: 'manual'; effectiveOn: string; shares: number; avgPrice: string; note?: string }
+  | { kind: 'manual'; effectiveOn: string; shares: number; avgPrice: string; amountCents?: number; note?: string }
   | { kind: 'cash'; amountCents: number; note?: string }
   | { kind: 'none'; effectiveOn?: string; note?: string };

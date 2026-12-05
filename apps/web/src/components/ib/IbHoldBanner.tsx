@@ -22,7 +22,8 @@ export function IbHoldBanner({
   run: IbRunDto;
   hold: IbSplitHoldDto | null;
   today: string;
-  onChanged: () => void;
+  /** Reads the run again; the banner stays busy until it has resolved. */
+  onChanged: () => Promise<void>;
 }) {
   const t = useT();
   const [open, setOpen] = useState<Open>(null);
@@ -32,9 +33,14 @@ export function IbHoldBanner({
 
   if (run.holdReason === null) return null;
 
-  const done = () => {
+  const done = async () => {
     setOpen(null);
-    onChanged();
+    setBusy(true);
+    try {
+      await onChanged();
+    } finally {
+      setBusy(false);
+    }
   };
 
   const noSplit = async () => {
@@ -43,7 +49,7 @@ export function IbHoldBanner({
     try {
       const added = await withAccept((acceptCycleEnd) => ibApi.addCorrection(run.id, { kind: 'none' }, { acceptCycleEnd }));
       // Cancelled at the warning: nothing was written.
-      if (added !== null) done();
+      if (added !== null) await done();
     } catch (err) {
       setError(ibWriteErrorText(err, t));
     } finally {
@@ -83,11 +89,14 @@ export function IbHoldBanner({
         )}
       </div>
       <div className="flex flex-wrap gap-2">
-        <Button variant="primary" onClick={() => setOpen('split')}>
+        <Button variant="primary" disabled={busy} onClick={() => setOpen('split')}>
           {t('ib.hold.enterSplit')}
         </Button>
-        <Button onClick={() => setOpen('manual')}>{t('ib.hold.fixShares')}</Button>
+        <Button disabled={busy} onClick={() => setOpen('manual')}>
+          {t('ib.hold.fixShares')}
+        </Button>
         <Button
+          disabled={busy}
           onClick={() => {
             setError(null);
             setOpen('none');

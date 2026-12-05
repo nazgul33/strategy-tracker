@@ -45,7 +45,7 @@ describe('IbHoldBanner by trigger', () => {
   let root: ReturnType<typeof createRoot>;
 
   const mount = async (hold: IbSplitHoldDto | null) => {
-    await act(async () => root.render(React.createElement(IbHoldBanner, { run: HELD, hold, today: '2026-12-09', onChanged: () => {} })));
+    await act(async () => root.render(React.createElement(IbHoldBanner, { run: HELD, hold, today: '2026-12-09', onChanged: async () => {} })));
     await h.flush();
   };
   const text = (id: string) => document.querySelector(`[data-testid="${id}"]`)?.textContent;

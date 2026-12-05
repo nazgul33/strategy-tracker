@@ -14,3 +14,24 @@ export interface IbSplitMismatchDto {
   recordedNum: number;
   recordedDen: number;
 }
+
+/** The body of an entry of a split by hand; `replaceAnswer` is the id of the answer the day has already, which the entry then replaces. */
+export interface IbSplitEntry {
+  effectiveOn: string;
+  ratioNum: number;
+  ratioDen: number;
+  note?: string;
+  replaceAnswer?: number;
+}
+
+/** The run's earlier answer to the day of an entry, as the 409 `ib-split-answer-exists` names it (prices are decimal strings). */
+export interface IbSplitAnswerDto {
+  id: number;
+  kind: 'split' | 'manual' | 'none';
+  effectiveOn: string;
+  ratioNum: number | null;
+  ratioDen: number | null;
+  shares: number | null;
+  avgPrice: string | null;
+  amountCents: number | null;
+}

@@ -35,7 +35,7 @@ describe('IbSplitBanner: a split that breaks the books, an emptied split', () =>
   let root: ReturnType<typeof createRoot>;
 
   const mount = async (splits: IbAssumedSplitDto[], block: IbSplitBlockDto | null) => {
-    await act(async () => root.render(React.createElement(IbSplitBanner, { runId: 5, splits, block, today: '2026-12-09', onChanged: () => {} })));
+    await act(async () => root.render(React.createElement(IbSplitBanner, { runId: 5, splits, block, today: '2026-12-09', onChanged: async () => {} })));
     await h.flush();
   };
   const byId = (id: string) => document.querySelector(`[data-testid="${id}"]`);

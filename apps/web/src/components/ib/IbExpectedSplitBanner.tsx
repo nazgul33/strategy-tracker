@@ -22,17 +22,25 @@ export function IbExpectedSplitBanner({
   runId: number;
   today: string;
   expected: IbExpectedSplitDto | null;
-  onChanged: () => void;
+  /** Reads the run again; the buttons stay off until it has resolved. */
+  onChanged: () => Promise<void>;
 }) {
   const t = useT();
   const [open, setOpen] = useState<Open>(null);
-  const { busy, decided, error, decide } = useSplitDecision(onChanged);
+  const { busy: deciding, decided, error, decide } = useSplitDecision(onChanged);
+  const [reading, setReading] = useState(false);
+  const busy = deciding || reading;
 
   if (expected === null) return null;
 
-  const done = () => {
+  const done = async () => {
     setOpen(null);
-    onChanged();
+    setReading(true);
+    try {
+      await onChanged();
+    } finally {
+      setReading(false);
+    }
   };
   const dialogProps = { runId, hold: null, today, onClose: () => setOpen(null), onDone: done };
 

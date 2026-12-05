@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { ApiError } from '../../api';
 import { lookup } from '../../i18n/catalog';
+import { ibWriteErrorText } from './cycleEndText';
 import { splitRunsText } from './splitErrText';
 
 const t = (key: string, params?: Record<string, string | number>) => lookup('en', key, params);
@@ -41,5 +42,25 @@ describe('splitRunsText', () => {
       expect(lookup('en', `ibErr.${code}`)).toContain('{runs}');
       expect(lookup('ko', `ibErr.${code}`)).toContain('{runs}');
     }
+  });
+});
+
+describe('ibWriteErrorText with a refusal that names runs', () => {
+  const RUN_CODES = ['ib-split-breaks-run', 'ib-split-in-use', 'ib-split-ends-other-run', 'ib-split-merge-conflict'];
+
+  it('never shows a literal {runs}: a refusal with no usable runs words them as a dash', () => {
+    for (const code of RUN_CODES) {
+      for (const body of [{}, { runs: [] }, { runs: 'x' }, { runs: ['a'] }]) {
+        const text = ibWriteErrorText(new ApiError(422, code as never, body), t);
+        expect(text, code).not.toContain('{runs}');
+        expect(text, code).toContain('—');
+      }
+    }
+    expect(ibWriteErrorText(new ApiError(422, 'ib-split-in-use', {}), t)).toBe('Run — needs this split: without it its books would be wrong.');
+  });
+
+  it('words the runs it names, and any other refusal as before', () => {
+    expect(ibWriteErrorText(new ApiError(422, 'ib-split-in-use', { runs: [7, 9] }), t)).toBe('Run #7, #9 needs this split: without it its books would be wrong.');
+    expect(ibWriteErrorText(new ApiError(409, 'ib-split-no-pair', {}), t)).toBe('This was decided already.');
   });
 });

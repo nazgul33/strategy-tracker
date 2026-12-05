@@ -24,6 +24,7 @@ const FILL_BODY = { side: 'buy', shares: 3, price: '71.80', fee: '0.50', filledO
 const SETTLE_FILL = { side: 'sell', shares: 2, price: '73.04', fee: '' } as const;
 const SETTLE_BODY = { fills: [{ side: 'sell', shares: 2, price: '73.04' }, { side: 'buy', shares: 3, price: '71.80', fee: '0.50', orderKind: 'main' }] };
 const SPLIT: IbCorrectionInput = { kind: 'split', effectiveOn: '2026-12-08', note: 'reverse split' };
+const MANUAL_CASH: IbCorrectionInput = { kind: 'manual', effectiveOn: '2026-12-08', shares: 0, avgPrice: '0', amountCents: 1234 };
 const RATIO = { effectiveOn: '2026-12-08', ratioNum: 1, ratioDen: 10 };
 const FULL_CREATE = { name: 'R', ticker: 'SOXL', ...SETTINGS, costPpm: 700 };
 
@@ -44,6 +45,10 @@ const ROWS: Row[] = [
   ['addCorrection', (a) => a.addCorrection(5, SPLIT), 'POST', '/api/ib/runs/5/corrections', SPLIT],
   ['removeCorrection', (a) => a.removeCorrection(5, 9), 'DELETE', '/api/ib/runs/5/corrections/9', {}],
   ['enterSplit', (a) => a.enterSplit(5, RATIO), 'POST', '/api/ib/runs/5/splits', RATIO],
+  ['enterSplit replacing an answer', (a) => a.enterSplit(5, { ...RATIO, replaceAnswer: 4 }, { acceptCycleEnd: true }), 'POST', '/api/ib/runs/5/splits', { ...RATIO, replaceAnswer: 4, acceptCycleEnd: true }],
+  ['mergeSplit merge', (a) => a.mergeSplit(5, '2026-12-08', 'merge'), 'POST', '/api/ib/runs/5/splits/2026-12-08/merge', { action: 'merge' }],
+  ['mergeSplit apart', (a) => a.mergeSplit(5, '2026-12-08', 'apart', { acceptCycleEnd: true }), 'POST', '/api/ib/runs/5/splits/2026-12-08/merge', { action: 'apart', acceptCycleEnd: true }],
+  ['addCorrection manual with cash', (a) => a.addCorrection(5, MANUAL_CASH), 'POST', '/api/ib/runs/5/corrections', MANUAL_CASH],
   ['removeSplit', (a) => a.removeSplit(5, '2026-12-08'), 'DELETE', '/api/ib/runs/5/splits/2026-12-08', {}],
   ['takeBackReverseChange', (a) => a.takeBackReverseChange(5, '2027-03-15'), 'DELETE', '/api/ib/runs/5/reverse-changes/2027-03-15', {}],
   ['cycleDays', (a) => a.cycleDays(5, 2, 10), undefined, '/api/ib/runs/5/cycles/2/days?offset=10'],
@@ -224,11 +229,24 @@ describe('IbApi corrections', () => {
 });
 
 describe('IbApi splits', () => {
-  test('enterSplit resolves to the id of the run\'s answer and whether the ratio was applied', async () => {
-    const { api } = recorder(201, { id: 3, applied: true });
-    await expect(api.enterSplit(5, RATIO)).resolves.toEqual({ id: 3, applied: true });
-    const kept = recorder(201, { id: 2, applied: false });
-    await expect(kept.api.enterSplit(5, RATIO)).resolves.toEqual({ id: 2, applied: false });
+  test('enterSplit resolves to the id, applied true and the answer it replaced', async () => {
+    const { api } = recorder(201, { id: 3, applied: true, replaced: null });
+    await expect(api.enterSplit(5, RATIO)).resolves.toEqual({ id: 3, applied: true, replaced: null });
+    const replacing = recorder(201, { id: 2, applied: true, replaced: 1 });
+    await expect(replacing.api.enterSplit(5, RATIO)).resolves.toEqual({ id: 2, applied: true, replaced: 1 });
+  });
+
+  test('an entry on an answered day is refused with the answer it would replace', async () => {
+    const answer = { id: 4, kind: 'none', effectiveOn: '2026-12-08', ratioNum: null, ratioDen: null, shares: null, avgPrice: null, amountCents: null };
+    const { api } = recorder(409, { error: 'ib-split-answer-exists', answer });
+    await expect(api.enterSplit(5, RATIO)).rejects.toMatchObject({ status: 409, code: 'ib-split-answer-exists', body: { answer } });
+  });
+
+  test('mergeSplit resolves with nothing and keeps the refusal code of a pair that is gone', async () => {
+    const ok = recorder(204);
+    await expect(ok.api.mergeSplit(5, '2026-12-08', 'merge')).resolves.toBeUndefined();
+    const gone = recorder(409, { error: 'ib-split-no-pair' });
+    await expect(gone.api.mergeSplit(5, '2026-12-08', 'apart')).rejects.toMatchObject({ status: 409, code: 'ib-split-no-pair' });
   });
 
   test('a refused removal keeps its code', async () => {

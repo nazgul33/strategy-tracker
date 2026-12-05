@@ -45,7 +45,7 @@ interface Scenario {
   url: string;
   /** The route's method; POST unless it says so. */
   method?: 'DELETE';
-  render: (changed: () => void) => ReturnType<typeof d>;
+  render: (changed: () => Promise<void>) => ReturnType<typeof d>;
   /** Presses what sends the request (the dialogs' Save, the question's Confirm, a banner button). */
   trigger: () => Promise<void>;
 }
@@ -154,7 +154,7 @@ describe('correction and split callers: cycle end', () => {
   const warning = () => document.querySelector('[data-testid="ibCycleEnd"]');
   const body = (i: number) => calls[i]!.body as Record<string, unknown>;
   const mount = async (s: Scenario) => {
-    await act(async () => root.render(s.render(() => (changed += 1))));
+    await act(async () => root.render(s.render(async () => void (changed += 1))));
     await h.flush();
   };
 

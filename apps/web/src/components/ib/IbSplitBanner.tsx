@@ -18,7 +18,8 @@ interface IbSplitBannerProps {
   /** `plan.splitBlock`: a `books` block names the assumed split that leaves the books below zero. */
   block?: IbSplitBlockDto | null;
   today: string;
-  onChanged: () => void;
+  /** Reads the run again; the banner stays busy until it has resolved. */
+  onChanged: () => Promise<void>;
 }
 
 /** Nothing without a split. The state lives below, so a refusal shown for one split is gone once nothing is assumed. */
@@ -38,9 +39,14 @@ function AssumedSplits({ runId, splits, block = null, today, onChanged }: IbSpli
     setOpen(next);
   };
 
-  const done = () => {
+  const done = async () => {
     setOpen(null);
-    onChanged();
+    setBusy(true);
+    try {
+      await onChanged();
+    } finally {
+      setBusy(false);
+    }
   };
 
   const send = async (request: (accept: IbAccept) => Promise<unknown>) => {
@@ -49,7 +55,7 @@ function AssumedSplits({ runId, splits, block = null, today, onChanged }: IbSpli
     try {
       const sent = await withAccept((acceptCycleEnd) => request({ acceptCycleEnd }));
       // Cancelled at the warning: nothing was written.
-      if (sent !== null) done();
+      if (sent !== null) await done();
     } catch (err) {
       setError(ibWriteErrorText(err, t));
     } finally {
