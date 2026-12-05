@@ -79,7 +79,7 @@ No `ib_settled_days` mark is written. As a typed fill does, the confirmed fill s
 5. any other unmarked row (it has a date read) that is not `as-expected`, or that is `as-expected` with a saved kind that is not the matched order's kind: `skippedLabel`;
 6. the rest go in.
 
-A day with no row to book only counts its skips. A single confirm keeps its own path (`bookIbFillLocked`): it books a marked, undated, settled-by-hand or otherwise labelled row under the checks of a typed fill, while a `cycleClosed` row is refused by `landing` (422 `ib-cycle-closed`) unless an earlier check of a typed fill refuses it first: `fill-date-in-future` (`parseIbFill`) for a row dated after today, `ib-before-start` (`landing`'s first check) for a row dated before the run began, which reads `cycleClosed` once the latest cycle has ended.
+A day with no row to book only counts its skips. A single confirm keeps its own path (`bookIbFillLocked`): it books a marked, undated, settled-by-hand or otherwise labelled row under the checks of a typed fill, while a `cycleClosed` row is refused by `landing` (422 `ib-cycle-closed`; but see [the known limits](#known-limits): a confirm opens the next cycle and may book it) unless an earlier check of a typed fill refuses it first: `fill-date-in-future` (`parseIbFill`) for a row dated after today, `ib-before-start` (`landing`'s first check) for a row dated before the run began, which reads `cycleClosed` once the latest cycle has ended.
 - Code: `apps/server/src/domain/ib/pending-all.ts` (`confirmAllIbPending`, `confirmDay`)
 - Tests: `apps/server/test/ib-pending-confirm-all.test.ts`, `apps/server/test/ib-pending-settled-by-hand.test.ts`
 

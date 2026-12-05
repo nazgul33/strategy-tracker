@@ -93,7 +93,7 @@ So a stored sim restarts the ticker's 60 days of collection, and a sim that fail
 ## The form page
 `#/ib/sim` (`apps/web/src/pages/IbSim.tsx`) is the form and the stored sims. The form has the ticker (checked by the owner list's rule, `SIM_TICKER_RE`), the range (by default a year back to the last finished trading day; `simRangeError` applies the server's rules on New York's today: from 730 days back to the last finished trading day), the settings fields of a run's create form, shared as `IbSettingsFields`, and the fee rate. The list (#, ticker, range, pool, result, created) has a delete button on each sim that asks once.
 
-Pressing "Run simulation" reads `ready` for the ticker: a held ticker is refused on the form; when both candle steps are done, the daily prices and the sim run behind the button's busy state, a failure is shown on the form and success opens the result page; otherwise the popup opens. "Run again with these settings" on a result page opens `#/ib/sim?again=<id>`: the form filled in from that sim (an `again` that is not a positive integer opens the plain form). `apps/web/src/routes.ts` parses `#/ib/sim` as `{ page: 'ibSim', again? }` and `#/ib/sim/<id>` as `{ page: 'ibSimRun', id }` ([the addresses](../../shared/web-shell.md#addresses)).
+Pressing "Run simulation" reads `ready` for the ticker: a held ticker is refused on the form; when both candle steps are done, the daily prices and the sim run behind the button's busy state, a failure is shown on the form and success opens the result page; otherwise the popup opens. "Run again with these settings" on a result page opens `#/ib/sim?again=<id>`: the form filled in from that sim (an `again` that is not a positive integer opens the plain form). `apps/web/src/routes.ts` parses `#/ib/sim` as `{ page: 'ibSim', again? }` ([the addresses](../../shared/web-shell.md#addresses)).
 - Code: `apps/web/src/pages/IbSim.tsx` (`IbSimPage`), `apps/web/src/components/ib/sim/ibSimForm.ts` (`SIM_TICKER_RE`, `simRangeError`, `simDefaults`, `simToday`), `apps/web/src/components/ib/IbSettingsFields.tsx` (`IbSettingsFields`, `formStateOf`), `apps/web/src/routes.ts` (`ibSimRoute`)
 - Tests: `apps/web/src/pages/IbSim.test.tsx`, `apps/web/src/pages/IbSimList.test.tsx`, `apps/web/src/components/ib/sim/ibSimForm.test.ts`
 
@@ -105,7 +105,7 @@ The popup has Escape turned off (a stray key cannot cancel a long fetch). Cancel
 - Tests: `apps/web/src/components/ib/sim/IbSimPrepare.test.tsx`
 
 ## The result page
-`#/ib/sim/<id>` (`apps/web/src/pages/IbSimRun.tsx`) shows:
+`#/ib/sim/<id>` (`apps/web/src/pages/IbSimRun.tsx`; `apps/web/src/routes.ts` parses it as `{ page: 'ibSimRun', id }`) shows:
 - the head line with the settings (`ib.sim.headLine`) and, from the settings, the reverse lines ([the simulator takes both values](reverse.md#the-simulator-takes-both-values));
 - the figures: end value, result (money and percent of the pool), cycles with how many finished, deepest loss (percent and day, or "none"), days in reverse mode, fees;
 - a note that the days before `first30mDay` are judged on 1-hour candles (`ib.sim.note1h`; left out when every day had 30-minute ones, and `ib.sim.noteNo30m` when no day had any);

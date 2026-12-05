@@ -1,5 +1,5 @@
 # IB: Telegram messages
-Scope: every Infinite Buying Telegram message by catalog key (when it goes out, its broadcast kind, its marks in `ib_day_notices`), the take-profit line, the orders sent again after gained candles, `/status`, `/orders` and the screenshot reply; the assumed days a message explains and the buttons are in [telegram-buttons.md](telegram-buttons.md).
+Scope: every Infinite Buying Telegram message by catalog key (when it goes out, its broadcast kind, its marks in `ib_day_notices`), the take-profit line, the orders sent again after gained candles, `/status`, `/orders`, the screenshot reply and `httpNotify`, the one broadcast of the IB routes that send; the assumed days a message explains and the buttons are in [telegram-buttons.md](telegram-buttons.md).
 Read with: [telegram-buttons.md](telegram-buttons.md), [morning.md](morning.md).
 Main code: `packages/telegram/src/ib.ts`, `packages/telegram/src/ib-take-profit.ts`, `packages/telegram/src/i18n-ib.ts`, `packages/telegram/src/i18n-ib-assumed.ts`, `packages/telegram/src/i18n-ib-take-profit.ts`, `packages/telegram/src/i18n-ib-capture.ts`, `apps/server/src/wire/ib-orders.ts`, `apps/server/src/wire/ib-take-profit-notice.ts`, `apps/server/src/wire/ib-after-candles.ts`, `apps/server/src/wire/ib-status.ts`
 
@@ -7,6 +7,15 @@ Main code: `packages/telegram/src/ib.ts`, `packages/telegram/src/ib-take-profit.
 A message the app sends by itself goes through `broadcastNotice` ([notices.md](../../shared/notices.md#broadcastnotice-record-first-then-send-never-throw)): one `notifications` row per allowed chat, then the message to each chat. A message longer than 4000 characters (`MAX_CHUNK`) is cut between whole lines; an assumed day's block moves whole to the next chunk and is cut by line only when it is longer than a chunk; the buttons go with the last chunk. The `kind` given to `broadcastNotice` only names the message in the log line of a failed insert or send (the feed stores no kind): `ib-orders`, `ib-skipped` (skipped days and both waiting messages), `ib-split` (holds), `ib-take-profit`, `ib-split-fraction`, `ib-split-merge`, `run-error` and `ib-list-error`. A mark is written only when the broadcast recorded at least one copy, so a message that reached nobody is tried again. Replies to a button press, a screenshot or a command go to that chat alone and are not recorded. Every text has English and Korean entries; `px` writes a price as `$` and the amount, and `word` falls back to the raw value for a word the catalog lacks.
 - Code: `apps/server/src/wire/broadcast.ts` (`broadcastNotice`), `apps/server/src/pipeline/notify.ts` (`notifyDay`), `packages/telegram/src/ib.ts` (`chunk`, `MAX_CHUNK`), `packages/telegram/src/ib-words.ts` (`px`, `word`)
 - Tests: `packages/telegram/test/ib-assumed-chunks.test.ts`
+
+## httpNotify: one broadcast for the IB routes that send
+`httpNotify` in `apps/server/src/http/routes/ib-entries.ts` (the allowed chats, the send function and the notification repository) is the one `BroadcastDeps` of every IB route that sends a message:
+- the settings save with `reverseFrom: 'now'`, and "Resend";
+- the two settles, the Undo, a confirm and "Confirm all", through `resendAfter` of `ibRouteHelpers`;
+- "Try fetching the current price": its own send and, through `httpReplaceEnv`, the jump hold, the fractional notice and the other runs' replacements;
+- a resume on the order day (`PATCH /api/ib/runs/:id` to `active`), whose jump hold message goes through `httpReplaceEnv`.
+- Code: `apps/server/src/http/routes/ib-entries.ts` (`httpNotify`, `ibRouteHelpers`, `resendAfter`), `apps/server/src/http/routes/ib-reference.ts` (`httpReplaceEnv`), `apps/server/src/http/routes/ib.ts` (`httpReplaceEnv`), `apps/server/src/http/routes/ib-settings.ts` (`httpNotify`), `apps/server/src/http/routes/ib-log.ts` (`httpNotify`), `apps/server/src/http/routes/ib-pending.ts` (`resendAfter`)
+- Tests: `apps/server/test/http-ib-notify.test.ts`
 
 ## Marks in ib_day_notices
 `ib_day_notices` (migration `0033`; the kind `split-fraction` from `0039`) has `run_id`, `trade_date`, `kind` (`take-profit`, `settle-waiting` or `split-fraction`) and `created_at`; the first three are the primary key. `ibDayNoticeRepo.has(runId, tradeDate, kind)` reads a mark and `put` writes one (a second put keeps the row). `take-profit` marks the take-profit line per run and New York day, `settle-waiting` the waiting message after gained candles per run and order day, `split-fraction` the fractional split notice per named run and split day.
