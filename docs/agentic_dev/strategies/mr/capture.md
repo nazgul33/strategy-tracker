@@ -1,6 +1,6 @@
 # MR: Screenshot fills
 Scope: what happens to a broker screenshot taken in for a mean-reversion run: the split by ticker, the capture row and re-sent screenshots, duplicates and conflicts, correction proposals, the pending row and its flags, confirm and reject (web and Telegram Yes / No), and the MR side of vision review.
-Read with: [Booking](booking.md), [Edits, deletes and recalculation](edits.md), [Engine](engine.md), [capture-and-bot.md](../../shared/capture-and-bot.md), [vision-review.md](../../shared/vision-review.md).
+Read with: [Booking](booking.md), [Edits, deletes and recalculation](edits.md), [Engine](engine.md), [States](states.md), [Web pages, pending fills](web-pending.md), [Telegram](telegram.md), [Routes](api.md), [capture-and-bot.md](../../shared/capture-and-bot.md), [vision-review.md](../../shared/vision-review.md).
 Main code: `apps/server/src/domain/booking.ts`, `apps/server/src/domain/capture-claim.ts`, `apps/server/src/domain/capture-dedup.ts`, `apps/server/src/domain/capture-corrections.ts`, `apps/server/src/domain/pending-flags.ts`, `apps/server/src/domain/confirm-pending.ts`, `apps/server/src/domain/vision-review.ts`, `apps/server/src/wire/capture.ts`, `apps/server/src/wire/capture-pending-message.ts`.
 
 ## How a screenshot reaches an MR run

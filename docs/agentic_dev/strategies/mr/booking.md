@@ -1,6 +1,6 @@
 # MR: Booking
 Scope: how a mean-reversion fill is booked into a bucket and matched to its order, how a sell is attributed by the broker's order type, how an emptied bucket's legs are retired, manual fills, seeding, the refusal of fills dated after today and the notices a change to the fills sends.
-Read with: [Edits, deletes and recalculation](edits.md), [Engine](engine.md), [Screenshot fills](capture.md), [runs-and-locks.md](../../shared/runs-and-locks.md), [notices.md](../../shared/notices.md).
+Read with: [Edits, deletes and recalculation](edits.md), [Engine](engine.md), [Screenshot fills](capture.md), [States](states.md), [Telegram](telegram.md), [Routes](api.md), [runs-and-locks.md](../../shared/runs-and-locks.md), [notices.md](../../shared/notices.md).
 Main code: `apps/server/src/domain/booking.ts`, `apps/server/src/domain/sell-attribute.ts`, `apps/server/src/domain/sell-match.ts`, `apps/server/src/domain/order-type.ts`, `apps/server/src/domain/retire-legs.ts`, `apps/server/src/domain/recompute.ts`, `apps/server/src/domain/booking-notify.ts`, `packages/core/src/fills.ts`.
 
 ## The state follows the fill history

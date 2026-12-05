@@ -1,6 +1,6 @@
 # MR: Simulator
 Scope: the mean-reversion simulator: its inputs, the day-by-day replay on the planner's own functions, the daily-bar fill model, the forced exit at the end, drafts (apply, save, discard, the start-up sweep) and its tables.
-Read with: [Engine](engine.md), [prices-and-closes.md](../../shared/prices-and-closes.md), [capture-and-bot.md](../../shared/capture-and-bot.md) (the start-up sweeps).
+Read with: [Engine](engine.md), [States](states.md), [Web pages](web.md), [Routes](api.md), [prices-and-closes.md](../../shared/prices-and-closes.md), [capture-and-bot.md](../../shared/capture-and-bot.md) (the start-up sweeps).
 Main code: `apps/server/src/sim/sim.ts`, `apps/server/src/sim/serialize.ts`, `apps/server/src/db/repos-sim.ts`, `apps/server/src/http/routes/sim.ts`.
 
 ## Inputs and checks

@@ -1,6 +1,6 @@
 # MR: Edits, deletes and recalculation
 Scope: the changes to a mean-reversion run's fill history after booking: editing and deleting a fill, recalculating the run from its fills, applying or dismissing a correction proposed from a screenshot, and why no order is reopened.
-Read with: [Booking](booking.md), [Engine](engine.md), [Screenshot fills](capture.md).
+Read with: [Booking](booking.md), [Engine](engine.md), [Screenshot fills](capture.md), [States](states.md), [Web pages](web.md), [Routes](api.md).
 Main code: `apps/server/src/domain/recompute.ts`, `apps/server/src/domain/corrections.ts`, `apps/server/src/domain/correction-types.ts`, `apps/server/src/http/routes/fills.ts`, `apps/server/src/http/routes/corrections.ts`.
 
 Every change here rebuilds the state from the fill history ([The state follows the fill history](booking.md#the-state-follows-the-fill-history)) under the run lock, writes nothing when the replay refuses, and retires the legs of a bucket it empties ([Retiring the legs of an emptied bucket](booking.md#retiring-the-legs-of-an-emptied-bucket)); its notices go out once the lock is released.

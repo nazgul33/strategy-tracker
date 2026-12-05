@@ -1,6 +1,6 @@
 # MR: Engine
 Scope: a mean-reversion run's settings, buckets and budget, the orders planned each morning (buy, target sell, cut-loss stop, forced exit), partial fills, stale and cancelled orders, the morning pipeline and its unconfirmed-orders line.
-Read with: [Booking](booking.md), [Edits, deletes and recalculation](edits.md), [Screenshot fills](capture.md), [Simulator](sim.md), [runs-and-locks.md](../../shared/runs-and-locks.md), [prices-and-closes.md](../../shared/prices-and-closes.md), [notices.md](../../shared/notices.md), [jobs.md](../../shared/jobs.md).
+Read with: [Booking](booking.md), [Edits, deletes and recalculation](edits.md), [Screenshot fills](capture.md), [Simulator](sim.md), [States](states.md), [Telegram](telegram.md), [Routes](api.md), [runs-and-locks.md](../../shared/runs-and-locks.md), [prices-and-closes.md](../../shared/prices-and-closes.md), [notices.md](../../shared/notices.md), [jobs.md](../../shared/jobs.md).
 Main code: `packages/strategies/src/mean-reversion.ts`, `packages/core/src/fills.ts`, `packages/core/src/domain.ts`, `packages/core/src/money.ts`, `apps/server/src/pipeline/day.ts`, `apps/server/src/domain/pool-edit.ts`, `apps/server/src/domain/ppm.ts`, `apps/server/src/domain/order-ops.ts`.
 
 ## Where a run's data lives
