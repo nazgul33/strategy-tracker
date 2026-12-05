@@ -16,6 +16,7 @@ import type { DayRepoSurface } from '../domain/repo-types'
 import { withRunLock } from '../domain/run-lock'
 import type { NoticeText } from '../wire/broadcast'
 import { ibOrdersNotice, sendIbOrders } from '../wire/ib-orders'
+import { finalizePass } from '../wire/ib-premarket'
 import { fetchClose, fetchCloseOutcome } from './close'
 import type { DayDeps } from './day'
 import { notifyDay } from './notify'
@@ -65,6 +66,7 @@ async function ibMorningPass(deps: DayDeps, opts: { last: boolean }): Promise<Ib
     return { ...counts, failed: 1 }
   }
   const pending = await askForSplits(deps, runs, today)
+  await finalizePass(deps, runs, pending)
   for (const run of runs) {
     const outcome = await processRun(deps, run, today, { final: opts.last, splitPending: pending.has(run.ticker) })
     if (outcome !== 'nothing') counts[outcome]++
@@ -150,8 +152,7 @@ async function planRun(deps: DayDeps, listed: IbRunRow, today: ISODate, pass: Pa
     return skippedDay(deps, listed.id, today, 'no-data')
   }
 
-  // The request, then the day's stored 04:00 candle (the 04:33 collector run stores it, so from the 05:00 pass on); with neither the plan is
-  // provisional on the last close and nothing is stored.
+  // The pass's step stored the day's price first (the request, else the stored 04:00 candle); with neither the plan is provisional, nothing stored.
   const ref = await referencePrice(deps, listed.ticker, today)
   const step = await withRunLock(listed.id, async () => {
     const run = await repos.ibRunRepo.get(listed.id)

@@ -30,6 +30,8 @@ export interface IbResendOpts {
   onlyReplace?: boolean
   /** A provisional plan is sent too (the send after a recorded split, from 04:30): the row is a `resend` row with `provisional: true`. */
   sendProvisional?: boolean
+  /** Only orders that replace provisional ones: a plan whose newest sent row for its day is not a provisional one answers null. */
+  afterProvisional?: boolean
 }
 
 /** True when the row's state has `provisional: true`; false for null, a state that is not JSON or has no such flag. */
@@ -81,6 +83,7 @@ export function logIbPlan(
  * `chunks` is the Telegram text, to be sent after the lock is released, and `plan` what its buttons are built from.
  * Like every read of the run it first freezes the next cycle when the last one has ended; a caller that has just written has done that.
  * `onlyReplace`: orders are only ever replaced, never sent first: a plan against which nothing was sent for its day answers null too.
+ * `afterProvisional`: null unless the newest sent row of the day is a provisional one.
  */
 export function resendIfChanged(
   run: IbRunRow, lang: Lang, deps: IbReadDeps, opts: IbResendOpts = {},
@@ -88,6 +91,7 @@ export function resendIfChanged(
   return withRunLock(run.id, async () => {
     const read = await orderDayPlan(run, deps)
     if (read.plan.blocked !== null || (read.plan.provisional && opts.sendProvisional !== true)) return null
+    if (opts.afterProvisional === true && !isProvisionalRow(await deps.repos.ibDayLogRepo.latestForDate(run.id, read.plan.date, SENT_KINDS))) return null
     const sent = sentAgainst(read.parts, read.plan)
     if (sent === 'same' || (sent === 'none' && opts.onlyReplace === true)) return null
     return { ...(await logPlan(read, sent === 'differs', lang, deps)), plan: read.plan }

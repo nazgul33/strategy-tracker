@@ -19,9 +19,9 @@ describe('the IB 04:30 job: the split check', () => {
     expect(sent[0]).toContain('paused')
     expect(sent[0]).not.toContain('Buy ')
     expect(f.notifications[0]).toMatchObject({ runId, text: sent[0] })
-    expect(preCalls).toEqual([])
+    expect(preCalls).toEqual([['TQQQ', IB_TODAY]])
     expect(fetched).toEqual(['TQQQ'])
-    expect(f.ib.refs).toEqual([])
+    expect(f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 101_000n, source: 'premarket' }])
   })
 
   test('the next pass finds the run paused and adds nothing', async () => {

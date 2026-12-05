@@ -1,0 +1,43 @@
+import type { ISODate } from '@st/core'
+import { nyNowOf } from '../src/domain/ib/order-day'
+import type { IbLogKind } from '../src/domain/ib/repo-types'
+import { orderDayPlan } from '../src/domain/ib/resend'
+import { sentAgainst } from '../src/domain/ib/view'
+import { runIbMorning } from '../src/pipeline/ib-day'
+import { IB_PREV, IB_TODAY, ibDaySetup, seedCloses } from './ib-day-fixture'
+
+/**
+ * A run on TQQQ since IB_PREV (close 100_000n stored) and a New York clock the test sets (winter: New York is UTC-5). The pre-market fetch
+ * answers `price.value` per call; the 04:00 candle is stored by `candle`. A first buy sized on 100_000n has main 110_000n, on 101_000n 111_100n.
+ */
+export async function premarketSetup() {
+  const clock = { now: new Date(`${IB_TODAY}T09:30:00Z`) }
+  const price: { value: bigint | null | 'throw' } = { value: null }
+  const preCalls: [string, string][] = []
+  const fetchPreMarketPrice = async (tk: string, d: string): Promise<bigint | null> => {
+    preCalls.push([tk, d])
+    if (price.value === 'throw') throw new Error('pre-market down')
+    return price.value
+  }
+  const base = await ibDaySetup({ now: () => clock.now, fetchPreMarketPrice }, { premarket: 'absent' })
+  const { f, deps, runId, sent } = base
+  await seedCloses(f, 'TQQQ', [[IB_PREV, 100_000n]])
+  const at = (hhmm: string, date: string = IB_TODAY): void => { clock.now = new Date(`${date}T${hhmm}:00-05:00`) }
+  const pass = (hhmm: string, last = false) => { at(hhmm); return runIbMorning(deps, { last }) }
+  const candle = (close: bigint, date: string = IB_TODAY, ticker = 'TQQQ'): void => {
+    const startAt = Date.parse(`${date}T09:00:00Z`) / 1000
+    f.bars.rows.push({ startAt, endAt: startAt + 1800, tradeDate: date, session: 'pre', open: close, high: close, low: close, close, volume: 0n, ticker, barSize: '30m' })
+  }
+  const kinds = (id: number = runId): IbLogKind[] => f.ib.logs.filter((l) => l.runId === id && l.tradeDate === IB_TODAY).map((l) => l.kind)
+  const sentNow = async (id: number = runId): Promise<'none' | 'same' | 'differs'> => {
+    const read = await orderDayPlan((await f.repos.ibRunRepo.get(id))!, { repos: f.repos, now: nyNowOf(deps) })
+    return sentAgainst(read.parts, read.plan)
+  }
+  return { f, deps, runId, sent, preCalls, price, clock, at, pass, candle, kinds, sentNow, day: IB_TODAY as ISODate }
+}
+
+/** The state of the newest log row of the run's day, parsed. */
+export function lastState(f: Awaited<ReturnType<typeof premarketSetup>>['f'], runId: number): { provisional: boolean } {
+  const rows = f.ib.logs.filter((l) => l.runId === runId && l.tradeDate === IB_TODAY)
+  return JSON.parse(rows[rows.length - 1]!.stateJson)
+}

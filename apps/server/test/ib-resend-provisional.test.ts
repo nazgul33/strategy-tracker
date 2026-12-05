@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 import type { NyNow } from '../src/domain/ib/order-day'
 import { resendIfChanged } from '../src/domain/ib/resend'
+import { t } from '@st/telegram/i18n'
 import { makeFakes } from './http-fakes'
-import { IB_PREV, IB_TODAY, ibRunInput, seedCloses } from './ib-day-fixture'
+import { IB_PREV, IB_TODAY, ibFill, ibRunInput, seedCloses } from './ib-day-fixture'
 
 const TUE_10H: NyNow = { today: IB_TODAY, time: '10:00' }
 
@@ -15,6 +16,40 @@ async function setup() {
   const run = async () => (await f.repos.ibRunRepo.get(runId))!
   return { f, runId, deps, run }
 }
+
+describe('resendIfChanged with afterProvisional', () => {
+  const withRef = async () => {
+    const s = await setup()
+    await s.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 101_000n, source: 'premarket' })
+    return s
+  }
+
+  test('afterProvisional: a final newest sent row answers null and writes nothing', async () => {
+    const s = await withRef()
+    expect(await resendIfChanged(await s.run(), 'en', s.deps)).not.toBeNull()
+    await ibFill(s.f, s.runId, 'buy', 5, 100_000n, IB_PREV)
+    expect(await resendIfChanged(await s.run(), 'en', s.deps, { onlyReplace: true, afterProvisional: true })).toBeNull()
+    expect(s.f.ib.logs).toHaveLength(1)
+    expect(await resendIfChanged(await s.run(), 'en', s.deps, { onlyReplace: true })).not.toBeNull()
+    expect(s.f.ib.logs).toHaveLength(2)
+  })
+
+  test('afterProvisional: no sent row answers null', async () => {
+    const s = await withRef()
+    expect(await resendIfChanged(await s.run(), 'en', s.deps, { afterProvisional: true })).toBeNull()
+    expect(s.f.ib.logs).toEqual([])
+  })
+
+  test('afterProvisional: a provisional newest sent row and a final plan that differs logs one resend row', async () => {
+    const s = await setup()
+    expect(await resendIfChanged(await s.run(), 'en', s.deps, { sendProvisional: true })).not.toBeNull()
+    await s.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 101_000n, source: 'premarket' })
+    const res = await resendIfChanged(await s.run(), 'en', s.deps, { onlyReplace: true, afterProvisional: true })
+    expect(res).not.toBeNull()
+    expect(s.f.ib.logs.map((l) => l.kind)).toEqual(['resend', 'resend'])
+    expect(res!.chunks[0]!.split('\n').slice(1, 3)).toEqual([t('ib-orders-replace', 'en'), t('ib-orders-replace-provisional', 'en')])
+  })
+})
 
 describe('resendIfChanged with sendProvisional', () => {
   test('sendProvisional sends a provisional plan: a resend row with provisional: true', async () => {
