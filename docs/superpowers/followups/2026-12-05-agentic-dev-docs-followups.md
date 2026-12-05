@@ -30,11 +30,11 @@ One row per unit. "Starts with" is the unit's first 80 characters as `list` prin
 | O-16 | The web app's addresses start with the strategy (`#/mr`, `#/vr`, `#/ib`, then `/ | `docs/agentic_dev/shared/web-shell.md`, `docs/agentic_dev/shared/capture-and-bot.md` |
 | O-17 | Every screenshot is handed in for one run or one strategy (`mr`, `vr` or `ib`),  | `docs/agentic_dev/shared/web-shell.md`, `docs/agentic_dev/shared/capture-and-bot.md` |
 | O-18 | Design: `docs/superpowers/specs/2026-11-29-strategy-menus-design.md`. | `docs/agentic_dev/shared/web-shell.md`, `docs/agentic_dev/shared/capture-and-bot.md` |
-| O-19 | Intraday candles (30-minute candles of the pre-market, the regular session and t | `docs/agentic_dev/shared/README.md` (design record) |
-| O-20 | The holds of a ticker's candles (when a hold starts and ends, what it remembers, | `docs/agentic_dev/shared/README.md` (design record) |
+| O-19 | Intraday candles (30-minute candles of the pre-market, the regular session and t | `docs/agentic_dev/shared/README.md` (Design record: "Intraday candles") |
+| O-20 | The holds of a ticker's candles (when a hold starts and ends, what it remembers, | `docs/agentic_dev/shared/README.md` (Design record: "Candle holds") |
 | O-21 | The split calendar (Nasdaq.com's list of announced stock splits, read three time | `docs/agentic_dev/shared/README.md` (design record) |
 | O-22 | Infinite Buying reads the candles (the take-profit is judged by the candles of e | `docs/agentic_dev/strategies/ib/history.md` |
-| O-23 | Candles for simulations (stage 1 of the Infinite Buying simulator; stage 2 is th | `docs/agentic_dev/shared/README.md` (design record) |
+| O-23 | Candles for simulations (stage 1 of the Infinite Buying simulator; stage 2 is th | `docs/agentic_dev/shared/README.md` (Design record: "Candles for simulations") |
 | O-24 | The Infinite Buying simulator (stage 2; stage 3, the run page's cycle view, is t | `docs/agentic_dev/strategies/ib/history.md` |
 | O-25 | Stage 3 of the simulator is built: the Cycles tab of an Infinite Buying run's pa | `docs/agentic_dev/strategies/ib/history.md` |
 | O-26 | The reverse-mode threshold of an Infinite Buying run is built: the T above which | `docs/agentic_dev/strategies/ib/history.md` |
@@ -127,15 +127,15 @@ One row per unit. "Starts with" is the unit's first 80 characters as `list` prin
 | C-13 | - `price_splits` is a shared table: per ticker, the day from which the new share | `docs/agentic_dev/shared/splits.md` |
 | C-14 | - The split notice (`wire/split-notice.ts`, `packages/telegram/src/splits.ts`) r | `docs/agentic_dev/shared/splits.md` |
 | C-15 | - The bar cache (`market/bars.ts`) reads newest first: the uncached tail, then i | `docs/agentic_dev/shared/prices-and-closes.md` |
-| C-16 | - Intraday candles are in `price_bars` (`db/schema-price-bars.ts`, re-exported f | `docs/agentic_dev/shared/candles-store.md` |
-| C-17 | - `priceBarRepo.store` (`db/repos-price-bars.ts`) is the only writer of candles  | `docs/agentic_dev/shared/candles-store.md` |
-| C-18 | - A provider's split adjusts the stored candles inside `priceSplitRepo.record` ( | `docs/agentic_dev/shared/candles-store.md` |
-| C-19 | - `collectBars` (`market/price-bars.ts`) stores one ticker's answer for one size | `docs/agentic_dev/shared/candles-collect.md` |
-| C-20 | - The candle job (`runPriceBars` in `pipeline/price-bars.ts`; its dependencies a | `docs/agentic_dev/shared/candles-job.md` |
-| C-21 | - Backfill, in `serveTicker` of `pipeline/price-bars.ts`: a ticker whose `backfi | `docs/agentic_dev/shared/candles-collect.md` |
-| C-22 | - The daily candle notice (`notifyPriceBars`, `barState` and `barWhy` in `wire/p | `docs/agentic_dev/shared/candles-job.md` |
-| C-23 | - The owner's list of extra tickers is the setting `barTickers` (stored as the l | `docs/agentic_dev/shared/candles-ui.md` |
-| C-24 | - The daily check of the stored candles (`runBarRemoval` in `pipeline/bar-remova | `docs/agentic_dev/shared/candles-job.md` |
+| C-16 | - Intraday candles are in `price_bars` (`db/schema-price-bars.ts`, re-exported f | `docs/agentic_dev/shared/candles-store.md` ("The price_bars table", "The price_bar_tickers table", "The hold columns", "Holding and releasing a ticker", "What tickers.get and status answer", "Which candles are stored", "restart deletes a held ticker's candles", "The use dates", "remove deletes an unused ticker's candles and row", "Removed or legacy") |
+| C-17 | - `priceBarRepo.store` (`db/repos-price-bars.ts`) is the only writer of candles  | `docs/agentic_dev/shared/candles-store.md` ("store is the only writer of candles") |
+| C-18 | - A provider's split adjusts the stored candles inside `priceSplitRepo.record` ( | `docs/agentic_dev/shared/candles-store.md` ("A provider's split adjusts the stored candles", "A split dated on or before a restart adjusts nothing", "The invariant of stored candles") |
+| C-19 | - `collectBars` (`market/price-bars.ts`) stores one ticker's answer for one size | `docs/agentic_dev/shared/candles-collect.md` ("What collectBars stores and answers", "First reads: the splits key and the hold", "Guard 3: a split dated before the answer's range", "A held ticker with nothing stored is released", "The request", "Guard 1: the answer's splits are recorded first", "What is compared", "The split calendar's factor", "Guard 4: the line of 1.4", "A held ticker is released only on agreement", "A 5d answer that overlaps nothing is a gap", "Guard 2: a split recorded during the request", "How a hold ends, and what ends none", "Removed or legacy") |
+| C-20 | - The candle job (`runPriceBars` in `pipeline/price-bars.ts`; its dependencies a | `docs/agentic_dev/shared/candles-job.md` ("When the job runs", "The evening candles and the provider's cut", "What a run collects", "tickerList and its five callers", "One run at a time, and the takeover", "The counts and lastPriceBarsResult", "After the tickers: messages and three Infinite Buying steps"), `docs/agentic_dev/shared/candles-collect.md` ("The split calendar's factor": the calendar's factors the wiring gives the collector) |
+| C-21 | - Backfill, in `serveTicker` of `pipeline/price-bars.ts`: a ticker whose `backfi | `docs/agentic_dev/shared/candles-collect.md` ("Backfill", "A stale mark is cleared before the fetch", "A gap or a hold asks for 60d") |
+| C-22 | - The daily candle notice (`notifyPriceBars`, `barState` and `barWhy` in `wire/p | `docs/agentic_dev/shared/candles-job.md` ("The daily candle notice", "The notice's day is kept only when a copy was recorded", "barState: a ticker's state", "barWhy: why a ticker is behind or has no candles") |
+| C-23 | - The owner's list of extra tickers is the setting `barTickers` (stored as the l | `docs/agentic_dev/shared/candles-ui.md` ("The owner's list: barTickers", "GET /api/price-bars/status", "POST /api/price-bars/:ticker/restart", "The Settings field and the candle table", "The state cell", "The routes a simulation uses", "GET /api/price-bars/:ticker/ready", "POST /api/price-bars/:ticker/collect", "Removed or legacy"), `docs/agentic_dev/shared/candles-job.md` ("barUseStep: stamp, tell, remove or wait": the definition of `removeOn`) |
+| C-24 | - The daily check of the stored candles (`runBarRemoval` in `pipeline/bar-remova | `docs/agentic_dev/shared/candles-job.md` ("The daily removal check", "What is in use", "barUseStep: stamp, tell, remove or wait", "The removal message", "A removal", "A ticker's life") |
 | C-25 | - The split calendar is Nasdaq.com's stock splits list (`https://api.nasdaq.com/ | `docs/agentic_dev/shared/split-calendar.md` |
 | C-26 | - `split_calendar` (`db/schema-split-calendar.ts`, migration `0031`) holds the e | `docs/agentic_dev/shared/split-calendar.md` |
 | C-27 | - An entry is *gone* when `missed` is 2 or more (`isGone` in `domain/split-calen | `docs/agentic_dev/shared/split-calendar.md` |
@@ -217,3 +217,5 @@ What the old `AGENTS.md` (or a spec) said where the code does something else. Th
 ## Dropped tokens
 
 The backticked tokens of a unit deliberately left out of the tree, for history or listing only, one line each: a dash, the token in backticks, a dash and the reason. `missing` does not report a token listed here.
+
+- `market/price-bar-daily.ts` — history: the file no longer exists, and a repo-root path to it would fail the checker; `docs/agentic_dev/shared/candles-collect.md` ("Removed or legacy") names it as `price-bar-daily.ts` of `apps/server/src/market/`.
