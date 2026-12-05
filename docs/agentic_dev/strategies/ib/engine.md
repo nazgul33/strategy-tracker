@@ -1,12 +1,12 @@
 # IB: Engine
 Scope: what an Infinite Buying run's position, T and mode are replayed from, a stored close read through the recorded splits, the running T and K, the daily budget, reverse mode (entry, stay, exit and its orders), the engine version and the cycle's fee rate.
-Read with: [Reverse settings](reverse.md), [Day log](day-log.md).
+Read with: [Reverse settings](reverse.md), [Day log](day-log.md), [Assumed fills](assumed.md), [States](states.md#mode).
 Main code: `packages/strategies/src/ib/replay.ts`, `packages/strategies/src/ib/books.ts`, `packages/strategies/src/ib/math.ts`, `packages/strategies/src/ib/orders.ts`, `packages/strategies/src/ib/explain.ts`, `packages/strategies/src/ib/types.ts`, `apps/server/src/domain/ib/load.ts`, `apps/server/src/domain/ib/cycles.ts`
 
 ## Position, T and mode are replayed, never stored
 An IB run's position, T and mode are never stored. They are replayed from `ib_fills`, `ib_corrections`, `ib_holds`, the stored closes and the splits recorded for its ticker, morning by morning, within the cycle frozen in `ib_cycles`. The T above which a morning enters reverse mode, and whether the price trigger applies to it, come from the cycle's schedule ([the cycle's schedule](reverse.md#the-cycles-schedule)), so that a change never rewrites the mode of an earlier morning. The daily log is never read back as books ([what the log records](day-log.md#what-the-log-records-and-what-reads-it-back)).
 
-`loadIbParts` reads the run's records once per read (the stored closes from 20 calendar days before the first cycle's start); `bookedSliceOf` cuts one cycle out of them: the fills booked after the cycle opened (up to the next cycle's mark, `cycleFillRows`) and the corrections dated within it, with the cycle's params (`paramsOf`). The latest cycle's slice also carries the assumed split corrections (see `docs/agentic_dev/strategies/ib/splits.md`), and the books the app shows add the assumed fills that count (`sliceOf`, see `docs/agentic_dev/strategies/ib/assumed.md`). `ensureCycle` replays the latest cycle to the order day and opens the next cycle while the replay finds the last one ended (see `docs/agentic_dev/strategies/ib/writes.md` for when it waits instead).
+`loadIbParts` reads the run's records once per read (the stored closes from 20 calendar days before the first cycle's start); `bookedSliceOf` cuts one cycle out of them: the fills booked after the cycle opened (up to the next cycle's mark, `cycleFillRows`) and the corrections dated within it, with the cycle's params (`paramsOf`). The latest cycle's slice also carries the assumed split corrections (see [splits.md](splits.md#a-recorded-split-of-the-latest-cycle-is-assumed-until-answered)), and the books the app shows add the assumed fills that count (`sliceOf`, see [assumed.md](assumed.md#assumed-fills-count-in-the-books-and-are-never-stored)). `ensureCycle` replays the latest cycle to the order day and opens the next cycle while the replay finds the last one ended (see [writes.md](writes.md#no-cycle-opens-on-an-assumption) for when it waits instead).
 - Code: `apps/server/src/domain/ib/load.ts` (`loadIbParts`, `bookedSliceOf`, `cycleFillRows`, `paramsOf`), `apps/server/src/domain/ib/cycles.ts` (`ensureCycle`, `nextCycle`), `packages/strategies/src/ib/replay.ts` (`ibReplay`)
 - Tests: `apps/server/test/ib-load.test.ts`, `apps/server/test/ib-cycles.test.ts`, `packages/strategies/test/ib-replay.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-28-ib-v4-method.md` (11.2, 11.3)
@@ -22,7 +22,7 @@ The answer (`IbMorning`) carries the books, T, the mode, the reverse day, the da
 - Tests: `packages/strategies/test/ib-replay.test.ts`, `packages/strategies/test/ib-replay-closes.test.ts`
 
 ## The books walk and the order of a day's events
-A fill dated day d counts from the next trading morning; a correction counts from its own morning. Within a day the corrections come first, then the fills by place (`before-close`, `close`, `after-close`: `PLACE_RANK`), then by id (`events`). Where a fill's place comes from is in `docs/agentic_dev/strategies/ib/assumed.md`.
+A fill dated day d counts from the next trading morning; a correction counts from its own morning. Within a day the corrections come first, then the fills by place (`before-close`, `close`, `after-close`: `PLACE_RANK`), then by id (`events`). Where a fill's place comes from is in [assumed.md](assumed.md#a-fill-has-a-place-in-its-day).
 
 The replay walks the mornings with `ibBooksStepper`: it answers what `ibBooks` answers for each morning while applying only the events each new morning adds (everything dated before the morning, then the morning's own corrections), and throws a RangeError for a morning earlier than the one before it. `ibBookIssue` walks the same events and answers `negative-shares` or `negative-cash` at the end of the first day that leaves either below zero.
 - Code: `packages/strategies/src/ib/books.ts` (`events`, `PLACE_RANK`, `ibBooks`, `ibBooksStepper`, `ibBookIssue`)
@@ -52,7 +52,7 @@ T is kept by the books walk (`ibBooks` and `ibBooksStepper`; `IbBooks.t` is an e
 ## K keeps T exact and its fraction small
 The walk keeps `K`, the unused turns per cent of cash (`(N − T) ÷ cash`, a fraction of bigints), and works T out as `N − K × cash`, clamped to 0..N:
 - A buy leaves K as it is, so T's denominator never grows over a cycle.
-- Only a sell or a cash correction rounds T, half up to 10⁻⁹ of a turn, and sets K from the cash after it, so that the denominator is at most `10⁹ × cash`. A "fix shares and price" that carries cash does the same (see `docs/agentic_dev/strategies/ib/writes.md`).
+- Only a sell or a cash correction rounds T, half up to 10⁻⁹ of a turn, and sets K from the cash after it, so that the denominator is at most `10⁹ × cash`. A "fix shares and price" that carries cash does the same (see [writes.md](writes.md#the-cash-of-a-fraction)).
 - With no cash left (0 or below) the walk keeps T itself, so a cash correction to 0 and back leaves T as it was, and only a buy that takes the last cash makes T = N.
 - For a cycle that has only bought, T is exactly `N × spent ÷ pool` and the budget exactly `pool ÷ N`, fee or no fee.
 - Code: `packages/strategies/src/ib/books.ts` (`tOf`, `setK`, `start`)

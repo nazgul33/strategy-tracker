@@ -1,6 +1,6 @@
 # IB: Reverse settings
 Scope: the reverse threshold and the price trigger of an Infinite Buying run: their range, their three stores and the cycle's schedule, the save and its change rows, the settings check and `reverseFrom`, taking back a pending change, the run detail's `reverse`, what the plan, the log and the message carry, the simulator's values, and the web fields and question.
-Read with: [Engine](engine.md), [Day log](day-log.md).
+Read with: [Engine](engine.md), [Day log](day-log.md), [States](states.md#mode).
 Main code: `packages/strategies/src/ib/reverse.ts`, `apps/server/src/domain/ib/reverse-change.ts`, `apps/server/src/domain/ib/runs.ts`, `apps/server/src/domain/ib/settings-check.ts`, `apps/server/src/domain/ib/reverse-take-back.ts`, `apps/server/src/domain/ib/reverse-view.ts`, `apps/server/src/domain/ib/plan-blocked.ts`, `apps/server/src/http/routes/ib-settings.ts`, `apps/server/src/db/repos-ib-reverse.ts`, `apps/web/src/components/ib/IbSettingsModal.tsx`
 
 ## The threshold and the price trigger
@@ -19,7 +19,7 @@ Each store holds a tenths integer or null and a box:
 - `ib_cycles.reverse_above_tenths`: what the cycle opened with, frozen with it.
 - `ib_reverse_changes` (`run_id`, `cycle_id`, `effective_on`, `reverse_above_tenths`, `reverse_on_price`; unique by cycle and day): a change made inside a cycle, from that day on, null being N − 1 again, each row a snapshot of both values from its day. The table holds an IB run's changes of the reverse threshold. It is read with the run by `loadIbParts` as `parts.reverseChanges`.
 
-No cycle is reopened (an ended cycle is locked, see `docs/agentic_dev/strategies/ib/writes.md`), so no change row ever moves from one cycle to another: the rows of a cycle stay with it.
+No cycle is reopened (an ended cycle is locked, see [writes.md](writes.md#the-lock-beginwrite-and-landing)), so no change row ever moves from one cycle to another: the rows of a cycle stay with it.
 - Code: `apps/server/src/db/schema-ib.ts` (`ibReverseChanges`, `ibCycles`, `ibRuns`), `apps/server/src/db/repos-ib-reverse.ts` (`listForRun`), `apps/server/src/domain/ib/load.ts` (`loadIbParts`), `apps/server/src/domain/ib/cycles.ts` (`nextCycle`)
 - Tests: `apps/server/test/db-ib-reverse.test.ts`, `apps/server/test/ib-reverse-load.test.ts`, `apps/server/test/http-ib-runs-price.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-04-ib-t-rework-design.md` (Storage of the two reverse settings (decided here))

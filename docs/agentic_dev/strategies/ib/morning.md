@@ -1,6 +1,6 @@
 # IB: The 04:30 job, the reference price and provisional orders
 Scope: the 04:30 job's passes, the day's reference price and who stores it, provisional plans and their replacement, sending changed orders, "Resend" and "Try fetching the current price".
-Read with: [telegram.md](telegram.md).
+Read with: [Telegram](telegram.md), [Log](day-log.md).
 Main code: `apps/server/src/pipeline/ib-day.ts`, `apps/server/src/pipeline/ib-morning-state.ts`, `apps/server/src/wire/ib-premarket.ts`, `apps/server/src/domain/ib/reference-price.ts`, `apps/server/src/domain/ib/resend.ts`, `apps/server/src/domain/ib/fetch-reference.ts`, `apps/server/src/domain/ib/order-day.ts`, `apps/server/src/http/routes/ib-reference.ts`
 
 ## The passes

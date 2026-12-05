@@ -1,9 +1,9 @@
 # IB: Runs blocked by an expected split
 Scope: an IB run whose ticker has a split the split calendar lists and nothing has answered, how the 04:30 job waits on that and on the other split blocks, and what follows a recorded split (`makeIbAfterSplit`).
-Read with: [Splits and answers](splits.md), [Split holds and the plan's split block](split-holds.md).
+Read with: [Splits and answers](splits.md), [Split holds and the plan's split block](split-holds.md), [The 04:30 job](morning.md), [States](states.md#plan-blocked).
 Main code: `apps/server/src/domain/ib/expected-split.ts`, `apps/server/src/domain/ib/view.ts`, `apps/server/src/domain/ib/runs.ts`, `apps/server/src/pipeline/ib-day.ts`, `apps/server/src/wire/ib-after-split.ts`
 
-The calendar's entries, `isOpen`, `answeredBy` and `near` are in `docs/agentic_dev/shared/split-calendar.md`; the 04:30 job's passes, the day's reference price and `replaceProvisional` are in `docs/agentic_dev/strategies/ib/morning.md`; the message words are in `docs/agentic_dev/strategies/ib/telegram.md`.
+The calendar's entries, `isOpen`, `answeredBy` and `near` are in [split-calendar.md](../../shared/split-calendar.md#recorded-answered-and-near); the 04:30 job's passes, the day's reference price and `replaceProvisional` are in [morning.md](morning.md); the message words are in [telegram.md](telegram.md#skipped-day-messages).
 
 ## When a run is blocked by an expected split
 An Infinite Buying run is *blocked by an expected split* when the split calendar lists a split of its ticker that nothing has answered (`expectedSplitOf`): the oldest entry of the ticker (by day, then id) that is open, dated on or before the plan's day and on or after the start date of the run's first cycle, not answered (`answeredBy`: no split row of either source within three trading days) and not covered by a `split` or `manual` correction of the run dated on or after the entry's day. An entry whose ratio could not be read counts too, and there is no time limit. `expectedSplitFor(parts, repos, day)` reads the ticker's entries afresh (`IbLoadRepos.splitCalendarRepo`, read for the plan only and never by `loadIbParts`; call it inside the run lock); `expectedSplitNow` loads the rest itself (the run's cycles and corrections and the ticker's splits).
@@ -47,7 +47,7 @@ A plan blocked `split-merge` or `split-books` goes to `waitingDay` with that rea
 - Tests: `apps/server/test/ib-day-split-blocks.test.ts`
 
 ## After a split is recorded
-`makeIbAfterSplit` is wired in `main.ts` after the split notice by `inOrder`, which runs the steps one after the other and logs a step that rejects. It runs only for a record the recorder announces: one that came with a refresh of stored prices or replaced an owner's split (`docs/agentic_dev/shared/splits.md`). It never rejects. In order:
+`makeIbAfterSplit` is wired in `main.ts` after the split notice by `inOrder`, which runs the steps one after the other and logs a step that rejects. It runs only for a record the recorder announces: one that came with a refresh of stored prices or replaced an owner's split ([splits.md](../../shared/splits.md#what-follows-a-record)). It never rejects. In order:
 1. It releases the holds the split explains (`releaseExplainedHolds`, see [split holds](split-holds.md#a-recorded-split-releases-the-holds-it-explains)). A released run whose hold was raised today and that has no sent row today, or whose hold was a `premarket` one raised today (its message told the owner to cancel the orders sent), joins the runs sent below, each once.
 2. It finds the waiting runs: every active IB run on the ticker that has a skipped row dated today whose logged plan was `split-expected` (whatever rows came after it) and no `morning` or `resend` row today (`SENT_KINDS`). Both reads of the day's log are made under the run lock, released before the orders are sent, because the 07:00 pass reads its plan and writes the skipped row in one hold of it: a record that commits between the two is checked only once the row exists.
 3. It keeps the runs the record leaves unblocked (`expectedSplitNow` is null: another entry may still wait).

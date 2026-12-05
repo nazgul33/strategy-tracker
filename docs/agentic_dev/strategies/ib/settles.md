@@ -1,6 +1,6 @@
 # IB: Settles
 Scope: settling an IB run's assumed days ("Filled as assumed" and "Edit and book"), the settle record in `ib_settles`, the orders sent after a settle, and the Undo of the latest settle.
-Read with: [Assumed fills](assumed.md), [Writes](writes.md).
+Read with: [Assumed fills](assumed.md), [Writes](writes.md), [States](states-more.md#settle-record).
 Main code: `apps/server/src/domain/ib/settle.ts`, `apps/server/src/domain/ib/settle-undo.ts`, `apps/server/src/db/repos-ib-settle.ts`, `apps/server/src/http/routes/ib-entries.ts`, `apps/server/src/wire/ib-orders.ts`
 
 ## Two ways settle an assumed day
@@ -42,9 +42,9 @@ Any other write that ends a cycle writes a record with `how` `close` ([IbClosing
 - Tests: `apps/server/test/db-ib-settle.test.ts`, `apps/server/test/db-ib-settled.test.ts`, `apps/server/test/ib-fakes-settle.test.ts`, `apps/server/test/migration-sql-ib-settles.test.ts`
 
 ## Orders sent after a settle
-After either settle, by the Telegram button or on the web, when the order day's final orders differ from the ones last sent (or none were sent), they go to every allowed chat and are logged as a `resend` row (`sendChangedOrders`, `resendIfChanged`; nothing for a blocked or provisional plan; their options are in `docs/agentic_dev/strategies/ib/morning.md`). Orders that replace earlier ones say so, and the two routes answer `resent` ("Filled as assumed" only when it settled a day). The button's reply goes to the pressing chat. `sendChangedOrders` never throws: the settle is done, and a failure is logged. When the next cycle cannot be opened after a committed settle or Undo, the failure is logged and the next read opens it (`openNextCycle`).
+After either settle, by the Telegram button or on the web, when the order day's final orders differ from the ones last sent (or none were sent), they go to every allowed chat and are logged as a `resend` row (`sendChangedOrders`, `resendIfChanged`; nothing for a blocked or provisional plan; their options are in [morning.md](morning.md#sending-changed-orders-sendchangedorders-and-resendifchanged)). Orders that replace earlier ones say so, and the two routes answer `resent` ("Filled as assumed" only when it settled a day). The button's reply goes to the pressing chat. `sendChangedOrders` never throws: the settle is done, and a failure is logged. When the next cycle cannot be opened after a committed settle or Undo, the failure is logged and the next read opens it (`openNextCycle`).
 
-A typed fill resends nothing. The run detail's `sent` (`none`, `same` or `differs`: the plan against the row last sent for its day, also for a blocked plan; `docs/agentic_dev/strategies/ib/day-log.md`) lets the run page say that the shown orders were not sent, differ from the sent ones, or were sent before the plan had none, and the owner resends them (`POST /api/ib/runs/:id/resend`).
+A typed fill resends nothing. The run detail's `sent` (`none`, `same` or `differs`: the plan against the row last sent for its day, also for a blocked plan; [day-log.md](day-log.md#what-the-log-records-and-what-reads-it-back)) lets the run page say that the shown orders were not sent, differ from the sent ones, or were sent before the plan had none, and the owner resends them (`POST /api/ib/runs/:id/resend`).
 - Code: `apps/server/src/wire/ib-orders.ts` (`sendChangedOrders`), `apps/server/src/domain/ib/resend.ts` (`resendIfChanged`), `apps/server/src/domain/ib/settle.ts` (`openNextCycle`)
 - Tests: `apps/server/test/http-ib-settle-resend.test.ts`, `apps/server/test/http-ib-settle-late-failure.test.ts`
 

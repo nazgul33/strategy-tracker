@@ -151,7 +151,7 @@ Before it applies an answer, the job counts the stored rows of the source dated 
 ## Who reads the entries
 - The collector looks for an open entry's factor in the candles and holds the ticker on it: `docs/agentic_dev/shared/candles-collect.md` (`calendarFactorsOf`).
 - A hold's explanation, the owner's decisions, the routes and the Settings lists: [Split decisions](split-decisions.md).
-- An Infinite Buying run blocked by an expected split: `docs/agentic_dev/strategies/ib/split-expected.md` (`expectedSplitOf`).
+- An Infinite Buying run blocked by an expected split: [split-expected.md](../strategies/ib/split-expected.md#when-a-run-is-blocked-by-an-expected-split) (`expectedSplitOf`).
 - The split announcement's "not on the split calendar" line: `docs/agentic_dev/shared/splits.md`.
 - The daily candle notice's decision and stale lines: `docs/agentic_dev/shared/candles-job.md`.
 - Code: `apps/server/src/wire/price-bars.ts` (`calendarFactorsOf`), `apps/server/src/domain/ib/expected-split.ts` (`expectedSplitOf`), `apps/server/src/wire/split-notice.ts` (`calendarStale`), `apps/server/src/wire/price-bars-notice.ts` (`calendarRead`)

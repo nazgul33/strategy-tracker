@@ -1,6 +1,6 @@
 # IB: Waiting screenshot rows, confirm and "Confirm all"
 Scope: the routes of an IB run's waiting screenshot rows (list, edit, confirm, reject, "Confirm all"), what a confirm books, how "Confirm all" books day by day, and the counts of waiting rows.
-Read with: [capture.md](capture.md), [vision-review.md](vision-review.md).
+Read with: [capture.md](capture.md), [vision-review.md](vision-review.md), [web-entries.md](web-entries.md), [States](states-more.md#waiting-screenshot-row).
 Main code: `apps/server/src/http/routes/ib-pending.ts`, `apps/server/src/domain/ib/pending.ts`, `apps/server/src/domain/ib/pending-list.ts`, `apps/server/src/domain/ib/pending-all.ts`, `apps/server/src/domain/ib/booking.ts`, `apps/server/src/db/repos-ib-pending.ts`, `apps/web/src/components/ib/IbPendingRows.tsx`
 
 How rows arrive, their labels and their marks: [capture.md](capture.md). What a decision records and whether the screenshot is kept: [vision-review.md](vision-review.md).
@@ -14,13 +14,13 @@ How rows arrive, their labels and their marks: [capture.md](capture.md). What a 
 | `POST /confirm-all` | 200, the result ([Confirm all](#the-answer-of-confirm-all)) |
 | `POST /:pid/reject` | 204 |
 
-Every route answers 404 `{ error: 'not found' }` for an unknown run, a run of another strategy or a malformed id, and a row of another run or an unknown row id is 404 too. A row that is not waiting any more is 409 `ib-not-pending`, a row that reads otherwise than `seen` says is 409 `ib-pending-changed`, and a confirm that would end the cycle without `acceptCycleEnd` is 409 `ib-cycle-ends` with the row kept waiting: the three 409s of these routes (`ibFail` in `apps/server/src/http/routes/ib-entries.ts`). Any other refusal is 422 with the code of a typed fill (`ib-cycle-closed` for a row dated in an ended cycle, `ib-cycle-end-blocked` for an end a day blocks). Prices in the answers are bigint figures as strings (`jsonBig`). The screenshot is deleted once its last waiting row is decided, unless it is kept (`dropImageIfDone`, see `vision-review.md`).
+Every route answers 404 `{ error: 'not found' }` for an unknown run, a run of another strategy or a malformed id, and a row of another run or an unknown row id is 404 too. A row that is not waiting any more is 409 `ib-not-pending`, a row that reads otherwise than `seen` says is 409 `ib-pending-changed`, and a confirm that would end the cycle without `acceptCycleEnd` is 409 `ib-cycle-ends` with the row kept waiting: the three 409s of these routes (`ibFail` in `apps/server/src/http/routes/ib-entries.ts`). Any other refusal is 422 with the code of a typed fill (`ib-cycle-closed` for a row dated in an ended cycle, `ib-cycle-end-blocked` for an end a day blocks). Prices in the answers are bigint figures as strings (`jsonBig`). The screenshot is deleted once its last waiting row is decided, unless it is kept (`dropImageIfDone`, see [vision-review.md](vision-review.md#the-screenshot-goes-with-its-last-decision-unless-kept)).
 - Code: `apps/server/src/http/routes/ib-pending.ts` (`ibPendingRouter`), `apps/server/src/http/routes/ib-entries.ts` (`ibRouteHelpers`, `ibFail`, `CONFLICTS`), `apps/server/src/http/routes/ib.ts` (`ibPendingRouter`)
 - Tests: `apps/server/test/http-ib-pending.test.ts`, `apps/server/test/http-ib-pending-confirm.test.ts`, `apps/server/test/http-ib-pending-confirm-all.test.ts`
 
 ## The list
 `GET` lists the waiting rows by day, then id (`listIbPendingDays`; the run's rows are labelled and marked together, see [capture.md](capture.md)), each with:
-- its `label` and `edited` (see `vision-review.md`; the values read are not returned);
+- its `label` and `edited` (see [vision-review.md](vision-review.md#an-edited-row); the values read are not returned);
 - `orderKind`: the kind the owner saved on the row, null for none;
 - `bookKind`: what a confirm books: the saved kind, else the matched order's, else none (null);
 - `settledByHand`: its day carries a `manual` mark ("Edit and book");
@@ -45,11 +45,11 @@ Every route answers 404 `{ error: 'not found' }` for an unknown run, a run of an
 - Tests: `apps/server/test/ib-pending-confirm-seen.test.ts`, `apps/server/test/http-ib-pending-keep.test.ts`
 
 ## A confirm books the row as a typed fill
-`confirmIbPending` books the row as a fill under the write rule of a typed fill: `bookIbFillLocked`, in one hold of the run lock, so every check of a typed fill applies (`checkWrite`, `ib-settle-first` included; the order of the checks is in `docs/agentic_dev/strategies/ib/writes.md`) and a refusal leaves the row waiting. The fill has:
+`confirmIbPending` books the row as a fill under the write rule of a typed fill: `bookIbFillLocked`, in one hold of the run lock, so every check of a typed fill applies (`checkWrite`, `ib-settle-first` included; the order of the checks is in [writes.md](writes.md#the-order-of-a-writes-checks)) and a refusal leaves the row waiting. The fill has:
 - source `capture` and the row's order price;
 - the row's `bookKind` as its order kind: the kind the owner saved on the row, else the kind of the order the row is labelled against (named by `as-expected`, `differs`, `already-booked` and a `not-checked` row that names an order), else none. A saved kind wins and may be set on any row, with or without a matched order; labels and marks do not read it;
 - the fee read, or the automatic fee at the cycle's fee rate when none was read (`confirmBody`, `withFee`);
-- the place the assumption gives the order the row is labelled against, when that order was assumed filled and the book kind is its kind (`judged`, from `listIbPendingPlaced`), else the place of a typed fill, never the box (see `docs/agentic_dev/strategies/ib/assumed.md` on a fill's place).
+- the place the assumption gives the order the row is labelled against, when that order was assumed filled and the book kind is its kind (`judged`, from `listIbPendingPlaced`), else the place of a typed fill, never the box (see [assumed.md](assumed.md#how-each-path-sets-a-fills-place) on a fill's place).
 
 The row turns `confirmed` in the same transaction as the fill's insert, the frozen record and, for `keepImage`, the keep flag (`ibPendingRepo.confirm`, whose guarded update `WHERE status = 'pending'` answers null, read as `ib-not-pending`, for a row that stopped waiting). A confirm takes no early-sale guard: a confirm that makes an early take-profit stop counting is accepted. After the lock is released, `dropImageIfDone` runs, then the route sends the changed orders.
 - Code: `apps/server/src/domain/ib/pending.ts` (`confirmIbPending`, `confirmBody`), `apps/server/src/domain/ib/booking.ts` (`bookIbFillLocked`, `withFee`), `apps/server/src/domain/ib/pending-list.ts` (`listIbPendingPlaced`), `apps/server/src/db/repos-ib-pending.ts` (`confirm`)
@@ -61,7 +61,7 @@ Under the same lock hold, before anything is written, the row's day is read agai
 - Tests: `apps/server/test/ib-pending-confirm-seen.test.ts`
 
 ## What a confirmed fill settles
-No `ib_settled_days` mark is written. As a typed fill does, the confirmed fill settles its day while it is there, unless its order kind is `take-profit`, which stands in for that day's take-profit order only and leaves the rest of the day assumed. After a confirm or a "Confirm all", the orders of the order day are sent again when they changed, as after the two settles (`sendChangedOrders`); both answers carry `resent`, and the send never rejects. A confirm that ends the cycle books the cycle's open assumed days with it and writes a `close` record through `ibPendingRepo.confirm`'s closing, in the same transaction as the row's flip (the cycle end: `docs/agentic_dev/strategies/ib/writes.md`).
+No `ib_settled_days` mark is written. As a typed fill does, the confirmed fill settles its day while it is there, unless its order kind is `take-profit`, which stands in for that day's take-profit order only and leaves the rest of the day assumed. After a confirm or a "Confirm all", the orders of the order day are sent again when they changed, as after the two settles (`sendChangedOrders`); both answers carry `resent`, and the send never rejects. A confirm that ends the cycle books the cycle's open assumed days with it and writes a `close` record through `ibPendingRepo.confirm`'s closing, in the same transaction as the row's flip (the cycle end: [writes.md](writes.md#ibclosing-an-accepted-end-in-the-writes-transaction)).
 - Code: `apps/server/src/wire/ib-orders.ts` (`sendChangedOrders`), `apps/server/src/http/routes/ib-entries.ts` (`resendAfter`), `apps/server/src/db/repos-ib-pending.ts` (`confirm`, `writeClosing`)
 - Tests: `apps/server/test/ib-pending-confirm-ends.test.ts`, `apps/server/test/ib-pending-confirm-day.test.ts`
 
@@ -122,13 +122,13 @@ An error that is not a `DomainError` ends the press as `IbConfirmAllAborted`, wh
 - the Pending tab's count (`pendingCount` plus `waitingCount`) and the run page's banner (`ib.waiting.banner`);
 - the runs list's badge (`ib.waitingRunLine`);
 - `#/ib/pending`, which lists every run with either count, closed ones included;
-- the dashboard's waiting figure of an IB run: open assumed days plus waiting rows (`docs/agentic_dev/shared/dashboard.md`);
+- the dashboard's waiting figure of an IB run: open assumed days plus waiting rows ([dashboard.md](../../shared/dashboard.md#shares-cash-and-waiting-of-each-strategy));
 - `/status`, with the lines `ib-status-assumed` and `ib-status-waiting` (and their `-one` forms).
 - Code: `apps/server/src/domain/ib/runs.ts` (`loadIbDetail`, `loadIbSummaries`), `apps/server/src/domain/ib/view.ts` (`buildIbDetail`, `buildIbSummary`), `apps/server/src/domain/dashboard.ts` (`ibWaiting`), `apps/server/src/wire/ib-status.ts` (`ibStatusBlocks`), `packages/telegram/src/ib.ts` (`renderIbStatus`), `apps/web/src/pages/IbRun.tsx` (`openCount`), `apps/web/src/pages/IbRuns.tsx` (`waitingCount`), `apps/web/src/pages/IbPending.tsx` (`waitingCount`)
 - Tests: `apps/server/test/http-ib-runs-assumed.test.ts`, `apps/server/test/dashboard-ib.test.ts`, `apps/web/src/pages/IbPending.test.tsx`, `apps/web/src/pages/IbRunPending.test.tsx`
 
 ## Where the rows are shown and uploaded
-"Upload screenshot" is on an IB run's page (pinned to the run) and on `#/ib/pending` (strategy `ib`). The Pending tab shows a day's waiting rows in a table of their own under that day's orders, each naming the order it matches, and the rows of other days in sections of their own, with "Confirm all as expected" above. The tab's warnings and buttons are in `docs/agentic_dev/strategies/ib/web.md`; the keep question is in [vision-review.md](vision-review.md).
+"Upload screenshot" is on an IB run's page (pinned to the run) and on `#/ib/pending` (strategy `ib`). The Pending tab shows a day's waiting rows in a table of their own under that day's orders, each naming the order it matches, and the rows of other days in sections of their own, with "Confirm all as expected" above. The tab's warnings and buttons are in [web-entries.md](web-entries.md#the-pending-tab-assumed-days-and-the-settles); the keep question is in [vision-review.md](vision-review.md).
 - Code: `apps/web/src/components/ib/IbPendingRows.tsx` (`IbPendingRows`), `apps/web/src/components/ib/IbPendingRowTable.tsx` (`IbPendingRowTable`), `apps/web/src/pages/IbRun.tsx` (`UploadDialog`), `apps/web/src/pages/IbPending.tsx` (`UploadDialog`)
 - Tests: `apps/web/src/components/ib/IbPendingRows.test.tsx`, `apps/web/src/components/ib/IbPendingRowsDay.test.tsx`, `apps/web/src/pages/IbPendingUpload.test.tsx`, `apps/web/src/pages/IbRunUpload.test.tsx`
 - Spec: `docs/superpowers/specs/2026-11-29-ib-assumed-fills-design.md` (Part 3, "The Pending tab")

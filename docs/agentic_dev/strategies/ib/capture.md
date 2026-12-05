@@ -1,9 +1,9 @@
 # IB: Screenshot intake, labels and possible-duplicate marks
 Scope: how the fills of a broker screenshot become waiting rows of an IB run, and how each waiting row is matched, labelled and marked as a possible duplicate.
-Read with: [pending.md](pending.md), [vision-review.md](vision-review.md).
+Read with: [pending.md](pending.md), [vision-review.md](vision-review.md), [States](states-more.md#waiting-screenshot-row).
 Main code: `apps/server/src/domain/ib/capture.ts`, `apps/server/src/domain/ib/capture-match.ts`, `apps/server/src/domain/ib/pending-labels.ts`, `apps/server/src/domain/ib/pending-days.ts`, `apps/server/src/domain/ib/pending-dups.ts`, `apps/server/src/domain/ib/pending-list.ts`, `apps/server/src/db/repos-ib-pending.ts`
 
-Routing (which run or strategy a screenshot is for, the Telegram strategy question, the upload route and the vision time limit) is shared: see `docs/agentic_dev/shared/capture-and-bot.md`. This file starts where the routed fills reach an IB run (the capture event `ib-outcome`).
+Routing (which run or strategy a screenshot is for, the Telegram strategy question, the upload route and the vision time limit) is shared: see [capture-and-bot.md](../../shared/capture-and-bot.md#one-routing-core-for-telegram-and-the-web). This file starts where the routed fills reach an IB run (the capture event `ib-outcome`).
 
 ## The intake writes waiting rows and books nothing
 `ingestIbCapture` takes the fills of one screenshot for one IB run, inside the run lock (`withRunLock`):
@@ -11,10 +11,10 @@ Routing (which run or strategy a screenshot is for, the Telegram strategy questi
 2. The capture is claimed by the SHA-256 of the image (`claimCapture` with status `parsed`). A screenshot that already produced rows for the run is a `duplicate` whatever became of them (`ibPendingRepo.hasAnyForCapture`: a row in any status counts), and nothing else happens. A seen screenshot that produced no row is read again onto its capture.
 3. The fills are matched against the run's booked fills, waiting rows and rejected rows (confirmed rows are not entries: their fills are among the booked ones), see [the matching](#matching-against-what-the-run-has). A dropped fill writes no row.
 4. Each kept fill is labelled and its shown mark worked out before any row or image is written (see [the reply](#the-reply-to-a-screenshot)), so a failed read leaves no row; only the claim's capture row is written by then.
-5. The kept fills are written as rows of `ib_pending_fills` with status `pending` (VR's columns: `capture_id`, side, shares, price, fee, `filled_on`, `date_read`, `dup_price`, `order_price`, status, and the values read, `detected_*`, see `vision-review.md`). A fill with no date read gets the day the screenshot arrived (`today`) as `filled_on` and `date_read` false. An order price of 0 or one that cannot be read (a market order shows 0) is stored as null (`knownOrderPrice`). The fee read is stored in cents, null when none was read.
+5. The kept fills are written as rows of `ib_pending_fills` with status `pending` (VR's columns: `capture_id`, side, shares, price, fee, `filled_on`, `date_read`, `dup_price`, `order_price`, status, and the values read, `detected_*`, see [vision-review.md](vision-review.md#a-waiting-row-remembers-what-was-read)). A fill with no date read gets the day the screenshot arrived (`today`) as `filled_on` and `date_read` false. An order price of 0 or one that cannot be read (a market order shows 0) is stored as null (`knownOrderPrice`). The fee read is stored in cents, null when none was read.
 6. The image is stored (`storeCaptureImage`) only when at least one row was written.
 
-Nothing from a screenshot is booked by itself: a fill appears in `ib_fills` only through a confirm (see `pending.md`).
+Nothing from a screenshot is booked by itself: a fill appears in `ib_fills` only through a confirm (see [pending.md](pending.md#a-confirm-books-the-row-as-a-typed-fill)).
 - Code: `apps/server/src/domain/ib/capture.ts` (`ingestIbCapture`, `IbCaptureOutcome`), `apps/server/src/domain/capture-claim.ts` (`claimCapture`), `apps/server/src/domain/vr/capture-match.ts` (`knownOrderPrice`), `apps/server/src/db/repos-ib-pending.ts` (`insertMany`, `hasAnyForCapture`), `apps/server/src/wire/capture-route.ts` (`ib-outcome`)
 - Tests: `apps/server/test/ib-capture.test.ts`, `apps/server/test/capture-route-ib.test.ts`, `apps/server/test/capture-route-ib-pinned.test.ts`, `apps/server/test/wire-capture-ib.test.ts`, `apps/server/test/wire-capture-queue-ib.test.ts`, `apps/server/test/db-ib-pending.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-29-ib-assumed-fills-design.md` (Part 3, "Intake")
@@ -41,11 +41,11 @@ Telegram words the outcome with `ibCaptureMessage`: `ib-capture-duplicate`; `ib-
 - Tests: `apps/server/test/ib-capture.test.ts`, `apps/server/test/wire-ib-capture-message.test.ts`, `apps/web/src/uploadlines.ib.test.ts`
 
 ## Waiting rows hold nothing
-No job, no order computation and no cycle step reads `ib_pending_fills`. The run detail, the runs list, the dashboard and `/status` only count them (see `pending.md`, "The counts"). A parked Telegram photo, unlike a waiting row, still holds the next cycle step of every active VR run.
+No job, no order computation and no cycle step reads `ib_pending_fills`. The run detail, the runs list, the dashboard and `/status` only count them (see [the counts](pending.md#the-counts)). A parked Telegram photo, unlike a waiting row, still holds the next cycle step of every active VR run.
 - Code: `apps/server/src/db/repos-ib-pending.ts` (`countPending`)
 
 ## Matching against what the run has
-`matchIbFills` is VR's rule (`matchVrFills`) with one cell changed: `MatchRules.markOtherOrderSameFill` is false for IB (VR has it true). In IB every LOC order of a side fills at the same close and every ladder row is one share, so an incoming fill and an entry of the same side, day, shares and price whose order prices are both known and differ is the normal case: it is kept unmarked. Everything else is VR's: drops (only drops use an entry up, decided in a canonical order), marks (never use an entry up; a rejected entry marks only where both order prices are known) and twins. The rules are described in `docs/agentic_dev/strategies/vr/capture.md`.
+`matchIbFills` is VR's rule (`matchVrFills`) with one cell changed: `MatchRules.markOtherOrderSameFill` is false for IB (VR has it true). In IB every LOC order of a side fills at the same close and every ladder row is one share, so an incoming fill and an entry of the same side, day, shares and price whose order prices are both known and differ is the normal case: it is kept unmarked. Everything else is VR's: drops (only drops use an entry up, decided in a canonical order), marks (never use an entry up; a rejected entry marks only where both order prices are known) and twins. The rules are described in [vr/capture.md](../vr/capture.md#matching-against-what-the-run-already-has).
 - Code: `apps/server/src/domain/ib/capture-match.ts` (`matchIbFills`, `existingEntry`, `rowAsFill`), `apps/server/src/domain/vr/capture-match.ts` (`matchVrFills`, `MatchRules`)
 - Tests: `apps/server/test/ib-capture-match.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-29-ib-assumed-fills-design.md` (Part 3, "Intake" rule 2), `docs/superpowers/specs/2026-11-26-vr-capture-design.md` ("VR intake" rule 2)

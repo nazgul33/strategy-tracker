@@ -1,6 +1,6 @@
 # IB: Assumed fills
 Scope: the days an IB run assumes filled, what a day's close and candles imply for each sent order, flags and the fit of the books, the take-profit judged by candles, the day itself (early take-profits), and a fill's place in its day.
-Read with: [Settles](settles.md), [Writes](writes.md).
+Read with: [Settles](settles.md), [Writes](writes.md), [Day log](day-log.md), [States](states.md#day).
 Main code: `apps/server/src/domain/ib/assumed.ts`, `apps/server/src/domain/ib/assumed-fit.ts`, `apps/server/src/domain/ib/assumed-early.ts`, `apps/server/src/domain/ib/day-judgement.ts`, `apps/server/src/domain/ib/slice.ts`, `apps/server/src/domain/ib/fill-place.ts`, `packages/strategies/src/ib/assume.ts`, `packages/strategies/src/ib/take-profit.ts`, `packages/strategies/src/ib/books.ts`
 
 ## Assumed fills count in the books and are never stored

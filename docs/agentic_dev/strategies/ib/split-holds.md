@@ -1,9 +1,9 @@
 # IB: Split holds, the plan's split block and the pre-market jump
 Scope: an IB run held for a suspected split (its three triggers, the answers that cover it, the splits that explain it, its view), the plan's split block (merge, books, jump), the pre-market jump hold and the fractional notice.
-Read with: [Splits and answers](splits.md), [Runs blocked by an expected split](split-expected.md).
+Read with: [Splits and answers](splits.md), [Runs blocked by an expected split](split-expected.md), [The 04:30 job](morning.md), [States](states-more.md#hold).
 Main code: `apps/server/src/domain/ib/split-hold.ts`, `apps/server/src/domain/ib/split-hold-rule.ts`, `apps/server/src/domain/ib/split-check.ts`, `apps/server/src/domain/ib/split-block.ts`, `apps/server/src/domain/ib/corrections.ts`, `apps/server/src/wire/ib-after-split.ts`, `apps/server/src/wire/ib-split-jump.ts`, `apps/server/src/wire/ib-split-fraction.ts`, `packages/strategies/src/ib/math.ts`
 
-The texts of the hold, jump and fraction messages are in `docs/agentic_dev/strategies/ib/telegram.md`; migration `0039` is in `docs/agentic_dev/shared/migrations.md`.
+The texts of the hold, jump and fraction messages are in [telegram.md](telegram.md#split-hold-fraction-and-merge-messages); migration `0039` is in [migrations.md](../../shared/migrations.md#0039-ib-split-holds-and-kept-apart-owners-splits).
 
 ## A split hold and what raised it
 A split hold is a run with `holdReason` `split-suspected` and an open `ib_holds` row with that reason. The row says what raised it: `split_trigger` (ENUM `closes`, `missing`, `premarket`) and `price_before` and `price_after` (the two prices compared, in myriadths, as compared; null for a close that is missing), from migration `0039`. `pauseForSplit(repos, id, today, evidence)` writes it (`IbHoldEvidence`): under the run lock, the run's status, the hold from today and a `paused` log row (`logPaused`: the plan of today read with no stored reference, so it holds no jump block); it does nothing for a run that is no longer active. Three triggers raise it:
@@ -28,7 +28,7 @@ The bands are whole-number ratios only (2-for-1 to 100-for-1 and the reverse): f
 The hold is answered by entering the split by hand, by "fix shares and price" or by "no split", and only an answer that *covers* it releases it. `holdSplitOn` (in the leaf module `split-hold-rule.ts`, which `view.ts` and `split-hold.ts` both import) is the day a split would take effect for the hold: its own day for `premarket`, else the previous trading day of its first day. `coversHold` is an answer dated that day or later. `releaseSplitHold(run, deps, effectiveOn)` closes the open hold on the order day and makes the run active only then, and answers whether it did. A cash correction never releases. A held run whose hold row cannot be found is released by any non-cash answer.
 
 While a run is held, `addIbCorrection` refuses before anything is written:
-- a `manual` that does not cover the hold and answers no split: 422 `ib-manual-not-split` (one that answers a recorded or an expected split stays allowed and does not release the hold; see `docs/agentic_dev/strategies/ib/writes.md`);
+- a `manual` that does not cover the hold and answers no split: 422 `ib-manual-not-split` (one that answers a recorded or an expected split stays allowed and does not release the hold; see [writes.md](writes.md#fix-shares-and-price-only-answers-a-split));
 - a dated "no split" that does not cover it and answers no recorded split of the latest cycle: 422 `ib-none-not-hold` (the marker would release nothing and the next pass would hold the run again).
 
 A dateless "no split" is dated by `falseAlarmDate` (`holdSplitOn` of the hold; the previous trading day of today when no open hold row is found) and always covers. An owner's split entered on the held run releases the hold it covers too ([the owner enters a split](splits.md#the-owner-enters-a-split)).
@@ -88,7 +88,7 @@ The test is per run, on the run's own share basis. A run with no shares gets no 
 The hold is raised right where the price is stored: `holdSplitJumps(env, ticker, runs)` (never throws) runs after a store whose own insert wrote the row (`storedNow`) and before `replaceProvisional`. For each active run on the ticker, under its lock, it reads the plan and the block (the calendar is read only for a jump, and a run an expected split blocks is not held), and for a `jump` calls `pauseForJump` (`pauseForSplit` with the trigger `premarket` and the last close and the price as evidence) outside the lock. It then sends one message (kind `ib-split`): `ib-split-head-premarket`, `ib-split-premarket` with the two prices, `ib-split-sent-cancel` naming the time of the newest `morning` or `resend` row of today when there is one, and `ib-split-answer`. The held runs are left out of the replacement, so a price that arrives at 05:00 after provisional orders went out at 04:30 holds the run and no replacement follows.
 
 It runs from:
-- `finalizeReference` (every pass of the 04:30 job, through its step before the loop, and the candle job's reference step, at any hour of the order day; see `docs/agentic_dev/strategies/ib/morning.md`);
+- `finalizeReference` (every pass of the 04:30 job, through its step before the loop, and the candle job's reference step, at any hour of the order day; see [morning.md](morning.md#finalizereference-store-hold-tell-replace));
 - `POST /api/ib/runs/:id/reference`, when the press's own insert stored the row;
 - the resume route (`PATCH /api/ib/runs/:id` to `active` on the order day, for that run: a price stored while it was paused);
 - the 04:30 loop (`planRun`: a plan blocked `split-jump`, a reference stored while the run was paused and then resumed; `holdForJump`).

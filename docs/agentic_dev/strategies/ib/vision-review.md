@@ -1,9 +1,9 @@
 # IB: Vision review records, kept screenshots and the keep question
 Scope: what a waiting IB row remembers of the read, the record each decision freezes, when a screenshot is kept or deleted, the IB Vision review routes and page, and the keep question on the Pending tab.
-Read with: [capture.md](capture.md), [pending.md](pending.md).
+Read with: [capture.md](capture.md), [pending.md](pending.md), [the shared page](../../shared/vision-review.md).
 Main code: `apps/server/src/domain/ib/pending-review.ts`, `apps/server/src/domain/ib/pending.ts`, `apps/server/src/db/repos-ib-pending.ts`, `apps/server/src/db/repos-ib-vision.ts`, `apps/server/src/db/repos-vision.ts`, `apps/server/src/http/routes/ib-vision-review.ts`, `apps/web/src/components/ib/useKeepAsk.ts`, `apps/web/src/visionreviewsources.ts`
 
-The Vision review page and its entry are shared with mean reversion: see `docs/agentic_dev/shared/vision-review.md`. This file holds IB's own rules and IB's use of the page.
+The Vision review page and its entry are shared with mean reversion: see [vision-review.md](../../shared/vision-review.md#one-page-given-a-strategys-source). This file holds IB's own rules and IB's use of the page.
 
 ## A waiting row remembers what was read
 `ib_pending_fills` has `detected_side`, `detected_shares`, `detected_price`, `detected_fee`, `detected_filled_on` and `detected_at`, written by `ibPendingRepo.insertMany` from the values the row is stored with (`detected_at` is the database's now) and never changed by an edit. For a fill with no date read, `detected_filled_on` is the day the intake gave it (`date_read` says the date was not on the screenshot). A row from before migration `0026` has them all null. The list of waiting rows does not return the values read.
@@ -17,7 +17,7 @@ A row is *edited* (`isIbEdited`; the list's `edited`) when it has `detected_at` 
 - a row that arrived without a date and keeps the day the intake gave it is not edited;
 - a fee that was read and is cleared, or was not read and is typed, is an edit (both empty is no difference).
 
-The saved order kind is not compared (see `pending.md`, "Editing a waiting row").
+The saved order kind is not compared (see [editing a waiting row](pending.md#editing-a-waiting-row)).
 - Code: `apps/server/src/domain/ib/pending-review.ts` (`isIbEdited`)
 - Tests: `apps/server/test/ib-pending-review.test.ts`
 
@@ -46,7 +46,7 @@ The keep flag is only ever raised: no later decision, no "Confirm all" and no st
 - Tests: `apps/server/test/ib-pending-keep.test.ts`
 
 ## The start-up sweep
-The start-up screenshot sweep (`sweepOrphans`, run by `runBootSweeps`, one transaction) keeps an image that has a waiting MR, VR or IB row, and every kept image. It deletes an image that is not kept and has no waiting row of any strategy, together with that capture's MR and IB records. It also deletes the MR records of a capture that has no image and no waiting MR row, and the IB records of one that has no image and no waiting IB row. An IB decision flips its row, freezes its record and raises the keep flag in one transaction, so a sweep sees all of it or none. The other start-up sweeps are in `docs/agentic_dev/shared/capture-and-bot.md`.
+The start-up screenshot sweep (`sweepOrphans`, run by `runBootSweeps`, one transaction) keeps an image that has a waiting MR, VR or IB row, and every kept image. It deletes an image that is not kept and has no waiting row of any strategy, together with that capture's MR and IB records. It also deletes the MR records of a capture that has no image and no waiting MR row, and the IB records of one that has no image and no waiting IB row. An IB decision flips its row, freezes its record and raises the keep flag in one transaction, so a sweep sees all of it or none. The other start-up sweeps are in [capture-and-bot.md](../../shared/capture-and-bot.md#the-start-up-sweeps).
 - Code: `apps/server/src/db/repos-vision.ts` (`sweepOrphans`), `apps/server/src/wire/boot-sweeps.ts` (`runBootSweeps`)
 - Tests: `apps/server/test/db-vision-janitor.test.ts`, `apps/server/test/boot-sweeps.test.ts`
 
@@ -84,7 +84,7 @@ The question's state and guards (`keepAsk`, `asking`, `ask`, `closeAsk`, `choose
 - Tests: `apps/web/src/pages/IbVisionReview.test.tsx`, `apps/web/src/api.ib.visionreview.test.ts`
 
 ## The addresses of the strategy pages
-`apps/web/src/routes.ts` parses `#/ib/vision-review` (and `#/mr/vision-review`) as `{ page: 'visionReview', strategy: 'mr' | 'ib' }`. `#/vr/vision-review` and `#/vr/sim` are the `unavailable` pages. `#/ib/sim` and `#/ib/sim/<id>` are the simulator's pages (`{ page: 'ibSim', again? }` and `{ page: 'ibSimRun', id }`): `#/ib/sim?again=<id>`, an id that is a positive integer, opens the form filled in from that sim (any other `again` is left out). The simulator's pages are in `docs/agentic_dev/strategies/ib/sim.md`.
+`apps/web/src/routes.ts` parses `#/ib/vision-review` (and `#/mr/vision-review`) as `{ page: 'visionReview', strategy: 'mr' | 'ib' }`. `#/vr/vision-review` and `#/vr/sim` are the `unavailable` pages. `#/ib/sim` and `#/ib/sim/<id>` are the simulator's pages (`{ page: 'ibSim', again? }` and `{ page: 'ibSimRun', id }`): `#/ib/sim?again=<id>`, an id that is a positive integer, opens the form filled in from that sim (any other `again` is left out). The simulator's pages are in [sim.md](sim.md#the-form-page).
 - Code: `apps/web/src/routes.ts` (`parseHash`, `sectionRoute`, `ibSimRoute`)
 - Tests: `apps/web/src/routes.test.ts`
 
