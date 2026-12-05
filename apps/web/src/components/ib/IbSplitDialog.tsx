@@ -36,7 +36,7 @@ export function IbSplitDialog({
   onDone: () => void;
 }) {
   const t = useT();
-  const [effectiveOn, setEffectiveOn] = useState(initial?.effectiveOn ?? hold?.lastDate ?? today);
+  const [effectiveOn, setEffectiveOn] = useState(initial?.effectiveOn ?? hold?.splitOn ?? hold?.lastDate ?? today);
   const [num, setNum] = useState(initial ? numberText(initial.ratioNum) : hold?.suggested ? String(hold.suggested.ratioNum) : '');
   const [den, setDen] = useState(initial ? numberText(initial.ratioDen) : hold?.suggested ? String(hold.suggested.ratioDen) : '');
   const [busy, setBusy] = useState(false);

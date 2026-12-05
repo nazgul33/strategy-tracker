@@ -25,10 +25,11 @@ const FETCH_REF_KEYS: Record<Exclude<IbReferenceOutcome, 'stored'>, string> = {
   'not-today': 'ib.fetchRef.notToday',
   'too-early': 'ib.fetchRef.tooEarly',
   'no-price': 'ib.fetchRef.noPrice',
+  'split-held': 'ib.fetchRef.splitHeld',
 };
 
 /** The press stored nothing and the orders stay provisional (or blocked): not a success. */
-const NEUTRAL_OUTCOMES: readonly IbReferenceOutcome[] = ['blocked', 'not-today', 'too-early', 'no-price'];
+const NEUTRAL_OUTCOMES: readonly IbReferenceOutcome[] = ['blocked', 'not-today', 'too-early', 'no-price', 'split-held'];
 
 /** The method's reference price is the one at 04:30 New York; the server refuses an earlier press. */
 const REFERENCE_FROM = '04:30';

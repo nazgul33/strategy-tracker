@@ -16,6 +16,7 @@ import { IbPendingPanel } from '../components/ib/IbPendingPanel';
 import { IbRunCyclesPanel } from '../components/ib/IbRunCyclesPanel';
 import { IbSettingsModal } from '../components/ib/IbSettingsModal';
 import { IbSplitBanner } from '../components/ib/IbSplitBanner';
+import { IbSplitMismatchLine } from '../components/ib/IbSplitMismatchLine';
 import { IbSummary } from '../components/ib/IbSummary';
 import { countText } from '../components/ib/ibAssumedText';
 import { UploadDialog } from '../components/forms/UploadDialog';
@@ -169,7 +170,8 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
 
       <IbHoldBanner run={run} hold={data.splitHold} today={data.today} onChanged={splitAnswered} />
       <IbExpectedSplitBanner runId={id} today={data.today} expected={expectedSplit} onChanged={splitAnswered} />
-      <IbSplitBanner runId={id} splits={data.plan.assumedSplits} today={data.today} onChanged={splitAnswered} />
+      <IbSplitBanner runId={id} splits={data.plan.assumedSplits} block={data.plan.splitBlock} today={data.today} onChanged={splitAnswered} />
+      <IbSplitMismatchLine mismatches={data.plan.splitMismatches} />
       {data.pendingCount > 0 && (
         <div data-testid="ibAssumedBanner" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning/40 bg-warning/10 p-4">
           <p className="text-sm">{countText(t, 'ib.assumed.banner', data.pendingCount)}</p>

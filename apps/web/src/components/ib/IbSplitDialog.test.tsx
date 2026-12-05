@@ -107,15 +107,15 @@ describe('IbSplitDialog', () => {
     ],
     [
       'ib-split-breaks-run',
-      'Another run on this ticker cannot carry this split. Correct that run first.',
-      '이 종목의 다른 런이 이 분할을 반영할 수 없습니다. 그 런을 먼저 바로잡으세요.',
+      'With this split, the books of run #7 would be wrong.',
+      '이 분할을 넣으면 런 #7의 장부가 맞지 않게 됩니다.',
     ],
   ])('words the refusal %s', async (code, en, ko) => {
     post.status = 422;
-    post.json = { error: code };
+    post.json = code === 'ib-split-breaks-run' ? { error: code, runs: [7] } : { error: code };
     await save();
     expect(document.querySelector('[role="alert"]')!.textContent).toBe(en);
-    expect(lookup('ko', `ibErr.${code}`)).toBe(ko);
+    expect(lookup('ko', `ibErr.${code}`, { runs: '#7' })).toBe(ko);
     expect([done, closed]).toEqual([0, 0]);
   });
 

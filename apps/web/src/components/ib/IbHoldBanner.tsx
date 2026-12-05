@@ -52,24 +52,33 @@ export function IbHoldBanner({
   };
 
   const dialogProps = { runId: run.id, hold, today, onClose: () => setOpen(null), onDone: done };
-  // The hold has two triggers: only with both closes known did prices move like a split.
-  const moved = hold !== null && hold.prevClose !== null && hold.lastClose !== null;
+  const premarket = hold?.trigger === 'premarket';
+  // A hold stored with its trigger is worded by it, whatever prices are stored now; one stored before that is read from the two closes: only with both known did prices move like a split.
+  const moved = hold?.trigger != null ? hold.trigger === 'closes' : hold !== null && hold.prevClose !== null && hold.lastClose !== null;
+  const textKey = premarket ? 'ib.hold.textPremarket' : moved ? 'ib.hold.text' : 'ib.hold.textNoBars';
 
   return (
     <div data-testid="ibHoldBanner" className="space-y-3 rounded-lg border border-warning/40 bg-warning/10 p-4">
       <div>
         <h2 className="text-sm font-semibold text-warning">{t('ib.hold.title')}</h2>
         <p data-testid="ibHoldText" className="mt-1 text-sm">
-          {t(moved ? 'ib.hold.text' : 'ib.hold.textNoBars')}
+          {t(textKey)}
         </p>
         {hold !== null && (
-          <p data-testid="ibHoldCloses" className="mt-1 text-sm tabular-nums">
-            {t('ib.hold.closes', {
-              prevDate: isoDate(hold.prevDate),
-              prevClose: priceUsd(hold.prevClose),
-              lastDate: isoDate(hold.lastDate),
-              lastClose: priceUsd(hold.lastClose),
-            })}
+          <p data-testid={premarket ? 'ibHoldPremarket' : 'ibHoldCloses'} className="mt-1 text-sm tabular-nums">
+            {premarket
+              ? t('ib.hold.premarket', {
+                  lastDate: isoDate(hold.prevDate),
+                  lastClose: priceUsd(hold.prevClose),
+                  date: isoDate(hold.lastDate),
+                  price: priceUsd(hold.lastClose),
+                })
+              : t('ib.hold.closes', {
+                  prevDate: isoDate(hold.prevDate),
+                  prevClose: priceUsd(hold.prevClose),
+                  lastDate: isoDate(hold.lastDate),
+                  lastClose: priceUsd(hold.lastClose),
+                })}
           </p>
         )}
       </div>

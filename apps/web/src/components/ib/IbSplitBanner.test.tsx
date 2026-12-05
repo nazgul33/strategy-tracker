@@ -203,11 +203,11 @@ describe('IbSplitBanner', () => {
 
     it('shows a refusal to remove it and keeps the question open', async () => {
       del.status = 422;
-      del.json = { error: 'ib-split-in-use' };
+      del.json = { error: 'ib-split-in-use', runs: [7] };
       await mount([OWNER]);
       await h.clickId(`ibSplitRemove-${DAY}`);
       await h.click('Confirm');
-      expect(alertText()).toBe("A run's books need this split. Correct that run first.");
+      expect(alertText()).toBe('Run #7 needs this split: without it its books would be wrong.');
       expect(h.dialogOpen()).toBe(true);
       expect(changed).toBe(0);
     });

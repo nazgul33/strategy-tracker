@@ -52,9 +52,11 @@ export function laterSplitTexts(t: Translate, splits: IbLaterSplitDto[]): string
 }
 
 function assumedSplitKey(s: IbAssumedSplitDto): string {
+  // A run that held shares and holds none after the split: they were rounded down to nothing.
+  const emptied = s.sharesBefore > 0 && s.shares === 0;
   const flat = s.avg === null || s.avgBefore === null;
-  if (s.source === 'owner') return flat ? 'ib.splitAssumed.textOwnerFlat' : 'ib.splitAssumed.textOwner';
-  return flat ? 'ib.splitAssumed.textFlat' : 'ib.splitAssumed.text';
+  if (s.source === 'owner') return emptied ? 'ib.splitAssumed.textOwnerEmptied' : flat ? 'ib.splitAssumed.textOwnerFlat' : 'ib.splitAssumed.textOwner';
+  return emptied ? 'ib.splitAssumed.textEmptied' : flat ? 'ib.splitAssumed.textFlat' : 'ib.splitAssumed.text';
 }
 
 /** What an assumed split is and what it does to the run's figures; the shorter wording for a run that holds no shares. */

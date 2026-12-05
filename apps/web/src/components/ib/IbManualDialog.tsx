@@ -29,7 +29,7 @@ export function IbManualDialog({
   onDone: () => void;
 }) {
   const t = useT();
-  const [effectiveOn, setEffectiveOn] = useState(fixedDate ?? hold?.lastDate ?? today);
+  const [effectiveOn, setEffectiveOn] = useState(fixedDate ?? hold?.splitOn ?? hold?.lastDate ?? today);
   const [shares, setShares] = useState('');
   const [avgPrice, setAvgPrice] = useState('');
   const [busy, setBusy] = useState(false);
