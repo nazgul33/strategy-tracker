@@ -60,7 +60,7 @@ The walk keeps `K`, the unused turns per cent of cash (`(N − T) ÷ cash`, a fr
 - Spec: `docs/superpowers/specs/2026-12-04-ib-t-rework-design.md` (Keeping T's fraction small)
 
 ## The normal daily budget
-The normal daily budget is `cash / (N − T)` of the morning's books, at most the cash: all the cash when N − T is 1 or less. `ibBudgetCents` in `math.ts` gives it rounded half up to the cent for the plan's `budgetCents`; the orders size themselves on the exact fraction. The orders are sized on `B / (1 + fee rate)`. On a first-buy morning T is 0, so the budget is `cash / N`. `IbCycleParams.costPpm` is required, so that a replay judges the stay conditions with the cycle's fee rate.
+The normal daily budget is `cash / (N − T)` of the morning's books, at most the cash: all the cash when N − T is 1 or less. `ibBudgetCents` in `packages/strategies/src/ib/math.ts` gives it rounded half up to the cent for the plan's `budgetCents`; the orders size themselves on the exact fraction. The orders are sized on `B / (1 + fee rate)`. On the cycle's first morning T is 0, so the budget is `cash / N`. A later `first-buy` morning (a split that took the last share before any sell) keeps the cycle's T and its budget `cash / (N − T)`. `IbCycleParams.costPpm` is required, so that a replay judges the stay conditions with the cycle's fee rate.
 - Code: `packages/strategies/src/ib/math.ts` (`ibBudgetCents`), `packages/strategies/src/ib/orders.ts` (`budget`), `packages/strategies/src/ib/types.ts` (`IbCycleParams`), `apps/server/src/domain/ib/view.ts` (`planView`)
 - Tests: `packages/strategies/test/ib-books-t.test.ts`, `packages/strategies/test/ib-orders.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-04-ib-t-rework-design.md` (2. The normal-mode budget)
