@@ -144,7 +144,7 @@ describe('IbOrdersPanel', () => {
 
   it('labels a provisional plan and offers Resend and the fetch', async () => {
     await render(withPlan(ibPlan({ provisional: true })));
-    expect(byId('ibProvisional')!.textContent).toBe('Provisional: no pre-market price is stored for this day, so the last close stands in. They become final once a pre-market price is stored for the day.');
+    expect(byId('ibProvisional')!.textContent).toBe('Provisional: no pre-market price is stored for this day yet, so the last close stands in. If one is stored before 09:30 New York, the orders that replace these are sent to Telegram by themselves; after that, the orders shown here change and "Resend to Telegram" sends them.');
     expect(findButton('Resend to Telegram')).toBeDefined();
     expect(findButton('Try fetching the current price')).toBeDefined();
   });

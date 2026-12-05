@@ -216,7 +216,7 @@ describe('POST /api/ib/runs/:id/resend', () => {
     expect(res.body).toEqual({ logId: s.f.ib.logs[0]!.id, sent: true })
     expect(s.f.ib.logs[0]).toMatchObject({ kind: 'provisional', tradeDate: '2026-12-09' })
     expect(s.f.sent).toHaveLength(1)
-    expect(s.f.sent[0]!.text).toContain('They become final once a pre-market price is stored for the day.')
+    expect(s.f.sent[0]!.text).toContain('If one is stored before 09:30 New York, the orders that replace these are sent by themselves')
     expect(s.f.sent[0]!.text).toBe(renderIbOrders(viewOf(id, plan), 'en')[0]!)
   })
   test('when no copy of the notice could be recorded, the row is written and sent is false', async () => {

@@ -24,7 +24,7 @@ describe('the IB 04:30 job and the 04:00 candle', () => {
       expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 505_000n, source: 'premarket' }])
       expect(JSON.parse(s.f.ib.logs[0]!.stateJson)).toMatchObject({ provisional: false, ref: { price: '505000', source: 'premarket' } })
       expect(s.sent).toHaveLength(1)
-      expect(s.sent[0]).toContain('(pre-market price at 04:30)')
+      expect(s.sent[0]).toContain('(pre-market price)')
       expect(s.sent[0]).not.toContain('the last close')
     } finally {
       restore()

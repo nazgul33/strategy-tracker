@@ -17,7 +17,7 @@ describe('after a split is recorded: the day\'s reference price', () => {
       expect(preCalls).toEqual([['TQQQ', IB_TODAY]])
       expect(kinds(s)).toEqual(['skipped', 'resend'])
       expect(s.sent).toHaveLength(2)
-      expect(s.sent[1]).toContain('(pre-market price at 04:30)')
+      expect(s.sent[1]).toContain('(pre-market price)')
       expect(s.sent[1]).toContain('The provider reports a 2-for-1 split on 2026-12-08.')
     } finally {
       restore()
@@ -53,7 +53,7 @@ describe('after a split is recorded: the day\'s reference price', () => {
         expect(preCalls).toEqual(afterPremarket === undefined ? [] : [['TQQQ', IB_TODAY]])
         expect(kinds(s)).toEqual(['skipped', 'resend'])
         expect(s.sent).toHaveLength(2)
-        expect(s.sent[1]).toContain('(pre-market price at 04:30)')
+        expect(s.sent[1]).toContain('(pre-market price)')
       } finally {
         restore()
       }

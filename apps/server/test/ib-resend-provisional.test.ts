@@ -58,7 +58,7 @@ describe('resendIfChanged with sendProvisional', () => {
     expect(res.plan).toMatchObject({ provisional: true, blocked: null })
     expect(s.f.ib.logs.map((l) => [l.kind, l.tradeDate])).toEqual([['resend', IB_TODAY]])
     expect(JSON.parse(s.f.ib.logs[0]!.stateJson)).toMatchObject({ provisional: true })
-    expect(res.chunks.join('\n')).toContain('They become final once a pre-market price is stored for the day.')
+    expect(res.chunks.join('\n')).toContain('If one is stored before 09:30 New York, the orders that replace these are sent by themselves')
   })
 
   test('without sendProvisional a provisional plan answers null and writes nothing', async () => {
