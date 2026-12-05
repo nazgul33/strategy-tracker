@@ -1,0 +1,119 @@
+# VR: Method
+Scope: starting a run, the morning job (buy instruction, cycle 1, rolls, the schedule), next V, the band, the budget and deposits, the settings, and the ladder (lots, rungs, rounding, what is left of it).
+Read with: [states.md](states.md), [books.md](books.md), [capture.md](capture.md), [telegram.md](telegram.md), [api.md](api.md).
+Main code: `packages/strategies/src/value-rebalancing.ts`, `apps/server/src/pipeline/vr-day.ts`, `apps/server/src/domain/vr/runs.ts`, `apps/server/src/domain/vr/view.ts`, `apps/server/src/db/repos-vr.ts`
+
+## Integer money and rounding
+Every figure is an integer: amounts in cents, prices in myriadths (ten-thousandths of a dollar, so a cent price is cents × 100), band and spend limit in ppm. A rounded division is `roundDiv` (halves away from zero, which matters for a negative `E − V`). The square root of the skill formula is an integer square root (`isqrt`, Newton's method in bigint); no float enters the maths. Every engine input and result must be a safe integer, else the engine throws a `RangeError`.
+- Code: `packages/strategies/src/value-rebalancing.ts` (`isqrt`, `fillCostCents`, `evalCents`), `packages/core/src/money.ts` (`roundDiv`)
+- Tests: `packages/strategies/test/value-rebalancing.test.ts`
+- Spec: `docs/superpowers/specs/2026-11-25-vr-core-design.md` (Anti-goals, Each cycle)
+
+## Starting a run
+`POST /api/vr/runs` reads, in this order, each field answering 400 `invalid <field>` when it fails:
+- `name`: a string that is not blank, at most 128 characters long as sent;
+- `ticker`: a string that is not blank, at most 16 characters long, stored as sent (the web upper-cases the ticker and trims the name);
+- `cashCents`: a whole number from 1 to 2147483647;
+- `initialStockCents`: absent means `floor(cashCents / 2)`; a whole number from 1 to `cashCents`;
+- the settings, each defaulting to `DEFAULT_VR_SETTINGS` when absent: `g` (1 to 1000, default 10), `formula` (`basic` or `skill`, default `skill`), `bandPpm` (1 to 999999, default 150000), `spendLimitPpm` (0 to 1000000, default 500000), `cycleDepositCents` (-2147483647 to 2147483647, default 0; negative is a withdrawal);
+- `costPpm`: absent means the settings' default cost; `isValidCostPpm` (0 to 1000000 in steps of 10).
+
+One transaction writes the `strategy_runs` row (strategy key `value-rebalancing`), the `vr_runs` row (the initial stock amount is stored as `initial_v_cents`, the target of the first buy and the V of cycle 1) and the `open` cash movement of the whole cash, dated today (New York). A name taken by a run of any strategy (`strategy_runs_name_unique`) answers 409 `vr-name-taken`. The run starts with no share and no cycle.
+- Code: `apps/server/src/domain/vr/runs.ts` (`parseVrCreate`, `parseVrSettings`, `createVrRun`), `apps/server/src/db/repos-vr.ts` (`getVrRepos`, `isDuplicateKey`), `packages/strategies/src/value-rebalancing.ts` (`DEFAULT_VR_SETTINGS`)
+- Tests: `apps/server/test/http-vr-runs.test.ts`, `apps/server/test/db-vr.test.ts`
+- Spec: `docs/superpowers/specs/2026-11-25-vr-core-design.md` (Starting a run)
+
+## Changing the settings
+`POST /api/vr/runs/:id/settings` takes all five settings (`g`, `formula`, `bandPpm`, `spendLimitPpm`, `cycleDepositCents`, checked in that order with the ranges above and no default: an absent one is 400 `invalid <field>`) and writes them on `vr_runs` under the run lock. A cycle stores its own band, budget, lots, G, formula and deposit when it opens, so a change applies from the next cycle that opens. The route does not check the run's status (the web hides the button for a closed run).
+- Code: `apps/server/src/domain/vr/runs.ts` (`parseVrSettings`, `updateVrSettings`), `apps/server/src/http/routes/vr.ts` (`vrRouter`)
+- Tests: `apps/server/test/http-vr-runs.test.ts`
+- Spec: `docs/superpowers/specs/2026-11-25-vr-core-design.md` (Each cycle)
+
+## The morning job serves the active VR runs
+The VR step runs inside the morning pipeline (07:30 New York, Monday to Friday; nothing on a weekend, a closed market or a calendar cross-check conflict), after the mean-reversion runs and before the close catch-up. It lists the VR runs and serves the `active` ones in ascending id. A list that throws sends `vr-warn-list-error` and counts as one failed run. For each run:
+1. It fetches the ticker's last close (`fetchClose`: usable only when dated the previous trading day and no reported split is pending; a usable close is stored in `price_history`, so a ticker only VR uses has closes for its page). It fetches it whatever is due.
+2. Under the run lock it reads the run again (a run paused, closed or given new settings since the list is honoured: one that is no longer active is left alone) and decides (next section), writing the cycle row and its deposit.
+3. It sends the message after the lock is released (the lock is not reentrant).
+
+A run that throws sends `vr-warn-run-error` and counts as failed; the next run goes on. A held run and a run with nothing due count as completed; a run that needs a close it does not have counts as failed. The pipeline answers `data-error` only when at least one run failed and no run of either strategy completed. A second run of the pipeline on the same day (`POST /api/trigger/morning`) sends the buy instruction and the hold message again, and never opens a second cycle.
+- Code: `apps/server/src/pipeline/vr-day.ts` (`processVrRuns`, `processVrRun`), `apps/server/src/pipeline/day.ts` (`morningPipeline`), `apps/server/src/pipeline/close.ts` (`fetchClose`, `fetchCloseOutcome`), `apps/server/src/pipeline/wire.ts` (`startJobs`)
+- Tests: `apps/server/test/vr-day.test.ts`, `apps/server/test/vr-day-schedule.test.ts`
+- Spec: `docs/superpowers/specs/2026-11-25-vr-core-design.md` (Server: Morning job)
+
+## The morning job's decision
+Read under the run lock from the run's fills, cash movements, latest cycle, number of waiting fills and open Telegram questions; the first that holds:
+1. No cycle yet: held (see [the hold](capture.md#waiting-fills-hold-the-next-cycle-step)) → the hold message; no usable close → the data-error message; no share (`shares <= 0`) → the buy instruction with the initial stock amount as target; otherwise cycle 1 opens.
+2. The latest cycle started today or later → nothing (so a cycle never opens twice on one day).
+3. Not due and shares held → nothing.
+4. Held → the hold message.
+5. No usable close → `vr-warn-data-error`.
+6. Not due (and no share) → the buy instruction with the cycle's V as target.
+7. Due → the next cycle opens.
+
+The outcomes are `vr-buy`, `vr-cycle`, `vr-held`, `needs-close` and nothing; the hold is checked before the close, so a held run with a stale close gets the hold message only. Nothing is written but a cycle row and its deposit movement.
+- Code: `apps/server/src/pipeline/vr-day.ts` (`decide`, `Decision`, `Held`, `NEEDS_CLOSE`)
+- Tests: `apps/server/test/vr-day.test.ts`, `apps/server/test/vr-day-hold.test.ts`
+
+## Cycle 1
+Cycle 1 opens on the first morning that finds shares held, nothing waiting and a usable close. Its row: `seq` 1, scheduled start and start date today, V the initial stock amount, the band of that V with the run's `bandPpm`, opening shares and opening Pool the books of that moment, the buy budget `Pool × spendLimitPpm`, the buy and sell lots of the opening shares, `prev_close`, `eval_cents` and `pool_before_cents` null, the run's G and formula, deposit 0 and no deposit movement whatever the setting (the opening cash is the first money in; deposits start with cycle 2), and `open_fill_id` the highest fill id of the run (0 for none).
+- Code: `apps/server/src/pipeline/vr-day.ts` (`decide`), `apps/server/src/db/repos-vr.ts` (`getVrRepos`)
+- Tests: `apps/server/test/vr-day.test.ts`
+- Spec: `docs/superpowers/specs/2026-11-25-vr-core-design.md` (Starting a run)
+
+## Rolling a cycle and the schedule
+A cycle lasts 14 calendar days (`VR_CYCLE_DAYS`) from its scheduled start: it shows as ending on scheduled start + 13 and the next is due on scheduled start + 14 (`cycleDue`: today on or after it). The job runs on trading days only, so a due day that is a holiday opens on the next trading day, and the schedule stays anchored: the new cycle's scheduled start is the previous one + 14 (`nextScheduledStart`), not the day it opened. When today is 28 or more days after the previous scheduled start (the job ran 14 or more days past due: the server was down, the run paused or held), it rolls once and re-anchors on today.
+
+At the roll, with C the usable close and the books as of then: `E = roundDiv(shares × C, 100)` cents; next V from the Pool before the deposit (next section); D the run's `cycleDepositCents`; the opening Pool is `Pool + D`; the band comes from the new V, and the buy budget from the opening Pool. The row records `prev_close` C, `eval_cents` E, `pool_before_cents`, G, formula, `deposit_cents` D, `v_kept`, the opening shares, the lots and `open_fill_id` (the highest fill id). One transaction writes the cycle row and, when D is not 0, a cash movement of kind `deposit` (D > 0) or `withdraw` (D < 0) dated today and carrying the cycle's id.
+- Code: `packages/strategies/src/value-rebalancing.ts` (`cycleDue`, `nextScheduledStart`, `VR_CYCLE_DAYS`), `apps/server/src/pipeline/vr-day.ts` (`decide`), `apps/server/src/db/repos-vr.ts` (`getVrRepos`), `apps/server/src/domain/vr/view.ts` (`cycleView`)
+- Tests: `apps/server/test/vr-day-schedule.test.ts`, `apps/server/test/vr-day.test.ts`
+- Spec: `docs/superpowers/specs/2026-11-25-vr-core-design.md` (Each cycle)
+
+## Next V
+With V the current cycle's V, Pool the Pool before the deposit, E and D as above:
+- `basic`: `V + roundDiv(Pool, G) + D`;
+- `skill`: the basic result plus `(E − V) ÷ (2√G)`, worked out in integers as `floor((isqrt(floor((E − V)² ÷ G)) + 1) ÷ 2)` with the sign of `E − V`.
+
+When the result is 0 or less (only a large withdrawal can do that) V is kept: the cycle stores the old V with `v_kept` true and the message says so.
+- Code: `packages/strategies/src/value-rebalancing.ts` (`nextV`, `isqrt`)
+- Tests: `packages/strategies/test/value-rebalancing.test.ts`
+- Spec: `docs/superpowers/specs/2026-11-25-vr-core-design.md` (Each cycle, Worked examples, Owner's rulings 1)
+
+## Band and buy budget
+`min = roundDiv(V × (1000000 − bandPpm), 1000000)` and `max = roundDiv(V × (1000000 + bandPpm), 1000000)`, both in cents and stored on the cycle. The buy budget is `roundDiv(Pool × spendLimitPpm, 1000000)` of the opening Pool, and 0 when that Pool is 0 or less.
+- Code: `packages/strategies/src/value-rebalancing.ts` (`vrBand`, `buyBudgetCents`)
+- Tests: `packages/strategies/test/value-rebalancing.test.ts`
+- Spec: `docs/superpowers/specs/2026-11-25-vr-core-design.md` (Each cycle)
+
+## Lots
+The ladder has at most 30 rungs a side (`VR_MAX_RUNGS`), and the lot (shares per rung) is the smallest whole number with which 30 rungs cover a 30% move (`VR_LADDER_COVER_PPM` 300000) from the first rung: with n the opening shares, buy lot `ceil(3n ÷ 203)` and sell lot `ceil(3n ÷ 377)`, each at least 1 (and 1 for n of 0 or less). Both lots are stored on the cycle.
+- Code: `packages/strategies/src/value-rebalancing.ts` (`buyLot`, `sellLot`, `VR_MAX_RUNGS`, `VR_LADDER_COVER_PPM`)
+- Tests: `packages/strategies/test/value-rebalancing-ladder.test.ts`
+- Spec: `docs/superpowers/specs/2026-11-25-vr-core-design.md` (The ladder, Owner's rulings 5)
+
+## Buy rungs
+The ladder is fixed by the cycle row: computed when needed, never stored. Buy rung k (from 0) buys one lot at `min ÷ (n + k × lot)` cents, truncated to the cent (a buy price is never rounded up). The side ends before a rung priced at 0 or whose cost (price × lot; fees left out) would take the running total over the smaller of the cycle's buy budget and its opening Pool, after the first rung priced at or below 70% of the first rung, or at 30 rungs. There is no buy rung when n is below 1.
+- Code: `packages/strategies/src/value-rebalancing.ts` (`buyRungs`)
+- Tests: `packages/strategies/test/value-rebalancing-ladder.test.ts`
+- Spec: `docs/superpowers/specs/2026-11-25-vr-core-design.md` (The ladder, Worked examples)
+
+## Sell rungs
+Sell rung k sells one lot at `max ÷ (n − k × lot)` cents, rounded up to the cent (a sell price is never rounded down). The side ends before a rung that would leave less than one share (the ladder never sells the run out), after the first rung priced at or above 130% of the first rung, or at 30 rungs. There is no sell rung when n is below 2 or max is below 1 cent.
+- Code: `packages/strategies/src/value-rebalancing.ts` (`sellRungs`)
+- Tests: `packages/strategies/test/value-rebalancing-ladder.test.ts`
+- Spec: `docs/superpowers/specs/2026-11-25-vr-core-design.md` (The ladder, Owner's rulings 2 and 4)
+
+## What is left of the ladder
+The fills that count against a cycle's ladder and budget are those booked after it opened (`id > open_fill_id`) and dated on or after its start date: an opening buy already booked on the start day, or a fill typed later with an earlier date, uses no rung and no budget. Their bought shares use up the buy rungs in order and their sold shares the sell rungs, the two sides apart; a partly filled rung shows its remaining shares. `buyTotal` and `sellTotal` are the rung counts the cycle opened with. There is no ladder when the run has no cycle, the cycle opened with no share (until the next cycle) or the run holds no share now. The budget left is `max(0, budget − cost of the counted buys)`, null with no cycle. The page, `/orders` and the cycle message read the same ladder.
+- Code: `apps/server/src/domain/vr/view.ts` (`cycleFills`, `ladderOf`, `buildVrDetail`), `packages/strategies/src/value-rebalancing.ts` (`remainingRungs`, `sharesInCycle`, `spentInCycleCents`)
+- Tests: `apps/server/test/vr-view.test.ts`, `packages/strategies/test/value-rebalancing-ladder.test.ts`
+- Spec: `docs/superpowers/specs/2026-11-25-vr-core-design.md` (The ladder: During the cycle)
+
+## The buy instruction
+While the run holds no share it is told to buy `floor(target × 100 ÷ last close)` shares (0 when the close or the target is 0 or less), the order type being the owner's choice. The target is the initial stock amount before cycle 1 and the latest cycle's V after it. The morning job sends it on the days the decision above says; when shares go back to 0 after cycle 1 the cycles keep rolling on schedule with E = 0 and no ladder, and the cycle message carries the instruction instead. The run page shows it while the run holds no share and a close is stored (the ticker's newest stored close, whatever its date).
+- Code: `packages/strategies/src/value-rebalancing.ts` (`buyInstructionShares`), `apps/server/src/domain/vr/view.ts` (`buildVrDetail`), `apps/server/src/pipeline/vr-day.ts` (`render`)
+- Tests: `apps/server/test/vr-day.test.ts`, `apps/server/test/vr-view.test.ts`
+- Spec: `docs/superpowers/specs/2026-11-25-vr-core-design.md` (Starting a run)
+
+## Known limits
+- A hold or a downtime cleared 28 or more days late moves the schedule to that day, and the deposits of the skipped cycles are not caught up: `docs/superpowers/followups/2026-11-26-vr-capture-followups.md`.
+- The hold message and the buy instruction have no once-a-day guard: a manual second run of the pipeline sends them again (same followups file).
