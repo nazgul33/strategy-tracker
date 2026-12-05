@@ -1,0 +1,33 @@
+# Testing: Tools outside the tests (demo seed, measuring scripts, log reader)
+Scope: the scripts under `scripts/` that are not part of `bun test` or the smoke: the demo seed of Infinite Buying runs for a browser, the two measuring scripts, and the log reader the IB kit and the demo seed share.
+Read with: [README.md](README.md), [e2e-ib.md](e2e-ib.md), [unit-and-db.md](unit-and-db.md).
+Main code: `scripts/demo-seed.ts`, `scripts/demo-seed-kit.ts`, `scripts/demo-seed-runs.ts`, `scripts/demo-seed-capture.ts`, `scripts/demo-seed-verify.ts`, `scripts/measure-ib-routes.ts`, `scripts/measure-ib-routes-seed.ts`, `scripts/measure-bar-backfill.ts`, `scripts/ib-run-log.ts`
+
+## Reading an IB run's log rows (`ibRunLog`)
+`scripts/ib-run-log.ts` is not a smoke step: `ibRunLog(get, runId, limit = 50)` reads a run's daily log rows (each as the day detail's row, with `at`), newest id first, at most `limit`, through the cycle view's routes (`GET /api/ib/runs/:id/cycles`, then every cycle's `/cycles/:seq/days` pages of 100, then `/cycles/:seq/days/:date` for each day). The IB kit's `k.log()` (`scripts/e2e-ib-kit.ts`) and `scripts/demo-seed-verify.ts` use it.
+- Code: `scripts/ib-run-log.ts` (`ibRunLog`), `scripts/e2e-ib-kit.ts` (`makeIbKit`), `scripts/demo-seed-verify.ts` (`verify`)
+
+## The demo seed
+- Files: `scripts/demo-seed.ts`, `scripts/demo-seed-kit.ts`, `scripts/demo-seed-runs.ts`, `scripts/demo-seed-capture.ts`, `scripts/demo-seed-verify.ts`
+
+Not part of the smoke (the smoke is the check): the database for looking at the IB pages in a browser, built with the real jobs and routes. Run it from the repo root: `bun scripts/demo-seed.ts [database] [--at <ISO instant>]`. It drops and recreates the database (default `st_demo_ib`; a name that does not start with `st_demo_` (letters, digits and underscores only) is refused before anything is touched) on the test MariaDB (`mysql://root:test@127.0.0.1:3307/`), applies the migrations, builds seven IB runs on fake tickers (`DEMOA` to `DEMOG`) over the trading days that end on the seed's "today" (New York), verifies them through the in-process app and prints a table; the database stays for a server to be started against it. The runs:
+- A: a take-profit and a buy on one day, assumed; B: three kinds of days, one flagged; C: the cycle looks finished (an assumed sell-out);
+- D: many unsettled days; E: closed with a day to settle; F: assumes from a later day;
+- G: waiting screenshot rows of every label and one kept screenshot with an edited, confirmed fill and a rejected one (the Vision review page), all made through the real upload and pending routes with a fake vision endpoint.
+
+Every upload sends a real picture, one of five sample files of `resources/trade_images/mpop/`, so that a screenshot link shows one: the n-th upload takes the n-th file, so that no two uploads for a run are one screenshot (the same picture twice for one run would be a duplicate screenshot), and a sixth upload is refused by the script.
+
+Without `--at` it uses the real clock and refuses after 16:00 New York and on a day the market is closed (then a server's real "today" would not be the day the data were built for); `--at 2026-11-30T10:00:00-05:00` builds and verifies as of that instant (the in-process app gets that clock; the same two refusals apply to it; `--at` takes an ISO date and time that ends in `Z` or an offset like `-05:00`, and a date alone or a local time is refused). It refuses to start outside the repo root (it needs `apps/server/db/migrations`). To look at it, after `bun run --cwd apps/web build`: `DATABASE_URL=mysql://root:test@127.0.0.1:3307/st_demo_ib APP_PASSWORD=<password> SESSION_SECRET=<secret> PORT=<port> bun apps/server/src/main.ts`; a server started later runs on the real clock; the tickers are fake, so the real price provider's requests for them fail and are logged (the seeded closes stay as they are).
+- Code: `scripts/demo-seed.ts` (`parseArgs`, `main`, `PICTURES`), `scripts/demo-seed-runs.ts` (`storyA`, `storyB`, `storyC`, `storyD`, `storyE`, `storyF`), `scripts/demo-seed-capture.ts` (`storyG`, `verifyScreenshots`), `scripts/demo-seed-verify.ts` (`verify`, `describe`), `scripts/demo-seed-kit.ts` (`openStory`, `playDay`, `bookAssumed`)
+
+## Timing the IB settings check and cycle routes
+- Files: `scripts/measure-ib-routes.ts`, `scripts/measure-ib-routes-seed.ts`
+
+Not part of the smoke: the timing of the IB settings check and cycle routes on a run whose one cycle has 730 trading days. Run it from the repo root: `TEST_DATABASE_URL=mysql://root:test@127.0.0.1:3307/st_test bun scripts/measure-ib-routes.ts`. It works on a scratch database `st_measure_<random>` (named by `^st_measure_[a-z0-9]+$`, always dropped, no other database touched), applies the migrations and seeds the run (`scripts/measure-ib-routes-seed.ts`: ticker SIMQ, `TRADING_DAYS` 731, that is 730 days before the order day and the order day; the simulator's own result stored through the real repositories as a real run settled as assumed every evening would have stored it: 727 settled days, then the three days before the order day left unsettled and unbooked as assumed days, and the order day with only its sent row and its 04:00 candle). It calls the routes through the real Hono app in-process: one warm-up and 5 timed calls per route, min and max in ms against the bar of 500 ms a request. The numbers and what was left unoptimized are in `docs/superpowers/followups/2026-12-03-ib-reverse-followups-followups.md`.
+- Code: `scripts/measure-ib-routes.ts` (`BAR_MS`, `TIMED_CALLS`), `scripts/measure-ib-routes-seed.ts` (`buildStory`, `seedRun`, `TRADING_DAYS`)
+
+## Timing the candle backfills
+- Files: `scripts/measure-bar-backfill.ts`
+
+Not part of the smoke: it times the 30-minute `60d` and 1-hour `730d` requests of a collect against the real provider on a scratch database, the provider's answer and the store timed apart. Run it from the repo root: `TEST_DATABASE_URL=mysql://root:test@127.0.0.1:3307/st_test bun scripts/measure-bar-backfill.ts [ticker]` (default SOXL). It makes a scratch database `st_measure_<random>`, applies the migrations and always drops it again; no other database is touched. Its steps are those of `collectBars` with no guard of a hold or a gap: the splits key read first, the request, `finishedBars`, then `priceBarRepo.store`; it records no reported split (a fresh database has none to record). The measured times are in `docs/superpowers/followups/2026-12-02-ib-sim-candles-followups.md`.
+- Code: `scripts/measure-bar-backfill.ts` (`STEPS`), `packages/market-data/src/intraday.ts` (`fetchIntradayBars`, `finishedBars`)

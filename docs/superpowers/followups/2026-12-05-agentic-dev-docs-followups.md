@@ -68,10 +68,10 @@ One row per unit. "Starts with" is the unit's first 80 characters as `list` prin
 | R-22 |     http/app.ts http/auth.ts http/booking-deps.ts http/params.ts http/routes/{ib | dropped: listing |
 | R-23 |   db/              README.md | `docs/agentic_dev/shared/migrations.md` |
 | R-24 |   db/migrations/   0000_fantastic_thunderbolts.sql … 0039_ib_splits.sql (+ meta/ | `docs/agentic_dev/shared/migrations.md` |
-| R-25 |   test/            *.test.ts per area (booking, booking-* [guards, capture-*, co | `docs/agentic_dev/testing/unit-and-db.md` |
+| R-25 |   test/            *.test.ts per area (booking, booking-* [guards, capture-*, co | `docs/agentic_dev/testing/unit-and-db.md` ("The server tests by area", "Server fakes and fixtures"); the plain list of test and fixture file names: `dropped: listing` |
 | R-26 | apps/web/          package.json tsconfig.json index.html vite.config.ts tailwind | `AGENTS.md` (short repo map); its file list: dropped: listing |
 | R-27 | apps/web/src/      main.tsx App.tsx routes.ts style.css api.ts api.call.ts api.s | `AGENTS.md` (short repo map); its file list: dropped: listing |
-| R-28 |   testing/{dom,fetchStub,fillDialog,holdFetch,offline,pendingRow,pendingTable,ru | `docs/agentic_dev/testing/unit-and-db.md` |
+| R-28 |   testing/{dom,fetchStub,fillDialog,holdFetch,offline,pendingRow,pendingTable,ru | `docs/agentic_dev/testing/unit-and-db.md` ("Web test fixtures"); the plain list of fixture names: `dropped: listing` |
 | R-29 |   components/{Layout,ThemeLangToggle,BucketBoard,OrderTable,FillTable,SimReplay, | `AGENTS.md` (short repo map); its file list: dropped: listing |
 | R-30 |   components/vr/{VrCashDialog,VrCashPanel,VrConfirmAllSummary,VrCreateForm,VrCyc | `AGENTS.md` (short repo map); its file list: dropped: listing |
 | R-31 |   components/ib/{IbAssumedDayTable,IbLogState,IbSettingsFields,IbAssumedDialog,I | `AGENTS.md` (short repo map); its file list: dropped: listing |
@@ -80,35 +80,35 @@ One row per unit. "Starts with" is the unit's first 80 characters as `list` prin
 | R-34 |   components/forms/{BucketSelect,CorrectionList,CreateRunForm,DefaultFeePrompt,E | `AGENTS.md` (short repo map); its file list: dropped: listing |
 | R-35 |   pages/{Dashboard,RunsList,RunDetail,Sim,SimRun,Settings,Login,Pending,VisionRe | `AGENTS.md` (short repo map); its file list: dropped: listing |
 | R-36 |   i18n/catalog.ts i18n/index.tsx i18n/en.json i18n/ko.json | `AGENTS.md` (short repo map); its file list: dropped: listing |
-| R-37 | scripts/           ib-run-log.ts e2e.ts e2e-ctx.ts e2e-cutloss.ts e2e-dashboard. | `docs/agentic_dev/testing/README.md`, `docs/agentic_dev/testing/e2e-mr-vr.md` |
-| R-38 |                    — operator smoke on a scratch DB (see Test matrix); e2e.ts se | `docs/agentic_dev/testing/README.md`, `docs/agentic_dev/testing/e2e-mr-vr.md` |
-| R-39 |                    (e2e-ctx.ts = shared ctx and the shared `ok` counter; `c.bot` | `docs/agentic_dev/testing/README.md`, `docs/agentic_dev/testing/e2e-mr-vr.md` |
-| R-40 |                    e2e-sim.ts = deterministic sim fixtures + step; e2e-web-uploa | `docs/agentic_dev/testing/e2e-mr-vr.md` |
-| R-41 |                    e2e-vr.ts = Value Rebalancing run: buy instruction, cycle 1 a | `docs/agentic_dev/testing/e2e-mr-vr.md` |
-| R-42 |                    e2e-vr-capture.ts = VR screenshots: a pinned upload, the dupl | `docs/agentic_dev/testing/e2e-mr-vr.md` |
-| R-43 |                    e2e-dashboard.ts = the dashboard: every row and total recompu | `docs/agentic_dev/testing/e2e-mr-vr.md` |
-| R-44 |                    e2e-ib.ts + e2e-ib-kit.ts + e2e-ib-end.ts + e2e-ib-splits.ts  | `docs/agentic_dev/testing/e2e-ib.md` |
-| R-45 |                    e2e-ib-assumed.ts + e2e-ib-assumed-kit.ts + e2e-ib-assumed-da | `docs/agentic_dev/testing/e2e-ib.md` |
-| R-46 |                    e2e-ib-capture.ts + e2e-ib-capture-kit.ts + e2e-ib-capture-mo | `docs/agentic_dev/testing/e2e-ib.md` |
-| R-47 |                    e2e-ib-stories.ts = runs the nine Infinite Buying steps in or | `docs/agentic_dev/testing/e2e-ib.md` |
-| R-48 |                    e2e-ib-candles.ts + e2e-ib-candles-kit.ts + e2e-ib-candles-mo | `docs/agentic_dev/testing/e2e-ib-more.md` |
-| R-49 |                    e2e-ib-reverse.ts + e2e-ib-reverse-more.ts + e2e-ib-reverse-k | `docs/agentic_dev/testing/e2e-ib-more.md` |
-| R-50 |                    e2e-ib-price.ts = the price trigger and the narrowed cash cor | `docs/agentic_dev/testing/e2e-ib-more.md` |
-| R-51 |                    e2e-ib-fills.ts + e2e-ib-fills-kit.ts + e2e-ib-fills-msg.ts + | `docs/agentic_dev/testing/e2e-ib-more.md` |
-| R-52 |                    e2e-ib-split-morning.ts = a split on its own morning, the las | `docs/agentic_dev/testing/e2e-ib-more.md` |
-| R-53 |                    e2e-price-bars.ts + e2e-price-bars-kit.ts + e2e-price-bars-mo | `docs/agentic_dev/testing/e2e-candles.md` |
-| R-54 |                    e2e-split-calendar.ts + e2e-split-calendar-more.ts + e2e-spli | `docs/agentic_dev/testing/e2e-calendar-and-sim.md` |
-| R-55 |                    e2e-bar-use.ts = candles for simulations, the last step of th | `docs/agentic_dev/testing/e2e-candles.md` |
-| R-56 |                    e2e-ib-sim.ts = the Infinite Buying simulator, the last step  | `docs/agentic_dev/testing/e2e-calendar-and-sim.md` |
-| R-57 |                    measure-ib-routes.ts + measure-ib-routes-seed.ts = not part o | `docs/agentic_dev/testing/tools.md` |
-| R-58 |                    demo-seed.ts + demo-seed-kit.ts + demo-seed-runs.ts + demo-se | `docs/agentic_dev/testing/tools.md` |
+| R-37 | scripts/           ib-run-log.ts e2e.ts e2e-ctx.ts e2e-cutloss.ts e2e-dashboard. | `docs/agentic_dev/testing/README.md` ("The operator smoke": the step table names every smoke script), the `- Files:` lines of every story section in `docs/agentic_dev/testing/e2e-*.md`, `docs/agentic_dev/testing/tools.md` (the demo seed, measuring and log-reader scripts), `docs/agentic_dev/testing/unit-and-db.md` ("What `bun test` runs": `scripts/tsconfig.json`); the plain list itself: `dropped: listing` |
+| R-38 |                    — operator smoke on a scratch DB (see Test matrix); e2e.ts se | `docs/agentic_dev/testing/README.md` ("The operator smoke"), `docs/agentic_dev/testing/tools.md` ("Reading an IB run's log rows (`ibRunLog`)") |
+| R-39 |                    (e2e-ctx.ts = shared ctx and the shared `ok` counter; `c.bot` | `docs/agentic_dev/testing/e2e-mr-vr.md` ("The shared context and the bot handlers", "Screenshot retention", "Order types and a future-dated fill") |
+| R-40 |                    e2e-sim.ts = deterministic sim fixtures + step; e2e-web-uploa | `docs/agentic_dev/testing/e2e-mr-vr.md` ("The deterministic sim", "Web screenshot upload") |
+| R-41 |                    e2e-vr.ts = Value Rebalancing run: buy instruction, cycle 1 a | `docs/agentic_dev/testing/e2e-mr-vr.md` ("Value Rebalancing") |
+| R-42 |                    e2e-vr-capture.ts = VR screenshots: a pinned upload, the dupl | `docs/agentic_dev/testing/e2e-mr-vr.md` ("VR screenshots") |
+| R-43 |                    e2e-dashboard.ts = the dashboard: every row and total recompu | `docs/agentic_dev/testing/e2e-mr-vr.md` ("The dashboard") |
+| R-44 |                    e2e-ib.ts + e2e-ib-kit.ts + e2e-ib-end.ts + e2e-ib-splits.ts  | `docs/agentic_dev/testing/e2e-ib.md` ("IBTQ: orders, reverse mode, splits and cycles"); "now" in "day 12 now also tells": `dropped: history — the moment the line was added` |
+| R-45 |                    e2e-ib-assumed.ts + e2e-ib-assumed-kit.ts + e2e-ib-assumed-da | `docs/agentic_dev/testing/e2e-ib.md` ("IBAQ: assumed fills") |
+| R-46 |                    e2e-ib-capture.ts + e2e-ib-capture-kit.ts + e2e-ib-capture-mo | `docs/agentic_dev/testing/e2e-ib.md` ("IBCP: screenshot intake") |
+| R-47 |                    e2e-ib-stories.ts = runs the nine Infinite Buying steps in or | `docs/agentic_dev/testing/e2e-ib.md` ("The nine Infinite Buying steps run in order") |
+| R-48 |                    e2e-ib-candles.ts + e2e-ib-candles-kit.ts + e2e-ib-candles-mo | `docs/agentic_dev/testing/e2e-ib-more.md` ("IBCN: Infinite Buying reads the candles"); "is no longer shown ... now stores" reworded to the current fact: `dropped: history — when the smoke stopped showing the rule` |
+| R-49 |                    e2e-ib-reverse.ts + e2e-ib-reverse-more.ts + e2e-ib-reverse-k | `docs/agentic_dev/testing/e2e-ib-more.md` ("IBRV: the reverse threshold"); "the last Infinite Buying step" corrected to the sixth (see Doc and code disagree) |
+| R-50 |                    e2e-ib-price.ts = the price trigger and the narrowed cash cor | `docs/agentic_dev/testing/e2e-ib-more.md` ("IBPT: the price trigger and the narrowed cash correction"); "the last Infinite Buying step" corrected to the seventh |
+| R-51 |                    e2e-ib-fills.ts + e2e-ib-fills-kit.ts + e2e-ib-fills-msg.ts + | `docs/agentic_dev/testing/e2e-ib-more.md` ("IBFV: typed and confirmed fills against assumed days"); "the last Infinite Buying step" corrected to the eighth |
+| R-52 |                    e2e-ib-split-morning.ts = a split on its own morning, the las | `docs/agentic_dev/testing/e2e-ib-more.md` ("IBSM: a split on its own morning") |
+| R-53 |                    e2e-price-bars.ts + e2e-price-bars-kit.ts + e2e-price-bars-mo | `docs/agentic_dev/testing/e2e-candles.md` ("The candle story runs in order", "Intraday candles") |
+| R-54 |                    e2e-split-calendar.ts + e2e-split-calendar-more.ts + e2e-spli | `docs/agentic_dev/testing/e2e-calendar-and-sim.md` ("The split calendar, candle half", "The split calendar, Infinite Buying half"); "No existing assertion changed.": `dropped: history — says what a past change left alone`; "the last but one step" corrected (see Doc and code disagree) |
+| R-55 |                    e2e-bar-use.ts = candles for simulations, the last step of th | `docs/agentic_dev/testing/e2e-candles.md` ("Candles for simulations"), `docs/agentic_dev/testing/tools.md` ("Timing the candle backfills"); "no existing assertion changed" and "now" in "has 200 trading days now": `dropped: history — says what a past change did`; "the last step of the candle story" corrected (see Doc and code disagree) |
+| R-56 |                    e2e-ib-sim.ts = the Infinite Buying simulator, the last step  | `docs/agentic_dev/testing/e2e-calendar-and-sim.md` ("The Infinite Buying simulator") |
+| R-57 |                    measure-ib-routes.ts + measure-ib-routes-seed.ts = not part o | `docs/agentic_dev/testing/tools.md` ("Timing the IB settings check and cycle routes") |
+| R-58 |                    demo-seed.ts + demo-seed-kit.ts + demo-seed-runs.ts + demo-se | `docs/agentic_dev/testing/tools.md` ("The demo seed") |
 | K-01 | - `bun install` | `AGENTS.md` |
 | K-02 | - `bun test` | `AGENTS.md` |
 | K-03 | - `bun run typecheck` (packages + apps/server incl. test/ via `tsc -b`; apps/web | `AGENTS.md` |
 | K-04 | - `bun run dev` is a pointer, not a server — run `bun run --cwd apps/server dev` | `AGENTS.md` |
 | K-05 | - `docker compose up` (app listens on 127.0.0.1:8080 by default) | `AGENTS.md` |
 | K-06 | - E2E smoke (see Test matrix for the scratch DB): `TEST_DATABASE_URL=mysql://roo | `AGENTS.md` |
-| K-07 | - Demo seed for looking at the IB pages in a browser (not a test), from the repo | `docs/agentic_dev/testing/tools.md` (also a one-line pointer in `AGENTS.md`) |
+| K-07 | - Demo seed for looking at the IB pages in a browser (not a test), from the repo | `docs/agentic_dev/testing/tools.md` ("The demo seed") (`AGENTS.md` keeps a one-line pointer: the AGENTS.md rewrite task) |
 | K-08 | - Drizzle migrations: edit `apps/server/src/db/schema.ts`, then `bun run --cwd a | `docs/agentic_dev/shared/migrations.md` (and four lines in `AGENTS.md`) |
 | T-01 | \| What \| Needs DB \| Command \| \| --- \| --- \| --- \| \| Unit suites (`packages/*/tes | `AGENTS.md` |
 | M-01 | The NYSE calendar is committed static data (`NYSE_YEARS` in `packages/calendar/s | `AGENTS.md` |
@@ -215,6 +215,9 @@ What the old `AGENTS.md` (or a spec) said where the code does something else. Th
 |---|---|---|---|---|
 | `AGENTS.md` (C-25) | "a row with no symbol, no ratio text or a date that is not a day" is left out | A row is left out only when its `ratio` field is not a string; a `ratio` that is an empty string is kept, with null `numerator` and `denominator` (an entry whose ratio could not be read) | `packages/market-data/src/split-calendar.ts` (`parseSplitCalendar`) | Possibly: such an entry counts as an unreadable listed split (an IB run on the ticker would be blocked by it); Nasdaq is not known to send an empty ratio |
 | `apps/web/src/api.splitcalendar.ts` (comment on `SplitBoardDto.entries`) | the entries come "ascending day, then ticker" | `loadSplitBoard` sorts by `byDay` (day, then id), which never returns 0 for two entries, so its ticker tie-break never runs: ascending day, then id | `apps/server/src/domain/split-decisions.ts` (`loadSplitBoard`) | No (the web table sorts again, newest day first, then ticker) |
+| `AGENTS.md` Repo map, the `e2e-ib-reverse.ts`, `e2e-ib-price.ts` and `e2e-ib-fills.ts` lines | each is "the last Infinite Buying step" | `checkIbStories` runs them sixth, seventh and eighth of nine; only `scripts/e2e-ib-split-morning.ts` runs last | `scripts/e2e-ib-stories.ts` (`checkIbStories`) | No: wording left stale as steps were added |
+| `AGENTS.md` Repo map, the `e2e-split-calendar.ts` line | the split calendar, candle half, is "the last but one step of the candle story" | it is followed by `scripts/e2e-bar-use.ts` and then `scripts/e2e-ib-sim.ts`, so it is third from last | `scripts/e2e-split-calendar.ts` (`checkSplitCalendar`), `scripts/e2e-bar-use.ts` (`checkBarUse`) | No: stale wording |
+| `AGENTS.md` Repo map, the `e2e-bar-use.ts` line | "the last step of the candle story" | it calls `scripts/e2e-ib-sim.ts` last (the same line says so), which is the last step | `scripts/e2e-bar-use.ts` (`checkBarUse`) | No: stale wording |
 
 ## Dropped tokens
 
