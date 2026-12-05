@@ -41,7 +41,8 @@ function blockedOf(stateJson: string): unknown {
  * Under each run's lock, releases every paused IB run on the ticker held `split-suspected` whose open hold the split explains
  * (`explainsHold`): the hold ends on the order day and the run is active again; the split is then assumed as any recorded split.
  * Each run is read and released under its own lock, one after the other and never nested, so no lock of the after-split chain is held
- * here. Answers the released runs whose hold was raised today and that have no sent row today: the ones whose orders the caller sends.
+ * here. Answers the released runs whose hold was raised today and that have no sent row today, or whose hold was a `premarket` one (its
+ * message told the owner to cancel the orders sent): the ones whose orders the caller sends.
  * Never throws; a run that goes wrong is logged and the others go on.
  */
 export async function releaseExplainedHolds(deps: IbAfterSplitDeps, split: { ticker: string; effectiveOn: ISODate }, today: ISODate): Promise<IbRunRow[]> {
@@ -63,7 +64,8 @@ export async function releaseExplainedHolds(deps: IbAfterSplitDeps, split: { tic
         const hold = await releaseExplainedHold(repos, id, split.effectiveOn, orderDay(now), 'a recorded split', { runId: id, ticker: normTicker(split.ticker), splitOn: split.effectiveOn })
         if (hold === null) return null
         const sent = await repos.ibDayLogRepo.latestForDate(id, today, SENT_KINDS)
-        return hold.fromDate === today && sent === null ? { ...run, status: 'active' as const, holdReason: null } : undefined
+        // A premarket hold's message told the owner to cancel the orders already sent, so its run is sent the day's orders again.
+        return hold.fromDate === today && (sent === null || hold.splitTrigger === 'premarket') ? { ...run, status: 'active' as const, holdReason: null } : undefined
       })
       if (answered) released.push(answered)
     } catch (e) {
@@ -85,7 +87,7 @@ export async function releaseExplainedHolds(deps: IbAfterSplitDeps, split: { tic
  * orders are left to the next morning's 04:30 job, which plans the run with that morning's pre-market price (one log line says so).
  * A run that has been sent since (this one or a resend) is left alone, so a second record sends nothing. Never rejects.
  * With the split's day (`effectiveOn`) it first releases the runs held for a split it explains (`releaseExplainedHolds`); those whose hold was
- * raised today and that have no sent row today join the runs sent below, each once.
+ * raised today and that have no sent row today (or that were held by a pre-market jump) join the runs sent below, each once.
  * It runs only for a record the recorder announces (`onRecorded`: one that came with a refresh of stored prices, or replaced an owner's
  * split). A split recorded alone, with no stored price before it, is not announced; the next morning's 04:30 job then plans the run.
  */
