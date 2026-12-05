@@ -40,7 +40,7 @@ describe('IB split entered by hand: the other runs on the ticker', () => {
   it('refuses a reverse split a sibling\'s later sell cannot carry, and records nothing', async () => {
     const { s, id, other } = await withSibling()
     // the entering run's own books would hold: 10 shares become 5; the sibling's 5 cannot cover its sell of 8
-    expect(await enter(s, id, HALVE)).toEqual(refused('ib-split-breaks-run'))
+    expect(await enter(s, id, HALVE)).toEqual({ status: 422, body: { error: 'ib-split-breaks-run', runs: [other] } })
     nothingWritten(s)
     expect((await books(s, id)).shares).toBe(10)
     expect((await books(s, other)).shares).toBe(2)
@@ -53,14 +53,14 @@ describe('IB split entered by hand: the other runs on the ticker', () => {
     const { s, id, other } = await withSibling()
     // 10 shares become 8, the sell of 8 ends the sibling's cycle on the morning of 2026-12-10, and a fill is dated that day
     expect((await fill(s, other, 'buy', 1, '2026-12-10')).status).toBe(201)
-    expect(await enter(s, id, { effectiveOn: DAY, ratioNum: 4, ratioDen: 5 })).toEqual(refused('ib-split-breaks-run'))
+    expect(await enter(s, id, { effectiveOn: DAY, ratioNum: 4, ratioDen: 5 })).toEqual({ status: 422, body: { error: 'ib-split-breaks-run', runs: [other] } })
     nothingWritten(s)
   })
 
   it('checks a paused sibling and leaves a closed one alone', async () => {
     const { s, id, other } = await withSibling()
     await s.f.repos.ibRunRepo.updateStatus(other, 'paused', null)
-    expect(await enter(s, id, HALVE)).toEqual(refused('ib-split-breaks-run'))
+    expect(await enter(s, id, HALVE)).toEqual({ status: 422, body: { error: 'ib-split-breaks-run', runs: [other] } })
     nothingWritten(s)
     await s.f.repos.ibRunRepo.updateStatus(other, 'closed', null)
     expect(await enter(s, id, HALVE)).toEqual({ status: 201, body: { id: s.f.ib.corrections[0]!.id, applied: true } })

@@ -6,13 +6,14 @@ import { addIbFill, deleteIbFill, editIbFill, IbNotFoundError } from '../../doma
 import { addIbCorrection, removeIbSplitAnswer } from '../../domain/ib/corrections'
 import { correctionDto, fillDto } from '../../domain/ib/entry-views'
 import { nyNowOf } from '../../domain/ib/order-day'
-import { enterIbSplit, removeIbOwnerSplit } from '../../domain/ib/owner-split'
+import { enterIbSplit } from '../../domain/ib/owner-split'
+import { removeIbOwnerSplit } from '../../domain/ib/owner-split-remove'
 import type { IbRunRow } from '../../domain/ib/repo-types'
 import type { IbReadDeps } from '../../domain/ib/runs'
 import { settleAsAssumed, settleByHand } from '../../domain/ib/settle'
 import { undoIbSettle } from '../../domain/ib/settle-undo'
 import { splitStates } from '../../domain/ib/splits'
-import { IbCycleEndBlockedError, IbCycleEndsError, IbEarlyLostError, readAccept } from '../../domain/ib/write-errors'
+import { IbCycleEndBlockedError, IbCycleEndsError, IbEarlyLostError, IbSplitOthersError, readAccept } from '../../domain/ib/write-errors'
 import type { BroadcastDeps } from '../../wire/broadcast'
 import { sendChangedOrders } from '../../wire/ib-orders'
 
@@ -23,7 +24,7 @@ export async function ibRunParam(deps: HttpDeps, raw: string): Promise<IbRunRow 
   return id === null ? null : deps.repos.ibRunRepo.get(id)
 }
 
-const CONFLICTS: readonly string[] = ['ib-not-pending', 'ib-pending-changed', 'ib-cycle-ends', 'ib-early-sale-lost', 'ib-settle-not-latest', 'ib-settle-has-later']
+const CONFLICTS: readonly string[] = ['ib-not-pending', 'ib-pending-changed', 'ib-cycle-ends', 'ib-early-sale-lost', 'ib-settle-not-latest', 'ib-settle-has-later', 'ib-try-again']
 
 // A domain refusal is a 422; a waiting screenshot row that was decided already or that reads otherwise than the page showed, a write that ends a
 // cycle or loses an early sale and was not accepted are 409s. The two that carry what the owner must read answer it with the error.
@@ -32,6 +33,7 @@ function ibFail(c: Context, e: unknown) {
   if (e instanceof IbCycleEndsError) return c.json(jsonBig({ error: e.kind, endsOn: e.endsOn, seq: e.seq, book: e.book }), 409)
   if (e instanceof IbCycleEndBlockedError) return c.json(jsonBig({ error: e.kind, endsOn: e.endsOn, seq: e.seq, days: e.days }), 422)
   if (e instanceof IbEarlyLostError) return c.json({ error: e.kind, dates: e.dates }, 409)
+  if (e instanceof IbSplitOthersError) return c.json({ error: e.kind, runs: e.runs }, e.kind === 'ib-split-merge-conflict' ? 409 : 422)
   if (e instanceof DomainError) return c.json({ error: e.kind }, CONFLICTS.includes(e.kind) ? 409 : 422)
   throw e
 }

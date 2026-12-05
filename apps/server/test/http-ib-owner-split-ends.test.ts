@@ -95,7 +95,7 @@ describe('removing an owner\'s split under open assumed days', () => {
 })
 
 describe('removing an owner\'s split that would end another run\'s cycle', () => {
-  it('is refused as ib-split-in-use, whatever the removing run accepts, and removes nothing', async () => {
+  it('is refused as ib-split-ends-other-run, whatever the removing run accepts, and removes nothing', async () => {
     const { s, id } = await position()
     const other = await addRun(s, 10, 'other')
     await enteredAndTakenBack(s, id)
@@ -104,8 +104,8 @@ describe('removing an owner\'s split that would end another run\'s cycle', () =>
     expect((await sell(s, other, 10)).status).toBe(201)
     for (const status of ['active', 'paused'] as const) {
       await s.f.repos.ibRunRepo.updateStatus(other, status, null)
-      expect(await remove(s, id, DAY)).toEqual(refused('ib-split-in-use'))
-      expect(await s.req('DELETE', `/api/ib/runs/${id}/splits/${DAY}`, ACCEPT)).toEqual(refused('ib-split-in-use'))
+      expect(await remove(s, id, DAY)).toEqual({ status: 422, body: { error: 'ib-split-ends-other-run', runs: [other] } })
+      expect(await s.req('DELETE', `/api/ib/runs/${id}/splits/${DAY}`, ACCEPT)).toEqual({ status: 422, body: { error: 'ib-split-ends-other-run', runs: [other] } })
     }
     expect(s.f.priceSplits).toHaveLength(1)
     expect(s.f.ib.settles).toEqual([])

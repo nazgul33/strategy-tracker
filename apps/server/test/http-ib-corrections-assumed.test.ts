@@ -156,7 +156,7 @@ describe('the owner\'s split next to assumed days', () => {
   it('removing the owner\'s split keeps its own code when the booked fills alone do not fit without it', async () => {
     const s = await assumedSellBeforeSplit(2, 1, 'owner', 312_000n)
     await s.fill('sell', 130, 155_000n, WED)
-    expect(await s.removeSplit(A_NEXT)).toEqual(refused('ib-split-in-use'))
+    expect(await s.removeSplit(A_NEXT)).toEqual(refused('ib-negative-shares'))
     expect(s.f.priceSplits).toHaveLength(1)
   })
 })

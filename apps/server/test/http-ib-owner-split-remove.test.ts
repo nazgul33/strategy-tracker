@@ -48,7 +48,7 @@ describe('removing an IB split entered by hand', () => {
     expect((await sell(s, other, 12)).status).toBe(201)
     for (const status of ['active', 'paused'] as const) {
       await s.f.repos.ibRunRepo.updateStatus(other, status, null)
-      expect(await remove(s, id, DAY)).toEqual(refused('ib-split-in-use'))
+      expect(await remove(s, id, DAY)).toEqual({ status: 422, body: { error: 'ib-split-in-use', runs: [other] } })
     }
     expect(s.f.priceSplits).toHaveLength(1)
     expect((await books(s, other)).shares).toBe(3)
@@ -61,7 +61,7 @@ describe('removing an IB split entered by hand', () => {
     await enteredAndTakenBack(s, id)
     s.setNow(THU_AM)
     expect((await sell(s, id, 12)).status).toBe(201)
-    expect(await remove(s, id, DAY)).toEqual(refused('ib-split-in-use'))
+    expect(await remove(s, id, DAY)).toEqual(refused('ib-negative-shares'))
     expect(s.f.priceSplits).toHaveLength(1)
     await s.req('DELETE', `/api/ib/runs/${id}/fills/${s.f.ib.fills.at(-1)!.id}`)
     expect(await remove(s, id, DAY)).toEqual(gone)
@@ -78,7 +78,7 @@ describe('removing an IB split entered by hand', () => {
       const run = seller === 'this run' ? id : other
       expect((await sell(s, run, 10)).status).toBe(201)
       expect((await fill(s, run, 'buy', 1, '2026-12-10')).status).toBe(201)
-      expect([seller, await remove(s, id, DAY)]).toEqual([seller, refused('ib-split-in-use')])
+      expect([seller, await remove(s, id, DAY)]).toEqual([seller, seller === 'this run' ? refused('ib-fill-after-cycle-end') : { status: 422, body: { error: 'ib-split-in-use', runs: [other] } }])
       expect(s.f.priceSplits).toHaveLength(1)
       expect((await books(s, run)).shares).toBe(6)
     }

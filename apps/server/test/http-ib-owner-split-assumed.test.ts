@@ -29,7 +29,7 @@ describe('IB split entered or removed by hand: the hard refusal comes before the
     expect(await enter(s, id, HALVE)).toEqual(refused('ib-settle-first'))
     // With the sibling live again both refuse, and the sibling's code is the one that stands: settling would not help.
     await s.f.repos.ibRunRepo.updateStatus(other, 'active', null)
-    expect(await enter(s, id, HALVE)).toEqual(refused('ib-split-breaks-run'))
+    expect(await enter(s, id, HALVE)).toEqual({ status: 422, body: { error: 'ib-split-breaks-run', runs: [other] } })
     expect([s.f.priceSplits, s.f.ib.corrections]).toEqual([[], []])
   })
 
@@ -45,7 +45,7 @@ describe('IB split entered or removed by hand: the hard refusal comes before the
     await s.f.repos.ibRunRepo.updateStatus(other, 'closed', null)
     expect(await remove(s, id, DAY)).toEqual(refused('ib-settle-first'))
     await s.f.repos.ibRunRepo.updateStatus(other, 'active', null)
-    expect(await remove(s, id, DAY)).toEqual(refused('ib-split-in-use'))
+    expect(await remove(s, id, DAY)).toEqual({ status: 422, body: { error: 'ib-split-in-use', runs: [other] } })
     expect(s.f.priceSplits).toHaveLength(1)
   })
 })
