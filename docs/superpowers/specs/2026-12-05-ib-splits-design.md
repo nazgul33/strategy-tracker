@@ -32,6 +32,16 @@ safely can be; and the owner can book what the broker actually did.
    hold, same answers) when the jump looks like a whole-number split (the bands of `splitBand`).
 5. **Fractional splits (154.2)** that are neither on the calendar nor reported get a Telegram notice and no hold; orders still go out; told
    once per ticker and day.
+6. **The jump hold is for runs that hold shares** (the owner's answer to this design's second question). The pre-market jump hold applies
+   only to a run that holds shares on the morning of the split day. A run with no shares sends its orders as usual, priced and sized on the
+   pre-market price (its orders are computed on the stored reference as any morning's are).
+
+Four calls of the controller, made after the builder's check (each with its reason in the decision it changes):
+
+- **1. Fractional tolerance:** 2% with the six ratios (decision 6).
+- **2. Which earlier answers an entry can replace** (builder Q1, decision 2).
+- **3. Merges and ended cycles** (builder Q2, decision 4).
+- **4. An answer that would not release a hold** is refused (builder Q3, decision 8).
 
 ## Goals
 
@@ -107,12 +117,19 @@ correction dated that day, `splitAnswerOn`) no longer records the split with `ap
 1. Without `replaceAnswer`, or with one that is not the id of the current answer: 409 `ib-split-answer-exists` with
    `{ answer: { id, kind, effectiveOn, ratioNum, ratioDen, shares, avgPrice, amountCents } }` (prices as decimal strings, `jsonBig`), nothing
    written.
-2. With `replaceAnswer: <that id>`: the old answer must be removable as `removeIbSplitAnswer` judges an answer (dated in the latest cycle, not
-   `cycleEndedBySplit`; else 422 `ib-cycle-closed`). `then` is the run with the old answer removed, the owner's split recorded and the new
-   `split` correction added; `checkWrite`, the other runs (decision 11), and `guardCycleEnd` (409 `ib-cycle-ends` / `acceptCycleEnd`) run on it.
+2. With `replaceAnswer: <that id>`: the old answer must be replaceable by `replaceableAnswer(parts, answer, ended)` (new, in
+   `domain/ib/owner-split.ts`; **the controller's call 2**): any `split`, `manual` or `none` correction dated the entered day that lies inside
+   the run's latest cycle and that no ended cycle stands on, by the lock rules of `landing` (its date not before the latest cycle's start, the
+   latest cycle not ended) and `cycleEndedBySplit` (it is not the answer the previous cycle ended on); else 422 `ib-cycle-closed`. This takes
+   a "no split" marker and a "fix shares and price" given to a hold or to an expected split, which `removeIbSplitAnswer`'s rule (answers to a
+   recorded split only, `splitAnsweredBy`) refuses; that rule is not used. Reason: on a day with no recorded split those are the only answers
+   a run can have, and they are exactly what 155.1 is about. `then` is the run with the old answer removed, the owner's split recorded and the
+   new `split` correction added (a marker's removal is no books event: a `none` with no recorded split changes no figure); `checkWrite`, the
+   other runs (decision 12) and `guardCycleEnd` (409 `ib-cycle-ends` / `acceptCycleEnd`) run on that result.
 3. One transaction writes it all: `priceSplitRepo.recordOwner(split, answer)` gains an optional
    `answer: { entry: NewIbCorrection; replaceId: number | null; closing?: IbClosing }` and answers `{ recorded: boolean; correctionId: number | null }`;
-   it inserts the owner's row, deletes `replaceId` when given, inserts the entry and writes the closing. The compensating `insertAnswer`
+   it inserts the owner's row, deletes `replaceId` when given (the replaced answer's row goes in the same transaction as the split's record and
+   its answer), inserts the entry and writes the closing. The compensating `insertAnswer`
    (record, then delete the record if the answer fails) goes away: a new entry with no earlier answer uses the same one-transaction call.
 
 The answer stays `{ id, applied }` with `applied` always `true` (kept so that the web, the smoke and the tests that read it need no change),
@@ -158,11 +175,12 @@ the owner's day is dated from the earlier day through the later day. Settle mark
 
 **By itself.** A new step `makeIbSplitMerge` (`wire/ib-split-merge.ts`), wired in `main.ts` first in the `onRecorded` chain (`inOrder`, before
 `makeSplitNotice`, so the notice no longer points at a merged owner's row), runs for a provider's record that did not replace an owner's
-(`replacedOwner` false). Under the locks of every IB run on the ticker (decision 12) it merges when every touched run booked nothing between,
+(`replacedOwner` false). Under the locks of every IB run on the ticker (decision 13) it merges when every touched run booked nothing between,
 no touched run has an answer on the provider's day, and every touched run's booked entries pass `checkBooked` with the merge applied without
 its cycle end changing (`endsCycleAfter` null before and after). The merge, in one transaction (`priceSplitRepo.mergeOwner(ticker, ownerOn,
-providerOn, moves, close?)`): every answer dated the owner's day, of every IB run on the ticker whatever its status, moves to the provider's
-day (`effective_on` updated; kind, ratio, shares, price and cash kept), and the owner's row is deleted. One message, `ib-split-merged`, kind
+providerOn, moves, close?)`): every live answer dated the owner's day (one inside its run's latest cycle that no ended cycle stands on, the
+rule of `replaceableAnswer`), of every IB run on the ticker whatever its status, moves to the provider's day (`effective_on` updated; kind,
+ratio, shares, price and cash kept), an answer inside an ended cycle stays where it is, and the owner's row is deleted. One message, `ib-split-merged`, kind
 `ib-split-merge` through `broadcastNotice`.
 
 **Otherwise the owner decides.** Nothing is moved or removed; the pair stands, so every touched run's plan is blocked `split-merge` (decision
@@ -170,7 +188,7 @@ day (`effective_on` updated; kind, ratio, shares, price and cash kept), and the 
 run page shows `IbSplitMergeBanner.tsx` (from `plan.splitBlock`): `ib.splitMerge.text` and two buttons:
 
 - "Same split: use {providerOn}" → `POST /api/ib/runs/:id/splits/:ownerOn/merge` `{ action: 'merge', acceptCycleEnd? }`: under every lock,
-  the merge above with the checks of a removal (decision 11: the pressing run's own refusals keep their codes and its cycle end asks with 409
+  the merge above with the checks of a removal (decision 12: the pressing run's own refusals keep their codes and its cycle end asks with 409
   `ib-cycle-ends`; another run that fails or would end is `ib-split-in-use` / `ib-split-ends-other-run` with `runs`); a run with answers on
   both days is refused 409 `ib-split-merge-conflict` with `runs` (the owner takes one answer back first). 204.
 - "Two different splits" → the same route with `{ action: 'apart' }`: `priceSplitRepo.keepApart(ticker, ownerOn)` sets `kept_apart`; the pair
@@ -178,7 +196,30 @@ run page shows `IbSplitMergeBanner.tsx` (from `plan.splitBlock`): `ib.splitMerge
   it. 204.
 
 404 `not found` when no pair has that owner's day; 409 `ib-split-no-pair` when the pair is gone (merged, kept apart, or the owner's row
-removed). An owner's entry that would form a pair with a recorded provider's split is refused at entry, 422 `ib-split-near-recorded`
+removed).
+
+**Ended cycles (the controller's call 3).** An answer dated inside an ended cycle is never moved: an ended cycle is locked. The code was read
+for whatever an ended cycle shows or checks that reads the owner's `price_splits` row, and nothing does but one remark:
+
+- its figures: `cycleViewOf` (`domain/ib/view-cycles.ts`) runs `ibBooks` over `sliceOf`, which for a cycle that has a next one is
+  `bookedSliceOf` with no assumed correction (`load.ts:109`, `next === undefined ? assumedCorrections(...) : []`); a `split` answer applies the
+  ratio stored on the correction itself (`correctionOf`), never the `price_splits` row;
+- `cycleEndedBySplit` and `heldBefore` (`domain/ib/cycles.ts`) read `endBooks`, the same booked slice: no `price_splits`;
+- its days: `cycleDays` (`domain/ib/cycle-days.ts:143`) takes an ended cycle's Close from the next day's logged `lastClose`, not from stored
+  prices through the splits; its log rows are not checkable (`logStanding`, `day-log.ts:45`), so no replay of them reads the splits;
+- `laterSplits` (`splitsAfter`, `view-cycles.ts`) lists the recorded splits dated after the cycle's last fill: the only read. After a merge it
+  lists the provider's row instead of the owner's (or neither, when the provider's day is not after the end), which is the truth: a remark,
+  no figure;
+- `ib-split-answered` guards `removeIbOwnerSplit` only; the merge deletes the owner's row on purpose and does not go through it;
+- the latest cycle reads only its own corrections (`bookedSliceOf` filters by the cycle's dates), so an ended-cycle answer left on the
+  owner's day reaches no live figure; a `none` left there denies a split of a day that no longer has one, which `priceSplitsOf` then never
+  meets.
+
+So the code supports the first option: a merge (automatic or by hand) moves the live answers, leaves the ended-cycle answers where they are
+and deletes the owner's row; no refusal code is needed for it. "Booked nothing between" and the checks are judged on the touched runs' latest
+cycles only.
+
+An owner's entry that would form a pair with a recorded provider's split is refused at entry, 422 `ib-split-near-recorded`
 (`enterIbSplit`, after `ib-split-recorded`): the owner answers the provider's split instead. So a pair only ever arises from a provider's
 record that comes after the owner's entry.
 
@@ -187,15 +228,21 @@ record that comes after the owner's entry.
 **The test** (`splitJumpOf` in `domain/ib/split-check.ts`, used by `splitBlockFor`): the plan's day is New York's today and the order day;
 the stored reference of that day exists with source `premarket` (both the provider's pre-market price and the stored 04:00 candle's close are
 stored so since G1; a `last-close` row from before G1 never counts); the morning's `lastClose` (the replay's, read through the recorded
-splits and the run's answers, `ibCloseAt`) is above 0; `splitBand(lastClose, ref.price)` is not null; and no non-cash correction of the run is
-dated today. A provider's or owner's split recorded for today needs no rule of its own: it converts `lastClose`, so the two prices agree. An
+splits and the run's answers, `ibCloseAt`) is above 0; `splitBand(lastClose, ref.price)` is not null; no non-cash correction of the run is
+dated today; and **the run holds shares on the morning of the split day** (`morning.books.shares > 0`, the books the plan is computed from,
+assumed fills counted; the owner's decision 6).
+
+**A run with no shares on a jump morning** gets no block, no hold and no message of the jump: its plan is not `split-jump`, its orders go out
+as on any morning, priced and sized on the stored pre-market price (a provisional 04:30 plan is replaced before 09:30 by `replaceProvisional`
+as G1 does, since `holdSplitJumps` leaves it active), and it is not named by the fractional notice either (decision 6 names only runs that
+hold shares). A split it never saw changes nothing in books with no shares, and its new orders are sized on today's price. A provider's or owner's split recorded for today needs no rule of its own: it converts `lastClose`, so the two prices agree. An
 open calendar entry that blocks the plan (`split-expected`) comes first.
 
 **Every path that stores a reference meets it**, because the block is in the plan and the hold is raised right where the price is stored:
 
 | Path | What happens |
 | --- | --- |
-| 04:30 pass, step before the loop (`finalizePass` → `finalizeReference`) | after its own insert stored the row (`storedNow`), `holdSplitJumps(env, ticker, runs)` runs **before** `replaceProvisional` |
+| 04:30 pass, step before the loop (`finalizePass` → `finalizeReference`) | after its own insert stored the row (`storedNow`), `holdSplitJumps(env, ticker, runs)` runs **before** `replaceProvisional`: the runs with shares are held, the runs without are left to the replacement |
 | 05:00–07:00 passes (same step) | same: a price that arrives at 05:00 after provisional orders went out at 04:30 holds the run; `replaceProvisional` then finds a paused run and sends nothing |
 | 04:30 loop (`planRun`) | a plan blocked `split-jump` (a reference stored earlier while the run was paused, then resumed) → `pauseForSplit` with the evidence and the hold message |
 | Candle job's reference step (`referenceAfterCandles` → `finalizeReference`) | as the passes; at any hour of the order day, not only before 09:30 |
@@ -210,7 +257,7 @@ the trigger `premarket` and the two prices, then the hold message. The message (
 `ib-split-premarket` with the two prices, and, when a `morning` or `resend` row for today exists, `ib-split-sent-cancel` with the time of the
 newest one ("cancel them at your broker"), then `ib-split-answer`.
 
-**Answers** are the hold's three: enter the split (dated today by default), fix shares and price, "no split". A dateless "no split" to a
+**Answers** are the hold's three: enter the split (dated the hold's day by default), fix shares and price, "no split". A dateless "no split" to a
 `premarket` hold is dated the hold's own day (`falseAlarmDate` reads the trigger, decision 7), so it covers the jump's day; on later days the
 jump test compares another pair. After the answer the plan is final at once on the stored price; the owner presses "Resend" (the page reads
 `differs` when provisional orders went out).
@@ -222,7 +269,8 @@ column `ib_holds.split_trigger` (decision 7).
 
 **The ratios** (`splitFraction(prev, last)` in `packages/strategies/src/ib/math.ts`, beside `splitBand`, read only when `splitBand` is null):
 3-for-2, 2-for-3, 5-for-4, 4-for-5, 5-for-2 and 2-for-5 (5-for-2 and 2-for-5 fall between the whole bands: 2.5 is in neither the 2× nor the 3×
-band). Tolerance 2% of the price factor either way (`last × d × 100` within `prev × n × [98, 102]` for a split n-for-d, in bigint).
+band). Tolerance 2% of the price factor either way (**the controller's call 1**: a notice only, so a false match costs one message, while a
+narrower band would miss a real split on a day the market also moved) (`last × d × 100` within `prev × n × [98, 102]` for a split n-for-d, in bigint).
 
 **Both comparisons**, each with the day the split would take effect:
 
@@ -260,7 +308,7 @@ lastDate` for `closes` and `missing` (the window `splitSuspected` already uses),
 `releaseSplitHold` (hold closed on the order day, status active); the split is then assumed as any recorded split. When the hold was raised
 today and no orders were sent today, the existing send (`sendChangedOrders(..., { sendProvisional: true })`) sends the day's orders as it does
 for a run that waited for an expected split. An owner's split entered on one run releases the other held runs on the ticker whose hold it
-covers, under the locks of decision 12.
+covers, under the locks of decision 13.
 
 ### 8. Only an answer that covers a hold releases it (156.5)
 
@@ -269,6 +317,19 @@ hold: `effectiveOn ≥ prevTradingDay(hold.fromDate)` for `closes`, `missing` an
 asking: a correction dated `prev` or later); `effectiveOn ≥ hold.fromDate` for `premarket`. A cash correction never releases. Callers:
 `addIbCorrection`, `enterIbSplit` and the answer of decision 2, the merge (decision 4). The Telegram "Split as assumed" of an older split no
 longer releases an unrelated hold. `falseAlarmDate` reads the trigger the same way.
+
+**An answer that would not release the hold is refused (the controller's call 4).** While a run is held (`holdReason` not null), in
+`addIbCorrection` after the date checks and before any books check, so nothing is written:
+
+- a `manual` correction whose only ground is the hold (case (b) of `ib-manual-not-split`: it answers no recorded split of the latest cycle and
+  no expected split) and that does not cover the hold's day is refused 422 `ib-manual-not-split`. The code's meaning fits: such a correction
+  answers no split at all. A `manual` that answers a recorded or an expected split stays allowed and does not release the hold;
+- a "no split" with a date that does not cover the hold's day and that answers no recorded split of the latest cycle (today it would be
+  stored as a marker that releases nothing and that the next pass would see past) is refused 422 `ib-none-not-hold` (new code, texts below).
+  A dateless "no split" is dated by `falseAlarmDate` and always covers; a dated one that answers a recorded split stays an answer.
+
+The dialogs of the hold banner (`IbHoldBanner.tsx`: `IbSplitDialog`, `IbManualDialog`) default their date to the hold's `splitOn`
+(decision 7), so the default always covers.
 
 ### 9. A "no split" to a hold on an older cycle's split day (156.6/161.12)
 
@@ -429,6 +490,7 @@ Web (`apps/web/src/i18n/en.json`, `ko.json`):
 | `ibErr.ib-split-breaks-run` | With this split, the books of run {runs} would be wrong. | 이 분할을 넣으면 런 {runs}의 장부가 맞지 않게 됩니다. |
 | `ibErr.ib-split-in-use` | Run {runs} needs this split: without it its books would be wrong. | 런 {runs}에 이 분할이 필요합니다: 없으면 장부가 맞지 않게 됩니다. |
 | `ibErr.ib-split-ends-other-run` | This would end the cycle of run {runs}. | 런 {runs}의 사이클이 끝나게 됩니다. |
+| `ibErr.ib-none-not-hold` | This date is before the day the split hold is about. Leave the date empty, or pick that day or later. | 이 날짜는 분할 보류의 대상 날짜보다 이릅니다. 날짜를 비워 두거나 그날 이후로 고르세요. |
 | `ibErr.ib-split-answer-first` | The assumed split leaves the books below zero. Answer the split first. | 가정한 분할 때문에 장부가 0 아래로 내려갑니다. 먼저 분할에 답하세요. |
 | `ibErr.ib-split-merge-conflict` | Run {runs} answered both days. Take one of its answers back first. | 런 {runs}이(가) 두 날짜 모두에 답했습니다. 먼저 답 하나를 취소하세요. |
 | `ibErr.ib-split-no-pair` | This was decided already. | 이미 결정되었습니다. |
@@ -445,14 +507,14 @@ Measured with grep on 83c8643 (`apps/server/test`, `apps/web/src`, `scripts`, `p
 | `planView` gains a required argument | 24 calls in 8 test files (`ib-view.test.ts` 11, `ib-plan-expected-split.test.ts` 5, `ib-view-assumed.test.ts` 3, `ib-day.test.ts`, `ib-view-close.test.ts`, `ib-cycles-early.test.ts`, `ib-cycles-assumed.test.ts`, `ib-cycles.test.ts` 1 each) and 6 source files |
 | `applied: false` (decision 2) | `http-ib-owner-split.test.ts:153` and `:172` (become 409 `ib-split-answer-exists`, then a replace); `IbSplitDialog.test.tsx:76-92`; `api.ib.test.ts:230-231` |
 | `ib-split-in-use` / `ib-split-breaks-run` (decision 12) | `http-ib-owner-split-remove.test.ts:51,64,81`, `http-ib-owner-split-ends.test.ts:98-108`, `http-ib-owner-split-assumed.test.ts:32,48`, `http-ib-owner-split-guards.test.ts:43,56,63`, `http-ib-corrections-assumed.test.ts:159`: each is re-read (own code, or the body gains `runs`); web `IbSplitBanner.test.tsx:206`, `IbSplitDialog.test.tsx:109`, `api.ib.test.ts:235-236` |
-| The release rule (decision 8) | `http-ib-corrections.test.ts:174-179` ("none with a date uses it": a "no split" dated 2026-12-04 under a hold of 2026-12-08 no longer releases it) |
+| The release rule and its refusal (decision 8, the controller's call 4) | `http-ib-corrections.test.ts:174-179` ("none with a date uses it": a "no split" dated 2026-12-04 under a hold of 2026-12-08 now answers 422 `ib-none-not-hold`, writes no correction and leaves the run paused with the hold open; the test is renamed and its `answered` call replaced); the manual case of the same `describe` (`:189-193`, dated 2026-12-08) still covers and passes |
 | `recordedRatio` always set (161.17) | `http-ib-corrections.test.ts:28` |
 | Hold DTO gains `trigger`, `splitOn` | `apps/web/src/testing/ib.ts` fixture; `IbHoldBanner.test.tsx` legacy cases keep their meaning (trigger null reads as today) |
 | `renderIbSplitHold` gains an optional trigger | `packages/telegram/test/ib-split-hold.test.ts` unchanged (no trigger: closes) |
 | Smoke `scripts/e2e-ib-splits.ts` day 12 | the 04:30 pass of day 12 now sends the fractional notice for day 11 (closes 5.40 → 3.60): `msgs.length === 1` becomes the orders message plus `ib-split-fraction` (the step asserts both) |
 | Smoke `scripts/e2e-ib-splits.ts` days 13-14 | unchanged: day 13 has no pre-market price, day 14's 1.90 against 1.85 is no jump; the hold is now stored with trigger `closes` |
 | Smoke split calendar IB half | unchanged: IBSX's 4.98 against 9.90 is blocked `split-expected` first; IBSY's 6.62 against 9.90 (2/3) is suppressed by the calendar entry near the day |
-| Smoke assumed story (IBAQ) | A(9) 49.50 → A(10) 40.00 is 0.808, inside the 5-for-4 band at 2%; the run holds no shares on A(10)'s morning (A(9)'s assumed sell-out), so it is not named and nothing is sent: expected unchanged, to be confirmed by the build (see the question below) |
+| Smoke assumed story (IBAQ) | A(9) 49.50 → A(10) 40.00 is 0.808, inside the 5-for-4 band at 2%; the run holds no shares on A(10)'s morning (A(9)'s assumed sell-out), so it is not named and nothing is sent: expected unchanged. The build confirms it (the controller's call 1); if a notice is sent, the smoke's assertion (`e2e-ib-assumed-end.ts:69`, `first.msgs.length === 0`) is reported, not changed silently |
 | Every other story's prices | no consecutive pair of closes or pre-market price within any band (checked on the fills, capture, price, reverse and candles kits) |
 
 ## New tests (minimum)
@@ -480,6 +542,19 @@ Measured with grep on 83c8643 (`apps/server/test`, `apps/web/src`, `scripts`, `p
   releases a sibling's covered hold; the release rule of decision 8 for each trigger and for a cash correction; the Telegram press of an older
   split leaves an unrelated hold.
 - Decision 9: a dateless "no split" on an older cycle's split day stores no row and releases the hold.
+- Owner's decision 6 (`ib-day-split-jump-flat.test.ts`): on a jump morning, two active runs on one ticker, one holding shares and one with
+  none: the run with shares is held (one hold message) and the run with no shares is sent its orders on the pre-market price (its plan's
+  `ref` is the stored `premarket` price, `blocked` null, one orders message, no hold, no notice), at 04:30 and when the price first arrives at
+  05:00 after provisional orders (the flat run's are replaced, the other's are not).
+- Controller's call 2 (`http-ib-owner-split-replace.test.ts`): a replace of a "no split" marker given to a hold and of a "fix shares and price"
+  given to an expected split; an answer dated before the latest cycle's start and the answer the previous cycle ended on are 422
+  `ib-cycle-closed`; the replaced row and the new split are written together (a failing insert leaves both as they were).
+- Controller's call 3 (`ib-split-merge.test.ts`): a run whose answer to the owner's day lies in an ended cycle: the merge moves the live
+  answers, leaves that one, deletes the owner's row; the ended cycle's view (figures, `cycleDays`) is equal before and after, its
+  `laterSplits` names the provider's row.
+- Controller's call 4 (`http-ib-corrections.test.ts`): while held, a manual that covers no split and not the hold's day is 422
+  `ib-manual-not-split`, a dated "no split" before the hold's day is 422 `ib-none-not-hold`, both writing nothing; a manual answering an older
+  recorded split is accepted and leaves the hold.
 - Books block (`ib-split-books.test.ts`): a reverse split against a later sell blocks `split-books`, names the split, hides the button; a
   write is `ib-split-answer-first`; "fix shares and price" and the fill's delete are accepted.
 - Mismatch: the orders message line and the run page line; `recordedRatio` set for a matching answer.
@@ -513,8 +588,8 @@ the one its prices moved on would contradict its own closes.
 
 ## Calls made in this design (the owner checks these while reading)
 
-- **A.** The jump's reference is stored all the same (it is a real price of the day); only the plan is blocked and the run held. Both sources
-  of a `premarket` row count. Every active run on the ticker is held, also one that holds no shares.
+- **A.** The jump's reference is stored all the same (it is a real price of the day); only the plan of a run holding shares is blocked and
+  that run held (the owner's decision 6). Both sources of a `premarket` row count.
 - **B.** Three new blocked states share one plan argument (`splitBlock`), so every send path refuses a blocked plan without a check of its own.
 - **C.** Cash for a fraction keeps T (the cash correction's rounding); its realized figure is the cash less the cost basis removed; a manual
   to 0 shares counts as the cycle's last sale.
@@ -526,14 +601,23 @@ the one its prices moved on would contradict its own closes.
 - **G.** `applied` stays in the entry's answer, always true.
 - **H.** 154.5 is kept as is (decision 14).
 
-## Questions only the owner can answer
+## The controller's calls of the builder check
 
-1. **The fractional tolerance.** (a) 2% with the six ratios (recommended: a real split's close-to-close move includes a day's market move;
-   false notices cost one message); (b) 1% (fewer false notices, misses a split on a day the market moved more than 1%); (c) drop 5-for-4 and
-   4-for-5 (a −19% to −21% day of a leveraged ETF then never notifies; those splits are rarer). The smoke's IBAQ story has a close at 0.808
-   of the one before, inside (a).
-2. **Holding a run that holds no shares on a pre-market jump.** (a) Hold every active run (recommended: its first buy's price ladder still
-   mixes bases if the jump is a split); (b) hold only runs with shares.
+1. **Fractional tolerance: 2% with the six ratios** (decision 6). Reason: the notice holds nothing, so a false match costs one message; a
+   narrower band would miss real splits whose close-to-close move includes a day's market move. The build confirms that the IBAQ story's
+   0.808 move sends nothing (the run holds no shares that morning); if it does send, the smoke's assertion is reported, not changed silently.
+2. **Which earlier answers an entry can replace** (decision 2): any `split`, `manual` or `none` correction dated the entered day inside the
+   latest cycle that no ended cycle stands on (`replaceableAnswer`), markers and answers to holds and expected splits included; refused
+   `ib-cycle-closed` otherwise; the books and cycle-end checks run on the result; one transaction. Reason: those are the answers a day without
+   a recorded split can have, and `removeIbSplitAnswer`'s rule would refuse every one of them.
+3. **Merges and ended cycles** (decision 4): an ended-cycle answer is never moved; the code reads the owner's `price_splits` row for an
+   ended cycle only in the `laterSplits` remark, so the merge moves the live answers, leaves the ended-cycle ones and deletes the row. Reason:
+   the evidence listed in decision 4; no figure or check of an ended cycle changes.
+4. **An answer that would not release a hold is refused** (decision 8): `ib-manual-not-split` for a manual, the new `ib-none-not-hold` for a
+   dated "no split"; the hold dialogs default to the hold's day. Reason: an answer that leaves the run held while it looks like an answer
+   misleads the owner, and the next pass would hold the run again for the same days.
+
+No question is left for the owner: his answer is decision 6 of the owner's list.
 
 ## Left open
 
