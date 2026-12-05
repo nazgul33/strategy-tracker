@@ -48,7 +48,7 @@ Final review (one fix wave after the whole-branch review):
 14. R2: "Try fetching the current price" also replaces the other active runs on the ticker when its own insert stored the row (`fetchIbReferenceResult`'s `storedNow`, `replaceProvisional`, before 09:30 only; the pressed run's own send is unchanged).
 15. M1: the pass registry, `ibMorningBusy` and `ibMorningIdle` live in `pipeline/ib-morning-state.ts`, which breaks the import cycle between `wire/ib-premarket.ts` and `pipeline/ib-day.ts` (`ib-day.ts` re-exports both).
 
-Builder's calls the plan lists: `finalizePass` is the pass's loop over tickers, in `wire/ib-premarket.ts`, because `pipeline/ib-day.ts` is at 296 lines (the two modules import each other's functions, used at call time only); a pass's counts do not count the step's replacements, and the step's answer is logged by nothing; `ordersViewOf` puts `replacesProvisional` in the view only when it is true; `logPlan` sets `replacesProvisional = replacesSent && !plan.provisional && isProvisionalRow(newest sent row of the plan's day)`; only `referenceAfterCandles` awaits `ibMorningIdle` (the step inside a pass would wait on itself); the log prefix of the step is `[ib-reference]`.
+Builder's calls the plan lists: `finalizePass` is the pass's loop over tickers, in `wire/ib-premarket.ts`, because `pipeline/ib-day.ts` was at 296 lines (271 after the final-review wave; the import is one-way since the pass registry moved to `pipeline/ib-morning-state.ts`, item M1 above); a pass's counts do not count the step's replacements, and the step's answer is logged by nothing; `ordersViewOf` puts `replacesProvisional` in the view only when it is true; `logPlan` sets `replacesProvisional = replacesSent && !plan.provisional && isProvisionalRow(newest sent row of the plan's day)`; only `referenceAfterCandles` awaits `ibMorningIdle` (the step inside a pass would wait on itself); the log prefix of the step is `[ib-reference]`.
 
 ## Known limits
 
@@ -59,6 +59,7 @@ Builder's calls the plan lists: `finalizePass` is the pass's loop over tickers, 
 - **The basis of a provisional reference after "fix shares and price" with no split row** (195.6, first half, group G4): a provisional reference is the replay's last close, which a `manual` correction does not convert.
 - **A paused-only ticker is stored by the candle step alone.** The passes store for the tickers of active runs, as `askForSplits` lists them.
 - **After 09:30 nothing is replaced by itself**; a 04:00 candle first stored at 09:33 replaces nothing.
+- **`POST /reference` can answer 500 after it sent.** The read of the other runs on the ticker (`ibRunRepo.list()`, for `replaceProvisional`) comes after the pressed run's send and is not caught: if it throws, the price is stored and the pressed run's orders went out, but the answer is an error (no data is lost; a second press answers `final`).
 - **`POST /reference` can answer `stored` with the price another writer stored** between its plan read and its own insert; harmless, because the send deduplicates under the run lock (`resendIfChanged`).
 - **A "Resend" of a provisional plan before 04:30 of its order day (or the evening before) is a `provisional` row, not a sent row**, so that the 04:30 pass still plans and checks the run; the owner may therefore get the orders twice (once from the Resend, once from the 04:30 pass).
 
@@ -76,12 +77,15 @@ The minor findings of the reviews that were deferred, not fixed:
 - Task 4: `http-ib-reference-candle.test.ts` calls `orderDayPlan` outside `withRunLock`; its kept 09:00 reading duplicates the first GET test (the plan's F12 allowed it).
 - Task 6: the test of the step's wait for a running pass uses a 20 ms timing.
 - Task 7: the condition of `loggedRef` at `log-check.ts:40` is long.
+- Final-review wave: the two-run test of `ib-premarket-pass-step-only.test.ts` catches the old loop by its provider calls (the old `planRun` asked again and stored); a stronger version would answer null to the step and to the first run's plan and a price to the second run's, so that the old code's stranded run itself is what fails.
 
 ## Measured
 
 The blast radius the plan measured with a throw-away prototype on `62dba80` (the spec's commit on `main` 3e05891; baseline `bun test` 7545 pass / 380 skip / 0 fail, DB 7880 pass, smoke 1396, demo seed 195 checks): `bun test` 7496 pass / 380 skip / 40 fail (39 failing tests and `ib-reference-candle.test.ts`, which no longer loaded), DB suite 41 fail, smoke 5 failed labels (`e2e-ib.ts` day 6, `e2e-ib-splits.ts:216`, `e2e-ib-candles-end.ts` day 11 (2) and day 12 (1)). The 39 tests by area: the storing rule, the send after a split and the sim 13 + the file; call A 4; readings and the button 8; the pass's step 3; the candle step 0; the log check 1; the repository's answer 3 (2 unit, 1 DB); texts 7 server and package tests + 3 web tests found by grep.
 
 At the end of this branch (HEAD of Task 10, `4c823fb`): `bun run typecheck` clean; `bun test` 7604 pass / 381 skip / 0 fail (the skips are the DB-gated files, which self-skip without `TEST_DATABASE_URL`; the one more than the baseline is the new DB test 'reference prices: two inserts at once: one row, exactly one inserted'); the DB suite 7901 pass / 0 fail when it was last run (Task 3, the last task that touched a repository); the demo seed (`bun scripts/demo-seed.ts st_demo_ib_g1 --at 2026-11-30T10:00:00-05:00`) 195 of 195 checks, the scratch database dropped afterwards.
+
+After the final review's fix wave (`456c407`), run by the controller: `bun run typecheck` clean; `bun test` 7610 pass / 381 skip / 0 fail; the DB suite 7946 pass / 0 fail; the smoke `e2e OK — 1398 assertions passed`.
 
 ## Smoke
 
