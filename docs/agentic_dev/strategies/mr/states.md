@@ -24,8 +24,8 @@ stateDiagram-v2
 
 What each status means for mean reversion:
 - `active`: the 07:30 morning pipeline plans it (orders, ages, digest: [the morning pipeline](engine.md#the-morning-pipeline)); a screenshot handed in for the strategy `mr` can land on it ([how a screenshot reaches an MR run](capture.md#how-a-screenshot-reaches-an-mr-run)); `/status` lists it.
-- `paused`: not planned, so no order is written and its buckets do not age (the stored ages move only when a morning plans the run, or when a rebuild recomputes them from the buy dates, [the state follows the fill history](booking.md#the-state-follows-the-fill-history)); it is no candidate for an un-pinned screenshot; the dashboard, the close jobs and the candle job still count it.
-- `closed`: as `paused`, and the dashboard leaves it out; final.
+- `paused`: not planned, so no order is written and its held buckets do not age (the stored ages move only when a morning plans the run, when a buy opens a bucket, aged from its own date to today ([a buy](booking.md#a-buy)), or when a rebuild recomputes them from the buy dates, [the state follows the fill history](booking.md#the-state-follows-the-fill-history)); it is no candidate for an un-pinned screenshot; the dashboard, the close jobs and the candle job still count it.
+- `closed`: not planned and no candidate for an un-pinned screenshot; the dashboard, the close jobs and the candle job all leave it out; final.
 - Every status: a pinned screenshot reaches the run, and fills, pending confirms, corrections, the pool, the gaps and the cut-loss can be written: no mean-reversion write checks the status. Pausing or closing cancels no order: an open one rolls to `stale` the next morning.
 - Code: `apps/server/src/http/routes/runs.ts` (`RUN_TRANSITIONS`, `RUN_STATUSES_SERVER`, `runsRouter`), `apps/server/src/db/repos-mr-runs.ts` (`getMrRunRepos`, `updateStatus`, `updateStatusMany`), `apps/server/src/pipeline/day.ts` (`runMorningPipeline`), `apps/server/src/wire/capture.ts` (`onStatus`), `apps/server/src/wire/capture-route.ts` (`activeCandidates`)
 - Tests: `apps/server/test/http-runs.test.ts`, `apps/server/test/day.test.ts`
@@ -40,6 +40,7 @@ stateDiagram-v2
   empty --> held: a buy into it
   held --> held: a buy added, or a partial sell
   held --> force_sell: a morning ages it past 20 trading days
+  force_sell --> force_sell: a partial sell, or a morning's ageing
   held --> empty: a sell of all its shares
   force_sell --> empty: a sell of all its shares
   force_sell --> held: a rebuild (edit, delete, recalculation)
@@ -52,6 +53,7 @@ stateDiagram-v2
 | `empty` | `held` | a buy booked into it, a seeded position, or a buy replayed by a rebuild; its age starts at its buy date | `applyBuyFill`, `bookUnlocked`, `seedRun`, `rebuildState` |
 | `held` | `held` | a buy added ([adding a buy to a held bucket](booking.md#adding-a-buy-to-a-held-bucket)); a sell of part of its shares, which appends a tranche to `closed` ([partial fills](engine.md#partial-fills)) | `addBuyFill`, `applySellFill` |
 | `held` | `force_sell` | the morning plan: `advanceDay` adds 1 to its age and the age is above 20 ([ages and the forced exit](engine.md#ages-and-the-forced-exit)) | `advanceDay` |
+| `force_sell` | `force_sell` | a sell of part of its shares (the rest stays `force_sell`, a tranche is appended); each morning's plan adds 1 to its age | `applySellFill`, `advanceDay` |
 | `held` or `force_sell` | `empty` | a sell of all its shares; the order legs are retired ([retiring the legs](booking.md#retiring-the-legs-of-an-emptied-bucket)) | `applySellFill`, `retireLegs` |
 | `force_sell` | `held` | any rebuild books every bucket holding shares as `held`, with its age recomputed, until the next morning plans it ([known limits](edits.md#known-limits)) | `rebuildState` |
 | `held` or `force_sell` | `empty` | an edit, a delete or a recalculation whose history no longer has the bucket's shares | `rebuildState`, `deleteFill` |
@@ -110,29 +112,37 @@ Flags, not states: `needsBucket`, `dateAfterToday`, `mergeHint` and a substitute
 - Tests: `apps/server/test/booking-confirm-overrides.test.ts`, `apps/server/test/vision-review-reject.test.ts`
 
 ## A screenshot's capture row
-`captures.status` is one of `pending`, `parsed`, `unparseable`, `duplicate` and `confirmed` (`CaptureStatus`), but the code writes only `parsed` (a read that worked) and `unparseable` (one that failed: only a direct caller of `ingestCapture` gets there, since the routing stops a failed read earlier). A capture row belongs to one run and one image hash (unique); whether it is live is read from its rows, never stored.
+`captures.status` is one of `pending`, `parsed`, `unparseable`, `duplicate` and `confirmed` (`CaptureStatus`), but the code writes only `parsed` (a read that worked) and `unparseable` (one that failed: only a direct caller of `ingestCapture` gets there, since the routing stops a failed read earlier). A capture row belongs to one run and one image hash (unique). Whether a take-in of the same hash is refused is worked out at each take-in from two predicates, never stored: `hasLiveForCapture` (the capture has a `pending` row) and `hasOpenForCapture` (an `open` correction was recorded with this capture).
 
 ```mermaid
 stateDiagram-v2
-  [*] --> claimed: first take-in of the hash for the run
-  claimed --> live: pending rows written, or an open correction
-  claimed --> idle: no pending row and no open correction of its own
-  live --> live: the same screenshot again: duplicate
-  live --> idle: last pending row decided, no open correction
-  idle --> claimed: the same screenshot again: read again
+  state "parsed, hasLiveForCapture or hasOpenForCapture true" as parsedTaken
+  state "parsed, both false" as parsedFree
+  state "unparseable, both false" as unparseableFree
+  [*] --> parsedTaken: first take-in, pending rows or a new open correction written
+  [*] --> parsedFree: first take-in, nothing of its own left waiting
+  [*] --> unparseableFree: first take-in of a failed read, a direct caller only
+  parsedTaken --> parsedTaken: the same screenshot again, duplicate
+  parsedTaken --> parsedFree: last pending row decided, no open correction left
+  parsedFree --> parsedTaken: the same screenshot again, read again, rows written
+  parsedFree --> parsedFree: the same screenshot again, read again, nothing new
+  parsedFree --> unparseableFree: read again and failed
+  unparseableFree --> parsedTaken: read again, rows written
+  unparseableFree --> parsedFree: read again, nothing new
 ```
 
 | From | To | Trigger | Code |
 | --- | --- | --- | --- |
-| (none) | claimed | a hash this run has not seen: a row inserted with `parsed` (an insert that loses a race answers `duplicate`) | `claimCapture` |
-| claimed | live | at least one pending row written (the image is stored) or a new `open` correction recorded with this capture | `ingestCapture`, `recordCorrections` |
-| claimed | idle | only duplicates, or conflicts that leave no `open` correction of this capture (a reused correction keeps its first capture) | `matchCapturedFills`, `recordCorrections` |
-| live | live | the same screenshot again: `duplicate`, nothing written | `claimCapture` |
-| live | idle | its last `pending` row confirmed or rejected and no `open` correction of it left | `confirmPendingFill`, `rejectPendingFill`, `applyCorrection`, `dismissCorrection` |
-| idle | claimed | the same screenshot again: the row is reused, its status written again, `bookedEarlier` when it has a `confirmed` row ([the capture row and a re-sent screenshot](capture.md#the-capture-row-and-a-re-sent-screenshot)) | `claimCapture` |
+| (none) | `parsed`, a predicate true | a hash this run has not seen, read: the row is inserted with `parsed`, then at least one pending row is written (the image is stored) or a new `open` correction is recorded with this capture | `claimCapture`, `ingestCapture`, `recordCorrections` |
+| (none) | `parsed`, both false | the same, but only duplicates, or conflicts that leave no `open` correction of this capture (a reused correction keeps its first capture) | `matchCapturedFills`, `recordCorrections` |
+| (none) | `unparseable`, both false | a failed read handed straight to `ingestCapture`: the row is inserted with `unparseable` and the answer is `rejected` | `ingestCapture` |
+| (none) | (none) | an insert that loses the race on (run, hash): `duplicate`, nothing written | `claimCapture` |
+| a predicate true | the same | the same screenshot again: `duplicate`, nothing written | `claimCapture` |
+| `parsed`, a predicate true | `parsed`, both false | its last `pending` row confirmed or rejected and no `open` correction of it left | `confirmPendingFill`, `rejectPendingFill`, `applyCorrection`, `dismissCorrection` |
+| both false | by the new read | the same screenshot again: the row is reused and its status written again (`parsed` or `unparseable`), `bookedEarlier` when it has a `confirmed` row ([the capture row and a re-sent screenshot](capture.md#the-capture-row-and-a-re-sent-screenshot)) | `claimCapture` |
 
 The life of the image (kept or deleted with the last decision) is [the MR side of vision review](capture.md#the-mr-side-of-vision-review).
-- Code: `apps/server/src/db/schema.ts` (`captures`), `apps/server/src/domain/repo-types.ts` (`CaptureStatus`), `apps/server/src/domain/capture-claim.ts` (`claimCapture`), `apps/server/src/domain/booking.ts` (`ingestCapture`)
+- Code: `apps/server/src/db/schema.ts` (`captures`), `apps/server/src/domain/repo-types.ts` (`CaptureStatus`), `apps/server/src/domain/capture-claim.ts` (`claimCapture`, `hasLiveForCapture`, `hasOpenForCapture`), `apps/server/src/domain/booking.ts` (`ingestCapture`)
 - Tests: `apps/server/test/capture-claim.test.ts`, `apps/server/test/booking-capture-reupload.test.ts`
 
 ## A correction
