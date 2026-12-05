@@ -30,9 +30,12 @@ export interface IbOrdersView {
   early?: IbOrdersEarly
   /** The recorded splits the run has not answered: each is explained right after the head line. */
   assumedSplits: IbAssumedSplitLine[]
+  /** The answers whose ratio is not the recorded one, oldest first: each gets a line right after the assumed-split lines. Absent for none. */
+  splitMismatches?: IbSplitMismatchLine[]
   /** The days whose fills are assumed, oldest first: each is explained after the assumed splits. */
   assumedDays: IbAssumedDayLine[]
 }
+export interface IbSplitMismatchLine { effectiveOn: string; ratioNum: number; ratioDen: number; recordedNum: number; recordedDen: number }
 export interface IbSplitHoldView {
   runId: number; name: string; ticker: string; prevDate: string | null; prevClose: bigint | null; lastDate: string | null; lastClose: bigint | null
   /** What raised the hold: `premarket` words the two prices as the last close and the day's pre-market price; absent reads as the two closes. */
@@ -127,6 +130,9 @@ export function renderIbOrders(v: IbOrdersView, lang: Lang): string[] {
     ...(v.replacesSent && v.replacesProvisional ? [t('ib-orders-replace-provisional', lang)] : []),
     ...earlyLine(v.early, lang),
     ...assumedSplitLines(v.assumedSplits, lang),
+    ...(v.splitMismatches ?? []).map((m) => t('ib-split-ratio-mismatch', lang, {
+      date: m.effectiveOn, num: m.ratioNum, den: m.ratioDen, rnum: m.recordedNum, rden: m.recordedDen,
+    })),
     ...assumedDayBlocks(v.assumedDays, lang),
     modeLine(v, lang),
     t('ib-t-line', lang, { t: v.t, splits: v.splits }),

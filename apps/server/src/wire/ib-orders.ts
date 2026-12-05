@@ -10,12 +10,12 @@ import { broadcastNotice, type BroadcastDeps, type NoticeResult, type NoticeText
 /**
  * What an orders message is sent with: one "Split as assumed" button per assumed split, in the order given (oldest first), each naming
  * its day when there are several, then one "Filled as assumed" button for the newest assumed day without a flag.
- * Undefined when the plan has neither.
+ * A split dated after the plan's day gets none: its press would be answered with a refusal. Undefined when the plan has neither.
  */
 export function ibOrderButtons(
-  runId: number, plan: Pick<IbPlanView, 'assumedSplits' | 'assumedDays'>, lang: Lang,
+  runId: number, plan: Pick<IbPlanView, 'assumedSplits' | 'assumedDays' | 'date'>, lang: Lang,
 ): { reply_markup: ReturnType<typeof buildIbOrdersKeyboard> } | undefined {
-  const splits = plan.assumedSplits
+  const splits = plan.assumedSplits.filter((s) => s.effectiveOn <= plan.date)
   const through = ibAssumedThrough(plan.assumedDays)
   if (splits.length === 0 && through === null) return undefined
   const label = (date: string) => (splits.length === 1 ? t('ib-btn-split-assumed', lang) : t('ib-btn-split-assumed-dated', lang, { date }))
@@ -29,7 +29,7 @@ export function ibOrderButtons(
 
 /** An orders message as a notice: recorded once per chat, sent in chunks, with the plan's buttons under the last one. */
 export const ibOrdersNotice = (
-  runId: number, chunks: string[], plan: Pick<IbPlanView, 'assumedSplits' | 'assumedDays'>, lang: Lang,
+  runId: number, chunks: string[], plan: Pick<IbPlanView, 'assumedSplits' | 'assumedDays' | 'date'>, lang: Lang,
 ): NoticeText => ({ record: chunks.join('\n'), send: chunks, extra: ibOrderButtons(runId, plan, lang) })
 
 /**
@@ -38,7 +38,7 @@ export const ibOrdersNotice = (
  * Never rejects: a row or a message that fails is logged and does not stop the rest (`broadcastNotice`).
  */
 export function sendIbOrders(
-  deps: BroadcastDeps<number>, runId: number, chunks: string[], plan: Pick<IbPlanView, 'assumedSplits' | 'assumedDays'>, lang: Lang,
+  deps: BroadcastDeps<number>, runId: number, chunks: string[], plan: Pick<IbPlanView, 'assumedSplits' | 'assumedDays' | 'date'>, lang: Lang,
 ): Promise<NoticeResult> {
   return broadcastNotice(deps, runId, ibOrdersNotice(runId, chunks, plan, lang), { kind: 'ib-orders' })
 }

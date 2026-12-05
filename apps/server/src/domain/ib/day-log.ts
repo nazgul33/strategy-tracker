@@ -108,6 +108,7 @@ export function ordersViewOf(run: IbRunRow, cycle: IbCycleRow, plan: IbPlanView,
     orders: plan.orders.map((o) => ({ ...o, remarks: [...o.remarks] })), warnings: [...plan.warnings], replacesSent,
     ...(replacesProvisional ? { replacesProvisional } : {}),
     ...(early === undefined ? {} : { early }),
+    ...(plan.splitMismatches.length === 0 ? {} : { splitMismatches: plan.splitMismatches.map((m) => ({ ...m })) }),
     ...(plan.reverseAboveTenths === (cycle.splits - 1) * 10 ? {} : { reverseAbove: tenthsText(plan.reverseAboveTenths) }),
     ...assumedLinesOf(plan),
   }

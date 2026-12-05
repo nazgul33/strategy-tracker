@@ -1,15 +1,17 @@
 import { Hono, type Context } from 'hono'
-import { DomainError } from '@st/core'
+import { DomainError, type ISODate } from '@st/core'
 import { jsonBig, type HttpDeps } from '../app'
 import { parseId } from '../params'
 import { addIbFill, deleteIbFill, editIbFill, IbNotFoundError } from '../../domain/ib/booking'
 import { addIbCorrection, removeIbSplitAnswer } from '../../domain/ib/corrections'
+import { cycleEndedBySplit } from '../../domain/ib/cycles'
 import { correctionDto, fillDto } from '../../domain/ib/entry-views'
 import { nyNowOf } from '../../domain/ib/order-day'
 import { enterIbSplit } from '../../domain/ib/owner-split'
 import { removeIbOwnerSplit } from '../../domain/ib/owner-split-remove'
 import type { IbRunRow } from '../../domain/ib/repo-types'
-import type { IbReadDeps } from '../../domain/ib/runs'
+import { readLocked, type IbReadDeps } from '../../domain/ib/runs'
+import { withRunLock } from '../../domain/run-lock'
 import { settleAsAssumed, settleByHand } from '../../domain/ib/settle'
 import { undoIbSettle } from '../../domain/ib/settle-undo'
 import { decideIbSplitMerge } from '../../domain/ib/split-merge-run'
@@ -89,12 +91,13 @@ export function ibEntriesRouter(deps: HttpDeps): Hono {
     return c.body(null, 204)
   }, 'fillId'))
 
+  // Read under the run lock like every read of the run: the next cycle is frozen first, so the states and the cycles agree with the run page.
   r.get('/runs/:id/corrections', route(async (c, run) => {
-    const [rows, cycles, priceSplits] = await Promise.all([
-      deps.repos.ibCorrectionRepo.listForRun(run.id), deps.repos.ibCycleRepo.listForRun(run.id), deps.repos.priceSplitRepo.listForTicker(run.ticker),
-    ])
-    const states = splitStates({ cycles, priceSplits }, rows)
-    return c.json(jsonBig(rows.reverse().map((x) => correctionDto(x, cycles, states))))
+    const { parts } = await withRunLock(run.id, () => readLocked(run, readDeps()))
+    const rows = [...parts.corrections]
+    const states = splitStates(parts, rows)
+    const endedStands = (day: ISODate) => cycleEndedBySplit(parts, day) !== null
+    return c.json(jsonBig(rows.reverse().map((x) => correctionDto(x, parts.cycles, states, endedStands))))
   }))
   r.post('/runs/:id/corrections', route(async (c, run) => {
     const body = await readBody(c)

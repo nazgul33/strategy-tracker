@@ -12,8 +12,9 @@ export interface IbCorrectionDto {
   avgPrice: bigint | null; amountCents: number | null; note: string | null; createdAt: string; cycleSeq: number
   /** The current answer to a recorded split of the latest cycle: the one correction that can be taken back. */
   answersSplit: boolean
-  /** That answer is a split correction whose ratio is not the recorded one; `recordedRatio` is then the recorded one, null otherwise. */
+  /** That answer is a split correction whose ratio is not the recorded one. */
   ratioMismatch: boolean
+  /** The recorded ratio of the split this correction is the current answer to (any answer, not only a mismatch); null for any other correction. */
   recordedRatio: { ratioNum: number; ratioDen: number } | null
 }
 
@@ -34,14 +35,18 @@ export function fillDto(f: IbFillRow, cycles: readonly IbCycleRow[]): IbFillDto 
   }
 }
 
-/** `states`: the run's split states (`splitStates`), read from the same correction rows. */
-export function correctionDto(c: IbCorrectionRow, cycles: readonly IbCycleRow[], states: readonly IbSplitState[]): IbCorrectionDto {
+/**
+ * `states`: the run's split states (`splitStates`), read from the same correction rows. `endedStands(day)`: an ended cycle stands on the
+ * answer to the split of that day (`cycleEndedBySplit`), so it cannot be taken back and reads `answersSplit: false`.
+ */
+export function correctionDto(
+  c: IbCorrectionRow, cycles: readonly IbCycleRow[], states: readonly IbSplitState[], endedStands: (day: ISODate) => boolean,
+): IbCorrectionDto {
   const answered = splitAnsweredBy(states, c.id)
-  const ratioMismatch = answered?.ratioMismatch ?? false
   return {
     id: c.id, kind: c.kind, effectiveOn: c.effectiveOn, ratioNum: c.ratioNum, ratioDen: c.ratioDen, shares: c.shares, avgPrice: c.avgPrice,
     amountCents: c.amountCents, note: c.note, createdAt: c.createdAt, cycleSeq: cycleOfDate(cycles, c.effectiveOn).seq,
-    answersSplit: answered !== undefined, ratioMismatch,
-    recordedRatio: answered !== undefined && ratioMismatch ? { ratioNum: answered.ratioNum, ratioDen: answered.ratioDen } : null,
+    answersSplit: answered !== undefined && !endedStands(answered.effectiveOn), ratioMismatch: answered?.ratioMismatch ?? false,
+    recordedRatio: answered === undefined ? null : { ratioNum: answered.ratioNum, ratioDen: answered.ratioDen },
   }
 }

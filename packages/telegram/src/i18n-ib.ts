@@ -119,6 +119,10 @@ export const IB_CATALOG: Record<string, MsgEntry> = {
     en: 'Answer with the button, or on the run page: split as assumed, fix shares and price, or no split.',
     ko: '버튼으로 답하거나 런 페이지에서 답하세요: 가정대로 분할, 수량과 가격 수정, 분할 아님.',
   },
+  'ib-split-ratio-mismatch': {
+    en: 'Your answer to the split of {date} is {num}-for-{den}; the recorded split is {rnum}-for-{rden}. Take the answer back on the run\'s page and answer again.',
+    ko: '{date} 분할에 대한 답은 {num}대 {den}인데 기록된 분할은 {rnum}대 {rden}입니다. 런 페이지에서 답을 취소하고 다시 답하세요.',
+  },
   'ib-btn-split-assumed': { en: 'Split as assumed', ko: '가정대로 분할' },
   'ib-btn-split-assumed-dated': { en: 'Split as assumed ({date})', ko: '가정대로 분할 ({date})' },
   'ib-split-confirmed': {

@@ -63,15 +63,16 @@ async function logPlan(
 
 /**
  * Logs the order day's plan as the run page shows it. `blocked` writes nothing; `chunks` is the Telegram text, to be sent after the lock is
- * released, `assumedSplits` the splits that text asks the owner to answer and `assumedDays` the days it asks the owner to settle.
+ * released, `date` the plan's day, `assumedSplits` the splits that text asks the owner to answer and `assumedDays` the days it asks the owner
+ * to settle.
  */
 export function logIbPlan(
   run: IbRunRow, lang: Lang, deps: IbReadDeps,
-): Promise<'blocked' | { logId: number; chunks: string[]; assumedSplits: IbAssumedSplitView[]; assumedDays: IbAssumedDayView[] }> {
+): Promise<'blocked' | { logId: number; chunks: string[]; date: string; assumedSplits: IbAssumedSplitView[]; assumedDays: IbAssumedDayView[] }> {
   return withRunLock(run.id, async () => {
     const read = await orderDayPlan(run, deps)
     if (read.plan.blocked !== null) return 'blocked' as const
-    return { ...(await logPlan(read, sentAgainst(read.parts, read.plan) === 'differs', lang, deps)), assumedSplits: read.plan.assumedSplits, assumedDays: read.plan.assumedDays }
+    return { ...(await logPlan(read, sentAgainst(read.parts, read.plan) === 'differs', lang, deps)), date: read.plan.date, assumedSplits: read.plan.assumedSplits, assumedDays: read.plan.assumedDays }
   })
 }
 

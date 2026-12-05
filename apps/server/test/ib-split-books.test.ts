@@ -35,13 +35,13 @@ describe('an assumed split that breaks the books', () => {
     const { s, id } = await broken()
     const res = await s.req('POST', `/api/ib/runs/${id}/corrections`, { kind: 'manual', effectiveOn: SPLIT_DAY, shares: 10, avgPrice: '100' })
     expect(res.status).toBe(201)
-    expect((await s.req('GET', `/api/ib/runs/${id}`)).body.plan.blocked).not.toBe('split-books')
+    expect((await s.req('GET', `/api/ib/runs/${id}`)).body.plan.blocked).toBeNull()
   })
 
   test('the delete of the sell is accepted', async () => {
     const { s, id, sell } = await broken()
     expect((await s.req('DELETE', `/api/ib/runs/${id}/fills/${sell}`)).status).toBe(204)
-    expect((await s.req('GET', `/api/ib/runs/${id}`)).body.plan.blocked).not.toBe('split-books')
+    expect((await s.req('GET', `/api/ib/runs/${id}`)).body.plan.blocked).toBeNull()
   })
 
   test('a write that fails the books on its own, with no assumed split at fault, keeps its own code', async () => {

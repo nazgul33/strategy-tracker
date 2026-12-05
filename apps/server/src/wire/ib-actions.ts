@@ -72,12 +72,13 @@ export function makeIbActions(deps: IbActionDeps): { onIbAction(chatId: string, 
     try {
       run = await repos.ibRunRepo.get(runId)
       if (!run) return { text: t('ib-split-gone', lang) }
+      // The answer takes the recorded ratio, so the reply is worded from the record read before booking.
+      const recorded = (await repos.priceSplitRepo.listForTicker(run.ticker)).find((s) => s.effectiveOn === effectiveOn)
+      if (recorded === undefined) return { text: t('ib-split-gone', lang) }
       const id = await addIbCorrection(run, { kind: 'split', effectiveOn }, { repos, now: nyNowOf(deps) }, accept ? { acceptCycleEnd: true } : {})
       // Only a "no split" answer can store no row; a split answer always has an id.
       if (id === null) throw new Error(`ib split answer of ${effectiveOn} stored no row`)
-      const booked = (await repos.ibCorrectionRepo.listForRun(runId)).find((c) => c.id === id)
-      if (!booked || booked.ratioNum === null || booked.ratioDen === null) throw new Error(`ib correction ${id} holds no ratio`)
-      return { text: t('ib-split-confirmed', lang, { name: run.name, ticker: run.ticker, num: booked.ratioNum, den: booked.ratioDen, date: effectiveOn }) }
+      return { text: t('ib-split-confirmed', lang, { name: run.name, ticker: run.ticker, num: recorded.numerator, den: recorded.denominator, date: effectiveOn }) }
     } catch (e) {
       const reply = run ? cycleEndReply(run, e, `ib:sc:${runId}:${effectiveOn}`) : null
       if (reply) return reply
