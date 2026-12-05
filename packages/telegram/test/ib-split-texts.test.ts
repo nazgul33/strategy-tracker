@@ -18,6 +18,15 @@ describe('renderIbSplitHold with the pre-market trigger', () => {
     ])
   })
 
+  test('with orders sent today it says to cancel them, between the prices and the answers; null or absent adds nothing', () => {
+    const lines = renderIbSplitHold({ ...view, sentAt: '04:30' }, 'en').split('\n')
+    expect(lines).toHaveLength(4)
+    expect(lines[2]).toBe('The orders sent today at 04:30 New York were computed on the old share count: cancel them at your broker.')
+    expect(lines[3]).toStartWith('No orders today.')
+    expect(renderIbSplitHold({ ...view, sentAt: '04:30' }, 'ko').split('\n')[2]).toBe('오늘 뉴욕 시간 04:30에 보낸 주문은 이전 보유 수량으로 계산되었습니다. 증권사에서 취소하세요.')
+    expect(renderIbSplitHold({ ...view, sentAt: null }, 'en')).toBe(renderIbSplitHold(view, 'en'))
+  })
+
   test('the closes and missing triggers read as before', () => {
     const closes = { ...view, trigger: 'closes' as const }
     expect(renderIbSplitHold(closes, 'en').split('\n')[1]).toBe('The last two closes: 2026-12-07 $100.00, 2026-12-08 $50.50.')

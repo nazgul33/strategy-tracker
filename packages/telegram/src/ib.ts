@@ -37,6 +37,8 @@ export interface IbSplitHoldView {
   runId: number; name: string; ticker: string; prevDate: string | null; prevClose: bigint | null; lastDate: string | null; lastClose: bigint | null
   /** What raised the hold: `premarket` words the two prices as the last close and the day's pre-market price; absent reads as the two closes. */
   trigger?: 'closes' | 'missing' | 'premarket'
+  /** The New York time (HH:MM) of the newest orders sent today, when there are some: the `premarket` message then tells the owner to cancel them. */
+  sentAt?: string | null
 }
 export interface IbStatusView {
   runId: number; ticker: string; shares: number; cashCents: number; kind: string | null; reverseDay: number; t: string | null
@@ -147,7 +149,8 @@ export function renderIbSplitHold(v: IbSplitHoldView, lang: Lang): string {
     const line = t('ib-split-premarket', lang, {
       lastDate: v.prevDate ?? '?', lastClose: v.prevClose === null ? '?' : px(v.prevClose), date: v.lastDate ?? '?', price: v.lastClose === null ? '?' : px(v.lastClose),
     })
-    return [t('ib-split-head-premarket', lang, { name: v.name, ticker: v.ticker }), line, t('ib-split-answer', lang)].join('\n')
+    const cancel = v.sentAt ? [t('ib-split-sent-cancel', lang, { time: v.sentAt })] : []
+    return [t('ib-split-head-premarket', lang, { name: v.name, ticker: v.ticker }), line, ...cancel, t('ib-split-answer', lang)].join('\n')
   }
   const moved = v.prevClose !== null && v.lastClose !== null
   const closes = v.prevClose !== null && v.lastClose !== null

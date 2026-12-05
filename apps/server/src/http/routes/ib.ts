@@ -4,14 +4,15 @@ import { ibCyclesRouter } from './ib-cycles'
 import { ibEntriesRouter, ibRunParam } from './ib-entries'
 import { ibLogRouter } from './ib-log'
 import { ibPendingRouter } from './ib-pending'
-import { ibReferenceRouter } from './ib-reference'
+import { httpReplaceEnv, ibReferenceRouter } from './ib-reference'
 import { ibSettingsRouter } from './ib-settings'
 import { ibSimRouter } from './ib-sim'
 import { ibVisionReviewRouter } from './ib-vision-review'
 import { RUN_STATUSES_SERVER } from './runs'
 import { IbNameTakenError } from '../../domain/ib/repo-types'
-import { nyNowOf } from '../../domain/ib/order-day'
+import { nyNowOf, orderDay } from '../../domain/ib/order-day'
 import { IbBadInput, loadIbDetail, loadIbSummaries, parseIbCreate, setIbStatus } from '../../domain/ib/runs'
+import { holdSplitJumps } from '../../wire/ib-split-jump'
 
 export { ibRunParam }
 
@@ -44,9 +45,15 @@ export function ibRouter(deps: HttpDeps): Hono {
     const body = await c.req.json().catch(() => ({}))
     const status = body?.status
     if (!(RUN_STATUSES_SERVER as readonly unknown[]).includes(status)) return c.json({ error: 'invalid status' }, 400)
-    const result = await setIbStatus(run, status, readDeps())
+    const now = nyNowOf(deps)
+    const result = await setIbStatus(run, status, { repos: deps.repos, now })
     if (result === 'invalid-transition') return c.json({ error: 'invalid transition' }, 409)
     if (result === 'split-hold') return c.json({ error: 'ib-split-hold' }, 409)
+    // A price stored while the run was paused may show a split on its own morning: the resumed run is held at once.
+    if (status === 'active' && orderDay(now) === now.today) {
+      const resumed = await deps.repos.ibRunRepo.get(run.id)
+      if (resumed) await holdSplitJumps(httpReplaceEnv(deps), resumed.ticker, [resumed])
+    }
     return c.json({ ok: true })
   })
   r.route('/', ibSettingsRouter(deps))

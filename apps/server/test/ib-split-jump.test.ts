@@ -45,6 +45,21 @@ describe('splitJumpOf', () => {
     expect(splitJumpOf(parts, storedRef, morning, IB_TODAY, today)).toBeNull()
   })
 
+  test('an owner\'s split recorded for today converts the pre-split close: lastClose reads 500_000n and 505_000n is no jump, with the row absent it is', async () => {
+    const without = await read()
+    expect(without.morning.lastClose).toBe(1_000_000n)
+    expect(splitJumpOf(without.parts, ref(505_000n), without.morning, IB_TODAY, IB_TODAY)).not.toBeNull()
+    const split = await read({ owner: true })
+    expect(split.morning.lastClose).toBe(500_000n)
+    expect(splitJumpOf(split.parts, ref(505_000n), split.morning, IB_TODAY, IB_TODAY)).toBeNull()
+  })
+
+  test('a provider\'s split recorded for today leaves the stored close as it is, which the recorder\'s refresh has adjusted already: 500_000n, no jump', async () => {
+    const split = await read({ provider: true, close: 500_000n })
+    expect(split.morning.lastClose).toBe(500_000n)
+    expect(splitJumpOf(split.parts, ref(505_000n), split.morning, IB_TODAY, IB_TODAY)).toBeNull()
+  })
+
   test('a cash correction dated today is no answer: the jump stands', async () => {
     const { morning } = await read()
     const cash = { id: 1, runId: 1, kind: 'cash' as const, effectiveOn: IB_TODAY, ratioNum: null, ratioDen: null, shares: null, avgPrice: null, amountCents: 100, note: null, createdAt: 'x' }
