@@ -20,6 +20,8 @@ const WEB_LINK_RE = /^(https?|mailto):/i
 const HEADING_RE = /^#{1,6}[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/
 const FORBIDDEN_RE = /[\u3400-\u4DBF\u4E00-\u9FFF\u0400-\u04FF]/g
 const GLOB_CHARS_RE = /[*?{]/
+const PLACEHOLDER_RE = /^<[^<>]+>$/
+const WORD_CHAR_RE = /[A-Za-z0-9_$]/
 
 /** Backticked spans that name a repo-root path, in order, fenced blocks included. */
 export function pathTokens(md: string): string[] {
@@ -28,6 +30,11 @@ export function pathTokens(md: string): string[] {
 
 /** Each path of each `- Code:` line, with the backticked spans inside the parentheses that follow it. */
 export function codeLines(md: string): { path: string; symbols: string[] }[] {
+  return codeSpans(md).filter((c) => PATH_RE.test(c.path))
+}
+
+/** Every backticked span outside the parentheses of each `- Code:` line, repo-root path or not, with its symbols. */
+function codeSpans(md: string): { path: string; symbols: string[] }[] {
   const out: { path: string; symbols: string[] }[] = []
   for (const line of md.split('\n')) {
     if (!CODE_LINE_RE.test(line)) continue
@@ -37,8 +44,7 @@ export function codeLines(md: string): { path: string; symbols: string[] }[] {
       if (m[0] === '(') depth++
       else if (m[0] === ')') depth = Math.max(0, depth - 1)
       else if (depth > 0) current?.symbols.push(m[1])
-      else if (PATH_RE.test(m[1])) out.push((current = { path: m[1], symbols: [] }))
-      else current = null
+      else out.push((current = { path: m[1], symbols: [] }))
     }
   }
   return out
@@ -125,12 +131,16 @@ function checkFile(repo: Repo, file: string, add: Add): void {
   const bytes = repo.bytes(file)
   const md = repo.read(file)
   for (const token of pathTokens(md)) if (!repo.exists(token)) add(file, RULE.path, `missing path ${token}`)
+  for (const { path } of codeSpans(md)) {
+    if (!PATH_RE.test(path) && !PLACEHOLDER_RE.test(path)) add(file, RULE.path, `Code path not repo-root ${path}`)
+  }
   for (const { path, symbols } of codeLines(md)) {
     if (!repo.exists(path)) continue
     const bodies = repo.filesOf(path).map((f) => repo.read(f))
     for (const symbol of symbols) {
       const word = symbolWord(symbol)
-      if (word === '' || !bodies.some((b) => hasWord(b, word))) add(file, RULE.symbol, `symbol ${symbol} not found in ${path}`)
+      if (!WORD_CHAR_RE.test(word)) add(file, RULE.symbol, `bad symbol ${symbol}`)
+      else if (!bodies.some((b) => hasWord(b, word))) add(file, RULE.symbol, `symbol ${symbol} not found in ${path}`)
     }
   }
   for (const target of linkTargets(md)) {
@@ -169,9 +179,9 @@ function checkLinked(repo: Repo, docs: string[], agents: boolean, add: Add): voi
   }
 }
 
-/** The word a `Code:` symbol is looked for as: cut at its first `(`, then at its last `.`. */
+/** The word a `Code:` symbol is looked for as: cut at its first `(`, a trailing `.*` (a catalog family) taken off, then cut at its last `.`. */
 function symbolWord(symbol: string): string {
-  const head = symbol.split('(')[0]
+  const head = symbol.split('(')[0].replace(/\.\*$/, '')
   return head.slice(head.lastIndexOf('.') + 1)
 }
 

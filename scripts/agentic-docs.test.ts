@@ -1,5 +1,5 @@
-import { describe, test, expect } from 'bun:test'
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'
+import { describe, test, expect, afterAll } from 'bun:test'
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { pathTokens, codeLines, linkTargets, slug, forbiddenChars, checkDocs, TOPIC_MAX_BYTES } from './agentic-docs-check'
@@ -8,8 +8,14 @@ import { headingSlugs, INDEX_MAX_BYTES, AGENTS_MAX_BYTES } from './agentic-docs-
 const ROOT = join(import.meta.dir, '..')
 const IB = 'docs/agentic_dev/strategies/ib'
 
+const roots: string[] = []
+afterAll(() => {
+  for (const root of roots) rmSync(root, { recursive: true, force: true })
+})
+
 function tree(files: Record<string, string>): string {
   const root = mkdtempSync(join(tmpdir(), 'agentic-docs-'))
+  roots.push(root)
   for (const [p, body] of Object.entries(files)) {
     mkdirSync(dirname(join(root, p)), { recursive: true })
     writeFileSync(join(root, p), body)
@@ -94,7 +100,7 @@ describe('more rules', () => {
   test('linkTargets skips links written as code', () => {
     expect(linkTargets('`[a](x.md)`\n```\n[b](y.md)\n```\n[c](z.md)\n')).toEqual(['z.md'])
   })
-  test('a glob must match a file and a token ending in / must be a directory', () => {
+  test('a glob must match a path and a token ending in / must be a directory', () => {
     const t = tree({ ...CLEAN, [`${IB}/a.md`]: '# IB: A\n`apps/*.ts` `apps/{x,y}.ts` `apps/` `apps/*.js` `apps/x.ts/`\n' })
     expect(checkDocs(t, { agents: false })).toEqual([
       `${IB}/a.md: missing path apps/*.js`,
@@ -108,6 +114,26 @@ describe('more rules', () => {
   test('a symbol is cut at its first ( and its last ., and a glob path searches every file it matches', () => {
     const t = tree({ ...CLEAN, 'apps/z.ts': 'export const repo = { hold() {} }\n', [`${IB}/a.md`]: '# IB: A\n- Code: `apps/x.ts` (`m.f(a, b)`), `apps/*.ts` (`repo.tickers.hold`, `nope`)\n' })
     expect(checkDocs(t, { agents: false })).toEqual([`${IB}/a.md: symbol nope not found in apps/*.ts`])
+  })
+  test('a Code path that is not repo-root is reported, a <placeholder> is not', () => {
+    const t = tree({ ...CLEAN, [`${IB}/a.md`]: '# IB: A\n- Code: `domain/ib/x.ts` (`f`), `apps/x.ts` (`f`), `x.ts`\n- Code: `<path>` (`<symbol>`)\n' })
+    expect(checkDocs(t, { agents: false })).toEqual([
+      `${IB}/a.md: Code path not repo-root domain/ib/x.ts`,
+      `${IB}/a.md: Code path not repo-root x.ts`,
+    ])
+  })
+  test('a symbol ending in .* is checked by its prefix', () => {
+    const t = tree({ ...CLEAN, 'apps/cat.json': '{ "ib.fetchRef.stored": "x" }\n', [`${IB}/a.md`]: '# IB: A\n- Code: `apps/cat.json` (`ib.fetchRef.*`, `ib.other.*`)\n' })
+    expect(checkDocs(t, { agents: false })).toEqual([`${IB}/a.md: symbol ib.other.* not found in apps/cat.json`])
+  })
+  test('a symbol with no word character is refused', () => {
+    const t = tree({ ...CLEAN, [`${IB}/a.md`]: '# IB: A\n- Code: `apps/x.ts` (`*`, `.*`, `f.`, `--`, `f`)\n' })
+    expect(checkDocs(t, { agents: false })).toEqual([
+      `${IB}/a.md: bad symbol *`,
+      `${IB}/a.md: bad symbol .*`,
+      `${IB}/a.md: bad symbol f.`,
+      `${IB}/a.md: bad symbol --`,
+    ])
   })
   test('a same-file anchor, an index over its cap and forbidden characters', () => {
     const t = tree({
