@@ -5,15 +5,15 @@ import { checkBooked } from './entry'
 import { loadIbParts, type IbLoadRepos, type IbParts } from './load'
 import { orderDay, type NyNow } from './order-day'
 import type { IbCorrectionRepo, IbRunRepo, IbRunRow } from './repo-types'
-import { explainsHold, openSplitHold } from './split-hold-rule'
+import { releaseExplainedHold } from './split-hold'
 
 export interface IbSplitDeps { repos: IbLoadRepos & { priceSplitRepo: PriceSplitRepo; ibRunRepo: IbRunRepo; ibCorrectionRepo: IbCorrectionRepo }; now: NyNow }
 
-const isLive = (parts: IbParts): boolean => parts.run.status === 'active' || parts.run.status === 'paused'
+const isLive = (run: Pick<IbRunRow, 'status'>): boolean => run.status === 'active' || run.status === 'paused'
 
 /** The parts of the live runs (active, paused) of `runs`, as of the order day `target`. Call inside their locks (`withTickerLocks`). */
 export const liveParts = (runs: readonly IbRunRow[], repos: IbSplitDeps['repos'], target: ISODate): Promise<IbParts[]> =>
-  Promise.all(runs.filter((r) => r.status === 'active' || r.status === 'paused').map((r) => loadIbParts(r, repos, target)))
+  Promise.all(runs.filter(isLive).map((r) => loadIbParts(r, repos, target)))
 
 /** Whether the booked entries of the run's latest cycle pass the books check and the cycle-end check. A run with no cycle passes. */
 function holds(parts: IbParts, target: ISODate): boolean {
@@ -34,7 +34,7 @@ function holds(parts: IbParts, target: ISODate): boolean {
  * that assumes a split. A split change is not held against the assumed days of another run.
  */
 export function brokenBy(runs: readonly IbParts[], change: (parts: IbParts) => IbParts, target: ISODate): number[] {
-  return runs.filter((p) => isLive(p) && holds(p, target) && !holds(change(p), target)).map((p) => p.run.id).sort((a, b) => a - b)
+  return runs.filter((p) => isLive(p.run) && holds(p, target) && !holds(change(p), target)).map((p) => p.run.id).sort((a, b) => a - b)
 }
 
 /** Every live run of `runs` whose latest cycle ends with the change and did not end before, ascending id. `day` is the split's day. */
@@ -44,7 +44,7 @@ export function endedBy(runs: readonly IbParts[], change: (parts: IbParts) => Ib
     const cycle = parts.cycles.at(-1)
     return cycle !== undefined && endsCycleAfter(parts, cycle, horizon, null) !== null
   }
-  return runs.filter((p) => isLive(p) && !ends(p) && ends(change(p))).map((p) => p.run.id).sort((a, b) => a - b)
+  return runs.filter((p) => isLive(p.run) && !ends(p) && ends(change(p))).map((p) => p.run.id).sort((a, b) => a - b)
 }
 
 /**
@@ -65,15 +65,16 @@ export function refusedUntilSettled(check: () => void): DomainError | null {
 /**
  * After an owner's split dated `effectiveOn` is stored: every run of `runs` held `split-suspected` whose open hold the split explains
  * (`explainsHold`, the window a recorded split releases by) ends its hold on the order day and is active again. Call inside the runs' locks.
+ * No orders are sent for a released run (spec decision 7 ties the send to a recorded provider split; the run page's `sent` and "Resend" cover it).
+ * The split and its answer are stored already: a run that cannot be released is logged and the others go on, and the entry stands.
  */
 export async function releaseExplainedSiblings(runs: readonly IbRunRow[], deps: IbSplitDeps, effectiveOn: ISODate): Promise<void> {
-  const { repos, now } = deps
   for (const r of runs) {
     if (r.status !== 'paused' || r.holdReason !== 'split-suspected') continue
-    const hold = openSplitHold(await repos.ibHoldRepo.listForRun(r.id))
-    if (hold === null || !explainsHold(hold, effectiveOn)) continue
-    await repos.ibHoldRepo.closeOpen(r.id, orderDay(now))
-    await repos.ibRunRepo.updateStatus(r.id, 'active', null)
-    console.log('ib split hold released by an owner\'s split:', { runId: r.id, splitOn: effectiveOn })
+    try {
+      await releaseExplainedHold(deps.repos, r.id, effectiveOn, orderDay(deps.now), 'an owner\'s split', { runId: r.id, splitOn: effectiveOn })
+    } catch (e) {
+      console.error('ib split hold not released by an owner\'s split:', { runId: r.id, splitOn: effectiveOn }, String(e))
+    }
   }
 }

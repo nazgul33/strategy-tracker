@@ -1,6 +1,6 @@
 import { describe, it, expect, spyOn } from 'bun:test'
 import { newIbRun, seedClose, seedIbCorrection, seedIbFill, startCycleOn } from './ib-http-fixture'
-import { addRun, DAY, enter, hold, position, sell, THU_AM } from './ib-owner-split-fixture'
+import { addRun, DAY, enter, position, sell, THU_AM } from './ib-owner-split-fixture'
 
 const split = (effectiveOn: string, ratioNum = 3, ratioDen = 2) => ({ effectiveOn, ratioNum, ratioDen })
 const HALVE = split(DAY, 1, 2)
@@ -12,7 +12,8 @@ describe('IB split entered by hand: the other runs on the ticker', () => {
     const closes = await addRun(s, 10, 'closes')
     const premarket = await addRun(s, 10, 'premarket')
     // a closes hold from DAY is about the split of 2026-12-07 (the previous trading day): a split of 2026-12-04 is before that window
-    await hold(s, closes)
+    await s.f.repos.ibRunRepo.updateStatus(closes, 'paused', 'split-suspected')
+    await s.f.repos.ibHoldRepo.insert({ runId: closes, fromDate: DAY, toDate: null, reason: 'split-suspected', splitTrigger: 'closes', priceBefore: 900_000n, priceAfter: 450_000n })
     await s.f.repos.ibRunRepo.updateStatus(premarket, 'paused', 'split-suspected')
     await s.f.repos.ibHoldRepo.insert({ runId: premarket, fromDate: DAY, toDate: null, reason: 'split-suspected', splitTrigger: 'premarket', priceBefore: 900_000n, priceAfter: 450_000n })
     const statusOf = (runId: number) => s.f.ib.runs.find((r) => r.id === runId)!
@@ -34,6 +35,47 @@ describe('IB split entered by hand: the other runs on the ticker', () => {
     expect(statusOf(id).status).toBe('active')
     expect(log.mock.calls.map((c) => c[1])).toEqual([{ runId: closes, splitOn: '2026-12-07' }, { runId: premarket, splitOn: DAY }])
     log.mockRestore()
+  })
+
+  it('a split dated after the windows releases neither hold, though an answer that covers a hold would', async () => {
+    const { s, id } = await position()
+    const closes = await addRun(s, 10, 'closes')
+    const premarket = await addRun(s, 10, 'premarket')
+    for (const [runId, splitTrigger] of [[closes, 'closes'], [premarket, 'premarket']] as const) {
+      await s.f.repos.ibRunRepo.updateStatus(runId, 'paused', 'split-suspected')
+      await s.f.repos.ibHoldRepo.insert({ runId, fromDate: DAY, toDate: null, reason: 'split-suspected', splitTrigger, priceBefore: 900_000n, priceAfter: 450_000n })
+    }
+    s.setNow(THU_AM)
+    // 12-09 is after the closes hold's last date (12-07) and is not the premarket hold's day (12-08), but on or after both (`coversHold`)
+    expect((await enter(s, id, split('2026-12-09'))).status).toBe(201)
+    for (const runId of [closes, premarket]) {
+      expect([s.f.ib.runs.find((r) => r.id === runId)!.status, s.f.ib.holds.find((h) => h.runId === runId)!.toDate]).toEqual(['paused', null])
+    }
+  })
+
+  it('a sibling that cannot be released is logged, the others are released and the entry stands', async () => {
+    const error = spyOn(console, 'error').mockImplementation(() => {})
+    const log = spyOn(console, 'log').mockImplementation(() => {})
+    try {
+      const { s, id } = await position()
+      const failing = await addRun(s, 10, 'failing')
+      const released = await addRun(s, 10, 'released')
+      for (const runId of [failing, released]) {
+        await s.f.repos.ibRunRepo.updateStatus(runId, 'paused', 'split-suspected')
+        await s.f.repos.ibHoldRepo.insert({ runId, fromDate: DAY, toDate: null, reason: 'split-suspected', splitTrigger: 'closes' })
+      }
+      const closeOpen = s.f.repos.ibHoldRepo.closeOpen
+      s.f.repos.ibHoldRepo.closeOpen = async (runId, toDate) => { if (runId === failing) throw new Error('down'); return closeOpen(runId, toDate) }
+      const res = await enter(s, id, split('2026-12-07'))
+      expect(res).toEqual({ status: 201, body: { id: s.f.ib.corrections[0]!.id, applied: true } })
+      expect(s.f.priceSplits.map((r) => r.effectiveOn)).toEqual(['2026-12-07'])
+      const statusOf = (runId: number) => s.f.ib.runs.find((r) => r.id === runId)!.status
+      expect([statusOf(failing), statusOf(released)]).toEqual(['paused', 'active'])
+      expect(error.mock.calls.map((c) => c[1])).toEqual([{ runId: failing, splitOn: '2026-12-07' }])
+    } finally {
+      error.mockRestore()
+      log.mockRestore()
+    }
   })
 
   it('the entry\'s refusal lists every run it breaks, ascending', async () => {

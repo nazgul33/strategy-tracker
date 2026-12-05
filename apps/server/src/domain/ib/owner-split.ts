@@ -65,6 +65,8 @@ export function enterIbSplit(run: IbRunRow, body: unknown, deps: IbSplitDeps, ac
     const heldBack = refusedUntilSettled(() => checkWrite(parts, then, latest, effectiveOn, target))
     // Every other live run on the ticker will assume the split, or read it through the answer it already has for that day.
     const others = onTicker.filter((r) => r.id !== run.id)
+    // Only the removal and the merge check `endedBy`: an entry cannot end another run's cycle by itself, because that run assumes the owner's
+    // split and an end that rests on an unanswered split is no end (the run waits).
     const broken = brokenBy(await liveParts(others, deps.repos, target), (p) => ({ ...p, priceSplits: withSplit(p.priceSplits) }), target)
     if (broken.length > 0) throw new IbSplitOthersError('ib-split-breaks-run', broken)
     if (heldBack !== null) throw heldBack

@@ -7,7 +7,7 @@ import { nyNowOf, orderDay } from '../domain/ib/order-day'
 import { referencePrice } from '../domain/ib/reference-price'
 import type { IbDayLogRepo, IbRunRepo, IbRunRow } from '../domain/ib/repo-types'
 import { SENT_KINDS } from '../domain/ib/sent-orders'
-import { explainsHold, openSplitHold } from '../domain/ib/split-hold-rule'
+import { releaseExplainedHold } from '../domain/ib/split-hold'
 import type { NewPriceSplit } from '../domain/repo-types'
 import { withRunLock } from '../domain/run-lock'
 import type { BroadcastDeps } from './broadcast'
@@ -60,12 +60,8 @@ export async function releaseExplainedHolds(deps: IbAfterSplitDeps, split: { tic
       const answered = await withRunLock(id, async () => {
         const run = await repos.ibRunRepo.get(id)
         if (!run || run.status !== 'paused' || run.holdReason !== 'split-suspected') return null
-        const hold = openSplitHold(await repos.ibHoldRepo.listForRun(id))
-        if (hold === null || !explainsHold(hold, split.effectiveOn)) return null
-        // Not `releaseSplitHold`: it gates on `coversHold`, which refuses a day strictly inside this window, and it needs `IbReadDeps`.
-        await repos.ibHoldRepo.closeOpen(id, orderDay(now))
-        await repos.ibRunRepo.updateStatus(id, 'active', null)
-        console.log('ib split hold released by a recorded split:', { runId: id, ticker: normTicker(split.ticker), splitOn: split.effectiveOn })
+        const hold = await releaseExplainedHold(repos, id, split.effectiveOn, orderDay(now), 'a recorded split', { runId: id, ticker: normTicker(split.ticker), splitOn: split.effectiveOn })
+        if (hold === null) return null
         const sent = await repos.ibDayLogRepo.latestForDate(id, today, SENT_KINDS)
         return hold.fromDate === today && sent === null ? { ...run, status: 'active' as const, holdReason: null } : undefined
       })
