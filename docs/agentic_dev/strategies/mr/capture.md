@@ -73,7 +73,7 @@ A row with any of these is sent on Telegram without Yes / No buttons, with one l
 - Spec: `docs/superpowers/specs/2026-11-16-pending-vision-review-design.md` (Server surface), `docs/superpowers/specs/2026-11-12-manual-fill-ticker-design.md`, `docs/superpowers/decisions/2026-11-22-followup-issues.md` (ruling 10)
 
 ## Rejecting a pending fill
-`rejectPendingFill`, from `POST /api/pending/:id/reject` (body `{ keepImage }`) or a Telegram No: a row that is not pending answers null (409 `not-pending`). Under the run lock the row is read again, a requested keep is written first, the row flips to `rejected` (a lost race: null), then the review record is written; a failure there answers `archived: false`. A rejected trade is not counted by the dedup, so the same screenshot read again proposes it again.
+`rejectPendingFill`, from `POST /api/pending/:id/reject` (body `{ keepImage }`) or a Telegram No: a row that is not pending answers null (409 `not-pending`). Under the run lock the row is read again, a requested keep is written first, the row flips to `rejected` (a lost race: null), then the review record is written; a failure there answers `archived: false`. What a later read of the same trade does: [Duplicates and conflicts](#duplicates-and-conflicts).
 - Code: `apps/server/src/domain/confirm-pending.ts` (`rejectPendingFill`)
 - Tests: `apps/server/test/vision-review-reject.test.ts`, `apps/server/test/http-pending-routes.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-16-pending-vision-review-design.md` (Lifecycle)

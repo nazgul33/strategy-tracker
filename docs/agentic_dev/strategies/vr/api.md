@@ -47,4 +47,4 @@ Main code: `apps/server/src/http/routes/vr.ts`, `apps/server/src/http/routes/vr-
 
 ## Shared routes the VR pages use
 These are not VR routes: `POST /api/captures` takes a VR run id as `runId` or the strategy `vr` (`docs/agentic_dev/shared/capture-and-bot.md`), `GET /api/captures/:id/image` serves a waiting row's screenshot, `GET /api/runs/:id/notifications` feeds the Alerts tab for a run of any strategy (`docs/agentic_dev/shared/notices.md`), `GET /api/dashboard` values VR runs (`docs/agentic_dev/shared/dashboard.md`) and `POST /api/trigger/morning` runs the morning pipeline with its VR step (`docs/agentic_dev/shared/jobs.md`).
-- Code: `apps/server/src/http/app.ts` (`createApp`), `apps/server/src/http/routes/runs.ts` (`runsRouter`)
+- Code: `apps/server/src/http/app.ts` (`createApp`), `apps/server/src/http/routes/runs.ts` (`runsRouter`), `apps/server/src/http/routes/vision-review.ts` (`visionReviewRouter`)

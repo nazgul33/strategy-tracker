@@ -4,7 +4,7 @@ Read with: [engine.md](engine.md), [booking.md](booking.md), [edits.md](edits.md
 Main code: `apps/server/src/db/schema.ts`, `apps/server/src/domain/repo-types.ts`, `packages/core/src/domain.ts`, `packages/core/src/fills.ts`, `apps/server/src/http/routes/runs.ts`, `apps/server/src/domain/retire-legs.ts`, `apps/server/src/domain/capture-claim.ts`, `apps/server/src/domain/correction-types.ts`
 
 ## Run status
-`strategy_runs.status` is `active`, `paused` or `closed` (`RunStatus`); the table of moves, `RUN_TRANSITIONS`, is shared by the three strategies ([run status and its transitions](../../shared/runs-and-locks.md#run-status-and-its-transitions)). A mean-reversion run is created `active` by `POST /api/runs`. `PATCH /api/runs/:id` checks the status value (400 `invalid status`), then that the id is a mean-reversion run (404 `not found`), then the move (409 `invalid transition`); it takes no run lock and writes only a run that has an `mr_runs` row. `POST /api/runs/bulk-status` moves in one `UPDATE` only the listed mean-reversion runs whose status may move to the target and answers how many moved; the others are left as they are.
+`strategy_runs.status` is `active`, `paused` or `closed` (`RunStatus`); the table of moves, `RUN_TRANSITIONS`, with `POST /api/runs/bulk-status` ([run status and its transitions](../../shared/runs-and-locks.md#run-status-and-its-transitions)), which rows the status writes touch ([`runRepo`](../../shared/runs-and-locks.md#runrepo-returns-mean-reversion-runs-only)) and which routes take no run lock ([`withRunLock`](../../shared/runs-and-locks.md#withrunlock-one-in-process-lock-per-run-not-reentrant)) are shared. A mean-reversion run is created `active` by `POST /api/runs`. `PATCH /api/runs/:id` checks the status value (400 `invalid status`), then that the id is a mean-reversion run (404 `not found`), then the move (409 `invalid transition`).
 
 ```mermaid
 stateDiagram-v2
@@ -39,7 +39,7 @@ stateDiagram-v2
   [*] --> empty: run created
   empty --> held: a buy into it
   held --> held: a buy added, or a partial sell
-  held --> force_sell: a morning ages it past 20 trading days
+  held --> force_sell: a morning ages it past 20
   force_sell --> force_sell: a partial sell, or a morning's ageing
   held --> empty: a sell of all its shares
   force_sell --> empty: a sell of all its shares
@@ -142,7 +142,7 @@ stateDiagram-v2
 | both false | by the new read | the same screenshot again: the row is reused and its status written again (`parsed` or `unparseable`), `bookedEarlier` when it has a `confirmed` row ([the capture row and a re-sent screenshot](capture.md#the-capture-row-and-a-re-sent-screenshot)) | `claimCapture` |
 
 The life of the image (kept or deleted with the last decision) is [the MR side of vision review](capture.md#the-mr-side-of-vision-review).
-- Code: `apps/server/src/db/schema.ts` (`captures`), `apps/server/src/domain/repo-types.ts` (`CaptureStatus`), `apps/server/src/domain/capture-claim.ts` (`claimCapture`, `hasLiveForCapture`, `hasOpenForCapture`), `apps/server/src/domain/booking.ts` (`ingestCapture`)
+- Code: `apps/server/src/db/schema.ts` (`captures`), `apps/server/src/domain/repo-types.ts` (`CaptureStatus`), `apps/server/src/domain/capture-claim.ts` (`claimCapture`), `apps/server/src/db/repos.ts` (`hasLiveForCapture`, `hasOpenForCapture`), `apps/server/src/domain/booking.ts` (`ingestCapture`)
 - Tests: `apps/server/test/capture-claim.test.ts`, `apps/server/test/booking-capture-reupload.test.ts`
 
 ## A correction
@@ -204,7 +204,7 @@ stateDiagram-v2
 | `mr_vision_reviews.outcome` | `confirmed`, `rejected` | [the MR side of vision review](capture.md#the-mr-side-of-vision-review) |
 | `mr_fill_corrections.status` | `open`, `applied`, `dismissed` | [a correction](#a-correction) |
 | `captures.status` | `parsed`, `unparseable` written; `pending`, `duplicate`, `confirmed` in the enum | [a screenshot's capture row](#a-screenshots-capture-row) |
-| `mr_ledger.kind` | `buy`, `sell`, `seed`, `adjust` | VARCHAR(32); an `adjust` row's `ref.reason` is `fill-edit`, `capture-correction`, `fill-delete`, `recalc` or `pool-edit` ([the state follows the fill history](booking.md#the-state-follows-the-fill-history)) |
+| `mr_ledger.kind` | the kinds of [the state follows the fill history](booking.md#the-state-follows-the-fill-history) | VARCHAR(32); an `adjust` row's `ref.reason` values are listed there too |
 | `mr_sim_runs.draft` | true, false | [a simulation](#a-simulation) |
 | `CaptureOutcome` | `duplicate`, `rejected`, `{ pending }`, `{ pending, conflicts }`, `{ conflicts }` | what a take-in did ([what Telegram says about a capture](capture.md#what-telegram-says-about-a-capture)) |
 | `ConflictCorrection.status` | `open`, `dismissed`, `fill-gone` | what a conflict with a booked fill did |

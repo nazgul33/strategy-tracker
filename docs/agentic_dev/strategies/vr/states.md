@@ -4,7 +4,7 @@ Read with: [method.md](method.md), [books.md](books.md), [capture.md](capture.md
 Main code: `apps/server/src/db/schema-vr.ts`, `apps/server/src/db/schema.ts`, `apps/server/src/domain/vr/repo-types.ts`, `apps/server/src/pipeline/vr-day.ts`, `apps/server/src/domain/vr/runs.ts`, `apps/server/src/domain/vr/pending.ts`, `apps/server/src/domain/vr/capture.ts`
 
 ## Run status
-The status is `strategy_runs.status` (`active`, `paused`, `closed`; `RunStatus`), shared by every strategy (`docs/agentic_dev/shared/runs-and-locks.md`). A run is created `active`; `PATCH /api/vr/runs/:id` moves it under the run lock along `RUN_TRANSITIONS`, and the write touches only a run that has a `vr_runs` row.
+The status is `strategy_runs.status` (`active`, `paused`, `closed`; `RunStatus`), shared by every strategy ([run status and its transitions](../../shared/runs-and-locks.md#run-status-and-its-transitions)). A run is created `active`; `PATCH /api/vr/runs/:id` moves it under the run lock along `RUN_TRANSITIONS`, and the write touches only a run that has a `vr_runs` row. From every status, any move the table does not list, the same status included, is 409 `invalid transition`.
 
 ```mermaid
 stateDiagram-v2
@@ -20,13 +20,13 @@ stateDiagram-v2
 | (none) | `active` | create | `createVrRun` |
 | `active` | `paused` or `closed` | `PATCH /api/vr/runs/:id` | `setVrStatus` |
 | `paused` | `active` or `closed` | `PATCH /api/vr/runs/:id` | `setVrStatus` |
-| `closed` | (none) | any other move, the same status included, is 409 `invalid transition` | `RUN_TRANSITIONS` |
+| `closed` | (none) | final: every move is 409 `invalid transition` | `RUN_TRANSITIONS` |
 
 What each status means for VR:
 - `active`: the morning job serves it; a screenshot handed in for the strategy `vr` can land on it; `/status` and `/orders` list it.
 - `paused`: the morning job skips it (a run paused between the job's list and its lock is skipped too, and once active again it opens at most one cycle); it is no candidate for an un-pinned screenshot; the dashboard still values it.
-- `closed`: as paused, the dashboard leaves it out, and the web hides the Settings button.
-- Every status: a pinned screenshot reaches the run, and fills, cash movements, settings and waiting rows can still be written: no write checks the status.
+- `closed`: as paused, and the dashboard leaves it out; the run page's status and Settings buttons: [the run page](web.md#the-run-page), [the settings fields and dialog](web.md#the-settings-fields-and-dialog).
+- Every status: a pinned screenshot reaches the run, and the writes are taken ([writes take the run lock, whatever the status](books.md#writes-take-the-run-lock-whatever-the-status)).
 - Code: `apps/server/src/http/routes/runs.ts` (`RUN_TRANSITIONS`, `RUN_STATUSES_SERVER`), `apps/server/src/domain/vr/runs.ts` (`setVrStatus`), `apps/server/src/db/repos-vr.ts` (`getVrRepos`), `apps/server/src/db/schema.ts` (`strategyRuns`)
 - Tests: `apps/server/test/http-vr-runs.test.ts`, `apps/server/test/vr-day-schedule.test.ts`
 
@@ -114,7 +114,7 @@ Flags of a waiting row, not states: `dup_price` set (a possible duplicate: Confi
 - Tests: `apps/server/test/vr-pending.test.ts`, `apps/server/test/db-vr-pending.test.ts`
 
 ## A VR screenshot
-A screenshot taken in for a VR run has a `captures` row of the run (status `parsed`) and, while one of its rows waits, an image.
+A screenshot taken in for a VR run has a `captures` row of the run (status `parsed`) and, while one of its rows waits, an image. Its state is not stored: it is worked out from that `captures` row, from whether the capture has rows of any status (`hasAnyForCapture`, which makes a take-in a duplicate) or waiting rows (`hasPendingForCapture`, which keeps the image) and from whether an image is stored.
 
 ```mermaid
 stateDiagram-v2
@@ -136,7 +136,7 @@ stateDiagram-v2
 | waiting | decided | its last waiting row confirmed or rejected; the image is deleted | `dropImageIfDone` |
 | waiting or decided | same | the same screenshot again: `duplicate`, nothing written | `claimCapture`, `hasAnyForCapture` |
 
-- Code: `apps/server/src/domain/capture-claim.ts` (`claimCapture`), `apps/server/src/domain/vr/capture.ts` (`ingestVrCapture`), `apps/server/src/domain/vr/pending.ts` (`dropImageIfDone`), `apps/server/src/domain/capture-image.ts` (`storeCaptureImage`), `apps/server/src/db/repos-vr.ts` (`hasAnyForCapture`)
+- Code: `apps/server/src/domain/capture-claim.ts` (`claimCapture`), `apps/server/src/domain/vr/capture.ts` (`ingestVrCapture`), `apps/server/src/domain/vr/pending.ts` (`dropImageIfDone`), `apps/server/src/domain/capture-image.ts` (`storeCaptureImage`), `apps/server/src/db/repos-vr.ts` (`hasAnyForCapture`, `hasPendingForCapture`)
 - Tests: `apps/server/test/vr-capture.test.ts`, `apps/server/test/vr-pending.test.ts`
 
 ## Enums of the VR tables

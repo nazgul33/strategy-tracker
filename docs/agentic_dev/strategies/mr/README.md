@@ -1,13 +1,13 @@
 # Mean reversion (MR): agent index
 
-Scope: the mean-reversion strategy: runs, buckets, orders and fills, the engine, booking and edits, screenshot fills, the simulator, the web pages, Telegram and the routes.
+Scope: the mean-reversion strategy: runs, buckets, orders and fills, engine, booking and edits, screenshot fills, simulator, web pages, Telegram and routes.
 
-Mean reversion splits a run's pool into buckets. Each trading morning at 07:30 New York the app plans, for every active run, one limit-on-close buy into a free bucket just under the last close and, for every held bucket, a target sell and an optional cut-loss stop; a bucket held past 20 trading days gets a market sell instead. The owner places the orders; fills are typed in, or come from a screenshot and wait as pending fills. The state is stored in `mr_runs.state_json` and kept equal to a replay of the pool and the fills (a seed's cash aside). MR tables carry the `mr_` prefix.
+Mean reversion splits a run's pool into buckets. Each trading morning at 07:30 New York the app plans, per active run, one limit-on-close buy into a free bucket just under the last close and, per held bucket, a target sell and an optional cut-loss stop; a bucket aged past 20 gets a market sell instead. The owner places the orders; fills are typed in or wait as pending fills read from a screenshot. The state is stored in `mr_runs.state_json` and kept equal to a replay of the pool and the fills, [but for](booking.md#the-state-follows-the-fill-history) a seed's cash and the morning's `force_sell` marks and ages. MR tables carry the `mr_` prefix.
 
 ## Glossary
 - **Pool**: the run's capital; **budget**: a bucket's share of it, `floor(pool / 10)`.
 - **Bucket**: one position slot, `empty`, `held` or `force_sell`; numbered from 1 on screen, from 0 in data.
-- **Age**: trading days since a bucket's buy; past 20, the **forced exit** (a market sell).
+- **Age**: planned mornings since a bucket's buy (a rebuild: trading days); past 20, the **forced exit** (a market sell).
 - **Gap**: the buy and sell gaps (ppm) moving the buy limit and the target; 0 is the default formula.
 - **Cut-loss**: a stop below the buy price (ppm, 0 is off).
 - **Leg**: one of a bucket's sell orders (target, stop, market sell).
@@ -45,7 +45,7 @@ Mean reversion splits a run's pool into buckets. Each trading morning at 07:30 N
 | [telegram.md](telegram.md) | The digest and its notices, the morning warnings, order and booking notices, the screenshot reply, Yes / No, `/status` and `/orders` | `packages/telegram/src/digest.ts`, `apps/server/src/wire/capture.ts` |
 | [api.md](api.md) | Every route an MR page calls, with its success answer and its errors in order | `apps/server/src/http/routes/runs.ts`, `apps/server/src/http/routes/fills.ts` |
 
-Shared parts (run status and locks, capture and photo queue, jobs, Vision review, notices, web shell): `docs/agentic_dev/shared/`.
+Shared parts (status and locks, capture, photo queue, jobs, Vision review, notices, web shell): `docs/agentic_dev/shared/`.
 
 ## Design record
 - Base design (O-03's MR half): `docs/superpowers/specs/2026-11-10-strategy-tracker-design.md`. A spec below has its plan of the same date and name in `docs/superpowers/plans/`, except: `capture-auto-split` has none, `buy-next-bucket`'s is `docs/superpowers/plans/2026-11-14-buy-next-bucket-selection.md`, `pending-vision-review`'s `docs/superpowers/plans/2026-11-17-pending-vision-review.md`. Plans with no spec: `docs/superpowers/plans/2026-11-18-sell-attribution.md`, `docs/superpowers/plans/2026-11-22-fill-attribution-2.md`, `docs/superpowers/plans/2026-11-24-bucket-numbering.md`.

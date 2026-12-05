@@ -16,22 +16,22 @@ Every figure is an integer: amounts in cents, prices in myriadths (ten-thousandt
 - `cashCents`: a whole number from 1 to 2147483647;
 - `initialStockCents`: absent means `floor(cashCents / 2)`; a whole number from 1 to `cashCents`;
 - the settings, each defaulting to `DEFAULT_VR_SETTINGS` when absent: `g` (1 to 1000, default 10), `formula` (`basic` or `skill`, default `skill`), `bandPpm` (1 to 999999, default 150000), `spendLimitPpm` (0 to 1000000, default 500000), `cycleDepositCents` (-2147483647 to 2147483647, default 0; negative is a withdrawal);
-- `costPpm`: absent means the settings' default cost; `isValidCostPpm` (0 to 1000000 in steps of 10).
+- `costPpm`: absent means the server's default cost, `HttpDeps.defaultSettings.defaultCostPpm`, set at start from the environment variable `DEFAULT_COST_PERCENT` (no stored setting holds it); `isValidCostPpm` (0 to 1000000 in steps of 10).
 
 One transaction writes the `strategy_runs` row (strategy key `value-rebalancing`), the `vr_runs` row (the initial stock amount is stored as `initial_v_cents`, the target of the first buy and the V of cycle 1) and the `open` cash movement of the whole cash, dated today (New York). A name taken by a run of any strategy (`strategy_runs_name_unique`) answers 409 `vr-name-taken`. The run starts with no share and no cycle.
-- Code: `apps/server/src/domain/vr/runs.ts` (`parseVrCreate`, `parseVrSettings`, `createVrRun`), `apps/server/src/db/repos-vr.ts` (`getVrRepos`, `isDuplicateKey`), `packages/strategies/src/value-rebalancing.ts` (`DEFAULT_VR_SETTINGS`)
+- Code: `apps/server/src/domain/vr/runs.ts` (`parseVrCreate`, `parseVrSettings`, `createVrRun`), `apps/server/src/db/repos-vr.ts` (`getVrRepos`, `isDuplicateKey`), `packages/strategies/src/value-rebalancing.ts` (`DEFAULT_VR_SETTINGS`), `apps/server/src/wire/deps.ts` (`parseEnv`), `apps/server/src/http/routes/vr.ts` (`vrRouter`)
 - Tests: `apps/server/test/http-vr-runs.test.ts`, `apps/server/test/db-vr.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-25-vr-core-design.md` (Starting a run)
 
 ## Changing the settings
-`POST /api/vr/runs/:id/settings` takes all five settings (`g`, `formula`, `bandPpm`, `spendLimitPpm`, `cycleDepositCents`, checked in that order with the ranges above and no default: an absent one is 400 `invalid <field>`) and writes them on `vr_runs` under the run lock. A cycle stores its own band, budget, lots, G, formula and deposit when it opens, so a change applies from the next cycle that opens. The route does not check the run's status (the web hides the button for a closed run).
+`POST /api/vr/runs/:id/settings` takes all five settings (`g`, `formula`, `bandPpm`, `spendLimitPpm`, `cycleDepositCents`, checked in that order with the ranges above and no default: an absent one is 400 `invalid <field>`) and writes them on `vr_runs` under the run lock. A cycle stores its own band, budget, lots, G, formula and deposit when it opens, so a change applies from the next cycle that opens. Like every VR write it ignores the run's status ([writes take the run lock, whatever the status](books.md#writes-take-the-run-lock-whatever-the-status)); the web's button: [the settings fields and dialog](web.md#the-settings-fields-and-dialog).
 - Code: `apps/server/src/domain/vr/runs.ts` (`parseVrSettings`, `updateVrSettings`), `apps/server/src/http/routes/vr.ts` (`vrRouter`)
 - Tests: `apps/server/test/http-vr-runs.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-25-vr-core-design.md` (Each cycle)
 
 ## The morning job serves the active VR runs
 The VR step runs inside the morning pipeline (07:30 New York, Monday to Friday; nothing on a weekend, a closed market or a calendar cross-check conflict), after the mean-reversion runs and before the close catch-up. It lists the VR runs and serves the `active` ones in ascending id. A list that throws sends `vr-warn-list-error` and counts as one failed run. For each run:
-1. It fetches the ticker's last close (`fetchClose`: usable only when dated the previous trading day and no reported split is pending; a usable close is stored in `price_history`, so a ticker only VR uses has closes for its page). It fetches it whatever is due.
+1. It fetches the ticker's last close whatever is due ([`fetchClose`](../../shared/prices-and-closes.md#the-last-close-of-a-ticker) says when a close is usable and that it is stored, so a ticker only VR uses has closes for its page).
 2. Under the run lock it reads the run again (a run paused, closed or given new settings since the list is honoured: one that is no longer active is left alone) and decides (next section), writing the cycle row and its deposit.
 3. It sends the message after the lock is released (the lock is not reentrant).
 
@@ -73,7 +73,7 @@ With V the current cycle's V, Pool the Pool before the deposit, E and D as above
 - `basic`: `V + roundDiv(Pool, G) + D`;
 - `skill`: the basic result plus `(E − V) ÷ (2√G)`, worked out in integers as `floor((isqrt(floor((E − V)² ÷ G)) + 1) ÷ 2)` with the sign of `E − V`.
 
-When the result is 0 or less (only a large withdrawal can do that) V is kept: the cycle stores the old V with `v_kept` true and the message says so.
+When the result is 0 or less (a large withdrawal can do that, and so can a Pool that is negative before the deposit, whose `roundDiv(Pool, G)` is negative) V is kept: the cycle stores the old V with `v_kept` true and the message says so.
 - Code: `packages/strategies/src/value-rebalancing.ts` (`nextV`, `isqrt`)
 - Tests: `packages/strategies/test/value-rebalancing.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-25-vr-core-design.md` (Each cycle, Worked examples, Owner's rulings 1)
