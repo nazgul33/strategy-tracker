@@ -50,7 +50,9 @@ describe('"fix shares and price" books the cash the broker paid for a fraction',
     expect((await post(s, id, { ...zero, acceptCycleEnd: true })).status).toBe(201)
     expect(s.f.ib.corrections).toMatchObject([{ kind: 'manual', effectiveOn: '2026-12-08', shares: 0, avgPrice: 0n, amountCents: 12_345 }])
     expect(s.f.ib.settles).toMatchObject([{ runId: id, how: 'close', endedCycle: true }])
-    // The answer is dated the new cycle's first day, so its cash and its realized figure are cycle 2's; cycle 1 ended with the rounded-down shares gone.
+    // The manual is dated the end morning, which belongs to the next cycle by date: cycle 1's own figures leave it out, so cycle 1 ends still
+    // holding its shares with realizedCents 0, and cycle 2 books the whole cash (+12 345) with no cost removed. Known limit: the cost of the
+    // rounded-away shares is booked as a loss in no cycle; the run's cash counts the fraction's cash once.
     expect((await s.req('GET', `/api/ib/runs/${id}/cycles`)).body).toMatchObject([
       { seq: 2, realizedCents: 12_345, ended: false }, { seq: 1, realizedCents: 0, ended: true },
     ])

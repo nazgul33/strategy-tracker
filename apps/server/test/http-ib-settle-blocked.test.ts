@@ -31,6 +31,14 @@ describe('control: the same run with no pair of splits', () => {
     expect(await s.settle(A_DAY)).toMatchObject({ status: 200, body: { resent: true } })
     expect(s.f.sent).toHaveLength(1)
   })
+
+  test('a confirm sends the orders of the order day (resent: true)', async () => {
+    const s = await blockedByPair(false)
+    const pid = await s.pending({ filledOn: A_DAY, shares: 12, price: 310_000n })
+    const res = await s.req('POST', `/api/ib/runs/${s.runId}/pending/${pid}/confirm`, { seen: await s.seenOf(pid) })
+    expect(res).toMatchObject({ status: 201, body: { resent: true } })
+    expect(s.f.sent).toHaveLength(1)
+  })
 })
 
 describe('a settle and a confirm on a run whose plan is blocked by a pair of splits', () => {
