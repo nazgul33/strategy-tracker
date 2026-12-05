@@ -10,6 +10,7 @@ import { checkIbCapture } from './e2e-ib-capture'
 import { checkIbFills } from './e2e-ib-fills'
 import { checkIbPrice } from './e2e-ib-price'
 import { checkIbReverse } from './e2e-ib-reverse'
+import { checkIbSplitMorning } from './e2e-ib-split-morning'
 import type { Pool } from './e2e-price-bars-kit'
 import { checkIbSplitCalendar } from './e2e-split-calendar-ib'
 
@@ -22,4 +23,5 @@ export async function checkIbStories(c: E2eCtx, dayDeps: DayDeps, httpDeps: Http
   await checkIbReverse(c, dayDeps, httpDeps, sent) // the reverse threshold: a change entered now with the orders sent again, one from the next trading day, the check route
   await checkIbPrice(c, dayDeps, httpDeps, sent) // the price trigger: reverse mode entered on a close below the line, normal again above it; the cash correction before the first buy only
   await checkIbFills(c, dayDeps, httpDeps, sent) // typed and confirmed fills against assumed days: the settle's Undo, a saved order kind, a cycle end that is asked for and books the open days
+  await checkIbSplitMorning(c, dayDeps, httpDeps, sent) // a split on its own morning: a pre-market jump held, answered, replaced, fixed with cash; a fractional move told
 }
