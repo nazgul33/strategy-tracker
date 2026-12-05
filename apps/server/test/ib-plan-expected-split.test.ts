@@ -106,7 +106,7 @@ describe('a logged row read again', () => {
     s.f.ib.logs[0]!.kind = 'morning'
     s.f.cal.seed([{ ticker: 'TQQQ', effectiveOn: IB_TODAY }])
     const parts = await loadIbParts(await s.run(), s.f.repos, IB_TODAY)
-    const check = checkLog(s.f.ib.logs[0]!, parts, await s.f.repos.ibRefPriceRepo.get('TQQQ', IB_TODAY))
+    const check = checkLog(s.f.ib.logs[0]!, parts)
     expect(check).toMatchObject({ same: true, now: { blocked: null, expectedSplit: null } })
   })
 })

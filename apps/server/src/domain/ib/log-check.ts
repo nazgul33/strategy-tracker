@@ -26,10 +26,11 @@ function text(state: unknown, path: string): string {
   return v === null || v === undefined ? '' : String(v)
 }
 
-// The price the log row was sent with, when it came from the store; a provisional one was only the last close of that day.
+// The price the log row was sent with, when it came from the store; a provisional one was only the last close of that day and is replayed as
+// such. A price of 0 (a state edited by hand) is no reference: the engine refuses one.
 function loggedRef(state: any, ticker: string, tradeDate: string): IbRefPriceRow | null {
   const { price, source } = state?.ref ?? {}
-  if ((source !== 'premarket' && source !== 'last-close') || typeof price !== 'string' || !/^\d+$/.test(price)) return null
+  if ((source !== 'premarket' && source !== 'last-close') || typeof price !== 'string' || !/^\d+$/.test(price) || BigInt(price) <= 0n) return null
   return { ticker, tradeDate, price: BigInt(price), source }
 }
 
@@ -51,11 +52,13 @@ const assumedBefore = (a: IbAssumption, day: string): IbAssumption => ({
  * Replays the day of a log row in the cycle that holds it, with the fills, corrections, holds and closes stored now and the fills assumed now,
  * and compares the result with the row. The run is taken as active: whether the day was held comes from the holds, not from the status the run
  * has today. Reads only.
+ * A row is judged by the reference it was sent with, as its state holds it: the day's stored reference is not read, because it can be stored
+ * after a row was sent on the last close (a row whose state says `provisional-close`, or holds no usable price, is replayed as provisional).
  * The plan of now carries the assumed days it stands on (`assumedBefore`), so that it is complete; they are not compared.
  * The calendar is not read: a row that was blocked by an expected split is read again with the entry its state holds (it is checked as it
  * was, whatever became of the entry since), and any other row with none.
  */
-export function checkLog(row: IbDayLogRow, parts: IbParts, storedRef: IbRefPriceRow | null): IbLogCheck {
+export function checkLog(row: IbDayLogRow, parts: IbParts): IbLogCheck {
   const cycle = cycleOfLog(parts.cycles, row.tradeDate)
   if (!cycle) throw new Error(`ib run ${parts.run.id} has no cycle`)
   const logged = JSON.parse(row.stateJson)
@@ -67,7 +70,7 @@ export function checkLog(row: IbDayLogRow, parts: IbParts, storedRef: IbRefPrice
     ? { ...slice, cycle: { ...slice.cycle, reverse: scheduleFixedOn(slice.cycle.reverse, row.tradeDate, recorded as number, logged?.reverseOnPrice === true) } }
     : slice
   const morning = ibReplay({ ...replayed, target: row.tradeDate })
-  const ref = storedRef ?? loggedRef(logged, parts.run.ticker, row.tradeDate)
+  const ref = loggedRef(logged, parts.run.ticker, row.tradeDate)
   // As `ensureCycle` reads it: an end that rests on an assumption is waiting to be settled, not short of funds.
   const waiting = morning.kind === 'cycle-ended' && endsOnAssumption(parts, cycle, morning.date)
   const now = planView({
