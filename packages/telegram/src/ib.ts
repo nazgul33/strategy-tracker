@@ -24,6 +24,8 @@ export interface IbOrdersView {
   orders: IbOrderLine[]; warnings: string[]
   /** These orders replace orders sent earlier the same day: the message says so right after its head line. */
   replacesSent?: boolean
+  /** The orders they replace were provisional (no pre-market price, the last close stood in): the line after the replace line says why. */
+  replacesProvisional?: boolean
   /** The day's take-profit the app already counts as filled: said right after the head line (and the replace line). */
   early?: IbOrdersEarly
   /** The recorded splits the run has not answered: each is explained right after the head line. */
@@ -116,6 +118,7 @@ export function renderIbOrders(v: IbOrdersView, lang: Lang): string[] {
   const lines: (string | string[])[] = [
     t('ib-orders-head', lang, { name: v.name, ticker: v.ticker, date: v.date, cycle: v.cycleSeq }),
     ...(v.replacesSent ? [t('ib-orders-replace', lang)] : []),
+    ...(v.replacesSent && v.replacesProvisional ? [t('ib-orders-replace-provisional', lang)] : []),
     ...earlyLine(v.early, lang),
     ...assumedSplitLines(v.assumedSplits, lang),
     ...assumedDayBlocks(v.assumedDays, lang),

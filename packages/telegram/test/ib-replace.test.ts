@@ -31,6 +31,20 @@ describe('orders that replace the ones sent earlier today', () => {
     expect(out[2]).toContain('The provider reports a 2-for-1 split')
   })
 
+  test('the reason line comes right after the replace line when replacesProvisional is set', () => {
+    const out = lines({ ...VIEW, replacesSent: true, replacesProvisional: true })
+    expect(out[1]).toBe('These replace the orders sent earlier today.')
+    expect(out[2]).toBe('The earlier orders used the last close because no pre-market price was available; these use the pre-market price.')
+    expect(out[3]).toBe('Mode: second half')
+    expect(lines({ ...VIEW, replacesSent: true, replacesProvisional: true }, 'ko')[2]).toBe('앞서 보낸 주문은 프리마켓 가격이 없어 직전 종가로 계산했고, 이 주문은 프리마켓 가격으로 계산했습니다.')
+  })
+
+  test('without replacesProvisional there is no reason line', () => {
+    expect(lines({ ...VIEW, replacesSent: true })[2]).toBe('Mode: second half')
+    expect(lines({ ...VIEW, replacesSent: true, replacesProvisional: false }).join('\n')).not.toContain('pre-market price was available')
+    expect(lines({ ...VIEW, replacesProvisional: true }).join('\n')).not.toContain('pre-market price was available')
+  })
+
   test('without the flag, or with it false, there is no such line', () => {
     expect(lines(VIEW).join('\n')).not.toContain('replace')
     expect(lines({ ...VIEW, replacesSent: false }).join('\n')).not.toContain('replace')

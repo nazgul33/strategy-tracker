@@ -87,18 +87,20 @@ describe('POST /api/ib/runs/:id/resend and the 04:00 candle', () => {
     expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: DAY, price: 105_000n, source: 'premarket' }])
   })
 
-  test('with no candle the row is a provisional one, as before', async () => {
+  test('with no candle, at 09:00 of the order day, the Resend row is a resend row with a provisional state', async () => {
     const { s, id } = await seeded(NINE)
     await s.req('POST', `/api/ib/runs/${id}/resend`)
-    expect(s.f.ib.logs.map((l) => l.kind)).toEqual(['provisional'])
+    expect(s.f.ib.logs.map((l) => l.kind)).toEqual(['resend'])
+    expect(JSON.parse(s.f.ib.logs[0]!.stateJson).provisional === true).toBe(true)
     expect(s.f.ib.refs).toEqual([])
   })
 
-  test('at 07:00 a resend is provisional even with the candle stored', async () => {
+  test('at 07:00 a resend is a resend row with a provisional state even with the candle stored', async () => {
     const { s, id } = await seeded(SEVEN)
     candle(s, 105_000n)
     await s.req('POST', `/api/ib/runs/${id}/resend`)
-    expect(s.f.ib.logs.map((l) => l.kind)).toEqual(['provisional'])
+    expect(s.f.ib.logs.map((l) => l.kind)).toEqual(['resend'])
+    expect(JSON.parse(s.f.ib.logs[0]!.stateJson).provisional === true).toBe(true)
     expect(s.f.ib.refs).toEqual([])
   })
 })

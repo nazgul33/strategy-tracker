@@ -5,9 +5,11 @@ import { assumption } from './assumed'
 import { assumedForPlan, type IbAssumedDayView } from './assumed-views'
 import { logRow, ordersViewOf } from './day-log'
 import type { IbParts } from './load'
+import { MORNING_PASS_AT } from './order-day'
 import { readingReference } from './reference-price'
-import type { IbCycleRow, IbRunRow } from './repo-types'
+import type { IbCycleRow, IbDayLogRow, IbRunRow } from './repo-types'
 import { readForPlan, type IbReadDeps } from './runs'
+import { SENT_KINDS } from './sent-orders'
 import { assumedSplitViews, type IbAssumedSplitView } from './split-views'
 import { planView, sentAgainst, type IbPlanView } from './view'
 
@@ -24,15 +26,36 @@ export async function orderDayPlan(run: IbRunRow, deps: IbReadDeps): Promise<Ord
   return { parts, cycle, plan }
 }
 
+export interface IbResendOpts {
+  /** Orders are only ever replaced, never sent first: a plan against which nothing was sent for its day answers null. */
+  onlyReplace?: boolean
+}
+
+/** True when the row's state has `provisional: true`; false for null, a state that is not JSON or has no such flag. */
+export function isProvisionalRow(row: Pick<IbDayLogRow, 'stateJson'> | null): boolean {
+  if (row === null) return false
+  try {
+    const state: unknown = JSON.parse(row.stateJson)
+    return typeof state === 'object' && state !== null && (state as { provisional?: unknown }).provisional === true
+  } catch {
+    return false
+  }
+}
+
 /**
- * Writes the log row of a plan that is not blocked, a `provisional` row for a provisional plan, and answers the Telegram text, which
- * says that the orders replace the ones sent earlier that day when that is what they do.
+ * Writes the log row of a plan that is not blocked and answers the Telegram text, which says that the orders replace the ones sent
+ * earlier that day when that is what they do, and why when what they replace was provisional. A provisional plan is a `provisional`
+ * row only before 04:30 of its order day: from then on the owner has the orders in hand, so the row is a `resend` row, the sent row
+ * the 04:30 pass and every replacement compare with (call A: a pass that finds it leaves the run alone, and a final plan replaces it).
  */
 async function logPlan(
   { parts, cycle, plan }: OrderDayPlan, replacesSent: boolean, lang: Lang, deps: IbReadDeps,
 ): Promise<{ logId: number; chunks: string[] }> {
-  const chunks = renderIbOrders(ordersViewOf(parts.run, cycle, plan, replacesSent), lang)
-  const logId = await deps.repos.ibDayLogRepo.insert(logRow(plan.provisional ? 'provisional' : 'resend', parts.run.id, cycle.seq, plan, deps.now.at))
+  const sentRow = await deps.repos.ibDayLogRepo.latestForDate(parts.run.id, plan.date, SENT_KINDS)
+  const replacesProvisional = replacesSent && !plan.provisional && isProvisionalRow(sentRow)
+  const chunks = renderIbOrders(ordersViewOf(parts.run, cycle, plan, replacesSent, replacesProvisional), lang)
+  const sentFromNow = !plan.provisional || (deps.now.today === plan.date && deps.now.time >= MORNING_PASS_AT)
+  const logId = await deps.repos.ibDayLogRepo.insert(logRow(sentFromNow ? 'resend' : 'provisional', parts.run.id, cycle.seq, plan, deps.now.at))
   return { logId, chunks }
 }
 
@@ -58,7 +81,7 @@ export function logIbPlan(
  * `onlyReplace`: orders are only ever replaced, never sent first: a plan against which nothing was sent for its day answers null too.
  */
 export function resendIfChanged(
-  run: IbRunRow, lang: Lang, deps: IbReadDeps, opts: { onlyReplace?: boolean } = {},
+  run: IbRunRow, lang: Lang, deps: IbReadDeps, opts: IbResendOpts = {},
 ): Promise<{ logId: number; chunks: string[]; plan: IbPlanView } | null> {
   return withRunLock(run.id, async () => {
     const read = await orderDayPlan(run, deps)
