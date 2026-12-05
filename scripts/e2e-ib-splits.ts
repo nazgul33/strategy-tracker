@@ -213,7 +213,8 @@ export async function checkSplitHolds(k: IbKit, cycle2: IbCycleParams): Promise<
   const freed = await k.detail()
   c.ok(no.status === 201 && freed.run.status === 'active' && freed.run.holdReason === null && freed.plan.blocked === null && freed.plan.orders.length > 0, 'POST /corrections { kind: none } -> 201: the run is active again and its plan has orders')
   c.ok(same(freed.books, paused.books) && freed.books.shares === held.shares && freed.plan.avg === held.avg.toString() && same(await splitRows(k), recorded), `its books are as they were before the hold: ${held.shares} sh at ${px(held.avg)}, and no split was recorded`)
-  c.ok(freed.plan.provisional === true, 'until the job stores the day\'s reference price the plan is provisional')
+  c.ok(freed.plan.provisional === false && freed.plan.ref.source === 'premarket' && freed.plan.ref.price === usd(k.PRE[today]!).toString(),
+    'the 04:30 pass stored the day\'s pre-market price before it held the run, so the plan is final at once')
   const third = await pass(k, today, '06:00')
   c.ok(third.counts.sent === 1 && third.msgs.length === 1 && third.msgs[0]!.includes(head(today, 2)) && third.msgs[0]!.includes(t('ib-ref-premarket', 'en', { price: px(usd(k.PRE[today]!)) })), 'the 06:00 pass sends the orders of day 14 with the pre-market price')
   const settled = (await k.detail()).plan
