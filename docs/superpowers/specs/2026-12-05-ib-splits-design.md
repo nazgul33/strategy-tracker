@@ -337,7 +337,9 @@ A dateless "no split" answers the hold with `falseAlarmDate`. When that day carr
 (`splitStates` does not list it, so today the row is stored as a marker that `priceSplitsOf` reads as a denial of that old split, and that
 cannot be taken back), `addIbCorrection` stores **no row** and only releases the hold: the recorded split already stops the check for that
 pair of days (`splitSuspected`'s `recorded` rule). With decision 7 such a hold is released when the split is recorded, so this is the race
-where the split was recorded after the check; the rule closes it. A "no split" that falls on a split of the latest cycle stays an answer (a
+where the split was recorded after the check; the rule closes it. The same holds for a dated "no split" on such a day (built in Task 4's review round: issue item 156.6 is the dated
+form): it stores no row, releases a hold it covers (201 `{ id: null }`), and is refused with 422 `ib-none-not-hold`, nothing written, when the
+run is not held or the answer does not cover the hold. A "no split" that falls on a split of the latest cycle stays an answer (a
 denial that can be taken back), as today.
 
 ### 10. An assumed split that breaks the books blocks the plan (156.3, with 164.4)
@@ -541,7 +543,8 @@ Measured with grep on 83c8643 (`apps/server/test`, `apps/web/src`, `scripts`, `p
   the closes stored now; a provider's split in the window releases and sends the day's orders when none went out; an owner's split on one run
   releases a sibling's covered hold; the release rule of decision 8 for each trigger and for a cash correction; the Telegram press of an older
   split leaves an unrelated hold.
-- Decision 9: a dateless "no split" on an older cycle's split day stores no row and releases the hold.
+- Decision 9: a "no split", dateless or dated, on an older cycle's split day stores no row and releases the hold it covers; dated and not
+  covering (or not held), it is refused with `ib-none-not-hold`.
 - Owner's decision 6 (`ib-day-split-jump-flat.test.ts`): on a jump morning, two active runs on one ticker, one holding shares and one with
   none: the run with shares is held (one hold message) and the run with no shares is sent its orders on the pre-market price (its plan's
   `ref` is the stored `premarket` price, `blocked` null, one orders message, no hold, no notice), at 04:30 and when the price first arrives at
