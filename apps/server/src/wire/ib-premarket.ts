@@ -2,13 +2,14 @@ import type { Lang } from '@st/telegram/i18n'
 import { normTicker } from '../db/repos-bars'
 import { storeReference } from '../domain/ib/reference-price'
 import { nyNowOf, orderDay } from '../domain/ib/order-day'
-import type { IbRunRow } from '../domain/ib/repo-types'
+import type { IbRepos, IbRunRow } from '../domain/ib/repo-types'
 import type { IbReadDeps } from '../domain/ib/runs'
 import type { CollectOutcome } from '../market/price-bars'
 import type { DayDeps } from '../pipeline/day'
 import { ibMorningBusy, ibMorningIdle } from '../pipeline/ib-morning-state'
 import type { BroadcastDeps } from './broadcast'
 import { sendChangedOrders } from './ib-orders'
+import { noticePremarketFraction } from './ib-split-fraction'
 import { holdSplitJumps } from './ib-split-jump'
 
 /** New York time from which nothing is sent by itself when the day's reference price arrives: the owner's own "Resend" does it then. */
@@ -16,7 +17,7 @@ export const AUTO_REPLACE_UNTIL = '09:30'
 
 /** What a replacement needs: the repositories, the clock (`today`, and `now` when it is injected), the chats to tell and their language. */
 export interface ReplaceEnv {
-  repos: IbReadDeps['repos']
+  repos: IbReadDeps['repos'] & Pick<IbRepos, 'ibDayNoticeRepo'>
   today: () => string
   now?: () => Date
   notify: BroadcastDeps<number>
@@ -46,7 +47,7 @@ export async function replaceProvisional(env: ReplaceEnv, ticker: string, runs: 
 /**
  * Stores the ticker's reference price for New York's today (a pre-market price, else the day's stored 04:00 candle) and, only when this
  * call's own insert stored it (a call that finds the row stored sends nothing: the price is the one cause this step answers for), holds
- * the runs the price shows a split on (`holdSplitJumps`) and then sends the replacing orders of each other active run of `runs` on the
+ * the runs the price shows a split on (`holdSplitJumps`), tells a fractional move once (`noticePremarketFraction`) and then sends the replacing orders of each other active run of `runs` on the
  * ticker (`replaceProvisional`). It runs inside a pass of the 04:30 job and never
  * waits for one. Answers the number of runs sent orders. Never throws.
  */
@@ -58,6 +59,7 @@ export async function finalizeReference(deps: DayDeps, ticker: string, runs: rea
     const env = { repos: deps.repos, today: deps.today, now: deps.now, notify, lang: deps.digestLang }
     // A run a pre-market jump holds is paused before any replacement is sent: only the others are replaced.
     const held = await holdSplitJumps(env, ticker, runs)
+    await noticePremarketFraction(env, ticker, runs, nyNowOf(deps).today)
     return await replaceProvisional(env, ticker, runs.filter((r) => !held.includes(r.id)))
   } catch (e) {
     console.error('[ib-reference] ticker failed:', ticker, String(e))

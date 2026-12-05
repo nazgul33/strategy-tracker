@@ -17,6 +17,7 @@ import type { DayRepoSurface } from '../domain/repo-types'
 import { withRunLock } from '../domain/run-lock'
 import type { NoticeText } from '../wire/broadcast'
 import { ibOrdersNotice, sendIbOrders } from '../wire/ib-orders'
+import { noticeSplitFractions } from '../wire/ib-split-fraction'
 import { finalizePass } from '../wire/ib-premarket'
 import { fetchClose, fetchCloseOutcome } from './close'
 import type { DayDeps } from './day'
@@ -56,6 +57,7 @@ async function ibMorningPass(deps: DayDeps, opts: { last: boolean }): Promise<Ib
     return { ...counts, failed: 1 }
   }
   const pending = await askForSplits(deps, runs, today)
+  await noticeSplitFractions(deps, runs, today)
   await finalizePass(deps, runs, pending)
   for (const run of runs) {
     const outcome = await processRun(deps, run, today, { final: opts.last, splitPending: pending.has(run.ticker) })

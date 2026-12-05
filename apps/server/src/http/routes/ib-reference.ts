@@ -4,6 +4,7 @@ import { fetchIbReferenceResult } from '../../domain/ib/fetch-reference'
 import { MORNING_PASS_AT, nyNowOf } from '../../domain/ib/order-day'
 import { ibMorningIdle } from '../../pipeline/ib-day'
 import { replaceProvisional, type ReplaceEnv } from '../../wire/ib-premarket'
+import { noticePremarketFraction } from '../../wire/ib-split-fraction'
 import { holdSplitJumps } from '../../wire/ib-split-jump'
 import { sendChangedOrders } from '../../wire/ib-orders'
 import { httpNotify, ibRunParam } from './ib-entries'
@@ -29,6 +30,7 @@ export function ibReferenceRouter(deps: HttpDeps): Hono {
     // is sent, and the others' provisional orders are replaced too (before 09:30).
     const env = httpReplaceEnv(deps)
     const held = storedNow ? await holdSplitJumps(env, run.ticker, await deps.repos.ibRunRepo.list()) : []
+    if (storedNow) await noticePremarketFraction(env, run.ticker, await deps.repos.ibRunRepo.list(), nyNowOf(deps).today)
     const pressed = held.includes(run.id)
     const resent = !pressed && outcome === 'stored' && await sendChangedOrders(run, deps.defaultSettings.digestLang, {
       repos: deps.repos, now: nyNowOf(deps), notify: httpNotify(deps),

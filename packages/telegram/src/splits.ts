@@ -1,4 +1,5 @@
 import { t, type Lang } from './i18n'
+import { px } from './ib-words'
 
 interface Run { id: number; name: string }
 
@@ -40,6 +41,15 @@ export function renderSplitRecorded(v: SplitRecordedView, lang: Lang): string {
   if (v.nearOwnerSplit !== null) lines.push(t('split-recorded-near-owner', lang, { date: v.nearOwnerSplit }))
   if (v.notOnCalendar === true) lines.push(t('split-recorded-not-on-calendar', lang))
   return lines.join('\n')
+}
+
+/** The notice of a fractional move the provider reports no split for (`ib-split-fraction`): the ratio it looks like, its day, both prices and the runs it names. */
+export function renderIbSplitFraction(
+  v: { ticker: string; num: number; den: number; date: string; before: bigint; after: bigint; runs: Run[] }, lang: Lang,
+): string {
+  return t('ib-split-fraction', lang, {
+    ticker: v.ticker, num: v.num, den: v.den, date: v.date, before: px(v.before), after: px(v.after), runs: runList(v.runs),
+  })
 }
 
 /** A split ratio in words (`2-for-1`), or, when the calendar's text could not be read, the text as given. */

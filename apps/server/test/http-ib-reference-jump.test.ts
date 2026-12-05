@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
+import { IB_ENGINE_VERSION } from '@st/strategies/infinite-buying'
 import { t } from '@st/telegram/i18n'
 import { ibSetup, newIbRun, seedClose, seedIbFill, startCycleOn, type IbSetup } from './ib-http-fixture'
 
@@ -33,7 +34,7 @@ const holdMessages = (s: IbSetup) => s.f.sent.filter((m) => m.text.includes(t('i
 async function sentAtMorning(s: IbSetup, id: number): Promise<void> {
   const { plan } = await detail(s, id)
   await s.f.repos.ibDayLogRepo.insert({
-    runId: id, tradeDate: DAY, kind: 'morning', engineVersion: 3, explainJson: '[]', stateJson: JSON.stringify({ cycleSeq: 1 }), ordersJson: JSON.stringify(plan.orders),
+    runId: id, tradeDate: DAY, kind: 'morning', engineVersion: IB_ENGINE_VERSION, explainJson: '[]', stateJson: JSON.stringify({ cycleSeq: 1 }), ordersJson: JSON.stringify(plan.orders),
     at: Date.parse(`${DAY}T04:30:00-05:00`) / 1000,
   })
 }
@@ -75,6 +76,21 @@ describe('the reference route and a jump price', () => {
     expect(await s.f.repos.ibRunRepo.get(flat)).toMatchObject({ status: 'active' })
     expect(await s.f.repos.ibRunRepo.get(id)).toMatchObject({ status: 'paused', holdReason: 'split-suspected' })
     expect(holdMessages(s)).toHaveLength(1)
+  })
+})
+
+describe('the reference route and a fractional price', () => {
+  test('the button stores 8.00 against the last close 10.00: one ib-split-fraction message, nothing held, a second press tells nothing', async () => {
+    const { s, id, price } = await holding()
+    price.value = 80_000n
+    expect(await s.req('POST', `/api/ib/runs/${id}/reference`)).toEqual({ status: 200, body: { outcome: 'stored', resent: false } })
+    expect(await s.f.repos.ibRunRepo.get(id)).toMatchObject({ status: 'active', holdReason: null })
+    expect(s.f.sent.map((m) => m.text)).toEqual([
+      t('ib-split-fraction', 'en', { ticker: 'TQQQ', num: 5, den: 4, date: DAY, before: '$10.00', after: '$8.00', runs: `#${id} ib` }),
+    ])
+    expect(s.f.ib.notices).toEqual([{ runId: id, tradeDate: DAY, kind: 'split-fraction' }])
+    await s.req('POST', `/api/ib/runs/${id}/reference`)
+    expect(s.f.sent).toHaveLength(1)
   })
 })
 
