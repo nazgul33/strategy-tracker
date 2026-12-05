@@ -62,8 +62,10 @@ export async function releaseExplainedHolds(deps: IbAfterSplitDeps, split: { tic
         if (!run || run.status !== 'paused' || run.holdReason !== 'split-suspected') return null
         const hold = openSplitHold(await repos.ibHoldRepo.listForRun(id))
         if (hold === null || !explainsHold(hold, split.effectiveOn)) return null
+        // Not `releaseSplitHold`: it gates on `coversHold`, which refuses a day strictly inside this window, and it needs `IbReadDeps`.
         await repos.ibHoldRepo.closeOpen(id, orderDay(now))
         await repos.ibRunRepo.updateStatus(id, 'active', null)
+        console.log('ib split hold released by a recorded split:', { runId: id, ticker: normTicker(split.ticker), splitOn: split.effectiveOn })
         const sent = await repos.ibDayLogRepo.latestForDate(id, today, SENT_KINDS)
         return hold.fromDate === today && sent === null ? { ...run, status: 'active' as const, holdReason: null } : undefined
       })
