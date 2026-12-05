@@ -17,7 +17,7 @@ import { orderDto, sameOrders } from './order-wire'
 import { reverseView, type IbReverseView } from './reverse-view'
 import { lastSettleView, type IbLastSettleView } from './settle-undo'
 import { sliceOf } from './slice'
-import { holdSplitOn, openSplitHold } from './split-hold'
+import { holdSplitOn, openSplitHold } from './split-hold-rule'
 import { assumedSplitViews, type IbAssumedSplitView } from './split-views'
 import { cycleViewOf, type IbCycleView } from './view-cycles'
 
@@ -182,17 +182,13 @@ function splitHoldView(parts: IbParts): IbSplitHoldView | null {
   if (!hold) return { prevDate: null, prevClose: null, lastDate: null, lastClose: null, suggested: null, trigger: null, splitOn: null }
   const trigger = hold.splitTrigger ?? null
   const splitOn = holdSplitOn(hold)
-  if (trigger === null) {
-    const prevDate = prevTradingDay(splitOn)
-    const closeOn = (d: ISODate) => parts.closes.find((c) => c.date === d)?.close ?? null
-    const prevClose = closeOn(prevDate)
-    const lastClose = closeOn(splitOn)
-    return { prevDate, prevClose, lastDate: splitOn, lastClose, suggested: prevClose === null || lastClose === null ? null : splitBand(prevClose, lastClose), trigger, splitOn }
-  }
-  const prevClose = hold.priceBefore ?? null
-  const lastClose = hold.priceAfter ?? null
-  const prevDate = prevTradingDay(trigger === 'premarket' ? hold.fromDate : splitOn)
-  return { prevDate, prevClose, lastDate: splitOn, lastClose, suggested: prevClose === null || lastClose === null ? null : splitBand(prevClose, lastClose), trigger, splitOn }
+  const prevDate = prevTradingDay(splitOn)
+  const view = (prevClose: bigint | null, lastClose: bigint | null): IbSplitHoldView => ({
+    prevDate, prevClose, lastDate: splitOn, lastClose, suggested: prevClose === null || lastClose === null ? null : splitBand(prevClose, lastClose), trigger, splitOn,
+  })
+  if (trigger !== null) return view(hold.priceBefore ?? null, hold.priceAfter ?? null)
+  const closeOn = (d: ISODate) => parts.closes.find((c) => c.date === d)?.close ?? null
+  return view(closeOn(prevDate), closeOn(splitOn))
 }
 
 /**

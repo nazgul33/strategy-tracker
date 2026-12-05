@@ -1,6 +1,6 @@
 import { describe, test, expect } from 'bun:test'
 import type { IbHoldEvidence, IbSplitTrigger } from '../src/domain/ib/repo-types'
-import { coversHold, holdSplitOn } from '../src/domain/ib/split-hold'
+import { coversHold, holdSplitOn } from '../src/domain/ib/split-hold-rule'
 import { runIbMorning } from '../src/pipeline/ib-day'
 import { detail, heldRun, withPosition } from './ib-corrections-fixture'
 import { IB_TODAY, ibDaySetup, seedCloses, silence } from './ib-day-fixture'

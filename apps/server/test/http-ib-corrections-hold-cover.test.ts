@@ -58,7 +58,8 @@ describe('an answer covers the hold or leaves it open (hold from 2026-12-08)', (
     expect(s.f.ib.runs.find((r) => r.id === id)).toMatchObject({ status: 'active', holdReason: null })
   })
 
-  test('decision 9: a dateless no split on the day of an older cycle\'s recorded split stores no row, answers { id: null } and releases the hold', async () => {
+  /** Cycle 1 from 12-07 ends on 12-08, cycle 2 starts 12-09; the provider's split of 12-08 is recorded, before cycle 2's start. */
+  async function olderSplit(held: boolean) {
     const s = await ibSetup('2026-12-07T15:00:00Z')
     const id = await newIbRun(s, { splits: 20, costPpm: 0 })
     const day = (side: 'buy' | 'sell', shares: number, price: string, filledOn: string) => ({ side, shares, price, fee: '0', filledOn })
@@ -69,13 +70,44 @@ describe('an answer covers the hold or leaves it open (hold from 2026-12-08)', (
     await s.req('POST', `/api/ib/runs/${id}/fills`, day('buy', 1, '100', '2026-12-09'))
     expect(s.f.ib.cycles.map((c) => c.startDate)).toEqual(['2026-12-07', '2026-12-09'])
     await s.f.repos.priceSplitRepo.recordOwner({ ticker: 'TQQQ', effectiveOn: '2026-12-08', numerator: 2, denominator: 1 })
-    await s.f.repos.ibRunRepo.updateStatus(id, 'paused', 'split-suspected')
-    await s.f.repos.ibHoldRepo.insert({ runId: id, fromDate: '2026-12-09', toDate: null, reason: 'split-suspected' })
+    if (held) {
+      await s.f.repos.ibRunRepo.updateStatus(id, 'paused', 'split-suspected')
+      await s.f.repos.ibHoldRepo.insert({ runId: id, fromDate: '2026-12-09', toDate: null, reason: 'split-suspected' })
+    }
+    return { s, id }
+  }
+
+  test('decision 9: a dateless no split on the day of an older cycle\'s recorded split stores no row, answers { id: null } and releases the hold', async () => {
+    const { s, id } = await olderSplit(true)
     expect(await post(s, id, { kind: 'none' })).toEqual({ status: 201, body: { id: null } })
     expect(s.f.ib.corrections).toEqual([])
     expect(s.f.ib.runs.find((r) => r.id === id)).toMatchObject({ status: 'active', holdReason: null })
     expect(s.f.ib.holds).toMatchObject([{ toDate: '2026-12-09' }])
     expect((await detail(s, id)).splitHold).toBeNull()
+  })
+
+  test('decision 9, the dated form: a no split dated the older split\'s day stores no row, answers { id: null } and releases the hold it covers', async () => {
+    const { s, id } = await olderSplit(true)
+    expect(await post(s, id, { kind: 'none', effectiveOn: '2026-12-08' })).toEqual({ status: 201, body: { id: null } })
+    expect(s.f.ib.corrections).toEqual([])
+    expect(s.f.ib.runs.find((r) => r.id === id)).toMatchObject({ status: 'active', holdReason: null })
+    expect(s.f.ib.holds).toMatchObject([{ toDate: '2026-12-09' }])
+  })
+
+  test('decision 9, the dated form on a run that is not held: 422 ib-none-not-hold and no row', async () => {
+    const { s, id } = await olderSplit(false)
+    expect(await post(s, id, { kind: 'none', effectiveOn: '2026-12-08' })).toEqual({ status: 422, body: { error: 'ib-none-not-hold' } })
+    expect(s.f.ib.corrections).toEqual([])
+  })
+
+  test('decision 9, the dated form that does not cover the hold: 422 ib-none-not-hold, no row, still held', async () => {
+    const { s, id } = await olderSplit(false)
+    await s.f.repos.ibRunRepo.updateStatus(id, 'paused', 'split-suspected')
+    await s.f.repos.ibHoldRepo.insert({ runId: id, fromDate: '2026-12-10', toDate: null, reason: 'split-suspected' })
+    expect(await post(s, id, { kind: 'none', effectiveOn: '2026-12-08' })).toEqual({ status: 422, body: { error: 'ib-none-not-hold' } })
+    expect(s.f.ib.corrections).toEqual([])
+    expect(s.f.ib.runs.find((r) => r.id === id)).toMatchObject(paused)
+    expect(s.f.ib.holds).toMatchObject([{ toDate: null }])
   })
 })
 
