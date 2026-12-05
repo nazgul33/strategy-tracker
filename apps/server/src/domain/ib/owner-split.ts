@@ -2,7 +2,7 @@ import { isTradingDay } from '@st/calendar'
 import { DomainError, type ISODate } from '@st/core'
 import { MAX_SPLIT_PART, normalizeSplitRatio } from '@st/market-data'
 import type { NewPriceSplit, PriceSplitRow } from '../repo-types'
-import { near } from '../split-calendar'
+import { near, sameRatio } from '../split-calendar'
 import { guardCycleEnd, horizonOf } from './cycle-end'
 import { parseNote, releaseSplitHold, wouldBeCorrection } from './corrections'
 import { beginWrite, checkWrite, endWrite, isIsoDate, landing } from './entry'
@@ -31,9 +31,6 @@ function parseOwnerSplit(body: any, today: ISODate): { effectiveOn: ISODate; num
   return { effectiveOn, ...ratio, note: parseNote(body.note) }
 }
 
-const sameRatio = (a: { numerator: number; denominator: number }, b: { numerator: number; denominator: number }): boolean =>
-  BigInt(a.numerator) * BigInt(b.denominator) === BigInt(a.denominator) * BigInt(b.numerator)
-
 /** The answer as the 409 names it. */
 const existingOf = (a: IbCorrectionRow, kind: IbExistingAnswer['kind']): IbExistingAnswer => ({
   id: a.id, kind, effectiveOn: a.effectiveOn, ratioNum: a.ratioNum, ratioDen: a.ratioDen, shares: a.shares, avgPrice: a.avgPrice, amountCents: a.amountCents,
@@ -55,7 +52,7 @@ export function enterIbSplit(
     const { effectiveOn, numerator, denominator, note } = parseOwnerSplit(body, deps.now.today)
     const latest = landing(parts, effectiveOn, null, ended)
     if (parts.priceSplits.some((s) => s.effectiveOn === effectiveOn)) throw new DomainError('ib-split-recorded')
-    if (parts.priceSplits.some((s) => s.source === 'provider' && near(effectiveOn, s.effectiveOn) && sameRatio({ numerator, denominator }, s))) {
+    if (parts.priceSplits.some((s) => s.source === 'provider' && near(effectiveOn, s.effectiveOn) && sameRatio({ numerator, denominator }, s, 0))) {
       throw new DomainError('ib-split-near-recorded')
     }
     const earlier = splitAnswerOn(parts.corrections, effectiveOn)

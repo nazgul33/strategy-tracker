@@ -1,5 +1,5 @@
 import type { ISODate } from '@st/core'
-import { near, tradingDaysBetween } from '../split-calendar'
+import { near, sameRatio, tradingDaysBetween } from '../split-calendar'
 import type { PriceSplitRow } from '../repo-types'
 import { cycleFillRows, type IbParts } from './load'
 import { replaceableAnswer } from './replaceable-answer'
@@ -7,8 +7,6 @@ import { isSplitAnswerOn } from './splits'
 
 /** An owner's split and a provider's split of one ticker that look like the same split entered a day or two off. The ratio is the provider's. */
 export interface IbSplitPair { ownerOn: ISODate; providerOn: ISODate; ratioNum: number; ratioDen: number }
-
-const sameRatio = (a: PriceSplitRow, b: PriceSplitRow): boolean => BigInt(a.numerator) * BigInt(b.denominator) === BigInt(a.denominator) * BigInt(b.numerator)
 
 /**
  * The pairs of the ticker's recorded splits, ascending by the owner's day: an owner's row that is not kept apart and a provider's row of
@@ -24,7 +22,7 @@ export function pairsOf(priceSplits: readonly PriceSplitRow[]): IbSplitPair[] {
     let best: PriceSplitRow | null = null
     let bestGap = Infinity
     for (const p of providers) {
-      if (p.effectiveOn === o.effectiveOn || taken.has(p.effectiveOn) || !near(o.effectiveOn, p.effectiveOn) || !sameRatio(o, p)) continue
+      if (p.effectiveOn === o.effectiveOn || taken.has(p.effectiveOn) || !near(o.effectiveOn, p.effectiveOn) || !sameRatio(o, p, 0)) continue
       const gap = Math.abs(tradingDaysBetween(o.effectiveOn, p.effectiveOn))
       if (gap < bestGap || (gap === bestGap && best !== null && p.effectiveOn < best.effectiveOn)) {
         best = p

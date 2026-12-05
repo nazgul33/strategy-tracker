@@ -3,6 +3,7 @@ import { ibBooks, splitBand, splitFraction } from '@st/strategies/infinite-buyin
 import { renderIbSplitFraction } from '@st/telegram/splits'
 import { isOpen, near } from '../domain/split-calendar'
 import { closeOn } from '../domain/ib/split-check'
+import { isLive } from '../domain/ib/split-others'
 import { nyNowOf } from '../domain/ib/order-day'
 import type { IbRunRow } from '../domain/ib/repo-types'
 import { readLocked } from '../domain/ib/runs'
@@ -18,7 +19,7 @@ const KIND = 'split-fraction' as const
 /** Two prices of one ticker that moved like a fractional split: the earlier price's day, the day the split would take effect, and both prices. */
 export interface IbFractionMove { before: bigint; after: bigint; from: ISODate; day: ISODate }
 
-const isLive = (r: IbRunRow, ticker: string): boolean => (r.status === 'active' || r.status === 'paused') && normTicker(r.ticker) === ticker
+const liveOn = (r: IbRunRow, ticker: string): boolean => isLive(r) && normTicker(r.ticker) === ticker
 
 /**
  * Tells the owner once that prices moved like a 3-for-2, 2-for-3, 5-for-4, 4-for-5, 5-for-2 or 2-for-5 split the provider does not report
@@ -71,11 +72,11 @@ async function explained(env: ReplaceEnv, ticker: string, move: IbFractionMove):
 async function namedRuns(env: ReplaceEnv, ticker: string, runs: readonly IbRunRow[], day: ISODate): Promise<IbRunRow[]> {
   const named: IbRunRow[] = []
   const now = nyNowOf(env)
-  for (const listed of new Map(runs.filter((r) => isLive(r, ticker)).map((r) => [r.id, r])).values()) {
+  for (const listed of new Map(runs.filter((r) => liveOn(r, ticker)).map((r) => [r.id, r])).values()) {
     try {
       const fresh = await withRunLock(listed.id, async () => {
         const run = await env.repos.ibRunRepo.get(listed.id)
-        if (!run || !isLive(run, ticker) || (await env.repos.ibDayNoticeRepo.has(run.id, day, KIND))) return null
+        if (!run || !liveOn(run, ticker) || (await env.repos.ibDayNoticeRepo.has(run.id, day, KIND))) return null
         const { parts, cycle } = await readLocked(run, { repos: env.repos, now })
         if (parts.corrections.some((c) => c.kind !== 'cash' && c.effectiveOn >= day)) return null
         const slice = sliceOf(parts, cycle)
