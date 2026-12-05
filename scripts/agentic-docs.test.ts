@@ -86,7 +86,7 @@ describe('checkDocs', () => {
     expect(checkDocs(t, { agents: true })).toEqual([`AGENTS.md: not linked to ${IB}/README.md`])
   })
   test('the real tree has no problems', () => {
-    expect(checkDocs(ROOT, { agents: false })).toEqual([])
+    expect(checkDocs(ROOT, { agents: true })).toEqual([])
   })
 })
 

@@ -108,9 +108,9 @@ One row per unit. "Starts with" is the unit's first 80 characters as `list` prin
 | K-04 | - `bun run dev` is a pointer, not a server — run `bun run --cwd apps/server dev` | `AGENTS.md` |
 | K-05 | - `docker compose up` (app listens on 127.0.0.1:8080 by default) | `AGENTS.md` |
 | K-06 | - E2E smoke (see Test matrix for the scratch DB): `TEST_DATABASE_URL=mysql://roo | `AGENTS.md` |
-| K-07 | - Demo seed for looking at the IB pages in a browser (not a test), from the repo | `docs/agentic_dev/testing/tools.md` ("The demo seed") (`AGENTS.md` keeps a one-line pointer: the AGENTS.md rewrite task) |
-| K-08 | - Drizzle migrations: edit `apps/server/src/db/schema.ts`, then `bun run --cwd a | `docs/agentic_dev/shared/migrations.md` (every section, one per migration note); four lines in `AGENTS.md` (Task 18) |
-| T-01 | \| What \| Needs DB \| Command \| \| --- \| --- \| --- \| \| Unit suites (`packages/*/tes | `AGENTS.md` |
+| K-07 | - Demo seed for looking at the IB pages in a browser (not a test), from the repo | `docs/agentic_dev/testing/tools.md` ("The demo seed"); `AGENTS.md` ("Commands") keeps one line: the command and a link to that section |
+| K-08 | - Drizzle migrations: edit `apps/server/src/db/schema.ts`, then `bun run --cwd a | `docs/agentic_dev/shared/migrations.md` (every section, one per migration note); `AGENTS.md` ("Commands") keeps four lines (edit the schema, `db:generate`, applied at start-up from the repo root, a hand-edited statement pinned in a `migration-sql*` test) linking that file |
+| T-01 | \| What \| Needs DB \| Command \| \| --- \| --- \| --- \| \| Unit suites (`packages/*/tes | `AGENTS.md` (unchanged but for `bars-db.test.ts`, written `apps/server/test/bars-db.test.ts` twice) |
 | M-01 | The NYSE calendar is committed static data (`NYSE_YEARS` in `packages/calendar/s | `AGENTS.md` |
 | C-01 | - No source file > ~300 lines; split by responsibility; no flat god-modules. | `AGENTS.md` |
 | C-02 | - `packages/*` never import `apps/*`. | `AGENTS.md` |
