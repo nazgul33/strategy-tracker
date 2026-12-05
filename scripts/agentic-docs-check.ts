@@ -1,5 +1,5 @@
 // The checker of the agent docs tree (`docs/agentic_dev/`), run by `scripts/agentic-docs.test.ts`.
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, posix } from 'node:path'
 
 export const INDEX_MAX_BYTES = 8192
@@ -22,10 +22,24 @@ const FORBIDDEN_RE = /[\u3400-\u4DBF\u4E00-\u9FFF\u0400-\u04FF]/g
 const GLOB_CHARS_RE = /[*?{]/
 const PLACEHOLDER_RE = /^<[^<>]+>$/
 const WORD_CHAR_RE = /[A-Za-z0-9_$]/
+const NAME_RE = /^[^\s/]+\.(ts|tsx|sql|json|md|sh)$/
+const NAME_ROOTS = ['apps', 'packages', 'scripts', 'docs', 'resources', 'prod_helpers']
+const UNCHECKED_SECTION_RE = /^## +(Removed or legacy|Dropped tokens)[ \t]*$/
 
 /** Backticked spans that name a repo-root path, in order, fenced blocks included. */
 export function pathTokens(md: string): string[] {
   return [...md.matchAll(SPAN_RE)].map((m) => m[1]).filter((s) => PATH_RE.test(s))
+}
+
+/** Backticked bare file names (no `/`, a `.ts`, `.tsx`, `.sql`, `.json`, `.md` or `.sh` ending), in order, except inside a `## Removed or legacy` or `## Dropped tokens` section. */
+export function nameTokens(md: string): string[] {
+  let unchecked = false
+  const out: string[] = []
+  for (const { text, fenced } of markLines(md)) {
+    if (!fenced && text.startsWith('## ')) unchecked = UNCHECKED_SECTION_RE.test(text)
+    if (!unchecked) for (const m of text.matchAll(SPAN_RE)) if (NAME_RE.test(m[1])) out.push(m[1])
+  }
+  return out
 }
 
 /** Each path of each `- Code:` line, with the backticked spans inside the parentheses that follow it. */
@@ -131,6 +145,7 @@ function checkFile(repo: Repo, file: string, add: Add): void {
   const bytes = repo.bytes(file)
   const md = repo.read(file)
   for (const token of pathTokens(md)) if (!repo.exists(token)) add(file, RULE.path, `missing path ${token}`)
+  for (const token of nameTokens(md)) if (!repo.hasName(token)) add(file, RULE.path, `unknown file name ${token}`)
   for (const { path } of codeSpans(md)) {
     if (!PATH_RE.test(path) && !PLACEHOLDER_RE.test(path)) add(file, RULE.path, `Code path not repo-root ${path}`)
   }
@@ -185,8 +200,9 @@ function symbolWord(symbol: string): string {
   return head.slice(head.lastIndexOf('.') + 1)
 }
 
+/** Whether `word` occurs in `body` as a whole word; `-` counts as part of a word, so `ib-cycle` is not found in `ib-cycle-ends`. */
 function hasWord(body: string, word: string): boolean {
-  return new RegExp(`(?<![\\w$])${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w$])`).test(body)
+  return new RegExp(`(?<![\\w$-])${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w$-])`).test(body)
 }
 
 function splitTarget(target: string): { filePart: string; anchor: string | null } {
@@ -213,14 +229,30 @@ interface Repo {
   exists(token: string): boolean
   existsAny(path: string): boolean
   filesOf(token: string): string[]
+  hasName(name: string): boolean
   read(path: string): string
   bytes(path: string): number
 }
 
-/** File access under `root`, with globs and reads cached for one check. */
+/** The base names of the files at the repo root and under `NAME_ROOTS`, `node_modules` and dot folders left out. */
+function baseNames(root: string): Set<string> {
+  const out = new Set<string>()
+  const walk = (dir: string, deep: boolean): void => {
+    for (const e of readdirSync(join(root, dir), { withFileTypes: true })) {
+      if (!e.isDirectory()) out.add(e.name)
+      else if (deep && e.name !== 'node_modules' && !e.name.startsWith('.')) walk(join(dir, e.name), true)
+    }
+  }
+  walk('.', false)
+  for (const dir of NAME_ROOTS) if (existsSync(join(root, dir))) walk(dir, true)
+  return out
+}
+
+/** File access under `root`, with globs, reads and base names cached for one check. */
 function makeRepo(root: string): Repo {
   const globs = new Map<string, string[]>()
   const reads = new Map<string, Buffer>()
+  let names: Set<string> | null = null
   const glob = (pattern: string, onlyFiles = true): string[] => {
     const key = `${onlyFiles}:${pattern}`
     let hit = globs.get(key)
@@ -243,6 +275,12 @@ function makeRepo(root: string): Repo {
       if (GLOB_CHARS_RE.test(token)) return glob(token)
       if (!isDir(token)) return [token]
       return glob(`${token.replace(/\/+$/, '')}/**/*`).filter((f) => !f.split('/').includes('node_modules'))
+    },
+    hasName: (name) => {
+      names ??= baseNames(root)
+      if (!GLOB_CHARS_RE.test(name)) return names.has(name)
+      const pattern = new Bun.Glob(name)
+      return [...names].some((n) => pattern.match(n))
     },
     read: (path) => raw(path).toString('utf8'),
     bytes: (path) => raw(path).length,

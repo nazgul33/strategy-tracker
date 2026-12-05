@@ -146,6 +146,42 @@ describe('more rules', () => {
       `${IB}/README.md: forbidden characters \u4E2D \u0414`,
     ])
   })
+  test('a hyphen is part of a symbol: ib-cycle is not found in a file that has only ib-cycle-ends', () => {
+    const t = tree({ ...CLEAN, 'apps/e.ts': "throw new Error('ib-cycle-ends')\n", [`${IB}/a.md`]: '# IB: A\n- Code: `apps/e.ts` (`ib-cycle`, `ib-cycle-ends`)\n' })
+    expect(checkDocs(t, { agents: false })).toEqual([`${IB}/a.md: symbol ib-cycle not found in apps/e.ts`])
+  })
+  test('a bare file name, or a glob of one, must name a file of the repo, outside node_modules', () => {
+    const t = tree({
+      ...CLEAN,
+      'package.json': '{}\n',
+      'prod_helpers/run.sh': '',
+      'other/elsewhere.ts': '',
+      'apps/node_modules/lib.ts': '',
+      [`${IB}/a.md`]: '# IB: A\n`x.ts` `a.md` `package.json` `run.sh` `*.ts` `nope.ts` `elsewhere.ts` `lib.ts` `fake-*.ts` `bun test x.ts`\n',
+    })
+    expect(checkDocs(t, { agents: false })).toEqual([
+      `${IB}/a.md: unknown file name nope.ts`,
+      `${IB}/a.md: unknown file name elsewhere.ts`,
+      `${IB}/a.md: unknown file name lib.ts`,
+      `${IB}/a.md: unknown file name fake-*.ts`,
+    ])
+  })
+  test('a bare file name under "Removed or legacy" or "Dropped tokens" is not checked, up to the next ## section', () => {
+    const body = '# IB: A\n## Removed or legacy\n- `gone.ts`\n### Detail\n`gone.sql`\n## Dropped tokens\n`dropped.md`\n## Known limits\n`back.json`\n'
+    const t = tree({ ...CLEAN, [`${IB}/a.md`]: body })
+    expect(checkDocs(t, { agents: false })).toEqual([`${IB}/a.md: unknown file name back.json`])
+  })
+  test('a folder index missing from the root index', () => {
+    const t = tree({ ...CLEAN, 'docs/agentic_dev/shared/README.md': '[t](t.md)\n', 'docs/agentic_dev/shared/t.md': '# Shared: T\n' })
+    expect(checkDocs(t, { agents: false })).toEqual(['docs/agentic_dev/shared/README.md: not linked from docs/agentic_dev/README.md'])
+  })
+  test('a link starting with / resolves from the repo root', () => {
+    const t = tree({ ...CLEAN, [`${IB}/README.md`]: `[a](/${IB}/a.md#rule-one) [x](/apps/x.ts) [z](/apps/z.ts) [n](/${IB}/a.md#nope)\n` })
+    expect(checkDocs(t, { agents: false })).toEqual([
+      `${IB}/README.md: broken link /apps/z.ts`,
+      `${IB}/README.md: broken anchor /${IB}/a.md#nope`,
+    ])
+  })
   test('agents mode checks AGENTS.md paths, links and size', () => {
     const links = '[root](docs/agentic_dev/README.md) [ib](docs/agentic_dev/strategies/ib/README.md) [bad](nope.md)'
     const t = tree({ ...CLEAN, 'AGENTS.md': `${links} \`apps/nope.ts\`\n` + 'x'.repeat(AGENTS_MAX_BYTES) })
