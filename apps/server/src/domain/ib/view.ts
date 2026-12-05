@@ -215,7 +215,7 @@ export function sentAgainst(parts: IbParts, plan: Pick<IbPlanView, 'date' | 'ord
 
 export function buildIbDetail(i: {
   parts: IbParts; cycle: IbCycleRow; morning: IbMorning; storedRef: IbRefPriceRow | null; now: NyNow; waiting?: boolean; waitingCount: number
-  expectedSplit: IbExpectedSplit | null; /** The latest cycle's newest settle record; absent: none. */ settle?: IbSettleRow | null
+  expectedSplit: IbExpectedSplit | null; splitBlock: IbSplitBlock | null; /** The latest cycle's newest settle record; absent: none. */ settle?: IbSettleRow | null
 }): IbRunDetail {
   const { parts, cycle } = i
   const last = newestClose(parts)
@@ -223,7 +223,7 @@ export function buildIbDetail(i: {
   const a = assumption(parts, cycle)
   const plan = planView({
     run: parts.run, cycle, morning: i.morning, storedRef: i.storedRef, date: target, waiting: i.waiting,
-    assumedSplits: assumedSplitViews(parts, cycle), ...assumedForPlan(a, target), expectedSplit: i.expectedSplit, splitBlock: null,
+    assumedSplits: assumedSplitViews(parts, cycle), ...assumedForPlan(a, target), expectedSplit: i.expectedSplit, splitBlock: i.splitBlock,
     splitMismatches: splitMismatchViews(parts, cycle),
   })
   return {

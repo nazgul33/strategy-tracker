@@ -8,6 +8,7 @@ import type { IbParts } from './load'
 import { orderDto, sameOrders } from './order-wire'
 import type { IbDayLogRow, IbRefPriceRow } from './repo-types'
 import { sliceOf } from './slice'
+import type { IbSplitBlock } from './split-block'
 import { assumedSplitViews, splitMismatchViews } from './split-views'
 import { planView, type IbPlanView } from './view'
 
@@ -42,6 +43,24 @@ function loggedExpectedSplit(state: any): IbExpectedSplit | null {
   return { entryId: e.entryId, effectiveOn: e.effectiveOn, numerator: e.numerator, denominator: e.denominator, ratioText: e.ratioText }
 }
 
+/**
+ * The block a logged row's state holds when its `blocked` is `split-merge`, `split-books` or `split-jump` (the prices of a jump are decimal
+ * strings and come back as bigints); null for any other row, a block of another kind than the blocked state and a block that cannot be read.
+ */
+export function loggedSplitBlock(state: unknown): IbSplitBlock | null {
+  const s = state as { blocked?: unknown; splitBlock?: any } | null
+  const b = s?.splitBlock
+  if (typeof s?.blocked !== 'string' || typeof b !== 'object' || b === null || s.blocked !== `split-${b.kind}`) return null
+  const whole = (v: unknown): v is number => Number.isInteger(v) && (v as number) > 0
+  const day = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)
+  const price = (v: unknown): v is string => typeof v === 'string' && /^\d+$/.test(v) && BigInt(v) > 0n
+  if (!whole(b.ratioNum) || !whole(b.ratioDen)) return null
+  if (b.kind === 'merge') return day(b.ownerOn) && day(b.providerOn) ? { kind: 'merge', ownerOn: b.ownerOn, providerOn: b.providerOn, ratioNum: b.ratioNum, ratioDen: b.ratioDen } : null
+  if (b.kind === 'books') return day(b.effectiveOn) && typeof b.fault === 'string' ? { kind: 'books', effectiveOn: b.effectiveOn, ratioNum: b.ratioNum, ratioDen: b.ratioDen, fault: b.fault } : null
+  if (b.kind === 'jump') return price(b.lastClose) && price(b.price) ? { kind: 'jump', ratioNum: b.ratioNum, ratioDen: b.ratioDen, lastClose: BigInt(b.lastClose), price: BigInt(b.price) } : null
+  return null
+}
+
 // Of what is assumed now, the part the plan of `day` stands on: what is dated before it.
 const assumedBefore = (a: IbAssumption, day: string): IbAssumption => ({
   days: a.days.filter((d) => d.date < day), notCountedYet: a.notCountedYet !== null && a.notCountedYet < day ? a.notCountedYet : null,
@@ -56,7 +75,8 @@ const assumedBefore = (a: IbAssumption, day: string): IbAssumption => ({
  * after a row was sent on the last close (a row whose state says `provisional-close`, or holds no usable price, is replayed as provisional).
  * The plan of now carries the assumed days it stands on (`assumedBefore`), so that it is complete; they are not compared.
  * The calendar is not read: a row that was blocked by an expected split is read again with the entry its state holds (it is checked as it
- * was, whatever became of the entry since), and any other row with none.
+ * was, whatever became of the entry since), and any other row with none. A row blocked by a split block is read again with the block its
+ * state holds (`loggedSplitBlock`), and any other row with none: the block is not worked out from the splits stored now.
  */
 export function checkLog(row: IbDayLogRow, parts: IbParts): IbLogCheck {
   const cycle = cycleOfLog(parts.cycles, row.tradeDate)
@@ -76,7 +96,7 @@ export function checkLog(row: IbDayLogRow, parts: IbParts): IbLogCheck {
   const now = planView({
     run: { ...parts.run, status: 'active' }, cycle, morning, storedRef: ref, waiting, assumedSplits: assumedSplitViews(parts, cycle),
     ...assumedForPlan(assumedBefore(assumption(parts, cycle), row.tradeDate), row.tradeDate), expectedSplit: loggedExpectedSplit(logged),
-    splitBlock: null, splitMismatches: splitMismatchViews(parts, cycle),
+    splitBlock: loggedSplitBlock(logged), splitMismatches: splitMismatchViews(parts, cycle),
   })
   const nowState = planDto(now)
   const fields = FIELDS.map((field) => ({ field, logged: text(logged, field), now: text(nowState, field) })).filter((f) => f.logged !== f.now)

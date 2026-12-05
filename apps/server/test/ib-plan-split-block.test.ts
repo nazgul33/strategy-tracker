@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { ensureCycle } from '../src/domain/ib/cycles'
+import { planDto } from '../src/domain/ib/day-log'
 import { loadIbParts } from '../src/domain/ib/load'
 import type { IbSplitBlock } from '../src/domain/ib/split-block'
 import { splitMismatchViews, type IbSplitMismatchView } from '../src/domain/ib/split-views'
@@ -61,9 +62,21 @@ describe('planView with a split block', () => {
   test('a caller that leaves the block or the mismatches out does not compile', async () => {
     const { input } = await inputs()
     const { splitBlock: _b, splitMismatches: _m, ...rest } = input
-    // @ts-expect-error splitBlock and splitMismatches are required
-    const leftOut = () => planView(rest)
-    expect(leftOut).toBeInstanceOf(Function)
+    // each field is proved required on its own
+    // @ts-expect-error splitBlock is required
+    const noBlock = () => planView({ ...rest, splitMismatches: [] })
+    // @ts-expect-error splitMismatches is required
+    const noMismatches = () => planView({ ...rest, splitBlock: null })
+    expect(noBlock).toBeInstanceOf(Function)
+    expect(noMismatches).toBeInstanceOf(Function)
+  })
+
+  test('a plan blocked split-jump goes through planDto with its prices as decimal strings', async () => {
+    const { input } = await inputs()
+    const jump = BLOCKS[2]!
+    const dto = planDto(planView({ ...input, splitBlock: jump }))
+    expect(dto).toMatchObject({ blocked: 'split-jump', splitBlock: { kind: 'jump', ratioNum: 2, ratioDen: 1, lastClose: '1000000', price: '505000' } })
+    expect(planDto(planView({ ...input, splitBlock: BLOCKS[0]! })).splitBlock as unknown).toEqual(BLOCKS[0])
   })
 })
 

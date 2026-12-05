@@ -128,7 +128,7 @@ describe('the IB 04:30 job: a split the provider reports', () => {
   })
 
   test('two assumed splits get a dated button each, oldest first', async () => {
-    const s = await holding({ premarket: 505_000n })
+    const s = await holding({ premarket: 252_500n })
     await seedCloses(s.f, 'TQQQ', [[FRI, 250_000n], [IB_PREV, 250_000n]])
     await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: IB_TODAY, numerator: 2, denominator: 1 }, [], null)
     await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: IB_PREV, numerator: 2, denominator: 1 }, [], null)

@@ -13,6 +13,7 @@ import { orderDay, pauseFrom, type NyNow } from './order-day'
 import { reverseChoiceApplies } from './plan-blocked'
 import { withChange, type IbReverseCarried } from './reverse-change'
 import { SENT_KINDS } from './sent-orders'
+import { splitBlockFor } from './split-block'
 import type { IbRepos, IbRunRow, NewIbRun } from './repo-types'
 import { buildIbDetail, buildIbSummary, type IbRunDetail, type IbRunSummary } from './view'
 
@@ -103,21 +104,26 @@ export async function readLocked(run: IbRunRow, deps: IbReadDeps) {
   return { ...read, target }
 }
 
-/** `readLocked` and the split the calendar expects for the order day: what a plan is built from. Inside the run lock. */
+/**
+ * `readLocked`, the split the calendar expects for the order day, the day's stored reference and the split block the plan stands on
+ * (`splitBlockFor`, the block of the order day with today's date for the jump test): what a plan is built from. Inside the run lock.
+ */
 export async function readForPlan(run: IbRunRow, deps: IbReadDeps) {
   const read = await readLocked(run, deps)
-  return { ...read, expectedSplit: await expectedSplitFor(read.parts, deps.repos, read.target) }
+  const [expectedSplit, storedRef] = await Promise.all([
+    expectedSplitFor(read.parts, deps.repos, read.target), deps.repos.ibRefPriceRepo.get(read.parts.run.ticker, read.target),
+  ])
+  return { ...read, expectedSplit, storedRef, splitBlock: splitBlockFor(read.parts, storedRef, read.morning, read.target, deps.now.today) }
 }
 
 /** Freezes the next cycle when the last one has ended, so a read can write; it never writes a log row. */
 export function loadIbDetail(run: IbRunRow, deps: IbViewDeps): Promise<IbRunDetail> {
   return withRunLock(run.id, async () => {
     const read = await readForPlan(run, deps)
-    const [storedRef, waitingCount, settle] = await Promise.all([
-      deps.repos.ibRefPriceRepo.get(read.parts.run.ticker, read.target), deps.repos.ibPendingRepo.countPending(run.id),
-      deps.repos.ibSettleRepo.latestForCycle(run.id, read.parts.cycles.at(-1)!.id),
+    const [waitingCount, settle] = await Promise.all([
+      deps.repos.ibPendingRepo.countPending(run.id), deps.repos.ibSettleRepo.latestForCycle(run.id, read.parts.cycles.at(-1)!.id),
     ])
-    return buildIbDetail({ ...read, storedRef, now: deps.now, waitingCount, settle })
+    return buildIbDetail({ ...read, now: deps.now, waitingCount, settle })
   })
 }
 

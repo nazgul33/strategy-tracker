@@ -9,6 +9,7 @@ import { bookedSliceOf, type IbParts, type IbSlice } from './load'
 import { orderDay } from './order-day'
 import type { IbCycleRow, IbFillRow, IbRunRow, IbSettleRow, NewIbFill } from './repo-types'
 import { sliceOf, writeSliceOf } from './slice'
+import { splitBooksFault } from './split-block'
 
 export class IbNotFoundError extends Error {}
 
@@ -184,12 +185,16 @@ function shownPasses(then: IbParts, cycle: IbCycleRow, target: ISODate): boolean
  * (`sliceOf(then)`) fails too; when that slice passes both checks, only an assumed fill is missing, the write is right once the assumed
  * days are settled, and the refusal is `ib-settle-first`. That slice is judged with the days the write itself puts back on assumed fills
  * kept settled (`keepSettled`): only a day assumed now can carry the write.
+ * When the run as stored fails the books check only because of an assumed split (`splitBooksFault`), a write that still fails is refused
+ * `ib-split-answer-first` instead of any of those codes: the split is to be answered first (a write that fixes the books passes).
  * `now` is the run as stored and `then` the run as the write would leave it; the cycle is always the latest (`landing`).
  */
 export function checkWrite(now: IbParts, then: IbParts, cycle: IbCycleRow, day: ISODate, target: ISODate): void {
   try {
     checkBooked(then, cycle, target)
   } catch (e) {
+    // The run as stored already fails the books check only because of an assumed split: whatever else the write does, the split is answered first.
+    if (e instanceof DomainError && splitBooksFault(now, cycle) !== null) throw new DomainError('ib-split-answer-first')
     throw e instanceof DomainError && shownPasses(keepSettled(now, then), cycle, target) ? new DomainError('ib-settle-first') : e
   }
   checkSettleFirst(now, then, cycle, day, target)

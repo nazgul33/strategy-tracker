@@ -128,6 +128,19 @@ export const IB_CATALOG: Record<string, MsgEntry> = {
     en: '⚠️ {name}  {ticker} — a stock split may have happened. The run is paused.',
     ko: '⚠️ {name}  {ticker} — 주식 분할이 있었을 수 있습니다. 런을 일시정지했습니다.',
   },
+  'ib-split-head-premarket': {
+    en: '⚠️ {name}  {ticker} — this morning\'s pre-market price moved like a stock split from the last close, and the provider reports none. The run is paused.',
+    ko: '⚠️ {name}  {ticker} — 오늘 프리마켓 가격이 직전 종가에서 주식 분할처럼 움직였지만 가격 제공처는 분할을 보고하지 않았습니다. 런을 일시정지했습니다.',
+  },
+  'ib-split-premarket': { en: 'Last close {lastDate} {lastClose}, pre-market price {date} {price}.', ko: '직전 종가 {lastDate} {lastClose}, 프리마켓 가격 {date} {price}.' },
+  'ib-skipped-split-merge': {
+    en: '{name}  {ticker} — No orders today ({date}): the {num}-for-{den} split you entered for {ownerOn} and the provider\'s of {providerOn} may be the same split, and both count now. Decide on the run\'s page.',
+    ko: '{name}  {ticker} — 오늘({date}) 주문이 없습니다: {ownerOn}로 직접 입력한 {num}대 {den} 분할과 가격 제공처의 {providerOn} 분할이 같은 분할일 수 있는데 지금은 둘 다 반영됩니다. 런 페이지에서 정하세요.',
+  },
+  'ib-skipped-split-books': {
+    en: '{name}  {ticker} — No orders today ({date}): the assumed {num}-for-{den} split of {effectiveOn} leaves the run\'s books below zero. Answer it on the run\'s page: fix shares and price, or no split.',
+    ko: '{name}  {ticker} — 오늘({date}) 주문이 없습니다: {effectiveOn}의 {num}대 {den} 분할을 가정하면 장부가 0 아래로 내려갑니다. 런 페이지에서 답하세요: 수량과 가격 수정, 또는 분할 아님.',
+  },
   'ib-split-closes': { en: 'The last two closes: {prevDate} {prevClose}, {lastDate} {lastClose}.', ko: '최근 두 종가: {prevDate} {prevClose}, {lastDate} {lastClose}.' },
   'ib-split-nobars': { en: 'No bars were found for the last two trading days ({prevDate}, {lastDate}).', ko: '최근 두 거래일({prevDate}, {lastDate})의 시세를 찾지 못했습니다.' },
   'ib-split-nobars-nodates': { en: 'No bars were found for the last two trading days.', ko: '최근 두 거래일의 시세를 찾지 못했습니다.' },

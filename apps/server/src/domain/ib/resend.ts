@@ -16,11 +16,10 @@ export interface OrderDayPlan { parts: IbParts; cycle: IbCycleRow; plan: IbPlanV
 
 /** Inside the run lock: the order day's plan as the run page shows it, with what it was read from. */
 export async function orderDayPlan(run: IbRunRow, deps: IbReadDeps): Promise<OrderDayPlan> {
-  const { parts, cycle, morning, waiting, target, expectedSplit } = await readForPlan(run, deps)
-  const storedRef = await deps.repos.ibRefPriceRepo.get(parts.run.ticker, target)
+  const { parts, cycle, morning, waiting, target, expectedSplit, storedRef, splitBlock } = await readForPlan(run, deps)
   const plan = planView({
     run: parts.run, cycle, morning, storedRef, date: target, waiting, assumedSplits: assumedSplitViews(parts, cycle),
-    ...assumedForPlan(assumption(parts, cycle), target), expectedSplit, splitBlock: null, splitMismatches: splitMismatchViews(parts, cycle),
+    ...assumedForPlan(assumption(parts, cycle), target), expectedSplit, splitBlock, splitMismatches: splitMismatchViews(parts, cycle),
   })
   return { parts, cycle, plan }
 }
