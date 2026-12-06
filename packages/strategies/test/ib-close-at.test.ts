@@ -70,4 +70,10 @@ describe('ib close at a morning', () => {
     expect(ibCloseAt(stored, [provider, owner], '2026-12-09')).toBe(60_000n)
     expect(ibCloseAt(stored, [provider, owner], '2026-12-10')).toBe(40_000n)
   })
+  test('ibCloseAt throws naming the day for a denominator 0 or 1.5', () => {
+    for (const ratioDen of [0, 1.5]) {
+      const bad: IbPriceSplit = { ...split(), effectiveOn: '2026-12-08', ratioDen }
+      expect(() => ibCloseAt({ date: '2026-12-07', close: 50_000n }, [bad], '2026-12-08')).toThrow('the split of 2026-12-08')
+    }
+  })
 })

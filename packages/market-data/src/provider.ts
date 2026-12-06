@@ -55,18 +55,25 @@ export function epochToEtDate(ts: number): string {
   return `${y}-${m}-${d}`;
 }
 
+// 2100-01-01T00:00:00Z in epoch seconds: a split event dated later (or not a whole second) is not a date.
+const MAX_SPLIT_DATE = 4_102_444_800;
+
 // The split events of a chart answer, sorted by day; an event that cannot be used is logged and left out.
 export function parseSplits(json: any, ticker: string): SplitEvent[] {
   const events = json?.chart?.result?.[0]?.events?.splits;
   if (!events || typeof events !== 'object') return [];
   const splits: SplitEvent[] = [];
   for (const ev of Object.values<any>(events)) {
-    if (typeof ev?.date !== 'number' || !Number.isFinite(ev.date)) {
+    if (typeof ev?.date !== 'number' || !Number.isSafeInteger(ev.date) || ev.date < 0 || ev.date > MAX_SPLIT_DATE) {
       console.warn(`[market-data] ${ticker}: ignoring a split event without a date`);
       continue;
     }
     const date = epochToEtDate(ev.date);
-    const ratio = typeof ev.numerator === 'number' && typeof ev.denominator === 'number' ? normalizeSplitRatio(ev.numerator, ev.denominator) : null;
+    if (typeof ev.numerator !== 'number' || typeof ev.denominator !== 'number') {
+      console.warn(`[market-data] ${ticker}: ignoring the split event of ${date}, it has no ratio`);
+      continue;
+    }
+    const ratio = normalizeSplitRatio(ev.numerator, ev.denominator);
     if (!ratio) {
       console.warn(`[market-data] ${ticker}: ignoring the split event of ${date}, its ratio ${ev.numerator}:${ev.denominator} cannot be used`);
       continue;

@@ -124,4 +124,34 @@ describe('split events', () => {
       warn.mockRestore();
     }
   });
+
+  it('leaves out an event whose date is 1e20 or 1.5, with the "without a date" warning, and throws nothing', async () => {
+    const body = withSplits({
+      [DAY_0607]: { date: 1e20, numerator: 2, denominator: 1 },
+      [DAY_0610]: { date: 1.5, numerator: 2, denominator: 1 },
+      [DAY_0611]: { date: DAY_0611, numerator: 3, denominator: 1 },
+    });
+    const warn = spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const r = await fetchLastClose('NVDA', stub(body));
+      expect(r.splits).toEqual([{ date: '2024-06-11', numerator: 3, denominator: 1 }]);
+      expect(warn).toHaveBeenCalledTimes(2);
+      for (const call of warn.mock.calls) expect(String(call[0])).toContain('without a date');
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('words a missing numerator "it has no ratio"', async () => {
+    const body = withSplits({ [DAY_0610]: { date: DAY_0610, denominator: 1 } });
+    const warn = spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      expect((await fetchLastClose('NVDA', stub(body))).splits).toEqual([]);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(String(warn.mock.calls[0]![0])).toContain('it has no ratio');
+      expect(String(warn.mock.calls[0]![0])).not.toContain('undefined');
+    } finally {
+      warn.mockRestore();
+    }
+  });
 });
