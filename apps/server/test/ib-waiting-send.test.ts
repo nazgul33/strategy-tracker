@@ -63,6 +63,12 @@ describe('sendWaitingOrders', () => {
       expect(await sendWaitingOrders(sender(s), 'TQQQ')).toEqual(new Set())
       expect(kinds(s)).toEqual(['skipped', 'skipped', 'resend'])
       expect(s.sent).toHaveLength(0)
+
+      // after the close with no waiting run the close guard is not reached: no line
+      const log = spyOn(console, 'log')
+      const at16 = new Date(`${IB_TODAY}T21:00:00Z`) // winter: New York is UTC-5
+      expect(await sendWaitingOrders(sender(s, at16), 'TQQQ')).toEqual(new Set())
+      expect(log.mock.calls.filter((c) => c[0] === CLOSE_LINE)).toEqual([])
     } finally {
       restore()
     }
@@ -137,7 +143,11 @@ describe('sendWaitingOrders', () => {
     try {
       const s = await dismissedAfterSkip(null)
       await s.f.repos.priceSplitPendingRepo.put([pending('TQQQ')])
+      const log = spyOn(console, 'log')
       expect(await sendWaitingOrders(sender(s), 'TQQQ', [], 'a dismissal')).toEqual(new Set())
+      expect(log.mock.calls.filter((c) => c[0] === 'ib orders after a dismissal: a split of the ticker is pending, nothing is sent:')).toEqual([
+        ['ib orders after a dismissal: a split of the ticker is pending, nothing is sent:', { ticker: 'TQQQ' }],
+      ])
       expect(kinds(s)).toEqual(['skipped'])
       expect(s.f.ib.refs).toEqual([])
       expect(s.f.ib.holds).toHaveLength(1)

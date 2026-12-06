@@ -12,26 +12,26 @@ import { broadcastNotice } from './broadcast'
 interface RunLine { id: number; name: string; ticker: string; status: string }
 interface Runs {
   byTicker: Map<string, { id: number; name: string }[]>
-  /** The tickers of the active Infinite Buying runs: the runs whose orders a split can hold back. */
-  activeIb: Set<string>
 }
+
+/** The runs a calendar read's sender sent, by `normTicker`. */
+export type SentByTicker = ReadonlyMap<string, readonly { id: number; name: string }[]>
 
 // every day, whatever a gone entry's day: the table holds a few hundred rows at most
 const EARLIEST = '1970-01-01' as ISODate
 
-/** The active and paused runs of the three strategies by ticker, mean reversion first, then VR, then IB, and the tickers of the active IB runs; null when a list cannot be read. */
+/** The active and paused runs of the three strategies by ticker, mean reversion first, then VR, then IB; null when a list cannot be read. */
 async function runsByTicker(deps: DayDeps): Promise<Runs | null> {
   try {
     const { runRepo, vrRunRepo, ibRunRepo } = deps.repos
     const lists: RunLine[][] = []
     for (const repo of [runRepo, vrRunRepo, ibRunRepo]) lists.push(await repo.list())
-    const out: Runs = { byTicker: new Map(), activeIb: new Set() }
+    const out: Runs = { byTicker: new Map() }
     for (const r of lists.flat()) {
       if (r.status !== 'active' && r.status !== 'paused') continue
       const ticker = normTicker(r.ticker)
       out.byTicker.set(ticker, [...(out.byTicker.get(ticker) ?? []), { id: r.id, name: r.name }])
     }
-    for (const r of lists[2]!) if (r.status === 'active') out.activeIb.add(normTicker(r.ticker))
     return out
   } catch (e) {
     console.error('[split-calendar] the runs could not be listed:', String(e))
@@ -46,10 +46,11 @@ function runsText(runs: Runs | null, ticker: string, lang: DayDeps['digestLang']
   return on.length > 0 ? t('calendar-runs', lang, { list: runList(on) }) : t('calendar-no-run', lang)
 }
 
-// The gone message; with an active Infinite Buying run on the ticker it adds what to do if that run's orders waited for the split.
-function goneText(row: SplitCalendarRow, runs: Runs | null, lang: DayDeps['digestLang']): string {
+// The gone message; with runs the read's sender sent on the ticker it adds that their orders were sent.
+function goneText(row: SplitCalendarRow, sent: SentByTicker, lang: DayDeps['digestLang']): string {
   const text = t('calendar-split-gone', lang, { ticker: row.ticker, date: row.effectiveOn })
-  return runs?.activeIb.has(normTicker(row.ticker)) ? `${text} ${t('calendar-gone-orders', lang)}` : text
+  const runs = sent.get(normTicker(row.ticker))
+  return runs !== undefined && runs.length > 0 ? `${text} ${t('calendar-gone-sent', lang, { list: runList([...runs]) })}` : text
 }
 
 function upcomingText(row: SplitCalendarRow, runs: Runs | null, lang: DayDeps['digestLang']): string {
@@ -65,9 +66,10 @@ function upcomingText(row: SplitCalendarRow, runs: Runs | null, lang: DayDeps['d
  * dismissed), dated today or later and not announced yet, and one for each entry that is gone, was announced and has not been told
  * gone yet (whatever its day; a dismissed one is the owner's decided matter and is left). The entry's mark is written only when
  * the broadcast recorded a copy, so that a message that reached nobody is tried again by the next read. Returns the number of
- * entries told and marked. Never throws; an entry that goes wrong is logged and the others go on.
+ * entries told and marked. `sent`: the runs the read's sender sent (`sendWaitingOrders`), by `normTicker`; the gone message of an entry on
+ * such a ticker ends with `calendar-gone-sent` naming them, any other has no line. Never throws; an entry that goes wrong is logged and the others go on.
  */
-export async function notifySplitCalendar(deps: DayDeps, today: ISODate): Promise<number> {
+export async function notifySplitCalendar(deps: DayDeps, today: ISODate, sent: SentByTicker = new Map()): Promise<number> {
   let told = 0
   try {
     const calendar = deps.splitCalendar
@@ -97,7 +99,7 @@ export async function notifySplitCalendar(deps: DayDeps, today: ISODate): Promis
       }
     }
     for (const row of upcoming) await tell(row, upcomingText(row, runs, lang), 'announced')
-    for (const row of gone) await tell(row, goneText(row, runs, lang), 'goneTold')
+    for (const row of gone) await tell(row, goneText(row, sent, lang), 'goneTold')
   } catch (e) {
     console.error('[split-calendar] notice failed:', String(e))
   }

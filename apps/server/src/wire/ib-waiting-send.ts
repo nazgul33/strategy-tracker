@@ -91,7 +91,10 @@ export async function sendWaitingOrders(
       console.log("ib waiting orders: the day's close has passed or the order day is not today, the orders are left to the morning job:", { ticker: normTicker(ticker), today: now.today, time: now.time, orderDay: day })
       return sent
     }
-    if ((await repos.priceSplitPendingRepo.list(ticker)).length > 0) return sent
+    if ((await repos.priceSplitPendingRepo.list(ticker)).length > 0) {
+      console.log(`ib orders after ${label}: a split of the ticker is pending, nothing is sent:`, { ticker: normTicker(ticker) })
+      return sent
+    }
     const ref = await referencePrice({ repos, fetchPreMarketPrice: deps.fetchPreMarketPrice }, ticker, day)
     if (ref === null) console.log(`ib orders after ${label}: no pre-market price for the day, the plan is provisional:`, { ticker: normTicker(ticker), day })
     const notify = { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: repos.notificationRepo }

@@ -14,10 +14,6 @@ export const SPLIT_CALENDAR_CATALOG: Record<string, MsgEntry> = {
     en: 'Split calendar: the split of {ticker} listed for {date} is no longer on the list.',
     ko: '분할 일정: {date}에 예정되어 있던 {ticker}의 분할이 목록에서 사라졌습니다.',
   },
-  'calendar-gone-orders': {
-    en: 'If a run\'s orders waited for this split today, send them again from the run\'s page.',
-    ko: '오늘 이 분할을 기다리느라 런의 주문이 나가지 않았다면, 런 페이지에서 주문을 다시 보내세요.',
-  },
   'calendar-gone-sent': {
     en: 'The orders of {list} that waited for it today were sent.',
     ko: '오늘 이 분할을 기다리던 {list}의 주문을 보냈습니다.',
