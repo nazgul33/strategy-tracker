@@ -195,6 +195,7 @@ describe('IB split entered by hand', () => {
     expect((await enter(s, id, THREE_FOR_TWO)).status).toBe(201)
     const told: boolean[] = []
     const record = makeSplitRecorder({
+      cycleStarts: async () => [],
       fetchBars: async () => ({ bars: [], splits: [] }), repos: s.f.repos, today: () => DAY,
       onRecorded: async (_split, ctx) => { told.push(ctx.replacedOwner) },
     })

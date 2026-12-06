@@ -36,7 +36,7 @@ describe('makeSplitRecorder: nothing to fetch', () => {
     s.f.repos.priceSplitRepo.listForTicker = async () => { reads.push('splits'); return [] }
     s.f.repos.priceHistoryRepo.oldestDate = async () => { reads.push('oldest day'); return null }
     s.f.repos.priceHistoryRepo.listForTicker = async () => { reads.push('prices'); return [] }
-    const record = makeSplitRecorder({ fetchBars: s.fetchBars, repos: s.f.repos, today: () => { reads.push('today'); return s.today } })
+    const record = makeSplitRecorder({ cycleStarts: async () => [], fetchBars: s.fetchBars, repos: s.f.repos, today: () => { reads.push('today'); return s.today } })
 
     expect(await record('AAA', [])).toEqual({ recorded: 0, pending: 0 })
 

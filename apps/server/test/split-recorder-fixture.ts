@@ -1,5 +1,5 @@
 import { expect, spyOn } from 'bun:test'
-import { isTradingDay } from '@st/calendar'
+import { isTradingDay, type ISODate } from '@st/calendar'
 import type { OHLCBar, SplitEvent } from '@st/market-data'
 import type { NewPriceSplit } from '../src/domain/repo-types'
 import { makeSplitRecorder, type RecordedContext } from '../src/market/splits'
@@ -45,12 +45,19 @@ export async function setup(opts: { from?: string; to?: string; today?: string; 
   }
   const told: [NewPriceSplit, boolean][] = []
   const contexts: RecordedContext[] = []
+  // `starts`: the IB cycle starts `cycleStarts` answers (`fail`: it rejects); `reads` counts its calls
+  const cycles = { starts: [] as ISODate[], fail: false, reads: 0 }
   const record = makeSplitRecorder({
     fetchBars, repos: f.repos, today: () => today, now: opts.now === undefined ? undefined : () => new Date(opts.now!),
+    cycleStarts: async () => {
+      cycles.reads++
+      if (cycles.fail) throw new Error('cycles down')
+      return cycles.starts
+    },
     onRecorded: async (split, ctx) => { told.push([split, ctx.replacedOwner]); contexts.push(ctx) },
   })
   const closes = async () => Object.fromEntries((await f.repos.priceHistoryRepo.listForTicker('AAA')).map((r) => [r.tradeDate, r.close]))
-  return { f, calls, provider, fetchBars, written, groups, told, contexts, record, closes, today }
+  return { f, calls, provider, fetchBars, written, groups, told, contexts, cycles, record, closes, today }
 }
 
 // The recorder logs what it could not do and warns about a refresh with holes; the lines are expected here and kept off

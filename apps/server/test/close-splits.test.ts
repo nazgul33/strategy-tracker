@@ -123,6 +123,7 @@ describe('fetchClose and reported splits', () => {
       { ticker: 'AAA', tradeDate: '2026-12-14', close: 2_020_000n },
     ])
     s.deps.recordSplits = makeSplitRecorder({
+      cycleStarts: async () => [],
       fetchBars: async () => {
         if (provider.fail) throw new Error('provider down')
         const flat = (date: string, close: bigint) => ({ date, open: close, high: close, low: close, close })

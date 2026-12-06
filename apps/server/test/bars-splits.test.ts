@@ -1,7 +1,7 @@
 import { describe, test, expect, beforeEach, spyOn } from 'bun:test'
 import { MarketDataError, type SplitEvent } from '@st/market-data'
 import { makeCachedBarReader } from '../src/market/bars'
-import { makeSplitRecorder, type RecordSplits } from '../src/market/splits'
+import { makeSplitRecorder, type RecordSplits, type RecordSplitsOptions } from '../src/market/splits'
 import { makeUpstream } from './bars-fakes'
 import { makeFakes } from './http-fakes'
 
@@ -18,8 +18,9 @@ describe('makeCachedBarReader and reported splits', () => {
 
   // A reader whose recorder notes each call (and how many prices were stored by then), then answers `pending` or throws.
   function withRecorder(pending = 0) {
-    const state = { pending, broken: false, seen: [] as { ticker: string; splits: readonly SplitEvent[]; stored: number }[] }
-    const recordSplits: RecordSplits = async (ticker, splits) => {
+    const state = { pending, broken: false, seen: [] as { ticker: string; splits: readonly SplitEvent[]; stored: number }[], opts: [] as (RecordSplitsOptions | undefined)[] }
+    const recordSplits: RecordSplits = async (ticker, splits, opts) => {
+      state.opts.push(opts)
       state.seen.push({ ticker, splits, stored: f.priceHistory.length })
       if (state.broken) throw new Error('recorder broke')
       return { recorded: splits.length - state.pending, pending: state.pending }
@@ -36,6 +37,14 @@ describe('makeCachedBarReader and reported splits', () => {
     expect(f.priceHistory.length).toBe(10)
     await r.read('AAPL', '2026-01-19', '2026-01-23')
     expect(r.seen.map((x) => x.splits)).toEqual([[split], []]) // an answer that reports no split reaches the recorder with []
+  })
+
+  test('the gap pieces hand their splits as quiet, the tail not', async () => {
+    today = '2026-01-09'
+    const r = withRecorder()
+    await r.read('AAPL', '2026-01-05', '2026-01-09')
+    expect(up.state.ranges).toEqual([['2026-01-09', '2026-01-09'], ['2026-01-05', '2026-01-08']]) // the tail, then the gap
+    expect(r.opts).toEqual([undefined, { quiet: true }])
   })
 
   test('throws MarketDataError http and stores nothing from the answer while a split is pending', async () => {
@@ -84,6 +93,7 @@ describe('makeCachedBarReader and reported splits', () => {
   function withRealRecorder() {
     const state = { refreshes: [] as string[][], told: [] as string[], failRefresh: false }
     const recordSplits = makeSplitRecorder({
+      cycleStarts: async () => [],
       fetchBars: async (...asked) => {
         state.refreshes.push(asked)
         if (state.failRefresh) throw new MarketDataError('http')

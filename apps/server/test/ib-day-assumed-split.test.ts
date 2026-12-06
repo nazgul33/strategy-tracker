@@ -188,6 +188,7 @@ describe('the IB 04:30 job: a reported split that cannot be recorded', () => {
     const s = await holding(REPORTED)
     const provider = { down: true }
     s.deps.recordSplits = makeSplitRecorder({
+      cycleStarts: async () => [],
       fetchBars: async () => {
         if (provider.down) throw new Error('bars down')
         return { bars: REPORTED.refreshed, splits: [] }

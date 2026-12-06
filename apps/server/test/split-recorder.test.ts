@@ -105,6 +105,7 @@ describe('makeSplitRecorder', () => {
   it('a throwing onRecorded does not undo the record', async () => {
     const s = await setup()
     const record = makeSplitRecorder({
+      cycleStarts: async () => [],
       fetchBars: s.fetchBars, repos: s.f.repos, today: () => s.today,
       onRecorded: async () => { throw new Error('telegram down') },
     })

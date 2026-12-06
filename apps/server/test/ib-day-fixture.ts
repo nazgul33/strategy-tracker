@@ -53,7 +53,7 @@ export async function ibDaySetup(over: Partial<DayDeps> = {}, o: Opts = {}) {
     params: () => DEFAULT_MR_PARAMS,
     digestLang: 'en',
     persistClose: async (tk, d, c) => { await f.repos.priceHistoryRepo.upsertMany([{ ticker: tk, tradeDate: d, close: c }]) },
-    recordSplits: makeSplitRecorder({ fetchBars: async () => ({ bars: o.refreshed ?? [], splits: [] }), repos: f.repos, today: () => deps.today() }),
+    recordSplits: makeSplitRecorder({ cycleStarts: async () => [], fetchBars: async () => ({ bars: o.refreshed ?? [], splits: [] }), repos: f.repos, today: () => deps.today() }),
     ...(premarket === 'absent' ? {} : {
       fetchPreMarketPrice: async (tk: string, d: string) => {
         preCalls.push([tk, d])

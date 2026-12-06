@@ -4,7 +4,7 @@ import type { BarRow } from '../db/repos-bars'
 import { sameRatio } from '../domain/split-calendar'
 import type { NewPriceSplit, PendingSplitRow, PriceSplitPendingRepo, PriceSplitRepo } from '../domain/repo-types'
 import { inRange } from './bars'
-import { dueSplits, oldestDue, type DueSplit } from './split-group'
+import { addSummary, announced, dueSplits, oldestDue, recentFromDay, type DueSplit, type SplitOrigin } from './split-group'
 
 export interface RecordSplitsOptions {
   /** The reported splits of this call are judged as joined ones (announced only when recent or current). */
@@ -43,9 +43,12 @@ export interface SplitRecorderDeps {
   today: () => ISODate
   /** The clock of the pending rows' retry rule; the real one by default. */
   now?: () => Date
+  /** The latest cycle's start date of every active or paused IB run on the ticker; a split on or after one is current. */
+  cycleStarts: (ticker: string) => Promise<ISODate[]>
   /**
-   * Called for a record that changed something the owner holds: it came with a refresh of stored prices, or it replaced
-   * a split the owner had entered by hand (`ctx.replacedOwner`). A split recorded with nothing stored before it is not announced.
+   * Called for a record that changed something the owner holds: a stored price is dated before it, or it replaced a split the owner had
+   * entered by hand (`ctx.replacedOwner`). `ctx.announce` says whether the owner is told: a quiet record (old, and before every IB run's
+   * current cycle) runs the steps and sends no notice. A split recorded with nothing stored before it and no owner's row to replace calls nothing.
    */
   onRecorded?: (split: NewPriceSplit, ctx: RecordedContext) => Promise<void>
 }
@@ -150,6 +153,19 @@ export function makeSplitRecorder(deps: SplitRecorderDeps): RecordSplits {
     }
 
     let recorded = 0
+    const recentFrom = recentFromDay(today)
+    // The IB cycles' start dates, read at most once per call; null when they could not be read: every member then counts as current.
+    let starts: ISODate[] | null | undefined
+    const readStarts = async (): Promise<ISODate[] | null> => {
+      if (starts !== undefined) return starts
+      try {
+        starts = await deps.cycleStarts(ticker)
+      } catch (e) {
+        console.error('[splits] the IB cycles could not be read; every split counts as current:', ticker, String(e))
+        starts = null
+      }
+      return starts
+    }
     const reportedDays = new Set(reported.map((r) => r.date))
     const dueBy = new Map(due.map((d) => [d.event.date, d]))
     // A member a refresh answer adds takes how its day arrived when a due entry or a pending row has it.
@@ -205,6 +221,8 @@ export function makeSplitRecorder(deps: SplitRecorderDeps): RecordSplits {
       }
       // `recordGroup` deleted the pending rows of the group's days.
       for (const m of members) { known.set(m.effectiveOn, m); settled.add(m.effectiveOn); pendingDays.delete(m.effectiveOn) }
+      // What follows runs per member that changed something the owner holds: a stored price is dated before it (per member), or it took an owner's row.
+      const follow: { split: NewPriceSplit; origin: SplitOrigin; ctx: RecordedContext }[] = []
       for (const write of writes) {
         // 'exists': another writer recorded the same split first, with its own refresh.
         if (write.outcome === 'exists') continue
@@ -215,12 +233,26 @@ export function makeSplitRecorder(deps: SplitRecorderDeps): RecordSplits {
           console.warn(`[splits] ${ticker}: the refresh for the split of ${write.effectiveOn} left out ${left} stored day(s) dated before it; they were adjusted by the ratio`)
         }
         const replacedOwner = write.outcome === 'replaced-owner'
-        if (refreshFrom === null && !replacedOwner) continue
+        const amended = write.outcome === 'amended'
+        const storedBefore = oldest !== null && oldest < write.effectiveOn
+        if (!storedBefore && !replacedOwner && !amended) continue
         const split = members.find((m) => m.effectiveOn === write.effectiveOn)!
+        const member = group.find((m) => m.event.date === write.effectiveOn)!
+        // The cycle starts are read only for a member the other rules leave quiet.
+        let announce = replacedOwner || amended || announced(member, write.effectiveOn, recentFrom, [])
+        if (!announce) announce = announced(member, write.effectiveOn, recentFrom, await readStarts())
+        follow.push({ split, origin: member.origin, ctx: { replacedOwner, refreshed: refreshFrom !== null && storedBefore, announce, older: [], amendedFrom: write.amendedFrom } })
+      }
+      follow.sort((a, b) => (a.split.effectiveOn < b.split.effectiveOn ? -1 : a.split.effectiveOn > b.split.effectiveOn ? 1 : 0))
+      addSummary(follow)
+      for (const { split, ctx } of follow) {
+        if (!ctx.announce) console.log(`[splits] ${ticker}: recorded the split of ${split.effectiveOn} quietly (older than ten trading days and before every IB run's current cycle)`)
+      }
+      for (const { split, ctx } of follow) {
         try {
-          await deps.onRecorded?.(split, { replacedOwner, refreshed: refreshFrom !== null, announce: true, older: [], amendedFrom: null })
+          await deps.onRecorded?.(split, ctx)
         } catch (e) {
-          console.error('[splits] split recorded, but what follows it failed:', ticker, write.effectiveOn, String(e))
+          console.error('[splits] split recorded, but what follows it failed:', ticker, split.effectiveOn, String(e))
         }
       }
     }

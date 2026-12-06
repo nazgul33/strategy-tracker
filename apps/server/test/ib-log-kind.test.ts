@@ -52,6 +52,7 @@ describe('the kind of a Resend row', () => {
       const split: SplitEvent = { date: IB_TODAY, numerator: 2, denominator: 1 }
       const s = await setup({ splits: [split] })
       s.deps.recordSplits = makeSplitRecorder({
+        cycleStarts: async () => [],
         fetchBars: async () => { throw new Error('bars down') },
         repos: s.f.repos,
         today: s.deps.today,

@@ -40,7 +40,7 @@ export async function recordKnownSplits(deps: KnownSplitsDeps): Promise<void> {
     let reported: Set<string>
     try {
       const { splits } = await deps.fetchBars(ticker, oldest, lastFinished)
-      await deps.recordSplits(ticker, splits)
+      await deps.recordSplits(ticker, splits, { quiet: true })
       reported = new Set(splits.map((s) => s.date))
     } catch (e) {
       return () => `the price request failed (${String(e)})`

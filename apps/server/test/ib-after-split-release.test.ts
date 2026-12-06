@@ -36,6 +36,7 @@ describe('a recorded split releases the IB split holds it explains', () => {
       const s = await held('closes')
       const split: SplitEvent = { date: IB_PREV, numerator: 2, denominator: 1 }
       const record = makeSplitRecorder({
+        cycleStarts: async () => [],
         fetchBars: async () => ({ bars: [bar(THU, 500_000n), bar(FRI, 500_000n), bar(IB_PREV, 500_000n)], splits: [] }),
         repos: s.f.repos, today: () => IB_TODAY, onRecorded: async (recorded) => s.after(recorded),
       })

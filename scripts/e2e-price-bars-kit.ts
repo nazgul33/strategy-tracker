@@ -15,6 +15,7 @@ import type { HttpDeps } from '../apps/server/src/http/app'
 import type { DayDeps } from '../apps/server/src/pipeline/day'
 import { todayEt } from '../apps/server/src/wire/deps'
 import { makePriceBarsDeps } from '../apps/server/src/wire/price-bars'
+import { cycleStartsOf } from '../apps/server/src/wire/split-cycles'
 import { makeSplitNotice } from '../apps/server/src/wire/split-notice'
 import type { PriceBarsCounts } from '../apps/server/src/pipeline/price-bars'
 import type { E2eCtx } from './e2e-ctx'
@@ -172,6 +173,7 @@ export function makeKit(dayDeps: DayDeps, repos: Repos, pool: Pool) {
     fetchBars: (ticker, from, to) => fetchDailyBarsAndSplits(ticker, from, to, provider.fetch),
     repos,
     today,
+    cycleStarts: cycleStartsOf(repos),
     onRecorded: makeSplitNotice({ repos, allowedChatIds: dayDeps.allowedChatIds, send, lang: 'en', now }),
   })
   const deps: DayDeps = {

@@ -47,7 +47,7 @@ A plan blocked `split-merge` or `split-books` goes to `waitingDay` with that rea
 - Tests: `apps/server/test/ib-day-split-blocks.test.ts`
 
 ## After a split is recorded
-`makeIbAfterSplit` is the last step [after a record](../../shared/splits.md#what-follows-a-record), so it runs only for a record the recorder announces. It never rejects. In order:
+`makeIbAfterSplit` is the last step [after a record](../../shared/splits.md#what-follows-a-record), so it runs for every record the chain runs for, a quiet one too (`ctx.announce` false: only the notice is left out). It never rejects. In order:
 1. It releases the holds the split explains (`releaseExplainedHolds`, see [split holds](split-holds.md#a-recorded-split-releases-the-holds-it-explains)). A released run whose hold was raised today and that has no sent row today, or whose hold was a `premarket` one raised today (its message told the owner to cancel the orders sent), joins the runs sent below, each once.
 2. It finds the waiting runs: every active IB run on the ticker that has a skipped row dated today whose logged plan was `split-expected` (whatever rows came after it) and no `morning` or `resend` row today (`SENT_KINDS`). Both reads of the day's log are made under the run lock, released before the orders are sent, because the 07:00 pass reads its plan and writes the skipped row in one hold of it: a record that commits between the two is checked only once the row exists.
 3. It keeps the runs the record leaves unblocked (`expectedSplitNow` is null: another entry may still wait).

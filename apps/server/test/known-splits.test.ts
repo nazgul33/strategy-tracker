@@ -4,7 +4,7 @@ import { defaultIbSettings, ibReplay } from '@st/strategies/infinite-buying'
 import { loadIbParts } from '../src/domain/ib/load'
 import { sliceOf } from '../src/domain/ib/slice'
 import { recordKnownSplits } from '../src/market/known-splits'
-import { makeSplitRecorder } from '../src/market/splits'
+import { makeSplitRecorder, type RecordSplits, type RecordSplitsOptions } from '../src/market/splits'
 import { makeFakes } from './http-fakes'
 
 const SPLIT_DAY = '2026-12-08'
@@ -50,17 +50,29 @@ async function setup() {
   }
   const asked: [string, string, string][] = []
   const fetchBars = async (ticker: string, from: string, to: string) => { asked.push([ticker, from, to]); return answer(ticker, from, to) }
-  const recordSplits = makeSplitRecorder({ fetchBars: answer, repos: f.repos, today: () => TODAY })
+  const record = makeSplitRecorder({ cycleStarts: async () => [], fetchBars: answer, repos: f.repos, today: () => TODAY })
+  const recordOpts: (RecordSplitsOptions | undefined)[] = []
+  const recordSplits: RecordSplits = (ticker, reported, opts) => { recordOpts.push(opts); return record(ticker, reported, opts) }
   const warned: string[] = []
   const step = () => recordKnownSplits({ repos: f.repos, fetchBars, recordSplits, today: () => TODAY, warn: (line) => { warned.push(line) } })
   const closes = async (ticker = 'TQQQ') => Object.fromEntries((await f.repos.priceHistoryRepo.listForTicker(ticker)).map((r) => [r.tradeDate, r.close]))
-  return { f, provider, asked, warned, step, closes }
+  return { f, provider, asked, warned, recordOpts, step, closes }
 }
 
 const OWNER_ROW = { ticker: 'TQQQ', effectiveOn: SPLIT_DAY, numerator: 2, denominator: 1, source: 'owner' }
 const PROVIDER_ROW = { ...OWNER_ROW, source: 'provider' }
 
 describe('recordKnownSplits', () => {
+  it('hands the splits it asks the provider about as quiet', async () => {
+    const s = await setup()
+    await runWithSplit(s.f, 'ib')
+    s.provider.splits = [SPLIT]
+
+    await s.step()
+
+    expect(s.recordOpts).toEqual([{ quiet: true }])
+  })
+
   it('records the provider\'s split for a run that has the correction', async () => {
     const s = await setup()
     await runWithSplit(s.f, 'ib')

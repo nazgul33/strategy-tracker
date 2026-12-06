@@ -10,7 +10,7 @@ An owner's row and a provider's row of `price_splits` of one ticker form a *pair
 - Spec: `docs/superpowers/specs/2026-12-05-ib-splits-design.md` (decision 4)
 
 ## The automatic merge
-`makeIbSplitMerge` is the first step [after a record](../../shared/splits.md#what-follows-a-record) and acts for a provider's record that did not replace an owner's split of the same day (it reads `ctx.replacedOwner` of the `RecordedContext` it is handed). It calls `autoMergeSplit` under every lock of the ticker (`withTickerLocks`; it is never called while a run lock is held, and no path that holds one records a provider's split). It merges, in one `priceSplitRepo.mergeOwner(ticker, ownerOn, providerOn, moves, close?)` transaction, when every touched run:
+`makeIbSplitMerge` is the first step [after a record](../../shared/splits.md#what-follows-a-record) and acts for a provider's record that did not replace an owner's split of the same day (it reads `ctx.replacedOwner` of the `RecordedContext` it is handed); it also runs for a quiet record. It calls `autoMergeSplit` under every lock of the ticker (`withTickerLocks`; it is never called while a run lock is held, and no path that holds one records a provider's split). It merges, in one `priceSplitRepo.mergeOwner(ticker, ownerOn, providerOn, moves, close?)` transaction, when every touched run:
 - booked nothing between;
 - has no answer dated the provider's day in its latest cycle;
 - has no move that would date an answer before its latest cycle (`strandsAnswers`);
