@@ -26,9 +26,9 @@ import { iso, makeProvider, only, slotAt, type Pool, type Repos } from './e2e-pr
 export const CN = 'IBCN'
 export const CN_NAME = 'E2E IB candles'
 
-// The split calendar's Infinite Buying half lives on the six trading days after the screenshot story's last (P(14)).
+// The split calendar's Infinite Buying half lives on the nine trading days after the screenshot story's last (P(14)).
 const calendarDays: ISODate[] = [nextTradingDay(P(14))]
-while (calendarDays.length < 6) calendarDays.push(nextTradingDay(calendarDays.at(-1)!))
+while (calendarDays.length < 9) calendarDays.push(nextTradingDay(calendarDays.at(-1)!))
 const days: ISODate[] = [nextTradingDay(calendarDays.at(-1)!)]
 while (days.length < 13) days.push(nextTradingDay(days.at(-1)!))
 /** The n-th trading day of the story (1 to 13). */
