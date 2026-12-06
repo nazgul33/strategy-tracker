@@ -1,0 +1,10 @@
+# VR: Design record
+Scope: the specs, plans and followups behind Value Rebalancing, and the later shared changes that reach it. The rules as built are in the topic files; where a spec and the code disagree, the topic files say what the code does.
+Read with: [README.md](README.md), [the shared design record](../../shared/design-record.md).
+Main code: none: this file is the design record; each topic file names its code.
+
+## Specs, plans and followups
+- VR core (piece 2a: maths, tables, the cycle message, the pages, typed fills): `docs/superpowers/specs/2026-11-25-vr-core-design.md`, plan `docs/superpowers/plans/2026-11-25-vr-core.md`.
+- VR screenshot intake (piece 2b: waiting rows, the order-price matcher, the hold): `docs/superpowers/specs/2026-11-26-vr-capture-design.md`, plan `docs/superpowers/plans/2026-11-26-vr-capture.md`, followups `docs/superpowers/followups/2026-11-26-vr-capture-followups.md`.
+- Later shared changes that reach VR: every screenshot names a run or a strategy, which replaced the spec's MR-or-VR question (`docs/superpowers/specs/2026-11-29-strategy-menus-design.md`); the dashboard (`docs/superpowers/specs/2026-11-26-runs-dashboard-design.md`).
+- The overall design of the app, all strategies: `docs/superpowers/specs/2026-11-10-strategy-tracker-design.md`.

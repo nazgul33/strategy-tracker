@@ -1,6 +1,6 @@
 # Testing: agent index
 
-Scope: the test matrix, the DB-gated suites and their scratch databases, the fixtures and fakes worth knowing, the e2e smoke stories, the demo seed and the measuring scripts.
+Scope: the detail behind the test matrix: the DB-gated suites and their scratch databases, the fixtures and fakes worth knowing, the e2e smoke stories, the demo seed and the measuring scripts.
 
 The commands and the matrix (which suites need the test MariaDB) are in the "Commands" and "Test matrix" sections of `AGENTS.md`; this folder holds the detail behind them.
 
@@ -15,6 +15,7 @@ The commands and the matrix (which suites need the test MariaDB) are in the "Com
 | [e2e-candles.md](e2e-candles.md) | The candle story's order, intraday candles (CNDA to CNDE, holds and "Start again") and candles for simulations (SIMA, SIMB: collect, removal notice, removal). | `scripts/e2e-price-bars.ts`, `scripts/e2e-bar-use.ts` |
 | [e2e-calendar-and-sim.md](e2e-calendar-and-sim.md) | The split calendar's candle half (SPA to SPE) and Infinite Buying half (IBSX, IBSY), and the Infinite Buying simulator step (SIMC, SIMD, ZZNC). | `scripts/e2e-split-calendar.ts`, `scripts/e2e-ib-sim.ts` |
 | [tools.md](tools.md) | Scripts outside the tests: the demo seed, the two measuring scripts and the IB log reader `ibRunLog`. | `scripts/demo-seed.ts`, `scripts/measure-ib-routes.ts` |
+| [design-record.md](design-record.md) | The specs, plans and followups behind this folder and the agent docs tree, with its checker and coverage tool | none |
 
 ## The operator smoke
 `scripts/e2e.ts` is the operator smoke: one process, run from the repo root, that drives the real HTTP app, the capture pipeline and the jobs against a scratch database. It names the database `st_e2e_<time>` (checked against `^st_e2e_[a-z0-9]+$`), creates it on the server of `TEST_DATABASE_URL`, applies the migrations, sets up the shared context (`scripts/e2e-ctx.ts`) and calls the step modules (`scripts/e2e-*.ts`) in order; each step keeps to runs and tickers of its own, and the later stories also to a clock of their own. Every assertion goes through `ok`, which throws `E2E FAILED: <label>` on the first failure (exit code 1); a run that passes ends with the database dropped and checked gone and the line `e2e OK — <n> assertions passed`. On a failure the database is still dropped (`DROP DATABASE IF EXISTS`).
@@ -42,3 +43,4 @@ Each story's fakes (the price provider, the chart endpoint, the split calendar's
 - Code: `scripts/e2e.ts` (`main`), `scripts/e2e-ctx.ts` (`ok`, `checksPassed`)
 
 ## Design record
+The specs, plans and followups: [design-record.md](design-record.md).

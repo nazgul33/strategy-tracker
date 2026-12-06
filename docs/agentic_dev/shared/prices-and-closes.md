@@ -56,7 +56,7 @@ Every request to the price provider goes through `request`, which passes `AbortS
 - Tests: `packages/market-data/test/yahoo.test.ts`, `packages/market-data/test/intraday-answers.test.ts`
 
 ## The pre-market price
-`fetchPreMarketPrice(ticker, date)` reads the day's 1-minute bars with the pre-market and answers the close of the last bar from 04:00 through 04:30 New York of `date` with a close above 0. It reads its body itself and answers null on any failure, a request that runs out included, so a pre-market price that hangs falls back after 15 seconds to the day's stored 04:00 candle when there is one, and otherwise the Infinite Buying plan is provisional on the last close and nothing is stored (`storeReference`; see `docs/agentic_dev/strategies/ib/morning.md`).
+`fetchPreMarketPrice(ticker, date)` reads the day's 1-minute bars with the pre-market and answers the close of the last bar from 04:00 through 04:30 New York of `date` with a close above 0. It reads its body itself and answers null on any failure, a request that runs out included, so a pre-market price that hangs falls back after 15 seconds to the day's stored 04:00 candle when there is one, and otherwise the Infinite Buying plan is provisional on the last close and nothing is stored (`storeReference`; see `docs/agentic_dev/strategies/ib/reference.md`).
 - Code: `packages/market-data/src/yahoo.ts` (`fetchPreMarketPrice`), `apps/server/src/domain/ib/reference-price.ts` (`storeReference`)
 - Tests: `packages/market-data/test/premarket.test.ts`
 

@@ -1,6 +1,6 @@
 # IB: Split holds, the plan's split block and the pre-market jump
 Scope: an IB run held for a suspected split (its three triggers, the answers that cover it, the splits that explain it, its view), the plan's split block (merge, books, jump), the pre-market jump hold and the fractional notice.
-Read with: [Splits and answers](splits.md), [Runs blocked by an expected split](split-expected.md), [The 04:30 job](morning.md), [States](states-more.md#hold).
+Read with: [Splits and answers](splits.md), [Runs blocked by an expected split](split-expected.md), [The 04:30 job](morning.md), [Reference price](reference.md), [Split pairs](split-pairs.md), [States](states-more.md#hold).
 Main code: `apps/server/src/domain/ib/split-hold.ts`, `apps/server/src/domain/ib/split-hold-rule.ts`, `apps/server/src/domain/ib/split-check.ts`, `apps/server/src/domain/ib/split-block.ts`, `apps/server/src/domain/ib/corrections.ts`, `apps/server/src/wire/ib-after-split.ts`, `apps/server/src/wire/ib-split-jump.ts`, `apps/server/src/wire/ib-split-fraction.ts`, `packages/strategies/src/ib/math.ts`
 
 The texts of the hold, jump and fraction messages are in [telegram.md](telegram.md#split-hold-fraction-and-merge-messages); migration `0039` is in [migrations.md](../../shared/migrations.md#0039-ib-split-holds-and-kept-apart-owners-splits).
@@ -55,7 +55,7 @@ The run detail's hold view (`splitHoldView`, `IbSplitHoldView`) reads the hold r
 `planView` takes `splitBlock: IbSplitBlock | null` as a required argument beside `expectedSplit`, and `splitMismatches` (both required; a caller that has none passes null on purpose). The simulator passes null and none. `checkLog` passes the block its logged row's state holds when the state's `blocked` is `split-merge`, `split-books` or `split-jump` (`loggedSplitBlock`, so that a row checks as it was). `logPaused` and `skippedDay` work the block out with `splitBlockFor(parts, null, ...)`, with no stored reference, so the merge and books blocks apply there and a jump block never arises.
 
 `splitBlockFor(parts, storedRef, morning, date, today)` answers the first that holds:
-1. `merge`: a pair that touches the run ([pairs](splits.md#pairs-the-same-split-twice)).
+1. `merge`: a pair that touches the run ([pairs](split-pairs.md#pairs-the-same-split-twice)).
 2. `books`: `splitBooksFault` ([below](#the-books-block-and-ib-split-answer-first)).
 3. `jump`: `splitJumpOf` ([the pre-market jump](#the-pre-market-jump)).
 
@@ -88,7 +88,7 @@ The test is per run, on the run's own share basis. A run with no shares gets no 
 The hold is raised right where the price is stored: `holdSplitJumps(env, ticker, runs)` (never throws) runs after a store whose own insert wrote the row (`storedNow`) and before `replaceProvisional`. For each active run on the ticker, under its lock, it reads the plan and the block (the calendar is read only for a jump, and a run an expected split blocks is not held), and for a `jump` calls `pauseForJump` (`pauseForSplit` with the trigger `premarket` and the last close and the price as evidence) outside the lock. It then sends one message (kind `ib-split`; [its lines](telegram.md#split-hold-fraction-and-merge-messages), with the cancel line when orders were sent today). The held runs are left out of the replacement, so a price that arrives at 05:00 after provisional orders went out at 04:30 holds the run and no replacement follows.
 
 It runs from:
-- `finalizeReference` (every pass of the 04:30 job, through its step before the loop, and the candle job's reference step, at any hour of the order day; see [morning.md](morning.md#finalizereference-store-hold-tell-replace));
+- `finalizeReference` (every pass of the 04:30 job, through its step before the loop, and the candle job's reference step, at any hour of the order day; see [morning.md](reference.md#finalizereference-store-hold-tell-replace));
 - `POST /api/ib/runs/:id/reference`, when the press's own insert stored the row;
 - the resume route (`PATCH /api/ib/runs/:id` to `active` on the order day, for that run: a price stored while it was paused);
 - the 04:30 loop (`planRun`: a plan blocked `split-jump`, a reference stored while the run was paused and then resumed; `holdForJump`).

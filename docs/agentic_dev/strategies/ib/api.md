@@ -1,7 +1,7 @@
-# IB: Routes
-Scope: every HTTP route under `/api/ib`, one row each: route file, domain function, success answer and the error answers in the order the code decides them, with a link to the section that owns the route.
-Read with: [writes.md](writes.md), [settles.md](settles.md), [splits.md](splits.md), [pending.md](pending.md), [reverse.md](reverse.md), [sim.md](sim.md).
-Main code: `apps/server/src/http/routes/ib.ts`, `apps/server/src/http/routes/ib-entries.ts`, `apps/server/src/http/routes/ib-settings.ts`, `apps/server/src/http/routes/ib-cycles.ts`, `apps/server/src/http/routes/ib-pending.ts`, `apps/server/src/http/routes/ib-log.ts`, `apps/server/src/http/routes/ib-reference.ts`, `apps/server/src/http/routes/ib-sim.ts`, `apps/server/src/http/routes/ib-vision-review.ts`
+# IB: Routes (runs, settings, cycles, log, entries)
+Scope: the common rules of every HTTP route under `/api/ib`, then one row per route of the runs, the settings, the cycles and the log, the fills and corrections, the settles and the owner's splits: route file, domain function, success answer and the error answers in the order the code decides them, with a link to the section that owns the route. The waiting-row, kept-screenshot and sim routes and the shared routes the IB pages use are in [api-more.md](api-more.md).
+Read with: [api-more.md](api-more.md), [writes.md](writes.md), [settles.md](settles.md), [splits.md](splits.md), [split-pairs.md](split-pairs.md), [reverse.md](reverse.md), [reference.md](reference.md).
+Main code: `apps/server/src/http/routes/ib.ts`, `apps/server/src/http/routes/ib-entries.ts`, `apps/server/src/http/routes/ib-settings.ts`, `apps/server/src/http/routes/ib-cycles.ts`, `apps/server/src/http/routes/ib-log.ts`, `apps/server/src/http/routes/ib-reference.ts`
 
 ## Common rules
 `ibRouter` is mounted at `/api/ib`; every address needs the session, as the rest of `/api`. A body that is not JSON reads as `{}`. `:id` must be a canonical positive decimal (no sign, no leading zero) that is a safe integer (`parseId`) and name an IB run (`ibRunParam`: a run of another strategy has no `ib_runs` row): otherwise 404 `{ "error": "not found" }`, checked before anything else. An entry id (`:fillId`, `:corrId`, `:settleId`, `:pid`) that is not such a decimal is the same 404.
@@ -39,7 +39,7 @@ The fill, correction, settle, split and pending routes answer a domain refusal t
 | `GET /api/ib/runs/:id/cycles/:seq/days/:date` ([a day](cycle-view.md#get-apiibrunsidcyclesseqdaysdate)) | `apps/server/src/http/routes/ib-cycles.ts` | `cycleDayDetail` | 200 `{ rows, headId, assumed, open, fills, notCountedYet }` | 404 `not found` (a malformed `seq` or a date that is no real day, an unknown run, a cycle that is not there, a date that is no day of the cycle) |
 | `GET /api/ib/runs/:id/log/:logId/check` ([the log check](day-log.md#the-log-check)) | `apps/server/src/http/routes/ib-log.ts` | `logStanding`, `checkLog` | 200 `{ same, fields, ordersChanged, now }` | 404 `not found` (run, malformed id, no row of the run); 409 `ib-log-not-checkable` |
 | `POST /api/ib/runs/:id/resend` (["Resend"](morning.md#resend)) | `apps/server/src/http/routes/ib-log.ts` | `logIbPlan`, `sendIbOrders` | 200 `{ logId, sent }`, `sent` false only when no copy was recorded; reads no body | 404 `not found`; 409 `ib-nothing-to-send` (a blocked plan, nothing written) |
-| `POST /api/ib/runs/:id/reference` (["Try fetching the current price"](morning.md#try-fetching-the-current-price)) | `apps/server/src/http/routes/ib-reference.ts` | `fetchIbReferenceResult`, `holdSplitJumps`, `noticePremarketFraction`, `sendChangedOrders`, `replaceProvisional` | 200 `{ outcome, resent }`: `too-early` at once before 04:30 New York; after the wait for a pass `stored`, `final`, `blocked`, `not-today`, `too-early`, `no-price` or `split-held` | 404 `not found`; 503 `off` (no `askSplits`); after the wait for a pass, 409 `ib-split-pending` |
+| `POST /api/ib/runs/:id/reference` (["Try fetching the current price"](reference.md#try-fetching-the-current-price)) | `apps/server/src/http/routes/ib-reference.ts` | `fetchIbReferenceResult`, `holdSplitJumps`, `noticePremarketFraction`, `sendChangedOrders`, `replaceProvisional` | 200 `{ outcome, resent }`: `too-early` at once before 04:30 New York; after the wait for a pass `stored`, `final`, `blocked`, `not-today`, `too-early`, `no-price` or `split-held` | 404 `not found`; 503 `off` (no `askSplits`); after the wait for a pass, 409 `ib-split-pending` |
 
 - Code: `apps/server/src/http/routes/ib-cycles.ts` (`ibCyclesRouter`), `apps/server/src/http/routes/ib-log.ts` (`ibLogRouter`), `apps/server/src/http/routes/ib-reference.ts` (`ibReferenceRouter`)
 - Tests: `apps/server/test/http-ib-cycles.test.ts`, `apps/server/test/http-ib-log.test.ts`, `apps/server/test/http-ib-reference.test.ts`
@@ -73,51 +73,10 @@ The fill, correction, settle, split and pending routes answer a domain refusal t
 | --- | --- | --- | --- | --- |
 | `POST /api/ib/runs/:id/splits` ([the owner enters a split](splits.md#the-owner-enters-a-split)) | `apps/server/src/http/routes/ib-entries.ts` | `enterIbSplit` | 201 `{ id, applied: true, replaced }` | 404; 409 `ib-try-again` ([the ticker's locks](splits.md#every-run-on-the-ticker-is-locked)); 422 `invalid-date`, `correction-date-in-future`, `ib-split-not-trading-day`, `invalid-ratio`, `invalid-note`; the lock; `ib-split-recorded`; `ib-split-near-recorded`; 409 `ib-split-answer-exists` (no matching `replaceAnswer`); 422 `ib-cycle-closed` (not replaceable); `checkWrite`'s own codes; `ib-split-breaks-run`; the held-back `ib-settle-first` or `ib-split-answer-first`; the cycle end; `ib-split-recorded` (another writer recorded the day) |
 | `DELETE /api/ib/runs/:id/splits/:date` ([removing](splits.md#removing-an-owners-split)) | `apps/server/src/http/routes/ib-entries.ts` | `removeIbOwnerSplit` | 204; the body may carry `acceptCycleEnd` | 404; 409 `ib-try-again`; 404 `not found` (no split that day); the lock; 422 `ib-split-not-removable` (a provider's row); `ib-split-answered`; `checkWrite`'s own codes; `ib-split-in-use`; `ib-split-ends-other-run`; the held-back refusal; the cycle end; `ib-split-not-removable` (the row was gone at the delete) |
-| `POST /api/ib/runs/:id/splits/:ownerOn/merge` ([the owner decides a pair](splits.md#the-owner-decides-a-pair)) | `apps/server/src/http/routes/ib-entries.ts` | `decideIbSplitMerge` | 204 for `merge` and `apart` | 404 (run, an `ownerOn` that is no real day); 422 `invalid-body`; 404 (no split within three trading days); under the ticker's locks 409 `ib-try-again`, 409 `ib-split-no-pair`; for `merge`: 409 `ib-split-merge-conflict`, the pressing run's lock and `checkWrite` codes, 422 `ib-split-in-use`, `ib-split-ends-other-run`, the held-back refusal, the cycle end; 409 `ib-split-no-pair` when the pair is gone at the write (either action) |
+| `POST /api/ib/runs/:id/splits/:ownerOn/merge` ([the owner decides a pair](split-pairs.md#the-owner-decides-a-pair)) | `apps/server/src/http/routes/ib-entries.ts` | `decideIbSplitMerge` | 204 for `merge` and `apart` | 404 (run, an `ownerOn` that is no real day); 422 `invalid-body`; 404 (no split within three trading days); under the ticker's locks 409 `ib-try-again`, 409 `ib-split-no-pair`; for `merge`: 409 `ib-split-merge-conflict`, the pressing run's lock and `checkWrite` codes, 422 `ib-split-in-use`, `ib-split-ends-other-run`, the held-back refusal, the cycle end; 409 `ib-split-no-pair` when the pair is gone at the write (either action) |
 
 - Code: `apps/server/src/domain/ib/owner-split.ts` (`enterIbSplit`), `apps/server/src/domain/ib/owner-split-remove.ts` (`removeIbOwnerSplit`), `apps/server/src/domain/ib/split-merge-run.ts` (`decideIbSplitMerge`), `apps/server/src/domain/ib/ticker-locks.ts` (`withTickerLocks`)
 - Tests: `apps/server/test/http-ib-owner-split.test.ts`, `apps/server/test/http-ib-owner-split-remove.test.ts`, `apps/server/test/http-ib-split-merge.test.ts`
-
-## Waiting screenshot rows
-| Method and path | Route file | Domain function | Success | Errors, in order |
-| --- | --- | --- | --- | --- |
-| `GET /api/ib/runs/:id/pending` ([the list](pending.md#the-list)) | `apps/server/src/http/routes/ib-pending.ts` | `listIbPending` | 200: the waiting rows by day, then id | 404 `not found` |
-| `PUT /api/ib/runs/:id/pending/:pid` ([editing](pending.md#editing-a-waiting-row)) | `apps/server/src/http/routes/ib-pending.ts` | `editIbPending` | 204 | 404 (run or id); under the run lock 404 `not found`, 409 `ib-not-pending`; 422 `invalid-side`, `invalid-shares`, `invalid-price`, `invalid-fee`, `invalid-date`, `invalid-order-kind` (any date allowed, `afterClose` not read); 409 `ib-not-pending` (decided meanwhile) |
-| `POST /api/ib/runs/:id/pending/:pid/confirm` ([a confirm](pending.md#a-confirm-books-the-row-as-a-typed-fill)) | `apps/server/src/http/routes/ib-pending.ts` | `parseSeen`, `confirmIbPending`, `sendChangedOrders` | 201 `{ fillId, resent }` | 404 (run or id); 422 `invalid-body` (no `seen`, or one of another shape; before the row is read); under the run lock 404 `not found`, 409 `ib-not-pending`, 409 `ib-pending-changed`; the row's typed-fill codes (`fill-date-in-future` for a row dated after today); the write codes; 409 `ib-not-pending` (the guarded flip) |
-| `POST /api/ib/runs/:id/pending/confirm-all` ([the answer](pending.md#the-answer-of-confirm-all)) | `apps/server/src/http/routes/ib-pending.ts` | `confirmAllIbPending`, `sendChangedOrders` | 200 `{ confirmed, refused, skippedDuplicates, skippedUndated, skippedLabel, skippedSettledByHand, skippedClosedCycle, cycleEnds, cycleEndBlocked, resent }`; refusals are listed per row, not answered | 404 `not found`; 500 on an error that is no refusal, after the orders the booked days changed are sent |
-| `POST /api/ib/runs/:id/pending/:pid/reject` ([a reject](pending.md#a-reject)) | `apps/server/src/http/routes/ib-pending.ts` | `rejectIbPending` | 204; optional body `{ keepImage }` | 404 (run or id); under the run lock 404 `not found`, 409 `ib-not-pending`; 409 `ib-not-pending` (decided meanwhile) |
-
-- Code: `apps/server/src/http/routes/ib-pending.ts` (`ibPendingRouter`), `apps/server/src/domain/ib/pending.ts` (`listIbPending`, `editIbPending`, `parseSeen`, `confirmIbPending`, `rejectIbPending`), `apps/server/src/domain/ib/pending-all.ts` (`confirmAllIbPending`)
-- Tests: `apps/server/test/http-ib-pending.test.ts`, `apps/server/test/http-ib-pending-confirm.test.ts`, `apps/server/test/http-ib-pending-confirm-all.test.ts`
-
-## Kept screenshots
-| Method and path | Route file | Domain function | Success | Errors, in order |
-| --- | --- | --- | --- | --- |
-| `GET /api/ib/vision-reviews` ([the routes](vision-review.md#the-ib-vision-review-routes)) | `apps/server/src/http/routes/ib-vision-review.ts` | `listKeptIb`, `visionReviewEntries` | 200 `{ entries }`, newest first, at most 1000 | none |
-| `DELETE /api/ib/vision-reviews/:captureId` ([the routes](vision-review.md#the-ib-vision-review-routes)) | `apps/server/src/http/routes/ib-vision-review.ts` | `ibVisionReviewRepo.discard` | 200 `{ ok: true }` | 404 `not-found` (a malformed id, or a capture that is not kept, has no IB record or does not exist) |
-
-- Code: `apps/server/src/http/routes/ib-vision-review.ts` (`ibVisionReviewRouter`), `apps/server/src/http/routes/vision-review-entries.ts` (`visionReviewEntries`, `KEPT_LIMIT`)
-- Tests: `apps/server/test/http-ib-vision-review.test.ts`
-
-## Simulations
-The sim routes answer 404 `not-found`; their 400s are `invalid <field>`.
-
-| Method and path | Route file | Domain function | Success | Errors, in order |
-| --- | --- | --- | --- | --- |
-| `POST /api/ib/sims/daily-prices` ([daily prices](sim.md#routes-the-body-and-the-daily-prices)) | `apps/server/src/http/routes/ib-sim.ts` | `oneBarTicker`, `parseSimRange`, `readSimDaily` | 200 `{ ok: true, count }` | 400 `invalid ticker`, `invalid from`, `invalid to`, `invalid range`; 502 `market-data:<kind>` |
-| `POST /api/ib/sims` ([run a sim](sim.md#routes-run-a-sim)) | `apps/server/src/http/routes/ib-sim.ts` | `parseIbSimBody`, `runIbSim` | 200 `{ id }` | 400 as above, then `invalid poolCents` and the settings' fields; 409 `ticker-held`; 409 `bars-not-ready`; 502 `market-data:<kind>`; 422 `not-enough-bars` |
-| `GET /api/ib/sims` ([read and delete](sim.md#routes-read-and-delete)) | `apps/server/src/http/routes/ib-sim.ts` | `ibSimRepo.list` | 200: the sims newest first | none |
-| `GET /api/ib/sims/:id` ([read and delete](sim.md#routes-read-and-delete)) | `apps/server/src/http/routes/ib-sim.ts` | `ibSimRepo.get`, `ibSimRepo.cycles` | 200: the sim with its cycles, no day | 404 (no whole number up to 2147483647, no sim) |
-| `GET /api/ib/sims/:id/cycles/:seq/days` ([read and delete](sim.md#routes-read-and-delete)) | `apps/server/src/http/routes/ib-sim.ts` | `ibSimRepo.days` | 200 `{ days, total }`, ascending | 400 `invalid offset`, `invalid limit`; 404 (sim, cycle) |
-| `GET /api/ib/sims/:id/days/:date` ([read and delete](sim.md#routes-read-and-delete)) | `apps/server/src/http/routes/ib-sim.ts` | `ibSimRepo.day` | 200: the light fields with `state`, `orders`, `explain`, `assumed`, `assumedExplain` | 404 (a date that is no real day, before any read; no such day) |
-| `DELETE /api/ib/sims/:id` ([read and delete](sim.md#routes-read-and-delete)) | `apps/server/src/http/routes/ib-sim.ts` | `ibSimRepo.remove` | 204 | 404 |
-
-- Code: `apps/server/src/http/routes/ib-sim.ts` (`ibSimRouter`, `failed`, `STATUS_OF`, `idOf`), `apps/server/src/sim/ib-sim-run.ts` (`runIbSim`, `parseIbSimBody`, `parseSimRange`, `readSimDaily`)
-- Tests: `apps/server/test/http-ib-sims.test.ts`, `apps/server/test/http-ib-sims-read.test.ts`
-
-## Shared routes the IB pages use
-These are not IB routes: `POST /api/captures` takes an IB run id as `runId` or the strategy `ib` (`docs/agentic_dev/shared/capture-and-bot.md`), `GET /api/captures/:id/image` serves a waiting row's or a kept screenshot, `GET /api/runs/:id/notifications` feeds the Alerts tab (`docs/agentic_dev/shared/notices.md`), `POST /api/split-calendar/:id/decision` dismisses a calendar entry from the expected-split banner (`docs/agentic_dev/shared/split-decisions.md`), `GET /api/price-bars/:ticker/ready` and `POST /api/price-bars/:ticker/collect` get a ticker ready for a sim (`docs/agentic_dev/shared/candles-ui.md`), and `GET /api/dashboard` values IB runs (`docs/agentic_dev/shared/dashboard.md`).
-- Code: `apps/server/src/http/app.ts` (`createApp`)
 
 ## Removed or legacy
 - `GET /api/ib/runs/:id/log` (the paged log) answers 404: [day-log.md](day-log.md#removed-or-legacy).

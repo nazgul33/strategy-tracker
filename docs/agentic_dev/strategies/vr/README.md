@@ -37,11 +37,9 @@ Value Rebalancing (Laoer's VR 5.0) keeps a target stock value V for one ticker. 
 | [web.md](web.md) | Addresses, the runs list and New VR run dialog, the run page (summary, ladders, Fills, Pending, Cash, Cycles, Alerts tabs and dialogs), the VR Pending page, upload result lines, error wording | `apps/web/src/pages/VrRun.tsx`, `apps/web/src/components/vr/` |
 | [telegram.md](telegram.md) | The buy instruction and cycle messages, the hold and warning messages, the reply to a screenshot, `/status` and `/orders` | `packages/telegram/src/vr.ts`, `apps/server/src/wire/vr-status.ts` |
 | [api.md](api.md) | Every `/api/vr` route with its success answer and its errors in order | `apps/server/src/http/routes/vr.ts`, `apps/server/src/http/routes/vr-entries.ts`, `apps/server/src/http/routes/vr-pending.ts` |
+| [design-record.md](design-record.md) | The specs, plans and followups behind VR, and the shared changes that reach it | none |
 
 Shared parts VR relies on: the screenshot routing, the Telegram photo queue and the strategy question (`docs/agentic_dev/shared/capture-and-bot.md`), the dashboard (`docs/agentic_dev/shared/dashboard.md`), run status and locks (`docs/agentic_dev/shared/runs-and-locks.md`), stored closes (`docs/agentic_dev/shared/prices-and-closes.md`) and the job schedule (`docs/agentic_dev/shared/jobs.md`).
 
 ## Design record
-- VR core (piece 2a: maths, tables, the cycle message, the pages, typed fills): `docs/superpowers/specs/2026-11-25-vr-core-design.md`, plan `docs/superpowers/plans/2026-11-25-vr-core.md`.
-- VR screenshot intake (piece 2b: waiting rows, the order-price matcher, the hold): `docs/superpowers/specs/2026-11-26-vr-capture-design.md`, plan `docs/superpowers/plans/2026-11-26-vr-capture.md`, followups `docs/superpowers/followups/2026-11-26-vr-capture-followups.md`.
-- Later shared changes that reach VR: every screenshot names a run or a strategy, which replaced the spec's MR-or-VR question (`docs/superpowers/specs/2026-11-29-strategy-menus-design.md`); the dashboard (`docs/superpowers/specs/2026-11-26-runs-dashboard-design.md`).
-- The overall design of the app, all strategies: `docs/superpowers/specs/2026-11-10-strategy-tracker-design.md`.
+The specs, plans and followups: [design-record.md](design-record.md).

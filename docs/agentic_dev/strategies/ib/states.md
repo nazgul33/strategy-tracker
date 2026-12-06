@@ -1,6 +1,6 @@
 # IB: States
 Scope: every state machine of an Infinite Buying run (run status, cycle, mode, day, plan blocked, the day's reference price), each as a diagram and a transition table; the split, pair, hold, waiting-row and settle-record machines are in [states-more.md](states-more.md).
-Read with: [states-more.md](states-more.md), [Engine](engine.md), [Assumed fills](assumed.md), [Writes](writes.md), [The 04:30 job](morning.md).
+Read with: [states-more.md](states-more.md), [Engine](engine.md), [Assumed fills](assumed.md), [Writes](writes.md), [The 04:30 job](morning.md), [Reference price](reference.md).
 Main code: `apps/server/src/db/schema-ib.ts`, `packages/strategies/src/ib/types.ts`, `packages/strategies/src/ib/replay.ts`, `apps/server/src/domain/ib/view.ts`, `apps/server/src/domain/ib/cycles.ts`, `apps/server/src/domain/ib/entry.ts`, `apps/server/src/domain/ib/assumed.ts`
 
 No state here is a rule of its own: each table row sums a transition up and links the section that owns the rule. What is stored: the run status and `hold_reason`, the cycle rows, the holds, the answers (corrections), the recorded splits with `kept_apart`, the day marks, the sent and logged rows, the reference prices, the waiting rows and the settle records. What is worked out on every read from them: a cycle's state, the mode, a day's state, the plan's block and a waiting row's label.
@@ -188,7 +188,7 @@ stateDiagram-v2
 | --- | --- | --- | --- | --- |
 | 1 | `paused` | the run is not `active`, or a hold covers the morning | resume, a released hold, a `no-data` hold's end | one `paused` row a day ([a pass](morning.md#how-a-pass-serves-one-run)) |
 | 2 | `split-expected` | `expectedSplit` set ([blocked](split-expected.md#the-plan-while-blocked)) | the split recorded, entered, covered by a correction or dismissed, or the entry gone | `waitingDay`: `failed`, a skipped day on the 07:00 pass ([waits](split-expected.md#the-0430-job-waits)) |
-| 3 | `split-merge` | `splitBlock` `merge` ([split block](split-holds.md#the-plans-split-block)) | the pair merged or kept apart ([decide](splits.md#the-owner-decides-a-pair)) | `waitingDay` |
+| 3 | `split-merge` | `splitBlock` `merge` ([split block](split-holds.md#the-plans-split-block)) | the pair merged or kept apart ([decide](split-pairs.md#the-owner-decides-a-pair)) | `waitingDay` |
 | 3 | `split-books` | `splitBlock` `books` | the split answered, or the fill that breaks the books edited or deleted ([books block](split-holds.md#the-books-block-and-ib-split-answer-first)) | `waitingDay` |
 | 3 | `split-jump` | `splitBlock` `jump` | the run held, then `paused`; a split, manual or no-split correction dated today ([jump](split-holds.md#the-pre-market-jump)) | `holdForJump` |
 | 4 | `unsettled` | the morning is `cycle-ended` and `ensureCycle` waits | the days or the split before the end settled or answered | `failed`; on the 07:00 pass a skipped day with the waiting message ([skipped days](morning.md#skipped-days-waits-and-the-replan)) |
@@ -197,7 +197,7 @@ stateDiagram-v2
 - Code: `apps/server/src/domain/ib/view.ts` (`planView`, `IbPlanView`), `apps/server/src/domain/ib/split-block.ts` (`splitBlockFor`), `apps/server/src/domain/ib/expected-split.ts` (`expectedSplitFor`), `apps/server/src/domain/ib/plan-blocked.ts` (`blockedNow`), `apps/server/src/pipeline/ib-day.ts` (`planRun`, `waitingDay`, `skippedDay`, `holdForJump`)
 
 ## Reference price
-One `ib_reference_prices` row per ticker and New York day, stored once with the source `premarket` and never replaced (a `last-close` row is only one stored before that rule). Without it the plan is provisional on the replay's last close (`ref.source` `provisional-close`, [a provisional plan](morning.md#a-provisional-plan)).
+One `ib_reference_prices` row per ticker and New York day, stored once with the source `premarket` and never replaced (a `last-close` row is only one stored before that rule). Without it the plan is provisional on the replay's last close (`ref.source` `provisional-close`, [a provisional plan](reference.md#a-provisional-plan)).
 
 ```mermaid
 stateDiagram-v2
@@ -217,11 +217,11 @@ stateDiagram-v2
 
 | From | To | Trigger | Code |
 | --- | --- | --- | --- |
-| no row | row stored | the first insert of the day, first writer wins: a pass, the candle job's reference step, "Try fetching the current price" or the send after a recorded split; never the last close ([who stores](morning.md#who-stores-the-reference-and-readings-that-never-store)) | `storeReference` |
+| no row | row stored | the first insert of the day, first writer wins: a pass, the candle job's reference step, "Try fetching the current price" or the send after a recorded split; never the last close ([who stores](reference.md#who-stores-the-reference-and-readings-that-never-store)) | `storeReference` |
 | no row | (unchanged) | "Resend" before 04:30 of the order day (or for a later order day): a `provisional` row, not in `SENT_KINDS`, so nothing replaces it and the 04:30 pass plans the run ([outside a pass](day-log.md#a-plan-sent-outside-a-pass)) | `logPlan` |
 | no row | provisional orders sent | the 04:30 `morning` row, or from 04:30 of the order day a `resend` row ("Resend", the send after a recorded split) | `logPlan` |
-| provisional orders sent | final, replaced | a pass's or the candle step's own insert, or the button's for the other active runs on the ticker, before 09:30 on the order day: one message with the replace and reason lines ([replacement](morning.md#replaceprovisional-the-replacement-before-0930)) | `replaceProvisional` |
-| provisional orders sent | final, replaced | "Try fetching the current price" for its own run: `stored` sends the replacing orders at any hour, no 09:30 limit ([the button](morning.md#try-fetching-the-current-price)) | `sendChangedOrders` |
+| provisional orders sent | final, replaced | a pass's or the candle step's own insert, or the button's for the other active runs on the ticker, before 09:30 on the order day: one message with the replace and reason lines ([replacement](reference.md#replaceprovisional-the-replacement-before-0930)) | `replaceProvisional` |
+| provisional orders sent | final, replaced | "Try fetching the current price" for its own run: `stored` sends the replacing orders at any hour, no 09:30 limit ([the button](reference.md#try-fetching-the-current-price)) | `sendChangedOrders` |
 | provisional orders sent | final, `sent: 'differs'` | stored after 09:30 by a pass, the candle step or the button for another run, or the run was paused or blocked then; "Resend" sends ([Resend](morning.md#resend)) | `sentAgainst` |
 | row stored | run held | the price moved like a whole-number split on a run that holds shares: no replacement ([jump](split-holds.md#the-pre-market-jump)) | `holdSplitJumps` |
 - Code: `apps/server/src/domain/ib/reference-price.ts` (`storeReference`, `referencePrice`), `apps/server/src/wire/ib-premarket.ts` (`finalizePass`, `finalizeReference`, `replaceProvisional`), `apps/server/src/http/routes/ib-reference.ts` (`ibReferenceRouter`), `apps/server/src/wire/ib-orders.ts` (`sendChangedOrders`), `apps/server/src/domain/ib/resend.ts` (`logPlan`), `apps/server/src/domain/ib/view.ts` (`sentAgainst`), `apps/server/src/wire/ib-split-jump.ts` (`holdSplitJumps`), `apps/server/src/db/schema-ib.ts` (`ibReferencePrices`)

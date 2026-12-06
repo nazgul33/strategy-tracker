@@ -1,7 +1,7 @@
 # IB: Splits and answers
-Scope: how an IB run assumes a recorded split, the owner's answers and their take-back, ratio mismatches, the owner's split (entry, replace, ticker locks, other runs, removal), and pairs of an owner's and a provider's split with their merge.
-Read with: [Split holds](split-holds.md), [Expected splits](split-expected.md), [Writes](writes.md), [States](states-more.md#a-recorded-split-and-the-runs-answer).
-Main code: `apps/server/src/domain/ib/splits.ts`, `apps/server/src/domain/ib/corrections.ts`, `apps/server/src/domain/ib/owner-split.ts`, `apps/server/src/domain/ib/owner-split-remove.ts`, `apps/server/src/domain/ib/split-merge.ts`, `apps/server/src/domain/ib/split-merge-run.ts`, `apps/server/src/wire/ib-split-merge.ts`
+Scope: how an IB run assumes a recorded split, the owner's answers and their take-back, ratio mismatches, and the owner's split (entry, replace, ticker locks, other runs, removal). Pairs of an owner's and a provider's split and their merge are in [split-pairs.md](split-pairs.md).
+Read with: [Split pairs](split-pairs.md), [Split holds](split-holds.md), [Expected splits](split-expected.md), [Writes](writes.md), [States](states-more.md#a-recorded-split-and-the-runs-answer).
+Main code: `apps/server/src/domain/ib/splits.ts`, `apps/server/src/domain/ib/corrections.ts`, `apps/server/src/domain/ib/owner-split.ts`, `apps/server/src/domain/ib/owner-split-remove.ts`, `apps/server/src/domain/ib/ticker-locks.ts`, `apps/server/src/domain/ib/split-others.ts`
 
 Elsewhere: `price_splits`, the recorder and the split notice in [shared/splits.md](../../shared/splits.md); closes read through the splits (`ibCloseAt`) in [engine.md](engine.md#a-stored-close-is-read-through-the-recorded-splits); message words and callbacks in [telegram.md](telegram.md) and [telegram-buttons.md](telegram-buttons.md).
 
@@ -102,49 +102,5 @@ An accepted end stores the split's removal and the closing (the open days' assum
 - Code: `apps/server/src/domain/ib/owner-split-remove.ts` (`removeIbOwnerSplit`), `apps/server/src/domain/ib/split-others.ts` (`endedBy`), `apps/server/src/db/repos-bars.ts` (`removeOwner`)
 - Tests: `apps/server/test/http-ib-owner-split-remove.test.ts`, `apps/server/test/http-ib-owner-split-ends.test.ts`, `apps/server/test/http-ib-owner-split-locks.test.ts`
 
-## Pairs: the same split twice
-An owner's row and a provider's row of `price_splits` of one ticker form a *pair* (`pairsOf`) when their ratios are equal in lowest terms (cross-multiplied in bigint), their days differ and lie within three trading days of each other (`near`) and the owner's row is not kept apart (`kept_apart`). An owner's row pairs with the nearest such provider's row (the earlier on a tie) and a provider's row with one owner's row only (the earlier owner's day first); the pairs come ascending by the owner's day. A run is *touched* by a pair when its latest cycle starts on or before the pair's later day (`touchedBy`; a run with no cycle is not touched), and *booked nothing between* (`bookedNothingBetween`) when no booked fill of its latest cycle (any source) is dated from the earlier day through the day before the later one and no correction other than its answer to the owner's day is dated from the earlier day through the later one (settle marks and assumed fills do not count). An owner's entry that would form a pair with a recorded provider's split is [refused at entry](#the-owner-enters-a-split), so a pair only ever arises from a provider's record that comes after the owner's entry.
-- Code: `apps/server/src/domain/ib/split-merge.ts` (`pairsOf`, `touchedBy`, `bookedNothingBetween`), `apps/server/src/domain/split-calendar.ts` (`near`)
-- Tests: `apps/server/test/ib-split-merge-pairs.test.ts`, `apps/server/test/ib-split-merge.test.ts`
-- Spec: `docs/superpowers/specs/2026-12-05-ib-splits-design.md` (decision 4)
-
-## The automatic merge
-`makeIbSplitMerge` is the first step [after a record](../../shared/splits.md#what-follows-a-record) and acts for a provider's record that did not replace an owner's split of the same day. It calls `autoMergeSplit` under every lock of the ticker (`withTickerLocks`; it is never called while a run lock is held, and no path that holds one records a provider's split). It merges, in one `priceSplitRepo.mergeOwner(ticker, ownerOn, providerOn, moves, close?)` transaction, when every touched run:
-- booked nothing between;
-- has no answer dated the provider's day in its latest cycle;
-- has no move that would date an answer before its latest cycle (`strandsAnswers`);
-- and, for a live run, has booked entries that pass the books check and the cycle-end check with the merge applied while its cycle does not end before or after it (`endsNow`; a live run whose latest cycle ended with no funds always asks). A closed run's answer moves unchecked.
-
-The merge moves every live answer dated the owner's day (`mergeMoves`: the rule of `replaceableAnswer`) of every IB run on the ticker, whatever its status, to the provider's day, leaves an answer inside an ended cycle where it is (an ended cycle is locked, and nothing it shows reads the owner's row but the `laterSplits` remark, which then lists the provider's row) and deletes the owner's row. It moves no log row, so a row sent between the two days checks `same: false` afterwards. One message, `ib-split-merged` (kind `ib-split-merge` through `broadcastNotice`); a pair no run touches merges at once and is told. Otherwise nothing is moved or removed: the pair stands, both splits count, every touched run's plan is blocked `split-merge` ([the 04:30 job waits](split-expected.md#merge-and-books-blocks-wait-a-jump-holds)) and one message `ib-split-merge-ask` is sent. After a provider's record that [is not announced](../../shared/splits.md#what-follows-a-record) (no stored price before it) the merge does not run, so its pair blocks the touched runs until the owner decides.
-- Code: `apps/server/src/wire/ib-split-merge.ts` (`makeIbSplitMerge`), `apps/server/src/domain/ib/split-merge-run.ts` (`autoMergeSplit`, `endsNow`, `answeredInLatest`), `apps/server/src/domain/ib/split-merge.ts` (`mergeMoves`, `mergedParts`, `strandsAnswers`), `apps/server/src/db/repos-bars.ts` (`mergeOwner`)
-- Tests: `apps/server/test/ib-split-merge.test.ts`, `apps/server/test/ib-split-merge-ended.test.ts`, `apps/server/test/ib-split-merge-nofunds.test.ts`, `packages/telegram/test/splits-merge.test.ts`
-- Spec: `docs/superpowers/specs/2026-12-05-ib-splits-design.md` (decision 4)
-
-## The owner decides a pair
-The owner decides on the run page (`IbSplitMergeBanner`, from `plan.splitBlock`: `ib.splitMerge.text` with "Same split: use {providerOn}" and "Two different splits", each with a confirm) by `POST /api/ib/runs/:id/splits/:ownerOn/merge` (`decideIbSplitMerge`) with `{ action: 'merge' | 'apart', acceptCycleEnd? }`; both actions answer 204. In order:
-1. 404 `not found` for an unknown run or an `ownerOn` that is not a real day.
-2. 422 `invalid-body` for any other body.
-3. 404 `not found` for a day with no split of the ticker (either source) within three trading days of it; this read is made before the locks.
-4. Under every lock of the ticker: 409 `ib-split-no-pair` when no pair has that owner's day (merged, kept apart or removed).
-
-`apart` is `priceSplitRepo.keepApart(ticker, ownerOn)`: the pair is gone, both splits count, and the owner can still remove his own row while no run answered it.
-
-`merge` is the same merge with the checks of a removal, in this order:
-1. A run with a movable answer on the owner's day and an answer on the provider's day in its latest cycle makes the merge 409 `ib-split-merge-conflict` with `{ runs }` (the owner takes one answer back first).
-2. The pressing run keeps its own refusal codes: the lock on the dates its merge writes (`ib-cycle-closed` or `ib-before-start` for a move that would date its answer before its latest cycle; none for a run with nothing to move), then the books check (`ib-settle-first` and `ib-split-answer-first` wait for step 4).
-3. Another live run that passes before and fails after is 422 `ib-split-in-use` with `{ runs }` (so is any other run, closed too, whose answer the merge would date before its latest cycle); one whose cycle would end is 422 `ib-split-ends-other-run`.
-4. The pressing run's held-back refusal, then its cycle-end check: its cycle end asks with 409 `ib-cycle-ends`. A pressing run whose latest cycle is ended already has no move and gets no cycle-end guard and no closing.
-
-After the merge a run the pair touches that is held for a split the provider's day explains is released (`releaseExplainedSiblings`).
-- Code: `apps/server/src/domain/ib/split-merge-run.ts` (`decideIbSplitMerge`, `planAll`), `apps/server/src/db/repos-bars.ts` (`keepApart`, `mergeOwner`), `apps/server/src/http/routes/ib-entries.ts` (`ibEntriesRouter`), `apps/web/src/components/ib/IbSplitMergeBanner.tsx`
-- Tests: `apps/server/test/http-ib-split-merge.test.ts`, `apps/server/test/ib-split-merge-nofunds.test.ts`, `apps/web/src/components/ib/IbSplitMergeBanner.test.tsx`, `apps/web/src/pages/IbRunSplitMerge.test.tsx`
-- Spec: `docs/superpowers/specs/2026-12-05-ib-splits-design.md` (decision 4)
-
 ## Removed or legacy
 - A dateless "no split" stored before decision 9 on an older cycle's split day keeps denying that split for its run; new ones store no row.
-- Every owner's row stored before migration `0039` reads `kept_apart` false, so a pair already stored blocks the runs it touches until the owner decides.
-
-## Known limits
-See `docs/superpowers/followups/2026-12-05-ib-splits-followups.md` ("Known limits"):
-- The automatic merge counts booked fills only: an unsettled assumed day between the two days does not stop it, and that day's assumed fills can change without a question.
-- After a merge deletes the owner's row, an answer of an ended cycle dated the owner's day may no longer read as answering a split on `GET /corrections` (display only; no cycle figure changes).

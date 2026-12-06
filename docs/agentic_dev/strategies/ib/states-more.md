@@ -1,6 +1,6 @@
 # IB: States (splits, holds, waiting rows, settles)
 Scope: the rest of an Infinite Buying run's state machines (a recorded split and the run's answer, an owner's split and its pair, a hold, a waiting screenshot row with its labels, a settle record), each as a diagram and a transition table; the run, cycle, mode, day, plan-blocked and reference-price machines are in [states.md](states.md).
-Read with: [states.md](states.md), [Splits and answers](splits.md), [Split holds](split-holds.md), [Waiting rows](pending.md), [Settles](settles.md).
+Read with: [states.md](states.md), [Splits and answers](splits.md), [Split pairs](split-pairs.md), [Split holds](split-holds.md), [Waiting rows](pending.md), [Settles](settles.md).
 Main code: `apps/server/src/db/schema-ib.ts`, `apps/server/src/domain/ib/splits.ts`, `apps/server/src/domain/ib/corrections.ts`, `apps/server/src/domain/ib/split-merge.ts`, `apps/server/src/domain/ib/split-hold.ts`, `apps/server/src/domain/ib/pending.ts`, `apps/server/src/db/repos-ib-settle.ts`
 
 As in [states.md](states.md), each table row sums a transition up and links the section that owns the rule.
@@ -41,7 +41,7 @@ While assumed, the split may block the plan `split-books` ([plan blocked](states
 - Code: `apps/server/src/domain/ib/splits.ts` (`splitStates`, `assumedCorrections`, `differingRatio`), `apps/server/src/domain/ib/corrections.ts` (`addIbCorrection`, `removeIbSplitAnswer`), `apps/server/src/wire/ib-actions.ts` (`answerSplit`), `apps/server/src/domain/ib/cycles.ts` (`cycleEndedBySplit`)
 
 ## An owner's split and its pair
-An owner's `price_splits` row and the provider's row it may pair with: same ratio in lowest terms, days within three trading days, the owner's row not `kept_apart` ([pairs](splits.md#pairs-the-same-split-twice)). Every change takes every run lock on the ticker ([locks](splits.md#every-run-on-the-ticker-is-locked)).
+An owner's `price_splits` row and the provider's row it may pair with: same ratio in lowest terms, days within three trading days, the owner's row not `kept_apart` ([pairs](split-pairs.md#pairs-the-same-split-twice)). Every change takes every run lock on the ticker ([locks](splits.md#every-run-on-the-ticker-is-locked)).
 
 ```mermaid
 stateDiagram-v2
@@ -64,7 +64,7 @@ stateDiagram-v2
 | (none) | owner's row | `POST /api/ib/runs/:id/splits`: source `owner`, answered for that run (an earlier answer of that day replaced only with `replaceAnswer`, [replace](splits.md#replacing-an-earlier-answer)); refused 422 `ib-split-near-recorded` near a provider's split of the same ratio ([entry](splits.md#the-owner-enters-a-split)) | `enterIbSplit`, `recordOwner` |
 | owner's row | provider's row | the provider reports the same day: the row turns into the provider's (`replaced-owner`) ([record](../../shared/splits.md#writing-a-providers-record)) | `record` |
 | owner's row | pair | the provider records the same ratio on another day within three trading days; unless the automatic merge takes it at once, every touched run is blocked `split-merge` until it is decided | `pairsOf`, `touchedBy` |
-| pair | provider's row | `autoMergeSplit` when every touched run booked nothing between and the checks pass ([automatic](splits.md#the-automatic-merge)), or the owner's `merge` ([decide](splits.md#the-owner-decides-a-pair)): answers moved to the provider's day, the owner's row deleted | `mergeOwner`, `decideIbSplitMerge` |
+| pair | provider's row | `autoMergeSplit` when every touched run booked nothing between and the checks pass ([automatic](split-pairs.md#the-automatic-merge)), or the owner's `merge` ([decide](split-pairs.md#the-owner-decides-a-pair)): answers moved to the provider's day, the owner's row deleted | `mergeOwner`, `decideIbSplitMerge` |
 | pair | kept apart | the owner's `apart`: `kept_apart` true, both splits count | `keepApart` |
 | owner's row or kept apart | removed | `DELETE /api/ib/runs/:id/splits/:date` while no IB run has an answer of that day, the entering run's own included (`ib-split-answered`; [removing](splits.md#removing-an-owners-split)) | `removeIbOwnerSplit` |
 
