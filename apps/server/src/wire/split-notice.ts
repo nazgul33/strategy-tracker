@@ -2,7 +2,7 @@ import { addDays, nextTradingDay, type ISODate } from '@st/calendar'
 import type { Lang } from '@st/telegram/i18n'
 import { renderSplitRecorded, renderSplitRecordedHead, type SplitRecordedView } from '@st/telegram/splits'
 import { normTicker } from '../db/repos-bars'
-import type { IbCorrectionRepo } from '../domain/ib/repo-types'
+import type { IbCorrectionRepo, IbCycleRepo } from '../domain/ib/repo-types'
 import { differingRatio, splitAnswerOn } from '../domain/ib/splits'
 import type { NewPriceSplit, PriceSplitRepo, SplitCalendarRepo } from '../domain/repo-types'
 import { near as nearDay } from '../domain/split-calendar'
@@ -11,13 +11,15 @@ import type { RecordedContext } from '../market/splits'
 import { broadcastNotice, type BroadcastDeps } from './broadcast'
 import { todayEt } from './deps'
 
-interface RunLine { id: number; name: string; ticker: string; status: string }
+interface RunLine { id: number; name: string; ticker: string; status: string; createdAt?: string }
 interface RunLister { list(): Promise<RunLine[]> }
 interface Run { id: number; name: string }
 
 export interface SplitNoticeDeps {
   repos: {
     runRepo: RunLister; vrRunRepo: RunLister; ibRunRepo: RunLister; ibCorrectionRepo: Pick<IbCorrectionRepo, 'listForRun'>
+    /** The latest cycle's start day decides whether an IB run assumes the split at all. */
+    ibCycleRepo: Pick<IbCycleRepo, 'latest'>
     priceSplitRepo: Pick<PriceSplitRepo, 'listForTicker'>; notificationRepo: BroadcastDeps<null>['notificationRepo']
     /** Both given: the notice says when the split calendar, read in the last two days, lists no entry near the split's day. */
     splitCalendarRepo?: Pick<SplitCalendarRepo, 'listForTicker'>; settingsRepo?: { getAll(): Promise<Record<string, string>> }
@@ -55,7 +57,7 @@ export function makeSplitNotice(deps: SplitNoticeDeps): (split: NewPriceSplit, c
       try {
         return splitAnswerOn(await repos.ibCorrectionRepo.listForRun(run.id), split.effectiveOn)
       } catch (e) {
-        console.error('split notice: the corrections of an IB run could not be read:', run.id, normTicker(split.ticker), split.effectiveOn, String(e))
+        console.error('[splits] split notice: the corrections of an IB run could not be read:', run.id, normTicker(split.ticker), split.effectiveOn, String(e))
         return null
       }
     }))
@@ -79,7 +81,7 @@ export function makeSplitNotice(deps: SplitNoticeDeps): (split: NewPriceSplit, c
         if (apart <= NEAR_TRADING_DAYS && (near === null || apart < near.apart)) near = { day: row.effectiveOn, apart }
       }
     } catch (e) {
-      console.error('split notice: the recorded splits could not be read:', normTicker(split.ticker), split.effectiveOn, String(e))
+      console.error('[splits] split notice: the recorded splits could not be read:', normTicker(split.ticker), split.effectiveOn, String(e))
       return null
     }
     return near?.day ?? null
@@ -101,34 +103,56 @@ export function makeSplitNotice(deps: SplitNoticeDeps): (split: NewPriceSplit, c
       if (calendarStale((await settingsRepo.getAll())[SPLIT_CALENDAR_READ_AT], now)) return false
       return !(await splitCalendarRepo.listForTicker(split.ticker)).some((e) => nearDay(e.effectiveOn, split.effectiveOn))
     } catch (e) {
-      console.error('split notice: the split calendar could not be read:', normTicker(split.ticker), split.effectiveOn, String(e))
+      console.error('[splits] split notice: the split calendar could not be read:', normTicker(split.ticker), split.effectiveOn, String(e))
       return false
     }
   }
 
+  /** An IB run whose latest cycle began after the split's day assumes nothing of it; a cycle that cannot be read keeps the run. */
+  async function ibStillAssuming(runs: Run[], split: NewPriceSplit): Promise<Run[]> {
+    const dropped = await Promise.all(runs.map(async (run) => {
+      try {
+        const cycle = await repos.ibCycleRepo.latest(run.id)
+        return cycle !== null && cycle.startDate > split.effectiveOn
+      } catch (e) {
+        console.error('[splits] split notice: the cycle of an IB run could not be read:', run.id, normTicker(split.ticker), split.effectiveOn, String(e))
+        return false
+      }
+    }))
+    return runs.filter((_, i) => !dropped[i])
+  }
+
   return async (split, ctx) => {
     if (!ctx.announce) return
-    const { replacedOwner } = ctx
+    const { replacedOwner, refreshed, amendedFrom } = ctx
     const ticker = normTicker(split.ticker)
-    const head = { ticker, effectiveOn: split.effectiveOn, numerator: split.numerator, denominator: split.denominator, replacedOwner }
-    const onTicker = (runs: RunLine[]): Run[] =>
-      runs
-        .filter((r) => (r.status === 'active' || r.status === 'paused') && normTicker(r.ticker) === ticker)
-        .sort((a, b) => a.id - b.id)
-        .map((r) => ({ id: r.id, name: r.name }))
+    const head = { ticker, effectiveOn: split.effectiveOn, numerator: split.numerator, denominator: split.denominator, replacedOwner, refreshed, amendedFrom }
+    const onTicker = (runs: RunLine[]): RunLine[] =>
+      runs.filter((r) => (r.status === 'active' || r.status === 'paused') && normTicker(r.ticker) === ticker).sort((a, b) => a.id - b.id)
+    const named = (runs: RunLine[]): Run[] => runs.map((r) => ({ id: r.id, name: r.name }))
+    /** An MR or VR run created after the split's day assumes nothing of it. */
+    const existed = (r: RunLine): boolean => r.createdAt === undefined || r.createdAt.slice(0, 10) <= split.effectiveOn
 
-    let text: string
+    let view: SplitRecordedView | null = null
     try {
       const [mr, vr, ib] = await Promise.all([repos.runRepo.list(), repos.vrRunRepo.list(), repos.ibRunRepo.list()])
       // A record that replaced the owner's split has taken its place: there is no second one to point at.
       const near = replacedOwner ? null : await nearOwnerSplit(split)
-      const view: SplitRecordedView = { ...head, ...(await ibGroups(onTicker(ib), split)), other: [...onTicker(mr), ...onTicker(vr)], nearOwnerSplit: near, notOnCalendar: await notOnCalendar(split) }
-      text = renderSplitRecorded(view, deps.lang)
+      const ibOnTicker = onTicker(ib)
+      const otherOnTicker = [...onTicker(mr), ...onTicker(vr)]
+      const ibRuns = await ibStillAssuming(named(ibOnTicker), split)
+      const other = otherOnTicker.filter(existed)
+      const affected = ibRuns.length + other.length
+      view = {
+        ...head, ...(await ibGroups(ibRuns, split)), other: named(other), nearOwnerSplit: near, notOnCalendar: await notOnCalendar(split),
+        older: ctx.older, noneAffected: affected === 0 && ibOnTicker.length + otherOnTicker.length > 0,
+      }
     } catch (e) {
       // The split is recorded and the prices are refreshed either way: say that much.
-      console.error('split notice: the runs could not be listed:', ticker, split.effectiveOn, String(e))
-      text = renderSplitRecordedHead(head, deps.lang)
+      console.error('[splits] split notice: the runs could not be listed:', ticker, split.effectiveOn, String(e))
     }
+    // The renderer is outside the `try`: a failure in it is not "the runs could not be listed".
+    const text = view === null ? renderSplitRecordedHead(head, deps.lang) : renderSplitRecorded(view, deps.lang)
     await broadcastNotice(
       { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: repos.notificationRepo },
       null, text, { kind: 'price-split' },

@@ -1,11 +1,12 @@
 import { spyOn } from 'bun:test'
 import type { ISODate } from '@st/calendar'
+import type { IbCycleRepo } from '../src/domain/ib/repo-types'
 import { SPLIT_CALENDAR_READ_AT } from '../src/domain/split-calendar-read'
 import { makeSplitNotice } from '../src/wire/split-notice'
 import { makeSplitCalendarFake, type SeedRow } from './split-calendar-fakes'
 
 // Shared by the split-notice*.test.ts files.
-export interface Run { id: number; name: string; ticker: string; status: string }
+export interface Run { id: number; name: string; ticker: string; status: string; createdAt?: string }
 
 export const SPLIT = { ticker: 'TQQQ', effectiveOn: '2026-12-08', numerator: 2, denominator: 1 }
 export const HEAD = 'TQQQ: the provider reports a 2-for-1 split on 2026-12-08. The stored prices were refreshed.'
@@ -16,6 +17,8 @@ export interface Opts {
   mr?: Run[]; vr?: Run[]; ib?: Run[]; chats?: string[]; lang?: 'en' | 'ko'; failList?: 'mr' | 'vr' | 'ib'; failSend?: boolean
   /** The corrections of an IB run, by run id; `failCorrections` names the run whose read throws. */
   corrections?: Record<number, Corr[]>; failCorrections?: number
+  /** The start day of the latest cycle of an IB run, by run id (or `'fail'`: the read throws); a run not named has no cycle. */
+  cycles?: Record<number, string | 'fail'>
   /** The splits already recorded for the ticker (the one being announced is not among them); `failSplits` makes their read throw. */
   recorded?: { effectiveOn: string; source: 'provider' | 'owner' }[]; failSplits?: boolean
   /**
@@ -47,6 +50,13 @@ export function setup(o: Opts = {}) {
       runRepo: { list: list('mr') },
       vrRunRepo: { list: list('vr') },
       ibRunRepo: { list: list('ib') },
+      ibCycleRepo: {
+        latest: async (runId) => {
+          const start = o.cycles?.[runId]
+          if (start === 'fail') throw new Error('db-down')
+          return start === undefined ? null : ({ runId, startDate: start as ISODate } as NonNullable<Awaited<ReturnType<IbCycleRepo['latest']>>>)
+        },
+      },
       ibCorrectionRepo: {
         listForRun: async (runId) => {
           correctionReads.push(runId)

@@ -169,7 +169,7 @@ describe('makeSplitNotice', () => {
         failCorrections: 200001,
       })
       const errors = await logged(() => s.notice(SPLIT, ctxOf(false)))
-      expect(errors).toEqual([['split notice: the corrections of an IB run could not be read:', 200001, 'TQQQ', '2026-12-08', 'Error: db-down']])
+      expect(errors).toEqual([['[splits] split notice: the corrections of an IB run could not be read:', 200001, 'TQQQ', '2026-12-08', 'Error: db-down']])
       expect(s.sent).toEqual([['c1', [HEAD, `${ASSUME}#200001 Unread.`, `${KEEP}#200002 Fixed.`].join('\n')]])
     })
 
@@ -196,7 +196,7 @@ describe('makeSplitNotice', () => {
         ib: [{ id: 200001, name: 'Ib', ticker: 'TQQQ', status: 'active' }],
       })
       const errors = await logged(() => s.notice(SPLIT, ctxOf(false)))
-      expect(errors).toEqual([['split notice: the runs could not be listed:', 'TQQQ', '2026-12-08', 'Error: db-down']])
+      expect(errors).toEqual([['[splits] split notice: the runs could not be listed:', 'TQQQ', '2026-12-08', 'Error: db-down']])
       expect(s.sent).toEqual([['c1', HEAD]])
       expect(s.rows).toEqual([{ runId: null, chatId: 'c1', text: HEAD }])
     })

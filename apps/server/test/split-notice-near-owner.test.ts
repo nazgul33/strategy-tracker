@@ -64,7 +64,7 @@ describe('makeSplitNotice: an owner\'s split recorded near the provider\'s', () 
   test('when the recorded splits cannot be read, the notice goes out without the line and the failure is logged', async () => {
     const s = setup({ recorded: [owner('2026-12-07')], failSplits: true })
     const errors = await logged(() => s.notice(SPLIT, ctxOf(false)))
-    expect(errors).toEqual([['split notice: the recorded splits could not be read:', 'TQQQ', '2026-12-08', 'Error: db-down']])
+    expect(errors).toEqual([['[splits] split notice: the recorded splits could not be read:', 'TQQQ', '2026-12-08', 'Error: db-down']])
     expect(s.sent).toEqual([['c1', `${HEAD}\n${NONE}`]])
   })
 })
