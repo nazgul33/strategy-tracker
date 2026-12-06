@@ -38,8 +38,10 @@ sender taking every run the morning skipped on the ticker (decision 4), 195.2 fo
 
 ## Goals
 
-- From 04:30 to 15:00 New York, an active IB run whose orders have not gone out is tried again at least every 30 minutes, also after a restart.
-- Every event that unblocks a run the morning skipped (a provider's record, a dismissal, an entry gone) sends its orders at once, until 16:00.
+- From 04:30 to 15:00 New York (one hour before an early close), an active IB run whose orders have not gone out is tried again at least
+  every 30 minutes, also after a restart; a run skipped `no-funds` is not.
+- Every event that unblocks a run the morning skipped (a provider's record, a dismissal, an entry gone) sends its orders at once, until the
+  day's close (16:00, or the early close).
 - A day whose orders never go out does not count toward reverse mode; a day whose orders go out late counts as any sent day.
 - Every message that promises an automatic send is true.
 
@@ -72,14 +74,28 @@ sender taking every run the morning skipped on the ticker (decision 4), 195.2 fo
 | --- | --- | --- | --- |
 | 04:30, 05:00, 06:00 | `30 4 * * 1-5`, `0 5,6 * * 1-5` | `early` | as today's passes before 07:00 |
 | 07:00, 07:30, 08:00 … 14:30 | `0,30 7-14 * * 1-5` | `retry` | serves only runs not served yet; asks the provider only for their tickers |
-| 15:00 | `0 15 * * 1-5` | `final` | a `retry` pass, then the 15:00 message (decision 2) |
+| 15:00 | `0 15 * * 1-5` | `final` | a `retry` pass, then the final message (decision 2); on an early-close day see below |
 
 Nothing is a "last pass" any more: every pass serves every run the same way (decision 2 says what a blocked run gets). The one rule that keeps
 its 07:00 boundary is G2's safety net: the `missing` trigger of `splitSuspected` (two missing closes) counts on `retry` and `final` passes,
 i.e. from 07:00 as today (154.5 was kept as decided by G2).
 
-**A `retry` pass is cheap when there is nothing to do.** It lists the runs as today; an active run with a `morning` or `resend` row today
-(`SENT_KINDS`) is *served*, and so is a paused run with its `paused` row today. With every run served it answers `idle` (a new
+**Early-close days (the controller's call).** The owner's 15:00 means "one hour before the close". The day's close is
+`sessionCloseOf(day)`: `dayInfo(day).earlyCloseET` when set, else 16:00; the cutoff is one hour before it (`retryUntilOf(day)`: 15:00, or
+12:00 for a 13:00 close). The crons stay as in the table; each `retry` or `final` slot works out its kind from the job's clock and the cutoff
+(`passKindAt`): a slot before the cutoff runs as `retry`; the last slot at or before the cutoff runs as `final` (12:00 on a 13:00-close day,
+15:00 on a full day; a cutoff off the half hour makes the slot before it the final one); a slot after the cutoff answers `over` (a new
+`IbMorningResult`, logged, no request, no run served). So on a 13:00-close day the 12:00 pass is `final`, and 12:30 to 15:00 answer `over`.
+The start-up window ends at the cutoff too.
+
+**Served.** A pass lists the runs as today; an active run with a `morning` or `resend` row today (`SENT_KINDS`) is *served*, and so is a
+paused run with its `paused` row today, and an active run whose latest `skipped` row today was written for `no-funds` (the `blocked` its
+logged plan holds; the controller's call): its cycle cannot open until the owner closes the run, so no retry can change it, and it gets no
+retry and no provider request. A run skipped `unsettled` is not served and is retried: a settle that day (on the web or by the button) opens
+the next cycle and can unblock it, and its settle sends at once only through `sendChangedOrders`, which a later pass backs up (a settle that
+failed to send, a cycle opened by the next pass's `ensureCycle`).
+
+**A `retry` pass is cheap when there is nothing to do.** With every run served it answers `idle` (a new
 `IbMorningResult`, logged `ib morning: idle`) and makes no provider request. Otherwise `askForSplits`, `noticeSplitFractions` and
 `finalizePass` run only for the tickers of active runs not served, then each run is served as today. `early` passes keep asking for every
 ticker (the 05:00 and 06:00 replacements of provisional orders on fully sent tickers stay where they are; from 07:00 the candle runs at
@@ -90,16 +106,17 @@ dismissal, an entry gone; a settle or a confirm sends through `sendChangedOrders
 that have none: a close or a reference price that arrives late, a pair decided or a split entered or fixed on the web (N5). Thirty minutes
 keeps the slots the job table already reserves (on the hour and at :30, clear of the candle runs at :03 and :33, the calendar reads at :15
 and the checks at :45) and gives the owner at least 50 minutes before the 15:50 close of limit-on-close orders after the 15:00 pass. A
-`retry` pass costs at most three requests per ticker not served (the last-close request, the pre-market price while none is stored, a close
-missing), so a bad day costs at most 17 passes of that, a normal day nothing; every 15 minutes would double it for at most 15 minutes less
+`retry` pass costs at most three requests per ticker with a run not served (the last-close request, the pre-market price while none is
+stored, a close missing; a `no-funds` run is served and costs nothing), so a bad day costs at most
+17 passes of that (11 on a 13:00-close day), a normal day nothing; every 15 minutes would double it for at most 15 minutes less
 waiting. After 09:30 the last-close request answers the day in progress, so a close still missing cannot be fetched by the pass (it counts as
 missing, as today; the evening job stored it the night before in the normal case).
 
 **The start-up pass.** `main`, after `startJobs`, calls `runIbStartupPass(dayDeps)` without awaiting it (HTTP is served meanwhile). On a
-trading day with New York time from 04:30 to before 15:00 it runs one pass, `early` before 07:00 and `retry` from 07:00, unless
+trading day with New York time from 04:30 to before the cutoff (15:00, or one hour before an early close) it runs one pass, `early` before 07:00 and `retry` from 07:00, unless
 `ibMorningBusy()`; it logs `[jobs] ib morning (start-up): …`. Before that pass, when the split calendar's stored read time
 (`SPLIT_CALENDAR_READ_AT`) is older than the latest read slot passed (04:15, 12:15 or 20:15 New York), it runs `runSplitCalendar` once and
-awaits it (the controller's call: a server down at 04:15 would otherwise plan on yesterday's list). At or after 15:00 nothing runs: the 15:00
+awaits it (the controller's call: a server down at 04:15 would otherwise plan on yesterday's list). At or after the cutoff nothing runs: the final
 message of that day is lost (Left open). Passes are safe to overlap (one sent row and one skipped row a day, each written under the run lock
 after a fresh check), so a cron firing during the start-up pass needs no guard.
 
@@ -108,16 +125,22 @@ split mornings: a run resumed, released or created during the day gets its order
 morning).
 
 - Code: `apps/server/src/pipeline/ib-day.ts` (`runIbMorning`, `ibMorningPass`, `IbPassKind`, `IbMorningResult`), `apps/server/src/pipeline/wire.ts`
-  (`startJobs`), a new `apps/server/src/pipeline/ib-startup.ts` (`runIbStartupPass`, `RETRY_UNTIL = '15:00'`), `apps/server/src/main.ts`.
+  (`startJobs`), a new `apps/server/src/pipeline/ib-startup.ts` (`runIbStartupPass`), a new `apps/server/src/domain/ib/session-close.ts`
+  (`sessionCloseOf`, `retryUntilOf`, `passKindAt`), `apps/server/src/main.ts`.
+
+**Not changed: the order day.** `orderDay()` and `IB_SESSION_END` (16:00) stay as they are for the rest of the app: on an early-close day
+"Resend", the run page and the other senders still treat today as the order day until 16:00. Only the sends this design adds or routes (the
+retry passes and the shared sender of decision 4) stop at the real close. A wider change is left open.
 
 ### 2. The first block writes the skip and holds the day; a send lifts it (D3; N1, 154.3)
 
 **When the skip is written (the controller's call).** On the first pass that finds a run blocked, whatever the kind of pass, `skippedDay`
 writes as today: one `skipped` row and one message (decision 3 gives the reason; Texts the words). Later passes that find it still blocked
 write nothing and send nothing (the row exists) and count it `failed` (retried), as the passes before 07:00 do today. So the owner hears at
-04:30, not 07:00 (this also answers 167.1 for split and close waits), at most once when the run is first blocked and once at 15:00. The
-reasons written at the first block are all of them: `no-data`, `split-pending`, `split-expected`, `split-merge`, `split-books`, `unsettled`
-(its waiting message with the buttons) and `no-funds` (already today).
+04:30, not 07:00 (this also answers 167.1 for split and close waits), at most once when the run is first blocked and once at the final pass.
+The reasons written at the first block are all of them: `no-data`, `split-pending`, `split-expected`, `split-merge`, `split-books`,
+`unsettled` (its waiting message with the buttons) and `no-funds` (already today). A run skipped `no-funds` is then served for the rest of the
+day (decision 1): no later pass serves or asks for it.
 
 **The day hold.** With the skip, for the reasons `no-data`, `split-pending`, `split-expected`, `split-merge` and `split-books`, `skippedDay`
 inserts an `ib_holds` row with reason `no-data` from today to the next trading day, as it does today for the first two. That row is *the day
@@ -137,8 +160,9 @@ out (`liftDayHold`, a new `ibHoldRepo.removeDayHold(runId, day)`, fake and DB). 
 sent keeps its hold. A `no-data` hold of an earlier day is never touched. This makes 154.3's day recoverable: after a split-pending skip,
 "Resend" and the senders get orders as soon as the split is recorded (today they get nothing for the rest of the day).
 
-**The 15:00 message.** After serving every run, the `final` pass sends, for each active run that has a day hold dated today and no sent row
-today, one message `ib-unsent-final` (kind `ib-skipped`). It is the only sender of that text and runs once a day.
+**The final message.** After serving every run, the `final` pass (15:00, or one hour before an early close) sends, for each active run that
+has a day hold dated today and no sent row today, one message `ib-unsent-final` (kind `ib-skipped`), naming the cutoff and the close. It is
+the only sender of that text and runs once a day.
 
 **The log check (the controller's call).** `checkLog` of a `skipped` row leaves out the day hold of the row's own day: the row is written
 with the plan read before its hold, so it checks as it was written. (Today a `no-data` skipped row checks as differing in `kind`.)
@@ -168,8 +192,8 @@ Inside `skippedDay`'s lock the plan is read again, with no stored reference, as 
 **The sender.** `sendWaitingOrders(deps, ticker)` (new file `apps/server/src/wire/ib-waiting-send.ts`) is `makeIbAfterSplit`'s
 `waitingRuns`, `unblocked`, `ensureReference` and send loop taken out whole, with one change in who waits: every active IB run on the ticker
 that has a `skipped` row dated today and no `morning` or `resend` row today, read under the run lock (the controller's call: not only rows
-whose plan was `split-expected`). The rest is as today: `expectedSplitNow` must be null; nothing when the order day is not today (one log
-line); the day's reference stored first when there is one (`referencePrice`); then `sendChangedOrders(..., { sendProvisional: true })` per
+whose plan was `split-expected`). The rest is as today: `expectedSplitNow` must be null; nothing when the order day is not today or the
+day's real close (`sessionCloseOf`, 13:00 on an early-close day) has passed (one log line; the controller's call); the day's reference stored first when there is one (`referencePrice`); then `sendChangedOrders(..., { sendProvisional: true })` per
 run, which itself sends nothing for a plan still blocked. It answers the runs it sent. Never rejects.
 
 Why the wider set is still "only runs skipped for the split": the sender is called for one ticker, and on that ticker a run the morning
@@ -183,13 +207,14 @@ split-pending row (logged `no-close`) needs no new marker.
    runs and the sender's runs, each once (as today).
 2. *A calendar read*: `runSplitCalendar`, after `applyAnswer` and the read time, calls the sender for each distinct ticker of the active IB
    runs whose entries this read turned gone, before `notifySplitCalendar`, and hands the sent runs by ticker to it (decision 5). A read after
-   16:00 sends nothing (the order day is tomorrow) and the 04:15 read finds no skipped row yet.
+   the day's close sends nothing (after 16:00 the order day is tomorrow; on an early-close day the close guard) and the 04:15 read finds no skipped row yet.
 3. *A dismissal*: `POST /api/split-calendar/:id/decision` with `dismiss`, after `calendar.dismiss(id)`, awaits the sender for the entry's
    ticker (built from `HttpDeps`: `repos`, `send`, `allowedChatIds`, `fetchPreMarketPrice`), so the page that reads the run again sees the
    orders sent. The answer stays `{ ok: true }`; a sender failure is logged and the dismissal still answers 200. The same route serves the run
    page's banner and the Settings page, so both send. `restore`, `watch` and `ack` send nothing.
 
-The guards are the after-split ones: only today's order day (before 16:00 New York on a trading day), only runs with a skipped row and nothing
+The guards are the after-split ones: only today's order day and before the day's real close (16:00 New York, or the early close; a
+dismissal at 13:30 on a 13:00-close day sends nothing, though `orderDay()` still reads today), only runs with a skipped row and nothing
 sent (so a second event sends nothing), only plans that are now unblocked.
 
 - Code: a new `apps/server/src/wire/ib-waiting-send.ts` (`sendWaitingOrders`), `apps/server/src/wire/ib-after-split.ts` (`makeIbAfterSplit`),
@@ -269,11 +294,14 @@ every skip message except `no-funds`, and `ib-skipped-held` to the five held rea
 | `ib-skipped-split-merge` (changed) | {name}  {ticker} — No orders yet today ({date}): the {num}-for-{den} split you entered for {ownerOn} and the provider's of {providerOn} may be the same split, and both count now. Decide on the run's page; the orders go out within half an hour after you do. | {name}  {ticker} — 오늘({date}) 주문이 아직 나가지 않았습니다: {ownerOn}로 직접 입력한 {num}대 {den} 분할과 가격 제공처의 {providerOn} 분할이 같은 분할일 수 있는데 지금은 둘 다 반영됩니다. 런 페이지에서 정하세요. 정하면 30분 안에 주문이 나갑니다. |
 | `ib-skipped-split-books` (changed) | {name}  {ticker} — No orders yet today ({date}): the assumed {num}-for-{den} split of {effectiveOn} leaves the run's books below zero. Answer it on the run's page: fix shares and price, or no split; the orders go out within half an hour after you do. | {name}  {ticker} — 오늘({date}) 주문이 아직 나가지 않았습니다: {effectiveOn}의 {num}대 {den} 분할을 가정하면 장부가 0 아래로 내려갑니다. 런 페이지에서 답하세요: 수량과 가격 수정, 또는 분할 아님. 답하면 30분 안에 주문이 나갑니다. |
 | `ib-skipped-unsettled` (changed) | {name}  {ticker} — No orders yet today ({date}): the cycle looks finished, but assumed days or an assumed split before its end are not settled yet. Settle them on the run page to start the next cycle; its orders then go out. | {name}  {ticker} — 오늘({date}) 주문이 아직 나가지 않았습니다: 사이클이 끝난 것으로 보이지만 그 전에 체결 여부를 가정하고 있는 날이나 가정한 분할이 아직 확정되지 않았습니다. 런 페이지에서 확정하면 다음 사이클이 시작되고 그 주문이 나갑니다. |
-| `ib-skipped-retry` (new) | The app keeps trying until 15:00 New York. | 앱은 뉴욕 시간 15:00까지 계속 시도합니다. |
+| `ib-skipped-retry` (new) | The app keeps trying until {until} New York. | 앱은 뉴욕 시간 {until}까지 계속 시도합니다. |
 | `ib-skipped-held` (new) | If they never go out today, the day is held: it does not count toward reverse mode. | 오늘 끝내 주문이 나가지 않으면 그날은 보류되어 리버스 모드 일수에 들어가지 않습니다. |
-| `ib-unsent-final` (new) | {name}  {ticker} — Today's orders ({date}) were not sent, and the app has stopped trying (15:00 New York). The day is held: it does not count toward reverse mode. Once the run is unblocked before 16:00, "Resend to Telegram" on the run's page still sends them. | {name}  {ticker} — 오늘({date}) 주문을 보내지 못했고, 앱은 시도를 멈췄습니다(뉴욕 시간 15:00). 그날은 보류되어 리버스 모드 일수에 들어가지 않습니다. 16:00 전에 막힌 것이 풀리면 런 페이지의 "텔레그램으로 다시 보내기"로 보낼 수 있습니다. |
+| `ib-unsent-final` (new) | {name}  {ticker} — Today's orders ({date}) were not sent, and the app has stopped trying ({until} New York). The day is held: it does not count toward reverse mode. Once the run is unblocked before {close}, "Resend to Telegram" on the run's page still sends them. | {name}  {ticker} — 오늘({date}) 주문을 보내지 못했고, 앱은 시도를 멈췄습니다(뉴욕 시간 {until}). 그날은 보류되어 리버스 모드 일수에 들어가지 않습니다. {close} 전에 막힌 것이 풀리면 런 페이지의 "텔레그램으로 다시 보내기"로 보낼 수 있습니다. |
 | `calendar-gone-sent` (new) | The orders of {list} that waited for it today were sent. | 오늘 이 분할을 기다리던 {list}의 주문을 보냈습니다. |
 | `calendar-gone-orders` (removed) | — | — |
+
+`{until}` is the day's cutoff (`retryUntilOf`: `15:00`, or `12:00` before a 13:00 close) and `{close}` the day's close (`16:00` or the early
+close), both as `HH:MM`.
 
 Unchanged: `ib-skipped-no-funds` (no retry and no hold), `ib-expected-ratio*`, `calendar-split-gone`.
 
@@ -281,10 +309,10 @@ Web (`apps/web/src/i18n/en.json`, `ko.json`):
 
 | Key | en | ko |
 | --- | --- | --- |
-| `ib.expected.text` (changed) | The split calendar lists {ratio} for {date} and the price provider has not reported it. No orders are sent until this is answered. They go out by themselves once the provider reports the split or you dismiss the entry, and within half an hour after you enter the split or fix shares and price (until 15:00 New York). | 분할 일정에 {date}자 {ratio} 항목이 올라 있지만 가격 제공처가 아직 보고하지 않았습니다. 답하기 전까지 주문을 보내지 않습니다. 가격 제공처가 분할을 보고하거나 이 항목을 무시하면 주문이 자동으로 나가고, 분할을 입력하거나 수량과 가격을 수정하면 30분 안에 나갑니다(뉴욕 시간 15:00까지). |
+| `ib.expected.text` (changed) | The split calendar lists {ratio} for {date} and the price provider has not reported it. No orders are sent until this is answered. They go out by themselves once the provider reports the split or you dismiss the entry, and within half an hour after you enter the split or fix shares and price (until one hour before the close). | 분할 일정에 {date}자 {ratio} 항목이 올라 있지만 가격 제공처가 아직 보고하지 않았습니다. 답하기 전까지 주문을 보내지 않습니다. 가격 제공처가 분할을 보고하거나 이 항목을 무시하면 주문이 자동으로 나가고, 분할을 입력하거나 수량과 가격을 수정하면 30분 안에 나갑니다(장 마감 1시간 전까지). |
 | `settings.splits.state.run` (new) | Answered on a run | 런에서 답함 |
 
-`ib.blocked.splitExpected` ("… The orders go out by themselves once it does.") stays: it is true until 16:00 and, after that, for the next
+`ib.blocked.splitExpected` ("… The orders go out by themselves once it does.") stays: it is true until the day's close and, after that, for the next
 morning's plan it describes. Log lines are English only and not listed.
 
 ## Tests
@@ -296,7 +324,12 @@ New or changed, at least (fakes unless marked DB):
   nothing and counts `failed`; a run unblocked at 11:00 is sent by the 11:00 `retry` pass as a `morning` row and its day hold is deleted;
   a `retry` pass with every run served answers `idle` and asks the provider nothing; a `retry` pass asks only for the tickers not served; the
   `missing` trigger counts from the 07:00 pass and not on `early` passes; the `final` pass sends `ib-unsent-final` once to a held run and to no
-  sent or `unsettled` run.
+  sent or `unsettled` run; a run skipped `no-funds` is served: a later pass neither serves it nor asks the provider for its ticker (a pass
+  whose only unsent run is `no-funds` answers `idle`); a run skipped `unsettled` and settled at 10:00 without a send is sent by the 10:30 pass.
+- A new `apps/server/test/ib-early-close.test.ts` (a 13:00-close day from `NYSE_YEARS`): `passKindAt` makes 11:30 `retry`, 12:00 `final` and
+  12:30 to 15:00 `over` (no run served, no request); the final message goes at 12:00 naming 12:00 and 13:00; the start-up pass runs at 11:50
+  and not at 12:10; a dismissal at 13:30 and a record at 13:30 send nothing (one log line), while `orderDay()` still reads today; on a full
+  day the final pass is 15:00 and a dismissal at 15:30 sends.
 - `apps/server/test/ib-day-expected-split-gate.test.ts`: the blocked-again retry now writes the skip from the plan it reads; an unblocked
   second read counts `failed`, writes nothing (195.7).
 - `apps/server/test/ib-day-split-blocks.test.ts`: a pair or a broken book with no last close writes `split-merge` or `split-books`, its hold and
@@ -306,7 +339,7 @@ New or changed, at least (fakes unless marked DB):
   and deletes the hold (154.3); a `no-data` hold of an earlier day is never deleted; `checkLog` of a `skipped` row reads `same`.
 - `apps/server/test/ib-after-split*.test.ts`: the record sends a run skipped `split-pending`, `split-merge` or `split-books` that it unblocks
   (N2); a run still blocked is sent nothing; the amendment step is unchanged.
-- A new `apps/server/test/ib-waiting-send.test.ts`: once per run; nothing after 16:00; nothing without a skipped row; nothing for a run sent.
+- A new `apps/server/test/ib-waiting-send.test.ts`: once per run; nothing after the day's close (16:00, or the early close); nothing without a skipped row; nothing for a run sent.
 - `apps/server/test/split-calendar-job.test.ts` and `apps/server/test/split-calendar-notice-gone.test.ts`: an entry gone at 12:15 sends the
   waiting run once and the gone message names it (`calendar-gone-sent`); the 20:15 read sends nothing and adds no line; a second read sends
   nothing; an entry gone on a ticker with no skipped run adds no line.
@@ -316,9 +349,9 @@ New or changed, at least (fakes unless marked DB):
   steps with `announce: false`, `alone: true`, is left out of `older`, and logs the new line.
 - `apps/server/test/split-decisions-board.test.ts`: a `manual` correction of an IB run two trading days after the entry gives state `run` and
   no `not-seen` item; one four trading days after does not.
-- A new `apps/server/test/ib-startup.test.ts`: nothing before 04:30, at 15:00 or later, on a closed day or while a pass runs; an `early` pass
+- A new `apps/server/test/ib-startup.test.ts`: nothing before 04:30, at the cutoff or later, on a closed day or while a pass runs; an `early` pass
   at 06:10 and a `retry` pass at 08:00; a stale calendar read runs first.
-- `apps/server/test/pipeline-jobs.test.ts`: the new cron patterns and kinds. `apps/server/test/main-boot-order.test.ts`: the start-up pass
+- `apps/server/test/pipeline-jobs.test.ts`: the new cron patterns; the slots ask `passKindAt` for their kind. `apps/server/test/main-boot-order.test.ts`: the start-up pass
   comes after `startJobs`.
 - `apps/server/test/db-ib-*.test.ts` (DB): `removeDayHold` deletes only `no-data` rows of that run and day.
 - `packages/telegram/test/ib-skipped.test.ts`, `packages/telegram/test/ib-split-texts.test.ts`, `packages/telegram/test/i18n-split-calendar.test.ts`:
@@ -350,11 +383,12 @@ One line in `docs/agentic_dev/strategies/ib/history.md`: "G4: split mornings in 
 followups file. Topic files changed in the same commits as the behaviour:
 
 - `docs/agentic_dev/strategies/ib/morning.md`: the three kinds of pass, the start-up pass, the first-block skip, the day hold and its lift, the
-  15:00 message, the run-error message once a day.
-- `docs/agentic_dev/strategies/ib/split-expected.md`: the waits (no 07:00), the retry guard, the shared sender and its three callers, L1's line.
+  final message, the run-error message once a day, the cutoff and close of an early-close day (`sessionCloseOf`), what "served" means
+  (`no-funds` included), and that `orderDay()` is unchanged.
+- `docs/agentic_dev/strategies/ib/split-expected.md`: the waits (no 07:00), the retry guard, the shared sender, its three callers and its close guard, L1's line.
 - `docs/agentic_dev/strategies/ib/states.md` (plan blocked: "The 04:30 job" column) and `states-more.md` (the hold table: the day hold,
   written for five reasons, left out of its own order day, deleted by a send).
-- `docs/agentic_dev/strategies/ib/telegram.md`: the skipped-day messages and the 15:00 one. It is at 25,078 bytes: the "Skipped-day messages"
+- `docs/agentic_dev/strategies/ib/telegram.md`: the skipped-day messages and the final one. It is at 25,078 bytes: the "Skipped-day messages"
   section moves to a new `docs/agentic_dev/strategies/ib/telegram-days.md` with a row in the IB index (the index is at 8,034 of 8,192 bytes:
   the plan keeps the row short or trims a row).
 - `docs/agentic_dev/strategies/ib/day-log.md`: a `morning` row may follow a `skipped` row; a sent row deletes the day hold; the log check of a
@@ -362,7 +396,7 @@ followups file. Topic files changed in the same commits as the behaviour:
 - `docs/agentic_dev/strategies/ib/split-holds.md`: the `missing` trigger "from the 07:00 pass" (wording only).
 - `docs/agentic_dev/strategies/ib/writes.md`: the "07:00 cycle looks finished message" becomes the first-block message.
 - `docs/agentic_dev/strategies/ib/web.md`: the expected-split banner's text and that a dismissal sends.
-- `docs/agentic_dev/shared/jobs.md`: the cron table and "What runs at start-up".
+- `docs/agentic_dev/shared/jobs.md`: the cron table (the slots after an early cutoff answer `over`) and "What runs at start-up".
 - `docs/agentic_dev/shared/split-calendar.md`: the read calls the sender; the gone message's line.
 - `docs/agentic_dev/shared/split-decisions.md`: the dismissal sends; the `run` state; the 195.11 sentence goes.
 - `docs/agentic_dev/shared/splits.md`: a split recorded alone runs the IB steps (near its 25 KB cap: the plan checks the size).
@@ -381,16 +415,19 @@ followups file. Topic files changed in the same commits as the behaviour:
 - **The owner's production checks of #194 (194.10, 194.11), on the first real split morning of an IB ticker**: that the split was listed
   ahead (the calendar's advance message); the `[jobs] ib morning` lines from 04:30; the first-block message and its time; when the provider
   reported the split; whether the orders went out by themselves (the orders message, or the log line `ib orders after a recorded split`);
-  and, if nothing went out, the 15:00 message and that the next morning's plan does not count the day toward reverse mode.
+  and, if nothing went out, the final message and that the next morning's plan does not count the day toward reverse mode.
 
 ## Left open
 
 - **Issues the PR closes**: #195 (195.1 to 195.5, 195.7, 195.9 to 195.11; 195.6 and 195.8 were G1's) and #154 (154.3 is its last open item).
   **#194 stays open** until the owner reports the production checks of 194.10 and 194.11 (194.12 is answered here; 194.1 to 194.9 belong to G11
   and G12). #236 keeps item 1.
-- A split that can never be recorded holds each day it blocks, with one message at the first block and one at 15:00, every day (#236 item 1).
+- A split that can never be recorded holds each day it blocks, with one message at the first block and one at the final pass, every day (#236 item 1).
 - A day the server never served (down across the whole 04:30 to 15:00 window, or a run that throws on every pass) has no skipped row and no
-  hold, so it counts as a normal day; a start-up between 15:00 and 16:00 runs no pass and sends no 15:00 message.
+  hold, so it counts as a normal day; a start-up between the cutoff and the close runs no pass and sends no final message.
+- **Early-close days, the rest of the app**: `orderDay()` and `IB_SESSION_END` stay at 16:00, so between an early close and 16:00 the run page,
+  "Resend" and the senders this design does not route (a settle, a confirm, the candle steps) still treat today as the order day. Moving the
+  order day to the real close is left open.
 - The owner's split entry, "fix shares and price", a pair decided and the Telegram split answer on a skipped morning are sent by the next pass
   (up to 30 minutes) or "Resend", not at once (N5).
 - After 09:30 a pass cannot fetch a missing last close (the provider answers the day in progress).
