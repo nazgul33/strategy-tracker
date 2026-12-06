@@ -84,6 +84,7 @@ At the end of this branch (HEAD of Task 13, `29bb232`, and this task's documents
 
 - The smoke: `e2e OK — 1450 assertions passed` (from 1417: the recorder story `scripts/e2e-split-recorder.ts` and the amendment story `scripts/e2e-ib-split-amend.ts`, counted by the shared `ok` counter; recorded by Task 12, not run again by Task 14).
 - The demo seed (`bun scripts/demo-seed.ts`, Task 13): 195 of 195 checks at `29bb232`, the scratch database dropped afterwards.
+- Final checks at the end of the branch (after the final review's fixes and Tasks 15 and 16, `032f570`): `bun run typecheck` clean; `bun test` 8060 pass / 414 skip / 0 fail; the DB suite 8423 pass / 0 fail; the smoke `e2e OK — 1450 assertions passed`; the demo seed 195 of 195 checks (scratch database `st_demo_ib_g3` dropped). The counts fall from Task 14's because Tasks 15 and 16 deleted the tests of the removed step and rewrite.
 
 ## PR closing list
 
