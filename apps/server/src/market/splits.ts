@@ -71,10 +71,10 @@ export function makeSplitRecorder(deps: SplitRecorderDeps): RecordSplits {
       console.error('[splits] pending splits could not be read:', ticker, String(e))
     }
     const all = dueSplits(reported, pend, opts, (deps.now?.() ?? new Date()).getTime())
+    if (all.length === 0 && pend.length === 0) return { recorded: 0, pending: 0 }
     // A pending row that is not due for a retry is not tried, but its day stays unrecorded and counts as pending.
     const dueDays = new Set(all.map((d) => d.event.date))
     const waiting = new Set(pend.map((r) => r.effectiveOn).filter((d) => !dueDays.has(d)))
-    if (all.length === 0) return { recorded: 0, pending: waiting.size }
 
     let due = all
     let today: ISODate
@@ -86,6 +86,7 @@ export function makeSplitRecorder(deps: SplitRecorderDeps): RecordSplits {
     const settled = new Set<ISODate>()
     // The days that could not be recorded; a day that fails in two refreshes of this call counts once.
     const pendingDays = new Set<ISODate>()
+    const pendingCount = () => new Set([...pendingDays, ...[...waiting].filter((d) => !settled.has(d))]).size
     // Forgets the pending rows of these days: they are recorded, or dropped, and no group tries them any more.
     const forget = async (days: readonly ISODate[]): Promise<void> => {
       if (days.length === 0) return
@@ -96,52 +97,59 @@ export function makeSplitRecorder(deps: SplitRecorderDeps): RecordSplits {
         console.error('[splits] the pending split could not be removed:', ticker, days.join(','), String(e))
       }
     }
-    try {
-      today = deps.today()
-      due = due.filter((d) => d.event.date <= today)
-      if (due.length === 0) return { recorded: 0, pending: waiting.size }
-      for (const r of await repos.priceSplitRepo.listForTicker(ticker)) if (r.source === 'provider') known.set(r.effectiveOn, r)
-      const recordedRows: ISODate[] = []
-      for (const d of due) {
-        const row = known.get(d.event.date)
-        if (row === undefined) continue
-        if (sameRatio(row, d.event, 0)) {
-          if (d.stored) recordedRows.push(d.event.date)
-        } else {
-          // A provider's record is not amended here; the stored prices stay adjusted for the ratio it was recorded with.
-          console.warn(`[splits] ${ticker}: the provider now reports the split of ${d.event.date} as ${d.event.numerator}-for-${d.event.denominator}; it is recorded as ${row.numerator}-for-${row.denominator} and stays so`)
-        }
-      }
-      due = due.filter((d) => !known.has(d.event.date))
-      // The provider's row of the day has the pending row's ratio: nothing is left to retry.
-      await forget(recordedRows)
-      if (due.length === 0) return { recorded: 0, pending: waiting.size }
-      oldest = await repos.priceHistoryRepo.oldestDate(ticker)
-      lastFinished = prevTradingDay(today)
-    } catch (e) {
-      // What is stored could not be read, so the splits still due cannot be recorded.
-      console.error('[splits] reported splits could not be checked:', ticker, String(e))
-      return { recorded: 0, pending: new Set([...due.map((d) => d.event.date), ...waiting]).size }
-    }
-
-    let recorded = 0
-    // Members that could not be recorded: a stored one is marked tried, the others are stored; a split that arrived joined is stored quiet.
+    // Members that could not be recorded (or are held, `stored`): a stored one with the row's ratio is marked tried, one the request or the
+    // answer reports with another ratio is put (the row takes that ratio and keeps its `quiet`), the others are stored; a split that arrived
+    // joined is stored quiet. A failing write is only logged: the days still count as pending.
     const failed = async (members: readonly DueSplit[]): Promise<void> => {
       for (const m of members) pendingDays.add(m.event.date)
-      const days = members.map((m) => m.event.date)
       try {
-        const stored = members.filter((m) => m.stored).map((m) => m.event.date)
-        const fresh = members.filter((m) => !m.stored)
-        if (stored.length > 0) await repos.priceSplitPendingRepo.tried(ticker, stored)
-        if (fresh.length > 0) {
-          await repos.priceSplitPendingRepo.put(fresh.map((m) => ({
+        const asRow = (m: DueSplit) => pend.some((r) => r.effectiveOn === m.event.date && sameRatio(r, m.event, 0))
+        const tried = members.filter((m) => m.stored && asRow(m)).map((m) => m.event.date)
+        const puts = members.filter((m) => !m.stored || !asRow(m))
+        if (tried.length > 0) await repos.priceSplitPendingRepo.tried(ticker, tried)
+        if (puts.length > 0) {
+          await repos.priceSplitPendingRepo.put(puts.map((m) => ({
             ticker, effectiveOn: m.event.date, numerator: m.event.numerator, denominator: m.event.denominator, quiet: m.origin === 'joined' ? true : m.quiet,
           })))
         }
       } catch (e) {
-        console.error('[splits] the pending split could not be stored; the next request that reports it tries again:', ticker, days.join(','), String(e))
+        console.error('[splits] the pending split could not be stored; the next request that reports it tries again:', ticker, members.map((m) => m.event.date).join(','), String(e))
       }
     }
+    try {
+      today = deps.today()
+      due = due.filter((d) => d.event.date <= today)
+      for (const r of await repos.priceSplitRepo.listForTicker(ticker)) if (r.source === 'provider') known.set(r.effectiveOn, r)
+      // A pending row, due or waiting, whose day has the provider's row of its ratio is recorded: nothing is left to retry.
+      const recordedRows = pend.filter((r) => {
+        const row = known.get(r.effectiveOn)
+        const entry = all.find((d) => d.event.date === r.effectiveOn)
+        return row !== undefined && sameRatio(row, entry?.event ?? r, 0)
+      }).map((r) => r.effectiveOn)
+      // A provider's record is not amended here; the stored prices stay adjusted for the ratio it was recorded with. A pending row of such a
+      // day is tried (so that the line comes once an hour) and counts as pending until the amendment is made.
+      const another: DueSplit[] = []
+      for (const d of due) {
+        const row = known.get(d.event.date)
+        if (row === undefined || sameRatio(row, d.event, 0)) continue
+        console.warn(`[splits] ${ticker}: the provider now reports the split of ${d.event.date} as ${d.event.numerator}-for-${d.event.denominator}; it is recorded as ${row.numerator}-for-${row.denominator} and stays so`)
+        if (d.stored) another.push(d)
+      }
+      due = due.filter((d) => !known.has(d.event.date))
+      await forget(recordedRows)
+      await failed(another)
+      if (due.length === 0) return { recorded: 0, pending: pendingCount() }
+      oldest = await repos.priceHistoryRepo.oldestDate(ticker)
+      lastFinished = prevTradingDay(today)
+    } catch (e) {
+      // What is stored could not be read, so the splits still due cannot be recorded: they are stored as pending, and a day that turns out
+      // recorded is forgotten by the next call.
+      console.error('[splits] reported splits could not be checked:', ticker, String(e))
+      await failed(due)
+      return { recorded: 0, pending: pendingCount() }
+    }
+
+    let recorded = 0
     const reportedDays = new Set(reported.map((r) => r.date))
     const dueBy = new Map(due.map((d) => [d.event.date, d]))
     // A member a refresh answer adds takes how its day arrived when a due entry or a pending row has it.

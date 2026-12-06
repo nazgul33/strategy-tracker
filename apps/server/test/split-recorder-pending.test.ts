@@ -139,7 +139,8 @@ describe('makeSplitRecorder: a split that could not be recorded is remembered', 
     failing.f.pendingSplits.push(row({ numerator: 3, denominator: 1, quiet: true, lastTriedAtMs: NOW - 1000 }))
 
     expect((await quietly(() => failing.record('AAA', [SPLIT], { quiet: false }))).out).toEqual({ recorded: 0, pending: 1 })
-    expect(failing.f.pendingSplits).toMatchObject([{ numerator: 3, denominator: 1, quiet: true }])
+    // the row takes the ratio the request reported, so that a later retry uses the provider's latest, and keeps how it arrived
+    expect(failing.f.pendingSplits).toMatchObject([{ numerator: 2, denominator: 1, quiet: true }])
   })
 
   it('a pending row the covering refresh no longer lists, and no request reported, is dropped with one warning', async () => {
