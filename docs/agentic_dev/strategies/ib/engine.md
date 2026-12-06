@@ -40,7 +40,7 @@ A close dated on or after E is read as stored. A run denies a split with a `none
 ## T is a running figure of the cycle's fills
 T is kept by the books walk (`ibBooks` and `ibBooksStepper`; `IbBooks.t` is an exact `IbFrac` in bigint, no float), so that every reader (replay, plan, log check, simulator, cycle view, write checks, dashboard) gets the same T from the same walk:
 - T is 0 when the cycle opens.
-- Each buy fill, planned or typed, booked or assumed, adds `(N − T) × used ÷ before`. `used` is the cash the fill took, cost plus fee, exactly what the walk takes off the cash; `before` is the cycle cash just before it, the surplus never included. T becomes N when `before` is 0 or less or `used` is not less than it.
+- Each buy fill, planned or typed, booked or assumed, adds `(N − T) × used ÷ before`: `(N − T) × the cash it used ÷ the cash before it`. `used` is the cash the fill took, cost plus fee, exactly what the walk takes off the cash; `before` is the cycle cash just before it, the surplus never included. T becomes N when `before` is 0 or less or `used` is not less than it.
 - Each sell fill multiplies T by `remaining ÷ (remaining + sold)`. T becomes 0 when nothing remains (or nothing was held before the sell).
 - Splits and `manual`, `none` and `cash` corrections leave T as it is: a cash correction moves the budget, not T.
 - A day's fills apply in the order `events` and `PLACE_RANK` give.

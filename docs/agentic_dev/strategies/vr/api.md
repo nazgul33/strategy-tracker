@@ -18,6 +18,9 @@ Main code: `apps/server/src/http/routes/vr.ts`, `apps/server/src/http/routes/vr-
 | `POST /api/vr/runs/:id/settings` ([settings](method.md#changing-the-settings)) | `apps/server/src/http/routes/vr.ts` | `parseVrSettings`, `updateVrSettings` | 204 | 404 `not found`; 400 `invalid g`, `invalid formula`, `invalid bandPpm`, `invalid spendLimitPpm`, `invalid cycleDepositCents` (all five required); 404 `not found` (gone under the run lock) |
 | `GET /api/vr/runs/:id/cycles` ([rolling](method.md#rolling-a-cycle-and-the-schedule)) | `apps/server/src/http/routes/vr.ts` | `cycleView` | 200: the cycles newest first, each with its stored figures, `endDate` and `nextStart` | 404 `not found` |
 
+- Code: `apps/server/src/http/routes/vr.ts` (`vrRouter`), `apps/server/src/domain/vr/runs.ts` (`loadVrSummaries`, `parseVrCreate`, `createVrRun`, `loadVrDetail`, `setVrStatus`, `parseVrSettings`, `updateVrSettings`), `apps/server/src/domain/vr/view.ts` (`cycleView`, `VrRunSummary`, `VrRunDetail`)
+- Tests: `apps/server/test/http-vr-runs.test.ts`
+
 ## Fills and cash movements
 | Method and path | Route file | Domain function | Success | Errors, in order |
 | --- | --- | --- | --- | --- |

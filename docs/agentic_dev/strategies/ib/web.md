@@ -24,7 +24,7 @@ Close always asks first ("Close this run? No further buys.", `confirmClose`). Pa
 - Tests: `apps/web/src/pages/IbRunCloseAssumes.test.tsx`
 
 ## The run page's tabs
-Fills ([the Fills tab](web-entries.md#the-fills-tab-and-the-fill-dialog)), Pending ("Pending {n}", `ib.tabPendingCount`, while `pendingCount` plus `waitingCount` is above 0; [the Pending tab](web-entries.md#the-pending-tab-assumed-days-and-the-settles)), Corrections ([below](#the-corrections-tab)), Cycles ([the Cycles tab](cycle-view.md#the-cycles-tab)) and Alerts (the run's notifications, `docs/agentic_dev/shared/notices.md`). Pressing a tab remounts its panel, which reads again, and reads the run again; so do a resend and a fetched price. After an upload the dialog's close opens the Pending tab when "Go to pending" was pressed, else re-reads the current tab.
+Fills ([the Fills tab](web-entries.md#the-fills-tab-and-the-fill-dialog)), Pending ("Pending {n}", `ib.tabPendingCount`, while `pendingCount` plus `waitingCount` is above 0; [the Pending tab](web-entries.md#the-pending-tab-assumed-days-and-the-settles)), Corrections ([below](#the-corrections-tab)), Cycles ([the Cycles tab](cycle-view.md#the-cycles-tab)) and Alerts (the run's notifications, `docs/agentic_dev/shared/notices.md`). Pressing a tab remounts its panel, which reads again, and reads the run again; so do a resend and a fetched price. What the page does when the upload dialog closes: [the upload popup](../../shared/capture-and-bot.md#the-upload-popup).
 - Code: `apps/web/src/pages/IbRun.tsx` (`TABS`, `selectTab`, `openCount`)
 - Tests: `apps/web/src/pages/IbRunPending.test.tsx`, `apps/web/src/pages/IbRunUpload.test.tsx`
 

@@ -211,7 +211,7 @@ stateDiagram-v2
   prov --> final: price stored before any orders
   psent --> final: stored, replaced before 09:30
   psent --> final: the button's own run, any hour
-  psent --> diff: stored after 09:30, other runs
+  psent --> diff: stored after 09:30, every run but the button's own
   diff --> final: Resend
 ```
 
@@ -222,6 +222,6 @@ stateDiagram-v2
 | no row | provisional orders sent | the 04:30 `morning` row, or from 04:30 of the order day a `resend` row ("Resend", the send after a recorded split) | `logPlan` |
 | provisional orders sent | final, replaced | a pass's or the candle step's own insert, or the button's for the other active runs on the ticker, before 09:30 on the order day: one message with the replace and reason lines ([replacement](reference.md#replaceprovisional-the-replacement-before-0930)) | `replaceProvisional` |
 | provisional orders sent | final, replaced | "Try fetching the current price" for its own run: `stored` sends the replacing orders at any hour, no 09:30 limit ([the button](reference.md#try-fetching-the-current-price)) | `sendChangedOrders` |
-| provisional orders sent | final, `sent: 'differs'` | stored after 09:30 by a pass, the candle step or the button for another run, or the run was paused or blocked then; "Resend" sends ([Resend](morning.md#resend)) | `sentAgainst` |
+| provisional orders sent | final, `sent: 'differs'` | stored after 09:30 (the passes end at 07:00): by the candle step, after which every run on the ticker stays `differs`, or by the button, after which only the pressing run is replaced; or the run was paused or blocked when the price was stored. "Resend" sends ([Resend](morning.md#resend)) | `sentAgainst` |
 | row stored | run held | the price moved like a whole-number split on a run that holds shares: no replacement ([jump](split-holds.md#the-pre-market-jump)) | `holdSplitJumps` |
 - Code: `apps/server/src/domain/ib/reference-price.ts` (`storeReference`, `referencePrice`), `apps/server/src/wire/ib-premarket.ts` (`finalizePass`, `finalizeReference`, `replaceProvisional`), `apps/server/src/http/routes/ib-reference.ts` (`ibReferenceRouter`), `apps/server/src/wire/ib-orders.ts` (`sendChangedOrders`), `apps/server/src/domain/ib/resend.ts` (`logPlan`), `apps/server/src/domain/ib/view.ts` (`sentAgainst`), `apps/server/src/wire/ib-split-jump.ts` (`holdSplitJumps`), `apps/server/src/db/schema-ib.ts` (`ibReferencePrices`)

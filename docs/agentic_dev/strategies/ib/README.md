@@ -10,7 +10,7 @@ IB tables carry the `ib_` prefix; the simulator's are `ib_sim_`.
 
 ## Glossary
 - **N**: the splits (20, 30 or 40), frozen per cycle. **T**: the turns used, an exact running figure of the cycle's fills ([T](engine.md#t-is-a-running-figure-of-the-cycles-fills)).
-- **Cycle**: an `ib_cycles` row frozen when it opens; only the latest takes writes, an ended one is locked ([lock](writes.md#the-lock-beginwrite-and-landing)).
+- **Cycle**: an `ib_cycles` row frozen when it opens, except its fee rate, which a settings save rewrites on the latest cycle; only the latest takes writes, an ended one is locked ([lock](writes.md#the-lock-beginwrite-and-landing)).
 - **Order day**: today on a trading day before 16:00 New York, else the next trading day ([clock](morning.md#the-order-day-and-the-new-york-clock)).
 - **Assumed day**: a day of the latest cycle before the order day (not the day not counted yet), orders sent, not settled: its assumed fills count, a flagged one's none ([day](assumed.md#an-assumed-day)).
 - **Settle**: "Filled as assumed" or "Edit and book", recorded in `ib_settles` ([settles](settles.md), [Undo](settles.md#undo-the-latest-settle)).
