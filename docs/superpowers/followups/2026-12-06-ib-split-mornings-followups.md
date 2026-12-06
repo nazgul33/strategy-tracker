@@ -89,6 +89,8 @@ Left open for #224 (the owner's review of the Korean texts): G4's Telegram keys 
 - **At the end of this work** (HEAD d9dbf84 and this task's documents): `bun run typecheck` clean; `bun test` 8168 pass / 416 skip / 0 fail (8584 tests in 830 files; the 416 skips are the DB-gated files, which self-skip without `TEST_DATABASE_URL`); the DB suite (`TEST_DATABASE_URL=mysql://root:test@127.0.0.1:3307/st_test bun test`) 8532 pass / 0 fail; the smoke `e2e OK — 1472 assertions passed` (from 1450: +2 at Task 3, +20 at Task 12); the demo seed 195 of 195 checks passed (`st_demo_ib_g4`, dropped).
 - Task 12's smoke stories: IBSZ (`scripts/e2e-split-calendar-ibsz.ts`: an entry gone at 12:15 and a dismissal send the waiting orders) and the early-close, start-up and final-message stories documented in `docs/agentic_dev/testing/e2e-ib.md` and `docs/agentic_dev/testing/e2e-calendar-and-sim.md`.
 
+- **Final checks** (after the final review's fixes, `361f490`): `bun run typecheck` clean; `bun test` 8176 pass / 416 skip / 0 fail; the DB suite 8540 pass / 0 fail; the smoke `e2e OK — 1472 assertions passed`; the demo seed 195 of 195 checks (scratch database `st_demo_ib_g4` dropped).
+
 ## PR closing list
 
 Every item of #195 and #154 was mapped to the work of G1 to G4 (the issue bodies read on 2026-12-06); none is uncovered. The test files named exist at HEAD.
