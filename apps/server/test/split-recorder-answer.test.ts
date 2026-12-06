@@ -63,10 +63,10 @@ describe('makeSplitRecorder: the splits of the refresh answer', () => {
   it('an older split of the answer that cannot be written keeps the reported one unrecorded, so the next request finds both again', async () => {
     const s = await setup()
     s.provider.splits = [OLDER, SPLIT]
-    const record = s.f.repos.priceSplitRepo.record
-    s.f.repos.priceSplitRepo.record = async (split, bars, ref) => {
-      if (split.effectiveOn === OLDER.date) throw new Error('db down')
-      return record(split, bars, ref)
+    const recordGroup = s.f.repos.priceSplitRepo.recordGroup
+    s.f.repos.priceSplitRepo.recordGroup = async (ticker, splits, bars, refs) => {
+      if (splits.some((x) => x.effectiveOn === OLDER.date)) throw new Error('db down')
+      return recordGroup(ticker, splits, bars, refs)
     }
 
     const failed = await quietly(() => s.record('AAA', [SPLIT]))
@@ -75,7 +75,7 @@ describe('makeSplitRecorder: the splits of the refresh answer', () => {
     expect(failed.logged).toBe(1)
     expect(s.f.priceSplits).toEqual([])
     expect(s.told).toEqual([])
-    s.f.repos.priceSplitRepo.record = record
+    s.f.repos.priceSplitRepo.recordGroup = recordGroup
     expect(await s.record('AAA', [SPLIT])).toEqual({ recorded: 2, pending: 0 })
   })
 

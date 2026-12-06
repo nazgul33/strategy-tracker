@@ -19,7 +19,7 @@ describe('makeSplitRecorder: nothing to fetch', () => {
     await recorded.f.repos.priceSplitRepo.record(AS_RECORDED, [], null)
     expect(await recorded.record('AAA', [SPLIT])).toEqual({ recorded: 0, pending: 0 })
     expect(recorded.calls).toEqual([])
-    expect(recorded.written).toHaveLength(1) // the one of this test
+    expect(recorded.written).toEqual([])
     expect(recorded.told).toEqual([])
 
     const future = await setup()

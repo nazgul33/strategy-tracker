@@ -1,5 +1,6 @@
 import { describe, test, expect } from 'bun:test'
 import { HEAD, logged, NONE, setup, SPLIT, type Run } from './split-notice-fixture'
+import { ctxOf } from './recorded-ctx'
 
 describe('makeSplitNotice', () => {
   test('names the IB runs and the MR and VR runs of the ticker, active and paused only', async () => {
@@ -22,7 +23,7 @@ describe('makeSplitNotice', () => {
         { id: 200001, name: 'Ib active', ticker: 'TQQQ', status: 'active' },
       ],
     })
-    await s.notice(SPLIT, false)
+    await s.notice(SPLIT, ctxOf(false))
     expect(s.sent).toEqual([['c1', [
       HEAD,
       'IB runs assume it until you answer: #200001 Ib active, #200003 Ib paused.',
@@ -36,13 +37,13 @@ describe('makeSplitNotice', () => {
       vr: [{ id: 100001, name: 'Vr', ticker: 'TQQQ', status: 'closed' }],
       ib: [{ id: 200001, name: 'Ib', ticker: 'TQQQM', status: 'active' }],
     })
-    await s.notice(SPLIT, false)
+    await s.notice(SPLIT, ctxOf(false))
     expect(s.sent).toEqual([['c1', `${HEAD}\n${NONE}`]])
   })
 
   test('stores one notification of kind price-split with no run', async () => {
     const s = setup({ ib: [{ id: 200001, name: 'Tq', ticker: 'TQQQ', status: 'active' }] })
-    await s.notice(SPLIT, false)
+    await s.notice(SPLIT, ctxOf(false))
     const text = `${HEAD}\nIB runs assume it until you answer: #200001 Tq.`
     expect(s.rows).toEqual([{ runId: null, chatId: 'c1', text }])
     expect(s.sent).toEqual([['c1', text]])
@@ -50,19 +51,19 @@ describe('makeSplitNotice', () => {
 
   test('a send that fails is logged under the kind price-split, and the notification stays stored', async () => {
     const s = setup({ failSend: true })
-    const errors = await logged(() => s.notice(SPLIT, false))
+    const errors = await logged(() => s.notice(SPLIT, ctxOf(false)))
     expect(errors).toEqual([['notice failed:', 'price-split', { runId: null, chatId: 'c1' }, 'Error: telegram-down']])
     expect(s.rows).toEqual([{ runId: null, chatId: 'c1', text: `${HEAD}\n${NONE}` }])
   })
 
   test('every allowed chat gets the message and its own notification; with no chat the notice is stored for the web', async () => {
     const two = setup({ chats: ['c1', 'c2'] })
-    await two.notice(SPLIT, false)
+    await two.notice(SPLIT, ctxOf(false))
     expect(two.sent.map(([chatId]) => chatId)).toEqual(['c1', 'c2'])
     expect(two.rows.map((r) => [r.runId, r.chatId])).toEqual([[null, 'c1'], [null, 'c2']])
 
     const web = setup({ chats: [] })
-    await web.notice(SPLIT, false)
+    await web.notice(SPLIT, ctxOf(false))
     expect(web.sent).toEqual([])
     expect(web.rows).toEqual([{ runId: null, chatId: 'web', text: `${HEAD}\n${NONE}` }])
   })
@@ -72,7 +73,7 @@ describe('makeSplitNotice', () => {
       mr: [{ id: 1, name: 'Mr', ticker: ' tqqq', status: 'active' }],
       ib: [{ id: 200001, name: 'Ib', ticker: 'Tqqq ', status: 'paused' }],
     })
-    await s.notice({ ...SPLIT, ticker: ' tqqq ' }, false)
+    await s.notice({ ...SPLIT, ticker: ' tqqq ' }, ctxOf(false))
     expect(s.sent).toEqual([['c1', [
       HEAD,
       'IB runs assume it until you answer: #200001 Ib.',
@@ -82,7 +83,7 @@ describe('makeSplitNotice', () => {
 
   test('a record that replaced the owner\'s split says so', async () => {
     const s = setup({ vr: [{ id: 100001, name: 'Vr', ticker: 'TQQQ', status: 'active' }] })
-    await s.notice({ ...SPLIT, numerator: 1, denominator: 4 }, true)
+    await s.notice({ ...SPLIT, numerator: 1, denominator: 4 }, ctxOf(true))
     expect(s.sent).toEqual([['c1', [
       'TQQQ: the provider now reports a 1-for-4 split on 2026-12-08. It replaces the split entered by hand. The stored prices were refreshed.',
       'MR and VR runs are not adjusted for splits; check their books: #100001 Vr.',
@@ -91,7 +92,7 @@ describe('makeSplitNotice', () => {
 
   test('the notice in Korean', async () => {
     const s = setup({ lang: 'ko', ib: [{ id: 200001, name: 'Tq', ticker: 'TQQQ', status: 'active' }] })
-    await s.notice(SPLIT, false)
+    await s.notice(SPLIT, ctxOf(false))
     expect(s.sent).toEqual([['c1', [
       'TQQQ: 가격 제공처가 2026-12-08에 2대 1 분할을 보고했습니다. 저장된 가격을 새로 받았습니다.',
       'IB 런은 답하기 전까지 분할을 가정합니다: #200001 Tq.',
@@ -117,7 +118,7 @@ describe('makeSplitNotice', () => {
           200006: [{ id: 5, kind: 'split', effectiveOn: DAY, ratioNum: 4, ratioDen: 2 }],
         },
       })
-      await s.notice(SPLIT, false)
+      await s.notice(SPLIT, ctxOf(false))
       expect(s.sent).toEqual([['c1', [
         HEAD,
         `${ASSUME}#200001 Open.`,
@@ -138,13 +139,13 @@ describe('makeSplitNotice', () => {
           200003: [{ id: 4, kind: 'split', effectiveOn: DAY, ratioNum: 3, ratioDen: 1 }, { id: 5, kind: 'none', effectiveOn: DAY }],
         },
       })
-      await s.notice(SPLIT, false)
+      await s.notice(SPLIT, ctxOf(false))
       expect(s.sent).toEqual([['c1', [HEAD, `${ASSUME}#200001 Cash, #200002 Day off.`, `${KEEP}#200003 Newest.`].join('\n')]])
     })
 
     test('answered runs alone: neither the assume line nor the none line', async () => {
       const s = setup({ ib: [ib(200001, 'Fixed')], corrections: { 200001: [{ id: 1, kind: 'manual', effectiveOn: DAY }] } })
-      await s.notice(SPLIT, false)
+      await s.notice(SPLIT, ctxOf(false))
       expect(s.sent).toEqual([['c1', `${HEAD}\n${KEEP}#200001 Fixed.`]])
     })
 
@@ -153,7 +154,7 @@ describe('makeSplitNotice', () => {
         ib: [ib(200001, 'Entered'), ib(200002, 'Sibling')],
         corrections: { 200001: [{ id: 1, kind: 'split', effectiveOn: DAY, ratioNum: 3, ratioDen: 2 }] },
       })
-      await s.notice(SPLIT, true)
+      await s.notice(SPLIT, ctxOf(true))
       expect(s.sent).toEqual([['c1', [
         'TQQQ: the provider now reports a 2-for-1 split on 2026-12-08. It replaces the split entered by hand. The stored prices were refreshed.',
         `${ASSUME}#200002 Sibling.`,
@@ -167,7 +168,7 @@ describe('makeSplitNotice', () => {
         corrections: { 200001: [{ id: 1, kind: 'none', effectiveOn: DAY }], 200002: [{ id: 2, kind: 'manual', effectiveOn: DAY }] },
         failCorrections: 200001,
       })
-      const errors = await logged(() => s.notice(SPLIT, false))
+      const errors = await logged(() => s.notice(SPLIT, ctxOf(false)))
       expect(errors).toEqual([['split notice: the corrections of an IB run could not be read:', 200001, 'TQQQ', '2026-12-08', 'Error: db-down']])
       expect(s.sent).toEqual([['c1', [HEAD, `${ASSUME}#200001 Unread.`, `${KEEP}#200002 Fixed.`].join('\n')]])
     })
@@ -177,7 +178,7 @@ describe('makeSplitNotice', () => {
         lang: 'ko', ib: [ib(200001, 'Open'), ib(200002, 'Fixed'), ib(200003, 'Other ratio')],
         corrections: { 200002: [{ id: 1, kind: 'manual', effectiveOn: DAY }], 200003: [{ id: 2, kind: 'split', effectiveOn: DAY, ratioNum: 3, ratioDen: 2 }] },
       })
-      await s.notice(SPLIT, false)
+      await s.notice(SPLIT, ctxOf(false))
       expect(s.sent[0]![1].split('\n').slice(1)).toEqual([
         'IB 런은 답하기 전까지 분할을 가정합니다: #200001 Open.',
         '그날에 이미 답이 있는 IB 런은 그 답을 유지합니다: #200002 Fixed.',
@@ -194,7 +195,7 @@ describe('makeSplitNotice', () => {
         vr: [{ id: 100001, name: 'Vr', ticker: 'TQQQ', status: 'active' }],
         ib: [{ id: 200001, name: 'Ib', ticker: 'TQQQ', status: 'active' }],
       })
-      const errors = await logged(() => s.notice(SPLIT, false))
+      const errors = await logged(() => s.notice(SPLIT, ctxOf(false)))
       expect(errors).toEqual([['split notice: the runs could not be listed:', 'TQQQ', '2026-12-08', 'Error: db-down']])
       expect(s.sent).toEqual([['c1', HEAD]])
       expect(s.rows).toEqual([{ runId: null, chatId: 'c1', text: HEAD }])

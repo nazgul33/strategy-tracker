@@ -2,7 +2,7 @@ import { expect, spyOn } from 'bun:test'
 import { isTradingDay } from '@st/calendar'
 import type { OHLCBar, SplitEvent } from '@st/market-data'
 import type { NewPriceSplit } from '../src/domain/repo-types'
-import { makeSplitRecorder } from '../src/market/splits'
+import { makeSplitRecorder, type RecordedContext } from '../src/market/splits'
 import { day } from './bars-fakes'
 import { makeFakes } from './http-fakes'
 
@@ -32,17 +32,24 @@ export async function setup(opts: { from?: string; to?: string; today?: string }
     for (let d = first; d <= last; d = day(d)) if (isTradingDay(d) && !provider.missing.has(d)) bars.push(bar(d, provider.closes[d] ?? NEW))
     return { bars: [...bars, ...provider.extra], splits: provider.splits }
   }
-  // every write the recorder asked for: the split day, the number of bars and the reference price handed in
+  // every member the recorder asked `recordGroup` to write: the split day, the number of bars and the reference price handed in for it;
+  // `groups` counts the `recordGroup` calls
   const written: { day: string; bars: number; ref: unknown }[] = []
-  const write = f.repos.priceSplitRepo.record
-  f.repos.priceSplitRepo.record = async (split, bars, ref) => { written.push({ day: split.effectiveOn, bars: bars.length, ref }); return write(split, bars, ref) }
+  const groups = { calls: 0 }
+  const write = f.repos.priceSplitRepo.recordGroup
+  f.repos.priceSplitRepo.recordGroup = async (ticker, members, bars, refs) => {
+    groups.calls++
+    for (const m of members) written.push({ day: m.effectiveOn, bars: bars.length, ref: refs.find((r) => r.tradeDate === m.effectiveOn) ?? null })
+    return write(ticker, members, bars, refs)
+  }
   const told: [NewPriceSplit, boolean][] = []
+  const contexts: RecordedContext[] = []
   const record = makeSplitRecorder({
     fetchBars, repos: f.repos, today: () => today,
-    onRecorded: async (split, replacedOwner) => { told.push([split, replacedOwner]) },
+    onRecorded: async (split, ctx) => { told.push([split, ctx.replacedOwner]); contexts.push(ctx) },
   })
   const closes = async () => Object.fromEntries((await f.repos.priceHistoryRepo.listForTicker('AAA')).map((r) => [r.tradeDate, r.close]))
-  return { f, calls, provider, fetchBars, written, told, record, closes, today }
+  return { f, calls, provider, fetchBars, written, groups, told, contexts, record, closes, today }
 }
 
 // The recorder logs what it could not do and warns about a refresh with holes; the lines are expected here and kept off

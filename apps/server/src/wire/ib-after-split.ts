@@ -10,6 +10,7 @@ import { SENT_KINDS } from '../domain/ib/sent-orders'
 import { releaseExplainedHold } from '../domain/ib/split-hold'
 import type { NewPriceSplit } from '../domain/repo-types'
 import { withRunLock } from '../domain/run-lock'
+import type { RecordedContext } from '../market/splits'
 import type { BroadcastDeps } from './broadcast'
 import { sendChangedOrders } from './ib-orders'
 
@@ -91,7 +92,9 @@ export async function releaseExplainedHolds(deps: IbAfterSplitDeps, split: { tic
  * It runs only for a record the recorder announces (`onRecorded`: one that came with a refresh of stored prices, or replaced an owner's
  * split). A split recorded alone, with no stored price before it, is not announced; the next morning's 04:30 job then plans the run.
  */
-export function makeIbAfterSplit(deps: IbAfterSplitDeps): (split: Pick<NewPriceSplit, 'ticker'> & { effectiveOn?: ISODate }) => Promise<void> {
+export function makeIbAfterSplit(
+  deps: IbAfterSplitDeps,
+): (split: Pick<NewPriceSplit, 'ticker'> & { effectiveOn?: ISODate }, ctx?: Pick<RecordedContext, 'amendedFrom'>) => Promise<void> {
   const { repos } = deps
   const notify = { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: repos.notificationRepo }
 

@@ -7,6 +7,7 @@ import { differingRatio, splitAnswerOn } from '../domain/ib/splits'
 import type { NewPriceSplit, PriceSplitRepo, SplitCalendarRepo } from '../domain/repo-types'
 import { near as nearDay } from '../domain/split-calendar'
 import { SPLIT_CALENDAR_READ_AT, calendarStale } from '../domain/split-calendar-read'
+import type { RecordedContext } from '../market/splits'
 import { broadcastNotice, type BroadcastDeps } from './broadcast'
 import { todayEt } from './deps'
 
@@ -44,7 +45,7 @@ function tradingDaysApart(a: ISODate, b: ISODate, limit: number): number {
 // The split recorder's `onRecorded`: one system notice per recorded split, naming the active and paused runs on the
 // ticker. An Infinite Buying run assumes the split unless it already has an answer for that day; mean-reversion and VR
 // runs have no split handling, so the owner is pointed at their books. Never rejects.
-export function makeSplitNotice(deps: SplitNoticeDeps): (split: NewPriceSplit, replacedOwner: boolean) => Promise<void> {
+export function makeSplitNotice(deps: SplitNoticeDeps): (split: NewPriceSplit, ctx: RecordedContext) => Promise<void> {
   const { repos } = deps
 
   /** The IB runs by their answer for the split day. A run whose corrections cannot be read is listed as assuming. */
@@ -105,7 +106,9 @@ export function makeSplitNotice(deps: SplitNoticeDeps): (split: NewPriceSplit, r
     }
   }
 
-  return async (split, replacedOwner) => {
+  return async (split, ctx) => {
+    if (!ctx.announce) return
+    const { replacedOwner } = ctx
     const ticker = normTicker(split.ticker)
     const head = { ticker, effectiveOn: split.effectiveOn, numerator: split.numerator, denominator: split.denominator, replacedOwner }
     const onTicker = (runs: RunLine[]): Run[] =>

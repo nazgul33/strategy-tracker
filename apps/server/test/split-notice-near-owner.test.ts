@@ -1,5 +1,6 @@
 import { describe, test, expect } from 'bun:test'
 import { HEAD, logged, NONE, setup, SPLIT, type Opts } from './split-notice-fixture'
+import { ctxOf } from './recorded-ctx'
 
 // SPLIT is the provider's 2-for-1 of Tuesday 2026-12-08. Trading days around it: 12-01 is the fifth before, 11-30 the sixth;
 // 12-15 is the fifth after, 12-16 the sixth.
@@ -8,9 +9,18 @@ const owner = (effectiveOn: string) => ({ effectiveOn, source: 'owner' as const 
 
 async function textOf(o: Opts, replacedOwner = false): Promise<string> {
   const s = setup(o)
-  await s.notice(SPLIT, replacedOwner)
+  await s.notice(SPLIT, ctxOf(replacedOwner))
   return s.sent[0]![1]
 }
+
+describe('makeSplitNotice: a record that is not announced', () => {
+  test('announce false: the notice sends and stores nothing', async () => {
+    const s = setup({ ib: [{ id: 200001, name: 'Ib active', ticker: 'TQQQ', status: 'active' }] })
+    await s.notice(SPLIT, ctxOf(false, { announce: false }))
+    expect(s.sent).toEqual([])
+    expect(s.rows).toEqual([])
+  })
+})
 
 describe('makeSplitNotice: an owner\'s split recorded near the provider\'s', () => {
   test('within five trading days before or after, the notice ends with a line naming its day', async () => {
@@ -53,7 +63,7 @@ describe('makeSplitNotice: an owner\'s split recorded near the provider\'s', () 
 
   test('when the recorded splits cannot be read, the notice goes out without the line and the failure is logged', async () => {
     const s = setup({ recorded: [owner('2026-12-07')], failSplits: true })
-    const errors = await logged(() => s.notice(SPLIT, false))
+    const errors = await logged(() => s.notice(SPLIT, ctxOf(false)))
     expect(errors).toEqual([['split notice: the recorded splits could not be read:', 'TQQQ', '2026-12-08', 'Error: db-down']])
     expect(s.sent).toEqual([['c1', `${HEAD}\n${NONE}`]])
   })
