@@ -90,8 +90,9 @@ export async function releaseExplainedHolds(deps: IbAfterSplitDeps, split: { tic
  * A run that has been sent since (this one or a resend) is left alone, so a second record sends nothing. Never rejects.
  * With the split's day (`effectiveOn`) it first releases the runs held for a split it explains (`releaseExplainedHolds`); those whose hold was
  * raised today and that have no sent row today (or that were held by a pre-market jump) join the runs sent below, each once.
- * It runs only for a record the recorder announces (`onRecorded`: one that came with a refresh of stored prices, or replaced an owner's
- * split). A split recorded alone, with no stored price before it, is not announced; the next morning's 04:30 job then plans the run.
+ * It runs for every record that runs the chain (`onRecorded`: one that came with a refresh of stored prices, replaced an owner's split or
+ * amended a provider's row), quiet records included, whether or not the notice is sent. A split recorded alone, with no stored price
+ * before it and nothing replaced or amended, runs no step; the next morning's 04:30 job then plans the run.
  * For an amendment (`ctx.amendedFrom`) it ends with `resendAfterAmendment`, whatever came of the sends above: the runs it did not send
  * above that assumed the old ratio get their changed orders again.
  */

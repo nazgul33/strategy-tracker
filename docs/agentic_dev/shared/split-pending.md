@@ -33,3 +33,6 @@ Every recorder call, also one that reports nothing, reads the ticker's rows firs
 A row not due for a retry is not tried (no provider request) but its day counts in `pending` (unless the call records it, finds it recorded, or a refresh answer drops it), so every price request of the ticker answers pending as before: the close counts as missing, the bar cache throws `MarketDataError('http')` and the collector answers `split-pending`, until the split is recorded or dropped. A call with nothing reported and no row answers `{ 0, 0 }`; one that reports nothing and finds only waiting rows answers `{ 0, N }` with no fetch.
 - Code: `apps/server/src/market/splits.ts` (`makeSplitRecorder`), `apps/server/src/pipeline/close.ts` (`fetchCloseOutcome`), `apps/server/src/market/bars.ts` (`makeCachedBarReader`), `apps/server/src/market/price-bars.ts` (`collectBars`)
 - Tests: `apps/server/test/split-recorder-pending.test.ts`, `apps/server/test/close-splits.test.ts`, `apps/server/test/bars-splits.test.ts`, `apps/server/test/price-bars-pending.test.ts`
+
+## Known limits
+- `docs/superpowers/followups/2026-12-06-ib-split-recorder-followups.md` (the pending rows and the recorder).

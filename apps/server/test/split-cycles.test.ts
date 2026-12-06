@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { cycleStartsOf } from '../src/wire/split-cycles'
+import { cycleAssumes, cycleStartsOf } from '../src/wire/split-cycles'
 
 const run = (id: number, ticker: string, status: string) => ({ id, ticker, status }) as never
 const cycle = (runId: number, startDate: string) => ({ runId, startDate }) as never
@@ -18,5 +18,14 @@ describe('cycleStartsOf', () => {
     expect(await starts('SOXL')).toEqual(['2026-08-03'])
     expect(await starts('QQQ')).toEqual([])
     expect(asked).not.toContain(3)
+  })
+})
+
+describe('cycleAssumes', () => {
+  test('a cycle that began after the split day assumes nothing; one that began on or before it, or none, assumes it', () => {
+    expect(cycleAssumes({ startDate: '2026-12-16' }, '2026-12-15')).toBe(false)
+    expect(cycleAssumes({ startDate: '2026-12-15' }, '2026-12-15')).toBe(true)
+    expect(cycleAssumes({ startDate: '2026-12-01' }, '2026-12-15')).toBe(true)
+    expect(cycleAssumes(null, '2026-12-15')).toBe(true)
   })
 })

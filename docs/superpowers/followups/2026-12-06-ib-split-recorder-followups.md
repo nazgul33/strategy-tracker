@@ -64,6 +64,9 @@ The spec's "Left open" list:
 Found by the build and its reviews:
 
 - `record` stays as the tests' single-row write (no stored-price adjustment).
+- When `recordKnownSplits` writes the owner's row for a split the provider has pending, the later pending retry replaces it, and the owner gets the "replaces the split entered by hand" text for a row the owner never typed (moot if Task 15 is built).
+- `priceSplitRepo.record` stays in the production interface as the tests' single-row write; a production caller would bring 157.1 back (no `price_history` row is adjusted, so a stored day the answer leaves out stays on the old basis).
+- The announce rule in `apps/server/src/market/split-group.ts` (`announced`: a split on or after a cycle's start) is the same rule as `cycleAssumes` in `apps/server/src/wire/split-cycles.ts`, kept on plain dates because `apps/server/src/market/` does not import the wire layer.
 - An amendment whose reduced parts exceed `MAX_SPLIT_PART` stays pending. A correction that can never be made (parts over `MAX_SPLIT_PART`) is retried, with a full-history refresh and one error line, on every price request that reports the split, not hourly.
 - The sweep retries a pending row of a ticker whose daily request keeps failing only when the request answers.
 - `last_tried_at` is the database's clock, compared with the recorder's own clock (the hour rule can be off by the skew between the two).

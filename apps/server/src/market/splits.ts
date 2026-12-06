@@ -250,6 +250,6 @@ export function makeSplitRecorder(deps: SplitRecorderDeps): RecordSplits {
         }
       }
     }
-    return { recorded, pending: new Set([...pendingDays, ...[...waiting].filter((d) => !settled.has(d))]).size }
+    return { recorded, pending: pendingCount() }
   }
 }

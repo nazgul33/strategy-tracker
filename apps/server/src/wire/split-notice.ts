@@ -10,6 +10,7 @@ import { SPLIT_CALENDAR_READ_AT, calendarStale } from '../domain/split-calendar-
 import type { RecordedContext } from '../market/splits'
 import { broadcastNotice, type BroadcastDeps } from './broadcast'
 import { todayEt } from './deps'
+import { cycleAssumes } from './split-cycles'
 
 interface RunLine { id: number; name: string; ticker: string; status: string; createdAt?: string }
 interface RunLister { list(): Promise<RunLine[]> }
@@ -113,7 +114,7 @@ export function makeSplitNotice(deps: SplitNoticeDeps): (split: NewPriceSplit, c
     const dropped = await Promise.all(runs.map(async (run) => {
       try {
         const cycle = await repos.ibCycleRepo.latest(run.id)
-        return cycle !== null && cycle.startDate > split.effectiveOn
+        return !cycleAssumes(cycle, split.effectiveOn)
       } catch (e) {
         console.error('[splits] split notice: the cycle of an IB run could not be read:', run.id, normTicker(split.ticker), split.effectiveOn, String(e))
         return false
