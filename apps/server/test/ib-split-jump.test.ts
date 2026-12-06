@@ -17,7 +17,7 @@ async function read(o: Setup = {}) {
   if (o.shares !== 0) await ibFill(f, runId, 'buy', o.shares ?? 10, 1_000_000n, '2026-12-02')
   await seedCloses(f, 'TQQQ', [[IB_PREV, o.close ?? 1_000_000n]])
   if (o.correction) await noneCorrection(f, runId, IB_TODAY)
-  if (o.provider) await f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: IB_TODAY, numerator: 2, denominator: 1 }, [], null)
+  if (o.provider) await f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: IB_TODAY, numerator: 2, denominator: 1 }, [])
   if (o.owner) await f.repos.priceSplitRepo.recordOwner({ ticker: 'TQQQ', effectiveOn: IB_TODAY, numerator: 2, denominator: 1 })
   const { parts, morning } = await ensureCycle((await f.repos.ibRunRepo.get(runId))!, f.repos, IB_TODAY)
   return { parts, morning }

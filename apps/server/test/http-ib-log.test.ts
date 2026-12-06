@@ -37,7 +37,7 @@ async function secondCycle() {
   s.setNow(TUE_AM)
   await seedClose(s, 'TQQQ', '2026-12-07', 110_000n)
   expect((await s.req('GET', `/api/ib/runs/${id}`)).body.cycle).toMatchObject({ seq: 2, startDate: '2026-12-07' })
-  await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: SPLIT.effectiveOn, numerator: SPLIT.ratioNum, denominator: SPLIT.ratioDen }, [], null)
+  await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: SPLIT.effectiveOn, numerator: SPLIT.ratioNum, denominator: SPLIT.ratioDen }, [])
   const second = await saveLog(s, id)
   expect(s.f.ib.logs.map((l) => [l.id, l.tradeDate, JSON.parse(l.stateJson).cycleSeq])).toEqual([[first, '2026-12-03', 1], [second, '2026-12-08', 2]])
   return { s, id, first, second }
@@ -190,7 +190,7 @@ describe('POST /api/ib/runs/:id/resend', () => {
     const s = await ibSetup(TUE_AM)
     const id = await newIbRun(s)
     await seedClose(s, 'TQQQ', '2026-12-07', 100_000n)
-    await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-12-08', numerator: 2, denominator: 1 }, [], null)
+    await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-12-08', numerator: 2, denominator: 1 }, [])
     const { plan } = (await s.req('GET', `/api/ib/runs/${id}`)).body
     expect(plan.assumedSplits).toHaveLength(1)
 

@@ -87,3 +87,8 @@ All plain output, each pinned whole in `apps/server/test/migration-sql-price-bar
 `0039_ib_splits.sql` (`drizzle-kit generate --name ib_splits`, plain) adds to `ib_holds` `split_trigger` (ENUM `closes`, `missing`, `premarket`) and `price_before` and `price_after` (BIGINT), all nullable; adds `split-fraction` to the enum of `ib_day_notices.kind`; and adds `kept_apart`, BOOLEAN NOT NULL DEFAULT false, to `price_splits`. Existing holds keep the evidence null and read their closes as stored now, and every existing owner's row reads `kept_apart` false. Pinned whole in `apps/server/test/migration-sql-ib-splits.test.ts`; `0038` is not edited. The journal's `when` of `0039` is the timestamp of the plan prototype's earlier apply to `st_test` (1796471388401), which is harmless and is not to be "fixed".
 - Code: `apps/server/db/migrations/0039_ib_splits.sql`, `apps/server/db/migrations/meta/_journal.json`
 - Tests: `apps/server/test/migration-sql-ib-splits.test.ts`
+
+## 0040: pending provider splits
+`0040_price_split_pending.sql` (`drizzle-kit generate --name price_split_pending`, plain, no hand edit) creates `price_split_pending` (in `schema.ts`, primary key `ticker`, `effective_on`; [what a row is](split-pending.md#price_split_pending-one-row-per-split-still-to-record)); it alters and deletes nothing, and no stored row reads differently. Pinned whole, with its trailing newline, in `apps/server/test/migration-sql-price-split-pending.test.ts`; `0039` is not edited. The journal's `when` is the generator's own.
+- Code: `apps/server/db/migrations/0040_price_split_pending.sql`, `apps/server/db/migrations/meta/_journal.json`
+- Tests: `apps/server/test/migration-sql-price-split-pending.test.ts`

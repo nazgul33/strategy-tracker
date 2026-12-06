@@ -1,12 +1,12 @@
 # Testing: E2E smoke, Infinite Buying (orders, assumed fills, screenshots)
-Scope: the order of the nine Infinite Buying steps of the operator smoke, the IB kit they share, and the first three stories (IBTQ: orders, reverse mode, splits and cycles; IBAQ: assumed fills; IBCP: screenshot intake).
+Scope: the order of the ten Infinite Buying steps of the operator smoke, the IB kit they share, and the first three stories (IBTQ: orders, reverse mode, splits and cycles; IBAQ: assumed fills; IBCP: screenshot intake).
 Read with: [README.md](README.md), [e2e-ib-more.md](e2e-ib-more.md), [e2e-calendar-and-sim.md](e2e-calendar-and-sim.md), [tools.md](tools.md).
 Main code: `scripts/e2e-ib-stories.ts`, `scripts/e2e-ib-kit.ts`, `scripts/e2e-ib.ts`, `scripts/e2e-ib-assumed.ts`, `scripts/e2e-ib-capture.ts`
 
-## The nine Infinite Buying steps run in order
+## The ten Infinite Buying steps run in order
 - Files: `scripts/e2e-ib-stories.ts`
 
-`scripts/e2e-ib-stories.ts` runs the nine Infinite Buying steps in this order; each lives on a ticker and a run of its own. `scripts/e2e.ts` calls it after the dashboard step and hands it `db.$client` for the candles step.
+`scripts/e2e-ib-stories.ts` runs the ten Infinite Buying steps in this order; each lives on a ticker and a run of its own. `scripts/e2e.ts` calls it after the dashboard step and hands it `db.$client` for the candles step.
 
 | # | Step | Ticker | Story |
 | --- | --- | --- | --- |
@@ -19,6 +19,7 @@ Main code: `scripts/e2e-ib-stories.ts`, `scripts/e2e-ib-kit.ts`, `scripts/e2e-ib
 | 7 | `scripts/e2e-ib-price.ts` | IBPT | [the price trigger and the narrowed cash correction](e2e-ib-more.md#ibpt-the-price-trigger-and-the-narrowed-cash-correction) |
 | 8 | `scripts/e2e-ib-fills.ts` | IBFV | [typed and confirmed fills against assumed days](e2e-ib-more.md#ibfv-typed-and-confirmed-fills-against-assumed-days) |
 | 9 | `scripts/e2e-ib-split-morning.ts` | IBSM | [a split on its own morning](e2e-ib-more.md#ibsm-a-split-on-its-own-morning) |
+| 10 | `scripts/e2e-ib-split-amend.ts` | IBSA | [a corrected split ratio](e2e-ib-more.md#ibsa-a-corrected-split-ratio) |
 
 - Code: `scripts/e2e-ib-stories.ts` (`checkIbStories`)
 

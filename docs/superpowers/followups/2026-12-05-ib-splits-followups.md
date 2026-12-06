@@ -11,7 +11,7 @@ The spec's deploy notes, verbatim:
 
 - **Migration `0039_ib_splits.sql`** adds three nullable columns to `ib_holds`, one enum value to `ib_day_notices.kind` and `price_splits.kept_apart`; applied at startup.
 - **Before the deploy**, list pairs that would block runs at once: `SELECT o.ticker, o.effective_on AS owner_on, p.effective_on AS provider_on FROM price_splits o JOIN price_splits p ON p.ticker = o.ticker AND p.source = 'provider' AND o.source = 'owner' AND o.numerator * p.denominator = o.denominator * p.numerator AND ABS(DATEDIFF(p.effective_on, o.effective_on)) BETWEEN 1 AND 7` (calendar days: a superset of three trading days, holidays included). Each one blocks its runs `split-merge` until decided.
-- **Old markers (decision 9):** `SELECT c.id, c.run_id, c.effective_on FROM ib_corrections c JOIN ib_runs r ON r.id = c.run_id JOIN price_splits s ON s.ticker = r.ticker AND s.effective_on = c.effective_on WHERE c.kind = 'none'`; compare each date with the run's latest cycle start.
+- **Old markers (decision 9):** `SELECT c.id, c.run_id, c.effective_on FROM ib_corrections c JOIN strategy_runs r ON r.id = c.run_id JOIN price_splits s ON s.ticker = r.ticker AND s.effective_on = c.effective_on WHERE c.kind = 'none'` (corrected by G3: this query first joined `ib_runs`, which has no `id` or `ticker` column and failed with "Unknown column"; the run's ticker is on `strategy_runs`); compare each date with the run's latest cycle start.
 - **Deploy the web build and the server together**: the run detail's plan gains `splitBlock` and `splitMismatches`, the hold view `trigger` and `splitOn`, the entry route answers 409 `ib-split-answer-exists`.
 - **The first pre-market jump** after the deploy: check that the hold message arrives with the cancel line when orders went out, and that no replacing message follows it.
 
@@ -78,9 +78,9 @@ Found during the build, and the controller's rulings:
 
 ## What is left open
 
-- G3: a provider's record is never amended; the recorder's ten-day window; the burst of notices at a first refresh; the rewrite of a `last-close` reference row (#155 third bullet).
+- G3 (built, `docs/superpowers/followups/2026-12-06-ib-split-recorder-followups.md`): a provider's record is amended when the provider corrects its ratio (#155 third bullet, 155.3); the recorder's ten-day window is closed by the pending table, the retries and the daily 10:45 sweep over the last three months; the burst of notices at a first refresh is one head and one summary line. Not built (it waits for the owner's production query D5): the rewrite of a `last-close` reference row stays as it was.
 - G4: the rest of the split morning (#195 except 195.10), 154.3, and the provisional last close after "fix shares and price" with no split row (#141, #195).
-- Later groups: G3 keeps 154.4 and 155.3; G7 the silent assumption changes after a merge; G8 the cycle attribution of a correction on an end morning; G12 the wording items above.
+- Later groups: G3 built 154.4 and 155.3; G7 the silent assumption changes after a merge; G8 the cycle attribution of a correction on an end morning; G12 the wording items above.
 - The old dateless "no split" markers already stored on an older cycle's split day keep denying that split for their run (the deploy query lists them).
 - Holds and splits of mean-reversion and VR runs (known limit 3 of `docs/superpowers/followups/2026-11-29-ib-splits-followups.md`).
 - #161's other bullets, #164's other items and #195's other items.

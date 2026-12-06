@@ -1,135 +1,13 @@
-import type { ISODate, RunState } from '@st/core'
-import type {
-  DayRepoSurface, NewNotification, NewOrder, NewPriceSplit, NewRun, NotificationRow, OrderRecord, OrderStatus, PriceSplitRepo, PriceSplitRow, RunRow, RunStatus,
-} from '../src/domain/repo-types'
-import type { IbClosing, IbOwnerAnswer, IbRefPriceRow, NewIbCorrection } from '../src/domain/ib/repo-types'
+import type { RunState } from '@st/core'
+import type { DayRepoSurface, NewNotification, NewOrder, NewRun, NotificationRow, OrderRecord, OrderStatus, RunRow, RunStatus } from '../src/domain/repo-types'
 import { fakeCorrectionRepo } from './fake-corrections'
 import { fakeRunRow, rehydrate, serializeState, FAKE_CREATED_AT } from './booking-fakes'
 import { makeChoiceFakes } from './capture-choice-fakes'
 import { makeVrFakes } from './vr-fakes'
 import { makeIbFakes } from './ib-fakes'
-import { normTicker, type BarRow } from '../src/db/repos-bars'
+import { normTicker } from '../src/db/repos-bars'
+import { makePriceSplitFake } from './price-split-fakes'
 import type { Expect, IsNever, ArityMismatches } from './type-assert'
-
-/** What the owner answers of `priceSplitRepo` write into the IB fake's corrections, which is the other half of their one transaction. */
-export interface IbAnswerHooks {
-  insert(entry: NewIbCorrection): number
-  deleteById(runId: number, id: number): void
-  move(ids: readonly number[], day: ISODate): void
-  /** A restore function for the corrections as they are now (the fake's rollback). */
-  snapshot(): () => void
-}
-
-/**
- * In-memory priceSplitRepo over the stores it is handed: `record` writes the stored prices and the IB reference prices, as the real one does.
- * With `candles` (the price bar fake), it also adjusts the stored candles before a provider's split, for the outcomes `recorded` and `replaced-owner`.
- * With `ibAnswers` (the IB fake's), `recordOwner` with an answer and `mergeOwner` also write the run's corrections, all or nothing.
- */
-export function makePriceSplitFake(
-  priceHistory: { ticker: string; tradeDate: string; close: bigint }[], refs: IbRefPriceRow[],
-  candles?: { adjustBefore(split: { ticker: string; effectiveOn: string; numerator: number; denominator: number }): void },
-  ibClosing?: (runId: number, closing: IbClosing) => void,
-  ibAnswers?: IbAnswerHooks,
-) {
-  const answerHooks = (): IbAnswerHooks => {
-    if (ibAnswers === undefined) throw new Error('this price split fake was built without IB answer hooks (the fifth argument of makePriceSplitFake)')
-    return ibAnswers
-  }
-  const closer = (): ((runId: number, closing: IbClosing) => void) => {
-    if (ibClosing === undefined) throw new Error('this price split fake was built without a closing writer (the fourth argument of makePriceSplitFake)')
-    return ibClosing
-  }
-  const priceSplits: PriceSplitRow[] = []
-  const find = (ticker: string, effectiveOn: string) => priceSplits.find((r) => r.ticker === normTicker(ticker) && r.effectiveOn === effectiveOn)
-  const stored = (split: NewPriceSplit, source: PriceSplitRow['source']): PriceSplitRow => ({
-    ticker: normTicker(split.ticker), effectiveOn: split.effectiveOn, numerator: split.numerator, denominator: split.denominator, source, recordedAt: FAKE_CREATED_AT,
-  })
-  const priceSplitRepo = {
-    async listForTicker(ticker: string) {
-      return priceSplits.filter((r) => r.ticker === normTicker(ticker)).sort((a, b) => (a.effectiveOn < b.effectiveOn ? -1 : 1)).map((r) => ({ ...r }))
-    },
-    async record(split: NewPriceSplit, bars: BarRow[], lastCloseRef: { tradeDate: string; price: bigint } | null) {
-      const existing = find(split.ticker, split.effectiveOn)
-      if (existing?.source === 'provider') return 'exists'
-      if (existing) Object.assign(existing, { numerator: split.numerator, denominator: split.denominator, source: 'provider' })
-      else priceSplits.push(stored(split, 'provider'))
-      candles?.adjustBefore({ ...split, ticker: normTicker(split.ticker) })
-      for (const b of bars) {
-        const row = { ...b, ticker: normTicker(b.ticker) }
-        const hit = priceHistory.find((x) => x.ticker === row.ticker && x.tradeDate === row.tradeDate)
-        if (hit) Object.assign(hit, row)
-        else priceHistory.push(row)
-      }
-      if (lastCloseRef) {
-        const ref = refs.find((x) => x.ticker === normTicker(split.ticker) && x.tradeDate === lastCloseRef.tradeDate && x.source === 'last-close')
-        if (ref) ref.price = lastCloseRef.price
-      }
-      return existing ? 'replaced-owner' : 'recorded'
-    },
-    async recordOwner(split: NewPriceSplit, answer?: IbOwnerAnswer) {
-      if (find(split.ticker, split.effectiveOn)) return { recorded: false, correctionId: null }
-      const hooks = answer === undefined ? null : answerHooks()
-      if (answer?.closing !== undefined) closer()
-      const row = stored(split, 'owner')
-      priceSplits.push(row)
-      if (answer === undefined || hooks === null) return { recorded: true, correctionId: null }
-      // One transaction: when a step throws, the owner's row and the corrections are back as they were.
-      const restore = hooks.snapshot()
-      try {
-        if (answer.replaceId !== null) hooks.deleteById(answer.entry.runId, answer.replaceId)
-        const correctionId = hooks.insert(answer.entry)
-        if (answer.closing !== undefined) closer()(answer.entry.runId, answer.closing)
-        return { recorded: true, correctionId }
-      } catch (e) {
-        priceSplits.splice(priceSplits.indexOf(row), 1)
-        restore()
-        throw e
-      }
-    },
-    async mergeOwner(ticker: string, ownerOn: string, providerOn: string, moves: readonly number[], close?: { runId: number; closing: IbClosing }) {
-      const row = find(ticker, ownerOn)
-      if (row?.source !== 'owner') return false
-      const hooks = answerHooks()
-      if (close !== undefined) closer()
-      const restore = hooks.snapshot()
-      const at = priceSplits.indexOf(row)
-      priceSplits.splice(at, 1)
-      try {
-        hooks.move(moves, providerOn)
-        if (close !== undefined) closer()(close.runId, close.closing)
-        return true
-      } catch (e) {
-        priceSplits.splice(at, 0, row)
-        restore()
-        throw e
-      }
-    },
-    async keepApart(ticker: string, ownerOn: string) {
-      const row = find(ticker, ownerOn)
-      if (row?.source !== 'owner') return false
-      row.keptApart = true
-      return true
-    },
-    async removeOwner(ticker: string, effectiveOn: string, close?: { runId: number; closing: IbClosing }) {
-      const row = find(ticker, effectiveOn)
-      if (row?.source !== 'owner') return false
-      const closeIn = close === undefined ? null : closer()
-      const at = priceSplits.indexOf(row)
-      priceSplits.splice(at, 1)
-      if (close !== undefined && closeIn !== null) {
-        // One transaction: when the closing cannot be written the row is back, as a rollback leaves it.
-        try {
-          closeIn(close.runId, close.closing)
-        } catch (e) {
-          priceSplits.splice(at, 0, row)
-          throw e
-        }
-      }
-      return true
-    },
-  } satisfies PriceSplitRepo
-  return { priceSplits, priceSplitRepo }
-}
 
 export function makeRepos() {
   const runs: RunRow[] = []
@@ -177,9 +55,9 @@ export function makeRepos() {
     },
     async oldestDate(ticker: string): Promise<string | null> { return (await priceHistoryRepo.listForTicker(ticker))[0]?.tradeDate ?? null },
   }
-  const { priceSplits, priceSplitRepo } = makePriceSplitFake(priceHistory, ibFakes.refs, undefined, ibFakes.closeIn, ibFakes.answers)
+  const { priceSplits, priceSplitRepo, priceSplitPendingRepo } = makePriceSplitFake(priceHistory, undefined, ibFakes.closeIn, ibFakes.answers)
   const repos = {
-    ...vrFakes.repos, ...ibFakes.repos, priceHistoryRepo, priceSplitRepo, captureChoiceRepo: choiceFakes.captureChoiceRepo, runRepo, bucketRepo, orderRepo, notificationRepo, correctionRepo: fakeCorrectionRepo().repo,
+    ...vrFakes.repos, ...ibFakes.repos, priceHistoryRepo, priceSplitRepo, priceSplitPendingRepo, captureChoiceRepo: choiceFakes.captureChoiceRepo, runRepo, bucketRepo, orderRepo, notificationRepo, correctionRepo: fakeCorrectionRepo().repo,
     fillRepo: { insert: async (_fill) => {}, async listForRun(_runId) { return [] } },
     pendingRepo: { insert: async (_p) => 1, listPending: async () => [], hasLiveForCapture: async (_captureId) => false, hasConfirmedForCapture: async (_captureId) => false, decide: async (_id, _status, _edited) => false },
     captureRepo: { findByHash: async (_runId, _hash) => null, setStatus: async (_id, _status) => {}, insert: async (_c) => ({ inserted: true, id: 1 }) },
@@ -195,5 +73,7 @@ export function makeRepos() {
     ib: { runs: ibRuns, cycles: ibCycles, fills: ibFills, corrections: ibCorrections, holds: ibHolds, refs: ibRefs, logs: ibLogs },
   }
 }
+
+export { makePriceSplitFake, type IbAnswerHooks } from './price-split-fakes'
 
 type _day = Expect<IsNever<ArityMismatches<ReturnType<typeof makeRepos>['repos'], DayRepoSurface>>>

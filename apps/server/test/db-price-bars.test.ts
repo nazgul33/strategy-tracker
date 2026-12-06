@@ -82,7 +82,7 @@ describeIf('price bar repository on the real repos', () => {
 
   test('a store whose expected splits differ writes nothing', async () => {
     const ticker = freshTicker()
-    await repos.priceSplitRepo.record({ ticker, effectiveOn: '2026-12-10', numerator: 2, denominator: 1 }, [], null)
+    await repos.priceSplitRepo.record({ ticker, effectiveOn: '2026-12-10', numerator: 2, denominator: 1 }, [])
     const bars = [candle('2026-12-15', 0), candle('2026-12-14', 0)]
     expect(await repos.priceBarRepo.store(ticker, '30m', bars, '2026-12-15', '')).toBe('splits-changed')
     expect(await rowsOf(ticker)).toEqual([])
@@ -93,8 +93,8 @@ describeIf('price bar repository on the real repos', () => {
   test('providerSplitsKey lists the provider splits oldest first and leaves the owner splits out', async () => {
     const ticker = freshTicker()
     expect(await repos.priceBarRepo.providerSplitsKey(ticker)).toBe('')
-    await repos.priceSplitRepo.record({ ticker, effectiveOn: '2026-12-10', numerator: 3, denominator: 2 }, [], null)
-    await repos.priceSplitRepo.record({ ticker, effectiveOn: '2026-06-01', numerator: 1, denominator: 10 }, [], null)
+    await repos.priceSplitRepo.record({ ticker, effectiveOn: '2026-12-10', numerator: 3, denominator: 2 }, [])
+    await repos.priceSplitRepo.record({ ticker, effectiveOn: '2026-06-01', numerator: 1, denominator: 10 }, [])
     await repos.priceSplitRepo.recordOwner({ ticker, effectiveOn: '2026-09-01', numerator: 2, denominator: 1 })
     expect(await repos.priceBarRepo.providerSplitsKey(ticker.toLowerCase())).toBe('2026-06-01:1/10,2026-12-10:3/2')
   })

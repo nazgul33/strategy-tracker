@@ -64,7 +64,7 @@ export async function sequence(o: { split: ISODate; adjustAt: Date | null; befor
     recordSplits: (async (ticker, reported) => {
       let recorded = 0
       for (const s of reported) {
-        if ((await t.bars.priceSplitRepo.record({ ticker, effectiveOn: s.date, numerator: s.numerator, denominator: s.denominator }, [], null)) !== 'exists') recorded++
+        if ((await t.bars.priceSplitRepo.record({ ticker, effectiveOn: s.date, numerator: s.numerator, denominator: s.denominator }, [])) !== 'exists') recorded++
       }
       return { recorded, pending: 0 }
     }) as RecordSplits,

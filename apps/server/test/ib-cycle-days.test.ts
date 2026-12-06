@@ -150,7 +150,7 @@ describe('the latest cycle', () => {
     await s.fill('buy', 100, 500_000n, '2026-12-01')
     await s.sent(A_DAY, DAY_ORDERS)
     await s.close(A_DAY, 260_500n, 262_000n)
-    await s.f.repos.priceSplitRepo.record({ ticker: A_TICKER, effectiveOn: '2026-12-09', numerator: 2, denominator: 1 }, [], null)
+    await s.f.repos.priceSplitRepo.record({ ticker: A_TICKER, effectiveOn: '2026-12-09', numerator: 2, denominator: 1 }, [])
     const parts = await s.partsAt('2026-12-10')
     const days = cycleDays(parts, await s.f.repos.ibDayLogRepo.listLight(s.runId), latestCycle(parts))
     expect(days.find((d) => d.date === A_DAY)!.close).toBe(521_000n)

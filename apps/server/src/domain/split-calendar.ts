@@ -1,6 +1,6 @@
 import { isTradingDay, nextTradingDay, prevTradingDay } from '@st/calendar'
 import type { ISODate } from '@st/core'
-import type { PriceSplitRow, SplitCalendarRow } from './repo-types'
+import type { PriceSplitRow, Ratio, SplitCalendarRow } from './repo-types'
 
 // The rules every user of the split calendar shares. The calendar never records a split: an entry is *recorded* when a provider's
 // row is near its day and *answered* when a row of either source is.
@@ -68,8 +68,6 @@ export function recordedBy(entry: Pick<SplitCalendarRow, 'effectiveOn'>, splits:
 export function answeredBy(entry: Pick<SplitCalendarRow, 'effectiveOn'>, splits: readonly PriceSplitRow[]): PriceSplitRow | null {
   return nearest(entry, splits)
 }
-
-type Ratio = { numerator: number; denominator: number }
 
 /** n/d against m/e: they differ by at most `ppm` millionths of the larger. Cross-multiplied in bigint, so no part overflows. */
 export function sameRatio(a: Ratio, b: Ratio, ppm: number): boolean {

@@ -84,7 +84,7 @@ describe('IB blocks in /status', () => {
   test('a recorded split that is not answered yet is assumed: the share count is doubled', async () => {
     const h = makeCapture({ runs: [] })
     await seedIb(h)
-    await h.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-11-09', numerator: 2, denominator: 1 }, [], null)
+    await h.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-11-09', numerator: 2, denominator: 1 }, [])
     await h.handlers.onStatus('777')
     expect(h.sent[0]!.text).toBe('IB run #200001 TQQQ\nShares: 20  Cash: $1900.00\nNo orders were logged today.')
   })

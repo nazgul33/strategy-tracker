@@ -16,30 +16,54 @@ export interface SplitRecordedView {
   nearOwnerSplit: string | null
   /** True when the split calendar was read lately and lists no entry near this split's day; absent or false says nothing. */
   notOnCalendar?: boolean
+  /** Absent: true. False: the heads without "The stored prices were refreshed." */
+  refreshed?: boolean
+  /** The ratio the provider's row had before this record corrected it; null or absent for a record that is not an amendment. */
+  amendedFrom?: { numerator: number; denominator: number } | null
+  /** The splits recorded without a notice in the same group, oldest first. */
+  older?: { effectiveOn: string; numerator: number; denominator: number }[]
+  /** Runs trade the ticker but every one was left out: `split-recorded-none-affected` instead of `split-recorded-none`. */
+  noneAffected?: boolean
 }
 
 /** Runs as every split text lists them: `#id name`, joined by a comma. */
 export const runList = (runs: Run[]): string => runs.map((r) => `#${r.id} ${r.name}`).join(', ')
 
-/** The first line of the notice: what the provider reported, and whether it replaced a split entered by hand. */
-export function renderSplitRecordedHead(v: Pick<SplitRecordedView, 'ticker' | 'effectiveOn' | 'numerator' | 'denominator' | 'replacedOwner'>, lang: Lang): string {
-  return t(v.replacedOwner ? 'split-recorded-head-replaced' : 'split-recorded-head', lang, {
+/** The first line of the notice: what the provider reported, whether it corrected a ratio or replaced a split entered by hand, and whether the prices were refreshed.
+ * A plain record (not replaced, not amended) always comes with a refresh: the recorder runs nothing for one with no stored price before it. */
+export function renderSplitRecordedHead(
+  v: Pick<SplitRecordedView, 'ticker' | 'effectiveOn' | 'numerator' | 'denominator' | 'replacedOwner' | 'refreshed' | 'amendedFrom'>, lang: Lang,
+): string {
+  const refreshed = v.refreshed !== false
+  const key = v.amendedFrom
+    ? (refreshed ? 'split-amended-head' : 'split-amended-head-plain')
+    : v.replacedOwner ? (refreshed ? 'split-recorded-head-replaced' : 'split-recorded-head-replaced-plain') : 'split-recorded-head'
+  return t(key, lang, {
     ticker: v.ticker, num: v.numerator, den: v.denominator, date: v.effectiveOn,
+    oldNum: v.amendedFrom?.numerator ?? 0, oldDen: v.amendedFrom?.denominator ?? 0,
   })
 }
 
 export function renderSplitRecorded(v: SplitRecordedView, lang: Lang): string {
   const lines = [renderSplitRecordedHead(v, lang)]
-  if (v.ib.length) lines.push(t('split-recorded-ib', lang, { list: runList(v.ib) }))
+  if (v.ib.length) {
+    lines.push(v.amendedFrom
+      ? t('split-amended-ib', lang, { num: v.numerator, den: v.denominator, list: runList(v.ib) })
+      : t('split-recorded-ib', lang, { list: runList(v.ib) }))
+  }
   if (v.ibAnswered.length) lines.push(t('split-recorded-ib-answered', lang, { list: runList(v.ibAnswered) }))
   if (v.ibMismatch.length) {
     const list = v.ibMismatch.map((r) => `#${r.id} ${r.name} (${r.ratioNum}-for-${r.ratioDen})`).join(', ')
     lines.push(t('split-recorded-ib-mismatch', lang, { list }))
   }
   if (v.other.length) lines.push(t('split-recorded-other', lang, { list: runList(v.other) }))
-  if (!v.ib.length && !v.ibAnswered.length && !v.ibMismatch.length && !v.other.length) lines.push(t('split-recorded-none', lang))
+  if (!v.ib.length && !v.ibAnswered.length && !v.ibMismatch.length && !v.other.length) lines.push(t(v.noneAffected === true ? 'split-recorded-none-affected' : 'split-recorded-none', lang))
   if (v.nearOwnerSplit !== null) lines.push(t('split-recorded-near-owner', lang, { date: v.nearOwnerSplit }))
   if (v.notOnCalendar === true) lines.push(t('split-recorded-not-on-calendar', lang))
+  if (v.older?.length) {
+    const list = v.older.map((o) => `${o.effectiveOn} ${t('ratio-split', lang, { num: o.numerator, den: o.denominator })}`).join(', ')
+    lines.push(t('split-recorded-older', lang, { count: v.older.length, list }))
+  }
   return lines.join('\n')
 }
 

@@ -98,7 +98,7 @@ describe('IB split entered by hand: the other runs on the ticker', () => {
     await seedIbFill(s, id, 'sell', 8, 1_000_000n, '2026-12-04')
     await seedClose(s, 'TQQQ', '2026-12-07', 1_000_000n)
     // a provider's 1-for-10 split of 12-03 is assumed: the booked sell of 8 is more than the 1 share left, and a new split cannot mend that
-    await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-12-03', numerator: 1, denominator: 10 }, [], null)
+    await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-12-03', numerator: 1, denominator: 10 }, [])
     const other = await addRun(s, 10, 'other')
     await seedIbCorrection(s, other, { kind: 'none', effectiveOn: '2026-12-03' })
     await seedIbFill(s, other, 'sell', 8, 900_000n, '2026-12-07')

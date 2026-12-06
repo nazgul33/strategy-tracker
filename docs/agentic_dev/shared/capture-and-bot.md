@@ -7,7 +7,9 @@ What each strategy does with the fills it is handed is in `docs/agentic_dev/stra
 
 ## The bot is optional and answers allowed private chats only
 With `TELEGRAM_BOT_TOKEN` unset the bot never starts, the allowed chat list is empty and every send only logs; every notice is then recorded with chat `web` ([notices.md](notices.md)). With the token set, `TELEGRAM_ALLOWED_CHAT_IDS`, `VISION_BASE_URL` and `VISION_MODEL` are required too (`parseEnv` names every missing variable at once). `main.ts` starts long polling (no inbound endpoint); a handler error is logged by `bot.catch` and polling goes on. Only chat ids on the allowlist get any response. The bot is for the owner's private chat: group chats are not supported, and blocking (below) is per chat, not per member.
-- Code: `packages/telegram/src/bot.ts` (`createBot`), `apps/server/src/wire/deps.ts` (`parseEnv`), `apps/server/src/wire/send.ts` (`makeSend`), `apps/server/src/main.ts` (`main`)
+
+Every send made through `makeSend` has a time limit: `sendMessage` gets `AbortSignal.timeout(SEND_TIMEOUT_MS)` (15 seconds; `makeSend`'s third argument replaces it in tests) as its fourth argument, so a send that never answers rejects instead of hanging its caller. `MessageApi.sendMessage` types the signal as `unknown`, because grammY types it as its abort-controller shim's `AbortSignal` (which the global one is not assignable to) and accepts at run time any object with `addEventListener`. The reply markup stays the third argument.
+- Code: `packages/telegram/src/bot.ts` (`createBot`), `apps/server/src/wire/deps.ts` (`parseEnv`), `apps/server/src/wire/send.ts` (`makeSend`, `SEND_TIMEOUT_MS`, `MessageApi`), `apps/server/src/main.ts` (`main`)
 - Tests: `packages/telegram/test/bot.test.ts`, `apps/server/test/send.test.ts`
 
 ## Commands

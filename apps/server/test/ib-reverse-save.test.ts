@@ -138,7 +138,7 @@ describe('updateIbSettings writes the change row', () => {
   test('a cycle that waits to be settled (an unanswered split) gets the row, dated the order day; the run\'s value is saved', async () => {
     const f = makeFakes()
     const runId = await f.repos.ibRunRepo.create(ibRunInput('TQQQ', 'Tq', '2026-12-01'))
-    await f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-12-03', numerator: 2, denominator: 1 }, [], null)
+    await f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-12-03', numerator: 2, denominator: 1 }, [])
     const fill = (side: 'buy' | 'sell', shares: number, price: bigint, filledOn: string) =>
       f.repos.ibFillRepo.insert({ runId, side, shares, price, fee: 0, filledOn, source: 'manual', orderKind: null, orderPrice: null })
     await fill('buy', 10, 1_000_000n, '2026-12-02')

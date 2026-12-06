@@ -15,6 +15,7 @@ import { makeSplitRecorder } from '../apps/server/src/market/splits'
 import type { DayDeps } from '../apps/server/src/pipeline/day'
 import { runEveningCloses } from '../apps/server/src/pipeline/evening-closes'
 import { runIbMorning } from '../apps/server/src/pipeline/ib-day'
+import { cycleStartsOf } from '../apps/server/src/wire/split-cycles'
 import { makeSplitNotice } from '../apps/server/src/wire/split-notice'
 import { inOrder, makeIbAfterSplit } from '../apps/server/src/wire/ib-after-split'
 import { runSplitCalendar } from '../apps/server/src/pipeline/split-calendar'
@@ -103,6 +104,7 @@ export function makeIbKit(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, sent: rea
       fetchBars: async (_ticker, from, to) => ({ bars: Object.keys(CLOSE).filter((d) => from <= d && d <= to).sort().map((d) => bar(d, provided(d, day), day)), splits: reported(day) }),
       repos,
       today: () => day,
+      cycleStarts: cycleStartsOf(repos),
       onRecorded: makeRecorded(day),
     }),
   })

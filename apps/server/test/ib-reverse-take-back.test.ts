@@ -160,7 +160,7 @@ describe('takeBackReverseChange', () => {
 
     const w = makeFakes()
     const wid = await w.repos.ibRunRepo.create({ ...ibRunInput('TQQQ', 'Tq', '2026-12-01'), reverseAboveTenths: 160 })
-    await w.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-12-03', numerator: 2, denominator: 1 }, [], null)
+    await w.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-12-03', numerator: 2, denominator: 1 }, [])
     const wfill = (side: 'buy' | 'sell', shares: number, price: bigint, filledOn: string) =>
       w.repos.ibFillRepo.insert({ runId: wid, side, shares, price, fee: 0, filledOn, source: 'manual', orderKind: null, orderPrice: null })
     await wfill('buy', 10, 1_000_000n, '2026-12-02')

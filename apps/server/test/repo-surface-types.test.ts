@@ -152,7 +152,7 @@ export async function _splitPins(r: HttpRepoSurface, d: DayRepoSurface) {
   // @ts-expect-error the reference price is bigint myriadths
   await r.priceSplitRepo.record(split, [], { tradeDate: '2026-01-01', price: 1 })
   // @ts-expect-error record answers one of three outcomes, not a boolean
-  const _o: boolean = await d.priceSplitRepo.record(split, [], null)
+  const _o: boolean = await d.priceSplitRepo.record(split, [])
   // @ts-expect-error 'manual' is not a split source
   const _s: 'manual' = (await d.priceSplitRepo.listForTicker('X'))[0]!.source
   // @ts-expect-error a ticker without stored prices has no oldest date

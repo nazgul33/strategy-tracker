@@ -72,7 +72,7 @@ describe('checkLog', () => {
     const { f, deps, runId } = await ibDaySetup()
     f.ib.cycles[0]!.startDate = '2026-12-02'
     await ibFill(f, runId, 'buy', 10, 1_000_000n, '2026-12-02')
-    await f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-12-03', numerator: 2, denominator: 1 }, [], null)
+    await f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-12-03', numerator: 2, denominator: 1 }, [])
     await ibFill(f, runId, 'sell', 20, 600_000n, '2026-12-04')
     const restore = silence()
     try {

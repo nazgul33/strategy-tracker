@@ -85,12 +85,13 @@ export function makeCachedBarReader(deps: {
   recordSplits?: RecordSplits
 }): (ticker: string, from: string, to: string) => Promise<OHLCBar[]> {
   const { repos } = deps
-  const upstream = async (ticker: string, from: string, to: string): Promise<OHLCBar[]> => {
+  // `quiet`: the answer is a gap piece, whose splits are judged as joined ones (announced only when recent or current); the tail's are not.
+  const upstream = async (ticker: string, from: string, to: string, quiet = false): Promise<OHLCBar[]> => {
     const { bars, splits } = await deps.upstream(ticker, from, to)
-    if (deps.recordSplits && splits.length > 0) {
+    if (deps.recordSplits) {
       let pending: number
       try {
-        pending = (await deps.recordSplits(ticker, splits)).pending
+        pending = (await (quiet ? deps.recordSplits(ticker, splits, { quiet: true }) : deps.recordSplits(ticker, splits))).pending
       } catch (e) {
         console.error('[bars] split recorder failed:', ticker, String(e))
         pending = 1
@@ -143,7 +144,7 @@ export function makeCachedBarReader(deps: {
         const last = lastOpen(gFrom, gTo)
         if (first !== null && last !== null) {
           try {
-            const bars = inRange(await upstream(ticker, first, last), gFrom, gTo)
+            const bars = inRange(await upstream(ticker, first, last, true), gFrom, gTo)
             await repos.priceHistoryRepo.upsertBars(bars.map((b) => ({
               ticker, tradeDate: b.date, open: b.open, high: b.high, low: b.low, close: b.close,
             })))

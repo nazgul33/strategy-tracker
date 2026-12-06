@@ -15,8 +15,8 @@ describe('makeSplitRecorder: the splits of the refresh answer', () => {
     expect(await quietly(() => s.record('AAA', [SPLIT]))).toEqual({ out: { recorded: 2, pending: 0 }, logged: 0, warned: [] })
 
     expect(s.calls).toEqual([['AAA', '2026-12-01', '2026-12-15']])
-    // oldest first, both with the bars of the one fetch, each with the refreshed close of the day before it for a last-close reference price
-    expect(s.written).toEqual([{ day: '2026-12-03', bars: 11, ref: { tradeDate: '2026-12-03', price: NEW } }, { day: '2026-12-15', bars: 11, ref: { tradeDate: '2026-12-15', price: NEW } }])
+    // oldest first, both with the bars of the one fetch
+    expect(s.written).toEqual([{ day: '2026-12-03', bars: 11 }, { day: '2026-12-15', bars: 11 }])
     expect(s.told).toEqual([[OLDER_RECORDED, false], [AS_RECORDED, false]])
     expect(s.f.priceSplits).toMatchObject([{ ...OLDER_RECORDED, source: 'provider' }, { ...AS_RECORDED, source: 'provider' }])
     expect(Object.values(await s.closes()).every((c) => c === NEW)).toBe(true)
@@ -34,7 +34,7 @@ describe('makeSplitRecorder: the splits of the refresh answer', () => {
 
   it('a split of the answer that is recorded as the provider\'s is left alone; an owner\'s is replaced', async () => {
     const known = await setup()
-    await known.f.repos.priceSplitRepo.record(OLDER_RECORDED, [], null)
+    await known.f.repos.priceSplitRepo.record(OLDER_RECORDED, [])
     known.written.length = 0
     known.provider.splits = [OLDER, SPLIT]
     expect(await known.record('AAA', [SPLIT])).toEqual({ recorded: 1, pending: 0 })
@@ -63,10 +63,10 @@ describe('makeSplitRecorder: the splits of the refresh answer', () => {
   it('an older split of the answer that cannot be written keeps the reported one unrecorded, so the next request finds both again', async () => {
     const s = await setup()
     s.provider.splits = [OLDER, SPLIT]
-    const record = s.f.repos.priceSplitRepo.record
-    s.f.repos.priceSplitRepo.record = async (split, bars, ref) => {
-      if (split.effectiveOn === OLDER.date) throw new Error('db down')
-      return record(split, bars, ref)
+    const recordGroup = s.f.repos.priceSplitRepo.recordGroup
+    s.f.repos.priceSplitRepo.recordGroup = async (ticker, splits, bars, from) => {
+      if (splits.some((x) => x.effectiveOn === OLDER.date)) throw new Error('db down')
+      return recordGroup(ticker, splits, bars, from)
     }
 
     const failed = await quietly(() => s.record('AAA', [SPLIT]))
@@ -75,7 +75,7 @@ describe('makeSplitRecorder: the splits of the refresh answer', () => {
     expect(failed.logged).toBe(1)
     expect(s.f.priceSplits).toEqual([])
     expect(s.told).toEqual([])
-    s.f.repos.priceSplitRepo.record = record
+    s.f.repos.priceSplitRepo.recordGroup = recordGroup
     expect(await s.record('AAA', [SPLIT])).toEqual({ recorded: 2, pending: 0 })
   })
 
@@ -89,27 +89,26 @@ describe('makeSplitRecorder: the splits of the refresh answer', () => {
 })
 
 describe('makeSplitRecorder: a recorded split reported with another ratio', () => {
-  it('a reported split whose recorded ratio differs is left alone, with one warning', async () => {
+  it('a reported split whose recorded ratio differs is amended, with no warning', async () => {
     const s = await setup()
-    await s.f.repos.priceSplitRepo.record(AS_RECORDED, [], null)
+    await s.f.repos.priceSplitRepo.record(AS_RECORDED, [])
     s.written.length = 0
-    const before = await s.closes()
 
     const done = await quietly(() => s.record('AAA', [{ ...SPLIT, numerator: 3 }]))
 
-    expect(done.out).toEqual({ recorded: 0, pending: 0 })
+    expect(done.out).toEqual({ recorded: 1, pending: 0 })
     expect(done.logged).toBe(0)
-    expect(done.warned).toEqual(['[splits] AAA: the provider now reports the split of 2026-12-15 as 3-for-1; it is recorded as 2-for-1 and stays so'])
-    expect(s.calls).toEqual([])
-    expect(s.written).toEqual([])
-    expect(s.told).toEqual([])
-    expect(s.f.priceSplits).toMatchObject([{ ...AS_RECORDED, source: 'provider' }])
-    expect(await s.closes()).toEqual(before)
+    expect(done.warned).toEqual([])
+    expect(s.calls).toEqual([['AAA', '2026-12-01', '2026-12-15']])
+    expect(s.f.priceSplits).toMatchObject([{ ...AS_RECORDED, numerator: 3, source: 'provider' }])
+    expect(s.contexts[0]!.amendedFrom).toEqual({ numerator: 2, denominator: 1 })
+    expect(s.contexts[0]!.announce).toBe(true)
+    expect(Object.values(await s.closes()).every((c) => c === NEW)).toBe(true)
   })
 
   it('the same ratio, in lowest terms or not, is not warned about, and neither is an owner\'s row with another ratio', async () => {
     const s = await setup()
-    await s.f.repos.priceSplitRepo.record(AS_RECORDED, [], null)
+    await s.f.repos.priceSplitRepo.record(AS_RECORDED, [])
     for (const again of [SPLIT, { ...SPLIT, numerator: 4, denominator: 2 }]) {
       expect(await quietly(() => s.record('AAA', [again]))).toEqual({ out: { recorded: 0, pending: 0 }, logged: 0, warned: [] })
     }

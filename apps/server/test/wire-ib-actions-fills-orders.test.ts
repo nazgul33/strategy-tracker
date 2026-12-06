@@ -34,7 +34,7 @@ async function soldOutOnMonday(at: string, o: { ref?: boolean; chats?: string[] 
   await s.fill('buy', 10, 300_000n, A_START)
   await s.sent(A_DAY, [order('sell', 'loc', 'quarter', 310_000n, 3), order('sell', 'limit', 'take-profit', 340_000n, 7)])
   await s.close(A_DAY, 172_500n, 175_000n)
-  await s.f.repos.priceSplitRepo.record({ ticker: A_TICKER, effectiveOn: A_NEXT, numerator: 2, denominator: 1 }, [], null)
+  await s.f.repos.priceSplitRepo.record({ ticker: A_TICKER, effectiveOn: A_NEXT, numerator: 2, denominator: 1 }, [])
   if (o.ref !== false) await s.ref(A_NEXT, 172_000n)
   await s.f.repos.ibDayLogRepo.insert({ runId: s.runId, tradeDate: A_NEXT, kind: 'skipped', stateJson: '{"cycleSeq":1}', ordersJson: '[]', explainJson: '[]', engineVersion: 3 })
   return s

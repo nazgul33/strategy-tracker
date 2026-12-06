@@ -62,7 +62,7 @@ The checks run in the order of decision 14 of `docs/superpowers/specs/2026-12-04
 8. The cycle-end check (409 `ib-cycle-ends`, `acceptCycleEnd`).
 
 Then one transaction, `priceSplitRepo.recordOwner(split, { entry, replaceId, closing })`, writes the owner's row, deletes the replaced answer, inserts the new `split` correction (the note typed with the entry is stored on it in every case) and the closing, and answers `{ recorded, correctionId }`; `recorded` false (another writer recorded a split for that day after the parts were read) is `ib-split-recorded`. After it, a hold the answer covers is released (`releaseSplitHold`) and so are [the siblings' holds the split explains](split-holds.md#a-recorded-split-releases-the-holds-it-explains). A provider's later report of the same day replaces the owner's row, with the usual refresh (`docs/agentic_dev/shared/splits.md`).
-- Code: `apps/server/src/domain/ib/owner-split.ts` (`enterIbSplit`, `parseOwnerSplit`), `apps/server/src/db/repos-bars.ts` (`recordOwner`), `apps/server/src/domain/split-calendar.ts` (`near`, `sameRatio`)
+- Code: `apps/server/src/domain/ib/owner-split.ts` (`enterIbSplit`, `parseOwnerSplit`), `apps/server/src/db/repos-price-splits.ts` (`recordOwner`), `apps/server/src/domain/split-calendar.ts` (`near`, `sameRatio`)
 - Tests: `apps/server/test/http-ib-owner-split.test.ts`, `apps/server/test/http-ib-owner-split-guards.test.ts`, `apps/server/test/db-price-splits-owner.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-29-ib-assumed-fills-design.md` (Part 4, "A split entered by hand"), `docs/superpowers/specs/2026-12-05-ib-splits-design.md` (decisions 12 and 13)
 
@@ -98,7 +98,7 @@ An owner's split no IB run has answered can be removed (`removeIbOwnerSplit`, `D
 6. Another live run that passes before and fails after: 422 `ib-split-in-use` with `{ runs }`. One whose cycle would end: 422 `ib-split-ends-other-run` with `{ runs }` (`endedBy`: the owner cannot accept for another run). Then the held-back refusal of step 5.
 7. A removal that ends the removing run's cycle (with the split gone nothing is unanswered, so the books find the cycle ended) is refused with 409 `ib-cycle-ends` unless the DELETE's body carries `acceptCycleEnd: true` (422 `ib-cycle-end-blocked` for an end a day blocks).
 8. The delete: `priceSplitRepo.removeOwner` deletes the owner's row of that day. An accepted end stores the split's removal and the closing (the open days' assumed fills, their `assumed` marks and a `close` record with `ended_cycle`) in one transaction (`removeOwner(ticker, effectiveOn, { runId, closing })`); a removal that ends nothing deletes the row alone. When `removeOwner` answers false (no owner's row of that day was left to delete, as after a provider's record replaced it meanwhile), the removal is 422 `ib-split-not-removable` and nothing is stored.
-- Code: `apps/server/src/domain/ib/owner-split-remove.ts` (`removeIbOwnerSplit`), `apps/server/src/domain/ib/split-others.ts` (`endedBy`), `apps/server/src/db/repos-bars.ts` (`removeOwner`)
+- Code: `apps/server/src/domain/ib/owner-split-remove.ts` (`removeIbOwnerSplit`), `apps/server/src/domain/ib/split-others.ts` (`endedBy`), `apps/server/src/db/repos-price-splits.ts` (`removeOwner`)
 - Tests: `apps/server/test/http-ib-owner-split-remove.test.ts`, `apps/server/test/http-ib-owner-split-ends.test.ts`, `apps/server/test/http-ib-owner-split-locks.test.ts`
 
 ## Removed or legacy

@@ -6,7 +6,7 @@ import type { OHLCBar } from '@st/market-data'
 import type { BarSize } from '@st/market-data/intraday'
 import type { CollectOutcome, CollectRange } from '../market/price-bars'
 import type { CaptureImageListing } from '../db/repos-vision'
-import type { FillRepo, NotificationRepo, OrderRepo, PendingRepo, PriceBarRepo, PriceSplitRepo, RunRepo, SplitCalendarRepo } from '../domain/repo-types'
+import type { FillRepo, NotificationRepo, OrderRepo, PendingRepo, PriceBarRepo, PriceSplitPendingRepo, PriceSplitRepo, RunRepo, SplitCalendarRepo } from '../domain/repo-types'
 import type { IbRepos } from '../domain/ib/repo-types'
 import type { SharedRunRepo, VrRepos } from '../domain/vr/repo-types'
 import type { SimRepoSurface } from '../sim/sim'
@@ -25,6 +25,7 @@ export interface HttpRepoSurface extends RepoSurface, VrRepos, IbRepos {
     oldestDate(ticker: string): Promise<string | null>
   }
   priceSplitRepo: PriceSplitRepo
+  priceSplitPendingRepo: PriceSplitPendingRepo
   priceBarRepo: Pick<PriceBarRepo, 'status' | 'restart' | 'barsOn' | 'simBars' | 'tickers'>
   splitCalendarRepo: Pick<SplitCalendarRepo, 'get' | 'listForTicker' | 'listForTickers' | 'dismiss' | 'restore' | 'watch' | 'acknowledge'>
   barCoverageRepo: BarCacheRepos['barCoverageRepo']

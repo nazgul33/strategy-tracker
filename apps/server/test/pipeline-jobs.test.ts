@@ -14,16 +14,17 @@ const pat = (j: Cron): string => j.getPattern() ?? ''
 const PRICE_BARS = ['33 4 * * 1-5', '3,33 5-19 * * 1-5', '3,33 20 * * 1-5', '3 21 * * 1-5']
 const SPLIT_CALENDAR = '15 4,12,20 * * *'
 const BAR_REMOVAL = '45 9 * * *'
+const SPLIT_SWEEP = '45 10 * * *'
 
 describe('startJobs', () => {
-  test('registers the morning, reminder, December, evening, the three IB jobs, the four candle jobs, the split calendar job and the candle removal check', async () => {
+  test('registers the morning, reminder, December, evening, the three IB jobs, the four candle jobs, the split calendar job, the candle removal check and the split sweep', async () => {
     const { deps } = await setup({ today: () => '2026-11-26' }, { vr: null })
     const logs: string[] = []
     const jobs = startJobs(deps, (m) => logs.push(m))
     try {
       const patterns = jobs.map((j) => j.getPattern())
-      for (const p of ['30 7 * * 1-5', '5 16 * * 1-5', '0 8 1 12 *', EVENING, IB_FIRST, IB_RETRIES, IB_LAST, ...PRICE_BARS, SPLIT_CALENDAR, BAR_REMOVAL]) expect(patterns).toContain(p)
-      expect(jobs).toHaveLength(13)
+      for (const p of ['30 7 * * 1-5', '5 16 * * 1-5', '0 8 1 12 *', EVENING, IB_FIRST, IB_RETRIES, IB_LAST, ...PRICE_BARS, SPLIT_CALENDAR, BAR_REMOVAL, SPLIT_SWEEP]) expect(patterns).toContain(p)
+      expect(jobs).toHaveLength(14)
       for (const j of jobs) expect(j.options.timezone).toBe('America/New_York')
 
       const ib = (p: string) => jobs.find((j) => j.getPattern() === p)!

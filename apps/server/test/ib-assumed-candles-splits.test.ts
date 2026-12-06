@@ -27,7 +27,7 @@ const adjusted = (n: bigint, d: bigint) => (traded: bigint) => roundDiv(traded *
 describe('a candle before a split recorded later is read in the day\'s share basis', () => {
   it('a provider\'s 2-for-1: 26.05 stored for a traded 52.10 reaches 52.10', async () => {
     const s = await setup(adjusted(2n, 1n))
-    await s.f.repos.priceSplitRepo.record({ ticker: A_TICKER, effectiveOn: SPLIT_DAY, numerator: 2, denominator: 1 }, [], null)
+    await s.f.repos.priceSplitRepo.record({ ticker: A_TICKER, effectiveOn: SPLIT_DAY, numerator: 2, denominator: 1 }, [])
     s.candle(A_DAY, '17:30', 'post', 260_500n)
     expect(await takeProfitOf(s)).toMatchObject({
       outcome: 'filled', fillPrice: TRADED, place: 'after-close', seen: { by: 'candle', startAt: nyAt(A_DAY, '17:30'), session: 'post' },
@@ -36,14 +36,14 @@ describe('a candle before a split recorded later is read in the day\'s share bas
 
   it('one myriadth under the traded price is not reaching it', async () => {
     const s = await setup(adjusted(2n, 1n))
-    await s.f.repos.priceSplitRepo.record({ ticker: A_TICKER, effectiveOn: SPLIT_DAY, numerator: 2, denominator: 1 }, [], null)
+    await s.f.repos.priceSplitRepo.record({ ticker: A_TICKER, effectiveOn: SPLIT_DAY, numerator: 2, denominator: 1 }, [])
     s.candle(A_DAY, '10:00', 'regular', 260_499n)
     expect(await takeProfitOf(s)).toMatchObject({ outcome: 'uncertain', place: null, seen: null })
   })
 
   it('a run that denies the split reads the candle the same way: the stored figures are halved whatever the run says', async () => {
     const s = await setup(adjusted(2n, 1n))
-    await s.f.repos.priceSplitRepo.record({ ticker: A_TICKER, effectiveOn: SPLIT_DAY, numerator: 2, denominator: 1 }, [], null)
+    await s.f.repos.priceSplitRepo.record({ ticker: A_TICKER, effectiveOn: SPLIT_DAY, numerator: 2, denominator: 1 }, [])
     await s.f.repos.ibCorrectionRepo.insert({
       runId: s.runId, kind: 'none', effectiveOn: SPLIT_DAY, ratioNum: null, ratioDen: null, shares: null, avgPrice: null, amountCents: null, note: null,
     })
@@ -55,7 +55,7 @@ describe('a candle before a split recorded later is read in the day\'s share bas
     const stored = adjusted(3n, 2n)(TRADED)
     expect(stored).toBe(347_333n)
     const s = await setup(adjusted(3n, 2n))
-    await s.f.repos.priceSplitRepo.record({ ticker: A_TICKER, effectiveOn: SPLIT_DAY, numerator: 3, denominator: 2 }, [], null)
+    await s.f.repos.priceSplitRepo.record({ ticker: A_TICKER, effectiveOn: SPLIT_DAY, numerator: 3, denominator: 2 }, [])
     s.candle(A_DAY, '10:00', 'regular', stored)
     expect(await takeProfitOf(s)).toMatchObject({ outcome: 'filled', fillPrice: TRADED, place: 'before-close' })
   })
@@ -69,7 +69,7 @@ describe('a candle before a split recorded later is read in the day\'s share bas
 
   it('a provider\'s split dated on the day itself leaves its candles as stored', async () => {
     const s = await setup((traded) => traded)
-    await s.f.repos.priceSplitRepo.record({ ticker: A_TICKER, effectiveOn: A_DAY, numerator: 2, denominator: 1 }, [], null)
+    await s.f.repos.priceSplitRepo.record({ ticker: A_TICKER, effectiveOn: A_DAY, numerator: 2, denominator: 1 }, [])
     s.candle(A_DAY, '10:00', 'regular', TRADED)
     expect(await takeProfitOf(s)).toMatchObject({ outcome: 'filled', fillPrice: TRADED })
   })

@@ -188,7 +188,7 @@ describe('collectBars, a 5-day answer is never appended beside candles it cannot
     t.intraday.bars = answer(['2026-12-14', '2026-12-15'], HALF)
     t.intraday.splits = [{ date: '2026-12-11', numerator: 2, denominator: 1 }]
     expect(await t.collect()).toBe('gap')
-    expect(t.recorder.calls).toHaveLength(1)
+    expect(t.recorder.calls.filter((c) => c.length > 0)).toHaveLength(1)
     expect(t.closes()).toEqual([HALF]) // the record adjusted the stored candle; the answer's candles are not appended
     expect(startOf(OLD, 0)).toBe(t.stored()[0]!.startAt)
   })

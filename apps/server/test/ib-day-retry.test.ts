@@ -120,7 +120,7 @@ describe('the IB 04:30 job: a run waiting to be settled', () => {
     const s = await ibDaySetup()
     s.f.ib.cycles[0]!.startDate = '2026-12-02'
     await ibFill(s.f, s.runId, 'buy', 10, 1_000_000n, '2026-12-02')
-    await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-12-03', numerator: 2, denominator: 1 }, [], null)
+    await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-12-03', numerator: 2, denominator: 1 }, [])
     await ibFill(s.f, s.runId, 'sell', 20, 600_000n, '2026-12-04')
     return s
   }

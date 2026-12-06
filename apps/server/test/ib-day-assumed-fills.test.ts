@@ -155,7 +155,7 @@ describe('the IB 04:30 job: the message explains the assumed days', () => {
   test('an assumed split and an assumed day: both are explained, the split row first and the fills row last', async () => {
     // Monday's close is stored on the new basis ($5.25); on Monday itself the share traded at twice that.
     const s = await mondaySent(52_500n, {}, { premarket: 52_500n })
-    await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: IB_TODAY, numerator: 2, denominator: 1 }, [], null)
+    await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: IB_TODAY, numerator: 2, denominator: 1 }, [])
     expect(await runIbMorning(s.deps, { last: false })).toEqual(SENT_ONE)
     expect(linesOf(s).slice(1, 7)).toEqual([
       'The provider reports a 2-for-1 split on 2026-12-08. Assumed until you answer: 18 shares at $5.25, was 9 at $10.50.',

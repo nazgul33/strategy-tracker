@@ -27,7 +27,7 @@ const FRACTION_CENTS = 502
 const days: ISODate[] = [nextTradingDay(F(9))]
 while (days.length < 3) days.push(nextTradingDay(days.at(-1)!))
 /** The n-th trading day of the story (1 to 3), from the one after the fills step's last. */
-const M = (n: number): ISODate => days[n - 1]!
+export const M = (n: number): ISODate => days[n - 1]!
 
 const head = (date: ISODate): string => t('ib-orders-head', 'en', { name: SM_NAME, ticker: SM, date, cycle: 1 })
 

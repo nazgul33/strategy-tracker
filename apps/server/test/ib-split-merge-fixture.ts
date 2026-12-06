@@ -15,7 +15,7 @@ export const ownerEntry = { effectiveOn: OWNER_ON, ratioNum: 2, ratioDen: 1 }
 export const merge = (s: IbSetup, id: number, body: unknown = { action: 'merge' }, ownerOn = OWNER_ON) => s.req('POST', `/api/ib/runs/${id}/splits/${ownerOn}/merge`, body)
 /** The provider's record of the split of `effectiveOn`, as the recorder stores it. */
 export const provider = (s: IbSetup, effectiveOn = PROVIDER_ON, numerator = 2, denominator = 1) =>
-  s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn, numerator, denominator }, [], null)
+  s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn, numerator, denominator }, [])
 export const depsOf = (s: IbSetup): IbSplitDeps => ({ repos: s.f.repos, now: NOW })
 /** A split answer the run has for the owner's day, as one stored by an entry (no route check runs). */
 export const answer = (s: IbSetup, runId: number, effectiveOn = OWNER_ON, kind: 'split' | 'none' = 'split') =>

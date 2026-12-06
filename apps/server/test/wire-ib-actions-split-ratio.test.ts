@@ -17,7 +17,7 @@ async function setup(ratio: [number, number]) {
   f.ib.cycles[0]!.startDate = FRI
   await ibFill(f, runId, 'buy', 10, 500_000n, FRI)
   await seedCloses(f, 'TQQQ', [[FRI, 500_000n], [IB_PREV, 500_000n]])
-  await f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: IB_TODAY, numerator: ratio[0], denominator: ratio[1] }, [], null)
+  await f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: IB_TODAY, numerator: ratio[0], denominator: ratio[1] }, [])
   const sent: [string, string][] = []
   const actions = makeIbActions({
     repos: f.repos, allowedChatIds: ['c1'], lang: 'en', today: () => IB_TODAY, now: NOW,

@@ -19,7 +19,7 @@ async function setup(o: { sold?: number; soldOn?: string } = {}) {
   await seedCloses(f, 'TQQQ', [[IB_PREV, 1_000_000n]])
   const { morning } = await ensureCycle((await f.repos.ibRunRepo.get(runId))!, f.repos, IB_TODAY)
   if (o.sold) await ibFill(f, runId, 'sell', o.sold, 1_000_000n, o.soldOn ?? '2026-12-10')
-  const provider = (day: string, n: number, d: number) => f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: day, numerator: n, denominator: d }, [], null)
+  const provider = (day: string, n: number, d: number) => f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: day, numerator: n, denominator: d }, [])
   const owner = (day: string, n: number, d: number) => f.repos.priceSplitRepo.recordOwner({ ticker: 'TQQQ', effectiveOn: day, numerator: n, denominator: d })
   const parts = async () => loadIbParts((await f.repos.ibRunRepo.get(runId))!, f.repos, ORDER_DAY)
   return { f, runId, morning, provider, owner, parts }

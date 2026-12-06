@@ -14,7 +14,7 @@ Main code: `apps/server/src/market/price-bars.ts`, `apps/server/src/market/price
 - Code: `apps/server/src/market/price-bars.ts` (`collectBars`)
 
 ## Guard 3: a split dated before the answer's range
-When the newest stored candle of that size is dated before `rangeStart(range, today)`, one daily request with splits (`fetchDaily`) goes to the split recorder first (a pending split answers `split-pending`) and the ticker's recorded splits key is read again. For `5d`, `rangeStart` is five trading days back from a trading day and six from any other day; the other ranges are taken as calendar days, though the provider's `60d` and `730d` are trading days (60 and 730 session windows), so guard 3 only asks more often. A held ticker's `5d` call makes no such request: when guard 3 would fire, the `5d` answer begins after every stored candle, so it overlaps nothing, is never stored and judges nothing. The daily bars of that answer are read by nothing, only its splits are (`DailyAnswer.bars` is unused).
+When the newest stored candle of that size is dated before `rangeStart(range, today)`, one daily request with splits (`fetchDaily`) goes to the split recorder first, also an answer with no split (a pending split of the ticker answers `split-pending`) and the ticker's recorded splits key is read again. For `5d`, `rangeStart` is five trading days back from a trading day and six from any other day; the other ranges are taken as calendar days, though the provider's `60d` and `730d` are trading days (60 and 730 session windows), so guard 3 only asks more often. A held ticker's `5d` call makes no such request: when guard 3 would fire, the `5d` answer begins after every stored candle, so it overlaps nothing, is never stored and judges nothing. The daily bars of that answer are read by nothing, only its splits are (`DailyAnswer.bars` is unused).
 - Code: `apps/server/src/market/price-bars.ts` (`rangeStart`, `DailyAnswer`), `apps/server/src/wire/price-bars.ts` (`fetchDaily`)
 - Tests: `apps/server/test/price-bars-guards.test.ts`, `apps/server/test/wire-price-bars.test.ts`
 
@@ -29,7 +29,7 @@ The clock (`asked`, the code's `askedAt`) is read and then the request goes out,
 - Tests: `apps/server/test/price-bars-collect.test.ts`
 
 ## Guard 1: the answer's splits are recorded first
-The splits the answer reports go to the recorder before any of its candles is stored, and while one of them is pending nothing is stored (`split-pending`); when one was recorded, the splits key is read again. Then `finishedBars` keeps the candles that are over ([which candles are stored](candles-store.md#which-candles-are-stored)).
+The splits the answer reports, also none, go to the recorder before any of its candles is stored, and while one of them or one pending for the ticker is not recorded nothing is stored (`split-pending`; [the pending rows](split-pending.md#while-pending)); when one was recorded, the splits key is read again. Then `finishedBars` keeps the candles that are over ([which candles are stored](candles-store.md#which-candles-are-stored)).
 - Code: `apps/server/src/market/price-bars.ts` (`recorded`, `collectBars`)
 - Tests: `apps/server/test/price-bars-guards.test.ts`
 

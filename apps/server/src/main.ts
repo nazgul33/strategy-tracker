@@ -10,7 +10,6 @@ import { getRepos } from './db/repos'
 import { ownerBarTickers } from './domain/bar-tickers'
 import { createApp } from './http/app'
 import { makeCachedBarReader } from './market/bars'
-import { recordKnownSplits } from './market/known-splits'
 import { makeSplitRecorder } from './market/splits'
 import { runMorningPipeline, type DayDeps } from './pipeline/day'
 import { askTickerSplits } from './pipeline/ib-day'
@@ -24,6 +23,7 @@ import { inOrder, makeIbAfterSplit } from './wire/ib-after-split'
 import { makePriceBarsDeps } from './wire/price-bars'
 import { makeSend } from './wire/send'
 import { makeIbSplitMerge } from './wire/ib-split-merge'
+import { cycleStartsOf } from './wire/split-cycles'
 import { makeSplitNotice } from './wire/split-notice'
 
 async function main(): Promise<void> {
@@ -89,6 +89,7 @@ async function main(): Promise<void> {
     fetchBars: fetchDailyBarsAndSplits,
     repos,
     today: todayEt,
+    cycleStarts: cycleStartsOf(repos),
     // An owner's split next to the record is merged first (or the owner is asked), so that the notice does not point at a row that is gone;
     // the owner is told; then a run that was skipped for a split the calendar listed gets its orders.
     onRecorded: inOrder('[splits] what follows a recorded split failed:', [
@@ -118,11 +119,9 @@ async function main(): Promise<void> {
       settings: repos.settingsRepo,
       ownerTickers: () => ownerBarTickers(repos.settingsRepo),
     },
+    splitSweep: { fetchBars: fetchDailyBarsAndSplits },
   }
   const jobs = startJobs(dayDeps, (m) => console.log(`[jobs] ${m}`))
-
-  // a database from before splits were recorded: every split correction of an IB run gets its recorded split
-  void recordKnownSplits({ repos, fetchBars: fetchDailyBarsAndSplits, recordSplits, today: todayEt, warn: (l) => console.warn(`[splits] ${l}`) })
 
   const app = createApp({
     repos,

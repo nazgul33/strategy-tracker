@@ -64,7 +64,7 @@ describe('collectBars, the reviewers\' reproductions', () => {
     // 60-day answer compares none of the days that differed: the hold stays and nothing is stored
     t.daily.splits = [{ date: '2026-10-20', numerator: 2, denominator: 1 }]
     expect(await t.collect('30m', '60d')).toBe('terms-changed')
-    expect(t.recorder.calls).toEqual([[{ date: '2026-10-20', numerator: 2, denominator: 1 }]])
+    expect(t.recorder.calls.filter((c) => c.length > 0)).toEqual([[{ date: '2026-10-20', numerator: 2, denominator: 1 }]])
     expect(await hold(t)).toBe(true)
     expect(new Set(t.closes())).toEqual(new Set([HALF]))
     expect(t.stored()).toHaveLength(10)

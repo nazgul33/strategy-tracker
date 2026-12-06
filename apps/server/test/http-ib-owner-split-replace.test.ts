@@ -53,7 +53,7 @@ describe('an owner\'s split entered on a day the run answered already', () => {
     startCycleOn(s, id, '2026-12-01')
     await seedIbFill(s, id, 'buy', 20, 500_000n, '2026-12-02')
     await seedIbFill(s, id, 'sell', 10, 600_000n, '2026-12-03')
-    await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-12-04', numerator: 1, denominator: 20 }, [], null)
+    await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-12-04', numerator: 1, denominator: 20 }, [])
     const answer: number = (await s.req('POST', `/api/ib/runs/${id}/corrections`, { kind: 'split', effectiveOn: '2026-12-04', acceptCycleEnd: true })).body.id
     expect(s.f.ib.cycles).toMatchObject([{ seq: 1 }, { seq: 2, startDate: '2026-12-04' }])
 

@@ -22,7 +22,7 @@ describe('the prices an assumed day is read at', () => {
     await s.sent(A_DAY, DAY_ORDERS)
     // A provider's 2-for-1 recorded for a later day: the stored figures of 12-07 are halved.
     await s.close(A_DAY, 155_100n, 159_000n)
-    await s.f.repos.priceSplitRepo.record({ ticker: A_TICKER, effectiveOn: SPLIT_DAY, numerator: 2, denominator: 1 }, [], null)
+    await s.f.repos.priceSplitRepo.record({ ticker: A_TICKER, effectiveOn: SPLIT_DAY, numerator: 2, denominator: 1 }, [])
     const p = await s.partsAt(READ_ON)
     expect(assumedOf(p).days[0]).toMatchObject({ date: A_DAY, close: 310_200n, high: 318_000n, flag: null, fills: [assumedBuy] })
     // The assumed split of 12-09 then doubles the 12 shares bought at the price of their own day.
@@ -34,7 +34,7 @@ describe('the prices an assumed day is read at', () => {
     await s.sent(A_DAY, DAY_ORDERS)
     // The stored figures of the split day are already in the new shares, as the orders sent that morning are.
     await s.close(A_DAY, 310_200n, 318_000n)
-    await s.f.repos.priceSplitRepo.record({ ticker: A_TICKER, effectiveOn: A_DAY, numerator: 2, denominator: 1 }, [], null)
+    await s.f.repos.priceSplitRepo.record({ ticker: A_TICKER, effectiveOn: A_DAY, numerator: 2, denominator: 1 }, [])
     const p = await s.partsAt(A_NEXT)
     expect(assumedOf(p).days[0]).toMatchObject({ date: A_DAY, close: 310_200n, high: 318_000n, flag: null, fills: [assumedBuy] })
     // The split of that morning comes before the day's fill: nothing was held, and the 12 shares are not doubled.
@@ -56,7 +56,7 @@ describe('the prices an assumed day is read at', () => {
     const s = await assumedSetup()
     await s.sent(A_DAY, DAY_ORDERS)
     await s.close(A_DAY, 155_100n, 159_000n)
-    await s.f.repos.priceSplitRepo.record({ ticker: A_TICKER, effectiveOn: SPLIT_DAY, numerator: 2, denominator: 1 }, [], null)
+    await s.f.repos.priceSplitRepo.record({ ticker: A_TICKER, effectiveOn: SPLIT_DAY, numerator: 2, denominator: 1 }, [])
     await s.f.repos.ibCorrectionRepo.insert({
       runId: s.runId, kind: 'none', effectiveOn: SPLIT_DAY, ratioNum: null, ratioDen: null, shares: null, avgPrice: null, amountCents: null, note: null,
     })

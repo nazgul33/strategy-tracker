@@ -3,7 +3,7 @@ import type { BarSize, IntradayBar } from '@st/market-data/intraday'
 import { skippedSplitLine } from '../src/db/price-bar-adjust'
 import { normTicker } from '../src/db/repos-bars'
 import type { BarSource, DayBar, HoldEvidence, PriceBarRepo, PriceBarStatusRow, PriceSplitRow, SimBar } from '../src/domain/repo-types'
-import { makePriceSplitFake } from './day-fakes'
+import { makePriceSplitFake } from './price-split-fakes'
 
 export interface FakeBarRow extends IntradayBar { ticker: string; barSize: BarSize }
 
@@ -179,6 +179,6 @@ export function makePriceBarFake(splits: () => readonly PriceSplitRow[], now: ()
 export function makePriceBarFakes(now?: () => number) {
   const priceHistory: { ticker: string; tradeDate: string; close: bigint }[] = []
   const bars = makePriceBarFake(() => priceSplits, now)
-  const { priceSplits, priceSplitRepo } = makePriceSplitFake(priceHistory, [], bars)
-  return { rows: bars.rows, priceBarRepo: bars.priceBarRepo, priceSplitRepo, priceSplits, priceHistory, tickerRows: bars.tickerRows }
+  const { priceSplits, priceSplitRepo, priceSplitPendingRepo, pendingSplits } = makePriceSplitFake(priceHistory, bars)
+  return { rows: bars.rows, priceBarRepo: bars.priceBarRepo, priceSplitRepo, priceSplitPendingRepo, priceSplits, pendingSplits, priceHistory, tickerRows: bars.tickerRows }
 }

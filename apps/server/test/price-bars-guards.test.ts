@@ -45,11 +45,11 @@ describe('collectBars, guard 1: the splits of the answer are recorded before its
     expect(t.stored().map((r) => [r.tradeDate, r.close])).toEqual([['2026-12-14', HALF], [TODAY, HALF]])
   })
 
-  test('an answer with no split goes to no recorder', async () => {
+  test('an answer with no split goes to the recorder with an empty list', async () => {
     const t = setup()
     t.intraday.bars = [at(TODAY, 0, WHOLE)]
     expect(await t.collect()).toBe('stored')
-    expect(t.recorder.calls).toEqual([])
+    expect(t.recorder.calls).toEqual([[]])
   })
 })
 
@@ -58,7 +58,7 @@ describe('collectBars, guard 2: a split recorded between the fetch and the store
     const t = setup()
     t.seed([at('2026-12-10', 0, WHOLE), at('2026-12-14', 0, WHOLE)])
     // another price request records the split while this request is out; its answer is not for the collector
-    t.intraday.meanwhile = async () => { await t.f.priceSplitRepo.record({ ticker: TICKER, effectiveOn: SPLIT_DAY, numerator: 2, denominator: 1 }, [], null) }
+    t.intraday.meanwhile = async () => { await t.f.priceSplitRepo.record({ ticker: TICKER, effectiveOn: SPLIT_DAY, numerator: 2, denominator: 1 }, []) }
     t.intraday.bars = [at('2026-12-14', 0, HALF), at('2026-12-14', 1, HALF), at(TODAY, 0, HALF)]
     expect(await t.collect()).toBe('splits-changed')
     // the record adjusted what was stored; the answer's candles are not there
@@ -85,8 +85,8 @@ describe('collectBars, guard 3: a ticker that comes back after months', () => {
     // a ticker back after 90 days asks for 60 days: a 5-day answer beside candles it cannot be compared with is a gap
     expect(await t.collect('30m', '60d')).toBe('stored')
     expect(t.daily.calls).toEqual([[TICKER, OLD_DAY, TODAY]])
-    expect(t.events).toEqual(['daily', 'record', 'fetch', 'store'])
-    expect(t.recorder.calls).toEqual([[{ date: SPLIT_40_DAYS_AGO, numerator: 2, denominator: 1 }]])
+    expect(t.events).toEqual(['daily', 'record', 'fetch', 'record', 'store'])
+    expect(t.recorder.calls).toEqual([[{ date: SPLIT_40_DAYS_AGO, numerator: 2, denominator: 1 }], []])
     expect(t.stored().map((r) => [r.tradeDate, r.close])).toEqual([
       ['2026-09-16', HALF], [OLD_DAY, HALF], ['2026-12-14', HALF], [SPLIT_DAY, HALF], [TODAY, HALF],
     ])
@@ -115,12 +115,12 @@ describe('collectBars, guard 3: a ticker that comes back after months', () => {
     }
   })
 
-  test('a daily answer with no split goes to no recorder and the run goes on', async () => {
+  test('a daily answer with no split goes to the recorder with an empty list and the run goes on', async () => {
     const t = setup()
     t.seed([at(OLD_DAY, 0, WHOLE)])
     t.intraday.bars = [at(TODAY, 0, WHOLE)]
     expect(await t.collect('30m', '60d')).toBe('stored')
-    expect(t.events).toEqual(['daily', 'fetch', 'store'])
+    expect(t.events).toEqual(['daily', 'record', 'fetch', 'record', 'store'])
   })
 
   test('no daily request for a ticker with nothing stored, or whose newest candle the range reaches', async () => {
@@ -181,7 +181,7 @@ describe('collectBars, guard 4: a stored candle that comes back in other terms',
     t.intraday.bars = [at(SPLIT_DAY, 0, HALF / 2n), at(SPLIT_DAY, 1, HALF / 2n), at(TODAY, 0, HALF / 2n)]
     expect(await t.collect()).toBe('terms-changed')
     expect(t.closes()).toEqual([HALF])
-    expect(t.events).toEqual(['fetch'])
+    expect(t.events).toEqual(['fetch', 'record'])
   })
 
   test('the other way, 10.0000 that comes back as 20.0000, is the same', async () => {

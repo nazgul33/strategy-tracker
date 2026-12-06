@@ -15,6 +15,7 @@ import type { HttpDeps } from '../apps/server/src/http/app'
 import type { DayDeps } from '../apps/server/src/pipeline/day'
 import { todayEt } from '../apps/server/src/wire/deps'
 import { makePriceBarsDeps } from '../apps/server/src/wire/price-bars'
+import { cycleStartsOf } from '../apps/server/src/wire/split-cycles'
 import { makeSplitNotice } from '../apps/server/src/wire/split-notice'
 import type { PriceBarsCounts } from '../apps/server/src/pipeline/price-bars'
 import type { E2eCtx } from './e2e-ctx'
@@ -37,7 +38,7 @@ export const tradingDay = (n: number): ISODate => DAYS[n]!
 /** New York's offset from UTC in hours on `date` (daylight saving time from 2027-03-14 to 2027-11-06). */
 const offsetHours = (date: ISODate): number => (date >= '2027-03-14' && date < '2027-11-07' ? 4 : 5)
 // IBCN is the ticker of the Infinite Buying candles story (e2e-ib-candles-kit.ts): its candles come from `shapes`, its base only makes the symbol known
-const BASE: Record<string, number> = { CNDA: 200, CNDB: 300, CNDC: 150, CNDD: 50, CNDE: 120, SPA: 210, SPB: 310, SPC: 160, SPD: 60, SPE: 130, SIMA: 220, SIMB: 320, SIMC: 240, IBCN: 9 }
+const BASE: Record<string, number> = { CNDA: 200, CNDB: 300, CNDC: 150, CNDD: 50, CNDE: 120, SPA: 210, SPB: 310, SPC: 160, SPD: 60, SPE: 130, SRA: 140, SRB: 170, SIMA: 220, SIMB: 320, SIMC: 240, IBCN: 9 }
 // a symbol the provider knows that has no candle in the range: a 200 whose result has no `timestamp` (the fixture intraday-30m-no-rows), as the Infinite Buying simulator's collect step needs it
 const NO_CANDLES = 'ZZNC'
 // session windows in seconds after 04:00 New York: pre 04:00-09:30, regular 09:30-16:00, post 16:00-20:00
@@ -172,6 +173,7 @@ export function makeKit(dayDeps: DayDeps, repos: Repos, pool: Pool) {
     fetchBars: (ticker, from, to) => fetchDailyBarsAndSplits(ticker, from, to, provider.fetch),
     repos,
     today,
+    cycleStarts: cycleStartsOf(repos),
     onRecorded: makeSplitNotice({ repos, allowedChatIds: dayDeps.allowedChatIds, send, lang: 'en', now }),
   })
   const deps: DayDeps = {

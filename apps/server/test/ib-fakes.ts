@@ -271,7 +271,7 @@ export function makeIbFakes(opts: {
   }
   /** The closing record of an accepted cycle end written by itself, for the fake price-split repository's removal (one transaction there). */
   const closeIn = (runId: number, closing: IbClosing) => settleFake.withClosing(runId, closing, () => undefined)
-  /** The corrections as the fake price-split repository's owner answers write them, in its one transaction (`IbAnswerHooks` of `day-fakes.ts`). */
+  /** The corrections as the fake price-split repository's owner answers write them, in its one transaction (`IbAnswerHooks` of `price-split-fakes.ts`). */
   const answers = {
     insert(entry: NewIbCorrection) {
       // the column is an enum: any other kind is refused as the database refuses it

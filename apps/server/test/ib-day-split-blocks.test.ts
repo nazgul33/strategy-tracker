@@ -13,7 +13,7 @@ const rows = (s: Setup) => s.f.ib.logs.map((l) => [l.kind, l.tradeDate])
 type Setup = Awaited<ReturnType<typeof ibDaySetup>>
 
 const provider = (s: Setup, effectiveOn: string, numerator: number, denominator: number) =>
-  s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn, numerator, denominator }, [], null)
+  s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn, numerator, denominator }, [])
 
 /** A run since 12-01 holding 10 shares bought on 12-02, the closes of Friday and Monday at 100.0000 and a pre-market price of 101.0000. */
 async function holding(): Promise<Setup> {
@@ -184,7 +184,7 @@ describe('a blocked split plan sends nothing on any path', () => {
     startCycleOn(s, id, '2026-12-01')
     await seedIbFill(s, id, 'buy', 10, 1_000_000n, '2026-12-02')
     await seedClose(s, 'TQQQ', IB_PREV, 1_000_000n)
-    const split = (day: string, n: number, d: number) => s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: day, numerator: n, denominator: d }, [], null)
+    const split = (day: string, n: number, d: number) => s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: day, numerator: n, denominator: d }, [])
     if (kind === 'merge') {
       await s.f.repos.priceSplitRepo.recordOwner({ ticker: 'TQQQ', effectiveOn: OWNER_ON, numerator: 2, denominator: 1 })
       await split(FRI, 2, 1)

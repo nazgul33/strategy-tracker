@@ -47,6 +47,7 @@ export async function skippedForSplit(o: { jobPremarket?: SetupOpts['premarket']
   })
   const bars = o.bars ?? [bar(FRI, 500_000n), bar(IB_PREV, 500_000n)]
   const record = makeSplitRecorder({
+    cycleStarts: async () => [],
     fetchBars: async () => ({ bars, splits: [] }), repos: s.f.repos, today: () => IB_TODAY, onRecorded: async (split) => after(split),
   })
   return { s, second, after, preCalls, record: () => record('TQQQ', [SPLIT]) }

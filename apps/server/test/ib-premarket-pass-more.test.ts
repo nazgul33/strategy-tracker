@@ -69,7 +69,7 @@ describe('the IB passes replace provisional orders once the day\'s price is stor
       const s = await premarketSetup()
       await s.pass('04:30')
       s.deps.fetchLastClose = async () => ({ date: IB_PREV, close: 100_000n, splits: [{ date: IB_TODAY, numerator: 2, denominator: 1 }] })
-      s.deps.recordSplits = makeSplitRecorder({ fetchBars: async () => { throw new Error('bars down') }, repos: s.f.repos, today: s.deps.today })
+      s.deps.recordSplits = makeSplitRecorder({ cycleStarts: async () => [], fetchBars: async () => { throw new Error('bars down') }, repos: s.f.repos, today: s.deps.today })
       const asked = s.preCalls.length
       s.price.value = 101_000n
       expect(await s.pass('05:00')).toEqual(NONE)

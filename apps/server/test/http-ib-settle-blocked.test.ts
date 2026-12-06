@@ -18,7 +18,7 @@ async function blockedByPair(pair = true) {
   await s.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'TQQQ', tradeDate: ORDER_DAY, price: 310_000n, source: 'premarket' })
   if (pair) {
     await s.f.repos.priceSplitRepo.recordOwner({ ticker: 'TQQQ', effectiveOn: OWNER_ON, numerator: 2, denominator: 1 })
-    await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: PROVIDER_ON, numerator: 2, denominator: 1 }, [], null)
+    await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: PROVIDER_ON, numerator: 2, denominator: 1 }, [])
     expect((await s.detail()).plan).toMatchObject({ blocked: 'split-merge', orders: [] })
   }
   return s

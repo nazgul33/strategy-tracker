@@ -107,7 +107,7 @@ async function splitRun(split: { effectiveOn: string; numerator: number; denomin
   const id = await f.repos.ibRunRepo.create({
     ...defaultIbSettings('TQQQ', 200_000), splits: 20, ticker: 'TQQQ', name: 'ib', costPpm: 0, startDate: '2026-12-01',
   })
-  await f.repos.priceSplitRepo.record({ ticker: 'TQQQ', ...split }, [], null)
+  await f.repos.priceSplitRepo.record({ ticker: 'TQQQ', ...split }, [])
   const fill = (side: 'buy' | 'sell', shares: number, price: bigint, filledOn: string) =>
     f.repos.ibFillRepo.insert({ runId: id, side, shares, price, fee: 0, filledOn, source: 'manual', orderKind: null, orderPrice: null })
   const get = async () => (await f.repos.ibRunRepo.get(id))!
@@ -177,7 +177,7 @@ describe('ensureCycle with an unanswered split', () => {
   test('an unanswered split dated on or after the end morning does not hold the next cycle', async () => {
     // 10 shares bought and sold: the cycle ends on the morning of 2026-12-07 whatever the two splits say.
     const { f, fill, get } = await splitRun({ effectiveOn: '2026-12-07', numerator: 2, denominator: 1 })
-    await f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-12-08', numerator: 3, denominator: 1 }, [], null)
+    await f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-12-08', numerator: 3, denominator: 1 }, [])
     await fill('buy', 10, 1_000_000n, '2026-12-02')
     const sellId = await fill('sell', 10, 1_100_000n, '2026-12-04')
     const r = await ensureCycle(await get(), f.repos, '2026-12-08')
@@ -196,8 +196,8 @@ describe('ensureCycle with an unanswered split', () => {
     const { f, get } = await endedRun()
     f.ib.fills[1]!.price = 1n
     f.ib.fills[0]!.price = 2_000_000_000n
-    await f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-12-09', numerator: 2, denominator: 1 }, [], null)
-    await f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-12-10', numerator: 2, denominator: 1 }, [], null)
+    await f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-12-09', numerator: 2, denominator: 1 }, [])
+    await f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-12-10', numerator: 2, denominator: 1 }, [])
     const run = await get()
     const r = await ensureCycle(run, f.repos, '2026-12-10')
     expect(r.waiting).toBe(false)

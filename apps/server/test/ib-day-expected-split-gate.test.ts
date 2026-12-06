@@ -15,6 +15,7 @@ describe('the IB 07:00 pass: a split recorded while the pass waits', () => {
     const s = await waiting({ premarket: 505_000n })
     const after = makeIbAfterSplit({ repos: s.f.repos, allowedChatIds: ['c1'], send: s.deps.send, lang: 'en', today: () => IB_TODAY, now: AT_07_00 })
     const record = makeSplitRecorder({
+      cycleStarts: async () => [],
       fetchBars: async () => ({ bars: [bar(FRI, 500_000n), bar(IB_PREV, 500_000n)], splits: [] }), repos: s.f.repos, today: () => IB_TODAY, onRecorded: async (split) => after(split),
     })
     const calls: string[] = []

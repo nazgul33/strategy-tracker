@@ -69,6 +69,17 @@ describe('fetchClose and reported splits', () => {
     expect(s.f.priceHistory).toEqual([])
   })
 
+  it('a pending split of the ticker holds the close of an answer that reports none', async () => {
+    const s = setup([], { recordSplits: async () => ({ recorded: 0, pending: 1 }) })
+
+    const res = await quietly(() => fetchCloseOutcome(s.deps, 'AAA', TODAY))
+
+    expect(res.out).toEqual({ checked: null, splitsPending: true })
+    expect(res.logged).toBe(1)
+    expect(s.order).toEqual([])
+    expect(s.f.priceHistory).toEqual([])
+  })
+
   it('a throwing recorder counts as pending', async () => {
     const s = setup([SPLIT], { recordSplits: async () => { throw new Error('recorder broke') } })
 
@@ -80,14 +91,14 @@ describe('fetchClose and reported splits', () => {
     expect(s.f.priceHistory).toEqual([])
   })
 
-  it('works as before without splits and without a recorder', async () => {
+  it('an answer with no split still goes to the recorder, then the close is stored; without a recorder as before', async () => {
     const none = setup(undefined)
     expect(await fetchClose(none.deps, 'AAA', TODAY)).toEqual({ close: 1_000_000n, closeDate: PREV })
-    expect(none.order).toEqual(['persistClose'])
+    expect(none.order).toEqual(['recordSplits', 'persistClose'])
 
     const empty = setup([])
     expect(await fetchClose(empty.deps, 'AAA', TODAY)).toEqual({ close: 1_000_000n, closeDate: PREV })
-    expect(empty.order).toEqual(['persistClose'])
+    expect(empty.order).toEqual(['recordSplits', 'persistClose'])
 
     const noRecorder = setup([SPLIT], { recordSplits: undefined })
     expect(await fetchClose(noRecorder.deps, 'AAA', TODAY)).toEqual({ close: 1_000_000n, closeDate: PREV })
@@ -112,6 +123,7 @@ describe('fetchClose and reported splits', () => {
       { ticker: 'AAA', tradeDate: '2026-12-14', close: 2_020_000n },
     ])
     s.deps.recordSplits = makeSplitRecorder({
+      cycleStarts: async () => [],
       fetchBars: async () => {
         if (provider.fail) throw new Error('provider down')
         const flat = (date: string, close: bigint) => ({ date, open: close, high: close, low: close, close })

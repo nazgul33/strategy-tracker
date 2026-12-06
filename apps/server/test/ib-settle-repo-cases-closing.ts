@@ -147,7 +147,7 @@ export function closingRepoCases(make: () => Promise<SettleRepos>): void {
         const r = await make()
         const { runId, cycleId } = await newRun2(r)
         const ticker = freshTicker()
-        await r.priceSplitRepo.record(owner(ticker), [], null)
+        await r.priceSplitRepo.record(owner(ticker), [])
 
         expect(await r.priceSplitRepo.removeOwner(ticker, day, { runId, closing: closing(runId, cycleId, '2027-01-05', '2027-01-06') })).toBe(false)
         expect(await r.priceSplitRepo.removeOwner(freshTicker(), day, { runId, closing: closing(runId, cycleId, '2027-01-05', '2027-01-06') })).toBe(false)

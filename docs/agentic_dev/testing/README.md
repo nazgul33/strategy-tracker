@@ -10,9 +10,9 @@ The commands and the matrix (which suites need the test MariaDB) are in the "Com
 | --- | --- | --- |
 | [unit-and-db.md](unit-and-db.md) | What `bun test` runs, the DB-gated suites and the ones that make scratch databases, the server test-file name groups by area, server fakes, contract cases and fixtures, the web test fixtures. | `apps/server/test/`, `apps/web/src/testing/` |
 | [e2e-mr-vr.md](e2e-mr-vr.md) | The smoke's shared context, bot handlers and photo helper; its steps before Infinite Buying: the mean-reversion opening, cut-loss, order types, sim drafts, screenshot retention, web upload, the deterministic sim, VR, VR screenshots, the dashboard. | `scripts/e2e.ts`, `scripts/e2e-ctx.ts` |
-| [e2e-ib.md](e2e-ib.md) | The order of the nine Infinite Buying steps, the IB kit, and the IBTQ (orders, reverse mode, splits, cycles), IBAQ (assumed fills) and IBCP (screenshot intake) stories. | `scripts/e2e-ib-stories.ts`, `scripts/e2e-ib-kit.ts` |
-| [e2e-ib-more.md](e2e-ib-more.md) | Infinite Buying steps 5 to 9: IBCN (the candles), IBRV (the reverse threshold), IBPT (the price trigger and the cash correction), IBFV (fills against assumed days), IBSM (a split on its own morning). | `scripts/e2e-ib-candles.ts`, `scripts/e2e-ib-fills.ts` |
-| [e2e-candles.md](e2e-candles.md) | The candle story's order, intraday candles (CNDA to CNDE, holds and "Start again") and candles for simulations (SIMA, SIMB: collect, removal notice, removal). | `scripts/e2e-price-bars.ts`, `scripts/e2e-bar-use.ts` |
+| [e2e-ib.md](e2e-ib.md) | The order of the ten Infinite Buying steps, the IB kit, and the IBTQ (orders, reverse mode, splits, cycles), IBAQ (assumed fills) and IBCP (screenshot intake) stories. | `scripts/e2e-ib-stories.ts`, `scripts/e2e-ib-kit.ts` |
+| [e2e-ib-more.md](e2e-ib-more.md) | Infinite Buying steps 5 to 10: IBCN (the candles), IBRV (the reverse threshold), IBPT (the price trigger and the cash correction), IBFV (fills against assumed days), IBSM (a split on its own morning), IBSA (a corrected split ratio). | `scripts/e2e-ib-candles.ts`, `scripts/e2e-ib-fills.ts` |
+| [e2e-candles.md](e2e-candles.md) | The candle story's order, intraday candles (CNDA to CNDE, holds and "Start again"), the split recorder (SRA, SRB: older splits summed up, a pending split retried, the daily sweep, a corrected ratio) and candles for simulations (SIMA, SIMB: collect, removal notice, removal). | `scripts/e2e-price-bars.ts`, `scripts/e2e-bar-use.ts` |
 | [e2e-calendar-and-sim.md](e2e-calendar-and-sim.md) | The split calendar's candle half (SPA to SPE) and Infinite Buying half (IBSX, IBSY), and the Infinite Buying simulator step (SIMC, SIMD, ZZNC). | `scripts/e2e-split-calendar.ts`, `scripts/e2e-ib-sim.ts` |
 | [tools.md](tools.md) | Scripts outside the tests: the demo seed, the two measuring scripts and the IB log reader `ibRunLog`. | `scripts/demo-seed.ts`, `scripts/measure-ib-routes.ts` |
 | [design-record.md](design-record.md) | The specs, plans and followups behind this folder and the agent docs tree, with its checker and coverage tool | none |
@@ -36,8 +36,8 @@ The order `scripts/e2e.ts` runs:
 | 10 | Value Rebalancing | `scripts/e2e-vr.ts` | [e2e-mr-vr.md](e2e-mr-vr.md#value-rebalancing) |
 | 11 | VR screenshots | `scripts/e2e-vr-capture.ts` | [e2e-mr-vr.md](e2e-mr-vr.md#vr-screenshots) |
 | 12 | The dashboard | `scripts/e2e-dashboard.ts` | [e2e-mr-vr.md](e2e-mr-vr.md#the-dashboard) |
-| 13 | The nine Infinite Buying steps | `scripts/e2e-ib-stories.ts` | [e2e-ib.md](e2e-ib.md#the-nine-infinite-buying-steps-run-in-order) |
-| 14 | The candle story: intraday candles, holds, the split calendar, candles for simulations, the simulator | `scripts/e2e-price-bars.ts` | [e2e-candles.md](e2e-candles.md#the-candle-story-runs-in-order) |
+| 13 | The ten Infinite Buying steps | `scripts/e2e-ib-stories.ts` | [e2e-ib.md](e2e-ib.md#the-ten-infinite-buying-steps-run-in-order) |
+| 14 | The candle story: intraday candles, holds, the split calendar, the split recorder, candles for simulations, the simulator | `scripts/e2e-price-bars.ts` | [e2e-candles.md](e2e-candles.md#the-candle-story-runs-in-order) |
 
 Each story's fakes (the price provider, the chart endpoint, the split calendar's list) are described with the story.
 - Code: `scripts/e2e.ts` (`main`), `scripts/e2e-ctx.ts` (`ok`, `checksPassed`)

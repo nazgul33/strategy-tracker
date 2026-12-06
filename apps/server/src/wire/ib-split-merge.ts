@@ -5,6 +5,7 @@ import type { IbSplitDeps } from '../domain/ib/split-others'
 import { autoMergeSplit } from '../domain/ib/split-merge-run'
 import type { NewPriceSplit } from '../domain/repo-types'
 import { normTicker } from '../domain/ticker'
+import type { RecordedContext } from '../market/splits'
 import { broadcastNotice, type BroadcastDeps } from './broadcast'
 
 export interface IbSplitMergeDeps {
@@ -25,10 +26,10 @@ export interface IbSplitMergeDeps {
  * a provider's split today (the 04:30 pass and the "Try fetching the current price" route ask the provider for splits before they take
  * a lock). Never rejects.
  */
-export function makeIbSplitMerge(deps: IbSplitMergeDeps): (split: NewPriceSplit, replacedOwner: boolean) => Promise<void> {
+export function makeIbSplitMerge(deps: IbSplitMergeDeps): (split: NewPriceSplit, ctx: RecordedContext) => Promise<void> {
   const notify = { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: deps.repos.notificationRepo }
-  return async (split, replacedOwner) => {
-    if (replacedOwner) return
+  return async (split, ctx) => {
+    if (ctx.replacedOwner) return
     const ticker = normTicker(split.ticker)
     try {
       const { outcome, pair } = await autoMergeSplit({ repos: deps.repos, now: nyNowOf(deps) }, split)

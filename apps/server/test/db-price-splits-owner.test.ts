@@ -119,7 +119,7 @@ describeIf('price split repository, owner answers (real repos)', () => {
     const runId = freshRun()
     const other = freshRun()
     const cycleId = freshRun()
-    await repos.priceSplitRepo.record(split(ticker), [], null)
+    await repos.priceSplitRepo.record(split(ticker), [])
     const moved = await repos.ibCorrectionRepo.insert(entry(runId))
     expect(await repos.priceSplitRepo.mergeOwner(ticker, DAY, '2026-12-16', [moved], { runId, closing: closing(runId, cycleId) })).toBe(false)
     expect(await repos.ibSettleRepo.latestForCycle(runId, cycleId)).toBeNull()
@@ -137,7 +137,7 @@ describeIf('price split repository, owner answers (real repos)', () => {
   test('keepApart sets kept_apart: listForTicker reads keptApart true; a day with no owner row answers false', async () => {
     const ticker = freshTicker()
     await repos.priceSplitRepo.recordOwner(split(ticker))
-    await repos.priceSplitRepo.record(split(ticker, '2026-12-20'), [], null)
+    await repos.priceSplitRepo.record(split(ticker, '2026-12-20'), [])
     expect((await repos.priceSplitRepo.listForTicker(ticker)).map((r) => r.keptApart)).toEqual([false, false])
 
     expect(await repos.priceSplitRepo.keepApart(ticker.toLowerCase(), DAY)).toBe(true)

@@ -78,7 +78,7 @@ describe('the IB 04:30 job: the split check', () => {
   test('a recorded split dated today does not explain a jump between the two earlier closes', async () => {
     const { f, deps, runId } = await ibDaySetup()
     await seedCloses(f, 'TQQQ', SPLIT_CLOSES)
-    await f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: IB_TODAY, numerator: 2, denominator: 1 }, [], null)
+    await f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: IB_TODAY, numerator: 2, denominator: 1 }, [])
     expect(await runIbMorning(deps, { last: false })).toEqual({ sent: 0, paused: 1, skipped: 0, failed: 0 })
     expect((await f.repos.ibRunRepo.get(runId))).toMatchObject({ status: 'paused', holdReason: 'split-suspected' })
   })

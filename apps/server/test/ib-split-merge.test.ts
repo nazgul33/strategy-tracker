@@ -7,6 +7,7 @@ import { ibSetup, newIbRun, seedClose, seedIbFill, startCycleOn, type IbSetup } 
 import { addRun, TUE_AM } from './ib-owner-split-fixture'
 import { answer, answerDays, days, depsOf, OWNER_ON, PAIR, paired, PROVIDER_ON, provider, sell, SPLIT } from './ib-split-merge-fixture'
 import { addIbRun, ibFill } from './ib-day-fixture'
+import { ctxOf } from './recorded-ctx'
 
 describe('bookedNothingBetween', () => {
   const pair = { ownerOn: '2026-12-03', providerOn: '2026-12-05', ratioNum: 2, ratioDen: 1 }
@@ -106,7 +107,7 @@ describe('the automatic merge', () => {
       const sent: string[] = []
       const step = makeIbSplitMerge({ repos: s.f.repos, allowedChatIds: ['c1'], send: async (_c, text) => { sent.push(text) }, lang: 'en', today: () => '2026-12-08', now: () => new Date(TUE_AM) })
 
-      await step(SPLIT, false)
+      await step(SPLIT, ctxOf(false))
 
       expect(spy).not.toHaveBeenCalled()
       untouched(s, id)
@@ -164,7 +165,7 @@ describe('the merge step after a recorded split', () => {
   test('merged: one ib-split-merged message, kind ib-split-merge in the notices feed', async () => {
     const { s } = await paired()
     const sent: string[] = []
-    await stepOf(s, sent)(SPLIT, false)
+    await stepOf(s, sent)(SPLIT, ctxOf(false))
     const text = 'TQQQ: the 2-for-1 split you entered for 2026-12-03 is the provider\'s split of 2026-12-04. The answers moved to 2026-12-04 and your entry was removed.'
     expect(sent).toEqual([text])
     expect(s.f.notifications.map((n) => [n.runId, n.text])).toEqual([[null, text]])
@@ -175,7 +176,7 @@ describe('the merge step after a recorded split', () => {
     const { s, id } = await paired()
     const spy = spyOn(s.f.repos.priceSplitRepo, 'mergeOwner')
     const sent: string[] = []
-    await stepOf(s, sent)(SPLIT, true)
+    await stepOf(s, sent)(SPLIT, ctxOf(true))
     expect([spy.mock.calls.length, sent, s.f.notifications]).toEqual([0, [], []])
     expect(answerDays(s, id)).toEqual([OWNER_ON])
   })
@@ -185,7 +186,7 @@ describe('the merge step after a recorded split', () => {
     await addRun(s, 10, 'a')
     await provider(s)
     const sent: string[] = []
-    await stepOf(s, sent)(SPLIT, false)
+    await stepOf(s, sent)(SPLIT, ctxOf(false))
     expect([sent, s.f.notifications]).toEqual([[], []])
   })
 
@@ -194,7 +195,7 @@ describe('the merge step after a recorded split', () => {
     const error = spyOn(console, 'error').mockImplementation(() => {})
     try {
       s.f.repos.priceSplitRepo.listForTicker = async () => { throw new Error('db-down') }
-      await stepOf(s, [])(SPLIT, false)
+      await stepOf(s, [])(SPLIT, ctxOf(false))
       expect(error.mock.calls).toEqual([['[ib-split-merge] merge failed:', 'TQQQ', PROVIDER_ON, 'Error: db-down']])
     } finally {
       error.mockRestore()
@@ -210,7 +211,7 @@ describe('the merge step after a recorded split', () => {
     await seedClose(s, 'TQQQ', '2026-12-07', 900_000n)
     await provider(s)
     const sent: string[] = []
-    await stepOf(s, sent)(SPLIT, false)
+    await stepOf(s, sent)(SPLIT, ctxOf(false))
     expect(answerDays(s, id)).toEqual([PROVIDER_ON])
     expect(days(s)).toEqual([[PROVIDER_ON, 'provider']])
     expect(sent).toHaveLength(1)
@@ -219,7 +220,7 @@ describe('the merge step after a recorded split', () => {
   test('a run whose ticker has no pair is not read: a run on another ticker stays as it is', async () => {
     const { s } = await paired()
     const other = await newIbRun(s, { name: 'spy', ticker: 'SPY' })
-    await stepOf(s, [])(SPLIT, false)
+    await stepOf(s, [])(SPLIT, ctxOf(false))
     expect(s.f.ib.corrections.filter((c) => c.runId === other)).toEqual([])
   })
 })

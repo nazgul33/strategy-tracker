@@ -1,8 +1,8 @@
 import { expect, spyOn } from 'bun:test'
-import { isTradingDay } from '@st/calendar'
+import { isTradingDay, type ISODate } from '@st/calendar'
 import type { OHLCBar, SplitEvent } from '@st/market-data'
 import type { NewPriceSplit } from '../src/domain/repo-types'
-import { makeSplitRecorder } from '../src/market/splits'
+import { makeSplitRecorder, type RecordedContext } from '../src/market/splits'
 import { day } from './bars-fakes'
 import { makeFakes } from './http-fakes'
 
@@ -15,7 +15,8 @@ export const bar = (date: string, close = NEW): OHLCBar => ({ date, open: close,
 
 // Stores a close of OLD for AAA on every trading day of [from, to] and builds a recorder over a provider that answers
 // with a bar of NEW for every trading day asked for.
-export async function setup(opts: { from?: string; to?: string; today?: string } = {}) {
+// `now`: the recorder's clock in epoch ms (the pending rows' retry rule); the real clock without it.
+export async function setup(opts: { from?: string; to?: string; today?: string; now?: number } = {}) {
   const f = makeFakes()
   const { from = '2026-12-01', to = '2026-12-15', today = '2026-12-16' } = opts
   for (let d = from; d <= to; d = day(d)) {
@@ -32,17 +33,31 @@ export async function setup(opts: { from?: string; to?: string; today?: string }
     for (let d = first; d <= last; d = day(d)) if (isTradingDay(d) && !provider.missing.has(d)) bars.push(bar(d, provider.closes[d] ?? NEW))
     return { bars: [...bars, ...provider.extra], splits: provider.splits }
   }
-  // every write the recorder asked for: the split day, the number of bars and the reference price handed in
-  const written: { day: string; bars: number; ref: unknown }[] = []
-  const write = f.repos.priceSplitRepo.record
-  f.repos.priceSplitRepo.record = async (split, bars, ref) => { written.push({ day: split.effectiveOn, bars: bars.length, ref }); return write(split, bars, ref) }
+  // every member the recorder asked `recordGroup` to write: the split day and the number of bars; `groups` counts the `recordGroup` calls and keeps the `historyFrom` bound each was handed
+  const written: { day: string; bars: number }[] = []
+  const groups = { calls: 0, from: [] as string[] }
+  const write = f.repos.priceSplitRepo.recordGroup
+  f.repos.priceSplitRepo.recordGroup = async (ticker, members, bars, historyFrom) => {
+    groups.calls++
+    groups.from.push(historyFrom)
+    for (const m of members) written.push({ day: m.effectiveOn, bars: bars.length })
+    return write(ticker, members, bars, historyFrom)
+  }
   const told: [NewPriceSplit, boolean][] = []
+  const contexts: RecordedContext[] = []
+  // `starts`: the IB cycle starts `cycleStarts` answers (`fail`: it rejects); `reads` counts its calls
+  const cycles = { starts: [] as ISODate[], fail: false, reads: 0 }
   const record = makeSplitRecorder({
-    fetchBars, repos: f.repos, today: () => today,
-    onRecorded: async (split, replacedOwner) => { told.push([split, replacedOwner]) },
+    fetchBars, repos: f.repos, today: () => today, now: opts.now === undefined ? undefined : () => new Date(opts.now!),
+    cycleStarts: async () => {
+      cycles.reads++
+      if (cycles.fail) throw new Error('cycles down')
+      return cycles.starts
+    },
+    onRecorded: async (split, ctx) => { told.push([split, ctx.replacedOwner]); contexts.push(ctx) },
   })
   const closes = async () => Object.fromEntries((await f.repos.priceHistoryRepo.listForTicker('AAA')).map((r) => [r.tradeDate, r.close]))
-  return { f, calls, provider, fetchBars, written, told, record, closes, today }
+  return { f, calls, provider, fetchBars, written, groups, told, contexts, cycles, record, closes, today }
 }
 
 // The recorder logs what it could not do and warns about a refresh with holes; the lines are expected here and kept off

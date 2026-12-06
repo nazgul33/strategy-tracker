@@ -83,7 +83,7 @@ describe('planView with a split block', () => {
 describe('splitMismatchViews', () => {
   test('lists an answer of another ratio, the recorded ratio beside it; an answer of the recorded ratio and an unanswered split are no mismatch', async () => {
     const { f, runId } = await inputs()
-    const split = (day: string, n: number, d: number) => f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: day, numerator: n, denominator: d }, [], null)
+    const split = (day: string, n: number, d: number) => f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: day, numerator: n, denominator: d }, [])
     const answer = (day: string, n: number, d: number) =>
       f.repos.ibCorrectionRepo.insert({ runId, kind: 'split', effectiveOn: day, ratioNum: n, ratioDen: d, shares: null, avgPrice: null, amountCents: null, note: null })
     await split('2026-12-08', 2, 1)
@@ -97,7 +97,7 @@ describe('splitMismatchViews', () => {
 
   test('is empty for a cycle that is not the latest', async () => {
     const { f, runId } = await inputs()
-    await f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-12-08', numerator: 2, denominator: 1 }, [], null)
+    await f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-12-08', numerator: 2, denominator: 1 }, [])
     await f.repos.ibCorrectionRepo.insert({ runId, kind: 'split', effectiveOn: '2026-12-08', ratioNum: 3, ratioDen: 2, shares: null, avgPrice: null, amountCents: null, note: null })
     const parts = await loadIbParts((await f.repos.ibRunRepo.get(runId))!, f.repos, '2026-12-11')
     const first = parts.cycles[0]!

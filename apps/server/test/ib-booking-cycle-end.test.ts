@@ -110,7 +110,7 @@ describe('a sell-out on an assumed split', () => {
     const id = await newIbRun(s, { splits: 20, costPpm: 0 })
     startCycleOn(s, id, '2026-12-01')
     await post(s, id, fill('buy', 10, '100', '2026-12-02'))
-    await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-12-03', numerator: 2, denominator: 1 }, [], null)
+    await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-12-03', numerator: 2, denominator: 1 }, [])
     const sell = (await post(s, id, fill('sell', 20, '60', '2026-12-04'))).body.id
     return { s, id, sell }
   }

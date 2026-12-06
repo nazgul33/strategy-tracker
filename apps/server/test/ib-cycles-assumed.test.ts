@@ -152,7 +152,7 @@ describe('ensureCycle with an assumed split and assumed fills together', () => {
   // The 10 shares become 20 by a 2-for-1 split assumed from 12-03; the orders sent on 12-07 sell the 20 at a close of $16.00.
   async function splitThenSellOut() {
     const s = await holdingTen()
-    await s.f.repos.priceSplitRepo.record({ ticker: A_TICKER, effectiveOn: THU, numerator: 2, denominator: 1 }, [], null)
+    await s.f.repos.priceSplitRepo.record({ ticker: A_TICKER, effectiveOn: THU, numerator: 2, denominator: 1 }, [])
     await s.sent(A_DAY, [order('sell', 'loc', 'quarter', 155_000n, 20)])
     await s.close(A_DAY, 160_000n)
     const held = await s.ensure(A_NEXT)

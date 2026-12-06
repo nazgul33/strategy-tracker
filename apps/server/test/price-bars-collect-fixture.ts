@@ -32,7 +32,7 @@ export function setup(opts: { now?: Date; today?: string } = {}) {
     if (recorder.mode === 'pending') return { recorded: 0, pending: reported.length }
     let recorded = 0
     for (const s of reported) {
-      const outcome = await f.priceSplitRepo.record({ ticker, effectiveOn: s.date, numerator: s.numerator, denominator: s.denominator }, [], null)
+      const outcome = await f.priceSplitRepo.record({ ticker, effectiveOn: s.date, numerator: s.numerator, denominator: s.denominator }, [])
       if (outcome !== 'exists') recorded++
     }
     return { recorded, pending: 0 }

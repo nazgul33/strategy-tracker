@@ -29,9 +29,8 @@ export interface CollectDeps {
   onGained?: (ticker: string, dates: ISODate[]) => void
 }
 
-// Hands splits to the recorder (none: nothing to ask) and says whether one is still pending and whether any was recorded.
+// Hands splits to the recorder, also none (a pending split of the ticker is retried), and says whether one is still pending and whether any was recorded.
 async function recorded(deps: Pick<CollectDeps, 'recordSplits'>, ticker: string, splits: readonly SplitEvent[]): Promise<{ pending: boolean; any: boolean }> {
-  if (splits.length === 0) return { pending: false, any: false }
   const result = await deps.recordSplits(ticker, splits)
   return { pending: result.pending > 0, any: result.recorded > 0 }
 }

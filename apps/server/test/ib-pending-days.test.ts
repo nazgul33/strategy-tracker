@@ -81,7 +81,7 @@ describe('what a day expected', () => {
     const s = await assumedSetup()
     await s.sent(A_DAY, DAY_ORDERS)
     await s.close(A_DAY, 155_100n, 159_000n)
-    await s.f.repos.priceSplitRepo.record({ ticker: A_TICKER, effectiveOn: '2026-12-09', numerator: 2, denominator: 1 }, [], null)
+    await s.f.repos.priceSplitRepo.record({ ticker: A_TICKER, effectiveOn: '2026-12-09', numerator: 2, denominator: 1 }, [])
     const day = (await read(s, [A_DAY])).get(A_DAY)!
     expect(day).toMatchObject({ close: 310_200n, high: 318_000n, checked: true })
     expect(day.rows?.[0]).toMatchObject({ outcome: 'filled', fillPrice: 310_200n })
@@ -91,7 +91,7 @@ describe('what a day expected', () => {
     const s = await assumedSetup()
     await s.sent(A_DAY, DAY_ORDERS)
     await s.close(A_DAY, 155_100n, 159_000n)
-    await s.f.repos.priceSplitRepo.record({ ticker: A_TICKER, effectiveOn: '2026-12-09', numerator: 2, denominator: 1 }, [], null)
+    await s.f.repos.priceSplitRepo.record({ ticker: A_TICKER, effectiveOn: '2026-12-09', numerator: 2, denominator: 1 }, [])
     await s.f.repos.ibCorrectionRepo.insert({
       runId: s.runId, kind: 'none', effectiveOn: '2026-12-09', ratioNum: null, ratioDen: null, shares: null, avgPrice: null, amountCents: null, note: null,
     })

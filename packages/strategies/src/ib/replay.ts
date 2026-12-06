@@ -6,12 +6,19 @@ import { cmpFrac, cmpTenths, reverseExitAbove } from './math'
 import { reverseAboveOn, reverseOnPriceOn } from './reverse'
 import type { IbClose, IbCorrection, IbCycleParams, IbDayKind, IbFill, IbHold, IbMode, IbMorning, IbPriceSplit, IbWarning } from './types'
 
+function isRatioPart(v: number): boolean {
+  return Number.isSafeInteger(v) && v >= 1
+}
+
 /** A stored close in the share basis of `morning`, read through the splits recorded for the ticker. */
 export function ibCloseAt(close: IbClose, priceSplits: readonly IbPriceSplit[], morning: ISODate): bigint {
   let top = 1n
   let bottom = 1n
   for (const s of priceSplits) {
     if (close.date >= s.effectiveOn) continue
+    if (!isRatioPart(s.ratioNum) || !isRatioPart(s.ratioDen)) {
+      throw new Error(`the split of ${s.effectiveOn} has a ratio part that is not a whole number of at least 1`)
+    }
     const happened = !s.denied && morning >= s.effectiveOn
     if (s.adjusted && !happened) {
       top *= BigInt(s.ratioNum)

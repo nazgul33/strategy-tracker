@@ -58,7 +58,7 @@ describe('checkLog and the split block', () => {
     try {
       const s = await holding()
       await s.f.repos.priceSplitRepo.recordOwner({ ticker: 'TQQQ', effectiveOn: OWNER_ON, numerator: 2, denominator: 1 })
-      await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: FRI, numerator: 2, denominator: 1 }, [], null)
+      await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: FRI, numerator: 2, denominator: 1 }, [])
       expect(await runIbMorning(s.deps, { last: true })).toMatchObject({ skipped: 1 })
       const row = s.f.ib.logs[0]!
       expect(await check(s, row)).toMatchObject({ same: true, fields: [], ordersChanged: false, now: { blocked: 'split-merge', orders: [] } })
@@ -91,7 +91,7 @@ describe('checkLog and the split block', () => {
     const { splitBlock: _dropped, splitMismatches: _m, ...state } = JSON.parse(s.f.ib.logs[0]!.stateJson)
     const row = { ...s.f.ib.logs[0]!, stateJson: JSON.stringify(state) }
     await s.f.repos.priceSplitRepo.recordOwner({ ticker: 'TQQQ', effectiveOn: OWNER_ON, numerator: 2, denominator: 1 })
-    await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: FRI, numerator: 2, denominator: 1 }, [], null)
+    await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: FRI, numerator: 2, denominator: 1 }, [])
     const res = await check(s, row)
     expect(res.now).toMatchObject({ blocked: null, splitBlock: null })
     expect(res.now.orders.length).toBeGreaterThan(0)

@@ -181,8 +181,8 @@ describe('an assumed split', () => {
     const f = makeFakes()
     const id = await f.repos.ibRunRepo.create({ ...defaultIbSettings('TQQQ', 200_000), ticker: 'TQQQ', name: 'ib', costPpm: 0, startDate: '2026-12-01' })
     await f.repos.ibFillRepo.insert({ runId: id, side: 'buy', shares: 10, price: 1_000_000n, fee: 0, filledOn: '2026-12-02', source: 'manual', orderKind: null, orderPrice: null })
-    await f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: SPLIT_DAY, numerator: 2, denominator: 1 }, [], null)
-    await f.repos.priceSplitRepo.record({ ticker: 'SOXL', effectiveOn: SPLIT_DAY, numerator: 3, denominator: 1 }, [], null)
+    await f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: SPLIT_DAY, numerator: 2, denominator: 1 }, [])
+    await f.repos.priceSplitRepo.record({ ticker: 'SOXL', effectiveOn: SPLIT_DAY, numerator: 3, denominator: 1 }, [])
     const stored = (await f.repos.ibRunRepo.get(id))!
     const loaded = await loadIbParts(stored, f.repos, '2026-12-09')
     expect(loaded.priceSplits).toMatchObject([{ ticker: 'TQQQ', effectiveOn: SPLIT_DAY, numerator: 2, denominator: 1, source: 'provider' }])

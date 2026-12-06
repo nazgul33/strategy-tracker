@@ -245,6 +245,19 @@ export const priceSplits = mysqlTable('price_splits', {
   pk: primaryKey({ columns: [t.ticker, t.effectiveOn] }),
 }))
 
+// A provider's split the recorder has seen and not yet recorded; the row goes when the split is recorded.
+export const priceSplitPending = mysqlTable('price_split_pending', {
+  ticker: varchar('ticker', { length: 16 }).notNull(),
+  effectiveOn: date('effective_on', { mode: 'string' }).notNull(),
+  numerator: int('numerator').notNull(),
+  denominator: int('denominator').notNull(),
+  quiet: boolean('quiet').notNull(),
+  firstSeenAt: timestamp('first_seen_at', { mode: 'string' }).notNull().defaultNow(),
+  lastTriedAt: timestamp('last_tried_at', { mode: 'string' }).notNull().defaultNow(),
+}, (t) => ({
+  pk: primaryKey({ columns: [t.ticker, t.effectiveOn] }),
+}))
+
 // Calendar-date ranges already fetched in full for a ticker; kept merged so a
 // covered range never triggers a refetch.
 export const barCoverage = mysqlTable('bar_coverage', {
