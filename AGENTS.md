@@ -3,8 +3,13 @@
 ## Important Directive for Agents.
 - You must respond exclusively in English. Never use Chinese (Hanzi) or Russian (Cyrillic) characters under any circumstances, even for code comments or proper nouns.
 - You can use English and/or Korean for UX string resources.
-- You shouldDefault to subagent development with dedicated worktree unless instructed otherwise
+- You should default to subagent development with dedicated worktree unless instructed otherwise
 - Never write any file or run destructive commands outside of git protected directories without asking.
+
+### Model preferences
+- If Anthropic/Claude is available, Opus 5.5 high for overall design and plan, Sonnet 5.5 
+ medium or high for implementation depending on size of the task. When UX building is the main theme of a task, plan and design using Fable 5.2.
+- In case Anthropic/Claude is not available, and Qwen4, Qwen3.8 models should be used.
 
 ## Project overview
 
