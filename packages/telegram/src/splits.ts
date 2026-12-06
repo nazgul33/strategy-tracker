@@ -29,7 +29,8 @@ export interface SplitRecordedView {
 /** Runs as every split text lists them: `#id name`, joined by a comma. */
 export const runList = (runs: Run[]): string => runs.map((r) => `#${r.id} ${r.name}`).join(', ')
 
-/** The first line of the notice: what the provider reported, whether it corrected a ratio or replaced a split entered by hand, and whether the prices were refreshed. */
+/** The first line of the notice: what the provider reported, whether it corrected a ratio or replaced a split entered by hand, and whether the prices were refreshed.
+ * A plain record (not replaced, not amended) always comes with a refresh: the recorder runs nothing for one with no stored price before it. */
 export function renderSplitRecordedHead(
   v: Pick<SplitRecordedView, 'ticker' | 'effectiveOn' | 'numerator' | 'denominator' | 'replacedOwner' | 'refreshed' | 'amendedFrom'>, lang: Lang,
 ): string {

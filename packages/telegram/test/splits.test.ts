@@ -115,9 +115,9 @@ describe('renderSplitRecorded: refreshed or not, a corrected ratio, older splits
   const PLAIN_KO = 'TQQQ: 가격 제공처가 이제 2026-12-08의 2대 1 분할을 보고합니다. 직접 입력한 분할을 대체했습니다. 그 이전 날짜의 저장된 가격이 없어 바뀐 가격은 없습니다.'
   const AMEND = { numerator: 3, denominator: 2 }
   const AMENDED_EN = 'TQQQ: the provider now reports the split of 2026-12-08 as 2-for-1; it was recorded as 3-for-2. The record and the stored prices were corrected.'
-  const AMENDED_KO = 'TQQQ: 가격 제공처가 이제 2026-12-08의 분할을 2대 1(으)로 보고합니다. 기록된 비율은 3대 2였습니다. 기록과 저장된 가격을 바로잡았습니다.'
+  const AMENDED_KO = 'TQQQ: 가격 제공처가 이제 2026-12-08의 분할을 2대 1(으)로 보고합니다. 기록되어 있던 비율: 3대 2. 기록과 저장된 가격을 바로잡았습니다.'
   const AMENDED_PLAIN_EN = 'TQQQ: the provider now reports the split of 2026-12-08 as 2-for-1; it was recorded as 3-for-2. The record was corrected; no stored price is dated before it.'
-  const AMENDED_PLAIN_KO = 'TQQQ: 가격 제공처가 이제 2026-12-08의 분할을 2대 1(으)로 보고합니다. 기록된 비율은 3대 2였습니다. 기록을 바로잡았습니다. 그 이전 날짜의 저장된 가격은 없습니다.'
+  const AMENDED_PLAIN_KO = 'TQQQ: 가격 제공처가 이제 2026-12-08의 분할을 2대 1(으)로 보고합니다. 기록되어 있던 비율: 3대 2. 기록을 바로잡았습니다. 그 이전 날짜의 저장된 가격은 없습니다.'
 
   test('refreshed absent or true renders as today; false uses the plain head of a replacing record', () => {
     expect(renderSplitRecorded(view({ refreshed: true }), 'en')).toBe([HEAD_EN, NONE_EN].join('\n'))

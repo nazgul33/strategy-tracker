@@ -50,7 +50,7 @@ describe('makeSplitNotice: a corrected ratio', () => {
     const s = setup({ lang: 'ko', ib: [run(200001, 'Assuming')] })
     await s.notice(AMENDED, ctxOf(false, { amendedFrom: FROM }))
     expect(s.sent[0]![1].split('\n')).toEqual([
-      'TQQQ: 가격 제공처가 이제 2026-12-08의 분할을 3대 1(으)로 보고합니다. 기록된 비율은 2대 1였습니다. 기록과 저장된 가격을 바로잡았습니다.',
+      'TQQQ: 가격 제공처가 이제 2026-12-08의 분할을 3대 1(으)로 보고합니다. 기록되어 있던 비율: 2대 1. 기록과 저장된 가격을 바로잡았습니다.',
       '분할을 가정하던 IB 런은 이제 3대 1(으)로 가정하며 장부가 바뀝니다. 오늘 주문을 보낸 활성 런은 주문이 바뀌었으면 대체 안내와 함께 다시 받습니다: #200001 Assuming.',
     ])
   })

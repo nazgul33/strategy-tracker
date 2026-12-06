@@ -8,11 +8,11 @@ export const SPLITS_CATALOG: Record<string, MsgEntry> = {
   },
   'split-amended-head': {
     en: '{ticker}: the provider now reports the split of {date} as {num}-for-{den}; it was recorded as {oldNum}-for-{oldDen}. The record and the stored prices were corrected.',
-    ko: '{ticker}: 가격 제공처가 이제 {date}의 분할을 {num}대 {den}(으)로 보고합니다. 기록된 비율은 {oldNum}대 {oldDen}였습니다. 기록과 저장된 가격을 바로잡았습니다.',
+    ko: '{ticker}: 가격 제공처가 이제 {date}의 분할을 {num}대 {den}(으)로 보고합니다. 기록되어 있던 비율: {oldNum}대 {oldDen}. 기록과 저장된 가격을 바로잡았습니다.',
   },
   'split-amended-head-plain': {
     en: '{ticker}: the provider now reports the split of {date} as {num}-for-{den}; it was recorded as {oldNum}-for-{oldDen}. The record was corrected; no stored price is dated before it.',
-    ko: '{ticker}: 가격 제공처가 이제 {date}의 분할을 {num}대 {den}(으)로 보고합니다. 기록된 비율은 {oldNum}대 {oldDen}였습니다. 기록을 바로잡았습니다. 그 이전 날짜의 저장된 가격은 없습니다.',
+    ko: '{ticker}: 가격 제공처가 이제 {date}의 분할을 {num}대 {den}(으)로 보고합니다. 기록되어 있던 비율: {oldNum}대 {oldDen}. 기록을 바로잡았습니다. 그 이전 날짜의 저장된 가격은 없습니다.',
   },
   'split-amended-ib': {
     en: 'IB runs that assumed the split now assume it as {num}-for-{den}, and their books change. An active run whose orders were sent today gets them again, with the replace line, when they changed: {list}.',
