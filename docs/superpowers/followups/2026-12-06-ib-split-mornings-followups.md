@@ -13,6 +13,7 @@ Read before a deploy on a trading day: a pass runs at start-up.
 - **A deploy on a trading day between 04:30 and the cutoff (15:00; 12:00 on an early-close day) runs a pass at start-up**: runs not served yet that morning are tried at once. The operational note of 194.12 (do not restart the server between 04:15 and 07:05) is withdrawn.
 - **Rows written before the deploy are read as written**: a split-wait day skipped before the deploy has no hold and counts as it did; a `no-data` hold dated the deploy day is left out of that day's plan from the deploy on, and a send deletes it.
 - **The first days after the deploy**: messages about runs that cannot be sent come at 04:30 instead of 07:00; a run with nothing out may get its orders late in the day; watch the `[jobs] ib morning` lines from 07:00 on, which read `idle` on a normal day.
+- **Retry passes count a run that is still waiting as `failed`, all day**: a run skipped `unsettled` (or blocked by anything that has not cleared) is not served, so every `retry` pass of the day counts it `failed` in its `[jobs] ib morning` line. That is expected, not an error; `idle` means no run is left to serve.
 - **The owner's production checks of #194 (194.10, 194.11), on the first real split morning of an IB ticker.** Report these, and #194 can close:
   1. The split was listed ahead of its day: the split calendar's advance message.
   2. The `[jobs] ib morning` lines from 04:30.
@@ -39,6 +40,8 @@ The ten points the plan lists ("Where the spec cannot be built as written"):
 The controller's rulings and authorised changes while the plan ran (`.superpowers/sdd/2026-12-06-ib-split-mornings/progress.md` is the record):
 
 - **F1**: a sending plan reader (`resendIfChanged` and the readers behind the shared sender) answers blocked or null while `price_split_pending` holds a row for the ticker, so a send waits for the record. Cost if wrong: "Resend" on a pending ticker waits for the record. It is carried by `IbSendDeps` in five files.
+- **F1, the final review's amendment**: the order day's plan itself is blocked `split-pending` while `price_split_pending` holds a row for the ticker (`readForPlan` reads it; `planView` takes `splitPending`, no last close, no orders), so the run page and the Orders panel show the block all day (`ib.blocked.splitPending`, en/ko) and "Resend" answers 409 `ib-nothing-to-send` through the plan; `splitPendingFor` stays as a second line of defence. `IbReadDeps` gained a sibling `IbPlanDeps` (the plan's deps with `priceSplitPendingRepo`); `IbSendDeps` is its alias.
+- **Final review, minor fixes**: `splitSuspected`'s `last` flag is `late` (a `retry` or `final` pass); `skippedDay` asked as `split-pending` keeps an `unsettled` or `no-funds` plan's own reason (no hold); a start-up from 04:15 to before 04:30 reads a stale split calendar and answers `outside`, so a restart in that window no longer plans on yesterday's list.
 - **F6**: the sender takes a caller label (`a recorded split`, `a calendar read`, `a dismissal`) and logs one line per run sent, `ib orders sent after <label>: { runId, ticker }`; its other lines keep the prefix `ib orders after <label>`. The spec's deploy note named a log line that a clean send never wrote.
 - **F15**: the Settings list's `run` state uses the explicit rule (a `split` or `manual` correction of a run on the ticker, on or after the entry's day and no more than three trading days after it); see the known limits for the difference from the per-run unblock.
 - **Task 2**: the Korean text of the merge skip writes `{ownerOn}자로` where the spec's table had `{ownerOn}로` (the spec table was updated); two Korean assertions of existing tests that are the twins of listed heads were changed to the new text (`ib-assumed-days.test.ts`, the first Korean text; `ib-day-retry.test.ts`, 'the last pass says it in Korean too').
@@ -70,6 +73,7 @@ What the plan's reviews added:
 - A dismissal request waits for the pre-market request and the Telegram sends (tens of seconds at worst) while the button stays busy.
 - A quiet or alone record can trigger `ib-split-merged` or `ib-split-merge-ask` naming a provider split the owner was never told about.
 - The Settings list's `run` state counts a correction on the entry's day and up to three trading days after it, while the per-run unblock counts any later one: a correction five days later unblocks the run but the board asks again ([the doc line](../../agentic_dev/shared/split-decisions.md)).
+- A pass's own message and a trigger's replacement can arrive out of order: when a trigger (a settle, a candle step, a calendar read, a dismissal) takes the run lock between the pass's row write and its send, the trigger's message may reach Telegram before the pass's own. The window is small and is now open all day (the retry passes run until the cutoff).
 
 Resolved here from older followups (those files stay as the record):
 
