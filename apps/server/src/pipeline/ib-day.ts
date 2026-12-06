@@ -158,7 +158,7 @@ async function planRun(deps: DayDeps, listed: IbRunRow, today: ISODate, pass: Pa
 
   const corrections = await repos.ibCorrectionRepo.listForRun(listed.id)
   const recorded = await repos.priceSplitRepo.listForTicker(listed.ticker)
-  if (splitSuspected({ closes, corrections, recorded, prev, prev2, last: pass.late })) {
+  if (splitSuspected({ closes, corrections, recorded, prev, prev2, late: pass.late })) {
     const prevClose = closeOn(closes, prev2)
     const evidence: IbHoldEvidence = lastClose !== null && prevClose !== null
       ? { splitTrigger: 'closes', priceBefore: prevClose, priceAfter: lastClose }
