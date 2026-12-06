@@ -17,7 +17,10 @@ export async function boardOf(deps: DayDeps, today: ISODate): Promise<SplitBoard
   if (!priceBars || !splitCalendar) return null
   const tracked = (await tickerList(deps, splitCalendar.ownerTickers, () => simBarTickers(priceBars.repo, today))).map((x) => x.ticker)
   return loadSplitBoard({
-    repos: { splitCalendarRepo: splitCalendar.repo, priceSplitRepo: deps.repos.priceSplitRepo, priceBarRepo: priceBars.repo, priceHistoryRepo: deps.repos.priceHistoryRepo },
+    repos: {
+      splitCalendarRepo: splitCalendar.repo, priceSplitRepo: deps.repos.priceSplitRepo, priceBarRepo: priceBars.repo, priceHistoryRepo: deps.repos.priceHistoryRepo,
+      ibRunRepo: deps.repos.ibRunRepo, ibCorrectionRepo: deps.repos.ibCorrectionRepo,
+    },
     today,
     tracked,
   })

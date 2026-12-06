@@ -32,6 +32,11 @@ describe('the split calendar texts', () => {
     for (const key of NEW_KEYS.filter((k) => k !== 'settings.splits.ratioRaw')) expect(koEntries[key], key).not.toBe(enEntries[key]);
   });
 
+  test('the state of an entry a run answered is worded in both languages', () => {
+    expect(enEntries['settings.splits.state.run']).toBe('Answered on a run');
+    expect(koEntries['settings.splits.state.run']).toBe('런에서 답함');
+  });
+
   test('the list is titled as Telegram calls it', () => {
     expect(enEntries['settings.decisions.title']).toBe('Needs your decision');
     expect(koEntries['settings.decisions.title']).toBe('결정이 필요한 항목');

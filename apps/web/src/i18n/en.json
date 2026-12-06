@@ -1037,6 +1037,7 @@
   "settings.splits.state.gone": "Gone from the calendar",
   "settings.splits.state.owner": "Entered by you",
   "settings.splits.state.recorded": "Recorded",
+  "settings.splits.state.run": "Answered on a run",
   "settings.splits.state.upcoming": "Upcoming",
   "settings.splits.state.waiting": "Waiting for the provider",
   "settings.splits.title": "Split calendar",

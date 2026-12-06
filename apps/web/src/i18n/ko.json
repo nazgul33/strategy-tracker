@@ -1037,6 +1037,7 @@
   "settings.splits.state.gone": "일정에서 사라짐",
   "settings.splits.state.owner": "직접 입력함",
   "settings.splits.state.recorded": "기록됨",
+  "settings.splits.state.run": "런에서 답함",
   "settings.splits.state.upcoming": "예정",
   "settings.splits.state.waiting": "가격 제공처 대기 중",
   "settings.splits.title": "분할 일정",

@@ -5,7 +5,7 @@ import { ratioWords } from '../splitratio';
 import { Button, EmptyNote, SectionTitle, TableWrap, Td, Th } from './ui';
 
 /** The server takes a dismissal until a provider's split records the entry; a dismissal can be taken back. */
-const DISMISSIBLE = new Set(['upcoming', 'waiting']);
+const DISMISSIBLE = new Set(['upcoming', 'waiting', 'run']);
 
 // newest day first, then by ticker
 const newestFirst = (a: SplitEntryRowDto, b: SplitEntryRowDto): number =>

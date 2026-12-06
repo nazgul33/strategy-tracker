@@ -84,6 +84,7 @@ The board ([Split decisions](split-decisions.md#the-board)) gives each entry it 
 | `decision` | an open `not-seen` or `ratios-differ` item ([Split decisions](split-decisions.md#not-seen)) |
 | `recorded` | a provider's split near it (`recordedBy`) |
 | `owner` | answered by an owner's split only |
+| `run` | answered on an Infinite Buying run: an `active` or `paused` run on the ticker has a `split` or `manual` correction on the entry's day or up to three trading days after it ([Split decisions](split-decisions.md#not-seen)) |
 | `waiting` | its day is today or past |
 | `upcoming` | its day is after today |
 
