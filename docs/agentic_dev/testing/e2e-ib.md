@@ -13,7 +13,7 @@ Main code: `scripts/e2e-ib-stories.ts`, `scripts/e2e-ib-kit.ts`, `scripts/e2e-ib
 | 1 | `scripts/e2e-ib.ts` | IBTQ | [orders, reverse mode, splits and cycles](#ibtq-orders-reverse-mode-splits-and-cycles) |
 | 2 | `scripts/e2e-ib-assumed.ts` | IBAQ | [assumed fills](#ibaq-assumed-fills) |
 | 3 | `scripts/e2e-ib-capture.ts` | IBCP | [screenshot intake](#ibcp-screenshot-intake) |
-| 4 | `scripts/e2e-split-calendar-ib.ts` | IBSX, IBSY | [the split calendar's Infinite Buying half](e2e-calendar-and-sim.md#the-split-calendar-infinite-buying-half) |
+| 4 | `scripts/e2e-split-calendar-ib.ts` | IBSX, IBSY, IBSZ | [the split calendar's Infinite Buying half](e2e-calendar-and-sim.md#the-split-calendar-infinite-buying-half) |
 | 5 | `scripts/e2e-ib-candles.ts` | IBCN | [Infinite Buying reads the candles](e2e-ib-more.md#ibcn-infinite-buying-reads-the-candles) |
 | 6 | `scripts/e2e-ib-reverse.ts` | IBRV | [the reverse threshold](e2e-ib-more.md#ibrv-the-reverse-threshold) |
 | 7 | `scripts/e2e-ib-price.ts` | IBPT | [the price trigger and the narrowed cash correction](e2e-ib-more.md#ibpt-the-price-trigger-and-the-narrowed-cash-correction) |

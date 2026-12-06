@@ -1,5 +1,5 @@
 /**
- * The split calendar, the Infinite Buying half of the operator e2e (the candle half is e2e-split-calendar.ts): two runs on tickers of their own over the
+ * The split calendar, the Infinite Buying half of the operator e2e (the candle half is e2e-split-calendar.ts): three runs on tickers of their own over the
  * trading days after the screenshot story, through the real HTTP app, the real 04:30 and calendar jobs (the calendar's list is a fake behind the real
  * reader) and the real split recorder, wired as main.ts wires it (the owner is told, then a skipped run gets its orders).
  *   IBSX  the calendar lists a 2-for-1 split on day 3 and the provider does not report it before 09:40: the first read of the empty table asks 180 days
@@ -9,56 +9,34 @@
  *         split shown as assumed, the day hold gone); a second report sends nothing.
  *   IBSY  a 3-for-2 split on its day 3 that the provider never reports: the same morning; the owner enters the split by hand, which sends nothing by
  *         itself, and "Resend" sends the orders (the day hold gone).
+ *   IBSZ  (e2e-split-calendar-ibsz.ts) entries that go away: a 2-for-1 the list drops on day 2 (the orders go out when the read finds it gone) and
+ *         a 3-for-2 on day 3 that the owner dismisses (the orders go out on the dismissal).
  */
 import { addDays, nextTradingDay, prevTradingDay, type ISODate } from '../packages/calendar/src/index'
 import { parseUsd as usd } from '../packages/core/src/money'
 import { t } from '../packages/telegram/src/i18n'
 import { renderSplitRecorded, runList } from '../packages/telegram/src/splits'
-import type { getRepos } from '../apps/server/src/db/repos'
 import type { HttpDeps } from '../apps/server/src/http/app'
 import type { DayDeps } from '../apps/server/src/pipeline/day'
 import { jsonOf, type E2eCtx } from './e2e-ctx'
 import { P } from './e2e-ib-capture-kit'
-import { makeIbKit, type IbKit } from './e2e-ib-kit'
+import { makeIbKit } from './e2e-ib-kit'
+import { closeOthers, dayRows, days, head, pass, same, table, type Day3, type Real } from './e2e-split-calendar-ib-kit'
+import { ibsz } from './e2e-split-calendar-ibsz'
 import { advance, calendarDeps, entryOf, makeList, runsOn, type FakeList } from './e2e-split-calendar-kit'
 
-type Day3 = [ISODate, ISODate, ISODate]
-type Real = ReturnType<typeof getRepos>
-const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
-const days = (first: ISODate, n: number): ISODate[] => {
-  const out = [first]
-  while (out.length < n) out.push(nextTradingDay(out.at(-1)!))
-  return out
-}
-/** A table of the fake provider: `first` is the day before the story's first day. */
-const table = (first: ISODate, values: string[]): Record<string, string> => Object.fromEntries(days(first, values.length).map((d, n) => [d, values[n]!]))
+export { closeOthers }
 
 export async function checkIbSplitCalendar(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, sent: readonly { text: string }[], real: Real): Promise<void> {
   const list = makeList()
-  const all = days(nextTradingDay(P(14)), 6)
+  const all = days(nextTradingDay(P(14)), 9)
   const first: Day3 = [all[0]!, all[1]!, all[2]!]
   const second: Day3 = [all[3]!, all[4]!, all[5]!]
+  const third: Day3 = [all[6]!, all[7]!, all[8]!]
   await providerReports(c, dayDeps, http, sent, real, list, first)
   await ownerEnters(c, dayDeps, http, sent, real, list, second)
+  await ibsz(c, dayDeps, http, sent, real, list, third)
 }
-
-/** Closes the runs of the stories before this one, so that the 04:30 job serves the run of this story alone. */
-export async function closeOthers(k: IbKit): Promise<void> {
-  for (const r of ((await k.get('/ib/runs')) as any[]).filter((x) => x.status !== 'closed')) {
-    k.c.ok((await k.send('PATCH', `/ib/runs/${r.id}`, { status: 'closed' })).status === 200, `the earlier run #${r.id} is closed before this story`)
-  }
-}
-
-/** One pass of the 04:30 job family at `hhmm`: its counts and the new messages about the ticker. */
-async function pass(k: IbKit, day: ISODate, hhmm: string, last = false) {
-  k.clock(day, hhmm)
-  const before = k.texts().length
-  const counts: any = await k.job(day, last)
-  return { counts, msgs: k.texts().slice(before) }
-}
-
-const head = (name: string, ticker: string, date: ISODate): string => t('ib-orders-head', 'en', { name, ticker, date, cycle: 1 })
-const dayRows = async (k: IbKit, day: ISODate): Promise<string[]> => (await k.log()).filter((e) => e.tradeDate === day).map((e) => e.kind).sort()
 
 // ---- IBSX: the provider reports the split at 09:40 ------------------------------------------------------------------------------------
 async function providerReports(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, sent: readonly { text: string }[], real: Real, list: FakeList, [d1, d2, d3]: Day3): Promise<void> {

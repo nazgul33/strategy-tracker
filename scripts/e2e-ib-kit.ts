@@ -174,9 +174,9 @@ export function makeIbKit(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, sent: rea
     job: (day: ISODate, last = false) => runIbMorning(deps(day), { kind: last ? 'retry' : 'early' }),
     /** The job's dependencies of `day`. */
     deps,
-    /** The split calendar job at 04:15 on `day`, with the clock set to it and the dependencies given (the fake list and the real repositories). */
-    calendar: (day: ISODate, splitCalendar: NonNullable<DayDeps['splitCalendar']>) => {
-      clock(day, '04:15')
+    /** The split calendar job at `hhmm` (04:15 by default) on `day`, with the clock set to it and the dependencies given (the fake list and the real repositories). */
+    calendar: (day: ISODate, splitCalendar: NonNullable<DayDeps['splitCalendar']>, hhmm = '04:15') => {
+      clock(day, hhmm)
       return runSplitCalendar({ ...deps(day), now: () => http.now!(), splitCalendar })
     },
     /** What a price request does when the provider reports its splits as of `day`: they go to the recorder (the clock is the caller's). */
