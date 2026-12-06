@@ -22,8 +22,8 @@ import { noticeSplitFractions } from '../wire/ib-split-fraction'
 import { finalizePass } from '../wire/ib-premarket'
 import { fetchClose, fetchCloseOutcome } from './close'
 import type { DayDeps } from './day'
-import { skippedDay, servedToday, type IbOutcome } from './ib-day-skip'
-import { ibMorningBusy, ibMorningIdle, registerPass } from './ib-morning-state'
+import { skippedDay, servedToday, unsentAtFinal, type IbOutcome } from './ib-day-skip'
+import { ibMorningBusy, ibMorningIdle, noticeOnce, registerPass } from './ib-morning-state'
 import { notifyDay } from './notify'
 
 export { ibMorningBusy, ibMorningIdle }
@@ -46,6 +46,8 @@ type Outcome = IbOutcome
  * The first pass that finds a run blocked writes its skipped day (one row, a day hold for the reasons that hold the day, one message); later
  * passes count it `failed` and write nothing. A `retry` or `final` pass (from 07:00) serves only the runs not served yet (`servedToday`),
  * asks the provider only for their tickers, and answers `idle` with none left; `early` passes (04:30, 05:00, 06:00) list every run.
+ * The `final` pass, after serving, sends `ib-unsent-final` to each run still holding its day (`unsentAtFinal`). A run's error message and the
+ * list's go once a day (`noticeOnce`); every failure is logged.
  */
 export function runIbMorning(deps: DayDeps, opts: { kind: IbPassKind }): Promise<IbMorningResult> {
   return registerPass(ibMorningPass(deps, opts))
@@ -60,14 +62,18 @@ async function ibMorningPass(deps: DayDeps, opts: { kind: IbPassKind }): Promise
     runs = (await deps.repos.ibRunRepo.list()).filter((r) => r.status === 'active' || r.status === 'paused')
   } catch (e) {
     console.error('ib morning run list failed:', String(e))
-    await notifyDay(deps, null, t('ib-warn-list-error', deps.digestLang), 'ib-list-error')
+    if (noticeOnce(deps.repos, `list-error|${today}`)) await notifyDay(deps, null, t('ib-warn-list-error', deps.digestLang), 'ib-list-error')
     return { ...counts, failed: 1 }
   }
   const late = opts.kind !== 'early'
+  const listed = runs
   if (late) {
     const open: IbRunRow[] = []
     for (const run of runs) if (!(await servedOrUnknown(deps, run, today))) open.push(run)
-    if (open.length === 0) return 'idle'
+    if (open.length === 0) {
+      if (opts.kind === 'final') await unsentAtFinal(deps, listed, today)
+      return 'idle'
+    }
     runs = open
   }
   const pending = await askForSplits(deps, runs, today)
@@ -77,6 +83,7 @@ async function ibMorningPass(deps: DayDeps, opts: { kind: IbPassKind }): Promise
     const outcome = await processRun(deps, run, today, { late, splitPending: pending.has(run.ticker) })
     if (outcome !== 'nothing') counts[outcome]++
   }
+  if (opts.kind === 'final') await unsentAtFinal(deps, listed, today)
   return counts
 }
 
@@ -119,7 +126,9 @@ async function processRun(deps: DayDeps, run: IbRunRow, today: ISODate, pass: Pa
     return await planRun(deps, run, today, pass)
   } catch (e) {
     console.error('ib morning run failed:', { runId: run.id, ticker: run.ticker }, String(e))
-    await notifyDay(deps, run.id, t('ib-warn-run-error', deps.digestLang, { id: run.id, ticker: run.ticker }), 'run-error')
+    if (noticeOnce(deps.repos, `run-error|${run.id}|${today}`)) {
+      await notifyDay(deps, run.id, t('ib-warn-run-error', deps.digestLang, { id: run.id, ticker: run.ticker }), 'run-error')
+    }
     return 'failed'
   }
 }

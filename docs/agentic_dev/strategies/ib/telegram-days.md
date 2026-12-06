@@ -31,10 +31,13 @@ The Korean of `ib-skipped-split-merge` writes the owner's day as "{ownerOn}자�
 
 ## The final message
 `ib-unsent-final`, by `renderIbUnsentFinal({ name, ticker, date, until, close })`: "{name}  {ticker} — Today's orders ({date}) were not sent, and the app has stopped trying ({until} New York). The day is held: it does not count toward reverse mode. Once the run is unblocked before {close}, "Resend to Telegram" on the run's page still sends them." `{until}` is the cutoff (`15:00`, or `12:00` before a 13:00 close) and `{close}` the day's close (`16:00` or the early close), both `HH:MM`. The Korean avoids a particle after either placeholder.
-- Code: `packages/telegram/src/ib.ts` (`renderIbUnsentFinal`), `packages/telegram/src/i18n-ib.ts` (`IB_CATALOG`)
-- Tests: `packages/telegram/test/ib-skipped-lines.test.ts`
+
+The `final` pass sends it after serving every run (`unsentAtFinal`, also when the pass answers `idle`), once to each active run that has a day hold dated today and no `morning` or `resend` row today, kind `ib-skipped`. A run sent at any hour (a pass, "Resend") has no hold left and gets none; a run skipped `unsettled` or `no-funds` has no hold and gets none. It is the only sender of this text. A failure is logged (`ib final message failed:`) and never thrown.
+- Code: `packages/telegram/src/ib.ts` (`renderIbUnsentFinal`), `packages/telegram/src/i18n-ib.ts` (`IB_CATALOG`), `apps/server/src/pipeline/ib-day-skip.ts` (`unsentAtFinal`)
+- Tests: `packages/telegram/test/ib-skipped-lines.test.ts`, `apps/server/test/ib-day-final.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-06-ib-split-mornings-design.md` (Texts)
 
 ## Errors of the 04:30 job
-`ib-warn-run-error` ("IB run error — run #{id} ({ticker}) could not be processed this morning. Open the run's page in the web app to check it.", kind `run-error`) when a run's planning throws; `ib-warn-list-error` (kind `ib-list-error`, no run id) when the run list cannot be read.
-- Code: `apps/server/src/pipeline/ib-day.ts` (`processRun`, `ibMorningPass`)
+`ib-warn-run-error` ("IB run error — run #{id} ({ticker}) could not be processed this morning. Open the run's page in the web app to check it.", kind `run-error`) when a run's planning throws; `ib-warn-list-error` (kind `ib-list-error`, no run id) when the run list cannot be read. Each goes once a day: `ib-warn-run-error` once per run and day, `ib-warn-list-error` once a day (`noticeOnce` over the repositories object, keys `run-error|{runId}|{today}` and `list-error|{today}`, kept in memory, so a restart tells again); every failure is still logged on every pass.
+- Code: `apps/server/src/pipeline/ib-day.ts` (`processRun`, `ibMorningPass`), `apps/server/src/pipeline/ib-morning-state.ts` (`noticeOnce`)
+- Tests: `apps/server/test/ib-day-final.test.ts`

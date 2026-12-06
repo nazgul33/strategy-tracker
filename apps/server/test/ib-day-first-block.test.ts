@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { OHLCBar, SplitEvent } from '@st/market-data'
 import { t } from '@st/telegram/i18n'
+import { renderIbUnsentFinal } from '@st/telegram/ib'
 import { settleAsAssumed } from '../src/domain/ib/settle'
 import { makeSplitRecorder } from '../src/market/splits'
 import { runIbMorning } from '../src/pipeline/ib-day'
@@ -117,7 +118,7 @@ describe('the first pass that finds a run blocked', () => {
     }
   })
 
-  test('a later pass that finds it still blocked writes and sends nothing and counts failed', async () => {
+  test('a later pass that finds it still blocked writes nothing, counts failed, and only the final pass sends the unsent message', async () => {
     const restore = silence()
     try {
       const s = await waiting()
@@ -125,8 +126,9 @@ describe('the first pass that finds a run blocked', () => {
       for (const kind of ['early', 'retry', 'retry', 'final'] as const) expect(await runIbMorning(s.deps, { kind })).toEqual({ ...none, failed: 1 })
       expect(kinds(s)).toEqual([['skipped', IB_TODAY]])
       expect(s.f.ib.holds).toEqual(holdOf(s))
-      expect(s.sent).toHaveLength(1)
-      expect(s.f.notifications).toHaveLength(1)
+      expect(s.sent).toHaveLength(2)
+      expect(s.sent[1]).toBe(renderIbUnsentFinal({ name: 'Tq', ticker: 'TQQQ', date: IB_TODAY, until: '15:00', close: '16:00' }, 'en'))
+      expect(s.f.notifications).toHaveLength(2)
     } finally {
       restore()
     }

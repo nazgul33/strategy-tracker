@@ -1,13 +1,14 @@
 import { nextTradingDay, type ISODate } from '@st/calendar'
-import { renderIbSkipped, renderIbWaiting, type IbSkipReason } from '@st/telegram/ib'
+import { renderIbSkipped, renderIbUnsentFinal, renderIbWaiting, type IbSkipReason } from '@st/telegram/ib'
 import { assumption } from '../domain/ib/assumed'
 import { assumedForPlan } from '../domain/ib/assumed-views'
 import { ensureCycle } from '../domain/ib/cycles'
 import { assumedLinesOf, blockedOf, logRow } from '../domain/ib/day-log'
 import { expectedSplitFor } from '../domain/ib/expected-split'
+import { isDayHoldOf } from '../domain/ib/load'
 import type { IbRunRow } from '../domain/ib/repo-types'
 import { SENT_KINDS } from '../domain/ib/sent-orders'
-import { retryUntilOf } from '../domain/ib/session-close'
+import { retryUntilOf, sessionCloseOf } from '../domain/ib/session-close'
 import { splitBlockFor } from '../domain/ib/split-block'
 import { splitBlockLine } from '../domain/ib/split-hold'
 import { assumedSplitViews, splitMismatchViews } from '../domain/ib/split-views'
@@ -77,6 +78,26 @@ export async function skippedDay(deps: DayDeps, id: number, today: ISODate, aske
     : renderIbSkipped({ ...view, reason: step.reason, expected: step.plan.expectedSplit ?? undefined, split: splitBlockLine(step.plan.splitBlock) ?? undefined }, deps.digestLang)
   await notifyDay(deps, id, text, 'ib-skipped')
   return 'skipped'
+}
+
+/**
+ * The final pass's message: for each active run of `runs` with a day hold dated today and no sent row today, one `ib-unsent-final` message
+ * (kind `ib-skipped`) naming the cutoff and the close. A run whose orders went out, by a pass or by a resend, has no hold left and gets none.
+ * A failure is logged and never thrown: the next run is still looked at.
+ */
+export async function unsentAtFinal(deps: DayDeps, runs: readonly IbRunRow[], today: ISODate): Promise<void> {
+  const { repos } = deps
+  for (const run of runs) {
+    if (run.status !== 'active') continue
+    try {
+      const held = (await repos.ibHoldRepo.listForRun(run.id)).some((h) => isDayHoldOf(h, today))
+      if (!held || (await repos.ibDayLogRepo.latestForDate(run.id, today, SENT_KINDS))) continue
+      const text = renderIbUnsentFinal({ name: run.name, ticker: run.ticker, date: today, until: retryUntilOf(today), close: sessionCloseOf(today) }, deps.digestLang)
+      await notifyDay(deps, run.id, text, 'ib-skipped')
+    } catch (e) {
+      console.error('ib final message failed:', { runId: run.id, ticker: run.ticker }, String(e))
+    }
+  }
 }
 
 /** The skip line of a waiting run, the assumed splits and days of its plan as the orders message words them, and their buttons. */
