@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { renderIbUnsentFinal } from '@st/telegram/ib'
 import { SPLIT_CALENDAR_READ_AT } from '../src/domain/split-calendar-read'
-import { runIbMorning } from '../src/pipeline/ib-day'
+import { ibMorningBusy, runIbMorning } from '../src/pipeline/ib-day'
 import { calendarBehind, runIbStartupPass } from '../src/pipeline/ib-startup'
 import type { DayDeps } from '../src/pipeline/day'
 import { IB_TODAY, ibDaySetup, seedCloses, silence } from './ib-day-fixture'
@@ -150,11 +150,17 @@ describe('the start-up pass: the calendar read first', () => {
       wireCalendar(s, async () => { entered(); await gate })
       const startup = runIbStartupPass(s.deps) // a stale read: it awaits the calendar before it registers its pass
       await reading
+      expect(ibMorningBusy()).toBe(false) // the start-up pass has not registered yet: it awaits the read
       const cron = runIbMorning(s.deps, { kind: 'retry' }) // the cron fires meanwhile
+      expect(ibMorningBusy()).toBe(true) // the cron's pass runs while the start-up awaits its read: the two overlap
       release()
       const [up, cr] = await Promise.all([startup, cron])
       expect(typeof up === 'string' ? up : up.skipped + up.failed).toBe(1)
       expect(typeof cr === 'string' ? cr : cr.skipped + cr.failed).toBe(1)
+      const counts = [up, cr].map((r) => (typeof r === 'string' ? none : r))
+      expect(counts.reduce((n, c) => n + c.skipped, 0)).toBe(1) // exactly one pass wrote the skip
+      expect(counts.reduce((n, c) => n + c.failed, 0)).toBe(1) // the other found the row and counted the run failed
+      expect(ibMorningBusy()).toBe(false)
       expect(s.f.ib.logs.filter((l) => l.kind === 'skipped')).toHaveLength(1)
       expect(s.f.ib.holds).toHaveLength(1)
       expect(s.sent).toHaveLength(1)
