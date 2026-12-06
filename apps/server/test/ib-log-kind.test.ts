@@ -33,7 +33,7 @@ describe('the kind of a Resend row', () => {
     const s = await setup()
     await resend(s, at('04:29'))
     expect(kinds(s)).toEqual(['provisional'])
-    expect(await runIbMorning(s.deps, { last: false })).toEqual({ sent: 1, paused: 0, skipped: 0, failed: 0 })
+    expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ sent: 1, paused: 0, skipped: 0, failed: 0 })
     expect(kinds(s)).toEqual(['provisional', 'morning'])
     expect(s.sent).toHaveLength(1)
   })
@@ -42,7 +42,7 @@ describe('the kind of a Resend row', () => {
     const s = await setup()
     await resend(s, at('20:00', IB_PREV))
     expect(s.f.ib.logs.map((l) => [l.kind, l.tradeDate])).toEqual([['provisional', IB_TODAY]])
-    expect(await runIbMorning(s.deps, { last: false })).toEqual({ sent: 1, paused: 0, skipped: 0, failed: 0 })
+    expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ sent: 1, paused: 0, skipped: 0, failed: 0 })
     expect(kinds(s)).toEqual(['provisional', 'morning'])
   })
 
@@ -58,7 +58,7 @@ describe('the kind of a Resend row', () => {
         today: s.deps.today,
       })
       await resend(s, at('04:29'))
-      expect(await runIbMorning(s.deps, { last: true })).toEqual({ sent: 0, paused: 0, skipped: 1, failed: 0 })
+      expect(await runIbMorning(s.deps, { kind: 'retry' })).toEqual({ sent: 0, paused: 0, skipped: 1, failed: 0 })
       expect(kinds(s)).toEqual(['provisional', 'skipped'])
       expect(s.sent).toHaveLength(1)
     } finally {
@@ -69,7 +69,7 @@ describe('the kind of a Resend row', () => {
   test('after a provisional Resend at 04:29, the safety-net split hold still pauses the run', async () => {
     const s = await setup({}, [['2026-12-04', 100_000n], [IB_PREV, 50_000n]])
     await resend(s, at('04:29'))
-    expect(await runIbMorning(s.deps, { last: false })).toEqual({ sent: 0, paused: 1, skipped: 0, failed: 0 })
+    expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ sent: 0, paused: 1, skipped: 0, failed: 0 })
     expect(await s.f.repos.ibRunRepo.get(s.runId)).toMatchObject({ status: 'paused', holdReason: 'split-suspected' })
     expect(kinds(s)).toEqual(['provisional', 'paused'])
   })
@@ -84,7 +84,7 @@ describe('the kind of a Resend row', () => {
     await seedCloses(s.f, 'TQQQ', [[FRI, 100_000n]])
     await resend(s, at('10:00', '2026-12-12'))
     expect(s.f.ib.logs.map((l) => [l.kind, l.tradeDate])).toEqual([['provisional', MON]])
-    expect(await runIbMorning(s.deps, { last: false })).toEqual({ sent: 1, paused: 0, skipped: 0, failed: 0 })
+    expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ sent: 1, paused: 0, skipped: 0, failed: 0 })
     expect(s.f.ib.logs.map((l) => [l.kind, l.tradeDate])).toEqual([['provisional', MON], ['morning', MON]])
     expect(s.sent).toHaveLength(1)
   })
@@ -94,7 +94,7 @@ describe('the kind of a Resend row', () => {
     await resend(s, at('04:30'))
     expect(kinds(s)).toEqual(['resend'])
     expect(stateOf(s).provisional).toBe(true)
-    expect(await runIbMorning(s.deps, { last: false })).toEqual({ sent: 0, paused: 0, skipped: 0, failed: 0 })
+    expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ sent: 0, paused: 0, skipped: 0, failed: 0 })
     expect(s.sent).toEqual([])
     expect(kinds(s)).toEqual(['resend'])
   })

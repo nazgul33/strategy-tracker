@@ -16,7 +16,7 @@ async function skipped() {
   const s = await waiting({ premarket: 505_000n })
   const restore = silence()
   try {
-    expect(await runIbMorning(s.deps, { last: true })).toMatchObject({ skipped: 1 })
+    expect(await runIbMorning(s.deps, { kind: 'retry' })).toMatchObject({ skipped: 1 })
   } finally {
     restore()
   }
@@ -51,7 +51,7 @@ describe('checkLog of a row logged as blocked by an expected split', () => {
   test('a row that was not blocked by an entry is read with none, though the calendar lists one now', async () => {
     const s = await waiting({ premarket: 1_010_000n })
     s.f.cal.rows[0]!.dismissedAt = 1
-    expect(await runIbMorning(s.deps, { last: false })).toMatchObject({ sent: 1 })
+    expect(await runIbMorning(s.deps, { kind: 'early' })).toMatchObject({ sent: 1 })
     const row = s.f.ib.logs[0]!
     expect(JSON.parse(row.stateJson).blocked).toBeNull()
     s.f.cal.rows[0]!.dismissedAt = null

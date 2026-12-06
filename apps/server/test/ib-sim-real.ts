@@ -48,8 +48,8 @@ export async function driveRealRun(story: SimStory): Promise<{ fills: IbFillRow[
         close: c.close, volume: 0n, ticker, barSize: '30m',
       })
     }
-    const result = await runIbMorning(deps, { last: true })
-    if (result === 'closed' || result.sent !== 1) throw new Error(`the 04:30 job on ${day}: ${JSON.stringify(result)}`)
+    const result = await runIbMorning(deps, { kind: 'retry' })
+    if (typeof result === 'string' || result.sent !== 1) throw new Error(`the 04:30 job on ${day}: ${JSON.stringify(result)}`)
     const b = daily.get(day)!
     await f.repos.priceHistoryRepo.upsertClose({ ticker, tradeDate: day, close: b.close, high: b.high })
     const settled = await settleAsAssumed(run, day, { repos: f.repos, now: { today: day, time: '17:00', at: nyInstant(day, '17:00') } }, { acceptCycleEnd: true })

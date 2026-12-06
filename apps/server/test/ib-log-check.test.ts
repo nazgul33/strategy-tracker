@@ -11,7 +11,7 @@ import { IB_PREV, IB_TODAY, addIbRun, ibDaySetup, ibFill, seedCloses, silence, t
 async function morningLogged() {
   const s = await ibDaySetup({}, { runs: 0 })
   const runId = await addIbRun(s.f, 'TQQQ', 'Tq', '2026-12-02')
-  expect(await runIbMorning(s.deps, { last: false })).toMatchObject({ sent: 1 })
+  expect(await runIbMorning(s.deps, { kind: 'early' })).toMatchObject({ sent: 1 })
   return { ...s, runId, row: s.f.ib.logs[0]! }
 }
 
@@ -76,7 +76,7 @@ describe('checkLog', () => {
     await ibFill(f, runId, 'sell', 20, 600_000n, '2026-12-04')
     const restore = silence()
     try {
-      expect(await runIbMorning(deps, { last: true })).toMatchObject({ skipped: 1 })
+      expect(await runIbMorning(deps, { kind: 'retry' })).toMatchObject({ skipped: 1 })
     } finally {
       restore()
     }
@@ -96,7 +96,7 @@ describe('checkLog', () => {
     const kit = assumedKit(f, runId)
     await kit.sent(IB_PREV, [order('buy', 'loc', 'main', 110_000n, 9)])
     await kit.close(IB_PREV, 105_000n)
-    expect(await runIbMorning(deps, { last: false })).toMatchObject({ sent: 1 })
+    expect(await runIbMorning(deps, { kind: 'early' })).toMatchObject({ sent: 1 })
     const row = f.ib.logs.at(-1)!
     const logged = JSON.parse(row.stateJson)
     expect(logged).toMatchObject({ shares: 9, kind: 'first-half', notCountedYet: null })
@@ -125,7 +125,7 @@ describe('checkLog', () => {
     f.ib.cycles[0]!.startDate = '2026-12-02'
     await ibFill(f, runId, 'buy', 1, 19_999_900n, '2026-12-03')
     await ibFill(f, runId, 'sell', 1, 1n, '2026-12-03')
-    expect(await runIbMorning(deps, { last: false })).toMatchObject({ skipped: 1 })
+    expect(await runIbMorning(deps, { kind: 'early' })).toMatchObject({ skipped: 1 })
     const row = f.ib.logs[0]!
     expect(JSON.parse(row.stateJson)).toMatchObject({ blocked: 'no-funds', kind: 'cycle-ended' })
     const res = await check(f, runId, row)
@@ -136,7 +136,7 @@ describe('checkLog', () => {
     const { f, deps, runId } = await ibDaySetup()
     await f.repos.ibRunRepo.updateStatus(runId, 'paused', null)
     await f.repos.ibHoldRepo.insert({ runId, fromDate: IB_TODAY, toDate: null, reason: 'owner' })
-    expect(await runIbMorning(deps, { last: false })).toMatchObject({ paused: 1 })
+    expect(await runIbMorning(deps, { kind: 'early' })).toMatchObject({ paused: 1 })
     const row = f.ib.logs[0]!
     expect(row.kind).toBe('paused')
     const res = await check(f, runId, row)
@@ -148,7 +148,7 @@ describe('checkLog', () => {
     const { f, deps, runId } = await ibDaySetup({}, { close: 'throw' })
     const restore = silence()
     try {
-      expect(await runIbMorning(deps, { last: true })).toMatchObject({ skipped: 1 })
+      expect(await runIbMorning(deps, { kind: 'retry' })).toMatchObject({ skipped: 1 })
     } finally {
       restore()
     }

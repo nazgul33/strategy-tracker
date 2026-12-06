@@ -179,6 +179,6 @@ async function sendOnce(k: IbKit, method: string, path: string) {
 async function morning(k: IbKit, http: HttpDeps, day: ISODate, last = false, hhmm = '04:30') {
   clock(http, day, hhmm)
   const before = k.texts().length
-  const counts: any = await runIbMorning({ ...k.deps(day), now: () => http.now!() }, { last })
+  const counts: any = await runIbMorning({ ...k.deps(day), now: () => http.now!() }, { kind: last ? 'retry' : 'early' })
   return { counts, msgs: k.texts().slice(before) }
 }

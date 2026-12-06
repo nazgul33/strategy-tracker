@@ -1,6 +1,7 @@
 import type { ISODate } from '@st/core'
 import type { Lang } from '@st/telegram/i18n'
 import { normTicker } from '../db/repos-bars'
+import { blockedOf } from '../domain/ib/day-log'
 import { expectedSplitNow } from '../domain/ib/expected-split'
 import { nyNowOf, orderDay } from '../domain/ib/order-day'
 import { referencePrice } from '../domain/ib/reference-price'
@@ -25,18 +26,6 @@ export interface IbAfterSplitDeps {
   now?: () => Date
   /** The 04:30 job's pre-market fetch; left out, only the day's stored 04:00 candle can give the day's reference price, and with none the orders go out provisional on the last close. */
   fetchPreMarketPrice?: (ticker: string, date: ISODate) => Promise<bigint | null>
-}
-
-/**
- * Why a skipped row was written: the `blocked` of the plan state the row stores (`skippedDay` logs the plan it skipped on, and a plan
- * that is `split-expected` says so there). Null for a state that cannot be read.
- */
-function blockedOf(stateJson: string): unknown {
-  try {
-    return (JSON.parse(stateJson) as { blocked?: unknown } | null)?.blocked ?? null
-  } catch {
-    return null
-  }
 }
 
 /**

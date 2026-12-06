@@ -1,10 +1,10 @@
 # IB: Telegram messages of a day with no orders
 Scope: the messages the 04:30 job sends for a run whose orders did not go out: the skipped-day messages by reason (`renderIbSkipped`, the waiting message), the retry and held lines appended to them, the final message of a day whose orders never went out (`ib-unsent-final`), and the job's error messages.
 Read with: [telegram.md](telegram.md), [morning.md](morning.md), [split-expected.md](split-expected.md).
-Main code: `packages/telegram/src/ib.ts`, `packages/telegram/src/i18n-ib.ts`
+Main code: `apps/server/src/pipeline/ib-day-skip.ts`, `packages/telegram/src/ib.ts`, `packages/telegram/src/i18n-ib.ts`
 
 ## Skipped-day messages
-The 07:00 pass sends one message for a skipped day ([morning.md](morning.md#skipped-days-waits-and-the-replan)), kind `ib-skipped`, by `renderIbSkipped`. The head says "No orders yet today ({date})" (Korean "오늘({date}) 주문이 아직 나가지 않았습니다"): the orders may still go out later the same day.
+The first pass that finds a run blocked sends one message for the skipped day ([morning.md](morning.md#skipped-days-waits-and-the-replan)), kind `ib-skipped`, by `renderIbSkipped`, with the retry line (and the held line) whose `until` is `retryUntilOf` of the day; later passes send nothing. The head says "No orders yet today ({date})" (Korean "오늘({date}) 주문이 아직 나가지 않았습니다"): the orders may still go out later the same day.
 
 | Reason | Key | Says |
 | --- | --- | --- |
@@ -19,7 +19,7 @@ The 07:00 pass sends one message for a skipped day ([morning.md](morning.md#skip
 `ib-skipped-split-expected`: "{name} ({ticker}): the split calendar lists {ratio} for {date} and the price provider has not reported it, so no orders were sent yet. They go out by themselves once the provider reports the split or you dismiss the calendar entry on the run's page (if it is wrong), and within half an hour after you enter the split or fix shares and price there." `{date}` is the entry's day and `{ratio}` is `ib-expected-ratio` (`N-for-D`) or `ib-expected-ratio-unread` (`a split ("text")`). `renderIbSkipped` throws without the entry, and for `split-merge` and `split-books` without a split block of that kind (`splitBlockLine`). The waiting message (`renderIbWaiting`) is `ib-skipped-unsettled` followed by the assumed splits and days as the orders message words them (the `-waiting` how-lines), with the orders message's buttons (`waitingNotice`).
 
 The Korean of `ib-skipped-split-merge` writes the owner's day as "{ownerOn}자로 직접 입력한", so the particle does not depend on how the date is read (a particle after a placeholder must not depend on its last syllable).
-- Code: `packages/telegram/src/ib.ts` (`renderIbSkipped`, `renderIbWaiting`), `packages/telegram/src/i18n-ib.ts` (`IB_CATALOG`), `apps/server/src/pipeline/ib-day.ts` (`skippedDay`, `waitingNotice`)
+- Code: `packages/telegram/src/ib.ts` (`renderIbSkipped`, `renderIbWaiting`), `packages/telegram/src/i18n-ib.ts` (`IB_CATALOG`), `apps/server/src/pipeline/ib-day-skip.ts` (`skippedDay`, `waitingNotice`)
 - Tests: `packages/telegram/test/ib-skipped.test.ts`, `packages/telegram/test/ib-split-texts.test.ts` (the pre-market hold and the `split-merge` and `split-books` skipped texts, not the merge notices), `packages/telegram/test/ib-assumed-days.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-06-ib-split-mornings-design.md` (Texts)
 

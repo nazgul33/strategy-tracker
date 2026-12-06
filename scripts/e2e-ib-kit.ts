@@ -171,7 +171,7 @@ export function makeIbKit(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, sent: rea
     install: () => { http.send = async (chat, text) => { httpSent.push(text); await realSend(chat, text) } },
     restore: () => { http.now = realNow; http.today = realToday; http.send = realSend },
     clock,
-    job: (day: ISODate, last = false) => runIbMorning(deps(day), { last }),
+    job: (day: ISODate, last = false) => runIbMorning(deps(day), { kind: last ? 'retry' : 'early' }),
     /** The job's dependencies of `day`. */
     deps,
     /** The split calendar job at 04:15 on `day`, with the clock set to it and the dependencies given (the fake list and the real repositories). */

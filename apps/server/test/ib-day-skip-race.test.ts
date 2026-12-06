@@ -15,7 +15,7 @@ async function assumedSoldOut() {
 }
 
 describe('the IB 07:00 pass: a settle that came in between the plan and the skip', () => {
-  test('a press queued behind the plan settles first: the skip logs nothing and sends nothing', async () => {
+  test('a press queued behind the plan settles first: the skip replans and sends the next cycle\'s orders', async () => {
     const restore = silence()
     try {
       const s = await assumedSoldOut()
@@ -24,20 +24,21 @@ describe('the IB 07:00 pass: a settle that came in between the plan and the skip
       const latestForDate = s.f.repos.ibDayLogRepo.latestForDate.bind(s.f.repos.ibDayLogRepo)
       let calls = 0
       s.f.repos.ibDayLogRepo.latestForDate = async (runId, tradeDate, kinds) => {
-        // The second look for a sent row is the one under the plan's lock.
-        if (kinds.includes('morning') && ++calls === 2) {
+        // The looks for a sent row: the served check, the pass's first look, the one under the plan's lock (the third), the one under the skip's lock.
+        if (kinds.includes('morning') && ++calls === 3) {
           const run = (await s.f.repos.ibRunRepo.get(s.runId))!
           press = settleAsAssumed(run, IB_PREV, { repos: s.f.repos, now: { today: IB_TODAY, time: '07:00' } }, { acceptCycleEnd: true })
         }
         return latestForDate(runId, tradeDate, kinds)
       }
-      expect(await runIbMorning(s.deps, { last: true })).toEqual({ sent: 0, paused: 0, skipped: 0, failed: 0 })
+      expect(await runIbMorning(s.deps, { kind: 'retry' })).toEqual({ sent: 1, paused: 0, skipped: 0, failed: 0 })
       expect(press).not.toBeNull()
       expect(await press).toMatchObject({ days: [{ date: IB_PREV, fills: 1 }] })
       expect(s.f.ib.cycles).toHaveLength(2)
-      expect(s.f.ib.logs.map((l) => [l.kind, l.tradeDate])).toEqual([['morning', IB_PREV]])
-      expect(s.sent).toEqual([])
-      expect(s.f.notifications).toEqual([])
+      expect(s.f.ib.logs.map((l) => [l.kind, l.tradeDate, JSON.parse(l.stateJson).cycleSeq])).toEqual([['morning', IB_PREV, 1], ['morning', IB_TODAY, 2]])
+      expect(s.sent).toHaveLength(1)
+      expect(s.sent[0]).toContain('Buy ')
+      expect(s.f.notifications).toHaveLength(1)
       expect(s.f.ib.holds).toEqual([])
     } finally {
       restore()
@@ -48,7 +49,7 @@ describe('the IB 07:00 pass: a settle that came in between the plan and the skip
     const restore = silence()
     try {
       const s = await assumedSoldOut()
-      expect(await runIbMorning(s.deps, { last: true })).toEqual({ sent: 0, paused: 0, skipped: 1, failed: 0 })
+      expect(await runIbMorning(s.deps, { kind: 'retry' })).toEqual({ sent: 0, paused: 0, skipped: 1, failed: 0 })
       expect(s.f.ib.logs.map((l) => [l.kind, l.tradeDate])).toEqual([['morning', IB_PREV], ['skipped', IB_TODAY]])
       expect(s.sent).toHaveLength(1)
     } finally {
@@ -63,13 +64,13 @@ describe('the IB 07:00 pass: a settle that came in between the plan and the skip
       const latestForDate = s.f.repos.ibDayLogRepo.latestForDate.bind(s.f.repos.ibDayLogRepo)
       let calls = 0
       s.f.repos.ibDayLogRepo.latestForDate = async (runId, tradeDate, kinds) => {
-        // After the plan and before the skip's lock: the owner's press logged a resend row for today.
-        if (kinds.includes('skipped') && ++calls === 1) {
+        // After the plan and before the skip's lock (its look for a sent row is the fourth): the owner's press logged a resend row for today.
+        if (kinds.includes('morning') && ++calls === 4) {
           await s.f.repos.ibDayLogRepo.insert({ runId, tradeDate: IB_TODAY, kind: 'resend', stateJson: '{"cycleSeq":1}', ordersJson: '[]', explainJson: '[]', engineVersion: 3 })
         }
         return latestForDate(runId, tradeDate, kinds)
       }
-      expect(await runIbMorning(s.deps, { last: true })).toEqual({ sent: 0, paused: 0, skipped: 0, failed: 0 })
+      expect(await runIbMorning(s.deps, { kind: 'retry' })).toEqual({ sent: 0, paused: 0, skipped: 0, failed: 0 })
       expect(s.f.ib.logs.map((l) => [l.kind, l.tradeDate])).toEqual([['morning', IB_PREV], ['resend', IB_TODAY]])
       expect(s.sent).toEqual([])
     } finally {

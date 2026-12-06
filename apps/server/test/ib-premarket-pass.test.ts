@@ -32,7 +32,7 @@ describe('the IB passes replace provisional orders once the day\'s price is stor
     expect(s.sent[1]).toContain(t('ib-ref-premarket', 'en', { price: '$10.10' }))
     expect(s.sent[1]).toContain('$11.11')
     expect(await s.pass('06:00')).toEqual(NONE)
-    expect(await s.pass('07:00', true)).toEqual(NONE)
+    expect(await s.pass('07:00', true)).toBe('idle')
     expect(s.sent).toHaveLength(2)
     expect(s.kinds()).toEqual(['morning', 'resend'])
     expect(await s.sentNow()).toBe('same')
@@ -89,20 +89,22 @@ describe('the IB passes replace provisional orders once the day\'s price is stor
     expect(await s.sentNow()).toBe('same')
     s.at('06:30')
     await ibFill(s.f, s.runId, 'buy', 5, 100_000n, IB_PREV)
-    expect(await s.pass('07:00', true)).toEqual(NONE)
+    expect(await s.pass('07:00', true)).toBe('idle')
     expect(s.kinds()).toEqual(['morning'])
     expect(s.sent).toHaveLength(1)
     expect(await s.sentNow()).toBe('differs')
   })
 
-  test('no price all morning: one morning message, nothing stored; the provider is asked once in every pass (the step\'s request only)', async () => {
+  test('no price all morning: one morning message, nothing stored; the provider is asked once in every early pass (the step\'s request only) and not at 07:00', async () => {
     const s = await premarketSetup()
     const asked: number[] = []
-    for (const [hhmm, last] of [['04:30', false], ['05:00', false], ['06:00', false], ['07:00', true]] as const) {
-      await s.pass(hhmm, last)
+    for (const hhmm of ['04:30', '05:00', '06:00']) {
+      await s.pass(hhmm)
       asked.push(s.preCalls.length)
     }
-    expect(asked).toEqual([1, 2, 3, 4])
+    expect(asked).toEqual([1, 2, 3])
+    expect(await s.pass('07:00', true)).toBe('idle') // every run is served: no request
+    expect(s.preCalls).toHaveLength(3)
     expect(s.sent).toHaveLength(1)
     expect(s.f.ib.refs).toEqual([])
   })

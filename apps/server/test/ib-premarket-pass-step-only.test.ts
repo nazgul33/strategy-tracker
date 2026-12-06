@@ -35,7 +35,7 @@ describe('inside a pass only the step before the loop stores the day\'s price', 
     expect(s.kinds(b)).toEqual(['morning', 'resend'])
 
     expect(await s.pass('06:00')).toEqual(NONE)
-    expect(await s.pass('07:00', true)).toEqual(NONE)
+    expect(await s.pass('07:00', true)).toBe('idle')
     expect(s.sent).toHaveLength(4)
     expect(await s.sentNow(s.runId)).toBe('same')
     expect(await s.sentNow(b)).toBe('same')
@@ -47,10 +47,10 @@ describe('inside a pass only the step before the loop stores the day\'s price', 
       const s = await waiting({ premarket: null })
       let calls = 0
       s.deps.fetchPreMarketPrice = async () => (++calls === 1 ? null : 505_000n)
-      expect(await runIbMorning(s.deps, { last: false })).toEqual({ ...NONE, failed: 1 })
+      expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ ...NONE, skipped: 1 })
       expect(calls).toBe(1)
       expect(s.f.ib.refs).toEqual([])
-      expect(await runIbMorning(s.deps, { last: false })).toEqual({ ...NONE, failed: 1 })
+      expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ ...NONE, failed: 1 })
       expect(calls).toBe(2)
       expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 505_000n, source: 'premarket' }])
     } finally {

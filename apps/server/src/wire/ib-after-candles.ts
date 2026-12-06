@@ -21,7 +21,7 @@ const gainedSale = (plan: IbPlanView, dates: ReadonlySet<string>): boolean =>
 /**
  * The message of a run that waits to be settled while orders were sent for its day, once per run and order day (`ib_day_notices`, kind
  * `settle-waiting`, written only when the broadcast recorded a copy): those orders are out at the broker and belong to a cycle that now looks
- * finished. Its head is its own (the 07:00 pass's says that no orders were sent); the rest and the buttons are the 07:00 message's. Told only
+ * finished. Its head is its own (the skipped-day message's says that no orders were sent); the rest and the buttons are that message's. Told only
  * when a day that gained candles caused the wait (`gainedSale`): a plan that waits for another reason, an unanswered split or a day whose
  * fills the owner took back, is left to the run page. `stillCurrent` is asked right before the message. True when it was told and marked.
  */
@@ -45,7 +45,7 @@ async function tellWaiting(run: IbRunRow, deps: DayDeps, read: IbSendDeps, dates
  * assumed days). Orders that are the same, a run with none sent for the order day, a blocked plan and a provisional plan are sent nothing, so
  * nothing is ever sent that was not sent before; after 16:00 the order day is the next trading day, for which nothing was sent.
  * When the new judgement leaves the plan waiting to be settled while the day's orders are out, nothing is sent as orders and the owner is
- * told once that day, as the 07:00 pass tells a run that waits to be settled, when a day that gained candles shows the sale that ends the cycle.
+ * told once that day, as the skipped-day message tells a run that waits to be settled, when a day that gained candles shows the sale that ends the cycle.
  * Before it serves any run it waits for a running pass of the 04:30 job (`ibMorningIdle`), so that a replacement never overtakes the morning
  * message it replaces. Returns the number of runs sent orders or told.
  * The run list is read without the lock; each run is read and written under its own lock by the calls above. `stillCurrent` is asked before

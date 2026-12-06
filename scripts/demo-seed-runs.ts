@@ -81,14 +81,14 @@ export async function storyC(s: Shared): Promise<Made> {
     const tp = price(find(o, 'take-profit'))
     return prices(star + 40n * TICK, tp + 30n * TICK)
   })
-  // Today: the first pass (04:30) stores the reference price and sends nothing (the run waits to be settled); the last pass (07:00) says so.
+  // Today: the first pass (04:30) stores the reference price, sends no orders and says the run waits to be settled; the 07:00 pass finds that written.
   st.pre[s.today] = st.closes[fri]!
   st.k.clock(s.today, '04:30')
   const first: any = await st.k.job(s.today, false)
-  check(first.sent === 0 && first.skipped === 0 && first.failed === 1, `DEMOC ${s.today}: the 04:30 pass sends nothing (${JSON.stringify(first)})`)
+  check(first.sent === 0 && first.skipped === 1 && first.failed === 0, `DEMOC ${s.today}: the 04:30 pass logs a skipped day (${JSON.stringify(first)})`)
   st.k.clock(s.today, '07:00')
   const last: any = await st.k.job(s.today, true)
-  check(last.skipped === 1 && last.sent === 0, `DEMOC ${s.today}: the 07:00 pass logs a skipped day (${JSON.stringify(last)})`)
+  check(last.skipped === 0 && last.failed === 1, `DEMOC ${s.today}: the 07:00 pass adds nothing (${JSON.stringify(last)})`)
   closeStory(st)
   return { id: st.id, name: st.name, ticker: st.ticker, label: 'C', look: `Pending tab + Alerts: ${fri} sells everything on assumed fills; press "Filled as assumed" -> a warning that it ends cycle 1, Accept -> cycle 2 opens, final orders are sent` }
 }

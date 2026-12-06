@@ -23,7 +23,7 @@ async function eightDays(lang: 'en' | 'ko' = 'en') {
 describe('the IB 04:30 job: more than five assumed days', () => {
   test('the message explains the newest five and sums up the three older ones; the log row keeps all eight', async () => {
     const s = await eightDays()
-    expect(await runIbMorning(s.deps, { last: false })).toEqual(SENT_ONE)
+    expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual(SENT_ONE)
     const lines = s.sent[0]!.split('\n')
     expect(lines[1]).toBe(`3 older days are also on assumed fills (${s.days[0]} to ${s.days[2]}); see the run page.`)
     expect(lines.filter((l) => l.endsWith('Assumed from the close $10.50:')).map((l) => l.slice(0, 10))).toEqual(s.days.slice(3))
@@ -36,7 +36,7 @@ describe('the IB 04:30 job: more than five assumed days', () => {
 
   test('in Korean', async () => {
     const s = await eightDays('ko')
-    expect(await runIbMorning(s.deps, { last: false })).toEqual(SENT_ONE)
+    expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual(SENT_ONE)
     expect(s.sent[0]!.split('\n')[1]).toBe(`그 이전 3일(${s.days[0]} ~ ${s.days[2]})도 체결 여부를 가정하고 있습니다. 런 페이지를 확인하세요.`)
   })
 })

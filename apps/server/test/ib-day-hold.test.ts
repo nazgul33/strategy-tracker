@@ -94,7 +94,7 @@ describe('the day hold of the order day', () => {
   test('a send by the pass deletes the day hold of its day', async () => {
     const s = await runWithReference()
     await s.f.repos.ibHoldRepo.insert(dayHold(s.runId))
-    expect(await runIbMorning(s.deps, { last: false })).toMatchObject({ sent: 1 })
+    expect(await runIbMorning(s.deps, { kind: 'early' })).toMatchObject({ sent: 1 })
     expect(s.f.ib.logs.map((l) => l.kind)).toEqual(['morning'])
     expect(s.f.ib.holds).toEqual([])
   })
@@ -104,7 +104,7 @@ describe('the day hold of the order day', () => {
     try {
       const s = await ibDaySetup({}, { close: 'throw' })
       await seedCloses(s.f, s.ticker, [['2026-12-04', 100_000n]])
-      expect(await runIbMorning(s.deps, { last: true })).toMatchObject({ skipped: 1 })
+      expect(await runIbMorning(s.deps, { kind: 'retry' })).toMatchObject({ skipped: 1 })
       expect(s.f.ib.holds.map((h) => [h.reason, h.fromDate])).toEqual([['no-data', IB_TODAY]])
       const row = s.f.ib.logs[0]!
       expect(row.kind).toBe('skipped')
