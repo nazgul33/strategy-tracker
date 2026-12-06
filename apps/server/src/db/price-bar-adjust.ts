@@ -1,4 +1,4 @@
-import { and, eq, lt, sql, type SQL } from 'drizzle-orm'
+import { and, eq, gte, lt, sql, type SQL } from 'drizzle-orm'
 import type { AnyMySqlColumn } from 'drizzle-orm/mysql-core'
 import * as s from './schema'
 import type { DbOrTx } from './db-type'
@@ -49,15 +49,17 @@ export async function adjustBarsBefore(q: DbOrTx, split: { ticker: string; effec
 }
 
 /**
- * Puts the ticker's `price_history` rows dated before a provider's split into its terms: open, high, low and close become
- * price * denominator / numerator, half up (`(col * d * 2 + n) DIV (2 * n)`); a null part stays null. Answers `adjusted`, the rows matched
+ * Puts the ticker's `price_history` rows dated from `from` up to (not including) a provider's split's day into its terms: open, high, low
+ * and close become price * denominator / numerator, half up (`(col * d * 2 + n) DIV (2 * n)`); a null part stays null. `from` is the oldest
+ * stored day the caller read before it fetched the refreshed bars: a row older than that was stored since, already on the provider's
+ * current basis, and is left alone (the split's own day when nothing was stored before it). Answers `adjusted`, the rows matched
  * by the statement, not the rows whose value changed (mysql2 connects with FOUND_ROWS by default). The ticker is already normalised. Unlike the candles it has no restart exception.
  */
-export async function adjustHistoryBefore(q: DbOrTx, split: { ticker: string; effectiveOn: string; numerator: number; denominator: number }): Promise<number> {
+export async function adjustHistoryBefore(q: DbOrTx, split: { ticker: string; effectiveOn: string; numerator: number; denominator: number; from: string }): Promise<number> {
   assertRatio(split)
   const price = priceInTermsOf(sql.raw(String(split.numerator)), sql.raw(String(split.denominator)))
   const [res] = await q.update(s.priceHistory).set({
     open: price(s.priceHistory.open), high: price(s.priceHistory.high), low: price(s.priceHistory.low), close: price(s.priceHistory.close),
-  }).where(and(eq(s.priceHistory.ticker, split.ticker), lt(s.priceHistory.tradeDate, split.effectiveOn)))
+  }).where(and(eq(s.priceHistory.ticker, split.ticker), gte(s.priceHistory.tradeDate, split.from), lt(s.priceHistory.tradeDate, split.effectiveOn)))
   return res.affectedRows
 }

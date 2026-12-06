@@ -135,9 +135,9 @@ describe('makeSplitRecorder', () => {
   it('a split that fails does not stop a later one', async () => {
     const s = await setup()
     const recordGroup = s.f.repos.priceSplitRepo.recordGroup
-    s.f.repos.priceSplitRepo.recordGroup = async (ticker, splits, bars, refs) => {
+    s.f.repos.priceSplitRepo.recordGroup = async (ticker, splits, bars, refs, from) => {
       if (splits.some((x) => x.effectiveOn === '2026-12-03')) throw new Error('db down')
-      return recordGroup(ticker, splits, bars, refs)
+      return recordGroup(ticker, splits, bars, refs, from)
     }
 
     const mixed = await quietly(() => s.record('AAA', [{ date: '2026-12-03', numerator: 1, denominator: 4 }, SPLIT]))
@@ -162,9 +162,9 @@ describe('makeSplitRecorder', () => {
     const s = await setup()
     // the other writer's record lands between this recorder's read and its write
     const { record, recordGroup } = s.f.repos.priceSplitRepo
-    s.f.repos.priceSplitRepo.recordGroup = async (ticker, splits, bars, refs) => {
+    s.f.repos.priceSplitRepo.recordGroup = async (ticker, splits, bars, refs, from) => {
       for (const x of splits) await record(x, [], null)
-      return recordGroup(ticker, splits, bars, refs)
+      return recordGroup(ticker, splits, bars, refs, from)
     }
 
     expect(await s.record('AAA', [SPLIT])).toEqual({ recorded: 0, pending: 0 })

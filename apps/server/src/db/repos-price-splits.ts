@@ -25,8 +25,11 @@ export function amendmentRatio(old: Ratio, now: Ratio): Ratio {
   return { numerator: Number(n / g), denominator: Number(d / g) }
 }
 
-/** What a write of members does: `record` (the tests' single-row write) adjusts no `price_history` row and amends nothing. */
-interface WriteMode { adjustHistory: boolean; amend: boolean }
+/**
+ * What a write of members does: `record` (the tests' single-row write) adjusts no `price_history` row (`historyFrom` null) and amends
+ * nothing; `recordGroup` adjusts the rows dated from `historyFrom` on.
+ */
+interface WriteMode { historyFrom: string | null; amend: boolean }
 
 export function getPriceSplitRepos(
   db: Db,
@@ -74,7 +77,7 @@ export function getPriceSplitRepos(
       await tx.insert(s.priceSplits).values({ ticker, effectiveOn, ...provider })
     }
     // an owner's split (recordOwner) moves no price; the provider's split puts the stored prices and candles of the days before it into its terms
-    const adjusted = mode.adjustHistory ? await adjustHistoryBefore(tx, { ticker, effectiveOn, ...by }) : 0
+    const adjusted = mode.historyFrom !== null ? await adjustHistoryBefore(tx, { ticker, effectiveOn, ...by, from: mode.historyFrom }) : 0
     await adjustBarsBefore(tx, { ticker, effectiveOn, ...by })
     return { effectiveOn, outcome, amendedFrom, adjusted, written: true }
   }
@@ -115,10 +118,10 @@ export function getPriceSplitRepos(
       return rows.map((r) => ({ ...r, recordedAtMs: Number(r.recordedAtMs) }))
     },
     async record(split, bars, lastCloseRef): ReturnType<PriceSplitRepo['record']> {
-      const [write] = await writeGroup(split.ticker, [split], bars, lastCloseRef ? [lastCloseRef] : [], { adjustHistory: false, amend: false })
+      const [write] = await writeGroup(split.ticker, [split], bars, lastCloseRef ? [lastCloseRef] : [], { historyFrom: null, amend: false })
       return write!.outcome as 'recorded' | 'replaced-owner' | 'exists'
     },
-    recordGroup: (ticker, splits, bars, refs) => writeGroup(ticker, splits, bars, refs, { adjustHistory: true, amend: true }),
+    recordGroup: (ticker, splits, bars, refs, historyFrom) => writeGroup(ticker, splits, bars, refs, { historyFrom, amend: true }),
     async recordOwner(split, answer?) {
       const row = { ticker: normTicker(split.ticker), effectiveOn: split.effectiveOn, numerator: split.numerator, denominator: split.denominator, source: 'owner' as const }
       // A duplicate key of this insert alone means a row for that ticker and day exists: nothing is written. Any other error, a duplicate key

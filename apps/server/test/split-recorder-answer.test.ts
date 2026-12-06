@@ -64,9 +64,9 @@ describe('makeSplitRecorder: the splits of the refresh answer', () => {
     const s = await setup()
     s.provider.splits = [OLDER, SPLIT]
     const recordGroup = s.f.repos.priceSplitRepo.recordGroup
-    s.f.repos.priceSplitRepo.recordGroup = async (ticker, splits, bars, refs) => {
+    s.f.repos.priceSplitRepo.recordGroup = async (ticker, splits, bars, refs, from) => {
       if (splits.some((x) => x.effectiveOn === OLDER.date)) throw new Error('db down')
-      return recordGroup(ticker, splits, bars, refs)
+      return recordGroup(ticker, splits, bars, refs, from)
     }
 
     const failed = await quietly(() => s.record('AAA', [SPLIT]))

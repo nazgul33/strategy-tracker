@@ -205,7 +205,8 @@ export function makeSplitRecorder(deps: SplitRecorderDeps): RecordSplits {
       const rows: BarRow[] = bars.map((b) => ({ ticker, tradeDate: b.date, open: b.open, high: b.high, low: b.low, close: b.close }))
       let writes: Awaited<ReturnType<PriceSplitRepo['recordGroup']>>
       try {
-        writes = await repos.priceSplitRepo.recordGroup(ticker, members, rows, refs)
+        // Only a stored day the oldest-day read saw is adjusted: one stored since is on the provider's current basis already.
+        writes = await repos.priceSplitRepo.recordGroup(ticker, members, rows, refs, refreshFrom ?? head.event.date)
       } catch (e) {
         // The whole group is rolled back: every member stays due.
         console.error('[splits] split not recorded, it is retried:', ticker, members.map((m) => m.effectiveOn).join(','), String(e))

@@ -43,6 +43,36 @@ describe('makeSplitRecorder: a group is one write', () => {
     expect(failed.logged).toBe(2)
   })
 
+  it('the group is written with the oldest stored day as the bound of the history adjustment', async () => {
+    const s = await setup()
+
+    await s.record('AAA', [SPLIT])
+
+    expect(s.groups.from).toEqual(['2026-12-01'])
+  })
+
+  it('a split with no stored price before it is written with its own day as the bound', async () => {
+    const s = await setup({ from: '2026-12-15', to: '2026-12-15' })
+
+    await s.record('AAA', [SPLIT])
+
+    expect(s.groups.from).toEqual(['2026-12-15'])
+  })
+
+  it('a day stored between the read of the oldest day and the write, on the provider’s basis, is not adjusted again', async () => {
+    const s = await setup()
+    const write = s.f.repos.priceSplitRepo.recordGroup
+    s.f.repos.priceSplitRepo.recordGroup = async (...args) => {
+      await s.f.repos.priceHistoryRepo.upsertMany([{ ticker: 'AAA', tradeDate: '2026-11-20', close: NEW }])
+      return write(...args)
+    }
+
+    expect(await s.record('AAA', [SPLIT])).toEqual({ recorded: 1, pending: 0 })
+
+    expect((await s.closes())['2026-11-20']).toBe(NEW)
+    expect((await s.closes())['2026-12-01']).toBe(NEW)
+  })
+
   it('the context: replacedOwner, refreshed, announce true, older [], amendedFrom null', async () => {
     const s = await setup()
 

@@ -34,14 +34,15 @@ export async function setup(opts: { from?: string; to?: string; today?: string; 
     return { bars: [...bars, ...provider.extra], splits: provider.splits }
   }
   // every member the recorder asked `recordGroup` to write: the split day, the number of bars and the reference price handed in for it;
-  // `groups` counts the `recordGroup` calls
+  // `groups` counts the `recordGroup` calls and keeps the `historyFrom` bound each was handed
   const written: { day: string; bars: number; ref: unknown }[] = []
-  const groups = { calls: 0 }
+  const groups = { calls: 0, from: [] as string[] }
   const write = f.repos.priceSplitRepo.recordGroup
-  f.repos.priceSplitRepo.recordGroup = async (ticker, members, bars, refs) => {
+  f.repos.priceSplitRepo.recordGroup = async (ticker, members, bars, refs, historyFrom) => {
     groups.calls++
+    groups.from.push(historyFrom)
     for (const m of members) written.push({ day: m.effectiveOn, bars: bars.length, ref: refs.find((r) => r.tradeDate === m.effectiveOn) ?? null })
-    return write(ticker, members, bars, refs)
+    return write(ticker, members, bars, refs, historyFrom)
   }
   const told: [NewPriceSplit, boolean][] = []
   const contexts: RecordedContext[] = []
