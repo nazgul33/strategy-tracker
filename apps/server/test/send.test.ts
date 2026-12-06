@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { buildPendingKeyboard, createBot } from '@st/telegram';
 
-import { makeSend } from '../src/wire/send';
+import { makeSend, SEND_TIMEOUT_MS } from '../src/wire/send';
 import type { MessageApi } from '../src/wire/send';
 
 function fakeApi() {
@@ -46,16 +46,20 @@ describe('makeSend', () => {
   });
 
   test('a sendMessage that never answers rejects after the limit', async () => {
+    let given: AbortSignal | undefined;
     const api: MessageApi = {
       sendMessage(_chatId, _text, _other, signal) {
+        given = signal as AbortSignal;
         return new Promise((_resolve, reject) => {
-          (signal as AbortSignal).addEventListener('abort', () => reject(new Error('aborted')));
+          given!.addEventListener('abort', () => reject(new Error('aborted by the limit')));
         });
       },
     };
     const started = Date.now();
-    await expect(makeSend(() => api, () => {}, 20)('1', 'x')).rejects.toThrow();
+    await expect(makeSend(() => api, () => {}, 20)('1', 'x')).rejects.toThrow('aborted by the limit');
     expect(Date.now() - started).toBeLessThan(1000);
+    expect(given!.aborted).toBe(true);
+    expect((given!.reason as Error).name).toBe('TimeoutError');
   });
 
   test('the keyboard is still forwarded, with a signal as the fourth argument', async () => {
@@ -68,6 +72,10 @@ describe('makeSend', () => {
     await makeSend(() => api)('111', 'Booked ...', { reply_markup: buildPendingKeyboard('5') });
     expect(calls[0]![2]).toEqual({ reply_markup: buildPendingKeyboard('5') });
     expect(typeof (calls[0]![3] as { addEventListener: unknown }).addEventListener).toBe('function');
+  });
+
+  test('the default limit is 15 seconds', () => {
+    expect(SEND_TIMEOUT_MS).toBe(15_000);
   });
 
   test("grammy's bot API satisfies MessageApi", () => {
