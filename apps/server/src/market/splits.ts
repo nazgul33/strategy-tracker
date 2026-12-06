@@ -213,7 +213,7 @@ export function makeSplitRecorder(deps: SplitRecorderDeps): RecordSplits {
       }
       // `recordGroup` deleted the pending rows of the group's days.
       for (const m of members) { known.set(m.effectiveOn, m); settled.add(m.effectiveOn); pendingDays.delete(m.effectiveOn) }
-      // What follows runs per member that changed something the owner holds: a stored price is dated before it (per member), or it took an owner's row.
+      // What follows runs for every written member; one that changed nothing the owner holds (no stored price before it, no owner's row, no ratio amended) is `alone`.
       const follow: { split: NewPriceSplit; origin: SplitOrigin; ctx: RecordedContext }[] = []
       for (const write of writes) {
         // 'exists': another writer recorded the same split first, with its own refresh.
