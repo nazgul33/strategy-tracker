@@ -1,0 +1,109 @@
+# Shared: The candle collector
+Scope: `collectBars`, which stores one ticker's answer for one size and range: its guards in the order the code runs them, the split calendar's factor, the hold and its release, its outcomes, and the job's backfill rules.
+Read with: [candles-store.md](candles-store.md), [candles-job.md](candles-job.md), [candles-ui.md](candles-ui.md).
+Main code: `apps/server/src/market/price-bars.ts`, `apps/server/src/market/price-bar-terms.ts`, `apps/server/src/wire/price-bars.ts`, `apps/server/src/pipeline/price-bars.ts`
+
+## What collectBars stores and answers
+`collectBars` (`apps/server/src/market/price-bars.ts`) stores one ticker's answer for one size and one range (`5d`, `60d` or `730d`; the request carries `events=splits`) behind the four guards of the invariant ([the invariant](candles-store.md#the-invariant-of-stored-candles)), the split calendar's factor and the hold. The sections below follow the order the code runs them in and name the guards by the design's numbers. The outcomes are `stored`, `split-pending`, `splits-changed`, `terms-changed`, `gap`, `failed` and `no-data`: it never throws, an error is logged and answers `failed`, and it stores nothing unless it answers `stored`. Nothing is stored while a ticker is held. A split it records is announced to the owner like any other (the recorder is the one `apps/server/src/main.ts` builds). Its callers are the candle job (`serveTicker`, through `makePriceBarsDeps` in `apps/server/src/wire/price-bars.ts`) and the collect route ([candles-ui.md](candles-ui.md#post-apiprice-barstickercollect)).
+- Code: `apps/server/src/market/price-bars.ts` (`collectBars`, `CollectOutcome`, `CollectRange`, `CollectDeps`), `apps/server/src/wire/price-bars.ts` (`makePriceBarsDeps`)
+- Tests: `apps/server/test/price-bars-collect.test.ts`, `apps/server/test/wire-price-bars.test.ts`
+- Spec: `docs/superpowers/specs/2026-12-01-intraday-candles-design.md` (Splits)
+
+## First reads: the splits key and the hold
+`collectBars` first reads the ticker's recorded splits key (`providerSplitsKey`) and whether the ticker is held and the day its hold kept (`tickers.get`: `held`, `heldThrough`).
+- Code: `apps/server/src/market/price-bars.ts` (`collectBars`)
+
+## Guard 3: a split dated before the answer's range
+When the newest stored candle of that size is dated before `rangeStart(range, today)`, one daily request with splits (`fetchDaily`) goes to the split recorder first (a pending split answers `split-pending`) and the ticker's recorded splits key is read again. For `5d`, `rangeStart` is five trading days back from a trading day and six from any other day; the other ranges are taken as calendar days, though the provider's `60d` and `730d` are trading days (60 and 730 session windows), so guard 3 only asks more often. A held ticker's `5d` call makes no such request: when guard 3 would fire, the `5d` answer begins after every stored candle, so it overlaps nothing, is never stored and judges nothing. The daily bars of that answer are read by nothing, only its splits are (`DailyAnswer.bars` is unused).
+- Code: `apps/server/src/market/price-bars.ts` (`rangeStart`, `DailyAnswer`), `apps/server/src/wire/price-bars.ts` (`fetchDaily`)
+- Tests: `apps/server/test/price-bars-guards.test.ts`, `apps/server/test/wire-price-bars.test.ts`
+
+## A held ticker with nothing stored is released
+A held ticker with no stored candle of either size is then released at once (`tickers.release`): there is nothing to mix with.
+- Code: `apps/server/src/market/price-bars.ts` (`collectBars`)
+- Tests: `apps/server/test/price-bars-hold.test.ts`
+
+## The request
+The clock (`asked`, the code's `askedAt`) is read and then the request goes out, so a candle that ends while the request is out is not over for this answer. An answer that says the provider does not know the symbol (`MarketDataError('no-data')`) is logged and answers `no-data`; any other error is `failed`.
+- Code: `apps/server/src/market/price-bars.ts` (`collectBars`)
+- Tests: `apps/server/test/price-bars-collect.test.ts`
+
+## Guard 1: the answer's splits are recorded first
+The splits the answer reports go to the recorder before any of its candles is stored, and while one of them is pending nothing is stored (`split-pending`); when one was recorded, the splits key is read again. Then `finishedBars` keeps the candles that are over ([which candles are stored](candles-store.md#which-candles-are-stored)).
+- Code: `apps/server/src/market/price-bars.ts` (`recorded`, `collectBars`)
+- Tests: `apps/server/test/price-bars-guards.test.ts`
+
+## What is compared
+`past` is the finished candles dated on or before the previous trading day, and the stored closes of the finished candles are read with `closesOn` (`storedCloses`). Two comparisons can hold the ticker, each with the figures it saw (`tickers.hold(ticker, { compared, differed, factorPpm, through })`, one log line, the outcome `terms-changed`, nothing stored): first the split calendar's factor, then the line of 1.4 (guard 4).
+- Code: `apps/server/src/market/price-bars.ts` (`collectBars`), `apps/server/src/db/repos-price-bars.ts` (`closesOn`, `hold`)
+- Spec: `docs/superpowers/specs/2026-12-01-candle-holds-design.md` (A hold starts only when most compared candles moved)
+
+## The split calendar's factor
+For each entry of `calendarFactors(ticker, today)` (oldest first), `calendarShown` (`apps/server/src/market/price-bar-terms.ts`) counts, among the candles of `past` that are stored with a close above 0 and dated before the entry's day, how many came back within 1% of the stored close times d/n (cross-multiplied, nothing rounded). When at least one is compared and more than half of the compared ones matched, the ticker is held with those figures (the median of fetched over stored among the matching ones in millionths, the day of the newest matching candle as the day kept) and one `[price-bars] terms changed as the split calendar lists, ticker held:` line names them (`calendarLine`). This catches a split of a factor under the line of 1.4 below. It is looked for after guard 1, so a split the answer reported (recorded, the stored candles adjusted, the entry recorded) is no longer listed.
+
+`calendarFactors` is `calendarFactorsOf` in `apps/server/src/wire/price-bars.ts`, which the job's wiring gives the collector, read from `splitCalendarRepo` and `priceSplitRepo`: an entry of the ticker with a ratio n for d whose d/n is at least 3% from 1 (`|d - n| * 100 >= 3 * n`; an entry within 3% of 1, a 2% stock dividend, is not looked for), open (not gone, not dismissed), dated from 120 calendar days back to 10 ahead, not recorded (no provider's split row within three trading days) and between 60 trading days back and 3 trading days ahead of today. What open and recorded mean: `docs/agentic_dev/shared/split-calendar.md`.
+- Code: `apps/server/src/market/price-bar-terms.ts` (`calendarShown`, `calendarLine`, `CalendarFactor`), `apps/server/src/wire/price-bars.ts` (`calendarFactorsOf`)
+- Tests: `apps/server/test/price-bars-calendar-factor.test.ts`
+- Spec: `docs/superpowers/specs/2026-12-01-split-calendar-design.md` (The calendar's factor)
+
+## Guard 4: the line of 1.4
+`compareTerms(stored, fetched, dayOf)` counts, among the candles of `past` that are stored with a close above 0, how many came back with a close that differs from the stored one by a factor of 1.4 or more either way (`differs`), takes the median of fetched over stored among them in millionths (`factorPpm`, the lower middle one of an even count) and the day of the newest one that differs (`through`, a candle's `tradeDate`; null when none differs). A change of terms moves every candle before one day and leaves the ones from it on as they were, so when something differs `compared` counts only the compared candles dated on or before `through` (when nothing differs, all of them): the candles after the newest difference are no evidence.
+
+`termsMoved` says the terms changed when more than half of those differ (`differed * 2 > compared`: nothing compared is not a change, exactly half is not a change); the ticker is then held with the figures and the day, and one `[price-bars] terms changed, ticker held:` line names them and the first differing candle (`termsLine`: its start as an ISO instant, the stored close, the fetched close). When some differ and not more than half of those, they are revisions: one `[price-bars] revised candles, stored as they are:` line with the same figures, the stored candles are not overwritten (an earlier day is insert-only, see [`store`](candles-store.md#store-is-the-only-writer-of-candles)) and the answer counts as agreeing.
+- Code: `apps/server/src/market/price-bar-terms.ts` (`compareTerms`, `differs`, `termsMoved`, `termsLine`)
+- Tests: `apps/server/test/price-bar-terms.test.ts`, `apps/server/test/price-bar-terms-scope.test.ts`, `apps/server/test/price-bars-hold-majority.test.ts`
+- Spec: `docs/superpowers/specs/2026-12-01-candle-holds-design.md` (Candles dated after the change are no evidence)
+
+## A held ticker is released only on agreement
+A held ticker is then released only on agreement, judged by the candles dated on or before `T`, the day its hold kept (every candle when it kept none), and both must hold: more than half of the compared candles within 2% of the stored close (`agreement` and `termsAgree`, `apps/server/src/market/price-bar-terms.ts`; exactly half is not more than half) and the 1.4 comparison over those candles alone not moved (`compareTerms` over them: the comparison of guard 4 counts up to the newest candle that differs anywhere in the answer, so a revision dated after the day kept could outvote a block of held days that came back changed). Then the hold is released (`tickers.release`) and the answer goes on.
+
+When nothing of the held days is compared (no stored candle of those days in the answer, or only stored closes of 0) the hold is kept at any range, with one `[price-bars] hold kept, answer compares no candle of the held days` line and the outcome `terms-changed`: no price but a candle's ends a hold, and no daily price is read for it. A hold kept by the other two checks logs `hold kept, answer against stored candles` with the figures.
+- Code: `apps/server/src/market/price-bar-terms.ts` (`agreement`, `termsAgree`, `within`), `apps/server/src/market/price-bars.ts` (`collectBars`)
+- Tests: `apps/server/test/price-bars-hold-agree.test.ts`, `apps/server/test/price-bars-hold-through.test.ts`, `apps/server/test/price-bars-hold-compared.test.ts`, `apps/server/test/price-bar-terms-agree.test.ts`
+- Spec: `docs/superpowers/specs/2026-12-01-candle-holds-design.md` (A `5d` answer never ends a hold it cannot compare)
+
+## A 5d answer that overlaps nothing is a gap
+After the release: when the ticker is not held, has stored candles of this size, the answer has finished candles and none of them is stored already (`storedCloses` is empty) and the range is `5d`, the outcome is `gap` and nothing is stored. Only a wider range may bridge a gap: a `60d` or `730d` answer with no overlap is stored, guard 3 having asked for the splits of the gap; an unreported split there cannot be seen. An answer with nothing finished is `stored` with nothing written when the ticker is not held.
+- Code: `apps/server/src/market/price-bars.ts` (`collectBars`)
+- Tests: `apps/server/test/price-bars-job-gaps.test.ts`, `apps/server/test/price-bars-hold.test.ts`
+
+## Guard 2: a split recorded during the request
+The ticker's recorded provider splits are read before the request and compared again inside `store` ([`splits-changed`](candles-store.md#store-is-the-only-writer-of-candles)).
+- Code: `apps/server/src/market/price-bars.ts` (`collectBars`)
+- Tests: `apps/server/test/price-bars-guards.test.ts`
+
+## The past days that gained candles are reported
+After a 30-minute answer that answered `stored`, the collector reports the past days that gained candles to `CollectDeps.onGained` (`reportGained`); a throw there is logged and the outcome stands. What it reports and who reads it: [orders sent again](../strategies/ib/telegram.md#orders-sent-again-after-a-past-day-gains-candles).
+- Code: `apps/server/src/market/price-bars.ts` (`collectBars`, `reportGained`)
+- Tests: `apps/server/test/price-bars-collect-gained.test.ts`
+
+## How a hold ends, and what ends none
+A hold ends in two ways, whatever its age: an overlapping answer that compares candles dated on or before `T` and agrees, and the owner's "Start again" (`restart`; [the restart route](candles-ui.md#post-apiprice-barstickerrestart) refuses it while the hold has an explanation). What a hold's explanation is: `docs/agentic_dev/shared/split-decisions.md`.
+
+What ends no hold by itself: a ticker whose held days have left every answer (the provider serves 30-minute candles for 60 trading days; a split the provider reports later is recorded and the stored candles are adjusted, but no answer compares them, so the ticker stays held, as the smoke's CNDC does), a provider that changed its prices and never reports the split, and a real one-day move of 40% or more inside a hold. "Start again" is the way out of those; and when the split is reported later, the candles fetched after that restart are left as they are ([a split dated on or before a restart](candles-store.md#a-split-dated-on-or-before-a-restart-adjusts-nothing)).
+- Code: `apps/server/src/market/price-bars.ts` (`collectBars`), `apps/server/src/db/repos-price-bars.ts` (`restart`)
+- Tests: `apps/server/test/price-bars-hold.test.ts`, `apps/server/test/price-bars-hold-repro.test.ts`, `apps/server/test/price-bars-hold-sequence.test.ts`, `apps/server/test/price-bars-hold-restart.test.ts`
+- Spec: `docs/superpowers/specs/2026-12-01-candle-holds-design.md` ("Start again")
+
+## Backfill
+Backfill is in `serveTicker` of `apps/server/src/pipeline/price-bars.ts`: a ticker whose `backfilled_30m_at` is null is fetched with `60d` instead of `5d`, and its 1-hour candles are fetched once with `730d` (`bar_size` `1h`, while `backfilled_1h_at` is null), that request only after the same run's 30-minute request answered `stored`. No backfill starts in a run that starts before 08:00 New York (`BACKFILL_FROM`), and at most two tickers are backfilled a run (`BACKFILLS_PER_RUN`): a ticker counts only when a backfill of it answered `stored`, its 30-minute and 1-hour backfills together as one, so a ticker whose 30-minute fetch did not store gets no 1-hour request that run. A mark is written only after `stored`, and a mark that cannot be written is logged and the backfill is made again at the next run.
+- Code: `apps/server/src/pipeline/price-bars.ts` (`serveTicker`, `mark`, `BACKFILL_FROM`, `BACKFILLS_PER_RUN`)
+- Tests: `apps/server/test/price-bars-job.test.ts`, `apps/server/test/price-bars-job-gaps.test.ts`
+- Spec: `docs/superpowers/specs/2026-12-01-intraday-candles-design.md` (Backfill)
+
+## A stale mark is cleared before the fetch
+A marked ticker whose newest 30-minute candle is more than 5 days old (or none) and whose mark is itself more than 5 days old is unmarked before its fetch, so that its need for a `60d` survives the `5d` fetches it gets while it waits for a place. A stale ticker with a recent mark (its last backfill found nothing newer: a suspended ticker) is left alone and so retried with `60d` once in 5 days.
+- Code: `apps/server/src/pipeline/price-bars.ts` (`serveTicker`, `STALE_AFTER_MS`)
+- Tests: `apps/server/test/price-bars-job-gaps.test.ts`
+
+## A gap or a hold asks for 60d
+A 30-minute outcome of `gap` or `terms-changed` clears the 30-minute mark at once (`tickers.unmark`), whatever its age, because only the range that overlaps what is stored (`60d`) can bridge the gap or end the hold: the ticker asks `60d` at every run that may backfill until one stores (before 08:00 it asks `5d`: a held ticker's `5d` answer that compares no candle of the held days is `terms-changed` again, and it asks no daily price); a `60d` that does not answer `stored` takes no place of the two. A failed unmark is logged and the outcome stands. A ticker that was held when its run began gets no 1-hour request in that run.
+- Code: `apps/server/src/pipeline/price-bars.ts` (`serveTicker`, `unmarkQuietly`)
+- Tests: `apps/server/test/price-bars-job-holds.test.ts`, `apps/server/test/price-bars-job-gaps.test.ts`
+
+## Removed or legacy
+- No daily price judges a hold: `judgeByDaily`, the file `price-bar-daily.ts` of `apps/server/src/market/` and `priceBarRepo.lastRegularCloses` no longer exist.
+
+## Known limits
+- A provider that changed its prices and never reports the split keeps the ticker held until "Start again"; a split of a factor under 1.4 that the calendar does not list and the provider never reports passes every guard (a reported split is recorded by guard 1): `docs/superpowers/followups/2026-12-01-intraday-candles-followups.md`.
+- After a gap of more than five trading days a ticker stores nothing until its `60d` gets a place, and a held ticker flaps when its 1-hour request is the one whose terms changed: `docs/superpowers/followups/2026-12-01-intraday-candles-followups.md`.

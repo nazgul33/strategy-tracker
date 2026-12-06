@@ -1,0 +1,48 @@
+# Shared: Runs and run locks
+Scope: the `strategy_runs` row every run of every strategy has, run status and its transitions, the per-run lock and the multi-run lock.
+Read with: [capture-and-bot.md](capture-and-bot.md), [dashboard.md](dashboard.md), [jobs.md](jobs.md).
+Main code: `apps/server/src/db/schema.ts`, `apps/server/src/domain/run-lock.ts`, `apps/server/src/http/routes/runs.ts`, `apps/server/src/db/repos-mr-runs.ts`, `apps/server/src/db/repos-vr.ts`
+
+## A run is a `strategy_runs` row plus its strategy's row
+Every run, of any strategy, has one row in the shared table `strategy_runs`: `id` (one id space for all three strategies), `strategy_key` (`mean-reversion`, `value-rebalancing` or `infinite-buying`), `ticker` (at most 16 characters), `name` (unique across every strategy), `cost_ppm`, `status` and `created_at`. The strategy's own settings and state live in a row keyed by `run_id` in `mr_runs`, `vr_runs` or `ib_runs`; the create of a run writes both in one transaction. A name that is taken answers 409 `vr-name-taken` on the VR create route and 409 `ib-name-taken` on the IB one (the unique index `strategy_runs_name_unique`).
+A run's ticker is stored as the create request sent it (the web trims and upper-cases it first; the VR and IB creates refuse one over 16 characters). The price, split and candle repositories and the removal check compare and store tickers as `normTicker` writes them: trimmed, upper-case, cut to 16 characters.
+- Code: `apps/server/src/db/schema.ts` (`strategyRuns`), `apps/server/src/db/repos-vr.ts` (`getVrRepos`, `isDuplicateKey`), `apps/server/src/db/repos-ib.ts` (`IbNameTakenError`), `apps/server/src/http/routes/runs.ts` (`runsRouter`), `apps/server/src/domain/vr/runs.ts` (`parseVrCreate`), `apps/server/src/domain/ib/runs.ts` (`parseIbCreate`), `apps/server/src/domain/ticker.ts` (`normTicker`)
+- Spec: `docs/superpowers/specs/2026-11-24-mr-table-split-design.md`
+
+## `runRepo` returns mean-reversion runs only
+`runRepo` joins `mr_runs`, so it lists and reads mean-reversion runs only; its status writes (`updateStatus`, `updateStatusMany`) also touch only rows that have an `mr_runs` row. VR runs are read through `vrRunRepo`, IB runs through `ibRunRepo`. `sharedRunRepo.getMany(ids)` reads the shared columns of any run, whatever its strategy (the notices feed uses it).
+- Code: `apps/server/src/db/repos-mr-runs.ts` (`getMrRunRepos`, `hasMrRow`), `apps/server/src/db/repos-vr.ts` (`sharedRunRepo`)
+
+## Run status and its transitions
+A run is `active`, `paused` or `closed`. `RUN_TRANSITIONS` is the one table every strategy's status route checks: `active` may become `paused` or `closed`, `paused` may become `active` or `closed`, and `closed` is final. A status outside the three is 400 `invalid status`; a transition the table does not allow is 409 `invalid transition` (`PATCH /api/runs/:id`, `PATCH /api/vr/runs/:id`, `PATCH /api/ib/runs/:id`). Mean reversion also has `POST /api/runs/bulk-status` (`{ ids, status }`, 1 to 500 positive ids, else 400 `invalid ids`), which moves in one guarded `UPDATE` only the runs whose status may move to the target and answers `{ updated }`. The VR and IB status changes run under the run lock; an IB pause or resume also writes or closes the run's hold and a resume of a run held for a split is 409 `ib-split-hold` (see [the split hold](../strategies/ib/split-holds.md#a-split-hold-and-what-raised-it)).
+
+```mermaid
+stateDiagram-v2
+  [*] --> active: create
+  active --> paused
+  paused --> active
+  active --> closed
+  paused --> closed
+  closed --> [*]
+```
+
+What reads the status: the capture route matches a strategy's screenshots against its `active` runs only ([capture-and-bot.md](capture-and-bot.md#scoped-by-strategy-each-ticker-to-one-active-run)); the dashboard and the close jobs count `active` and `paused` runs ([dashboard.md](dashboard.md), [prices-and-closes.md](prices-and-closes.md#which-tickers-the-close-jobs-cover)).
+- Code: `apps/server/src/http/routes/runs.ts` (`RUN_TRANSITIONS`, `RUN_STATUSES_SERVER`, `runsRouter`), `apps/server/src/domain/vr/runs.ts` (`setVrStatus`), `apps/server/src/domain/ib/runs.ts` (`setIbStatus`)
+- Spec: `docs/superpowers/specs/2026-11-11-run-lifecycle-bulk-status-design.md`
+
+## `withRunLock`: one in-process lock per run, not reentrant
+`withRunLock(runId, fn)` chains `fn` after every earlier holder of the same run id (a promise chain per id), so the read-decide-write sections of one run never interleave: bookings, edits and deletes of fills, recalculation, the pipelines' planning, settles, confirms and corrections, the VR and IB status changes and settings saves, and mean reversion's pool edit take it; mean reversion's status `PATCH`, its `POST /api/runs/bulk-status` and its `POST /api/runs/:id/gaps` take none. A rejection does not poison the chain: the next caller runs after it. The lock is in process only: a second app instance on the same database is not protected. It is not reentrant: calling `withRunLock` for a run from inside a section that holds that run's lock waits for itself and deadlocks, so a locked section never calls another locked function of the same run.
+- Code: `apps/server/src/domain/run-lock.ts` (`withRunLock`), `apps/server/src/domain/pool-edit.ts` (`setRunPool`), `apps/server/src/http/routes/runs.ts` (`runsRouter`)
+- Tests: `apps/server/test/run-lock.test.ts`, `apps/server/test/run-lock-writers.test.ts`
+
+## `withRunLocks`: several runs, ids ascending
+`withRunLocks(ids, fn)` takes the unique ids sorted ascending and nests `withRunLock` in that order, so that two callers with crossing ids never wait on each other in a cycle; the locks are let go in reverse order when `fn` returns or throws, and an empty list runs `fn` at once. Every taker of more than one run lock takes them through it. Its one caller is the IB ticker lock, `withTickerLocks` (every IB run on a ticker, listed again inside and retried up to three times, then `ib-try-again`; see `docs/agentic_dev/strategies/ib/splits.md`); inside it nothing may call `withRunLock` for a run held.
+- Code: `apps/server/src/domain/run-lock.ts` (`withRunLocks`), `apps/server/src/domain/ib/ticker-locks.ts` (`withTickerLocks`, `TICKER_LOCK_TRIES`)
+- Tests: `apps/server/test/run-lock.test.ts`, `apps/server/test/ib-ticker-locks.test.ts`
+
+## Reads that take no lock
+The jobs and pages that only read take no run lock: Telegram `/status` and `/orders`, the dashboard, the close jobs, the candle job and its take-profit line. An IB read that may freeze the run's next cycle (`readLocked`, which calls `ensureCycle`) is made inside the run lock by its callers; see `docs/agentic_dev/strategies/ib/engine.md`.
+- Code: `apps/server/src/wire/vr-status.ts` (`vrStatusBlocks`), `apps/server/src/domain/dashboard.ts` (`loadDashboard`), `apps/server/src/domain/ib/runs.ts` (`readLocked`)
+
+## Known limits
+- The run lock is per process; multi-instance protection (transactions with `SELECT ... FOR UPDATE` around every booking) does not exist. No followups file records it; the source is the header comment of `apps/server/src/domain/run-lock.ts` (`withRunLock`).

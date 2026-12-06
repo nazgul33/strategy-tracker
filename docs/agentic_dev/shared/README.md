@@ -1,0 +1,29 @@
+# Shared subsystems: agent index
+
+Scope: what every strategy uses: run status and run locks, the Telegram bot and the capture queue, the capture route and vision limits, vision review, notices, prices and closes, recorded splits, intraday candles, the split calendar, the dashboard, the job schedule, the settings, the web shell and the migrations.
+
+## Topics
+
+| File | Covers | Main code |
+| --- | --- | --- |
+| [candles-store.md](candles-store.md) | Intraday candle storage: `price_bars` and `price_bar_tickers`, which candles are stored, `store`, the hold columns, `restart`, `remove`, the use dates, the split adjustment of stored candles. | `apps/server/src/db/repos-price-bars.ts` |
+| [candles-collect.md](candles-collect.md) | The candle collector `collectBars`: its guards in code order, the split calendar's factor, holds and their release, outcomes, backfill. | `apps/server/src/market/price-bars.ts` |
+| [candles-job.md](candles-job.md) | The candle job (34 runs, ticker list, takeover, the three IB steps after it), the daily candle notice, `barState` and `barWhy`, a ticker's life, the daily removal check. | `apps/server/src/pipeline/price-bars.ts` |
+| [candles-ui.md](candles-ui.md) | The owner's list `barTickers`, the status and restart routes, the Settings candle table, the ready and collect routes for simulations. | `apps/server/src/http/routes/price-bars.ts` |
+| [split-calendar.md](split-calendar.md) | Nasdaq.com's split list: the reader and ratio texts, the `split_calendar` table and repository, gone / open / recorded / answered, the entry states, the job (04:15, 12:15, 20:15), the refused mass-miss read, the advance notice | `apps/server/src/pipeline/split-calendar.ts`, `packages/market-data/src/split-calendar.ts` |
+| [split-decisions.md](split-decisions.md) | A held ticker's explanation (`calendar`, `lagging`), the board's decisions (prices changed, not seen, ratios differ), `GET /api/split-calendar` and the decision route, the decision messages, the Settings page's "Needs your decision", restart dialog and "Split calendar" table | `apps/server/src/domain/split-decisions.ts`, `apps/web/src/components/SplitDecisions.tsx` |
+| [runs-and-locks.md](runs-and-locks.md) | `strategy_runs`, run status and its transitions, `runRepo` (mean reversion only), `withRunLock` and `withRunLocks` | `apps/server/src/domain/run-lock.ts` |
+| [capture-and-bot.md](capture-and-bot.md) | The Telegram bot, the parked-photo queue (`capture_choices`), routing a screenshot to a run or a strategy, the vision read and its failures, `POST /api/captures` and the upload popup, stored screenshots, the start-up sweeps | `apps/server/src/wire/capture-queue.ts` |
+| [vision-review.md](vision-review.md) | The Vision review page and entry card MR and IB share, the entry shape, the screenshot route | `apps/web/src/pages/VisionReview.tsx` |
+| [notices.md](notices.md) | `broadcastNotice`, the `notifications` table, the global feed route and the System notices panel | `apps/server/src/wire/broadcast.ts` |
+| [prices-and-closes.md](prices-and-closes.md) | `price_history`, the last-close fetch, the morning catch-up and the evening close job, the bar cache and `bar_coverage`, the price provider's limits | `apps/server/src/pipeline/close.ts` |
+| [splits.md](splits.md) | `price_splits`, the split recorder and its refresh, the split notice, the owner's rows at the repository level, known splits at start | `apps/server/src/market/splits.ts` |
+| [dashboard.md](dashboard.md) | The Dashboard page and `GET /api/dashboard` | `apps/server/src/domain/dashboard.ts` |
+| [jobs.md](jobs.md) | Every cron job with its time, function and owning topic; start-up; the reminder, the December nudge, the calendar cross-check, the manual morning trigger | `apps/server/src/pipeline/wire.ts` |
+| [settings.md](settings.md) | `GET` and `PUT /api/settings` (each field's check, when a saved value takes effect), the default cost, the Settings page's form and save rule | `apps/server/src/http/routes/settings.ts` |
+| [web-shell.md](web-shell.md) | Addresses, the two-row menu, "not available yet" pages, sign-in, the web and Telegram catalogs, theme, worded errors, dialogs | `apps/web/src/routes.ts` |
+| [migrations.md](migrations.md) | How a migration is made and applied, and the notes of each migration that has one (hand-edited statements and the tests that pin them) | `apps/server/db/migrations/` |
+| [design-record.md](design-record.md) | The specs, plans and followups behind the shared subsystems | none |
+
+## Design record
+The specs, plans and followups: [design-record.md](design-record.md).

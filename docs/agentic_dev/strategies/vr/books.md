@@ -1,0 +1,58 @@
+# VR: Books
+Scope: the books of a VR run computed from its fills and cash movements, typed fills and cash movements with the checks every write gets, and late or edited entries.
+Read with: [method.md](method.md), [capture.md](capture.md), [states.md](states.md), [web.md](web.md), [api.md](api.md).
+Main code: `packages/strategies/src/value-rebalancing.ts`, `apps/server/src/domain/vr/booking.ts`, `apps/server/src/domain/vr/view.ts`, `apps/server/src/domain/vr/repo-types.ts`, `apps/server/src/db/repos-vr.ts`, `apps/server/src/db/schema-vr.ts`
+
+## The books are computed, never stored
+A VR run's books (shares, Pool) are computed from `vr_fills` and `vr_cash_moves` on every read, never stored, so an edit or a delete can never leave them out of step. The cost of a fill is `roundDiv(price × shares, 100)` cents.
+- `shares` = shares bought − shares sold;
+- `Pool` = the sum of the cash movements − buy cost − fees + sell proceeds;
+- `netInvested` = the sum of the cash movements of every kind but `adjust` (dividends and interest are not invested money, so they show up as profit);
+- `avgCost` = `roundDiv((buy cost − sell proceeds) × 100, shares)` in myriadths, null while shares are 0 or less;
+- with the ticker's newest stored close (any date): `E` = `roundDiv(shares × close, 100)`, value = `E + Pool`, profit = value − net invested; all three are null until a close is stored.
+
+A negative Pool is allowed (the books must be able to follow the broker) and the run page flags it. The runs list and the dashboard read the same books.
+- Code: `packages/strategies/src/value-rebalancing.ts` (`vrBooks`, `avgCost`, `fillCostCents`, `evalCents`), `apps/server/src/domain/vr/view.ts` (`booksOf`, `lastCloseOf`, `buildVrDetail`, `buildVrSummary`), `apps/server/src/domain/vr/runs.ts` (`loadVrDetail`, `loadVrSummaries`)
+- Tests: `packages/strategies/test/value-rebalancing.test.ts`, `apps/server/test/vr-view.test.ts`
+- Spec: `docs/superpowers/specs/2026-11-25-vr-core-design.md` (Books)
+
+## Fills
+A fill (`vr_fills`) has a side (`buy` or `sell`), shares, a price in myriadths, a fee in cents, a trade date `filled_on`, a source (`manual` for a typed fill, `capture` for a confirmed screenshot row) and `order_price`: the order price read from the screenshot, copied from the waiting row at confirm, null for a typed fill; editing a fill never changes its source or order price. The repository lists a run's fills by trade date, then id; `GET /api/vr/runs/:id/fills` answers them newest first, each with `beforeCycle` (see below).
+- Code: `apps/server/src/db/schema-vr.ts` (`vrFills`), `apps/server/src/domain/vr/repo-types.ts` (`VrFillRow`, `VrFillRepo`), `apps/server/src/domain/vr/view.ts` (`fillView`)
+- Tests: `apps/server/test/db-vr.test.ts`, `apps/server/test/http-vr-fills.test.ts`
+
+## Typing a fill
+`parseVrFillBody` reads the body in this order, each failure a 422 with its code:
+- `side`: `buy` or `sell`, else `invalid-side`;
+- `shares`: a whole number above 0 that fits an INT, else `invalid-shares`;
+- `price`: a USD string with at most 4 decimals, above 0, else `invalid-price`;
+- `fee`: absent or null means the automatic fee `feeCents(price, shares, costPpm)` (`roundDiv(price × shares × costPpm, 100000000)` cents, with the run's trade cost); a typed fee is a USD string of 0 or more, rounded to the cent; either must fit an INT, else `invalid-fee`;
+- `filledOn`: a real `YYYY-MM-DD` day, else `invalid-date`.
+
+Then, under the run lock: a trade date after today (New York) is `fill-date-in-future`; a change after which the share total of all the run's fills (whatever their dates: the books are not checked day by day) is below 0 is `vr-negative-shares`; books that leave the safe integer range are `vr-too-large` (every later read would fail). A new fill is stored with source `manual`. An edit first needs the fill (404 before the body is read), then applies the same checks to the run's fills with this one replaced. A delete needs the fill and runs the share and size checks without it.
+- Code: `apps/server/src/domain/vr/booking.ts` (`parseVrFillBody`, `checkNewVrFill`, `checkFillDate`, `checkTotal`, `checkBooks`, `addVrFill`, `editVrFill`, `deleteVrFill`), `packages/core/src/money.ts` (`feeCents`, `parseUsd`)
+- Tests: `apps/server/test/http-vr-fills.test.ts`
+- Spec: `docs/superpowers/specs/2026-11-25-vr-core-design.md` (Books: Rules)
+
+## Cash movements
+A cash movement (`vr_cash_moves`) has a kind, a signed amount in cents, a date `moved_on`, an optional note and `cycle_id` (set only on the deposit or withdrawal the morning job books at a roll). The kinds and their signs:
+- `open`: the opening cash, above 0; written when the run is created, never added or deleted by hand (`vr-open-required`), but its amount, date and note can be edited;
+- `deposit`: above 0;
+- `withdraw`: below 0;
+- `adjust`: anything but 0 (dividends, interest and anything else that moves broker cash).
+
+An add reads the kind first (`invalid-kind` for any other value), then the amount (a whole number that fits an INT, with the kind's sign, else `invalid-amount`), the date (`invalid-date`, then `cash-date-in-future` for a day after today), the note (a string of at most 255 characters, else `invalid-note`; an empty one is stored as null), and only then refuses `open` with `vr-open-required`. An edit keeps the movement's kind and checks the amount against it. Under the run lock every add, edit and delete checks that the books stay in the safe integer range (`vr-too-large`); a negative Pool is allowed. The route lists the movements newest first, each with `beforeCycle`.
+- Code: `apps/server/src/domain/vr/booking.ts` (`parseCashFields`, `addVrCash`, `editVrCash`, `deleteVrCash`), `apps/server/src/db/schema-vr.ts` (`vrCashMoves`), `apps/server/src/domain/vr/view.ts` (`cashView`)
+- Tests: `apps/server/test/http-vr-cash.test.ts`
+- Spec: `docs/superpowers/specs/2026-11-25-vr-core-design.md` (Books)
+
+## Writes take the run lock, whatever the status
+Every write of fills, cash movements, waiting rows and settings is serialized per run with `withRunLock`; reads are not locked. No write checks the run's status: a paused or closed run still takes fills, cash movements and confirms.
+- Code: `apps/server/src/domain/run-lock.ts` (`withRunLock`), `apps/server/src/domain/vr/booking.ts` (`addVrFill`, `addVrCash`)
+- Tests: `apps/server/test/http-vr-fills.test.ts`
+
+## Late and edited entries
+Shares and Pool always reflect every entry. A cycle's V, band, lots, budget and opening numbers are fixed when it opens and are not recomputed when an older entry is added, edited or deleted later; each cycle row keeps the inputs of its V (`prev_close`, `eval_cents`, `pool_before_cents`, G, formula, `deposit_cents`, `v_kept`), so a recalculation could be added later without a data change. A fill or a cash movement dated before the latest cycle's start date carries `beforeCycle: true` (false while there is no cycle), and the web marks it. A fill booked after a cycle opened but dated before its start uses no rung and no budget ([what is left of the ladder](method.md#what-is-left-of-the-ladder)).
+- Code: `apps/server/src/domain/vr/view.ts` (`fillView`, `cashView`, `cycleFills`), `apps/server/src/db/schema-vr.ts` (`vrCycles`)
+- Tests: `apps/server/test/vr-view.test.ts`
+- Spec: `docs/superpowers/specs/2026-11-25-vr-core-design.md` (Late and edited entries)

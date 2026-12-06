@@ -1,0 +1,46 @@
+# Shared: Scheduled jobs
+Scope: every cron job (time, file, function and the topic that owns its rules), what runs at start-up, the reminder, the December nudge, the calendar the jobs read and the manual morning trigger.
+Read with: [prices-and-closes.md](prices-and-closes.md), [notices.md](notices.md), [splits.md](splits.md), [capture-and-bot.md](capture-and-bot.md).
+Main code: `apps/server/src/pipeline/wire.ts`, `apps/server/src/main.ts`, `apps/server/src/pipeline/day.ts`, `packages/calendar/src/index.ts`, `packages/calendar/src/crosscheck.ts`
+
+## The cron table
+`startJobs` creates every job on croner with the time zone `America/New_York`; each job's wrapper catches a throw and logs it (`[jobs] ...`), and logs the job's answer. Times are New York wall time; Mon–Fri is a cron pattern, and each job also checks the NYSE calendar itself where the table says so.
+
+| When (New York) | Cron pattern | Job | Function, file | Rules in |
+| --- | --- | --- | --- | --- |
+| 04:15, 12:15, 20:15 every day, weekends too | `15 4,12,20 * * *` | Split calendar read | `runSplitCalendar`, `apps/server/src/pipeline/split-calendar.ts` | `docs/agentic_dev/shared/split-calendar.md` |
+| 04:30 Mon–Fri; then 05:00, 06:00 and 07:00 (`last`) | `30 4 * * 1-5`, `0 5,6 * * 1-5`, `0 7 * * 1-5` | Infinite Buying morning passes (`closed` on a day the market is closed) | `runIbMorning`, `apps/server/src/pipeline/ib-day.ts` | `docs/agentic_dev/strategies/ib/morning.md` |
+| 04:33, 05:03, 05:33 … 20:33 and 21:03 Mon–Fri (34 runs) | `33 4 * * 1-5`, `3,33 5-19 * * 1-5`, `3,33 20 * * 1-5`, `3 21 * * 1-5` | Intraday candle collection and its three IB steps (`closed` on a closed day) | `runPriceBars`, `apps/server/src/pipeline/price-bars.ts` | `docs/agentic_dev/shared/candles-job.md` |
+| 07:30 Mon–Fri | `30 7 * * 1-5` | Morning pipeline: the mean-reversion runs, the VR runs, then the close catch-up | `runMorningPipeline`, `apps/server/src/pipeline/day.ts` | `docs/agentic_dev/strategies/mr/engine.md`, `docs/agentic_dev/strategies/vr/method.md`, [prices-and-closes.md](prices-and-closes.md#the-morning-catch-up) |
+| 09:45 every day | `45 9 * * *` | Removal check of unused candles | `runBarRemoval`, `apps/server/src/pipeline/bar-removal.ts` | `docs/agentic_dev/shared/candles-job.md` |
+| 16:05 Mon–Fri | `5 16 * * 1-5` | Fill-capture reminder | `runReminder`, `apps/server/src/pipeline/day.ts` | [below](#the-fill-capture-reminder) |
+| 17:00, 18:00, 19:00 Mon–Fri | `0 17-19 * * 1-5` | Evening closes | `runEveningCloses`, `apps/server/src/pipeline/evening-closes.ts` | [prices-and-closes.md](prices-and-closes.md#the-evening-close-job) |
+| December 1, 08:00 | `0 8 1 12 *` | Calendar-maintenance nudge | `runDecemberNudge`, `apps/server/src/pipeline/day.ts` | [below](#the-december-nudge) |
+
+The times are spread so that the jobs do not run at once: the candle runs at minutes 3 and 33, the calendar reads at :15, the removal check at :45, the others on the hour, at :30 and at 16:05. Nothing in the table runs at start-up.
+- Code: `apps/server/src/pipeline/wire.ts` (`startJobs`)
+- Tests: `apps/server/test/pipeline-jobs.test.ts`
+
+## What runs at start-up
+`main` applies the migrations, runs the start-up sweeps before the bot, the jobs and the HTTP server exist ([capture-and-bot.md](capture-and-bot.md#the-start-up-sweeps)), starts the bot when a token is set, reports the screenshots that expired while it was down, builds the one split recorder every price request uses, starts the jobs, starts `recordKnownSplits` without awaiting it ([splits.md](splits.md#known-splits-at-start)) and then serves HTTP (with [its `idleTimeout`](capture-and-bot.md#the-vision-read-and-its-time-limit); the web app built by `bun run --cwd apps/web build`, from the `dist` folder of `apps/web`, with a fallback to its `index.html` for any path outside `/api`; without a build only `/api` is served). It also reads [the settings that apply only from a start](settings.md#when-a-saved-value-takes-effect).
+- Code: `apps/server/src/main.ts` (`main`)
+- Tests: `apps/server/test/main-boot-order.test.ts`
+
+## The fill-capture reminder
+`runReminder` sends one global notice, `reminder` ("16:05 fill capture reminder"), through `broadcastNotice` on a day the market is open, and nothing on a closed day.
+- Code: `apps/server/src/pipeline/day.ts` (`runReminder`), `packages/telegram/src/digest.ts` (`renderReminder`)
+
+## The December nudge
+`runDecemberNudge` sends one global notice, `december-nudge` ("December — time to load next year's NYSE calendar"), every December 1. The NYSE calendar is committed static data (`NYSE_YEARS`, 2024 to 2028); outside its years `dayInfo` knows only weekends, so every weekday counts as a trading day and a holiday would be missed. How to add a year is in the "Calendar data maintenance" section of `AGENTS.md`.
+- Code: `apps/server/src/pipeline/day.ts` (`runDecemberNudge`), `packages/calendar/src/nyse-data.ts` (`NYSE_YEARS`), `packages/calendar/src/index.ts` (`dayInfo`)
+- Tests: `apps/server/test/calendar-2028.test.ts`
+
+## The calendar cross-check of the 07:30 morning
+The morning pipeline first answers `weekend` on a Saturday or Sunday, sending nothing, and on a weekday `dayInfo` says is closed sends `closed` (or `closed-named` with the holiday's name) instead of a digest and answers `closed`: on those days no cross-check is made. On an open day, before it plans anything, it asks `howmanytradingdays.com` whether the day is a trading day (a 4-second limit). An answer that disagrees with `dayInfo` sends the global warning `warn-conflict` and the pipeline answers `conflict`, planning nothing that morning; a remote that cannot be reached, answers an error status or an answer it cannot read counts as agreeing, and the morning goes on with the local calendar.
+- Code: `packages/calendar/src/crosscheck.ts` (`calendarCrossCheck`), `apps/server/src/pipeline/day.ts` (`runMorningPipeline`)
+- Tests: `packages/calendar/test/calendar.test.ts`, `apps/server/test/day.test.ts`
+
+## The manual morning trigger
+`POST /api/trigger/morning` (signed in) runs the 07:30 morning pipeline, not the Infinite Buying passes and not the evening job, and answers 200 `{ result }`; when the pipeline stops before any run is planned it answers 500 `{ error: 'pipeline-error' }` (the global warning is in the notices feed). Repeating it is safe; see `docs/agentic_dev/strategies/mr/engine.md`.
+- Code: `apps/server/src/http/app.ts` (`createApp`), `apps/server/src/main.ts` (`main`)
+- Tests: `apps/server/test/http-orders.test.ts`

@@ -1,0 +1,221 @@
+# MR: States
+Scope: every state machine of a mean-reversion run: the run status, a bucket, an order, a pending fill, a screenshot's capture row, a correction and a simulation, and the enums the MR tables hold.
+Read with: [engine.md](engine.md), [booking.md](booking.md), [edits.md](edits.md), [capture.md](capture.md), [sim.md](sim.md), [api.md](api.md), [web.md](web.md), [runs-and-locks.md](../../shared/runs-and-locks.md).
+Main code: `apps/server/src/db/schema.ts`, `apps/server/src/domain/repo-types.ts`, `packages/core/src/domain.ts`, `packages/core/src/fills.ts`, `apps/server/src/http/routes/runs.ts`, `apps/server/src/domain/retire-legs.ts`, `apps/server/src/domain/capture-claim.ts`, `apps/server/src/domain/correction-types.ts`
+
+## Run status
+`strategy_runs.status` is `active`, `paused` or `closed` (`RunStatus`); the table of moves, `RUN_TRANSITIONS`, with `POST /api/runs/bulk-status` ([run status and its transitions](../../shared/runs-and-locks.md#run-status-and-its-transitions)), which rows the status writes touch ([`runRepo`](../../shared/runs-and-locks.md#runrepo-returns-mean-reversion-runs-only)) and which routes take no run lock ([`withRunLock`](../../shared/runs-and-locks.md#withrunlock-one-in-process-lock-per-run-not-reentrant)) are shared. A mean-reversion run is created `active` by `POST /api/runs`. `PATCH /api/runs/:id` checks the status value (400 `invalid status`), then that the id is a mean-reversion run (404 `not found`), then the move (409 `invalid transition`).
+
+```mermaid
+stateDiagram-v2
+  [*] --> active: POST /api/runs
+  active --> paused: PATCH or bulk-status, paused
+  paused --> active: PATCH or bulk-status, active
+  active --> closed: PATCH or bulk-status, closed
+  paused --> closed: PATCH or bulk-status, closed
+```
+
+| From | To | Trigger | Code |
+| --- | --- | --- | --- |
+| (none) | `active` | `POST /api/runs` (with its seed, when given) | `runsRouter`, `create` |
+| `active` | `paused` or `closed` | `PATCH /api/runs/:id`, `POST /api/runs/bulk-status` | `runsRouter`, `updateStatus`, `updateStatusMany` |
+| `paused` | `active` or `closed` | the same two routes | `runsRouter`, `updateStatusMany` |
+| `closed` | (none) | `PATCH` answers 409 `invalid transition`; bulk-status skips it | `RUN_TRANSITIONS` |
+
+What each status means for mean reversion:
+- `active`: the 07:30 morning pipeline plans it (orders, ages, digest: [the morning pipeline](engine.md#the-morning-pipeline)); a screenshot handed in for the strategy `mr` can land on it ([how a screenshot reaches an MR run](capture.md#how-a-screenshot-reaches-an-mr-run)); `/status` lists it.
+- `paused`: not planned, so no order is written and its held buckets do not age (the stored ages move only when a morning plans the run, when a buy opens a bucket, aged from its own date to today ([a buy](booking.md#a-buy)), or when a rebuild recomputes them from the buy dates, [the state follows the fill history](booking.md#the-state-follows-the-fill-history)); it is no candidate for an un-pinned screenshot; the dashboard, the close jobs and the candle job still count it.
+- `closed`: not planned and no candidate for an un-pinned screenshot; the dashboard, the close jobs and the candle job all leave it out; final.
+- Every status: a pinned screenshot reaches the run, and fills, pending confirms, corrections, the pool, the gaps and the cut-loss can be written: no mean-reversion write checks the status. Pausing or closing cancels no order: an open one rolls to `stale` the next morning.
+- Code: `apps/server/src/http/routes/runs.ts` (`RUN_TRANSITIONS`, `RUN_STATUSES_SERVER`, `runsRouter`), `apps/server/src/db/repos-mr-runs.ts` (`getMrRunRepos`, `updateStatus`, `updateStatusMany`), `apps/server/src/pipeline/day.ts` (`runMorningPipeline`), `apps/server/src/wire/capture.ts` (`onStatus`), `apps/server/src/wire/capture-route.ts` (`activeCandidates`)
+- Tests: `apps/server/test/http-runs.test.ts`, `apps/server/test/day.test.ts`
+- Spec: `docs/superpowers/specs/2026-11-11-run-lifecycle-bulk-status-design.md`
+
+## A bucket
+A bucket's state is `empty`, `held` or `force_sell` (`BucketState`), kept in the run state (`mr_runs.state_json`) and copied to `mr_buckets.state` on every save ([where a run's data lives](engine.md#where-a-runs-data-lives)). A run has `bucketCount` buckets (10 by default), indexed from 0 and shown from 1.
+
+```mermaid
+stateDiagram-v2
+  [*] --> empty: run created
+  empty --> held: a buy into it
+  held --> held: a buy added, or a partial sell
+  held --> force_sell: a morning ages it past 20
+  force_sell --> force_sell: a partial sell, or a morning's ageing
+  held --> empty: a sell of all its shares
+  force_sell --> empty: a sell of all its shares
+  force_sell --> held: a rebuild (edit, delete, recalculation)
+  held --> empty: a rebuild without its buy
+  force_sell --> empty: a rebuild without its buy
+```
+
+| From | To | Trigger | Code |
+| --- | --- | --- | --- |
+| `empty` | `held` | a buy booked into it, a seeded position, or a buy replayed by a rebuild; its age starts at its buy date | `applyBuyFill`, `bookUnlocked`, `seedRun`, `rebuildState` |
+| `held` | `held` | a buy added ([adding a buy to a held bucket](booking.md#adding-a-buy-to-a-held-bucket)); a sell of part of its shares, which appends a tranche to `closed` ([partial fills](engine.md#partial-fills)) | `addBuyFill`, `applySellFill` |
+| `held` | `force_sell` | the morning plan: `advanceDay` adds 1 to its age and the age is above 20 ([ages and the forced exit](engine.md#ages-and-the-forced-exit)) | `advanceDay` |
+| `force_sell` | `force_sell` | a sell of part of its shares (the rest stays `force_sell`, a tranche is appended); each morning's plan adds 1 to its age | `applySellFill`, `advanceDay` |
+| `held` or `force_sell` | `empty` | a sell of all its shares; the order legs are retired ([retiring the legs](booking.md#retiring-the-legs-of-an-emptied-bucket)) | `applySellFill`, `retireLegs` |
+| `force_sell` | `held` | any rebuild books every bucket holding shares as `held`, with its age recomputed, until the next morning plans it ([known limits](edits.md#known-limits)) | `rebuildState` |
+| `held` or `force_sell` | `empty` | an edit, a delete or a recalculation whose history no longer has the bucket's shares | `rebuildState`, `deleteFill` |
+
+A `force_sell` bucket takes no added buy (`bucket-not-mergeable`) and gets one `market_sell` a morning in place of its target and stop.
+- Code: `packages/core/src/domain.ts` (`BucketState`, `Bucket`), `packages/core/src/fills.ts` (`applyBuyFill`, `addBuyFill`, `applySellFill`, `advanceDay`, `isMergeableBucket`), `apps/server/src/domain/recompute.ts` (`rebuildState`)
+- Tests: `packages/core/test/fills.test.ts`, `apps/server/test/rebooking.test.ts`
+
+## An order
+`mr_orders.status` is `open`, `filled`, `stale` or `cancelled` (`OrderStatus`); `kind` is `buy_loc`, `sell_loc`, `stop_sell` or `market_sell` ([order kinds](engine.md#order-kinds)). Orders are never reopened ([orders are never reopened](edits.md#orders-are-never-reopened)).
+
+```mermaid
+stateDiagram-v2
+  [*] --> open: the morning plan
+  open --> stale: the next morning's roll
+  open --> filled: a fill that answers it
+  stale --> filled: a late fill of its day
+  open --> cancelled: the owner, or a bucket emptied
+  stale --> cancelled: a bucket emptied
+  filled --> [*]
+  cancelled --> [*]
+```
+
+| From | To | Trigger | Code |
+| --- | --- | --- | --- |
+| (none) | `open` | the morning plan writes the day's orders, dated today, with the aged state in one transaction | `planRun`, `saveStateWithOrders` |
+| `open` | `stale` | the next morning's roll: every `open` order dated before today ([stale orders](engine.md#stale-orders)) | `rollStale`, `markStale` |
+| `open` or `stale` | `filled` | a buy booked on its date flips the run's first `buy_loc` of that date; a sell that empties its bucket flips the order it was attributed to ([the order that flips](booking.md#the-order-that-flips)) | `bookUnlocked`, `retireLegs` |
+| `open` | `cancelled` | the owner's cancel with a reason ([cancelling an order](engine.md#cancelling-an-order)) | `cancelOrder` |
+| `open` or `stale` | `cancelled` | a sell, an edit or a delete empties the order's bucket: reason `broker-filled` after a sell, `other` after a removed buy ([retiring the legs](booking.md#retiring-the-legs-of-an-emptied-bucket)) | `retireLegs` |
+
+A partial sell leaves its order as it was ([a partial sell](booking.md#a-partial-sell)). Two columns ride along and are not states: `cancel_reason` (`broker-filled`, `strategy-change`, `stale-price` or `other`, `CANCEL_REASONS`) and `reported_at` (set once the digest that named the stale order as unconfirmed was recorded, [the unconfirmed-orders line](engine.md#the-unconfirmed-orders-line)).
+- Code: `apps/server/src/db/schema.ts` (`mrOrders`), `apps/server/src/domain/repo-types.ts` (`OrderStatus`, `OrderKind`), `apps/server/src/domain/order-ops.ts` (`rollStale`, `cancelOrder`, `CANCEL_REASONS`), `apps/server/src/domain/retire-legs.ts` (`retireLegs`), `apps/server/src/domain/booking.ts` (`bookUnlocked`)
+- Tests: `apps/server/test/booking.test.ts`, `apps/server/test/retire-legs.test.ts`, `apps/server/test/http-orders.test.ts`
+
+## A pending fill
+`mr_pending_fills.status` is `pending`, `confirmed` or `rejected` (`PendingStatus`). Each change of status is one guarded `UPDATE ... WHERE status = 'pending'` (`decide`), so a decided row never changes again; a confirm also writes the booked side, shares, price, fee, date, bucket and `fee_override` onto the row in that statement.
+
+```mermaid
+stateDiagram-v2
+  [*] --> pending: a fresh fill of a screenshot
+  pending --> confirmed: confirm (web), Yes (Telegram)
+  pending --> rejected: reject (web), No (Telegram)
+  confirmed --> [*]
+  rejected --> [*]
+```
+
+| From | To | Trigger | Code |
+| --- | --- | --- | --- |
+| (none) | `pending` | a fill the dedup found fresh ([the pending row](capture.md#the-pending-row)) | `ingestCapture` |
+| `pending` | `confirmed` | a confirm booked through the one booking path ([confirming a pending fill](capture.md#confirming-a-pending-fill)); a booking refusal leaves it `pending` | `confirmPendingFill`, `bookUnlocked` |
+| `pending` | `rejected` | a reject ([rejecting a pending fill](capture.md#rejecting-a-pending-fill)) | `rejectPendingFill` |
+
+Flags, not states: `needsBucket`, `dateAfterToday`, `mergeHint` and a substituted date ([flags on a pending row](capture.md#flags-on-a-pending-row)). A `pending` row counts against a re-read of the same trades; a `rejected` one does not ([duplicates and conflicts](capture.md#duplicates-and-conflicts)). `fee_override` (`none`, `cleared`, `set`; null while pending, for a reject and for a row decided before the column existed) says how the confirm treated the fee.
+- Code: `apps/server/src/db/schema.ts` (`mrPendingFills`), `apps/server/src/domain/repo-types.ts` (`PendingStatus`, `FeeOverrideKind`), `apps/server/src/db/repos.ts` (`decide`), `apps/server/src/domain/confirm-pending.ts` (`confirmPendingFill`, `rejectPendingFill`)
+- Tests: `apps/server/test/booking-confirm-overrides.test.ts`, `apps/server/test/vision-review-reject.test.ts`
+
+## A screenshot's capture row
+`captures.status` is one of `pending`, `parsed`, `unparseable`, `duplicate` and `confirmed` (`CaptureStatus`), but the code writes only `parsed` (a read that worked) and `unparseable` (one that failed: only a direct caller of `ingestCapture` gets there, since the routing stops a failed read earlier). A capture row belongs to one run and one image hash (unique). Whether a take-in of the same hash is refused is worked out at each take-in from two predicates, never stored: `hasLiveForCapture` (the capture has a `pending` row) and `hasOpenForCapture` (an `open` correction was recorded with this capture).
+
+```mermaid
+stateDiagram-v2
+  state "parsed, hasLiveForCapture or hasOpenForCapture true" as parsedTaken
+  state "parsed, both false" as parsedFree
+  state "unparseable, both false" as unparseableFree
+  [*] --> parsedTaken: first take-in, pending rows or a new open correction written
+  [*] --> parsedFree: first take-in, nothing of its own left waiting
+  [*] --> unparseableFree: first take-in of a failed read, a direct caller only
+  parsedTaken --> parsedTaken: the same screenshot again, duplicate
+  parsedTaken --> parsedFree: last pending row decided, no open correction left
+  parsedFree --> parsedTaken: the same screenshot again, read again, rows written
+  parsedFree --> parsedFree: the same screenshot again, read again, nothing new
+  parsedFree --> unparseableFree: read again and failed
+  unparseableFree --> parsedTaken: read again, rows written
+  unparseableFree --> parsedFree: read again, nothing new
+```
+
+| From | To | Trigger | Code |
+| --- | --- | --- | --- |
+| (none) | `parsed`, a predicate true | a hash this run has not seen, read: the row is inserted with `parsed`, then at least one pending row is written (the image is stored) or a new `open` correction is recorded with this capture | `claimCapture`, `ingestCapture`, `recordCorrections` |
+| (none) | `parsed`, both false | the same, but only duplicates, or conflicts that leave no `open` correction of this capture (a reused correction keeps its first capture) | `matchCapturedFills`, `recordCorrections` |
+| (none) | `unparseable`, both false | a failed read handed straight to `ingestCapture`: the row is inserted with `unparseable` and the answer is `rejected` | `ingestCapture` |
+| (none) | (none) | an insert that loses the race on (run, hash): `duplicate`, nothing written | `claimCapture` |
+| a predicate true | the same | the same screenshot again: `duplicate`, nothing written | `claimCapture` |
+| `parsed`, a predicate true | `parsed`, both false | its last `pending` row confirmed or rejected and no `open` correction of it left | `confirmPendingFill`, `rejectPendingFill`, `applyCorrection`, `dismissCorrection` |
+| both false | by the new read | the same screenshot again: the row is reused and its status written again (`parsed` or `unparseable`), `bookedEarlier` when it has a `confirmed` row ([the capture row and a re-sent screenshot](capture.md#the-capture-row-and-a-re-sent-screenshot)) | `claimCapture` |
+
+The life of the image (kept or deleted with the last decision) is [the MR side of vision review](capture.md#the-mr-side-of-vision-review).
+- Code: `apps/server/src/db/schema.ts` (`captures`), `apps/server/src/domain/repo-types.ts` (`CaptureStatus`), `apps/server/src/domain/capture-claim.ts` (`claimCapture`), `apps/server/src/db/repos.ts` (`hasLiveForCapture`, `hasOpenForCapture`), `apps/server/src/domain/booking.ts` (`ingestCapture`)
+- Tests: `apps/server/test/capture-claim.test.ts`, `apps/server/test/booking-capture-reupload.test.ts`
+
+## A correction
+`mr_fill_corrections.status` is `open`, `applied` or `dismissed` (`CorrectionStatus`); `stale` is worked out on every read (`isCorrectionStale`: the fill is gone or no longer matches the snapshot) and never stored. Both decisions run under the run lock and flip the row only from `open` (`decide`).
+
+```mermaid
+stateDiagram-v2
+  [*] --> open: a screenshot reads a booked fill at another price
+  open --> applied: apply (not while stale)
+  open --> dismissed: dismiss
+  applied --> [*]
+  dismissed --> [*]
+```
+
+| From | To | Trigger | Code |
+| --- | --- | --- | --- |
+| (none) | `open` | a conflict with a booked fill that no open or dismissed correction of the same fill and price, still matching its snapshot, blocks ([corrections proposed from a screenshot](capture.md#corrections-proposed-from-a-screenshot)) | `recordCorrections` |
+| `open` | `applied` | apply: the fill is edited to the proposed price and fee; 409 `correction-stale` while stale ([applying or dismissing a correction](edits.md#applying-or-dismissing-a-correction)) | `applyCorrection` |
+| `open` | `dismissed` | dismiss, stale or not | `dismissCorrection` |
+
+A dismissed correction that still matches its fill blocks a new one for the same fill and price; an applied one never does.
+- Code: `apps/server/src/domain/correction-types.ts` (`CorrectionStatus`, `isCorrectionStale`), `apps/server/src/domain/capture-corrections.ts` (`recordCorrections`), `apps/server/src/domain/corrections.ts` (`applyCorrection`, `dismissCorrection`)
+- Tests: `apps/server/test/corrections.test.ts`, `apps/server/test/booking-capture-corrections.test.ts`
+
+## A simulation
+`mr_sim_runs.draft` is true (a draft) or false (saved); [drafts](sim.md#drafts) has the routes.
+
+```mermaid
+stateDiagram-v2
+  [*] --> draft: POST /api/sim
+  draft --> draft: PUT (Apply)
+  draft --> saved: POST save
+  draft --> [*]: DELETE (Discard), or the start-up sweep after 7 days
+  saved --> saved: never changed or deleted
+```
+
+| From | To | Trigger | Code |
+| --- | --- | --- | --- |
+| (none) | draft | a new simulation, stored once computed | `runSim` |
+| draft | draft | Apply: config and days swapped in one transaction guarded by `draft = true` | `updateSimRun` |
+| draft | saved | Save; a second save is 409 `sim-finalized` | `simRouter` |
+| draft | (deleted) | Discard, or [the draft sweep at start](sim.md#the-draft-sweep-at-start) | `simRouter`, `runBootSweeps` |
+- Code: `apps/server/src/db/schema.ts` (`mrSimRuns`), `apps/server/src/sim/sim.ts` (`runSim`, `updateSimRun`), `apps/server/src/http/routes/sim.ts` (`simRouter`), `apps/server/src/wire/boot-sweeps.ts` (`runBootSweeps`)
+- Tests: `apps/server/test/http-sim-drafts.test.ts`
+
+## Enums of the MR tables
+| Column or type | Values | Meaning |
+| --- | --- | --- |
+| `strategy_runs.status` | `active`, `paused`, `closed` | [run status](#run-status) |
+| `strategy_runs.strategy_key` | `mean-reversion` | every run `POST /api/runs` makes |
+| `mr_buckets.state`, `BucketState` | `empty`, `held`, `force_sell` | [a bucket](#a-bucket); VARCHAR(16) in the table |
+| `mr_orders.kind` | `buy_loc`, `sell_loc`, `market_sell`, `stop_sell` | [order kinds](engine.md#order-kinds) |
+| `mr_orders.status` | `open`, `filled`, `stale`, `cancelled` | [an order](#an-order) |
+| `mr_orders.cancel_reason` | `broker-filled`, `strategy-change`, `stale-price`, `other` | VARCHAR(32); null while not cancelled |
+| `mr_fills.source` | `capture`, `manual`, `seed` | a confirmed pending fill, a typed fill, a seeded position |
+| `mr_fills.side`, `mr_pending_fills.side`, `mr_fill_corrections.side` | `buy`, `sell` | VARCHAR typed `'buy' \| 'sell'` |
+| `mr_pending_fills.status` | `pending`, `confirmed`, `rejected` | [a pending fill](#a-pending-fill) |
+| `mr_pending_fills.fee_override` | `none`, `cleared`, `set`, null | how the confirm treated the fee |
+| `mr_vision_reviews.outcome` | `confirmed`, `rejected` | [the MR side of vision review](capture.md#the-mr-side-of-vision-review) |
+| `mr_fill_corrections.status` | `open`, `applied`, `dismissed` | [a correction](#a-correction) |
+| `captures.status` | `parsed`, `unparseable` written; `pending`, `duplicate`, `confirmed` in the enum | [a screenshot's capture row](#a-screenshots-capture-row) |
+| `mr_ledger.kind` | the kinds of [the state follows the fill history](booking.md#the-state-follows-the-fill-history) | VARCHAR(32); an `adjust` row's `ref.reason` values are listed there too |
+| `mr_sim_runs.draft` | true, false | [a simulation](#a-simulation) |
+| `CaptureOutcome` | `duplicate`, `rejected`, `{ pending }`, `{ pending, conflicts }`, `{ conflicts }` | what a take-in did ([what Telegram says about a capture](capture.md#what-telegram-says-about-a-capture)) |
+| `ConflictCorrection.status` | `open`, `dismissed`, `fill-gone` | what a conflict with a booked fill did |
+| `SellOrderType` | `target`, `stop`, `market`, `unknown` | [a sell's order type](booking.md#a-sells-order-type) |
+| `AttributionRule` | `order-price`, `ordered-shares`, `shares`, `price`, `older` | [the attribution notice](booking.md#the-attribution-notice) |
+| `MorningResult` | `weekend`, `closed`, `conflict`, `data-error`, `sent` | [the morning pipeline](engine.md#the-morning-pipeline) |
+| `SimEvent` | `fill`, `skipped` (reason `stop-preempted` or `insufficient-cash`) | [the fill model](sim.md#the-fill-model) |
+- Code: `apps/server/src/db/schema.ts` (`strategyRuns`, `mrBuckets`, `mrOrders`, `mrFills`, `mrPendingFills`, `mrVisionReviews`, `mrFillCorrections`, `captures`, `mrLedger`, `mrSimRuns`), `apps/server/src/domain/repo-types.ts` (`FillSource`, `CaptureStatus`, `FeeOverrideKind`), `apps/server/src/domain/booking.ts` (`CaptureOutcome`), `apps/server/src/domain/capture-dedup.ts` (`ConflictCorrection`), `apps/server/src/domain/order-type.ts` (`SellOrderType`), `apps/server/src/domain/sell-match.ts` (`AttributionRule`), `apps/server/src/pipeline/day.ts` (`MorningResult`), `apps/server/src/sim/sim.ts` (`SimEvent`)
+- Tests: `apps/server/test/db-mr-split.test.ts`
+
+## Removed or legacy
+- Run status `done`: removed from the enum (migrated to `closed`); `PATCH /api/runs/:id` still reads an unknown stored status as having no move (`?? []`), so such a row answers 409.
+- `captures.status` `pending`, `duplicate` and `confirmed`: no code writes them now; a row stored by an older version may hold one (a capture answered `duplicate` once got a row of its own).
+- Order status `skipped` and `mr_orders.skip_reason`: `skipped` is not in the enum and no code writes `skip_reason`; the web still gives `skipped` a neutral tone and shows a `skip_reason` with the `orderReason*` labels.

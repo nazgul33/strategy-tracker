@@ -1,0 +1,107 @@
+# IB: Screenshot intake, labels and possible-duplicate marks
+Scope: how the fills of a broker screenshot become waiting rows of an IB run, and how each waiting row is matched, labelled and marked as a possible duplicate.
+Read with: [pending.md](pending.md), [vision-review.md](vision-review.md), [States](states-more.md#waiting-screenshot-row).
+Main code: `apps/server/src/domain/ib/capture.ts`, `apps/server/src/domain/ib/capture-match.ts`, `apps/server/src/domain/ib/pending-labels.ts`, `apps/server/src/domain/ib/pending-days.ts`, `apps/server/src/domain/ib/pending-dups.ts`, `apps/server/src/domain/ib/pending-list.ts`, `apps/server/src/db/repos-ib-pending.ts`
+
+Routing (which run or strategy a screenshot is for, the Telegram strategy question, the upload route and the vision time limit) is shared: see [capture-and-bot.md](../../shared/capture-and-bot.md#one-routing-core-for-telegram-and-the-web). This file starts where the routed fills reach an IB run (the capture event `ib-outcome`).
+
+## The intake writes waiting rows and books nothing
+`ingestIbCapture` takes the fills of one screenshot for one IB run:
+1. Before the run lock, only the fills whose ticker is the run's ticker are taken; a stray fill never becomes a row under the wrong ticker.
+2. Then, inside the run lock (`withRunLock`), the capture is claimed by the SHA-256 of the image (`claimCapture` with status `parsed`). A screenshot that already produced rows for the run is a `duplicate` whatever became of them (`ibPendingRepo.hasAnyForCapture`: a row in any status counts), and nothing else happens. A seen screenshot that produced no row is read again onto its capture.
+3. The fills are matched against the run's booked fills, waiting rows and rejected rows (confirmed rows are not entries: their fills are among the booked ones), see [the matching](#matching-against-what-the-run-has). A dropped fill writes no row.
+4. Each kept fill is labelled and its shown mark worked out before any row or image is written (see [the reply](#the-reply-to-a-screenshot)), so a failed read leaves no row; only the claim's capture row is written by then.
+5. The kept fills are written as rows of `ib_pending_fills` with status `pending` (VR's columns: `capture_id`, side, shares, price, fee, `filled_on`, `date_read`, `dup_price`, `order_price`, status, and the values read, `detected_*`, see [vision-review.md](vision-review.md#a-waiting-row-remembers-what-was-read)). A fill with no date read gets the day the screenshot arrived (`today`) as `filled_on` and `date_read` false. An order price of 0 or one that cannot be read (a market order shows 0) is stored as null (`knownOrderPrice`). The fee read is stored in cents, null when none was read.
+6. The image is stored (`storeCaptureImage`) only when at least one row was written.
+
+Nothing from a screenshot is booked by itself: a fill appears in `ib_fills` only through a confirm (see [pending.md](pending.md#a-confirm-books-the-row-as-a-typed-fill)).
+- Code: `apps/server/src/domain/ib/capture.ts` (`ingestIbCapture`, `IbCaptureOutcome`), `apps/server/src/domain/capture-claim.ts` (`claimCapture`), `apps/server/src/domain/vr/capture-match.ts` (`knownOrderPrice`), `apps/server/src/db/repos-ib-pending.ts` (`insertMany`, `hasAnyForCapture`), `apps/server/src/wire/capture-route.ts` (`ib-outcome`)
+- Tests: `apps/server/test/ib-capture.test.ts`, `apps/server/test/capture-route-ib.test.ts`, `apps/server/test/capture-route-ib-pinned.test.ts`, `apps/server/test/wire-capture-ib.test.ts`, `apps/server/test/wire-capture-queue-ib.test.ts`, `apps/server/test/db-ib-pending.test.ts`
+- Spec: `docs/superpowers/specs/2026-11-29-ib-assumed-fills-design.md` (Part 3, "Intake")
+
+## The figures vision read are bounded before the intake
+`validateFill` (shared by the three strategies) leaves out of the extraction, like any unreadable row, a row with:
+- a price of 0 (`0`, `0.00`, any run of zeros);
+- a price with more than 9 digits before the point;
+- shares above 1,000,000,000;
+- a fee with more than 7 digits before the point (a fee of 0 stays allowed).
+
+A screenshot with no valid row is `empty`. Nothing counts the rows left out, and the intake does not throw on these figures.
+- Code: `packages/ingest/src/extract.ts` (`validateFill`, `MAX_ORDERED_SHARES`, `PRICE_RE`, `FEE_RE`, `ZERO_RE`)
+- Tests: `packages/ingest/test/extract.test.ts`
+
+## The reply to a screenshot
+The outcome is `duplicate` or `{ waiting, dropped, possibleDuplicates, labels }`:
+- `waiting`: the rows written; `dropped`: the fills the matching dropped.
+- `labels`: the count of each [label](#the-label-of-a-waiting-row) of the rows written.
+- `possibleDuplicates`: the number of the new rows that the list will show marked as a possible duplicate, not the number of marks stored with them. `ingestIbCapture` works it out with `shownMarks` (the stored mark, else `currentMarks`, else `looseMarks`, see [the marks](#the-possible-duplicate-mark)) over the rows that wait on the new rows' days and the new rows (given the ids they will get: above every existing waiting id, in insert order), against the fills booked for those days, before any row is written. The labels are worked out the same way, over the same rows. `listIbPendingDays` calls the same function, so the reply and the list agree.
+
+Telegram words the outcome with `ibCaptureMessage` ([the screenshot reply](telegram.md#the-screenshot-reply)). The web upload dialog shows the same counts (`ibOutcomeLines`), linking the run's Pending tab.
+- Code: `apps/server/src/domain/ib/capture.ts` (`ingestIbCapture`), `apps/server/src/domain/ib/pending-dups.ts` (`shownMarks`), `apps/server/src/wire/ib-capture-message.ts` (`ibCaptureMessage`), `apps/web/src/uploadlines.ts` (`ibOutcomeLines`)
+- Tests: `apps/server/test/ib-capture.test.ts`, `apps/server/test/wire-ib-capture-message.test.ts`, `apps/web/src/uploadlines.ib.test.ts`
+
+## Waiting rows hold nothing
+No job, no order computation and no cycle step reads `ib_pending_fills`. The run detail, the runs list, the dashboard and `/status` only count them (see [the counts](pending.md#the-counts)). A parked Telegram photo, unlike a waiting row, still holds the next cycle step of every active VR run.
+- Code: `apps/server/src/db/repos-ib-pending.ts` (`countPending`)
+
+## Matching against what the run has
+`matchIbFills` is VR's rule (`matchVrFills`) with one cell changed: `MatchRules.markOtherOrderSameFill` is false for IB (VR has it true). In IB every LOC order of a side fills at the same close and every ladder row is one share, so an incoming fill and an entry of the same side, day, shares and price whose order prices are both known and differ is the normal case: it is kept unmarked. Everything else is VR's: drops (only drops use an entry up, decided in a canonical order), marks (never use an entry up; a rejected entry marks only where both order prices are known) and twins. The rules are described in [vr/capture.md](../vr/capture.md#matching-against-what-the-run-already-has).
+- Code: `apps/server/src/domain/ib/capture-match.ts` (`matchIbFills`, `existingEntry`, `rowAsFill`), `apps/server/src/domain/vr/capture-match.ts` (`matchVrFills`, `MatchRules`)
+- Tests: `apps/server/test/ib-capture-match.test.ts`
+- Spec: `docs/superpowers/specs/2026-11-29-ib-assumed-fills-design.md` (Part 3, "Intake" rule 2), `docs/superpowers/specs/2026-11-26-vr-capture-design.md` ("VR intake" rule 2)
+
+## The label of a waiting row
+A waiting row has one of six labels: `as-expected`, `differs`, `already-booked`, `not-expected`, `no-orders`, `not-checked` (`labelRows`). The label is computed on every read and never stored, whether the day is settled, assumed or flagged. Its inputs, per day of the rows:
+- The orders sent on the row's day: the newest `morning` or `resend` row of `ib_day_logs` for that trade date as judged by the day's candles, whatever cycle it was sent in, so that an earlier row's take-profit that was reached is one of them. `loadDaysExpected` reads the sent rows through `ibDayLogRepo.sentForDates` and the candles through `priceBarRepo.barsOn`, one read each for all the days it labels, and judges each day with `judgeDay`.
+- What the day's stored close and high imply for each order: `ibAssumeDay` with the take-profit judgement, the prices read in the day's own share basis by `dayPrices`. The labels judge a day of any status or cycle that has a stored close.
+- The fills booked for that day.
+
+A day with no sent orders, or whose newest row cannot be read, is `no-orders` for every row (a day the labeller was not given counts so too). A day with orders and no stored close is `not-checked` (see [a day not checked yet](#a-day-not-checked-yet)). Fill prices never matter.
+- Code: `apps/server/src/domain/ib/pending-labels.ts` (`labelRows`, `IB_PENDING_LABELS`, `IbDayExpected`), `apps/server/src/domain/ib/pending-days.ts` (`loadDaysExpected`), `apps/server/src/domain/ib/day-judgement.ts` (`judgeDay`, `dayPrices`), `packages/strategies/src/ib/assume.ts` (`ibAssumeDay`)
+- Tests: `apps/server/test/ib-pending-labels.test.ts`, `apps/server/test/ib-pending-labels-booked.test.ts`, `apps/server/test/ib-pending-labels-candles.test.ts`, `apps/server/test/ib-pending-days.test.ts`
+- Spec: `docs/superpowers/specs/2026-11-29-ib-assumed-fills-design.md` (Part 3, "Labels")
+
+## How a checked day's rows take its orders
+Per day (`labelDay`), first the orders that the day's booked fills answer are set aside ([`answerOrders`](#loose-booked-fills): same side and order kind, and the order price when the fill has one; a fill with no order kind answers none); they are not available to a waiting row. Every other order matches at most one row. The day's rows are taken in ascending id, in these passes, each pass over every row still unlabelled:
+1. A row with an order price takes the unused order of its side with that price that was assumed filled with its shares: `as-expected`.
+2. A row with no order price takes an unused filled order of its side and shares, whatever its price or type: `as-expected`.
+3. A row with an order price takes an unused order of its side with that price whatever its outcome, preferring the one with the row's own shares: `differs`.
+4. A row with no order price takes the unused take-profit order of its side with its shares, whatever its outcome: `differs` (a limit order that no stored price of the day reached is counted as not filled).
+5. A row that an answered order would have matched (same side and, for a row with an order price, that price, preferring the order with the row's shares; for a row with none, its shares) is `already-booked`, with that order. An answered order is not used up here: it labels every such row.
+6. Any other row is `not-expected`.
+
+The exact passes run over all rows first, so a row that only differs never takes the order another row matches exactly.
+- Code: `apps/server/src/domain/ib/pending-labels.ts` (`labelDay`, `answerOrders`)
+- Tests: `apps/server/test/ib-pending-labels.test.ts`, `apps/server/test/ib-pending-labels-booked.test.ts`
+
+## A day not checked yet
+The rows of a day with orders and no stored close stay `not-checked`, but they name an order for its kind only (`labelUnchecked`; `loadDaysExpected` keeps the day's sent orders as `orders` for it, as judged by its candles alone). After the orders that booked fills answer are set aside, in ascending id:
+1. a row with an order price takes the unused order of its side with that price, preferring the one with its shares;
+2. then a sell with no order price takes the unused take-profit order when its shares equal the row's.
+
+The labelled `order` has `outcome` and `fillPrice` null, so that a take-profit fill confirmed before the close is booked as one and leaves the rest of its day assumed. A row that names no order has none.
+- Code: `apps/server/src/domain/ib/pending-labels.ts` (`labelUnchecked`), `apps/server/src/domain/ib/pending-days.ts` (`loadDaysExpected`)
+- Tests: `apps/server/test/ib-pending-labels-unchecked.test.ts`, `apps/server/test/ib-pending-unchecked.test.ts`
+
+## The possible-duplicate mark
+The mark stored on a waiting row (`dup_price`, written by the intake's matching) says what the run had when the screenshot arrived. Every list (`GET /api/ib/runs/:id/pending`) works the marks out again for the rows that carry none, with the intake's own rule against the fills booked now (`currentMarks`: `matchIbFills` with the booked fills as the only entries, over the unmarked rows): a row the rule would drop is shown as a possible duplicate at its own price, one it would mark at the cited price. Nothing is stored. So a fill typed by hand, or another row confirmed, after the screenshot arrived marks the rows that equal it. "Confirm all" leaves marked rows, which can still be confirmed by hand.
+
+The list shows, per row, the first that exists (`shownMarks`): the stored mark, else the `currentMarks` one, else the [loose mark](#loose-booked-fills). The view's `dupPrice` is that price, null for none.
+- Code: `apps/server/src/domain/ib/pending-dups.ts` (`currentMarks`, `shownMarks`), `apps/server/src/domain/ib/pending-list.ts` (`listIbPendingDays`)
+- Tests: `apps/server/test/ib-pending.test.ts`, `apps/server/test/ib-pending-confirm-marks.test.ts`
+
+## Loose booked fills
+A booked fill of a day that the app cannot tie to one sent order is *loose*, and marks the waiting rows of its day and side. `answerOrders` is the one place that decides which booked fill answers which order, so labels and marks cannot drift apart. In ascending fill id, a fill with a kind takes the first unanswered order of its side and kind (and its order price, when it has one). A fill is loose when:
+- it has no order kind;
+- no unanswered order is left for it; or
+- the order it answers has another share count than the fill.
+
+On a day with no sent orders, or one not checked yet, every booked fill is loose. `looseMarks` gives every waiting row of that day and side the price of the oldest (lowest id) loose fill of that day and side; `listIbPendingDays` uses it only for a row with no stored mark and no `currentMarks` mark. Nothing is stored, and no label changes: a 24-share `main` fill still answers the main order, so its row reads `already-booked` and the row of the other order is `as-expected` and marked. So the two rows of a day the owner booked as one total are both shown as possible duplicates and "Confirm all" leaves them.
+- Code: `apps/server/src/domain/ib/pending-labels.ts` (`answerOrders`, `looseMarks`), `apps/server/src/domain/ib/pending-dups.ts` (`shownMarks`)
+- Tests: `apps/server/test/ib-pending-loose.test.ts`
+
+## Known limits
+- A confirm by hand of a "not expected" or partial fill makes it loose, so every other waiting row of that day and side is marked and "Confirm all" leaves them: `docs/superpowers/followups/2026-11-30-ib-screenshot-intake-followups.md`.
+- On a day whose close is not stored yet every booked fill is loose, so a take-profit booked at midday marks the day's other sells until the close: `docs/superpowers/followups/2026-11-30-ib-screenshot-intake-followups.md`.
+- A day with no sent orders makes every booked fill loose, so each new row of that side is marked: `docs/superpowers/followups/2026-12-01-ib-vision-review-followups.md`.
+- Screenshot dates are read as New York dates; a broker that dates fills in Korean time can show a fill a day late: `docs/superpowers/followups/2026-11-30-ib-screenshot-intake-followups.md`.
