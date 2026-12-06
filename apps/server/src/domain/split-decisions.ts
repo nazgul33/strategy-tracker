@@ -149,7 +149,7 @@ const KIND_ORDER = { 'prices-changed': 0, 'not-seen': 1, 'ratios-differ': 2 } as
  * Everything the Settings page shows for the tracked tickers (the candle job's own list): the open decisions (whatever the age of
  * their entries: an undecided item never drops off), the entries dated from 30 days back with their state plus every entry that has an
  * open decision, and each held ticker's explanation. The decisions are the spec's table: a held ticker with no
- * explanation (`prices-changed`); an entry the provider shows nothing of, two trading days past its day (`not-seen`: not answered,
+ * explanation (`prices-changed`); an entry the provider shows nothing of, two trading days past its day (`not-seen`: not answered by a split row nor by a correction on a run,
  * `ask_after` not in the future, the ticker not held, and the app held prices of the ticker, by the day its candle row was made or its
  * oldest stored daily price, before the entry's day); an entry whose ratio differs by more than 2% from the provider's recorded split
  * near it and was not acknowledged (`ratios-differ`). A gone or dismissed entry is ignored by every rule.
