@@ -29,9 +29,10 @@ describe('makeSplitRecorder: nothing to fetch', () => {
     expect(future.f.priceSplits).toEqual([])
   })
 
-  it('an empty report makes no read at all', async () => {
+  it('an empty report with nothing pending reads the pending rows once and answers { 0, 0 }', async () => {
     const s = await setup()
     const reads: string[] = []
+    s.f.repos.priceSplitPendingRepo.list = async () => { reads.push('pending'); return [] }
     s.f.repos.priceSplitRepo.listForTicker = async () => { reads.push('splits'); return [] }
     s.f.repos.priceHistoryRepo.oldestDate = async () => { reads.push('oldest day'); return null }
     s.f.repos.priceHistoryRepo.listForTicker = async () => { reads.push('prices'); return [] }
@@ -39,7 +40,7 @@ describe('makeSplitRecorder: nothing to fetch', () => {
 
     expect(await record('AAA', [])).toEqual({ recorded: 0, pending: 0 })
 
-    expect(reads).toEqual([])
+    expect(reads).toEqual(['pending'])
     expect(s.calls).toEqual([])
     expect(s.written).toEqual([])
   })

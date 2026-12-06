@@ -35,7 +35,7 @@ describe('makeCachedBarReader and reported splits', () => {
     expect(r.seen).toEqual([{ ticker: 'AAPL', splits: [split], stored: 0 }])
     expect(f.priceHistory.length).toBe(10)
     await r.read('AAPL', '2026-01-19', '2026-01-23')
-    expect(r.seen.length).toBe(1) // an answer that reports no split does not reach the recorder
+    expect(r.seen.map((x) => x.splits)).toEqual([[split], []]) // an answer that reports no split reaches the recorder with []
   })
 
   test('throws MarketDataError http and stores nothing from the answer while a split is pending', async () => {
@@ -57,13 +57,24 @@ describe('makeCachedBarReader and reported splits', () => {
     expect(f.priceHistory.length).toBe(5)
   })
 
+  test('a pending split of the ticker holds an answer that reports none: http error, nothing stored', async () => {
+    up.state.splits = []
+    const r = withRecorder(1)
+    const err = await r.read('AAPL', '2026-01-05', '2026-01-09').catch((e) => e)
+    expect(err).toBeInstanceOf(MarketDataError)
+    expect(err.kind).toBe('http')
+    expect(r.seen.map((x) => x.splits)).toEqual([[]])
+    expect(f.priceHistory.length).toBe(0)
+    expect(f.coverage.length).toBe(0)
+  })
+
   test('records splits reported by the uncached tail request too', async () => {
     today = '2026-01-09'
     const split = { date: '2026-01-09', numerator: 1, denominator: 4 }
     up.state.splits = [split]
     const r = withRecorder()
     expect((await r.read('AAPL', '2026-01-05', '2026-01-09')).map((b) => b.date)).toContain('2026-01-09')
-    expect(r.seen).toEqual([{ ticker: 'AAPL', splits: [split], stored: 0 }]) // the tail is asked for before the gap is stored
+    expect(r.seen.filter((x) => x.splits.length > 0)).toEqual([{ ticker: 'AAPL', splits: [split], stored: 0 }]) // the tail is asked for before the gap is stored
     expect(f.priceHistory.length).toBe(4)
     r.pending = 1
     await expect(r.read('AAPL', '2026-01-05', '2026-01-09')).rejects.toMatchObject({ kind: 'http' })

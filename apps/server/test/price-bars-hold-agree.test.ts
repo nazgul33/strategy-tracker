@@ -258,7 +258,7 @@ describe('collectBars, guard 3 for a held ticker', () => {
     const t = await heldOld()
     t.daily.splits = [SPLIT]
     expect(await t.collect('30m', '60d')).toBe('terms-changed')
-    expect(t.recorder.calls).toEqual([[SPLIT]])
+    expect(t.recorder.calls.filter((c) => c.length > 0)).toEqual([[SPLIT]])
     expect(new Set(t.closes())).toEqual(new Set([100_000n]))
     expect(t.stored()).toHaveLength(65)
     expect(await isHeld(t)).toBe(true)

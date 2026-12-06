@@ -163,7 +163,7 @@ describe('collectBars, a split of a factor under 1.4 that the calendar lists', (
     t.intraday.splits = [TWO_FOR_ONE]
     t.calendar.factors = []
     expect(await t.collect()).toBe('stored')
-    expect(t.recorder.calls).toEqual([[TWO_FOR_ONE]])
+    expect(t.recorder.calls.filter((c) => c.length > 0)).toEqual([[TWO_FOR_ONE]])
     expect(await isHeld(t)).toBe(false)
     expect(new Set(t.closes())).toEqual(new Set([HALF]))
     expect(t.stored()).toHaveLength(39)

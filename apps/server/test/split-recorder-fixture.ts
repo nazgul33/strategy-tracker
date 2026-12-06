@@ -15,7 +15,8 @@ export const bar = (date: string, close = NEW): OHLCBar => ({ date, open: close,
 
 // Stores a close of OLD for AAA on every trading day of [from, to] and builds a recorder over a provider that answers
 // with a bar of NEW for every trading day asked for.
-export async function setup(opts: { from?: string; to?: string; today?: string } = {}) {
+// `now`: the recorder's clock in epoch ms (the pending rows' retry rule); the real clock without it.
+export async function setup(opts: { from?: string; to?: string; today?: string; now?: number } = {}) {
   const f = makeFakes()
   const { from = '2026-12-01', to = '2026-12-15', today = '2026-12-16' } = opts
   for (let d = from; d <= to; d = day(d)) {
@@ -45,7 +46,7 @@ export async function setup(opts: { from?: string; to?: string; today?: string }
   const told: [NewPriceSplit, boolean][] = []
   const contexts: RecordedContext[] = []
   const record = makeSplitRecorder({
-    fetchBars, repos: f.repos, today: () => today,
+    fetchBars, repos: f.repos, today: () => today, now: opts.now === undefined ? undefined : () => new Date(opts.now!),
     onRecorded: async (split, ctx) => { told.push([split, ctx.replacedOwner]); contexts.push(ctx) },
   })
   const closes = async () => Object.fromEntries((await f.repos.priceHistoryRepo.listForTicker('AAA')).map((r) => [r.tradeDate, r.close]))

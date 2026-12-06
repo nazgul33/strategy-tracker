@@ -6,9 +6,10 @@ import { notifyDay } from './notify'
 
 export interface CheckedClose { close: bigint; closeDate: ISODate }
 
-// False while a split the answer reported is not recorded. Without a recorder the splits are not looked at.
+// False while a split the answer reported, or one pending for the ticker, is not recorded; an answer with no split goes to the recorder too.
+// Without a recorder the splits are not looked at.
 async function splitsRecorded(deps: DayDeps, ticker: string, splits: SplitEvent[]): Promise<boolean> {
-  if (!deps.recordSplits || splits.length === 0) return true
+  if (!deps.recordSplits) return true
   try {
     if ((await deps.recordSplits(ticker, splits)).pending === 0) return true
     console.error('reported split not recorded, the close counts as missing:', ticker)

@@ -65,7 +65,7 @@ describe('makePriceBarsDeps', () => {
     t.f.rows.push({ ...candle('2026-09-01', 0), ticker: 'TQQQ', barSize: '30m' })
     expect(await t.deps.collect('TQQQ', '30m', '60d')).toBe('stored')
     expect(t.urls.map((u) => (u.includes('interval=1d') ? 'daily' : 'intraday'))).toEqual(['daily', 'intraday'])
-    expect(t.recorded).toEqual([[{ date: '2024-06-10', numerator: 10, denominator: 1 }]])
+    expect(t.recorded.filter((c) => c.length > 0)).toEqual([[{ date: '2024-06-10', numerator: 10, denominator: 1 }]])
   })
 
   test('a held ticker with nothing overlapping is not released by the daily prices of the same request: terms-changed, held, only guard 3\'s daily request', async () => {

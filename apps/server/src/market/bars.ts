@@ -87,7 +87,7 @@ export function makeCachedBarReader(deps: {
   const { repos } = deps
   const upstream = async (ticker: string, from: string, to: string): Promise<OHLCBar[]> => {
     const { bars, splits } = await deps.upstream(ticker, from, to)
-    if (deps.recordSplits && splits.length > 0) {
+    if (deps.recordSplits) {
       let pending: number
       try {
         pending = (await deps.recordSplits(ticker, splits)).pending
