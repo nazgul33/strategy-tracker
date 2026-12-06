@@ -64,7 +64,7 @@ describe('after a split is recorded', () => {
     }
   })
 
-  test('a run on another ticker, a paused run and a run skipped for another reason get nothing', async () => {
+  test('a run on another ticker and a paused run get nothing; a run skipped for another reason is sent when the record unblocks it', async () => {
     const restore = silence()
     try {
       const { s, record } = await skippedForSplit()
@@ -77,7 +77,48 @@ describe('after a split is recorded', () => {
       await s.f.repos.ibDayLogRepo.insert({ ...row, runId: paused, stateJson: '{"blocked":"split-expected","cycleSeq":1}' })
       await s.f.repos.ibDayLogRepo.insert({ ...row, runId: noData, stateJson: '{"blocked":"no-close","cycleSeq":1}' })
       await record()
+      expect(s.f.ib.logs.filter((l) => l.kind === 'resend').map((l) => l.runId).sort((a, b) => a - b)).toEqual([s.runId, noData].sort((a, b) => a - b))
+    } finally {
+      restore()
+    }
+  })
+
+  /** Skipped rows of today for the given reasons on extra runs of the ticker, each with its day hold; answers the run ids. */
+  async function skippedFor(s: Setup, reasons: string[], startDate?: string): Promise<number[]> {
+    const ids: number[] = []
+    for (const [i, blocked] of reasons.entries()) {
+      const runId = await addIbRun(s.f, 'TQQQ', `W${i}`, startDate)
+      await s.f.repos.ibDayLogRepo.insert({ runId, tradeDate: IB_TODAY, kind: 'skipped', stateJson: JSON.stringify({ blocked, cycleSeq: 1 }), ordersJson: '[]', explainJson: '[]', engineVersion: 3 })
+      await s.f.repos.ibHoldRepo.insert({ runId, fromDate: IB_TODAY, toDate: '2026-12-09', reason: 'no-data' })
+      ids.push(runId)
+    }
+    return ids
+  }
+
+  test('a record sends a run skipped split-pending, split-merge or split-books that it unblocks (N2, 154.3), and lifts its hold', async () => {
+    const restore = silence()
+    try {
+      const { s, record } = await skippedForSplit()
+      const ids = await skippedFor(s, ['split-pending', 'split-merge', 'split-books'])
+      expect(s.f.ib.holds.map((h) => h.runId).sort()).toEqual([s.runId, ...ids].sort())
+      await record()
+      expect(s.f.ib.logs.filter((l) => l.kind === 'resend').map((l) => l.runId).sort((a, b) => a - b)).toEqual([s.runId, ...ids].sort((a, b) => a - b))
+      expect(s.f.ib.holds).toEqual([])
+    } finally {
+      restore()
+    }
+  })
+
+  test('a run still blocked after the record is sent nothing', async () => {
+    const restore = silence()
+    try {
+      const { s, record } = await skippedForSplit()
+      // an older entry the split of 12-08 does not answer, ahead of the second run's first day only
+      const [blocked] = await skippedFor(s, ['split-pending'], '2026-12-01')
+      s.f.cal.seed([{ ticker: 'TQQQ', effectiveOn: '2026-12-02' }])
+      await record()
       expect(s.f.ib.logs.filter((l) => l.kind === 'resend').map((l) => l.runId)).toEqual([s.runId])
+      expect(s.f.ib.holds.map((h) => h.runId)).toEqual([blocked!])
     } finally {
       restore()
     }
