@@ -1,6 +1,6 @@
 /**
  * The split calendar, the candle half of the operator e2e (the Infinite Buying half is e2e-split-calendar-ib.ts), the last but one step of the candle story
- * (e2e-price-bars-holds.ts calls it, and it calls the candle use story of e2e-bar-use.ts last): five tickers of its own (SPA of a mean-reversion run; SPB to SPE of the owner's list) over the trading days after the
+ * (e2e-price-bars-holds.ts calls it, and it calls the split recorder story of e2e-split-recorder.ts, then the candle use story of e2e-bar-use.ts): five tickers of its own (SPA of a mean-reversion run; SPB to SPE of the owner's list) over the trading days after the
  * holds step's, on the same clock and fake provider; the calendar's list is a fake behind the real reader, read once a day at 04:15 before the first
  * candle run at 04:33. Its entries: SPA, SPC and SPE a 5-for-4 on day 4, SPD a 2-for-1 on day 2, ZZQQ and ZZQR (nobody tracks them) a 3-for-1 and a 2-for-1.
  *   days 1, 2   the first read tells of four entries (one names a run), none again; the tickers are backfilled
@@ -21,6 +21,7 @@ import { addTradingDays } from '../apps/server/src/domain/split-calendar'
 import { runSplitCalendar } from '../apps/server/src/pipeline/split-calendar'
 import { checkBarUse } from './e2e-bar-use'
 import { checkSplitCalendarMore } from './e2e-split-calendar-more'
+import { checkSplitRecorder } from './e2e-split-recorder'
 import { advance, calendarDeps, daily, entryOf, makeCal, makeList, noRun, notSeen, pricesChanged, runsOn, type Cal } from './e2e-split-calendar-kit'
 import { dailyClose, daysBetween, priceCents, tradingDay, type Story } from './e2e-price-bars-kit'
 import { jsonOf } from './e2e-ctx'
@@ -49,6 +50,7 @@ export async function checkSplitCalendar(s: Story): Promise<void> {
   await heldDays(w)
   await providerReports(w)
   await checkSplitCalendarMore(w)
+  await checkSplitRecorder(s)
   await checkBarUse(s)
 }
 
