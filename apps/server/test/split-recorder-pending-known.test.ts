@@ -22,24 +22,33 @@ describe('makeSplitRecorder: pending rows against the provider\'s recorded split
     expect(s.f.pendingSplits).toEqual([])
   })
 
-  it('a due row whose day has the provider\'s row of another ratio is tried, warned about once an hour and counted pending, due or waiting', async () => {
+  it('a due row whose day has the provider\'s row of another ratio is amended and removed, with no warning', async () => {
     const s = await setup() // the real clock: the fake repository stamps its rows with it
+    await s.f.repos.priceSplitRepo.record(THREE_FOR_ONE, [], null)
+    s.provider.splits = [SPLIT]
+    s.f.pendingSplits.push(row({ lastTriedAtMs: Date.now() - 2 * HOUR }))
+
+    const done = await quietly(() => s.record('AAA', []))
+
+    expect(done.out).toEqual({ recorded: 1, pending: 0 })
+    expect(done.warned).toEqual([])
+    expect(done.logged).toBe(0)
+    expect(s.f.pendingSplits).toEqual([])
+    expect(s.f.priceSplits).toMatchObject([{ ...AS_RECORDED, source: 'provider' }])
+    expect(s.contexts[0]!.amendedFrom).toEqual({ numerator: 3, denominator: 1 })
+  })
+
+  it('a due row of another ratio that the refresh answer does not list is dropped, with the "no longer reports" warning', async () => {
+    const s = await setup()
     await s.f.repos.priceSplitRepo.record(THREE_FOR_ONE, [], null)
     s.f.pendingSplits.push(row({ lastTriedAtMs: Date.now() - 2 * HOUR }))
 
-    const first = await quietly(() => s.record('AAA', []))
+    const done = await quietly(() => s.record('AAA', []))
 
-    expect(first.out).toEqual({ recorded: 0, pending: 1 })
-    expect(first.warned).toHaveLength(1)
-    expect(first.warned[0]).toContain('now reports the split of 2026-12-15 as 2-for-1; it is recorded as 3-for-1')
-    expect(Date.now() - s.f.pendingSplits[0]!.lastTriedAtMs).toBeLessThan(HOUR)
-
-    const second = await quietly(() => s.record('AAA', []))
-
-    expect(second.out).toEqual({ recorded: 0, pending: 1 })
-    expect(second.warned).toEqual([])
-    expect(s.calls).toEqual([])
-    expect(s.f.pendingSplits).toHaveLength(1)
+    expect(done.out).toEqual({ recorded: 0, pending: 0 })
+    expect(done.warned).toEqual(['[splits] AAA: the provider no longer reports the split of 2026-12-15; it is no longer retried'])
+    expect(s.f.pendingSplits).toEqual([])
+    expect(s.f.priceSplits).toMatchObject([THREE_FOR_ONE])
   })
 
   it('a failed check of the stored splits stores the reported split as pending, as reported, and counts it', async () => {

@@ -54,7 +54,7 @@ export interface SplitRecorderDeps {
 }
 
 // The provider's prices are adjusted for every split it knows, so every split it reports is recorded, unless it is
-// recorded as the provider's already or still to come. When a stored price is dated before the split, the record is
+// recorded as the provider's already with that ratio or still to come; a provider's row with another ratio is amended (`recordGroup`). When a stored price is dated before the split, the record is
 // written together with a refresh of every stored day, from the oldest through the last finished one; when none is,
 // there is nothing to refresh and the split is recorded alone.
 // The refresh answer lists every split of the stored range, and the bars it carries are adjusted for all of them: each
@@ -85,6 +85,8 @@ export function makeSplitRecorder(deps: SplitRecorderDeps): RecordSplits {
     let lastFinished: ISODate
     // The provider's splits that are recorded, by day. An owner's row does not count: the provider's record replaces it.
     const known = new Map<ISODate, { numerator: number; denominator: number }>()
+    // The split is recorded as the provider's with this very ratio.
+    const isRecorded = (e: SplitEvent): boolean => { const row = known.get(e.date); return row !== undefined && sameRatio(row, e, 0) }
     // The days no group needs to try any more: recorded, recorded by another writer, or dropped.
     const settled = new Set<ISODate>()
     // The days that could not be recorded; a day that fails in two refreshes of this call counts once.
@@ -129,18 +131,9 @@ export function makeSplitRecorder(deps: SplitRecorderDeps): RecordSplits {
         const entry = all.find((d) => d.event.date === r.effectiveOn)
         return row !== undefined && sameRatio(row, entry?.event ?? r, 0)
       }).map((r) => r.effectiveOn)
-      // A provider's record is not amended here; the stored prices stay adjusted for the ratio it was recorded with. A pending row of such a
-      // day is tried (so that the line comes once an hour) and counts as pending until the amendment is made.
-      const another: DueSplit[] = []
-      for (const d of due) {
-        const row = known.get(d.event.date)
-        if (row === undefined || sameRatio(row, d.event, 0)) continue
-        console.warn(`[splits] ${ticker}: the provider now reports the split of ${d.event.date} as ${d.event.numerator}-for-${d.event.denominator}; it is recorded as ${row.numerator}-for-${row.denominator} and stays so`)
-        if (d.stored) another.push(d)
-      }
-      due = due.filter((d) => !known.has(d.event.date))
+      // A day whose provider's row has another ratio stays due: it is written as an amendment, and its stored prices and candles are put right.
+      due = due.filter((d) => !isRecorded(d.event))
       await forget(recordedRows)
-      await failed(another)
       if (due.length === 0) return { recorded: 0, pending: pendingCount() }
       oldest = await repos.priceHistoryRepo.oldestDate(ticker)
       lastFinished = prevTradingDay(today)
@@ -178,7 +171,7 @@ export function makeSplitRecorder(deps: SplitRecorderDeps): RecordSplits {
 
     for (const head of due) {
       // Recorded earlier in this call, with the refresh of an older reported split, or dropped by it.
-      if (known.has(head.event.date) || settled.has(head.event.date)) continue
+      if (settled.has(head.event.date) || isRecorded(head.event)) continue
       // The oldest stored day when a stored price is dated before the split; null when there is nothing to refresh.
       const refreshFrom = oldest !== null && oldest < head.event.date ? oldest : null
       let bars: OHLCBar[] = []
@@ -194,7 +187,7 @@ export function makeSplitRecorder(deps: SplitRecorderDeps): RecordSplits {
             && !reportedDays.has(r.effectiveOn) && !settled.has(r.effectiveOn)).map((r) => r.effectiveOn)
           for (const day of gone) console.warn(`[splits] ${ticker}: the provider no longer reports the split of ${day}; it is no longer retried`)
           await forget(gone)
-          const joined = answer.splits.filter((s) => s.date !== head.event.date && s.date <= today && !known.has(s.date)).map(joinedMember)
+          const joined = answer.splits.filter((s) => s.date !== head.event.date && s.date <= today && !isRecorded(s)).map(joinedMember)
           group = oldestDue([...(gone.includes(head.event.date) ? [] : [head]), ...new Map(joined.map((m) => [m.event.date, m])).values()])
           if (group.length === 0) continue
         } catch (e) {
