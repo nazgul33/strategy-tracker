@@ -33,7 +33,7 @@ The replay reads a stored close through `ibCloseAt` with the ticker's recorded s
 - a provider's split (its closes are stored adjusted) multiplies the close by r when c is before E and either d is before E or the run denies the split;
 - an owner's split (its closes are stored as traded) divides it by r when c is before E, d is on or after E and the run does not deny it.
 
-A close dated on or after E is read as stored. A run denies a split with a `none` correction dated that day. Several splits combine into one fraction, rounded half up once. A split used for a close whose `ratioNum` or `ratioDen` is not a whole number of at least 1 makes `ibCloseAt` throw, naming the split's day, instead of reading a wrong price. The run page and the dashboard value the holding through the same conversion.
+A close dated on or after E is read as stored. A run denies a split with a `none` correction dated that day. Several splits combine into one fraction, rounded half up once. A split dated after the close whose `ratioNum` or `ratioDen` is not a whole number of at least 1 makes `ibCloseAt` throw, naming the split's day, instead of reading a wrong price. The run page and the dashboard value the holding through the same conversion.
 - Code: `packages/strategies/src/ib/replay.ts` (`ibCloseAt`), `apps/server/src/domain/ib/splits.ts` (`priceSplitsOf`), `apps/server/src/domain/ib/view.ts` (`booksView`), `apps/server/src/domain/dashboard.ts` (`ibCloseAt`)
 - Tests: `packages/strategies/test/ib-close-at.test.ts`, `packages/strategies/test/ib-replay.test.ts`, `apps/server/test/dashboard-ib.test.ts`
 
