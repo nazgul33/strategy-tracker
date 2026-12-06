@@ -95,5 +95,6 @@ These stay open:
 
 - **#154**: 154.4 is built (Tasks 5 and 10: a reported split whose refresh fails stays in the pending table and is retried and swept, so it is no longer lost after ten trading days); 154.3 is G4's.
 - **#161**: built here are 161.1, 161.2 and 161.10 (Task 2), 161.3 (Task 11), 161.4 (Task 1), 161.5 (Task 4), 161.6 and 161.61 (Tasks 4 and 5), 161.7 and 161.62 (Task 7), 161.8 (Tasks 4, 8 and 10), 161.9 (Task 3), 161.16 and 161.39 (Task 8), and with Task 15 161.32 and 161.55; every other bullet is left.
-- **#228**: built are the third `sameRatio` copy (Task 4), `kept_apart` on a replacing provider's row (Task 1) and the old-markers query (this task); the rest is left.
+- **#228**: built are the third `sameRatio` copy (Task 4), `kept_apart` on a replacing provider's row (Task 1), the split types and repository moved out of `apps/server/src/domain/repo-types.ts` into `apps/server/src/domain/repo-types-splits.ts` (Task 1) and the old-markers query (this task); the rest is left.
+- **#160**: stays open unless Task 15 is built (D4 answered with zero rows).
 - **#224** (the owner's review of the Korean texts): add G3's six Telegram keys (`split-recorded-head-replaced-plain`, `split-amended-head`, `split-amended-head-plain`, `split-amended-ib`, `split-recorded-older`, `split-recorded-none-affected`, in `packages/telegram/src/i18n-splits.ts`).
