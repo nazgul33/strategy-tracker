@@ -10,7 +10,6 @@ import { getRepos } from './db/repos'
 import { ownerBarTickers } from './domain/bar-tickers'
 import { createApp } from './http/app'
 import { makeCachedBarReader } from './market/bars'
-import { recordKnownSplits } from './market/known-splits'
 import { makeSplitRecorder } from './market/splits'
 import { runMorningPipeline, type DayDeps } from './pipeline/day'
 import { askTickerSplits } from './pipeline/ib-day'
@@ -123,9 +122,6 @@ async function main(): Promise<void> {
     splitSweep: { fetchBars: fetchDailyBarsAndSplits },
   }
   const jobs = startJobs(dayDeps, (m) => console.log(`[jobs] ${m}`))
-
-  // a database from before splits were recorded: every split correction of an IB run gets its recorded split
-  void recordKnownSplits({ repos, fetchBars: fetchDailyBarsAndSplits, recordSplits, today: todayEt, warn: (l) => console.warn(`[splits] ${l}`) })
 
   const app = createApp({
     repos,

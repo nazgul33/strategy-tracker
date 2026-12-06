@@ -1,7 +1,7 @@
 # Shared: Recorded splits
-Scope: the `price_splits` table, how a split the provider reports is recorded with a refresh of the stored prices, what follows a record (the split notice), the owner's rows at the repository level, and the start-up step for old split corrections.
+Scope: the `price_splits` table, how a split the provider reports is recorded with a refresh of the stored prices, what follows a record (the split notice), and the owner's rows at the repository level.
 Read with: [prices-and-closes.md](prices-and-closes.md), [notices.md](notices.md), [jobs.md](jobs.md).
-Main code: `apps/server/src/market/splits.ts`, `apps/server/src/db/repos-price-splits.ts`, `apps/server/src/wire/split-notice.ts`, `packages/telegram/src/splits.ts`, `apps/server/src/market/known-splits.ts`
+Main code: `apps/server/src/market/splits.ts`, `apps/server/src/db/repos-price-splits.ts`, `apps/server/src/wire/split-notice.ts` and `packages/telegram/src/splits.ts`
 
 What an Infinite Buying run does with a recorded split (assumes it until answered, holds, owner's splits, pairs) is in `docs/agentic_dev/strategies/ib/splits.md` and `docs/agentic_dev/strategies/ib/split-holds.md`; the split calendar, which records nothing, in `docs/agentic_dev/shared/split-calendar.md`.
 
@@ -63,12 +63,8 @@ The notice ends with that line (`notOnCalendar` of `SplitRecordedView`, `split-r
 - Code: `apps/server/src/db/repos-price-splits.ts` (`recordOwner`, `mergeOwner`, `keepApart`, `removeOwner`), `apps/server/src/db/repos-bars.ts` (`isDuplicateKey`), `apps/server/src/domain/repo-types-splits.ts` (`PriceSplitRepo`)
 - Tests: `apps/server/test/db-price-splits-owner.test.ts`, `apps/server/test/db-price-splits-owner-insert.test.ts`, `apps/server/test/db-bar-coverage-lock.test.ts`, `apps/server/test/price-split-fakes-owner.test.ts`
 
-## Known splits at start
-At start, `recordKnownSplits` gives every IB `split` correction from before splits were recorded its `price_splits` row: for each ticker with such a correction still without a row, it hands the provider's splits over the stored days to the recorder (the provider's row wins when the provider reports a split on that day; the call is `quiet`, so the splits it records are announced only when recent or current) and records the owner's row with the correction's ratio for every correction still without a row; a ratio that cannot be recorded is logged. It covers runs of every status, logs each step with `[splits]`, never throws, is not awaited, and finds nothing to do on a later start.
-- Code: `apps/server/src/market/known-splits.ts` (`recordKnownSplits`), `apps/server/src/main.ts` (`main`)
-- Tests: `apps/server/test/known-splits.test.ts`
-
 ## Removed or legacy
+- `recordKnownSplits` in `known-splits.ts` (of `apps/server/src/market/`; the start-up step that gave an IB `split` correction from before splits were recorded its `price_splits` row): removed by G3 after the production query answered zero rows.
 - The per-request ratio warning (`[splits] TICKER: the provider now reports the split of DATE as ...; it is recorded as ... and stays so`): a provider's recorded split reported with another ratio is amended instead.
 - `last-close` reference prices: no code writes one any more (a day's reference is the pre-market price or the 04:00 candle), so only a row stored before that change can be one; the recorder still rewrites it for its split day.
 
