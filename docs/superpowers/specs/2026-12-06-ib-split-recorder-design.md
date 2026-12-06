@@ -28,8 +28,8 @@ describes, and the owner hears about the splits that matter now, once.
    skipped.
 3. **D3: a provider's split later reported with another ratio (155.3, 157.3)** is corrected: the stored prices are refreshed again, the
    stored candles are adjusted by the difference and the row is updated, in one transaction; one notice names the IB runs whose answer now has
-   another ratio, and the runs that were assuming the split (added after the builder check). Nothing is resent by itself. Warned once, not
-   on every request.
+   another ratio, and the runs that were assuming the split; each such active run's changed orders for the order day are sent again with
+   the replace line, as after a settle (both added after the builder check). Warned once, not on every request.
 4. **D6: the bar cache's newest-first order (157.6)** is closed as by design; no change.
 5. **D4: remove the start-up step `known-splits.ts` (160.x, 161.32, 161.55)** and **D5: remove the recorder's rewrite of a `last-close`
    reference row**, each only if the owner's production query (Deploy notes) answers zero rows. The plan puts each in its own late task that is
@@ -208,9 +208,21 @@ the usual groups: an IB run whose answer has the old ratio is now in the "answer
 
 **Runs that were assuming the split (the owner's decision).** On an amendment notice, the active and paused IB runs on the ticker with no
 answer on the split's day (the `ib` group, still subject to decision 6's cycle rule) are named with their own line, `split-amended-ib`,
-instead of `split-recorded-ib`: they assumed the old ratio and now assume the new one, so their books and orders change, and the owner should
-check them. Nothing is resent by itself: the run page's sent orders show what changed and "Resend" sends the changed orders, as after any
-correction.
+instead of `split-recorded-ib`: they assumed the old ratio and now assume the new one, so their books and orders change.
+
+**Their changed orders are sent again (the owner's decision, changed after the builder check).** After the notice, each such run that is
+*active* (a paused run gets nothing) has its order day's orders sent again with the replace line when they changed, exactly as after a
+settle: `sendChangedOrders(run, lang, deps, { onlyReplace: true })`. That path sends nothing for a blocked or provisional plan, for an order
+day against which no orders were sent, or for orders equal to the last sent row; after 16:00 New York the order day is the next trading day,
+for which nothing was sent, so nothing goes out then either (the morning's 04:30 job plans it on the new ratio).
+
+Where it runs: in `makeIbAfterSplit` (the last step of the `onRecorded` chain, after the merge and the notice, so the owner reads the
+notice first), only when `ctx.amendedFrom` is set, after that step's own sends (a run it already sent there is not sent twice). The chain
+runs after `recordGroup`'s transaction has committed and the recorder holds no run lock; `sendChangedOrders` takes each run's own lock for its
+read and write (`resendIfChanged`) and sends after releasing it. It must never be reached under a run lock held by the caller: as for the
+merge step, no path that holds a run lock records a provider's split (the 04:30 pass and the reference route ask for splits before taking
+a lock). Each message goes through `broadcastNotice` and so has decision 7's 15-second send limit; a failure is logged and the next run is
+tried (`sendChangedOrders` never rejects).
 
 **Warned once.** The per-request `console.warn` goes. After the amendment the row has the reported ratio and nothing more is said; while an
 amendment cannot be made it is a pending row (decision 2), logged once when the row is first written and then as any retry.
@@ -300,7 +312,7 @@ in #224.
 | `split-recorded-head-replaced-plain` (new) | {ticker}: the provider now reports a {num}-for-{den} split on {date}. It replaces the split entered by hand. No stored price is dated before it, so none changed. | {ticker}: 가격 제공처가 이제 {date}의 {num}대 {den} 분할을 보고합니다. 직접 입력한 분할을 대체했습니다. 그 이전 날짜의 저장된 가격이 없어 바뀐 가격은 없습니다. |
 | `split-amended-head` (new) | {ticker}: the provider now reports the split of {date} as {num}-for-{den}; it was recorded as {oldNum}-for-{oldDen}. The record and the stored prices were corrected. | {ticker}: 가격 제공처가 이제 {date}의 분할을 {num}대 {den}(으)로 보고합니다. 기록된 비율은 {oldNum}대 {oldDen}였습니다. 기록과 저장된 가격을 바로잡았습니다. |
 | `split-amended-head-plain` (new) | {ticker}: the provider now reports the split of {date} as {num}-for-{den}; it was recorded as {oldNum}-for-{oldDen}. The record was corrected; no stored price is dated before it. | {ticker}: 가격 제공처가 이제 {date}의 분할을 {num}대 {den}(으)로 보고합니다. 기록된 비율은 {oldNum}대 {oldDen}였습니다. 기록을 바로잡았습니다. 그 이전 날짜의 저장된 가격은 없습니다. |
-| `split-amended-ib` (new) | IB runs that assumed the split now assume it as {num}-for-{den}; their books and orders change. Check them on the run page (Resend sends the changed orders): {list}. | 분할을 가정하던 IB 런은 이제 {num}대 {den}(으)로 가정합니다. 장부와 주문이 바뀝니다. 런 페이지에서 확인하세요(다시 보내기로 바뀐 주문을 보냅니다): {list}. |
+| `split-amended-ib` (new) | IB runs that assumed the split now assume it as {num}-for-{den}, and their books change. An active run whose orders were sent today gets them again, with the replace line, when they changed: {list}. | 분할을 가정하던 IB 런은 이제 {num}대 {den}(으)로 가정하며 장부가 바뀝니다. 오늘 주문을 보낸 활성 런은 주문이 바뀌었으면 대체 안내와 함께 다시 받습니다: {list}. |
 | `split-recorded-older` (new) | Also recorded {count} older split(s) without a notice: {list}. | 알림 없이 기록한 이전 분할 {count}건: {list}. |
 | `split-recorded-none-affected` (new) | No active or paused run is affected: the runs on it (for IB, their current cycles) began after the split. | 영향을 받는 활성 또는 일시정지 런이 없습니다. 이 종목의 런(IB는 현재 사이클)은 분할 이후에 시작했습니다. |
 
@@ -350,9 +362,12 @@ New or changed, at least:
 - `apps/server/test/split-notice*.test.ts`: an IB run whose latest cycle began after the split and an MR run created after it are left out;
   all dropped reads `split-recorded-none-affected`; `refreshed: false` with `replacedOwner` uses the plain head; `announce: false` sends and
   records nothing; an amendment's head and its mismatch group; on an amendment, a run with no answer on the day is named by
-  `split-amended-ib` (not `split-recorded-ib`), a run whose latest cycle began after the split is not, and nothing is sent to the runs (no
-  orders message, no day-log row); a renderer that throws is logged as such, not as "could not be listed".
+  `split-amended-ib` (not `split-recorded-ib`), a run whose latest cycle began after the split is not; a renderer that throws is logged as such, not as "could not be listed".
   The wiring assertion of `inOrder` in `apps/server/test/split-notice.test.ts` follows the new signature.
+- A new `apps/server/test/ib-after-split-amend.test.ts` (`makeIbAfterSplit` with `ctx.amendedFrom`, the IB fixtures): an active run
+  assuming the split with orders sent today whose orders change gets exactly one replacing message (a `resend` row, the replace line); one
+  whose orders come out equal gets none; a paused run gets none; a run that answered the day gets none; after 16:00 New York none; the
+  same step with `amendedFrom: null` sends no replacing message to a run that was not waiting.
 - `apps/server/test/close-splits.test.ts`, `apps/server/test/bars-splits.test.ts`, the collector's tests: the recorder is called on an
   empty list and a pending answer still holds the close / throws / answers `split-pending`; the bar cache's gap pieces pass `quiet`.
 - A new `apps/server/test/split-sweep.test.ts`: the ticker list with the pending tickers, the 92-day window ending on the last finished day,
@@ -376,7 +391,10 @@ New or changed, at least:
 - New story `scripts/e2e-split-recorder.ts`, chained after the split calendar story: a ticker with stored history and two unrecorded old splits
   gets a reported recent split: one notice with the `split-recorded-older` line, three rows; a refresh that fails leaves a pending row and
   the next close request (reporting nothing) records it; the sweep finds a split forty trading days old that no request reported; the
-  provider then reports one of them with another ratio: one amendment notice, prices before it moved by the difference. Documented in
+  provider then reports one of them with another ratio: one amendment notice, prices before it moved by the difference. An IB step in the
+  same story (or in `scripts/e2e-ib-splits.ts` after day 8, whose 2-for-1 the provider then reports as 3-for-1 while the run assumes it and
+  its orders are out): one amendment notice naming the run with `split-amended-ib`, then one replacing orders message on the new basis.
+  No existing assertion changes: no smoke step reports another ratio today. Documented in
   `docs/agentic_dev/testing/e2e-candles.md` (or a new testing topic if that file would pass its cap).
 
 ## Agent docs and the design record (the Same change rule)
@@ -396,7 +414,8 @@ the same commits as the behaviour:
 - `docs/agentic_dev/shared/migrations.md`: 0040.
 - `docs/agentic_dev/shared/notices.md` and `docs/agentic_dev/shared/capture-and-bot.md` (where `makeSend` is): the send limit.
 - `docs/agentic_dev/strategies/ib/split-expected.md` and `docs/agentic_dev/strategies/ib/split-pairs.md`: the after-split and merge steps also
-  run for a quiet record and for an amendment.
+  run for a quiet record and for an amendment; after an amendment the after-split step sends the changed orders of the active runs that
+  assumed the split.
 - `docs/agentic_dev/strategies/ib/engine.md`: `ibCloseAt` refuses a bad ratio part.
 - `docs/agentic_dev/testing/e2e-candles.md`: the new story.
 - `AGENTS.md`: the shared table list in Conventions gains `price_split_pending` (a project-wide rule).
@@ -432,7 +451,13 @@ the same commits as the behaviour:
   `split-pending` until the pending row is deleted by hand; there is no page or message for pending splits beyond those skip messages and the
   logs.
 - A split recorded alone (no stored price before it) still runs nothing after it (no merge, no notice).
-- A provider that flips a ratio back and forth is amended each time, one notice each.
+- A provider that flips a ratio back and forth is amended each time, one notice each, and each time the changed orders of the runs that
+  assume it are sent again.
+- After an amendment, a paused run and a run whose order day has no sent orders get no message: their orders follow the new ratio at the
+  next 04:30 job (or when resumed). An amendment after 16:00 New York replaces nothing that evening; the orders already at the broker for
+  that day stay as sent.
+- A run that answered the split day with the old ratio is named in the mismatch group and sent nothing: its answer stands until the owner
+  changes it.
 - **Known limit: old-basis rows already in production are not repaired.** Days a refresh before this deploy left out (157.1 as it was) stay
   on the basis before their split; the database cannot tell them from correct rows, so neither a later record nor an amendment repairs them
   (an amendment's arithmetic on such a day is wrong by the old ratio too). The `[splits] … left out N stored day(s)` log lines of past
