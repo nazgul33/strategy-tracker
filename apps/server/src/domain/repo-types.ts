@@ -1,16 +1,19 @@
 import type { ISODate, RunState } from '@st/core'
 import type { BarSize, IntradayBar } from '@st/market-data/intraday'
-import type { BarRow } from '../db/repos-bars'
 import type { CaptureImageInsert, CaptureImageListing } from '../db/repos-vision'
 import type { CaptureChoiceRepo } from './capture-choice'
 import type { CorrectionRepo } from './correction-types'
 import type { OrderRow } from './sell-match'
-import type { IbClosing, IbOwnerAnswer, IbRepos } from './ib/repo-types'
+import type { IbRepos } from './ib/repo-types'
+import type { PriceSplitPendingRepo, PriceSplitRepo } from './repo-types-splits'
 import type { SplitCalendarRepo } from './split-calendar-types'
 import type { VrRepos } from './vr/repo-types'
 import type { ReviewedPendingRow, VisionReviewInsert, VisionReviewRow } from './vision-review'
 
 export type { SplitCalendarRow, SplitCalendarRepo } from './split-calendar-types'
+export type {
+  NewPendingSplit, NewPriceSplit, PendingSplitRow, PriceSplitPendingRepo, PriceSplitRepo, PriceSplitRow, Ratio, SplitWrite, SplitWriteOutcome,
+} from './repo-types-splits'
 
 // How a confirm treated the fee: left it alone, cleared it (feeCents: null), or set one.
 export type FeeOverrideKind = 'none' | 'cleared' | 'set'
@@ -126,46 +129,6 @@ export interface RunRepo {
   updateStatusMany(ids: number[], from: RunStatus[], to: RunStatus): Promise<number>
   updatePool(id: number, poolCents: number): Promise<void>
   updateOrderShaping(id: number, v: { buyGapPpm: number; sellGapPpm: number; cutLossPpm: number }): Promise<void>
-}
-
-export interface PriceSplitRow {
-  ticker: string; effectiveOn: ISODate; numerator: number; denominator: number; source: 'provider' | 'owner'
-  recordedAt: string
-  /** `recordedAt` as epoch milliseconds, read by the database (the string is in its time zone); absent from a row built in memory, the fakes' included. */
-  recordedAtMs?: number
-  /** An owner's row the owner said is another split than a provider's near it; absent: false. */
-  keptApart?: boolean
-}
-export interface NewPriceSplit { ticker: string; effectiveOn: ISODate; numerator: number; denominator: number }
-export interface PriceSplitRepo {
-  /** Ascending effectiveOn. */
-  listForTicker(ticker: string): Promise<PriceSplitRow[]>
-  /**
-   * A provider's split. One transaction: the split row with source `provider`, the bars (overwriting stored ones), and, when
-   * `lastCloseRef` is given, the price of the ticker's `ib_reference_prices` row for that day with source `last-close`.
-   * 'exists', with nothing written, when a provider's row is already there. 'replaced-owner' when an owner's row for that
-   * ticker and day was replaced (ratio and source) in the same transaction.
-   */
-  record(split: NewPriceSplit, bars: BarRow[], lastCloseRef: { tradeDate: ISODate; price: bigint } | null): Promise<'recorded' | 'replaced-owner' | 'exists'>
-  /**
-   * An owner's split: the row with source `owner`, no price touched; `recorded` is false when any row exists for that ticker and day.
-   * With `answer`, one transaction: the owner's row, the delete of `replaceId` (of `entry.runId`), the insert of `entry` and the closing;
-   * nothing is written when the owner's row cannot be inserted (`recorded` false) or a later step throws. `correctionId` is the entry's id.
-   */
-  recordOwner(split: NewPriceSplit, answer?: IbOwnerAnswer): Promise<{ recorded: boolean; correctionId: number | null }>
-  /**
-   * One transaction: the corrections `moves` get `effective_on = providerOn`, the owner's row of `ownerOn` is deleted, the closing is
-   * written. False, nothing written, when no owner's row of that day is left. `moves` are re-dated by id only, so the caller passes the
-   * answers dated the owner's day, worked out under the locks of every IB run on the ticker (`mergeMoves`).
-   */
-  mergeOwner(ticker: string, ownerOn: ISODate, providerOn: ISODate, moves: readonly number[], close?: { runId: number; closing: IbClosing }): Promise<boolean>
-  /** Sets `kept_apart` on the owner's row of that day; false when there is none. */
-  keepApart(ticker: string, ownerOn: ISODate): Promise<boolean>
-  /**
-   * Deletes the row when its source is `owner`; false otherwise. With `closing` (an accepted cycle end of an IB run, `ib_settles`' `close`
-   * record with the open assumed days it books) the closing is written in the same transaction, and only when a row was deleted.
-   */
-  removeOwner(ticker: string, effectiveOn: ISODate, close?: { runId: number; closing: IbClosing }): Promise<boolean>
 }
 
 /** Why a ticker's candles are collected: a run is on it, the owner listed it, or a simulation asked for it. */
@@ -318,6 +281,7 @@ export interface DayRepoSurface extends RepoSurface, VrRepos, IbRepos {
     oldestDate(ticker: string): Promise<string | null>
   }
   priceSplitRepo: PriceSplitRepo
+  priceSplitPendingRepo: PriceSplitPendingRepo
   /** The 04:30 job reads the calendar's entries of an IB run's ticker: an entry nothing has answered blocks the run. */
   splitCalendarRepo: Pick<SplitCalendarRepo, 'listForTicker'>
   /** An IB run's parts carry the stored candles of the days its assumption may judge. */

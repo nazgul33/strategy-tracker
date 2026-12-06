@@ -1,9 +1,6 @@
-import { eq, and, gte, lte, isNotNull, inArray, sql, getTableColumns } from 'drizzle-orm'
+import { eq, and, gte, lte, isNotNull, inArray, sql } from 'drizzle-orm'
 import * as s from './schema'
 import type { Db, DbOrTx } from './db-type'
-import type { PriceSplitRepo, PriceSplitRow } from '../domain/repo-types'
-import { adjustBarsBefore } from './price-bar-adjust'
-import { writeClosing } from './repos-ib-settle'
 
 import { normTicker } from '../domain/ticker'
 
@@ -34,10 +31,10 @@ export function deadlockBackoffMs(attempt: number, random: () => number = Math.r
 export type BarRow = { ticker: string; tradeDate: string; open: bigint; high: bigint; low: bigint; close: bigint }
 
 // A split can hand in years of bars at once; they are written this many rows per statement.
-const SPLIT_BAR_CHUNK = 500
+export const SPLIT_BAR_CHUNK = 500
 
 // Full OHLC rows; also upgrades a legacy close-only row in place.
-async function upsertBarRows(q: DbOrTx, rows: BarRow[]): Promise<void> {
+export async function upsertBarRows(q: DbOrTx, rows: BarRow[]): Promise<void> {
   await q.insert(s.priceHistory).values(
     rows.map((r) => ({ ticker: normTicker(r.ticker), tradeDate: r.tradeDate, open: r.open, high: r.high, low: r.low, close: r.close })),
   ).onDuplicateKeyUpdate({
@@ -101,87 +98,6 @@ export function getBarRepos(
     },
   }
 
-  const splitAt = (ticker: string, effectiveOn: string) => and(eq(s.priceSplits.ticker, normTicker(ticker)), eq(s.priceSplits.effectiveOn, effectiveOn))
-  const priceSplitRepo = {
-    async listForTicker(ticker): Promise<PriceSplitRow[]> {
-      // the time of the record is read as epoch milliseconds by the database, so that the connection's time zone does not matter
-      const rows = await db.select({ ...getTableColumns(s.priceSplits), recordedAtMs: sql<string | number>`unix_timestamp(${s.priceSplits.recordedAt}) * 1000` })
-        .from(s.priceSplits).where(eq(s.priceSplits.ticker, normTicker(ticker))).orderBy(s.priceSplits.effectiveOn)
-      return rows.map((r) => ({ ...r, recordedAtMs: Number(r.recordedAtMs) }))
-    },
-    async record(split, bars, lastCloseRef): ReturnType<PriceSplitRepo['record']> {
-      const ticker = normTicker(split.ticker)
-      const at = splitAt(ticker, split.effectiveOn)
-      const provider = { numerator: split.numerator, denominator: split.denominator, source: 'provider' as const }
-      for (let attempt = 1; ; attempt++) {
-        try {
-          return await db.transaction(async (tx) => {
-            // The locking read is what tells the outcomes apart: a second writer of the same split waits here and then finds the provider's row.
-            const [existing] = await tx.select({ source: s.priceSplits.source }).from(s.priceSplits).where(at).for('update')
-            if (existing?.source === 'provider') return 'exists'
-            if (existing) await tx.update(s.priceSplits).set(provider).where(at)
-            else await tx.insert(s.priceSplits).values({ ticker, effectiveOn: split.effectiveOn, ...provider })
-            // an owner's split (recordOwner) moves no price; the provider's split puts the stored candles of the days before it into its terms
-            await adjustBarsBefore(tx, { ...split, ticker })
-            for (let i = 0; i < bars.length; i += SPLIT_BAR_CHUNK) await upsertBarRows(tx, bars.slice(i, i + SPLIT_BAR_CHUNK))
-            if (lastCloseRef) {
-              await tx.update(s.ibReferencePrices).set({ price: lastCloseRef.price }).where(and(
-                eq(s.ibReferencePrices.ticker, ticker), eq(s.ibReferencePrices.tradeDate, lastCloseRef.tradeDate), eq(s.ibReferencePrices.source, 'last-close'),
-              ))
-            }
-            return existing ? 'replaced-owner' : 'recorded'
-          })
-        } catch (e) {
-          // With no row to lock, two first writers of the same split both pass the read on compatible gap locks and
-          // deadlock on the insert. The one rolled back tries again and finds the other's row.
-          if (!isDeadlock(e) || attempt >= 5) throw e
-          await sleep(deadlockBackoffMs(attempt, random))
-        }
-      }
-    },
-    async recordOwner(split, answer?) {
-      const row = { ticker: normTicker(split.ticker), effectiveOn: split.effectiveOn, numerator: split.numerator, denominator: split.denominator, source: 'owner' as const }
-      if (answer === undefined) {
-        const [res] = await db.insert(s.priceSplits).ignore().values(row)
-        return { recorded: res.affectedRows > 0, correctionId: null }
-      }
-      return db.transaction(async (tx) => {
-        const [res] = await tx.insert(s.priceSplits).ignore().values(row)
-        if (res.affectedRows === 0) return { recorded: false, correctionId: null }
-        const { entry, replaceId, closing } = answer
-        if (replaceId !== null) await tx.delete(s.ibCorrections).where(and(eq(s.ibCorrections.id, replaceId), eq(s.ibCorrections.runId, entry.runId)))
-        const [inserted] = await tx.insert(s.ibCorrections).values(entry)
-        if (closing !== undefined) await writeClosing(tx, entry.runId, closing)
-        return { recorded: true, correctionId: inserted.insertId }
-      })
-    },
-    async mergeOwner(ticker, ownerOn, providerOn, moves, close?) {
-      return db.transaction(async (tx) => {
-        const [res] = await tx.delete(s.priceSplits).where(and(splitAt(ticker, ownerOn), eq(s.priceSplits.source, 'owner')))
-        if (res.affectedRows === 0) return false
-        if (moves.length > 0) await tx.update(s.ibCorrections).set({ effectiveOn: providerOn }).where(inArray(s.ibCorrections.id, [...moves]))
-        if (close !== undefined) await writeClosing(tx, close.runId, close.closing)
-        return true
-      })
-    },
-    async keepApart(ticker, ownerOn) {
-      const [res] = await db.update(s.priceSplits).set({ keptApart: true }).where(and(splitAt(ticker, ownerOn), eq(s.priceSplits.source, 'owner')))
-      return res.affectedRows > 0
-    },
-    async removeOwner(ticker, effectiveOn, close?) {
-      const remove = async (q: DbOrTx) => {
-        const [res] = await q.delete(s.priceSplits).where(and(splitAt(ticker, effectiveOn), eq(s.priceSplits.source, 'owner')))
-        return res.affectedRows > 0
-      }
-      if (close === undefined) return remove(db)
-      return db.transaction(async (tx) => {
-        if (!(await remove(tx))) return false
-        await writeClosing(tx, close.runId, close.closing)
-        return true
-      })
-    },
-  } satisfies PriceSplitRepo
-
   const barCoverageRepo = {
     async list(ticker: string): Promise<{ fromDate: string; toDate: string }[]> {
       const rows = await db.select().from(s.barCoverage).where(eq(s.barCoverage.ticker, normTicker(ticker))).orderBy(s.barCoverage.fromDate)
@@ -236,5 +152,5 @@ export function getBarRepos(
     },
   }
 
-  return { priceHistoryRepo, barCoverageRepo, priceSplitRepo }
+  return { priceHistoryRepo, barCoverageRepo }
 }
