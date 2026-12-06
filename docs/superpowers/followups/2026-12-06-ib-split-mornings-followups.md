@@ -73,7 +73,7 @@ What the plan's reviews added:
 - A dismissal request waits for the pre-market request and the Telegram sends (tens of seconds at worst) while the button stays busy.
 - A quiet or alone record can trigger `ib-split-merged` or `ib-split-merge-ask` naming a provider split the owner was never told about.
 - The Settings list's `run` state counts a correction on the entry's day and up to three trading days after it, while the per-run unblock counts any later one: a correction five days later unblocks the run but the board asks again ([the doc line](../../agentic_dev/shared/split-decisions.md)).
-- A pass's own message and a trigger's replacement can arrive out of order: when a trigger (a settle, a candle step, a calendar read, a dismissal) takes the run lock between the pass's row write and its send, the trigger's message may reach Telegram before the pass's own. The window is small and is now open all day (the retry passes run until the cutoff).
+- A pass's own message and a trigger's replacement can arrive out of order: when a trigger (a settle, a recorded split, a calendar read, a dismissal; the candle and reference steps wait for the pass to end) takes the run lock between the pass's row write and its send, the trigger's message may reach Telegram before the pass's own. The window is small and is now open all day (the retry passes run until the cutoff).
 
 Resolved here from older followups (those files stay as the record):
 
