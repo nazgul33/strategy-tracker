@@ -315,7 +315,7 @@
   "ib.empty": "No IB runs yet.",
   "ib.expected.dismiss": "The calendar is wrong: dismiss",
   "ib.expected.enter": "Enter the split",
-  "ib.expected.text": "The split calendar lists {ratio} for {date} and the price provider has not reported it. No orders are sent until this is answered: they go out by themselves once the provider reports the split.",
+  "ib.expected.text": "The split calendar lists {ratio} for {date} and the price provider has not reported it. No orders are sent until this is answered. They go out by themselves once the provider reports the split or you dismiss the entry, and within half an hour after you enter the split or fix shares and price (until one hour before the close).",
   "ib.explain.assumed-day": "{date}: fills not booked. Assumed from the close {close}: {filled} filled, {notFilled} not filled, {uncertain} uncertain, {notPlaced} not placed.",
   "ib.explain.assumed-fill": "{date}: {side} {type} {shares} @ {price} ({kind}) is assumed filled at {fillPrice}.",
   "ib.explain.assumed-fill-market": "{date}: {side} {type} {shares} ({kind}) is assumed filled at {fillPrice}.",

@@ -117,4 +117,29 @@ describe('a calendar read that turns an entry gone', () => {
       restore()
     }
   })
+
+  test('a sender step that fails after the entries were read is logged, the read goes on and the notices still go', async () => {
+    const restore = silence()
+    try {
+      const t = await skippedForEntry()
+      const error = spyOn(console, 'error')
+      const list = t.f.repos.ibRunRepo.list.bind(t.f.repos.ibRunRepo)
+      let calls = 0
+      t.f.repos.ibRunRepo.list = async () => {
+        calls += 1
+        if (calls === 2) throw new Error('db down') // the first read is the one before the answer
+        return list()
+      }
+      expect(await t.run()).toEqual({ rows: 1, announced: 1 })
+      expect(error.mock.calls.filter((c) => c[0] === '[split-calendar] sending the orders of the entries gone failed:')).toEqual([
+        ['[split-calendar] sending the orders of the entries gone failed:', 'Error: db down'],
+      ])
+      expect(t.cal.rows[0]!.missed).toBe(2)
+      expect(t.f.settings[SPLIT_CALENDAR_READ_AT]).toBe(at('17:15').toISOString())
+      expect(t.sent).toEqual([GONE])
+      expect(t.f.ib.logs.map((l) => l.kind)).toEqual(['skipped'])
+    } finally {
+      restore()
+    }
+  })
 })

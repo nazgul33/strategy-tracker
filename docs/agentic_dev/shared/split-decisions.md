@@ -59,16 +59,18 @@ It takes `{ action }` and answers, in the order the code decides:
 1. 400 `invalid-body` for any body that is not an object whose `action` is `dismiss`, `restore`, `watch` or `ack`.
 2. 404 `not-found` for an id that is not a positive whole number or is no entry.
 3. 409 `not-open` when the action does not apply:
-   - `dismiss` applies to any entry that is not dismissed and that no provider's split records (`recordedBy`), gone or answered by an owner's split only too, not only from an item: the 07:00 message of a blocked Infinite Buying run sends the owner to do so on the first morning (`docs/agentic_dev/strategies/ib/split-expected.md`);
+   - `dismiss` applies to any entry that is not dismissed and that no provider's split records (`recordedBy`), gone or answered by an owner's split only too, not only from an item: the morning message of a blocked Infinite Buying run sends the owner to do so on the first morning (`docs/agentic_dev/strategies/ib/split-expected.md`);
    - `restore` to a dismissed entry;
    - `watch` to an open `not-seen` item of that entry on the board read now; it calls [the repository's `watch`](split-calendar.md#the-repositorys-reads-and-marks) with `ask_after` = five trading days from today (`WATCH_TRADING_DAYS`), so the item is asked again from that day;
    - `ack` to an open `ratios-differ` item of that entry; it writes `acknowledged_at`.
 4. 200 `{ ok: true }`.
 
+A `dismiss` that applied then awaits `sendWaitingOrders(deps, entry.ticker, [], 'a dismissal')` ([the waiting orders' sender](../strategies/ib/split-expected.md#the-waiting-orders-sender)) before it answers: the IB runs on the ticker that a morning skipped and that no other entry blocks get their orders now. The dismissal is stored first, the route holds no lock while the sender takes each run's own, and the answer is `{ ok: true }` whatever the sender did (it never rejects; a failure is its own log line, and a belt `catch` in the route logs `[split-calendar] the orders after a dismissal failed:`). `restore`, `watch` and `ack` send nothing.
+
 "Start again" stays `POST /api/price-bars/:ticker/restart` (`docs/agentic_dev/shared/candles-ui.md`).
-- Code: `apps/server/src/http/routes/split-calendar.ts` (`splitCalendarRouter`, `ACTIONS`, `WATCH_TRADING_DAYS`)
-- Tests: `apps/server/test/http-split-calendar.test.ts`
-- Spec: `docs/superpowers/specs/2026-12-01-split-calendar-design.md` (Decisions)
+- Code: `apps/server/src/http/routes/split-calendar.ts` (`splitCalendarRouter`, `ACTIONS`, `WATCH_TRADING_DAYS`), `apps/server/src/wire/ib-waiting-send.ts` (`sendWaitingOrders`)
+- Tests: `apps/server/test/http-split-calendar.test.ts`, `apps/server/test/http-split-calendar-dismiss.test.ts`
+- Spec: `docs/superpowers/specs/2026-12-01-split-calendar-design.md` (Decisions), `docs/superpowers/specs/2026-12-06-ib-split-mornings-design.md` (decision 4)
 
 ## The decision messages
 `notifySplitDecisions` (kind `split-decision` through `broadcastNotice`; texts in `packages/telegram/src/i18n-split-calendar.ts`) is called after every candle run that got as far as the tickers (by `runPriceBars`, after its daily notice) and after every complete calendar read (`apps/server/src/pipeline/split-calendar.ts`: a failed read tells nothing). It sends one message for each open decision not told yet, each ending with where to decide ("Decide on the Settings page (\"Needs your decision\")."):
