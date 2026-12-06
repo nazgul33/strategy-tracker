@@ -28,7 +28,8 @@ describes, and the owner hears about the splits that matter now, once.
    skipped.
 3. **D3: a provider's split later reported with another ratio (155.3, 157.3)** is corrected: the stored prices are refreshed again, the
    stored candles are adjusted by the difference and the row is updated, in one transaction; one notice names the IB runs whose answer now has
-   another ratio. Warned once, not on every request.
+   another ratio, and the runs that were assuming the split (added after the builder check). Nothing is resent by itself. Warned once, not
+   on every request.
 4. **D6: the bar cache's newest-first order (157.6)** is closed as by design; no change.
 5. **D4: remove the start-up step `known-splits.ts` (160.x, 161.32, 161.55)** and **D5: remove the recorder's rewrite of a `last-close`
    reference row**, each only if the owner's production query (Deploy notes) answers zero rows. The plan puts each in its own late task that is
@@ -37,7 +38,8 @@ describes, and the owner hears about the splits that matter now, once.
 The controller's calls (engineering choices the recon recommended; each is marked "the controller's call" where it is made): 157.1 adjust the
 left-out rows in place; 157.2 one transaction per group and pending counted by days; 157.5 a time limit on the Telegram send rather than a
 detached chain; 152.3/161.16 leave out of the notice the runs that assume nothing; 152.4 the "prices were refreshed" text only when they were;
-157.4 no stored-days read at all; the small #161 items; the quiet gap pieces of the bar cache (decision 1); moving the split repository types
+157.4 no stored-days read at all; pending retries at most once an hour, and a pending split keeping how it first arrived (decision 2);
+the provider's values winning over arithmetic on a corrected ratio (decision 5); the small #161 items; the quiet gap pieces of the bar cache (decision 1); moving the split repository types
 and repository out of two files near their limit (decision 9).
 
 ## Goals
@@ -111,16 +113,28 @@ nothing new) take it.
 ### 2. A split that could not be recorded is remembered (D2, part one; 154.4, 157.2)
 
 **Storage.** A new shared table `price_split_pending` (migration 0040): `ticker` VARCHAR(16), `effective_on` DATE, `numerator` INT,
-`denominator` INT, `first_seen_at` TIMESTAMP DEFAULT now; primary key (`ticker`, `effective_on`). Repository `priceSplitPendingRepo`:
-`list(ticker)`, `tickers()`, `put(rows)` (insert, or on a duplicate key update the ratio and keep `first_seen_at`) and `remove(ticker,
-days)`.
+`denominator` INT, `quiet` BOOLEAN NOT NULL, `first_seen_at` TIMESTAMP DEFAULT now, `last_tried_at` TIMESTAMP NOT NULL DEFAULT now;
+primary key (`ticker`, `effective_on`). Repository `priceSplitPendingRepo`: `list(ticker)`, `tickers()`, `put(rows)` (insert, or on a
+duplicate key update the ratio and `last_tried_at` and keep `first_seen_at` and `quiet`), `tried(ticker, days)` (sets `last_tried_at` to now)
+and `remove(ticker, days)`.
+
+**How it first arrived (the controller's call).** `quiet` is whether the call that first reported the split was quiet (decision 1). A
+pending row joins later calls with its stored `quiet`, not the later call's: a split first reported by a non-quiet call stays announceable as
+a reported split (decision 1's rule) even when a quiet call (a bar-cache gap piece) finally records it, and a split first reported quietly
+stays judged as a joined one even when a non-quiet call records it. When the request itself reports the same day again, the stored `quiet`
+still wins.
 
 **Written** for every split this call could not record: the reported split whose refresh fetch failed (its joined splits are not known), and
 every member of a group whose write failed (decision 4). When even the pending write fails, one `[splits]` line says so and the split is
 retried only as today (by the next request that reports it).
 
 **Read** at the start of every recorder call for the ticker: each pending row not in the request's list joins it as reported, with the
-pending row's ratio (the request's own report of that day wins). So the recorder is now called for every answer, also one that reports no
+pending row's ratio (the request's own report of that day wins), but only when its `last_tried_at` is at least one hour old
+(`PENDING_RETRY_MS = 3_600_000`); the daily sweep (decision 3) always tries every pending row of its ticker. Each try sets `last_tried_at`
+(`tried`, or `put` on a new failure). **Why the limit (the controller's call):** a try is a refresh of the ticker's whole stored history,
+and the recorder is now called on every price request of the ticker (34 candle runs a day, the close jobs, every bar read); with a provider
+that keeps failing, a pending split would otherwise set off full-history requests many times an hour with no end. A split the request itself
+reports is tried at once whatever `last_tried_at` says, as today. So the recorder is now called for every answer, also one that reports no
 split: `fetchCloseOutcome`, the bar cache and the candle collector stop skipping the call on an empty list (the recorder returns `{ 0, 0 }`
 after one indexed read when nothing is reported and nothing is pending; a failed read of the pending rows is logged and counts as none).
 
@@ -180,14 +194,23 @@ member is written to `price_split_pending` and counted pending; nothing is half 
 ### 5. Another ratio for a recorded provider's split is corrected (D3; 155.3, 157.3)
 
 A split reported (by a request, a pending row, or a refresh answer as a joined split: 157.3) on a day whose provider's row has another ratio
-is due like a new one. It is written by `recordGroup` as an amendment: the row takes the new ratio, and the stored daily prices and candles
+is due like a new one. It is written by `recordGroup` as an amendment: the row takes the new ratio, the stored daily prices and candles
 before it are adjusted by the difference (old ratio over new, in lowest terms: for a row recorded 2-for-1 and reported 3-for-1, prices before
 it are multiplied by 2/3), and the refreshed bars are upserted, in the same transaction as any other member; with no stored price before it,
-only the row and the candles change. The outcome is `amended`; `onRecorded` runs with `amendedFrom` set, so the merge step sees a pair the
+only the row and the candles change. **Which value a day ends with (the controller's call):** every daily row the provider's refresh answer
+carries is overwritten with the provider's value (the arithmetic on it is only an intermediate step); only a day the answer leaves out keeps
+the arithmetic (old over new). That arithmetic assumes the left-out day was on the old ratio's basis, which holds for every day this design
+writes; it does not hold for a day an earlier refresh already left on the basis before the split (today's 157.1 days, see Left open). The outcome is `amended`; `onRecorded` runs with `amendedFrom` set, so the merge step sees a pair the
 new ratio may form, the after-split step releases what the new ratio explains, and the notice (always announced, whatever the date: the
 owner's books were read on the old ratio) has its own head, `split-amended-head` or, with no refresh, `split-amended-head-plain`, followed by
 the usual groups: an IB run whose answer has the old ratio is now in the "answered with another ratio" group (`split-recorded-ib-mismatch`,
 `differingRatio`), which names the runs whose answer must change.
+
+**Runs that were assuming the split (the owner's decision).** On an amendment notice, the active and paused IB runs on the ticker with no
+answer on the split's day (the `ib` group, still subject to decision 6's cycle rule) are named with their own line, `split-amended-ib`,
+instead of `split-recorded-ib`: they assumed the old ratio and now assume the new one, so their books and orders change, and the owner should
+check them. Nothing is resent by itself: the run page's sent orders show what changed and "Resend" sends the changed orders, as after any
+correction.
 
 **Warned once.** The per-request `console.warn` goes. After the amendment the row has the reported ratio and nothing more is said; while an
 amendment cannot be made it is a pending row (decision 2), logged once when the row is first written and then as any retry.
@@ -263,7 +286,8 @@ Otherwise it stays as it is. The plan's task for this is last and can be dropped
 
 ### 12. Migration
 
-`0040` (named `price_split_pending`), generated by `db:generate` from the schema: one `CREATE TABLE`. No statement is edited by hand, so no
+`0040` (named `price_split_pending`), generated by `db:generate` from the schema: one `CREATE TABLE` with every column of decision 2,
+`quiet` and `last_tried_at` included. No statement is edited by hand, so no
 `migration-sql` test pins it. No stored row changes.
 
 ## Texts (en / ko)
@@ -276,6 +300,7 @@ in #224.
 | `split-recorded-head-replaced-plain` (new) | {ticker}: the provider now reports a {num}-for-{den} split on {date}. It replaces the split entered by hand. No stored price is dated before it, so none changed. | {ticker}: 가격 제공처가 이제 {date}의 {num}대 {den} 분할을 보고합니다. 직접 입력한 분할을 대체했습니다. 그 이전 날짜의 저장된 가격이 없어 바뀐 가격은 없습니다. |
 | `split-amended-head` (new) | {ticker}: the provider now reports the split of {date} as {num}-for-{den}; it was recorded as {oldNum}-for-{oldDen}. The record and the stored prices were corrected. | {ticker}: 가격 제공처가 이제 {date}의 분할을 {num}대 {den}(으)로 보고합니다. 기록된 비율은 {oldNum}대 {oldDen}였습니다. 기록과 저장된 가격을 바로잡았습니다. |
 | `split-amended-head-plain` (new) | {ticker}: the provider now reports the split of {date} as {num}-for-{den}; it was recorded as {oldNum}-for-{oldDen}. The record was corrected; no stored price is dated before it. | {ticker}: 가격 제공처가 이제 {date}의 분할을 {num}대 {den}(으)로 보고합니다. 기록된 비율은 {oldNum}대 {oldDen}였습니다. 기록을 바로잡았습니다. 그 이전 날짜의 저장된 가격은 없습니다. |
+| `split-amended-ib` (new) | IB runs that assumed the split now assume it as {num}-for-{den}; their books and orders change. Check them on the run page (Resend sends the changed orders): {list}. | 분할을 가정하던 IB 런은 이제 {num}대 {den}(으)로 가정합니다. 장부와 주문이 바뀝니다. 런 페이지에서 확인하세요(다시 보내기로 바뀐 주문을 보냅니다): {list}. |
 | `split-recorded-older` (new) | Also recorded {count} older split(s) without a notice: {list}. | 알림 없이 기록한 이전 분할 {count}건: {list}. |
 | `split-recorded-none-affected` (new) | No active or paused run is affected: the runs on it (for IB, their current cycles) began after the split. | 영향을 받는 활성 또는 일시정지 런이 없습니다. 이 종목의 런(IB는 현재 사이클)은 분할 이후에 시작했습니다. |
 
@@ -308,18 +333,25 @@ New or changed, at least:
   splits quiet, one dated in the last ten trading days or in an IB run's latest cycle announced; `cycleStarts` rejecting announces all); the
   summary `older` on the newest reported member only; `quiet: true` reports judged as joined; merge and after-split steps called for quiet
   records (`announce: false`); a failed refresh writes a pending row and counts the day once; a failed group write writes every member pending
-  and records none; a call with no report retries a pending row and removes it; a pending row the covering refresh no longer lists is dropped;
+  and records none; a call with no report retries a pending row and removes it; a pending row tried less than an hour ago does not join
+  a call (no provider request) and one tried an hour or more ago does, and each try sets `last_tried_at`; the sweep tries a row tried a
+  minute ago; a row first reported non-quiet and recorded by a quiet call is announced, and one first reported quiet and recorded by a
+  non-quiet call is judged as joined; a pending row the covering refresh no longer lists is dropped;
   a reported split of a recorded day with another ratio, and a joined one, are amended (`amendedFrom`), with no warning line; an empty report
   with nothing pending reads once and answers `{ 0, 0 }`.
 - `apps/server/test/db-price-splits.test.ts` (DB): `recordGroup` adjusts a stored day the bars leave out and overwrites the ones they carry;
   an amendment multiplies prices and candles before the day by old over new; a provider's row replacing an owner's clears `kept_apart`; the
   pending rows of the written days are deleted in the transaction; a failing member rolls back every row, price and candle of the group.
-  A new `apps/server/test/db-price-split-pending.test.ts`: `put` keeps `first_seen_at` and takes the new ratio, `tickers`, `remove`.
+  An amendment overwrites the days the bars carry with the provider's values and adjusts only a left-out day by old over new.
+  A new `apps/server/test/db-price-split-pending.test.ts`: `put` keeps `first_seen_at` and `quiet` and takes the new ratio and
+  `last_tried_at`, `tried`, `tickers`, `remove`.
 - `apps/server/test/db-price-splits-owner.test.ts`: `recordOwner` on an existing row answers `recorded: false` without `INSERT IGNORE` (both
   branches).
 - `apps/server/test/split-notice*.test.ts`: an IB run whose latest cycle began after the split and an MR run created after it are left out;
   all dropped reads `split-recorded-none-affected`; `refreshed: false` with `replacedOwner` uses the plain head; `announce: false` sends and
-  records nothing; an amendment's head and its mismatch group; a renderer that throws is logged as such, not as "could not be listed".
+  records nothing; an amendment's head and its mismatch group; on an amendment, a run with no answer on the day is named by
+  `split-amended-ib` (not `split-recorded-ib`), a run whose latest cycle began after the split is not, and nothing is sent to the runs (no
+  orders message, no day-log row); a renderer that throws is logged as such, not as "could not be listed".
   The wiring assertion of `inOrder` in `apps/server/test/split-notice.test.ts` follows the new signature.
 - `apps/server/test/close-splits.test.ts`, `apps/server/test/bars-splits.test.ts`, the collector's tests: the recorder is called on an
   empty list and a pending answer still holds the close / throws / answers `split-pending`; the bar cache's gap pieces pass `quiet`.
@@ -401,4 +433,10 @@ the same commits as the behaviour:
   logs.
 - A split recorded alone (no stored price before it) still runs nothing after it (no merge, no notice).
 - A provider that flips a ratio back and forth is amended each time, one notice each.
+- **Known limit: old-basis rows already in production are not repaired.** Days a refresh before this deploy left out (157.1 as it was) stay
+  on the basis before their split; the database cannot tell them from correct rows, so neither a later record nor an amendment repairs them
+  (an amendment's arithmetic on such a day is wrong by the old ratio too). The `[splits] … left out N stored day(s)` log lines of past
+  refreshes name the ticker and split; a repair is by hand (delete those rows and their `bar_coverage` so the bar cache fetches them again).
+- A pending split is retried at most once an hour by price requests (plus the daily sweep), so it can be recorded up to an hour after the
+  provider recovers.
 - The sweep inherits G11's 189.4 (a first backfill after the provider adjusted and before it reports).
