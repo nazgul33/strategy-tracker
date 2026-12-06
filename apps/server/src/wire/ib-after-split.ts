@@ -12,6 +12,7 @@ import type { NewPriceSplit } from '../domain/repo-types'
 import { withRunLock } from '../domain/run-lock'
 import type { RecordedContext } from '../market/splits'
 import type { BroadcastDeps } from './broadcast'
+import { resendAfterAmendment } from './ib-after-split-amend'
 import { sendChangedOrders } from './ib-orders'
 
 export interface IbAfterSplitDeps {
@@ -91,6 +92,8 @@ export async function releaseExplainedHolds(deps: IbAfterSplitDeps, split: { tic
  * raised today and that have no sent row today (or that were held by a pre-market jump) join the runs sent below, each once.
  * It runs only for a record the recorder announces (`onRecorded`: one that came with a refresh of stored prices, or replaced an owner's
  * split). A split recorded alone, with no stored price before it, is not announced; the next morning's 04:30 job then plans the run.
+ * For an amendment (`ctx.amendedFrom`) it ends with `resendAfterAmendment`, whatever came of the sends above: the runs it did not send
+ * above that assumed the old ratio get their changed orders again.
  */
 export function makeIbAfterSplit(
   deps: IbAfterSplitDeps,
@@ -138,27 +141,39 @@ export function makeIbAfterSplit(
     if (ref === null) console.log('ib orders after a recorded split: no pre-market price for the day, the plan is provisional:', { ticker: normTicker(ticker), day })
   }
 
-  return async (split) => {
+  /** Sends the orders of the runs a record unblocked; answers the ids of the runs it sent. */
+  async function sendWaiting(split: Pick<NewPriceSplit, 'ticker'> & { effectiveOn?: ISODate }): Promise<Set<number>> {
+    const sent = new Set<number>()
+    const now = nyNowOf(deps)
+    // First, so that a run released here is planned and sent below as the runs that waited for an expected split are; a record with no day releases nothing.
+    const released = split.effectiveOn === undefined ? [] : await releaseExplainedHolds(deps, { ticker: split.ticker, effectiveOn: split.effectiveOn }, now.today)
+    const waiting = await waitingRuns(split, now.today)
+    const candidates = [...waiting, ...released.filter((r) => !waiting.some((w) => w.id === r.id))]
+    const runs = await unblocked(candidates, now.today)
+    if (runs.length === 0) return sent
+    // The record came before the close of the day the runs were skipped. After it the order day is tomorrow's: storing its reference price
+    // now would take the place of the pre-market price the 04:30 job stores, and its orders would go out the evening before.
+    const day = orderDay(now)
+    if (day !== now.today) {
+      console.log('ib orders after a recorded split: the order day is not today, the orders are left to the morning job:', { ticker: normTicker(split.ticker), today: now.today, orderDay: day })
+      return sent
+    }
+    await ensureReference(split.ticker, day)
+    for (const run of runs) {
+      if (await sendChangedOrders(run, deps.lang, { repos, now, notify }, { sendProvisional: true })) sent.add(run.id)
+    }
+    return sent
+  }
+
+  return async (split, ctx) => {
+    let sent = new Set<number>()
     try {
-      const now = nyNowOf(deps)
-      // First, so that a run released here is planned and sent below as the runs that waited for an expected split are; a record with no day releases nothing.
-      const released = split.effectiveOn === undefined ? [] : await releaseExplainedHolds(deps, { ticker: split.ticker, effectiveOn: split.effectiveOn }, now.today)
-      const waiting = await waitingRuns(split, now.today)
-      const candidates = [...waiting, ...released.filter((r) => !waiting.some((w) => w.id === r.id))]
-      const runs = await unblocked(candidates, now.today)
-      if (runs.length === 0) return
-      // The record came before the close of the day the runs were skipped. After it the order day is tomorrow's: storing its reference price
-      // now would take the place of the pre-market price the 04:30 job stores, and its orders would go out the evening before.
-      const day = orderDay(now)
-      if (day !== now.today) {
-        console.log('ib orders after a recorded split: the order day is not today, the orders are left to the morning job:', { ticker: normTicker(split.ticker), today: now.today, orderDay: day })
-        return
-      }
-      await ensureReference(split.ticker, day)
-      for (const run of runs) await sendChangedOrders(run, deps.lang, { repos, now, notify }, { sendProvisional: true })
+      sent = await sendWaiting(split)
     } catch (e) {
       console.error('ib orders after a recorded split failed:', normTicker(split.ticker), String(e))
     }
+    // After the step's own sends, whatever came of them: a corrected ratio changes the orders of the runs that assumed the old one.
+    if (ctx?.amendedFrom && split.effectiveOn !== undefined) await resendAfterAmendment(deps, { ticker: split.ticker, effectiveOn: split.effectiveOn }, sent)
   }
 }
 
