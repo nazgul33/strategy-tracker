@@ -179,6 +179,6 @@ export function makePriceBarFake(splits: () => readonly PriceSplitRow[], now: ()
 export function makePriceBarFakes(now?: () => number) {
   const priceHistory: { ticker: string; tradeDate: string; close: bigint }[] = []
   const bars = makePriceBarFake(() => priceSplits, now)
-  const { priceSplits, priceSplitRepo, priceSplitPendingRepo, pendingSplits } = makePriceSplitFake(priceHistory, [], bars)
+  const { priceSplits, priceSplitRepo, priceSplitPendingRepo, pendingSplits } = makePriceSplitFake(priceHistory, bars)
   return { rows: bars.rows, priceBarRepo: bars.priceBarRepo, priceSplitRepo, priceSplitPendingRepo, priceSplits, pendingSplits, priceHistory, tickerRows: bars.tickerRows }
 }

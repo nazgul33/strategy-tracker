@@ -115,7 +115,7 @@ describe('price split repository, owner answers (fakes with the IB answer hooks)
     const f = makeFakes()
     const { priceSplitRepo } = f.repos
     await priceSplitRepo.recordOwner(SPLIT)
-    await priceSplitRepo.record({ ...SPLIT, effectiveOn: '2026-12-20' }, [], null)
+    await priceSplitRepo.record({ ...SPLIT, effectiveOn: '2026-12-20' }, [])
 
     expect(await priceSplitRepo.keepApart('aaa', '2026-12-15')).toBe(true)
 
@@ -128,10 +128,10 @@ describe('price split repository, owner answers (fakes with the IB answer hooks)
   })
 
   it('a fake built without the IB hooks or the closing writer throws and leaves no owner row', async () => {
-    const bare = makePriceSplitFake([], []).priceSplitRepo
+    const bare = makePriceSplitFake([]).priceSplitRepo
     await expect(bare.recordOwner(SPLIT, { entry: entry(), replaceId: null })).rejects.toThrow('without IB answer hooks')
     expect(await bare.listForTicker('AAA')).toEqual([])
-    const noCloser = makePriceSplitFake([], [], undefined, undefined, makeIbFakes().answers).priceSplitRepo
+    const noCloser = makePriceSplitFake([], undefined, undefined, makeIbFakes().answers).priceSplitRepo
     await expect(noCloser.recordOwner(SPLIT, { entry: entry(), replaceId: null, closing: closing(RUN) })).rejects.toThrow('without a closing writer')
     expect(await noCloser.listForTicker('AAA')).toEqual([])
     await noCloser.recordOwner(SPLIT)

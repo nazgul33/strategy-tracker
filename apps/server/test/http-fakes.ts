@@ -205,7 +205,7 @@ export function makeFakes() {
   const choiceFakes = makeChoiceFakes()
   const bars = makePriceBarFakes()
   const { priceBarRepo } = bars
-  const { priceSplits, priceSplitRepo, priceSplitPendingRepo, pendingSplits } = makePriceSplitFake(priceHistory, ibFakes.refs, undefined, ibFakes.closeIn, ibFakes.answers)
+  const { priceSplits, priceSplitRepo, priceSplitPendingRepo, pendingSplits } = makePriceSplitFake(priceHistory, undefined, ibFakes.closeIn, ibFakes.answers)
   const repos = {
     ...vrFakes.repos, ...ibFakes.repos, captureChoiceRepo: choiceFakes.captureChoiceRepo, runRepo, bucketRepo, orderRepo, fillRepo, pendingRepo, correctionRepo: correctionFake.repo, captureRepo, captureImageRepo, visionReviewRepo, ledgerRepo, notificationRepo,
     settingsRepo, poolEditRepo, simRepo, ibSimRepo: ibSim.repo, priceHistoryRepo, barCoverageRepo, priceSplitRepo, priceSplitPendingRepo, priceBarRepo, splitCalendarRepo: cal.splitCalendarRepo,

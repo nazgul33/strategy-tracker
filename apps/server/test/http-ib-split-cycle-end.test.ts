@@ -22,7 +22,7 @@ async function reverseSplit(sold: number) {
   startCycleOn(s, id, '2026-12-01')
   await seedIbFill(s, id, 'buy', 20, 500_000n, '2026-12-02')
   await seedIbFill(s, id, 'sell', sold, 600_000n, '2026-12-03')
-  await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: SPLIT_DAY, numerator: 1, denominator: 20 }, [], null)
+  await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: SPLIT_DAY, numerator: 1, denominator: 20 }, [])
   return { s, id }
 }
 

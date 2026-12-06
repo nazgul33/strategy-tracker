@@ -9,7 +9,7 @@ const THREE_FOR_ONE: SplitEvent = { ...SPLIT, numerator: 3 }
 describe('makeSplitRecorder: a provider\'s split reported with another ratio is amended', () => {
   it('a joined split of the refresh answer with another ratio than its row is amended too (157.3)', async () => {
     const s = await setup()
-    await s.f.repos.priceSplitRepo.record(OLDER_RECORDED, [], null)
+    await s.f.repos.priceSplitRepo.record(OLDER_RECORDED, [])
     s.provider.splits = [OLDER_NOW, SPLIT]
 
     const done = await quietly(() => s.record('AAA', [SPLIT]))
@@ -25,7 +25,7 @@ describe('makeSplitRecorder: a provider\'s split reported with another ratio is 
 
   it('an amendment with no stored price before it changes only the row and runs the chain, refreshed false', async () => {
     const s = await setup({ from: '2026-12-15', to: '2026-12-16', today: '2026-12-17' })
-    await s.f.repos.priceSplitRepo.record(AS_RECORDED, [], null)
+    await s.f.repos.priceSplitRepo.record(AS_RECORDED, [])
 
     const done = await quietly(() => s.record('AAA', [THREE_FOR_ONE]))
 
@@ -40,7 +40,7 @@ describe('makeSplitRecorder: a provider\'s split reported with another ratio is 
 
   it('an amendment that cannot be written stays pending, with one error line and no warning', async () => {
     const s = await setup()
-    await s.f.repos.priceSplitRepo.record(AS_RECORDED, [], null)
+    await s.f.repos.priceSplitRepo.record(AS_RECORDED, [])
     const recordGroup = s.f.repos.priceSplitRepo.recordGroup
     s.f.repos.priceSplitRepo.recordGroup = async () => { throw new Error('db down') }
 
@@ -67,7 +67,7 @@ describe('makeSplitRecorder: a provider\'s split reported with another ratio is 
     expect(fresh.contexts).toMatchObject([{ announce: false, amendedFrom: null }])
 
     const s = await setup({ today: '2027-03-01' })
-    await s.f.repos.priceSplitRepo.record(AS_RECORDED, [], null)
+    await s.f.repos.priceSplitRepo.record(AS_RECORDED, [])
 
     expect(await s.record('AAA', [THREE_FOR_ONE], { quiet: true })).toEqual({ recorded: 1, pending: 0 })
 

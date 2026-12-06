@@ -3,7 +3,7 @@ import { roundDiv } from '@st/core/money'
 import type {
   NewPendingSplit, NewPriceSplit, PendingSplitRow, PriceSplitPendingRepo, PriceSplitRepo, PriceSplitRow, Ratio, SplitWrite,
 } from '../src/domain/repo-types'
-import type { IbClosing, IbOwnerAnswer, IbRefPriceRow, NewIbCorrection } from '../src/domain/ib/repo-types'
+import type { IbClosing, IbOwnerAnswer, NewIbCorrection } from '../src/domain/ib/repo-types'
 import { sameRatio } from '../src/domain/split-calendar'
 import { amendmentRatio } from '../src/db/repos-price-splits'
 import { normTicker, type BarRow } from '../src/db/repos-bars'
@@ -24,14 +24,13 @@ export interface FakeHistoryRow { ticker: string; tradeDate: string; close: bigi
 interface Planned { member: NewPriceSplit; outcome: SplitWrite['outcome']; by: Ratio; amendedFrom: Ratio | null; existing: PriceSplitRow | undefined }
 
 /**
- * In-memory priceSplitRepo and priceSplitPendingRepo over the stores they are handed: `record` and `recordGroup` write the stored prices and
- * the IB reference prices, as the real ones do (`recordGroup` also puts the stored daily prices dated from its `historyFrom` up to a split into its terms).
+ * In-memory priceSplitRepo and priceSplitPendingRepo over the stores they are handed: `record` and `recordGroup` write the stored prices, as the real ones do (`recordGroup` also puts the stored daily prices dated from its `historyFrom` up to a split into its terms).
  * With `candles` (the price bar fake), they also adjust the stored candles before a provider's split, for the outcomes written.
  * With `ibAnswers` (the IB fake's), `recordOwner` with an answer and `mergeOwner` also write the run's corrections, all or nothing.
  * A write works out every member before it changes anything, so a member that cannot be written leaves the stores as they were, as a rollback does.
  */
 export function makePriceSplitFake(
-  priceHistory: FakeHistoryRow[], refs: IbRefPriceRow[],
+  priceHistory: FakeHistoryRow[],
   candles?: { adjustBefore(split: { ticker: string; effectiveOn: string; numerator: number; denominator: number }): void },
   ibClosing?: (runId: number, closing: IbClosing) => void,
   ibAnswers?: IbAnswerHooks,
@@ -76,10 +75,7 @@ export function makePriceSplitFake(
     return { member, outcome, by, amendedFrom: amended ? { numerator: existing!.numerator, denominator: existing!.denominator } : null, existing }
   }
 
-  function write(
-    rawTicker: string, splits: readonly NewPriceSplit[], bars: BarRow[], refList: readonly { tradeDate: string; price: bigint }[],
-    mode: { historyFrom: string | null; amend: boolean },
-  ): SplitWrite[] {
+  function write(rawTicker: string, splits: readonly NewPriceSplit[], bars: BarRow[], mode: { historyFrom: string | null; amend: boolean }): SplitWrite[] {
     const ticker = normTicker(rawTicker)
     const members = [...splits].sort((a, b) => (a.effectiveOn < b.effectiveOn ? -1 : a.effectiveOn > b.effectiveOn ? 1 : 0))
     const planned = members.map((m) => plan(ticker, m, mode))
@@ -102,10 +98,6 @@ export function makePriceSplitFake(
         if (hit) Object.assign(hit, row)
         else priceHistory.push(row)
       }
-      for (const ref of refList.filter((r) => written.some((w) => w.effectiveOn === r.tradeDate))) {
-        const hit = refs.find((x) => x.ticker === ticker && x.tradeDate === ref.tradeDate && x.source === 'last-close')
-        if (hit) hit.price = ref.price
-      }
     }
     for (let i = pendingSplits.length - 1; i >= 0; i--) {
       if (pendingSplits[i]!.ticker === ticker && members.some((m) => m.effectiveOn === pendingSplits[i]!.effectiveOn)) pendingSplits.splice(i, 1)
@@ -117,12 +109,12 @@ export function makePriceSplitFake(
     async listForTicker(ticker: string) {
       return priceSplits.filter((r) => r.ticker === normTicker(ticker)).sort((a, b) => (a.effectiveOn < b.effectiveOn ? -1 : 1)).map((r) => ({ ...r }))
     },
-    async record(split: NewPriceSplit, bars: BarRow[], lastCloseRef: { tradeDate: string; price: bigint } | null) {
-      const [outcome] = write(split.ticker, [split], bars, lastCloseRef ? [lastCloseRef] : [], { historyFrom: null, amend: false })
+    async record(split: NewPriceSplit, bars: BarRow[]) {
+      const [outcome] = write(split.ticker, [split], bars, { historyFrom: null, amend: false })
       return outcome!.outcome as 'recorded' | 'replaced-owner' | 'exists'
     },
-    async recordGroup(ticker: string, splits: readonly NewPriceSplit[], bars: BarRow[], refList: readonly { tradeDate: string; price: bigint }[], historyFrom: string) {
-      return write(ticker, splits, bars, refList, { historyFrom, amend: true })
+    async recordGroup(ticker: string, splits: readonly NewPriceSplit[], bars: BarRow[], historyFrom: string) {
+      return write(ticker, splits, bars, { historyFrom, amend: true })
     },
     async recordOwner(split: NewPriceSplit, answer?: IbOwnerAnswer) {
       if (find(split.ticker, split.effectiveOn)) return { recorded: false, correctionId: null }

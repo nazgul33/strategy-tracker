@@ -66,7 +66,7 @@ The Orders tab shows the button (test id `ibFetchRef`, label `ib.fetchRef`) whil
 
 ## Removed or legacy
 - `readingReference`, `REFERENCE_FROM_CANDLE_AT` and the 07:30 rule (a reading that stored the 04:00 candle) are gone.
-- No code writes a `last-close` reference row. The source value stays, the engine still warns `ref-fallback` for it (`ib-warn-ref-fallback`, `ib-ref-last-close`) and the split recorder still rewrites such a row of a split day: only an old row meets them.
+- No code writes a `last-close` reference row. The source value stays, the engine still warns `ref-fallback` for it (`ib-warn-ref-fallback`, `ib-ref-last-close`): only an old row meets it. The split recorder no longer rewrites such a row of a split day.
 - A final plan no longer answers `stored` on the button.
 
 ## Known limits

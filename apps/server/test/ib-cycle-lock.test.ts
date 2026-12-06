@@ -58,7 +58,7 @@ describe('a later cycle exists', () => {
     expect(await postCorrection(s, id, { kind: 'split', effectiveOn: '2026-12-08' })).toEqual(closed)
     expect(await postCorrection(s, id, { kind: 'manual', effectiveOn: '2026-12-08', shares: 4, avgPrice: '55' })).toEqual(closed)
 
-    await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-12-08', numerator: 2, denominator: 1 }, [], null)
+    await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-12-08', numerator: 2, denominator: 1 }, [])
     await s.f.repos.ibCorrectionRepo.insert({ runId: id, kind: 'split', effectiveOn: '2026-12-08', ratioNum: 2, ratioDen: 1, shares: null, avgPrice: null, amountCents: null, note: null })
     const answered = snapshot(s)
     expect(await postCorrection(s, id, { kind: 'split', effectiveOn: '2026-12-08' })).toEqual(closed)
@@ -127,7 +127,7 @@ describe('taking back the answer an ended cycle stands on', () => {
     startCycleOn(s, id, '2026-12-01')
     await seedIbFill(s, id, 'buy', 20, 500_000n, '2026-12-02')
     await seedIbFill(s, id, 'sell', 10, 600_000n, '2026-12-03')
-    await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-12-04', numerator: 1, denominator: 20 }, [], null)
+    await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-12-04', numerator: 1, denominator: 20 }, [])
     expect((await detail(s, id)).plan.blocked).toBe('unsettled')
     const answer: number = (await postCorrection(s, id, { kind: 'split', effectiveOn: '2026-12-04', acceptCycleEnd: true })).body.id
     expect(s.f.ib.cycles).toMatchObject([{ seq: 1 }, { seq: 2, startDate: '2026-12-04' }])
@@ -147,7 +147,7 @@ describe('taking back the answer an ended cycle stands on', () => {
 
   test('an answer dated in cycle 1 once cycle 2 exists answers ib-cycle-closed, not ib-correction-not-removable, and writes nothing', async () => {
     const { s, id } = await endedRun()
-    await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-12-08', numerator: 2, denominator: 1 }, [], null)
+    await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-12-08', numerator: 2, denominator: 1 }, [])
     const answer = await s.f.repos.ibCorrectionRepo.insert({ runId: id, kind: 'split', effectiveOn: '2026-12-08', ratioNum: 2, ratioDen: 1, shares: null, avgPrice: null, amountCents: null, note: null })
     const before = snapshot(s)
     expect(await s.req('DELETE', `/api/ib/runs/${id}/corrections/${answer}`)).toEqual(closed)
@@ -159,7 +159,7 @@ describe('taking back the answer an ended cycle stands on', () => {
     const id = await newIbRun(s, { splits: 20, costPpm: 0 })
     await s.req('POST', `/api/ib/runs/${id}/fills`, fill('buy', 9, '110', '2026-12-07'))
     s.setNow(TUE_AM)
-    await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-12-08', numerator: 2, denominator: 1 }, [], null)
+    await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-12-08', numerator: 2, denominator: 1 }, [])
     const answer: number = (await postCorrection(s, id, { kind: 'split', effectiveOn: '2026-12-08' })).body.id
     await s.f.repos.ibSettledDayRepo.settle(id, { cycleId: s.f.ib.cycles[0]!.id, how: 'close', endedCycle: true }, [{ tradeDate: '2026-12-07', how: 'assumed' }], [])
     const before = snapshot(s)

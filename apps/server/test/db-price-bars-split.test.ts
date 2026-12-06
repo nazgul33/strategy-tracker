@@ -42,7 +42,7 @@ describeIf('a recorded split adjusts the stored price bars (real repos)', () => 
   test('a 2-for-1 split halves the prices before its day, doubles their volume and leaves its own day alone', async () => {
     const ticker = freshTicker()
     await seed(ticker)
-    expect(await repos.priceSplitRepo.record(split(ticker.toLowerCase(), 2, 1), [], null)).toBe('recorded')
+    expect(await repos.priceSplitRepo.record(split(ticker.toLowerCase(), 2, 1), [])).toBe('recorded')
     const half = { open: 100_000n, high: 105_000n, low: 95_000n, close: 100_000n, volume: 2_000n }
     const whole = { open: 200_000n, high: 210_000n, low: 190_000n, close: 200_000n, volume: 1_000n }
     expect(await pick(ticker)).toEqual([{ day: '2026-12-14', ...half }, { day: '2026-12-14', ...half }, { day: SPLIT_DAY, ...whole }, { day: '2026-12-16', ...whole }])
@@ -53,7 +53,7 @@ describeIf('a recorded split adjusts the stored price bars (real repos)', () => 
     await seed(a)
     await repos.priceBarRepo.store(a, '1h', [candle('2026-12-14', 0)], '2026-12-16', '')
     await seed(b)
-    await repos.priceSplitRepo.record(split(a, 2, 1), [], null)
+    await repos.priceSplitRepo.record(split(a, 2, 1), [])
     expect((await pick(a, '1h'))[0]).toMatchObject({ close: 100_000n, volume: 2_000n })
     expect((await pick(b))[0]).toMatchObject({ close: 200_000n, volume: 1_000n })
   })
@@ -61,7 +61,7 @@ describeIf('a recorded split adjusts the stored price bars (real repos)', () => 
   test('a 1-for-10 reverse split multiplies the prices by 10 and divides the volume, rounding it down', async () => {
     const ticker = freshTicker()
     await seed(ticker, [candle('2026-12-14', 0, { open: 12_345n, high: 12_346n, low: 12_344n, close: 12_345n, volume: 15n })])
-    await repos.priceSplitRepo.record(split(ticker, 1, 10), [], null)
+    await repos.priceSplitRepo.record(split(ticker, 1, 10), [])
     expect(await pick(ticker)).toEqual([{ day: '2026-12-14', open: 123_450n, high: 123_460n, low: 123_440n, close: 123_450n, volume: 1n }])
   })
 
@@ -69,11 +69,11 @@ describeIf('a recorded split adjusts the stored price bars (real repos)', () => 
     const ticker = freshTicker()
     const at = (i: number, close: bigint, volume: bigint) => candle('2026-12-14', i, { open: close, high: close, low: close, close, volume })
     await seed(ticker, [at(0, 1n, 1n), at(1, 3n, 5n), at(2, 2n, 0n), at(3, 5n, 7n), at(4, 4n, 3n)])
-    await repos.priceSplitRepo.record(split(ticker, 2, 1), [], null)
+    await repos.priceSplitRepo.record(split(ticker, 2, 1), [])
     expect((await pick(ticker)).map((r) => [r.close, r.open, r.high, r.low, r.volume])).toEqual([[1n, 1n, 1n, 1n, 2n], [2n, 2n, 2n, 2n, 10n], [1n, 1n, 1n, 1n, 0n], [3n, 3n, 3n, 3n, 14n], [2n, 2n, 2n, 2n, 6n]])
     const third = freshTicker()
     await seed(third, [at(0, 5n, 5n), at(1, 7n, 4n), at(2, 100n, 9n)])
-    await repos.priceSplitRepo.record(split(third, 3, 2), [], null)
+    await repos.priceSplitRepo.record(split(third, 3, 2), [])
     // 5 * 2 / 3 = 3.33 -> 3; 7 * 2 / 3 = 4.67 -> 5; 100 * 2 / 3 = 66.67 -> 67; volume 5 * 3 / 2 = 7.5 -> 7, 4 -> 6, 9 -> 13
     expect((await pick(third)).map((r) => [r.close, r.volume])).toEqual([[3n, 7n], [5n, 6n], [67n, 13n]])
   })
@@ -82,21 +82,21 @@ describeIf('a recorded split adjusts the stored price bars (real repos)', () => 
     const ticker = freshTicker()
     const big = 9_000_000_000n // 900,000 USD
     await seed(ticker, [candle('2026-12-14', 0, { open: big, high: big, low: big, close: big, volume: 10_000_000_000n })])
-    await repos.priceSplitRepo.record(split(ticker, 1, 1_000_000), [], null)
+    await repos.priceSplitRepo.record(split(ticker, 1, 1_000_000), [])
     expect(await pick(ticker)).toEqual([{ day: '2026-12-14', open: big * 1_000_000n, high: big * 1_000_000n, low: big * 1_000_000n, close: big * 1_000_000n, volume: 10_000n }])
     const other = freshTicker()
     await seed(other, [candle('2026-12-14', 0, { open: big, high: big, low: big, close: big, volume: 10_000_000_000n })])
-    await repos.priceSplitRepo.record(split(other, 1_000_000, 1), [], null)
+    await repos.priceSplitRepo.record(split(other, 1_000_000, 1), [])
     expect(await pick(other)).toEqual([{ day: '2026-12-14', open: 9_000n, high: 9_000n, low: 9_000n, close: 9_000n, volume: 10_000_000_000_000_000n }])
   })
 
   test('the same split recorded again (exists) changes nothing', async () => {
     const ticker = freshTicker()
     await seed(ticker)
-    await repos.priceSplitRepo.record(split(ticker, 2, 1), [], null)
+    await repos.priceSplitRepo.record(split(ticker, 2, 1), [])
     const after = await pick(ticker)
-    expect(await repos.priceSplitRepo.record(split(ticker, 2, 1), [], null)).toBe('exists')
-    expect(await repos.priceSplitRepo.record(split(ticker, 4, 1), [], null)).toBe('exists')
+    expect(await repos.priceSplitRepo.record(split(ticker, 2, 1), [])).toBe('exists')
+    expect(await repos.priceSplitRepo.record(split(ticker, 4, 1), [])).toBe('exists')
     expect(await pick(ticker)).toEqual(after)
   })
 
@@ -105,15 +105,15 @@ describeIf('a recorded split adjusts the stored price bars (real repos)', () => 
     await seed(ticker)
     await repos.priceSplitRepo.recordOwner(split(ticker, 3, 2))
     expect((await pick(ticker))[0]).toMatchObject({ close: 200_000n, volume: 1_000n })
-    expect(await repos.priceSplitRepo.record(split(ticker, 2, 1), [], null)).toBe('replaced-owner')
+    expect(await repos.priceSplitRepo.record(split(ticker, 2, 1), [])).toBe('replaced-owner')
     expect((await pick(ticker))[0]).toMatchObject({ close: 100_000n, volume: 2_000n })
   })
 
   test('a second split adjusts the days before it, those already adjusted for the first included', async () => {
     const ticker = freshTicker()
     await seed(ticker, [candle('2026-12-01', 0), candle('2026-12-14', 0)])
-    await repos.priceSplitRepo.record(split(ticker, 2, 1, '2026-12-10'), [], null)
-    await repos.priceSplitRepo.record(split(ticker, 2, 1, SPLIT_DAY), [], null)
+    await repos.priceSplitRepo.record(split(ticker, 2, 1, '2026-12-10'), [])
+    await repos.priceSplitRepo.record(split(ticker, 2, 1, SPLIT_DAY), [])
     expect((await pick(ticker)).map((r) => r.close)).toEqual([50_000n, 100_000n])
   })
 
@@ -122,7 +122,7 @@ describeIf('a recorded split adjusts the stored price bars (real repos)', () => 
     await seed(ticker)
     const before = await pick(ticker)
     const broken = [{ ticker, tradeDate: 'not-a-date', open: 1n, high: 1n, low: 1n, close: 1n }]
-    await expect(repos.priceSplitRepo.record(split(ticker, 2, 1), broken, null)).rejects.toThrow()
+    await expect(repos.priceSplitRepo.record(split(ticker, 2, 1), broken)).rejects.toThrow()
     expect(await pick(ticker)).toEqual(before)
     expect(await repos.priceSplitRepo.listForTicker(ticker)).toEqual([])
   })
@@ -168,7 +168,7 @@ describeIf('a recorded split adjusts the stored price bars (real repos)', () => 
         await tx.insert(s.priceBars).values({ ticker, barSize: '30m', startAt: 1_000, tradeDate: '2026-12-14', session: 'regular', open: 200_000n, high: 200_000n, low: 200_000n, close: 200_000n, volume: 10n })
       })
       await locked
-      const recording = repos.priceSplitRepo.record(split(ticker, 2, 1), [], null)
+      const recording = repos.priceSplitRepo.record(split(ticker, 2, 1), [])
       try {
         expect(await Promise.race([recording, never(300)])).toBe('pending')
       } finally {
@@ -187,7 +187,7 @@ describeIf('a recorded split adjusts the stored price bars (real repos)', () => 
         const bars = [candle('2026-12-14', 0), candle('2026-12-14', 1)]
         const [stored, recorded] = await settle([
           repos.priceBarRepo.store(ticker, '30m', bars, '2026-12-16', ''),
-          repos.priceSplitRepo.record(split(ticker, 2, 1), [], null),
+          repos.priceSplitRepo.record(split(ticker, 2, 1), []),
         ])
         expect(recorded).toBe('recorded')
         const rows = await pick(ticker)

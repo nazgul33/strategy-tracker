@@ -31,27 +31,23 @@ export interface PriceSplitRepo {
   /**
    * The single-row write of a provider's split: no `price_history` row is adjusted (the caller's bars are the refreshed
    * ones), `exists` for any provider's row of that day. One transaction: the split row with source `provider`, the candles adjusted, the bars
-   * upserted (overwriting stored ones) and, when `lastCloseRef` is given, the price of the ticker's `ib_reference_prices` row for that day with
-   * source `last-close`. 'replaced-owner' when an owner's row for that ticker and day was replaced (ratio and source, `kept_apart` reset) in
-   * the same transaction. The tests and fixtures write with `record`; the recorder writes through `recordGroup`.
+   * upserted (overwriting stored ones). 'replaced-owner' when an owner's row for that ticker and day was replaced (ratio and source,
+   * `kept_apart` reset) in the same transaction. The tests and fixtures write with `record`; the recorder writes through `recordGroup`.
    */
-  record(split: NewPriceSplit, bars: BarRow[], lastCloseRef: { tradeDate: ISODate; price: bigint } | null): Promise<'recorded' | 'replaced-owner' | 'exists'>
+  record(split: NewPriceSplit, bars: BarRow[]): Promise<'recorded' | 'replaced-owner' | 'exists'>
   /**
    * A provider's splits of one ticker, in one transaction, oldest first; one `SplitWrite` per member in that order. Per member, under the
    * row's lock: a provider's row of the same ratio is `exists`, nothing else written for it; a provider's row of another ratio is `amended`
    * (the ratio changes and prices and candles before it are multiplied by old over new); an owner's row is replaced (`replaced-owner`,
    * `kept_apart` reset); no row is `recorded`. A written member puts the ticker's `price_history` rows, then its candles, dated before it into
-   * its terms. When any member was written: `bars` are upserted once (overwriting stored ones) and the `last-close` reference price of each
-   * written member's day is rewritten from `refs`. The pending rows of every member's day, `exists` included, are deleted. A member that cannot
-   * be written rolls back the whole group.
+   * its terms. When any member was written: `bars` are upserted once (overwriting stored ones). The pending rows of every member's day,
+   * `exists` included, are deleted. A member that cannot be written rolls back the whole group.
    * `historyFrom` bounds the `price_history` adjustment from below: only the rows dated on or after it (and before the member's day) are put
    * into the member's terms. It is the oldest stored day the caller read before it fetched `bars` (the refresh's first day), or the
    * split's own day when it read none before the split (nothing adjusted): a row stored since, older than that, is already on the provider's
    * current basis and must not be adjusted again. The candles are not bounded by it.
    */
-  recordGroup(
-    ticker: string, splits: readonly NewPriceSplit[], bars: BarRow[], refs: readonly { tradeDate: ISODate; price: bigint }[], historyFrom: ISODate,
-  ): Promise<SplitWrite[]>
+  recordGroup(ticker: string, splits: readonly NewPriceSplit[], bars: BarRow[], historyFrom: ISODate): Promise<SplitWrite[]>
   /**
    * An owner's split: the row with source `owner`, no price touched; `recorded` is false when any row exists for that ticker and day.
    * With `answer`, one transaction: the owner's row, the delete of `replaceId` (of `entry.runId`), the insert of `entry` and the closing;

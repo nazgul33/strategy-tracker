@@ -13,7 +13,7 @@ async function broken() {
   await seedIbFill(s, id, 'buy', 10, 1_000_000n, '2026-12-02')
   const sell = await seedIbFill(s, id, 'sell', 8, 1_000_000n, SELL_DAY)
   await seedClose(s, 'TQQQ', '2026-12-07', 1_000_000n)
-  await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: SPLIT_DAY, numerator: 1, denominator: 10 }, [], null)
+  await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: SPLIT_DAY, numerator: 1, denominator: 10 }, [])
   return { s, id, sell }
 }
 

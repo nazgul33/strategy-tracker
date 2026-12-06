@@ -16,7 +16,7 @@ async function recordedWithoutFetch() {
 describe('makeSplitRecorder: nothing to fetch', () => {
   it('ignores a split already recorded as the provider\'s and a future split', async () => {
     const recorded = await setup()
-    await recorded.f.repos.priceSplitRepo.record(AS_RECORDED, [], null)
+    await recorded.f.repos.priceSplitRepo.record(AS_RECORDED, [])
     expect(await recorded.record('AAA', [SPLIT])).toEqual({ recorded: 0, pending: 0 })
     expect(recorded.calls).toEqual([])
     expect(recorded.written).toEqual([])
@@ -48,7 +48,7 @@ describe('makeSplitRecorder: nothing to fetch', () => {
   it('records without a fetch when no stored price is dated before the split', async () => {
     for (const { s, ticker, on } of await recordedWithoutFetch()) {
       expect(s.calls).toEqual([])
-      expect(s.written).toEqual([{ day: on, bars: 0, ref: null }])
+      expect(s.written).toEqual([{ day: on, bars: 0 }])
       expect(s.f.priceSplits).toMatchObject([{ ticker, effectiveOn: on, numerator: 2, denominator: 1, source: 'provider' }])
       expect(s.f.priceHistory.every((r) => r.close === OLD)).toBe(true)
     }
@@ -60,7 +60,7 @@ describe('makeSplitRecorder: nothing to fetch', () => {
 
     expect(await s.record('AAA', [SPLIT])).toEqual({ recorded: 1, pending: 0 })
 
-    expect(s.written).toEqual([{ day: '2026-12-15', bars: 0, ref: null }])
+    expect(s.written).toEqual([{ day: '2026-12-15', bars: 0 }])
     expect(await s.f.repos.ibRefPriceRepo.get('AAA', '2026-12-15')).toMatchObject({ price: 198_000n, source: 'last-close' })
   })
 

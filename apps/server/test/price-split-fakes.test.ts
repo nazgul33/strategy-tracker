@@ -17,11 +17,11 @@ async function seeded() {
 }
 
 describe('price split repository (fakes)', () => {
-  it('records a split with its bars and rewrites the last-close reference price', async () => {
+  it('records a split with its bars and leaves the last-close reference price as it is', async () => {
     const { f, priceSplitRepo, ibRefPriceRepo, closeOn } = await seeded()
     await ibRefPriceRepo.insertIfAbsent(REF)
 
-    expect(await priceSplitRepo.record(SPLIT, [bar('2026-12-14', 150_000n)], { tradeDate: '2026-12-15', price: 150_000n })).toBe('recorded')
+    expect(await priceSplitRepo.record(SPLIT, [bar('2026-12-14', 150_000n)])).toBe('recorded')
 
     expect(await priceSplitRepo.listForTicker('AAA')).toEqual([
       { ticker: 'AAA', effectiveOn: '2026-12-15', numerator: 2, denominator: 1, source: 'provider', recordedAt: FAKE_CREATED_AT },
@@ -29,33 +29,21 @@ describe('price split repository (fakes)', () => {
     expect(f.priceSplits).toHaveLength(1)
     expect(await closeOn('2026-12-14')).toBe(150_000n)
     expect(await closeOn('2026-12-15')).toBe(152_000n)
-    expect(await ibRefPriceRepo.get('AAA', '2026-12-15')).toEqual({ ...REF, price: 150_000n })
-  })
-
-  it('leaves a premarket reference price alone', async () => {
-    const { priceSplitRepo, ibRefPriceRepo } = await seeded()
-    const premarket = { ...REF, price: 151_000n, source: 'premarket' as const }
-    await ibRefPriceRepo.insertIfAbsent(premarket)
-
-    expect(await priceSplitRepo.record(SPLIT, [bar('2026-12-14', 150_000n)], { tradeDate: '2026-12-15', price: 150_000n })).toBe('recorded')
-
-    expect(await ibRefPriceRepo.get('AAA', '2026-12-15')).toEqual(premarket)
+    expect(await ibRefPriceRepo.get('AAA', '2026-12-15')).toEqual(REF)
   })
 
   it('a second record of the same split writes nothing and answers exists', async () => {
     const { priceSplitRepo, priceHistoryRepo, ibRefPriceRepo, closeOn } = await seeded()
     await ibRefPriceRepo.insertIfAbsent(REF)
-    await priceSplitRepo.record(SPLIT, [bar('2026-12-14', 150_000n)], { tradeDate: '2026-12-15', price: 150_000n })
+    await priceSplitRepo.record(SPLIT, [bar('2026-12-14', 150_000n)])
 
-    const again = await priceSplitRepo.record(
-      { ...SPLIT, numerator: 4 }, [bar('2026-12-11', 70_000n), bar('2026-12-14', 75_000n)], { tradeDate: '2026-12-15', price: 75_000n },
-    )
+    const again = await priceSplitRepo.record({ ...SPLIT, numerator: 4 }, [bar('2026-12-11', 70_000n), bar('2026-12-14', 75_000n)])
 
     expect(again).toBe('exists')
     expect(await priceSplitRepo.listForTicker('AAA')).toMatchObject([{ numerator: 2, denominator: 1, source: 'provider' }])
     expect((await priceHistoryRepo.listForTicker('AAA')).map((r) => r.tradeDate)).toEqual(['2026-12-14', '2026-12-15'])
     expect(await closeOn('2026-12-14')).toBe(150_000n)
-    expect((await ibRefPriceRepo.get('AAA', '2026-12-15'))?.price).toBe(150_000n)
+    expect((await ibRefPriceRepo.get('AAA', '2026-12-15'))?.price).toBe(REF.price)
   })
 
   it('recordOwner stores an owner row and touches no price; a second one for the day answers false', async () => {
@@ -74,7 +62,7 @@ describe('price split repository (fakes)', () => {
     expect(await priceSplitRepo.listForTicker('AAA')).toMatchObject([{ numerator: 2, denominator: 1, source: 'owner' }])
 
     const later = { ...SPLIT, effectiveOn: '2027-01-20' }
-    await priceSplitRepo.record(later, [], null)
+    await priceSplitRepo.record(later, [])
     expect(await priceSplitRepo.recordOwner(later)).toEqual({ recorded: false, correctionId: null })
     expect((await priceSplitRepo.listForTicker('AAA')).map((r) => r.source)).toEqual(['owner', 'provider'])
   })
@@ -84,11 +72,11 @@ describe('price split repository (fakes)', () => {
     await ibRefPriceRepo.insertIfAbsent(REF)
     await priceSplitRepo.recordOwner({ ...SPLIT, numerator: 3, denominator: 2 })
 
-    expect(await priceSplitRepo.record(SPLIT, [bar('2026-12-14', 150_000n)], null)).toBe('replaced-owner')
+    expect(await priceSplitRepo.record(SPLIT, [bar('2026-12-14', 150_000n)])).toBe('replaced-owner')
 
     expect(await priceSplitRepo.listForTicker('AAA')).toMatchObject([{ ticker: 'AAA', effectiveOn: '2026-12-15', numerator: 2, denominator: 1, source: 'provider' }])
     expect(await closeOn('2026-12-14')).toBe(150_000n)
-    // no reference price was handed in, so the stored one stays
+    // the record rewrites no reference price, so the stored one stays
     expect(await ibRefPriceRepo.get('AAA', '2026-12-15')).toEqual(REF)
   })
 
@@ -96,7 +84,7 @@ describe('price split repository (fakes)', () => {
     const { priceSplitRepo } = await seeded()
     const owners = { ...SPLIT, effectiveOn: '2027-01-20' }
     await priceSplitRepo.recordOwner(owners)
-    await priceSplitRepo.record(SPLIT, [], null)
+    await priceSplitRepo.record(SPLIT, [])
     expect((await priceSplitRepo.listForTicker('AAA')).map((r) => r.effectiveOn)).toEqual(['2026-12-15', '2027-01-20'])
 
     expect(await priceSplitRepo.removeOwner('aaa', '2027-01-20')).toBe(true)
@@ -119,11 +107,11 @@ describe('price split repository (fakes)', () => {
     d.priceHistory.push({ ticker: 'AAA', tradeDate: '2026-12-14', close: 300_000n })
     d.ib.refs.push({ ...REF })
 
-    expect(await d.repos.priceSplitRepo.record(SPLIT, [bar('2026-12-14', 150_000n)], { tradeDate: '2026-12-15', price: 150_000n })).toBe('recorded')
+    expect(await d.repos.priceSplitRepo.record(SPLIT, [bar('2026-12-14', 150_000n)])).toBe('recorded')
 
     expect(d.priceSplits).toMatchObject([{ ticker: 'AAA', effectiveOn: '2026-12-15', source: 'provider' }])
     expect(d.priceHistory).toMatchObject([{ ticker: 'AAA', tradeDate: '2026-12-14', close: 150_000n }])
-    expect(d.ib.refs).toEqual([{ ...REF, price: 150_000n }])
+    expect(d.ib.refs).toEqual([REF])
     expect(await d.repos.priceHistoryRepo.oldestDate('AAA')).toBe('2026-12-14')
   })
 })

@@ -16,7 +16,7 @@ describeIf('recordGroup and record on the real repos', () => {
 
   let seq = 0
   const harness = async (): Promise<SplitGroupHarness> => {
-    const { priceSplitRepo, priceSplitPendingRepo, priceHistoryRepo, priceBarRepo, ibRefPriceRepo } = repos
+    const { priceSplitRepo, priceSplitPendingRepo, priceHistoryRepo, priceBarRepo } = repos
     return {
       priceSplitRepo, priceSplitPendingRepo,
       ticker: () => 'PG' + `${Date.now()}${seq++}`.slice(-10),
@@ -24,8 +24,6 @@ describeIf('recordGroup and record on the real repos', () => {
       closes: async (t) => (await priceHistoryRepo.listForTicker(t)).map((r) => [r.tradeDate, r.close]),
       seedCandle: async (t, day, close) => { await priceBarRepo.store(t, '30m', [candle(day, 0, { close })], day, await priceBarRepo.providerSplitsKey(t)) },
       candleCloses: async (t) => (await priceBarRepo.simBars(t, '2000-01-01', '2100-01-01')).map((r) => r.close),
-      seedRef: async (t, tradeDate, price) => { await ibRefPriceRepo.insertIfAbsent({ ticker: t, tradeDate, price, source: 'last-close' }) },
-      refPrice: async (t, day) => (await ibRefPriceRepo.get(t, day))?.price,
     }
   }
 

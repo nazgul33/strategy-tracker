@@ -58,7 +58,7 @@ describe('collectBars, guard 2: a split recorded between the fetch and the store
     const t = setup()
     t.seed([at('2026-12-10', 0, WHOLE), at('2026-12-14', 0, WHOLE)])
     // another price request records the split while this request is out; its answer is not for the collector
-    t.intraday.meanwhile = async () => { await t.f.priceSplitRepo.record({ ticker: TICKER, effectiveOn: SPLIT_DAY, numerator: 2, denominator: 1 }, [], null) }
+    t.intraday.meanwhile = async () => { await t.f.priceSplitRepo.record({ ticker: TICKER, effectiveOn: SPLIT_DAY, numerator: 2, denominator: 1 }, []) }
     t.intraday.bars = [at('2026-12-14', 0, HALF), at('2026-12-14', 1, HALF), at(TODAY, 0, HALF)]
     expect(await t.collect()).toBe('splits-changed')
     // the record adjusted what was stored; the answer's candles are not there

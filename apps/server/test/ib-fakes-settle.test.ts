@@ -5,7 +5,7 @@ import { settleRepoCases } from './ib-settle-repo-cases'
 
 settleRepoCases('fake settle records', async () => {
   const f = makeIbFakes()
-  return { ...f.repos, priceSplitRepo: makePriceSplitFake([], f.refs, undefined, f.closeIn).priceSplitRepo }
+  return { ...f.repos, priceSplitRepo: makePriceSplitFake([], undefined, f.closeIn).priceSplitRepo }
 })
 
 describe('fake settle records: what the fakes hand out', () => {

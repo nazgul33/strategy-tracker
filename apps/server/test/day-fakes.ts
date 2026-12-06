@@ -55,7 +55,7 @@ export function makeRepos() {
     },
     async oldestDate(ticker: string): Promise<string | null> { return (await priceHistoryRepo.listForTicker(ticker))[0]?.tradeDate ?? null },
   }
-  const { priceSplits, priceSplitRepo, priceSplitPendingRepo } = makePriceSplitFake(priceHistory, ibFakes.refs, undefined, ibFakes.closeIn, ibFakes.answers)
+  const { priceSplits, priceSplitRepo, priceSplitPendingRepo } = makePriceSplitFake(priceHistory, undefined, ibFakes.closeIn, ibFakes.answers)
   const repos = {
     ...vrFakes.repos, ...ibFakes.repos, priceHistoryRepo, priceSplitRepo, priceSplitPendingRepo, captureChoiceRepo: choiceFakes.captureChoiceRepo, runRepo, bucketRepo, orderRepo, notificationRepo, correctionRepo: fakeCorrectionRepo().repo,
     fillRepo: { insert: async (_fill) => {}, async listForRun(_runId) { return [] } },

@@ -28,7 +28,7 @@ describe('price bar repository (fakes)', () => {
 
   it('answers splits-changed and writes nothing when the expected splits are not the recorded ones', async () => {
     const { priceBarRepo, priceSplitRepo, rows } = setup()
-    await priceSplitRepo.record(split(2, 1, '2026-12-10'), [], null)
+    await priceSplitRepo.record(split(2, 1, '2026-12-10'), [])
     await priceSplitRepo.recordOwner(split(3, 2, '2026-12-11'))
     expect(await priceBarRepo.providerSplitsKey('AAA')).toBe('2026-12-10:2/1')
     expect(await priceBarRepo.store('AAA', '30m', [candle('2026-12-15', 0)], '2026-12-15', '')).toBe('splits-changed')
@@ -40,8 +40,8 @@ describe('price bar repository (fakes)', () => {
   it('lists the provider splits oldest first', async () => {
     const { priceBarRepo, priceSplitRepo } = setup()
     expect(await priceBarRepo.providerSplitsKey('AAA')).toBe('')
-    await priceSplitRepo.record(split(3, 2, '2026-12-10'), [], null)
-    await priceSplitRepo.record(split(1, 10, '2026-06-01'), [], null)
+    await priceSplitRepo.record(split(3, 2, '2026-12-10'), [])
+    await priceSplitRepo.record(split(1, 10, '2026-06-01'), [])
     expect(await priceBarRepo.providerSplitsKey('aaa')).toBe('2026-06-01:1/10,2026-12-10:3/2')
   })
 
@@ -135,7 +135,7 @@ describe('a recorded split adjusts the stored price bars (fakes)', () => {
     await priceBarRepo.store('AAA', '30m', bars(), '2026-12-16', '')
     await priceBarRepo.store('AAA', '1h', [candle('2026-12-14', 0)], '2026-12-16', '')
     await priceBarRepo.store('BBB', '30m', bars(), '2026-12-16', '')
-    expect(await priceSplitRepo.record(split(2, 1), [], null)).toBe('recorded')
+    expect(await priceSplitRepo.record(split(2, 1), [])).toBe('recorded')
     expect(rows.filter((r) => r.ticker === 'AAA').map((r) => [r.close, r.volume])).toEqual([[100_000n, 2_000n], [100_000n, 2_000n], [200_000n, 1_000n], [200_000n, 1_000n], [100_000n, 2_000n]])
     expect(rows.find((r) => r.ticker === 'AAA')).toMatchObject({ open: 100_000n, high: 105_000n, low: 95_000n })
     expect(rows.filter((r) => r.ticker === 'BBB').map((r) => r.close)).toEqual([200_000n, 200_000n, 200_000n, 200_000n])
@@ -144,7 +144,7 @@ describe('a recorded split adjusts the stored price bars (fakes)', () => {
   it('a 1-for-10 reverse split multiplies the prices by 10 and divides the volume, rounding it down', async () => {
     const { priceBarRepo, priceSplitRepo, rows } = setup()
     await priceBarRepo.store('AAA', '30m', [candle('2026-12-14', 0, { open: 12_345n, close: 12_345n, volume: 15n })], '2026-12-16', '')
-    await priceSplitRepo.record(split(1, 10), [], null)
+    await priceSplitRepo.record(split(1, 10), [])
     expect(rows[0]).toMatchObject({ open: 123_450n, close: 123_450n, volume: 1n })
   })
 
@@ -152,7 +152,7 @@ describe('a recorded split adjusts the stored price bars (fakes)', () => {
     const { priceBarRepo, priceSplitRepo, closes } = setup()
     const at = (i: number, close: bigint) => candle('2026-12-14', i, { open: close, high: close, low: close, close })
     await priceBarRepo.store('AAA', '30m', [at(0, 1n), at(1, 3n), at(2, 2n), at(3, 5n), at(4, 4n)], '2026-12-16', '')
-    await priceSplitRepo.record(split(2, 1), [], null)
+    await priceSplitRepo.record(split(2, 1), [])
     expect(closes()).toEqual([1n, 2n, 1n, 3n, 2n])
   })
 
@@ -161,10 +161,10 @@ describe('a recorded split adjusts the stored price bars (fakes)', () => {
     await priceBarRepo.store('AAA', '30m', bars(), '2026-12-16', '')
     await priceSplitRepo.recordOwner(split(3, 2, '2026-12-14'))
     expect(closes()).toEqual([200_000n, 200_000n, 200_000n, 200_000n])
-    await priceSplitRepo.record(split(2, 1), [], null)
+    await priceSplitRepo.record(split(2, 1), [])
     const after = closes()
-    expect(await priceSplitRepo.record(split(2, 1), [], null)).toBe('exists')
-    expect(await priceSplitRepo.record(split(4, 1), [], null)).toBe('exists')
+    expect(await priceSplitRepo.record(split(2, 1), [])).toBe('exists')
+    expect(await priceSplitRepo.record(split(4, 1), [])).toBe('exists')
     expect(closes()).toEqual(after)
   })
 
@@ -172,7 +172,7 @@ describe('a recorded split adjusts the stored price bars (fakes)', () => {
     const { priceBarRepo, priceSplitRepo, closes } = setup()
     await priceBarRepo.store('AAA', '30m', bars(), '2026-12-16', '')
     await priceSplitRepo.recordOwner(split(3, 2))
-    expect(await priceSplitRepo.record(split(2, 1), [], null)).toBe('replaced-owner')
+    expect(await priceSplitRepo.record(split(2, 1), [])).toBe('replaced-owner')
     expect(closes()).toEqual([100_000n, 100_000n, 200_000n, 200_000n])
   })
 })

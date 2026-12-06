@@ -82,9 +82,7 @@ export function getPriceSplitRepos(
     return { effectiveOn, outcome, amendedFrom, adjusted, written: true }
   }
 
-  async function writeGroup(
-    rawTicker: string, splits: readonly NewPriceSplit[], bars: BarRow[], refs: readonly { tradeDate: string; price: bigint }[], mode: WriteMode,
-  ): Promise<SplitWrite[]> {
+  async function writeGroup(rawTicker: string, splits: readonly NewPriceSplit[], bars: BarRow[], mode: WriteMode): Promise<SplitWrite[]> {
     const ticker = normTicker(rawTicker)
     const members = [...splits].sort((a, b) => (a.effectiveOn < b.effectiveOn ? -1 : a.effectiveOn > b.effectiveOn ? 1 : 0))
     // Lock order within a group: a member's split row, then the ticker's `price_history` rows, then its `price_bar_tickers` row and candles, then
@@ -97,11 +95,6 @@ export function getPriceSplitRepos(
       const written = writes.filter((w) => w.written)
       if (written.length > 0) {
         for (let i = 0; i < bars.length; i += SPLIT_BAR_CHUNK) await upsertBarRows(tx, bars.slice(i, i + SPLIT_BAR_CHUNK))
-        for (const ref of refs.filter((r) => written.some((w) => w.effectiveOn === r.tradeDate))) {
-          await tx.update(s.ibReferencePrices).set({ price: ref.price }).where(and(
-            eq(s.ibReferencePrices.ticker, ticker), eq(s.ibReferencePrices.tradeDate, ref.tradeDate), eq(s.ibReferencePrices.source, 'last-close'),
-          ))
-        }
       }
       if (members.length > 0) {
         await tx.delete(s.priceSplitPending).where(and(eq(s.priceSplitPending.ticker, ticker), inArray(s.priceSplitPending.effectiveOn, members.map((m) => m.effectiveOn))))
@@ -117,11 +110,11 @@ export function getPriceSplitRepos(
         .from(s.priceSplits).where(eq(s.priceSplits.ticker, normTicker(ticker))).orderBy(s.priceSplits.effectiveOn)
       return rows.map((r) => ({ ...r, recordedAtMs: Number(r.recordedAtMs) }))
     },
-    async record(split, bars, lastCloseRef): ReturnType<PriceSplitRepo['record']> {
-      const [write] = await writeGroup(split.ticker, [split], bars, lastCloseRef ? [lastCloseRef] : [], { historyFrom: null, amend: false })
+    async record(split, bars): ReturnType<PriceSplitRepo['record']> {
+      const [write] = await writeGroup(split.ticker, [split], bars, { historyFrom: null, amend: false })
       return write!.outcome as 'recorded' | 'replaced-owner' | 'exists'
     },
-    recordGroup: (ticker, splits, bars, refs, historyFrom) => writeGroup(ticker, splits, bars, refs, { historyFrom, amend: true }),
+    recordGroup: (ticker, splits, bars, historyFrom) => writeGroup(ticker, splits, bars, { historyFrom, amend: true }),
     async recordOwner(split, answer?) {
       const row = { ticker: normTicker(split.ticker), effectiveOn: split.effectiveOn, numerator: split.numerator, denominator: split.denominator, source: 'owner' as const }
       // A duplicate key of this insert alone means a row for that ticker and day exists: nothing is written. Any other error, a duplicate key

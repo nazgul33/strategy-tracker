@@ -99,7 +99,7 @@ describe('the IB 04:30 job: a split the provider reports', () => {
   test('an answered split is not explained', async () => {
     const s = await holding({ splits: [SPLIT], premarket: 505_000n })
     await seedCloses(s.f, 'TQQQ', [[FRI, 500_000n], [IB_PREV, 500_000n]])
-    await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: IB_TODAY, numerator: 2, denominator: 1 }, [], null)
+    await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: IB_TODAY, numerator: 2, denominator: 1 }, [])
     const run = (await s.f.repos.ibRunRepo.get(s.runId))!
     await addIbCorrection(run, { kind: 'split', effectiveOn: IB_TODAY }, { repos: s.f.repos, now: { today: IB_TODAY, time: '04:15' } })
     expect(await runIbMorning(s.deps, { last: false })).toEqual({ sent: 1, paused: 0, skipped: 0, failed: 0 })
@@ -130,8 +130,8 @@ describe('the IB 04:30 job: a split the provider reports', () => {
   test('two assumed splits get a dated button each, oldest first', async () => {
     const s = await holding({ premarket: 252_500n })
     await seedCloses(s.f, 'TQQQ', [[FRI, 250_000n], [IB_PREV, 250_000n]])
-    await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: IB_TODAY, numerator: 2, denominator: 1 }, [], null)
-    await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: IB_PREV, numerator: 2, denominator: 1 }, [], null)
+    await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: IB_TODAY, numerator: 2, denominator: 1 }, [])
+    await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: IB_PREV, numerator: 2, denominator: 1 }, [])
     expect(await runIbMorning(s.deps, { last: false })).toEqual({ sent: 1, paused: 0, skipped: 0, failed: 0 })
     expect(s.sentExtras).toEqual([{
       reply_markup: buildIbOrdersKeyboard(s.runId, [
@@ -142,7 +142,7 @@ describe('the IB 04:30 job: a split the provider reports', () => {
 
   test('a paused row and a skipped row carry the assumed split too', async () => {
     const paused = await holding()
-    await paused.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: IB_TODAY, numerator: 2, denominator: 1 }, [], null)
+    await paused.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: IB_TODAY, numerator: 2, denominator: 1 }, [])
     await paused.f.repos.ibRunRepo.updateStatus(paused.runId, 'paused', null)
     expect(await runIbMorning(paused.deps, { last: false })).toEqual({ sent: 0, paused: 1, skipped: 0, failed: 0 })
     expect(paused.f.ib.logs.map((l) => l.kind)).toEqual(['paused'])
@@ -152,7 +152,7 @@ describe('the IB 04:30 job: a split the provider reports', () => {
     const waiting = await ibDaySetup()
     waiting.f.ib.cycles[0]!.startDate = '2026-12-02'
     await ibFill(waiting.f, waiting.runId, 'buy', 10, 1_000_000n, '2026-12-02')
-    await waiting.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-12-03', numerator: 2, denominator: 1 }, [], null)
+    await waiting.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-12-03', numerator: 2, denominator: 1 }, [])
     await ibFill(waiting.f, waiting.runId, 'sell', 20, 600_000n, FRI)
     expect(await runIbMorning(waiting.deps, { last: true })).toEqual({ sent: 0, paused: 0, skipped: 1, failed: 0 })
     expect(stateOf(waiting)).toMatchObject({ blocked: 'unsettled' })

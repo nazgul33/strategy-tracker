@@ -80,7 +80,7 @@ describe('endsCycleAfter', () => {
   test('no end: an unanswered split dated before M, or on M while shares were held; the answer is then the end', async () => {
     const s = await holdingTen()
     // A 2-for-1 split recorded for 12-02 turns 10 shares into 20, which are sold on 12-03: the cycle ends on 12-04, after an unanswered split.
-    await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-12-02', numerator: 2, denominator: 1 }, [], null)
+    await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-12-02', numerator: 2, denominator: 1 }, [])
     await s.fill('sell', 20, 330_000n, '2026-12-03', 'quarter')
     expect(await endOn(s, WED, ['2026-12-03'])).toBeNull()
     await s.f.repos.ibCorrectionRepo.insert({ runId: s.runId, kind: 'split', effectiveOn: '2026-12-02', ratioNum: 2, ratioDen: 1, shares: null, avgPrice: null, amountCents: null, note: null })
@@ -90,7 +90,7 @@ describe('endsCycleAfter', () => {
     const t = await assumedSetup()
     await t.fill('buy', 20, 500_000n, A_START)
     await t.fill('sell', 10, 600_000n, '2026-12-03', 'quarter')
-    await t.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-12-04', numerator: 1, denominator: 20 }, [], null)
+    await t.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-12-04', numerator: 1, denominator: 20 }, [])
     expect(await endOn(t, WED, ['2026-12-03'])).toBeNull()
     await t.f.repos.ibCorrectionRepo.insert({ runId: t.runId, kind: 'split', effectiveOn: '2026-12-04', ratioNum: 1, ratioDen: 20, shares: null, avgPrice: null, amountCents: null, note: null })
     expect(await endOn(t, WED, ['2026-12-04'])).toMatchObject({ ends: { endsOn: '2026-12-04' } })

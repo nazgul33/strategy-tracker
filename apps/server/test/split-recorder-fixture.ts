@@ -33,16 +33,15 @@ export async function setup(opts: { from?: string; to?: string; today?: string; 
     for (let d = first; d <= last; d = day(d)) if (isTradingDay(d) && !provider.missing.has(d)) bars.push(bar(d, provider.closes[d] ?? NEW))
     return { bars: [...bars, ...provider.extra], splits: provider.splits }
   }
-  // every member the recorder asked `recordGroup` to write: the split day, the number of bars and the reference price handed in for it;
-  // `groups` counts the `recordGroup` calls and keeps the `historyFrom` bound each was handed
-  const written: { day: string; bars: number; ref: unknown }[] = []
+  // every member the recorder asked `recordGroup` to write: the split day and the number of bars; `groups` counts the `recordGroup` calls and keeps the `historyFrom` bound each was handed
+  const written: { day: string; bars: number }[] = []
   const groups = { calls: 0, from: [] as string[] }
   const write = f.repos.priceSplitRepo.recordGroup
-  f.repos.priceSplitRepo.recordGroup = async (ticker, members, bars, refs, historyFrom) => {
+  f.repos.priceSplitRepo.recordGroup = async (ticker, members, bars, historyFrom) => {
     groups.calls++
     groups.from.push(historyFrom)
-    for (const m of members) written.push({ day: m.effectiveOn, bars: bars.length, ref: refs.find((r) => r.tradeDate === m.effectiveOn) ?? null })
-    return write(ticker, members, bars, refs, historyFrom)
+    for (const m of members) written.push({ day: m.effectiveOn, bars: bars.length })
+    return write(ticker, members, bars, historyFrom)
   }
   const told: [NewPriceSplit, boolean][] = []
   const contexts: RecordedContext[] = []

@@ -201,7 +201,7 @@ describe('makeSplitRecorder: a split that could not be recorded is remembered', 
 
   it('a pending row whose day the provider\'s row has with the same ratio is removed', async () => {
     const s = await start()
-    await s.f.repos.priceSplitRepo.record(AS_RECORDED, [], null)
+    await s.f.repos.priceSplitRepo.record(AS_RECORDED, [])
     s.f.pendingSplits.push(row({ lastTriedAtMs: NOW - 2 * HOUR }))
 
     expect(await s.record('AAA', [])).toEqual({ recorded: 0, pending: 0 })

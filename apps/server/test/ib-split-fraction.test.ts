@@ -98,7 +98,7 @@ describe('what suppresses it and whom it names', () => {
     ['an open calendar entry near the day', { entry: { ticker: 'TQQQ', effectiveOn: IB_TODAY } }],
   ] as const)('suppressed by %s', async (_name, how) => {
     const s = await holding()
-    if ('provider' in how) await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: how.provider, numerator: 5, denominator: 4 }, [], null)
+    if ('provider' in how) await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: how.provider, numerator: 5, denominator: 4 }, [])
     if ('owner' in how) await s.f.repos.priceSplitRepo.recordOwner({ ticker: 'TQQQ', effectiveOn: how.owner, numerator: 5, denominator: 4 })
     if ('entry' in how) s.f.cal.seed([how.entry])
     expect(await tell(s)).toBe(false)
@@ -107,7 +107,7 @@ describe('what suppresses it and whom it names', () => {
   })
 
   test.each([
-    ['a split dated on the earlier price\'s day', async (s: Setup) => { await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: FRI, numerator: 2, denominator: 1 }, [], null) }],
+    ['a split dated on the earlier price\'s day', async (s: Setup) => { await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: FRI, numerator: 2, denominator: 1 }, []) }],
     ['a dismissed calendar entry', async (s: Setup) => { s.f.cal.seed([{ ticker: 'TQQQ', effectiveOn: IB_TODAY, dismissedAt: Date.now() }]) }],
     ['a gone calendar entry', async (s: Setup) => { s.f.cal.seed([{ ticker: 'TQQQ', effectiveOn: IB_TODAY, missed: 2 }]) }],
     ['a calendar entry far from the day', async (s: Setup) => { s.f.cal.seed([{ ticker: 'TQQQ', effectiveOn: '2026-12-21' }]) }],

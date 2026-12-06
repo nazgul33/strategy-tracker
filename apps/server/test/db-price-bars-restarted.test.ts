@@ -78,7 +78,7 @@ describeIf('a split recorded after "Start again" (real repos)', () => {
         await started(ticker, restartDay)
         const warn = spyOn(console, 'warn').mockImplementation(() => {})
         try {
-          expect(await repos.priceSplitRepo.record(split(ticker), [], null)).toBe('recorded')
+          expect(await repos.priceSplitRepo.record(split(ticker), [])).toBe('recorded')
           expect(warn.mock.calls.map((c) => c.join(' '))).toEqual([
             `[price-bars] split of ${SPLIT_DAY} not applied to ${ticker}'s candles: they were fetched after it was started again on ${restartDay}`,
           ])
@@ -91,7 +91,7 @@ describeIf('a split recorded after "Start again" (real repos)', () => {
     test('a split dated after the restart adjusts as always', async () => {
       const ticker = freshTicker()
       await started(ticker, '2026-12-14')
-      expect(await repos.priceSplitRepo.record(split(ticker), [], null)).toBe('recorded')
+      expect(await repos.priceSplitRepo.record(split(ticker), [])).toBe('recorded')
       expect(await closes(ticker)).toEqual([100_000n, 100_000n, 100_000n])
     })
 
@@ -100,8 +100,8 @@ describeIf('a split recorded after "Start again" (real repos)', () => {
       await started(never_, null)
       const noRow = freshTicker()
       await repos.priceBarRepo.store(noRow, '30m', [candle('2026-12-14', 0)], '2026-12-16', '')
-      expect(await repos.priceSplitRepo.record(split(never_), [], null)).toBe('recorded')
-      expect(await repos.priceSplitRepo.record(split(noRow), [], null)).toBe('recorded')
+      expect(await repos.priceSplitRepo.record(split(never_), [])).toBe('recorded')
+      expect(await repos.priceSplitRepo.record(split(noRow), [])).toBe('recorded')
       expect(await closes(never_)).toEqual([100_000n, 100_000n, 100_000n])
       expect(await closes(noRow)).toEqual([100_000n])
     })
@@ -110,8 +110,8 @@ describeIf('a split recorded after "Start again" (real repos)', () => {
       const [a, b] = [freshTicker(), freshTicker()]
       await started(a, SPLIT_DAY)
       await started(b, null)
-      await repos.priceSplitRepo.record(split(a), [], null)
-      await repos.priceSplitRepo.record(split(b), [], null)
+      await repos.priceSplitRepo.record(split(a), [])
+      await repos.priceSplitRepo.record(split(b), [])
       expect(await closes(a)).toEqual([200_000n, 200_000n, 200_000n])
       expect(await closes(b)).toEqual([100_000n, 100_000n, 100_000n])
     })
@@ -135,7 +135,7 @@ describeIf('a split recorded after "Start again" (real repos)', () => {
         ])
       })
       await held
-      const recording = repos.priceSplitRepo.record(split(ticker), [], null)
+      const recording = repos.priceSplitRepo.record(split(ticker), [])
       try {
         expect(await Promise.race([recording, never(300)])).toBe('pending')
       } finally {

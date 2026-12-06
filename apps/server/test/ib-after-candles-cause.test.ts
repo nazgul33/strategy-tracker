@@ -21,7 +21,7 @@ describe('the waiting message is told only when a gained day caused the wait', (
     await t.fill('sell', 99, 350_000n, '2026-12-02') // one share is left
     await t.sentAt(WED, '04:30', DAY_ORDERS)
     // a reverse split recorded for today that nobody answered takes the last share: the cycle looks ended
-    await t.f.repos.priceSplitRepo.record({ ticker: A_TICKER, effectiveOn: WED, numerator: 1, denominator: 2 }, [], null)
+    await t.f.repos.priceSplitRepo.record({ ticker: A_TICKER, effectiveOn: WED, numerator: 1, denominator: 2 }, [])
     t.candle(TUE, '17:30', 'post', TP_PRICE - 1n) // reaches nothing
     expect(await unsettled(t)).toBe(true)
     expect(await t.step()).toBe(0)

@@ -13,7 +13,7 @@ const row = (over: Partial<PendingSplitRow> = {}): PendingSplitRow => ({
 describe('makeSplitRecorder: pending rows against the provider\'s recorded splits', () => {
   it('a waiting row whose day has the provider\'s row of the same ratio is removed, not counted, and asks the provider nothing', async () => {
     const s = await setup({ now: NOW })
-    await s.f.repos.priceSplitRepo.record(AS_RECORDED, [], null)
+    await s.f.repos.priceSplitRepo.record(AS_RECORDED, [])
     s.f.pendingSplits.push(row({ lastTriedAtMs: NOW - 60_000 })) // written back by a failed call that lost the race to the record
 
     expect(await s.record('AAA', [])).toEqual({ recorded: 0, pending: 0 })
@@ -24,7 +24,7 @@ describe('makeSplitRecorder: pending rows against the provider\'s recorded split
 
   it('a due row whose day has the provider\'s row of another ratio is amended and removed, with no warning', async () => {
     const s = await setup() // the real clock: the fake repository stamps its rows with it
-    await s.f.repos.priceSplitRepo.record(THREE_FOR_ONE, [], null)
+    await s.f.repos.priceSplitRepo.record(THREE_FOR_ONE, [])
     s.provider.splits = [SPLIT]
     s.f.pendingSplits.push(row({ lastTriedAtMs: Date.now() - 2 * HOUR }))
 
@@ -40,7 +40,7 @@ describe('makeSplitRecorder: pending rows against the provider\'s recorded split
 
   it('a due row of another ratio that the refresh answer does not list is dropped, with the "no longer reports" warning', async () => {
     const s = await setup()
-    await s.f.repos.priceSplitRepo.record(THREE_FOR_ONE, [], null)
+    await s.f.repos.priceSplitRepo.record(THREE_FOR_ONE, [])
     s.f.pendingSplits.push(row({ lastTriedAtMs: Date.now() - 2 * HOUR }))
 
     const done = await quietly(() => s.record('AAA', []))

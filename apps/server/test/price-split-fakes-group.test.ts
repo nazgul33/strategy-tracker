@@ -1,5 +1,4 @@
 import { describe, test, expect } from 'bun:test'
-import type { IbRefPriceRow } from '../src/domain/ib/repo-types'
 import { amendmentRatio } from '../src/db/repos-price-splits'
 import { makePriceSplitFake, type FakeHistoryRow } from './price-split-fakes'
 import { makePriceBarFake } from './price-bar-fakes'
@@ -11,9 +10,8 @@ let seq = 0
 
 async function fakeHarness(): Promise<SplitGroupHarness> {
   const priceHistory: FakeHistoryRow[] = []
-  const refs: IbRefPriceRow[] = []
   const bars = makePriceBarFake(() => fake.priceSplits)
-  const fake = makePriceSplitFake(priceHistory, refs, bars)
+  const fake = makePriceSplitFake(priceHistory, bars)
   const ticker = `FG${seq++}`
   return {
     priceSplitRepo: fake.priceSplitRepo,
@@ -23,8 +21,6 @@ async function fakeHarness(): Promise<SplitGroupHarness> {
     closes: async (t) => priceHistory.filter((r) => r.ticker === t).sort((a, b) => (a.tradeDate < b.tradeDate ? -1 : 1)).map((r) => [r.tradeDate, r.close]),
     seedCandle: async (t, day, close) => { await bars.priceBarRepo.store(t, '30m', [candle(day, 0, { close })], day, await bars.priceBarRepo.providerSplitsKey(t)) },
     candleCloses: async (t) => (await bars.priceBarRepo.simBars(t, '2000-01-01', '2100-01-01')).map((r) => r.close),
-    seedRef: async (t, tradeDate, price) => { refs.push({ ticker: t, tradeDate, price, source: 'last-close' }) },
-    refPrice: async (t, day) => refs.find((r) => r.ticker === t && r.tradeDate === day)?.price,
   }
 }
 

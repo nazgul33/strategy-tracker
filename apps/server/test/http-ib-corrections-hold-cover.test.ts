@@ -118,7 +118,7 @@ describe('the Telegram "Split as assumed" of an older split', () => {
     f.ib.cycles[0]!.startDate = '2026-12-02'
     await ibFill(f, runId, 'buy', 10, 500_000n, '2026-12-02')
     await seedCloses(f, 'TQQQ', [['2026-12-03', 500_000n], [IB_PREV, 500_000n]])
-    await f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-12-03', numerator: 2, denominator: 1 }, [], null)
+    await f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-12-03', numerator: 2, denominator: 1 }, [])
     await f.repos.ibRunRepo.updateStatus(runId, 'paused', 'split-suspected')
     await f.repos.ibHoldRepo.insert({ runId, fromDate: IB_TODAY, toDate: null, reason: 'split-suspected' })
     const sent: [string, string][] = []

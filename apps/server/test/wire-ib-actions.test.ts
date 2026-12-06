@@ -22,7 +22,7 @@ async function setup(o: { lang?: 'en' | 'ko'; split?: boolean } = {}) {
   f.ib.cycles[0]!.startDate = FRI
   await ibFill(f, runId, 'buy', 10, 500_000n, FRI)
   await seedCloses(f, 'TQQQ', [[FRI, 500_000n], [IB_PREV, 500_000n]])
-  if (o.split !== false) await f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: IB_TODAY, numerator: 2, denominator: 1 }, [], null)
+  if (o.split !== false) await f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: IB_TODAY, numerator: 2, denominator: 1 }, [])
   const sent: [string, string][] = []
   const actions = makeIbActions({
     repos: f.repos, allowedChatIds: ['c1'], lang: o.lang ?? 'en', today: () => IB_TODAY, now: () => new Date(`${IB_TODAY}T09:15:00Z`),
@@ -109,7 +109,7 @@ describe('onIbAction: the "Split as assumed" button', () => {
 
   test('a refusal of another kind answers ib-action-failed and is logged by its kind', async () => {
     const s = await setup({ split: false })
-    await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-12-09', numerator: 2, denominator: 1 }, [], null)
+    await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-12-09', numerator: 2, denominator: 1 }, [])
     expect(await logged(() => s.press(`ib:s:${s.runId}:2026-12-09`))).toEqual([
       ['ib action failed:', { runId: s.runId, effectiveOn: '2026-12-09' }, 'correction-date-in-future'],
     ])
@@ -141,7 +141,7 @@ describe('onIbAction: the "Split as assumed" button', () => {
   test('a failed reply after the booking is not answered by ib-action-failed', async () => {
     const f = makeFakes()
     const runId = await f.repos.ibRunRepo.create(ibRunInput('TQQQ', 'Tq'))
-    await f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: IB_TODAY, numerator: 2, denominator: 1 }, [], null)
+    await f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: IB_TODAY, numerator: 2, denominator: 1 }, [])
     const tried: string[] = []
     const actions = makeIbActions({
       repos: f.repos, allowedChatIds: ['c1'], lang: 'en', today: () => IB_TODAY, now: () => new Date(`${IB_TODAY}T09:15:00Z`),

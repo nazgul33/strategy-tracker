@@ -15,18 +15,6 @@ describe('makeSplitRecorder', () => {
     expect(Object.keys(closes)).toHaveLength(11)
     expect(Object.values(closes).every((c) => c === NEW)).toBe(true)
   })
-  it('rewrites the last-close reference price of the split day from the refreshed close of the day before', async () => {
-    const s = await setup({ today: '2026-12-15' })
-    s.provider.closes['2026-12-11'] = 99_000n // the trading day before Monday the 14th
-    await s.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'AAA', tradeDate: '2026-12-14', price: 198_000n, source: 'last-close' })
-    await s.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'AAA', tradeDate: '2026-12-11', price: 199_000n, source: 'last-close' })
-
-    expect(await s.record('AAA', [{ ...SPLIT, date: '2026-12-14' }])).toEqual({ recorded: 1, pending: 0 })
-
-    expect(s.written).toEqual([{ day: '2026-12-14', bars: 10, ref: { tradeDate: '2026-12-14', price: 99_000n } }])
-    expect((await s.f.repos.ibRefPriceRepo.get('AAA', '2026-12-14'))?.price).toBe(99_000n)
-    expect((await s.f.repos.ibRefPriceRepo.get('AAA', '2026-12-11'))?.price).toBe(199_000n)
-  })
 
   it('warns once when the refresh does not cover a stored day before the split, and adjusts the left-out days by the ratio', async () => {
     const s = await setup()
@@ -135,9 +123,9 @@ describe('makeSplitRecorder', () => {
   it('a split that fails does not stop a later one', async () => {
     const s = await setup()
     const recordGroup = s.f.repos.priceSplitRepo.recordGroup
-    s.f.repos.priceSplitRepo.recordGroup = async (ticker, splits, bars, refs, from) => {
+    s.f.repos.priceSplitRepo.recordGroup = async (ticker, splits, bars, from) => {
       if (splits.some((x) => x.effectiveOn === '2026-12-03')) throw new Error('db down')
-      return recordGroup(ticker, splits, bars, refs, from)
+      return recordGroup(ticker, splits, bars, from)
     }
 
     const mixed = await quietly(() => s.record('AAA', [{ date: '2026-12-03', numerator: 1, denominator: 4 }, SPLIT]))
@@ -162,9 +150,9 @@ describe('makeSplitRecorder', () => {
     const s = await setup()
     // the other writer's record lands between this recorder's read and its write
     const { record, recordGroup } = s.f.repos.priceSplitRepo
-    s.f.repos.priceSplitRepo.recordGroup = async (ticker, splits, bars, refs, from) => {
-      for (const x of splits) await record(x, [], null)
-      return recordGroup(ticker, splits, bars, refs, from)
+    s.f.repos.priceSplitRepo.recordGroup = async (ticker, splits, bars, from) => {
+      for (const x of splits) await record(x, [])
+      return recordGroup(ticker, splits, bars, from)
     }
 
     expect(await s.record('AAA', [SPLIT])).toEqual({ recorded: 0, pending: 0 })

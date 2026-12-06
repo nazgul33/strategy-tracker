@@ -197,16 +197,11 @@ export function makeSplitRecorder(deps: SplitRecorderDeps): RecordSplits {
         }
       }
       const members: NewPriceSplit[] = group.map((m) => ({ ticker, effectiveOn: m.event.date, numerator: m.event.numerator, denominator: m.event.denominator }))
-      // A last-close reference price of a split day is a copy of the close before it, on the old basis.
-      const refs = members.flatMap((m) => {
-        const before = bars.find((b) => b.date === prevTradingDay(m.effectiveOn))
-        return before === undefined ? [] : [{ tradeDate: m.effectiveOn, price: before.close }]
-      })
       const rows: BarRow[] = bars.map((b) => ({ ticker, tradeDate: b.date, open: b.open, high: b.high, low: b.low, close: b.close }))
       let writes: Awaited<ReturnType<PriceSplitRepo['recordGroup']>>
       try {
         // Only a stored day the oldest-day read saw is adjusted: one stored since is on the provider's current basis already.
-        writes = await repos.priceSplitRepo.recordGroup(ticker, members, rows, refs, refreshFrom ?? head.event.date)
+        writes = await repos.priceSplitRepo.recordGroup(ticker, members, rows, refreshFrom ?? head.event.date)
       } catch (e) {
         // The whole group is rolled back: every member stays due.
         console.error('[splits] split not recorded, it is retried:', ticker, members.map((m) => m.effectiveOn).join(','), String(e))

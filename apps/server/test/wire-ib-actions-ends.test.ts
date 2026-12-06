@@ -69,7 +69,7 @@ describe('onIbAction: "Split as assumed" that would end the cycle', () => {
     const s = await fillsSetup()
     await s.fill('buy', 20, 500_000n, '2026-12-02')
     await s.fill('sell', 10, 600_000n, THU, 'quarter')
-    await s.f.repos.priceSplitRepo.record({ ticker: A_TICKER, effectiveOn: FRI, numerator: 1, denominator: 20 }, [], null)
+    await s.f.repos.priceSplitRepo.record({ ticker: A_TICKER, effectiveOn: FRI, numerator: 1, denominator: 20 }, [])
     return s
   }
 
