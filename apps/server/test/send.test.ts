@@ -45,6 +45,31 @@ describe('makeSend', () => {
     expect(calls).toEqual([['1', 'second', undefined]]);
   });
 
+  test('a sendMessage that never answers rejects after the limit', async () => {
+    const api: MessageApi = {
+      sendMessage(_chatId, _text, _other, signal) {
+        return new Promise((_resolve, reject) => {
+          (signal as AbortSignal).addEventListener('abort', () => reject(new Error('aborted')));
+        });
+      },
+    };
+    const started = Date.now();
+    await expect(makeSend(() => api, () => {}, 20)('1', 'x')).rejects.toThrow();
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
+
+  test('the keyboard is still forwarded, with a signal as the fourth argument', async () => {
+    const calls: unknown[][] = [];
+    const api: MessageApi = {
+      async sendMessage(...args) {
+        calls.push(args);
+      },
+    };
+    await makeSend(() => api)('111', 'Booked ...', { reply_markup: buildPendingKeyboard('5') });
+    expect(calls[0]![2]).toEqual({ reply_markup: buildPendingKeyboard('5') });
+    expect(typeof (calls[0]![3] as { addEventListener: unknown }).addEventListener).toBe('function');
+  });
+
   test("grammy's bot API satisfies MessageApi", () => {
     const api: MessageApi = createBot({ token: '1:x', allowedChatIds: [], onPhoto() {}, onConfirm() {}, onChoice() {}, onIbAction() {}, onStatus() {}, onOrders() {}, blocked: () => false }).api;
     expect(typeof api.sendMessage).toBe('function');
