@@ -45,7 +45,8 @@ IB tables carry the `ib_` prefix; the simulator's are `ib_sim_`.
 | [reverse.md](reverse.md) | Reverse threshold and price trigger: stores, schedule, save, check, Take back, web | `apps/server/src/domain/ib/reverse-change.ts` |
 | [morning.md](morning.md) | The 04:30 job's passes, skipped days, changed orders, "Resend", the order day | `apps/server/src/pipeline/ib-day.ts` |
 | [reference.md](reference.md) | The reference price and who stores it, provisional orders and their replacement, "Try fetching the current price" | `apps/server/src/wire/ib-premarket.ts` |
-| [telegram.md](telegram.md) | Every message by key, the take-profit line, gained days, `/status`, `/orders`, the screenshot reply | `packages/telegram/src/ib.ts` |
+| [telegram.md](telegram.md) | Orders, the take-profit line, gained days, `/status`, `/orders`, the screenshot reply | `packages/telegram/src/ib.ts` |
+| [telegram-days.md](telegram-days.md) | Skipped-day, unsent and job-error messages | `packages/telegram/src/ib.ts` |
 | [telegram-buttons.md](telegram-buttons.md) | Assumed splits and days in a message, the buttons | `apps/server/src/wire/ib-actions.ts` |
 | [assumed.md](assumed.md) | Assumed days, flags and the fit, take-profit by candles, early days, a fill's place | `apps/server/src/domain/ib/assumed.ts` |
 | [settles.md](settles.md) | "Filled as assumed", "Edit and book", `ib_settles`, the Undo | `apps/server/src/domain/ib/settle.ts` |

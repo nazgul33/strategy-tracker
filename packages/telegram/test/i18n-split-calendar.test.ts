@@ -69,7 +69,7 @@ describe('the split calendar notice texts', () => {
 
   test('both languages have every key with the same placeholders, and the catalog joins the shared one', () => {
     expect(Object.keys(SPLIT_CALENDAR_CATALOG).sort()).toEqual([
-      'calendar-gone-orders', 'calendar-no-run', 'calendar-runs', 'calendar-split', 'calendar-split-gone', 'calendar-split-unread',
+      'calendar-gone-orders', 'calendar-gone-sent', 'calendar-no-run', 'calendar-runs', 'calendar-split', 'calendar-split-gone', 'calendar-split-unread',
       'decision-not-seen', 'decision-not-seen-restarted', 'decision-prices-changed', 'decision-ratios-differ', 'ratio-split', 'ratio-unread', 'split-recorded-not-on-calendar',
     ])
     for (const [key, entry] of Object.entries(SPLIT_CALENDAR_CATALOG)) {

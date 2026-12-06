@@ -18,6 +18,10 @@ export const SPLIT_CALENDAR_CATALOG: Record<string, MsgEntry> = {
     en: 'If a run\'s orders waited for this split today, send them again from the run\'s page.',
     ko: '오늘 이 분할을 기다리느라 런의 주문이 나가지 않았다면, 런 페이지에서 주문을 다시 보내세요.',
   },
+  'calendar-gone-sent': {
+    en: 'The orders of {list} that waited for it today were sent.',
+    ko: '오늘 이 분할을 기다리던 {list}의 주문을 보냈습니다.',
+  },
   'calendar-runs': { en: 'Runs on this ticker: {list}.', ko: '이 종목의 런: {list}.' },
   'calendar-no-run': { en: 'No run is on this ticker.', ko: '이 종목을 거래하는 런이 없습니다.' },
   'decision-prices-changed': {

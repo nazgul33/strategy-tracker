@@ -6,7 +6,7 @@ import { runIbMorning } from '../src/pipeline/ib-day'
 import { assumedKit, order } from './ib-assumed-fixture'
 import { IB_PREV, IB_TODAY, ibDaySetup, ibFill, seedCloses, silence } from './ib-day-fixture'
 
-const UNSETTLED = `Tq  TQQQ — No orders today (${IB_TODAY}): the cycle looks finished, but assumed days or an assumed split before its end are not settled yet. Settle them on the run page to start the next cycle.`
+const UNSETTLED = `Tq  TQQQ — No orders yet today (${IB_TODAY}): the cycle looks finished, but assumed days or an assumed split before its end are not settled yet. Settle them on the run page to start the next cycle; its orders then go out.`
 
 const snapshotWithoutRefs = (s: Awaited<ReturnType<typeof ibDaySetup>>) =>
   JSON.stringify([s.f.ib.logs, s.f.ib.holds, s.f.ib.cycles, s.f.ib.runs, s.sent, s.f.notifications], (_k, v) => (typeof v === 'bigint' ? v.toString() : v))
@@ -262,7 +262,7 @@ describe('the IB 04:30 job: a run waiting on an assumed sell-out', () => {
       expect(await runIbMorning(s.deps, { last: true })).toEqual({ sent: 0, paused: 0, skipped: 1, failed: 0 })
       expect(s.sent).toHaveLength(1)
       expect(s.sent[0]!.split('\n')).toEqual([
-        `Tq  TQQQ — 오늘(${IB_TODAY}) 주문이 없습니다: 사이클이 끝난 것으로 보이지만 그 전에 체결 여부를 가정하고 있는 날이나 가정한 분할이 아직 확정되지 않았습니다. 런 페이지에서 확정하면 다음 사이클이 시작됩니다.`,
+        `Tq  TQQQ — 오늘(${IB_TODAY}) 주문이 아직 나가지 않았습니다: 사이클이 끝난 것으로 보이지만 그 전에 체결 여부를 가정하고 있는 날이나 가정한 분할이 아직 확정되지 않았습니다. 런 페이지에서 확정하면 다음 사이클이 시작되고 그 주문이 나갑니다.`,
         '2026-12-07: 체결이 기록되지 않았습니다. 종가 $110.00 기준으로 가정합니다:',
         '  체결  매도 LOC 10주 @ $105.00 (쿼터 매도) → 10주 @ $110.00',
         '버튼으로, 런 페이지에서, 또는 체결을 기록해서 확정하세요.',

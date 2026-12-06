@@ -3,7 +3,7 @@ import { runIbMorning } from '../src/pipeline/ib-day'
 import { IB_PREV, IB_TODAY, addIbRun, ibDaySetup, silence } from './ib-day-fixture'
 import { FRI, SPLIT, bar, waiting, type Setup, type SetupOpts } from './ib-expected-split-fixture'
 
-const TEXT = `Tq (TQQQ): the split calendar lists 2-for-1 for ${IB_TODAY} and the price provider has not reported it. No orders were sent. They go out by themselves once the provider reports the split. Meanwhile, on the run's page you can enter the split, fix shares and price, or dismiss the calendar entry if it is wrong, and then send the orders again.`
+const TEXT = `Tq (TQQQ): the split calendar lists 2-for-1 for ${IB_TODAY} and the price provider has not reported it, so no orders were sent yet. They go out by themselves once the provider reports the split or you dismiss the calendar entry on the run's page (if it is wrong), and within half an hour after you enter the split or fix shares and price there.`
 
 const rows = (s: Setup) => s.f.ib.logs.map((l) => [l.kind, l.tradeDate])
 const none = { sent: 0, paused: 0, skipped: 0, failed: 0 }

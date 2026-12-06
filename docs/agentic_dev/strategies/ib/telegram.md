@@ -1,6 +1,6 @@
 # IB: Telegram messages
-Scope: every Infinite Buying Telegram message by catalog key (when it goes out, its broadcast kind, its marks in `ib_day_notices`), the take-profit line, the orders sent again after gained candles, `/status`, `/orders`, the screenshot reply and `httpNotify`, the one broadcast of the IB routes that send; the assumed days a message explains and the buttons are in [telegram-buttons.md](telegram-buttons.md).
-Read with: [telegram-buttons.md](telegram-buttons.md), [morning.md](morning.md), [reference.md](reference.md).
+Scope: the Infinite Buying Telegram messages by catalog key, except those of a day with no orders (skipped-day, final and job-error messages: [telegram-days.md](telegram-days.md)) (when it goes out, its broadcast kind, its marks in `ib_day_notices`), the take-profit line, the orders sent again after gained candles, `/status`, `/orders`, the screenshot reply and `httpNotify`, the one broadcast of the IB routes that send; the assumed days a message explains and the buttons are in [telegram-buttons.md](telegram-buttons.md).
+Read with: [telegram-days.md](telegram-days.md), [telegram-buttons.md](telegram-buttons.md), [morning.md](morning.md), [reference.md](reference.md).
 Main code: `packages/telegram/src/ib.ts`, `packages/telegram/src/ib-take-profit.ts`, `packages/telegram/src/i18n-ib.ts`, `packages/telegram/src/i18n-ib-assumed.ts`, `packages/telegram/src/i18n-ib-take-profit.ts`, `packages/telegram/src/i18n-ib-capture.ts`, `apps/server/src/wire/ib-orders.ts`, `apps/server/src/wire/ib-take-profit-notice.ts`, `apps/server/src/wire/ib-after-candles.ts`, `apps/server/src/wire/ib-status.ts`
 
 ## How an IB message goes out
@@ -50,31 +50,10 @@ Right after the head line (after the replace line when there is one) the message
 - Tests: `packages/telegram/test/ib-replace.test.ts`, `packages/telegram/test/ib.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-05-ib-reference-price-design.md` (decision 7)
 
-## Skipped-day messages
-The 07:00 pass sends one message for a skipped day ([morning.md](morning.md#skipped-days-waits-and-the-replan)), kind `ib-skipped`, by `renderIbSkipped`:
-
-| Reason | Key | Says |
-| --- | --- | --- |
-| `no-data` | `ib-skipped` | the last close could not be fetched; the day counts as a skipped day |
-| `no-funds` | `ib-skipped-no-funds` | not enough cash to start a new cycle; close this run and start a new one |
-| `split-pending` | `ib-skipped-split-pending` | the provider reports a split, but the price history could not be refreshed |
-| `unsettled` | `ib-skipped-unsettled` | the cycle looks finished, but assumed days or an assumed split before its end are not settled yet; settle them on the run page (the head of the waiting message) |
-| `split-expected` | `ib-skipped-split-expected` | below |
-| `split-merge` | `ib-skipped-split-merge` | the owner's split of {ownerOn} and the provider's of {providerOn} may be one; decide on the run's page |
-| `split-books` | `ib-skipped-split-books` | the assumed split of {effectiveOn} leaves the books below zero; answer fix shares and price, or no split |
-
-`ib-skipped-split-expected`: "{name} ({ticker}): the split calendar lists {ratio} for {date} and the price provider has not reported it. No orders were sent. They go out by themselves once the provider reports the split. Meanwhile, on the run's page you can enter the split, fix shares and price, or dismiss the calendar entry if it is wrong, and then send the orders again." `{date}` is the entry's day and `{ratio}` is `ib-expected-ratio` (`N-for-D`) or `ib-expected-ratio-unread` (`a split ("text")`). `renderIbSkipped` throws without the entry, and for `split-merge` and `split-books` without a split block of that kind (`splitBlockLine`). The waiting message (`renderIbWaiting`) is `ib-skipped-unsettled` followed by the assumed splits and days as the orders message words them (the `-waiting` how-lines), with the orders message's buttons (`waitingNotice`).
-- Code: `packages/telegram/src/ib.ts` (`renderIbSkipped`, `renderIbWaiting`), `apps/server/src/pipeline/ib-day.ts` (`skippedDay`, `waitingNotice`)
-- Tests: `packages/telegram/test/ib-skipped.test.ts`, `packages/telegram/test/ib-split-texts.test.ts` (the pre-market hold and the `split-merge` and `split-books` skipped texts, not the merge notices), `packages/telegram/test/ib-assumed-days.test.ts`
-
 ## Split hold, fraction and merge messages
 The hold message (`renderIbSplitHold`, kind `ib-split`) goes out when a run is held for a suspected split ([split-holds.md](split-holds.md#a-split-hold-and-what-raised-it)). For the trigger `premarket`: `ib-split-head-premarket`, `ib-split-premarket` (the last close and the day's pre-market price), `ib-split-sent-cancel` ("The orders sent today at {time} New York were computed on the old share count: cancel them at your broker.") when orders were sent today (the time of the newest `morning` or `resend` row), then `ib-split-answer`. Otherwise `ib-split-head` with `ib-split-closes` (both closes known), or `ib-split-head-nobars` with `ib-split-nobars` (`ib-split-nobars-nodates` without dates), then `ib-split-answer`. The fractional notice `ib-split-fraction` (`renderIbSplitFraction`, kind `ib-split-fraction`, no run id, marks `split-fraction`): "{ticker}: prices moved like a {num}-for-{den} split on {date} ({before} → {after}), and the provider reports none. Orders still go out. If it was a split, enter it on the run's page (Corrections, "Enter a split"). Runs: {runs}". The merge messages (kind `ib-split-merge`, no run id): `ib-split-merged` when the pair was merged by itself, `ib-split-merge-ask` when the owner decides.
 - Code: `packages/telegram/src/ib.ts` (`renderIbSplitHold`), `packages/telegram/src/splits.ts` (`renderIbSplitFraction`, `renderIbSplitMerged`, `renderIbSplitMergeAsk`), `apps/server/src/wire/ib-split-jump.ts` (`holdSplitJumps`), `apps/server/src/wire/ib-split-fraction.ts` (`tellSplitFraction`), `apps/server/src/wire/ib-split-merge.ts` (`makeIbSplitMerge`)
 - Tests: `packages/telegram/test/ib-split-hold.test.ts`, `packages/telegram/test/ib-split-texts.test.ts`, `packages/telegram/test/splits-merge.test.ts` (the merge renderers), `apps/server/test/ib-split-fraction.test.ts`
-
-## Errors of the 04:30 job
-`ib-warn-run-error` ("IB run error — run #{id} ({ticker}) could not be processed this morning. Open the run's page in the web app to check it.", kind `run-error`) when a run's planning throws; `ib-warn-list-error` (kind `ib-list-error`, no run id) when the run list cannot be read.
-- Code: `apps/server/src/pipeline/ib-day.ts` (`processRun`, `ibMorningPass`)
 
 ## The take-profit line
 `notifyIbTakeProfit`, the first of the three IB steps after a candle run that got as far as the tickers ([candles-job.md](../../shared/candles-job.md#after-the-tickers-messages-and-three-infinite-buying-steps)), tells the owner once per run and New York day when the stored prices first show a take-profit price reached. For each active or paused IB run with a `morning` or `resend` row for today and no `take-profit` mark for the run and day it loads the parts for the order day and looks (`toldOf`) for:

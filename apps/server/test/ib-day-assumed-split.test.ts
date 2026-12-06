@@ -181,7 +181,7 @@ describe('the IB 04:30 job: a split the provider reports', () => {
 })
 
 describe('the IB 04:30 job: a reported split that cannot be recorded', () => {
-  const SKIPPED = `Tq  TQQQ — No orders today (${IB_TODAY}): the provider reports a split, but the price history could not be refreshed. The day counts as a skipped day.`
+  const SKIPPED = `Tq  TQQQ — No orders yet today (${IB_TODAY}): the provider reports a split, but the price history could not be refreshed. The orders go out by themselves once the split is recorded.`
 
   /** The holding run with both closes stored, and a recorder whose refresh of the stored prices fails while `provider.down` is set. */
   async function pending() {

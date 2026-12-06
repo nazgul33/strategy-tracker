@@ -66,28 +66,40 @@ export const IB_CATALOG: Record<string, MsgEntry> = {
     ko: 'IB 런 오류 — 오늘 아침 무한매수 런 목록을 불러오지 못했습니다.',
   },
   'ib-skipped': {
-    en: '{name}  {ticker} — No orders today ({date}): the last close could not be fetched. The day counts as a skipped day.',
-    ko: '{name}  {ticker} — 오늘({date}) 주문이 없습니다: 최근 종가를 가져오지 못했습니다. 이 날은 건너뛴 날로 처리합니다.',
+    en: '{name}  {ticker} — No orders yet today ({date}): the last close could not be fetched.',
+    ko: '{name}  {ticker} — 오늘({date}) 주문이 아직 나가지 않았습니다: 최근 종가를 가져오지 못했습니다.',
+  },
+  'ib-skipped-retry': {
+    en: 'The app keeps trying until {until} New York.',
+    ko: '앱은 뉴욕 시간 {until}까지 계속 시도합니다.',
+  },
+  'ib-skipped-held': {
+    en: 'If they never go out today, the day is held: it does not count toward reverse mode.',
+    ko: '오늘 끝내 주문이 나가지 않으면 그날은 보류되어 리버스 모드 일수에 들어가지 않습니다.',
+  },
+  'ib-unsent-final': {
+    en: '{name}  {ticker} — Today\'s orders ({date}) were not sent, and the app has stopped trying ({until} New York). The day is held: it does not count toward reverse mode. Once the run is unblocked before {close}, "Resend to Telegram" on the run\'s page still sends them.',
+    ko: '{name}  {ticker} — 오늘({date}) 주문을 보내지 못했고, 앱은 시도를 멈췄습니다(뉴욕 시간 {until}). 그날은 보류되어 리버스 모드 일수에 들어가지 않습니다. {close} 전에 막힌 것이 풀리면 런 페이지의 "텔레그램으로 다시 보내기"로 보낼 수 있습니다.',
   },
   'ib-skipped-no-funds': {
     en: '{name}  {ticker} — No orders today ({date}): there is not enough cash to start a new cycle. The day counts as a skipped day. Close this run and start a new one.',
     ko: '{name}  {ticker} — 오늘({date}) 주문이 없습니다: 새 사이클을 시작할 현금이 부족합니다. 이 날은 건너뛴 날로 처리합니다. 이 런을 종료하고 새 런을 시작하세요.',
   },
   'ib-skipped-unsettled': {
-    en: '{name}  {ticker} — No orders today ({date}): the cycle looks finished, but assumed days or an assumed split before its end are not settled yet. Settle them on the run page to start the next cycle.',
-    ko: '{name}  {ticker} — 오늘({date}) 주문이 없습니다: 사이클이 끝난 것으로 보이지만 그 전에 체결 여부를 가정하고 있는 날이나 가정한 분할이 아직 확정되지 않았습니다. 런 페이지에서 확정하면 다음 사이클이 시작됩니다.',
+    en: '{name}  {ticker} — No orders yet today ({date}): the cycle looks finished, but assumed days or an assumed split before its end are not settled yet. Settle them on the run page to start the next cycle; its orders then go out.',
+    ko: '{name}  {ticker} — 오늘({date}) 주문이 아직 나가지 않았습니다: 사이클이 끝난 것으로 보이지만 그 전에 체결 여부를 가정하고 있는 날이나 가정한 분할이 아직 확정되지 않았습니다. 런 페이지에서 확정하면 다음 사이클이 시작되고 그 주문이 나갑니다.',
   },
   'ib-waiting-after-candles': {
     en: '{name}  {ticker} — New price data for an earlier day shows the cycle may be finished: an assumed take-profit sold the last shares. The orders sent for {date} were made before that and belong to the cycle that looks finished: if the take-profit did fill, cancel them at your broker. Settle the assumed days on the run page to start the next cycle; if the take-profit did not fill, use "Edit and book" there.',
     ko: '{name}  {ticker} — 이전 날짜의 새 가격 데이터로 보면 사이클이 끝났을 수 있습니다: 가정한 익절이 마지막 주식을 매도했습니다. {date}에 보낸 주문은 그 이전에 만들어졌고 끝난 것으로 보이는 사이클에 속합니다. 익절이 체결되었다면 증권사에서 그 주문을 취소하세요. 런 페이지에서 체결 여부를 가정하고 있는 날을 확정하면 다음 사이클이 시작됩니다. 익절이 체결되지 않았다면 그곳의 "수정 후 기록"을 사용하세요.',
   },
   'ib-skipped-split-pending': {
-    en: '{name}  {ticker} — No orders today ({date}): the provider reports a split, but the price history could not be refreshed. The day counts as a skipped day.',
-    ko: '{name}  {ticker} — 오늘({date}) 주문이 없습니다: 가격 제공처가 분할을 보고했지만 저장된 가격을 새로 받지 못했습니다. 이 날은 건너뛴 날로 처리합니다.',
+    en: '{name}  {ticker} — No orders yet today ({date}): the provider reports a split, but the price history could not be refreshed. The orders go out by themselves once the split is recorded.',
+    ko: '{name}  {ticker} — 오늘({date}) 주문이 아직 나가지 않았습니다: 가격 제공처가 분할을 보고했지만 저장된 가격을 새로 받지 못했습니다. 분할이 기록되면 주문이 자동으로 나갑니다.',
   },
   'ib-skipped-split-expected': {
-    en: '{name} ({ticker}): the split calendar lists {ratio} for {date} and the price provider has not reported it. No orders were sent. They go out by themselves once the provider reports the split. Meanwhile, on the run\'s page you can enter the split, fix shares and price, or dismiss the calendar entry if it is wrong, and then send the orders again.',
-    ko: '{name} ({ticker}): 분할 일정에 {date}에 {ratio} 분할이 올라 있지만 가격 제공처가 아직 보고하지 않았습니다. 주문을 보내지 않았습니다. 가격 제공처가 분할을 보고하면 주문이 자동으로 나갑니다. 그동안 런 페이지에서 분할 비율을 입력하거나, 수량과 가격을 수정하거나, 일정의 항목이 잘못되었다면 그 항목을 무시할 수 있으며, 그 뒤 주문을 다시 보낼 수 있습니다.',
+    en: '{name} ({ticker}): the split calendar lists {ratio} for {date} and the price provider has not reported it, so no orders were sent yet. They go out by themselves once the provider reports the split or you dismiss the calendar entry on the run\'s page (if it is wrong), and within half an hour after you enter the split or fix shares and price there.',
+    ko: '{name} ({ticker}): 분할 일정에 {date}에 {ratio} 분할이 올라 있지만 가격 제공처가 아직 보고하지 않아 주문을 아직 보내지 않았습니다. 가격 제공처가 분할을 보고하거나 런 페이지에서 (일정이 잘못되었다면) 그 항목을 무시하면 주문이 자동으로 나가고, 그곳에서 분할을 입력하거나 수량과 가격을 수정하면 30분 안에 나갑니다.',
   },
   'ib-expected-ratio': { en: '{num}-for-{den}', ko: '{num}대 {den}' },
   'ib-expected-ratio-unread': { en: 'a split ("{text}")', ko: '"{text}"' },
@@ -162,12 +174,12 @@ export const IB_CATALOG: Record<string, MsgEntry> = {
     ko: '{ticker}: 가격 제공처가 {providerOn}에 {num}대 {den} 분할을 보고했고, {ownerOn}로 직접 입력한 분할도 있습니다. 같은 분할인지 런 페이지에서 정할 때까지 두 분할이 모두 반영되고 이 종목의 런에는 주문이 나가지 않습니다.',
   },
   'ib-skipped-split-merge': {
-    en: '{name}  {ticker} — No orders today ({date}): the {num}-for-{den} split you entered for {ownerOn} and the provider\'s of {providerOn} may be the same split, and both count now. Decide on the run\'s page.',
-    ko: '{name}  {ticker} — 오늘({date}) 주문이 없습니다: {ownerOn}로 직접 입력한 {num}대 {den} 분할과 가격 제공처의 {providerOn} 분할이 같은 분할일 수 있는데 지금은 둘 다 반영됩니다. 런 페이지에서 정하세요.',
+    en: '{name}  {ticker} — No orders yet today ({date}): the {num}-for-{den} split you entered for {ownerOn} and the provider\'s of {providerOn} may be the same split, and both count now. Decide on the run\'s page; the orders go out within half an hour after you do.',
+    ko: '{name}  {ticker} — 오늘({date}) 주문이 아직 나가지 않았습니다: {ownerOn}자로 직접 입력한 {num}대 {den} 분할과 가격 제공처의 {providerOn} 분할이 같은 분할일 수 있는데 지금은 둘 다 반영됩니다. 런 페이지에서 정하세요. 정하면 30분 안에 주문이 나갑니다.',
   },
   'ib-skipped-split-books': {
-    en: '{name}  {ticker} — No orders today ({date}): the assumed {num}-for-{den} split of {effectiveOn} leaves the run\'s books below zero. Answer it on the run\'s page: fix shares and price, or no split.',
-    ko: '{name}  {ticker} — 오늘({date}) 주문이 없습니다: {effectiveOn}의 {num}대 {den} 분할을 가정하면 장부가 0 아래로 내려갑니다. 런 페이지에서 답하세요: 수량과 가격 수정, 또는 분할 아님.',
+    en: '{name}  {ticker} — No orders yet today ({date}): the assumed {num}-for-{den} split of {effectiveOn} leaves the run\'s books below zero. Answer it on the run\'s page: fix shares and price, or no split; the orders go out within half an hour after you do.',
+    ko: '{name}  {ticker} — 오늘({date}) 주문이 아직 나가지 않았습니다: {effectiveOn}의 {num}대 {den} 분할을 가정하면 장부가 0 아래로 내려갑니다. 런 페이지에서 답하세요: 수량과 가격 수정, 또는 분할 아님. 답하면 30분 안에 주문이 나갑니다.',
   },
   'ib-split-closes': { en: 'The last two closes: {prevDate} {prevClose}, {lastDate} {lastClose}.', ko: '최근 두 종가: {prevDate} {prevClose}, {lastDate} {lastClose}.' },
   'ib-split-nobars': { en: 'No bars were found for the last two trading days ({prevDate}, {lastDate}).', ko: '최근 두 거래일({prevDate}, {lastDate})의 시세를 찾지 못했습니다.' },
