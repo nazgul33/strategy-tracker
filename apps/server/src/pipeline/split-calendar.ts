@@ -76,7 +76,7 @@ async function sendForGone(deps: DayDeps, repo: SplitCalendarRepo, from: ISODate
  * complete answer, stores the read time, sends the orders of the IB runs an entry that turned gone had held back (`sendForGone`) and then tells the owner of the entries that are new on a tracked ticker or gone
  * (`notifySplitCalendar`) and of the decisions it opened (`notifySplitDecisions`). An answer that is not complete throws in the fetch and
  * changes nothing; so does one that lacks most of the upcoming entries (`MASS_MISS_FROM`): it is `failed`, logged with the two counts, and
- * no read time is stored. It holds no run lock (the sender takes each run's own), and two reads of one answer are one. Never throws; the crons call it three times a day, nothing runs at start-up.
+ * no read time is stored. It holds no run lock (the sender takes each run's own), and two reads of one answer are one. Never throws; the crons call it three times a day, and the IB start-up pass (`runIbStartupPass`) calls it first when the stored read time is behind the latest slot passed.
  */
 export async function runSplitCalendar(deps: DayDeps): Promise<SplitCalendarResult> {
   const calendar = deps.splitCalendar

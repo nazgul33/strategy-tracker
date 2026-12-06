@@ -123,7 +123,7 @@ The diagram shows the usual moves; the precedence table above is authoritative (
 - Spec: `docs/superpowers/specs/2026-12-01-split-calendar-design.md` (Decisions)
 
 ## The calendar job
-`runSplitCalendar` (`DayDeps.splitCalendar` is `SplitCalendarDeps`: `fetch(from)`, `repo`, `settings` and `ownerTickers`, wired in `apps/server/src/main.ts` with `fetchSplitCalendar`) runs every day, weekends included, at 04:15, 12:15 and 20:15 New York (`15 4,12,20 * * *` in `apps/server/src/pipeline/wire.ts`: before the 04:30 job, clear of the candle runs). Nothing runs at start-up, so the first read after a start is the next of those times. In order:
+`runSplitCalendar` (`DayDeps.splitCalendar` is `SplitCalendarDeps`: `fetch(from)`, `repo`, `settings` and `ownerTickers`, wired in `apps/server/src/main.ts` with `fetchSplitCalendar`) runs every day, weekends included, at 04:15, 12:15 and 20:15 New York (`15 4,12,20 * * *` in `apps/server/src/pipeline/wire.ts`: before the 04:30 job, clear of the candle runs). The IB start-up pass reads it once first, when the stored read time is behind the latest slot passed ([what runs at start-up](jobs.md#what-runs-at-start-up)); no other start-up step does, so a start outside that pass's window waits for the next of those times. In order:
 1. Without the dependency it answers `off` (it is optional, like `DayDeps.priceBars`).
 2. It asks for the splits from 14 calendar days back, counted from New York's date (180 days back while the table is empty, `isEmpty`).
 3. A read that is not complete throws in the fetch and is `failed` (logged): nothing changes, the read time stays and the stored entries keep counting.

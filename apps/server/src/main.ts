@@ -13,6 +13,7 @@ import { makeCachedBarReader } from './market/bars'
 import { makeSplitRecorder } from './market/splits'
 import { runMorningPipeline, type DayDeps } from './pipeline/day'
 import { askTickerSplits } from './pipeline/ib-day'
+import { runIbStartupPass } from './pipeline/ib-startup'
 import { startJobs } from './pipeline/wire'
 import { runBootSweeps } from './wire/boot-sweeps'
 import { makeCaptureHandlers, type CaptureDeps } from './wire/capture'
@@ -122,6 +123,8 @@ async function main(): Promise<void> {
     splitSweep: { fetchBars: fetchDailyBarsAndSplits },
   }
   const jobs = startJobs(dayDeps, (m) => console.log(`[jobs] ${m}`))
+  // A start-up on a trading day between 04:30 and the cutoff runs the IB pass at once; HTTP is served meanwhile (the pass never rejects).
+  void runIbStartupPass(dayDeps, (m) => console.log(`[jobs] ${m}`))
 
   const app = createApp({
     repos,
