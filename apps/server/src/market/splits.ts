@@ -46,9 +46,9 @@ export interface SplitRecorderDeps {
   /** The latest cycle's start date of every active or paused IB run on the ticker; a split on or after one is current. */
   cycleStarts: (ticker: string) => Promise<ISODate[]>
   /**
-   * Called for a record that changed something the owner holds: a stored price is dated before it, or it replaced a split the owner had
-   * entered by hand (`ctx.replacedOwner`). `ctx.announce` says whether the owner is told: a quiet record (old, and before every IB run's
-   * current cycle) runs the steps and sends no notice. A split recorded with nothing stored before it and no owner's row to replace calls nothing.
+   * Called for a record that changed something the owner holds: a stored price is dated before it, it replaced a split the owner had
+   * entered by hand (`ctx.replacedOwner`), or it amended a provider's row of another ratio (`ctx.amendedFrom`). `ctx.announce` says whether the owner is told: a quiet record (old, and before every IB run's
+   * current cycle) runs the steps and sends no notice. A split recorded with nothing stored before it, no owner's row to replace and no ratio amended calls nothing.
    */
   onRecorded?: (split: NewPriceSplit, ctx: RecordedContext) => Promise<void>
 }
@@ -59,7 +59,7 @@ export interface SplitRecorderDeps {
 // there is nothing to refresh and the split is recorded alone.
 // The refresh answer lists every split of the stored range, and the bars it carries are adjusted for all of them: each
 // one that is not recorded yet is recorded in the same transaction with those bars (`recordGroup`), whether or not the
-// request reported it. A stored day the answer leaves out is adjusted by the ratio, and the recorder says so.
+// request reported it. A stored day the answer leaves out is adjusted by the ratio (by old over new for an amendment), and the recorder says so.
 // A split that could not be recorded is stored in `price_split_pending` and joins the next call for its ticker once it was last tried
 // an hour ago (`PENDING_RETRY_MS`), whatever that call reports; until it is recorded or dropped its day counts as pending.
 // Never throws: what could not be recorded is logged and counted as pending, by day.
@@ -220,10 +220,10 @@ export function makeSplitRecorder(deps: SplitRecorderDeps): RecordSplits {
         // 'exists': another writer recorded the same split first, with its own refresh.
         if (write.outcome === 'exists') continue
         recorded++
-        // A stored day the answer leaves out was adjusted by the ratio, not refreshed.
+        // A stored day the answer leaves out was adjusted by the ratio (old over new for an amendment), not refreshed.
         const left = Math.max(0, write.adjusted - bars.filter((b) => b.date < write.effectiveOn).length)
         if (left > 0) {
-          console.warn(`[splits] ${ticker}: the refresh for the split of ${write.effectiveOn} left out ${left} stored day(s) dated before it; they were adjusted by the ratio`)
+          console.warn(`[splits] ${ticker}: the refresh for the split of ${write.effectiveOn} left out ${left} stored day(s) dated before it; they were adjusted by the ratio${write.amendedFrom ? ' change' : ''}`)
         }
         const replacedOwner = write.outcome === 'replaced-owner'
         const amended = write.outcome === 'amended'
