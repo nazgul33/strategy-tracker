@@ -28,6 +28,8 @@ export interface RecordedContext {
   refreshed: boolean
   /** False: the merge and after-split steps run, the notice sends nothing. */
   announce: boolean
+  /** No stored price is dated before the record, it replaced no owner's row and amended no ratio: the steps run, `announce` is false and the summary leaves it out. */
+  alone: boolean
   /** The quiet members of the group, oldest first, on the one member whose notice carries the summary line; [] elsewhere. */
   older: { effectiveOn: ISODate; numerator: number; denominator: number }[]
   amendedFrom: { numerator: number; denominator: number } | null
@@ -46,9 +48,10 @@ export interface SplitRecorderDeps {
   /** The latest cycle's start date of every active or paused IB run on the ticker; a split on or after one is current. */
   cycleStarts: (ticker: string) => Promise<ISODate[]>
   /**
-   * Called for a record that changed something the owner holds: a stored price is dated before it, it replaced a split the owner had
-   * entered by hand (`ctx.replacedOwner`), or it amended a provider's row of another ratio (`ctx.amendedFrom`). `ctx.announce` says whether the owner is told: a quiet record (old, and before every IB run's
-   * current cycle) runs the steps and sends no notice. A split recorded with nothing stored before it, no owner's row to replace and no ratio amended calls nothing.
+   * Called for every written member. `ctx.announce` says whether the owner is told: a record that changed something the owner holds
+   * (a stored price is dated before it, it replaced a split the owner had entered by hand (`ctx.replacedOwner`), or it amended a provider's
+   * row of another ratio (`ctx.amendedFrom`)) is announced when recent or current, else quiet; a quiet record runs the steps and sends no
+   * notice. A split recorded with nothing stored before it, no owner's row to replace and no ratio amended is `ctx.alone`: the steps run, no notice.
    */
   onRecorded?: (split: NewPriceSplit, ctx: RecordedContext) => Promise<void>
 }
@@ -210,7 +213,7 @@ export function makeSplitRecorder(deps: SplitRecorderDeps): RecordSplits {
       }
       // `recordGroup` deleted the pending rows of the group's days.
       for (const m of members) { known.set(m.effectiveOn, m); settled.add(m.effectiveOn); pendingDays.delete(m.effectiveOn) }
-      // What follows runs per member that changed something the owner holds: a stored price is dated before it (per member), or it took an owner's row.
+      // What follows runs for every written member; one that changed nothing the owner holds (no stored price before it, no owner's row, no ratio amended) is `alone`.
       const follow: { split: NewPriceSplit; origin: SplitOrigin; ctx: RecordedContext }[] = []
       for (const write of writes) {
         // 'exists': another writer recorded the same split first, with its own refresh.
@@ -224,18 +227,19 @@ export function makeSplitRecorder(deps: SplitRecorderDeps): RecordSplits {
         const replacedOwner = write.outcome === 'replaced-owner'
         const amended = write.outcome === 'amended'
         const storedBefore = oldest !== null && oldest < write.effectiveOn
-        if (!storedBefore && !replacedOwner && !amended) continue
+        const alone = !storedBefore && !replacedOwner && !amended
         const split = members.find((m) => m.effectiveOn === write.effectiveOn)!
         const member = group.find((m) => m.event.date === write.effectiveOn)!
-        // The cycle starts are read only for a member the other rules leave quiet.
-        let announce = replacedOwner || amended || announced(member, write.effectiveOn, recentFrom, [])
-        if (!announce) announce = announced(member, write.effectiveOn, recentFrom, await readStarts())
-        follow.push({ split, origin: member.origin, ctx: { replacedOwner, refreshed: refreshFrom !== null && storedBefore, announce, older: [], amendedFrom: write.amendedFrom } })
+        // The cycle starts are read only for a member the other rules leave quiet; a member recorded alone is never announced.
+        let announce = !alone && (replacedOwner || amended || announced(member, write.effectiveOn, recentFrom, []))
+        if (!alone && !announce) announce = announced(member, write.effectiveOn, recentFrom, await readStarts())
+        follow.push({ split, origin: member.origin, ctx: { replacedOwner, refreshed: refreshFrom !== null && storedBefore, announce, alone, older: [], amendedFrom: write.amendedFrom } })
       }
       follow.sort((a, b) => (a.split.effectiveOn < b.split.effectiveOn ? -1 : a.split.effectiveOn > b.split.effectiveOn ? 1 : 0))
       addSummary(follow)
       for (const { split, ctx } of follow) {
-        if (!ctx.announce) console.log(`[splits] ${ticker}: recorded the split of ${split.effectiveOn} quietly (older than ten trading days and before every IB run's current cycle)`)
+        if (ctx.alone) console.log(`[splits] ${ticker}: recorded the split of ${split.effectiveOn} with no stored price before it; no notice`)
+        else if (!ctx.announce) console.log(`[splits] ${ticker}: recorded the split of ${split.effectiveOn} quietly (older than ten trading days and before every IB run's current cycle)`)
       }
       for (const { split, ctx } of follow) {
         try {

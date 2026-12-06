@@ -16,16 +16,17 @@ describe('the IB 04:30 job and the 04:00 candle', () => {
     const restore = silence()
     try {
       const s = await ibDaySetup({}, { premarket: null, close: 'throw' })
-      expect(await runIbMorning(s.deps, { last: false })).toEqual({ sent: 0, paused: 0, skipped: 0, failed: 1 })
+      expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ sent: 0, paused: 0, skipped: 1, failed: 0 })
       expect(s.f.ib.refs).toEqual([])
       storeCandle(s.f, 505_000n)
       await s.f.repos.priceHistoryRepo.upsertMany([{ ticker: 'TQQQ', tradeDate: '2026-12-07', close: 100_000n }])
-      expect(await runIbMorning(s.deps, { last: false })).toEqual({ sent: 1, paused: 0, skipped: 0, failed: 0 })
+      expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ sent: 1, paused: 0, skipped: 0, failed: 0 })
       expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 505_000n, source: 'premarket' }])
-      expect(JSON.parse(s.f.ib.logs[0]!.stateJson)).toMatchObject({ provisional: false, ref: { price: '505000', source: 'premarket' } })
-      expect(s.sent).toHaveLength(1)
-      expect(s.sent[0]).toContain('(pre-market price)')
-      expect(s.sent[0]).not.toContain('the last close')
+      expect(s.f.ib.logs.map((l) => l.kind)).toEqual(['skipped', 'morning'])
+      expect(JSON.parse(s.f.ib.logs[1]!.stateJson)).toMatchObject({ provisional: false, ref: { price: '505000', source: 'premarket' } })
+      expect(s.sent).toHaveLength(2)
+      expect(s.sent[1]).toContain('(pre-market price)')
+      expect(s.sent[1]).not.toContain('the last close')
     } finally {
       restore()
     }
@@ -37,7 +38,7 @@ describe('the IB 04:30 job and the 04:00 candle', () => {
       const s = await ibDaySetup({}, { premarket: 507_000n })
       await s.f.repos.priceHistoryRepo.upsertMany([{ ticker: 'TQQQ', tradeDate: '2026-12-07', close: 100_000n }])
       storeCandle(s.f, 505_000n)
-      await runIbMorning(s.deps, { last: false })
+      await runIbMorning(s.deps, { kind: 'early' })
       expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 507_000n, source: 'premarket' }])
     } finally {
       restore()
@@ -49,7 +50,7 @@ describe('the IB 04:30 job and the 04:00 candle', () => {
     try {
       const s = await ibDaySetup({}, { premarket: null })
       await s.f.repos.priceHistoryRepo.upsertMany([{ ticker: 'TQQQ', tradeDate: '2026-12-07', close: 100_000n }])
-      expect(await runIbMorning(s.deps, { last: false })).toEqual({ sent: 1, paused: 0, skipped: 0, failed: 0 })
+      expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ sent: 1, paused: 0, skipped: 0, failed: 0 })
       expect(s.f.ib.refs).toEqual([])
       expect(s.sent[0]).toContain('Reference price: $10.00 (the last close, provisional)')
     } finally {
@@ -63,7 +64,7 @@ describe('the IB 04:30 job and the 04:00 candle', () => {
       const s = await ibDaySetup({}, { premarket: null })
       await s.f.repos.priceHistoryRepo.upsertMany([{ ticker: 'TQQQ', tradeDate: '2026-12-07', close: 100_000n }])
       storeCandle(s.f, 505_000n, `${IB_TODAY}T09:30:00Z`)
-      await runIbMorning(s.deps, { last: false })
+      await runIbMorning(s.deps, { kind: 'early' })
       expect(s.f.ib.refs).toEqual([])
       expect(JSON.parse(s.f.ib.logs[0]!.stateJson).provisional).toBe(true)
     } finally {
@@ -75,12 +76,12 @@ describe('the IB 04:30 job and the 04:00 candle', () => {
     const restore = silence()
     try {
       const s = await waiting({ premarket: null })
-      expect(await runIbMorning(s.deps, { last: false })).toEqual({ sent: 0, paused: 0, skipped: 0, failed: 1 })
+      expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ sent: 0, paused: 0, skipped: 1, failed: 0 })
       expect(s.f.ib.refs).toEqual([])
       storeCandle(s.f, 505_000n)
-      expect(await runIbMorning(s.deps, { last: false })).toEqual({ sent: 0, paused: 0, skipped: 0, failed: 1 })
+      expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ sent: 0, paused: 0, skipped: 0, failed: 1 })
       expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 505_000n, source: 'premarket' }])
-      expect(s.sent).toEqual([])
+      expect(s.sent).toHaveLength(1) // the first pass's skip message only
     } finally {
       restore()
     }

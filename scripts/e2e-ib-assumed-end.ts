@@ -1,9 +1,9 @@
 /**
  * The last part of the assumed-fills e2e (see e2e-ib-assumed.ts), days 7 to 12:
  *   11. the dashboard values the run with the assumed fills of day 8 counted
- *   9.  days 8 and 9 assume a sell-out: day 10's passes send no orders, the last pass says the cycle looks finished, the press of "Filled as assumed"
- *       answers the warning that it ends cycle 1 (Confirm / Cancel), Confirm books it, opens cycle 2 and sends its orders, and the next pass does not
- *       send the run again
+ *   9.  days 8 and 9 assume a sell-out: day 10's first pass says the cycle looks finished (one skipped row, no hold) and the 07:00 pass counts the run
+ *       failed and says nothing more, the press of "Filled as assumed" answers the warning that it ends cycle 1 (Confirm / Cancel), Confirm books it,
+ *       opens cycle 2 and sends its orders, and the next pass finds the run served: idle
  *   10. in cycle 2 a typed fill leaves day 11's assumed sell without shares: the day is flagged, "Filled as assumed" leaves it, "Edit and book" settles it
  *   12. cycle 2 sells out on an assumed fill (day 12), and this time the web settles it (409 until it accepts the end): the orders of cycle 3 are
  *       sent, and day 13 is assumed
@@ -64,11 +64,8 @@ async function assumedSellOut(k: IbKit, ledger: Ledger): Promise<void> {
   const sold = await figures(k, 'with day 9 assumed', ledger)
   c.ok(sold.books.shares === 0 && sold.pendingCount === 2 && sold.plan.blocked === 'unsettled', 'the assumed sell-out leaves no shares: the plan of day 10 is blocked, waiting to be settled (2 days pending)')
 
-  // Day 10: the passes send nothing; the last one tells the owner why.
+  // Day 10: the first pass sends no orders and tells the owner why; the passes after it find that written.
   const first = await morning(k, A(10))
-  c.ok(first.counts.sent === 0 && first.counts.skipped === 0 && first.counts.failed === 1 && first.msgs.length === 0 && (await logOf(k, A(10), 'skipped')).length === 0,
-    `the 04:30 pass of day 10 sends no orders and logs nothing: ${JSON.stringify(first.counts)}`)
-  const last = await morning(k, A(10), true)
   const sent8 = await sentOf(k, A(8))
   const block = [
     t('ib-assumed-day', 'en', { date: A(8), close: px(usd('42.00')) }), filledLine(sent8[0]!, usd('42.00')), filledLine(sent8[1]!, usd('42.00')), uncertainLine(sent8.at(-1)!),
@@ -76,10 +73,13 @@ async function assumedSellOut(k: IbKit, ledger: Ledger): Promise<void> {
     t('ib-assumed-days-how-waiting', 'en'),
   ]
   const button = k.extras.at(-1)!
-  c.ok(last.counts.skipped === 1 && last.counts.sent === 0 && last.msgs.length === 1 && last.msgs[0]!.startsWith(t('ib-skipped-unsettled', 'en', { name: AQ_NAME, ticker: AQ, date: A(10) })) && hasBlock(last.msgs[0]!, block),
-    `the 07:00 pass says the cycle looks finished and lists the days it waits on:\n    ${block.join('\n    ')}`)
+  c.ok(first.counts.skipped === 1 && first.counts.sent === 0 && first.counts.failed === 0 && first.msgs.length === 1 && first.msgs[0]!.startsWith(t('ib-skipped-unsettled', 'en', { name: AQ_NAME, ticker: AQ, date: A(10) })) && hasBlock(first.msgs[0]!, block),
+    `the 04:30 pass says the cycle looks finished and lists the days it waits on:\n    ${block.join('\n    ')}`)
+  const last = await morning(k, A(10), true)
+  c.ok(last.counts.sent === 0 && last.counts.skipped === 0 && last.counts.failed === 1 && last.msgs.length === 0 && (await logOf(k, A(10), 'skipped')).length === 1,
+    `the 07:00 pass finds the skipped day written: it counts the run failed and sends nothing: ${JSON.stringify(last.counts)}`)
   const data = `ib:f:${id}:${A(9)}`
-  c.ok(button.text === last.msgs[0] && JSON.stringify((button.extra as any).reply_markup.inline_keyboard) === JSON.stringify([[{ text: t('ib-btn-filled-assumed', 'en'), callback_data: data }]]),
+  c.ok(button.text === first.msgs[0] && JSON.stringify((button.extra as any).reply_markup.inline_keyboard) === JSON.stringify([[{ text: t('ib-btn-filled-assumed', 'en'), callback_data: data }]]),
     `the message carries the button (${data})`)
   const skipped = await logOf(k, A(10), 'skipped')
   c.ok(skipped.length === 1 && skipped[0].state.assumedDays.length === 2 && (await k.repos.ibHoldRepo.listForRun(id)).length === 0, 'one skipped row is logged, with the two assumed days, and no hold')
@@ -129,7 +129,7 @@ async function assumedSellOut(k: IbKit, ledger: Ledger): Promise<void> {
   const logBefore = (await k.log()).length
   k.clock(A(10), '07:10')
   const again: any = await k.job(A(10), true)
-  c.ok(again.sent === 0 && again.skipped === 0 && again.failed === 0 && k.texts().length === textsBefore && (await k.log()).length === logBefore, 'a later pass of day 10 does not send the run again: the resend row stands for the morning')
+  c.ok(again === 'idle' && k.texts().length === textsBefore && (await k.log()).length === logBefore, 'a later pass of day 10 does not send the run again: the resend row stands for the morning')
 }
 
 // ---- 10. cycle 2: a flagged day -----------------------------------------------------------------------------------------------------------------
@@ -188,9 +188,11 @@ async function webSellOut(k: IbKit): Promise<void> {
   const day12 = sold.plan.assumedDays.find((x: any) => x.date === A(12))
   c.ok(takeProfit.shares === 1 && takeProfit.price === usd('46.00').toString() && filledKinds(day12).join() === 'take-profit' && sold.books.shares === 0 && sold.plan.blocked === 'unsettled',
     `day 12 sent a take-profit of 1 sh at 46.00; the high 49.00 fills it, so the assumed sell-out leaves the plan of day 13 waiting to be settled`)
-  await morning(k, A(13))
+  const first = await morning(k, A(13))
+  c.ok(first.counts.skipped === 1 && first.msgs.length === 1 && first.msgs[0]!.startsWith(t('ib-skipped-unsettled', 'en', { name: AQ_NAME, ticker: AQ, date: A(13) })), 'the 04:30 pass of day 13 says the cycle looks finished')
   const last = await morning(k, A(13), true)
-  c.ok(last.counts.skipped === 1 && last.msgs.length === 1 && last.msgs[0]!.startsWith(t('ib-skipped-unsettled', 'en', { name: AQ_NAME, ticker: AQ, date: A(13) })), 'the 07:00 pass of day 13 says the cycle looks finished')
+  c.ok(last.counts.skipped === 0 && last.counts.failed === 1 && last.msgs.length === 0, 'the 07:00 pass of day 13 counts the run failed and says nothing more')
+  c.ok((await logOf(k, A(13), 'skipped')).length === 1 && (await k.repos.ibHoldRepo.listForRun(id)).length === 0, 'day 13 has one skipped row and no hold: a run waiting to be settled is not held')
 
   // The web route settles it and sends the new cycle's orders, as the button does.
   k.clock(A(13), '07:05')

@@ -20,7 +20,7 @@ async function heldPass() {
     await gate
     out.push(text)
   }
-  const pass = runIbMorning(s.deps, { last: false })
+  const pass = runIbMorning(s.deps, { kind: 'early' })
   for (let i = 0; i < 200 && !reached; i++) await Promise.resolve()
   if (!reached) throw new Error('the pass never reached its send')
   return { ...s, out, release, pass }
@@ -60,7 +60,7 @@ describe('the step after a candle run and a running 04:30 pass', () => {
       t.deps.now = () => new Date(`${IB_TODAY}T15:00:00Z`)
       const today = t.deps.today
       t.deps.today = () => { throw new Error('the clock broke') }
-      await expect(runIbMorning(t.deps, { last: false })).rejects.toThrow('the clock broke')
+      await expect(runIbMorning(t.deps, { kind: 'early' })).rejects.toThrow('the clock broke')
       t.deps.today = today
       await ibMorningIdle()
       await resendAfterCandles(t.deps, { TQQQ: [IB_PREV] })

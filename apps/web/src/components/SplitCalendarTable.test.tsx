@@ -117,6 +117,20 @@ describe('SplitCalendarTable', () => {
     expect([...rowOf(10).querySelectorAll('button')].map((b) => b.textContent)).toEqual([]);
   });
 
+  it('a run entry reads "Answered on a run" and has "Dismiss"', async () => {
+    await render(splitBoard({ entries: [splitEntryRow('run', { id: 4, ticker: 'RUN' })] }));
+    expect(cells(4)[3]).toBe('Answered on a run');
+    expect([...rowOf(4).querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Dismiss']);
+    await press(4, 'Dismiss');
+    expect(decided).toEqual([[4, 'dismiss']]);
+  });
+
+  it('a run entry in Korean', async () => {
+    await render(splitBoard({ entries: [splitEntryRow('run', { id: 4, ticker: 'RUN' })] }), 'ko');
+    expect(cells(4)[3]).toBe('런에서 답함');
+    expect([...rowOf(4).querySelectorAll('button')].map((b) => b.textContent)).toEqual(['무시']);
+  });
+
   it('"Dismiss" asks the page to send dismiss for the entry and "Take back" restore, and sends nothing itself', async () => {
     await render(splitBoard({ entries: everyState() }));
     await press(1, 'Dismiss');

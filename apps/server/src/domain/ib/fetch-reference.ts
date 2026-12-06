@@ -1,7 +1,7 @@
 import { withRunLock } from '../run-lock'
 import { storeReference, type ReferencePriceDeps } from './reference-price'
 import type { IbRunRow } from './repo-types'
-import type { IbReadDeps } from './runs'
+import type { IbPlanDeps } from './runs'
 import { MORNING_PASS_AT } from './order-day'
 import { orderDayPlan } from './resend'
 
@@ -16,14 +16,14 @@ export type IbReferenceOutcome = 'stored' | 'final' | 'blocked' | 'not-today' | 
  * The caller has asked the provider for splits first, as a pass of the 04:30 job does.
  */
 export async function fetchIbReference(
-  run: IbRunRow, deps: IbReadDeps & { fetchPreMarketPrice?: ReferencePriceDeps['fetchPreMarketPrice'] },
+  run: IbRunRow, deps: IbPlanDeps & { fetchPreMarketPrice?: ReferencePriceDeps['fetchPreMarketPrice'] },
 ): Promise<IbReferenceOutcome> {
   return (await fetchIbReferenceResult(run, deps)).outcome
 }
 
 /** `fetchIbReference` with whether this call's own insert stored the row (`storedNow`: another writer's row is not), for the caller that then replaces the other runs' provisional orders. */
 export function fetchIbReferenceResult(
-  run: IbRunRow, deps: IbReadDeps & { fetchPreMarketPrice?: ReferencePriceDeps['fetchPreMarketPrice'] },
+  run: IbRunRow, deps: IbPlanDeps & { fetchPreMarketPrice?: ReferencePriceDeps['fetchPreMarketPrice'] },
 ): Promise<{ outcome: IbReferenceOutcome; storedNow: boolean }> {
   const answer = (outcome: IbReferenceOutcome, storedNow = false) => ({ outcome, storedNow })
   return withRunLock(run.id, async () => {

@@ -33,6 +33,7 @@ describe('the owner is told once that the orders at the broker belong to a cycle
     expect(message!.chatId).toBe('c1')
     expect(message!.text.split('\n')[0]).toBe(HEAD)
     expect(message!.text).not.toContain('No orders today')
+    expect(message!.text).not.toContain('No orders yet today')
     expect(message!.text).not.toContain('Infinite Buying orders for')
 
     // what follows the head is what the 07:00 pass's message has after its own head, which is unchanged

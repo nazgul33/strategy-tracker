@@ -3,7 +3,7 @@
 import { getToken } from './api';
 import { ApiError, call, type Http } from './api.call';
 
-export type SplitEntryState = 'upcoming' | 'recorded' | 'owner' | 'waiting' | 'decision' | 'dismissed' | 'gone';
+export type SplitEntryState = 'upcoming' | 'recorded' | 'owner' | 'run' | 'waiting' | 'decision' | 'dismissed' | 'gone';
 export type SplitDecisionAction = 'dismiss' | 'restore' | 'watch' | 'ack';
 
 /** One entry of the calendar. The ratio is two numbers, both null when its text could not be read; `ratioText` is the text as given. */

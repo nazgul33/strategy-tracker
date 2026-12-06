@@ -5,7 +5,7 @@ import { assumedLinesOf } from '../domain/ib/day-log'
 import { nyNowOf } from '../domain/ib/order-day'
 import type { IbRunRow } from '../domain/ib/repo-types'
 import { unsettledWithSent } from '../domain/ib/resend'
-import type { IbReadDeps } from '../domain/ib/runs'
+import type { IbSendDeps } from '../domain/ib/resend'
 import type { IbPlanView } from '../domain/ib/view'
 import type { DayDeps } from '../pipeline/day'
 import { ibMorningBusy, ibMorningIdle } from '../pipeline/ib-day'
@@ -21,11 +21,11 @@ const gainedSale = (plan: IbPlanView, dates: ReadonlySet<string>): boolean =>
 /**
  * The message of a run that waits to be settled while orders were sent for its day, once per run and order day (`ib_day_notices`, kind
  * `settle-waiting`, written only when the broadcast recorded a copy): those orders are out at the broker and belong to a cycle that now looks
- * finished. Its head is its own (the 07:00 pass's says that no orders were sent); the rest and the buttons are the 07:00 message's. Told only
+ * finished. Its head is its own (the skipped-day message's says that no orders were sent); the rest and the buttons are that message's. Told only
  * when a day that gained candles caused the wait (`gainedSale`): a plan that waits for another reason, an unanswered split or a day whose
  * fills the owner took back, is left to the run page. `stillCurrent` is asked right before the message. True when it was told and marked.
  */
-async function tellWaiting(run: IbRunRow, deps: DayDeps, read: IbReadDeps, dates: ReadonlySet<string>, stillCurrent: () => boolean): Promise<boolean> {
+async function tellWaiting(run: IbRunRow, deps: DayDeps, read: IbSendDeps, dates: ReadonlySet<string>, stillCurrent: () => boolean): Promise<boolean> {
   const { ibDayNoticeRepo } = deps.repos
   const plan = await unsettledWithSent(run, read)
   if (plan === null || !gainedSale(plan, dates) || (await ibDayNoticeRepo.has(run.id, plan.date, WAITING))) return false
@@ -45,7 +45,7 @@ async function tellWaiting(run: IbRunRow, deps: DayDeps, read: IbReadDeps, dates
  * assumed days). Orders that are the same, a run with none sent for the order day, a blocked plan and a provisional plan are sent nothing, so
  * nothing is ever sent that was not sent before; after 16:00 the order day is the next trading day, for which nothing was sent.
  * When the new judgement leaves the plan waiting to be settled while the day's orders are out, nothing is sent as orders and the owner is
- * told once that day, as the 07:00 pass tells a run that waits to be settled, when a day that gained candles shows the sale that ends the cycle.
+ * told once that day, as the skipped-day message tells a run that waits to be settled, when a day that gained candles shows the sale that ends the cycle.
  * Before it serves any run it waits for a running pass of the 04:30 job (`ibMorningIdle`), so that a replacement never overtakes the morning
  * message it replaces. Returns the number of runs sent orders or told.
  * The run list is read without the lock; each run is read and written under its own lock by the calls above. `stillCurrent` is asked before
@@ -66,7 +66,7 @@ export async function resendAfterCandles(deps: DayDeps, gained: Record<string, I
     // them. Waiting is not skipping: the gained days are reported once, and a run skipped here would not be looked at again.
     if (ibMorningBusy()) console.log('[ib-after-candles] a pass of the 04:30 job is running; waiting for it to return before the orders are looked at')
     await ibMorningIdle()
-    const read: IbReadDeps = { repos: deps.repos, now: nyNowOf(deps) }
+    const read: IbSendDeps = { repos: deps.repos, now: nyNowOf(deps) }
     const notify = { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: deps.repos.notificationRepo }
     for (const run of (await ibRunRepo.list()).filter((r) => r.status === 'active' && dates.has(normTicker(r.ticker)))) {
       if (!stillCurrent()) {

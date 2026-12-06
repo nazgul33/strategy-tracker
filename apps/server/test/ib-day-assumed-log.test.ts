@@ -25,7 +25,7 @@ describe('the IB 04:30 job logs the assumed days', () => {
     const kit = assumedKit(f, runId)
     await kit.sent(IB_PREV, [BUY])
     await kit.close(IB_PREV, 105_000n)
-    expect(await runIbMorning(deps, { last: false })).toMatchObject({ sent: 1 })
+    expect(await runIbMorning(deps, { kind: 'early' })).toMatchObject({ sent: 1 })
     expect(f.ib.logs.at(-1)).toMatchObject({ tradeDate: IB_TODAY, kind: 'morning' })
     expect(stateOf(f)).toMatchObject({ blocked: null, shares: 9, assumedDays: [filledDay(IB_PREV)], notCountedYet: null })
     expect(stateOf(f).assumedDays).toEqual([filledDay(IB_PREV)])
@@ -34,7 +34,7 @@ describe('the IB 04:30 job logs the assumed days', () => {
 
   test('a run with nothing assumed logs an empty list', async () => {
     const { f, deps } = await ibDaySetup()
-    expect(await runIbMorning(deps, { last: false })).toMatchObject({ sent: 1 })
+    expect(await runIbMorning(deps, { kind: 'early' })).toMatchObject({ sent: 1 })
     expect(stateOf(f)).toMatchObject({ assumedDays: [], notCountedYet: null })
     expect(explainOf(f)[0].code).toBe('mode')
   })
@@ -46,7 +46,7 @@ describe('the IB 04:30 job logs the assumed days', () => {
     await kit.close(IB_PREV, 105_000n)
     await f.repos.ibRunRepo.updateStatus(runId, 'paused', null)
     await f.repos.ibHoldRepo.insert({ runId, fromDate: IB_TODAY, toDate: null, reason: 'owner' })
-    expect(await runIbMorning(deps, { last: false })).toMatchObject({ paused: 1 })
+    expect(await runIbMorning(deps, { kind: 'early' })).toMatchObject({ paused: 1 })
     expect(f.ib.logs.at(-1)).toMatchObject({ tradeDate: IB_TODAY, kind: 'paused' })
     expect(stateOf(f)).toMatchObject({ blocked: 'paused', notCountedYet: null })
     expect(stateOf(f).assumedDays).toEqual([filledDay(IB_PREV)])
@@ -63,7 +63,7 @@ describe('the IB 04:30 job logs the assumed days', () => {
     await kit.sent(IB_PREV, [BUY])
     const restore = silence()
     try {
-      expect(await runIbMorning(deps, { last: true })).toMatchObject({ skipped: 1 })
+      expect(await runIbMorning(deps, { kind: 'retry' })).toMatchObject({ skipped: 1 })
     } finally {
       restore()
     }
@@ -85,7 +85,7 @@ describe('the IB 04:30 job logs the assumed days', () => {
       await kit.sent(day, orders)
       await kit.close(day, 105_000n)
     }
-    expect(await runIbMorning(deps, { last: false })).toMatchObject({ sent: 1 })
+    expect(await runIbMorning(deps, { kind: 'early' })).toMatchObject({ sent: 1 })
     const row = f.ib.logs.at(-1)!
     expect(row).toMatchObject({ tradeDate: IB_TODAY, kind: 'morning' })
     const assumedDays: { date: string; open: boolean; rows: unknown[] }[] = stateOf(f).assumedDays

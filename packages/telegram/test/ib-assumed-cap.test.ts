@@ -72,7 +72,7 @@ describe('the orders message shows the newest five assumed days in full', () => 
 
   test('the waiting message is capped the same way', () => {
     const out = waitingOf(days(7))
-    expect(out[0]).toContain('No orders today')
+    expect(out[0]).toContain('No orders yet today')
     expect(out[1]).toBe(MANY(2, '2026-12-07', '2026-12-08'))
     expect(dayHeads([out.join('\n')])).toEqual(DATES.slice(2, 7))
     expect(out.at(-1)).toBe('Settle this with the button, on the run page, or by booking the fills.')

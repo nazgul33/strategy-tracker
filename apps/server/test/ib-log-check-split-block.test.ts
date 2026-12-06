@@ -59,7 +59,7 @@ describe('checkLog and the split block', () => {
       const s = await holding()
       await s.f.repos.priceSplitRepo.recordOwner({ ticker: 'TQQQ', effectiveOn: OWNER_ON, numerator: 2, denominator: 1 })
       await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: FRI, numerator: 2, denominator: 1 }, [])
-      expect(await runIbMorning(s.deps, { last: true })).toMatchObject({ skipped: 1 })
+      expect(await runIbMorning(s.deps, { kind: 'retry' })).toMatchObject({ skipped: 1 })
       const row = s.f.ib.logs[0]!
       expect(await check(s, row)).toMatchObject({ same: true, fields: [], ordersChanged: false, now: { blocked: 'split-merge', orders: [] } })
       await s.f.repos.priceSplitRepo.keepApart('TQQQ', OWNER_ON)
@@ -87,7 +87,7 @@ describe('checkLog and the split block', () => {
 
   test('a row logged before G2 (no splitBlock) checks as unblocked, whatever pair stands now', async () => {
     const s = await holding()
-    expect(await runIbMorning(s.deps, { last: false })).toMatchObject({ sent: 1 })
+    expect(await runIbMorning(s.deps, { kind: 'early' })).toMatchObject({ sent: 1 })
     const { splitBlock: _dropped, splitMismatches: _m, ...state } = JSON.parse(s.f.ib.logs[0]!.stateJson)
     const row = { ...s.f.ib.logs[0]!, stateJson: JSON.stringify(state) }
     await s.f.repos.priceSplitRepo.recordOwner({ ticker: 'TQQQ', effectiveOn: OWNER_ON, numerator: 2, denominator: 1 })

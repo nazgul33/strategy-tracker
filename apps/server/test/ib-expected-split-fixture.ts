@@ -32,8 +32,8 @@ export async function waiting(opts: SetupOpts = {}, over: Parameters<typeof ibDa
 export async function skippedForSplit(o: { jobPremarket?: SetupOpts['premarket']; afterPremarket?: bigint | null | 'throw'; secondRun?: boolean; bars?: OHLCBar[]; at?: Date } = {}) {
   const s = await waiting({ premarket: o.jobPremarket === undefined ? 505_000n : o.jobPremarket })
   const second = o.secondRun ? await addIbRun(s.f, 'TQQQ', 'T2') : null
-  const passed = await runIbMorning(s.deps, { last: true })
-  if (passed === 'closed' || passed.skipped !== (o.secondRun ? 2 : 1)) throw new Error(`the 07:00 pass did not skip the run(s): ${JSON.stringify(passed)}`)
+  const passed = await runIbMorning(s.deps, { kind: 'retry' })
+  if (typeof passed === 'string' || passed.skipped !== (o.secondRun ? 2 : 1)) throw new Error(`the 07:00 pass did not skip the run(s): ${JSON.stringify(passed)}`)
   const preCalls: [string, string][] = []
   const after = makeIbAfterSplit({
     repos: s.f.repos, allowedChatIds: ['c1'], send: s.deps.send, lang: 'en', today: () => IB_TODAY, now: () => o.at ?? AT_09_40(),

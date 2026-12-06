@@ -5,13 +5,13 @@ import { planView } from './view'
 export type IbPlanRead = Awaited<ReturnType<typeof readForPlan>>
 
 /**
- * Whether the order day's plan is blocked as the run stands (a pause, a hold, a split the calendar expects, an ended cycle, no close): the plan
+ * Whether the order day's plan is blocked as the run stands (a pause, a hold, a split pending or one the calendar expects, an ended cycle, no close): the plan
  * is built with no stored reference and no assumptions, which only the orders depend on.
  */
-export function blockedNow({ parts, cycle, morning, waiting, target, expectedSplit, splitBlock }: IbPlanRead): boolean {
+export function blockedNow({ parts, cycle, morning, waiting, target, expectedSplit, splitBlock, splitPending }: IbPlanRead): boolean {
   return planView({
     run: parts.run, cycle, morning, storedRef: null, date: target, waiting, assumedSplits: [], assumedDays: [], notCountedYet: null, early: [], expectedSplit,
-    splitBlock, splitMismatches: splitMismatchViews(parts, cycle),
+    splitBlock, splitMismatches: splitMismatchViews(parts, cycle), splitPending,
   }).blocked !== null
 }
 

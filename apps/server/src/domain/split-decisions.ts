@@ -1,7 +1,9 @@
 import { addDays, type ISODate } from '@st/calendar'
 import { within } from '../market/price-bar-terms'
+import type { IbCorrectionRepo, IbCorrectionRow, IbRunRepo, IbRunRow } from './ib/repo-types'
 import type { PriceBarRepo, PriceBarStatusRow, PriceSplitRepo, PriceSplitRow, SplitCalendarRepo, SplitCalendarRow } from './repo-types'
 import { addTradingDays, answeredBy, isGone, isOpen, recordedBy, sameRatio, tradingDaysBetween } from './split-calendar'
+import { normTicker } from './ticker'
 
 // What a held ticker's candles wait for (its explanation), and what only the owner can decide. Nothing here is stored: every
 // answer is worked out from the holds, the calendar and the recorded splits when it is asked for.
@@ -80,7 +82,7 @@ export type SplitDecision =
   | { kind: 'prices-changed'; ticker: string; since: string; compared: number | null; differed: number | null; factorPpm: number | null; context: HoldExplanation | null; askedAt: number | null }
   | { kind: 'not-seen'; entry: SplitCalendarRow; told: boolean; restartedOn: ISODate | null }
   | { kind: 'ratios-differ'; entry: SplitCalendarRow; recorded: { effectiveOn: ISODate; numerator: number; denominator: number }; told: boolean }
-export type EntryState = 'upcoming' | 'recorded' | 'owner' | 'waiting' | 'decision' | 'dismissed' | 'gone'
+export type EntryState = 'upcoming' | 'recorded' | 'owner' | 'run' | 'waiting' | 'decision' | 'dismissed' | 'gone'
 
 /**
  * Whether the owner was told of a `ratios-differ` item. The two entry items share the entry's one `asked_at`; a mark older than the
@@ -110,6 +112,9 @@ export interface BoardRepos extends ExplainRepos {
   priceBarRepo: Pick<PriceBarRepo, 'status'>
   /** The first stored day of the ticker, null when it has none. */
   priceHistoryRepo: { oldestDate(ticker: string): Promise<string | null> }
+  /** The IB runs: an active or paused run on a ticker with an entry answers it by its own correction. */
+  ibRunRepo: Pick<IbRunRepo, 'list'>
+  ibCorrectionRepo: Pick<IbCorrectionRepo, 'listForRun'>
 }
 
 export interface SplitBoard {
@@ -134,13 +139,17 @@ const upper = (t: string): string => String(t).trim().toUpperCase()
 // a week holds at least two trading days, so an old entry is not walked day by day
 const pastTwoTradingDays = (day: ISODate, today: ISODate): boolean =>
   (day < today && calendarGap(day, today) >= 7) || tradingDaysBetween(day, today) >= NOT_SEEN_AFTER_TRADING_DAYS
+/** A run's correction answers an entry when it is dated on the entry's day or at most this many trading days after it. */
+const RUN_ANSWER_TRADING_DAYS = 3
+const answersEntry = (e: Pick<SplitCalendarRow, 'effectiveOn'>, c: Pick<IbCorrectionRow, 'effectiveOn'>): boolean =>
+  e.effectiveOn <= c.effectiveOn && calendarGap(e.effectiveOn, c.effectiveOn) <= REACH_CALENDAR_DAYS && tradingDaysBetween(e.effectiveOn, c.effectiveOn) <= RUN_ANSWER_TRADING_DAYS
 const KIND_ORDER = { 'prices-changed': 0, 'not-seen': 1, 'ratios-differ': 2 } as const
 
 /**
  * Everything the Settings page shows for the tracked tickers (the candle job's own list): the open decisions (whatever the age of
  * their entries: an undecided item never drops off), the entries dated from 30 days back with their state plus every entry that has an
  * open decision, and each held ticker's explanation. The decisions are the spec's table: a held ticker with no
- * explanation (`prices-changed`); an entry the provider shows nothing of, two trading days past its day (`not-seen`: not answered,
+ * explanation (`prices-changed`); an entry the provider shows nothing of, two trading days past its day (`not-seen`: not answered by a split row nor by a correction on a run,
  * `ask_after` not in the future, the ticker not held, and the app held prices of the ticker, by the day its candle row was made or its
  * oldest stored daily price, before the entry's day); an entry whose ratio differs by more than 2% from the provider's recorded split
  * near it and was not acknowledged (`ratios-differ`). A gone or dismissed entry is ignored by every rule.
@@ -153,12 +162,22 @@ export async function loadSplitBoard(deps: { repos: BoardRepos; today: ISODate; 
   const [all, rows] = await Promise.all([repos.splitCalendarRepo.listForTickers(tracked, EARLIEST), repos.priceBarRepo.status()])
   const rowOf = new Map(rows.map((r) => [r.ticker, r]))
   const listedFrom = addDays(today, -ENTRIES_BACK_DAYS)
+  // the split and manual corrections of the active and paused IB runs on a ticker, the runs listed once
+  let ibRuns: IbRunRow[] | undefined
+  const runAnswers = async (ticker: string): Promise<IbCorrectionRow[]> => {
+    ibRuns ??= await repos.ibRunRepo.list()
+    const mineRuns = ibRuns.filter((r) => (r.status === 'active' || r.status === 'paused') && normTicker(r.ticker) === ticker)
+    const lists = await Promise.all(mineRuns.map((r) => repos.ibCorrectionRepo.listForRun(r.id)))
+    return lists.flat().filter((c) => c.kind === 'split' || c.kind === 'manual')
+  }
 
   for (const ticker of tracked.sort()) {
     const row = rowOf.get(ticker)
     const mine = all.filter((e) => e.ticker === ticker)
     if (mine.length === 0 && !row?.held) continue
     const splits = await repos.priceSplitRepo.listForTicker(ticker)
+    const answers = mine.length === 0 ? [] : await runAnswers(ticker)
+    const onRun = (e: SplitCalendarRow): boolean => answers.some((c) => answersEntry(e, c))
 
     const found: SplitDecision[] = []
     if (row?.held) {
@@ -194,7 +213,7 @@ export async function loadSplitBoard(deps: { repos: BoardRepos; today: ISODate; 
           recorded: { effectiveOn: recorded.effectiveOn, numerator: recorded.numerator, denominator: recorded.denominator },
         })
         decided.add(e.id)
-      } else if (pastTwoTradingDays(e.effectiveOn, today) && answeredBy(e, splits) === null
+      } else if (pastTwoTradingDays(e.effectiveOn, today) && answeredBy(e, splits) === null && !onRun(e)
         && (e.askAfter === null || e.askAfter <= today) && !row?.held && await heldPricesBefore(e.effectiveOn)) {
         // a ticker started again on or after the fifth trading day before the entry's day was held for the price change this very split
         // brings: the item then says so, as "no price change" would be false
@@ -210,7 +229,7 @@ export async function loadSplitBoard(deps: { repos: BoardRepos; today: ISODate; 
 
     // the table lists the last 30 days; an entry with an open decision stays on it whatever its age
     for (const e of mine.filter((x) => x.effectiveOn >= listedFrom || decided.has(x.id))) {
-      board.entries.push({ row: e, state: entryState(e, splits, decided.has(e.id), today) })
+      board.entries.push({ row: e, state: entryState(e, splits, decided.has(e.id), onRun(e), today) })
     }
   }
   board.decisions.sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind])
@@ -219,12 +238,13 @@ export async function loadSplitBoard(deps: { repos: BoardRepos; today: ISODate; 
 }
 
 // The first that holds: gone, dismissed, needs a decision (a ratios-differ item wins over recorded), recorded by a provider's split,
-// answered by an owner's row only, waiting for the provider (its day is today or past), upcoming.
-function entryState(e: SplitCalendarRow, splits: readonly PriceSplitRow[], decision: boolean, today: ISODate): EntryState {
+// answered by an owner's row only, answered on an IB run, waiting for the provider (its day is today or past), upcoming.
+function entryState(e: SplitCalendarRow, splits: readonly PriceSplitRow[], decision: boolean, onRun: boolean, today: ISODate): EntryState {
   if (isGone(e)) return 'gone'
   if (e.dismissedAt !== null) return 'dismissed'
   if (decision) return 'decision'
   if (recordedBy(e, splits) !== null) return 'recorded'
   if (answeredBy(e, splits) !== null) return 'owner'
+  if (onRun) return 'run'
   return e.effectiveOn <= today ? 'waiting' : 'upcoming'
 }

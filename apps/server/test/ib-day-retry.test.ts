@@ -1,4 +1,5 @@
 import { describe, test, expect } from 'bun:test'
+import { t } from '@st/telegram/i18n'
 import { addIbCorrection } from '../src/domain/ib/corrections'
 import { ensureCycle } from '../src/domain/ib/cycles'
 import type { DayDeps } from '../src/pipeline/day'
@@ -6,29 +7,34 @@ import { runIbMorning } from '../src/pipeline/ib-day'
 import { assumedKit, order } from './ib-assumed-fixture'
 import { IB_PREV, IB_TODAY, ibDaySetup, ibFill, seedCloses, silence } from './ib-day-fixture'
 
-const UNSETTLED = `Tq  TQQQ — No orders today (${IB_TODAY}): the cycle looks finished, but assumed days or an assumed split before its end are not settled yet. Settle them on the run page to start the next cycle.`
+const UNSETTLED = `Tq  TQQQ — No orders yet today (${IB_TODAY}): the cycle looks finished, but assumed days or an assumed split before its end are not settled yet. Settle them on the run page to start the next cycle; its orders then go out.`
 
 const snapshotWithoutRefs = (s: Awaited<ReturnType<typeof ibDaySetup>>) =>
   JSON.stringify([s.f.ib.logs, s.f.ib.holds, s.f.ib.cycles, s.f.ib.runs, s.sent, s.f.notifications], (_k, v) => (typeof v === 'bigint' ? v.toString() : v))
 
 describe('the IB 04:30 job: retries', () => {
-  test('a failing close fetch without last: the run fails and nothing of it is written or sent; the step stores the ticker\'s price; a later pass sends the orders on it', async () => {
+  test('the first pass with no last close skips and holds the day; a later pass sends and lifts the hold', async () => {
     const restore = silence()
     try {
       const s = await ibDaySetup({}, { close: 'throw' })
       await seedCloses(s.f, 'TQQQ', [['2026-12-04', 100_000n]])
-      const before = snapshotWithoutRefs(s)
-      expect(await runIbMorning(s.deps, { last: false })).toEqual({ sent: 0, paused: 0, skipped: 0, failed: 1 })
-      expect(snapshotWithoutRefs(s)).toBe(before)
+      expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ sent: 0, paused: 0, skipped: 1, failed: 0 })
+      expect(s.f.ib.logs.map((l) => [l.kind, l.tradeDate])).toEqual([['skipped', IB_TODAY]])
+      expect(s.f.ib.holds).toEqual([{ id: expect.any(Number), runId: s.runId, fromDate: IB_TODAY, toDate: '2026-12-09', reason: 'no-data' }])
+      expect(s.sent).toHaveLength(1)
+      expect(s.sent[0]).toContain(t('ib-skipped-retry', 'en', { until: '15:00' }))
+      expect(s.sent[0]).toContain(t('ib-skipped-held', 'en'))
+      expect(s.f.notifications).toHaveLength(1)
       expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 101_000n, source: 'premarket' }])
       expect(s.preCalls).toEqual([['TQQQ', IB_TODAY]])
 
       s.deps.fetchLastClose = async () => ({ date: IB_PREV, close: 100_000n })
-      expect(await runIbMorning(s.deps, { last: false })).toEqual({ sent: 1, paused: 0, skipped: 0, failed: 0 })
-      expect(s.sent).toHaveLength(1)
-      expect(s.sent[0]).toContain('pre-market')
+      expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ sent: 1, paused: 0, skipped: 0, failed: 0 })
+      expect(s.sent).toHaveLength(2)
+      expect(s.sent[1]).toContain('pre-market')
       expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 101_000n, source: 'premarket' }])
-      expect(s.f.ib.logs.map((l) => l.kind)).toEqual(['morning'])
+      expect(s.f.ib.logs.map((l) => l.kind)).toEqual(['skipped', 'morning'])
+      expect(s.f.ib.holds).toEqual([])
     } finally {
       restore()
     }
@@ -39,7 +45,7 @@ describe('the IB 04:30 job: retries', () => {
     try {
       const s = await ibDaySetup({}, { close: 'throw' })
       await seedCloses(s.f, 'TQQQ', [['2026-12-04', 100_000n]])
-      expect(await runIbMorning(s.deps, { last: true })).toEqual({ sent: 0, paused: 0, skipped: 1, failed: 0 })
+      expect(await runIbMorning(s.deps, { kind: 'retry' })).toEqual({ sent: 0, paused: 0, skipped: 1, failed: 0 })
       expect(s.f.ib.holds).toEqual([{ id: expect.any(Number), runId: s.runId, fromDate: IB_TODAY, toDate: '2026-12-09', reason: 'no-data' }])
       expect(s.f.ib.logs.map((l) => [l.kind, l.tradeDate])).toEqual([['skipped', IB_TODAY]])
       expect(JSON.parse(s.f.ib.logs[0]!.stateJson)).toMatchObject({ blocked: 'no-close', cycleSeq: 1 })
@@ -56,12 +62,12 @@ describe('the IB 04:30 job: retries', () => {
     }
   })
 
-  test('last: a second final pass the same morning writes and sends nothing more', async () => {
+  test('last: a second retry pass the same morning writes and sends nothing more and counts the run failed', async () => {
     const restore = silence()
     try {
       const s = await ibDaySetup({}, { close: 'throw' })
-      await runIbMorning(s.deps, { last: true })
-      expect(await runIbMorning(s.deps, { last: true })).toEqual({ sent: 0, paused: 0, skipped: 0, failed: 0 })
+      await runIbMorning(s.deps, { kind: 'retry' })
+      expect(await runIbMorning(s.deps, { kind: 'retry' })).toEqual({ sent: 0, paused: 0, skipped: 0, failed: 1 })
       expect(s.f.ib.logs).toHaveLength(1)
       expect(s.f.ib.holds).toHaveLength(1)
       expect(s.sent).toHaveLength(1)
@@ -87,7 +93,7 @@ describe('the IB 04:30 job: retries', () => {
       expect(control).toMatchObject({ mode: 'reverse', reverseDay: 2, reverseEnteredOn: IB_TODAY })
 
       const s = await withFill('throw')
-      expect(await runIbMorning(s.deps, { last: true })).toEqual({ sent: 0, paused: 0, skipped: 1, failed: 0 })
+      expect(await runIbMorning(s.deps, { kind: 'retry' })).toEqual({ sent: 0, paused: 0, skipped: 1, failed: 0 })
       expect(await dayOf(s)).toMatchObject({ mode: 'reverse', reverseDay: 1, reverseEnteredOn: '2026-12-09' })
     } finally {
       restore()
@@ -102,10 +108,9 @@ describe('the IB 04:30 job: a cycle that ended on an earlier morning', () => {
     s.f.ib.cycles[0]!.startDate = '2026-12-02'
     await ibFill(s.f, s.runId, 'buy', 1, 19_999_900n, '2026-12-03')
     await ibFill(s.f, s.runId, 'sell', 1, 1n, '2026-12-03')
-    expect(await runIbMorning(s.deps, { last: false })).toEqual({ sent: 0, paused: 0, skipped: 1, failed: 0 })
-    for (const last of [false, true]) {
-      expect(await runIbMorning(s.deps, { last })).toEqual({ sent: 0, paused: 0, skipped: 0, failed: 0 })
-    }
+    expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ sent: 0, paused: 0, skipped: 1, failed: 0 })
+    expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ sent: 0, paused: 0, skipped: 0, failed: 0 })
+    expect(await runIbMorning(s.deps, { kind: 'retry' })).toBe('idle') // a run skipped no-funds is served
     expect(s.f.ib.logs.map((l) => [l.kind, l.tradeDate])).toEqual([['skipped', IB_TODAY]])
     expect(JSON.parse(s.f.ib.logs[0]!.stateJson)).toMatchObject({ blocked: 'no-funds', kind: 'cycle-ended', cycleSeq: 1 })
     expect(s.f.ib.holds).toEqual([])
@@ -125,33 +130,39 @@ describe('the IB 04:30 job: a run waiting to be settled', () => {
     return s
   }
 
-  test('a waiting run is retried without a row or a message', async () => {
+  test('a waiting run is skipped at the first pass with the waiting message and no hold; later passes count it failed; once answered a later pass sends', async () => {
     const restore = silence()
     try {
       const s = await waitingRun()
-      expect(await runIbMorning(s.deps, { last: false })).toEqual({ sent: 0, paused: 0, skipped: 0, failed: 1 })
-      expect(s.f.ib.logs).toEqual([])
+      expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ sent: 0, paused: 0, skipped: 1, failed: 0 })
+      expect(s.f.ib.logs.map((l) => [l.kind, l.tradeDate])).toEqual([['skipped', IB_TODAY]])
       expect(s.f.ib.holds).toEqual([])
       expect(s.f.ib.cycles).toHaveLength(1)
-      expect(s.sent).toEqual([])
-      expect(s.f.notifications).toEqual([])
+      expect(s.sent).toHaveLength(1)
+      expect(s.sent[0]).toContain(t('ib-skipped-retry', 'en', { until: '15:00' }))
+      expect(s.sent[0]).not.toContain(t('ib-skipped-held', 'en'))
+      expect(s.f.notifications).toHaveLength(1)
+      expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ sent: 0, paused: 0, skipped: 0, failed: 1 })
+      expect(await runIbMorning(s.deps, { kind: 'retry' })).toEqual({ sent: 0, paused: 0, skipped: 0, failed: 1 })
+      expect(s.f.ib.logs).toHaveLength(1)
+      expect(s.sent).toHaveLength(1)
 
       const run = (await s.f.repos.ibRunRepo.get(s.runId))!
       await addIbCorrection(run, { kind: 'split', effectiveOn: '2026-12-03' }, { repos: s.f.repos, now: { today: IB_TODAY, time: '04:45' } }, { acceptCycleEnd: true })
-      expect(await runIbMorning(s.deps, { last: false })).toEqual({ sent: 1, paused: 0, skipped: 0, failed: 0 })
-      expect(s.f.ib.logs.map((l) => [l.kind, JSON.parse(l.stateJson).cycleSeq])).toEqual([['morning', 2]])
-      expect(s.sent).toHaveLength(1)
-      expect(s.sent[0]).toContain('Buy ')
+      expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ sent: 1, paused: 0, skipped: 0, failed: 0 })
+      expect(s.f.ib.logs.map((l) => [l.kind, JSON.parse(l.stateJson).cycleSeq])).toEqual([['skipped', 1], ['morning', 2]])
+      expect(s.sent).toHaveLength(2)
+      expect(s.sent[1]).toContain('Buy ')
     } finally {
       restore()
     }
   })
 
-  test('the last pass skips it with the unsettled message and no hold', async () => {
+  test('the first pass skips it with the unsettled message and no hold', async () => {
     const restore = silence()
     try {
       const s = await waitingRun()
-      expect(await runIbMorning(s.deps, { last: true })).toEqual({ sent: 0, paused: 0, skipped: 1, failed: 0 })
+      expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ sent: 0, paused: 0, skipped: 1, failed: 0 })
       expect(s.f.ib.logs.map((l) => [l.kind, l.tradeDate])).toEqual([['skipped', IB_TODAY]])
       expect(JSON.parse(s.f.ib.logs[0]!.stateJson)).toMatchObject({ blocked: 'unsettled', kind: 'cycle-ended', cycleSeq: 1 })
       expect(s.f.ib.holds).toEqual([])
@@ -159,7 +170,7 @@ describe('the IB 04:30 job: a run waiting to be settled', () => {
       // The message explains the split the run waits on and carries its button.
       expect(s.sent).toHaveLength(1)
       expect(s.sent[0]!.split('\n')).toEqual([
-        UNSETTLED,
+        `${UNSETTLED} The app keeps trying until 15:00 New York.`,
         'The provider reports a 2-for-1 split on 2026-12-03. Assumed until you answer: 20 shares at $50.00, was 10 at $100.00.',
         'Answer with the button, or on the run page: split as assumed, fix shares and price, or no split.',
       ])
@@ -168,7 +179,7 @@ describe('the IB 04:30 job: a run waiting to be settled', () => {
       expect(s.f.notifications[0]).toMatchObject({ runId: s.runId, text: s.sent[0] })
       expect((await s.f.repos.ibRunRepo.get(s.runId))).toMatchObject({ status: 'active', holdReason: null })
 
-      expect(await runIbMorning(s.deps, { last: true })).toEqual({ sent: 0, paused: 0, skipped: 0, failed: 0 })
+      expect(await runIbMorning(s.deps, { kind: 'retry' })).toEqual({ sent: 0, paused: 0, skipped: 0, failed: 1 })
       expect(s.f.ib.logs).toHaveLength(1)
       expect(s.sent).toHaveLength(1)
     } finally {
@@ -179,9 +190,8 @@ describe('the IB 04:30 job: a run waiting to be settled', () => {
   test('paused while waiting: one paused row dated today, however many passes', async () => {
     const s = await waitingRun()
     await s.f.repos.ibRunRepo.updateStatus(s.runId, 'paused', null)
-    for (const last of [false, true]) {
-      expect(await runIbMorning(s.deps, { last })).toEqual({ sent: 0, paused: 1, skipped: 0, failed: 0 })
-    }
+    expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ sent: 0, paused: 1, skipped: 0, failed: 0 })
+    expect(await runIbMorning(s.deps, { kind: 'retry' })).toBe('idle')
     expect(s.f.ib.logs.map((l) => [l.kind, l.tradeDate])).toEqual([['paused', IB_TODAY]])
     expect(JSON.parse(s.f.ib.logs[0]!.stateJson)).toMatchObject({ blocked: 'paused', kind: 'cycle-ended', cycleSeq: 1 })
     expect(s.f.ib.cycles).toHaveLength(1)
@@ -202,33 +212,33 @@ describe('the IB 04:30 job: a run waiting on an assumed sell-out', () => {
   const rows = (s: Awaited<ReturnType<typeof ibDaySetup>>) => s.f.ib.logs.map((l) => [l.kind, l.tradeDate, JSON.parse(l.stateJson).cycleSeq])
   const SENT_BEFORE = ['morning', IB_PREV, 1]
 
-  test('it is retried without a row or a message; once the fills are booked a later pass sends the next cycle\'s orders', async () => {
+  test('it is skipped at the first pass with the waiting message; once the fills are booked a later pass sends the next cycle\'s orders', async () => {
     const restore = silence()
     try {
       const s = await assumedSoldOut()
-      expect(await runIbMorning(s.deps, { last: false })).toEqual({ sent: 0, paused: 0, skipped: 0, failed: 1 })
-      expect(rows(s)).toEqual([SENT_BEFORE])
+      expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ sent: 0, paused: 0, skipped: 1, failed: 0 })
+      expect(rows(s)).toEqual([SENT_BEFORE, ['skipped', IB_TODAY, 1]])
       expect(s.f.ib.holds).toEqual([])
       expect(s.f.ib.cycles).toHaveLength(1)
-      expect(s.sent).toEqual([])
-      expect(s.f.notifications).toEqual([])
+      expect(s.sent).toHaveLength(1)
+      expect(s.f.notifications).toHaveLength(1)
 
       await ibFill(s.f, s.runId, 'sell', 10, 1_100_000n, IB_PREV)
-      expect(await runIbMorning(s.deps, { last: false })).toEqual({ sent: 1, paused: 0, skipped: 0, failed: 0 })
-      expect(rows(s)).toEqual([SENT_BEFORE, ['morning', IB_TODAY, 2]])
+      expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ sent: 1, paused: 0, skipped: 0, failed: 0 })
+      expect(rows(s)).toEqual([SENT_BEFORE, ['skipped', IB_TODAY, 1], ['morning', IB_TODAY, 2]])
       expect(s.f.ib.cycles).toHaveLength(2)
-      expect(s.sent).toHaveLength(1)
-      expect(s.sent[0]).toContain('Buy ')
+      expect(s.sent).toHaveLength(2)
+      expect(s.sent[1]).toContain('Buy ')
     } finally {
       restore()
     }
   })
 
-  test('the last pass skips it with the unsettled message, no orders and no hold', async () => {
+  test('the first pass skips it with the unsettled message, no orders and no hold', async () => {
     const restore = silence()
     try {
       const s = await assumedSoldOut()
-      expect(await runIbMorning(s.deps, { last: true })).toEqual({ sent: 0, paused: 0, skipped: 1, failed: 0 })
+      expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ sent: 0, paused: 0, skipped: 1, failed: 0 })
       expect(rows(s)).toEqual([SENT_BEFORE, ['skipped', IB_TODAY, 1]])
       expect(JSON.parse(s.f.ib.logs[1]!.stateJson)).toMatchObject({ blocked: 'unsettled', kind: 'cycle-ended', cycleSeq: 1 })
       expect(JSON.parse(s.f.ib.logs[1]!.ordersJson)).toEqual([])
@@ -237,7 +247,7 @@ describe('the IB 04:30 job: a run waiting on an assumed sell-out', () => {
       // The message lists the assumed day the run waits on and carries the "Filled as assumed" button.
       expect(s.sent).toHaveLength(1)
       expect(s.sent[0]!.split('\n')).toEqual([
-        UNSETTLED,
+        `${UNSETTLED} The app keeps trying until 15:00 New York.`,
         '2026-12-07: the fills are not booked. Assumed from the close $110.00:',
         '  filled      Sell LOC 10 @ $105.00 (quarter sell) → 10 @ $110.00',
         'Settle this with the button, on the run page, or by booking the fills.',
@@ -247,7 +257,7 @@ describe('the IB 04:30 job: a run waiting on an assumed sell-out', () => {
       expect(s.f.notifications[0]).toMatchObject({ runId: s.runId, text: s.sent[0] })
       expect((await s.f.repos.ibRunRepo.get(s.runId))).toMatchObject({ status: 'active', holdReason: null })
 
-      expect(await runIbMorning(s.deps, { last: true })).toEqual({ sent: 0, paused: 0, skipped: 0, failed: 0 })
+      expect(await runIbMorning(s.deps, { kind: 'retry' })).toEqual({ sent: 0, paused: 0, skipped: 0, failed: 1 })
       expect(s.f.ib.logs).toHaveLength(2)
       expect(s.sent).toHaveLength(1)
     } finally {
@@ -255,14 +265,14 @@ describe('the IB 04:30 job: a run waiting on an assumed sell-out', () => {
     }
   })
 
-  test('the last pass says it in Korean too', async () => {
+  test('the first pass says it in Korean too', async () => {
     const restore = silence()
     try {
       const s = await assumedSoldOut({ digestLang: 'ko' })
-      expect(await runIbMorning(s.deps, { last: true })).toEqual({ sent: 0, paused: 0, skipped: 1, failed: 0 })
+      expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ sent: 0, paused: 0, skipped: 1, failed: 0 })
       expect(s.sent).toHaveLength(1)
       expect(s.sent[0]!.split('\n')).toEqual([
-        `Tq  TQQQ — 오늘(${IB_TODAY}) 주문이 없습니다: 사이클이 끝난 것으로 보이지만 그 전에 체결 여부를 가정하고 있는 날이나 가정한 분할이 아직 확정되지 않았습니다. 런 페이지에서 확정하면 다음 사이클이 시작됩니다.`,
+        `Tq  TQQQ — 오늘(${IB_TODAY}) 주문이 아직 나가지 않았습니다: 사이클이 끝난 것으로 보이지만 그 전에 체결 여부를 가정하고 있는 날이나 가정한 분할이 아직 확정되지 않았습니다. 런 페이지에서 확정하면 다음 사이클이 시작되고 그 주문이 나갑니다. 앱은 뉴욕 시간 15:00까지 계속 시도합니다.`,
         '2026-12-07: 체결이 기록되지 않았습니다. 종가 $110.00 기준으로 가정합니다:',
         '  체결  매도 LOC 10주 @ $105.00 (쿼터 매도) → 10주 @ $110.00',
         '버튼으로, 런 페이지에서, 또는 체결을 기록해서 확정하세요.',

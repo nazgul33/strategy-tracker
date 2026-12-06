@@ -58,7 +58,7 @@ describe('a message with many assumed days', () => {
     const chunks = renderIbWaiting({ runId: 200001, name: 'Soxl', ticker: 'SOXL', date: '2026-12-08', assumedSplits: [], assumedDays: DAYS }, 'en')
     expectWholeBlocks(chunks)
     const all = linesOf(chunks)
-    expect(all[0]).toContain('Soxl  SOXL — No orders today (2026-12-08)')
+    expect(all[0]).toContain('Soxl  SOXL — No orders yet today (2026-12-08)')
     expect(all.slice(1, -1)).toEqual(DAYS.flatMap(blockOf))
     expect(all.at(-1)).toBe('Settle this with the button, on the run page, or by booking the fills.')
   })

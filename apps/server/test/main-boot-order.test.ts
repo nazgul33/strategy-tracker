@@ -17,6 +17,14 @@ test('main reports the boot sweep\'s expired screenshots after the bot exists', 
   expect(src.indexOf(call)).toBeGreaterThan(src.indexOf('await runBootSweeps('))
 })
 
+test('main runs the IB start-up pass after it starts the jobs, without awaiting it', async () => {
+  const src = await Bun.file(new URL('../src/main.ts', import.meta.url)).text()
+  const call = 'void runIbStartupPass('
+  expect(src).toContain(call)
+  expect(src.indexOf(call)).toBeGreaterThan(src.indexOf('startJobs('))
+  expect(src).not.toContain('await runIbStartupPass(')
+})
+
 test('the HTTP server allows 255 idle seconds, and the capture deps read the time limit from settings on every capture', async () => {
   const src = await Bun.file(new URL('../src/main.ts', import.meta.url)).text()
   expect(src).toMatch(/Bun\.serve\(\{\s*port: env\.port,\s*idleTimeout: 255,/)

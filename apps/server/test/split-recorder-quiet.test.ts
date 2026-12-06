@@ -64,8 +64,11 @@ describe('makeSplitRecorder: nothing to fetch', () => {
     expect(await s.f.repos.ibRefPriceRepo.get('AAA', '2026-12-15')).toMatchObject({ price: 198_000n, source: 'last-close' })
   })
 
-  it('does not call onRecorded for a split recorded without a fetch', async () => {
-    for (const { s } of await recordedWithoutFetch()) expect(s.told).toEqual([])
+  it('a split recorded without a fetch runs the steps alone, with no notice', async () => {
+    for (const { s, on } of await recordedWithoutFetch()) {
+      expect(s.told.map(([split]) => split.effectiveOn)).toEqual([on])
+      expect(s.contexts).toMatchObject([{ announce: false, alone: true }])
+    }
   })
 
   it('calls onRecorded(split, true) when a no-fetch record replaces an owner\'s split', async () => {

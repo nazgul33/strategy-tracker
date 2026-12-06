@@ -35,7 +35,7 @@ async function sinceWednesday() {
 describe('the IB 04:30 job: the message explains the assumed days', () => {
   test('the morning\'s orders are computed on yesterday\'s assumed fill, and the message says so', async () => {
     const s = await mondaySent()
-    expect(await runIbMorning(s.deps, { last: false })).toEqual(SENT_ONE)
+    expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual(SENT_ONE)
     expect(s.sent).toHaveLength(1)
     expect(linesOf(s).slice(0, 5)).toEqual([
       HEAD,
@@ -49,7 +49,7 @@ describe('the IB 04:30 job: the message explains the assumed days', () => {
     // The same run with that fill booked: Monday is settled, and the rest of the message and the orders are the same.
     const booked = await mondaySent()
     await booked.kit.fill('buy', 9, 105_000n, IB_PREV)
-    expect(await runIbMorning(booked.deps, { last: false })).toEqual(SENT_ONE)
+    expect(await runIbMorning(booked.deps, { kind: 'early' })).toEqual(SENT_ONE)
     expect(linesOf(booked)).toEqual([HEAD, ...linesOf(s).slice(4)])
     expect(JSON.parse(s.f.ib.logs.at(-1)!.ordersJson)).toEqual(JSON.parse(booked.f.ib.logs.at(-1)!.ordersJson))
     expect(JSON.parse(s.f.ib.logs.at(-1)!.ordersJson).length).toBeGreaterThan(0)
@@ -58,7 +58,7 @@ describe('the IB 04:30 job: the message explains the assumed days', () => {
 
   test('the message says it in Korean', async () => {
     const s = await mondaySent(105_000n, { digestLang: 'ko' })
-    expect(await runIbMorning(s.deps, { last: false })).toEqual(SENT_ONE)
+    expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual(SENT_ONE)
     expect(linesOf(s).slice(1, 5)).toEqual([
       '2026-12-07: 체결이 기록되지 않았습니다. 종가 $10.50 기준으로 가정합니다:',
       '  체결  매수 LOC 9주 @ $11.00 (메인 행) → 9주 @ $10.50',
@@ -75,7 +75,7 @@ describe('the IB 04:30 job: the message explains the assumed days', () => {
     await s.kit.close(THU, 105_000n)
     await s.kit.sent(IB_PREV, '{not json')
     await s.kit.close(IB_PREV, 100_000n)
-    expect(await runIbMorning(s.deps, { last: false })).toEqual(SENT_ONE)
+    expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual(SENT_ONE)
     expect(linesOf(s).slice(1, 6)).toEqual([
       '2026-12-03: the fills are not booked. Assumed from the close $10.50:',
       '  filled      Buy LOC 9 @ $11.00 (main row) → 9 @ $10.50',
@@ -88,7 +88,7 @@ describe('the IB 04:30 job: the message explains the assumed days', () => {
 
   test('yesterday with nothing assumed filled is said too, and the button settles it', async () => {
     const s = await mondaySent(120_000n)
-    expect(await runIbMorning(s.deps, { last: false })).toEqual(SENT_ONE)
+    expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual(SENT_ONE)
     expect(linesOf(s).slice(1, 4)).toEqual([
       '2026-12-07: the fills are not booked. At the close $12.00 no order is assumed filled.',
       HOW,
@@ -102,7 +102,7 @@ describe('the IB 04:30 job: the message explains the assumed days', () => {
     const kit = assumedKit(s.f, s.runId)
     await kit.sent(IB_PREV, '{not json')
     await kit.close(IB_PREV, 100_000n)
-    expect(await runIbMorning(s.deps, { last: false })).toEqual(SENT_ONE)
+    expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual(SENT_ONE)
     expect(linesOf(s).slice(1, 4)).toEqual([
       '2026-12-07: that day\'s sent orders cannot be read. Nothing is assumed; book that day\'s fills on the run page.',
       'Today\'s orders build on this. Settle it on the run page, or by booking the fills.',
@@ -113,7 +113,7 @@ describe('the IB 04:30 job: the message explains the assumed days', () => {
 
   test('a morning with nothing assumed has no block and no button', async () => {
     const s = await ibDaySetup()
-    expect(await runIbMorning(s.deps, { last: false })).toEqual(SENT_ONE)
+    expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual(SENT_ONE)
     expect(linesOf(s).slice(0, 2)).toEqual([HEAD, 'Mode: first buy'])
     expect(s.sent[0]).not.toContain('not booked')
     expect(s.sent[0]).not.toContain('Today\'s orders build on this.')
@@ -122,7 +122,7 @@ describe('the IB 04:30 job: the message explains the assumed days', () => {
 
   test('the log row keeps the assumed days, and the notice the whole message', async () => {
     const s = await mondaySent()
-    expect(await runIbMorning(s.deps, { last: false })).toEqual(SENT_ONE)
+    expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual(SENT_ONE)
     expect(s.f.ib.logs.at(-1)).toMatchObject({ tradeDate: IB_TODAY, kind: 'morning' })
     expect(stateOf(s).assumedDays).toEqual([{
       date: IB_PREV, close: '105000', high: null, flag: null, open: true,
@@ -138,7 +138,7 @@ describe('the IB 04:30 job: the message explains the assumed days', () => {
     await s.kit.close(FRI, 105_000n)
     await s.kit.sent(IB_PREV, [order('buy', 'loc', 'average', 105_000n, 8)])
     await s.kit.close(IB_PREV, 104_000n, 106_000n)
-    expect(await runIbMorning(s.deps, { last: false })).toEqual(SENT_ONE)
+    expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual(SENT_ONE)
     expect(linesOf(s).slice(1, 7)).toEqual([
       '2026-12-04: the fills are not booked. Assumed from the close $10.50:',
       '  filled      Buy LOC 9 @ $11.00 (main row) → 9 @ $10.50',
@@ -156,7 +156,7 @@ describe('the IB 04:30 job: the message explains the assumed days', () => {
     // Monday's close is stored on the new basis ($5.25); on Monday itself the share traded at twice that.
     const s = await mondaySent(52_500n, {}, { premarket: 52_500n })
     await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: IB_TODAY, numerator: 2, denominator: 1 }, [])
-    expect(await runIbMorning(s.deps, { last: false })).toEqual(SENT_ONE)
+    expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual(SENT_ONE)
     expect(linesOf(s).slice(1, 7)).toEqual([
       'The provider reports a 2-for-1 split on 2026-12-08. Assumed until you answer: 18 shares at $5.25, was 9 at $10.50.',
       'Answer with the button, or on the run page: split as assumed, fix shares and price, or no split.',
@@ -184,7 +184,7 @@ describe('the IB 04:30 job: a message longer than one Telegram message', () => {
       await kit.sent(day, [order('buy', 'loc', 'main', 110_000n, 1), ...sells])
       await kit.close(day, 105_000n, 106_000n)
     }
-    expect(await runIbMorning(s.deps, { last: false })).toEqual(SENT_ONE)
+    expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual(SENT_ONE)
     expect(s.sent.length).toBeGreaterThan(2)
     for (const part of s.sent) {
       expect(part.length).toBeLessThanOrEqual(4000)
@@ -205,9 +205,8 @@ describe('the IB 04:30 job: a run that was sent today', () => {
   test('a run whose orders were resent this morning is not sent again by a later pass', async () => {
     const s = await ibDaySetup()
     await assumedKit(s.f, s.runId).sent(IB_TODAY, [BUY], { kind: 'resend' })
-    for (const last of [false, true]) {
-      expect(await runIbMorning(s.deps, { last })).toEqual({ sent: 0, paused: 0, skipped: 0, failed: 0 })
-    }
+    expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ sent: 0, paused: 0, skipped: 0, failed: 0 })
+    expect(await runIbMorning(s.deps, { kind: 'retry' })).toBe('idle')
     expect(s.sent).toEqual([])
     expect(s.f.notifications).toEqual([])
     expect(s.f.ib.logs.map((l) => [l.kind, l.tradeDate])).toEqual([['resend', IB_TODAY]])
@@ -217,7 +216,7 @@ describe('the IB 04:30 job: a run that was sent today', () => {
   test('a resend row of an earlier day does not stop today\'s pass', async () => {
     const s = await ibDaySetup()
     await assumedKit(s.f, s.runId).sent(IB_PREV, [BUY], { kind: 'resend' })
-    expect(await runIbMorning(s.deps, { last: false })).toEqual(SENT_ONE)
+    expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual(SENT_ONE)
     expect(s.sent).toHaveLength(1)
     expect(s.sent[0]).toContain(HEAD)
     expect(s.f.ib.logs.map((l) => [l.kind, l.tradeDate])).toEqual([['resend', IB_PREV], ['morning', IB_TODAY]])
@@ -226,7 +225,7 @@ describe('the IB 04:30 job: a run that was sent today', () => {
   test('a provisional row for today does not stop the pass', async () => {
     const s = await ibDaySetup()
     await s.f.repos.ibDayLogRepo.insert({ runId: s.runId, tradeDate: IB_TODAY, kind: 'provisional', stateJson: '{"cycleSeq":1}', ordersJson: '[]', explainJson: '[]', engineVersion: 3 })
-    expect(await runIbMorning(s.deps, { last: false })).toEqual(SENT_ONE)
+    expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual(SENT_ONE)
     expect(s.sent).toHaveLength(1)
     expect(s.f.ib.logs.map((l) => l.kind)).toEqual(['provisional', 'morning'])
   })

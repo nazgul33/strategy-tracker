@@ -15,7 +15,7 @@ async function logged(shares = 175, close07 = 100_000n) {
   await seedCloses(s.f, 'TQQQ', [['2026-12-03', 100_000n], ['2026-12-04', 100_000n], ['2026-12-07', close07], ['2026-12-08', 100_000n]])
   const restore = silence()
   try {
-    expect(await runIbMorning(s.deps, { last: false })).toMatchObject({ sent: 1 })
+    expect(await runIbMorning(s.deps, { kind: 'early' })).toMatchObject({ sent: 1 })
   } finally {
     restore()
   }

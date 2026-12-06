@@ -84,6 +84,7 @@ The board ([Split decisions](split-decisions.md#the-board)) gives each entry it 
 | `decision` | an open `not-seen` or `ratios-differ` item ([Split decisions](split-decisions.md#not-seen)) |
 | `recorded` | a provider's split near it (`recordedBy`) |
 | `owner` | answered by an owner's split only |
+| `run` | answered on an Infinite Buying run: an `active` or `paused` run on the ticker has a `split` or `manual` correction on the entry's day or up to three trading days after it ([Split decisions](split-decisions.md#not-seen)) |
 | `waiting` | its day is today or past |
 | `upcoming` | its day is after today |
 
@@ -122,19 +123,20 @@ The diagram shows the usual moves; the precedence table above is authoritative (
 - Spec: `docs/superpowers/specs/2026-12-01-split-calendar-design.md` (Decisions)
 
 ## The calendar job
-`runSplitCalendar` (`DayDeps.splitCalendar` is `SplitCalendarDeps`: `fetch(from)`, `repo`, `settings` and `ownerTickers`, wired in `apps/server/src/main.ts` with `fetchSplitCalendar`) runs every day, weekends included, at 04:15, 12:15 and 20:15 New York (`15 4,12,20 * * *` in `apps/server/src/pipeline/wire.ts`: before the 04:30 job, clear of the candle runs). Nothing runs at start-up, so the first read after a start is the next of those times. In order:
+`runSplitCalendar` (`DayDeps.splitCalendar` is `SplitCalendarDeps`: `fetch(from)`, `repo`, `settings` and `ownerTickers`, wired in `apps/server/src/main.ts` with `fetchSplitCalendar`) runs every day, weekends included, at 04:15, 12:15 and 20:15 New York (`15 4,12,20 * * *` in `apps/server/src/pipeline/wire.ts`: before the 04:30 job, clear of the candle runs). The IB start-up pass reads it once first, when the stored read time is behind the latest slot passed ([what runs at start-up](jobs.md#what-runs-at-start-up)); no other start-up step does, so a start outside that pass's window waits for the next of those times. In order:
 1. Without the dependency it answers `off` (it is optional, like `DayDeps.priceBars`).
 2. It asks for the splits from 14 calendar days back, counted from New York's date (180 days back while the table is empty, `isEmpty`).
 3. A read that is not complete throws in the fetch and is `failed` (logged): nothing changes, the read time stays and the stored entries keep counting.
 4. [The mass-miss check](#a-read-that-lacks-most-of-the-listed-entries-is-refused) may refuse the answer.
 5. It applies the complete answer (`applyAnswer`).
 6. It stores the read time (`splitCalendarReadAt`, the job's instant); a failure to store it is logged and the read stands.
-7. It tells the owner: [the advance notice](#the-advance-notice) (`notifySplitCalendar`), then the decision messages (`notifySplitDecisions`, [Split decisions](split-decisions.md#the-decision-messages)).
+7. It sends the orders the gone entries held back: for every ticker of an active IB run (read before step 5) with an entry that this read turned gone (gone after the answer, not before), it calls `sendWaitingOrders` (label `a calendar read`, [the sender](../strategies/ib/split-expected.md#the-waiting-orders-sender)) before the notices, so the orders message comes first. The runs it sent, by ticker, go to the notice. A failure here is logged (`[split-calendar] sending the orders of the entries gone failed:`) and the read goes on. The sender stops at the day's real close, so the 20:15 read sends nothing, and a second read finds nothing waiting. The sender takes each run's lock itself and the read holds none.
+8. It tells the owner: [the advance notice](#the-advance-notice) (`notifySplitCalendar`), then the decision messages (`notifySplitDecisions`, [Split decisions](split-decisions.md#the-decision-messages)).
 
-It answers `{ rows, announced }` (the rows of the answer and the entries told; the cron logs `split calendar: N rows, N told`). It takes no run lock, changes no run, order or price and never throws: anything that throws is logged and answers `failed`. The job table is in `docs/agentic_dev/shared/jobs.md`.
-- Code: `apps/server/src/pipeline/split-calendar.ts` (`runSplitCalendar`, `SplitCalendarDeps`, `LOOK_BACK_DAYS`, `FIRST_LOOK_BACK_DAYS`), `apps/server/src/pipeline/wire.ts` (`runSplitCalendar`), `apps/server/src/main.ts` (`fetchSplitCalendar`), `apps/server/src/pipeline/day.ts` (`DayDeps`)
-- Tests: `apps/server/test/split-calendar-job.test.ts`
-- Spec: `docs/superpowers/specs/2026-12-01-split-calendar-design.md` (The calendar)
+It answers `{ rows, announced }` (the rows of the answer and the entries told; the cron logs `split calendar: N rows, N told`). It takes no run lock itself and changes no run or price (the sender of step 7 logs the sent orders and lifts the run's day hold) and never throws: anything that throws is logged and answers `failed`. The job table is in `docs/agentic_dev/shared/jobs.md`.
+- Code: `apps/server/src/pipeline/split-calendar.ts` (`runSplitCalendar`, `SplitCalendarDeps`, `LOOK_BACK_DAYS`, `FIRST_LOOK_BACK_DAYS`, `goneBefore`, `sendForGone`), `apps/server/src/pipeline/wire.ts` (`runSplitCalendar`), `apps/server/src/main.ts` (`fetchSplitCalendar`), `apps/server/src/pipeline/day.ts` (`DayDeps`)
+- Tests: `apps/server/test/split-calendar-job.test.ts`, `apps/server/test/split-calendar-job-send.test.ts`
+- Spec: `docs/superpowers/specs/2026-12-01-split-calendar-design.md` (The calendar), `docs/superpowers/specs/2026-12-06-ib-split-mornings-design.md`
 
 ## A read that lacks most of the listed entries is refused
 Before it applies an answer, the job counts the stored rows of the source dated from New York's today on that the last answers listed (`missed` 0, `listedKeys`). When they number ten or more (`MASS_MISS_FROM`) and the answer lacks more than half of them, the read is `failed`, with one `[split-calendar] read refused` log line naming the two counts: a list that dropped most of its rows at once failed, it did not postpone them. Nothing is applied and no read time is stored. Fewer than ten such rows are read as they are, so a quiet calendar that really drops every row still counts its misses.
@@ -144,10 +146,10 @@ Before it applies an answer, the job counts the stored rows of the source dated 
 ## The advance notice
 `notifySplitCalendar` runs after a complete read only. It looks at the entries of the tracked tickers (the candle job's list, `tickerList` in `apps/server/src/pipeline/price-bars.ts`: the tickers of the active and paused runs, the owner's list and, when the candle job is wired, the sim tickers) and sends, through `broadcastNotice` with kind `split-calendar` (`docs/agentic_dev/shared/notices.md`):
 - one message for each entry that is open, dated today or later and not announced: `calendar-split` ("Split calendar: {ticker} {numerator}-for-{denominator} on {date}. {runs}"), or `calendar-split-unread` when the ratio could not be read ("Split calendar: {ticker} lists a split on {date} whose ratio could not be read ("{text}"). {runs}", the text quoted). `{runs}` is `calendar-runs` ("Runs on this ticker: {list}.", each run as `#id name`) or `calendar-no-run` ("No run is on this ticker."), from the active and paused runs of the three strategies (mean reversion, then VR, then IB), and nothing when the run lists cannot be read;
-- then one `calendar-split-gone` ("Split calendar: the split of {ticker} listed for {date} is no longer on the list.") for each entry that is gone, was announced, was not dismissed and has not been told gone, whatever its day, with a second sentence when an active Infinite Buying run is on the ticker (a paused one does not count): `calendar-gone-orders` ("If a run's orders waited for this split today, send them again from the run's page."). An entry that turns gone on a morning it blocked a run unblocks the run, and nothing sends its orders by itself then (`docs/agentic_dev/strategies/ib/split-expected.md`).
+- then one `calendar-split-gone` ("Split calendar: the split of {ticker} listed for {date} is no longer on the list.") for each entry that is gone, was announced, was not dismissed and has not been told gone, whatever its day, ending with `calendar-gone-sent` ("The orders of {list} that waited for it today were sent.", the runs as `#id name`) when the read's sender sent runs on the ticker (`notifySplitCalendar(deps, today, sent)`, `sent` by ticker), and with no line otherwise. An entry that turns gone on a morning it blocked a run unblocks the run, and the read sends its orders before this message ([the calendar job](#the-calendar-job), step 7).
 
 `announced_at` and `gone_told_at` are written only when the broadcast recorded a copy, so a message that reached nobody is tried again by the next read. An entry first stored on a day the notice failed is told at the next successful read, never once its day has passed; an entry of a ticker no longer tracked is not told gone. It returns the number of entries told and marked and never throws; an entry that goes wrong is logged and the others go on. The texts are in `packages/telegram/src/i18n-split-calendar.ts`.
-- Code: `apps/server/src/wire/split-calendar-notice.ts` (`notifySplitCalendar`, `runsByTicker`, `upcomingText`, `goneText`), `apps/server/src/pipeline/price-bars.ts` (`tickerList`)
+- Code: `apps/server/src/wire/split-calendar-notice.ts` (`notifySplitCalendar`, `runsByTicker`, `upcomingText`, `goneText`, `SentByTicker`), `apps/server/src/pipeline/price-bars.ts` (`tickerList`)
 - Tests: `apps/server/test/split-calendar-notice.test.ts`, `apps/server/test/split-calendar-notice-gone.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-01-split-calendar-design.md` (What the owner is told (Telegram))
 
@@ -167,4 +169,6 @@ Each is in `docs/superpowers/followups/2026-12-01-split-calendar-followups.md`. 
 - A list with no row from the asked day on (a quiet fortnight) counts as unreadable, and after two days as stale (ruling 15, [Where the build departs from the design](../../superpowers/followups/2026-12-01-split-calendar-followups.md#where-the-build-departs-from-the-design)).
 - A refused mass-miss read repeats until fewer than ten listed rows are dated from today on, or half or fewer are lacking; meanwhile no entry is learned or turns gone (ruling 17, [Where the build departs from the design](../../superpowers/followups/2026-12-01-split-calendar-followups.md#where-the-build-departs-from-the-design)).
 - After an outage longer than 14 days the rows in between are never stored ([Deferred follow-ups](../../superpowers/followups/2026-12-01-split-calendar-followups.md#deferred-follow-ups)).
-- Sending a run's orders by itself when an entry turns gone is left open, and `calendar-gone-orders` is added for an entry of any day and at any read, not only on the morning it blocked ([Deferred follow-ups](../../superpowers/followups/2026-12-01-split-calendar-followups.md#deferred-follow-ups)).
+
+## Removed or legacy
+- `calendar-gone-orders` ("If a run's orders waited for this split today, send them again from the run's page.") is gone: the gone message carried it for any active IB run, whatever its day or read; `calendar-gone-sent` replaces it, only when the read sent orders.

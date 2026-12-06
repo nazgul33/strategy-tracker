@@ -8,7 +8,7 @@ const koEntries = ko as Record<string, string>;
 
 const STATES = ['upcoming', 'recorded', 'owner', 'waiting', 'decision', 'dismissed', 'gone'];
 const NEW_KEYS = [
-  'ib.blocked.splitExpected', 'ib.expected.dismiss', 'ib.expected.enter', 'ib.expected.text',
+  'ib.blocked.splitExpected', 'ib.blocked.splitPending', 'ib.expected.dismiss', 'ib.expected.enter', 'ib.expected.text',
   'settings.bars.restartExplained', 'settings.bars.state.terms-changed-calendar', 'settings.bars.state.terms-changed-lagging',
   'settings.decisions.ack', 'settings.decisions.contextCalendar', 'settings.decisions.contextLagging', 'settings.decisions.decided',
   'settings.decisions.dismiss', 'settings.decisions.notSeen', 'settings.decisions.notSeenRestarted', 'settings.decisions.pricesChanged',
@@ -30,6 +30,11 @@ describe('the split calendar texts', () => {
 
   test('a Korean text is not the English one, except the quoted raw ratio', () => {
     for (const key of NEW_KEYS.filter((k) => k !== 'settings.splits.ratioRaw')) expect(koEntries[key], key).not.toBe(enEntries[key]);
+  });
+
+  test('the state of an entry a run answered is worded in both languages', () => {
+    expect(enEntries['settings.splits.state.run']).toBe('Answered on a run');
+    expect(koEntries['settings.splits.state.run']).toBe('런에서 답함');
   });
 
   test('the list is titled as Telegram calls it', () => {

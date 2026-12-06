@@ -17,14 +17,15 @@ describe('makeSplitRecorder: which records are announced', () => {
   beforeEach(() => { log = spyOn(console, 'log').mockImplementation(() => {}) })
   afterEach(() => { log.mockRestore() })
 
-  it('a joined split on the oldest stored day runs nothing after it (152.2)', async () => {
+  it('a joined split on the oldest stored day runs the steps alone, with no notice, and is left out of older (152.2)', async () => {
     const s = await setup()
     s.provider.splits = [ev('2026-12-01'), SPLIT]
 
     expect(await s.record('AAA', [SPLIT])).toEqual({ recorded: 2, pending: 0 })
 
     expect(s.f.priceSplits.map((r) => r.effectiveOn)).toEqual(['2026-12-01', SPLIT.date])
-    expect(s.told.map(([split]) => split.effectiveOn)).toEqual([SPLIT.date])
+    expect(s.told.map(([split]) => split.effectiveOn)).toEqual(['2026-12-01', SPLIT.date])
+    expect(s.contexts).toMatchObject([{ alone: true, announce: false }, { alone: false, announce: true, older: [] }])
   })
 
   it('joined splits older than ten trading days are quiet, a recent one is announced', async () => {
@@ -109,13 +110,14 @@ describe('makeSplitRecorder: which records are announced', () => {
     expect(s.contexts).toMatchObject([{ announce: false, refreshed: true, replacedOwner: false, older: [] }])
   })
 
-  it('a split with no stored price before it and no owner row runs nothing', async () => {
+  it('a split with no stored price before it and no owner row runs the steps alone, with no notice', async () => {
     const s = await setup(from)
 
     await s.record('AAA', [ev('2026-09-01')])
 
     expect(s.f.priceSplits).toHaveLength(1)
-    expect(s.told).toEqual([])
+    expect(s.told.map(([split]) => split.effectiveOn)).toEqual(['2026-09-01'])
+    expect(s.contexts).toMatchObject([{ alone: true, announce: false }])
   })
 
   it('a replaced owner row is announced, quiet report or not', async () => {

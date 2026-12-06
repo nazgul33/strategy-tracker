@@ -1,5 +1,6 @@
 import type { ISODate } from '@st/calendar'
 import type { PriceSplitRow } from '../src/domain/repo-types'
+import type { IbCorrectionRow, IbRunRow } from '../src/domain/ib/repo-types'
 import { loadSplitBoard } from '../src/domain/split-decisions'
 import { makePriceBarFakes } from './price-bar-fakes'
 import { makeSplitCalendarFake, type SeedRow } from './split-calendar-fakes'
@@ -14,11 +15,16 @@ export function setup(o: { today?: ISODate } = {}) {
   const cal = makeSplitCalendarFake(() => clock.ms)
   const bars = makePriceBarFakes(() => clock.ms)
   const oldestDaily = new Map<string, ISODate>()
+  /** The IB runs and their corrections the board reads; empty until a test pushes into them. */
+  const ibRuns: IbRunRow[] = []
+  const ibCorrections: IbCorrectionRow[] = []
   const repos = {
     splitCalendarRepo: cal.splitCalendarRepo,
     priceSplitRepo: bars.priceSplitRepo,
     priceBarRepo: bars.priceBarRepo,
     priceHistoryRepo: { oldestDate: async (t: string) => oldestDaily.get(t) ?? null },
+    ibRunRepo: { list: async () => ibRuns },
+    ibCorrectionRepo: { listForRun: async (runId: number) => ibCorrections.filter((c) => c.runId === runId) },
   }
   const entry = (seed: Partial<SeedRow> = {}) => cal.seed([{ ticker: 'TQQQ', effectiveOn: '2026-12-07' as ISODate, ...seed }])[0]!
   const provider = (effectiveOn: string, over: Partial<PriceSplitRow> = {}) =>
@@ -33,5 +39,5 @@ export function setup(o: { today?: ISODate } = {}) {
     await bars.priceBarRepo.tickers.hold(ticker, { compared: ev.compared ?? 30, differed: ev.differed ?? 30, factorPpm: ev.factorPpm === undefined ? 500_000 : ev.factorPpm, through: ev.through === undefined ? '2026-12-03' as ISODate : ev.through })
   }
   const load = (tracked: string[] = ['TQQQ']) => loadSplitBoard({ repos, today, tracked })
-  return { today, clock, cal, bars, repos, entry, provider, collected, hold, load, oldestDaily }
+  return { today, clock, cal, bars, repos, entry, provider, collected, hold, load, oldestDaily, ibRuns, ibCorrections }
 }

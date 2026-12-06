@@ -166,6 +166,10 @@ export function getIbRepos(db: Db): IbRepos {
       const [res] = await db.update(s.ibHolds).set({ toDate }).where(and(eq(s.ibHolds.runId, runId), isNull(s.ibHolds.toDate)))
       return res.affectedRows
     },
+    async removeDayHold(runId, day) {
+      const [res] = await db.delete(s.ibHolds).where(and(eq(s.ibHolds.runId, runId), eq(s.ibHolds.reason, 'no-data'), eq(s.ibHolds.fromDate, day)))
+      return res.affectedRows
+    },
   } satisfies IbHoldRepo
 
   const refWhere = (ticker: string, tradeDate: string) => and(eq(s.ibReferencePrices.ticker, normTicker(ticker)), eq(s.ibReferencePrices.tradeDate, tradeDate))

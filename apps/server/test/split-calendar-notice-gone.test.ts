@@ -1,11 +1,10 @@
 import { describe, expect, test } from 'bun:test'
+import { notifySplitCalendar } from '../src/wire/split-calendar-notice'
 import { at, listed, setup } from './split-calendar-fixture'
 import { addIbRun } from './ib-day-fixture'
 
 const GONE = 'Split calendar: the split of AAA listed for 2026-12-20 is no longer on the list.'
-const ORDERS = "If a run's orders waited for this split today, send them again from the run's page."
 const GONE_KO = '분할 일정: 2026-12-20에 예정되어 있던 AAA의 분할이 목록에서 사라졌습니다.'
-const ORDERS_KO = '오늘 이 분할을 기다리느라 런의 주문이 나가지 않았다면, 런 페이지에서 주문을 다시 보내세요.'
 
 // AAA's entry was announced and the list drops it: the second read without it turns it gone
 async function goneRead(o: Parameters<typeof setup>[0]) {
@@ -16,19 +15,40 @@ async function goneRead(o: Parameters<typeof setup>[0]) {
 }
 
 describe('the message of an entry that turned gone', () => {
-  test('says where to send the orders again when an active Infinite Buying run is on the ticker', async () => {
+  test('adds no line when no run on the ticker was sent', async () => {
     const t = await goneRead({ owner: ['AAA'] })
     await addIbRun(t.f, 'AAA', 'Ib')
     await t.run()
-    expect(t.sent).toEqual([`${GONE} ${ORDERS}`])
+    expect(t.sent).toEqual([GONE])
   })
 
-  test('is the same sentence in Korean', async () => {
+  test('is the same plain message in Korean', async () => {
     const t = await goneRead({ owner: ['AAA'] })
     t.deps.digestLang = 'ko'
     await addIbRun(t.f, 'AAA', 'Ib')
     await t.run()
-    expect(t.sent).toEqual([`${GONE_KO} ${ORDERS_KO}`])
+    expect(t.sent).toEqual([GONE_KO])
+  })
+
+  test('names the runs the read sent, in both languages, only on their ticker', async () => {
+    const sent = new Map([['AAA', [{ id: 3, name: 'Ib' }, { id: 5, name: 'Two' }]]])
+    const gone = async (o: Parameters<typeof goneRead>[0]) => {
+      const t = await goneRead(o)
+      t.cal.rows[0]!.missed = 2
+      return t
+    }
+    const en = await gone({ owner: ['AAA'] })
+    expect(await notifySplitCalendar(en.deps, '2026-12-16', sent)).toBe(1)
+    expect(en.sent).toEqual([`${GONE} The orders of #3 Ib, #5 Two that waited for it today were sent.`])
+
+    const ko = await gone({ owner: ['AAA'] })
+    ko.deps.digestLang = 'ko'
+    expect(await notifySplitCalendar(ko.deps, '2026-12-16', sent)).toBe(1)
+    expect(ko.sent).toEqual([`${GONE_KO} 오늘 이 분할을 기다리던 #3 Ib, #5 Two의 주문을 보냈습니다.`])
+
+    const other = await gone({ owner: ['AAA'] })
+    await notifySplitCalendar(other.deps, '2026-12-16', new Map([['BBB', [{ id: 3, name: 'Ib' }]]]))
+    expect(other.sent).toEqual([GONE])
   })
 
   test('is the plain message for a paused Infinite Buying run, for other strategies\' runs and for a ticker with no run', async () => {

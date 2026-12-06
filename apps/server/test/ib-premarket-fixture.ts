@@ -23,7 +23,7 @@ export async function premarketSetup() {
   const { f, deps, runId, sent } = base
   await seedCloses(f, 'TQQQ', [[IB_PREV, 100_000n]])
   const at = (hhmm: string, date: string = IB_TODAY): void => { clock.now = new Date(`${date}T${hhmm}:00-05:00`) }
-  const pass = (hhmm: string, last = false) => { at(hhmm); return runIbMorning(deps, { last }) }
+  const pass = (hhmm: string, last = false) => { at(hhmm); return runIbMorning(deps, { kind: last ? 'retry' : 'early' }) }
   const candle = (close: bigint, date: string = IB_TODAY, ticker = 'TQQQ'): void => {
     const startAt = Date.parse(`${date}T09:00:00Z`) / 1000
     f.bars.rows.push({ startAt, endAt: startAt + 1800, tradeDate: date, session: 'pre', open: close, high: close, low: close, close, volume: 0n, ticker, barSize: '30m' })

@@ -18,14 +18,14 @@ describe('the 04:30 split check stores what it saw', () => {
   test('the 04:30 split check stores the evidence: closes with both prices, missing with none', async () => {
     const closes = await ibDaySetup()
     await seedCloses(closes.f, 'TQQQ', [['2026-12-04', 100_000n], ['2026-12-07', 50_000n]])
-    await runIbMorning(closes.deps, { last: false })
+    await runIbMorning(closes.deps, { kind: 'early' })
     expect(closes.f.ib.holds).toMatchObject([{ fromDate: IB_TODAY, toDate: null, splitTrigger: 'closes', priceBefore: 100_000n, priceAfter: 50_000n }])
 
     const restore = silence()
     try {
       const missing = await ibDaySetup({}, { close: 'throw' })
       await seedCloses(missing.f, 'TQQQ', [['2026-12-03', 100_000n]])
-      await runIbMorning(missing.deps, { last: true })
+      await runIbMorning(missing.deps, { kind: 'retry' })
       expect(missing.f.ib.holds).toMatchObject([{ fromDate: IB_TODAY, toDate: null, splitTrigger: 'missing', priceBefore: null, priceAfter: null }])
     } finally {
       restore()

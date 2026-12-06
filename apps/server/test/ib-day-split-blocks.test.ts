@@ -40,28 +40,29 @@ async function broken(): Promise<Setup> {
   return s
 }
 
+/** The 04:30 pass writes the skip; the 05:00 and 06:00 passes find it written and count the run failed. */
 const passes = async (s: Setup) => {
-  for (let pass = 0; pass < 3; pass++) expect(await runIbMorning(s.deps, { last: false })).toEqual({ ...none, failed: 1 })
+  expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ ...none, skipped: 1 })
+  for (let pass = 0; pass < 2; pass++) expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ ...none, failed: 1 })
 }
+const DAY_HOLD = (s: Setup) => [{ id: expect.any(Number), runId: s.runId, fromDate: IB_TODAY, toDate: '2026-12-09', reason: 'no-data' as const }]
+const told = (head: string) => `${head} ${t('ib-skipped-retry', 'en', { until: '15:00' })} ${t('ib-skipped-held', 'en')}`
 
 describe('the IB 04:30 job: a pair of splits that touches the run', () => {
-  test('the 04:30, 05:00 and 06:00 passes count it failed and send nothing; the 07:00 pass writes one skipped row (blocked split-merge, the block in its state), no hold, and sends ib-skipped-split-merge', async () => {
+  test('the 04:30 pass writes one skipped row (blocked split-merge, the block in its state), the day hold, and sends ib-skipped-split-merge with its two lines; the 05:00 and 06:00 passes count it failed', async () => {
     const restore = silence()
     try {
       const s = await paired()
       await passes(s)
-      expect(s.f.ib.logs).toEqual([])
-      expect(s.sent).toEqual([])
-      expect(await runIbMorning(s.deps, { last: true })).toEqual({ ...none, skipped: 1 })
       expect(rows(s)).toEqual([['skipped', IB_TODAY]])
       expect(JSON.parse(s.f.ib.logs[0]!.stateJson)).toMatchObject({
         blocked: 'split-merge', splitBlock: { kind: 'merge', ownerOn: OWNER_ON, providerOn: FRI, ratioNum: 2, ratioDen: 1 },
       })
       expect(JSON.parse(s.f.ib.logs[0]!.ordersJson)).toEqual([])
-      expect(s.f.ib.holds).toEqual([])
-      expect(s.sent).toEqual([t('ib-skipped-split-merge', 'en', { name: 'Tq', ticker: 'TQQQ', date: IB_TODAY, num: 2, den: 1, ownerOn: OWNER_ON, providerOn: FRI })])
+      expect(s.f.ib.holds).toEqual(DAY_HOLD(s))
+      expect(s.sent).toEqual([told(t('ib-skipped-split-merge', 'en', { name: 'Tq', ticker: 'TQQQ', date: IB_TODAY, num: 2, den: 1, ownerOn: OWNER_ON, providerOn: FRI }))])
       expect(await s.f.repos.ibRunRepo.get(s.runId)).toMatchObject({ status: 'active', holdReason: null })
-      expect(await runIbMorning(s.deps, { last: true })).toEqual(none)
+      expect(await runIbMorning(s.deps, { kind: 'retry' })).toEqual({ ...none, failed: 1 })
       expect(s.sent).toHaveLength(1)
     } finally {
       restore()
@@ -73,13 +74,34 @@ describe('the IB 04:30 job: a pair of splits that touches the run', () => {
     try {
       const s = await broken()
       await passes(s)
-      expect(s.f.ib.logs).toEqual([])
-      expect(await runIbMorning(s.deps, { last: true })).toEqual({ ...none, skipped: 1 })
+      expect(rows(s)).toEqual([['skipped', IB_TODAY]])
+      expect(await runIbMorning(s.deps, { kind: 'retry' })).toEqual({ ...none, failed: 1 })
       expect(JSON.parse(s.f.ib.logs[0]!.stateJson)).toMatchObject({
         blocked: 'split-books', splitBlock: { kind: 'books', effectiveOn: OWNER_ON, ratioNum: 1, ratioDen: 10, fault: 'negative-shares' },
       })
-      expect(s.f.ib.holds).toEqual([])
-      expect(s.sent).toEqual([t('ib-skipped-split-books', 'en', { name: 'Tq', ticker: 'TQQQ', date: IB_TODAY, num: 1, den: 10, effectiveOn: OWNER_ON })])
+      expect(s.f.ib.holds).toEqual(DAY_HOLD(s))
+      expect(s.sent).toEqual([told(t('ib-skipped-split-books', 'en', { name: 'Tq', ticker: 'TQQQ', date: IB_TODAY, num: 1, den: 10, effectiveOn: OWNER_ON }))])
+    } finally {
+      restore()
+    }
+  })
+
+  test('a pair or a broken book with no last close writes split-merge or split-books, its hold and its own message, not no-data', async () => {
+    const restore = silence()
+    try {
+      for (const [make, blocked, head] of [
+        [paired, 'split-merge', () => t('ib-skipped-split-merge', 'en', { name: 'Tq', ticker: 'TQQQ', date: IB_TODAY, num: 2, den: 1, ownerOn: OWNER_ON, providerOn: FRI })],
+        [broken, 'split-books', () => t('ib-skipped-split-books', 'en', { name: 'Tq', ticker: 'TQQQ', date: IB_TODAY, num: 1, den: 10, effectiveOn: OWNER_ON })],
+      ] as const) {
+        const s = await make()
+        s.deps.fetchLastClose = async () => { throw new Error('close down') }
+        s.f.priceHistory.splice(0, s.f.priceHistory.length)
+        expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ ...none, skipped: 1 })
+        expect(rows(s)).toEqual([['skipped', IB_TODAY]])
+        expect(JSON.parse(s.f.ib.logs[0]!.stateJson)).toMatchObject({ blocked })
+        expect(s.f.ib.holds).toEqual(DAY_HOLD(s))
+        expect(s.sent).toEqual([told(head())])
+      }
     } finally {
       restore()
     }
@@ -99,7 +121,7 @@ describe('the IB 04:30 job: a pair of splits that touches the run', () => {
         }
         return latest(runId, date, kinds)
       }
-      expect(await runIbMorning(s.deps, { last: true })).toEqual({ ...none, sent: 1 })
+      expect(await runIbMorning(s.deps, { kind: 'retry' })).toEqual({ ...none, sent: 1 })
       expect(done).toBe(true)
       expect(rows(s)).toEqual([['morning', IB_TODAY]])
       expect(s.sent).toHaveLength(1)
@@ -112,7 +134,7 @@ describe('the IB 04:30 job: a pair of splits that touches the run', () => {
   test('answered before the 04:30 pass (kept apart), the run is planned as usual', async () => {
     const s = await paired()
     await s.f.repos.priceSplitRepo.keepApart('TQQQ', OWNER_ON)
-    expect(await runIbMorning(s.deps, { last: false })).toEqual({ ...none, sent: 1 })
+    expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ ...none, sent: 1 })
   })
 })
 
@@ -122,7 +144,7 @@ describe('the IB 04:30 job: a pre-market jump', () => {
     try {
       const s = await holding()
       await s.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 505_000n, source: 'premarket' })
-      expect(await runIbMorning(s.deps, { last: false })).toEqual({ ...none, paused: 1 })
+      expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ ...none, paused: 1 })
       expect(s.f.ib.holds).toMatchObject([{ runId: s.runId, fromDate: IB_TODAY, toDate: null, reason: 'split-suspected', splitTrigger: 'premarket', priceBefore: 1_000_000n, priceAfter: 505_000n }])
       expect(await s.f.repos.ibRunRepo.get(s.runId)).toMatchObject({ status: 'paused', holdReason: 'split-suspected' })
       expect(rows(s)).toEqual([['paused', IB_TODAY]])
@@ -133,7 +155,7 @@ describe('the IB 04:30 job: a pre-market jump', () => {
         t('ib-split-answer', 'en'),
       ])
       expect(s.f.notifications).toHaveLength(1)
-      expect(await runIbMorning(s.deps, { last: false })).toEqual({ ...none, paused: 1 })
+      expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ ...none, paused: 1 })
       expect(s.sent).toHaveLength(1)
       expect(rows(s)).toEqual([['paused', IB_TODAY]])
     } finally {
@@ -147,7 +169,7 @@ describe('the IB 04:30 job: a pre-market jump', () => {
       const s = await ibDaySetup()
       await seedCloses(s.f, 'TQQQ', [[IB_PREV, 1_000_000n]])
       await s.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 505_000n, source: 'premarket' })
-      expect(await runIbMorning(s.deps, { last: false })).toEqual({ ...none, sent: 1 })
+      expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ ...none, sent: 1 })
       expect(s.f.ib.holds).toEqual([])
     } finally {
       restore()

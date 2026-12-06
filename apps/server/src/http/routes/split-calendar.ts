@@ -6,6 +6,7 @@ import { addTradingDays, recordedBy } from '../../domain/split-calendar'
 import { calendarRead } from '../../domain/split-calendar-read'
 import { loadSplitBoard, type SplitBoard, type SplitDecision } from '../../domain/split-decisions'
 import { tickerList } from '../../pipeline/price-bars'
+import { sendWaitingOrders } from '../../wire/ib-waiting-send'
 import type { HttpDeps } from '../app'
 
 /** A "Keep watching" asks again after this many trading days. */
@@ -69,6 +70,16 @@ export function splitCalendarRouter(deps: HttpDeps): Hono {
       case 'dismiss': {
         if (entry.dismissedAt !== null || recordedBy(entry, await deps.repos.priceSplitRepo.listForTicker(entry.ticker)) !== null) return notOpen()
         await calendar.dismiss(id)
+        // The run a morning skipped for this entry waits for the answer: it is sent now, after the dismissal is stored and under no lock of
+        // this route. The sender never rejects; the catch is a belt so that the answer stays { ok: true }.
+        try {
+          await sendWaitingOrders({
+            repos: deps.repos, allowedChatIds: deps.allowedChatIds, send: deps.send, lang: deps.defaultSettings.digestLang, today: deps.today, now: deps.now,
+            fetchPreMarketPrice: deps.fetchPreMarketPrice,
+          }, entry.ticker, [], 'a dismissal')
+        } catch (e) {
+          console.error('[split-calendar] the orders after a dismissal failed:', String(e))
+        }
         break
       }
       case 'restore': {

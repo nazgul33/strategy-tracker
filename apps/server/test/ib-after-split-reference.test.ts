@@ -144,7 +144,7 @@ describe('after a split is recorded: the clock', () => {
       expect(kinds(s)).toEqual(['skipped'])
       expect(s.sent).toHaveLength(1)
       const said = log.mock.calls.filter((c) => String(c[0]).includes('left to the morning job'))
-      expect(said).toEqual([['ib orders after a recorded split: the order day is not today, the orders are left to the morning job:', { ticker: 'TQQQ', today: IB_TODAY, orderDay: '2026-12-09' }]])
+      expect(said).toEqual([["ib waiting orders: the day's close has passed or the order day is not today, the orders are left to the morning job:", { ticker: 'TQQQ', today: IB_TODAY, time: '16:30', orderDay: '2026-12-09' }]])
     } finally {
       log.mockRestore()
       error.mockRestore()

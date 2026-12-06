@@ -45,7 +45,7 @@ function clock(http: HttpDeps, day: ISODate, hhmm: string): void {
 async function morning(k: IbKit, http: HttpDeps, day: ISODate, hhmm = '04:30') {
   clock(http, day, hhmm)
   const before = k.texts().length
-  const counts: any = await runIbMorning({ ...k.deps(day), now: () => http.now!() }, { last: false })
+  const counts: any = await runIbMorning({ ...k.deps(day), now: () => http.now!() }, { kind: 'early' })
   return { counts, msgs: k.texts().slice(before) }
 }
 

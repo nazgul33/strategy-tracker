@@ -187,6 +187,11 @@ export function makeIbFakes(opts: {
       for (const h of open) h.toDate = toDate
       return open.length
     },
+    async removeDayHold(runId: number, day: string) {
+      const gone = holds.filter((h) => h.runId === runId && h.reason === 'no-data' && h.fromDate === day)
+      for (const h of gone) holds.splice(holds.indexOf(h), 1)
+      return gone.length
+    },
   } satisfies IbHoldRepo
 
   const ibRefPriceRepo = {

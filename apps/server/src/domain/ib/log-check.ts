@@ -4,7 +4,7 @@ import { assumedForPlan } from './assumed-views'
 import { endsOnAssumption } from './cycles'
 import { cycleOfLog, planDto, type IbPlanDto } from './day-log'
 import type { IbExpectedSplit } from './expected-split'
-import type { IbParts } from './load'
+import { isDayHoldOf, type IbParts } from './load'
 import { orderDto, sameOrders } from './order-wire'
 import type { IbDayLogRow, IbRefPriceRow } from './repo-types'
 import { sliceOf } from './slice'
@@ -82,7 +82,8 @@ export function checkLog(row: IbDayLogRow, parts: IbParts): IbLogCheck {
   const cycle = cycleOfLog(parts.cycles, row.tradeDate)
   if (!cycle) throw new Error(`ib run ${parts.run.id} has no cycle`)
   const logged = JSON.parse(row.stateJson)
-  const slice = sliceOf(parts, cycle)
+  // A skipped row is written with the plan read before the day hold of its own day, so it is checked without it.
+  const slice = sliceOf(row.kind === 'skipped' ? { ...parts, holds: parts.holds.filter((h) => !isDayHoldOf(h, row.tradeDate)) } : parts, cycle)
   // A row is judged by the rules it was written with: the threshold and the price trigger its state records. A row without one (written before it was recorded)
   // is read with the schedule stored now, and so is a row whose recorded value does not fit the cycle's splits (a state edited by hand).
   const recorded: unknown = logged?.reverseAboveTenths

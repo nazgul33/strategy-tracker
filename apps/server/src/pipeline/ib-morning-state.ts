@@ -9,6 +9,17 @@ export function registerPass<T>(pass: Promise<T>): Promise<T> {
   return pass
 }
 
+const noticed = new WeakMap<object, Set<string>>()
+
+/** True the first time for this repositories object and key (an error message of the day), false after: the failure is logged every time, the owner told once. */
+export function noticeOnce(repos: object, key: string): boolean {
+  const keys = noticed.get(repos) ?? new Set<string>()
+  noticed.set(repos, keys)
+  if (keys.has(key)) return false
+  keys.add(key)
+  return true
+}
+
 /** Whether a pass of the job is running now. */
 export const ibMorningBusy = (): boolean => passes.size > 0
 

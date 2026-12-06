@@ -3,7 +3,8 @@ import { runBarRemoval } from './bar-removal'
 import type { DayDeps } from './day'
 import { runEveningCloses } from './evening-closes'
 import { runDecemberNudge, runMorningPipeline, runReminder } from './day'
-import { runIbMorning } from './ib-day'
+import { runIbMorning, type IbMorningResult } from './ib-day'
+import { ibMorningLine, runIbSlot } from './ib-startup'
 import { runPriceBars } from './price-bars'
 import { runSplitCalendar } from './split-calendar'
 import { sweepSplits } from './split-sweep'
@@ -44,15 +45,18 @@ export function startJobs(deps: DayDeps, log?: (msg: string) => void): Cron[] {
   })
   jobs.push(evening)
 
-  const ibMorning = (pattern: string, last: boolean) => new Cron(pattern, { timezone: 'America/New_York' }, async () => {
+  const ibMorning = (pattern: string, run: () => Promise<IbMorningResult>) => new Cron(pattern, { timezone: 'America/New_York' }, async () => {
     try {
-      const res = await runIbMorning(deps, { last })
-      log?.(typeof res === 'string' ? `ib morning: ${res}` : `ib morning: ${res.sent} sent, ${res.paused} paused, ${res.skipped} skipped, ${res.failed} failed`)
+      log?.(`ib morning: ${ibMorningLine(await run())}`)
     } catch (e) {
       log?.(`ib morning error: ${String(e)}`)
     }
   })
-  jobs.push(ibMorning('30 4 * * 1-5', false), ibMorning('0 5,6 * * 1-5', false), ibMorning('0 7 * * 1-5', true))
+  // 04:30, 05:00 and 06:00 are `early` passes; the slots from 07:00 to 14:30 (`retry`) and 15:00 (`final`) take their kind from the clock and the day's cutoff
+  jobs.push(
+    ibMorning('30 4 * * 1-5', () => runIbMorning(deps, { kind: 'early' })), ibMorning('0 5,6 * * 1-5', () => runIbMorning(deps, { kind: 'early' })),
+    ibMorning('0,30 7-14 * * 1-5', () => runIbSlot(deps)), ibMorning('0 15 * * 1-5', () => runIbSlot(deps)),
+  )
 
   // minutes 3 and 33 of every hour from 04:33 through 21:03: 34 runs, clear of the jobs above (hour, :30, 16:05)
   const priceBars = (pattern: string) => new Cron(pattern, { timezone: 'America/New_York' }, async () => {

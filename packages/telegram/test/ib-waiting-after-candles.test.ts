@@ -22,9 +22,11 @@ describe('renderIbWaitingAfterCandles', () => {
 
   test('it does not say that no orders were sent, and the 07:00 message keeps its head', () => {
     expect(renderIbWaitingAfterCandles(v, 'en').join('\n')).not.toContain('No orders today')
+    expect(renderIbWaitingAfterCandles(v, 'en').join('\n')).not.toContain('No orders yet today')
     expect(renderIbWaitingAfterCandles(v, 'ko').join('\n')).not.toContain('주문이 없습니다')
+    expect(renderIbWaitingAfterCandles(v, 'ko').join('\n')).not.toContain('주문이 아직 나가지 않았습니다')
     expect(renderIbWaiting(v, 'en')[0]!.split('\n')[0]).toBe(
-      'Soxl  SOXL — No orders today (2026-12-09): the cycle looks finished, but assumed days or an assumed split before its end are not settled yet. Settle them on the run page to start the next cycle.',
+      'Soxl  SOXL — No orders yet today (2026-12-09): the cycle looks finished, but assumed days or an assumed split before its end are not settled yet. Settle them on the run page to start the next cycle; its orders then go out.',
     )
   })
 

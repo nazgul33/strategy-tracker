@@ -196,7 +196,7 @@ describe('renderIbOrders: assumed days', () => {
 
 describe('renderIbWaiting', () => {
   const v = { runId: 200001, name: 'Soxl', ticker: 'SOXL', date: '2026-12-08', assumedSplits: [], assumedDays: [MONDAY] }
-  const SKIP = 'Soxl  SOXL — No orders today (2026-12-08): the cycle looks finished, but assumed days or an assumed split before its end are not settled yet. Settle them on the run page to start the next cycle.'
+  const SKIP = 'Soxl  SOXL — No orders yet today (2026-12-08): the cycle looks finished, but assumed days or an assumed split before its end are not settled yet. Settle them on the run page to start the next cycle; its orders then go out.'
 
   test('the skip line, then the assumed days and how to settle them, without a word about today\'s orders', () => {
     expect(renderIbWaiting(v, 'en').join('\n').split('\n')).toEqual([
@@ -209,7 +209,7 @@ describe('renderIbWaiting', () => {
     ])
     const ko = renderIbWaiting(v, 'ko').join('\n').split('\n')
     expect(ko[0]).toBe(
-      'Soxl  SOXL — 오늘(2026-12-08) 주문이 없습니다: 사이클이 끝난 것으로 보이지만 그 전에 체결 여부를 가정하고 있는 날이나 가정한 분할이 아직 확정되지 않았습니다. 런 페이지에서 확정하면 다음 사이클이 시작됩니다.',
+      'Soxl  SOXL — 오늘(2026-12-08) 주문이 아직 나가지 않았습니다: 사이클이 끝난 것으로 보이지만 그 전에 체결 여부를 가정하고 있는 날이나 가정한 분할이 아직 확정되지 않았습니다. 런 페이지에서 확정하면 다음 사이클이 시작되고 그 주문이 나갑니다.',
     )
     expect(ko.at(-1)).toBe('버튼으로, 런 페이지에서, 또는 체결을 기록해서 확정하세요.')
   })

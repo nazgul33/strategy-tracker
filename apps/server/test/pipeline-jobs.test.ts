@@ -9,7 +9,8 @@ import { setup } from './vr-day-fixture'
 const EVENING = '0 17-19 * * 1-5'
 const IB_FIRST = '30 4 * * 1-5'
 const IB_RETRIES = '0 5,6 * * 1-5'
-const IB_LAST = '0 7 * * 1-5'
+const IB_SLOTS = '0,30 7-14 * * 1-5'
+const IB_FINAL = '0 15 * * 1-5'
 const pat = (j: Cron): string => j.getPattern() ?? ''
 const PRICE_BARS = ['33 4 * * 1-5', '3,33 5-19 * * 1-5', '3,33 20 * * 1-5', '3 21 * * 1-5']
 const SPLIT_CALENDAR = '15 4,12,20 * * *'
@@ -17,23 +18,24 @@ const BAR_REMOVAL = '45 9 * * *'
 const SPLIT_SWEEP = '45 10 * * *'
 
 describe('startJobs', () => {
-  test('registers the morning, reminder, December, evening, the three IB jobs, the four candle jobs, the split calendar job, the candle removal check and the split sweep', async () => {
+  test('registers the morning, reminder, December, evening, the four IB jobs, the four candle jobs, the split calendar job, the candle removal check and the split sweep', async () => {
     const { deps } = await setup({ today: () => '2026-11-26' }, { vr: null })
     const logs: string[] = []
     const jobs = startJobs(deps, (m) => logs.push(m))
     try {
       const patterns = jobs.map((j) => j.getPattern())
-      for (const p of ['30 7 * * 1-5', '5 16 * * 1-5', '0 8 1 12 *', EVENING, IB_FIRST, IB_RETRIES, IB_LAST, ...PRICE_BARS, SPLIT_CALENDAR, BAR_REMOVAL, SPLIT_SWEEP]) expect(patterns).toContain(p)
-      expect(jobs).toHaveLength(14)
+      for (const p of ['30 7 * * 1-5', '5 16 * * 1-5', '0 8 1 12 *', EVENING, IB_FIRST, IB_RETRIES, IB_SLOTS, IB_FINAL, ...PRICE_BARS, SPLIT_CALENDAR, BAR_REMOVAL, SPLIT_SWEEP]) expect(patterns).toContain(p)
+      expect(jobs).toHaveLength(15)
       for (const j of jobs) expect(j.options.timezone).toBe('America/New_York')
 
       const ib = (p: string) => jobs.find((j) => j.getPattern() === p)!
       expect(ib(IB_FIRST).nextRun(new Date('2026-12-08T09:29:00Z'))?.toISOString()).toBe('2026-12-08T09:30:00.000Z')
       expect(ib(IB_RETRIES).nextRun(new Date('2026-12-08T09:30:00Z'))?.toISOString()).toBe('2026-12-08T10:00:00.000Z')
       expect(ib(IB_RETRIES).nextRun(new Date('2026-12-08T10:00:00Z'))?.toISOString()).toBe('2026-12-08T11:00:00.000Z')
-      expect(ib(IB_LAST).nextRun(new Date('2026-12-08T11:00:00Z'))?.toISOString()).toBe('2026-12-08T12:00:00.000Z')
+      expect(ib(IB_SLOTS).nextRun(new Date('2026-12-08T12:00:00Z'))?.toISOString()).toBe('2026-12-08T12:30:00.000Z')
+      expect(ib(IB_FINAL).nextRun(new Date('2026-12-08T12:00:00Z'))?.toISOString()).toBe('2026-12-08T20:00:00.000Z')
       expect(ib(IB_FIRST).nextRun(new Date('2026-12-04T12:00:00Z'))?.toISOString()).toBe('2026-12-07T09:30:00.000Z')
-      for (const p of [IB_FIRST, IB_RETRIES, IB_LAST]) {
+      for (const p of [IB_FIRST, IB_RETRIES, IB_SLOTS, IB_FINAL]) {
         await ib(p).trigger()
         expect(logs.filter((l) => l === 'ib morning: closed')).toHaveLength(1)
         logs.length = 0

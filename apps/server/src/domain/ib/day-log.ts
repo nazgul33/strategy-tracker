@@ -67,6 +67,18 @@ export function logRow(kind: IbLogKind, runId: number, cycleSeq: number, plan: I
   }
 }
 
+/**
+ * Why a skipped row was written: the `blocked` of the plan state the row stores (`skippedDay` logs the plan it skipped on, and a plan
+ * that is `split-expected` says so there). Null for a state that cannot be read.
+ */
+export function blockedOf(stateJson: string): unknown {
+  try {
+    return (JSON.parse(stateJson) as { blocked?: unknown } | null)?.blocked ?? null
+  } catch {
+    return null
+  }
+}
+
 /** A clock's moment in whole epoch seconds: what a sent row is stamped with (`NewIbDayLog.at`). The real time when there is no injected clock. */
 export const epochSeconds = (now?: () => Date): number => Math.floor((now ? now() : new Date()).getTime() / 1000)
 

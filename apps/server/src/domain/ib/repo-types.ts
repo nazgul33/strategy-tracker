@@ -124,6 +124,8 @@ export interface IbHoldRepo {
   insert(h: Omit<IbHoldRow, 'id'>): Promise<number>
   /** Sets toDate on every row of the run where it is null; the row count. */
   closeOpen(runId: number, toDate: ISODate): Promise<number>
+  /** Deletes the run's rows of reason 'no-data' whose from_date is `day`; the row count. */
+  removeDayHold(runId: number, day: ISODate): Promise<number>
 }
 
 export interface IbRefPriceRow { ticker: string; tradeDate: ISODate; price: bigint; source: 'premarket' | 'last-close' }
