@@ -33,7 +33,7 @@ export interface PriceSplitRepo {
    * ones), `exists` for any provider's row of that day. One transaction: the split row with source `provider`, the candles adjusted, the bars
    * upserted (overwriting stored ones) and, when `lastCloseRef` is given, the price of the ticker's `ib_reference_prices` row for that day with
    * source `last-close`. 'replaced-owner' when an owner's row for that ticker and day was replaced (ratio and source, `kept_apart` reset) in
-   * the same transaction. `record` is what the recorder writes with today; `recordGroup` writes a group in one transaction.
+   * the same transaction. The tests and fixtures write with `record`; the recorder writes through `recordGroup`.
    */
   record(split: NewPriceSplit, bars: BarRow[], lastCloseRef: { tradeDate: ISODate; price: bigint } | null): Promise<'recorded' | 'replaced-owner' | 'exists'>
   /**
