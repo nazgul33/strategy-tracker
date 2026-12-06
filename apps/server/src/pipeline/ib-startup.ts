@@ -57,12 +57,18 @@ async function readCalendarFirst(deps: DayDeps, today: ISODate, time: string): P
  * (`calendarBehind`) the read runs and is awaited first, so that the pass does not plan on yesterday's list; then one pass, `early` before
  * 07:00, else `retry`. Never `final`: the final message is the cron's, sent once. A cron slot that fires during the read overlaps the pass,
  * which is safe (one sent row and one skipped row a day, written under the run lock after a fresh check). Logs a pass it ran and never rejects.
+ * From 04:15 to before 04:30 (a start-up that missed the 04:15 read) it makes that read when it is behind, awaits it and answers `outside`:
+ * the 04:30 cron then plans on today's list.
  */
 export async function runIbStartupPass(deps: DayDeps, log: (msg: string) => void = () => {}): Promise<IbStartupResult> {
   try {
     const today = deps.today()
     const { time } = nyNowOf(deps)
-    if (!isTradingDay(today) || time < START_FROM || time >= retryUntilOf(today)) return 'outside'
+    if (!isTradingDay(today) || time < FIRST_READ_SLOT || time >= retryUntilOf(today)) return 'outside'
+    if (time < START_FROM) {
+      await readCalendarFirst(deps, today, time)
+      return 'outside'
+    }
     const early = time < EARLY_UNTIL
     if (!early && passKindAt(today, time) !== 'retry') return 'outside'
     if (ibMorningBusy()) return 'busy'
