@@ -58,7 +58,8 @@ export function getPriceSplitRepos(
       .from(s.priceSplits).where(at).for('update')
     if (row?.source === 'provider' && (!mode.amend || sameRatio(row, member, 0))) return { effectiveOn, outcome: 'exists', amendedFrom: null, adjusted: 0, written: false }
     const provider = { numerator: member.numerator, denominator: member.denominator, source: 'provider' as const }
-    let by: Ratio = member
+    // the member's own ticker may be unnormalized: only its ratio is taken
+    let by: Ratio = { numerator: member.numerator, denominator: member.denominator }
     let outcome: SplitWrite['outcome'] = 'recorded'
     let amendedFrom: Ratio | null = null
     if (row?.source === 'provider') {
@@ -83,6 +84,10 @@ export function getPriceSplitRepos(
   ): Promise<SplitWrite[]> {
     const ticker = normTicker(rawTicker)
     const members = [...splits].sort((a, b) => (a.effectiveOn < b.effectiveOn ? -1 : a.effectiveOn > b.effectiveOn ? 1 : 0))
+    // Lock order within a group: a member's split row, then the ticker's `price_history` rows, then its `price_bar_tickers` row and candles, then
+    // the next member's split row. `store` and `restart` lock the ticker's split rows first, in ascending day order, and only then its row and
+    // candles, and a group takes its split rows in ascending day order too, so a writer waiting for a split row holds no candle or history lock
+    // another one needs: no cycle (a deadlock between two first writers is the insert's, which `retrying` handles).
     return retrying(() => db.transaction(async (tx) => {
       const writes: (SplitWrite & { written: boolean })[] = []
       for (const member of members) writes.push(await writeMember(tx, ticker, member, mode))

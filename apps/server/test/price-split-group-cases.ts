@@ -88,6 +88,31 @@ export function splitGroupCases(name: string, make: () => Promise<SplitGroupHarn
       expect(await h.closes(t)).toEqual([['2026-12-01', 300_000n]])
     })
 
+    test('a member whose ticker has spaces around it adjusts the prices and candles of the normalized ticker', async () => {
+      const h = await make()
+      const t = h.ticker()
+      await h.seedCloses(t, [['2026-12-01', 300_000n]])
+      await h.seedCandle(t, '2026-12-01', 300_000n)
+      const spaced = { ...split(t, '2026-12-10', 3, 1), ticker: ` ${t.toLowerCase()} ` }
+
+      const out = await h.priceSplitRepo.recordGroup(t, [spaced], [], [])
+
+      expect(out).toEqual([{ effectiveOn: '2026-12-10', outcome: 'recorded', amendedFrom: null, adjusted: 1 }])
+      expect(await h.priceSplitRepo.listForTicker(t)).toMatchObject([{ ticker: t, effectiveOn: '2026-12-10' }])
+      expect(await h.closes(t)).toEqual([['2026-12-01', 100_000n]])
+      expect(await h.candleCloses(t)).toEqual([100_000n])
+    })
+
+    test('record of a split whose ticker has spaces around it adjusts the candles of the normalized ticker', async () => {
+      const h = await make()
+      const t = h.ticker()
+      await h.seedCandle(t, '2026-12-01', 300_000n)
+
+      expect(await h.priceSplitRepo.record({ ...split(t, '2026-12-10', 3, 1), ticker: ` ${t.toLowerCase()} ` }, [], null)).toBe('recorded')
+
+      expect(await h.candleCloses(t)).toEqual([100_000n])
+    })
+
     test('the pending rows of the written days are deleted in the transaction, an exists day’s too', async () => {
       const h = await make()
       const t = h.ticker()

@@ -50,8 +50,8 @@ export async function adjustBarsBefore(q: DbOrTx, split: { ticker: string; effec
 
 /**
  * Puts the ticker's `price_history` rows dated before a provider's split into its terms: open, high, low and close become
- * price * denominator / numerator, half up (`(col * d * 2 + n) DIV (2 * n)`); a null part stays null. Answers the rows updated (the rows
- * the statement matched). The ticker is already normalised. Unlike the candles it has no restart exception.
+ * price * denominator / numerator, half up (`(col * d * 2 + n) DIV (2 * n)`); a null part stays null. Answers `adjusted`, the rows matched
+ * by the statement, not the rows whose value changed (mysql2 connects with FOUND_ROWS by default). The ticker is already normalised. Unlike the candles it has no restart exception.
  */
 export async function adjustHistoryBefore(q: DbOrTx, split: { ticker: string; effectiveOn: string; numerator: number; denominator: number }): Promise<number> {
   assertRatio(split)

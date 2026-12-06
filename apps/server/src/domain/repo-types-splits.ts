@@ -29,11 +29,11 @@ export interface PriceSplitRepo {
   /** Ascending effectiveOn. */
   listForTicker(ticker: string): Promise<PriceSplitRow[]>
   /**
-   * The tests' and fixtures' single-row write of a provider's split: no `price_history` row is adjusted (the caller's bars are the refreshed
+   * The single-row write of a provider's split: no `price_history` row is adjusted (the caller's bars are the refreshed
    * ones), `exists` for any provider's row of that day. One transaction: the split row with source `provider`, the candles adjusted, the bars
    * upserted (overwriting stored ones) and, when `lastCloseRef` is given, the price of the ticker's `ib_reference_prices` row for that day with
    * source `last-close`. 'replaced-owner' when an owner's row for that ticker and day was replaced (ratio and source, `kept_apart` reset) in
-   * the same transaction. The recorder uses `recordGroup`.
+   * the same transaction. `record` is what the recorder writes with today; `recordGroup` writes a group in one transaction.
    */
   record(split: NewPriceSplit, bars: BarRow[], lastCloseRef: { tradeDate: ISODate; price: bigint } | null): Promise<'recorded' | 'replaced-owner' | 'exists'>
   /**
