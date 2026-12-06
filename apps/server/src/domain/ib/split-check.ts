@@ -10,11 +10,11 @@ export const closeOn = (closes: readonly StoredClose[], date: ISODate): bigint |
 
 /**
  * The split check (§11.3): the closes of `prev2` and `prev` fall in a split band, or neither is stored while an older close is.
- * The second trigger counts only on the last pass (`last`): an earlier pass retries, as the close may still arrive.
+ * The second trigger counts only on a `retry` or `final` pass (`last`): an `early` pass skips the day as `no-data`, as the close may still arrive.
  * An answer (a split, manual or no-split correction) dated `prev` or later covers the pair, so one answer is never asked for twice.
  * A split recorded for the ticker (`recorded`) and dated after `prev2`, up to `prev`, explains the pair, so it is not suspected again.
  * One dated later (today's) does not: it lies after both closes.
- * Two missing closes raise the hold only on the last pass: the earlier passes send nothing for such a run (no last close: `failed`, retried),
+ * Two missing closes raise the hold only from the 07:00 `retry` pass on: an `early` pass skips such a run as `no-data` (held until sent),
  * and a close that arrives at 05:00 or 06:00 should not have held it. A split on its own morning is caught by `splitJumpOf` as soon as a
  * pre-market price is stored.
  */
