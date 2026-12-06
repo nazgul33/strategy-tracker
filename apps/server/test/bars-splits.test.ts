@@ -89,9 +89,9 @@ describe('makeCachedBarReader and reported splits', () => {
     await expect(r.read('AAPL', '2026-01-05', '2026-01-09')).rejects.toMatchObject({ kind: 'http' })
   })
 
-  // The real recorder behind the reader: `refreshes` lists the recorder's own fetches, `told` the split days it announced.
+  // The real recorder behind the reader: `refreshes` lists the recorder's own fetches, `told` the split days it ran the steps for and what it told them.
   function withRealRecorder() {
-    const state = { refreshes: [] as string[][], told: [] as string[], failRefresh: false }
+    const state = { refreshes: [] as string[][], told: [] as { day: string; announce: boolean; alone: boolean }[], failRefresh: false }
     const recordSplits = makeSplitRecorder({
       cycleStarts: async () => [],
       fetchBars: async (...asked) => {
@@ -101,7 +101,7 @@ describe('makeCachedBarReader and reported splits', () => {
       },
       repos: f.repos,
       today: () => today,
-      onRecorded: async (split) => { state.told.push(split.effectiveOn) },
+      onRecorded: async (split, ctx) => { state.told.push({ day: split.effectiveOn, announce: ctx.announce, alone: ctx.alone }) },
     })
     return Object.assign(state, { read: makeCachedBarReader({ upstream: up, repos: f.repos, today: () => today, recordSplits }) })
   }
@@ -125,7 +125,7 @@ describe('makeCachedBarReader and reported splits', () => {
     ])
     expect(f.priceSplits).toMatchObject([{ ticker: 'AAPL', effectiveOn: '2026-01-07', numerator: 2, denominator: 1, source: 'provider' }])
     expect(r.refreshes).toEqual([])
-    expect(r.told).toEqual([])
+    expect(r.told).toEqual([{ day: '2026-01-07', announce: false, alone: true }])
     expect(f.priceHistory.map((x) => x.tradeDate).sort()).toEqual(bars.map((b) => b.date))
     expect(await f.repos.barCoverageRepo.list('AAPL')).toEqual([{ fromDate: '2025-12-29', toDate: '2026-01-09' }])
   })
@@ -157,7 +157,7 @@ describe('makeCachedBarReader and reported splits', () => {
     expect(up.state.ranges).toEqual([['2026-01-09', '2026-01-09'], ['2026-01-05', '2026-01-08']]) // the tail, then the gap
     expect(f.priceSplits).toMatchObject([{ ticker: 'AAPL', effectiveOn: '2026-01-09', numerator: 2, denominator: 1, source: 'provider' }])
     expect(r.refreshes).toEqual([])
-    expect(r.told).toEqual([])
+    expect(r.told).toEqual([{ day: '2026-01-09', announce: false, alone: true }])
     expect(f.priceHistory.map((x) => x.tradeDate).sort()).toEqual(['2026-01-05', '2026-01-06', '2026-01-07', '2026-01-08'])
     expect(await f.repos.barCoverageRepo.list('AAPL')).toEqual([{ fromDate: '2026-01-05', toDate: '2026-01-08' }])
   })

@@ -55,9 +55,9 @@ export async function releaseExplainedHolds(deps: IbAfterSplitDeps, split: { tic
  * (`releaseExplainedHolds`); those whose hold was raised today and that have no sent row today (or that were held by a pre-market jump)
  * join the runs sent next. Then `sendWaitingOrders` sends every active run on the ticker that a morning skipped today (any reason) and
  * that the record leaves unblocked, the plan showing the recorded split as assumed; a second record sends nothing. Never rejects.
- * It runs for every record that runs the chain (`onRecorded`: one that came with a refresh of stored prices, replaced an owner's split or
- * amended a provider's row), quiet records included, whether or not the notice is sent. A split recorded alone, with no stored price
- * before it and nothing replaced or amended, runs no step; the next morning's 04:30 job then plans the run.
+ * It runs for every record (`onRecorded`), quiet records included, whether or not the notice is sent. A split recorded alone
+ * (`ctx.alone`: no stored price before it, nothing replaced or amended) runs it too, with no notice, so that a run a morning skipped
+ * for its split is sent at once.
  * For an amendment (`ctx.amendedFrom`) it ends with `resendAfterAmendment`, whatever came of the sends above: the runs it did not send
  * above that assumed the old ratio get their changed orders again.
  */

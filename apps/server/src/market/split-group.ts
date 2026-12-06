@@ -38,12 +38,15 @@ export function announced(m: Pick<DueSplit, 'origin' | 'quiet'>, effectiveOn: IS
   return starts.some((start) => effectiveOn >= start)
 }
 
-/** Sets `older` on the carrier: the newest announced member whose origin is 'reported', else the newest announced member; none announced: nobody. */
+/**
+ * Sets `older` on the carrier: the newest announced member whose origin is 'reported', else the newest announced member; none announced:
+ * nobody. `older` lists the quiet members; one recorded `alone` changed no stored price and is left out.
+ */
 export function addSummary(members: { split: NewPriceSplit; origin: SplitOrigin; ctx: RecordedContext }[]): void {
   const announcedOnes = members.filter((m) => m.ctx.announce)
   const carrier = announcedOnes.filter((m) => m.origin === 'reported').at(-1) ?? announcedOnes.at(-1)
   if (carrier === undefined) return
-  carrier.ctx.older = members.filter((m) => !m.ctx.announce)
+  carrier.ctx.older = members.filter((m) => !m.ctx.announce && !m.ctx.alone)
     .map((m) => ({ effectiveOn: m.split.effectiveOn, numerator: m.split.numerator, denominator: m.split.denominator }))
 }
 
