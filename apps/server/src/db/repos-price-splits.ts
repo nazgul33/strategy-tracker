@@ -5,7 +5,7 @@ import type { Db, DbOrTx, Tx } from './db-type'
 import type { NewPendingSplit, NewPriceSplit, PriceSplitPendingRepo, PriceSplitRepo, PriceSplitRow, Ratio, SplitWrite } from '../domain/repo-types'
 import { sameRatio } from '../domain/split-calendar'
 import { adjustBarsBefore, adjustHistoryBefore } from './price-bar-adjust'
-import { deadlockBackoffMs, isDeadlock, normTicker, SPLIT_BAR_CHUNK, upsertBarRows, type BarRow } from './repos-bars'
+import { deadlockBackoffMs, isDeadlock, isDuplicateKey, normTicker, SPLIT_BAR_CHUNK, upsertBarRows, type BarRow } from './repos-bars'
 import { writeClosing } from './repos-ib-settle'
 
 const gcd = (a: bigint, b: bigint): bigint => (b === 0n ? a : gcd(b, a % b))
@@ -121,13 +121,20 @@ export function getPriceSplitRepos(
     recordGroup: (ticker, splits, bars, refs) => writeGroup(ticker, splits, bars, refs, { adjustHistory: true, amend: true }),
     async recordOwner(split, answer?) {
       const row = { ticker: normTicker(split.ticker), effectiveOn: split.effectiveOn, numerator: split.numerator, denominator: split.denominator, source: 'owner' as const }
-      if (answer === undefined) {
-        const [res] = await db.insert(s.priceSplits).ignore().values(row)
-        return { recorded: res.affectedRows > 0, correctionId: null }
+      // A duplicate key of this insert alone means a row for that ticker and day exists: nothing is written. Any other error, a duplicate key
+      // of the answer's own rows included, is the caller's.
+      const insertRow = async (q: DbOrTx) => {
+        try {
+          await q.insert(s.priceSplits).values(row)
+          return true
+        } catch (e) {
+          if (isDuplicateKey(e)) return false
+          throw e
+        }
       }
+      if (answer === undefined) return { recorded: await insertRow(db), correctionId: null }
       return db.transaction(async (tx) => {
-        const [res] = await tx.insert(s.priceSplits).ignore().values(row)
-        if (res.affectedRows === 0) return { recorded: false, correctionId: null }
+        if (!(await insertRow(tx))) return { recorded: false, correctionId: null }
         const { entry, replaceId, closing } = answer
         if (replaceId !== null) await tx.delete(s.ibCorrections).where(and(eq(s.ibCorrections.id, replaceId), eq(s.ibCorrections.runId, entry.runId)))
         const [inserted] = await tx.insert(s.ibCorrections).values(entry)

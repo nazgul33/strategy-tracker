@@ -20,6 +20,14 @@ export function isDeadlock(e: unknown): boolean {
   return false
 }
 
+// errno 1062 / ER_DUP_ENTRY, either raw or wrapped by drizzle (error on `.cause`).
+export function isDuplicateKey(e: unknown): boolean {
+  for (const err of [e, (e as any)?.cause]) {
+    if (err && ((err as any).errno === 1062 || (err as any).code === 'ER_DUP_ENTRY')) return true
+  }
+  return false
+}
+
 // Exponential deadlock backoff: attempts 1..4 wait 5, 10, 20, 40 ms plus 0-4 ms
 // of jitter. The table is defined for those attempts only (the caller gives up
 // after attempt 4); out-of-range attempts are clamped into it.
