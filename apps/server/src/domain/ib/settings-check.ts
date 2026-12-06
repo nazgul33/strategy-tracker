@@ -5,7 +5,7 @@ import { withRunLock } from '../run-lock'
 import { blockedNow } from './plan-blocked'
 import { partsWith, resolveTenths, withChange } from './reverse-change'
 import type { IbRunRow } from './repo-types'
-import { carriedOf, checkReverseFits, readForPlan, type IbReadDeps } from './runs'
+import { carriedOf, checkReverseFits, readForPlan, type IbPlanDeps } from './runs'
 import { sliceOf } from './slice'
 
 export interface IbSettingsCheck {
@@ -35,7 +35,7 @@ export interface IbSettingsCheck {
  * written but the cycle `ensureCycle` may freeze. The proposal is the run with `s`, the latest cycle with `costPpm` (the one cycle a settings
  * save changes) and, when `s` carries the reverse keys, the change `updateIbSettings` would write for the order day. Throws IbBadInput as it does.
  */
-export function checkIbSettings(run: IbRunRow, s: IbSettings, costPpm: number, deps: IbReadDeps): Promise<IbSettingsCheck> {
+export function checkIbSettings(run: IbRunRow, s: IbSettings, costPpm: number, deps: IbPlanDeps): Promise<IbSettingsCheck> {
   return withRunLock(run.id, async () => {
     const read = await readForPlan(run, deps)
     const { parts, cycle, morning, waiting, target } = read

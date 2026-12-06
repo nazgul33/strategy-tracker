@@ -32,7 +32,7 @@ export interface IbRunView {
 }
 export interface IbPlanView {
   date: ISODate; provisional: boolean
-  blocked: 'paused' | 'split-expected' | 'split-merge' | 'split-books' | 'split-jump' | 'no-close' | 'no-funds' | 'unsettled' | null
+  blocked: 'paused' | 'split-pending' | 'split-expected' | 'split-merge' | 'split-books' | 'split-jump' | 'no-close' | 'no-funds' | 'unsettled' | null
   kind: IbDayKind; mode: IbMode; reverseDay: number; reverseEnteredOn: ISODate | null; reverseReason: 't' | 'price' | null
   t: string; shares: number; avg: bigint | null; cashCents: number
   budgetCents: number; buyAmountCents: number; starPrice: bigint | null; starPpm: number | null
@@ -125,6 +125,8 @@ const shapingOf = (r: IbRunRow): IbShaping => ({
  * come before the plan's own, which a blocked plan does not have. All four are required: a caller that has none passes none, on purpose.
  * `expectedSplit` is `expectedSplitFor`'s, required for the same reason: a plan read back as it was logged passes none. With one, a plan
  * that is not `paused` is `split-expected` and has no orders, whatever the closes and the cycle say.
+ * `splitPending` is `readForPlan`'s (default false: a caller that does not read the pending splits): while set, a plan that is not `paused`
+ * is `split-pending`, read with no last close (the stored closes are on the old basis) and no orders, whatever the calendar and the books say.
  * `splitBlock` is `splitBlockFor`'s, required for the same reason (a caller that has none passes null on purpose): a plan that is neither
  * `paused` nor `split-expected` is then `split-merge`, `split-books` or `split-jump`, with no orders, before the cycle's end and the close are
  * looked at. `splitMismatches` is `splitMismatchViews`'; it and the block are kept on a blocked plan too.
@@ -132,10 +134,10 @@ const shapingOf = (r: IbRunRow): IbShaping => ({
 export function planView(i: {
   run: IbRunRow; cycle: IbCycleRow; morning: IbMorning; storedRef: IbRefPriceRow | null; date?: ISODate; waiting?: boolean
   assumedSplits: IbAssumedSplitView[]; assumedDays: IbAssumedDayView[]; notCountedYet: ISODate | null; early: IbEarlyView[]; expectedSplit: IbExpectedSplit | null
-  splitBlock: IbSplitBlock | null; splitMismatches: IbSplitMismatchView[]
+  splitBlock: IbSplitBlock | null; splitMismatches: IbSplitMismatchView[]; splitPending?: boolean
 }): IbPlanView {
   const { run, cycle, morning: m, storedRef } = i
-  const lastClose = m.lastClose
+  const lastClose = i.splitPending === true ? null : m.lastClose
   const { assumedDays } = i
   const assumedSteps = assumedExplain(assumedDays)
   const base: IbPlanView = {
@@ -148,6 +150,7 @@ export function planView(i: {
     reverseAboveTenths: m.reverseAboveTenths ?? (cycle.splits - 1) * 10, reverseOnPrice: m.reverseOnPrice,
   }
   if (run.status !== 'active' || m.kind === 'held') return { ...base, blocked: 'paused' }
+  if (i.splitPending === true) return { ...base, blocked: 'split-pending' }
   if (i.expectedSplit !== null) return { ...base, blocked: 'split-expected' }
   if (i.splitBlock !== null) return { ...base, blocked: `split-${i.splitBlock.kind}` }
   if (m.kind === 'cycle-ended') return { ...base, blocked: i.waiting ? 'unsettled' : 'no-funds' }
@@ -215,7 +218,8 @@ export function sentAgainst(parts: IbParts, plan: Pick<IbPlanView, 'date' | 'ord
 
 export function buildIbDetail(i: {
   parts: IbParts; cycle: IbCycleRow; morning: IbMorning; storedRef: IbRefPriceRow | null; now: NyNow; waiting?: boolean; waitingCount: number
-  expectedSplit: IbExpectedSplit | null; splitBlock: IbSplitBlock | null; /** The latest cycle's newest settle record; absent: none. */ settle?: IbSettleRow | null
+  expectedSplit: IbExpectedSplit | null; splitBlock: IbSplitBlock | null; /** `readForPlan`'s; absent: none pending. */ splitPending?: boolean
+  /** The latest cycle's newest settle record; absent: none. */ settle?: IbSettleRow | null
 }): IbRunDetail {
   const { parts, cycle } = i
   const last = newestClose(parts)
@@ -224,7 +228,7 @@ export function buildIbDetail(i: {
   const plan = planView({
     run: parts.run, cycle, morning: i.morning, storedRef: i.storedRef, date: target, waiting: i.waiting,
     assumedSplits: assumedSplitViews(parts, cycle), ...assumedForPlan(a, target), expectedSplit: i.expectedSplit, splitBlock: i.splitBlock,
-    splitMismatches: splitMismatchViews(parts, cycle),
+    splitMismatches: splitMismatchViews(parts, cycle), splitPending: i.splitPending,
   })
   return {
     run: runView(parts.run), today: i.now.today, nowTime: i.now.time, fillDate: fillDay(i.now), lastClose: last, cycle: cycleViewOf(parts, cycle),

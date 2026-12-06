@@ -3,7 +3,7 @@ import type { ISODate } from '@st/core'
 import { defaultIbSettings, reverseFits, type IbSettings, type IbSplits, type IbTakeProfitType } from '@st/strategies/infinite-buying'
 import { RUN_TRANSITIONS } from '../../http/routes/runs'
 import { isValidCostPpm } from '../ppm'
-import type { RunStatus } from '../repo-types'
+import type { PriceSplitPendingRepo, RunStatus } from '../repo-types'
 import { withRunLock } from '../run-lock'
 import { isInt32, INT32_MAX } from '../vr/runs'
 import { ensureCycle } from './cycles'
@@ -92,8 +92,10 @@ export function parseIbCreate(body: any, defaultCostPpm: number, today: ISODate)
 }
 
 export interface IbReadDeps { repos: IbLoadRepos; now: NyNow }
-/** What the run page and the runs list read: the books' deps and the count of waiting screenshot rows. */
-export interface IbViewDeps extends IbReadDeps { repos: IbLoadRepos & Pick<IbRepos, 'ibPendingRepo'> }
+/** What the order day's plan is read through (`readForPlan`): the run's reads and the recorder's pending splits (`priceSplitPendingRepo`). */
+export interface IbPlanDeps extends IbReadDeps { repos: IbLoadRepos & { priceSplitPendingRepo: Pick<PriceSplitPendingRepo, 'list'> } }
+/** What the run page and the runs list read: the plan's deps and the count of waiting screenshot rows. */
+export interface IbViewDeps extends IbPlanDeps { repos: IbPlanDeps['repos'] & Pick<IbRepos, 'ibPendingRepo'> }
 
 /** Inside the run lock: the parts, the current cycle, the morning of the order day and whether that cycle is waiting to be settled. */
 export async function readLocked(run: IbRunRow, deps: IbReadDeps) {
@@ -106,14 +108,20 @@ export async function readLocked(run: IbRunRow, deps: IbReadDeps) {
 
 /**
  * `readLocked`, the split the calendar expects for the order day, the day's stored reference and the split block the plan stands on
- * (`splitBlockFor`, the block of the order day with today's date for the jump test): what a plan is built from. Inside the run lock.
+ * (`splitBlockFor`, the block of the order day with today's date for the jump test) and whether a split of the run's ticker is pending
+ * (reported by the provider, not recorded: the stored prices are on the old basis, so the plan is `split-pending`): what a plan is built from.
+ * Inside the run lock.
  */
-export async function readForPlan(run: IbRunRow, deps: IbReadDeps) {
+export async function readForPlan(run: IbRunRow, deps: IbPlanDeps) {
   const read = await readLocked(run, deps)
-  const [expectedSplit, storedRef] = await Promise.all([
+  const [expectedSplit, storedRef, pendingRows] = await Promise.all([
     expectedSplitFor(read.parts, deps.repos, read.target), deps.repos.ibRefPriceRepo.get(read.parts.run.ticker, read.target),
+    deps.repos.priceSplitPendingRepo.list(read.parts.run.ticker),
   ])
-  return { ...read, expectedSplit, storedRef, splitBlock: splitBlockFor(read.parts, storedRef, read.morning, read.target, deps.now.today) }
+  return {
+    ...read, expectedSplit, storedRef, splitPending: pendingRows.length > 0,
+    splitBlock: splitBlockFor(read.parts, storedRef, read.morning, read.target, deps.now.today),
+  }
 }
 
 /** Freezes the next cycle when the last one has ended, so a read can write; it never writes a log row. */
@@ -178,7 +186,7 @@ export interface IbSettingsSaved {
  * (`reverseChoiceApplies`); a choice that is not honoured is read as 'order-day'.
  */
 export function updateIbSettings(
-  runId: number, s: IbSettings, costPpm: number, deps: IbReadDeps, choice?: IbReverseFrom,
+  runId: number, s: IbSettings, costPpm: number, deps: IbPlanDeps, choice?: IbReverseFrom,
 ): Promise<IbSettingsSaved | null> {
   return withRunLock(runId, async () => {
     const run = await deps.repos.ibRunRepo.get(runId)

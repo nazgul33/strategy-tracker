@@ -8,7 +8,7 @@ const koEntries = ko as Record<string, string>;
 
 const STATES = ['upcoming', 'recorded', 'owner', 'waiting', 'decision', 'dismissed', 'gone'];
 const NEW_KEYS = [
-  'ib.blocked.splitExpected', 'ib.expected.dismiss', 'ib.expected.enter', 'ib.expected.text',
+  'ib.blocked.splitExpected', 'ib.blocked.splitPending', 'ib.expected.dismiss', 'ib.expected.enter', 'ib.expected.text',
   'settings.bars.restartExplained', 'settings.bars.state.terms-changed-calendar', 'settings.bars.state.terms-changed-lagging',
   'settings.decisions.ack', 'settings.decisions.contextCalendar', 'settings.decisions.contextLagging', 'settings.decisions.decided',
   'settings.decisions.dismiss', 'settings.decisions.notSeen', 'settings.decisions.notSeenRestarted', 'settings.decisions.pricesChanged',

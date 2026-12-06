@@ -1,7 +1,6 @@
 import type { ISODate } from '@st/core'
 import { renderIbOrders } from '@st/telegram/ib'
 import type { Lang } from '@st/telegram/i18n'
-import type { PriceSplitPendingRepo } from '../repo-types'
 import { withRunLock } from '../run-lock'
 import { assumption } from './assumed'
 import { assumedForPlan, type IbAssumedDayView } from './assumed-views'
@@ -9,19 +8,20 @@ import { logRow, ordersViewOf } from './day-log'
 import type { IbParts } from './load'
 import { MORNING_PASS_AT } from './order-day'
 import type { IbCycleRow, IbDayLogRow, IbHoldRepo, IbRunRow } from './repo-types'
-import { readForPlan, type IbReadDeps } from './runs'
+import { readForPlan, type IbPlanDeps } from './runs'
 import { SENT_KINDS } from './sent-orders'
 import { assumedSplitViews, splitMismatchViews, type IbAssumedSplitView } from './split-views'
 import { planView, sentAgainst, type IbPlanView } from './view'
 
 export interface OrderDayPlan { parts: IbParts; cycle: IbCycleRow; plan: IbPlanView }
 
-/** What the readers that send read through: the run's reads and the recorder's pending splits (`priceSplitPendingRepo`). */
-export interface IbSendDeps extends IbReadDeps { repos: IbReadDeps['repos'] & { priceSplitPendingRepo: Pick<PriceSplitPendingRepo, 'list'> } }
+/** What the readers that send read through: the plan's reads, which include the recorder's pending splits (`priceSplitPendingRepo`). */
+export type IbSendDeps = IbPlanDeps
 
 /**
- * True while the provider's split of the run's ticker is reported and not recorded: the stored prices are still on the old basis, and the
- * order day's plan (which does not read the pending splits) would be unblocked on them, so nothing is sent until the split is recorded.
+ * True while the provider's split of the run's ticker is reported and not recorded: the stored prices are still on the old basis, so
+ * nothing is sent until the split is recorded. The order day's plan is blocked `split-pending` then (`readForPlan`), so this is the
+ * second line of defence: a read of the pending rows made before the plan is read, under the same lock.
  */
 const splitPendingFor = async (run: IbRunRow, deps: IbSendDeps): Promise<boolean> => (await deps.repos.priceSplitPendingRepo.list(run.ticker)).length > 0
 
@@ -31,11 +31,11 @@ export function liftDayHold(repos: { ibHoldRepo: Pick<IbHoldRepo, 'removeDayHold
 }
 
 /** Inside the run lock: the order day's plan as the run page shows it, with what it was read from. */
-export async function orderDayPlan(run: IbRunRow, deps: IbReadDeps): Promise<OrderDayPlan> {
-  const { parts, cycle, morning, waiting, target, expectedSplit, storedRef, splitBlock } = await readForPlan(run, deps)
+export async function orderDayPlan(run: IbRunRow, deps: IbPlanDeps): Promise<OrderDayPlan> {
+  const { parts, cycle, morning, waiting, target, expectedSplit, storedRef, splitBlock, splitPending } = await readForPlan(run, deps)
   const plan = planView({
     run: parts.run, cycle, morning, storedRef, date: target, waiting, assumedSplits: assumedSplitViews(parts, cycle),
-    ...assumedForPlan(assumption(parts, cycle), target), expectedSplit, splitBlock, splitMismatches: splitMismatchViews(parts, cycle),
+    ...assumedForPlan(assumption(parts, cycle), target), expectedSplit, splitBlock, splitMismatches: splitMismatchViews(parts, cycle), splitPending,
   })
   return { parts, cycle, plan }
 }
@@ -67,7 +67,7 @@ export function isProvisionalRow(row: Pick<IbDayLogRow, 'stateJson'> | null): bo
  * the 04:30 pass and every replacement compare with (call A: a pass that finds it leaves the run alone, and a final plan replaces it).
  */
 async function logPlan(
-  { parts, cycle, plan }: OrderDayPlan, replacesSent: boolean, lang: Lang, deps: IbReadDeps,
+  { parts, cycle, plan }: OrderDayPlan, replacesSent: boolean, lang: Lang, deps: IbPlanDeps,
 ): Promise<{ logId: number; chunks: string[] }> {
   const sentRow = await deps.repos.ibDayLogRepo.latestForDate(parts.run.id, plan.date, SENT_KINDS)
   const replacesProvisional = replacesSent && !plan.provisional && isProvisionalRow(sentRow)
@@ -122,7 +122,7 @@ export function resendIfChanged(
  * The order day's plan when it waits to be settled (`unsettled`: the cycle looks ended on an assumption) while orders were sent for that day,
  * those orders being out at the broker; null for any other plan. Read inside the run lock, as `resendIfChanged` reads it.
  */
-export function unsettledWithSent(run: IbRunRow, deps: IbReadDeps): Promise<IbPlanView | null> {
+export function unsettledWithSent(run: IbRunRow, deps: IbPlanDeps): Promise<IbPlanView | null> {
   return withRunLock(run.id, async () => {
     const read = await orderDayPlan(run, deps)
     return read.plan.blocked === 'unsettled' && sentAgainst(read.parts, read.plan) !== 'none' ? read.plan : null
