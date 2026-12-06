@@ -14,6 +14,7 @@ import { catchUpCloses } from './close-catchup'
 import { notifyDay } from './notify'
 import type { PriceBarsDeps } from './price-bars'
 import type { SplitCalendarDeps } from './split-calendar'
+import type { SplitSweepDeps } from './split-sweep'
 import { processVrRuns } from './vr-day'
 
 export interface DayDeps {
@@ -40,6 +41,8 @@ export interface DayDeps {
   priceBars?: PriceBarsDeps
   /** optional: the split calendar job's list, repository and settings; absent, `runSplitCalendar` answers 'off' */
   splitCalendar?: SplitCalendarDeps
+  /** optional: the daily split sweep's provider read; absent, `sweepSplits` answers 'off' */
+  splitSweep?: SplitSweepDeps
 }
 
 export type MorningResult = 'weekend' | 'closed' | 'conflict' | 'data-error' | 'sent'

@@ -13,11 +13,12 @@ Main code: `apps/server/src/pipeline/wire.ts`, `apps/server/src/main.ts`, `apps/
 | 04:33, 05:03, 05:33 … 20:33 and 21:03 Mon–Fri (34 runs) | `33 4 * * 1-5`, `3,33 5-19 * * 1-5`, `3,33 20 * * 1-5`, `3 21 * * 1-5` | Intraday candle collection and its three IB steps (`closed` on a closed day) | `runPriceBars`, `apps/server/src/pipeline/price-bars.ts` | `docs/agentic_dev/shared/candles-job.md` |
 | 07:30 Mon–Fri | `30 7 * * 1-5` | Morning pipeline: the mean-reversion runs, the VR runs, then the close catch-up | `runMorningPipeline`, `apps/server/src/pipeline/day.ts` | `docs/agentic_dev/strategies/mr/engine.md`, `docs/agentic_dev/strategies/vr/method.md`, [prices-and-closes.md](prices-and-closes.md#the-morning-catch-up) |
 | 09:45 every day | `45 9 * * *` | Removal check of unused candles | `runBarRemoval`, `apps/server/src/pipeline/bar-removal.ts` | `docs/agentic_dev/shared/candles-job.md` |
+| 10:45 every day | `45 10 * * *` | Split sweep | `sweepSplits`, `apps/server/src/pipeline/split-sweep.ts` | `docs/agentic_dev/shared/split-pending.md` |
 | 16:05 Mon–Fri | `5 16 * * 1-5` | Fill-capture reminder | `runReminder`, `apps/server/src/pipeline/day.ts` | [below](#the-fill-capture-reminder) |
 | 17:00, 18:00, 19:00 Mon–Fri | `0 17-19 * * 1-5` | Evening closes | `runEveningCloses`, `apps/server/src/pipeline/evening-closes.ts` | [prices-and-closes.md](prices-and-closes.md#the-evening-close-job) |
 | December 1, 08:00 | `0 8 1 12 *` | Calendar-maintenance nudge | `runDecemberNudge`, `apps/server/src/pipeline/day.ts` | [below](#the-december-nudge) |
 
-The times are spread so that the jobs do not run at once: the candle runs at minutes 3 and 33, the calendar reads at :15, the removal check at :45, the others on the hour, at :30 and at 16:05. Nothing in the table runs at start-up.
+The times are spread so that the jobs do not run at once: the candle runs at minutes 3 and 33, the calendar reads at :15, the removal check and the split sweep at :45 (of 09:00 and 10:00), the others on the hour, at :30 and at 16:05. Nothing in the table runs at start-up.
 - Code: `apps/server/src/pipeline/wire.ts` (`startJobs`)
 - Tests: `apps/server/test/pipeline-jobs.test.ts`
 

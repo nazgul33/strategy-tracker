@@ -6,6 +6,7 @@ import { runDecemberNudge, runMorningPipeline, runReminder } from './day'
 import { runIbMorning } from './ib-day'
 import { runPriceBars } from './price-bars'
 import { runSplitCalendar } from './split-calendar'
+import { sweepSplits } from './split-sweep'
 
 const sentLine = (what: string, failed: number) =>
   failed === 0 ? `${what} sent` : `${what} sent with ${failed} failure(s)`
@@ -85,6 +86,17 @@ export function startJobs(deps: DayDeps, log?: (msg: string) => void): Cron[] {
     }
   })
   jobs.push(barRemoval)
+
+  // every day at 10:45: the removal check's :45 an hour later, clear of the candle runs (minutes 3 and 33) and the calendar reads (:15)
+  const splitSweep = new Cron('45 10 * * *', { timezone: 'America/New_York' }, async () => {
+    try {
+      const res = await sweepSplits(deps)
+      log?.(typeof res === 'string' ? `split sweep: ${res}` : `split sweep: ${res.tickers} tickers, ${res.recorded} recorded, ${res.pending} pending, ${res.failed} failed`)
+    } catch (e) {
+      log?.(`split sweep error: ${String(e)}`)
+    }
+  })
+  jobs.push(splitSweep)
 
   const nudge = new Cron('0 8 1 12 *', { timezone: 'America/New_York' }, async () => {
     try {

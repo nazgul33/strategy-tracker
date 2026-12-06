@@ -120,6 +120,7 @@ async function main(): Promise<void> {
       settings: repos.settingsRepo,
       ownerTickers: () => ownerBarTickers(repos.settingsRepo),
     },
+    splitSweep: { fetchBars: fetchDailyBarsAndSplits },
   }
   const jobs = startJobs(dayDeps, (m) => console.log(`[jobs] ${m}`))
 
