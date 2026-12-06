@@ -60,6 +60,7 @@ Found during the build, and the controller's rulings:
 
 ## Known limits
 
+- **Built by G4**: 154.3 and the rest of #195 (the split morning in the 04:30 job: the passes until the cutoff, the day hold, the waiting orders' sender): [the split mornings' followups](2026-12-06-ib-split-mornings-followups.md).
 - **The jump test is per run, the fractional notice per ticker.** `splitJumpOf` reads each run's own last close (through its answers) and shares; `tellSplitFraction` compares the ticker's stored closes (or the stored close and the reference) and names the runs that hold shares on the split day's morning.
 - **A merge moves the answers but no log row.** A row sent between the two days checks `same: false` afterwards (the books of that morning changed). Accepted.
 - **The automatic merge counts booked fills only** (spec decision 4): an unsettled assumed day between the two days does not stop it, and re-dating the split changes the share basis that day's close is read in, so its assumed fills can change without a question (the owner sees it on the Pending tab before settling; part of G7, silent assumption changes).
