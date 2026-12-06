@@ -5,7 +5,7 @@ import { assumedLinesOf } from '../domain/ib/day-log'
 import { nyNowOf } from '../domain/ib/order-day'
 import type { IbRunRow } from '../domain/ib/repo-types'
 import { unsettledWithSent } from '../domain/ib/resend'
-import type { IbReadDeps } from '../domain/ib/runs'
+import type { IbSendDeps } from '../domain/ib/resend'
 import type { IbPlanView } from '../domain/ib/view'
 import type { DayDeps } from '../pipeline/day'
 import { ibMorningBusy, ibMorningIdle } from '../pipeline/ib-day'
@@ -25,7 +25,7 @@ const gainedSale = (plan: IbPlanView, dates: ReadonlySet<string>): boolean =>
  * when a day that gained candles caused the wait (`gainedSale`): a plan that waits for another reason, an unanswered split or a day whose
  * fills the owner took back, is left to the run page. `stillCurrent` is asked right before the message. True when it was told and marked.
  */
-async function tellWaiting(run: IbRunRow, deps: DayDeps, read: IbReadDeps, dates: ReadonlySet<string>, stillCurrent: () => boolean): Promise<boolean> {
+async function tellWaiting(run: IbRunRow, deps: DayDeps, read: IbSendDeps, dates: ReadonlySet<string>, stillCurrent: () => boolean): Promise<boolean> {
   const { ibDayNoticeRepo } = deps.repos
   const plan = await unsettledWithSent(run, read)
   if (plan === null || !gainedSale(plan, dates) || (await ibDayNoticeRepo.has(run.id, plan.date, WAITING))) return false
@@ -66,7 +66,7 @@ export async function resendAfterCandles(deps: DayDeps, gained: Record<string, I
     // them. Waiting is not skipping: the gained days are reported once, and a run skipped here would not be looked at again.
     if (ibMorningBusy()) console.log('[ib-after-candles] a pass of the 04:30 job is running; waiting for it to return before the orders are looked at')
     await ibMorningIdle()
-    const read: IbReadDeps = { repos: deps.repos, now: nyNowOf(deps) }
+    const read: IbSendDeps = { repos: deps.repos, now: nyNowOf(deps) }
     const notify = { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: deps.repos.notificationRepo }
     for (const run of (await ibRunRepo.list()).filter((r) => r.status === 'active' && dates.has(normTicker(r.ticker)))) {
       if (!stillCurrent()) {

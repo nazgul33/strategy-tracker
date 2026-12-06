@@ -1,18 +1,34 @@
+import type { ISODate } from '@st/core'
 import { renderIbOrders } from '@st/telegram/ib'
 import type { Lang } from '@st/telegram/i18n'
+import type { PriceSplitPendingRepo } from '../repo-types'
 import { withRunLock } from '../run-lock'
 import { assumption } from './assumed'
 import { assumedForPlan, type IbAssumedDayView } from './assumed-views'
 import { logRow, ordersViewOf } from './day-log'
 import type { IbParts } from './load'
 import { MORNING_PASS_AT } from './order-day'
-import type { IbCycleRow, IbDayLogRow, IbRunRow } from './repo-types'
+import type { IbCycleRow, IbDayLogRow, IbHoldRepo, IbRunRow } from './repo-types'
 import { readForPlan, type IbReadDeps } from './runs'
 import { SENT_KINDS } from './sent-orders'
 import { assumedSplitViews, splitMismatchViews, type IbAssumedSplitView } from './split-views'
 import { planView, sentAgainst, type IbPlanView } from './view'
 
 export interface OrderDayPlan { parts: IbParts; cycle: IbCycleRow; plan: IbPlanView }
+
+/** What the readers that send read through: the run's reads and the recorder's pending splits (`priceSplitPendingRepo`). */
+export interface IbSendDeps extends IbReadDeps { repos: IbReadDeps['repos'] & { priceSplitPendingRepo: Pick<PriceSplitPendingRepo, 'list'> } }
+
+/**
+ * True while the provider's split of the run's ticker is reported and not recorded: the stored prices are still on the old basis, and the
+ * order day's plan (which does not read the pending splits) would be unblocked on them, so nothing is sent until the split is recorded.
+ */
+const splitPendingFor = async (run: IbRunRow, deps: IbSendDeps): Promise<boolean> => (await deps.repos.priceSplitPendingRepo.list(run.ticker)).length > 0
+
+/** Deletes the run's day hold of `day`; call under the run lock right after writing a `morning` or `resend` row dated `day`. */
+export function liftDayHold(repos: { ibHoldRepo: Pick<IbHoldRepo, 'removeDayHold'> }, runId: number, day: ISODate): Promise<number> {
+  return repos.ibHoldRepo.removeDayHold(runId, day)
+}
 
 /** Inside the run lock: the order day's plan as the run page shows it, with what it was read from. */
 export async function orderDayPlan(run: IbRunRow, deps: IbReadDeps): Promise<OrderDayPlan> {
@@ -58,18 +74,21 @@ async function logPlan(
   const chunks = renderIbOrders(ordersViewOf(parts.run, cycle, plan, replacesSent, replacesProvisional), lang)
   const sentFromNow = !plan.provisional || (deps.now.today === plan.date && deps.now.time >= MORNING_PASS_AT)
   const logId = await deps.repos.ibDayLogRepo.insert(logRow(sentFromNow ? 'resend' : 'provisional', parts.run.id, cycle.seq, plan, deps.now.at))
+  if (sentFromNow) await liftDayHold(deps.repos, parts.run.id, plan.date)
   return { logId, chunks }
 }
 
 /**
- * Logs the order day's plan as the run page shows it. `blocked` writes nothing; `chunks` is the Telegram text, to be sent after the lock is
+ * Logs the order day's plan as the run page shows it. `blocked` writes nothing, and is the answer while a split of the run's ticker is
+ * pending (reported by the provider and not recorded yet); a `resend` row deletes the day hold of its day (`liftDayHold`). `chunks` is the Telegram text, to be sent after the lock is
  * released, `date` the plan's day, `assumedSplits` the splits that text asks the owner to answer and `assumedDays` the days it asks the owner
  * to settle.
  */
 export function logIbPlan(
-  run: IbRunRow, lang: Lang, deps: IbReadDeps,
+  run: IbRunRow, lang: Lang, deps: IbSendDeps,
 ): Promise<'blocked' | { logId: number; chunks: string[]; date: string; assumedSplits: IbAssumedSplitView[]; assumedDays: IbAssumedDayView[] }> {
   return withRunLock(run.id, async () => {
+    if (await splitPendingFor(run, deps)) return 'blocked' as const
     const read = await orderDayPlan(run, deps)
     if (read.plan.blocked !== null) return 'blocked' as const
     return { ...(await logPlan(read, sentAgainst(read.parts, read.plan) === 'differs', lang, deps)), date: read.plan.date, assumedSplits: read.plan.assumedSplits, assumedDays: read.plan.assumedDays }
@@ -79,16 +98,17 @@ export function logIbPlan(
 /**
  * The order day's orders, logged as a `resend` row, when they differ from the ones last sent for that day, or none were sent. A
  * provisional plan (no reference price stored for the day) is left alone unless `sendProvisional` says to send it. Null otherwise;
- * nothing is written then.
+ * nothing is written then, nor while a split of the run's ticker is pending.
  * `chunks` is the Telegram text, to be sent after the lock is released, and `plan` what its buttons are built from.
  * Like every read of the run it first freezes the next cycle when the last one has ended; a caller that has just written has done that.
  * `onlyReplace`: orders are only ever replaced, never sent first: a plan against which nothing was sent for its day answers null too.
  * `afterProvisional`: null unless the newest sent row of the day is a provisional one.
  */
 export function resendIfChanged(
-  run: IbRunRow, lang: Lang, deps: IbReadDeps, opts: IbResendOpts = {},
+  run: IbRunRow, lang: Lang, deps: IbSendDeps, opts: IbResendOpts = {},
 ): Promise<{ logId: number; chunks: string[]; plan: IbPlanView } | null> {
   return withRunLock(run.id, async () => {
+    if (await splitPendingFor(run, deps)) return null
     const read = await orderDayPlan(run, deps)
     if (read.plan.blocked !== null || (read.plan.provisional && opts.sendProvisional !== true)) return null
     if (opts.afterProvisional === true && !isProvisionalRow(await deps.repos.ibDayLogRepo.latestForDate(run.id, read.plan.date, SENT_KINDS))) return null

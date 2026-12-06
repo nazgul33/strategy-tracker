@@ -36,7 +36,13 @@ export interface IbSlice { cycle: IbCycleParams; fills: IbFill[]; corrections: I
 
 const CLOSES_LEAD_DAYS = 20
 
-/** `assumeBefore`: the order day the reader works with; it is carried in the parts as given. */
+/** The day hold of `day`: reason 'no-data' and from_date `day`. */
+export const isDayHoldOf = (h: Pick<IbHoldRow, 'reason' | 'fromDate'>, day: ISODate): boolean => h.reason === 'no-data' && h.fromDate === day
+
+/**
+ * `assumeBefore`: the order day the reader works with; it is carried in the parts as given. The day hold of that day is left out of the
+ * parts' holds: the plan of the order day shows its real block, and the hold counts from the first replay past that day.
+ */
 export async function loadIbParts(run: IbRunRow, repos: IbLoadRepos, assumeBefore: ISODate): Promise<IbParts> {
   const [cycles, fills, corrections, holds, priceSplits, settled, reverseChanges] = await Promise.all([
     repos.ibCycleRepo.listForRun(run.id), repos.ibFillRepo.listForRun(run.id), repos.ibCorrectionRepo.listForRun(run.id), repos.ibHoldRepo.listForRun(run.id),
@@ -53,7 +59,7 @@ export async function loadIbParts(run: IbRunRow, repos: IbLoadRepos, assumeBefor
   const barDays = [...new Set([...sent.map((d) => d.tradeDate).filter((d) => !settledDays.has(d)), assumeBefore])]
   const bars = await repos.priceBarRepo.barsOn(run.ticker, barDays)
   return {
-    run, cycles, fills, corrections, holds, closes: rows.map((r) => ({ date: r.tradeDate, close: r.close, high: r.high })), priceSplits,
+    run, cycles, fills, corrections, holds: holds.filter((h) => !isDayHoldOf(h, assumeBefore)), closes: rows.map((r) => ({ date: r.tradeDate, close: r.close, high: r.high })), priceSplits,
     sent, settled, assumeBefore, bars, reverseChanges,
   }
 }

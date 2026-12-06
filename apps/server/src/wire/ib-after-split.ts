@@ -2,10 +2,10 @@ import type { ISODate } from '@st/core'
 import type { Lang } from '@st/telegram/i18n'
 import { normTicker } from '../db/repos-bars'
 import { expectedSplitNow } from '../domain/ib/expected-split'
-import type { IbLoadRepos } from '../domain/ib/load'
 import { nyNowOf, orderDay } from '../domain/ib/order-day'
 import { referencePrice } from '../domain/ib/reference-price'
 import type { IbDayLogRepo, IbRunRepo, IbRunRow } from '../domain/ib/repo-types'
+import type { IbSendDeps } from '../domain/ib/resend'
 import { SENT_KINDS } from '../domain/ib/sent-orders'
 import { releaseExplainedHold } from '../domain/ib/split-hold'
 import type { NewPriceSplit } from '../domain/repo-types'
@@ -16,7 +16,7 @@ import { resendAfterAmendment } from './ib-after-split-amend'
 import { sendChangedOrders } from './ib-orders'
 
 export interface IbAfterSplitDeps {
-  repos: IbLoadRepos & { ibRunRepo: Pick<IbRunRepo, 'list' | 'get' | 'updateStatus'>; ibDayLogRepo: Pick<IbDayLogRepo, 'latestForDate'> } & Pick<BroadcastDeps<number>, 'notificationRepo'>
+  repos: IbSendDeps['repos'] & { ibRunRepo: Pick<IbRunRepo, 'list' | 'get' | 'updateStatus'>; ibDayLogRepo: Pick<IbDayLogRepo, 'latestForDate'> } & Pick<BroadcastDeps<number>, 'notificationRepo'>
   /** Where orders messages go. */
   allowedChatIds: string[]
   send: (chatId: string, text: string, extra?: Record<string, unknown>) => Promise<void>

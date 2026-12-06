@@ -3,7 +3,7 @@ import { normTicker } from '../db/repos-bars'
 import { storeReference } from '../domain/ib/reference-price'
 import { nyNowOf, orderDay } from '../domain/ib/order-day'
 import type { IbRepos, IbRunRow } from '../domain/ib/repo-types'
-import type { IbReadDeps } from '../domain/ib/runs'
+import type { IbSendDeps } from '../domain/ib/resend'
 import type { CollectOutcome } from '../market/price-bars'
 import type { DayDeps } from '../pipeline/day'
 import { ibMorningBusy, ibMorningIdle } from '../pipeline/ib-morning-state'
@@ -17,7 +17,7 @@ export const AUTO_REPLACE_UNTIL = '09:30'
 
 /** What a replacement needs: the repositories, the clock (`today`, and `now` when it is injected), the chats to tell and their language. */
 export interface ReplaceEnv {
-  repos: IbReadDeps['repos'] & Pick<IbRepos, 'ibDayNoticeRepo'>
+  repos: IbSendDeps['repos'] & Pick<IbRepos, 'ibDayNoticeRepo'>
   today: () => string
   now?: () => Date
   notify: BroadcastDeps

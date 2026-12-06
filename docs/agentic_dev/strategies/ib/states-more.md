@@ -74,6 +74,8 @@ Once merged, kept apart or removed, the decision route answers 409 `ib-split-no-
 ## Hold
 An `ib_holds` row: `reason` `owner`, `split-suspected` or `no-data`, `from_date`, and `to_date` null while open. A morning a hold covers (`from_date` on or before it, `to_date` null or after it) is `held` in the replay ([mode](states.md#mode)). A split hold also stores `split_trigger` (`closes`, `missing`, `premarket`) and the two prices it compared.
 
+A `no-data` row dated one trading day is **the day hold** of that day (`isDayHoldOf`: reason `no-data` and `from_date` the day). It is left out of every replay whose target is its own day while that day is the order day (`loadIbParts` filters it from `parts.holds` for its `assumeBefore`), so the plan of the order day shows its real block and, once unblocked, its orders; from the next trading day on the day counts as `held`: its mode is kept and its `reverseDay` is not counted. A `morning` or `resend` row dated the day deletes it (`removeDayHold`, `liftDayHold`: [the log](day-log.md#row-kinds-and-sent_kinds)); a `no-data` hold of an earlier day is never deleted.
+
 ```mermaid
 stateDiagram-v2
   state "owner, open" as own
@@ -97,10 +99,11 @@ stateDiagram-v2
 | (none) | `split-suspected`, `premarket` | the pre-market jump, where the day's price is stored ([jump](split-holds.md#the-pre-market-jump)) | `holdSplitJumps`, `pauseForJump` |
 | `split-suspected` | closed, run active | an answer that covers it; an answer that does not leaves the run held, and two kinds of it are refused ([which answer covers a hold](split-holds.md#which-answer-covers-a-hold)) | `releaseSplitHold`, `coversHold` |
 | `split-suspected` | closed, run active | a recorded split that explains it, or an owner's split on a sibling run ([explains](split-holds.md#a-recorded-split-releases-the-holds-it-explains)) | `releaseExplainedHold`, `releaseExplainedSiblings` |
+| `no-data`, the day hold | deleted | a `morning` or `resend` row of its day | `liftDayHold`, `removeDayHold` |
 | any open | closed | the run closed | `setIbStatus` |
 
 The owner's resume of a run held for a split is refused ([run status](states.md#run-status)).
-- Code: `apps/server/src/db/schema-ib.ts` (`ibHolds`), `apps/server/src/db/repos-ib.ts` (`closeOpen`), `apps/server/src/domain/ib/runs.ts` (`setIbStatus`), `apps/server/src/pipeline/ib-day.ts` (`skippedDay`), `apps/server/src/domain/ib/split-check.ts` (`splitSuspected`), `apps/server/src/domain/ib/split-hold.ts` (`pauseForSplit`, `pauseForJump`, `releaseExplainedHold`), `apps/server/src/domain/ib/split-hold-rule.ts` (`coversHold`, `explainsHold`), `apps/server/src/domain/ib/corrections.ts` (`releaseSplitHold`), `apps/server/src/wire/ib-split-jump.ts` (`holdSplitJumps`), `apps/server/src/domain/ib/split-others.ts` (`releaseExplainedSiblings`)
+- Code: `apps/server/src/db/schema-ib.ts` (`ibHolds`), `apps/server/src/db/repos-ib.ts` (`closeOpen`, `removeDayHold`), `apps/server/src/domain/ib/load.ts` (`isDayHoldOf`, `loadIbParts`), `apps/server/src/domain/ib/resend.ts` (`liftDayHold`), `apps/server/src/domain/ib/runs.ts` (`setIbStatus`), `apps/server/src/pipeline/ib-day.ts` (`skippedDay`), `apps/server/src/domain/ib/split-check.ts` (`splitSuspected`), `apps/server/src/domain/ib/split-hold.ts` (`pauseForSplit`, `pauseForJump`, `releaseExplainedHold`), `apps/server/src/domain/ib/split-hold-rule.ts` (`coversHold`, `explainsHold`), `apps/server/src/domain/ib/corrections.ts` (`releaseSplitHold`), `apps/server/src/wire/ib-split-jump.ts` (`holdSplitJumps`), `apps/server/src/domain/ib/split-others.ts` (`releaseExplainedSiblings`)
 
 ## Waiting screenshot row
 `ib_pending_fills.status` is `pending`, `confirmed` or `rejected`; only a `pending` row moves. Nothing from a screenshot is booked by itself.
