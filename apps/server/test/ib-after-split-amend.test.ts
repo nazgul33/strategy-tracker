@@ -1,9 +1,9 @@
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, spyOn, test } from 'bun:test'
 import { t } from '@st/telegram/i18n'
 import { makeSplitRecorder, type RecordedContext } from '../src/market/splits'
 import { withRunLock } from '../src/domain/run-lock'
 import { makeIbAfterSplit } from '../src/wire/ib-after-split'
-import { IB_TODAY, ibFill, noneCorrection, silence } from './ib-day-fixture'
+import { IB_PREV, IB_TODAY, ibFill, noneCorrection, silence } from './ib-day-fixture'
 import { AT_09_40, FRI, SPLIT, bar, skippedForSplit, type Setup } from './ib-expected-split-fixture'
 
 const REPLACE = t('ib-orders-replace', 'en')
@@ -164,19 +164,45 @@ describe('after a corrected ratio the changed orders are sent again', () => {
     const restore = silence()
     try {
       // the provider's row is recorded with no step after it: the run still waits (skipped for the split, no sent row)
-      const set = await skippedForSplit()
-      const { s, after } = set
+      const { s } = await skippedForSplit()
+      // the step's own send books a fill, so that the plan now differs from the row it just logged: the only thing that keeps the amendment from replacing it is `skip`
+      let booked = false
+      const after = makeIbAfterSplit({
+        repos: s.f.repos, allowedChatIds: ['c1'], lang: 'en', today: () => IB_TODAY, now: AT_09_40,
+        send: async (chat, text, extra) => {
+          await s.deps.send(chat, text, extra)
+          if (!booked) { booked = true; await ibFill(s.f, s.runId, 'buy', 1, 1_000_000n, IB_PREV) }
+        },
+      })
       await makeSplitRecorder({
         cycleStarts: async () => [], fetchBars: async () => ({ bars: [bar(FRI, 500_000n)], splits: [] }),
         repos: s.f.repos, today: () => IB_TODAY, onRecorded: async () => {},
       })('TQQQ', [SPLIT])
       expect(s.f.ib.logs.map((l) => l.kind)).toEqual(['skipped'])
       await after({ ticker: 'TQQQ', effectiveOn: SPLIT.date }, { amendedFrom: FROM })
+      expect(booked).toBe(true)
       expect(s.f.ib.logs.map((l) => l.kind)).toEqual(['skipped', 'resend'])
       expect(s.sent).toHaveLength(2)
-      expect(s.sent[1]).not.toContain(REPLACE)
+      expect(s.sent.some((text) => text.includes(REPLACE))).toBe(false)
     } finally {
       restore()
+    }
+  })
+
+  test('a run whose corrections cannot be read is left out and the failure is logged; the next run is still sent', async () => {
+    const error = spyOn(console, 'error').mockImplementation(() => {})
+    const log = spyOn(console, 'log').mockImplementation(() => {})
+    try {
+      const { s, second, amend, resends } = await sentOnTwoForOne({ secondRun: true })
+      const read = s.f.repos.ibCorrectionRepo.listForRun.bind(s.f.repos.ibCorrectionRepo)
+      s.f.repos.ibCorrectionRepo.listForRun = async (id) => { if (id === s.runId) throw new Error('db down'); return read(id) }
+      await amend()
+      expect(resends().map((l) => l.runId)).toEqual([s.runId, second!, second!])
+      expect(s.sent).toHaveLength(5)
+      expect(error.mock.calls.filter((c) => c[0] === 'ib orders after a corrected split failed:' && (c[1] as { runId: number }).runId === s.runId)).toHaveLength(1)
+    } finally {
+      error.mockRestore()
+      log.mockRestore()
     }
   })
 
@@ -185,6 +211,7 @@ describe('after a corrected ratio the changed orders are sent again', () => {
     try {
       const { s, second, amend, resends, hooks } = await sentOnTwoForOne({ secondRun: true })
       const real = hooks.send
+      // a failing send is caught and logged inside `sendChangedOrders` (`ib orders after a settle failed:`), not by `resendAfterAmendment`
       const free = async (id: number) => Promise.race([withRunLock(id, async () => true), new Promise<boolean>((r) => setTimeout(() => r(false), 200))])
       const lockFree: boolean[] = []
       let calls = 0
