@@ -42,7 +42,8 @@ export async function servedToday(repos: DayRepoSurface, run: IbRunRow, today: I
  * A day with no orders, written at the first block: one skipped row, a day hold for the reasons that hold the day, and one message with the
  * retry line (and the held line). The plan is read again under the run lock with no stored reference (so it holds no jump block, and with a
  * split pending the stored close is on the old basis, so it is read without its last close), and its block names the skip, the caller's
- * reason (`asked`) only when it is `split-pending`: a run that asked as `no-data` while a pair or a broken book blocks it gets
+ * reason (`asked`) only when it is `split-pending` and the plan is not blocked `unsettled` or `no-funds` (those keep their own reason and get no
+ * day hold): a run that asked as `no-data` while a pair or a broken book blocks it gets
  * `split-merge` or `split-books`. A plan that is no longer blocked answers `replan` (planned once more in the same pass; `retried`: it was
  * already, so the run counts `failed` and the next pass serves it). A plan blocked `paused` or `split-jump` writes nothing: the next pass serves
  * it through its own steps. With a skipped row of today already there nothing is written and the run counts `failed` (`no-funds`: nothing).
@@ -64,7 +65,8 @@ export async function skippedDay(deps: DayDeps, id: number, today: ISODate, aske
     })
     if (plan.blocked === null) return retried ? ('failed' as const) : ('replan' as const)
     if (plan.blocked === 'paused' || plan.blocked === 'split-jump') return 'failed' as const
-    const reason: IbSkipReason = asked === 'split-pending' ? 'split-pending' : plan.blocked === 'no-close' ? 'no-data' : plan.blocked
+    const keepsOwn = plan.blocked === 'unsettled' || plan.blocked === 'no-funds'
+    const reason: IbSkipReason = asked === 'split-pending' && !keepsOwn ? 'split-pending' : plan.blocked === 'no-close' ? 'no-data' : plan.blocked
     if (await repos.ibDayLogRepo.latestForDate(id, today, ['skipped'])) return reason === 'no-funds' ? null : ('failed' as const)
     if (DAY_HOLD_REASONS.has(reason)) await repos.ibHoldRepo.insert({ runId: id, fromDate: today, toDate: nextTradingDay(today), reason: 'no-data' })
     await repos.ibDayLogRepo.insert(logRow('skipped', id, cycle.seq, plan))
