@@ -59,8 +59,7 @@ The split waits (`waitingDay`: `split-expected`, `split-merge`, `split-books`) a
 
 `orderDay` and `IB_SESSION_END` do not change on an early-close day: until 16:00 the run page, "Resend" and the senders still treat today as the order day. The day's real close is `sessionCloseOf(day)` (the calendar's early close, else 16:00), the retry cutoff `retryUntilOf(day)` is one hour before it (`15:00`, `12:00` before a 13:00 close), and `passKindAt(day, time)` answers the kind of a slot from 07:00: the time floored to the half hour against the cutoff floored to the half hour and never later than 15:00 (a later slot `over`, the last one `final`, any earlier one `retry`; `IbPassKind` names `early`, `retry` and `final`).
 - Code: `apps/server/src/domain/ib/order-day.ts` (`nyNowOf`, `orderDay`, `IB_SESSION_END`, `MORNING_PASS_AT`), `apps/server/src/wire/ib-premarket.ts` (`AUTO_REPLACE_UNTIL`), `apps/server/src/domain/ib/session-close.ts` (`sessionCloseOf`, `retryUntilOf`, `passKindAt`, `IbPassKind`)
-- Tests: `apps/server/test/session-close.test.ts`
-- Tests: `apps/server/test/ib-order-day.test.ts`, `apps/server/test/ib-log-kind.test.ts`
+- Tests: `apps/server/test/ib-order-day.test.ts`, `apps/server/test/ib-log-kind.test.ts`, `apps/server/test/session-close.test.ts`
 
 ## Removed or legacy
 - The run page's "Save to log" and the resend route's `send: false` are gone.
