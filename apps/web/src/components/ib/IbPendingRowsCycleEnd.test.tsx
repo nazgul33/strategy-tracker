@@ -46,8 +46,9 @@ const STOPPED: IbConfirmAllResult = {
   ...CONFIRM_ALL_QUIET,
   cycleEnds: ENDS as IbConfirmAllResult['cycleEnds'],
   resent: false,
+  delivered: false,
 };
-const DONE: IbConfirmAllResult = { ...STOPPED, confirmed: 2, cycleEnds: null, resent: true };
+const DONE: IbConfirmAllResult = { ...STOPPED, confirmed: 2, cycleEnds: null, resent: true, delivered: true };
 const confirm = { method: 'POST' as const, url: '/confirm', status: 409, json: CYCLE_ENDS_BODY as unknown };
 const confirmAll = { method: 'POST' as const, url: '/pending/confirm-all', status: 200, json: STOPPED as unknown };
 const SEEN_41 = { seen: { label: 'as-expected', kind: 'main', marked: false } };
@@ -115,7 +116,7 @@ describe('IbPendingRows cycle end', () => {
     expect(changed).toBe(0);
 
     confirm.status = 201;
-    confirm.json = { fillId: 50, resent: true };
+    confirm.json = { fillId: 50, resent: true, delivered: true };
     await h.click('Accept');
     expect(calls).toHaveLength(2);
     expect(calls[1]!.url).toBe('/api/ib/runs/5/pending/41/confirm');

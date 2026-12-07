@@ -166,6 +166,7 @@ export const IB_DETAIL: IbRunDetailDto = {
   cashAdjustable: true,
   settledByFills: [],
   lastSettle: null,
+  undelivered: false,
 };
 
 /** The run detail with another id and name (the same books and plan). */

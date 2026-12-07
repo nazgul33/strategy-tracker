@@ -43,6 +43,7 @@ const RESULT: IbConfirmAllResult = {
   skippedLabel: 4,
   ...CONFIRM_ALL_QUIET,
   resent: true,
+  delivered: true,
 };
 const confirmAll = { method: 'POST' as const, url: '/pending/confirm-all', status: 200, json: RESULT as unknown };
 const confirm = { method: 'POST' as const, url: '/confirm', status: 201, json: { fillId: 50, resent: false } as unknown };

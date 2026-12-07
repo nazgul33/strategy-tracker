@@ -35,11 +35,11 @@ describe('IbAssumedDialog cycle end', () => {
   let root: ReturnType<typeof createRoot>;
   let calls: FetchCalls;
   let closed = 0;
-  let saved: { resent: boolean }[] = [];
+  let saved: { resent: boolean; delivered: boolean }[] = [];
 
   const mount = async (day = IB_DAY_FILLED) => {
     await act(async () =>
-      root.render(d(IbAssumedDialog, { runId: 5, day, costPpm: 700, takeProfitType: 'loc', onClose: () => (closed += 1), onSaved: (o: { resent: boolean }) => saved.push(o) })),
+      root.render(d(IbAssumedDialog, { runId: 5, day, costPpm: 700, takeProfitType: 'loc', onClose: () => (closed += 1), onSaved: (o: { resent: boolean; delivered: boolean }) => saved.push(o) })),
     );
     await h.flush();
   };
@@ -72,13 +72,13 @@ describe('IbAssumedDialog cycle end', () => {
     expect([saved.length, closed]).toEqual([0, 0]);
 
     put.status = 201;
-    put.json = { ids: [31], resent: true };
+    put.json = { ids: [31], resent: true, delivered: true };
     await h.click('Accept');
     expect(calls).toHaveLength(2);
     expect(body(1).acceptCycleEnd).toBe(true);
     expect(body(1).fills).toEqual(body(0).fills);
     expect(warning()).toBeNull();
-    expect(saved).toEqual([{ resent: true }]);
+    expect(saved).toEqual([{ resent: true, delivered: true }]);
     expect(closed).toBe(1);
   });
 

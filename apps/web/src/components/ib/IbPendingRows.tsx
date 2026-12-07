@@ -15,6 +15,7 @@ import { IbConfirmAllSummary } from './IbConfirmAllSummary';
 import { IbPendingRowDialog } from './IbPendingRowDialog';
 import { IbPendingRowTable } from './IbPendingRowTable';
 import { groupPendingByDay, leftByConfirmAll, orderLineText, settlesDay, unmatchedFilled } from './ibPendingRowText';
+import { resentText } from './ibText';
 import { useIbPendingActions } from './useIbPendingActions';
 import { useKeepAsk } from './useKeepAsk';
 
@@ -159,9 +160,9 @@ export function IbPendingRows({ runId, costPpm, days, onChanged, refreshKey, war
           <ErrorNote message={panelError} />
         </div>
       )}
-      {resent && (
+      {resent !== null && (
         <p data-testid="ibPendingResent" role="status" className="rounded-md bg-muted px-2 py-1.5 text-sm">
-          {t('ib.assumed.resultResent')}
+          {resentText(t, resent)}
         </p>
       )}
       {summary && <IbConfirmAllSummary result={summary.result} rows={summary.rows} />}

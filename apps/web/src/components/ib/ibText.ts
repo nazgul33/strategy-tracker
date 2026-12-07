@@ -203,3 +203,10 @@ export function parseIbSettingsText(s: IbSettingsText): { settings: IbSettingsDt
     },
   };
 }
+
+/** What an answer says of the orders it changed: logged again (`resent`), and a chat got them (`delivered`). */
+export type IbResent = { resent: boolean; delivered: boolean };
+
+/** null when nothing was resent; `ib.assumed.resultResent` when delivered; `ib.assumed.resultLogged` when logged and not delivered. */
+export const resentText = (t: Translate, r: IbResent): string | null =>
+  !r.resent ? null : t(r.delivered ? 'ib.assumed.resultResent' : 'ib.assumed.resultLogged');

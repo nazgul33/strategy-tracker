@@ -109,7 +109,7 @@ describe('IbSettingsModal reverse threshold', () => {
 
   it('flip "enters": the question with the three buttons; "Enter reverse mode now and resend orders" saves with reverseFrom "now" and shows settingsSavedResent when resent', async () => {
     check.json = ENTERS;
-    save.json = { resent: true };
+    save.json = { resent: true, delivered: true };
     await type('ibReverseAboveInput', '17.4');
     await press('Save');
     expect(document.querySelector('[role="dialog"]')!.textContent).toContain('With 17.4, the plan for 2026-12-09 enters reverse mode (T is 17.500).');

@@ -9,7 +9,7 @@ import { useT } from '../../i18n';
 import { Button, ErrorNote, Field, Input, Modal, Select } from '../ui';
 import { IbReverseChoice } from './IbReverseChoice';
 import { settingsBody, type IbSettingsBody } from './ibSettingsBody';
-import { ppmInputText } from './ibText';
+import { ppmInputText, type IbResent } from './ibText';
 import { ReverseAboveField } from './ReverseAboveField';
 import { ReverseOnPriceField } from './ReverseOnPriceField';
 import { reverseInputText } from './reverseText';
@@ -48,7 +48,7 @@ export function IbSettingsModal({
   const [cost, setCost] = useState(costInputText(run.costPpm));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [saved, setSaved] = useState<{ resent: boolean } | null>(null);
+  const [saved, setSaved] = useState<IbResent | null>(null);
   const [ask, setAsk] = useState<{ body: IbSettingsBody; check: IbSettingsCheckDto } | null>(null);
 
   // Runs one request; a failure is worded on the form (or on the question), and the buttons are off meanwhile.
@@ -66,7 +66,7 @@ export function IbSettingsModal({
   const persist = async (body: IbSettingsBody, from?: 'now' | 'next') => {
     const res = await ibApi.saveSettings(run.id, body, from);
     setAsk(null);
-    setSaved({ resent: res?.resent === true });
+    setSaved({ resent: res?.resent === true, delivered: res?.delivered === true });
     onSaved();
   };
 
@@ -119,7 +119,7 @@ export function IbSettingsModal({
       {saved !== null ? (
         <div className="space-y-3">
           <div role="status" className="rounded border border-positive/40 bg-positive/10 px-3 py-2 text-sm text-positive">
-            {t(saved.resent ? 'ib.settingsSavedResent' : 'ib.settingsSaved')}
+            {t(!saved.resent ? 'ib.settingsSaved' : saved.delivered ? 'ib.settingsSavedResent' : 'ib.settingsSavedLogged')}
           </div>
           <div className="flex justify-end">
             <Button onClick={onClose}>{t('close')}</Button>

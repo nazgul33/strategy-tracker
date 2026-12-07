@@ -57,9 +57,9 @@ describe('IbApi waiting screenshot fills', () => {
   test('the list, the confirm and the confirm all resolve to what the server answers', async () => {
     const rows = recorder(200, [{ id: 41, label: 'as-expected' }]);
     await expect(rows.api.listPending(5)).resolves.toEqual([{ id: 41, label: 'as-expected' }] as never);
-    const one = recorder(201, { fillId: 31, resent: true });
-    await expect(one.api.confirmPending(5, IB_PENDING_BY_LABEL['as-expected'])).resolves.toEqual({ fillId: 31, resent: true });
-    const all = { confirmed: 2, refused: [{ id: 7, error: 'ib-settle-first' }], skippedDuplicates: 1, skippedUndated: 0, skippedLabel: 3, skippedSettledByHand: 0, skippedClosedCycle: 0, cycleEnds: null, cycleEndBlocked: null, resent: false };
+    const one = recorder(201, { fillId: 31, resent: true, delivered: true });
+    await expect(one.api.confirmPending(5, IB_PENDING_BY_LABEL['as-expected'])).resolves.toEqual({ fillId: 31, resent: true, delivered: true });
+    const all = { confirmed: 2, refused: [{ id: 7, error: 'ib-settle-first' }], skippedDuplicates: 1, skippedUndated: 0, skippedLabel: 3, skippedSettledByHand: 0, skippedClosedCycle: 0, cycleEnds: null, cycleEndBlocked: null, resent: false, delivered: false };
     const done = recorder(200, all);
     await expect(done.api.confirmAllPending(5)).resolves.toEqual(all);
   });
@@ -77,7 +77,7 @@ describe('IbApi waiting screenshot fills', () => {
   });
 
   test('undoSettle resolves to what the server answers and keeps a refusal\'s code', async () => {
-    const answer = { days: ['2026-12-07'], fills: 2, resent: true };
+    const answer = { days: ['2026-12-07'], fills: 2, resent: true, delivered: true };
     await expect(recorder(200, answer).api.undoSettle(5, 12)).resolves.toEqual(answer);
     await expect(recorder(409, { error: 'ib-settle-has-later' }).api.undoSettle(5, 12)).rejects.toMatchObject({ status: 409, code: 'ib-settle-has-later' });
     await expect(recorder(422, { error: 'ib-undo-ends-cycle' }).api.undoSettle(5, 12)).rejects.toMatchObject({ status: 422, code: 'ib-undo-ends-cycle' });

@@ -7,6 +7,7 @@ import type { RunStatus } from './api.types';
 
 export type * from './api.ib.assumed.types';
 export type * from './api.ib.entries.types';
+export type * from './api.ib.log.types';
 export type * from './api.ib.settle.types';
 export type * from './api.ib.split.types';
 
@@ -247,55 +248,8 @@ export interface IbRunDetailDto {
   settledByFills: { date: string; fillIds: number[] }[];
   /** The newest settle record of the latest cycle; null for none. */
   lastSettle: IbLastSettleDto | null;
+  /** The order day's newest orders message did not reach Telegram (its row is logged with no delivery). */
+  undelivered: boolean;
   /** Absent from an older server: no line. */
   reverse?: IbReverseDto;
-}
-
-/**
- * The plan as it was logged: without its orders and explanation, plus the cycle it belongs to.
- * `assumedSplits` is missing in a row logged before splits were assumed, `assumedDays` and `notCountedYet` in one logged before fills were, `waitingClose` in one logged before a wait for a close was told,
- * `expectedSplit` in one logged before the split calendar, `early` in one logged before the candles were read, `splitBlock` and `splitMismatches` in one
- * logged before split holds were worded.
- */
-export type IbLogStateDto = Omit<
-  IbPlanDto,
-  'orders' | 'explain' | 'assumedSplits' | 'assumedDays' | 'notCountedYet' | 'waitingClose' | 'early' | 'expectedSplit' | 'splitBlock' | 'splitMismatches'
-> & {
-  cycleSeq: number;
-  assumedSplits?: IbAssumedSplitDto[];
-  assumedDays?: IbAssumedDayDto[];
-  notCountedYet?: string | null;
-  waitingClose?: string | null;
-  early?: IbEarlyDto[];
-  expectedSplit?: IbExpectedSplitDto | null;
-  splitBlock?: IbSplitBlockDto | null;
-  splitMismatches?: IbSplitMismatchDto[];
-};
-
-export interface IbLogDto {
-  id: number;
-  tradeDate: string;
-  kind: IbLogKind;
-  createdAt: string;
-  engineVersion: number;
-  state: IbLogStateDto;
-  orders: IbOrderDto[];
-  explain: IbExplainStep[];
-  /** False for a row of an earlier cycle or of a closed run: the server refuses to check it (409 `ib-log-not-checkable`). */
-  checkable: boolean;
-  /** The later splits of the row's cycle. */
-  laterSplits: IbLaterSplitDto[];
-}
-
-export interface IbLogFieldDiffDto {
-  field: string;
-  logged: string;
-  now: string;
-}
-
-export interface IbLogCheckDto {
-  same: boolean;
-  fields: IbLogFieldDiffDto[];
-  ordersChanged: boolean;
-  now: IbPlanDto;
 }

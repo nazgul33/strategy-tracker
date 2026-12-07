@@ -62,12 +62,15 @@ export interface IbSettleResultDto {
   days: { date: string; fills: number }[];
   left: { date: string; flag: IbAssumedFlag }[];
   fillIds: number[];
-  /** The orders changed and were sent to Telegram (a row was logged and a notice recorded; not a promise of delivery). */
+  /** The orders changed and a row was logged (the orders were sent again). */
   resent: boolean;
+  /** A chat got those orders; false with `resent` true: logged, not delivered. */
+  delivered: boolean;
 }
 
 /** The answer to "Edit and book". */
 export interface IbSettleByHandDto {
   ids: number[];
   resent: boolean;
+  delivered: boolean;
 }

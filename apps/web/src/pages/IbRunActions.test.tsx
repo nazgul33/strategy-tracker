@@ -40,7 +40,7 @@ let detail: unknown = IB_DETAIL;
 let detailGets = 0;
 let correctionGets = 0;
 const patch = { method: 'PATCH' as const, url: '/api/ib/runs/5', status: 200, json: { ok: true } as unknown };
-const resend = { method: 'POST' as const, url: '/api/ib/runs/5/resend', status: 200, json: { logId: 41, sent: true } as unknown };
+const resend = { method: 'POST' as const, url: '/api/ib/runs/5/resend', status: 200, json: { logId: 41, sent: true, delivered: true } as unknown };
 
 const withStatus = (status: 'active' | 'paused' | 'closed') => ibRunDetail({ status });
 
@@ -72,7 +72,7 @@ describe('IbRunPage actions', () => {
     patch.status = 200;
     patch.json = { ok: true };
     resend.status = 200;
-    resend.json = { logId: 41, sent: true };
+    resend.json = { logId: 41, sent: true, delivered: true };
     calls = installFetchStub([
       patch,
       resend,
