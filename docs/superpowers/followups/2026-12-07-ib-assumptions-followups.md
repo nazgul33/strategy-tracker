@@ -12,9 +12,9 @@ Read before a deploy on a trading day: replacements may go out.
 
 - **No migration** (the next would be 0042). Server, web, bot and `packages/strategies` change; no `IB_ENGINE_VERSION` change (no stored row is replayed differently; only what an unsettled day assumes changes).
 - **A deploy on a trading day between 04:30 and the close runs G6's start-up check.** The take-profit merge (a daily-high take-profit across identical rows now `filled`) and a `no-close` day's early sale now counting can change what an unsettled day assumes, so a run may get "These replace the orders sent earlier today." That is expected.
-- **Expect replacements after corrected prices**: a pass, the evening job, the catch-up or a chart read that stores a different close or high for an unsettled day sends the changed orders (replace only). Watch `[ib-after-closes]` in the log (`hook failed:`, `step failed:`, `withdrawal failed:`).
+- **Expect replacements after corrected prices**: a pass, the evening job, the catch-up or a chart read that stores a different close or high for an unsettled day sends the changed orders (replace only). Watch `[ib-after-closes]` in the log (`hook failed:`, `step failed:`, `withdrawal failed:`, `cycle list failed:`).
 - **Expect one withdrawn line** when a later candle run lowers today's high below a take-profit already told, or a corrected daily high or close takes back the told take-profit of a past unsettled day (that line names the date).
-- **The Korean of every new or changed text goes to the owner's review (#224):** `ib-orders-early-booked`, `ib-orders-early-misfit`, `ib-take-profit-misfit`, `ib-take-profit-withdrawn`, `ib-take-profit-withdrawn-day`, `ib-take-profit-assumed`, `ib-take-profit-assumed-high`, `ib-assumed-flag-no-close-early`, `ib-skipped-provisional`, `ib.assumed.ordersHead`, `ib.assumed.mark.*`, `ib.assumed.dialogHint`, `ib.assumed.dialogHintNoClose`, `ib.assumed.flag.no-close-early`, `ib.settingsNote`, `ib.settingsSaved`, `ib.summary.planBasis`.
+- **The Korean of every new or changed text goes to the owner's review (#224):** `ib-orders-early-booked`, `ib-orders-early-misfit`, `ib-take-profit-misfit`, `ib-take-profit-withdrawn`, `ib-take-profit-withdrawn-day`, `ib-take-profit-assumed`, `ib-take-profit-assumed-high`, `ib-assumed-flag-no-close-early`, `ib-skipped-provisional`, `ib.assumed.ordersHead`, `ib.assumed.mark.*`, `ib.assumed.dialogHint`, `ib.assumed.dialogHintNoClose`, `ib.assumed.flag.no-close-early`, `ib.settingsNote`, `ib.settingsSaved`, `ib.summary.planBasis`, and the two close-waiting texts re-worded in the final review (they now say "Edit and book" can settle the day before its close is stored): `ib-skipped-unsettled-close`, `ib.blocked.unsettledClose`.
 
 ## Where the build departs from the design
 
@@ -58,6 +58,9 @@ What the plan, its reviews and the execution added:
 
 - **A withdrawn line needs a placed take-profit on the newest sent row** (it names the price); with none, the mark stays.
 - **Two withdrawn lines at worst** when a candle run and a close write race on one day.
+- **The withdrawn line's reason ("corrected price data") is also sent when rule 3 stops applying**: regular candles stored later for a day first judged by its high alone make the price no longer reached by that rule, and the line still says the price data was corrected.
+- **A day-high line told at 17:00 from the close's high can be withdrawn later** when the bar cache writes a slightly lower high for the day (the two data sources differ).
+- **The after-closes hook drops the reported dates before the earliest latest-cycle start** of the ticker's active or paused runs before any per-date query (a long bar-cache backfill asks nothing); a cycle list that cannot be read is logged and leaves the dates as they are.
 - **A bar-cache write followed by a quote rewrite can send two replacements** (Task 2); **queued after-closes steps are lost on a restart** (F18; the next changed write or "Resend" sends).
 - **The day-price writers read, then write, without a lock**: two racing writers can miss one change report (stale orders until the next send).
 - **`notifyIbTakeProfit` loads the parts of every active or paused run on every candle run** (once each); a run whose load throws is logged every 30 minutes.
