@@ -59,7 +59,8 @@ export function ibStatusBlocks(repos: IbRepos & IbLoadRepos, lang: Lang, today: 
  */
 export function ibOrdersBlocks(repos: IbRepos & IbLoadRepos, lang: Lang, today: ISODate, orderDate: ISODate): Promise<string[]> {
   return activeBlocks(repos, 'orders', async (run) => {
-    const row = (await repos.ibDayLogRepo.latestForDate(run.id, orderDate, MESSAGE_KINDS)) ?? (await repos.ibDayLogRepo.latestForDate(run.id, today, MESSAGE_KINDS))
+    const row = (await repos.ibDayLogRepo.latestForDate(run.id, orderDate, MESSAGE_KINDS))
+      ?? (orderDate === today ? null : await repos.ibDayLogRepo.latestForDate(run.id, today, MESSAGE_KINDS))
     if (row === null) return null
     const orders: IbOrderDto[] = JSON.parse(row.ordersJson)
     if (orders.length === 0) return null

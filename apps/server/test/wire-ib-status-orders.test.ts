@@ -156,4 +156,23 @@ describe('/orders says what today\'s take-profit is', () => {
     await e.handlers.onOrders('777')
     expect(e.sent[0]!.text).toBe(`IB run #200001 TQQQ\nOrders for ${TOMORROW}:\n${BUY_LINE}\n${TP_LINE}`)
   })
+
+  test('after 16:00 with only today\'s row the early line shows while today\'s close is not stored', async () => {
+    const h = makeCapture({ runs: [], now: EVENING })
+    const id = await seedIb(h)
+    await logRow(h, id, 'morning', [buy, takeProfit], TODAY, at)
+    candle(h, '10:00', 111_000n)
+    await h.handlers.onOrders('777')
+    expect(h.sent[0]!.text).toBe(`IB run #200001 TQQQ\nOrders for ${TODAY}:\n${BUY_LINE}\n${TP_LINE}\n${ASSUMED_LINE}`)
+  })
+
+  test('once today\'s close is stored (today is an assumed day) there is no early line', async () => {
+    const h = makeCapture({ runs: [], now: EVENING })
+    const id = await seedIb(h)
+    await logRow(h, id, 'morning', [buy, takeProfit], TODAY, at)
+    candle(h, '10:00', 111_000n)
+    h.repos.priceHistoryRepo.listForTicker = async () => [{ tradeDate: TODAY, close: 108_000n, high: 112_000n }]
+    await h.handlers.onOrders('777')
+    expect(h.sent[0]!.text).toBe(`IB run #200001 TQQQ\nOrders for ${TODAY}:\n${BUY_LINE}\n${TP_LINE}`)
+  })
 })
