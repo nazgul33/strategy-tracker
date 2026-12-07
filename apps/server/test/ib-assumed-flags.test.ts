@@ -14,7 +14,7 @@ describe('assumption flags', () => {
     await s.sent(A_DAY, 'not json')
     await s.close(A_DAY, 310_200n, 318_000n)
     expect(assumedOf(await s.partsAt(A_NEXT)).days).toEqual([
-      { date: A_DAY, close: 310_200n, high: 318_000n, flag: 'bad-log', rows: [], fills: [], open: true },
+      { date: A_DAY, close: 310_200n, high: 318_000n, flag: 'bad-log', rows: [], fills: [], open: true, book: [] },
     ])
     // One order the engine could not have written spoils the whole row.
     await s.sent(A_DAY, JSON.stringify([{ side: 'buy', type: 'stop', kind: 'main', price: '314000', shares: 12, remarks: [] }]), { kind: 'resend' })
@@ -38,7 +38,10 @@ describe('assumption flags', () => {
     await s.sent(A_DAY, [BUY], { cycleSeq: 1 })
     await s.close(A_DAY, 310_200n, 318_000n)
     expect(assumedOf(await s.partsAt(A_NEXT)).days).toEqual([
-      { date: A_DAY, close: 310_200n, high: 318_000n, flag: 'old-cycle', rows: [], fills: [], open: true },
+      {
+        date: A_DAY, close: 310_200n, high: 318_000n, flag: 'old-cycle', rows: [], fills: [], open: true,
+        book: [{ order: BUY, outcome: 'filled', fillPrice: 310_200n, feeCents: 26, place: 'close', seen: null, highReached: false }],
+      },
     ])
     // A resend logged for the current cycle clears it.
     await s.sent(A_DAY, [BUY], { kind: 'resend', cycleSeq: 2 })
@@ -93,10 +96,8 @@ describe('assumption flags', () => {
     await s.close(A_DAY, 310_200n)
     const p = await s.partsAt(A_NEXT)
     // The row stays for display; the fill is dropped.
-    expect(assumedOf(p).days).toEqual([{
-      date: A_DAY, close: 310_200n, high: null, flag: 'misfit', open: true, fills: [],
-      rows: [{ order: sell, outcome: 'filled', fillPrice: 310_200n, feeCents: 54, place: 'close', seen: null }],
-    }])
+    const rows = [{ order: sell, outcome: 'filled' as const, fillPrice: 310_200n, feeCents: 54, place: 'close' as const, seen: null, highReached: false }]
+    expect(assumedOf(p).days).toEqual([{ date: A_DAY, close: 310_200n, high: null, flag: 'misfit', open: true, fills: [], rows, book: rows }])
     expect(sliceOf(p, latestCycle(p))).toEqual(bookedSliceOf(p, latestCycle(p)))
   })
 

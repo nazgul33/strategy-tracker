@@ -20,6 +20,8 @@ export type IbAssumedFlag = 'misfit' | 'old-cycle' | 'no-close' | 'bad-log'
  */
 export interface IbAssumedDayRow {
   order: IbOrder; outcome: IbAssumedOutcome | 'booked'; fillPrice: bigint | null; feeCents: number | null; place: IbDayPlace | null; seen: IbSeen | null
+  /** An `uncertain` limit take-profit whose price the day's high reached (`IbAssumedRow.highReached`). */
+  highReached: boolean
 }
 export interface IbAssumedDay {
   date: ISODate
@@ -31,13 +33,22 @@ export interface IbAssumedDay {
   /** The assumed fills that count, in id order: those before the close, then those at the close, then those after it. Empty for a flagged day. */
   fills: IbFill[]
   open: boolean
+  /**
+   * Every order of the day as judged, with the outcome the assumption gives it, in the order sent. The rows of an unflagged or `misfit` day; for
+   * `no-close` and `old-cycle` the orders judged with the day's stored close and high (none: a null close); empty for `bad-log`. It never makes a fill.
+   */
+  book: IbAssumedDayRow[]
 }
 /**
  * `notCountedYet`: the newest finished day, while it has sent orders and its close is not stored yet. It is not one of the days.
  * `early`: the days (at most two: that one and the order day) whose take-profit alone is assumed filled from the candles, before their close is
  * counted. They are not days: `open`, `pendingCount` and the settles never see them.
+ * `closePending`: the not-counted-yet day shaped as an assumed day (close and high null, no flag, no rows, no fills, not open) with its `book`; null when none.
+ * `takeProfitBookedOn`: a take-profit fill is booked dated the order day (`parts.assumeBefore`).
  */
-export interface IbAssumption { days: IbAssumedDay[]; notCountedYet: ISODate | null; early: IbEarlyDay[] }
+export interface IbAssumption {
+  days: IbAssumedDay[]; notCountedYet: ISODate | null; early: IbEarlyDay[]; closePending: IbAssumedDay | null; takeProfitBookedOn: boolean
+}
 
 /** Above every stored fill id, so an assumed fill sorts after every booked fill of its day. */
 export const ASSUMED_FILL_ID_BASE = 2_000_000_000
@@ -78,21 +89,23 @@ function dayOf(i: DayInput): IbAssumedDay {
   const { sent, cycle } = i
   const date = sent.tradeDate
   const { close, high } = dayPrices(date, i.stored, i.priceSplits)
-  const flagged = (flag: IbAssumedFlag): IbAssumedDay => ({ date, close, high, flag, rows: [], fills: [], open: true })
+  const flagged = (flag: IbAssumedFlag, book: IbAssumedDayRow[] = []): IbAssumedDay => ({ date, close, high, flag, rows: [], fills: [], open: true, book })
   if (sent.orders === null) return flagged('bad-log')
-  if (sent.cycleSeq !== null && sent.cycleSeq < cycle.seq) return flagged('old-cycle')
-  if (close === null) return flagged('no-close')
   const judged = judgeDay({ date, rows: sent.rows, bars: i.bars, stored: i.stored, priceSplits: i.priceSplits })
   const rows = ibAssumeDay(judged.orders!, close, high, judged.judgement).map((r): IbAssumedDayRow => {
-    if (i.takeProfitBooked && r.order.kind === TAKE_PROFIT) return { order: r.order, outcome: 'booked', fillPrice: null, feeCents: null, place: null, seen: null }
-    if (r.outcome !== 'filled' || r.fillPrice === null || r.place === null) return { order: r.order, outcome: r.outcome, fillPrice: null, feeCents: null, place: null, seen: null }
-    return { order: r.order, outcome: 'filled', fillPrice: r.fillPrice, feeCents: feeCents(r.fillPrice, r.order.shares, cycle.costPpm), place: r.place, seen: r.seen }
+    const { order, outcome, highReached } = r
+    if (i.takeProfitBooked && order.kind === TAKE_PROFIT) return { order, outcome: 'booked', fillPrice: null, feeCents: null, place: null, seen: null, highReached: false }
+    // A MOC row filled on a day with no close has no price: it stays filled, with none.
+    if (outcome !== 'filled' || r.fillPrice === null || r.place === null) return { order, outcome, fillPrice: null, feeCents: null, place: r.place, seen: null, highReached }
+    return { order, outcome: 'filled', fillPrice: r.fillPrice, feeCents: feeCents(r.fillPrice, order.shares, cycle.costPpm), place: r.place, seen: r.seen, highReached }
   })
+  if (sent.cycleSeq !== null && sent.cycleSeq < cycle.seq) return flagged('old-cycle', rows)
+  if (close === null) return flagged('no-close', rows)
   // The ids here only order the fills within the day; `assumption` numbers the fills that count.
   const fills = filledRows(rows).map((r, n): IbFill => ({
     id: ASSUMED_FILL_ID_BASE + n, side: r.order.side, shares: r.order.shares, price: r.fillPrice, feeCents: r.feeCents, filledOn: date, place: r.place,
   }))
-  return { date, close, high, flag: null, rows, fills, open: fills.length > 0 }
+  return { date, close, high, flag: null, rows, fills, open: fills.length > 0, book: rows }
 }
 
 type FilledRow = IbAssumedDayRow & { fillPrice: bigint; feeCents: number; place: IbDayPlace }
@@ -130,17 +143,17 @@ export function assumedFillOrders(day: IbAssumedDay): { fill: IbFill; order: IbO
  * move one.
  */
 export function assumption(parts: IbParts, cycle: IbCycleRow, corrections: readonly IbCorrectionRow[] = parts.corrections): IbAssumption {
-  if (parts.cycles.at(-1)?.id !== cycle.id) return { days: [], notCountedYet: null, early: [] }
+  if (parts.cycles.at(-1)?.id !== cycle.id) return { days: [], notCountedYet: null, early: [], closePending: null, takeProfitBookedOn: false }
   const settled = settledIn(parts)
   const priceSplits = priceSplitsOf(parts.priceSplits, corrections)
   const takeProfitDays = new Set(parts.fills.filter((f) => f.orderKind === TAKE_PROFIT).map((f) => f.filledOn))
-  const { days, notCountedYet } = assumedDays(parts, cycle, corrections, settled, priceSplits, takeProfitDays)
+  const { days, notCountedYet, closePending } = assumedDays(parts, cycle, corrections, settled, priceSplits, takeProfitDays)
   const counted = days.flatMap((d) => d.fills)
   const dates = [...new Set([notCountedYet, parts.assumeBefore].filter((d): d is ISODate => d !== null))].sort()
   const early = earlyDaysOf({
     parts, cycle, corrections, dates, settled, priceSplits, takeProfitDays, counted, nextId: ASSUMED_FILL_ID_BASE + counted.length,
   })
-  return { days, notCountedYet, early }
+  return { days, notCountedYet, early, closePending, takeProfitBookedOn: takeProfitDays.has(parts.assumeBefore) }
 }
 
 /** Every assumed fill that counts: those of the days, then the early ones. */
@@ -149,30 +162,33 @@ export const countedFillsOf = (a: IbAssumption): IbFill[] => [...a.days.flatMap(
 function assumedDays(
   parts: IbParts, cycle: IbCycleRow, corrections: readonly IbCorrectionRow[], settled: (day: ISODate) => boolean,
   priceSplits: readonly IbPriceSplit[], takeProfitDays: ReadonlySet<ISODate>,
-): Omit<IbAssumption, 'early'> {
+): Pick<IbAssumption, 'days' | 'notCountedYet' | 'closePending'> {
   const candidates = parts.sent.filter(
     (s) => s.tradeDate >= cycle.startDate && s.tradeDate < parts.assumeBefore && isTradingDay(s.tradeDate) && !settled(s.tradeDate),
   )
   const closes = new Map(parts.closes.map((c) => [c.date, c]))
   // The newest finished day waits for its close without a flag: the evening job or the next 04:30 job stores it.
   let notCountedYet: ISODate | null = null
+  let closePending: IbAssumedDay | null = null
   const newest = candidates.at(-1)
   if (newest !== undefined && !closes.has(newest.tradeDate) && newest.tradeDate === prevTradingDay(parts.assumeBefore)) {
     notCountedYet = newest.tradeDate
     candidates.pop()
+    const pending = dayOf({ sent: newest, cycle, stored: undefined, priceSplits, takeProfitBooked: takeProfitDays.has(newest.tradeDate), bars: parts.bars })
+    closePending = { ...pending, flag: null, rows: [], fills: [], open: false }
   }
-  if (candidates.length === 0) return { days: [], notCountedYet }
+  if (candidates.length === 0) return { days: [], notCountedYet, closePending }
 
   const built = candidates.map((sent) => dayOf({
     sent, cycle, stored: closes.get(sent.tradeDate), priceSplits, takeProfitBooked: takeProfitDays.has(sent.tradeDate), bars: parts.bars,
   }))
   const withFills = built.filter((d) => d.fills.length > 0)
-  if (withFills.length === 0) return { days: built, notCountedYet }
+  if (withFills.length === 0) return { days: built, notCountedYet, closePending }
   const misfit = daysThatGiveWay(bookedSliceOf(parts, cycle, corrections), withFills)
   let nextId = ASSUMED_FILL_ID_BASE
   const days = built.map((d): IbAssumedDay => {
     if (misfit.has(d.date)) return { ...d, flag: 'misfit', fills: [] }
     return { ...d, fills: d.fills.map((f) => ({ ...f, id: nextId++ })) }
   })
-  return { days, notCountedYet }
+  return { days, notCountedYet, closePending }
 }

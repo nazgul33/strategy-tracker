@@ -85,7 +85,7 @@ describe('ensureCycle with assumed fills', () => {
     expect(r.cycle).toMatchObject({ seq: 2, startDate: A_DAY, openFillId: sellId, poolCents: 1_000_000, surplusCents: 2_000 })
     expect(r.morning).toMatchObject({ kind: 'first-buy', date: A_NEXT })
     // The day left behind belongs to the ended cycle and is no longer assumed.
-    expect(assumedOf(r.parts)).toEqual({ days: [], notCountedYet: null, early: [] })
+    expect(assumedOf(r.parts)).toEqual({ days: [], notCountedYet: null, early: [], closePending: null, takeProfitBookedOn: false })
   })
 
   test('a flagged day before the end morning makes the cycle wait', async () => {
@@ -110,10 +110,21 @@ describe('ensureCycle with assumed fills', () => {
 
   test('the not-counted-yet day before the end morning makes the cycle wait', async () => {
     const s = await holdingTen()
-    await s.sent(A_DAY, [order('buy', 'loc', 'main', 295_000n, 2), order('sell', 'limit', 'take-profit', 340_000n, 10)])
+    const main = order('buy', 'loc', 'main', 295_000n, 2)
+    const takeProfit = order('sell', 'limit', 'take-profit', 340_000n, 10)
+    await s.sent(A_DAY, [main, takeProfit])
     // A take-profit fill does not settle its day: the buy sent with it is still open, and the close that decides it is not stored.
     const sellId = await s.fill('sell', 10, 340_000n, A_DAY, 'take-profit')
-    expect(assumedOf(await s.partsAt(A_NEXT))).toEqual({ days: [], notCountedYet: A_DAY, early: [] })
+    expect(assumedOf(await s.partsAt(A_NEXT))).toEqual({
+      days: [], notCountedYet: A_DAY, early: [], takeProfitBookedOn: false,
+      closePending: {
+        date: A_DAY, close: null, high: null, flag: null, rows: [], fills: [], open: false,
+        book: [
+          { order: main, outcome: 'uncertain', fillPrice: null, feeCents: null, place: null, seen: null, highReached: false },
+          { order: takeProfit, outcome: 'booked', fillPrice: null, feeCents: null, place: null, seen: null, highReached: false },
+        ],
+      },
+    })
 
     const held = await s.ensure(A_NEXT)
     expect(held.waiting).toBe(true)

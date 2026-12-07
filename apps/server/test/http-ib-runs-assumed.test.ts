@@ -7,16 +7,14 @@ const TUE_AM = '2026-12-08T15:00:00Z'
 
 // The four orders of DAY_ORDERS as the wire carries them.
 const sentRow = (kind: string, type: string, side: string, price: string, shares: number) => ({ side, type, kind, price, shares, remarks: [] })
-const none = { outcome: 'not-filled', fillPrice: null, feeCents: null, place: null, seen: null }
-const MONDAY = {
-  date: A_DAY, close: '310200', high: '318000', flag: null, open: true,
-  rows: [
-    { ...sentRow('main', 'loc', 'buy', '314000', 12), outcome: 'filled', fillPrice: '310200', feeCents: 26, place: 'close', seen: null },
+const none = { outcome: 'not-filled', fillPrice: null, feeCents: null, place: null, seen: null, highReached: false }
+const MONDAY_ROWS = [
+    { ...sentRow('main', 'loc', 'buy', '314000', 12), outcome: 'filled', fillPrice: '310200', feeCents: 26, place: 'close', seen: null, highReached: false },
     { ...sentRow('average', 'loc', 'buy', '305500', 12), ...none },
     { ...sentRow('quarter', 'loc', 'sell', '331000', 25), ...none },
     { ...sentRow('take-profit', 'limit', 'sell', '362000', 75), ...none, outcome: 'uncertain' },
-  ],
-}
+]
+const MONDAY = { date: A_DAY, close: '310200', high: '318000', flag: null, open: true, rows: MONDAY_ROWS, book: MONDAY_ROWS }
 
 /** 100 shares held; Monday's orders were sent and its close of $31.02 fills the main buy of 12. */
 async function monday() {

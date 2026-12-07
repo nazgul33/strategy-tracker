@@ -10,10 +10,12 @@ import { cycleViews, type IbCycleView, type IbLaterSplit, type IbPlanView } from
 
 export type IbAssumedSplitDto = Omit<IbAssumedSplitView, 'avgBefore' | 'avg'> & { avgBefore: string | null; avg: string | null }
 export type IbAssumedRowDto = Omit<IbAssumedRowView, 'price' | 'fillPrice'> & { price: string | null; fillPrice: string | null }
-export type IbAssumedDayDto = Omit<IbAssumedDayView, 'close' | 'high' | 'rows'> & { close: string | null; high: string | null; rows: IbAssumedRowDto[] }
-export type IbPlanDto = Omit<IbPlanView, 'avg' | 'starPrice' | 'ref' | 'lastClose' | 'prevCloses' | 'orders' | 'assumedSplits' | 'assumedDays' | 'splitBlock'> & {
+export type IbAssumedDayDto = Omit<IbAssumedDayView, 'close' | 'high' | 'rows' | 'book'> & {
+  close: string | null; high: string | null; rows: IbAssumedRowDto[]; book: IbAssumedRowDto[]
+}
+export type IbPlanDto = Omit<IbPlanView, 'avg' | 'starPrice' | 'ref' | 'lastClose' | 'prevCloses' | 'orders' | 'assumedSplits' | 'assumedDays' | 'splitBlock' | 'closePendingDay'> & {
   avg: string | null; starPrice: string | null; ref: { price: string; source: string } | null; lastClose: string | null; prevCloses: string[]; orders: IbOrderDto[]
-  assumedSplits: IbAssumedSplitDto[]; assumedDays: IbAssumedDayDto[]; splitBlock: IbSplitBlockDto | null
+  assumedSplits: IbAssumedSplitDto[]; assumedDays: IbAssumedDayDto[]; splitBlock: IbSplitBlockDto | null; closePendingDay: IbAssumedDayDto | null
 }
 export interface IbLogDto {
   id: number; tradeDate: string; kind: IbLogKind; createdAt: string; engineVersion: number; state: object; orders: IbOrderDto[]; explain: IbExplainStep[]
@@ -56,13 +58,16 @@ export function logDto(r: IbDayLogRow, ctx: IbLogContext): IbLogDto {
 
 /**
  * The daily log row of a plan: the state without the orders and the explanation (the assumed splits, the assumed days and the day not
- * counted yet are part of it), the orders, the explanation, and the engine version. `at`: the moment of writing, from the writer's clock; a
+ * counted yet are part of it; `closePendingDay` and each day's `book` are left out), the orders, the explanation, and the engine version. `at`: the moment of writing, from the writer's clock; a
  * sent row's moment decides which stored candles belong to it, so the app's clock stamps it and not the database's.
  */
 export function logRow(kind: IbLogKind, runId: number, cycleSeq: number, plan: IbPlanView, at?: number): NewIbDayLog {
-  const { orders, explain, ...state } = plan
+  const { orders, explain, closePendingDay: _pending, ...state } = plan
+  // An older plan handed in whole (a test's partial one) may have no days.
+  const assumedDays = state.assumedDays?.map(({ book: _book, ...day }) => day)
   return {
-    runId, tradeDate: plan.date, kind, stateJson: wire({ ...state, cycleSeq }), ordersJson: wire(orders.map(orderDto)), explainJson: wire(explain),
+    runId, tradeDate: plan.date, kind, stateJson: wire({ ...state, ...(assumedDays === undefined ? {} : { assumedDays }), cycleSeq }),
+    ordersJson: wire(orders.map(orderDto)), explainJson: wire(explain),
     engineVersion: IB_ENGINE_VERSION, ...(at === undefined ? {} : { at }),
     ...(kind === 'morning' || kind === 'resend' || kind === 'provisional' ? { delivery: 'pending' as const } : {}),
   }

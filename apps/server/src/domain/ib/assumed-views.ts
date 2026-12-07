@@ -2,7 +2,7 @@ import { isTradingDay, prevTradingDay } from '@st/calendar'
 import type { ISODate } from '@st/core'
 import { formatUsd } from '@st/core/money'
 import type { IbAssumedOutcome, IbDayPlace, IbExplainStep, IbSeen, IbSession } from '@st/strategies/infinite-buying'
-import { isSettled, type IbAssumedDay, type IbAssumedFlag, type IbAssumption } from './assumed'
+import { isSettled, type IbAssumedDay, type IbAssumedDayRow, type IbAssumedFlag, type IbAssumption } from './assumed'
 import type { IbEarlyWhy } from './assumed-early'
 import { cycleFillRows, type IbParts } from './load'
 import { orderDto, type IbOrderDto } from './order-wire'
@@ -17,18 +17,26 @@ export type IbSeenView = { by: 'candle'; at: string; session: IbSession } | { by
 export interface IbAssumedRowView {
   side: 'buy' | 'sell'; type: 'loc' | 'moc' | 'limit'; kind: string; price: bigint | null; shares: number; remarks: string[]
   outcome: IbAssumedOutcome | 'booked'; fillPrice: bigint | null; feeCents: number | null; place: IbDayPlace | null; seen: IbSeenView | null
+  /** An `uncertain` limit take-profit whose price the day's high reached (not while the order was live). */
+  highReached: boolean
 }
 
 export const seenView = (seen: IbSeen | null): IbSeenView | null =>
   seen === null ? null : seen.by === 'day-high' ? seen : { by: 'candle', at: new Date(seen.startAt * 1000).toISOString(), session: seen.session }
-/** An assumed day as it is shown and logged: its prices, its flag and its rows in the order sent. A flagged day counts as nothing filled. */
-export interface IbAssumedDayView { date: ISODate; close: bigint | null; high: bigint | null; flag: IbAssumedFlag | null; open: boolean; rows: IbAssumedRowView[] }
+/**
+ * An assumed day as it is shown and logged: its prices, its flag and its rows in the order sent. A flagged day counts as nothing filled.
+ * `book`: every order of the day with its outcome (`IbAssumedDay.book`); the log leaves it out.
+ */
+export interface IbAssumedDayView {
+  date: ISODate; close: bigint | null; high: bigint | null; flag: IbAssumedFlag | null; open: boolean; rows: IbAssumedRowView[]; book: IbAssumedRowView[]
+}
+
+const rowView = ({ order: o, outcome, fillPrice, feeCents, place, seen, highReached }: IbAssumedDayRow): IbAssumedRowView => ({
+  side: o.side, type: o.type, kind: o.kind, price: o.price, shares: o.shares, remarks: [...o.remarks], outcome, fillPrice, feeCents, place, seen: seenView(seen), highReached,
+})
 
 const dayView = (d: IbAssumedDay): IbAssumedDayView => ({
-  date: d.date, close: d.close, high: d.high, flag: d.flag, open: d.open,
-  rows: d.rows.map(({ order: o, outcome, fillPrice, feeCents, place, seen }) => ({
-    side: o.side, type: o.type, kind: o.kind, price: o.price, shares: o.shares, remarks: [...o.remarks], outcome, fillPrice, feeCents, place, seen: seenView(seen),
-  })),
+  date: d.date, close: d.close, high: d.high, flag: d.flag, open: d.open, rows: d.rows.map(rowView), book: d.book.map(rowView),
 })
 
 /**
@@ -54,10 +62,13 @@ export const earlyViews = (a: IbAssumption): IbEarlyView[] =>
   }))
 
 /** What `planView` takes from an assumption for the plan of `orderDate`. */
-export function assumedForPlan(
-  a: IbAssumption, orderDate: ISODate,
-): { assumedDays: IbAssumedDayView[]; notCountedYet: ISODate | null; early: IbEarlyView[] } {
-  return { assumedDays: assumedDayViews(a, orderDate), notCountedYet: a.notCountedYet, early: earlyViews(a) }
+export function assumedForPlan(a: IbAssumption, orderDate: ISODate): {
+  assumedDays: IbAssumedDayView[]; notCountedYet: ISODate | null; early: IbEarlyView[]; closePendingDay: IbAssumedDayView | null; takeProfitBooked: boolean
+} {
+  return {
+    assumedDays: assumedDayViews(a, orderDate), notCountedYet: a.notCountedYet, early: earlyViews(a),
+    closePendingDay: a.closePending === null ? null : dayView(a.closePending), takeProfitBooked: a.takeProfitBookedOn,
+  }
 }
 
 // As the engine's steps write a price: USD text, empty when there is none.

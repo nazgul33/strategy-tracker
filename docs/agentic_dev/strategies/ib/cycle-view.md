@@ -57,7 +57,7 @@ Each page builds all of the cycle's days and slices them.
 `GET /api/ib/runs/:id/cycles/:seq/days/:date` answers one day (`cycleDayDetail`):
 - `rows`: every row of the date (when the date belongs to the cycle by `cycleOfLog`), ascending id, as `logDto` has them plus `at` as an ISO string, so each carries its own `checkable` and `laterSplits`;
 - `headId` (`headOf` of those rows; null for none);
-- `assumed`: the day's assumed view, for the latest cycle only (null for a day that is not an assumed day);
+- `assumed`: the day's assumed view (with its `book`: [the assumed day](assumed.md#an-assumed-day)), for the latest cycle only (null for a day that is not an assumed day);
 - `open` (that assumed day is open);
 - `fills`: the cycle's booked fills dated that day (`cycleFillRows`), ascending id, as `fillDto` has them;
 - `notCountedYet`.

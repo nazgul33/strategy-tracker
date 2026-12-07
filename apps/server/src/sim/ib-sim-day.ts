@@ -37,6 +37,9 @@ export function cycleOn(s: SimState, d: ISODate): { cycle: IbCycleRow; morning: 
   throw new Error(`ib sim: more than ${MAX_ROUNDS} cycles opened on ${d}`)
 }
 
+// The stored day leaves out `book`, as a log row does: it is read again from the day's sent row, never stored.
+const withoutBook = ({ book: _book, ...day }: IbAssumedDayView): Omit<IbAssumedDayView, 'book'> => day
+
 /** One day: the plan, its sent row, the judgement by the day's close and candles, "Filled as assumed" (the fills pushed onto `s.fills`), the record. */
 export function simDay(s: SimState, d: ISODate, at: { cycle: IbCycleRow; morning: IbMorning }): IbSimDayRecord {
   const { cycle, morning } = at
@@ -77,6 +80,6 @@ export function simDay(s: SimState, d: ISODate, at: { cycle: IbCycleRow; morning
     candles: day.size, close: s.closes.find((c) => c.date === d)?.close ?? null, filled: filledOf(view),
     shares: books.shares, avg: books.shares > 0 ? books.avg : null, cashCents: books.cashCents, flag,
     stateJson: log.stateJson, ordersJson: log.ordersJson, explainJson: log.explainJson,
-    assumedJson: view === undefined ? null : wire(view), assumedExplainJson: wire(view === undefined ? [] : assumedExplain([view])),
+    assumedJson: view === undefined ? null : wire(withoutBook(view)), assumedExplainJson: wire(view === undefined ? [] : assumedExplain([view])),
   }
 }

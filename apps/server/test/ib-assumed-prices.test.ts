@@ -77,7 +77,7 @@ describe('the prices an assumed day is read at', () => {
     }
     const day = await dayWith(360_000n)
     expect(day).toMatchObject({ close: 365_000n, high: null, flag: null })
-    expect(day.rows[3]).toEqual({ order: DAY_ORDERS[3]!, outcome: 'filled', fillPrice: 362_000n, feeCents: feeCents(362_000n, 75, A_COST_PPM), place: 'before-close', seen: null })
+    expect(day.rows[3]).toEqual({ order: DAY_ORDERS[3]!, outcome: 'filled', fillPrice: 362_000n, feeCents: feeCents(362_000n, 75, A_COST_PPM), place: 'before-close', seen: null, highReached: false })
     // As with no high stored at all; a high at or above the close is kept, and then it is the high that says the price was reached.
     expect(await dayWith(null)).toEqual(day)
     const kept = day.rows.map((r) => (r.order.kind === 'take-profit' ? { ...r, seen: { by: 'day-high' } } : r))
