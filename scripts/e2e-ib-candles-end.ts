@@ -17,12 +17,14 @@ import { t } from '../packages/telegram/src/i18n'
 import { askTickerSplits } from '../apps/server/src/pipeline/ib-day'
 import { jsonOf } from './e2e-ctx'
 import { CN, CN_NAME, S, dayOf, morningOf, nothing, px, same, startOf, tpOf, tpRow, usd, type CandlesKit } from './e2e-ib-candles-kit'
+import { checkClosePendingBook } from './e2e-ib-candles-pending'
 import { row } from './e2e-ib-kit'
 
 export async function checkCandlesEnd(k: CandlesKit): Promise<void> {
   await pastDayGains(k)
   await referencePrices(k)
   await fetchReference(k)
+  await checkClosePendingBook(k)
   const { c, provider } = k
   c.ok(provider.violations.length === 0 && provider.requests.some((r) => r.interval === '30m'), `every request of the story asked for events=splits, and every candles request for includePrePost=true (${provider.requests.length} requests)`)
   c.ok((await k.send('PATCH', `/ib/runs/${k.state.id}`, { status: 'closed' })).status === 200, `the run of ${CN} is closed`)

@@ -30,7 +30,7 @@ import { DEFAULT_MR_PARAMS } from '../packages/strategies/src/mean-reversion'
 import { formatUsd, parseUsd } from '../packages/core/src/money'
 import { CATALOG } from '../packages/telegram/src/i18n'
 import { makeCachedBarReader } from '../apps/server/src/market/bars'
-import { checksPassed, jsonOf, ok, type E2eCtx, type VisionFill } from './e2e-ctx'
+import { checksPassed, e2eDaily, jsonOf, ok, type E2eCtx, type VisionFill } from './e2e-ctx'
 import { CUT_LOSS_PPM, checkPlannedStops, checkStopBooking } from './e2e-cutloss'
 import { checkOrderType } from './e2e-order-type'
 import { countingUpstream, checkSimDrafts } from './e2e-sim-drafts'
@@ -82,7 +82,7 @@ async function main(): Promise<void> {
     await closeDb()
     db = await getDb(scratchUrl)
     await applyMigrations(db)
-    const repos = getRepos(db)
+    const repos = getRepos(db, { onDailyChanged: e2eDaily.call })
     console.log(`  ok  migrations applied on fresh scratch db '${SCRATCH}'`)
 
     // ---- HTTP app (real Hono wiring, injected fakes) -------------------------
