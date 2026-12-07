@@ -22,7 +22,7 @@ Read before a deploy on a trading day: the start-up check may resend.
 The nine points the plan lists ("Where the spec cannot be built as written"):
 
 1. **The send turns are kept per repositories object**, not per run id alone: `takeSendTurn(scope, runId, timer?)`, a `WeakMap` as `noticeOnce` keeps its keys. One chain per run id across independent repository sets hung 40 tests for 5 s each. Production has one repositories object, so the behaviour is the spec's; a spread copy of the repositories is another scope.
-2. `sendIbOrders` answers `{ delivery, recorded }` and `sendChangedOrders` answers `recorded > 0 ? delivery : null`; the Resend route answers `sent: recorded > 0`.
+2. `sendIbOrders` answers `{ delivery, recorded }` and `sendChangedOrders` answers the delivery when a notice row was recorded or a chat got the message (`recorded > 0 || delivery === 'telegram'`), else null (the final review: the spec's "null when nothing was recorded" gives way to the stronger fact that a chat got it, so the routes say `resent: true, delivered: true`); the Resend route answers `sent: recorded > 0`.
 3. **The first 04:30 send counts `sent` whatever its delivery**, as today (the day is a sent day); only the undelivered retry counts by delivery (`telegram` or `web` sent, else `failed`). No pass count changed in the measuring.
 4. `ensureCycle` answers `waitingClose` beside `waiting`; `planView` takes it as an input and sets it on an `unsettled` plan.
 5. The Telegram split answer: `answerSplit` answers `Reply & { answered?: IbRunRow }`; `onIbAction` sends the reply first, then the waiting orders.
@@ -44,6 +44,7 @@ The controller's rulings and authorised changes while the plan ran (`.superpower
 - **`ib.fetchRef.storedLogged`** has the warning tone in `IbOrdersPanel.tsx` (the orders are final but not delivered).
 - **`/status and /orders`** moved from `docs/agentic_dev/strategies/ib/telegram.md` to `docs/agentic_dev/strategies/ib/telegram-days.md` (the first passed 25,600 bytes); the links followed.
 - **Task 11**: the `/orders` tests were given a fixed clock (`now: MORNING`); the one existing assertion changed is in `apps/server/test/wire-ib-status.test.ts`, "a run without a row today, with a row of another kind or with no orders adds nothing": run B's row `'provisional'` becomes `'skipped'` (a provisional row is listed now).
+- **The final review's rulings**: a throw between an orders row's insert and its send turn writes `none` (`guardPending`), so the next pass sends it again and the page shows the undelivered line; `ib.settingsSavedLogged` has the warning tone; `checkLog` passes `waitingClose`; `deliveryOf` lives in `apps/server/src/wire/ib-orders.ts` so the domain does not import the wire layer; the Telegram split answer gets `fetchPreMarketPrice` and stores the reference like the web answer.
 
 ## Known limits
 
