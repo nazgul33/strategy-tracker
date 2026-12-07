@@ -108,21 +108,37 @@ throws before it ends writes `none`.
 process did not finish before it stopped; it may or may not have arrived). It runs before the bot, the jobs and HTTP, so after it `pending`
 only ever means "in flight in this process".
 
-**The day's state.** A run's order day is *undelivered* when its newest `morning` or `resend` row of that day has delivery `none`. A later
-sent row of the day clears it when its own delivery is `telegram` or `web`; a later `none` keeps it. Nothing else clears it (the day's hold,
-the assumption and `/orders` do not look at delivery: the day stays a sent day, assumed from those orders; N5).
+**Two kind sets (the controller's call).** A `provisional` row is an orders message too (an evening "Resend" of a provisional plan for
+tomorrow, or any send before 04:30, is written `provisional`). A new `MESSAGE_KINDS = ['morning', 'resend', 'provisional']` beside
+`SENT_KINDS` in `apps/server/src/domain/ib/sent-orders.ts` names *the day's newest orders message row*. It is read for three things only: the
+delivery state (`undelivered` on the run page), the retry of an undelivered message, and `/orders` (decision 7). `SENT_KINDS` (`morning`,
+`resend`) stays as it is for everything else: `servedToday`, the day hold's lift, the 04:30 pass's "already sent" check, `sentAgainst` and
+the assumption. A provisional row never serves a day. Cost if wrong: a provisional row that should have served a day would be planned again
+by the next pass, which is what happens today.
 
-**The passes send it again (the controller's call: every pass, not only from 07:00).** `servedToday` answers false for an active run whose
-newest sent row of today is `none`. `planRun` then, instead of `nothing`, calls `resendIfChanged(run, lang, read, { undelivered: true })`: under
-the run lock, null unless the newest sent row of the plan's day has delivery `none`; otherwise the plan is logged as a `resend` row and sent,
-whether it is the same as the sent orders or not, provisional plans included (they were sent provisional once). A blocked plan sends nothing.
-The run counts `sent` when the new row's delivery is `telegram` or `web`, else `failed` (the next pass tries again). The `early` passes do it
-too (a 04:30 message lost at 04:30 is retried at 05:00); the last try is the `final` pass at the cutoff. An evening "Resend" for tomorrow
-that was undelivered is retried by the next morning's 04:30 pass. A run with nothing else to do costs no provider request beyond what a
-`retry` pass already makes for a run not served.
+**The day's state.** A run's order day is *undelivered* when its newest `MESSAGE_KINDS` row of that day has delivery `none`. A later message
+row of the day clears it when its own delivery is `telegram` or `web`; a later `none` keeps it. Nothing else clears it (the day's hold and the
+assumption do not look at delivery, and `/orders` lists the row whatever its delivery: the day stays a sent day, assumed from its sent
+orders; N5).
 
-**The run page.** The run detail gains `undelivered: boolean` (the order day is undelivered); `IbSentRow` and `IbSentDayRow` carry
-`delivery`. The orders card, when the plan is not blocked, shows `ib.ordersUndelivered` (Texts).
+**The passes send it again (the controller's call: every pass, not only from 07:00).** `servedToday` keeps its `SENT_KINDS` rule, with one
+exception: an active run whose newest `MESSAGE_KINDS` row of today is a `morning` or `resend` row with delivery `none` is not served.
+`planRun` then, instead of `nothing`, calls `resendIfChanged(run, lang, read, { undelivered: true })`: under the run lock, null unless the
+newest `MESSAGE_KINDS` row of the plan's day is a `morning` or `resend` row with delivery `none`; otherwise the plan is logged as a `resend`
+row and sent, whether it is the same as the sent orders or not, provisional plans included (they were sent provisional once). A blocked plan
+sends nothing. The run counts `sent` when the new row's delivery is `telegram` or `web`, else `failed` (the next pass tries again). The
+`early` passes do it too (a 04:30 message lost at 04:30 is retried at 05:00); the last try is the `final` pass at the cutoff. An evening
+"Resend" for tomorrow written as a `resend` row (a final plan) and undelivered is retried by the next morning's 04:30 pass. A run with nothing
+else to do costs no provider request beyond what a `retry` pass already makes for a run not served.
+
+**An undelivered provisional row.** It is never retried on its own. Before 04:30 (an evening "Resend" for tomorrow, or a send in the night)
+the page shows `undelivered` until the 04:30 pass, which does not count the provisional row as sent (`SENT_KINDS`), plans the run as usual
+and writes the `morning` row; that row is the day's newest message row and supersedes it. No separate retry runs in the evening. Cost if
+wrong: an evening provisional message that did not arrive is not repeated before 04:30; the owner has the page line, "Resend" and `/orders`.
+
+**The run page.** The run detail gains `undelivered: boolean` (the order day is undelivered, by `MESSAGE_KINDS`); `IbSentRow` and
+`IbSentDayRow` carry `delivery`, and the repository gains a read of the day's newest `MESSAGE_KINDS` row (`latestForDate` with that set).
+The orders card, when the plan is not blocked, shows `ib.ordersUndelivered` (Texts).
 
 **The web answers.** `sendChangedOrders` answers the delivery (`null` when nothing was logged or recorded, else `telegram`, `web` or `none`)
 instead of a boolean; its callers that count sends count a non-null answer. The routes keep `resent` (or `sent`) with today's meaning
@@ -135,7 +151,7 @@ instead of a boolean; its callers that count sends count a non-null answer. The 
   `sendChangedOrders`), `apps/server/src/domain/ib/resend.ts` (`logPlan`, `resendIfChanged`, `IbResendOpts`),
   `apps/server/src/pipeline/ib-day.ts` (`planRun`), `apps/server/src/pipeline/ib-day-skip.ts` (`servedToday`),
   `apps/server/src/db/schema-ib.ts` (`ibDayLogs`), `apps/server/src/db/repos-ib.ts`, `apps/server/src/domain/ib/repo-types.ts`
-  (`IbDayLogRow`, `IbSentRow`, `IbDayLogRepo`), `apps/server/src/domain/ib/sent-orders.ts`, `apps/server/src/domain/ib/view.ts`
+  (`IbDayLogRow`, `IbSentRow`, `IbDayLogRepo`), `apps/server/src/domain/ib/sent-orders.ts` (`MESSAGE_KINDS`), `apps/server/src/domain/ib/view.ts`
   (`buildIbDetail`), `apps/server/src/wire/boot-sweeps.ts` (`runBootSweeps`), the routes `ib-entries.ts`, `ib-pending.ts`,
   `ib-settings.ts`, `ib-reference.ts`, `ib-log.ts` (all in `apps/server/src/http/routes/`), `apps/web/src/api.ib.ts`,
   `apps/web/src/components/ib/IbOrdersPanel.tsx`, `IbSettingsModal.tsx`, `IbConfirmAllSummary.tsx`, `IbPendingPanel.tsx`,
@@ -144,8 +160,15 @@ instead of a boolean; its callers that count sends count a non-null answer. The 
 ### 3. The replace head counts only what reached the owner (the controller's call)
 
 `logPlan`'s `replacesSent` (the head "These replace the orders sent earlier today") is true when the plan differs from the newest sent row of
-the day (as today) **and** some sent row of the day has delivery `telegram`, `web` or null. So the first message that ever reaches the owner
-(a retry of an undelivered 04:30 message, or a changed plan after it) carries no replace head; `replacesProvisional` follows the same rule.
+the day (as today) **and** some sent row of the day has delivery `telegram`, `web`, `pending` or null. So the first message that ever reaches
+the owner (a retry of an undelivered 04:30 message, or a changed plan after it) carries no replace head; `replacesProvisional` follows the
+same rule.
+
+**`pending` counts as reached (the controller's call).** With send turns (decision 4) the earlier message is usually still in flight when the
+replacement is logged, and the head is decided under the lock, before either send. Deciding it at send time would restructure `logPlan`,
+`resendIfChanged` and `sendIbOrders` (render after the turn). Cost if wrong: in the rare case the earlier send then fails, the replacement
+says it replaces orders the owner never got; the earlier row is then `none`, and the page shows `undelivered` only if the replacement failed
+too (Left open).
 
 - Code: `apps/server/src/domain/ib/resend.ts` (`logPlan`).
 
@@ -200,8 +223,9 @@ count, as for `unsettled`.
 
 ### 7. `/orders` lists the order day and says what the take-profit is (200.4, N3)
 
-`ibOrdersBlocks` lists, per active run, the newest `morning` or `resend` row of the order day (`orderDay(now)`; after 16:00 an evening
-"Resend" for tomorrow), else today's. When the row's day is today and today's plan has an early take-profit (loaded unlocked, as
+`ibOrdersBlocks` lists, per active run, the newest `MESSAGE_KINDS` row (decision 2) of the order day (`orderDay(now)`; after 16:00 an
+evening "Resend" for tomorrow, written `resend` or `provisional`), else today's. A provisional row's block is listed like any other (the
+orders message itself says it is provisional; `/orders` adds nothing). When the row's day is today and today's plan has an early take-profit (loaded unlocked, as
 `ibStatusBlocks` loads, and read as the orders message reads it, `earlyOf`), the block ends with that message's own line
 (`ib-orders-early-assumed` or `ib-orders-early-booked`). No new key; 200.1's wording (G7) applies here whenever it lands. N5: `/orders` stays
 the owner's fallback and ignores delivery.
@@ -281,9 +305,16 @@ New or changed, at least (fakes unless marked DB):
   and `none` for a send that throws; the row is `pending` between the insert and the send; `sendChangedOrders` answers the delivery.
 - A new `apps/server/test/ib-day-undelivered.test.ts`: a 04:30 message whose sends all throw leaves the run unserved; the 05:00 pass sends a
   `resend` row with no replace head (counts `sent`); a second failure counts `failed`; a `web` row is never retried; a blocked plan sends
-  nothing; a later delivered "Resend" clears the day; an evening undelivered resend for tomorrow is retried at 04:30.
-- `apps/server/test/ib-resend-changed.test.ts`: the replace head needs a delivered (or null) earlier row of the day; `undelivered: true`
-  sends the same orders again only after a `none` row.
+  nothing; a later delivered "Resend" clears the day (the run detail's `undelivered` goes from true to false); an evening undelivered
+  `resend` row for tomorrow makes the 04:30 pass send a `resend` row (counts `sent`), while a delivered one leaves the run alone.
+- The same file, provisional rows: an evening "Resend" at 20:00 of a provisional plan for tomorrow whose sends all throw writes a
+  `provisional` row with delivery `none`; at 21:00 and at 04:00 the run detail answers `undelivered: true` and `/orders` lists that row
+  (tomorrow's date); no pass or step sends anything before 04:30; the 04:30 pass does not count the row as sent (`servedToday` false), plans
+  the run and writes a `morning` row with its own delivery; after it, `undelivered` is false when that row is `telegram` and `/orders` lists
+  the `morning` row. A `provisional` row never makes `servedToday` true and never lifts a day hold.
+- `apps/server/test/ib-resend-changed.test.ts`: the replace head is set when an earlier row of the day is `telegram`, `web`, `pending` or null,
+  and not when every earlier row is `none` (one case each); `undelivered: true` sends the same orders again only after a `morning` or
+  `resend` row with `none`, and answers null for a `provisional` row with `none`.
 - A new `apps/server/test/send-turns.test.ts`: two turns of one run send in turn order even when the first send is slower; turns of two runs
   do not wait for each other; a turn never done holds the next one `SEND_TURN_WAIT_MS` and no longer (fake timer injected); `done()` twice is
   harmless.
@@ -306,8 +337,12 @@ New or changed, at least (fakes unless marked DB):
 - `apps/server/test/ib-day-first-block.test.ts` (or a new `ib-day-waiting-close.test.ts`): a plan waiting only for a close writes the
   `unsettled` skip with `ib-skipped-unsettled-close` and no hold; a plan waiting on an open day keeps `ib-skipped-unsettled`. A
   `waitingClose` unit test in the cycles tests (each cause alone and mixed).
-- `apps/server/test/wire-ib-status.test.ts`: `/orders` after 16:00 lists tomorrow's evening resend; today's take-profit assumed or booked
-  adds the line; none otherwise.
+- `apps/server/test/wire-ib-status.test.ts`: `/orders` after 16:00 lists tomorrow's evening `resend` row and, in a second case, tomorrow's
+  evening `provisional` row (its date and orders); before 16:00 it lists today's row though a row for tomorrow cannot exist; today's
+  take-profit assumed or booked adds the line; none otherwise.
+- `apps/server/test/http-ib-runs.test.ts` (or the nearest run detail test): `undelivered` reads the newest `MESSAGE_KINDS` row: a
+  `provisional` row with `none` after a delivered `resend` row of the same day makes it true; a `skipped` row after a `none` row does not
+  clear it.
 - `packages/telegram/test/ib-skipped.test.ts`, `packages/telegram/test/ib-split-texts.test.ts`, the assumed-lines tests (every
   "build on this" assertion), the catalog tests: the changed and new keys.
 - Web: `apps/web/src/components/ib/IbOrdersPanel.test.tsx` (the undelivered line in the unblocked branch only; the logged texts of Resend
@@ -337,7 +372,7 @@ One line in `docs/agentic_dev/strategies/ib/history.md`: "G6: messages and resen
   wait in "Orders sent again after a past day gains candles"; `/orders` (order day, early line); the `ib-waiting` label; "These orders build
   on this". It is at 22,460 bytes: if it passes 25 KB, "/status and /orders" moves to `telegram-days.md` (7,173 bytes).
 - `docs/agentic_dev/strategies/ib/telegram-days.md`: `ib-skipped-unsettled-close`; the split texts "at once".
-- `docs/agentic_dev/strategies/ib/day-log.md`: the `delivery` column, `pending` and the boot sweep, what null means.
+- `docs/agentic_dev/strategies/ib/day-log.md`: the `delivery` column, `pending` and the boot sweep, what null means; `MESSAGE_KINDS` beside `SENT_KINDS` and what reads each.
 - `docs/agentic_dev/strategies/ib/split-expected.md` and `split-pairs.md`: the owner's answers call the waiting orders' sender.
 - `docs/agentic_dev/strategies/ib/states.md`: `unsettled` with `waitingClose`.
 - `docs/agentic_dev/strategies/ib/settles.md`: a typed fill's change can go out with the start-up check.
@@ -382,6 +417,9 @@ No new topic file: the IB index is at 8,149 of 8,192 bytes.
 - Only orders messages record delivery: a lost skipped-day, waiting, final or split message is in the log only.
 - After the cutoff an undelivered day is not retried: the page line and "Resend" remain until the close.
 - A message cut off by a restart is marked `none` and sent again: it may arrive twice.
+- The replace head counts a `pending` earlier row as reached (decision 3): if that send then fails, the replacement says it replaces orders
+  the owner never got; the page shows `undelivered` only if the replacement failed too.
+- An undelivered provisional row (an evening "Resend" for tomorrow) is not retried; the 04:30 pass's message supersedes it.
 - A turn that hangs holds the run's next message 2 minutes, then the order is no longer guaranteed (one log line).
 - The reference press and the collect route still await `ibMorningIdle` (bounded by a pass).
 - The Korean of every new or changed text goes to the owner's review (#224).
