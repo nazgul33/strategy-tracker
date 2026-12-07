@@ -1,12 +1,11 @@
 import { buildIbOrdersKeyboard } from '@st/telegram'
 import { ibAssumedThrough } from '@st/telegram/ib'
 import { t, type Lang } from '@st/telegram/i18n'
-import { deliveryOf } from '../domain/ib/delivery'
 import { resendIfChanged, type IbResendOpts, type IbSendDeps } from '../domain/ib/resend'
 import type { IbDayLogRepo, IbDelivery, IbRunRow } from '../domain/ib/repo-types'
 import type { IbPlanView } from '../domain/ib/view'
 import type { SendTurn } from '../domain/send-turns'
-import { broadcastNotice, type BroadcastDeps, type NoticeText } from './broadcast'
+import { broadcastNotice, type BroadcastDeps, type NoticeResult, type NoticeText } from './broadcast'
 
 /**
  * What an orders message is sent with: one "Split as assumed" button per assumed split, in the order given (oldest first), each naming
@@ -35,6 +34,12 @@ export const ibOrdersNotice = (
 
 /** A logged orders message: its row, its text and the turn its sender waits for (`logIbPlan`, `resendIfChanged`, the pass's own insert). */
 export interface IbLoggedOrders { logId: number; chunks: string[]; turn: SendTurn }
+
+/** 'web' with no allowed chat; else 'telegram' when at least one chat got every part, 'none' otherwise. */
+export function deliveryOf(allowedChats: number, res: Pick<NoticeResult, 'delivered'>): IbDelivery {
+  if (allowedChats === 0) return 'web'
+  return res.delivered > 0 ? 'telegram' : 'none'
+}
 
 /**
  * Sends a logged orders message as a notice of the run, recorded once per allowed chat (once for the web when none is allowed) and then sent

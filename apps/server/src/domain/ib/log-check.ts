@@ -1,7 +1,7 @@
 import { ibReplay, reverseFits, scheduleFixedOn } from '@st/strategies/infinite-buying'
 import { assumption, type IbAssumption } from './assumed'
 import { assumedForPlan } from './assumed-views'
-import { endsOnAssumption } from './cycles'
+import { endsOnAssumption, waitingClose } from './cycles'
 import { cycleOfLog, planDto, type IbPlanDto } from './day-log'
 import type { IbExpectedSplit } from './expected-split'
 import { isDayHoldOf, type IbParts } from './load'
@@ -95,7 +95,7 @@ export function checkLog(row: IbDayLogRow, parts: IbParts): IbLogCheck {
   // As `ensureCycle` reads it: an end that rests on an assumption is waiting to be settled, not short of funds.
   const waiting = morning.kind === 'cycle-ended' && endsOnAssumption(parts, cycle, morning.date)
   const now = planView({
-    run: { ...parts.run, status: 'active' }, cycle, morning, storedRef: ref, waiting, assumedSplits: assumedSplitViews(parts, cycle),
+    run: { ...parts.run, status: 'active' }, cycle, morning, storedRef: ref, waiting, waitingClose: waiting ? waitingClose(parts, cycle, morning.date) : null, assumedSplits: assumedSplitViews(parts, cycle),
     ...assumedForPlan(assumedBefore(assumption(parts, cycle), row.tradeDate), row.tradeDate), expectedSplit: loggedExpectedSplit(logged),
     splitBlock: loggedSplitBlock(logged), splitMismatches: splitMismatchViews(parts, cycle),
   })
