@@ -81,6 +81,10 @@ export const IB_CATALOG: Record<string, MsgEntry> = {
     en: 'If they never go out today, the day is held: it does not count toward reverse mode.',
     ko: '오늘 끝내 주문이 나가지 않으면 그날은 보류되어 리버스 모드 일수에 들어가지 않습니다.',
   },
+  'ib-skipped-provisional': {
+    en: 'Provisional orders were sent earlier for this day; they are not confirmed and not assumed filled. Cancel them at your broker.',
+    ko: '이 날의 임시 주문을 앞서 보냈습니다. 그 주문은 확정되지 않았고 체결된 것으로 가정하지도 않습니다. 증권사에서 취소하세요.',
+  },
   'ib-unsent-final': {
     en: '{name}  {ticker} — Today\'s orders ({date}) were not sent, and the app has stopped trying ({until} New York). The day is held: it does not count toward reverse mode. Once the run is unblocked before {close}, "Resend to Telegram" on the run\'s page still sends them.',
     ko: '{name}  {ticker} — 오늘({date}) 주문을 보내지 못했고, 앱은 시도를 멈췄습니다(뉴욕 시간 {until}). 그날은 보류되어 리버스 모드 일수에 들어가지 않습니다. {close} 전에 막힌 것이 풀리면 런 페이지의 "텔레그램으로 다시 보내기"로 보낼 수 있습니다.',
