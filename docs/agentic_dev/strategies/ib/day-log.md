@@ -78,3 +78,4 @@ Nothing shown for a closed IB cycle reads `price_history`: its figures come from
 
 ## Known limits
 - The 04:30 boundary is a clock, not "the pass has served this run": a "Resend" pressed in the seconds after 04:30:00, before the pass reaches the run, writes a `resend` row, and the pass and the later ones then skip that run's checks for the day, as any sent row does: `docs/superpowers/followups/2026-12-05-ib-reference-price-followups.md`.
+- A `setDelivery` that fails (logged) leaves the row `pending`, so it is not retried until the next start-up sweep turns it into `none`; the feature's followups file (Task 14) lists the rest of the delivery limits.

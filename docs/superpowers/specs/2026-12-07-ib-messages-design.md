@@ -164,6 +164,11 @@ the day (as today) **and** some sent row of the day has delivery `telegram`, `we
 the owner (a retry of an undelivered 04:30 message, or a changed plan after it) carries no replace head; `replacesProvisional` follows the
 same rule.
 
+In the undelivered retry (the controller's call after Task 5's review) the head is decided against the newest sent row of the day that
+reached the owner (`telegram`, `web`, `pending` or null), not the newest sent row: `replacesSent` is true when such a row exists and its
+orders differ from the plan, `replacesProvisional` when that row was provisional and the plan is final. So a replacement that failed and is
+retried keeps its head, and orders the owner already holds carry none.
+
 **`pending` counts as reached (the controller's call).** With send turns (decision 4) the earlier message is usually still in flight when the
 replacement is logged, and the head is decided under the lock, before either send. Deciding it at send time would restructure `logPlan`,
 `resendIfChanged` and `sendIbOrders` (render after the turn). Cost if wrong: in the rare case the earlier send then fails, the replacement
