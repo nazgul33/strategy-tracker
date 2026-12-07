@@ -98,8 +98,8 @@ export const IB_CATALOG: Record<string, MsgEntry> = {
     ko: '{name}  {ticker} — 오늘({date}) 주문이 아직 나가지 않았습니다: 사이클이 끝난 것으로 보이지만 그 전에 체결 여부를 가정하고 있는 날이나 가정한 분할이 아직 확정되지 않았습니다. 런 페이지에서 확정하면 다음 사이클이 시작되고 그 주문이 나갑니다.',
   },
   'ib-skipped-unsettled-close': {
-    en: '{name}  {ticker} — No orders yet today ({date}): the cycle looks finished, but the close of {day} is not stored yet, so that day cannot be settled now. Once its close is stored, settle it on the run page to start the next cycle; its orders then go out.',
-    ko: '{name}  {ticker} — 오늘({date}) 주문이 아직 나가지 않았습니다: 사이클이 끝난 것으로 보이지만 {day} 종가가 아직 저장되지 않아 그날은 지금 확정할 수 없습니다. 종가가 저장되면 런 페이지에서 확정하세요. 그러면 다음 사이클이 시작되고 그 주문이 나갑니다.',
+    en: '{name}  {ticker} — No orders yet today ({date}): the cycle looks finished, but the close of {day} is not stored yet. "Edit and book" on the run page can settle that day now; "Filled as assumed" can once its close is stored. The next cycle\'s orders go out once the day is settled or its close is stored.',
+    ko: '{name}  {ticker} — 오늘({date}) 주문이 아직 나가지 않았습니다: 사이클이 끝난 것으로 보이지만 {day} 종가가 아직 저장되지 않았습니다. 런 페이지의 "수정 후 기록"으로 그날을 지금 확정할 수 있고, "가정대로 체결"은 종가가 저장된 뒤에 사용할 수 있습니다. 다음 사이클의 주문은 그날이 확정되거나 종가가 저장되면 나갑니다.',
   },
   'ib-waiting-after-candles': {
     en: '{name}  {ticker} — New price data for an earlier day shows the cycle may be finished: an assumed take-profit sold the last shares. The orders sent for {date} were made before that and belong to the cycle that looks finished: if the take-profit did fill, cancel them at your broker. Settle the assumed days on the run page to start the next cycle; if the take-profit did not fill, use "Edit and book" there.',
