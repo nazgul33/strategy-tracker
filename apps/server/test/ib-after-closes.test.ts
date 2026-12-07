@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
+import { addDays } from '@st/calendar'
 import { t as tr } from '@st/telegram/i18n'
 import { nyNowOf } from '../src/domain/ib/order-day'
 import { orderDayPlan } from '../src/domain/ib/resend'
 import { sentAgainst } from '../src/domain/ib/view'
 import * as afterCandles from '../src/wire/ib-after-candles'
 import { makeDailyChangedHook } from '../src/wire/ib-after-closes'
-import { A_TICKER, order } from './ib-assumed-fixture'
+import { A_START, A_TICKER, order } from './ib-assumed-fixture'
 import { REACHED, TP_PRICE, TUE, WED, setup } from './ib-after-candles-fixture'
 
 // Tuesday's close moves from 31.02 to 31.50: above the main buy's 31.40, so that LOC no longer fills and Wednesday's orders change.
@@ -107,6 +108,25 @@ describe('a changed daily close sends the changed orders of an unsettled day', (
     x.hook(A_TICKER, ['2026-12-04', TUE])
     await x.hook.idle()
     expect(x.rows()).toHaveLength(3)
+  })
+
+  test('a backfill of dates before the cycle\'s start makes no mark query and loads no parts; the dates from the start on are still read', async () => {
+    const x = await hooked()
+    await x.sendMorning()
+    const old = Array.from({ length: 400 }, (_, i) => addDays(A_START, -(i + 1)))
+    const has = spyOn(x.f.repos.ibDayNoticeRepo, 'has')
+    const sent = spyOn(x.f.repos.ibDayLogRepo, 'listSent')
+    const bars = spyOn(x.f.repos.priceBarRepo, 'barsOn')
+    x.hook(A_TICKER, old)
+    await x.hook.idle()
+    expect([has.mock.calls.length, sent.mock.calls.length, bars.mock.calls.length]).toEqual([0, 0, 0])
+    expect(x.messages).toEqual([])
+
+    await x.close(TUE, ABOVE_MAIN, 318_000n)
+    x.hook(A_TICKER, [...old, TUE])
+    await x.hook.idle()
+    expect(has.mock.calls.map((c) => c[1])).toEqual([TUE])
+    expect(x.rows()).toEqual([['morning', TUE], ['morning', WED], ['resend', WED]])
   })
 
   test('a close stored by the pass before the run\'s morning row sends nothing', async () => {
