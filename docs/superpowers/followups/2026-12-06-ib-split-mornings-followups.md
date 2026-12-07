@@ -57,7 +57,7 @@ The spec's "Left open" list:
 - A split that can never be recorded holds each day it blocks, with one message at the first block and one at the final pass, every day (#236 item 1).
 - A day the server never served (down across the whole window, or a run that throws on every pass) has no skipped row and no hold, so it counts as a normal day. A start-up between the cutoff and the close runs no pass and sends no final message.
 - `orderDay()` and `IB_SESSION_END` stay at 16:00 on an early-close day: between the early close and 16:00 the run page, "Resend" and the senders the design does not route (a settle, a confirm, the candle steps) treat today as the order day. Only the retry passes and the shared sender stop at the real close.
-- The owner's split entry, "fix shares and price", a pair decided and the Telegram split answer on a skipped morning wait for the next pass (up to 30 minutes) or "Resend" (N5).
+- The owner's split entry, "fix shares and price", a pair decided and the Telegram split answer on a skipped morning wait for the next pass (up to 30 minutes) or "Resend" (N5). **Changed by G6**: they send the waiting orders at once ([the followups](2026-12-07-ib-messages-followups.md)).
 - After 09:30 a pass cannot fetch a missing last close (the provider answers the day in progress).
 - The run-error message is kept once per run and day in memory: a restart may send it once more; the memory is never pruned (it grows only on failure days).
 - L1 is accepted (195.6, first half): after "fix shares and price" with no split row and no stored reference, a plan is provisional on the old-basis close; it needs both the pre-market price and the 04:00 candle to be missing, and the run page marks the orders provisional ([the doc line](../../agentic_dev/strategies/ib/split-expected.md#orders-after-a-web-answer-on-a-morning-with-no-stored-price)).
@@ -73,7 +73,7 @@ What the plan's reviews added:
 - A dismissal request waits for the pre-market request and the Telegram sends (tens of seconds at worst) while the button stays busy.
 - A quiet or alone record can trigger `ib-split-merged` or `ib-split-merge-ask` naming a provider split the owner was never told about.
 - The Settings list's `run` state counts a correction on the entry's day and up to three trading days after it, while the per-run unblock counts any later one: a correction five days later unblocks the run but the board asks again ([the doc line](../../agentic_dev/shared/split-decisions.md)).
-- A pass's own message and a trigger's replacement can arrive out of order: when a trigger (a settle, a recorded split, a calendar read, a dismissal; the candle and reference steps wait for the pass to end) takes the run lock between the pass's row write and its send, the trigger's message may reach Telegram before the pass's own. The window is small and is now open all day (the retry passes run until the cutoff).
+- A pass's own message and a trigger's replacement can arrive out of order: when a trigger (a settle, a recorded split, a calendar read, a dismissal; the candle and reference steps wait for the pass to end) takes the run lock between the pass's row write and its send, the trigger's message may reach Telegram before the pass's own. The window is small and is now open all day (the retry passes run until the cutoff). **Changed by G6**: one run's messages go out in row order through the send turns ([the followups](2026-12-07-ib-messages-followups.md)).
 
 Resolved here from older followups (those files stay as the record):
 
