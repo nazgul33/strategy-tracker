@@ -14,6 +14,7 @@ import { makeSplitRecorder } from './market/splits'
 import { runMorningPipeline, type DayDeps } from './pipeline/day'
 import { askTickerSplits } from './pipeline/ib-day'
 import { runIbStartupPass } from './pipeline/ib-startup'
+import { runIbStartupResend } from './pipeline/ib-startup-resend'
 import { startJobs } from './pipeline/wire'
 import { runBootSweeps } from './wire/boot-sweeps'
 import { makeCaptureHandlers, type CaptureDeps } from './wire/capture'
@@ -124,7 +125,9 @@ async function main(): Promise<void> {
   }
   const jobs = startJobs(dayDeps, (m) => console.log(`[jobs] ${m}`))
   // A start-up on a trading day between 04:30 and the cutoff runs the IB pass at once; HTTP is served meanwhile (the pass never rejects).
-  void runIbStartupPass(dayDeps, (m) => console.log(`[jobs] ${m}`))
+  // After it, whatever it answered, the orders that changed while the server was down are sent again (neither rejects).
+  const logJob = (m: string): void => console.log(`[jobs] ${m}`)
+  void runIbStartupPass(dayDeps, logJob).then(() => runIbStartupResend(dayDeps, logJob))
 
   const app = createApp({
     repos,

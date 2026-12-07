@@ -25,6 +25,16 @@ test('main runs the IB start-up pass after it starts the jobs, without awaiting 
   expect(src).not.toContain('await runIbStartupPass(')
 })
 
+test('main runs the IB start-up check after the start-up pass, in its promise chain', async () => {
+  const src = await Bun.file(new URL('../src/main.ts', import.meta.url)).text()
+  const pass = 'void runIbStartupPass(dayDeps, '
+  const check = '.then(() => runIbStartupResend('
+  expect(src).toContain(pass)
+  expect(src).toContain(check)
+  expect(src.indexOf(check)).toBeGreaterThan(src.indexOf(pass))
+  expect(src).not.toContain('await runIbStartupResend(')
+})
+
 test('the HTTP server allows 255 idle seconds, and the capture deps read the time limit from settings on every capture', async () => {
   const src = await Bun.file(new URL('../src/main.ts', import.meta.url)).text()
   expect(src).toMatch(/Bun\.serve\(\{\s*port: env\.port,\s*idleTimeout: 255,/)
