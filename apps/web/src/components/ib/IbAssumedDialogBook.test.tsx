@@ -112,7 +112,7 @@ describe('IbAssumedDialog booking', () => {
     await h.click('Cancel');
     expect(closed).toBe(0);
     expect(bookText()).toBe('Nothing filled that day');
-    expect(tick(0).checked).toBe(false);
+    expect(tick(1).checked).toBe(false);
 
     await h.submit();
     await h.click('Confirm');

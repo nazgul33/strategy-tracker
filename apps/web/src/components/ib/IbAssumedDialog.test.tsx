@@ -90,7 +90,9 @@ describe('IbAssumedDialog lines', () => {
   it('opens on the day with one line per assumed fill, at its fill price and fee, and no date field', async () => {
     await mount();
     expect(dialogText()).toContain('Fills of 2026-12-07');
-    expect(dialogText()).toContain('These are the fills the close implies. Change them to what your broker shows, then book.');
+    expect(dialogText()).toContain(
+      'These are the orders sent that day, each marked with what the stored prices say. Tick the ones that filled, change the lines to what your broker shows, then book.',
+    );
     expect(lineCount()).toBe(2);
     expect(line(0)).toEqual(['buy', '3', '60.0000', '0.13', 'main']);
     expect(line(1)).toEqual(['buy', '5', '60.0000', '0.21', 'average']);
@@ -134,14 +136,17 @@ describe('IbAssumedDialog lines', () => {
     expect(fills()).toEqual([AVERAGE]);
   });
 
-  it('lists an uncertain order unticked; a tick adds it as a line at its order price and the fee of the rate', async () => {
+  it('lists every order; an uncertain one starts unticked and a tick adds it as a line at its order price and the fee of the rate', async () => {
     await mount();
-    const row = elementByTestId('ibAssumedUncertain-0');
-    expect([...row.querySelectorAll('td')].map((td) => td.textContent)).toEqual(['Sell', 'Limit order', '6', '$73.04', 'Take profit', 'It filled']);
-    expect(tick(0).checked).toBe(false);
-
-    await act(async () => tick(0).click());
+    const row = elementByTestId('ibAssumedOrder-7');
+    expect([...row.querySelectorAll('td')].map((td) => td.textContent)).toEqual([
+      'Sell', 'Limit order', '6', '$73.04', 'Take profit', 'Unlikely to have filled: no stored price of the day reached it', 'It filled',
+    ]);
+    expect(tick(7).checked).toBe(false);
     expect(tick(0).checked).toBe(true);
+
+    await act(async () => tick(7).click());
+    expect(tick(7).checked).toBe(true);
     expect(lineCount()).toBe(3);
     expect(line(0)).toEqual(['sell', '6', '73.0400', '0.31', 'take-profit']);
 
@@ -152,21 +157,21 @@ describe('IbAssumedDialog lines', () => {
 
   it('unticking takes the line away again, and removing the line unticks the order', async () => {
     await mount();
-    await act(async () => tick(0).click());
-    await act(async () => tick(0).click());
-    expect(tick(0).checked).toBe(false);
+    await act(async () => tick(7).click());
+    await act(async () => tick(7).click());
+    expect(tick(7).checked).toBe(false);
     expect(lineCount()).toBe(2);
 
-    await act(async () => tick(0).click());
+    await act(async () => tick(7).click());
     await h.clickId('ibAssumedRemove-0');
-    expect(tick(0).checked).toBe(false);
+    expect(tick(7).checked).toBe(false);
     expect(lineCount()).toBe(2);
   });
 
   it('an order ticked and unticked again is not sent', async () => {
     await mount();
-    await act(async () => tick(0).click());
-    await act(async () => tick(0).click());
+    await act(async () => tick(7).click());
+    await act(async () => tick(7).click());
     await h.submit();
     expect(fills()).toEqual([MAIN, AVERAGE]);
   });
@@ -175,7 +180,8 @@ describe('IbAssumedDialog lines', () => {
     const rows = IB_DAY_FILLED.rows.map((row) => (row.outcome === 'uncertain' ? { ...row, outcome: 'booked' as const } : row));
     await mount({ ...IB_DAY_FILLED, rows });
     expect(lineCount()).toBe(2);
-    expect(document.querySelector('[data-testid^="ibAssumedUncertain-"]')).toBeNull();
+    expect(document.querySelector('[data-testid="ibAssumedTick-7"]')).toBeNull();
+    expect(elementByTestId('ibAssumedMark-7').textContent).toBe('booked by you');
     await h.submit();
     expect(fills()).toEqual([MAIN, AVERAGE]);
   });
@@ -217,7 +223,8 @@ describe('IbAssumedDialog lines', () => {
     await mount(IB_DAY_MISFIT);
     expect(lineCount()).toBe(1);
     expect(line(0)).toEqual(['sell', '4', '55.0000', '0.15', 'reverse-sell']);
-    expect(document.querySelector('[data-testid^="ibAssumedUncertain-"]')).toBeNull();
+    expect(document.querySelectorAll('[data-testid^="ibAssumedOrder-"]').length).toBe(IB_DAY_MISFIT.rows.length);
+    expect(tick(0).checked).toBe(true);
   });
 
   it('lists the filled limit orders first, then the close fills, and an unchanged "Book" sends them in that order', async () => {
@@ -235,11 +242,11 @@ describe('IbAssumedDialog lines', () => {
     const filled = IB_DAY_FILLED.rows.filter((r) => r.outcome === 'filled');
     await mount({ ...IB_DAY_FILLED, rows: [...filled, quarter, IB_ROW_UNCERTAIN] });
     expect(lineKinds()).toEqual(['quarter', 'main', 'average']);
-    await act(async () => tick(0).click());
+    await act(async () => tick(3).click());
     expect(lineKinds()).toEqual(['quarter', 'take-profit', 'main', 'average']);
     await h.click('Add a fill');
     expect(lineKinds()).toEqual(['quarter', 'take-profit', 'main', 'average', '']);
-    await act(async () => tick(0).click());
+    await act(async () => tick(3).click());
     expect(lineKinds()).toEqual(['quarter', 'main', 'average', '']);
   });
 

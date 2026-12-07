@@ -26,6 +26,8 @@ export interface IbAssumedRowDto {
   /** Where in its day an assumed fill is, and where a take-profit's price was seen. Both null for a row that is not assumed filled; a log written before candles was read lacks them. */
   place: IbDayPartDto | null;
   seen: IbSeenDto | null;
+  /** An uncertain take-profit: the day's high reached its price, but not while the order was live. Absent in a log written before it. */
+  highReached?: boolean;
 }
 
 /**
@@ -52,6 +54,8 @@ export interface IbAssumedDayDto {
   /** False for a listed day with nothing assumed filled and no flag. */
   open: boolean;
   rows: IbAssumedRowDto[];
+  /** Every order sent that day with its mark, in the order sent. Absent in a logged state and in a simulator day: read `rows` then. */
+  book?: IbAssumedRowDto[];
 }
 
 /** A fill of "Edit and book": its date is the day being booked. */

@@ -22,6 +22,8 @@ In this order: `through` that is not a real day is `invalid-date`; a press with 
 
 In this order (decision 14 of the G5 design): the date (`invalid-date`); the body (`invalid-body` when `fills` is not an array or has more than 50); each fill read as a typed fill, with the day as its date whatever the body says (a typed fill's codes); then the lock (`landing`: `ib-before-start`, `ib-cycle-closed`); then `ib-day-not-assumed` for any day that is neither an assumed day of the latest cycle (a flagged one is accepted) nor the not-counted-yet day (the order day stays refused); then `checkWrite` with its own codes; then [the cycle end](#a-settle-that-ends-the-cycle).
 
+On the web [the dialog lists the day's orders](web-entries.md#edit-and-book-lists-every-order-of-the-day) (`book`) with how likely each filled; the lines it sends are the fills the owner leaves.
+
 Each line's place follows the typed rule, its box included. The fills that answer a limit order of that day are stored before the others and those after the close last (`limitFirst`), as the assumption counts them; the day's orders are the day's as judged ([A day's orders as judged](assumed.md#a-days-orders-as-judged)), or the newest sent row's for a flagged day and for the day not counted yet. The answer is 201 `{ ids, resent }`, `ids` the owner's own fills.
 - Code: `apps/server/src/domain/ib/settle.ts` (`settleByHand`, `limitFirst`), `apps/server/src/domain/ib/booking.ts` (`parseIbFill`)
 - Tests: `apps/server/test/http-ib-settle-by-hand.test.ts`, `apps/server/test/http-ib-settle-by-hand-order.test.ts`, `apps/server/test/http-ib-settle-by-hand-pending.test.ts`

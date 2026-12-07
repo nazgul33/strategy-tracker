@@ -19,8 +19,8 @@ export interface IbAssumedLineState {
   limit: boolean;
   /** The "Filled after the close" box: ticked when the line's order was judged to fill after the close. Sent only while the box is shown. */
   afterClose: boolean;
-  /** The uncertain order this line was ticked from. */
-  uncertain?: number;
+  /** The order of the day's list (its `book`) this line stands for: ticked or filled as likely. */
+  bookIndex?: number;
 }
 
 /** The fields the owner edits. */

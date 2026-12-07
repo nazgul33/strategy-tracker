@@ -40,6 +40,26 @@ export function assumedOutcomeText(
   return t(`ib.assumed.outcome.${row.outcome}`, { shares: row.shares, price: priceUsd(row.fillPrice) });
 }
 
+/**
+ * What the stored prices say of an order of "Edit and book": a filled one is likely, a not-filled one unlikely, a not-placed or booked one has its outcome
+ * text. An uncertain one is not known: the high reached it but not while it was live, the close is not stored yet, or no stored price of the day reached it
+ * (when the day has a high; with none, nothing is known).
+ */
+export function assumedMarkText(t: Translate, row: Pick<IbAssumedRowDto, 'outcome'> & Partial<Pick<IbAssumedRowDto, 'highReached'>>, day: { high: string | null; closePending: boolean }): string {
+  switch (row.outcome) {
+    case 'filled':
+      return t('ib.assumed.mark.likely');
+    case 'not-filled':
+      return t('ib.assumed.mark.unlikely');
+    case 'uncertain':
+      if (row.highReached === true) return t('ib.assumed.mark.unknownHighReached');
+      if (day.closePending) return t('ib.assumed.mark.unknownNoClose');
+      return t(day.high !== null ? 'ib.assumed.mark.unlikelyNoPrice' : 'ib.assumed.mark.unknown');
+    default:
+      return t(`ib.assumed.outcome.${row.outcome}`);
+  }
+}
+
 /** A line of a day's table: an order, or a run of ladder rows that are not filled. */
 export type AssumedTableLine = { row: IbAssumedRowDto } | { folded: number };
 
