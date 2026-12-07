@@ -40,6 +40,12 @@ What reads the status: the capture route matches a strategy's screenshots agains
 - Code: `apps/server/src/domain/run-lock.ts` (`withRunLocks`), `apps/server/src/domain/ib/ticker-locks.ts` (`withTickerLocks`, `TICKER_LOCK_TRIES`)
 - Tests: `apps/server/test/run-lock.test.ts`, `apps/server/test/ib-ticker-locks.test.ts`
 
+## Send turns: one run's messages in row order
+`takeSendTurn(scope, runId)` answers a turn `{ wait(), done() }`. A caller takes it inside the run lock right after it writes a row (the lock orders the rows, so the turns follow row order), lets the lock go, then `await turn.wait()`, sends, and calls `turn.done()` in a `finally`; nothing that holds a run lock calls a sender. The turns of one run form a promise chain kept per `scope`, the repositories object: every sender passes the one object, and a spread of it is another scope with its own chains. `wait()` resolves when the run's previous turn is done, or after `SEND_TURN_WAIT_MS` (2 minutes) with one log line starting `send turn:`, whichever comes first, and never rejects; its timer is cleared when it settles. A turn taken and never used (a throw between the lock and the send) therefore holds the next one at most 2 minutes. `done()` is idempotent, and a turn taken after a done one waits for nothing. Turns of two runs, or of two scopes, never wait for each other. The chain is in process only, like the lock.
+- Code: `apps/server/src/domain/send-turns.ts` (`takeSendTurn`, `SEND_TURN_WAIT_MS`)
+- Tests: `apps/server/test/send-turns.test.ts`
+- Spec: `docs/superpowers/specs/2026-12-07-ib-messages-design.md`
+
 ## Reads that take no lock
 The jobs and pages that only read take no run lock: Telegram `/status` and `/orders`, the dashboard, the close jobs, the candle job and its take-profit line. An IB read that may freeze the run's next cycle (`readLocked`, which calls `ensureCycle`) is made inside the run lock by its callers; see `docs/agentic_dev/strategies/ib/engine.md`.
 - Code: `apps/server/src/wire/vr-status.ts` (`vrStatusBlocks`), `apps/server/src/domain/dashboard.ts` (`loadDashboard`), `apps/server/src/domain/ib/runs.ts` (`readLocked`)
