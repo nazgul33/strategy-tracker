@@ -85,6 +85,7 @@ At 86be619 (the head of Tasks 1 to 13), `export PATH=$HOME/.bun/bin:$PATH`:
 | Demo seed | 195 checks | 195 checks (Task 13, `st_demo_ib_g6`, absent first, dropped after) |
 
 The blast radius, as the plan measured it with a throw-away prototype (see "How the blast radius was measured" in the plan): 88 existing tests failed before the listed edits (48 for the `delivered` key missing from the route answers, 40 the route-body assertions of Task 4), the DB suite the same 88 and no DB-only failure, the smoke 17 assertions in Task 4 and 2 changed and 2 replaced in IBSY (Task 7). Migration 0041 was never applied to `st_test` by hand: the DB suite, the smoke and the demo seed applied it through the app's migrator.
+- **Final checks** (after the final review's fixes, `18d161a`): `bun run typecheck` clean; `bun test` 8320 pass / 420 skip / 0 fail; the DB suite 8687 pass / 0 fail (three clean runs; one earlier run of the fix round had two unidentified failures, see the flake under Known limits); the smoke `e2e OK — 1480 assertions passed`; the demo seed 195 of 195 checks (scratch database `st_demo_ib_g6` dropped).
 
 ## The PR's closing list, with evidence
 
