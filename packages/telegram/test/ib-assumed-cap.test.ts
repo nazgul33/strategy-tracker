@@ -26,7 +26,7 @@ const ordersOf = (assumedDays: IbAssumedDayLine[], lang: 'en' | 'ko' = 'en') => 
 const waitingOf = (assumedDays: IbAssumedDayLine[], lang: 'en' | 'ko' = 'en') =>
   lines(renderIbWaiting({ runId: 200001, name: 'Soxl', ticker: 'SOXL', date: '2026-12-21', assumedSplits: [], assumedDays }, lang))
 
-const HOW = 'Today\'s orders build on this. Settle it with the button, on the run page, or by booking the fills.'
+const HOW = 'These orders build on this. Settle it with the button, on the run page, or by booking the fills.'
 const MANY = (n: number, from: string, to: string) => `${n} older days are also on assumed fills (${from} to ${to}); see the run page.`
 const ONE = (d: string) => `1 older day is also on assumed fills (${d}); see the run page.`
 const MANY_KO = (n: number, from: string, to: string) => `그 이전 ${n}일(${from} ~ ${to})도 체결 여부를 가정하고 있습니다. 런 페이지를 확인하세요.`
@@ -85,13 +85,13 @@ describe('the orders message shows the newest five assumed days in full', () => 
     const olderOnlyUnflagged = [day(DATES[0]!), ...DATES.slice(1, 6).map((d) => day(d, 'no-close'))]
     expect(ibAssumedThrough(olderOnlyUnflagged)).toBe('2026-12-07')
     // The closing line still names the button although every shown day is flagged.
-    expect(ordersOf(olderOnlyUnflagged).filter((l) => l.startsWith('Today\'s orders build on this.'))).toEqual([HOW])
+    expect(ordersOf(olderOnlyUnflagged).filter((l) => l.startsWith('These orders build on this.'))).toEqual([HOW])
     expect(waitingOf(olderOnlyUnflagged).at(-1)).toBe('Settle this with the button, on the run page, or by booking the fills.')
     // Every day flagged: no button, whatever is shown.
     const allFlagged = DATES.slice(0, 7).map((d) => day(d, 'bad-log'))
     expect(ibAssumedThrough(allFlagged)).toBeNull()
-    expect(ordersOf(allFlagged).filter((l) => l.startsWith('Today\'s orders build on this.'))).toEqual([
-      'Today\'s orders build on this. Settle it on the run page, or by booking the fills.',
+    expect(ordersOf(allFlagged).filter((l) => l.startsWith('These orders build on this.'))).toEqual([
+      'These orders build on this. Settle it on the run page, or by booking the fills.',
     ])
   })
 })

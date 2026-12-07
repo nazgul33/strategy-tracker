@@ -77,7 +77,7 @@ describe('the IB daily log with assumed days', () => {
       '  filled      Buy LOC 12 @ $31.40 (main row) → 12 @ $31.02',
       '  uncertain   Sell limit 75 @ $36.20 (take-profit): no stored price of the day reached it. If it filled, book it as a take-profit fill.',
       '  not filled  2 other orders',
-      'Today\'s orders build on this. Settle it with the button, on the run page, or by booking the fills.',
+      'These orders build on this. Settle it with the button, on the run page, or by booking the fills.',
     ])
     expect(s.f.sent[0]!.extra).toEqual({ reply_markup: { inline_keyboard: [[{ text: 'Filled as assumed', callback_data: `ib:f:${s.runId}:${A_DAY}` }]] } })
   })

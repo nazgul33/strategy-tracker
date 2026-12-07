@@ -8,7 +8,7 @@ const THU = '2026-12-03'
 const FRI = '2026-12-04'
 const BUY = order('buy', 'loc', 'main', 110_000n, 9)
 const HEAD = `Tq  TQQQ — Infinite Buying orders for ${IB_TODAY} (cycle 1)`
-const HOW = 'Today\'s orders build on this. Settle it with the button, on the run page, or by booking the fills.'
+const HOW = 'These orders build on this. Settle it with the button, on the run page, or by booking the fills.'
 const SENT_ONE = { sent: 1, paused: 0, skipped: 0, failed: 0 }
 
 type Setup = Awaited<ReturnType<typeof ibDaySetup>>
@@ -62,7 +62,7 @@ describe('the IB 04:30 job: the message explains the assumed days', () => {
     expect(linesOf(s).slice(1, 5)).toEqual([
       '2026-12-07: 체결이 기록되지 않았습니다. 종가 $10.50 기준으로 가정합니다:',
       '  체결  매수 LOC 9주 @ $11.00 (메인 행) → 9주 @ $10.50',
-      '오늘 주문은 이것을 바탕으로 계산했습니다. 버튼으로, 런 페이지에서, 또는 체결을 기록해서 확정하세요.',
+      '이 주문은 이것을 바탕으로 계산했습니다. 버튼으로, 런 페이지에서, 또는 체결을 기록해서 확정하세요.',
       '모드: 전반전',
     ])
     expect(s.sentExtras).toEqual([{ reply_markup: { inline_keyboard: [[{ text: '가정대로 체결', callback_data: `ib:f:${s.runId}:${IB_PREV}` }]] } }])
@@ -105,7 +105,7 @@ describe('the IB 04:30 job: the message explains the assumed days', () => {
     expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual(SENT_ONE)
     expect(linesOf(s).slice(1, 4)).toEqual([
       '2026-12-07: that day\'s sent orders cannot be read. Nothing is assumed; book that day\'s fills on the run page.',
-      'Today\'s orders build on this. Settle it on the run page, or by booking the fills.',
+      'These orders build on this. Settle it on the run page, or by booking the fills.',
       'Mode: first buy',
     ])
     expect(s.sentExtras).toEqual([undefined])
@@ -116,7 +116,7 @@ describe('the IB 04:30 job: the message explains the assumed days', () => {
     expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual(SENT_ONE)
     expect(linesOf(s).slice(0, 2)).toEqual([HEAD, 'Mode: first buy'])
     expect(s.sent[0]).not.toContain('not booked')
-    expect(s.sent[0]).not.toContain('Today\'s orders build on this.')
+    expect(s.sent[0]).not.toContain('These orders build on this.')
     expect(s.sentExtras).toEqual([undefined])
   })
 
