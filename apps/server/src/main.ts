@@ -32,6 +32,7 @@ async function main(): Promise<void> {
   const env = parseEnv(process.env)
   const db = await getDb(env.databaseUrl)
   await applyMigrations(db)
+  // The one repositories object: send turns are kept per object (`takeSendTurn`), so every sender must be handed this one, never a copy.
   const repos = getRepos(db)
 
   // Must stay ahead of the bot, the cron jobs and the HTTP server: the screenshot sweep is only safe while no confirm can be in flight.
@@ -61,7 +62,7 @@ async function main(): Promise<void> {
     allowedChatIds: env.telegram?.allowedChatIds ?? [],
     send,
   })
-  const ibActions = makeIbActions({ repos, allowedChatIds: env.telegram?.allowedChatIds ?? [], send, lang: digestLang, today: todayEt })
+  const ibActions = makeIbActions({ repos, allowedChatIds: env.telegram?.allowedChatIds ?? [], send, lang: digestLang, today: todayEt, fetchPreMarketPrice: (ticker, date) => fetchPreMarketPrice(ticker, date) })
 
   const tg = env.telegram
   if (tg) {

@@ -12,7 +12,7 @@ import { IbCycleEndBlockedError, IbCycleEndsError } from '../domain/ib/write-err
 import { parseId } from '../http/params'
 import type { BroadcastDeps } from './broadcast'
 import { sendChangedOrders } from './ib-orders'
-import { sendWaitingOrders } from './ib-waiting-send'
+import { sendWaitingOrders, type IbWaitingSendDeps } from './ib-waiting-send'
 
 export interface IbActionDeps {
   repos: IbSendDeps['repos'] & Pick<BroadcastDeps<number>, 'notificationRepo'>
@@ -23,6 +23,8 @@ export interface IbActionDeps {
   lang: Lang
   today: () => string
   now?: () => Date
+  /** The 04:30 job's pre-market fetch, for the orders a split answer sends (`sendWaitingOrders`); left out, they go out on the stored price or provisional. */
+  fetchPreMarketPrice?: IbWaitingSendDeps['fetchPreMarketPrice']
 }
 
 const SPLIT_ANSWER = /^ib:s:(\d+):(\d{4}-\d{2}-\d{2})$/
@@ -139,7 +141,7 @@ export function makeIbActions(deps: IbActionDeps): { onIbAction(chatId: string, 
       const { text, extra, answered } = await answerSplit(runId, day, accept)
       await (extra === undefined ? deps.send(chatId, text) : deps.send(chatId, text, extra))
       // A morning skipped for the split waits for this answer: its orders follow the reply (the sender never rejects).
-      if (answered) await sendWaitingOrders({ repos, allowedChatIds: deps.allowedChatIds, send: deps.send, lang, today: deps.today, now: deps.now }, answered.ticker, [], 'a split answer')
+      if (answered) await sendWaitingOrders({ repos, allowedChatIds: deps.allowedChatIds, send: deps.send, lang, today: deps.today, now: deps.now, fetchPreMarketPrice: deps.fetchPreMarketPrice }, answered.ticker, [], 'a split answer')
     } else await onFills(chatId, runId, day, accept)
   }
 

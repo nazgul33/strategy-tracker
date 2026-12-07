@@ -55,6 +55,8 @@ The spec's "Left open" list:
 - A message cut off by a restart is marked `none` and sent again: it may arrive twice.
 - The replace head counts a `pending` earlier row as reached (decision 3): if that send then fails, the replacement says it replaces orders the owner never got; the page shows `undelivered` only if the replacement failed too.
 - An undelivered provisional row (an evening "Resend" for tomorrow) is not retried; the 04:30 pass's message supersedes it.
+- A row swept to `none` at start-up, or timed out to `none`, may in fact have reached the owner; if the orders change before the retry, the replacement has no replace line (no sent row of the day reached the owner as far as the log knows), so the owner may hold both sets.
+- Send-turn order depends on every sender passing the one repositories object built in `main.ts` (`takeSendTurn` keeps its turns per object); a sender handed a copy would not wait for the others. A comment at that spot in `main.ts` says so.
 - A turn that hangs holds the run's next message 2 minutes, then the order is no longer guaranteed (one log line).
 - The reference press and the collect route still await `ibMorningIdle` (bounded by a pass).
 - The Korean of every new or changed text goes to the owner's review (#224).
