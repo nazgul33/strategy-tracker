@@ -82,7 +82,9 @@ export function makeIbKit(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, sent: rea
   // Every message of the job that went out with something attached (the buttons under an orders message).
   const extras: { text: string; extra: Record<string, unknown> }[] = []
 
+  let failing = false
   const sendOf: DayDeps['send'] = async (chat, text, extra) => {
+    if (failing) throw new Error('telegram-down')
     if (extra !== undefined) extras.push({ text, extra })
     await dayDeps.send(chat, text)
   }
@@ -168,8 +170,10 @@ export function makeIbKit(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, sent: rea
     now: () => http.now!(),
     /** Every stored close of the ticker, by date. */
     stored: async (): Promise<Map<string, bigint>> => new Map((await repos.priceHistoryRepo.listForTicker(ticker)).map((r) => [r.tradeDate, r.close])),
-    install: () => { http.send = async (chat, text) => { httpSent.push(text); await realSend(chat, text) } },
-    restore: () => { http.now = realNow; http.today = realToday; http.send = realSend },
+    install: () => { http.send = async (chat, text) => { if (failing) throw new Error('telegram-down'); httpSent.push(text); await realSend(chat, text) } },
+    /** While on, the kit's job sends and the installed web send throw `telegram-down`: nothing reaches a chat and nothing is recorded as sent. */
+    failSends: (on: boolean): void => { failing = on },
+    restore: () => { failing = false; http.now = realNow; http.today = realToday; http.send = realSend },
     clock,
     job: (day: ISODate, last = false) => runIbMorning(deps(day), { kind: last ? 'retry' : 'early' }),
     /** The job's dependencies of `day`. */

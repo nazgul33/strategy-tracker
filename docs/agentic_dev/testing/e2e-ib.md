@@ -1,12 +1,12 @@
 # Testing: E2E smoke, Infinite Buying (orders, assumed fills, screenshots)
-Scope: the order of the ten Infinite Buying steps of the operator smoke, the IB kit they share, and the first three stories (IBTQ: orders, reverse mode, splits and cycles; IBAQ: assumed fills; IBCP: screenshot intake).
+Scope: the order of the eleven Infinite Buying steps of the operator smoke, the IB kit they share, and the first three stories (IBTQ: orders, reverse mode, splits and cycles; IBAQ: assumed fills; IBCP: screenshot intake).
 Read with: [README.md](README.md), [e2e-ib-more.md](e2e-ib-more.md), [e2e-calendar-and-sim.md](e2e-calendar-and-sim.md), [tools.md](tools.md).
 Main code: `scripts/e2e-ib-stories.ts`, `scripts/e2e-ib-kit.ts`, `scripts/e2e-ib.ts`, `scripts/e2e-ib-assumed.ts`, `scripts/e2e-ib-capture.ts`
 
-## The ten Infinite Buying steps run in order
+## The eleven Infinite Buying steps run in order
 - Files: `scripts/e2e-ib-stories.ts`
 
-`scripts/e2e-ib-stories.ts` runs the ten Infinite Buying steps in this order; each lives on a ticker and a run of its own. `scripts/e2e.ts` calls it after the dashboard step and hands it `db.$client` for the candles step.
+`scripts/e2e-ib-stories.ts` runs the eleven Infinite Buying steps in this order; each lives on a ticker and a run of its own. `scripts/e2e.ts` calls it after the dashboard step and hands it `db.$client` for the candles step.
 
 | # | Step | Ticker | Story |
 | --- | --- | --- | --- |
@@ -20,14 +20,15 @@ Main code: `scripts/e2e-ib-stories.ts`, `scripts/e2e-ib-kit.ts`, `scripts/e2e-ib
 | 8 | `scripts/e2e-ib-fills.ts` | IBFV | [typed and confirmed fills against assumed days](e2e-ib-more.md#ibfv-typed-and-confirmed-fills-against-assumed-days) |
 | 9 | `scripts/e2e-ib-split-morning.ts` | IBSM | [a split on its own morning](e2e-ib-more.md#ibsm-a-split-on-its-own-morning) |
 | 10 | `scripts/e2e-ib-split-amend.ts` | IBSA | [a corrected split ratio](e2e-ib-more.md#ibsa-a-corrected-split-ratio) |
+| 11 | `scripts/e2e-ib-delivery.ts` | IBDL | [an undelivered orders message](e2e-ib-more.md#ibdl-an-undelivered-orders-message) |
 
 - Code: `scripts/e2e-ib-stories.ts` (`checkIbStories`)
 
 ## The IB kit
 - Files: `scripts/e2e-ib-kit.ts`, `scripts/ib-run-log.ts`
 
-`makeIbKit` is the shared plumbing of the Infinite Buying steps: the script's own clock on the HTTP deps (New York time fixed to EST, UTC-5; the IBTQ days are the trading days from Monday 2026-12-07), a fake price provider (the closes as traded, the pre-market prices and the splits it reports) behind the real split recorder, a ledger of every fill and correction the step books, and the expected numbers computed from that ledger with the engine's exported functions. A step that is not the IBTQ story passes `IbKitOptions` (`ticker`, `name`, `closes`, `highs`, `pre`, `splits`, and `afterSplit`, which wires after a recorded split what `apps/server/src/main.ts` wires). What the steps use of it: `k.job(day, last)` runs `runIbMorning`, `k.evening(day)` the evening close job, `k.log()` reads the run's log rows through `ibRunLog` (see [tools.md](tools.md#reading-an-ib-runs-log-rows-ibrunlog)), `k.settle(day)` writes a `manual` settle mark (the "settle marks of the days the story books nothing for", the one direct write several stories allow themselves), `k.normalLines(day, firstHalf)` builds the normal order lines from the ledger, `k.calendar` and `k.recordReported` drive the split calendar and the provider's reports, and `k.httpSent` holds the messages of the web routes. The other IB kits build on it: `makeAssumedKit` (`scripts/e2e-ib-assumed-kit.ts`), `makeCaptureKit` (`scripts/e2e-ib-capture-kit.ts`), `makeCandlesKit` (`scripts/e2e-ib-candles-kit.ts`) and `makeFillsKit` (`scripts/e2e-ib-fills-kit.ts`).
-- Code: `scripts/e2e-ib-kit.ts` (`makeIbKit`, `IbKitOptions`), `scripts/ib-run-log.ts` (`ibRunLog`)
+`makeIbKit` is the shared plumbing of the Infinite Buying steps: the script's own clock on the HTTP deps (New York time fixed to EST, UTC-5; the IBTQ days are the trading days from Monday 2026-12-07), a fake price provider (the closes as traded, the pre-market prices and the splits it reports) behind the real split recorder, a ledger of every fill and correction the step books, and the expected numbers computed from that ledger with the engine's exported functions. A step that is not the IBTQ story passes `IbKitOptions` (`ticker`, `name`, `closes`, `highs`, `pre`, `splits`, and `afterSplit`, which wires after a recorded split what `apps/server/src/main.ts` wires). What the steps use of it: `k.job(day, last)` runs `runIbMorning`, `k.evening(day)` the evening close job, `k.log()` reads the run's log rows through `ibRunLog` (see [tools.md](tools.md#reading-an-ib-runs-log-rows-ibrunlog)), `k.settle(day)` writes a `manual` settle mark (the "settle marks of the days the story books nothing for", the one direct write several stories allow themselves), `k.normalLines(day, firstHalf)` builds the normal order lines from the ledger, `k.calendar` and `k.recordReported` drive the split calendar and the provider's reports, and `k.httpSent` holds the messages of the web routes, and `k.failSends(on)` makes the kit's job sends and the installed web send throw `telegram-down` while `on` is true (nothing reaches a chat and `k.texts()` and `k.httpSent` do not grow; `k.restore()` turns it off). The other IB kits build on it: `makeAssumedKit` (`scripts/e2e-ib-assumed-kit.ts`), `makeCaptureKit` (`scripts/e2e-ib-capture-kit.ts`), `makeCandlesKit` (`scripts/e2e-ib-candles-kit.ts`) and `makeFillsKit` (`scripts/e2e-ib-fills-kit.ts`).
+- Code: `scripts/e2e-ib-kit.ts` (`makeIbKit`, `IbKitOptions`, `failSends`), `scripts/ib-run-log.ts` (`ibRunLog`)
 
 ## IBTQ: orders, reverse mode, splits and cycles
 - Files: `scripts/e2e-ib.ts`, `scripts/e2e-ib-kit.ts`, `scripts/e2e-ib-end.ts`, `scripts/e2e-ib-splits.ts`
