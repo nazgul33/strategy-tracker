@@ -12,7 +12,7 @@ async function seedIb(h: Harness, name = 'I', ticker = 'TQQQ'): Promise<number> 
   return runId
 }
 
-const logRow = (h: Harness, runId: number, kind: 'morning' | 'resend' | 'provisional', state: object, orders: object[], tradeDate = '2026-11-10') =>
+const logRow = (h: Harness, runId: number, kind: 'morning' | 'resend' | 'provisional' | 'skipped', state: object, orders: object[], tradeDate = '2026-11-10') =>
   h.repos.ibDayLogRepo.insert({ runId, tradeDate, kind, stateJson: JSON.stringify(state), ordersJson: JSON.stringify(orders), explainJson: '[]', engineVersion: 1 })
 
 const buy = { side: 'buy', type: 'loc', kind: 'main', price: '111100', shares: 3, remarks: [] }
@@ -212,7 +212,7 @@ describe('IB blocks in /orders', () => {
     const c = await seedIb(h, 'C', 'AAPL')
     await seedIb(h, 'D', 'MSFT')
     await logRow(h, a, 'morning', { kind: 'second-half' }, [buy], '2026-11-09')
-    await logRow(h, b, 'provisional', { kind: 'second-half' }, [buy])
+    await logRow(h, b, 'skipped', { kind: 'second-half' }, [buy])
     await logRow(h, c, 'morning', { kind: 'second-half' }, [])
     await h.handlers.onOrders('777')
     expect(h.sent[0]!.text).toBe('No orders due on 2026-11-10.')

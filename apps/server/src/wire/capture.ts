@@ -264,7 +264,7 @@ export function makeCaptureHandlers(deps: CaptureDeps) {
       }
     }
     blocks.push(...(await vrOrdersBlocks(deps.repos, lang)));
-    blocks.push(...(await ibOrdersBlocks(deps.repos, lang, date)));
+    blocks.push(...(await ibOrdersBlocks(deps.repos, lang, date, orderDay(nyNowOf(deps)))));
     if (blocks.length === 0) {
       await deps.send(chatId, t('no-orders', lang, { date }));
       return;

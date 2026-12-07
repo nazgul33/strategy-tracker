@@ -254,6 +254,7 @@ export function renderIbStatus(v: IbStatusView, lang: Lang): string {
   return lines.join('\n')
 }
 
-export function renderIbOrdersBlock(v: { runId: number; ticker: string; date: string; orders: IbOrderLine[] }, lang: Lang): string {
-  return [t('ib-run-line', lang, { id: v.runId, ticker: v.ticker }), t('ib-orders-for', lang, { date: v.date }), ...orderLines(v.orders, lang)].join('\n')
+/** `early`: the take-profit of the block's own day the app already counts; its line comes last. */
+export function renderIbOrdersBlock(v: { runId: number; ticker: string; date: string; orders: IbOrderLine[]; early?: IbOrdersEarly }, lang: Lang): string {
+  return [t('ib-run-line', lang, { id: v.runId, ticker: v.ticker }), t('ib-orders-for', lang, { date: v.date }), ...orderLines(v.orders, lang), ...earlyLine(v.early, lang)].join('\n')
 }

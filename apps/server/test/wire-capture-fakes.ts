@@ -148,6 +148,7 @@ export function makeCapture(opts: FakeOpts & { today?: string; fetchImpl?: typeo
     vision: { baseUrl: 'https://vision.example/v1', baseUrlSource: 'env', model: 'vision-model', modelSource: 'env' },
     getVisionApiKey: async () => ({ key: 'test-vision-key', source: 'env' as const }),
     today: () => opts.today ?? '2026-11-10',
+    now: opts.now,
     lang: opts.lang,
     allowedChatIds: opts.allowedChatIds ?? [],
     fetchImpl: opts.fetchImpl ?? visionFetch,

@@ -1,12 +1,14 @@
 import type { ISODate } from '@st/core'
 import { ibBooks } from '@st/strategies/infinite-buying'
-import { renderIbOrdersBlock, renderIbStatus, type IbOrderLine } from '@st/telegram/ib'
+import { renderIbOrdersBlock, renderIbStatus, type IbOrderLine, type IbOrdersEarly } from '@st/telegram/ib'
 import type { Lang } from '@st/telegram/i18n'
 import { assumption } from '../domain/ib/assumed'
+import { assumedForPlan } from '../domain/ib/assumed-views'
+import { earlyOf } from '../domain/ib/day-log'
 import { loadIbParts, type IbLoadRepos } from '../domain/ib/load'
 import type { IbOrderDto } from '../domain/ib/order-wire'
 import type { IbDayLogRow, IbRepos, IbRunRow } from '../domain/ib/repo-types'
-import { SENT_KINDS } from '../domain/ib/sent-orders'
+import { MESSAGE_KINDS, SENT_KINDS } from '../domain/ib/sent-orders'
 import { sliceOf } from '../domain/ib/slice'
 import { openDays } from '../domain/ib/view'
 
@@ -50,12 +52,24 @@ export function ibStatusBlocks(repos: IbRepos & IbLoadRepos, lang: Lang, today: 
   })
 }
 
-/** The orders of today's newest morning or resend row, per run; a run without such a row, or whose row has no orders, adds nothing. */
-export function ibOrdersBlocks(repos: IbRepos, lang: Lang, today: ISODate): Promise<string[]> {
+/**
+ * The orders of the newest message row (`MESSAGE_KINDS`: morning, resend or provisional) of the order day, else of today, per run; a run
+ * without such a row, or whose row has no orders, adds nothing. Delivery is not read: this is the owner's fallback. When the row is today's,
+ * the block ends with the line the orders message has for a take-profit of today that the app counts (the parts loaded unlocked, as `/status`).
+ */
+export function ibOrdersBlocks(repos: IbRepos & IbLoadRepos, lang: Lang, today: ISODate, orderDate: ISODate): Promise<string[]> {
   return activeBlocks(repos, 'orders', async (run) => {
-    const row = await todaysRow(repos, run, today)
+    const row = (await repos.ibDayLogRepo.latestForDate(run.id, orderDate, MESSAGE_KINDS)) ?? (await repos.ibDayLogRepo.latestForDate(run.id, today, MESSAGE_KINDS))
     if (row === null) return null
     const orders: IbOrderDto[] = JSON.parse(row.ordersJson)
-    return orders.length === 0 ? null : renderIbOrdersBlock({ runId: run.id, ticker: run.ticker, date: row.tradeDate, orders: orders.map(lineOf) }, lang)
+    if (orders.length === 0) return null
+    const early = row.tradeDate === today ? await earlyToday(repos, run, today, orderDate) : undefined
+    return renderIbOrdersBlock({ runId: run.id, ticker: run.ticker, date: row.tradeDate, orders: orders.map(lineOf), ...(early === undefined ? {} : { early }) }, lang)
   })
+}
+
+async function earlyToday(repos: IbLoadRepos, run: IbRunRow, today: ISODate, orderDate: ISODate): Promise<IbOrdersEarly | undefined> {
+  const parts = await loadIbParts(run, repos, orderDate)
+  const cycle = parts.cycles.at(-1)
+  return cycle === undefined ? undefined : earlyOf({ date: today, early: assumedForPlan(assumption(parts, cycle), today).early })
 }
