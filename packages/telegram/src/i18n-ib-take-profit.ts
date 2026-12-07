@@ -18,4 +18,12 @@ export const IB_TAKE_PROFIT_CATALOG: Record<string, MsgEntry> = {
     en: '{name} ({ticker}): the take-profit price {price} was reached in the regular session (the day\'s high was {high}), but {date} is already settled, so nothing is assumed. If the order filled, book it on the run\'s page.',
     ko: '{name} ({ticker}): 익절 가격 {price}에 정규장에서 도달했지만 (그날의 고가는 {high}였습니다), {date}은(는) 이미 확정되어 아무것도 가정하지 않습니다. 주문이 체결되었다면 런 페이지에서 기록하세요.',
   },
+  'ib-take-profit-withdrawn': {
+    en: '{name} ({ticker}): corrected price data no longer shows today\'s take-profit price {price} reached. The earlier line about it no longer holds: nothing is assumed sold today. If the order filled, book it on the run\'s page.',
+    ko: '{name} ({ticker}): 가격 데이터가 수정되어 오늘의 익절 가격 {price}에 도달한 것으로 더 이상 보이지 않습니다. 앞서 보낸 안내는 더 이상 맞지 않으며, 오늘 매도된 것으로 가정하는 것은 없습니다. 주문이 체결되었다면 런 페이지에서 기록하세요.',
+  },
+  'ib-take-profit-withdrawn-day': {
+    en: '{name} ({ticker}): corrected price data no longer shows the take-profit price {price} of {date} reached. The earlier line about it no longer holds: nothing is assumed sold that day. If the order filled, book it on the run\'s page.',
+    ko: '{name} ({ticker}): 가격 데이터가 수정되어 {date} 익절 가격 {price}에 도달한 것으로 더 이상 보이지 않습니다. 앞서 보낸 안내는 더 이상 맞지 않으며, 그날 매도된 것으로 가정하는 것은 없습니다. 주문이 체결되었다면 런 페이지에서 기록하세요.',
+  },
 }

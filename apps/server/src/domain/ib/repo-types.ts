@@ -188,6 +188,8 @@ export interface IbDayNoticeRepo {
   has(runId: number, tradeDate: ISODate, kind: IbDayNoticeKind): Promise<boolean>
   /** Keeps that the owner was told; a second call for the same run, day and kind changes nothing and is no error. */
   put(runId: number, tradeDate: ISODate, kind: IbDayNoticeKind): Promise<void>
+  /** Forgets that the owner was told; no row is no error. */
+  remove(runId: number, tradeDate: ISODate, kind: IbDayNoticeKind): Promise<void>
 }
 
 export type IbPendingStatus = 'pending' | 'confirmed' | 'rejected'

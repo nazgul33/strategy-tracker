@@ -16,3 +16,8 @@ export function renderIbTakeProfit(v: IbTakeProfitView, lang: Lang): string {
   if (v.seen.by === 'day-high') return t(`${kind}-high`, lang, { ...base, high: px(v.seen.high) })
   return t(kind, lang, { ...base, time: candleTime(v.seen.at), session: t(`ib-session-${v.seen.session}`, lang) })
 }
+
+/** The line that takes back a told take-profit: today's (`today`) or that of the past day `date`. */
+export function renderIbTakeProfitWithdrawn(v: { name: string; ticker: string; price: bigint; date: string; today: boolean }, lang: Lang): string {
+  return t(v.today ? 'ib-take-profit-withdrawn' : 'ib-take-profit-withdrawn-day', lang, { name: v.name, ticker: v.ticker, price: px(v.price), date: v.date })
+}

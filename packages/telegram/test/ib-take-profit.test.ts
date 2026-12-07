@@ -58,6 +58,7 @@ describe('the take-profit notice', () => {
   test('the four texts are in the shared catalog with the same placeholders in both languages', () => {
     expect(Object.keys(IB_TAKE_PROFIT_CATALOG).sort()).toEqual([
       'ib-take-profit-assumed', 'ib-take-profit-assumed-high', 'ib-take-profit-settled', 'ib-take-profit-settled-high',
+      'ib-take-profit-withdrawn', 'ib-take-profit-withdrawn-day',
     ])
     for (const [key, entry] of Object.entries(IB_TAKE_PROFIT_CATALOG)) {
       expect(CATALOG[key]).toBe(entry)

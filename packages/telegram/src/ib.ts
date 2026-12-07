@@ -3,7 +3,7 @@ import { t, type Lang } from './i18n'
 import { assumedDayBlocks, assumedSplitLines, candleTime, type IbAssumedDayLine, type IbAssumedSplitLine } from './ib-assumed'
 import { px, word } from './ib-words'
 
-export { renderIbTakeProfit, type IbTakeProfitView } from './ib-take-profit'
+export { renderIbTakeProfit, renderIbTakeProfitWithdrawn, type IbTakeProfitView } from './ib-take-profit'
 export { renderIbCycleEnds, renderIbCycleEndBlocked, type IbCycleEndView, type IbCycleEndBlockedView } from './ib-cycle-end'
 export { ibAssumedThrough, type IbAssumedDayLine, type IbAssumedRowLine, type IbAssumedSplitLine } from './ib-assumed'
 

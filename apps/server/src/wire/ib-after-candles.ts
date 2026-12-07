@@ -66,11 +66,12 @@ async function tellWaiting(run: IbRunRow, deps: DayDeps, read: IbSendDeps, dates
  * The run list is read without the lock; each run is read and written under its own lock by the calls above. `stillCurrent` is asked before
  * each run: a job run that hung in the step and was taken over serves no more runs, so that two steps never serve one run at the same time.
  * `daily`: the dates are those of daily rows whose close or high changed (`makeDailyChangedHook`): a run is served only when `touchesUnsettled`,
- * and a sale seen in the day's high names the wait as well as one seen in a candle.
+ * and a sale seen in the day's high names the wait as well as one seen in a candle. `runs`: the run list the caller read already (the hook's step
+ * reads it once for its withdrawals and this step).
  * Never throws; a run that goes wrong is logged and the others go on.
  */
 export async function resendAfterCandles(
-  deps: DayDeps, gained: Record<string, ISODate[]>, stillCurrent: () => boolean = () => true, opts: { daily?: boolean } = {},
+  deps: DayDeps, gained: Record<string, ISODate[]>, stillCurrent: () => boolean = () => true, opts: { daily?: boolean; runs?: readonly IbRunRow[] } = {},
 ): Promise<number> {
   const daily = opts.daily === true
   let done = 0
@@ -84,7 +85,7 @@ export async function resendAfterCandles(
     if (!ibRunRepo || !ibDayLogRepo || !ibDayNoticeRepo) return 0
     const read: IbSendDeps = { repos: deps.repos, now: nyNowOf(deps) }
     const notify = { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: deps.repos.notificationRepo }
-    for (const run of (await ibRunRepo.list()).filter((r) => r.status === 'active' && dates.has(normTicker(r.ticker)))) {
+    for (const run of (opts.runs ?? (await ibRunRepo.list())).filter((r) => r.status === 'active' && dates.has(normTicker(r.ticker)))) {
       if (!stillCurrent()) {
         console.log('[ib-after-candles] the job run was taken over, no more runs are served')
         break
