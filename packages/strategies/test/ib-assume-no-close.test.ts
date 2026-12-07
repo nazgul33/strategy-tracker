@@ -34,6 +34,11 @@ test('a null close: the limit take-profit is the judgement\'s, else uncertain', 
   expect(ibAssumeDay([o], null, null)[0]).toEqual({ order: o, outcome: 'uncertain', fillPrice: null, place: null, seen: null, highReached: false })
 })
 
+test('a null close ignores the high: an uncertain take-profit below the high is uncertain and not highReached', () => {
+  const o = order('sell', 'limit', 'take-profit', 362_000n, 15)
+  expect(ibAssumeDay([o], null, 370_000n)[0]).toEqual({ order: o, outcome: 'uncertain', fillPrice: null, place: null, seen: null, highReached: false })
+})
+
 test('highReached: an uncertain take-profit whose price the day\'s high reached while another row was live', () => {
   const rows = [row(4, 30, [tp(500_000n)]), row(10, 0, [tp(510_000n)])]
   const bars = [bar(9, 30, 'regular', 498_000n)]

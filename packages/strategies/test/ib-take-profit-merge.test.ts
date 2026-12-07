@@ -40,6 +40,11 @@ test('an unreadable row between two equal ones splits them', () => {
   expect(judge(rows, [bar(10, 0, 'regular', 400_000n)], P1 + 1n)).toMatchObject({ outcome: 'uncertain' })
 })
 
+test('equal take-profits that are not consecutive (A, B, A) are three parts: a price only the day\'s high shows stays uncertain', () => {
+  const rows = [row(4, 30, [tp(P1)]), row(4, 31, [tp(P2)]), row(4, 33, [tp(P1)])]
+  expect(judge(rows, [bar(10, 0, 'regular', 400_000n)], P1 + 1n)).toEqual({ order: tp(P1), outcome: 'uncertain', place: null, seen: null })
+})
+
 test('ibJudgedOrders keeps the newest row\'s list', () => {
   const j = judge(SAME, [bar(10, 0, 'regular', P1)])
   const out = ibJudgedOrders(SAME, j)

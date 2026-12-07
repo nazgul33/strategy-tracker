@@ -27,7 +27,7 @@ Days of earlier cycles are never assumed (`assumption` answers nothing for a cyc
 - the limit take-profit's row is the judgement's: filled at the judged order's price, with its place and where its price was seen, or `uncertain`;
 - a limit sell handed in with no judgement (a direct call, as the unit tests make; every day the app judges has one) fills at P, before the close, when the high reached P (with no high: when the close did), and is otherwise `uncertain`; a limit buy is never assumed filled (the planner sends none).
 
-A null close (`ibAssumeDay` takes `close: bigint | null`; `dayOf` never calls it with one) is read as: a MOC order is `filled` with no fill price, a LOC order is `uncertain`, a limit sell is the judgement's or `uncertain`, a limit buy is `not-filled`, an order out of range is `not-placed`.
+A null close (`ibAssumeDay` takes `close: bigint | null`; `dayOf` never calls it with one) is read as: a MOC order is `filled` with no fill price, a LOC order is `uncertain`, a limit sell is the judgement's or `uncertain`, a limit buy is `not-filled`, an order out of range is `not-placed`. A null close also drops the high (it is read as no high), so such a day never has a `highReached` row.
 
 Every row carries `highReached`: true for an `uncertain` limit take-profit row whose price the given high (the day's, in the day's basis) is at or above, false on every other row and with no high.
 
@@ -63,7 +63,7 @@ A row with a placed limit take-profit (type `limit`, a price, no range remark) h
 
 In the order of the rows, the first that holds decides:
 1. A `pre` or `regular` candle of a row's window has a high at or above that row's price (the earliest such candle): filled at that price with that row's shares, place before the close, `seen` the candle (its start and session). Later rows' take-profit orders are not judged.
-2. The daily high, when the day's close is stored, is at or above the price, in the two cases where it can be put to one order: the day has one distinct take-profit, first written before 09:30 New York, or the day has no stored `regular` candle and the newest row has a placed take-profit. The high is read even when candles are stored, because the regular candles' highest high was measured below the daily bar's high on many days. Filled, before the close, `seen` the day's high.
+2. The daily high, when the day's close is stored, is at or above the price, in the two cases where it can be put to one order: the day has a single part (one row, or consecutive rows with an equal take-profit), first written before 09:30 New York, or the day has no stored `regular` candle and the newest row has a placed take-profit. The high is read even when candles are stored, because the regular candles' highest high was measured below the daily bar's high on many days. Filled, before the close, `seen` the day's high.
 3. A `post` candle of the last row's window has a high at or above the last row's price: filled at its price, place after the close, `seen` the candle.
 4. Otherwise `uncertain` with no `seen`, about the newest row's own take-profit only: no stored price of the day reached it, and the app does not say "not filled".
 

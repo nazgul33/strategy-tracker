@@ -48,5 +48,6 @@ const withHighReached = (r: IbAssumedRow, high: bigint | null): IbAssumedRow =>
  */
 export function ibAssumeDay(orders: readonly IbOrder[], close: bigint | null, high: bigint | null, takeProfit?: IbTakeProfitJudgement | null): IbAssumedRow[] {
   const target = takeProfit ? orders.find(isTakeProfitLimit) : undefined
-  return orders.map((o) => withHighReached(takeProfit && o === target ? judged(o, takeProfit) : assume(o, close, high), high))
+  const h = close === null ? null : high
+  return orders.map((o) => withHighReached(takeProfit && o === target ? judged(o, takeProfit) : assume(o, close, h), h))
 }
