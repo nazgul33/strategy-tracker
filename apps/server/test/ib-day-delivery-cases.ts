@@ -24,7 +24,7 @@ export function dayDeliveryCases(make: () => Promise<DeliverySetup>) {
 
   test('sweepPendingDelivery turns every pending row none and answers the count', async () => {
     const { repo, runId } = await make()
-    await repo.sweepPendingDelivery() // the database is shared: rows other suites left pending are cleared first, so the count below is this test's
+    await repo.sweepPendingDelivery() // the database is shared: rows other suites left pending are cleared first, so the count below is this test's (this holds while `bun test` runs files one after another, as it does by default)
     const a = await repo.insert(logRow('morning', runId, 1, plan('2026-12-07')))
     const b = await repo.insert(logRow('resend', runId, 1, plan('2026-12-07')))
     const c = await repo.insert(logRow('provisional', runId, 1, plan('2026-12-08')))
