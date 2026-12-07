@@ -1,6 +1,6 @@
 import { describe, expect, spyOn, test } from 'bun:test'
 import { order } from './ib-assumed-fixture'
-import { ASSUMED_LINE, REACHED, WED, setup, type Setup } from './ib-take-profit-fixture'
+import { ASSUMED_LINE, ORDERS, REACHED, WED, setup, type Setup } from './ib-take-profit-fixture'
 import { quietly } from './split-recorder-fixture'
 
 const WITHDRAWN =
@@ -83,6 +83,40 @@ describe('a take-profit line that the stored prices no longer back', () => {
   test('a newest sent row with no placed take-profit: no line, the mark stays', async () => {
     const t = await told()
     await t.sentAt(WED, '09:00', [order('buy', 'loc', 'main', 314_000n, 12)], { kind: 'resend' })
+    rewrite(t, LOWERED)
+    t.at('11:03')
+    expect(await t.step()).toBe(0)
+    expect(t.sent).toHaveLength(1)
+    expect(await t.marked()).toBe(true)
+  })
+
+  test('today after 16:00, settled by a typed fill (no settle mark): the parts\' candles are used, no extra read', async () => {
+    const t = await told()
+    await t.fill('buy', 12, 314_000n, WED, 'main')
+    rewrite(t, LOWERED)
+    const barsOn = spyOn(t.f.repos.priceBarRepo, 'barsOn')
+    t.at('17:03')
+    await t.step()
+    expect(t.sent.at(-1)).toBe(WITHDRAWN)
+    expect(await t.marked()).toBe(false)
+    expect(barsOn).toHaveBeenCalledTimes(1)
+  })
+
+  test('today after 16:00, settled by a mark: its candles are read once more, as the parts leave them out', async () => {
+    const t = await told()
+    await t.mark(WED, 'assumed')
+    rewrite(t, LOWERED)
+    const barsOn = spyOn(t.f.repos.priceBarRepo, 'barsOn')
+    t.at('17:03')
+    await t.step()
+    expect(t.sent.at(-1)).toBe(WITHDRAWN)
+    expect(barsOn).toHaveBeenCalledTimes(3) // the parts' own, the withdrawal's, and `settledTold`'s once the mark is removed
+    expect(barsOn.mock.calls[1]).toEqual(['TQQQ', [WED]])
+  })
+
+  test('a newest sent row of an earlier cycle: no line, the mark stays', async () => {
+    const t = await told()
+    await t.sentAt(WED, '09:00', ORDERS, { kind: 'resend', cycleSeq: 0 })
     rewrite(t, LOWERED)
     t.at('11:03')
     expect(await t.step()).toBe(0)

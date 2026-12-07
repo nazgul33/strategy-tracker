@@ -91,14 +91,14 @@ export async function withdrawTakeProfits(deps: DayDeps, run: IbRunRow, dates: r
   const cycle = loaded.cycles.at(-1)
   if (cycle === undefined) return 0
   const due = marked.filter((d) => d === now.today || (d >= cycle.startDate && !isSettled(loaded, d)))
-  // `loadIbParts` reads no candle of a settled day unless it is the order day: only today can be such a day here.
-  const unread = due.filter((d) => d !== loaded.assumeBefore && isSettled(loaded, d))
+  // `loadIbParts` reads no candle of a day with a settle mark unless it is the order day: only today can be such a day here.
+  const unread = due.filter((d) => d !== loaded.assumeBefore && loaded.settled.some((s) => s.tradeDate === d))
   const bars = unread.length === 0 ? loaded.bars : [...loaded.bars, ...(await deps.repos.priceBarRepo.barsOn(run.ticker, unread))]
   const priceSplits = priceSplitsOf(loaded.priceSplits, loaded.corrections)
   let told = 0
   for (const date of due) {
     const sent = loaded.sent.find((s) => s.tradeDate === date)
-    if (sent === undefined) continue
+    if (sent === undefined || (sent.cycleSeq !== null && sent.cycleSeq < cycle.seq)) continue
     const { orders, judgement } = judgeDay({ date, rows: sent.rows, bars, stored: loaded.closes.find((c) => c.date === date), priceSplits })
     if (judgement?.outcome === 'filled') continue
     const tp = orders?.find((o) => o.kind === TAKE_PROFIT && o.type === 'limit' && o.price !== null)

@@ -88,4 +88,19 @@ describe('a changed daily high takes back a told take-profit of a past day', () 
     expect(errors.mock.calls.filter((c) => c[0] === '[ib-after-closes] withdrawal failed:')).toHaveLength(1)
     expect(t.sent).toEqual([HIGH_LINE])
   })
+
+  test('a run list that cannot be read is logged as its own line, and the resend reads it again', async () => {
+    const { t, hook } = await toldInTheEvening()
+    const list = t.f.repos.ibRunRepo.list
+    let first = true
+    t.f.repos.ibRunRepo.list = async () => {
+      if (first) { first = false; throw new Error('database down') }
+      return list()
+    }
+    hook(A_TICKER, [WED])
+    await hook.idle()
+    expect(errors.mock.calls.filter((c) => c[0] === '[ib-after-closes] run list failed:')).toEqual([['[ib-after-closes] run list failed:', 'Error: database down']])
+    expect(errors.mock.calls.filter((c) => c[0] === '[ib-after-closes] withdrawal failed:')).toEqual([])
+    expect(await t.marked()).toBe(true)
+  })
 })

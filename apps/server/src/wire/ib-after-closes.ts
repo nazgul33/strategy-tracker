@@ -19,7 +19,7 @@ async function withdrawFor(deps: DayDeps, ticker: string, dates: ISODate[]): Pro
   try {
     runs = await ibRunRepo.list()
   } catch (e) {
-    console.error('[ib-after-closes] withdrawal failed:', String(e))
+    console.error('[ib-after-closes] run list failed:', String(e))
     return undefined
   }
   for (const run of runs.filter((r) => (r.status === 'active' || r.status === 'paused') && normTicker(r.ticker) === normTicker(ticker))) {
