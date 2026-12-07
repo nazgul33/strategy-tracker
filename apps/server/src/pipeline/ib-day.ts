@@ -9,7 +9,7 @@ import { expectedSplitFor, expectedSplitNow } from '../domain/ib/expected-split'
 import type { IbHoldEvidence, IbRunRow } from '../domain/ib/repo-types'
 import { dayDelivery } from '../domain/ib/delivery'
 import { nyNowOf } from '../domain/ib/order-day'
-import { liftDayHold, resendIfChanged } from '../domain/ib/resend'
+import { guardPending, liftDayHold, resendIfChanged } from '../domain/ib/resend'
 import { SENT_KINDS } from '../domain/ib/sent-orders'
 import { closeOn, splitSuspected } from '../domain/ib/split-check'
 import type { IbPassKind } from '../domain/ib/session-close'
@@ -203,8 +203,11 @@ async function planRun(deps: DayDeps, listed: IbRunRow, today: ISODate, pass: Pa
     if (plan.blocked !== null) return { outcome: 'skipped' as const, reason: plan.blocked === 'no-close' ? ('no-data' as const) : plan.blocked }
     const chunks = renderIbOrders(ordersViewOf(run, cycle, plan), deps.digestLang)
     const logId = await repos.ibDayLogRepo.insert(logRow('morning', run.id, cycle.seq, plan, epochSeconds(deps.now)))
-    await liftDayHold(repos, run.id, today)
-    return { outcome: 'sent' as const, run, logged: { logId, chunks, turn: takeSendTurn(repos, run.id) }, plan }
+    const logged = await guardPending(repos, logId, async () => {
+      await liftDayHold(repos, run.id, today)
+      return { logId, chunks, turn: takeSendTurn(repos, run.id) }
+    })
+    return { outcome: 'sent' as const, run, logged, plan }
   })
   if (!step) return 'nothing'
   if (step.outcome === 'sent') {

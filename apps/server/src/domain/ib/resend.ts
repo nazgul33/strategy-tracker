@@ -10,7 +10,7 @@ import { dayDelivery } from './delivery'
 import type { IbParts } from './load'
 import { orderDto, sameOrders } from './order-wire'
 import { MORNING_PASS_AT } from './order-day'
-import type { IbCycleRow, IbDayLogRow, IbHoldRepo, IbRunRow } from './repo-types'
+import type { IbCycleRow, IbDayLogRepo, IbDayLogRow, IbHoldRepo, IbRunRow } from './repo-types'
 import { readForPlan, type IbPlanDeps } from './runs'
 import { SENT_KINDS } from './sent-orders'
 import { assumedSplitViews, splitMismatchViews, type IbAssumedSplitView } from './split-views'
@@ -31,6 +31,24 @@ const splitPendingFor = async (run: IbRunRow, deps: IbSendDeps): Promise<boolean
 /** Deletes the run's day hold of `day`; call under the run lock right after writing a `morning` or `resend` row dated `day`. */
 export function liftDayHold(repos: { ibHoldRepo: Pick<IbHoldRepo, 'removeDayHold'> }, runId: number, day: ISODate): Promise<number> {
   return repos.ibHoldRepo.removeDayHold(runId, day)
+}
+
+/**
+ * Runs the steps between a `morning` or `resend` row's insert and the return of its send turn. A row is `pending` until its sender writes the
+ * delivery, and a throw here leaves no sender: the row is set to `none` (best effort, its own failure only logged), so the day reads
+ * undelivered and the next pass sends it again, and the throw goes on.
+ */
+export async function guardPending<T>(repos: { ibDayLogRepo: Pick<IbDayLogRepo, 'setDelivery'> }, logId: number, steps: () => Promise<T>): Promise<T> {
+  try {
+    return await steps()
+  } catch (e) {
+    try {
+      await repos.ibDayLogRepo.setDelivery(logId, 'none')
+    } catch (e2) {
+      console.error('ib orders delivery not written:', { logId, delivery: 'none' }, String(e2))
+    }
+    throw e
+  }
 }
 
 /** Inside the run lock: the order day's plan as the run page shows it, with what it was read from. */
@@ -106,8 +124,10 @@ async function logPlan(
   const chunks = renderIbOrders(ordersViewOf(parts.run, cycle, plan, replacesSent, replacesProvisional), lang)
   const sentFromNow = !plan.provisional || (deps.now.today === plan.date && deps.now.time >= MORNING_PASS_AT)
   const logId = await deps.repos.ibDayLogRepo.insert(logRow(sentFromNow ? 'resend' : 'provisional', parts.run.id, cycle.seq, plan, deps.now.at))
-  if (sentFromNow) await liftDayHold(deps.repos, parts.run.id, plan.date)
-  return { logId, chunks, turn: takeSendTurn(deps.repos, parts.run.id) }
+  return guardPending(deps.repos, logId, async () => {
+    if (sentFromNow) await liftDayHold(deps.repos, parts.run.id, plan.date)
+    return { logId, chunks, turn: takeSendTurn(deps.repos, parts.run.id) }
+  })
 }
 
 /**
