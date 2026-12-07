@@ -74,11 +74,12 @@ describe('the step after a candle run and a running 04:30 pass', () => {
       const t = await ibDaySetup()
       t.deps.now = () => new Date(`${IB_TODAY}T15:00:00Z`)
       // The pass writes its morning row and takes its turn, then breaks before it can send: the roster of chats is read to build the send.
+      // The send guards its own arguments: the row is written `none` and the turn goes.
       let broken = true
       Object.defineProperty(t.deps, 'allowedChatIds', { get: () => { if (broken && t.f.ib.logs.length > 0) throw new Error('the roster broke'); return ['c1'] } })
-      await expect(runIbMorning(t.deps, { kind: 'early' })).rejects.toThrow('the roster broke')
+      await runIbMorning(t.deps, { kind: 'early' })
       broken = false
-      expect(t.f.ib.logs.map((r) => r.kind)).toEqual(['morning'])
+      expect(t.f.ib.logs.map((r) => [r.kind, r.delivery])).toEqual([['morning', 'none']])
       await ibFill(t.f, t.runId, 'buy', 9, 100_000n, IB_PREV)
       expect(await resendAfterCandles(t.deps, { TQQQ: [IB_PREV] })).toBe(1)
       expect(t.f.ib.logs.map((r) => r.kind)).toEqual(['morning', 'resend'])

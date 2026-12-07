@@ -18,7 +18,7 @@ import { planView } from '../domain/ib/view'
 import type { DayRepoSurface } from '../domain/repo-types'
 import { withRunLock } from '../domain/run-lock'
 import { takeSendTurn } from '../domain/send-turns'
-import { sendIbOrders } from '../wire/ib-orders'
+import { sendIbOrdersFrom } from '../wire/ib-orders'
 import { noticeSplitFractions } from '../wire/ib-split-fraction'
 import { finalizePass } from '../wire/ib-premarket'
 import { fetchClose, fetchCloseOutcome } from './close'
@@ -175,11 +175,13 @@ async function planRun(deps: DayDeps, listed: IbRunRow, today: ISODate, pass: Pa
   // Inside a pass only the step before the loop stores the day's price (the request, else the stored 04:00 candle); the loop only reads it,
   // and with none stored the plan is provisional. A price that appears meanwhile is stored by the next pass's step or candle run, which
   // replaces every provisional run on the ticker once.
-  const ref = await repos.ibRefPriceRepo.get(listed.ticker, today)
+  // The stored row is read under the run lock, right before the plan: a price stored meanwhile by the candle job's reference step, which then
+  // finds nothing sent and sends nothing, is in the plan, and the row is final and not one nobody replaces.
   const step = await withRunLock(listed.id, async () => {
     const run = await repos.ibRunRepo.get(listed.id)
     if (!run || run.status !== 'active') return null
     if (await repos.ibDayLogRepo.latestForDate(run.id, today, SENT_KINDS)) return null
+    const ref = await repos.ibRefPriceRepo.get(listed.ticker, today)
     const { parts, cycle, morning, waiting } = await ensureCycle(run, repos, today)
     const assumed = assumedForPlan(assumption(parts, cycle), today)
     const expectedSplit = await expectedSplitFor(parts, repos, today)
@@ -205,10 +207,9 @@ async function planRun(deps: DayDeps, listed: IbRunRow, today: ISODate, pass: Pa
   if (!step) return 'nothing'
   if (step.outcome === 'sent') {
     try {
-      await sendIbOrders(
-        { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: deps.repos.notificationRepo }, repos.ibDayLogRepo, step.run.id,
-        step.logged, step.plan, deps.digestLang,
-      )
+      await sendIbOrdersFrom(repos.ibDayLogRepo, step.run.id, step.logged, () => ({
+        deps: { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: deps.repos.notificationRepo }, plan: step.plan, lang: deps.digestLang,
+      }))
     } finally {
       step.logged.turn.done()
     }

@@ -44,13 +44,25 @@ export interface IbLoggedOrders { logId: number; chunks: string[]; turn: SendTur
  * Answers the delivery and the number of notice rows recorded. Never rejects: a row or a message that fails is logged and does not stop the
  * rest (`broadcastNotice`).
  */
-export async function sendIbOrders(
+export function sendIbOrders(
   deps: BroadcastDeps<number>, dayLogs: Pick<IbDayLogRepo, 'setDelivery'>, runId: number, logged: IbLoggedOrders,
   plan: Pick<IbPlanView, 'assumedSplits' | 'assumedDays' | 'date'>, lang: Lang,
+): Promise<{ delivery: IbDelivery; recorded: number }> {
+  return sendIbOrdersFrom(dayLogs, runId, logged, () => ({ deps, plan, lang }))
+}
+
+/**
+ * `sendIbOrders` for a caller that builds its arguments from live deps (the chats, the clock's language): `build` runs inside the guard, so a
+ * throw while building them writes `none` and lets the turn go like any other throw before the end.
+ */
+export async function sendIbOrdersFrom(
+  dayLogs: Pick<IbDayLogRepo, 'setDelivery'>, runId: number, logged: IbLoggedOrders,
+  build: () => { deps: BroadcastDeps<number>; plan: Pick<IbPlanView, 'assumedSplits' | 'assumedDays' | 'date'>; lang: Lang },
 ): Promise<{ delivery: IbDelivery; recorded: number }> {
   let delivery: IbDelivery = 'none'
   let recorded = 0
   try {
+    const { deps, plan, lang } = build()
     await logged.turn.wait()
     const res = await broadcastNotice(deps, runId, ibOrdersNotice(runId, logged.chunks, plan, lang), { kind: 'ib-orders' })
     recorded = res.recorded
@@ -83,7 +95,7 @@ export async function sendChangedOrders(
     const fresh = await resendIfChanged(run, lang, deps, opts)
     if (!fresh) return null
     try {
-      const sent = await sendIbOrders(deps.notify, deps.repos.ibDayLogRepo, run.id, fresh, fresh.plan, lang)
+      const sent = await sendIbOrdersFrom(deps.repos.ibDayLogRepo, run.id, fresh, () => ({ deps: deps.notify, plan: fresh.plan, lang }))
       return sent.recorded > 0 ? sent.delivery : null
     } finally {
       fresh.turn.done()
