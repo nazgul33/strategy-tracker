@@ -125,5 +125,4 @@ A booked entry never rests on an early sale (`checkWrite`): a write that holds o
 ## Known limits
 - Partial fills are not modelled, which day gives way is a rule and not a search, and an assumption that moves without changing today's orders is told only by the next orders message: `docs/superpowers/followups/2026-11-30-ib-assumed-fills-followups.md`.
 - A candle's high at the price is taken as a fill, and the window starts with the candle the orders were written in: `docs/superpowers/followups/2026-12-01-ib-candles-in-use-followups.md`.
-- No way to say "it did not fill" before the day's close is counted: `docs/superpowers/followups/2026-12-01-ib-candles-in-use-followups.md`.
 - A confirm, a settle or a correction that makes an early sale stop counting is accepted: `docs/superpowers/followups/2026-12-04-ib-fills-vs-assumed-followups.md`.

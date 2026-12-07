@@ -105,7 +105,7 @@ describe('IB "Edit and book"', () => {
     expect(s.stored()).toEqual(before)
   })
 
-  it('refuses the day that is not counted yet and a day of an earlier cycle', async () => {
+  it('books the day not counted yet; refuses a day of an earlier cycle', async () => {
     // Tuesday 12-08, 17:00 New York: the order day is 12-09, and the close of 12-08 is not stored yet.
     const s = await assumedHttp('2026-12-08T22:00:00Z')
     await s.fill('buy', 10, 300_000n, A_START)
@@ -117,8 +117,11 @@ describe('IB "Edit and book"', () => {
     expect(s.f.ib.cycles).toMatchObject([{ seq: 1 }, { seq: 2, startDate: A_NEXT }])
     const before = s.stored()
     // The lock comes before the day's own rules: a day of an earlier cycle is `ib-cycle-closed`.
-    for (const [day, answer] of [[A_NEXT, NOT_ASSUMED], [FRI, refused('ib-cycle-closed')]] as const) expect([day, await s.settleByHand(day, [])]).toEqual([day, answer])
+    expect([FRI, await s.settleByHand(FRI, [])]).toEqual([FRI, refused('ib-cycle-closed')])
     expect(s.stored()).toEqual(before)
+    // Decision 2: the day not counted yet is booked like an assumed day.
+    expect(await s.settleByHand(A_NEXT, [])).toEqual({ status: 201, body: { ids: [], resent: false, delivered: false } })
+    expect(s.f.ib.settled).toContainEqual(expect.objectContaining({ tradeDate: A_NEXT, how: 'manual' }))
   })
 
   it('refuses 51 fills', async () => {
