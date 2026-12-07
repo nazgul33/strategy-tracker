@@ -84,7 +84,7 @@ describe('the step after a candle run and a running 04:30 pass', () => {
       expect(await resendAfterCandles(t.deps, { TQQQ: [IB_PREV] })).toBe(1)
       expect(t.f.ib.logs.map((r) => r.kind)).toEqual(['morning', 'resend'])
       expect(t.sent).toHaveLength(1)
-      expect(t.sent[0]).toContain(REPLACES)
+      expect(t.sent[0]).not.toContain(REPLACES)
     } finally {
       restore()
     }

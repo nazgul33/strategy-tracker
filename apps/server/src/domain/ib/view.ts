@@ -92,6 +92,8 @@ export interface IbRunDetail {
   cashAdjustable: boolean
   /** The newest settle record of the latest cycle (`lastSettleView`): null when it has none. */
   lastSettle: IbLastSettleView | null
+  /** The plan's day's newest orders message (a provisional one included) was sent to no chat: its delivery is `none` (`dayDelivery`). */
+  undelivered: boolean
 }
 export interface IbRunSummary extends IbRunView {
   cycleSeq: number; kind: IbDayKind; reverseDay: number; t: string; shares: number; cashCents: number; surplusCents: number; valueCents: number | null
@@ -220,6 +222,7 @@ export function buildIbDetail(i: {
   parts: IbParts; cycle: IbCycleRow; morning: IbMorning; storedRef: IbRefPriceRow | null; now: NyNow; waiting?: boolean; waitingCount: number
   expectedSplit: IbExpectedSplit | null; splitBlock: IbSplitBlock | null; /** `readForPlan`'s; absent: none pending. */ splitPending?: boolean
   /** The latest cycle's newest settle record; absent: none. */ settle?: IbSettleRow | null
+  /** `dayDelivery(...).undelivered` of the plan's day; absent: false. */ undelivered?: boolean
 }): IbRunDetail {
   const { parts, cycle } = i
   const last = newestClose(parts)
@@ -237,7 +240,7 @@ export function buildIbDetail(i: {
     settledByFills: settledByFills(parts, cycle, i.now.today),
     reverse: reverseView(parts, cycle, target, i.morning.kind === 'cycle-ended' && !i.waiting),
     cashAdjustable: cashLanding(parts, cycle, a, i.waiting ?? false) !== null,
-    lastSettle: lastSettleView(parts, i.settle ?? null),
+    lastSettle: lastSettleView(parts, i.settle ?? null), undelivered: i.undelivered ?? false,
   }
 }
 

@@ -4,6 +4,7 @@ import { assumption } from '../domain/ib/assumed'
 import { assumedForPlan } from '../domain/ib/assumed-views'
 import { ensureCycle } from '../domain/ib/cycles'
 import { assumedLinesOf, blockedOf, logRow } from '../domain/ib/day-log'
+import { dayDelivery } from '../domain/ib/delivery'
 import { expectedSplitFor } from '../domain/ib/expected-split'
 import { isDayHoldOf } from '../domain/ib/load'
 import type { IbRunRow } from '../domain/ib/repo-types'
@@ -27,14 +28,15 @@ export type IbOutcome = 'sent' | 'paused' | 'skipped' | 'failed' | 'nothing'
 export const DAY_HOLD_REASONS: ReadonlySet<IbSkipReason> = new Set<IbSkipReason>(['no-data', 'split-pending', 'split-expected', 'split-merge', 'split-books'])
 
 /**
- * Whether no pass has anything left to do for a run today. An active run is served by a sent row of today, or by a latest skipped row of today
- * written for `no-funds` (its cycle cannot open until the owner closes the run); a paused run by its `paused` row of today. A run skipped
- * `unsettled` is not served: a settle that day can unblock it.
+ * Whether no pass has anything left to do for a run today. An active run is served by a sent row of today, unless the day's newest orders
+ * message is a `morning` or `resend` row sent to no chat (`dayDelivery(...).retry`: the passes send it again), or by a latest skipped row of
+ * today written for `no-funds` (its cycle cannot open until the owner closes the run); a paused run by its `paused` row of today. A run
+ * skipped `unsettled` is not served: a settle that day can unblock it.
  */
 export async function servedToday(repos: DayRepoSurface, run: IbRunRow, today: ISODate): Promise<boolean> {
   const { ibDayLogRepo } = repos
   if (run.status === 'paused') return (await ibDayLogRepo.latestForDate(run.id, today, ['paused'])) !== null
-  if (await ibDayLogRepo.latestForDate(run.id, today, SENT_KINDS)) return true
+  if (await ibDayLogRepo.latestForDate(run.id, today, SENT_KINDS)) return !(await dayDelivery(ibDayLogRepo, run.id, today)).retry
   const skipped = await ibDayLogRepo.latestForDate(run.id, today, ['skipped'])
   return skipped !== null && blockedOf(skipped.stateJson) === 'no-funds'
 }

@@ -6,6 +6,7 @@ import { takeSendTurn, type SendTurn } from '../send-turns'
 import { assumption } from './assumed'
 import { assumedForPlan, type IbAssumedDayView } from './assumed-views'
 import { logRow, ordersViewOf } from './day-log'
+import { dayDelivery } from './delivery'
 import type { IbParts } from './load'
 import { MORNING_PASS_AT } from './order-day'
 import type { IbCycleRow, IbDayLogRow, IbHoldRepo, IbRunRow } from './repo-types'
@@ -48,7 +49,21 @@ export interface IbResendOpts {
   sendProvisional?: boolean
   /** Only orders that replace provisional ones: a plan whose newest sent row for its day is not a provisional one answers null. */
   afterProvisional?: boolean
+  /**
+   * Under the lock: null unless the plan day's newest `MESSAGE_KINDS` row is a `morning` or `resend` row with delivery `none` (`dayDelivery`);
+   * then the plan is logged as a `resend` row and sent whether or not it is the same, provisional included; a blocked plan answers null.
+   * The other options are not read.
+   */
+  undelivered?: boolean
 }
+
+/** True when some sent row of `day` has delivery `telegram`, `web`, `pending` or null: orders the owner may have got, which a replacement names. */
+export function reachedOwner(parts: IbParts, day: ISODate): boolean {
+  return (parts.sent.find((s) => s.tradeDate === day)?.rows ?? []).some((r) => r.delivery !== 'none')
+}
+
+/** Whether a plan replaces orders the owner may hold: it is not the sent ones and one of the day's sent rows may have reached them. */
+const replacesReached = (parts: IbParts, plan: IbPlanView): boolean => sentAgainst(parts, plan) === 'differs' && reachedOwner(parts, plan.date)
 
 /** True when the row's state has `provisional: true`; false for null, a state that is not JSON or has no such flag. */
 export function isProvisionalRow(row: Pick<IbDayLogRow, 'stateJson'> | null): boolean {
@@ -95,7 +110,7 @@ export function logIbPlan(
     if (await splitPendingFor(run, deps)) return 'blocked' as const
     const read = await orderDayPlan(run, deps)
     if (read.plan.blocked !== null) return 'blocked' as const
-    return { ...(await logPlan(read, sentAgainst(read.parts, read.plan) === 'differs', lang, deps)), date: read.plan.date, assumedSplits: read.plan.assumedSplits, assumedDays: read.plan.assumedDays }
+    return { ...(await logPlan(read, replacesReached(read.parts, read.plan), lang, deps)), date: read.plan.date, assumedSplits: read.plan.assumedSplits, assumedDays: read.plan.assumedDays }
   })
 }
 
@@ -115,11 +130,15 @@ export function resendIfChanged(
   return withRunLock(run.id, async () => {
     if (await splitPendingFor(run, deps)) return null
     const read = await orderDayPlan(run, deps)
+    if (opts.undelivered === true) {
+      if (read.plan.blocked !== null || !(await dayDelivery(deps.repos.ibDayLogRepo, run.id, read.plan.date)).retry) return null
+      return { ...(await logPlan(read, replacesReached(read.parts, read.plan), lang, deps)), plan: read.plan }
+    }
     if (read.plan.blocked !== null || (read.plan.provisional && opts.sendProvisional !== true)) return null
     if (opts.afterProvisional === true && !isProvisionalRow(await deps.repos.ibDayLogRepo.latestForDate(run.id, read.plan.date, SENT_KINDS))) return null
     const sent = sentAgainst(read.parts, read.plan)
     if (sent === 'same' || (sent === 'none' && opts.onlyReplace === true)) return null
-    return { ...(await logPlan(read, sent === 'differs', lang, deps)), plan: read.plan }
+    return { ...(await logPlan(read, replacesReached(read.parts, read.plan), lang, deps)), plan: read.plan }
   })
 }
 

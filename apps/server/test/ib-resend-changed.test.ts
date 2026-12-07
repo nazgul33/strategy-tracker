@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { orderDto } from '../src/domain/ib/order-wire'
+import type { IbDelivery } from '../src/domain/ib/repo-types'
 import type { NyNow } from '../src/domain/ib/order-day'
 import { logIbPlan, resendIfChanged } from '../src/domain/ib/resend'
 import { makeFakes } from './http-fakes'
@@ -156,5 +157,99 @@ describe('resendIfChanged', () => {
     const noClose = await setup({ close: false })
     expect(await noClose.changed()).toBeNull()
     expect(noClose.f.ib.logs).toEqual([])
+  })
+})
+
+const REPLACE = 'These replace the orders sent earlier today.'
+
+/** The plan logged as a `morning` row with the given delivery, then a fill that moves the orders: what `changed()` answers replaces it. */
+async function sentThenMoved(delivery: IbDelivery | null) {
+  const s = await setup()
+  ;(await s.log()).turn.done()
+  s.f.ib.logs[0]!.kind = 'morning'
+  s.f.ib.logs[0]!.delivery = delivery
+  await ibFill(s.f, s.runId, 'buy', 9, 100_000n, IB_PREV)
+  return s
+}
+
+describe('the replace head names only orders the owner may have got', () => {
+  test.each(['telegram', 'web', 'pending', 'null'] as const)('the replace head is set when an earlier row of the day is delivery %s', async (delivery) => {
+    const s = await sentThenMoved(delivery === 'null' ? null : delivery)
+    const res = (await s.changed())!
+    res.turn.done()
+    expect(res.chunks[0]!.split('\n')[1]).toBe(REPLACE)
+  })
+
+  test('no replace head when every earlier row of the day is none', async () => {
+    const s = await sentThenMoved('none')
+    const res = (await s.changed())!
+    res.turn.done()
+    expect(res.plan).toMatchObject({ kind: 'first-half', shares: 9 })
+    expect(res.chunks.join('\n')).not.toContain(REPLACE)
+    expect(s.rows()).toEqual([['morning', IB_TODAY], ['resend', IB_TODAY]])
+  })
+
+  test('one earlier row that was delivered among rows that were not still sets the head', async () => {
+    const s = await sentThenMoved('telegram')
+    s.f.ib.logs.push({ ...s.f.ib.logs[0]!, id: 99, delivery: 'none' })
+    const res = (await s.changed())!
+    res.turn.done()
+    expect(res.chunks[0]!.split('\n')[1]).toBe(REPLACE)
+  })
+})
+
+describe('resendIfChanged with undelivered', () => {
+  const again = async (s: Awaited<ReturnType<typeof setup>>) => resendIfChanged(await s.run(), 'en', s.deps, { undelivered: true })
+
+  test.each(['morning', 'resend'] as const)('undelivered sends the same orders again only after a %s row with none', async (kind) => {
+    const s = await setup()
+    ;(await s.log()).turn.done()
+    s.f.ib.logs[0]!.kind = kind
+    s.f.ib.logs[0]!.delivery = 'none'
+    const res = (await again(s))!
+    res.turn.done()
+    expect(s.rows()).toEqual([[kind, IB_TODAY], ['resend', IB_TODAY]])
+    expect(JSON.parse(s.f.ib.logs[1]!.ordersJson)).toEqual(JSON.parse(s.f.ib.logs[0]!.ordersJson)) // the same orders, sent again
+    expect(res.chunks.join('\n')).not.toContain(REPLACE)
+
+    // The new row, once delivered, ends it.
+    s.f.ib.logs[1]!.delivery = 'telegram'
+    expect(await again(s)).toBeNull()
+    expect(s.f.ib.logs).toHaveLength(2)
+  })
+
+  test.each(['telegram', 'web', 'pending', 'null'] as const)('undelivered answers null when the newest message row is delivery %s', async (delivery) => {
+    const s = await setup()
+    ;(await s.log()).turn.done()
+    s.f.ib.logs[0]!.delivery = delivery === 'null' ? null : delivery
+    expect(await again(s)).toBeNull()
+    expect(s.f.ib.logs).toHaveLength(1)
+  })
+
+  test('undelivered answers null for a provisional row with none', async () => {
+    const s = await setup()
+    ;(await s.log()).turn.done()
+    s.f.ib.logs[0]!.kind = 'provisional'
+    s.f.ib.logs[0]!.delivery = 'none'
+    expect(await again(s)).toBeNull()
+    expect(s.f.ib.logs).toHaveLength(1)
+  })
+
+  test('undelivered answers null for a blocked plan and writes nothing', async () => {
+    const s = await setup()
+    ;(await s.log()).turn.done()
+    s.f.ib.logs[0]!.kind = 'morning'
+    s.f.ib.logs[0]!.delivery = 'none'
+    await s.f.repos.ibRunRepo.updateStatus(s.runId, 'paused', null)
+    expect(await again(s)).toBeNull()
+    expect(s.f.ib.logs).toHaveLength(1)
+  })
+
+  test('a changed plan after a none row is logged as a resend row without the head, as without the option', async () => {
+    const s = await sentThenMoved('none')
+    const res = (await again(s))!
+    res.turn.done()
+    expect(res.plan).toMatchObject({ kind: 'first-half', shares: 9 })
+    expect(res.chunks.join('\n')).not.toContain(REPLACE)
   })
 })
