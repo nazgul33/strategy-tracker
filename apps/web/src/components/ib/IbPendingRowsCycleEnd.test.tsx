@@ -186,6 +186,25 @@ describe('IbPendingRows cycle end', () => {
     expect(changed).toBe(1);
   });
 
+  it.each([
+    ['the stopped press failed and the accepted one was delivered', false, true, 'ib.assumed.resultResent'],
+    ['the stopped press was delivered and the accepted one failed', true, false, 'ib.assumed.resultLogged'],
+  ] as const)('Confirm all: %s, so the newest press that resent decides what the summary says', async (_name, firstDelivered, lastDelivered, key) => {
+    confirmAll.json = { ...STOPPED, resent: true, delivered: firstDelivered };
+    await h.clickId('ibPendingConfirmAll');
+    confirmAll.json = { ...DONE, resent: true, delivered: lastDelivered };
+    await h.click('Accept');
+    expect(lines()).toEqual([en('ib.confirmAll.booked', { n: 3 }), en(key)]);
+  });
+
+  it('Confirm all: an accepted press that resent nothing leaves the stopped press\'s word', async () => {
+    confirmAll.json = { ...STOPPED, resent: true, delivered: false };
+    await h.clickId('ibPendingConfirmAll');
+    confirmAll.json = { ...DONE, resent: false, delivered: false };
+    await h.click('Accept');
+    expect(lines()).toEqual([en('ib.confirmAll.booked', { n: 3 }), en('ib.assumed.resultLogged')]);
+  });
+
   it('Cancel at Confirm all leaves the summary of the press that stopped, with its stop line, and sends nothing more', async () => {
     await h.clickId('ibPendingConfirmAll');
     await h.click('Cancel', byId('ibCycleEnd')!);

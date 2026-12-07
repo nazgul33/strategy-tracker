@@ -266,13 +266,18 @@ describe('IbOrdersPanel', () => {
   it.each([
     ['stored', 'text-positive'],
     ['storedSent', 'text-positive'],
+    ['storedLogged', 'text-warning'],
     ['final', 'text-positive'],
     ['blocked', 'text-warning'],
     ['not-today', 'text-warning'],
     ['too-early', 'text-warning'],
     ['no-price', 'text-warning'],
   ] as const)('the note of the outcome %s has the tone %s', async (outcome, tone) => {
-    reference.json = { outcome: outcome === 'storedSent' ? 'stored' : outcome, resent: outcome === 'storedSent', delivered: outcome === 'storedSent' };
+    reference.json = {
+      outcome: outcome === 'storedSent' || outcome === 'storedLogged' ? 'stored' : outcome,
+      resent: outcome === 'storedSent' || outcome === 'storedLogged',
+      delivered: outcome === 'storedSent',
+    };
     await render(withPlan(ibPlan({ provisional: true })));
     await act(async () => (byId('ibFetchRef') as HTMLButtonElement).click());
     await flush();

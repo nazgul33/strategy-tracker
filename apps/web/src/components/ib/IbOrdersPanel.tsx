@@ -91,7 +91,7 @@ export function IbOrdersPanel({ detail, onChanged }: IbOrdersPanelProps) {
       return {
         testId: 'ibFetchRefNote',
         text: t(fetchRefKey(res.outcome, res)),
-        tone: NEUTRAL_OUTCOMES.includes(res.outcome) ? 'warning' : 'positive',
+        tone: NEUTRAL_OUTCOMES.includes(res.outcome) || (res.resent && !res.delivered) ? 'warning' : 'positive',
       };
     });
 

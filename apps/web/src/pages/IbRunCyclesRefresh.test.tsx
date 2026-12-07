@@ -38,7 +38,7 @@ describe('IbRunPage cycles after a resend', () => {
     urls = [];
     installFetchStub([
       { url: '/api/ib/runs/5/cycles', json: [] },
-      { method: 'POST', url: '/api/ib/runs/5/resend', json: { logId: 31, sent: true } },
+      { method: 'POST', url: '/api/ib/runs/5/resend', json: { logId: 31, sent: true, delivered: true } },
       { url: '/notifications', json: [] },
       { url: '/fills', json: [] },
       { url: '/corrections', json: [] },

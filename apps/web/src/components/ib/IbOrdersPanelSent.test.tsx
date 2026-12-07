@@ -118,7 +118,7 @@ describe('IbOrdersPanel and the orders that were sent', () => {
   });
 
   it('a resend asks the page to re-read, a refused one does not', async () => {
-    const resend = { method: 'POST' as const, url: '/api/ib/runs/5/resend', status: 200, json: { logId: 31, sent: true } as unknown };
+    const resend = { method: 'POST' as const, url: '/api/ib/runs/5/resend', status: 200, json: { logId: 31, sent: true, delivered: true } as unknown };
     installFetchStub([resend]);
     await render({ sent: 'differs' });
     await h.click('Resend to Telegram');

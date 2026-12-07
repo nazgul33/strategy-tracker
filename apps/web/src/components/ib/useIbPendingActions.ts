@@ -104,7 +104,7 @@ export function useIbPendingActions(
           throw new ApiError(409, 'ib-cycle-ends', { ...result.cycleEnds });
         });
         const first = stopped.first;
-        const result = answer === null ? first : first === null ? answer : { ...answer, confirmed: answer.confirmed + first.confirmed, resent: answer.resent || first.resent, delivered: (!answer.resent || answer.delivered) && (!first.resent || first.delivered) };
+        const result = answer === null ? first : first === null ? answer : { ...answer, confirmed: answer.confirmed + first.confirmed, resent: answer.resent || first.resent, delivered: answer.resent ? answer.delivered : first.delivered };
         if (result !== null) setSummary({ result, rows: snapshot });
         await refresh();
       } catch (err) {
