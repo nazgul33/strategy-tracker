@@ -28,7 +28,7 @@ The owner decides on the run page (`IbSplitMergeBanner`, from `plan.splitBlock`:
 3. 404 `not found` for a day with no split of the ticker (either source) within three trading days of it; this read is made before the locks.
 4. Under every lock of the ticker: 409 `ib-split-no-pair` when no pair has that owner's day (merged, kept apart or removed).
 
-`apart` is `priceSplitRepo.keepApart(ticker, ownerOn)`: the pair is gone, both splits count, and the owner can still remove his own row while no run answered it.
+`apart` is `priceSplitRepo.keepApart(ticker, ownerOn)`: the pair is gone, both splits count, and the owner can still remove his own row while no run answered it. Removing it (`DELETE /api/ib/runs/:id/splits/:date`) dissolves a pair too, and a run that was skipped `split-merge` on it gets its orders at once ([the sender's callers](split-expected.md#the-waiting-orders-sender)).
 
 `merge` is the same merge with the checks of a removal, in this order:
 1. A run with a movable answer on the owner's day and an answer on the provider's day in its latest cycle makes the merge 409 `ib-split-merge-conflict` with `{ runs }` (the owner takes one answer back first).

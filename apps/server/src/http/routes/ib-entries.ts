@@ -152,6 +152,7 @@ export function ibEntriesRouter(deps: HttpDeps): Hono {
   }))
   r.delete('/runs/:id/splits/:date', route(async (c, run) => {
     await removeIbOwnerSplit(run, c.req.param('date') ?? '', readDeps(), readAccept(await readBody(c)))
+    await sendWaiting(run, "the owner's split removed")
     return c.body(null, 204)
   }))
   // The owner's decision about an owner's split and a provider's a few days off: the same split (merge) or two splits (apart).

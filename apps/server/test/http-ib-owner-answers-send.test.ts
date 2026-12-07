@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { createApp } from '../src/http/app'
 import { runIbMorning } from '../src/pipeline/ib-day'
 import { AT_09_40, waiting, type Setup } from './ib-expected-split-fixture'
-import { IB_TODAY, ibFill, seedCloses, silence } from './ib-day-fixture'
+import { IB_TODAY, ibDaySetup, ibFill, seedCloses, silence } from './ib-day-fixture'
 import { json, loginAs, makeDeps } from './http-fakes'
 
 const PRE = 1_010_000n
@@ -118,6 +118,57 @@ describe("the owner's answers on a skipped morning send the orders at once", () 
       expect((await req('POST', `/api/ib/runs/${sentMorning.runId}/splits`, SPLIT_TODAY)).status).toBe(201)
       expect(kinds(sentMorning)).toEqual(rowsBefore)
       expect(sentMorning.sent).toHaveLength(count)
+    } finally {
+      restore()
+    }
+  })
+
+  test('removing the owner\'s split that made a pair sends the skipped run once; a refused delete sends nothing', async () => {
+    const restore = silence()
+    try {
+      const OWNER_ON = '2026-12-03'
+      const s = await ibDaySetup({}, { premarket: PRE })
+      s.f.ib.cycles[0]!.startDate = '2026-12-01'
+      await ibFill(s.f, s.runId, 'buy', 10, 1_000_000n, '2026-12-02')
+      await seedCloses(s.f, 'TQQQ', [['2026-12-04', 1_000_000n], ['2026-12-07', 1_000_000n]])
+      await s.f.repos.priceSplitRepo.recordOwner({ ticker: 'TQQQ', effectiveOn: OWNER_ON, numerator: 2, denominator: 1 })
+      await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-12-04', numerator: 2, denominator: 1 }, [])
+      const req = await webOver(s)
+      expect(await runIbMorning(s.deps, { kind: 'retry' })).toMatchObject({ skipped: 1 })
+      expect(s.f.ib.logs.map((l) => JSON.parse(l.stateJson).blocked)).toEqual(['split-merge'])
+      const before = ordersSent(s).length
+
+      const refused = await req('DELETE', `/api/ib/runs/${s.runId}/splits/2026-12-02`)
+      expect(refused.status).toBeGreaterThanOrEqual(400)
+      expect(ordersSent(s)).toHaveLength(before)
+      expect(kinds(s)).toEqual(['skipped'])
+
+      expect(await req('DELETE', `/api/ib/runs/${s.runId}/splits/${OWNER_ON}`)).toEqual({ status: 204, body: null })
+      expect(ordersSent(s)).toHaveLength(before + 1)
+      expect(kinds(s)).toEqual(['skipped', 'resend'])
+    } finally {
+      restore()
+    }
+  })
+
+  test('a run skipped split-books and answered none by a correction is sent at once', async () => {
+    const restore = silence()
+    try {
+      const OWNER_ON = '2026-12-03'
+      const s = await ibDaySetup({}, { premarket: PRE })
+      s.f.ib.cycles[0]!.startDate = '2026-12-01'
+      await ibFill(s.f, s.runId, 'buy', 10, 1_000_000n, '2026-12-02')
+      await seedCloses(s.f, 'TQQQ', [['2026-12-04', 1_000_000n], ['2026-12-07', 1_000_000n]])
+      await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: OWNER_ON, numerator: 1, denominator: 10 }, [])
+      await ibFill(s.f, s.runId, 'sell', 8, 1_000_000n, '2026-12-04')
+      expect(await runIbMorning(s.deps, { kind: 'retry' })).toMatchObject({ skipped: 1 })
+      expect(s.f.ib.logs.map((l) => JSON.parse(l.stateJson).blocked)).toEqual(['split-books'])
+      const req = await webOver(s)
+
+      expect(await req('POST', `/api/ib/runs/${s.runId}/corrections`, { kind: 'none', effectiveOn: OWNER_ON })).toEqual({ status: 201, body: { id: expect.any(Number) } })
+      expect(ordersSent(s)).toHaveLength(1)
+      expect(kinds(s)).toEqual(['skipped', 'resend'])
+      expect(s.f.ib.holds).toEqual([])
     } finally {
       restore()
     }
