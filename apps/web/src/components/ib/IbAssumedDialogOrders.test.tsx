@@ -49,10 +49,10 @@ describe('IbAssumedDialog orders', () => {
   let root: ReturnType<typeof createRoot>;
   let calls: FetchCalls;
 
-  const mount = async (day: IbAssumedDayDto = DAY, closePending = false) => {
+  const mount = async (day: IbAssumedDayDto = DAY, closePending = false, takeProfitType: 'normal' | 'loc' = 'loc') => {
     await act(async () => root.render(null));
     await act(async () =>
-      root.render(d(IbAssumedDialog, { runId: 5, day, closePending, costPpm: 700, takeProfitType: 'loc', onClose: () => {}, onSaved: () => {} })),
+      root.render(d(IbAssumedDialog, { runId: 5, day, closePending, costPpm: 700, takeProfitType, onClose: () => {}, onSaved: () => {} })),
     );
     await h.flush();
   };
@@ -117,12 +117,12 @@ describe('IbAssumedDialog orders', () => {
     await mount();
     await act(async () => tick(1).click());
     expect(tick(1).checked).toBe(true);
-    // No limit line yet: the order goes first, as the limit orders the server counts first.
-    expect(lineKinds()).toEqual(['average', 'main', 'reverse-sell']);
-    expect(line(0)).toEqual(['buy', '5', '60.8600', '0.21', 'average']);
+    // A close order stands among the close lines at its place in the order sent.
+    expect(lineKinds()).toEqual(['main', 'average', 'reverse-sell']);
+    expect(line(1)).toEqual(['buy', '5', '60.8600', '0.21', 'average']);
 
     await act(async () => tick(3).click());
-    expect(lineKinds()).toEqual(['take-profit', 'average', 'main', 'reverse-sell']);
+    expect(lineKinds()).toEqual(['take-profit', 'main', 'average', 'reverse-sell']);
     expect(line(0)).toEqual(['sell', '6', '73.0400', '0.31', 'take-profit']);
 
     await act(async () => tick(1).click());
@@ -136,12 +136,61 @@ describe('IbAssumedDialog orders', () => {
     await act(async () => tick(2).click());
     expect(lineKinds()).toEqual(['main']);
     await act(async () => tick(2).click());
-    expect(lineKinds()).toEqual(['reverse-sell', 'main']);
-    expect(line(0)).toEqual(['sell', '4', '', '', 'reverse-sell']);
+    expect(lineKinds()).toEqual(['main', 'reverse-sell']);
+    expect(line(1)).toEqual(['sell', '4', '', '', 'reverse-sell']);
 
-    await h.clickId('ibAssumedRemove-1');
+    await h.clickId('ibAssumedRemove-0');
     expect(tick(0).checked).toBe(false);
     expect(ticks()).toEqual([false, false, true, false, null]);
+  });
+
+  it('puts a ticked close order among the close lines at its place in the order sent, whichever is ticked first', async () => {
+    await mount();
+    await act(async () => tick(0).click());
+    await act(async () => tick(2).click());
+    expect(lineKinds()).toEqual([]);
+    await act(async () => tick(2).click());
+    await act(async () => tick(0).click());
+    expect(lineKinds()).toEqual(['main', 'reverse-sell']);
+
+    await act(async () => tick(1).click());
+    expect(lineKinds()).toEqual(['main', 'average', 'reverse-sell']);
+
+    await act(async () => tick(0).click());
+    await act(async () => tick(1).click());
+    await act(async () => tick(1).click());
+    await act(async () => tick(0).click());
+    expect(lineKinds()).toEqual(['main', 'average', 'reverse-sell']);
+  });
+
+  it('keeps a ticked limit order before the close lines and a line added by hand after them', async () => {
+    await mount();
+    await h.click('Add a fill');
+    await act(async () => tick(1).click());
+    await act(async () => tick(3).click());
+    expect(lineKinds()).toEqual(['take-profit', 'main', 'average', 'reverse-sell', '']);
+  });
+
+  it('ticking a likely order again restores its line at the fill price, the assumed fee and the after-close box', async () => {
+    const filledTp = row({
+      side: 'sell', type: 'limit', kind: 'take-profit', price: '730400', shares: 6, outcome: 'filled', fillPrice: '731000', feeCents: 31,
+      place: 'after-close', seen: { by: 'candle', at: '2026-12-08T22:30:00.000Z', session: 'post' },
+    });
+    const book = [MAIN, filledTp];
+    await mount({ ...DAY, rows: book, book }, false, 'normal');
+    expect(line(0)).toEqual(['sell', '6', '73.1000', '0.31', 'take-profit']);
+    const box = () => inputByTestId('ibAssumedAfterClose-0');
+    expect(box().checked).toBe(true);
+
+    await act(async () => tick(1).click());
+    await act(async () => tick(1).click());
+    expect(line(0)).toEqual(['sell', '6', '73.1000', '0.31', 'take-profit']);
+    expect(box().checked).toBe(true);
+
+    await act(async () => tick(0).click());
+    await act(async () => tick(0).click());
+    expect(line(1)).toEqual(['buy', '3', '60.0000', '0.13', 'main']);
+    expect(line(1)).not.toEqual(['buy', '3', '71.8000', '0.15', 'main']);
   });
 
   it('a market-on-close line left with no price does not book: the price error shows and nothing is sent', async () => {

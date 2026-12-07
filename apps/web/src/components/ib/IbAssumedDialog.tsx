@@ -52,12 +52,15 @@ export function IbAssumedDialog({ runId, day, closePending = false, costPpm, tak
 
   // A day of a logged state or a simulator has no `book`: its rows are the orders.
   const book = day.book ?? day.rows;
+  // The line of an order the stored prices say filled: at its fill price and fee, the box ticked when its place is after the close.
+  const filledLine = (row: IbAssumedRowDto, index: number): Line =>
+    newLine(orderLine(row, row.fillPrice, centsToUsdText(row.feeCents)), row.type === 'limit', index, row.place === 'after-close');
   // The server counts a day's filled limit orders before its close fills, each group as sent: the lines are listed in that order.
   const [lines, setLines] = useState<Line[]>(() => {
     const filled = book.flatMap((row, index) => (row.outcome === 'filled' ? [{ row, index }] : []));
-    const line = ({ row, index }: { row: IbAssumedRowDto; index: number }) =>
-      newLine(orderLine(row, row.fillPrice, centsToUsdText(row.feeCents)), row.type === 'limit', index, row.place === 'after-close');
-    return [...filled.filter(({ row }) => row.type === 'limit'), ...filled.filter(({ row }) => row.type !== 'limit')].map(line);
+    return [...filled.filter(({ row }) => row.type === 'limit'), ...filled.filter(({ row }) => row.type !== 'limit')].map(({ row, index }) =>
+      filledLine(row, index),
+    );
   });
   const [step, setStep] = useState<'form' | 'nothing'>('form');
   const [busy, setBusy] = useState(false);
@@ -87,10 +90,17 @@ export function IbAssumedDialog({ runId, day, closePending = false, costPpm, tak
       const others = all.filter((line) => line.bookIndex !== index);
       if (!on) return others;
       const row = book[index]!;
+      // A likely order comes back as it was prefilled; any other at its order price (none for a MOC order) with the fee of the rate.
       const at = orderLine(row, row.price, '');
-      const after = others.reduce((end, line, i) => (line.limit ? i + 1 : end), 0);
-      const ticked = newLine({ ...at, fee: autoFeeUsd(at.shares, at.price, costPpm) }, row.type === 'limit', index);
-      return [...others.slice(0, after), ticked, ...others.slice(after)];
+      const ticked =
+        row.outcome === 'filled' ? filledLine(row, index) : newLine({ ...at, fee: autoFeeUsd(at.shares, at.price, costPpm) }, row.type === 'limit', index);
+      // A limit order goes after the last limit line; a close order among the close lines at its place in the order sent (before a line the owner added).
+      const after =
+        row.type === 'limit'
+          ? others.reduce((end, line, i) => (line.limit ? i + 1 : end), 0)
+          : others.findIndex((line) => !line.limit && (line.bookIndex === undefined || line.bookIndex > index));
+      const place = after === -1 ? others.length : after;
+      return [...others.slice(0, place), ticked, ...others.slice(place)];
     });
 
   // The fills to send, or the first line that fails a client check with its message.
