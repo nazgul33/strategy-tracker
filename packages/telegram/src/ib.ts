@@ -3,7 +3,7 @@ import { t, type Lang } from './i18n'
 import { assumedDayBlocks, assumedSplitLines, candleTime, type IbAssumedDayLine, type IbAssumedSplitLine } from './ib-assumed'
 import { px, word } from './ib-words'
 
-export { renderIbTakeProfit, renderIbTakeProfitWithdrawn, type IbTakeProfitView } from './ib-take-profit'
+export { renderIbTakeProfit, renderIbTakeProfitWithdrawn, type IbTakeProfitSeenBy, type IbTakeProfitView } from './ib-take-profit'
 export { renderIbCycleEnds, renderIbCycleEndBlocked, type IbCycleEndView, type IbCycleEndBlockedView } from './ib-cycle-end'
 export { ibAssumedThrough, type IbAssumedDayLine, type IbAssumedRowLine, type IbAssumedSplitLine } from './ib-assumed'
 
@@ -12,7 +12,7 @@ export interface IbOrderLine { side: 'buy' | 'sell'; type: 'loc' | 'moc' | 'limi
  * The take-profit of the message's own day when the app already counts it: `assumed` (its price was reached in the stored candle starting at
  * `at`, an ISO instant, and the shares are assumed sold) or `booked` (a fill is booked for it).
  */
-export type IbOrdersEarly = { why: 'assumed'; shares: number; price: bigint; at: string; session: 'pre' | 'regular' | 'post' } | { why: 'booked' }
+export type IbOrdersEarly = { why: 'assumed' | 'misfit'; shares: number; price: bigint; at: string; session: 'pre' | 'regular' | 'post' } | { why: 'booked' }
 export interface IbOrdersView {
   runId: number; name: string; ticker: string; date: string; provisional: boolean; cycleSeq: number
   kind: 'first-buy' | 'first-half' | 'second-half' | 'reverse'; reverseDay: number; reverseEnteredOn: string | null; reverseReason: 't' | 'price' | null
@@ -114,7 +114,7 @@ function modeLine(v: IbOrdersView, lang: Lang): string {
 function earlyLine(e: IbOrdersEarly | undefined, lang: Lang): string[] {
   if (e === undefined) return []
   if (e.why === 'booked') return [t('ib-orders-early-booked', lang)]
-  return [t('ib-orders-early-assumed', lang, { shares: e.shares, price: px(e.price), time: candleTime(e.at), session: t(`ib-session-${e.session}`, lang) })]
+  return [t(`ib-orders-early-${e.why}`, lang, { shares: e.shares, price: px(e.price), time: candleTime(e.at), session: t(`ib-session-${e.session}`, lang) })]
 }
 
 function starLine(v: IbOrdersView, lang: Lang): string[] {

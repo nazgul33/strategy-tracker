@@ -28,8 +28,12 @@ export const IB_CATALOG: Record<string, MsgEntry> = {
     ko: '오늘의 익절({shares}주 @ {price})은 이미 체결된 것으로 가정했습니다: {time}(뉴욕 시간)부터 30분 사이에 이 가격에 도달했습니다 ({session}). 그 주문이 체결되지 않은 경우에만 아래 익절 주문을 내세요.',
   },
   'ib-orders-early-booked': {
-    en: 'Today\'s take-profit is already booked as filled. Do not place the take-profit below.',
-    ko: '오늘의 익절은 이미 체결된 것으로 기록되었습니다. 아래 익절 주문은 내지 마세요.',
+    en: 'Today\'s take-profit already has a booked fill. Place the take-profit below only for shares that order did not sell.',
+    ko: '오늘의 익절은 이미 체결이 기록되어 있습니다. 아래 익절 주문은 그 주문이 팔지 못한 주식에 대해서만 내세요.',
+  },
+  'ib-orders-early-misfit': {
+    en: 'Today\'s take-profit price ({price}) was reached in the half hour from {time} New York ({session}), but the run\'s fills do not hold with that sale, so it is not counted. If it filled, book it on the run\'s page; place the take-profit below only if that order did not fill.',
+    ko: '오늘의 익절 가격({price})에 {time}(뉴욕 시간)부터 30분 사이에 도달했지만 ({session}), 이 런의 체결과 맞지 않아 반영하지 않았습니다. 체결되었다면 런 페이지에서 기록하세요. 그 주문이 체결되지 않은 경우에만 아래 익절 주문을 내세요.',
   },
   'ib-provisional': { en: 'Provisional: no pre-market price is stored for this day yet, so the last close stands in. If one is stored before 09:30 New York, the orders that replace these are sent by themselves; after that, the run page shows the new orders and "Resend to Telegram" sends them.', ko: '임시 주문입니다: 이 날의 프리마켓 가격이 아직 저장되지 않아 직전 종가로 대신했습니다. 뉴욕 시간 09:30 전에 저장되면 이 주문을 대체하는 주문이 자동으로 전송됩니다. 그 이후에 저장되면 런 페이지에 새 주문이 표시되며 "텔레그램으로 다시 보내기"로 보낼 수 있습니다.' },
   'ib-no-orders': { en: 'No orders today.', ko: '오늘 주문이 없습니다.' },

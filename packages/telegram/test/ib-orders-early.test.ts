@@ -33,7 +33,7 @@ describe('an orders message whose take-profit of the day is already assumed or b
   })
 
   test('booked: one line, in both languages', () => {
-    expect(lines({ ...VIEW, early: { why: 'booked' } })[1]).toBe("Today's take-profit is already booked as filled. Do not place the take-profit below.")
+    expect(lines({ ...VIEW, early: { why: 'booked' } })[1]).toBe("Today's take-profit already has a booked fill. Place the take-profit below only for shares that order did not sell.")
     const ko = lines({ ...VIEW, early: { why: 'booked' } }, 'ko')[1]!
     expect(ko).not.toContain('{')
     expect(ko).not.toBe(lines({ ...VIEW, early: ASSUMED }, 'ko')[1]!)

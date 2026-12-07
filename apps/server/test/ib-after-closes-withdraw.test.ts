@@ -6,7 +6,7 @@ import { REACHED, THU, WED, setup, type Setup } from './ib-take-profit-fixture'
 const WITHDRAWN_DAY = (date: string) =>
   `Tq (TQQQ): corrected price data no longer shows the take-profit price $52.10 of ${date} reached. The earlier line about it no longer holds: nothing is assumed sold that day. If the order filled, book it on the run's page.`
 const HIGH_LINE =
-  'Tq (TQQQ): the take-profit price $52.10 was reached in the regular session (the day\'s high was $52.30). 10 shares are assumed sold at $52.10. If it filled otherwise, type the fill on the run\'s page. If it did not fill, use "Edit and book" there once the day\'s close is counted.'
+  'Tq (TQQQ): the take-profit price $52.10 was reached in the regular session (the day\'s high was $52.30). 10 shares are assumed sold at $52.10. If it filled otherwise, type the fill on the run\'s page. If it did not fill, use "Edit and book" there once the day is over.'
 
 let errors: ReturnType<typeof spyOn<typeof console, 'error'>>
 beforeEach(() => { errors = spyOn(console, 'error').mockImplementation(() => {}) })

@@ -1,6 +1,6 @@
 import type { ISODate } from '@st/core'
 import type { IbSeen } from '@st/strategies/infinite-buying'
-import { renderIbTakeProfit, renderIbTakeProfitWithdrawn, type IbTakeProfitView } from '@st/telegram/ib'
+import { renderIbTakeProfit, renderIbTakeProfitWithdrawn, type IbTakeProfitSeenBy, type IbTakeProfitView } from '@st/telegram/ib'
 import { assumption, isSettled, type IbAssumption } from '../domain/ib/assumed'
 import { dayPrices, judgeDay } from '../domain/ib/day-judgement'
 import { loadIbParts, type IbLoadRepos, type IbParts } from '../domain/ib/load'
@@ -13,7 +13,7 @@ import { broadcastNotice } from './broadcast'
 
 const TAKE_PROFIT = 'take-profit'
 
-type Told = Pick<IbTakeProfitView, 'price' | 'shares' | 'seen' | 'settled'>
+type Told = Pick<IbTakeProfitView, 'price' | 'shares'> & IbTakeProfitSeenBy
 
 /** Where the price was seen as the line words it; null for the day's high alone when no high is stored (nothing then says where). */
 function seenOf(seen: IbSeen, high: bigint | null): IbTakeProfitView['seen'] | null {
@@ -24,22 +24,24 @@ function seenOf(seen: IbSeen, high: bigint | null): IbTakeProfitView['seen'] | n
 /**
  * The take-profit of `today` as the books assume it: the early day (before its close is counted) when its sale counts, or the take-profit
  * row of an assumed day with its close stored when it is filled and says where its price was seen. A row filled by the close alone (no
- * stored high, no candle) says nothing of where: the next morning's message explains it as before. A `misfit` or `booked` early day, a flagged
- * day and a row that is not filled are not told.
+ * stored high, no candle) says nothing of where: the next morning's message explains it as before. A `misfit` early day is told with its own
+ * line (nothing is assumed). A `booked` early day, a flagged day and a row that is not filled are not told.
  */
 function assumedTold(a: IbAssumption, today: ISODate): Told | null {
   const early = a.early.find((e) => e.date === today)
   if (early !== undefined) {
-    if (early.why !== 'assumed' || early.order.price === null) return null
+    if (early.why === 'booked' || early.order.price === null) return null
     const seen = seenOf(early.seen, null)
-    return seen === null ? null : { price: early.order.price, shares: early.order.shares, seen, settled: false }
+    if (seen === null) return null
+    const { price, shares } = early.order
+    return early.why === 'misfit' && seen.by === 'candle' ? { price, shares, seen, kind: 'misfit' } : { price, shares, seen, kind: 'assumed' }
   }
   const day = a.days.find((d) => d.date === today)
   if (day === undefined || day.flag !== null) return null
   const row = day.rows.find((r) => r.order.kind === TAKE_PROFIT && r.outcome === 'filled' && r.seen !== null)
   if (row === undefined || row.seen === null || row.order.price === null) return null
   const seen = seenOf(row.seen, day.high)
-  return seen === null ? null : { price: row.order.price, shares: row.order.shares, seen, settled: false }
+  return seen === null ? null : { price: row.order.price, shares: row.order.shares, seen, kind: 'assumed' }
 }
 
 /**
@@ -63,7 +65,7 @@ async function settledTold(parts: IbParts, repos: IbLoadRepos, today: ISODate): 
   const { judgement } = judgeDay({ date: today, rows: sent.rows, bars, stored, priceSplits })
   if (judgement === null || judgement.outcome !== 'filled' || judgement.seen === null || judgement.order.price === null) return null
   const seen = seenOf(judgement.seen, dayPrices(today, stored, priceSplits).high)
-  return seen === null ? null : { price: judgement.order.price, shares: judgement.order.shares, seen, settled: true }
+  return seen === null ? null : { price: judgement.order.price, shares: judgement.order.shares, seen, kind: 'settled' }
 }
 
 const toldOf = async (parts: IbParts, repos: IbLoadRepos, today: ISODate, a: IbAssumption): Promise<Told | null> =>

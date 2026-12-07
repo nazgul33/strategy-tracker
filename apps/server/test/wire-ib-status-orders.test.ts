@@ -34,7 +34,9 @@ const BUY_LINE = 'Buy 3 sh @ $11.11 (LOC, main row)'
 const TP_LINE = 'Sell 5 sh @ $11.00 (limit, take-profit)'
 const ASSUMED_LINE =
   "Today's take-profit (5 @ $11.00) is already assumed filled: the price was reached in the half hour from 10:00 New York (regular session). Place the take-profit below only if that order did not fill."
-const BOOKED_LINE = "Today's take-profit is already booked as filled. Do not place the take-profit below."
+const MISFIT_LINE =
+  "Today's take-profit price ($11.00) was reached in the half hour from 10:00 New York (regular session), but the run's fills do not hold with that sale, so it is not counted. If it filled, book it on the run's page; place the take-profit below only if that order did not fill."
+const BOOKED_LINE = "Today's take-profit already has a booked fill. Place the take-profit below only for shares that order did not sell."
 
 function candle(h: Harness, hhmm: string, high: bigint): void {
   const startAt = nyAt(TODAY, hhmm)
@@ -125,6 +127,25 @@ describe('/orders says what today\'s take-profit is', () => {
     await h.repos.ibFillRepo.insert({ runId: id, side: 'sell', shares: 5, price: 110_500n, fee: 0, filledOn: TODAY, source: 'manual', orderKind: 'take-profit', orderPrice: null })
     await h.handlers.onOrders('777')
     expect(h.sent[0]!.text).toBe(`IB run #200001 TQQQ\nOrders for ${TODAY}:\n${BUY_LINE}\n${TP_LINE}\n${BOOKED_LINE}`)
+  })
+
+  test('after 16:00 with a take-profit fill booked today and no candle prints the booked line', async () => {
+    const h = makeCapture({ runs: [], now: EVENING })
+    const id = await seedIb(h)
+    await logRow(h, id, 'morning', [buy, takeProfit], TODAY, at)
+    await h.repos.ibFillRepo.insert({ runId: id, side: 'sell', shares: 5, price: 110_500n, fee: 0, filledOn: TODAY, source: 'manual', orderKind: 'take-profit', orderPrice: null })
+    await h.handlers.onOrders('777')
+    expect(h.sent[0]!.text).toBe(`IB run #200001 TQQQ\nOrders for ${TODAY}:\n${BUY_LINE}\n${TP_LINE}\n${BOOKED_LINE}`)
+  })
+
+  test('a price reached while the run\'s fills do not hold with the sale adds the misfit line', async () => {
+    const h = makeCapture({ runs: [], now: MORNING })
+    const id = await seedIb(h)
+    await h.repos.ibFillRepo.insert({ runId: id, side: 'sell', shares: 9, price: 120_000n, fee: 0, filledOn: '2026-11-09', source: 'manual', orderKind: null, orderPrice: null })
+    await logRow(h, id, 'morning', [buy, takeProfit], TODAY, at)
+    candle(h, '10:00', 111_000n)
+    await h.handlers.onOrders('777')
+    expect(h.sent[0]!.text).toBe(`IB run #200001 TQQQ\nOrders for ${TODAY}:\n${BUY_LINE}\n${TP_LINE}\n${MISFIT_LINE}`)
   })
 
   test('the Korean line is the Korean message\'s', async () => {

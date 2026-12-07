@@ -72,5 +72,8 @@ export function ibOrdersBlocks(repos: IbRepos & IbLoadRepos, lang: Lang, today: 
 async function earlyToday(repos: IbLoadRepos, run: IbRunRow, today: ISODate, orderDate: ISODate): Promise<IbOrdersEarly | undefined> {
   const parts = await loadIbParts(run, repos, orderDate)
   const cycle = parts.cycles.at(-1)
-  return cycle === undefined ? undefined : earlyOf({ date: today, early: assumedForPlan(assumption(parts, cycle), today).early })
+  return cycle === undefined ? undefined : earlyOf({
+    date: today, ...assumedForPlan(assumption(parts, cycle), today),
+    takeProfitBooked: parts.fills.some((f) => f.orderKind === 'take-profit' && f.filledOn === today),
+  })
 }

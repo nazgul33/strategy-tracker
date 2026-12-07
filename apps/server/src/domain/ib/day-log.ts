@@ -99,12 +99,17 @@ export function assumedLinesOf(plan: Pick<IbPlanView, 'assumedSplits' | 'assumed
   }
 }
 
-/** The plan's early entry dated the plan's own day that the app counts (assumed or booked), as the message words it. */
-export function earlyOf(plan: Pick<IbPlanView, 'early' | 'date'>): IbOrdersEarly | undefined {
+/**
+ * What the message says of the plan's own day's take-profit, when the app has anything to say: `booked` when a take-profit fill is booked for the
+ * day (`takeProfitBooked`, whatever `early` holds), else the early entry dated that day: `booked`, or `assumed` or `misfit` with its order, candle
+ * and session. A `misfit` entry says its sale is not counted.
+ */
+export function earlyOf(plan: Pick<IbPlanView, 'early' | 'date' | 'takeProfitBooked'>): IbOrdersEarly | undefined {
+  if (plan.takeProfitBooked === true) return { why: 'booked' }
   const e = plan.early.find((x) => x.date === plan.date)
   if (e === undefined) return undefined
   if (e.why === 'booked') return { why: 'booked' }
-  if (e.why === 'assumed' && e.order.price !== null) return { why: 'assumed', shares: e.order.shares, price: BigInt(e.order.price), at: e.seen.at, session: e.seen.session }
+  if (e.order.price !== null) return { why: e.why, shares: e.order.shares, price: BigInt(e.order.price), at: e.seen.at, session: e.seen.session }
   return undefined
 }
 

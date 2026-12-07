@@ -61,14 +61,16 @@ describe('the line that tells that a take-profit price was reached', () => {
     expect(await c.marked()).toBe(false)
   })
 
-  test('a day whose sale does not fit the books (misfit) says nothing and keeps no mark; a booked take-profit stands', async () => {
+  test('a day whose sale does not fit the books (misfit) is told once with the misfit line; a booked take-profit stands', async () => {
     const t = await setup()
     await t.withOrders()
     await t.fill('sell', 95, 330_000n, '2026-12-08')
     t.candle(WED, '10:00', 'regular', REACHED)
-    expect(await t.step()).toBe(0)
-    expect(await t.marked()).toBe(false)
-    expect(t.sent).toEqual([])
+    expect(await t.step()).toBe(1)
+    expect(await t.marked()).toBe(true)
+    expect(t.sent).toEqual([
+      'Tq (TQQQ): the take-profit price $52.10 was reached in the half hour from 10:00 New York (regular session), but the run\'s fills do not hold with that sale, so nothing is assumed sold. If the order filled, book it on the run\'s page.',
+    ])
 
     const b = await setup()
     await b.withOrders()
@@ -132,7 +134,7 @@ describe('the line that tells that a take-profit price was reached', () => {
     t.at('17:03')
     expect(await t.step()).toBe(1)
     expect(t.sent).toEqual([
-      'Tq (TQQQ): the take-profit price $52.10 was reached in the regular session (the day\'s high was $52.30). 10 shares are assumed sold at $52.10. If it filled otherwise, type the fill on the run\'s page. If it did not fill, use "Edit and book" there once the day\'s close is counted.',
+      'Tq (TQQQ): the take-profit price $52.10 was reached in the regular session (the day\'s high was $52.30). 10 shares are assumed sold at $52.10. If it filled otherwise, type the fill on the run\'s page. If it did not fill, use "Edit and book" there once the day is over.',
     ])
   })
 

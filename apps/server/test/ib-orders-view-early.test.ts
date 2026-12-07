@@ -30,8 +30,10 @@ describe('ordersViewOf hands the renderer the early entry of the plan\'s own day
     expect(ordersViewOf(run, cycle, plan([early('2026-12-09', 'booked')])).early).toEqual({ why: 'booked' })
   })
 
-  it('a misfit entry, an entry of another day and no entry give none', () => {
-    expect(ordersViewOf(run, cycle, plan([early('2026-12-09', 'misfit')])).early).toBeUndefined()
+  it('a misfit entry gives the misfit line; an entry of another day and no entry give none', () => {
+    expect(ordersViewOf(run, cycle, plan([early('2026-12-09', 'misfit')])).early).toEqual({
+      why: 'misfit', shares: 74, price: 115_000n, at: SEEN.at, session: 'regular',
+    })
     expect(ordersViewOf(run, cycle, plan([early('2026-12-08', 'assumed')])).early).toBeUndefined()
     expect(ordersViewOf(run, cycle, plan([early('2026-12-08', 'assumed'), early('2026-12-09', 'assumed')])).early).toMatchObject({ why: 'assumed' })
     expect(ordersViewOf(run, cycle, plan([])).early).toBeUndefined()
