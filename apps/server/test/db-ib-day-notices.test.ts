@@ -29,6 +29,18 @@ describeIf('db integration: infinite buying day notices', () => {
     expect(await repo.has(a, '2026-12-03', 'settle-waiting')).toBe(true)
   })
 
+  test('remove forgets a mark; a missing one is no error', async () => {
+    const a = runId()
+    const repo = repos.ibDayNoticeRepo
+    await repo.put(a, '2026-12-03', 'take-profit')
+    await repo.put(a, '2026-12-03', 'settle-waiting')
+    await repo.remove(a, '2026-12-03', 'take-profit')
+    expect(await repo.has(a, '2026-12-03', 'take-profit')).toBe(false)
+    expect(await repo.has(a, '2026-12-03', 'settle-waiting')).toBe(true)
+    await repo.remove(a, '2026-12-03', 'take-profit')
+    expect(await repo.has(a, '2026-12-03', 'take-profit')).toBe(false)
+  })
+
   test('a kind that is not one of the two is refused', async () => {
     const unknown = 'nope' as 'take-profit'
     await expect(repos.ibDayNoticeRepo.put(runId(), '2026-12-03', unknown)).rejects.toThrow()

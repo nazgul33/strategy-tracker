@@ -250,6 +250,7 @@ export function makeIbFakes(opts: {
     async put(runId: number, tradeDate: string, kind: IbDayNoticeKind) {
       if (!notices.some((n) => n.runId === runId && n.tradeDate === tradeDate && n.kind === kind)) notices.push({ runId, tradeDate, kind })
     },
+    async remove(runId: number, tradeDate: string, kind: IbDayNoticeKind) { for (let i = notices.length - 1; i >= 0; i--) if (notices[i]!.runId === runId && notices[i]!.tradeDate === tradeDate && notices[i]!.kind === kind) notices.splice(i, 1) },
   } satisfies IbDayNoticeRepo
 
   const ibVisionReviewRepo = {

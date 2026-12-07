@@ -4,7 +4,7 @@
 import { useState } from 'react';
 
 import { ibApi } from '../../api.ib';
-import type { IbRunDayDetailDto } from '../../api.ib.cycles.types';
+import type { IbRunDayDetailDto, IbRunDayFilledDto } from '../../api.ib.cycles.types';
 import type { IbFillDto, IbLogDto } from '../../api.ib.types';
 import { errorText } from '../../errortext';
 import { centsUsd, nyClock, priceUsd } from '../../format';
@@ -59,7 +59,7 @@ function Fills({ fills }: { fills: IbFillDto[] }) {
   );
 }
 
-function Opened({ runId, day, onOpenPending }: { runId: number; day: IbRunDayDetailDto; onOpenPending: () => void }) {
+function Opened({ runId, day, early, onOpenPending }: { runId: number; day: IbRunDayDetailDto; early: IbRunDayFilledDto['early']; onOpenPending: () => void }) {
   const t = useT();
   const [showEarlier, setShowEarlier] = useState(false);
   const head = day.rows.find((r) => r.id === day.headId) ?? null;
@@ -84,7 +84,7 @@ function Opened({ runId, day, onOpenPending }: { runId: number; day: IbRunDayDet
       {day.fills.length > 0 && <Fills fills={day.fills} />}
       {flag !== null && (
         <p data-testid="ibRunDayFlag" className="text-sm text-warning">
-          {assumedFlagText(t, flag)}
+          {assumedFlagText(t, flag, early)}
         </p>
       )}
       {day.open && (
@@ -137,10 +137,13 @@ function Opened({ runId, day, onOpenPending }: { runId: number; day: IbRunDayDet
   );
 }
 
-export function IbRunDayDetail({ runId, seq, date, onOpenPending }: { runId: number; seq: number; date: string; onOpenPending: () => void }) {
+/** `early`: the day's assumed early take-profit as the cycle list has it (`IbRunDayFilledDto.early`), which a `no-close` flag says. */
+export function IbRunDayDetail({
+  runId, seq, date, early = null, onOpenPending,
+}: { runId: number; seq: number; date: string; early?: IbRunDayFilledDto['early']; onOpenPending: () => void }) {
   const t = useT();
   const { data, loading, failure, reload } = useAsync(() => ibApi.cycleDay(runId, seq, date), [runId, seq, date]);
-  if (data) return <Opened runId={runId} day={data} onOpenPending={onOpenPending} />;
+  if (data) return <Opened runId={runId} day={data} early={early} onOpenPending={onOpenPending} />;
   if (loading) return <Spinner />;
   return (
     <div className="flex items-center gap-3">

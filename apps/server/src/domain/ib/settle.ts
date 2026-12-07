@@ -125,7 +125,8 @@ function limitFirst(fills: NewIbFill[], orders: readonly IbOrder[]): NewIbFill[]
 
 /**
  * Books the given fills for one assumed day as manual fills and marks it; no fills records that nothing filled.
- * The day is an assumed day of the latest cycle, flagged or not. Each fill is read as a typed fill is, with `day` as its date whatever the
+ * The day is an assumed day of the latest cycle, flagged or not, or the day not counted yet (`closePending`: its close is not stored; the
+ * order day is not one). A close stored later changes nothing: the mark settles the day. Each fill is read as a typed fill is, with `day` as its date whatever the
  * body says. The mark settles the day whatever the fills are, so its own assumed fills are gone from the would-be state.
  * The fills are stored limit orders first (`limitFirst`), so that the lines of the assumed fills leave the average where it was.
  */
@@ -139,9 +140,10 @@ export function settleByHand(run: IbRunRow, day: string, body: unknown, deps: Ib
     const { run: current, parts, target, ended } = await beginWrite(run, deps)
     const cycle = parts.cycles.at(-1)!
     landing(parts, day, null, ended)
-    const assumed = assumption(parts, cycle).days.find((d) => d.date === day)
+    const a = assumption(parts, cycle)
+    const assumed = a.days.find((d) => d.date === day) ?? (a.closePending?.date === day ? a.closePending : undefined)
     if (assumed === undefined) throw new DomainError('ib-day-not-assumed')
-    // A flagged day keeps no rows: its orders are the newest sent row's, unjudged.
+    // A flagged day and the day not counted yet keep no rows: their orders are the newest sent row's, unjudged.
     const orders = assumed.rows.length > 0 ? assumed.rows.map((r) => r.order) : parts.sent.find((s) => s.tradeDate === day)?.orders ?? []
     const fills = limitFirst(parsedFills.map((parsed): NewIbFill => {
       const dayPart = placeOfFill({ orderKind: parsed.orderKind, takeProfitType: current.takeProfitType, afterClose: parsed.afterClose ?? false })

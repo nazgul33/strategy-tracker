@@ -1,7 +1,7 @@
 // react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register().
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import type { IbRunDayDetailDto } from '../../api.ib.cycles.types';
+import type { IbRunDayDetailDto, IbRunDayFilledDto } from '../../api.ib.cycles.types';
 import { elementByTestId } from '../../testing/dom';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import { IB_ORDERS, ibLog } from '../../testing/ib';
@@ -38,11 +38,11 @@ describe('IbRunDayDetail', () => {
   let urls: string[];
   let opened: number;
 
-  const mount = async (detail: IbRunDayDetailDto = IB_RUN_DAY_DETAIL) => {
+  const mount = async (detail: IbRunDayDetailDto = IB_RUN_DAY_DETAIL, early: IbRunDayFilledDto['early'] = null) => {
     route.json = detail;
     urls = [];
     await act(async () => root.render(null));
-    await act(async () => root.render(d(IbRunDayDetail, { runId: 5, seq: 3, date: '2026-12-01', onOpenPending: () => void (opened += 1) })));
+    await act(async () => root.render(d(IbRunDayDetail, { runId: 5, seq: 3, date: '2026-12-01', early, onOpenPending: () => void (opened += 1) })));
     await h.flush();
   };
   const entries = () => [...container.querySelectorAll('[data-testid="ibLogEntry"]')].map((e) => e.getAttribute('data-log-id'));
@@ -140,6 +140,16 @@ describe('IbRunDayDetail', () => {
     expect(container.querySelector('[data-testid="ibAssumedRow"]')).toBeNull();
     expect(container.querySelector('[data-testid="ibLogOrders"]')).not.toBeNull();
     expect(q('ibRunDayFlag')!.textContent).toContain('The books cannot carry what the close implies');
+  });
+
+  it('a no-close day whose take-profit counts says so in its flag, and a plain no-close day does not', async () => {
+    const noClose = { ...IB_RUN_DAY_DETAIL, assumed: { ...IB_RUN_DAY_DETAIL.assumed!, flag: 'no-close' as const, rows: [] }, open: true };
+    await mount(noClose, { shares: 75, seen: { by: 'candle', at: '2026-12-01T15:00:00.000Z', session: 'regular' } });
+    expect(q('ibRunDayFlag')!.textContent).toBe(
+      "No close is stored for that day. Only its take-profit is assumed filled (its price was reached in the half hour from 10:00, regular session); book that day's fills.",
+    );
+    await mount(noClose);
+    expect(q('ibRunDayFlag')!.textContent).toBe("No close is stored for that day. Nothing is assumed; book that day's fills.");
   });
 
   it('the check button is on a checkable row only', async () => {

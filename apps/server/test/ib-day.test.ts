@@ -35,7 +35,7 @@ describe('the IB 04:30 job: a new run', () => {
     expect(plan.orders[0]).toMatchObject({ kind: 'main', price: 111_100n })
     expect(JSON.parse(row.ordersJson)).toEqual(jsonBig(plan.orders))
     expect(JSON.parse(row.explainJson)).toEqual(jsonBig(plan.explain))
-    const { orders: _o, explain: _e, ...state } = plan
+    const { orders: _o, explain: _e, closePendingDay: _c, ...state } = plan
     expect(JSON.parse(row.stateJson)).toEqual(jsonBig({ ...state, cycleSeq: 1 }))
     expect(JSON.parse(row.stateJson).ref).toEqual({ price: '101000', source: 'premarket' })
     expect(JSON.parse(row.stateJson)).not.toHaveProperty('orders')

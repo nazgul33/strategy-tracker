@@ -97,7 +97,7 @@ describe('an assumed day judges its take-profit by the candles', () => {
     s.candle(A_DAY, '17:30', 'post', REACHED)
     await s.fill('sell', 75, 362_500n, A_DAY, 'take-profit')
     const day = await dayOf(s)
-    expect(takeProfitRow(day)).toEqual({ order: DAY_ORDERS[3]!, outcome: 'booked', fillPrice: null, feeCents: null, place: null, seen: null })
+    expect(takeProfitRow(day)).toEqual({ order: DAY_ORDERS[3]!, outcome: 'booked', fillPrice: null, feeCents: null, place: null, seen: null, highReached: false })
     expect(day.fills.map((f) => f.side)).toEqual(['buy'])
   })
 

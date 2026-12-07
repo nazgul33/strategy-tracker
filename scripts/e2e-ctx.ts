@@ -1,4 +1,17 @@
 /** Shared plumbing for the e2e step modules (scripts/e2e.ts drives them in order), including the `ok` check counter. */
+import type { DailyChanged } from '../apps/server/src/db/repos-bars'
+import type { DailyChangedHook } from '../apps/server/src/wire/ib-after-closes'
+
+/** The smoke's late-bound daily hook: null except while a story sets it; `call` is what `getRepos` is given. */
+export const e2eDaily: { hook: DailyChangedHook | null; call: DailyChanged } = { hook: null, call: (t, d) => e2eDaily.hook?.(t, d) }
+
+/** `hook` with a record of what the writers reported to it (`calls`: "TICKER date,date" each), so that a story can show that the hook was called. */
+export function spiedHook(hook: DailyChangedHook): { hook: DailyChangedHook; calls: string[] } {
+  const calls: string[] = []
+  const spied = Object.assign((ticker: string, dates: string[]) => { calls.push(`${ticker} ${dates.join(',')}`); hook(ticker, dates) }, { idle: hook.idle }) as DailyChangedHook
+  return { hook: spied, calls }
+}
+
 export interface VisionFill { side: string; ticker: string; shares: number; price: string; fee?: string; date?: string; orderType?: string; orderPrice?: string; orderedShares?: number | string }
 
 /** The bot's handlers called directly, with the messages they send and the fills the fake vision endpoint answers with. */

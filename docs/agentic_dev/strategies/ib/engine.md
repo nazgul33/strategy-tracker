@@ -22,7 +22,7 @@ The answer (`IbMorning`) carries the books, T, the mode, the reverse day, the da
 - Tests: `packages/strategies/test/ib-replay.test.ts`, `packages/strategies/test/ib-replay-closes.test.ts`
 
 ## The books walk and the order of a day's events
-A fill dated day d counts from the next trading morning; a correction counts from its own morning. Within a day the corrections come first, then the fills by place (`before-close`, `close`, `after-close`: `PLACE_RANK`), then by id (`events`). Where a fill's place comes from is in [assumed.md](assumed.md#a-fill-has-a-place-in-its-day).
+A fill dated day d counts from the next trading morning; a correction counts from its own morning. Within a day the corrections come first, then the fills by place (`before-close`, `close`, `after-close`: `PLACE_RANK`), then by id (`events`). Where a fill's place comes from is in [settles.md](settles.md#a-fill-has-a-place-in-its-day).
 
 The replay walks the mornings with `ibBooksStepper`: it answers what `ibBooks` answers for each morning while applying only the events each new morning adds (everything dated before the morning, then the morning's own corrections), and throws a RangeError for a morning earlier than the one before it. `ibBookIssue` walks the same events and answers `negative-shares` or `negative-cash` at the end of the first day that leaves either below zero.
 - Code: `packages/strategies/src/ib/books.ts` (`events`, `PLACE_RANK`, `ibBooks`, `ibBooksStepper`, `ibBookIssue`)
@@ -91,7 +91,7 @@ A reverse day's buy is `cash / 4`, at most `cash / (N − T)`, whatever the trig
 - Spec: `docs/superpowers/specs/2026-12-04-ib-t-rework-design.md` (6. Switch-over)
 
 ## Each cycle carries its own fee rate
-An IB cycle carries its own fee rate (`ib_cycles.cost_ppm`), which the replay, the plan and the assumed fills of that cycle read. A settings change writes the current cycle (the latest one, after an ended cycle is frozen) and the run (`strategy_runs.cost_ppm`), never an earlier cycle; the next cycle opens with the run's rate.
+An IB cycle carries its own fee rate (`ib_cycles.cost_ppm`), which the replay, the plan and the assumed fills of that cycle read. A settings change writes the current cycle (the latest one, after an ended cycle is frozen) and the run (`strategy_runs.cost_ppm`), never an earlier cycle; the next cycle opens with the run's rate. Fills already booked keep their fees; the fees of fills still assumed (days not settled yet) are worked out again at the new rate. The settings modal says so in `ib.settingsNote` and `ib.settingsSaved`.
 - Code: `apps/server/src/db/repos-ib.ts` (`updateSettings`), `apps/server/src/domain/ib/runs.ts` (`updateIbSettings`), `apps/server/src/domain/ib/cycles.ts` (`nextCycle`), `apps/server/src/domain/ib/load.ts` (`paramsOf`)
 - Tests: `apps/server/test/http-ib-runs.test.ts`, `apps/server/test/db-ib.test.ts`
 

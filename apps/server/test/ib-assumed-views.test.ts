@@ -11,7 +11,7 @@ const BUY = order('buy', 'loc', 'main', 314_000n, 12)
 const BUY_FEE = 26
 
 const row = (o: IbOrder, outcome: IbAssumedRowView['outcome'], fillPrice: bigint | null = null, feeCents: number | null = null): IbAssumedRowView =>
-  ({ side: o.side, type: o.type, kind: o.kind, price: o.price, shares: o.shares, remarks: o.remarks, outcome, fillPrice, feeCents, place: outcome === 'filled' ? (o.type === 'limit' ? 'before-close' : 'close') : null, seen: null })
+  ({ side: o.side, type: o.type, kind: o.kind, price: o.price, shares: o.shares, remarks: o.remarks, outcome, fillPrice, feeCents, place: outcome === 'filled' ? (o.type === 'limit' ? 'before-close' : 'close') : null, seen: null, highReached: false })
 
 /** The explanation of the days a reader of `orderDay` is shown. */
 async function explained(s: Awaited<ReturnType<typeof assumedSetup>>, orderDay = A_NEXT) {
@@ -31,8 +31,8 @@ describe('assumedDayViews', () => {
     const a = assumedOf(await s.partsAt(A_NEXT))
     expect(a.days.map((d) => [d.date, d.open])).toEqual([[THU, true], [FRI, false], [A_DAY, false]])
     expect(assumedDayViews(a, A_NEXT)).toEqual([
-      { date: THU, close: 310_200n, high: null, flag: null, open: true, rows: [row(BUY, 'filled', 310_200n, BUY_FEE)] },
-      { date: A_DAY, close: 320_000n, high: null, flag: null, open: false, rows: [row(BUY, 'not-filled')] },
+      { date: THU, close: 310_200n, high: null, flag: null, open: true, rows: [row(BUY, 'filled', 310_200n, BUY_FEE)], book: [row(BUY, 'filled', 310_200n, BUY_FEE)] },
+      { date: A_DAY, close: 320_000n, high: null, flag: null, open: false, rows: [row(BUY, 'not-filled')], book: [row(BUY, 'not-filled')] },
     ])
     // Read for an order day whose yesterday is not an assumed day, only the open day is left.
     expect(assumedDayViews(a, WED).map((d) => d.date)).toEqual([THU])
@@ -49,13 +49,11 @@ describe('assumedDayViews', () => {
     await s.close(A_DAY, 310_200n, 318_000n)
     const a = assumedOf(await s.partsAt(A_NEXT))
     const [day] = assumedDayViews(a, A_NEXT)
-    expect(day).toEqual({
-      date: A_DAY, close: 310_200n, high: 318_000n, flag: null, open: true,
-      rows: [
-        row(DAY_ORDERS[0]!, 'filled', 310_200n, BUY_FEE), row(DAY_ORDERS[1]!, 'not-filled'), row(DAY_ORDERS[2]!, 'not-filled'),
-        row(DAY_ORDERS[3]!, 'uncertain'),
-      ],
-    })
+    const rows = [
+      row(DAY_ORDERS[0]!, 'filled', 310_200n, BUY_FEE), row(DAY_ORDERS[1]!, 'not-filled'), row(DAY_ORDERS[2]!, 'not-filled'),
+      row(DAY_ORDERS[3]!, 'uncertain'),
+    ]
+    expect(day).toEqual({ date: A_DAY, close: 310_200n, high: 318_000n, flag: null, open: true, rows, book: rows })
     // The view shares no array with the assumption it was built from.
     const source = a.days[0]!.rows[0]!.order.remarks
     expect(day!.rows[0]!.remarks).toEqual(source)
@@ -73,9 +71,9 @@ describe('assumedDayViews', () => {
     await s.sent(A_DAY, [sell])
     await s.close(A_DAY, 310_200n)
     expect(assumedDayViews(assumedOf(await s.partsAt(A_NEXT)), A_NEXT)).toEqual([
-      { date: THU, close: 312_000n, high: null, flag: 'bad-log', open: true, rows: [] },
-      { date: FRI, close: null, high: null, flag: 'no-close', open: true, rows: [] },
-      { date: A_DAY, close: 310_200n, high: null, flag: 'misfit', open: true, rows: [row(sell, 'filled', 310_200n, 54)] },
+      { date: THU, close: 312_000n, high: null, flag: 'bad-log', open: true, rows: [], book: [] },
+      { date: FRI, close: null, high: null, flag: 'no-close', open: true, rows: [], book: [row(BUY, 'uncertain')] },
+      { date: A_DAY, close: 310_200n, high: null, flag: 'misfit', open: true, rows: [row(sell, 'filled', 310_200n, 54)], book: [row(sell, 'filled', 310_200n, 54)] },
     ])
   })
 

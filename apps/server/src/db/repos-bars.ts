@@ -1,4 +1,5 @@
 import { eq, and, gte, lte, isNotNull, inArray, sql } from 'drizzle-orm'
+import type { ISODate } from '@st/core'
 import * as s from './schema'
 import type { Db, DbOrTx } from './db-type'
 
@@ -55,12 +56,33 @@ export async function upsertBarRows(q: DbOrTx, rows: BarRow[]): Promise<void> {
   })
 }
 
+/** Told the dates (ascending, distinct) of a ticker (normalized) whose stored daily row a write made new or whose close or high it changed. */
+export type DailyChanged = (ticker: string, dates: ISODate[]) => void
+
 export function getBarRepos(
   db: Db,
-  opts: { sleep?: (ms: number) => Promise<void>; random?: () => number } = {},
+  opts: { sleep?: (ms: number) => Promise<void>; random?: () => number; onDailyChanged?: DailyChanged } = {},
 ) {
   const sleep = opts.sleep ?? Bun.sleep
   const random = opts.random ?? Math.random
+  const { onDailyChanged } = opts
+
+  type Stored = Map<string, { close: bigint; high: bigint | null }>
+  /** The stored close and high of the rows about to be written: one read per ticker. */
+  const storedOf = async (ticker: string, dates: string[]): Promise<Stored> => {
+    const rows = await db.select({ tradeDate: s.priceHistory.tradeDate, close: s.priceHistory.close, high: s.priceHistory.high }).from(s.priceHistory)
+      .where(and(eq(s.priceHistory.ticker, ticker), inArray(s.priceHistory.tradeDate, dates)))
+    return new Map(rows.map((r) => [r.tradeDate, { close: r.close, high: r.high }]))
+  }
+  /** Calls the hook with a ticker's changed dates; a hook that throws is logged and the write stands. */
+  const report = (ticker: string, dates: string[]): void => {
+    if (onDailyChanged === undefined || dates.length === 0) return
+    try {
+      onDailyChanged(ticker, [...new Set(dates)].sort())
+    } catch (e) {
+      console.error('[ib-after-closes] hook failed:', { ticker }, String(e))
+    }
+  }
   const priceHistoryRepo = {
     // Idempotent by (ticker, tradeDate): refetching a day overwrites its close.
     async upsertMany(rows: { ticker: string; tradeDate: string; close: bigint }[]): Promise<number> {
@@ -71,15 +93,32 @@ export function getBarRepos(
       return rows.length
     },
     // The close of a day and, when `high` is a value, its high. A stored high is never emptied; open and low are left as they are.
+    // With a hook (`onDailyChanged`) the hook is told the date when the row is new, its close differs or `high` is a value that differs.
     async upsertClose(row: { ticker: string; tradeDate: string; close: bigint; high?: bigint | null }): Promise<void> {
       const high = row.high ?? null
-      await db.insert(s.priceHistory).values({ ticker: normTicker(row.ticker), tradeDate: row.tradeDate, close: row.close, high }).onDuplicateKeyUpdate({
+      const ticker = normTicker(row.ticker)
+      const before = onDailyChanged === undefined ? null : (await storedOf(ticker, [row.tradeDate])).get(row.tradeDate)
+      await db.insert(s.priceHistory).values({ ticker, tradeDate: row.tradeDate, close: row.close, high }).onDuplicateKeyUpdate({
         set: { close: sql`values(${s.priceHistory.close})`, ...(high === null ? {} : { high: sql`values(${s.priceHistory.high})` }) },
       })
+      if (before !== null && (before === undefined || before.close !== row.close || (high !== null && before.high !== high))) report(ticker, [row.tradeDate])
     },
+    // With a hook the hook is told, per ticker, the dates whose row is new or whose close or high differs (open and low are not compared).
     async upsertBars(rows: BarRow[]): Promise<number> {
       if (!rows.length) return 0
+      const tickers = onDailyChanged === undefined ? [] : [...new Set(rows.map((r) => normTicker(r.ticker)))]
+      const before = new Map<string, Stored>()
+      for (const ticker of tickers) {
+        before.set(ticker, await storedOf(ticker, [...new Set(rows.filter((r) => normTicker(r.ticker) === ticker).map((r) => r.tradeDate))]))
+      }
       await upsertBarRows(db, rows)
+      for (const ticker of tickers) {
+        const stored = before.get(ticker)!
+        report(ticker, rows.filter((r) => normTicker(r.ticker) === ticker).filter((r) => {
+          const old = stored.get(r.tradeDate)
+          return old === undefined || old.close !== r.close || old.high !== r.high
+        }).map((r) => r.tradeDate))
+      }
       return rows.length
     },
     async listForTicker(ticker: string, from?: string) {

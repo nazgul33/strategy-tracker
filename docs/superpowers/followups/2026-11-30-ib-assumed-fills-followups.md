@@ -170,6 +170,7 @@ From the build:
 - **A past day's assumption can move** when its close or high is stored late, or a split is
   recorded later. The next morning's message shows the new state; nothing announces the
   change at the moment it happens.
+- **Changed by G7 (the moving close):** a late or corrected close or high of a day the owner has not settled now sends the changed orders again, a settled day never moves, and the fee-rate note says the fees of fills still assumed are worked out again ([the G7 followups](2026-12-07-ib-assumptions-followups.md)); an assumption that moves while today's orders do not is still told only by the next orders message.
 - **A split recorded by the provider can make a run's booked entries fail** (this predates the
   branch). Then every assumed day up to that point is flagged and every write is refused
   until the split is answered or fixed.

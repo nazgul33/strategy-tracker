@@ -13,10 +13,14 @@ export interface IbAssumedRowLine {
   outcome: 'filled' | 'not-filled' | 'uncertain' | 'not-placed' | 'booked'; fillPrice: bigint | null
   place: 'before-close' | 'close' | 'after-close' | null; seen: IbSeenLine | null
 }
-/** An assumed day: its prices, its rows in the order sent, and its flag. A flagged day counts as nothing filled. */
+/**
+ * An assumed day: its prices, its rows in the order sent, and its flag. A flagged day counts as nothing filled, except a `no-close` day with
+ * `early`: its take-profit alone (shares, price, the candle and its session) is assumed filled.
+ */
 export interface IbAssumedDayLine {
   date: string; close: bigint | null; high: bigint | null; flag: 'misfit' | 'old-cycle' | 'no-close' | 'bad-log' | null
   rows: IbAssumedRowLine[]
+  early?: { shares: number; price: bigint; at: string; session: 'pre' | 'regular' | 'post' }
 }
 
 function assumedSplitLine(s: IbAssumedSplitLine, lang: Lang): string {
@@ -86,6 +90,10 @@ function listedRow(r: IbAssumedRowLine, lang: Lang): ListedRow | null {
  * and there is nothing for those orders to be "other" than.
  */
 function dayLines(d: IbAssumedDayLine, lang: Lang): string[] {
+  if (d.flag === 'no-close' && d.early !== undefined) {
+    const { shares, price, at, session } = d.early
+    return [t('ib-assumed-flag-no-close-early', lang, { date: d.date, shares, price: px(price), time: candleTime(at), session: t(`ib-session-${session}`, lang) })]
+  }
   if (d.flag !== null) return [t(`ib-assumed-flag-${d.flag}`, lang, { date: d.date })]
   const rows = d.rows.map((r) => listedRow(r, lang))
   const listed = rows.filter((r): r is ListedRow => r !== null).sort((a, b) => a.group - b.group)

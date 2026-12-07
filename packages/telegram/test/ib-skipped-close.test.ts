@@ -9,10 +9,10 @@ const head = (lang: 'en' | 'ko') => t('ib-skipped-unsettled-close', lang, { name
 describe('a wait for a close', () => {
   test('renderIbWaiting with closeDay uses ib-skipped-unsettled-close in both languages', () => {
     expect(head('en')).toBe(
-      'Soxl  SOXL — No orders yet today (2026-12-08): the cycle looks finished, but the close of 2026-12-07 is not stored yet, so that day cannot be settled now. Once its close is stored, settle it on the run page to start the next cycle; its orders then go out.',
+      'Soxl  SOXL — No orders yet today (2026-12-08): the cycle looks finished, but the close of 2026-12-07 is not stored yet. "Edit and book" on the run page can settle that day now; "Filled as assumed" can once its close is stored. The next cycle\'s orders go out once the day is settled or its close is stored.',
     )
     expect(head('ko')).toBe(
-      'Soxl  SOXL — 오늘(2026-12-08) 주문이 아직 나가지 않았습니다: 사이클이 끝난 것으로 보이지만 2026-12-07 종가가 아직 저장되지 않아 그날은 지금 확정할 수 없습니다. 종가가 저장되면 런 페이지에서 확정하세요. 그러면 다음 사이클이 시작되고 그 주문이 나갑니다.',
+      'Soxl  SOXL — 오늘(2026-12-08) 주문이 아직 나가지 않았습니다: 사이클이 끝난 것으로 보이지만 2026-12-07 종가가 아직 저장되지 않았습니다. 런 페이지의 "수정 후 기록"으로 그날을 지금 확정할 수 있고, "가정대로 체결"은 종가가 저장된 뒤에 사용할 수 있습니다. 다음 사이클의 주문은 그날이 확정되거나 종가가 저장되면 나갑니다.',
     )
     for (const lang of ['en', 'ko'] as const) {
       expect(renderIbWaiting({ ...waiting, closeDay: '2026-12-07' }, lang)[0]).toBe(head(lang))

@@ -14,3 +14,8 @@ export async function dayDelivery(
   const undelivered = row !== null && row.delivery === 'none'
   return { undelivered, retry: undelivered && row.kind !== 'provisional' }
 }
+
+/** Whether the newest orders message of the day is a provisional row (sent before 04:30 and never confirmed). */
+export async function provisionalOnly(repo: Pick<IbDayLogRepo, 'latestForDate'>, runId: number, date: ISODate): Promise<boolean> {
+  return (await repo.latestForDate(runId, date, MESSAGE_KINDS))?.kind === 'provisional'
+}

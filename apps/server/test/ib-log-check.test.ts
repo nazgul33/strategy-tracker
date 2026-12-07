@@ -104,7 +104,7 @@ describe('checkLog', () => {
     expect(JSON.parse(row.explainJson).slice(0, 3).map((x: { code: string }) => x.code)).toEqual(['assumed-day', 'assumed-fill', 'mode'])
     const same = await check(f, runId, row)
     expect(same).toMatchObject({ same: true, fields: [], ordersChanged: false })
-    expect(planDto(same.now).assumedDays).toEqual(logged.assumedDays)
+    expect(planDto(same.now).assumedDays.map(({ book: _b, ...d }) => d)).toEqual(logged.assumedDays)
 
     // The owner books what really filled on Monday: 5 shares. The day is settled, and Tuesday's row no longer agrees.
     const frozen = JSON.stringify(f.ib.logs)

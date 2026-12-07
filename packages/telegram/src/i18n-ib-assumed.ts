@@ -49,6 +49,10 @@ export const IB_ASSUMED_CATALOG: Record<string, MsgEntry> = {
     en: '{date}: no close is stored for that day. Nothing is assumed; book that day\'s fills on the run page.',
     ko: '{date}: 그날의 종가가 저장되어 있지 않습니다. 아무것도 가정하지 않습니다. 런 페이지에서 그날의 체결을 기록하세요.',
   },
+  'ib-assumed-flag-no-close-early': {
+    en: '{date}: no close is stored for that day. Only its take-profit ({shares} @ {price}) is assumed filled: the price was reached in the half hour from {time} New York ({session}). Book that day\'s fills on the run page.',
+    ko: '{date}: 그날의 종가가 저장되어 있지 않습니다. 익절({shares}주 @ {price})만 체결된 것으로 가정합니다: {time}(뉴욕 시간)부터 30분 사이에 이 가격에 도달했습니다 ({session}). 런 페이지에서 그날의 체결을 기록하세요.',
+  },
   'ib-assumed-flag-bad-log': {
     en: '{date}: that day\'s sent orders cannot be read. Nothing is assumed; book that day\'s fills on the run page.',
     ko: '{date}: 그날 보낸 주문을 읽을 수 없습니다. 아무것도 가정하지 않습니다. 런 페이지에서 그날의 체결을 기록하세요.',

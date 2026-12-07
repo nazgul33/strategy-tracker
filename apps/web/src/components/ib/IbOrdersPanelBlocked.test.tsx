@@ -55,7 +55,7 @@ describe('IbOrdersPanel blocked text of an unsettled plan', () => {
   it('an unsettled plan with waitingClose shows ib.blocked.unsettledClose with the day; without it ib.blocked.unsettled', async () => {
     await render(unsettled({ waitingClose: '2026-12-07' }));
     expect(blocked()).toBe(
-      'The cycle looks finished, but the close of 2026-12-07 is not stored yet, so that day cannot be settled now. Once its close is stored, settle it to start the next cycle.',
+      'The cycle looks finished, but the close of 2026-12-07 is not stored yet. "Edit and book" can settle that day now, and "Filled as assumed" once its close is stored. The next cycle\'s orders go out once the day is settled or its close is stored.',
     );
     await render(unsettled({ waitingClose: null }));
     expect(blocked()).toBe(lookup('en', 'ib.blocked.unsettled'));
@@ -63,7 +63,7 @@ describe('IbOrdersPanel blocked text of an unsettled plan', () => {
 
   it('words the close wait in Korean, and never shows it on another blocked plan', async () => {
     expect(lookup('ko', 'ib.blocked.unsettledClose')).toBe(
-      '사이클이 끝난 것으로 보이지만 {day} 종가가 아직 저장되지 않아 그날은 지금 확정할 수 없습니다. 종가가 저장되면 확정하세요. 그러면 다음 사이클이 시작됩니다.',
+      '사이클이 끝난 것으로 보이지만 {day} 종가가 아직 저장되지 않았습니다. "수정 후 기록"으로 그날을 지금 확정할 수 있고, "가정대로 체결"은 종가가 저장된 뒤에 사용할 수 있습니다. 다음 사이클의 주문은 그날이 확정되거나 종가가 저장되면 나갑니다.',
     );
     await render(ibPlan({ blocked: 'no-funds', orders: [], explain: [], lastClose: null, ref: null, waitingClose: '2026-12-07' }));
     expect(blocked()).toBe(lookup('en', 'ib.blocked.noFunds'));

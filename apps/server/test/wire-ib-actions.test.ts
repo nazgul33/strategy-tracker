@@ -156,7 +156,7 @@ describe('onIbAction: the "Split as assumed" button', () => {
 describe('ibOrderButtons', () => {
   const split = (effectiveOn: string): IbAssumedSplitView =>
     ({ effectiveOn, ratioNum: 2, ratioDen: 1, source: 'provider', sharesBefore: 10, avgBefore: 1_000_000n, shares: 20, avg: 500_000n })
-  const day = (date: string, flag: IbAssumedDayView['flag'] = null): IbAssumedDayView => ({ date, close: 105_000n, high: null, flag, open: true, rows: [] })
+  const day = (date: string, flag: IbAssumedDayView['flag'] = null): IbAssumedDayView => ({ date, close: 105_000n, high: null, flag, open: true, rows: [], book: [] })
   const FILLS_EN = [{ text: 'Filled as assumed', callback_data: `ib:f:7:${IB_PREV}` }]
 
   test('nothing assumed: no extra', () => {

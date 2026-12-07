@@ -102,7 +102,7 @@ describe('IbSummary', () => {
     expect(stat('Value')).toBe('$7,000.00');
     expect(stat('Total fees')).toBe('$1.23');
     expect(note()!.textContent).toBe(
-      "Today's orders were computed from the position before today's fills: 8 shares, cash $5,131.20, average $60.86.",
+      "Mode, T, the star figures, the unit or daily budget and this day's orders are worked out from the position before today's fills: 8 shares, cash $5,131.20, average $60.86.",
     );
   });
 

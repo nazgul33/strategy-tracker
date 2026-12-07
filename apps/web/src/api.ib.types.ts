@@ -192,6 +192,10 @@ export interface IbPlanDto {
   assumedDays: IbAssumedDayDto[];
   /** The newest finished day whose close is not stored yet; it is not one of the days. */
   notCountedYet: string | null;
+  /** The finished day whose close is not stored yet, with its orders: the day "Edit and book" can settle before the close is counted. Absent in a logged state. */
+  closePendingDay?: IbAssumedDayDto | null;
+  /** A take-profit fill is booked dated the plan's day. Absent in a plan logged before it. */
+  takeProfitBooked?: boolean;
   /** On an `unsettled` plan: the day whose close is not stored yet, when the plan waits for that close only; null otherwise. */
   waitingClose: string | null;
   /** The days whose take-profit alone is assumed from the candles before their close is counted (and the ones that are not, with `why`). */

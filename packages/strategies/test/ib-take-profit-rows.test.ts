@@ -175,16 +175,17 @@ const judgement = (outcome: 'filled' | 'uncertain', place: 'before-close' | 'aft
 
 test('ibAssumeDay: an after-close judgement fills the take-profit at its price with its place; the close rows are close', () => {
   const rows = ibAssumeDay([main, tp(P1)], 470_000n, 530_000n, judgement('filled', 'after-close'))
-  expect(rows[0]).toEqual({ order: main, outcome: 'filled', fillPrice: 470_000n, place: 'close', seen: null })
+  expect(rows[0]).toEqual({ order: main, outcome: 'filled', fillPrice: 470_000n, place: 'close', seen: null, highReached: false })
   expect(rows[1]).toEqual({
     order: tp(P1), outcome: 'filled', fillPrice: P1, place: 'after-close', seen: { by: 'candle', startAt: T(17, 0), session: 'post' },
+    highReached: false,
   })
 })
 
 test('ibAssumeDay: the judgement decides over the daily high, both ways', () => {
   const orders = [main, tp(P1)]
   expect(ibAssumeDay(orders, 470_000n, 530_000n, judgement('uncertain', null))[1]).toEqual({
-    order: tp(P1), outcome: 'uncertain', fillPrice: null, place: null, seen: null,
+    order: tp(P1), outcome: 'uncertain', fillPrice: null, place: null, seen: null, highReached: true,
   })
   expect(ibAssumeDay(orders, 470_000n, 400_000n, judgement('filled', 'before-close'))[1]).toMatchObject({ outcome: 'filled', fillPrice: P1, place: 'before-close' })
 })
@@ -194,7 +195,7 @@ test('ibAssumeDay: with no judgement, undefined and null give today\'s rows', ()
   const today = ibAssumeDay(orders, 470_000n, 530_000n)
   expect(ibAssumeDay(orders, 470_000n, 530_000n, undefined)).toEqual(today)
   expect(ibAssumeDay(orders, 470_000n, 530_000n, null)).toEqual(today)
-  expect(today[1]).toEqual({ order: tp(P1), outcome: 'filled', fillPrice: P1, place: 'before-close', seen: { by: 'day-high' } })
+  expect(today[1]).toEqual({ order: tp(P1), outcome: 'filled', fillPrice: P1, place: 'before-close', seen: { by: 'day-high' }, highReached: false })
 })
 
 test('ibAssumeDay: a judgement touches only the limit take-profit, not a LOC one or another kind', () => {

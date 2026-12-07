@@ -19,7 +19,7 @@ export function runSentText(t: Translate, day: Pick<IbRunDayDto, 'sent' | 'headK
  */
 export function runFilledText(t: Translate, day: Pick<IbRunDayDto, 'filled' | 'sent'>): string {
   const { booked, assumed, flag, early, notCountedYet, orderDay } = day.filled;
-  if (flag !== null) return assumedFlagText(t, flag);
+  if (flag !== null) return assumedFlagText(t, flag, early);
   const parts: string[] = [];
   if (booked !== null) {
     const what = [

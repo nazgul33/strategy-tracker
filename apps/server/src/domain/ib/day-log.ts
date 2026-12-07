@@ -1,5 +1,5 @@
 import { IB_ENGINE_VERSION, tenthsText, type IbExplainStep } from '@st/strategies/infinite-buying'
-import type { IbOrdersEarly, IbOrdersView } from '@st/telegram/ib'
+import type { IbAssumedDayLine, IbOrdersEarly, IbOrdersView } from '@st/telegram/ib'
 import type { IbAssumedDayView, IbAssumedRowView } from './assumed-views'
 import type { IbParts } from './load'
 import { orderDto, type IbOrderDto } from './order-wire'
@@ -10,10 +10,12 @@ import { cycleViews, type IbCycleView, type IbLaterSplit, type IbPlanView } from
 
 export type IbAssumedSplitDto = Omit<IbAssumedSplitView, 'avgBefore' | 'avg'> & { avgBefore: string | null; avg: string | null }
 export type IbAssumedRowDto = Omit<IbAssumedRowView, 'price' | 'fillPrice'> & { price: string | null; fillPrice: string | null }
-export type IbAssumedDayDto = Omit<IbAssumedDayView, 'close' | 'high' | 'rows'> & { close: string | null; high: string | null; rows: IbAssumedRowDto[] }
-export type IbPlanDto = Omit<IbPlanView, 'avg' | 'starPrice' | 'ref' | 'lastClose' | 'prevCloses' | 'orders' | 'assumedSplits' | 'assumedDays' | 'splitBlock'> & {
+export type IbAssumedDayDto = Omit<IbAssumedDayView, 'close' | 'high' | 'rows' | 'book'> & {
+  close: string | null; high: string | null; rows: IbAssumedRowDto[]; book: IbAssumedRowDto[]
+}
+export type IbPlanDto = Omit<IbPlanView, 'avg' | 'starPrice' | 'ref' | 'lastClose' | 'prevCloses' | 'orders' | 'assumedSplits' | 'assumedDays' | 'splitBlock' | 'closePendingDay'> & {
   avg: string | null; starPrice: string | null; ref: { price: string; source: string } | null; lastClose: string | null; prevCloses: string[]; orders: IbOrderDto[]
-  assumedSplits: IbAssumedSplitDto[]; assumedDays: IbAssumedDayDto[]; splitBlock: IbSplitBlockDto | null
+  assumedSplits: IbAssumedSplitDto[]; assumedDays: IbAssumedDayDto[]; splitBlock: IbSplitBlockDto | null; closePendingDay: IbAssumedDayDto | null
 }
 export interface IbLogDto {
   id: number; tradeDate: string; kind: IbLogKind; createdAt: string; engineVersion: number; state: object; orders: IbOrderDto[]; explain: IbExplainStep[]
@@ -56,13 +58,16 @@ export function logDto(r: IbDayLogRow, ctx: IbLogContext): IbLogDto {
 
 /**
  * The daily log row of a plan: the state without the orders and the explanation (the assumed splits, the assumed days and the day not
- * counted yet are part of it), the orders, the explanation, and the engine version. `at`: the moment of writing, from the writer's clock; a
+ * counted yet are part of it; `closePendingDay` and each day's `book` are left out), the orders, the explanation, and the engine version. `at`: the moment of writing, from the writer's clock; a
  * sent row's moment decides which stored candles belong to it, so the app's clock stamps it and not the database's.
  */
 export function logRow(kind: IbLogKind, runId: number, cycleSeq: number, plan: IbPlanView, at?: number): NewIbDayLog {
-  const { orders, explain, ...state } = plan
+  const { orders, explain, closePendingDay: _pending, ...state } = plan
+  // An older plan handed in whole (a test's partial one) may have no days.
+  const assumedDays = state.assumedDays?.map(({ book: _book, ...day }) => day)
   return {
-    runId, tradeDate: plan.date, kind, stateJson: wire({ ...state, cycleSeq }), ordersJson: wire(orders.map(orderDto)), explainJson: wire(explain),
+    runId, tradeDate: plan.date, kind, stateJson: wire({ ...state, ...(assumedDays === undefined ? {} : { assumedDays }), cycleSeq }),
+    ordersJson: wire(orders.map(orderDto)), explainJson: wire(explain),
     engineVersion: IB_ENGINE_VERSION, ...(at === undefined ? {} : { at }),
     ...(kind === 'morning' || kind === 'resend' || kind === 'provisional' ? { delivery: 'pending' as const } : {}),
   }
@@ -83,23 +88,41 @@ export function blockedOf(stateJson: string): unknown {
 /** A clock's moment in whole epoch seconds: what a sent row is stamped with (`NewIbDayLog.at`). The real time when there is no injected clock. */
 export const epochSeconds = (now?: () => Date): number => Math.floor((now ? now() : new Date()).getTime() / 1000)
 
-/** What a message says about the assumptions a plan stands on: its assumed splits and its assumed days. For a blocked plan too. */
-export function assumedLinesOf(plan: Pick<IbPlanView, 'assumedSplits' | 'assumedDays'>): Pick<IbOrdersView, 'assumedSplits' | 'assumedDays'> {
+/**
+ * What a message says about the assumptions a plan stands on: its assumed splits and its assumed days. For a blocked plan too. A `no-close` day
+ * whose early take-profit counts (an `assumed` entry of `plan.early` of its date, with a priced order) carries that sale.
+ */
+export function assumedLinesOf(
+  plan: Pick<IbPlanView, 'assumedSplits' | 'assumedDays'> & Partial<Pick<IbPlanView, 'early'>>,
+): Pick<IbOrdersView, 'assumedSplits' | 'assumedDays'> {
+  const earlyOn = (d: IbAssumedDayView): IbAssumedDayLine['early'] => {
+    const e = d.flag === 'no-close' ? plan.early?.find((x) => x.date === d.date && x.why === 'assumed') : undefined
+    return e === undefined || e.order.price === null ? undefined : { shares: e.order.shares, price: BigInt(e.order.price), at: e.seen.at, session: e.seen.session }
+  }
   return {
     assumedSplits: plan.assumedSplits.map((s) => ({ ...s })),
-    assumedDays: plan.assumedDays.map((d) => ({
-      date: d.date, close: d.close, high: d.high, flag: d.flag,
-      rows: d.rows.map((r) => ({ side: r.side, type: r.type, kind: r.kind, price: r.price, shares: r.shares, outcome: r.outcome, fillPrice: r.fillPrice, place: r.place, seen: r.seen })),
-    })),
+    assumedDays: plan.assumedDays.map((d) => {
+      const early = earlyOn(d)
+      return {
+        date: d.date, close: d.close, high: d.high, flag: d.flag,
+        rows: d.rows.map((r) => ({ side: r.side, type: r.type, kind: r.kind, price: r.price, shares: r.shares, outcome: r.outcome, fillPrice: r.fillPrice, place: r.place, seen: r.seen })),
+        ...(early === undefined ? {} : { early }),
+      }
+    }),
   }
 }
 
-/** The plan's early entry dated the plan's own day that the app counts (assumed or booked), as the message words it. */
-export function earlyOf(plan: Pick<IbPlanView, 'early' | 'date'>): IbOrdersEarly | undefined {
+/**
+ * What the message says of the plan's own day's take-profit, when the app has anything to say: `booked` when a take-profit fill is booked for the
+ * day (`takeProfitBooked`, whatever `early` holds), else the early entry dated that day: `booked`, or `assumed` or `misfit` with its order, candle
+ * and session. A `misfit` entry says its sale is not counted.
+ */
+export function earlyOf(plan: Pick<IbPlanView, 'early' | 'date' | 'takeProfitBooked'>): IbOrdersEarly | undefined {
+  if (plan.takeProfitBooked === true) return { why: 'booked' }
   const e = plan.early.find((x) => x.date === plan.date)
   if (e === undefined) return undefined
   if (e.why === 'booked') return { why: 'booked' }
-  if (e.why === 'assumed' && e.order.price !== null) return { why: 'assumed', shares: e.order.shares, price: BigInt(e.order.price), at: e.seen.at, session: e.seen.session }
+  if (e.order.price !== null) return { why: e.why, shares: e.order.shares, price: BigInt(e.order.price), at: e.seen.at, session: e.seen.session }
   return undefined
 }
 

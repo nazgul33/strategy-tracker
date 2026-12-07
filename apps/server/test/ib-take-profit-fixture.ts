@@ -13,7 +13,7 @@ export const ORDERS = [order('buy', 'loc', 'main', 314_000n, 12), order('sell', 
 
 /** The run's name and ticker as the lines name them: `Tq (TQQQ)`. */
 export const ASSUMED_LINE = (time: string, session: string) =>
-  `Tq (TQQQ): the take-profit price $52.10 was reached in the half hour from ${time} New York (${session}). 10 shares are assumed sold at $52.10. If it filled otherwise, type the fill on the run's page. If it did not fill, use "Edit and book" there once the day's close is counted.`
+  `Tq (TQQQ): the take-profit price $52.10 was reached in the half hour from ${time} New York (${session}). 10 shares are assumed sold at $52.10. If it filled otherwise, type the fill on the run's page. If it did not fill, use "Edit and book" there once the day is over.`
 export const SETTLED_LINE = (time: string, session: string, date = WED) =>
   `Tq (TQQQ): the take-profit price $52.10 was reached in the half hour from ${time} New York (${session}), but ${date} is already settled, so nothing is assumed. If the order filled, book it on the run's page.`
 

@@ -28,8 +28,12 @@ export const IB_CATALOG: Record<string, MsgEntry> = {
     ko: '오늘의 익절({shares}주 @ {price})은 이미 체결된 것으로 가정했습니다: {time}(뉴욕 시간)부터 30분 사이에 이 가격에 도달했습니다 ({session}). 그 주문이 체결되지 않은 경우에만 아래 익절 주문을 내세요.',
   },
   'ib-orders-early-booked': {
-    en: 'Today\'s take-profit is already booked as filled. Do not place the take-profit below.',
-    ko: '오늘의 익절은 이미 체결된 것으로 기록되었습니다. 아래 익절 주문은 내지 마세요.',
+    en: 'Today\'s take-profit already has a booked fill. Place the take-profit below only for shares that order did not sell.',
+    ko: '오늘의 익절은 이미 체결이 기록되어 있습니다. 아래 익절 주문은 그 주문이 팔지 못한 주식에 대해서만 내세요.',
+  },
+  'ib-orders-early-misfit': {
+    en: 'Today\'s take-profit price ({price}) was reached in the half hour from {time} New York ({session}), but the run\'s fills do not hold with that sale, so it is not counted. If it filled, book it on the run\'s page; place the take-profit below only if that order did not fill.',
+    ko: '오늘의 익절 가격({price})에 {time}(뉴욕 시간)부터 30분 사이에 도달했지만 ({session}), 이 런의 체결과 맞지 않아 반영하지 않았습니다. 체결되었다면 런 페이지에서 기록하세요. 그 주문이 체결되지 않은 경우에만 아래 익절 주문을 내세요.',
   },
   'ib-provisional': { en: 'Provisional: no pre-market price is stored for this day yet, so the last close stands in. If one is stored before 09:30 New York, the orders that replace these are sent by themselves; after that, the run page shows the new orders and "Resend to Telegram" sends them.', ko: '임시 주문입니다: 이 날의 프리마켓 가격이 아직 저장되지 않아 직전 종가로 대신했습니다. 뉴욕 시간 09:30 전에 저장되면 이 주문을 대체하는 주문이 자동으로 전송됩니다. 그 이후에 저장되면 런 페이지에 새 주문이 표시되며 "텔레그램으로 다시 보내기"로 보낼 수 있습니다.' },
   'ib-no-orders': { en: 'No orders today.', ko: '오늘 주문이 없습니다.' },
@@ -77,6 +81,10 @@ export const IB_CATALOG: Record<string, MsgEntry> = {
     en: 'If they never go out today, the day is held: it does not count toward reverse mode.',
     ko: '오늘 끝내 주문이 나가지 않으면 그날은 보류되어 리버스 모드 일수에 들어가지 않습니다.',
   },
+  'ib-skipped-provisional': {
+    en: 'Provisional orders were sent earlier for this day; they are not confirmed and not assumed filled. Cancel them at your broker.',
+    ko: '이 날의 임시 주문을 앞서 보냈습니다. 그 주문은 확정되지 않았고 체결된 것으로 가정하지도 않습니다. 증권사에서 취소하세요.',
+  },
   'ib-unsent-final': {
     en: '{name}  {ticker} — Today\'s orders ({date}) were not sent, and the app has stopped trying ({until} New York). The day is held: it does not count toward reverse mode. Once the run is unblocked before {close}, "Resend to Telegram" on the run\'s page still sends them.',
     ko: '{name}  {ticker} — 오늘({date}) 주문을 보내지 못했고, 앱은 시도를 멈췄습니다(뉴욕 시간 {until}). 그날은 보류되어 리버스 모드 일수에 들어가지 않습니다. {close} 전에 막힌 것이 풀리면 런 페이지의 "텔레그램으로 다시 보내기"로 보낼 수 있습니다.',
@@ -90,8 +98,8 @@ export const IB_CATALOG: Record<string, MsgEntry> = {
     ko: '{name}  {ticker} — 오늘({date}) 주문이 아직 나가지 않았습니다: 사이클이 끝난 것으로 보이지만 그 전에 체결 여부를 가정하고 있는 날이나 가정한 분할이 아직 확정되지 않았습니다. 런 페이지에서 확정하면 다음 사이클이 시작되고 그 주문이 나갑니다.',
   },
   'ib-skipped-unsettled-close': {
-    en: '{name}  {ticker} — No orders yet today ({date}): the cycle looks finished, but the close of {day} is not stored yet, so that day cannot be settled now. Once its close is stored, settle it on the run page to start the next cycle; its orders then go out.',
-    ko: '{name}  {ticker} — 오늘({date}) 주문이 아직 나가지 않았습니다: 사이클이 끝난 것으로 보이지만 {day} 종가가 아직 저장되지 않아 그날은 지금 확정할 수 없습니다. 종가가 저장되면 런 페이지에서 확정하세요. 그러면 다음 사이클이 시작되고 그 주문이 나갑니다.',
+    en: '{name}  {ticker} — No orders yet today ({date}): the cycle looks finished, but the close of {day} is not stored yet. "Edit and book" on the run page can settle that day now; "Filled as assumed" can once its close is stored. The next cycle\'s orders go out once the day is settled or its close is stored.',
+    ko: '{name}  {ticker} — 오늘({date}) 주문이 아직 나가지 않았습니다: 사이클이 끝난 것으로 보이지만 {day} 종가가 아직 저장되지 않았습니다. 런 페이지의 "수정 후 기록"으로 그날을 지금 확정할 수 있고, "가정대로 체결"은 종가가 저장된 뒤에 사용할 수 있습니다. 다음 사이클의 주문은 그날이 확정되거나 종가가 저장되면 나갑니다.',
   },
   'ib-waiting-after-candles': {
     en: '{name}  {ticker} — New price data for an earlier day shows the cycle may be finished: an assumed take-profit sold the last shares. The orders sent for {date} were made before that and belong to the cycle that looks finished: if the take-profit did fill, cancel them at your broker. Settle the assumed days on the run page to start the next cycle; if the take-profit did not fill, use "Edit and book" there.',

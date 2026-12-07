@@ -1,5 +1,5 @@
-// "Edit and book" for one assumed day of an IB run: the fills the close implies as editable lines, the uncertain orders
-// to tick, and "Book", which settles the day with the lines as they stand. With no line it records that nothing filled.
+// "Edit and book" for one assumed day of an IB run: the fills the close implies as editable lines, every order of the day
+// with its mark and a tick, and "Book", which settles the day with the lines as they stand. With no line it records that nothing filled.
 // A request that fails without a refusal may have booked the day: the page is asked to re-read and the dialog stays open.
 import { useRef, useState, type FormEvent } from 'react';
 
@@ -8,18 +8,20 @@ import type { IbAssumedDayDto, IbAssumedRowDto, IbSettleFillInput, IbTakeProfitT
 import { autoFeeUsd } from '../../autofee';
 import { centsToUsdText, isoDate, priceInputValue } from '../../format';
 import { useT } from '../../i18n';
-import { Button, Modal, TableWrap, Td, Th } from '../ui';
+import { Button, Modal, TableWrap, Th } from '../ui';
 import { ibWriteErrorText } from './cycleEndText';
+import { IbAssumedOrders } from './IbAssumedOrders';
 import { IbAssumedLine, type IbAssumedLineState as Line, type IbAssumedLineText as LineText } from './IbAssumedLine';
 import { needsReread } from './ibAssumedText';
 import { ibFillChecks, type IbFillField } from './ibFillChecks';
-import { IbOrderCells, IbOrderHeads } from './IbOrderTable';
 import type { IbResent } from './ibText';
 import { useCycleEndAccept } from './useCycleEndAccept';
 
 export interface IbAssumedDialogProps {
   runId: number;
   day: IbAssumedDayDto;
+  /** The day is the finished one whose close is not stored yet: the hint says so, and an uncertain order is not known. */
+  closePending?: boolean;
   /** The fee rate of the day's cycle: the fee of a line the owner adds or changes. */
   costPpm: number;
   /** The run's take-profit type: only a run whose take-profit is `normal` has the "Filled after the close" box on its take-profit lines. */
@@ -34,11 +36,11 @@ export interface IbAssumedDialogProps {
 
 const EMPTY_LINE: LineText = { side: 'buy', shares: '', price: '', fee: '', orderKind: '' };
 
-export function IbAssumedDialog({ runId, day, costPpm, takeProfitType, onClose, onSaved }: IbAssumedDialogProps) {
+export function IbAssumedDialog({ runId, day, closePending = false, costPpm, takeProfitType, onClose, onSaved }: IbAssumedDialogProps) {
   const t = useT();
   const nextId = useRef(0);
-  const newLine = (text: LineText, limit = false, uncertain?: number, afterClose = false): Line => ({
-    id: nextId.current++, feeTouched: false, limit, uncertain, afterClose, ...text,
+  const newLine = (text: LineText, limit = false, bookIndex?: number, afterClose = false): Line => ({
+    id: nextId.current++, feeTouched: false, limit, bookIndex, afterClose, ...text,
   });
   const orderLine = (row: IbAssumedRowDto, price: string | null, fee: string): LineText => ({
     side: row.side,
@@ -48,13 +50,17 @@ export function IbAssumedDialog({ runId, day, costPpm, takeProfitType, onClose, 
     orderKind: row.kind,
   });
 
-  const uncertain = day.rows.filter((row) => row.outcome === 'uncertain');
+  // A day of a logged state or a simulator has no `book`: its rows are the orders.
+  const book = day.book ?? day.rows;
+  // The line of an order the stored prices say filled: at its fill price and fee, the box ticked when its place is after the close.
+  const filledLine = (row: IbAssumedRowDto, index: number): Line =>
+    newLine(orderLine(row, row.fillPrice, centsToUsdText(row.feeCents)), row.type === 'limit', index, row.place === 'after-close');
   // The server counts a day's filled limit orders before its close fills, each group as sent: the lines are listed in that order.
   const [lines, setLines] = useState<Line[]>(() => {
-    const filled = day.rows.filter((row) => row.outcome === 'filled');
-    const line = (row: IbAssumedRowDto) =>
-      newLine(orderLine(row, row.fillPrice, centsToUsdText(row.feeCents)), row.type === 'limit', undefined, row.place === 'after-close');
-    return [...filled.filter((row) => row.type === 'limit'), ...filled.filter((row) => row.type !== 'limit')].map(line);
+    const filled = book.flatMap((row, index) => (row.outcome === 'filled' ? [{ row, index }] : []));
+    return [...filled.filter(({ row }) => row.type === 'limit'), ...filled.filter(({ row }) => row.type !== 'limit')].map(({ row, index }) =>
+      filledLine(row, index),
+    );
   });
   const [step, setStep] = useState<'form' | 'nothing'>('form');
   const [busy, setBusy] = useState(false);
@@ -81,13 +87,20 @@ export function IbAssumedDialog({ runId, day, costPpm, takeProfitType, onClose, 
 
   const tick = (index: number, on: boolean) =>
     setLines((all) => {
-      const others = all.filter((line) => line.uncertain !== index);
+      const others = all.filter((line) => line.bookIndex !== index);
       if (!on) return others;
-      const row = uncertain[index]!;
+      const row = book[index]!;
+      // A likely order comes back as it was prefilled; any other at its order price (none for a MOC order) with the fee of the rate.
       const at = orderLine(row, row.price, '');
-      const after = others.reduce((end, line, i) => (line.limit ? i + 1 : end), 0);
-      const ticked = newLine({ ...at, fee: autoFeeUsd(at.shares, at.price, costPpm) }, true, index);
-      return [...others.slice(0, after), ticked, ...others.slice(after)];
+      const ticked =
+        row.outcome === 'filled' ? filledLine(row, index) : newLine({ ...at, fee: autoFeeUsd(at.shares, at.price, costPpm) }, row.type === 'limit', index);
+      // A limit order goes after the last limit line; a close order among the close lines at its place in the order sent (before a line the owner added).
+      const after =
+        row.type === 'limit'
+          ? others.reduce((end, line, i) => (line.limit ? i + 1 : end), 0)
+          : others.findIndex((line) => !line.limit && (line.bookIndex === undefined || line.bookIndex > index));
+      const place = after === -1 ? others.length : after;
+      return [...others.slice(0, place), ticked, ...others.slice(place)];
     });
 
   // The fills to send, or the first line that fails a client check with its message.
@@ -179,7 +192,7 @@ export function IbAssumedDialog({ runId, day, costPpm, takeProfitType, onClose, 
     <>
       <Modal title={title} onClose={onClose} wide closeOnEscape={false} dismissible={!busy}>
         <form onSubmit={submit} className="space-y-3">
-          <p className="text-sm text-muted-foreground">{t('ib.assumed.dialogHint')}</p>
+          <p className="text-sm text-muted-foreground">{closePending ? t('ib.assumed.dialogHintNoClose', { date }) : t('ib.assumed.dialogHint')}</p>
           {lines.length > 0 && (
             <TableWrap>
               <thead>
@@ -213,35 +226,14 @@ export function IbAssumedDialog({ runId, day, costPpm, takeProfitType, onClose, 
           <Button data-testid="ibAssumedAddLine" onClick={() => setLines((all) => [...all, newLine(EMPTY_LINE)])}>
             {t('ib.assumed.addLine')}
           </Button>
-          {uncertain.length > 0 && (
-            <TableWrap>
-              <thead>
-                <tr>
-                  <IbOrderHeads />
-                  <Th>
-                    <span className="sr-only">{t('ib.assumed.tick')}</span>
-                  </Th>
-                </tr>
-              </thead>
-              <tbody>
-                {uncertain.map((row, i) => (
-                  <tr key={i} data-testid={`ibAssumedUncertain-${i}`}>
-                    <IbOrderCells order={row} />
-                    <Td>
-                      <label className="inline-flex items-center gap-2">
-                        <input
-                          type="checkbox"
-                          data-testid={`ibAssumedTick-${i}`}
-                          checked={lines.some((line) => line.uncertain === i)}
-                          onChange={(e) => tick(i, e.target.checked)}
-                        />
-                        {t('ib.assumed.tick')}
-                      </label>
-                    </Td>
-                  </tr>
-                ))}
-              </tbody>
-            </TableWrap>
+          {book.length > 0 && (
+            <IbAssumedOrders
+              rows={book}
+              high={day.high}
+              closePending={closePending}
+              ticked={(i) => lines.some((line) => line.bookIndex === i)}
+              onTick={tick}
+            />
           )}
           {errorLine}
           <div className="flex items-center justify-end gap-2">

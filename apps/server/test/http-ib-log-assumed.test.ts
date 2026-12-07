@@ -38,7 +38,7 @@ describe('the IB daily log with assumed days', () => {
     ])
     const [entry] = await entries(s)
     expect(entry).toMatchObject({ id: logId, tradeDate: A_NEXT, state: { shares: 112, cycleSeq: 1, notCountedYet: null } })
-    expect(entry.state.assumedDays).toEqual(plan.assumedDays)
+    expect(entry.state.assumedDays).toEqual(plan.assumedDays.map(({ book: _b, ...d }: { book: unknown }) => d))
     expect(entry.explain).toEqual(plan.explain)
     expect(entry.explain.slice(0, 3).map((x: { code: string }) => x.code)).toEqual(['assumed-day', 'assumed-fill', 'assumed-uncertain'])
 
@@ -46,7 +46,7 @@ describe('the IB daily log with assumed days', () => {
     expect((await s.addFill(fillBody('buy', 5, '31', A_DAY, 'main'))).status).toBe(201)
     expect((await planNow(s)).assumedDays).toEqual([])
     const [later] = await entries(s)
-    expect(later.state.assumedDays).toEqual(plan.assumedDays)
+    expect(later.state.assumedDays).toEqual(plan.assumedDays.map(({ book: _b, ...d }: { book: unknown }) => d))
     expect(later.explain).toEqual(plan.explain)
   })
 

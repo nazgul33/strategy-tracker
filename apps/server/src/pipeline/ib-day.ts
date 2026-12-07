@@ -7,7 +7,7 @@ import { ensureCycle } from '../domain/ib/cycles'
 import { epochSeconds, logRow, ordersViewOf } from '../domain/ib/day-log'
 import { expectedSplitFor, expectedSplitNow } from '../domain/ib/expected-split'
 import type { IbHoldEvidence, IbRunRow } from '../domain/ib/repo-types'
-import { dayDelivery } from '../domain/ib/delivery'
+import { dayDelivery, provisionalOnly } from '../domain/ib/delivery'
 import { nyNowOf } from '../domain/ib/order-day'
 import { guardPending, liftDayHold, resendIfChanged } from '../domain/ib/resend'
 import { SENT_KINDS } from '../domain/ib/sent-orders'
@@ -169,7 +169,8 @@ async function planRun(deps: DayDeps, listed: IbRunRow, today: ISODate, pass: Pa
     const run = await pauseForSplit(repos, listed.id, today, evidence)
     if (!run) return 'nothing'
     const view = { runId: run.id, name: run.name, ticker: run.ticker, prevDate: prev2, prevClose, lastDate: prev, lastClose }
-    await notifyDay(deps, run.id, renderIbSplitHold(view, deps.digestLang), 'ib-split')
+    const provisional = await provisionalOnly(repos.ibDayLogRepo, run.id, today)
+    await notifyDay(deps, run.id, renderIbSplitHold({ ...view, provisional }, deps.digestLang), 'ib-split')
     return 'paused'
   }
   if (lastClose === null) return afterWaiting(await skippedDay(deps, listed.id, today, 'no-data', pass.retried))
@@ -248,7 +249,8 @@ async function sendAgain(deps: DayDeps, run: IbRunRow, today: ISODate): Promise<
 async function holdForJump(deps: DayDeps, id: number, today: ISODate, block: Extract<IbSplitBlock, { kind: 'jump' }>): Promise<Outcome> {
   const held = await pauseForJump(deps.repos, id, today, block)
   if (!held) return 'nothing'
-  await notifyDay(deps, id, renderIbSplitHold(held.view, deps.digestLang), 'ib-split')
+  const provisional = await provisionalOnly(deps.repos.ibDayLogRepo, id, today)
+  await notifyDay(deps, id, renderIbSplitHold({ ...held.view, provisional }, deps.digestLang), 'ib-split')
   return 'paused'
 }
 

@@ -3,7 +3,7 @@ import * as s from './schema'
 import type { Db } from './db-type'
 import { getMrRunRepos } from './repos-mr-runs'
 import { getSimRepo } from './repos-sim'
-import { getBarRepos } from './repos-bars'
+import { getBarRepos, type DailyChanged } from './repos-bars'
 import { getPriceSplitRepos } from './repos-price-splits'
 import { getPriceBarRepos } from './repos-price-bars'
 import { getSplitCalendarRepos } from './repos-split-calendar'
@@ -18,7 +18,7 @@ import type {
   NotificationRepo, OrderRepo, OrderRecord, PendingRepo, PendingRow,
 } from '../domain/repo-types'
 
-export function getRepos(db: Db) {
+export function getRepos(db: Db, opts: { onDailyChanged?: DailyChanged } = {}) {
   const { runRepo, bucketRepo } = getMrRunRepos(db)
 
   const orderRepo = {
@@ -174,6 +174,6 @@ export function getRepos(db: Db) {
     },
   }
   const simRepo = getSimRepo(db)
-  const { priceHistoryRepo, barCoverageRepo } = getBarRepos(db)
+  const { priceHistoryRepo, barCoverageRepo } = getBarRepos(db, { onDailyChanged: opts.onDailyChanged })
   return { runRepo, orderRepo, fillRepo, priceHistoryRepo, barCoverageRepo, ...getPriceSplitRepos(db), ...getPriceBarRepos(db), ...getSplitCalendarRepos(db), pendingRepo, correctionRepo, captureRepo, ledgerRepo, notificationRepo, bucketRepo, settingsRepo, poolEditRepo, simRepo, ...getVisionRepos(db), ...getVrRepos(db), ...getIbRepos(db), ...getIbSimRepos(db), ...getCaptureChoiceRepos(db) }
 }

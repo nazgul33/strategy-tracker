@@ -15,6 +15,7 @@ import { t } from '../packages/telegram/src/i18n'
 import { jsonOf, type E2eCtx } from './e2e-ctx'
 import { checkAssumedDays } from './e2e-ib-assumed-days'
 import { checkAssumedEnd } from './e2e-ib-assumed-end'
+import { checkCorrectedClose } from './e2e-ib-assumed-closes'
 import {
   A, AQ, AQ_COST_PPM, AQ_NAME, AQ_POOL_CENTS, AQ_SPLITS, booksOf, evening, feeOf, fill, filledLine, hasBlock, makeAssumedKit, morning, notFilledLine, orderLine, orderLinesIn,
   pressButton, px, usd, type Ledger, type OrderWire,
@@ -29,6 +30,7 @@ export async function checkIbAssumed(c: E2eCtx, dayDeps: DayDeps, httpDeps: Http
     await settleWithButton(k)
     await checkAssumedDays(k, ledger)
     await checkAssumedEnd(k, ledger)
+    await checkCorrectedClose(k, ledger)
   } finally {
     k.restore()
   }

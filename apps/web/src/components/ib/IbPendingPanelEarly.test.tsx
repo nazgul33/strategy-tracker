@@ -30,9 +30,7 @@ afterAll(() => {
 });
 
 const EARLY_1000 =
-  '2026-12-08: take-profit assumed filled (price reached in the half hour from 10:00, regular session); the rest is judged at the close.';
-const EARLY_1730 =
-  '2026-12-07: take-profit assumed filled (price reached in the half hour from 17:30, after hours); the rest is judged at the close.';
+  '2026-12-10: take-profit assumed filled (price reached in the half hour from 10:00, regular session); the rest is judged at the close.';
 
 describe('IbPendingPanel early days', () => {
   let container: HTMLDivElement;
@@ -60,19 +58,16 @@ describe('IbPendingPanel early days', () => {
   });
 
   it('names an early day whose take-profit is assumed, above the assumed days', async () => {
-    await mount({ early: [ibEarly({ date: '2026-12-08' })] });
-    expect(early()).toEqual([['ibEarlyPending-2026-12-08', EARLY_1000]]);
-    const line = byId('ibEarlyPending-2026-12-08')!;
+    await mount({ early: [ibEarly({ date: '2026-12-10' })] });
+    expect(early()).toEqual([['ibEarlyPending-2026-12-10', EARLY_1000]]);
+    const line = byId('ibEarlyPending-2026-12-10')!;
     const firstDay = byId('ibAssumedDay-2026-12-07')!;
     expect(line.compareDocumentPosition(firstDay) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('has a line for each early day with the time of its own candle', async () => {
-    await mount({ early: [ibEarly({ date: '2026-12-07', seen: SEEN_1730, place: 'after-close' }), ibEarly({ date: '2026-12-08' })] });
-    expect(early()).toEqual([
-      ['ibEarlyPending-2026-12-07', EARLY_1730],
-      ['ibEarlyPending-2026-12-08', EARLY_1000],
-    ]);
+  it("has a line only for the order day's early sale", async () => {
+    await mount({ early: [ibEarly({ date: '2026-12-09', seen: SEEN_1730, place: 'after-close' }), ibEarly({ date: '2026-12-10' })] });
+    expect(early()).toEqual([['ibEarlyPending-2026-12-10', EARLY_1000]]);
   });
 
   it('has no line for an early day that is not assumed, nor for a plan with no early day', async () => {
@@ -84,7 +79,7 @@ describe('IbPendingPanel early days', () => {
 
   it('does not say that no day runs on assumed fills while an early take-profit is assumed', async () => {
     const EMPTY = 'No day is running on assumed fills.';
-    await mount({ assumedDays: [], early: [ibEarly({ date: '2026-12-08' })] });
+    await mount({ assumedDays: [], early: [ibEarly({ date: '2026-12-10' })] });
     expect(early()).toHaveLength(1);
     expect(container.textContent).not.toContain(EMPTY);
     await mount({ assumedDays: [], early: [] });

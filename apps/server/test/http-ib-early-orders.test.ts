@@ -58,7 +58,7 @@ describe('an orders message sent while the day\'s take-profit is assumed or book
     expect(typed.status).toBe(201)
     expect((await s.req('POST', `/api/ib/runs/${s.runId}/resend`, {})).body.sent).toBe(true)
     const text = s.f.sent[1]!.text
-    expect(text).toContain("Today's take-profit is already booked as filled. Do not place the take-profit below.")
+    expect(text).toContain("Today's take-profit already has a booked fill. Place the take-profit below only for shares that order did not sell.")
     expect(text).not.toContain('already assumed')
   })
 

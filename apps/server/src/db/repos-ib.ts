@@ -262,6 +262,9 @@ export function getIbRepos(db: Db): IbRepos {
     async put(runId, tradeDate, kind) {
       await db.insert(s.ibDayNotices).values({ runId, tradeDate, kind }).onDuplicateKeyUpdate({ set: { runId: sql`${s.ibDayNotices.runId}` } })
     },
+    async remove(runId, tradeDate, kind) {
+      await db.delete(s.ibDayNotices).where(and(eq(s.ibDayNotices.runId, runId), eq(s.ibDayNotices.tradeDate, tradeDate), eq(s.ibDayNotices.kind, kind)))
+    },
   } satisfies IbDayNoticeRepo
 
   const { ibSettledDayRepo, ibSettleRepo } = getIbSettleRepos(db)

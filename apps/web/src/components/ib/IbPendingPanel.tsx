@@ -29,7 +29,8 @@ export function IbPendingPanel({ runId, detail, onChanged }: IbPendingPanelProps
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<IbSettleResultDto | null>(null);
-  const [editing, setEditing] = useState<IbAssumedDayDto | null>(null);
+  // The day being edited; `closePending`: it is the finished day whose close is not stored yet.
+  const [editing, setEditing] = useState<{ day: IbAssumedDayDto; closePending: boolean } | null>(null);
   // What "Edit and book" said of the changed orders; null when it sent none.
   const [handResent, setHandResent] = useState<IbResent | null>(null);
   // `busy` is the state of the render a handler was made in; this also stops a second call made before the next render.
@@ -55,7 +56,10 @@ export function IbPendingPanel({ runId, detail, onChanged }: IbPendingPanelProps
 
   const { assumedDays: days } = detail.plan;
   const notCountedYet = notCountedYetText(t, detail.plan);
+  const closePendingDay = detail.plan.closePendingDay ?? null;
   const earlyAssumed = (detail.plan.early ?? []).filter((e) => e.why === 'assumed');
+  // One line per early day: the order day's has this line, the not-counted-yet day's is in its own line and a no-close day's in its flag text.
+  const earlyToday = earlyAssumed.filter((e) => e.date === detail.plan.date);
   const unflagged = days.filter((d) => d.flag === null).length;
   const through = assumedThrough(days);
   // A run that existed before the upgrade assumes from a later day than its cycle's start.
@@ -100,7 +104,7 @@ export function IbPendingPanel({ runId, detail, onChanged }: IbPendingPanelProps
     <section data-testid={`ibAssumedDay-${day.date}`} className="space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-semibold tabular-nums">{assumedDayHead(t, day)}</h3>
-        <Button data-testid={`ibEditAndBook-${day.date}`} disabled={blocked} onClick={() => setEditing(day)}>
+        <Button data-testid={`ibEditAndBook-${day.date}`} disabled={blocked} onClick={() => setEditing({ day, closePending: false })}>
           {t('ib.assumed.editAndBook')}
         </Button>
       </div>
@@ -108,7 +112,7 @@ export function IbPendingPanel({ runId, detail, onChanged }: IbPendingPanelProps
         <IbAssumedDayTable day={day} />
       ) : (
         <p data-testid={`ibAssumedFlag-${day.date}`} className="text-sm text-warning">
-          {assumedFlagText(t, day.flag)}
+          {assumedFlagText(t, day.flag, earlyAssumed.find((e) => e.date === day.date))}
         </p>
       )}
       {rows}
@@ -125,9 +129,19 @@ export function IbPendingPanel({ runId, detail, onChanged }: IbPendingPanelProps
       {notCountedYet !== null && (
         <p data-testid="ibNotCountedYet" className="text-sm text-muted-foreground">
           {notCountedYet}
+          {closePendingDay !== null && (
+            <Button
+              data-testid={`ibEditAndBook-${closePendingDay.date}`}
+              className="ml-2"
+              disabled={blocked}
+              onClick={() => setEditing({ day: closePendingDay, closePending: true })}
+            >
+              {t('ib.assumed.editAndBook')}
+            </Button>
+          )}
         </p>
       )}
-      {earlyAssumed.map((e) => (
+      {earlyToday.map((e) => (
         <p key={e.date} data-testid={`ibEarlyPending-${e.date}`} className="text-sm text-muted-foreground">
           {earlyPendingText(t, e)}
         </p>
@@ -211,7 +225,8 @@ export function IbPendingPanel({ runId, detail, onChanged }: IbPendingPanelProps
       {editing !== null && (
         <IbAssumedDialog
           runId={runId}
-          day={editing}
+          day={editing.day}
+          closePending={editing.closePending}
           costPpm={detail.cycle.costPpm}
           takeProfitType={detail.run.settings.takeProfitType}
           onClose={() => setEditing(null)}

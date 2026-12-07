@@ -134,7 +134,7 @@ stateDiagram-v2
   asm --> set: settle, fill, accepted cycle end
   flag --> set: Edit and book, a fill
   od --> set: a fill
-  ncy --> set: a fill
+  ncy --> set: Edit and book, a fill
   set --> asm: Undo, or its settling fill removed
 ```
 
@@ -148,7 +148,7 @@ stateDiagram-v2
 | flagged | assumed | its close stored (`no-close`), or the books fit with it again (`misfit`) | `assumption`, `daysThatGiveWay` |
 | order day, not counted yet | same, take-profit assumed | a stored candle shows the take-profit reached, `why` `assumed` ([the day itself](assumed.md#the-day-itself-early-take-profits)) | `earlyDaysOf` |
 | assumed | settled | "Filled as assumed", unflagged days only, mark `assumed` ([settles](settles.md#filled-as-assumed)) | `settleAsAssumed` |
-| assumed or flagged | settled | "Edit and book", mark `manual` ([edit](settles.md#edit-and-book)) | `settleByHand` |
+| assumed, flagged or not counted yet | settled | "Edit and book", mark `manual`; the close stored later changes nothing ([edit](settles.md#edit-and-book)) | `settleByHand` |
 | assumed or flagged | settled | an accepted cycle end books the open days before M, mark `assumed`; a flagged one blocks it ([blocks](writes.md#an-end-that-a-day-blocks)) | `closingOf` |
 | any | settled | a booked fill of the day that is not a take-profit fill, typed or confirmed: no mark ([no mark](writes.md#a-typed-fill-writes-no-mark)) | `isSettled` |
 | settled | assumed | the Undo of its settle ([Undo](settles.md#undo-the-latest-settle)), or the delete, move or kind change of the last fill that settled it | `undoIbSettle` |

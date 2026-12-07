@@ -70,7 +70,7 @@ describe('IbSummary: the books and the position the orders were computed from', 
     expect(stat('Cash')).toBe('$9,131.20');
     expect(stat('Average price')).toBe('$61.50');
     expect(basis()!.textContent).toBe(
-      "Today's orders were computed from the position before today's fills: 98 shares, cash $5,131.20, average $60.86.",
+      "Mode, T, the star figures, the unit or daily budget and this day's orders are worked out from the position before today's fills: 98 shares, cash $5,131.20, average $60.86.",
     );
     expect(container.querySelector('[data-testid="ibAssumedIncluded"]')).not.toBeNull();
   });
@@ -86,7 +86,7 @@ describe('IbSummary: the books and the position the orders were computed from', 
     expect(stat('Cash')).toBe('$4,000.00');
     expect(stat('Average price')).toBe('$60.86');
     expect(basis()!.textContent).toBe(
-      "Today's orders were computed from the position before today's fills: 8 shares, cash $5,131.20, average $60.86.",
+      "Mode, T, the star figures, the unit or daily budget and this day's orders are worked out from the position before today's fills: 8 shares, cash $5,131.20, average $60.86.",
     );
   });
 

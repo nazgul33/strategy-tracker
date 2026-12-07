@@ -13,8 +13,8 @@ import type { IbCorrectionRow, IbCycleRow } from './repo-types'
  */
 export type IbEarlyWhy = 'assumed' | 'misfit' | 'booked'
 /**
- * A day whose close is not counted yet (the order day itself, or the day not counted yet) whose take-profit the stored candles show reached.
- * Nothing else of the day is judged. `seen` is always a candle: the daily high is not stored yet.
+ * A day whose close is not counted (the order day itself, the day not counted yet, or a `no-close` day whose close is not stored) whose
+ * take-profit the stored candles show reached. Nothing else of the day is judged. `seen` is always a candle: no stored high is used.
  */
 export interface IbEarlyDay {
   date: ISODate; order: IbOrder; seen: Extract<IbSeen, { by: 'candle' }>; place: 'before-close' | 'after-close'; why: IbEarlyWhy; fill: IbFill | null
@@ -22,7 +22,7 @@ export interface IbEarlyDay {
 
 interface EarlyInput {
   parts: IbParts; cycle: IbCycleRow; corrections: readonly IbCorrectionRow[]
-  /** The days that may be early, ascending: the day not counted yet and the order day, whichever of them there is. */
+  /** The days that may be early, ascending: the `no-close` days, the day not counted yet and the order day, whichever of them there are. */
   dates: readonly ISODate[]
   settled: (day: ISODate) => boolean
   priceSplits: readonly IbPriceSplit[]

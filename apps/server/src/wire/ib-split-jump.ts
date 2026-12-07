@@ -1,6 +1,7 @@
 import { renderIbSplitHold } from '@st/telegram/ib'
 import { normTicker } from '../domain/ticker'
 import { etTime } from '../domain/ny-time'
+import { provisionalOnly } from '../domain/ib/delivery'
 import { expectedSplitFor } from '../domain/ib/expected-split'
 import { nyNowOf } from '../domain/ib/order-day'
 import type { IbRunRow } from '../domain/ib/repo-types'
@@ -18,7 +19,7 @@ type JumpBlock = Extract<IbSplitBlock, { kind: 'jump' }>
  * pre-market price in a split band against the morning's last close and the run holds shares. The merge and books blocks come first
  * (`splitBlockFor`) and a calendar entry that blocks the plan comes before the jump, so a run blocked by either is not held. Under the run
  * lock the run is read and judged; outside it `pauseForJump` pauses it with the evidence and one message goes out (kind `ib-split`),
- * which says to cancel the orders sent today when there are some. Answers the ids held. Never throws; a run that goes wrong is logged
+ * which says to cancel the orders sent today when there are some (or, with only a provisional row sent today, that provisional orders went out). Answers the ids held. Never throws; a run that goes wrong is logged
  * and the others go on.
  */
 export async function holdSplitJumps(env: ReplaceEnv, ticker: string, runs: readonly IbRunRow[]): Promise<number[]> {
@@ -33,7 +34,8 @@ export async function holdSplitJumps(env: ReplaceEnv, ticker: string, runs: read
         if (paused === null) continue
         held.push(listed.id)
         const sentAt = await sentTime(env, listed.id, now.today)
-        await broadcastNotice(env.notify, listed.id, renderIbSplitHold({ ...paused.view, sentAt }, env.lang), { kind: 'ib-split' })
+        const provisional = await provisionalOnly(env.repos.ibDayLogRepo, listed.id, now.today)
+        await broadcastNotice(env.notify, listed.id, renderIbSplitHold({ ...paused.view, sentAt, provisional }, env.lang), { kind: 'ib-split' })
       } catch (e) {
         console.error('[ib-split-jump] run failed:', { runId: listed.id }, String(e))
       }
