@@ -9,7 +9,7 @@ Main code: `apps/server/src/domain/ib/day-log.ts`, `apps/server/src/domain/ib/se
 2. The same row of the order day is compared with the plan to say whether the orders at the broker still stand: `sentAgainst` answers `none` (nothing sent for the plan's day), `same` or `differs` (also for an unreadable row, and for a blocked plan against a row that has orders). It is the run detail's `sent`, and `resendIfChanged` reads it.
 3. A `morning` or `resend` row for today tells that the run was served.
 
-`logRow` leaves out of a row's state the plan's `closePendingDay` and each assumed day's `book` (both are read again from the day's sent row, never stored); it keeps `takeProfitBooked` (a row logged before it was kept lacks it: read as false) and each row's `highReached`. [The assumed day](assumed.md#an-assumed-day) says what `book` and `closePendingDay` hold.
+`logRow` leaves out of a row's state the plan's `closePendingDay` and each assumed day's `book` (both are read again from the day's sent row, never stored); it keeps `takeProfitBooked` (a row logged before it was kept lacks it) and each row's `highReached`. [The assumed day](assumed.md#an-assumed-day) says what `book` and `closePendingDay` hold.
 - Code: `apps/server/src/domain/ib/day-log.ts` (`logRow`), `apps/server/src/domain/ib/view.ts` (`sentAgainst`), `apps/server/src/domain/ib/resend.ts` (`resendIfChanged`), `apps/server/src/domain/ib/sent-orders.ts` (`ordersOf`)
 - Tests: `apps/server/test/ib-load.test.ts`, `apps/server/test/ib-view.test.ts`
 

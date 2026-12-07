@@ -131,7 +131,7 @@ const shapingOf = (r: IbRunRow): IbShaping => ({
  * `ensureCycle`'s too and is set on an `unsettled` plan only (absent: null).
  * `assumedSplits` is `assumedSplitViews`' and is kept on a blocked plan too.
  * `assumedDays`, `notCountedYet` and `early` are `assumedForPlan`'s, and so are `closePendingDay` and `takeProfitBooked` (both optional): they are kept on a blocked plan too, and the steps that explain the days
- * come before the plan's own, which a blocked plan does not have. All four are required: a caller that has none passes none, on purpose.
+ * come before the plan's own, which a blocked plan does not have. `assumedDays`, `notCountedYet` and `early` are required (a caller that has none passes none, on purpose); the other two are optional.
  * `expectedSplit` is `expectedSplitFor`'s, required for the same reason: a plan read back as it was logged passes none. With one, a plan
  * that is not `paused` is `split-expected` and has no orders, whatever the closes and the cycle say.
  * `splitPending` is `readForPlan`'s (default false: a caller that does not read the pending splits): while set, a plan that is not `paused`
