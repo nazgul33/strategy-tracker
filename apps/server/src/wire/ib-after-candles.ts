@@ -31,7 +31,7 @@ async function tellWaiting(run: IbRunRow, deps: DayDeps, read: IbSendDeps, dates
   if (!stillCurrent()) return false
   const view = { runId: run.id, name: run.name, ticker: run.ticker, date: plan.date, ...assumedLinesOf(plan) }
   const text = ibOrdersNotice(run.id, renderIbWaitingAfterCandles(view, deps.digestLang), plan, deps.digestLang)
-  const { recorded } = await notifyDay(deps, run.id, text, 'ib-skipped')
+  const { recorded } = await notifyDay(deps, run.id, text, 'ib-waiting')
   if (recorded < 1) return false
   await ibDayNoticeRepo.put(run.id, plan.date, WAITING)
   return true

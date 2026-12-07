@@ -184,12 +184,12 @@ async function planRun(deps: DayDeps, listed: IbRunRow, today: ISODate, pass: Pa
     if (!run || run.status !== 'active') return null
     if (await repos.ibDayLogRepo.latestForDate(run.id, today, SENT_KINDS)) return null
     const ref = await repos.ibRefPriceRepo.get(listed.ticker, today)
-    const { parts, cycle, morning, waiting } = await ensureCycle(run, repos, today)
+    const { parts, cycle, morning, waiting, waitingClose } = await ensureCycle(run, repos, today)
     const assumed = assumedForPlan(assumption(parts, cycle), today)
     const expectedSplit = await expectedSplitFor(parts, repos, today)
     const splitBlock = splitBlockFor(parts, ref, morning, today, today)
     const plan = planView({
-      run, cycle, morning, storedRef: ref, date: today, waiting, assumedSplits: assumedSplitViews(parts, cycle), ...assumed, expectedSplit, splitBlock,
+      run, cycle, morning, storedRef: ref, date: today, waiting, waitingClose, assumedSplits: assumedSplitViews(parts, cycle), ...assumed, expectedSplit, splitBlock,
       splitMismatches: splitMismatchViews(parts, cycle),
     })
     if (plan.blocked === 'paused') {

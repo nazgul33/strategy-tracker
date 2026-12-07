@@ -4,7 +4,7 @@ Read with: [telegram.md](telegram.md), [morning.md](morning.md), [split-expected
 Main code: `apps/server/src/pipeline/ib-day-skip.ts`, `packages/telegram/src/ib.ts`, `packages/telegram/src/i18n-ib.ts`
 
 ## Skipped-day messages
-The first pass that finds a run blocked sends one message for the skipped day ([morning.md](morning.md#skipped-days-waits-and-the-replan)), kind `ib-skipped`, by `renderIbSkipped`, with the retry line (and the held line) whose `until` is `retryUntilOf` of the day; later passes send nothing. The message takes a send turn right after the `skipped` row and is sent after the lock, once the turn comes, so that the orders a trigger sends right after it arrive behind it; the turn is done whatever the text build or the send does ([the turns](../../shared/runs-and-locks.md#send-turns-one-runs-messages-in-row-order)). The head says "No orders yet today ({date})" (Korean "오늘({date}) 주문이 아직 나가지 않았습니다"): the orders may still go out later the same day.
+The first pass that finds a run blocked sends one message for the skipped day ([morning.md](morning.md#skipped-days-waits-and-the-replan)), kind `ib-skipped` (`ib-waiting` for the `unsettled` message: the label only names the message in the log line of a failed insert or send), by `renderIbSkipped`, with the retry line (and the held line) whose `until` is `retryUntilOf` of the day; later passes send nothing. The message takes a send turn right after the `skipped` row and is sent after the lock, once the turn comes, so that the orders a trigger sends right after it arrive behind it; the turn is done whatever the text build or the send does ([the turns](../../shared/runs-and-locks.md#send-turns-one-runs-messages-in-row-order)). The head says "No orders yet today ({date})" (Korean "오늘({date}) 주문이 아직 나가지 않았습니다"): the orders may still go out later the same day.
 
 | Reason | Key | Says |
 | --- | --- | --- |
@@ -12,6 +12,7 @@ The first pass that finds a run blocked sends one message for the skipped day ([
 | `no-funds` | `ib-skipped-no-funds` | not enough cash to start a new cycle; close this run and start a new one (unchanged: "No orders today", the day counts as a skipped day, no retry and no hold) |
 | `split-pending` | `ib-skipped-split-pending` | the provider reports a split, but the price history could not be refreshed; the orders go out by themselves once the split is recorded |
 | `unsettled` | `ib-skipped-unsettled` | the cycle looks finished, but assumed days or an assumed split before its end are not settled yet; settle them on the run page to start the next cycle, its orders then go out (the head of the waiting message) |
+| `unsettled`, waiting for a close only | `ib-skipped-unsettled-close` | the cycle looks finished, but the close of {day} is not stored yet, so that day cannot be settled now; once its close is stored, settle it on the run page to start the next cycle, its orders then go out. `{day}` is the plan's `waitingClose`, passed as `closeDay` (`waitingNotice`); the retry line and the waiting body follow as for `unsettled`, and no day hold is written |
 | `split-expected` | `ib-skipped-split-expected` | below |
 | `split-merge` | `ib-skipped-split-merge` | the owner's split of {ownerOn} and the provider's of {providerOn} may be one; decide on the run's page, the orders go out as soon as you do |
 | `split-books` | `ib-skipped-split-books` | the assumed split of {effectiveOn} leaves the books below zero; answer fix shares and price, or no split; the orders go out as soon as you do |
@@ -20,7 +21,7 @@ The first pass that finds a run blocked sends one message for the skipped day ([
 
 The Korean of `ib-skipped-split-merge` writes the owner's day as "{ownerOn}자로 직접 입력한", so the particle does not depend on how the date is read (a particle after a placeholder must not depend on its last syllable).
 - Code: `packages/telegram/src/ib.ts` (`renderIbSkipped`, `renderIbWaiting`), `packages/telegram/src/i18n-ib.ts` (`IB_CATALOG`), `apps/server/src/pipeline/ib-day-skip.ts` (`skippedDay`, `waitingNotice`)
-- Tests: `packages/telegram/test/ib-skipped.test.ts`, `packages/telegram/test/ib-split-texts.test.ts` (the pre-market hold and the `split-merge` and `split-books` skipped texts, not the merge notices), `packages/telegram/test/ib-assumed-days.test.ts`
+- Tests: `packages/telegram/test/ib-skipped-close.test.ts`, `apps/server/test/ib-day-waiting-close.test.ts`, `packages/telegram/test/ib-skipped.test.ts`, `packages/telegram/test/ib-split-texts.test.ts` (the pre-market hold and the `split-merge` and `split-books` skipped texts, not the merge notices), `packages/telegram/test/ib-assumed-days.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-06-ib-split-mornings-design.md` (Texts)
 
 ## The retry and held lines

@@ -120,7 +120,7 @@ export function IbOrdersPanel({ detail, onChanged }: IbOrdersPanelProps) {
       {plan.blocked !== null ? (
         <>
           <p data-testid="ibBlocked" className="text-sm">
-            {blockedText(t, plan.blocked)}
+            {blockedText(t, plan.blocked, plan.waitingClose)}
           </p>
           {apartNote}
           {detail.sent === 'differs' && (

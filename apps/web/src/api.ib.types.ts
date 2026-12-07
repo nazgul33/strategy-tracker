@@ -191,6 +191,8 @@ export interface IbPlanDto {
   assumedDays: IbAssumedDayDto[];
   /** The newest finished day whose close is not stored yet; it is not one of the days. */
   notCountedYet: string | null;
+  /** On an `unsettled` plan: the day whose close is not stored yet, when the plan waits for that close only; null otherwise. */
+  waitingClose: string | null;
   /** The days whose take-profit alone is assumed from the candles before their close is counted (and the ones that are not, with `why`). */
   early: IbEarlyDto[];
   /** The calendar entry no answer covers yet; set while the plan is `split-expected` (and also for a paused run, which is `paused`). */
@@ -251,18 +253,19 @@ export interface IbRunDetailDto {
 
 /**
  * The plan as it was logged: without its orders and explanation, plus the cycle it belongs to.
- * `assumedSplits` is missing in a row logged before splits were assumed, `assumedDays` and `notCountedYet` in one logged before fills were,
+ * `assumedSplits` is missing in a row logged before splits were assumed, `assumedDays` and `notCountedYet` in one logged before fills were, `waitingClose` in one logged before a wait for a close was told,
  * `expectedSplit` in one logged before the split calendar, `early` in one logged before the candles were read, `splitBlock` and `splitMismatches` in one
  * logged before split holds were worded.
  */
 export type IbLogStateDto = Omit<
   IbPlanDto,
-  'orders' | 'explain' | 'assumedSplits' | 'assumedDays' | 'notCountedYet' | 'early' | 'expectedSplit' | 'splitBlock' | 'splitMismatches'
+  'orders' | 'explain' | 'assumedSplits' | 'assumedDays' | 'notCountedYet' | 'waitingClose' | 'early' | 'expectedSplit' | 'splitBlock' | 'splitMismatches'
 > & {
   cycleSeq: number;
   assumedSplits?: IbAssumedSplitDto[];
   assumedDays?: IbAssumedDayDto[];
   notCountedYet?: string | null;
+  waitingClose?: string | null;
   early?: IbEarlyDto[];
   expectedSplit?: IbExpectedSplitDto | null;
   splitBlock?: IbSplitBlockDto | null;

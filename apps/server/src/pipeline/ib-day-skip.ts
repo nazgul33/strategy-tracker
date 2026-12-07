@@ -60,12 +60,12 @@ export async function skippedDay(deps: DayDeps, id: number, today: ISODate, aske
     const fresh = await repos.ibRunRepo.get(id)
     if (!fresh || fresh.status !== 'active') return null
     if (await repos.ibDayLogRepo.latestForDate(id, today, SENT_KINDS)) return null
-    const { parts, cycle, morning: replayed, waiting } = await ensureCycle(fresh, repos, today)
+    const { parts, cycle, morning: replayed, waiting, waitingClose } = await ensureCycle(fresh, repos, today)
     const morning = asked === 'split-pending' ? { ...replayed, lastClose: null } : replayed
     const assumed = assumedForPlan(assumption(parts, cycle), today)
     const expectedSplit = await expectedSplitFor(parts, repos, today)
     const plan = planView({
-      run: fresh, cycle, morning, storedRef: null, date: today, waiting, assumedSplits: assumedSplitViews(parts, cycle), ...assumed, expectedSplit,
+      run: fresh, cycle, morning, storedRef: null, date: today, waiting, waitingClose, assumedSplits: assumedSplitViews(parts, cycle), ...assumed, expectedSplit,
       splitBlock: splitBlockFor(parts, null, morning, today, today), splitMismatches: splitMismatchViews(parts, cycle),
     })
     if (plan.blocked === null) return retried ? ('failed' as const) : ('replan' as const)
@@ -85,7 +85,7 @@ export async function skippedDay(deps: DayDeps, id: number, today: ISODate, aske
       ? waitingNotice(view, step.plan, deps)
       : renderIbSkipped({ ...view, reason: step.reason, expected: step.plan.expectedSplit ?? undefined, split: splitBlockLine(step.plan.splitBlock) ?? undefined }, deps.digestLang)
     await step.turn.wait()
-    await notifyDay(deps, id, text, 'ib-skipped')
+    await notifyDay(deps, id, text, step.reason === 'unsettled' ? 'ib-waiting' : 'ib-skipped')
     return 'skipped'
   } finally {
     step.turn.done()
@@ -112,9 +112,13 @@ export async function unsentAtFinal(deps: DayDeps, runs: readonly IbRunRow[], to
   }
 }
 
-/** The skip line of a waiting run, the assumed splits and days of its plan as the orders message words them, and their buttons. */
+/**
+ * The skip line of a waiting run (the head of a plan that waits for a close only names that day, `closeDay`), the assumed splits and days of its
+ * plan as the orders message words them, and their buttons.
+ */
 export function waitingNotice(
   view: { runId: number; name: string; ticker: string; date: ISODate; until?: string }, plan: IbPlanView, deps: DayDeps,
 ): NoticeText {
-  return ibOrdersNotice(view.runId, renderIbWaiting({ ...view, ...assumedLinesOf(plan) }, deps.digestLang), plan, deps.digestLang)
+  const closeDay = plan.waitingClose === null ? {} : { closeDay: plan.waitingClose }
+  return ibOrdersNotice(view.runId, renderIbWaiting({ ...view, ...closeDay, ...assumedLinesOf(plan) }, deps.digestLang), plan, deps.digestLang)
 }

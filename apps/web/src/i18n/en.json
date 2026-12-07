@@ -220,6 +220,7 @@
   "ib.blocked.splitMerge": "No orders for this day: a split you entered and the provider's split a few days apart may be the same split, and both count now. Decide above.",
   "ib.blocked.splitPending": "No orders for this day: the price provider reported a split that is not recorded yet. The orders go out by themselves once it is recorded.",
   "ib.blocked.unsettled": "The cycle looks finished, but assumed days or an assumed split before its end are not settled yet. Settle them to start the next cycle.",
+  "ib.blocked.unsettledClose": "The cycle looks finished, but the close of {day} is not stored yet, so that day cannot be settled now. Once its close is stored, settle it to start the next cycle.",
   "ib.budgetSource.allCash": "all the cash (splits − T is 1 or less)",
   "ib.budgetSource.budget": "cash ÷ (splits − T)",
   "ib.budgetSource.cash": "all the cash (less than one unit is left)",

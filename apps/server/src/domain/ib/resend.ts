@@ -35,9 +35,9 @@ export function liftDayHold(repos: { ibHoldRepo: Pick<IbHoldRepo, 'removeDayHold
 
 /** Inside the run lock: the order day's plan as the run page shows it, with what it was read from. */
 export async function orderDayPlan(run: IbRunRow, deps: IbPlanDeps): Promise<OrderDayPlan> {
-  const { parts, cycle, morning, waiting, target, expectedSplit, storedRef, splitBlock, splitPending } = await readForPlan(run, deps)
+  const { parts, cycle, morning, waiting, waitingClose, target, expectedSplit, storedRef, splitBlock, splitPending } = await readForPlan(run, deps)
   const plan = planView({
-    run: parts.run, cycle, morning, storedRef, date: target, waiting, assumedSplits: assumedSplitViews(parts, cycle),
+    run: parts.run, cycle, morning, storedRef, date: target, waiting, waitingClose, assumedSplits: assumedSplitViews(parts, cycle),
     ...assumedForPlan(assumption(parts, cycle), target), expectedSplit, splitBlock, splitMismatches: splitMismatchViews(parts, cycle), splitPending,
   })
   return { parts, cycle, plan }

@@ -44,7 +44,7 @@ export function IbLogState({ state: s, title }: { state: IbLogStateDto; title?: 
         </div>
       )}
       {s.provisional && <p className="text-sm text-warning">{t('ib.provisional')}</p>}
-      {s.blocked !== null && <p className="text-sm">{blockedText(t, s.blocked)}</p>}
+      {s.blocked !== null && <p className="text-sm">{blockedText(t, s.blocked, s.waitingClose ?? null)}</p>}
       {s.warnings.length > 0 && (
         <ul className="list-disc space-y-1 pl-5 text-sm text-warning">
           {s.warnings.map((w) => (
