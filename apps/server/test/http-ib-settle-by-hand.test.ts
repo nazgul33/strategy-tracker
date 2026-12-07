@@ -119,9 +119,10 @@ describe('IB "Edit and book"', () => {
     // The lock comes before the day's own rules: a day of an earlier cycle is `ib-cycle-closed`.
     expect([FRI, await s.settleByHand(FRI, [])]).toEqual([FRI, refused('ib-cycle-closed')])
     expect(s.stored()).toEqual(before)
-    // Decision 2: the day not counted yet is booked like an assumed day.
+    // Decision 2: the day not counted yet is booked like an assumed day. Its row was sent under cycle 1 (the fixture's default cycleSeq),
+    // before the sell-out opened cycle 2 on A_NEXT: a pending day sent under an older cycle number is booked, as an old-cycle day is.
     expect(await s.settleByHand(A_NEXT, [])).toEqual({ status: 201, body: { ids: [], resent: false, delivered: false } })
-    expect(s.f.ib.settled).toContainEqual(expect.objectContaining({ tradeDate: A_NEXT, how: 'manual' }))
+    expect(s.marks()).toEqual([[FRI, 'assumed'], [A_NEXT, 'manual']])
   })
 
   it('refuses 51 fills', async () => {
