@@ -12,7 +12,7 @@ An IB run's books count assumed fills next to the booked ones. They are worked o
 ## An assumed day
 An assumed day is a trading day of the run's latest cycle, on or after the cycle's start and the run's `assume_from`, before the order day (`parts.assumeBefore`), with sent orders, that is not settled. With `assume_from` null nothing is assumed (every day reads as settled); a new run gets its start date.
 
-A day is settled by a row in `ib_settled_days` (a mark) or by a booked fill dated that day whose order kind is not `take-profit`. A booked take-profit fill stands in for that day's take-profit order only: that row reads `booked` and the rest of the day stays assumed.
+A day is settled by a row in `ib_settled_days` (a mark) or by a booked fill dated that day whose order kind is not `take-profit`. A booked take-profit fill stands in for that day's take-profit order only: that row reads `booked` and the rest of the day stays assumed, so its other rows follow the day's close when that changes. A settled day is never re-assumed whatever its close.
 
 Days of earlier cycles are never assumed (`assumption` answers nothing for a cycle that is not the latest). The order day itself and the newest finished day while its close is not stored are not assumed days. That newest day is `notCountedYet`: the trading day before the order day, with sent orders and no stored close; it waits without a flag for the evening job or the next 04:30 job to store its close. The take-profit of these two days alone can be assumed (see [The day itself](#the-day-itself-early-take-profits)).
 - Code: `apps/server/src/domain/ib/assumed.ts` (`assumption`, `isSettled`, `settledIn`, `assumedDays`)
@@ -119,7 +119,7 @@ A booked entry never rests on an early sale (`checkWrite`): a write that holds o
 - Tests: `apps/server/test/http-ib-fills-place.test.ts`, `apps/server/test/http-ib-settle-place.test.ts`, `apps/web/src/components/ib/IbFillDialogPlace.test.tsx`
 
 ## Known limits
-- Partial fills are not modelled, which day gives way is a rule and not a search, and a past day's assumption can move when its close or a split is stored late: `docs/superpowers/followups/2026-11-30-ib-assumed-fills-followups.md`.
+- Partial fills are not modelled, which day gives way is a rule and not a search, and an assumption that moves without changing today's orders is told only by the next orders message: `docs/superpowers/followups/2026-11-30-ib-assumed-fills-followups.md`.
 - A candle's high at the price is taken as a fill, and the window starts with the candle the orders were written in: `docs/superpowers/followups/2026-12-01-ib-candles-in-use-followups.md`.
 - No way to say "it did not fill" before the day's close is counted: `docs/superpowers/followups/2026-12-01-ib-candles-in-use-followups.md`.
 - A confirm, a settle or a correction that makes an early sale stop counting is accepted: `docs/superpowers/followups/2026-12-04-ib-fills-vs-assumed-followups.md`.

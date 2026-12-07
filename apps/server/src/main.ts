@@ -7,6 +7,7 @@ import { fetchDailyBarsAndSplits, fetchLastClose, fetchPreMarketPrice } from '@s
 import { fetchSplitCalendar } from '@st/market-data/split-calendar'
 import { applyMigrations, closeDb, getDb } from './db/client'
 import { getRepos } from './db/repos'
+import type { DailyChanged } from './db/repos-bars'
 import { ownerBarTickers } from './domain/bar-tickers'
 import { createApp } from './http/app'
 import { makeCachedBarReader } from './market/bars'
@@ -21,6 +22,7 @@ import { makeCaptureHandlers, type CaptureDeps } from './wire/capture'
 import { makeCaptureRouting } from './wire/capture-route'
 import { parseEnv, resolveVisionApiKey, resolveVisionTimeoutMs, todayEt, visionSource } from './wire/deps'
 import { makeIbActions } from './wire/ib-actions'
+import { makeDailyChangedHook } from './wire/ib-after-closes'
 import { inOrder, makeIbAfterSplit } from './wire/ib-after-split'
 import { makePriceBarsDeps } from './wire/price-bars'
 import { makeSend } from './wire/send'
@@ -33,7 +35,9 @@ async function main(): Promise<void> {
   const db = await getDb(env.databaseUrl)
   await applyMigrations(db)
   // The one repositories object: send turns are kept per object (`takeSendTurn`), so every sender must be handed this one, never a copy.
-  const repos = getRepos(db)
+  // A changed daily close or high is told to the hook that `dailyChanged` becomes once `dayDeps` is built (set before the jobs and the start-up pass start).
+  let dailyChanged: DailyChanged | null = null
+  const repos = getRepos(db, { onDailyChanged: (ticker, dates) => dailyChanged?.(ticker, dates) })
 
   // Must stay ahead of the bot, the cron jobs and the HTTP server: the screenshot sweep is only safe while no confirm can be in flight.
   const swept = await runBootSweeps(repos, new Date())
@@ -124,6 +128,7 @@ async function main(): Promise<void> {
     },
     splitSweep: { fetchBars: fetchDailyBarsAndSplits },
   }
+  dailyChanged = makeDailyChangedHook(dayDeps)
   const jobs = startJobs(dayDeps, (m) => console.log(`[jobs] ${m}`))
   // A start-up on a trading day between 04:30 and the cutoff runs the IB pass at once; HTTP is served meanwhile (the pass never rejects).
   // After it, whatever it answered, the orders that changed while the server was down are sent again (neither rejects).
