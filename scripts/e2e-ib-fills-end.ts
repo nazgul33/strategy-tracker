@@ -133,7 +133,7 @@ async function flaggedBlocksEnd(k: IbKit, cycle2: IbCycleParams): Promise<void> 
   `a typed sell-out of the 1 sh dated ${F(8)} -> 422 ib-cycle-end-blocked, asked to accept or not (not 409 ib-cycle-ends): day 7 is flagged and cannot be booked as assumed; nothing is written or sent`)
 
   const settled = await call(k, 'PUT', `/assumed/${F(7)}`, { fills: [] })
-  c.ok(settled.status === 201 && same(await jsonOf(settled), { ids: [], resent: false }) && (await marksOf(k)).some((m) => m === `${F(7)} manual`) && !(await k.detail()).plan.assumedDays.some((d: any) => d.date === F(7))
+  c.ok(settled.status === 201 && same(await jsonOf(settled), { ids: [], resent: false, delivered: false }) && (await marksOf(k)).some((m) => m === `${F(7)} manual`) && !(await k.detail()).plan.assumedDays.some((d: any) => d.date === F(7))
     && same(sentBlocked(), NOTHING), '"Edit and book" for day 7 with no fills -> 201 with resent false, nothing sent: the day is settled by hand')
   const asked = await call(k, 'POST', '/fills', sale)
   c.ok(asked.status === 409 && same(await jsonOf(asked), { error: 'ib-cycle-ends', endsOn: F(9), seq: 2, book: [] }) && (await fillsOf(k)).length === fillsBefore && same(sentBlocked(), NOTHING),

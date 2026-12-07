@@ -74,7 +74,7 @@ async function undoSettle(k: IbKit): Promise<void> {
   const settled = await call(k, 'POST', '/assumed', { through: F(1) })
   const settledBody = await jsonOf(settled)
   const last = (await k.detail()).lastSettle
-  c.ok(settled.status === 200 && same({ ...settledBody, fillIds: settledBody.fillIds.length }, { days: [{ date: F(1), fills: 1 }], left: [], fillIds: 1, resent: false }) && same(sentBySettle(), NOTHING)
+  c.ok(settled.status === 200 && same({ ...settledBody, fillIds: settledBody.fillIds.length }, { days: [{ date: F(1), fills: 1 }], left: [], fillIds: 1, resent: false, delivered: false }) && same(sentBySettle(), NOTHING)
     && same(await marksOf(k), [`${F(1)} assumed`]) && (await fillsOf(k)).length === 1
     && last.how === 'assumed' && same(last.days, [F(1)]) && last.fills === 1 && last.undoable === true && last.blockedBy === null && new Date(last.at).toISOString() === last.at,
   `"Filled as assumed" for day 1 -> 200 with resent false and no message; the run page's lastSettle is undoable: ${JSON.stringify(last)}`)
@@ -84,7 +84,7 @@ async function undoSettle(k: IbKit): Promise<void> {
   const undone = await call(k, 'DELETE', `/settles/${last.id}`)
   const undoneBody = await jsonOf(undone)
   const after = await k.detail()
-  c.ok(undone.status === 200 && same(undoneBody, { days: [F(1)], fills: 1, resent: false }) && same(sentByUndo(), NOTHING) && (await fillsOf(k)).length === 0 && (await marksOf(k)).length === 0
+  c.ok(undone.status === 200 && same(undoneBody, { days: [F(1)], fills: 1, resent: false, delivered: false }) && same(sentByUndo(), NOTHING) && (await fillsOf(k)).length === 0 && (await marksOf(k)).length === 0
     && after.pendingCount === 1 && after.lastSettle === null && same(after.books, before.books) && after.plan.assumedDays.some((d: any) => d.date === F(1) && d.open === true),
   `DELETE /settles/${last.id} -> 200 ${JSON.stringify(undoneBody)}, no message: the fill and the mark are gone, day 1 is assumed again (one day pending, the same books)`)
   const again = await call(k, 'DELETE', `/settles/${last.id}`)
@@ -98,7 +98,7 @@ async function undoSettle(k: IbKit): Promise<void> {
   const typed = await call(k, 'POST', '/fills', { side: 'buy', shares: 1, price: '40.00', filledOn: F(1) })
   const typedId = ((await jsonOf(typed)) as { id: number }).id
   const blocked = (await k.detail()).lastSettle
-  c.ok(resettled.status === 200 && same({ ...resettledBody, fillIds: resettledBody.fillIds.length }, { days: [{ date: F(1), fills: 1 }], left: [], fillIds: 1, resent: false }) && typed.status === 201 && blocked.id === second.id && blocked.undoable === false && blocked.blockedBy === 'later-entry'
+  c.ok(resettled.status === 200 && same({ ...resettledBody, fillIds: resettledBody.fillIds.length }, { days: [{ date: F(1), fills: 1 }], left: [], fillIds: 1, resent: false, delivered: false }) && typed.status === 201 && blocked.id === second.id && blocked.undoable === false && blocked.blockedBy === 'later-entry'
     && same(sentBySecond(), NOTHING), `after a new settle and a typed fill (no message) the settle is not undoable: ${JSON.stringify(blocked)}`)
   const refused = await call(k, 'DELETE', `/settles/${second.id}`)
   c.ok(refused.status === 409 && same(await jsonOf(refused), { error: 'ib-settle-has-later' }) && (await fillsOf(k)).length === 2 && same(await marksOf(k), [`${F(1)} assumed`]) && same(sentBySecond(), NOTHING),

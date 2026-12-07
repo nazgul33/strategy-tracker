@@ -175,7 +175,7 @@ describe('POST /api/ib/runs/:id/resend', () => {
 
     const res = await s.req('POST', `/api/ib/runs/${id}/resend`, {})
     expect(res.status).toBe(200)
-    expect(res.body).toEqual({ logId: s.f.ib.logs[0]!.id, sent: true })
+    expect(res.body).toEqual({ logId: s.f.ib.logs[0]!.id, sent: true, delivered: true })
     expect(s.f.ib.logs).toHaveLength(1)
     expect(s.f.ib.logs[0]).toMatchObject({ runId: id, tradeDate: '2026-12-08', kind: 'resend' })
     const expected = renderIbOrders(viewOf(id, plan), 'en')
@@ -195,7 +195,7 @@ describe('POST /api/ib/runs/:id/resend', () => {
     expect(plan.assumedSplits).toHaveLength(1)
 
     const res = await s.req('POST', `/api/ib/runs/${id}/resend`, {})
-    expect(res.body).toEqual({ logId: s.f.ib.logs[0]!.id, sent: true })
+    expect(res.body).toEqual({ logId: s.f.ib.logs[0]!.id, sent: true, delivered: true })
     const expected = renderIbOrders(viewOf(id, plan), 'en')
     expect(expected).toHaveLength(1)
     expect(expected[0]).toContain('Answer with the button')
@@ -213,7 +213,7 @@ describe('POST /api/ib/runs/:id/resend', () => {
     expect(plan).toMatchObject({ date: '2026-12-09', provisional: true })
 
     const res = await s.req('POST', `/api/ib/runs/${id}/resend`, {})
-    expect(res.body).toEqual({ logId: s.f.ib.logs[0]!.id, sent: true })
+    expect(res.body).toEqual({ logId: s.f.ib.logs[0]!.id, sent: true, delivered: true })
     expect(s.f.ib.logs[0]).toMatchObject({ kind: 'provisional', tradeDate: '2026-12-09' })
     expect(s.f.sent).toHaveLength(1)
     expect(s.f.sent[0]!.text).toContain('If one is stored before 09:30 New York, the orders that replace these are sent by themselves')
@@ -227,7 +227,7 @@ describe('POST /api/ib/runs/:id/resend', () => {
     const restore = spyOn(console, 'error').mockImplementation(() => {})
     try {
       const res = await s.req('POST', `/api/ib/runs/${id}/resend`, {})
-      expect(res).toEqual({ status: 200, body: { logId: s.f.ib.logs[0]!.id, sent: false } })
+      expect(res).toEqual({ status: 200, body: { logId: s.f.ib.logs[0]!.id, sent: false, delivered: true } })
     } finally {
       restore.mockRestore()
     }

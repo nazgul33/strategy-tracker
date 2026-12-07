@@ -34,7 +34,7 @@ describe('POST /api/ib/runs/:id/reference', () => {
   test('orders sent at 04:30 on the last close, the press stores a price that changes them: stored, resent, one replacement message', async () => {
     const { s, id } = await seeded()
     await sentAtMorning(s, id)
-    expect(await press(s, id)).toEqual({ status: 200, body: { outcome: 'stored', resent: true } })
+    expect(await press(s, id)).toEqual({ status: 200, body: { outcome: 'stored', resent: true, delivered: true } })
     expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: DAY, price: 105_000n, source: 'premarket' }])
     expect(s.f.ib.logs.map((l) => [l.kind, l.tradeDate])).toEqual([['morning', DAY], ['resend', DAY]])
     expect(JSON.parse(s.f.ib.logs[1]!.stateJson)).toMatchObject({ provisional: false, ref: { price: '105000', source: 'premarket' } })
@@ -50,7 +50,7 @@ describe('POST /api/ib/runs/:id/reference', () => {
     await sentAtMorning(s, id)
     s.f.bars.rows.push({ startAt, endAt: startAt + 1800, tradeDate: DAY, session: 'pre', open: 105_000n, high: 105_000n, low: 105_000n, close: 105_000n, volume: 0n, ticker: 'TQQQ', barSize: '30m' })
     expect(s.f.ib.refs).toEqual([])
-    expect(await press(s, id)).toEqual({ status: 200, body: { outcome: 'stored', resent: true } })
+    expect(await press(s, id)).toEqual({ status: 200, body: { outcome: 'stored', resent: true, delivered: true } })
     expect(calls).toEqual(['idle', `splits:TQQQ:${DAY}`, 'price:TQQQ'])
     expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: DAY, price: 105_000n, source: 'premarket' }])
     expect(s.f.ib.logs.map((l) => l.kind)).toEqual(['morning', 'resend'])
@@ -60,7 +60,7 @@ describe('POST /api/ib/runs/:id/reference', () => {
 
   test('no orders sent today: stored, not resent, no row and no message; the run page reads sent "none"', async () => {
     const { s, id } = await seeded()
-    expect(await press(s, id)).toEqual({ status: 200, body: { outcome: 'stored', resent: false } })
+    expect(await press(s, id)).toEqual({ status: 200, body: { outcome: 'stored', resent: false, delivered: false } })
     expect(s.f.ib.refs).toHaveLength(1)
     expect(s.f.ib.logs).toEqual([])
     expect(s.f.sent).toEqual([])
@@ -70,7 +70,7 @@ describe('POST /api/ib/runs/:id/reference', () => {
   test('at 04:10: too-early, nothing stored, logged or sent', async () => {
     const { s, id, calls } = await seeded({}, FOUR_TEN)
     await sentAtMorning(s, id)
-    expect(await press(s, id)).toEqual({ status: 200, body: { outcome: 'too-early', resent: false } })
+    expect(await press(s, id)).toEqual({ status: 200, body: { outcome: 'too-early', resent: false, delivered: false } })
     expect(s.f.ib.refs).toEqual([])
     expect(s.f.ib.logs.map((l) => l.kind)).toEqual(['morning'])
     expect(s.f.sent).toEqual([])
@@ -80,7 +80,7 @@ describe('POST /api/ib/runs/:id/reference', () => {
   test('a paused run pressed at 04:10: too-early, with no wait and no request', async () => {
     const { s, id, calls } = await seeded({}, FOUR_TEN)
     expect((await s.req('PATCH', `/api/ib/runs/${id}`, { status: 'paused' })).status).toBe(200)
-    expect(await press(s, id)).toEqual({ status: 200, body: { outcome: 'too-early', resent: false } })
+    expect(await press(s, id)).toEqual({ status: 200, body: { outcome: 'too-early', resent: false, delivered: false } })
     expect(calls).toEqual([])
     expect(s.f.ib.refs).toEqual([])
   })
@@ -89,7 +89,7 @@ describe('POST /api/ib/runs/:id/reference', () => {
     const { s, id, price } = await seeded()
     price.value = null
     await sentAtMorning(s, id)
-    expect(await press(s, id)).toEqual({ status: 200, body: { outcome: 'no-price', resent: false } })
+    expect(await press(s, id)).toEqual({ status: 200, body: { outcome: 'no-price', resent: false, delivered: false } })
     expect(s.f.ib.refs).toEqual([])
     expect(s.f.ib.logs.map((l) => l.kind)).toEqual(['morning'])
     expect(s.f.sent).toEqual([])
@@ -98,7 +98,7 @@ describe('POST /api/ib/runs/:id/reference', () => {
   test('a reference stored meanwhile: final, resent false, the stored row unchanged', async () => {
     const { s, id, calls } = await seeded()
     await s.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'TQQQ', tradeDate: DAY, price: 102_000n, source: 'premarket' })
-    expect(await press(s, id)).toEqual({ status: 200, body: { outcome: 'final', resent: false } })
+    expect(await press(s, id)).toEqual({ status: 200, body: { outcome: 'final', resent: false, delivered: false } })
     expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: DAY, price: 102_000n, source: 'premarket' }])
     expect(calls).not.toContain('price:TQQQ')
   })
@@ -106,7 +106,7 @@ describe('POST /api/ib/runs/:id/reference', () => {
   test('a paused run: blocked, resent false, nothing stored', async () => {
     const { s, id } = await seeded()
     expect((await s.req('PATCH', `/api/ib/runs/${id}`, { status: 'paused' })).status).toBe(200)
-    expect(await press(s, id)).toEqual({ status: 200, body: { outcome: 'blocked', resent: false } })
+    expect(await press(s, id)).toEqual({ status: 200, body: { outcome: 'blocked', resent: false, delivered: false } })
     expect(s.f.ib.refs).toEqual([])
   })
 
@@ -132,7 +132,7 @@ describe('POST /api/ib/runs/:id/reference', () => {
     // The pass stores the day's reference meanwhile.
     await s.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'TQQQ', tradeDate: DAY, price: 101_000n, source: 'premarket' })
     release()
-    expect(await pending).toEqual({ status: 200, body: { outcome: 'final', resent: false } })
+    expect(await pending).toEqual({ status: 200, body: { outcome: 'final', resent: false, delivered: false } })
     expect(order).toEqual(['idle-start', 'idle-end', 'splits'])
     expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: DAY, price: 101_000n, source: 'premarket' }])
     expect(s.f.sent).toEqual([])

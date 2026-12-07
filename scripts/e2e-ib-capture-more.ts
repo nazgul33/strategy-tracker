@@ -56,7 +56,7 @@ async function alreadyBooked(k: IbKit, ledger: Ledger): Promise<void> {
   c.ok((await k.repos.ibPendingRepo.listForRun(k.state.id, 'pending')).every((r) => r.dupPrice === null), 'the stored rows carry no mark: the list works it out again')
   const all = await call(k, 'POST', '/pending/confirm-all', {})
   const allBody = await jsonOf(all)
-  c.ok(all.status === 200 && JSON.stringify(allBody) === JSON.stringify({ confirmed: 0, refused: [], skippedDuplicates: 2, skippedUndated: 0, skippedLabel: 0, skippedSettledByHand: 0, skippedClosedCycle: 0, cycleEnds: null, cycleEndBlocked: null, resent: false }),
+  c.ok(all.status === 200 && JSON.stringify(allBody) === JSON.stringify({ confirmed: 0, refused: [], skippedDuplicates: 2, skippedUndated: 0, skippedLabel: 0, skippedSettledByHand: 0, skippedClosedCycle: 0, cycleEnds: null, cycleEndBlocked: null, resent: false, delivered: false }),
     `Confirm all books none of them: ${JSON.stringify(allBody)}`)
   c.ok((await fillsOf(k)).length === fillsBefore + 2 && JSON.stringify((await k.detail()).books) === JSON.stringify(before.books), 'no fill was added and the books are unchanged')
   for (const r of now) c.ok((await call(k, 'POST', `/pending/${r.id}/reject`)).status === 204, `reject row ${r.id} -> 204`)
@@ -114,7 +114,7 @@ async function sellFromScreenshot(k: IbKit, ledger: Ledger): Promise<void> {
   const mainRow = rows.find((r) => r.side === 'buy')
   c.ok(refusedAll.status === 200 && JSON.stringify(refusedBody) === JSON.stringify({
     confirmed: 0, refused: [{ id: sellRow.id, error: 'ib-settle-first' }, { id: mainRow.id, error: 'ib-confirm-day-held', by: sellRow.id }], skippedDuplicates: 0, skippedUndated: 0, skippedLabel: 0,
-    skippedSettledByHand: 0, skippedClosedCycle: 0, cycleEnds: null, cycleEndBlocked: null, resent: false,
+    skippedSettledByHand: 0, skippedClosedCycle: 0, cycleEnds: null, cycleEndBlocked: null, resent: false, delivered: false,
   }), `Confirm all -> the sell is refused with ib-settle-first and the main row of its day with ib-confirm-day-held (by the sell), nothing is booked: ${JSON.stringify(refusedBody)}`)
   const afterAll = await books(k, 'after the refused Confirm all', [...ledger, ...day6])
   c.ok((await fillsOf(k)).length === fills0.length && (await pendingOf(k)).length === 2 && JSON.stringify(afterAll.books) === JSON.stringify(beforeAll.books) && afterAll.plan.assumedDays.some((x: any) => x.date === P(6)),
@@ -232,7 +232,7 @@ async function typedWhileWaiting(k: IbKit, ledger: Ledger): Promise<void> {
   const rejectedBefore = (await k.repos.ibPendingRepo.listForRun(k.state.id, 'rejected')).length
   const all = await call(k, 'POST', '/pending/confirm-all', {})
   const allBody = await jsonOf(all)
-  c.ok(all.status === 200 && JSON.stringify(allBody) === JSON.stringify({ confirmed: 0, refused: [], skippedDuplicates: 1, skippedUndated: 0, skippedLabel: 0, skippedSettledByHand: 0, skippedClosedCycle: 0, cycleEnds: null, cycleEndBlocked: null, resent: false }), `Confirm all leaves it: ${JSON.stringify(allBody)}`)
+  c.ok(all.status === 200 && JSON.stringify(allBody) === JSON.stringify({ confirmed: 0, refused: [], skippedDuplicates: 1, skippedUndated: 0, skippedLabel: 0, skippedSettledByHand: 0, skippedClosedCycle: 0, cycleEnds: null, cycleEndBlocked: null, resent: false, delivered: false }), `Confirm all leaves it: ${JSON.stringify(allBody)}`)
   await books(k, 'after Confirm all', ledger)
   c.ok((await fillsOf(k)).length === fillsBefore + 1 && (await call(k, 'POST', `/pending/${row.id}/reject`)).status === 204, 'no fill was added; the row is rejected -> 204')
   c.ok((await k.repos.ibPendingRepo.listForRun(k.state.id, 'rejected')).length === rejectedBefore + 1 && (await k.repos.ibPendingRepo.listForRun(k.state.id, 'pending')).length === 0, 'it is recorded as rejected, and nothing waits')

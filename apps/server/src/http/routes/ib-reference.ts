@@ -7,7 +7,7 @@ import { replaceProvisional, type ReplaceEnv } from '../../wire/ib-premarket'
 import { noticePremarketFraction } from '../../wire/ib-split-fraction'
 import { holdSplitJumps } from '../../wire/ib-split-jump'
 import { sendChangedOrders } from '../../wire/ib-orders'
-import { httpNotify, ibRunParam } from './ib-entries'
+import { httpNotify, ibRunParam, NOT_RESENT, resendAnswer } from './ib-entries'
 
 /** What the replacement and the jump hold need, from the HTTP deps. */
 export const httpReplaceEnv = (deps: HttpDeps): ReplaceEnv => ({
@@ -22,7 +22,7 @@ export function ibReferenceRouter(deps: HttpDeps): Hono {
     if (!run) return c.json({ error: 'not found' }, 404)
     if (!deps.askSplits) return c.json({ error: 'off' }, 503)
     // Before 04:30 the press does nothing, so it neither waits for a pass nor asks the provider.
-    if (nyNowOf(deps).time < MORNING_PASS_AT) return c.json({ outcome: 'too-early', resent: false })
+    if (nyNowOf(deps).time < MORNING_PASS_AT) return c.json({ outcome: 'too-early', ...NOT_RESENT })
     await (deps.morningIdle ?? ibMorningIdle)()
     if (await deps.askSplits(run.ticker, nyNowOf(deps).today)) return c.json({ error: 'ib-split-pending' }, 409)
     const { outcome, storedNow } = await fetchIbReferenceResult(run, { repos: deps.repos, now: nyNowOf(deps), fetchPreMarketPrice: deps.fetchPreMarketPrice })
@@ -33,14 +33,14 @@ export function ibReferenceRouter(deps: HttpDeps): Hono {
     const held = storedNow ? await holdSplitJumps(env, run.ticker, runs) : []
     if (storedNow) await noticePremarketFraction(env, run.ticker, runs, nyNowOf(deps).today)
     const pressed = held.includes(run.id)
-    const resent = !pressed && outcome === 'stored' && (await sendChangedOrders(run, deps.defaultSettings.digestLang, {
+    const sent = !pressed && outcome === 'stored' ? await sendChangedOrders(run, deps.defaultSettings.digestLang, {
       repos: deps.repos, now: nyNowOf(deps), notify: httpNotify(deps),
-    }, { onlyReplace: true })) !== null
+    }, { onlyReplace: true }) : null
     if (storedNow) {
       const others = runs.filter((o) => o.id !== run.id && !held.includes(o.id))
       await replaceProvisional(env, run.ticker, others)
     }
-    return c.json({ outcome: pressed ? 'split-held' : outcome, resent })
+    return c.json({ outcome: pressed ? 'split-held' : outcome, ...resendAnswer(sent) })
   })
 
   return r

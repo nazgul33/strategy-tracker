@@ -10,7 +10,7 @@ How rows arrive, their labels and their marks: [capture.md](capture.md). What a 
 | --- | --- |
 | `GET /api/ib/runs/:id/pending` | 200, the waiting rows by day, then id ([the list](#the-list)) |
 | `PUT /:pid` | 204, the row edited ([edit](#editing-a-waiting-row)) |
-| `POST /:pid/confirm` | 201 `{ fillId, resent }` ([confirm](#a-confirm-books-the-row-as-a-typed-fill)) |
+| `POST /:pid/confirm` | 201 `{ fillId, resent, delivered }` ([confirm](#a-confirm-books-the-row-as-a-typed-fill)) |
 | `POST /confirm-all` | 200, the result ([Confirm all](#the-answer-of-confirm-all)) |
 | `POST /:pid/reject` | 204 |
 
@@ -113,7 +113,7 @@ An error that is not a `DomainError` ends the press as `IbConfirmAllAborted`, wh
 - Tests: `apps/server/test/http-ib-pending-confirm-abort.test.ts`
 
 ## The answer of "Confirm all"
-200 `{ confirmed, refused, skippedDuplicates, skippedUndated, skippedLabel, skippedSettledByHand, skippedClosedCycle, cycleEnds, cycleEndBlocked, resent }` (`cycleEnds` and `cycleEndBlocked` null when they did not happen). The orders are sent again once, after the last day, and only when something was booked (`resent` is false otherwise).
+200 `{ confirmed, refused, skippedDuplicates, skippedUndated, skippedLabel, skippedSettledByHand, skippedClosedCycle, cycleEnds, cycleEndBlocked, resent, delivered }` (`cycleEnds` and `cycleEndBlocked` null when they did not happen). The orders are sent again once, after the last day, and only when something was booked (`resent` and `delivered` are false otherwise).
 - Code: `apps/server/src/domain/ib/pending-all.ts` (`IbConfirmAllResult`), `apps/server/src/http/routes/ib-pending.ts` (`ibPendingRouter`)
 - Tests: `apps/server/test/http-ib-pending-confirm-all.test.ts`
 

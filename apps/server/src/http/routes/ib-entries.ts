@@ -9,7 +9,7 @@ import { correctionDto, fillDto } from '../../domain/ib/entry-views'
 import { nyNowOf } from '../../domain/ib/order-day'
 import { enterIbSplit } from '../../domain/ib/owner-split'
 import { removeIbOwnerSplit } from '../../domain/ib/owner-split-remove'
-import type { IbRunRow } from '../../domain/ib/repo-types'
+import type { IbDelivery, IbRunRow } from '../../domain/ib/repo-types'
 import { readLocked, type IbReadDeps } from '../../domain/ib/runs'
 import { withRunLock } from '../../domain/run-lock'
 import { settleAsAssumed, settleByHand } from '../../domain/ib/settle'
@@ -47,6 +47,11 @@ export function httpNotify(deps: HttpDeps): BroadcastDeps<number> {
   return { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: deps.repos.notificationRepo }
 }
 
+/** What the web is told about a resend: it happened (`resent`) and a chat got it (`delivered`); `null` is no resend. */
+export interface ResendAnswer { resent: boolean; delivered: boolean }
+export const NOT_RESENT: ResendAnswer = { resent: false, delivered: false }
+export const resendAnswer = (delivery: IbDelivery | null): ResendAnswer => ({ resent: delivery !== null, delivered: delivery === 'telegram' })
+
 export function ibRouteHelpers(deps: HttpDeps) {
   const readDeps = () => ({ repos: deps.repos, now: nyNowOf(deps) })
   const readBody = (c: Context) => c.req.json().catch(() => ({}))
@@ -62,10 +67,11 @@ export function ibRouteHelpers(deps: HttpDeps) {
       return ibFail(c, e)
     }
   }
-  // The orders of the order day are sent again when a write changed them and they are final; true when they were logged and a notice was recorded (never rejects).
-  const resendAfter = async (run: IbRunRow, now: IbReadDeps['now']): Promise<boolean> => (await sendChangedOrders(run, deps.defaultSettings.digestLang, {
+  // The orders of the order day are sent again when a write changed them and they are final. `resent` is true when they were logged and a notice was
+  // recorded, `delivered` when a chat got them (never rejects).
+  const resendAfter = async (run: IbRunRow, now: IbReadDeps['now']): Promise<ResendAnswer> => resendAnswer(await sendChangedOrders(run, deps.defaultSettings.digestLang, {
     repos: deps.repos, now, notify: httpNotify(deps),
-  })) !== null
+  }))
   return { readDeps, readBody, route, resendAfter }
 }
 
@@ -114,19 +120,19 @@ export function ibEntriesRouter(deps: HttpDeps): Hono {
     const rd = readDeps()
     const body = await readBody(c)
     const res = await settleAsAssumed(run, body?.through, rd, readAccept(body))
-    return c.json({ ...res, resent: res.days.length > 0 && (await resendAfter(run, rd.now)) })
+    return c.json({ ...res, ...(res.days.length > 0 ? await resendAfter(run, rd.now) : NOT_RESENT) })
   }))
   r.put('/runs/:id/assumed/:date', route(async (c, run) => {
     const rd = readDeps()
     const body = await readBody(c)
     const ids = await settleByHand(run, c.req.param('date') ?? '', body, rd, readAccept(body))
-    return c.json({ ids, resent: await resendAfter(run, rd.now) }, 201)
+    return c.json({ ids, ...(await resendAfter(run, rd.now)) }, 201)
   }))
   // The Undo of the newest settle of the latest cycle; the orders of the order day are sent again when they changed, as after a settle.
   r.delete('/runs/:id/settles/:settleId', route(async (c, run, settleId) => {
     const rd = readDeps()
     const res = await undoIbSettle(run, settleId, rd)
-    return c.json({ ...res, resent: await resendAfter(run, rd.now) })
+    return c.json({ ...res, ...(await resendAfter(run, rd.now)) })
   }, 'settleId'))
 
   r.post('/runs/:id/splits', route(async (c, run) => {

@@ -31,7 +31,7 @@ describe('IB "Edit and book"', () => {
       { side: 'buy', shares: 10, price: '31.05', orderKind: 'main', filledOn: '2026-12-02' },
       { side: 'sell', shares: 20, price: '33.1', fee: '0.5' },
     ])
-    expect(res).toEqual({ status: 201, body: { ids: s.f.ib.fills.slice(1).map((f) => f.id), resent: false } })
+    expect(res).toEqual({ status: 201, body: { ids: s.f.ib.fills.slice(1).map((f) => f.id), resent: false, delivered: false } })
     expect(res.body.ids[1]).toBeGreaterThan(res.body.ids[0])
     expect(booked(s)).toEqual([
       [A_DAY, 'buy', 10, 310_500n, feeCents(310_500n, 10, A_COST_PPM), 'manual', 'main', null],
@@ -46,7 +46,7 @@ describe('IB "Edit and book"', () => {
   it('no fills records that nothing filled: the assumed fills stop counting', async () => {
     const s = await base()
     expect((await s.books()).shares).toBe(112)
-    expect(await s.settleByHand(A_DAY, [])).toEqual({ status: 201, body: { ids: [], resent: false } })
+    expect(await s.settleByHand(A_DAY, [])).toEqual({ status: 201, body: { ids: [], resent: false, delivered: false } })
     expect(s.f.ib.fills).toHaveLength(1)
     expect(s.marks()).toEqual([[A_DAY, 'manual']])
     expect(await s.books()).toMatchObject({ shares: 100, cashCents: 685_000 })
@@ -171,7 +171,7 @@ describe('IB "Edit and book"', () => {
     await s.close(A_NEXT, 320_000n)
     expect(await s.flags()).toEqual([[A_DAY, null], [A_NEXT, null]])
     expect((await s.books()).shares).toBe(100 + 12 - 105)
-    expect(await s.settleByHand(A_DAY, [])).toEqual({ status: 201, body: { ids: [], resent: false } })
+    expect(await s.settleByHand(A_DAY, [])).toEqual({ status: 201, body: { ids: [], resent: false, delivered: false } })
     expect(s.marks()).toEqual([[A_DAY, 'manual']])
     expect(await s.flags()).toEqual([[A_NEXT, 'misfit']])
     expect((await s.books()).shares).toBe(100)

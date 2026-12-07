@@ -30,7 +30,7 @@ const press = (s: IbSetup, id: number) => s.req('POST', `/api/ib/runs/${id}/refe
 describe('POST /api/ib/runs/:id/reference replaces the other runs on the ticker too', () => {
   test('at 05:10 the press on A stores the price: A and B each get one replacement message with the reason line', async () => {
     const { s, a, b } = await twoRuns(FIVE_TEN)
-    expect(await press(s, a)).toEqual({ status: 200, body: { outcome: 'stored', resent: true } })
+    expect(await press(s, a)).toEqual({ status: 200, body: { outcome: 'stored', resent: true, delivered: true } })
     expect(s.f.sent).toHaveLength(2)
     for (const m of s.f.sent) {
       const lines = m.text.split('\n')
@@ -44,7 +44,7 @@ describe('POST /api/ib/runs/:id/reference replaces the other runs on the ticker 
 
   test('at 09:40 the press on A sends A\'s replacement only (the owner\'s own press has no limit); B reads differs', async () => {
     const { s, a, b } = await twoRuns(NINE_FORTY)
-    expect(await press(s, a)).toEqual({ status: 200, body: { outcome: 'stored', resent: true } })
+    expect(await press(s, a)).toEqual({ status: 200, body: { outcome: 'stored', resent: true, delivered: true } })
     expect(s.f.sent).toHaveLength(1)
     expect(s.f.ib.logs.filter((l) => l.runId === b).map((l) => l.kind)).toEqual(['morning'])
     expect(await sentOf(s, a)).toBe('same')
@@ -54,7 +54,7 @@ describe('POST /api/ib/runs/:id/reference replaces the other runs on the ticker 
   test('a press whose row was stored already (final) replaces nobody', async () => {
     const { s, a, b } = await twoRuns(FIVE_TEN)
     await s.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'TQQQ', tradeDate: DAY, price: 105_000n, source: 'premarket' })
-    expect(await press(s, a)).toEqual({ status: 200, body: { outcome: 'final', resent: false } })
+    expect(await press(s, a)).toEqual({ status: 200, body: { outcome: 'final', resent: false, delivered: false } })
     expect(s.f.sent).toEqual([])
     expect(await sentOf(s, a)).toBe('differs')
     expect(await sentOf(s, b)).toBe('differs')
