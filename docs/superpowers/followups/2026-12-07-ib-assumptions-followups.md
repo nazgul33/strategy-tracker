@@ -102,6 +102,8 @@ At 7648c6f (the head of Tasks 1 to 12), `export PATH=$HOME/.bun/bin:$PATH`:
 
 The blast radius, as the plan measured it with a throw-away prototype (see "How the blast radius was measured" in the plan): `bun test` 72 tests in 29 files failed before the listed edits (104 failing assertions counted with a soft `expect`), by cause: `highReached` on the engine's rows 27; the withdrawn lines 1; the server shapes and the logged state (`highReached`, `book`, `closePending`, `takeProfitBookedOn`) 30; `settleByHand` on the not-counted-yet day 2; the dialog's list 7 tests; the early lines and the take-profit line's kind (nine test files, 15 of their assertions only through a type fixture); the `no-close` early sale and one early line per day 3 tests; the web wording 5; the catalog order rule of `apps/web/src/catalog.test.ts`. The DB suite had the same failures and no DB-only failure; the smoke had no assertion change; the demo seed none.
 
+- **Final checks** (after the final review's fixes, `c39d3df`): `bun run typecheck` clean; `bun test` 8426 pass / 426 skip / 0 fail; the DB suite 8798 pass / 0 fail (three clean runs by the controller, one of them right after the smoke; the fix round saw one run with 4 uncaptured failures, the known flake); the smoke `e2e OK — 1500 assertions passed`; the demo seed 195 of 195 checks (scratch database `st_demo_ib_g7` dropped).
+
 ## The PR's closing list, with evidence
 
 Every item of #165, #164 and #200 is mapped below to the work that covers it. The items are the issue bodies' own, in order (the triage's numbering).
