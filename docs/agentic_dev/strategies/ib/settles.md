@@ -1,10 +1,10 @@
 # IB: Settles
-Scope: settling an IB run's assumed days ("Filled as assumed" and "Edit and book"), the settle record in `ib_settles`, the orders sent after a settle, and the Undo of the latest settle.
+Scope: settling an IB run's assumed days ("Filled as assumed" and "Edit and book"), the settle record in `ib_settles`, the orders sent after a settle, the Undo of the latest settle, and a fill's place in its day.
 Read with: [Assumed fills](assumed.md), [Writes](writes.md), [States](states-more.md#settle-record).
-Main code: `apps/server/src/domain/ib/settle.ts`, `apps/server/src/domain/ib/settle-undo.ts`, `apps/server/src/db/repos-ib-settle.ts`, `apps/server/src/http/routes/ib-entries.ts`, `apps/server/src/wire/ib-orders.ts`
+Main code: `apps/server/src/domain/ib/settle.ts`, `apps/server/src/domain/ib/fill-place.ts`, `apps/server/src/domain/ib/settle-undo.ts`, `apps/server/src/db/repos-ib-settle.ts`, `apps/server/src/http/routes/ib-entries.ts`, `apps/server/src/wire/ib-orders.ts`
 
 ## Two ways settle an assumed day
-Two ways settle an [assumed day](assumed.md#an-assumed-day): "Filled as assumed" and "Edit and book". Each is one transaction of the settle record, its fills and its marks, under the run lock. Both store each fill's place ([A fill has a place in its day](assumed.md#a-fill-has-a-place-in-its-day)). Both take the lock of an ended cycle ([The lock](writes.md#the-lock-beginwrite-and-landing)): a day of an ended cycle answers 422 `ib-cycle-closed`. "Filled as assumed" sees assumed days only: the day not counted yet has no assumed fill to book before its close is stored, and the order day has none. "Edit and book" also takes the day not counted yet ([below](#edit-and-book)).
+Two ways settle an [assumed day](assumed.md#an-assumed-day): "Filled as assumed" and "Edit and book". Each is one transaction of the settle record, its fills and its marks, under the run lock. Both store each fill's place ([A fill has a place in its day](#a-fill-has-a-place-in-its-day)). Both take the lock of an ended cycle ([The lock](writes.md#the-lock-beginwrite-and-landing)): a day of an ended cycle answers 422 `ib-cycle-closed`. "Filled as assumed" sees assumed days only: the day not counted yet has no assumed fill to book before its close is stored, and the order day has none. "Edit and book" also takes the day not counted yet ([below](#edit-and-book)).
 - Code: `apps/server/src/domain/ib/settle.ts` (`settleAsAssumed`, `settleByHand`)
 - Spec: `docs/superpowers/specs/2026-11-29-ib-assumed-fills-design.md` (Part 2)
 
@@ -76,6 +76,25 @@ An Undo never ends a cycle and asks no acceptance. The answer is `{ days, fills,
 The Pending tab shows one line for `lastSettle` (`apps/web/src/components/ib/IbSettleUndo.tsx`, rendered by `IbPendingPanel`: "Last settle: ...", with the reason while it is blocked) and the button "Undo" with its question. A refused Undo closes its dialog and the refusal is worded on the tab; the dialog acts only on the settle it was opened for; and the panel's busy guard covers the Undo too.
 - Code: `apps/web/src/components/ib/IbSettleUndo.tsx` (`IbSettleUndo`), `apps/web/src/components/ib/IbPendingPanel.tsx` (`IbPendingPanel`)
 - Tests: `apps/web/src/components/ib/IbSettleUndo.test.tsx`, `apps/web/src/components/ib/IbPendingPanelUndo.test.tsx`
+
+## A fill has a place in its day
+`ib_fills.day_part` (migration `0032`) is `before-close`, `close` or `after-close`, NOT NULL, default `close`, so a fill booked before the migration is at the close. The engine's type is `IbDayPlace` in `packages/strategies/src/ib/take-profit.ts` and the fill's field `IbFill.place` (absent reads as `close`). Within a day the books apply the fills by place ([the order of a day's events](engine.md#the-books-walk-and-the-order-of-a-days-events)), because the average price depends on the order. The assumption numbers a day's assumed fills the same way (`filledRows`), and an assumed id is above every stored one, so the booked fills of a place come before the assumed ones of it.
+
+`placeOfFill` works a booked fill's place out: the place the assumption gave the order the fill answers, when that order was assumed filled (`judged`), wins. Otherwise a take-profit fill of a run whose take-profit type is `normal` is `before-close`, or `after-close` when the owner says so (`afterClose` in the body, a boolean; anything else is `invalid-body`), and every other fill, and every take-profit fill of a LOC take-profit, is `close`.
+- Code: `apps/server/src/domain/ib/fill-place.ts` (`placeOfFill`), `packages/strategies/src/ib/books.ts` (`events`, `PLACE_RANK`), `packages/strategies/src/ib/take-profit.ts` (`IbDayPlace`), `apps/server/src/domain/ib/booking.ts` (`parseIbFill`)
+- Tests: `apps/server/test/ib-fill-place.test.ts`, `packages/strategies/test/ib-books-place.test.ts`, `apps/server/test/db-ib-fill-place.test.ts`, `apps/server/test/migration-sql-ib-place.test.ts`
+- Spec: `docs/superpowers/specs/2026-12-01-ib-candles-in-use-design.md` ("A fill's place in its day")
+
+## How each path sets a fill's place
+- "Filled as assumed" stores the place of the assumed row (`assumedFillsOf`).
+- "Edit and book" reads each line as a typed fill, the box included (`settleByHand`); its lines are stored by `limitFirst`.
+- A typed fill (`bookIbFillLocked`) follows `placeOfFill` with no `judged`.
+- A confirm of a waiting row, and "Confirm all" per row, store the judged place of the order the row is labelled against, else the typed rule, never the box: [what a confirm books](pending.md#a-confirm-books-the-row-as-a-typed-fill) and [how "Confirm all" ranks a day's rows](pending.md#confirm-all-books-a-day-whole-or-not-at-all).
+- An edit (`editedPlace`): the stored place stays unless the body has the box or the edit moves the kind to or from `take-profit`; then it is worked out as for a typed fill. The web sends the box only when it ends up different from the stored place (`apps/web/src/components/ib/IbFillDialog.tsx`), so an unrelated edit never moves an old fill, and an old fill at the close cannot be moved to before the close by the box alone: changing its kind away and back does.
+
+`GET /api/ib/runs/:id/fills` carries `dayPart` (`fillDto`). On the web [the fill dialog](web-entries.md#the-fills-tab-and-the-fill-dialog) and the take-profit lines of the "Edit and book" dialog have the box "Filled after the close" for a run whose take-profit is `normal`, when "Which order" is take-profit (`hasBox` in `apps/web/src/components/ib/IbFillDialog.tsx`; `apps/web/src/components/ib/IbAssumedLine.tsx`; a line judged after the close comes ticked); a booked fill's place is shown nowhere else.
+- Code: `apps/server/src/domain/ib/cycle-end.ts` (`assumedFillsOf`), `apps/server/src/domain/ib/settle.ts` (`settleByHand`, `limitFirst`), `apps/server/src/domain/ib/booking.ts` (`bookIbFillLocked`, `bookIbFillsLocked`, `editedPlace`), `apps/server/src/domain/ib/pending-list.ts` (`listIbPendingPlaced`), `apps/server/src/domain/ib/pending.ts` (`editIbPending`), `apps/server/src/domain/ib/pending-all.ts` (`rankOf`), `apps/server/src/domain/ib/entry-views.ts` (`fillDto`), `apps/web/src/components/ib/IbFillDialog.tsx`, `apps/web/src/components/ib/IbAssumedLine.tsx`
+- Tests: `apps/server/test/http-ib-fills-place.test.ts`, `apps/server/test/http-ib-settle-place.test.ts`, `apps/web/src/components/ib/IbFillDialogPlace.test.tsx`
 
 ## Known limits
 - A typed fill's change to the orders of a day already sent is not sent by itself: it goes out with the next send of changed orders for that day (for example the start-up check of the next start, decision 1 of the G6 design) or by "Resend".

@@ -14,7 +14,7 @@ IB tables carry the `ib_` prefix; the simulator's are `ib_sim_`.
 - **Order day**: today on a trading day before 16:00 New York, else the next trading day ([clock](morning.md#the-order-day-and-the-new-york-clock)).
 - **Assumed day**: a day of the latest cycle before the order day (not the day not counted yet), orders sent, not settled: its assumed fills count, a flagged one's none ([day](assumed.md#an-assumed-day)).
 - **Settle**: "Filled as assumed" or "Edit and book", recorded in `ib_settles` ([settles](settles.md), [Undo](settles.md#undo-the-latest-settle)).
-- **Early day**: the order day or the day not counted yet whose take-profit alone is assumed from a candle ([early](assumed.md#the-day-itself-early-take-profits)).
+- **Early day**: the order day, a `no-close` day or the day not counted yet whose take-profit alone is assumed from a candle ([early](assumed.md#the-day-itself-early-take-profits)).
 - **Hold**: an `ib_holds` row covering mornings; a split hold pauses the run ([holds](split-holds.md)).
 - **Block**: the plan's `blocked` value: no orders while set ([blocked](states.md#plan-blocked)).
 - **Answer**: a run's `split`, `manual` or `none` correction dated a split's day ([answers](splits.md#answering-a-split)).
@@ -48,8 +48,8 @@ IB tables carry the `ib_` prefix; the simulator's are `ib_sim_`.
 | [telegram.md](telegram.md) | Orders, gained days, the screenshot reply | `packages/telegram/src/ib.ts` |
 | [telegram-days.md](telegram-days.md) | Skipped-day, unsent and job-error messages, `/status`, `/orders`, the take-profit line | `apps/server/src/pipeline/ib-day-skip.ts` |
 | [telegram-buttons.md](telegram-buttons.md) | Assumed splits and days in a message, the buttons | `apps/server/src/wire/ib-actions.ts` |
-| [assumed.md](assumed.md) | Assumed days, flags and the fit, take-profit by candles, early days, a fill's place | `apps/server/src/domain/ib/assumed.ts` |
-| [settles.md](settles.md) | "Filled as assumed", "Edit and book", `ib_settles`, the Undo | `apps/server/src/domain/ib/settle.ts` |
+| [assumed.md](assumed.md) | Assumed days, flags and the fit, take-profit by candles, early days | `apps/server/src/domain/ib/assumed.ts` |
+| [settles.md](settles.md) | "Filled as assumed", "Edit and book", `ib_settles`, the Undo, a fill's place | `apps/server/src/domain/ib/settle.ts` |
 | [writes.md](writes.md) | `checkWrite`, check order, the cycle lock, cycle ends, the early sale, cash, "fix shares and price" | `apps/server/src/domain/ib/entry.ts` |
 | [splits.md](splits.md) | Assumed splits, answers, mismatches, the owner's split, ticker locks, removal | `apps/server/src/domain/ib/owner-split.ts` |
 | [split-pairs.md](split-pairs.md) | Pairs of an owner's and a provider's split, the automatic merge, the owner's decision | `apps/server/src/domain/ib/split-merge-run.ts` |

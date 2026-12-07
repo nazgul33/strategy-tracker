@@ -85,6 +85,15 @@ describe('runFilledText', () => {
     expect(runFilledText(t, { filled: { ...NONE, flag: 'misfit' }, sent: [M] })).toBe(assumedFlagText(t, 'misfit'));
   });
 
+  it('a no-close day whose early take-profit counts does not say nothing is assumed', () => {
+    const noClose = { ...NONE, flag: 'no-close', early: { shares: 6, seen: CANDLE } } as const;
+    expect(runFilledText(t, { filled: noClose, sent: [M] })).toBe(
+      "No close is stored for that day. Only its take-profit is assumed filled (its price was reached in the half hour from 10:00, regular session); book that day's fills.",
+    );
+    expect(runFilledText(t, { filled: { ...noClose, early: null }, sent: [M] })).toBe(assumedFlagText(t, 'no-close'));
+    expect(runFilledText(t, { filled: { ...noClose, flag: 'misfit' }, sent: [M] })).toBe(assumedFlagText(t, 'misfit'));
+  });
+
   it('a booked day that also has assumed fills reads both', () => {
     expect(
       runFilledText(t, { filled: { ...NONE, booked: { bought: 1, sold: 0 }, assumed: { bought: 2, sold: 0, takeProfit: null } }, sent: [M] }),

@@ -1,5 +1,5 @@
 // Pure text helpers of the assumed days of an IB run: the Pending tab, its banner and the pending page.
-import type { IbAssumedDayDto, IbAssumedFlag, IbAssumedRowDto, IbSettleResultDto } from '../../api.ib.types';
+import type { IbAssumedDayDto, IbAssumedFlag, IbAssumedRowDto, IbSeenDto, IbSettleResultDto } from '../../api.ib.types';
 import { ApiError } from '../../api';
 import { isRefusal, type Translate } from '../../errortext';
 import { isoDate, priceUsd } from '../../format';
@@ -22,7 +22,14 @@ export function assumedDayHead(t: Translate, day: IbAssumedDayDto): string {
   return t('ib.assumed.dayHead', { date, close: priceUsd(day.close), high: priceUsd(day.high) });
 }
 
-export const assumedFlagText = (t: Translate, flag: IbAssumedFlag): string => t(`ib.assumed.flag.${flag}`);
+/**
+ * The words of a day's flag. A `no-close` day whose take-profit is assumed filled from a stored candle (`early`, an assumed early entry of
+ * that day) says only that sale is assumed, with its half hour and session.
+ */
+export function assumedFlagText(t: Translate, flag: IbAssumedFlag, early?: { seen: IbSeenDto } | null): string {
+  if (flag === 'no-close' && early?.seen.by === 'candle') return t('ib.assumed.flag.no-close-early', seenParams(t, early.seen));
+  return t(`ib.assumed.flag.${flag}`);
+}
 
 /**
  * What is assumed for an order; a filled one with its shares and fill price. A filled take-profit seen in a stored candle says which half

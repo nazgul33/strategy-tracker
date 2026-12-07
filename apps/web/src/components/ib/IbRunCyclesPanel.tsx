@@ -54,7 +54,9 @@ export function IbRunCyclesPanel({ runId, status, onOpenPending }: { runId: numb
         day={{
           filledText: (day) => runFilledText(t, day),
           sentText: (day) => runSentText(t, day),
-          renderDetail: (day) => <IbRunDayDetail runId={runId} seq={day.cycleSeq} date={day.date} onOpenPending={onOpenPending} />,
+          renderDetail: (day) => (
+            <IbRunDayDetail runId={runId} seq={day.cycleSeq} date={day.date} early={day.filled.early} onOpenPending={onOpenPending} />
+          ),
         }}
       />
     );

@@ -1,5 +1,5 @@
 import { IB_ENGINE_VERSION, tenthsText, type IbExplainStep } from '@st/strategies/infinite-buying'
-import type { IbOrdersEarly, IbOrdersView } from '@st/telegram/ib'
+import type { IbAssumedDayLine, IbOrdersEarly, IbOrdersView } from '@st/telegram/ib'
 import type { IbAssumedDayView, IbAssumedRowView } from './assumed-views'
 import type { IbParts } from './load'
 import { orderDto, type IbOrderDto } from './order-wire'
@@ -88,14 +88,27 @@ export function blockedOf(stateJson: string): unknown {
 /** A clock's moment in whole epoch seconds: what a sent row is stamped with (`NewIbDayLog.at`). The real time when there is no injected clock. */
 export const epochSeconds = (now?: () => Date): number => Math.floor((now ? now() : new Date()).getTime() / 1000)
 
-/** What a message says about the assumptions a plan stands on: its assumed splits and its assumed days. For a blocked plan too. */
-export function assumedLinesOf(plan: Pick<IbPlanView, 'assumedSplits' | 'assumedDays'>): Pick<IbOrdersView, 'assumedSplits' | 'assumedDays'> {
+/**
+ * What a message says about the assumptions a plan stands on: its assumed splits and its assumed days. For a blocked plan too. A `no-close` day
+ * whose early take-profit counts (an `assumed` entry of `plan.early` of its date, with a priced order) carries that sale.
+ */
+export function assumedLinesOf(
+  plan: Pick<IbPlanView, 'assumedSplits' | 'assumedDays'> & Partial<Pick<IbPlanView, 'early'>>,
+): Pick<IbOrdersView, 'assumedSplits' | 'assumedDays'> {
+  const earlyOn = (d: IbAssumedDayView): IbAssumedDayLine['early'] => {
+    const e = d.flag === 'no-close' ? plan.early?.find((x) => x.date === d.date && x.why === 'assumed') : undefined
+    return e === undefined || e.order.price === null ? undefined : { shares: e.order.shares, price: BigInt(e.order.price), at: e.seen.at, session: e.seen.session }
+  }
   return {
     assumedSplits: plan.assumedSplits.map((s) => ({ ...s })),
-    assumedDays: plan.assumedDays.map((d) => ({
-      date: d.date, close: d.close, high: d.high, flag: d.flag,
-      rows: d.rows.map((r) => ({ side: r.side, type: r.type, kind: r.kind, price: r.price, shares: r.shares, outcome: r.outcome, fillPrice: r.fillPrice, place: r.place, seen: r.seen })),
-    })),
+    assumedDays: plan.assumedDays.map((d) => {
+      const early = earlyOn(d)
+      return {
+        date: d.date, close: d.close, high: d.high, flag: d.flag,
+        rows: d.rows.map((r) => ({ side: r.side, type: r.type, kind: r.kind, price: r.price, shares: r.shares, outcome: r.outcome, fillPrice: r.fillPrice, place: r.place, seen: r.seen })),
+        ...(early === undefined ? {} : { early }),
+      }
+    }),
   }
 }
 

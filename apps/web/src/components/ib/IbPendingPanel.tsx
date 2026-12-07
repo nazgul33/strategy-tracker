@@ -58,6 +58,8 @@ export function IbPendingPanel({ runId, detail, onChanged }: IbPendingPanelProps
   const notCountedYet = notCountedYetText(t, detail.plan);
   const closePendingDay = detail.plan.closePendingDay ?? null;
   const earlyAssumed = (detail.plan.early ?? []).filter((e) => e.why === 'assumed');
+  // One line per early day: the order day's has this line, the not-counted-yet day's is in its own line and a no-close day's in its flag text.
+  const earlyToday = earlyAssumed.filter((e) => e.date === detail.plan.date);
   const unflagged = days.filter((d) => d.flag === null).length;
   const through = assumedThrough(days);
   // A run that existed before the upgrade assumes from a later day than its cycle's start.
@@ -110,7 +112,7 @@ export function IbPendingPanel({ runId, detail, onChanged }: IbPendingPanelProps
         <IbAssumedDayTable day={day} />
       ) : (
         <p data-testid={`ibAssumedFlag-${day.date}`} className="text-sm text-warning">
-          {assumedFlagText(t, day.flag)}
+          {assumedFlagText(t, day.flag, earlyAssumed.find((e) => e.date === day.date))}
         </p>
       )}
       {rows}
@@ -139,7 +141,7 @@ export function IbPendingPanel({ runId, detail, onChanged }: IbPendingPanelProps
           )}
         </p>
       )}
-      {earlyAssumed.map((e) => (
+      {earlyToday.map((e) => (
         <p key={e.date} data-testid={`ibEarlyPending-${e.date}`} className="text-sm text-muted-foreground">
           {earlyPendingText(t, e)}
         </p>

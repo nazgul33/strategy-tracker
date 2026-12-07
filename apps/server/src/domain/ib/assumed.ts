@@ -41,8 +41,8 @@ export interface IbAssumedDay {
 }
 /**
  * `notCountedYet`: the newest finished day, while it has sent orders and its close is not stored yet. It is not one of the days.
- * `early`: the days (at most two: that one and the order day) whose take-profit alone is assumed filled from the candles, before their close is
- * counted. They are not days: `open`, `pendingCount` and the settles never see them.
+ * `early`: the days whose take-profit alone is assumed filled from the candles, before their close is counted: the `no-close` days (which keep
+ * their flag), the not-counted-yet day and the order day. They are not days: `open`, `pendingCount` and the settles never see them.
  * `closePending`: the not-counted-yet day shaped as an assumed day (close and high null, no flag, no rows, no fills, not open) with its `book`; null when none.
  * `takeProfitBookedOn`: a take-profit fill is booked dated the order day (`parts.assumeBefore`).
  */
@@ -149,7 +149,7 @@ export function assumption(parts: IbParts, cycle: IbCycleRow, corrections: reado
   const takeProfitDays = new Set(parts.fills.filter((f) => f.orderKind === TAKE_PROFIT).map((f) => f.filledOn))
   const { days, notCountedYet, closePending } = assumedDays(parts, cycle, corrections, settled, priceSplits, takeProfitDays)
   const counted = days.flatMap((d) => d.fills)
-  const dates = [...new Set([notCountedYet, parts.assumeBefore].filter((d): d is ISODate => d !== null))].sort()
+  const dates = [...new Set([...days.filter((d) => d.flag === 'no-close').map((d) => d.date), notCountedYet, parts.assumeBefore].filter((d): d is ISODate => d !== null))].sort()
   const early = earlyDaysOf({
     parts, cycle, corrections, dates, settled, priceSplits, takeProfitDays, counted, nextId: ASSUMED_FILL_ID_BASE + counted.length,
   })

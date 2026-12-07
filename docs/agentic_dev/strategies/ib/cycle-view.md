@@ -91,13 +91,13 @@ The page remounts the tab (its panel key) when a tab is selected and after a res
 The Sent cell (`runSentText`) lists each sent row's New York time (`nyClock`), a resend as "resent HH:MM" (`ib.cycles.sent.resend`), joined by " · "; a day with no sent row shows its head row's kind (`logKindText`), or "—" when it has no head.
 
 The Filled cell (`runFilledText`), in this order of precedence:
-1. a flag: the flag's text alone;
+1. a flag: the flag's text alone; a `no-close` flag with an `early` entry says that only its take-profit is assumed ([`assumedFlagText`](assumed.md#a-day-the-app-cannot-judge-is-flagged)), the opened day's flag too (`IbRunDayDetail` takes the cell's `early`);
 2. else the parts that apply, joined: booked fills as "booked bought 6" and "booked sold 4" (`ib.cycles.filled.booked`, `ib.cycles.filled.sold`), an open assumed day's rows as "assumed ..." (`ib.cycles.filled.assumed` over the simulator's `simFilledText`, only when something was bought or sold or the take-profit has an outcome), the early take-profit with its half hour and session (`ib.cycles.filled.early`), and "not counted yet" (`ib.cycles.filled.notCountedYet`);
 3. else "—" for a day with no sent row;
 4. else "orders out" (`ib.cycles.filled.ordersOut`) for the order day (`filled.orderDay`);
 5. else "nothing filled".
 - Code: `apps/web/src/components/ib/ibCycleText.ts` (`runSentText`, `runFilledText`)
-- Tests: `apps/web/src/components/ib/ibCycleText.test.ts`
+- Tests: `apps/web/src/components/ib/ibCycleText.test.ts`, `apps/web/src/components/ib/IbRunDayDetail.test.tsx`
 
 ## A day's detail on the web
 `IbRunDayDetail` reads `GET /api/ib/runs/:id/cycles/:seq/days/:date` once per mount (a failure shows a retry button). With no head row it shows only the booked fills, if any. Otherwise:

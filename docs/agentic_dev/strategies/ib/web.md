@@ -90,7 +90,7 @@ Under `apps/web/src/components/ib/` unless a path is given; the rule column link
 | `ibFillWarning.ts`, `useFillWrite.tsx`, `IbEarlyLossStep.tsx` | The fill dialog's warnings, writes and early-sale step | [The fill dialog's warnings](web-entries.md#the-fill-dialogs-warnings) |
 | `useCycleEndAccept.tsx`, `IbCycleEndDialog.tsx`, `cycleEndText.ts` | The cycle-end warning and the worded write errors | [A write that can end a cycle](web-entries.md#a-write-that-can-end-a-cycle) |
 | `IbPendingPanel.tsx`, `ibAssumedText.ts` | The Pending tab: assumed days and the settles | [The Pending tab](web-entries.md#the-pending-tab-assumed-days-and-the-settles) |
-| `IbAssumedDialog.tsx`, `IbAssumedLine.tsx`, `IbAssumedOrders.tsx` | "Edit and book", its lines and its orders with their marks | [settles.md](settles.md#edit-and-book), [the dialog's orders](web-entries.md#edit-and-book-lists-every-order-of-the-day), [a fill's place](assumed.md#how-each-path-sets-a-fills-place) |
+| `IbAssumedDialog.tsx`, `IbAssumedLine.tsx`, `IbAssumedOrders.tsx` | "Edit and book", its lines and its orders with their marks | [settles.md](settles.md#edit-and-book), [the dialog's orders](web-entries.md#edit-and-book-lists-every-order-of-the-day), [a fill's place](settles.md#how-each-path-sets-a-fills-place) |
 | `IbAssumedDayTable.tsx` | An assumed day's orders with their outcomes (also a sim day) | [Words of a price seen in a candle](#words-of-a-price-seen-in-a-candle) |
 | `IbSettleUndo.tsx` | The last settle and its Undo | [settles.md](settles.md#the-undo-on-the-web) |
 | `IbPendingRows.tsx`, `ibPendingRowText.ts` | The waiting rows by day and what a confirm does | [The Pending tab says what a confirm does](web-entries.md#the-pending-tab-says-what-a-confirm-does) |
