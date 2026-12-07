@@ -48,7 +48,7 @@ export function ibSettingsRouter(deps: HttpDeps): Hono {
     }
     if (!saved) return c.json(NOT_FOUND, 404)
     if (reverseFrom !== 'now') return c.body(null, 204)
-    const resent = saved.honoured && await sendChangedOrders(run, deps.defaultSettings.digestLang, { ...read, notify: httpNotify(deps) }, { onlyReplace: true })
+    const resent = saved.honoured && (await sendChangedOrders(run, deps.defaultSettings.digestLang, { ...read, notify: httpNotify(deps) }, { onlyReplace: true })) !== null
     return c.json({ resent })
   })
 

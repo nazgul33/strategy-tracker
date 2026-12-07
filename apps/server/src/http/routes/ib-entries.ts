@@ -62,10 +62,10 @@ export function ibRouteHelpers(deps: HttpDeps) {
       return ibFail(c, e)
     }
   }
-  // The orders of the order day are sent again when a write changed them and they are final; true when they were (never rejects).
-  const resendAfter = (run: IbRunRow, now: IbReadDeps['now']) => sendChangedOrders(run, deps.defaultSettings.digestLang, {
+  // The orders of the order day are sent again when a write changed them and they are final; true when they were logged and a notice was recorded (never rejects).
+  const resendAfter = async (run: IbRunRow, now: IbReadDeps['now']): Promise<boolean> => (await sendChangedOrders(run, deps.defaultSettings.digestLang, {
     repos: deps.repos, now, notify: httpNotify(deps),
-  })
+  })) !== null
   return { readDeps, readBody, route, resendAfter }
 }
 

@@ -17,6 +17,7 @@ import { assumedSplitViews, splitMismatchViews } from '../domain/ib/split-views'
 import { planView } from '../domain/ib/view'
 import type { DayRepoSurface } from '../domain/repo-types'
 import { withRunLock } from '../domain/run-lock'
+import { takeSendTurn } from '../domain/send-turns'
 import { sendIbOrders } from '../wire/ib-orders'
 import { noticeSplitFractions } from '../wire/ib-split-fraction'
 import { finalizePass } from '../wire/ib-premarket'
@@ -197,15 +198,20 @@ async function planRun(deps: DayDeps, listed: IbRunRow, today: ISODate, pass: Pa
     }
     if (plan.blocked !== null) return { outcome: 'skipped' as const, reason: plan.blocked === 'no-close' ? ('no-data' as const) : plan.blocked }
     const chunks = renderIbOrders(ordersViewOf(run, cycle, plan), deps.digestLang)
-    await repos.ibDayLogRepo.insert(logRow('morning', run.id, cycle.seq, plan, epochSeconds(deps.now)))
+    const logId = await repos.ibDayLogRepo.insert(logRow('morning', run.id, cycle.seq, plan, epochSeconds(deps.now)))
     await liftDayHold(repos, run.id, today)
-    return { outcome: 'sent' as const, run, chunks, plan }
+    return { outcome: 'sent' as const, run, logged: { logId, chunks, turn: takeSendTurn(repos, run.id) }, plan }
   })
   if (!step) return 'nothing'
   if (step.outcome === 'sent') {
-    await sendIbOrders(
-      { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: deps.repos.notificationRepo }, step.run.id, step.chunks, step.plan, deps.digestLang,
-    )
+    try {
+      await sendIbOrders(
+        { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: deps.repos.notificationRepo }, repos.ibDayLogRepo, step.run.id,
+        step.logged, step.plan, deps.digestLang,
+      )
+    } finally {
+      step.logged.turn.done()
+    }
     return 'sent'
   }
   if (step.outcome === 'paused') return 'paused'

@@ -1,10 +1,12 @@
 import { buildIbOrdersKeyboard } from '@st/telegram'
 import { ibAssumedThrough } from '@st/telegram/ib'
 import { t, type Lang } from '@st/telegram/i18n'
+import { deliveryOf } from '../domain/ib/delivery'
 import { resendIfChanged, type IbResendOpts, type IbSendDeps } from '../domain/ib/resend'
-import type { IbRunRow } from '../domain/ib/repo-types'
+import type { IbDayLogRepo, IbDelivery, IbRunRow } from '../domain/ib/repo-types'
 import type { IbPlanView } from '../domain/ib/view'
-import { broadcastNotice, type BroadcastDeps, type NoticeResult, type NoticeText } from './broadcast'
+import type { SendTurn } from '../domain/send-turns'
+import { broadcastNotice, type BroadcastDeps, type NoticeText } from './broadcast'
 
 /**
  * What an orders message is sent with: one "Split as assumed" button per assumed split, in the order given (oldest first), each naming
@@ -31,33 +33,63 @@ export const ibOrdersNotice = (
   runId: number, chunks: string[], plan: Pick<IbPlanView, 'assumedSplits' | 'assumedDays' | 'date'>, lang: Lang,
 ): NoticeText => ({ record: chunks.join('\n'), send: chunks, extra: ibOrderButtons(runId, plan, lang) })
 
+/** A logged orders message: its row, its text and the turn its sender waits for (`logIbPlan`, `resendIfChanged`, the pass's own insert). */
+export interface IbLoggedOrders { logId: number; chunks: string[]; turn: SendTurn }
+
 /**
- * Sends an orders message that replaces the morning's, as the morning's went out: as a notice of the run, recorded once per allowed chat
- * (once for the web when none is allowed) and then sent to each chat, with the plan's buttons under the last chunk.
- * Never rejects: a row or a message that fails is logged and does not stop the rest (`broadcastNotice`).
+ * Sends a logged orders message as a notice of the run, recorded once per allowed chat (once for the web when none is allowed) and then sent
+ * to each chat, with the plan's buttons under the last chunk. It first waits for the message's turn, so that the run's messages go out in
+ * the order their rows were written, and marks the turn done in a `finally`; then it writes the row's delivery (`deliveryOf`): `telegram`,
+ * `web` or `none`, and `none` when the build or the send threw before the end. The row is `pending` until then.
+ * Answers the delivery and the number of notice rows recorded. Never rejects: a row or a message that fails is logged and does not stop the
+ * rest (`broadcastNotice`).
  */
-export function sendIbOrders(
-  deps: BroadcastDeps<number>, runId: number, chunks: string[], plan: Pick<IbPlanView, 'assumedSplits' | 'assumedDays' | 'date'>, lang: Lang,
-): Promise<NoticeResult> {
-  return broadcastNotice(deps, runId, ibOrdersNotice(runId, chunks, plan, lang), { kind: 'ib-orders' })
+export async function sendIbOrders(
+  deps: BroadcastDeps<number>, dayLogs: Pick<IbDayLogRepo, 'setDelivery'>, runId: number, logged: IbLoggedOrders,
+  plan: Pick<IbPlanView, 'assumedSplits' | 'assumedDays' | 'date'>, lang: Lang,
+): Promise<{ delivery: IbDelivery; recorded: number }> {
+  let delivery: IbDelivery = 'none'
+  let recorded = 0
+  try {
+    await logged.turn.wait()
+    const res = await broadcastNotice(deps, runId, ibOrdersNotice(runId, logged.chunks, plan, lang), { kind: 'ib-orders' })
+    recorded = res.recorded
+    delivery = deliveryOf(deps.allowedChatIds.length, res)
+  } catch (e) {
+    console.error('ib orders message failed:', { runId, logId: logged.logId }, String(e))
+  } finally {
+    logged.turn.done()
+  }
+  try {
+    await dayLogs.setDelivery(logged.logId, delivery)
+  } catch (e) {
+    console.error('ib orders delivery not written:', { runId, logId: logged.logId, delivery }, String(e))
+  }
+  return { delivery, recorded }
 }
 
 /**
  * After a settle: when the order day's orders are final and are not the ones last sent, they are logged as a `resend` row and sent to every
- * allowed chat: they replace the morning's wherever those went. True when they were logged and at least one notice was recorded, as the
- * manual resend's `sent` is: a chat whose send failed does not make it false.
+ * allowed chat: they replace the morning's wherever those went. Answers the row's delivery when they were logged and at least one notice was
+ * recorded, as the manual resend's `sent` is: a chat whose send failed does not make it null (the delivery is `none` then); null when nothing
+ * was logged or no notice row was recorded.
  * `onlyReplace`: only orders sent for the day before are replaced; a run with none sent for it is sent nothing (`resendIfChanged`).
  * Never throws: the settle is done, so a failure here is logged and nothing more is said; the owner has the run page.
  */
 export async function sendChangedOrders(
   run: IbRunRow, lang: Lang, deps: IbSendDeps & { notify: BroadcastDeps<number> }, opts: IbResendOpts = {},
-): Promise<boolean> {
+): Promise<IbDelivery | null> {
   try {
     const fresh = await resendIfChanged(run, lang, deps, opts)
-    if (!fresh) return false
-    return (await sendIbOrders(deps.notify, run.id, fresh.chunks, fresh.plan, lang)).recorded > 0
+    if (!fresh) return null
+    try {
+      const sent = await sendIbOrders(deps.notify, deps.repos.ibDayLogRepo, run.id, fresh, fresh.plan, lang)
+      return sent.recorded > 0 ? sent.delivery : null
+    } finally {
+      fresh.turn.done()
+    }
   } catch (e) {
     console.error('ib orders after a settle failed:', { runId: run.id }, String(e))
-    return false
+    return null
   }
 }

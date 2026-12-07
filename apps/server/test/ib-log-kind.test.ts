@@ -25,6 +25,7 @@ async function resend(s: Setup, now: NyNow): Promise<string[]> {
   const run = (await s.f.repos.ibRunRepo.get(s.runId))!
   const logged = await logIbPlan(run, 'en', { repos: s.f.repos, now })
   if (logged === 'blocked') throw new Error('the plan is blocked')
+  logged.turn.done()
   return logged.chunks.join('\n').split('\n')
 }
 

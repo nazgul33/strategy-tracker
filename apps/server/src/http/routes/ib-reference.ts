@@ -33,9 +33,9 @@ export function ibReferenceRouter(deps: HttpDeps): Hono {
     const held = storedNow ? await holdSplitJumps(env, run.ticker, runs) : []
     if (storedNow) await noticePremarketFraction(env, run.ticker, runs, nyNowOf(deps).today)
     const pressed = held.includes(run.id)
-    const resent = !pressed && outcome === 'stored' && await sendChangedOrders(run, deps.defaultSettings.digestLang, {
+    const resent = !pressed && outcome === 'stored' && (await sendChangedOrders(run, deps.defaultSettings.digestLang, {
       repos: deps.repos, now: nyNowOf(deps), notify: httpNotify(deps),
-    }, { onlyReplace: true })
+    }, { onlyReplace: true })) !== null
     if (storedNow) {
       const others = runs.filter((o) => o.id !== run.id && !held.includes(o.id))
       await replaceProvisional(env, run.ticker, others)

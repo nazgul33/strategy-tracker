@@ -33,8 +33,12 @@ export function ibLogRouter(deps: HttpDeps): Hono {
     const lang = deps.defaultSettings.digestLang
     const logged = await logIbPlan(run, lang, { repos: deps.repos, now: nyNowOf(deps) })
     if (logged === 'blocked') return c.json({ error: 'ib-nothing-to-send' }, 409)
-    const sent = (await sendIbOrders(httpNotify(deps), run.id, logged.chunks, logged, lang)).recorded > 0
-    return c.json({ logId: logged.logId, sent })
+    try {
+      const sent = (await sendIbOrders(httpNotify(deps), deps.repos.ibDayLogRepo, run.id, logged, logged, lang)).recorded > 0
+      return c.json({ logId: logged.logId, sent })
+    } finally {
+      logged.turn.done()
+    }
   }))
 
   return r

@@ -4,7 +4,7 @@ Read with: [telegram.md](telegram.md), [morning.md](morning.md), [split-expected
 Main code: `apps/server/src/pipeline/ib-day-skip.ts`, `packages/telegram/src/ib.ts`, `packages/telegram/src/i18n-ib.ts`
 
 ## Skipped-day messages
-The first pass that finds a run blocked sends one message for the skipped day ([morning.md](morning.md#skipped-days-waits-and-the-replan)), kind `ib-skipped`, by `renderIbSkipped`, with the retry line (and the held line) whose `until` is `retryUntilOf` of the day; later passes send nothing. The head says "No orders yet today ({date})" (Korean "오늘({date}) 주문이 아직 나가지 않았습니다"): the orders may still go out later the same day.
+The first pass that finds a run blocked sends one message for the skipped day ([morning.md](morning.md#skipped-days-waits-and-the-replan)), kind `ib-skipped`, by `renderIbSkipped`, with the retry line (and the held line) whose `until` is `retryUntilOf` of the day; later passes send nothing. The message takes a send turn right after the `skipped` row and is sent after the lock, once the turn comes, so that the orders a trigger sends right after it arrive behind it; the turn is done whatever the text build or the send does ([the turns](../../shared/runs-and-locks.md#send-turns-one-runs-messages-in-row-order)). The head says "No orders yet today ({date})" (Korean "오늘({date}) 주문이 아직 나가지 않았습니다"): the orders may still go out later the same day.
 
 | Reason | Key | Says |
 | --- | --- | --- |

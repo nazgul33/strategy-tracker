@@ -43,6 +43,7 @@ export async function setup(o: { tuesday?: IbOrder[]; ref?: boolean } = {}) {
     const run = (await f.repos.ibRunRepo.get(runId))!
     const logged = await logIbPlan(run, 'en', { repos: f.repos, now: nyNowOf(day.deps) })
     if (logged === 'blocked') throw new Error('the plan is blocked')
+    logged.turn.done()
     const row = f.ib.logs.find((r) => r.id === logged.logId)!
     row.kind = 'morning'
     row.createdAt = stamp(nyAt(WED, '04:30'))

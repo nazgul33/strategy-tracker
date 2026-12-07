@@ -2,6 +2,7 @@ import type { ISODate } from '@st/core'
 import { renderIbOrders } from '@st/telegram/ib'
 import type { Lang } from '@st/telegram/i18n'
 import { withRunLock } from '../run-lock'
+import { takeSendTurn, type SendTurn } from '../send-turns'
 import { assumption } from './assumed'
 import { assumedForPlan, type IbAssumedDayView } from './assumed-views'
 import { logRow, ordersViewOf } from './day-log'
@@ -65,17 +66,19 @@ export function isProvisionalRow(row: Pick<IbDayLogRow, 'stateJson'> | null): bo
  * earlier that day when that is what they do, and why when what they replace was provisional. A provisional plan is a `provisional`
  * row only before 04:30 of its order day: from then on the owner has the orders in hand, so the row is a `resend` row, the sent row
  * the 04:30 pass and every replacement compare with (call A: a pass that finds it leaves the run alone, and a final plan replaces it).
+ * The answer carries the message's send turn, taken right after the row is written (`takeSendTurn`): the sender waits for it after the
+ * lock and marks it done in a `finally` (`sendIbOrders` does both).
  */
 async function logPlan(
   { parts, cycle, plan }: OrderDayPlan, replacesSent: boolean, lang: Lang, deps: IbPlanDeps,
-): Promise<{ logId: number; chunks: string[] }> {
+): Promise<{ logId: number; chunks: string[]; turn: SendTurn }> {
   const sentRow = await deps.repos.ibDayLogRepo.latestForDate(parts.run.id, plan.date, SENT_KINDS)
   const replacesProvisional = replacesSent && !plan.provisional && isProvisionalRow(sentRow)
   const chunks = renderIbOrders(ordersViewOf(parts.run, cycle, plan, replacesSent, replacesProvisional), lang)
   const sentFromNow = !plan.provisional || (deps.now.today === plan.date && deps.now.time >= MORNING_PASS_AT)
   const logId = await deps.repos.ibDayLogRepo.insert(logRow(sentFromNow ? 'resend' : 'provisional', parts.run.id, cycle.seq, plan, deps.now.at))
   if (sentFromNow) await liftDayHold(deps.repos, parts.run.id, plan.date)
-  return { logId, chunks }
+  return { logId, chunks, turn: takeSendTurn(deps.repos, parts.run.id) }
 }
 
 /**
@@ -83,10 +86,11 @@ async function logPlan(
  * pending (reported by the provider and not recorded yet); a `resend` row deletes the day hold of its day (`liftDayHold`). `chunks` is the Telegram text, to be sent after the lock is
  * released, `date` the plan's day, `assumedSplits` the splits that text asks the owner to answer and `assumedDays` the days it asks the owner
  * to settle.
+ * `turn`: the send turn of the message (a caller that logs and does not send calls `turn.done()` at once).
  */
 export function logIbPlan(
   run: IbRunRow, lang: Lang, deps: IbSendDeps,
-): Promise<'blocked' | { logId: number; chunks: string[]; date: string; assumedSplits: IbAssumedSplitView[]; assumedDays: IbAssumedDayView[] }> {
+): Promise<'blocked' | { logId: number; chunks: string[]; turn: SendTurn; date: string; assumedSplits: IbAssumedSplitView[]; assumedDays: IbAssumedDayView[] }> {
   return withRunLock(run.id, async () => {
     if (await splitPendingFor(run, deps)) return 'blocked' as const
     const read = await orderDayPlan(run, deps)
@@ -99,14 +103,15 @@ export function logIbPlan(
  * The order day's orders, logged as a `resend` row, when they differ from the ones last sent for that day, or none were sent. A
  * provisional plan (no reference price stored for the day) is left alone unless `sendProvisional` says to send it. Null otherwise;
  * nothing is written then, nor while a split of the run's ticker is pending.
- * `chunks` is the Telegram text, to be sent after the lock is released, and `plan` what its buttons are built from.
+ * `chunks` is the Telegram text, to be sent after the lock is released, `plan` what its buttons are built from and `turn` the send turn
+ * of the message (a caller that logs and does not send calls `turn.done()` at once).
  * Like every read of the run it first freezes the next cycle when the last one has ended; a caller that has just written has done that.
  * `onlyReplace`: orders are only ever replaced, never sent first: a plan against which nothing was sent for its day answers null too.
  * `afterProvisional`: null unless the newest sent row of the day is a provisional one.
  */
 export function resendIfChanged(
   run: IbRunRow, lang: Lang, deps: IbSendDeps, opts: IbResendOpts = {},
-): Promise<{ logId: number; chunks: string[]; plan: IbPlanView } | null> {
+): Promise<{ logId: number; chunks: string[]; turn: SendTurn; plan: IbPlanView } | null> {
   return withRunLock(run.id, async () => {
     if (await splitPendingFor(run, deps)) return null
     const read = await orderDayPlan(run, deps)

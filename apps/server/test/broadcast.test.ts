@@ -183,7 +183,7 @@ describe('broadcastNotice extra', () => {
     const h = harness(['a'], { send: ['a:p2'] })
     const errors = spyOn(console, 'error').mockImplementation(() => {})
     try {
-      expect(await broadcastNotice(h.deps, 7, { ...PARTS, extra: EXTRA }, { kind: 'ib-orders' })).toEqual({ failed: 1, recorded: 1 })
+      expect(await broadcastNotice(h.deps, 7, { ...PARTS, extra: EXTRA }, { kind: 'ib-orders' })).toEqual({ failed: 1, recorded: 1, delivered: 0 })
       expect(errors.mock.calls).toEqual([['notice failed:', 'ib-orders', { runId: 7, chatId: 'a', part: 2 }, 'Error: telegram-down']])
     } finally { errors.mockRestore() }
   })
@@ -199,35 +199,43 @@ describe('broadcastNotice result', () => {
   }
 
   test('all ok: every chat recorded', async () => {
-    expect(await resultOf(['a', 'b'], {})).toEqual({ failed: 0, recorded: 2 })
+    expect(await resultOf(['a', 'b'], {})).toEqual({ failed: 0, recorded: 2, delivered: 2 })
   })
 
   test('one failing send still counts its row', async () => {
-    expect(await resultOf(['a', 'b'], { send: ['a'] })).toEqual({ failed: 1, recorded: 2 })
+    expect(await resultOf(['a', 'b'], { send: ['a'] })).toEqual({ failed: 1, recorded: 2, delivered: 1 })
   })
 
   test('insert and send failing for one chat', async () => {
-    expect(await resultOf(['a', 'b'], { insert: ['a'], send: ['a'] })).toEqual({ failed: 2, recorded: 1 })
+    expect(await resultOf(['a', 'b'], { insert: ['a'], send: ['a'] })).toEqual({ failed: 2, recorded: 1, delivered: 1 })
   })
 
   test('a failing web-only insert records nothing', async () => {
-    expect(await resultOf([], { insert: ['web'] })).toEqual({ failed: 1, recorded: 0 })
+    expect(await resultOf([], { insert: ['web'] })).toEqual({ failed: 1, recorded: 0, delivered: 0 })
   })
 
   test('one failing part of two', async () => {
-    expect(await resultOf(['a', 'b'], { send: ['a:p1'] }, PARTS)).toEqual({ failed: 1, recorded: 2 })
+    expect(await resultOf(['a', 'b'], { send: ['a:p1'] }, PARTS)).toEqual({ failed: 1, recorded: 2, delivered: 1 })
   })
 
   test('no allowed chat: the web row counts', async () => {
-    expect(await resultOf([], {})).toEqual({ failed: 0, recorded: 1 })
+    expect(await resultOf([], {})).toEqual({ failed: 0, recorded: 1, delivered: 0 })
   })
 
   test('every insert failing records nothing even when the sends go out', async () => {
-    expect(await resultOf(['a', 'b'], { insert: ['a', 'b'] })).toEqual({ failed: 2, recorded: 0 })
+    expect(await resultOf(['a', 'b'], { insert: ['a', 'b'] })).toEqual({ failed: 2, recorded: 0, delivered: 2 })
   })
 
   test('every send failing still records every row', async () => {
-    expect(await resultOf(['a', 'b'], { send: ['a', 'b'] })).toEqual({ failed: 2, recorded: 2 })
+    expect(await resultOf(['a', 'b'], { send: ['a', 'b'] })).toEqual({ failed: 2, recorded: 2, delivered: 0 })
+  })
+
+  test('delivered counts chats that got every part; a chat whose second part threw is not delivered', async () => {
+    expect(await resultOf(['a', 'b'], { send: ['a:p2'] }, PARTS)).toEqual({ failed: 1, recorded: 2, delivered: 1 })
+  })
+
+  test('no allowed chat answers delivered 0', async () => {
+    expect((await resultOf([], {})).delivered).toBe(0)
   })
 })
 
