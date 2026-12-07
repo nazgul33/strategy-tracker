@@ -28,5 +28,4 @@ describe('an orders message whose take-profit price was reached but does not fit
     expect(ko).toContain('10:00')
     expect(ko).toContain('정규장')
   })
-
 })

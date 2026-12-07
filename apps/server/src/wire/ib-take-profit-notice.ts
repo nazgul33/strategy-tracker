@@ -34,7 +34,8 @@ function assumedTold(a: IbAssumption, today: ISODate): Told | null {
     const seen = seenOf(early.seen, null)
     if (seen === null) return null
     const { price, shares } = early.order
-    return early.why === 'misfit' && seen.by === 'candle' ? { price, shares, seen, kind: 'misfit' } : { price, shares, seen, kind: 'assumed' }
+    if (early.why === 'misfit') return seen.by === 'candle' ? { price, shares, seen, kind: 'misfit' } : null
+    return { price, shares, seen, kind: 'assumed' }
   }
   const day = a.days.find((d) => d.date === today)
   if (day === undefined || day.flag !== null) return null

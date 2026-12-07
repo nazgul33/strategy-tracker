@@ -10,7 +10,8 @@ export { ibAssumedThrough, type IbAssumedDayLine, type IbAssumedRowLine, type Ib
 export interface IbOrderLine { side: 'buy' | 'sell'; type: 'loc' | 'moc' | 'limit'; kind: string; price: bigint | null; shares: number; remarks: string[] }
 /**
  * The take-profit of the message's own day when the app already counts it: `assumed` (its price was reached in the stored candle starting at
- * `at`, an ISO instant, and the shares are assumed sold) or `booked` (a fill is booked for it).
+ * `at`, an ISO instant, and the shares are assumed sold), `booked` (a fill is booked for it) or `misfit` (its price was reached but the sale
+ * does not fit the books, so it is not counted).
  */
 export type IbOrdersEarly = { why: 'assumed' | 'misfit'; shares: number; price: bigint; at: string; session: 'pre' | 'regular' | 'post' } | { why: 'booked' }
 export interface IbOrdersView {
