@@ -8,7 +8,6 @@ import { unsettledWithSent } from '../domain/ib/resend'
 import type { IbSendDeps } from '../domain/ib/resend'
 import type { IbPlanView } from '../domain/ib/view'
 import type { DayDeps } from '../pipeline/day'
-import { ibMorningBusy, ibMorningIdle } from '../pipeline/ib-day'
 import { notifyDay } from '../pipeline/notify'
 import { ibOrdersNotice, sendChangedOrders } from './ib-orders'
 
@@ -32,7 +31,7 @@ async function tellWaiting(run: IbRunRow, deps: DayDeps, read: IbSendDeps, dates
   if (!stillCurrent()) return false
   const view = { runId: run.id, name: run.name, ticker: run.ticker, date: plan.date, ...assumedLinesOf(plan) }
   const text = ibOrdersNotice(run.id, renderIbWaitingAfterCandles(view, deps.digestLang), plan, deps.digestLang)
-  const { recorded } = await notifyDay(deps, run.id, text, 'ib-skipped')
+  const { recorded } = await notifyDay(deps, run.id, text, 'ib-waiting')
   if (recorded < 1) return false
   await ibDayNoticeRepo.put(run.id, plan.date, WAITING)
   return true
@@ -46,8 +45,8 @@ async function tellWaiting(run: IbRunRow, deps: DayDeps, read: IbSendDeps, dates
  * nothing is ever sent that was not sent before; after 16:00 the order day is the next trading day, for which nothing was sent.
  * When the new judgement leaves the plan waiting to be settled while the day's orders are out, nothing is sent as orders and the owner is
  * told once that day, as the skipped-day message tells a run that waits to be settled, when a day that gained candles shows the sale that ends the cycle.
- * Before it serves any run it waits for a running pass of the 04:30 job (`ibMorningIdle`), so that a replacement never overtakes the morning
- * message it replaces. Returns the number of runs sent orders or told.
+ * It does not wait for a running pass of the 04:30 job: a pass has logged its run's orders under the run lock and holds the send turn of
+ * that message, so a replacement is logged at once and goes out behind it (`takeSendTurn`). Returns the number of runs sent orders or told.
  * The run list is read without the lock; each run is read and written under its own lock by the calls above. `stillCurrent` is asked before
  * each run: a job run that hung in the step and was taken over serves no more runs, so that two steps never serve one run at the same time.
  * Never throws; a run that goes wrong is logged and the others go on.
@@ -62,10 +61,6 @@ export async function resendAfterCandles(deps: DayDeps, gained: Record<string, I
     if (dates.size === 0) return 0
     const { ibRunRepo, ibDayLogRepo, ibDayNoticeRepo } = deps.repos
     if (!ibRunRepo || !ibDayLogRepo || !ibDayNoticeRepo) return 0
-    // A running pass of the 04:30 job has logged a run's orders and may not have sent them yet: a replacement sent now could arrive before
-    // them. Waiting is not skipping: the gained days are reported once, and a run skipped here would not be looked at again.
-    if (ibMorningBusy()) console.log('[ib-after-candles] a pass of the 04:30 job is running; waiting for it to return before the orders are looked at')
-    await ibMorningIdle()
     const read: IbSendDeps = { repos: deps.repos, now: nyNowOf(deps) }
     const notify = { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: deps.repos.notificationRepo }
     for (const run of (await ibRunRepo.list()).filter((r) => r.status === 'active' && dates.has(normTicker(r.ticker)))) {
@@ -74,7 +69,7 @@ export async function resendAfterCandles(deps: DayDeps, gained: Record<string, I
         break
       }
       try {
-        if (await sendChangedOrders(run, deps.digestLang, { ...read, notify }, { onlyReplace: true })) done++
+        if ((await sendChangedOrders(run, deps.digestLang, { ...read, notify }, { onlyReplace: true })) !== null) done++
         else if (await tellWaiting(run, deps, read, dates.get(normTicker(run.ticker))!, stillCurrent)) done++
       } catch (e) {
         console.error('[ib-after-candles] run failed:', { runId: run.id }, String(e))

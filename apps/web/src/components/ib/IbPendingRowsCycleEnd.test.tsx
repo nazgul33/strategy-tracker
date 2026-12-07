@@ -46,8 +46,9 @@ const STOPPED: IbConfirmAllResult = {
   ...CONFIRM_ALL_QUIET,
   cycleEnds: ENDS as IbConfirmAllResult['cycleEnds'],
   resent: false,
+  delivered: false,
 };
-const DONE: IbConfirmAllResult = { ...STOPPED, confirmed: 2, cycleEnds: null, resent: true };
+const DONE: IbConfirmAllResult = { ...STOPPED, confirmed: 2, cycleEnds: null, resent: true, delivered: true };
 const confirm = { method: 'POST' as const, url: '/confirm', status: 409, json: CYCLE_ENDS_BODY as unknown };
 const confirmAll = { method: 'POST' as const, url: '/pending/confirm-all', status: 200, json: STOPPED as unknown };
 const SEEN_41 = { seen: { label: 'as-expected', kind: 'main', marked: false } };
@@ -115,7 +116,7 @@ describe('IbPendingRows cycle end', () => {
     expect(changed).toBe(0);
 
     confirm.status = 201;
-    confirm.json = { fillId: 50, resent: true };
+    confirm.json = { fillId: 50, resent: true, delivered: true };
     await h.click('Accept');
     expect(calls).toHaveLength(2);
     expect(calls[1]!.url).toBe('/api/ib/runs/5/pending/41/confirm');
@@ -183,6 +184,25 @@ describe('IbPendingRows cycle end', () => {
     expect(byId('ibCycleEnd')).toBeNull();
     expect(lines()).toEqual([en('ib.confirmAll.booked', { n: 3 }), en('ib.assumed.resultResent')]);
     expect(changed).toBe(1);
+  });
+
+  it.each([
+    ['the stopped press failed and the accepted one was delivered', false, true, 'ib.assumed.resultResent'],
+    ['the stopped press was delivered and the accepted one failed', true, false, 'ib.assumed.resultLogged'],
+  ] as const)('Confirm all: %s, so the newest press that resent decides what the summary says', async (_name, firstDelivered, lastDelivered, key) => {
+    confirmAll.json = { ...STOPPED, resent: true, delivered: firstDelivered };
+    await h.clickId('ibPendingConfirmAll');
+    confirmAll.json = { ...DONE, resent: true, delivered: lastDelivered };
+    await h.click('Accept');
+    expect(lines()).toEqual([en('ib.confirmAll.booked', { n: 3 }), en(key)]);
+  });
+
+  it('Confirm all: an accepted press that resent nothing leaves the stopped press\'s word', async () => {
+    confirmAll.json = { ...STOPPED, resent: true, delivered: false };
+    await h.clickId('ibPendingConfirmAll');
+    confirmAll.json = { ...DONE, resent: false, delivered: false };
+    await h.click('Accept');
+    expect(lines()).toEqual([en('ib.confirmAll.booked', { n: 3 }), en('ib.assumed.resultLogged')]);
   });
 
   it('Cancel at Confirm all leaves the summary of the press that stopped, with its stop line, and sends nothing more', async () => {

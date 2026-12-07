@@ -14,6 +14,7 @@ import { makeSplitRecorder } from './market/splits'
 import { runMorningPipeline, type DayDeps } from './pipeline/day'
 import { askTickerSplits } from './pipeline/ib-day'
 import { runIbStartupPass } from './pipeline/ib-startup'
+import { runIbStartupResend } from './pipeline/ib-startup-resend'
 import { startJobs } from './pipeline/wire'
 import { runBootSweeps } from './wire/boot-sweeps'
 import { makeCaptureHandlers, type CaptureDeps } from './wire/capture'
@@ -31,6 +32,7 @@ async function main(): Promise<void> {
   const env = parseEnv(process.env)
   const db = await getDb(env.databaseUrl)
   await applyMigrations(db)
+  // The one repositories object: send turns are kept per object (`takeSendTurn`), so every sender must be handed this one, never a copy.
   const repos = getRepos(db)
 
   // Must stay ahead of the bot, the cron jobs and the HTTP server: the screenshot sweep is only safe while no confirm can be in flight.
@@ -60,7 +62,7 @@ async function main(): Promise<void> {
     allowedChatIds: env.telegram?.allowedChatIds ?? [],
     send,
   })
-  const ibActions = makeIbActions({ repos, allowedChatIds: env.telegram?.allowedChatIds ?? [], send, lang: digestLang, today: todayEt })
+  const ibActions = makeIbActions({ repos, allowedChatIds: env.telegram?.allowedChatIds ?? [], send, lang: digestLang, today: todayEt, fetchPreMarketPrice: (ticker, date) => fetchPreMarketPrice(ticker, date) })
 
   const tg = env.telegram
   if (tg) {
@@ -124,7 +126,9 @@ async function main(): Promise<void> {
   }
   const jobs = startJobs(dayDeps, (m) => console.log(`[jobs] ${m}`))
   // A start-up on a trading day between 04:30 and the cutoff runs the IB pass at once; HTTP is served meanwhile (the pass never rejects).
-  void runIbStartupPass(dayDeps, (m) => console.log(`[jobs] ${m}`))
+  // After it, whatever it answered, the orders that changed while the server was down are sent again (neither rejects).
+  const logJob = (m: string): void => console.log(`[jobs] ${m}`)
+  void runIbStartupPass(dayDeps, logJob).then(() => runIbStartupResend(dayDeps, logJob))
 
   const app = createApp({
     repos,

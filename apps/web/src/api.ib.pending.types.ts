@@ -77,4 +77,6 @@ export interface IbConfirmAllResult {
   /** The first day whose end could not be booked (earlier days must be settled first). */
   cycleEndBlocked: { date: string; days: IbCycleEndBlockedDto['days'] } | null;
   resent: boolean;
+  /** A chat got the orders that were sent again. */
+  delivered: boolean;
 }

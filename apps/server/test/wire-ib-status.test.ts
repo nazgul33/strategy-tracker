@@ -5,6 +5,9 @@ import { activeRun, makeCapture } from './wire-capture-fakes'
 
 type Harness = ReturnType<typeof makeCapture>
 
+// 10:00 New York on the harness's today (2026-11-10): the /orders tests do not depend on the hour they run at.
+const MORNING = () => new Date('2026-11-10T15:00:00Z')
+
 // A run that holds 10 shares bought at $10.00 on 2026-11-03; today is 2026-11-10.
 async function seedIb(h: Harness, name = 'I', ticker = 'TQQQ'): Promise<number> {
   const runId = await h.repos.ibRunRepo.create({ ...defaultIbSettings(ticker, 200_000), ticker, name, costPpm: 0, startDate: '2026-11-02' })
@@ -12,7 +15,7 @@ async function seedIb(h: Harness, name = 'I', ticker = 'TQQQ'): Promise<number> 
   return runId
 }
 
-const logRow = (h: Harness, runId: number, kind: 'morning' | 'resend' | 'provisional', state: object, orders: object[], tradeDate = '2026-11-10') =>
+const logRow = (h: Harness, runId: number, kind: 'morning' | 'resend' | 'provisional' | 'skipped', state: object, orders: object[], tradeDate = '2026-11-10') =>
   h.repos.ibDayLogRepo.insert({ runId, tradeDate, kind, stateJson: JSON.stringify(state), ordersJson: JSON.stringify(orders), explainJson: '[]', engineVersion: 1 })
 
 const buy = { side: 'buy', type: 'loc', kind: 'main', price: '111100', shares: 3, remarks: [] }
@@ -174,7 +177,7 @@ describe('IB blocks in /status', () => {
 
 describe('IB blocks in /orders', () => {
   test('the logged orders after the MR orders', async () => {
-    const h = makeCapture({ runs: [activeRun(1, 'NVDA')] })
+    const h = makeCapture({ runs: [activeRun(1, 'NVDA')], now: MORNING })
     const id = await seedIb(h)
     await logRow(h, id, 'morning', { kind: 'second-half', reverseDay: 0, t: '5.000' }, [buy, sellMarket])
     h.repos.orderRepo.listForDate = async () => [{
@@ -189,7 +192,7 @@ describe('IB blocks in /orders', () => {
   })
 
   test('with only an IB run it is the IB block', async () => {
-    const h = makeCapture({ runs: [] })
+    const h = makeCapture({ runs: [], now: MORNING })
     const id = await seedIb(h)
     await logRow(h, id, 'morning', { kind: 'second-half' }, [buy])
     await h.handlers.onOrders('777')
@@ -197,7 +200,7 @@ describe('IB blocks in /orders', () => {
   })
 
   test('a resend row logged later replaces the morning row', async () => {
-    const h = makeCapture({ runs: [] })
+    const h = makeCapture({ runs: [], now: MORNING })
     const id = await seedIb(h)
     await logRow(h, id, 'morning', { kind: 'second-half' }, [buy])
     await logRow(h, id, 'resend', { kind: 'second-half' }, [sellMarket])
@@ -206,20 +209,20 @@ describe('IB blocks in /orders', () => {
   })
 
   test('a run without a row today, with a row of another kind or with no orders adds nothing', async () => {
-    const h = makeCapture({ runs: [] })
+    const h = makeCapture({ runs: [], now: MORNING })
     const a = await seedIb(h, 'A', 'TQQQ')
     const b = await seedIb(h, 'B', 'SOXL')
     const c = await seedIb(h, 'C', 'AAPL')
     await seedIb(h, 'D', 'MSFT')
     await logRow(h, a, 'morning', { kind: 'second-half' }, [buy], '2026-11-09')
-    await logRow(h, b, 'provisional', { kind: 'second-half' }, [buy])
+    await logRow(h, b, 'skipped', { kind: 'second-half' }, [buy])
     await logRow(h, c, 'morning', { kind: 'second-half' }, [])
     await h.handlers.onOrders('777')
     expect(h.sent[0]!.text).toBe('No orders due on 2026-11-10.')
   })
 
   test('a run whose log row is malformed is logged and left out; the other strategies and runs are still sent', async () => {
-    const h = makeCapture({ runs: [activeRun(1, 'NVDA')] })
+    const h = makeCapture({ runs: [activeRun(1, 'NVDA')], now: MORNING })
     await seedVr(h)
     const bad = await seedIb(h, 'Bad', 'TQQQ')
     const good = await seedIb(h, 'Good', 'SOXL')
@@ -244,7 +247,7 @@ describe('IB blocks in /orders', () => {
   })
 
   test('a paused run is left out', async () => {
-    const h = makeCapture({ runs: [] })
+    const h = makeCapture({ runs: [], now: MORNING })
     const id = await seedIb(h)
     await logRow(h, id, 'morning', { kind: 'second-half' }, [buy])
     await h.repos.ibRunRepo.updateStatus(id, 'paused', null)
@@ -253,7 +256,7 @@ describe('IB blocks in /orders', () => {
   })
 
   test('Korean', async () => {
-    const h = makeCapture({ runs: [], lang: 'ko' })
+    const h = makeCapture({ runs: [], lang: 'ko', now: MORNING })
     const id = await seedIb(h)
     await logRow(h, id, 'morning', { kind: 'second-half' }, [buy])
     await h.handlers.onOrders('777')

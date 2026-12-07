@@ -29,7 +29,7 @@ describe('POST /api/ib/runs/:id/pending/:pid/confirm', () => {
     const pid = await s.pending({ shares: 12, price: 310_200n, orderPrice: 314_000n })
     const res = await s.req('POST', s.at(pid), { seen: await s.seenOf(pid) })
     expect(res.status).toBe(201)
-    expect(Object.keys(res.body).sort()).toEqual(['fillId', 'resent'])
+    expect(Object.keys(res.body).sort()).toEqual(['delivered', 'fillId', 'resent'])
     const fill = await s.f.repos.ibFillRepo.get(s.runId, res.body.fillId)
     expect(fill).toMatchObject({ source: 'capture', orderKind: 'main', orderPrice: 314_000n, shares: 12, filledOn: A_DAY })
     expect((await s.f.repos.ibPendingRepo.get(s.runId, pid))!.status).toBe('confirmed')

@@ -42,7 +42,7 @@ async function handBooked(k: IbKit): Promise<void> {
   const booked = await call(k, 'PUT', `/assumed/${F(2)}`, hand)
   const bookedBody = await jsonOf(booked)
   const [row] = await pendingOf(k)
-  c.ok(booked.status === 201 && same({ ...bookedBody, ids: bookedBody.ids.length }, { ids: 1, resent: true }) && same(sentBook(), { web: [mainOnly], job: [] })
+  c.ok(booked.status === 201 && same({ ...bookedBody, ids: bookedBody.ids.length }, { ids: 1, resent: true, delivered: true }) && same(sentBook(), { web: [mainOnly], job: [] })
     && (await marksOf(k)).join() === `${F(1)} assumed,${F(2)} manual` && row.label === 'as-expected' && row.order.kind === 'average' && row.settledByHand === true,
   '"Edit and book" for day 2 with only the main row -> 201 with resent true: one message, whole, the orders on the three shares replacing the sent ones; the day is marked manual, and the waiting row is still as expected and says its day was settled by hand')
 
@@ -53,7 +53,7 @@ async function handBooked(k: IbKit): Promise<void> {
   const undone = await call(k, 'DELETE', `/settles/${settle.id}`)
   const [rowBack] = await pendingOf(k)
   const detail = await k.detail()
-  c.ok(settle.how === 'manual' && settle.undoable === true && undone.status === 200 && same(await jsonOf(undone), { days: [F(2)], fills: 1, resent: true })
+  c.ok(settle.how === 'manual' && settle.undoable === true && undone.status === 200 && same(await jsonOf(undone), { days: [F(2)], fills: 1, resent: true, delivered: true })
     && backMsg === asReplacement(morning3) && same(sentUndo(), { web: [backMsg], job: [] }) && (await fillsOf(k)).length === 1 && (await marksOf(k)).join() === `${F(1)} assumed`
     && detail.pendingCount === 1 && rowBack.settledByHand === false && detail.sent === 'same',
   `the Undo of "Edit and book" -> 200 { days: [${F(2)}], fills: 1, resent: true }: one message, whole, the morning's orders with the line that says they replace the earlier ones (${F(2)} is assumed again, the row is no longer settled by hand)`)
@@ -61,13 +61,13 @@ async function handBooked(k: IbKit): Promise<void> {
   const sentAgain = mark(k)
   const again = await call(k, 'PUT', `/assumed/${F(2)}`, hand)
   const againBody = await jsonOf(again)
-  c.ok(again.status === 201 && same({ ...againBody, ids: againBody.ids.length }, { ids: 1, resent: true }) && same(sentAgain(), { web: [mainOnly], job: [] }) && (await marksOf(k)).join() === `${F(1)} assumed,${F(2)} manual`,
+  c.ok(again.status === 201 && same({ ...againBody, ids: againBody.ids.length }, { ids: 1, resent: true, delivered: true }) && same(sentAgain(), { web: [mainOnly], job: [] }) && (await marksOf(k)).join() === `${F(1)} assumed,${F(2)} manual`,
     '"Edit and book" again -> 201 with resent true: the same replacing message as before')
 
   const sentAll = mark(k)
   const all = await call(k, 'POST', '/pending/confirm-all', {})
   const allBody = await jsonOf(all)
-  c.ok(all.status === 200 && same(allBody, { confirmed: 0, refused: [], skippedDuplicates: 0, skippedUndated: 0, skippedLabel: 0, skippedSettledByHand: 1, skippedClosedCycle: 0, cycleEnds: null, cycleEndBlocked: null, resent: false })
+  c.ok(all.status === 200 && same(allBody, { confirmed: 0, refused: [], skippedDuplicates: 0, skippedUndated: 0, skippedLabel: 0, skippedSettledByHand: 1, skippedClosedCycle: 0, cycleEnds: null, cycleEndBlocked: null, resent: false, delivered: false })
     && (await pendingOf(k)).length === 1 && same(sentAll(), NOTHING), `"Confirm all" books nothing, sends nothing and counts the row in skippedSettledByHand: ${JSON.stringify(allBody)}`)
 
   // The confirm by hand books the average fill: the position is the assumed one again, and the day is settled by fills, with no assumed block.
@@ -76,7 +76,7 @@ async function handBooked(k: IbKit): Promise<void> {
   const confirmed = await call(k, 'POST', `/pending/${row.id}/confirm`, { seen: seenOf((await pendingOf(k))[0]) })
   const confirmedBody = await jsonOf(confirmed)
   const [fill] = await fillsOf(k)
-  c.ok(confirmed.status === 201 && same({ ...confirmedBody, fillId: confirmedBody.fillId === fill.id }, { fillId: true, resent: true }) && same(sentConfirm(), { web: [settled], job: [] })
+  c.ok(confirmed.status === 201 && same({ ...confirmedBody, fillId: confirmedBody.fillId === fill.id }, { fillId: true, resent: true, delivered: true }) && same(sentConfirm(), { web: [settled], job: [] })
     && fill.source === 'capture' && fill.orderKind === 'average' && fill.filledOn === F(2) && fill.shares === average.shares && String(fill.price) === '400000' && (await pendingOf(k)).length === 0,
   'a confirm by hand books it -> 201 with resent true: a capture fill of kind average dated day 2, and one message, whole, the orders without the assumed block')
 }
@@ -122,7 +122,7 @@ async function savedKind(k: IbKit): Promise<void> {
   const [sold] = await fillsOf(k)
   const after = await k.detail()
   const day3After = after.plan.assumedDays.find((d: any) => d.date === F(3))
-  c.ok(confirmed.status === 201 && same({ ...confirmedBody, fillId: confirmedBody.fillId === sold.id }, { fillId: true, resent: true }) && same(sentConfirm(), { web: [replaced], job: [] })
+  c.ok(confirmed.status === 201 && same({ ...confirmedBody, fillId: confirmedBody.fillId === sold.id }, { fillId: true, resent: true, delivered: true }) && same(sentConfirm(), { web: [replaced], job: [] })
     && sold.source === 'capture' && sold.side === 'sell' && sold.orderKind === 'take-profit' && sold.shares === 1 && sold.filledOn === F(3) && sold.dayPart === 'before-close'
     && day3After.open === true && filledKinds(day3After).join() === 'main,average' && rowOf(day3After, 'take-profit').outcome === 'booked' && after.pendingCount === 1 && after.books.shares === before.books.shares - 1
     && (await marksOf(k)).join() === `${F(1)} assumed,${F(2)} manual`,

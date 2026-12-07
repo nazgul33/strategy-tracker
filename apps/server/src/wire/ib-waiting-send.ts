@@ -99,7 +99,7 @@ export async function sendWaitingOrders(
     if (ref === null) console.log(`ib orders after ${label}: no pre-market price for the day, the plan is provisional:`, { ticker: normTicker(ticker), day })
     const notify = { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: repos.notificationRepo }
     for (const run of runs) {
-      if (await sendChangedOrders(run, deps.lang, { repos, now, notify }, { sendProvisional: true })) {
+      if ((await sendChangedOrders(run, deps.lang, { repos, now, notify }, { sendProvisional: true })) !== null) {
         sent.add(run.id)
         console.log(`ib orders sent after ${label}:`, { runId: run.id, ticker: normTicker(ticker) })
       }

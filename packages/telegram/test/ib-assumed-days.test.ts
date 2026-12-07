@@ -31,9 +31,9 @@ const MONDAY: IbAssumedDayLine = {
 }
 const flagged = (flag: NonNullable<IbAssumedDayLine['flag']>, date = '2026-12-04'): IbAssumedDayLine => ({ ...MONDAY, date, flag, rows: flag === 'misfit' ? MONDAY.rows : [] })
 
-const HOW = 'Today\'s orders build on this. Settle it with the button, on the run page, or by booking the fills.'
-const HOW_KO = '오늘 주문은 이것을 바탕으로 계산했습니다. 버튼으로, 런 페이지에서, 또는 체결을 기록해서 확정하세요.'
-const HOW_NO_BUTTON = 'Today\'s orders build on this. Settle it on the run page, or by booking the fills.'
+const HOW = 'These orders build on this. Settle it with the button, on the run page, or by booking the fills.'
+const HOW_KO = '이 주문은 이것을 바탕으로 계산했습니다. 버튼으로, 런 페이지에서, 또는 체결을 기록해서 확정하세요.'
+const HOW_NO_BUTTON = 'These orders build on this. Settle it on the run page, or by booking the fills.'
 const MODE = 'Mode: second half'
 
 const lines = (assumedDays: IbAssumedDayLine[], lang: Lang = 'en', over: Partial<IbOrdersView> = {}) =>
@@ -163,17 +163,17 @@ describe('renderIbOrders: assumed days', () => {
     ],
   ] as const)('a %s day renders its flag line only, and the closing line names no button', (flag, en, ko) => {
     expect(block([flagged(flag)])).toEqual([en, HOW_NO_BUTTON])
-    expect(block([flagged(flag)], 'ko')).toEqual([ko, '오늘 주문은 이것을 바탕으로 계산했습니다. 런 페이지에서, 또는 체결을 기록해서 확정하세요.'])
+    expect(block([flagged(flag)], 'ko')).toEqual([ko, '이 주문은 이것을 바탕으로 계산했습니다. 런 페이지에서, 또는 체결을 기록해서 확정하세요.'])
   })
 
   test('the closing line appears once, after the last block, and names the button when a day has no flag', () => {
     const friday: IbAssumedDayLine = { ...MONDAY, date: '2026-12-04', rows: [MONDAY.rows[0]!] }
     const out = block([flagged('no-close', '2026-12-03'), friday, MONDAY])
     expect(out.map((l) => l.slice(0, 14))).toEqual([
-      '2026-12-03: no', '2026-12-04: th', '  filled      ', '2026-12-07: th', '  filled      ', '  uncertain   ', '  not filled  ', 'Today\'s orders',
+      '2026-12-03: no', '2026-12-04: th', '  filled      ', '2026-12-07: th', '  filled      ', '  uncertain   ', '  not filled  ', 'These orders b',
     ])
     expect(out.at(-1)).toBe(HOW)
-    expect(lines([flagged('no-close', '2026-12-03'), friday, MONDAY]).filter((l) => l.startsWith('Today\'s orders build on this.'))).toHaveLength(1)
+    expect(lines([flagged('no-close', '2026-12-03'), friday, MONDAY]).filter((l) => l.startsWith('These orders build on this.'))).toHaveLength(1)
   })
 
   test('the blocks follow the assumed-split lines and come before the mode line', () => {
@@ -190,7 +190,7 @@ describe('renderIbOrders: assumed days', () => {
     const out = lines([])
     expect(out[1]).toBe(MODE)
     expect(out.join('\n')).not.toContain('not booked')
-    expect(out.join('\n')).not.toContain('Today\'s orders build on this.')
+    expect(out.join('\n')).not.toContain('These orders build on this.')
   })
 })
 

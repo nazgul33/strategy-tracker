@@ -28,7 +28,7 @@ const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.str
 const days: ISODate[] = [nextTradingDay(M(3))]
 while (days.length < 3) days.push(nextTradingDay(days.at(-1)!))
 /** The n-th trading day of the story (1 to 3), from the one after the split morning story's last. */
-const A = (n: number): ISODate => days[n - 1]!
+export const A = (n: number): ISODate => days[n - 1]!
 
 const head = (date: ISODate): string => t('ib-orders-head', 'en', { name: NAME, ticker: SA, date, cycle: 1 })
 

@@ -125,6 +125,8 @@ export const ibDayLogs = mysqlTable('ib_day_logs', {
   explainJson: mediumtext('explain_json').notNull(),
   engineVersion: int('engine_version').notNull(),
   createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
+  // How an orders message reached the owner; null for a row that sends none and for every row before 0041 (read as delivered).
+  delivery: mysqlEnum('delivery', ['pending', 'telegram', 'web', 'none']),
 }, (t) => ({
   runDateIdx: index('ib_day_logs_run_date_idx').on(t.runId, t.tradeDate),
 }))

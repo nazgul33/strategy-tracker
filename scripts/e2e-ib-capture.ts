@@ -127,7 +127,7 @@ async function fiveRows(k: IbKit, ledger: Ledger): Promise<void> {
   const sentBefore = k.httpSent.length
   const all = await call(k, 'POST', '/pending/confirm-all', {})
   const allBody = await jsonOf(all)
-  c.ok(all.status === 200 && JSON.stringify(allBody) === JSON.stringify({ confirmed: 2, refused: [], skippedDuplicates: 0, skippedUndated: 0, skippedLabel: 3, skippedSettledByHand: 0, skippedClosedCycle: 0, cycleEnds: null, cycleEndBlocked: null, resent: false }),
+  c.ok(all.status === 200 && JSON.stringify(allBody) === JSON.stringify({ confirmed: 2, refused: [], skippedDuplicates: 0, skippedUndated: 0, skippedLabel: 3, skippedSettledByHand: 0, skippedClosedCycle: 0, cycleEnds: null, cycleEndBlocked: null, resent: false, delivered: false }),
     `POST /pending/confirm-all -> confirmed 2, skippedLabel 3 (the ladder fill, the fill no order matches and the row dated before the run began), nothing to send again: ${JSON.stringify(allBody)}`)
   const booked = await fillsOf(k)
   const fillFor = (kind: string) => booked.find((f) => f.filledOn === P(2) && f.orderKind === kind)

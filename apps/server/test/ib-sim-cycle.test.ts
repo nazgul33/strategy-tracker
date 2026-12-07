@@ -50,7 +50,7 @@ test('nextCycleAt answers waiting while the end rests on an open assumed day, an
     sent, settled: [], assumeBefore: D2, bars: [],
   })
   const buyOrder = { side: 'buy' as const, type: 'loc' as const, kind: 'main' as const, price: 100_000n, shares: 5, remarks: [] }
-  const sentD1: IbParts['sent'] = [{ tradeDate: D1, cycleSeq: 1, orders: [buyOrder], rows: [{ id: 1, sentAt: 0, cycleSeq: 1, orders: [buyOrder] }] }]
+  const sentD1: IbParts['sent'] = [{ tradeDate: D1, cycleSeq: 1, orders: [buyOrder], rows: [{ id: 1, sentAt: 0, cycleSeq: 1, orders: [buyOrder], delivery: null }] }]
   const open = parts([], sentD1)
   expect(endsOnAssumption(open, cycle1, D2)).toBe(true)
   expect(nextCycleAt(open, cycle1, D2)).toEqual({ waiting: true })

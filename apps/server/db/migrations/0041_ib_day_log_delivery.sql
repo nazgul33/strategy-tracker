@@ -1,0 +1,1 @@
+ALTER TABLE `ib_day_logs` ADD `delivery` enum('pending','telegram','web','none');

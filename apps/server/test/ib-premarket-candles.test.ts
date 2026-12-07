@@ -77,7 +77,7 @@ describe('the candle job stores the day\'s reference price from the 04:00 candle
     expect(s.preCalls).toHaveLength(asked)
   })
 
-  test('waits for a running pass: nothing is stored until the pass has returned', async () => {
+  test('does not wait for a running pass: the price is stored at once, the replacement goes out after the pass\'s message', async () => {
     const s = await premarketSetup()
     let release!: () => void
     let reached!: () => void
@@ -91,16 +91,14 @@ describe('the candle job stores the day\'s reference price from the 04:00 candle
     s.at('04:33')
     const step = referenceAfterCandles(s.deps, STORED, yes)
     await new Promise((r) => setTimeout(r, 20))
-    expect(s.f.ib.refs).toEqual([])
+    expect(s.f.ib.refs).toEqual([REF])
     expect(s.sent).toHaveLength(0)
     release()
     await pass
     expect(await step).toBe(1)
-    expect(s.f.ib.refs).toEqual([REF])
     expect(s.sent).toHaveLength(2)
     expect(s.sent[0]).toContain(t('ib-provisional', 'en'))
     expect(s.sent[1]!.split('\n')[1]).toBe(t('ib-orders-replace', 'en'))
-    expect(logs.mock.calls.map((c) => c.join(' ')).filter((l) => l.includes('[ib-reference] a pass of the 04:30 job is running'))).toHaveLength(1)
   })
 
   test('stillCurrent false: nothing stored', async () => {

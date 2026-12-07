@@ -33,6 +33,12 @@ function endBooks(parts: IbParts, cycle: IbCycleRow, morning: ISODate): IbBooks 
 /** Whether the cycle still held shares before `morning`: an end found on that morning then rests on the split dated on it. */
 export const heldBefore = (parts: IbParts, cycle: IbCycleRow, morning: ISODate): boolean => endBooks(parts, cycle, morning).shares > 0
 
+/** Whether an unanswered split is assumed in the end found on `morning`: one dated before it, or one dated on it that takes the last shares. */
+function splitAssumed(parts: IbParts, cycle: IbCycleRow, morning: ISODate): boolean {
+  const unanswered = splitStates(parts, parts.corrections).filter((s) => s.answer === null)
+  return unanswered.some((s) => s.effectiveOn < morning) || (unanswered.some((s) => s.effectiveOn === morning) && heldBefore(parts, cycle, morning))
+}
+
 /**
  * Whether the end found on `morning` rests on an assumption. The next cycle's pool is frozen from that end, so every day before the end
  * morning must be decided by what is booked. The end rests on an assumption when the cycle has:
@@ -47,13 +53,24 @@ export const heldBefore = (parts: IbParts, cycle: IbCycleRow, morning: ISODate):
  * `endBooks` reads are all the fills the shown books count before that morning, so the two agree.
  */
 export function endsOnAssumption(parts: IbParts, cycle: IbCycleRow, morning: ISODate): boolean {
-  const unanswered = splitStates(parts, parts.corrections).filter((s) => s.answer === null)
-  if (unanswered.some((s) => s.effectiveOn < morning)) return true
-  if (unanswered.some((s) => s.effectiveOn === morning) && heldBefore(parts, cycle, morning)) return true
+  if (splitAssumed(parts, cycle, morning)) return true
   const { days, notCountedYet, early } = assumption(parts, cycle)
   if (notCountedYet !== null && notCountedYet < morning) return true
   if (early.some((e) => e.fill !== null && e.date < morning)) return true
   return days.some((d) => d.open && d.date < morning)
+}
+
+/**
+ * The not-counted-yet day when it is before `morning` and every cause of `endsOnAssumption` is that day (an early take-profit that counts is
+ * dated on it or not before `morning`), with no unanswered split (before `morning`, or on it while shares were held) and no open assumed day
+ * before `morning`: the end waits for that day's close only. Null otherwise, also when the end rests on no assumption at all.
+ */
+export function waitingClose(parts: IbParts, cycle: IbCycleRow, morning: ISODate): ISODate | null {
+  if (splitAssumed(parts, cycle, morning)) return null
+  const { days, notCountedYet, early } = assumption(parts, cycle)
+  if (notCountedYet === null || notCountedYet >= morning) return null
+  if (early.some((e) => e.fill !== null && e.date < morning && e.date !== notCountedYet)) return null
+  return days.some((d) => d.open && d.date < morning) ? null : notCountedYet
 }
 
 /**
@@ -80,20 +97,21 @@ export function cycleEndedBySplit(parts: IbParts, day: ISODate): IbCycleRow | nu
  * Replays the latest cycle to `target`, opening the next cycle for as long as the replay finds the last one ended. Call inside the run lock.
  * `waiting`: the latest cycle looks ended, but that end rests on an assumption (`endsOnAssumption`): a split that is only assumed, an open
  * assumed day or the not-counted-yet day. No cycle is opened on an assumption, so it stays the latest.
+ * `waitingClose` is `waitingClose`'s while `waiting`, else null.
  * The parts are loaded with `target` as their order day (`assumeBefore`).
  */
 export async function ensureCycle(
   run: IbRunRow, repos: IbLoadRepos, target: ISODate,
-): Promise<{ parts: IbParts; cycle: IbCycleRow; morning: IbMorning; waiting: boolean }> {
+): Promise<{ parts: IbParts; cycle: IbCycleRow; morning: IbMorning; waiting: boolean; waitingClose: ISODate | null }> {
   let parts = await loadIbParts(run, repos, target)
   for (let round = 0; ; round++) {
     const cycle = parts.cycles.at(-1)
     if (!cycle) throw new Error(`ib run ${run.id} has no cycle`)
     const morning = ibReplay({ ...sliceOf(parts, cycle), target })
-    if (morning.kind !== 'cycle-ended' || round >= MAX_ROUNDS) return { parts, cycle, morning, waiting: false }
+    if (morning.kind !== 'cycle-ended' || round >= MAX_ROUNDS) return { parts, cycle, morning, waiting: false, waitingClose: null }
     const r = nextCycleAt(parts, cycle, morning.date)
-    if (r.waiting) return { parts, cycle, morning, waiting: true }
-    if (r.next === null) return { parts, cycle, morning, waiting: false }
+    if (r.waiting) return { parts, cycle, morning, waiting: true, waitingClose: waitingClose(parts, cycle, morning.date) }
+    if (r.next === null) return { parts, cycle, morning, waiting: false, waitingClose: null }
     await repos.ibCycleRepo.open(r.next)
     parts = await loadIbParts(run, repos, target)
   }

@@ -44,6 +44,8 @@ export interface IbPlanView {
   assumedDays: IbAssumedDayView[]
   /** The newest finished day while its orders wait for its close: nothing of it is counted yet. */
   notCountedYet: ISODate | null
+  /** On an `unsettled` plan: the not-counted-yet day when the wait is for that day's close only (`waitingClose`); null for every other plan. */
+  waitingClose: ISODate | null
   /**
    * The days whose take-profit alone is assumed from the candles before their close is counted. The run's books count a `why: 'assumed'` one at once;
    * the plan's figures count only one dated before the plan's day (the order day's own early fill counts from the next morning).
@@ -92,6 +94,8 @@ export interface IbRunDetail {
   cashAdjustable: boolean
   /** The newest settle record of the latest cycle (`lastSettleView`): null when it has none. */
   lastSettle: IbLastSettleView | null
+  /** The plan's day's newest orders message (a provisional one included) was sent to no chat: its delivery is `none` (`dayDelivery`). */
+  undelivered: boolean
 }
 export interface IbRunSummary extends IbRunView {
   cycleSeq: number; kind: IbDayKind; reverseDay: number; t: string; shares: number; cashCents: number; surplusCents: number; valueCents: number | null
@@ -119,7 +123,8 @@ const shapingOf = (r: IbRunRow): IbShaping => ({
 
 /**
  * `date` is the order day; it differs from the morning's date only when the cycle ended on an earlier morning.
- * `waiting` is `ensureCycle`'s: an ended cycle is then `unsettled` (its end rests on an assumption), not short of funds.
+ * `waiting` is `ensureCycle`'s: an ended cycle is then `unsettled` (its end rests on an assumption), not short of funds. `waitingClose` is
+ * `ensureCycle`'s too and is set on an `unsettled` plan only (absent: null).
  * `assumedSplits` is `assumedSplitViews`' and is kept on a blocked plan too.
  * `assumedDays`, `notCountedYet` and `early` are `assumedForPlan`'s: they are kept on a blocked plan too, and the steps that explain the days
  * come before the plan's own, which a blocked plan does not have. All four are required: a caller that has none passes none, on purpose.
@@ -132,7 +137,7 @@ const shapingOf = (r: IbRunRow): IbShaping => ({
  * looked at. `splitMismatches` is `splitMismatchViews`'; it and the block are kept on a blocked plan too.
  */
 export function planView(i: {
-  run: IbRunRow; cycle: IbCycleRow; morning: IbMorning; storedRef: IbRefPriceRow | null; date?: ISODate; waiting?: boolean
+  run: IbRunRow; cycle: IbCycleRow; morning: IbMorning; storedRef: IbRefPriceRow | null; date?: ISODate; waiting?: boolean; waitingClose?: ISODate | null
   assumedSplits: IbAssumedSplitView[]; assumedDays: IbAssumedDayView[]; notCountedYet: ISODate | null; early: IbEarlyView[]; expectedSplit: IbExpectedSplit | null
   splitBlock: IbSplitBlock | null; splitMismatches: IbSplitMismatchView[]; splitPending?: boolean
 }): IbPlanView {
@@ -145,7 +150,7 @@ export function planView(i: {
     reverseReason: m.reverseReason, t: formatT(m.t), shares: m.books.shares, avg: m.books.shares > 0 ? m.books.avg : null,
     cashCents: m.books.cashCents, budgetCents: ibBudgetCents(m.books.cashCents, m.t, cycle.splits), buyAmountCents: 0, starPrice: null,
     starPpm: null, ref: null, lastClose, prevCloses: m.prevCloses, orders: [], warnings: m.warnings, explain: assumedSteps,
-    assumedSplits: i.assumedSplits, assumedDays, notCountedYet: i.notCountedYet, early: i.early, expectedSplit: i.expectedSplit,
+    assumedSplits: i.assumedSplits, assumedDays, notCountedYet: i.notCountedYet, waitingClose: null, early: i.early, expectedSplit: i.expectedSplit,
     splitBlock: i.splitBlock, splitMismatches: i.splitMismatches,
     reverseAboveTenths: m.reverseAboveTenths ?? (cycle.splits - 1) * 10, reverseOnPrice: m.reverseOnPrice,
   }
@@ -153,7 +158,7 @@ export function planView(i: {
   if (i.splitPending === true) return { ...base, blocked: 'split-pending' }
   if (i.expectedSplit !== null) return { ...base, blocked: 'split-expected' }
   if (i.splitBlock !== null) return { ...base, blocked: `split-${i.splitBlock.kind}` }
-  if (m.kind === 'cycle-ended') return { ...base, blocked: i.waiting ? 'unsettled' : 'no-funds' }
+  if (m.kind === 'cycle-ended') return i.waiting ? { ...base, blocked: 'unsettled', waitingClose: i.waitingClose ?? null } : { ...base, blocked: 'no-funds' }
   if (lastClose === null || lastClose <= 0n) return { ...base, blocked: 'no-close' }
   const ref: IbRef = storedRef ? { price: storedRef.price, source: storedRef.source } : { price: lastClose, source: 'provisional-close' }
   // `ibPlan` reads the threshold from the morning (`m.reverseAboveTenths`), never from `cycle.reverse`: only the replay calls `reverseAboveOn`.
@@ -217,16 +222,17 @@ export function sentAgainst(parts: IbParts, plan: Pick<IbPlanView, 'date' | 'ord
 }
 
 export function buildIbDetail(i: {
-  parts: IbParts; cycle: IbCycleRow; morning: IbMorning; storedRef: IbRefPriceRow | null; now: NyNow; waiting?: boolean; waitingCount: number
+  parts: IbParts; cycle: IbCycleRow; morning: IbMorning; storedRef: IbRefPriceRow | null; now: NyNow; waiting?: boolean; waitingClose?: ISODate | null; waitingCount: number
   expectedSplit: IbExpectedSplit | null; splitBlock: IbSplitBlock | null; /** `readForPlan`'s; absent: none pending. */ splitPending?: boolean
   /** The latest cycle's newest settle record; absent: none. */ settle?: IbSettleRow | null
+  /** `dayDelivery(...).undelivered` of the plan's day; absent: false. */ undelivered?: boolean
 }): IbRunDetail {
   const { parts, cycle } = i
   const last = newestClose(parts)
   const target = orderDay(i.now)
   const a = assumption(parts, cycle)
   const plan = planView({
-    run: parts.run, cycle, morning: i.morning, storedRef: i.storedRef, date: target, waiting: i.waiting,
+    run: parts.run, cycle, morning: i.morning, storedRef: i.storedRef, date: target, waiting: i.waiting, waitingClose: i.waitingClose,
     assumedSplits: assumedSplitViews(parts, cycle), ...assumedForPlan(a, target), expectedSplit: i.expectedSplit, splitBlock: i.splitBlock,
     splitMismatches: splitMismatchViews(parts, cycle), splitPending: i.splitPending,
   })
@@ -237,7 +243,7 @@ export function buildIbDetail(i: {
     settledByFills: settledByFills(parts, cycle, i.now.today),
     reverse: reverseView(parts, cycle, target, i.morning.kind === 'cycle-ended' && !i.waiting),
     cashAdjustable: cashLanding(parts, cycle, a, i.waiting ?? false) !== null,
-    lastSettle: lastSettleView(parts, i.settle ?? null),
+    lastSettle: lastSettleView(parts, i.settle ?? null), undelivered: i.undelivered ?? false,
   }
 }
 

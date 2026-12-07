@@ -34,8 +34,8 @@ export interface IbApi {
   setStatus(id: number, status: RunStatus): Promise<void>;
   /** What the save would do to the order day's mode; `flip` null (or absent) means nothing to ask. */
   checkSettings(id: number, s: IbSettingsDto & { costPpm: number }): Promise<IbSettingsCheckDto>;
-  /** `from` says when a changed reverse threshold applies when the check found a flip: 'now' (resolves `{ resent }`) or 'next'. A 204 resolves undefined. */
-  saveSettings(id: number, s: IbSettingsDto & { costPpm: number }, from?: 'now' | 'next'): Promise<{ resent: boolean } | undefined>;
+  /** `from` says when a changed reverse threshold applies when the check found a flip: 'now' (resolves `{ resent, delivered }`) or 'next'. A 204 resolves undefined. */
+  saveSettings(id: number, s: IbSettingsDto & { costPpm: number }, from?: 'now' | 'next'): Promise<{ resent: boolean; delivered: boolean } | undefined>;
   /** Takes back a reverse-threshold change dated after the order day; nothing is sent. */
   takeBackReverseChange(id: number, date: string): Promise<void>;
   /** Newest first. */
@@ -71,9 +71,10 @@ export interface IbApi {
   /** Removes a split entered by hand that no run has answered. */
   removeSplit(id: number, effectiveOn: string, accept?: IbAccept): Promise<void>;
   checkLog(id: number, logId: number): Promise<IbLogCheckDto>;
-  resend(id: number): Promise<{ logId: number; sent: boolean }>;
-  /** Tries to store the day's pre-market price for provisional orders; `resent` says whether the changed orders went to Telegram. */
-  fetchReference(id: number): Promise<{ outcome: IbReferenceOutcome; resent: boolean }>;
+  /** `sent`: the orders were logged; `delivered`: a chat got them. */
+  resend(id: number): Promise<{ logId: number; sent: boolean; delivered: boolean }>;
+  /** Tries to store the day's pre-market price for provisional orders; `resent` says whether the changed orders were logged, `delivered` whether a chat got them. */
+  fetchReference(id: number): Promise<{ outcome: IbReferenceOutcome; resent: boolean; delivered: boolean }>;
   /** "Filled as assumed": books what is assumed for every unflagged assumed day up to `through`. */
   settleAsAssumed(id: number, through: string, accept?: IbAccept): Promise<IbSettleResultDto>;
   /** "Edit and book": books these fills, possibly none, as the fills of the assumed day `date`. */
@@ -83,7 +84,7 @@ export interface IbApi {
   updatePending(id: number, pendingId: number, input: IbPendingInput): Promise<void>;
   /**
    * Books the waiting row. The body says what the page shows of it (`seen`: its label, the kind of the order it matches, whether it is marked as a
-   * possible duplicate); the server refuses with `ib-pending-changed` when the row reads otherwise now. `resent` says whether the changed orders went out.
+   * possible duplicate); the server refuses with `ib-pending-changed` when the row reads otherwise now. `resent` says whether the changed orders were logged, `delivered` whether a chat got them.
    * `keepImage` asks the server to keep the screenshot for review; it is sent only when true.
    */
   confirmPending(
@@ -91,15 +92,15 @@ export interface IbApi {
     row: Pick<IbPendingDto, 'id' | 'label' | 'bookKind' | 'dupPrice'>,
     keepImage?: boolean,
     accept?: IbAccept,
-  ): Promise<{ fillId: number; resent: boolean }>;
+  ): Promise<{ fillId: number; resent: boolean; delivered: boolean }>;
   /** `keepImage` asks the server to keep the screenshot for review; it is sent only when true. */
   rejectPending(id: number, pendingId: number, keepImage?: boolean): Promise<void>;
   confirmAllPending(id: number, accept?: IbAccept): Promise<IbConfirmAllResult>;
   /**
    * Takes back the run's newest settle (`lastSettle.id` of the run detail): its fills are deleted and its days run on assumed fills again. `resent` says
-   * whether the changed orders went out. 404, 409 `ib-settle-not-latest` / `ib-settle-has-later`, 422 `ib-cycle-closed`, `ib-undo-ends-cycle` or a books code.
+   * whether the changed orders were logged, `delivered` whether a chat got them. 404, 409 `ib-settle-not-latest` / `ib-settle-has-later`, 422 `ib-cycle-closed`, `ib-undo-ends-cycle` or a books code.
    */
-  undoSettle(id: number, settleId: number): Promise<{ days: string[]; fills: number; resent: boolean }>;
+  undoSettle(id: number, settleId: number): Promise<{ days: string[]; fills: number; resent: boolean; delivered: boolean }>;
   /** The screenshots kept for review, newest first, with what was read against what was booked. */
   listVisionReviews(): Promise<VisionReviewEntryDto[]>;
   /** Deletes a kept screenshot and its record; an unknown capture is 404 `not-found`. */
@@ -192,8 +193,8 @@ export function createIbApi(http: Http, opts: { getToken: () => string | null } 
     setStatus: (id, status) => send<unknown>('PATCH', base(id), { status }).then(() => undefined),
     checkSettings: (id, s) => send<IbSettingsCheckDto>('POST', `${base(id)}/settings/check`, settingsBody(s)),
     saveSettings: (id, s, from) =>
-      send<{ resent?: unknown } | undefined>('POST', `${base(id)}/settings`, settingsBody(s, from)).then((res) =>
-        typeof res?.resent === 'boolean' ? { resent: res.resent } : undefined,
+      send<{ resent?: unknown; delivered?: unknown } | undefined>('POST', `${base(id)}/settings`, settingsBody(s, from)).then((res) =>
+        typeof res?.resent === 'boolean' ? { resent: res.resent, delivered: res.delivered === true } : undefined,
       ),
     takeBackReverseChange: (id, date) => send<unknown>('DELETE', `${base(id)}/reverse-changes/${date}`).then(() => undefined),
     listCycles: (id) => get<IbRunCycleDto[]>(`${base(id)}/cycles`),
@@ -213,8 +214,8 @@ export function createIbApi(http: Http, opts: { getToken: () => string | null } 
       send<unknown>('POST', `${base(id)}/splits/${ownerOn}/merge`, { action, ...acceptBody(accept) }).then(() => undefined),
     removeSplit: (id, effectiveOn, accept) => send<unknown>('DELETE', `${base(id)}/splits/${effectiveOn}`, acceptBody(accept)).then(() => undefined),
     checkLog: (id, logId) => get<IbLogCheckDto>(`${base(id)}/log/${logId}/check`),
-    resend: (id) => send<{ logId: number; sent: boolean }>('POST', `${base(id)}/resend`, {}),
-    fetchReference: (id) => send<{ outcome: IbReferenceOutcome; resent: boolean }>('POST', `${base(id)}/reference`, {}),
+    resend: (id) => send<{ logId: number; sent: boolean; delivered: boolean }>('POST', `${base(id)}/resend`, {}),
+    fetchReference: (id) => send<{ outcome: IbReferenceOutcome; resent: boolean; delivered: boolean }>('POST', `${base(id)}/reference`, {}),
     settleAsAssumed: (id, through, accept) => send<IbSettleResultDto>('POST', `${base(id)}/assumed`, { through, ...acceptBody(accept) }),
     settleByHand: (id, date, fills, accept) =>
       send<IbSettleByHandDto>('PUT', `${base(id)}/assumed/${date}`, { fills: fills.map(settleFillBody), ...acceptBody(accept) }),
@@ -222,7 +223,7 @@ export function createIbApi(http: Http, opts: { getToken: () => string | null } 
     updatePending: (id, pendingId, input) =>
       send<unknown>('PUT', `${base(id)}/pending/${pendingId}`, pendingBody(input)).then(() => undefined),
     confirmPending: (id, row, keepImage, accept) =>
-      send<{ fillId: number; resent: boolean }>('POST', `${base(id)}/pending/${row.id}/confirm`, {
+      send<{ fillId: number; resent: boolean; delivered: boolean }>('POST', `${base(id)}/pending/${row.id}/confirm`, {
         seen: { label: row.label, kind: row.bookKind, marked: row.dupPrice !== null },
         ...(keepImage === true ? { keepImage: true } : {}),
         ...acceptBody(accept),
@@ -230,7 +231,7 @@ export function createIbApi(http: Http, opts: { getToken: () => string | null } 
     rejectPending: (id, pendingId, keepImage) =>
       send<unknown>('POST', `${base(id)}/pending/${pendingId}/reject`, keepImage === true ? { keepImage: true } : undefined).then(() => undefined),
     confirmAllPending: (id, accept) => send<IbConfirmAllResult>('POST', `${base(id)}/pending/confirm-all`, acceptBody(accept)),
-    undoSettle: (id, settleId) => send<{ days: string[]; fills: number; resent: boolean }>('DELETE', `${base(id)}/settles/${settleId}`),
+    undoSettle: (id, settleId) => send<{ days: string[]; fills: number; resent: boolean; delivered: boolean }>('DELETE', `${base(id)}/settles/${settleId}`),
     listVisionReviews: () => get<{ entries: VisionReviewEntryDto[] }>('/api/ib/vision-reviews').then((r) => r.entries),
     deleteVisionReview: (captureId) => send<unknown>('DELETE', `/api/ib/vision-reviews/${captureId}`).then(() => undefined),
   };

@@ -8,7 +8,7 @@ import { IbBadInput, parseIbSettings, updateIbSettings, type IbSettingsSaved } f
 import { checkIbSettings } from '../../domain/ib/settings-check'
 import { realDay } from '../../sim/ib-sim-run'
 import { sendChangedOrders } from '../../wire/ib-orders'
-import { httpNotify, ibRunParam } from './ib-entries'
+import { httpNotify, ibRunParam, resendAnswer } from './ib-entries'
 
 const NOT_FOUND = { error: 'not found' }
 
@@ -48,8 +48,8 @@ export function ibSettingsRouter(deps: HttpDeps): Hono {
     }
     if (!saved) return c.json(NOT_FOUND, 404)
     if (reverseFrom !== 'now') return c.body(null, 204)
-    const resent = saved.honoured && await sendChangedOrders(run, deps.defaultSettings.digestLang, { ...read, notify: httpNotify(deps) }, { onlyReplace: true })
-    return c.json({ resent })
+    const sent = saved.honoured ? await sendChangedOrders(run, deps.defaultSettings.digestLang, { ...read, notify: httpNotify(deps) }, { onlyReplace: true }) : null
+    return c.json(resendAnswer(sent))
   })
 
   r.delete('/runs/:id/reverse-changes/:date', async (c) => {

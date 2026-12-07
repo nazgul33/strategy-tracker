@@ -96,14 +96,14 @@ describe('settleResultTexts', () => {
   });
 
   it('words one fill, and leaves the second line out when no day is left', () => {
-    expect(settleResultTexts(en, { days: [{ date: '2026-12-07', fills: 1 }], left: [], fillIds: [31], resent: false })).toEqual(['Booked: 2026-12-07 (1 fill).']);
+    expect(settleResultTexts(en, { days: [{ date: '2026-12-07', fills: 1 }], left: [], fillIds: [31], resent: false, delivered: false })).toEqual(['Booked: 2026-12-07 (1 fill).']);
   });
 
   it('says what was left when no day was booked', () => {
-    expect(settleResultTexts(en, { days: [], left: IB_SETTLE_RESULT.left, fillIds: [], resent: false })).toEqual(['Left for you to book: 2026-12-08.']);
+    expect(settleResultTexts(en, { days: [], left: IB_SETTLE_RESULT.left, fillIds: [], resent: false, delivered: false })).toEqual(['Left for you to book: 2026-12-08.']);
   });
 
   it('says so when nothing was booked and nothing left', () => {
-    expect(settleResultTexts(en, { days: [], left: [], fillIds: [], resent: false })).toEqual(['Nothing was left to book.']);
+    expect(settleResultTexts(en, { days: [], left: [], fillIds: [], resent: false, delivered: false })).toEqual(['Nothing was left to book.']);
   });
 });

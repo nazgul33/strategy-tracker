@@ -13,7 +13,7 @@ describe('DELETE /api/ib/runs/:id/settles/:settleId', () => {
     const sent = u.s.f.sent.length
     expect((await u.s.settle(A_NEXT)).status).toBe(200)
     const row = await u.record()
-    expect(await u.undo(row.id)).toEqual({ status: 200, body: { days: [A_DAY, A_NEXT], fills: 1, resent: false } })
+    expect(await u.undo(row.id)).toEqual({ status: 200, body: { days: [A_DAY, A_NEXT], fills: 1, resent: false, delivered: false } })
     expect(await u.assumedDays()).toEqual([[A_DAY, null], [A_NEXT, null]])
     expect(await u.s.req('GET', `/api/ib/runs/${u.s.runId}`).then((r) => r.body.lastSettle)).toBeNull()
     expect(u.s.f.sent).toHaveLength(sent)
@@ -25,7 +25,7 @@ describe('DELETE /api/ib/runs/:id/settles/:settleId', () => {
     expect((await u.s.settleByHand(A_DAY, [{ side: 'buy', shares: 5, price: '31', orderKind: 'main' }])).body.resent).toBe(true)
     const sent = u.s.f.sent.length
     const row = await u.record()
-    expect(await u.undo(row.id)).toEqual({ status: 200, body: { days: [A_DAY], fills: 1, resent: true } })
+    expect(await u.undo(row.id)).toEqual({ status: 200, body: { days: [A_DAY], fills: 1, resent: true, delivered: true } })
     expect(logRows(u)).toEqual([['morning', A_DAY], ['morning', A_NEXT], ['resend', '2026-12-09'], ['resend', '2026-12-09'], ['resend', '2026-12-09']])
     expect(u.s.f.sent).toHaveLength(sent + CHATS.length)
     for (const m of u.s.f.sent.slice(sent)) expect(m.text.split('\n')[1]).toBe('These replace the orders sent earlier today.')

@@ -4,7 +4,7 @@ import { sentOrdersOf } from '../src/domain/ib/sent-orders'
 import type { IbSentRow } from '../src/domain/ib/repo-types'
 
 const orders = (shares: number) => JSON.stringify([{ side: 'buy', type: 'loc', kind: 'main', price: '1000000', shares, remarks: [] }])
-const row = (id: number, tradeDate: string, sentAt: number, ordersJson: string, cycleSeq: number | null = 1): IbSentRow => ({ id, tradeDate, ordersJson, cycleSeq, sentAt })
+const row = (id: number, tradeDate: string, sentAt: number, ordersJson: string, cycleSeq: number | null = 1): IbSentRow => ({ id, tradeDate, ordersJson, cycleSeq, sentAt, delivery: null })
 const buy = (shares: number): IbOrder => ({ side: 'buy', type: 'loc', kind: 'main', price: 1_000_000n, shares, remarks: [] })
 
 describe('sentOrdersOf', () => {
@@ -13,9 +13,9 @@ describe('sentOrdersOf', () => {
     expect(sent).toEqual([
       {
         tradeDate: '2026-12-03', cycleSeq: 2, orders: [buy(3)],
-        rows: [{ id: 1, sentAt: 100, cycleSeq: 1, orders: [buy(1)] }, { id: 3, sentAt: 300, cycleSeq: 2, orders: [buy(3)] }],
+        rows: [{ id: 1, sentAt: 100, cycleSeq: 1, orders: [buy(1)], delivery: null }, { id: 3, sentAt: 300, cycleSeq: 2, orders: [buy(3)], delivery: null }],
       },
-      { tradeDate: '2026-12-04', cycleSeq: 1, orders: [buy(2)], rows: [{ id: 2, sentAt: 200, cycleSeq: 1, orders: [buy(2)] }] },
+      { tradeDate: '2026-12-04', cycleSeq: 1, orders: [buy(2)], rows: [{ id: 2, sentAt: 200, cycleSeq: 1, orders: [buy(2)], delivery: null }] },
     ])
   })
 

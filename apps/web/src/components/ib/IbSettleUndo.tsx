@@ -8,6 +8,7 @@ import { errorText } from '../../errortext';
 import { isoDate, nyDateTime } from '../../format';
 import { useT } from '../../i18n';
 import { Button, Modal } from '../ui';
+import type { IbResent } from './ibText';
 
 const HOW_KEY = { assumed: 'ib.undo.howAssumed', manual: 'ib.undo.howManual', close: 'ib.undo.howClose' } as const;
 const BLOCKED_KEY = { 'ended-cycle': 'ib.undo.blocked.ended', 'later-entry': 'ib.undo.blocked.later' } as const;
@@ -18,8 +19,8 @@ export interface IbSettleUndoProps {
   /** A settle, a row action or a read of the list runs: the button waits. */
   disabled: boolean;
   onBusyChange: (busy: boolean) => void;
-  /** The settle was undone; `resent` says whether the changed orders went to Telegram. The page reads the run again. */
-  onDone: (result: { days: string[]; fills: number; resent: boolean }) => void;
+  /** The settle was undone; `resent` and `delivered` say whether the changed orders were logged and whether Telegram got them. The page reads the run again. */
+  onDone: (result: { days: string[]; fills: number } & IbResent) => void;
   /** The Undo failed: the dialog closes and the worded error goes to the page, which reads the run again (what it shows may be out of date). */
   onFailed?: (message: string) => void;
 }

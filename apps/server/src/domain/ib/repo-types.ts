@@ -137,17 +137,21 @@ export interface IbRefPriceRepo {
 }
 
 export type IbLogKind = 'morning' | 'resend' | 'provisional' | 'skipped' | 'paused'
+/** How an orders message reached the owner: not yet, on Telegram, on the web page, or not at all. */
+export type IbDelivery = 'pending' | 'telegram' | 'web' | 'none'
 export interface IbDayLogRow {
   id: number; runId: number; tradeDate: ISODate; kind: IbLogKind
   stateJson: string; ordersJson: string; explainJson: string; engineVersion: number; createdAt: string
+  /** Null for a row that sends no message and for every row written before the column (read as delivered). */
+  delivery: IbDelivery | null
 }
 /** `at`: the moment the row is written, in epoch seconds, from the writer's own clock; absent, the database's now. */
-export type NewIbDayLog = Omit<IbDayLogRow, 'id' | 'createdAt'> & { at?: number }
+export type NewIbDayLog = Omit<IbDayLogRow, 'id' | 'createdAt' | 'delivery'> & { at?: number; delivery?: IbDelivery | null }
 /**
  * What the assumption reads of a morning or resend row: the orders as text and the cycle number of its state, null when the state has none.
  * `sentAt`: when the row was written, in epoch seconds (the column has second precision; rows of one second tie and the id orders them).
  */
-export interface IbSentRow { id: number; tradeDate: ISODate; ordersJson: string; cycleSeq: number | null; sentAt: number }
+export interface IbSentRow { id: number; tradeDate: ISODate; ordersJson: string; cycleSeq: number | null; sentAt: number; delivery: IbDelivery | null }
 /** A log row's few fields, its state's read in SQL: each null when the state is not JSON, lacks the field or holds another type. `at`: epoch seconds of created_at. */
 export interface IbLogLight {
   id: number; tradeDate: ISODate; kind: IbLogKind; at: number
@@ -170,6 +174,10 @@ export interface IbDayLogRepo {
   listLight(runId: number): Promise<IbLogLight[]>
   /** Every row of the run dated `tradeDate`, whole, ascending id. */
   listForDate(runId: number, tradeDate: ISODate): Promise<IbDayLogRowAt[]>
+  /** Writes the row's delivery, by id. */
+  setDelivery(id: number, delivery: IbDelivery): Promise<void>
+  /** Every row whose delivery is 'pending' becomes 'none'; the count. */
+  sweepPendingDelivery(): Promise<number>
 }
 
 export * from './repo-types-settle'

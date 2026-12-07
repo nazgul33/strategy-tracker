@@ -138,7 +138,7 @@ describe('IbConfirmAllSummary: a held row and the days settled by hand', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
 
-  const RESULT: IbConfirmAllResult = { confirmed: 0, refused: [], skippedDuplicates: 0, skippedUndated: 0, skippedLabel: 0, ...CONFIRM_ALL_QUIET, resent: false };
+  const RESULT: IbConfirmAllResult = { confirmed: 0, refused: [], skippedDuplicates: 0, skippedUndated: 0, skippedLabel: 0, ...CONFIRM_ALL_QUIET, resent: false, delivered: false };
   const lines = () => [...container.querySelectorAll('[data-testid="ibConfirmAllSummary"] p, [data-testid="ibConfirmAllSummary"] li')].map((e) => e.textContent);
   const show = async (result: IbConfirmAllResult) => {
     await act(async () => root.render(d(IbConfirmAllSummary, { result, rows: [MAIN, IB_PENDING_BY_LABEL.differs] })));

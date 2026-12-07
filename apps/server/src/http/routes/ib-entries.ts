@@ -9,7 +9,7 @@ import { correctionDto, fillDto } from '../../domain/ib/entry-views'
 import { nyNowOf } from '../../domain/ib/order-day'
 import { enterIbSplit } from '../../domain/ib/owner-split'
 import { removeIbOwnerSplit } from '../../domain/ib/owner-split-remove'
-import type { IbRunRow } from '../../domain/ib/repo-types'
+import type { IbDelivery, IbRunRow } from '../../domain/ib/repo-types'
 import { readLocked, type IbReadDeps } from '../../domain/ib/runs'
 import { withRunLock } from '../../domain/run-lock'
 import { settleAsAssumed, settleByHand } from '../../domain/ib/settle'
@@ -19,6 +19,7 @@ import { splitStates } from '../../domain/ib/splits'
 import { IbAnswerExistsError, IbCycleEndBlockedError, IbCycleEndsError, IbEarlyLostError, IbSplitOthersError, readAccept } from '../../domain/ib/write-errors'
 import type { BroadcastDeps } from '../../wire/broadcast'
 import { sendChangedOrders } from '../../wire/ib-orders'
+import { sendWaitingOrders } from '../../wire/ib-waiting-send'
 
 const NOT_FOUND = { error: 'not found' }
 
@@ -47,6 +48,11 @@ export function httpNotify(deps: HttpDeps): BroadcastDeps<number> {
   return { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: deps.repos.notificationRepo }
 }
 
+/** What the web is told about a resend: it happened (`resent`) and a chat got it (`delivered`); `null` is no resend. */
+export interface ResendAnswer { resent: boolean; delivered: boolean }
+export const NOT_RESENT: ResendAnswer = { resent: false, delivered: false }
+export const resendAnswer = (delivery: IbDelivery | null): ResendAnswer => ({ resent: delivery !== null, delivered: delivery === 'telegram' })
+
 export function ibRouteHelpers(deps: HttpDeps) {
   const readDeps = () => ({ repos: deps.repos, now: nyNowOf(deps) })
   const readBody = (c: Context) => c.req.json().catch(() => ({}))
@@ -62,16 +68,23 @@ export function ibRouteHelpers(deps: HttpDeps) {
       return ibFail(c, e)
     }
   }
-  // The orders of the order day are sent again when a write changed them and they are final; true when they were (never rejects).
-  const resendAfter = (run: IbRunRow, now: IbReadDeps['now']) => sendChangedOrders(run, deps.defaultSettings.digestLang, {
+  // The orders of the order day are sent again when a write changed them and they are final. `resent` is true when they were logged and a notice was
+  // recorded, `delivered` when a chat got them (never rejects).
+  const resendAfter = async (run: IbRunRow, now: IbReadDeps['now']): Promise<ResendAnswer> => resendAnswer(await sendChangedOrders(run, deps.defaultSettings.digestLang, {
     repos: deps.repos, now, notify: httpNotify(deps),
-  })
-  return { readDeps, readBody, route, resendAfter }
+  }))
+  // The orders a morning skipped for a split wait for the owner's answer: sent now, after the answer is stored and under no lock of the route
+  // (`sendWaitingOrders` takes the run lock itself and never rejects). Answers the ids sent.
+  const sendWaiting = (run: IbRunRow, label: string): Promise<Set<number>> => sendWaitingOrders({
+    repos: deps.repos, allowedChatIds: deps.allowedChatIds, send: deps.send, lang: deps.defaultSettings.digestLang, today: deps.today, now: deps.now,
+    fetchPreMarketPrice: deps.fetchPreMarketPrice,
+  }, run.ticker, [], label)
+  return { readDeps, readBody, route, resendAfter, sendWaiting }
 }
 
 export function ibEntriesRouter(deps: HttpDeps): Hono {
   const r = new Hono()
-  const { readDeps, readBody, route, resendAfter } = ibRouteHelpers(deps)
+  const { readDeps, readBody, route, resendAfter, sendWaiting } = ibRouteHelpers(deps)
 
   r.get('/runs/:id/fills', route(async (c, run) => {
     const [fills, cycles] = await Promise.all([deps.repos.ibFillRepo.listForRun(run.id), deps.repos.ibCycleRepo.listForRun(run.id)])
@@ -101,7 +114,9 @@ export function ibEntriesRouter(deps: HttpDeps): Hono {
   }))
   r.post('/runs/:id/corrections', route(async (c, run) => {
     const body = await readBody(c)
-    return c.json({ id: await addIbCorrection(run, body, readDeps(), readAccept(body)) }, 201)
+    const id = await addIbCorrection(run, body, readDeps(), readAccept(body))
+    await sendWaiting(run, "the owner's answer")
+    return c.json({ id }, 201)
   }))
   r.delete('/runs/:id/corrections/:corrId', route(async (c, run, corrId) => {
     await removeIbSplitAnswer(run, corrId, readDeps())
@@ -114,33 +129,37 @@ export function ibEntriesRouter(deps: HttpDeps): Hono {
     const rd = readDeps()
     const body = await readBody(c)
     const res = await settleAsAssumed(run, body?.through, rd, readAccept(body))
-    return c.json({ ...res, resent: res.days.length > 0 && (await resendAfter(run, rd.now)) })
+    return c.json({ ...res, ...(res.days.length > 0 ? await resendAfter(run, rd.now) : NOT_RESENT) })
   }))
   r.put('/runs/:id/assumed/:date', route(async (c, run) => {
     const rd = readDeps()
     const body = await readBody(c)
     const ids = await settleByHand(run, c.req.param('date') ?? '', body, rd, readAccept(body))
-    return c.json({ ids, resent: await resendAfter(run, rd.now) }, 201)
+    return c.json({ ids, ...(await resendAfter(run, rd.now)) }, 201)
   }))
   // The Undo of the newest settle of the latest cycle; the orders of the order day are sent again when they changed, as after a settle.
   r.delete('/runs/:id/settles/:settleId', route(async (c, run, settleId) => {
     const rd = readDeps()
     const res = await undoIbSettle(run, settleId, rd)
-    return c.json({ ...res, resent: await resendAfter(run, rd.now) })
+    return c.json({ ...res, ...(await resendAfter(run, rd.now)) })
   }, 'settleId'))
 
   r.post('/runs/:id/splits', route(async (c, run) => {
     const body = await readBody(c)
-    return c.json(await enterIbSplit(run, body, readDeps(), readAccept(body)), 201)
+    const entered = await enterIbSplit(run, body, readDeps(), readAccept(body))
+    await sendWaiting(run, "the owner's split")
+    return c.json(entered, 201)
   }))
   r.delete('/runs/:id/splits/:date', route(async (c, run) => {
     await removeIbOwnerSplit(run, c.req.param('date') ?? '', readDeps(), readAccept(await readBody(c)))
+    await sendWaiting(run, "the owner's split removed")
     return c.body(null, 204)
   }))
   // The owner's decision about an owner's split and a provider's a few days off: the same split (merge) or two splits (apart).
   r.post('/runs/:id/splits/:ownerOn/merge', route(async (c, run) => {
     const body = await readBody(c)
     await decideIbSplitMerge(run, c.req.param('ownerOn') ?? '', body, readDeps(), readAccept(body))
+    await sendWaiting(run, 'a pair decided')
     return c.body(null, 204)
   }))
   return r

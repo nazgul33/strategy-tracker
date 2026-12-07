@@ -37,13 +37,13 @@ describeIf('db integration: the rows listSent reads', () => {
     const rows = await repos.ibDayLogRepo.listSent(runId, '2026-11-03')
     const sentAt = expect.any(Number)
     expect(rows).toEqual([
-      { id: normal, tradeDate: '2026-11-03', ordersJson: '[]', cycleSeq: 3, sentAt },
-      { id: broken, tradeDate: '2026-11-04', ordersJson: '[]', cycleSeq: null, sentAt },
-      { id: none, tradeDate: '2026-11-05', ordersJson: '[]', cycleSeq: null, sentAt },
-      { id: text, tradeDate: '2026-11-06', ordersJson: '[]', cycleSeq: null, sentAt },
-      { id: fraction, tradeDate: '2026-11-09', ordersJson: '[]', cycleSeq: null, sentAt },
-      { id: nul, tradeDate: '2026-11-10', ordersJson: '[]', cycleSeq: null, sentAt },
-      { id: list, tradeDate: '2026-11-11', ordersJson: '[]', cycleSeq: null, sentAt },
+      { id: normal, tradeDate: '2026-11-03', ordersJson: '[]', cycleSeq: 3, sentAt, delivery: null },
+      { id: broken, tradeDate: '2026-11-04', ordersJson: '[]', cycleSeq: null, sentAt, delivery: null },
+      { id: none, tradeDate: '2026-11-05', ordersJson: '[]', cycleSeq: null, sentAt, delivery: null },
+      { id: text, tradeDate: '2026-11-06', ordersJson: '[]', cycleSeq: null, sentAt, delivery: null },
+      { id: fraction, tradeDate: '2026-11-09', ordersJson: '[]', cycleSeq: null, sentAt, delivery: null },
+      { id: nul, tradeDate: '2026-11-10', ordersJson: '[]', cycleSeq: null, sentAt, delivery: null },
+      { id: list, tradeDate: '2026-11-11', ordersJson: '[]', cycleSeq: null, sentAt, delivery: null },
     ])
     expect(typeof rows[0]!.cycleSeq).toBe('number')
   })
@@ -68,8 +68,8 @@ describeIf('db integration: the rows listSent reads', () => {
     }
     const one = await repos.ibDayLogRepo.sentForDates(runId, ['2026-11-03'])
     expect(one).toEqual([
-      { id: first, tradeDate: '2026-11-03', ordersJson: '["first 03"]', cycleSeq: 1, sentAt: listed[0]!.sentAt },
-      { id: second, tradeDate: '2026-11-03', ordersJson: '["second 03"]', cycleSeq: 1, sentAt: listed[1]!.sentAt },
+      { id: first, tradeDate: '2026-11-03', ordersJson: '["first 03"]', cycleSeq: 1, sentAt: listed[0]!.sentAt, delivery: null },
+      { id: second, tradeDate: '2026-11-03', ordersJson: '["second 03"]', cycleSeq: 1, sentAt: listed[1]!.sentAt, delivery: null },
     ])
     expect((await repos.ibDayLogRepo.sentForDates(runId, ['2026-11-05', '2026-11-04', '2026-11-03'])).map((r) => r.id)).toEqual([first, second, third])
     expect(await repos.ibDayLogRepo.sentForDates(runId, ['2026-11-04'])).toEqual([])

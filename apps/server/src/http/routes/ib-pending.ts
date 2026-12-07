@@ -3,7 +3,7 @@ import { jsonBig, type HttpDeps } from '../app'
 import { confirmIbPending, editIbPending, listIbPending, parseKeepImage, parseSeen, rejectIbPending } from '../../domain/ib/pending'
 import { confirmAllIbPending, IbConfirmAllAborted, type IbConfirmAllResult } from '../../domain/ib/pending-all'
 import { readAccept } from '../../domain/ib/write-errors'
-import { ibRouteHelpers } from './ib-entries'
+import { ibRouteHelpers, NOT_RESENT } from './ib-entries'
 
 /** The waiting rows of a screenshot: list, edit, confirm, reject. */
 export function ibPendingRouter(deps: HttpDeps): Hono {
@@ -19,12 +19,12 @@ export function ibPendingRouter(deps: HttpDeps): Hono {
   // showed of the row (a row that reads otherwise now is 409 `ib-pending-changed`), `keepImage: true` keeps the screenshot (a refused confirm keeps
   // nothing). The reject reads `keepImage` the same way.
   // `acceptCycleEnd: true` accepts that the confirm ends the cycle (else 409 `ib-cycle-ends`, and the row keeps waiting).
-  // The confirm is committed before the orders are sent again; the resend never rejects, and `resent` says whether the orders went out.
+  // The confirm is committed before the orders are sent again; the resend never rejects, and `resent` says whether the orders went out and `delivered` whether a chat got them.
   r.post('/runs/:id/pending/:pid/confirm', route(async (c, run, pid) => {
     const rd = readDeps()
     const body = await readBody(c)
     const fillId = await confirmIbPending(run, pid, rd, parseSeen(body), parseKeepImage(body), readAccept(body))
-    return c.json({ fillId, resent: await resendAfter(run, rd.now) }, 201)
+    return c.json({ fillId, ...(await resendAfter(run, rd.now)) }, 201)
   }, 'pid'))
   // The rows are booked a day at a time, each day whole or not at all; the orders are sent again once, after the last day, and only when a row was booked.
   // The press reads `acceptCycleEnd` from its body: a day that would end the cycle stops it (`cycleEnds` in the answer) unless the owner accepted
@@ -42,7 +42,7 @@ export function ibPendingRouter(deps: HttpDeps): Hono {
       if (e.result.confirmed > 0) await resendAfter(run, rd.now)
       throw e.cause
     }
-    return c.json(jsonBig({ ...res, resent: res.confirmed > 0 && (await resendAfter(run, rd.now)) }))
+    return c.json(jsonBig({ ...res, ...(res.confirmed > 0 ? await resendAfter(run, rd.now) : NOT_RESENT) }))
   }))
   r.post('/runs/:id/pending/:pid/reject', route(async (c, run, pid) => {
     await rejectIbPending(run, pid, readDeps(), parseKeepImage(await readBody(c)))

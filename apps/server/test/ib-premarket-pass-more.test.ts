@@ -25,6 +25,7 @@ describe('the IB passes replace provisional orders once the day\'s price is stor
     const sentBefore = s.sent.length
     const read = await logIbPlan((await s.f.repos.ibRunRepo.get(s.runId))!, 'en', { repos: s.f.repos, now: nyNowOf(s.deps) })
     if (read === 'blocked') throw new Error('blocked')
+    read.turn.done()
     expect(s.sent).toHaveLength(sentBefore)
     expect(read.chunks.join('\n').split('\n').slice(1, 3)).toEqual([t('ib-orders-replace', 'en'), t('ib-orders-replace-provisional', 'en')])
     expect(s.kinds()).toEqual(['morning', 'resend'])
@@ -36,6 +37,7 @@ describe('the IB passes replace provisional orders once the day\'s price is stor
     s.at('04:31')
     const read = await logIbPlan((await s.f.repos.ibRunRepo.get(s.runId))!, 'en', { repos: s.f.repos, now: nyNowOf(s.deps) })
     expect(read).not.toBe('blocked')
+    if (read !== 'blocked') read.turn.done()
     expect(s.kinds()).toEqual(['morning', 'resend'])
     expect(JSON.parse(s.f.ib.logs[1]!.stateJson).provisional).toBe(true)
     s.price.value = 101_000n

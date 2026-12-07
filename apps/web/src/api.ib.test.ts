@@ -100,13 +100,13 @@ describe('IbApi log', () => {
   });
 
   test('resend resolves to the result', async () => {
-    const { api } = recorder(200, { logId: 8, sent: false });
-    await expect(api.resend(3)).resolves.toEqual({ logId: 8, sent: false });
+    const { api } = recorder(200, { logId: 8, sent: false, delivered: false });
+    await expect(api.resend(3)).resolves.toEqual({ logId: 8, sent: false, delivered: false });
   });
 
   test('fetchReference resolves to the outcome', async () => {
-    const { api } = recorder(200, { outcome: 'stored', resent: true });
-    await expect(api.fetchReference(3)).resolves.toEqual({ outcome: 'stored', resent: true });
+    const { api } = recorder(200, { outcome: 'stored', resent: true, delivered: false });
+    await expect(api.fetchReference(3)).resolves.toEqual({ outcome: 'stored', resent: true, delivered: false });
   });
 });
 
@@ -137,7 +137,7 @@ describe('IbApi reverse threshold', () => {
   });
 
   test('saveSettings resolves { resent } on a 200 and undefined on a 204', async () => {
-    await expect(recorder(200, { resent: true }).api.saveSettings(5, SAVE, 'now')).resolves.toEqual({ resent: true });
+    await expect(recorder(200, { resent: true, delivered: true }).api.saveSettings(5, SAVE, 'now')).resolves.toEqual({ resent: true, delivered: true });
     await expect(recorder(204).api.saveSettings(5, SAVE, 'now')).resolves.toBeUndefined();
   });
 
@@ -257,14 +257,14 @@ describe('IbApi splits', () => {
 
 describe('IbApi assumed days', () => {
   test('settleAsAssumed resolves to what was booked and what was left', async () => {
-    const result = { days: [{ date: '2026-12-07', fills: 2 }], left: [{ date: '2026-12-08', flag: 'no-close' }], fillIds: [31, 32], resent: true };
+    const result = { days: [{ date: '2026-12-07', fills: 2 }], left: [{ date: '2026-12-08', flag: 'no-close' }], fillIds: [31, 32], resent: true, delivered: false };
     const { api } = recorder(200, result);
     await expect(api.settleAsAssumed(5, '2026-12-08')).resolves.toEqual(result as never);
   });
 
   test('settleByHand resolves to the ids of the fills it booked', async () => {
-    const { api } = recorder(201, { ids: [31, 32], resent: false });
-    await expect(api.settleByHand(5, '2026-12-08', [SETTLE_FILL, FILL])).resolves.toEqual({ ids: [31, 32], resent: false });
+    const { api } = recorder(201, { ids: [31, 32], resent: false, delivered: false });
+    await expect(api.settleByHand(5, '2026-12-08', [SETTLE_FILL, FILL])).resolves.toEqual({ ids: [31, 32], resent: false, delivered: false });
   });
 
   test('a refused settle keeps its code', async () => {

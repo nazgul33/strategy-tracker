@@ -82,7 +82,9 @@ const BLOCKED_KEY: Record<IbBlocked, string> = {
   unsettled: 'ib.blocked.unsettled',
 };
 
-export const blockedText = (t: Translate, blocked: IbBlocked): string => t(BLOCKED_KEY[blocked]);
+/** `waitingClose`: the day an `unsettled` plan waits the close of (only); its text names that day. */
+export const blockedText = (t: Translate, blocked: IbBlocked, waitingClose: string | null = null): string =>
+  blocked === 'unsettled' && waitingClose !== null ? t('ib.blocked.unsettledClose', { day: waitingClose }) : t(BLOCKED_KEY[blocked]);
 export const orderTypeText = (t: Translate, type: IbOrderType): string => t(ORDER_TYPE_KEY[type]);
 export const rowKindText = (t: Translate, kind: IbOrderKind): string => t(ROW_KIND_KEY[kind]);
 export const remarkText = (t: Translate, remark: IbRemark): string => t(REMARK_KEY[remark]);
@@ -201,3 +203,10 @@ export function parseIbSettingsText(s: IbSettingsText): { settings: IbSettingsDt
     },
   };
 }
+
+/** What an answer says of the orders it changed: logged again (`resent`), and a chat got them (`delivered`). */
+export type IbResent = { resent: boolean; delivered: boolean };
+
+/** null when nothing was resent; `ib.assumed.resultResent` when delivered; `ib.assumed.resultLogged` when logged and not delivered. */
+export const resentText = (t: Translate, r: IbResent): string | null =>
+  !r.resent ? null : t(r.delivered ? 'ib.assumed.resultResent' : 'ib.assumed.resultLogged');

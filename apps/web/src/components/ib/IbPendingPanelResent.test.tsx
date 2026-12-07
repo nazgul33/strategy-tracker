@@ -73,7 +73,7 @@ describe('IbPendingPanel after a settle', () => {
     await h.click('Confirm');
     expect(resultLines()).not.toContain(RESENT);
 
-    post.json = { ...IB_SETTLE_RESULT, resent: true };
+    post.json = { ...IB_SETTLE_RESULT, resent: true, delivered: true };
     await h.clickId('ibFilledAsAssumed');
     await h.click('Confirm');
     expect(resultLines()).toEqual([
@@ -84,7 +84,7 @@ describe('IbPendingPanel after a settle', () => {
   });
 
   it('"Edit and book" says it on the page when the answer says so', async () => {
-    put.json = { ids: [31], resent: true };
+    put.json = { ids: [31], resent: true, delivered: true };
     await mountDays([IB_DAY_FILLED, IB_DAY_NO_CLOSE]);
     await h.clickId('ibEditAndBook-2026-12-07');
     await h.submit();

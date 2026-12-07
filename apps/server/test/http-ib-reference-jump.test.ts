@@ -42,7 +42,7 @@ async function sentAtMorning(s: IbSetup, id: number): Promise<void> {
 describe('the reference route and a jump price', () => {
   test('the button stores a jump price: { outcome: split-held, resent: false }, the run is held, the message sent', async () => {
     const { s, id } = await holding()
-    expect(await s.req('POST', `/api/ib/runs/${id}/reference`)).toEqual({ status: 200, body: { outcome: 'split-held', resent: false } })
+    expect(await s.req('POST', `/api/ib/runs/${id}/reference`)).toEqual({ status: 200, body: { outcome: 'split-held', resent: false, delivered: false } })
     expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: DAY, price: JUMP, source: 'premarket' }])
     expect(await s.f.repos.ibRunRepo.get(id)).toMatchObject({ status: 'paused', holdReason: 'split-suspected' })
     expect(s.f.ib.holds).toMatchObject([{ runId: id, fromDate: DAY, toDate: null, splitTrigger: 'premarket', priceBefore: 100_000n, priceAfter: JUMP }])
@@ -55,7 +55,7 @@ describe('the reference route and a jump price', () => {
   test('orders sent at 04:30: the hold message says to cancel them, and no replacement goes out', async () => {
     const { s, id } = await holding()
     await sentAtMorning(s, id)
-    expect(await s.req('POST', `/api/ib/runs/${id}/reference`)).toEqual({ status: 200, body: { outcome: 'split-held', resent: false } })
+    expect(await s.req('POST', `/api/ib/runs/${id}/reference`)).toEqual({ status: 200, body: { outcome: 'split-held', resent: false, delivered: false } })
     expect(s.f.sent).toHaveLength(1)
     expect(s.f.sent[0]!.text).toContain(t('ib-split-sent-cancel', 'en', { time: '04:30' }))
     expect(s.f.ib.logs.map((l) => l.kind)).toEqual(['morning', 'paused'])
@@ -64,7 +64,7 @@ describe('the reference route and a jump price', () => {
   test('a price that is no jump answers as before', async () => {
     const { s, id, price } = await holding()
     price.value = 101_000n
-    expect(await s.req('POST', `/api/ib/runs/${id}/reference`)).toEqual({ status: 200, body: { outcome: 'stored', resent: false } })
+    expect(await s.req('POST', `/api/ib/runs/${id}/reference`)).toEqual({ status: 200, body: { outcome: 'stored', resent: false, delivered: false } })
     expect(await s.f.repos.ibRunRepo.get(id)).toMatchObject({ status: 'active' })
     expect(s.f.sent).toEqual([])
   })
@@ -72,7 +72,7 @@ describe('the reference route and a jump price', () => {
   test('another run on the ticker with no shares is not held by the press', async () => {
     const { s, id } = await holding()
     const flat = await newIbRun(s, { name: 'flat', costPpm: 0 })
-    expect(await s.req('POST', `/api/ib/runs/${flat}/reference`)).toEqual({ status: 200, body: { outcome: 'stored', resent: false } })
+    expect(await s.req('POST', `/api/ib/runs/${flat}/reference`)).toEqual({ status: 200, body: { outcome: 'stored', resent: false, delivered: false } })
     expect(await s.f.repos.ibRunRepo.get(flat)).toMatchObject({ status: 'active' })
     expect(await s.f.repos.ibRunRepo.get(id)).toMatchObject({ status: 'paused', holdReason: 'split-suspected' })
     expect(holdMessages(s)).toHaveLength(1)
@@ -83,7 +83,7 @@ describe('the reference route and a fractional price', () => {
   test('the button stores 8.00 against the last close 10.00: one ib-split-fraction message, nothing held, a second press tells nothing', async () => {
     const { s, id, price } = await holding()
     price.value = 80_000n
-    expect(await s.req('POST', `/api/ib/runs/${id}/reference`)).toEqual({ status: 200, body: { outcome: 'stored', resent: false } })
+    expect(await s.req('POST', `/api/ib/runs/${id}/reference`)).toEqual({ status: 200, body: { outcome: 'stored', resent: false, delivered: false } })
     expect(await s.f.repos.ibRunRepo.get(id)).toMatchObject({ status: 'active', holdReason: null })
     expect(s.f.sent.map((m) => m.text)).toEqual([
       t('ib-split-fraction', 'en', { ticker: 'TQQQ', num: 5, den: 4, date: DAY, before: '$10.00', after: '$8.00', runs: `#${id} ib` }),
@@ -116,7 +116,7 @@ describe('a resume and a dateless no split', () => {
   test('a dateless no split to a premarket hold is dated the hold\'s day; the plan is final at once on the stored price, sent differs', async () => {
     const { s, id } = await holding()
     await sentAtMorning(s, id)
-    expect((await s.req('POST', `/api/ib/runs/${id}/reference`)).body).toEqual({ outcome: 'split-held', resent: false })
+    expect((await s.req('POST', `/api/ib/runs/${id}/reference`)).body).toEqual({ outcome: 'split-held', resent: false, delivered: false })
     expect(await s.req('POST', `/api/ib/runs/${id}/corrections`, { kind: 'none' })).toMatchObject({ status: 201 })
     expect(s.f.ib.corrections).toMatchObject([{ kind: 'none', effectiveOn: DAY }])
     expect(await s.f.repos.ibRunRepo.get(id)).toMatchObject({ status: 'active', holdReason: null })

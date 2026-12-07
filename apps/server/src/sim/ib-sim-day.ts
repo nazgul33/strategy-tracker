@@ -57,7 +57,7 @@ export function simDay(s: SimState, d: ISODate, at: { cycle: IbCycleRow; morning
   let flag: IbAssumedFlag | null = null
   if (plan.blocked === null) {
     const sent: IbSentOrders = {
-      tradeDate: d, cycleSeq: cycle.seq, orders: plan.orders, rows: [{ id: s.nextSentId++, sentAt, cycleSeq: cycle.seq, orders: plan.orders }],
+      tradeDate: d, cycleSeq: cycle.seq, orders: plan.orders, rows: [{ id: s.nextSentId++, sentAt, cycleSeq: cycle.seq, orders: plan.orders, delivery: null }],
     }
     const a = assumption(partsOf(s, cycle, { through: 'on', d, sent: [sent], bars: dayBarsOf(day.bars) }), cycle)
     const judged = a.days.find((x) => x.date === d)

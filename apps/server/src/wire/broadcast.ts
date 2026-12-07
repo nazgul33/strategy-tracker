@@ -33,6 +33,8 @@ export interface NoticeResult {
   failed: number
   /** notification rows written; 0 means no copy of the notice exists */
   recorded: number
+  /** allowed chats that got every part (each chunk, the buttons with the last); 0 with none allowed */
+  delivered: number
 }
 
 export async function broadcastNotice<R extends number | null>(
@@ -57,7 +59,7 @@ export async function broadcastNotice<R extends number | null>(
     } catch (e) {
       fail(WEB_ONLY_CHAT_ID, e)
     }
-    return { failed, recorded }
+    return { failed, recorded, delivered: 0 }
   }
   for (const chatId of deps.allowedChatIds) {
     try {
@@ -67,15 +69,19 @@ export async function broadcastNotice<R extends number | null>(
       fail(chatId, e)
     }
   }
+  let delivered = 0
   for (const chatId of deps.allowedChatIds) {
+    let whole = true
     for (const [i, part] of send.entries()) {
       try {
         if (extra !== undefined && i === send.length - 1) await deps.send(chatId, part, extra)
         else await deps.send(chatId, part)
       } catch (e) {
+        whole = false
         fail(chatId, e, send.length > 1 ? i + 1 : undefined)
       }
     }
+    if (whole) delivered++
   }
-  return { failed, recorded }
+  return { failed, recorded, delivered }
 }

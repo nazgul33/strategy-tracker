@@ -5,7 +5,7 @@ import type { IbSentOrders } from '../src/domain/ib/sent-orders'
 import type { PriceBarRepo, RunStatus } from '../src/domain/repo-types'
 import {
   IbNameTakenError,
-  type IbClosing, type IbCorrectionRepo, type IbCorrectionRow, type IbCycleRepo, type IbCycleRow, type IbDayLogRepo, type IbDayLogRow, type IbDayLogRowAt, type IbDayNoticeKind, type IbDayNoticeRepo, type IbFillPatch,
+  type IbClosing, type IbCorrectionRepo, type IbCorrectionRow, type IbCycleRepo, type IbCycleRow, type IbDayLogRepo, type IbDayLogRow, type IbDayLogRowAt, type IbDayNoticeKind, type IbDayNoticeRepo, type IbDelivery, type IbFillPatch,
   type IbFillRepo, type IbFillRow, type IbHoldRepo, type IbHoldRow, type IbLogKind, type IbLogLight, type IbRefPriceRepo, type IbRefPriceRow, type IbRepos,
   type IbRunRepo, type IbRunRow, type IbVisionReviewRepo, type IbVisionReviewRow, type IbSentRow, type IbSettledDayRow, type NewIbCorrection, type NewIbCycle, type NewIbDayLog,
   type NewIbFill, type IbReverseRewrite, type NewIbRun,
@@ -54,7 +54,7 @@ const byDateThenId = <T extends { id: number }>(date: (r: T) => string) => (a: T
 
 /** A day's sent orders made by hand, as `sentOrdersOf` reads them from one row (id 0, written at 0). */
 export const sentOrdersOfOrders = (tradeDate: string, orders: IbOrder[] | null, cycleSeq: number | null = 1): IbSentOrders =>
-  ({ tradeDate, cycleSeq, orders, rows: [{ id: 0, sentAt: 0, cycleSeq, orders }] })
+  ({ tradeDate, cycleSeq, orders, rows: [{ id: 0, sentAt: 0, cycleSeq, orders, delivery: null }] })
 
 /**
  * In-memory IB repositories. `otherRuns` is read on every call, so rows a test pushes later are found. The repositories carry the split
@@ -218,11 +218,11 @@ export function makeIbFakes(opts: {
   }
   const sentRows = (match: (r: IbDayLogRow) => boolean): IbSentRow[] =>
     logs.filter((r) => match(r) && (r.kind === 'morning' || r.kind === 'resend')).sort((a, b) => a.id - b.id)
-      .map((r) => ({ id: r.id, tradeDate: r.tradeDate, ordersJson: r.ordersJson, cycleSeq: cycleSeqOf(r.stateJson), sentAt: sentAtOf(r) }))
+      .map((r) => ({ id: r.id, tradeDate: r.tradeDate, ordersJson: r.ordersJson, cycleSeq: cycleSeqOf(r.stateJson), sentAt: sentAtOf(r), delivery: r.delivery }))
   const ibDayLogRepo = {
     async insert({ at, ...row }: NewIbDayLog) {
       const id = logId(logs)
-      logs.push({ ...row, id, createdAt: at === undefined ? FAKE_CREATED_AT : new Date(at * 1000).toISOString().slice(0, 19).replace('T', ' ') })
+      logs.push({ ...row, delivery: row.delivery ?? null, id, createdAt: at === undefined ? FAKE_CREATED_AT : new Date(at * 1000).toISOString().slice(0, 19).replace('T', ' ') })
       return id
     },
     async get(runId: number, id: number) { const r = logs.find((x) => x.id === id && x.runId === runId); return r ? { ...r } : null },
@@ -230,12 +230,10 @@ export function makeIbFakes(opts: {
       const rows = logs.filter((r) => r.runId === runId && r.tradeDate === tradeDate && kinds.includes(r.kind)).sort((a, b) => b.id - a.id)
       return rows[0] ? { ...rows[0] } : null
     },
-    async listSent(runId: number, from: string) {
-      return sentRows((r) => r.runId === runId && r.tradeDate >= from)
-    },
-    async sentForDates(runId: number, tradeDates: readonly string[]) {
-      return sentRows((r) => r.runId === runId && tradeDates.includes(r.tradeDate))
-    },
+    async listSent(runId: number, from: string) { return sentRows((r) => r.runId === runId && r.tradeDate >= from) },
+    async sentForDates(runId: number, tradeDates: readonly string[]) { return sentRows((r) => r.runId === runId && tradeDates.includes(r.tradeDate)) },
+    async setDelivery(id: number, delivery: IbDelivery) { const r = logs.find((x) => x.id === id); if (r) r.delivery = delivery },
+    async sweepPendingDelivery() { const p = logs.filter((r) => r.delivery === 'pending'); for (const r of p) r.delivery = 'none'; return p.length },
     async listLight(runId: number): Promise<IbLogLight[]> {
       return logs.filter((r) => r.runId === runId).sort((a, b) => a.id - b.id)
         .map((r) => ({ id: r.id, tradeDate: r.tradeDate, kind: r.kind, at: sentAtOf(r), ...lightFields(lightRawOf(r.stateJson)) }))

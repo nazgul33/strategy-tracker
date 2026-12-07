@@ -64,6 +64,7 @@ export function logRow(kind: IbLogKind, runId: number, cycleSeq: number, plan: I
   return {
     runId, tradeDate: plan.date, kind, stateJson: wire({ ...state, cycleSeq }), ordersJson: wire(orders.map(orderDto)), explainJson: wire(explain),
     engineVersion: IB_ENGINE_VERSION, ...(at === undefined ? {} : { at }),
+    ...(kind === 'morning' || kind === 'resend' || kind === 'provisional' ? { delivery: 'pending' as const } : {}),
   }
 }
 
@@ -94,7 +95,7 @@ export function assumedLinesOf(plan: Pick<IbPlanView, 'assumedSplits' | 'assumed
 }
 
 /** The plan's early entry dated the plan's own day that the app counts (assumed or booked), as the message words it. */
-function earlyOf(plan: IbPlanView): IbOrdersEarly | undefined {
+export function earlyOf(plan: Pick<IbPlanView, 'early' | 'date'>): IbOrdersEarly | undefined {
   const e = plan.early.find((x) => x.date === plan.date)
   if (e === undefined) return undefined
   if (e.why === 'booked') return { why: 'booked' }

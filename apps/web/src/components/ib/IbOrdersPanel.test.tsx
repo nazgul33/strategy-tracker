@@ -38,7 +38,7 @@ async function flush() {
 }
 
 const withPlan = (plan: IbPlanDto): IbRunDetailDto => ({ ...IB_DETAIL, plan });
-const resend = { method: 'POST' as const, url: '/api/ib/runs/5/resend', status: 200, json: { logId: 31, sent: true } as unknown };
+const resend = { method: 'POST' as const, url: '/api/ib/runs/5/resend', status: 200, json: { logId: 31, sent: true, delivered: true } as unknown };
 
 const reference = { method: 'POST' as const, url: '/api/ib/runs/5/reference', status: 200, json: { outcome: 'stored', resent: false } as unknown };
 
@@ -64,7 +64,7 @@ describe('IbOrdersPanel', () => {
 
   beforeEach(() => {
     resend.status = 200;
-    resend.json = { logId: 31, sent: true };
+    resend.json = { logId: 31, sent: true, delivered: true };
     reference.status = 200;
     reference.json = { outcome: 'stored', resent: false };
     calls = installFetchStub([resend, reference]);
@@ -248,7 +248,7 @@ describe('IbOrdersPanel', () => {
     ['too-early', false, 'The pre-market price is taken at 04:30 New York; try again after 04:30.'],
     ['no-price', false, 'No pre-market price could be fetched. The orders shown are provisional: they are worked out from the last close.'],
   ] as const)('a press: busy while it runs, then the note of the outcome %s (resent %s) and onChanged', async (outcome, resent, text) => {
-    reference.json = { outcome, resent };
+    reference.json = { outcome, resent, delivered: resent };
     let changed = 0;
     await act(async () => root.render(d(IbOrdersPanel, { detail: withPlan(ibPlan({ provisional: true })), onChanged: () => (changed += 1) })));
     await flush();
@@ -266,13 +266,18 @@ describe('IbOrdersPanel', () => {
   it.each([
     ['stored', 'text-positive'],
     ['storedSent', 'text-positive'],
+    ['storedLogged', 'text-warning'],
     ['final', 'text-positive'],
     ['blocked', 'text-warning'],
     ['not-today', 'text-warning'],
     ['too-early', 'text-warning'],
     ['no-price', 'text-warning'],
   ] as const)('the note of the outcome %s has the tone %s', async (outcome, tone) => {
-    reference.json = { outcome: outcome === 'storedSent' ? 'stored' : outcome, resent: outcome === 'storedSent' };
+    reference.json = {
+      outcome: outcome === 'storedSent' || outcome === 'storedLogged' ? 'stored' : outcome,
+      resent: outcome === 'storedSent' || outcome === 'storedLogged',
+      delivered: outcome === 'storedSent',
+    };
     await render(withPlan(ibPlan({ provisional: true })));
     await act(async () => (byId('ibFetchRef') as HTMLButtonElement).click());
     await flush();
@@ -310,7 +315,7 @@ describe('IbOrdersPanel', () => {
       'There are no orders to send: the run is paused, has no closing price, or has no cash left.',
     );
     resend.status = 200;
-    resend.json = { logId: 34, sent: true };
+    resend.json = { logId: 34, sent: true, delivered: true };
     await click('Resend to Telegram');
     expect(document.querySelector('[role="alert"]')).toBeNull();
     expect(byId('ibResendNote')!.textContent).toContain('#34');

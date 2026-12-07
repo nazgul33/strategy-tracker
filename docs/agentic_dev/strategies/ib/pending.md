@@ -10,7 +10,7 @@ How rows arrive, their labels and their marks: [capture.md](capture.md). What a 
 | --- | --- |
 | `GET /api/ib/runs/:id/pending` | 200, the waiting rows by day, then id ([the list](#the-list)) |
 | `PUT /:pid` | 204, the row edited ([edit](#editing-a-waiting-row)) |
-| `POST /:pid/confirm` | 201 `{ fillId, resent }` ([confirm](#a-confirm-books-the-row-as-a-typed-fill)) |
+| `POST /:pid/confirm` | 201 `{ fillId, resent, delivered }` ([confirm](#a-confirm-books-the-row-as-a-typed-fill)) |
 | `POST /confirm-all` | 200, the result ([Confirm all](#the-answer-of-confirm-all)) |
 | `POST /:pid/reject` | 204 |
 
@@ -113,7 +113,7 @@ An error that is not a `DomainError` ends the press as `IbConfirmAllAborted`, wh
 - Tests: `apps/server/test/http-ib-pending-confirm-abort.test.ts`
 
 ## The answer of "Confirm all"
-200 `{ confirmed, refused, skippedDuplicates, skippedUndated, skippedLabel, skippedSettledByHand, skippedClosedCycle, cycleEnds, cycleEndBlocked, resent }` (`cycleEnds` and `cycleEndBlocked` null when they did not happen). The orders are sent again once, after the last day, and only when something was booked (`resent` is false otherwise).
+200 `{ confirmed, refused, skippedDuplicates, skippedUndated, skippedLabel, skippedSettledByHand, skippedClosedCycle, cycleEnds, cycleEndBlocked, resent, delivered }` (`cycleEnds` and `cycleEndBlocked` null when they did not happen). The orders are sent again once, after the last day, and only when something was booked (`resent` and `delivered` are false otherwise).
 - Code: `apps/server/src/domain/ib/pending-all.ts` (`IbConfirmAllResult`), `apps/server/src/http/routes/ib-pending.ts` (`ibPendingRouter`)
 - Tests: `apps/server/test/http-ib-pending-confirm-all.test.ts`
 
@@ -123,7 +123,7 @@ An error that is not a `DomainError` ends the press as `IbConfirmAllAborted`, wh
 - the runs list's badges ([the runs list](web.md#the-runs-list));
 - `#/ib/pending` ([the IB Pending page](web.md#the-ib-pending-page));
 - the dashboard's waiting figure of an IB run ([dashboard.md](../../shared/dashboard.md#shares-cash-and-waiting-of-each-strategy));
-- `/status` ([telegram.md](telegram.md#status-and-orders)).
+- `/status` ([telegram-days.md](telegram-days.md#status-and-orders)).
 - Code: `apps/server/src/domain/ib/runs.ts` (`loadIbDetail`, `loadIbSummaries`), `apps/server/src/domain/ib/view.ts` (`buildIbDetail`, `buildIbSummary`), `apps/server/src/domain/dashboard.ts` (`ibWaiting`), `apps/server/src/wire/ib-status.ts` (`ibStatusBlocks`), `packages/telegram/src/ib.ts` (`renderIbStatus`), `apps/web/src/pages/IbRun.tsx` (`openCount`), `apps/web/src/pages/IbRuns.tsx` (`waitingCount`), `apps/web/src/pages/IbPending.tsx` (`waitingCount`)
 - Tests: `apps/server/test/http-ib-runs-assumed.test.ts`, `apps/server/test/dashboard-ib.test.ts`, `apps/web/src/pages/IbPending.test.tsx`, `apps/web/src/pages/IbRunPending.test.tsx`
 

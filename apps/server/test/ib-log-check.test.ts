@@ -161,7 +161,7 @@ describe('checkLog', () => {
 
   test('a row that holds no state compares as empty values', async () => {
     const { f, runId } = await morningLogged()
-    const bare: IbDayLogRow = { id: 99, runId, tradeDate: IB_TODAY, kind: 'morning', stateJson: '{}', ordersJson: '[]', explainJson: '[]', engineVersion: 1, createdAt: '' }
+    const bare: IbDayLogRow = { id: 99, runId, tradeDate: IB_TODAY, kind: 'morning', stateJson: '{}', ordersJson: '[]', explainJson: '[]', engineVersion: 1, createdAt: '', delivery: null }
     const res = await check(f, runId, bare)
     expect(res.same).toBe(false)
     expect(res.fields).toContainEqual({ field: 'kind', logged: '', now: 'first-buy' })

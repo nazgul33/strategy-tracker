@@ -7,6 +7,7 @@ import type { PriceSplitPendingRepo, RunStatus } from '../repo-types'
 import { withRunLock } from '../run-lock'
 import { isInt32, INT32_MAX } from '../vr/runs'
 import { ensureCycle } from './cycles'
+import { dayDelivery } from './delivery'
 import { expectedSplitFor } from './expected-split'
 import type { IbLoadRepos } from './load'
 import { orderDay, pauseFrom, type NyNow } from './order-day'
@@ -128,10 +129,11 @@ export async function readForPlan(run: IbRunRow, deps: IbPlanDeps) {
 export function loadIbDetail(run: IbRunRow, deps: IbViewDeps): Promise<IbRunDetail> {
   return withRunLock(run.id, async () => {
     const read = await readForPlan(run, deps)
-    const [waitingCount, settle] = await Promise.all([
+    const [waitingCount, settle, { undelivered }] = await Promise.all([
       deps.repos.ibPendingRepo.countPending(run.id), deps.repos.ibSettleRepo.latestForCycle(run.id, read.parts.cycles.at(-1)!.id),
+      dayDelivery(deps.repos.ibDayLogRepo, run.id, read.target),
     ])
-    return buildIbDetail({ ...read, now: deps.now, waitingCount, settle })
+    return buildIbDetail({ ...read, now: deps.now, waitingCount, settle, undelivered })
   })
 }
 

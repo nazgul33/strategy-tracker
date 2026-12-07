@@ -8,7 +8,7 @@ import { checkDto, checkLog } from '../../domain/ib/log-check'
 import { nyNowOf, orderDay } from '../../domain/ib/order-day'
 import type { IbRunRow } from '../../domain/ib/repo-types'
 import { logIbPlan } from '../../domain/ib/resend'
-import { sendIbOrders } from '../../wire/ib-orders'
+import { sendIbOrdersFrom } from '../../wire/ib-orders'
 
 const NOT_FOUND = { error: 'not found' }
 
@@ -33,8 +33,12 @@ export function ibLogRouter(deps: HttpDeps): Hono {
     const lang = deps.defaultSettings.digestLang
     const logged = await logIbPlan(run, lang, { repos: deps.repos, now: nyNowOf(deps) })
     if (logged === 'blocked') return c.json({ error: 'ib-nothing-to-send' }, 409)
-    const sent = (await sendIbOrders(httpNotify(deps), run.id, logged.chunks, logged, lang)).recorded > 0
-    return c.json({ logId: logged.logId, sent })
+    try {
+      const { delivery, recorded } = await sendIbOrdersFrom(deps.repos.ibDayLogRepo, run.id, logged, () => ({ deps: httpNotify(deps), plan: logged, lang }))
+      return c.json({ logId: logged.logId, sent: recorded > 0, delivered: delivery === 'telegram' })
+    } finally {
+      logged.turn.done()
+    }
   }))
 
   return r

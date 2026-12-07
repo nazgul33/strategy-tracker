@@ -59,7 +59,9 @@ async function twentyDays(chats: string[]) {
 /** The order day's plan logged as sent, as the 04:30 job and the resend route do. */
 async function sendPlan(s: FillsSetup): Promise<void> {
   const run = (await s.f.repos.ibRunRepo.get(s.runId))!
-  expect(await logIbPlan(run, 'en', { repos: s.f.repos, now: nyNowOf(s.deps) })).not.toBe('blocked')
+  const logged = await logIbPlan(run, 'en', { repos: s.f.repos, now: nyNowOf(s.deps) })
+  expect(logged).not.toBe('blocked')
+  if (logged !== 'blocked') logged.turn.done()
 }
 
 describe('onIbAction: the orders after "Filled as assumed"', () => {

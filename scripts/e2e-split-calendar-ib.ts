@@ -178,22 +178,17 @@ async function ownerEnters(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, sent: re
     const refused = await k.send('POST', `/ib/runs/${id}/resend`)
     c.ok(refused.status === 409 && (await jsonOf(refused)).error === 'ib-nothing-to-send' && (await k.detail()).plan.blocked === 'split-expected', 'POST /resend -> 409 ib-nothing-to-send while the run is blocked')
 
-    // the owner enters the split: the run is unblocked, and nothing is sent by itself
+    // the owner enters the split: the run is unblocked, and its orders go out at once
     const entered = await k.send('POST', `/ib/runs/${id}/splits`, { effectiveOn: d3, ratioNum: 3, ratioDen: 2 })
     const body = await jsonOf(entered)
     c.ok(entered.status === 201 && body.applied === true && same((await repos.priceSplitRepo.listForTicker('IBSY')).map((s) => `${s.effectiveOn} ${s.numerator}:${s.denominator} ${s.source}`), [`${d3} 3:2 owner`]), `POST /splits 3:2 effective ${d3} -> 201: recorded as the owner's`)
     const open = await k.detail()
-    c.ok(open.plan.blocked === null && open.plan.expectedSplit === null && open.plan.provisional === false && open.plan.orders.length > 0 && open.sent === 'none' && open.plan.assumedSplits.length === 0,
-      'the run page: not blocked, the orders shown, and not sent')
-    c.ok(k.texts().length === texts0 && same(await dayRows(k, d3), ['skipped']), 'the split entered by hand sends nothing by itself and writes no row')
-    c.ok(entryOf(await jsonOf(await c.req('GET', '/split-calendar', undefined, c.token)), 'IBSY', d3)?.state === 'owner', 'GET /api/split-calendar: the entry is answered by the owner')
-
-    // "Resend" sends the orders
-    const resend = await k.send('POST', `/ib/runs/${id}/resend`)
-    const sentNow = await jsonOf(resend)
+    c.ok(open.plan.blocked === null && open.plan.expectedSplit === null && open.plan.provisional === false && open.plan.orders.length > 0 && open.sent === 'same' && open.plan.assumedSplits.length === 0,
+      'the run page: not blocked, the orders shown, and sent')
     const orders = k.httpSent.filter((x) => x.includes('IBSY'))
-    c.ok(resend.status === 200 && sentNow.sent === true && orders.length === 1 && orders[0]!.includes(head(name, 'IBSY', d3)), `POST /resend -> 200: the orders go out once, to the chat the web is told to send to: ${JSON.stringify(sentNow)}`)
-    c.ok(same(await dayRows(k, d3), ['resend', 'skipped']) && (await k.detail()).sent === 'same' && (await repos.ibHoldRepo.listForRun(id)).length === 0, 'the day has its skipped row and one resend row, the orders stand as sent and the day hold is gone')
+    c.ok(k.texts().length === texts0 && orders.length === 1 && orders[0]!.includes(head(name, 'IBSY', d3)) && same(await dayRows(k, d3), ['resend', 'skipped']) && (await repos.ibHoldRepo.listForRun(id)).length === 0,
+      'the split entered by hand sends the orders once at once: one orders message, a resend row after the skipped one, and the day hold is gone')
+    c.ok(entryOf(await jsonOf(await c.req('GET', '/split-calendar', undefined, c.token)), 'IBSY', d3)?.state === 'owner', 'GET /api/split-calendar: the entry is answered by the owner')
     c.ok((await k.send('PATCH', `/ib/runs/${id}`, { status: 'closed' })).status === 200, 'the run of IBSY is closed')
   } finally {
     k.restore()

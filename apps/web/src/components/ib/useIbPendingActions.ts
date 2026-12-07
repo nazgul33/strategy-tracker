@@ -7,6 +7,7 @@ import type { IbConfirmAllResult, IbPendingDto } from '../../api.ib.pending.type
 import { errorText, isRefusal } from '../../errortext';
 import { useT } from '../../i18n';
 import { ibWriteErrorText } from './cycleEndText';
+import type { IbResent } from './ibText';
 import { useCycleEndAccept } from './useCycleEndAccept';
 
 // One action at a time; 'list' is the re-read that follows an edit.
@@ -31,7 +32,8 @@ export function useIbPendingActions(
   const [rowErrors, setRowErrors] = useState<Record<number, string>>({});
   const [summary, setSummary] = useState<PendingSummary | null>(null);
   const [panelError, setPanelError] = useState<string | null>(null);
-  const [resent, setResent] = useState(false);
+  // What the last confirm said of the changed orders; null when it sent none.
+  const [resent, setResent] = useState<IbResent | null>(null);
   // `busy` is the state of the render a handler was made in; this also stops a second call made before the next render.
   const acting = useRef(false);
   const { withAccept, dialog } = useCycleEndAccept();
@@ -40,7 +42,7 @@ export function useIbPendingActions(
     onAction?.();
     setSummary(null);
     setPanelError(null);
-    setResent(false);
+    setResent(null);
   };
 
   // Re-reads the list, then lets the run page re-read its books, counts and assumed days.
@@ -72,7 +74,7 @@ export function useIbPendingActions(
           const done = await withAccept((acceptCycleEnd) => ibApi.confirmPending(runId, row, keepImage, { acceptCycleEnd }));
           // Cancelled at the warning: nothing was booked.
           if (done === null) return;
-          setResent(done.resent);
+          setResent(done.resent ? { resent: true, delivered: done.delivered } : null);
         } else await ibApi.rejectPending(runId, row.id, keepImage);
         await refresh();
       } catch (err) {
@@ -102,7 +104,7 @@ export function useIbPendingActions(
           throw new ApiError(409, 'ib-cycle-ends', { ...result.cycleEnds });
         });
         const first = stopped.first;
-        const result = answer === null ? first : first === null ? answer : { ...answer, confirmed: answer.confirmed + first.confirmed, resent: answer.resent || first.resent };
+        const result = answer === null ? first : first === null ? answer : { ...answer, confirmed: answer.confirmed + first.confirmed, resent: answer.resent || first.resent, delivered: answer.resent ? answer.delivered : first.delivered };
         if (result !== null) setSummary({ result, rows: snapshot });
         await refresh();
       } catch (err) {

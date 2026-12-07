@@ -177,12 +177,17 @@ export type IbSplitBlockLine =
   | { kind: 'merge'; ownerOn: string; providerOn: string; num: number; den: number }
   | { kind: 'books'; effectiveOn: string; num: number; den: number }
 
-type IbSkippedView = { runId: number; name: string; ticker: string; date: string; reason?: IbSkipReason; expected?: IbExpectedSplitLine; split?: IbSplitBlockLine }
+type IbSkippedView = {
+  runId: number; name: string; ticker: string; date: string; reason?: IbSkipReason; expected?: IbExpectedSplitLine; split?: IbSplitBlockLine
+  /** For `unsettled`: the day whose close is not stored yet, when that is all the plan waits for. */
+  closeDay?: string
+}
 
 /**
  * `expected` is required for the reason `split-expected`, whose line names the entry's day (not `date`) and ratio. `split` is required for
  * `split-merge` and `split-books` and must be of that kind. With `until` (the day's cutoff, `HH:MM`) every reason but `no-funds` gets the
- * retry line, and every reason the job holds the day for (all but `unsettled`) the held line too.
+ * retry line, and every reason the job holds the day for (all but `unsettled`) the held line too. `closeDay` words an `unsettled` head as a wait
+ * for that day's close.
  */
 export function renderIbSkipped(v: IbSkippedView & { until?: string }, lang: Lang): string {
   const head = skippedHead(v, lang)
@@ -205,6 +210,7 @@ function skippedHead(v: IbSkippedView, lang: Lang): string {
       : t('ib-expected-ratio', lang, { num: numerator, den: denominator })
     return t('ib-skipped-split-expected', lang, { name: v.name, ticker: v.ticker, date: effectiveOn, ratio })
   }
+  if (v.reason === 'unsettled' && v.closeDay !== undefined) return t('ib-skipped-unsettled-close', lang, { name: v.name, ticker: v.ticker, date: v.date, day: v.closeDay })
   const key = v.reason === undefined || v.reason === 'no-data' ? 'ib-skipped' : `ib-skipped-${v.reason}`
   return t(key, lang, { name: v.name, ticker: v.ticker, date: v.date })
 }
@@ -213,7 +219,7 @@ function skippedHead(v: IbSkippedView, lang: Lang): string {
  * The message of a run that waits to be settled: the skip line (with the retry line when `until` is given), then what it waits on as the
  * orders message words it (the assumed splits and the assumed days), cut into chunks.
  */
-export function renderIbWaiting(v: IbWaitingView & { until?: string }, lang: Lang): string[] {
+export function renderIbWaiting(v: IbWaitingView & { until?: string; closeDay?: string }, lang: Lang): string[] {
   return chunk([renderIbSkipped({ ...v, reason: 'unsettled' }, lang), ...waitingBody(v, lang)])
 }
 
@@ -248,6 +254,7 @@ export function renderIbStatus(v: IbStatusView, lang: Lang): string {
   return lines.join('\n')
 }
 
-export function renderIbOrdersBlock(v: { runId: number; ticker: string; date: string; orders: IbOrderLine[] }, lang: Lang): string {
-  return [t('ib-run-line', lang, { id: v.runId, ticker: v.ticker }), t('ib-orders-for', lang, { date: v.date }), ...orderLines(v.orders, lang)].join('\n')
+/** `early`: the take-profit of the block's own day the app already counts; its line comes last. */
+export function renderIbOrdersBlock(v: { runId: number; ticker: string; date: string; orders: IbOrderLine[]; early?: IbOrdersEarly }, lang: Lang): string {
+  return [t('ib-run-line', lang, { id: v.runId, ticker: v.ticker }), t('ib-orders-for', lang, { date: v.date }), ...orderLines(v.orders, lang), ...earlyLine(v.early, lang)].join('\n')
 }

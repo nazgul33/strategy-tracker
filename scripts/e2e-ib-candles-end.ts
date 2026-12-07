@@ -175,13 +175,13 @@ async function fetchReference(k: CandlesKit): Promise<void> {
     const firstBody = await jsonOf(first)
     const stored = await repos.ibRefPriceRepo.get(CN, day)
     const final = await k.detail()
-    c.ok(first.status === 200 && same(firstBody, { outcome: 'stored', resent: false }) && stored?.price === usd('9.10') && stored.source === 'premarket' && nothing(await since()),
+    c.ok(first.status === 200 && same(firstBody, { outcome: 'stored', resent: false, delivered: false }) && stored?.price === usd('9.10') && stored.source === 'premarket' && nothing(await since()),
       `POST /reference -> { outcome: 'stored', resent: false }: the pre-market price ${px(usd('9.10'))} is stored as the day's reference (premarket), and nothing is sent`)
     c.ok(final.plan.provisional === false && final.plan.ref.source === 'premarket' && final.plan.ref.price === usd('9.10').toString() && final.sent === 'none' && (await k.sentRows(day)).length === 0,
       'the plan is final on that price and the orders are not sent: the run page says so')
 
     const second = await k.send('POST', route)
-    c.ok(second.status === 200 && same(await jsonOf(second), { outcome: 'final', resent: false }) && same(await repos.ibRefPriceRepo.get(CN, day), stored) && nothing(await since()),
+    c.ok(second.status === 200 && same(await jsonOf(second), { outcome: 'final', resent: false, delivered: false }) && same(await repos.ibRefPriceRepo.get(CN, day), stored) && nothing(await since()),
       "a second press -> { outcome: 'final', resent: false }: a stored reference is never replaced, and nothing is sent")
 
     k.clock(day, '09:00')

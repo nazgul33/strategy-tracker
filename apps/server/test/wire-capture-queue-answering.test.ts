@@ -217,6 +217,7 @@ describe('photos that expire', () => {
         captureImageRepo: { sweepOrphans: async () => [] },
         visionReviewRepo: { listUnfrozenKept: async () => [], insertIgnore: async () => {} },
         captureChoiceRepo: a.repos.captureChoiceRepo,
+        ibDayLogRepo: { sweepPendingDelivery: async () => 0 },
       }, a.clock.now);
     } finally {
       log.mockRestore();

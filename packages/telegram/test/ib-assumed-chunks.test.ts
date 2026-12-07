@@ -22,7 +22,7 @@ const dayOf = (i: number): IbAssumedDayLine => ({
 })
 const DAYS: IbAssumedDayLine[] = Array.from({ length: IB_ASSUMED_SHOWN }, (_, i) => dayOf(i + 3))
 
-const HOW = 'Today\'s orders build on this. Settle it with the button, on the run page, or by booking the fills.'
+const HOW = 'These orders build on this. Settle it with the button, on the run page, or by booking the fills.'
 const isDayLine = (l: string) => /^\d{4}-\d{2}-\d{2}: /.test(l)
 const isRowLine = (l: string) => l.startsWith('  ')
 const linesOf = (chunks: string[]) => chunks.join('\n').split('\n')

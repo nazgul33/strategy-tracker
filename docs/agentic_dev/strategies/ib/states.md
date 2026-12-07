@@ -66,7 +66,7 @@ stateDiagram-v2
 | ended, no funds | (none) | the owner closes the run; the app does not | `setIbStatus` |
 
 Data written before the settle records ends as `ensureCycle` always did: open straight to ended, next opened. A write to an ended cycle is 422 `ib-cycle-closed`.
-- Code: `apps/server/src/domain/ib/cycles.ts` (`ensureCycle`, `nextCycleAt`, `endsOnAssumption`, `nextCycle`), `apps/server/src/domain/ib/entry.ts` (`beginWrite`, `landing`, `latestEnded`), `apps/server/src/domain/ib/cycle-end.ts` (`guardCycleEnd`, `closingOf`), `apps/server/src/db/repos-ib.ts` (`create`, `open`)
+- Code: `apps/server/src/domain/ib/cycles.ts` (`ensureCycle`, `nextCycleAt`, `endsOnAssumption`, `waitingClose`, `nextCycle`), `apps/server/src/domain/ib/entry.ts` (`beginWrite`, `landing`, `latestEnded`), `apps/server/src/domain/ib/cycle-end.ts` (`guardCycleEnd`, `closingOf`), `apps/server/src/db/repos-ib.ts` (`create`, `open`)
 
 ## Mode
 The morning's kind (`IbDayKind`: `first-buy`, `first-half`, `second-half`, `reverse`, `held`, `cycle-ended`) and mode (`IbMode`: `normal`, `reverse`) are replayed morning by morning, never stored ([the morning the replay answers](engine.md#the-morning-the-replay-answers)). An entry or an exit takes effect with the next day's orders.
@@ -195,10 +195,11 @@ stateDiagram-v2
 | 4 | `split-merge` | `splitBlock` `merge` ([split block](split-holds.md#the-plans-split-block)) | the pair merged or kept apart ([decide](split-pairs.md#the-owner-decides-a-pair)) | the first pass skips the day and holds it, later passes `failed` |
 | 4 | `split-books` | `splitBlock` `books` | the split answered, or the fill that breaks the books edited or deleted ([books block](split-holds.md#the-books-block-and-ib-split-answer-first)) | the first pass skips the day and holds it, later passes `failed` |
 | 4 | `split-jump` | `splitBlock` `jump` | the run held, then `paused`; a split, manual or no-split correction dated today ([jump](split-holds.md#the-pre-market-jump)) | `holdForJump` |
-| 5 | `unsettled` | the morning is `cycle-ended` and `ensureCycle` waits | the days or the split before the end settled or answered | the first pass skips the day with the waiting message, no hold; later passes `failed`, until a settle unblocks it ([skipped days](morning.md#skipped-days-waits-and-the-replan)) |
+| 5 | `unsettled` | the morning is `cycle-ended` and `ensureCycle` waits; `waitingClose` is the not-counted-yet day when that day's close is all it waits for (no unanswered split, no open assumed day: `waitingClose` in `cycles.ts`), else null | the days or the split before the end settled or answered, or the close stored and the day settled (or its fills booked) | the first pass skips the day with the waiting message (`ib-skipped-unsettled-close` when `waitingClose` is set, [texts](telegram-days.md#skipped-day-messages)), no hold; later passes `failed`, until a settle unblocks it ([skipped days](morning.md#skipped-days-waits-and-the-replan)) |
 | 5 | `no-funds` | ended, no next cycle | nothing: the owner closes the run | a skipped day `no-funds`, no hold; the run is then served for the day |
 | 6 | `no-close` | no last close, or one of 0 or below | a close stored | a missing last close, or a `no-close` plan under the lock, is a skipped day `no-data` with the day hold ([a pass](morning.md#how-a-pass-serves-one-run)) |
 - Code: `apps/server/src/domain/ib/view.ts` (`planView`, `IbPlanView`), `apps/server/src/domain/ib/split-block.ts` (`splitBlockFor`), `apps/server/src/domain/ib/expected-split.ts` (`expectedSplitFor`), `apps/server/src/domain/ib/plan-blocked.ts` (`blockedNow`), `apps/server/src/domain/ib/runs.ts` (`readForPlan`), `apps/server/src/pipeline/ib-day.ts` (`planRun`, `holdForJump`), `apps/server/src/pipeline/ib-day-skip.ts` (`skippedDay`)
+- Tests: `apps/server/test/ib-cycles-waiting-close.test.ts`, `apps/server/test/ib-day-waiting-close.test.ts`
 
 ## Reference price
 One `ib_reference_prices` row per ticker and New York day, stored once with the source `premarket` and never replaced (a `last-close` row is only one stored before that rule). Without it the plan is provisional on the replay's last close (`ref.source` `provisional-close`, [a provisional plan](reference.md#a-provisional-plan)).

@@ -112,13 +112,13 @@ describe('IbPendingRows actions', () => {
   });
 
   it('says when the orders were sent again, and forgets it at the next action', async () => {
-    confirm.json = { fillId: 50, resent: true };
+    confirm.json = { fillId: 50, resent: true, delivered: true };
     await h.clickId('ibPendingConfirm-41');
     expect(text('ibPendingResent')).toBe('The orders changed and were sent to Telegram.');
     confirm.json = { fillId: 51, resent: false };
     await h.clickId('ibPendingConfirm-42');
     expect(byId('ibPendingResent')).toBeNull();
-    confirm.json = { fillId: 52, resent: true };
+    confirm.json = { fillId: 52, resent: true, delivered: true };
     await h.clickId('ibPendingConfirm-44');
     await h.clickId('ibPendingReject-45');
     await h.click(DONT_KEEP);

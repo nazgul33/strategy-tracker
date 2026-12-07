@@ -14,6 +14,7 @@ import { IbAssumedLine, type IbAssumedLineState as Line, type IbAssumedLineText 
 import { needsReread } from './ibAssumedText';
 import { ibFillChecks, type IbFillField } from './ibFillChecks';
 import { IbOrderCells, IbOrderHeads } from './IbOrderTable';
+import type { IbResent } from './ibText';
 import { useCycleEndAccept } from './useCycleEndAccept';
 
 export interface IbAssumedDialogProps {
@@ -25,10 +26,10 @@ export interface IbAssumedDialogProps {
   takeProfitType: IbTakeProfitType;
   onClose: () => void;
   /**
-   * The day was booked (`resent`: the changed orders were sent), or a request failed in a way that may have booked it or
+   * The day was booked (`resent`: the changed orders were logged, `delivered`: Telegram got them), or a request failed in a way that may have booked it or
    * that says the page is stale: the page re-reads.
    */
-  onSaved: (outcome: { resent: boolean }) => void;
+  onSaved: (outcome: IbResent) => void;
 }
 
 const EMPTY_LINE: LineText = { side: 'buy', shares: '', price: '', fee: '', orderKind: '' };
@@ -114,12 +115,12 @@ export function IbAssumedDialog({ runId, day, costPpm, takeProfitType, onClose, 
       const booked = await withAccept((acceptCycleEnd) => ibApi.settleByHand(runId, date, fills, { acceptCycleEnd }));
       // Cancelled at the warning: nothing was booked.
       if (booked === null) return;
-      onSaved({ resent: booked.resent });
+      onSaved({ resent: booked.resent, delivered: booked.delivered });
       onClose();
     } catch (err) {
       // Anything but a refusal may have booked the day, and two refusals say the page is stale: the page re-reads behind the
       // dialog, which stays open with the error.
-      if (needsReread(err)) onSaved({ resent: false });
+      if (needsReread(err)) onSaved({ resent: false, delivered: false });
       setError(ibWriteErrorText(err, t));
     } finally {
       sending.current = false;

@@ -94,4 +94,5 @@ export const IB_SETTLE_RESULT: IbSettleResultDto = {
   left: [{ date: '2026-12-08', flag: 'no-close' }],
   fillIds: [31, 32],
   resent: false,
+  delivered: false,
 };

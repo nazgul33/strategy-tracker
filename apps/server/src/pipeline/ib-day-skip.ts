@@ -4,6 +4,7 @@ import { assumption } from '../domain/ib/assumed'
 import { assumedForPlan } from '../domain/ib/assumed-views'
 import { ensureCycle } from '../domain/ib/cycles'
 import { assumedLinesOf, blockedOf, logRow } from '../domain/ib/day-log'
+import { dayDelivery } from '../domain/ib/delivery'
 import { expectedSplitFor } from '../domain/ib/expected-split'
 import { isDayHoldOf } from '../domain/ib/load'
 import type { IbRunRow } from '../domain/ib/repo-types'
@@ -15,6 +16,7 @@ import { assumedSplitViews, splitMismatchViews } from '../domain/ib/split-views'
 import { planView, type IbPlanView } from '../domain/ib/view'
 import type { DayRepoSurface } from '../domain/repo-types'
 import { withRunLock } from '../domain/run-lock'
+import { takeSendTurn } from '../domain/send-turns'
 import type { NoticeText } from '../wire/broadcast'
 import { ibOrdersNotice } from '../wire/ib-orders'
 import type { DayDeps } from './day'
@@ -26,14 +28,15 @@ export type IbOutcome = 'sent' | 'paused' | 'skipped' | 'failed' | 'nothing'
 export const DAY_HOLD_REASONS: ReadonlySet<IbSkipReason> = new Set<IbSkipReason>(['no-data', 'split-pending', 'split-expected', 'split-merge', 'split-books'])
 
 /**
- * Whether no pass has anything left to do for a run today. An active run is served by a sent row of today, or by a latest skipped row of today
- * written for `no-funds` (its cycle cannot open until the owner closes the run); a paused run by its `paused` row of today. A run skipped
- * `unsettled` is not served: a settle that day can unblock it.
+ * Whether no pass has anything left to do for a run today. An active run is served by a sent row of today, unless the day's newest orders
+ * message is a `morning` or `resend` row sent to no chat (`dayDelivery(...).retry`: the passes send it again), or by a latest skipped row of
+ * today written for `no-funds` (its cycle cannot open until the owner closes the run); a paused run by its `paused` row of today. A run
+ * skipped `unsettled` is not served: a settle that day can unblock it.
  */
 export async function servedToday(repos: DayRepoSurface, run: IbRunRow, today: ISODate): Promise<boolean> {
   const { ibDayLogRepo } = repos
   if (run.status === 'paused') return (await ibDayLogRepo.latestForDate(run.id, today, ['paused'])) !== null
-  if (await ibDayLogRepo.latestForDate(run.id, today, SENT_KINDS)) return true
+  if (await ibDayLogRepo.latestForDate(run.id, today, SENT_KINDS)) return !(await dayDelivery(ibDayLogRepo, run.id, today)).retry
   const skipped = await ibDayLogRepo.latestForDate(run.id, today, ['skipped'])
   return skipped !== null && blockedOf(skipped.stateJson) === 'no-funds'
 }
@@ -48,6 +51,8 @@ export async function servedToday(repos: DayRepoSurface, run: IbRunRow, today: I
  * already, so the run counts `failed` and the next pass serves it). A plan blocked `paused` or `split-jump` writes nothing: the next pass serves
  * it through its own steps. With a skipped row of today already there nothing is written and the run counts `failed` (`no-funds`: nothing).
  * A run that is not active any more, or whose orders went out meanwhile, answers `nothing`.
+ * The message takes a send turn right after the skipped row (`takeSendTurn`) and waits for it after the lock, so that the orders a trigger
+ * sends right after the skip arrive behind it; the turn is done in a `finally`, whatever the text build or the send does.
  */
 export async function skippedDay(deps: DayDeps, id: number, today: ISODate, asked: IbSkipReason, retried = false): Promise<IbOutcome | 'replan'> {
   const { repos } = deps
@@ -55,12 +60,12 @@ export async function skippedDay(deps: DayDeps, id: number, today: ISODate, aske
     const fresh = await repos.ibRunRepo.get(id)
     if (!fresh || fresh.status !== 'active') return null
     if (await repos.ibDayLogRepo.latestForDate(id, today, SENT_KINDS)) return null
-    const { parts, cycle, morning: replayed, waiting } = await ensureCycle(fresh, repos, today)
+    const { parts, cycle, morning: replayed, waiting, waitingClose } = await ensureCycle(fresh, repos, today)
     const morning = asked === 'split-pending' ? { ...replayed, lastClose: null } : replayed
     const assumed = assumedForPlan(assumption(parts, cycle), today)
     const expectedSplit = await expectedSplitFor(parts, repos, today)
     const plan = planView({
-      run: fresh, cycle, morning, storedRef: null, date: today, waiting, assumedSplits: assumedSplitViews(parts, cycle), ...assumed, expectedSplit,
+      run: fresh, cycle, morning, storedRef: null, date: today, waiting, waitingClose, assumedSplits: assumedSplitViews(parts, cycle), ...assumed, expectedSplit,
       splitBlock: splitBlockFor(parts, null, morning, today, today), splitMismatches: splitMismatchViews(parts, cycle),
     })
     if (plan.blocked === null) return retried ? ('failed' as const) : ('replan' as const)
@@ -70,16 +75,21 @@ export async function skippedDay(deps: DayDeps, id: number, today: ISODate, aske
     if (await repos.ibDayLogRepo.latestForDate(id, today, ['skipped'])) return reason === 'no-funds' ? null : ('failed' as const)
     if (DAY_HOLD_REASONS.has(reason)) await repos.ibHoldRepo.insert({ runId: id, fromDate: today, toDate: nextTradingDay(today), reason: 'no-data' })
     await repos.ibDayLogRepo.insert(logRow('skipped', id, cycle.seq, plan))
-    return { run: fresh, plan, reason }
+    return { run: fresh, plan, reason, turn: takeSendTurn(repos, id) }
   })
   if (step === null) return 'nothing'
   if (typeof step === 'string') return step
-  const view = { runId: id, name: step.run.name, ticker: step.run.ticker, date: today, until: retryUntilOf(today) }
-  const text = step.reason === 'unsettled'
-    ? waitingNotice(view, step.plan, deps)
-    : renderIbSkipped({ ...view, reason: step.reason, expected: step.plan.expectedSplit ?? undefined, split: splitBlockLine(step.plan.splitBlock) ?? undefined }, deps.digestLang)
-  await notifyDay(deps, id, text, 'ib-skipped')
-  return 'skipped'
+  try {
+    const view = { runId: id, name: step.run.name, ticker: step.run.ticker, date: today, until: retryUntilOf(today) }
+    const text = step.reason === 'unsettled'
+      ? waitingNotice(view, step.plan, deps)
+      : renderIbSkipped({ ...view, reason: step.reason, expected: step.plan.expectedSplit ?? undefined, split: splitBlockLine(step.plan.splitBlock) ?? undefined }, deps.digestLang)
+    await step.turn.wait()
+    await notifyDay(deps, id, text, step.reason === 'unsettled' ? 'ib-waiting' : 'ib-skipped')
+    return 'skipped'
+  } finally {
+    step.turn.done()
+  }
 }
 
 /**
@@ -102,9 +112,13 @@ export async function unsentAtFinal(deps: DayDeps, runs: readonly IbRunRow[], to
   }
 }
 
-/** The skip line of a waiting run, the assumed splits and days of its plan as the orders message words them, and their buttons. */
+/**
+ * The skip line of a waiting run (the head of a plan that waits for a close only names that day, `closeDay`), the assumed splits and days of its
+ * plan as the orders message words them, and their buttons.
+ */
 export function waitingNotice(
   view: { runId: number; name: string; ticker: string; date: ISODate; until?: string }, plan: IbPlanView, deps: DayDeps,
 ): NoticeText {
-  return ibOrdersNotice(view.runId, renderIbWaiting({ ...view, ...assumedLinesOf(plan) }, deps.digestLang), plan, deps.digestLang)
+  const closeDay = plan.waitingClose === null ? {} : { closeDay: plan.waitingClose }
+  return ibOrdersNotice(view.runId, renderIbWaiting({ ...view, ...closeDay, ...assumedLinesOf(plan) }, deps.digestLang), plan, deps.digestLang)
 }

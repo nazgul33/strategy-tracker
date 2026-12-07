@@ -14,6 +14,7 @@ import { assumedDayHead, assumedFlagText, assumedThrough, countText, needsReread
 import { IbPendingRows } from './IbPendingRows';
 import { IbSettleUndo } from './IbSettleUndo';
 import { earlyPendingText, notCountedYetText } from './ibSeenText';
+import { resentText, type IbResent } from './ibText';
 import { useCycleEndAccept } from './useCycleEndAccept';
 
 export interface IbPendingPanelProps {
@@ -29,8 +30,8 @@ export function IbPendingPanel({ runId, detail, onChanged }: IbPendingPanelProps
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<IbSettleResultDto | null>(null);
   const [editing, setEditing] = useState<IbAssumedDayDto | null>(null);
-  // "Edit and book" sent the changed orders.
-  const [handResent, setHandResent] = useState(false);
+  // What "Edit and book" said of the changed orders; null when it sent none.
+  const [handResent, setHandResent] = useState<IbResent | null>(null);
   // `busy` is the state of the render a handler was made in; this also stops a second call made before the next render.
   const settling = useRef(false);
   const { withAccept, dialog: cycleEndDialog } = useCycleEndAccept();
@@ -40,7 +41,7 @@ export function IbPendingPanel({ runId, detail, onChanged }: IbPendingPanelProps
   const [rowsBusy, setRowsBusy] = useState(false);
   // The Undo of the newest settle runs: the same guard, both ways. `undone` is the answer of the last one (whether the orders went out).
   const [undoing, setUndoing] = useState(false);
-  const [undone, setUndone] = useState<{ resent: boolean } | null>(null);
+  const [undone, setUndone] = useState<IbResent | null>(null);
   const [undoError, setUndoError] = useState<string | null>(null);
   // Any new action of the panel drops what an earlier Undo said.
   const clearUndo = () => {
@@ -48,6 +49,9 @@ export function IbPendingPanel({ runId, detail, onChanged }: IbPendingPanelProps
     setUndoError(null);
   };
   const blocked = busy || rowsBusy || undoing;
+  const settled = result ?? handResent;
+  const settleResent = settled === null ? null : resentText(t, settled);
+  const undoneResent = undone === null ? null : resentText(t, undone);
 
   const { assumedDays: days } = detail.plan;
   const notCountedYet = notCountedYetText(t, detail.plan);
@@ -73,7 +77,7 @@ export function IbPendingPanel({ runId, detail, onChanged }: IbPendingPanelProps
       // Cancelled at the warning: nothing was booked.
       if (settled === null) return;
       setResult(settled);
-      setHandResent(false);
+      setHandResent(null);
       setAsking(false);
       setRowsKey((k) => k + 1);
       onChanged();
@@ -128,18 +132,18 @@ export function IbPendingPanel({ runId, detail, onChanged }: IbPendingPanelProps
           {earlyPendingText(t, e)}
         </p>
       ))}
-      {(result !== null || handResent) && (
+      {(result !== null || handResent !== null) && (
         <div data-testid="ibAssumedResult" className="space-y-1 rounded border border-border bg-muted/40 p-3 text-sm">
           {(result === null ? [] : settleResultTexts(t, result)).map((text) => (
             <p key={text}>{text}</p>
           ))}
-          {(result?.resent === true || handResent) && <p>{t('ib.assumed.resultResent')}</p>}
+          {settleResent !== null && <p>{settleResent}</p>}
         </div>
       )}
       {undone !== null && (
         <div data-testid="ibUndoDone" role="status" className="space-y-1 rounded border border-border bg-muted/40 p-3 text-sm">
           <p>{t('ib.undo.done')}</p>
-          {undone.resent && <p>{t('ib.assumed.resultResent')}</p>}
+          {undoneResent !== null && <p>{undoneResent}</p>}
         </div>
       )}
       {detail.lastSettle !== null && (
@@ -151,10 +155,10 @@ export function IbPendingPanel({ runId, detail, onChanged }: IbPendingPanelProps
             setUndoing(on);
             if (on) clearUndo();
           }}
-          onDone={({ resent }) => {
+          onDone={({ resent, delivered }) => {
             setResult(null);
-            setHandResent(false);
-            setUndone({ resent });
+            setHandResent(null);
+            setUndone({ resent, delivered });
             setRowsKey((k) => k + 1);
             onChanged();
           }}
@@ -211,10 +215,10 @@ export function IbPendingPanel({ runId, detail, onChanged }: IbPendingPanelProps
           costPpm={detail.cycle.costPpm}
           takeProfitType={detail.run.settings.takeProfitType}
           onClose={() => setEditing(null)}
-          onSaved={({ resent }) => {
+          onSaved={(outcome) => {
             setResult(null);
             clearUndo();
-            setHandResent(resent);
+            setHandResent(outcome.resent ? outcome : null);
             setRowsKey((k) => k + 1);
             onChanged();
           }}

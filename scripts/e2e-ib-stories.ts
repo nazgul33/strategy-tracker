@@ -7,6 +7,7 @@ import { checkIb } from './e2e-ib'
 import { checkIbAssumed } from './e2e-ib-assumed'
 import { checkIbCandles } from './e2e-ib-candles'
 import { checkIbCapture } from './e2e-ib-capture'
+import { checkIbDelivery } from './e2e-ib-delivery'
 import { checkIbFills } from './e2e-ib-fills'
 import { checkIbPrice } from './e2e-ib-price'
 import { checkIbReverse } from './e2e-ib-reverse'
@@ -26,4 +27,5 @@ export async function checkIbStories(c: E2eCtx, dayDeps: DayDeps, httpDeps: Http
   await checkIbFills(c, dayDeps, httpDeps, sent) // typed and confirmed fills against assumed days: the settle's Undo, a saved order kind, a cycle end that is asked for and books the open days
   await checkIbSplitMorning(c, dayDeps, httpDeps, sent) // a split on its own morning: a pre-market jump held, answered, replaced, fixed with cash; a fractional move told
   await checkIbSplitAmend(c, dayDeps, httpDeps, sent) // a split whose ratio is corrected: told, the run's changed orders sent once with the replace line
+  await checkIbDelivery(c, dayDeps, httpDeps, sent) // an orders message that reached no chat: shown on the run page, sent again by the web resend and by the next pass
 }

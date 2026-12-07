@@ -38,7 +38,7 @@ async function flush() {
 
 const EXPECTED: IbExpectedSplitDto = { entryId: 7, effectiveOn: '2026-12-07', numerator: 2, denominator: 1, ratioText: '2 : 1' };
 const TEXT =
-  'The split calendar lists 2-for-1 for 2026-12-07 and the price provider has not reported it. No orders are sent until this is answered. They go out by themselves once the provider reports the split or you dismiss the entry, and within half an hour after you enter the split or fix shares and price (until one hour before the close).';
+  'The split calendar lists 2-for-1 for 2026-12-07 and the price provider has not reported it. No orders are sent until this is answered. They go out by themselves once the provider reports the split, and at once when you dismiss the entry, enter the split or fix shares and price (until the close).';
 
 describe('IbExpectedSplitBanner', () => {
   let container: HTMLDivElement;
@@ -108,7 +108,7 @@ describe('IbExpectedSplitBanner', () => {
   it('is worded in Korean', async () => {
     await mount(EXPECTED, 'ko');
     expect(byId('ibExpectedSplitText')!.textContent).toBe(
-      '분할 일정에 2026-12-07자 2대 1 분할 항목이 올라 있지만 가격 제공처가 아직 보고하지 않았습니다. 답하기 전까지 주문을 보내지 않습니다. 가격 제공처가 분할을 보고하거나 이 항목을 무시하면 주문이 자동으로 나가고, 분할을 입력하거나 수량과 가격을 수정하면 30분 안에 나갑니다(장 마감 1시간 전까지).',
+      '분할 일정에 2026-12-07자 2대 1 분할 항목이 올라 있지만 가격 제공처가 아직 보고하지 않았습니다. 답하기 전까지 주문을 보내지 않습니다. 가격 제공처가 분할을 보고하면 주문이 자동으로 나가고, 이 항목을 무시하거나 분할을 입력하거나 수량과 가격을 수정하면 바로 나갑니다(장 마감 전까지).',
     );
     expect([...byId('ibExpectedSplitBanner')!.querySelectorAll('button')].map((b) => b.textContent)).toEqual([
       '분할 입력', '수량과 가격 수정', '일정이 잘못됨: 무시',

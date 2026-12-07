@@ -22,7 +22,7 @@ describe('POST /api/ib/runs/:id/pending/:pid/confirm with keepImage', () => {
     const pid = await s.pending({ shares: 12, price: 310_200n, orderPrice: 314_000n })
     const res = await s.confirm(pid, { keepImage: true, seen: await s.seenOf(pid) })
     expect(res.status).toBe(201)
-    expect(Object.keys(res.body).sort()).toEqual(['fillId', 'resent'])
+    expect(Object.keys(res.body).sort()).toEqual(['delivered', 'fillId', 'resent'])
     expect(await s.kept()).toBe(true)
     expect(s.f.captureImages).toHaveLength(1)
     expect(s.records().map((r) => [r.pendingFillId, r.outcome, r.edited])).toEqual([[pid, 'confirmed', false]])

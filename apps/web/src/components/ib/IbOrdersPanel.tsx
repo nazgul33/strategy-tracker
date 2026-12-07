@@ -11,7 +11,7 @@ import { Button, EmptyNote, ErrorNote, SectionTitle } from '../ui';
 import { IbExplain } from './IbExplain';
 import { IbOrderTable } from './IbOrderTable';
 import { earlyNote, earlyOnPlanDay, notCountedYetText } from './ibSeenText';
-import { blockedText, warningText } from './ibText';
+import { blockedText, warningText, type IbResent } from './ibText';
 
 export interface IbOrdersPanelProps {
   detail: IbRunDetailDto;
@@ -40,8 +40,8 @@ interface Note {
   tone: 'positive' | 'warning';
 }
 
-const fetchRefKey = (outcome: IbReferenceOutcome, resent: boolean): string =>
-  outcome === 'stored' ? (resent ? 'ib.fetchRef.storedSent' : 'ib.fetchRef.stored') : FETCH_REF_KEYS[outcome];
+const fetchRefKey = (outcome: IbReferenceOutcome, { resent, delivered }: IbResent): string =>
+  outcome === 'stored' ? (!resent ? 'ib.fetchRef.stored' : delivered ? 'ib.fetchRef.storedSent' : 'ib.fetchRef.storedLogged') : FETCH_REF_KEYS[outcome];
 
 const sameOrder = (a: IbOrderDto, b: IbOrderDto): boolean =>
   a.side === b.side && a.type === b.type && a.kind === b.kind && a.price === b.price && a.shares === b.shares;
@@ -82,15 +82,16 @@ export function IbOrdersPanel({ detail, onChanged }: IbOrdersPanelProps) {
   const send = () =>
     run('send', async () => {
       const res = await ibApi.resend(runId);
-      return { testId: 'ibResendNote', text: t(res.sent ? 'ib.resendSent' : 'ib.resendNoSend', { id: res.logId }), tone: res.sent ? 'positive' : 'warning' };
+      const key = !res.sent ? 'ib.resendNoSend' : res.delivered ? 'ib.resendSent' : 'ib.resendLogged';
+      return { testId: 'ibResendNote', text: t(key, { id: res.logId }), tone: res.sent && res.delivered ? 'positive' : 'warning' };
     });
   const fetchRef = () =>
     run('fetch', async () => {
       const res = await ibApi.fetchReference(runId);
       return {
         testId: 'ibFetchRefNote',
-        text: t(fetchRefKey(res.outcome, res.resent)),
-        tone: NEUTRAL_OUTCOMES.includes(res.outcome) ? 'warning' : 'positive',
+        text: t(fetchRefKey(res.outcome, res)),
+        tone: NEUTRAL_OUTCOMES.includes(res.outcome) || (res.resent && !res.delivered) ? 'warning' : 'positive',
       };
     });
 
@@ -120,7 +121,7 @@ export function IbOrdersPanel({ detail, onChanged }: IbOrdersPanelProps) {
       {plan.blocked !== null ? (
         <>
           <p data-testid="ibBlocked" className="text-sm">
-            {blockedText(t, plan.blocked)}
+            {blockedText(t, plan.blocked, plan.waitingClose)}
           </p>
           {apartNote}
           {detail.sent === 'differs' && (
@@ -143,6 +144,11 @@ export function IbOrdersPanel({ detail, onChanged }: IbOrdersPanelProps) {
           {detail.sent === 'differs' && (
             <p data-testid="ibOrdersDiffer" role="status" className="text-sm text-warning">
               {t('ib.ordersDiffer')}
+            </p>
+          )}
+          {detail.undelivered && (
+            <p data-testid="ibOrdersUndelivered" role="status" className="text-sm text-warning">
+              {t('ib.ordersUndelivered')}
             </p>
           )}
           {detail.sent === 'none' && !plan.provisional && (

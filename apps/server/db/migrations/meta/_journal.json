@@ -288,6 +288,13 @@
       "when": 1796524111369,
       "tag": "0040_price_split_pending",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "5",
+      "when": 1796651477885,
+      "tag": "0041_ib_day_log_delivery",
+      "breakpoints": true
     }
   ]
 }

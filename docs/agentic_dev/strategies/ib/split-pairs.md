@@ -28,7 +28,7 @@ The owner decides on the run page (`IbSplitMergeBanner`, from `plan.splitBlock`:
 3. 404 `not found` for a day with no split of the ticker (either source) within three trading days of it; this read is made before the locks.
 4. Under every lock of the ticker: 409 `ib-split-no-pair` when no pair has that owner's day (merged, kept apart or removed).
 
-`apart` is `priceSplitRepo.keepApart(ticker, ownerOn)`: the pair is gone, both splits count, and the owner can still remove his own row while no run answered it.
+`apart` is `priceSplitRepo.keepApart(ticker, ownerOn)`: the pair is gone, both splits count, and the owner can still remove his own row while no run answered it. Removing it (`DELETE /api/ib/runs/:id/splits/:date`) dissolves a pair too, and a run that was skipped `split-merge` on it gets its orders at once ([the sender's callers](split-expected.md#the-waiting-orders-sender)).
 
 `merge` is the same merge with the checks of a removal, in this order:
 1. A run with a movable answer on the owner's day and an answer on the provider's day in its latest cycle makes the merge 409 `ib-split-merge-conflict` with `{ runs }` (the owner takes one answer back first).
@@ -36,9 +36,9 @@ The owner decides on the run page (`IbSplitMergeBanner`, from `plan.splitBlock`:
 3. Another live run that passes before and fails after is 422 `ib-split-in-use` with `{ runs }` (so is any other run, closed too, whose answer the merge would date before its latest cycle); one whose cycle would end is 422 `ib-split-ends-other-run`.
 4. The pressing run's held-back refusal, then its cycle-end check: its cycle end asks with 409 `ib-cycle-ends`. A pressing run whose latest cycle is ended already has no move and gets no cycle-end guard and no closing.
 
-After the merge a run the pair touches that is held for a split the provider's day explains is released (`releaseExplainedSiblings`).
+After the merge a run the pair touches that is held for a split the provider's day explains is released (`releaseExplainedSiblings`). After either action, once the decision is stored and under no lock, the route sends the orders of the runs a morning skipped for the pair ([the waiting orders' sender](split-expected.md#the-waiting-orders-sender), label `a pair decided`); the answer stays 204.
 - Code: `apps/server/src/domain/ib/split-merge-run.ts` (`decideIbSplitMerge`, `planAll`), `apps/server/src/db/repos-price-splits.ts` (`keepApart`, `mergeOwner`), `apps/server/src/http/routes/ib-entries.ts` (`ibEntriesRouter`), `apps/web/src/components/ib/IbSplitMergeBanner.tsx`
-- Tests: `apps/server/test/http-ib-split-merge.test.ts`, `apps/server/test/ib-split-merge-nofunds.test.ts`, `apps/web/src/components/ib/IbSplitMergeBanner.test.tsx`, `apps/web/src/pages/IbRunSplitMerge.test.tsx`
+- Tests: `apps/server/test/http-ib-split-merge.test.ts`, `apps/server/test/http-ib-owner-answers-send.test.ts`, `apps/server/test/ib-split-merge-nofunds.test.ts`, `apps/web/src/components/ib/IbSplitMergeBanner.test.tsx`, `apps/web/src/pages/IbRunSplitMerge.test.tsx`
 - Spec: `docs/superpowers/specs/2026-12-05-ib-splits-design.md` (decision 4)
 
 ## Removed or legacy

@@ -12,6 +12,7 @@ import { IbCycleEndBlockedError, IbCycleEndsError } from '../domain/ib/write-err
 import { parseId } from '../http/params'
 import type { BroadcastDeps } from './broadcast'
 import { sendChangedOrders } from './ib-orders'
+import { sendWaitingOrders, type IbWaitingSendDeps } from './ib-waiting-send'
 
 export interface IbActionDeps {
   repos: IbSendDeps['repos'] & Pick<BroadcastDeps<number>, 'notificationRepo'>
@@ -22,6 +23,8 @@ export interface IbActionDeps {
   lang: Lang
   today: () => string
   now?: () => Date
+  /** The 04:30 job's pre-market fetch, for the orders a split answer sends (`sendWaitingOrders`); left out, they go out on the stored price or provisional. */
+  fetchPreMarketPrice?: IbWaitingSendDeps['fetchPreMarketPrice']
 }
 
 const SPLIT_ANSWER = /^ib:s:(\d+):(\d{4}-\d{2}-\d{2})$/
@@ -64,10 +67,11 @@ export function makeIbActions(deps: IbActionDeps): { onIbAction(chatId: string, 
   }
 
   /**
-   * Books the recorded split of that day as the run's answer and answers the reply for the chat. Never throws. `accept`: the owner pressed
-   * Confirm under the warning that the answer ends the cycle.
+   * Books the recorded split of that day as the run's answer and answers the reply for the chat. Never throws. `answered` is the run when the
+   * answer was booked: only then can a morning's skipped orders be waiting for it. `accept`: the owner pressed Confirm under the warning that
+   * the answer ends the cycle.
    */
-  async function answerSplit(runId: number, effectiveOn: string, accept: boolean): Promise<Reply> {
+  async function answerSplit(runId: number, effectiveOn: string, accept: boolean): Promise<Reply & { answered?: IbRunRow }> {
     let run: IbRunRow | null = null
     try {
       run = await repos.ibRunRepo.get(runId)
@@ -78,7 +82,7 @@ export function makeIbActions(deps: IbActionDeps): { onIbAction(chatId: string, 
       const id = await addIbCorrection(run, { kind: 'split', effectiveOn }, { repos, now: nyNowOf(deps) }, accept ? { acceptCycleEnd: true } : {})
       // Only a "no split" answer can store no row; a split answer always has an id.
       if (id === null) throw new Error(`ib split answer of ${effectiveOn} stored no row`)
-      return { text: t('ib-split-confirmed', lang, { name: run.name, ticker: run.ticker, num: recorded.numerator, den: recorded.denominator, date: effectiveOn }) }
+      return { text: t('ib-split-confirmed', lang, { name: run.name, ticker: run.ticker, num: recorded.numerator, den: recorded.denominator, date: effectiveOn }), answered: run }
     } catch (e) {
       const reply = run ? cycleEndReply(run, e, `ib:sc:${runId}:${effectiveOn}`) : null
       if (reply) return reply
@@ -134,8 +138,10 @@ export function makeIbActions(deps: IbActionDeps): { onIbAction(chatId: string, 
     const accept = cbData.startsWith('ib:sc:') || cbData.startsWith('ib:fc:')
     if (runId === null || !isIsoDate(day)) await deps.send(chatId, t(cbData.startsWith('ib:f:') || cbData.startsWith('ib:fc:') ? 'ib-settle-failed' : 'ib-action-failed', lang))
     else if (split) {
-      const { text, extra } = await answerSplit(runId, day, accept)
+      const { text, extra, answered } = await answerSplit(runId, day, accept)
       await (extra === undefined ? deps.send(chatId, text) : deps.send(chatId, text, extra))
+      // A morning skipped for the split waits for this answer: its orders follow the reply (the sender never rejects).
+      if (answered) await sendWaitingOrders({ repos, allowedChatIds: deps.allowedChatIds, send: deps.send, lang, today: deps.today, now: deps.now, fetchPreMarketPrice: deps.fetchPreMarketPrice }, answered.ticker, [], 'a split answer')
     } else await onFills(chatId, runId, day, accept)
   }
 

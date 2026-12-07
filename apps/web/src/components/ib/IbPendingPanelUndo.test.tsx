@@ -101,7 +101,7 @@ describe('IbPendingPanel Undo', () => {
     expect([...byId('ibUndoDone')!.querySelectorAll('p')].map((p) => p.textContent)).toEqual(['The settle was undone.']);
     expect(changed).toBe(1);
 
-    del.json = { days: ['2026-12-06'], fills: 1, resent: true };
+    del.json = { days: ['2026-12-06'], fills: 1, resent: true, delivered: true };
     await h.clickId('ibSettleUndoButton');
     await h.clickId('ibSettleUndoConfirm');
     expect([...byId('ibUndoDone')!.querySelectorAll('p')].map((p) => p.textContent)).toEqual([
