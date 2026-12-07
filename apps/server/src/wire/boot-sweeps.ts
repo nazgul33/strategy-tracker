@@ -9,15 +9,17 @@ type BootSweepRepos = {
   captureImageRepo: { sweepOrphans(): Promise<number[]> }
   visionReviewRepo: { listUnfrozenKept(): Promise<UnfrozenPendingRow[]>; insertIgnore(row: VisionReviewInsert): Promise<void> }
   captureChoiceRepo: Pick<CaptureChoiceRepo, 'deleteOlderThan'>
+  ibDayLogRepo: { sweepPendingDelivery(): Promise<number> }
 }
 
 // Housekeeping must never keep the server from booting: each step logs its own
 // failure and the boot continues. Runs before the bot and HTTP server start, so no
-// confirm is mid-flight while the screenshot janitor deletes. Four steps: stale sim
+// confirm is mid-flight while the screenshot janitor deletes. Five steps: stale sim
 // drafts, orphaned screenshots, the rebuild (refreezeKept) of the review record
 // of a kept screenshot whose confirm or reject crashed before the freeze, then
-// screenshots parked longer than their 24 hours. The last one's unanswered counts are returned, per chat, for
-// the caller to report once the bot exists; a failing sweep returns none.
+// screenshots parked longer than their 24 hours (its unanswered counts are returned, per chat, for the caller to report once the bot
+// exists; a failing sweep returns none), then every IB orders message still `pending`, which the server that began it never finished
+// (it is marked `none`).
 export async function runBootSweeps(repos: BootSweepRepos, now: Date): Promise<{ expiredChoices: { chatId: string; unanswered: number }[] }> {
   try {
     const swept = await repos.simRepo.sweepDrafts(new Date(now.getTime() - SIM_DRAFT_MAX_AGE_DAYS * 86_400_000))
@@ -44,6 +46,12 @@ export async function runBootSweeps(repos: BootSweepRepos, now: Date): Promise<{
     if (n) console.log(`[main] deleted ${n} unanswered expired screenshot(s)`)
   } catch (e) {
     console.error('[main] expired question sweep failed (continuing):', e)
+  }
+  try {
+    const n = await repos.ibDayLogRepo.sweepPendingDelivery()
+    if (n > 0) console.log(`[main] marked ${n} unfinished IB orders message(s) undelivered`)
+  } catch (e) {
+    console.error('[main] IB delivery sweep failed (continuing):', e)
   }
   return { expiredChoices }
 }

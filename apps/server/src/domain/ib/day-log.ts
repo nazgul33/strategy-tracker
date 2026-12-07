@@ -64,6 +64,7 @@ export function logRow(kind: IbLogKind, runId: number, cycleSeq: number, plan: I
   return {
     runId, tradeDate: plan.date, kind, stateJson: wire({ ...state, cycleSeq }), ordersJson: wire(orders.map(orderDto)), explainJson: wire(explain),
     engineVersion: IB_ENGINE_VERSION, ...(at === undefined ? {} : { at }),
+    ...(kind === 'morning' || kind === 'resend' || kind === 'provisional' ? { delivery: 'pending' as const } : {}),
   }
 }
 

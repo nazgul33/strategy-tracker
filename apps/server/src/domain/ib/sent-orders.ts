@@ -1,12 +1,15 @@
 import type { ISODate } from '@st/core'
 import type { IbOrder, IbOrderKind, IbOrderType, IbRemark } from '@st/strategies/infinite-buying'
-import type { IbSentRow } from './repo-types'
+import type { IbDelivery, IbSentRow } from './repo-types'
 
 /** The log rows that say a day's orders went out: the job's own and a resend. A provisional row is written before the day's reference price. */
 export const SENT_KINDS = ['morning', 'resend'] as const
 
-/** One morning or resend row of a day: when it was written (epoch seconds), its cycle number and its orders, null when they cannot be read. */
-export interface IbSentDayRow { id: number; sentAt: number; cycleSeq: number | null; orders: IbOrder[] | null }
+/** The log rows that carry an orders message: `SENT_KINDS` and the provisional row. Read only for the delivery state, the retry and `/orders`. */
+export const MESSAGE_KINDS = ['morning', 'resend', 'provisional'] as const
+
+/** One morning or resend row of a day: when it was written (epoch seconds), its cycle number, its orders (null when they cannot be read) and its delivery. */
+export interface IbSentDayRow { id: number; sentAt: number; cycleSeq: number | null; orders: IbOrder[] | null; delivery: IbDelivery | null }
 /**
  * The orders sent for a day: the newest morning or resend row of that trade date. `orders` is null when the row cannot be read.
  * `rows` is every such row of the day, ascending id, the newest one included.
@@ -70,7 +73,7 @@ export function sentOrdersOf(rows: readonly IbSentRow[]): IbSentOrders[] {
   return [...days.entries()]
     .sort(([a], [b]) => (a < b ? -1 : 1))
     .map(([tradeDate, dayRows]) => {
-      const byId = dayRows.map((r) => ({ id: r.id, sentAt: r.sentAt, cycleSeq: r.cycleSeq, orders: ordersOf(r.ordersJson) })).sort((a, b) => a.id - b.id)
+      const byId = dayRows.map((r) => ({ id: r.id, sentAt: r.sentAt, cycleSeq: r.cycleSeq, orders: ordersOf(r.ordersJson), delivery: r.delivery })).sort((a, b) => a.id - b.id)
       const newest = byId.at(-1)!
       return { tradeDate, cycleSeq: newest.cycleSeq, orders: newest.orders, rows: byId }
     })

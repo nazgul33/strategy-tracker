@@ -16,7 +16,7 @@ function unfrozen(id: number) {
   }
 }
 
-function makeRepos(over: { sweepDrafts?: (d: Date) => Promise<number>; sweepOrphans?: () => Promise<number[]>; listUnfrozenKept?: () => Promise<any[]>; deleteOlderThan?: (d: Date) => Promise<{ chatId: string; unanswered: number }[]> } = {}) {
+function makeRepos(over: { sweepDrafts?: (d: Date) => Promise<number>; sweepOrphans?: () => Promise<number[]>; listUnfrozenKept?: () => Promise<any[]>; sweepPendingDelivery?: () => Promise<number>; deleteOlderThan?: (d: Date) => Promise<{ chatId: string; unanswered: number }[]> } = {}) {
   const draftArgs: Date[] = []
   const choiceCutoffs: Date[] = []
   const inserted: number[] = []
@@ -50,6 +50,11 @@ function makeRepos(over: { sweepDrafts?: (d: Date) => Promise<number>; sweepOrph
         return over.deleteOlderThan ? over.deleteOlderThan(d) : []
       },
     },
+    ibDayLogRepo: {
+      sweepPendingDelivery: async () => {
+        return over.sweepPendingDelivery ? over.sweepPendingDelivery() : 0
+      },
+    },
   }
   return { repos, draftArgs, choiceCutoffs, inserted, calls, orphanCalls: () => orphanCalls }
 }
@@ -71,7 +76,7 @@ async function sweepDraftsAged(at: Date, agesMs: number[]) {
   }
   const log = spyOn(console, 'log').mockImplementation(() => {})
   try {
-    await runBootSweeps({ simRepo: f.repos.simRepo, captureImageRepo: { sweepOrphans: async () => [] }, visionReviewRepo: noReviews, captureChoiceRepo: { deleteOlderThan: async () => [] } }, at)
+    await runBootSweeps({ simRepo: f.repos.simRepo, captureImageRepo: { sweepOrphans: async () => [] }, visionReviewRepo: noReviews, captureChoiceRepo: { deleteOlderThan: async () => [] }, ibDayLogRepo: { sweepPendingDelivery: async () => 0 } }, at)
   } finally {
     log.mockRestore()
   }
@@ -255,6 +260,42 @@ describe('runBootSweeps', () => {
       expect(err).toHaveBeenCalledTimes(1)
       expect(String(err.mock.calls[0]![0])).toContain('expired question sweep failed (continuing):')
       expect(calls).toEqual(['sweepDrafts', 'sweepOrphans', 'listUnfrozenKept'])
+    } finally {
+      err.mockRestore()
+      log.mockRestore()
+    }
+  })
+
+  test('the fifth step marks pending rows undelivered and logs the count', async () => {
+    const log = spyOn(console, 'log').mockImplementation(() => {})
+    try {
+      const { repos } = makeRepos({ sweepPendingDelivery: async () => 2 })
+      await runBootSweeps(repos, now)
+      expect(log).toHaveBeenCalledWith('[main] marked 2 unfinished IB orders message(s) undelivered')
+    } finally {
+      log.mockRestore()
+    }
+  })
+
+  test('nothing is logged about the delivery when no row was pending', async () => {
+    const log = spyOn(console, 'log').mockImplementation(() => {})
+    try {
+      await runBootSweeps(makeRepos().repos, now)
+      expect(log.mock.calls.map((c) => String(c[0])).some((l) => l.includes('undelivered'))).toBe(false)
+    } finally {
+      log.mockRestore()
+    }
+  })
+
+  test('a failing delivery sweep is logged and the boot goes on', async () => {
+    const err = spyOn(console, 'error').mockImplementation(() => {})
+    const log = spyOn(console, 'log').mockImplementation(() => {})
+    try {
+      const counts = [{ chatId: 'a', unanswered: 2 }]
+      const { repos } = makeRepos({ sweepPendingDelivery: async () => { throw new Error('db down') }, deleteOlderThan: async () => counts })
+      await expect(runBootSweeps(repos, now)).resolves.toEqual({ expiredChoices: counts })
+      expect(err).toHaveBeenCalledTimes(1)
+      expect(String(err.mock.calls[0]![0])).toContain('IB delivery sweep failed (continuing):')
     } finally {
       err.mockRestore()
       log.mockRestore()

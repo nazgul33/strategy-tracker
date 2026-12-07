@@ -23,7 +23,7 @@ describe('the sent row of the 04:30 pass is stamped with the job\'s clock', () =
       const tp = orders.find((o) => o.kind === 'take-profit')!
       const startAt = AT_0430 - 1800
       const bars = [{ startAt, tradeDate: IB_TODAY, session: 'pre' as const, high: tp.price! + 1_000n, close: tp.price! }]
-      const judged = judgeDay({ date: IB_TODAY, rows: [{ id: row!.id, sentAt: row!.sentAt, cycleSeq: row!.cycleSeq, orders }], bars, stored: undefined, priceSplits: [] })
+      const judged = judgeDay({ date: IB_TODAY, rows: [{ id: row!.id, sentAt: row!.sentAt, cycleSeq: row!.cycleSeq, orders, delivery: null }], bars, stored: undefined, priceSplits: [] })
       expect(judged.judgement).toEqual({ order: tp, outcome: 'uncertain', place: null, seen: null })
     } finally {
       restore()

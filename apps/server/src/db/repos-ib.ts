@@ -195,7 +195,7 @@ export function getIbRepos(db: Db): IbRepos {
     const rows = await db.select({
       id: s.ibDayLogs.id, tradeDate: s.ibDayLogs.tradeDate, ordersJson: s.ibDayLogs.ordersJson,
       cycleSeq: sql<string | number | null>`CASE WHEN JSON_VALID(${s.ibDayLogs.stateJson}) AND ${seqType} = 'INTEGER' THEN CAST(JSON_VALUE(${s.ibDayLogs.stateJson}, '$.cycleSeq') AS SIGNED) END`,
-      sentAt: sql<string | number>`unix_timestamp(${s.ibDayLogs.createdAt})`,
+      sentAt: sql<string | number>`unix_timestamp(${s.ibDayLogs.createdAt})`, delivery: s.ibDayLogs.delivery,
     }).from(s.ibDayLogs).where(where).orderBy(s.ibDayLogs.id)
     return rows.map((r) => ({ ...r, cycleSeq: r.cycleSeq === null ? null : Number(r.cycleSeq), sentAt: Number(r.sentAt) }))
   }
@@ -235,6 +235,13 @@ export function getIbRepos(db: Db): IbRepos {
         .where(and(eq(s.ibDayLogs.runId, runId), eq(s.ibDayLogs.tradeDate, tradeDate), inArray(s.ibDayLogs.kind, [...kinds])))
         .orderBy(desc(s.ibDayLogs.id)).limit(1)
       return rows[0] ?? null
+    },
+    async setDelivery(id, delivery) {
+      await db.update(s.ibDayLogs).set({ delivery }).where(eq(s.ibDayLogs.id, id))
+    },
+    async sweepPendingDelivery() {
+      const [res] = await db.update(s.ibDayLogs).set({ delivery: 'none' }).where(eq(s.ibDayLogs.delivery, 'pending'))
+      return res.affectedRows
     },
     async listSent(runId, from) {
       return sentRows(and(eq(s.ibDayLogs.runId, runId), gte(s.ibDayLogs.tradeDate, from), inArray(s.ibDayLogs.kind, [...SENT_KINDS])))

@@ -92,3 +92,8 @@ All plain output, each pinned whole in `apps/server/test/migration-sql-price-bar
 `0040_price_split_pending.sql` (`drizzle-kit generate --name price_split_pending`, plain, no hand edit) creates `price_split_pending` (in `schema.ts`, primary key `ticker`, `effective_on`; [what a row is](split-pending.md#price_split_pending-one-row-per-split-still-to-record)); it alters and deletes nothing, and no stored row reads differently. Pinned whole, with its trailing newline, in `apps/server/test/migration-sql-price-split-pending.test.ts`; `0039` is not edited. The journal's `when` is the generator's own.
 - Code: `apps/server/db/migrations/0040_price_split_pending.sql`, `apps/server/db/migrations/meta/_journal.json`
 - Tests: `apps/server/test/migration-sql-price-split-pending.test.ts`
+
+## 0041: the delivery of an IB orders message
+`0041_ib_day_log_delivery.sql` (`drizzle-kit generate --name ib_day_log_delivery`, plain, nothing edited by hand) is one `ALTER TABLE` adding `delivery`, nullable ENUM `pending`, `telegram`, `web`, `none`, to `ib_day_logs` ([what it means](../strategies/ib/day-log.md#row-kinds-and-sent_kinds)); every existing row keeps null and reads as delivered. Pinned whole in `apps/server/test/migration-sql-ib-delivery.test.ts`; `0040` is not edited. The journal's `when` is the generator's own.
+- Code: `apps/server/db/migrations/0041_ib_day_log_delivery.sql`, `apps/server/db/migrations/meta/_journal.json`
+- Tests: `apps/server/test/migration-sql-ib-delivery.test.ts`

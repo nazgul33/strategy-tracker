@@ -11,7 +11,7 @@ const TP = 521_000n
 const tp = (price = TP): IbOrder => order('sell', 'limit', 'take-profit', price, 10)
 const main = order('buy', 'loc', 'main', 480_000n, 12)
 const row = (id: number, hhmm: string, orders: IbOrder[] | null, cycleSeq: number | null = 1, day = DAY, offset = 5): IbSentDayRow =>
-  ({ id, sentAt: nyAt(day, hhmm, offset), cycleSeq, orders })
+  ({ id, sentAt: nyAt(day, hhmm, offset), cycleSeq, orders, delivery: null })
 const bar = (hhmm: string, session: DayBar['session'], high: bigint, day = DAY, offset = 5): DayBar =>
   ({ startAt: nyAt(day, hhmm, offset), tradeDate: day, session, high, close: high })
 const split = (effectiveOn: string, ratioNum: number, ratioDen: number, adjusted: boolean, denied = false): IbPriceSplit => ({ effectiveOn, ratioNum, ratioDen, adjusted, denied })
