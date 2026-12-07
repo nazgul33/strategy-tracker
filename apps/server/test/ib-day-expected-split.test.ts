@@ -3,7 +3,7 @@ import { runIbMorning } from '../src/pipeline/ib-day'
 import { IB_PREV, IB_TODAY, addIbRun, ibDaySetup, silence } from './ib-day-fixture'
 import { FRI, SPLIT, bar, waiting, type Setup, type SetupOpts } from './ib-expected-split-fixture'
 
-const TEXT = `Tq (TQQQ): the split calendar lists 2-for-1 for ${IB_TODAY} and the price provider has not reported it, so no orders were sent yet. They go out by themselves once the provider reports the split or you dismiss the calendar entry on the run's page (if it is wrong), and within half an hour after you enter the split or fix shares and price there.`
+const TEXT = `Tq (TQQQ): the split calendar lists 2-for-1 for ${IB_TODAY} and the price provider has not reported it, so no orders were sent yet. They go out by themselves once the provider reports the split, and at once when you dismiss the calendar entry on the run's page (if it is wrong), enter the split or fix shares and price there.`
 
 const TOLD = `${TEXT} The app keeps trying until 15:00 New York. If they never go out today, the day is held: it does not count toward reverse mode.`
 const HOLD = (runId: number) => [{ id: expect.any(Number), runId, fromDate: IB_TODAY, toDate: '2026-12-09', reason: 'no-data' as const }]

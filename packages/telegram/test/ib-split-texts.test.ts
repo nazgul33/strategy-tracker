@@ -41,19 +41,19 @@ describe('renderIbSkipped for the split blocks', () => {
 
   test('split-merge names both days and the ratio', () => {
     expect(renderIbSkipped({ ...v, reason: 'split-merge', split: merge }, 'en')).toBe(
-      'Soxl  SOXL — No orders yet today (2026-12-08): the 2-for-1 split you entered for 2026-12-03 and the provider\'s of 2026-12-04 may be the same split, and both count now. Decide on the run\'s page; the orders go out within half an hour after you do.',
+      'Soxl  SOXL — No orders yet today (2026-12-08): the 2-for-1 split you entered for 2026-12-03 and the provider\'s of 2026-12-04 may be the same split, and both count now. Decide on the run\'s page; the orders go out as soon as you do.',
     )
     expect(renderIbSkipped({ ...v, reason: 'split-merge', split: merge }, 'ko')).toBe(
-      'Soxl  SOXL — 오늘(2026-12-08) 주문이 아직 나가지 않았습니다: 2026-12-03자로 직접 입력한 2대 1 분할과 가격 제공처의 2026-12-04 분할이 같은 분할일 수 있는데 지금은 둘 다 반영됩니다. 런 페이지에서 정하세요. 정하면 30분 안에 주문이 나갑니다.',
+      'Soxl  SOXL — 오늘(2026-12-08) 주문이 아직 나가지 않았습니다: 2026-12-03자로 직접 입력한 2대 1 분할과 가격 제공처의 2026-12-04 분할이 같은 분할일 수 있는데 지금은 둘 다 반영됩니다. 런 페이지에서 정하세요. 정하면 주문이 바로 나갑니다.',
     )
   })
 
   test('split-books names the split', () => {
     expect(renderIbSkipped({ ...v, reason: 'split-books', split: books }, 'en')).toBe(
-      'Soxl  SOXL — No orders yet today (2026-12-08): the assumed 1-for-10 split of 2026-12-03 leaves the run\'s books below zero. Answer it on the run\'s page: fix shares and price, or no split; the orders go out within half an hour after you do.',
+      'Soxl  SOXL — No orders yet today (2026-12-08): the assumed 1-for-10 split of 2026-12-03 leaves the run\'s books below zero. Answer it on the run\'s page: fix shares and price, or no split; the orders go out as soon as you do.',
     )
     expect(renderIbSkipped({ ...v, reason: 'split-books', split: books }, 'ko')).toBe(
-      'Soxl  SOXL — 오늘(2026-12-08) 주문이 아직 나가지 않았습니다: 2026-12-03의 1대 10 분할을 가정하면 장부가 0 아래로 내려갑니다. 런 페이지에서 답하세요: 수량과 가격 수정, 또는 분할 아님. 답하면 30분 안에 주문이 나갑니다.',
+      'Soxl  SOXL — 오늘(2026-12-08) 주문이 아직 나가지 않았습니다: 2026-12-03의 1대 10 분할을 가정하면 장부가 0 아래로 내려갑니다. 런 페이지에서 답하세요: 수량과 가격 수정, 또는 분할 아님. 답하면 주문이 바로 나갑니다.',
     )
   })
 

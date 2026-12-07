@@ -35,10 +35,10 @@ describe('renderIbSkipped', () => {
   test('an expected split has its own line in both languages, with the ratio as the calendar lists it', () => {
     const expected = { effectiveOn: '2026-12-07', numerator: 3, denominator: 2, ratioText: '3 : 2' }
     expect(renderIbSkipped({ ...v, reason: 'split-expected', expected }, 'en')).toBe(
-      'Soxl (SOXL): the split calendar lists 3-for-2 for 2026-12-07 and the price provider has not reported it, so no orders were sent yet. They go out by themselves once the provider reports the split or you dismiss the calendar entry on the run\'s page (if it is wrong), and within half an hour after you enter the split or fix shares and price there.',
+      'Soxl (SOXL): the split calendar lists 3-for-2 for 2026-12-07 and the price provider has not reported it, so no orders were sent yet. They go out by themselves once the provider reports the split, and at once when you dismiss the calendar entry on the run\'s page (if it is wrong), enter the split or fix shares and price there.',
     )
     expect(renderIbSkipped({ ...v, reason: 'split-expected', expected }, 'ko')).toBe(
-      'Soxl (SOXL): 분할 일정에 2026-12-07에 3대 2 분할이 올라 있지만 가격 제공처가 아직 보고하지 않아 주문을 아직 보내지 않았습니다. 가격 제공처가 분할을 보고하거나 런 페이지에서 (일정이 잘못되었다면) 그 항목을 무시하면 주문이 자동으로 나가고, 그곳에서 분할을 입력하거나 수량과 가격을 수정하면 30분 안에 나갑니다.',
+      'Soxl (SOXL): 분할 일정에 2026-12-07에 3대 2 분할이 올라 있지만 가격 제공처가 아직 보고하지 않아 주문을 아직 보내지 않았습니다. 가격 제공처가 분할을 보고하면 주문이 자동으로 나가고, 런 페이지에서 (일정이 잘못되었다면) 그 항목을 무시하거나 분할을 입력하거나 수량과 가격을 수정하면 바로 나갑니다.',
     )
   })
   test('an expected split whose ratio could not be read is worded with the calendar\'s own text', () => {

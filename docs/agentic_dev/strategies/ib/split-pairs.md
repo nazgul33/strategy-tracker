@@ -36,9 +36,9 @@ The owner decides on the run page (`IbSplitMergeBanner`, from `plan.splitBlock`:
 3. Another live run that passes before and fails after is 422 `ib-split-in-use` with `{ runs }` (so is any other run, closed too, whose answer the merge would date before its latest cycle); one whose cycle would end is 422 `ib-split-ends-other-run`.
 4. The pressing run's held-back refusal, then its cycle-end check: its cycle end asks with 409 `ib-cycle-ends`. A pressing run whose latest cycle is ended already has no move and gets no cycle-end guard and no closing.
 
-After the merge a run the pair touches that is held for a split the provider's day explains is released (`releaseExplainedSiblings`).
+After the merge a run the pair touches that is held for a split the provider's day explains is released (`releaseExplainedSiblings`). After either action, once the decision is stored and under no lock, the route sends the orders of the runs a morning skipped for the pair ([the waiting orders' sender](split-expected.md#the-waiting-orders-sender), label `a pair decided`); the answer stays 204.
 - Code: `apps/server/src/domain/ib/split-merge-run.ts` (`decideIbSplitMerge`, `planAll`), `apps/server/src/db/repos-price-splits.ts` (`keepApart`, `mergeOwner`), `apps/server/src/http/routes/ib-entries.ts` (`ibEntriesRouter`), `apps/web/src/components/ib/IbSplitMergeBanner.tsx`
-- Tests: `apps/server/test/http-ib-split-merge.test.ts`, `apps/server/test/ib-split-merge-nofunds.test.ts`, `apps/web/src/components/ib/IbSplitMergeBanner.test.tsx`, `apps/web/src/pages/IbRunSplitMerge.test.tsx`
+- Tests: `apps/server/test/http-ib-split-merge.test.ts`, `apps/server/test/http-ib-owner-answers-send.test.ts`, `apps/server/test/ib-split-merge-nofunds.test.ts`, `apps/web/src/components/ib/IbSplitMergeBanner.test.tsx`, `apps/web/src/pages/IbRunSplitMerge.test.tsx`
 - Spec: `docs/superpowers/specs/2026-12-05-ib-splits-design.md` (decision 4)
 
 ## Removed or legacy

@@ -316,7 +316,7 @@
   "ib.empty": "아직 IB 런이 없습니다.",
   "ib.expected.dismiss": "일정이 잘못됨: 무시",
   "ib.expected.enter": "분할 입력",
-  "ib.expected.text": "분할 일정에 {date}자 {ratio} 항목이 올라 있지만 가격 제공처가 아직 보고하지 않았습니다. 답하기 전까지 주문을 보내지 않습니다. 가격 제공처가 분할을 보고하거나 이 항목을 무시하면 주문이 자동으로 나가고, 분할을 입력하거나 수량과 가격을 수정하면 30분 안에 나갑니다(장 마감 1시간 전까지).",
+  "ib.expected.text": "분할 일정에 {date}자 {ratio} 항목이 올라 있지만 가격 제공처가 아직 보고하지 않았습니다. 답하기 전까지 주문을 보내지 않습니다. 가격 제공처가 분할을 보고하면 주문이 자동으로 나가고, 이 항목을 무시하거나 분할을 입력하거나 수량과 가격을 수정하면 바로 나갑니다(장 마감 전까지).",
   "ib.explain.assumed-day": "{date}: 체결이 기록되지 않았습니다. 종가 {close} 기준으로 가정합니다: 체결 {filled}건, 미체결 {notFilled}건, 불확실 {uncertain}건, 내지 않음 {notPlaced}건.",
   "ib.explain.assumed-fill": "{date}: {side} {type} {shares}주 @ {price} ({kind}) 주문이 {fillPrice}에 체결된 것으로 가정합니다.",
   "ib.explain.assumed-fill-market": "{date}: {side} {type} {shares}주 ({kind}) 주문이 {fillPrice}에 체결된 것으로 가정합니다.",
