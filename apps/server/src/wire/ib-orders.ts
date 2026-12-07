@@ -83,8 +83,8 @@ export async function sendIbOrdersFrom(
 /**
  * After a settle: when the order day's orders are final and are not the ones last sent, they are logged as a `resend` row and sent to every
  * allowed chat: they replace the morning's wherever those went. Answers the row's delivery when they were logged and at least one notice was
- * recorded, as the manual resend's `sent` is: a chat whose send failed does not make it null (the delivery is `none` then); null when nothing
- * was logged or no notice row was recorded.
+ * recorded or a chat got the message: a chat whose send failed does not make it null (the delivery is `none` then); null when nothing
+ * was logged, or no notice row was recorded and no chat got the message (the manual resend's `sent` alone means recorded).
  * `onlyReplace`: only orders sent for the day before are replaced; a run with none sent for it is sent nothing (`resendIfChanged`).
  * Never throws: the settle is done, so a failure here is logged and nothing more is said; the owner has the run page.
  */
@@ -96,7 +96,7 @@ export async function sendChangedOrders(
     if (!fresh) return null
     try {
       const sent = await sendIbOrdersFrom(deps.repos.ibDayLogRepo, run.id, fresh, () => ({ deps: deps.notify, plan: fresh.plan, lang }))
-      return sent.recorded > 0 ? sent.delivery : null
+      return sent.recorded > 0 || sent.delivery === 'telegram' ? sent.delivery : null
     } finally {
       fresh.turn.done()
     }

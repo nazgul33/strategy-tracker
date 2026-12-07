@@ -67,7 +67,7 @@ Errors: 404 `not found` for no run; then 400 `invalid <field>` as the save answe
 `POST /api/ib/runs/:id/settings` takes an optional `reverseFrom`, checked before the body's settings:
 - absent: the change is dated the order day and nothing is sent (204);
 - `'next'`: the change is dated the trading day after the order day (204);
-- `'now'`: the change is dated the order day, then `sendChangedOrders(..., { onlyReplace: true })` sends the replacing orders and the answer is 200 `{ resent, delivered }`. `resent` is true when the replacing orders were logged and recorded (`delivered`: a chat got them), not when no orders were sent for the day, nor when the orders equal the last sent ones. The orders replace the earlier ones and the reason line names the value;
+- `'now'`: the change is dated the order day, then `sendChangedOrders(..., { onlyReplace: true })` sends the replacing orders and the answer is 200 `{ resent, delivered }`. `resent` is true when the replacing orders were logged and recorded or a chat got them (`delivered`: a chat got them), not when no orders were sent for the day, nor when the orders equal the last sent ones. The orders replace the earlier ones and the reason line names the value;
 - any other value: 400 `invalid reverseFrom`.
 
 Errors in order: 404 `not found` (no run), 400 `invalid reverseFrom`, 400 `invalid <field>`, 404 `not found` (the run is gone under the lock).
