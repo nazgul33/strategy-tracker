@@ -118,7 +118,12 @@ export function IbSettingsModal({
     <Modal title={t('ib.settingsTitle')} onClose={onClose} closeOnEscape={false}>
       {saved !== null ? (
         <div className="space-y-3">
-          <div role="status" className="rounded border border-positive/40 bg-positive/10 px-3 py-2 text-sm text-positive">
+          <div
+            role="status"
+            className={`rounded border px-3 py-2 text-sm ${
+              saved.resent && !saved.delivered ? 'border-warning/40 bg-warning/10 text-warning' : 'border-positive/40 bg-positive/10 text-positive'
+            }`}
+          >
             {t(!saved.resent ? 'ib.settingsSaved' : saved.delivered ? 'ib.settingsSavedResent' : 'ib.settingsSavedLogged')}
           </div>
           <div className="flex justify-end">

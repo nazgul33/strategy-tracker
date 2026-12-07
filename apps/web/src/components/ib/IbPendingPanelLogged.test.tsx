@@ -131,6 +131,29 @@ describe('IbSettingsModal when the changed orders were logged but not delivered'
   });
 });
 
+describe('IbSettingsModal tones', () => {
+  const modal = settingsModalHarness({ act, createRoot, createElement: React.createElement, IbSettingsModal, onSaved: () => {} });
+
+  beforeEach(async () => {
+    modal.start();
+    await modal.mount();
+  });
+
+  afterEach(() => modal.stop());
+
+  it.each([
+    [{ resent: false, delivered: false }, 'text-positive'],
+    [{ resent: true, delivered: true }, 'text-positive'],
+    [{ resent: true, delivered: false }, 'text-warning'],
+  ])('the saved note of %j has the tone %s', async (answer, tone) => {
+    modal.save.json = answer;
+    await modal.press('Save');
+    const note = document.querySelector('[role="status"]')!;
+    expect(note.className).toContain(tone);
+    expect(note.className).not.toContain(tone === 'text-warning' ? 'text-positive' : 'text-warning');
+  });
+});
+
 describe('the Korean of every new key', () => {
   it.each([
     ['ib.assumed.resultLogged', '주문이 바뀌었습니다. 새 주문은 기록했지만 텔레그램으로 전달하지 못했습니다.'],
