@@ -117,7 +117,8 @@ describe('IbSettingsModal', () => {
   it('says what applies when', () => {
     expect(elementByTestId('ibSettingsNote').textContent).toBe(
       'Splits, the accepted volatility range and the pool apply from the next cycle. ' +
-        'The fee rate changes the current cycle and later ones, never an earlier cycle. ' +
+        'The fee rate changes the current cycle and later ones, never an earlier cycle: fills already booked keep their fees, ' +
+        'and the fees of fills still assumed (days not settled yet) are worked out again at the new rate. ' +
         'The other settings apply from the next orders.',
     );
   });
@@ -214,7 +215,8 @@ describe('IbSettingsModal', () => {
     await save();
     expect(document.querySelector('[role="status"]')!.textContent).toBe(
       'Settings saved. Splits, the accepted volatility range and the pool apply from the next cycle; ' +
-        'the fee rate applies to the current cycle and later ones; the rest applies from the next orders.',
+        'the fee rate applies to the current cycle and later ones, the fees of fills still assumed included; ' +
+        'the rest applies from the next orders.',
     );
     expect(saved).toBe(1);
     expect(document.querySelector('[data-testid="ibPoolInput"]')).toBeNull();
