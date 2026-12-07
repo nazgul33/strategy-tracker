@@ -27,9 +27,13 @@ Days of earlier cycles are never assumed (`assumption` answers nothing for a cyc
 - the limit take-profit's row is the judgement's: filled at the judged order's price, with its place and where its price was seen, or `uncertain`;
 - a limit sell handed in with no judgement (a direct call, as the unit tests make; every day the app judges has one) fills at P, before the close, when the high reached P (with no high: when the close did), and is otherwise `uncertain`; a limit buy is never assumed filled (the planner sends none).
 
+A null close (`ibAssumeDay` takes `close: bigint | null`; `dayOf` never calls it with one) is read as: a MOC order is `filled` with no fill price, a LOC order is `uncertain`, a limit sell is the judgement's or `uncertain`, a limit buy is `not-filled`, an order out of range is `not-placed`.
+
+Every row carries `highReached`: true for an `uncertain` limit take-profit row whose price the given high (the day's, in the day's basis) is at or above, false on every other row and with no high.
+
 Every assumed fill is for the order's full share count at the cycle's fee rate. Within a day the assumed fills count by place: before the close, then at the close, then after it, each place in the order of the day's rows (`filledRows`; the rows are in the order the day's orders were sent). The day's high is stored with its close (`priceHistoryRepo.upsertClose`, [its write rule](../../shared/prices-and-closes.md#price_history-one-daily-row-per-ticker-and-day)).
-- Code: `packages/strategies/src/ib/assume.ts` (`ibAssumeDay`), `apps/server/src/domain/ib/assumed.ts` (`dayOf`, `filledRows`), `apps/server/src/domain/ib/day-judgement.ts` (`dayPrices`), `apps/server/src/db/repos-bars.ts` (`upsertClose`)
-- Tests: `packages/strategies/test/ib-assume.test.ts`, `apps/server/test/ib-assumed-prices.test.ts`
+- Code: `packages/strategies/src/ib/assume.ts` (`ibAssumeDay`, `IbAssumedRow`, `highReached`), `apps/server/src/domain/ib/assumed.ts` (`dayOf`, `filledRows`), `apps/server/src/domain/ib/day-judgement.ts` (`dayPrices`), `apps/server/src/db/repos-bars.ts` (`upsertClose`)
+- Tests: `packages/strategies/test/ib-assume.test.ts`, `packages/strategies/test/ib-assume-no-close.test.ts`, `apps/server/test/ib-assumed-prices.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-29-ib-assumed-fills-design.md` (Part 1, "What is assumed for each order")
 
 ## A day the app cannot judge is flagged
@@ -55,19 +59,19 @@ A day settled by a booked fill alone still has its candles read (the settled-day
 
 Which rows take part (`partsOf`): the rows of the cycle of the newest row. A row logged for another known cycle takes no part at all (its shares belong to a cycle that is over, and it closes no window). A row whose cycle number is unreadable while the newest row's is known takes part with no take-profit and closes the window before it (`unknownCycle`). A day whose newest row cannot be read is not judged (`bad-log`).
 
-A row with a placed limit take-profit (type `limit`, a price, no range remark) has a window of candles: a candle belongs to the last row written before the candle's end (`sentAt < start + 30 minutes`). So the candle that holds a row's moment is that row's, and the 04:00 candle, over before the 04:30 row, is nobody's. The last row's window runs to the day's last stored candle.
+A row with a placed limit take-profit (type `limit`, a price, no range remark) has a window of candles: a candle belongs to the last row written before the candle's end (`sentAt < start + 30 minutes`). So the candle that holds a row's moment is that row's, and the 04:00 candle, over before the 04:30 row, is nobody's. The last row's window runs to the day's last stored candle. Consecutive rows with an equal placed take-profit (side, type, price, shares) are one part: the first row's moment, the union of their windows, the later row's order (the one at the broker, which `ibJudgedOrders` compares by identity). A row with no take-profit (unreadable, unknown cycle, none placed) is never merged and splits the windows.
 
 In the order of the rows, the first that holds decides:
 1. A `pre` or `regular` candle of a row's window has a high at or above that row's price (the earliest such candle): filled at that price with that row's shares, place before the close, `seen` the candle (its start and session). Later rows' take-profit orders are not judged.
-2. The daily high, when the day's close is stored, is at or above the price, in the two cases where it can be put to one order: the day has a single row written before 09:30 New York, or the day has no stored `regular` candle and the newest row has a placed take-profit. The high is read even when candles are stored, because the regular candles' highest high was measured below the daily bar's high on many days. Filled, before the close, `seen` the day's high.
+2. The daily high, when the day's close is stored, is at or above the price, in the two cases where it can be put to one order: the day has one distinct take-profit, first written before 09:30 New York, or the day has no stored `regular` candle and the newest row has a placed take-profit. The high is read even when candles are stored, because the regular candles' highest high was measured below the daily bar's high on many days. Filled, before the close, `seen` the day's high.
 3. A `post` candle of the last row's window has a high at or above the last row's price: filled at its price, place after the close, `seen` the candle.
 4. Otherwise `uncertain` with no `seen`, about the newest row's own take-profit only: no stored price of the day reached it, and the app does not say "not filled".
 
 With no row that has a placed limit take-profit, or when the newest row has none and no earlier row's was reached, there is no judgement.
 
 `judgeDay` hands the engine the daily high as `high ?? close` (the high of `dayPrices`). So a day with no usable high is judged on its close; a take-profit filled by the close alone has no `seen` and gets no Telegram line; and a day with no stored candle is judged by the daily high alone.
-- Code: `packages/strategies/src/ib/take-profit.ts` (`ibJudgeTakeProfit`, `partsOf`, `unknownCycle`), `apps/server/src/domain/ib/day-judgement.ts` (`judgeDay`, `regularOpenAt`, `dayPrices`)
-- Tests: `packages/strategies/test/ib-take-profit.test.ts`, `apps/server/test/ib-day-judgement.test.ts`, `apps/server/test/ib-assumed-candles.test.ts`, `apps/server/test/ib-assumed-candles-splits.test.ts`
+- Code: `packages/strategies/src/ib/take-profit.ts` (`ibJudgeTakeProfit`, `partsOf`, `sameTakeProfit`, `unknownCycle`), `apps/server/src/domain/ib/day-judgement.ts` (`judgeDay`, `regularOpenAt`, `dayPrices`)
+- Tests: `packages/strategies/test/ib-take-profit.test.ts`, `packages/strategies/test/ib-take-profit-merge.test.ts`, `apps/server/test/ib-day-judgement.test.ts`, `apps/server/test/ib-assumed-candles.test.ts`, `apps/server/test/ib-assumed-candles-splits.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-01-ib-candles-in-use-design.md` ("Which candles judge a take-profit")
 
 ## A day's orders as judged
@@ -116,6 +120,6 @@ A booked entry never rests on an early sale (`checkWrite`): a write that holds o
 
 ## Known limits
 - Partial fills are not modelled, which day gives way is a rule and not a search, and a past day's assumption can move when its close or a split is stored late: `docs/superpowers/followups/2026-11-30-ib-assumed-fills-followups.md`.
-- A candle's high at the price is taken as a fill, the window starts with the candle the orders were written in, and a second sent row with the same take-profit switches off the daily-high rule for that day: `docs/superpowers/followups/2026-12-01-ib-candles-in-use-followups.md`.
+- A candle's high at the price is taken as a fill, and the window starts with the candle the orders were written in: `docs/superpowers/followups/2026-12-01-ib-candles-in-use-followups.md`.
 - No way to say "it did not fill" before the day's close is counted: `docs/superpowers/followups/2026-12-01-ib-candles-in-use-followups.md`.
 - A confirm, a settle or a correction that makes an early sale stop counting is accepted: `docs/superpowers/followups/2026-12-04-ib-fills-vs-assumed-followups.md`.

@@ -39,6 +39,8 @@ const priceOf = (o: IbOrder): bigint => o.price as bigint
  * The rows of the newest row's cycle, each with its placed take-profit and its window of candles. A row whose orders cannot be read
  * was still sent and replaced what was at the broker: it takes part with no take-profit and closes the window before it. So does a
  * row whose cycle number cannot be read (its state is damaged) when the newest row's is known: it is never a row of another cycle.
+ * Consecutive rows with an equal placed take-profit (side, type, price, shares) are one part: the first row's moment, the union of their
+ * windows, the later row's order (the one at the broker).
  */
 function partsOf(rows: readonly IbSentDay[], bars: readonly IbDayBar[]): Part[] {
   const newest = rows[rows.length - 1]
@@ -47,6 +49,19 @@ function partsOf(rows: readonly IbSentDay[], bars: readonly IbDayBar[]): Part[] 
   const parts: Part[] = rows
     .filter((r) => r.cycleSeq === newest.cycleSeq || unknownCycle(r))
     .map((r) => ({ sentAt: r.sentAt, takeProfit: unknownCycle(r) ? null : r.orders?.find(placed) ?? null, bars: [] }))
+  const folded: Part[] = []
+  for (const p of parts) {
+    const last = folded[folded.length - 1]
+    if (last && last.takeProfit && p.takeProfit && sameTakeProfit(last.takeProfit, p.takeProfit)) last.takeProfit = p.takeProfit
+    else folded.push(p)
+  }
+  return dealt(folded, bars)
+}
+
+const sameTakeProfit = (a: IbOrder, b: IbOrder): boolean =>
+  a.side === b.side && a.type === b.type && a.price === b.price && a.shares === b.shares
+
+function dealt(parts: Part[], bars: readonly IbDayBar[]): Part[] {
   for (const c of bars) {
     let owner = -1
     parts.forEach((p, i) => { if (p.sentAt < c.startAt + CANDLE_SECONDS) owner = i })

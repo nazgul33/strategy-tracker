@@ -6,8 +6,8 @@ const order = (side: 'buy' | 'sell', type: IbOrderType, kind: IbOrderKind, price
   ({ side, type, kind, price, shares, remarks })
 const DAY_HIGH: IbSeen = { by: 'day-high' }
 const filled = (o: IbOrder, fillPrice: bigint, place: IbDayPlace = 'close', seen: IbSeen | null = null): IbAssumedRow =>
-  ({ order: o, outcome: 'filled', fillPrice, place, seen })
-const none = (o: IbOrder, outcome: IbAssumedOutcome): IbAssumedRow => ({ order: o, outcome, fillPrice: null, place: null, seen: null })
+  ({ order: o, outcome: 'filled', fillPrice, place, seen, highReached: false })
+const none = (o: IbOrder, outcome: IbAssumedOutcome): IbAssumedRow => ({ order: o, outcome, fillPrice: null, place: null, seen: null, highReached: false })
 const outcomes = (rows: IbAssumedRow[]): IbAssumedOutcome[] => rows.map((r) => r.outcome)
 
 test('a LOC buy fills at the close when the close is at or below its price', () => {
