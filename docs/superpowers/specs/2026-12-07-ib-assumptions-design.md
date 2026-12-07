@@ -34,7 +34,7 @@ Each in the owner's words, then the controller's reading.
 
 The controller's calls are marked "the controller's call" where they are made: the hook that finds changed daily prices and the settled-day
 filter (decision 1), the partly booked day (decision 1), the dialog's list, ticks and marks (decision 2), the merge of identical take-profits
-(decision 4), the early lines (decision 5), the withdrawal without a migration (decision 6), the no-close early sale (decision 7), the wording
+(decision 4), the early lines (decision 5), the withdrawal without a migration, on past days and on the daily path (decision 6), the high-reached mark (decision 2), the no-close early sale (decision 7), the wording
 (decision 8, Texts), the limits kept and the web items taken (decision 9).
 
 ## Goals
@@ -100,8 +100,9 @@ transaction and reports nothing (the split has its own resend, G3); `upsertMany`
 
 A new `apps/server/src/wire/ib-after-closes.ts` (`makeDailyChangedHook`) answers the hook: it queues
 `resendAfterCandles(deps, { [ticker]: dates }, current, { daily: true })` on one promise chain (one call at a time, in order; never awaited by
-the writer; a failure is logged as `[ib-after-closes]` and the chain goes on). A write that stores the same figures reports nothing, so the
-passes' repeated fetches cost nothing.
+the writer; a failure is logged as `[ib-after-closes]` and the chain goes on). Before the resend, in the same queued call, it runs the
+take-profit withdrawal for the reported dates (`withdrawTakeProfits`, decision 6). A write that stores the same figures reports nothing, so
+the passes' repeated fetches cost nothing.
 
 **Only unsettled days move or resend (D1, by construction).** A day is settled by a mark ("Filled as assumed", "Edit and book") or by any
 booked fill that is not a take-profit fill (`isSettled`); a settled day is never re-assumed whatever its close: it is filtered out before any
@@ -163,9 +164,18 @@ plan view gains `closePendingDay`: the not-counted-yet day shaped as an assumed 
 as above), null when there is none. Neither is written into a log row's state (`logRow` leaves them out).
 
 **The marks (the controller's call on the words).** `filled` reads "Likely filled"; `not-filled` "Unlikely to have filled"; `uncertain` on a
-day whose high is stored "Unlikely to have filled: no stored price of the day reached it" (the high and candles cover the day; a price in a
-missing candle is the limit of 200.17), and on a day with no high "Not known" (on the not-counted-yet day "Not known: the close is not stored
-yet"); `not-placed` the existing "not placed (outside the acceptance range)"; `booked` the existing "booked by you".
+day whose high is stored and below the order's price "Unlikely to have filled: no stored price of the day reached it" (the high and candles
+cover the day; a price in a missing candle is the limit of 200.17), and on a day with no high "Not known" (on the not-counted-yet day "Not
+known: the close is not stored yet"); `not-placed` the existing "not placed (outside the acceptance range)"; `booked` the existing "booked by
+you".
+
+**An `uncertain` take-profit whose price the day's high reached (the controller's call).** A take-profit can be `uncertain` while the stored
+high reached its price: a newer row's take-profit differs from an earlier one's, so rule 2 does not apply, and no candle in the newer row's
+window reached it (the high may have come while an earlier order was live). Its mark reads "Not known: the day's high reached it, but not
+while this order was live", not "Unlikely". The fact comes from the same judgement, with no second rule: `IbAssumedRow` gains
+`highReached: boolean`, set by `ibAssumeDay` on a limit take-profit row it gives `uncertain` when the `high` it was handed (the day's, in the
+day's basis) is at or above the order's price; false on every other row and when no high is given. It rides on the assumed day views' rows,
+on `book` and on the wire (`IbAssumedRowDto.highReached`), not into the logged state's figures. Cost if wrong: a wordier mark.
 
 **The dialog (the controller's call).** `IbAssumedDialog` shows a table "Orders sent that day" (`day.book`): each order's cells, its mark,
 and an "It filled" tick (none on a `booked` row). The lines table and "Add a fill" stay as they are. A likely order starts ticked, with its
@@ -223,7 +233,22 @@ stored high, whatever the settle state) gets `ib-take-profit-withdrawn` once, an
 reached again tell that line again, which is true at its time. A day settled or booked meanwhile is not a withdrawal: only the judgement
 counts. No resend: the orders at the broker are the same; the early line of a later resend follows the books.
 
-- Code: `apps/server/src/wire/ib-take-profit-notice.ts` (`notifyIbTakeProfit`), `apps/server/src/db/repos-ib.ts`,
+**Past days too, and the daily path (the controller's call).** The check is a function of its own, `withdrawTakeProfits(deps, run, dates)`
+(in `apps/server/src/wire/ib-take-profit-notice.ts`), and covers every date it is handed that carries a `take-profit` mark, today or a past
+day of the run's latest cycle that is not settled (`isSettled` false; a settled past day is left: the owner booked it). Two callers:
+
+- `notifyIbTakeProfit`, after each candle run: today and the run's unsettled assumed days and not-counted-yet day.
+- The after-closes hook of decision 1 (`makeDailyChangedHook` in `apps/server/src/wire/ib-after-closes.ts`): for each active or paused run on
+  the ticker, the reported dates, before it queues the resend. So a corrected daily high (or close) that removes a take-profit the line was
+  told for (a day-high line told for D in the evening) sends one withdrawn line about D.
+
+A past day's line is `ib-take-profit-withdrawn-day` (with `{date}`); today's keeps `ib-take-profit-withdrawn`. Once per day: the mark is
+removed only after a copy was recorded, as above, and with no mark there is nothing to withdraw on the next pass or hook. The two callers can
+race on one day (a candle run and a close write at once): each reads the mark, so at worst two withdrawn lines for one day; accepted. Cost if
+wrong: an extra message.
+
+- Code: `apps/server/src/wire/ib-take-profit-notice.ts` (`notifyIbTakeProfit`, `withdrawTakeProfits`),
+  `apps/server/src/wire/ib-after-closes.ts` (`makeDailyChangedHook`), `apps/server/src/db/repos-ib.ts`,
   `apps/server/src/domain/ib/repo-types.ts` (`IbDayNoticeRepo`), `packages/telegram/src/i18n-ib-take-profit.ts`.
 
 ### 7. A `no-close` day's early take-profit counts (200.7; the controller's call)
@@ -283,6 +308,7 @@ particle that depends on the last syllable follows a placeholder.
 | `ib-orders-early-misfit` (new) | Today's take-profit price ({price}) was reached in the half hour from {time} New York ({session}), but the run's fills do not hold with that sale, so it is not counted. If it filled, book it on the run's page; place the take-profit below only if that order did not fill. | 오늘의 익절 가격({price})에 {time}(뉴욕 시간)부터 30분 사이에 도달했지만 ({session}), 이 런의 체결과 맞지 않아 반영하지 않았습니다. 체결되었다면 런 페이지에서 기록하세요. 그 주문이 체결되지 않은 경우에만 아래 익절 주문을 내세요. |
 | `ib-take-profit-misfit` (new) | {name} ({ticker}): the take-profit price {price} was reached in the half hour from {time} New York ({session}), but the run's fills do not hold with that sale, so nothing is assumed sold. If the order filled, book it on the run's page. | {name} ({ticker}): 익절 가격 {price}에 {time}(뉴욕 시간)부터 30분 사이에 도달했지만 ({session}), 이 런의 체결과 맞지 않아 매도된 것으로 가정하지 않습니다. 주문이 체결되었다면 런 페이지에서 기록하세요. |
 | `ib-take-profit-withdrawn` (new) | {name} ({ticker}): corrected price data no longer shows today's take-profit price {price} reached. The earlier line about it no longer holds: nothing is assumed sold today. If the order filled, book it on the run's page. | {name} ({ticker}): 가격 데이터가 수정되어 오늘의 익절 가격 {price}에 도달한 것으로 더 이상 보이지 않습니다. 앞서 보낸 안내는 더 이상 맞지 않으며, 오늘 매도된 것으로 가정하는 것은 없습니다. 주문이 체결되었다면 런 페이지에서 기록하세요. |
+| `ib-take-profit-withdrawn-day` (new) | {name} ({ticker}): corrected price data no longer shows the take-profit price {price} of {date} reached. The earlier line about it no longer holds: nothing is assumed sold that day. If the order filled, book it on the run's page. | {name} ({ticker}): 가격 데이터가 수정되어 {date} 익절 가격 {price}에 도달한 것으로 더 이상 보이지 않습니다. 앞서 보낸 안내는 더 이상 맞지 않으며, 그날 매도된 것으로 가정하는 것은 없습니다. 주문이 체결되었다면 런 페이지에서 기록하세요. |
 | `ib-take-profit-assumed` (changed, end only) | … If it did not fill, use "Edit and book" there once the day is over. | … 체결되지 않았다면 장이 끝난 뒤 런 페이지의 "수정 후 기록"을 사용하세요. |
 | `ib-take-profit-assumed-high` (changed, end only) | … If it did not fill, use "Edit and book" there once the day is over. | … 체결되지 않았다면 장이 끝난 뒤 런 페이지의 "수정 후 기록"을 사용하세요. |
 | `ib-assumed-flag-no-close-early` (new) | {date}: no close is stored for that day. Only its take-profit ({shares} @ {price}) is assumed filled: the price was reached in the half hour from {time} New York ({session}). Book that day's fills on the run page. | {date}: 그날의 종가가 저장되어 있지 않습니다. 익절({shares}주 @ {price})만 체결된 것으로 가정합니다: {time}(뉴욕 시간)부터 30분 사이에 이 가격에 도달했습니다 ({session}). 런 페이지에서 그날의 체결을 기록하세요. |
@@ -301,6 +327,7 @@ Web (`apps/web/src/i18n/en.json`, `ko.json`):
 | `ib.assumed.mark.unlikelyNoPrice` (new) | Unlikely to have filled: no stored price of the day reached it | 체결 가능성 낮음: 그날 저장된 가격 중 도달한 것이 없음 |
 | `ib.assumed.mark.unknown` (new) | Not known | 알 수 없음 |
 | `ib.assumed.mark.unknownNoClose` (new) | Not known: the close is not stored yet | 알 수 없음: 종가가 아직 저장되지 않음 |
+| `ib.assumed.mark.unknownHighReached` (new) | Not known: the day's high reached it, but not while this order was live | 알 수 없음: 그날 고가가 이 가격에 도달했지만, 이 주문이 걸려 있던 동안은 아님 |
 | `ib.assumed.dialogHint` (changed) | These are the orders sent that day, each marked with what the stored prices say. Tick the ones that filled, change the lines to what your broker shows, then book. | 그날 보낸 주문과, 저장된 가격으로 본 체결 가능성입니다. 체결된 주문에 표시하고 증권사 내역에 맞게 고친 다음 기록하세요. |
 | `ib.assumed.dialogHintNoClose` (new) | The close of {date} is not stored yet, so the app can tell only whether the take-profit price was reached. Tick the orders that filled and type their prices as your broker shows them, then book. The day is then settled: its close changes nothing. | {date} 종가가 아직 저장되지 않아 앱은 익절 가격에 도달했는지만 알 수 있습니다. 체결된 주문에 표시하고 증권사 내역대로 가격을 입력한 다음 기록하세요. 그러면 그날은 확정되고, 나중에 저장되는 종가는 아무것도 바꾸지 않습니다. |
 | `ib.assumed.flag.no-close-early` (new) | No close is stored for that day. Only its take-profit is assumed filled (its price was reached in the half hour from {time}, {session}); book that day's fills. | 그날의 종가가 저장되어 있지 않습니다. 익절만 체결된 것으로 가정합니다(가격이 {time}부터 30분 사이에 도달, {session}). 그날의 체결을 기록하세요. |
@@ -319,14 +346,21 @@ New or changed, at least (fakes unless marked DB):
   price: `filled` by `day-high`; a second row with a different price keeps today's `uncertain`; a merged part's candles before and after the
   second row both count for rule 1; an unreadable row between two equal ones splits them; `ibJudgedOrders` keeps the newest row's list.
 - `packages/strategies/test/ib-assume.test.ts`: `ibAssumeDay` with a null close: MOC `filled` with no price, LOC `uncertain`,
-  a limit take-profit from the judgement, out-of-range `not-placed`.
+  a limit take-profit from the judgement, out-of-range `not-placed`. `highReached`: a day sent at 04:30 with take-profit 50.00 and
+  replaced at 10:00 with 51.00, a 09:30 candle at 50.20, no candle after 10:00 reaching 51.00 and a stored high of 51.40: the 51.00 row is
+  `uncertain` with `highReached` true; with a high of 50.80, false; false on a `filled` row and with no high given.
+- `apps/web/src/components/ib/ibAssumedText.test.ts`: an `uncertain` row with `highReached` reads `ib.assumed.mark.unknownHighReached`;
+  without it and a stored high, `unlikelyNoPrice`; with no high, `unknown`.
 - `apps/server/test/repos-bars-changed.test.ts` (DB): `upsertClose` reports a new row, a changed close, a changed high, and nothing for the
   same figures or a missing high; `upsertBars` reports per date; the split refresh reports nothing.
 - A new `apps/server/test/ib-after-closes.test.ts`: a corrected close of an unsettled assumed day stored after the 04:30 send sends the
   replacement once; a corrected close of a day settled by a mark, and of a day settled by a typed LOC fill, sends nothing; a day with only a
   booked take-profit fill whose LOC buy flips with the new close resends, and the booked take-profit fill is untouched; the same figures
   stored again send nothing; two hooks in a row run one after the other; a failing step is logged and the next runs; a change that makes the
-  plan wait on a day-high sale tells `settle-waiting` once.
+  plan wait on a day-high sale tells `settle-waiting` once. The daily withdrawal: a day-high take-profit line told for D in the evening
+  (mark written), the high of D corrected below the price at 05:00 on D+1 by the pass's close fetch: one `ib-take-profit-withdrawn-day` line
+  about D, the mark of D gone, and no second line on the 06:00 pass's same figures nor on the next candle run; the same correction on a day D
+  the owner settled meanwhile sends nothing; a broadcast that recorded nothing keeps the mark and the next changed write tries again.
 - `apps/server/test/ib-after-candles*.test.ts`: the candle path unchanged (`daily` absent).
 - `apps/server/test/http-ib-settle-by-hand.test.ts`: "refuses the day that is not counted yet" becomes: books it (lines and nothing filled),
   marks it `manual`, its early sale stops counting, the close stored later changes nothing; the order day is still `ib-day-not-assumed`; an
@@ -393,7 +427,8 @@ No new topic file: the IB index is at 8,149 of 8,192 bytes.
   earlier today." That is expected.
 - **Expect replacements after corrected prices**: a pass, the evening job, the catch-up or a chart read that stores a different close or
   high for an unsettled day sends the changed orders; watch `[ib-after-closes]`.
-- **Expect one withdrawn line** when a later candle run lowers today's high below a take-profit already told.
+- **Expect one withdrawn line** when a later candle run lowers today's high below a take-profit already told, or a corrected daily high or
+  close takes back a past unsettled day's told take-profit (dated with that day).
 - The Korean of every new or changed text goes to the owner's review (#224).
 
 ## Left open
