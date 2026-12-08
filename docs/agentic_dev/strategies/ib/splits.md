@@ -131,7 +131,7 @@ Still allowed: a `cash` correction and a "no split" dated M (they belong to the 
 - Spec: `docs/superpowers/specs/2026-12-08-ib-cycle-bounds-design.md` (decision 7)
 
 ## Known limits
-- Owner's splits stored before the bound stay as they are, and a split dated before every run that could take it back stays for good; removing an owner's split and the merge still check only the active and paused runs (223.4, left for G10): `docs/superpowers/specs/2026-12-08-ib-cycle-bounds-design.md` (decisions 11 and 12).
+- Owner's splits stored before the bound stay as they are, and a split dated before every run that could take it back stays for good; removing an owner's split and the merge still check only the active and paused runs (223.4, left for G10): `docs/superpowers/followups/2026-12-08-ib-cycle-bounds-followups.md`.
 
 ## Removed or legacy
 - A dateless "no split" stored before decision 9 on an older cycle's split day keeps denying that split for its run; new ones store no row.
