@@ -2,6 +2,7 @@ import { describe, test, expect } from 'bun:test'
 import { defaultIbSettings } from '@st/strategies/infinite-buying'
 import { bookedSliceOf, type IbParts } from '../src/domain/ib/load'
 import type { IbCorrectionRow, IbCycleRow, IbFillRow, IbRunRow } from '../src/domain/ib/repo-types'
+import { closedOnOf } from '../src/domain/ib/closed'
 import { priceSplitsOf, splitStates } from '../src/domain/ib/splits'
 import type { PriceSplitRow } from '../src/domain/repo-types'
 
@@ -25,9 +26,8 @@ const correction = (id: number, kind: IbCorrectionRow['kind'], effectiveOn: stri
 const parts = (r: IbRunRow, priceSplits: PriceSplitRow[], corrections: IbCorrectionRow[] = []): IbParts => ({
   run: r, cycles: [cycle], fills: [buy], corrections, holds: [], closes: [], priceSplits, sent: [], settled: [], assumeBefore: '2026-12-11', bars: [],
 })
-const closedOf = (p: IbParts) => (p.run.status === 'closed' ? p.run.closedOn : null)
 const readings = (p: IbParts) => ({
-  states: splitStates(p, p.corrections), priceSplits: priceSplitsOf(p.priceSplits, p.corrections, closedOf(p)), slice: bookedSliceOf(p, cycle),
+  states: splitStates(p, p.corrections), priceSplits: priceSplitsOf(p.priceSplits, p.corrections, closedOnOf(p.run)), slice: bookedSliceOf(p, cycle),
 })
 
 describe('a closed run and the splits dated after its close', () => {
