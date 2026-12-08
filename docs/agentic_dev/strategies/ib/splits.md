@@ -101,5 +101,10 @@ An owner's split no IB run has answered can be removed (`removeIbOwnerSplit`, `D
 - Code: `apps/server/src/domain/ib/owner-split-remove.ts` (`removeIbOwnerSplit`), `apps/server/src/domain/ib/split-others.ts` (`endedBy`), `apps/server/src/db/repos-price-splits.ts` (`removeOwner`)
 - Tests: `apps/server/test/http-ib-owner-split-remove.test.ts`, `apps/server/test/http-ib-owner-split-ends.test.ts`, `apps/server/test/http-ib-owner-split-locks.test.ts`
 
+## Fix shares and price on the web and in Telegram
+The Corrections tab's "set to" cell reads `ib.corrManualCash` when `amountCents` is set, and `IbManualDialog` has the optional field "Cash received for the fraction" (`ib.manual.cash`) and allows 0 shares when it is filled. The one-press "Split as assumed" offers no cash. An assumed split that takes the last share is worded with its own line that points at "fix shares and price" with the cash: in Telegram [the emptied forms](telegram-buttons.md#assumed-splits-and-ratio-mismatches), on the web `ib.splitAssumed.textEmptied` and `textOwnerEmptied` (`IbSplitBanner`). The Corrections tab has no "Fix shares and price" button: the three places that answer a split have it (`IbHoldBanner`, `IbSplitBanner`, `IbExpectedSplitBanner`).
+- Code: `apps/web/src/components/ib/ibEntryText.ts` (`correctionSetText`, `assumedSplitKey`), `apps/web/src/components/ib/IbManualDialog.tsx` (`IbManualDialog`), `packages/telegram/src/ib-assumed.ts`
+- Tests: `apps/web/src/components/ib/IbManualDialogCash.test.tsx`, `packages/telegram/test/ib-assumed-emptied.test.ts`
+
 ## Removed or legacy
 - A dateless "no split" stored before decision 9 on an older cycle's split day keeps denying that split for its run; new ones store no row.

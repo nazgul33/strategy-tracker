@@ -55,6 +55,18 @@ describe('renderIbCycleEndBlocked', () => {
   })
 })
 
+describe('renderIbCycleEndBlocked, rows-waiting', () => {
+  const days = [{ date: '2026-12-04', why: 'rows-waiting' as const }]
+  test('names the day whose screenshot rows still wait, en and ko', () => {
+    expect(renderIbCycleEndBlocked({ ...head, days }, 'en').split('\n').slice(1)).toEqual([
+      '2026-12-04: screenshot rows of that day are still waiting; confirm or reject them on the run page first',
+    ])
+    expect(renderIbCycleEndBlocked({ ...head, days }, 'ko').split('\n').slice(1)).toEqual([
+      '2026-12-04: 그날의 스크린샷 체결이 아직 확인을 기다리고 있습니다. 먼저 런 페이지에서 확인하거나 거절하세요',
+    ])
+  })
+})
+
 describe('buildIbCycleEndKeyboard', () => {
   test('one row, Confirm with its data and Cancel ib:x:<runId>', () => {
     expect(buildIbCycleEndKeyboard(7, 'ib:fc:7:2026-12-07', { confirm: 'Confirm', cancel: 'Cancel' })).toEqual({

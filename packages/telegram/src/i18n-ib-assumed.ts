@@ -136,6 +136,10 @@ export const IB_ASSUMED_CATALOG: Record<string, MsgEntry> = {
     ko: '{date}: 체결 여부를 가정할 수 없었습니다. "수정 후 기록"으로 기록하세요',
   },
   'ib-cycle-end-why-wait-close': { en: '{date}: its close is not counted yet', ko: '{date}: 종가가 아직 반영되지 않았습니다' },
+  'ib-cycle-end-why-rows-waiting': {
+    en: '{date}: screenshot rows of that day are still waiting; confirm or reject them on the run page first',
+    ko: '{date}: 그날의 스크린샷 체결이 아직 확인을 기다리고 있습니다. 먼저 런 페이지에서 확인하거나 거절하세요',
+  },
   'ib-cycle-end-why-sale-before-close': {
     en: "{date}: this take-profit sale would sell the last shares and end the cycle. It can be booked once {date}'s close is stored (after about 17:00 New York). Until then the take-profit already counts as assumed filled, when the price candles show its price reached.",
     ko: '{date}: 이 익절 매도는 남은 주식을 모두 팔아 사이클을 끝냅니다. {date}의 종가가 저장된 뒤(뉴욕 시간 약 17:00 이후)에 기록할 수 있습니다. 그때까지는 가격 캔들이 익절가 도달을 보여 주면 익절이 이미 체결된 것으로 가정되어 반영됩니다.',

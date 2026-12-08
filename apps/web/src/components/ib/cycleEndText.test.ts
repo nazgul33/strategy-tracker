@@ -21,6 +21,16 @@ describe('cycleEndBlockedText', () => {
     );
   });
 
+  test('words a day whose screenshot rows still wait, in English and Korean', () => {
+    const err = new ApiError(422, 'ib-cycle-end-blocked', { days: [{ date: '2026-12-04', why: 'rows-waiting' }] });
+    expect(cycleEndBlockedText(err, en)!.split('\n').slice(1)).toEqual([
+      '2026-12-04: screenshot rows of that day are still waiting; confirm or reject them on the Pending tab first',
+    ]);
+    expect(cycleEndBlockedText(err, ko)!.split('\n').slice(1)).toEqual([
+      '2026-12-04: 그날의 스크린샷 체결이 아직 확인을 기다리고 있습니다. 먼저 확인 대기 탭에서 확인하거나 거절하세요',
+    ]);
+  });
+
   test('shows a reason the web does not know as the date alone', () => {
     const err = new ApiError(422, 'ib-cycle-end-blocked', { days: [{ date: '2026-12-09', why: 'something-new' }, { date: '2026-12-10', why: 'wait-close' }] });
     expect(cycleEndBlockedText(err, en)!.split('\n').slice(1)).toEqual(['2026-12-09', en('ib.cycleEnd.why.waitClose', { date: '2026-12-10' })]);

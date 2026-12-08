@@ -29,7 +29,7 @@ export interface IbCycleEndDto {
 export interface IbCycleEndBlockedDto {
   endsOn: string;
   seq: number;
-  days: { date: string; why: 'flagged' | 'wait-close' | 'sale-before-close'; flag?: string }[];
+  days: { date: string; why: 'flagged' | 'wait-close' | 'sale-before-close' | 'rows-waiting'; flag?: string }[];
 }
 
 /** The newest settle record of a run's latest cycle: what the Undo offers to take back. */

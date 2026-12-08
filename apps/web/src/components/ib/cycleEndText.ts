@@ -10,6 +10,7 @@ const WHY_KEY: Record<IbCycleEndBlockedDto['days'][number]['why'], string> = {
   flagged: 'ib.cycleEnd.why.flagged',
   'wait-close': 'ib.cycleEnd.why.waitClose',
   'sale-before-close': 'ib.cycleEnd.why.saleBeforeClose',
+  'rows-waiting': 'ib.cycleEnd.why.rowsWaiting',
 };
 
 /** The body of a 409 `ib-cycle-ends`, read defensively: a field that is missing or of another shape reads as empty. */

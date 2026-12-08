@@ -27,7 +27,7 @@ export function renderIbCycleEnds(v: IbCycleEndView, lang: Lang): string {
 
 export interface IbCycleEndBlockedView {
   name: string; ticker: string; seq: number
-  days: { date: string; why: 'flagged' | 'wait-close' | 'sale-before-close' }[]
+  days: { date: string; why: 'flagged' | 'wait-close' | 'sale-before-close' | 'rows-waiting' }[]
 }
 
 /** The reply to a press whose end cannot be booked: the head, then one line per day that must be settled first. */

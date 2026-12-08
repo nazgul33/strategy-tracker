@@ -5,15 +5,22 @@ import { withRunLock } from '../run-lock'
 import { isInt32 } from '../vr/runs'
 import { earlyLostDates } from './early-loss'
 import { beginWrite, checkWrite, endWrite, IbNotFoundError, isIsoDate, landing, usd, WOULD_BE_FILL_ID, wouldBeFills } from './entry'
-import { guardCycleEnd, horizonOf } from './cycle-end'
+import { guardCycleEnd, guardWrite, horizonOf } from './cycle-end'
 import { cycleOfFill } from './entry-views'
 import { placeOfFill } from './fill-place'
 import type { IbParts } from './load'
-import type { IbClosing, IbCycleRow, IbFillPatch, IbFillRow, IbRunRow, NewIbFill } from './repo-types'
+import type { IbClosing, IbCycleRow, IbFillPatch, IbFillRow, IbRepos, IbRunRow, NewIbFill } from './repo-types'
 import type { IbReadDeps } from './runs'
 import { IbEarlyLostError, type IbWriteAccept } from './write-errors'
 
 export { IbNotFoundError }
+
+/** What a typed write reads: the run's stores, and the screenshot rows that wait (a one-step sell-out is blocked by those of the days it books). */
+export interface IbBookDeps extends IbReadDeps { repos: IbReadDeps['repos'] & Pick<IbRepos, 'ibPendingRepo'> }
+
+/** The dates of the run's waiting screenshot rows. Read only when a write needs assumed buys of earlier days (`guardWrite`). */
+export const waitingDaysOf = (run: Pick<IbRunRow, 'id'>, deps: IbBookDeps): Promise<ISODate[]> =>
+  deps.repos.ibPendingRepo.listForRun(run.id, 'pending').then((rows) => rows.map((r) => r.filledOn))
 
 const TAKE_PROFIT = 'take-profit'
 export const ORDER_KINDS: readonly IbOrderKind[] = ['main', 'average', 'ladder', 'quarter', 'take-profit', 'reverse-sell', 'reverse-buy']
@@ -93,15 +100,16 @@ const saleDayOf = (p: { side: string; orderKind?: string | null; filledOn: ISODa
  * Null when `origin.store` stored nothing; nothing else is written then. The fill lands in the latest cycle or is refused (`landing`).
  * `read`: the caller's own `beginWrite` under the same hold (a confirm lists its row with those parts), else it is read here.
  */
-export async function bookIbFillLocked(run: IbRunRow, body: unknown, origin: FillOrigin, deps: IbReadDeps, read?: WriteRead): Promise<number | null> {
+export async function bookIbFillLocked(run: IbRunRow, body: unknown, origin: FillOrigin, deps: IbBookDeps, read?: WriteRead): Promise<number | null> {
   const { run: current, parts, target, ended } = read ?? await beginWrite(run, deps)
   const parsed = parseIbFill(body, deps.now.today)
   const cycle = landing(parts, parsed.filledOn, null, ended)
   const patch = { ...withFee(parsed, cycle.costPpm), dayPart: placeOfFill({ orderKind: parsed.orderKind, takeProfitType: current.takeProfitType, afterClose: parsed.afterClose ?? false, judged: origin.judged }) }
   const then = withFills(parts, [...parts.fills, wouldBeRow(run.id, patch, origin)])
-  checkWrite(parts, then, cycle, patch.filledOn, target)
-  const closing = guardCycleEnd(run, then, cycle, horizonOf(target, [patch.filledOn]), saleDayOf(patch), origin)
-  if (origin.refuseEarlyLoss === true) checkEarlyLoss(parts, then, cycle, origin)
+  const { then: after, closing } = await guardWrite(
+    run, parts, then, cycle, patch.filledOn, target, horizonOf(target, [patch.filledOn]), saleDayOf(patch), origin, () => waitingDaysOf(run, deps),
+  )
+  if (origin.refuseEarlyLoss === true) checkEarlyLoss(parts, after, cycle, origin)
   const fill: NewIbFill = { runId: run.id, ...patch, source: origin.source, orderPrice: origin.orderPrice }
   const id = origin.store === undefined ? await deps.repos.ibFillRepo.insert(fill, closing) : await origin.store(fill, closing)
   if (id === null) return null
@@ -113,9 +121,9 @@ type DayFill = { body: unknown; orderPrice: bigint | null; judged?: IbDayPlace |
 /** What `beginWrite` read: the run, the parts with the next cycle opened, and what a write is checked against. */
 export type WriteRead = Awaited<ReturnType<typeof beginWrite>>
 
-/** The checks of a day's fills that come before the cycle-end check: each read as a typed fill, the lock, and `checkWrite` over every would-be fill. */
+/** What a day's fills are checked on: each read as a typed fill, the lock, and the run with every would-be fill stored. */
 function checkedFills(run: IbRunRow, read: WriteRead, fills: DayFill[], source: 'manual' | 'capture', deps: IbReadDeps) {
-  const { run: current, parts, target, ended } = read
+  const { run: current, parts, ended } = read
   const parsed = fills.map((f) => parseIbFill(f.body, deps.now.today))
   const day = parsed[0]?.filledOn
   if (day === undefined || parsed.some((p) => p.filledOn !== day)) throw new DomainError('invalid-date')
@@ -125,7 +133,6 @@ function checkedFills(run: IbRunRow, read: WriteRead, fills: DayFill[], source: 
     dayPart: placeOfFill({ orderKind: p.orderKind, takeProfitType: current.takeProfitType, afterClose: p.afterClose ?? false, judged: fills[n]!.judged }),
   }))
   const then = withFills(parts, [...parts.fills, ...wouldBeFills(rows)])
-  checkWrite(parts, then, cycle, day, target)
   return { rows, then, cycle, day }
 }
 
@@ -134,7 +141,8 @@ function checkedFills(run: IbRunRow, read: WriteRead, fills: DayFill[], source: 
  * what the booking would throw and writes nothing. The caller holds the run lock and has called `beginWrite` for `read`.
  */
 export function checkIbFillsLocked(run: IbRunRow, read: WriteRead, fills: DayFill[], deps: IbReadDeps): void {
-  checkedFills(run, read, fills, 'capture', deps)
+  const { then, cycle, day } = checkedFills(run, read, fills, 'capture', deps)
+  checkWrite(read.parts, then, cycle, day, read.target)
 }
 
 /**
@@ -145,21 +153,23 @@ export function checkIbFillsLocked(run: IbRunRow, read: WriteRead, fills: DayFil
  */
 export async function bookIbFillsLocked(
   run: IbRunRow, fills: DayFill[],
-  origin: { source: 'manual' | 'capture'; acceptCycleEnd?: true | string; store: (fills: NewIbFill[], closing: IbClosing | undefined) => Promise<number[] | null> }, deps: IbReadDeps,
+  origin: { source: 'manual' | 'capture'; acceptCycleEnd?: true | string; store: (fills: NewIbFill[], closing: IbClosing | undefined) => Promise<number[] | null> }, deps: IbBookDeps,
   given?: WriteRead,
 ): Promise<number[] | null> {
   const read = given ?? await beginWrite(run, deps)
   const { run: current, target } = read
   const { rows, then, cycle, day } = checkedFills(run, read, fills, origin.source, deps)
   // A day is a take-profit sale only when every row is: any other row settles the day.
-  const closing = guardCycleEnd(run, then, cycle, horizonOf(target, [day]), rows.every((r) => saleDayOf(r) !== null) ? day : null, origin)
+  const { closing } = await guardWrite(
+    run, read.parts, then, cycle, day, target, horizonOf(target, [day]), rows.every((r) => saleDayOf(r) !== null) ? day : null, origin, () => waitingDaysOf(run, deps),
+  )
   const ids = await origin.store(rows, closing)
   if (ids === null) return null
   await endWrite(current, deps, target)
   return ids
 }
 
-export function addIbFill(run: IbRunRow, body: unknown, deps: IbReadDeps, accept: IbWriteAccept = {}): Promise<number> {
+export function addIbFill(run: IbRunRow, body: unknown, deps: IbBookDeps, accept: IbWriteAccept = {}): Promise<number> {
   return withRunLock(run.id, async () => (await bookIbFillLocked(run, body, { source: 'manual', orderPrice: null, refuseEarlyLoss: true, ...accept }, deps))!)
 }
 
@@ -174,7 +184,7 @@ function editedPlace(stored: IbFillRow, parsed: ParsedFill, run: Pick<IbRunRow, 
 }
 
 /** An edit that moves a fill is a write on the earlier of its two days. The fill keeps its id, so it keeps its place among the stored fills. */
-export function editIbFill(run: IbRunRow, fillId: number, body: unknown, deps: IbReadDeps, accept: IbWriteAccept = {}): Promise<void> {
+export function editIbFill(run: IbRunRow, fillId: number, body: unknown, deps: IbBookDeps, accept: IbWriteAccept = {}): Promise<void> {
   return withRunLock(run.id, async () => {
     const { run: current, parts, target, ended } = await beginWrite(run, deps)
     const stored = parts.fills.find((f) => f.id === fillId)
@@ -184,9 +194,10 @@ export function editIbFill(run: IbRunRow, fillId: number, body: unknown, deps: I
     const patch = { ...withFee(parsed, cycle.costPpm), dayPart: editedPlace(stored, parsed, current) }
     const day = patch.filledOn < stored.filledOn ? patch.filledOn : stored.filledOn
     const then = withFills(parts, parts.fills.map((f) => (f.id === fillId ? { ...f, ...patch } : f)))
-    checkWrite(parts, then, cycle, day, target)
-    const closing = guardCycleEnd(run, then, cycle, horizonOf(target, [stored.filledOn, patch.filledOn]), saleDayOf(patch), accept)
-    checkEarlyLoss(parts, then, cycle, accept)
+    const { then: after, closing } = await guardWrite(
+      run, parts, then, cycle, day, target, horizonOf(target, [stored.filledOn, patch.filledOn]), saleDayOf(patch), accept, () => waitingDaysOf(run, deps),
+    )
+    checkEarlyLoss(parts, after, cycle, accept)
     await deps.repos.ibFillRepo.update(run.id, fillId, patch, closing)
     await endWrite(current, deps, target)
   })

@@ -299,6 +299,7 @@
   "ib.cycleEnd.fill": "{side} {shares} sh @ {price} ({kind})",
   "ib.cycleEnd.title": "This ends cycle {seq}",
   "ib.cycleEnd.why.flagged": "{date}: could not be assumed; book it with \"Edit and book\" on the Pending tab",
+  "ib.cycleEnd.why.rowsWaiting": "{date}: screenshot rows of that day are still waiting; confirm or reject them on the Pending tab first",
   "ib.cycleEnd.why.saleBeforeClose": "{date}: this take-profit sale would sell the last shares and end the cycle. It can be booked once {date}'s close is stored (after about 17:00 New York). Until then the take-profit already counts as assumed filled, when the price candles show its price reached.",
   "ib.cycleEnd.why.waitClose": "{date}: its close is not counted yet; try again once it is (from 17:00 New York)",
   "ib.cycleLine": "Cycle {seq} · started {start}",

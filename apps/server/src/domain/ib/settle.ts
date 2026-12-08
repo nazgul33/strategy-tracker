@@ -2,8 +2,8 @@ import { DomainError, type ISODate } from '@st/core'
 import type { IbOrder } from '@st/strategies/infinite-buying'
 import { withRunLock } from '../run-lock'
 import { assumption, type IbAssumedDay, type IbAssumedFlag, type IbAssumption } from './assumed'
-import { parseIbFill, withFee } from './booking'
-import { acceptsEnd, assumedFillsOf, cycleEndsError, endsCycleAfter, horizonOf } from './cycle-end'
+import { parseIbFill, waitingDaysOf, withFee, type IbBookDeps } from './booking'
+import { acceptsEnd, assumedFillsOf, cycleEndsError, endsCycleAfter, horizonOf, settleFirstEnd, type IbEnds } from './cycle-end'
 import { placeOfFill } from './fill-place'
 import { beginWrite, checkWrite, cycleEndMorning, endWrite, isIsoDate, landing, wouldBeFills } from './entry'
 import { bookedSliceOf, type IbParts } from './load'
@@ -124,8 +124,9 @@ function limitFirst(fills: NewIbFill[], orders: readonly IbOrder[]): NewIbFill[]
  * order day is not one). A close stored later changes nothing: the mark settles the day. Each fill is read as a typed fill is, with `day` as its date whatever the
  * body says. The mark settles the day whatever the fills are, so its own assumed fills are gone from the would-be state.
  * The fills are stored limit orders first (`limitFirst`), so that the lines of the assumed fills leave the average where it was.
+ * Fills that need the assumed buys of earlier days end the cycle with those days booked, when they sell it out (`settleFirstEnd`).
  */
-export function settleByHand(run: IbRunRow, day: string, body: unknown, deps: IbReadDeps, accept?: Pick<IbWriteAccept, 'acceptCycleEnd'>): Promise<number[]> {
+export function settleByHand(run: IbRunRow, day: string, body: unknown, deps: IbBookDeps, accept?: Pick<IbWriteAccept, 'acceptCycleEnd'>): Promise<number[]> {
   return withRunLock(run.id, async () => {
     if (!isIsoDate(day)) throw new DomainError('invalid-date')
     const given: unknown = (body as { fills?: unknown } | null | undefined)?.fills
@@ -145,15 +146,24 @@ export function settleByHand(run: IbRunRow, day: string, body: unknown, deps: Ib
       return { runId: run.id, ...withFee(parsed, cycle.costPpm), source: 'manual', orderPrice: null, dayPart }
     }), orders)
     const then = settledParts(parts, [day], 'manual', fills)
-    checkWrite(parts, then, cycle, day, target)
     // The day is settled by its mark whatever the fills are, so a sale among them is never held to the close (`saleDay` null).
-    const end = endsCycleAfter(then, cycle, horizonOf(target, [day]), null)
-    if (end !== null && 'blocked' in end) throw new IbCycleEndBlockedError(end.blocked.endsOn, end.blocked.seq, end.blocked.days)
-    if (end !== null && !acceptsEnd(accept, end.ends)) throw cycleEndsError(end.ends)
-    const book = end === null ? [] : end.ends.book
+    const horizon = horizonOf(target, [day])
+    let ends: IbEnds | null
+    try {
+      checkWrite(parts, then, cycle, day, target)
+      const end = endsCycleAfter(then, cycle, horizon, null)
+      if (end !== null && 'blocked' in end) throw new IbCycleEndBlockedError(end.blocked.endsOn, end.blocked.seq, end.blocked.days)
+      ends = end === null ? null : end.ends
+    } catch (e) {
+      // The booked fills need earlier assumed buys (decision 1): the press ends the cycle with those days or asks to.
+      if (!(e instanceof DomainError) || e.kind !== 'ib-settle-first') throw e
+      ends = settleFirstEnd(parts, then, cycle, day, target, horizon, null, await waitingDaysOf(run, deps)).end
+    }
+    if (ends !== null && !acceptsEnd(accept, ends)) throw cycleEndsError(ends)
+    const book = ends === null ? [] : ends.book
     const booked = assumedFillsOf(run.id, book)
     const { fillIds } = await deps.repos.ibSettledDayRepo.settle(
-      run.id, { cycleId: cycle.id, how: 'manual', endedCycle: end !== null },
+      run.id, { cycleId: cycle.id, how: 'manual', endedCycle: ends !== null },
       [{ tradeDate: day, how: 'manual' }, ...book.map((d) => ({ tradeDate: d.date, how: 'assumed' as const }))],
       [...booked, ...fills],
     )
