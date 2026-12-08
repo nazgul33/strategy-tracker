@@ -72,7 +72,7 @@ export function splitAnswerText(t: Translate, a: IbSplitAnswerDto): string {
 export function laterSplitTexts(t: Translate, splits: IbLaterSplitDto[]): string[] {
   return [...splits]
     .sort((a, b) => a.effectiveOn.localeCompare(b.effectiveOn))
-    .map((s) => t('ib.laterSplit', { num: s.ratioNum, den: s.ratioDen, date: isoDate(s.effectiveOn) }));
+    .map((s) => t(s.afterClose === true ? 'ib.laterSplitClosed' : 'ib.laterSplit', { num: s.ratioNum, den: s.ratioDen, date: isoDate(s.effectiveOn) }));
 }
 
 function assumedSplitKey(s: IbAssumedSplitDto): string {

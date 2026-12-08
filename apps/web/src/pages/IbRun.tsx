@@ -7,6 +7,7 @@ import type { ReactNode } from 'react';
 
 import type { RunStatus } from '../api';
 import { ibApi } from '../api.ib';
+import { IbClosedRecord } from '../components/ib/IbClosedRecord';
 import { IbCorrectionsPanel } from '../components/ib/IbCorrectionsPanel';
 import { IbExpectedSplitBanner } from '../components/ib/IbExpectedSplitBanner';
 import { IbFillsPanel } from '../components/ib/IbFillsPanel';
@@ -111,6 +112,7 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
   }
 
   const { run } = data;
+  const closed = run.status === 'closed';
   // The calendar's entry matters to the run only while it blocks the plan: a paused or closed run sends no orders either way.
   const expectedSplit = data.plan.blocked === 'split-expected' ? data.plan.expectedSplit : null;
   const ordersSentToday = data.warnDays.some((day) => day.date === data.today);
@@ -146,6 +148,7 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
           <p className="text-sm text-muted-foreground">
             {costPercentText(run.costPpm)} · {isoDateTime(run.createdAt)}
           </p>
+          <IbClosedRecord run={run} />
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {actions.map((action) =>
@@ -176,8 +179,8 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
 
       <IbHoldBanner run={run} hold={data.splitHold} today={data.today} onChanged={splitAnswered} />
       <IbExpectedSplitBanner runId={id} today={data.today} expected={expectedSplit} onChanged={splitAnswered} />
-      <IbSplitBanner runId={id} splits={data.plan.assumedSplits} block={data.plan.splitBlock} today={data.today} onChanged={splitAnswered} />
-      <IbSplitMergeBanner runId={id} block={data.plan.splitBlock} onChanged={splitAnswered} />
+      <IbSplitBanner runId={id} splits={data.plan.assumedSplits} block={data.plan.splitBlock} today={data.today} closed={closed} onChanged={splitAnswered} />
+      {!closed && <IbSplitMergeBanner runId={id} block={data.plan.splitBlock} onChanged={splitAnswered} />}
       <IbSplitMismatchLine mismatches={data.plan.splitMismatches} />
       {data.pendingCount > 0 && (
         <div data-testid="ibAssumedBanner" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning/40 bg-warning/10 p-4">
@@ -223,6 +226,7 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
             key={`c${panelKey}`}
             {...panelProps}
             cashAdjustable={data.cashAdjustable}
+            closed={closed}
             cycleStart={data.cycle.startDate}
             expectedSplit={expectedSplit}
           />}

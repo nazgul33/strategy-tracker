@@ -68,6 +68,8 @@ export interface IbRunDto {
   holdReason: 'split-suspected' | null;
   /** The first day whose unbooked fills are assumed; null: nothing is assumed. */
   assumeFrom: string | null;
+  /** The day a closed run's record ends; null for a run that is not closed (or a closed one with no known day). */
+  closedOn?: string | null;
   settings: IbSettingsDto;
 }
 
@@ -91,6 +93,8 @@ export interface IbLaterSplitDto {
   effectiveOn: string;
   ratioNum: number;
   ratioDen: number;
+  /** The split came after the run was closed, so the run does not count it. */
+  afterClose?: boolean;
 }
 
 export interface IbCycleDto {

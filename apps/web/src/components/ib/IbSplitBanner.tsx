@@ -18,6 +18,8 @@ interface IbSplitBannerProps {
   /** `plan.splitBlock`: a `books` block names the assumed split that leaves the books below zero. */
   block?: IbSplitBlockDto | null;
   today: string;
+  /** A closed run's record takes no removal of an owner's split. */
+  closed?: boolean;
   /** Reads the run again; the banner stays busy until it has resolved. */
   onChanged: () => Promise<void>;
 }
@@ -27,7 +29,7 @@ export function IbSplitBanner(props: IbSplitBannerProps) {
   return props.splits.length === 0 ? null : <AssumedSplits {...props} />;
 }
 
-function AssumedSplits({ runId, splits, block = null, today, onChanged }: IbSplitBannerProps) {
+function AssumedSplits({ runId, splits, block = null, today, closed = false, onChanged }: IbSplitBannerProps) {
   const t = useT();
   const [open, setOpen] = useState<Open>(null);
   const [busy, setBusy] = useState(false);
@@ -112,7 +114,7 @@ function AssumedSplits({ runId, splits, block = null, today, onChanged }: IbSpli
               <Button data-testid={`ibSplitNo-${s.effectiveOn}`} disabled={busy} onClick={() => show({ kind: 'none', date: s.effectiveOn })}>
                 {t('ib.hold.noSplit')}
               </Button>
-              {s.source === 'owner' && (
+              {s.source === 'owner' && !closed && (
                 <Button data-testid={`ibSplitRemove-${s.effectiveOn}`} disabled={busy} onClick={() => show({ kind: 'remove', date: s.effectiveOn })}>
                   {t('ib.splitAssumed.remove')}
                 </Button>

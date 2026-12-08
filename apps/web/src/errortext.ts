@@ -1,4 +1,5 @@
 import { ApiError, NetworkError } from './api';
+import { isoDate } from './format';
 
 export type Translate = (key: string, params?: Record<string, string | number>) => string;
 
@@ -11,7 +12,8 @@ export function errorText(err: unknown, t: Translate, keyPrefix?: string): strin
   if (err instanceof ApiError) {
     if (keyPrefix) {
       const key = `${keyPrefix}.${err.code}`;
-      const own = t(key, { code: err.code });
+      // A refusal that names the day a run closed (`closedOn`) words it as `{date}`.
+      const own = t(key, typeof err.body.closedOn === 'string' ? { code: err.code, date: isoDate(err.body.closedOn) } : { code: err.code });
       if (own !== key) return own;
     }
     const server = err.status >= 500 || /^http-5\d\d$/.test(err.code);
