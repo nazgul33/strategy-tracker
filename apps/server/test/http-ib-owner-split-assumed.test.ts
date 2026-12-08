@@ -25,7 +25,7 @@ describe('IB split entered or removed by hand: the hard refusal comes before the
     expect((await sell(s, id, 8)).status).toBe(201)
     expect((await sell(s, other, 8)).status).toBe(201)
     // The entering run alone: its booked 10 shares halved cannot carry the sell of 8, its 20 shown shares can: settle first.
-    await s.f.repos.ibRunRepo.updateStatus(other, 'closed', null)
+    await s.f.repos.ibRunRepo.updateStatus(other, 'closed', null, '2026-12-07')
     expect(await enter(s, id, HALVE)).toEqual(refused('ib-settle-first'))
     // With the sibling live again both refuse, and the sibling's code is the one that stands: settling would not help.
     await s.f.repos.ibRunRepo.updateStatus(other, 'active', null)
@@ -42,7 +42,7 @@ describe('IB split entered or removed by hand: the hard refusal comes before the
     // With the 3-for-2 split 10 shares are 15 and 20 are 30: a sell of 15 fits the run, a sell of 12 fits its sibling.
     expect((await sell(s, id, 15)).status).toBe(201)
     expect((await sell(s, other, 12)).status).toBe(201)
-    await s.f.repos.ibRunRepo.updateStatus(other, 'closed', null)
+    await s.f.repos.ibRunRepo.updateStatus(other, 'closed', null, '2026-12-07')
     expect(await remove(s, id, DAY)).toEqual(refused('ib-settle-first'))
     await s.f.repos.ibRunRepo.updateStatus(other, 'active', null)
     expect(await remove(s, id, DAY)).toEqual({ status: 422, body: { error: 'ib-split-in-use', runs: [other] } })

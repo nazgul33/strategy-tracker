@@ -56,7 +56,7 @@ describe('the automatic merge', () => {
     const closed = await addRun(s, 10, 'closed')
     await answer(s, closed)
     await sell(s, closed, 30)
-    await s.f.repos.ibRunRepo.updateStatus(closed, 'closed', null)
+    await s.f.repos.ibRunRepo.updateStatus(closed, 'closed', null, '2026-12-02')
     const spy = spyOn(s.f.repos.priceSplitRepo, 'mergeOwner')
 
     expect(await merged(s)).toEqual({ outcome: 'merged', pair: PAIR })

@@ -5,7 +5,7 @@ import { guardCycleEnd, horizonOf } from './cycle-end'
 import { beginWrite, checkWrite, endWrite, IbNotFoundError, landing } from './entry'
 import type { IbParts } from './load'
 import type { IbRunRow } from './repo-types'
-import { brokenBy, endedBy, liveParts, refusedUntilSettled, type IbSplitDeps } from './split-others'
+import { brokenBy, endedBy, partsOn, refusedUntilSettled, type IbSplitDeps } from './split-others'
 import { isSplitAnswerOn } from './splits'
 import { withTickerLocks } from './ticker-locks'
 import { IbSplitOthersError, type IbWriteAccept } from './write-errors'
@@ -38,11 +38,11 @@ export function removeIbOwnerSplit(run: IbRunRow, effectiveOn: string, deps: IbS
     // on this run (`ib-settle-first`, `ib-split-answer-first`) wait until the other runs have been checked.
     const then: IbParts = { ...parts, priceSplits: without(parts.priceSplits) }
     const heldBack = refusedUntilSettled(() => checkWrite(parts, then, latest, split.effectiveOn, target))
-    const live = await liveParts(others, repos, target)
+    const counted = await partsOn(others, repos, target, split.effectiveOn)
     const change = (p: IbParts): IbParts => ({ ...p, priceSplits: without(p.priceSplits) })
-    const broken = brokenBy(live, change, target)
+    const broken = brokenBy(counted, change, target, split.effectiveOn)
     if (broken.length > 0) throw new IbSplitOthersError('ib-split-in-use', broken)
-    const ending = endedBy(live, change, target, split.effectiveOn)
+    const ending = endedBy(counted, change, target, split.effectiveOn)
     if (ending.length > 0) throw new IbSplitOthersError('ib-split-ends-other-run', ending)
     if (heldBack !== null) throw heldBack
     // With no unanswered split left, the books may now find the cycle ended: the owner accepts that, or nothing is removed.

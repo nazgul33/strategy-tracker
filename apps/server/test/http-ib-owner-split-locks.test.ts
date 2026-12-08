@@ -47,7 +47,7 @@ describe('IB split entered or removed by hand: the locks of every run on the tic
     expect((await sell(s, breaking, 8)).status).toBe(201)
     expect(await enter(s, id, HALVE)).toEqual({ status: 422, body: { error: 'ib-split-breaks-run', runs: [breaking] } })
     // with only the failing sibling left the entry is taken
-    await s.f.repos.ibRunRepo.updateStatus(breaking, 'closed', null)
+    await s.f.repos.ibRunRepo.updateStatus(breaking, 'closed', null, '2026-12-07')
     expect((await enter(s, id, HALVE)).status).toBe(201)
   })
 

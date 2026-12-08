@@ -119,7 +119,7 @@ describe('the merge route: POST /api/ib/runs/:id/splits/:ownerOn/merge', () => {
     expect(days(s)).toEqual([[OWNER_ON, 'owner'], [PROVIDER_ON, 'provider']])
     expect(answerDays(s, id)).toEqual([OWNER_ON])
     // a closed run is not read
-    await s.f.repos.ibRunRepo.updateStatus(other, 'closed', null)
+    await s.f.repos.ibRunRepo.updateStatus(other, 'closed', null, '2026-12-02')
     expect(await merge(s, id)).toEqual(ok)
   })
 
@@ -132,7 +132,7 @@ describe('the merge route: POST /api/ib/runs/:id/splits/:ownerOn/merge', () => {
     await s.f.repos.priceSplitRepo.recordOwner({ ticker: 'TQQQ', effectiveOn: PROVIDER_ON, numerator: 2, denominator: 1 })
     await provider(s, '2026-12-02')
     await answer(s, other, PROVIDER_ON)
-    if (status === 'closed') await s.f.repos.ibRunRepo.updateStatus(other, 'closed', null)
+    if (status === 'closed') await s.f.repos.ibRunRepo.updateStatus(other, 'closed', null, '2026-12-02')
     expect(await merge(s, id, { action: 'merge' }, PROVIDER_ON)).toEqual({ status: 422, body: { error: 'ib-split-in-use', runs: [other] } })
     expect(days(s)).toEqual([[PROVIDER_ON, 'owner'], ['2026-12-02', 'provider']])
     expect(answerDays(s, other)).toEqual([PROVIDER_ON])

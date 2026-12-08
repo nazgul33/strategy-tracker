@@ -14,6 +14,6 @@ describe('brokenBy', () => {
     const parts = await Promise.all([third, id, second].map(async (runId) => loadIbParts((await s.f.repos.ibRunRepo.get(runId))!, s.f.repos, '2026-12-10')))
     const halve = (p: (typeof parts)[number]) => ({ ...p, priceSplits: [...p.priceSplits, { ticker: 'TQQQ', effectiveOn: DAY, numerator: 1, denominator: 2, source: 'owner' as const, recordedAt: '' }] })
     expect(parts.map((p) => p.run.id)).toEqual([third, id, second])
-    expect(brokenBy(parts, halve, '2026-12-10')).toEqual([id, second, third])
+    expect(brokenBy(parts, halve, '2026-12-10', DAY)).toEqual([id, second, third])
   })
 })

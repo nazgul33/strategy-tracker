@@ -113,7 +113,7 @@ describe('removing an owner\'s split that would end another run\'s cycle', () =>
     expect(s.f.ib.cycles).toHaveLength(2)
     expect((await books(s, other)).shares).toBe(5)
 
-    await s.f.repos.ibRunRepo.updateStatus(other, 'closed', null)
+    await s.f.repos.ibRunRepo.updateStatus(other, 'closed', null, '2026-12-01')
     expect(await remove(s, id, DAY)).toEqual(gone)
   })
 })
