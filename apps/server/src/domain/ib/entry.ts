@@ -3,6 +3,7 @@ import { parseUsd } from '@st/core/money'
 import { ibReplay, type IbCorrection, type IbFill, type IbMorning } from '@st/strategies/infinite-buying'
 import { ASSUMED_FILL_ID_BASE, isSettled } from './assumed'
 import { bookFault } from './assumed-fit'
+import { asOfDay } from './closed'
 import { endsOnAssumption, ensureCycle } from './cycles'
 import type { IbReadDeps } from './runs'
 import { bookedSliceOf, type IbParts, type IbSlice } from './load'
@@ -66,7 +67,7 @@ export async function beginWrite(
   run: IbRunRow, deps: IbReadDeps,
 ): Promise<{ run: IbRunRow; parts: IbParts; target: ISODate; morning: IbMorning; waiting: boolean; ended: boolean }> {
   const current = (await deps.repos.ibRunRepo.get(run.id)) ?? run
-  const target = orderDay(deps.now)
+  const target = asOfDay(current, orderDay(deps.now))
   const { parts, morning, waiting } = await ensureCycle(current, deps.repos, target)
   const record = await deps.repos.ibSettleRepo.latestForCycle(current.id, parts.cycles.at(-1)!.id)
   const ended = (morning.kind === 'cycle-ended' && !waiting) || record?.endedCycle === true

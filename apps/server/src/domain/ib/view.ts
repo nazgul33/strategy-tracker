@@ -9,6 +9,7 @@ import type { RunStatus } from '../repo-types'
 import { assumption, countedFillsOf, type IbAssumption } from './assumed'
 import { assumedExplain, assumedForPlan, settledByFills, warnDays, type IbAssumedDayView, type IbEarlyView } from './assumed-views'
 import { cashLanding } from './cash-rule'
+import { asOfDay, closedOnOf } from './closed'
 import type { IbExpectedSplit } from './expected-split'
 import { paramsOf, type IbParts } from './load'
 import type { IbCycleRow, IbRefPriceRow, IbRunRow, IbSettleRow, IbSplitTrigger } from './repo-types'
@@ -236,7 +237,13 @@ export function buildIbDetail(i: {
 }): IbRunDetail {
   const { parts, cycle } = i
   const last = newestClose(parts)
-  const target = orderDay(i.now)
+  const target = asOfDay(parts.run, orderDay(i.now))
+  // A closed run judges its days, and offers its fill date, as of its close date; the wire `today` and `nowTime` stay the clock's.
+  const closedOn = closedOnOf(parts.run)
+  const earlier = (day: ISODate): ISODate => (closedOn !== null && closedOn < day ? closedOn : day)
+  const judged = earlier(i.now.today)
+  // The newest close up to the close date, in the share basis of the plan's morning (a later split is never applied to a closed run).
+  const lastClose = last !== null && closedOn !== null ? { date: last.date, close: ibCloseAt(last, sliceOf(parts, cycle).priceSplits, i.morning.date) } : last
   const a = assumption(parts, cycle)
   const plan = planView({
     run: parts.run, cycle, morning: i.morning, storedRef: i.storedRef, date: target, waiting: i.waiting, waitingClose: i.waitingClose,
@@ -244,10 +251,10 @@ export function buildIbDetail(i: {
     splitMismatches: splitMismatchViews(parts, cycle), splitPending: i.splitPending,
   })
   return {
-    run: runView(parts.run), today: i.now.today, nowTime: i.now.time, fillDate: fillDay(i.now), lastClose: last, cycle: cycleViewOf(parts, cycle),
+    run: runView(parts.run), today: i.now.today, nowTime: i.now.time, fillDate: earlier(fillDay(i.now)), lastClose, cycle: cycleViewOf(parts, cycle),
     books: booksView(parts, cycle, i.morning.date, a), plan, splitHold: splitHoldView(parts),
-    pendingCount: openDays(a), waitingCount: i.waitingCount, sent: sentAgainst(parts, plan), warnDays: warnDays(parts, cycle, a, i.now.today),
-    settledByFills: settledByFills(parts, cycle, i.now.today),
+    pendingCount: openDays(a), waitingCount: i.waitingCount, sent: sentAgainst(parts, plan), warnDays: warnDays(parts, cycle, a, judged),
+    settledByFills: settledByFills(parts, cycle, judged),
     reverse: reverseView(parts, cycle, target, i.morning.kind === 'cycle-ended' && !i.waiting),
     cashAdjustable: cashLanding(parts, cycle, a, i.waiting ?? false) !== null,
     lastSettle: lastSettleView(parts, i.settle ?? null, target), undelivered: i.undelivered ?? false,

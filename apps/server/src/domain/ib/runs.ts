@@ -6,6 +6,7 @@ import { isValidCostPpm } from '../ppm'
 import type { PriceSplitPendingRepo, RunStatus } from '../repo-types'
 import { withRunLock } from '../run-lock'
 import { isInt32, INT32_MAX } from '../vr/runs'
+import { asOfDay } from './closed'
 import { ensureCycle } from './cycles'
 import { dayDelivery } from './delivery'
 import { expectedSplitFor } from './expected-split'
@@ -102,7 +103,7 @@ export interface IbViewDeps extends IbPlanDeps { repos: IbPlanDeps['repos'] & Pi
 export async function readLocked(run: IbRunRow, deps: IbReadDeps) {
   const { repos, now } = deps
   const current = (await repos.ibRunRepo.get(run.id)) ?? run
-  const target = orderDay(now)
+  const target = asOfDay(current, orderDay(now))
   const read = await ensureCycle(current, repos, target)
   return { ...read, target }
 }

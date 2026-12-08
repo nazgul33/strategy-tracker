@@ -1,6 +1,7 @@
 import { DomainError, type ISODate } from '@st/core'
 import { ibReplay, type IbBooks, type IbMorning } from '@st/strategies/infinite-buying'
 import { assumption } from './assumed'
+import { asOfDay, closedOnOf } from './closed'
 import { bookedSliceOf, booksOf, endsCycle, lastFillId, loadIbParts, type IbLoadRepos, type IbParts } from './load'
 import type { IbCorrectionRow, IbCycleRow, IbRunRow, NewIbCycle } from './repo-types'
 import { sliceOf } from './slice'
@@ -88,6 +89,8 @@ export function waitingClose(parts: IbParts, cycle: IbCycleRow, morning: ISODate
  */
 export function nextCycleAt(parts: IbParts, cycle: IbCycleRow, morning: ISODate): { waiting: true } | { waiting: false; next: NewIbCycle | null } {
   if (endsOnAssumption(parts, cycle, morning)) return { waiting: true }
+  const closedOn = closedOnOf(parts.run)
+  if (closedOn !== null && morning > closedOn) return { waiting: false, next: null }
   return { waiting: false, next: nextCycle(parts.run, cycle, endBooks(parts, cycle, morning).cashCents, morning, lastFillId(parts.fills)) }
 }
 
@@ -112,6 +115,7 @@ export function cycleEndedBySplit(parts: IbParts, day: ISODate): IbCycleRow | nu
 export async function ensureCycle(
   run: IbRunRow, repos: IbLoadRepos, target: ISODate,
 ): Promise<{ parts: IbParts; cycle: IbCycleRow; morning: IbMorning; waiting: boolean; waitingClose: ISODate | null }> {
+  target = asOfDay(run, target)
   let parts = await loadIbParts(run, repos, target)
   for (let round = 0; ; round++) {
     const cycle = parts.cycles.at(-1)
