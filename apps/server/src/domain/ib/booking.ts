@@ -68,8 +68,8 @@ export interface FillOrigin {
   orderPrice: bigint | null
   /** The place the assumption gave the order the fill answers, when it was assumed filled (`placeOfFill`'s `judged`). */
   judged?: IbDayPlace | null
-  /** The request accepts that the write ends the cycle (decision 15). */
-  acceptCycleEnd?: boolean
+  /** The request accepts that the write ends the cycle (decision 15): the end's token, or `true` for any end (in-process tests). */
+  acceptCycleEnd?: true | string
   /** A typed fill only: the write is refused when it makes an early sale stop counting (decision 8), unless the request accepts it. */
   refuseEarlyLoss?: boolean
   acceptEarlyLoss?: boolean
@@ -142,7 +142,7 @@ export function checkIbFillsLocked(run: IbRunRow, read: WriteRead, fills: DayFil
  */
 export async function bookIbFillsLocked(
   run: IbRunRow, fills: DayFill[],
-  origin: { source: 'manual' | 'capture'; acceptCycleEnd?: boolean; store: (fills: NewIbFill[], closing: IbClosing | undefined) => Promise<number[] | null> }, deps: IbReadDeps,
+  origin: { source: 'manual' | 'capture'; acceptCycleEnd?: true | string; store: (fills: NewIbFill[], closing: IbClosing | undefined) => Promise<number[] | null> }, deps: IbReadDeps,
 ): Promise<number[] | null> {
   const read = await beginWrite(run, deps)
   const { run: current, target } = read

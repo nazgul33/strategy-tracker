@@ -34,7 +34,7 @@ const CONFLICTS: readonly string[] = ['ib-not-pending', 'ib-pending-changed', 'i
 // cycle or loses an early sale and was not accepted are 409s. The two that carry what the owner must read answer it with the error.
 function ibFail(c: Context, e: unknown) {
   if (e instanceof IbNotFoundError) return c.json(NOT_FOUND, 404)
-  if (e instanceof IbCycleEndsError) return c.json(jsonBig({ error: e.kind, endsOn: e.endsOn, seq: e.seq, book: e.book }), 409)
+  if (e instanceof IbCycleEndsError) return c.json(jsonBig({ error: e.kind, endsOn: e.endsOn, seq: e.seq, book: e.book, token: e.token, leaves: e.leaves }), 409)
   if (e instanceof IbCycleEndBlockedError) return c.json(jsonBig({ error: e.kind, endsOn: e.endsOn, seq: e.seq, days: e.days }), 422)
   if (e instanceof IbEarlyLostError) return c.json({ error: e.kind, dates: e.dates }, 409)
   if (e instanceof IbAnswerExistsError) return c.json(jsonBig({ error: e.kind, answer: e.answer }), 409)

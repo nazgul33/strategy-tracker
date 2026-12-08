@@ -9,7 +9,7 @@ import { confirmSetup, seenOf, WED, type ConfirmSetup } from './ib-pending-confi
 const THU = '2026-12-03'
 const FRI = '2026-12-04'
 const BUY_2 = order('buy', 'loc', 'main', 320_000n, 2)
-const ACCEPT = { acceptCycleEnd: true }
+const ACCEPT = { acceptCycleEnd: true as const }
 
 const thrown = async (p: Promise<unknown>): Promise<unknown> => {
   try { await p } catch (e) { return e }
@@ -101,7 +101,7 @@ describe('"Confirm all" at the end of a cycle', () => {
     const res = await confirmAllIbPending(t.run, t.deps)
     expect(res).toEqual({
       confirmed: 1, refused: [], skippedDuplicates: 0, skippedUndated: 0, skippedLabel: 0, skippedSettledByHand: 0, skippedClosedCycle: 0,
-      cycleEnds: { date: A_NEXT, endsOn: WED, seq: 1, book: [{ date: FRI, fills: [] }, { date: A_DAY, fills: [] }] },
+      cycleEnds: { date: A_NEXT, endsOn: WED, seq: 1, book: [{ date: FRI, fills: [] }, { date: A_DAY, fills: [] }], token: expect.stringMatching(/^[0-9a-f]{12}$/), leaves: [] },
       cycleEndBlocked: null,
     })
     expect((await t.f.repos.ibPendingRepo.get(t.runId, buy))!.status).toBe('confirmed')

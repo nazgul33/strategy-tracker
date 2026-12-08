@@ -1,4 +1,5 @@
 import { describe, expect, it, spyOn } from 'bun:test'
+import { acceptEnd } from './ib-accept-end'
 import { A_DAY, A_NEXT, A_START, A_TICKER, DAY_ORDERS, assumedOf, order } from './ib-assumed-fixture'
 import { WED_AM, assumedHttp, type AssumedHttp } from './ib-assumed-http-fixture'
 
@@ -38,7 +39,7 @@ describe('IB settles on the web send the orders that changed', () => {
   it('a waiting run settled through POST /assumed: the orders of cycle 2 are logged and sent to every allowed chat, and the day is assumed next morning', async () => {
     const s = await soldOutOnMonday()
     expect(await s.flags('2026-12-08')).toEqual([[A_DAY, null]])
-    const res = await s.settle(A_DAY, { acceptCycleEnd: true })
+    const res = await acceptEnd((a) => s.settle(A_DAY, a))
     expect(res.status).toBe(200)
     expect(res.body).toMatchObject({ days: [{ date: A_DAY, fills: 2 }], left: [], resent: true })
     expect(s.f.ib.cycles).toHaveLength(2)
@@ -78,9 +79,9 @@ describe('IB settles on the web send the orders that changed', () => {
 
   it('PUT /assumed/:date sends them too', async () => {
     const s = await soldOutOnMonday()
-    const res = await s.settleByHand(A_DAY, [
+    const res = await acceptEnd((a) => s.settleByHand(A_DAY, [
       { side: 'sell', shares: 7, price: '34', fee: '0', orderKind: 'take-profit' }, { side: 'sell', shares: 3, price: '34.5', fee: '0', orderKind: 'quarter' },
-    ], { acceptCycleEnd: true })
+    ], a))
     expect(res.status).toBe(201)
     expect(res.body).toMatchObject({ resent: true })
     expect(res.body.ids).toHaveLength(2)
@@ -123,7 +124,7 @@ describe('IB settles on the web send the orders that changed', () => {
     const s = await soldOutOnMonday({ allowedChatIds: CHATS, send: async (chatId) => { if (chatId === CHATS[0]) throw new Error('telegram is down') } })
     const errors = spyOn(console, 'error').mockImplementation(() => {})
     try {
-      const res = await s.settle(A_DAY, { acceptCycleEnd: true })
+      const res = await acceptEnd((a) => s.settle(A_DAY, a))
       expect(res).toMatchObject({ status: 200, body: { resent: true } })
     } finally {
       errors.mockRestore()
@@ -136,7 +137,7 @@ describe('IB settles on the web send the orders that changed', () => {
     const s = await soldOutOnMonday({ allowedChatIds: CHATS, send: async () => { throw new Error('telegram is down') } })
     const errors = spyOn(console, 'error').mockImplementation(() => {})
     try {
-      const res = await s.settle(A_DAY, { acceptCycleEnd: true })
+      const res = await acceptEnd((a) => s.settle(A_DAY, a))
       expect(res.status).toBe(200)
       expect(res.body).toMatchObject({ days: [{ date: A_DAY, fills: 2 }], resent: true })
     } finally {

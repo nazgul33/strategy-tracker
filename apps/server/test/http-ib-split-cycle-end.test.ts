@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'bun:test'
+import { acceptEnd } from './ib-accept-end'
 import { ibSetup, newIbRun, seedIbFill, startCycleOn, type IbSetup } from './ib-http-fixture'
 
 const MON_AM = '2026-12-07T15:00:00Z'
@@ -30,7 +31,7 @@ async function reverseSplit(sold: number) {
 async function endedByAnswer() {
   const { s, id } = await reverseSplit(10)
   expect((await detail(s, id)).plan.blocked).toBe('unsettled')
-  const answer: number = (await post(s, id, { ...SPLIT, acceptCycleEnd: true })).body.id
+  const answer: number = (await acceptEnd((a) => post(s, id, { ...SPLIT, ...a }))).body.id
   expect(s.f.ib.cycles).toMatchObject([{ seq: 1 }, { seq: 2, startDate: SPLIT_DAY, poolCents: 160_000 }])
   return { s, id, answer }
 }

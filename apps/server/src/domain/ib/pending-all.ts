@@ -18,7 +18,7 @@ export interface IbConfirmAllResult {
   skippedLabel: number
   skippedSettledByHand: number
   skippedClosedCycle: number
-  cycleEnds: { date: ISODate; endsOn: ISODate; seq: number; book: IbCycleEndBookDay[] } | null
+  cycleEnds: { date: ISODate; endsOn: ISODate; seq: number; book: IbCycleEndBookDay[]; token: string; leaves: ISODate[] } | null
   cycleEndBlocked: { date: ISODate; days: IbCycleEndBlockedDay[] } | null
 }
 
@@ -76,10 +76,10 @@ async function namedRefusals(
  * One day of "Confirm all", in one hold of the run lock: the day's waiting rows are read again with their labels and marks, those that need no
  * second look (as expected, not marked as a possible duplicate, dated from the screenshot) are checked together as one write and stored together
  * with their status flips and their frozen records, or not at all; it never keeps a screenshot. The captures of the booked rows are returned for the caller to look at after the lock is released.
- * A day whose booking ends the cycle is booked with the closing when `accepting`, else the press stops here (`result.cycleEnds`, the day's rows
+ * A day whose booking ends the cycle is booked with the closing when `accepting` accepts that end (`true`, or its token), else the press stops here (`result.cycleEnds`, the day's rows
  * stay waiting and its skipped rows are not counted); a day whose end cannot be booked is refused like any refused day.
  */
-function confirmDay(run: IbRunRow, day: string, result: IbConfirmAllResult, deps: IbPendingDeps, accepting: boolean): Promise<DayOutcome> {
+function confirmDay(run: IbRunRow, day: string, result: IbConfirmAllResult, deps: IbPendingDeps, accepting: true | string | undefined): Promise<DayOutcome> {
   return withRunLock(run.id, async () => {
     const none: DayOutcome = { captures: [], ended: false, stop: false }
     const placed = await listIbPendingPlaced(run, deps, [day])
@@ -124,7 +124,7 @@ function confirmDay(run: IbRunRow, day: string, result: IbConfirmAllResult, deps
       return { captures: attempt.map((r) => r.captureId), ended, stop: false }
     } catch (e) {
       if (e instanceof IbCycleEndsError) {
-        result.cycleEnds = { date: day, endsOn: e.endsOn, seq: e.seq, book: e.book }
+        result.cycleEnds = { date: day, endsOn: e.endsOn, seq: e.seq, book: e.book, token: e.token, leaves: e.leaves }
         return { ...none, stop: true }
       }
       if (!(e instanceof DomainError)) throw e
@@ -146,19 +146,24 @@ function confirmDay(run: IbRunRow, day: string, result: IbConfirmAllResult, deps
  * A day is booked whole or not at all (`confirmDay`): when its check refuses, nothing of the day is written, the rows that were to go in are
  * listed as refused (the fill the check failed on with its code, the others as `ib-confirm-day-held` with `by`, see `namedRefusals`) and the
  * press goes on with the next day. An error that is not a refusal ends the press as `IbConfirmAllAborted`, which carries what was booked so far. A day that would end the cycle is the exception: without the
- * owner's acceptance the press stops there (`cycleEnds`). Within a day the fills are stored in the order of `rankOf`: by place, then buys before sells, then by id.
+ * owner's acceptance the press stops there (`cycleEnds`, with the end's token and leaves). An end is accepted only on the day the owner's warning named (`acceptCycleEndOn`) and only by an equal token. Within a day the fills are stored in the order of `rankOf`: by place, then buys before sells, then by id.
  */
-export async function confirmAllIbPending(run: IbRunRow, deps: IbPendingDeps, accept?: Pick<IbWriteAccept, 'acceptCycleEnd'>): Promise<IbConfirmAllResult> {
+export async function confirmAllIbPending(run: IbRunRow, deps: IbPendingDeps, accept?: Pick<IbWriteAccept, 'acceptCycleEnd' | 'acceptCycleEndOn'>): Promise<IbConfirmAllResult> {
   const days = [...new Set((await deps.repos.ibPendingRepo.listForRun(run.id, 'pending')).map((r) => r.filledOn))].sort()
   const result: IbConfirmAllResult = {
     confirmed: 0, refused: [], skippedDuplicates: 0, skippedUndated: 0, skippedLabel: 0,
     skippedSettledByHand: 0, skippedClosedCycle: 0, cycleEnds: null, cycleEndBlocked: null,
   }
-  // The flag accepts one end only: a later day that would end the next cycle stops the press again.
-  let accepting = accept?.acceptCycleEnd === true
+  // The acceptance covers one end only: a later day that would end the next cycle stops the press again. A token counts on the day named only.
+  let accepting = true
+  const acceptedOn = (day: string): true | string | undefined => {
+    if (!accepting) return undefined
+    const named = accept?.acceptCycleEndOn
+    return named === undefined ? (accept?.acceptCycleEnd === true ? true : undefined) : named === day ? accept?.acceptCycleEnd : undefined
+  }
   try {
     for (const day of days) {
-      const { captures, ended, stop } = await confirmDay(run, day, result, deps, accepting)
+      const { captures, ended, stop } = await confirmDay(run, day, result, deps, acceptedOn(day))
       for (const id of new Set(captures)) await dropImageIfDone(id, deps)
       if (ended) accepting = false
       if (stop) break

@@ -40,7 +40,7 @@ describe('the code of an IB write that the booked entries alone refuse', () => {
     const before = s.stored()
     const blocked = { status: 422, body: { error: 'ib-cycle-end-blocked', endsOn: A_NEXT, seq: 1, days: [{ date: FRI, why: 'flagged', flag: 'no-close' }] } }
     expect(await s.addFill(fillBody('sell', 10, '32', A_DAY, 'quarter'))).toEqual(blocked)
-    expect(await s.addFill({ ...fillBody('sell', 10, '32', A_DAY, 'quarter'), acceptCycleEnd: true })).toEqual(blocked)
+    expect(await s.addFill({ ...fillBody('sell', 10, '32', A_DAY, 'quarter'), acceptCycleEnd: '000000000000' })).toEqual(blocked)
     expect(s.stored()).toEqual(before)
   })
 

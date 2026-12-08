@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test'
+import { acceptEnd } from './ib-accept-end'
 import { A_DAY, A_NEXT, A_START, A_TICKER, order } from './ib-assumed-fixture'
 import { assumedHttp, refused, type AssumedHttp } from './ib-assumed-http-fixture'
 
@@ -106,7 +107,7 @@ describe('the orders that go out after a settle, while the calendar expects a sp
 
   it('POST /assumed settles the day and sends nothing; once the entry is dismissed, Resend sends the orders of cycle 2', async () => {
     const s = await soldOut()
-    const res = await s.settle(A_DAY, { acceptCycleEnd: true })
+    const res = await acceptEnd((a) => s.settle(A_DAY, a))
     expect(res.status).toBe(200)
     expect(res.body).toMatchObject({ days: [{ date: A_DAY, fills: 2 }], resent: false })
     expect(s.f.ib.cycles).toHaveLength(2)
@@ -122,7 +123,7 @@ describe('the orders that go out after a settle, while the calendar expects a sp
 
   it('PUT /assumed/:date sends nothing either', async () => {
     const s = await soldOut()
-    const res = await s.settleByHand(A_DAY, [{ side: 'sell', shares: 10, price: '34.5', orderKind: 'quarter' }], { acceptCycleEnd: true })
+    const res = await acceptEnd((a) => s.settleByHand(A_DAY, [{ side: 'sell', shares: 10, price: '34.5', orderKind: 'quarter' }], a))
     expect(res.status).toBe(201)
     expect(res.body).toMatchObject({ resent: false })
     expect(s.f.sent).toEqual([])

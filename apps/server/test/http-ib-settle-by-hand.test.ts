@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import { feeCents } from '@st/core/money'
+import { acceptEnd } from './ib-accept-end'
 import { A_COST_PPM, A_DAY, A_NEXT, A_START, DAY_ORDERS, order } from './ib-assumed-fixture'
 import { FRI, SETTLE_FIRST, WED, assumedHttp, refused, sellAtClose, type AssumedHttp } from './ib-assumed-http-fixture'
 
@@ -113,7 +114,7 @@ describe('IB "Edit and book"', () => {
     await s.sent(FRI, [order('buy', 'loc', 'main', 290_000n, 2)])
     await s.close(FRI, 312_000n)
     await s.sent(A_NEXT, DAY_ORDERS)
-    expect((await s.addFill({ ...line('sell', 10, '32', 'quarter'), filledOn: A_DAY, acceptCycleEnd: true })).status).toBe(201)
+    expect((await acceptEnd((a) => s.addFill({ ...line('sell', 10, '32', 'quarter'), filledOn: A_DAY, ...a }))).status).toBe(201)
     expect(s.f.ib.cycles).toMatchObject([{ seq: 1 }, { seq: 2, startDate: A_NEXT }])
     const before = s.stored()
     // The lock comes before the day's own rules: a day of an earlier cycle is `ib-cycle-closed`.
@@ -195,7 +196,7 @@ describe('IB "Edit and book"', () => {
     expect(s.stored()).toEqual(before)
     expect(await s.deleteFill(later)).toEqual({ status: 204, body: null })
     // Monday's assumed sell of 3 is a later day's: it does not refuse the sell-out, and it has no part in the cycle that ends.
-    const res = await s.settleByHand(FRI, [line('sell', 10, '32', 'quarter')], { acceptCycleEnd: true })
+    const res = await acceptEnd((a) => s.settleByHand(FRI, [line('sell', 10, '32', 'quarter')], a))
     expect(res.status).toBe(201)
     expect(s.f.ib.cycles).toHaveLength(2)
     expect(s.f.ib.cycles[1]).toMatchObject({ seq: 2, startDate: A_DAY, openFillId: res.body.ids[0], poolCents: 1_000_000, surplusCents: 2_000 })

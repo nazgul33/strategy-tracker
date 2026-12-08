@@ -1,4 +1,5 @@
 import { describe, test, expect } from 'bun:test'
+import { acceptEnd, endsBody } from './ib-accept-end'
 import { detail, noBuy, post } from './ib-corrections-fixture'
 import { seedClose, seedIbFill } from './ib-http-fixture'
 
@@ -45,9 +46,9 @@ describe('"fix shares and price" books the cash the broker paid for a fraction',
   test('a manual to 0 shares with cash ends the cycle: 409 ib-cycle-ends, then 201 with acceptCycleEnd', async () => {
     const { s, id } = await nineShares()
     const zero = body({ shares: 0, avgPrice: undefined, amountCents: 12_345 })
-    expect(await post(s, id, zero)).toEqual({ status: 409, body: { error: 'ib-cycle-ends', endsOn: '2026-12-08', seq: 1, book: [] } })
+    expect(await post(s, id, zero)).toEqual({ status: 409, body: endsBody('2026-12-08', 1, []) })
     expect(s.f.ib.corrections).toEqual([])
-    expect((await post(s, id, { ...zero, acceptCycleEnd: true })).status).toBe(201)
+    expect((await acceptEnd((a) => post(s, id, { ...zero, ...a }))).status).toBe(201)
     expect(s.f.ib.corrections).toMatchObject([{ kind: 'manual', effectiveOn: '2026-12-08', shares: 0, avgPrice: 0n, amountCents: 12_345 }])
     expect(s.f.ib.settles).toMatchObject([{ runId: id, how: 'close', endedCycle: true }])
     // The manual is dated the end morning, which belongs to the next cycle by date: cycle 1's own figures leave it out, so cycle 1 ends still

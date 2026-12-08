@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'bun:test'
+import { acceptEnd, endsBody } from './ib-accept-end'
 import { A_DAY, A_NEXT, A_START, order } from './ib-assumed-fixture'
 import { assumedHttp, FRI, TUE_AM_ISO, WED, fillBody } from './ib-assumed-http-fixture'
 
-const ACCEPT = { acceptCycleEnd: true }
+const NO_END = '000000000000'
 const BUY_2 = order('buy', 'loc', 'main', 320_000n, 2)
 
 /**
@@ -25,14 +26,11 @@ describe('"Filled as assumed" that ends the cycle', () => {
     const before = s.stored()
     expect(await s.settle(A_NEXT)).toEqual({
       status: 409,
-      body: {
-        error: 'ib-cycle-ends', endsOn: A_NEXT, seq: 1,
-        book: [{ date: A_DAY, fills: [{ side: 'sell', kind: 'take-profit', shares: 7, price: '340000' }, { side: 'sell', kind: 'quarter', shares: 3, price: '345000' }] }],
-      },
+      body: endsBody(A_NEXT, 1, [{ date: A_DAY, fills: [{ side: 'sell', kind: 'take-profit', shares: 7, price: '340000' }, { side: 'sell', kind: 'quarter', shares: 3, price: '345000' }] }], [A_NEXT]),
     })
     expect(s.stored()).toEqual(before)
 
-    const res = await s.settle(A_NEXT, ACCEPT)
+    const res = await acceptEnd((a) => s.settle(A_NEXT, a))
     expect(res.status).toBe(200)
     expect(res.body).toMatchObject({ days: [{ date: A_DAY, fills: 2 }], left: [{ date: A_NEXT, flag: 'old-cycle' }] })
     expect(s.f.ib.settles).toMatchObject([{ how: 'assumed', endedCycle: true, fillIds: res.body.fillIds }])
@@ -50,7 +48,7 @@ describe('"Filled as assumed" that ends the cycle', () => {
     const before = s.stored()
     const blocked = { status: 422, body: { error: 'ib-cycle-end-blocked', endsOn: A_NEXT, seq: 1, days: [{ date: FRI, why: 'flagged', flag: 'no-close' }] } }
     expect(await s.settle(A_DAY)).toEqual(blocked)
-    expect(await s.settle(A_DAY, ACCEPT)).toEqual(blocked)
+    expect(await s.settle(A_DAY, { acceptCycleEnd: NO_END })).toEqual(blocked)
     expect(s.stored()).toEqual(before)
   })
 })
@@ -75,17 +73,14 @@ describe('"Edit and book" that ends the cycle', () => {
     const before = s.stored()
     expect(await s.settleByHand(A_NEXT, lines)).toEqual({
       status: 409,
-      body: {
-        error: 'ib-cycle-ends', endsOn: WED, seq: 1,
-        book: [
-          { date: FRI, fills: [{ side: 'buy', kind: 'main', shares: 2, price: '310000' }] },
-          { date: A_DAY, fills: [{ side: 'sell', kind: 'quarter', shares: 2, price: '310000' }] },
-        ],
-      },
+      body: endsBody(WED, 1, [
+        { date: FRI, fills: [{ side: 'buy', kind: 'main', shares: 2, price: '310000' }] },
+        { date: A_DAY, fills: [{ side: 'sell', kind: 'quarter', shares: 2, price: '310000' }] },
+      ]),
     })
     expect(s.stored()).toEqual(before)
 
-    const res = await s.settleByHand(A_NEXT, lines, ACCEPT)
+    const res = await acceptEnd((a) => s.settleByHand(A_NEXT, lines, a))
     expect(res.status).toBe(201)
     expect(s.f.ib.fills.map((f) => [f.filledOn, f.source, f.side, f.shares])).toEqual([
       [A_START, 'manual', 'buy', 10], [FRI, 'assumed', 'buy', 2], [A_DAY, 'assumed', 'sell', 2], [A_NEXT, 'manual', 'sell', 10],

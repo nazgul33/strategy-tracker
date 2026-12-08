@@ -9,6 +9,7 @@ import { dayBlock, firstBuyOrders, normalOrders, ordersMessage } from './e2e-ib-
 import { SPLITS, VOLATILITY_PPM, type IbKit } from './e2e-ib-kit'
 
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
+const TOKEN = /^[0-9a-f]{12}$/
 const POOL_CENTS = 200_000n
 
 export async function checkFillsEnd(k: IbKit): Promise<void> {
@@ -57,12 +58,13 @@ async function sellOutBooksDays(k: IbKit): Promise<IbCycleParams> {
   const marksBefore = await marksOf(k)
   const sentAsk = mark(k)
   const asked = await call(k, 'POST', '/fills', sale)
-  c.ok(asked.status === 409 && same(await jsonOf(asked), { error: 'ib-cycle-ends', endsOn: F(6), seq: 1, book }) && (await fillsOf(k)).length === fillsBefore && same(await marksOf(k), marksBefore)
+  const askedBody = await jsonOf(asked)
+  c.ok(asked.status === 409 && TOKEN.test(askedBody.token) && same(askedBody, { error: 'ib-cycle-ends', endsOn: F(6), seq: 1, book, token: askedBody.token, leaves: [] }) && (await fillsOf(k)).length === fillsBefore && same(await marksOf(k), marksBefore)
     && ((await k.get(`/ib/runs/${k.state.id}/cycles`)) as any[]).length === 1 && same(sentAsk(), NOTHING),
   `a typed sell of all ${shares} sh dated ${F(5)} -> 409 ib-cycle-ends: it ends cycle 1 on ${F(6)} and books days 3 and 4 (the fills the story's tables give); nothing is written or sent`)
 
   const sentAccept = mark(k)
-  const accepted = await call(k, 'POST', '/fills', { ...sale, acceptCycleEnd: true })
+  const accepted = await call(k, 'POST', '/fills', { ...sale, acceptCycleEnd: askedBody.token })
   const acceptedBody = await jsonOf(accepted)
   const sell = lf(k, 'sell', shares, '44.00', F(5))
   const fills = await fillsOf(k)
@@ -127,7 +129,8 @@ async function flaggedBlocksEnd(k: IbKit, cycle2: IbCycleParams): Promise<void> 
   const blockedBody = { error: 'ib-cycle-end-blocked', endsOn: F(9), seq: 2, days: [{ date: F(7), why: 'flagged', flag: 'misfit' }] }
   const sentBlocked = mark(k)
   const plain = await call(k, 'POST', '/fills', sale)
-  const flagged422 = await call(k, 'POST', '/fills', { ...sale, acceptCycleEnd: true })
+  // A well-formed token no warning gave: the refusal does not depend on what is accepted.
+  const flagged422 = await call(k, 'POST', '/fills', { ...sale, acceptCycleEnd: '000000000000' })
   c.ok(plain.status === 422 && same(await jsonOf(plain), blockedBody) && flagged422.status === 422 && same(await jsonOf(flagged422), blockedBody)
     && (await fillsOf(k)).length === fillsBefore && same(await marksOf(k), marksBefore) && same(sentBlocked(), NOTHING),
   `a typed sell-out of the 1 sh dated ${F(8)} -> 422 ib-cycle-end-blocked, asked to accept or not (not 409 ib-cycle-ends): day 7 is flagged and cannot be booked as assumed; nothing is written or sent`)
@@ -136,9 +139,10 @@ async function flaggedBlocksEnd(k: IbKit, cycle2: IbCycleParams): Promise<void> 
   c.ok(settled.status === 201 && same(await jsonOf(settled), { ids: [], resent: false, delivered: false }) && (await marksOf(k)).some((m) => m === `${F(7)} manual`) && !(await k.detail()).plan.assumedDays.some((d: any) => d.date === F(7))
     && same(sentBlocked(), NOTHING), '"Edit and book" for day 7 with no fills -> 201 with resent false, nothing sent: the day is settled by hand')
   const asked = await call(k, 'POST', '/fills', sale)
-  c.ok(asked.status === 409 && same(await jsonOf(asked), { error: 'ib-cycle-ends', endsOn: F(9), seq: 2, book: [] }) && (await fillsOf(k)).length === fillsBefore && same(sentBlocked(), NOTHING),
+  const askedBody = await jsonOf(asked)
+  c.ok(asked.status === 409 && TOKEN.test(askedBody.token) && same(askedBody, { error: 'ib-cycle-ends', endsOn: F(9), seq: 2, book: [], token: askedBody.token, leaves: [] }) && (await fillsOf(k)).length === fillsBefore && same(sentBlocked(), NOTHING),
     'the same sell-out now asks for the cycle end instead: 409 ib-cycle-ends with no day to book')
-  const accepted = await call(k, 'POST', '/fills', { ...sale, acceptCycleEnd: true })
+  const accepted = await call(k, 'POST', '/fills', { ...sale, acceptCycleEnd: askedBody.token })
   const acceptedBody = (await jsonOf(accepted)) as { id: number }
   const sold = acceptedBody.id
   const removed = await call(k, 'DELETE', `/fills/${sold}`)

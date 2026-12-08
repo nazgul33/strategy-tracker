@@ -3,13 +3,13 @@ import type { IbOrder } from '@st/strategies/infinite-buying'
 import { withRunLock } from '../run-lock'
 import { assumption, type IbAssumedDay, type IbAssumedFlag, type IbAssumption } from './assumed'
 import { parseIbFill, withFee } from './booking'
-import { assumedFillsOf, bookDays, endsCycleAfter, horizonOf } from './cycle-end'
+import { acceptsEnd, assumedFillsOf, cycleEndsError, endsCycleAfter, horizonOf } from './cycle-end'
 import { placeOfFill } from './fill-place'
 import { beginWrite, checkWrite, cycleEndMorning, endWrite, isIsoDate, landing, wouldBeFills } from './entry'
 import { bookedSliceOf, type IbParts } from './load'
 import type { IbCycleRow, IbRunRow, IbSettledHow, NewIbFill } from './repo-types'
 import type { IbReadDeps } from './runs'
-import { IbCycleEndBlockedError, IbCycleEndsError, type IbWriteAccept } from './write-errors'
+import { IbCycleEndBlockedError, type IbWriteAccept } from './write-errors'
 
 export { assumedFillsOf }
 
@@ -96,8 +96,9 @@ export function settleAsAssumed(run: IbRunRow, through: unknown, deps: IbReadDep
     if (end !== null && 'blocked' in end) throw new IbCycleEndBlockedError(end.blocked.endsOn, end.blocked.seq, end.blocked.days)
     // Ruling B adds no day here: every unflagged day before the end morning is among `settled`, and a flagged one blocks the end.
     const endsAt = end === null ? undefined : end.ends.endsOn
-    if (end !== null && accept?.acceptCycleEnd !== true) {
-      throw new IbCycleEndsError(end.ends.endsOn, end.ends.seq, bookDays(settled.filter((d) => d.date < end.ends.endsOn)))
+    if (end !== null) {
+      const asked = { ...end.ends, book: settled.filter((d) => d.date < end.ends.endsOn) }
+      if (!acceptsEnd(accept, asked)) throw cycleEndsError(asked)
     }
     const settledDates = new Set(dates)
     if (leftDays(now, settledDates, endsAt) !== leftDays(assumption(then, cycle), settledDates, endsAt)) throw new DomainError('ib-settle-flagged-first')
@@ -154,7 +155,7 @@ export function settleByHand(run: IbRunRow, day: string, body: unknown, deps: Ib
     // The day is settled by its mark whatever the fills are, so a sale among them is never held to the close (`saleDay` null).
     const end = endsCycleAfter(then, cycle, horizonOf(target, [day]), null)
     if (end !== null && 'blocked' in end) throw new IbCycleEndBlockedError(end.blocked.endsOn, end.blocked.seq, end.blocked.days)
-    if (end !== null && accept?.acceptCycleEnd !== true) throw new IbCycleEndsError(end.ends.endsOn, end.ends.seq, bookDays(end.ends.book))
+    if (end !== null && !acceptsEnd(accept, end.ends)) throw cycleEndsError(end.ends)
     const book = end === null ? [] : end.ends.book
     const booked = assumedFillsOf(run.id, book)
     const { fillIds } = await deps.repos.ibSettledDayRepo.settle(

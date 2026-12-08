@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { nextTradingDay } from '@st/calendar'
 import type { ISODate } from '@st/core'
 import type { IbDayPlace } from '@st/strategies/infinite-buying'
@@ -24,9 +25,11 @@ export function horizonOf(target: ISODate, written: readonly ISODate[]): ISODate
   return next > target ? next : target
 }
 
+/** `leaves`: the trade dates, ascending, of the orders sent for the cycle on or after the end morning; they belong to the next cycle once it opens. Not part of the token. */
+export type IbEnds = { endsOn: ISODate; seq: number; book: IbAssumedDay[]; leaves: ISODate[] }
 export type IbCycleEnd =
   | { blocked: { endsOn: ISODate; seq: number; days: IbCycleEndBlockedDay[] } }
-  | { ends: { endsOn: ISODate; seq: number; book: IbAssumedDay[] } }
+  | { ends: IbEnds }
 
 const hasClose = (parts: Pick<IbParts, 'closes'>, day: ISODate): boolean => parts.closes.some((c) => c.date === day)
 
@@ -58,12 +61,27 @@ export function endsCycleAfter(then: IbParts, cycle: IbCycleRow, horizon: ISODat
   if (blocked.size > 0) {
     return { blocked: { endsOn, seq: cycle.seq, days: [...blocked.values()].sort((x, y) => (x.date < y.date ? -1 : 1)) } }
   }
-  return { ends: { endsOn, seq: cycle.seq, book: a.days.filter((d) => d.date < endsOn) } }
+  const leaves = [...new Set(then.sent.filter((o) => o.tradeDate >= endsOn).map((o) => o.tradeDate))].sort()
+  return { ends: { endsOn, seq: cycle.seq, book: a.days.filter((d) => d.date < endsOn), leaves } }
 }
 
 /** Each day with the fills it books, for the warning. */
 export const bookDays = (days: readonly IbAssumedDay[]): IbCycleEndBookDay[] =>
   days.map((d) => ({ date: d.date, fills: assumedFillOrders(d).map(({ fill, order }) => ({ side: fill.side, kind: order.kind, shares: fill.shares, price: fill.price })) }))
+
+/** Names an end: the first 12 hex characters of the SHA-256 of `[endsOn, seq, book]` as JSON, a price as its decimal string. The same run state gives the same token. */
+export const endToken = (endsOn: ISODate, seq: number, book: readonly IbCycleEndBookDay[]): string =>
+  createHash('sha256').update(JSON.stringify([endsOn, seq, book], (_k, v) => (typeof v === 'bigint' ? v.toString() : v))).digest('hex').slice(0, 12)
+
+/** Whether the request accepts this end: `true` accepts any end (in-process tests), a string only the end it names. */
+export const acceptsEnd = (accept: Pick<IbWriteAccept, 'acceptCycleEnd'> | undefined, end: IbEnds): boolean =>
+  accept?.acceptCycleEnd === true || (typeof accept?.acceptCycleEnd === 'string' && accept.acceptCycleEnd === endToken(end.endsOn, end.seq, bookDays(end.book)))
+
+/** The refusal that asks the owner to accept `end`: its book as days, its token and its leaves. */
+export function cycleEndsError(end: IbEnds): IbCycleEndsError {
+  const book = bookDays(end.book)
+  return new IbCycleEndsError(end.endsOn, end.seq, book, endToken(end.endsOn, end.seq, book), end.leaves)
+}
 
 /** The repository writes of an accepted end: the record with the days' marks and ruling B's fills. */
 export const closingOf = (runId: number, cycle: IbCycleRow, book: readonly IbAssumedDay[]): IbClosing =>
@@ -80,6 +98,6 @@ export function guardCycleEnd(
   const end = endsCycleAfter(then, cycle, horizon, saleDay)
   if (end === null) return undefined
   if ('blocked' in end) throw new IbCycleEndBlockedError(end.blocked.endsOn, end.blocked.seq, end.blocked.days)
-  if (accept?.acceptCycleEnd !== true) throw new IbCycleEndsError(end.ends.endsOn, end.ends.seq, bookDays(end.ends.book))
+  if (!acceptsEnd(accept, end.ends)) throw cycleEndsError(end.ends)
   return closingOf(run.id, cycle, end.ends.book)
 }

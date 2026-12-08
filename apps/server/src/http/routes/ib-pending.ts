@@ -18,7 +18,7 @@ export function ibPendingRouter(deps: HttpDeps): Hono {
   // The body `{ seen: { label, kind, marked }, keepImage }`: `seen` is required (422 `invalid-body` without it, nothing booked) and is what the page
   // showed of the row (a row that reads otherwise now is 409 `ib-pending-changed`), `keepImage: true` keeps the screenshot (a refused confirm keeps
   // nothing). The reject reads `keepImage` the same way.
-  // `acceptCycleEnd: true` accepts that the confirm ends the cycle (else 409 `ib-cycle-ends`, and the row keeps waiting).
+  // `acceptCycleEnd: <token>` (the 409's) accepts that the confirm ends the cycle (else 409 `ib-cycle-ends`, and the row keeps waiting).
   // The confirm is committed before the orders are sent again; the resend never rejects, and `resent` says whether the orders went out and `delivered` whether a chat got them.
   r.post('/runs/:id/pending/:pid/confirm', route(async (c, run, pid) => {
     const rd = readDeps()
@@ -27,8 +27,8 @@ export function ibPendingRouter(deps: HttpDeps): Hono {
     return c.json({ fillId, ...(await resendAfter(run, rd.now)) }, 201)
   }, 'pid'))
   // The rows are booked a day at a time, each day whole or not at all; the orders are sent again once, after the last day, and only when a row was booked.
-  // The press reads `acceptCycleEnd` from its body: a day that would end the cycle stops it (`cycleEnds` in the answer) unless the owner accepted
-  // that end, which the flag does for one end only. The answer carries bigint prices, so it goes through `jsonBig`.
+  // The press reads `acceptCycleEnd` and `acceptCycleEndOn` from its body: a day that would end the cycle stops it (`cycleEnds` in the answer, with its token) unless the owner accepted
+  // that end by its token on the day the warning named, for one end only. The answer carries bigint prices, so it goes through `jsonBig`.
   // An error that is not a refusal answers 500, but the days booked before it may have changed the orders: they are sent again first
   // (`IbConfirmAllAborted` carries what was booked), and the web says that some rows may have been booked.
   r.post('/runs/:id/pending/confirm-all', route(async (c, run) => {

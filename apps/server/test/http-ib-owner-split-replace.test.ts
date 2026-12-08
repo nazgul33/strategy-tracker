@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'bun:test'
 import { loadIbParts } from '../src/domain/ib/load'
 import { enterIbSplit, replaceableAnswer } from '../src/domain/ib/owner-split'
+import { acceptEnd, endsBody } from './ib-accept-end'
 import { A_DAY, A_NEXT, A_TICKER } from './ib-assumed-fixture'
 import { assumedHttp } from './ib-assumed-http-fixture'
 import { ibSetup, newIbRun, seedClose, seedIbCorrection, seedIbFill, startCycleOn } from './ib-http-fixture'
@@ -54,7 +55,7 @@ describe('an owner\'s split entered on a day the run answered already', () => {
     await seedIbFill(s, id, 'buy', 20, 500_000n, '2026-12-02')
     await seedIbFill(s, id, 'sell', 10, 600_000n, '2026-12-03')
     await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-12-04', numerator: 1, denominator: 20 }, [])
-    const answer: number = (await s.req('POST', `/api/ib/runs/${id}/corrections`, { kind: 'split', effectiveOn: '2026-12-04', acceptCycleEnd: true })).body.id
+    const answer: number = (await acceptEnd((a) => s.req('POST', `/api/ib/runs/${id}/corrections`, { kind: 'split', effectiveOn: '2026-12-04', ...a }))).body.id
     expect(s.f.ib.cycles).toMatchObject([{ seq: 1 }, { seq: 2, startDate: '2026-12-04' }])
 
     // the day of an earlier cycle: the lock of the latest cycle
@@ -94,9 +95,9 @@ describe('an owner\'s split entered on a day the run answered already', () => {
     expect((await fill(s, id, 'sell', 8)).status).toBe(201)
     const body = { effectiveOn: DAY, ratioNum: 4, ratioDen: 5, replaceAnswer: manual }
     const before = stored(s)
-    expect(await enter(s, id, body)).toEqual({ status: 409, body: { error: 'ib-cycle-ends', endsOn: '2026-12-10', seq: 1, book: [] } })
+    expect(await enter(s, id, body)).toEqual({ status: 409, body: endsBody('2026-12-10', 1, []) })
     expect(stored(s)).toEqual(before)
-    const res = await enter(s, id, { ...body, acceptCycleEnd: true })
+    const res = await acceptEnd((a) => enter(s, id, { ...body, ...a }))
     expect(res).toEqual({ status: 201, body: { id: s.f.ib.corrections.find((c) => c.kind === 'split')!.id, applied: true, replaced: manual } })
     expect(s.f.ib.corrections).toMatchObject([{ kind: 'split', ratioNum: 4, ratioDen: 5 }])
     expect(s.f.priceSplits).toMatchObject([{ effectiveOn: DAY, numerator: 4, denominator: 5, source: 'owner' }])

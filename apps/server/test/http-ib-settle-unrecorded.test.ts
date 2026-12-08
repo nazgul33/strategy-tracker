@@ -1,4 +1,5 @@
 import { describe, expect, it, spyOn } from 'bun:test'
+import { acceptEnd } from './ib-accept-end'
 import { A_DAY, A_NEXT, A_START, A_TICKER, order } from './ib-assumed-fixture'
 import { assumedHttp } from './ib-assumed-http-fixture'
 
@@ -16,7 +17,7 @@ describe('IB settles on the web: a chat got the orders but no notice row was rec
     s.f.repos.notificationRepo.insert = async () => { throw new Error('notifications down') }
     const errors = spyOn(console, 'error').mockImplementation(() => {})
     try {
-      const res = await s.settle(A_DAY, { acceptCycleEnd: true })
+      const res = await acceptEnd((a) => s.settle(A_DAY, a))
       expect(res).toMatchObject({ status: 200, body: { resent: true, delivered: true } })
     } finally {
       errors.mockRestore()

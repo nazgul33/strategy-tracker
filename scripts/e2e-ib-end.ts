@@ -53,10 +53,10 @@ export async function checkIbEnd(k: IbKit): Promise<void> {
   const fillsAsked = ((await k.get(`${runs}/fills`)) as any[]).length
   const asked = await k.send('POST', `${runs}/fills`, { side: 'sell', shares: post.b.shares, price: '5.75', filledOn: D(9) })
   const askedBody = await jsonOf(asked)
-  c.ok(asked.status === 409 && JSON.stringify(askedBody) === JSON.stringify({ error: 'ib-cycle-ends', endsOn: D(10), seq: 1, book: [] })
+  c.ok(asked.status === 409 && /^[0-9a-f]{12}$/.test(askedBody.token) && JSON.stringify(askedBody) === JSON.stringify({ error: 'ib-cycle-ends', endsOn: D(10), seq: 1, book: [], token: askedBody.token, leaves: [] })
     && ((await k.get(`${runs}/fills`)) as any[]).length === fillsAsked,
   `a sell-out of ${post.b.shares} sh dated ${D(9)} -> 409 ib-cycle-ends (cycle 1 ends on ${D(10)}, nothing to book with it), nothing written`)
-  await k.book('sell', post.b.shares, '5.75', D(9), undefined, { acceptCycleEnd: true })
+  await k.book('sell', post.b.shares, '5.75', D(9), undefined, { acceptCycleEnd: askedBody.token })
   const end = k.at()
   const reserve = end.b.cashCents
   const pool2 = Math.min(POOL_CENTS, reserve)

@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { acceptEnd } from './ib-accept-end'
 import { A_DAY, A_NEXT, A_TICKER, order } from './ib-assumed-fixture'
 import { FRI, assumedHttp, refused } from './ib-assumed-http-fixture'
 import { detail, heldRun, noBuy, post, recordSplit, TUE_AM, withPosition } from './ib-corrections-fixture'
@@ -74,7 +75,7 @@ describe('a cash correction', () => {
     expect(await s.addCorrection(cash(100))).toEqual(AFTER_BUY)
     expect(s.stored()).toEqual(before)
 
-    expect((await s.settle(FRI, { acceptCycleEnd: true })).status).toBe(200)
+    expect((await acceptEnd((a) => s.settle(FRI, a))).status).toBe(200)
     expect(s.f.ib.cycles).toHaveLength(2)
     expect((await s.detail()).cashAdjustable).toBe(true)
     expect((await s.addCorrection(cash(100))).status).toBe(201)
@@ -103,7 +104,7 @@ describe('a cash correction', () => {
     const fill = (side: string, shares: number, price: string, filledOn: string) => ({ side, shares, price, fee: '0', filledOn })
     await s.req('POST', `/api/ib/runs/${id}/fills`, fill('buy', 9, '110', '2026-12-07'))
     s.setNow('2026-12-08T15:00:00Z')
-    await s.req('POST', `/api/ib/runs/${id}/fills`, { ...fill('sell', 9, '120', '2026-12-08'), acceptCycleEnd: true })
+    await acceptEnd((a) => s.req('POST', `/api/ib/runs/${id}/fills`, { ...fill('sell', 9, '120', '2026-12-08'), ...a }))
     s.setNow('2026-12-09T15:00:00Z')
     expect((await detail(s, id)).cashAdjustable).toBe(true)
     await s.req('POST', `/api/ib/runs/${id}/fills`, fill('buy', 1, '100', '2026-12-09'))

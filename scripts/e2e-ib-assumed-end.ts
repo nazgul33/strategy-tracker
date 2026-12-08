@@ -200,11 +200,12 @@ async function webSellOut(k: IbKit): Promise<void> {
   const fillsAsked = ((await k.get(`/ib/runs/${id}/fills`)) as any[]).length
   const asked = await k.send('POST', `/ib/runs/${id}/assumed`, { through: A(12) })
   const askedBody = await jsonOf(asked)
-  c.ok(asked.status === 409 && JSON.stringify(askedBody) === JSON.stringify({
+  c.ok(asked.status === 409 && /^[0-9a-f]{12}$/.test(askedBody.token) && JSON.stringify(askedBody) === JSON.stringify({
     error: 'ib-cycle-ends', endsOn: A(13), seq: 2, book: [{ date: A(12), fills: [{ side: 'sell', kind: 'take-profit', shares: 1, price: takeProfit.price }] }],
+    token: askedBody.token, leaves: [],
   }) && ((await k.get(`/ib/runs/${id}/fills`)) as any[]).length === fillsAsked && k.httpSent.length === httpBefore,
   `POST /assumed { through: ${A(12)} } -> 409 ib-cycle-ends: it ends cycle 2 on ${A(13)} and books day 12 (a sell of 1 sh at 46.00); nothing written, nothing sent`)
-  const pressed = await k.send('POST', `/ib/runs/${id}/assumed`, { through: A(12), acceptCycleEnd: true })
+  const pressed = await k.send('POST', `/ib/runs/${id}/assumed`, { through: A(12), acceptCycleEnd: askedBody.token })
   const body = await jsonOf(pressed)
   const resent = await logOf(k, A(13), 'resend')
   const fresh = await k.detail()
