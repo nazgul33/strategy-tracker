@@ -1,5 +1,5 @@
 # IB: Splits and answers
-Scope: how an IB run assumes a recorded split, the owner's answers and their take-back, ratio mismatches, and the owner's split (entry, replace, ticker locks, other runs, removal). Pairs of an owner's and a provider's split and their merge are in [split-pairs.md](split-pairs.md).
+Scope: how an IB run assumes a recorded split, the owner's answers and their take-back, "fix shares and price" on the web and in Telegram, ratio mismatches, and the owner's split (entry, replace, ticker locks, other runs, removal). Pairs of an owner's and a provider's split and their merge are in [split-pairs.md](split-pairs.md).
 Read with: [Split pairs](split-pairs.md), [Split holds](split-holds.md), [Expected splits](split-expected.md), [Writes](writes.md), [States](states-more.md#a-recorded-split-and-the-runs-answer).
 Main code: `apps/server/src/domain/ib/splits.ts`, `apps/server/src/domain/ib/corrections.ts`, `apps/server/src/domain/ib/owner-split.ts`, `apps/server/src/domain/ib/owner-split-remove.ts`, `apps/server/src/domain/ib/ticker-locks.ts`, `apps/server/src/domain/ib/split-others.ts`
 
