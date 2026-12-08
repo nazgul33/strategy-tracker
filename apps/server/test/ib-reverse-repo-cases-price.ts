@@ -1,5 +1,6 @@
 import { test, expect } from 'bun:test'
-import { newCycle, newRun, rw, type ReverseRepos } from './ib-reverse-repo-cases'
+import { newCycle, newRun } from './ib-repo-case-rows'
+import { rw, type ReverseRepos } from './ib-reverse-repo-cases'
 
 const shownBoth = (rows: { effectiveOn: string; reverseAboveTenths: number | null; reverseOnPrice: boolean }[]) =>
   rows.map((r) => [r.effectiveOn, r.reverseAboveTenths, r.reverseOnPrice])

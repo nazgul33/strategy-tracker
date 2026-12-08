@@ -34,6 +34,9 @@ export const IB_PENDING_BY_LABEL: Record<IbPendingLabel, IbPendingDto> = {
   'not-checked': { ...base, id: 46, side: 'buy', shares: 2, price: '600000', orderPrice: null, filledOn: '2026-12-05', label: 'not-checked' },
 };
 
+/** What a confirm of an as-expected row that books the main order sends as `seen` (rows 41 and 50). */
+export const SEEN_AS_EXPECTED_MAIN = { label: 'as-expected', kind: 'main', marked: false } as const;
+
 /** As expected, but it may duplicate a fill booked since the row arrived (the price of that fill). */
 export const IB_PENDING_MARKED: IbPendingDto = { ...IB_PENDING_BY_LABEL['as-expected'], id: 47, dupPrice: '600000' };
 

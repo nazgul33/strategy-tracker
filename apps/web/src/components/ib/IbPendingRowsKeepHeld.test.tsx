@@ -6,7 +6,7 @@ import type { IbPendingDto } from '../../api.ib.pending.types';
 import { elementByTestId } from '../../testing/dom';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
-import { IB_PENDING_BY_LABEL, IB_PENDING_EDITED } from '../../testing/ibPending';
+import { IB_PENDING_BY_LABEL, IB_PENDING_EDITED, SEEN_AS_EXPECTED_MAIN } from '../../testing/ibPending';
 import { vrDialogHelpers } from '../../testing/vrDialog';
 import { DONT_KEEP } from '../../testing/keepPrompt';
 
@@ -32,8 +32,7 @@ afterAll(() => {
 
 const EDITED = IB_PENDING_EDITED;
 const OTHER = IB_PENDING_BY_LABEL.differs;
-const SEEN_EDITED = { label: 'as-expected', kind: 'main', marked: false };
-const HELD_CALL = { method: 'POST', url: '/api/ib/runs/5/pending/50/confirm', body: { seen: SEEN_EDITED, keepImage: true } };
+const HELD_CALL = { method: 'POST', url: '/api/ib/runs/5/pending/50/confirm', body: { seen: SEEN_AS_EXPECTED_MAIN, keepImage: true } };
 const confirm = { method: 'POST' as const, url: '/confirm', status: 201, json: { fillId: 60, resent: false } as unknown };
 const reject = { method: 'POST' as const, url: '/reject', status: 204, json: undefined as unknown };
 const confirmAll = { method: 'POST' as const, url: '/pending/confirm-all', status: 200, json: { confirmed: 0, refused: [], skippedDuplicates: 0, skippedUndated: 0, skippedLabel: 0, skippedSettledByHand: 0, skippedClosedCycle: 0, cycleEnds: null, cycleEndBlocked: null, resent: false } as unknown };

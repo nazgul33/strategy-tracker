@@ -2,7 +2,7 @@ import { describe, test, expect } from 'bun:test'
 import type { PriceSplitRepo } from '../src/domain/repo-types'
 import type { IbRepos, IbSettleRecord, NewIbCorrection, NewIbFill } from '../src/domain/ib/repo-types'
 import { closingRepoCases } from './ib-settle-repo-cases-closing'
-import { newCycle, newRun } from './ib-reverse-repo-cases'
+import { newCycle, newRun } from './ib-repo-case-rows'
 
 export type SettleRepos = Pick<IbRepos, 'ibRunRepo' | 'ibCycleRepo' | 'ibFillRepo' | 'ibCorrectionRepo' | 'ibSettledDayRepo' | 'ibSettleRepo' | 'ibPendingRepo'> & { priceSplitRepo: Pick<PriceSplitRepo, 'listForTicker' | 'record' | 'recordOwner' | 'removeOwner'> }
 
