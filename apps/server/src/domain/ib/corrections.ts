@@ -4,6 +4,7 @@ import { withRunLock } from '../run-lock'
 import { isInt32 } from '../vr/runs'
 import { assumption } from './assumed'
 import { cashLanding } from './cash-rule'
+import { refuseAfterClose } from './closed'
 import { guardCycleEnd, horizonOf } from './cycle-end'
 import { cycleEndedBySplit, refuseEndMorning } from './cycles'
 import { expectedSplitFor } from './expected-split'
@@ -12,7 +13,7 @@ import type { IbParts } from './load'
 import { orderDay } from './order-day'
 import type { IbClosing, IbCorrectionRow, IbCycleRow, IbRunRow, NewIbCorrection } from './repo-types'
 import type { IbReadDeps } from './runs'
-import type { IbWriteAccept } from './write-errors'
+import { IbClosedAfterError, type IbWriteAccept } from './write-errors'
 import { coversHold, holdSplitOn, openSplitHold } from './split-hold-rule'
 import { isSplitAnswerOn, splitAnsweredBy, splitStates, type IbSplitState } from './splits'
 
@@ -121,6 +122,8 @@ export function addIbCorrection(run: IbRunRow, body: unknown, deps: IbReadDeps, 
     const held = current.holdReason !== null
     if (parsed.kind !== 'cash' && parsed.effectiveOn === null && !held) throw new DomainError('ib-no-split-hold')
     const effectiveOn = parsed.kind === 'cash' ? cashDate(parts, waiting) : (parsed.effectiveOn ?? falseAlarmDate(parts, deps.now.today))
+    // A closed run takes no answer dated after its close date, whatever the kind (a "no split" marker included).
+    refuseAfterClose(current, effectiveOn)
     // The recorded split a split, manual or no-split correction of this date answers; a cash correction answers none.
     const split = splitStates(parts, parts.corrections).find((s) => isSplitAnswerOn({ kind: parsed.kind, effectiveOn }, s.effectiveOn))
     // The lock comes before the split rules. A "no split" answer that names no recorded split is a marker for the split check, not a books event.
@@ -163,7 +166,8 @@ export function addIbCorrection(run: IbRunRow, body: unknown, deps: IbReadDeps, 
 
 /**
  * Takes back the current answer to a recorded split of the latest cycle; the split is assumed again. Refused (`ib-cycle-closed`) when an
- * ended cycle stands on the answer: it ended the cycle before the latest, or it is dated inside a cycle that has ended.
+ * ended cycle stands on the answer: it ended the cycle before the latest, or it is dated inside a cycle that has ended. An answer dated after a
+ * closed run's close date answers `ib-run-closed-after` (`IbClosedAfterError`) instead.
  */
 export function removeIbSplitAnswer(run: IbRunRow, correctionId: number, deps: IbReadDeps): Promise<void> {
   return withRunLock(run.id, async () => {
@@ -179,7 +183,7 @@ export function removeIbSplitAnswer(run: IbRunRow, correctionId: number, deps: I
     try {
       cycle = landing(parts, answered.effectiveOn, null, ended)
     } catch (e) {
-      throw e instanceof DomainError ? new DomainError('ib-cycle-closed') : e
+      throw e instanceof DomainError && !(e instanceof IbClosedAfterError) ? new DomainError('ib-cycle-closed') : e
     }
     const without: IbParts = { ...parts, corrections: parts.corrections.filter((c) => c.id !== correctionId) }
     checkWrite(parts, without, cycle, answered.effectiveOn, target)

@@ -100,6 +100,10 @@ export const IB_ASSUMED_CATALOG: Record<string, MsgEntry> = {
     en: '{name}  {ticker} — Not booked. Some days could not be assumed, and booking the others first would change the figures. Book those days on the run page first.',
     ko: '{name}  {ticker} — 기록하지 않았습니다. 가정하지 못한 날이 있어, 다른 날을 먼저 기록하면 수치가 달라집니다. 런 페이지에서 그 날들을 먼저 기록하세요.',
   },
+  'ib-closed-after': {
+    en: '{name}  {ticker} was closed on {date}: nothing dated after that day can be booked.',
+    ko: '{name}  {ticker} 런은 {date}에 종료되었습니다. 그 이후 날짜로는 기록할 수 없습니다.',
+  },
   'ib-settle-failed': { en: 'That did not work. Settle on the run page.', ko: '처리하지 못했습니다. 런 페이지에서 확정하세요.' },
   'ib-orders-replace': { en: 'These replace the orders sent earlier today.', ko: '이 주문은 오늘 앞서 보낸 주문을 대체합니다.' },
   'ib-orders-replace-provisional': {

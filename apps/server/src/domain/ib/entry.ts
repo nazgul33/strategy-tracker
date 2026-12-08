@@ -3,7 +3,7 @@ import { parseUsd } from '@st/core/money'
 import { ibReplay, type IbCorrection, type IbFill, type IbMorning } from '@st/strategies/infinite-buying'
 import { ASSUMED_FILL_ID_BASE, isSettled } from './assumed'
 import { bookFault } from './assumed-fit'
-import { asOfDay } from './closed'
+import { asOfDay, refuseAfterClose } from './closed'
 import { endsOnAssumption, ensureCycle } from './cycles'
 import type { IbReadDeps } from './runs'
 import { bookedSliceOf, type IbParts, type IbSlice } from './load'
@@ -86,12 +86,14 @@ export async function endWrite(run: IbRunRow, deps: IbReadDeps, target: ISODate)
 /**
  * The lock. `date` is the date the entry will carry; `belongs` is the cycle of a fill that is edited or deleted, or of an answer that is taken
  * back (the cycle the answer is dated in), null for a new entry.
- * Throws `ib-before-start` for a date before the first cycle, then `ib-cycle-closed` for a fill of a cycle that is not the latest, a date before
+ * Throws `ib-before-start` for a date before the first cycle, `ib-run-closed-after` for a date after a closed run's close date
+ * (`refuseAfterClose`), then `ib-cycle-closed` for a fill of a cycle that is not the latest, a date before
  * the latest cycle's start, or a latest cycle that has ended. Answers the latest cycle, the only one that takes writes; no cycle is reopened.
  */
 export function landing(parts: IbParts, date: ISODate | null, belongs: IbCycleRow | null, ended: boolean): IbCycleRow {
   const { cycles } = parts
   if (date !== null && date < cycles[0]!.startDate) throw new DomainError('ib-before-start')
+  if (date !== null) refuseAfterClose(parts.run, date)
   const latest = cycles.at(-1)!
   if (belongs !== null && belongs.id !== latest.id) throw new DomainError('ib-cycle-closed')
   if (date !== null && date < latest.startDate) throw new DomainError('ib-cycle-closed')
