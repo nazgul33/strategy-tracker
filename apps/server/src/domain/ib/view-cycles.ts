@@ -45,13 +45,18 @@ export function cycleViewOf(parts: IbParts, c: IbCycleRow): IbCycleView {
   }
 }
 
-/** A closed run's cycle lists the splits after its close once, in the cycle that contains the close date; any other run reads as before. */
+/**
+ * A closed run's cycle lists the splits after its close once, in the latest cycle that starts on or before the close date (an ended one whose last
+ * fill is before the close, when the next cycle starts after it, lists them after the ones up to the close); any other run reads as before.
+ */
 function laterSplitsOf(parts: IbParts, c: IbCycleRow, ended: boolean, lastFill: ISODate): IbLaterSplit[] {
   const closedOn = closedOnOf(parts.run)
   if (closedOn === null) return ended ? splitsAfter(parts, c, lastFill) : []
   if (c.startDate > closedOn) return []
   if (!ended || lastFill >= closedOn) return splitsAfter(parts, c, closedOn, null, true)
-  return splitsAfter(parts, c, lastFill, closedOn)
+  const upToClose = splitsAfter(parts, c, lastFill, closedOn)
+  const holdsClose = parts.cycles.filter((x) => x.startDate <= closedOn).at(-1)?.id === c.id
+  return holdsClose ? [...upToClose, ...splitsAfter(parts, c, closedOn, null, true)] : upToClose
 }
 
 /** Ascending seq. */

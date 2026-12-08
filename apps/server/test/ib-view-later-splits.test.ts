@@ -72,6 +72,18 @@ describe('later splits of a closed run', () => {
     expect(dates(p)).toEqual([['2026-12-10'], []])
   })
 
+  test('an ended cycle whose last fill is before the close date, and the next cycle starts after it: the splits after the close are listed on it once, afterClose true', () => {
+    const f = [fill('buy', 9, 110_000n, '2026-12-07'), fill('sell', 9, 120_000n, '2026-12-08')]
+    const cycles = [cycle(), cycle({ id: 2, seq: 2, startDate: '2026-12-11', surplusCents: 900, openFillId: f[1]!.id })]
+    const p = parts({
+      run: run({ status: 'closed', closedOn: '2026-12-09' }), fills: f, cycles,
+      priceSplits: [split('2026-12-09', 2, 1), split('2026-12-10', 3, 1), split('2026-12-13', 2, 1), split('2026-12-15', 1, 10, 'owner')],
+    })
+    expect(dates(p)).toEqual([['2026-12-09', '2026-12-10 after close', '2026-12-13 after close', '2026-12-15 after close'], []])
+    const all = cycleViews(p).flatMap((v) => v.laterSplits.map((s) => s.effectiveOn))
+    expect(new Set(all).size).toBe(all.length)
+  })
+
   test('a cycle that starts after the close date lists none; a closed run with no date, and an active one, read as before', () => {
     const closedEarly = twoCycles({ run: run({ status: 'closed', closedOn: '2026-12-08' }), priceSplits })
     expect(dates(closedEarly)).toEqual([['2026-12-10 after close', '2026-12-13 after close', '2026-12-15 after close'], []])
