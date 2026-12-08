@@ -1,12 +1,12 @@
 # Testing: E2E smoke, Infinite Buying (orders, assumed fills, screenshots)
-Scope: the order of the eleven Infinite Buying steps of the operator smoke, the IB kit they share, and the first three stories (IBTQ: orders, reverse mode, splits and cycles; IBAQ: assumed fills; IBCP: screenshot intake).
+Scope: the order of the thirteen Infinite Buying steps of the operator smoke, the IB kit they share, the first three stories (IBTQ: orders, reverse mode, splits and cycles; IBAQ: assumed fills; IBCP: screenshot intake) and the last two (IBOS: a sell-out over assumed buys; IBFE: a fraction's cash at a cycle's end).
 Read with: [README.md](README.md), [e2e-ib-more.md](e2e-ib-more.md), [e2e-calendar-and-sim.md](e2e-calendar-and-sim.md), [tools.md](tools.md).
-Main code: `scripts/e2e-ib-stories.ts`, `scripts/e2e-ib-kit.ts`, `scripts/e2e-ib.ts`, `scripts/e2e-ib-assumed.ts`, `scripts/e2e-ib-capture.ts`
+Main code: `scripts/e2e-ib-stories.ts`, `scripts/e2e-ib-kit.ts`, `scripts/e2e-ib.ts`, `scripts/e2e-ib-assumed.ts`, `scripts/e2e-ib-capture.ts`, `scripts/e2e-ib-oneshot.ts`, `scripts/e2e-ib-fraction-end.ts`
 
-## The eleven Infinite Buying steps run in order
+## The thirteen Infinite Buying steps run in order
 - Files: `scripts/e2e-ib-stories.ts`
 
-`scripts/e2e-ib-stories.ts` runs the eleven Infinite Buying steps in this order; each lives on a ticker and a run of its own. `scripts/e2e.ts` calls it after the dashboard step and hands it `db.$client` for the candles step.
+`scripts/e2e-ib-stories.ts` runs the thirteen Infinite Buying steps in this order; each lives on a ticker and a run of its own. `scripts/e2e.ts` calls it after the dashboard step and hands it `db.$client` for the candles step.
 
 | # | Step | Ticker | Story |
 | --- | --- | --- | --- |
@@ -21,6 +21,8 @@ Main code: `scripts/e2e-ib-stories.ts`, `scripts/e2e-ib-kit.ts`, `scripts/e2e-ib
 | 9 | `scripts/e2e-ib-split-morning.ts` | IBSM | [a split on its own morning](e2e-ib-more.md#ibsm-a-split-on-its-own-morning) |
 | 10 | `scripts/e2e-ib-split-amend.ts` | IBSA | [a corrected split ratio](e2e-ib-more.md#ibsa-a-corrected-split-ratio) |
 | 11 | `scripts/e2e-ib-delivery.ts` | IBDL | [an undelivered orders message](e2e-ib-more.md#ibdl-an-undelivered-orders-message) |
+| 12 | `scripts/e2e-ib-oneshot.ts` | IBOS | [a sell-out over assumed buys asks once](#ibos-a-sell-out-over-assumed-buys-asks-once) |
+| 13 | `scripts/e2e-ib-fraction-end.ts` | IBFE | [a fraction's cash ends the cycle that held it](#ibfe-a-fractions-cash-ends-the-cycle-that-held-it) |
 
 - Code: `scripts/e2e-ib-stories.ts` (`checkIbStories`)
 
@@ -64,3 +66,15 @@ The keep step (days 11 to 13, which close at 38.00 / 38.40 like the days before 
 - a screenshot of the two rows of day 12 and a fill no order explains, on which "Confirm all" (sent with `keepImage: true`, which it does not read; every answer body the step compares carries `delivered` beside `resent`) writes a record for each fill it books, keeps nothing and lists no entry, and the rejection of the third row deletes the image and the records;
 - a screenshot of the two rows of day 13 whose main row is rejected with `keepImage: true` (the screenshot is kept, its entry lists the rejected fill and the list shows `imageKept: true` on the average row that waits), and that row confirmed with no `keepImage` (the screenshot stays kept, the entry has both fills).
 - Code: `scripts/e2e-ib-capture.ts` (`checkIbCapture`), `scripts/e2e-ib-capture-kit.ts` (`makeCaptureKit`, `seenOf`), `scripts/e2e-ib-capture-more.ts` (`checkCaptureDays`), `scripts/e2e-ib-capture-total.ts` (`checkCaptureTotals`), `scripts/e2e-ib-capture-keep.ts` (`checkCaptureKeep`)
+
+## IBOS: a sell-out over assumed buys asks once
+- Files: `scripts/e2e-ib-oneshot.ts`, `scripts/e2e-ib-fills-msg.ts`, `scripts/e2e-ib-delivery.ts`
+
+The twelfth step (G8, the one-step end; `scripts/e2e-ib-stories.ts` calls it after the undelivered-message step), on ticker IBOS (20 splits, pool 2000.00, cost 0) over five trading days from the one after IBDL's (`DAY` of `scripts/e2e-ib-delivery.ts`, now exported; the story's own days are `S` of `scripts/e2e-ib-oneshot.ts`), on the IB kit with the fills step's prices (closes 40.00, 40.00, 38.00, 38.00, so every assumption is forced) and the fills step's ledger helpers; every orders message is compared whole against one built from the story's ledger (`ordersMessage` of `scripts/e2e-ib-fills-msg.ts`, whose `run` field names the run when it is not IBFV's). Day 1: the first buy is sent and 2 sh are typed at 40.00. Days 2 and 3: the orders go out and their closes fill the main row and the average row as assumed, with nothing settled (day 3's and day 4's messages explain them line by line). Day 4 at 10:00, with two open assumed days that hold buys only: a typed sell of every share the books count (6 sh) answers 409 `ib-cycle-ends` and not `ib-settle-first`: `endsOn` day 5, `seq` 1, `book` both days with their assumed buys in place order, a 12-hex `token`, `leaves` empty; nothing is written (the fills, the marks, the cycle list) or sent. The same request with the 409's token as `acceptCycleEnd` is 201 `{ id }`, sends nothing, and books the four assumed fills with source `assumed`, marks both days `assumed`, stores the sale as `manual` and writes a `close` record (`lastSettle.how` `close`, not undoable, `blockedBy` `ended-cycle`). Day 5's job opens cycle 2 on those books (the pool capped at 2000.00, the rest of the reserve as surplus) and sends its first buy, one message, whole.
+- Code: `scripts/e2e-ib-oneshot.ts` (`checkOneStepEnd`, `S`), `scripts/e2e-ib-fills-msg.ts` (`ordersMessage`), `scripts/e2e-ib-delivery.ts` (`DAY`)
+
+## IBFE: a fraction's cash ends the cycle that held it
+- Files: `scripts/e2e-ib-fraction-end.ts`
+
+The thirteenth and last step (G8; the fraction's cash, the end morning and the split bound), on ticker IBFE (20 splits, pool 2000.00, cost 0) over three trading days from the one after IBOS's last, on the IB kit with the provider's 1-for-10 split dated day 2 (the kit's `splits`; closes as traded 10.00, then 100.00). Day 0: the run is created, so cycle 1 starts before the first fill. Day 1: 9 sh are typed at 10.00 and a split entered by hand dated day 0 (between the cycle's start and its first fill) is 422 `{ error: 'ib-split-before-fills', earliest: <day 1> }`, nothing recorded or answered; this runs while cycle 1 is still the latest cycle, because once cycle 2 has opened the bound is its start. Day 2: the provider's split is recorded through `k.recordReported` and announced once, naming the run (`renderSplitRecorded`); the run assumes it, 9 sh being 0.9 of a share, and cycle 1 stays the only, open cycle. `POST /corrections` `{ kind: 'manual', effectiveOn: day 2, shares: 0, amountCents: 1234 }` is 409 `ib-cycle-ends` (`endsOn` day 2, `seq` 1, empty `book`, a token, nothing written, read between the two requests through `k.acceptEnd`'s `between`) and 201 with the token. `GET /cycles`: cycle 1 `ended`, `realizedCents` 1234 less the nine shares' cost (9000) = −7766, cycle 2 starting on day 2 with `poolCents` 200000 − 9000 + 1234 = 192234 and no surplus. `GET /corrections` lists the whole row with `cycleSeq` 1 and `answersSplit` false (the ended cycle stands on it), `recordedRatio` 1:10. A second `manual` with cash dated day 2 is 422 `{ error: 'ib-end-morning-closed' }` on the web route, and the "Split as assumed" button of that morning (`ib:s:<run>:<day 2>`, pressed through `makeIbActions`) replies `ib-split-already`, "That split is already answered."; neither writes anything. The run is closed at the end.
+- Code: `scripts/e2e-ib-fraction-end.ts` (`checkFractionEnd`)

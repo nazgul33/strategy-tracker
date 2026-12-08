@@ -8,7 +8,9 @@ import { checkIbAssumed } from './e2e-ib-assumed'
 import { checkIbCandles } from './e2e-ib-candles'
 import { checkIbCapture } from './e2e-ib-capture'
 import { checkIbDelivery } from './e2e-ib-delivery'
+import { checkFractionEnd } from './e2e-ib-fraction-end'
 import { checkIbFills } from './e2e-ib-fills'
+import { checkOneStepEnd } from './e2e-ib-oneshot'
 import { checkIbPrice } from './e2e-ib-price'
 import { checkIbReverse } from './e2e-ib-reverse'
 import { checkIbSplitAmend } from './e2e-ib-split-amend'
@@ -28,4 +30,6 @@ export async function checkIbStories(c: E2eCtx, dayDeps: DayDeps, httpDeps: Http
   await checkIbSplitMorning(c, dayDeps, httpDeps, sent) // a split on its own morning: a pre-market jump held, answered, replaced, fixed with cash; a fractional move told
   await checkIbSplitAmend(c, dayDeps, httpDeps, sent) // a split whose ratio is corrected: told, the run's changed orders sent once with the replace line
   await checkIbDelivery(c, dayDeps, httpDeps, sent) // an orders message that reached no chat: shown on the run page, sent again by the web resend and by the next pass
+  await checkOneStepEnd(c, dayDeps, httpDeps, sent) // a typed sell-out over assumed buys asks once and books them with the token; the next order day opens cycle 2
+  await checkFractionEnd(c, dayDeps, httpDeps, sent) // a reverse split's cash for the fraction ends the cycle that held it: asked once, its result and the next pool, the end morning closed, a split dated before the first fill refused
 }
