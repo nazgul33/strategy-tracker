@@ -1,7 +1,7 @@
 import type { ISODate } from '@st/core'
 import type { IbCorrection, IbPriceSplit } from '@st/strategies/infinite-buying'
 import type { PriceSplitRow } from '../repo-types'
-import { afterClose, closedOnOf, type ClosedRun } from './closed'
+import { afterClose, closedOnOf, isAfterClose, type ClosedRun } from './closed'
 import type { IbParts } from './load'
 import type { IbCorrectionRow } from './repo-types'
 
@@ -84,7 +84,7 @@ export function priceSplitsOf(priceSplits: readonly PriceSplitRow[], corrections
     const answer = splitAnswerOn(corrections, s.effectiveOn)
     return {
       effectiveOn: s.effectiveOn, ratioNum: s.numerator, ratioDen: s.denominator, adjusted: s.source === 'provider',
-      denied: (closedOn !== null && s.effectiveOn > closedOn && answer === null) || answer?.kind === 'none',
+      denied: (isAfterClose(closedOn, s.effectiveOn) && answer === null) || answer?.kind === 'none',
     }
   })
 }

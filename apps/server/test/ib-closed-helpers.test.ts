@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { DomainError } from '@st/core'
-import { afterClose, asOfDay, closedOnOf, countsOn, refuseAfterClose, refuseClosed, type ClosedRun } from '../src/domain/ib/closed'
+import { afterClose, asOfDay, isAfterClose, closedOnOf, countsOn, refuseAfterClose, refuseClosed, type ClosedRun } from '../src/domain/ib/closed'
 import { IbClosedAfterError } from '../src/domain/ib/write-errors'
 
 const closed = (closedOn: string | null): ClosedRun => ({ status: 'closed', closedOn })
@@ -13,6 +13,10 @@ describe('closed run helpers', () => {
     expect(closedOnOf(active)).toBeNull()
     expect(closedOnOf(paused)).toBeNull()
     expect(closedOnOf(closed(null))).toBeNull()
+  })
+
+  test('isAfterClose: the date alone; false on the close date and with none', () => {
+    expect([isAfterClose('2026-12-08', '2026-12-08'), isAfterClose('2026-12-08', '2026-12-09'), isAfterClose(null, '2030-01-01')]).toEqual([false, true, false])
   })
 
   test('afterClose: false on the close date, true the day after (C2)', () => {
