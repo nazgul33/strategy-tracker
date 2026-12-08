@@ -55,7 +55,7 @@ export function useFillWrite(onDone: () => void): {
         if (sent !== undefined && !isEarlyLoss(err)) accepted.current = null;
         throw err;
       }
-    });
+    }, accepted.current?.key === key ? accepted.current.token : undefined);
 
   const attempt = async (key: string, request: (accept: IbAccept) => Promise<unknown>, deleting: boolean, acceptEarlyLoss: boolean) => {
     setBusy(true);
