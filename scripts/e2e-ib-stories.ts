@@ -7,6 +7,7 @@ import { checkIb } from './e2e-ib'
 import { checkIbAssumed } from './e2e-ib-assumed'
 import { checkIbCandles } from './e2e-ib-candles'
 import { checkIbCapture } from './e2e-ib-capture'
+import { checkIbClosed } from './e2e-ib-closed'
 import { checkIbDelivery } from './e2e-ib-delivery'
 import { checkFractionEnd } from './e2e-ib-fraction-end'
 import { checkIbFills } from './e2e-ib-fills'
@@ -32,4 +33,5 @@ export async function checkIbStories(c: E2eCtx, dayDeps: DayDeps, httpDeps: Http
   await checkIbDelivery(c, dayDeps, httpDeps, sent) // an orders message that reached no chat: shown on the run page, sent again by the web resend and by the next pass
   await checkOneStepEnd(c, dayDeps, httpDeps, sent) // a typed sell-out over assumed buys asks once and books them with the token; the next order day opens cycle 2
   await checkFractionEnd(c, dayDeps, httpDeps, sent) // a reverse split's cash for the fraction ends the cycle that held it: asked once, its result and the next pool, the end morning closed, a split dated before the first fill refused
+  await checkIbClosed(c, dayDeps, httpDeps, sent) // a closed run is a record: its books and closes frozen at the close date, later splits listed, writes after it refused, the other run's owner split kept
 }

@@ -30,7 +30,7 @@ const CASH_CENTS = 1234
 const days: ISODate[] = [nextTradingDay(S(5))]
 while (days.length < 3) days.push(nextTradingDay(days.at(-1)!))
 /** The n-th trading day of the story (0 to 2), from the one after the one-step end step's last. */
-const E = (n: number): ISODate => days[n]!
+export const E = (n: number): ISODate => days[n]!
 
 /** Runs the evening job of `day`, checks that it stored the close of IBFE, and leaves the clock at 17:05 that day. */
 async function eve(k: IbKit, day: ISODate): Promise<void> {
