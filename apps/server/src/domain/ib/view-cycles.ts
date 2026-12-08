@@ -10,7 +10,7 @@ export interface IbLaterSplit { effectiveOn: ISODate; ratioNum: number; ratioDen
 export interface IbCycleView {
   id: number; seq: number; startDate: ISODate; endDate: ISODate | null; poolCents: number; surplusCents: number; splits: number; volatilityPpm: number
   costPpm: number; feesCents: number; realizedCents: number; ended: boolean
-  /** The recorded splits dated after `endDate`, oldest first: an ended cycle's figures are in the shares of its own days. None for the open cycle. */
+  /** The recorded splits dated after `endDate`, oldest first (an ended cycle's figures are in the shares of its own days); a closed run's splits after its close date on the cycle that holds it, `afterClose` true (`laterSplitsOf`). None for an open cycle of a live run. */
   laterSplits: IbLaterSplit[]
 }
 /**
