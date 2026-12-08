@@ -13,6 +13,7 @@
  *              fake has (`stored`, nothing sent, the plan final with the orders not sent), answers `final` the second time, and "Resend" then
  *              sends the orders once. The story's HTTP deps get `askSplits` and `fetchPreMarketPrice` for the step's length only.
  */
+import { renderIbPausedDay } from '../packages/telegram/src/ib'
 import { t } from '../packages/telegram/src/i18n'
 import { askTickerSplits } from '../apps/server/src/pipeline/ib-day'
 import { jsonOf } from './e2e-ctx'
@@ -30,6 +31,7 @@ export async function checkCandlesEnd(k: CandlesKit): Promise<void> {
   c.ok((await k.send('PATCH', `/ib/runs/${k.state.id}`, { status: 'closed' })).status === 200, `the run of ${CN} is closed`)
 }
 
+const pausedLine = (days: number): string => renderIbPausedDay({ name: CN_NAME, ticker: CN, days }, 'en')
 const uncertainLine = (o: { shares: number; price: bigint }): string =>
   t('ib-assumed-uncertain', 'en', { side: t('ib-side-sell', 'en'), type: t('ib-type-limit', 'en'), shares: o.shares, price: px(o.price), kind: t('ib-kind-take-profit', 'en') })
 const seenLine = (o: { shares: number; price: bigint }, time: string): string =>
@@ -129,7 +131,8 @@ async function referencePrices(k: CandlesKit): Promise<void> {
   k.clock(day, '04:00')
   c.ok((await k.send('PATCH', `/ib/runs/${id}`, { status: 'paused' })).status === 200, 'PATCH paused before the 04:30 job -> 200')
   const pass = await k.pass(day, '04:30')
-  c.ok(pass.counts.sent === 0 && pass.msgs.length === 0 && (await k.sentRows(day)).length === 0 && (await repos.ibRefPriceRepo.get(CN, day)) === null, `the paused run is sent nothing and has no reference price: ${JSON.stringify(pass.counts)}`)
+  c.ok(pass.counts.sent === 0 && pass.msgs.length === 1 && pass.msgs[0] === pausedLine(2) && (await k.sentRows(day)).length === 0 && (await repos.ibRefPriceRepo.get(CN, day)) === null,
+    `the paused run is sent no orders and has no reference price; the paused line is the only message: ${JSON.stringify(pass.counts)}`)
   k.candle(day, '04:00', usd('9.25'), 925)
   const stored = await k.collect(day, '04:33')
   const storedRef = await repos.ibRefPriceRepo.get(CN, day)
@@ -165,7 +168,8 @@ async function fetchReference(k: CandlesKit): Promise<void> {
     k.clock(day, '04:00')
     c.ok((await k.send('PATCH', `/ib/runs/${id}`, { status: 'paused' })).status === 200, 'PATCH paused before the 04:30 job on day 13 -> 200')
     const pass = await k.pass(day, '04:30')
-    c.ok(pass.counts.sent === 0 && pass.msgs.length === 0 && (await k.sentRows(day)).length === 0 && (await repos.ibRefPriceRepo.get(CN, day)) === null, `day 13: the paused run is sent nothing and has no reference price: ${JSON.stringify(pass.counts)}`)
+    c.ok(pass.counts.sent === 0 && pass.msgs.length === 1 && pass.msgs[0] === pausedLine(3) && (await k.sentRows(day)).length === 0 && (await repos.ibRefPriceRepo.get(CN, day)) === null,
+      `day 13: the paused run is sent no orders and has no reference price; the paused line is the only message: ${JSON.stringify(pass.counts)}`)
     k.clock(day, '06:00')
     c.ok((await k.send('PATCH', `/ib/runs/${id}`, { status: 'active' })).status === 200, 'PATCH active at 06:00 -> 200')
     const before = await k.detail()

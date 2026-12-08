@@ -112,6 +112,16 @@ export const IB_ASSUMED_CATALOG: Record<string, MsgEntry> = {
   },
   'ib-status-assumed': { en: '{n} days to settle on the run page.', ko: '런 페이지에서 확정할 날이 {n}일 있습니다.' },
   'ib-status-assumed-one': { en: '1 day to settle on the run page.', ko: '런 페이지에서 확정할 날이 1일 있습니다.' },
+  'ib-paused-day': {
+    en: '⏸ {name}  {ticker} — paused, so no orders go out today. {n} days wait to be settled on the run page.',
+    ko: '⏸ {name}  {ticker} — 일시정지 중이라 오늘은 주문을 보내지 않습니다. 런 페이지에서 확정할 날이 {n}일 있습니다.',
+  },
+  'ib-paused-day-one': {
+    en: '⏸ {name}  {ticker} — paused, so no orders go out today. 1 day waits to be settled on the run page.',
+    ko: '⏸ {name}  {ticker} — 일시정지 중이라 오늘은 주문을 보내지 않습니다. 런 페이지에서 확정할 날이 1일 있습니다.',
+  },
+  'ib-status-paused': { en: 'Paused: no orders go out.', ko: '일시정지: 주문을 보내지 않습니다.' },
+  'ib-status-held': { en: 'Paused for a possible split: answer it on the run page.', ko: '분할 가능성으로 일시정지: 런 페이지에서 답하세요.' },
   'ib-cycle-ends-head': {
     en: '{name} ({ticker}): this ends cycle {seq} and starts the next one on {date}. It cannot be undone, and nothing of cycle {seq} can be changed afterwards.',
     ko: '{name} ({ticker}): 이 기록으로 {seq}번째 사이클이 끝나고 {date}에 다음 사이클이 시작됩니다. 되돌릴 수 없으며, 이후에는 {seq}번째 사이클의 어떤 것도 바꿀 수 없습니다.',

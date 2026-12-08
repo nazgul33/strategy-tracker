@@ -214,7 +214,7 @@ describe('star percent', () => {
 })
 
 describe('renderIbStatus', () => {
-  const v = { runId: 200001, ticker: 'SOXL', shares: 8, cashCents: 513_120, kind: 'first-half', reverseDay: 0, t: '1.000', assumedDays: 0, waitingCount: 0 }
+  const v = { runId: 200001, ticker: 'SOXL', shares: 8, cashCents: 513_120, kind: 'first-half', reverseDay: 0, t: '1.000', assumedDays: 0, waitingCount: 0, paused: null }
   test('with a log: the run, the books, the day kind and T', () => {
     const out = renderIbStatus(v, 'en')
     expect(out).toContain('IB run #200001 SOXL')
