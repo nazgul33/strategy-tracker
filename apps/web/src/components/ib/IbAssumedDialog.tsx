@@ -129,6 +129,8 @@ export function IbAssumedDialog({ runId, day, closePending = false, costPpm, tak
     sending.current = true;
     setBusy(true);
     setError(null);
+    // The step makes room for what the re-send may answer (a changed cycle end shows its warning on top, alone).
+    if (early !== undefined) setLost(null);
     let sent = early?.token;
     try {
       const booked = await withAccept((acceptCycleEnd) => {
@@ -150,7 +152,6 @@ export function IbAssumedDialog({ runId, day, closePending = false, costPpm, tak
       if (needsReread(err)) onSaved({ resent: false, delivered: false });
       setError(ibWriteErrorText(err, t));
     } finally {
-      if (early !== undefined) setLost(null);
       sending.current = false;
       setBusy(false);
     }

@@ -73,6 +73,7 @@ describe('IbFillDialog changed cycle end', () => {
     expect(flags(2).acceptCycleEnd).toBe(CYCLE_ENDS_BODY.token);
     expect(flags(2).acceptEarlyLoss).toBe(true);
     expect(byId('ibCycleEndChanged')!.textContent).toBe(lookup('en', 'ib.cycleEnd.changed'));
+    expect(byId('ibEarlyLoss')).toBeNull();
 
     post.status = 201;
     post.json = { id: 13 };

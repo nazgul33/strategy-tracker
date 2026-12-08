@@ -117,4 +117,20 @@ describe('IbPendingRows early loss', () => {
     expect(byId('ibEarlyLoss')).toBeNull();
     expect(changed).toBe(1);
   });
+
+  it('Save anyway answered by a changed 409 ib-cycle-ends shows the warning with the changed line, and the early-loss step is gone from under it', async () => {
+    confirm.json = CYCLE_ENDS_BODY;
+    await h.clickId('ibPendingConfirm-41');
+    confirm.json = LOST;
+    await h.click('Accept');
+    expect(byId('ibEarlyLoss')).not.toBeNull();
+
+    confirm.json = { ...CYCLE_ENDS_BODY, token: 'fedcba987654' };
+    await h.clickId('ibEarlyLossAccept');
+    expect(calls).toHaveLength(3);
+    expect(calls[2]!.body).toEqual({ ...SEEN_41, acceptCycleEnd: CYCLE_ENDS_BODY.token, acceptEarlyLoss: true });
+    expect(byId('ibCycleEnd')).not.toBeNull();
+    expect(text('ibCycleEndChanged')).toBe(en('ib.cycleEnd.changed'));
+    expect(byId('ibEarlyLoss')).toBeNull();
+  });
 });

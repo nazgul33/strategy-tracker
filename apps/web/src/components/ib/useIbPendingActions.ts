@@ -76,6 +76,8 @@ export function useIbPendingActions(
   const decide = (row: IbPendingDto, action: 'confirm' | 'reject', keepImage?: boolean, early?: { token: string | undefined }) =>
     exclusive(row.id, async () => {
       clearNotes();
+      // The step makes room for what the re-send may answer (a changed cycle end shows its warning on top, alone).
+      if (early !== undefined) setLost(null);
       setRowErrors((prev) => ({ ...prev, [row.id]: '' }));
       let sent = early?.token;
       try {
@@ -103,8 +105,6 @@ export function useIbPendingActions(
           setPanelError(errorText(err, t, 'ibErr'));
           await refresh();
         }
-      } finally {
-        if (early !== undefined) setLost(null);
       }
     });
 
@@ -117,8 +117,8 @@ export function useIbPendingActions(
 
   // An answer that says the press stopped at a day that would end the cycle opens the same warning as a refusal of a write does. On Accept the
   // press is made again with the stop's token and day (the days booked before the stop are counted in the summary of every press); on Cancel
-  // the newest stopped answer is shown. After an accepted press a stop on that day or an earlier one asks again, headed by the changed line; a
-  // stop on a later day is the second end, shown as its stop line with no dialog. A press that fails after a stop keeps the booked count of the
+  // the newest stopped answer is shown. After an accepted press a stop of the same cycle (the same `seq`, whatever its day) is a changed end and
+  // asks again, headed by the changed line; a stop of a higher `seq` is the next cycle's end, shown as its stop line with no dialog. A press that fails after a stop keeps the booked count of the
   // presses before it in the summary, beside the error.
   const confirmAll = () =>
     exclusive('all', async () => {
@@ -135,7 +135,7 @@ export function useIbPendingActions(
           );
           const ends = result.cycleEnds;
           if (ends === null) return result;
-          if (stopped.at !== null && ends.date > stopped.at.date) return result;
+          if (stopped.at !== null && ends.seq > stopped.at.seq) return result;
           stopped.carried = stopped.carried === null ? result : addPress(stopped.carried, result);
           stopped.at = ends;
           throw new ApiError(409, 'ib-cycle-ends', { ...ends });

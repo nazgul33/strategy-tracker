@@ -60,6 +60,8 @@ export function useFillWrite(onDone: () => void): {
   const attempt = async (key: string, request: (accept: IbAccept) => Promise<unknown>, deleting: boolean, acceptEarlyLoss: boolean) => {
     setBusy(true);
     setError(null);
+    // The step makes room for what the re-send may answer (a changed cycle end shows its warning on top, alone).
+    if (acceptEarlyLoss) setLost(null);
     try {
       const done = await write(key, (accept) => request(acceptEarlyLoss ? { ...accept, acceptEarlyLoss: true } : accept));
       if (done !== null) onDone();
@@ -67,7 +69,6 @@ export function useFillWrite(onDone: () => void): {
       if (!acceptEarlyLoss && isEarlyLoss(err)) setLost({ dates: datesOf(err.body), deleting, retry: () => void attempt(key, request, deleting, true) });
       else setError(ibWriteErrorText(err, t));
     } finally {
-      if (acceptEarlyLoss) setLost(null);
       setBusy(false);
     }
   };

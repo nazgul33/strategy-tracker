@@ -1,5 +1,5 @@
-// "Confirm all" and the end token: the accepted press carries the stop's token and day, a stop on that day or an earlier one asks again (headed
-// by the changed line), and an accepted press that fails keeps the first press's booked count in the summary beside the error.
+// "Confirm all" and the end token: the accepted press carries the stop's token and day, a stop of the same cycle (the same seq, whatever its
+// day) asks again (headed by the changed line), a stop of a higher seq is the next cycle's end, and an accepted press that fails keeps the first press's booked count in the summary beside the error.
 // react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register().
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
@@ -105,6 +105,27 @@ describe('IbPendingRows Confirm all token', () => {
     expect(calls[2]!.body).toEqual({ acceptCycleEnd: NEW_TOKEN, acceptCycleEndOn: '2026-12-10' });
     expect(byId('ibCycleEnd')).toBeNull();
     expect(lines()).toEqual([en('ib.confirmAll.booked', { n: 4 }), en('ib.assumed.resultResent')]);
+  });
+
+  it('a stop of the same cycle (the same seq) on a later date re-asks with the changed line: the end moved, it is not the next cycle', async () => {
+    await h.clickId('ibPendingConfirmAll');
+    confirmAll.json = { ...STOPPED, cycleEnds: { ...ENDS, date: '2026-12-11', endsOn: '2026-12-11', token: NEW_TOKEN } };
+    await h.click('Accept');
+    expect(calls).toHaveLength(2);
+    expect(text('ibCycleEndChanged')).toBe(en('ib.cycleEnd.changed'));
+    expect(byId('ibConfirmAllSummary')).toBeNull();
+    confirmAll.json = DONE;
+    await h.click('Accept');
+    expect(calls[2]!.body).toEqual({ acceptCycleEnd: NEW_TOKEN, acceptCycleEndOn: '2026-12-11' });
+  });
+
+  it('a stop of a higher seq, even on the same date, is the next cycle\'s end: its stop line, no dialog', async () => {
+    await h.clickId('ibPendingConfirmAll');
+    confirmAll.json = { ...STOPPED, cycleEnds: { ...ENDS, seq: 3, token: NEW_TOKEN } };
+    await h.click('Accept');
+    expect(calls).toHaveLength(2);
+    expect(byId('ibCycleEnd')).toBeNull();
+    expect(lines()).toEqual([en('ib.confirmAll.booked', { n: 2 }), 'Stopped at 2026-12-10: booking it ends cycle 3.']);
   });
 
   it('a stop on an earlier date after the accepted press re-asks too', async () => {
