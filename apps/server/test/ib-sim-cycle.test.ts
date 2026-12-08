@@ -12,7 +12,7 @@ const D1: ISODate = '2027-03-01'
 const [D2, D3] = days(D1, 2) as [ISODate, ISODate]
 
 const run: IbRunRow = {
-  id: 0, strategyKey: INFINITE_BUYING, ticker: 'SIMQ', name: 'sim', costPpm: COST_PPM, status: 'active', createdAt: '', ...simSettings(), holdReason: null, assumeFrom: D1,
+  id: 0, strategyKey: INFINITE_BUYING, ticker: 'SIMQ', name: 'sim', costPpm: COST_PPM, status: 'active', createdAt: '', ...simSettings(), holdReason: null, assumeFrom: D1, closedOn: null,
 }
 const cycle1: IbCycleRow = {
   id: 1, runId: 0, seq: 1, startDate: D1, poolCents: 100_000, surplusCents: 0, splits: 20, volatilityPpm: 100_000, costPpm: COST_PPM, openFillId: 0, createdAt: '',

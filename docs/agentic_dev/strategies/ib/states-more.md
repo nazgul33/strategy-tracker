@@ -167,3 +167,10 @@ stateDiagram-v2
 | undoable | locked | its cycle ends or is no longer the latest: 422 `ib-cycle-closed` | `undoIbSettle` |
 | undoable | (deleted) | `DELETE /api/ib/runs/:id/settles/:settleId`: the record, its fills and its marks in one transaction, its days assumed again; 422 `ib-undo-ends-cycle` when the cycle would end without them ([Undo](settles.md#undo-the-latest-settle)) | `undoIbSettle`, `undo` |
 - Code: `apps/server/src/db/schema-ib.ts` (`ibSettles`, `ibSettledDays`), `apps/server/src/db/repos-ib-settle.ts` (`writeSettle`, `writeClosing`, `latestForCycle`, `undo`), `apps/server/src/domain/ib/settle-undo.ts` (`undoIbSettle`, `hasLaterEntry`, `lastSettleView`)
+
+## A closed run as a record
+`ib_runs.closed_on` is the New York calendar date a run was closed, `IbRunRow.closedOn` (`null` for a run that is not closed). It is set once, in the write that closes: `setIbStatus` passes `now.today` (not `orderDay`: a run closed on a Friday evening closed on that Friday) to `updateStatus`, which for `closed` writes `closed_on = COALESCE(closed_on, :closedOn)` in the transaction that writes the status; any other status leaves it, and `closed` has no way out, so it never changes. `closedOn` is on the run of `GET /api/ib/runs/:id` and of the list ([the routes](api.md#runs)).
+- A closed row with no date can only be made by a test that closes through the repo without the fourth argument. It reads as having no close date: no cut-off and no date gate, and it is not counted by other runs.
+- Migration `0042` backfills the runs closed before it with an estimate, the greatest of the latest cycle's start, the last `morning` or `resend` row and the last fill ([the migration](../../shared/migrations.md#0042-the-day-an-ib-run-was-closed)); a lower bound of the real day.
+- Code: `apps/server/src/db/schema-ib.ts` (`ibRuns`), `apps/server/src/db/repos-ib.ts` (`updateStatus`), `apps/server/src/domain/ib/runs.ts` (`setIbStatus`)
+- Tests: `apps/server/test/db-ib-closed-on.test.ts`, `apps/server/test/ib-fakes-closed-on.test.ts`, `apps/server/test/http-ib-close-date.test.ts`

@@ -34,7 +34,7 @@ const ibRunColumns = {
   takeProfitPpm: s.ibRuns.takeProfitPpm, takeProfitType: s.ibRuns.takeProfitType, acceptancePpm: s.ibRuns.acceptancePpm,
   firstBigPpm: s.ibRuns.firstBigPpm, midBigPpm: s.ibRuns.midBigPpm, ladderCoverPpm: s.ibRuns.ladderCoverPpm, ladderMaxRows: s.ibRuns.ladderMaxRows,
   holdReason: s.ibRuns.holdReason, assumeFrom: s.ibRuns.assumeFrom, reverseAboveTenths: s.ibRuns.reverseAboveTenths,
-  reverseOnPrice: s.ibRuns.reverseOnPrice,
+  reverseOnPrice: s.ibRuns.reverseOnPrice, closedOn: s.ibRuns.closedOn,
 }
 
 // drizzle wraps the driver error: the code and key name are on `.cause`.
@@ -76,12 +76,15 @@ export function getIbRepos(db: Db): IbRepos {
         throw e
       }
     },
-    async updateStatus(id, status, holdReason) {
+    async updateStatus(id, status, holdReason, closedOn) {
       await db.transaction(async (tx) => {
         const has = await tx.select({ runId: s.ibRuns.runId }).from(s.ibRuns).where(eq(s.ibRuns.runId, id))
         if (has.length === 0) return
         await tx.update(s.strategyRuns).set({ status }).where(eq(s.strategyRuns.id, id))
-        await tx.update(s.ibRuns).set({ holdReason }).where(eq(s.ibRuns.runId, id))
+        await tx.update(s.ibRuns).set({
+          holdReason,
+          ...(status === 'closed' && closedOn !== undefined ? { closedOn: sql`COALESCE(${s.ibRuns.closedOn}, ${closedOn})` } : {}),
+        }).where(eq(s.ibRuns.runId, id))
       })
     },
     async updateSettings(id, v, costPpm, rewrite) {

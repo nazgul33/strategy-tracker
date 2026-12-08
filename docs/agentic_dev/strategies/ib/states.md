@@ -28,7 +28,7 @@ stateDiagram-v2
 | `paused` | `active` | the owner's resume, which closes the open hold; refused 409 `ib-split-hold` while held | `setIbStatus` |
 | `active` | held | a [split hold](split-holds.md#a-split-hold-and-what-raised-it) (`closes`, `missing` or `premarket`) | `pauseForSplit` |
 | held | `active` | an answer that [covers](split-holds.md#which-answer-covers-a-hold) the hold, or a recorded split that [explains](split-holds.md#a-recorded-split-releases-the-holds-it-explains) it | `releaseSplitHold`, `releaseExplainedHold` |
-| any but `closed` | `closed` | close, which closes the open hold and clears `hold_reason` | `setIbStatus` |
+| any but `closed` | `closed` | close, which closes the open hold, clears `hold_reason` and [stores the day](states-more.md#a-closed-run-as-a-record) | `setIbStatus` |
 | `closed` | (none) | final: 409 `invalid transition` | `RUN_TRANSITIONS` |
 
 A paused or held run's plan is blocked `paused` ([plan blocked](#plan-blocked)); every status keeps a day whose orders went out assumed ([the day itself](assumed.md#the-day-itself-early-take-profits)).

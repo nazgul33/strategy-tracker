@@ -157,7 +157,7 @@ export function setIbStatus(run: IbRunRow, status: RunStatus, deps: IbReadDeps):
       if (status === 'active' && current.holdReason !== null) return 'split-hold'
       await repos.ibHoldRepo.closeOpen(current.id, orderDay(now))
     }
-    await repos.ibRunRepo.updateStatus(current.id, status, null)
+    await repos.ibRunRepo.updateStatus(current.id, status, null, status === 'closed' ? now.today : undefined)
     return 'ok'
   })
 }

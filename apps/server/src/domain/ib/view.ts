@@ -29,6 +29,8 @@ export interface IbRunView {
   holdReason: 'split-suspected' | null; settings: IbSettings
   /** The first day the run assumes fills for; null: it assumes none. */
   assumeFrom: ISODate | null
+  /** The New York date the run was closed; null for a run that is not closed. */
+  closedOn: ISODate | null
 }
 export interface IbPlanView {
   date: ISODate; provisional: boolean
@@ -110,7 +112,7 @@ export interface IbRunSummary extends IbRunView {
 
 export function runView(r: IbRunRow): IbRunView {
   return {
-    id: r.id, name: r.name, ticker: r.ticker, status: r.status, costPpm: r.costPpm, createdAt: r.createdAt, holdReason: r.holdReason, assumeFrom: r.assumeFrom,
+    id: r.id, name: r.name, ticker: r.ticker, status: r.status, costPpm: r.costPpm, createdAt: r.createdAt, holdReason: r.holdReason, assumeFrom: r.assumeFrom, closedOn: r.closedOn,
     settings: {
       splits: r.splits, poolCents: r.poolCents, volatilityPpm: r.volatilityPpm, takeProfitPpm: r.takeProfitPpm, takeProfitType: r.takeProfitType,
       acceptancePpm: r.acceptancePpm, firstBigPpm: r.firstBigPpm, midBigPpm: r.midBigPpm, ladderCoverPpm: r.ladderCoverPpm, ladderMaxRows: r.ladderMaxRows,

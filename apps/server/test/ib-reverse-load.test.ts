@@ -82,7 +82,7 @@ describe('the orders message', () => {
 describe('nextCycle and the closed cycle', () => {
   const run = (over: Partial<IbRunRow> = {}): IbRunRow => ({
     id: 1, strategyKey: 'infinite-buying', ticker: 'TQQQ', name: 'ib', costPpm: 0, status: 'active', createdAt: 'x',
-    ...defaultIbSettings('TQQQ', 200_000), splits: 20, holdReason: null, assumeFrom: null, ...over,
+    ...defaultIbSettings('TQQQ', 200_000), splits: 20, holdReason: null, assumeFrom: null, closedOn: null, ...over,
   })
   const prev: IbCycleRow = {
     id: 1, runId: 1, seq: 1, startDate: '2026-12-07', poolCents: 200_000, surplusCents: 0, splits: 20, volatilityPpm: 150_000, costPpm: 0, openFillId: 0, createdAt: 'x',
@@ -115,7 +115,7 @@ describe('nextCycle and the closed cycle', () => {
 describe('the price trigger box', () => {
   const run = (over: Partial<IbRunRow> = {}): IbRunRow => ({
     id: 1, strategyKey: 'infinite-buying', ticker: 'TQQQ', name: 'ib', costPpm: 0, status: 'active', createdAt: 'x',
-    ...defaultIbSettings('TQQQ', 200_000), splits: 20, holdReason: null, assumeFrom: null, ...over,
+    ...defaultIbSettings('TQQQ', 200_000), splits: 20, holdReason: null, assumeFrom: null, closedOn: null, ...over,
   })
   const prev: IbCycleRow = {
     id: 1, runId: 1, seq: 1, startDate: '2026-12-07', poolCents: 200_000, surplusCents: 0, splits: 20, volatilityPpm: 150_000, costPpm: 0, openFillId: 0, createdAt: 'x',

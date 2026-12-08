@@ -39,7 +39,7 @@ IB tables carry the `ib_` prefix; the simulator's are `ib_sim_`.
 | File | Covers | Main code |
 | --- | --- | --- |
 | [states.md](states.md) | Run, cycle, mode, day, plan blocked, reference price | `apps/server/src/domain/ib/view.ts` |
-| [states-more.md](states-more.md) | Split and answer, pair, hold, waiting row, settle record | `apps/server/src/db/schema-ib.ts` |
+| [states-more.md](states-more.md) | Split and answer, pair, hold, waiting row, settle record, closed run | `apps/server/src/db/schema-ib.ts` |
 | [engine.md](engine.md) | Replay, closes through splits, T and K, budget, reverse entry, stay, exit, orders, engine version, fee rate | `packages/strategies/src/ib/` |
 | [day-log.md](day-log.md) | `ib_day_logs`: row kinds, sent rows, reads, the log check | `apps/server/src/domain/ib/day-log.ts` |
 | [reverse.md](reverse.md) | Reverse threshold and price trigger: stores, schedule, save, check, Take back, web | `apps/server/src/domain/ib/reverse-change.ts` |
