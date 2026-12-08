@@ -50,6 +50,7 @@ describe('a closed run: settles and split answers', () => {
     expect((await s.settleByHand(A_DAY, [])).status).toBe(201)
     expect((await s.settleByHand(A_NEXT, [])).status).toBe(201)
     expect((await s.settleByHand(C, [])).status).toBe(201)
+    expect(await s.settleByHand(LATER, [])).toEqual(AFTER)
   })
 
   test('a split answer dated C answers 201 and its take-back 204; a split answer dated 2026-12-10 answers 422 with closedOn', async () => {
