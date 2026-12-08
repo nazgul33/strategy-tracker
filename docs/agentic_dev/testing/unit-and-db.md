@@ -11,6 +11,11 @@ Main code: `apps/server/test/`, `apps/web/src/testing/`, `packages/core/test/`, 
 Every `apps/server/test/db*.test.ts` file and `apps/server/test/bars-db.test.ts` defines its suite with `describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip`: without `TEST_DATABASE_URL` their database tests skip and `bun test` needs no database; with it they run against that database (the test MariaDB's `st_test` in the matrix) and share its tables, so each test makes rows of its own (for example `freshBarTicker` gives a candle ticker no other test command uses at the same time). The `apps/server/test/migration-sql*.test.ts` files read the migration SQL files and need no database.
 - Code: `apps/server/test/db.test.ts` (`describeIf`), `apps/server/test/bars-db.test.ts` (`describeIf`), `apps/server/test/price-bar-ticker.ts` (`freshBarTicker`)
 
+## DB tests take run ids from `freshRunIds`
+A DB test that needs run ids (or cycle ids) no stored row uses takes them from `freshRunIds(db)` (called in `beforeAll` after `applyMigrations`), never from a random range: `st_test` is never wiped and keeps every run's rows (the tables have no foreign keys), so a random id can land on an earlier run's rows and break a test that compares a run's whole row list. `freshRunIds` reads the highest value in every `run_id` and `cycle_id` column of the database and in `strategy_runs.id`, and answers a function that hands out the ids above it, one after the other; it throws before an id would pass the INT maximum (`idsAbove`).
+- Code: `apps/server/test/fresh-run-ids.ts` (`freshRunIds`, `idsAbove`)
+- Tests: `apps/server/test/db-fresh-run-ids.test.ts`, `apps/server/test/fresh-run-ids.test.ts`
+
 ## Suites that make a scratch database
 Three DB suites run on a scratch database of their own, created on the server of `TEST_DATABASE_URL`, migrated, and dropped (`DROP DATABASE IF EXISTS`) when they end, because what they test deletes across the whole database or needs the schema before a migration. Each checks its generated name against a pattern before it creates anything:
 - `apps/server/test/db-vision-janitor.test.ts`: `st_janitor_<time>_<pid>`, because `sweepOrphans` deletes globally;
