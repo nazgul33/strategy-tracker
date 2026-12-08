@@ -152,7 +152,7 @@ export function decideIbSplitMerge(
       const others = rest.filter((p) => countsOn(p.parts.run, earlier))
       const mergedOf = (p: IbParts): IbParts => others.find((o) => o.parts.run.id === p.run.id)!.merged
       // Whatever its status, another run whose answer the merge would date before its own latest cycle is refused (a closed run is not checked otherwise),
-      // and so is a counted closed run whose answer would move onto a day after its close date.
+      // and so is a counted closed run whose answer, or the owner's split it assumes unanswered, would move onto a day after its close date (`movesPastClose`).
       const broken = [...new Set([
         ...brokenBy(others.map((p) => p.parts), mergedOf, target, earlier),
         ...rest.filter((p) => strandsAnswers(p.parts, pair, p.moves)).map((p) => p.parts.run.id),
