@@ -45,9 +45,29 @@ describe('a closed run in the merge of an owner\'s split and a provider\'s', () 
     expect([answerDays(s, id), answerDays(s, b)]).toEqual([[PROVIDER_ON], [PROVIDER_ON]])
   })
 
-  test('B closed on 12-03 assumes the owner\'s split with no answer, and the merge would put it after the close: 422 ib-split-in-use with B; the automatic merge asks', async () => {
+  // D3: a closed run that assumes the owner's split with no answer is checked like a live one; its books still pass, so the merge goes through.
+  test('B closed on 12-03 assumes the owner\'s split with no answer, its books still pass after the merge: the manual merge goes through', async () => {
     const { s, id } = await paired()
     const b = await addRun(s, 10, 'b')
+    await closeOn(s, b, OWNER_ON)
+    expect(await merge(s, id)).toEqual({ status: 204, body: null })
+    expect(days(s)).toEqual([[PROVIDER_ON, 'provider']])
+    expect([answerDays(s, id), answerDays(s, b)]).toEqual([[PROVIDER_ON], []])
+  })
+
+  test('the same B closed on 12-03: the automatic merge merges', async () => {
+    const { s, id } = await paired()
+    const b = await addRun(s, 10, 'b')
+    await closeOn(s, b, OWNER_ON)
+    expect(await merged(s)).toEqual({ outcome: 'merged', pair: PAIR })
+    expect(days(s)).toEqual([[PROVIDER_ON, 'provider']])
+    expect(answerDays(s, id)).toEqual([PROVIDER_ON])
+  })
+
+  test('B closed on 12-03 sold 30 on 12-03 on the owner\'s split alone (20 shares): the merge would break its books, so 422 ib-split-in-use with B and the automatic merge asks', async () => {
+    const { s, id } = await paired()
+    const b = await addRun(s, 10, 'b')
+    await sell(s, b, 15, OWNER_ON)
     await closeOn(s, b, OWNER_ON)
     expect(await merge(s, id)).toEqual({ status: 422, body: { error: 'ib-split-in-use', runs: [b] } })
     expect(await merged(s)).toEqual({ outcome: 'asked', pair: PAIR })
