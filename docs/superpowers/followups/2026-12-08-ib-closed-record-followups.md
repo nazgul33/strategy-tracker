@@ -29,8 +29,10 @@ Issues: #153 and #167 close with this work (through the PR's keyword); #139, #16
     Each row is a closed run whose latest-cycle books lose that split after the deploy (its shares go back to the pre-split count; with
     decision 11 every close it reads is before the split and read on the old basis; a cycle waiting on it stops waiting). Expected: test runs only. The owner looks at each before the deploy; no
     row needs a fix to deploy, since the new figures are the record the owner chose.
-  - **Q2, writes that become locked**: answers dated after the estimate (they stay counted, but cannot be taken back) and waiting screenshot
-    rows dated after it (they can no longer be confirmed; they can be rejected).
+  - **Q2, writes that become locked**: corrections of every kind dated after the estimate, cash included (they stay counted, but cannot be
+    taken back), and waiting screenshot rows dated after it (they can no longer be confirmed; they can be rejected). Cash is in the query
+    because before G10 a closed run accepted cash; a withdrawal dated after the backfilled close would read on mixed bases (the replay
+    stops at the estimate, the books line counts every correction).
 
     ```sql
     WITH est AS (
@@ -45,7 +47,7 @@ Issues: #153 and #167 close with this work (through the PR's keyword); #139, #16
     )
     SELECT 'correction' AS what, x.run_id, x.id, x.kind, x.effective_on AS day, e.closed_on
     FROM ib_corrections x JOIN est e ON e.run_id = x.run_id
-    WHERE x.kind <> 'cash' AND x.effective_on > e.closed_on
+    WHERE x.effective_on > e.closed_on
     UNION ALL
     SELECT 'waiting row', w.run_id, w.id, w.side, w.filled_on, e.closed_on
     FROM ib_pending_fills w JOIN est e ON e.run_id = w.run_id
@@ -132,7 +134,7 @@ The controller's rulings and authorised changes while the plan ran (`.superpower
 The spec's "Left open" list:
 
 - **A close day whose close is never stored**: a run closed alone on its ticker; the close catch-up and the bar job read live tickers only, so the close day stays not counted and the owner books it by hand (decision 11). Including a closed run's close day in the catch-up until it is stored is a later item.
-- **A backfilled close date earlier than the real close**: the estimate is a lower bound; such a run (Q3) reads as of its last orders, fill or cycle start. Only its value and closes stop earlier than the day the owner pressed Close.
+- **A backfilled close date earlier than the real close**: the estimate is usually a lower bound, not always (an evening `resend` row is dated the next day, so it can be a trading day after the real close); a run whose estimate is earlier (Q3) reads as of its last orders, fill or cycle start. Only its value and closes stop earlier than the day the owner pressed Close.
 - **Paused runs and the split calendar**: the calendar read (`apps/server/src/pipeline/split-calendar.ts`) and the 04:30 split ask (`askForSplits`) cover active tickers only, so a paused run alone on its ticker can miss a split.
 - **Paused runs and unpinned screenshots**: unpinned intake lists active runs only (`activeCandidates`); a paused run's screenshot must be uploaded from its page.
 - **A waiting row dated after the close** is listed on the Pending page with no mark; only its confirm says it is refused.
