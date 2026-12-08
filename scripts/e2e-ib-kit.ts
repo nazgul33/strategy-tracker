@@ -206,6 +206,8 @@ export function makeIbKit(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, sent: rea
       const first = await send(method, path, body)
       const asked = { status: first.status, body: await jsonOf(first) }
       await between?.(asked)
+      // Only a 409 cycle-end warning is answered with its token; any other first answer is returned as it is, sending nothing more.
+      if (asked.status !== 409 || asked.body?.error !== 'ib-cycle-ends') return { asked, res: first }
       return { asked, res: await send(method, path, { ...body, acceptCycleEnd: asked.body.token }) }
     },
     /** Settles `day` as nothing filled, so that the orders sent that day are not assumed filled. */
