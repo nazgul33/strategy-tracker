@@ -95,7 +95,8 @@ async function assumedSellOut(k: IbKit, ledger: Ledger): Promise<void> {
   const warning = [
     t('ib-cycle-ends-head', 'en', { name: AQ_NAME, ticker: AQ, seq: 1, date: A(10) }), t('ib-cycle-ends-books', 'en'),
     t('ib-cycle-ends-day', 'en', { date: A(8), fills: [fillWord('main', 'buy', sent8[0]!.shares, usd('42.00')), fillWord('average', 'buy', sent8[1]!.shares, usd('42.00'))].join(', ') }),
-    t('ib-cycle-ends-day', 'en', { date: A(9), fills: fillWord('take-profit', 'sell', 3, BigInt(takeProfit.price!)) }), t('ib-cycle-ends-ask', 'en'),
+    t('ib-cycle-ends-day', 'en', { date: A(9), fills: fillWord('take-profit', 'sell', 3, BigInt(takeProfit.price!)) }),
+    t('ib-cycle-ends-same-day', 'en', { date: A(9), seq: 1 }), t('ib-cycle-ends-ask', 'en'),
   ].join('\n')
   // Confirm carries the token of the warning's end (12 hex): it is read from the sent keyboard.
   const confirmData = ((bot.sends[0]?.extra as any)?.reply_markup?.inline_keyboard?.[0]?.[0]?.callback_data ?? '') as string

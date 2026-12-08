@@ -117,5 +117,6 @@ When `checkWrite` refuses `ib-settle-first` and the write would end the cycle on
 - `canReopen`, `reopenEarlier`, `removeLatest`, `ibCycleRepo.deleteById`, `moveReverseChangesOnDelete` and `carryReverseChanges` no longer exist: no cycle is reopened, so no reverse-change row moves from one cycle to another.
 
 ## Known limits
+- The warning's same-day line is the only guard of D3: a buy dated the sell-out's day typed after the accepted end answers 422 `ib-cycle-closed` once the cycle is record-locked or k+1 has opened, and the books differ from the broker by it.
 - A fill forgotten before a cycle ended cannot be booked into it; the early-loss check covers the typed-fill routes, the single confirm and "Edit and book" only ("Confirm all", "Filled as assumed", the Telegram settles and corrections let a sale go `misfit`): `docs/superpowers/followups/2026-12-04-ib-fills-vs-assumed-followups.md`.
 - A run blocked `split-jump` but not held has no "fix shares and price" ([split-holds.md](split-holds.md#known-limits)): `docs/superpowers/followups/2026-12-05-ib-splits-followups.md`.

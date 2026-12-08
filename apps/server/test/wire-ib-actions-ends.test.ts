@@ -82,7 +82,7 @@ describe('onIbAction: "Split as assumed" that would end the cycle', () => {
     const confirmData = confirmDataOf(s.messages[0]!)
     expect(confirmData).toMatch(new RegExp(`^ib:sc:${s.runId}:${FRI}:[0-9a-f]{12}$`))
     expect(s.messages).toEqual([{ chatId: 'c1', text: renderIbCycleEnds({ ...NOW, endsOn: FRI, book: [] }, 'en'), extra: withKeyboard(s, confirmData) }])
-    expect(s.messages[0]!.text.split('\n')).toHaveLength(2)
+    expect(s.messages[0]!.text.split('\n')).toHaveLength(3)
     expect(s.stored()).toEqual(stored)
     expect(s.f.ib.corrections).toEqual([])
 

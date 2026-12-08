@@ -297,6 +297,8 @@
   "ib.cycleEnd.booksHead": "{seq}번째 사이클의 다음 날들은 아직 체결을 가정하고 있습니다. 가정한 체결이 체결된 것으로 기록됩니다:",
   "ib.cycleEnd.changed": "앞선 안내 이후 런이 바뀌었습니다. 지금 사이클을 끝내면 아래와 같이 기록됩니다.",
   "ib.cycleEnd.fill": "{side} {shares}주 @ {price} ({kind})",
+  "ib.cycleEnd.leaves": "{dates}에 보낸 주문은 그 전에 끝나는 {seq}번째 사이클의 주문입니다. 사이클이 끝난 뒤 확인 대기 탭의 \"수정 후 기록\"으로 그날 체결된 것을 기록하세요.",
+  "ib.cycleEnd.sameDay": "수락하기 전에 {date}의 다른 체결을 모두 먼저 기록하세요. {seq}번째 사이클이 끝나면 {date} 또는 그 이전 날짜의 체결은 추가할 수 없습니다.",
   "ib.cycleEnd.title": "{seq}번째 사이클이 끝납니다",
   "ib.cycleEnd.why.flagged": "{date}: 체결 여부를 가정할 수 없었습니다. 확인 대기 탭에서 \"수정 후 기록\"으로 기록하세요",
   "ib.cycleEnd.why.rowsWaiting": "{date}: 그날의 스크린샷 체결이 아직 확인을 기다리고 있습니다. 먼저 확인 대기 탭에서 확인하거나 거절하세요",

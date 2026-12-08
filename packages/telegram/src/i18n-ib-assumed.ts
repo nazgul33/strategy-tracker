@@ -123,6 +123,14 @@ export const IB_ASSUMED_CATALOG: Record<string, MsgEntry> = {
     en: 'The run changed since the last warning. This is what ending the cycle books now:',
     ko: '앞선 안내 이후 런이 바뀌었습니다. 지금 사이클을 끝내면 다음과 같이 기록됩니다:',
   },
+  'ib-cycle-ends-same-day': {
+    en: 'Book every other fill of {date} before you confirm: once cycle {seq} has ended, no fill of {date} or earlier can be added.',
+    ko: '확인하기 전에 {date}의 다른 체결을 모두 먼저 기록하세요. {seq}번째 사이클이 끝나면 {date} 또는 그 이전 날짜의 체결은 추가할 수 없습니다.',
+  },
+  'ib-cycle-ends-leaves': {
+    en: 'Orders were sent for {dates} for cycle {seq}, which ends before then. Once it has ended, book what filled on those days with "Edit and book" on the run page.',
+    ko: '{dates}에 보낸 주문은 그 전에 끝나는 {seq}번째 사이클의 주문입니다. 사이클이 끝난 뒤 런 페이지의 "수정 후 기록"으로 그날 체결된 것을 기록하세요.',
+  },
   'ib-cycle-ends-ask': { en: 'Confirm to book this and end the cycle.', ko: '기록하고 사이클을 끝내려면 확인을 누르세요.' },
   'ib-cycle-end-confirm': { en: 'Confirm', ko: '확인' },
   'ib-cycle-end-cancel': { en: 'Cancel', ko: '취소' },

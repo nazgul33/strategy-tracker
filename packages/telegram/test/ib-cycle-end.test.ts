@@ -16,6 +16,7 @@ describe('renderIbCycleEnds', () => {
       'These days still run on assumed fills. Their assumed fills will be booked as filled:',
       '2026-12-04: nothing filled',
       '2026-12-07: Sell 7 sh @ $34.00 (take-profit), Sell 3 sh @ $34.50 (quarter sell)',
+      'Book every other fill of 2026-12-07 before you confirm: once cycle 1 has ended, no fill of 2026-12-07 or earlier can be added.',
       'Confirm to book this and end the cycle.',
     ].join('\n'))
     expect(renderIbCycleEnds({ ...head, book }, 'ko')).toBe([
@@ -23,6 +24,7 @@ describe('renderIbCycleEnds', () => {
       '다음 날들은 아직 체결을 가정하고 있습니다. 가정한 체결이 체결된 것으로 기록됩니다:',
       '2026-12-04: 체결 없음',
       '2026-12-07: 매도 7주 @ $34.00 (익절), 매도 3주 @ $34.50 (쿼터 매도)',
+      '확인하기 전에 2026-12-07의 다른 체결을 모두 먼저 기록하세요. 1번째 사이클이 끝나면 2026-12-07 또는 그 이전 날짜의 체결은 추가할 수 없습니다.',
       '기록하고 사이클을 끝내려면 확인을 누르세요.',
     ].join('\n'))
   })
@@ -30,6 +32,7 @@ describe('renderIbCycleEnds', () => {
   test('renderIbCycleEnds with an empty book has no books line', () => {
     expect(renderIbCycleEnds({ ...head, book: [] }, 'en').split('\n')).toEqual([
       'Tq (TQQQ): this ends cycle 1 and starts the next one on 2026-12-08. It cannot be undone, and nothing of cycle 1 can be changed afterwards.',
+      'Book every other fill of 2026-12-07 before you confirm: once cycle 1 has ended, no fill of 2026-12-07 or earlier can be added.',
       'Confirm to book this and end the cycle.',
     ])
   })

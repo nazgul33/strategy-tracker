@@ -297,6 +297,8 @@
   "ib.cycleEnd.booksHead": "These days of cycle {seq} still run on assumed fills. Their assumed fills will be booked as filled:",
   "ib.cycleEnd.changed": "The run changed since the last warning. This is what ending the cycle books now.",
   "ib.cycleEnd.fill": "{side} {shares} sh @ {price} ({kind})",
+  "ib.cycleEnd.leaves": "Orders were sent for {dates} for cycle {seq}, which ends before then. Once it has ended, book what filled on those days with \"Edit and book\" on the Pending tab.",
+  "ib.cycleEnd.sameDay": "Book every other fill of {date} before you accept: once cycle {seq} has ended, no fill of {date} or earlier can be added.",
   "ib.cycleEnd.title": "This ends cycle {seq}",
   "ib.cycleEnd.why.flagged": "{date}: could not be assumed; book it with \"Edit and book\" on the Pending tab",
   "ib.cycleEnd.why.rowsWaiting": "{date}: screenshot rows of that day are still waiting; confirm or reject them on the Pending tab first",

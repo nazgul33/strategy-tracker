@@ -62,7 +62,7 @@ export function makeIbActions(deps: IbActionDeps): { onIbAction(chatId: string, 
     const head = { name: run.name, ticker: run.ticker }
     if (e instanceof IbCycleEndsError) {
       const labels = { confirm: t('ib-cycle-end-confirm', lang), cancel: t('ib-cycle-end-cancel', lang) }
-      return { text: renderIbCycleEnds({ ...head, seq: e.seq, endsOn: e.endsOn, book: e.book, changed }, lang), extra: { reply_markup: buildIbCycleEndKeyboard(run.id, `${confirmData}:${e.token}`, labels) } }
+      return { text: renderIbCycleEnds({ ...head, seq: e.seq, endsOn: e.endsOn, book: e.book, leaves: e.leaves, changed }, lang), extra: { reply_markup: buildIbCycleEndKeyboard(run.id, `${confirmData}:${e.token}`, labels) } }
     }
     if (e instanceof IbCycleEndBlockedError) return { text: renderIbCycleEndBlocked({ ...head, seq: e.seq, days: e.days }, lang) }
     return null
