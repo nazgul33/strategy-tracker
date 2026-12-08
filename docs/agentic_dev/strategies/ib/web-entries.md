@@ -76,4 +76,4 @@ Edit opens `IbPendingRowDialog` ("Screenshot fill"): Side, Shares, Price, Fee (l
 - Tests: `apps/web/src/components/ib/IbPendingRowsActions.test.tsx`, `apps/web/src/components/ib/IbPendingConfirmAll.test.tsx`, `apps/web/src/components/ib/IbPendingRowsEarlyLoss.test.tsx`, `apps/web/src/components/ib/IbAssumedDialogEarlyLoss.test.tsx`
 
 ## Known limits
-- The warning of a take-profit typed for another order covers assumed days only and never refuses: `docs/superpowers/followups/2026-12-04-ib-fills-vs-assumed-followups.md`.
+- The warning of a take-profit typed for another order covers assumed days, the order day and the day not counted yet, and never refuses: `docs/superpowers/followups/2026-12-04-ib-fills-vs-assumed-followups.md`.
