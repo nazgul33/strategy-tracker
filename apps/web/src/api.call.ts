@@ -71,6 +71,7 @@ export type ApiErrorCode =
   | 'ib-split-in-use'
   | 'ib-split-not-removable'
   | 'ib-split-not-trading-day'
+  | 'ib-split-before-fills'
   | 'ib-split-breaks-run'
   | 'ib-split-near-recorded'
   | 'ib-split-ends-other-run'

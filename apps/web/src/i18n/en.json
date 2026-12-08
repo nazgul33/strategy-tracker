@@ -756,6 +756,7 @@
   "ibErr.ib-settle-with-later": "These days can only be booked together with the later assumed days. Reload the page and try again.",
   "ibErr.ib-split-answer-first": "The assumed split leaves the books below zero. Answer the split first.",
   "ibErr.ib-split-answered": "That split is already answered. Take the answer back first.",
+  "ibErr.ib-split-before-fills": "A split can be dated no earlier than {date}: the first day a current cycle of a run on this ticker has a fill (a current cycle with no fill yet counts from its start).",
   "ibErr.ib-split-breaks-run": "With this split, the books of run {runs} would be wrong.",
   "ibErr.ib-split-ends-other-run": "This would end the cycle of run {runs}.",
   "ibErr.ib-split-hold": "A split may have happened. Enter the split, or say there was none, before resuming this run.",

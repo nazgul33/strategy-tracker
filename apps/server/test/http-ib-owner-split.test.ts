@@ -97,9 +97,10 @@ describe('IB split entered by hand', () => {
     expect(await enter(s, id, { ...THREE_FOR_TWO, effectiveOn: '2026-11-30' })).toEqual(refused('ib-before-start'))
     expect(s.f.priceSplits).toEqual([])
     expect(s.f.ib.corrections).toHaveLength(0)
-    // on the cycle's first day it is taken; the shares bought the day after are not split
-    expect((await enter(s, id, { ...THREE_FOR_TWO, effectiveOn: '2026-12-01' })).status).toBe(201)
-    expect(s.f.priceSplits).toMatchObject([{ effectiveOn: '2026-12-01', source: 'owner' }])
+    // before the first fill (2026-12-02) it is refused; on the first fill day it is taken, and the shares bought that day are not split
+    expect(await enter(s, id, { ...THREE_FOR_TWO, effectiveOn: '2026-12-01' })).toEqual({ status: 422, body: { error: 'ib-split-before-fills', earliest: '2026-12-02' } })
+    expect((await enter(s, id, { ...THREE_FOR_TWO, effectiveOn: '2026-12-02' })).status).toBe(201)
+    expect(s.f.priceSplits).toMatchObject([{ effectiveOn: '2026-12-02', source: 'owner' }])
     expect((await books(s, id)).shares).toBe(10)
   })
 

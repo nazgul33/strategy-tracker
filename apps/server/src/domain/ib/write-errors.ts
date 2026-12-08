@@ -46,6 +46,13 @@ export class IbAnswerExistsError extends DomainError {
   }
 }
 
+/** An owner's split is dated before `earliest`, the first day a current cycle of a run on the ticker has a fill (`earliestSplitDay`). */
+export class IbSplitTooEarlyError extends DomainError {
+  constructor(readonly earliest: ISODate) {
+    super('ib-split-before-fills')
+  }
+}
+
 /** A take-profit sale the write would book stops counting as assumed on these days (thrown from the early-sale check). */
 export class IbEarlyLostError extends DomainError {
   constructor(readonly dates: ISODate[]) {

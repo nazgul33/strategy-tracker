@@ -16,7 +16,7 @@ import { settleAsAssumed, settleByHand } from '../../domain/ib/settle'
 import { undoIbSettle } from '../../domain/ib/settle-undo'
 import { decideIbSplitMerge } from '../../domain/ib/split-merge-run'
 import { splitStates } from '../../domain/ib/splits'
-import { IbAnswerExistsError, IbCycleEndBlockedError, IbCycleEndsError, IbEarlyLostError, IbSplitOthersError, readAccept } from '../../domain/ib/write-errors'
+import { IbAnswerExistsError, IbCycleEndBlockedError, IbCycleEndsError, IbEarlyLostError, IbSplitOthersError, IbSplitTooEarlyError, readAccept } from '../../domain/ib/write-errors'
 import type { BroadcastDeps } from '../../wire/broadcast'
 import { sendChangedOrders } from '../../wire/ib-orders'
 import { sendWaitingOrders } from '../../wire/ib-waiting-send'
@@ -38,6 +38,7 @@ function ibFail(c: Context, e: unknown) {
   if (e instanceof IbCycleEndBlockedError) return c.json(jsonBig({ error: e.kind, endsOn: e.endsOn, seq: e.seq, days: e.days }), 422)
   if (e instanceof IbEarlyLostError) return c.json({ error: e.kind, dates: e.dates }, 409)
   if (e instanceof IbAnswerExistsError) return c.json(jsonBig({ error: e.kind, answer: e.answer }), 409)
+  if (e instanceof IbSplitTooEarlyError) return c.json({ error: e.kind, earliest: e.earliest }, 422)
   if (e instanceof IbSplitOthersError) return c.json({ error: e.kind, runs: e.runs }, e.kind === 'ib-split-merge-conflict' ? 409 : 422)
   if (e instanceof DomainError) return c.json({ error: e.kind }, CONFLICTS.includes(e.kind) ? 409 : 422)
   throw e

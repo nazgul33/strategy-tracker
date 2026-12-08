@@ -756,6 +756,7 @@
   "ibErr.ib-settle-with-later": "이 날들은 그 뒤의 체결 여부를 가정하고 있는 날들과 함께여야만 기록할 수 있습니다. 페이지를 새로고침한 뒤 다시 시도하세요.",
   "ibErr.ib-split-answer-first": "가정한 분할 때문에 장부가 0 아래로 내려갑니다. 먼저 분할에 답하세요.",
   "ibErr.ib-split-answered": "이미 답한 분할입니다. 먼저 답을 취소하세요.",
+  "ibErr.ib-split-before-fills": "분할 날짜는 {date} 또는 그 이후여야 합니다. 이 종목 런들의 현재 사이클에 처음 체결이 있었던 날입니다(아직 체결이 없는 현재 사이클은 시작일부터).",
   "ibErr.ib-split-breaks-run": "이 분할을 넣으면 런 {runs}의 장부가 맞지 않게 됩니다.",
   "ibErr.ib-split-ends-other-run": "런 {runs}의 사이클이 끝나게 됩니다.",
   "ibErr.ib-split-hold": "분할이 있었을 수 있습니다. 런을 재개하기 전에 분할을 입력하거나 분할이 없었다고 답하세요.",

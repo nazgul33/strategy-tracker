@@ -54,7 +54,7 @@ The owner can enter a split by hand (`enterIbSplit`, `POST /api/ib/runs/:id/spli
 The checks run in the order of decision 14 of `docs/superpowers/specs/2026-12-04-ib-fills-vs-assumed-design.md`:
 1. The run (404).
 2. The body, parsed before the split rules: its date (`invalid-date`, `correction-date-in-future`, `ib-split-not-trading-day` for a day the market is closed), then its ratio (`invalid-ratio`; each part 1 to `MAX_SPLIT_PART`, reduced to lowest terms).
-3. The lock (`landing`: `ib-before-start`, `ib-cycle-closed`).
+3. The lock (`landing`: `ib-before-start`, `ib-cycle-closed`), `ib-end-morning-closed` ([the end morning](#a-correction-dated-the-end-morning)), then [the bound](#a-split-is-dated-no-earlier-than-the-first-fill): 422 `ib-split-before-fills`.
 4. A day with a split row: `ib-split-recorded`. An entry of the same ratio in lowest terms within three trading days (`near`) of a recorded provider's split: 422 `ib-split-near-recorded` (it would only pair with it: the owner answers that split instead).
 5. The run's earlier answer for that day ([replacing an answer](#replacing-an-earlier-answer)).
 6. The books check (`checkWrite`) on the result with the old answer gone; two of its codes wait ([below](#other-runs-on-the-ticker)).
@@ -88,6 +88,17 @@ The web words the refusals that name runs with the run ids (`splitErrText`, `ibE
 - Tests: `apps/server/test/ib-split-others.test.ts`, `apps/server/test/http-ib-owner-split-siblings.test.ts`, `apps/server/test/http-ib-owner-split-assumed.test.ts`, `apps/web/src/components/ib/splitErrText.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-05-ib-splits-design.md` (decision 12)
 
+## A split is dated no earlier than the first fill
+An owner's split (`enterIbSplit`, the only path that writes an owner's row: the web and its replace step; Telegram has no entry) is dated no earlier than `earliestSplitDay` of the entering run and the other live runs on the ticker, else 422 `ib-split-before-fills` with `{ error, earliest }` (`IbSplitTooEarlyError`, answered by `ibFail`) before anything is written. A run's bound:
+- the first date of a fill in its latest cycle's shown books (`sliceOf`: booked fills and the assumed fills that count), else that cycle's start date (a run with no fill yet still bounds, so a split can be entered on a run with no shares, as a hold asks);
+- a run whose latest cycle the replay to the order day finds ended on M counts from M when `nextCycleAt` answers a next cycle (the one a read would open, so no cycle row is written for another run), as it is while the end waits on an assumption (its first fill), and not at all when it ended with no funds for a next cycle;
+- a closed run does not count; the entering run's own parts are already opened by `beginWrite`.
+
+A date on the first fill day itself is allowed (the split counts before that day's fills). "Split as assumed", "fix shares and price" and "no split" are answers, not owner's splits, and are not bounded. The web words it with the date (`IbSplitDialog`, `ibErr.ib-split-before-fills`, `{date}` from the body's `earliest`).
+- Code: `apps/server/src/domain/ib/owner-split.ts` (`enterIbSplit`, `earliestSplitDay`), `apps/server/src/domain/ib/write-errors.ts` (`IbSplitTooEarlyError`), `apps/server/src/http/routes/ib-entries.ts` (`ibFail`), `apps/server/src/domain/ib/cycles.ts` (`nextCycleAt`), `apps/web/src/components/ib/IbSplitDialog.tsx`
+- Tests: `apps/server/test/http-ib-owner-split-bound.test.ts`, `apps/server/test/http-ib-owner-split.test.ts`, `apps/web/src/components/ib/IbSplitDialogBound.test.tsx`
+- Spec: `docs/superpowers/specs/2026-12-08-ib-cycle-bounds-design.md` (decision 11)
+
 ## Removing an owner's split
 An owner's split no IB run has answered can be removed (`removeIbOwnerSplit`, `DELETE /api/ib/runs/:id/splits/:date`, 204). It is a write like the others and takes the same ticker locks. In order:
 1. 404 `not found` for a day with no split row.
@@ -118,6 +129,9 @@ Still allowed: a `cash` correction and a "no split" dated M (they belong to the 
 - Code: `apps/server/src/domain/ib/cycles.ts` (`refuseEndMorning`, `heldBefore`, `cycleEndedBySplit`), `apps/server/src/domain/ib/corrections.ts` (`addIbCorrection`), `apps/server/src/domain/ib/owner-split.ts` (`enterIbSplit`), `apps/server/src/domain/ib/split-merge-run.ts` (`decideIbSplitMerge`, `autoMergeSplit`, `movesOntoEndMorning`)
 - Tests: `apps/server/test/http-ib-corrections-end-morning.test.ts`, `apps/server/test/ib-cycles-end-morning.test.ts`, `apps/web/src/i18n/ibEndMorningClosed.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-08-ib-cycle-bounds-design.md` (decision 7)
+
+## Known limits
+- Owner's splits stored before the bound stay as they are, and a split dated before every run that could take it back stays for good; removing an owner's split and the merge still check only the active and paused runs (223.4, left for G10): `docs/superpowers/specs/2026-12-08-ib-cycle-bounds-design.md` (decisions 11 and 12).
 
 ## Removed or legacy
 - A dateless "no split" stored before decision 9 on an older cycle's split day keeps denying that split for its run; new ones store no row.
