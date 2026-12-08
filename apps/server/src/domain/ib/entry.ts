@@ -73,8 +73,13 @@ export async function beginWrite(
   return { run: current, parts, target, morning, waiting, ended }
 }
 
+/** Called only after a write has committed: when the next cycle cannot be opened now the failure is logged, the write still answers, and the next read opens it. */
 export async function endWrite(run: IbRunRow, deps: IbReadDeps, target: ISODate): Promise<void> {
-  await ensureCycle(run, deps.repos, target)
+  try {
+    await ensureCycle(run, deps.repos, target)
+  } catch (e) {
+    console.error('ib cycle after a committed write failed:', { runId: run.id }, String(e))
+  }
 }
 
 /**

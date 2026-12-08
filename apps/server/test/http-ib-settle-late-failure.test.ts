@@ -41,7 +41,7 @@ describe('a settle that committed answers success', () => {
       expect(res.status).toBe(200)
       expect(res.body).toMatchObject({ days: [{ date: A_DAY, fills: 1 }, { date: A_NEXT, fills: 0 }], left: [], resent: false })
       expect(res.body.fillIds).toHaveLength(1)
-      expect(errors.mock.calls.some((c) => String(c[0]).includes('cycle after a settle'))).toBe(true)
+      expect(errors.mock.calls.some((c) => String(c[0]).includes('ib cycle after a committed write failed:'))).toBe(true)
     } finally {
       errors.mockRestore()
     }
@@ -58,7 +58,7 @@ describe('a settle that committed answers success', () => {
       expect(res.status).toBe(201)
       expect(res.body).toMatchObject({ resent: false })
       expect(res.body.ids).toHaveLength(1)
-      expect(errors.mock.calls.some((c) => String(c[0]).includes('cycle after a settle'))).toBe(true)
+      expect(errors.mock.calls.some((c) => String(c[0]).includes('ib cycle after a committed write failed:'))).toBe(true)
     } finally {
       errors.mockRestore()
     }

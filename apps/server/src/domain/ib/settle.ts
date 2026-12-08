@@ -36,14 +36,8 @@ function leftDays(a: IbAssumption, settled: ReadonlySet<ISODate>, from?: ISODate
   return JSON.stringify([a.notCountedYet, days.map((d) => [d.date, d.flag, d.fills.map((f) => [f.side, f.shares, f.price.toString(), f.feeCents])])])
 }
 
-/** The settle has committed: when the next cycle cannot be opened now the failure is logged, the settle still answers, and the next read opens it. */
-export async function openNextCycle(run: IbRunRow, deps: IbReadDeps, target: ISODate): Promise<void> {
-  try {
-    await endWrite(run, deps, target)
-  } catch (e) {
-    console.error('ib cycle after a settle or an undo failed:', { runId: run.id }, String(e))
-  }
-}
+/** The settle or an undo has committed: `endWrite` opens the next cycle, or logs why it could not. */
+export const openNextCycle = endWrite
 
 /**
  * The morning on which the cycle would end once the assumed fills of `days` are booked, null when it does not end by `target`.

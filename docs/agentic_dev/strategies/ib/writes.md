@@ -32,10 +32,12 @@ The routes answer through `ibFail`: 404 `not found`; 409 for `ib-cycle-ends` (wi
 
 `landing(parts, date, belongs, ended)` answers the latest cycle, the only one that takes writes, or throws, in this order: `ib-before-start` for a date before the first cycle; then 422 `ib-cycle-closed` for a fill of a cycle that is not the latest (`belongs`: an edit or a delete), a date before the latest cycle's start (this also catches an edit that moves a fill into an earlier cycle), or a latest cycle that has ended.
 
+`endWrite(run, deps, target)` is the last step of every write that stores (a fill, a confirm, "Confirm all", a correction, an owner's split entered, removed or merged), run only after the commit: it opens the next cycle (`ensureCycle`). When that fails it logs `ib cycle after a committed write failed:` with the run id and returns, so the stored write answers success, never 500, and the next read opens the cycle (`openedParts`). `openNextCycle` (the settles, Undo) is the same function.
+
 So nothing of an ended cycle is added, edited, deleted or taken back: a fill, a confirm of a waiting row, an owner's split, a correction. A split answer an ended cycle stands on (`cycleEndedBySplit`, or an answer dated inside an ended cycle) cannot be taken back. [No cycle is reopened](#no-cycle-opens-on-an-assumption), and a fill the owner forgot to book before a cycle ended cannot be booked into it. A correction dated in an ended cycle reads `ib-cycle-closed` before any split rule; a `cash` correction keeps its own `ib-cash-after-buy` first; and a "no split" marker that answers no recorded split is not locked (it is no books event).
-- Code: `apps/server/src/domain/ib/entry.ts` (`beginWrite`, `landing`, `latestEnded`), `apps/server/src/domain/ib/cycles.ts` (`ensureCycle`, `cycleEndedBySplit`), `apps/server/src/domain/ib/corrections.ts` (`addIbCorrection`, `removeIbSplitAnswer`)
-- Tests: `apps/server/test/ib-cycle-lock.test.ts`, `apps/server/test/http-ib-corrections-locked.test.ts`, `apps/server/test/ib-booking-cycles.test.ts`
-- Spec: `docs/superpowers/specs/2026-12-04-ib-fills-vs-assumed-design.md` (decision 14)
+- Code: `apps/server/src/domain/ib/entry.ts` (`beginWrite`, `endWrite`, `landing`, `latestEnded`), `apps/server/src/domain/ib/cycles.ts` (`ensureCycle`, `cycleEndedBySplit`), `apps/server/src/domain/ib/corrections.ts` (`addIbCorrection`, `removeIbSplitAnswer`)
+- Tests: `apps/server/test/ib-cycle-lock.test.ts`, `apps/server/test/http-ib-corrections-locked.test.ts`, `apps/server/test/ib-booking-cycles.test.ts`, `apps/server/test/http-ib-end-write-failure.test.ts`, `apps/server/test/http-ib-end-write-failure-more.test.ts`
+- Spec: `docs/superpowers/specs/2026-12-04-ib-fills-vs-assumed-design.md` (decision 14), `docs/superpowers/specs/2026-12-08-ib-cycle-bounds-design.md` (decision 6)
 
 ## A write that ends the cycle
 `guardCycleEnd` runs `endsCycleAfter(then, cycle, horizon, saleDay)` after `checkWrite`. `horizonOf` is the later of the order day and the trading day after the newest date the write writes, so that a sell-out typed during its own day is caught at the write.
