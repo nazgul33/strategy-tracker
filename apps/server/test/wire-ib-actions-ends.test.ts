@@ -90,9 +90,21 @@ describe('onIbAction: "Split as assumed" that would end the cycle', () => {
     expect(s.messages.slice(1)).toEqual([{ chatId: 'c1', text: t('ib-split-confirmed', 'en', { ...NOW, num: 1, den: 20, date: FRI }) }])
     expect(s.f.ib.corrections).toHaveLength(1)
     expect(s.f.ib.cycles.map((c) => c.seq)).toEqual([1, 2])
-    // A second Confirm dates a split answer on the morning the cycle ended on: refused (`ib-end-morning-closed`), worded as a failed action.
+    // A second Confirm finds the split answered already (the end-morning refusal reads as that).
     await s.pressData(confirmData)
-    expect(s.texts().at(-1)).toBe(t('ib-action-failed', 'en'))
+    expect(s.texts().at(-1)).toBe(t('ib-split-already', 'en'))
+  })
+
+  test('a plain ib:s: press after the end answers ib-split-already, stores nothing and logs no error', async () => {
+    const s = await reverseSplit()
+    await s.pressData(`ib:s:${s.runId}:${FRI}`)
+    await s.pressData(confirmDataOf(s.messages[0]!))
+    expect(s.f.ib.cycles.map((c) => c.seq)).toEqual([1, 2])
+    const stored = s.stored()
+    const errors = await logged(() => s.pressData(`ib:s:${s.runId}:${FRI}`))
+    expect(errors).toEqual([])
+    expect(s.texts().at(-1)).toBe(t('ib-split-already', 'en'))
+    expect(s.stored()).toEqual(stored)
   })
 
   test('a blocked end (a flagged day) answers the blocked reply with that day and no keyboard, for ib:f: and ib:s:', async () => {

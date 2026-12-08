@@ -89,7 +89,8 @@ export function makeIbActions(deps: IbActionDeps): { onIbAction(chatId: string, 
       const reply = run ? cycleEndReply(run, e, `ib:sc:${runId}:${effectiveOn}`, confirm !== null) : null
       if (reply) return reply
       const kind = e instanceof DomainError ? e.kind : null
-      if (kind === 'ib-split-answered') return { text: t('ib-split-already', lang) }
+      // On this path a refusal on the morning the cycle before ended on means the split was answered already (the answer is what ended it).
+      if (kind === 'ib-split-answered' || kind === 'ib-end-morning-closed') return { text: t('ib-split-already', lang) }
       if (kind === 'ib-no-recorded-split') return { text: t('ib-split-gone', lang) }
       console.error('ib action failed:', { runId, effectiveOn }, kind ?? String(e))
       return { text: t('ib-action-failed', lang) }
