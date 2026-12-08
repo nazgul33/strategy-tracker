@@ -55,7 +55,7 @@ The writers of a `morning` or `resend` row pass the clock they planned with: the
 - Tests: `apps/server/test/ib-sent-rows.test.ts`, `apps/server/test/ib-load.test.ts`
 
 ## The log check
-`GET /api/ib/runs/:id/log/:logId/check` re-checks one row: 404 `not found` for an unknown run, a run of another strategy, a malformed id or a log id that is no row of the run; then 409 `ib-log-not-checkable` when the row is not checkable; else 200 `{ same, fields, ordersChanged, now }`, prices as decimal strings.
+`GET /api/ib/runs/:id/log/:logId/check` re-checks one row on the run's parts with the next cycle opened first (`openedParts`, [the cycle](states.md#cycle)): 404 `not found` for an unknown run, a run of another strategy, a malformed id or a log id that is no row of the run; then 409 `ib-log-not-checkable` when the row is not checkable; else 200 `{ same, fields, ordersChanged, now }`, prices as decimal strings.
 
 A row is checkable only in the latest cycle of a run that is not closed, and only when its `engineVersion` is the current `IB_ENGINE_VERSION` ([the engine version](engine.md#the-engine-version); `logStanding`, `checkable`); any other row answers 409 `ib-log-not-checkable` and is shown as logged. The row's cycle is the last one that started on or before its trade date, else the first (`cycleOfLog`).
 
@@ -66,8 +66,8 @@ A row is checkable only in the latest cycle of a run that is not closed, and onl
 - **Split blocks.** A row blocked by an expected split or a split block is read again with what its state holds (`loggedSplitBlock`; see [split-expected.md](split-expected.md#the-plan-while-blocked) and [split-holds.md](split-holds.md#the-plans-split-block)).
 - **Waiting for a close.** A row that waits to be settled passes the plan the close it waits for (`waitingClose` of `apps/server/src/domain/ib/cycles.ts`, as `ensureCycle` does), so the plan of now carries the close-only wording a skipped row logged.
 - **The day hold.** A `skipped` row is replayed without the day hold of its own day (`isDayHoldOf`): the row was written with the plan read before that hold, so it checks as it was written.
-- Code: `apps/server/src/http/routes/ib-log.ts` (`ibLogRouter`), `apps/server/src/domain/ib/day-log.ts` (`logStanding`, `cycleOfLog`, `logContextOf`), `apps/server/src/domain/ib/log-check.ts` (`checkLog`, `loggedRef`, `assumedBefore`, `loggedSplitBlock`), `apps/server/src/domain/ib/load.ts` (`isDayHoldOf`), `packages/strategies/src/ib/reverse.ts` (`scheduleFixedOn`)
-- Tests: `apps/server/test/http-ib-log.test.ts`, `apps/server/test/http-ib-log-engine.test.ts`, `apps/server/test/ib-log-check.test.ts`, `apps/server/test/ib-log-check-reverse.test.ts`, `apps/server/test/ib-log-check-ref.test.ts`, `apps/server/test/ib-log-check-early.test.ts`, `apps/server/test/ib-day-hold.test.ts`
+- Code: `apps/server/src/http/routes/ib-log.ts` (`ibLogRouter`), `apps/server/src/domain/ib/read-open.ts` (`openedParts`), `apps/server/src/domain/ib/day-log.ts` (`logStanding`, `cycleOfLog`, `logContextOf`), `apps/server/src/domain/ib/log-check.ts` (`checkLog`, `loggedRef`, `assumedBefore`, `loggedSplitBlock`), `apps/server/src/domain/ib/load.ts` (`isDayHoldOf`), `packages/strategies/src/ib/reverse.ts` (`scheduleFixedOn`)
+- Tests: `apps/server/test/http-ib-log.test.ts`, `apps/server/test/http-ib-cycles-open.test.ts`, `apps/server/test/http-ib-log-engine.test.ts`, `apps/server/test/ib-log-check.test.ts`, `apps/server/test/ib-log-check-reverse.test.ts`, `apps/server/test/ib-log-check-ref.test.ts`, `apps/server/test/ib-log-check-early.test.ts`, `apps/server/test/ib-day-hold.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-05-ib-reference-price-design.md` (8. The log check judges a row by its own reference), `docs/superpowers/specs/2026-12-03-ib-reverse-threshold-design.md` (Calls made after the builder check, 1)
 
 ## A closed cycle reads no `price_history`

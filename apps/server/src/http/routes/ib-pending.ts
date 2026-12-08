@@ -2,6 +2,8 @@ import { Hono } from 'hono'
 import { jsonBig, type HttpDeps } from '../app'
 import { confirmIbPending, editIbPending, listIbPending, parseKeepImage, parseSeen, rejectIbPending } from '../../domain/ib/pending'
 import { confirmAllIbPending, IbConfirmAllAborted, type IbConfirmAllResult } from '../../domain/ib/pending-all'
+import { orderDay } from '../../domain/ib/order-day'
+import { openedParts } from '../../domain/ib/read-open'
 import { readAccept } from '../../domain/ib/write-errors'
 import { ibRouteHelpers, NOT_RESENT } from './ib-entries'
 
@@ -10,7 +12,12 @@ export function ibPendingRouter(deps: HttpDeps): Hono {
   const r = new Hono()
   const { readDeps, readBody, route, resendAfter } = ibRouteHelpers(deps)
 
-  r.get('/runs/:id/pending', route(async (c, run) => c.json(jsonBig(await listIbPending(run, readDeps())))))
+  // The cycle a write would open is opened first (under the lock, which is let go before the list is read), so a row dated its first morning reads as open.
+  r.get('/runs/:id/pending', route(async (c, run) => {
+    const rd = readDeps()
+    await openedParts(run, rd.repos, orderDay(rd.now))
+    return c.json(jsonBig(await listIbPending(run, rd)))
+  }))
   r.put('/runs/:id/pending/:pid', route(async (c, run, pid) => {
     await editIbPending(run, pid, await readBody(c), readDeps())
     return c.body(null, 204)

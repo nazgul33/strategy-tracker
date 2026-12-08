@@ -4,8 +4,8 @@ import { DEFAULT_PAGE, INT32_MAX, MAX_PAGE, parseId, wholeIn } from '../params'
 import { ibRunParam } from './ib-entries'
 import { cycleDayDetail } from '../../domain/ib/cycle-day-detail'
 import { cycleDays, cycleList } from '../../domain/ib/cycle-days'
-import { loadIbParts } from '../../domain/ib/load'
 import { nyNowOf, orderDay } from '../../domain/ib/order-day'
+import { openedParts } from '../../domain/ib/read-open'
 import { realDay } from '../../sim/ib-sim-run'
 
 const NOT_FOUND = { error: 'not found' }
@@ -17,7 +17,7 @@ export function ibCyclesRouter(deps: HttpDeps): Hono {
   const r = new Hono()
   const partsOf = async (id: string) => {
     const run = await ibRunParam(deps, id)
-    return run === null ? null : { run, parts: await loadIbParts(run, deps.repos, orderDay(nyNowOf(deps))) }
+    return run === null ? null : { run, parts: await openedParts(run, deps.repos, orderDay(nyNowOf(deps))) }
   }
   const seqOf = (raw: string): number | null => {
     const seq = parseId(raw)

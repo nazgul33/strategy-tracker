@@ -1,7 +1,7 @@
 import { DomainError, type ISODate } from '@st/core'
 import type { IbDayPlace } from '@st/strategies/infinite-buying'
 import { withRunLock } from '../run-lock'
-import { bookIbFillsLocked, checkIbFillsLocked, parseIbFill } from './booking'
+import { bookIbFillsLocked, checkIbFillsLocked, parseIbFill, type WriteRead } from './booking'
 import { beginWrite } from './entry'
 import { placeOfFill } from './fill-place'
 import { confirmBody, dropImageIfDone } from './pending'
@@ -45,20 +45,19 @@ export class IbConfirmAllAborted extends Error {
 type AttemptBody = { body: unknown; orderPrice: bigint | null; judged?: IbDayPlace | null }
 
 /**
- * Names the fill a refused day failed on (decision 7), inside the day's lock hold; it writes nothing. A row that fails to be read as a fill on
+ * Names the fill a refused day failed on (decision 7), inside the day's lock hold, on the day's own `beginWrite` read; it writes nothing. A row that fails to be read as a fill on
  * its own is named with its own code; with none, the shortest prefix of the rows in storing order that the day's check refuses names its last
  * row with that code; when the check refuses none (the refusal is the day's as a whole) every row carries the day's code. Every row that is not
  * named is held by the first named one (`ib-confirm-day-held`, `by`). The answer is in storing order.
  */
 async function namedRefusals(
-  run: IbRunRow, attempt: IbPendingView[], dayCode: string, bodyOf: (r: IbPendingView) => AttemptBody, deps: IbPendingDeps,
+  run: IbRunRow, read: WriteRead, attempt: IbPendingView[], dayCode: string, bodyOf: (r: IbPendingView) => AttemptBody, deps: IbPendingDeps,
 ): Promise<{ id: number; error: string; by?: number }[]> {
   const named = new Map<number, string>()
   for (const r of attempt) {
     try { parseIbFill(bodyOf(r).body, deps.now.today) } catch (e) { if (e instanceof DomainError) named.set(r.id, e.kind); else throw e }
   }
   if (named.size === 0) {
-    const read = await beginWrite(run, deps)
     for (let k = 1; k <= attempt.length; k++) {
       try { checkIbFillsLocked(run, read, attempt.slice(0, k).map(bodyOf), deps) } catch (e) {
         if (!(e instanceof DomainError)) throw e
@@ -82,7 +81,9 @@ async function namedRefusals(
 function confirmDay(run: IbRunRow, day: string, result: IbConfirmAllResult, deps: IbPendingDeps, accepting: true | string | undefined): Promise<DayOutcome> {
   return withRunLock(run.id, async () => {
     const none: DayOutcome = { captures: [], ended: false, stop: false }
-    const placed = await listIbPendingPlaced(run, deps, [day])
+    // The run is read once, with the next cycle opened as the booking below would open it (`beginWrite`): the day is listed and checked on the same parts.
+    const read = await beginWrite(run, deps)
+    const placed = await listIbPendingPlaced(run, deps, [day], read.parts)
     const rows = placed.map((p) => p.view)
     const judgedOf = new Map(placed.map((p) => [p.view.id, p.judged]))
     // The place `bookIbFillsLocked` stores each row with: a confirmed row is never read with the box.
@@ -117,7 +118,7 @@ function confirmDay(run: IbRunRow, day: string, result: IbConfirmAllResult, deps
       return deps.repos.ibPendingRepo.confirmMany(run.id, items.map((i) => ({ id: i.id, fill: i.fill, review: reviewOf(i.row!, run.ticker, 'confirmed', i.fill) })), closing)
     }
     try {
-      const ids = await bookIbFillsLocked(run, attempt.map(bodyOf), { source: 'capture', acceptCycleEnd: accepting, store }, deps)
+      const ids = await bookIbFillsLocked(run, attempt.map(bodyOf), { source: 'capture', acceptCycleEnd: accepting, store }, deps, read)
       skipped()
       if (ids === null) { refuse('ib-not-pending'); return none }
       result.confirmed += attempt.length
@@ -133,7 +134,7 @@ function confirmDay(run: IbRunRow, day: string, result: IbConfirmAllResult, deps
         result.cycleEndBlocked ??= { date: day, days: e.days }
         refuse(e.kind)
       } else {
-        for (const r of await namedRefusals(run, attempt, e.kind, bodyOf, deps)) result.refused.push(r)
+        for (const r of await namedRefusals(run, read, attempt, e.kind, bodyOf, deps)) result.refused.push(r)
       }
       return none
     }

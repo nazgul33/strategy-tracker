@@ -91,9 +91,10 @@ const saleDayOf = (p: { side: string; orderKind?: string | null; filledOn: ISODa
 /**
  * A fill booked under the write rule: every check of a typed fill, then the store. The caller holds the run lock (it is not re-entrant).
  * Null when `origin.store` stored nothing; nothing else is written then. The fill lands in the latest cycle or is refused (`landing`).
+ * `read`: the caller's own `beginWrite` under the same hold (a confirm lists its row with those parts), else it is read here.
  */
-export async function bookIbFillLocked(run: IbRunRow, body: unknown, origin: FillOrigin, deps: IbReadDeps): Promise<number | null> {
-  const { run: current, parts, target, ended } = await beginWrite(run, deps)
+export async function bookIbFillLocked(run: IbRunRow, body: unknown, origin: FillOrigin, deps: IbReadDeps, read?: WriteRead): Promise<number | null> {
+  const { run: current, parts, target, ended } = read ?? await beginWrite(run, deps)
   const parsed = parseIbFill(body, deps.now.today)
   const cycle = landing(parts, parsed.filledOn, null, ended)
   const patch = { ...withFee(parsed, cycle.costPpm), dayPart: placeOfFill({ orderKind: parsed.orderKind, takeProfitType: current.takeProfitType, afterClose: parsed.afterClose ?? false, judged: origin.judged }) }
@@ -109,7 +110,8 @@ export async function bookIbFillLocked(run: IbRunRow, body: unknown, origin: Fil
 }
 
 type DayFill = { body: unknown; orderPrice: bigint | null; judged?: IbDayPlace | null }
-type WriteRead = Awaited<ReturnType<typeof beginWrite>>
+/** What `beginWrite` read: the run, the parts with the next cycle opened, and what a write is checked against. */
+export type WriteRead = Awaited<ReturnType<typeof beginWrite>>
 
 /** The checks of a day's fills that come before the cycle-end check: each read as a typed fill, the lock, and `checkWrite` over every would-be fill. */
 function checkedFills(run: IbRunRow, read: WriteRead, fills: DayFill[], source: 'manual' | 'capture', deps: IbReadDeps) {
@@ -139,12 +141,14 @@ export function checkIbFillsLocked(run: IbRunRow, read: WriteRead, fills: DayFil
  * Several fills of one day booked as one write: each read as a typed fill, all checked together (`checkWrite` over every would-be fill, as
  * `settleByHand` checks a day) and stored by `store` in the order given, or nothing. The caller holds the run lock and must have established
  * under that hold that `store` will store. Null when `store` stored nothing. Every fill must carry the same date.
+ * `given`: the caller's own `beginWrite` under the same hold, else it is read here.
  */
 export async function bookIbFillsLocked(
   run: IbRunRow, fills: DayFill[],
   origin: { source: 'manual' | 'capture'; acceptCycleEnd?: true | string; store: (fills: NewIbFill[], closing: IbClosing | undefined) => Promise<number[] | null> }, deps: IbReadDeps,
+  given?: WriteRead,
 ): Promise<number[] | null> {
-  const read = await beginWrite(run, deps)
+  const read = given ?? await beginWrite(run, deps)
   const { run: current, target } = read
   const { rows, then, cycle, day } = checkedFills(run, read, fills, origin.source, deps)
   // A day is a take-profit sale only when every row is: any other row settles the day.
