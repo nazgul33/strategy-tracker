@@ -119,6 +119,10 @@ export const IB_ASSUMED_CATALOG: Record<string, MsgEntry> = {
   'ib-cycle-ends-day': { en: '{date}: {fills}', ko: '{date}: {fills}' },
   'ib-cycle-ends-day-none': { en: '{date}: nothing filled', ko: '{date}: 체결 없음' },
   'ib-cycle-ends-fill': { en: '{side} {shares} sh @ {price} ({kind})', ko: '{side} {shares}주 @ {price} ({kind})' },
+  'ib-cycle-ends-changed': {
+    en: 'The run changed since the last warning. This is what ending the cycle books now:',
+    ko: '앞선 안내 이후 런이 바뀌었습니다. 지금 사이클을 끝내면 다음과 같이 기록됩니다:',
+  },
   'ib-cycle-ends-ask': { en: 'Confirm to book this and end the cycle.', ko: '기록하고 사이클을 끝내려면 확인을 누르세요.' },
   'ib-cycle-end-confirm': { en: 'Confirm', ko: '확인' },
   'ib-cycle-end-cancel': { en: 'Cancel', ko: '취소' },

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { buildIbCycleEndKeyboard } from '@st/telegram'
 import { t } from '@st/telegram/i18n'
 import { renderIbCycleEndBlocked, renderIbCycleEnds } from '@st/telegram/ib'
-import { fillsSetup, logged, type FillsSetup } from './ib-actions-fixture'
+import { confirmDataOf, fillsSetup, logged, type FillsSetup } from './ib-actions-fixture'
 import { A_DAY, A_NEXT, A_START, A_TICKER, order } from './ib-assumed-fixture'
 import { FRI, WED } from './ib-assumed-http-fixture'
 
@@ -28,7 +28,9 @@ describe('onIbAction: "Filled as assumed" that would end the cycle', () => {
     const s = await sellOut()
     const stored = s.stored()
     expect(await logged(() => s.press(A_DAY))).toEqual([])
-    expect(s.messages).toEqual([{ chatId: 'c1', text: renderIbCycleEnds({ ...NOW, endsOn: A_NEXT, book: sellOutBook }, 'en'), extra: withKeyboard(s, `ib:fc:${s.runId}:${A_DAY}`) }])
+    const token = confirmDataOf(s.messages[0]!).split(':')[4]!
+    expect(token).toMatch(/^[0-9a-f]{12}$/)
+    expect(s.messages).toEqual([{ chatId: 'c1', text: renderIbCycleEnds({ ...NOW, endsOn: A_NEXT, book: sellOutBook }, 'en'), extra: withKeyboard(s, `ib:fc:${s.runId}:${A_DAY}:${token}`) }])
     expect(s.messages[0]!.text).toContain('2026-12-07: Sell 10 sh @ $34.50 (quarter sell)')
     expect(s.stored()).toEqual(stored)
   })
@@ -77,17 +79,19 @@ describe('onIbAction: "Split as assumed" that would end the cycle', () => {
     const s = await reverseSplit()
     const stored = s.stored()
     await s.pressData(`ib:s:${s.runId}:${FRI}`)
-    expect(s.messages).toEqual([{ chatId: 'c1', text: renderIbCycleEnds({ ...NOW, endsOn: FRI, book: [] }, 'en'), extra: withKeyboard(s, `ib:sc:${s.runId}:${FRI}`) }])
+    const confirmData = confirmDataOf(s.messages[0]!)
+    expect(confirmData).toMatch(new RegExp(`^ib:sc:${s.runId}:${FRI}:[0-9a-f]{12}$`))
+    expect(s.messages).toEqual([{ chatId: 'c1', text: renderIbCycleEnds({ ...NOW, endsOn: FRI, book: [] }, 'en'), extra: withKeyboard(s, confirmData) }])
     expect(s.messages[0]!.text.split('\n')).toHaveLength(2)
     expect(s.stored()).toEqual(stored)
     expect(s.f.ib.corrections).toEqual([])
 
-    await s.pressData(`ib:sc:${s.runId}:${FRI}`)
+    await s.pressData(confirmData)
     expect(s.messages.slice(1)).toEqual([{ chatId: 'c1', text: t('ib-split-confirmed', 'en', { ...NOW, num: 1, den: 20, date: FRI }) }])
     expect(s.f.ib.corrections).toHaveLength(1)
     expect(s.f.ib.cycles.map((c) => c.seq)).toEqual([1, 2])
     // A second Confirm finds the split answered already.
-    await s.pressData(`ib:sc:${s.runId}:${FRI}`)
+    await s.pressData(confirmData)
     expect(s.texts().at(-1)).toBe(t('ib-split-already', 'en'))
   })
 

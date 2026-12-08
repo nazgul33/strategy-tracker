@@ -30,8 +30,9 @@ export interface IbActionDeps {
 const SPLIT_ANSWER = /^ib:s:(\d+):(\d{4}-\d{2}-\d{2})$/
 const FILLS_ANSWER = /^ib:f:(\d+):(\d{4}-\d{2}-\d{2})$/
 // The second press: Confirm under the warning that a press would end the cycle, and Cancel.
-const SPLIT_CONFIRM = /^ib:sc:(\d+):(\d{4}-\d{2}-\d{2})$/
-const FILLS_CONFIRM = /^ib:fc:(\d+):(\d{4}-\d{2}-\d{2})$/
+// The data carries the token of the warning's end (`ib:fc:<run>:<day>:<token>`); a button sent before the token existed has none.
+const SPLIT_CONFIRM = /^ib:sc:(\d+):(\d{4}-\d{2}-\d{2})(?::([0-9a-f]{12}))?$/
+const FILLS_CONFIRM = /^ib:fc:(\d+):(\d{4}-\d{2}-\d{2})(?::([0-9a-f]{12}))?$/
 const CANCEL = /^ib:x:(\d+)$/
 
 /** A reply for the chat; `extra` is its inline keyboard. */
@@ -53,14 +54,15 @@ export function makeIbActions(deps: IbActionDeps): { onIbAction(chatId: string, 
   const { repos, lang } = deps
 
   /**
-   * The reply to a press that would end the cycle: the warning with the days its acceptance books under Confirm (`confirmData`) and Cancel, or,
-   * when a day cannot be booked yet, the reply that lists them with no buttons. Null for any other error.
+   * The reply to a press that would end the cycle: the warning with the days its acceptance books under Confirm (`confirmData` and the end's
+   * token) and Cancel, or, when a day cannot be booked yet, the reply that lists them with no buttons. `changed`: the press was a Confirm,
+   * so the end differs from the one it named, and the warning says so. Null for any other error.
    */
-  function cycleEndReply(run: IbRunRow, e: unknown, confirmData: string): Reply | null {
+  function cycleEndReply(run: IbRunRow, e: unknown, confirmData: string, changed: boolean): Reply | null {
     const head = { name: run.name, ticker: run.ticker }
     if (e instanceof IbCycleEndsError) {
       const labels = { confirm: t('ib-cycle-end-confirm', lang), cancel: t('ib-cycle-end-cancel', lang) }
-      return { text: renderIbCycleEnds({ ...head, seq: e.seq, endsOn: e.endsOn, book: e.book }, lang), extra: { reply_markup: buildIbCycleEndKeyboard(run.id, confirmData, labels) } }
+      return { text: renderIbCycleEnds({ ...head, seq: e.seq, endsOn: e.endsOn, book: e.book, changed }, lang), extra: { reply_markup: buildIbCycleEndKeyboard(run.id, `${confirmData}:${e.token}`, labels) } }
     }
     if (e instanceof IbCycleEndBlockedError) return { text: renderIbCycleEndBlocked({ ...head, seq: e.seq, days: e.days }, lang) }
     return null
@@ -68,10 +70,10 @@ export function makeIbActions(deps: IbActionDeps): { onIbAction(chatId: string, 
 
   /**
    * Books the recorded split of that day as the run's answer and answers the reply for the chat. Never throws. `answered` is the run when the
-   * answer was booked: only then can a morning's skipped orders be waiting for it. `accept`: the owner pressed Confirm under the warning that
-   * the answer ends the cycle.
+   * answer was booked: only then can a morning's skipped orders be waiting for it. `confirm`: the owner pressed Confirm under the warning that
+   * the answer ends the cycle, with the token on its button ('' for a button that had none); null for the plain press.
    */
-  async function answerSplit(runId: number, effectiveOn: string, accept: boolean): Promise<Reply & { answered?: IbRunRow }> {
+  async function answerSplit(runId: number, effectiveOn: string, confirm: string | null): Promise<Reply & { answered?: IbRunRow }> {
     let run: IbRunRow | null = null
     try {
       run = await repos.ibRunRepo.get(runId)
@@ -79,12 +81,12 @@ export function makeIbActions(deps: IbActionDeps): { onIbAction(chatId: string, 
       // The answer takes the recorded ratio, so the reply is worded from the record read before booking.
       const recorded = (await repos.priceSplitRepo.listForTicker(run.ticker)).find((s) => s.effectiveOn === effectiveOn)
       if (recorded === undefined) return { text: t('ib-split-gone', lang) }
-      const id = await addIbCorrection(run, { kind: 'split', effectiveOn }, { repos, now: nyNowOf(deps) }, accept ? { acceptCycleEnd: true } : {})
+      const id = await addIbCorrection(run, { kind: 'split', effectiveOn }, { repos, now: nyNowOf(deps) }, confirm !== null ? { acceptCycleEnd: confirm } : {})
       // Only a "no split" answer can store no row; a split answer always has an id.
       if (id === null) throw new Error(`ib split answer of ${effectiveOn} stored no row`)
       return { text: t('ib-split-confirmed', lang, { name: run.name, ticker: run.ticker, num: recorded.numerator, den: recorded.denominator, date: effectiveOn }), answered: run }
     } catch (e) {
-      const reply = run ? cycleEndReply(run, e, `ib:sc:${runId}:${effectiveOn}`) : null
+      const reply = run ? cycleEndReply(run, e, `ib:sc:${runId}:${effectiveOn}`, confirm !== null) : null
       if (reply) return reply
       const kind = e instanceof DomainError ? e.kind : null
       if (kind === 'ib-split-answered') return { text: t('ib-split-already', lang) }
@@ -97,18 +99,18 @@ export function makeIbActions(deps: IbActionDeps): { onIbAction(chatId: string, 
   /**
    * Settles the unflagged assumed days up to `through` as assumed and answers the reply for the chat. Never throws. One reading of the
    * clock serves the settle and the orders after it. `settled` is the run when at least one day was settled: only then can the day's
-   * orders have changed. `accept`: the owner pressed Confirm under the warning that the settle ends the cycle.
+   * orders have changed. `confirm`: as for `answerSplit`, under the warning that the settle ends the cycle.
    */
-  async function settleFills(runId: number, through: ISODate, accept: boolean): Promise<Reply & { settled: { run: IbRunRow; now: NyNow } | null }> {
+  async function settleFills(runId: number, through: ISODate, confirm: string | null): Promise<Reply & { settled: { run: IbRunRow; now: NyNow } | null }> {
     let run: IbRunRow | null = null
     try {
       const now = nyNowOf(deps)
       run = await repos.ibRunRepo.get(runId)
       if (!run) return { text: t('ib-settled-gone', lang), settled: null }
-      const res = await settleAsAssumed(run, through, { repos, now }, accept ? { acceptCycleEnd: true } : undefined)
+      const res = await settleAsAssumed(run, through, { repos, now }, confirm !== null ? { acceptCycleEnd: confirm } : undefined)
       return { text: settledText(run, through, res, lang), settled: res.days.length > 0 ? { run, now } : null }
     } catch (e) {
-      const reply = run ? cycleEndReply(run, e, `ib:fc:${runId}:${through}`) : null
+      const reply = run ? cycleEndReply(run, e, `ib:fc:${runId}:${through}`, confirm !== null) : null
       if (reply) return { ...reply, settled: null }
       const kind = e instanceof DomainError ? e.kind : null
       const refusal = kind === 'ib-settle-with-later' ? 'ib-settled-with-later' : kind === 'ib-settle-flagged-first' ? 'ib-settled-flagged-first' : null
@@ -118,8 +120,8 @@ export function makeIbActions(deps: IbActionDeps): { onIbAction(chatId: string, 
     }
   }
 
-  async function onFills(chatId: string, runId: number, through: ISODate, accept: boolean): Promise<void> {
-    const { text, extra, settled } = await settleFills(runId, through, accept)
+  async function onFills(chatId: string, runId: number, through: ISODate, confirm: string | null): Promise<void> {
+    const { text, extra, settled } = await settleFills(runId, through, confirm)
     await (extra === undefined ? deps.send(chatId, text) : deps.send(chatId, text, extra))
     if (settled) await sendChangedOrders(settled.run, lang, { repos, now: settled.now, notify: { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: repos.notificationRepo } })
   }
@@ -135,14 +137,14 @@ export function makeIbActions(deps: IbActionDeps): { onIbAction(chatId: string, 
     const m = split ?? FILLS_ANSWER.exec(cbData) ?? FILLS_CONFIRM.exec(cbData)
     const runId = m ? parseId(m[1]!) : null
     const day = m?.[2]
-    const accept = cbData.startsWith('ib:sc:') || cbData.startsWith('ib:fc:')
+    const confirm = cbData.startsWith('ib:sc:') || cbData.startsWith('ib:fc:') ? (m?.[3] ?? '') : null
     if (runId === null || !isIsoDate(day)) await deps.send(chatId, t(cbData.startsWith('ib:f:') || cbData.startsWith('ib:fc:') ? 'ib-settle-failed' : 'ib-action-failed', lang))
     else if (split) {
-      const { text, extra, answered } = await answerSplit(runId, day, accept)
+      const { text, extra, answered } = await answerSplit(runId, day, confirm)
       await (extra === undefined ? deps.send(chatId, text) : deps.send(chatId, text, extra))
       // A morning skipped for the split waits for this answer: its orders follow the reply (the sender never rejects).
       if (answered) await sendWaitingOrders({ repos, allowedChatIds: deps.allowedChatIds, send: deps.send, lang, today: deps.today, now: deps.now, fetchPreMarketPrice: deps.fetchPreMarketPrice }, answered.ticker, [], 'a split answer')
-    } else await onFills(chatId, runId, day, accept)
+    } else await onFills(chatId, runId, day, confirm)
   }
 
   return { onIbAction }
