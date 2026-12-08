@@ -1,13 +1,12 @@
 import { isTradingDay } from '@st/calendar'
 import { DomainError, type ISODate } from '@st/core'
 import { MAX_SPLIT_PART, normalizeSplitRatio } from '@st/market-data'
-import { ibReplay } from '@st/strategies/infinite-buying'
 import type { NewPriceSplit, PriceSplitRow } from '../repo-types'
 import { near, sameRatio } from '../split-calendar'
 import { guardCycleEnd, horizonOf } from './cycle-end'
 import { nextCycleAt, refuseEndMorning } from './cycles'
 import { parseNote, releaseSplitHold, wouldBeCorrection } from './corrections'
-import { beginWrite, checkWrite, endWrite, isIsoDate, landing } from './entry'
+import { beginWrite, checkWrite, endMorningOfSlice, endWrite, isIsoDate, landing } from './entry'
 import type { IbParts } from './load'
 import { replaceableAnswer } from './replaceable-answer'
 import type { IbCorrectionRow, IbRunRow, NewIbCorrection } from './repo-types'
@@ -39,9 +38,9 @@ function boundOf(parts: IbParts): ISODate | null {
   const cycle = parts.cycles.at(-1)
   if (cycle === undefined) return null
   const slice = sliceOf(parts, cycle)
-  const morning = ibReplay({ ...slice, target: parts.assumeBefore })
-  if (morning.kind === 'cycle-ended') {
-    const view = nextCycleAt(parts, cycle, morning.date)
+  const morning = endMorningOfSlice(slice, parts.assumeBefore)
+  if (morning !== null) {
+    const view = nextCycleAt(parts, cycle, morning)
     if (!view.waiting) return view.next === null ? null : view.next.startDate
   }
   return slice.fills.map((f) => f.filledOn).sort()[0] ?? cycle.startDate
@@ -51,7 +50,7 @@ function boundOf(parts: IbParts): ISODate | null {
  * The smallest bound among the runs: a run's bound is the first fill date of its latest cycle's shown books (booked fills and the assumed fills
  * that count), else that cycle's start. A latest cycle the replay to the order day finds ended on M counts from M when `nextCycleAt` answers a
  * next cycle (the one a read would open; nothing is written), as it is while its end waits on an assumption, and not at all when it ended with
- * no funds for a next. Null when no run counts.
+ * no funds for a next. A replay that throws a `RangeError` (a cycle that starts after the order day, say) finds no end. Null when no run counts.
  */
 export function earliestSplitDay(runs: readonly IbParts[]): ISODate | null {
   return runs.reduce<ISODate | null>((earliest, parts) => {

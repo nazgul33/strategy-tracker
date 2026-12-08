@@ -115,6 +115,11 @@ export function cycleEndMorning(slice: IbSlice, fills: readonly IbFill[], correc
   }
 }
 
+/** The morning M on which the replay of a cycle's own slice (`sliceOf`: the shown books, or `bookedSliceOf`) to `target` finds it ended, null when it is not (a `RangeError` reads as no end). */
+export function endMorningOfSlice(slice: IbSlice, target: ISODate): ISODate | null {
+  return cycleEndMorning(slice, slice.fills, slice.corrections, target)
+}
+
 /**
  * The would-be entries must not end the cycle on a morning M while one of the would-be fills is dated on or after M:
  * the next cycle would start without that fill. Run after `checkBooks`, before any store is changed.

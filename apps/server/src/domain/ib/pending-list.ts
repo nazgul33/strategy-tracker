@@ -1,14 +1,14 @@
 import type { ISODate } from '@st/core'
-import { ibReplay, type IbAssumedOutcome, type IbDayPlace } from '@st/strategies/infinite-buying'
+import type { IbAssumedOutcome, IbDayPlace } from '@st/strategies/infinite-buying'
 import { nextCycleAt } from './cycles'
-import { latestEnded } from './entry'
+import { endMorningOfSlice, latestEnded } from './entry'
 import { loadIbParts, type IbParts } from './load'
 import { orderDay } from './order-day'
 import { loadDaysExpected } from './pending-days'
 import { shownMarks } from './pending-dups'
 import { labelRows, type IbDayExpected, type IbLabelled, type IbPendingLabel } from './pending-labels'
 import { isIbEdited } from './pending-review'
-import type { IbCycleRow, IbFillRow, IbPendingRow, IbRepos, IbRunRow } from './repo-types'
+import type { IbFillRow, IbPendingRow, IbRepos, IbRunRow } from './repo-types'
 import type { IbReadDeps } from './runs'
 import { sliceOf } from './slice'
 
@@ -55,20 +55,6 @@ async function labelWaiting(
 }
 
 /**
- * The morning M on which the replay of the latest cycle to the order day finds it ended, null when it does not (a `RangeError` reads as no end).
- * The parts' own order day (`assumeBefore`) is the replay's target.
- */
-function endMorningOf(parts: IbParts, latest: IbCycleRow): ISODate | null {
-  try {
-    const morning = ibReplay({ ...sliceOf(parts, latest), target: parts.assumeBefore })
-    return morning.kind === 'cycle-ended' ? morning.date : null
-  } catch (e) {
-    if (!(e instanceof RangeError)) throw e
-    return null
-  }
-}
-
-/**
  * Whether a waiting row dated so is in an ended cycle (decision 14): any row once the latest cycle has itself ended, otherwise a row dated on
  * or after the first cycle's start and before the latest cycle's start. A row dated before the run began is in no cycle: its confirm answers
  * `ib-before-start`. The parts are loaded for the order day, the one a write would be checked on, unless the caller hands in the parts it read.
@@ -82,7 +68,8 @@ async function inEndedCycleOf(run: IbRunRow, deps: IbPendingDeps, given?: IbPart
   const latest = parts.cycles.at(-1)
   if (first === undefined || latest === undefined) return () => true
   if (latestEnded(parts, await deps.repos.ibSettleRepo.latestForCycle(run.id, latest.id))) {
-    const end = endMorningOf(parts, latest)
+    // The morning the replay of the latest cycle to the parts' own order day finds it ended.
+    const end = endMorningOfSlice(sliceOf(parts, latest), parts.assumeBefore)
     if (end === null) return () => true
     const next = nextCycleAt(parts, latest, end)
     return !next.waiting && next.next !== null ? (date) => date < end : () => true

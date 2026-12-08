@@ -5,7 +5,7 @@ import { assumption, type IbAssumedDay, type IbAssumedFlag, type IbAssumption } 
 import { checkEarlyLoss, parseIbFill, waitingDaysOf, withFee, type IbBookDeps } from './booking'
 import { acceptsEnd, assumedFillsOf, cycleEndsError, endsCycleAfter, horizonOf, settleFirstEnd, type IbEnds } from './cycle-end'
 import { placeOfFill } from './fill-place'
-import { beginWrite, checkWrite, cycleEndMorning, endWrite, isIsoDate, landing, wouldBeFills } from './entry'
+import { beginWrite, checkWrite, endMorningOfSlice, endWrite, isIsoDate, landing, wouldBeFills } from './entry'
 import { bookedSliceOf, type IbParts } from './load'
 import type { IbCycleRow, IbRunRow, IbSettledHow, NewIbFill } from './repo-types'
 import type { IbReadDeps } from './runs'
@@ -45,7 +45,7 @@ export const openNextCycle = endWrite
  */
 function endAfterBooking(parts: IbParts, cycle: IbCycleRow, days: readonly IbAssumedDay[], target: ISODate): ISODate | null {
   const slice = bookedSliceOf(settledParts(parts, days.map((d) => d.date), 'assumed', assumedFillsOf(parts.run.id, days)), cycle)
-  return cycleEndMorning(slice, slice.fills, slice.corrections, target)
+  return endMorningOfSlice(slice, target)
 }
 
 /**
