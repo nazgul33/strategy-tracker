@@ -106,7 +106,7 @@ describe('IbFillDialog cycle end', () => {
       expect(calls).toHaveLength(2);
       expect(calls[1]!.method).toBe({ post: 'POST', put: 'PUT', del: 'DELETE' }[route]);
       expect(calls[1]!.url).toBe(calls[0]!.url);
-      expect((calls[1]!.body as Record<string, unknown>).acceptCycleEnd).toBe(true);
+      expect((calls[1]!.body as Record<string, unknown>).acceptCycleEnd).toBe(CYCLE_ENDS_BODY.token);
       expect(warning()).toBeNull();
       expect([saved, closed]).toEqual([1, 1]);
     });
@@ -148,7 +148,7 @@ describe('IbFillDialog cycle end', () => {
     allow('post');
     await h.submit();
     expect(calls).toHaveLength(3);
-    expect((calls[2]!.body as Record<string, unknown>).acceptCycleEnd).toBe(true);
+    expect((calls[2]!.body as Record<string, unknown>).acceptCycleEnd).toBe(CYCLE_ENDS_BODY.token);
     expect([saved, closed]).toEqual([1, 1]);
   });
 
@@ -160,7 +160,7 @@ describe('IbFillDialog cycle end', () => {
     routes[route].json = { error: 'ib-early-sale-lost', dates: ['2026-12-09'] };
     await h.click('Accept');
     expect(calls).toHaveLength(2);
-    expect((calls[1]!.body as Record<string, unknown>).acceptCycleEnd).toBe(true);
+    expect((calls[1]!.body as Record<string, unknown>).acceptCycleEnd).toBe(CYCLE_ENDS_BODY.token);
     expect(warning()).toBeNull();
     refuse(route);
   };
@@ -201,7 +201,7 @@ describe('IbFillDialog cycle end', () => {
     allow('del');
     await h.click('Delete for real');
     expect(calls).toHaveLength(3);
-    expect((calls[2]!.body as Record<string, unknown>).acceptCycleEnd).toBe(true);
+    expect((calls[2]!.body as Record<string, unknown>).acceptCycleEnd).toBe(CYCLE_ENDS_BODY.token);
     expect([saved, closed]).toEqual([1, 1]);
   });
 

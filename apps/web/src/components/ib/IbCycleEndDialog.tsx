@@ -10,16 +10,24 @@ export function IbCycleEndDialog({
   onAccept,
   onCancel,
   busy = false,
+  changed = false,
 }: {
   end: IbCycleEndDto;
   onAccept: () => void;
   onCancel: () => void;
   busy?: boolean;
+  /** The run changed since the warning the owner accepted: this is what the end books now. */
+  changed?: boolean;
 }) {
   const t = useT();
   return (
     <Modal title={t('ib.cycleEnd.title', { seq: end.seq })} onClose={onCancel} closeOnEscape={false} dismissible={!busy}>
       <div data-testid="ibCycleEnd" className="space-y-3">
+        {changed && (
+          <p data-testid="ibCycleEndChanged" className="text-sm font-medium">
+            {t('ib.cycleEnd.changed')}
+          </p>
+        )}
         <p className="text-sm">{t('ib.cycleEnd.body', { seq: end.seq, date: isoDate(end.endsOn) })}</p>
         {end.book.length > 0 && (
           <>

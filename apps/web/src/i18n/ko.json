@@ -295,6 +295,7 @@
   "ib.cycleEnd.bookDay": "{date}: {fills}",
   "ib.cycleEnd.bookDayNone": "{date}: 체결 없음",
   "ib.cycleEnd.booksHead": "{seq}번째 사이클의 다음 날들은 아직 체결을 가정하고 있습니다. 가정한 체결이 체결된 것으로 기록됩니다:",
+  "ib.cycleEnd.changed": "앞선 안내 이후 런이 바뀌었습니다. 지금 사이클을 끝내면 아래와 같이 기록됩니다.",
   "ib.cycleEnd.fill": "{side} {shares}주 @ {price} ({kind})",
   "ib.cycleEnd.title": "{seq}번째 사이클이 끝납니다",
   "ib.cycleEnd.why.flagged": "{date}: 체결 여부를 가정할 수 없었습니다. 확인 대기 탭에서 \"수정 후 기록\"으로 기록하세요",

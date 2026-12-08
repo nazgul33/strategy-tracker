@@ -75,7 +75,7 @@ describe('IbPendingPanel cycle end', () => {
     post.json = IB_SETTLE_RESULT;
     await h.click('Accept');
     expect(calls).toHaveLength(2);
-    expect(body(1)).toEqual({ through: '2026-12-09', acceptCycleEnd: true });
+    expect(body(1)).toEqual({ through: '2026-12-09', acceptCycleEnd: CYCLE_ENDS_BODY.token });
     expect(byId('ibCycleEnd')).toBeNull();
     expect(h.dialogOpen()).toBe(false);
     expect(byId('ibAssumedResult')!.textContent).toContain('Booked: 2026-12-07 (2 fills)');

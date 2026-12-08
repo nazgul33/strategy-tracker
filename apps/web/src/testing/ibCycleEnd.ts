@@ -5,6 +5,8 @@ export const CYCLE_ENDS_BODY = {
   error: 'ib-cycle-ends',
   endsOn: '2026-12-10',
   seq: 2,
+  token: '0123456789ab',
+  leaves: [] as string[],
   book: [
     {
       date: '2026-12-08',
@@ -21,6 +23,8 @@ export const CYCLE_END: IbCycleEndDto = {
   endsOn: CYCLE_ENDS_BODY.endsOn,
   seq: CYCLE_ENDS_BODY.seq,
   book: CYCLE_ENDS_BODY.book as IbCycleEndDto['book'],
+  token: CYCLE_ENDS_BODY.token,
+  leaves: [],
 };
 
 export const CYCLE_END_BLOCKED_BODY = {

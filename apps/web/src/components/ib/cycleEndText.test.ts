@@ -51,6 +51,6 @@ describe('the warning texts', () => {
 
   test('cycleEndOf reads the body and treats a missing or misshapen field as empty', () => {
     expect(cycleEndOf(CYCLE_ENDS_BODY)).toEqual(CYCLE_END);
-    expect(cycleEndOf({ book: 'x', seq: '2' })).toEqual({ endsOn: '', seq: 0, book: [] });
+    expect(cycleEndOf({ book: 'x', seq: '2' })).toEqual({ endsOn: '', seq: 0, book: [], token: '', leaves: [] });
   });
 });

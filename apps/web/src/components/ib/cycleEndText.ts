@@ -18,6 +18,8 @@ export function cycleEndOf(body: Record<string, unknown>): IbCycleEndDto {
     endsOn: typeof body.endsOn === 'string' ? body.endsOn : '',
     seq: typeof body.seq === 'number' ? body.seq : 0,
     book: Array.isArray(body.book) ? (body.book as IbCycleEndBookDto[]) : [],
+    token: typeof body.token === 'string' ? body.token : '',
+    leaves: Array.isArray(body.leaves) ? body.leaves.filter((d): d is string => typeof d === 'string') : [],
   };
 }
 

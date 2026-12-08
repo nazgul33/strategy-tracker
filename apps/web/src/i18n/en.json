@@ -295,6 +295,7 @@
   "ib.cycleEnd.bookDay": "{date}: {fills}",
   "ib.cycleEnd.bookDayNone": "{date}: nothing filled",
   "ib.cycleEnd.booksHead": "These days of cycle {seq} still run on assumed fills. Their assumed fills will be booked as filled:",
+  "ib.cycleEnd.changed": "The run changed since the last warning. This is what ending the cycle books now.",
   "ib.cycleEnd.fill": "{side} {shares} sh @ {price} ({kind})",
   "ib.cycleEnd.title": "This ends cycle {seq}",
   "ib.cycleEnd.why.flagged": "{date}: could not be assumed; book it with \"Edit and book\" on the Pending tab",

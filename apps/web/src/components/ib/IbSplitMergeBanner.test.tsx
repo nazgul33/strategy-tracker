@@ -135,7 +135,7 @@ describe('IbSplitMergeBanner', () => {
     post.json = {};
     await h.click('Accept');
     expect(calls).toHaveLength(2);
-    expect(calls[1]).toEqual({ method: 'POST', url: URL, body: { action: 'merge', acceptCycleEnd: true } });
+    expect(calls[1]).toEqual({ method: 'POST', url: URL, body: { action: 'merge', acceptCycleEnd: CYCLE_ENDS_BODY.token } });
     expect(changed).toBe(1);
   });
 

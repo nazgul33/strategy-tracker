@@ -201,7 +201,7 @@ describe('correction and split callers: cycle end', () => {
       expect(calls).toHaveLength(2);
       expect(calls[1]!.url).toBe(s.url);
       expect(calls[1]!.method).toBe(s.method ?? 'POST');
-      expect(body(1).acceptCycleEnd).toBe(true);
+      expect(body(1).acceptCycleEnd).toBe(CYCLE_ENDS_BODY.token);
       expect(warning()).toBeNull();
       expect(changed).toBe(1);
     });

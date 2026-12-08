@@ -150,10 +150,11 @@ function settleFillBody(f: IbSettleFillInput): Record<string, unknown> {
   return body;
 }
 
-// The flags a write carries, each only when true.
+// What a write carries of the owner's acceptances: the token and the day when strings, the early-loss flag only when true.
 function acceptBody(accept?: IbAccept): IbAccept {
   return {
-    ...(accept?.acceptCycleEnd === true ? { acceptCycleEnd: true } : {}),
+    ...(typeof accept?.acceptCycleEnd === 'string' ? { acceptCycleEnd: accept.acceptCycleEnd } : {}),
+    ...(typeof accept?.acceptCycleEndOn === 'string' ? { acceptCycleEndOn: accept.acceptCycleEndOn } : {}),
     ...(accept?.acceptEarlyLoss === true ? { acceptEarlyLoss: true } : {}),
   };
 }
