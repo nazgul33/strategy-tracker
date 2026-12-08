@@ -6,7 +6,7 @@ import { isValidCostPpm } from '../ppm'
 import type { PriceSplitPendingRepo, RunStatus } from '../repo-types'
 import { withRunLock } from '../run-lock'
 import { isInt32, INT32_MAX } from '../vr/runs'
-import { asOfDay } from './closed'
+import { asOfDay, refuseClosed } from './closed'
 import { ensureCycle } from './cycles'
 import { dayDelivery } from './delivery'
 import { expectedSplitFor } from './expected-split'
@@ -194,6 +194,7 @@ export function updateIbSettings(
   return withRunLock(runId, async () => {
     const run = await deps.repos.ibRunRepo.get(runId)
     if (!run) return null
+    refuseClosed(run)
     const target = asOfDay(run, orderDay(deps.now))
     const planned = choice === undefined ? null : await readForPlan(run, deps)
     const { parts, cycle, morning, waiting } = planned ?? (await ensureCycle(run, deps.repos, target))

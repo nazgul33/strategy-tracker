@@ -4,7 +4,7 @@ import { withRunLock } from '../run-lock'
 import { isInt32 } from '../vr/runs'
 import { assumption } from './assumed'
 import { cashLanding } from './cash-rule'
-import { refuseAfterClose } from './closed'
+import { refuseAfterClose, refuseClosed } from './closed'
 import { guardCycleEnd, horizonOf } from './cycle-end'
 import { cycleEndedBySplit, refuseEndMorning } from './cycles'
 import { expectedSplitFor } from './expected-split'
@@ -119,6 +119,7 @@ export function addIbCorrection(run: IbRunRow, body: unknown, deps: IbReadDeps, 
   return withRunLock(run.id, async () => {
     const { run: current, parts, target, waiting, ended } = await beginWrite(run, deps)
     const parsed = parseIbCorrection(body, deps.now.today)
+    if (parsed.kind === 'cash') refuseClosed(current)
     const held = current.holdReason !== null
     if (parsed.kind !== 'cash' && parsed.effectiveOn === null && !held) throw new DomainError('ib-no-split-hold')
     const effectiveOn = parsed.kind === 'cash' ? cashDate(parts, waiting) : (parsed.effectiveOn ?? falseAlarmDate(parts, deps.now.today))

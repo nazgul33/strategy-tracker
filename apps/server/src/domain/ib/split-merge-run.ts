@@ -1,6 +1,7 @@
 import { DomainError, type ISODate } from '@st/core'
 import type { NewPriceSplit } from '../repo-types'
 import { near } from '../split-calendar'
+import { refuseClosed } from './closed'
 import { endsCycleAfter, guardCycleEnd, horizonOf } from './cycle-end'
 import { beginWrite, checkWrite, endWrite, IbNotFoundError, isIsoDate, landing, latestEnded } from './entry'
 import { heldBefore } from './cycles'
@@ -108,6 +109,7 @@ export function decideIbSplitMerge(
     if (!(await repos.priceSplitRepo.listForTicker(run.ticker)).some((s) => near(ownerOn, s.effectiveOn))) throw new IbNotFoundError()
     await withTickerLocks(run.ticker, [run.id], repos, async (onTicker) => {
       const { run: current, parts, target, ended } = await beginWrite(run, deps)
+      refuseClosed(current)
       const pair = pairsOf(parts.priceSplits).find((p) => p.ownerOn === ownerOn)
       if (pair === undefined) throw new DomainError('ib-split-no-pair')
       if (action === 'apart') {

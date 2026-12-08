@@ -97,7 +97,7 @@ export interface IbRunDetail {
   settledByFills: { date: ISODate; fillIds: number[] }[]
   /** The reverse threshold on the order day, and the change that waits to apply (`reverseView`). */
   reverse: IbReverseView
-  /** Whether a cash correction is accepted now: the latest cycle has no buy and does not wait to be settled (`cashLanding`). */
+  /** Whether a cash correction is accepted now: the run is not closed, and the latest cycle has no buy and does not wait to be settled (`cashLanding`). */
   cashAdjustable: boolean
   /** The newest settle record of the latest cycle (`lastSettleView`): null when it has none. */
   lastSettle: IbLastSettleView | null
@@ -256,7 +256,7 @@ export function buildIbDetail(i: {
     pendingCount: openDays(a), waitingCount: i.waitingCount, sent: sentAgainst(parts, plan), warnDays: warnDays(parts, cycle, a, judged),
     settledByFills: settledByFills(parts, cycle, judged),
     reverse: reverseView(parts, cycle, target, i.morning.kind === 'cycle-ended' && !i.waiting),
-    cashAdjustable: cashLanding(parts, cycle, a, i.waiting ?? false) !== null,
+    cashAdjustable: parts.run.status !== 'closed' && cashLanding(parts, cycle, a, i.waiting ?? false) !== null,
     lastSettle: lastSettleView(parts, i.settle ?? null, target), undelivered: i.undelivered ?? false,
   }
 }

@@ -1,5 +1,6 @@
 import { DomainError } from '@st/core'
 import type { PriceSplitRow } from '../repo-types'
+import { refuseClosed } from './closed'
 import { guardCycleEnd, horizonOf } from './cycle-end'
 import { beginWrite, checkWrite, endWrite, IbNotFoundError, landing } from './entry'
 import type { IbParts } from './load'
@@ -21,6 +22,7 @@ export function removeIbOwnerSplit(run: IbRunRow, effectiveOn: string, deps: IbS
   const { repos } = deps
   return withTickerLocks(run.ticker, [run.id], repos, async (onTicker) => {
     const { run: current, parts, target, ended } = await beginWrite(run, deps)
+    refuseClosed(current)
     const split = parts.priceSplits.find((s) => s.effectiveOn === effectiveOn)
     if (split === undefined) throw new IbNotFoundError()
     // The lock (decision 14): a split dated before the run's first cycle is `ib-before-start`, one in an ended cycle or before the latest

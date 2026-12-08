@@ -28,7 +28,7 @@ export async function ibRunParam(deps: HttpDeps, raw: string): Promise<IbRunRow 
   return id === null ? null : deps.repos.ibRunRepo.get(id)
 }
 
-const CONFLICTS: readonly string[] = ['ib-not-pending', 'ib-pending-changed', 'ib-cycle-ends', 'ib-early-sale-lost', 'ib-settle-not-latest', 'ib-settle-has-later', 'ib-try-again', 'ib-split-no-pair']
+const CONFLICTS: readonly string[] = ['ib-not-pending', 'ib-pending-changed', 'ib-cycle-ends', 'ib-early-sale-lost', 'ib-settle-not-latest', 'ib-settle-has-later', 'ib-try-again', 'ib-split-no-pair', 'ib-run-closed']
 
 // A domain refusal is a 422; a waiting screenshot row that was decided already or that reads otherwise than the page showed, a write that ends a
 // cycle or loses an early sale and was not accepted are 409s. The two that carry what the owner must read answer it with the error.

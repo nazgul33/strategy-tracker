@@ -3,6 +3,7 @@ import { DomainError, type ISODate } from '@st/core'
 import { MAX_SPLIT_PART, normalizeSplitRatio } from '@st/market-data'
 import type { NewPriceSplit, PriceSplitRow } from '../repo-types'
 import { near, sameRatio } from '../split-calendar'
+import { refuseClosed } from './closed'
 import { guardCycleEnd, horizonOf } from './cycle-end'
 import { nextCycleAt, refuseEndMorning } from './cycles'
 import { parseNote, releaseSplitHold, wouldBeCorrection } from './corrections'
@@ -78,6 +79,7 @@ export function enterIbSplit(
 ): Promise<{ id: number; applied: true; replaced: number | null }> {
   return withTickerLocks(run.ticker, [run.id], deps.repos, async (onTicker) => {
     const { run: current, parts, target, ended } = await beginWrite(run, deps)
+    refuseClosed(current)
     const { effectiveOn, numerator, denominator, note } = parseOwnerSplit(body, deps.now.today)
     const latest = landing(parts, effectiveOn, null, ended)
     refuseEndMorning(parts, 'split', effectiveOn)
