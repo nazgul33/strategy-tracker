@@ -69,21 +69,27 @@ describe('a closed run is read as of its close date', () => {
     const after = await detailOf(s)
     expect(after.run).toEqual({ ...before.run, status: 'closed', closedOn: WED })
     expect(after.plan.blocked).toBe('paused')
-    // A blocked plan keeps the figures of its morning and blanks what the plan builds (`planView`).
+    // A blocked plan keeps the figures of its morning and the assumed-day steps and blanks what the plan builds (`planView`).
+    const blank = { provisional: false, buyAmountCents: 0, starPrice: null, starPpm: null, ref: null, orders: [] }
+    expect(after.plan).toMatchObject(blank)
+    expect(before.plan.orders.length).toBeGreaterThan(0)
+    expect(after.plan.warnings).toEqual(before.plan.warnings)
+    expect(before.plan.explain.slice(0, after.plan.explain.length)).toEqual(after.plan.explain)
     const kept = ({ run: _r, plan, ...rest }: any) => {
-      const { blocked: _b, provisional: _p, buyAmountCents: _a, starPrice: _s, starPpm: _m, ref: _f, orders: _o, warnings: _w, explain: _e, ...figures } = plan
+      const { blocked: _b, provisional: _p, buyAmountCents: _a, starPrice: _s, starPpm: _m, ref: _f, orders: _o, explain: _e, ...figures } = plan
       return { ...rest, plan: figures }
     }
     expect(kept(after)).toEqual(kept(before))
   })
 
   test("closed on Saturday 2026-12-12 (the clock): reads as of Monday 2026-12-14, deep-equal to the run closed at 17:05 on Friday 12-11 once 12-11's close is stored; fillDate is 2026-12-12", async () => {
-    const more: [string, bigint][] = [[WED, 300_000n], ['2026-12-10', 295_000n], ['2026-12-11', 290_000n]]
+    const more: [string, bigint][] = [[WED, 300_000n], ['2026-12-10', 295_000n], ['2026-12-11', 290_000n], ['2026-12-14', 280_000n]]
     const fri = await closedScenario('2026-12-11T22:05:00Z', more)
     const sat = await closedScenario('2026-12-12T15:00:00Z', more)
     // 17:05 on Monday: the fill dialog's own default (`fillDay`) is Monday, past both close dates.
     for (const s of [fri, sat]) s.setNow('2026-12-14T22:05:00Z')
     expect(await reading(sat)).toEqual(await reading(fri))
+    expect((await detailOf(sat)).lastClose).toEqual({ date: '2026-12-11', close: '290000' })
     expect((await detailOf(sat)).fillDate).toBe('2026-12-12')
     expect((await detailOf(fri)).fillDate).toBe('2026-12-11')
     expect((await detailOf(sat)).plan.date).toBe('2026-12-14')

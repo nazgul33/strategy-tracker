@@ -33,13 +33,13 @@ export async function closedScenario(at = WED_AM, more: [string, bigint][] = [])
 }
 
 /** `laterSplits` (what a closed run shows of splits after its close) and the close date itself are not part of what must stay put. */
-const withoutLaterSplits = (v: unknown): unknown => JSON.parse(JSON.stringify(v, (k, x) => (k === 'laterSplits' || k === 'closedOn' ? undefined : x)))
+const withoutCloseKeys = (v: unknown): unknown => JSON.parse(JSON.stringify(v, (k, x) => (k === 'laterSplits' || k === 'closedOn' ? undefined : x)))
 
 /** Everything a reader of the run shows that must not move once the run is closed and its close day's close is stored. */
 export async function reading(s: SeededRun) {
   const body = (await s.req('GET', `/api/ib/runs/${s.runId}`)).body
   const list = (await s.req('GET', '/api/ib/runs')).body.find((r: { id: number }) => r.id === s.runId)
-  return withoutLaterSplits({
+  return withoutCloseKeys({
     books: body.books, lastClose: body.lastClose, pendingCount: body.pendingCount, cycle: body.cycle,
     plan: {
       lastClose: body.plan.lastClose, prevCloses: body.plan.prevCloses, t: body.plan.t, mode: body.plan.mode, date: body.plan.date,

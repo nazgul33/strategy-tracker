@@ -194,7 +194,7 @@ export function updateIbSettings(
   return withRunLock(runId, async () => {
     const run = await deps.repos.ibRunRepo.get(runId)
     if (!run) return null
-    const target = orderDay(deps.now)
+    const target = asOfDay(run, orderDay(deps.now))
     const planned = choice === undefined ? null : await readForPlan(run, deps)
     const { parts, cycle, morning, waiting } = planned ?? (await ensureCycle(run, deps.repos, target))
     const honoured = planned !== null && reverseChoiceApplies(planned)
