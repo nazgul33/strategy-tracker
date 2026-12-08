@@ -4,6 +4,7 @@ import { MAX_SPLIT_PART, normalizeSplitRatio } from '@st/market-data'
 import type { NewPriceSplit, PriceSplitRow } from '../repo-types'
 import { near, sameRatio } from '../split-calendar'
 import { guardCycleEnd, horizonOf } from './cycle-end'
+import { refuseEndMorning } from './cycles'
 import { parseNote, releaseSplitHold, wouldBeCorrection } from './corrections'
 import { beginWrite, checkWrite, endWrite, isIsoDate, landing } from './entry'
 import type { IbParts } from './load'
@@ -51,6 +52,7 @@ export function enterIbSplit(
     const { run: current, parts, target, ended } = await beginWrite(run, deps)
     const { effectiveOn, numerator, denominator, note } = parseOwnerSplit(body, deps.now.today)
     const latest = landing(parts, effectiveOn, null, ended)
+    refuseEndMorning(parts, 'split', effectiveOn)
     if (parts.priceSplits.some((s) => s.effectiveOn === effectiveOn)) throw new DomainError('ib-split-recorded')
     if (parts.priceSplits.some((s) => s.source === 'provider' && near(effectiveOn, s.effectiveOn) && sameRatio({ numerator, denominator }, s, 0))) {
       throw new DomainError('ib-split-near-recorded')

@@ -1,8 +1,8 @@
-import type { ISODate } from '@st/core'
-import { ibBooks, ibReplay, type IbBooks, type IbMorning } from '@st/strategies/infinite-buying'
+import { DomainError, type ISODate } from '@st/core'
+import { ibReplay, type IbBooks, type IbMorning } from '@st/strategies/infinite-buying'
 import { assumption } from './assumed'
-import { bookedSliceOf, lastFillId, loadIbParts, type IbLoadRepos, type IbParts } from './load'
-import type { IbCycleRow, IbRunRow, NewIbCycle } from './repo-types'
+import { bookedSliceOf, booksOf, endsCycle, lastFillId, loadIbParts, type IbLoadRepos, type IbParts } from './load'
+import type { IbCorrectionRow, IbCycleRow, IbRunRow, NewIbCycle } from './repo-types'
 import { sliceOf } from './slice'
 import { splitStates } from './splits'
 
@@ -21,17 +21,26 @@ export function nextCycle(run: IbRunRow, prev: IbCycleRow, endCashCents: number,
   }
 }
 
-/**
- * The ended cycle's books from the booked fills and the corrections dated before the end morning: a correction dated on it belongs to the next
- * cycle, and no assumed fill funds a cycle.
- */
-function endBooks(parts: IbParts, cycle: IbCycleRow, morning: ISODate): IbBooks {
-  const slice = bookedSliceOf(parts, cycle)
-  return ibBooks(slice.cycle, slice.fills, slice.corrections.filter((c) => c.effectiveOn < morning), morning)
+/** The cycle's books at `morning` from its booked fills and the corrections that belong to it dated before that morning. */
+export function booksBefore(parts: IbParts, cycle: IbCycleRow, morning: ISODate): IbBooks {
+  return booksOf(parts, cycle, bookedSliceOf(parts, cycle).corrections.filter((c) => c.effectiveOn < morning), morning)
 }
 
-/** Whether the cycle still held shares before `morning`: an end found on that morning then rests on the split dated on it. */
-export const heldBefore = (parts: IbParts, cycle: IbCycleRow, morning: ISODate): boolean => endBooks(parts, cycle, morning).shares > 0
+/** Whether the cycle still held shares before `morning`: an end found on that morning then rests on the split or manual answer dated on it. */
+export const heldBefore = (parts: IbParts, cycle: IbCycleRow, morning: ISODate): boolean => booksBefore(parts, cycle, morning).shares > 0
+
+/**
+ * The ended cycle's books from the booked fills and its corrections: those dated before the end morning and, when it still held shares
+ * before it, the `split` or `manual` answer dated on it (the end rests on it). A `cash` or "no split" correction dated on the end morning
+ * belongs to the next cycle, and no assumed fill funds a cycle.
+ */
+function endBooks(parts: IbParts, cycle: IbCycleRow, morning: ISODate): IbBooks {
+  const corrections = bookedSliceOf(parts, cycle).corrections
+  const before = corrections.filter((c) => c.effectiveOn < morning)
+  const held = booksOf(parts, cycle, before, morning)
+  if (held.shares <= 0) return held
+  return booksOf(parts, cycle, [...before, ...corrections.filter((c) => c.effectiveOn === morning && endsCycle(c))], morning)
+}
 
 /** Whether an unanswered split is assumed in the end found on `morning`: one dated before it, or one dated on it that takes the last shares. */
 function splitAssumed(parts: IbParts, cycle: IbCycleRow, morning: ISODate): boolean {
@@ -115,4 +124,13 @@ export async function ensureCycle(
     await repos.ibCycleRepo.open(r.next)
     parts = await loadIbParts(run, repos, target)
   }
+}
+
+/**
+ * The refusal of a new correction on an end morning (decision 7): a `split` or `manual` correction dated `date` belongs to the cycle before the
+ * latest while that one held shares before it (`cycleEndedBySplit`), and that cycle's end, and the pool the latest cycle was frozen from, rest on
+ * what it holds. 422 `ib-end-morning-closed`. A "no split" or `cash` correction, and a date where the cycle before held nothing, are not refused.
+ */
+export function refuseEndMorning(parts: IbParts, kind: IbCorrectionRow['kind'], date: ISODate): void {
+  if (endsCycle({ kind }) && cycleEndedBySplit(parts, date) !== null) throw new DomainError('ib-end-morning-closed')
 }

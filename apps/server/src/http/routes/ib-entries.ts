@@ -110,7 +110,7 @@ export function ibEntriesRouter(deps: HttpDeps): Hono {
     const rows = [...parts.corrections]
     const states = splitStates(parts, rows)
     const endedStands = (day: ISODate) => cycleEndedBySplit(parts, day) !== null
-    return c.json(jsonBig(rows.reverse().map((x) => correctionDto(x, parts.cycles, states, endedStands))))
+    return c.json(jsonBig(rows.reverse().map((x) => correctionDto(x, parts, states, endedStands))))
   }))
   r.post('/runs/:id/corrections', route(async (c, run) => {
     const body = await readBody(c)

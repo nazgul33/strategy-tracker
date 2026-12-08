@@ -734,6 +734,7 @@
   "ibErr.ib-cycle-ends": "This ends the cycle. Accept it to go on.",
   "ibErr.ib-day-not-assumed": "That day is not running on assumed fills any more. Reload the page.",
   "ibErr.ib-early-sale-lost": "This change makes the take-profit assumed for an early day no longer fit the run's fills: it would stop counting.",
+  "ibErr.ib-end-morning-closed": "That day is the morning the cycle before ended on, and its end rests on the shares it held then: a split or a \"Fix shares and price\" dated that day belongs to the ended cycle, which cannot be changed.",
   "ibErr.ib-fill-after-cycle-end": "This change would end the cycle while a fill dated on or after that day is booked in it. Delete that later fill first, make this change, then add the fill again.",
   "ibErr.ib-log-not-checkable": "This row belongs to an earlier cycle or a closed run and cannot be re-checked.",
   "ibErr.ib-manual-not-split": "Shares and price can be fixed only as the answer to a split: a recorded split, a split hold or a split the calendar expects.",

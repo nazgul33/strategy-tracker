@@ -5,7 +5,7 @@ import { isInt32 } from '../vr/runs'
 import { assumption } from './assumed'
 import { cashLanding } from './cash-rule'
 import { guardCycleEnd, horizonOf } from './cycle-end'
-import { cycleEndedBySplit } from './cycles'
+import { cycleEndedBySplit, refuseEndMorning } from './cycles'
 import { expectedSplitFor } from './expected-split'
 import { beginWrite, checkWrite, endWrite, IbNotFoundError, isIsoDate, landing, MAX_NOTE, NEW_ENTRY_ID, usd } from './entry'
 import type { IbParts } from './load'
@@ -125,6 +125,7 @@ export function addIbCorrection(run: IbRunRow, body: unknown, deps: IbReadDeps, 
     const split = splitStates(parts, parts.corrections).find((s) => isSplitAnswerOn({ kind: parsed.kind, effectiveOn }, s.effectiveOn))
     // The lock comes before the split rules. A "no split" answer that names no recorded split is a marker for the split check, not a books event.
     const cycle = parsed.kind === 'none' && split === undefined ? parts.cycles.at(-1)! : landing(parts, effectiveOn, null, ended)
+    refuseEndMorning(parts, parsed.kind, effectiveOn)
     if (parsed.kind === 'split' && split === undefined) throw new DomainError('ib-no-recorded-split')
     if (split !== undefined && split.answer !== null) throw new DomainError('ib-split-answered')
     // The hold a held run's answer must cover to release it; null for a run that is not held (or whose hold row cannot be found).

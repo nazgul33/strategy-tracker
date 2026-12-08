@@ -106,5 +106,18 @@ The Corrections tab's "set to" cell reads `ib.corrManualCash` when `amountCents`
 - Code: `apps/web/src/components/ib/ibEntryText.ts` (`correctionSetText`, `assumedSplitKey`), `apps/web/src/components/ib/IbManualDialog.tsx` (`IbManualDialog`), `packages/telegram/src/ib-assumed.ts`
 - Tests: `apps/web/src/components/ib/IbManualDialogCash.test.tsx`, `packages/telegram/test/ib-assumed-emptied.test.ts`
 
+## A correction dated the end morning
+A cycle that held shares before its end morning M ends on the `split` or `manual` correction dated M, and that correction belongs to it (`correctionCycleOf`; [the cash of a fraction](writes.md#the-cash-of-a-fraction)). So once the next cycle has opened on M, a new such correction would change a frozen end and the pool the next cycle was frozen from: it is refused, 422 `ib-end-morning-closed`, before anything is written, when all three hold:
+1. the write would store a `split` or `manual` correction dated D (`refuseEndMorning`, run right after `landing`);
+2. the latest cycle starts on D and is not the first;
+3. the cycle before it held shares before D (`heldBefore`, the same test as `cycleEndedBySplit`).
+
+The paths, each of which runs the guard before its other checks (so the refusal comes before `ib-split-answered`, `ib-split-recorded` or `ib-split-merge-conflict`): `addIbCorrection` with kind `split` (the web answer, and Telegram's "Split as assumed", whose `ib:s:` and `ib:sc:` reply `ib-action-failed`) and with kind `manual` (every "fix shares and price"); `enterIbSplit`, including a replacing entry; `decideIbSplitMerge`, which refuses a merge that moves a split or manual answer onto the provider's day (`movesOntoEndMorning`), and `autoMergeSplit`, which counts such a run as not clean and asks the owner instead. A closed run's answers move unchecked.
+
+Still allowed: a `cash` correction and a "no split" dated M (they belong to the next cycle), a correction dated M when the cycle before sold out the day before (it held nothing before M), and `removeIbSplitAnswer` and `removeIbOwnerSplit` (they write no correction; an answer the end rests on stays `ib-cycle-closed`). The fraction's cash goes into the answer itself when it is entered; later it can only be a `cash` correction, which lands in the next cycle. The web words the code as `ibErr.ib-end-morning-closed`.
+- Code: `apps/server/src/domain/ib/cycles.ts` (`refuseEndMorning`, `heldBefore`, `cycleEndedBySplit`), `apps/server/src/domain/ib/corrections.ts` (`addIbCorrection`), `apps/server/src/domain/ib/owner-split.ts` (`enterIbSplit`), `apps/server/src/domain/ib/split-merge-run.ts` (`decideIbSplitMerge`, `autoMergeSplit`, `movesOntoEndMorning`)
+- Tests: `apps/server/test/http-ib-corrections-end-morning.test.ts`, `apps/server/test/ib-cycles-end-morning.test.ts`, `apps/web/src/i18n/ibEndMorningClosed.test.ts`
+- Spec: `docs/superpowers/specs/2026-12-08-ib-cycle-bounds-design.md` (decision 7)
+
 ## Removed or legacy
 - A dateless "no split" stored before decision 9 on an older cycle's split day keeps denying that split for its run; new ones store no row.

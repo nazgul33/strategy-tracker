@@ -1,5 +1,6 @@
 import type { ISODate } from '@st/core'
 import type { IbDayPlace } from '@st/strategies/infinite-buying'
+import { correctionCycleOf, type IbParts } from './load'
 import type { IbCorrectionRow, IbCycleRow, IbFillRow } from './repo-types'
 import { splitAnsweredBy, type IbSplitState } from './splits'
 
@@ -23,10 +24,9 @@ export function cycleOfFill(cycles: readonly IbCycleRow[], fillId: number): IbCy
   return cycles.filter((c) => c.openFillId < fillId).at(-1) ?? cycles[0]!
 }
 
-/** The cycle a correction belongs to: the last one that had started on its date. */
-export function cycleOfDate(cycles: readonly IbCycleRow[], date: ISODate): IbCycleRow {
-  return cycles.filter((c) => c.startDate <= date).at(-1) ?? cycles[0]!
-}
+/** The cycle a correction row belongs to (`correctionCycleOf` over the run's own corrections): by its date, except an end the ended cycle rests on. */
+export const cycleOfCorrection = (parts: Pick<IbParts, 'cycles' | 'fills' | 'corrections' | 'reverseChanges'>, c: IbCorrectionRow): IbCycleRow =>
+  correctionCycleOf(parts, parts.corrections, c)
 
 export function fillDto(f: IbFillRow, cycles: readonly IbCycleRow[]): IbFillDto {
   return {
@@ -40,12 +40,12 @@ export function fillDto(f: IbFillRow, cycles: readonly IbCycleRow[]): IbFillDto 
  * answer to the split of that day (`cycleEndedBySplit`), so it cannot be taken back and reads `answersSplit: false`.
  */
 export function correctionDto(
-  c: IbCorrectionRow, cycles: readonly IbCycleRow[], states: readonly IbSplitState[], endedStands: (day: ISODate) => boolean,
+  c: IbCorrectionRow, parts: Pick<IbParts, 'cycles' | 'fills' | 'corrections' | 'reverseChanges'>, states: readonly IbSplitState[], endedStands: (day: ISODate) => boolean,
 ): IbCorrectionDto {
   const answered = splitAnsweredBy(states, c.id)
   return {
     id: c.id, kind: c.kind, effectiveOn: c.effectiveOn, ratioNum: c.ratioNum, ratioDen: c.ratioDen, shares: c.shares, avgPrice: c.avgPrice,
-    amountCents: c.amountCents, note: c.note, createdAt: c.createdAt, cycleSeq: cycleOfDate(cycles, c.effectiveOn).seq,
+    amountCents: c.amountCents, note: c.note, createdAt: c.createdAt, cycleSeq: cycleOfCorrection(parts, c).seq,
     answersSplit: answered !== undefined && !endedStands(answered.effectiveOn), ratioMismatch: answered?.ratioMismatch ?? false,
     recordedRatio: answered === undefined ? null : { ratioNum: answered.ratioNum, ratioDen: answered.ratioDen },
   }

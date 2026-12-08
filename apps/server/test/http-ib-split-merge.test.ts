@@ -165,7 +165,7 @@ describe('the merge route: POST /api/ib/runs/:id/splits/:ownerOn/merge', () => {
 })
 
 describe('after a merge that leaves an answer an ended cycle stands on', () => {
-  test('an owner\'s entry for that day with another ratio and replaceAnswer is ib-cycle-closed, nothing written', async () => {
+  test('an owner\'s entry for that day with another ratio and replaceAnswer is ib-end-morning-closed, nothing written', async () => {
     const s = await ibSetup(TUE_AM)
     for (const day of ['2026-12-01', '2026-12-02', OWNER_ON, PROVIDER_ON, '2026-12-07']) await seedClose(s, 'TQQQ', day, 900_000n)
     const id = await addRun(s, 3, 'one')
@@ -182,7 +182,7 @@ describe('after a merge that leaves an answer an ended cycle stands on', () => {
     // the answer the ended cycle stands on stays, the owner's row is gone
     expect([days(s), answerDays(s, id)]).toEqual([[[PROVIDER_ON, 'provider']], [OWNER_ON]])
     const before = [days(s), s.f.ib.corrections.map((c) => [c.id, c.effectiveOn, c.kind])]
-    expect(await enter(s, id, { ...ownerEntry, ratioNum: 3, ratioDen: 2, replaceAnswer: answerId })).toEqual({ status: 422, body: { error: 'ib-cycle-closed' } })
+    expect(await enter(s, id, { ...ownerEntry, ratioNum: 3, ratioDen: 2, replaceAnswer: answerId })).toEqual({ status: 422, body: { error: 'ib-end-morning-closed' } })
     expect([days(s), s.f.ib.corrections.map((c) => [c.id, c.effectiveOn, c.kind])]).toEqual(before)
   })
 })
