@@ -8,9 +8,10 @@
  *   day 3  the job sends the first run one line, `ib-paused-day-one` (a `paused` row, nothing on the retry pass; /status lists it); at 09:00 the second
  *          run enters an owner's 3-for-2 split dated day 3, which the first run assumes; at 09:30 the first run types a sell of 12 that needs it; at 10:00
  *          it is closed: its newest close is day 2's; after the evening it is day 3's, and the story takes its snapshot
- *   day 4  the provider's 2-for-1 split is recorded; days 4 and 5 store their closes; the closed run's reading deep-equals the snapshot, the split is
- *          listed once as later (`afterClose`), a write dated after the close is refused, "Filled as assumed" through day 2 books it
- *   day 5  the second run takes back its answer and the removal of the owner's split dated day 3 is `ib-split-in-use`, naming the closed run
+ *   day 4  the provider's 2-for-1 split is recorded; the evenings of days 4 and 5 store their closes
+ *   day 5  (17:05) the closed run's reading deep-equals the snapshot and the split is listed once as later (`afterClose`); a write dated after the close
+ *          is refused; the second run takes back its answer and the removal of the owner's split dated day 3 is `ib-split-in-use`, naming the closed
+ *          run; then "Filled as assumed" through day 2 books its two fills
  */
 import { nextTradingDay, prevTradingDay, type ISODate } from '../packages/calendar/src/index'
 import { roundDiv } from '../packages/core/src/money'
@@ -19,7 +20,7 @@ import { t } from '../packages/telegram/src/i18n'
 import type { HttpDeps } from '../apps/server/src/http/app'
 import type { DayDeps } from '../apps/server/src/pipeline/day'
 import { jsonOf, type E2eCtx } from './e2e-ctx'
-import { logOf, morning, orderLine, px, usd } from './e2e-ib-assumed-kit'
+import { logOf, morning, orderLine, orderLinesIn, px, usd } from './e2e-ib-assumed-kit'
 import { fillsOf } from './e2e-ib-capture-kit'
 import { E } from './e2e-ib-fraction-end'
 import { firstBuyOrders, normalOrders } from './e2e-ib-fills-msg'
@@ -56,6 +57,9 @@ async function frozen(k: IbKit) {
   }
 }
 
+/** True when the message has exactly the order lines of `orders` (the plan's, in wire form): no row missing, none extra. */
+const hasOrders = (text: string | undefined, orders: any[]): boolean => text !== undefined && orderLinesIn(text).length === orders.length && orders.every((o) => text.includes(orderLine(o)))
+
 /** Runs the evening job of `day`, checks that it stored the close of IBCL, and leaves the clock at 17:05 that day. */
 async function eve(k: IbKit, day: ISODate): Promise<void> {
   const res: any = await k.evening(day)
@@ -91,9 +95,12 @@ export async function checkIbClosed(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps,
     const id2 = await create(NAME2)
     const day1 = await morning(k, L(1))
     const mainRow = orderLine(firstBuyOrders(usd('10.00'))[0]!)
-    const head1 = (name: string) => day1.msgs.filter((m) => m.startsWith(headOf(name, L(1)))).length === 1
-    c.ok(day1.counts.sent === 2 && day1.msgs.length === 2 && head1(NAME) && head1(NAME2) && day1.msgs.every((m) => m.includes(mainRow)),
-      `day 1: both runs get their first buy, one message each, the main row "${mainRow}": ${JSON.stringify(day1.counts)}`)
+    const mineOn = (msgs: string[], name: string, day: ISODate): string[] => msgs.filter((m) => m.startsWith(headOf(name, day)))
+    const plan1 = (await k.detail()).plan.orders
+    const plan1b = ((await k.get(`/ib/runs/${id2}`)) as any).plan.orders
+    c.ok(day1.counts.sent === 2 && day1.msgs.length === 2 && mineOn(day1.msgs, NAME, L(1)).length === 1 && mineOn(day1.msgs, NAME2, L(1)).length === 1 && day1.msgs.every((m) => m.includes(mainRow))
+      && hasOrders(mineOn(day1.msgs, NAME, L(1))[0], plan1) && hasOrders(mineOn(day1.msgs, NAME2, L(1))[0], plan1b),
+    `day 1: both runs get their first buy, one message each, with exactly the ${plan1.length} rows of the plan, the main row "${mainRow}": ${JSON.stringify(day1.counts)}`)
     k.clock(L(1), '10:00')
     const typed = await k.send('POST', `${runs()}/fills`, { side: 'buy', shares: 10, price: '10.00', filledOn: L(1) })
     lf(k, 'buy', 10, '10.00', L(1))
@@ -104,9 +111,11 @@ export async function checkIbClosed(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps,
     const day2 = await morning(k, L(2))
     const plan2 = normalOrders(cycle1, ledger, L(2))
     const lines2 = k.normalLines(L(2), true)
-    const mine = day2.msgs.filter((m) => m.startsWith(headOf(NAME, L(2))))
-    c.ok(day2.counts.sent === 2 && day2.msgs.length === 2 && mine.length === 1 && lines2.every((l) => mine[0]!.includes(l)) && day2.msgs.filter((m) => m.startsWith(headOf(NAME2, L(2)))).length === 1,
-      `day 2: the first run's orders on its 10 sh (${lines2.length} rows, the main row "${lines2[0]}") and the second run's: ${JSON.stringify(day2.counts)}`)
+    const mine = mineOn(day2.msgs, NAME, L(2))
+    const plan2Sent = (await k.detail()).plan.orders
+    c.ok(day2.counts.sent === 2 && day2.msgs.length === 2 && mine.length === 1 && lines2.every((l) => mine[0]!.includes(l)) && mineOn(day2.msgs, NAME2, L(2)).length === 1
+      && hasOrders(mine[0], plan2Sent) && hasOrders(mineOn(day2.msgs, NAME2, L(2))[0], ((await k.get(`/ib/runs/${id2}`)) as any).plan.orders),
+    `day 2: the first run's orders on its 10 sh (${lines2.length} rows, the main row "${lines2[0]}") and the second run's, each with exactly the rows of its plan: ${JSON.stringify(day2.counts)}`)
     k.clock(L(2), '10:00')
     c.ok((await k.send('PATCH', runs(), { status: 'paused' })).status === 200, 'the first run is paused')
     await eve(k, L(2))
@@ -129,8 +138,6 @@ export async function checkIbClosed(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps,
     const block = await statusBlock(k, k.state.id)
     c.ok(block === [t('ib-run-line', 'en', { id: k.state.id, ticker: CL }), t('ib-status-paused', 'en'), t('ib-holdings', 'en', { shares: books3.shares, cash: px(BigInt(books3.cashCents) * 100n) }),
       t('ib-no-log', 'en'), t('ib-status-assumed-one', 'en')].join('\n'), `/status lists the first run, paused, with "1 day to settle": ${JSON.stringify(block)}`)
-
-    // ---- day 3: the second run enters an owner's 3-for-2 split; the first run assumes it and types a sell that needs it
 
     // ---- day 3, 09:00 and 09:30: the second run enters an owner's 3-for-2 split; the first run assumes it and types a sell that needs it
     k.clock(L(3), '09:00')
@@ -174,8 +181,8 @@ export async function checkIbClosed(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps,
     await eve(k, L(5))
     const stored = await k.stored()
     c.ok(same((await k.repos.priceSplitRepo.listForTicker(CL)).map((s) => `${s.effectiveOn} ${s.numerator}:${s.denominator} ${s.source}`), [`${L(3)} 3:2 owner`, `${L(4)} 2:1 provider`])
-      && stored.get(L(3)) === roundDiv(usd('9.60'), 2n) && stored.get(L(4)) === usd('4.70') && stored.get(L(5)) === usd('4.10'),
-    `the provider's split is recorded next to the owner's, the stored closes of ${L(1)} to ${L(3)} are halved (day 3: ${px(stored.get(L(3))!)}), days 4 and 5 are stored: 4.70 and 4.10`)
+      && stored.get(L(1)) === roundDiv(usd('10.00'), 2n) && stored.get(L(2)) === roundDiv(usd('9.80'), 2n) && stored.get(L(3)) === roundDiv(usd('9.60'), 2n) && stored.get(L(4)) === usd('4.70') && stored.get(L(5)) === usd('4.10'),
+    `the provider's split is recorded next to the owner's, the stored closes of ${L(1)} to ${L(3)} are halved (${[L(1), L(2), L(3)].map((d) => px(stored.get(d)!)).join(', ')}), days 4 and 5 are stored: 4.70 and 4.10`)
     const after = await frozen(k)
     c.ok(same(after, snapshot), `the closed run reads as it did at its close: books, closes, plan, cycles and log deep-equal the snapshot (${JSON.stringify(after.books)})`)
     const detail = await k.detail()
@@ -195,9 +202,11 @@ export async function checkIbClosed(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps,
       && (await fillsOf(k)).length === fillsBefore && ((await k.get(`${runs()}/corrections`)) as any[]).length === correctionsBefore,
     `a fill dated ${L(4)} and an answer to the split of ${L(4)} -> 422 ib-run-closed-after with closedOn ${L(3)}; nothing is written`)
     const cash = await k.send('POST', `${runs()}/corrections`, { kind: 'cash', amountCents: 500 })
+    const runBefore = (await k.detail()).run
     const settings = await k.send('POST', `${runs()}/settings`, await saveBody(k, 150))
     c.ok(cash.status === 409 && same(await jsonOf(cash), { error: 'ib-run-closed' }) && settings.status === 409 && same(await jsonOf(settings), { error: 'ib-run-closed' })
-      && ((await k.get(`${runs()}/corrections`)) as any[]).length === correctionsBefore, 'a cash correction and a settings save -> 409 ib-run-closed; nothing is written')
+      && ((await k.get(`${runs()}/corrections`)) as any[]).length === correctionsBefore && same((await k.detail()).run, runBefore),
+    'a cash correction and a settings save -> 409 ib-run-closed; nothing is written and the run\'s settings are as they were')
     // ---- D3: the second run takes back its answer; the owner's split of day 3 cannot be removed while the closed run's booked sell needs it (before the press below books the buys)
     const back = await k.send('DELETE', `/ib/runs/${id2}/corrections/${answerId}`)
     const removed = await k.send('DELETE', `/ib/runs/${id2}/splits/${L(3)}`)
