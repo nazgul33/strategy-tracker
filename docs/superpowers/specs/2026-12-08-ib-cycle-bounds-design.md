@@ -38,7 +38,12 @@ The controller's calls are marked "the controller's call" where they are made:
 - the warning line of D3;
 - the recon's recommendations adopted in decisions 2, 3, 4, 5, 6, 9, 10 and 13;
 - the reading of a run with no fill under D5 (decision 11);
-- the token's shape (decision 2).
+- the token's shape (decision 2);
+- the builder check's four (each marked with its cost if wrong):
+  - the refusal of a new correction on the end morning (decision 7);
+  - the other runs' bounds from the pure view (decision 11);
+  - waiting rows blocking a one-step end (decision 1);
+  - 223.4's home (decision 12).
 
 ## Goals
 
@@ -108,6 +113,18 @@ It runs only when `checkWrite` throws exactly `ib-settle-first`. Every other cod
    - `blocked`: 422 `ib-cycle-end-blocked` with its days. A flagged day before `day` is one of them, which names what to book by hand. This is
      more useful than `ib-settle-first`.
    - `ends`: the end. Its book is `pre` followed by `ends.book` (the days from `day` to M that are still assumed), ascending.
+   - **A waiting screenshot row on a day of `pre` blocks the end (the controller's call).** If any `pre` day has a waiting screenshot row of
+     the run (status `pending`), the answer is 422 `ib-cycle-end-blocked`. That day is listed with the new reason
+     `why: 'rows-waiting'` (Texts), beside any other blocked day. The owner confirms or discards those rows first. Booking that day as
+     assumed under them would leave the rows to duplicate or contradict the assumed fills.
+     - `settleFirstEnd` stays pure: its caller passes `waitingDays`, the dates of the run's pending rows (`ibPendingRepo.listForRun(run.id,
+       'pending')`, read under the run lock after `beginWrite`). The `IbReadDeps` repos of the four paths gain `ibPendingRepo` where they lack it.
+     - `IbCycleEndWhy` gains `'rows-waiting'`.
+     - In "Confirm all", the rows of the day being booked are not in `pre`, because `pre` is before that day. A `pre` day's rows that the
+       press would book later in the same press still block: the press books oldest first, so such a day comes before and is booked or
+       refused on its own turn.
+     - This applies to `pre` days only. The book days G5 already adds (`ends.book`) are not checked for waiting rows, as today (Left open).
+     - Cost if wrong: one more step for the owner (confirm or reject the rows) before the one-step end.
 5. Without acceptance: 409 `ib-cycle-ends` with that book and its token (decision 2). The existing line "These days still run on assumed
    fills. Their assumed fills will be booked as filled:" lists them.
 6. With an acceptance that matches: the closing is `closingOf(run.id, cycle, book)`. It is stored with the write by the write's own store
@@ -295,8 +312,48 @@ Nothing else moves:
 **Stored data.** A cycle k+1 frozen before the deploy without the cash would lose that cash from its books. The pre-deploy query in Deploy
 notes must return no row.
 
-- Code: `apps/server/src/domain/ib/cycles.ts` (`endBooks`, `heldBefore`, `cycleEndedBySplit`), `apps/server/src/domain/ib/load.ts`
-  (`bookedSliceOf`), `apps/server/src/domain/ib/entry-views.ts` (`correctionDto`, `cycleOfCorrection`).
+**A new correction on the end morning is refused (the controller's call).** The rule is literal: every `split` or `manual` correction dated M
+belongs to k while k held shares before M. So once k+1 exists, a new one dated M would change k's frozen end and the pool k+1 was frozen
+from.
+- **The refusal.** 422 `ib-end-morning-closed`, before anything is written, when all three hold:
+  - the write would store a `split` or `manual` correction dated D;
+  - the latest cycle starts on D and is not the first;
+  - the cycle before it held shares before D (`heldBefore`).
+
+  The guard is one helper, `refuseEndMorning(parts, kind, date)` in `cycles.ts`, run right after `landing`. (`landing` alone accepts D: it is
+  the latest cycle's start.)
+- **What it covers.** A "no split" and a `cash` correction dated M stay allowed; they belong to k+1. A correction dated M when k held nothing
+  before M (it sold out the day before) stays allowed too; it belongs to k+1.
+- **What the owner does instead.** Nothing new. The fraction's cash goes into the answer itself when it is entered: the "fix shares and
+  price" that answers the split, with its cash. An answer the end rests on still cannot be taken back (`ib-cycle-closed`, as today). Undo of a
+  settle is unchanged where it is allowed.
+- **The paths that write such a correction, each of which runs the guard:**
+  1. `addIbCorrection`, kind `split`: the web split answer and Telegram's "Split as assumed" (`ib:s:` and its `ib:sc:` Confirm, `ib-actions.ts`).
+  2. `addIbCorrection`, kind `manual`: "fix shares and price" from `IbHoldBanner`, `IbSplitBanner` and `IbExpectedSplitBanner`. This includes a
+     manual allowed only because it answers an expected split (`answersExpectedSplit`) or covers a hold.
+  3. `enterIbSplit` (`owner-split.ts`): the owner's split writes a `split` answer dated its day, including the replacing entry
+     (`replaceAnswer`). `replaceableAnswer` already refuses replacing an answer the end rests on; the guard covers a new answer dated M.
+  4. The merge (`split-merge-run.ts`). A moved answer dated the provider's day is a `split` or `manual` correction written on that day. Take
+     each touched live run with a move whose latest cycle starts on that day, where the cycle before held shares.
+     - The owner's "merge" (`decideIbSplitMerge`) is refused with `ib-end-morning-closed` for such a run.
+     - The automatic merge (`autoMergeSplit`) counts such a run as not clean, so it asks the owner instead of merging, as its other unclean
+       cases do.
+     - A closed run's answers move unchecked as today (D4: G10).
+  5. Not affected: `removeIbSplitAnswer` and `removeIbOwnerSplit` write no correction. `settleAsAssumed`, `settleByHand` and the fill paths
+     write fills only.
+- **Cost if wrong.** The owner must enter any second correction on M before the next cycle opens. Once it has opened, a fraction's cash
+  forgotten when answering the split on M can only be entered as a `cash` correction, which lands in k+1 (the run's money is still right).
+- Tests: `apps/server/test/http-ib-corrections-end-morning.test.ts` (new):
+  - after a split dated M took k's last shares and k+1 opened, a `manual` with cash dated M answers `ib-end-morning-closed` and writes nothing;
+  - the same for a split answer through the web route and through `ib:s:`;
+  - a `cash` and a dated "no split" on M are accepted and land in k+1;
+  - a manual on M after a sell-out on the day before (k held nothing before M) is accepted into k+1;
+  - an owner's split dated M is refused, and so is the merge that would move an answer onto M.
+
+- Code: `apps/server/src/domain/ib/cycles.ts` (`endBooks`, `heldBefore`, `cycleEndedBySplit`, `refuseEndMorning`), `apps/server/src/domain/ib/load.ts`
+  (`bookedSliceOf`), `apps/server/src/domain/ib/entry-views.ts` (`correctionDto`, `cycleOfCorrection`), `apps/server/src/domain/ib/corrections.ts`
+  (`addIbCorrection`), `apps/server/src/domain/ib/owner-split.ts` (`enterIbSplit`), `apps/server/src/domain/ib/split-merge-run.ts`
+  (`decideIbSplitMerge`, `autoMergeSplit`).
 
 ### 8. Typing order stays; the warning says to book the day first (D3; 139.7, N6)
 
@@ -353,6 +410,21 @@ Its readers are `logStanding`, `cycleDays`, `cycleDayDetail` and `checkLog`.
 > **bound**: the first date of a fill in its latest cycle's shown books (`sliceOf`: booked fills and the assumed fills that count). A latest
 > cycle with no such fill yet takes its start date as its bound (the controller's call).
 
+**The other runs' cycles, from the pure view (the controller's call).** The entering run's parts come from `beginWrite`, so its cycle is
+already opened. The other runs' parts (`liveParts`) are loaded unopened, and a split entry writes nothing to other runs. Each other run's
+bound is read through `nextCycleAt`: when the replay of its latest cycle to the order day finds it ended on M:
+- `waiting` (the end rests on an assumption): the latest cycle counts as it is (its first fill).
+- `next` not null (a real end with funds): the run counts from M, the start of the next cycle a read would open. That cycle has no fill yet,
+  so it takes its start date.
+- `next` null (ended with no funds for another cycle): the run does not count toward the bound. It can take no split answer of its own, since
+  every write to it is `ib-cycle-closed`.
+
+The same applies to the entering run when its own cycle has ended with no funds, though `landing` refuses its entry first. If no run counts,
+which is impossible while the entering run passed `landing`, nothing is bounded beyond `landing`.
+
+Cost if wrong: a split dated between an ended run's old first fill and its next cycle's start is refused, although that run's old cycle could
+not take it back anyway.
+
 A date before `earliest` is refused with 422 `ib-split-before-fills` (`IbSplitTooEarlyError`, `{ error, earliest }`) before anything is
 written. The new text names the date.
 
@@ -377,7 +449,11 @@ Assumed fills count because an unsettled day's buys are shares the run holds.
 ### 12. Left or already done (D4; 223.4, 223.6, N4)
 
 - **223.4 and N4 (D4).** Not built here. Removing an owner's split, and the merge, still check only the active and paused runs. The item is
-  recorded for G10 next to 139.6 and #153: a comment on #139 under 139.6 before #223 closes. The line stays in `splits.md` Known limits.
+  recorded for G10 (next to 139.6 and #153) in two places: G8's followups file
+  (`docs/superpowers/followups/2026-12-08-ib-cycle-bounds-followups.md`) and the leftovers issue G8 opens for G10. #223 still closes through
+  the PR's keyword (the controller's call; the controller can neither comment on issues nor close them, only through PR keywords). The line
+  stays in `splits.md` Known limits.
+  - Cost if wrong: 223.4 lives only in the followups file and the leftovers issue, not on #139.
 - **223.6.** Fixed by G2 (#227). `enterIbSplit` writes the owner's row, the replaced answer, the new answer and the closing in one transaction
   (`priceSplitRepo.recordOwner` in `apps/server/src/db/repos-price-splits.ts`, `db.transaction`). The compensating `removeOwner` is gone. The
   G5 followups' line is stale.
@@ -408,6 +484,7 @@ Telegram (`packages/telegram/src/i18n-ib-assumed.ts`):
 | `ib-cycle-ends-same-day` (new) | Book every other fill of {date} before you confirm: once cycle {seq} has ended, no fill of {date} or earlier can be added. | 확인하기 전에 {date}의 다른 체결을 모두 먼저 기록하세요. {seq}번째 사이클이 끝나면 {date} 또는 그 이전 날짜의 체결은 추가할 수 없습니다. |
 | `ib-cycle-ends-leaves` (new) | Orders were sent for {dates} for cycle {seq}, which ends before then. Once it has ended, book what filled on those days with "Edit and book" on the run page. | {dates}에 보낸 주문은 그 전에 끝나는 {seq}번째 사이클의 주문입니다. 사이클이 끝난 뒤 런 페이지의 "수정 후 기록"으로 그날 체결된 것을 기록하세요. |
 | `ib-cycle-ends-changed` (new) | The run changed since the last warning. This is what ending the cycle books now: | 앞선 안내 이후 런이 바뀌었습니다. 지금 사이클을 끝내면 다음과 같이 기록됩니다: |
+| `ib-cycle-end-why-rows-waiting` (new) | {date}: screenshot rows of that day are still waiting; confirm or reject them on the run page first | {date}: 그날의 스크린샷 체결이 아직 확인을 기다리고 있습니다. 먼저 런 페이지에서 확인하거나 거절하세요 |
 
 Web (`apps/web/src/i18n/en.json`, `ko.json`):
 
@@ -419,6 +496,8 @@ Web (`apps/web/src/i18n/en.json`, `ko.json`):
 | `ib.undo.blocked.endsCycle` (new) | It cannot be undone: without its fills, the fills booked so far would sell every share and end the cycle. | 되돌릴 수 없습니다. 이 확정의 체결이 없으면 지금까지 기록된 체결만으로 모든 주식이 팔려 사이클이 끝납니다. |
 | `ib.undo.blocked.books` (new) | It cannot be undone: without its fills, the other booked fills would leave shares or cash below 0. | 되돌릴 수 없습니다. 이 확정의 체결이 없으면 나머지 기록된 체결로 주식이나 현금이 0 미만이 됩니다. |
 | `ib.fill.takeProfitOtherOrderDay` (new) | On {date} the {order} was sent for the same {shares} shares, and the take-profit order is for other shares or was not sent. If this fill answers that order, choose its kind instead: as a take-profit it may be counted next to that order once the day is counted, and the shares counted twice. | {date}에 같은 {shares}주로 {order} 주문을 보냈고, 익절 주문은 주식 수가 다르거나 보내지 않았습니다. 이 체결이 그 주문의 체결이라면 그 종류를 고르세요. 익절로 기록하면 그날이 반영될 때 그 주문과 함께 계산되어 주식이 두 번 계산될 수 있습니다. |
+| `ib.cycleEnd.why.rowsWaiting` (new) | {date}: screenshot rows of that day are still waiting; confirm or reject them on the Pending tab first | {date}: 그날의 스크린샷 체결이 아직 확인을 기다리고 있습니다. 먼저 확인 대기 탭에서 확인하거나 거절하세요 |
+| `ibErr.ib-end-morning-closed` (new) | That day is the morning the cycle before ended on, and its end rests on the shares it held then: a split or a "Fix shares and price" dated that day belongs to the ended cycle, which cannot be changed. | 그날은 이전 사이클이 끝난 날 아침이며, 그 종료는 그때 보유한 주식에 근거합니다. 그날 날짜의 분할이나 "수량과 가격 수정"은 끝난 사이클에 속하고, 끝난 사이클은 바꿀 수 없습니다. |
 | `ibErr.ib-split-before-fills` (new) | A split can be dated no earlier than {date}: the first day a current cycle of a run on this ticker has a fill (a current cycle with no fill yet counts from its start). | 분할 날짜는 {date} 또는 그 이후여야 합니다. 이 종목 런들의 현재 사이클에 처음 체결이 있었던 날입니다(아직 체결이 없는 현재 사이클은 시작일부터). |
 
 Reused unchanged: `ib-cycle-ends-head`, `ib-cycle-ends-books`, `ib-cycle-ends-ask`, `ib.cycleEnd.body`, `ib.cycleEnd.booksHead`,
@@ -434,6 +513,8 @@ New or changed, at least. They use fakes unless marked DB.
     - answers 409 with both days in `book`;
     - accepted with the token, it books them (source `assumed`, `assumed` marks, one record) with the sell-out in one store call;
     - a flagged earlier day answers `ib-cycle-end-blocked`;
+    - a `pre` day with a waiting screenshot row answers `ib-cycle-end-blocked` naming it `rows-waiting`; once the row is rejected the same
+      write answers 409 with both days; "Confirm all" over such a day stops with `cycleEndBlocked` and books nothing of the end;
     - a sell that needs the buys and ends nothing keeps `ib-settle-first`;
     - `ib-split-answer-first` is unchanged.
   - `apps/server/test/http-ib-fills-assumed-code.test.ts`: the confirm, "Confirm all", edit and "Edit and book" paths.
@@ -463,6 +544,7 @@ New or changed, at least. They use fakes unless marked DB.
     gives cycle k 0 shares, its cash and the realized loss of the rounded-away cost, and k+1's pool includes the cash. k+1's books do not
     count it. `cycleSeq` is k on the Corrections tab. A cash correction dated M stays in k+1.
   - The same for a split that floors to none.
+  - `apps/server/test/http-ib-corrections-end-morning.test.ts` (new): the refusal `ib-end-morning-closed` on every path listed in decision 7.
 - **Decision 9**: `ib-cycle-end.test.ts` (`leaves`) and the renderers.
 - **Decision 10**
   - `ib-cycle-days*.test.ts`: a skipped row of k dated M lists under k, not checkable; k+1's rows of M stay with k+1; a row with no
@@ -473,7 +555,11 @@ New or changed, at least. They use fakes unless marked DB.
   - the first fill day itself is allowed;
   - a run with no fill bounds from its start;
   - an assumed buy counts as a fill;
-  - a closed run does not count.
+  - a closed run does not count;
+  - another run whose latest cycle really ended (funds for a next cycle, not opened yet) counts from its end morning, and no cycle row is
+    written for it by the entry;
+  - another run that ended with no funds (`next` null) does not count, and its old first fill does not bound the date;
+  - another run whose end waits on an assumption counts from its latest cycle's first fill.
 
   The web dialog shows the text with the date.
 - **Decision 13**: m1, m3, m6 and m9 as listed. The agent docs checker (`bun test`) passes.
@@ -503,6 +589,8 @@ The topic files change in the same commits as the behaviour:
   - "The early sale that stops counting": the paths;
   - "The cash of a fraction" and "No cycle opens on an assumption": decision 7;
   - `endWrite` guarded;
+  - the one-step end of decision 1, with `rows-waiting` among the reasons of "An end that a day blocks";
+  - "The cash of a fraction": a new correction dated the end morning is refused (`ib-end-morning-closed`), with its paths;
   - Known limits: the `ib-settle-first` and early-loss lines go and the fraction line goes; the D3 lock-out and the remaining early-loss paths
     are added.
 
@@ -510,14 +598,15 @@ The topic files change in the same commits as the behaviour:
 - **`docs/agentic_dev/strategies/ib/settles.md`**: the Undo's `blockedBy` values; "A settle that ends the cycle" (the token); "Edit and book"'s
   early-loss check; `openNextCycle`.
 - **`docs/agentic_dev/strategies/ib/pending.md`**: the confirm's early-loss check; "A day that would end the cycle" (`acceptCycleEndOn` and the
-  token); the list's `cycleClosed` rule and the open before listing; Known limits.
+  token); a one-step end blocked by waiting rows (`rows-waiting`); the list's `cycleClosed` rule and the open before listing; Known limits.
 - **`docs/agentic_dev/strategies/ib/telegram-buttons.md`**: the callback data with the token; the changed and same-day lines.
 - **`docs/agentic_dev/strategies/ib/telegram-days.md`**: `/status` and `/orders` read under the run lock.
 - **`docs/agentic_dev/strategies/ib/web-entries.md`**: `useCycleEndAccept` with the token; the order-day take-profit warning; the confirm's
   "Save anyway".
 - **`docs/agentic_dev/strategies/ib/cycle-view.md`** and **`docs/agentic_dev/strategies/ib/day-log.md`**: `cycleOfLog` by the row's
   `cycleSeq`; the cycle and log routes open the cycle.
-- **`docs/agentic_dev/strategies/ib/splits.md`**: `ib-split-before-fills`; Known limits (older rows before the bound; 223.4 stays, for G10).
+- **`docs/agentic_dev/strategies/ib/splits.md`**: `ib-split-before-fills` with the other runs read through `nextCycleAt`; the merge and
+  `ib-end-morning-closed`; Known limits (older rows before the bound; 223.4 stays, for G10).
 - **`docs/agentic_dev/strategies/ib/states.md`** ("Cycle"): every read opens the cycle.
 - **`docs/agentic_dev/strategies/ib/api.md`**: the 409 body (`token`, `leaves`), `acceptCycleEnd` as a string, `acceptCycleEndOn`, the new
   422.
@@ -549,15 +638,15 @@ No new topic file: the IB index is at 8,167 of 8,192 bytes.
   check.
 - **The Cycles tab lists day M under k+1** (a day belongs to one cycle by date) while the correction of decision 7 counts in k. The day's
   detail of k+1 still shows that correction's row.
+- **Waiting rows on the G5 book days** (`ends.book`) do not block an end; only the `pre` days of decision 1 are checked.
 - **Owner splits stored before the bound** of decision 11 stay. One dated before every run that could take it back stays forever (223.5 for
   old rows).
 - **D4 (223.4, N4)** for G10.
 - **The candle job's pre-checks** read the latest cycle unopened (decision 5). Their outcome is decided under the lock later.
 - **Closing list:**
   - **#223**: closes. 223.1, 223.2, 223.3, 223.5, 223.7 and 223.8 are built; 223.6 was fixed by G2; m1 to m9 are built and m10 was fixed by
-    G3; 223.4 moves to G10, copied as a comment on #139 first.
-  - **#139**: stays open. 139.3 is done (the cash by G2, the attribution here), 139.5 is built and 139.7 is decided. It keeps 139.6 (G10) and
-    the copied 223.4.
+    G3. 223.4 moves to G10, recorded in G8's followups file and in the leftovers issue G8 opens for G10. It closes through the PR's keyword.
+  - **#139**: stays open. 139.3 is done (the cash by G2, the attribution here), 139.5 is built and 139.7 is decided. It keeps 139.6 (G10).
   - **#167**: stays open. 167.5 to 167.7 are done here; it keeps 167.4 (G10).
   - **#200**: stays open. The order-day part of 200.18 is done (decision 4), so 200.18 closes; it keeps 200.10 (G12).
   - **#161**: stays open. 161.26 is checked off; its other bullets belong to other groups.
