@@ -5,7 +5,7 @@ import { enter, TUE_AM } from './ib-owner-split-fixture'
 import { answer, answerDays, days, depsOf, merge, OWNER_ON, ownerEntry, provider } from './ib-split-merge-fixture'
 
 const MON = '2026-12-07'
-const LATER = [{ effectiveOn: MON, ratioNum: 2, ratioDen: 1 }]
+const LATER = [{ effectiveOn: MON, ratioNum: 2, ratioDen: 1, afterClose: false }]
 
 /**
  * Run `id`: cycle 1 bought 10 shares on 12-02, the owner's 2-for-1 of 12-03 answered inside it, all 20 sold on `soldOn` (12-04), so it ended and

@@ -22,6 +22,7 @@ async function saveLog(s: IbSetup, runId: number): Promise<number> {
 const listLog = (s: IbSetup, runId: number) => listIbLog(s.req, runId)
 const NOT_CHECKABLE = { status: 409, body: { error: 'ib-log-not-checkable' } }
 const SPLIT = { effectiveOn: '2026-12-08', ratioNum: 2, ratioDen: 1 }
+const LATER = { ...SPLIT, afterClose: false }
 
 /**
  * A run created on Thursday 2026-12-03 with that morning's plan logged (`first`). It buys 10 shares that day and sells them on 12-04, so by
@@ -94,7 +95,7 @@ describe('the daily log rows', () => {
   test('a row of an earlier cycle is not checkable and carries the later split', async () => {
     const { s, id, first } = await secondCycle()
     const entries = await listLog(s, id)
-    expect(entries[1]).toMatchObject({ id: first, tradeDate: '2026-12-03', checkable: false, laterSplits: [SPLIT] })
+    expect(entries[1]).toMatchObject({ id: first, tradeDate: '2026-12-03', checkable: false, laterSplits: [LATER] })
   })
   test('a row of the latest cycle of an active run is checkable', async () => {
     const { s, id, second } = await secondCycle()
@@ -108,7 +109,7 @@ describe('the daily log rows', () => {
     expect((await s.req('PATCH', `/api/ib/runs/${id}`, { status: 'closed' })).status).toBe(200)
     const entries = await listLog(s, id)
     expect(entries.map((e: { id: number; checkable: boolean }) => [e.id, e.checkable])).toEqual([[second, false], [first, false]])
-    expect(entries.map((e: { laterSplits: unknown[] }) => e.laterSplits)).toEqual([[], [SPLIT]])
+    expect(entries.map((e: { laterSplits: unknown[] }) => e.laterSplits)).toEqual([[], [LATER]])
   })
   test('another strategy’s run, an unknown run and a malformed id answer 404', async () => {
     const s = await ibSetup(TUE_AM)

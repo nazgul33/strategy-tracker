@@ -16,7 +16,7 @@ import { makeIbActions } from '../apps/server/src/wire/ib-actions'
 import { jsonOf } from './e2e-ctx'
 import { D, NAME, TICKER, head, px, usd, type IbKit } from './e2e-ib-kit'
 
-type Later = { effectiveOn: ISODate; ratioNum: number; ratioDen: number }
+type Later = { effectiveOn: ISODate; ratioNum: number; ratioDen: number; afterClose: boolean }
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
 // Every figure of the run page: the books and the plan, without the list of what is assumed.
 const figures = (d: any): string => JSON.stringify([d.books, { ...d.plan, assumedSplits: null }])

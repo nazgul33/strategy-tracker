@@ -248,7 +248,7 @@ describe('cycleViews', () => {
     // Not in date order, one of them the owner's. The two dated on or before the last fill are not later ones.
     const priceSplits = [split('2026-12-15', 1, 10, 'owner'), split('2026-12-08', 3, 1), split('2026-12-09', 2, 1), split('2026-12-01', 5, 1)]
     const v = cycleViews(twoCycles({ priceSplits }))
-    expect(v[0]!.laterSplits).toEqual([{ effectiveOn: '2026-12-09', ratioNum: 2, ratioDen: 1 }, { effectiveOn: '2026-12-15', ratioNum: 1, ratioDen: 10 }])
+    expect(v[0]!.laterSplits).toEqual([{ effectiveOn: '2026-12-09', ratioNum: 2, ratioDen: 1, afterClose: false }, { effectiveOn: '2026-12-15', ratioNum: 1, ratioDen: 10, afterClose: false }])
     expect(v[1]!.laterSplits).toEqual([])
     expect(cycleViews(twoCycles({}))[0]!.laterSplits).toEqual([])
   })
