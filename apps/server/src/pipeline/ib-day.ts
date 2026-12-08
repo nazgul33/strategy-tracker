@@ -1,5 +1,5 @@
 import { isTradingDay, prevTradingDay, type ISODate } from '@st/calendar'
-import { renderIbOrders, renderIbSplitHold } from '@st/telegram/ib'
+import { renderIbOrders, renderIbPausedDay, renderIbSplitHold } from '@st/telegram/ib'
 import { t } from '@st/telegram/i18n'
 import { assumption } from '../domain/ib/assumed'
 import { assumedForPlan } from '../domain/ib/assumed-views'
@@ -17,7 +17,6 @@ import { splitBlockFor, type IbSplitBlock } from '../domain/ib/split-block'
 import { logPaused, pauseForJump, pauseForSplit } from '../domain/ib/split-hold'
 import { assumedSplitViews, splitMismatchViews } from '../domain/ib/split-views'
 import { planView } from '../domain/ib/view'
-import type { DayRepoSurface } from '../domain/repo-types'
 import { withRunLock } from '../domain/run-lock'
 import { takeSendTurn } from '../domain/send-turns'
 import { sendIbOrders, sendIbOrdersFrom } from '../wire/ib-orders'
@@ -144,7 +143,7 @@ async function planRun(deps: DayDeps, listed: IbRunRow, today: ISODate, pass: Pa
   const afterWaiting = async (outcome: Outcome | 'replan'): Promise<Outcome> =>
     outcome === 'replan' ? planRun(deps, listed, today, { ...pass, retried: true }) : outcome
   if (await repos.ibDayLogRepo.latestForDate(listed.id, today, SENT_KINDS)) return sendAgain(deps, listed, today)
-  if (listed.status === 'paused') return pausedDay(repos, listed.id, today)
+  if (listed.status === 'paused') return pausedDay(deps, listed.id, today)
   // The stored prices are on the old basis until the split is recorded: nothing is read or stored for the run in this pass.
   if (splitPending) return afterWaiting(await skippedDay(deps, listed.id, today, 'split-pending', pass.retried))
   // A split the calendar lists and nothing has answered: the books are in pre-split shares, so no run on it is planned, whatever its closes.
@@ -254,12 +253,21 @@ async function holdForJump(deps: DayDeps, id: number, today: ISODate, block: Ext
   return 'paused'
 }
 
-/** One `paused` row per run and day, for a run the owner paused or that a hold covers. */
-function pausedDay(repos: DayRepoSurface, id: number, today: ISODate): Promise<Outcome> {
-  return withRunLock(id, async () => {
+/**
+ * One `paused` row per run and day, for a run the owner paused or that a hold covers. The call that writes the row, with assumed days open,
+ * sends the paused line once the lock is released (`ib-paused`; it carries no orders and is not logged in `ib_day_logs`).
+ */
+async function pausedDay(deps: DayDeps, id: number, today: ISODate): Promise<Outcome> {
+  const { repos } = deps
+  const line = await withRunLock(id, async () => {
     const run = await repos.ibRunRepo.get(id)
-    if (!run || run.status !== 'paused') return 'nothing'
-    if (!(await repos.ibDayLogRepo.latestForDate(id, today, ['paused']))) await logPaused(repos, run, today)
-    return 'paused'
+    if (!run || run.status !== 'paused') return null
+    if (await repos.ibDayLogRepo.latestForDate(id, today, ['paused'])) return { days: 0, run }
+    return { days: await logPaused(repos, run, today), run }
   })
+  if (line === null) return 'nothing'
+  if (line.days > 0) {
+    await notifyDay(deps, id, renderIbPausedDay({ name: line.run.name, ticker: line.run.ticker, days: line.days }, deps.digestLang), 'ib-paused')
+  }
+  return 'paused'
 }

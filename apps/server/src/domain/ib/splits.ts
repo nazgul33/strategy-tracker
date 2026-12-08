@@ -1,6 +1,7 @@
 import type { ISODate } from '@st/core'
 import type { IbCorrection, IbPriceSplit } from '@st/strategies/infinite-buying'
 import type { PriceSplitRow } from '../repo-types'
+import { afterClose, closedOnOf, isAfterClose, type ClosedRun } from './closed'
 import type { IbParts } from './load'
 import type { IbCorrectionRow } from './repo-types'
 
@@ -44,12 +45,15 @@ export function differingRatio(
 export const splitAnsweredBy = (states: readonly IbSplitState[], correctionId: number): IbSplitState | undefined =>
   states.find((s) => s.correctionId === correctionId)
 
-/** The recorded splits of the ticker dated on or after the latest cycle's start, oldest first, each with the run's answer. */
-export function splitStates(parts: Pick<IbParts, 'cycles' | 'priceSplits'>, corrections: readonly IbCorrectionRow[]): IbSplitState[] {
+/**
+ * The recorded splits of the ticker dated on or after the latest cycle's start, oldest first, each with the run's answer; a closed run's
+ * unanswered split dated after its close date is left out.
+ */
+export function splitStates(parts: Pick<IbParts, 'cycles' | 'priceSplits'> & { run: ClosedRun }, corrections: readonly IbCorrectionRow[]): IbSplitState[] {
   const latest = parts.cycles.at(-1)
   if (latest === undefined) return []
   return parts.priceSplits
-    .filter((s) => s.effectiveOn >= latest.startDate)
+    .filter((s) => s.effectiveOn >= latest.startDate && !(afterClose(parts.run, s.effectiveOn) && splitAnswerOn(corrections, s.effectiveOn) === null))
     .sort((a, b) => (a.effectiveOn < b.effectiveOn ? -1 : a.effectiveOn > b.effectiveOn ? 1 : 0))
     .map((s) => {
       const answer = splitAnswerOn(corrections, s.effectiveOn)
@@ -71,10 +75,16 @@ export function assumedCorrections(states: readonly IbSplitState[]): IbCorrectio
   return out
 }
 
-/** Every recorded split of the ticker; `adjusted` for a provider's; denied when the run's answer to it is a no-split correction. */
-export function priceSplitsOf(priceSplits: readonly PriceSplitRow[], corrections: readonly IbCorrectionRow[]): IbPriceSplit[] {
-  return priceSplits.map((s) => ({
-    effectiveOn: s.effectiveOn, ratioNum: s.numerator, ratioDen: s.denominator, adjusted: s.source === 'provider',
-    denied: splitAnswerOn(corrections, s.effectiveOn)?.kind === 'none',
-  }))
+/**
+ * Every recorded split of the ticker; `adjusted` for a provider's; denied when the run's answer to it is a no-split correction, or, for a
+ * closed run (`closedOn`), when the split is dated after the close date and unanswered.
+ */
+export function priceSplitsOf(priceSplits: readonly PriceSplitRow[], corrections: readonly IbCorrectionRow[], closedOn: ISODate | null): IbPriceSplit[] {
+  return priceSplits.map((s) => {
+    const answer = splitAnswerOn(corrections, s.effectiveOn)
+    return {
+      effectiveOn: s.effectiveOn, ratioNum: s.numerator, ratioDen: s.denominator, adjusted: s.source === 'provider',
+      denied: (isAfterClose(closedOn, s.effectiveOn) && answer === null) || answer?.kind === 'none',
+    }
+  })
 }

@@ -137,13 +137,16 @@ describe('IB blocks in /status', () => {
     expect(h.sent[0]!.text).toBe(IB_NO_LOG)
   })
 
-  test('a paused run is left out; runs come in ascending id', async () => {
+  test('active and paused runs are listed in ascending id; a paused one says so', async () => {
     const h = makeCapture({ runs: [] })
     const a = await seedIb(h, 'A', 'TQQQ')
     const b = await seedIb(h, 'B', 'SOXL')
     await h.repos.ibRunRepo.updateStatus(a, 'paused', null)
     await h.handlers.onStatus('777')
-    expect(h.sent[0]!.text).toBe(`IB run #${b} SOXL\nShares: 10  Cash: $1900.00\nNo orders were logged today.`)
+    expect(h.sent[0]!.text).toBe(
+      `IB run #${a} TQQQ\nPaused: no orders go out.\nShares: 10  Cash: $1900.00\nNo orders were logged today.\n\n`
+      + `IB run #${b} SOXL\nShares: 10  Cash: $1900.00\nNo orders were logged today.`,
+    )
   })
 
   test('a run whose block throws is logged and left out; the other strategies and runs are still sent', async () => {
@@ -249,13 +252,18 @@ describe('IB blocks in /orders', () => {
     expect(errors.calls[0]!.slice(0, 2)).toEqual(['ib orders block failed:', { runId: bad }])
   })
 
-  test('a paused run is left out', async () => {
+  test('a paused run lists the orders it was sent today, and nothing without a row', async () => {
     const h = makeCapture({ runs: [], now: MORNING })
     const id = await seedIb(h)
     await logRow(h, id, 'morning', { kind: 'second-half' }, [buy])
     await h.repos.ibRunRepo.updateStatus(id, 'paused', null)
     await h.handlers.onOrders('777')
-    expect(h.sent[0]!.text).toBe('No orders due on 2026-11-10.')
+    expect(h.sent[0]!.text).toBe('IB run #200001 TQQQ\nOrders for 2026-11-10:\nBuy 3 sh @ $11.11 (LOC, main row)')
+    const bare = makeCapture({ runs: [], now: MORNING })
+    const none = await seedIb(bare)
+    await bare.repos.ibRunRepo.updateStatus(none, 'paused', null)
+    await bare.handlers.onOrders('777')
+    expect(bare.sent[0]!.text).toBe('No orders due on 2026-11-10.')
   })
 
   test('Korean', async () => {

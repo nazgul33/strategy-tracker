@@ -12,7 +12,7 @@ import { makeFakes } from './http-fakes'
 const SPLIT_DAY = '2026-12-08'
 const run: IbRunRow = {
   id: 1, strategyKey: 'infinite-buying', ticker: 'TQQQ', name: 'ib', costPpm: 0, status: 'active', createdAt: 'x',
-  ...defaultIbSettings('TQQQ', 200_000), splits: 20, holdReason: null, assumeFrom: null,
+  ...defaultIbSettings('TQQQ', 200_000), splits: 20, holdReason: null, assumeFrom: null, closedOn: null,
 }
 const cycle = (over: Partial<IbCycleRow> = {}): IbCycleRow => ({
   id: 1, runId: 1, seq: 1, startDate: '2026-12-01', poolCents: 200_000, surplusCents: 0, splits: 20, volatilityPpm: 150_000, costPpm: 0,

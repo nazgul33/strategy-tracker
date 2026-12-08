@@ -3,6 +3,7 @@ import { DomainError, type ISODate } from '@st/core'
 import { MAX_SPLIT_PART, normalizeSplitRatio } from '@st/market-data'
 import type { NewPriceSplit, PriceSplitRow } from '../repo-types'
 import { near, sameRatio } from '../split-calendar'
+import { refuseClosed } from './closed'
 import { guardCycleEnd, horizonOf } from './cycle-end'
 import { nextCycleAt, refuseEndMorning } from './cycles'
 import { parseNote, releaseSplitHold, wouldBeCorrection } from './corrections'
@@ -11,7 +12,7 @@ import type { IbParts } from './load'
 import { replaceableAnswer } from './replaceable-answer'
 import type { IbCorrectionRow, IbRunRow, NewIbCorrection } from './repo-types'
 import { sliceOf } from './slice'
-import { brokenBy, liveParts, refusedUntilSettled, releaseExplainedSiblings, type IbSplitDeps } from './split-others'
+import { brokenBy, isLive, partsOn, refusedUntilSettled, releaseExplainedSiblings, type IbSplitDeps } from './split-others'
 import { splitAnswerOn } from './splits'
 import { withTickerLocks } from './ticker-locks'
 import { IbAnswerExistsError, IbSplitOthersError, IbSplitTooEarlyError, type IbExistingAnswer, type IbWriteAccept } from './write-errors'
@@ -78,12 +79,14 @@ export function enterIbSplit(
 ): Promise<{ id: number; applied: true; replaced: number | null }> {
   return withTickerLocks(run.ticker, [run.id], deps.repos, async (onTicker) => {
     const { run: current, parts, target, ended } = await beginWrite(run, deps)
+    refuseClosed(current)
     const { effectiveOn, numerator, denominator, note } = parseOwnerSplit(body, deps.now.today)
     const latest = landing(parts, effectiveOn, null, ended)
     refuseEndMorning(parts, 'split', effectiveOn)
     const others = onTicker.filter((r) => r.id !== run.id)
-    const otherParts = await liveParts(others, deps.repos, target)
-    const earliest = earliestSplitDay([parts, ...otherParts])
+    const otherParts = await partsOn(others, deps.repos, target, effectiveOn)
+    // The bound stays a bound of the live runs: a closed run counted for this day does not lower it.
+    const earliest = earliestSplitDay([parts, ...otherParts.filter((p) => isLive(p.run))])
     if (earliest !== null && effectiveOn < earliest) throw new IbSplitTooEarlyError(earliest)
     if (parts.priceSplits.some((s) => s.effectiveOn === effectiveOn)) throw new DomainError('ib-split-recorded')
     if (parts.priceSplits.some((s) => s.source === 'provider' && near(effectiveOn, s.effectiveOn) && sameRatio({ numerator, denominator }, s, 0))) {
@@ -104,10 +107,10 @@ export function enterIbSplit(
     }
     // A refusal the owner clears on this run (`ib-settle-first`, `ib-split-answer-first`) waits until the other runs have been checked: theirs is the one that stays.
     const heldBack = refusedUntilSettled(() => checkWrite(parts, then, latest, effectiveOn, target))
-    // Every other live run on the ticker will assume the split, or read it through the answer it already has for that day.
+    // Every other run on the ticker that counts on the split's day (a closed run up to its close date) will assume the split, or read it through the answer it already has for that day.
     // Only the removal and the merge check `endedBy`: an entry cannot end another run's cycle by itself, because that run assumes the owner's
     // split and an end that rests on an unanswered split is no end (the run waits).
-    const broken = brokenBy(otherParts, (p) => ({ ...p, priceSplits: withSplit(p.priceSplits) }), target)
+    const broken = brokenBy(otherParts, (p) => ({ ...p, priceSplits: withSplit(p.priceSplits) }), target, effectiveOn)
     if (broken.length > 0) throw new IbSplitOthersError('ib-split-breaks-run', broken)
     if (heldBack !== null) throw heldBack
     const closing = guardCycleEnd(run, then, latest, horizonOf(target, [effectiveOn]), null, accept)

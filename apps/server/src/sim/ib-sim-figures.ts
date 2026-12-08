@@ -11,7 +11,7 @@ const sharesValue = (close: bigint | null, shares: number): number =>
 
 function cycleRecord(r: IbSimResult, cycle: IbCycleRow, lastClose: bigint | null): IbSimCycleRecord {
   const days = r.days.filter((d) => d.cycleSeq === cycle.seq)
-  const slice = bookedSliceOf({ ...r, corrections: [], holds: [], closes: [], priceSplits: [] }, cycle)
+  const slice = bookedSliceOf({ ...r, run: { status: 'active', closedOn: null }, corrections: [], holds: [], closes: [], priceSplits: [] }, cycle)
   const books = ibBooks(slice.cycle, slice.fills, [])
   const ended = cycle !== r.cycles.at(-1) || r.stop !== null || (books.shares === 0 && books.sells > 0)
   const highest = days.reduce<string | null>((h, d) => (h === null || thousandths(d.t) > thousandths(h) ? d.t : h), null)

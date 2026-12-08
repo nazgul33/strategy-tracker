@@ -20,6 +20,8 @@ export const ibRuns = mysqlTable('ib_runs', {
   reverseAboveTenths: int('reverse_above_tenths'),
   // Whether reverse mode also starts on the price trigger, as the run's cycles open with it.
   reverseOnPrice: boolean('reverse_on_price').notNull().default(false),
+  // The New York date the run was closed, set once with the status; null for a run that is not closed.
+  closedOn: date('closed_on', { mode: 'string' }),
 })
 
 export const ibCycles = mysqlTable('ib_cycles', {

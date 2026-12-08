@@ -6,13 +6,16 @@
  *   day 11     the 04:30 request had no price, so the orders go out provisional on the last close and nothing is stored; the 04:00 candle the 04:33
  *              run stores (below the take-profit's acceptance line, so that the lines differ) is the reference, and one message replaces the
  *              provisional orders; the 05:00 pass sends nothing, the log check of both rows is same, the plan at 09:00 is final
- *   day 12     the run is paused through the morning: the 04:33 run stores the 04:00 candle as the reference and sends nothing; resumed at 07:15
+ *   day 12     the run is paused through the morning: the 04:30 pass sends only the paused line (2 days to settle); the 04:33 run stores the
+ *              04:00 candle as the reference and sends nothing; resumed at 07:15
  *              the plan is final at once on it (`premarket`), and "Resend" sends the orders on it
- *   day 13     the run is paused through the morning and resumed at 06:00 (no orders sent, the plan provisional, no candle stored): the button
+ *   day 13     the run is paused through the morning (the 04:30 pass sends only the paused line, 3 days to settle) and resumed at 06:00 (no
+ *              orders sent, the plan provisional, no candle stored): the button
  *              "Try fetching the current price" (`POST /reference`) asks the provider for splits as a pass does, stores the pre-market price the
  *              fake has (`stored`, nothing sent, the plan final with the orders not sent), answers `final` the second time, and "Resend" then
  *              sends the orders once. The story's HTTP deps get `askSplits` and `fetchPreMarketPrice` for the step's length only.
  */
+import { renderIbPausedDay } from '../packages/telegram/src/ib'
 import { t } from '../packages/telegram/src/i18n'
 import { askTickerSplits } from '../apps/server/src/pipeline/ib-day'
 import { jsonOf } from './e2e-ctx'
@@ -30,6 +33,7 @@ export async function checkCandlesEnd(k: CandlesKit): Promise<void> {
   c.ok((await k.send('PATCH', `/ib/runs/${k.state.id}`, { status: 'closed' })).status === 200, `the run of ${CN} is closed`)
 }
 
+const pausedLine = (days: number): string => renderIbPausedDay({ name: CN_NAME, ticker: CN, days }, 'en')
 const uncertainLine = (o: { shares: number; price: bigint }): string =>
   t('ib-assumed-uncertain', 'en', { side: t('ib-side-sell', 'en'), type: t('ib-type-limit', 'en'), shares: o.shares, price: px(o.price), kind: t('ib-kind-take-profit', 'en') })
 const seenLine = (o: { shares: number; price: bigint }, time: string): string =>
@@ -129,7 +133,8 @@ async function referencePrices(k: CandlesKit): Promise<void> {
   k.clock(day, '04:00')
   c.ok((await k.send('PATCH', `/ib/runs/${id}`, { status: 'paused' })).status === 200, 'PATCH paused before the 04:30 job -> 200')
   const pass = await k.pass(day, '04:30')
-  c.ok(pass.counts.sent === 0 && pass.msgs.length === 0 && (await k.sentRows(day)).length === 0 && (await repos.ibRefPriceRepo.get(CN, day)) === null, `the paused run is sent nothing and has no reference price: ${JSON.stringify(pass.counts)}`)
+  c.ok(pass.counts.sent === 0 && pass.msgs.length === 1 && pass.msgs[0] === pausedLine(2) && (await k.sentRows(day)).length === 0 && (await repos.ibRefPriceRepo.get(CN, day)) === null,
+    `the paused run is sent no orders and has no reference price; the paused line is the only message: ${JSON.stringify(pass.counts)}`)
   k.candle(day, '04:00', usd('9.25'), 925)
   const stored = await k.collect(day, '04:33')
   const storedRef = await repos.ibRefPriceRepo.get(CN, day)
@@ -165,7 +170,8 @@ async function fetchReference(k: CandlesKit): Promise<void> {
     k.clock(day, '04:00')
     c.ok((await k.send('PATCH', `/ib/runs/${id}`, { status: 'paused' })).status === 200, 'PATCH paused before the 04:30 job on day 13 -> 200')
     const pass = await k.pass(day, '04:30')
-    c.ok(pass.counts.sent === 0 && pass.msgs.length === 0 && (await k.sentRows(day)).length === 0 && (await repos.ibRefPriceRepo.get(CN, day)) === null, `day 13: the paused run is sent nothing and has no reference price: ${JSON.stringify(pass.counts)}`)
+    c.ok(pass.counts.sent === 0 && pass.msgs.length === 1 && pass.msgs[0] === pausedLine(3) && (await k.sentRows(day)).length === 0 && (await repos.ibRefPriceRepo.get(CN, day)) === null,
+      `day 13: the paused run is sent no orders and has no reference price; the paused line is the only message: ${JSON.stringify(pass.counts)}`)
     k.clock(day, '06:00')
     c.ok((await k.send('PATCH', `/ib/runs/${id}`, { status: 'active' })).status === 200, 'PATCH active at 06:00 -> 200')
     const before = await k.detail()

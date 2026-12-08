@@ -13,11 +13,11 @@ import { MESSAGE_KINDS, SENT_KINDS } from '../domain/ib/sent-orders'
 import { sliceOf } from '../domain/ib/slice'
 import { openDays } from '../domain/ib/view'
 
-// Each run is read under its own lock, one after the other, with the next cycle opened first as a write would open it (`openedParts`). A run whose block fails is logged and left out, so the other blocks still go out.
-async function activeBlocks(repos: IbRepos, what: 'status' | 'orders', build: (run: IbRunRow) => Promise<string | null>): Promise<string[]> {
+// Each active or paused run is read under its own lock, one after the other, with the next cycle opened first as a write would open it (`openedParts`). A run whose block fails is logged and left out, so the other blocks still go out.
+async function liveBlocks(repos: IbRepos, what: 'status' | 'orders', build: (run: IbRunRow) => Promise<string | null>): Promise<string[]> {
   const blocks: string[] = []
   for (const run of await repos.ibRunRepo.list()) {
-    if (run.status !== 'active') continue
+    if (run.status !== 'active' && run.status !== 'paused') continue
     try {
       const block = await build(run)
       if (block !== null) blocks.push(block)
@@ -34,11 +34,11 @@ const todaysRow = (repos: IbRepos, run: IbRunRow, today: ISODate): Promise<IbDay
 const lineOf = (o: IbOrderDto): IbOrderLine => ({ ...o, price: o.price === null ? null : BigInt(o.price) })
 
 /**
- * The books of each active run's current cycle, what today's newest morning or resend row says about the day, how many assumed days
+ * The books of each active or paused run's current cycle (a paused one says so, `ib-status-paused` or `ib-status-held`), what today's newest morning or resend row says about the day, how many assumed days
  * of that cycle are open and how many screenshot rows wait. `assumeBefore`: the order day the parts are loaded with.
  */
 export function ibStatusBlocks(repos: IbRepos & IbLoadRepos, lang: Lang, today: ISODate, assumeBefore: ISODate): Promise<string[]> {
-  return activeBlocks(repos, 'status', async (run) => {
+  return liveBlocks(repos, 'status', async (run) => {
     const parts = await openedParts(run, repos, assumeBefore)
     const cycle = parts.cycles.at(-1)
     if (!cycle) return null
@@ -49,6 +49,7 @@ export function ibStatusBlocks(repos: IbRepos & IbLoadRepos, lang: Lang, today: 
       runId: run.id, ticker: run.ticker, shares: books.shares, cashCents: books.cashCents,
       kind: state.kind ?? null, reverseDay: state.reverseDay ?? 0, t: state.t ?? null, assumedDays: openDays(assumption(parts, cycle)),
       waitingCount: await repos.ibPendingRepo.countPending(run.id),
+      paused: run.status !== 'paused' ? null : run.holdReason === 'split-suspected' ? 'split' : 'owner',
     }, lang)
   })
 }
@@ -59,7 +60,7 @@ export function ibStatusBlocks(repos: IbRepos & IbLoadRepos, lang: Lang, today: 
  * the block ends with the line the orders message has for a take-profit of today that the app counts (the parts read as `/status` reads them, the next cycle opened first).
  */
 export function ibOrdersBlocks(repos: IbRepos & IbLoadRepos, lang: Lang, today: ISODate, orderDate: ISODate): Promise<string[]> {
-  return activeBlocks(repos, 'orders', async (run) => {
+  return liveBlocks(repos, 'orders', async (run) => {
     const row = (await repos.ibDayLogRepo.latestForDate(run.id, orderDate, MESSAGE_KINDS))
       ?? (orderDate === today ? null : await repos.ibDayLogRepo.latestForDate(run.id, today, MESSAGE_KINDS))
     if (row === null) return null

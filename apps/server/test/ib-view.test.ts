@@ -12,7 +12,7 @@ import { sentOrdersOfOrders } from './ib-fakes'
 
 const run = (over: Partial<IbRunRow> = {}): IbRunRow => ({
   id: 1, strategyKey: 'infinite-buying', ticker: 'TQQQ', name: 'ib', costPpm: 0, status: 'active', createdAt: 'x',
-  ...defaultIbSettings('TQQQ', 200_000), splits: 20, holdReason: null, assumeFrom: null, ...over,
+  ...defaultIbSettings('TQQQ', 200_000), splits: 20, holdReason: null, assumeFrom: null, closedOn: null, ...over,
 })
 const cycle = (over: Partial<IbCycleRow> = {}): IbCycleRow => ({
   id: 1, runId: 1, seq: 1, startDate: '2026-12-07', poolCents: 200_000, surplusCents: 0, splits: 20, volatilityPpm: 150_000, costPpm: 0,
@@ -248,7 +248,7 @@ describe('cycleViews', () => {
     // Not in date order, one of them the owner's. The two dated on or before the last fill are not later ones.
     const priceSplits = [split('2026-12-15', 1, 10, 'owner'), split('2026-12-08', 3, 1), split('2026-12-09', 2, 1), split('2026-12-01', 5, 1)]
     const v = cycleViews(twoCycles({ priceSplits }))
-    expect(v[0]!.laterSplits).toEqual([{ effectiveOn: '2026-12-09', ratioNum: 2, ratioDen: 1 }, { effectiveOn: '2026-12-15', ratioNum: 1, ratioDen: 10 }])
+    expect(v[0]!.laterSplits).toEqual([{ effectiveOn: '2026-12-09', ratioNum: 2, ratioDen: 1, afterClose: false }, { effectiveOn: '2026-12-15', ratioNum: 1, ratioDen: 10, afterClose: false }])
     expect(v[1]!.laterSplits).toEqual([])
     expect(cycleViews(twoCycles({}))[0]!.laterSplits).toEqual([])
   })

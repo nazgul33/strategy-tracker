@@ -39,6 +39,7 @@ export const IB_RUN: IbRunDto = {
   createdAt: '2026-12-07 14:00:00',
   holdReason: null,
   assumeFrom: '2026-12-07',
+  closedOn: null,
   settings: IB_SETTINGS,
 };
 

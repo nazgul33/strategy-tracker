@@ -25,11 +25,13 @@ export interface IbCorrectionsPanelProps {
   onChanged: () => void;
   /** The split the calendar lists and nothing has answered: "enter a split" opens filled in with its day and ratio. */
   expectedSplit?: IbExpectedSplitDto | null;
+  /** A closed run takes no split entry; its cash button follows `cashAdjustable`, which is false for it. */
+  closed?: boolean;
 }
 
 type Open = 'cash' | 'split' | null;
 
-export function IbCorrectionsPanel({ runId, today, cashAdjustable, cycleStart, onChanged, expectedSplit = null }: IbCorrectionsPanelProps) {
+export function IbCorrectionsPanel({ runId, today, cashAdjustable, cycleStart, onChanged, expectedSplit = null, closed = false }: IbCorrectionsPanelProps) {
   const t = useT();
   const { data, error, loading, reload } = useAsync(() => ibApi.listCorrections(runId), [runId]);
   const [open, setOpen] = useState<Open>(null);
@@ -118,9 +120,11 @@ export function IbCorrectionsPanel({ runId, today, cashAdjustable, cycleStart, o
               {t('ib.corrCash')}
             </Button>
           )}
-          <Button data-testid="ibCorrSplit" onClick={() => setOpen('split')}>
-            {t('ib.corrSplit')}
-          </Button>
+          {!closed && (
+            <Button data-testid="ibCorrSplit" onClick={() => setOpen('split')}>
+              {t('ib.corrSplit')}
+            </Button>
+          )}
         </div>
       </div>
       {body()}

@@ -8,7 +8,7 @@ import { nyNowOf, type NyNow } from '../domain/ib/order-day'
 import type { IbRunRow } from '../domain/ib/repo-types'
 import type { IbSendDeps } from '../domain/ib/resend'
 import { settleAsAssumed, type IbSettleResult } from '../domain/ib/settle'
-import { IbCycleEndBlockedError, IbCycleEndsError } from '../domain/ib/write-errors'
+import { IbClosedAfterError, IbCycleEndBlockedError, IbCycleEndsError } from '../domain/ib/write-errors'
 import { parseId } from '../http/params'
 import type { BroadcastDeps } from './broadcast'
 import { sendChangedOrders } from './ib-orders'
@@ -92,6 +92,7 @@ export function makeIbActions(deps: IbActionDeps): { onIbAction(chatId: string, 
     } catch (e) {
       const reply = run ? cycleEndReply(run, e, `ib:sc:${runId}:${effectiveOn}`, hadToken(confirm)) : null
       if (reply) return reply
+      if (e instanceof IbClosedAfterError && run) return { text: t('ib-closed-after', lang, { name: run.name, ticker: run.ticker, date: e.closedOn }) }
       const kind = e instanceof DomainError ? e.kind : null
       // On this path a refusal on the morning the cycle before ended on means the split was answered already (the answer is what ended it).
       if (kind === 'ib-split-answered' || kind === 'ib-end-morning-closed') return { text: t('ib-split-already', lang) }
@@ -117,6 +118,7 @@ export function makeIbActions(deps: IbActionDeps): { onIbAction(chatId: string, 
     } catch (e) {
       const reply = run ? cycleEndReply(run, e, `ib:fc:${runId}:${through}`, hadToken(confirm)) : null
       if (reply) return { ...reply, settled: null }
+      if (e instanceof IbClosedAfterError && run) return { text: t('ib-closed-after', lang, { name: run.name, ticker: run.ticker, date: e.closedOn }), settled: null }
       const kind = e instanceof DomainError ? e.kind : null
       const refusal = kind === 'ib-settle-with-later' ? 'ib-settled-with-later' : kind === 'ib-settle-flagged-first' ? 'ib-settled-flagged-first' : null
       if (run && refusal) return { text: t(refusal, lang, { name: run.name, ticker: run.ticker }), settled: null }

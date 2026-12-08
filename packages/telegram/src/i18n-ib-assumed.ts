@@ -100,6 +100,10 @@ export const IB_ASSUMED_CATALOG: Record<string, MsgEntry> = {
     en: '{name}  {ticker} — Not booked. Some days could not be assumed, and booking the others first would change the figures. Book those days on the run page first.',
     ko: '{name}  {ticker} — 기록하지 않았습니다. 가정하지 못한 날이 있어, 다른 날을 먼저 기록하면 수치가 달라집니다. 런 페이지에서 그 날들을 먼저 기록하세요.',
   },
+  'ib-closed-after': {
+    en: '{name}  {ticker} was closed on {date}: nothing dated after that day can be booked.',
+    ko: '{name}  {ticker} 런은 {date}에 종료되었습니다. 그 이후 날짜로는 기록할 수 없습니다.',
+  },
   'ib-settle-failed': { en: 'That did not work. Settle on the run page.', ko: '처리하지 못했습니다. 런 페이지에서 확정하세요.' },
   'ib-orders-replace': { en: 'These replace the orders sent earlier today.', ko: '이 주문은 오늘 앞서 보낸 주문을 대체합니다.' },
   'ib-orders-replace-provisional': {
@@ -108,6 +112,16 @@ export const IB_ASSUMED_CATALOG: Record<string, MsgEntry> = {
   },
   'ib-status-assumed': { en: '{n} days to settle on the run page.', ko: '런 페이지에서 확정할 날이 {n}일 있습니다.' },
   'ib-status-assumed-one': { en: '1 day to settle on the run page.', ko: '런 페이지에서 확정할 날이 1일 있습니다.' },
+  'ib-paused-day': {
+    en: '⏸ {name}  {ticker} — paused, so no orders go out today. {n} days wait to be settled on the run page.',
+    ko: '⏸ {name}  {ticker} — 일시정지 중이라 오늘은 주문을 보내지 않습니다. 런 페이지에서 확정할 날이 {n}일 있습니다.',
+  },
+  'ib-paused-day-one': {
+    en: '⏸ {name}  {ticker} — paused, so no orders go out today. 1 day waits to be settled on the run page.',
+    ko: '⏸ {name}  {ticker} — 일시정지 중이라 오늘은 주문을 보내지 않습니다. 런 페이지에서 확정할 날이 1일 있습니다.',
+  },
+  'ib-status-paused': { en: 'Paused: no orders go out.', ko: '일시정지: 주문을 보내지 않습니다.' },
+  'ib-status-held': { en: 'Paused for a possible split: answer it on the run page.', ko: '분할 가능성으로 일시정지: 런 페이지에서 답하세요.' },
   'ib-cycle-ends-head': {
     en: '{name} ({ticker}): this ends cycle {seq} and starts the next one on {date}. It cannot be undone, and nothing of cycle {seq} can be changed afterwards.',
     ko: '{name} ({ticker}): 이 기록으로 {seq}번째 사이클이 끝나고 {date}에 다음 사이클이 시작됩니다. 되돌릴 수 없으며, 이후에는 {seq}번째 사이클의 어떤 것도 바꿀 수 없습니다.',

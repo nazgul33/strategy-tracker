@@ -44,6 +44,7 @@ export function ibSettingsRouter(deps: HttpDeps): Hono {
       saved = await updateIbSettings(run.id, settings, costPpm!, read, reverseFrom === 'now' ? 'order-day' : reverseFrom === 'next' ? 'next-day' : undefined)
     } catch (e) {
       if (e instanceof IbBadInput) return c.json({ error: e.message }, 400)
+      if (e instanceof DomainError) return c.json({ error: e.kind }, 409)
       throw e
     }
     if (!saved) return c.json(NOT_FOUND, 404)

@@ -7,6 +7,7 @@ import { loadIbParts, type IbLoadRepos, type IbParts } from '../domain/ib/load'
 import { nyNowOf, orderDay } from '../domain/ib/order-day'
 import type { IbRunRow } from '../domain/ib/repo-types'
 import { SENT_KINDS } from '../domain/ib/sent-orders'
+import { closedOnOf } from '../domain/ib/closed'
 import { priceSplitsOf } from '../domain/ib/splits'
 import type { DayDeps } from '../pipeline/day'
 import { broadcastNotice } from './broadcast'
@@ -58,7 +59,7 @@ async function settledTold(parts: IbParts, repos: IbLoadRepos, today: ISODate): 
   const sent = parts.sent.find((s) => s.tradeDate === today)
   // A newest row that cannot be read gives `judgeDay` no judgement; a row of an earlier cycle it would judge, so that one is left out here.
   if (sent === undefined || (sent.cycleSeq !== null && sent.cycleSeq < cycle.seq)) return null
-  const priceSplits = priceSplitsOf(parts.priceSplits, parts.corrections)
+  const priceSplits = priceSplitsOf(parts.priceSplits, parts.corrections, closedOnOf(parts.run))
   const stored = parts.closes.find((c) => c.date === today)
   // `loadIbParts` reads no candle of a day that has a settle mark (nothing is judged for it) unless it is the order day: read today's once.
   const marked = parts.settled.some((d) => d.tradeDate === today)
@@ -97,7 +98,7 @@ export async function withdrawTakeProfits(deps: DayDeps, run: IbRunRow, dates: r
   // `loadIbParts` reads no candle of a day with a settle mark unless it is the order day: only today can be such a day here.
   const unread = due.filter((d) => d !== loaded.assumeBefore && loaded.settled.some((s) => s.tradeDate === d))
   const bars = unread.length === 0 ? loaded.bars : [...loaded.bars, ...(await deps.repos.priceBarRepo.barsOn(run.ticker, unread))]
-  const priceSplits = priceSplitsOf(loaded.priceSplits, loaded.corrections)
+  const priceSplits = priceSplitsOf(loaded.priceSplits, loaded.corrections, closedOnOf(loaded.run))
   let told = 0
   for (const date of due) {
     const sent = loaded.sent.find((s) => s.tradeDate === date)

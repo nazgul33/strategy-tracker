@@ -77,7 +77,7 @@ export function settleAsAssumed(run: IbRunRow, through: unknown, deps: IbReadDep
     const left = days.flatMap((d): { date: ISODate; flag: IbAssumedFlag }[] => (isLate(d) ? [{ date: d.date, flag: 'old-cycle' }] : d.flag === null ? [] : [{ date: d.date, flag: d.flag }]))
     const settled = unflagged.filter((d) => !isLate(d))
     if (settled.length === 0) return { days: [], left, fillIds: [] }
-    landing(parts, null, null, ended)
+    landing(parts, settled.at(-1)!.date, null, ended)
     const fills = assumedFillsOf(run.id, settled)
     const dates = settled.map((d) => d.date)
     const then = settledParts(parts, dates, 'assumed', fills)

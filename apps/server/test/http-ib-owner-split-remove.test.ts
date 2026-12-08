@@ -52,7 +52,7 @@ describe('removing an IB split entered by hand', () => {
     }
     expect(s.f.priceSplits).toHaveLength(1)
     expect((await books(s, other)).shares).toBe(3)
-    await s.f.repos.ibRunRepo.updateStatus(other, 'closed', null)
+    await s.f.repos.ibRunRepo.updateStatus(other, 'closed', null, '2026-12-07')
     expect(await remove(s, id, DAY)).toEqual(gone)
   })
 

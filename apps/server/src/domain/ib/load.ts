@@ -5,6 +5,7 @@ import type { DayBar, PriceBarRepo, PriceSplitRepo, PriceSplitRow, SplitCalendar
 import type { IbCorrectionRow, IbCycleRow, IbFillRow, IbHoldRow, IbRepos, IbReverseChangeRow, IbRunRow, IbSettledDayRow } from './repo-types'
 import { reverseScheduleOf } from './reverse-change'
 import { sentOrdersOf, type IbSentOrders } from './sent-orders'
+import { asOfDay, closedOnOf, type ClosedRun } from './closed'
 import { assumedCorrections, priceSplitsOf, splitStates } from './splits'
 
 export type { IbSentOrders }
@@ -40,10 +41,13 @@ const CLOSES_LEAD_DAYS = 20
 export const isDayHoldOf = (h: Pick<IbHoldRow, 'reason' | 'fromDate'>, day: ISODate): boolean => h.reason === 'no-data' && h.fromDate === day
 
 /**
- * `assumeBefore`: the order day the reader works with; it is carried in the parts as given. The day hold of that day is left out of the
- * parts' holds: the plan of the order day shows its real block, and the hold counts from the first replay past that day.
+ * `readDay`: the order day the reader works with; the parts carry `asOfDay(run, readDay)` as `assumeBefore` (the day itself for a run that is
+ * not closed). The day hold of that day is left out of the parts' holds: the plan of the order day shows its real block, and the hold counts
+ * from the first replay past that day. A closed run with a close date keeps the closes and the candles dated on or before it.
  */
-export async function loadIbParts(run: IbRunRow, repos: IbLoadRepos, assumeBefore: ISODate): Promise<IbParts> {
+export async function loadIbParts(run: IbRunRow, repos: IbLoadRepos, readDay: ISODate): Promise<IbParts> {
+  const assumeBefore = asOfDay(run, readDay)
+  const closedOn = closedOnOf(run)
   const [cycles, fills, corrections, holds, priceSplits, settled, reverseChanges] = await Promise.all([
     repos.ibCycleRepo.listForRun(run.id), repos.ibFillRepo.listForRun(run.id), repos.ibCorrectionRepo.listForRun(run.id), repos.ibHoldRepo.listForRun(run.id),
     repos.priceSplitRepo.listForTicker(run.ticker), repos.ibSettledDayRepo.listForRun(run.id), repos.ibReverseChangeRepo.listForRun(run.id),
@@ -56,10 +60,10 @@ export async function loadIbParts(run: IbRunRow, repos: IbLoadRepos, assumeBefor
   const sent = sentOrdersOf(sentRows)
   // The candles of every day a judgement may read: the sent days not settled, and the order day, in one read.
   const settledDays = new Set(settled.map((d) => d.tradeDate))
-  const barDays = [...new Set([...sent.map((d) => d.tradeDate).filter((d) => !settledDays.has(d)), assumeBefore])]
+  const barDays = [...new Set([...sent.map((d) => d.tradeDate).filter((d) => !settledDays.has(d)), assumeBefore])].filter((d) => closedOn === null || d <= closedOn)
   const bars = await repos.priceBarRepo.barsOn(run.ticker, barDays)
   return {
-    run, cycles, fills, corrections, holds: holds.filter((h) => !isDayHoldOf(h, assumeBefore)), closes: rows.map((r) => ({ date: r.tradeDate, close: r.close, high: r.high })), priceSplits,
+    run, cycles, fills, corrections, holds: holds.filter((h) => !isDayHoldOf(h, assumeBefore)), closes: rows.filter((r) => closedOn === null || r.tradeDate <= closedOn).map((r) => ({ date: r.tradeDate, close: r.close, high: r.high })), priceSplits,
     sent, settled, assumeBefore, bars, reverseChanges,
   }
 }
@@ -137,7 +141,7 @@ export function correctionCycleOf(parts: CyclesParts, corrections: readonly IbCo
  * `corrections`: the run's correction rows to read, for a would-be write; the stored ones by default.
  */
 export function bookedSliceOf(
-  parts: Pick<IbParts, 'cycles' | 'fills' | 'corrections' | 'holds' | 'closes' | 'priceSplits' | 'reverseChanges'>,
+  parts: Pick<IbParts, 'cycles' | 'fills' | 'corrections' | 'holds' | 'closes' | 'priceSplits' | 'reverseChanges'> & { run: ClosedRun },
   cycle: IbCycleRow,
   corrections: readonly IbCorrectionRow[] = parts.corrections,
 ): IbSlice {
@@ -149,7 +153,7 @@ export function bookedSliceOf(
   const assumed = next === undefined ? assumedCorrections(splitStates(parts, corrections)) : []
   return {
     cycle: paramsOf(cycle, parts.reverseChanges), fills: fills.map(fillOf), corrections: [...stored, ...assumed], holds: parts.holds, closes: parts.closes,
-    priceSplits: priceSplitsOf(parts.priceSplits, corrections),
+    priceSplits: priceSplitsOf(parts.priceSplits, corrections, closedOnOf(parts.run)),
   }
 }
 

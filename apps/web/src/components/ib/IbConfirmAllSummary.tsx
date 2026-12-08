@@ -12,8 +12,9 @@ import { resentText } from './ibText';
 export function IbConfirmAllSummary({ result, rows }: { result: IbConfirmAllResult; rows: IbPendingDto[] }) {
   const t = useT();
 
-  const codeText = (code: string): string =>
-    errorText(new ApiError(code === 'ib-not-pending' ? 409 : 422, code as ApiErrorCode), t, 'ibErr');
+  // The row's `closedOn` (with `ib-run-closed-after`) is the body `errorText` words as the date.
+  const codeText = (code: string, closedOn?: string): string =>
+    errorText(new ApiError(code === 'ib-not-pending' ? 409 : 422, code as ApiErrorCode, closedOn === undefined ? {} : { closedOn }), t, 'ibErr');
 
   const fillText = (id: number): string => {
     const row = rows.find((r) => r.id === id);
@@ -32,7 +33,7 @@ export function IbConfirmAllSummary({ result, rows }: { result: IbConfirmAllResu
             {result.refused.map((r) => (
               <li key={r.id}>
                 {r.by === undefined
-                  ? t('ib.confirmAll.refusedRow', { fill: fillText(r.id), reason: codeText(r.error) })
+                  ? t('ib.confirmAll.refusedRow', { fill: fillText(r.id), reason: codeText(r.error, r.closedOn) })
                   : t('ib.confirmAll.heldRow', { fill: fillText(r.id), other: fillText(r.by) })}
               </li>
             ))}

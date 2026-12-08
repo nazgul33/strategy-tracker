@@ -16,7 +16,7 @@ import { settleAsAssumed, settleByHand } from '../../domain/ib/settle'
 import { undoIbSettle } from '../../domain/ib/settle-undo'
 import { decideIbSplitMerge } from '../../domain/ib/split-merge-run'
 import { splitStates } from '../../domain/ib/splits'
-import { IbAnswerExistsError, IbCycleEndBlockedError, IbCycleEndsError, IbEarlyLostError, IbSplitOthersError, IbSplitTooEarlyError, readAccept } from '../../domain/ib/write-errors'
+import { IbAnswerExistsError, IbClosedAfterError, IbCycleEndBlockedError, IbCycleEndsError, IbEarlyLostError, IbSplitOthersError, IbSplitTooEarlyError, readAccept } from '../../domain/ib/write-errors'
 import type { BroadcastDeps } from '../../wire/broadcast'
 import { sendChangedOrders } from '../../wire/ib-orders'
 import { sendWaitingOrders } from '../../wire/ib-waiting-send'
@@ -28,7 +28,7 @@ export async function ibRunParam(deps: HttpDeps, raw: string): Promise<IbRunRow 
   return id === null ? null : deps.repos.ibRunRepo.get(id)
 }
 
-const CONFLICTS: readonly string[] = ['ib-not-pending', 'ib-pending-changed', 'ib-cycle-ends', 'ib-early-sale-lost', 'ib-settle-not-latest', 'ib-settle-has-later', 'ib-try-again', 'ib-split-no-pair']
+const CONFLICTS: readonly string[] = ['ib-not-pending', 'ib-pending-changed', 'ib-cycle-ends', 'ib-early-sale-lost', 'ib-settle-not-latest', 'ib-settle-has-later', 'ib-try-again', 'ib-split-no-pair', 'ib-run-closed']
 
 // A domain refusal is a 422; a waiting screenshot row that was decided already or that reads otherwise than the page showed, a write that ends a
 // cycle or loses an early sale and was not accepted are 409s. The two that carry what the owner must read answer it with the error.
@@ -40,6 +40,7 @@ function ibFail(c: Context, e: unknown) {
   if (e instanceof IbAnswerExistsError) return c.json(jsonBig({ error: e.kind, answer: e.answer }), 409)
   if (e instanceof IbSplitTooEarlyError) return c.json({ error: e.kind, earliest: e.earliest }, 422)
   if (e instanceof IbSplitOthersError) return c.json({ error: e.kind, runs: e.runs }, e.kind === 'ib-split-merge-conflict' ? 409 : 422)
+  if (e instanceof IbClosedAfterError) return c.json({ error: e.kind, closedOn: e.closedOn }, 422)
   if (e instanceof DomainError) return c.json({ error: e.kind }, CONFLICTS.includes(e.kind) ? 409 : 422)
   throw e
 }

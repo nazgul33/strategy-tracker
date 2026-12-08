@@ -158,7 +158,7 @@ describe('IbReverseLine', () => {
     del.json = { error: 'ib-run-closed' };
     await mount(SET);
     await press();
-    expect(byId('ibReverseNote')!.textContent).toBe('This run is closed, so its settings cannot be changed.');
+    expect(byId('ibReverseNote')!.textContent).toBe("This run is closed: its settings, its cash and the owner's splits on it cannot be changed.");
     expect(changed).toBe(1);
   });
 

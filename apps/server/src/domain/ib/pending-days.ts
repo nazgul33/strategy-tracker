@@ -5,6 +5,7 @@ import type { IbLoadRepos } from './load'
 import type { IbDayExpected } from './pending-labels'
 import type { IbRunRow } from './repo-types'
 import { sentOrdersOf } from './sent-orders'
+import { closedOnOf } from './closed'
 import { priceSplitsOf } from './splits'
 
 export type IbDayRepos = Pick<IbLoadRepos, 'ibDayLogRepo' | 'priceHistoryRepo' | 'priceSplitRepo' | 'ibCorrectionRepo' | 'priceBarRepo'>
@@ -29,7 +30,7 @@ export async function loadDaysExpected(run: IbRunRow, dates: readonly ISODate[],
   ])
   const closes = new Map(stored.map((r) => [r.tradeDate, r]))
   const sent = new Map(sentOrdersOf(sentRows).map((d) => [d.tradeDate, d]))
-  const priceSplits = priceSplitsOf(splits, corrections)
+  const priceSplits = priceSplitsOf(splits, corrections, closedOnOf(run))
   for (const date of days) {
     const { close, high } = dayPrices(date, closes.get(date), priceSplits)
     const day = sent.get(date)

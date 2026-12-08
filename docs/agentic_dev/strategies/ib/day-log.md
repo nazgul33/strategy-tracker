@@ -71,9 +71,9 @@ A row is checkable only in the latest cycle of a run that is not closed, and onl
 - Spec: `docs/superpowers/specs/2026-12-05-ib-reference-price-design.md` (8. The log check judges a row by its own reference), `docs/superpowers/specs/2026-12-03-ib-reverse-threshold-design.md` (Calls made after the builder check, 1)
 
 ## A closed cycle reads no `price_history`
-Nothing shown for a closed IB cycle reads `price_history`: its figures come from its own fills and corrections ([`cycleViewOf`](cycle-view.md#get-apiibrunsidcycles)) and its log rows are shown as stored. An ended cycle and its log rows list the splits recorded after its end (the cycle's `laterSplits`, which `logStanding` hands each of its rows), because their figures are in the shares of their own days.
+Nothing shown for a closed IB cycle reads `price_history`: its figures come from its own fills and corrections ([`cycleViewOf`](cycle-view.md#get-apiibrunsidcycles)) and its log rows are shown as stored. An ended cycle and its log rows list the splits recorded after its end (the cycle's `laterSplits`, which `logStanding` hands each of its rows), because their figures are in the shares of their own days. The rows of a closed run's latest cycle carry the splits after its close date with `afterClose` true ([the cycle view](cycle-view.md#get-apiibrunsidcycles)); they stay not checkable.
 - Code: `apps/server/src/domain/ib/view-cycles.ts` (`cycleViewOf`, `splitsAfter`), `apps/server/src/domain/ib/day-log.ts` (`logStanding`, `logDto`)
-- Tests: `apps/server/test/http-ib-log.test.ts`
+- Tests: `apps/server/test/http-ib-log.test.ts`, `apps/server/test/http-ib-log-closed.test.ts`
 
 ## Removed or legacy
 - The paged log route (`GET /api/ib/runs/:id/log`) answers 404 and `ibDayLogRepo.listBefore` is gone: the cycle view's routes read the log (see [cycle-view.md](cycle-view.md#worked-out-at-every-request-stored-nowhere)). `GET /api/ib/runs/:id/log/:logId/check` stays.

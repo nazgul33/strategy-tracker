@@ -27,6 +27,7 @@ export function ibPendingRouter(deps: HttpDeps): Hono {
   // nothing). The reject reads `keepImage` the same way.
   // `acceptCycleEnd: <token>` (the 409's) accepts that the confirm ends the cycle (else 409 `ib-cycle-ends`, and the row keeps waiting).
   // A confirm that makes another day's early sale stop counting is 409 `ib-early-sale-lost` with the dates, unless the body has `acceptEarlyLoss: true`.
+  // A row dated after a closed run's close date is refused: confirm answers 422 `ib-run-closed-after` with `closedOn` (the row keeps waiting; reject still works).
   // The confirm is committed before the orders are sent again; the resend never rejects, and `resent` says whether the orders went out and `delivered` whether a chat got them.
   r.post('/runs/:id/pending/:pid/confirm', route(async (c, run, pid) => {
     const rd = readDeps()
@@ -34,6 +35,7 @@ export function ibPendingRouter(deps: HttpDeps): Hono {
     const fillId = await confirmIbPending(run, pid, rd, parseSeen(body), parseKeepImage(body), readAccept(body))
     return c.json({ fillId, ...(await resendAfter(run, rd.now)) }, 201)
   }, 'pid'))
+  // A day after a closed run's close date is a refused day: its rows are in `refused` with `ib-run-closed-after` and stay waiting.
   // The rows are booked a day at a time, each day whole or not at all; the orders are sent again once, after the last day, and only when a row was booked.
   // The press reads `acceptCycleEnd` and `acceptCycleEndOn` from its body: a day that would end the cycle stops it (`cycleEnds` in the answer, with its token) unless the owner accepted
   // that end by its token on the day the warning named, for one end only. The answer carries bigint prices, so it goes through `jsonBig`.

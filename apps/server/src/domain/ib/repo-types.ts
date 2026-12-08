@@ -10,6 +10,8 @@ export interface IbRunRow extends SharedRunRow, IbSettings {
   holdReason: 'split-suspected' | null
   /** The first day the run may assume fills for; null: it assumes none. */
   assumeFrom: ISODate | null
+  /** The New York date the run was closed, set once with the status; null otherwise. */
+  closedOn: ISODate | null
 }
 export interface NewIbRun extends IbSettings { ticker: string; name: string; costPpm: number; startDate: ISODate }
 export class IbNameTakenError extends Error {
@@ -24,8 +26,11 @@ export interface IbRunRepo {
   get(id: number): Promise<IbRunRow | null>
   /** One transaction: strategy_runs, ib_runs (assume_from is the start date) and cycle 1. IbNameTakenError on a duplicate name. */
   create(input: NewIbRun): Promise<number>
-  /** Only a run that has an ib_runs row; the status and the hold reason are written together. */
-  updateStatus(id: number, status: RunStatus, holdReason: 'split-suspected' | null): Promise<void>
+  /**
+   * Only a run that has an ib_runs row; the status and the hold reason are written together. For `closed` with `closedOn` given, closed_on
+   * becomes COALESCE(closed_on, closedOn) in the same transaction; any other call leaves it.
+   */
+  updateStatus(id: number, status: RunStatus, holdReason: 'split-suspected' | null, closedOn?: ISODate): Promise<void>
   /**
    * One transaction: ib_runs (reverse_above_tenths only when s.reverseAboveTenths !== undefined, reverse_on_price only when s.reverseOnPrice !== undefined),
    * strategy_runs.cost_ppm, the latest cycle's cost_ppm, and with `rewrite`: the rewrite's cycle has its rows from `rewrite.from` on replaced by

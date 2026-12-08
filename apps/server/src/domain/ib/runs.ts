@@ -6,6 +6,7 @@ import { isValidCostPpm } from '../ppm'
 import type { PriceSplitPendingRepo, RunStatus } from '../repo-types'
 import { withRunLock } from '../run-lock'
 import { isInt32, INT32_MAX } from '../vr/runs'
+import { asOfDay, refuseClosed } from './closed'
 import { ensureCycle } from './cycles'
 import { dayDelivery } from './delivery'
 import { expectedSplitFor } from './expected-split'
@@ -102,7 +103,7 @@ export interface IbViewDeps extends IbPlanDeps { repos: IbPlanDeps['repos'] & Pi
 export async function readLocked(run: IbRunRow, deps: IbReadDeps) {
   const { repos, now } = deps
   const current = (await repos.ibRunRepo.get(run.id)) ?? run
-  const target = orderDay(now)
+  const target = asOfDay(current, orderDay(now))
   const read = await ensureCycle(current, repos, target)
   return { ...read, target }
 }
@@ -157,7 +158,7 @@ export function setIbStatus(run: IbRunRow, status: RunStatus, deps: IbReadDeps):
       if (status === 'active' && current.holdReason !== null) return 'split-hold'
       await repos.ibHoldRepo.closeOpen(current.id, orderDay(now))
     }
-    await repos.ibRunRepo.updateStatus(current.id, status, null)
+    await repos.ibRunRepo.updateStatus(current.id, status, null, status === 'closed' ? now.today : undefined)
     return 'ok'
   })
 }
@@ -193,7 +194,8 @@ export function updateIbSettings(
   return withRunLock(runId, async () => {
     const run = await deps.repos.ibRunRepo.get(runId)
     if (!run) return null
-    const target = orderDay(deps.now)
+    refuseClosed(run)
+    const target = asOfDay(run, orderDay(deps.now))
     const planned = choice === undefined ? null : await readForPlan(run, deps)
     const { parts, cycle, morning, waiting } = planned ?? (await ensureCycle(run, deps.repos, target))
     const honoured = planned !== null && reverseChoiceApplies(planned)

@@ -97,7 +97,7 @@ export function makeIbFakes(opts: {
         splits: input.splits, poolCents: input.poolCents, volatilityPpm: input.volatilityPpm, compounding: input.compounding,
         takeProfitPpm: input.takeProfitPpm, takeProfitType: input.takeProfitType, acceptancePpm: input.acceptancePpm, firstBigPpm: input.firstBigPpm,
         midBigPpm: input.midBigPpm, ladderCoverPpm: input.ladderCoverPpm, ladderMaxRows: input.ladderMaxRows, holdReason: null,
-        assumeFrom: input.startDate, ...(input.reverseAboveTenths == null ? {} : { reverseAboveTenths: input.reverseAboveTenths }),
+        assumeFrom: input.startDate, closedOn: null, ...(input.reverseAboveTenths == null ? {} : { reverseAboveTenths: input.reverseAboveTenths }),
         ...(input.reverseOnPrice ? { reverseOnPrice: true } : {}),
       })
       cycles.push({
@@ -108,9 +108,9 @@ export function makeIbFakes(opts: {
       })
       return id
     },
-    async updateStatus(id: number, status: RunStatus, holdReason: 'split-suspected' | null) {
+    async updateStatus(id: number, status: RunStatus, holdReason: 'split-suspected' | null, closedOn?: string) {
       const r = runs.find((x) => x.id === id)
-      if (r) { r.status = status; r.holdReason = holdReason }
+      if (r) { r.status = status; r.holdReason = holdReason; if (status === 'closed' && closedOn !== undefined) r.closedOn ??= closedOn }
     },
     async updateSettings(id: number, v: IbSettings, costPpm: number, rewrite?: IbReverseRewrite) {
       const r = runs.find((x) => x.id === id)

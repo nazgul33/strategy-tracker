@@ -9,6 +9,7 @@ import { filledOf, type IbDayFilled } from './day-filled'
 import { bookedSliceOf, isLatestCycle, type IbParts, type IbSlice } from './load'
 import type { IbCycleRow, IbLogKind, IbLogLight } from './repo-types'
 import { SENT_KINDS } from './sent-orders'
+import { closedOnOf } from './closed'
 import { priceSplitsOf } from './splits'
 import { cycleViews, type IbCycleView } from './view'
 
@@ -126,7 +127,7 @@ export function cycleDays(parts: IbParts, lights: readonly IbLogLight[], cycle: 
   const books = ibBooksStepper(slice.cycle, slice.fills, slice.corrections)
   const rowsOf = groupByDate(lights)
   const stored = new Map(parts.closes.map((c) => [c.date, c]))
-  const priceSplits = priceSplitsOf(parts.priceSplits, parts.corrections)
+  const priceSplits = priceSplitsOf(parts.priceSplits, parts.corrections, closedOnOf(parts.run))
   const heads = new Map<ISODate, IbLogLight | null>()
   const headAt = (date: ISODate): IbLogLight | null => {
     if (!heads.has(date)) heads.set(date, headOf(rowsOf.get(date) ?? []))

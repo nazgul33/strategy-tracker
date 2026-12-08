@@ -95,7 +95,7 @@ export async function checkIbEnd(k: IbKit): Promise<void> {
   await ordinaryMorning(k, D(11), 2)
   await k.settle(D(11))
   await checkSplitByHand(k, cycle2)
-  await checkCycleOneClosed(k, [{ effectiveOn: D(11), ratioNum: 3, ratioDen: 2 }])
+  await checkCycleOneClosed(k, [{ effectiveOn: D(11), ratioNum: 3, ratioDen: 2, afterClose: false }])
   await k.settle(D(12))
   await ordinaryMorning(k, D(13), 2)
   await k.settle(D(13))
