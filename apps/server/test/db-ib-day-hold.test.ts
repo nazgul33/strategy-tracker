@@ -1,20 +1,23 @@
 import { describe, test, expect, beforeAll } from 'bun:test'
 import { getDb, applyMigrations } from '../src/db/client'
 import { getRepos } from '../src/db/repos'
+import { freshRunIds } from './fresh-run-ids'
 
 const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
 describeIf('ib day hold (real repos)', () => {
   let repos: ReturnType<typeof getRepos>
+  let nextRun: () => number
   beforeAll(async () => {
     const db = await getDb(process.env.TEST_DATABASE_URL!)
     await applyMigrations(db)
     repos = getRepos(db)
+    nextRun = await freshRunIds(db)
   })
 
   test('removeDayHold deletes only the no-data rows of that run and from_date', async () => {
-    const a = 970_000 + Math.floor(Math.random() * 20_000)
-    const b = a + 20_001
+    const a = nextRun()
+    const b = nextRun()
     const day = '2026-12-08'
     const insert = (runId: number, fromDate: string, reason: 'no-data' | 'owner') => repos.ibHoldRepo.insert({ runId, fromDate, toDate: null, reason })
     const dayHold = await insert(a, day, 'no-data')

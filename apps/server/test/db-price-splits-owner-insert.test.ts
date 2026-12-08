@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs'
 import * as schema from '../src/db/schema'
 import { applyMigrations } from '../src/db/client'
 import { getRepos } from '../src/db/repos'
+import { freshRunIds } from './fresh-run-ids'
 import type { NewIbCorrection } from '../src/domain/ib/repo-types'
 
 const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
@@ -25,12 +26,13 @@ describeIf('recordOwner on an existing row (real repos, queries captured)', () =
     const db = drizzle(pool, { schema, mode: 'default', logger: { logQuery: (query) => { queries.push(query) } } })
     await applyMigrations(db)
     repos = getRepos(db)
+    nextRun = await freshRunIds(db)
   })
   afterAll(async () => { await pool.end() })
 
   let seq = 0
   const freshTicker = () => 'PI' + `${Date.now()}${seq++}`.slice(-10)
-  let nextRun = 970_000 + Math.floor(Math.random() * 10_000)
+  let nextRun: () => number
   const DAY = '2026-12-15'
   const split = (ticker: string) => ({ ticker, effectiveOn: DAY, numerator: 2, denominator: 1 })
   const entry = (runId: number): NewIbCorrection => ({
@@ -40,7 +42,7 @@ describeIf('recordOwner on an existing row (real repos, queries captured)', () =
 
   test('recordOwner on an existing row answers recorded false without INSERT IGNORE, with and without an answer', async () => {
     const ticker = freshTicker()
-    const runId = nextRun++
+    const runId = nextRun()
     expect(await repos.priceSplitRepo.recordOwner(split(ticker))).toEqual({ recorded: true, correctionId: null })
     queries.length = 0
 

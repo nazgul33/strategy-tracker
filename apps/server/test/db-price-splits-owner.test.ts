@@ -1,6 +1,7 @@
 import { describe, test, expect, beforeAll } from 'bun:test'
 import { getDb, applyMigrations } from '../src/db/client'
 import { getRepos } from '../src/db/repos'
+import { freshRunIds } from './fresh-run-ids'
 import type { IbClosing, NewIbCorrection, NewIbFill } from '../src/domain/ib/repo-types'
 
 const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
@@ -11,13 +12,13 @@ describeIf('price split repository, owner answers (real repos)', () => {
     const db = await getDb(process.env.TEST_DATABASE_URL!)
     await applyMigrations(db)
     repos = getRepos(db)
+    nextRun = await freshRunIds(db)
   })
 
   let seq = 0
   const freshTicker = () => 'PO' + `${Date.now()}${seq++}`.slice(-10)
-  // run ids no other test picks: the tables have no foreign keys
-  let nextRun = 980_000 + Math.floor(Math.random() * 10_000)
-  const freshRun = () => nextRun++
+  let nextRun: () => number
+  const freshRun = () => nextRun()
   const DAY = '2026-12-15'
   const split = (ticker: string, effectiveOn = DAY) => ({ ticker, effectiveOn, numerator: 2, denominator: 1 })
   const entry = (runId: number, over: Partial<NewIbCorrection> = {}): NewIbCorrection => ({
