@@ -10,11 +10,11 @@ The cycle view is worked out from the run's records at every request and stores 
 - Spec: `docs/superpowers/specs/2026-12-02-ib-sim-design.md` (Stage 3: the run page)
 
 ## A cycle's days and a day's head row
-A cycle's days are the trade dates of the log rows that `cycleOfLog` puts in it (the last cycle that started on or before the row's trade date, else the first cycle) and the dates of the cycle's own fills (`cycleDates`, ascending; the day list answers them newest first). A cycle's fills are `cycleFillRows` in `apps/server/src/domain/ib/load.ts`: the fills with an id above the cycle's `openFillId` and, when a next cycle exists, not above the next cycle's `openFillId`. It is the one rule for a cycle's fills, also used by `bookedSliceOf` (which the day list reads them through) and by the day detail.
+A cycle's days are the trade dates of the log rows that `cycleOfLog` puts in it (the cycle the row's state names, else, for a row that names none or one the run lacks, the last cycle that started on or before the row's trade date, else the first cycle; [the log check](day-log.md#the-log-check)), so a date can be in two cycles' lists, and the dates of the cycle's own fills (`cycleDates`, ascending; the day list answers them newest first). A cycle's fills are `cycleFillRows` in `apps/server/src/domain/ib/load.ts`: the fills with an id above the cycle's `openFillId` and, when a next cycle exists, not above the next cycle's `openFillId`. It is the one rule for a cycle's fills, also used by `bookedSliceOf` (which the day list reads them through) and by the day detail.
 
 A day's head row is its newest `morning` or `resend` row (the kinds of `SENT_KINDS`), else its newest row of any kind (`headOf`, by id). A day with fills and no row has no head.
 - Code: `apps/server/src/domain/ib/cycle-days.ts` (`cycleDates`, `headOf`), `apps/server/src/domain/ib/day-log.ts` (`cycleOfLog`), `apps/server/src/domain/ib/load.ts` (`cycleFillRows`, `bookedSliceOf`)
-- Tests: `apps/server/test/ib-cycle-days.test.ts`
+- Tests: `apps/server/test/ib-cycle-days.test.ts`, `apps/server/test/ib-cycle-days-seq.test.ts`
 
 ## The fields of a day
 Per day (`cycleDays`, type `IbRunDay`):
@@ -55,7 +55,7 @@ Each page builds all of the cycle's days and slices them.
 
 ## GET /api/ib/runs/:id/cycles/:seq/days/:date
 `GET /api/ib/runs/:id/cycles/:seq/days/:date` answers one day (`cycleDayDetail`):
-- `rows`: every row of the date (when the date belongs to the cycle by `cycleOfLog`), ascending id, as `logDto` has them plus `at` as an ISO string, so each carries its own `checkable` and `laterSplits`;
+- `rows`: the rows of the date that belong to the cycle by `cycleOfLog` (a date in two cycles lists each cycle's own rows only), ascending id, as `logDto` has them plus `at` as an ISO string, so each carries its own `checkable` and `laterSplits`;
 - `headId` (`headOf` of those rows; null for none);
 - `assumed`: the day's assumed view (with its `book`: [the assumed day](assumed.md#an-assumed-day)), for the latest cycle only (null for a day that is not an assumed day);
 - `open` (that assumed day is open);
@@ -64,7 +64,7 @@ Each page builds all of the cycle's days and slices them.
 
 It answers 404 `not found` for a date that is not a real day or a malformed `seq` (both before any repository read), an unknown run, a cycle that is not there, or a date that is no day of the cycle (no row of the date in it and no fill of it on that date). The route is per cycle, so a date in two cycles is never ambiguous.
 - Code: `apps/server/src/domain/ib/cycle-day-detail.ts` (`cycleDayDetail`), `apps/server/src/domain/ib/day-log.ts` (`logDto`, `logContextOf`), `apps/server/src/sim/ib-sim-run.ts` (`realDay`)
-- Tests: `apps/server/test/ib-cycle-day-detail.test.ts`, `apps/server/test/http-ib-cycles.test.ts`
+- Tests: `apps/server/test/ib-cycle-day-detail.test.ts`, `apps/server/test/ib-cycle-days-seq.test.ts`, `apps/server/test/http-ib-cycles.test.ts`
 
 ## The shared cycle and day tables
 `apps/web/src/components/ib/cycles/` holds `IbCycleTable`, `IbCycleDayTable` and `cycleText`: the cycle table and day table that the simulator's result page and a run's Cycles tab share. The cycles (in the order given), a day loader (`loadDays`), a detail renderer (`renderDetail`) and the page's differences (`badge`, `resultNote`, `cycleLine`, `filledText`, the optional `sentText`, `idPrefix`, `initiallyOpen`) are props.

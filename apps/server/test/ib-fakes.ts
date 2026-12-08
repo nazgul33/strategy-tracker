@@ -1,6 +1,6 @@
 import { INFINITE_BUYING, type IbOrder, type IbSettings } from '@st/strategies/infinite-buying'
 import { normTicker } from '../src/db/repos-bars'
-import { lightFields, type IbLogLightRaw } from '../src/domain/ib/log-light'
+import { lightFields, loggedSeq, type IbLogLightRaw } from '../src/domain/ib/log-light'
 import type { IbSentOrders } from '../src/domain/ib/sent-orders'
 import type { PriceBarRepo, RunStatus } from '../src/domain/repo-types'
 import {
@@ -236,7 +236,7 @@ export function makeIbFakes(opts: {
     async sweepPendingDelivery() { const p = logs.filter((r) => r.delivery === 'pending'); for (const r of p) r.delivery = 'none'; return p.length },
     async listLight(runId: number): Promise<IbLogLight[]> {
       return logs.filter((r) => r.runId === runId).sort((a, b) => a.id - b.id)
-        .map((r) => ({ id: r.id, tradeDate: r.tradeDate, kind: r.kind, at: sentAtOf(r), ...lightFields(lightRawOf(r.stateJson)) }))
+        .map((r) => ({ id: r.id, tradeDate: r.tradeDate, kind: r.kind, at: sentAtOf(r), cycleSeq: loggedSeq(r.stateJson), ...lightFields(lightRawOf(r.stateJson)) }))
     },
     async listForDate(runId: number, tradeDate: string): Promise<IbDayLogRowAt[]> {
       return logs.filter((r) => r.runId === runId && r.tradeDate === tradeDate).sort((a, b) => a.id - b.id).map((r) => ({ ...r, at: sentAtOf(r) }))
