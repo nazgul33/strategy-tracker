@@ -112,4 +112,13 @@ describe('onIbAction: the Confirm carries the warning\'s token', () => {
     expect(s.f.ib.corrections).toHaveLength(1)
     expect(s.f.ib.cycles.map((c) => c.seq)).toEqual([1, 2])
   })
+
+  test.each(['ZZZZZZZZZZZZ', 'ABCDEF012345', 'abcdef0123456', 'abcdef01234'])('a Confirm with the malformed token %j books nothing and answers ib-settle-failed', async (bad) => {
+    const s = await sellOut()
+    await s.press(A_DAY)
+    const stored = s.stored()
+    await s.pressData(`${TOKENLESS_FC(s)}:${bad}`)
+    expect(s.stored()).toEqual(stored)
+    expect(s.messages[1]!.text).toBe(t('ib-settle-failed', 'en'))
+  })
 })
