@@ -6,9 +6,11 @@
  *   day 11     the 04:30 request had no price, so the orders go out provisional on the last close and nothing is stored; the 04:00 candle the 04:33
  *              run stores (below the take-profit's acceptance line, so that the lines differ) is the reference, and one message replaces the
  *              provisional orders; the 05:00 pass sends nothing, the log check of both rows is same, the plan at 09:00 is final
- *   day 12     the run is paused through the morning: the 04:33 run stores the 04:00 candle as the reference and sends nothing; resumed at 07:15
+ *   day 12     the run is paused through the morning: the 04:30 pass sends only the paused line (2 days to settle); the 04:33 run stores the
+ *              04:00 candle as the reference and sends nothing; resumed at 07:15
  *              the plan is final at once on it (`premarket`), and "Resend" sends the orders on it
- *   day 13     the run is paused through the morning and resumed at 06:00 (no orders sent, the plan provisional, no candle stored): the button
+ *   day 13     the run is paused through the morning (the 04:30 pass sends only the paused line, 3 days to settle) and resumed at 06:00 (no
+ *              orders sent, the plan provisional, no candle stored): the button
  *              "Try fetching the current price" (`POST /reference`) asks the provider for splits as a pass does, stores the pre-market price the
  *              fake has (`stored`, nothing sent, the plan final with the orders not sent), answers `final` the second time, and "Resend" then
  *              sends the orders once. The story's HTTP deps get `askSplits` and `fetchPreMarketPrice` for the step's length only.

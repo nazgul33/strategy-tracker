@@ -41,14 +41,15 @@ export async function releaseExplainedHold(
  */
 export async function logPaused(repos: IbLoadRepos, run: IbRunRow, today: ISODate): Promise<number> {
   const { parts, cycle, morning, waiting } = await ensureCycle(run, repos, today)
-  const assumed = assumedForPlan(assumption(parts, cycle), today)
+  const days = assumption(parts, cycle)
+  const assumed = assumedForPlan(days, today)
   const expectedSplit = await expectedSplitFor(parts, repos, today)
   const plan = planView({
     run, cycle, morning, storedRef: null, date: today, waiting, assumedSplits: assumedSplitViews(parts, cycle), ...assumed, expectedSplit,
     splitBlock: splitBlockFor(parts, null, morning, today, today), splitMismatches: splitMismatchViews(parts, cycle),
   })
   await repos.ibDayLogRepo.insert(logRow('paused', run.id, cycle.seq, plan))
-  return openDays(assumption(parts, cycle))
+  return openDays(days)
 }
 
 /** Pauses the run for a suspected split: status, an open hold from today with the evidence, a paused log row. Null when the run is not active any more. */

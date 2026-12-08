@@ -63,7 +63,7 @@ describe('the paused line of the IB 04:30 job', () => {
     expect(sent.filter((s) => s.includes('no orders go out today'))).toEqual([])
   })
 
-  test('the line sends no orders: no morning row, no send turn', async () => {
+  test('the line sends no orders: no morning row and no stored reference', async () => {
     const { f, deps, sent, runId } = await pausedWithTwoDays()
     await runIbMorning(deps, { kind: 'early' })
     expect(sent).toEqual([LINE(2)])
