@@ -139,7 +139,7 @@ The label is worked out at every read from the day's sent orders as judged, its 
 - Code: `apps/server/src/db/schema-ib.ts` (`ibPendingFills`), `apps/server/src/domain/ib/capture.ts` (`ingestIbCapture`), `apps/server/src/domain/ib/pending.ts` (`editIbPending`, `confirmIbPending`, `rejectIbPending`), `apps/server/src/domain/ib/pending-all.ts` (`confirmAllIbPending`), `apps/server/src/db/repos-ib-pending.ts` (`confirm`, `confirmMany`, `reject`), `apps/server/src/domain/ib/pending-labels.ts` (`labelRows`, `IB_PENDING_LABELS`)
 
 ## Settle record
-An `ib_settles` row: `how` `assumed` ("Filled as assumed"), `manual` ("Edit and book") or `close` (any other write that ends a cycle), `ended_cycle`, `fill_high_id` and `correction_high_id`; its fills and marks carry its id ([the settle record](settles.md#the-settle-record)). The run detail's `lastSettle` shows the latest cycle's newest one, with `blockedBy` `ended-cycle` or `later-entry` ([the run detail](settles.md#what-the-run-detail-says-about-settles)).
+An `ib_settles` row: `how` `assumed` ("Filled as assumed"), `manual` ("Edit and book") or `close` (any other write that ends a cycle), `ended_cycle`, `fill_high_id` and `correction_high_id`; its fills and marks carry its id ([the settle record](settles.md#the-settle-record)). The run detail's `lastSettle` shows the latest cycle's newest one, with `blockedBy` `ended-cycle`, `later-entry`, `ends-cycle` or `books` ([the run detail](settles.md#what-the-run-detail-says-about-settles)).
 
 ```mermaid
 stateDiagram-v2

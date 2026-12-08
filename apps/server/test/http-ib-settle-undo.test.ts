@@ -159,7 +159,7 @@ describe('an Undo never ends a cycle', () => {
   test('the Undo of a settle whose fills a changed older fill rests on is refused with ib-undo-ends-cycle, nothing is written, and no cycle opens', async () => {
     const { u, id, body, settle } = await saleResting({ filledOn: '2026-12-09', shares: 10 })
     expect((await u.s.editFill(id, body(112))).status).toBe(204)
-    expect((await u.s.detail()).lastSettle).toMatchObject({ id: settle.id, undoable: true, blockedBy: null })
+    expect((await u.s.detail()).lastSettle).toMatchObject({ id: settle.id, undoable: false, blockedBy: 'ends-cycle' })
     const before = u.s.stored()
     expect(await u.undo(settle.id)).toEqual(refused)
     expect(u.s.stored()).toEqual(before)

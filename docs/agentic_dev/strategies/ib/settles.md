@@ -60,22 +60,22 @@ A typed fill resends nothing; the change it makes to a day whose orders were sen
 5. The booked entries without the record's fills and marks must pass the books check and the cycle-end check on their own (`checkBooked`, their own codes, no remap to `ib-settle-first`).
 6. 422 `ib-undo-ends-cycle`: the cycle would end or look ended without them (an older fill edited after the settle can rest on the settle's fills).
 
-An Undo never ends a cycle and asks no acceptance. The answer is `{ days, fills, resent, delivered }`. A settle made before migration `0038`, one that ended its cycle, a typed fill and a confirm cannot be undone.
-- Code: `apps/server/src/domain/ib/settle-undo.ts` (`undoIbSettle`, `hasLaterEntry`), `apps/server/src/db/repos-ib-settle.ts` (`undo`)
-- Tests: `apps/server/test/ib-settle-undo.test.ts`, `apps/server/test/http-ib-settle-undo.test.ts`
+Steps 5 and 6 are `undoRefusal` (`why` `books`, then `ends-cycle`); the run detail asks the same function for `blockedBy` ([what the run detail says](#what-the-run-detail-says-about-settles)). An Undo never ends a cycle and asks no acceptance. The answer is `{ days, fills, resent, delivered }`. A settle made before migration `0038`, one that ended its cycle, a typed fill and a confirm cannot be undone.
+- Code: `apps/server/src/domain/ib/settle-undo.ts` (`undoIbSettle`, `hasLaterEntry`, `undoRefusal`), `apps/server/src/db/repos-ib-settle.ts` (`undo`)
+- Tests: `apps/server/test/ib-settle-undo.test.ts`, `apps/server/test/http-ib-settle-undo.test.ts`, `apps/server/test/ib-settle-undo-predict.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-04-ib-fills-vs-assumed-design.md` (decision 11)
 
 ## What the run detail says about settles
-`lastSettle` (`lastSettleView`) is the latest cycle's newest record as `{ id, how, days, fills, at, undoable, blockedBy }`, null for a cycle with no record: `days` the marks that carry its id, ascending; `fills` the fills that carry it now; `at` an ISO instant; `blockedBy` `ended-cycle` (the record ended the cycle) or `later-entry` (a fill or a correction was written after it), null when it can be undone. It does not predict `ib-undo-ends-cycle`, so the button shows and the press gets the refusal.
+`lastSettle` (`lastSettleView`) is the latest cycle's newest record as `{ id, how, days, fills, at, undoable, blockedBy }`, null for a cycle with no record: `days` the marks that carry its id, ascending; `fills` the fills that carry it now; `at` an ISO instant; `blockedBy` `ended-cycle` (the record ended the cycle) or `later-entry` (a fill or a correction was written after it), `ends-cycle` or `books` exactly when the press would answer `ib-undo-ends-cycle` or a books code (`undoRefusal`, the one rule the Undo applies, run on the detail's order day; `ended-cycle` and `later-entry` come first), null when it can be undone. The web says each in words in place of the button ([the Undo on the web](#the-undo-on-the-web)).
 
 `settledByFills` lists the days of the latest cycle that would be assumed days but for their booked fills: trading days with sent orders, from the cycle's start and the run's `assume_from` (none when that is null), on or before today, with no mark and at least one booked fill that is not a take-profit fill, each with those fills' ids, oldest first.
 - Code: `apps/server/src/domain/ib/settle-undo.ts` (`lastSettleView`), `apps/server/src/domain/ib/assumed-views.ts` (`settledByFills`)
 - Tests: `apps/server/test/ib-settled-by-fills.test.ts`
 
 ## The Undo on the web
-The Pending tab shows one line for `lastSettle` (`apps/web/src/components/ib/IbSettleUndo.tsx`, rendered by `IbPendingPanel`: "Last settle: ...", with the reason while it is blocked) and the button "Undo" with its question. A refused Undo closes its dialog and the refusal is worded on the tab; the dialog acts only on the settle it was opened for; and the panel's busy guard covers the Undo too.
-- Code: `apps/web/src/components/ib/IbSettleUndo.tsx` (`IbSettleUndo`), `apps/web/src/components/ib/IbPendingPanel.tsx` (`IbPendingPanel`)
-- Tests: `apps/web/src/components/ib/IbSettleUndo.test.tsx`, `apps/web/src/components/ib/IbPendingPanelUndo.test.tsx`
+The Pending tab shows one line for `lastSettle` (`apps/web/src/components/ib/IbSettleUndo.tsx`, rendered by `IbPendingPanel`: "Last settle: ...", with the reason while it is blocked: one text per `blockedBy`, `BLOCKED_KEY`, among them the two predicted refusals, "without its fills, the fills booked so far would sell every share and end the cycle" and "without its fills, the other booked fills would leave shares or cash below 0") and the button "Undo" with its question. A refused Undo closes its dialog and the refusal is worded on the tab; the dialog acts only on the settle it was opened for; and the panel's busy guard covers the Undo too.
+- Code: `apps/web/src/components/ib/IbSettleUndo.tsx` (`IbSettleUndo`, `BLOCKED_KEY`), `apps/web/src/components/ib/IbPendingPanel.tsx` (`IbPendingPanel`)
+- Tests: `apps/web/src/components/ib/IbSettleUndo.test.tsx`, `apps/web/src/components/ib/IbSettleUndoBlocked.test.tsx`, `apps/web/src/components/ib/IbPendingPanelUndo.test.tsx`
 
 ## A fill has a place in its day
 `ib_fills.day_part` (migration `0032`) is `before-close`, `close` or `after-close`, NOT NULL, default `close`, so a fill booked before the migration is at the close. The engine's type is `IbDayPlace` in `packages/strategies/src/ib/take-profit.ts` and the fill's field `IbFill.place` (absent reads as `close`). Within a day the books apply the fills by place ([the order of a day's events](engine.md#the-books-walk-and-the-order-of-a-days-events)), because the average price depends on the order. The assumption numbers a day's assumed fills the same way (`filledRows`), and an assumed id is above every stored one, so the booked fills of a place come before the assumed ones of it.

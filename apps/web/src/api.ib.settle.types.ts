@@ -40,5 +40,5 @@ export interface IbLastSettleDto {
   fills: number;
   at: string;
   undoable: boolean;
-  blockedBy: 'ended-cycle' | 'later-entry' | null;
+  blockedBy: 'ended-cycle' | 'later-entry' | 'ends-cycle' | 'books' | null;
 }

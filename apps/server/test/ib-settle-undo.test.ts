@@ -67,7 +67,8 @@ describe('undoIbSettle', () => {
     const before = u.s.stored()
     await expect(undoIbSettle(await u.run(), settleId!, u.deps)).rejects.toMatchObject({ kind: 'ib-cycle-closed' })
     expect(u.s.stored()).toEqual(before)
-    expect(lastSettleView(await u.s.partsAt('2026-12-09'), await u.record())).toMatchObject({ how: 'close', undoable: false, blockedBy: 'ended-cycle' })
+    const parts = await u.s.partsAt('2026-12-09')
+    expect(lastSettleView(parts, await u.record(), parts.assumeBefore)).toMatchObject({ how: 'close', undoable: false, blockedBy: 'ended-cycle' })
   })
 
   test('the books check judges the entries without the settle: an older sale that came to rest on its fills refuses the Undo with the check\'s own code', async () => {
@@ -102,10 +103,12 @@ describe('lastSettle on the run detail', () => {
     await settleAsAssumed(await u.run(), A_DAY, u.deps)
     await settleAsAssumed(await u.run(), A_NEXT, u.deps)
     const newest = await u.record()
-    expect(lastSettleView(await u.s.partsAt('2026-12-09'), newest)).toMatchObject({ days: [A_NEXT], fills: 0, undoable: true })
+    const before = await u.s.partsAt('2026-12-09')
+    expect(lastSettleView(before, newest, before.assumeBefore)).toMatchObject({ days: [A_NEXT], fills: 0, undoable: true })
     await u.s.f.repos.ibCorrectionRepo.insert({
       runId: u.s.runId, kind: 'cash', effectiveOn: A_START, ratioNum: null, ratioDen: null, shares: null, avgPrice: null, amountCents: 100, note: null,
     })
-    expect(lastSettleView(await u.s.partsAt('2026-12-09'), newest)).toMatchObject({ undoable: false, blockedBy: 'later-entry' })
+    const after = await u.s.partsAt('2026-12-09')
+    expect(lastSettleView(after, newest, after.assumeBefore)).toMatchObject({ undoable: false, blockedBy: 'later-entry' })
   })
 })
