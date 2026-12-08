@@ -18,7 +18,7 @@ Read before a deploy: run the query below on production first.
   - Otherwise stop: that next cycle's pool lacks the cash and would lose it from its books. The owner decides before the deploy, for example a cash correction on that cycle.
   - Expected: no row (test runs only).
 - **A web page open across the deploy** sends a bare `true` and gets the warning again: reload the page.
-- **A Telegram Confirm button sent before the deploy** (no token in its data) gets the warning again with a new button.
+- **A Telegram Confirm button sent before the deploy** (no token in its data) gets the warning again, without the changed line, with a new button.
 - **The dashboard and `/status` now take each IB run's lock in turn.** Expect them to wait briefly while a write or a job pass holds a run.
 - **The Korean of every new text goes to the owner's review (#224):** `ib-cycle-ends-same-day`, `ib-cycle-ends-leaves`, `ib-cycle-ends-changed`, `ib-cycle-end-why-rows-waiting`, `ib.cycleEnd.sameDay`, `ib.cycleEnd.leaves`, `ib.cycleEnd.changed`, `ib.cycleEnd.why.rowsWaiting`, `ib.undo.blocked.endsCycle`, `ib.undo.blocked.books`, `ib.fill.takeProfitOtherOrderDay`, `ibErr.ib-end-morning-closed`, `ibErr.ib-split-before-fills`.
 
@@ -27,11 +27,11 @@ Read before a deploy: run the query below on production first.
 The eleven points of the plan's "Where the spec cannot be built as written":
 
 1. **m3**: `apps/server/test/http-ib-split-cycle-end.test.ts` holds no duplicate replacement test (at `main` d58d2b2 or at G5's 3e05891); no test was removed, m3 is already gone.
-2. **`refuseEndMorning`'s place**: it runs after `ib-no-recorded-split` and `ib-split-answered` in `addIbCorrection`, and after `IbAnswerExistsError` and `replaceableAnswer` in `enterIbSplit` (right after `landing` would turn two pinned codes into `ib-end-morning-closed`); still before anything is checked against the books or written.
+2. **`refuseEndMorning`'s place**: the guard runs right after `landing` in `addIbCorrection` and `enterIbSplit`, as the spec asks, before anything is checked against the books or written. That is why Telegram's `ib:s:` ("Split as assumed") maps the code `ib-end-morning-closed` to `ib-split-already`: the guard answers before `ib-split-answered` would.
 3. **`settleFirstEnd`** takes a last parameter `waitingDays`; the callers read the run's pending rows under the lock only when `checkWrite` threw `ib-settle-first`.
 4. **`IbBookDeps`** (`IbReadDeps` with `ibPendingRepo`) is the deps type of the fill paths and `settleByHand`; every caller already passed repos that had it.
 5. **An in-process `true`** accepts any end, and in `confirmAllIbPending` a `true` with no `acceptCycleEndOn` accepts the first end (today's in-process behaviour); a string is accepted only on `acceptCycleEndOn`.
-6. **The web's second stop of "Confirm all"**: after an accepted press, a stop dated after the accepted day is the next cycle's end (the stop line, as before); a stop on or before it is a changed end (the warning again, headed by the changed line).
+6. **The web's second stop of "Confirm all"**: after an accepted press, a stop is judged by its `seq` against the accepted stop's, not by its day: a higher `seq` is the next cycle's end (the stop line, as before); the same `seq` (whatever its day) is a changed end of the same cycle (the warning again, headed by the changed line).
 7. **`correctionDto(c, parts, states, endedStands)`** takes the parts, so `cycleOfCorrection(parts, c)` can read them.
 8. **`loggedSeq(stateJson)`** (`apps/server/src/domain/ib/log-light.ts`) reads a whole log row's `cycleSeq`; `cycleOfLog` takes the light row's projection, the date rule stays the fallback.
 9. **`enterIbSplit` reads `liveParts` once**, right after `landing`, and hands the same parts to `brokenBy`.

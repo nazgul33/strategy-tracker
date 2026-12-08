@@ -43,7 +43,7 @@ describe('onIbAction: the Confirm carries the warning\'s token', () => {
     expect(s.messages[1]!.text).toBe('Tq  TQQQ — Booked as assumed: 2026-12-07 (1 fill).')
   })
 
-  test('a Confirm without a token (sent before the deploy) books nothing and answers the warning again with the changed line and a new keyboard', async () => {
+  test('a Confirm without a token (sent before the deploy) books nothing and answers the warning again without the changed line and with a new keyboard', async () => {
     const s = await sellOut()
     await s.press(A_DAY)
     const stored = s.stored()
@@ -51,8 +51,8 @@ describe('onIbAction: the Confirm carries the warning\'s token', () => {
     expect(s.stored()).toEqual(stored)
     expect(s.messages).toHaveLength(2)
     const again = s.messages[1]!
-    expect(again.text.startsWith(`${CHANGED}\n`)).toBe(true)
-    expect(again.text.slice(CHANGED.length + 1)).toBe(s.messages[0]!.text)
+    expect(again.text.startsWith(CHANGED)).toBe(false)
+    expect(again.text).toBe(s.messages[0]!.text)
     expect(confirmDataOf(again)).toBe(confirmDataOf(s.messages[0]!))
     expect(confirmDataOf(again)).toMatch(/^ib:fc:\d+:2026-12-07:[0-9a-f]{12}$/)
     // The new keyboard's Confirm books.
@@ -101,11 +101,11 @@ describe('onIbAction: the Confirm carries the warning\'s token', () => {
     expect(bytes(data)).toBeLessThanOrEqual(40)
     expect(s.messages[0]!.text.startsWith(CHANGED)).toBe(false)
 
-    // Sent before the deploy: no token, so nothing is booked and the warning comes again, changed, with a keyboard that books.
+    // Sent before the deploy: no token, so nothing is booked and the warning comes again, without the changed line, with a keyboard that books.
     await s.pressData(`ib:sc:${s.runId}:${FRI}`)
     expect(s.f.ib.corrections).toEqual([])
     expect(s.messages).toHaveLength(2)
-    expect(s.messages[1]!.text).toBe(`${CHANGED}\n${s.messages[0]!.text}`)
+    expect(s.messages[1]!.text).toBe(s.messages[0]!.text)
     expect(confirmDataOf(s.messages[1]!)).toBe(data)
 
     await s.pressData(data)

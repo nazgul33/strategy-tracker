@@ -50,13 +50,17 @@ function settledText(run: IbRunRow, through: ISODate, res: IbSettleResult, lang:
   return lines.join('\n')
 }
 
+/** Whether a Confirm carried a token ('' is a button sent before the deploy; null is a plain press). */
+const hadToken = (confirm: string | null): boolean => confirm !== null && confirm !== ''
+
 export function makeIbActions(deps: IbActionDeps): { onIbAction(chatId: string, cbData: string): Promise<void> } {
   const { repos, lang } = deps
 
   /**
    * The reply to a press that would end the cycle: the warning with the days its acceptance books under Confirm (`confirmData` and the end's
-   * token) and Cancel, or, when a day cannot be booked yet, the reply that lists them with no buttons. `changed`: the press was a Confirm,
-   * so the end differs from the one it named, and the warning says so. Null for any other error.
+   * token) and Cancel, or, when a day cannot be booked yet, the reply that lists them with no buttons. `changed`: the press was a Confirm that
+   * carried a token, so the end differs from the one it named, and the warning says so (a button sent before the token existed named none).
+   * Null for any other error.
    */
   function cycleEndReply(run: IbRunRow, e: unknown, confirmData: string, changed: boolean): Reply | null {
     const head = { name: run.name, ticker: run.ticker }
@@ -86,7 +90,7 @@ export function makeIbActions(deps: IbActionDeps): { onIbAction(chatId: string, 
       if (id === null) throw new Error(`ib split answer of ${effectiveOn} stored no row`)
       return { text: t('ib-split-confirmed', lang, { name: run.name, ticker: run.ticker, num: recorded.numerator, den: recorded.denominator, date: effectiveOn }), answered: run }
     } catch (e) {
-      const reply = run ? cycleEndReply(run, e, `ib:sc:${runId}:${effectiveOn}`, confirm !== null) : null
+      const reply = run ? cycleEndReply(run, e, `ib:sc:${runId}:${effectiveOn}`, hadToken(confirm)) : null
       if (reply) return reply
       const kind = e instanceof DomainError ? e.kind : null
       // On this path a refusal on the morning the cycle before ended on means the split was answered already (the answer is what ended it).
@@ -111,7 +115,7 @@ export function makeIbActions(deps: IbActionDeps): { onIbAction(chatId: string, 
       const res = await settleAsAssumed(run, through, { repos, now }, confirm !== null ? { acceptCycleEnd: confirm } : undefined)
       return { text: settledText(run, through, res, lang), settled: res.days.length > 0 ? { run, now } : null }
     } catch (e) {
-      const reply = run ? cycleEndReply(run, e, `ib:fc:${runId}:${through}`, confirm !== null) : null
+      const reply = run ? cycleEndReply(run, e, `ib:fc:${runId}:${through}`, hadToken(confirm)) : null
       if (reply) return { ...reply, settled: null }
       const kind = e instanceof DomainError ? e.kind : null
       const refusal = kind === 'ib-settle-with-later' ? 'ib-settled-with-later' : kind === 'ib-settle-flagged-first' ? 'ib-settled-flagged-first' : null
