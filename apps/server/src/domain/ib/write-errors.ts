@@ -33,6 +33,13 @@ export class IbSplitOthersError extends DomainError {
   }
 }
 
+/** A write dated after the day the run was closed (`closedOn`) is refused. */
+export class IbClosedAfterError extends DomainError {
+  constructor(readonly closedOn: ISODate) {
+    super('ib-run-closed-after')
+  }
+}
+
 /** The run's answer to a split of the entered day, as the entry names it to the owner. */
 export interface IbExistingAnswer {
   id: number; kind: 'split' | 'manual' | 'none'; effectiveOn: ISODate; ratioNum: number | null; ratioDen: number | null

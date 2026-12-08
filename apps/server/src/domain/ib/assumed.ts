@@ -10,6 +10,7 @@ import { daysThatGiveWay } from './assumed-fit'
 import { dayPrices, judgeDay } from './day-judgement'
 import { bookedSliceOf, type IbParts, type IbSentOrders, type IbStoredClose } from './load'
 import type { IbCorrectionRow, IbCycleRow } from './repo-types'
+import { closedOnOf } from './closed'
 import { priceSplitsOf } from './splits'
 
 export type IbAssumedFlag = 'misfit' | 'old-cycle' | 'no-close' | 'bad-log'
@@ -145,7 +146,7 @@ export function assumedFillOrders(day: IbAssumedDay): { fill: IbFill; order: IbO
 export function assumption(parts: IbParts, cycle: IbCycleRow, corrections: readonly IbCorrectionRow[] = parts.corrections): IbAssumption {
   if (parts.cycles.at(-1)?.id !== cycle.id) return { days: [], notCountedYet: null, early: [], closePending: null, takeProfitBookedOn: false }
   const settled = settledIn(parts)
-  const priceSplits = priceSplitsOf(parts.priceSplits, corrections)
+  const priceSplits = priceSplitsOf(parts.priceSplits, corrections, closedOnOf(parts.run))
   const takeProfitDays = new Set(parts.fills.filter((f) => f.orderKind === TAKE_PROFIT).map((f) => f.filledOn))
   const { days, notCountedYet, closePending } = assumedDays(parts, cycle, corrections, settled, priceSplits, takeProfitDays)
   const counted = days.flatMap((d) => d.fills)

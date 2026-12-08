@@ -5,6 +5,7 @@ import type { DayBar, PriceBarRepo, PriceSplitRepo, PriceSplitRow, SplitCalendar
 import type { IbCorrectionRow, IbCycleRow, IbFillRow, IbHoldRow, IbRepos, IbReverseChangeRow, IbRunRow, IbSettledDayRow } from './repo-types'
 import { reverseScheduleOf } from './reverse-change'
 import { sentOrdersOf, type IbSentOrders } from './sent-orders'
+import { closedOnOf, type ClosedRun } from './closed'
 import { assumedCorrections, priceSplitsOf, splitStates } from './splits'
 
 export type { IbSentOrders }
@@ -137,7 +138,7 @@ export function correctionCycleOf(parts: CyclesParts, corrections: readonly IbCo
  * `corrections`: the run's correction rows to read, for a would-be write; the stored ones by default.
  */
 export function bookedSliceOf(
-  parts: Pick<IbParts, 'cycles' | 'fills' | 'corrections' | 'holds' | 'closes' | 'priceSplits' | 'reverseChanges'>,
+  parts: Pick<IbParts, 'cycles' | 'fills' | 'corrections' | 'holds' | 'closes' | 'priceSplits' | 'reverseChanges'> & { run: ClosedRun },
   cycle: IbCycleRow,
   corrections: readonly IbCorrectionRow[] = parts.corrections,
 ): IbSlice {
@@ -149,7 +150,7 @@ export function bookedSliceOf(
   const assumed = next === undefined ? assumedCorrections(splitStates(parts, corrections)) : []
   return {
     cycle: paramsOf(cycle, parts.reverseChanges), fills: fills.map(fillOf), corrections: [...stored, ...assumed], holds: parts.holds, closes: parts.closes,
-    priceSplits: priceSplitsOf(parts.priceSplits, corrections),
+    priceSplits: priceSplitsOf(parts.priceSplits, corrections, closedOnOf(parts.run)),
   }
 }
 
