@@ -242,6 +242,7 @@
   "ib.cashAmountTooLarge": "The amount is too large (at most $21,474,836.47).",
   "ib.closeAssumes": "Today's orders were sent. Unless you book today's fills, they are assumed from today's close.",
   "ib.closedRecord": "Closed on {date}. Nothing dated after that day can be booked, and splits after it do not change this run: they are listed on the Cycles tab.",
+  "ib.closeFreezes": "Its figures freeze as of today, nothing dated later can be booked, and a closed run cannot be reopened.",
   "ib.colCash": "Cash",
   "ib.colCorrection": "Correction",
   "ib.colCycle": "Cycle",

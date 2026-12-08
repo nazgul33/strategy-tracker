@@ -19,7 +19,7 @@ Main code: `apps/web/src/pages/IbRuns.tsx`, `apps/web/src/pages/IbRun.tsx`, `app
 - Tests: `apps/web/src/pages/IbRun.test.tsx`, `apps/web/src/pages/IbRunActions.test.tsx`, `apps/web/src/components/ib/IbBannersBusy.test.tsx`, `apps/server/test/http-ib-runs-undelivered.test.ts`
 
 ## Closing or pausing on a day whose orders went out
-Close always asks first ("Close this run? No further buys.", `confirmClose`). Pause asks only when today is a day a typed fill would settle (the run detail's [`warnDays`](web-entries.md#the-fill-dialogs-warnings) holds today: orders were sent today and the day is not settled), and otherwise goes straight through. On such a day the question adds "Today's orders were sent. Unless you book today's fills, they are assumed from today's close." (`ib.closeAssumes`). The status is sent only after Confirm ([the status route](api.md#runs)).
+Close asks first ("Close this run? No further buys.", `confirmClose`) and the freeze line `ib.closeFreezes`. Pause asks only on a day a typed fill would settle (the run detail's [`warnDays`](web-entries.md#the-fill-dialogs-warnings) holds today: orders were sent today and the day is not settled), else goes straight through. On such a day the question adds "Today's orders were sent. Unless you book today's fills, they are assumed from today's close." (`ib.closeAssumes`). The status is sent only after Confirm ([the status route](api.md#runs)).
 - Code: `apps/web/src/pages/IbRun.tsx` (`pressStatus`, `ordersSentToday`)
 - Tests: `apps/web/src/pages/IbRunCloseAssumes.test.tsx`
 

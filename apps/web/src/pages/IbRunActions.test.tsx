@@ -155,6 +155,7 @@ describe('IbRunPage actions', () => {
     await render();
     await click('Close');
     expect(document.querySelector('[role="dialog"]')!.textContent).toContain('Close this run? No further buys.');
+    expect(document.querySelector('[role="dialog"]')!.textContent).toContain('Its figures freeze as of today, nothing dated later can be booked, and a closed run cannot be reopened.');
     expect(calls).toHaveLength(0);
     await click('Confirm');
     expect([...calls]).toEqual([{ method: 'PATCH', url: '/api/ib/runs/5', body: { status: 'closed' } }]);

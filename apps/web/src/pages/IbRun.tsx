@@ -242,6 +242,7 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
         >
           <div className="mb-4 space-y-2 text-sm">
             {confirming === 'close' && <p>{t('confirmClose')}</p>}
+            {confirming === 'close' && <p>{t('ib.closeFreezes')}</p>}
             {ordersSentToday && <p>{t('ib.closeAssumes')}</p>}
           </div>
           <div className="flex justify-end gap-2">
