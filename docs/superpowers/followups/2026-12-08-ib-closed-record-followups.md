@@ -139,7 +139,7 @@ The spec's "Left open" list:
 - **Paused runs and unpinned screenshots**: unpinned intake lists active runs only (`activeCandidates`); a paused run's screenshot must be uploaded from its page.
 - **A waiting row dated after the close** is listed on the Pending page with no mark; only its confirm says it is refused.
 - **A pair only closed runs touch** whose automatic merge asks: nobody can decide it, since the decision is refused from a closed run. It changes nothing a live run reads; a live run on the ticker that touches it can still decide.
-- **Answers stored after the backfilled estimate** (Q2) stay counted and locked; read as of the morning after the estimate, the replay does not apply such an answer yet, while the books line (`ibBooks` over every correction) does, so its value line can mix the two bases. Q2's rows are the ones to look at; expected none.
+- **Answers and cash corrections stored after the backfilled estimate** (Q2) stay counted and locked; read as of the morning after the estimate, the replay does not apply such an answer yet, while the books line (`ibBooks` over every correction) does, so its value line can mix the two bases. Q2's rows are the ones to look at; expected none.
 - **A closed run with no date** (made by tests only: `updateStatus(x, 'closed', null)`) has no cut-off: `closedOnOf` is null, so it is read, written and counted as a run that is not closed, except that it takes no cash, settings or owner's split change (`status` decides there).
 
 What the plan, its reviews and the execution added:

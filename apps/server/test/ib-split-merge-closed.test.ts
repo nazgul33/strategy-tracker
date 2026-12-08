@@ -64,7 +64,7 @@ describe('a closed run in the merge of an owner\'s split and a provider\'s', () 
     expect(answerDays(s, id)).toEqual([PROVIDER_ON])
   })
 
-  test('B closed on 12-03 sold 30 on 12-03 on the owner\'s split alone (20 shares): the merge would break its books, so 422 ib-split-in-use with B and the automatic merge asks', async () => {
+  test('B closed on 12-03 sold 15 of its 20 shares on 12-03 on the owner\'s split alone: the merge would break its books, so 422 ib-split-in-use with B and the automatic merge asks', async () => {
     const { s, id } = await paired()
     const b = await addRun(s, 10, 'b')
     await sell(s, b, 15, OWNER_ON)
