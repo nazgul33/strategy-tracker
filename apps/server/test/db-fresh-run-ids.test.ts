@@ -26,7 +26,7 @@ describeIf('freshRunIds (real database)', () => {
 
   test('answers ids above a cycle_id a stored row uses', async () => {
     const first = (await freshRunIds(db))()
-    await db.insert(ibSettles).values({ runId: 0, cycleId: first + 5, how: 'assumed', endedCycle: false, fillHighId: 0, correctionHighId: 0 })
+    await db.insert(ibSettles).values({ runId: first, cycleId: first + 5, how: 'assumed', endedCycle: false, fillHighId: 0, correctionHighId: 0 })
 
     const again = (await freshRunIds(db))()
 
