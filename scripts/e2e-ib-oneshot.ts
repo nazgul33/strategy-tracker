@@ -128,7 +128,7 @@ export async function checkOneStepEnd(c: E2eCtx, dayDeps: DayDeps, http: HttpDep
     const stored = fills.find((f) => f.id === acceptedBody.id)
     c.ok(accepted.status === 201 && Object.keys(acceptedBody).join() === 'id' && same(sentAccept(), NOTHING) && fills.length === fillsBefore + 1 + assumed.length
       && same(assumed, book.flatMap((d) => d.fills.map((f) => ({ side: f.side, kind: f.kind, shares: f.shares, price: f.price }))))
-      && marks.includes(`${S(2)} assumed`) && marks.includes(`${S(3)} assumed`) && stored?.source === 'manual' && stored.side === 'sell' && stored.shares === sell.shares
+      && same(marks, [`${S(2)} assumed`, `${S(3)} assumed`]) && stored?.source === 'manual' && stored.side === 'sell' && stored.shares === sell.shares
       && last.how === 'close' && last.undoable === false && last.blockedBy === 'ended-cycle',
     `the same request with the 409's token -> 201, nothing sent: the sell-out and both days are booked (the days' fills with source assumed, both days marked), and the end is a record that cannot be undone: ${JSON.stringify(last)}`)
 

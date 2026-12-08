@@ -6,8 +6,8 @@
  *   day 1  9 sh are typed at 10.00; a split entered by hand dated day 0, between the cycle's start and its first fill, is 422 `ib-split-before-fills`
  *   day 2  the provider's 1-for-10 split is recorded (9 sh would be 0.9 of a share); "fix shares and price" with 0 sh and 12.34 of cash asks for the end
  *          (409 `ib-cycle-ends`) and, with the token, ends cycle 1: its result is the cash less the nine shares' cost, cycle 2's pool starts from it;
- *          the correction reads `cycleSeq` 1; a second one dated the end morning is 422 `ib-end-morning-closed`, and so is Telegram's "Split as
- *          assumed", which replies `ib-split-already`
+ *          the correction reads `cycleSeq` 1; a second one dated the end morning is 422 `ib-end-morning-closed` over HTTP, and Telegram's
+ *          "Split as assumed" on that morning replies `ib-split-already`
  */
 import { nextTradingDay, prevTradingDay, type ISODate } from '../packages/calendar/src/index'
 import { t } from '../packages/telegram/src/i18n'
@@ -85,7 +85,7 @@ export async function checkFractionEnd(c: E2eCtx, dayDeps: DayDeps, http: HttpDe
     const cost = 9_000
     const cycles = (await k.get(`${runs()}/cycles`)) as any[]
     c.ok(cycles.length === 2 && cycles[0].seq === 2 && cycles[0].startDate === E(2) && cycles[0].ended === false && cycles[0].poolCents === POOL_CENTS - cost + CASH_CENTS && cycles[0].surplusCents === 0
-      && cycles[1].seq === 1 && cycles[1].ended === true && cycles[1].realizedCents === CASH_CENTS - cost && cycles[1].poolCents === POOL_CENTS && cycles[1].feesCents === 0,
+      && cycles[1].seq === 1 && cycles[1].ended === true && cycles[1].endDate === E(1) && cycles[1].realizedCents === CASH_CENTS - cost && cycles[1].poolCents === POOL_CENTS && cycles[1].feesCents === 0,
     `GET /cycles: cycle 1 ended with its result 12.34 less the nine shares' cost 90.00 = ${CASH_CENTS - cost}c, cycle 2 starts on ${E(2)} with the pool ${POOL_CENTS - cost + CASH_CENTS}c (2000.00 less the cost plus the cash): ${JSON.stringify(cycles.map((x) => [x.seq, x.poolCents, x.realizedCents]))}`)
     const corrections = (await k.get(`${runs()}/corrections`)) as any[]
     const { createdAt: _at, ...row } = corrections[0] ?? {}
