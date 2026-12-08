@@ -170,6 +170,8 @@ At 9cfad4a (the head of Tasks 1 to 11), `export PATH=$HOME/.bun/bin:$PATH`:
 
 The blast radius, as the plan measured it with a throw-away prototype (see "Measured" in the plan): the DB suite failed only the assertions listed in the plan's table (the key list of `db-ib.test.ts`, the runs-list `toEqual`, the `afterClose` literals, the closed run's cash, the paused run in `/status` and `/orders`); the smoke changed by two literals (`afterClose`) with its count unchanged, then by the two paused-line checks of IBCN; the owner-split files passed unchanged when the closed run's date was before the split; the C3 filter changed no existing assertion; no Korean twin or call count changed elsewhere. None was skipped, loosened or weakened; the changed ones are listed above and in each task's report.
 
+- **Final checks** (after the final review's fixes, `f640d15`): `bun run typecheck` clean; `bun test` 8667 pass / 437 skip / 0 fail; the DB suite 9046 pass / 0 fail; the smoke `e2e OK — 1557 assertions passed`; the demo seed 195 of 195 checks (scratch database `st_demo_ib_g10` dropped).
+
 ## The PR's closing list, with evidence
 
 Every item of #153, #167, #139, #161 and #244 that G10 owns is mapped below to the work that covers it.
