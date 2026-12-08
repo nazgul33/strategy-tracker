@@ -2,7 +2,7 @@ import { DomainError, type ISODate } from '@st/core'
 import type { IbOrder } from '@st/strategies/infinite-buying'
 import { withRunLock } from '../run-lock'
 import { assumption, type IbAssumedDay, type IbAssumedFlag, type IbAssumption } from './assumed'
-import { parseIbFill, waitingDaysOf, withFee, type IbBookDeps } from './booking'
+import { checkEarlyLoss, parseIbFill, waitingDaysOf, withFee, type IbBookDeps } from './booking'
 import { acceptsEnd, assumedFillsOf, cycleEndsError, endsCycleAfter, horizonOf, settleFirstEnd, type IbEnds } from './cycle-end'
 import { placeOfFill } from './fill-place'
 import { beginWrite, checkWrite, cycleEndMorning, endWrite, isIsoDate, landing, wouldBeFills } from './entry'
@@ -125,8 +125,10 @@ function limitFirst(fills: NewIbFill[], orders: readonly IbOrder[]): NewIbFill[]
  * body says. The mark settles the day whatever the fills are, so its own assumed fills are gone from the would-be state.
  * The fills are stored limit orders first (`limitFirst`), so that the lines of the assumed fills leave the average where it was.
  * Fills that need the assumed buys of earlier days end the cycle with those days booked, when they sell it out (`settleFirstEnd`).
+ * After the cycle-end step the early-sale check (`checkEarlyLoss`, on the books `settleFirstEnd` answers on that path) names another day's early
+ * sale that would stop counting (`IbEarlyLostError`) unless `accept` has `acceptEarlyLoss`; the settled day's own is left out.
  */
-export function settleByHand(run: IbRunRow, day: string, body: unknown, deps: IbBookDeps, accept?: Pick<IbWriteAccept, 'acceptCycleEnd'>): Promise<number[]> {
+export function settleByHand(run: IbRunRow, day: string, body: unknown, deps: IbBookDeps, accept?: Pick<IbWriteAccept, 'acceptCycleEnd' | 'acceptEarlyLoss'>): Promise<number[]> {
   return withRunLock(run.id, async () => {
     if (!isIsoDate(day)) throw new DomainError('invalid-date')
     const given: unknown = (body as { fills?: unknown } | null | undefined)?.fills
@@ -149,6 +151,7 @@ export function settleByHand(run: IbRunRow, day: string, body: unknown, deps: Ib
     // The day is settled by its mark whatever the fills are, so a sale among them is never held to the close (`saleDay` null).
     const horizon = horizonOf(target, [day])
     let ends: IbEnds | null
+    let after = then
     try {
       checkWrite(parts, then, cycle, day, target)
       const end = endsCycleAfter(then, cycle, horizon, null)
@@ -157,9 +160,13 @@ export function settleByHand(run: IbRunRow, day: string, body: unknown, deps: Ib
     } catch (e) {
       // The booked fills need earlier assumed buys (decision 1): the press ends the cycle with those days or asks to.
       if (!(e instanceof DomainError) || e.kind !== 'ib-settle-first') throw e
-      ends = settleFirstEnd(parts, then, cycle, day, target, horizon, null, await waitingDaysOf(run, deps)).end
+      const one = settleFirstEnd(parts, then, cycle, day, target, horizon, null, await waitingDaysOf(run, deps))
+      ends = one.end
+      after = one.then
     }
     if (ends !== null && !acceptsEnd(accept, ends)) throw cycleEndsError(ends)
+    // The owner states what filled `day`, so its own early sale is left out; another day's that stops counting is named.
+    checkEarlyLoss(parts, after, cycle, accept ?? {}, day)
     const book = ends === null ? [] : ends.book
     const booked = assumedFillsOf(run.id, book)
     const { fillIds } = await deps.repos.ibSettledDayRepo.settle(

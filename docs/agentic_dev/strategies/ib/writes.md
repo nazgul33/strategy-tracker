@@ -70,9 +70,9 @@ An accepted end is stored in the write's own transaction: the store methods take
 - Spec: `docs/superpowers/specs/2026-12-04-ib-fills-vs-assumed-design.md` (decision 16)
 
 ## The early sale that stops counting
-A write that makes an early take-profit of an earlier, not-yet-counted day no longer fit makes the early sale stop counting (`misfit`). A typed fill, its edit or its delete that does so is refused with 409 `ib-early-sale-lost` and the dates (`IbEarlyLostError`), and writes nothing unless the body carries `acceptEarlyLoss: true`. `earlyLostDates` names the days whose early entry is `assumed` before the write and `misfit` after it (a day the write settles is not one); the check runs after the cycle-end check. A confirm, a settle or a correction that does so is accepted, and the sale just stops counting (known limit).
-- Code: `apps/server/src/domain/ib/early-loss.ts` (`earlyLostDates`), `apps/server/src/domain/ib/booking.ts` (`checkEarlyLoss`), `apps/server/src/domain/ib/write-errors.ts` (`IbEarlyLostError`)
-- Tests: `apps/server/test/http-ib-early-lost.test.ts`
+A write that makes an early take-profit of an earlier, not-yet-counted day no longer fit makes the early sale stop counting (`misfit`). A typed fill, its edit or its delete, a single confirm (`confirmIbPending`, `refuseEarlyLoss`) and "Edit and book" (`settleByHand`) that does so is refused with 409 `ib-early-sale-lost` and the dates (`IbEarlyLostError`), and writes nothing unless the body carries `acceptEarlyLoss: true`. `earlyLostDates` names the days whose early entry is `assumed` before the write and `misfit` after it (a day the write settles is not one); the check runs after the cycle-end check. "Edit and book" reads the books after its cycle-end step (`settleFirstEnd`'s `then'` on the one-step path) and leaves out the settled day itself (`checkEarlyLoss`'s `leaveOut`): the owner states what filled it, so that day's own early sale is no loss; another day's is named. "Confirm all", "Filled as assumed", the Telegram settles and a correction that do so are accepted, and the sale just stops counting (known limit).
+- Code: `apps/server/src/domain/ib/early-loss.ts` (`earlyLostDates`), `apps/server/src/domain/ib/booking.ts` (`checkEarlyLoss`), `apps/server/src/domain/ib/pending.ts` (`confirmIbPending`), `apps/server/src/domain/ib/settle.ts` (`settleByHand`), `apps/server/src/domain/ib/write-errors.ts` (`IbEarlyLostError`)
+- Tests: `apps/server/test/http-ib-early-lost.test.ts`, `apps/server/test/http-ib-early-lost-confirm.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-04-ib-fills-vs-assumed-design.md` (decision 8)
 
 ## Cash corrections
@@ -117,5 +117,5 @@ When `checkWrite` refuses `ib-settle-first` and the write would end the cycle on
 - `canReopen`, `reopenEarlier`, `removeLatest`, `ibCycleRepo.deleteById`, `moveReverseChangesOnDelete` and `carryReverseChanges` no longer exist: no cycle is reopened, so no reverse-change row moves from one cycle to another.
 
 ## Known limits
-- A fill forgotten before a cycle ended cannot be booked into it; the early-loss check covers the three typed-fill routes only: `docs/superpowers/followups/2026-12-04-ib-fills-vs-assumed-followups.md`.
+- A fill forgotten before a cycle ended cannot be booked into it; the early-loss check covers the typed-fill routes, the single confirm and "Edit and book" only ("Confirm all", "Filled as assumed", the Telegram settles and corrections let a sale go `misfit`): `docs/superpowers/followups/2026-12-04-ib-fills-vs-assumed-followups.md`.
 - A run blocked `split-jump` but not held has no "fix shares and price" ([split-holds.md](split-holds.md#known-limits)): `docs/superpowers/followups/2026-12-05-ib-splits-followups.md`.

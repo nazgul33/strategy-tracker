@@ -124,7 +124,7 @@ export function ibEntriesRouter(deps: HttpDeps): Hono {
     return c.body(null, 204)
   }, 'corrId'))
 
-  // "Filled as assumed" for every assumed day up to `through`, and "Edit and book" for one assumed day; both read `acceptCycleEnd` from the body.
+  // "Filled as assumed" for every assumed day up to `through`, and "Edit and book" for one assumed day; both read `acceptCycleEnd` from the body, and "Edit and book" `acceptEarlyLoss` too.
   // After a settle the orders of the order day are sent again when they changed, as after the Telegram press; `resent` says whether they were.
   r.post('/runs/:id/assumed', route(async (c, run) => {
     const rd = readDeps()

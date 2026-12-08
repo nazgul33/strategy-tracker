@@ -383,6 +383,7 @@
   "ib.fill.settlesEarly": "The take-profit assumed for that day will no longer count.",
   "ib.fill.settlesOpen": "Booking this settles {date}: nothing will be assumed for that day's other orders once its close is in. To book them together, wait for the close and use Edit and book on the Pending tab.",
   "ib.fill.takeProfitOther": "On {date} the take-profit order is not assumed filled, but the {order} is, for the same {shares} shares. If this fill answers that order, choose its kind instead: as a take-profit it is counted next to that assumed sell, and the shares are counted twice.",
+  "ib.fill.takeProfitOtherOrderDay": "On {date} the {order} was sent for the same {shares} shares, and the take-profit order is for other shares or was not sent. If this fill answers that order, choose its kind instead: as a take-profit it may be counted next to that order once the day is counted, and the shares counted twice.",
   "ib.fill.unsettles": "{date} is settled only by this fill. Without it the day goes back on assumed fills: its orders are assumed from its close.",
   "ib.fillCycle": "Cycle {seq}",
   "ib.fillCycleHint": "Booked in an earlier cycle.",

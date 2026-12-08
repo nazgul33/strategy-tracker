@@ -84,10 +84,13 @@ export interface FillOrigin {
   store?: (fill: NewIbFill, closing: IbClosing | undefined) => Promise<number | null>
 }
 
-/** The early-sale check of a typed fill's write, after the cycle-end check: the sales it would make stop counting are named, nothing is written. */
-function checkEarlyLoss(now: IbParts, then: IbParts, cycle: IbCycleRow, accept: IbWriteAccept): void {
+/**
+ * The early-sale check of a typed fill's write, after the cycle-end check: the sales it would make stop counting are named, nothing is written.
+ * `leaveOut`: a day the owner states the fills of ("Edit and book"); its own early sale stopping counting is not named.
+ */
+export function checkEarlyLoss(now: IbParts, then: IbParts, cycle: IbCycleRow, accept: Pick<IbWriteAccept, 'acceptEarlyLoss'>, leaveOut?: ISODate): void {
   if (accept.acceptEarlyLoss === true) return
-  const dates = earlyLostDates(now, then, cycle)
+  const dates = earlyLostDates(now, then, cycle).filter((d) => d !== leaveOut)
   if (dates.length > 0) throw new IbEarlyLostError(dates)
 }
 

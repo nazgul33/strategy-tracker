@@ -87,7 +87,7 @@ export const parseKeepImage = (body: unknown): boolean =>
  * transaction, so a refused confirm keeps nothing and records nothing.
  */
 export async function confirmIbPending(
-  run: IbRunRow, id: number, deps: IbPendingDeps, seen: IbSeen, keepImage = false, accept?: Pick<IbWriteAccept, 'acceptCycleEnd'>,
+  run: IbRunRow, id: number, deps: IbPendingDeps, seen: IbSeen, keepImage = false, accept?: Pick<IbWriteAccept, 'acceptCycleEnd' | 'acceptEarlyLoss'>,
 ): Promise<number> {
   const { fillId, captureId } = await withRunLock(run.id, async () => {
     const row = await loadIbPending(run, id, deps)
@@ -101,7 +101,7 @@ export async function confirmIbPending(
     // The judged place belongs to the matched order: a saved kind of another order gets the typed rule's place.
     const judged = view.bookKind === (view.order?.kind ?? null) ? found?.judged : undefined
     const fillId = await bookIbFillLocked(run, confirmBody(row, view.bookKind ?? undefined), {
-      source: 'capture', orderPrice: row.orderPrice, judged, ...accept,
+      source: 'capture', orderPrice: row.orderPrice, judged, refuseEarlyLoss: true, ...accept,
       store: (fill, closing) => deps.repos.ibPendingRepo.confirm(run.id, id, fill, { review: reviewOf(row, run.ticker, 'confirmed', fill), keep: keepImage, closing }),
     }, deps, read)
     if (fillId === null) throw new DomainError('ib-not-pending')
