@@ -1,5 +1,5 @@
 /**
- * An undelivered orders message, the last Infinite Buying step of the operator e2e (G6): one run on a ticker of its own (IBDL: 20 splits, pool 2000.00,
+ * An undelivered orders message, the eleventh Infinite Buying step of the operator e2e (G6): one run on a ticker of its own (IBDL: 20 splits, pool 2000.00,
  * cost 0) on one trading day after the corrected split step's last, through the real HTTP app and the real 04:30 job family, with every Telegram send
  * failing from 04:30 to 04:40. The closes: 10.00 the day before day 1 and on day 1; the pre-market price 10.00.
  *   04:30      the first buy is logged and sent to no chat: the pass counts it `sent`, the run page says `undelivered`, the row's delivery is `none`
@@ -22,7 +22,7 @@ const DL = 'IBDL'
 const NAME = 'E2E IBDL'
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
 /** The story's day: the one after the corrected split step's last. */
-const DAY: ISODate = nextTradingDay(A(3))
+export const DAY: ISODate = nextTradingDay(A(3))
 
 const head = (): string => t('ib-orders-head', 'en', { name: NAME, ticker: DL, date: DAY, cycle: 1 })
 

@@ -4,7 +4,7 @@ import type { IbDayLogRepo, IbLogKind, IbLogLight } from '../src/domain/ib/repo-
 
 export interface LightSetup { repo: IbDayLogRepo; runId: number; otherRunId: number }
 
-const NONE = { stateKind: null, reverseDay: null, t: null, refPrice: null, refSource: null, lastClose: null }
+const NONE = { cycleSeq: null, stateKind: null, reverseDay: null, t: null, refPrice: null, refSource: null, lastClose: null }
 
 /** The cases of `listLight` and `listForDate`, run on the fake and on the database. `make` hands out a fresh run each call. */
 export function logLightCases(make: () => Promise<LightSetup>) {
@@ -18,7 +18,7 @@ export function logLightCases(make: () => Promise<LightSetup>) {
     }))
     const [row] = await s.repo.listLight(s.runId)
     expect(row).toEqual({
-      id, tradeDate: '2026-11-03', kind: 'morning', at: expect.any(Number),
+      id, tradeDate: '2026-11-03', kind: 'morning', at: expect.any(Number), cycleSeq: 1,
       stateKind: 'reverse', reverseDay: 3, t: '12.345', refPrice: 384000n, refSource: 'premarket', lastClose: 381000n,
     })
     expect(typeof row!.refPrice).toBe('bigint')
@@ -37,6 +37,12 @@ export function logLightCases(make: () => Promise<LightSetup>) {
     const rows = await s.repo.listLight(s.runId)
     expect(rows.map((r) => r.id)).toEqual(ids)
     for (const r of rows) expect({ ...r, id: 0, tradeDate: '', kind: 'morning', at: 0 }).toEqual({ id: 0, tradeDate: '', kind: 'morning', at: 0, ...NONE })
+  })
+
+  test('listLight: cycleSeq is the state\'s integer; null for a string, a fraction, a missing field and a state that is not JSON', async () => {
+    const s = await make()
+    for (const [i, state] of ['{"cycleSeq":7}', '{"cycleSeq":"7"}', '{"cycleSeq":2.5}', '{"kind":"held"}', 'not json'].entries()) await log(s, `2026-11-0${3 + i}`, state)
+    expect((await s.repo.listLight(s.runId)).map((r) => r.cycleSeq)).toEqual([7, null, null, null, null])
   })
 
   test('listLight: ascending id, every kind, the run\'s rows only, at = the insert\'s at', async () => {

@@ -1,4 +1,5 @@
 import { describe, test, expect } from 'bun:test'
+import { acceptEnd, endsBody } from './ib-accept-end'
 import { ibSetup, newIbRun, seedIbCorrection, startCycleOn, type IbSetup } from './ib-http-fixture'
 
 const MON_AM = '2026-12-07T15:00:00Z'
@@ -6,8 +7,9 @@ const WED_AM = '2026-12-09T15:00:00Z'
 
 const fill = (side: 'buy' | 'sell', shares: number, price: string, filledOn: string) => ({ side, shares, price, fee: '0', filledOn })
 const snapshot = (s: IbSetup) => structuredClone({ fills: s.f.ib.fills, cycles: s.f.ib.cycles, corrections: s.f.ib.corrections, holds: s.f.ib.holds })
-const accept = { acceptCycleEnd: true }
 const post = (s: IbSetup, id: number, body: unknown) => s.req('POST', `/api/ib/runs/${id}/fills`, body)
+/** The sell-out of 4 on 12-08 with the owner's acceptance of the cycle end: the token the 409 names. */
+const sellOutAccepted = (s: IbSetup, id: number) => acceptEnd((a) => post(s, id, { ...fill('sell', 4, '120', '2026-12-08'), ...a }))
 const REFUSED = { status: 422, body: { error: 'ib-fill-after-cycle-end' } }
 
 async function newRun() {
@@ -41,7 +43,7 @@ describe('a fill change that would end the cycle before a booked fill', () => {
     expect(snapshot(s)).toEqual(before)
 
     expect((await s.req('DELETE', `/api/ib/runs/${id}/fills/${wed}`)).status).toBe(204)
-    expect((await post(s, id, { ...fill('sell', 4, '120', '2026-12-08'), ...accept })).status).toBe(201)
+    expect((await sellOutAccepted(s, id)).status).toBe(201)
     expect(s.f.ib.cycles).toHaveLength(2)
     expect((await post(s, id, fill('buy', 2, '100', '2026-12-09'))).status).toBe(201)
     const detail = await s.req('GET', `/api/ib/runs/${id}`)
@@ -76,7 +78,7 @@ describe('a fill change that would end the cycle before a booked fill', () => {
   test('a sell-out followed after the freeze by a buy dated the next day still lands in cycle 2', async () => {
     const { s, id } = await newRun()
     await post(s, id, fill('buy', 4, '110', '2026-12-07'))
-    await post(s, id, { ...fill('sell', 4, '120', '2026-12-08'), ...accept })
+    await sellOutAccepted(s, id)
     expect(s.f.ib.cycles).toHaveLength(2)
     expect((await post(s, id, fill('buy', 2, '100', '2026-12-09'))).status).toBe(201)
     const fills = await s.req('GET', `/api/ib/runs/${id}/fills`)
@@ -96,9 +98,9 @@ describe('a fill change that would end the cycle before a booked fill', () => {
     const { s, id } = await newRun()
     await post(s, id, fill('buy', 4, '110', '2026-12-07'))
     const before = snapshot(s)
-    expect(await post(s, id, fill('sell', 4, '120', '2026-12-08'))).toEqual({ status: 409, body: { error: 'ib-cycle-ends', endsOn: '2026-12-09', seq: 1, book: [] } })
+    expect(await post(s, id, fill('sell', 4, '120', '2026-12-08'))).toEqual({ status: 409, body: endsBody('2026-12-09', 1, []) })
     expect(snapshot(s)).toEqual(before)
-    expect((await post(s, id, { ...fill('sell', 4, '120', '2026-12-08'), ...accept })).status).toBe(201)
+    expect((await sellOutAccepted(s, id)).status).toBe(201)
     expect(await post(s, id, fill('buy', 1, '100', '2026-12-08'))).toEqual({ status: 422, body: { error: 'ib-cycle-closed' } })
   })
 })
@@ -135,7 +137,7 @@ describe('a sell-out on an assumed split', () => {
     expect((await s.req('PUT', `/api/ib/runs/${id}/fills/${sell}`, fill('sell', 20, '60', '2026-12-04'))).status).toBe(204)
     expect(s.f.ib.cycles).toHaveLength(1)
 
-    expect((await s.req('POST', `/api/ib/runs/${id}/corrections`, { kind: 'split', effectiveOn: '2026-12-03', ...accept })).status).toBe(201)
+    expect((await acceptEnd((a) => s.req('POST', `/api/ib/runs/${id}/corrections`, { kind: 'split', effectiveOn: '2026-12-03', ...a }))).status).toBe(201)
     expect(s.f.ib.cycles).toHaveLength(2)
     expect(s.f.ib.cycles[1]).toMatchObject({ seq: 2, startDate: '2026-12-07', openFillId: sell, poolCents: 200_000, surplusCents: 20_000 })
     const detail = await s.req('GET', `/api/ib/runs/${id}`)
@@ -151,7 +153,7 @@ describe('a correction dated on the end morning', () => {
     const { s, id } = await newRun()
     await post(s, id, fill('buy', 4, '110', '2026-12-07'))
     await seedIbCorrection(s, id, { kind: 'cash', effectiveOn: '2026-12-09', amountCents: 10_000 })
-    expect((await post(s, id, { ...fill('sell', 4, '120', '2026-12-08'), ...accept })).status).toBe(201)
+    expect((await sellOutAccepted(s, id)).status).toBe(201)
 
     expect(s.f.ib.cycles).toHaveLength(2)
     const [one, two] = s.f.ib.cycles

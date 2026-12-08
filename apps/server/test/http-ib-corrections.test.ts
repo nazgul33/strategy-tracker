@@ -1,4 +1,5 @@
 import { describe, test, expect } from 'bun:test'
+import { acceptEnd } from './ib-accept-end'
 import { detail, heldRun, noBuy, post, recordSplit, TUE_AM, withPosition } from './ib-corrections-fixture'
 import { ibSetup, newIbRun, seedClose, seedIbCorrection, seedIbFill, type IbSetup } from './ib-http-fixture'
 
@@ -229,7 +230,7 @@ describe('IB corrections', () => {
       const day = (side: 'buy' | 'sell', shares: number, price: string, filledOn: string) => ({ side, shares, price, fee: '0', filledOn })
       await s.req('POST', `/api/ib/runs/${id}/fills`, day('buy', 9, '110', '2026-12-07'))
       s.setNow('2026-12-08T15:00:00Z')
-      await s.req('POST', `/api/ib/runs/${id}/fills`, { ...day('sell', 9, '120', '2026-12-08'), acceptCycleEnd: true })
+      await acceptEnd((a) => s.req('POST', `/api/ib/runs/${id}/fills`, { ...day('sell', 9, '120', '2026-12-08'), ...a }))
       s.setNow('2026-12-09T15:00:00Z')
       await s.req('POST', `/api/ib/runs/${id}/fills`, day('buy', 1, '100', '2026-12-09'))
       expect(s.f.ib.cycles).toHaveLength(2)

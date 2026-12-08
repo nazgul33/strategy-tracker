@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test'
+import { acceptEnd } from './ib-accept-end'
 import { A_DAY, A_NEXT, A_START, order } from './ib-assumed-fixture'
 import { FRI, SETTLE_FIRST, assumedHttp, fillBody } from './ib-assumed-http-fixture'
 
@@ -99,7 +100,7 @@ describe('IB fills typed next to an assumed sell-out', () => {
     expect(s.f.ib.cycles).toHaveLength(1)
     expect((await s.books()).shares).toBe(0)
     // The second fill settles the day; the cycle is sold out by booked fills and the next one opens on its end morning.
-    const res = await s.addFill({ ...fillBody('sell', 3, '34.6', A_DAY, 'quarter'), fee: '0.08', acceptCycleEnd: true })
+    const res = await acceptEnd((a) => s.addFill({ ...fillBody('sell', 3, '34.6', A_DAY, 'quarter'), fee: '0.08', ...a }))
     expect(res.status).toBe(201)
     expect(s.marks()).toEqual([])
     expect(await s.flags()).toEqual([])

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import { feeCents } from '@st/core/money'
+import { acceptEnd } from './ib-accept-end'
 import { A_COST_PPM, A_DAY, A_NEXT, A_TICKER, DAY_ORDERS, assumedOf, order } from './ib-assumed-fixture'
 import { FRI, assumedHttp, refused } from './ib-assumed-http-fixture'
 import { candlesKit } from './ib-candles-fixture'
@@ -88,7 +89,7 @@ describe('IB "Edit and book" on the day not counted yet', () => {
     // Days of an earlier cycle: a sale of all 100 shares dated 12-07 ends cycle 1 and opens cycle 2 on 12-08.
     await s.sent(FRI, [order('buy', 'loc', 'main', 290_000n, 2)])
     await s.close(FRI, 312_000n)
-    expect((await s.addFill({ ...line('sell', 100, '32', 'quarter'), filledOn: A_DAY, acceptCycleEnd: true })).status).toBe(201)
+    expect((await acceptEnd((a) => s.addFill({ ...line('sell', 100, '32', 'quarter'), filledOn: A_DAY, ...a }))).status).toBe(201)
     expect(s.f.ib.cycles).toMatchObject([{ seq: 1 }, { seq: 2, startDate: A_NEXT }])
     const after = s.stored()
     for (const day of [FRI, A_DAY]) expect([day, await s.settleByHand(day, [])]).toEqual([day, refused('ib-cycle-closed')])
@@ -103,7 +104,7 @@ describe('IB "Edit and book" on the day not counted yet', () => {
     const ask = await s.settleByHand(A_DAY, [line('sell', 100, '36.2', 'take-profit')])
     expect(ask).toMatchObject({ status: 409, body: { error: 'ib-cycle-ends', endsOn: A_NEXT, seq: 1 } })
     expect(s.stored()).toEqual(before)
-    const res = await s.settleByHand(A_DAY, [line('sell', 100, '36.2', 'take-profit')], { acceptCycleEnd: true })
+    const res = await s.settleByHand(A_DAY, [line('sell', 100, '36.2', 'take-profit')], { acceptCycleEnd: ask.body.token })
     expect(res.status).toBe(201)
     expect(s.f.ib.cycles.map((c) => c.seq)).toEqual([1, 2])
     expect(s.marks()).toEqual([[A_DAY, 'manual']])

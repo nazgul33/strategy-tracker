@@ -4,15 +4,17 @@ import { MAX_SPLIT_PART, normalizeSplitRatio } from '@st/market-data'
 import type { NewPriceSplit, PriceSplitRow } from '../repo-types'
 import { near, sameRatio } from '../split-calendar'
 import { guardCycleEnd, horizonOf } from './cycle-end'
+import { nextCycleAt, refuseEndMorning } from './cycles'
 import { parseNote, releaseSplitHold, wouldBeCorrection } from './corrections'
-import { beginWrite, checkWrite, endWrite, isIsoDate, landing } from './entry'
+import { beginWrite, checkWrite, endMorningOfSlice, endWrite, isIsoDate, landing } from './entry'
 import type { IbParts } from './load'
 import { replaceableAnswer } from './replaceable-answer'
 import type { IbCorrectionRow, IbRunRow, NewIbCorrection } from './repo-types'
+import { sliceOf } from './slice'
 import { brokenBy, liveParts, refusedUntilSettled, releaseExplainedSiblings, type IbSplitDeps } from './split-others'
 import { splitAnswerOn } from './splits'
 import { withTickerLocks } from './ticker-locks'
-import { IbAnswerExistsError, IbSplitOthersError, type IbExistingAnswer, type IbWriteAccept } from './write-errors'
+import { IbAnswerExistsError, IbSplitOthersError, IbSplitTooEarlyError, type IbExistingAnswer, type IbWriteAccept } from './write-errors'
 
 export type { IbSplitDeps } from './split-others'
 export { replaceableAnswer }
@@ -31,6 +33,32 @@ function parseOwnerSplit(body: any, today: ISODate): { effectiveOn: ISODate; num
   return { effectiveOn, ...ratio, note: parseNote(body.note) }
 }
 
+/** The run's bound: the first fill date of its latest cycle's shown books, else that cycle's start; through the pure view when the cycle ended (null: no funds for a next). */
+function boundOf(parts: IbParts): ISODate | null {
+  const cycle = parts.cycles.at(-1)
+  if (cycle === undefined) return null
+  const slice = sliceOf(parts, cycle)
+  const morning = endMorningOfSlice(slice, parts.assumeBefore)
+  if (morning !== null) {
+    const view = nextCycleAt(parts, cycle, morning)
+    if (!view.waiting) return view.next === null ? null : view.next.startDate
+  }
+  return slice.fills.map((f) => f.filledOn).sort()[0] ?? cycle.startDate
+}
+
+/**
+ * The smallest bound among the runs: a run's bound is the first fill date of its latest cycle's shown books (booked fills and the assumed fills
+ * that count), else that cycle's start. A latest cycle the replay to the order day finds ended on M counts from M when `nextCycleAt` answers a
+ * next cycle (the one a read would open; nothing is written), as it is while its end waits on an assumption, and not at all when it ended with
+ * no funds for a next. A replay that throws a `RangeError` (a cycle that starts after the order day, say) finds no end. Null when no run counts.
+ */
+export function earliestSplitDay(runs: readonly IbParts[]): ISODate | null {
+  return runs.reduce<ISODate | null>((earliest, parts) => {
+    const bound = boundOf(parts)
+    return bound !== null && (earliest === null || bound < earliest) ? bound : earliest
+  }, null)
+}
+
 /** The answer as the 409 names it. */
 const existingOf = (a: IbCorrectionRow, kind: IbExistingAnswer['kind']): IbExistingAnswer => ({
   id: a.id, kind, effectiveOn: a.effectiveOn, ratioNum: a.ratioNum, ratioDen: a.ratioDen, shares: a.shares, avgPrice: a.avgPrice, amountCents: a.amountCents,
@@ -43,6 +71,7 @@ const existingOf = (a: IbCorrectionRow, kind: IbExistingAnswer['kind']): IbExist
  * provider's split of the same ratio is refused (`ib-split-near-recorded`: the owner answers that split instead).
  * Every IB run on the ticker is locked (`withTickerLocks`), so a fill or an answer booked on another run waits for the check; the other live
  * runs are read under their locks and one that passes before the split and fails with it refuses the entry (`ib-split-breaks-run`, naming them).
+ * A date before `earliestSplitDay` of the entering run and the other live runs is refused (`ib-split-before-fills`, naming that day).
  */
 export function enterIbSplit(
   run: IbRunRow, body: unknown, deps: IbSplitDeps, accept?: Pick<IbWriteAccept, 'acceptCycleEnd'>,
@@ -51,6 +80,11 @@ export function enterIbSplit(
     const { run: current, parts, target, ended } = await beginWrite(run, deps)
     const { effectiveOn, numerator, denominator, note } = parseOwnerSplit(body, deps.now.today)
     const latest = landing(parts, effectiveOn, null, ended)
+    refuseEndMorning(parts, 'split', effectiveOn)
+    const others = onTicker.filter((r) => r.id !== run.id)
+    const otherParts = await liveParts(others, deps.repos, target)
+    const earliest = earliestSplitDay([parts, ...otherParts])
+    if (earliest !== null && effectiveOn < earliest) throw new IbSplitTooEarlyError(earliest)
     if (parts.priceSplits.some((s) => s.effectiveOn === effectiveOn)) throw new DomainError('ib-split-recorded')
     if (parts.priceSplits.some((s) => s.source === 'provider' && near(effectiveOn, s.effectiveOn) && sameRatio({ numerator, denominator }, s, 0))) {
       throw new DomainError('ib-split-near-recorded')
@@ -71,10 +105,9 @@ export function enterIbSplit(
     // A refusal the owner clears on this run (`ib-settle-first`, `ib-split-answer-first`) waits until the other runs have been checked: theirs is the one that stays.
     const heldBack = refusedUntilSettled(() => checkWrite(parts, then, latest, effectiveOn, target))
     // Every other live run on the ticker will assume the split, or read it through the answer it already has for that day.
-    const others = onTicker.filter((r) => r.id !== run.id)
     // Only the removal and the merge check `endedBy`: an entry cannot end another run's cycle by itself, because that run assumes the owner's
     // split and an end that rests on an unanswered split is no end (the run waits).
-    const broken = brokenBy(await liveParts(others, deps.repos, target), (p) => ({ ...p, priceSplits: withSplit(p.priceSplits) }), target)
+    const broken = brokenBy(otherParts, (p) => ({ ...p, priceSplits: withSplit(p.priceSplits) }), target)
     if (broken.length > 0) throw new IbSplitOthersError('ib-split-breaks-run', broken)
     if (heldBack !== null) throw heldBack
     const closing = guardCycleEnd(run, then, latest, horizonOf(target, [effectiveOn]), null, accept)

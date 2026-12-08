@@ -248,7 +248,7 @@ export function buildIbDetail(i: {
     settledByFills: settledByFills(parts, cycle, i.now.today),
     reverse: reverseView(parts, cycle, target, i.morning.kind === 'cycle-ended' && !i.waiting),
     cashAdjustable: cashLanding(parts, cycle, a, i.waiting ?? false) !== null,
-    lastSettle: lastSettleView(parts, i.settle ?? null), undelivered: i.undelivered ?? false,
+    lastSettle: lastSettleView(parts, i.settle ?? null, target), undelivered: i.undelivered ?? false,
   }
 }
 

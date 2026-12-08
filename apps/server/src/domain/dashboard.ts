@@ -3,7 +3,8 @@ import type { ISODate } from '@st/core'
 import { ibBooks, ibCloseAt } from '@st/strategies/infinite-buying'
 import { evalCents, vrBooks } from '@st/strategies/value-rebalancing'
 import { assumption } from './ib/assumed'
-import { loadIbParts, type IbLoadRepos } from './ib/load'
+import type { IbLoadRepos, IbParts } from './ib/load'
+import { openedParts } from './ib/read-open'
 import { sliceOf } from './ib/slice'
 import type { IbPendingRepo } from './ib/repo-types'
 import { openDays } from './ib/view'
@@ -83,7 +84,7 @@ export function buildDashboard(i: { today: ISODate; expectedClose: ISODate; mr: 
   return { today: i.today, closeDate, closesBehind, groups: [groupOf('mean-reversion', mr, closeDate), groupOf('value-rebalancing', vr, closeDate), groupOf('infinite-buying', ib, closeDate)] }
 }
 
-/** `ibAssumeBefore`: the order day the parts of the IB runs are loaded with. */
+/** `ibAssumeBefore`: the order day the parts of the IB runs are loaded with, each run's next cycle opened first (`openedParts`). */
 export async function loadDashboard(deps: { repos: DashboardRepos; today: ISODate; expectedClose: ISODate; ibAssumeBefore: ISODate }): Promise<Dashboard> {
   const r = deps.repos
   const [mrRuns, pending, vrRuns, ibRuns] = await Promise.all([r.runRepo.list(), r.pendingRepo.listPending(), r.vrRunRepo.list(), r.ibRunRepo.list()])
@@ -94,14 +95,16 @@ export async function loadDashboard(deps: { repos: DashboardRepos; today: ISODat
   for (const p of pending) waitingByRun.set(p.runId, (waitingByRun.get(p.runId) ?? 0) + 1)
   const tickers = [...new Set([...mrLive, ...vrLive, ...ibLive].map((x) => x.ticker))]
 
-  const [closeList, mrStates, vrParts, ibParts, ibWaiting] = await Promise.all([
+  const [closeList, mrStates, vrParts, ibWaiting] = await Promise.all([
     Promise.all(tickers.map(async (t) => [t, lastCloseOf(await r.priceHistoryRepo.listForTicker(t))] as const)),
     Promise.all(mrLive.map((x) => r.bucketRepo.loadState(x.id))),
     Promise.all(vrLive.map((x) => Promise.all([r.vrFillRepo.listForRun(x.id), r.vrCashRepo.listForRun(x.id), r.vrPendingRepo.countPending(x.id)]))),
-    Promise.all(ibLive.map((x) => loadIbParts(x, r, deps.ibAssumeBefore))),
     Promise.all(ibLive.map((x) => r.ibPendingRepo.countPending(x.id))),
   ])
   const closes = new Map(closeList)
+  // Each live IB run is read under its own lock, one after the other, with the next cycle opened first as a write would open it.
+  const ibParts: IbParts[] = []
+  for (const x of ibLive) ibParts.push(await openedParts(x, r, deps.ibAssumeBefore))
 
   const mr = mrLive.map((x, n): DashboardRunInput => {
     const state = mrStates[n]!

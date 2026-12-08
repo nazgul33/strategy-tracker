@@ -3,9 +3,9 @@ import { jsonBig, type HttpDeps } from '../app'
 import { parseId } from '../params'
 import { httpNotify, ibRunParam } from './ib-entries'
 import { logContextOf, logStanding } from '../../domain/ib/day-log'
-import { loadIbParts } from '../../domain/ib/load'
 import { checkDto, checkLog } from '../../domain/ib/log-check'
 import { nyNowOf, orderDay } from '../../domain/ib/order-day'
+import { openedParts } from '../../domain/ib/read-open'
 import type { IbRunRow } from '../../domain/ib/repo-types'
 import { logIbPlan } from '../../domain/ib/resend'
 import { sendIbOrdersFrom } from '../../wire/ib-orders'
@@ -24,7 +24,7 @@ export function ibLogRouter(deps: HttpDeps): Hono {
     const logId = parseId(c.req.param('logId') ?? '')
     const row = logId === null ? null : await deps.repos.ibDayLogRepo.get(run.id, logId)
     if (!row) return c.json(NOT_FOUND, 404)
-    const parts = await loadIbParts(run, deps.repos, orderDay(nyNowOf(deps)))
+    const parts = await openedParts(run, deps.repos, orderDay(nyNowOf(deps)))
     if (!logStanding(row, logContextOf(parts)).checkable) return c.json({ error: 'ib-log-not-checkable' }, 409)
     return c.json(jsonBig(checkDto(checkLog(row, parts))))
   }))

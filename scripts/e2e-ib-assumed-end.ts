@@ -95,10 +95,12 @@ async function assumedSellOut(k: IbKit, ledger: Ledger): Promise<void> {
   const warning = [
     t('ib-cycle-ends-head', 'en', { name: AQ_NAME, ticker: AQ, seq: 1, date: A(10) }), t('ib-cycle-ends-books', 'en'),
     t('ib-cycle-ends-day', 'en', { date: A(8), fills: [fillWord('main', 'buy', sent8[0]!.shares, usd('42.00')), fillWord('average', 'buy', sent8[1]!.shares, usd('42.00'))].join(', ') }),
-    t('ib-cycle-ends-day', 'en', { date: A(9), fills: fillWord('take-profit', 'sell', 3, BigInt(takeProfit.price!)) }), t('ib-cycle-ends-ask', 'en'),
+    t('ib-cycle-ends-day', 'en', { date: A(9), fills: fillWord('take-profit', 'sell', 3, BigInt(takeProfit.price!)) }),
+    t('ib-cycle-ends-same-day', 'en', { date: A(9), seq: 1 }), t('ib-cycle-ends-ask', 'en'),
   ].join('\n')
-  const confirmData = `ib:fc:${id}:${A(9)}`
-  c.ok(bot.sends.length === 1 && bot.sends[0]!.chat === 'chat-1' && bot.sends[0]!.text === warning
+  // Confirm carries the token of the warning's end (12 hex): it is read from the sent keyboard.
+  const confirmData = ((bot.sends[0]?.extra as any)?.reply_markup?.inline_keyboard?.[0]?.[0]?.callback_data ?? '') as string
+  c.ok(bot.sends.length === 1 && bot.sends[0]!.chat === 'chat-1' && bot.sends[0]!.text === warning && new RegExp(`^ib:fc:${id}:${A(9)}:[0-9a-f]{12}$`).test(confirmData)
     && JSON.stringify(bot.sends[0]!.extra) === JSON.stringify({ reply_markup: { inline_keyboard: [[{ text: t('ib-cycle-end-confirm', 'en'), callback_data: confirmData }, { text: t('ib-cycle-end-cancel', 'en'), callback_data: `ib:x:${id}` }]] } }),
   `the press answers the warning that it ends cycle 1 and books both days, with Confirm (${confirmData}) and Cancel:\n    ${warning.split('\n').join('\n    ')}`)
   c.ok(((await k.get(`/ib/runs/${id}/fills`)) as any[]).length === fillsAsked && (await k.repos.ibSettledDayRepo.listForRun(id)).length === marksAsked && ((await k.get(`/ib/runs/${id}/cycles`)) as any[]).length === 1
@@ -200,11 +202,12 @@ async function webSellOut(k: IbKit): Promise<void> {
   const fillsAsked = ((await k.get(`/ib/runs/${id}/fills`)) as any[]).length
   const asked = await k.send('POST', `/ib/runs/${id}/assumed`, { through: A(12) })
   const askedBody = await jsonOf(asked)
-  c.ok(asked.status === 409 && JSON.stringify(askedBody) === JSON.stringify({
+  c.ok(asked.status === 409 && /^[0-9a-f]{12}$/.test(askedBody.token) && JSON.stringify(askedBody) === JSON.stringify({
     error: 'ib-cycle-ends', endsOn: A(13), seq: 2, book: [{ date: A(12), fills: [{ side: 'sell', kind: 'take-profit', shares: 1, price: takeProfit.price }] }],
+    token: askedBody.token, leaves: [],
   }) && ((await k.get(`/ib/runs/${id}/fills`)) as any[]).length === fillsAsked && k.httpSent.length === httpBefore,
   `POST /assumed { through: ${A(12)} } -> 409 ib-cycle-ends: it ends cycle 2 on ${A(13)} and books day 12 (a sell of 1 sh at 46.00); nothing written, nothing sent`)
-  const pressed = await k.send('POST', `/ib/runs/${id}/assumed`, { through: A(12), acceptCycleEnd: true })
+  const pressed = await k.send('POST', `/ib/runs/${id}/assumed`, { through: A(12), acceptCycleEnd: askedBody.token })
   const body = await jsonOf(pressed)
   const resent = await logOf(k, A(13), 'resend')
   const fresh = await k.detail()

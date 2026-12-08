@@ -12,6 +12,7 @@ import { useAsync } from '../hooks';
 import { Button, ErrorNote } from '../ui';
 import { warnDayOf, type IbWarnDay } from './ibFillWarning';
 import { IbConfirmAllSummary } from './IbConfirmAllSummary';
+import { IbEarlyLossStep } from './IbEarlyLossStep';
 import { IbPendingRowDialog } from './IbPendingRowDialog';
 import { IbPendingRowTable } from './IbPendingRowTable';
 import { groupPendingByDay, leftByConfirmAll, orderLineText, settlesDay, unmatchedFilled } from './ibPendingRowText';
@@ -61,7 +62,7 @@ export function IbPendingRows({ runId, costPpm, days, onChanged, refreshKey, war
     void read();
   }, [refreshKey, read]);
   const [editing, setEditing] = useState<IbPendingDto | null>(null);
-  const { busy, rowErrors, setRowErrors, summary, panelError, resent, acting, decide, confirmAll, settle, dialog } = useIbPendingActions(
+  const { busy, rowErrors, setRowErrors, summary, panelError, resent, acting, decide, confirmAll, settle, dialog, earlyLoss } = useIbPendingActions(
     runId,
     data ?? [],
     read,
@@ -202,6 +203,7 @@ export function IbPendingRows({ runId, costPpm, days, onChanged, refreshKey, war
         />
       )}
       {dialog}
+      {earlyLoss !== null && <IbEarlyLossStep dates={earlyLoss.dates} deleting={false} busy={earlyLoss.busy} onAccept={earlyLoss.accept} onCancel={earlyLoss.cancel} />}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { addDays } from '@st/calendar'
 import type { ISODate } from '@st/core'
-import type { IbClose, IbCorrection, IbCycleParams, IbFill, IbHold, IbPriceSplit } from '@st/strategies/infinite-buying'
+import { ibBooks, type IbBooks, type IbClose, type IbCorrection, type IbCycleParams, type IbFill, type IbHold, type IbPriceSplit } from '@st/strategies/infinite-buying'
 import type { DayBar, PriceBarRepo, PriceSplitRepo, PriceSplitRow, SplitCalendarRepo } from '../repo-types'
 import type { IbCorrectionRow, IbCycleRow, IbFillRow, IbHoldRow, IbRepos, IbReverseChangeRow, IbRunRow, IbSettledDayRow } from './repo-types'
 import { reverseScheduleOf } from './reverse-change'
@@ -98,8 +98,40 @@ export function cycleFillRows(parts: Pick<IbParts, 'cycles' | 'fills'>, cycle: I
 
 export const isLatestCycle = (parts: Pick<IbParts, 'cycles'>, cycle: IbCycleRow): boolean => parts.cycles.at(-1)?.id === cycle.id
 
+type CyclesParts = Pick<IbParts, 'cycles' | 'fills' | 'reverseChanges'>
+
+/** The books of `cycle` from its own booked fills and `corrections` (already the ones to count): the fills dated before `morning`, the corrections dated on or before it. */
+export function booksOf(parts: CyclesParts, cycle: IbCycleRow, corrections: readonly IbCorrection[], morning: ISODate): IbBooks {
+  return ibBooks(paramsOf(cycle, parts.reverseChanges), cycleFillRows(parts, cycle).map(fillOf), corrections, morning)
+}
+
+/** The kinds of correction a cycle can end on: a split rounding the shares down to none, a manual fix to none. */
+export const endsCycle = (c: Pick<IbCorrectionRow, 'kind'>): boolean => c.kind === 'split' || c.kind === 'manual'
+
 /**
- * What belongs to one cycle: the fills booked after it opened (up to the next one's mark) and the corrections dated within it.
+ * Whether `cycle` held shares before `morning`: the books at `morning` of its own fills and of the corrections that belong to it and are dated
+ * from its start to before `morning`. Works from the cycle's own rows alone (no slice), so `correctionCycleOf` can ask it.
+ */
+export function heldOnMorning(parts: CyclesParts, corrections: readonly IbCorrectionRow[], cycle: IbCycleRow, morning: ISODate): boolean {
+  const own = corrections.filter((c) => c.effectiveOn >= cycle.startDate && c.effectiveOn < morning && correctionCycleOf(parts, corrections, c).id === cycle.id)
+  return booksOf(parts, cycle, own.map(correctionOf), morning).shares > 0
+}
+
+/**
+ * The cycle a correction row belongs to: the last one that had started on its date, except a `split` or `manual` dated a later cycle's start,
+ * which belongs to the cycle before while that one held shares before it (the end rests on that correction).
+ */
+export function correctionCycleOf(parts: CyclesParts, corrections: readonly IbCorrectionRow[], c: IbCorrectionRow): IbCycleRow {
+  let at = 0
+  parts.cycles.forEach((x, i) => { if (x.startDate <= c.effectiveOn) at = i })
+  const cycle = parts.cycles[at]!
+  const before = parts.cycles[at - 1]
+  if (before !== undefined && endsCycle(c) && c.effectiveOn === cycle.startDate && heldOnMorning(parts, corrections, before, c.effectiveOn)) return before
+  return cycle
+}
+
+/**
+ * What belongs to one cycle: the fills booked after it opened (up to the next one's mark) and the corrections that belong to it (`correctionCycleOf`).
  * The latest cycle also gets a computed split correction for every recorded split the run has not answered yet.
  * No assumed fill is in it: the books the app shows are `sliceOf`'s (`./slice`).
  * `corrections`: the run's correction rows to read, for a would-be write; the stored ones by default.
@@ -111,7 +143,9 @@ export function bookedSliceOf(
 ): IbSlice {
   const next = parts.cycles.find((c) => c.seq === cycle.seq + 1)
   const fills = cycleFillRows(parts, cycle)
-  const stored = corrections.filter((c) => c.effectiveOn >= cycle.startDate && (next === undefined || c.effectiveOn < next.startDate)).map(correctionOf)
+  const stored = corrections
+    .filter((c) => c.effectiveOn >= cycle.startDate && (next === undefined || c.effectiveOn <= next.startDate) && correctionCycleOf(parts, corrections, c).id === cycle.id)
+    .map(correctionOf)
   const assumed = next === undefined ? assumedCorrections(splitStates(parts, corrections)) : []
   return {
     cycle: paramsOf(cycle, parts.reverseChanges), fills: fills.map(fillOf), corrections: [...stored, ...assumed], holds: parts.holds, closes: parts.closes,

@@ -126,6 +126,10 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
     warnDays: data.warnDays,
     early: data.plan.early,
     assumedDays: data.plan.assumedDays,
+    orderDays: [
+      { date: data.plan.date, orders: data.plan.orders },
+      ...(data.plan.closePendingDay ? [{ date: data.plan.closePendingDay.date, orders: data.plan.closePendingDay.book ?? data.plan.closePendingDay.rows }] : []),
+    ],
     settledByFills: data.settledByFills,
     takeProfitType: data.run.settings.takeProfitType,
   };

@@ -75,7 +75,7 @@ describe('IbAssumedDialog cycle end', () => {
     put.json = { ids: [31], resent: true, delivered: true };
     await h.click('Accept');
     expect(calls).toHaveLength(2);
-    expect(body(1).acceptCycleEnd).toBe(true);
+    expect(body(1).acceptCycleEnd).toBe(CYCLE_ENDS_BODY.token);
     expect(body(1).fills).toEqual(body(0).fills);
     expect(warning()).toBeNull();
     expect(saved).toEqual([{ resent: true, delivered: true }]);
@@ -102,7 +102,7 @@ describe('IbAssumedDialog cycle end', () => {
     put.status = 201;
     put.json = { ids: [], resent: false };
     await h.click('Accept');
-    expect(body(1)).toEqual({ fills: [], acceptCycleEnd: true });
+    expect(body(1)).toEqual({ fills: [], acceptCycleEnd: CYCLE_ENDS_BODY.token });
     expect(closed).toBe(1);
   });
 

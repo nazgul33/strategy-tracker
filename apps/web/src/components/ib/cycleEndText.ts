@@ -10,6 +10,7 @@ const WHY_KEY: Record<IbCycleEndBlockedDto['days'][number]['why'], string> = {
   flagged: 'ib.cycleEnd.why.flagged',
   'wait-close': 'ib.cycleEnd.why.waitClose',
   'sale-before-close': 'ib.cycleEnd.why.saleBeforeClose',
+  'rows-waiting': 'ib.cycleEnd.why.rowsWaiting',
 };
 
 /** The body of a 409 `ib-cycle-ends`, read defensively: a field that is missing or of another shape reads as empty. */
@@ -18,6 +19,8 @@ export function cycleEndOf(body: Record<string, unknown>): IbCycleEndDto {
     endsOn: typeof body.endsOn === 'string' ? body.endsOn : '',
     seq: typeof body.seq === 'number' ? body.seq : 0,
     book: Array.isArray(body.book) ? (body.book as IbCycleEndBookDto[]) : [],
+    token: typeof body.token === 'string' ? body.token : '',
+    leaves: Array.isArray(body.leaves) ? body.leaves.filter((d): d is string => typeof d === 'string') : [],
   };
 }
 

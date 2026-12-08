@@ -37,9 +37,9 @@ export async function assumedHttp(nowIso = WED_AM, over: Parameters<typeof ibSet
     enterSplit: (body: unknown) => s.req('POST', at('/splits'), body),
     removeSplit: (day: string, body?: unknown) => s.req('DELETE', at(`/splits/${day}`), body),
     /** "Filled as assumed" for every assumed day up to `through`. */
-    settle: (through: unknown, accept: { acceptCycleEnd?: boolean } = {}) => s.req('POST', at('/assumed'), { through, ...accept }),
+    settle: (through: unknown, accept: { acceptCycleEnd?: string } = {}) => s.req('POST', at('/assumed'), { through, ...accept }),
     /** "Edit and book" for one day. */
-    settleByHand: (day: string, fills: unknown, accept: { acceptCycleEnd?: boolean } = {}) => s.req('PUT', at(`/assumed/${day}`), { fills, ...accept }),
+    settleByHand: (day: string, fills: unknown, accept: { acceptCycleEnd?: string } = {}) => s.req('PUT', at(`/assumed/${day}`), { fills, ...accept }),
     /** The run paused for a suspected split from `fromDate` (the order day by default): a "fix shares and price" answer that covers it is then accepted. */
     splitHold: async (fromDate: string = WED) => {
       await s.f.repos.ibRunRepo.updateStatus(runId, 'paused', 'split-suspected')

@@ -206,12 +206,13 @@ export function getIbRepos(db: Db): IbRepos {
     async listLight(runId) {
       const rows = await db.select({
         id: s.ibDayLogs.id, tradeDate: s.ibDayLogs.tradeDate, kind: s.ibDayLogs.kind, at: sql<string | number>`unix_timestamp(${s.ibDayLogs.createdAt})`,
+        cycleSeq: sql<string | number | null>`CAST(${stateField('$.cycleSeq', 'INTEGER')} AS SIGNED)`,
         kindOf: stateField('$.kind', 'STRING'), reverseDay: sql<string | number | null>`CAST(${stateField('$.reverseDay', 'INTEGER')} AS SIGNED)`,
         t: sql<string | null>`${stateField('$.t', 'STRING')}`, refPrice: sql<string | null>`${stateField('$.ref.price', 'STRING')}`,
         refSource: sql<string | null>`${stateField('$.ref.source', 'STRING')}`, lastClose: sql<string | null>`${stateField('$.lastClose', 'STRING')}`,
       }).from(s.ibDayLogs).where(eq(s.ibDayLogs.runId, runId)).orderBy(s.ibDayLogs.id)
       return rows.map(({ kindOf, at, ...r }) => ({
-        id: r.id, tradeDate: r.tradeDate, kind: r.kind, at: Number(at),
+        id: r.id, tradeDate: r.tradeDate, kind: r.kind, at: Number(at), cycleSeq: r.cycleSeq === null ? null : Number(r.cycleSeq),
         ...lightFields({ kind: kindOf as string | null, reverseDay: r.reverseDay, t: r.t, refPrice: r.refPrice, refSource: r.refSource, lastClose: r.lastClose }),
       }))
     },

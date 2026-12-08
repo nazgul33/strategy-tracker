@@ -1,7 +1,7 @@
 import { describe, test, expect } from 'bun:test'
 import type { IbClosing, NewIbCorrection, NewIbFill, NewIbPending } from '../src/domain/ib/repo-types'
 import { decide, manyOf } from './ib-review-fixture'
-import { newRun } from './ib-reverse-repo-cases'
+import { newRun } from './ib-repo-case-rows'
 import type { SettleRepos } from './ib-settle-repo-cases'
 
 const fill = (runId: number, filledOn: string, shares: number, over: Partial<NewIbFill> = {}): NewIbFill =>

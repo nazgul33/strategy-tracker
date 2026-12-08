@@ -193,10 +193,22 @@ export function makeIbKit(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, sent: rea
     texts: () => sent.filter((s) => s.text.includes(ticker)).map((s) => s.text),
     detail: () => get(`/ib/runs/${state.id}`),
     log: (): Promise<any[]> => ibRunLog(get, state.id),
-    book: async (side: 'buy' | 'sell', shares: number, price: string, filledOn: ISODate, into: IbFill[] = ledger.fills, accept?: { acceptCycleEnd: true }) => {
+    book: async (side: 'buy' | 'sell', shares: number, price: string, filledOn: ISODate, into: IbFill[] = ledger.fills, accept?: { acceptCycleEnd: string }) => {
       const res = await send('POST', `/ib/runs/${state.id}/fills`, { side, shares, price, filledOn, ...accept })
       c.ok(res.status === 201, `POST /api/ib/runs/:id/fills ${side} ${shares} sh @ ${price} dated ${filledOn} -> 201`)
       into.push({ id: ++fillSeq, side, shares, price: usd(price), feeCents: 0, filledOn })
+    },
+    /**
+     * Sends the request; when the answer is 409 `ib-cycle-ends` it sends it again with the 409's token. `asked` is the first answer (its status and
+     * parsed body), `res` the answer of the accepted request; `between` runs after the first answer and before the second, to look at what the ask wrote.
+     */
+    acceptEnd: async (method: string, path: string, body: Record<string, unknown>, between?: (asked: { status: number; body: any }) => Promise<void>) => {
+      const first = await send(method, path, body)
+      const asked = { status: first.status, body: await jsonOf(first) }
+      await between?.(asked)
+      // Only a 409 cycle-end warning is answered with its token; any other first answer is returned as it is, sending nothing more.
+      if (asked.status !== 409 || asked.body?.error !== 'ib-cycle-ends') return { asked, res: first }
+      return { asked, res: await send(method, path, { ...body, acceptCycleEnd: asked.body.token }) }
     },
     /** Settles `day` as nothing filled, so that the orders sent that day are not assumed filled. */
     settle: (day: ISODate) => repos.ibSettledDayRepo.mark(state.id, day, 'manual'),

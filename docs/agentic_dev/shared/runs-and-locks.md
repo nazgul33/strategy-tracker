@@ -47,8 +47,8 @@ What reads the status: the capture route matches a strategy's screenshots agains
 - Spec: `docs/superpowers/specs/2026-12-07-ib-messages-design.md`
 
 ## Reads that take no lock
-The jobs and pages that only read take no run lock: Telegram `/status` and `/orders`, the dashboard, the close jobs, the candle job and its take-profit line. An IB read that may freeze the run's next cycle (`readLocked`, which calls `ensureCycle`) is made inside the run lock by its callers; see `docs/agentic_dev/strategies/ib/engine.md`.
-- Code: `apps/server/src/wire/vr-status.ts` (`vrStatusBlocks`), `apps/server/src/domain/dashboard.ts` (`loadDashboard`), `apps/server/src/domain/ib/runs.ts` (`readLocked`)
+The jobs and pages that only read take no run lock: the MR and VR blocks of Telegram `/status` and `/orders`, the close jobs, the candle job and its take-profit line (its pre-checks hand over to a locked read before anything is sent). An IB read that may freeze the run's next cycle (`readLocked`, which calls `ensureCycle`) is made inside the run lock by its callers; so is every IB read the owner sees (the cycle view, the log check, the waiting rows, `/status`, the early line of `/orders` and the dashboard): `openedParts` takes the run's lock itself, one run after the other. See `docs/agentic_dev/strategies/ib/engine.md` and [the cycle](../strategies/ib/states.md#cycle).
+- Code: `apps/server/src/wire/vr-status.ts` (`vrStatusBlocks`), `apps/server/src/domain/ib/read-open.ts` (`openedParts`), `apps/server/src/domain/ib/runs.ts` (`readLocked`)
 
 ## Known limits
 - The run lock is per process; multi-instance protection (transactions with `SELECT ... FOR UPDATE` around every booking) does not exist. No followups file records it; the source is the header comment of `apps/server/src/domain/run-lock.ts` (`withRunLock`).

@@ -163,7 +163,10 @@ describe('IB blocks in /status', () => {
     await seedVr(plain)
     await plain.handlers.onStatus('777')
     expect(h.sent[0]!.text).toBe(plain.sent[0]!.text + `\n\nIB run #${good} SOXL\nShares: 10  Cash: $1900.00\nNo orders were logged today.`)
-    expect(errors.calls).toEqual([['ib status block failed:', { runId: bad }, 'Error: db down']])
+    expect(errors.calls).toEqual([
+      ['ib read could not open the next cycle:', { runId: bad }, 'Error: db down'],
+      ['ib status block failed:', { runId: bad }, 'Error: db down'],
+    ])
   })
 
   test('Korean', async () => {

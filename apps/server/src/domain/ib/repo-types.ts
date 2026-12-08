@@ -155,6 +155,8 @@ export interface IbSentRow { id: number; tradeDate: ISODate; ordersJson: string;
 /** A log row's few fields, its state's read in SQL: each null when the state is not JSON, lacks the field or holds another type. `at`: epoch seconds of created_at. */
 export interface IbLogLight {
   id: number; tradeDate: ISODate; kind: IbLogKind; at: number
+  /** The state's integer cycleSeq, null when it holds none. */
+  cycleSeq: number | null
   stateKind: IbDayKind | null; reverseDay: number | null; t: string | null
   refPrice: bigint | null; refSource: IbRef['source'] | null; lastClose: bigint | null
 }

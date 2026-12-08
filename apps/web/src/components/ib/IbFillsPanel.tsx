@@ -2,7 +2,7 @@
 import { useState } from 'react';
 
 import { ibApi } from '../../api.ib';
-import type { IbAssumedDayDto, IbCycleDto, IbEarlyDto, IbFillDto, IbTakeProfitType } from '../../api.ib.types';
+import type { IbAssumedDayDto, IbCycleDto, IbEarlyDto, IbFillDto, IbOrderDto, IbTakeProfitType } from '../../api.ib.types';
 import { centsUsd, isoDate, priceUsd } from '../../format';
 import { useT } from '../../i18n';
 import { useAsync } from '../hooks';
@@ -24,6 +24,8 @@ export interface IbFillsPanelProps {
   early?: IbEarlyDto[];
   /** The open assumed days, handed to the fill dialog's warning for a take-profit typed against another filled order. */
   assumedDays?: IbAssumedDayDto[];
+  /** The orders of the order day and of the day not counted yet, handed to the same warning for a take-profit typed on a day with no assumed day. */
+  orderDays?: { date: string; orders: IbOrderDto[] }[];
   /** The days that only booked fills keep settled, handed to the fill dialog's warning for a fill that alone settles its day. */
   settledByFills?: { date: string; fillIds: number[] }[];
   /** The run's take-profit type: the fill dialog has its "Filled after the close" box only for `normal`. */
@@ -33,7 +35,7 @@ export interface IbFillsPanelProps {
 
 const NUM = 'text-right tabular-nums';
 
-export function IbFillsPanel({ runId, costPpm, fillDate, warnDays, early, assumedDays, settledByFills, takeProfitType, onChanged }: IbFillsPanelProps) {
+export function IbFillsPanel({ runId, costPpm, fillDate, warnDays, early, assumedDays, orderDays, settledByFills, takeProfitType, onChanged }: IbFillsPanelProps) {
   const t = useT();
   const { data, error, loading, reload } = useAsync(async () => {
     // The cycles only mark fills of earlier ones and give an edit its own cycle's fee rate; the list stands without them.
@@ -133,6 +135,7 @@ export function IbFillsPanel({ runId, costPpm, fillDate, warnDays, early, assume
           warnDays={warnDays}
           early={early}
           assumedDays={assumedDays}
+          orderDays={orderDays}
           settledByFills={settledByFills}
           takeProfitType={takeProfitType}
           startOnDelete={dialog.deleting}

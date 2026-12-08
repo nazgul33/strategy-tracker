@@ -2,6 +2,7 @@ import { DomainError } from '@st/core'
 import { formatUsd } from '@st/core/money'
 import { withRunLock } from '../run-lock'
 import { bookIbFillLocked, IbNotFoundError, parseIbFill } from './booking'
+import { beginWrite } from './entry'
 import { listIbPendingPlaced, type IbPendingDeps } from './pending-list'
 import { reviewOf } from './pending-review'
 import { IB_PENDING_LABELS, type IbPendingLabel } from './pending-labels'
@@ -79,18 +80,20 @@ export const parseKeepImage = (body: unknown): boolean =>
 /**
  * Books a waiting row as a fill with source `capture`, its `bookKind` (the kind the owner saved on it, else the kind of the order it matches, else
  * none) and its order price.
- * One hold of the run lock: the row is read as waiting, the fill passes every check of a typed fill, and the row flips with the fill's store in
- * one transaction (`ibPendingRepo.confirm`). Nothing is written when a check refuses. When the row's label, book kind or possible-duplicate
+ * One hold of the run lock: the row is read as waiting, the run is read once (`beginWrite`, which opens the next cycle first), the fill passes every
+ * check of a typed fill, and the row flips with the fill's store in one transaction (`ibPendingRepo.confirm`). Nothing is written when a check refuses. When the row's label, book kind or possible-duplicate
  * mark, worked out again under the lock, is not what `seen` says, the answer is `ib-pending-changed` and nothing is written.
  * The frozen record of the decision, built from the fill as booked, and for `keepImage` the keep flag of the screenshot are stored in that same
  * transaction, so a refused confirm keeps nothing and records nothing.
  */
 export async function confirmIbPending(
-  run: IbRunRow, id: number, deps: IbPendingDeps, seen: IbSeen, keepImage = false, accept?: Pick<IbWriteAccept, 'acceptCycleEnd'>,
+  run: IbRunRow, id: number, deps: IbPendingDeps, seen: IbSeen, keepImage = false, accept?: Pick<IbWriteAccept, 'acceptCycleEnd' | 'acceptEarlyLoss'>,
 ): Promise<number> {
   const { fillId, captureId } = await withRunLock(run.id, async () => {
     const row = await loadIbPending(run, id, deps)
-    const found = (await listIbPendingPlaced(run, deps, [row.filledOn])).find((r) => r.view.id === id)
+    // The run is read once, with the next cycle opened as the write below would open it: the list and the booking stand on the same parts.
+    const read = await beginWrite(run, deps)
+    const found = (await listIbPendingPlaced(run, deps, [row.filledOn], read.parts)).find((r) => r.view.id === id)
     const view = found?.view
     if (view?.label !== seen.label || view.bookKind !== seen.kind || (view.dupPrice !== null) !== seen.marked) {
       throw new DomainError('ib-pending-changed')
@@ -98,9 +101,9 @@ export async function confirmIbPending(
     // The judged place belongs to the matched order: a saved kind of another order gets the typed rule's place.
     const judged = view.bookKind === (view.order?.kind ?? null) ? found?.judged : undefined
     const fillId = await bookIbFillLocked(run, confirmBody(row, view.bookKind ?? undefined), {
-      source: 'capture', orderPrice: row.orderPrice, judged, ...accept,
+      source: 'capture', orderPrice: row.orderPrice, judged, refuseEarlyLoss: true, ...accept,
       store: (fill, closing) => deps.repos.ibPendingRepo.confirm(run.id, id, fill, { review: reviewOf(row, run.ticker, 'confirmed', fill), keep: keepImage, closing }),
-    }, deps)
+    }, deps, read)
     if (fillId === null) throw new DomainError('ib-not-pending')
     return { fillId, captureId: row.captureId }
   })

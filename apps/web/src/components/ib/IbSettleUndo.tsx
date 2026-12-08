@@ -11,7 +11,12 @@ import { Button, Modal } from '../ui';
 import type { IbResent } from './ibText';
 
 const HOW_KEY = { assumed: 'ib.undo.howAssumed', manual: 'ib.undo.howManual', close: 'ib.undo.howClose' } as const;
-const BLOCKED_KEY = { 'ended-cycle': 'ib.undo.blocked.ended', 'later-entry': 'ib.undo.blocked.later' } as const;
+const BLOCKED_KEY = {
+  'ended-cycle': 'ib.undo.blocked.ended',
+  'later-entry': 'ib.undo.blocked.later',
+  'ends-cycle': 'ib.undo.blocked.endsCycle',
+  books: 'ib.undo.blocked.books',
+} as const;
 
 export interface IbSettleUndoProps {
   runId: number;

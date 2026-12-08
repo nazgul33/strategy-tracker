@@ -14,7 +14,8 @@ const SPLIT = { kind: 'split', effectiveOn: '2026-12-08' } as const;
 const RATIO = { effectiveOn: '2026-12-08', ratioNum: 1, ratioDen: 10 };
 const ROW = IB_PENDING_BY_LABEL['as-expected'];
 const SEEN = { seen: { label: 'as-expected', kind: 'main', marked: false } };
-const YES = { acceptCycleEnd: true };
+const TOKEN = '0123456789ab';
+const YES = { acceptCycleEnd: TOKEN };
 
 type Row = [label: string, call: (api: IbApi) => Promise<unknown>, method: string, url: string, body: unknown];
 
@@ -30,17 +31,18 @@ const WITH_FLAG: Row[] = [
   ['confirmPending', (a) => a.confirmPending(5, ROW, undefined, YES), 'POST', '/api/ib/runs/5/pending/41/confirm', { ...SEEN, ...YES }],
   ['confirmPending with keepImage', (a) => a.confirmPending(5, ROW, true, YES), 'POST', '/api/ib/runs/5/pending/41/confirm', { ...SEEN, keepImage: true, ...YES }],
   ['confirmAllPending', (a) => a.confirmAllPending(5, YES), 'POST', '/api/ib/runs/5/pending/confirm-all', YES],
-  ['both flags', (a) => a.addFill(5, FILL, { acceptCycleEnd: true, acceptEarlyLoss: true }), 'POST', '/api/ib/runs/5/fills', { ...FILL_BODY, acceptCycleEnd: true, acceptEarlyLoss: true }],
+  ['confirmAllPending with the day', (a) => a.confirmAllPending(5, { acceptCycleEnd: TOKEN, acceptCycleEndOn: '2026-12-08' }), 'POST', '/api/ib/runs/5/pending/confirm-all', { acceptCycleEnd: TOKEN, acceptCycleEndOn: '2026-12-08' }],
+  ['both flags', (a) => a.addFill(5, FILL, { acceptCycleEnd: TOKEN, acceptEarlyLoss: true }), 'POST', '/api/ib/runs/5/fills', { ...FILL_BODY, acceptCycleEnd: TOKEN, acceptEarlyLoss: true }],
 ];
 
 const WITHOUT_FLAG: Row[] = [
-  ['addFill', (a) => a.addFill(5, FILL, { acceptCycleEnd: false }), 'POST', '/api/ib/runs/5/fills', FILL_BODY],
+  ['addFill', (a) => a.addFill(5, FILL, {}), 'POST', '/api/ib/runs/5/fills', FILL_BODY],
   ['deleteFill', (a) => a.deleteFill(5, 12, {}), 'DELETE', '/api/ib/runs/5/fills/12', {}],
-  ['addCorrection', (a) => a.addCorrection(5, SPLIT, { acceptCycleEnd: false, acceptEarlyLoss: false }), 'POST', '/api/ib/runs/5/corrections', SPLIT],
+  ['addCorrection', (a) => a.addCorrection(5, SPLIT, { acceptEarlyLoss: false }), 'POST', '/api/ib/runs/5/corrections', SPLIT],
   ['enterSplit', (a) => a.enterSplit(5, RATIO), 'POST', '/api/ib/runs/5/splits', RATIO],
-  ['removeSplit', (a) => a.removeSplit(5, '2026-12-08', { acceptCycleEnd: false }), 'DELETE', '/api/ib/runs/5/splits/2026-12-08', {}],
-  ['settleAsAssumed', (a) => a.settleAsAssumed(5, '2026-12-08', { acceptCycleEnd: false }), 'POST', '/api/ib/runs/5/assumed', { through: '2026-12-08' }],
-  ['confirmPending', (a) => a.confirmPending(5, ROW, undefined, { acceptCycleEnd: false }), 'POST', '/api/ib/runs/5/pending/41/confirm', SEEN],
+  ['removeSplit', (a) => a.removeSplit(5, '2026-12-08', {}), 'DELETE', '/api/ib/runs/5/splits/2026-12-08', {}],
+  ['settleAsAssumed', (a) => a.settleAsAssumed(5, '2026-12-08', {}), 'POST', '/api/ib/runs/5/assumed', { through: '2026-12-08' }],
+  ['confirmPending', (a) => a.confirmPending(5, ROW, undefined, {}), 'POST', '/api/ib/runs/5/pending/41/confirm', SEEN],
   ['confirmAllPending', (a) => a.confirmAllPending(5, { acceptEarlyLoss: false }), 'POST', '/api/ib/runs/5/pending/confirm-all', {}],
 ];
 

@@ -119,6 +119,18 @@ export const IB_ASSUMED_CATALOG: Record<string, MsgEntry> = {
   'ib-cycle-ends-day': { en: '{date}: {fills}', ko: '{date}: {fills}' },
   'ib-cycle-ends-day-none': { en: '{date}: nothing filled', ko: '{date}: 체결 없음' },
   'ib-cycle-ends-fill': { en: '{side} {shares} sh @ {price} ({kind})', ko: '{side} {shares}주 @ {price} ({kind})' },
+  'ib-cycle-ends-changed': {
+    en: 'The run changed since the last warning. This is what ending the cycle books now:',
+    ko: '앞선 안내 이후 런이 바뀌었습니다. 지금 사이클을 끝내면 다음과 같이 기록됩니다:',
+  },
+  'ib-cycle-ends-same-day': {
+    en: 'Book every other fill of {date} before you confirm: once cycle {seq} has ended, no fill of {date} or earlier can be added.',
+    ko: '확인하기 전에 {date}의 다른 체결을 모두 먼저 기록하세요. {seq}번째 사이클이 끝나면 {date} 또는 그 이전 날짜의 체결은 추가할 수 없습니다.',
+  },
+  'ib-cycle-ends-leaves': {
+    en: 'Orders were sent for {dates} for cycle {seq}, which ends before then. Once it has ended, book what filled on those days with "Edit and book" on the run page.',
+    ko: '{dates}에 보낸 주문은 그 전에 끝나는 {seq}번째 사이클의 주문입니다. 사이클이 끝난 뒤 런 페이지의 "수정 후 기록"으로 그날 체결된 것을 기록하세요.',
+  },
   'ib-cycle-ends-ask': { en: 'Confirm to book this and end the cycle.', ko: '기록하고 사이클을 끝내려면 확인을 누르세요.' },
   'ib-cycle-end-confirm': { en: 'Confirm', ko: '확인' },
   'ib-cycle-end-cancel': { en: 'Cancel', ko: '취소' },
@@ -132,6 +144,10 @@ export const IB_ASSUMED_CATALOG: Record<string, MsgEntry> = {
     ko: '{date}: 체결 여부를 가정할 수 없었습니다. "수정 후 기록"으로 기록하세요',
   },
   'ib-cycle-end-why-wait-close': { en: '{date}: its close is not counted yet', ko: '{date}: 종가가 아직 반영되지 않았습니다' },
+  'ib-cycle-end-why-rows-waiting': {
+    en: '{date}: screenshot rows of that day are still waiting; confirm or reject them on the run page first',
+    ko: '{date}: 그날의 스크린샷 체결이 아직 확인을 기다리고 있습니다. 먼저 런 페이지에서 확인하거나 거절하세요',
+  },
   'ib-cycle-end-why-sale-before-close': {
     en: "{date}: this take-profit sale would sell the last shares and end the cycle. It can be booked once {date}'s close is stored (after about 17:00 New York). Until then the take-profit already counts as assumed filled, when the price candles show its price reached.",
     ko: '{date}: 이 익절 매도는 남은 주식을 모두 팔아 사이클을 끝냅니다. {date}의 종가가 저장된 뒤(뉴욕 시간 약 17:00 이후)에 기록할 수 있습니다. 그때까지는 가격 캔들이 익절가 도달을 보여 주면 익절이 이미 체결된 것으로 가정되어 반영됩니다.',

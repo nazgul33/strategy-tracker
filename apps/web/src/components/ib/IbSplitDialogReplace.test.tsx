@@ -115,7 +115,7 @@ describe('IbSplitDialog: replacing an earlier answer', () => {
     post.json = { id: 11, applied: true, replaced: 4 };
     await h.click('Accept');
     expect(calls).toHaveLength(3);
-    expect(calls[2]!.body).toEqual({ ...ENTRY, replaceAnswer: 4, acceptCycleEnd: true });
+    expect(calls[2]!.body).toEqual({ ...ENTRY, replaceAnswer: 4, acceptCycleEnd: CYCLE_ENDS_BODY.token });
     expect([done, closed]).toEqual([1, 0]);
   });
 

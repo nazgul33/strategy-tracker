@@ -1,5 +1,6 @@
 import { describe, expect, it, spyOn } from 'bun:test'
 import { feeCents } from '@st/core/money'
+import { acceptEnd } from './ib-accept-end'
 import { json } from './http-fakes'
 import { A_COST_PPM, A_DAY, A_NEXT, A_START, DAY_ORDERS, order } from './ib-assumed-fixture'
 import { FRI, assumedHttp, refused, sellAtClose, type AssumedHttp } from './ib-assumed-http-fixture'
@@ -165,7 +166,7 @@ describe('IB "Filled as assumed"', () => {
     await s.sent(A_DAY, [order('sell', 'loc', 'quarter', 310_000n, 3), order('sell', 'limit', 'take-profit', 340_000n, 7)])
     await s.close(A_DAY, 345_000n, 350_000n)
     expect(s.f.ib.cycles).toHaveLength(1)
-    const res = await s.settle(A_DAY, { acceptCycleEnd: true })
+    const res = await acceptEnd((a) => s.settle(A_DAY, a))
     expect(res.body).toMatchObject({ days: [{ date: A_DAY, fills: 2 }], left: [] })
     expect(booked(s)).toEqual([
       [A_DAY, 'sell', 7, 340_000n, fee(340_000n, 7), 'assumed', 'take-profit', 340_000n],

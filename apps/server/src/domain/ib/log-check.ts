@@ -5,6 +5,7 @@ import { endsOnAssumption, waitingClose } from './cycles'
 import { cycleOfLog, planDto, type IbPlanDto } from './day-log'
 import type { IbExpectedSplit } from './expected-split'
 import { isDayHoldOf, type IbParts } from './load'
+import { loggedSeq } from './log-light'
 import { orderDto, sameOrders } from './order-wire'
 import type { IbDayLogRow, IbRefPriceRow } from './repo-types'
 import { sliceOf } from './slice'
@@ -79,7 +80,7 @@ const assumedBefore = (a: IbAssumption, day: string): IbAssumption => ({
  * state holds (`loggedSplitBlock`), and any other row with none: the block is not worked out from the splits stored now.
  */
 export function checkLog(row: IbDayLogRow, parts: IbParts): IbLogCheck {
-  const cycle = cycleOfLog(parts.cycles, row.tradeDate)
+  const cycle = cycleOfLog(parts.cycles, { tradeDate: row.tradeDate, cycleSeq: loggedSeq(row.stateJson) })
   if (!cycle) throw new Error(`ib run ${parts.run.id} has no cycle`)
   const logged = JSON.parse(row.stateJson)
   // A skipped row is written with the plan read before the day hold of its own day, so it is checked without it.

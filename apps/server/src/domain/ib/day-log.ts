@@ -2,6 +2,7 @@ import { IB_ENGINE_VERSION, tenthsText, type IbExplainStep } from '@st/strategie
 import type { IbAssumedDayLine, IbOrdersEarly, IbOrdersView } from '@st/telegram/ib'
 import type { IbAssumedDayView, IbAssumedRowView } from './assumed-views'
 import type { IbParts } from './load'
+import { loggedSeq } from './log-light'
 import { orderDto, type IbOrderDto } from './order-wire'
 import type { IbCycleRow, IbDayLogRow, IbLogKind, IbRunRow, NewIbDayLog } from './repo-types'
 import type { IbSplitBlockDto } from './split-block'
@@ -34,17 +35,20 @@ export const wire = (x: unknown): string => JSON.stringify(x, (_k, v) => (typeof
 
 export const planDto = (plan: IbPlanView): IbPlanDto => JSON.parse(wire(plan))
 
-/** The cycle a log row of `tradeDate` belongs to: the last one that started on or before that day, else the first. */
-export const cycleOfLog = <C extends { startDate: string }>(cycles: readonly C[], tradeDate: string): C | undefined =>
-  [...cycles].reverse().find((c) => c.startDate <= tradeDate) ?? cycles[0]
+/**
+ * The cycle a log row belongs to: the one its state names (`cycleSeq`) when the run has it; a row that names none, or one the run does not
+ * have, goes by its date: the last cycle that started on or before `tradeDate`, else the first.
+ */
+export const cycleOfLog = <C extends { startDate: string; seq: number }>(cycles: readonly C[], row: { tradeDate: string; cycleSeq: number | null }): C | undefined =>
+  cycles.find((c) => c.seq === row.cycleSeq) ?? [...cycles].reverse().find((c) => c.startDate <= row.tradeDate) ?? cycles[0]
 
 /**
  * Where a log row stands. It is checkable only in the latest cycle of a run that is not closed, and only when it was written by this engine:
  * an ended cycle stands on its own records, whatever the stored prices become, and says which splits came after it; a row of another engine
  * version was written under rules that no longer exist. Both say which splits came after the cycle.
  */
-export function logStanding(r: Pick<IbDayLogRow, 'tradeDate' | 'engineVersion'>, ctx: IbLogContext): Pick<IbLogDto, 'checkable' | 'laterSplits'> {
-  const cycle = cycleOfLog(ctx.cycles, r.tradeDate)
+export function logStanding(r: Pick<IbDayLogRow, 'tradeDate' | 'engineVersion' | 'stateJson'>, ctx: IbLogContext): Pick<IbLogDto, 'checkable' | 'laterSplits'> {
+  const cycle = cycleOfLog(ctx.cycles, { tradeDate: r.tradeDate, cycleSeq: loggedSeq(r.stateJson) })
   return { checkable: !ctx.runClosed && cycle?.ended === false && r.engineVersion === IB_ENGINE_VERSION, laterSplits: cycle?.laterSplits ?? [] }
 }
 

@@ -3,6 +3,7 @@
 // A request that fails without a refusal may have booked the day: the page is asked to re-read and the dialog stays open.
 import { useRef, useState, type FormEvent } from 'react';
 
+import { ApiError } from '../../api';
 import { ibApi } from '../../api.ib';
 import type { IbAssumedDayDto, IbAssumedRowDto, IbSettleFillInput, IbTakeProfitType } from '../../api.ib.types';
 import { autoFeeUsd } from '../../autofee';
@@ -11,6 +12,7 @@ import { useT } from '../../i18n';
 import { Button, Modal, TableWrap, Th } from '../ui';
 import { ibWriteErrorText } from './cycleEndText';
 import { IbAssumedOrders } from './IbAssumedOrders';
+import { IbEarlyLossStep } from './IbEarlyLossStep';
 import { IbAssumedLine, type IbAssumedLineState as Line, type IbAssumedLineText as LineText } from './IbAssumedLine';
 import { needsReread } from './ibAssumedText';
 import { ibFillChecks, type IbFillField } from './ibFillChecks';
@@ -69,6 +71,7 @@ export function IbAssumedDialog({ runId, day, closePending = false, costPpm, tak
   // `busy` is the state of the render a handler was made in; this also stops a second call made before the next render.
   const sending = useRef(false);
   const { withAccept, dialog: cycleEndDialog } = useCycleEndAccept();
+  const [lost, setLost] = useState<{ fills: IbSettleFillInput[]; dates: string[]; token: string | undefined } | null>(null);
   const date = isoDate(day.date);
   const afterCloseBox = takeProfitType === 'normal';
   const hasBox = (line: Line): boolean => afterCloseBox && line.orderKind === 'take-profit';
@@ -119,18 +122,31 @@ export function IbAssumedDialog({ runId, day, closePending = false, costPpm, tak
     return fills;
   };
 
-  const send = async (fills: IbSettleFillInput[]) => {
+  // A 409 `ib-early-sale-lost` (another day's early sale would stop counting) opens the early-loss step; "Save anyway" sends the same fills again
+  // (`early`) with `acceptEarlyLoss`, and with the token of the cycle end accepted before it.
+  const send = async (fills: IbSettleFillInput[], early?: { token: string | undefined }) => {
     if (sending.current) return;
     sending.current = true;
     setBusy(true);
     setError(null);
+    // The step makes room for what the re-send may answer (a changed cycle end shows its warning on top, alone).
+    if (early !== undefined) setLost(null);
+    let sent = early?.token;
     try {
-      const booked = await withAccept((acceptCycleEnd) => ibApi.settleByHand(runId, date, fills, { acceptCycleEnd }));
+      const booked = await withAccept((acceptCycleEnd) => {
+        sent = acceptCycleEnd ?? early?.token;
+        return ibApi.settleByHand(runId, date, fills, { acceptCycleEnd: sent, ...(early === undefined ? {} : { acceptEarlyLoss: true }) });
+      }, early?.token);
       // Cancelled at the warning: nothing was booked.
       if (booked === null) return;
       onSaved({ resent: booked.resent, delivered: booked.delivered });
       onClose();
     } catch (err) {
+      if (early === undefined && err instanceof ApiError && err.code === 'ib-early-sale-lost') {
+        const dates = Array.isArray(err.body.dates) ? err.body.dates.filter((x): x is string => typeof x === 'string') : [];
+        setLost({ fills, dates, token: sent });
+        return;
+      }
       // Anything but a refusal may have booked the day, and two refusals say the page is stale: the page re-reads behind the
       // dialog, which stays open with the error.
       if (needsReread(err)) onSaved({ resent: false, delivered: false });
@@ -140,6 +156,10 @@ export function IbAssumedDialog({ runId, day, closePending = false, costPpm, tak
       setBusy(false);
     }
   };
+
+  const earlyStep = lost !== null && (
+    <IbEarlyLossStep dates={lost.dates} deleting={false} busy={busy} onAccept={() => void send(lost.fills, { token: lost.token })} onCancel={() => setLost(null)} />
+  );
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -184,6 +204,7 @@ export function IbAssumedDialog({ runId, day, closePending = false, costPpm, tak
           </div>
         </Modal>
         {cycleEndDialog}
+        {earlyStep}
       </>
     );
   }
@@ -247,6 +268,7 @@ export function IbAssumedDialog({ runId, day, closePending = false, costPpm, tak
         </form>
       </Modal>
       {cycleEndDialog}
+      {earlyStep}
     </>
   );
 }

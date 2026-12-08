@@ -70,6 +70,8 @@ export interface MessageSpec {
   how?: string
   /** A day the books cannot carry what its close implies: the one line that says so, then the settle line without the button. */
   flagged?: ISODate
+  /** The run the message is about, when it is not the fills step's (IBFV). */
+  run?: { name: string; ticker: string }
 }
 
 /** One orders message of the story, whole, in the order the renderer writes it: first buy, or first half of normal mode. */
@@ -79,7 +81,7 @@ export function ordersMessage(o: MessageSpec): string {
   const explained = o.flagged !== undefined ? [t('ib-assumed-flag-misfit', 'en', { date: o.flagged }), t('ib-assumed-days-how-nobutton', 'en')]
     : o.blocks !== undefined ? [...o.blocks.flat(), t(o.how ?? 'ib-assumed-days-how', 'en')] : []
   return [
-    t('ib-orders-head', 'en', { name: 'E2E IB fills', ticker: 'IBFV', date: o.date, cycle: o.cycle }),
+    t('ib-orders-head', 'en', { name: o.run?.name ?? 'E2E IB fills', ticker: o.run?.ticker ?? 'IBFV', date: o.date, cycle: o.cycle }),
     ...(o.replace === true ? [t('ib-orders-replace', 'en')] : []),
     ...explained,
     t('ib-mode', 'en', { mode: t(held ? 'ib-day-first-half' : 'ib-day-first-buy', 'en') }),

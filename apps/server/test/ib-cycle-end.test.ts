@@ -134,7 +134,7 @@ describe('endsCycleAfter', () => {
     const quarter = await holdingTen()
     await quarter.sent(A_DAY, [TAKE_PROFIT])
     await quarter.fill('sell', 10, 340_000n, A_DAY, 'quarter')
-    expect(await endOn(quarter, A_DAY, [A_DAY], null)).toEqual({ ends: { endsOn: A_NEXT, seq: 1, book: [] } })
+    expect(await endOn(quarter, A_DAY, [A_DAY], null)).toEqual({ ends: { endsOn: A_NEXT, seq: 1, book: [], leaves: [] } })
 
     // Once the close is stored, the take-profit sell-out is an end that books its day (the take-profit is the booked fill, so nothing else fills).
     const later = await holdingTen()

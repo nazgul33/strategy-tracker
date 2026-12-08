@@ -1,9 +1,10 @@
 // Wire shapes of the cycle-end refusals and the settle record of the IB routes (apps/server/src/domain/ib/cycle-end*.ts, settle*.ts).
 import type { IbOrderKind, IbSide } from './api.ib.types';
 
-/** What a write may carry: each flag goes into the body only when true. */
+/** What a write may carry: the token of the cycle-end warning the owner accepted, the day "Confirm all" named, and the early-loss flag (only when true). */
 export interface IbAccept {
-  acceptCycleEnd?: boolean;
+  acceptCycleEnd?: string;
+  acceptCycleEndOn?: string;
   acceptEarlyLoss?: boolean;
 }
 
@@ -18,13 +19,17 @@ export interface IbCycleEndDto {
   endsOn: string;
   seq: number;
   book: IbCycleEndBookDto[];
+  /** Names the end and its book: Accept sends it back, and the server answers the warning again when the run changed. */
+  token: string;
+  /** The trade dates of the orders sent for the ending cycle on or after the end morning; they belong to the next cycle. */
+  leaves: string[];
 }
 
 /** The body of a 422 `ib-cycle-end-blocked`: the days that cannot be booked as assumed yet. */
 export interface IbCycleEndBlockedDto {
   endsOn: string;
   seq: number;
-  days: { date: string; why: 'flagged' | 'wait-close' | 'sale-before-close'; flag?: string }[];
+  days: { date: string; why: 'flagged' | 'wait-close' | 'sale-before-close' | 'rows-waiting'; flag?: string }[];
 }
 
 /** The newest settle record of a run's latest cycle: what the Undo offers to take back. */
@@ -35,5 +40,5 @@ export interface IbLastSettleDto {
   fills: number;
   at: string;
   undoable: boolean;
-  blockedBy: 'ended-cycle' | 'later-entry' | null;
+  blockedBy: 'ended-cycle' | 'later-entry' | 'ends-cycle' | 'books' | null;
 }

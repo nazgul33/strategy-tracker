@@ -13,6 +13,16 @@ export interface IbLogLightRaw {
   refPrice: string | null; refSource: string | null; lastClose: string | null
 }
 
+/** The integer `cycleSeq` a stored state holds (what the database reads in SQL); null for any other value, a state without one and a state that is not JSON. */
+export function loggedSeq(stateJson: string): number | null {
+  try {
+    const seq = (JSON.parse(stateJson) as { cycleSeq?: unknown } | null)?.cycleSeq
+    return typeof seq === 'number' && Number.isInteger(seq) ? seq : null
+  } catch {
+    return null
+  }
+}
+
 const price = (v: string | null): bigint | null => (v !== null && /^\d+$/.test(v) ? BigInt(v) : null)
 
 export function lightFields(raw: IbLogLightRaw): Pick<IbLogLight, 'stateKind' | 'reverseDay' | 't' | 'refPrice' | 'refSource' | 'lastClose'> {

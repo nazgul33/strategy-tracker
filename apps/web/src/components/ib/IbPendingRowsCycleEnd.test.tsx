@@ -36,7 +36,7 @@ afterAll(() => {
 });
 
 const en = (key: string, params?: Record<string, string | number>) => lookup('en', key, params);
-const ENDS = { date: '2026-12-10', endsOn: '2026-12-10', seq: 2, book: CYCLE_ENDS_BODY.book };
+const ENDS = { date: '2026-12-10', endsOn: '2026-12-10', seq: 2, book: CYCLE_ENDS_BODY.book, token: CYCLE_ENDS_BODY.token, leaves: [] };
 const STOPPED: IbConfirmAllResult = {
   confirmed: 1,
   refused: [],
@@ -120,7 +120,7 @@ describe('IbPendingRows cycle end', () => {
     await h.click('Accept');
     expect(calls).toHaveLength(2);
     expect(calls[1]!.url).toBe('/api/ib/runs/5/pending/41/confirm');
-    expect(calls[1]!.body).toEqual({ ...SEEN_41, acceptCycleEnd: true });
+    expect(calls[1]!.body).toEqual({ ...SEEN_41, acceptCycleEnd: CYCLE_ENDS_BODY.token });
     expect(byId('ibCycleEnd')).toBeNull();
     expect(text('ibPendingResent')).toBe(en('ib.assumed.resultResent'));
     expect(changed).toBe(1);
@@ -150,7 +150,7 @@ describe('IbPendingRows cycle end', () => {
     await h.click('Accept');
     const seen = { seen: { label: 'as-expected', kind: 'main', marked: false } };
     expect(calls[0]!.body).toEqual({ ...seen, keepImage: true });
-    expect(calls[1]!.body).toEqual({ ...seen, keepImage: true, acceptCycleEnd: true });
+    expect(calls[1]!.body).toEqual({ ...seen, keepImage: true, acceptCycleEnd: CYCLE_ENDS_BODY.token });
   });
 
   it('a 422 ib-cycle-end-blocked is worded with its days under the row', async () => {
@@ -180,7 +180,7 @@ describe('IbPendingRows cycle end', () => {
     confirmAll.json = DONE;
     await h.click('Accept');
     expect(calls).toHaveLength(2);
-    expect(calls[1]!.body).toEqual({ acceptCycleEnd: true });
+    expect(calls[1]!.body).toEqual({ acceptCycleEnd: ENDS.token, acceptCycleEndOn: ENDS.date });
     expect(byId('ibCycleEnd')).toBeNull();
     expect(lines()).toEqual([en('ib.confirmAll.booked', { n: 3 }), en('ib.assumed.resultResent')]);
     expect(changed).toBe(1);
@@ -220,7 +220,7 @@ describe('IbPendingRows cycle end', () => {
     confirmAll.json = { ...STOPPED, cycleEnds: { ...ENDS, date: '2026-12-11', endsOn: '2026-12-11', seq: 3 } };
     await h.click('Accept');
     expect(calls).toHaveLength(2);
-    expect(calls[1]!.body).toEqual({ acceptCycleEnd: true });
+    expect(calls[1]!.body).toEqual({ acceptCycleEnd: ENDS.token, acceptCycleEndOn: ENDS.date });
     expect(byId('ibCycleEnd')).toBeNull();
     expect(lines()).toEqual([en('ib.confirmAll.booked', { n: 2 }), 'Stopped at 2026-12-11: booking it ends cycle 3.']);
     expect(changed).toBe(1);

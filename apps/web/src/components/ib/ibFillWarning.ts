@@ -1,6 +1,6 @@
 // The warnings of the fill dialog: booking a typed fill settles its day (and the day's assumed fills stop counting), a take-profit typed
 // for an order another filled order answers, and a fill whose edit puts the day it alone settles back on assumed fills.
-import type { IbAssumedDayDto, IbEarlyDto, IbFillDto } from '../../api.ib.types';
+import type { IbAssumedDayDto, IbEarlyDto, IbFillDto, IbOrderDto } from '../../api.ib.types';
 import type { Translate } from '../../errortext';
 import { isoDate, priceToMyriadths } from '../../format';
 import { ungroupUsd } from '../../usd';
@@ -66,19 +66,36 @@ export function fillUnsettleWarning(
   return leaves ? t('ib.fill.unsettles', { date }) : null;
 }
 
+function orderDayWarning(
+  t: Translate,
+  day: { date: string; orders: readonly IbOrderDto[] } | undefined,
+  chosen: { filledOn: string; shares: number; price: string },
+): string | null {
+  if (day === undefined || day.orders.some((o) => isTakeProfit(o.kind) && o.shares === chosen.shares)) return null;
+  const others = day.orders.filter((o) => o.side === 'sell' && !isTakeProfit(o.kind) && o.shares === chosen.shares);
+  if (others.length === 0) return null;
+  const typed = priceToMyriadths(ungroupUsd(chosen.price));
+  const named = (typed !== null && others.find((o) => o.price === typed)) || others[0]!;
+  return t('ib.fill.takeProfitOtherOrderDay', { date: day.date, order: orderLineText(t, named), shares: chosen.shares });
+}
+
 /**
  * Decision 2: a take-profit sell typed on an unflagged assumed day whose take-profit order is not assumed filled for those shares, while another
  * sell order of that day is assumed filled for them: the fill probably answers that order, and as a take-profit it would be counted next to it.
  * `price` is the typed text; the order named among several is the one whose fill price or price equals it, else the first sent.
+ * A date that is no assumed day but has orders (`orderDays`: the order day and the day not counted yet) warns before the day is counted: a sell
+ * order of that day that is not a take-profit has the typed shares, and the day's take-profit order has other shares or was not sent.
  */
 export function takeProfitOtherWarning(
   t: Translate,
   days: readonly IbAssumedDayDto[],
   chosen: { side: string; orderKind: string; filledOn: string; shares: number; price: string },
+  orderDays?: readonly { date: string; orders: readonly IbOrderDto[] }[],
 ): string | null {
   if (chosen.side !== 'sell' || !isTakeProfit(chosen.orderKind)) return null;
   const day = days.find((d) => d.date === chosen.filledOn);
-  if (day === undefined || day.flag !== null) return null;
+  if (day === undefined) return orderDayWarning(t, orderDays?.find((d) => d.date === chosen.filledOn), chosen);
+  if (day.flag !== null) return null;
   const filledFor = (row: IbAssumedDayDto['rows'][number]) => row.outcome === 'filled' && row.shares === chosen.shares;
   if (day.rows.some((row) => isTakeProfit(row.kind) && filledFor(row))) return null;
   const others = day.rows.filter((row) => row.side === 'sell' && !isTakeProfit(row.kind) && filledFor(row));

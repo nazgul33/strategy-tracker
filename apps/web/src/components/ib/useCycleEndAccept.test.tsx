@@ -12,6 +12,7 @@ const { act } = await import('react');
 const { ApiError } = await import('../../api');
 const { useCycleEndAccept } = await import('./useCycleEndAccept');
 
+const TOKEN = CYCLE_ENDS_BODY.token;
 const d = React.createElement;
 const h = vrDialogHelpers(act);
 
@@ -32,8 +33,8 @@ describe('useCycleEndAccept', () => {
   let result: { value: unknown } | { error: unknown } | null;
   // The type of `result` as the closures leave it (the compiler narrows a `let` assigned in the test body).
   const outcome = (): { value: unknown } | { error: unknown } | null => result;
-  let flags: boolean[];
-  let next: (accept: boolean) => Promise<string>;
+  let flags: (string | undefined)[];
+  let next: (accept: string | undefined) => Promise<string>;
 
   function Probe() {
     const { withAccept, dialog } = useCycleEndAccept();
@@ -52,8 +53,8 @@ describe('useCycleEndAccept', () => {
     await act(async () => void run());
     await h.flush();
   };
-  const refuse = (accept: boolean) =>
-    accept ? Promise.resolve('booked') : Promise.reject(new ApiError(409, 'ib-cycle-ends', CYCLE_ENDS_BODY));
+  const refuse = (accept: string | undefined) =>
+    accept !== undefined ? Promise.resolve('booked') : Promise.reject(new ApiError(409, 'ib-cycle-ends', CYCLE_ENDS_BODY));
   const dialogText = () => document.querySelector('[role="dialog"]')?.textContent;
 
   beforeEach(async () => {
@@ -71,14 +72,14 @@ describe('useCycleEndAccept', () => {
     container.remove();
   });
 
-  it('a 409 ib-cycle-ends opens the dialog with the days; Accept repeats the same call with acceptCycleEnd true', async () => {
+  it('a 409 ib-cycle-ends opens the dialog with the days; Accept repeats the same call with the token of the 409', async () => {
     await start();
-    expect(flags).toEqual([false]);
+    expect(flags).toEqual([undefined]);
     expect(dialogText()).toContain(CYCLE_END_TEXT.title);
     expect(dialogText()).toContain(CYCLE_END_TEXT.days[0]!);
     expect(outcome()).toBeNull();
     await h.click('Accept');
-    expect(flags).toEqual([false, true]);
+    expect(flags).toEqual([undefined, TOKEN]);
     expect(outcome()).toEqual({ value: 'booked' });
     expect(dialogText()).toBeUndefined();
   });
@@ -86,7 +87,7 @@ describe('useCycleEndAccept', () => {
   it('Cancel resolves null with one call made', async () => {
     await start();
     await h.click('Cancel');
-    expect(flags).toEqual([false]);
+    expect(flags).toEqual([undefined]);
     expect(outcome()).toEqual({ value: null });
     expect(dialogText()).toBeUndefined();
   });
@@ -94,7 +95,7 @@ describe('useCycleEndAccept', () => {
   it('a write that needs no warning resolves at once, with no dialog', async () => {
     next = () => Promise.resolve('done');
     await start();
-    expect(flags).toEqual([false]);
+    expect(flags).toEqual([undefined]);
     expect(outcome()).toEqual({ value: 'done' });
     expect(dialogText()).toBeUndefined();
   });
@@ -105,7 +106,7 @@ describe('useCycleEndAccept', () => {
       flags = [];
       next = () => Promise.reject(err);
       await start();
-      expect(flags).toEqual([false]);
+      expect(flags).toEqual([undefined]);
       expect(outcome()).toEqual({ error: err });
       expect(dialogText()).toBeUndefined();
     }
@@ -113,23 +114,23 @@ describe('useCycleEndAccept', () => {
 
   it('an error of the accepted call rejects, and the dialog is gone', async () => {
     const failure = new ApiError(422, 'ib-cycle-end-blocked');
-    next = (accept) => (accept ? Promise.reject(failure) : refuse(false));
+    next = (accept) => (accept !== undefined ? Promise.reject(failure) : refuse(undefined));
     await start();
     await h.click('Accept');
-    expect(flags).toEqual([false, true]);
+    expect(flags).toEqual([undefined, TOKEN]);
     expect(outcome()).toEqual({ error: failure });
     expect(dialogText()).toBeUndefined();
   });
 
   it('keeps the dialog, busy, while the accepted call runs', async () => {
     let release: (v: string) => void = () => {};
-    next = (accept) => (accept ? new Promise<string>((resolve) => (release = resolve)) : refuse(false));
+    next = (accept) => (accept !== undefined ? new Promise<string>((resolve) => (release = resolve)) : refuse(undefined));
     await start();
     await h.click('Accept');
     expect(dialogText()).toContain(CYCLE_END_TEXT.title);
     expect(h.findButton('Cancel')!.disabled).toBe(true);
     await h.click('Accept').catch(() => {});
-    expect(flags).toEqual([false, true]);
+    expect(flags).toEqual([undefined, TOKEN]);
     await act(async () => release('booked'));
     await h.flush();
     expect(outcome()).toEqual({ value: 'booked' });

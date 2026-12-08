@@ -5,7 +5,7 @@ import { renderIbCycleEnds } from '@st/telegram/ib'
 import { logIbPlan } from '../src/domain/ib/resend'
 import { nyNowOf } from '../src/domain/ib/order-day'
 import { makeIbActions } from '../src/wire/ib-actions'
-import { TUE_0415, TUE_AM, fillsSetup, logged, threeDays, type FillsSetup } from './ib-actions-fixture'
+import { TUE_0415, TUE_AM, confirmDataOf, fillsSetup, logged, threeDays, type FillsSetup } from './ib-actions-fixture'
 import { A_DAY, A_NEXT, A_START, A_TICKER, order } from './ib-assumed-fixture'
 import { FRI, WED, sellAtClose } from './ib-assumed-http-fixture'
 import { IB_PREV, IB_TODAY, addIbRun } from './ib-day-fixture'
@@ -15,14 +15,17 @@ const SOLD_OUT = 'Tq  TQQQ — Booked as assumed: 2026-12-07 (2 fills).'
 const fillsButton = (runId: number, through: string) => [{ text: 'Filled as assumed', callback_data: `ib:f:${runId}:${through}` }]
 
 /** The warning a press of `through` gets when it sells the run out on Monday: the day booked with its two assumed fills, under Confirm and Cancel. */
-function sellOutWarning(runId: number, through: string) {
+function sellOutWarning(runId: number, through: string, token: string) {
   const text = renderIbCycleEnds({
     name: 'Tq', ticker: 'TQQQ', seq: 1, endsOn: A_NEXT,
     book: [{ date: A_DAY, fills: [{ side: 'sell', kind: 'take-profit', shares: 7, price: 340_000n }, { side: 'sell', kind: 'quarter', shares: 3, price: 345_000n }] }],
   }, 'en')
   const labels = { confirm: 'Confirm', cancel: 'Cancel' }
-  return { text, extra: { reply_markup: buildIbCycleEndKeyboard(runId, `ib:fc:${runId}:${through}`, labels) } }
+  return { text, extra: { reply_markup: buildIbCycleEndKeyboard(runId, `ib:fc:${runId}:${through}:${token}`, labels) } }
 }
+
+/** The token on the Confirm data of the first message sent: the warning's. */
+const tokenOf = (s: FillsSetup): string => confirmDataOf(s.messages[0]!).split(':')[4]!
 
 /**
  * Tuesday 2026-12-08. The run holds 10 shares, and both sells sent on Monday are assumed filled, so the cycle looks ended and waits: the
@@ -71,7 +74,7 @@ describe('onIbAction: the orders after "Filled as assumed"', () => {
     // The first press only warns: one message with Confirm and Cancel, and nothing is booked or sent.
     const stored = s.stored()
     expect(await logged(() => s.press(A_DAY, 'c9'))).toEqual([])
-    expect(s.messages).toEqual([{ chatId: 'c9', ...sellOutWarning(s.runId, A_DAY) }])
+    expect(s.messages).toEqual([{ chatId: 'c9', ...sellOutWarning(s.runId, A_DAY, tokenOf(s)) }])
     expect(s.stored()).toEqual(stored)
     expect(await logged(() => s.confirm(A_DAY, 'c9'))).toEqual([])
     expect(s.f.ib.cycles).toHaveLength(2)
@@ -108,7 +111,7 @@ describe('onIbAction: the orders after "Filled as assumed"', () => {
   test('before 04:30 (no reference price stored for the order day) no orders are sent', async () => {
     const s = await soldOutOnMonday(TUE_0415, { ref: false })
     await s.press(A_DAY)
-    expect(s.messages).toEqual([{ chatId: 'c1', ...sellOutWarning(s.runId, A_DAY) }])
+    expect(s.messages).toEqual([{ chatId: 'c1', ...sellOutWarning(s.runId, A_DAY, tokenOf(s)) }])
     await s.confirm(A_DAY)
     // The cycle ended and the next one is open, but its orders are not final before the job stores the day's reference price.
     expect(s.f.ib.cycles).toHaveLength(2)

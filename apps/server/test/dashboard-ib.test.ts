@@ -160,6 +160,18 @@ describe('loadDashboard: infinite buying', () => {
     expect(await load()).toEqual([[id, 0], [other, 1]])
   })
 
+  test('the dashboard after an unread sell-out counts cycle 2', async () => {
+    const f = makeFakes()
+    const id = await f.repos.ibRunRepo.create(ibInput('I'))
+    await f.repos.ibFillRepo.insert(buy(id, 9, 110_000n))
+    await f.repos.ibFillRepo.insert({ ...buy(id, 9, 120_000n), side: 'sell', filledOn: '2026-11-04' })
+    await f.repos.priceHistoryRepo.upsertMany([{ ticker: 'TQQQ', tradeDate: '2026-11-25', close: 120_000n }])
+    expect(f.ib.cycles).toHaveLength(1)
+    const d = await loadDashboard({ repos: f.repos, today: TODAY, expectedClose: EXPECTED, ibAssumeBefore: ORDER_DAY })
+    expect(d.groups[2].runs[0]).toMatchObject({ id, shares: 0, cashCents: 200_900, valueCents: 200_900, waiting: 0 })
+    expect(f.ib.cycles).toMatchObject([{ seq: 1 }, { seq: 2, startDate: '2026-11-05', poolCents: 200_000, surplusCents: 900 }])
+  })
+
   test('paused runs are loaded and closed runs are not; reading writes nothing', async () => {
     const f = makeFakes()
     const paused = await f.repos.ibRunRepo.create(ibInput('P'))

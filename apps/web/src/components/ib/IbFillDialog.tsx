@@ -2,7 +2,7 @@
 // one; the server decides whether the cycle of the date still takes changes.
 import { useState, type FormEvent } from 'react';
 import { ibApi } from '../../api.ib';
-import type { IbAssumedDayDto, IbEarlyDto, IbFillDto, IbFillInput, IbSide, IbTakeProfitType } from '../../api.ib.types';
+import type { IbAssumedDayDto, IbEarlyDto, IbFillDto, IbFillInput, IbOrderDto, IbSide, IbTakeProfitType } from '../../api.ib.types';
 import { autoFeeUsd } from '../../autofee';
 import { centsToUsdText, isoDate, priceInputValue } from '../../format';
 import { useT } from '../../i18n';
@@ -28,6 +28,8 @@ export interface IbFillDialogProps {
   early?: IbEarlyDto[];
   /** The open assumed days with their rows (`plan.assumedDays`): the warning for a take-profit typed against another filled order reads them. */
   assumedDays?: IbAssumedDayDto[];
+  /** The orders of the order day and of the day not counted yet: the same warning, for a take-profit typed on a day that is no assumed day yet. */
+  orderDays?: { date: string; orders: IbOrderDto[] }[];
   /** The days that only booked fills keep settled (`detail.settledByFills`): the warning for a fill that alone settles its day reads them. */
   settledByFills?: { date: string; fillIds: number[] }[];
   /** The run's take-profit type: only a run whose take-profit is `normal` has the "Filled after the close" box. */
@@ -38,7 +40,7 @@ export interface IbFillDialogProps {
   onSaved: () => void;
 }
 
-export function IbFillDialog({ runId, costPpm, fillDate, fill, warnDays, early, assumedDays, settledByFills, takeProfitType, startOnDelete = false, onClose, onSaved }: IbFillDialogProps) {
+export function IbFillDialog({ runId, costPpm, fillDate, fill, warnDays, early, assumedDays, orderDays, settledByFills, takeProfitType, startOnDelete = false, onClose, onSaved }: IbFillDialogProps) {
   const t = useT();
   const [side, setSide] = useState<IbSide>(fill?.side ?? 'buy');
   const [shares, setShares] = useState(fill ? String(fill.shares) : '');
@@ -96,7 +98,7 @@ export function IbFillDialog({ runId, costPpm, fillDate, fill, warnDays, early, 
   const warnings = [
     fillSettleWarning(t, warnDays ?? [], { filledOn, orderKind }, fill, early),
     unsettles,
-    takeProfitOtherWarning(t, assumedDays ?? [], { side, orderKind, filledOn, shares: sharesTyped, price }),
+    takeProfitOtherWarning(t, assumedDays ?? [], { side, orderKind, filledOn, shares: sharesTyped, price }, orderDays),
   ].filter((w): w is string => w !== null);
 
   const errorLine = error !== null && (

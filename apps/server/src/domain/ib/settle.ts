@@ -2,14 +2,14 @@ import { DomainError, type ISODate } from '@st/core'
 import type { IbOrder } from '@st/strategies/infinite-buying'
 import { withRunLock } from '../run-lock'
 import { assumption, type IbAssumedDay, type IbAssumedFlag, type IbAssumption } from './assumed'
-import { parseIbFill, withFee } from './booking'
-import { assumedFillsOf, bookDays, endsCycleAfter, horizonOf } from './cycle-end'
+import { checkEarlyLoss, parseIbFill, waitingDaysOf, withFee, type IbBookDeps } from './booking'
+import { acceptsEnd, assumedFillsOf, cycleEndsError, endsCycleAfter, horizonOf, settleFirstEnd, type IbEnds } from './cycle-end'
 import { placeOfFill } from './fill-place'
-import { beginWrite, checkWrite, cycleEndMorning, endWrite, isIsoDate, landing, wouldBeFills } from './entry'
+import { beginWrite, checkWrite, endMorningOfSlice, endWrite, isIsoDate, landing, wouldBeFills } from './entry'
 import { bookedSliceOf, type IbParts } from './load'
 import type { IbCycleRow, IbRunRow, IbSettledHow, NewIbFill } from './repo-types'
 import type { IbReadDeps } from './runs'
-import { IbCycleEndBlockedError, IbCycleEndsError, type IbWriteAccept } from './write-errors'
+import { IbCycleEndBlockedError, type IbWriteAccept } from './write-errors'
 
 export { assumedFillsOf }
 
@@ -36,14 +36,8 @@ function leftDays(a: IbAssumption, settled: ReadonlySet<ISODate>, from?: ISODate
   return JSON.stringify([a.notCountedYet, days.map((d) => [d.date, d.flag, d.fills.map((f) => [f.side, f.shares, f.price.toString(), f.feeCents])])])
 }
 
-/** The settle has committed: when the next cycle cannot be opened now the failure is logged, the settle still answers, and the next read opens it. */
-export async function openNextCycle(run: IbRunRow, deps: IbReadDeps, target: ISODate): Promise<void> {
-  try {
-    await endWrite(run, deps, target)
-  } catch (e) {
-    console.error('ib cycle after a settle or an undo failed:', { runId: run.id }, String(e))
-  }
-}
+/** The settle or an undo has committed: `endWrite` opens the next cycle, or logs why it could not. */
+export const openNextCycle = endWrite
 
 /**
  * The morning on which the cycle would end once the assumed fills of `days` are booked, null when it does not end by `target`.
@@ -51,7 +45,7 @@ export async function openNextCycle(run: IbRunRow, deps: IbReadDeps, target: ISO
  */
 function endAfterBooking(parts: IbParts, cycle: IbCycleRow, days: readonly IbAssumedDay[], target: ISODate): ISODate | null {
   const slice = bookedSliceOf(settledParts(parts, days.map((d) => d.date), 'assumed', assumedFillsOf(parts.run.id, days)), cycle)
-  return cycleEndMorning(slice, slice.fills, slice.corrections, target)
+  return endMorningOfSlice(slice, target)
 }
 
 /**
@@ -96,8 +90,9 @@ export function settleAsAssumed(run: IbRunRow, through: unknown, deps: IbReadDep
     if (end !== null && 'blocked' in end) throw new IbCycleEndBlockedError(end.blocked.endsOn, end.blocked.seq, end.blocked.days)
     // Ruling B adds no day here: every unflagged day before the end morning is among `settled`, and a flagged one blocks the end.
     const endsAt = end === null ? undefined : end.ends.endsOn
-    if (end !== null && accept?.acceptCycleEnd !== true) {
-      throw new IbCycleEndsError(end.ends.endsOn, end.ends.seq, bookDays(settled.filter((d) => d.date < end.ends.endsOn)))
+    if (end !== null) {
+      const asked = { ...end.ends, book: settled.filter((d) => d.date < end.ends.endsOn) }
+      if (!acceptsEnd(accept, asked)) throw cycleEndsError(asked)
     }
     const settledDates = new Set(dates)
     if (leftDays(now, settledDates, endsAt) !== leftDays(assumption(then, cycle), settledDates, endsAt)) throw new DomainError('ib-settle-flagged-first')
@@ -129,8 +124,11 @@ function limitFirst(fills: NewIbFill[], orders: readonly IbOrder[]): NewIbFill[]
  * order day is not one). A close stored later changes nothing: the mark settles the day. Each fill is read as a typed fill is, with `day` as its date whatever the
  * body says. The mark settles the day whatever the fills are, so its own assumed fills are gone from the would-be state.
  * The fills are stored limit orders first (`limitFirst`), so that the lines of the assumed fills leave the average where it was.
+ * Fills that need the assumed buys of earlier days end the cycle with those days booked, when they sell it out (`settleFirstEnd`).
+ * After the cycle-end step the early-sale check (`checkEarlyLoss`, on the books `settleFirstEnd` answers on that path) names another day's early
+ * sale that would stop counting (`IbEarlyLostError`) unless `accept` has `acceptEarlyLoss`; the settled day's own is left out.
  */
-export function settleByHand(run: IbRunRow, day: string, body: unknown, deps: IbReadDeps, accept?: Pick<IbWriteAccept, 'acceptCycleEnd'>): Promise<number[]> {
+export function settleByHand(run: IbRunRow, day: string, body: unknown, deps: IbBookDeps, accept?: Pick<IbWriteAccept, 'acceptCycleEnd' | 'acceptEarlyLoss'>): Promise<number[]> {
   return withRunLock(run.id, async () => {
     if (!isIsoDate(day)) throw new DomainError('invalid-date')
     const given: unknown = (body as { fills?: unknown } | null | undefined)?.fills
@@ -150,15 +148,29 @@ export function settleByHand(run: IbRunRow, day: string, body: unknown, deps: Ib
       return { runId: run.id, ...withFee(parsed, cycle.costPpm), source: 'manual', orderPrice: null, dayPart }
     }), orders)
     const then = settledParts(parts, [day], 'manual', fills)
-    checkWrite(parts, then, cycle, day, target)
     // The day is settled by its mark whatever the fills are, so a sale among them is never held to the close (`saleDay` null).
-    const end = endsCycleAfter(then, cycle, horizonOf(target, [day]), null)
-    if (end !== null && 'blocked' in end) throw new IbCycleEndBlockedError(end.blocked.endsOn, end.blocked.seq, end.blocked.days)
-    if (end !== null && accept?.acceptCycleEnd !== true) throw new IbCycleEndsError(end.ends.endsOn, end.ends.seq, bookDays(end.ends.book))
-    const book = end === null ? [] : end.ends.book
+    const horizon = horizonOf(target, [day])
+    let ends: IbEnds | null
+    let after = then
+    try {
+      checkWrite(parts, then, cycle, day, target)
+      const end = endsCycleAfter(then, cycle, horizon, null)
+      if (end !== null && 'blocked' in end) throw new IbCycleEndBlockedError(end.blocked.endsOn, end.blocked.seq, end.blocked.days)
+      ends = end === null ? null : end.ends
+    } catch (e) {
+      // The booked fills need earlier assumed buys (decision 1): the press ends the cycle with those days or asks to.
+      if (!(e instanceof DomainError) || e.kind !== 'ib-settle-first') throw e
+      const one = settleFirstEnd(parts, then, cycle, day, target, horizon, null, await waitingDaysOf(run, deps))
+      ends = one.end
+      after = one.then
+    }
+    if (ends !== null && !acceptsEnd(accept, ends)) throw cycleEndsError(ends)
+    // The owner states what filled `day`, so its own early sale is left out; another day's that stops counting is named.
+    checkEarlyLoss(parts, after, cycle, accept ?? {}, day)
+    const book = ends === null ? [] : ends.book
     const booked = assumedFillsOf(run.id, book)
     const { fillIds } = await deps.repos.ibSettledDayRepo.settle(
-      run.id, { cycleId: cycle.id, how: 'manual', endedCycle: end !== null },
+      run.id, { cycleId: cycle.id, how: 'manual', endedCycle: ends !== null },
       [{ tradeDate: day, how: 'manual' }, ...book.map((d) => ({ tradeDate: d.date, how: 'assumed' as const }))],
       [...booked, ...fills],
     )

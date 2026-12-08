@@ -46,8 +46,8 @@ export interface IbApi {
   cycleDay(id: number, seq: number, date: string): Promise<IbRunDayDetailDto>;
   listFills(id: number): Promise<IbFillDto[]>;
   /**
-   * A write that would end the cycle is refused with 409 `ib-cycle-ends` unless `accept.acceptCycleEnd` is true (the same for corrections, splits, the
-   * two settles and a confirm); each flag goes into the body only when true.
+   * A write that would end the cycle is refused with 409 `ib-cycle-ends` unless `accept.acceptCycleEnd` is that 409's token (the same for corrections,
+   * splits, the two settles and a confirm); the token and `acceptCycleEndOn` go into the body when they are strings, `acceptEarlyLoss` when true.
    */
   addFill(id: number, f: IbFillInput, accept?: IbAccept): Promise<{ id: number }>;
   updateFill(id: number, fillId: number, f: IbFillInput, accept?: IbAccept): Promise<void>;
@@ -150,10 +150,11 @@ function settleFillBody(f: IbSettleFillInput): Record<string, unknown> {
   return body;
 }
 
-// The flags a write carries, each only when true.
+// What a write carries of the owner's acceptances: the token and the day when strings, the early-loss flag only when true.
 function acceptBody(accept?: IbAccept): IbAccept {
   return {
-    ...(accept?.acceptCycleEnd === true ? { acceptCycleEnd: true } : {}),
+    ...(typeof accept?.acceptCycleEnd === 'string' ? { acceptCycleEnd: accept.acceptCycleEnd } : {}),
+    ...(typeof accept?.acceptCycleEndOn === 'string' ? { acceptCycleEndOn: accept.acceptCycleEndOn } : {}),
     ...(accept?.acceptEarlyLoss === true ? { acceptEarlyLoss: true } : {}),
   };
 }

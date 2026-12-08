@@ -58,7 +58,8 @@ export function IbPendingRowTable({ rows, busy, busyRow, rowErrors, warnDays = [
           const hint = labelHint(t, r.label);
           const why = leftByConfirmAllWhy(r);
           // A fill with no order kind settles its day: the same decision as the fill dialog's warning for a typed fill of that date.
-          const settles = r.bookKind === null ? warnDayOf(warnDays, r.filledOn) : null;
+          // A row of an ended cycle cannot be confirmed, so it settles nothing.
+          const settles = r.bookKind === null && !r.cycleClosed ? warnDayOf(warnDays, r.filledOn) : null;
           return (
             <tr key={r.id} data-testid={`ibPendingRow-${r.id}`}>
               <Td>

@@ -7,6 +7,7 @@ import { jsonOf } from './e2e-ctx'
 import { changes, mark, R, save, takeBack } from './e2e-ib-reverse-kit'
 
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
+const TOKEN = /^[0-9a-f]{12}$/
 
 /** Day 4, right after the save of 180 with `reverseFrom: 'next'` wrote (day 5, 180): the pending change is shown, taken back and written again. */
 export async function takeBackOnDay4(k: IbKit): Promise<void> {
@@ -42,12 +43,11 @@ export async function lockedCycle(k: IbKit): Promise<void> {
   const held = (await k.detail()).books.shares
   const sale = { side: 'sell', shares: held, price: '10.00', filledOn: R(3) }
   const fillsBefore = ((await k.get(`${runs}/fills`)) as any[]).length
-  const asked = await k.send('POST', `${runs}/fills`, sale)
-  const askedBody = await jsonOf(asked)
-  c.ok(asked.status === 409 && same(askedBody, { error: 'ib-cycle-ends', endsOn: R(4), seq: 1, book: [] })
-    && ((await k.get(`${runs}/fills`)) as any[]).length === fillsBefore && (await k.detail()).cycle.seq === 1,
-  `POST /fills sell ${held} sh (all of them) @ 10.00 dated ${R(3)} -> 409 ib-cycle-ends: nothing written, the run is still in cycle 1`)
-  const sold = await k.send('POST', `${runs}/fills`, { ...sale, acceptCycleEnd: true })
+  const { res: sold } = await k.acceptEnd('POST', `${runs}/fills`, sale, async (asked) => {
+    c.ok(asked.status === 409 && TOKEN.test(asked.body.token) && same(asked.body, { error: 'ib-cycle-ends', endsOn: R(4), seq: 1, book: [], token: asked.body.token, leaves: [R(4)] })
+      && ((await k.get(`${runs}/fills`)) as any[]).length === fillsBefore && (await k.detail()).cycle.seq === 1,
+    `POST /fills sell ${held} sh (all of them) @ 10.00 dated ${R(3)} -> 409 ib-cycle-ends: nothing written, the run is still in cycle 1`)
+  })
   const fillId = ((await jsonOf(sold)) as { id: number }).id
   c.ok(sold.status === 201 && (await k.detail()).cycle.seq === 2, 'the same sale with acceptCycleEnd -> 201: cycle 1 ended and the run is in cycle 2')
 

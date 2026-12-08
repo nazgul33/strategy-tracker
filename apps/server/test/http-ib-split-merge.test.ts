@@ -1,4 +1,5 @@
 import { describe, expect, spyOn, test } from 'bun:test'
+import { acceptEnd, endsBody } from './ib-accept-end'
 import { ibSetup, newIbRun, seedClose, seedIbFill, startCycleOn } from './ib-http-fixture'
 import { addRun, books, detail, DAY, enter, remove, TUE_AM } from './ib-owner-split-fixture'
 import { answer, answerDays, days, merge, OWNER_ON, ownerEntry, paired, PROVIDER_ON, provider, sell } from './ib-split-merge-fixture'
@@ -75,10 +76,10 @@ describe('the merge route: POST /api/ib/runs/:id/splits/:ownerOn/merge', () => {
   test('its cycle end asks 409 ib-cycle-ends, writes nothing, and merges with acceptCycleEnd, which stores the closing', async () => {
     const { s, id } = await paired()
     await sell(s, id, 20)
-    expect(await merge(s, id)).toEqual({ status: 409, body: { error: 'ib-cycle-ends', endsOn: '2026-12-08', seq: 1, book: [] } })
+    expect(await merge(s, id)).toEqual({ status: 409, body: endsBody('2026-12-08', 1, []) })
     expect([days(s), answerDays(s, id), s.f.ib.settles]).toEqual([[[OWNER_ON, 'owner'], [PROVIDER_ON, 'provider']], [OWNER_ON], []])
 
-    expect(await merge(s, id, { action: 'merge', acceptCycleEnd: true })).toEqual(ok)
+    expect(await acceptEnd((a) => merge(s, id, { action: 'merge', ...a }))).toEqual(ok)
 
     expect([days(s), answerDays(s, id)]).toEqual([[[PROVIDER_ON, 'provider']], [PROVIDER_ON]])
     expect(s.f.ib.settles.map((r) => [r.runId, r.how, r.endedCycle])).toEqual([[id, 'close', true]])
@@ -164,14 +165,14 @@ describe('the merge route: POST /api/ib/runs/:id/splits/:ownerOn/merge', () => {
 })
 
 describe('after a merge that leaves an answer an ended cycle stands on', () => {
-  test('an owner\'s entry for that day with another ratio and replaceAnswer is ib-cycle-closed, nothing written', async () => {
+  test('an owner\'s entry for that day with another ratio and replaceAnswer is ib-end-morning-closed, nothing written', async () => {
     const s = await ibSetup(TUE_AM)
     for (const day of ['2026-12-01', '2026-12-02', OWNER_ON, PROVIDER_ON, '2026-12-07']) await seedClose(s, 'TQQQ', day, 900_000n)
     const id = await addRun(s, 3, 'one')
     await seedIbFill(s, id, 'sell', 2, 950_000n, '2026-12-02')
     // 1 share left and a 1-for-2 split: the answer takes the last share, cycle 1 ends on the split's day and cycle 2 starts on it
     const reverse = { effectiveOn: OWNER_ON, ratioNum: 1, ratioDen: 2 }
-    expect((await enter(s, id, { ...reverse, acceptCycleEnd: true })).status).toBe(201)
+    expect((await acceptEnd((a) => enter(s, id, { ...reverse, ...a }))).status).toBe(201)
     expect((await detail(s, id)).cycle).toMatchObject({ seq: 2, startDate: OWNER_ON })
     await provider(s, PROVIDER_ON, 1, 2)
     const answerId = s.f.ib.corrections.find((c) => c.runId === id)!.id
@@ -181,7 +182,7 @@ describe('after a merge that leaves an answer an ended cycle stands on', () => {
     // the answer the ended cycle stands on stays, the owner's row is gone
     expect([days(s), answerDays(s, id)]).toEqual([[[PROVIDER_ON, 'provider']], [OWNER_ON]])
     const before = [days(s), s.f.ib.corrections.map((c) => [c.id, c.effectiveOn, c.kind])]
-    expect(await enter(s, id, { ...ownerEntry, ratioNum: 3, ratioDen: 2, replaceAnswer: answerId })).toEqual({ status: 422, body: { error: 'ib-cycle-closed' } })
+    expect(await enter(s, id, { ...ownerEntry, ratioNum: 3, ratioDen: 2, replaceAnswer: answerId })).toEqual({ status: 422, body: { error: 'ib-end-morning-closed' } })
     expect([days(s), s.f.ib.corrections.map((c) => [c.id, c.effectiveOn, c.kind])]).toEqual(before)
   })
 })

@@ -46,7 +46,7 @@ export function headOf<R extends { id: number; kind: IbLogKind }>(rows: readonly
 }
 
 const lightsOfCycle = (parts: IbParts, lights: readonly IbLogLight[], cycle: IbCycleRow): IbLogLight[] =>
-  lights.filter((l) => cycleOfLog(parts.cycles, l.tradeDate)?.seq === cycle.seq)
+  lights.filter((l) => cycleOfLog(parts.cycles, l)?.seq === cycle.seq)
 
 /** The trade dates of the cycle: its log rows (`cycleOfLog`) and its own fills (`bookedSliceOf`), ascending. */
 export function cycleDates(parts: IbParts, lights: readonly IbLogLight[], cycle: IbCycleRow): ISODate[] {

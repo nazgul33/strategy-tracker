@@ -1,7 +1,8 @@
 import type { ISODate } from '@st/core'
 import type { IbAssumedOutcome, IbDayPlace } from '@st/strategies/infinite-buying'
-import { latestEnded } from './entry'
-import { loadIbParts } from './load'
+import { nextCycleAt } from './cycles'
+import { endMorningOfSlice, latestEnded } from './entry'
+import { loadIbParts, type IbParts } from './load'
 import { orderDay } from './order-day'
 import { loadDaysExpected } from './pending-days'
 import { shownMarks } from './pending-dups'
@@ -9,6 +10,7 @@ import { labelRows, type IbDayExpected, type IbLabelled, type IbPendingLabel } f
 import { isIbEdited } from './pending-review'
 import type { IbFillRow, IbPendingRow, IbRepos, IbRunRow } from './repo-types'
 import type { IbReadDeps } from './runs'
+import { sliceOf } from './slice'
 
 export interface IbPendingDeps extends IbReadDeps {
   repos: IbReadDeps['repos'] & Pick<IbRepos, 'ibPendingRepo' | 'ibVisionReviewRepo'> & {
@@ -55,14 +57,23 @@ async function labelWaiting(
 /**
  * Whether a waiting row dated so is in an ended cycle (decision 14): any row once the latest cycle has itself ended, otherwise a row dated on
  * or after the first cycle's start and before the latest cycle's start. A row dated before the run began is in no cycle: its confirm answers
- * `ib-before-start`. The parts are loaded for the order day, the one a write would be checked on.
+ * `ib-before-start`. The parts are loaded for the order day, the one a write would be checked on, unless the caller hands in the parts it read.
+ * An end the replay finds on M that a write would answer with a next cycle (`nextCycleAt`: not waiting, funded) closes only the rows dated before
+ * M: a row dated on or after it belongs to the cycle that write would open. Any other ended latest cycle (a record-locked end, one with no funds
+ * for the next) closes every row. Pure: no cycle is opened here.
  */
-async function inEndedCycleOf(run: IbRunRow, deps: IbPendingDeps): Promise<(date: ISODate) => boolean> {
-  const parts = await loadIbParts(run, deps.repos, orderDay(deps.now))
+async function inEndedCycleOf(run: IbRunRow, deps: IbPendingDeps, given?: IbParts): Promise<(date: ISODate) => boolean> {
+  const parts = given ?? await loadIbParts(run, deps.repos, orderDay(deps.now))
   const first = parts.cycles[0]
   const latest = parts.cycles.at(-1)
   if (first === undefined || latest === undefined) return () => true
-  if (latestEnded(parts, await deps.repos.ibSettleRepo.latestForCycle(run.id, latest.id))) return () => true
+  if (latestEnded(parts, await deps.repos.ibSettleRepo.latestForCycle(run.id, latest.id))) {
+    // The morning the replay of the latest cycle to the parts' own order day finds it ended.
+    const end = endMorningOfSlice(sliceOf(parts, latest), parts.assumeBefore)
+    if (end === null) return () => true
+    const next = nextCycleAt(parts, latest, end)
+    return !next.waiting && next.next !== null ? (date) => date < end : () => true
+  }
   return (date) => date >= first.startDate && date < latest.startDate
 }
 
@@ -78,9 +89,12 @@ export async function listIbPendingDays(run: IbRunRow, deps: IbPendingDeps, date
 
 /**
  * The same rows, each with `judged`: the place the assumption gives the order the row is labelled against, when that order was assumed filled,
- * otherwise null. What a confirm stores as the fill's place; the view itself does not show it.
+ * otherwise null. What a confirm stores as the fill's place; the view itself does not show it. `parts`: the parts the caller read for the order day
+ * (a write's `beginWrite`, which has opened the next cycle), so a confirm loads them once.
  */
-export async function listIbPendingPlaced(run: IbRunRow, deps: IbPendingDeps, dates?: readonly ISODate[]): Promise<{ view: IbPendingView; judged: IbDayPlace | null }[]> {
+export async function listIbPendingPlaced(
+  run: IbRunRow, deps: IbPendingDeps, dates?: readonly ISODate[], parts?: IbParts,
+): Promise<{ view: IbPendingView; judged: IbDayPlace | null }[]> {
   const wanted = dates === undefined ? null : new Set(dates)
   const rows = (await deps.repos.ibPendingRepo.listForRun(run.id, 'pending')).filter((r) => wanted === null || wanted.has(r.filledOn))
   const days = new Set(rows.map((r) => r.filledOn))
@@ -90,7 +104,7 @@ export async function listIbPendingPlaced(run: IbRunRow, deps: IbPendingDeps, da
     deps.repos.captureImageRepo.existingIds(captureIds),
     deps.repos.captureImageRepo.keptIds(captureIds),
     labelWaiting(run, rows, booked, deps),
-    inEndedCycleOf(run, deps),
+    inEndedCycleOf(run, deps, parts),
     deps.repos.ibSettledDayRepo.listForRun(run.id),
   ])
   const byHand = new Set(marks.filter((m) => m.how === 'manual').map((m) => m.tradeDate))

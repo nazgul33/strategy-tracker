@@ -1,4 +1,5 @@
 import { describe, test, expect } from 'bun:test'
+import { acceptEnd, endsBody } from './ib-accept-end'
 import { ibSetup, newIbRun, type IbSetup } from './ib-http-fixture'
 
 const MON_AM = '2026-12-07T15:00:00Z'
@@ -7,8 +8,9 @@ const TUE_5PM = '2026-12-08T22:00:00Z'
 const WED_AM = '2026-12-09T15:00:00Z'
 
 const fill = (side: 'buy' | 'sell', shares: number, price: string, filledOn: string) => ({ side, shares, price, fee: '0', filledOn })
-/** The sell-out, with the owner's acceptance of the cycle end. */
-const accepted = (shares: number, price: string, filledOn: string) => ({ ...fill('sell', shares, price, filledOn), acceptCycleEnd: true })
+/** The sell-out, with the owner's acceptance of the cycle end: the token the 409 names. */
+const accepted = (s: IbSetup, id: number, shares: number, price: string, filledOn: string) =>
+  acceptEnd((a) => s.req('POST', `/api/ib/runs/${id}/fills`, { ...fill('sell', shares, price, filledOn), ...a }))
 
 // Cycle 1 opens on 2026-12-07 with 9 shares bought; the sell-out on 12-08 ends it, and cycle 2 opens on 12-09 once the order day has moved on.
 async function endedRun() {
@@ -16,7 +18,7 @@ async function endedRun() {
   const id = await newIbRun(s, { splits: 20, costPpm: 0 })
   const buy = (await s.req('POST', `/api/ib/runs/${id}/fills`, fill('buy', 9, '110', '2026-12-07'))).body.id
   s.setNow(TUE_AM)
-  const sell = (await s.req('POST', `/api/ib/runs/${id}/fills`, accepted(9, '120', '2026-12-08'))).body.id
+  const sell = (await accepted(s, id, 9, '120', '2026-12-08')).body.id
   return { s, id, buy, sell }
 }
 
@@ -39,7 +41,7 @@ describe('cycles and fills', () => {
     const id = await newIbRun(s, { splits: 20, costPpm: 0 })
     await s.req('POST', `/api/ib/runs/${id}/fills`, fill('buy', 9, '110', '2026-12-07'))
     s.setNow(TUE_5PM)
-    await s.req('POST', `/api/ib/runs/${id}/fills`, accepted(9, '120', '2026-12-08'))
+    await accepted(s, id, 9, '120', '2026-12-08')
     expect(s.f.ib.cycles).toHaveLength(2)
     expect(s.f.ib.cycles[1]).toMatchObject({ seq: 2, startDate: '2026-12-09', openFillId: s.f.ib.fills[1]!.id })
   })
@@ -51,7 +53,7 @@ describe('cycles and fills', () => {
     s.setNow(TUE_AM)
     const before = snapshot(s)
     expect(await s.req('POST', `/api/ib/runs/${id}/fills`, fill('sell', 9, '120', '2026-12-08'))).toEqual({
-      status: 409, body: { error: 'ib-cycle-ends', endsOn: '2026-12-09', seq: 1, book: [] },
+      status: 409, body: endsBody('2026-12-09', 1, []),
     })
     expect(snapshot(s)).toEqual(before)
   })

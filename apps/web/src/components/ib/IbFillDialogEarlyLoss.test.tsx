@@ -171,14 +171,14 @@ describe('IbFillDialog early loss', () => {
     refuseLost('post');
     await h.click('Accept');
     expect(calls).toHaveLength(2);
-    expect(flags(1).acceptCycleEnd).toBe(true);
+    expect(flags(1).acceptCycleEnd).toBe(CYCLE_ENDS_BODY.token);
     expect(flags(1).acceptEarlyLoss).toBeUndefined();
     expect(cycleEnd()).toBeNull();
     expect(step()).not.toBeNull();
     allow('post');
     await h.click('Save anyway');
     expect(calls).toHaveLength(3);
-    expect(flags(2).acceptCycleEnd).toBe(true);
+    expect(flags(2).acceptCycleEnd).toBe(CYCLE_ENDS_BODY.token);
     expect(flags(2).acceptEarlyLoss).toBe(true);
     expect([saved, closed]).toEqual([1, 1]);
   });

@@ -1,8 +1,11 @@
 import { describe, expect, test } from 'bun:test'
+import { acceptEnd } from './ib-accept-end'
 import { ibSetup, newIbRun, seedClose, seedIbFill, startCycleOn } from './ib-http-fixture'
 import { days, merge, provider } from './ib-split-merge-fixture'
 
 const OWNER = '2026-12-10'
+// A well-formed token no write asks for: these merges write nothing, so whatever is accepted changes nothing.
+const NO_END = '000000000000'
 const PROVIDER = '2026-12-11'
 
 // A run whose latest cycle has ended already writes nothing of its own: a merge deletes the owner's row and neither asks nor stores a closing.
@@ -21,7 +24,7 @@ describe('a merge pressed on a run whose latest cycle is ended', () => {
     const written = () => [s.f.ib.settles, s.f.ib.fills.length, s.f.ib.corrections, s.f.ib.cycles.length]
     const before = written()
 
-    expect(await merge(s, id, accept ? { action: 'merge', acceptCycleEnd: true } : { action: 'merge' }, OWNER)).toEqual({ status: 204, body: null })
+    expect(await merge(s, id, accept ? { action: 'merge', acceptCycleEnd: NO_END } : { action: 'merge' }, OWNER)).toEqual({ status: 204, body: null })
 
     expect(days(s)).toEqual([[PROVIDER, 'provider']])
     expect(written()).toEqual(before)
@@ -43,13 +46,13 @@ describe('a merge pressed on a run locked by an accepted sell-out whose end morn
     await seedIbFill(s, id, 'buy', 10, 100_000n, '2026-12-07')
     const sellOut = { side: 'sell', shares: 10, price: '11', fee: '0', filledOn: '2026-12-08' }
     expect((await s.req('POST', `/api/ib/runs/${id}/fills`, sellOut)).status).toBe(409)
-    expect((await s.req('POST', `/api/ib/runs/${id}/fills`, { ...sellOut, acceptCycleEnd: true })).status).toBe(201)
+    expect((await acceptEnd((a) => s.req('POST', `/api/ib/runs/${id}/fills`, { ...sellOut, ...a }))).status).toBe(201)
     expect(s.f.ib.settles).toMatchObject([{ how: 'close', endedCycle: true }])
     expect(s.f.ib.cycles).toHaveLength(1)
     expect(await s.req('POST', `/api/ib/runs/${id}/fills`, { side: 'buy', shares: 1, price: '10', fee: '0', filledOn: '2026-12-08' })).toEqual({ status: 422, body: { error: 'ib-cycle-closed' } })
     const before = [s.f.ib.settles, s.f.ib.fills.length, s.f.ib.corrections, s.f.ib.cycles.length]
 
-    expect(await merge(s, id, { action: 'merge', acceptCycleEnd: true }, '2026-12-02')).toEqual({ status: 204, body: null })
+    expect(await merge(s, id, { action: 'merge', acceptCycleEnd: NO_END }, '2026-12-02')).toEqual({ status: 204, body: null })
 
     expect(days(s)).toEqual([['2026-12-03', 'provider']])
     expect([s.f.ib.settles, s.f.ib.fills.length, s.f.ib.corrections, s.f.ib.cycles.length]).toEqual(before)

@@ -1,11 +1,12 @@
+import { createHash } from 'node:crypto'
 import { nextTradingDay } from '@st/calendar'
-import type { ISODate } from '@st/core'
+import { DomainError, type ISODate } from '@st/core'
 import type { IbDayPlace } from '@st/strategies/infinite-buying'
-import { assumedFillOrders, assumption, countedFillsOf, isSettled, type IbAssumedDay } from './assumed'
-import { cycleEndMorning } from './entry'
+import { ASSUMED_FILL_ID_BASE, assumedFillOrders, assumption, countedFillsOf, isSettled, type IbAssumedDay } from './assumed'
+import { checkWrite, cycleEndMorning } from './entry'
 import { heldBefore } from './cycles'
 import { bookedSliceOf, type IbParts } from './load'
-import type { IbClosing, IbCycleRow, IbRunRow, NewIbFill } from './repo-types'
+import type { IbClosing, IbCycleRow, IbFillRow, IbRunRow, NewIbFill } from './repo-types'
 import { splitStates } from './splits'
 import { IbCycleEndBlockedError, IbCycleEndsError, type IbCycleEndBlockedDay, type IbCycleEndBookDay, type IbWriteAccept } from './write-errors'
 
@@ -24,9 +25,11 @@ export function horizonOf(target: ISODate, written: readonly ISODate[]): ISODate
   return next > target ? next : target
 }
 
+/** `leaves`: the trade dates, ascending, of the orders sent for the cycle on or after the end morning; they belong to the next cycle once it opens. Not part of the token. */
+export type IbEnds = { endsOn: ISODate; seq: number; book: IbAssumedDay[]; leaves: ISODate[] }
 export type IbCycleEnd =
   | { blocked: { endsOn: ISODate; seq: number; days: IbCycleEndBlockedDay[] } }
-  | { ends: { endsOn: ISODate; seq: number; book: IbAssumedDay[] } }
+  | { ends: IbEnds }
 
 const hasClose = (parts: Pick<IbParts, 'closes'>, day: ISODate): boolean => parts.closes.some((c) => c.date === day)
 
@@ -58,12 +61,27 @@ export function endsCycleAfter(then: IbParts, cycle: IbCycleRow, horizon: ISODat
   if (blocked.size > 0) {
     return { blocked: { endsOn, seq: cycle.seq, days: [...blocked.values()].sort((x, y) => (x.date < y.date ? -1 : 1)) } }
   }
-  return { ends: { endsOn, seq: cycle.seq, book: a.days.filter((d) => d.date < endsOn) } }
+  const leaves = [...new Set(then.sent.filter((o) => o.tradeDate >= endsOn).map((o) => o.tradeDate))].sort()
+  return { ends: { endsOn, seq: cycle.seq, book: a.days.filter((d) => d.date < endsOn), leaves } }
 }
 
 /** Each day with the fills it books, for the warning. */
 export const bookDays = (days: readonly IbAssumedDay[]): IbCycleEndBookDay[] =>
   days.map((d) => ({ date: d.date, fills: assumedFillOrders(d).map(({ fill, order }) => ({ side: fill.side, kind: order.kind, shares: fill.shares, price: fill.price })) }))
+
+/** Names an end: the first 12 hex characters of the SHA-256 of `[endsOn, seq, book]` as JSON, a price as its decimal string. The same run state gives the same token. */
+export const endToken = (endsOn: ISODate, seq: number, book: readonly IbCycleEndBookDay[]): string =>
+  createHash('sha256').update(JSON.stringify([endsOn, seq, book], (_k, v) => (typeof v === 'bigint' ? v.toString() : v))).digest('hex').slice(0, 12)
+
+/** Whether the request accepts this end: `true` accepts any end (in-process tests), a string only the end it names. */
+export const acceptsEnd = (accept: Pick<IbWriteAccept, 'acceptCycleEnd'> | undefined, end: IbEnds): boolean =>
+  accept?.acceptCycleEnd === true || (typeof accept?.acceptCycleEnd === 'string' && accept.acceptCycleEnd === endToken(end.endsOn, end.seq, bookDays(end.book)))
+
+/** The refusal that asks the owner to accept `end`: its book as days, its token and its leaves. */
+export function cycleEndsError(end: IbEnds): IbCycleEndsError {
+  const book = bookDays(end.book)
+  return new IbCycleEndsError(end.endsOn, end.seq, book, endToken(end.endsOn, end.seq, book), end.leaves)
+}
 
 /** The repository writes of an accepted end: the record with the days' marks and ruling B's fills. */
 export const closingOf = (runId: number, cycle: IbCycleRow, book: readonly IbAssumedDay[]): IbClosing =>
@@ -80,6 +98,62 @@ export function guardCycleEnd(
   const end = endsCycleAfter(then, cycle, horizon, saleDay)
   if (end === null) return undefined
   if ('blocked' in end) throw new IbCycleEndBlockedError(end.blocked.endsOn, end.blocked.seq, end.blocked.days)
-  if (accept?.acceptCycleEnd !== true) throw new IbCycleEndsError(end.ends.endsOn, end.ends.seq, bookDays(end.ends.book))
+  if (!acceptsEnd(accept, end.ends)) throw cycleEndsError(end.ends)
   return closingOf(run.id, cycle, end.ends.book)
+}
+
+/** The id of the first fill `settleFirstEnd` books for a `pre` day: after every stored fill and before the ids of the write's own would-be fills. */
+export const PRE_BOOK_ID_BASE = ASSUMED_FILL_ID_BASE - 1_000_000
+
+/**
+ * Decision 1, pure. Runs only after `checkWrite` threw exactly `ib-settle-first`. `pre`: the unflagged assumed days of `assumption(then, cycle)`
+ * dated before `day`. Throws the original `DomainError('ib-settle-first')` when `pre` is empty, when `checkWrite(now, then', …)` fails, or when
+ * `endsCycleAfter(then', …)` is null; `IbCycleEndBlockedError` for a blocked end or for `pre` days in `waitingDays` (`rows-waiting`, merged with
+ * the other blocked days, ascending). Else `then'` (`then` with the fills of `pre` booked as `closingOf` writes them and a mark for each day) and
+ * the end whose book is `pre` then `ends.book`, ascending.
+ */
+export function settleFirstEnd(
+  now: IbParts, then: IbParts, cycle: IbCycleRow, day: ISODate, target: ISODate, horizon: ISODate, saleDay: ISODate | null, waitingDays: readonly ISODate[],
+): { then: IbParts; end: IbEnds } {
+  const pre = assumption(then, cycle).days.filter((d) => d.flag === null && d.date < day)
+  if (pre.length === 0) throw new DomainError('ib-settle-first')
+  const runId = then.run.id
+  const booked: IbFillRow[] = assumedFillsOf(runId, pre).map((f, n) => ({ ...f, id: PRE_BOOK_ID_BASE + n, createdAt: '' }))
+  const marks = pre.map((d) => ({ runId, tradeDate: d.date, how: 'assumed' as const, settleId: null, createdAt: '' }))
+  const after: IbParts = { ...then, fills: [...then.fills, ...booked], settled: [...then.settled, ...marks] }
+  try {
+    checkWrite(now, after, cycle, day, target)
+  } catch (e) {
+    throw e instanceof DomainError ? new DomainError('ib-settle-first') : e
+  }
+  const end = endsCycleAfter(after, cycle, horizon, saleDay)
+  if (end === null) throw new DomainError('ib-settle-first')
+  const waiting = pre.filter((d) => waitingDays.includes(d.date)).map((d): IbCycleEndBlockedDay => ({ date: d.date, why: 'rows-waiting' }))
+  if ('blocked' in end || waiting.length > 0) {
+    const { endsOn, seq } = 'blocked' in end ? end.blocked : end.ends
+    const days = 'blocked' in end ? end.blocked.days : []
+    const merged = [...days, ...waiting.filter((w) => !days.some((b) => b.date === w.date))]
+    throw new IbCycleEndBlockedError(endsOn, seq, merged.sort((x, y) => (x.date < y.date ? -1 : 1)))
+  }
+  return { then: after, end: { ...end.ends, book: [...pre, ...end.ends.book] } }
+}
+
+/**
+ * A write's checks and its cycle-end step: `checkWrite`, then `guardCycleEnd`. When `checkWrite` refuses `ib-settle-first`, a write that ends
+ * the cycle once the assumed days before it are booked asks to end it with those days (`settleFirstEnd`, `acceptsEnd`, `closingOf`): the
+ * answer's `then` is what the early-loss check reads (`then'` on that path, else `then`).
+ */
+export async function guardWrite(
+  run: Pick<IbRunRow, 'id'>, now: IbParts, then: IbParts, cycle: IbCycleRow, day: ISODate, target: ISODate, horizon: ISODate, saleDay: ISODate | null,
+  accept: Pick<IbWriteAccept, 'acceptCycleEnd'> | undefined, waitingDays: () => Promise<ISODate[]>,
+): Promise<{ then: IbParts; closing: IbClosing | undefined }> {
+  try {
+    checkWrite(now, then, cycle, day, target)
+  } catch (e) {
+    if (!(e instanceof DomainError) || e.kind !== 'ib-settle-first') throw e
+    const one = settleFirstEnd(now, then, cycle, day, target, horizon, saleDay, await waitingDays())
+    if (!acceptsEnd(accept, one.end)) throw cycleEndsError(one.end)
+    return { then: one.then, closing: closingOf(run.id, cycle, one.end.book) }
+  }
+  return { then, closing: guardCycleEnd(run, then, cycle, horizon, saleDay, accept) }
 }

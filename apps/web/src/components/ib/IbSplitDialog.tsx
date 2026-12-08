@@ -59,8 +59,11 @@ export function IbSplitDialog({
       if (entered !== null) await onDone();
     } catch (err) {
       const answer = err instanceof ApiError && err.status === 409 && err.code === 'ib-split-answer-exists' ? splitAnswerOf(err.body) : null;
-      if (answer === null) setError(ibWriteErrorText(err, t));
-      else setExisting(answer);
+      if (answer !== null) setExisting(answer);
+      else if (err instanceof ApiError && err.code === 'ib-split-before-fills') {
+        const earliest = typeof err.body.earliest === 'string' ? err.body.earliest : null;
+        setError(t('ibErr.ib-split-before-fills', { date: isoDate(earliest) }));
+      } else setError(ibWriteErrorText(err, t));
     } finally {
       setBusy(false);
     }

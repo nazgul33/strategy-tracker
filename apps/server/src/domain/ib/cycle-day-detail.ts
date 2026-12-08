@@ -6,6 +6,7 @@ import { headOf } from './cycle-days'
 import { cycleOfLog, logContextOf, logDto, type IbLogDto } from './day-log'
 import { fillDto, type IbFillDto } from './entry-views'
 import { cycleFillRows, isLatestCycle, type IbParts } from './load'
+import { loggedSeq } from './log-light'
 import type { IbCycleRow, IbDayLogRowAt } from './repo-types'
 
 export interface IbRunDayDetail {
@@ -24,7 +25,8 @@ export interface IbRunDayDetail {
 
 /** Null when `date` is no day of the cycle: no row of the date in it, no fill of it on that date. */
 export function cycleDayDetail(parts: IbParts, rows: readonly IbDayLogRowAt[], cycle: IbCycleRow, date: ISODate): IbRunDayDetail | null {
-  const own = cycleOfLog(parts.cycles, date)?.seq === cycle.seq ? rows.filter((r) => r.tradeDate === date).sort((a, b) => a.id - b.id) : []
+  const own = rows.filter((r) => r.tradeDate === date && cycleOfLog(parts.cycles, { tradeDate: date, cycleSeq: loggedSeq(r.stateJson) })?.seq === cycle.seq)
+    .sort((a, b) => a.id - b.id)
   const fills = cycleFillRows(parts, cycle).filter((f) => f.filledOn === date).sort((a, b) => a.id - b.id)
   if (own.length === 0 && fills.length === 0) return null
   const a = isLatestCycle(parts, cycle) ? assumption(parts, cycle) : null

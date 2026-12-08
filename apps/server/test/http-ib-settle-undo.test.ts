@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { ensureCycle } from '../src/domain/ib/cycles'
+import { acceptEnd } from './ib-accept-end'
 import { A_DAY, A_NEXT, A_START, order } from './ib-assumed-fixture'
 import { FRI, TUE_AM_ISO, assumedHttp, fillBody } from './ib-assumed-http-fixture'
 import { CHATS, undoSetup } from './ib-settle-undo-fixture'
@@ -91,8 +92,6 @@ describe('DELETE /api/ib/runs/:id/settles/:settleId', () => {
 })
 
 describe('a settle that ended its cycle', () => {
-  const ACCEPT = { acceptCycleEnd: true }
-
   test('is never undoable: ib-cycle-closed once the next cycle is open', async () => {
     const s = await assumedHttp()
     await s.fill('buy', 10, 300_000n, A_START)
@@ -100,7 +99,7 @@ describe('a settle that ended its cycle', () => {
     await s.close(A_DAY, 345_000n, 350_000n)
     await s.sent(A_NEXT, [order('buy', 'loc', 'main', 340_000n, 2)])
     await s.close(A_NEXT, 330_000n)
-    expect((await s.settle(A_NEXT, ACCEPT)).status).toBe(200)
+    expect((await acceptEnd((a) => s.settle(A_NEXT, a))).status).toBe(200)
     expect(s.f.ib.cycles.map((c) => c.seq)).toEqual([1, 2])
     const row = s.f.ib.settles.at(-1)!
     expect(row.endedCycle).toBe(true)
@@ -117,7 +116,7 @@ describe('a settle that ended its cycle', () => {
     await s.fill('buy', 3, 33_333_000n, A_START)
     await s.sent(A_DAY, [order('sell', 'moc', 'quarter', null, 3)])
     await s.close(A_DAY, 5n)
-    expect((await s.settle(A_DAY, ACCEPT)).status).toBe(200)
+    expect((await acceptEnd((a) => s.settle(A_DAY, a))).status).toBe(200)
     expect(s.f.ib.cycles).toHaveLength(1)
     const row = s.f.ib.settles.at(-1)!
     expect(row.endedCycle).toBe(true)
@@ -160,7 +159,7 @@ describe('an Undo never ends a cycle', () => {
   test('the Undo of a settle whose fills a changed older fill rests on is refused with ib-undo-ends-cycle, nothing is written, and no cycle opens', async () => {
     const { u, id, body, settle } = await saleResting({ filledOn: '2026-12-09', shares: 10 })
     expect((await u.s.editFill(id, body(112))).status).toBe(204)
-    expect((await u.s.detail()).lastSettle).toMatchObject({ id: settle.id, undoable: true, blockedBy: null })
+    expect((await u.s.detail()).lastSettle).toMatchObject({ id: settle.id, undoable: false, blockedBy: 'ends-cycle' })
     const before = u.s.stored()
     expect(await u.undo(settle.id)).toEqual(refused)
     expect(u.s.stored()).toEqual(before)

@@ -1,19 +1,9 @@
 import { test, expect } from 'bun:test'
-import { defaultIbSettings } from '@st/strategies/infinite-buying'
-import type { IbRepos, IbReverseRewrite, NewIbCycle, NewIbReverseChange, NewIbRun } from '../src/domain/ib/repo-types'
+import type { IbRepos, IbReverseRewrite, NewIbReverseChange } from '../src/domain/ib/repo-types'
+import { newCycle, newRun } from './ib-repo-case-rows'
 
 export type ReverseRepos = Pick<IbRepos, 'ibRunRepo' | 'ibCycleRepo' | 'ibReverseChangeRepo'>
 
-let seq = 0
-const uniq = () => `${Date.now()}${seq++}`
-
-export const newRun = (over: Partial<NewIbRun> = {}): NewIbRun => {
-  const u = uniq()
-  return { ...defaultIbSettings('TQQQ', 2_000_000), ticker: 'R' + u.slice(-10), name: 'rev-' + u, costPpm: 25, startDate: '2027-01-04', ...over }
-}
-export const newCycle = (runId: number, seq: number, over: Partial<NewIbCycle> = {}): NewIbCycle => ({
-  runId, seq, startDate: '2027-02-01', poolCents: 1_500_000, surplusCents: 4_000, splits: 20, volatilityPpm: 100_000, costPpm: 7, openFillId: 0, ...over,
-})
 export const rw = (change: NewIbReverseChange): IbReverseRewrite => ({ runId: change.runId, cycleId: change.cycleId, from: change.effectiveOn, rows: [change] })
 const shown = (rows: { cycleId: number; effectiveOn: string; reverseAboveTenths: number | null }[]) =>
   rows.map((r) => [r.cycleId, r.effectiveOn, r.reverseAboveTenths ?? null])

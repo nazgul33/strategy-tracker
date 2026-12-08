@@ -73,8 +73,13 @@ export async function beginWrite(
   return { run: current, parts, target, morning, waiting, ended }
 }
 
+/** Called only after a write has committed: when the next cycle cannot be opened now the failure is logged, the write still answers, and the next read opens it. */
 export async function endWrite(run: IbRunRow, deps: IbReadDeps, target: ISODate): Promise<void> {
-  await ensureCycle(run, deps.repos, target)
+  try {
+    await ensureCycle(run, deps.repos, target)
+  } catch (e) {
+    console.error('ib cycle after a committed write failed:', { runId: run.id }, String(e))
+  }
 }
 
 /**
@@ -108,6 +113,11 @@ export function cycleEndMorning(slice: IbSlice, fills: readonly IbFill[], correc
     if (!(e instanceof RangeError)) throw e
     return null
   }
+}
+
+/** The morning M on which the replay of a cycle's own slice (`sliceOf`: the shown books, or `bookedSliceOf`) to `target` finds it ended, null when it is not (a `RangeError` reads as no end). */
+export function endMorningOfSlice(slice: IbSlice, target: ISODate): ISODate | null {
+  return cycleEndMorning(slice, slice.fills, slice.corrections, target)
 }
 
 /**

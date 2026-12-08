@@ -1,4 +1,5 @@
 import { describe, test, expect } from 'bun:test'
+import { acceptEnd, endsBody } from './ib-accept-end'
 import { detail, noBuy, post } from './ib-corrections-fixture'
 import { seedClose, seedIbFill } from './ib-http-fixture'
 
@@ -45,16 +46,16 @@ describe('"fix shares and price" books the cash the broker paid for a fraction',
   test('a manual to 0 shares with cash ends the cycle: 409 ib-cycle-ends, then 201 with acceptCycleEnd', async () => {
     const { s, id } = await nineShares()
     const zero = body({ shares: 0, avgPrice: undefined, amountCents: 12_345 })
-    expect(await post(s, id, zero)).toEqual({ status: 409, body: { error: 'ib-cycle-ends', endsOn: '2026-12-08', seq: 1, book: [] } })
+    expect(await post(s, id, zero)).toEqual({ status: 409, body: endsBody('2026-12-08', 1, []) })
     expect(s.f.ib.corrections).toEqual([])
-    expect((await post(s, id, { ...zero, acceptCycleEnd: true })).status).toBe(201)
+    expect((await acceptEnd((a) => post(s, id, { ...zero, ...a }))).status).toBe(201)
     expect(s.f.ib.corrections).toMatchObject([{ kind: 'manual', effectiveOn: '2026-12-08', shares: 0, avgPrice: 0n, amountCents: 12_345 }])
     expect(s.f.ib.settles).toMatchObject([{ runId: id, how: 'close', endedCycle: true }])
-    // The manual is dated the end morning, which belongs to the next cycle by date: cycle 1's own figures leave it out, so cycle 1 ends still
-    // holding its shares with realizedCents 0, and cycle 2 books the whole cash (+12 345) with no cost removed. Known limit: the cost of the
-    // rounded-away shares is booked as a loss in no cycle; the run's cash counts the fraction's cash once.
+    // The manual is dated the end morning and cycle 1 held its 9 shares before it, so it belongs to cycle 1 (decision 7): cycle 1 ends with
+    // no share, the 12 345 and realized cash less the 90 000 cost of the rounded-away shares; cycle 2's pool is that end cash and its own
+    // figures leave the manual out.
     expect((await s.req('GET', `/api/ib/runs/${id}/cycles`)).body).toMatchObject([
-      { seq: 2, realizedCents: 12_345, ended: false }, { seq: 1, realizedCents: 0, ended: true },
+      { seq: 2, poolCents: 122_345, realizedCents: 0, ended: false }, { seq: 1, realizedCents: -77_655, ended: true },
     ])
   })
 

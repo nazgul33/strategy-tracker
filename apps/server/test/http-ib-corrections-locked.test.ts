@@ -1,4 +1,5 @@
 import { describe, test, expect } from 'bun:test'
+import { acceptEnd } from './ib-accept-end'
 import { withRunLock } from '../src/domain/run-lock'
 import { ibSetup, newIbRun, seedIbFill, startCycleOn, type IbSetup } from './ib-http-fixture'
 
@@ -45,7 +46,7 @@ describe('GET /api/ib/runs/:id/corrections', () => {
 
   test('an answer the previous cycle ended on reads answersSplit false, and keeps its recorded ratio', async () => {
     const { s, id } = await reverseSplit(10)
-    const res = await s.req('POST', `/api/ib/runs/${id}/corrections`, { kind: 'split', effectiveOn: SPLIT_DAY, acceptCycleEnd: true })
+    const res = await acceptEnd((a) => s.req('POST', `/api/ib/runs/${id}/corrections`, { kind: 'split', effectiveOn: SPLIT_DAY, ...a }))
     expect(res.status).toBe(201)
     expect(s.f.ib.cycles).toHaveLength(2)
     const body = (await list(s, id)).body
