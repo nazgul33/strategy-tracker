@@ -53,7 +53,7 @@ The order day's early take-profit (`earlyOnPlanDay`, the early entry dated the p
 - Tests: `apps/web/src/components/ib/IbCorrectionsPanel.test.tsx`, `apps/web/src/components/ib/IbCorrectionsPanelExpected.test.tsx`
 
 ## A closed run on the page
-A closed run with a `closedOn` shows under the header "Closed on {date}. Nothing dated after that day can be booked, and splits after it do not change this run: they are listed on the Cycles tab." (`ib.closedRecord`, `IbClosedRecord`); with no date, nothing new. The page hides what [the server refuses](states-more.md#a-closed-run-as-a-record): Settings, the merge banner, the owner's split removal of the split banner, "Split" on the Corrections tab and "Cash adjustment" (`cashAdjustable` is false); `IbRunPage` passes `closed` to `IbSplitBanner` and `IbCorrectionsPanel`. A later split with `afterClose` (`IbLaterSplitDto`) reads "..., after this run was closed. This run does not count it: ..." (`ib.laterSplitClosed`) on the Cycles tab and in a log entry; any other keeps `ib.laterSplit`. `errorText` reads a body `closedOn` as `{date}` of `ibErr.ib-run-closed-after` (422); `ibErr.ib-run-closed` (409) names settings, cash and owner's splits.
+A closed run with a `closedOn` shows under the header "Closed on {date}. Nothing dated after that day can be booked, and splits after it ..." (`ib.closedRecord`, `IbClosedRecord`); with no date, nothing. The page hides what [the server refuses](states-more.md#a-closed-run-as-a-record): Settings, the merge banner, the owner's split removal of the split banner, "Split" on the Corrections tab and "Cash adjustment" (`cashAdjustable` is false); It passes `closed` to `IbSplitBanner` and `IbCorrectionsPanel`. A later split with `afterClose` (`IbLaterSplitDto`) reads `ib.laterSplitClosed` ("..., after this run was closed. This run does not count it: ...") on the Cycles tab and in a log entry, any other `ib.laterSplit`. `errorText` reads a body `closedOn` (a Confirm all row's too) as the `{date}` of `ibErr.ib-run-closed-after`; `ibErr.ib-run-closed` (409) names settings, cash, owner's splits.
 - Code: `apps/web/src/components/ib/IbClosedRecord.tsx` (`IbClosedRecord`), `apps/web/src/components/ib/IbSplitBanner.tsx` (`IbSplitBanner`), `apps/web/src/components/ib/ibEntryText.ts` (`laterSplitTexts`), `apps/web/src/errortext.ts` (`errorText`)
 - Tests: `apps/web/src/pages/IbRunClosed.test.tsx`, `apps/web/src/components/ib/IbCorrectionsPanelClosed.test.tsx`, `apps/web/src/components/ib/ibEntryTextClosed.test.ts`, `apps/web/src/errortextClosed.test.ts`
 
@@ -79,7 +79,7 @@ Under `apps/web/src/components/ib/` unless a path is given; the rule column link
 | File | What it shows or does | Rule |
 | --- | --- | --- |
 | `apps/web/src/pages/IbRuns.tsx` | The runs list and the create dialog | [The runs list](#the-runs-list) |
-| `apps/web/src/pages/IbRun.tsx` | The run page | [The run page](#the-run-page) |
+| `apps/web/src/pages/IbRun.tsx`, `IbClosedRecord.tsx` | The run page; the closed run's date line | [The run page](#the-run-page), [closed](#a-closed-run-on-the-page) |
 | `apps/web/src/pages/IbPending.tsx` | The IB Pending page | [The IB Pending page](#the-ib-pending-page) |
 | `apps/web/src/pages/IbSim.tsx`, `apps/web/src/pages/IbSimRun.tsx` | The simulator's form and result page | [sim.md](sim.md#the-form-page) |
 | `IbCreateForm.tsx`, `IbSettingsFields.tsx` | The create form; the settings fields it shares with the simulator | [The runs list](#the-runs-list), [the fields](reverse.md#the-fields-on-the-web) |

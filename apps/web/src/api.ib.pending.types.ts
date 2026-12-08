@@ -66,7 +66,8 @@ export interface IbPendingInput {
 
 export interface IbConfirmAllResult {
   confirmed: number;
-  refused: { id: number; error: string; by?: number }[];
+  /** `closedOn` comes with `ib-run-closed-after`: the day the run was closed. */
+  refused: { id: number; error: string; by?: number; closedOn?: string }[];
   skippedDuplicates: number;
   skippedUndated: number;
   skippedLabel: number;

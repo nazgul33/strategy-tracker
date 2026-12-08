@@ -8,11 +8,14 @@ import { confirmBody, dropImageIfDone } from './pending'
 import { reviewOf } from './pending-review'
 import { listIbPendingPlaced, type IbPendingDeps, type IbPendingView } from './pending-list'
 import type { IbClosing, IbRunRow, NewIbFill } from './repo-types'
-import { IbCycleEndBlockedError, IbCycleEndsError, type IbCycleEndBlockedDay, type IbCycleEndBookDay, type IbWriteAccept } from './write-errors'
+import { IbClosedAfterError, IbCycleEndBlockedError, IbCycleEndsError, type IbCycleEndBlockedDay, type IbCycleEndBookDay, type IbWriteAccept } from './write-errors'
+
+/** A refused row: its code, the row that held it (`by`), and for `ib-run-closed-after` the day the run was closed (`closedOn`, the refusal's own). */
+export interface IbRefusedRow { id: number; error: string; by?: number; closedOn?: ISODate }
 
 export interface IbConfirmAllResult {
   confirmed: number
-  refused: { id: number; error: string; by?: number }[]
+  refused: IbRefusedRow[]
   skippedDuplicates: number
   skippedUndated: number
   skippedLabel: number
@@ -134,7 +137,9 @@ function confirmDay(run: IbRunRow, day: string, result: IbConfirmAllResult, deps
         result.cycleEndBlocked ??= { date: day, days: e.days }
         refuse(e.kind)
       } else {
-        for (const r of await namedRefusals(run, read, attempt, e.kind, bodyOf, deps)) result.refused.push(r)
+        for (const r of await namedRefusals(run, read, attempt, e.kind, bodyOf, deps)) {
+          result.refused.push(e instanceof IbClosedAfterError && r.error === e.kind ? { ...r, closedOn: e.closedOn } : r)
+        }
       }
       return none
     }

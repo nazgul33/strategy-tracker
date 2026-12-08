@@ -37,4 +37,14 @@ describe('a closed run: waiting screenshot rows', () => {
     expect((await s.f.repos.ibPendingRepo.get(s.runId, onC))!.status).toBe('confirmed')
     expect((await s.f.repos.ibPendingRepo.get(s.runId, later))!.status).toBe('pending')
   })
+
+  test('a row refused ib-run-closed-after in Confirm all carries closedOn, exactly { id, error, closedOn }', async () => {
+    const s = await marked()
+    await s.sent(LATER, DAY_ORDERS)
+    await s.close(LATER, 160_000n, 161_000n)
+    await s.pending({ filledOn: C, price: CLOSE_C })
+    const later = await s.pending({ filledOn: LATER, price: 160_000n })
+    const res = await s.req('POST', `/api/ib/runs/${s.runId}/pending/confirm-all`, {})
+    expect((res.body as { refused: unknown[] }).refused).toEqual([{ id: later, error: 'ib-run-closed-after', closedOn: C }])
+  })
 })

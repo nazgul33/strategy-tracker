@@ -94,6 +94,7 @@ export type ApiErrorCode =
   | 'ib-confirm-day-held'
   | 'ib-not-pending'
   | 'ib-pending-changed'
+  | 'ib-run-closed'
   | 'ib-run-closed-after'
   | 'correction-date-in-future'
   | 'invalid-ratio'
