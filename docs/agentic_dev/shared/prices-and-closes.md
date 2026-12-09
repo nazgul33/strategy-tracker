@@ -88,4 +88,12 @@ Every request to the price provider goes through `request`, which passes `AbortS
 - Tests: `packages/market-data/test/premarket.test.ts`
 
 ## Known limits
-- The 17:00 close is what the page shows all day; half days; a clock an hour fast; the dashboard's whole-history read for the newest close: `docs/superpowers/followups/2026-11-27-runs-dashboard-followups.md`.
+Each is explained in [the closes followups](../../superpowers/followups/2026-12-09-ib-closes-followups.md#known-limits), with the rest of its "Known limits" and "Left open":
+- The calendar's covered years and an unscheduled closure the calendar does not know (133.3) are G11's.
+- The plan has no warning for an old hole among the five previous closes (140.7); holes older than ten sessions are filled only by the bar cache.
+- A morning that stops before the catch-up, or an active run whose morning failed before its fetch, is not re-checked that morning.
+- A closed run's close day can be rewritten after the morning after only by the bar cache or a split's refresh.
+- A day settled on a 17:00 close during the Korean day is not re-assumed when the morning corrects the close; half days stay stored at 17:00; a fast host clock is not guarded (D3); no count of changed closes is kept (the log only).
+- The 19:00 line needs the 19:00 run; a close that never comes is named on five evenings and five mornings, then once, then quietly fetched; its final line is lost when the catch-up does not run that morning.
+- A morning whose stored-date read fails names nothing at 07:30.
+- The dashboard's whole-history read for the newest close: `docs/superpowers/followups/2026-11-27-runs-dashboard-followups.md`.
