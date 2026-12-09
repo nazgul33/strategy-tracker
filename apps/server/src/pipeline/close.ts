@@ -1,4 +1,4 @@
-import { prevTradingDay, type ISODate } from '@st/calendar'
+import { isTradingDay, prevTradingDay, type ISODate } from '@st/calendar'
 import type { CloseBar, SplitEvent } from '@st/market-data'
 import { t } from '@st/telegram/i18n'
 import type { DayDeps } from './day'
@@ -55,8 +55,8 @@ export async function fetchCloseOutcome(
   // it cannot be, the close counts as missing: it is on a basis the stored prices are not on yet.
   if (!(await splitsRecorded(deps, ticker, splits))) return { checked: null, splitsPending: true }
 
-  // The finished days of the answer that are not stored yet are inserted (never updated), whatever the newest close's date is.
-  const missing = bars.filter((b) => b.date < expected)
+  // The finished trading days of the answer that are not stored yet are inserted (never updated), whatever the newest close's date is.
+  const missing = bars.filter((b) => b.date < expected && isTradingDay(b.date))
   if (missing.length > 0 && deps.persistMissingCloses) {
     try {
       await deps.persistMissingCloses(ticker, missing)

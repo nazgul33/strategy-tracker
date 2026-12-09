@@ -10,7 +10,7 @@ const bar = (date: string, close: bigint, high: bigint | null = null): CloseBar 
 const BARS = [bar('2026-11-18', 1_000_000n), bar('2026-11-19', 1_010_000n), bar('2026-11-20', 1_020_000n), bar('2026-11-23', 1_030_000n, 1_040_000n), bar('2026-11-24', 1_050_000n)]
 
 // The fixture's `fetchLastClose` is replaced by `answer`; `handed` lists what persistMissingCloses was called with.
-async function run(answer: Awaited<ReturnType<DayDeps['fetchLastClose']>> | (() => Promise<never>), over: Partial<DayDeps> = {}) {
+async function run(answer: Awaited<ReturnType<DayDeps['fetchLastClose']>> | (() => Promise<never>), over: Partial<DayDeps> = {}, today = TODAY, expected = EXPECTED) {
   const handed: [string, CloseBar[]][] = []
   const s = await setup({
     fetchLastClose: typeof answer === 'function' ? answer : async () => answer,
@@ -19,7 +19,7 @@ async function run(answer: Awaited<ReturnType<DayDeps['fetchLastClose']>> | (() 
   }, { vr: null })
   const quiet = spyOn(console, 'error').mockImplementation(() => {})
   try {
-    const outcome = await fetchCloseOutcome(s.deps, 'X', TODAY, EXPECTED)
+    const outcome = await fetchCloseOutcome(s.deps, 'X', today, expected)
     return { ...s, handed, outcome, errors: quiet.mock.calls }
   } finally { quiet.mockRestore() }
 }
@@ -63,6 +63,15 @@ describe('fetchCloseOutcome backfills the answer\'s missing days', () => {
     expect(r.errors).toEqual([['close backfill failed:', 'X', 'Error: db down']])
     expect(r.outcome.checked).toEqual({ close: 1_030_000n, closeDate: EXPECTED })
     expect(r.persisted).toEqual([['X', EXPECTED, 1_030_000n]])
+  })
+
+  it('a bar dated on a holiday or a weekend is not backfilled', async () => {
+    const r = await run({
+      date: '2026-11-30',
+      close: 1_030_000n,
+      bars: [bar('2026-11-25', 1_000_000n), bar('2026-11-26', 1_010_000n), bar('2026-11-28', 1_020_000n), bar('2026-11-30', 1_030_000n)],
+    }, {}, '2026-12-01', '2026-11-30')
+    expect(r.handed).toEqual([['X', [bar('2026-11-25', 1_000_000n)]]])
   })
 
   it('an answer without bars backfills nothing', async () => {
