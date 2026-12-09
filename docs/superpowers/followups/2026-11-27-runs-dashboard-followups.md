@@ -69,7 +69,7 @@ what the owner needs at deploy, and what the reviews found and the branch left.
   boundary anywhere; the dashboard guards its own response shape only.
 - **A negative Pool** has no warning tone on the dashboard (the VR page warns).
 - **One broken run fails the whole page** (a deliberate choice over a silent partial total).
-- **The standing note** names 17:00 only, not the 18:00 and 19:00 retries.
+- **The standing note** names 17:00 only, not the 18:00 and 19:00 retries. (changed by G9: `docs/superpowers/followups/2026-12-09-ib-closes-followups.md`)
 
 ### Adding funds to a mean-reversion run
 
