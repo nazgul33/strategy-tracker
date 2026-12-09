@@ -54,7 +54,7 @@
   "dash.closeMissing": "close missing",
   "dash.closeOlder": "older close ({date})",
   "dash.closesBehind": "These closes are behind: the last session's close has not been stored yet.",
-  "dash.closesHint": "Closes are stored at 17:00 New York time on trading days, and again by the next morning's job.",
+  "dash.closesHint": "Closes are stored after each trading day at 17:00 New York time (tried again at 18:00 and 19:00), and checked again by the next trading morning's jobs (04:30 and 07:30).",
   "dash.closesOf": "closes of {date}",
   "dash.colCash": "Cash",
   "dash.colClose": "Close",

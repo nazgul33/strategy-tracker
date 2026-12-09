@@ -67,7 +67,7 @@ const ibGroup: DashboardGroupDto = { strategy: IB, totalCents: 0, incomplete: fa
 const ibFull: DashboardGroupDto = { ...ibGroup, totalCents: 205900, runs: [NVDA_IB] };
 const DASH: DashboardDto = { today: '2026-11-26', closeDate: '2026-11-25', closesBehind: false, groups: [mrGroup, vrGroup, ibGroup] };
 const BEHIND = "These closes are behind: the last session's close has not been stored yet.";
-const HINT = "Closes are stored at 17:00 New York time on trading days, and again by the next morning's job.";
+const HINT = "Closes are stored after each trading day at 17:00 New York time (tried again at 18:00 and 19:00), and checked again by the next trading morning's jobs (04:30 and 07:30).";
 
 let gets = 0;
 const dash = {
