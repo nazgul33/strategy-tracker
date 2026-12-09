@@ -353,7 +353,7 @@ warns; for a day with no orders and no close that moves nothing booked.
   `packages/telegram/src/i18n.ts` (`ib-market-closed`).
 - Tests: `apps/server/test/ib-day-market-closed.test.ts` (new): `{ agree: false, remoteOpen: false }` → `market-closed`, no row, no provider
   request, one message; a second pass that day sends nothing more; `{ agree: true, error }` and `{ agree: true, remoteOpen: true }` → the pass runs
-  as today; a throwing `crossCheck` → the pass runs; no run to serve → no cross-check asked; a run resent by hand then counts as served.
+  as today; a throwing `crossCheck` → the pass runs; no run of any strategy → no cross-check asked (owner decision 5); a run resent by hand then counts as served.
 
 ### 9. One cross-check request a day (request cost)
 
