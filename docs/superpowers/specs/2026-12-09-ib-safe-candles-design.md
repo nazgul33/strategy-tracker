@@ -140,8 +140,8 @@ around 1.25 (5-for-4), reverse splits are 1-for-5 and beyond, so any factor the 
 its stored prices by the closing auction (a few tenths of a percent on the tracked ETFs), a provider's late revision of the close (G9's changed
 closes: cents) or the one-cent high of 191.13 (in the safe direction). 2% sits well between. Test C is looser (1.4) because it also reads pre- and
 post-market candles, which can move far from the close on a real day. Cost if wrong: a real day whose closing auction moved more than 2% from the
-15:30 candle's last trade is judged without candles: its take-profit is then judged by the daily high, which reaches the same answer whenever the
-high is stored and the row was sent before 09:30 (rule 2), and is `uncertain` otherwise; the log line names it.
+15:30 candle's last trade is judged without candles: its take-profit is then judged by the daily high (rule 2: a dropped day has no regular candle, so any row's time), and is `uncertain`
+when the high does not reach the price; the log line names it. (Corrected at Task 1's review: an earlier wording said "row sent before 09:30".)
 
 **When they do not agree** `judgeDay` hands the engine no candle for that day (`bars: []`). The engine's own rules then give exactly the judgement
 of a day with no stored candle: rule 2 (the daily high, "seen" `day-high`) for a single part sent before 09:30 or a day with no regular candle,
@@ -160,8 +160,8 @@ applies to them the same way, so a line is never told from candles the books wou
 - Tests: `apps/server/test/ib-candle-check.test.ts` (new): each test alone at its edge (2% exactly passes, one myriadth more drops; 1.4 exactly
   drops, as the collector's `differs`), test A one-sided (candles below `H` by 5% pass), B skipped without the last half hour, B on a half day reads the 12:30 candle, C on a
   pre-only day, a day before a recorded split read in its own basis (a 2-for-1 recorded after the day: candles and close both halved, agree);
-  `apps/server/test/ib-day-judgement.test.ts`: a 10× day (the 201.13 case) is judged `day-high` when `H` reaches the price and the row was sent
-  before 09:30, `uncertain` otherwise, `candles: 'dropped'`; an agreeing day unchanged. **Fixtures**: several unit fixtures give a candle a high
+  `apps/server/test/ib-day-judgement.test.ts`: a 10× day (the 201.13 case) is judged `day-high` when `H` reaches the price (any row time: a dropped
+  day has no regular candle), `uncertain` when it does not, `candles: 'dropped'`; an agreeing day unchanged. **Fixtures**: several unit fixtures give a candle a high
   above the stored daily high or a close equal to its high (`apps/server/test/ib-day-judgement.test.ts`, `apps/server/test/ib-candles-fixture.ts`
   and their users, listed by a run of `bun test` after the change). Each is made consistent (the candle's close set near the stored close, the
   stored high at or above the regular candles' highs) with its intent unchanged; a test whose intent needs an inconsistent day is rewritten to
@@ -543,6 +543,9 @@ About 6 tasks (subagent-sized), one group, in this order:
 6. The smoke story, the agent docs, `AGENTS.md`, the followups, the design record; the demo seed run.
 
 ## Left open
+
+- **A dropped day's mid-session row** (found at Task 1's review): a row sent during the session on a day whose candles are dropped is filled
+  by the daily high even if that high came before the row was sent (the engine's rule for a day with no regular candle).
 
 - **No owner-visible marker for a dropped day** (decision 3): the log only. A "candles disagree with the close" note on the Cycles and Pending
   tabs stays an idea.
