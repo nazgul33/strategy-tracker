@@ -108,6 +108,7 @@ describe('the morning close catch-up', () => {
       expect(thrown.result).toBe(without.result)
       expect(thrown.s.sent).toEqual(without.s.sent)
       expect(err).toHaveBeenCalledWith('close catch-up failed:', 'SOXL', 'Error: db')
+      expect(err.mock.calls.filter((c) => c.includes('SOXL'))).toHaveLength(1)
       expect(count(thrown.s, 'SOXL')).toBe(0)
       expect(thrown.s.fetched).toEqual(without.s.fetched)
     } finally {

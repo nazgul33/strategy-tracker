@@ -38,6 +38,11 @@ describe('the morning close catch-up: what is missing', () => {
     expect(count(c.s, 'CLSC')).toBe(1)
   })
 
+  test('a closed-only ticker whose close day is outside the window is not fetched', async () => {
+    const { s } = await morning({ extra: async (s) => { await ibRun(s, 'CLSD', 'C1', 'closed', '2026-11-13') } })
+    expect(count(s, 'CLSD')).toBe(0)
+  })
+
   test('a paused ticker that also carries a closed IB run\'s close day of prev is fetched once', async () => {
     const { s } = await morning({ extra: async (s) => { await mrRun(s, 'SOXL', 'P1', 'paused'); await ibRun(s, 'SOXL', 'C1', 'closed', PREV) } })
     expect(count(s, 'SOXL')).toBe(1)
