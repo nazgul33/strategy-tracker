@@ -104,8 +104,8 @@ export function startJobs(deps: DayDeps, log?: (msg: string) => void): Cron[] {
 
   const nudge = new Cron('0 8 1 12 *', { timezone: 'America/New_York' }, async () => {
     try {
-      const { failed } = await runDecemberNudge(deps)
-      log?.(sentLine('december nudge', failed))
+      const { failed, covered } = await runDecemberNudge(deps)
+      log?.(covered !== null ? `december nudge: calendar covers ${covered}` : sentLine('december nudge', failed))
     } catch (e) {
       log?.(`december nudge error: ${String(e)}`)
     }

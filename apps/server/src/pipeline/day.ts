@@ -1,4 +1,4 @@
-import { dayInfo, type ISODate } from '@st/calendar'
+import { dayInfo, isCoveredYear, type ISODate } from '@st/calendar'
 import { advanceDay, type RunState, type Run } from '@st/core'
 import { computeOrders, type MrParams } from '@st/strategies'
 import { rollStale, type BookingDeps } from '../domain/booking'
@@ -10,7 +10,7 @@ import type { DayPlan } from '@st/core'
 import type { CloseBar, SplitEvent } from '@st/market-data'
 import type { RecordSplits } from '../market/splits'
 import { fetchCheckedClose } from './close'
-import { catchUpCloses } from './close-catchup'
+import { anyLiveRun, catchUpCloses } from './close-catchup'
 import { notifyDay } from './notify'
 import type { PriceBarsDeps } from './price-bars'
 import type { SplitCalendarDeps } from './split-calendar'
@@ -76,17 +76,23 @@ async function morningPipeline(deps: DayDeps): Promise<MorningResult> {
     return 'weekend'
   }
 
+  if (!isCoveredYear(today.slice(0, 4))) {
+    await notifyDay(deps, null, t('calendar-uncovered', lang, { year: today.slice(0, 4) }), 'calendar-uncovered')
+  }
+
   const info = dayInfo(today)
   if (!info.open) {
     await notifyDay(deps, null, renderClosed(info, lang), 'closed')
     return 'closed'
   }
 
-  // crosscheck
-  const cc = await deps.crossCheck(today)
-  if (cc.agree === false) {
-    await notifyDay(deps, null, t('warn-conflict', lang), 'conflict')
-    return 'conflict'
+  // crosscheck: asked only while some run of any strategy is active or paused (the IB passes ask it too; the answer is shared)
+  if (await anyLiveRun(deps)) {
+    const cc = await deps.crossCheck(today)
+    if (cc.agree === false) {
+      await notifyDay(deps, null, t('warn-conflict', lang), 'conflict')
+      return 'conflict'
+    }
   }
 
   // stale roll from last trading day: orders dated before today roll up. A failure is
@@ -203,7 +209,10 @@ export async function runReminder(deps: DayDeps): Promise<{ failed: number }> {
   return { failed }
 }
 
-export async function runDecemberNudge(deps: DayDeps): Promise<{ failed: number }> {
-  const { failed } = await notifyDay(deps, null, t('december-nudge', deps.digestLang), 'december-nudge')
-  return { failed }
+/** Sends `december-nudge-missing` naming next year when the calendar table lacks it; answers `covered` (that year) and sends nothing when it has it. */
+export async function runDecemberNudge(deps: DayDeps): Promise<{ failed: number; covered: string | null }> {
+  const next = String(Number(deps.today().slice(0, 4)) + 1)
+  if (isCoveredYear(next)) return { failed: 0, covered: next }
+  const { failed } = await notifyDay(deps, null, t('december-nudge-missing', deps.digestLang, { year: next }), 'december-nudge')
+  return { failed, covered: null }
 }

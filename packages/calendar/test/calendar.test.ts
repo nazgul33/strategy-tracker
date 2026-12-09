@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test';
-import { addDays, dayInfo, isTradingDay, prevTradingDay, nextTradingDay, calendarCrossCheck } from '@st/calendar';
+import { addDays, dayInfo, isCoveredYear, isTradingDay, prevTradingDay, nextTradingDay, calendarCrossCheck } from '@st/calendar';
 
 test('addDays crosses month, leap-day and year boundaries', () => {
   expect(addDays('2026-02-28', 1)).toBe('2026-03-01');
@@ -97,4 +97,11 @@ test('crosscheck ok', async () => {
   const r = await calendarCrossCheck('2026-11-07', (async () => ({ ok: true, json: async () => ({ tradingDay: false }) })) as any);
   expect(r.remoteOpen).toBe(false);
   expect(r.agree).toBe(dayInfo('2026-11-07').open === false);
+});
+
+test('isCoveredYear: 2024 and 2028 true, 2029 false', () => {
+  expect(isCoveredYear('2024')).toBe(true);
+  expect(isCoveredYear('2028')).toBe(true);
+  expect(isCoveredYear('2029')).toBe(false);
+  expect(isCoveredYear('toString')).toBe(false);
 });
