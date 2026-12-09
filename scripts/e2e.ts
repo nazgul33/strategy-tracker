@@ -42,6 +42,7 @@ import { checkVrCapture } from './e2e-vr-capture'
 import { checkDashboard } from './e2e-dashboard'
 import { checkIbStories } from './e2e-ib-stories'
 import { checkPriceBars } from './e2e-price-bars'
+import { checkCloses } from './e2e-closes'
 import { makePhoto } from './e2e-photo'
 
 // ---- fixtures ------------------------------------------------------------
@@ -272,6 +273,7 @@ async function main(): Promise<void> {
     await checkDashboard(ctx, TODAY, dayDeps, repos.priceHistoryRepo, httpDeps) // dashboard: every row and total from the lists and the stored closes; a paused VR run's close caught up
     await checkIbStories(ctx, dayDeps, httpDeps, sent, repos, db.$client) // Infinite Buying: the 04:30 job, orders, splits; assumed fills; screenshots; the candles
     await checkPriceBars(ctx, dayDeps, httpDeps, repos, db.$client) // intraday candles: the 34 runs a day, the guards, a split, the status route (own clock and fake provider)
+    await checkCloses(ctx, dayDeps, httpDeps, repos, sent) // the closes: a gap backfilled, the paused-only re-check, a closed IB run's close day, the 19:00 and 07:30 lines, the final line
 
     // ---- teardown + idempotency proof -----------------------------------------
     await closeDb()
