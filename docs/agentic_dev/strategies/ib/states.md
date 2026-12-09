@@ -138,7 +138,7 @@ stateDiagram-v2
   [*] --> od: morning or resend row
   od --> od: candle reaches take-profit (early)
   ncy --> ncy: candle reaches take-profit (early)
-  od --> ncy: 16:00 passes, close not stored
+  od --> ncy: the day's close passes, close not stored
   ncy --> asm: close stored
   ncy --> flag: newer day finishes first (no-close)
   asm --> flag: bad-log, old-cycle, misfit
@@ -153,7 +153,7 @@ stateDiagram-v2
 | From | To | Trigger | Code |
 | --- | --- | --- | --- |
 | (none) | order day | a `morning` or `resend` row ([`SENT_KINDS`](day-log.md#row-kinds-and-sent_kinds)) | `SENT_KINDS` |
-| order day | not counted yet | 16:00 New York: the next trading day is the order day and the close is not stored ([an assumed day](assumed.md#an-assumed-day)) | `orderDay` |
+| order day | not counted yet | the day's close (`sessionCloseOf`: 16:00, 13:00 early): the next trading day is the order day and the close is not stored ([an assumed day](assumed.md#an-assumed-day)) | `orderDay` |
 | not counted yet | assumed | the evening job (from 17:00) or the next 04:30 job stores the close | `assumption` |
 | not counted yet | flagged `no-close` | a newer day finishes while its close is still missing ([flags](assumed.md#a-day-the-app-cannot-judge-is-flagged)) | `assumption` |
 | assumed | flagged | `bad-log` (its newest sent row unreadable), `old-cycle` (its orders were sent for a cycle that has since ended), `misfit` (the fit drops it) | `assumption`, `daysThatGiveWay` |

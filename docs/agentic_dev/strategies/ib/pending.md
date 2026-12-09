@@ -135,5 +135,6 @@ An error that is not a `DomainError` ends the press as `IbConfirmAllAborted`, wh
 - Spec: `docs/superpowers/specs/2026-11-29-ib-assumed-fills-design.md` (Part 3, "The Pending tab")
 
 ## Known limits
+- With more than 10 calendar days of missing closes, `apps/server/src/domain/ib/pending-days.ts` (it looks back at most 10 days for the previous close) and `earlyDaysOf` (through `parts.closes` to the cycle start) can read different previous closes: `docs/superpowers/followups/2026-12-09-ib-safe-candles-followups.md`.
 - Two equal fills with no order price, confirmed one at a time: the second shows as a possible duplicate: `docs/superpowers/followups/2026-11-30-ib-screenshot-intake-followups.md`.
 - A fill dated after today is never "as expected", so "Confirm all" leaves it: `docs/superpowers/followups/2026-11-30-ib-screenshot-intake-followups.md`.

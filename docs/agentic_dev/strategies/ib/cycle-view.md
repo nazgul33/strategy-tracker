@@ -115,5 +115,5 @@ The Filled cell (`runFilledText`), in this order of precedence:
 ## Known limits
 - The cycle list and every page of a cycle's days read all of the run's light log rows and build all of the cycle's days before slicing: `docs/superpowers/followups/2026-12-03-ib-sim-stage3-followups.md`.
 - The Close of an ended cycle's last day is empty when the next trading day has no log row in the run (a run closed that evening): `docs/superpowers/followups/2026-12-03-ib-sim-stage3-followups.md`.
-- After 16:00 the order day is the next trading day, so the day that has just closed reads "not counted yet" until its close is stored: `docs/superpowers/followups/2026-12-03-ib-sim-stage3-followups.md`.
+- After the day's close (`sessionCloseOf`: 16:00, 13:00 early) the order day is the next trading day, so the day that has just closed reads "not counted yet" until its close is stored: `docs/superpowers/followups/2026-12-03-ib-sim-stage3-followups.md`.
 - An opened day is not read again after a settle on another tab until the Cycles tab is opened again: `docs/superpowers/followups/2026-12-03-ib-sim-stage3-followups.md`.

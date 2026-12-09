@@ -431,7 +431,7 @@ assumed sale no longer counted). Then:
 So at most one replacement per affected run, and only for a daytime deploy. Expected count on today's data: zero (the guard fires only on days in
 other terms or a close off by more than 2%); `docker logs <container> 2>&1 | grep '\[ib-candles\] dropped'` lists every dropped day.
 
-**The simulator** does not call `judgeDay` (it has its own rules; IB Sim reading the candle rule is #202's "Later"), so nothing changes there.
+**The simulator** does not call `judgeDay` (it has its own rules; IB Sim reading the candle rule is #202's "Later"), so nothing changes there (corrected at the build: the simulator reaches `judgeDay` through `assumption`; see the followups).
 
 **The demo seed** stores no candles and builds its own clock; its 195 checks must pass unchanged (`bun scripts/demo-seed.ts` then its verify).
 `NyNow` literals in `scripts/` gain `at` if any (none found at d1ffd5a).
