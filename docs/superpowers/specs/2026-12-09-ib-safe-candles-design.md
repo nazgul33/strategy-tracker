@@ -41,6 +41,9 @@ After G11a:
    of closures.
 3. **Won't fix**: 201.11, 201.12, 201.15, 196.1, 196.2, 196.12, 196.13, 191.6, 191.9 to 191.12; 191.13 is fixed by #198. Not in this spec but for
    one line under Left open.
+4. **The day after an unknown closure (asked after the builder check)**: accepted. If the calendar file is not updated in time, the next
+   trading day's orders wait for a close of the closed day that never comes (later passes may pause the run for a suspected split); the
+   closed-day message asks the owner to add the day and redeploy before the next 04:30. No extra handling (a known limit).
 
 ## The controller's rulings (binding)
 
