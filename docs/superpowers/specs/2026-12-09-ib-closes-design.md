@@ -25,7 +25,8 @@ After G9:
 - every trading morning, yesterday's close of every ticker the owner holds (active, paused, and a closed IB run's close day) is fetched again,
   and a close that changed is logged;
 - the owner gets one Telegram line after the 19:00 evening run when a close of today is still missing, and one after the 07:30 catch-up when a
-  recent close is still missing;
+  recent close is still missing; a ticker whose close never comes is named for five trading days, then once more in a final line, then left
+  out of the lines (still fetched quietly) until a close arrives;
 - the dashboard's note names the real times.
 
 ## The owner's decisions (binding)
@@ -37,6 +38,10 @@ After G9:
 3. **D3 (131.3, 131.4, 131.6)**: keep 17:00, 18:00 and 19:00; rely on the morning re-check (D2) and the host's clock sync. No session-close
    scheduling, no clock-skew guard.
 4. **D4**: no "provisional" mark on evening closes (no migration).
+5. **D5 (after the builder check)**: a ticker whose close never arrives (a long halt, a delisting, a symbol change) is named by the 19:00 and
+   07:30 lines for up to five trading days; then ONE final line ("no close since {date}; no more alerts until one arrives"), then silence for
+   that ticker. The app keeps asking quietly (the fetches go on), so a close that comes back is stored and the alerts start fresh for any
+   later gap (decision 15).
 
 ## The controller's rulings (binding)
 
@@ -64,13 +69,14 @@ its cost if wrong.
   missing), and any ticker with a hole in its last five trading days.
 - The evening job also covers a closed IB run closed today.
 - `[closes] changed TICKER DATE old -> new` is logged whenever a stored close changes.
-- Two short Telegram lines, `closes-missing-evening` and `closes-missing-morning`, at most once per run of their job.
+- Two short Telegram lines, `closes-missing-evening` and `closes-missing-morning`, at most once per run of their job; a ticker in a run of
+  missing closes is named in them for five trading days, then gets one `closes-gave-up` (or `closes-gave-up-new`) line, then none.
 - `IbRunDetail.lastClose` is always on the valuation's basis; the dashboard note is right; 141.5 and `upsertMany` are documented.
 
 ## Non-goals
 
-- A plan warning for a gap among the five previous closes (140.4's "complete fix"; Left open: after the backfill and the 07:30 line a hole the
-  provider never answers is named for five mornings).
+- A plan warning for a gap among the five previous closes (140.4's "complete fix"; Left open: after the backfill, an old hole the provider never
+  answers is named by the 07:30 line until it slides out of the five-day window, at most five mornings).
 - Any change to the cron table, a session-close schedule, a clock check against the provider (D3), a "provisional" mark (D4).
 - The calendar's years (133.3, G11), the candle job's ticker list (G11).
 - Any change to `packages/strategies`; `IB_ENGINE_VERSION` stays 5 (no order a stored day log carries is computed differently).
@@ -91,6 +97,7 @@ its cost if wrong.
 | 131.1, 131.2 | 2, 3, 5 (D2) | Built: the morning re-check of every held ticker; the change log |
 | #247 leftover | 2, 4 (C1, C2) | Built: a closed IB run's close day is covered until stored and re-checked once |
 | 133.1 | 6, 7 (D1, C8) | Built: the 19:00 and 07:30 lines |
+| D5 (the builder check) | 15 | Built: five trading days of lines, one final line, then quiet fetches |
 | 131.3, 131.4, 131.6 | 8 (D3) | Closed as decided: times kept, the morning re-check bounds a wrong evening value |
 | D4 | 8 | Not built: no provisional mark |
 | 161.30 | 9 (C3) | Built |
@@ -155,16 +162,23 @@ decision 2 already takes the correction of the one day that matters, yesterday.
 
 ### 2. Which tickers each job reads (C1; 131.2)
 
-One helper replaces `liveTickers`: `coveredTickers(deps, label)` (`apps/server/src/pipeline/close-tickers.ts`) reads the three run lists once
-and answers, per distinct ticker (normalised, mean reversion's first, then VR's, then IB's, as today):
+The close jobs read a new helper, `coveredTickers(deps, label)` (`apps/server/src/pipeline/close-tickers.ts`), which reads the three run lists
+once and answers, per distinct ticker (normalised, mean reversion's first, then VR's, then IB's, as today):
 - `active`: some run of any strategy on it is active;
 - `live`: some run on it is active or paused;
 - `closeDays`: the close days of the closed IB runs on it that have a `closedOn`. The close day of `closedOn` is `closeDayOf(closedOn)`:
   `closedOn` when it is a trading day, else the trading day before it (`isTradingDay`, `prevTradingDay`), the day G10's `asOfDay` reads the
-  run's last close from.
+  run's last close from;
+- `since`: the New York date of the earliest `createdAt` among its live runs (all three list rows carry `createdAt`; the builder checks how it
+  is stored and converts it with `todayEt`), used only for a ticker with no stored close at all (decision 15).
 
-A failing list is logged under `label` and counts as empty, as today. `LiveRepos`'s `Listed` gains `closedOn?: ISODate | null` (IB rows carry
-`IbRunRow.closedOn`; MR and VR rows do not, so their closed runs have no close day).
+A failing list is logged under `label` and counts as empty, as today. `LiveRepos`'s `Listed` gains `closedOn?: ISODate | null` and
+`createdAt?: string` (IB rows carry `IbRunRow.closedOn`; MR and VR rows do not, so their closed runs have no close day).
+
+**`liveTickers` stays.** The candle job's list (`apps/server/src/pipeline/price-bars.ts`, `tickerList`'s run tickers) also reads it, and that
+list is a non-goal (G11). It keeps its name, signature, order and answer (the active or paused tickers, closed runs left out), now written as
+the `live` entries of `coveredTickers`; the evening job and the catch-up stop calling it. `apps/server/test/price-bars*.test.ts` must pass
+unchanged.
 
 What each job reads after G9:
 
@@ -198,7 +212,7 @@ no close afterwards (the dashboard leaves closed runs out). My call (the control
 closed VR run's page values its last shares at the newest close stored before it closed.
 
 - Code: `apps/server/src/pipeline/close-tickers.ts` (`coveredTickers`, `closeDayOf`, `missingDays`), `apps/server/src/pipeline/close-catchup.ts`
-  (`catchUpCloses`), `apps/server/src/pipeline/evening-closes.ts` (`runEveningCloses`), `apps/server/src/pipeline/day.ts` (`DayDeps`),
+  (`catchUpCloses`, `liveTickers`), `apps/server/src/pipeline/price-bars.ts` (`tickerList`, unchanged), `apps/server/src/pipeline/evening-closes.ts` (`runEveningCloses`), `apps/server/src/pipeline/day.ts` (`DayDeps`),
   `apps/server/src/main.ts`.
 - Tests: `apps/server/test/close-tickers.test.ts` (new): the three lists merged with `active`, `live` and `closeDays`; a closed run with no date
   and a closed MR or VR run give no close day; a weekend `closedOn` gives the Friday; a failing list. `apps/server/test/day-close-catchup.test.ts`
@@ -241,7 +255,9 @@ so a stored or changed C moves its value line, `lastClose`, T and mode **once**,
 later closes move nothing (G10).
 
 **A close day never stored** (the provider had no bar for it during the five mornings): the ticker drops out, the 07:30 line has named it on
-each of those mornings (decision 7), and the day stays not counted; the owner books it with "Edit and book", as G10 says.
+each of those mornings (decision 7), and the day stays not counted; the owner books it with "Edit and book", as G10 says. It gets no final
+line of decision 15 (my call: a closed run's close day is one day, the fetches for it stop with the window, so "no more alerts until one
+arrives" would not be true; cost if wrong: the owner learns the end only from the lines stopping after five mornings).
 
 - Code: `apps/server/src/pipeline/close-tickers.ts` (`closeDayOf`), `apps/server/src/pipeline/close-catchup.ts`, `apps/server/src/pipeline/evening-closes.ts`.
 - Tests: `apps/server/test/evening-closes.test.ts`: a run closed today alone on its ticker is fetched at 17:00 and not after it is stored; a run
@@ -281,11 +297,15 @@ most once, and a second 19:00-or-later run that day (a restart's catch-up of a m
 sends nothing.
 
 **What.** `closes-missing-evening` with `{date}` (today) and `{tickers}` (the behind tickers in the job's order, joined by ", "), through
-`notifyDay(deps, null, text, 'closes-missing')`. `EveningResult` keeps `{ stored, behind }`; the job's log line is unchanged.
+`notifyDay(deps, null, text, 'closes-missing')`. A behind ticker whose run of missing closes is longer than five trading days counted to today
+(`missingRun` of decision 15 above 5) is fetched as every behind ticker but left out of `{tickers}`; with only such tickers behind, no line.
+The evening never sends the final line (decision 15). `EveningResult` keeps `{ stored, behind }`; the job's log line is unchanged.
 
 - Code: `apps/server/src/pipeline/evening-closes.ts` (`runEveningCloses`), `packages/telegram/src/i18n.ts`.
 - Tests: `apps/server/test/evening-closes.test.ts`: a ticker failing at 17:00, 18:00 and 19:00 gives one line, at 19:00, naming it and today;
-  a second 19:30 run sends nothing; nothing behind, a closed day or too early: no line.
+  a second 19:30 run sends nothing; nothing behind, a closed day or too early: no line; a ticker failing for good (newest stored close fixed,
+  the clock moved one trading day at a time) is named on the evenings of the first five trading days of its run and on none after, while it is
+  still fetched at 17:00, 18:00 and 19:00 every evening; a close that then arrives, and a later failing evening, name it again.
 
 ### 7. The 07:30 line (D1, C8)
 
@@ -296,9 +316,12 @@ morning trigger runs it again and so may say it again (my call: the owner asked;
 **What.** `closes-missing-morning` with `{list}`: one entry per ticker in the covered order, the ticker and its missing dates ascending,
 `CLPA 2027-05-11; CLGA 2027-05-05, 2027-05-06`. It names active tickers too, even when their run's own morning message already said the close
 was missing (MR `warn-data-error`, VR `vr-warn-data-error`, IB's `no-data` skip): my call, so one line lists everything the store lacks; cost
-if wrong: one extra line on such a morning.
+if wrong: one extra line on such a morning. A ticker whose run of missing closes counted to `prev` is longer than five trading days
+(`missingRun` above 5) is still fetched (rule 2 of decision 2) but left out of `{list}`; on the one morning that count is exactly 6 it gets the
+final line instead (decision 15). A ticker with an old hole and `prev` stored (`missingRun` 0) is named while the hole is in the window, as
+above.
 
-**Delivery: recorded as a notice, not tracked (C8, my call).** Both lines go through `notifyDay` (`broadcastNotice`): one `notifications` row
+**Delivery: recorded as a notice, not tracked (C8, my call).** All these lines go through `notifyDay` (`broadcastNotice`): one `notifications` row
 per allowed chat (or the `web` row), so the System notices panel shows them, exactly like the December nudge and the morning warnings. They do
 not track delivery or resend: the `delivery` column of `ib_day_logs` belongs to rows that carry orders, and a lost line needs no resend because
 the next job run says it again while the close is missing. Cost if wrong: a line lost to a Telegram outage is seen on the notices panel only.
@@ -306,8 +329,8 @@ the next job run says it again while the close is missing. Cost if wrong: a line
 - Code: `apps/server/src/pipeline/close-catchup.ts` (`catchUpCloses`), `apps/server/src/pipeline/close-tickers.ts` (`missingDays`),
   `packages/telegram/src/i18n.ts`.
 - Tests: `apps/server/test/day-close-catchup.test.ts`: one line naming a ticker whose `prev` stayed missing and one with a hole, dates
-  ascending; none when every fetch filled what was missing; a closed-only ticker's close day named while it is in the window and not after;
-  `packages/telegram/test`: both keys in en and ko with the same placeholders.
+  ascending; none when every fetch filled what was missing; a closed-only ticker's close day named while it is in the window and not after,
+  with no final line; the D5 cases of decision 15; `packages/telegram/test`: the four keys in en and ko with the same placeholders.
 
 ### 8. Evening times, the clock and the provisional value (D3, D4; 131.1, 131.3, 131.4, 131.6)
 
@@ -357,8 +380,8 @@ and its Known limits line loses "the standing note names 17:00 only".
 - **A half day**: stored at 17:00 like any day; re-checked the next morning.
 - **A weekend**: no job; Monday's 07:30 re-checks Friday.
 - **An unscheduled closure the calendar does not know**: the evening's fetches answer the day before, so every ticker is behind and the 19:00
-  line names them; the next morning that day is a hole the provider never fills, named for five mornings. Rare (2025-01-09 is in the data);
-  Left open with 133.3.
+  line names them; from the next morning that day is an old hole the provider never fills, named by the 07:30 line until it slides out of
+  the window (at most five mornings). Rare (2025-01-09 is in the data); Left open with 133.3.
 - **The first day of a new ticker**: the first fetch, at whatever job reaches it, inserts the ten sessions; no hole is counted before the
   first stored close; the hook's dates before the run's cycle start are dropped (`datesFrom`), so nothing is resent for them.
 - **A morning that stops before the catch-up** (a calendar conflict, a pipeline error): no re-check and no line that morning; the next
@@ -373,6 +396,69 @@ and its Known limits line loses "the standing note names 17:00 only".
 - **The demo seed**: its kit replaces `fetchLastClose` and runs neither the catch-up nor the evening job, and its stories have no split dated
   after a newest close; its 195 checks stay, no new check (my call; cost if wrong: none, the builder runs it).
 
+### 15. A close that never comes: five trading days, then one final line (D5)
+
+**Why.** The builder check: decision 2's rule names a ticker whose `prev` close never comes (a long halt, a delisting, a symbol change) every
+evening and every morning until its run is closed, because each day brings a new missing `prev`. The window only bounds an old hole sliding
+out of it.
+
+**The count, from stored data only.** `missingRun(ticker, expected)` (`apps/server/src/pipeline/close-tickers.ts`) is the number of trading
+days, counted up to and including `expected`, since the ticker's newest stored close:
+- `N` is the newest stored close dated on or before `expected`. The evening has it (`latestStoredCloseDate`); the catch-up takes the newest of
+  the dates it read from the reach's start, and only when it read none asks `latestStoredCloseDate` (one `LIMIT 1` query, decision "Request
+  cost").
+- With `N`: the trading days after `N` up to `expected`. Without any stored close: the trading days from the ticker's `since` (decision 2; its
+  first trading day on or after it) up to `expected`, so a new ticker the provider does not know is counted from its run's creation.
+- The count stops at 7 (only 1 to 5, 6 and more matter), so a year-long halt costs at most seven calendar steps (`nextTradingDay`).
+- `expected` is today in the evening job and `prev` in the catch-up. Each value 1 to 6 therefore falls on exactly one evening (the one whose
+  today is that day of the run) and exactly one trading morning (the one whose `prev` is). No in-memory state decides who is named, so a
+  restart neither re-alerts nor forgets.
+
+**What each line does with it.**
+
+| `missingRun` | 19:00 line | 07:30 line |
+| --- | --- | --- |
+| 0 (`expected` stored) | not behind | named only for an old hole in the window (decision 7) |
+| 1 to 5 | named | named |
+| 6 | left out | left out; the final line instead (below) |
+| 7 or more | left out | left out |
+
+**The final line, once.** On the catch-up whose `missingRun` for the ticker is exactly 6 (the morning after the sixth trading day without a
+close), one message per such ticker: `closes-gave-up` with `{ticker}` and `{date}` = `N`, or `closes-gave-up-new` with `{date}` = `since` when
+no close was ever stored, through `notifyDay(deps, null, text, 'closes-gave-up')`, recorded as a notice like the other lines (decision 7). Once
+across restarts by construction: only one trading morning has that `prev`. A manual re-run of the morning in the same process is stopped by
+`noticeOnce(deps.repos, 'closes-gave-up|' + ticker + '|' + (N ?? since))`; a restart followed by a manual re-run on that same morning could
+say it twice (accepted, Left open). If the catch-up does not run on that morning (a calendar conflict, a pipeline error, the server down at
+07:30), the final line of that run is not sent (Left open); the owner was named the ticker on five evenings and five mornings.
+
+**Quiet fetches go on.** Nothing about the count changes what is fetched: the evening still asks a behind ticker at 17:00, 18:00 and 19:00, the
+catch-up still asks it every morning (`prev` is missing, rule 2), and an active IB run's passes still ask as today. A close that arrives is
+stored (with the backfill of any older days the answer carries), `N` moves, the count starts again from 0, and a later gap is named afresh for
+five trading days. A backfill that fills only part of a long gap moves `N` too, so a ticker silenced at 7 or more can be named again (and get
+a final line again) when the remaining run is 5 or less: the alerts follow the store.
+
+**Who it applies to.** Every covered ticker that is live. A closed-only ticker's close day keeps decision 4 (named five mornings, no final
+line, its fetches stop with the window).
+
+**Timeline** (a ticker whose newest stored close is Monday D0; no close comes after it):
+
+| Day | 19:00 (count to today) | 07:30 next morning (count to `prev`) |
+| --- | --- | --- |
+| D1 Tue | named (1) | Wed: named (1) |
+| D2 to D5 | named (2 to 5) | named (2 to 5) |
+| D6 | left out (6) | final line (6) |
+| D7 on | left out | left out; fetched quietly |
+
+- Code: `apps/server/src/pipeline/close-tickers.ts` (`missingRun`), `apps/server/src/pipeline/close-catchup.ts` (`catchUpCloses`),
+  `apps/server/src/pipeline/evening-closes.ts` (`runEveningCloses`), `packages/telegram/src/i18n.ts`.
+- Tests: `apps/server/test/close-tickers.test.ts`: `missingRun` with a stored `N` across a weekend and a holiday, with no stored close (counted
+  from `since`), capped at 7, 0 when `expected` is stored. `apps/server/test/day-close-catchup.test.ts`: a ticker failing for good, the clock
+  moved one trading morning at a time, is named in the 07:30 line on five mornings, gets `closes-gave-up` with `N` once on the sixth, and nothing
+  after while it is still fetched every morning; a second catch-up on the sixth morning sends no second final line; a fresh fake repos object
+  (a restart) on the seventh morning sends nothing; a ticker with no stored close gets `closes-gave-up-new` with its run's creation date; a close
+  that arrives on the eighth morning, then a new failure, starts the count again (named the next morning). `apps/server/test/evening-closes.test.ts`:
+  decision 6's D5 case.
+
 ## Texts (en / ko)
 
 Korean goes to the owner's review (#224). No particle that depends on the last syllable follows a placeholder. Log lines are English only.
@@ -383,6 +469,8 @@ Telegram (`packages/telegram/src/i18n.ts`, next to `december-nudge`):
 | --- | --- | --- |
 | `closes-missing-evening` (new) | ⚠️ Closes of {date} not stored after the 19:00 New York try: {tickers}. The next trading morning's jobs try again. | ⚠️ 뉴욕 시간 19:00 시도 후에도 {date} 종가를 저장하지 못했습니다: {tickers}. 다음 거래일 아침 작업에서 다시 시도합니다. |
 | `closes-missing-morning` (new) | ⚠️ Closes still missing after the 07:30 New York check: {list}. The next jobs try again. | ⚠️ 뉴욕 시간 07:30 확인 후에도 종가가 없습니다: {list}. 다음 작업에서 다시 시도합니다. |
+| `closes-gave-up` (new) | ⚠️ {ticker}: no close since {date}; no more alerts until one arrives. The app keeps asking. | ⚠️ {ticker}: {date} 이후 종가가 없습니다. 종가가 들어올 때까지 더 알리지 않으며, 조회는 계속합니다. |
+| `closes-gave-up-new` (new) | ⚠️ {ticker}: no close stored since its run was created on {date}; no more alerts until one arrives. The app keeps asking. | ⚠️ {ticker}: 런을 만든 {date} 이후 저장된 종가가 없습니다. 종가가 들어올 때까지 더 알리지 않으며, 조회는 계속합니다. |
 
 Web (`apps/web/src/i18n/en.json`, `ko.json`):
 
@@ -400,9 +488,12 @@ The provider has no rate limiter; every request is one `range=10d` call with a 1
 | The 07:30 re-check of paused-only tickers | +1 per ticker held only by paused runs (today such a ticker is fetched only when its newest close is stale, which a working evening prevents) |
 | A closed IB run's close day | ≤ 3 on its close day (only when closed alone on its ticker before 17:00 and the evening fails) + 1 the morning after + ≤ 4 more mornings while still missing |
 | An active ticker with a hole the provider does not fill | +1 per morning while the hole is in the window (≤ 5 mornings) |
+| A live ticker whose close never comes (D5), fetched quietly after its alerts stop | 0 added: 1 at 07:30 and 3 in the evening per trading day, as long as it lasts, plus its active IB run's passes; today's catch-up (newest close older than `prev`) and evening (behind) already spend exactly these |
 | The IB passes, MR and VR mornings, the evening for live tickers | unchanged |
 
-So a normal day costs exactly one more request per paused-only ticker at 07:30 and nothing else; the rest is bounded and only on bad days.
+So a normal day costs exactly one more request per paused-only ticker at 07:30 and nothing else; the rest is bounded and only on bad days,
+except the quiet fetches of a ticker that never gets a close, which cost what they cost today (4 a trading day) until its runs are closed.
+Reads added by D5: one `LIMIT 1` query at 07:30 per ticker with no stored close in its last ten sessions.
 Reads go down: the evening job's newest-date read becomes a `LIMIT 1` query (`priceHistoryRepo.latestDate`, wired as
 `latestStoredCloseDate` in `main.ts`), and the catch-up reads ten sessions per ticker instead of the whole history.
 
@@ -410,7 +501,7 @@ Reads go down: the evening job's newest-date read becomes a `LIMIT 1` query (`pr
 
 **A new story, `scripts/e2e-closes.ts`** (`checkCloses`), run by `scripts/e2e.ts` right after `checkPriceBars` (step 15 of the operator
 smoke). My call over the candle story's clock: the candle story's kit is about candles and its provider answers bars by range, while this story
-needs the evening job, the catch-up and a closed IB run through the HTTP app; and over a sixteenth IB step: two of its three tickers are not IB.
+needs the evening job, the catch-up and a closed IB run through the HTTP app; and over a sixteenth IB step: three of its four tickers are not IB.
 It keeps its own clock (Monday 2027-05-10 to Thursday 2027-05-13, the week after IBCL's 2027-05-03 to 05-07; New York is UTC−4 then), its own
 tickers, its own fake `fetchLastClose` (a per-ticker table of ten-session answers with `bars`, a per-ticker "fail" switch and a request log),
 the real repositories with the smoke's hook (`e2eDaily`, spied with `spiedHook`), `persistClose`, `persistMissingCloses`, `storedCloseDates`
@@ -418,21 +509,30 @@ and `latestStoredCloseDate` wired as `main.ts` wires them, and its `DayDeps` run
 `scripts/e2e-price-bars-kit.ts`), so the other stories' runs are left alone. It calls `catchUpCloses` and `runEveningCloses` directly, as the
 pipeline and the cron do.
 
-Seeds (`upsertMany`): CLGA, CLPA and CLCL closes for 2027-04-26 to 2027-05-07, without CLGA's 2027-05-05; CLPA's 05-07 is 20.00. Runs: an active
-mean-reversion run on CLGA, a paused VR run on CLPA, an active IB run on CLCL (all through the routes).
-1. **Mon 07:30, the gap and the paused-only re-check.** The fake answers CLGA's ten sessions with 05-05 and other prices for the stored days,
-   and CLPA's 05-07 at 20.10. After `catchUpCloses`: CLGA 05-05 is stored at the answer's close, its older stored days keep their seeded values,
-   05-07 is the answer's; the hook was told `CLGA 2027-05-05` once (plus 05-07 if it changed); CLPA 05-07 is 20.10 and one line
-   `[closes] changed CLPA 2027-05-07 20.0000 -> 20.1000 (close)` was logged (console spied); requests: CLGA 1, CLPA 1, CLCL 0; no Telegram line.
-2. **Mon 17:00.** Every ticker answers: 05-10 stored for the three; no line.
+Seeds (`upsertMany`): CLGA, CLPA and CLCL closes for 2027-04-26 to 2027-05-07, without CLGA's 2027-05-05; CLPA's 05-07 is 20.00; CLHT closes
+for 2027-04-26 to 2027-05-04 only (its provider fails all story: the close that never comes). Runs, in this id order: an active mean-reversion
+run on CLGA, a paused mean-reversion run on CLHT, a paused VR run on CLPA, an active IB run on CLCL (all through the routes), so the covered
+order is CLGA, CLHT, CLPA, CLCL.
+1. **Mon 07:30, the gap, the paused-only re-check, a run of missing closes.** The fake answers CLGA's ten sessions with 05-05 and other prices
+   for the stored days, and CLPA's 05-07 at 20.10. After `catchUpCloses`: CLGA 05-05 is stored at the answer's close, its older stored days keep
+   their seeded values, 05-07 is the answer's; the hook was told `CLGA 2027-05-05` once (plus 05-07 if it changed); CLPA 05-07 is 20.10 and one
+   line `[closes] changed CLPA 2027-05-07 20.0000 -> 20.1000 (close)` was logged (console spied); requests: CLGA 1, CLHT 1, CLPA 1, CLCL 0;
+   exactly one Telegram line, `closes-missing-morning` with `CLHT 2027-05-05, 2027-05-06, 2027-05-07` (its run is 3).
+2. **Mon 17:00.** Every ticker but CLHT answers: 05-10 stored for the three; no line (17:00).
 3. **Tue 10:00.** The owner closes the CLCL run (`PATCH /api/ib/runs/:id`): `closedOn` 2027-05-11; the detail's `lastClose` is 05-10's.
-4. **Tue 17:00, 18:00, 19:00, 19:30.** CLPA and CLCL fail, CLGA answers. CLCL is asked at 17:00, 18:00 and 19:00 although closed (its close day
-   is today). No line after 17:00 and 18:00; after 19:00 exactly one message, `closes-missing-evening` whole with `2027-05-11` and `CLPA, CLCL`;
-   the 19:30 run sends nothing. One `notifications` row per allowed chat for it.
-5. **Wed 07:30.** CLCL answers (05-11 at 9.70), CLPA still fails. CLCL 05-11 is stored; the closed run's detail has `lastClose` 05-11 at 9.70
-   and its value at it; no orders message and no day-log row for CLCL; exactly one `closes-missing-morning` line, `CLPA 2027-05-11`.
-6. **Thu 07:30.** CLPA answers: 05-11 (backfilled) and 05-12 stored; no line; no CLCL request (its record is final); the closed run's detail
-   deep-equals step 5's.
+4. **Tue 17:00, 18:00, 19:00, 19:30.** CLHT, CLPA and CLCL fail, CLGA answers. CLCL is asked at 17:00, 18:00 and 19:00 although closed (its
+   close day is today). No line after 17:00 and 18:00; after 19:00 exactly one message, `closes-missing-evening` whole with `2027-05-11` and
+   `CLHT, CLPA, CLCL` (CLHT's run is 5); the 19:30 run sends nothing. One `notifications` row per allowed chat for it.
+5. **Wed 07:30.** CLCL answers (05-11 at 9.70), CLHT and CLPA still fail. CLCL 05-11 is stored; the closed run's detail has `lastClose` 05-11
+   at 9.70 and its value at it; no orders message and no day-log row for CLCL; exactly one `closes-missing-morning` line,
+   `CLHT 2027-05-05, 2027-05-06, 2027-05-07, 2027-05-10, 2027-05-11; CLPA 2027-05-11` (CLHT's run is 5).
+6. **Wed 17:00, 18:00, 19:00.** Only CLHT fails (run 6): it is asked at each run, and no line is sent.
+7. **Thu 07:30.** CLPA answers: 05-11 (backfilled) and 05-12 stored; CLHT is asked and still fails (run 6). Exactly one message,
+   `closes-gave-up` whole with `CLHT` and `2027-05-04`, and no `closes-missing-morning` line; a second `catchUpCloses` that morning asks CLHT
+   again and sends nothing. No CLCL request (its record is final); the closed run's detail deep-equals step 5's.
+
+The reset after a close comes back (a later gap named afresh) and the silence from the seventh day on are unit-covered (decision 15); the story
+keeps to its four days.
 
 - **Stories that move**: `scripts/e2e-dashboard.ts` (its catch-up now also fetches the paused-only tickers of the earlier steps; it recomputes
   every row from the stored closes, and its catch-up deps gain `storedCloseDates`); the IB kit's `eveningDeps` (`scripts/e2e-ib-kit.ts`) keeps its
@@ -444,7 +544,8 @@ mean-reversion run on CLGA, a paused VR run on CLPA, an active IB run on CLCL (a
 
 - **`docs/agentic_dev/shared/prices-and-closes.md`** (13,316 bytes): "The last close of a ticker" (the answer's `bars`, the backfill, insert
   only), "Which tickers the close jobs cover" (`coveredTickers`, the close day), "The morning catch-up" (the rule, the window, the line), "The
-  evening close job" (the closed close day, the 19:00 line), a new "A changed close is logged", `upsertMany` in "`price_history`", Known limits
+  evening close job" (the closed close day, the 19:00 line), a new "A close that never comes" (`missingRun`, five trading days, the final line),
+  `liveTickers` kept for the candle job, a new "A changed close is logged", `upsertMany` in "`price_history`", Known limits
   rewritten (Left open's lines).
 - **`docs/agentic_dev/shared/dashboard.md`**: the note's wording; Known limits loses the 17:00 note.
 - **`docs/agentic_dev/shared/jobs.md`**: the evening and 07:30 rows say they may send one line (one clause each, linking prices-and-closes).
@@ -473,7 +574,9 @@ mean-reversion run on CLGA, a paused VR run on CLPA, an active IB run on CLCL (a
 - **The change log**: `docker logs <container> 2>&1 | grep '\[closes\] changed'` lists every close that changed; after some weeks it answers
   131.1's question (how often the 17:00 value is not final).
 - **Keep the host's clock synced** (NTP on the Docker host): the evening guard reads the host's clock (D3).
-- The Korean of the three texts goes to the owner's review (#224).
+- The Korean of the five texts goes to the owner's review (#224).
+- **A ticker already without closes for more than six trading days** at the deploy is never named (its run is 7 or more): look at the
+  dashboard's `missing` and `older` marks once after the deploy.
 
 ## Size
 
@@ -482,15 +585,15 @@ About 5 tasks (subagent-sized), one group, in this order:
    `upsertBars`, `latestDate`; unit and DB tests.
 2. `coveredTickers`, `closeDayOf`, `missingDays`; the catch-up's rule; the evening's closed close day; `storedCloseDates` and the lean wiring in
    `main.ts`; the kits' deps; tests.
-3. The two lines (`noticeOnce`, `notifyDay`), the catalog keys; tests.
+3. The two lines (`noticeOnce`, `notifyDay`), `missingRun` and the final line (D5), the four catalog keys; tests.
 4. 161.30 in `buildIbDetail`, the dashboard note (en/ko), the 141.5 and `upsertMany` doc lines; tests.
 5. The smoke story, the moved stories, the agent docs, the followups, the design record.
 
 ## Left open
 
 - **133.3, the calendar's covered years** (and an unscheduled closure it does not know): G11 (C7).
-- **A gap warning on the plan** (140.4's complete fix): a hole the provider never answers still leaves a reverse day's star price on an older
-  close; the 07:30 line names the hole for five mornings, then nothing does.
+- **A gap warning on the plan** (140.4's complete fix): an old hole the provider never answers still leaves a reverse day's star price on an
+  older close; the 07:30 line names it until it slides out of the five-day window (at most five mornings), then nothing does.
 - **Holes older than ten sessions** are filled only by the bar cache; the window for the line and the extra fetch is five trading days.
 - **A morning that stops before the catch-up** (a calendar conflict, a pipeline error) re-checks nothing; the next morning re-checks only its own
   `prev`, so a paused-only ticker can keep that one evening value.
@@ -502,7 +605,11 @@ About 5 tasks (subagent-sized), one group, in this order:
 - **Half days at 17:00, a fast host clock** (D3): not built; a provider-time check stays an idea.
 - **No owner-visible count of changed closes** (decision 5): the log only.
 - **The 19:00 line needs the 19:00 run**: a server down then sends none; the 07:30 line covers the day.
-- **A day the provider has no bar for** (a halted ticker) is named by the 07:30 line for five mornings.
+- **A close that never comes** (a long halt, a delisting, a symbol change; D5): named on five evenings and five mornings, then one final line,
+  then nothing while its quiet fetches go on (4 requests a trading day) until a close arrives or its runs are closed. The final line is lost
+  when the catch-up does not run on its one morning (a conflict, a pipeline error, the server down at 07:30), and can be said twice after a
+  restart followed by a manual morning re-run that same morning. A symbol change is not followed: the owner closes the run and starts one on
+  the new symbol.
 - **Closing list:**
   - **#131**: 131.1, 131.2 (decisions 2, 3, 5), 131.3, 131.4, 131.6 (closed as decided, decision 8).
   - **#133**: 133.1 (decisions 6, 7), 133.2 (decision 1), 133.4 (decision 12); 133.3 open (G11).
@@ -511,3 +618,4 @@ About 5 tasks (subagent-sized), one group, in this order:
   - **#161**: 161.30 (decision 9).
   - **#171**: 171.7 (decision 11).
   - **#247**: the close-day leftover (decision 4).
+  - **D5** (no issue item; the builder check): decision 15.
