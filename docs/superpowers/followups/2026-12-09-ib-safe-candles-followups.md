@@ -85,7 +85,6 @@ The spec's "Left open" list, with what the build added:
 - **A dropped sim day** logs the line under the sim's ticker and nothing more; the guard protects the books, and the sim reads the same rule through `assumption` ([the simulator](../../agentic_dev/strategies/ib/sim.md)).
 - **An early day's 40% line** (decision 2): a real move above 40% within a day drops that day's early judgement until its close is stored.
 - **A ticker's first session** is judged by its candles with no check (no previous close).
-- **The run page and `/status` read without the run lock** (201.16's second half): reads only, as today (G6 recorded this by design).
 - **The other marks** (`settle-waiting` in `apps/server/src/wire/ib-after-candles.ts`, `split-fraction` in `apps/server/src/wire/ib-split-fraction.ts`) are still written without the lock.
 - **A crash between claiming a take-profit mark and sending its line** loses that line (decision 6); a failed undo leaves the claimed state ([the take-profit line](../../agentic_dev/strategies/ib/telegram-days.md#known-limits)).
 - **`skipped` and `paused` rows** keep the database's clock.
