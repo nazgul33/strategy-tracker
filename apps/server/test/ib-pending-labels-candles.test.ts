@@ -80,7 +80,7 @@ describe('the labels of waiting rows use the take-profit as judged by the candle
     expect(days.get(A_DAY)).toMatchObject({ rows: null, checked: false, close: null, high: null })
     const out = labelRows([row(1, 'sell', 75, TP)], days, [])
     expect(out.get(1)).toEqual({
-      label: 'not-checked', row: { order: order('sell', 'limit', 'take-profit', TP, 75), outcome: null, fillPrice: null },
+      label: 'not-checked', row: { order: order('sell', 'limit', 'take-profit', TP, 75), outcome: null, fillPrice: null, place: 'before-close' },
     })
   })
 

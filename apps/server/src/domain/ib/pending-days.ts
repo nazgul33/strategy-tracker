@@ -43,7 +43,7 @@ export async function loadDaysExpected(run: IbRunRow, dates: readonly ISODate[],
         ticker: run.ticker, before: closeBefore(stored.map((r) => ({ date: r.tradeDate, close: r.close })), date),
       })
     if (orders === null || orders.length === 0) out.set(date, { date, rows: null, checked: true, close, high })
-    else if (close === null) out.set(date, { date, rows: null, checked: false, close, high, orders })
+    else if (close === null) out.set(date, { date, rows: null, checked: false, close, high, orders, judgement })
     else out.set(date, { date, rows: ibAssumeDay(orders, close, high, judgement), checked: true, close, high })
   }
   return out

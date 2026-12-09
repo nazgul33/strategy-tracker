@@ -121,7 +121,9 @@ export async function listIbPendingPlaced(
         side: row.order.side, type: row.order.type, kind: row.order.kind, price: row.order.price, shares: row.order.shares, outcome: row.outcome, fillPrice: row.fillPrice,
       },
     }
-    return { view, judged: row?.outcome === 'filled' ? row.place ?? null : null }
+    // A row of a day not counted yet has no outcome: its judged order carries the place of the candles' judgement, when it has one.
+    const judged = row !== null && (row.outcome === 'filled' || row.order.kind === 'take-profit') ? row.place ?? null : null
+    return { view, judged }
   })
 }
 

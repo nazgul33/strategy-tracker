@@ -20,10 +20,10 @@ export async function seenOf(t: { run: IbRunRow; deps: IbPendingDeps }, id: numb
 }
 
 /** The assumed-fills run behind domain deps with the clock on `WED`. */
-export async function confirmSetup() {
-  const s = await assumedSetup()
+export async function confirmSetup(ticker?: string, now: IbPendingDeps['now'] = NOW) {
+  const s = await assumedSetup(ticker)
   const run = (await s.f.repos.ibRunRepo.get(s.runId))!
-  const deps = { repos: s.f.repos, now: NOW }
+  const deps = { repos: s.f.repos, now }
   /** The assumed days of the latest cycle with their flags, as a reader on the order day sees them. */
   const days = async () => assumedOf(await s.partsAt(WED)).days.map((d) => [d.date, d.flag])
   /** The shares the books show: booked fills plus the assumed ones that count. */
