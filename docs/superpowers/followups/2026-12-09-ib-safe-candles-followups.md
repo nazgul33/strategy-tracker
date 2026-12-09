@@ -152,7 +152,7 @@ Doc sizes at the end of Task 9 (`wc -c`; caps 25,600 for a topic, 8,192 for an i
 
 Every item of #201, #202, #133, #238 and #249 was read with `gh issue view N --json body` and is mapped below. The issues number their items by position in the body (the triage's numbering; a heading's bullets continue the count).
 
-### #201 closes (the controller to confirm)
+### #201 closes (confirmed by the controller)
 
 The brief expected #201 to stay open "for other groups"; the issue's 16 items are all covered, so the evidence is:
 
@@ -163,7 +163,7 @@ The brief expected #201 to stay open "for other groups"; the issue's 16 items ar
 - **201.13** (an unreported split followed by "Start again"): built. Decisions 1 to 3, Task 1. `apps/server/test/ib-candle-check.test.ts`, `apps/server/test/ib-day-judgement-guard.test.ts` (a 10x day is judged by the daily high or `uncertain`, `candles: 'dropped'`), `apps/server/test/ib-assumed-early.test.ts` and `apps/server/test/ib-assumed-early-no-close.test.ts` (an early sale dropped the same way); the smoke's IBSC Wednesday (`scripts/e2e-ib-safe-candles-end.ts`: the 10x refetch, Tuesday `uncertain`, one `(high)` and one `(before)` line, the withdrawn line and the replacing orders, each exactly once).
 - **201.14** ("Start again" deletes the candles): built. Decision 4, Task 6. The dialog text `settings.bars.restartBody` (en/ko; `apps/web/src/components/PriceBarRestartDialog.test.tsx` reads its new sentence); the smoke's IBSC Wednesday drives the route.
 - **201.15** (a converted high differs in the last digit): won't fix (decision 3).
-- **201.16** (reads without the run lock): its first half (the step that tells the take-profit line) is built. Decision 6, Task 4. `apps/server/test/ib-take-profit-notice-lock.test.ts` (two steps together tell one line, a withdrawal and a step racing, a broadcast that records nothing, a locked section run during the send sees the mark, no locked caller). Its second half (the run page reads without the lock, as `/status` does) is recorded as by design: G6's followups and this file's Known limits.
+- **201.16** (reads without the run lock): its first half (the step that tells the take-profit line) is built. Decision 6, Task 4. `apps/server/test/ib-take-profit-notice-lock.test.ts` (two steps together tell one line, a withdrawal and a step racing, a broadcast that records nothing, a locked section run during the send sees the mark, no locked caller). Its second half (the run page reads without the lock) is already resolved: the run page reads under the lock (`loadIbDetail` in `apps/server/src/domain/ib/runs.ts` takes `withRunLock`), checked by the controller.
 
 ### #202 stays open
 
