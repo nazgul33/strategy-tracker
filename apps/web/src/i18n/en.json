@@ -1015,7 +1015,7 @@
   "settings.bars.note": "A ticker appears here after the next run (every 30 minutes on trading days, 04:33 to 21:03 New York).",
   "settings.bars.removeOn": "Will be removed on {date}",
   "settings.bars.restart": "Start again",
-  "settings.bars.restartBody": "This deletes every stored candle of {ticker} and fetches again what the provider still serves: about 60 trading days of 30-minute candles and about three years of 1-hour candles. Older 30-minute candles are lost. Use it when the provider never reports the split. If the provider reports the split later, the candles fetched from now on are left as they are.",
+  "settings.bars.restartBody": "This deletes every stored candle of {ticker} and fetches again what the provider still serves: about 60 trading days of 30-minute candles and about three years of 1-hour candles. Older 30-minute candles are lost. Use it when the provider never reports the split. If the provider reports the split later, the candles fetched from now on are left as they are. Until the candles are fetched again (within half an hour on a trading day after 08:00 New York, else from 08:00 of the next trading day), Infinite Buying judges the open days of this ticker by the day's high, and orders that change then are sent again.",
   "settings.bars.restartConfirm": "Delete and start again",
   "settings.bars.restartExplained": "This stop now has an explanation; there is nothing to decide.",
   "settings.bars.restartGone": "{ticker} is no longer stopped; nothing was deleted.",

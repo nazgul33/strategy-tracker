@@ -83,6 +83,7 @@ describe('PriceBarRestartDialog', () => {
     expect(dialog()?.textContent).toContain('Start QID again?');
     expect(dialog()?.textContent).toContain('This deletes every stored candle of QID');
     expect(dialog()?.textContent).toContain('Use it when the provider never reports the split. If the provider reports the split later, the candles fetched from now on are left as they are.');
+    expect(dialog()?.textContent).toContain('Until the candles are fetched again');
   });
 
   it('Cancel closes it and sends nothing', async () => {
