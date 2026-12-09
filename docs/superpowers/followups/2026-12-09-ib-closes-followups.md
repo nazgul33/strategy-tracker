@@ -19,8 +19,7 @@ Issues: #131 closes with this work (through the PR's keyword), and so does #141 
 - The Korean of the five texts goes to the owner's review (#224).
 - **A ticker already without closes for more than six trading days** at the deploy is never named (its run is 7 or more): look at the
   dashboard's `missing` and `older` marks once after the deploy.
-- **`createdOn` reads `created_at` as UTC** (the controller's ruling after the final review): with an external `MARIADB_HOST` in another time zone, a never-stored ticker's count can shift by a day. Check the server's time zone: `SELECT @@global.time_zone, @@session.time_zone`.
-- **The database's zone** (added by the plan): on production run `SELECT @@global.time_zone, @@session.time_zone, NOW(), UTC_TIMESTAMP();`. `NOW()` must equal `UTC_TIMESTAMP()`. The line `closes-gave-up-new` reads a run's `createdAt` (a `'YYYY-MM-DD HH:MM:SS'` string, `dateStrings: true`) as UTC and converts it to a New York date; in another zone the date in that line can be one day off. The test MariaDB answers `SYSTEM` and `NOW() = UTC_TIMESTAMP()`.
+- **The database's zone** (added by the plan): on production run `SELECT @@global.time_zone, @@session.time_zone, NOW(), UTC_TIMESTAMP();`. `NOW()` must equal `UTC_TIMESTAMP()`. The line `closes-gave-up-new` reads a run's `createdAt` (a `'YYYY-MM-DD HH:MM:SS'` string, `dateStrings: true`) as UTC and converts it to a New York date; in another zone (an external `MARIADB_HOST`) the date in that line, and a never-stored ticker's count, can be one day off. The test MariaDB answers `SYSTEM` and `NOW() = UTC_TIMESTAMP()`.
 - **The keys of that Korean review (#224):** `closes-missing-evening`, `closes-missing-morning`, `closes-gave-up`, `closes-gave-up-new` (`packages/telegram/src/i18n-closes.ts`) and `dash.closesHint` (reworded, `apps/web/src/i18n/ko.json`).
 
 ## Where the build departs from the design
