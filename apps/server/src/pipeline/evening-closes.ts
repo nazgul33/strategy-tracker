@@ -2,7 +2,7 @@ import { dayInfo, type ISODate } from '@st/calendar'
 import { t } from '@st/telegram/i18n'
 import { etTime, todayEt } from '../wire/deps'
 import { fetchClose } from './close'
-import { coveredTickers, missingRun, type CoveredTicker } from './close-tickers'
+import { coveredTickers, missingRun, NAMED_RUN, type CoveredTicker } from './close-tickers'
 import type { DayDeps } from './day'
 import { noticeOnce } from './ib-morning-state'
 import { notifyDay } from './notify'
@@ -36,7 +36,7 @@ async function tellMissing(
   const named: string[] = []
   for (const c of left) {
     try {
-      if (!c.live || missingRun(await latest(c.ticker), c.since, today) <= 5) named.push(c.ticker)
+      if (!c.live || missingRun(await latest(c.ticker), c.since, today) <= NAMED_RUN) named.push(c.ticker)
     } catch {
       named.push(c.ticker)
     }

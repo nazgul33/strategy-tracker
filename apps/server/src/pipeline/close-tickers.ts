@@ -81,6 +81,9 @@ export async function coveredTickers(deps: { repos: LiveRepos }, label: string):
 /** The most `missingRun` counts: only 1 to 5, 6 and 7 or more matter. */
 const RUN_CAP = 7
 
+/** A ticker is named in the 19:00 and 07:30 lines while its run of missing closes is at most this many trading days; one more is the final line. */
+export const NAMED_RUN = 5
+
 /**
  * How many trading days, counted up to and including `expected`, the ticker has been without a close: 0 when `newest` (its newest stored close)
  * is `expected` or later; else the trading days after `newest`; with no stored close, the trading days from the first one on or after `since`

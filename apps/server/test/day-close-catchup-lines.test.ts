@@ -143,6 +143,35 @@ describe('the 07:30 line', () => {
     }
   })
 
+  test('a ticker whose latestStoredCloseDate fallback throws is left out of the line and gets no final line, with no log line of its own', async () => {
+    const err = quiet()
+    try {
+      const { s, morning } = await kit(async (s) => { await mrRun(s, 'CLNW', 'N', 'paused') })
+      s.deps.latestStoredCloseDate = async () => { throw new Error('db') }
+      await morning('2026-11-24')
+      expect(s.sent).toEqual([])
+      expect(err.mock.calls).toEqual([['last close fetch failed:', 'CLNW', 'Error: down'], ['close catch-up stored nothing:', 'CLNW']])
+    } finally {
+      err.mockRestore()
+    }
+  })
+
+  test('a stored-date read that works before the fetch and throws after it leaves the ticker out of the line, logged once as a failed catch-up', async () => {
+    const err = quiet()
+    try {
+      const { s, morning, count } = await kit(clht)
+      const read = s.deps.storedCloseDates!
+      let reads = 0
+      s.deps.storedCloseDates = async (tk, from) => { if (++reads === 2) throw new Error('db'); return read(tk, from) }
+      await morning('2027-05-06')
+      expect(count('CLHT')).toBe(1)
+      expect(s.sent).toEqual([])
+      expect(err.mock.calls.filter((c) => c[0] === 'close catch-up failed:')).toEqual([['close catch-up failed:', 'CLHT', 'Error: db']])
+    } finally {
+      err.mockRestore()
+    }
+  })
+
   test('a close that arrives, then a new failure, starts the count again', async () => {
     const err = quiet()
     try {

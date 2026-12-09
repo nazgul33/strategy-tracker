@@ -1,15 +1,12 @@
 import { prevTradingDay, type ISODate } from '@st/calendar'
 import { t } from '@st/telegram/i18n'
 import { fetchClose } from './close'
-import { coveredTickers, missingDays, missingRun, tradingDaysEnding, type CoveredTicker, type LiveRepos } from './close-tickers'
+import { coveredTickers, missingDays, missingRun, NAMED_RUN, tradingDaysEnding, type CoveredTicker, type LiveRepos } from './close-tickers'
 import type { DayDeps } from './day'
 import { noticeOnce } from './ib-morning-state'
 import { notifyDay } from './notify'
 
 export type { LiveRepos }
-
-/** A ticker named in the 07:30 line is named while its run of missing closes is at most this many trading days. */
-const NAMED_RUN = 5
 
 /** The distinct tickers of the active or paused runs of every strategy, mean reversion first, then VR, then IB; a failing list is logged under `label`. */
 export async function liveTickers(deps: { repos: LiveRepos }, label: string): Promise<string[]> {
@@ -70,6 +67,7 @@ export async function catchUpCloses(deps: DayDeps, today: ISODate): Promise<void
         console.error('close catch-up failed:', c.ticker, String(e))
       }
     }
+    // the list line and the final lines share this try: broadcastNotice never rejects (apps/server/src/wire/broadcast.ts)
     if (named.length > 0) {
       const list = named.map((m) => `${m.ticker} ${m.days.join(', ')}`).join('; ')
       await notifyDay(deps, null, t('closes-missing-morning', deps.digestLang, { list }), 'closes-missing')
