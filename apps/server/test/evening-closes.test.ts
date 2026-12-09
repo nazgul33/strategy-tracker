@@ -245,9 +245,10 @@ describe('the evening close job', () => {
     }
   })
 
-  test('the next morning is as it would be without the evening job, and the catch-up fetches nothing for paused tickers', async () => {
+  test('the next morning is as it would be without the evening job, and the catch-up re-checks the paused tickers', async () => {
     const paused = async (s: S) => { await mrRun(s, 'SOXL', 'P1', 'paused'); await vrRun(s, 'NVDA', 'P2', 'paused') }
     const morning = async (s: S) => {
+      s.deps.storedCloseDates = async (tk, from) => (await s.f.repos.priceHistoryRepo.listForTicker(tk, from)).map((r) => r.tradeDate)
       s.deps.today = () => '2026-11-25'
       s.deps.now = () => new Date('2026-11-25T12:30:00Z')
       s.deps.crossCheck = async () => ({ agree: true })
@@ -263,12 +264,12 @@ describe('the evening close job', () => {
 
     expect(resultA).toBe(resultB)
     expect(a.sent).toEqual(b.sent)
-    expect(count(a, 'SOXL')).toBe(0)
-    expect(count(a, 'NVDA')).toBe(0)
+    expect(count(a, 'SOXL')).toBe(1)
+    expect(count(a, 'NVDA')).toBe(1)
     const last = async (s: S, tk: string) => (await s.f.repos.priceHistoryRepo.listForTicker(tk)).filter((r) => r.tradeDate === '2026-11-24').map((r) => r.close)
     expect(await last(a, 'TSLA')).toEqual([521_000n])
     expect(await last(a, 'TQQQ')).toEqual([521_000n])
-    expect(await last(a, 'SOXL')).toEqual([520_000n])
+    expect(await last(a, 'SOXL')).toEqual([521_000n])
   })
 })
 

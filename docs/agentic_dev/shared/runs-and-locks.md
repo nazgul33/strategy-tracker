@@ -26,7 +26,7 @@ stateDiagram-v2
   closed --> [*]
 ```
 
-What reads the status: the capture route matches a strategy's screenshots against its `active` runs only ([capture-and-bot.md](capture-and-bot.md#scoped-by-strategy-each-ticker-to-one-active-run)); the dashboard and the close jobs count `active` and `paused` runs ([dashboard.md](dashboard.md), [prices-and-closes.md](prices-and-closes.md#which-tickers-the-close-jobs-cover)).
+What reads the status: the capture route matches a strategy's screenshots against its `active` runs only ([capture-and-bot.md](capture-and-bot.md#scoped-by-strategy-each-ticker-to-one-active-run)); the dashboard and the close jobs count `active` and `paused` runs, and the close jobs also cover a closed IB run's close day ([dashboard.md](dashboard.md), [prices-and-closes.md](prices-and-closes.md#which-tickers-the-close-jobs-cover)).
 - Code: `apps/server/src/http/routes/runs.ts` (`RUN_TRANSITIONS`, `RUN_STATUSES_SERVER`, `runsRouter`), `apps/server/src/domain/vr/runs.ts` (`setVrStatus`), `apps/server/src/domain/ib/runs.ts` (`setIbStatus`)
 - Spec: `docs/superpowers/specs/2026-11-11-run-lifecycle-bulk-status-design.md`
 

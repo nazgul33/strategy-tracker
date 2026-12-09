@@ -33,6 +33,8 @@ export interface DayDeps {
   persistMissingCloses?: (ticker: string, rows: CloseBar[]) => Promise<ISODate[]>
   /** optional: the trade date of the newest stored close of a ticker, or null; enables the close catch-up */
   latestStoredCloseDate?: (ticker: string) => Promise<ISODate | null>
+  /** optional: the stored close dates of a ticker from `from` on, ascending; enables the close catch-up */
+  storedCloseDates?: (ticker: string, from: ISODate) => Promise<ISODate[]>
   /** optional: the clock the VR hold ages Telegram questions with, and the evening close job's 16:30 guard reads; the real time by default */
   now?: () => Date
   /** optional: the pre-market price an IB run's reference price is read from; absent, null or a throw: the day's stored 04:00 candle, else the plan is provisional on the last close and nothing is stored */

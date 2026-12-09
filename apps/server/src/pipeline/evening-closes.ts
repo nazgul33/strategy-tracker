@@ -1,7 +1,7 @@
 import { dayInfo, type ISODate } from '@st/calendar'
 import { etTime, todayEt } from '../wire/deps'
 import { fetchClose } from './close'
-import { liveTickers } from './close-catchup'
+import { coveredTickers } from './close-tickers'
 import type { DayDeps } from './day'
 
 export type EveningResult = { stored: number; behind: number } | 'closed' | 'too-early'
@@ -21,7 +21,7 @@ export function nyNow(deps: DayDeps): { at: Date; today: ISODate; time: string }
 }
 
 /**
- * Stores today's close for every ticker of an active or paused run of either strategy that has none for today yet.
+ * Stores today's close for every ticker of an active or paused run, and of an IB run closed today, that has none for today yet.
  * Refuses to run on a day the market is closed and before 16:30 New York, so a bar of a session that is still open is
  * never stored; only a close dated today is stored. Silent: no message, no run lock, no change to any run or order.
  * Never throws; a ticker that could not be stored is logged and counted as behind. `stored` counts the tickers whose
@@ -37,7 +37,7 @@ export async function runEveningCloses(deps: DayDeps): Promise<EveningResult> {
 
     const latest = deps.latestStoredCloseDate
     if (!latest || !deps.persistClose) return { stored, behind }
-    for (const ticker of await liveTickers(deps, 'evening closes')) {
+    for (const { ticker } of (await coveredTickers(deps, 'evening closes')).filter((c) => c.live || c.closeDays.includes(today))) {
       try {
         const have = await latest(ticker)
         if (have !== null && have >= today) continue

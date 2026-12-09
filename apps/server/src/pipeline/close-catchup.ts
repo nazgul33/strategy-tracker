@@ -1,50 +1,34 @@
 import { prevTradingDay, type ISODate } from '@st/calendar'
 import { fetchClose } from './close'
+import { coveredTickers, missingDays, tradingDaysEnding, type LiveRepos } from './close-tickers'
 import type { DayDeps } from './day'
 
-type Listed = { ticker: string; status: string }
-
-/** What `liveTickers` reads: the three strategies' run lists. */
-export interface LiveRepos {
-  runRepo: { list(): Promise<Listed[]> }
-  vrRunRepo: { list(): Promise<Listed[]> }
-  ibRunRepo: { list(): Promise<Listed[]> }
-}
-
-async function counted(list: () => Promise<Listed[]>, kind: string, label: string): Promise<string[]> {
-  try {
-    return (await list()).filter((r) => r.status === 'active' || r.status === 'paused').map((r) => r.ticker)
-  } catch (e) {
-    console.error(`${label}: run list failed:`, kind, String(e))
-    return []
-  }
-}
+export type { LiveRepos }
 
 /** The distinct tickers of the active or paused runs of every strategy, mean reversion first, then VR, then IB; a failing list is logged under `label`. */
 export async function liveTickers(deps: { repos: LiveRepos }, label: string): Promise<string[]> {
-  const mr = await counted(() => deps.repos.runRepo.list(), 'MR', label)
-  const vr = await counted(() => deps.repos.vrRunRepo.list(), 'VR', label)
-  const ib = await counted(() => deps.repos.ibRunRepo.list(), 'IB', label)
-  return [...new Set([...mr, ...vr, ...ib])]
+  return (await coveredTickers(deps, label)).filter((c) => c.live).map((c) => c.ticker)
 }
 
 /**
- * Stores the last close of every ticker of an active or paused run whose newest stored close is older than
- * the previous trading day, so a paused run's value does not go stale. Silent: no message, no run lock, no
- * change to any run or order. Never throws; a failing ticker is logged and the next one is tried.
+ * Reads the last close of every covered ticker that needs one: a ticker held only by paused runs and one with a closed IB run's close day of
+ * the previous trading day (the re-check), and one with a day missing in the last five trading days. Silent: no message, no run lock, no
+ * change to any run or order. Never throws; a failing ticker is logged and the next one is tried; one request per ticker.
  */
 export async function catchUpCloses(deps: DayDeps, today: ISODate): Promise<void> {
-  const latest = deps.latestStoredCloseDate
-  if (!latest || !deps.persistClose) return
+  const storedDates = deps.storedCloseDates
+  if (!storedDates || !deps.persistClose) return
   try {
     const prev = prevTradingDay(today)
-    for (const ticker of await liveTickers(deps, 'close catch-up')) {
+    const from = tradingDaysEnding(prev, 10)[0]!
+    for (const c of await coveredTickers(deps, 'close catch-up')) {
       try {
-        const stored = await latest(ticker)
-        if (stored !== null && stored >= prev) continue
-        if ((await fetchClose(deps, ticker, today)) === null) console.error('close catch-up stored nothing:', ticker)
+        const stored = await storedDates(c.ticker, from)
+        const wanted = (!c.active && c.live) || c.closeDays.includes(prev) || missingDays(c, prev, stored).length > 0
+        if (!wanted) continue
+        if ((await fetchClose(deps, c.ticker, today)) === null) console.error('close catch-up stored nothing:', c.ticker)
       } catch (e) {
-        console.error('close catch-up failed:', ticker, String(e))
+        console.error('close catch-up failed:', c.ticker, String(e))
       }
     }
   } catch (e) {
