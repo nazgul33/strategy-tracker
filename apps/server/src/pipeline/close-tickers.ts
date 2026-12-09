@@ -1,4 +1,4 @@
-import { isTradingDay, prevTradingDay, type ISODate } from '@st/calendar'
+import { isTradingDay, nextTradingDay, prevTradingDay, type ISODate } from '@st/calendar'
 import { normTicker } from '../domain/ticker'
 import { todayEt } from '../wire/deps'
 
@@ -76,6 +76,32 @@ export async function coveredTickers(deps: { repos: LiveRepos }, label: string):
   }
   for (const c of out.values()) c.closeDays.sort()
   return [...out.values()]
+}
+
+/** The most `missingRun` counts: only 1 to 5, 6 and 7 or more matter. */
+const RUN_CAP = 7
+
+/**
+ * How many trading days, counted up to and including `expected`, the ticker has been without a close: 0 when `newest` (its newest stored close)
+ * is `expected` or later; else the trading days after `newest`; with no stored close, the trading days from the first one on or after `since`
+ * (0 when that is after `expected`); with neither, 1. Stops counting at 7.
+ */
+export function missingRun(newest: ISODate | null, since: ISODate | null, expected: ISODate): number {
+  let day: ISODate
+  if (newest !== null) {
+    if (newest >= expected) return 0
+    day = nextTradingDay(newest)
+  } else if (since !== null) {
+    day = isTradingDay(since) ? since : nextTradingDay(since)
+  } else {
+    return 1
+  }
+  let n = 0
+  while (day <= expected && n < RUN_CAP) {
+    n++
+    day = nextTradingDay(day)
+  }
+  return n
 }
 
 /** The `n` trading days ending at `end` (the day before it when it is not a trading day), ascending. */

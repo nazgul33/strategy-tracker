@@ -1,4 +1,5 @@
 import { describe, test, expect, spyOn } from 'bun:test'
+import { t } from '@st/telegram/i18n'
 import { count, ibRun, morning, mrRun, PREV, stored, vrRun, type S } from './day-close-catchup-fixture'
 
 describe('the morning close catch-up', () => {
@@ -56,7 +57,7 @@ describe('the morning close catch-up', () => {
       const bad = await morning({ extra: async (s) => { await withPaused(s); await mrRun(s, 'BAD', 'P3', 'paused') } })
       expect(bad.result).toBe(base.result)
       expect(bad.result).toBe('sent')
-      expect(bad.s.sent).toEqual(base.s.sent)
+      expect(bad.s.sent).toEqual([...base.s.sent, t('closes-gave-up-new', 'en', { ticker: 'BAD', date: '2026-11-14' })])
       expect(err).toHaveBeenCalledWith('last close fetch failed:', 'BAD', 'Error: boom')
       expect(bad.s.persisted).toContainEqual(['NVDA', PREV, 520_000n])
       expect(count(bad.s, 'BAD')).toBe(1)
@@ -83,7 +84,7 @@ describe('the morning close catch-up', () => {
       expect(lines).toEqual([['close catch-up stored nothing:', 'SOXL']])
       expect(err).toHaveBeenCalledTimes(1)
       expect(stale.result).toBe(base.result)
-      expect(stale.s.sent).toEqual(base.s.sent)
+      expect(stale.s.sent).toEqual([...base.s.sent, t('closes-gave-up-new', 'en', { ticker: 'SOXL', date: '2026-11-14' })])
     } finally {
       err.mockRestore()
     }
