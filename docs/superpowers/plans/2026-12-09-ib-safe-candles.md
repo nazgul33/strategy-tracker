@@ -35,7 +35,7 @@ The prototype built the guard (with the four callers), the confirm's place, `NyN
 4. **`withdrawTakeProfits`'s `parts`** is passed only by `notifyIbTakeProfit`, which now runs the inner locked version. **Resolution:** the exported function loses `parts` (`withdrawTakeProfits(deps, run, dates)`); the inner `withdrawalsLocked` takes it.
 5. **`DayJudged.candles` required** breaks `ib-day-judgement.test.ts` "the newest row that cannot be read…" (`toEqual({ orders: null, judgement: null })`). **Resolution:** authorised in Task 1 (`candles: 'none'` added).
 6. **The nudge's "logs `december nudge: calendar covers {Y+1}`"**: the cron line in `apps/server/src/pipeline/wire.ts` prints `december nudge sent` whatever happened. **Resolution:** `runDecemberNudge` answers `{ failed, covered }` and the cron logs the covered line (Task 5); three `day-notices.test.ts` tests move to a 2028 clock (authorised there).
-7. **"No run to serve → no cross-check asked"** holds for a late pass by the existing `idle` return; an early pass with an empty list would still reach it. **Resolution:** the check runs only when `runs.length > 0`.
+7. **When the cross-check is asked (the owner's rule, given at the plan's review):** it is skipped only when there is no run at all: no active or paused run of any strategy (MR, VR or IB). **Resolution:** `anyLiveRun(deps)` (`apps/server/src/pipeline/close-catchup.ts`, beside `liveTickers`: true when `liveTickers(deps, 'cross-check')` is not empty; a failing list counts as empty, as there) guards the check in both the IB passes and the 07:30 morning; today's 07:30 morning asks it even with no run, so that changes too. An IB pass with no IB run of its own still asks it when another strategy has a run (the shared answer then serves the 07:30 morning), but holds nothing and sends no `ib-market-closed` (the 07:30 morning's `warn-conflict` tells the owner); a late pass that is `idle` returns before it, as today.
 8. **Telegram keys "in `packages/telegram/src/i18n.ts`"**: the file has 285 lines; three one-line keys replace one (287). Kept there, as the spec says.
 9. **`docs/agentic_dev/strategies/ib/README.md` is 8,179 bytes** (cap 8,192) and its "Order day" line says "before 16:00". **Resolution:** Task 6 rewrites that line no longer than it is; no new IB topic file is added anywhere in this plan.
 10. **`scripts/e2e.ts` has 302 lines.** **Resolution:** the new step adds one import and one call line, nothing else.
@@ -310,7 +310,7 @@ test('withdrawTakeProfits is called from no locked section') // scan apps/server
 
 **Files:**
 - Create: `apps/server/src/pipeline/cross-check.ts`, `apps/server/src/pipeline/ib-market-closed.ts`, `apps/server/test/cross-check-once.test.ts`, `apps/server/test/ib-day-market-closed.test.ts`, `apps/server/test/day-calendar-years.test.ts`
-- Modify: `apps/server/src/pipeline/ib-day.ts` (`ibMorningPass`, `IbMorningResult`), `apps/server/src/main.ts`, `packages/calendar/src/index.ts` (`isCoveredYear`), `packages/calendar/test/calendar.test.ts`, `apps/server/src/pipeline/day.ts` (`runDecemberNudge`, `morningPipeline`), `apps/server/src/pipeline/wire.ts` (the nudge's cron line), `packages/telegram/src/i18n.ts` (`ib-market-closed`, `december-nudge-missing`, `calendar-uncovered`; `december-nudge` removed), `apps/server/test/day-notices.test.ts`
+- Modify: `apps/server/src/pipeline/ib-day.ts` (`ibMorningPass`, `IbMorningResult`), `apps/server/src/pipeline/close-catchup.ts` (`anyLiveRun`), `apps/server/src/main.ts`, `packages/calendar/src/index.ts` (`isCoveredYear`), `packages/calendar/test/calendar.test.ts`, `apps/server/src/pipeline/day.ts` (`runDecemberNudge`, `morningPipeline`), `apps/server/src/pipeline/wire.ts` (the nudge's cron line), `packages/telegram/src/i18n.ts` (`ib-market-closed`, `december-nudge-missing`, `calendar-uncovered`; `december-nudge` removed), `apps/server/test/day-notices.test.ts`
 - Docs: `docs/agentic_dev/strategies/ib/morning.md` "What a pass does before it plans any run" (the check, `market-closed`, the message, no row, the owner's "Resend" way out, the day after an unadded closure); `docs/agentic_dev/strategies/ib/telegram-days.md` "Errors of the 04:30 job": `ib-market-closed`; `docs/agentic_dev/shared/jobs.md`: "The December nudge" (the year named, nothing and the covered line otherwise), "The calendar cross-check of the 07:30 morning" → "## The calendar cross-check" (one answer a day shared with the IB passes, asked again after an error; `- Code:` `crossCheckOncePerDay`), the daily `calendar-uncovered` line; `AGENTS.md` "Calendar data maintenance" (the nudge names the missing year; an unscheduled closure is a hand edit plus redeploy before 04:30; the IB job stops on the outside calendar's "closed"; a missing year is warned about each trading morning).
 
 **Interfaces:**
@@ -326,9 +326,12 @@ export function crossCheckOncePerDay(check: CrossCheck): CrossCheck
 // apps/server/src/pipeline/ib-market-closed.ts
 /** deps.crossCheck(today); a throw is logged ('ib morning cross-check failed:') and counts as open. true only for remoteOpen === false: then
  *  notifyDay(deps, null, t('ib-market-closed', lang, { date: today }), 'ib-market-closed') once a day (noticeOnce(deps.repos, `market-closed|${today}`)). */
-export async function marketClosedToday(deps: DayDeps, today: ISODate): Promise<boolean>
+export async function marketClosedToday(deps: DayDeps, today: ISODate, tell: boolean): Promise<boolean>
 // ib-day.ts: IbMorningResult gains 'market-closed'; after the late filter (an idle pass stays idle) and before askForSplits:
-// if (runs.length > 0 && (await marketClosedToday(deps, today))) return 'market-closed'   — no row, no hold, no request, no ib-unsent-final
+// if ((await anyLiveRun(deps)) && (await marketClosedToday(deps, today, runs.length > 0))) return 'market-closed'   — no row, no hold, no request, no ib-unsent-final
+// marketClosedToday(deps, today, tell): asks the shared check; when closed and tell is false (no IB run to serve), sends nothing but still answers true
+// apps/server/src/pipeline/close-catchup.ts: export async function anyLiveRun(deps: { repos: LiveRepos }): Promise<boolean>  // (await liveTickers(deps, 'cross-check')).length > 0
+// day.ts morningPipeline: the cross-check (and its warn-conflict) only when await anyLiveRun(deps); with no run at all it is skipped and the morning carries on
 
 // packages/calendar/src/index.ts
 export function isCoveredYear(year: string): boolean   // Object.hasOwn(NYSE_YEARS, year)
@@ -359,7 +362,9 @@ test('{ agree: false, remoteOpen: false }: market-closed, no row, no provider re
 test('a second pass that day sends nothing more and writes nothing')
 test('{ agree: true, error } and { agree: true, remoteOpen: true }: the pass runs as today')
 test('a throwing crossCheck: the pass runs')
-test('no run to serve: no cross-check asked')            // an early pass with no run; a late pass with every run served (idle)
+test('no run of any strategy: neither the 04:30 pass nor the 07:30 morning asks the cross-check') // and a late idle pass asks nothing
+test('only an MR run: the 04:30 IB pass asks the check once, sends no ib-market-closed, and the 07:30 morning reuses the answer (one request; warn-conflict when closed)')
+test('only a paused IB run counts as a run: the check is asked')
 test('a run resent by hand then counts as served')      // after market-closed, a resend row; the next retry pass answers idle
 // apps/server/test/day-calendar-years.test.ts — the day-notices setup
 test('Dec 1 2027 sends nothing and answers covered 2028')
