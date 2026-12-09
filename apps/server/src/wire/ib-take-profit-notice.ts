@@ -136,21 +136,28 @@ async function broadcastLine(deps: DayDeps, run: IbRunRow, date: ISODate, text: 
  * `withdrawalsLocked` decides). Under the run's lock the decision is made and each withdrawn day's mark is removed; the lines are sent after
  * the lock is let go (never through a Telegram send), and a line that recorded no copy puts its mark back under the lock, so that it is
  * tried again and the owner is told once. A crash between the removal and the record loses that one line. Never call it from a locked
- * section of the same run (the lock is not re-entrant): `notifyIbTakeProfit` uses `withdrawalsLocked`. Answers the lines recorded; a failure
- * is the caller's to log.
+ * section of the same run (the lock is not re-entrant): `notifyIbTakeProfit` uses `withdrawalsLocked`. Answers the lines recorded; a failed decision
+ * is the caller's to log, a failed put-back is logged per line.
  */
 export async function withdrawTakeProfits(deps: DayDeps, run: IbRunRow, dates: readonly ISODate[]): Promise<number> {
   const lines = await withRunLock(run.id, () => withdrawalsLocked(deps, run, dates))
   return sendWithdrawn(deps, run, lines)
 }
 
-/** The withdrawn lines sent in order; a line with no recorded copy has its mark put back under the lock. Answers the lines recorded. */
+/**
+ * The withdrawn lines sent in order; a line with no recorded copy has its mark put back under the lock. A line whose put-back fails is
+ * logged and the others go on (so does the told line after them). Answers the lines recorded.
+ */
 async function sendWithdrawn(deps: DayDeps, run: IbRunRow, lines: readonly Line[]): Promise<number> {
   const { ibDayNoticeRepo } = deps.repos
   let told = 0
   for (const { date, text } of lines) {
-    if ((await broadcastLine(deps, run, date, text)) >= 1) told++
-    else if (ibDayNoticeRepo) await withRunLock(run.id, () => ibDayNoticeRepo.put(run.id, date, TAKE_PROFIT))
+    try {
+      if ((await broadcastLine(deps, run, date, text)) >= 1) told++
+      else if (ibDayNoticeRepo) await withRunLock(run.id, () => ibDayNoticeRepo.put(run.id, date, TAKE_PROFIT))
+    } catch (e) {
+      console.error('[ib-take-profit] withdrawn line failed:', { runId: run.id, tradeDate: date }, String(e))
+    }
   }
   return told
 }

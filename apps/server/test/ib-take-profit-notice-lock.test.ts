@@ -3,7 +3,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { withRunLock } from '../src/domain/run-lock'
 import { withdrawTakeProfits } from '../src/wire/ib-take-profit-notice'
-import { ASSUMED_LINE, REACHED, WED, setup, type Setup } from './ib-take-profit-fixture'
+import { ASSUMED_LINE, ORDERS, REACHED, THU, WED, setup, type Setup } from './ib-take-profit-fixture'
 import { quietly } from './split-recorder-fixture'
 
 const LOWERED = 515_000n
@@ -81,6 +81,34 @@ describe('the take-profit marks change under the run lock', () => {
     expect(await t.marked()).toBe(false)
   })
 
+  test('a withdrawn line whose mark cannot be put back does not stop the told line', async () => {
+    const t = await setup()
+    await t.withOrders()
+    await t.close(WED, 310_200n, REACHED)
+    t.at('17:03')
+    expect(await t.step()).toBe(1)
+    await t.close(WED, 310_200n, LOWERED)
+    await t.sentAt(THU, '04:30', ORDERS)
+    t.candle(THU, '10:00', 'regular', REACHED, 5, CLOSE)
+    t.at('10:33', THU)
+    const { insert } = t.f.repos.notificationRepo
+    const { put } = t.f.repos.ibDayNoticeRepo
+    t.f.repos.notificationRepo.insert = async (n) => {
+      if (n.text.includes(`of ${WED} reached`)) throw new Error('database down')
+      return insert(n)
+    }
+    t.f.repos.ibDayNoticeRepo.put = async (runId, date, kind) => {
+      if (date === WED) throw new Error('database down')
+      return put(runId, date, kind)
+    }
+    const before = t.sent.length
+    const out = await quietly(() => t.step())
+    expect(out.out).toBe(1)
+    expect(t.sent.slice(before)).toHaveLength(2)
+    expect(t.sent.at(-1)).toBe(ASSUMED_LINE('10:00', 'regular session'))
+    expect(await t.marked(THU)).toBe(true)
+  })
+
   test('while the line is being sent the mark is already claimed: a locked section run meanwhile sees it', async () => {
     const t = await ready()
     let open: () => void = () => {}
@@ -90,11 +118,17 @@ describe('the take-profit marks change under the run lock', () => {
     t.deps.send = async (_chat, text) => { t.sent.push(text); entered(); await gate }
     const step = t.step()
     await inSend
-    const seen = await Promise.race([
-      withRunLock(t.runId, () => t.marked()),
-      new Promise<string>((r) => setTimeout(() => r('lock held through the send'), 1000)),
-    ])
-    open()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let seen: boolean | string
+    try {
+      seen = await Promise.race([
+        withRunLock(t.runId, () => t.marked()),
+        new Promise<string>((r) => { timer = setTimeout(() => r('lock held through the send'), 1000) }),
+      ])
+    } finally {
+      clearTimeout(timer)
+      open()
+    }
     expect(seen).toBe(true)
     expect(await step).toBe(1)
     expect(await t.marked()).toBe(true)
