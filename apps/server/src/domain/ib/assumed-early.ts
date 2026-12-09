@@ -3,6 +3,7 @@ import type { ISODate } from '@st/core'
 import { feeCents } from '@st/core/money'
 import type { IbFill, IbOrder, IbPriceSplit, IbSeen } from '@st/strategies/infinite-buying'
 import { bookFault } from './assumed-fit'
+import { closeBefore } from './candle-check'
 import { judgeDay } from './day-judgement'
 import { bookedSliceOf, type IbParts } from './load'
 import type { IbCorrectionRow, IbCycleRow } from './repo-types'
@@ -48,7 +49,10 @@ export function earlyDaysOf(i: EarlyInput): IbEarlyDay[] {
     const sent = i.parts.sent.find((s) => s.tradeDate === date)
     if (sent === undefined || sent.orders === null || (sent.cycleSeq !== null && sent.cycleSeq < i.cycle.seq)) continue
     if (date < i.cycle.startDate || !isTradingDay(date) || i.settled(date)) continue
-    const { judgement } = judgeDay({ date, rows: sent.rows, bars: i.parts.bars, stored: undefined, priceSplits: i.priceSplits })
+    const { judgement } = judgeDay({
+      date, rows: sent.rows, bars: i.parts.bars, stored: undefined, priceSplits: i.priceSplits,
+      ticker: i.parts.run.ticker, before: closeBefore(i.parts.closes, date),
+    })
     if (judgement === null || judgement.outcome !== 'filled') continue
     const { order, place, seen } = judgement
     if (place === null || seen === null || seen.by !== 'candle' || order.price === null) continue

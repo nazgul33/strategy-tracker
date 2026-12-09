@@ -24,10 +24,10 @@ export function candlesKit(f: Fakes, runId: number, ticker: string) {
     f.ib.logs.find((r) => r.id === id)!.createdAt = stamp(nyAt(day, hhmm, o.offset))
     return id
   }
-  /** A stored 30-minute candle starting at `hhmm` New York time on `day`, with `high` as its high (in the shares stored). */
-  const candle = (day: string, hhmm: string, session: Session, high: bigint, offset = 5): void => {
+  /** A stored 30-minute candle starting at `hhmm` New York time on `day`, with `high` as its high and `close` as its close (in the shares stored). */
+  const candle = (day: string, hhmm: string, session: Session, high: bigint, offset = 5, close: bigint = high): void => {
     const startAt = nyAt(day, hhmm, offset)
-    f.bars.rows.push({ startAt, endAt: startAt + 1800, tradeDate: day, session, open: high, high, low: high, close: high, volume: 0n, ticker, barSize: '30m' })
+    f.bars.rows.push({ startAt, endAt: startAt + 1800, tradeDate: day, session, open: high, high, low: close < high ? close : high, close, volume: 0n, ticker, barSize: '30m' })
   }
   return { ...kit, sentAt, candle }
 }

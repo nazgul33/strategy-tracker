@@ -72,6 +72,7 @@ describe('an assumed day judges its take-profit by the candles', () => {
     const resent = [order('buy', 'loc', 'main', 314_000n, 12), order('buy', 'loc', 'average', 305_500n, 12), order('sell', 'limit', 'take-profit', 350_000n, 75)]
     await s.sentAt(A_DAY, '04:30', DAY_ORDERS)
     await s.sentAt(A_DAY, '11:10', resent, { kind: 'resend' })
+    await s.close(A_DAY, 310_200n, REACHED)
     s.candle(A_DAY, '10:00', 'regular', REACHED)
     const day = await dayOf(s)
     expect(day.rows.map((r) => [r.order.kind, r.order.price, r.outcome])).toEqual([
@@ -88,6 +89,7 @@ describe('an assumed day judges its take-profit by the candles', () => {
     await s.sentAt(A_DAY, '11:10', resent, { kind: 'resend' })
     s.candle(A_DAY, '10:00', 'regular', 340_000n)
     s.candle(A_DAY, '11:30', 'regular', 351_000n)
+    await s.close(A_DAY, 310_200n, 351_000n)
     expect(takeProfitRow(await dayOf(s))).toMatchObject({ order: { price: 350_000n }, outcome: 'filled', fillPrice: 350_000n, place: 'before-close' })
   })
 
@@ -134,6 +136,7 @@ describe('an assumed day judges its take-profit by the candles', () => {
     await s.sentAt(A_DAY, '04:30', DAY_ORDERS, { cycleSeq: 1 })
     await s.sentAt(A_DAY, '09:00', 'not json', { kind: 'resend', cycleSeq: null })
     await s.sentAt(A_DAY, '11:10', [order('sell', 'limit', 'take-profit', 350_000n, 75)], { kind: 'resend', cycleSeq: 1 })
+    await s.close(A_DAY, 310_200n, REACHED)
     s.candle(A_DAY, '10:00', 'regular', REACHED)
     expect(takeProfitRow(await dayOf(s))).toMatchObject({ order: { price: 350_000n }, outcome: 'uncertain' })
   })
@@ -143,7 +146,7 @@ describe('an assumed day judges its take-profit by the candles', () => {
     await s.sentAt(A_DAY, '04:30', DAY_ORDERS)
     // The next day: its own take-profit at 40.00 is not reached, but its 10:00 candle reaches 36.20, the price of the first day's take-profit.
     await s.sentAt(A_NEXT, '04:30', [DAY_ORDERS[0]!, order('sell', 'limit', 'take-profit', 400_000n, 75)])
-    await s.close(A_NEXT, 310_000n, 318_000n)
+    await s.close(A_NEXT, 310_000n, REACHED)
     s.candle(A_NEXT, '10:00', 'regular', REACHED)
     const p = await s.partsAt('2026-12-09')
     const days = assumedOf(p).days
@@ -161,6 +164,7 @@ describe('an assumed day judges its take-profit by the candles', () => {
     const resent = [order('buy', 'loc', 'main', 314_000n, 12), order('buy', 'loc', 'average', 305_500n, 12), order('sell', 'limit', 'take-profit', 350_000n, 75)]
     await s.sentAt(A_DAY, '04:30', DAY_ORDERS)
     await s.sentAt(A_DAY, '11:10', resent, { kind: 'resend' })
+    await s.close(A_DAY, 310_200n, REACHED)
     s.candle(A_DAY, '10:00', 'regular', REACHED)
     await s.fill('sell', 75, 362_500n, A_DAY, 'take-profit')
     const day = await dayOf(s)

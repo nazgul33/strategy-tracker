@@ -94,7 +94,7 @@ test('a day with no candle stands on the last close, provisional, with no ref-fa
 })
 
 test('a take-profit seen in a regular and in an after-hours candle is filled before and after the close', () => {
-  const regular = simulateIb(input(D2), prices([bar(D1, 99_000n), bar(D2, 200_000n, 200_000n)], [c30(D2, '09:30', 'regular', { high: 130_000n, close: 120_000n })]))
+  const regular = simulateIb(input(D2), prices([bar(D1, 99_000n), bar(D2, 200_000n, 200_000n)], [c30(D2, '09:30', 'regular', { high: 200_000n, close: 190_000n })]))
   const tpRegular = regular.days[1]!.filled.takeProfit
   expect(tpRegular).toMatchObject({ outcome: 'filled', place: 'before-close', seen: { by: 'candle', session: 'regular' } })
   const post = simulateIb(input(D2), prices([bar(D1, 99_000n), bar(D2, 99_000n, 99_000n)], [c30(D2, '16:00', 'post', { high: 130_000n, close: 120_000n })]))
@@ -134,7 +134,7 @@ test('the first day is the first trading day from `from` with a daily bar; no da
   expect(kind).toBe('not-enough-bars')
 })
 
-const SELL_OUT = [c30(D2, '09:30', 'regular', { high: 130_000n, close: 120_000n })]
+const SELL_OUT = [c30(D2, '09:30', 'regular', { high: 200_000n, close: 190_000n })]
 const sellOutDaily = [bar(D1, 99_000n), bar(D2, 200_000n, 300_000n), bar(D3, 200_000n)]
 
 test('a sell-out ends the cycle; the next opens on the next trading day, its pool by compounding off and on', () => {

@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, spyOn, test } from 'bun:test'
 import { feeCents } from '@st/core/money'
 import { ASSUMED_FILL_ID_BASE } from '../src/domain/ib/assumed'
 import { ensureCycle } from '../src/domain/ib/cycles'
@@ -37,6 +37,18 @@ describe('the take-profit of a no-close day', () => {
       fill: { id: ASSUMED_FILL_ID_BASE, side: 'sell', shares: 75, price: TP_PRICE, feeCents: feeCents(TP_PRICE, 75, A_COST_PPM), filledOn: D1, place: 'before-close' },
     }])
     expect(earlyViews(a).map((e) => [e.date, e.why])).toEqual([[D1, 'assumed']])
+  })
+
+  test('a no-close day\'s early sale is dropped the same way', async () => {
+    const log = spyOn(console, 'log').mockImplementation(() => {})
+    try {
+      const s = await setup()
+      await s.close('2026-12-04', 310_000n)
+      s.candle(D1, '10:30', 'regular', 3_630_000n)
+      expect(assumedOf(await s.partsAt(ORDER_DAY)).early).toEqual([])
+    } finally {
+      log.mockRestore()
+    }
   })
 
   test('misfit when the books do not hold', async () => {

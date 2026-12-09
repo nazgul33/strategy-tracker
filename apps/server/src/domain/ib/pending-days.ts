@@ -1,5 +1,7 @@
+import { addDays } from '@st/calendar'
 import type { ISODate } from '@st/core'
 import { ibAssumeDay } from '@st/strategies/infinite-buying'
+import { closeBefore } from './candle-check'
 import { dayPrices, judgeDay } from './day-judgement'
 import type { IbLoadRepos } from './load'
 import type { IbDayExpected } from './pending-labels'
@@ -23,7 +25,7 @@ export async function loadDaysExpected(run: IbRunRow, dates: readonly ISODate[],
   if (days.length === 0) return out
   const [sentRows, stored, splits, corrections, bars] = await Promise.all([
     repos.ibDayLogRepo.sentForDates(run.id, days),
-    repos.priceHistoryRepo.listForTicker(run.ticker, days[0]),
+    repos.priceHistoryRepo.listForTicker(run.ticker, addDays(days[0]!, -10)),
     repos.priceSplitRepo.listForTicker(run.ticker),
     repos.ibCorrectionRepo.listForRun(run.id),
     repos.priceBarRepo.barsOn(run.ticker, days),
@@ -36,7 +38,10 @@ export async function loadDaysExpected(run: IbRunRow, dates: readonly ISODate[],
     const day = sent.get(date)
     const { orders, judgement } = day === undefined
       ? { orders: null, judgement: null }
-      : judgeDay({ date, rows: day.rows, bars, stored: closes.get(date), priceSplits })
+      : judgeDay({
+        date, rows: day.rows, bars, stored: closes.get(date), priceSplits,
+        ticker: run.ticker, before: closeBefore(stored.map((r) => ({ date: r.tradeDate, close: r.close })), date),
+      })
     if (orders === null || orders.length === 0) out.set(date, { date, rows: null, checked: true, close, high })
     else if (close === null) out.set(date, { date, rows: null, checked: false, close, high, orders })
     else out.set(date, { date, rows: ibAssumeDay(orders, close, high, judgement), checked: true, close, high })

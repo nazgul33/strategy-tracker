@@ -2,6 +2,7 @@ import type { ISODate } from '@st/core'
 import type { IbSeen } from '@st/strategies/infinite-buying'
 import { renderIbTakeProfit, renderIbTakeProfitWithdrawn, type IbTakeProfitSeenBy, type IbTakeProfitView } from '@st/telegram/ib'
 import { assumption, isSettled, type IbAssumption } from '../domain/ib/assumed'
+import { closeBefore } from '../domain/ib/candle-check'
 import { dayPrices, judgeDay } from '../domain/ib/day-judgement'
 import { loadIbParts, type IbLoadRepos, type IbParts } from '../domain/ib/load'
 import { nyNowOf, orderDay } from '../domain/ib/order-day'
@@ -64,7 +65,7 @@ async function settledTold(parts: IbParts, repos: IbLoadRepos, today: ISODate): 
   // `loadIbParts` reads no candle of a day that has a settle mark (nothing is judged for it) unless it is the order day: read today's once.
   const marked = parts.settled.some((d) => d.tradeDate === today)
   const bars = marked && today !== parts.assumeBefore ? await repos.priceBarRepo.barsOn(parts.run.ticker, [today]) : parts.bars
-  const { judgement } = judgeDay({ date: today, rows: sent.rows, bars, stored, priceSplits })
+  const { judgement } = judgeDay({ date: today, rows: sent.rows, bars, stored, priceSplits, ticker: run.ticker, before: closeBefore(parts.closes, today) })
   if (judgement === null || judgement.outcome !== 'filled' || judgement.seen === null || judgement.order.price === null) return null
   const seen = seenOf(judgement.seen, dayPrices(today, stored, priceSplits).high)
   return seen === null ? null : { price: judgement.order.price, shares: judgement.order.shares, seen, kind: 'settled' }
@@ -103,7 +104,10 @@ export async function withdrawTakeProfits(deps: DayDeps, run: IbRunRow, dates: r
   for (const date of due) {
     const sent = loaded.sent.find((s) => s.tradeDate === date)
     if (sent === undefined || (sent.cycleSeq !== null && sent.cycleSeq < cycle.seq)) continue
-    const { orders, judgement } = judgeDay({ date, rows: sent.rows, bars, stored: loaded.closes.find((c) => c.date === date), priceSplits })
+    const { orders, judgement } = judgeDay({
+      date, rows: sent.rows, bars, stored: loaded.closes.find((c) => c.date === date), priceSplits,
+      ticker: run.ticker, before: closeBefore(loaded.closes, date),
+    })
     if (judgement?.outcome === 'filled') continue
     const tp = orders?.find((o) => o.kind === TAKE_PROFIT && o.type === 'limit' && o.price !== null)
     if (tp === undefined || tp.price === null) continue
