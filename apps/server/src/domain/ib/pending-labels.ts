@@ -1,5 +1,5 @@
 import type { ISODate } from '@st/core'
-import type { IbAssumedRow, IbDayPlace, IbOrder } from '@st/strategies/infinite-buying'
+import type { IbAssumedRow, IbDayPlace, IbOrder, IbTakeProfitJudgement } from '@st/strategies/infinite-buying'
 import type { IbFillRow, IbPendingRow } from './repo-types'
 
 export const IB_PENDING_LABELS = ['as-expected', 'differs', 'already-booked', 'not-expected', 'no-orders', 'not-checked'] as const
@@ -11,13 +11,15 @@ export type IbPendingLabel = (typeof IB_PENDING_LABELS)[number]
  * - `rows` is the engine's answer for each order sent, in the order sent; it is non-null only for a day that was checked (`checked` true).
  * - `rows === null && checked`: no orders were sent that day, or the row cannot be read.
  * - `rows === null && !checked`: orders were sent and no close is stored yet, so nothing can be said of what they imply; `orders` are the orders
- *   that were sent, for naming the order of a row (and so its kind) and nothing more.
+ *   that were sent, for naming the order of a row (and so its kind), and `judgement` is the candles' take-profit judgement of the day; the
+ *   judged order's row takes its place and nothing else.
  */
 export interface IbDayExpected {
   date: ISODate; rows: IbAssumedRow[] | null; checked: boolean; close: bigint | null; high: bigint | null; orders?: readonly IbOrder[]
+  judgement?: IbTakeProfitJudgement | null
 }
 
-/** An order sent that day; on a day not checked yet it has no outcome. `place`: where in its day the assumption puts the fill, when it is assumed filled. */
+/** An order sent that day; on a day not checked yet it has no outcome. `place`: where in its day the assumption puts the fill, when it is assumed filled (on a day not checked yet: the place a candle showed). */
 export interface IbMatchedOrder { order: IbOrder; outcome: IbAssumedRow['outcome'] | null; fillPrice: bigint | null; place?: IbDayPlace | null }
 
 /**
@@ -112,9 +114,14 @@ function labelDay(rows: readonly LabelInput[], all: readonly IbMatchedOrder[], b
  * The rows of a day not checked yet stay `not-checked`; each is matched to a sent order for its kind only, with no outcome. After the orders that
  * booked fills answer are set aside, in ascending id: a row with an order price takes the unused order of its side with that price, preferring the
  * one with its shares; then a sell with no order price takes the unused take-profit order when its shares equal the row's.
+ * The order the candles judged filled (`judgement.order`, by identity) carries the judgement's `place`, when a candle showed it; the label, the
+ * outcome and the fill price stay as they are.
  */
-function labelUnchecked(rows: readonly LabelInput[], sent: readonly IbOrder[], booked: readonly IbBookedFill[], out: Map<number, IbLabelled>): void {
-  const all = sent.map((order): IbMatchedOrder => ({ order, outcome: null, fillPrice: null }))
+export function labelUnchecked(
+  rows: readonly LabelInput[], sent: readonly IbOrder[], booked: readonly IbBookedFill[], out: Map<number, IbLabelled>, judgement: IbTakeProfitJudgement | null,
+): void {
+  const judged = judgement?.outcome === 'filled' && judgement.seen?.by === 'candle' ? judgement : null
+  const all = sent.map((order): IbMatchedOrder => (judged?.order === order ? { order, outcome: null, fillPrice: null, place: judged.place } : { order, outcome: null, fillPrice: null }))
   const { answered } = answerOrders(all, booked)
   const orders = all.filter((o) => !answered.has(o))
   const used = new Set<IbMatchedOrder>()
@@ -155,7 +162,7 @@ export function labelRows(rows: readonly LabelInput[], days: ReadonlyMap<ISODate
   for (const [date, dayRows] of byDay) {
     const day = days.get(date)
     if (day !== undefined && !day.checked) {
-      labelUnchecked([...dayRows].sort(byId), day.orders ?? [], booked.filter((f) => f.filledOn === date), out)
+      labelUnchecked([...dayRows].sort(byId), day.orders ?? [], booked.filter((f) => f.filledOn === date), out, day.judgement ?? null)
       continue
     }
     if (day === undefined || day.rows === null) {

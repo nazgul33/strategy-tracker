@@ -5,6 +5,7 @@ import { bookedSliceOf, type IbParts } from '../src/domain/ib/load'
 import { loadIbDetail } from '../src/domain/ib/runs'
 import { sliceOf } from '../src/domain/ib/slice'
 import { A_DAY, A_NEXT, assumedOf, assumedSetup, latestCycle, order } from './ib-assumed-fixture'
+import { nyNow } from './ny-now-fixture'
 
 const READ_ON = '2026-12-09'
 const BUY = order('buy', 'loc', 'main', 314_000n, 12)
@@ -47,7 +48,7 @@ describe('assumed days are judged on the whole books', () => {
     expect(flagsOf(p)).toEqual([['2026-12-04', null], [A_DAY, null]])
     expect(shown(p)).toMatchObject({ books: { shares: 9 }, issue: null, bookedIssue: null })
     const run = (await s.f.repos.ibRunRepo.get(s.runId))!
-    const detail = await loadIbDetail(run, { repos: s.f.repos, now: { today: READ_ON, time: '05:00' } })
+    const detail = await loadIbDetail(run, { repos: s.f.repos, now: nyNow(READ_ON, '05:00') })
     expect([detail.books.shares, detail.plan.shares]).toEqual([9, 9])
   })
 

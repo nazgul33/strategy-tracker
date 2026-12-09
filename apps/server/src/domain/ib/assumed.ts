@@ -7,6 +7,7 @@ import {
 import type { DayBar } from '../repo-types'
 import { earlyDaysOf, type IbEarlyDay } from './assumed-early'
 import { daysThatGiveWay } from './assumed-fit'
+import { closeBefore, type PriorClose } from './candle-check'
 import { dayPrices, judgeDay } from './day-judgement'
 import { bookedSliceOf, type IbParts, type IbSentOrders, type IbStoredClose } from './load'
 import type { IbCorrectionRow, IbCycleRow } from './repo-types'
@@ -78,6 +79,7 @@ export function isSettled(parts: SettledParts, day: ISODate): boolean {
 interface DayInput {
   sent: IbSentOrders; cycle: IbCycleRow; stored: IbStoredClose | undefined; priceSplits: readonly IbPriceSplit[]
   takeProfitBooked: boolean; bars: readonly DayBar[]
+  ticker: string; before: PriorClose | null
 }
 
 /**
@@ -92,7 +94,7 @@ function dayOf(i: DayInput): IbAssumedDay {
   const { close, high } = dayPrices(date, i.stored, i.priceSplits)
   const flagged = (flag: IbAssumedFlag, book: IbAssumedDayRow[] = []): IbAssumedDay => ({ date, close, high, flag, rows: [], fills: [], open: true, book })
   if (sent.orders === null) return flagged('bad-log')
-  const judged = judgeDay({ date, rows: sent.rows, bars: i.bars, stored: i.stored, priceSplits: i.priceSplits })
+  const judged = judgeDay({ date, rows: sent.rows, bars: i.bars, stored: i.stored, priceSplits: i.priceSplits, ticker: i.ticker, before: i.before })
   const rows = ibAssumeDay(judged.orders!, close, high, judged.judgement).map((r): IbAssumedDayRow => {
     const { order, outcome, highReached } = r
     if (i.takeProfitBooked && order.kind === TAKE_PROFIT) return { order, outcome: 'booked', fillPrice: null, feeCents: null, place: null, seen: null, highReached: false }
@@ -175,13 +177,17 @@ function assumedDays(
   if (newest !== undefined && !closes.has(newest.tradeDate) && newest.tradeDate === prevTradingDay(parts.assumeBefore)) {
     notCountedYet = newest.tradeDate
     candidates.pop()
-    const pending = dayOf({ sent: newest, cycle, stored: undefined, priceSplits, takeProfitBooked: takeProfitDays.has(newest.tradeDate), bars: parts.bars })
+    const pending = dayOf({
+      sent: newest, cycle, stored: undefined, priceSplits, takeProfitBooked: takeProfitDays.has(newest.tradeDate), bars: parts.bars,
+      ticker: parts.run.ticker, before: closeBefore(parts.closes, newest.tradeDate),
+    })
     closePending = { ...pending, flag: null, rows: [], fills: [], open: false }
   }
   if (candidates.length === 0) return { days: [], notCountedYet, closePending }
 
   const built = candidates.map((sent) => dayOf({
     sent, cycle, stored: closes.get(sent.tradeDate), priceSplits, takeProfitBooked: takeProfitDays.has(sent.tradeDate), bars: parts.bars,
+    ticker: parts.run.ticker, before: closeBefore(parts.closes, sent.tradeDate),
   }))
   const withFills = built.filter((d) => d.fills.length > 0)
   if (withFills.length === 0) return { days: built, notCountedYet, closePending }

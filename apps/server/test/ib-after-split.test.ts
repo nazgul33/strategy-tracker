@@ -4,6 +4,7 @@ import { withRunLock } from '../src/domain/run-lock'
 import { inOrder } from '../src/wire/ib-after-split'
 import { IB_PREV, IB_TODAY, addIbRun, silence } from './ib-day-fixture'
 import { skippedForSplit, type Setup } from './ib-expected-split-fixture'
+import { nyNow } from './ny-now-fixture'
 
 const kinds = (s: Setup) => s.f.ib.logs.map((l) => l.kind)
 
@@ -211,7 +212,7 @@ describe('after a split is recorded: rows that came after the skip', () => {
     try {
       const { s, record } = await skippedForSplit({ jobPremarket: null, afterPremarket: 505_000n, at: AT_10_00 })
       await s.f.repos.splitCalendarRepo.dismiss(s.f.cal.rows[0]!.id)
-      await logIbPlan((await s.f.repos.ibRunRepo.get(s.runId))!, 'en', { repos: s.f.repos, now: { today: IB_TODAY, time: '10:00' } })
+      await logIbPlan((await s.f.repos.ibRunRepo.get(s.runId))!, 'en', { repos: s.f.repos, now: nyNow(IB_TODAY, '10:00') })
       expect(kinds(s)).toEqual(['skipped', 'resend'])
       expect(JSON.parse(s.f.ib.logs[1]!.stateJson)).toMatchObject({ provisional: true })
       await record()

@@ -24,7 +24,7 @@ const cents = (price: bigint, ppm: number): bigint => roundDiv(price * BigInt(1_
 /**
  * One price story for a real run and the sim: `SIMQ` for about 120 trading days from 2027-01-04, a daily bar every day. Every day has a 04:00
  * pre-market candle (the day's reference, within 0.1% of the last close) and regular candles whose highs stay at the reference, below any
- * take-profit; the daily high is the close. A fall, then a rise that sells the first cycle out by the daily high, then spike days.
+ * take-profit; the daily high is the close, except on the regular spike day (twice the previous close). A fall, then a rise that sells the first cycle out by the daily high, then spike days.
  */
 export function simStory(o: { compounding: boolean; reverseAboveTenths?: number; reverseOnPrice?: boolean }): SimStory {
   const closes: bigint[] = []
@@ -37,7 +37,8 @@ export function simStory(o: { compounding: boolean; reverseAboveTenths?: number;
   dates.forEach((d, i) => {
     const c = closes[i]!
     const p = i === 0 ? LEAD_CLOSE : closes[i - 1]!
-    daily.push(bar(d, c))
+    const spike = SPIKES[i]
+    daily.push(spike?.[1] === 'regular' ? bar(d, c, p * 2n) : bar(d, c))
     if (i === NO_CANDLE_DAY) return
     const r = cents(p, i % 2 === 0 ? 1_000 : -1_000)
     candles.push(
@@ -46,7 +47,6 @@ export function simStory(o: { compounding: boolean; reverseAboveTenths?: number;
       c30(d, '12:00', 'regular', { open: r, high: r, close: c }),
       c30(d, '15:30', 'regular', { open: r, high: r, close: c }),
     )
-    const spike = SPIKES[i]
     if (spike) candles.push(c30(d, spike[0], spike[1], { open: r, high: p * 2n, close: r }))
   })
   return {

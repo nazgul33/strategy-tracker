@@ -7,6 +7,7 @@ import { unsentAtFinal } from '../src/pipeline/ib-day-skip'
 import { assumedKit, order } from './ib-assumed-fixture'
 import { IB_PREV, IB_TODAY, addIbRun, ibFill, seedCloses, silence } from './ib-day-fixture'
 import { waiting } from './ib-expected-split-fixture'
+import { nyNow } from './ny-now-fixture'
 
 const none = { sent: 0, paused: 0, skipped: 0, failed: 0 }
 const at = (hhmm: string) => () => new Date(`${IB_TODAY}T${hhmm}:00-05:00`)
@@ -55,7 +56,7 @@ describe('the final pass tells of a day never sent', () => {
       expect(s.f.ib.holds).toHaveLength(1)
       await s.f.repos.splitCalendarRepo.dismiss(s.f.cal.rows[0]!.id)
       const run = (await s.f.repos.ibRunRepo.get(s.runId))!
-      const logged = await logIbPlan(run, 'en', { repos: s.f.repos, now: { today: IB_TODAY, time: '14:55' } })
+      const logged = await logIbPlan(run, 'en', { repos: s.f.repos, now: nyNow(IB_TODAY, '14:55') })
       expect(logged).not.toBe('blocked')
       expect(s.f.ib.holds).toEqual([])
       const before = s.sent.length

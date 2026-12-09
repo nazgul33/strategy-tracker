@@ -37,6 +37,11 @@ export function dayInfo(date: ISODate): DayInfo {
   return { date, open: true, holidayName: undefined, earlyCloseET: ec?.et };
 }
 
+/** Whether the table `NYSE_YEARS` has the year (`'2027'`); outside it `dayInfo` knows only weekends. */
+export function isCoveredYear(year: string): boolean {
+  return Object.hasOwn(NYSE_YEARS, year);
+}
+
 export function isTradingDay(d: ISODate): boolean {
   return dayInfo(d).open;
 }

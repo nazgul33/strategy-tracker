@@ -5,9 +5,10 @@ import { orderDayPlan } from '../src/domain/ib/resend'
 import { A_DAY, DAY_ORDERS, assumedSetup } from './ib-assumed-fixture'
 import { IB_PREV, IB_TODAY, ibRunInput, seedCloses } from './ib-day-fixture'
 import { makeFakes } from './http-fakes'
+import { nyNow } from './ny-now-fixture'
 
-const SIX: NyNow = { today: IB_TODAY, time: '06:00' }
-const FIVE_PM: NyNow = { today: IB_TODAY, time: '17:00' }
+const SIX: NyNow = nyNow(IB_TODAY, '06:00')
+const FIVE_PM: NyNow = nyNow(IB_TODAY, '17:00')
 
 async function setup(now: NyNow = SIX) {
   const f = makeFakes()
@@ -85,7 +86,7 @@ describe('fetchIbReference', () => {
   })
 
   test('at 08:00 with only the 04:00 candle stored the press stores its close: stored', async () => {
-    const s = await setup({ today: IB_TODAY, time: '08:00' })
+    const s = await setup(nyNow(IB_TODAY, '08:00'))
     s.price.value = null
     candle(s.f, 105_000n)
     expect(await s.fetch()).toBe('stored')
@@ -94,7 +95,7 @@ describe('fetchIbReference', () => {
   })
 
   test('at 08:00 with a reference stored before the press: final', async () => {
-    const s = await setup({ today: IB_TODAY, time: '08:00' })
+    const s = await setup(nyNow(IB_TODAY, '08:00'))
     candle(s.f, 105_000n)
     await s.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 102_000n, source: 'premarket' })
     expect(await s.fetch()).toBe('final')
@@ -142,7 +143,7 @@ describe('fetchIbReference', () => {
   })
 
   test('at 04:10 the 04:30 price is not taken yet: too-early, nothing fetched or stored', async () => {
-    const s = await setup({ today: IB_TODAY, time: '04:10' })
+    const s = await setup(nyNow(IB_TODAY, '04:10'))
     candle(s.f, 105_000n)
     expect(await s.plan()).toMatchObject({ blocked: null, provisional: true, date: IB_TODAY })
     expect(await s.fetch()).toBe('too-early')
@@ -151,12 +152,12 @@ describe('fetchIbReference', () => {
   })
 
   test('at 04:30 sharp the press goes on', async () => {
-    const s = await setup({ today: IB_TODAY, time: '04:30' })
+    const s = await setup(nyNow(IB_TODAY, '04:30'))
     expect(await s.fetch()).toBe('stored')
   })
 
   test('before 04:30 a blocked plan is still blocked and a stored reference still final', async () => {
-    const s = await setup({ today: IB_TODAY, time: '04:10' })
+    const s = await setup(nyNow(IB_TODAY, '04:10'))
     await s.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 102_000n, source: 'premarket' })
     expect(await s.fetch()).toBe('final')
     await s.f.repos.ibRunRepo.updateStatus(s.runId, 'paused', null)

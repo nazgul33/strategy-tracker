@@ -12,6 +12,7 @@ import { ownerBarTickers } from './domain/bar-tickers'
 import { createApp } from './http/app'
 import { makeCachedBarReader } from './market/bars'
 import { makeSplitRecorder } from './market/splits'
+import { crossCheckOncePerDay } from './pipeline/cross-check'
 import { runMorningPipeline, type DayDeps } from './pipeline/day'
 import { askTickerSplits } from './pipeline/ib-day'
 import { runIbStartupPass } from './pipeline/ib-startup'
@@ -110,7 +111,7 @@ async function main(): Promise<void> {
     today: todayEt,
     fetchLastClose,
     recordSplits,
-    crossCheck: calendarCrossCheck,
+    crossCheck: crossCheckOncePerDay(calendarCrossCheck),
     send,
     allowedChatIds: tg?.allowedChatIds ?? [],
     repos,

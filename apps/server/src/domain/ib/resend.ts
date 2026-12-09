@@ -123,7 +123,10 @@ async function logPlan(
   const replacesProvisional = replacesSent && !plan.provisional && isProvisionalRow(sentRow)
   const chunks = renderIbOrders(ordersViewOf(parts.run, cycle, plan, replacesSent, replacesProvisional), lang)
   const sentFromNow = !plan.provisional || (deps.now.today === plan.date && deps.now.time >= MORNING_PASS_AT)
-  const logId = await deps.repos.ibDayLogRepo.insert(logRow(sentFromNow ? 'resend' : 'provisional', parts.run.id, cycle.seq, plan, deps.now.at))
+  // The moment of the insert, never earlier than the day's newest sent row: rows of one day ascend in moment with their ids.
+  const newest = Math.max(0, ...(parts.sent.find((s) => s.tradeDate === plan.date)?.rows ?? []).map((r) => r.sentAt))
+  const at = Math.max(deps.clock?.() ?? deps.now.at, newest)
+  const logId = await deps.repos.ibDayLogRepo.insert(logRow(sentFromNow ? 'resend' : 'provisional', parts.run.id, cycle.seq, plan, at))
   return guardPending(deps.repos, logId, async () => {
     if (sentFromNow) await liftDayHold(deps.repos, parts.run.id, plan.date)
     return { logId, chunks, turn: takeSendTurn(deps.repos, parts.run.id) }

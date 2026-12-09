@@ -1,7 +1,8 @@
 import { describe, test, expect } from 'bun:test'
 import { fillDay, nyNowOf, orderDay, pauseFrom } from '../src/domain/ib/order-day'
+import { nyNow } from './ny-now-fixture'
 
-const at = (today: string, time: string) => ({ today, time })
+const at = nyNow
 
 describe('orderDay', () => {
   test('a trading day before the close shows today', () => {

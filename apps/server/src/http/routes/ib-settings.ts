@@ -2,7 +2,7 @@ import { Hono } from 'hono'
 import { DomainError } from '@st/core'
 import type { HttpDeps } from '../app'
 import { IbNotFoundError } from '../../domain/ib/entry'
-import { nyNowOf } from '../../domain/ib/order-day'
+import { ibNowOf } from '../../domain/ib/order-day'
 import { takeBackReverseChange } from '../../domain/ib/reverse-take-back'
 import { IbBadInput, parseIbSettings, updateIbSettings, type IbSettingsSaved } from '../../domain/ib/runs'
 import { checkIbSettings } from '../../domain/ib/settings-check'
@@ -14,7 +14,7 @@ const NOT_FOUND = { error: 'not found' }
 
 export function ibSettingsRouter(deps: HttpDeps): Hono {
   const r = new Hono()
-  const readDeps = () => ({ repos: deps.repos, now: nyNowOf(deps) })
+  const readDeps = () => ({ repos: deps.repos, ...ibNowOf(deps) })
 
   r.post('/runs/:id/settings/check', async (c) => {
     const run = await ibRunParam(deps, c.req.param('id') ?? '')

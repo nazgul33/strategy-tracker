@@ -1,6 +1,7 @@
 import { expect } from 'bun:test'
 import { enterIbSplit } from '../src/domain/ib/owner-split'
 import { ibSetup, newIbRun, seedIbFill, startCycleOn, type IbSetup } from './ib-http-fixture'
+import { nyNow } from './ny-now-fixture'
 
 // Shared by the http-ib-owner-split*.test.ts files: one TQQQ run (or several) around a split of Tuesday 2026-12-08.
 export const TUE_AM = '2026-12-08T15:00:00Z'
@@ -23,7 +24,7 @@ export const fill = (s: IbSetup, id: number, side: 'buy' | 'sell', shares: numbe
 export const sell = (s: IbSetup, id: number, shares: number) => fill(s, id, 'sell', shares)
 /** `enterIbSplit` itself, for what a route cannot show: the error that is thrown on. */
 export const direct = async (s: IbSetup, id: number) =>
-  enterIbSplit((await s.f.repos.ibRunRepo.get(id))!, THREE_FOR_TWO, { repos: s.f.repos, now: { today: DAY, time: '10:00' } })
+  enterIbSplit((await s.f.repos.ibRunRepo.get(id))!, THREE_FOR_TWO, { repos: s.f.repos, now: nyNow(DAY, '10:00') })
 export const statusOf = (s: IbSetup, id: number) => s.f.ib.runs.find((r) => r.id === id)
 
 /** A run on TQQQ whose cycle started 2026-12-01, with `shares` bought at 90.0000 on 2026-12-02. */

@@ -4,7 +4,7 @@ import { normTicker } from '../db/repos-bars'
 import { assumedLinesOf } from '../domain/ib/day-log'
 import { isSettled } from '../domain/ib/assumed'
 import { loadIbParts } from '../domain/ib/load'
-import { nyNowOf, orderDay } from '../domain/ib/order-day'
+import { ibNowOf, orderDay } from '../domain/ib/order-day'
 import type { IbRunRow } from '../domain/ib/repo-types'
 import { unsettledWithSent } from '../domain/ib/resend'
 import type { IbSendDeps } from '../domain/ib/resend'
@@ -58,7 +58,7 @@ async function tellWaiting(run: IbRunRow, deps: DayDeps, read: IbSendDeps, dates
  * Infinite Buying run on such a ticker, the order day's orders are sent again when orders were sent for that day and the order day's final
  * orders now differ from them (`sendChangedOrders` with `onlyReplace`: the message says that it replaces the earlier ones and explains the
  * assumed days). Orders that are the same, a run with none sent for the order day, a blocked plan and a provisional plan are sent nothing, so
- * nothing is ever sent that was not sent before; after 16:00 the order day is the next trading day, for which nothing was sent.
+ * nothing is ever sent that was not sent before; after the day's close (`sessionCloseOf`) the order day is the next trading day, for which nothing was sent.
  * When the new judgement leaves the plan waiting to be settled while the day's orders are out, nothing is sent as orders and the owner is
  * told once that day, as the skipped-day message tells a run that waits to be settled, when a day that gained candles shows the sale that ends the cycle.
  * It does not wait for a running pass of the 04:30 job: a pass has logged its run's orders under the run lock and holds the send turn of
@@ -83,7 +83,7 @@ export async function resendAfterCandles(
     if (dates.size === 0) return 0
     const { ibRunRepo, ibDayLogRepo, ibDayNoticeRepo } = deps.repos
     if (!ibRunRepo || !ibDayLogRepo || !ibDayNoticeRepo) return 0
-    const read: IbSendDeps = { repos: deps.repos, now: nyNowOf(deps) }
+    const read: IbSendDeps = { repos: deps.repos, ...ibNowOf(deps) }
     const notify = { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: deps.repos.notificationRepo }
     for (const run of (opts.runs ?? (await ibRunRepo.list())).filter((r) => r.status === 'active' && dates.has(normTicker(r.ticker)))) {
       if (!stillCurrent()) {

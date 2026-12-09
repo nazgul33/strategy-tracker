@@ -110,6 +110,7 @@ describe('pipeline notices survive a failing chat or insert', () => {
   test('reminder and December nudge carry on past a failing chat', async () => {
     const sent: { chatId: string; text: string }[] = []
     const { f, deps } = await setup({
+      today: () => '2028-12-01',
       send: async (chatId, text) => {
         if (chatId === 'c1') throw new Error('telegram-down')
         sent.push({ chatId, text })
@@ -129,20 +130,20 @@ describe('pipeline notices survive a failing chat or insert', () => {
 
 describe('reminder and December nudge report their failures', () => {
   test('failed counts the chats that did not take the notice', async () => {
-    const { deps } = await setup({ send: async (chatId) => { if (chatId === 'c1') throw new Error('telegram-down') } })
+    const { deps } = await setup({ today: () => '2028-12-01', send: async (chatId) => { if (chatId === 'c1') throw new Error('telegram-down') } })
     const errors = spyOn(console, 'error').mockImplementation(() => {})
     try {
       expect(await runReminder(deps)).toEqual({ failed: 1 })
-      expect(await runDecemberNudge(deps)).toEqual({ failed: 1 })
+      expect(await runDecemberNudge(deps)).toEqual({ failed: 1, covered: null })
     } finally {
       errors.mockRestore()
     }
   })
 
   test('all delivered, or no reminder on a closed day: 0', async () => {
-    const open = await setup()
+    const open = await setup({ today: () => '2028-12-01' })
     expect(await runReminder(open.deps)).toEqual({ failed: 0 })
-    expect(await runDecemberNudge(open.deps)).toEqual({ failed: 0 })
+    expect(await runDecemberNudge(open.deps)).toEqual({ failed: 0, covered: null })
     const closed = await setup({ today: () => '2026-11-26' })
     expect(await runReminder(closed.deps)).toEqual({ failed: 0 })
   })
@@ -225,9 +226,9 @@ describe('with no Telegram chat every notice leaves one web row', () => {
   })
 
   test('December nudge', async () => {
-    const { f, deps, sent } = await setup({ allowedChatIds: [] })
+    const { f, deps, sent } = await setup({ allowedChatIds: [], today: () => '2028-12-01' })
     await runDecemberNudge(deps)
     expect(sent).toEqual([])
-    expect(rowsOf(f)).toEqual([{ runId: null, chatId: 'web', text: "December — time to load next year's NYSE calendar" }])
+    expect(rowsOf(f)).toEqual([{ runId: null, chatId: 'web', text: "December: the app's NYSE calendar has no 2029. Add 2029 to packages/calendar/src/nyse-data.ts and redeploy before January 1." }])
   })
 })

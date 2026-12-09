@@ -1,6 +1,5 @@
-import { dayInfo } from '@st/calendar'
 import type { ISODate } from '@st/core'
-import { IB_SESSION_END } from './order-day'
+import { sessionCloseOf } from './order-day'
 
 /** The kind of a morning pass: `early` before 07:00 (04:30, 05:00, 06:00), `retry` from 07:00, `final` the last one of the day. */
 export type IbPassKind = 'early' | 'retry' | 'final'
@@ -11,10 +10,7 @@ const minutesOf = (hhmm: string): number => Number(hhmm.slice(0, 2)) * 60 + Numb
 const hhmmOf = (minutes: number): string => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
 const halfHourOf = (hhmm: string): string => hhmmOf(minutesOf(hhmm) - (minutesOf(hhmm) % 30))
 
-/** 'HH:MM' New York: the day's early close when the calendar has one, else the regular 16:00 (`IB_SESSION_END`). */
-export function sessionCloseOf(day: ISODate): string {
-  return dayInfo(day).earlyCloseET ?? IB_SESSION_END
-}
+export { sessionCloseOf }
 
 /** One hour before `sessionCloseOf(day)`: '15:00', or '12:00' before a 13:00 close. */
 export function retryUntilOf(day: ISODate): string {

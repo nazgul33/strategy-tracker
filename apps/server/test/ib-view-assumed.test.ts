@@ -6,10 +6,11 @@ import { logIbPlan } from '../src/domain/ib/resend'
 import { loadIbDetail, loadIbSummaries } from '../src/domain/ib/runs'
 import { planView } from '../src/domain/ib/view'
 import { A_DAY, A_NEXT, A_TICKER, DAY_ORDERS, NO_ASSUMED, assumedOf, assumedSetup, order } from './ib-assumed-fixture'
+import { nyNow } from './ny-now-fixture'
 
 type Setup = Awaited<ReturnType<typeof assumedSetup>>
 
-const TUE_AM: NyNow = { today: A_NEXT, time: '10:00' }
+const TUE_AM: NyNow = nyNow(A_NEXT, '10:00')
 const BUY = order('buy', 'loc', 'main', 314_000n, 12)
 
 const runOf = async (s: Setup) => (await s.f.repos.ibRunRepo.get(s.runId))!
@@ -149,7 +150,7 @@ describe('the run detail and summary with assumed days', () => {
     await s.sent(A_NEXT, [BUY])
     expect((await detailOf(s)).warnDays).toEqual([{ date: A_DAY, assumedFills: 1 }, { date: A_NEXT, assumedFills: null }])
     // After the session Tuesday is the newest finished day, still without its close.
-    const evening = await detailOf(s, { today: A_NEXT, time: '17:00' })
+    const evening = await detailOf(s, nyNow(A_NEXT, '17:00'))
     expect(evening).toMatchObject({ warnDays: [{ date: A_DAY, assumedFills: 1 }, { date: A_NEXT, assumedFills: null }], plan: { notCountedYet: A_NEXT } })
   })
 })

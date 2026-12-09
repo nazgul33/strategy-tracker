@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { confirmAllIbPending } from '../src/domain/ib/pending-all'
 import { A_DAY, A_NEXT, A_START, order } from './ib-assumed-fixture'
 import { confirmSetup, WED } from './ib-pending-confirm-fixture'
+import { nyNow } from './ny-now-fixture'
 
 const THU = '2026-12-03'
 const FRI = '2026-12-04'
@@ -40,7 +41,7 @@ async function threeRows() {
     await t.pending({ side: 'buy', shares: 10, price: 300_000n, filledOn: A_NEXT, orderPrice: 310_000n }, false),
     await t.pending({ side: 'sell', shares: 10, price: 340_000n, filledOn: WED }, false),
   ]
-  const deps = { repos: t.f.repos, now: { today: '2026-12-10', time: '10:00' } }
+  const deps = { repos: t.f.repos, now: nyNow('2026-12-10', '10:00') }
   return { t, ids, deps }
 }
 

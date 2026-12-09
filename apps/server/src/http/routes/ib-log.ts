@@ -4,7 +4,7 @@ import { parseId } from '../params'
 import { httpNotify, ibRunParam } from './ib-entries'
 import { logContextOf, logStanding } from '../../domain/ib/day-log'
 import { checkDto, checkLog } from '../../domain/ib/log-check'
-import { nyNowOf, orderDay } from '../../domain/ib/order-day'
+import { ibNowOf, nyNowOf, orderDay } from '../../domain/ib/order-day'
 import { openedParts } from '../../domain/ib/read-open'
 import type { IbRunRow } from '../../domain/ib/repo-types'
 import { logIbPlan } from '../../domain/ib/resend'
@@ -31,7 +31,7 @@ export function ibLogRouter(deps: HttpDeps): Hono {
 
   r.post('/runs/:id/resend', withRun(async (c, run) => {
     const lang = deps.defaultSettings.digestLang
-    const logged = await logIbPlan(run, lang, { repos: deps.repos, now: nyNowOf(deps) })
+    const logged = await logIbPlan(run, lang, { repos: deps.repos, ...ibNowOf(deps) })
     if (logged === 'blocked') return c.json({ error: 'ib-nothing-to-send' }, 409)
     try {
       const { delivery, recorded } = await sendIbOrdersFrom(deps.repos.ibDayLogRepo, run.id, logged, () => ({ deps: httpNotify(deps), plan: logged, lang }))

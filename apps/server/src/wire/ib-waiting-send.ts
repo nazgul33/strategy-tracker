@@ -2,7 +2,7 @@ import type { ISODate } from '@st/core'
 import type { Lang } from '@st/telegram/i18n'
 import { normTicker } from '../db/repos-bars'
 import { expectedSplitNow } from '../domain/ib/expected-split'
-import { nyNowOf, orderDay } from '../domain/ib/order-day'
+import { ibNowOf, orderDay } from '../domain/ib/order-day'
 import { referencePrice } from '../domain/ib/reference-price'
 import type { IbDayLogRepo, IbRunRepo, IbRunRow } from '../domain/ib/repo-types'
 import type { IbSendDeps } from '../domain/ib/resend'
@@ -79,7 +79,7 @@ export async function sendWaitingOrders(
   const sent = new Set<number>()
   try {
     const { repos } = deps
-    const now = nyNowOf(deps)
+    const { now, clock } = ibNowOf(deps)
     const waiting = await waitingRuns(deps, ticker, now.today, label)
     const candidates = [...waiting, ...also.filter((r) => !waiting.some((w) => w.id === r.id))]
     const runs = await unblocked(deps, candidates, now.today, label)
@@ -99,7 +99,7 @@ export async function sendWaitingOrders(
     if (ref === null) console.log(`ib orders after ${label}: no pre-market price for the day, the plan is provisional:`, { ticker: normTicker(ticker), day })
     const notify = { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: repos.notificationRepo }
     for (const run of runs) {
-      if ((await sendChangedOrders(run, deps.lang, { repos, now, notify }, { sendProvisional: true })) !== null) {
+      if ((await sendChangedOrders(run, deps.lang, { repos, now, clock, notify }, { sendProvisional: true })) !== null) {
         sent.add(run.id)
         console.log(`ib orders sent after ${label}:`, { runId: run.id, ticker: normTicker(ticker) })
       }

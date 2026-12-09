@@ -80,6 +80,18 @@ With no row that has a placed limit take-profit, or when the newest row has none
 - Tests: `packages/strategies/test/ib-take-profit.test.ts`, `packages/strategies/test/ib-take-profit-merge.test.ts`, `apps/server/test/ib-day-judgement.test.ts`, `apps/server/test/ib-assumed-candles.test.ts`, `apps/server/test/ib-assumed-candles-splits.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-01-ib-candles-in-use-design.md` ("Which candles judge a take-profit")
 
+## Candles that disagree with the stored prices are not used
+`judgeDay` checks a day's candles against the stored prices (`candlesAgree`) before the engine sees them, all read in the day's own basis (`ibCloseAt`). The first test that fails is the reason:
+- **A** (`high`): the regular candles' highest high × 50 is at most `H` × 51; only with a usable high `H` (`dayPrices`) and a regular candle.
+- **B** (`close`): the close of the regular candle starting 30 minutes before `sessionCloseOf(date)` ('15:30', '12:30' on a 13:00 day) is within 2% of the stored close `C` (|c − C| × 50 ≤ C); only when it is stored.
+- **C** (`terms`): no candle's close of any session `differs` (`apps/server/src/market/price-bar-terms.ts`, the factor 1.4 either way) from `C`.
+- With no stored close only `before` is tested (`closeBefore`, the newest stored close dated before the day, converted to the day's basis): no candle's close `differs` from it (`before`); with none the candles are used.
+
+A dropped day is judged with `bars: []`, the engine's rules for a day with no candle (step 2 above reads the daily high whatever the row's time). `DayJudged.candles` is `used`, `none` or `dropped`; no caller branches on it. The drop writes `[ib-candles] dropped TICKER DATE (REASON): DETAIL; judged without candles` (amounts in four decimals; `logCandleDrop`), once per process, ticker, date and reason (the memory is emptied at `DROP_LOG_LIMIT` keys). Every caller passes `ticker` and `before` (the assumption, the early days, `loadDaysExpected`, the take-profit notices, and the simulator through `assumption`: [sim](sim.md#a-day-in-this-order)). A settled day is not judged by the assumption; the notices that read one use the same check.
+- Code: `apps/server/src/domain/ib/candle-check.ts` (`candlesAgree`, `closeBefore`, `logCandleDrop`), `apps/server/src/domain/ib/day-judgement.ts` (`judgeDay`)
+- Tests: `apps/server/test/ib-candle-check.test.ts`, `apps/server/test/ib-day-judgement-guard.test.ts`
+- Spec: `docs/superpowers/specs/2026-12-09-ib-safe-candles-design.md` (decisions 1 to 3)
+
 ## A day's orders as judged
 `ibJudgedOrders`, returned by `judgeDay` with the judgement, is the newest row's orders unchanged, except when an earlier row's take-profit was reached. Then every take-profit order of the newest row, of any type and with any remark, is removed and the judged order takes the place of the first one removed (the end of the list when there was none), so a later row's LOC take-profit is not counted next to it.
 
@@ -89,7 +101,7 @@ The assumption (`dayOf`), the labels of waiting screenshot rows (`loadDaysExpect
 - Spec: `docs/superpowers/specs/2026-12-01-ib-candles-in-use-design.md` ("Which candles judge a take-profit")
 
 ## The day itself (early take-profits)
-The take-profit of the order day (before 16:00 New York), of the newest finished day while its close is not stored (`notCountedYet`) and of every `no-close` day (an older day whose close is not stored; it keeps its flag) is assumed alone when the stored candles show its price reached (`earlyDaysOf`; `IbAssumption.early`, judged after the days so that it never moves one; `assumption` lists the dates). A `no-close` day's sale counts when the books hold (`assumed`), else it is `misfit`; once its close is stored the day is judged as any day and is no longer early. The day must be a trading day of the latest cycle, on or after the cycle's start, with sent orders that can be read and belong to the cycle (a row's cycle number not below the cycle's), and not settled (`settledIn`: a mark, or a booked fill that is not a take-profit fill). Its judgement is made with no stored close, so only steps 1 and 3 can decide, and `seen` is always a candle.
+The take-profit of the order day (before the day's close, `sessionCloseOf`), of the newest finished day while its close is not stored (`notCountedYet`) and of every `no-close` day (an older day whose close is not stored; it keeps its flag) is assumed alone when the stored candles show its price reached (`earlyDaysOf`; `IbAssumption.early`, judged after the days so that it never moves one; `assumption` lists the dates). A `no-close` day's sale counts when the books hold (`assumed`), else it is `misfit`; once its close is stored the day is judged as any day and is no longer early. The day must be a trading day of the latest cycle, on or after the cycle's start, with sent orders that can be read and belong to the cycle (a row's cycle number not below the cycle's), and not settled (`settledIn`: a mark, or a booked fill that is not a take-profit fill). Its judgement is made with no stored close, so only steps 1 and 3 can decide, and `seen` is always a candle. Its candles are checked against the previous stored close ([`before`](#candles-that-disagree-with-the-stored-prices-are-not-used)): a day whose candle is 1.4 times that close either way is not early.
 
 `why` is:
 - `booked` when a take-profit fill is booked for the day: nothing is assumed, the fill stands;
@@ -103,13 +115,15 @@ A booked entry never rests on an early sale (`checkWrite`): a write that holds o
 `plan.early` (`IbEarlyView`: `date`, `order`, `seen`, `place`, `why`) is on the run detail, kept on a blocked plan too. Every status counts: a paused or closed run keeps the day's orders assumed, and so its take-profit.
 - Code: `apps/server/src/domain/ib/assumed-early.ts` (`earlyDaysOf`, `IbEarlyWhy`), `apps/server/src/domain/ib/assumed.ts` (`assumption`, `countedFillsOf`), `apps/server/src/domain/ib/assumed-views.ts` (`IbEarlyView`, `earlyViews`)
 - Tests: `apps/server/test/ib-assumed-early.test.ts`, `apps/server/test/ib-assumed-early-books.test.ts`, `apps/server/test/ib-assumed-early-no-close.test.ts`, `apps/server/test/ib-cycles-early.test.ts`, `apps/server/test/http-ib-early.test.ts`, `apps/server/test/http-ib-early-orders.test.ts`
-- Spec: `docs/superpowers/specs/2026-12-01-ib-candles-in-use-design.md` ("The day itself")
+- Spec: `docs/superpowers/specs/2026-12-01-ib-candles-in-use-design.md` ("The day itself"), `docs/superpowers/specs/2026-12-09-ib-safe-candles-design.md` (decision 2)
 
 ## Known limits
 - Partial fills are not modelled, which day gives way is a rule and not a search, and an assumption that moves without changing today's orders is told only by the next orders message: `docs/superpowers/followups/2026-11-30-ib-assumed-fills-followups.md`.
 - A candle's high at the price is taken as a fill, and the window starts with the candle the orders were written in: `docs/superpowers/followups/2026-12-01-ib-candles-in-use-followups.md`.
 - A confirm, a settle or a correction that makes an early sale stop counting is accepted: `docs/superpowers/followups/2026-12-04-ib-fills-vs-assumed-followups.md`.
 - A price reached in the half hour the orders were written, before the owner placed them, counts; and an undelivered row (delivery `none`) opens a candle window as a delivered one does.
+- A rise of 40% or a fall of about 29% or more within a day (`differs`, either way; a real crash or spike) looks like a change of terms to the guard: the day is judged without its candles (`docs/superpowers/followups/2026-12-09-ib-safe-candles-followups.md`).
+- A ticker's first session has no previous close, so a day with no stored close and candles on other terms is used (same followups).
 - A day with candles for only part of it, a stopped ticker and the winter 19:00 and 19:30 candles of a day not collected live leave a price in the missing part `uncertain` (the coverage side is G11).
 - Which assumed day gives way is a rule, not a search (a newer day is flagged though an older one was the cause; two fills that fit only together can both be dropped): accepted, kept; reopen on a real case.
 - A changed close or high resends today's orders only through a day the owner has not settled; a settled day's change sends nothing, even when it moves today's orders by another path (the last close in the message, reverse mode's star price): [the G7 followups](../../../superpowers/followups/2026-12-07-ib-assumptions-followups.md).

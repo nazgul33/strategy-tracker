@@ -1,5 +1,5 @@
 import { normTicker } from '../db/repos-bars'
-import { nyNowOf } from '../domain/ib/order-day'
+import { ibNowOf } from '../domain/ib/order-day'
 import type { IbRunRow } from '../domain/ib/repo-types'
 import { splitAnswerOn } from '../domain/ib/splits'
 import type { NewPriceSplit } from '../domain/repo-types'
@@ -12,7 +12,7 @@ import { cycleAssumes } from './split-cycles'
  * cycle began on or before it, gets its order day's changed orders with the replace line (`sendChangedOrders`, onlyReplace), one run
  * after the other. A paused run gets nothing. Never rejects; a run that fails is logged and the next one is tried.
  * It holds no run lock: the answers are read without one, and `sendChangedOrders` takes each run's own lock for its read and write and
- * sends after releasing it. It asks for no price. After 16:00 New York the order day is the next one, for which nothing was sent, so
+ * sends after releasing it. It asks for no price. After the day's close (`sessionCloseOf`) the order day is the next one, for which nothing was sent, so
  * nothing goes out (the morning's 04:30 job plans it on the new ratio).
  */
 export async function resendAfterAmendment(
@@ -26,13 +26,13 @@ export async function resendAfterAmendment(
     console.error('ib orders after a corrected split failed:', normTicker(split.ticker), String(e))
     return
   }
-  const now = nyNowOf(deps)
+  const { now, clock } = ibNowOf(deps)
   const notify = { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: repos.notificationRepo }
   for (const run of runs) {
     try {
       if (splitAnswerOn(await repos.ibCorrectionRepo.listForRun(run.id), split.effectiveOn) !== null) continue
       if (!cycleAssumes(await repos.ibCycleRepo.latest(run.id), split.effectiveOn)) continue
-      await sendChangedOrders(run, deps.lang, { repos, now, notify }, { onlyReplace: true })
+      await sendChangedOrders(run, deps.lang, { repos, now, clock, notify }, { onlyReplace: true })
     } catch (e) {
       console.error('ib orders after a corrected split failed:', { runId: run.id }, String(e))
     }

@@ -3,6 +3,7 @@ import { addIbCorrection } from '../src/domain/ib/corrections'
 import { ensureCycle, nextCycle } from '../src/domain/ib/cycles'
 import { planView } from '../src/domain/ib/view'
 import { A_DAY, A_NEXT, A_TICKER, NO_ASSUMED, assumedOf, assumedSetup, order } from './ib-assumed-fixture'
+import { nyNow } from './ny-now-fixture'
 
 const THU = '2026-12-03'
 const FRI = '2026-12-04'
@@ -158,7 +159,7 @@ describe('ensureCycle with assumed fills', () => {
 })
 
 describe('ensureCycle with an assumed split and assumed fills together', () => {
-  const now = { today: A_NEXT, time: '10:00' }
+  const now = nyNow(A_NEXT, '10:00')
 
   // The 10 shares become 20 by a 2-for-1 split assumed from 12-03; the orders sent on 12-07 sell the 20 at a close of $16.00.
   async function splitThenSellOut() {

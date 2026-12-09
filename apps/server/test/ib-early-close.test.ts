@@ -109,18 +109,18 @@ describe('an early-close day: the start-up pass', () => {
 })
 
 describe('an early-close day: the close guard', () => {
-  test('a dismissal at 13:30 sends nothing, one log line, while orderDay() still reads today', async () => {
+  test('a dismissal at 13:30 sends nothing, one log line, the order day already the next trading day', async () => {
     const restore = silence()
     try {
       const s = await eveWaiting()
       expect(await runIbSlot(s.deps)).toEqual({ ...none, skipped: 1 })
       await s.f.repos.splitCalendarRepo.dismiss(s.f.cal.rows[0]!.id)
-      expect(orderDay(nyNowOf({ today: () => EVE, now: at('13:30') }))).toBe(EVE)
+      expect(orderDay(nyNowOf({ today: () => EVE, now: at('13:30') }))).toBe('2026-12-28')
 
       const log = spyOn(console, 'log')
       const refs = [...s.f.ib.refs]
       expect(await sendWaitingOrders(sender(s, '13:30'), 'TQQQ', [], 'a dismissal')).toEqual(new Set())
-      expect(log.mock.calls.filter((c) => c[0] === CLOSE_LINE)).toEqual([[CLOSE_LINE, { ticker: 'TQQQ', today: EVE, time: '13:30', orderDay: EVE }]])
+      expect(log.mock.calls.filter((c) => c[0] === CLOSE_LINE)).toEqual([[CLOSE_LINE, { ticker: 'TQQQ', today: EVE, time: '13:30', orderDay: '2026-12-28' }]])
       expect(kinds(s)).toEqual(['skipped'])
       expect(s.f.ib.refs).toEqual(refs)
       expect(s.f.ib.holds).toHaveLength(1)
@@ -148,7 +148,7 @@ describe('an early-close day: the close guard', () => {
       const log = spyOn(console, 'log')
       const refs = [...s.f.ib.refs]
       await record('TQQQ', [{ date: EVE, numerator: 2, denominator: 1 }])
-      expect(log.mock.calls.filter((c) => c[0] === CLOSE_LINE)).toEqual([[CLOSE_LINE, { ticker: 'TQQQ', today: EVE, time: '13:30', orderDay: EVE }]])
+      expect(log.mock.calls.filter((c) => c[0] === CLOSE_LINE)).toEqual([[CLOSE_LINE, { ticker: 'TQQQ', today: EVE, time: '13:30', orderDay: '2026-12-28' }]])
       expect(preCalls).toEqual([])
       expect(s.f.ib.refs).toEqual(refs)
       expect(kinds(s)).toEqual(['skipped'])

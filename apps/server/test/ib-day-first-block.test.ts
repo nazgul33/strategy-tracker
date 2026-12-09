@@ -8,6 +8,7 @@ import { runIbMorning } from '../src/pipeline/ib-day'
 import { assumedKit, order } from './ib-assumed-fixture'
 import { IB_PREV, IB_TODAY, ibDaySetup, ibFill, seedCloses, silence } from './ib-day-fixture'
 import { waiting } from './ib-expected-split-fixture'
+import { nyNow } from './ny-now-fixture'
 
 type Setup = Awaited<ReturnType<typeof ibDaySetup>>
 
@@ -159,7 +160,7 @@ describe('the first pass that finds a run blocked', () => {
       const s = await assumedSoldOut()
       expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ ...none, skipped: 1 })
       const run = (await s.f.repos.ibRunRepo.get(s.runId))!
-      await settleAsAssumed(run, IB_PREV, { repos: s.f.repos, now: { today: IB_TODAY, time: '10:00' } }, { acceptCycleEnd: true })
+      await settleAsAssumed(run, IB_PREV, { repos: s.f.repos, now: nyNow(IB_TODAY, '10:00') }, { acceptCycleEnd: true })
       expect(s.sent).toHaveLength(1)
       s.deps.now = at('10:30')
       expect(await runIbMorning(s.deps, { kind: 'retry' })).toEqual({ ...none, sent: 1 })

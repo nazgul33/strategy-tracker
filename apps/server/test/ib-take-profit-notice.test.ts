@@ -85,8 +85,8 @@ describe('the line that tells that a take-profit price was reached', () => {
     const t = await setup()
     await t.withOrders()
     await t.fill('sell', 95, 330_000n, '2026-12-08')
-    t.candle(WED, '10:00', 'regular', REACHED)
-    await t.close(WED, 330_000n, 335_000n) // above the main buy's limit: only the sale would be assumed, with 5 shares left
+    t.candle(WED, '10:00', 'regular', REACHED, 5, 330_000n)
+    await t.close(WED, 330_000n, REACHED) // above the main buy's limit: only the sale would be assumed, with 5 shares left
     const day = assumedOf(await t.partsAt(THU)).days[0]!
     expect(day.flag).toBe('misfit')
     expect(day.rows.find((r) => r.order.kind === 'take-profit')).toMatchObject({ outcome: 'filled', seen: { by: 'candle', session: 'regular' } })
@@ -107,9 +107,9 @@ describe('the line that tells that a take-profit price was reached', () => {
   test('after the close is stored, a post candle that reached the price: one line that says after hours', async () => {
     const t = await setup()
     await t.withOrders()
-    t.candle(WED, '10:00', 'regular', TP_PRICE - 1n)
-    t.candle(WED, '17:30', 'post', REACHED)
-    await t.close(WED, 310_200n, 315_000n)
+    t.candle(WED, '10:00', 'regular', TP_PRICE - 1n, 5, 310_200n)
+    t.candle(WED, '17:30', 'post', REACHED, 5, 310_200n)
+    await t.close(WED, 310_200n, TP_PRICE - 1n)
     t.at('17:43')
     expect(await t.step()).toBe(1)
     expect(t.sent).toEqual([ASSUMED_LINE('17:30', 'after hours')])
@@ -118,9 +118,9 @@ describe('the line that tells that a take-profit price was reached', () => {
   test('told at 10:33 for a regular candle, a post candle that reaches it later adds nothing', async () => {
     const t = await setup()
     await t.withOrders()
-    t.candle(WED, '10:00', 'regular', REACHED)
+    t.candle(WED, '10:00', 'regular', REACHED, 5, 310_200n)
     expect(await t.step()).toBe(1)
-    t.candle(WED, '17:30', 'post', REACHED)
+    t.candle(WED, '17:30', 'post', REACHED, 5, 310_200n)
     await t.close(WED, 310_200n, REACHED)
     t.at('17:43')
     expect(await t.step()).toBe(0)

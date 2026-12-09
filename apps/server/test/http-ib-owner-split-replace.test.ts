@@ -6,6 +6,7 @@ import { A_DAY, A_NEXT, A_TICKER } from './ib-assumed-fixture'
 import { assumedHttp } from './ib-assumed-http-fixture'
 import { ibSetup, newIbRun, seedClose, seedIbCorrection, seedIbFill, startCycleOn } from './ib-http-fixture'
 import { books, correct, DAY, enter, fill, hold, position, refused, statusOf, THREE_FOR_TWO, THU_AM } from './ib-owner-split-fixture'
+import { nyNow } from './ny-now-fixture'
 
 const stored = (s: Awaited<ReturnType<typeof position>>['s']) => structuredClone({ splits: s.f.priceSplits, corrections: s.f.ib.corrections, holds: s.f.ib.holds })
 
@@ -77,7 +78,7 @@ describe('an owner\'s split entered on a day the run answered already', () => {
     const { s, id } = await position()
     const manual = await seedIbCorrection(s, id, { kind: 'manual', effectiveOn: DAY, shares: 21, avgPrice: 480_000n })
     const before = stored(s)
-    const direct = async (body: unknown) => enterIbSplit((await s.f.repos.ibRunRepo.get(id))!, body, { repos: s.f.repos, now: { today: DAY, time: '10:00' } })
+    const direct = async (body: unknown) => enterIbSplit((await s.f.repos.ibRunRepo.get(id))!, body, { repos: s.f.repos, now: nyNow(DAY, '10:00') })
     const recordOwner = s.f.repos.priceSplitRepo.recordOwner
     s.f.repos.priceSplitRepo.recordOwner = (split, answer) => recordOwner(split, answer === undefined ? answer : { ...answer, entry: { ...answer.entry, kind: 'bogus' as never } })
     await expect(direct({ ...THREE_FOR_TWO, replaceAnswer: manual })).rejects.toThrow('bogus')

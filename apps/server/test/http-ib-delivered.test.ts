@@ -4,6 +4,7 @@ import { loadIbDetail } from '../src/domain/ib/runs'
 import { A_DAY, A_NEXT, A_TICKER, DAY_ORDERS } from './ib-assumed-fixture'
 import { WED_AM, assumedHttp, type AssumedHttp } from './ib-assumed-http-fixture'
 import { ibSetup, newIbRun, seedClose, seedIbFill, startCycleOn } from './ib-http-fixture'
+import { nyNow } from './ny-now-fixture'
 
 const CHATS = ['42', '43']
 
@@ -115,7 +116,7 @@ describe('a settings save "now" and a reference press', () => {
     await seedClose(s, 'TQQQ', '2026-12-07', 100_000n)
     await s.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'TQQQ', tradeDate: DAY, price: 100_000n, source: 'premarket' })
     const run = (await s.f.repos.ibRunRepo.get(id))!
-    const { plan, cycle } = await loadIbDetail(run, { repos: s.f.repos, now: { today: DAY, time: '04:30' } })
+    const { plan, cycle } = await loadIbDetail(run, { repos: s.f.repos, now: nyNow(DAY, '04:30') })
     await s.f.repos.ibDayLogRepo.insert(logRow('morning', id, cycle.seq, plan))
     const { run: shown } = (await s.req('GET', `/api/ib/runs/${id}`)).body
     const body = { ...shown.settings, costPpm: shown.costPpm, reverseAboveTenths: 174, reverseFrom: 'now' }

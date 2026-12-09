@@ -9,6 +9,7 @@ import { buildIbDetail, buildIbSummary, cycleViews, planView } from '../src/doma
 import type { PriceSplitRow } from '../src/domain/repo-types'
 import { NO_ASSUMED } from './ib-assumed-fixture'
 import { sentOrdersOfOrders } from './ib-fakes'
+import { nyNow } from './ny-now-fixture'
 
 const run = (over: Partial<IbRunRow> = {}): IbRunRow => ({
   id: 1, strategyKey: 'infinite-buying', ticker: 'TQQQ', name: 'ib', costPpm: 0, status: 'active', createdAt: 'x',
@@ -26,7 +27,7 @@ const parts = (over: Partial<IbParts> = {}, assumeBefore = '2026-12-07'): IbPart
   run: run(), cycles: [cycle()], fills: [], corrections: [], holds: [], closes: [{ date: '2026-12-04', close: 100_000n, high: null }], priceSplits: [],
   sent: [], settled: [], assumeBefore, bars: [], ...over,
 })
-const MON_AM: NyNow = { today: '2026-12-07', time: '10:00' }
+const MON_AM: NyNow = nyNow('2026-12-07', '10:00')
 const stored = (price: bigint, source: IbRefPriceRow['source'] = 'premarket', date = '2026-12-07'): IbRefPriceRow => ({ ticker: 'TQQQ', tradeDate: date, price, source })
 
 function detail(p: IbParts, now: NyNow, storedRef: IbRefPriceRow | null) {
@@ -78,7 +79,7 @@ describe('plan', () => {
   })
   test('a cycle that cannot be followed is blocked for funds', () => {
     const f = [fill('buy', 9, 110_000n, '2026-12-07'), fill('sell', 9, 120_000n, '2026-12-08')]
-    const d = detail(parts({ fills: f }, '2026-12-10'), { today: '2026-12-10', time: '10:00' }, null)
+    const d = detail(parts({ fills: f }, '2026-12-10'), nyNow('2026-12-10', '10:00'), null)
     expect(d.plan).toMatchObject({ blocked: 'no-funds', kind: 'cycle-ended', orders: [], date: '2026-12-10', shares: 0 })
   })
   test('an ended cycle that is waiting for a split answer is unsettled; without the wait it is blocked for funds', () => {
@@ -89,7 +90,7 @@ describe('plan', () => {
     expect(planView({ ...input, waiting: true })).toMatchObject({ blocked: 'unsettled', kind: 'cycle-ended', orders: [], shares: 0 })
     expect(planView({ ...input, waiting: false }).blocked).toBe('no-funds')
     expect(planView(input).blocked).toBe('no-funds')
-    const now: NyNow = { today: '2026-12-10', time: '10:00' }
+    const now: NyNow = nyNow('2026-12-10', '10:00')
     expect(buildIbDetail({ parts: p, cycle: latest, morning, storedRef: null, now, waiting: true, waitingCount: 0, expectedSplit: null, splitBlock: null }).plan.blocked).toBe('unsettled')
     expect(buildIbDetail({ parts: p, cycle: latest, morning, storedRef: null, now, waitingCount: 0, expectedSplit: null, splitBlock: null }).plan.blocked).toBe('no-funds')
   })
@@ -129,7 +130,7 @@ describe('books', () => {
     const f = [{ ...fill('buy', 9, 110_000n, '2026-12-07'), fee: 7 }, { ...fill('sell', 9, 120_000n, '2026-12-08'), fee: 5 }]
     const c1 = cycle({ id: 1 })
     const c2 = cycle({ id: 2, seq: 2, startDate: '2026-12-09', openFillId: f[1]!.id })
-    const d = detail(parts({ fills: [...f, { ...fill('buy', 1, 100_000n, '2026-12-09'), fee: 3 }], cycles: [c1, c2] }, '2026-12-10'), { today: '2026-12-10', time: '10:00' }, null)
+    const d = detail(parts({ fills: [...f, { ...fill('buy', 1, 100_000n, '2026-12-09'), fee: 3 }], cycles: [c1, c2] }, '2026-12-10'), nyNow('2026-12-10', '10:00'), null)
     expect(d.books.runFeesCents).toBe(15)
     expect(d.cycle.seq).toBe(2)
   })
@@ -141,7 +142,7 @@ describe('books', () => {
       [sentOrdersOfOrders('2026-12-09', [{ side: 'buy', type: 'loc', kind: 'main', price: 110_000n, shares, remarks: [] }], 2)]
     const closes = [{ date: '2026-12-09', close: 105_000n, high: null }]
     const p = parts({ run: run({ assumeFrom: '2026-12-09' }), fills: f, cycles, sent: sentBuy(9), closes }, '2026-12-10')
-    const THU_AM: NyNow = { today: '2026-12-10', time: '10:00' }
+    const THU_AM: NyNow = nyNow('2026-12-10', '10:00')
     const d = detail(p, THU_AM, null)
     expect(d.books).toMatchObject({ shares: 9, runFeesCents: 7 + 5 + 9 })
     expect(d.cycle).toMatchObject({ seq: 2, feesCents: 9 })
@@ -158,7 +159,7 @@ describe('books', () => {
     ]
     const closes = [{ date: '2026-12-04', close: 100_000n, high: null }, { date: '2026-12-07', close: 105_000n, high: null }]
     const p = parts({ run: run({ assumeFrom: '2026-12-07' }), cycles: [cycle({ costPpm: 1000 })], sent, closes }, '2026-12-08')
-    const TUE_AM: NyNow = { today: '2026-12-08', time: '10:00' }
+    const TUE_AM: NyNow = nyNow('2026-12-08', '10:00')
     const d = detail(p, TUE_AM, null)
     expect(d.books).toMatchObject({ shares: 9, avg: 105_000n, cashCents: 200_000 - 9_450 - 9, evalCents: 9_450, valueCents: 200_000 - 9 })
     expect(d.plan).toMatchObject({ shares: 9, avg: 105_000n, cashCents: 190_541, kind: 'first-half', t: '0.946' })
@@ -175,7 +176,7 @@ describe('books over a recorded split', () => {
   const split = (source: PriceSplitRow['source']): PriceSplitRow =>
     ({ ticker: 'TQQQ', effectiveOn: '2026-12-08', numerator: 2, denominator: 1, source, recordedAt: 'x' })
   const bought = () => [fill('buy', 10, 100_000n, '2026-12-07')]
-  const WED_AM: NyNow = { today: '2026-12-09', time: '10:00' }
+  const WED_AM: NyNow = nyNow('2026-12-09', '10:00')
   test('values the holding at the stored close after an assumed split', () => {
     const closes = [{ date: '2026-12-07', close: 50_000n, high: null }, { date: '2026-12-08', close: 52_000n, high: null }]
     const d = detail(parts({ fills: bought(), closes, priceSplits: [split('provider')] }, '2026-12-09'), WED_AM, null)
@@ -192,14 +193,14 @@ describe('books over a recorded split', () => {
   })
   test('an owner\'s split divides a newest close dated before the split day', () => {
     const p = parts({ fills: bought(), closes: [{ date: '2026-12-07', close: 104_000n, high: null }], priceSplits: [split('owner')] }, '2026-12-08')
-    expect(detail(p, { today: '2026-12-08', time: '10:00' }, null).books).toMatchObject({ shares: 20, evalCents: 10_400, valueCents: 200_400 })
+    expect(detail(p, nyNow('2026-12-08', '10:00'), null).books).toMatchObject({ shares: 20, evalCents: 10_400, valueCents: 200_400 })
   })
   test('a denied split values the old share count at the close read through the adjustment', () => {
     const none: IbCorrectionRow = {
       id: 1, runId: 1, kind: 'none', effectiveOn: '2026-12-08', ratioNum: null, ratioDen: null, shares: null, avgPrice: null, amountCents: null, note: null, createdAt: 'x',
     }
     const p = parts({ fills: bought(), corrections: [none], closes: [{ date: '2026-12-07', close: 52_000n, high: null }], priceSplits: [split('provider')] }, '2026-12-08')
-    const d = detail(p, { today: '2026-12-08', time: '10:00' }, null)
+    const d = detail(p, nyNow('2026-12-08', '10:00'), null)
     expect(d.books).toMatchObject({ shares: 10, avg: 100_000n, evalCents: 10_400, valueCents: 200_400 })
     expect(d.plan).toMatchObject({ shares: 10, lastClose: 104_000n, assumedSplits: [] })
     const s = buildIbSummary({ parts: p, cycle: p.cycles[0]!, morning: ibReplay({ ...sliceOf(p, p.cycles[0]!), target: '2026-12-08' }), waitingCount: 0 })
@@ -211,7 +212,7 @@ describe('split hold', () => {
   const hold: IbHoldRow = { id: 1, runId: 1, fromDate: '2026-12-09', toDate: null, reason: 'split-suspected' }
   const held = (closes: { date: string; close: bigint }[]) =>
     parts({ run: run({ status: 'paused', holdReason: 'split-suspected' }), holds: [hold], closes: closes.map((c) => ({ ...c, high: null })) }, '2026-12-09')
-  const now: NyNow = { today: '2026-12-09', time: '10:00' }
+  const now: NyNow = nyNow('2026-12-09', '10:00')
   test('suggests the ratio the two closes before the hold imply', () => {
     const d = detail(held([{ date: '2026-12-07', close: 100_000n }, { date: '2026-12-08', close: 50_000n }]), now, null)
     expect(d.splitHold).toEqual({ prevDate: '2026-12-07', prevClose: 100_000n, lastDate: '2026-12-08', lastClose: 50_000n, suggested: { ratioNum: 2, ratioDen: 1 }, trigger: null, splitOn: '2026-12-08' })

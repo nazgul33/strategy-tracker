@@ -45,7 +45,7 @@ describe('the labels of waiting rows use the take-profit as judged by the candle
   it('a row at the first sent row\'s price is as expected when that take-profit was reached before the second row was written', async () => {
     const s = await setup()
     await twoRows(s)
-    await s.close(A_DAY, 310_200n, 318_000n)
+    await s.close(A_DAY, 310_200n, 363_000n)
     s.candle(A_DAY, '10:00', 'regular', 363_000n)
     const out = labelRows([row(1, 'sell', 75, TP)], await s.days(), [])
     expect(out.get(1)).toMatchObject({ label: 'as-expected', row: { order: { kind: 'take-profit', price: TP }, outcome: 'filled', place: 'before-close' } })
@@ -56,7 +56,7 @@ describe('the labels of waiting rows use the take-profit as judged by the candle
   it('a fill booked at that price answers the judged order: its row is already booked and no row of the day carries a loose mark', async () => {
     const s = await setup()
     await twoRows(s)
-    await s.close(A_DAY, 310_200n, 318_000n)
+    await s.close(A_DAY, 310_200n, 363_000n)
     s.candle(A_DAY, '10:00', 'regular', 363_000n)
     await s.f.repos.ibFillRepo.insert({
       runId: s.runId, side: 'sell', shares: 75, price: TP, fee: 0, filledOn: A_DAY, source: 'manual', orderKind: 'take-profit', orderPrice: TP,
@@ -80,7 +80,7 @@ describe('the labels of waiting rows use the take-profit as judged by the candle
     expect(days.get(A_DAY)).toMatchObject({ rows: null, checked: false, close: null, high: null })
     const out = labelRows([row(1, 'sell', 75, TP)], days, [])
     expect(out.get(1)).toEqual({
-      label: 'not-checked', row: { order: order('sell', 'limit', 'take-profit', TP, 75), outcome: null, fillPrice: null },
+      label: 'not-checked', row: { order: order('sell', 'limit', 'take-profit', TP, 75), outcome: null, fillPrice: null, place: 'before-close' },
     })
   })
 

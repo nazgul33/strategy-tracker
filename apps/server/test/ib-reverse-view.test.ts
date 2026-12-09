@@ -4,8 +4,9 @@ import { rawOnPriceOn, rawReverseOn } from '../src/domain/ib/reverse-change'
 import { loadIbDetail, updateIbSettings } from '../src/domain/ib/runs'
 import { makeFakes } from './http-fakes'
 import { ibRunInput } from './ib-day-fixture'
+import { nyNow } from './ny-now-fixture'
 
-const AM = { today: '2026-12-08', time: '05:00' }
+const AM = nyNow('2026-12-08', '05:00')
 const base = (over: Partial<IbSettings> = {}): IbSettings => ({ ...defaultIbSettings('TQQQ', 200_000), splits: 20, ...over })
 
 async function setup(reverseAboveTenths?: number) {
@@ -76,7 +77,7 @@ describe('the run detail\'s reverse', () => {
       f.repos.ibFillRepo.insert({ runId, side, shares: 9, price, fee: 0, filledOn, source: 'manual', orderKind: null, orderPrice: null })
     await fill('buy', 2_000_000_000n, '2026-12-07')
     await fill('sell', 1n, '2026-12-08')
-    const now = { today: '2026-12-10', time: '05:00' }
+    const now = nyNow('2026-12-10', '05:00')
     const read = async () => (await loadIbDetail((await f.repos.ibRunRepo.get(runId))!, { repos: f.repos, now }))
     expect((await read()).reverse).toEqual({ aboveTenths: 190, isDefault: true, onPrice: false, pending: null })
     await updateIbSettings(runId, base({ reverseAboveTenths: 174 }), 0, { repos: f.repos, now })

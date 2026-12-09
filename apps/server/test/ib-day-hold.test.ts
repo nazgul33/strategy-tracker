@@ -7,6 +7,7 @@ import { logIbPlan, orderDayPlan, resendIfChanged } from '../src/domain/ib/resen
 import { sliceOf } from '../src/domain/ib/slice'
 import { runIbMorning } from '../src/pipeline/ib-day'
 import { IB_PREV, IB_TODAY, addIbRun, ibDaySetup, ibFill, seedCloses, silence } from './ib-day-fixture'
+import { nyNow } from './ny-now-fixture'
 
 type Setup = Awaited<ReturnType<typeof ibDaySetup>>
 const NEXT = '2026-12-09'
@@ -22,7 +23,7 @@ async function runWithReference(opts: { ticker?: string } = {}): Promise<Setup> 
 
 const dayHold = (runId: number, day = IB_TODAY, to = NEXT) => ({ runId, fromDate: day, toDate: to, reason: 'no-data' as const })
 const runOf = async (s: Setup) => (await s.f.repos.ibRunRepo.get(s.runId))!
-const at = (s: Setup, today: string, time: string) => ({ repos: s.f.repos, now: { today, time } })
+const at = (s: Setup, today: string, time: string) => ({ repos: s.f.repos, now: nyNow(today, time) })
 
 describe('the day hold of the order day', () => {
   test('the day hold is left out of the order day\'s plan: the page, "Resend" and resendIfChanged see the real plan', async () => {

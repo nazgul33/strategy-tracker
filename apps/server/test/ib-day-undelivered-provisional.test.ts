@@ -6,6 +6,7 @@ import { servedToday } from '../src/pipeline/ib-day-skip'
 import { runIbStartupPass } from '../src/pipeline/ib-startup'
 import { sendIbOrders } from '../src/wire/ib-orders'
 import { IB_PREV, IB_TODAY, ibDaySetup, ibFill, seedCloses, silence } from './ib-day-fixture'
+import { nyNow } from './ny-now-fixture'
 
 const ZERO = { sent: 0, paused: 0, skipped: 0, failed: 0 }
 const at = (day: string, hhmm: string) => {
@@ -28,11 +29,11 @@ async function setup() {
   await seedCloses(s.f, 'TQQQ', [[IB_PREV, 100_000n]])
   await ibFill(s.f, s.runId, 'buy', 10, 100_000n, IB_PREV)
   const run = async () => (await s.f.repos.ibRunRepo.get(s.runId))!
-  const detail = async (today: string, time: string) => loadIbDetail(await run(), { repos: s.f.repos, now: { today, time } })
+  const detail = async (today: string, time: string) => loadIbDetail(await run(), { repos: s.f.repos, now: nyNow(today, time) })
   const notify = () => ({ allowedChatIds: s.deps.allowedChatIds, send: s.deps.send, notificationRepo: s.f.repos.notificationRepo })
   /** The evening Resend: the plan of tomorrow logged and sent at 20:00 Monday. */
   const eveningResend = async () => {
-    const logged = await logIbPlan(await run(), 'en', { repos: s.f.repos, now: { today: IB_PREV, time: '20:00' } })
+    const logged = await logIbPlan(await run(), 'en', { repos: s.f.repos, now: nyNow(IB_PREV, '20:00') })
     if (logged === 'blocked') throw new Error('the plan is blocked')
     return sendIbOrders(notify(), s.f.repos.ibDayLogRepo, s.runId, logged, logged, 'en')
   }

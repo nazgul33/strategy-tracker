@@ -6,10 +6,11 @@ import { logIbPlan } from '../src/domain/ib/resend'
 import { makeSplitRecorder } from '../src/market/splits'
 import { runIbMorning } from '../src/pipeline/ib-day'
 import { IB_PREV, IB_TODAY, ibDaySetup, ibFill, seedCloses, silence } from './ib-day-fixture'
+import { nyNow } from './ny-now-fixture'
 
 type Setup = Awaited<ReturnType<typeof ibDaySetup>>
 
-const at = (time: string, today = IB_TODAY): NyNow => ({ today, time })
+const at = (time: string, today = IB_TODAY): NyNow => nyNow(today, time)
 const kinds = (s: Setup) => s.f.ib.logs.map((l) => l.kind)
 const stateOf = (s: Setup, n = 0) => JSON.parse(s.f.ib.logs[n]!.stateJson)
 

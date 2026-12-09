@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'bun:test'
+import { describe, expect, it, spyOn } from 'bun:test'
 import { feeCents } from '@st/core/money'
 import { ASSUMED_FILL_ID_BASE, assumption } from '../src/domain/ib/assumed'
 import { A_COST_PPM, A_START, A_TICKER, DAY_ORDERS, assumedOf, assumedRun, latestCycle, order } from './ib-assumed-fixture'
@@ -142,6 +142,24 @@ describe('the take-profit of the day itself, assumed from the candles', () => {
     expect(assumedOf(p).early).toMatchObject([{ date: WED, why: 'assumed' }])
     expect(assumption(p, p.cycles[0]!).early).toEqual([])
     expect(latestCycle(p).seq).toBe(2)
+  })
+
+  it('an order day whose candle is 10× the previous close is not early; a 1.3× pre-market candle still is', async () => {
+    const log = spyOn(console, 'log').mockImplementation(() => {})
+    try {
+      const s = await setup()
+      await s.close('2026-12-08', 310_000n)
+      await s.sentAt(WED, '04:30', DAY_ORDERS)
+      s.candle(WED, '10:00', 'regular', 3_630_000n)
+      expect(await earlyAt(s)).toEqual([])
+      const t = await setup()
+      await t.close('2026-12-08', 310_000n)
+      await t.sentAt(WED, '04:30', DAY_ORDERS)
+      t.candle(WED, '08:00', 'pre', 403_000n)
+      expect(await earlyAt(t)).toMatchObject([{ date: WED, why: 'assumed', seen: { by: 'candle', session: 'pre' } }])
+    } finally {
+      log.mockRestore()
+    }
   })
 
   it('the first sent row\'s take-profit is the day\'s when its price was reached before the next row was written', async () => {

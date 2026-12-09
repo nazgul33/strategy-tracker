@@ -15,7 +15,7 @@
  * wire/capture against a fake vision model → duplicate guard → HTTP pending
  * confirm → state asserts → morning digest (+ cut-loss stops) → web viewmodels → stop-fill booking →
  * sim drafts (cached bars) → screenshot retention + vision review → web screenshot upload → deterministic sim → Value Rebalancing → VR screenshots →
- * the dashboard → Infinite Buying → on assumed fills → on screenshots → on the candles → intraday candles. Steps live in e2e-*.ts.
+ * the dashboard → Infinite Buying → on assumed fills → on screenshots → on the candles → intraday candles → the closes → IB candles in other terms. Steps live in e2e-*.ts.
  * Exit 0 = every pinned assertion below held.
  */
 import { getDb, closeDb, applyMigrations } from '../apps/server/src/db/client'
@@ -43,6 +43,7 @@ import { checkDashboard } from './e2e-dashboard'
 import { checkIbStories } from './e2e-ib-stories'
 import { checkPriceBars } from './e2e-price-bars'
 import { checkCloses } from './e2e-closes'
+import { checkIbSafeCandles } from './e2e-ib-safe-candles'
 import { makePhoto } from './e2e-photo'
 
 // ---- fixtures ------------------------------------------------------------
@@ -274,6 +275,7 @@ async function main(): Promise<void> {
     await checkIbStories(ctx, dayDeps, httpDeps, sent, repos, db.$client) // Infinite Buying: the 04:30 job, orders, splits; assumed fills; screenshots; the candles
     await checkPriceBars(ctx, dayDeps, httpDeps, repos, db.$client) // intraday candles: the 34 runs a day, the guards, a split, the status route (own clock and fake provider)
     await checkCloses(ctx, dayDeps, httpDeps, repos, sent) // the closes: a gap backfilled, the paused-only re-check, a closed IB run's close day, the 19:00 and 07:30 lines, the final line
+    await checkIbSafeCandles(ctx, dayDeps, httpDeps, repos, sent, db.$client) // IBSC: candles that disagree with the stored prices are dropped; a closed morning sends no IB orders
 
     // ---- teardown + idempotency proof -----------------------------------------
     await closeDb()

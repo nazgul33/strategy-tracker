@@ -91,7 +91,7 @@ describe('sendWaitingOrders', () => {
     }
   })
 
-  test('nothing at 13:00 on 2026-12-24, though orderDay() still reads today; the minute before it sends', async () => {
+  test('nothing at 13:00 on 2026-12-24, when the order day has turned to 2026-12-28; the minute before it sends', async () => {
     const restore = silence()
     try {
       const EVE = '2026-12-24'
@@ -105,7 +105,7 @@ describe('sendWaitingOrders', () => {
 
       expect(await sendWaitingOrders(at('18:00'), 'TQQQ')).toEqual(new Set())
       expect(kinds(s)).toEqual(['skipped'])
-      expect(log.mock.calls.filter((c) => c[0] === CLOSE_LINE)).toEqual([[CLOSE_LINE, { ticker: 'TQQQ', today: EVE, time: '13:00', orderDay: EVE }]])
+      expect(log.mock.calls.filter((c) => c[0] === CLOSE_LINE)).toEqual([[CLOSE_LINE, { ticker: 'TQQQ', today: EVE, time: '13:00', orderDay: '2026-12-28' }]])
 
       expect(await sendWaitingOrders(at('17:59'), 'TQQQ')).toEqual(new Set([s.runId]))
       expect(kinds(s)).toEqual(['skipped', 'resend'])

@@ -6,15 +6,15 @@ describe('the line for a day that is settled already', () => {
   test('a day settled by "Filled as assumed" at 17:10 and a post candle of 17:30 that reached the price: the settled line once, the books unchanged', async () => {
     const t = await setup()
     await t.withOrders()
-    t.candle(WED, '10:00', 'regular', TP_PRICE - 1n)
-    await t.close(WED, 310_200n, 315_000n)
+    t.candle(WED, '10:00', 'regular', TP_PRICE - 1n, 5, 310_200n)
+    await t.close(WED, 310_200n, TP_PRICE - 1n)
     await t.mark(WED, 'assumed')
     t.at('17:12')
     expect(await t.step()).toBe(0)
     const fills = await t.f.repos.ibFillRepo.listForRun(t.runId)
     const marks = await t.f.repos.ibSettledDayRepo.listForRun(t.runId)
 
-    t.candle(WED, '17:30', 'post', REACHED)
+    t.candle(WED, '17:30', 'post', REACHED, 5, 310_200n)
     t.at('17:43')
     expect(await t.step()).toBe(1)
     expect(t.sent).toEqual([SETTLED_LINE('17:30', 'after hours')])

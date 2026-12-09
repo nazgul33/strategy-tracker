@@ -8,7 +8,7 @@ import { epochSeconds, logRow, ordersViewOf } from '../domain/ib/day-log'
 import { expectedSplitFor, expectedSplitNow } from '../domain/ib/expected-split'
 import type { IbHoldEvidence, IbRunRow } from '../domain/ib/repo-types'
 import { dayDelivery, provisionalOnly } from '../domain/ib/delivery'
-import { nyNowOf } from '../domain/ib/order-day'
+import { ibNowOf } from '../domain/ib/order-day'
 import { guardPending, liftDayHold, resendIfChanged } from '../domain/ib/resend'
 import { SENT_KINDS } from '../domain/ib/sent-orders'
 import { closeOn, splitSuspected } from '../domain/ib/split-check'
@@ -23,8 +23,10 @@ import { sendIbOrders, sendIbOrdersFrom } from '../wire/ib-orders'
 import { noticeSplitFractions } from '../wire/ib-split-fraction'
 import { finalizePass } from '../wire/ib-premarket'
 import { fetchClose, fetchCloseOutcome } from './close'
+import { anyLiveRun } from './close-catchup'
 import type { DayDeps } from './day'
 import { skippedDay, servedToday, unsentAtFinal, type IbOutcome } from './ib-day-skip'
+import { marketClosedToday } from './ib-market-closed'
 import { ibMorningBusy, ibMorningIdle, noticeOnce, registerPass } from './ib-morning-state'
 import { notifyDay } from './notify'
 
@@ -33,8 +35,11 @@ export { waitingNotice } from './ib-day-skip'
 export type { IbPassKind }
 
 type Counts = { sent: number; paused: number; skipped: number; failed: number }
-/** `idle`: a `retry` or `final` pass with every run served; `over`: a slot after the cutoff (`runIbSlot` answers it, no pass runs). */
-export type IbMorningResult = 'closed' | 'idle' | 'over' | Counts
+/**
+ * `idle`: a `retry` or `final` pass with every run served; `over`: a slot after the cutoff (`runIbSlot` answers it, no pass runs);
+ * `market-closed`: the outside calendar says the market is closed today, and the pass served nothing.
+ */
+export type IbMorningResult = 'closed' | 'idle' | 'over' | 'market-closed' | Counts
 type Outcome = IbOutcome
 
 /**
@@ -78,6 +83,10 @@ async function ibMorningPass(deps: DayDeps, opts: { kind: IbPassKind }): Promise
     }
     runs = open
   }
+  // The outside calendar is asked while some run of any strategy is active or paused; only `remoteOpen === false` holds the pass (no row,
+  // no hold, no request). A pass with no IB run of its own holds nothing and tells nobody: the 07:30 morning's `warn-conflict` does.
+  // The owner is told only while some listed run has no sent row today: a late "closed" answer after the orders went out says nothing.
+  if ((runs.length > 0 || (await anyLiveRun(deps))) && (await marketClosedToday(deps, today, await anyUnserved(deps, runs, today)))) return 'market-closed'
   const pending = await askForSplits(deps, runs, today)
   await noticeSplitFractions(deps, runs, today, pending)
   await finalizePass(deps, runs, pending)
@@ -87,6 +96,12 @@ async function ibMorningPass(deps: DayDeps, opts: { kind: IbPassKind }): Promise
   }
   if (opts.kind === 'final') await unsentAtFinal(deps, listed, today)
   return counts
+}
+
+/** Whether some run of the list is not served today (`servedOrUnknown`); a late pass lists only such runs. */
+async function anyUnserved(deps: DayDeps, runs: readonly IbRunRow[], today: ISODate): Promise<boolean> {
+  for (const run of runs) if (!(await servedOrUnknown(deps, run, today))) return true
+  return false
 }
 
 /** `servedToday`, with a read that fails counted as not served: the run goes through `processRun`, which reports a failure of its own. */
@@ -233,7 +248,7 @@ async function planRun(deps: DayDeps, listed: IbRunRow, today: ISODate, pass: Pa
 async function sendAgain(deps: DayDeps, run: IbRunRow, today: ISODate): Promise<Outcome> {
   const { repos } = deps
   if (run.status !== 'active' || !(await dayDelivery(repos.ibDayLogRepo, run.id, today)).retry) return 'nothing'
-  const fresh = await resendIfChanged(run, deps.digestLang, { repos, now: nyNowOf(deps) }, { undelivered: true })
+  const fresh = await resendIfChanged(run, deps.digestLang, { repos, ...ibNowOf(deps) }, { undelivered: true })
   if (fresh === null) return 'nothing'
   try {
     const notify = { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: repos.notificationRepo }

@@ -13,6 +13,7 @@ import { detail, post as postCorrection } from './ib-corrections-fixture'
 import { ibSetup, newIbRun, seedClose, seedIbFill, startCycleOn, type IbSetup } from './ib-http-fixture'
 import { codeOf, confirmSetup, seenOf } from './ib-pending-confirm-fixture'
 import { A_START } from './ib-assumed-fixture'
+import { nyNow } from './ny-now-fixture'
 
 const MON_AM = '2026-12-07T15:00:00Z'
 const TUE_AM = '2026-12-08T15:00:00Z'
@@ -181,7 +182,7 @@ describe('the sale that ended cycle 1', () => {
     await one('buy', '2026-12-07')
     const sellId = await one('sell', '2026-12-08')
     for (const tradeDate of ['2026-12-07', '2026-12-08']) await f.repos.priceHistoryRepo.upsertClose({ ticker: 'TQQQ', tradeDate, close: 100_000n, high: null })
-    const deps = { repos: f.repos, now: { today: '2026-12-09', time: '05:00' } }
+    const deps = { repos: f.repos, now: nyNow('2026-12-09', '05:00') }
     await ensureCycle(await run(), f.repos, '2026-12-09')
     const [c1, c2] = f.ib.cycles.map((c) => c.id) as [number, number]
     f.ib.reverseChanges.push({ id: 90, runId, cycleId: c1, effectiveOn: '2026-12-08', reverseAboveTenths: 150, reverseOnPrice: false, createdAt: 'x' })

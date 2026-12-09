@@ -1,7 +1,7 @@
 import type { Lang } from '@st/telegram/i18n'
 import { normTicker } from '../db/repos-bars'
 import { storeReference } from '../domain/ib/reference-price'
-import { nyNowOf, orderDay } from '../domain/ib/order-day'
+import { ibNowOf, nyNowOf, orderDay } from '../domain/ib/order-day'
 import type { IbRepos, IbRunRow } from '../domain/ib/repo-types'
 import type { IbSendDeps } from '../domain/ib/resend'
 import type { CollectOutcome } from '../market/price-bars'
@@ -32,10 +32,10 @@ export interface ReplaceEnv {
 export async function replaceProvisional(env: ReplaceEnv, ticker: string, runs: readonly IbRunRow[]): Promise<number> {
   let sent = 0
   for (const run of runs.filter((r) => r.status === 'active' && normTicker(r.ticker) === normTicker(ticker))) {
-    const now = nyNowOf(env)
+    const { now, clock } = ibNowOf(env)
     if (now.time >= AUTO_REPLACE_UNTIL || orderDay(now) !== now.today) break
     try {
-      if ((await sendChangedOrders(run, env.lang, { repos: env.repos, now, notify: env.notify }, { onlyReplace: true, afterProvisional: true })) !== null) sent++
+      if ((await sendChangedOrders(run, env.lang, { repos: env.repos, now, clock, notify: env.notify }, { onlyReplace: true, afterProvisional: true })) !== null) sent++
     } catch (e) {
       console.error('[ib-reference] run failed:', { runId: run.id }, String(e))
     }
@@ -71,7 +71,7 @@ export async function finalizeReference(deps: DayDeps, ticker: string, runs: rea
  * IB run whose 30-minute outcome in `outcomes` (upper-case keys, as the job writes them) is `stored`, `finalizeReference` with the runs: the
  * day's 04:00 candle is stored as the reference as soon as it is there, and the active runs whose provisional orders it changes are sent the
  * replacement before 09:30. A paused run's ticker is stored too (its resumed plan is final at once); only active runs are sent. 0 at once
- * when the order day is not today (after 16:00) or the repositories have no IB. It does not wait for a running pass of the 04:30 job: the
+ * when the order day is not today (after the day's close) or the repositories have no IB. It does not wait for a running pass of the 04:30 job: the
  * send turns keep a replacement behind the message it replaces (`takeSendTurn`). `stillCurrent` is asked before each ticker. Never throws.
  */
 export async function referenceAfterCandles(deps: DayDeps, outcomes: Record<string, CollectOutcome>, stillCurrent: () => boolean = () => true): Promise<number> {
