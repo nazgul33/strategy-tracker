@@ -12,7 +12,7 @@ import { cycleAssumes } from './split-cycles'
  * cycle began on or before it, gets its order day's changed orders with the replace line (`sendChangedOrders`, onlyReplace), one run
  * after the other. A paused run gets nothing. Never rejects; a run that fails is logged and the next one is tried.
  * It holds no run lock: the answers are read without one, and `sendChangedOrders` takes each run's own lock for its read and write and
- * sends after releasing it. It asks for no price. After 16:00 New York the order day is the next one, for which nothing was sent, so
+ * sends after releasing it. It asks for no price. After the day's close (`sessionCloseOf`) the order day is the next one, for which nothing was sent, so
  * nothing goes out (the morning's 04:30 job plans it on the new ratio).
  */
 export async function resendAfterAmendment(

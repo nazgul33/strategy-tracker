@@ -71,7 +71,7 @@ export async function finalizeReference(deps: DayDeps, ticker: string, runs: rea
  * IB run whose 30-minute outcome in `outcomes` (upper-case keys, as the job writes them) is `stored`, `finalizeReference` with the runs: the
  * day's 04:00 candle is stored as the reference as soon as it is there, and the active runs whose provisional orders it changes are sent the
  * replacement before 09:30. A paused run's ticker is stored too (its resumed plan is final at once); only active runs are sent. 0 at once
- * when the order day is not today (after 16:00) or the repositories have no IB. It does not wait for a running pass of the 04:30 job: the
+ * when the order day is not today (after the day's close) or the repositories have no IB. It does not wait for a running pass of the 04:30 job: the
  * send turns keep a replacement behind the message it replaces (`takeSendTurn`). `stillCurrent` is asked before each ticker. Never throws.
  */
 export async function referenceAfterCandles(deps: DayDeps, outcomes: Record<string, CollectOutcome>, stillCurrent: () => boolean = () => true): Promise<number> {

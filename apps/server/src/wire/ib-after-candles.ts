@@ -58,7 +58,7 @@ async function tellWaiting(run: IbRunRow, deps: DayDeps, read: IbSendDeps, dates
  * Infinite Buying run on such a ticker, the order day's orders are sent again when orders were sent for that day and the order day's final
  * orders now differ from them (`sendChangedOrders` with `onlyReplace`: the message says that it replaces the earlier ones and explains the
  * assumed days). Orders that are the same, a run with none sent for the order day, a blocked plan and a provisional plan are sent nothing, so
- * nothing is ever sent that was not sent before; after 16:00 the order day is the next trading day, for which nothing was sent.
+ * nothing is ever sent that was not sent before; after the day's close (`sessionCloseOf`) the order day is the next trading day, for which nothing was sent.
  * When the new judgement leaves the plan waiting to be settled while the day's orders are out, nothing is sent as orders and the owner is
  * told once that day, as the skipped-day message tells a run that waits to be settled, when a day that gained candles shows the sale that ends the cycle.
  * It does not wait for a running pass of the 04:30 job: a pass has logged its run's orders under the run lock and holds the send turn of

@@ -57,6 +57,7 @@ The pre-flight rulings that changed the build (`.superpowers/sdd/2026-12-09-ib-s
 - **N6** typecheck was the list of literals to convert: 80 `{ today, time }` literals in 46 test files became `nyNow(X, Y)` (the plan counted 79 in 45 before Tasks 1 and 2 added theirs); five helpers too.
 - **N7** `withdrawalsLocked` keeps Task 1's `ticker` and `before` on its `judgeDay` call, so a withdrawal judges as the books do.
 - **N8** `docs/agentic_dev/strategies/ib/telegram-days.md` gained a closing `## Known limits` section (it had none).
+- **A morning with one IB run served and another not**: a late "closed" answer still sends `ib-market-closed`, whose "No Infinite Buying orders were sent" is then true only of the unserved runs (final review; rare).
 - **N9** the "withdrawTakeProfits is called from no locked section" test asserts the exact set of caller files (`apps/server/src/wire/ib-after-closes.ts` alone, which holds no `withRunLock`): a new caller needs an update (intended).
 - **N10** owner decision 5 governs over spec decision 8's "when there is a run to serve".
 - **N12** `morning.md` and `jobs.md` document decision 5 and name `crossCheckOncePerDay`, `anyLiveRun` and `isCoveredYear`.

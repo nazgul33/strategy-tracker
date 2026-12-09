@@ -7,7 +7,7 @@ import { notifyDay } from './notify'
 /**
  * Asks the shared cross-check about `today`: true only when the outside calendar says the market is closed (`remoteOpen === false`); an error,
  * an unreadable or an agreeing answer never holds. A throw is logged and counts as open. On a closed answer the owner is told once a day
- * (`ib-market-closed`), unless `tell` is false (no IB run to serve: the 07:30 morning's `warn-conflict` tells the owner).
+ * (`ib-market-closed`), unless `tell` is false (no IB run to serve, or every listed run already served today: the 07:30 morning's `warn-conflict` tells the owner).
  */
 export async function marketClosedToday(deps: DayDeps, today: ISODate, tell: boolean): Promise<boolean> {
   let remoteOpen: boolean | undefined
