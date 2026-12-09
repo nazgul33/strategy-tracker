@@ -89,7 +89,8 @@ export function getBarRepos(
     console.log(`[closes] changed ${ticker} ${date} ${myriads(old)} -> ${myriads(now)} (${writer})`)
   }
   const priceHistoryRepo = {
-    // Idempotent by (ticker, tradeDate): refetching a day overwrites its close.
+    // Seeding only (the server tests, the e2e scripts): idempotent by (ticker, tradeDate), a repeated day overwrites its close.
+    // It reports to no hook and logs nothing; no job writes closes through it.
     async upsertMany(rows: { ticker: string; tradeDate: string; close: bigint }[]): Promise<number> {
       if (!rows.length) return 0
       await db.insert(s.priceHistory).values(
@@ -135,7 +136,8 @@ export function getBarRepos(
       return rows.length
     },
     // Inserts the given days that are not stored and never updates a stored one (a concurrent write that stored a day first wins).
-    // The hook is told the dates inserted, once; answers them ascending.
+    // The hook is told the dates inserted, once; answers them ascending. A date a concurrent writer stored between the read and the
+    // insert is still reported (the no-op upsert keeps its row): accepted, the other writer reports it too and the hook is idempotent.
     async insertMissingCloses(ticker: string, rows: { date: string; close: bigint; high: bigint | null }[]): Promise<string[]> {
       if (!rows.length) return []
       const t = normTicker(ticker)

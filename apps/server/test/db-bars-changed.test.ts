@@ -22,14 +22,17 @@ describeIf('the daily writers report the dates whose close or high changed (real
   let hook: (ticker: string, dates: string[]) => void
   const repos = () => getRepos(db, { onDailyChanged: (ticker, dates) => hook(ticker, dates) })
   let errors: ReturnType<typeof spyOn<typeof console, 'error'>>
+  let log: ReturnType<typeof spyOn<typeof console, 'log'>>
   beforeEach(async () => {
     calls = []
     hook = (ticker, dates) => { calls.push([ticker, dates]) }
     errors = spyOn(console, 'error').mockImplementation(() => {})
+    log = spyOn(console, 'log').mockImplementation(() => {}) // the changed closes log `[closes] changed` lines
     await db.delete(s.priceHistory).where(eq(s.priceHistory.ticker, TICKER))
   })
   afterEach(async () => {
     errors.mockRestore()
+    log.mockRestore()
     await db.delete(s.priceHistory).where(eq(s.priceHistory.ticker, TICKER))
   })
 
