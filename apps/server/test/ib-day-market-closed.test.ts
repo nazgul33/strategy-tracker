@@ -1,5 +1,6 @@
 import { describe, test, expect } from 'bun:test'
 import { emptyState } from '@st/core'
+import { renderIbUnsentFinal } from '@st/telegram/ib'
 import { t } from '@st/telegram/i18n'
 import { logIbPlan } from '../src/domain/ib/resend'
 import { runMorningPipeline, type DayDeps } from '../src/pipeline/day'
@@ -124,6 +125,31 @@ describe('the 04:30 IB job and the outside calendar', () => {
       expect(await runMorningPipeline(s.deps)).toBe('conflict')
       expect(asked).toEqual([IB_TODAY])
       expect(s.sent).toEqual([t('warn-conflict', 'en')])
+    } finally {
+      restore()
+    }
+  })
+
+  test('a final pass with an unserved run on a closed-market morning sends no ib-unsent-final, only ib-market-closed', async () => {
+    const restore = silence()
+    try {
+      const UNSENT = renderIbUnsentFinal({ name: 'Tq', ticker: 'TQQQ', date: IB_TODAY, until: '15:00', close: '16:00' }, 'en')
+      const heldThenFinal = async (finalAnswer: Answer) => {
+        let answer: Answer = { agree: true, remoteOpen: true }
+        const s = await ibDaySetup({ crossCheck: async () => answer, now: () => new Date(`${IB_TODAY}T15:00:00-05:00`) }, { close: 'throw' })
+        await seedCloses(s.f, 'TQQQ', [['2026-12-04', 100_000n]])
+        expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ ...ZERO, skipped: 1 })
+        expect(s.f.ib.holds).toHaveLength(1)
+        const before = s.sent.length
+        answer = finalAnswer
+        const result = await runIbMorning(s.deps, { kind: 'final' })
+        return { result, after: s.sent.slice(before) }
+      }
+      const open = await heldThenFinal({ agree: true, remoteOpen: true })
+      expect(open.after).toContain(UNSENT)
+      const closed = await heldThenFinal(CLOSED)
+      expect(closed.result).toBe('market-closed')
+      expect(closed.after).toEqual([MESSAGE])
     } finally {
       restore()
     }

@@ -42,6 +42,27 @@ describe('crossCheckOncePerDay', () => {
     expect(asked).toEqual(['2026-12-08', '2026-12-08', '2026-12-09', '2026-12-08'])
   })
 
+  test('two calls in flight at once make one request and both get the same answer; an in-flight error answer is asked again afterwards', async () => {
+    const asked: string[] = []
+    const gates: ((a: Answer) => void)[] = []
+    const once = crossCheckOncePerDay((date) => {
+      asked.push(date)
+      return new Promise<Answer>((resolve) => { gates.push(resolve) })
+    })
+    const first = once('2026-12-08')
+    const second = once('2026-12-08')
+    expect(asked).toEqual(['2026-12-08'])
+    gates[0]!({ agree: true, error: 'down' })
+    expect(await first).toEqual({ agree: true, error: 'down' })
+    expect(await second).toEqual({ agree: true, error: 'down' })
+    const third = once('2026-12-08')
+    expect(asked).toEqual(['2026-12-08', '2026-12-08'])
+    gates[1]!({ agree: false, remoteOpen: false })
+    expect(await third).toEqual({ agree: false, remoteOpen: false })
+    expect(await once('2026-12-08')).toEqual({ agree: false, remoteOpen: false })
+    expect(asked).toHaveLength(2)
+  })
+
   test('a throw passes through and is asked again', async () => {
     let calls = 0
     const once = crossCheckOncePerDay(async () => {
