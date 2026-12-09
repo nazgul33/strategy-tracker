@@ -23,6 +23,10 @@ export interface HttpRepoSurface extends RepoSurface, VrRepos, IbRepos {
     upsertClose(row: { ticker: string; tradeDate: string; close: bigint; high?: bigint | null }): Promise<void>
     listForTicker(ticker: string, from?: string): Promise<{ tradeDate: string; close: bigint; high: bigint | null }[]>
     oldestDate(ticker: string): Promise<string | null>
+    /** The newest stored day of the ticker, null when it has none. */
+    latestDate(ticker: string): Promise<string | null>
+    /** Inserts the finished days that are not stored, never updates one; answers the dates inserted, ascending. */
+    insertMissingCloses(ticker: string, rows: { date: string; close: bigint; high: bigint | null }[]): Promise<string[]>
   }
   priceSplitRepo: PriceSplitRepo
   priceSplitPendingRepo: PriceSplitPendingRepo

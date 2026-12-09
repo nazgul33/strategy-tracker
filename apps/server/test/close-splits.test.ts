@@ -201,7 +201,7 @@ describe('fetchCloseOutcome and the high of the day', () => {
   })
 
   it('an answer without a high hands none', async () => {
-    expect(await handed({ date: PREV, close: 1_000_000n })).toEqual([['AAA', PREV, 1_000_000n, null]])
+    expect(await handed({ date: PREV, close: 1_000_000n })).toEqual([['AAA', PREV, 1_000_000n, undefined]])
     expect(await handed({ date: PREV, close: 1_000_000n, high: null })).toEqual([['AAA', PREV, 1_000_000n, null]])
   })
 })

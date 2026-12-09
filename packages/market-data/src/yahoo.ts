@@ -84,11 +84,14 @@ export async function fetchDailyBars(
   return (await fetchDailyBarsAndSplits(ticker, from, to, fetchImpl)).bars;
 }
 
-// `high` is the high of the bar the close is read from, null when that bar has none.
+export type CloseBar = { date: ISODate; close: bigint; high: bigint | null }
+
+// `high` is the high of the bar the close is read from, null when that bar has none. `bars`: every bar of the answer with a
+// timestamp and a close, ascending by New York date, one per date (the later bar of the answer wins); the newest is `date`/`close`/`high`.
 export async function fetchLastClose(
   ticker: string,
   fetchImpl: typeof fetch = globalThis.fetch,
-): Promise<{ date: ISODate; close: bigint; high: bigint | null; splits: SplitEvent[] }> {
+): Promise<{ date: ISODate; close: bigint; high: bigint | null; splits: SplitEvent[]; bars: CloseBar[] }> {
   const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?range=10d&interval=1d&events=splits`;
   const res = await request(url, fetchImpl);
   if (!res.ok) throw await notOkError(res, false);
@@ -98,18 +101,21 @@ export async function fetchLastClose(
   if (!parsed) throw new MarketDataError('no-data');
   const { ts, q } = parsed;
   const closes = q.close ?? [];
-  let lastIdx = -1;
+  const byDate = new Map<ISODate, CloseBar>();
   for (let i = 0; i < ts.length; i++) {
-    if (ts[i] != null && closes[i] != null) lastIdx = i;
+    if (ts[i] == null || closes[i] == null) continue;
+    const high = q.high?.[i];
+    const date = epochToEtDate(ts[i]);
+    byDate.set(date, {
+      date,
+      close: toMyriadths(closes[i]),
+      high: typeof high === 'number' && Number.isFinite(high) ? toMyriadths(high) : null,
+    });
   }
-  if (lastIdx === -1) throw new MarketDataError('no-data');
-  const high = q.high?.[lastIdx];
-  return {
-    date: epochToEtDate(ts[lastIdx]),
-    close: toMyriadths(closes[lastIdx]),
-    high: typeof high === 'number' && Number.isFinite(high) ? toMyriadths(high) : null,
-    splits: parseSplits(json, ticker),
-  };
+  const bars = [...byDate.values()].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  const newest = bars.at(-1);
+  if (!newest) throw new MarketDataError('no-data');
+  return { ...newest, splits: parseSplits(json, ticker), bars };
 }
 
 // The close of the last bar with a close above 0 from 04:00 through 04:30 New York on `date`; null on any failure.
