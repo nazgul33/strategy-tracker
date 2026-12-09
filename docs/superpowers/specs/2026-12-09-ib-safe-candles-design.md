@@ -44,6 +44,9 @@ After G11a:
 4. **The day after an unknown closure (asked after the builder check)**: accepted. If the calendar file is not updated in time, the next
    trading day's orders wait for a close of the closed day that never comes (later passes may pause the run for a suspected split); the
    closed-day message asks the owner to add the day and redeploy before the next 04:30. No extra handling (a known limit).
+5. **When the outside calendar is asked (given at the plan's review)**: the cross-check is skipped only when there is no run at all: no active or
+   paused run of any strategy (MR, VR or IB). This holds for the IB passes and for the 07:30 morning (which today asks it even with no run).
+   An IB pass with no IB run of its own still asks it when another strategy has a run, but holds nothing and sends no `ib-market-closed`.
 
 ## The controller's rulings (binding)
 
