@@ -27,6 +27,8 @@ Added by the build (owner's decision 5, given at the plan's review; the spec's t
 
 ## Where the build departs from the design
 
+The plan's Review Focus 5 is reversed at the final review: a late "closed" answer (05:00) after the 04:30 orders went out holds the pass but sends no `ib-market-closed` (its text says no orders were sent); the 07:30 `warn-conflict` still tells the owner (`apps/server/test/cross-check-once.test.ts`).
+
 The ten points of the plan's "Where the spec is wrong or silent":
 
 1. **The simulator does call `judgeDay`** (spec decision 13 says it does not): through `assumption`. The guard applies to it too, so the sim and a real run still agree (`apps/server/test/ib-sim-parity.test.ts`); a sim day in other terms logs the same line under the sim's ticker and nothing more ([the simulator](../../agentic_dev/strategies/ib/sim.md)). The sim's fixtures were made consistent (`apps/server/test/ib-sim.test.ts`, `apps/server/test/ib-sim-story.ts`).

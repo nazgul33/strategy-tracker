@@ -155,6 +155,27 @@ describe('the 04:30 IB job and the outside calendar', () => {
     }
   })
 
+  test('a closed answer at 05:00 after the 04:30 orders went out: market-closed, no message, nothing new written', async () => {
+    const restore = silence()
+    try {
+      let answer: Answer = { agree: true, error: 'down' }
+      const s = await ibDaySetup({ crossCheck: async () => answer })
+      expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ ...ZERO, sent: 1 })
+      const logs = s.f.ib.logs.length
+      const sent = s.sent.length
+      const notes = s.f.notifications.length
+      answer = CLOSED
+      expect(await runIbMorning(s.deps, { kind: 'early' })).toBe('market-closed')
+      expect(s.sent).toHaveLength(sent)
+      expect(s.sent.some((m) => m === MESSAGE)).toBe(false)
+      expect(s.f.notifications).toHaveLength(notes)
+      expect(s.f.ib.logs).toHaveLength(logs)
+      expect(s.f.ib.holds).toEqual([])
+    } finally {
+      restore()
+    }
+  })
+
   test('only a paused IB run counts as a run: the check is asked', async () => {
     const restore = silence()
     try {

@@ -85,7 +85,8 @@ async function ibMorningPass(deps: DayDeps, opts: { kind: IbPassKind }): Promise
   }
   // The outside calendar is asked while some run of any strategy is active or paused; only `remoteOpen === false` holds the pass (no row,
   // no hold, no request). A pass with no IB run of its own holds nothing and tells nobody: the 07:30 morning's `warn-conflict` does.
-  if ((runs.length > 0 || (await anyLiveRun(deps))) && (await marketClosedToday(deps, today, runs.length > 0))) return 'market-closed'
+  // The owner is told only while some listed run has no sent row today: a late "closed" answer after the orders went out says nothing.
+  if ((runs.length > 0 || (await anyLiveRun(deps))) && (await marketClosedToday(deps, today, await anyUnserved(deps, runs, today)))) return 'market-closed'
   const pending = await askForSplits(deps, runs, today)
   await noticeSplitFractions(deps, runs, today, pending)
   await finalizePass(deps, runs, pending)
@@ -95,6 +96,12 @@ async function ibMorningPass(deps: DayDeps, opts: { kind: IbPassKind }): Promise
   }
   if (opts.kind === 'final') await unsentAtFinal(deps, listed, today)
   return counts
+}
+
+/** Whether some run of the list is not served today (`servedOrUnknown`); a late pass lists only such runs. */
+async function anyUnserved(deps: DayDeps, runs: readonly IbRunRow[], today: ISODate): Promise<boolean> {
+  for (const run of runs) if (!(await servedOrUnknown(deps, run, today))) return true
+  return false
 }
 
 /** `servedToday`, with a read that fails counted as not served: the run goes through `processRun`, which reports a failure of its own. */

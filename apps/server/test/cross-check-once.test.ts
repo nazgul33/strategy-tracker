@@ -74,7 +74,7 @@ describe('crossCheckOncePerDay', () => {
     expect(calls).toBe(2)
   })
 
-  test('error at 04:30, closed at 05:00: the 05:00 IB pass holds and tells once, the 07:30 morning answers conflict with no new request', async () => {
+  test('error at 04:30, closed at 05:00: the 05:00 pass holds and tells nobody (the 04:30 orders went out); the 07:30 morning answers conflict with no new request', async () => {
     const restore = silence()
     try {
       const { asked, check } = counting([{ agree: true, error: 'down' }, { agree: false, remoteOpen: false }])
@@ -83,11 +83,12 @@ describe('crossCheckOncePerDay', () => {
       expect(asked).toHaveLength(1)
       expect(await runIbMorning(s.deps, { kind: 'early' })).toBe('market-closed')
       expect(asked).toHaveLength(2)
-      expect(s.sent.filter((m) => m === t('ib-market-closed', 'en', { date: '2026-12-08' }))).toHaveLength(1)
+      expect(s.sent.filter((m) => m === t('ib-market-closed', 'en', { date: '2026-12-08' }))).toHaveLength(0)
       expect(await runIbMorning(s.deps, { kind: 'early' })).toBe('market-closed')
-      expect(s.sent.filter((m) => m === t('ib-market-closed', 'en', { date: '2026-12-08' }))).toHaveLength(1)
+      expect(s.sent.filter((m) => m === t('ib-market-closed', 'en', { date: '2026-12-08' }))).toHaveLength(0)
       expect(await runMorningPipeline(s.deps)).toBe('conflict')
       expect(asked).toHaveLength(2)
+      expect(s.sent.filter((m) => m === t('warn-conflict', 'en'))).toHaveLength(1)
     } finally {
       restore()
     }
