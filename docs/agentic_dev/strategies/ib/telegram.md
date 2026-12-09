@@ -77,4 +77,3 @@ A screenshot taken in for an IB run (event `ib-outcome`) is answered in its chat
 ## Known limits
 All in the [candles-in-use followups](../../../superpowers/followups/2026-12-01-ib-candles-in-use-followups.md):
 - The step after a candle run waits for a running morning pass with no upper bound and logs one line when it starts to wait.
-- The take-profit step reads without the run lock.
