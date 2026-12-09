@@ -1,4 +1,4 @@
-import { describe, test, expect, beforeAll } from 'bun:test'
+import { describe, test, expect, beforeAll, spyOn } from 'bun:test'
 import { MarketDataError, type OHLCBar } from '@st/market-data'
 import { getDb, applyMigrations } from '../src/db/client'
 import { getRepos } from '../src/db/repos'
@@ -40,5 +40,76 @@ describeIf('cached bar reader on the real repos', () => {
     expect(await repos.barCoverageRepo.list(ticker)).toEqual([{ fromDate: '2026-01-05', toDate: '2026-01-08' }])
     const rows = await repos.priceHistoryRepo.listForTicker(ticker)
     expect(rows.map((r) => r.tradeDate)).toEqual(week.slice(0, 4))
+  })
+})
+
+describeIf('insertMissingCloses, latestDate and the changed-close log on the real repos', () => {
+  let db: Awaited<ReturnType<typeof getDb>>
+  beforeAll(async () => {
+    db = await getDb(process.env.TEST_DATABASE_URL!)
+    await applyMigrations(db)
+  })
+  const bar = (tradeDate: string, close: bigint) => ({ ticker: '', tradeDate, open: close, high: close + 100n, low: close - 100n, close })
+
+  test('insertMissingCloses inserts the missing rows only, reports them once and never changes a stored row', async () => {
+    const T = 'BF' + Date.now()
+    const hook: [string, string[]][] = []
+    const { priceHistoryRepo } = getRepos(db, { onDailyChanged: (t, d) => { hook.push([t, d]) } })
+    await priceHistoryRepo.upsertMany([{ ticker: T, tradeDate: '2027-05-04', close: 100_000n }])
+
+    const inserted = await priceHistoryRepo.insertMissingCloses(T.toLowerCase(), [
+      { date: '2027-05-05', close: 105_000n, high: null },
+      { date: '2027-05-04', close: 999_000n, high: 999_900n },
+      { date: '2027-05-03', close: 95_000n, high: 95_500n },
+    ])
+    expect(inserted).toEqual(['2027-05-03', '2027-05-05'])
+    expect(hook).toEqual([[T, ['2027-05-03', '2027-05-05']]])
+    const rows = await priceHistoryRepo.listForTicker(T)
+    expect(rows.map((r) => [r.tradeDate, r.close, r.high, r.open])).toEqual([
+      ['2027-05-03', 95_000n, 95_500n, null],
+      ['2027-05-04', 100_000n, null, null],
+      ['2027-05-05', 105_000n, null, null],
+    ])
+
+    hook.length = 0
+    expect(await priceHistoryRepo.insertMissingCloses(T, [{ date: '2027-05-03', close: 1n, high: null }])).toEqual([])
+    expect(await priceHistoryRepo.insertMissingCloses(T, [])).toEqual([])
+    expect(hook).toEqual([])
+  })
+
+  test('latestDate answers the newest stored date, null for none', async () => {
+    const T = 'BL' + Date.now()
+    const { priceHistoryRepo } = getRepos(db)
+    expect(await priceHistoryRepo.latestDate(T)).toBeNull()
+    await priceHistoryRepo.upsertMany([{ ticker: T, tradeDate: '2027-05-05', close: 1n }, { ticker: T, tradeDate: '2027-05-03', close: 1n }])
+    expect(await priceHistoryRepo.latestDate(T.toLowerCase())).toBe('2027-05-05')
+  })
+
+  test('a changed close logs one line with both values and the writer; an equal close, a new row, a high-only change and insertMissingCloses log none', async () => {
+    const T = 'BC' + Date.now()
+    const log = spyOn(console, 'log').mockImplementation(() => {})
+    try {
+      for (const hooked of [false, true]) {
+        const t = hooked ? T + 'H' : T
+        const { priceHistoryRepo } = getRepos(db, hooked ? { onDailyChanged: () => {} } : {})
+        await priceHistoryRepo.upsertClose({ ticker: t, tradeDate: '2027-05-05', close: 110_000n, high: 115_000n })
+        await priceHistoryRepo.upsertClose({ ticker: t, tradeDate: '2027-05-05', close: 110_000n, high: 115_000n })
+        await priceHistoryRepo.upsertClose({ ticker: t, tradeDate: '2027-05-05', close: 110_000n, high: 116_000n })
+        await priceHistoryRepo.insertMissingCloses(t, [{ date: '2027-05-05', close: 1n, high: null }, { date: '2027-05-06', close: 2n, high: null }])
+        await priceHistoryRepo.upsertMany([{ ticker: t, tradeDate: '2027-05-07', close: 1n }, { ticker: t, tradeDate: '2027-05-07', close: 2n }])
+        expect(log.mock.calls).toEqual([])
+
+        await priceHistoryRepo.upsertClose({ ticker: t, tradeDate: '2027-05-05', close: 112_300n })
+        expect(log.mock.calls).toEqual([[`[closes] changed ${t} 2027-05-05 11.0000 -> 11.2300 (close)`]])
+        log.mockClear()
+
+        const ours = { ...bar('2027-05-05', 112_300n), ticker: t }
+        await priceHistoryRepo.upsertBars([ours, { ...bar('2027-05-08', 5_000n), ticker: t }])
+        expect(log.mock.calls).toEqual([])
+        await priceHistoryRepo.upsertBars([{ ...ours, close: 113_000n }])
+        expect(log.mock.calls).toEqual([[`[closes] changed ${t} 2027-05-05 11.2300 -> 11.3000 (bars)`]])
+        log.mockClear()
+      }
+    } finally { log.mockRestore() }
   })
 })

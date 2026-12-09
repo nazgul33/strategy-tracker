@@ -117,7 +117,9 @@ async function main(): Promise<void> {
     params: () => DEFAULT_MR_PARAMS,
     digestLang,
     persistClose: (ticker, tradeDate, close, high) => repos.priceHistoryRepo.upsertClose({ ticker, tradeDate, close, high }),
-    latestStoredCloseDate: async (ticker) => (await repos.priceHistoryRepo.listForTicker(ticker)).at(-1)?.tradeDate ?? null,
+    persistMissingCloses: (ticker, rows) => repos.priceHistoryRepo.insertMissingCloses(ticker, rows),
+    latestStoredCloseDate: (ticker) => repos.priceHistoryRepo.latestDate(ticker),
+    storedCloseDates: async (ticker, from) => (await repos.priceHistoryRepo.listForTicker(ticker, from)).map((r) => r.tradeDate),
     fetchPreMarketPrice: (ticker, date) => fetchPreMarketPrice(ticker, date),
     priceBars: makePriceBarsDeps({ repos, recordSplits, today: todayEt }),
     splitCalendar: {

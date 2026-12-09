@@ -242,8 +242,8 @@ export function buildIbDetail(i: {
   const closedOn = closedOnOf(parts.run)
   const earlier = (day: ISODate): ISODate => (closedOn !== null && closedOn < day ? closedOn : day)
   const judged = earlier(i.now.today)
-  // The newest close up to the close date, in the share basis of the plan's morning (a later split is never applied to a closed run).
-  const lastClose = last !== null && closedOn !== null ? { date: last.date, close: ibCloseAt(last, sliceOf(parts, cycle).priceSplits, i.morning.date) } : last
+  // The newest close (up to the close date for a closed run), in the share basis of the plan's morning, which `books.evalCents` values the holding at; for every run (a later split is never applied to a closed run).
+  const lastClose = last !== null ? { date: last.date, close: ibCloseAt(last, sliceOf(parts, cycle).priceSplits, i.morning.date) } : null
   const a = assumption(parts, cycle)
   const plan = planView({
     run: parts.run, cycle, morning: i.morning, storedRef: i.storedRef, date: target, waiting: i.waiting, waitingClose: i.waitingClose,

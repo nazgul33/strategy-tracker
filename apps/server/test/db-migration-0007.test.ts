@@ -139,10 +139,13 @@ describeIf('db integration', () => {
       expect(bars.map((b) => b.tradeDate)).toEqual(['2026-03-03'])
 
       // full bar over the legacy close-only day upgrades it; revised day overwrites in place
-      await repos.priceHistoryRepo.upsertBars([
-        { ticker: ticker.toLowerCase(), tradeDate: '2026-03-02', open: 90n, high: 110n, low: 80n, close: 100n },
-        { ticker, tradeDate: '2026-03-03', open: 5n, high: 9n, low: 4n, close: 8n },
-      ])
+      const changed = spyOn(console, 'log').mockImplementation(() => {}) // the revised close logs its `[closes] changed` line
+      try {
+        await repos.priceHistoryRepo.upsertBars([
+          { ticker: ticker.toLowerCase(), tradeDate: '2026-03-02', open: 90n, high: 110n, low: 80n, close: 100n },
+          { ticker, tradeDate: '2026-03-03', open: 5n, high: 9n, low: 4n, close: 8n },
+        ])
+      } finally { changed.mockRestore() }
       const after = await repos.priceHistoryRepo.listBars(ticker, '2026-03-01', '2026-03-31')
       expect(after).toEqual([
         { tradeDate: '2026-03-02', open: 90n, high: 110n, low: 80n, close: 100n },

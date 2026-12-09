@@ -1,4 +1,4 @@
-import { eq, and, gte, lte, isNotNull, inArray, sql } from 'drizzle-orm'
+import { eq, and, desc, gte, lte, isNotNull, inArray, sql } from 'drizzle-orm'
 import type { ISODate } from '@st/core'
 import * as s from './schema'
 import type { Db, DbOrTx } from './db-type'
@@ -83,8 +83,14 @@ export function getBarRepos(
       console.error('[ib-after-closes] hook failed:', { ticker }, String(e))
     }
   }
+  const myriads = (v: bigint): string => `${v / 10_000n}.${String(v % 10_000n).padStart(4, '0')}`
+  /** One English line per stored close a write changed: `[closes] changed TICKER DATE OLD -> NEW (close|bars)`, the writer last. */
+  const logChanged = (ticker: string, date: string, old: bigint, now: bigint, writer: 'close' | 'bars'): void => {
+    console.log(`[closes] changed ${ticker} ${date} ${myriads(old)} -> ${myriads(now)} (${writer})`)
+  }
   const priceHistoryRepo = {
-    // Idempotent by (ticker, tradeDate): refetching a day overwrites its close.
+    // Seeding only (the server tests, the e2e scripts): idempotent by (ticker, tradeDate), a repeated day overwrites its close.
+    // It reports to no hook and logs nothing; no job writes closes through it.
     async upsertMany(rows: { ticker: string; tradeDate: string; close: bigint }[]): Promise<number> {
       if (!rows.length) return 0
       await db.insert(s.priceHistory).values(
@@ -94,19 +100,22 @@ export function getBarRepos(
     },
     // The close of a day and, when `high` is a value, its high. A stored high is never emptied; open and low are left as they are.
     // With a hook (`onDailyChanged`) the hook is told the date when the row is new, its close differs or `high` is a value that differs.
+    // A stored close that differs from the one written is logged (`logChanged`), whether or not a hook is wired.
     async upsertClose(row: { ticker: string; tradeDate: string; close: bigint; high?: bigint | null }): Promise<void> {
       const high = row.high ?? null
       const ticker = normTicker(row.ticker)
-      const before = onDailyChanged === undefined ? null : (await storedOf(ticker, [row.tradeDate])).get(row.tradeDate)
+      const before = (await storedOf(ticker, [row.tradeDate])).get(row.tradeDate)
       await db.insert(s.priceHistory).values({ ticker, tradeDate: row.tradeDate, close: row.close, high }).onDuplicateKeyUpdate({
         set: { close: sql`values(${s.priceHistory.close})`, ...(high === null ? {} : { high: sql`values(${s.priceHistory.high})` }) },
       })
-      if (before !== null && (before === undefined || before.close !== row.close || (high !== null && before.high !== high))) report(ticker, [row.tradeDate])
+      if (before !== undefined && before.close !== row.close) logChanged(ticker, row.tradeDate, before.close, row.close, 'close')
+      if (before === undefined || before.close !== row.close || (high !== null && before.high !== high)) report(ticker, [row.tradeDate])
     },
     // With a hook the hook is told, per ticker, the dates whose row is new or whose close or high differs (open and low are not compared).
+    // A stored close that differs from the one written is logged per row, whether or not a hook is wired.
     async upsertBars(rows: BarRow[]): Promise<number> {
       if (!rows.length) return 0
-      const tickers = onDailyChanged === undefined ? [] : [...new Set(rows.map((r) => normTicker(r.ticker)))]
+      const tickers = [...new Set(rows.map((r) => normTicker(r.ticker)))]
       const before = new Map<string, Stored>()
       for (const ticker of tickers) {
         before.set(ticker, await storedOf(ticker, [...new Set(rows.filter((r) => normTicker(r.ticker) === ticker).map((r) => r.tradeDate))]))
@@ -114,12 +123,37 @@ export function getBarRepos(
       await upsertBarRows(db, rows)
       for (const ticker of tickers) {
         const stored = before.get(ticker)!
-        report(ticker, rows.filter((r) => normTicker(r.ticker) === ticker).filter((r) => {
+        const mine = rows.filter((r) => normTicker(r.ticker) === ticker)
+        for (const r of mine) {
+          const old = stored.get(r.tradeDate)
+          if (old !== undefined && old.close !== r.close) logChanged(ticker, r.tradeDate, old.close, r.close, 'bars')
+        }
+        report(ticker, mine.filter((r) => {
           const old = stored.get(r.tradeDate)
           return old === undefined || old.close !== r.close || old.high !== r.high
         }).map((r) => r.tradeDate))
       }
       return rows.length
+    },
+    // Inserts the given days that are not stored and never updates a stored one (a concurrent write that stored a day first wins).
+    // The hook is told the dates inserted, once; answers them ascending. A date a concurrent writer stored between the read and the
+    // insert is still reported (the no-op upsert keeps its row): accepted, the other writer reports it too and the hook is idempotent.
+    async insertMissingCloses(ticker: string, rows: { date: string; close: bigint; high: bigint | null }[]): Promise<string[]> {
+      if (!rows.length) return []
+      const t = normTicker(ticker)
+      const stored = await storedOf(t, rows.map((r) => r.date))
+      const fresh = rows.filter((r) => !stored.has(r.date))
+      if (!fresh.length) return []
+      await db.insert(s.priceHistory).values(fresh.map((r) => ({ ticker: t, tradeDate: r.date, close: r.close, high: r.high })))
+        .onDuplicateKeyUpdate({ set: { ticker: sql`${s.priceHistory.ticker}` } })
+      const inserted = fresh.map((r) => r.date).sort()
+      report(t, inserted)
+      return inserted
+    },
+    async latestDate(ticker: string): Promise<string | null> {
+      const rows = await db.select({ tradeDate: s.priceHistory.tradeDate }).from(s.priceHistory)
+        .where(eq(s.priceHistory.ticker, normTicker(ticker))).orderBy(desc(s.priceHistory.tradeDate)).limit(1)
+      return rows[0]?.tradeDate ?? null
     },
     async listForTicker(ticker: string, from?: string) {
       const where = from

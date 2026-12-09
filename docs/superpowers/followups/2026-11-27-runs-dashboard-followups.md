@@ -44,20 +44,20 @@ what the owner needs at deploy, and what the reviews found and the branch left.
 
 - **The 17:00 figure is what the page shows all day.** The morning overwrite lands at 21:30
   in Korea and is replaced as the newest close at 07:00. A ticker held only by paused runs
-  keeps the 17:00 value.
+  keeps the 17:00 value. (changed by G9: `docs/superpowers/followups/2026-12-09-ib-closes-followups.md`)
 - **Half days.** The close is stored at 17:00, four hours after a 13:00 close.
 - **A clock an hour or more fast** defeats the 16:30 guard (it reads the same clock), and a
   live price dated today could be stored. The next morning overwrites it for active runs.
 - **The price fetch has no timeout** (`packages/market-data/src/yahoo.ts`). A hanging fetch
   delays the manual "trigger morning" answer and that evening run; it blocks no other job.
 - **A missed session's close is never backfilled** by these jobs; the newest close moves on.
-  The chart's bar cache fills the gap when that range is next requested.
+  The chart's bar cache fills the gap when that range is next requested. (changed by G9: `docs/superpowers/followups/2026-12-09-ib-closes-followups.md`)
 - **Outside the calendar's covered years** (2029 on, until the table is extended) the
   banner misfires after each holiday, and the evening job treats a holiday as open.
 - **Reads.** The dashboard and both jobs read a ticker's whole price history to use its
-  newest row (`dashboard.ts`, `main.ts`). A newest-row query is the lean version.
+  newest row (`dashboard.ts`, `main.ts`). A newest-row query is the lean version. (changed by G9: `docs/superpowers/followups/2026-12-09-ib-closes-followups.md`)
 - **No Telegram signal** when the evening job has not stored anything for days; the banner
-  on the page is the only sign.
+  on the page is the only sign. (changed by G9: `docs/superpowers/followups/2026-12-09-ib-closes-followups.md`)
 
 ### The dashboard page
 
@@ -69,7 +69,7 @@ what the owner needs at deploy, and what the reviews found and the branch left.
   boundary anywhere; the dashboard guards its own response shape only.
 - **A negative Pool** has no warning tone on the dashboard (the VR page warns).
 - **One broken run fails the whole page** (a deliberate choice over a silent partial total).
-- **The standing note** names 17:00 only, not the 18:00 and 19:00 retries.
+- **The standing note** names 17:00 only, not the 18:00 and 19:00 retries. (changed by G9: `docs/superpowers/followups/2026-12-09-ib-closes-followups.md`)
 
 ### Adding funds to a mean-reversion run
 

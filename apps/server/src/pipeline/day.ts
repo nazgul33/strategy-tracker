@@ -7,7 +7,7 @@ import { withRunLock } from '../domain/run-lock'
 import { renderDigest, renderClosed, renderReminder } from '@st/telegram/digest'
 import { t } from '@st/telegram/i18n'
 import type { DayPlan } from '@st/core'
-import type { SplitEvent } from '@st/market-data'
+import type { CloseBar, SplitEvent } from '@st/market-data'
 import type { RecordSplits } from '../market/splits'
 import { fetchCheckedClose } from './close'
 import { catchUpCloses } from './close-catchup'
@@ -19,8 +19,8 @@ import { processVrRuns } from './vr-day'
 
 export interface DayDeps {
   today: () => ISODate
-  /** `splits`: the split events the provider reported with the close; `fetchClose` hands them to `recordSplits`. `high`: the high of the close's day, absent or null when the provider gave none */
-  fetchLastClose: (ticker: string) => Promise<{ date: ISODate; close: bigint; high?: bigint | null; splits?: SplitEvent[] }>
+  /** `splits`: the split events the provider reported with the close; `fetchClose` hands them to `recordSplits`. `high`: the high of the close's day, absent or null when the provider gave none. `bars`: every day of the answer, ascending, one per date; the days before the expected one go to `persistMissingCloses` */
+  fetchLastClose: (ticker: string) => Promise<{ date: ISODate; close: bigint; high?: bigint | null; splits?: SplitEvent[]; bars?: CloseBar[] }>
   crossCheck: (date: ISODate) => Promise<{ agree: boolean; remoteOpen?: boolean; error?: string }>
   send: (chatId: string, text: string, extra?: Record<string, unknown>) => Promise<void>
   allowedChatIds: string[]
@@ -29,8 +29,12 @@ export interface DayDeps {
   digestLang: 'en' | 'ko'
   /** optional: store the sanity-checked close for the price history chart, with the day's high when the answer carried one */
   persistClose?: (ticker: string, tradeDate: ISODate, close: bigint, high?: bigint | null) => Promise<void>
+  /** optional: inserts the given finished days that are not stored (never updates one) and answers the dates inserted */
+  persistMissingCloses?: (ticker: string, rows: CloseBar[]) => Promise<ISODate[]>
   /** optional: the trade date of the newest stored close of a ticker, or null; enables the close catch-up */
   latestStoredCloseDate?: (ticker: string) => Promise<ISODate | null>
+  /** optional: the stored close dates of a ticker from `from` on, ascending; enables the close catch-up */
+  storedCloseDates?: (ticker: string, from: ISODate) => Promise<ISODate[]>
   /** optional: the clock the VR hold ages Telegram questions with, and the evening close job's 16:30 guard reads; the real time by default */
   now?: () => Date
   /** optional: the pre-market price an IB run's reference price is read from; absent, null or a throw: the day's stored 04:00 candle, else the plan is provisional on the last close and nothing is stored */

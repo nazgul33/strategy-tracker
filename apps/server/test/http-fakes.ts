@@ -176,6 +176,13 @@ export function makeFakes() {
         .map((r) => ({ tradeDate: r.tradeDate, open: r.open!, high: r.high!, low: r.low!, close: r.close }))
     },
     async oldestDate(ticker: string): Promise<string | null> { return (await priceHistoryRepo.listForTicker(ticker))[0]?.tradeDate ?? null },
+    async latestDate(ticker: string): Promise<string | null> { return (await priceHistoryRepo.listForTicker(ticker)).at(-1)?.tradeDate ?? null },
+    async insertMissingCloses(ticker: string, rows: { date: string; close: bigint; high: bigint | null }[]) {
+      const t = normTicker(ticker)
+      const added = rows.filter((r) => !priceHistory.some((x) => x.ticker === t && x.tradeDate === r.date))
+      for (const r of added) priceHistory.push({ ticker: t, tradeDate: r.date, close: r.close, ...(r.high === null ? {} : { high: r.high }) })
+      return added.map((r) => r.date).sort()
+    },
   } satisfies HttpRepoSurface['priceHistoryRepo']
   const coverage: { ticker: string; fromDate: string; toDate: string }[] = []
   const dayNum = (iso: string) => Math.floor(Date.parse(`${iso}T00:00:00Z`) / 86_400_000)

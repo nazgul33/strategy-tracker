@@ -1,4 +1,4 @@
-import { describe, test, expect, beforeAll } from 'bun:test'
+import { describe, test, expect, beforeAll, beforeEach, afterEach, spyOn } from 'bun:test'
 import { getDb, applyMigrations } from '../src/db/client'
 import { getRepos } from '../src/db/repos'
 
@@ -13,6 +13,11 @@ describeIf('upsertClose on the real repos', () => {
     await applyMigrations(db)
     repos = getRepos(db)
   })
+
+  // These tests overwrite closes on purpose; the `[closes] changed` lines are kept off the output.
+  let log: ReturnType<typeof spyOn<typeof console, 'log'>>
+  beforeEach(() => { log = spyOn(console, 'log').mockImplementation(() => {}) })
+  afterEach(() => { log.mockRestore() })
 
   let seq = 0
   // A ticker no other test wrote, with a reader of its stored rows.

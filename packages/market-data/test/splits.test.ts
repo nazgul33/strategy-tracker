@@ -46,6 +46,12 @@ describe('split events', () => {
       close: 1_252_000n,
       high: 1_268_800n,
       splits: [{ date: '2024-06-10', numerator: 10, denominator: 1 }],
+      bars: [
+        { date: '2024-06-07', close: 1_208_880n, high: 1_216_920n },
+        { date: '2024-06-10', close: 1_217_900n, high: 1_231_000n },
+        { date: '2024-06-11', close: 1_209_100n, high: 1_228_700n },
+        { date: '2024-06-12', close: 1_252_000n, high: 1_268_800n },
+      ],
     });
   });
 

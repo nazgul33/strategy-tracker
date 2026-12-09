@@ -1,5 +1,6 @@
 export type Lang = 'en' | 'ko'
 
+import { CLOSES_CATALOG } from './i18n-closes'
 import { IB_CATALOG } from './i18n-ib'
 import { IB_ASSUMED_CATALOG } from './i18n-ib-assumed'
 import { IB_CAPTURE_CATALOG } from './i18n-ib-capture'
@@ -264,6 +265,7 @@ export const CATALOG: Record<string, MsgEntry> = {
   ...IB_CAPTURE_CATALOG,
   ...IB_TAKE_PROFIT_CATALOG,
   ...PRICE_BARS_CATALOG,
+  ...CLOSES_CATALOG,
   ...SPLIT_CALENDAR_CATALOG,
   ...SPLITS_CATALOG,
 }

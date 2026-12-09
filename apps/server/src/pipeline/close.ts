@@ -1,5 +1,5 @@
-import { prevTradingDay, type ISODate } from '@st/calendar'
-import type { SplitEvent } from '@st/market-data'
+import { isTradingDay, prevTradingDay, type ISODate } from '@st/calendar'
+import type { CloseBar, SplitEvent } from '@st/market-data'
 import { t } from '@st/telegram/i18n'
 import type { DayDeps } from './day'
 import { notifyDay } from './notify'
@@ -36,14 +36,16 @@ export async function fetchCloseOutcome(
   // fetch + sanity close
   let close: bigint
   let closeDate: ISODate
-  let high: bigint | null
+  let high: bigint | null | undefined
   let splits: SplitEvent[]
+  let bars: CloseBar[]
   try {
     const res = await deps.fetchLastClose(ticker)
     close = res.close
     closeDate = res.date
-    high = res.high ?? null
+    high = res.high
     splits = res.splits ?? []
+    bars = res.bars ?? []
   } catch (e) {
     console.error('last close fetch failed:', ticker, String(e))
     return { checked: null, splitsPending: false }
@@ -52,6 +54,16 @@ export async function fetchCloseOutcome(
   // A reported split is recorded, with its refresh of the stored prices, before this close is stored or used. While
   // it cannot be, the close counts as missing: it is on a basis the stored prices are not on yet.
   if (!(await splitsRecorded(deps, ticker, splits))) return { checked: null, splitsPending: true }
+
+  // The finished trading days of the answer that are not stored yet are inserted (never updated), whatever the newest close's date is.
+  const missing = bars.filter((b) => b.date < expected && isTradingDay(b.date))
+  if (missing.length > 0 && deps.persistMissingCloses) {
+    try {
+      await deps.persistMissingCloses(ticker, missing)
+    } catch (e) {
+      console.error('close backfill failed:', ticker, String(e))
+    }
+  }
   if (closeDate !== expected) return { checked: null, splitsPending: false }
 
   // collect history once the close passed the sanity check above; a failed

@@ -3,7 +3,7 @@
  * then the evening close job. Every row and total is recomputed from the run lists, the run states and the newest
  * stored close of the ticker, marks included, once before and once after a morning run. A paused VR run on a ticker
  * of its own (VRDB) has no stored close until that morning stores it. The morning here has `latestStoredCloseDate`
- * wired as main.ts does; the other steps' mornings do not. The dashboard reads the clock this step sets on the HTTP
+ * and `storedCloseDates` wired as main.ts does; the other steps' mornings do not. The dashboard reads the clock this step sets on the HTTP
  * deps (07:45 New York for the morning checks, 17:30 around the evening job), never the wall clock, and `closesBehind`
  * is recomputed with the same rule: the close expected by that time of day.
  */
@@ -19,7 +19,7 @@ import { storingCloses } from './e2e-vr'
 
 type ClosesRepo = {
   upsertMany(rows: { ticker: string; tradeDate: string; close: bigint }[]): Promise<number>
-  listForTicker(ticker: string): Promise<{ tradeDate: string; close: bigint }[]>
+  listForTicker(ticker: string, from?: string): Promise<{ tradeDate: string; close: bigint }[]>
 }
 interface Expected { id: number; ticker: string; shares: number; cashCents: number }
 interface Want { id: number; shares: number; cashCents: number; stockCents: number | null; valueCents: number; close: string | null; closeDate: string | null; closeMark: string | null }
@@ -104,6 +104,7 @@ export async function checkDashboard(c: E2eCtx, today: string, dayDeps: DayDeps,
   const catchUp: DayDeps = {
     ...storingCloses(dayDeps, ph),
     latestStoredCloseDate: async (ticker) => (await ph.listForTicker(ticker)).at(-1)?.tradeDate ?? null,
+    storedCloseDates: async (ticker, from) => (await ph.listForTicker(ticker, from)).map((r) => r.tradeDate),
   }
   c.ok((await runMorningPipeline(catchUp)) === 'sent', 'morning pipeline with the close catch-up wired -> sent')
   const vrdb = (await ph.listForTicker('VRDB')).at(-1)

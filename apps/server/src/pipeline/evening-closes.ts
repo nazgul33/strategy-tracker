@@ -1,8 +1,11 @@
 import { dayInfo, type ISODate } from '@st/calendar'
+import { t } from '@st/telegram/i18n'
 import { etTime, todayEt } from '../wire/deps'
 import { fetchClose } from './close'
-import { liveTickers } from './close-catchup'
+import { coveredTickers, missingRun, NAMED_RUN, type CoveredTicker } from './close-tickers'
 import type { DayDeps } from './day'
+import { noticeOnce } from './ib-morning-state'
+import { notifyDay } from './notify'
 
 export type EveningResult = { stored: number; behind: number } | 'closed' | 'too-early'
 
@@ -20,10 +23,32 @@ export function nyNow(deps: DayDeps): { at: Date; today: ISODate; time: string }
   return { at, today, time: etTime(at) }
 }
 
+/** The earliest New York wall time the evening job says a close is missing: the third and last try of the day. */
+const EVENING_LINE_FROM = '19:00'
+
 /**
- * Stores today's close for every ticker of an active or paused run of either strategy that has none for today yet.
+ * The 19:00 line: the tickers left behind whose run of missing closes is at most five trading days (a close day of a closed run, and a ticker
+ * whose stored date cannot be read, always), once per day. Adds no log line; the final line for a close that never comes is the morning's.
+ */
+async function tellMissing(
+  deps: DayDeps, left: CoveredTicker[], today: ISODate, latest: (ticker: string) => Promise<ISODate | null>,
+): Promise<void> {
+  const named: string[] = []
+  for (const c of left) {
+    try {
+      if (!c.live || missingRun(await latest(c.ticker), c.since, today) <= NAMED_RUN) named.push(c.ticker)
+    } catch {
+      named.push(c.ticker)
+    }
+  }
+  if (named.length === 0 || !noticeOnce(deps.repos, `closes-evening|${today}`)) return
+  await notifyDay(deps, null, t('closes-missing-evening', deps.digestLang, { date: today, tickers: named.join(', ') }), 'closes-missing')
+}
+
+/**
+ * Stores today's close for every ticker of an active or paused run, and of an IB run closed today, that has none for today yet.
  * Refuses to run on a day the market is closed and before 16:30 New York, so a bar of a session that is still open is
- * never stored; only a close dated today is stored. Silent: no message, no run lock, no change to any run or order.
+ * never stored; only a close dated today is stored. No run lock, no change to any run or order; the one message is the 19:00 line.
  * Never throws; a ticker that could not be stored is logged and counted as behind. `stored` counts the tickers whose
  * close is stored for today after the fetch. The job runs at 17:00, 18:00 and 19:00, so a ticker left behind is tried again.
  */
@@ -37,7 +62,9 @@ export async function runEveningCloses(deps: DayDeps): Promise<EveningResult> {
 
     const latest = deps.latestStoredCloseDate
     if (!latest || !deps.persistClose) return { stored, behind }
-    for (const ticker of await liveTickers(deps, 'evening closes')) {
+    const left: CoveredTicker[] = []
+    for (const c of (await coveredTickers(deps, 'evening closes')).filter((c) => c.live || c.closeDays.includes(today))) {
+      const ticker = c.ticker
       try {
         const have = await latest(ticker)
         if (have !== null && have >= today) continue
@@ -46,15 +73,18 @@ export async function runEveningCloses(deps: DayDeps): Promise<EveningResult> {
         const storedDate = checked === null ? null : await latest(ticker)
         if (storedDate === null || storedDate < today) {
           behind++
+          left.push(c)
           console.error('evening closes stored nothing:', ticker)
         } else {
           stored++
         }
       } catch (e) {
         behind++
+        left.push(c)
         console.error('evening closes failed:', ticker, String(e))
       }
     }
+    if (left.length > 0 && time >= EVENING_LINE_FROM) await tellMissing(deps, left, today, latest)
   } catch (e) {
     console.error('evening closes failed:', String(e))
   }
