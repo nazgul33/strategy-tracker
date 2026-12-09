@@ -88,8 +88,8 @@ export async function listIbPendingDays(run: IbRunRow, deps: IbPendingDeps, date
 }
 
 /**
- * The same rows, each with `judged`: the place the assumption gives the order the row is labelled against, when that order was assumed filled,
- * otherwise null. What a confirm stores as the fill's place; the view itself does not show it. `parts`: the parts the caller read for the order day
+ * The same rows, each with `judged`: the place the assumption gives the order the row is labelled against, when that order was assumed filled
+ * (on a day not checked yet: the place a candle showed for the judged take-profit), otherwise null. What a confirm stores as the fill's place; the view itself does not show it. `parts`: the parts the caller read for the order day
  * (a write's `beginWrite`, which has opened the next cycle), so a confirm loads them once.
  */
 export async function listIbPendingPlaced(

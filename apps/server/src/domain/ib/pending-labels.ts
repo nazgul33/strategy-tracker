@@ -19,7 +19,7 @@ export interface IbDayExpected {
   judgement?: IbTakeProfitJudgement | null
 }
 
-/** An order sent that day; on a day not checked yet it has no outcome. `place`: where in its day the assumption puts the fill, when it is assumed filled. */
+/** An order sent that day; on a day not checked yet it has no outcome. `place`: where in its day the assumption puts the fill, when it is assumed filled (on a day not checked yet: the place a candle showed). */
 export interface IbMatchedOrder { order: IbOrder; outcome: IbAssumedRow['outcome'] | null; fillPrice: bigint | null; place?: IbDayPlace | null }
 
 /**
