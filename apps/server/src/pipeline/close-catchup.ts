@@ -19,9 +19,9 @@ interface GaveUp { key: string; text: string }
 // What the line says about a covered ticker after its fetch: its missing days (the line), or the final line when its run of them is exactly six.
 // A ticker whose newest stored close cannot be read is neither; the read is not logged again (the caller logged the stored-date failures).
 async function judged(deps: DayDeps, c: CoveredTicker, prev: ISODate, stored: ISODate[]): Promise<{ missing?: Missing; gaveUp?: GaveUp }> {
-  const days = missingDays(c, prev, stored)
-  if (days.length === 0) return {}
-  if (!c.live) return { missing: { ticker: c.ticker, days } }
+  const all = missingDays(c, prev, stored)
+  if (all.length === 0) return {}
+  if (!c.live) return { missing: { ticker: c.ticker, days: all } }
   let newest = stored.filter((d) => d <= prev).sort().at(-1) ?? null
   if (newest === null && deps.latestStoredCloseDate) {
     try {
@@ -30,6 +30,9 @@ async function judged(deps: DayDeps, c: CoveredTicker, prev: ISODate, stored: IS
       return {}
     }
   }
+  // the line names the current gap only: a hole before the newest stored close is retried quietly
+  const days = newest === null ? all : all.filter((d) => d > newest!)
+  if (days.length === 0) return {}
   const run = missingRun(newest, c.since, prev)
   if (run <= NAMED_RUN) return { missing: { ticker: c.ticker, days } }
   if (run > NAMED_RUN + 1) return {}
@@ -42,7 +45,7 @@ async function judged(deps: DayDeps, c: CoveredTicker, prev: ISODate, stored: IS
 /**
  * Reads the last close of every covered ticker that needs one: a ticker held only by paused runs and one with a closed IB run's close day of
  * the previous trading day (the re-check), and one with a day missing in the last five trading days. No run lock, no change to any run or
- * order; the only messages are the 07:30 line (one, naming the tickers still missing a close, each with its missing days) and one final line
+ * order; the only messages are the 07:30 line (one, naming the tickers still missing a close, each with its current gap) and one final line
  * for a ticker whose run of missing closes is exactly six trading days. Never throws; a failing ticker is logged and the next one is tried;
  * one request per ticker.
  */

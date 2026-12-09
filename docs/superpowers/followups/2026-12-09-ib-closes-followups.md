@@ -19,6 +19,7 @@ Issues: #131 closes with this work (through the PR's keyword), and so does #141 
 - The Korean of the five texts goes to the owner's review (#224).
 - **A ticker already without closes for more than six trading days** at the deploy is never named (its run is 7 or more): look at the
   dashboard's `missing` and `older` marks once after the deploy.
+- **`createdOn` reads `created_at` as UTC** (the controller's ruling after the final review): with an external `MARIADB_HOST` in another time zone, a never-stored ticker's count can shift by a day. Check the server's time zone: `SELECT @@global.time_zone, @@session.time_zone`.
 - **The database's zone** (added by the plan): on production run `SELECT @@global.time_zone, @@session.time_zone, NOW(), UTC_TIMESTAMP();`. `NOW()` must equal `UTC_TIMESTAMP()`. The line `closes-gave-up-new` reads a run's `createdAt` (a `'YYYY-MM-DD HH:MM:SS'` string, `dateStrings: true`) as UTC and converts it to a New York date; in another zone the date in that line can be one day off. The test MariaDB answers `SYSTEM` and `NOW() = UTC_TIMESTAMP()`.
 - **The keys of that Korean review (#224):** `closes-missing-evening`, `closes-missing-morning`, `closes-gave-up`, `closes-gave-up-new` (`packages/telegram/src/i18n-closes.ts`) and `dash.closesHint` (reworded, `apps/web/src/i18n/ko.json`).
 
@@ -70,6 +71,7 @@ The controller's rulings and authorised changes while the plan ran (`.superpower
 - **The manual morning trigger shares `dayDeps` with the cron** (`apps/server/src/main.ts`, `triggerMorning`), so the once guards (`noticeOnce`) hold across a manual re-run in the same process.
 - **Task 5 asserts the `notifications` row** by text, chat and null run: the table has no kind column, so "a row of kind `closes-missing`" is "exactly one row with the line's text, `chatId` `chat-1`, `runId` null". The story's `DayDeps` and repositories are built once (`noticeOnce` is keyed on the repositories object); it asserts four messages in all, in order. The story ran green first time (no RED phase for a smoke); a mutation (`NAMED_RUN` 5 → 4) made it fail at the 19:00 line, then was reverted. The controller replaced a stale phrase of `docs/agentic_dev/testing/e2e-candles.md` ("the smoke's last step") in `d31f7b6`.
 - **Task 2's concern about `scripts/e2e-ib-kit.ts`** (it wires `latestStoredCloseDate` only) was a misreading: its `eveningDeps` never reach the morning pipeline.
+- **The final review's rulings** (the controller): (1) the backfill keeps only trading days of the answer (`isTradingDay`), so a bar the provider dates on a holiday or a weekend is never stored (`apps/server/test/close-backfill.test.ts`); (2) **the 07:30 line was narrowed to the current gap** (D5, "no more alerts until one arrives"): it names only the days after a live ticker's newest stored close, so an older hole is still fetched inside the window but no longer named, and a halt that ended raises no more alerts (`judged` in `apps/server/src/pipeline/close-catchup.ts`). Existing assertion changed: `apps/server/test/day-close-catchup-lines.test.ts`, "one line naming a ticker whose prev stayed missing and one with a hole, …" (renamed "… an older hole is fetched but not named"): `list('TSLA 2026-11-18; SOXL 2026-11-23')` → `list('SOXL 2026-11-23')`, plus `count('TSLA')` is 1. New test: "a ticker halted for two sessions, then its close arrives: …". The spec's decision 7 ("named only for an old hole in the window") is departed from here.
 - **No file changed** in `packages/strategies`, the cron table, `EVENING_FROM` or `EVENING_SETTLED`.
 - **The docs the build touched** (not all in the spec's list): `docs/agentic_dev/shared/runs-and-locks.md` (its "close jobs" sentence), `docs/agentic_dev/shared/web-shell.md`, `docs/agentic_dev/shared/jobs.md`, `docs/agentic_dev/testing/e2e-candles.md`. `docs/agentic_dev/shared/prices-and-closes.md` stayed under 24,000 bytes, so the planned split into `close-alerts.md` was not needed.
 
@@ -77,8 +79,8 @@ The controller's rulings and authorised changes while the plan ran (`.superpower
 
 The spec's "Left open" list:
 
-- **133.3, the calendar's covered years** (and an unscheduled closure it does not know): G11 (C7). An unscheduled closure makes every ticker behind at 19:00 and an old hole the 07:30 line names for up to five mornings.
-- **A gap warning on the plan** (140.4's complete fix, idea 140.7): an old hole the provider never answers still leaves a reverse day's star price on an older close; the 07:30 line names it until it slides out of the five-day window (at most five mornings), then nothing does.
+- **133.3, the calendar's covered years** (and an unscheduled closure it does not know): G11 (C7). An unscheduled closure makes every ticker behind at 19:00 and an old hole the provider fills later is never named by the 07:30 line (it is fetched quietly while in the window).
+- **A gap warning on the plan** (140.4's complete fix, idea 140.7): an old hole the provider never answers still leaves a reverse day's star price on an older close; nothing names it (the 07:30 line names only the current gap; the backfill retries the hole quietly while it is in the five-day window, at most five mornings).
 - **Holes older than ten sessions** are filled only by the bar cache; the window for the line and the extra fetch is five trading days.
 - **A morning that stops before the catch-up** (a calendar conflict, a pipeline error) re-checks nothing; the next morning re-checks only its own `prev`, so a paused-only ticker can keep that one evening value.
 - **An active run whose morning failed before its fetch** is not re-checked by the catch-up that morning (it counts as fetched).
@@ -93,6 +95,9 @@ What the plan, its reviews and the execution added:
 
 - **A hole the provider never fills** is fetched again on each of its (at most five) mornings in the window (accepted by the spec's window).
 - **A manual morning re-run** may repeat the 07:30 line (decision 7).
+- **The catch-up and the IB 07:30 slot can fetch the same ticker at once** (final review): two requests and two writes of the same row; safe, because the hook queues.
+- **A ticker held only by closed IB runs** costs one stored-dates read every morning for good.
+- **A closed run's `no-close` day before its close day**, within about ten sessions after closing, can be filled by any fetch of the ticker and then moves the closed run's figures (clause in `docs/agentic_dev/strategies/ib/states-more.md`, "A closed run as a record").
 - **A morning whose database reads fail** names nothing at 07:30 (the throwing stored-date read skips the ticker); the 19:00 line and the next morning still do.
 - **The fakes' creation date** (`FAKE_CREATED_AT`, 2026-11-14 in New York) makes a test run with no stored close count from November; tests that need another count seed a close or a run.
 - **A concurrent insert** between `insertMissingCloses`'s read and its write is reported as inserted though the other writer's row stays.
@@ -143,7 +148,7 @@ The issue's four bullets (the 17:00 figure is what the dashboard shows all day, 
 ### #140 stays open
 
 - **140.1 to 140.3** (the bar cache rewrites stored closes; the dashboard does not adjust; the fallback reference price is raw): resolved by #151, recorded in `docs/superpowers/followups/2026-11-29-ib-splits-followups.md` ("What this settles", issue #140: three points "Yes").
-- **140.4** (a gap among the last five closes is silent, nothing backfills a close missing inside a cycle): ticked, as far as G9 builds it. The backfill stores the answer's missing days (`apps/server/test/close-backfill.test.ts`, `apps/server/test/bars-db.test.ts`; smoke step 1) and the 07:30 line names a hole in the window (`apps/server/test/day-close-catchup-lines.test.ts`; smoke steps 1 and 5).
+- **140.4** (a gap among the last five closes is silent, nothing backfills a close missing inside a cycle): ticked, as far as G9 builds it. The backfill stores the answer's missing days (`apps/server/test/close-backfill.test.ts`, `apps/server/test/bars-db.test.ts`; smoke step 1) and the 07:30 line names the current gap, not an older hole (`apps/server/test/day-close-catchup-lines.test.ts`; smoke steps 1 and 5; see the final-review ruling above).
 - **Idea 140.7**, the warning when the five closes before a reverse-mode day are not the five previous trading days: not built (Left open), so #140 stays open with this one item.
 
 ### #141 closes

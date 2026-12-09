@@ -36,16 +36,40 @@ const DAYS = ['2027-05-03', '2027-05-04', '2027-05-05', '2027-05-06', '2027-05-0
 const clht = async (s: S) => { await mrRun(s, 'CLHT', 'H', 'paused'); await storeCloses(s, 'CLHT', DAYS.slice(0, 2)) }
 
 describe('the 07:30 line', () => {
-  test('one line naming a ticker whose prev stayed missing and one with a hole, dates ascending, in the covered order', async () => {
+  test('one line naming a ticker whose prev stayed missing; an older hole is fetched but not named', async () => {
     const err = quiet()
     try {
-      const { s, morning } = await kit(async (s) => {
+      const { s, morning, count } = await kit(async (s) => {
         await mrRun(s, 'TSLA', 'A', 'paused'); await mrRun(s, 'SOXL', 'B', 'paused')
         await storeCloses(s, 'TSLA', ['2026-11-16', '2026-11-17', '2026-11-19', '2026-11-20', '2026-11-23'])
         await storeCloses(s, 'SOXL', ['2026-11-13', '2026-11-16', '2026-11-17', '2026-11-18', '2026-11-19', '2026-11-20'])
       })
       await morning('2026-11-24')
-      expect(s.sent).toEqual([list('TSLA 2026-11-18; SOXL 2026-11-23')])
+      expect(s.sent).toEqual([list('SOXL 2026-11-23')])
+      expect(count('TSLA')).toBe(1)
+    } finally {
+      err.mockRestore()
+    }
+  })
+
+  test('a ticker halted for two sessions, then its close arrives: the next mornings name nothing for it, the older holes still fetched', async () => {
+    const err = quiet()
+    try {
+      const { s, answers, morning, count } = await kit(async (s) => {
+        await mrRun(s, 'HALT', 'H', 'paused')
+        await storeCloses(s, 'HALT', ['2026-11-16', '2026-11-17', '2026-11-18', '2026-11-19'])
+      })
+      await morning('2026-11-23')
+      expect(s.sent).toEqual([list('HALT 2026-11-20')])
+      await morning('2026-11-24')
+      expect(s.sent).toEqual([list('HALT 2026-11-20'), list('HALT 2026-11-20, 2026-11-23')])
+      answers.HALT = { date: '2026-11-24' }
+      await morning('2026-11-25')
+      answers.HALT = { date: '2026-11-25' }
+      await morning('2026-11-27')
+      expect(s.sent).toHaveLength(2)
+      expect(count('HALT')).toBe(4)
+      expect(s.f.priceHistory.filter((p) => p.ticker === 'HALT').map((p) => p.tradeDate)).toEqual(['2026-11-16', '2026-11-17', '2026-11-18', '2026-11-19', '2026-11-24', '2026-11-25'])
     } finally {
       err.mockRestore()
     }
