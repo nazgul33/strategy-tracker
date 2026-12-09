@@ -151,6 +151,8 @@ The blast radius, as the plan measured it with a throw-away prototype: the guard
 
 Doc sizes at the end of Task 9 (`wc -c`; caps 25,600 for a topic, 8,192 for an index): `docs/agentic_dev/strategies/ib/assumed.md` 25,240 and `docs/agentic_dev/strategies/ib/morning.md` 24,859 (the tightest), `docs/agentic_dev/strategies/ib/telegram-days.md` 23,724, `docs/agentic_dev/strategies/ib/history.md` 15,197, `docs/agentic_dev/strategies/ib/README.md` 8,174.
 
+- **Final checks** (after the final review's fixes, `cad000d`): `bun run typecheck` clean; `bun test` 8781 pass / 441 skip / 0 fail; the DB suite 9163 pass / 0 fail; the smoke `e2e OK — 1620 assertions passed`; the demo seed 195 of 195 checks (scratch database `st_demo_ib_g11a` dropped).
+
 ## The PR's closing list, with evidence
 
 Every item of #201, #202, #133, #238 and #249 was read with `gh issue view N --json body` and is mapped below. The issues number their items by position in the body (the triage's numbering; a heading's bullets continue the count).
