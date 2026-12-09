@@ -5,6 +5,7 @@ import { bookedSliceOf } from '../src/domain/ib/load'
 import { loadIbDetail } from '../src/domain/ib/runs'
 import { sliceOf } from '../src/domain/ib/slice'
 import { A_DAY, A_NEXT, assumedOf, assumedSetup, latestCycle, order } from './ib-assumed-fixture'
+import { nyNow } from './ny-now-fixture'
 
 type Setup = Awaited<ReturnType<typeof assumedSetup>>
 
@@ -50,7 +51,7 @@ describe('an assumed day gives way to what is booked', () => {
     expect(ibBookIssue(slice.cycle, slice.fills, slice.corrections)).toBeNull()
     // The run page shows the 10 shares the booked fills leave, not 20 - 15 - 10.
     const run = (await s.f.repos.ibRunRepo.get(s.runId))!
-    const detail = await loadIbDetail(run, { repos: s.f.repos, now: { today: '2026-12-09', time: '05:00' } })
+    const detail = await loadIbDetail(run, { repos: s.f.repos, now: nyNow('2026-12-09', '05:00') })
     expect(detail.books.shares).toBe(10)
     expect(detail.plan.shares).toBe(10)
   })

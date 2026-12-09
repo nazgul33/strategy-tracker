@@ -2,6 +2,7 @@ import { expect } from 'bun:test'
 import type { IbSplitDeps } from '../src/domain/ib/split-others'
 import { ibSetup, seedClose, seedIbCorrection, seedIbFill, type IbSetup } from './ib-http-fixture'
 import { addRun, enter, TUE_AM } from './ib-owner-split-fixture'
+import { nyNow } from './ny-now-fixture'
 
 // Shared by the ib-split-merge*.test.ts and http-ib-split-merge*.test.ts files: a run on TQQQ that entered a 2-for-1 split for Thursday
 // 2026-12-03, and the provider's record of the same split for Friday 2026-12-04. Tuesday 2026-12-08, 10:00 New York.
@@ -9,7 +10,7 @@ export const OWNER_ON = '2026-12-03'
 export const PROVIDER_ON = '2026-12-04'
 export const PAIR = { ownerOn: OWNER_ON, providerOn: PROVIDER_ON, ratioNum: 2, ratioDen: 1 }
 export const SPLIT = { ticker: 'TQQQ', effectiveOn: PROVIDER_ON, numerator: 2, denominator: 1 }
-export const NOW = { today: '2026-12-08', time: '10:00' }
+export const NOW = nyNow('2026-12-08', '10:00')
 
 export const ownerEntry = { effectiveOn: OWNER_ON, ratioNum: 2, ratioDen: 1 }
 export const merge = (s: IbSetup, id: number, body: unknown = { action: 'merge' }, ownerOn = OWNER_ON) => s.req('POST', `/api/ib/runs/${id}/splits/${ownerOn}/merge`, body)

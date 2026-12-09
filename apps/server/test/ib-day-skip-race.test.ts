@@ -3,6 +3,7 @@ import { settleAsAssumed } from '../src/domain/ib/settle'
 import { runIbMorning } from '../src/pipeline/ib-day'
 import { assumedKit, order } from './ib-assumed-fixture'
 import { IB_PREV, IB_TODAY, ibDaySetup, ibFill, seedCloses, silence } from './ib-day-fixture'
+import { nyNow } from './ny-now-fixture'
 
 /** Cycle 1 holds 10 shares and the orders sent on 12-07 sell them at that day's close: the run waits to be settled. */
 async function assumedSoldOut() {
@@ -27,7 +28,7 @@ describe('the IB 07:00 pass: a settle that came in between the plan and the skip
         // The looks for a sent row: the served check, the pass's first look, the one under the plan's lock (the third), the one under the skip's lock.
         if (kinds.includes('morning') && ++calls === 3) {
           const run = (await s.f.repos.ibRunRepo.get(s.runId))!
-          press = settleAsAssumed(run, IB_PREV, { repos: s.f.repos, now: { today: IB_TODAY, time: '07:00' } }, { acceptCycleEnd: true })
+          press = settleAsAssumed(run, IB_PREV, { repos: s.f.repos, now: nyNow(IB_TODAY, '07:00') }, { acceptCycleEnd: true })
         }
         return latestForDate(runId, tradeDate, kinds)
       }

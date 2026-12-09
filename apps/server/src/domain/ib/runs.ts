@@ -93,7 +93,8 @@ export function parseIbCreate(body: any, defaultCostPpm: number, today: ISODate)
   return { ...settings, ticker: body.ticker, name: body.name, costPpm: costPpm ?? defaultCostPpm, startDate: today }
 }
 
-export interface IbReadDeps { repos: IbLoadRepos; now: NyNow }
+/** `clock`: the writer's clock, read at the insert of a `resend` row (`logPlan`); absent, the read clock's `now.at` stands. */
+export interface IbReadDeps { repos: IbLoadRepos; now: NyNow; clock?: () => number }
 /** What the order day's plan is read through (`readForPlan`): the run's reads and the recorder's pending splits (`priceSplitPendingRepo`). */
 export interface IbPlanDeps extends IbReadDeps { repos: IbLoadRepos & { priceSplitPendingRepo: Pick<PriceSplitPendingRepo, 'list'> } }
 /** What the run page and the runs list read: the plan's deps and the count of waiting screenshot rows. */

@@ -4,10 +4,11 @@ import { listIbPendingPlaced } from '../src/domain/ib/pending-list'
 import { A_START, DAY_ORDERS, order } from './ib-assumed-fixture'
 import { candlesKit } from './ib-candles-fixture'
 import { WED, confirmSetup, seenOf } from './ib-pending-confirm-fixture'
+import { nyNow } from './ny-now-fixture'
 
 const TP = 362_000n
 const SECOND_TP = 350_000n
-const AT_16_30 = { today: WED, time: '16:30' }
+const AT_16_30 = nyNow(WED, '16:30')
 
 /** 100 shares booked; WED's DAY_ORDERS sent at 04:30; no close for WED; the clock at 16:30 on WED, so WED is not counted yet. */
 async function setup(ticker?: string) {

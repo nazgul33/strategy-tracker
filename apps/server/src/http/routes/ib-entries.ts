@@ -6,7 +6,7 @@ import { addIbFill, deleteIbFill, editIbFill, IbNotFoundError } from '../../doma
 import { addIbCorrection, removeIbSplitAnswer } from '../../domain/ib/corrections'
 import { cycleEndedBySplit } from '../../domain/ib/cycles'
 import { correctionDto, fillDto } from '../../domain/ib/entry-views'
-import { nyNowOf } from '../../domain/ib/order-day'
+import { ibNowOf } from '../../domain/ib/order-day'
 import { enterIbSplit } from '../../domain/ib/owner-split'
 import { removeIbOwnerSplit } from '../../domain/ib/owner-split-remove'
 import type { IbDelivery, IbRunRow } from '../../domain/ib/repo-types'
@@ -56,7 +56,7 @@ export const NOT_RESENT: ResendAnswer = { resent: false, delivered: false }
 export const resendAnswer = (delivery: IbDelivery | null): ResendAnswer => ({ resent: delivery !== null, delivered: delivery === 'telegram' })
 
 export function ibRouteHelpers(deps: HttpDeps) {
-  const readDeps = () => ({ repos: deps.repos, now: nyNowOf(deps) })
+  const readDeps = () => ({ repos: deps.repos, ...ibNowOf(deps) })
   const readBody = (c: Context) => c.req.json().catch(() => ({}))
 
   // Runs `fn` for an IB run; 404 for another strategy's run, a malformed id or a missing run. A malformed entry id is a missing entry.
@@ -72,8 +72,8 @@ export function ibRouteHelpers(deps: HttpDeps) {
   }
   // The orders of the order day are sent again when a write changed them and they are final. `resent` is true when they were logged and a notice was
   // recorded, `delivered` when a chat got them (never rejects).
-  const resendAfter = async (run: IbRunRow, now: IbReadDeps['now']): Promise<ResendAnswer> => resendAnswer(await sendChangedOrders(run, deps.defaultSettings.digestLang, {
-    repos: deps.repos, now, notify: httpNotify(deps),
+  const resendAfter = async (run: IbRunRow, read: Pick<IbReadDeps, 'now' | 'clock'>): Promise<ResendAnswer> => resendAnswer(await sendChangedOrders(run, deps.defaultSettings.digestLang, {
+    repos: deps.repos, ...read, notify: httpNotify(deps),
   }))
   // The orders a morning skipped for a split wait for the owner's answer: sent now, after the answer is stored and under no lock of the route
   // (`sendWaitingOrders` takes the run lock itself and never rejects). Answers the ids sent.
@@ -131,19 +131,19 @@ export function ibEntriesRouter(deps: HttpDeps): Hono {
     const rd = readDeps()
     const body = await readBody(c)
     const res = await settleAsAssumed(run, body?.through, rd, readAccept(body))
-    return c.json({ ...res, ...(res.days.length > 0 ? await resendAfter(run, rd.now) : NOT_RESENT) })
+    return c.json({ ...res, ...(res.days.length > 0 ? await resendAfter(run, rd) : NOT_RESENT) })
   }))
   r.put('/runs/:id/assumed/:date', route(async (c, run) => {
     const rd = readDeps()
     const body = await readBody(c)
     const ids = await settleByHand(run, c.req.param('date') ?? '', body, rd, readAccept(body))
-    return c.json({ ids, ...(await resendAfter(run, rd.now)) }, 201)
+    return c.json({ ids, ...(await resendAfter(run, rd)) }, 201)
   }))
   // The Undo of the newest settle of the latest cycle; the orders of the order day are sent again when they changed, as after a settle.
   r.delete('/runs/:id/settles/:settleId', route(async (c, run, settleId) => {
     const rd = readDeps()
     const res = await undoIbSettle(run, settleId, rd)
-    return c.json({ ...res, ...(await resendAfter(run, rd.now)) })
+    return c.json({ ...res, ...(await resendAfter(run, rd)) })
   }, 'settleId'))
 
   r.post('/runs/:id/splits', route(async (c, run) => {

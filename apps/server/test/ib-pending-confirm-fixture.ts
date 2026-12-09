@@ -3,10 +3,11 @@ import { listIbPending, type IbPendingDeps, type IbSeen } from '../src/domain/ib
 import type { IbRunRow } from '../src/domain/ib/repo-types'
 import { sliceOf } from '../src/domain/ib/slice'
 import { A_DAY, A_NEXT, DAY_ORDERS, assumedOf, assumedSetup, latestCycle } from './ib-assumed-fixture'
+import { nyNow } from './ny-now-fixture'
 
 /** Wednesday 2026-12-09, 10:00 New York: the order day, so 12-07 and 12-08 can be assumed days and a fill can be dated 12-09. */
 export const WED = '2026-12-09'
-export const NOW = { today: WED, time: '10:00' }
+export const NOW = nyNow(WED, '10:00')
 
 export const codeOf = async (p: Promise<unknown>) => {
   try { await p } catch (e) { return e instanceof DomainError ? e.kind : e }

@@ -4,7 +4,7 @@ import { t, type Lang } from '@st/telegram/i18n'
 import { renderIbCycleEndBlocked, renderIbCycleEnds } from '@st/telegram/ib'
 import { addIbCorrection } from '../domain/ib/corrections'
 import { isIsoDate } from '../domain/ib/entry'
-import { nyNowOf, type NyNow } from '../domain/ib/order-day'
+import { ibNowOf, nyNowOf, type NyNow } from '../domain/ib/order-day'
 import type { IbRunRow } from '../domain/ib/repo-types'
 import type { IbSendDeps } from '../domain/ib/resend'
 import { settleAsAssumed, type IbSettleResult } from '../domain/ib/settle'
@@ -107,14 +107,14 @@ export function makeIbActions(deps: IbActionDeps): { onIbAction(chatId: string, 
    * clock serves the settle and the orders after it. `settled` is the run when at least one day was settled: only then can the day's
    * orders have changed. `confirm`: as for `answerSplit`, under the warning that the settle ends the cycle.
    */
-  async function settleFills(runId: number, through: ISODate, confirm: string | null): Promise<Reply & { settled: { run: IbRunRow; now: NyNow } | null }> {
+  async function settleFills(runId: number, through: ISODate, confirm: string | null): Promise<Reply & { settled: { run: IbRunRow; now: NyNow; clock: () => number } | null }> {
     let run: IbRunRow | null = null
     try {
-      const now = nyNowOf(deps)
+      const { now, clock } = ibNowOf(deps)
       run = await repos.ibRunRepo.get(runId)
       if (!run) return { text: t('ib-settled-gone', lang), settled: null }
       const res = await settleAsAssumed(run, through, { repos, now }, confirm !== null ? { acceptCycleEnd: confirm } : undefined)
-      return { text: settledText(run, through, res, lang), settled: res.days.length > 0 ? { run, now } : null }
+      return { text: settledText(run, through, res, lang), settled: res.days.length > 0 ? { run, now, clock } : null }
     } catch (e) {
       const reply = run ? cycleEndReply(run, e, `ib:fc:${runId}:${through}`, hadToken(confirm)) : null
       if (reply) return { ...reply, settled: null }
@@ -130,7 +130,7 @@ export function makeIbActions(deps: IbActionDeps): { onIbAction(chatId: string, 
   async function onFills(chatId: string, runId: number, through: ISODate, confirm: string | null): Promise<void> {
     const { text, extra, settled } = await settleFills(runId, through, confirm)
     await (extra === undefined ? deps.send(chatId, text) : deps.send(chatId, text, extra))
-    if (settled) await sendChangedOrders(settled.run, lang, { repos, now: settled.now, notify: { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: repos.notificationRepo } })
+    if (settled) await sendChangedOrders(settled.run, lang, { repos, now: settled.now, clock: settled.clock, notify: { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: repos.notificationRepo } })
   }
 
   // The reply is sent outside the booking's error handling: a reply that cannot be sent is thrown to the bot, not followed by a second line.

@@ -5,6 +5,7 @@ import { confirmAllIbPending } from '../src/domain/ib/pending-all'
 import { settleByHand } from '../src/domain/ib/settle'
 import { A_DAY, A_NEXT, A_START, order } from './ib-assumed-fixture'
 import { confirmSetup, seenOf, WED, type ConfirmSetup } from './ib-pending-confirm-fixture'
+import { nyNow } from './ny-now-fixture'
 
 const THU = '2026-12-03'
 const FRI = '2026-12-04'
@@ -63,7 +64,7 @@ describe('a confirm that ends the cycle', () => {
     await t.fill('buy', 10, 315_000n, A_START)
     await t.sent(A_DAY, [order('sell', 'limit', 'take-profit', 340_000n, 10)])
     const id = await t.pending({ side: 'sell', shares: 10, price: 340_000n, orderPrice: 340_000n })
-    const deps = { repos: t.f.repos, now: { today: A_DAY, time: '11:00' } }
+    const deps = { repos: t.f.repos, now: nyNow(A_DAY, '11:00') }
     const before = await t.snapshot()
     for (const accept of [undefined, ACCEPT]) {
       const e = await thrown(confirmIbPending(t.run, id, deps, await seenOf({ run: t.run, deps }, id), false, accept))
@@ -125,7 +126,7 @@ describe('"Confirm all" at the end of a cycle', () => {
       await t.pending({ side: 'sell', shares: 10, price: 340_000n, filledOn: WED }, false),
     ]
     // The clock is a day on from the usual one, so that 12-09 is a finished day and the order day is 12-10.
-    const deps = { repos: t.f.repos, now: { today: '2026-12-10', time: '10:00' } }
+    const deps = { repos: t.f.repos, now: nyNow('2026-12-10', '10:00') }
     const first = await confirmAllIbPending(t.run, deps)
     expect(first).toMatchObject({ confirmed: 0, refused: [], cycleEnds: { date: A_DAY, endsOn: A_NEXT, seq: 1, book: [] } })
 

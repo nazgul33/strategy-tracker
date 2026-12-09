@@ -3,6 +3,7 @@ import { orderDayPlan } from '../src/domain/ib/resend'
 import { A_DAY, A_NEXT, DAY_ORDERS } from './ib-assumed-fixture'
 import { assumedHttp } from './ib-assumed-http-fixture'
 import { ibSetup, newIbRun, seedClose, type IbSetup } from './ib-http-fixture'
+import { nyNow } from './ny-now-fixture'
 
 const DAY = '2026-12-08'
 const NINE = '2026-12-08T14:00:00Z' // 09:00 New York
@@ -44,7 +45,7 @@ describe('GET /api/ib/runs/:id and the 04:00 candle', () => {
     const { s, id } = await seeded(NINE)
     candle(s, 105_000n)
     const run = (await s.f.repos.ibRunRepo.get(id))!
-    const { plan } = await orderDayPlan(run, { repos: s.f.repos, now: { today: DAY, time: '09:00' } })
+    const { plan } = await orderDayPlan(run, { repos: s.f.repos, now: nyNow(DAY, '09:00') })
     expect(plan.provisional).toBe(true)
     expect(s.f.ib.refs).toEqual([])
   })

@@ -7,9 +7,10 @@ import { defaultIbSettings, type IbSettings } from '@st/strategies/infinite-buyi
 import { makeFakes } from './http-fakes'
 import { A_DAY, A_NEXT, assumedSetup, order } from './ib-assumed-fixture'
 import { ibRunInput } from './ib-day-fixture'
+import { nyNow } from './ny-now-fixture'
 
-const AM = { today: '2026-12-08', time: '05:00' }
-const PM = { today: '2026-12-08', time: '17:00' }
+const AM = nyNow('2026-12-08', '05:00')
+const PM = nyNow('2026-12-08', '17:00')
 const base = (over: Partial<IbSettings> = {}): IbSettings => ({ ...defaultIbSettings('TQQQ', 200_000), splits: 20, ...over })
 const bodyOf = (over: Record<string, unknown> = {}) => ({ ...base(), costPpm: 0, ...over })
 
@@ -143,7 +144,7 @@ describe('updateIbSettings writes the change row', () => {
       f.repos.ibFillRepo.insert({ runId, side, shares, price, fee: 0, filledOn, source: 'manual', orderKind: null, orderPrice: null })
     await fill('buy', 10, 1_000_000n, '2026-12-02')
     await fill('sell', 20, 600_000n, '2026-12-04')
-    const now = { today: '2026-12-07', time: '05:00' }
+    const now = nyNow('2026-12-07', '05:00')
     expect((await ensureCycle((await f.repos.ibRunRepo.get(runId))!, f.repos, '2026-12-07')).waiting).toBe(true)
     f.ib.reverseChanges.push({ id: 1, runId, cycleId: f.ib.cycles[0]!.id, effectiveOn: '2026-12-03', reverseAboveTenths: 150, reverseOnPrice: false, createdAt: 'x' })
 
@@ -158,7 +159,7 @@ describe('updateIbSettings writes the change row', () => {
     await s.fill('buy', 10, 300_000n, '2026-12-01')
     await s.sent(A_DAY, [order('sell', 'loc', 'quarter', 310_000n, 3), order('sell', 'limit', 'take-profit', 340_000n, 7)])
     await s.close(A_DAY, 345_000n, 350_000n)
-    const now = { today: A_NEXT, time: '05:00' }
+    const now = nyNow(A_NEXT, '05:00')
     const deps = { repos: s.f.repos, now }
     expect((await ensureCycle((await s.f.repos.ibRunRepo.get(s.runId))!, s.f.repos, A_NEXT)).waiting).toBe(true)
 
@@ -181,7 +182,7 @@ describe('updateIbSettings writes the change row', () => {
       f.repos.ibFillRepo.insert({ runId, side, shares: 9, price, fee: 0, filledOn, source: 'manual', orderKind: null, orderPrice: null })
     await fill('buy', 2_000_000_000n, '2026-12-07')
     await fill('sell', 1n, '2026-12-08')
-    const now = { today: '2026-12-10', time: '05:00' }
+    const now = nyNow('2026-12-10', '05:00')
     expect(await updateIbSettings(runId, base({ reverseAboveTenths: 174 }), 0, { repos: f.repos, now })).toEqual({ honoured: false, changeOn: null })
     expect(f.ib.reverseChanges).toEqual([])
     expect(f.ib.cycles).toHaveLength(1)

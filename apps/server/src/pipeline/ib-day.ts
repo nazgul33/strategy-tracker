@@ -8,7 +8,7 @@ import { epochSeconds, logRow, ordersViewOf } from '../domain/ib/day-log'
 import { expectedSplitFor, expectedSplitNow } from '../domain/ib/expected-split'
 import type { IbHoldEvidence, IbRunRow } from '../domain/ib/repo-types'
 import { dayDelivery, provisionalOnly } from '../domain/ib/delivery'
-import { nyNowOf } from '../domain/ib/order-day'
+import { ibNowOf } from '../domain/ib/order-day'
 import { guardPending, liftDayHold, resendIfChanged } from '../domain/ib/resend'
 import { SENT_KINDS } from '../domain/ib/sent-orders'
 import { closeOn, splitSuspected } from '../domain/ib/split-check'
@@ -233,7 +233,7 @@ async function planRun(deps: DayDeps, listed: IbRunRow, today: ISODate, pass: Pa
 async function sendAgain(deps: DayDeps, run: IbRunRow, today: ISODate): Promise<Outcome> {
   const { repos } = deps
   if (run.status !== 'active' || !(await dayDelivery(repos.ibDayLogRepo, run.id, today)).retry) return 'nothing'
-  const fresh = await resendIfChanged(run, deps.digestLang, { repos, now: nyNowOf(deps) }, { undelivered: true })
+  const fresh = await resendIfChanged(run, deps.digestLang, { repos, ...ibNowOf(deps) }, { undelivered: true })
   if (fresh === null) return 'nothing'
   try {
     const notify = { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: repos.notificationRepo }

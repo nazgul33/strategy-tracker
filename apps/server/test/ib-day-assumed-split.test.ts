@@ -5,6 +5,7 @@ import { addIbCorrection } from '../src/domain/ib/corrections'
 import { makeSplitRecorder } from '../src/market/splits'
 import { runIbMorning } from '../src/pipeline/ib-day'
 import { IB_PREV, IB_TODAY, addIbRun, ibDaySetup, ibFill, seedCloses, silence } from './ib-day-fixture'
+import { nyNow } from './ny-now-fixture'
 
 const FRI = '2026-12-04'
 const SPLIT: SplitEvent = { date: IB_TODAY, numerator: 2, denominator: 1 }
@@ -101,7 +102,7 @@ describe('the IB 04:30 job: a split the provider reports', () => {
     await seedCloses(s.f, 'TQQQ', [[FRI, 500_000n], [IB_PREV, 500_000n]])
     await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: IB_TODAY, numerator: 2, denominator: 1 }, [])
     const run = (await s.f.repos.ibRunRepo.get(s.runId))!
-    await addIbCorrection(run, { kind: 'split', effectiveOn: IB_TODAY }, { repos: s.f.repos, now: { today: IB_TODAY, time: '04:15' } })
+    await addIbCorrection(run, { kind: 'split', effectiveOn: IB_TODAY }, { repos: s.f.repos, now: nyNow(IB_TODAY, '04:15') })
     expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ sent: 1, paused: 0, skipped: 0, failed: 0 })
     expect(s.f.priceSplits).toHaveLength(1)
     expect(s.sent[0]).not.toContain(ASSUMED)

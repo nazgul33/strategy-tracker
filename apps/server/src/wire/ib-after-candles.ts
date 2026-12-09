@@ -4,7 +4,7 @@ import { normTicker } from '../db/repos-bars'
 import { assumedLinesOf } from '../domain/ib/day-log'
 import { isSettled } from '../domain/ib/assumed'
 import { loadIbParts } from '../domain/ib/load'
-import { nyNowOf, orderDay } from '../domain/ib/order-day'
+import { ibNowOf, orderDay } from '../domain/ib/order-day'
 import type { IbRunRow } from '../domain/ib/repo-types'
 import { unsettledWithSent } from '../domain/ib/resend'
 import type { IbSendDeps } from '../domain/ib/resend'
@@ -83,7 +83,7 @@ export async function resendAfterCandles(
     if (dates.size === 0) return 0
     const { ibRunRepo, ibDayLogRepo, ibDayNoticeRepo } = deps.repos
     if (!ibRunRepo || !ibDayLogRepo || !ibDayNoticeRepo) return 0
-    const read: IbSendDeps = { repos: deps.repos, now: nyNowOf(deps) }
+    const read: IbSendDeps = { repos: deps.repos, ...ibNowOf(deps) }
     const notify = { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: deps.repos.notificationRepo }
     for (const run of (opts.runs ?? (await ibRunRepo.list())).filter((r) => r.status === 'active' && dates.has(normTicker(r.ticker)))) {
       if (!stillCurrent()) {

@@ -4,8 +4,9 @@ import { logIbPlan } from '../src/domain/ib/resend'
 import { sendChangedOrders, sendIbOrders } from '../src/wire/ib-orders'
 import { takeSendTurn } from '../src/domain/send-turns'
 import { IB_PREV, IB_TODAY, ibDaySetup, ibFill, seedCloses, silence } from './ib-day-fixture'
+import { nyNow } from './ny-now-fixture'
 
-const TUE_10H: NyNow = { today: IB_TODAY, time: '10:00' }
+const TUE_10H: NyNow = nyNow(IB_TODAY, '10:00')
 
 /** A run on TQQQ since Monday with Monday's close and Tuesday's reference price stored, read on Tuesday at 10:00 New York. */
 async function setup() {

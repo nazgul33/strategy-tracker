@@ -6,8 +6,9 @@ import { confirmIbPending, dropImageIfDone, editIbPending, listIbPending, reject
 import { A_DAY, A_NEXT, A_START, A_TICKER, DAY_ORDERS, assumedSetup } from './ib-assumed-fixture'
 import { seenOf } from './ib-pending-confirm-fixture'
 import { decide, decideReject } from './ib-review-fixture'
+import { nyNow } from './ny-now-fixture'
 
-const NOW = { today: A_NEXT, time: '10:00' }
+const NOW = nyNow(A_NEXT, '10:00')
 const GOOD = { side: 'sell', shares: 4, price: '36.20', fee: '0.50', filledOn: A_DAY }
 
 async function setup() {

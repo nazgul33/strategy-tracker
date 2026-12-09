@@ -1,5 +1,6 @@
 import { A_DAY, A_NEXT, A_TICKER, DAY_ORDERS, assumedOf } from './ib-assumed-fixture'
 import { WED, WED_AM, assumedHttp } from './ib-assumed-http-fixture'
+import { nyNow } from './ny-now-fixture'
 
 export const CHATS = ['42', '43']
 
@@ -15,7 +16,7 @@ export async function undoSetup(over: Parameters<typeof assumedHttp>[1] = { allo
   await s.sent(A_NEXT, DAY_ORDERS)
   await s.close(A_NEXT, 320_000n)
   await s.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: A_TICKER, tradeDate: WED, price: 320_000n, source: 'premarket' })
-  const deps = { repos: s.f.repos, now: { today: WED, time: '10:00' } }
+  const deps = { repos: s.f.repos, now: nyNow(WED, '10:00') }
   const run = async () => (await s.f.repos.ibRunRepo.get(s.runId))!
   const cycleId = () => s.f.ib.cycles.at(-1)!.id
   return {

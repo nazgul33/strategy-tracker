@@ -79,8 +79,8 @@ describe('onIbAction: the orders after "Filled as assumed"', () => {
     expect(await logged(() => s.confirm(A_DAY, 'c9'))).toEqual([])
     expect(s.f.ib.cycles).toHaveLength(2)
     expect(s.f.ib.cycles[1]).toMatchObject({ seq: 2, startDate: A_NEXT })
-    // One reading of the clock serves the settle and the orders after it (one more for the first press).
-    expect(s.clockReads()).toBe(2)
+    // One reading of the clock serves the settle and the orders after it; one more is the first press, and one more the insert stamp of the resend row (C3).
+    expect(s.clockReads()).toBe(3)
 
     // The warning first, then the reply, then the orders.
     expect(s.messages).toHaveLength(3)

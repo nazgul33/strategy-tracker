@@ -7,6 +7,7 @@ import { splitStates } from '../src/domain/ib/splits'
 import { cycleViews, planView } from '../src/domain/ib/view'
 import { NO_ASSUMED } from './ib-assumed-fixture'
 import { makeFakes } from './http-fakes'
+import { nyNow } from './ny-now-fixture'
 
 const run = (over: Partial<IbRunRow> = {}): IbRunRow => ({
   id: 1, strategyKey: 'infinite-buying', ticker: 'TQQQ', name: 'ib', costPpm: 0, status: 'active', createdAt: 'x',
@@ -146,7 +147,7 @@ describe('ensureCycle with an unanswered split', () => {
 
   test('answering the split lets the next cycle open with the pool from the booked fills', async () => {
     const { f, id, sellId, get } = await soldOut()
-    const now = { today: '2026-12-07', time: '10:00' }
+    const now = nyNow('2026-12-07', '10:00')
     await ensureCycle(await get(), f.repos, '2026-12-07')
     await addIbCorrection(await get(), { kind: 'split', effectiveOn: '2026-12-03' }, { repos: f.repos, now }, { acceptCycleEnd: true })
     expect(f.ib.cycles).toHaveLength(2)
@@ -169,7 +170,7 @@ describe('ensureCycle with an unanswered split', () => {
     expect(f.ib.cycles).toHaveLength(1)
 
     // Once the split is answered the same end is a booked one.
-    await addIbCorrection(await get(), { kind: 'split', effectiveOn: '2026-12-04' }, { repos: f.repos, now: { today: '2026-12-07', time: '10:00' } }, { acceptCycleEnd: true })
+    await addIbCorrection(await get(), { kind: 'split', effectiveOn: '2026-12-04' }, { repos: f.repos, now: nyNow('2026-12-07', '10:00') }, { acceptCycleEnd: true })
     expect(f.ib.cycles).toHaveLength(2)
     expect(f.ib.cycles[1]).toMatchObject({ seq: 2, startDate: '2026-12-04' })
   })

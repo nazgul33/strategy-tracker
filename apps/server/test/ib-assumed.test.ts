@@ -8,6 +8,7 @@ import { loadIbDetail } from '../src/domain/ib/runs'
 import { sliceOf } from '../src/domain/ib/slice'
 import { A_COST_PPM, A_DAY, A_NEXT, DAY_ORDERS, assumedOf, assumedSetup, latestCycle, order } from './ib-assumed-fixture'
 import { sentOrdersOfOrders } from './ib-fakes'
+import { nyNow } from './ny-now-fixture'
 
 // 12 shares at $31.02 with a fee of 0.07%: 26 cents.
 const BUY_FEE = 26
@@ -63,7 +64,7 @@ describe('assumption', () => {
   it('the run detail and the log check read the books with the assumed fill', async () => {
     const s = await daySetup()
     const run = (await s.f.repos.ibRunRepo.get(s.runId))!
-    const detail = await loadIbDetail(run, { repos: s.f.repos, now: { today: A_NEXT, time: '05:00' } })
+    const detail = await loadIbDetail(run, { repos: s.f.repos, now: nyNow(A_NEXT, '05:00') })
     expect(detail.books).toMatchObject({ shares: 12, avg: 310_200n, cashCents: 1_000_000 - 37_224 - BUY_FEE })
     expect(detail.plan).toMatchObject({ date: A_NEXT, blocked: null, kind: 'first-half', shares: 12, avg: 310_200n, cashCents: 1_000_000 - 37_224 - BUY_FEE })
     expect(detail.plan.orders.length).toBeGreaterThan(0)

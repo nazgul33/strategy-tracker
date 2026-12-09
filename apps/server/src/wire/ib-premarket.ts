@@ -1,7 +1,7 @@
 import type { Lang } from '@st/telegram/i18n'
 import { normTicker } from '../db/repos-bars'
 import { storeReference } from '../domain/ib/reference-price'
-import { nyNowOf, orderDay } from '../domain/ib/order-day'
+import { ibNowOf, nyNowOf, orderDay } from '../domain/ib/order-day'
 import type { IbRepos, IbRunRow } from '../domain/ib/repo-types'
 import type { IbSendDeps } from '../domain/ib/resend'
 import type { CollectOutcome } from '../market/price-bars'
@@ -32,10 +32,10 @@ export interface ReplaceEnv {
 export async function replaceProvisional(env: ReplaceEnv, ticker: string, runs: readonly IbRunRow[]): Promise<number> {
   let sent = 0
   for (const run of runs.filter((r) => r.status === 'active' && normTicker(r.ticker) === normTicker(ticker))) {
-    const now = nyNowOf(env)
+    const { now, clock } = ibNowOf(env)
     if (now.time >= AUTO_REPLACE_UNTIL || orderDay(now) !== now.today) break
     try {
-      if ((await sendChangedOrders(run, env.lang, { repos: env.repos, now, notify: env.notify }, { onlyReplace: true, afterProvisional: true })) !== null) sent++
+      if ((await sendChangedOrders(run, env.lang, { repos: env.repos, now, clock, notify: env.notify }, { onlyReplace: true, afterProvisional: true })) !== null) sent++
     } catch (e) {
       console.error('[ib-reference] run failed:', { runId: run.id }, String(e))
     }

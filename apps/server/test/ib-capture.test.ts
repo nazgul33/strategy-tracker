@@ -5,6 +5,7 @@ import { listIbPending } from '../src/domain/ib/pending'
 import { A_DAY, A_NEXT, A_TICKER, DAY_ORDERS, assumedSetup, order } from './ib-assumed-fixture'
 import { fakeRepos } from './booking-fakes'
 import { decideReject } from './ib-review-fixture'
+import { nyNow } from './ny-now-fixture'
 
 const TODAY = A_NEXT
 const img = (n: number) => ({ base64: Buffer.from(`ib-screenshot-${n}`).toString('base64'), mime: 'image/png' })
@@ -19,7 +20,7 @@ async function setup() {
   const repos = { ...s.f.repos, captureRepo: b.repos.captureRepo }
   const run = (await repos.ibRunRepo.get(s.runId))!
   const rows = (status?: 'pending' | 'confirmed' | 'rejected') => repos.ibPendingRepo.listForRun(s.runId, status)
-  const list = () => listIbPending(run, { repos, now: { today: TODAY, time: '10:00' } })
+  const list = () => listIbPending(run, { repos, now: nyNow(TODAY, '10:00') })
   /** Every intake of this file is checked against the list: the reply counts exactly the new rows that the list shows as possible duplicates. */
   const take = async (image: ReturnType<typeof img>, fills: RawFill[]) => {
     const before = new Set((await rows('pending')).map((r) => r.id))

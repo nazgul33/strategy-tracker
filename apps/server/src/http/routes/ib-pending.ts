@@ -33,7 +33,7 @@ export function ibPendingRouter(deps: HttpDeps): Hono {
     const rd = readDeps()
     const body = await readBody(c)
     const fillId = await confirmIbPending(run, pid, rd, parseSeen(body), parseKeepImage(body), readAccept(body))
-    return c.json({ fillId, ...(await resendAfter(run, rd.now)) }, 201)
+    return c.json({ fillId, ...(await resendAfter(run, rd)) }, 201)
   }, 'pid'))
   // A day after a closed run's close date is a refused day: its rows are in `refused` with `ib-run-closed-after` and stay waiting.
   // The rows are booked a day at a time, each day whole or not at all; the orders are sent again once, after the last day, and only when a row was booked.
@@ -49,10 +49,10 @@ export function ibPendingRouter(deps: HttpDeps): Hono {
       res = await confirmAllIbPending(run, rd, accept)
     } catch (e) {
       if (!(e instanceof IbConfirmAllAborted)) throw e
-      if (e.result.confirmed > 0) await resendAfter(run, rd.now)
+      if (e.result.confirmed > 0) await resendAfter(run, rd)
       throw e.cause
     }
-    return c.json(jsonBig({ ...res, ...(res.confirmed > 0 ? await resendAfter(run, rd.now) : NOT_RESENT) }))
+    return c.json(jsonBig({ ...res, ...(res.confirmed > 0 ? await resendAfter(run, rd) : NOT_RESENT) }))
   }))
   r.post('/runs/:id/pending/:pid/reject', route(async (c, run, pid) => {
     await rejectIbPending(run, pid, readDeps(), parseKeepImage(await readBody(c)))

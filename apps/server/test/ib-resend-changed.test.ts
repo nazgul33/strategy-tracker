@@ -5,8 +5,9 @@ import type { NyNow } from '../src/domain/ib/order-day'
 import { logIbPlan, resendIfChanged } from '../src/domain/ib/resend'
 import { makeFakes } from './http-fakes'
 import { IB_PREV, IB_TODAY, ibFill, ibRunInput, seedCloses } from './ib-day-fixture'
+import { nyNow } from './ny-now-fixture'
 
-const TUE_10H: NyNow = { today: IB_TODAY, time: '10:00' }
+const TUE_10H: NyNow = nyNow(IB_TODAY, '10:00')
 
 /**
  * A run on TQQQ since Monday 2026-12-07, whose close of $10.00 is stored, read on Tuesday at 10:00 New York.

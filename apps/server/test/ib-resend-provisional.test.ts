@@ -4,8 +4,9 @@ import { resendIfChanged } from '../src/domain/ib/resend'
 import { t } from '@st/telegram/i18n'
 import { makeFakes } from './http-fakes'
 import { IB_PREV, IB_TODAY, ibFill, ibRunInput, seedCloses } from './ib-day-fixture'
+import { nyNow } from './ny-now-fixture'
 
-const TUE_10H: NyNow = { today: IB_TODAY, time: '10:00' }
+const TUE_10H: NyNow = nyNow(IB_TODAY, '10:00')
 
 /** A run on TQQQ since Monday 2026-12-07 whose close is stored and whose Tuesday has no reference price: the plan is provisional. */
 async function setup() {

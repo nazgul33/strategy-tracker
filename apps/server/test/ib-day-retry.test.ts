@@ -6,6 +6,7 @@ import type { DayDeps } from '../src/pipeline/day'
 import { runIbMorning } from '../src/pipeline/ib-day'
 import { assumedKit, order } from './ib-assumed-fixture'
 import { IB_PREV, IB_TODAY, ibDaySetup, ibFill, seedCloses, silence } from './ib-day-fixture'
+import { nyNow } from './ny-now-fixture'
 
 const UNSETTLED = `Tq  TQQQ — No orders yet today (${IB_TODAY}): the cycle looks finished, but assumed days or an assumed split before its end are not settled yet. Settle them on the run page to start the next cycle; its orders then go out.`
 
@@ -148,7 +149,7 @@ describe('the IB 04:30 job: a run waiting to be settled', () => {
       expect(s.sent).toHaveLength(1)
 
       const run = (await s.f.repos.ibRunRepo.get(s.runId))!
-      await addIbCorrection(run, { kind: 'split', effectiveOn: '2026-12-03' }, { repos: s.f.repos, now: { today: IB_TODAY, time: '04:45' } }, { acceptCycleEnd: true })
+      await addIbCorrection(run, { kind: 'split', effectiveOn: '2026-12-03' }, { repos: s.f.repos, now: nyNow(IB_TODAY, '04:45') }, { acceptCycleEnd: true })
       expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ sent: 1, paused: 0, skipped: 0, failed: 0 })
       expect(s.f.ib.logs.map((l) => [l.kind, JSON.parse(l.stateJson).cycleSeq])).toEqual([['skipped', 1], ['morning', 2]])
       expect(s.sent).toHaveLength(2)

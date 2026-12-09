@@ -9,8 +9,9 @@ import { planView } from '../src/domain/ib/view'
 import { makeFakes } from './http-fakes'
 import { NO_ASSUMED } from './ib-assumed-fixture'
 import { IB_PREV, IB_TODAY, ibRunInput, seedCloses } from './ib-day-fixture'
+import { nyNow } from './ny-now-fixture'
 
-const TUE_10H: NyNow = { today: IB_TODAY, time: '10:00' }
+const TUE_10H: NyNow = nyNow(IB_TODAY, '10:00')
 const EXPECTED = { entryId: 1, effectiveOn: IB_TODAY, numerator: 2, denominator: 1, ratioText: '2 : 1' }
 
 /** A run on TQQQ since Monday 2026-12-07 with Tuesday's reference price stored, read on Tuesday at 10:00, and the calendar listing a 2-for-1 split for Tuesday. */
@@ -93,7 +94,7 @@ describe('the plan the run page and the resend read', () => {
     const s = await setup()
     s.f.cal.rows[0]!.effectiveOn = '2026-12-09'
     expect((await loadIbDetail(await s.run(), s.deps)).plan.blocked).toBeNull()
-    const evening = { repos: s.f.repos, now: { today: IB_TODAY, time: '17:00' } }
+    const evening = { repos: s.f.repos, now: nyNow(IB_TODAY, '17:00') }
     expect((await loadIbDetail(await s.run(), evening)).plan).toMatchObject({ blocked: 'split-expected', date: '2026-12-09' })
   })
 })

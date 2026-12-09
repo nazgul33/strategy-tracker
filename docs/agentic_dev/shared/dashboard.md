@@ -23,7 +23,7 @@ A run that holds shares and whose ticker has no stored close shows no stock valu
 
 ## `GET /api/dashboard`
 Behind the sign-in ([web-shell.md](web-shell.md#sign-in-and-the-session)). It answers `{ today, closeDate, closesBehind, groups }`: three groups, always in the order mean reversion, Value Rebalancing, Infinite Buying, each `{ strategy, totalCents, incomplete, olderClose, runs }` with the runs in ascending id; amounts in cents, the close in myriadths as a string (`jsonBig`). It reads one New York instant (the injected clock when there is one) for the expected close and the IB order day, takes the run lock of each live IB run in turn (to open its next cycle, the only write), fetches no price: the closes are the ones stored by the jobs ([prices-and-closes.md](prices-and-closes.md)). One run that cannot be read fails the whole answer.
-- Code: `apps/server/src/http/routes/dashboard.ts` (`dashboardRouter`, `nyNow`), `apps/server/src/domain/dashboard.ts` (`loadDashboard`)
+- Code: `apps/server/src/http/routes/dashboard.ts` (`dashboardRouter`), `apps/server/src/domain/ib/order-day.ts` (`nyNowOf`), `apps/server/src/domain/dashboard.ts` (`loadDashboard`)
 - Tests: `apps/server/test/http-dashboard.test.ts`
 
 ## The page

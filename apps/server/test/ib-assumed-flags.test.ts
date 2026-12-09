@@ -5,6 +5,7 @@ import { bookedSliceOf } from '../src/domain/ib/load'
 import { loadIbDetail } from '../src/domain/ib/runs'
 import { sliceOf } from '../src/domain/ib/slice'
 import { A_DAY, A_NEXT, DAY_ORDERS, assumedOf, assumedSetup, latestCycle, order } from './ib-assumed-fixture'
+import { nyNow } from './ny-now-fixture'
 
 const BUY = order('buy', 'loc', 'main', 314_000n, 12)
 
@@ -26,7 +27,7 @@ describe('assumption flags', () => {
     await s.sent(A_DAY, 'not json')
     await s.close(A_DAY, 310_200n, 318_000n)
     const run = (await s.f.repos.ibRunRepo.get(s.runId))!
-    const detail = await loadIbDetail(run, { repos: s.f.repos, now: { today: A_NEXT, time: '05:00' } })
+    const detail = await loadIbDetail(run, { repos: s.f.repos, now: nyNow(A_NEXT, '05:00') })
     expect(detail.plan).toMatchObject({ date: A_NEXT, blocked: null, kind: 'first-buy', shares: 0, cashCents: 1_000_000 })
     expect(detail.plan.orders.length).toBeGreaterThan(0)
   })

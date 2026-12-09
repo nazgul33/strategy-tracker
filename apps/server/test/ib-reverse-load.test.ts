@@ -9,9 +9,10 @@ import { reverseScheduleOf, withChange } from '../src/domain/ib/reverse-change'
 import type { IbCycleRow, IbReverseChangeRow, IbRunRow } from '../src/domain/ib/repo-types'
 import { makeFakes } from './http-fakes'
 import { ibFill, ibRunInput, seedCloses } from './ib-day-fixture'
+import { nyNow } from './ny-now-fixture'
 
 const TODAY = '2026-12-08'
-const AM = { today: TODAY, time: '05:00' }
+const AM = nyNow(TODAY, '05:00')
 
 // N 20, pool 200_000: 175 shares at 10.00 bought on 12-07 are T 17.5 on the morning of 12-08.
 async function setup(reverseAboveTenths?: number | null) {

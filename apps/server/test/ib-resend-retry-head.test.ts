@@ -3,8 +3,9 @@ import type { NyNow } from '../src/domain/ib/order-day'
 import { logIbPlan, resendIfChanged } from '../src/domain/ib/resend'
 import { makeFakes } from './http-fakes'
 import { IB_PREV, IB_TODAY, ibFill, ibRunInput, seedCloses } from './ib-day-fixture'
+import { nyNow } from './ny-now-fixture'
 
-const TUE_10H: NyNow = { today: IB_TODAY, time: '10:00' }
+const TUE_10H: NyNow = nyNow(IB_TODAY, '10:00')
 const REPLACE = 'These replace the orders sent earlier today.'
 const REASON = 'The earlier orders used the last close because no pre-market price was available'
 

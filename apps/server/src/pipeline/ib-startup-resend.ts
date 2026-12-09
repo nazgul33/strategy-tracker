@@ -1,5 +1,5 @@
 import { isTradingDay } from '@st/calendar'
-import { MORNING_PASS_AT, nyNowOf, orderDay } from '../domain/ib/order-day'
+import { MORNING_PASS_AT, ibNowOf, orderDay } from '../domain/ib/order-day'
 import { sessionCloseOf } from '../domain/ib/session-close'
 import { sendChangedOrders } from '../wire/ib-orders'
 import type { DayDeps } from './day'
@@ -18,7 +18,7 @@ export type IbStartupResendResult = 'outside' | { sent: number }
  */
 export async function runIbStartupResend(deps: DayDeps, log: (msg: string) => void = () => {}): Promise<IbStartupResendResult> {
   try {
-    const now = nyNowOf(deps)
+    const { now, clock } = ibNowOf(deps)
     if (!isTradingDay(now.today) || now.time < MORNING_PASS_AT || now.time >= sessionCloseOf(now.today) || orderDay(now) !== now.today) return 'outside'
     const { ibRunRepo, ibDayLogRepo } = deps.repos
     if (!ibRunRepo || !ibDayLogRepo) return 'outside'
@@ -26,7 +26,7 @@ export async function runIbStartupResend(deps: DayDeps, log: (msg: string) => vo
     for (const run of (await ibRunRepo.list()).filter((r) => r.status === 'active')) {
       try {
         const notify = { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: deps.repos.notificationRepo }
-        if ((await sendChangedOrders(run, deps.digestLang, { repos: deps.repos, now, notify }, { onlyReplace: true })) !== null) sent++
+        if ((await sendChangedOrders(run, deps.digestLang, { repos: deps.repos, now, clock, notify }, { onlyReplace: true })) !== null) sent++
       } catch (e) {
         console.error('ib orders (start-up check) run failed:', { runId: run.id }, String(e))
       }

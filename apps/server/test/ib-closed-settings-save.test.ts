@@ -4,9 +4,10 @@ import { updateIbSettings } from '../src/domain/ib/runs'
 import { defaultIbSettings } from '@st/strategies/infinite-buying'
 import { makeFakes } from './http-fakes'
 import { ibRunInput } from './ib-day-fixture'
+import { nyNow } from './ny-now-fixture'
 
 const CLOSED_ON = '2026-12-08'
-const MONDAY_AM = { today: '2026-12-14', time: '05:00' }
+const MONDAY_AM = nyNow('2026-12-14', '05:00')
 
 describe('a settings save of a closed run', () => {
   test('is refused (ib-run-closed, the route answers 409): no reverse change stored and no setting changed', async () => {

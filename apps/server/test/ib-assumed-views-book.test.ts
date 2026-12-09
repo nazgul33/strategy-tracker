@@ -5,6 +5,7 @@ import { logRow } from '../src/domain/ib/day-log'
 import { loadIbDetail } from '../src/domain/ib/runs'
 import { A_COST_PPM, A_DAY, A_NEXT, A_START, A_TICKER, DAY_ORDERS, assumedOf, assumedSetup, order } from './ib-assumed-fixture'
 import { candlesKit, nyAt } from './ib-candles-fixture'
+import { nyNow } from './ny-now-fixture'
 
 const FRI = '2026-12-04'
 const WED = '2026-12-09'
@@ -134,7 +135,7 @@ describe('the logged state', () => {
     await s.close(A_DAY, 310_200n, 318_000n)
     await s.sent(A_NEXT, [order('buy', 'loc', 'main', 314_000n, 12)])
     const run = (await s.f.repos.ibRunRepo.get(s.runId))!
-    const { plan } = await loadIbDetail(run, { repos: s.f.repos, now: { today: WED, time: '05:00' } })
+    const { plan } = await loadIbDetail(run, { repos: s.f.repos, now: nyNow(WED, '05:00') })
     expect(plan.closePendingDay).toMatchObject({ date: A_NEXT, flag: null, rows: [] })
     expect(plan.assumedDays[0]!.book).toHaveLength(4)
     const state = JSON.parse(logRow('morning', s.runId, 1, plan).stateJson)

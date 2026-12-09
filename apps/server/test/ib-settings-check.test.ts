@@ -7,8 +7,9 @@ import { defaultIbSettings, type IbSettings } from '@st/strategies/infinite-buyi
 import { makeFakes } from './http-fakes'
 import { order } from './ib-assumed-fixture'
 import { ibFill, ibRunInput, seedCloses } from './ib-day-fixture'
+import { nyNow } from './ny-now-fixture'
 
-const AM = { today: '2026-12-08', time: '05:00' }
+const AM = nyNow('2026-12-08', '05:00')
 const base = (over: Partial<IbSettings> = {}): IbSettings => ({ ...defaultIbSettings('TQQQ', 200_000), splits: 20, ...over })
 
 // N 20, pool 200_000 (100.00 a split): 175 shares at 10.00 are T 17.5, second-half with the default 19.0, reverse above 17.4.
@@ -61,7 +62,7 @@ describe('checkIbSettings', () => {
     await f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-12-03', numerator: 2, denominator: 1 }, [])
     await ibFill(f, runId, 'buy', 10, 1_000_000n, '2026-12-02')
     await ibFill(f, runId, 'sell', 20, 600_000n, '2026-12-04')
-    const now = { today: '2026-12-07', time: '05:00' }
+    const now = nyNow('2026-12-07', '05:00')
     expect((await ensureCycle((await f.repos.ibRunRepo.get(runId))!, f.repos, '2026-12-07')).waiting).toBe(true)
     expect(await checkIbSettings((await f.repos.ibRunRepo.get(runId))!, base({ reverseAboveTenths: 174 }), 0, { repos: f.repos, now }))
       .toMatchObject({ flip: null, date: '2026-12-07' })

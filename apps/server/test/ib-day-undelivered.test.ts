@@ -5,6 +5,7 @@ import { runIbMorning } from '../src/pipeline/ib-day'
 import { servedToday } from '../src/pipeline/ib-day-skip'
 import { sendChangedOrders, sendIbOrders } from '../src/wire/ib-orders'
 import { IB_PREV, IB_TODAY, ibDaySetup, ibFill, seedCloses, silence } from './ib-day-fixture'
+import { nyNow } from './ny-now-fixture'
 
 const REPLACE = 'These replace the orders sent earlier today.'
 const ZERO = { sent: 0, paused: 0, skipped: 0, failed: 0 }
@@ -36,7 +37,7 @@ async function setup(o: { allowedChatIds?: string[] } = {}) {
   }
   const rows = () => s.f.ib.logs.map((l) => [l.kind, l.delivery])
   const served = async () => servedToday(s.f.repos, await run(), IB_TODAY)
-  const detail = async (time: string, day = IB_TODAY) => loadIbDetail(await run(), { repos: s.f.repos, now: { today: day, time } })
+  const detail = async (time: string, day = IB_TODAY) => loadIbDetail(await run(), { repos: s.f.repos, now: nyNow(day, time) })
   const notify = () => ({ allowedChatIds: s.deps.allowedChatIds, send: s.deps.send, notificationRepo: s.f.repos.notificationRepo })
   return { ...s, net, clock, texts, run, pass, rows, served, detail, notify }
 }
@@ -134,7 +135,7 @@ describe('an undelivered orders message is sent again by the passes', () => {
       s.net.failing = false
       expect((await s.detail('05:00')).undelivered).toBe(true)
 
-      const logged = await logIbPlan(await s.run(), 'en', { repos: s.f.repos, now: { today: IB_TODAY, time: '05:00' } })
+      const logged = await logIbPlan(await s.run(), 'en', { repos: s.f.repos, now: nyNow(IB_TODAY, '05:00') })
       if (logged === 'blocked') throw new Error('the plan is blocked')
       expect(await sendIbOrders(s.notify(), s.f.repos.ibDayLogRepo, s.runId, logged, logged, 'en')).toEqual({ delivery: 'telegram', recorded: 1 })
       expect((await s.detail('05:00')).undelivered).toBe(false)
@@ -146,7 +147,7 @@ describe('an undelivered orders message is sent again by the passes', () => {
   test('a pending row swept to none at boot is sent again by the next pass', async () => {
     const s = await setup()
     await s.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 101_000n, source: 'premarket' })
-    const logged = await logIbPlan(await s.run(), 'en', { repos: s.f.repos, now: { today: IB_TODAY, time: '04:35' } })
+    const logged = await logIbPlan(await s.run(), 'en', { repos: s.f.repos, now: nyNow(IB_TODAY, '04:35') })
     if (logged === 'blocked') throw new Error('the plan is blocked')
     logged.turn.done() // the process died before the send: nobody sends this row
     expect(s.rows()).toEqual([['resend', 'pending']])
@@ -169,7 +170,7 @@ describe('an undelivered orders message is sent again by the passes', () => {
       expect((await s.detail('10:00')).undelivered).toBe(true)
 
       await ibFill(s.f, s.runId, 'buy', 5, 100_000n, IB_PREV)
-      const deps = { repos: s.f.repos, now: { today: IB_TODAY, time: '10:00' }, notify: s.notify() }
+      const deps = { repos: s.f.repos, now: nyNow(IB_TODAY, '10:00'), notify: s.notify() }
       expect(await sendChangedOrders(await s.run(), 'en', deps)).toBe('telegram')
       expect(s.rows()).toEqual([['morning', 'none'], ['resend', 'telegram']])
       expect(s.texts).toHaveLength(1)
@@ -188,7 +189,7 @@ describe('an undelivered orders message is sent again by the passes', () => {
         const s = await setup()
         await s.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 101_000n, source: 'premarket' })
         s.net.failing = failing
-        const logged = await logIbPlan(await s.run(), 'en', { repos: s.f.repos, now: { today: IB_PREV, time: '20:00' } })
+        const logged = await logIbPlan(await s.run(), 'en', { repos: s.f.repos, now: nyNow(IB_PREV, '20:00') })
         if (logged === 'blocked') throw new Error('the plan is blocked')
         await sendIbOrders(s.notify(), s.f.repos.ibDayLogRepo, s.runId, logged, logged, 'en')
         expect(s.rows()).toEqual([['resend', failing ? 'none' : 'telegram']])

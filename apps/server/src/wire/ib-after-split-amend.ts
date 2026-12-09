@@ -1,5 +1,5 @@
 import { normTicker } from '../db/repos-bars'
-import { nyNowOf } from '../domain/ib/order-day'
+import { ibNowOf } from '../domain/ib/order-day'
 import type { IbRunRow } from '../domain/ib/repo-types'
 import { splitAnswerOn } from '../domain/ib/splits'
 import type { NewPriceSplit } from '../domain/repo-types'
@@ -26,13 +26,13 @@ export async function resendAfterAmendment(
     console.error('ib orders after a corrected split failed:', normTicker(split.ticker), String(e))
     return
   }
-  const now = nyNowOf(deps)
+  const { now, clock } = ibNowOf(deps)
   const notify = { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: repos.notificationRepo }
   for (const run of runs) {
     try {
       if (splitAnswerOn(await repos.ibCorrectionRepo.listForRun(run.id), split.effectiveOn) !== null) continue
       if (!cycleAssumes(await repos.ibCycleRepo.latest(run.id), split.effectiveOn)) continue
-      await sendChangedOrders(run, deps.lang, { repos, now, notify }, { onlyReplace: true })
+      await sendChangedOrders(run, deps.lang, { repos, now, clock, notify }, { onlyReplace: true })
     } catch (e) {
       console.error('ib orders after a corrected split failed:', { runId: run.id }, String(e))
     }
