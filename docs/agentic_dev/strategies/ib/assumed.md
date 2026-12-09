@@ -122,8 +122,8 @@ A booked entry never rests on an early sale (`checkWrite`): a write that holds o
 - A candle's high at the price is taken as a fill, and the window starts with the candle the orders were written in: `docs/superpowers/followups/2026-12-01-ib-candles-in-use-followups.md`.
 - A confirm, a settle or a correction that makes an early sale stop counting is accepted: `docs/superpowers/followups/2026-12-04-ib-fills-vs-assumed-followups.md`.
 - A price reached in the half hour the orders were written, before the owner placed them, counts; and an undelivered row (delivery `none`) opens a candle window as a delivered one does.
-- A price move of 40% or more within a day (a real crash or spike) looks like a change of terms to the guard: the day is judged without its candles.
-- A ticker's first session has no previous close, so a day with no stored close and candles on other terms is used.
+- A price move of 40% or more within a day (a real crash or spike) looks like a change of terms to the guard: the day is judged without its candles (`docs/superpowers/followups/2026-12-09-ib-safe-candles-followups.md`).
+- A ticker's first session has no previous close, so a day with no stored close and candles on other terms is used (same followups).
 - A day with candles for only part of it, a stopped ticker and the winter 19:00 and 19:30 candles of a day not collected live leave a price in the missing part `uncertain` (the coverage side is G11).
 - Which assumed day gives way is a rule, not a search (a newer day is flagged though an older one was the cause; two fills that fit only together can both be dropped): accepted, kept; reopen on a real case.
 - A changed close or high resends today's orders only through a day the owner has not settled; a settled day's change sends nothing, even when it moves today's orders by another path (the last close in the message, reverse mode's star price): [the G7 followups](../../../superpowers/followups/2026-12-07-ib-assumptions-followups.md).

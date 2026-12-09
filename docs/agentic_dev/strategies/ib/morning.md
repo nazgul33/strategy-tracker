@@ -75,4 +75,6 @@ All in the [followups](../../../superpowers/followups/2026-12-05-ib-reference-pr
 - A "Resend" in the seconds after 04:30:00, before the pass reaches the run, is a sent row: the passes then skip the run's checks for the day.
 - A provisional "Resend" before 04:30 is a `provisional` row: the owner may get the orders twice.
 - The reference price's limits: [reference.md](reference.md#known-limits).
+
+Also, in [the G11a followups](../../../superpowers/followups/2026-12-09-ib-safe-candles-followups.md):
 - Other hard-coded 16:00s in the IB code (outside `orderDay`, `fillDay` and the `sessionCloseOf` readers) are not audited.

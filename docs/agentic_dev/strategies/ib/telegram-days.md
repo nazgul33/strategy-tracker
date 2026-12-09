@@ -73,4 +73,4 @@ A paused run (the owner's pause or a split hold) with assumed days to settle get
 
 ## Known limits
 
-- A crash or a failed undo between the claim of a take-profit mark (or the removal of a withdrawn one) and the record of its line loses that one line: the claimed state stays and nothing tells it again.
+- A crash or a failed undo between the claim of a take-profit mark (or the removal of a withdrawn one) and the record of its line loses that one line: the claimed state stays and nothing tells it again: `docs/superpowers/followups/2026-12-09-ib-safe-candles-followups.md`.
