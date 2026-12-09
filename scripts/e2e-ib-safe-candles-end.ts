@@ -34,7 +34,7 @@ async function wednesday(k: SafeKit): Promise<void> {
   const job = await k.pass(WED, '04:30')
   const d0 = await k.detail()
   const withSale = [...mondayFills, ...tuesdayBuys, tuesdaySale]
-  c.ok(job.counts.sent === 1 && same(job.msgs, [ordersMessage({
+  c.ok(typeof job.counts === 'object' && job.counts.sent === 1 && same(job.msgs, [ordersMessage({
     date: WED, cycle: 1, params: cycle, fills: withSale, last: px(CLOSE), ref: px(REF), blocks: [mondayBlock(), tuesdayBlock(true)], orders: ordersOf(withSale, WED), run: named,
   })]), "Wed 04:30: one message, whole: Tuesday's take-profit is explained as reached in the half hour from 05:00 (pre-market), the orders are on the shares that are left")
   c.ok(d0.books.shares === 13 && tpRow(dayOf(d0, TUE)).outcome === 'filled' && d0.plan.early.length === 0 && d0.sent === 'same', 'the run holds 13 shares: 11 + 11 bought on Tuesday - 9 sold; nothing is early')
@@ -93,7 +93,7 @@ async function thursday(k: SafeKit): Promise<void> {
   c.ok(rows.length === 1 && rows[0]!.chatId === 'chat-1' && rows[0]!.runId === null && text.includes(THU), 'one notifications row for the line, for chat-1, with no run, naming 2027-10-21')
 
   const later = await k.pass(THU, '05:00')
-  c.ok(later.counts === 'market-closed' && later.msgs.length === 0 && (await k.log()).length === rowsBefore && k.closeRequests.length === asked,
-    'Thu 05:00: the pass is held again, and sends nothing, writes nothing and asks for no close')
+  c.ok(later.counts === 'market-closed' && later.msgs.length === 0 && (await k.log()).length === rowsBefore && k.closeRequests.length === asked && same(k.cross.asked.slice(crossed), [THU]),
+    'Thu 05:00: the pass is held again, and sends nothing, writes nothing, asks for no close and makes no second cross-check request')
   c.ok(k.drops.length === 3 && (await repos.notificationRepo.listBefore(null, 200)).filter((n) => n.text === text).length === 1, 'the story ends with three guard lines and the one closed-market message')
 }

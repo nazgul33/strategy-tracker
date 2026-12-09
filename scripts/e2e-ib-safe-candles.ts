@@ -52,7 +52,7 @@ async function monday(k: SafeKit): Promise<void> {
   c.ok((await k.repos.ibRunRepo.get(k.state.id))?.assumeFrom === MON, `the run assumes fills from its start date ${MON}`)
 
   const job = await k.pass(MON, '04:30')
-  c.ok(job.counts.sent === 1 && same(job.msgs, [ordersMessage({ date: MON, cycle: 1, params: cycle, fills: [], last: px(CLOSE), ref: px(REF), orders: mondayOrders, run: named })]),
+  c.ok(typeof job.counts === 'object' && job.counts.sent === 1 && same(job.msgs, [ordersMessage({ date: MON, cycle: 1, params: cycle, fills: [], last: px(CLOSE), ref: px(REF), orders: mondayOrders, run: named })]),
     `Mon 04:30: the first buy is sent, one message, whole: ${JSON.stringify(job.counts)}`)
 
   const first = await k.collect(MON, '04:33')
@@ -77,7 +77,7 @@ async function tuesday(k: SafeKit): Promise<void> {
   const job = await k.pass(TUE, '04:30')
   const d0 = await k.detail()
   const tp = tpOf(d0)
-  c.ok(job.counts.sent === 1 && same(job.msgs, [ordersMessage({
+  c.ok(typeof job.counts === 'object' && job.counts.sent === 1 && same(job.msgs, [ordersMessage({
     date: TUE, cycle: 1, params: cycle, fills: mondayFills, last: px(CLOSE), ref: px(REF), blocks: [mondayBlock()], orders: ordersOf(mondayFills, TUE), run: named,
   })]), 'Tue 04:30: one message, whole: Monday explained as assumed filled, the orders on the eleven assumed shares')
   c.ok(tp.price === TUE_TP.price && tp.shares === TUE_TP.shares && d0.plan.early.length === 0 && d0.sent === 'same', `the take-profit is ${px(tp.price)} for ${tp.shares} shares (15 % over 9.00, after the quarter)`)

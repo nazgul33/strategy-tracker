@@ -12,6 +12,7 @@ import { t } from '../packages/telegram/src/i18n'
 import type { HttpDeps } from '../apps/server/src/http/app'
 import type { DayDeps } from '../apps/server/src/pipeline/day'
 import { runEveningCloses } from '../apps/server/src/pipeline/evening-closes'
+import { crossCheckOncePerDay } from '../apps/server/src/pipeline/cross-check'
 import { runIbMorning } from '../apps/server/src/pipeline/ib-day'
 import { runPriceBars } from '../apps/server/src/pipeline/price-bars'
 import { makePriceBarsDeps } from '../apps/server/src/wire/price-bars'
@@ -61,12 +62,14 @@ export async function makeSafeKit(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, s
 
   const cross = { closed: false, asked: [] as ISODate[] }
   const closeRequests: string[] = []
+  // wrapped once, as main.ts wraps the real one: an answer with a `remoteOpen` (the closed one) is kept for the day, the open one (no `remoteOpen`) is asked again
+  const crossCheck = crossCheckOncePerDay(async (day) => { cross.asked.push(day); return cross.closed ? { agree: false, remoteOpen: false } : { agree: true } })
   /** The job dependencies of `date`: the story's repositories, clock and cross-check; every last-close request is recorded. */
   const jobDeps = (date: ISODate): DayDeps => {
     const base = k.deps(date)
     return {
       ...base, repos: runRepos, now,
-      crossCheck: async (day) => { cross.asked.push(day); return cross.closed ? { agree: false, remoteOpen: false } : { agree: true } },
+      crossCheck,
       fetchLastClose: async (ticker) => { closeRequests.push(`${date} ${ticker}`); return base.fetchLastClose(ticker) },
     }
   }
@@ -86,7 +89,7 @@ export async function makeSafeKit(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, s
     pass: async (date: ISODate, hhmm: string) => {
       at(date, hhmm)
       const before = sent.length
-      const counts: any = await runIbMorning(jobDeps(date), { kind: 'early' })
+      const counts = await runIbMorning(jobDeps(date), { kind: 'early' })
       return { counts, msgs: sent.slice(before).map((s) => s.text) }
     },
     /** One run of the candle job at `hhmm` on `date`: its counts and every message sent during it. */

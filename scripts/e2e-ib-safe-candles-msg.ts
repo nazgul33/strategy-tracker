@@ -2,10 +2,10 @@
  * The orders and messages of the IBSC story (e2e-ib-safe-candles*.ts), worked out from the story's own ledger of assumed fills with the engine's
  * exported maths (`normalOrders` and `ordersMessage` of e2e-ib-fills-msg.ts, `ibBooks`, `ibBudgetCents`) and the Telegram catalog, so that every
  * orders message is compared whole. The ladder is the one rule those helpers do not write: one-share rows, the day's budget over the shares the rows
- * above buy plus one, plus two, ..., while the price stays at or above 70 % of the reference price (`ladderCoverPpm` 300000).
+ * above buy plus one, plus two, ..., while the price stays at or above the reference price less the default `ladderCoverPpm`, at most `ladderMaxRows` rows, as the engine does.
  */
 import { floorCents } from '../packages/core/src/money'
-import { ibBooks, ibBudgetCents, type IbCycleParams, type IbFill } from '../packages/strategies/src/infinite-buying'
+import { defaultIbSettings, ibBooks, ibBudgetCents, type IbCycleParams, type IbFill } from '../packages/strategies/src/infinite-buying'
 import { t } from '../packages/telegram/src/i18n'
 import type { ISODate } from '../packages/calendar/src/index'
 import { filledLine, notFilledLine, uncertainLine, type OrderWire } from './e2e-ib-assumed-kit'
@@ -29,12 +29,14 @@ export const tuesdaySale: IbFill = fill(6, 'sell', TUE_TP.shares, TUE_TP.price, 
 
 /** The one-share ladder rows from the divisor `from` on, for a reference price. */
 export function ladderRows(budgetCents: number, from: number, ref: bigint): OrderWire[] {
+  const { ladderCoverPpm, ladderMaxRows } = defaultIbSettings(SC, cycle.poolCents)
   const rows: OrderWire[] = []
-  for (let n = from; ; n++) {
+  for (let n = from; rows.length < ladderMaxRows; n++) {
     const price = floorCents((BigInt(budgetCents) * 100n) / BigInt(n))
-    if (price * 1_000_000n < ref * 700_000n) return rows
+    if (price <= 0n || price * 1_000_000n < ref * BigInt(1_000_000 - ladderCoverPpm)) break
     rows.push({ side: 'buy', type: 'loc', kind: 'ladder', shares: 1, price: price.toString(), remarks: [] })
   }
+  return rows
 }
 
 /** Monday's orders at the reference price 9.10: the main row (9 sh at 10.01) and six ladder rows from 100.00 / 10. */
