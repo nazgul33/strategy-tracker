@@ -1,5 +1,5 @@
 import { DomainError, type ISODate } from '@st/core'
-import { loadSplitHold, type HeldSplit, type SplitHoldRepos } from './run-split-hold'
+import { loadSplitHold, type HeldSplit, type SplitHoldRepos, type SplitHoldRun } from './run-split-hold'
 import type { RunRepo } from './repo-types'
 import type { RunSplitAnswerRow } from './run-split-types'
 import { requireRun } from './require-run'
@@ -27,4 +27,13 @@ export async function mrSplitGate(
   const run = await requireRun(repos, runId)
   const { hold, answers } = await loadSplitHold(repos, run, today)
   splitGateCheck(hold, answers, dates, opts)
+}
+
+/** The gate for a Value Rebalancing run, which the caller has read: the hold and the answers are loaded afresh and `dates` checked; answers the run's answers, for the books the write is checked against. */
+export async function vrSplitGate(
+  repos: SplitHoldRepos, run: SplitHoldRun, dates: readonly ISODate[], today: ISODate, opts: { held?: boolean } = {},
+): Promise<RunSplitAnswerRow[]> {
+  const { hold, answers } = await loadSplitHold(repos, run, today)
+  splitGateCheck(hold, answers, dates, opts)
+  return answers
 }

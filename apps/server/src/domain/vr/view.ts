@@ -4,7 +4,9 @@ import {
   type VrFill, type VrFormula, type VrRung,
 } from '@st/strategies/value-rebalancing'
 import type { RunStatus } from '../repo-types'
+import type { RunSplitAnswerRow } from '../run-split-types'
 import type { VrCashMoveRow, VrCycleRow, VrFillRow, VrRunRow } from './repo-types'
+import { cycleFillsThroughAnswers, cycleThroughAnswers, vrSplitsOf } from './split-read'
 
 export interface VrSettingsDto { g: number; formula: VrFormula; bandPpm: number; spendLimitPpm: number; cycleDepositCents: number }
 export interface VrRunView { id: number; name: string; ticker: string; status: RunStatus; costPpm: number; createdAt: string; initialVCents: number; settings: VrSettingsDto }
@@ -30,7 +32,11 @@ export interface VrRunDetail {
 export interface VrFillView { id: number; side: 'buy' | 'sell'; shares: number; price: bigint; fee: number; filledOn: ISODate; source: 'manual' | 'capture'; createdAt: string; beforeCycle: boolean }
 export interface VrCashView { id: number; kind: VrCashMoveRow['kind']; amountCents: number; movedOn: ISODate; note: string | null; cycleId: number | null; createdAt: string; beforeCycle: boolean }
 
-export interface VrViewInput { run: VrRunRow; fills: VrFillRow[]; moves: VrCashMoveRow[]; cycle: VrCycleRow | null; lastClose: VrLastClose | null; pendingCount: number }
+/** `answers`: the run's split answers; the books, the cycle and the ladder are read through them (none: as stored). */
+export interface VrViewInput {
+  run: VrRunRow; fills: VrFillRow[]; moves: VrCashMoveRow[]; cycle: VrCycleRow | null; lastClose: VrLastClose | null; pendingCount: number
+  answers?: readonly RunSplitAnswerRow[]
+}
 
 export function toEngineFill(f: VrFillRow): VrFill {
   return { side: f.side, shares: f.shares, price: f.price, feeCents: f.fee, filledOn: f.filledOn }
@@ -70,7 +76,7 @@ export function cashView(m: VrCashMoveRow, cycle: VrCycleRow | null): VrCashView
 }
 
 function booksOf(i: VrViewInput, fills: VrFill[]): VrBooksView {
-  const b = vrBooks(fills, i.moves)
+  const b = vrBooks(fills, i.moves, vrSplitsOf(i.answers ?? []))
   const evalC = i.lastClose === null ? null : evalCents(b.shares, i.lastClose.close)
   const valueC = evalC === null ? null : evalC + b.poolCents
   return {
@@ -84,11 +90,13 @@ export function cycleFills(cycle: VrCycleRow, fills: readonly VrFillRow[]): VrFi
   return fills.filter((f) => f.id > cycle.openFillId && f.filledOn >= cycle.startDate).map(toEngineFill)
 }
 
-export function ladderOf(cycle: VrCycleRow | null, shares: number, fills: readonly VrFillRow[]): VrLadder {
-  if (cycle === null || cycle.openShares === 0 || shares === 0) return { buy: [], sell: [], buyTotal: 0, sellTotal: 0 }
+/** The ladder of the cycle row as stored, read through the answers created after it: the lots scale and its pre-split fills count in the new terms. */
+export function ladderOf(stored: VrCycleRow | null, shares: number, fills: readonly VrFillRow[], answers: readonly RunSplitAnswerRow[] = []): VrLadder {
+  if (stored === null || stored.openShares === 0 || shares === 0) return { buy: [], sell: [], buyTotal: 0, sellTotal: 0 }
+  const cycle = cycleThroughAnswers(stored, answers)
   const buyAll = buyRungs({ minCents: cycle.bandMinCents, openShares: cycle.openShares, lot: cycle.buyLot, budgetCents: cycle.buyBudgetCents, poolCents: cycle.openPoolCents })
   const sellAll = sellRungs({ maxCents: cycle.bandMaxCents, openShares: cycle.openShares, lot: cycle.sellLot })
-  const counted = cycleFills(cycle, fills)
+  const counted = cycleFillsThroughAnswers(cycleFills(cycle, fills), stored, answers)
   return {
     buy: remainingRungs(buyAll, sharesInCycle(counted, cycle.startDate, 'buy')),
     sell: remainingRungs(sellAll, sharesInCycle(counted, cycle.startDate, 'sell')),
@@ -101,15 +109,16 @@ export function buildVrDetail(i: VrViewInput & { today: ISODate }): VrRunDetail 
   const fills = i.fills.map(toEngineFill)
   const books = booksOf(i, fills)
   const target = i.cycle?.vCents ?? i.run.initialVCents
+  const answers = i.answers ?? []
   return {
     run: runView(i.run),
     today: i.today,
     lastClose: i.lastClose,
     books,
-    cycle: i.cycle === null ? null : cycleView(i.cycle),
+    cycle: i.cycle === null ? null : cycleView(cycleThroughAnswers(i.cycle, answers)),
     budgetLeftCents: i.cycle === null ? null : Math.max(0, i.cycle.buyBudgetCents - spentInCycleCents(cycleFills(i.cycle, i.fills), i.cycle.startDate)),
     buyInstruction: books.shares === 0 && i.lastClose !== null ? { shares: buyInstructionShares(target, i.lastClose.close), targetCents: target } : null,
-    ladder: ladderOf(i.cycle, books.shares, i.fills),
+    ladder: ladderOf(i.cycle, books.shares, i.fills, answers),
     pendingCount: i.pendingCount,
   }
 }

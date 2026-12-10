@@ -9,6 +9,9 @@ import { sliceOf } from './ib/slice'
 import type { IbPendingRepo } from './ib/repo-types'
 import { openDays } from './ib/view'
 import type { PendingRepo, RepoSurface, RunRepo } from './repo-types'
+import { closeThroughAnswers } from './run-split-prefill'
+import type { RunSplitRepo } from './run-split-types'
+import { vrSplitsOf } from './vr/split-read'
 import type { VrCashRepo, VrFillRepo, VrPendingRepo, VrRunRepo } from './vr/repo-types'
 import { lastCloseOf, toEngineFill } from './vr/view'
 
@@ -34,6 +37,8 @@ export interface DashboardRepos extends IbLoadRepos {
   runRepo: Pick<RunRepo, 'list'>
   bucketRepo: Pick<RepoSurface['bucketRepo'], 'loadState'>
   pendingRepo: Pick<PendingRepo, 'listPending'>
+  /** The MR and VR runs' answers: the VR books and every stored close are read through them. */
+  runSplitRepo: Pick<RunSplitRepo, 'listForRun'>
   vrRunRepo: Pick<VrRunRepo, 'list'>
   vrFillRepo: Pick<VrFillRepo, 'listForRun'>
   vrCashRepo: Pick<VrCashRepo, 'listForRun'>
@@ -95,13 +100,21 @@ export async function loadDashboard(deps: { repos: DashboardRepos; today: ISODat
   for (const p of pending) waitingByRun.set(p.runId, (waitingByRun.get(p.runId) ?? 0) + 1)
   const tickers = [...new Set([...mrLive, ...vrLive, ...ibLive].map((x) => x.ticker))]
 
-  const [closeList, mrStates, vrParts, ibWaiting] = await Promise.all([
+  const [closeList, splitList, mrStates, mrAnswers, vrParts, ibWaiting] = await Promise.all([
     Promise.all(tickers.map(async (t) => [t, lastCloseOf(await r.priceHistoryRepo.listForTicker(t))] as const)),
+    Promise.all(tickers.map(async (t) => [t, await r.priceSplitRepo.listForTicker(t)] as const)),
     Promise.all(mrLive.map((x) => r.bucketRepo.loadState(x.id))),
-    Promise.all(vrLive.map((x) => Promise.all([r.vrFillRepo.listForRun(x.id), r.vrCashRepo.listForRun(x.id), r.vrPendingRepo.countPending(x.id)]))),
+    Promise.all(mrLive.map((x) => r.runSplitRepo.listForRun(x.id))),
+    Promise.all(vrLive.map((x) => Promise.all([r.vrFillRepo.listForRun(x.id), r.vrCashRepo.listForRun(x.id), r.vrPendingRepo.countPending(x.id), r.runSplitRepo.listForRun(x.id)]))),
     Promise.all(ibLive.map((x) => r.ibPendingRepo.countPending(x.id))),
   ])
   const closes = new Map(closeList)
+  const splits = new Map(splitList)
+  // The stored close of a MR or VR run is read through the run's answers until the provider records the split (C9).
+  const closeOf = (x: { ticker: string }, answers: Parameters<typeof closeThroughAnswers>[1]) => {
+    const stored = closes.get(x.ticker) ?? null
+    return stored === null ? null : { date: stored.date, close: closeThroughAnswers(stored, answers, splits.get(x.ticker) ?? [], deps.today) }
+  }
   // Each live IB run is read under its own lock, one after the other, with the next cycle opened first as a write would open it.
   const ibParts: IbParts[] = []
   for (const x of ibLive) ibParts.push(await openedParts(x, r, deps.ibAssumeBefore))
@@ -111,13 +124,13 @@ export async function loadDashboard(deps: { repos: DashboardRepos; today: ISODat
     return {
       id: x.id, name: x.name, ticker: x.ticker, status: x.status,
       shares: state.buckets.filter((b) => b.state !== 'empty').reduce((sum, b) => sum + b.shares, 0),
-      cashCents: state.cashCents, waiting: waitingByRun.get(x.id) ?? 0, lastClose: closes.get(x.ticker) ?? null,
+      cashCents: state.cashCents, waiting: waitingByRun.get(x.id) ?? 0, lastClose: closeOf(x, mrAnswers[n]!),
     }
   })
   const vr = vrLive.map((x, n): DashboardRunInput => {
-    const [fills, moves, waiting] = vrParts[n]!
-    const books = vrBooks(fills.map(toEngineFill), moves)
-    return { id: x.id, name: x.name, ticker: x.ticker, status: x.status, shares: books.shares, cashCents: books.poolCents, waiting, lastClose: closes.get(x.ticker) ?? null }
+    const [fills, moves, waiting, answers] = vrParts[n]!
+    const books = vrBooks(fills.map(toEngineFill), moves, vrSplitsOf(answers))
+    return { id: x.id, name: x.name, ticker: x.ticker, status: x.status, shares: books.shares, cashCents: books.poolCents, waiting, lastClose: closeOf(x, answers) }
   })
   const ib = ibLive.map((x, n): DashboardRunInput => {
     const parts = ibParts[n]!

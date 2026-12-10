@@ -16,6 +16,8 @@ export type VrCashKind = 'open' | 'deposit' | 'withdraw' | 'adjust'
 export interface VrCashMove { kind: VrCashKind; amountCents: number; movedOn: ISODate }
 export interface VrBooks { shares: number; poolCents: number; buyCostCents: number; sellProceedsCents: number; feesCents: number; netInvestedCents: number }
 export interface VrRung { shares: number; price: bigint }
+/** A split the owner answered: from `effectiveOn` the shares held were `sharesAfter` (before the fills dated that day or later) and `cashInLieuCents` came in. */
+export interface VrSplit { effectiveOn: ISODate; sharesAfter: number; cashInLieuCents: number }
 
 const C = BigInt(VR_LADDER_COVER_PPM)
 const M = 1_000_000n
@@ -56,8 +58,14 @@ export function evalCents(shares: number, price: bigint): number {
   return fillCostCents({ shares, price })
 }
 
-export function vrBooks(fills: readonly VrFill[], moves: readonly VrCashMove[]): VrBooks {
-  let shares = 0
+/**
+ * The books from the fills and the cash moves. With `splits`, the shares are the latest split's `sharesAfter` plus the net of the fills dated on
+ * or after its day (the fills before it count only through that balance), and the Pool adds every `cashInLieuCents`; costs and proceeds stay.
+ */
+export function vrBooks(fills: readonly VrFill[], moves: readonly VrCashMove[], splits: readonly VrSplit[] = []): VrBooks {
+  let latest: VrSplit | null = null
+  for (const s of splits) if (latest === null || s.effectiveOn > latest.effectiveOn) latest = s
+  let shares = latest === null ? 0 : latest.sharesAfter
   let buyCost = 0
   let sellProceeds = 0
   let fees = 0
@@ -65,20 +73,23 @@ export function vrBooks(fills: readonly VrFill[], moves: readonly VrCashMove[]):
   let netInvested = 0
   for (const f of fills) {
     const cost = fillCostCents(f)
+    const counts = latest === null || f.filledOn >= latest.effectiveOn
     if (f.side === 'buy') {
-      shares += f.shares
+      if (counts) shares += f.shares
       buyCost += cost
     } else {
-      shares -= f.shares
+      if (counts) shares -= f.shares
       sellProceeds += cost
     }
     fees += f.feeCents
   }
+  let lieu = 0
+  for (const s of splits) lieu += s.cashInLieuCents
   for (const m of moves) {
     sumMoves += m.amountCents
     if (m.kind !== 'adjust') netInvested += m.amountCents
   }
-  const poolCents = sumMoves - buyCost - fees + sellProceeds
+  const poolCents = sumMoves - buyCost - fees + sellProceeds + lieu
   for (const x of [shares, buyCost, sellProceeds, fees, poolCents, netInvested]) big('books', x)
   return { shares, poolCents, buyCostCents: buyCost, sellProceedsCents: sellProceeds, feesCents: fees, netInvestedCents: netInvested }
 }

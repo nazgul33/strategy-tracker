@@ -1,11 +1,12 @@
 import { DomainError, type ISODate } from '@st/core'
 import { formatUsd } from '@st/core/money'
+import type { SplitHoldRepos } from '../run-split-hold'
 import { withRunLock } from '../run-lock'
 import { checkNewVrFill, parseVrFillBody, VrNotFoundError } from './booking'
 import type { VrPendingRow, VrRepos, VrRunRow } from './repo-types'
 
 export interface VrPendingDeps {
-  repos: Pick<VrRepos, 'vrPendingRepo' | 'vrFillRepo' | 'vrCashRepo'> & {
+  repos: Pick<VrRepos, 'vrPendingRepo' | 'vrFillRepo' | 'vrCashRepo'> & SplitHoldRepos & {
     captureImageRepo: { deleteFor(captureId: number): Promise<void>; existingIds(ids: number[]): Promise<Set<number>> }
   }
   today: ISODate
@@ -58,7 +59,7 @@ export function confirmVrPending(run: VrRunRow, id: number, deps: VrPendingDeps)
     const patch = parseVrFillBody({
       side: row.side, shares: row.shares, price: formatUsd(row.price), fee: row.fee === null ? undefined : formatUsd(BigInt(row.fee) * 100n), filledOn: row.filledOn,
     }, run.costPpm)
-    await checkNewVrFill(run.id, patch, deps)
+    await checkNewVrFill(run, patch, deps)
     const fillId = await deps.repos.vrPendingRepo.confirm(run.id, id, { runId: run.id, ...patch, source: 'capture', orderPrice: row.orderPrice })
     if (fillId === null) throw new DomainError('vr-not-pending')
     await dropImageIfDone(row.captureId, deps)

@@ -11,10 +11,16 @@ A VR run's books (shares, Pool) are computed from `vr_fills` and `vr_cash_moves`
 - `avgCost` = `roundDiv((buy cost − sell proceeds) × 100, shares)` in myriadths, null while shares are 0 or less;
 - with the ticker's newest stored close (any date): `E` = `roundDiv(shares × close, 100)`, value = `E + Pool`, profit = value − net invested; all three are null until a close is stored.
 
-A negative Pool is allowed (the books must be able to follow the broker) and the run page flags it. The runs list and the dashboard read the same books.
+A negative Pool is allowed (the books must be able to follow the broker) and the run page flags it. The runs list and the dashboard read the same books. A run that answered a split reads them through its answers: [A split answer](#a-split-answer).
 - Code: `packages/strategies/src/value-rebalancing.ts` (`vrBooks`, `avgCost`, `fillCostCents`, `evalCents`), `apps/server/src/domain/vr/view.ts` (`booksOf`, `lastCloseOf`, `buildVrDetail`, `buildVrSummary`), `apps/server/src/domain/vr/runs.ts` (`loadVrDetail`, `loadVrSummaries`)
 - Tests: `packages/strategies/test/value-rebalancing.test.ts`, `apps/server/test/vr-view.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-25-vr-core-design.md` (Books)
+
+## A split answer
+`vrBooks(fills, moves, splits)` takes the splits the run's answers make (`vrSplitsOf`: every answer but `none`, `auto` included; `VrSplit` is `{ effectiveOn, sharesAfter, cashInLieuCents }`). With splits the shares are the latest split's `sharesAfter` plus the net of the fills dated on or after its day (the fills before it count only through that balance), and the Pool adds every `cashInLieuCents`; costs, proceeds, fees and net invested are the fills' and moves' as before, so the average cost reads cost over shares in the new terms. No stored row changes: every reader passes the run's answers (the run page and the list, `/status` and `/orders`, the morning step, the dashboard, and every write check). [The VR reading](../../shared/run-split-holds.md#the-vr-reading) has the cycle and the ladder.
+- Code: `packages/strategies/src/value-rebalancing.ts` (`vrBooks`, `VrSplit`), `apps/server/src/domain/vr/split-read.ts` (`vrSplitsOf`), `apps/server/src/domain/vr/view.ts` (`booksOf`)
+- Tests: `packages/strategies/test/vr-books-split.test.ts`, `apps/server/test/vr-split-read.test.ts`
+- Spec: `docs/superpowers/specs/2026-12-10-mr-vr-split-pause-design.md` (decision 5)
 
 ## Fills
 A fill (`vr_fills`) has a side (`buy` or `sell`), shares, a price in myriadths, a fee in cents, a trade date `filled_on`, a source (`manual` for a typed fill, `capture` for a confirmed screenshot row) and `order_price`: the order price read from the screenshot, copied from the waiting row at confirm, null for a typed fill; editing a fill never changes its source or order price. The repository lists a run's fills by trade date, then id; `GET /api/vr/runs/:id/fills` answers them newest first, each with `beforeCycle` (see below).
@@ -29,9 +35,9 @@ A fill (`vr_fills`) has a side (`buy` or `sell`), shares, a price in myriadths, 
 - `fee`: absent or null means the automatic fee `feeCents(price, shares, costPpm)` (`roundDiv(price × shares × costPpm, 100000000)` cents, with the run's trade cost); a typed fee is a USD string of 0 or more, rounded to the cent; either must fit an INT, else `invalid-fee`;
 - `filledOn`: a real `YYYY-MM-DD` day, else `invalid-date`.
 
-Then, under the run lock: a trade date after today (New York) is `fill-date-in-future`; a change after which the share total of all the run's fills (whatever their dates: the books are not checked day by day) is below 0 is `vr-negative-shares`; books that leave the safe integer range are `vr-too-large` (every later read would fail). A new fill is stored with source `manual`. An edit first needs the fill (404 before the body is read), then applies the same checks to the run's fills with this one replaced. A delete needs the fill and runs the share and size checks without it.
-- Code: `apps/server/src/domain/vr/booking.ts` (`parseVrFillBody`, `checkNewVrFill`, `checkFillDate`, `checkTotal`, `checkBooks`, `addVrFill`, `editVrFill`, `deleteVrFill`), `packages/core/src/money.ts` (`feeCents`, `parseUsd`)
-- Tests: `apps/server/test/http-vr-fills.test.ts`
+Then, under the run lock: a trade date after today (New York) is `fill-date-in-future`; the split gate refuses `split-held` or `split-answered`, answered 409 ([the VR gate](../../shared/run-split-holds.md#the-vr-reading)); a change after which the share total of all the run's fills (whatever their dates: the books are not checked day by day; with an answer, the answered balance plus the fills dated on or after its day) is below 0 is `vr-negative-shares`; books that leave the safe integer range are `vr-too-large` (every later read would fail). A new fill is stored with source `manual`. An edit first needs the fill (404 before the body is read), then applies the same checks to the run's fills with this one replaced. A delete needs the fill and runs the gate (only `split-answered`: a held run may delete, so the owner can clear the fills an answer waits on) and the share and size checks without it.
+- Code: `apps/server/src/domain/vr/booking.ts` (`parseVrFillBody`, `checkNewVrFill`, `checkFillDate`, `checkTotal`, `checkBooks`, `addVrFill`, `editVrFill`, `deleteVrFill`), `apps/server/src/domain/split-gate.ts` (`vrSplitGate`), `packages/core/src/money.ts` (`feeCents`, `parseUsd`)
+- Tests: `apps/server/test/http-vr-fills.test.ts`, `apps/server/test/http-vr-split-gate.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-25-vr-core-design.md` (Books: Rules)
 
 ## Cash movements
@@ -41,7 +47,7 @@ A cash movement (`vr_cash_moves`) has a kind, a signed amount in cents, a date `
 - `withdraw`: below 0;
 - `adjust`: anything but 0 (dividends, interest and anything else that moves broker cash).
 
-An add reads the kind first (`invalid-kind` for any other value), then the amount (a whole number that fits an INT, with the kind's sign, else `invalid-amount`), the date (`invalid-date`, then `cash-date-in-future` for a day after today), the note (a string of at most 255 characters, else `invalid-note`; an empty one is stored as null), and only then refuses `open` with `vr-open-required`. An edit keeps the movement's kind and checks the amount against it. Under the run lock every add, edit and delete checks that the books stay in the safe integer range (`vr-too-large`); a negative Pool is allowed. The route lists the movements newest first, each with `beforeCycle`.
+An add reads the kind first (`invalid-kind` for any other value), then the amount (a whole number that fits an INT, with the kind's sign, else `invalid-amount`), the date (`invalid-date`, then `cash-date-in-future` for a day after today), the note (a string of at most 255 characters, else `invalid-note`; an empty one is stored as null), and only then refuses `open` with `vr-open-required`. An edit keeps the movement's kind and checks the amount against it. Under the run lock every add, edit and delete checks that the books stay in the safe integer range (`vr-too-large`); a negative Pool is allowed. A cash movement is money and is never gated by a split: it is writable on any date, held or answered, and its books are read through the answers. The route lists the movements newest first, each with `beforeCycle`.
 - Code: `apps/server/src/domain/vr/booking.ts` (`parseCashFields`, `addVrCash`, `editVrCash`, `deleteVrCash`), `apps/server/src/db/schema-vr.ts` (`vrCashMoves`), `apps/server/src/domain/vr/view.ts` (`cashView`)
 - Tests: `apps/server/test/http-vr-cash.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-25-vr-core-design.md` (Books)

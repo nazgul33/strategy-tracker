@@ -8,7 +8,9 @@ import { renderVrBuyInstruction, renderVrCycle } from '@st/telegram/vr'
 import { CHOICE_TTL_MS } from '../domain/capture-choice'
 import { withRunLock } from '../domain/run-lock'
 import type { DayRepoSurface } from '../domain/repo-types'
+import type { RunSplitAnswerRow } from '../domain/run-split-types'
 import type { NewVrCashMove, NewVrCycle, VrCycleRow, VrFillRow, VrRunRow } from '../domain/vr/repo-types'
+import { vrSplitsOf } from '../domain/vr/split-read'
 import { ladderOf, toEngineFill } from '../domain/vr/view'
 import { fetchClose, type CheckedClose } from './close'
 import type { DayDeps } from './day'
@@ -16,7 +18,7 @@ import { notifyDay } from './notify'
 
 type Decision =
   | { kind: 'vr-buy'; targetCents: number }
-  | { kind: 'vr-cycle'; cycle: VrCycleRow; books: VrBooks; fills: VrFillRow[] }
+  | { kind: 'vr-cycle'; cycle: VrCycleRow; books: VrBooks; fills: VrFillRow[]; answers: RunSplitAnswerRow[] }
 // Something is due this morning but there is no usable close to act on.
 const NEEDS_CLOSE = 'needs-close'
 // Something is due, but screenshot fills wait for a decision, so the books are not final.
@@ -81,7 +83,8 @@ async function decide(repos: DayRepoSurface, run: VrRunRow, today: ISODate, fetc
   const fills = await repos.vrFillRepo.listForRun(run.id)
   const moves = await repos.vrCashRepo.listForRun(run.id)
   const latest = await repos.vrCycleRepo.latest(run.id)
-  const books = vrBooks(fills.map(toEngineFill), moves)
+  const answers = await repos.runSplitRepo.listForRun(run.id)
+  const books = vrBooks(fills.map(toEngineFill), moves, vrSplitsOf(answers))
   const openFillId = fills.reduce((max, f) => Math.max(max, f.id), 0)
   const waiting = await repos.vrPendingRepo.countPending(run.id)
   // A Telegram screenshot still waiting for its strategy may turn into fills dated before this cycle's start, so it holds every VR run.
@@ -92,7 +95,7 @@ async function decide(repos: DayRepoSurface, run: VrRunRow, today: ISODate, fetc
     await repos.vrCycleRepo.open(cycle, deposit)
     const row = await repos.vrCycleRepo.latest(run.id)
     if (!row) throw new Error('cycle missing after open')
-    return { kind: 'vr-cycle', cycle: row, books, fills }
+    return { kind: 'vr-cycle', cycle: row, books, fills, answers }
   }
 
   // Waiting fills hold every step that acts on the books, before the close is looked at.
@@ -142,7 +145,7 @@ function render(d: Decision, run: VrRunRow, fetched: CheckedClose, lang: DayDeps
   }
   const c = d.cycle
   const holds = c.openShares > 0
-  const ladder = holds ? ladderOf(c, d.books.shares, d.fills) : { buy: [], sell: [] }
+  const ladder = holds ? ladderOf(c, d.books.shares, d.fills, d.answers) : { buy: [], sell: [] }
   const chunks = renderVrCycle({
     runId: run.id, name: run.name, ticker: run.ticker, seq: c.seq, startDate: c.startDate, endDate: addDays(c.scheduledStart, VR_CYCLE_DAYS - 1),
     lastClose: fetched.close, lastCloseDate: fetched.closeDate,
