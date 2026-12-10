@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, it, expect, spyOn, type Mock } from 'bun:test'
 import type { SplitEvent } from '@st/market-data'
 import type { PendingSplitRow } from '../src/domain/repo-types'
+import { makeSplitRecorder } from '../src/market/splits'
+import { cycleStartsOf } from '../src/wire/split-cycles'
+import { ibRunInput } from './ib-day-fixture'
 import { quietly, setup, SPLIT } from './split-recorder-fixture'
 
 // today 2026-12-16: the tenth trading day before it is 2026-12-02
@@ -139,5 +142,35 @@ describe('makeSplitRecorder: which records are announced', () => {
     soft.f.pendingSplits.push(row({ quiet: true }))
     await soft.record('AAA', [ev('2026-11-02')], { quiet: false })
     expect(announces(soft)).toEqual({ '2026-11-02': false })
+  })
+
+  // today 2026-12-16: 2026-11-24 is the fifteenth trading day before it, well outside the ten that count as recent
+  it('a split 15 trading days old dated on the IB run\'s latest cycle start is announced; one day before it, with no other reason, is quiet', async () => {
+    const s = await setup(from)
+    s.cycles.starts = ['2026-11-24']
+    s.provider.splits = [ev('2026-11-23'), ev('2026-11-24'), SPLIT]
+
+    await s.record('AAA', [SPLIT])
+
+    expect(announces(s)).toEqual({ '2026-11-23': false, '2026-11-24': true, [SPLIT.date]: true })
+  })
+
+  it('a paused run counts like an active one', async () => {
+    for (const status of ['active', 'paused'] as const) {
+      const s = await setup(from)
+      const runId = await s.f.repos.ibRunRepo.create(ibRunInput('AAA', 'Aa', '2026-11-24'))
+      s.f.ib.cycles[0]!.startDate = '2026-11-24'
+      await s.f.repos.ibRunRepo.updateStatus(runId, status, null)
+      s.provider.splits = [ev('2026-11-23'), ev('2026-11-24'), SPLIT]
+      const told: [string, boolean][] = []
+      const record = makeSplitRecorder({
+        fetchBars: s.fetchBars, repos: s.f.repos, today: () => s.today, cycleStarts: cycleStartsOf(s.f.repos),
+        onRecorded: async (split, ctx) => { told.push([split.effectiveOn, ctx.announce]) },
+      })
+
+      await record('AAA', [SPLIT])
+
+      expect(Object.fromEntries(told)).toEqual({ '2026-11-23': false, '2026-11-24': true, [SPLIT.date]: true })
+    }
   })
 })

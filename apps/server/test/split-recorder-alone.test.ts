@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, it, expect, spyOn, type Mock } from 'bun:test'
 import type { SplitEvent } from '@st/market-data'
 import { makeSplitRecorder } from '../src/market/splits'
-import { setup, SPLIT } from './split-recorder-fixture'
+import { quietly, setup, SPLIT } from './split-recorder-fixture'
 import { setup as noticeSetup } from './split-notice-fixture'
 import { makeFakes } from './http-fakes'
 
@@ -68,5 +68,37 @@ describe('makeSplitRecorder: a split recorded alone', () => {
     expect(told).toEqual(['2026-12-08'])
     expect(n.sent).toEqual([])
     expect(n.rows).toEqual([])
+  })
+
+  it('an alone split that an IB run\'s cycle assumes is announced (refreshed false); one before every cycle stays silent with its log line', async () => {
+    const assumed = await setup({ from: '2026-12-15', to: '2026-12-16', today: '2026-12-17' })
+    assumed.cycles.starts = ['2026-12-10', '2026-12-16']
+
+    await assumed.record('AAA', [SPLIT])
+
+    expect(assumed.cycles.reads).toBe(1)
+    expect(assumed.contexts).toEqual([{ replacedOwner: false, refreshed: false, announce: true, alone: true, older: [], amendedFrom: null }])
+    expect(log.mock.calls).toEqual([])
+
+    const before = await setup({ from: '2026-12-15', to: '2026-12-16', today: '2026-12-17' })
+    before.cycles.starts = ['2026-12-16']
+
+    await before.record('AAA', [SPLIT])
+
+    expect(before.cycles.reads).toBe(1)
+    expect(before.contexts).toMatchObject([{ announce: false, alone: true }])
+    expect(log.mock.calls.map((c) => c.join(' '))).toEqual(['[splits] AAA: recorded the split of 2026-12-15 with no stored price before it; no notice'])
+  })
+
+  it('an alone split with starts that cannot be read is announced', async () => {
+    const s = await setup({ from: '2026-12-15', to: '2026-12-16', today: '2026-12-17' })
+    s.cycles.fail = true
+
+    const { logged } = await quietly(() => s.record('AAA', [SPLIT]))
+
+    expect(logged).toBe(1)
+    expect(s.cycles.reads).toBe(1)
+    expect(s.contexts).toMatchObject([{ announce: true, alone: true }])
+    expect(log.mock.calls).toEqual([])
   })
 })

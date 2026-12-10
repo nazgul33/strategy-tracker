@@ -12,8 +12,10 @@ const HEAD_EN = 'TQQQ: the provider reports a 2-for-1 split on 2026-12-08. The s
 const HEAD_KO = 'TQQQ: 가격 제공처가 2026-12-08에 2대 1 분할을 보고했습니다. 저장된 가격을 새로 받았습니다.'
 const REPLACED_EN = 'TQQQ: the provider now reports a 2-for-1 split on 2026-12-08. It replaces the split entered by hand. The stored prices were refreshed.'
 const REPLACED_KO = 'TQQQ: 가격 제공처가 이제 2026-12-08의 2대 1 분할을 보고합니다. 직접 입력한 분할을 대체했고, 저장된 가격을 새로 받았습니다.'
-const IB_EN = 'IB runs assume it until you answer: #200001 Tq, #200003 Tq two.'
-const IB_KO = 'IB 런은 답하기 전까지 분할을 가정합니다: #200001 Tq, #200003 Tq two.'
+const HINT_EN = ' Answer on the run\'s page, or with "Split as assumed" under its next orders message.'
+const HINT_KO = ' 런 페이지에서 답하거나, 다음 주문 메시지 아래의 "가정대로 분할" 버튼으로 답하세요.'
+const IB_EN = `IB runs assume it until you answer: #200001 Tq, #200003 Tq two.${HINT_EN}`
+const IB_KO = `IB 런은 답하기 전까지 분할을 가정합니다: #200001 Tq, #200003 Tq two.${HINT_KO}`
 const OTHER_EN = 'MR and VR runs are not adjusted for splits; check their books: #7 Mr, #100002 Vr.'
 const OTHER_KO = 'MR과 VR 런은 분할을 반영하지 않습니다. 장부를 확인하세요: #7 Mr, #100002 Vr.'
 const NONE_EN = 'No active or paused run trades it.'
@@ -97,16 +99,16 @@ describe('renderSplitRecorded', () => {
     const v = view({ ticker: 'SQQQ', effectiveOn: '2027-01-12', numerator: 1, denominator: 10, ib: [{ id: 200002, name: 'Sq' }] })
     expect(renderSplitRecorded(v, 'en')).toBe([
       'SQQQ: the provider reports a 1-for-10 split on 2027-01-12. The stored prices were refreshed.',
-      'IB runs assume it until you answer: #200002 Sq.',
+      `IB runs assume it until you answer: #200002 Sq.${HINT_EN}`,
     ].join('\n'))
     expect(renderSplitRecorded(v, 'ko')).toBe([
       'SQQQ: 가격 제공처가 2027-01-12에 1대 10 분할을 보고했습니다. 저장된 가격을 새로 받았습니다.',
-      'IB 런은 답하기 전까지 분할을 가정합니다: #200002 Sq.',
+      `IB 런은 답하기 전까지 분할을 가정합니다: #200002 Sq.${HINT_KO}`,
     ].join('\n'))
   })
 
   test('a run name that looks like a placeholder is shown as it is', () => {
-    expect(renderSplitRecorded(view({ ib: [{ id: 200001, name: '{ticker}' }] }), 'en')).toBe([HEAD_EN, 'IB runs assume it until you answer: #200001 {ticker}.'].join('\n'))
+    expect(renderSplitRecorded(view({ ib: [{ id: 200001, name: '{ticker}' }] }), 'en')).toBe([HEAD_EN, `IB runs assume it until you answer: #200001 {ticker}.${HINT_EN}`].join('\n'))
   })
 })
 

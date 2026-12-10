@@ -244,7 +244,14 @@ export const CATALOG: Record<string, MsgEntry> = {
     en: '{ticker}: the provider now reports a {num}-for-{den} split on {date}. It replaces the split entered by hand. The stored prices were refreshed.',
     ko: '{ticker}: 가격 제공처가 이제 {date}의 {num}대 {den} 분할을 보고합니다. 직접 입력한 분할을 대체했고, 저장된 가격을 새로 받았습니다.',
   },
-  'split-recorded-ib': { en: 'IB runs assume it until you answer: {list}.', ko: 'IB 런은 답하기 전까지 분할을 가정합니다: {list}.' },
+  'split-recorded-ib': {
+    en: 'IB runs assume it until you answer: {list}. Answer on the run\'s page, or with "Split as assumed" under its next orders message.',
+    ko: 'IB 런은 답하기 전까지 분할을 가정합니다: {list}. 런 페이지에서 답하거나, 다음 주문 메시지 아래의 "가정대로 분할" 버튼으로 답하세요.',
+  },
+  'split-recorded-runs-unknown': {
+    en: 'The runs on this ticker could not be listed. An Infinite Buying run on it assumes the split until you answer it on the run\'s page.',
+    ko: '이 종목의 런 목록을 읽지 못했습니다. 이 종목의 무한매수 런은 런 페이지에서 답하기 전까지 분할을 가정합니다.',
+  },
   'split-recorded-ib-answered': {
     en: 'IB runs that already have an answer for that day keep it: {list}.',
     ko: '그날에 이미 답이 있는 IB 런은 그 답을 유지합니다: {list}.',

@@ -28,7 +28,10 @@ export interface RecordedContext {
   refreshed: boolean
   /** False: the merge and after-split steps run, the notice sends nothing. */
   announce: boolean
-  /** No stored price is dated before the record, it replaced no owner's row and amended no ratio: the steps run, `announce` is false and the summary leaves it out. */
+  /**
+   * No stored price is dated before the record, it replaced no owner's row and amended no ratio: the steps run and the summary leaves it out.
+   * `announce` is true only when an active or paused IB run's latest cycle began on or before the split's day (or the cycle starts could not be read).
+   */
   alone: boolean
   /** The quiet members of the group, oldest first, on the one member whose notice carries the summary line; [] elsewhere. */
   older: { effectiveOn: ISODate; numerator: number; denominator: number }[]
@@ -51,7 +54,8 @@ export interface SplitRecorderDeps {
    * Called for every written member. `ctx.announce` says whether the owner is told: a record that changed something the owner holds
    * (a stored price is dated before it, it replaced a split the owner had entered by hand (`ctx.replacedOwner`), or it amended a provider's
    * row of another ratio (`ctx.amendedFrom`)) is announced when recent or current, else quiet; a quiet record runs the steps and sends no
-   * notice. A split recorded with nothing stored before it, no owner's row to replace and no ratio amended is `ctx.alone`: the steps run, no notice.
+   * notice. A split recorded with nothing stored before it, no owner's row to replace and no ratio amended is `ctx.alone`: the steps run, and the
+   * notice is sent only when an IB run's latest cycle assumes it.
    */
   onRecorded?: (split: NewPriceSplit, ctx: RecordedContext) => Promise<void>
 }
@@ -230,15 +234,22 @@ export function makeSplitRecorder(deps: SplitRecorderDeps): RecordSplits {
         const alone = !storedBefore && !replacedOwner && !amended
         const split = members.find((m) => m.effectiveOn === write.effectiveOn)!
         const member = group.find((m) => m.event.date === write.effectiveOn)!
-        // The cycle starts are read only for a member the other rules leave quiet; a member recorded alone is never announced.
-        let announce = !alone && (replacedOwner || amended || announced(member, write.effectiveOn, recentFrom, []))
-        if (!alone && !announce) announce = announced(member, write.effectiveOn, recentFrom, await readStarts())
+        // The cycle starts are read only for a member the other rules leave quiet. A member recorded alone is announced only when an IB run's
+        // cycle assumes it (or the starts cannot be read), however recent it is.
+        let announce: boolean
+        if (alone) {
+          const cycleStarts = await readStarts()
+          announce = cycleStarts === null || cycleStarts.some((start) => write.effectiveOn >= start)
+        } else {
+          announce = replacedOwner || amended || announced(member, write.effectiveOn, recentFrom, [])
+          if (!announce) announce = announced(member, write.effectiveOn, recentFrom, await readStarts())
+        }
         follow.push({ split, origin: member.origin, ctx: { replacedOwner, refreshed: refreshFrom !== null && storedBefore, announce, alone, older: [], amendedFrom: write.amendedFrom } })
       }
       follow.sort((a, b) => (a.split.effectiveOn < b.split.effectiveOn ? -1 : a.split.effectiveOn > b.split.effectiveOn ? 1 : 0))
       addSummary(follow)
       for (const { split, ctx } of follow) {
-        if (ctx.alone) console.log(`[splits] ${ticker}: recorded the split of ${split.effectiveOn} with no stored price before it; no notice`)
+        if (ctx.alone && !ctx.announce) console.log(`[splits] ${ticker}: recorded the split of ${split.effectiveOn} with no stored price before it; no notice`)
         else if (!ctx.announce) console.log(`[splits] ${ticker}: recorded the split of ${split.effectiveOn} quietly (older than ten trading days and before every IB run's current cycle)`)
       }
       for (const { split, ctx } of follow) {

@@ -1,5 +1,5 @@
 import { describe, test, expect } from 'bun:test'
-import { HEAD, logged, NONE, setup, SPLIT, type Run } from './split-notice-fixture'
+import { HEAD, HINT, HINT_KO, logged, NONE, RUNS_UNKNOWN, setup, SPLIT, type Run } from './split-notice-fixture'
 import { ctxOf } from './recorded-ctx'
 
 describe('makeSplitNotice', () => {
@@ -26,7 +26,7 @@ describe('makeSplitNotice', () => {
     await s.notice(SPLIT, ctxOf(false))
     expect(s.sent).toEqual([['c1', [
       HEAD,
-      'IB runs assume it until you answer: #200001 Ib active, #200003 Ib paused.',
+      `IB runs assume it until you answer: #200001 Ib active, #200003 Ib paused.${HINT}`,
       'MR and VR runs are not adjusted for splits; check their books: #1 Mr active, #3 Mr paused, #100001 Vr active.',
     ].join('\n')]])
   })
@@ -44,7 +44,7 @@ describe('makeSplitNotice', () => {
   test('stores one notification of kind price-split with no run', async () => {
     const s = setup({ ib: [{ id: 200001, name: 'Tq', ticker: 'TQQQ', status: 'active' }] })
     await s.notice(SPLIT, ctxOf(false))
-    const text = `${HEAD}\nIB runs assume it until you answer: #200001 Tq.`
+    const text = `${HEAD}\nIB runs assume it until you answer: #200001 Tq.${HINT}`
     expect(s.rows).toEqual([{ runId: null, chatId: 'c1', text }])
     expect(s.sent).toEqual([['c1', text]])
   })
@@ -76,7 +76,7 @@ describe('makeSplitNotice', () => {
     await s.notice({ ...SPLIT, ticker: ' tqqq ' }, ctxOf(false))
     expect(s.sent).toEqual([['c1', [
       HEAD,
-      'IB runs assume it until you answer: #200001 Ib.',
+      `IB runs assume it until you answer: #200001 Ib.${HINT}`,
       'MR and VR runs are not adjusted for splits; check their books: #1 Mr.',
     ].join('\n')]])
   })
@@ -95,7 +95,7 @@ describe('makeSplitNotice', () => {
     await s.notice(SPLIT, ctxOf(false))
     expect(s.sent).toEqual([['c1', [
       'TQQQ: 가격 제공처가 2026-12-08에 2대 1 분할을 보고했습니다. 저장된 가격을 새로 받았습니다.',
-      'IB 런은 답하기 전까지 분할을 가정합니다: #200001 Tq.',
+      `IB 런은 답하기 전까지 분할을 가정합니다: #200001 Tq.${HINT_KO}`,
     ].join('\n')]])
   })
 
@@ -121,7 +121,7 @@ describe('makeSplitNotice', () => {
       await s.notice(SPLIT, ctxOf(false))
       expect(s.sent).toEqual([['c1', [
         HEAD,
-        `${ASSUME}#200001 Open.`,
+        `${ASSUME}#200001 Open.${HINT}`,
         `${KEEP}#200003 Fixed, #200004 Denied, #200006 Same ratio.`,
         `${MISMATCH}#200005 Other ratio (3-for-2).`,
         'MR and VR runs are not adjusted for splits; check their books: #1 Mr.',
@@ -140,7 +140,7 @@ describe('makeSplitNotice', () => {
         },
       })
       await s.notice(SPLIT, ctxOf(false))
-      expect(s.sent).toEqual([['c1', [HEAD, `${ASSUME}#200001 Cash, #200002 Day off.`, `${KEEP}#200003 Newest.`].join('\n')]])
+      expect(s.sent).toEqual([['c1', [HEAD, `${ASSUME}#200001 Cash, #200002 Day off.${HINT}`, `${KEEP}#200003 Newest.`].join('\n')]])
     })
 
     test('answered runs alone: neither the assume line nor the none line', async () => {
@@ -157,7 +157,7 @@ describe('makeSplitNotice', () => {
       await s.notice(SPLIT, ctxOf(true))
       expect(s.sent).toEqual([['c1', [
         'TQQQ: the provider now reports a 2-for-1 split on 2026-12-08. It replaces the split entered by hand. The stored prices were refreshed.',
-        `${ASSUME}#200002 Sibling.`,
+        `${ASSUME}#200002 Sibling.${HINT}`,
         `${MISMATCH}#200001 Entered (3-for-2).`,
       ].join('\n')]])
     })
@@ -170,7 +170,7 @@ describe('makeSplitNotice', () => {
       })
       const errors = await logged(() => s.notice(SPLIT, ctxOf(false)))
       expect(errors).toEqual([['[splits] split notice: the corrections of an IB run could not be read:', 200001, 'TQQQ', '2026-12-08', 'Error: db-down']])
-      expect(s.sent).toEqual([['c1', [HEAD, `${ASSUME}#200001 Unread.`, `${KEEP}#200002 Fixed.`].join('\n')]])
+      expect(s.sent).toEqual([['c1', [HEAD, `${ASSUME}#200001 Unread.${HINT}`, `${KEEP}#200002 Fixed.`].join('\n')]])
     })
 
     test('the three lines in Korean', async () => {
@@ -180,7 +180,7 @@ describe('makeSplitNotice', () => {
       })
       await s.notice(SPLIT, ctxOf(false))
       expect(s.sent[0]![1].split('\n').slice(1)).toEqual([
-        'IB 런은 답하기 전까지 분할을 가정합니다: #200001 Open.',
+        `IB 런은 답하기 전까지 분할을 가정합니다: #200001 Open.${HINT_KO}`,
         '그날에 이미 답이 있는 IB 런은 그 답을 유지합니다: #200002 Fixed.',
         '다른 비율로 답한 IB 런이 있습니다. 답을 취소하고 다시 답하거나 수량과 가격을 수정하세요: #200003 Other ratio (3-for-2).',
       ])
@@ -188,7 +188,7 @@ describe('makeSplitNotice', () => {
   })
 
   for (const strategy of ['mr', 'vr', 'ib'] as const) {
-    test(`when the ${strategy} runs cannot be listed, the head line is sent alone and the failure is logged`, async () => {
+    test(`when the ${strategy} runs cannot be listed, the head line and the runs-unknown line are sent and the failure is logged`, async () => {
       const s = setup({
         failList: strategy,
         mr: [{ id: 1, name: 'Mr', ticker: 'TQQQ', status: 'active' }],
@@ -197,8 +197,8 @@ describe('makeSplitNotice', () => {
       })
       const errors = await logged(() => s.notice(SPLIT, ctxOf(false)))
       expect(errors).toEqual([['[splits] split notice: the runs could not be listed:', 'TQQQ', '2026-12-08', 'Error: db-down']])
-      expect(s.sent).toEqual([['c1', HEAD]])
-      expect(s.rows).toEqual([{ runId: null, chatId: 'c1', text: HEAD }])
+      expect(s.sent).toEqual([['c1', `${HEAD}\n${RUNS_UNKNOWN}`]])
+      expect(s.rows).toEqual([{ runId: null, chatId: 'c1', text: `${HEAD}\n${RUNS_UNKNOWN}` }])
     })
   }
 })
