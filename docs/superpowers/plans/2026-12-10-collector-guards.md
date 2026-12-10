@@ -27,9 +27,10 @@ change under `packages/`.
 - Same change rule (AGENTS.md): each task updates the agent docs its behaviour belongs to, in the same commit; `bun test scripts/agentic-docs.test.ts`
   must pass after every task (every `Code:` symbol must occur in its file; every backticked path must exist).
 - Commit style `feat|fix|docs|test|refactor|chore:`; one commit per task at least.
-- The DB suite and the smoke need the test database:
-  `docker run -d --name st-mariadb-test -e MARIADB_ROOT_PASSWORD=test -e MARIADB_DATABASE=st_test -p 127.0.0.1:3307:3306 mariadb:11`
-  (the controller starts it; an implementer that finds it down reports BLOCKED instead of skipping those runs).
+- The DB suite and the smoke need the test database server at `mysql://root:test@127.0.0.1:3307` (up; an implementer that finds it down reports
+  BLOCKED instead of skipping those runs). No test may rely on what a database already holds: from Task 0 on, every `bun test` session with
+  `TEST_DATABASE_URL` runs in a scratch `st_t_*` database it creates, migrates and drops, and `scripts/e2e.ts` in its own `st_e2e_*`. A new DB
+  test seeds every row it reads.
 
 ## Review Focus
 
@@ -44,6 +45,41 @@ change under `packages/`.
 5. **A held ticker's `5d` answer that compares nothing while a fitting split is recorded**: stays `terms-changed` (C3); the `60d` releases. Test in Task 2.
 
 ---
+
+### Task 0: Every DB test session runs in a scratch database it creates and drops (#150, first item; the owner's rule of 2026-12-10)
+
+The owner's rule: no test relies on what is in the test database; every automated test session creates a new database, pushes the records its
+tests need and drops the database at the end. `scripts/e2e.ts` and five suites already do (`st_e2e_*`, `st_janitor_*`, `st_simlist_*`,
+`st_mrsplit_*`, `st_mig42_*`, and `db-split-calendar.test.ts`'s); the other DB-gated files write into the database `TEST_DATABASE_URL` names
+(`st_test`, about 6,100 leftover runs). Bun runs every test file of one `bun test` in one process, and a preload's global `afterAll` runs once
+after the last file (checked on Bun 1.4.5), so one preload covers the whole session.
+
+**Files:**
+- Create: `bunfig.toml` (repo root: `[test]` `preload = ["./scripts/test-db-session.ts"]`)
+- Create: `scripts/test-db-session.ts`
+- Test: `apps/server/test/db-session-scratch.test.ts` (new, DB-gated)
+- Docs: `docs/agentic_dev/testing/unit-and-db.md` (the DB-gated suites' section), `AGENTS.md` (the Test matrix paragraph after the table: the
+  DB suite now runs in an `st_t_*` scratch database of its own, like the smoke)
+
+**Interfaces:**
+- Produces: when `TEST_DATABASE_URL` is set at preload, `process.env.TEST_DATABASE_URL` points to the session's scratch database for every test
+  file; the original URL is kept in `process.env.TEST_DATABASE_SERVER_URL`. Without `TEST_DATABASE_URL` the preload does nothing.
+
+- [ ] **Step 1: Write the failing test** `db-session-scratch.test.ts` (`describeIf` as the other DB files): `'the DB suite runs in a scratch
+  database of its own'`: `SELECT DATABASE()` over `getDb(process.env.TEST_DATABASE_URL!)` starts with `st_t_`, and its `strategy_runs` table
+  exists (migrated); `process.env.TEST_DATABASE_SERVER_URL` is set.
+- [ ] **Step 2: Run** `TEST_DATABASE_URL=mysql://root:test@127.0.0.1:3307/st_test bun test apps/server/test/db-session-scratch.test.ts`. Expected: FAIL (`st_test`).
+- [ ] **Step 3: Implement** `scripts/test-db-session.ts`: when `TEST_DATABASE_URL` is set, connect to its server, drop any `st_t_%` database
+  whose name stamp is more than 24 hours old (the leftovers of a killed session; younger ones may be another worktree's live session), create
+  `st_t_<yyyymmddHHMMss>_<pid>`, run `applyMigrations` on it (`apps/server/src/db/client.ts`; the session runs from the repo root), set the two
+  env variables, and register a global `afterAll` that closes the pools it opened and drops the database (`DROP DATABASE IF EXISTS`; a failure is
+  logged, never thrown). A failure before the tests start throws, so the run fails loudly instead of falling back to `st_test`.
+- [ ] **Step 4: Run** the test again (PASS), then the whole DB suite twice:
+  `TEST_DATABASE_URL=mysql://root:test@127.0.0.1:3307/st_test bun test` (0 fail both times), and check that no `st_t_%` database is left
+  (`SHOW DATABASES LIKE 'st\_t\_%'` answers nothing) and that `st_test`'s `strategy_runs` count did not change across the two runs.
+  A suite that relied on rows from an earlier run fails here: fix it to seed what it needs, and list it in the commit message.
+- [ ] **Step 5: Run** `bun test` without `TEST_DATABASE_URL` (unchanged: the DB files skip) and `bun test scripts/agentic-docs.test.ts`.
+- [ ] **Step 6: Commit** `test: every DB test session runs in a scratch database it creates and drops (#150)`
 
 ### Task 1: A change of terms is a majority up to any differing day, at the collector's line of 1.1 (decisions 1, 2, 3)
 
@@ -251,7 +287,8 @@ change under `packages/`.
 
 - [ ] **Step 1: Write the followups** in the shape of `docs/superpowers/followups/2026-12-10-candle-health-followups.md`: what was built per
   item (with the tests that prove it), the tests changed in Task 1 and why, the known limits, the smoke change, the deploy notes of the spec,
-  "Left open" (G15 for #158; #192 untouched), and the issue closing list: **Closes #189**, **Closes #196** (C6), each item's evidence.
+  "Left open" (G15 for #158; #192 untouched), and the issue closing list: **Closes #189**, **Closes #196** (C6), each item's evidence;
+  **Refs #150** (Task 0 builds its first item; its second, the console line of `day-close-catchup.test.ts`, stays open).
 - [ ] **Step 2: Docs** as listed. Run `bun test scripts/agentic-docs.test.ts`. Expected: PASS.
 - [ ] **Step 3: Full verification** from the worktree root: `bun test` (0 fail), `bun run typecheck` (clean),
   `TEST_DATABASE_URL=mysql://root:test@127.0.0.1:3307/st_test bun test` (0 fail),
