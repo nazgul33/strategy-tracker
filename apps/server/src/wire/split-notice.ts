@@ -11,6 +11,7 @@ import type { RecordedContext } from '../market/splits'
 import { broadcastNotice, type BroadcastDeps } from './broadcast'
 import { todayEt } from './deps'
 import { cycleAssumes } from './split-cycles'
+import { mrVrSplitGroups, type MrVrSplitGroups, type SplitNoticeHoldRepos } from './split-notice-holds'
 
 interface RunLine { id: number; name: string; ticker: string; status: string; createdAt?: string }
 interface RunLister { list(): Promise<RunLine[]> }
@@ -24,6 +25,8 @@ export interface SplitNoticeDeps {
     priceSplitRepo: Pick<PriceSplitRepo, 'listForTicker'>; notificationRepo: BroadcastDeps<null>['notificationRepo']
     /** Both given: the notice says when the split calendar, read in the last two days, lists no entry near the split's day. */
     splitCalendarRepo?: Pick<SplitCalendarRepo, 'listForTicker'>; settingsRepo?: { getAll(): Promise<Record<string, string>> }
+    /** With the calendar repository and the settings too: the notice names the MR and VR runs held for the split and those that answered it. */
+    runSplitRepo?: SplitNoticeHoldRepos['runSplitRepo']
   }
   /** The clock the calendar's last read is aged by; the real time by default. */
   now?: () => Date
@@ -46,8 +49,8 @@ function tradingDaysApart(a: ISODate, b: ISODate, limit: number): number {
 }
 
 // The split recorder's `onRecorded`: one system notice per recorded split, naming the active and paused runs on the
-// ticker. An Infinite Buying run assumes the split unless it already has an answer for that day; mean-reversion and VR
-// runs have no split handling, so the owner is pointed at their books. Never rejects.
+// ticker. An Infinite Buying run assumes the split unless it already has an answer for that day; a mean-reversion or VR run
+// is held until the owner answers (`held`), or has answered (`answered`, `answerDiffers`). Never rejects.
 export function makeSplitNotice(deps: SplitNoticeDeps): (split: NewPriceSplit, ctx: RecordedContext) => Promise<void> {
   const { repos } = deps
 
@@ -123,6 +126,14 @@ export function makeSplitNotice(deps: SplitNoticeDeps): (split: NewPriceSplit, c
     return runs.filter((_, i) => !dropped[i])
   }
 
+  /** The MR and VR runs by their hold and their answer; with no hold reads given, none is named. */
+  async function otherGroups(runs: RunLine[], split: NewPriceSplit): Promise<MrVrSplitGroups> {
+    const { splitCalendarRepo, settingsRepo, runSplitRepo } = repos
+    if (!splitCalendarRepo || !settingsRepo || !runSplitRepo) return { held: [], answered: [], answerDiffers: [] }
+    const holdRepos = { priceSplitRepo: repos.priceSplitRepo, splitCalendarRepo, settingsRepo, runSplitRepo }
+    return mrVrSplitGroups(holdRepos, runs, split, { today: todayEt(deps.now?.() ?? new Date()), lang: deps.lang })
+  }
+
   return async (split, ctx) => {
     if (!ctx.announce) return
     const { replacedOwner, refreshed, amendedFrom } = ctx
@@ -131,8 +142,6 @@ export function makeSplitNotice(deps: SplitNoticeDeps): (split: NewPriceSplit, c
     const onTicker = (runs: RunLine[]): RunLine[] =>
       runs.filter((r) => (r.status === 'active' || r.status === 'paused') && normTicker(r.ticker) === ticker).sort((a, b) => a.id - b.id)
     const named = (runs: RunLine[]): Run[] => runs.map((r) => ({ id: r.id, name: r.name }))
-    /** An MR or VR run created after the split's day assumes nothing of it. */
-    const existed = (r: RunLine): boolean => r.createdAt === undefined || r.createdAt.slice(0, 10) <= split.effectiveOn
 
     let view: SplitRecordedView | null = null
     try {
@@ -142,10 +151,10 @@ export function makeSplitNotice(deps: SplitNoticeDeps): (split: NewPriceSplit, c
       const ibOnTicker = onTicker(ib)
       const otherOnTicker = [...onTicker(mr), ...onTicker(vr)]
       const ibRuns = await ibStillAssuming(named(ibOnTicker), split)
-      const other = otherOnTicker.filter(existed)
-      const affected = ibRuns.length + other.length
+      const others = await otherGroups(otherOnTicker, split)
+      const affected = ibRuns.length + others.held.length + others.answered.length + others.answerDiffers.length
       view = {
-        ...head, ...(await ibGroups(ibRuns, split)), other: named(other), nearOwnerSplit: near, notOnCalendar: await notOnCalendar(split),
+        ...head, ...(await ibGroups(ibRuns, split)), ...others, nearOwnerSplit: near, notOnCalendar: await notOnCalendar(split),
         older: ctx.older, noneAffected: affected === 0 && ibOnTicker.length + otherOnTicker.length > 0,
       }
     } catch (e) {

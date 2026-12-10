@@ -28,7 +28,7 @@ const LAST = prevTradingDay(DAY)
 type Head = Pick<SplitRecordedView, 'ticker' | 'effectiveOn' | 'numerator' | 'denominator'> & Partial<SplitRecordedView>
 /** The notice of a split of a ticker no run trades, as the story's notice words it (the prices refreshed, no summary unless given). */
 const notice = (head: Head): string =>
-  renderSplitRecorded({ replacedOwner: false, refreshed: true, ib: [], ibAnswered: [], ibMismatch: [], other: [], nearOwnerSplit: null, older: [], ...head }, 'en')
+  renderSplitRecorded({ replacedOwner: false, refreshed: true, ib: [], ibAnswered: [], ibMismatch: [], held: [], answerDiffers: [], nearOwnerSplit: null, older: [], ...head }, 'en')
 
 export async function checkSplitRecorder(s: Story): Promise<void> {
   const { c, k, repos } = s

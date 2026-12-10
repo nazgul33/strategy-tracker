@@ -5,6 +5,7 @@ import { ctxOf } from './recorded-ctx'
 describe('makeSplitNotice', () => {
   test('names the IB runs and the MR and VR runs of the ticker, active and paused only', async () => {
     const s = setup({
+      hold: {},
       mr: [
         { id: 3, name: 'Mr paused', ticker: 'TQQQ', status: 'paused' },
         { id: 1, name: 'Mr active', ticker: 'TQQQ', status: 'active' },
@@ -27,7 +28,7 @@ describe('makeSplitNotice', () => {
     expect(s.sent).toEqual([['c1', [
       HEAD,
       `IB runs assume it until you answer: #200001 Ib active, #200003 Ib paused.${HINT}`,
-      'MR and VR runs are not adjusted for splits; check their books: #1 Mr active, #3 Mr paused, #100001 Vr active.',
+      'MR and VR runs on it are held until you answer: #1 Mr active, #3 Mr paused, #100001 Vr active. Answer on Telegram or on the run\'s page.',
     ].join('\n')]])
   })
 
@@ -70,6 +71,7 @@ describe('makeSplitNotice', () => {
 
   test('tickers are compared trimmed and upper-cased on both sides, and the notice shows the ticker that way', async () => {
     const s = setup({
+      hold: {},
       mr: [{ id: 1, name: 'Mr', ticker: ' tqqq', status: 'active' }],
       ib: [{ id: 200001, name: 'Ib', ticker: 'Tqqq ', status: 'paused' }],
     })
@@ -77,16 +79,16 @@ describe('makeSplitNotice', () => {
     expect(s.sent).toEqual([['c1', [
       HEAD,
       `IB runs assume it until you answer: #200001 Ib.${HINT}`,
-      'MR and VR runs are not adjusted for splits; check their books: #1 Mr.',
+      'MR and VR runs on it are held until you answer: #1 Mr. Answer on Telegram or on the run\'s page.',
     ].join('\n')]])
   })
 
   test('a record that replaced the owner\'s split says so', async () => {
-    const s = setup({ vr: [{ id: 100001, name: 'Vr', ticker: 'TQQQ', status: 'active' }] })
+    const s = setup({ hold: {}, vr: [{ id: 100001, name: 'Vr', ticker: 'TQQQ', status: 'active' }] })
     await s.notice({ ...SPLIT, numerator: 1, denominator: 4 }, ctxOf(true))
     expect(s.sent).toEqual([['c1', [
       'TQQQ: the provider now reports a 1-for-4 split on 2026-12-08. It replaces the split entered by hand. The stored prices were refreshed.',
-      'MR and VR runs are not adjusted for splits; check their books: #100001 Vr.',
+      'MR and VR runs on it are held until you answer: #100001 Vr. Answer on Telegram or on the run\'s page.',
     ].join('\n')]])
   })
 
@@ -108,6 +110,7 @@ describe('makeSplitNotice', () => {
 
     test('no answer, an answer that stands, and a split answer with another ratio each get their line, in that order', async () => {
       const s = setup({
+        hold: {},
         mr: [{ id: 1, name: 'Mr', ticker: 'TQQQ', status: 'active' }],
         ib: [ib(200006, 'Same ratio'), ib(200005, 'Other ratio', 'paused'), ib(200004, 'Denied'), ib(200003, 'Fixed'), ib(200002, 'Closed', 'closed'), ib(200001, 'Open')],
         corrections: {
@@ -124,7 +127,7 @@ describe('makeSplitNotice', () => {
         `${ASSUME}#200001 Open.${HINT}`,
         `${KEEP}#200003 Fixed, #200004 Denied, #200006 Same ratio.`,
         `${MISMATCH}#200005 Other ratio (3-for-2).`,
-        'MR and VR runs are not adjusted for splits; check their books: #1 Mr.',
+        'MR and VR runs on it are held until you answer: #1 Mr. Answer on Telegram or on the run\'s page.',
       ].join('\n')]])
       // a closed run is not listed, so its corrections are not read
       expect([...s.correctionReads].sort()).toEqual([200001, 200003, 200004, 200005, 200006])

@@ -10,8 +10,12 @@ export interface SplitRecordedView {
    * it already has for that day, `ibMismatch` answered with a split of another ratio (its own ratio is listed).
    */
   ib: Run[]; ibAnswered: Run[]; ibMismatch: (Run & { ratioNum: number; ratioDen: number })[]
-  /** The active and paused mean-reversion and VR runs on the ticker. */
-  other: Run[]
+  /** The active and paused mean-reversion and VR runs on the ticker that are held until the owner answers. */
+  held: Run[]
+  /** The MR and VR runs that answered the split with the ratio and day the provider recorded: their answer stands. Absent: none. */
+  answered?: Run[]
+  /** The MR and VR runs that answered with another ratio or day, or "no split"; `answered` and `recorded` are the two, as the text says them. */
+  answerDiffers: { run: Run; answered: string; recorded: string }[]
   /** The day of an owner's split recorded near this one, which may be the same split entered a day off; null for none. */
   nearOwnerSplit: string | null
   /** True when the split calendar was read lately and lists no entry near this split's day; absent or false says nothing. */
@@ -57,8 +61,11 @@ export function renderSplitRecorded(v: SplitRecordedView, lang: Lang): string {
     const list = v.ibMismatch.map((r) => `#${r.id} ${r.name} (${r.ratioNum}-for-${r.ratioDen})`).join(', ')
     lines.push(t('split-recorded-ib-mismatch', lang, { list }))
   }
-  if (v.other.length) lines.push(t('split-recorded-other', lang, { list: runList(v.other) }))
-  if (!v.ib.length && !v.ibAnswered.length && !v.ibMismatch.length && !v.other.length) lines.push(t(v.noneAffected === true ? 'split-recorded-none-affected' : 'split-recorded-none', lang))
+  if (v.held.length) lines.push(t('split-recorded-held', lang, { list: runList(v.held) }))
+  if (v.answered?.length) lines.push(t('split-recorded-answered', lang, { list: runList(v.answered) }))
+  for (const d of v.answerDiffers) lines.push(t('split-recorded-answer-differs', lang, { id: d.run.id, name: d.run.name, answered: d.answered, recorded: d.recorded }))
+  const listed = v.ib.length + v.ibAnswered.length + v.ibMismatch.length + v.held.length + (v.answered?.length ?? 0) + v.answerDiffers.length
+  if (listed === 0) lines.push(t(v.noneAffected === true ? 'split-recorded-none-affected' : 'split-recorded-none', lang))
   if (v.nearOwnerSplit !== null) lines.push(t('split-recorded-near-owner', lang, { date: v.nearOwnerSplit }))
   if (v.notOnCalendar === true) lines.push(t('split-recorded-not-on-calendar', lang))
   if (v.older?.length) {

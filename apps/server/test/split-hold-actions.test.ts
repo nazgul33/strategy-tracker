@@ -1,0 +1,138 @@
+import { describe, expect, test } from 'bun:test'
+import { serializeState } from '../src/domain/state-json'
+import { splitView } from '../src/domain/run-split-answer'
+import { makeSplitHoldActions } from '../src/wire/split-hold-actions'
+import { DAY, TODAY, mrWorld, vrWorld } from './run-split-answer-fixture'
+import { logged } from './split-notice-fixture'
+
+async function setup(kind: 'mr' | 'vr' = 'mr', lang: 'en' | 'ko' = 'en') {
+  const w = kind === 'mr' ? await mrWorld() : await vrWorld()
+  const sent: [string, string][] = []
+  const after: number[] = []
+  const actions = makeSplitHoldActions({
+    repos: w.f.repos, allowedChatIds: ['c1'], lang, today: () => TODAY,
+    send: async (chatId, text) => { sent.push([chatId, text]) },
+    afterSplitAnswer: async (runId) => { after.push(runId) },
+  })
+  const press = (data: string) => actions.onSplitHold('c1', data)
+  return { w, sent, after, press, data: (k: 'c' | 'n') => `sp:${k}:${w.runId}:${DAY}`, answers: () => w.f.runSplits.answers }
+}
+
+describe('makeSplitHoldActions', () => {
+  test('Confirm stores the pre-fill as confirmed, replies with the stored figures and calls afterSplitAnswer once', async () => {
+    const s = await setup()
+    await s.press(s.data('c'))
+    expect(s.answers()).toHaveLength(1)
+    expect(s.answers()[0]).toMatchObject({ runId: s.w.runId, kind: 'confirmed', effectiveOn: DAY, sharesBefore: 45, sharesAfter: 4, cashInLieuCents: 2500 })
+    expect(s.sent).toEqual([['c1', `MR run #${s.w.runId} "mr": SOXL 1-for-10 on ${DAY} answered. Shares after: 4 (from 45), cash in lieu $25.00.`]])
+    expect(s.after).toEqual([s.w.runId])
+  })
+
+  test('No split stores none and says the run goes on as it was', async () => {
+    const s = await setup()
+    await s.press(s.data('n'))
+    expect(s.answers()[0]).toMatchObject({ kind: 'none', sharesAfter: null, sharesBefore: 45 })
+    expect(s.sent[0]![1]).toBe(`MR run #${s.w.runId} "mr": SOXL 1-for-10 on ${DAY} answered: no split. The run goes on as it was.`)
+    expect(s.after).toEqual([s.w.runId])
+  })
+
+  test('a VR run is answered the same way', async () => {
+    const s = await setup('vr')
+    await s.press(s.data('c'))
+    expect(s.answers()[0]).toMatchObject({ kind: 'confirmed', sharesAfter: 4 })
+    expect(s.sent[0]![1]).toStartWith(`VR run #${s.w.runId} "vr"`)
+  })
+
+  test('a second press replies split-hold-already with the stored answer, writes nothing and calls nothing', async () => {
+    const s = await setup()
+    await s.press(s.data('c'))
+    const state = serializeState(s.w.f.states.get(s.w.runId)!)
+    const ledger = s.w.f.ledger.length
+    await s.press(s.data('n'))
+    await s.press(s.data('c'))
+    expect(s.answers()).toHaveLength(1)
+    expect(s.answers()[0]!.kind).toBe('confirmed')
+    expect(serializeState(s.w.f.states.get(s.w.runId)!)).toBe(state)
+    expect(s.w.f.ledger).toHaveLength(ledger)
+    expect(s.after).toEqual([s.w.runId])
+    expect(s.sent.slice(1).map(([, text]) => text)).toEqual(Array(2).fill(`Already answered. MR run #${s.w.runId} "mr": SOXL 1-for-10 on ${DAY} answered. Shares after: 4 (from 45), cash in lieu $25.00.`))
+  })
+
+  test('the reply is in Korean when so set', async () => {
+    const s = await setup('mr', 'ko')
+    await s.press(s.data('c'))
+    expect(s.sent[0]![1]).toContain('분할에 답했습니다')
+    await s.press(s.data('c'))
+    expect(s.sent[1]![1]).toStartWith('이미 답했습니다.')
+  })
+
+  test('a button of a day the run is not held for, a run that is gone and a closed run reply split-hold-stale', async () => {
+    const s = await setup()
+    await s.press(`sp:c:${s.w.runId}:2026-12-09`)
+    await s.press(`sp:c:987654:${DAY}`)
+    s.w.f.runs.find((r) => r.id === s.w.runId)!.status = 'closed'
+    await s.press(s.data('c'))
+    expect(s.sent.map(([, text]) => text)).toEqual(Array(3).fill('This question is out of date: the run changed, or the split was answered another way. Open the run\'s page for the current question.'))
+    expect(s.answers()).toEqual([])
+    expect(s.after).toEqual([])
+  })
+
+  test('a fill dated on or after the split day replies split-hold-fills-after and stores nothing', async () => {
+    const s = await setup()
+    await s.w.f.repos.fillRepo.insert({ runId: s.w.runId, bucketIdx: 3, side: 'buy', ticker: 'SOXL', shares: 1, price: 100_000n, fee: 0, filledOn: DAY, source: 'manual' })
+    await s.press(s.data('c'))
+    expect(s.sent[0]![1]).toStartWith('The run has fills dated on or after the split')
+    expect(s.answers()).toEqual([])
+    expect(s.after).toEqual([])
+  })
+
+  test('malformed data replies nothing and writes nothing', async () => {
+    const s = await setup()
+    for (const bad of ['sp:', 'sp:x:1:2026-12-08', 'sp:c:abc:2026-12-08', 'sp:c:1:2026-12-8', 'sp:c:1:2026-12-08:extra', `sp:c:${s.w.runId}`]) await s.press(bad)
+    expect(s.sent).toEqual([])
+    expect(s.answers()).toEqual([])
+    expect(s.after).toEqual([])
+  })
+
+  test('a press from a chat that is not allowed is ignored', async () => {
+    const s = await setup()
+    const actions = makeSplitHoldActions({ repos: s.w.f.repos, allowedChatIds: ['c1'], lang: 'en', today: () => TODAY, send: async (c, t) => { s.sent.push([c, t]) } })
+    await actions.onSplitHold('intruder', s.data('c'))
+    expect(s.sent).toEqual([])
+    expect(s.answers()).toEqual([])
+  })
+
+  test('afterSplitAnswer is optional, and one that throws is logged without hiding the reply', async () => {
+    const s = await setup()
+    const sent: string[] = []
+    const noAfter = makeSplitHoldActions({ repos: s.w.f.repos, allowedChatIds: ['c1'], lang: 'en', today: () => TODAY, send: async (_c, text) => { sent.push(text) } })
+    await noAfter.onSplitHold('c1', s.data('n'))
+    expect(sent).toHaveLength(1)
+    const t = await setup()
+    const throwing = makeSplitHoldActions({
+      repos: t.w.f.repos, allowedChatIds: ['c1'], lang: 'en', today: () => TODAY, send: async (c, text) => { t.sent.push([c, text]) },
+      afterSplitAnswer: async () => { throw new Error('orders-broke') },
+    })
+    const errors = await logged(() => throwing.onSplitHold('c1', t.data('c')))
+    expect(t.sent).toHaveLength(1)
+    expect(errors).toEqual([['split hold: what follows the answer failed:', t.w.runId, 'Error: orders-broke']])
+  })
+
+  test('an unexpected failure is logged and answered with split-hold-failed; it never throws', async () => {
+    const s = await setup()
+    s.w.f.repos.runSplitRepo.listForRun = async () => { throw new Error('db-down') }
+    const errors = await logged(() => s.press(s.data('c')))
+    expect(s.sent.map(([, text]) => text)).toEqual(['That did not work. Answer on the run\'s page.'])
+    expect(errors).toEqual([['split hold action failed:', { runId: s.w.runId, effectiveOn: DAY }, 'Error: db-down']])
+  })
+
+  test('the pre-fill is read at the press: the answer stores what the run holds then', async () => {
+    const s = await setup()
+    const before = await splitView(s.w.f.repos, s.w.ref, TODAY)
+    s.w.f.priceHistory.push({ ticker: 'SOXL', tradeDate: '2026-12-08', close: 60_000n })
+    const view = await splitView(s.w.f.repos, s.w.ref, TODAY)
+    await s.press(s.data('c'))
+    expect(s.answers()[0]!.cashInLieuCents).toBe(view.prefill!.cashInLieuCents)
+    expect(before.prefill!.sharesBefore).toBe(s.answers()[0]!.sharesBefore)
+  })
+})

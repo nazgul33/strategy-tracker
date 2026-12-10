@@ -46,7 +46,7 @@ async function quietDays(w: Cal): Promise<void> {
   }
   const recorded = await repos.priceSplitRepo.listForTicker('SPB')
   c.ok(recorded.length === 1 && recorded[0]!.effectiveOn === d3 && recorded[0]!.numerator === 1 && recorded[0]!.denominator === 3 && recorded[0]!.source === 'provider', `the report is recorded as the provider's 1-for-3 of ${d3}`)
-  const announced = renderSplitRecorded({ ticker: 'SPB', effectiveOn: d3, numerator: 1, denominator: 3, replacedOwner: false, ib: [], ibAnswered: [], ibMismatch: [], other: [], nearOwnerSplit: null, notOnCalendar: true }, 'en')
+  const announced = renderSplitRecorded({ ticker: 'SPB', effectiveOn: d3, numerator: 1, denominator: 3, replacedOwner: false, ib: [], ibAnswered: [], ibMismatch: [], held: [], answerDiffers: [], nearOwnerSplit: null, notOnCalendar: true }, 'en')
   c.ok(same(day6.msgs, [announced, quiet]), `the announcement says "${'This split is not on the split calendar.'}" (the calendar was read and lists nothing near it), then the day's message: ${JSON.stringify(day6.msgs)}`)
   const after = await k.rows('SPB')
   const was = new Map(before.map((r) => [`${r.size}@${r.startAt}`, r]))
@@ -130,7 +130,7 @@ async function failedRead(w: Cal): Promise<void> {
     const daily1 = daily({ unexplained: ['SPE'], items: ['SPD'], staleSince: STALE[n] ? d10 : undefined })
     if (n === 13) {
       // the announcement has no "not on the split calendar" line: the calendar lists nothing near the split, but it was last read more than two days ago
-      const announced = renderSplitRecorded({ ticker: 'SPD', effectiveOn: d13, numerator: 2, denominator: 1, replacedOwner: false, ib: [], ibAnswered: [], ibMismatch: [], other: [], nearOwnerSplit: null }, 'en')
+      const announced = renderSplitRecorded({ ticker: 'SPD', effectiveOn: d13, numerator: 2, denominator: 1, replacedOwner: false, ib: [], ibAnswered: [], ibMismatch: [], held: [], answerDiffers: [], nearOwnerSplit: null }, 'en')
       c.ok(same(res.msgs, [announced, daily1]) && (await repos.priceSplitRepo.listForTicker('SPD')).length === 1,
         `day 13: the provider's split of SPD is recorded and announced with no "not on the split calendar" line (stale calendar), then the day's message: ${JSON.stringify(res.msgs)}`)
     } else {

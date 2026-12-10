@@ -261,10 +261,6 @@ export const CATALOG: Record<string, MsgEntry> = {
     en: 'IB runs answered with another ratio. Take the answer back and answer again, or fix shares and price: {list}.',
     ko: '다른 비율로 답한 IB 런이 있습니다. 답을 취소하고 다시 답하거나 수량과 가격을 수정하세요: {list}.',
   },
-  'split-recorded-other': {
-    en: 'MR and VR runs are not adjusted for splits; check their books: {list}.',
-    ko: 'MR과 VR 런은 분할을 반영하지 않습니다. 장부를 확인하세요: {list}.',
-  },
   'split-recorded-none': { en: 'No active or paused run trades it.', ko: '이 종목을 거래하는 활성 또는 일시정지 런이 없습니다.' },
   'split-recorded-near-owner': {
     en: 'A split entered by hand is recorded for {date}. If it is the same split, take its answers back and remove it, or it counts twice.',

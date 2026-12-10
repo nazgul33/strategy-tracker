@@ -1,0 +1,45 @@
+import { formatUsd } from '@st/core'
+import { t, type Lang } from './i18n'
+
+/** The run a split hold text is about: `strategy` is the label shown (`MR` or `VR`). */
+export interface SplitHoldRunView {
+  strategy: 'MR' | 'VR'; runId: number; name: string; ticker: string; effectiveOn: string; numerator: number; denominator: number
+}
+
+export interface SplitHoldQuestionView extends SplitHoldRunView {
+  source: 'calendar' | 'provider' | 'owner'
+  sharesBefore: number; sharesAfter: number; cashInLieuCents: number
+}
+
+export interface SplitHoldAnswerView extends SplitHoldRunView {
+  kind: 'confirmed' | 'edited' | 'none' | 'auto'
+  sharesBefore: number; sharesAfter: number | null; cashInLieuCents: number
+}
+
+const cash = (cents: number): string => `$${formatUsd(BigInt(cents) * 100n)}`
+
+const head = (v: SplitHoldRunView) => ({
+  strategy: v.strategy, id: v.runId, name: v.name, ticker: v.ticker, date: v.effectiveOn, numerator: v.numerator, denominator: v.denominator,
+})
+
+/** The question a held run asks: the split and its source, the pre-fill (an estimate), and where to edit the figures. */
+export function renderSplitHoldQuestion(v: SplitHoldQuestionView, lang: Lang): string {
+  return t('split-hold-question', lang, {
+    ...head(v), source: t(`split-hold-source-${v.source}`, lang), before: v.sharesBefore, after: v.sharesAfter, cash: cash(v.cashInLieuCents),
+  })
+}
+
+/** The stored answer, as the reply to a press and to a second press says it. */
+export function renderSplitHoldAnswer(v: SplitHoldAnswerView, lang: Lang): string {
+  if (v.kind === 'none' || v.sharesAfter === null) return t('split-hold-answered-none', lang, head(v))
+  return t('split-hold-answered', lang, { ...head(v), before: v.sharesBefore, after: v.sharesAfter, cash: cash(v.cashInLieuCents) })
+}
+
+/** The one line a held run adds to its digest or cycle message. */
+export const renderSplitHoldDigestLine = (v: SplitHoldRunView, lang: Lang): string => t('split-hold-digest-line', lang, head(v))
+
+/** The one line for a run that held no shares on the split's day and answered by itself. */
+export const renderSplitHoldAutoLine = (v: SplitHoldRunView, lang: Lang): string => t('split-hold-auto-line', lang, head(v))
+
+/** The line `/status` and `/orders` give a held run. */
+export const renderSplitHoldStatusLine = (v: SplitHoldRunView, lang: Lang): string => t('split-hold-status-line', lang, head(v))

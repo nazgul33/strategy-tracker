@@ -66,7 +66,7 @@ export async function checkFractionEnd(c: E2eCtx, dayDeps: DayDeps, http: HttpDe
     k.clock(E(2), '04:30')
     const before = k.texts().length
     await k.recordReported(E(2))
-    const notice = renderSplitRecorded({ ticker: FE, effectiveOn: E(2), numerator: 1, denominator: 10, replacedOwner: false, ib: [{ id: k.state.id, name: NAME }], ibAnswered: [], ibMismatch: [], other: [], nearOwnerSplit: null }, 'en')
+    const notice = renderSplitRecorded({ ticker: FE, effectiveOn: E(2), numerator: 1, denominator: 10, replacedOwner: false, ib: [{ id: k.state.id, name: NAME }], ibAnswered: [], ibMismatch: [], held: [], answerDiffers: [], nearOwnerSplit: null }, 'en')
     c.ok(same(await splitRows(k), [`${E(2)} 1:10 provider`]) && same(k.texts().slice(before), [notice]), `the provider's split is recorded and the owner is told once, naming the run: ${k.texts().slice(before).join(' | ')}`)
     c.ok(((await k.get(`${runs()}/cycles`)) as any[]).length === 1 && ((await k.get(`${runs()}/cycles`)) as any[])[0].ended === false,
       'the split is assumed and not yet answered: the end it would bring rests on an assumption, so cycle 1 is still the only, open cycle')

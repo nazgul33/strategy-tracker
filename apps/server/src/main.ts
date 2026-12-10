@@ -32,6 +32,7 @@ import { makeSend } from './wire/send'
 import { makeIbSplitMerge } from './wire/ib-split-merge'
 import { cycleStartsOf } from './wire/split-cycles'
 import { lateAnswer, makeSplitCalendarActions } from './wire/split-calendar-actions'
+import { makeSplitHoldActions } from './wire/split-hold-actions'
 import { makeSplitNotice } from './wire/split-notice'
 
 async function main(): Promise<void> {
@@ -76,6 +77,9 @@ async function main(): Promise<void> {
   })
   const ibActions = makeIbActions({ repos, allowedChatIds: env.telegram?.allowedChatIds ?? [], send, lang: digestLang, today: todayEt, fetchPreMarketPrice: (ticker, date) => fetchPreMarketPrice(ticker, date) })
 
+  // `afterSplitAnswer` (the orders that follow an answer) is not wired here yet.
+  const splitHoldActions = makeSplitHoldActions({ repos, allowedChatIds: env.telegram?.allowedChatIds ?? [], send, lang: digestLang, today: todayEt })
+
   const tg = env.telegram
   if (tg) {
     bot = createBot({
@@ -86,6 +90,7 @@ async function main(): Promise<void> {
       onConfirm: handlers.onConfirm,
       onChoice: handlers.onChoice,
       onIbAction: ibActions.onIbAction,
+      onSplitHold: splitHoldActions.onSplitHold,
       onSplitCalendarAnswer: makeSplitCalendarActions({
         answer: splitCalendarAnswer.answer,
         send,

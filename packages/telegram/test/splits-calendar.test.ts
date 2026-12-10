@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { ratioLabel, renderSplitRecorded, type SplitRecordedView } from '../src/splits'
 
 const view = (o: Partial<SplitRecordedView> = {}): SplitRecordedView => ({
-  ticker: 'TQQQ', effectiveOn: '2026-12-08', numerator: 2, denominator: 1, replacedOwner: false, ib: [], ibAnswered: [], ibMismatch: [], other: [], nearOwnerSplit: null, ...o,
+  ticker: 'TQQQ', effectiveOn: '2026-12-08', numerator: 2, denominator: 1, replacedOwner: false, ib: [], ibAnswered: [], ibMismatch: [], held: [], answerDiffers: [], nearOwnerSplit: null, ...o,
 })
 const HEAD_EN = 'TQQQ: the provider reports a 2-for-1 split on 2026-12-08. The stored prices were refreshed.'
 const NONE_EN = 'No active or paused run trades it.'
