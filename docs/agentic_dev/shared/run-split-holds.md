@@ -79,3 +79,14 @@ One router, `runSplitsRouter`, mounted under `/api`, for both strategies: the id
 
 ## Telegram and the jobs
 The web (the banner, the list badge, the client): [Run split holds: the web](run-split-holds-web.md). The question and its buttons, a press, `/status` and `/orders`, the jobs (the morning plan, the VR step, the recorder step, the re-send after an answer): [Run split holds: Telegram and the jobs](run-split-holds-jobs.md).
+
+## Known limits
+- C9: a provider that adjusted its daily prices before reporting the split is read through the answer twice for a day. The MR price chart reads stored closes unconverted after a calendar-only answer (the plan, the VR page and the dashboard are converted).
+- C10: an answer for a calendar day the provider records elsewhere keeps its day; fills between the two are on the wrong side until re-answered.
+- A VR cycle opened between the split's day and the hold keeps the V computed from old shares and that morning's close.
+- C5: an MR bucket closed with no whole share reads as a loss in its tranche; the run's total is right.
+- After an edited VR answer the ladder's sold count (n/d) and the cycle's rungs (after/before) can differ by about one rung.
+- An auto answer from the recorder step does not re-plan the day: a zero-share MR run keeps today's old-terms buy order.
+- A Telegram press queued while the server was down can lose its re-plan at start-up; the answer is stored.
+- The answer row and MR's state and ledger writes are not one transaction (compensated); the question can repeat once after a crash between send and mark.
+- Followups: `docs/superpowers/followups/2026-12-10-mr-vr-split-pause-followups.md`.
