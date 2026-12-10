@@ -11,27 +11,32 @@ import { todayEt } from './deps'
 import { broadcastNotice } from './broadcast'
 import { boardOf } from './split-decisions-notice'
 
-export type BarState = 'ok' | 'backfilling' | 'behind' | 'terms-changed' | 'no-candles' | 'not-collected'
+export type BarState = 'ok' | 'backfilling' | 'behind' | 'failing' | 'terms-changed' | 'no-candles' | 'not-collected'
 
 /** The settings key that holds the New York day of the last candle notice. */
 export const BAR_NOTICE_DAY = 'barNoticeDay'
+
+/** A ticker whose last this many runs in a row ended `failed` or `no-data` reads `failing`. */
+export const FAILING_AFTER_RUNS = 4
 
 /**
  * A ticker's candles, the first state that holds of these: `not-collected` (the job does not collect the ticker now: the caller
  * says so); `terms-changed` (the ticker is held, which the repository keeps); `no-candles` (no 30-minute candle at all and the
  * newest run had any outcome for it: `outcome`; with no outcome known the ticker has not had a run yet and is `backfilling`); `behind`
  * (its newest candle's day is before the last finished trading day, `prevTradingDay(today)`, whatever its backfill mark);
- * `backfilling` (its 30-minute backfill is not marked); `ok`.
+ * `failing` (it has candles that are not behind and its last `FAILING_AFTER_RUNS` runs in a row failed: `failStreak`, which the
+ * repository keeps); `backfilling` (its 30-minute backfill is not marked); `ok`.
  */
 export function barState(
-  row: Pick<PriceBarStatusRow, 'backfilled30m' | 'newestTradeDate30m' | 'held'>, lastFinishedDay: ISODate,
-  outcome: CollectOutcome | undefined, collected: boolean,
+  row: Pick<PriceBarStatusRow, 'backfilled30m' | 'newestTradeDate30m' | 'held'> & Partial<Pick<PriceBarStatusRow, 'failStreak'>>,
+  lastFinishedDay: ISODate, outcome: CollectOutcome | undefined, collected: boolean,
 ): BarState {
   if (!collected) return 'not-collected'
   if (row.held) return 'terms-changed'
   if (row.newestTradeDate30m === null && outcome !== undefined) return 'no-candles'
   if (row.newestTradeDate30m === null) return 'backfilling' // no run has seen it yet (a restart): a mark may stand for a backfill that stored nothing
   if (row.newestTradeDate30m < lastFinishedDay) return 'behind'
+  if ((row.failStreak ?? 0) >= FAILING_AFTER_RUNS) return 'failing'
   if (!row.backfilled30m) return 'backfilling'
   return 'ok'
 }
@@ -39,13 +44,13 @@ export function barState(
 export type BarWhy = 'unknown-symbol' | 'request-failed' | 'nothing-new' | 'catching-up'
 
 /**
- * Why a ticker is `behind` or has `no-candles`, from the newest run's outcome for it: the provider does not know the symbol
+ * Why a ticker is `behind`, `failing` or has `no-candles`, from the newest run's outcome for it: the provider does not know the symbol
  * (`no-data`), its requests fail (`failed`), it answers with nothing to store (`stored`), or the app waits for a wider fetch or
  * a split record and goes on by itself (the four held outcomes). Null for any other state, for an outcome not known (no run
- * has served the ticker since the start) and for an outcome this list does not know.
+ * has served the ticker) and for an outcome this list does not know.
  */
 export function barWhy(state: BarState, outcome: CollectOutcome | undefined): BarWhy | null {
-  if (state !== 'behind' && state !== 'no-candles') return null
+  if (state !== 'behind' && state !== 'no-candles' && state !== 'failing') return null
   switch (outcome) {
     case 'no-data': return 'unknown-symbol'
     case 'failed': return 'request-failed'

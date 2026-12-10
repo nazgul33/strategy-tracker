@@ -4,7 +4,7 @@ Read with: [candles-ui.md](candles-ui.md), [capture-and-bot.md](capture-and-bot.
 Main code: `apps/server/src/http/routes/settings.ts`, `apps/server/src/wire/deps.ts`, `apps/server/src/main.ts`, `apps/web/src/pages/Settings.tsx`, `apps/web/src/defaultcost.ts`
 
 ## The settings table
-`settings` is a shared key-value table (`key`, at most 64 characters, the primary key; `value`, text). `settingsRepo.getAll` reads every row as one map and `set(key, value)` inserts a row or overwrites its value; nothing deletes a row. Besides the owner's fields below, the app writes two keys of its own: `splitCalendarReadAt` ([the last read](split-calendar.md#the-last-read-and-stale)) and `barNoticeDay` ([the notice's day](candles-job.md#the-notices-day-is-kept-only-when-a-copy-was-recorded)).
+`settings` is a shared key-value table (`key`, at most 64 characters, the primary key; `value`, text). `settingsRepo.getAll` reads every row as one map and `set(key, value)` inserts a row or overwrites its value; nothing deletes a row. Besides the owner's fields below, the app writes two keys of its own: `splitCalendarReadAt` ([the last read](split-calendar.md#the-last-read-and-stale)) and `barNoticeDay` ([the notice's day](candles-health.md#the-notices-day-is-kept-only-when-a-copy-was-recorded)).
 - Code: `apps/server/src/db/schema.ts` (`settings`), `apps/server/src/db/repos.ts` (`settingsRepo`)
 
 ## GET /api/settings

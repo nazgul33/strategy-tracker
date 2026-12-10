@@ -86,7 +86,7 @@ An entry's mark is `splitCalendarRepo.mark(id, 'asked')`. A mark is written only
 - Spec: `docs/superpowers/specs/2026-12-01-split-calendar-design.md` (What the owner is told (Telegram))
 
 ## When an item is told again
-A hold that has an explanation today ([no decision](#which-explanation-applies)) is told on the day its explanation runs out, by whichever of the calendar read and the candle run comes first. After [`watch`](split-calendar.md#the-repositorys-reads-and-marks) the item is told again when it reopens; `restore` leaves the mark (a restored entry is not asked about again by message). A new hold, a release and a restart clear the hold's mark (`docs/agentic_dev/shared/candles-store.md`). The daily candle message repeats the open decisions every day (`docs/agentic_dev/shared/candles-job.md`).
+A hold that has an explanation today ([no decision](#which-explanation-applies)) is told on the day its explanation runs out, by whichever of the calendar read and the candle run comes first. After [`watch`](split-calendar.md#the-repositorys-reads-and-marks) the item is told again when it reopens; `restore` leaves the mark (a restored entry is not asked about again by message). A new hold, a release and a restart clear the hold's mark (`docs/agentic_dev/shared/candles-store.md`). The daily candle message repeats the open decisions every day (`docs/agentic_dev/shared/candles-health.md`).
 - Code: `apps/server/src/db/repos-split-calendar.ts` (`watch`, `restore`), `apps/server/src/wire/split-decisions-notice.ts` (`textOf`)
 - Tests: `apps/server/test/split-decisions-notice.test.ts`
 

@@ -33,8 +33,8 @@ function decisionDto(d: SplitDecision) {
 /** The board of the tickers the candle job collects now (its own list, worked out at every request). */
 async function boardOf(deps: HttpDeps): Promise<SplitBoard> {
   const tracked = (
-    await tickerList(deps, () => ownerBarTickers(deps.repos.settingsRepo), () => simBarTickers(deps.repos.priceBarRepo, deps.today()))
-  ).map((x) => x.ticker)
+    await tickerList(deps, () => ownerBarTickers(deps.repos.settingsRepo), () => simBarTickers(deps.repos.priceBarRepo, deps.today()), 'split-calendar route')
+  ).tickers.map((x) => x.ticker)
   return loadSplitBoard({ repos: deps.repos, today: deps.today() as ISODate, tracked })
 }
 

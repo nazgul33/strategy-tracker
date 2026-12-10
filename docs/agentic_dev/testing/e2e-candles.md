@@ -26,8 +26,8 @@ Intraday candles, the step before the closes story (the last), on tickers of its
 - candles that come back doubled with no split (`terms-changed`: nothing of the answer stored, one message that day, none from a second run, one again on the next trading day);
 - a ticker whose newest candle and backfill mark are old (its `5d` before 08:00 is a `gap` and stores nothing, the mark is cleared, then `60d` and the 1-hour backfill; CNDC, held, asks `60d` too and stays held);
 - a holiday (`closed`, no request);
-- the status route's six states, its counts checked against `price_bars`, and the state of CNDC after "a restart" (a router with no run of the job in memory) still `terms-changed`, from the hold;
-- on the day after, a symbol the provider does not know (ZZZX, the fake's 404) put on the list: the others go on, its state is `no-candles`, the first message of the day has the terms-changed line and the no-candles line, its row says `why: 'unknown-symbol'` (and no reason after "a restart"), and once taken off the list it reads `not-collected` and keeps its row.
+- the status route's six states, its counts checked against `price_bars`, and the state of CNDC after "a restart" (a router built anew) still `terms-changed`, from the hold;
+- on the day after, a symbol the provider does not know (ZZZX, the fake's 404) put on the list: the others go on, its state is `no-candles`, the first message of the day has the terms-changed line and the no-candles line, its row says `why: 'unknown-symbol'` (and after "a restart" still `no-candles` with that reason, from the stored outcome), and once taken off the list it reads `not-collected` and keeps its row.
 
 The holds step (`scripts/e2e-price-bars-holds.ts`, called last by `scripts/e2e-price-bars-end.ts`, on the days after):
 - a past candle of CNDA (2027-02-01 14:00) comes back at 60% of its close (`bump`), the run stores as usual, the state stays `ok`, the stored candle is as it was and one `[price-bars] revised candles, stored as they are` line names it (the step reads `console.warn`), with no hold, no hold line and no message;

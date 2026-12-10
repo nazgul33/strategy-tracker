@@ -8,9 +8,11 @@ import { referenceAfterCandles } from '../wire/ib-premarket'
 import { notifyIbTakeProfit } from '../wire/ib-take-profit-notice'
 import { notifyPriceBars } from '../wire/price-bars-notice'
 import { notifySplitDecisions } from '../wire/split-decisions-notice'
-import { liveTickers, type LiveRepos } from './close-catchup'
+import { tickerList, withStoredRuns } from './bar-ticker-list'
 import type { DayDeps } from './day'
 import { nyNow } from './evening-closes'
+
+export { tickerList, type TickerList } from './bar-ticker-list'
 
 export interface PriceBarsDeps {
   /** `onGained`: handed to the collector (`CollectDeps.onGained`) for this call only. */
@@ -68,40 +70,6 @@ interface RunState {
   gained: Record<string, ISODate[]>
 }
 
-const upper = (t: string): string => String(t).trim().toUpperCase()
-
-/**
- * The tickers a run collects, in order: the live ones (source `run`), then the owner's, then those a simulation used lately (source
- * `sim`), each once, the first source winning; the status route, the split calendar and the two notices ask it too. A list that
- * throws is logged and counts as none.
- */
-export async function tickerList(
-  deps: { repos: LiveRepos },
-  ownerTickers: () => Promise<string[]>,
-  simTickers: () => Promise<string[]>,
-): Promise<{ ticker: string; source: BarSource }[]> {
-  const out: { ticker: string; source: BarSource }[] = []
-  const seen = new Set<string>()
-  const add = (raw: string, source: BarSource) => {
-    const ticker = upper(raw)
-    if (ticker === '' || seen.has(ticker)) return
-    seen.add(ticker)
-    out.push({ ticker, source })
-  }
-  for (const t of await liveTickers(deps, 'price bars')) add(t, 'run')
-  try {
-    for (const t of await ownerTickers()) add(t, 'owner')
-  } catch (e) {
-    console.error('[price-bars] owner list failed:', String(e))
-  }
-  try {
-    for (const t of await simTickers()) add(t, 'sim')
-  } catch (e) {
-    console.error('[price-bars] sim list failed:', String(e))
-  }
-  return out
-}
-
 // A mark that cannot be written is logged on its own: the candles are stored, so the ticker's outcome stands, and the ticker
 // is backfilled again at the next run (earlier days are inserted only where they are missing).
 async function mark(repo: PriceBarRepo, ticker: string, size: BarSize): Promise<void> {
@@ -118,6 +86,15 @@ async function unmarkQuietly(repo: PriceBarRepo, ticker: string, size: BarSize):
     await repo.tickers.unmark(ticker, size)
   } catch (e) {
     console.error('[price-bars] unmarking failed:', ticker, size, String(e))
+  }
+}
+
+// The outcome and the streak of failed runs in a row are kept for the status route; a write that fails is logged and changes no count of the run.
+async function storeOutcome(repo: PriceBarRepo, ticker: string, outcome: CollectOutcome): Promise<void> {
+  try {
+    await repo.tickers.recordOutcome(ticker, outcome)
+  } catch (e) {
+    console.error('[price-bars] outcome not stored:', ticker, String(e))
   }
 }
 
@@ -252,7 +229,8 @@ export async function runPriceBars(deps: DayDeps): Promise<PriceBarsResult> {
     run.at = at
     run.mayBackfill = time >= BACKFILL_FROM
 
-    for (const { ticker, source } of await tickerList(deps, priceBars.ownerTickers, () => simBarTickers(priceBars.repo, today))) {
+    const list = await tickerList(deps, priceBars.ownerTickers, () => simBarTickers(priceBars.repo, today), 'price bars')
+    for (const { ticker, source } of await withStoredRuns(list, () => priceBars.repo.tickers.withSource('run'), 'price bars')) {
       if (!current()) return summary() // taken over while a request hung: the new run serves the tickers
       try {
         outcomes[ticker] = await serveTicker(ticker, source, run)
@@ -260,6 +238,8 @@ export async function runPriceBars(deps: DayDeps): Promise<PriceBarsResult> {
         outcomes[ticker] = 'failed'
         console.error('[price-bars] ticker failed:', ticker, String(e))
       }
+      // a run that was taken over while this ticker hung records nothing: the new run serves it, and its streak is not counted twice
+      if (current()) await storeOutcome(priceBars.repo, ticker, outcomes[ticker]!)
     }
     const result = summary()
     if (!current()) return result

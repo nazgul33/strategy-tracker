@@ -3,37 +3,36 @@ import { Hono } from 'hono'
 import { ownerBarTickers, simBarTickers } from '../../domain/bar-tickers'
 import { removeOn } from '../../domain/bar-use'
 import { explanationOf } from '../../domain/split-decisions'
-import { lastPriceBarsResult, tickerList } from '../../pipeline/price-bars'
+import { tickerList, withStoredRuns } from '../../pipeline/bar-ticker-list'
 import { barState, barWhy } from '../../wire/price-bars-notice'
 import type { HttpDeps } from '../app'
 
-type LastResult = typeof lastPriceBarsResult
+const LABEL = 'price-bars status'
 
 const iso = (seconds: number | null): string | null => (seconds === null ? null : new Date(seconds * 1000).toISOString())
 
 /**
  * What is stored of each collected ticker's candles. A ticker is `not-collected` when the job would not collect it now (no live
- * run, not on the owner's list: worked out at every request with the job's own list), `terms-changed` when it is held (kept in
- * the repository, so a restart does not lose it). `last` is where the newest run's outcomes come from, which only tell a ticker
- * with no candle at all that its fetches failed and gives `why` to a ticker that is behind or has no candle (null after a
- * restart, until a run has served the ticker); tests give their own. A held row also carries the figures the hold kept
+ * run, not on the owner's list: worked out at every request with the job's own list; while a run list cannot be read, the stored
+ * `run` tickers count as collected), `terms-changed` when it is held (kept in the repository, so a restart does not lose it). The
+ * newest run's outcome of each ticker is the one the repository stores (`lastOutcome`): it tells a ticker with no candle at all that
+ * its fetches failed and gives `why` to a ticker that is behind, failing or has no candle (null only for a ticker no run has served
+ * yet); `failing` is the repository's streak of failed runs. A held row also carries the figures the hold kept
  * (`hold`, null figures for a hold made before they were kept). `removeOn` is the day an idle ticker's candles are removed (null
  * until the owner was told). `POST /price-bars/:ticker/restart` is the owner's way out of a hold.
  */
-export function priceBarsRouter(deps: HttpDeps, last: LastResult = lastPriceBarsResult): Hono {
+export function priceBarsRouter(deps: HttpDeps): Hono {
   const r = new Hono()
   r.get('/price-bars/status', async (c) => {
     const lastFinished = prevTradingDay(deps.today())
-    const outcomes = last()?.result.outcomes ?? {}
-    const collected = new Set(
-      (await tickerList(deps, () => ownerBarTickers(deps.repos.settingsRepo), () => simBarTickers(deps.repos.priceBarRepo, deps.today()))).map((x) => x.ticker),
-    )
+    const list = await tickerList(deps, () => ownerBarTickers(deps.repos.settingsRepo), () => simBarTickers(deps.repos.priceBarRepo, deps.today()), LABEL)
+    const collected = new Set((await withStoredRuns(list, () => deps.repos.priceBarRepo.tickers.withSource('run'), LABEL)).map((x) => x.ticker))
     const rows = await deps.repos.priceBarRepo.status()
     const today = deps.today()
     const explained = await Promise.all(rows.map((row) => explanationOf(deps.repos, row, today)))
     return c.json({
       tickers: rows.map((row, i) => {
-        const outcome = outcomes[row.ticker]
+        const outcome = row.lastOutcome
         const state = barState(row, lastFinished, outcome, collected.has(row.ticker))
         return {
           ticker: row.ticker,
@@ -59,7 +58,7 @@ export function priceBarsRouter(deps: HttpDeps, last: LastResult = lastPriceBars
   r.post('/price-bars/:ticker/restart', async (c) => {
     const ticker = c.req.param('ticker').trim().toUpperCase()
     // a held ticker whose hold something explains waits: nothing is deleted
-    const row = (await deps.repos.priceBarRepo.status()).find((x) => x.ticker === ticker)
+    const row = (await deps.repos.priceBarRepo.status(ticker))[0]
 
     if (row !== undefined && (await explanationOf(deps.repos, row, deps.today())) !== null) return c.json({ error: 'explained' }, 409)
     const answer = await deps.repos.priceBarRepo.restart(ticker, deps.today())

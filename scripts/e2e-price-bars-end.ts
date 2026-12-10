@@ -29,9 +29,9 @@ export async function checkPriceBarsEnd(s: Story): Promise<void> {
   c.ok(zzzx?.why === 'unknown-symbol' && zzzx.hold === null, `ZZZX says why: the provider does not know the symbol (the newest run's no-data): ${JSON.stringify(zzzx)}`)
   c.ok(k.sends.length === sends9 + 1 && k.sends.at(-1) === `${k.notice('terms-changed', 'CNDC')}\n${k.notice('no-candles', 'ZZZX')}`,
     `the first message of the day has the terms-changed line and the no-candles line, in that order: ${JSON.stringify(k.sends.at(-1))}`)
-  c.ok(same((await s.restartedStatus()).map((r) => [r.ticker, r.state]), [['CNDA', 'ok'], ['CNDB', 'ok'], ['CNDC', 'terms-changed'], ['CNDD', 'ok'], ['CNDE', 'ok'], ['ZZZX', 'backfilling']]),
-    'after a restart ZZZX reads backfilling (no run has seen it yet) and CNDC terms-changed')
-  c.ok((await s.restartedStatus()).find((r) => r.ticker === 'ZZZX')?.why === null, 'and with no outcome in memory it gives no reason')
+  c.ok(same((await s.restartedStatus()).map((r) => [r.ticker, r.state]), [['CNDA', 'ok'], ['CNDB', 'ok'], ['CNDC', 'terms-changed'], ['CNDD', 'ok'], ['CNDE', 'ok'], ['ZZZX', 'no-candles']]),
+    'after a restart ZZZX reads no-candles (its outcome is stored) and CNDC terms-changed')
+  c.ok((await s.restartedStatus()).find((r) => r.ticker === 'ZZZX')?.why === 'unknown-symbol', 'and the stored outcome still gives the reason')
 
   // a later run of the same day: ZZZX asks for its 60d backfill, fails, uses up no place, and no second message goes out
   s.at(T2, '08:03:20')

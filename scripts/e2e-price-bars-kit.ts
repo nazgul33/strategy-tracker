@@ -215,7 +215,7 @@ export interface Story {
   http: HttpDeps
   at(date: ISODate, hms: string): void
   run(): Promise<PriceBarsCounts>
-  /** The status route as a restarted server answers it: a router with no run of the job in memory (`lastPriceBarsResult` empty). */
+  /** The status route as a restarted server answers it: a router built anew (the newest outcomes are stored, so it answers as the normal one does). */
   restartedStatus(): Promise<StatusRow[]>
   /** GET /api/price-bars/status; every state it shows is remembered in `seen`. */
   status(): Promise<StatusRow[]>

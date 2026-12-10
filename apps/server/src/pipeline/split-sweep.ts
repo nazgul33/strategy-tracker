@@ -23,8 +23,9 @@ async function sweepTickers(deps: DayDeps, today: ISODate): Promise<string[]> {
     deps,
     priceBars ? priceBars.ownerTickers : async () => [],
     priceBars ? () => simBarTickers(priceBars.repo, today) : async () => [],
+    'split sweep',
   )
-  const out = list.map((x) => x.ticker)
+  const out = list.tickers.map((x) => x.ticker)
   try {
     for (const raw of await deps.repos.priceSplitPendingRepo.tickers()) {
       const ticker = String(raw).trim().toUpperCase()

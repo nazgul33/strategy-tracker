@@ -61,7 +61,7 @@ export function setup(opts: { now?: Date; today?: string } = {}) {
       events.push('daily')
       daily.calls.push([ticker, from, to])
       if (daily.fail) throw daily.fail
-      return { bars: daily.bars, splits: daily.splits }
+      return { splits: daily.splits }
     },
     recordSplits,
     repos: { priceBarRepo: f.priceBarRepo },

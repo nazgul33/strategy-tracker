@@ -8,9 +8,9 @@ import { notifyDay } from './notify'
 
 export type { LiveRepos }
 
-/** The distinct tickers of the active or paused runs of every strategy, mean reversion first, then VR, then IB; a failing list is logged under `label`. */
-export async function liveTickers(deps: { repos: LiveRepos }, label: string): Promise<string[]> {
-  return (await coveredTickers(deps, label)).filter((c) => c.live).map((c) => c.ticker)
+/** The distinct tickers of the active or paused runs of every strategy, mean reversion first, then VR, then IB; a failing list is logged under `label` and reported to `onFailed`. */
+export async function liveTickers(deps: { repos: LiveRepos }, label: string, onFailed?: () => void): Promise<string[]> {
+  return (await coveredTickers(deps, label, onFailed)).filter((c) => c.live).map((c) => c.ticker)
 }
 
 /** Whether some run of any strategy is active or paused; a failing list counts as empty (logged), so with every list failing the outside calendar is not asked: nothing else in the morning can read the runs then. The outside calendar is asked only while this is true. */

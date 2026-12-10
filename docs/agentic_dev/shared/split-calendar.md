@@ -70,7 +70,7 @@ An entry is recorded when a `price_splits` row of the ticker with source `provid
 - Spec: `docs/superpowers/specs/2026-12-01-split-calendar-design.md` (The calendar)
 
 ## The last read and stale
-The settings key `splitCalendarReadAt` holds the ISO instant of the last complete read (the job writes it). `calendarStale` is true when it is more than two days old or there was none (a value that is not a time counts as none), and `calendarRead` answers `{ readAt, stale }`, `readAt` an ISO instant or null. The split calendar route, the daily candle notice (`docs/agentic_dev/shared/candles-job.md`) and the split announcement (`docs/agentic_dev/shared/splits.md`) read it.
+The settings key `splitCalendarReadAt` holds the ISO instant of the last complete read (the job writes it). `calendarStale` is true when it is more than two days old or there was none (a value that is not a time counts as none), and `calendarRead` answers `{ readAt, stale }`, `readAt` an ISO instant or null. The split calendar route, the daily candle notice (`docs/agentic_dev/shared/candles-health.md`) and the split announcement (`docs/agentic_dev/shared/splits.md`) read it.
 - Code: `apps/server/src/domain/split-calendar-read.ts` (`SPLIT_CALENDAR_READ_AT`, `calendarStale`, `calendarRead`)
 - Tests: `apps/server/test/split-calendar-job.test.ts`
 
@@ -144,12 +144,12 @@ Before it applies an answer, the job counts the stored rows of the source dated 
 - Tests: `apps/server/test/split-calendar-mass-miss.test.ts`
 
 ## The advance notice
-`notifySplitCalendar` runs after a complete read only. It looks at the entries of the tracked tickers (the candle job's list, `tickerList` in `apps/server/src/pipeline/price-bars.ts`: the tickers of the active and paused runs, the owner's list and, when the candle job is wired, the sim tickers) and sends, through `broadcastNotice` with kind `split-calendar` (`docs/agentic_dev/shared/notices.md`):
+`notifySplitCalendar` runs after a complete read only. It looks at the entries of the tracked tickers (the candle job's list, `tickerList` in `apps/server/src/pipeline/bar-ticker-list.ts`, label `split-calendar notice`: the tickers of the active and paused runs, the owner's list and, when the candle job is wired, the sim tickers) and sends, through `broadcastNotice` with kind `split-calendar` (`docs/agentic_dev/shared/notices.md`):
 - one message for each entry that is open, dated today or later and not announced: `calendar-split` ("Split calendar: {ticker} {numerator}-for-{denominator} on {date}. {runs}"), or `calendar-split-unread` when the ratio could not be read ("Split calendar: {ticker} lists a split on {date} whose ratio could not be read ("{text}"). {runs}", the text quoted). `{runs}` is `calendar-runs` ("Runs on this ticker: {list}.", each run as `#id name`) or `calendar-no-run` ("No run is on this ticker."), from the active and paused runs of the three strategies (mean reversion, then VR, then IB), and nothing when the run lists cannot be read;
 - then one `calendar-split-gone` ("Split calendar: the split of {ticker} listed for {date} is no longer on the list.") for each entry that is gone, was announced, was not dismissed and has not been told gone, whatever its day, ending with `calendar-gone-sent` ("The orders of {list} that waited for it today were sent.", the runs as `#id name`) when the read's sender sent runs on the ticker (`notifySplitCalendar(deps, today, sent)`, `sent` by ticker), and with no line otherwise. An entry that turns gone on a morning it blocked a run unblocks the run, and the read sends its orders before this message ([the calendar job](#the-calendar-job), step 7).
 
 `announced_at` and `gone_told_at` are written only when the broadcast recorded a copy, so a message that reached nobody is tried again by the next read. An entry first stored on a day the notice failed is told at the next successful read, never once its day has passed; an entry of a ticker no longer tracked is not told gone. It returns the number of entries told and marked and never throws; an entry that goes wrong is logged and the others go on. The texts are in `packages/telegram/src/i18n-split-calendar.ts`.
-- Code: `apps/server/src/wire/split-calendar-notice.ts` (`notifySplitCalendar`, `runsByTicker`, `upcomingText`, `goneText`, `SentByTicker`), `apps/server/src/pipeline/price-bars.ts` (`tickerList`)
+- Code: `apps/server/src/wire/split-calendar-notice.ts` (`notifySplitCalendar`, `runsByTicker`, `upcomingText`, `goneText`, `SentByTicker`), `apps/server/src/pipeline/bar-ticker-list.ts` (`tickerList`)
 - Tests: `apps/server/test/split-calendar-notice.test.ts`, `apps/server/test/split-calendar-notice-gone.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-01-split-calendar-design.md` (What the owner is told (Telegram))
 
@@ -158,7 +158,7 @@ Before it applies an answer, the job counts the stored rows of the source dated 
 - A hold's explanation, the owner's decisions, the routes and the Settings lists: [Split decisions](split-decisions.md).
 - An Infinite Buying run blocked by an expected split: [split-expected.md](../strategies/ib/split-expected.md#when-a-run-is-blocked-by-an-expected-split) (`expectedSplitOf`).
 - The split announcement's "not on the split calendar" line: `docs/agentic_dev/shared/splits.md`.
-- The daily candle notice's decision and stale lines: `docs/agentic_dev/shared/candles-job.md`.
+- The daily candle notice's decision and stale lines: `docs/agentic_dev/shared/candles-health.md`.
 - Code: `apps/server/src/wire/price-bars.ts` (`calendarFactorsOf`), `apps/server/src/domain/ib/expected-split.ts` (`expectedSplitOf`), `apps/server/src/wire/split-notice.ts` (`calendarStale`), `apps/server/src/wire/price-bars-notice.ts` (`calendarRead`)
 
 ## Known limits
