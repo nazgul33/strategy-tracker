@@ -51,7 +51,6 @@ describe('collectBars, the reviewers\' reproductions', () => {
     await t.f.priceBarRepo.tickers.hold(TICKER, { compared: 1, differed: 1, factorPpm: 500_000, through: null })
     t.intraday.bars = recent.flatMap((d) => [at(d, 0, HALF), at(d, 12, HALF)])
     // the daily prices are in the provider's new terms too, but no split is reported yet and no daily price ends a hold
-    t.daily.bars = [...old, ...recent].map((date) => ({ date, close: HALF }))
     for (let run = 0; run < 3; run++) {
       expect(await t.collect()).toBe('terms-changed')
       expect(await hold(t)).toBe(true)

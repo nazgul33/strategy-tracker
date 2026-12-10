@@ -29,7 +29,6 @@ describe('collectBars, a ticker held for terms that changed (the reviewer\'s seq
 
     // X+4: the 5-day answer starts after the newest stored candle: nothing to compare, nothing is stored, the hold stays
     on(t, '2026-12-18')
-    t.daily.bars = ['2026-12-08', '2026-12-09', '2026-12-10'].map((date) => ({ date, close: HALF }))
     t.intraday.bars = answer(['2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18'], HALF)
     expect(await t.collect()).toBe('terms-changed')
     expect(await held(t)).toBe(true)
@@ -78,11 +77,9 @@ describe('collectBars, a ticker held for terms that changed (the reviewer\'s seq
     t.seed([at('2026-09-01', 0, WHOLE)])
     await t.f.priceBarRepo.tickers.hold(TICKER)
     t.intraday.bars = answer(['2026-12-14', '2026-12-15'], WHOLE)
-    t.daily.bars = [{ date: '2026-09-01', close: WHOLE }, { date: '2026-12-14', close: WHOLE }]
     expect(await t.collect('30m', '60d')).toBe('terms-changed')
     expect(await held(t)).toBe(true)
     expect(t.closes()).toEqual([WHOLE])
-    t.daily.bars = []
     expect(await t.collect('30m', '60d')).toBe('terms-changed')
     expect(await held(t)).toBe(true)
   })
@@ -92,7 +89,6 @@ describe('collectBars, a ticker held for terms that changed (the reviewer\'s seq
     t.seed([at('2026-09-01', 0, WHOLE)], '1h')
     await t.f.priceBarRepo.tickers.hold(TICKER)
     t.intraday.bars = answer(['2026-12-14', '2026-12-15'], WHOLE)
-    t.daily.bars = [{ date: '2026-09-01', close: WHOLE }]
     expect(await t.collect('1h', '730d')).toBe('terms-changed')
     expect(await held(t)).toBe(true)
     expect(t.closes('1h')).toEqual([WHOLE])

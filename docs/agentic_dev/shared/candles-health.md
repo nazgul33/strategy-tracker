@@ -58,3 +58,6 @@ Only the job and the status route do something with `runsFailed`: `withStoredRun
 - Code: `apps/server/src/pipeline/bar-ticker-list.ts` (`tickerList`, `withStoredRuns`, `TickerList`), `apps/server/src/pipeline/close-tickers.ts` (`coveredTickers`), `apps/server/src/pipeline/close-catchup.ts` (`liveTickers`)
 - Tests: `apps/server/test/price-bars-job-runs-failed.test.ts`, `apps/server/test/price-bars-job-sim.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-10-candle-health-design.md` (decision 3)
+
+## Known limits
+- While a run list cannot be read, `withStoredRuns` serves every stored row of source `run`, so a closed run's ticker is fetched and reads `collected` until the removal check deletes its row (`docs/superpowers/specs/2026-12-10-candle-health-design.md`, decision 3).
