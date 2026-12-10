@@ -2,7 +2,8 @@ import { and, asc, eq, getTableColumns, gte, inArray, lte, max, sql } from 'driz
 import type { BarSize, IntradayBar } from '@st/market-data/intraday'
 import * as s from './schema'
 import type { Db, DbOrTx } from './db-type'
-import { deadlockBackoffMs, isDeadlock, normTicker } from './repos-bars'
+import { normTicker } from './repos-bars'
+import { retryDeadlocks as retry } from './retry-deadlocks'
 import type { CollectOutcome } from '../market/price-bars'
 import type { HoldEvidence, PriceBarRepo, PriceBarStatusRow } from '../domain/repo-types'
 
@@ -52,17 +53,7 @@ export function getPriceBarRepos(
 ) {
   const sleep = opts.sleep ?? Bun.sleep
   const random = opts.random ?? Math.random
-  // a split being recorded and a store or restart of the same ticker can lock each other once; the one rolled back tries again
-  const retryDeadlocks = async <T>(run: () => Promise<T>): Promise<T> => {
-    for (let attempt = 1; ; attempt++) {
-      try {
-        return await run()
-      } catch (e) {
-        if (!isDeadlock(e) || attempt >= 5) throw e
-        await sleep(deadlockBackoffMs(attempt, random))
-      }
-    }
-  }
+  const retryDeadlocks = <T>(run: () => Promise<T>): Promise<T> => retry(run, sleep, random)
   const inSize = (ticker: string, size: BarSize) => and(eq(s.priceBars.ticker, ticker), eq(s.priceBars.barSize, size))
   const closesOn = async (ticker: string, size: BarSize, startAts: readonly number[]): Promise<Map<number, bigint>> => {
     if (!startAts.length) return new Map()
@@ -78,12 +69,12 @@ export function getPriceBarRepos(
         // The locking read of the ticker's split rows (MariaDB has no FOR SHARE) is what makes the comparison hold until the
         // commit: a split being recorded either has committed (this read waits for it and sees it) or waits for this commit,
         // and its adjustment then covers the rows written here. With no row, the lock is a gap lock, which still stops the insert.
-        // The guard relies on those gap locks, so on the REPEATABLE READ isolation level the app runs at (READ COMMITTED takes none).
+        // The guard relies on those gap locks, so the transaction asks for REPEATABLE READ itself (READ COMMITTED takes none).
         const splits = await lockSplits(tx, t)
         if (splitsKey(splits) !== expectSplits) return 'splits-changed' as const
         await writeBars(tx, t, size, bars, today)
         return 'stored' as const
-      }))
+      }, { isolationLevel: 'repeatable read' }))
     },
     async providerSplitsKey(ticker) {
       return splitsKey(await db.select().from(s.priceSplits).where(eq(s.priceSplits.ticker, normTicker(ticker))).orderBy(asc(s.priceSplits.effectiveOn)))
