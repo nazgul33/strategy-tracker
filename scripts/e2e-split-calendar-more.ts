@@ -76,7 +76,7 @@ async function reopened(w: Cal): Promise<void> {
   const restored = await w.decide(spd, 'restore')
   c.ok(restored.status === 200 && same(kinds(await w.board()), [['prices-changed', 'SPE'], ['not-seen', 'SPD']]), 'POST /decision { restore } -> 200: the item is back at once')
   const run = await w.run(d9, '05:03:20')
-  c.ok(run.msgs.length === 0 && w.told(notSeen('SPD', 2, 1, d2)) === before + 1, 'a restored entry is not told again: its mark stays')
+  c.ok(same(run.msgs, [notSeen('SPD', 2, 1, d2)]) && w.told(notSeen('SPD', 2, 1, d2)) === before + 2, 'a restored entry is told again: the restore cleared its mark')
 }
 
 // ---- day 10: SPC's explanation runs out ---------------------------------------------------------------------------------------------------

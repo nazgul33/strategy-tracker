@@ -362,7 +362,7 @@ From the design:
 - **A run that never finished is taken over at the next run or the one after**, depending on
   milliseconds: the crons are exactly 30 minutes apart and the test is "more than 30 minutes".
 - The provider serves almost no volume outside the regular session (see the measured facts below).
-- In winter the provider cuts a past day at 00:00 UTC, which is 19:00 New York. Measured at 01:30 New
+- [Changed by G11b: closed with a note and a measuring query, no code; see [the G11b followups](2026-12-10-candle-health-followups.md).] In winter the provider cuts a past day at 00:00 UTC, which is 19:00 New York. Measured at 01:30 New
   York, it still served the previous evening's 19:00 and 19:30 candles; only older days were cut. So a
   winter day's 19:00 and 19:30 candles are served that evening and for some hours after, and are gone
   once the day is no longer the newest. The 19:00 candle is stored from the 19:33 run on, the 19:30
@@ -400,7 +400,7 @@ Found by the build:
   answer holds such a candle and nothing compares them until a `60d` does.
 - **[Split calendar: closed for a split the calendar lists (the collector looks for its factor, down to 3% from 1); it remains for one that is not listed.] A split of a factor under 1.4 that the provider never reports passes every guard** (a 5-for-4, for
   one): the line of guard 4 is 1.4 either way, and its candles stay in mixed terms.
-- **A ticker the provider has no data for is requested on every run** (`no-data` is its own outcome, counted
+- **[Changed by G11b: the wording is neutral now (191.5: "Nothing fetched yet", the Settings page shows why); the request on every run is won't fix (191.6); see [the G11b followups](2026-12-10-candle-health-followups.md).] A ticker the provider has no data for is requested on every run** (`no-data` is its own outcome, counted
   under `failed` in the job's counts; no mark is written, so a backfill of it is tried again at every run after 08:00; it does not use the budget).
   It is reported: with no candle at all it is `no-candles`, its row says why ("The provider does not
   know this symbol.", from the `no-data` outcome) and it is named in the daily message (the line is
@@ -414,7 +414,7 @@ Found by the build:
   high on many days, usually by a cent or two"), where the reader of the candles has to allow for it.
 - **The guard in `store` relies on REPEATABLE READ** (see 2 above); a change of the isolation level of
   the app's connection pool would silently remove it.
-- **`no-candles` and `why` follow the newest run's outcome in memory**: after a restart a ticker with no
+- **[Changed by G11b: the outcome is stored per ticker (migration 0043, 191.3), so the reason survives a restart; see [the G11b followups](2026-12-10-candle-health-followups.md).] `no-candles` and `why` follow the newest run's outcome in memory**: after a restart a ticker with no
   candle reads `backfilling` until a run has seen it, and no ticker has a reason. `terms-changed` and
   `not-collected` do not (the hold is in the database, the list is read at each request).
 - **A held ticker flaps when its 1-hour request is the one whose terms changed**: the hold is the
@@ -423,7 +423,7 @@ Found by the build:
   and collecting of 30-minute candles goes on. It needs 1-hour candles stored with the 1-hour mark
   missing, which only a failed mark write produces (`unmark` clears the 30-minute mark only), and it
   costs requests and a message, never mixed terms.
-- **A symbol the provider answers without the three US session windows reads "Nothing fetched" with
+- **[Changed by G11b: the label and the daily line are neutral (191.5); see [the G11b followups](2026-12-10-candle-health-followups.md).] A symbol the provider answers without the three US session windows reads "Nothing fetched" with
   the reason "The provider answers but has no candles the app can store. Markets outside the US are not
   supported yet."** Measured: `BTC-USD`, `VOD.L`, `EURUSD=X`, `005930.KS` and `VTSAX` answer 200 with
   rows and a flat or missing `tradingPeriods`, so no candle can be placed; every fetch is `stored`
@@ -433,12 +433,12 @@ Found by the build:
   why. Support for other markets (the Korean market first) is GitHub issue #182, not built.
 - **A run that was taken over and resumes finishes its current ticker** (its 1-hour request and its
   mark) before it stops; the token is checked before each ticker and before the notice only.
-- **A failing run list drops a strategy's tickers from a run quietly** (`liveTickers` logs and counts the
+- **[Changed by G11b: a failing run list keeps the stored run tickers and each caller logs under its own label (191.2, #236); see [the G11b followups](2026-12-10-candle-health-followups.md).] A failing run list drops a strategy's tickers from a run quietly** (`liveTickers` logs and counts the
   list as empty), and the status route then reads their tickers as `not-collected` for that request.
-- **A ticker whose runs fail all day reads "Up to date" until the next trading day**: the state is the
+- **[Changed by G11b: a ticker whose fetches fail four runs in a row reads `failing` and is named in the daily message (191.1); see [the G11b followups](2026-12-10-candle-health-followups.md).] A ticker whose runs fail all day reads "Up to date" until the next trading day**: the state is the
   newest candle's day against the last finished trading day.
 - **`store`'s deadlock retry (five attempts) has no test.**
-- **The table on the Settings page does not reload by itself**: it is read when the page opens, after
+- **[Changed by G11b: the Settings lists reload when the page regains focus, at most once per 30 seconds; see [the G11b followups](2026-12-10-candle-health-followups.md).] The table on the Settings page does not reload by itself**: it is read when the page opens, after
   a save and after a "Start again" is made, and a saved ticker appears after its first run.
 - **Measured about the provider's answers:** a regular session can hold rows with null prices
   (left out); past days can have holes (a missing candle is filled in by a later run only while the
@@ -459,7 +459,7 @@ Code:
 - One `60d` comparison some days after a "Start again" (or after any recorded split: clear the
   ticker's 30-minute backfill mark at the record), which closes the window of the reverse-lag limit
   above.
-- A "recovered" message when a held ticker is released; the Settings table reloading by itself; "last
+- [Changed by G11b: the "recovered" message (`bars-released`), the reload on focus, `failing`, and `tickerList` reporting a failed run list are built; the symbol spellings stay; see [the G11b followups](2026-12-10-candle-health-followups.md).] A "recovered" message when a held ticker is released; the Settings table reloading by itself; "last
   run failed" as a state; `liveTickers` reporting a failed list; the provider's symbol spellings (a
   symbol with a class suffix).
 - Nothing reads the candles yet: the 04:30 job and the take-profit rule are the design of the next
@@ -468,7 +468,7 @@ Code:
   `collectBars` do not report today. Also: after an outage of about five trading days or more, every
   ticker's `5d` answer is a `gap` until its `60d` from 08:03, so the 04:00 candle is not stored at
   04:30 that morning and the 1-minute request is the reference price.
-- `nyDateTime` (`apps/web/src/format.ts`) reads a string with no zone (no `Z`, no offset) in the
+- [Changed by G11b: `nyDateTime` reads a zone-less string as UTC (191.7); see [the G11b followups](2026-12-10-candle-health-followups.md).] `nyDateTime` (`apps/web/src/format.ts`) reads a string with no zone (no `Z`, no offset) in the
   browser's zone; the status route always answers an instant with `Z`.
 
 - A check of a wide answer that overlaps nothing stored, for a ticker that is not held, against the daily

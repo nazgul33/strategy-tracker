@@ -93,14 +93,26 @@ describe('PriceBarsStatus', () => {
       ],
     };
     await render();
-    expect(cells('AAA')[6]).toBe('Nothing fetched: check the symbol');
+    expect(cells('AAA')[6]).toBe('Nothing fetched yet');
     expect(cells('BBB')[6]).toBe('No longer collected');
     await act(async () => root.unmount());
     root = createRoot(container);
     await render('ko');
-    expect(cells('AAA')[6]).toBe('가져온 캔들 없음: 티커를 확인하세요');
+    expect(cells('AAA')[6]).toBe('아직 가져온 캔들 없음');
     expect(cells('BBB')[6]).toBe('더 이상 수집하지 않음');
     expect(container.querySelector('[data-bars-note]')?.textContent).toBe('티커는 다음 실행 뒤에 여기에 나타납니다 (거래일 30분마다, 뉴욕 시간 04:33부터 21:03까지).');
+  });
+
+  it('a failing row reads "Fetches failing" with "The requests to the provider fail."', async () => {
+    route.json = { tickers: [row('AAA', { state: 'failing', why: 'request-failed' }), row('BBB', { state: 'failing', why: null })] };
+    await render();
+    expect(cells('AAA')[6]).toBe('Fetches failingThe requests to the provider fail.');
+    expect(container.querySelector('[data-testid="bars-AAA"] [data-bars-why]')?.textContent).toBe('The requests to the provider fail.');
+    expect(cells('BBB')[6]).toBe('Fetches failing');
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await render('ko');
+    expect(cells('AAA')[6]).toBe('가져오기 실패 중가격 제공처에 대한 요청이 실패하고 있습니다.');
   });
 
   it('renders one row per ticker with its source, plain integer counts, its times and its state', async () => {

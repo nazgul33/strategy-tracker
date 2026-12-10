@@ -119,6 +119,22 @@ describe('SplitDecisions', () => {
     );
   });
 
+  it('a lagging context with restartedOn reads contextLaggingRestarted with {ratio}, {date}, {restarted}', async () => {
+    const lagging = pricesChanged({
+      ticker: 'LAG', context: { kind: 'lagging', effectiveOn: '2026-12-04', numerator: 1, denominator: 10, restartedOn: '2026-12-02' },
+    });
+    await render([lagging]);
+    expect(item('decision-prices-changed-LAG').querySelector('[data-decision-context]')?.textContent).toBe(
+      'A 1-for-10 split is recorded for 2026-12-04, and this ticker\'s candles were started again on 2026-12-02, before it: the candles fetched then may have been adjusted twice.',
+    );
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await render([lagging], 'ko');
+    expect(item('decision-prices-changed-LAG').querySelector('[data-decision-context]')?.textContent).toBe(
+      '2026-12-04자 1대 10 분할 기록이 있는데, 이 종목의 캔들은 그보다 앞선 2026-12-02에 다시 시작되었습니다. 그때 가져온 캔들은 두 번 조정되었을 수 있습니다.',
+    );
+  });
+
   it('not seen: names the entry, and has "Keep watching" and "Dismiss"', async () => {
     await render([notSeen()]);
     expect(itemText('decision-not-seen-8')).toBe(

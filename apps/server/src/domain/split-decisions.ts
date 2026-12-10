@@ -10,7 +10,8 @@ import { normTicker } from './ticker'
 
 export type HoldExplanation =
   | { kind: 'calendar'; entryId: number; effectiveOn: ISODate; numerator: number; denominator: number }
-  | { kind: 'lagging'; effectiveOn: ISODate; numerator: number; denominator: number }
+  /** `restartedOn`: set only by `holdContext`, for a split the "Start again" exception drops from the explanations. */
+  | { kind: 'lagging'; effectiveOn: ISODate; numerator: number; denominator: number; restartedOn?: ISODate }
 
 /** A day counts as in reach when it is one to five trading days after the day the hold kept. */
 const REACH_TRADING_DAYS = 5
@@ -31,8 +32,9 @@ export interface HoldFigures {
   entries: readonly SplitCalendarRow[]; splits: readonly PriceSplitRow[]; today: ISODate
 }
 
-// Every explanation the figures give, the calendar's first and each kind oldest first, with the last day it holds through.
-function candidates(i: HoldFigures): { explanation: HoldExplanation; lastDay: ISODate }[] {
+// Every explanation the figures give, the calendar's first and each kind oldest first, with the last day it holds through. With
+// `restartException` off, a provider's split that the "Start again" exception would drop is kept and names the day of the restart.
+function candidates(i: HoldFigures, restartException = true): { explanation: HoldExplanation; lastDay: ISODate }[] {
   const { through: kept, factorPpm } = i
   if (kept === null || factorPpm === null || factorPpm <= 0) return []
   const f = BigInt(factorPpm)
@@ -56,9 +58,12 @@ function candidates(i: HoldFigures): { explanation: HoldExplanation; lastDay: IS
   const restarted = i.restartedOn
   for (const s of [...i.splits].filter((r) => r.source === 'provider').sort((a, b) => (a.effectiveOn < b.effectiveOn ? -1 : 1))) {
     if (!inReach(s.effectiveOn) || !within(f * BigInt(s.denominator), BigInt(s.numerator) * 1_000_000n, WITHIN_PPM)) continue
-    if (restarted !== null && restarted >= addTradingDays(s.effectiveOn, -RESTART_GUARD_TRADING_DAYS) && restarted < s.effectiveOn) continue
+    const dropped = restarted !== null && restarted >= addTradingDays(s.effectiveOn, -RESTART_GUARD_TRADING_DAYS) && restarted < s.effectiveOn
+    if (dropped && restartException) continue
     out.push({
-      explanation: { kind: 'lagging', effectiveOn: s.effectiveOn, numerator: s.numerator, denominator: s.denominator },
+      explanation: {
+        kind: 'lagging', effectiveOn: s.effectiveOn, numerator: s.numerator, denominator: s.denominator, ...(dropped ? { restartedOn: restarted } : {}),
+      },
       lastDay: addTradingDays(s.effectiveOn, LAGGING_VALID_TRADING_DAYS),
     })
   }
@@ -75,8 +80,11 @@ export function holdExplanation(i: HoldFigures): HoldExplanation | null {
   return candidates(i).find((c) => c.lastDay >= i.today)?.explanation ?? null
 }
 
-/** The explanation the hold has by its figures, the time limits ignored: what ran out of a hold that has none today; null when none ever applied. */
-export const holdContext = (i: HoldFigures): HoldExplanation | null => candidates(i)[0]?.explanation ?? null
+/**
+ * The explanation the hold has by its figures, the time limits ignored: what ran out of a hold that has none today; null when none ever applied.
+ * The "Start again" exception is off here: a `lagging` split it would drop is the context, with the day of the restart as `restartedOn`.
+ */
+export const holdContext = (i: HoldFigures): HoldExplanation | null => candidates(i, false)[0]?.explanation ?? null
 
 export type SplitDecision =
   | { kind: 'prices-changed'; ticker: string; since: string; compared: number | null; differed: number | null; factorPpm: number | null; context: HoldExplanation | null; askedAt: number | null }
@@ -85,13 +93,13 @@ export type SplitDecision =
 export type EntryState = 'upcoming' | 'recorded' | 'owner' | 'run' | 'waiting' | 'decision' | 'dismissed' | 'gone'
 
 /**
- * Whether the owner was told of a `ratios-differ` item. The two entry items share the entry's one `asked_at`; a mark older than the
- * record of the provider's split the entry differs from belongs to the `not-seen` item that the record closed, so it counts only when
- * it is at or after that record. A record whose instant is not known (a row built in memory) leaves the mark as the answer.
+ * Whether the owner was told of a `ratios-differ` item. The two entry items share the entry's one `asked_at`; a mark not later than the
+ * record of the provider's split the entry differs from belongs to the `not-seen` item that the record closed (both are whole seconds, so
+ * a mark in the record's own second is that item's), so it counts only when it is strictly after that record. A record whose instant is not known (a row built in memory) leaves the mark as the answer.
  */
 export function ratiosDifferTold(askedAt: number | null, split: Pick<PriceSplitRow, 'recordedAtMs'>): boolean {
   if (askedAt === null) return false
-  return split.recordedAtMs === undefined || askedAt >= split.recordedAtMs
+  return split.recordedAtMs === undefined || askedAt > split.recordedAtMs
 }
 
 export interface ExplainRepos {

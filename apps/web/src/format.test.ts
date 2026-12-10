@@ -139,6 +139,20 @@ describe('nyDateTime', () => {
     expect(nyDateTime('')).toBe('—');
     expect(nyDateTime('bogus')).toBe('—');
   });
+
+  test('a date-time with no zone is read as UTC, whatever the browser zone is', () => {
+    const saved = process.env.TZ;
+    try {
+      process.env.TZ = 'Asia/Seoul';
+      expect(nyDateTime('2026-11-09T20:30:00')).toBe('2026-11-09 15:30');
+      expect(nyDateTime('2026-11-09T20:30')).toBe('2026-11-09 15:30');
+      expect(nyDateTime('2026-11-09T20:30:00Z')).toBe('2026-11-09 15:30');
+      expect(nyDateTime('2026-11-10T05:30:00+09:00')).toBe('2026-11-09 15:30');
+    } finally {
+      // the runner defaults to UTC without setting TZ, so deleting the variable would fall back to the machine's zone
+      process.env.TZ = saved ?? 'Etc/UTC';
+    }
+  });
 });
 
 describe('nyDate', () => {

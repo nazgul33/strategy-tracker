@@ -44,6 +44,7 @@ import { checkIbStories } from './e2e-ib-stories'
 import { checkPriceBars } from './e2e-price-bars'
 import { checkCloses } from './e2e-closes'
 import { checkIbSafeCandles } from './e2e-ib-safe-candles'
+import { checkCandleHealth } from './e2e-candle-health'
 import { makePhoto } from './e2e-photo'
 
 // ---- fixtures ------------------------------------------------------------
@@ -276,6 +277,7 @@ async function main(): Promise<void> {
     await checkPriceBars(ctx, dayDeps, httpDeps, repos, db.$client) // intraday candles: the 34 runs a day, the guards, a split, the status route (own clock and fake provider)
     await checkCloses(ctx, dayDeps, httpDeps, repos, sent) // the closes: a gap backfilled, the paused-only re-check, a closed IB run's close day, the 19:00 and 07:30 lines, the final line
     await checkIbSafeCandles(ctx, dayDeps, httpDeps, repos, sent, db.$client) // IBSC: candles that disagree with the stored prices are dropped; a closed morning sends no IB orders
+    await checkCandleHealth(ctx, dayDeps, httpDeps, repos, sent, db.$client) // CHLT: a failing ticker and a recovered one; RFZ: the split calendar's refusal and the owner's answer
 
     // ---- teardown + idempotency proof -----------------------------------------
     await closeDb()

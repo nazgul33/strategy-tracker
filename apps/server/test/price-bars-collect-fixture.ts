@@ -21,8 +21,8 @@ export function setup(opts: { now?: Date; today?: string } = {}) {
   const events: string[] = []
   // what the provider answers to the intraday request, and what runs before it answers (a split recorded "meanwhile")
   const intraday = { bars: [] as IntradayBar[], splits: [] as SplitEvent[], calls: [] as [string, BarSize, string][], meanwhile: null as null | (() => Promise<void>), fail: null as Error | null }
-  // what the provider answers to the daily request: its bars (closes by date), the splits it reports, and a failure
-  const daily = { bars: [] as { date: ISODate; close: bigint }[], splits: [] as SplitEvent[], calls: [] as [string, string, string][], fail: null as Error | null }
+  // what the provider answers to the daily request: the splits it reports, and a failure
+  const daily = { splits: [] as SplitEvent[], calls: [] as [string, string, string][], fail: null as Error | null }
   // 'record' writes each reported split; 'pending' records none and counts every one as pending
   const recorder = { mode: 'record' as 'record' | 'pending', calls: [] as SplitEvent[][] }
 
@@ -61,7 +61,7 @@ export function setup(opts: { now?: Date; today?: string } = {}) {
       events.push('daily')
       daily.calls.push([ticker, from, to])
       if (daily.fail) throw daily.fail
-      return { bars: daily.bars, splits: daily.splits }
+      return { splits: daily.splits }
     },
     recordSplits,
     repos: { priceBarRepo: f.priceBarRepo },

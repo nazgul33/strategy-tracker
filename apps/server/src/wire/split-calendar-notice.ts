@@ -75,8 +75,8 @@ export async function notifySplitCalendar(deps: DayDeps, today: ISODate, sent: S
     const calendar = deps.splitCalendar
     if (!calendar) return 0
     const tracked = (
-      await tickerList(deps, calendar.ownerTickers, () => (deps.priceBars ? simBarTickers(deps.priceBars.repo, today) : Promise.resolve([])))
-    ).map((x) => x.ticker)
+      await tickerList(deps, calendar.ownerTickers, () => (deps.priceBars ? simBarTickers(deps.priceBars.repo, today) : Promise.resolve([])), 'split-calendar notice')
+    ).tickers.map((x) => x.ticker)
     if (tracked.length === 0) return 0
     const rows = await calendar.repo.listForTickers(tracked, EARLIEST)
     const upcoming = rows.filter((r) => isOpen(r) && r.effectiveOn >= today && r.announcedAt === null)

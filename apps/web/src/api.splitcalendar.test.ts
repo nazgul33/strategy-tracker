@@ -26,6 +26,37 @@ describe('splitCalendarApi', () => {
     expect(new Headers(calls[0]!.init?.headers).get('authorization')).toBe('Bearer t');
   });
 
+  test('a board without refusal is still a board; with one it is passed through', async () => {
+    expect(await recorder(200, { ...BOARD, refusal: null }).api.board()).toEqual({ ...BOARD, refusal: null });
+    const refusal = {
+      token: 'a1b2c3d4e5f6', since: '2026-12-09T13:00:00.000Z', listed: 12, missing: 9,
+      examples: [{ ticker: 'AAA', effectiveOn: '2026-12-15' }], answer: null, answeredAt: null,
+    };
+    expect(await recorder(200, { ...BOARD, refusal }).api.board()).toEqual({ ...BOARD, refusal });
+    expect(await recorder(200, { ...BOARD, refusal: 'x' }).api.board().catch((e: unknown) => e)).toMatchObject({ status: 200, code: 'http-200' });
+  });
+
+  test('answerRefusal sends the action and the token and maps 200 and 409', async () => {
+    const { calls, api } = recorder(200, { result: 'accepted-later' });
+    expect(await api.answerRefusal('accept', 'a1b2c3d4e5f6')).toBe('accepted-later');
+    expect(calls[0]!.url).toBe('/api/split-calendar/refusal');
+    expect(calls[0]!.init?.method).toBe('POST');
+    expect(JSON.parse(String(calls[0]!.init?.body))).toEqual({ action: 'accept', token: 'a1b2c3d4e5f6' });
+    const headers = new Headers(calls[0]!.init?.headers);
+    expect(headers.get('authorization')).toBe('Bearer t');
+    expect(headers.get('content-type')).toBe('application/json');
+    for (const result of ['accepted', 'kept', 'stale'] as const) {
+      expect(await recorder(200, { result }).api.answerRefusal('keep', 'a1b2c3d4e5f6')).toBe(result);
+    }
+    expect(await recorder(409, { error: 'stale' }).api.answerRefusal('keep', 'a1b2c3d4e5f6')).toBe('stale');
+  });
+
+  test('answerRefusal rejects with the ApiError of any other failure, and of a 200 that is not an answer', async () => {
+    expect(await recorder(503, { error: 'off' }).api.answerRefusal('keep', 'a1b2c3d4e5f6').catch((e: unknown) => e)).toMatchObject({ status: 503, code: 'off' });
+    expect(await recorder(400, { error: 'invalid-body' }).api.answerRefusal('keep', 'a1b2c3d4e5f6').catch((e: unknown) => e)).toMatchObject({ status: 400, code: 'invalid-body' });
+    expect(await recorder(200, { ok: true }).api.answerRefusal('keep', 'a1b2c3d4e5f6').catch((e: unknown) => e)).toMatchObject({ status: 200, code: 'http-200' });
+  });
+
   test('a board that was never read has a null readAt', async () => {
     expect(await recorder(200, { ...BOARD, readAt: null }).api.board()).toMatchObject({ readAt: null });
   });

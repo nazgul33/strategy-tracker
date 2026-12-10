@@ -30,7 +30,8 @@ export type SplitEntryRowDto = SplitEntryDto & { state: SplitEntryState };
 /** What a held ticker's candles wait for. */
 export type HoldExplanationDto =
   | { kind: 'calendar'; entryId: number; effectiveOn: string; numerator: number; denominator: number }
-  | { kind: 'lagging'; effectiveOn: string; numerator: number; denominator: number };
+  /** `restartedOn`: the day the ticker's candles were started again, when that was just before the split (the candles fetched then may be adjusted twice) */
+  | { kind: 'lagging'; effectiveOn: string; numerator: number; denominator: number; restartedOn?: string };
 
 export type SplitDecisionDto =
   | {
@@ -53,6 +54,23 @@ export type SplitDecisionDto =
     }
   | { kind: 'ratios-differ'; entry: SplitEntryDto; recorded: { effectiveOn: string; numerator: number; denominator: number } };
 
+/** The split calendar's refused read: the owner's open question (`answer` null) or the answer that was given. */
+export interface RefusalDto {
+  /** 12 lower-case hex characters; an answer carries it, so that an answer to an older question is stale */
+  token: string;
+  /** the ISO instant the refusal began */
+  since: string;
+  /** how many upcoming entries the last answers listed */
+  listed: number;
+  /** how many of them the newest answer lacks */
+  missing: number;
+  /** up to five of the missing entries, the tracked tickers first */
+  examples: { ticker: string; effectiveOn: string }[];
+  answer: null | 'keep' | 'accept';
+  /** the ISO instant of the answer; null while it is unanswered */
+  answeredAt: string | null;
+}
+
 export interface SplitBoardDto {
   decisions: SplitDecisionDto[];
   /** ascending day, then ticker */
@@ -61,21 +79,30 @@ export interface SplitBoardDto {
   readAt: string | null;
   /** the calendar was last read more than two days ago */
   stale: boolean;
+  /** the refusal the calendar's reads are under; null (or absent) when they are read as usual */
+  refusal?: RefusalDto | null;
 }
+
+export type RefusalAnswer = 'accepted' | 'accepted-later' | 'kept' | 'stale';
 
 export interface SplitCalendarApi {
   board(): Promise<SplitBoardDto>;
   /** A 409 `not-open` says the item was decided meanwhile (or does not apply); a 404 that the entry is gone from the table. */
   decide(id: number, action: SplitDecisionAction): Promise<void>;
+  /** The owner's answer to the refusal's question (POST /api/split-calendar/refusal); a 409 `stale` (an older question, or none) answers `stale`, any other failure rejects. */
+  answerRefusal(action: 'accept' | 'keep', token: string): Promise<RefusalAnswer>;
 }
 
 /** A 200 that is not the board (an empty or HTML body from a proxy) is a failed request, so the page shows its error note. */
 function isBoard(body: unknown): body is SplitBoardDto {
   if (typeof body !== 'object' || body === null) return false;
-  const b = body as { decisions?: unknown; entries?: unknown; stale?: unknown; readAt?: unknown };
+  const b = body as { decisions?: unknown; entries?: unknown; stale?: unknown; readAt?: unknown; refusal?: unknown };
   const objects = (x: unknown) => Array.isArray(x) && x.every((v) => typeof v === 'object' && v !== null);
-  return objects(b.decisions) && objects(b.entries) && typeof b.stale === 'boolean' && (b.readAt === null || typeof b.readAt === 'string');
+  const refusal = b.refusal === undefined || b.refusal === null || (typeof b.refusal === 'object' && !Array.isArray(b.refusal));
+  return objects(b.decisions) && objects(b.entries) && typeof b.stale === 'boolean' && (b.readAt === null || typeof b.readAt === 'string') && refusal;
 }
+
+const ANSWERS: readonly string[] = ['accepted', 'accepted-later', 'kept', 'stale'];
 
 export function createSplitCalendarApi(http: Http, opts: { getToken: () => string | null } = { getToken }): SplitCalendarApi {
   const headers = (extra: Record<string, string> = {}): Record<string, string> => {
@@ -96,6 +123,20 @@ export function createSplitCalendarApi(http: Http, opts: { getToken: () => strin
         headers: headers({ 'content-type': 'application/json' }),
         body: JSON.stringify({ action }),
       });
+    },
+    answerRefusal: async (action, token) => {
+      try {
+        const body = await call<{ result?: unknown }>(http, '/api/split-calendar/refusal', {
+          method: 'POST',
+          headers: headers({ 'content-type': 'application/json' }),
+          body: JSON.stringify({ action, token }),
+        });
+        if (typeof body?.result !== 'string' || !ANSWERS.includes(body.result)) throw new ApiError(200, 'http-200');
+        return body.result as RefusalAnswer;
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 409) return 'stale';
+        throw err;
+      }
     },
   };
 }

@@ -42,7 +42,7 @@ export async function checkPriceBars(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps
       return tickers
     },
     restartedStatus: async () => {
-      const res = await priceBarsRouter(http, () => null).request('/price-bars/status')
+      const res = await priceBarsRouter(http).request('/price-bars/status')
       c.ok(res.status === 200, 'GET /api/price-bars/status after a restart -> 200')
       const { tickers } = await jsonOf(res)
       for (const r of tickers) story.seen.add(r.state)

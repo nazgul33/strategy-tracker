@@ -1,7 +1,7 @@
 import { describe, test, expect, spyOn } from 'bun:test'
 import { t } from '@st/telegram/i18n'
 import * as telegramSplits from '@st/telegram/splits'
-import { HEAD, logged, NONE, setup, SPLIT, type Run } from './split-notice-fixture'
+import { HEAD, HINT, logged, NONE, RUNS_UNKNOWN, setup, SPLIT, type Run } from './split-notice-fixture'
 import { ctxOf } from './recorded-ctx'
 
 // SPLIT is the provider's 2-for-1 of 2026-12-08.
@@ -18,7 +18,7 @@ describe('makeSplitNotice: the runs a split does not touch are left out', () => 
     await s.notice(SPLIT, ctxOf(false))
     expect(s.sent).toEqual([['c1', [
       HEAD,
-      'IB runs assume it until you answer: #200002 Ib old cycle, #200003 Ib on the day, #200004 Ib no cycle.',
+      `IB runs assume it until you answer: #200002 Ib old cycle, #200003 Ib on the day, #200004 Ib no cycle.${HINT}`,
       'MR and VR runs are not adjusted for splits; check their books: #2 Mr same day, #3 Mr unknown, #100002 Vr old.',
     ].join('\n')]])
   })
@@ -27,7 +27,7 @@ describe('makeSplitNotice: the runs a split does not touch are left out', () => 
     const s = setup({ ib: [run(200001, 'Unread')], cycles: { 200001: 'fail' } })
     const errors = await logged(() => s.notice(SPLIT, ctxOf(false)))
     expect(errors).toEqual([['[splits] split notice: the cycle of an IB run could not be read:', 200001, 'TQQQ', '2026-12-08', 'Error: db-down']])
-    expect(s.sent).toEqual([['c1', `${HEAD}\nIB runs assume it until you answer: #200001 Unread.`]])
+    expect(s.sent).toEqual([['c1', `${HEAD}\nIB runs assume it until you answer: #200001 Unread.${HINT}`]])
   })
 
   test('a paused run is left out the same way, and a closed one is not counted', async () => {
@@ -90,7 +90,7 @@ describe('makeSplitNotice: the head and the summary', () => {
     await s.notice(SPLIT, ctxOf(false, { older }))
     expect(s.sent[0]![1].split('\n')).toEqual([
       HEAD,
-      'IB runs assume it until you answer: #200001 Ib.',
+      `IB runs assume it until you answer: #200001 Ib.${HINT}`,
       'A split entered by hand is recorded for 2026-12-07. If it is the same split, take its answers back and remove it, or it counts twice.',
       'Also recorded 2 older split(s) without a notice: 2026-10-05 3-for-2, 2026-11-02 1-for-4.',
     ])
@@ -102,10 +102,10 @@ describe('makeSplitNotice: the head and the summary', () => {
   test('a notice whose runs cannot be listed keeps the refreshed head and the amendment head', async () => {
     const plain = setup({ failList: 'ib' })
     await logged(() => plain.notice(SPLIT, ctxOf(true, { refreshed: false })))
-    expect(plain.sent[0]![1]).toBe(t('split-recorded-head-replaced-plain', 'en', { ticker: 'TQQQ', num: 2, den: 1, date: '2026-12-08' }))
+    expect(plain.sent[0]![1]).toBe(`${t('split-recorded-head-replaced-plain', 'en', { ticker: 'TQQQ', num: 2, den: 1, date: '2026-12-08' })}\n${RUNS_UNKNOWN}`)
     const amended = setup({ failList: 'mr' })
     await logged(() => amended.notice(SPLIT, ctxOf(false, { amendedFrom: { numerator: 3, denominator: 2 } })))
-    expect(amended.sent[0]![1]).toBe(t('split-amended-head', 'en', { ticker: 'TQQQ', num: 2, den: 1, date: '2026-12-08', oldNum: 3, oldDen: 2 }))
+    expect(amended.sent[0]![1]).toBe(`${t('split-amended-head', 'en', { ticker: 'TQQQ', num: 2, den: 1, date: '2026-12-08', oldNum: 3, oldDen: 2 })}\n${RUNS_UNKNOWN}`)
   })
 
   test('a renderer that throws is logged as such, not as could not be listed', async () => {

@@ -3,6 +3,7 @@ import type { BarSize, IntradayBar } from '@st/market-data/intraday'
 import * as s from './schema'
 import type { Db, DbOrTx } from './db-type'
 import { deadlockBackoffMs, isDeadlock, normTicker } from './repos-bars'
+import type { CollectOutcome } from '../market/price-bars'
 import type { HoldEvidence, PriceBarRepo, PriceBarStatusRow } from '../domain/repo-types'
 
 // A backfill is about 12,000 rows; they are written this many to a statement.
@@ -38,6 +39,10 @@ async function writeBars(q: DbOrTx, ticker: string, size: BarSize, bars: readonl
 const lockSplits = (tx: DbOrTx, ticker: string) =>
   tx.select({ effectiveOn: s.priceSplits.effectiveOn, numerator: s.priceSplits.numerator, denominator: s.priceSplits.denominator, source: s.priceSplits.source })
     .from(s.priceSplits).where(eq(s.priceSplits.ticker, ticker)).orderBy(asc(s.priceSplits.effectiveOn)).for('update')
+
+// the outcomes a stored text may read as; any other text (a value from a later version) reads as none
+const OUTCOMES: Record<CollectOutcome, true> = { stored: true, 'split-pending': true, 'splits-changed': true, 'terms-changed': true, gap: true, failed: true, 'no-data': true }
+const asOutcome = (text: string | null): CollectOutcome | undefined => (text !== null && Object.hasOwn(OUTCOMES, text) ? (text as CollectOutcome) : undefined)
 
 const NOT_HELD = { heldAt: null, heldCompared: null, heldDiffered: null, heldFactorPpm: null, heldThrough: null, askedAt: null }
 
@@ -108,7 +113,7 @@ export function getPriceBarRepos(
         if (!row) return 'not-found' as const
         if (row.heldAt === null) return 'not-held' as const
         await tx.delete(s.priceBars).where(eq(s.priceBars.ticker, t))
-        await tx.update(s.priceBarTickers).set({ ...NOT_HELD, backfilled30mAt: null, backfilled1hAt: null, restartedOn: today }).where(eq(s.priceBarTickers.ticker, t))
+        await tx.update(s.priceBarTickers).set({ ...NOT_HELD, backfilled30mAt: null, backfilled1hAt: null, restartedOn: today, releasedAt: null }).where(eq(s.priceBarTickers.ticker, t))
         return 'restarted' as const
       }))
     },
@@ -126,7 +131,8 @@ export function getPriceBarRepos(
         return true
       }))
     },
-    async status(): Promise<PriceBarStatusRow[]> {
+    async status(only?: string): Promise<PriceBarStatusRow[]> {
+      const t0 = only === undefined ? undefined : normTicker(only)
       // the time of the hold is read as epoch milliseconds by the database, so that the connection's time zone does not matter
       const tickers = await db.select({
         ...getTableColumns(s.priceBarTickers),
@@ -134,8 +140,10 @@ export function getPriceBarRepos(
         askedAtMs: sql<string | number | null>`unix_timestamp(${s.priceBarTickers.askedAt}) * 1000`,
         backfilled30mAtMs: sql<string | number | null>`unix_timestamp(${s.priceBarTickers.backfilled30mAt}) * 1000`,
         createdAtMs: sql<string | number>`unix_timestamp(${s.priceBarTickers.createdAt}) * 1000`,
+        lastOutcomeAtMs: sql<string | number | null>`unix_timestamp(${s.priceBarTickers.lastOutcomeAt}) * 1000`,
+        releasedAtMs: sql<string | number | null>`unix_timestamp(${s.priceBarTickers.releasedAt}) * 1000`,
       })
-        .from(s.priceBarTickers).orderBy(asc(s.priceBarTickers.ticker))
+        .from(s.priceBarTickers).where(t0 === undefined ? undefined : eq(s.priceBarTickers.ticker, t0)).orderBy(asc(s.priceBarTickers.ticker))
       const is30m = sql`${s.priceBars.barSize} = '30m'`
       const counts = await db.select({
         ticker: s.priceBars.ticker,
@@ -144,7 +152,7 @@ export function getPriceBarRepos(
         oldest30m: sql<string | null>`min(case when ${is30m} then ${s.priceBars.startAt} end)`,
         newest30m: sql<string | null>`max(case when ${is30m} then ${s.priceBars.startAt} end)`,
         newestTradeDate30m: sql<string | null>`max(case when ${is30m} then ${s.priceBars.tradeDate} end)`,
-      }).from(s.priceBars).groupBy(s.priceBars.ticker)
+      }).from(s.priceBars).where(t0 === undefined ? undefined : eq(s.priceBars.ticker, t0)).groupBy(s.priceBars.ticker)
       const byTicker = new Map(counts.map((c) => [c.ticker, c]))
       const num = (v: string | number | null | undefined) => (v === null || v === undefined ? null : Number(v))
       return tickers.map((t) => {
@@ -157,6 +165,7 @@ export function getPriceBarRepos(
           simUsedOn: t.simUsedOn, usedOn: t.usedOn, removalToldOn: t.removalToldOn,
           hold: t.heldAt === null ? null : { at: Number(t.heldAtMs), compared: t.heldCompared, differed: t.heldDiffered, factorPpm: t.heldFactorPpm, through: t.heldThrough },
           askedAt: num(t.askedAtMs), restartedOn: t.restartedOn, createdAt: Number(t.createdAtMs),
+          lastOutcome: asOutcome(t.lastOutcome), lastOutcomeAt: num(t.lastOutcomeAtMs), failStreak: t.failStreak, releasedAt: num(t.releasedAtMs),
         }
       })
     },
@@ -251,10 +260,22 @@ export function getPriceBarRepos(
         // greatest() is null when either day is, and the coalesce then keeps the one that is there
         await retryDeadlocks(() => db.execute(sql`
           insert into ${s.priceBarTickers} (ticker, source, held_at${columns}) values (${t}, 'run', now()${values})
-          on duplicate key update asked_at = if(held_at is null, null, asked_at), held_at = coalesce(held_at, now())${figures}`))
+          on duplicate key update asked_at = if(held_at is null, null, asked_at), held_at = coalesce(held_at, now()), released_at = null${figures}`))
       },
       async release(ticker) {
-        await db.update(s.priceBarTickers).set(NOT_HELD).where(eq(s.priceBarTickers.ticker, normTicker(ticker)))
+        await db.update(s.priceBarTickers).set({ ...NOT_HELD, releasedAt: sql`now()` }).where(eq(s.priceBarTickers.ticker, normTicker(ticker)))
+      },
+      async recordOutcome(ticker, outcome) {
+        const streak = outcome === 'failed' || outcome === 'no-data' ? sql`${s.priceBarTickers.failStreak} + 1` : sql`0`
+        await db.update(s.priceBarTickers).set({ lastOutcome: outcome, lastOutcomeAt: sql`now()`, failStreak: streak }).where(eq(s.priceBarTickers.ticker, normTicker(ticker)))
+      },
+      async withSource(source) {
+        const rows = await db.select({ ticker: s.priceBarTickers.ticker }).from(s.priceBarTickers).where(eq(s.priceBarTickers.source, source)).orderBy(asc(s.priceBarTickers.ticker))
+        return rows.map((r) => r.ticker)
+      },
+      async clearReleased(ticker, releasedAt) {
+        await db.update(s.priceBarTickers).set({ releasedAt: null })
+          .where(and(eq(s.priceBarTickers.ticker, normTicker(ticker)), sql`unix_timestamp(${s.priceBarTickers.releasedAt}) * 1000 = ${releasedAt}`))
       },
     },
   } satisfies PriceBarRepo

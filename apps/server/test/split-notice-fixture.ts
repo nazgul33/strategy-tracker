@@ -11,6 +11,10 @@ export interface Run { id: number; name: string; ticker: string; status: string;
 export const SPLIT = { ticker: 'TQQQ', effectiveOn: '2026-12-08', numerator: 2, denominator: 1 }
 export const HEAD = 'TQQQ: the provider reports a 2-for-1 split on 2026-12-08. The stored prices were refreshed.'
 export const NONE = 'No active or paused run trades it.'
+/** The sentences the notice's IB line and its runs-unknown line carry. */
+export const HINT = ' Answer on the run\'s page, or with "Split as assumed" under its next orders message.'
+export const HINT_KO = ' 런 페이지에서 답하거나, 다음 주문 메시지 아래의 "가정대로 분할" 버튼으로 답하세요.'
+export const RUNS_UNKNOWN = 'The runs on this ticker could not be listed. An Infinite Buying run on it assumes the split until you answer it on the run\'s page.'
 
 interface Corr { id: number; kind: 'split' | 'manual' | 'none' | 'cash'; effectiveOn: string; ratioNum?: number; ratioDen?: number }
 export interface Opts {

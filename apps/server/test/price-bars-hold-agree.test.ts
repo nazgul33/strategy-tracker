@@ -167,8 +167,7 @@ describe('collectBars, a held ticker whose answer compares nothing of the held d
     t.seed(OLD.flatMap((d) => day(d, 7)), '1h')
     const evidence = { compared: 65, differed: 65, factorPpm: 500_000, through: '2026-09-08' }
     await t.f.priceBarRepo.tickers.hold(TICKER, evidence)
-    // the daily prices agree with the stored candles and the answer is in the same terms: only a comparison of candles can end it
-    t.daily.bars = [...OLD, ...RECENT].map((date) => ({ date, close: WHOLE }))
+    // the answer is in the same terms as the stored candles: only a comparison of candles can end the hold
     t.intraday.bars = RECENT.flatMap((d) => day(d, 13))
     for (const [size, range] of [['30m', '5d'], ['30m', '60d'], ['30m', '730d'], ['1h', '730d']] as const) {
       t.warnings.length = 0

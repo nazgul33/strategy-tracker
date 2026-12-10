@@ -23,7 +23,8 @@ describe('GET /api/price-bars/status, a provider answer with no rows', () => {
     const f = makeFakes()
     f.settings.barTickers = 'OLD,NONE'
     const deps = { ...makeDeps(f), repos: { ...makeDeps(f).repos, priceBarRepo: t.f.priceBarRepo } }
-    const app = new Hono().route('/api', priceBarsRouter(deps, () => ({ at: new Date(), result: { tickers: 2, stored: 2, failed: 0, held: 0, backfilled: 0, outcomes } })))
+    for (const [ticker, outcome] of Object.entries(outcomes)) await t.f.priceBarRepo.tickers.recordOutcome(ticker, outcome)
+    const app = new Hono().route('/api', priceBarsRouter(deps))
     const res = await app.request('/api/price-bars/status')
     expect(((await res.json()) as { tickers: { ticker: string; state: string; why: string | null }[] }).tickers.map((x) => [x.ticker, x.state, x.why])).toEqual([
       ['NONE', 'no-candles', 'nothing-new'], ['OLD', 'behind', 'nothing-new'],

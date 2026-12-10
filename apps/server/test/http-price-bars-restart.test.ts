@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, spyOn, test } from 'bun:test'
 import { createApp } from '../src/http/app'
 import { loginAs, makeDeps, makeFakes } from './http-fakes'
 import { candle } from './price-bar-fixture'
@@ -63,6 +63,15 @@ describe('POST /api/price-bars/:ticker/restart', () => {
     await seed(f, 'QID', true)
     expect((await restart('QID')).status).toBe(200)
     expect((await restart('QID')).status).toBe(409)
+  })
+
+  test('the restart route reads the one row it restarts', async () => {
+    const { f, restart } = await setup()
+    await seed(f, 'TQQQ', true)
+    await seed(f, 'OTHER', false)
+    const status = spyOn(f.bars.priceBarRepo, 'status')
+    expect((await restart('tqqq')).status).toBe(200)
+    expect(status.mock.calls).toEqual([['TQQQ']])
   })
 
   test('behind the same sign-in as the status route', async () => {

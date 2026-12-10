@@ -83,7 +83,7 @@ export async function ibsz(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, sent: re
 
     // ---- 5. day 3: the entry is listed, the 04:30 pass skips the day; the owner's dismissal sends the orders once
     const r5 = await k.calendar(z3, calendar)
-    c.ok(typeof r5 === 'object' && r5.announced === 0 && list.asked.at(-1) === addDays(z3, -14) && (await entryOf(z3)).missed === 0 && k.texts().length === texts1 + 1, 'the 04:15 read of day 3 sees the entry and tells nothing again')
+    c.ok(typeof r5 === 'object' && r5.announced === 0 && list.asked.at(-1) === addDays(z2, -14) && (await entryOf(z3)).missed === 0 && k.texts().length === texts1 + 1, 'the 04:15 read of day 3 sees the entry and tells nothing again')
     const skip3 = await pass(k, z3, '04:30')
     c.ok(same(skip3.counts, { sent: 0, paused: 0, skipped: 1, failed: 0 }) && same(skip3.msgs, [skipText(z3, 3, 2)]) && same(await dayRows(k, z3), ['skipped']) && (await repos.ibHoldRepo.listForRun(id)).length === 1,
       `the 04:30 pass of day 3 skips the day: one message, one skipped row, one day hold: ${JSON.stringify(skip3.msgs)}`)

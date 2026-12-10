@@ -302,6 +302,13 @@
       "when": 1796759502067,
       "tag": "0042_ib_closed_on",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "5",
+      "when": 1796890632108,
+      "tag": "0043_price_bar_health",
+      "breakpoints": true
     }
   ]
 }

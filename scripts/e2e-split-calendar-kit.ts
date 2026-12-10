@@ -73,11 +73,12 @@ export const notSeen = (ticker: string, numerator: number, denominator: number, 
 export const entryOf = (board: { entries: any[] }, ticker: string, effectiveOn: ISODate): any => board.entries.find((e) => e.ticker === ticker && e.effectiveOn === effectiveOn)
 
 /** The day's candle message as the notice words it (`notifyPriceBars`): the lines of the kinds that apply, in its order. */
-export function daily(p: { unexplained?: string[]; explained?: string[]; items?: string[]; staleSince?: ISODate }): string {
+export function daily(p: { unexplained?: string[]; explained?: string[]; items?: string[]; released?: string[]; staleSince?: ISODate }): string {
   const line = (key: string, tickers: string[] | undefined): string[] => (tickers?.length ? [t(key, 'en', { tickers: tickers.join(', ') })] : [])
   return [
     ...line('bars-terms-changed', p.unexplained), ...line('bars-terms-explained', p.explained),
     ...(p.items?.length ? [t('bars-decisions', 'en', { items: p.items.map((x) => `${x} (calendar)`).join(', ') })] : []),
+    ...line('bars-released', p.released),
     ...(p.staleSince ? [t('bars-calendar-stale', 'en', { date: p.staleSince })] : []),
   ].join('\n')
 }

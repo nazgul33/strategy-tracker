@@ -1,5 +1,5 @@
 import { describe, test, expect } from 'bun:test'
-import { HEAD, logged, NONE, setup, SPLIT, type Opts } from './split-notice-fixture'
+import { HEAD, HINT, logged, NONE, setup, SPLIT, type Opts } from './split-notice-fixture'
 import { ctxOf } from './recorded-ctx'
 
 // SPLIT is the provider's 2-for-1 of Tuesday 2026-12-08. Trading days around it: 12-01 is the fifth before, 11-30 the sixth;
@@ -55,7 +55,7 @@ describe('makeSplitNotice: an owner\'s split recorded near the provider\'s', () 
 
   test('the line comes last, after the run lines, and in Korean', async () => {
     const ib = [{ id: 200001, name: 'Tq', ticker: 'TQQQ', status: 'active' }]
-    expect(await textOf({ ib, recorded: [owner('2026-12-07')] })).toBe([HEAD, 'IB runs assume it until you answer: #200001 Tq.', near('2026-12-07')].join('\n'))
+    expect(await textOf({ ib, recorded: [owner('2026-12-07')] })).toBe([HEAD, `IB runs assume it until you answer: #200001 Tq.${HINT}`, near('2026-12-07')].join('\n'))
     expect((await textOf({ ib, lang: 'ko', recorded: [owner('2026-12-07')] })).split('\n').at(-1)).toBe(
       '직접 입력한 분할이 2026-12-07에 기록되어 있습니다. 같은 분할이라면 그 답을 취소하고 삭제하세요. 그렇지 않으면 두 번 반영됩니다.',
     )

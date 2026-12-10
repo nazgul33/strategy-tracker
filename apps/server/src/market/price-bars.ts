@@ -9,7 +9,6 @@ export type CollectOutcome = 'stored' | 'split-pending' | 'splits-changed' | 'te
 export type CollectRange = '5d' | '60d' | '730d'
 
 export interface DailyAnswer {
-  bars: { date: ISODate; close: bigint }[]
   splits: SplitEvent[]
 }
 

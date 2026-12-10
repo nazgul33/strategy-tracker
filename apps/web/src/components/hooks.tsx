@@ -100,6 +100,33 @@ export function useDefaultCostText(): [text: string, setText: (v: string) => voi
   ];
 }
 
+/**
+ * Calls `bump` when the window gains focus or the document turns visible, at most once per `minGapMs` (a switch back to the tab fires
+ * both events). Only the latest `bump` is called, and nothing is called after the component unmounts.
+ */
+export function useRefreshOnFocus(bump: () => void, minGapMs = 30_000): void {
+  const bumpRef = useRef(bump);
+  bumpRef.current = bump;
+  useEffect(() => {
+    let last: number | null = null;
+    const fire = () => {
+      const now = Date.now();
+      if (last !== null && now - last < minGapMs) return;
+      last = now;
+      bumpRef.current();
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') fire();
+    };
+    window.addEventListener('focus', fire);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('focus', fire);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [minGapMs]);
+}
+
 export type { Route } from '../routes';
 export { parseHash } from '../routes';
 

@@ -28,11 +28,12 @@ export function closeDayOf(closedOn: ISODate): ISODate {
   return isTradingDay(closedOn) ? closedOn : prevTradingDay(closedOn)
 }
 
-async function listed(list: () => Promise<Listed[]>, kind: string, label: string): Promise<Listed[]> {
+async function listed(list: () => Promise<Listed[]>, kind: string, label: string, onFailed?: () => void): Promise<Listed[]> {
   try {
     return await list()
   } catch (e) {
     console.error(`${label}: run list failed:`, kind, String(e))
+    onFailed?.()
     return []
   }
 }
@@ -46,12 +47,13 @@ function createdOn(createdAt: string | undefined): ISODate | null {
 
 /**
  * The tickers the close jobs read, one entry each in first-seen order (mean reversion, then VR, then IB; a failing list is logged under
- * `label` and counts as empty): those of an active or paused run, and those of a closed IB run with a close date. Closed MR and VR runs are not covered.
+ * `label` and counts as empty; `onFailed` is called for each one that failed): those of an active or paused run, and those of a closed IB
+ * run with a close date. Closed MR and VR runs are not covered.
  */
-export async function coveredTickers(deps: { repos: LiveRepos }, label: string): Promise<CoveredTicker[]> {
-  const mr = await listed(() => deps.repos.runRepo.list(), 'MR', label)
-  const vr = await listed(() => deps.repos.vrRunRepo.list(), 'VR', label)
-  const ib = await listed(() => deps.repos.ibRunRepo.list(), 'IB', label)
+export async function coveredTickers(deps: { repos: LiveRepos }, label: string, onFailed?: () => void): Promise<CoveredTicker[]> {
+  const mr = await listed(() => deps.repos.runRepo.list(), 'MR', label, onFailed)
+  const vr = await listed(() => deps.repos.vrRunRepo.list(), 'VR', label, onFailed)
+  const ib = await listed(() => deps.repos.ibRunRepo.list(), 'IB', label, onFailed)
   const out = new Map<string, CoveredTicker>()
   const entry = (raw: string) => {
     const ticker = normTicker(raw)

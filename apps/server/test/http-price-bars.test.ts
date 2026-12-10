@@ -20,12 +20,10 @@ async function seed(f: Fakes, ticker: string, source: 'run' | 'owner', days: str
 // the owner's list in the settings, as the settings route stores it: what the job collects besides the tickers of live runs
 const listed = (f: Fakes, ...tickers: string[]) => { f.settings.barTickers = tickers.join(',') }
 
-const last = (outcomes: PriceBarsCounts['outcomes'] | null) => () =>
-  outcomes === null ? null : { at: new Date(), result: { tickers: 0, stored: 0, failed: 0, held: 0, backfilled: 0, outcomes } }
-
-// the route with the newest run's outcomes given (the app mounts it with the job's own, tested last)
+// the route with the newest run's outcomes stored, as the job stores them (a ticker that has no row keeps none)
 async function getStatus(f: Fakes, outcomes: PriceBarsCounts['outcomes'] | null) {
-  const app = new Hono().route('/api', priceBarsRouter(makeDeps(f), last(outcomes)))
+  for (const [ticker, outcome] of Object.entries(outcomes ?? {})) await f.bars.priceBarRepo.tickers.recordOutcome(ticker, outcome)
+  const app = new Hono().route('/api', priceBarsRouter(makeDeps(f)))
   return { res: await app.request('/api/price-bars/status') }
 }
 
@@ -73,14 +71,14 @@ describe('GET /api/price-bars/status', () => {
       .toEqual([['AAA', 'ok'], ['BBB', 'behind'], ['CCC', 'ok']])
   })
 
-  test('a ticker with no candle whose newest run failed is no-candles; with no run since the start it is backfilling', async () => {
+  test('a ticker with no candle whose newest run failed is no-candles, and a router built anew still reads it so (the outcome is stored)', async () => {
     const f = makeFakes()
     await seed(f, 'AAA', 'owner', [], false)
     listed(f, 'AAA')
     const states = async (outcomes: PriceBarsCounts['outcomes'] | null) =>
       ((await (await getStatus(f, outcomes)).res.json()) as { tickers: { state: string }[] }).tickers.map((x) => x.state)
     expect(await states({ AAA: 'failed' })).toEqual(['no-candles'])
-    expect(await states(null)).toEqual(['backfilling'])
+    expect(await states(null)).toEqual(['no-candles'])
   })
 
   test('a marked ticker with no candle and no run since the start reads backfilling with no reason, not up to date', async () => {

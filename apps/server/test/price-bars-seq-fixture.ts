@@ -59,7 +59,7 @@ export async function sequence(o: { split: ISODate; adjustAt: Date | null; befor
     },
     fetchDaily: async (ticker, from, to) => {
       provider.calls.push(`daily ${from}`)
-      return { bars: tradingDays(from < provider.histStart ? provider.histStart : from, to).map((date) => ({ date, close: price(date) })), splits: split(from <= o.split && o.split <= to) }
+      return { splits: split(from <= o.split && o.split <= to) }
     },
     recordSplits: (async (ticker, reported) => {
       let recorded = 0

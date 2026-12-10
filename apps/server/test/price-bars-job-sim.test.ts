@@ -12,20 +12,23 @@ describe('the candle job and sim tickers', () => {
     const t = await setup({ mr: 'AAA', owner: ['BBB', 'AAA'] })
     await t.bars.priceBarRepo.tickers.useForSim('CCC', WED)
     await t.bars.priceBarRepo.tickers.useForSim('BBB', WED)
-    const list = await tickerList(t.deps, t.priceBars.ownerTickers, async () => ['CCC', 'BBB'])
-    expect(list).toEqual([
-      { ticker: 'AAA', source: 'run' },
-      { ticker: 'BBB', source: 'owner' },
-      { ticker: 'CCC', source: 'sim' },
-    ])
+    const list = await tickerList(t.deps, t.priceBars.ownerTickers, async () => ['CCC', 'BBB'], 'price bars')
+    expect(list).toEqual({
+      tickers: [
+        { ticker: 'AAA', source: 'run' },
+        { ticker: 'BBB', source: 'owner' },
+        { ticker: 'CCC', source: 'sim' },
+      ],
+      runsFailed: false,
+    })
   })
 
   test('a sim list that throws is logged and counts as none', async () => {
     const t = await setup({ mr: 'AAA', owner: ['BBB'] })
     const err = spyOn(console, 'error').mockImplementation(() => {})
     try {
-      const list = await tickerList(t.deps, t.priceBars.ownerTickers, async () => { throw new Error('db down') })
-      expect(list).toEqual([{ ticker: 'AAA', source: 'run' }, { ticker: 'BBB', source: 'owner' }])
+      const list = await tickerList(t.deps, t.priceBars.ownerTickers, async () => { throw new Error('db down') }, 'price bars')
+      expect(list).toEqual({ tickers: [{ ticker: 'AAA', source: 'run' }, { ticker: 'BBB', source: 'owner' }], runsFailed: false })
       expect(err.mock.calls.some((c) => String(c[0]).includes('sim list failed'))).toBe(true)
     } finally {
       err.mockRestore()
@@ -62,7 +65,7 @@ describe('GET /api/price-bars/status and sim tickers', () => {
       await f.bars.priceBarRepo.tickers.markBackfilled(ticker, '30m')
       f.bars.rows.push({ ...candle('2026-11-09', 0), ticker, barSize: '30m' })
     }
-    const app = new Hono().route('/api', priceBarsRouter(deps, () => null))
+    const app = new Hono().route('/api', priceBarsRouter(deps))
     const body = (await (await app.request('/api/price-bars/status')).json()) as { tickers: { ticker: string; state: string }[] }
     const state = Object.fromEntries(body.tickers.map((x) => [x.ticker, x.state]))
     expect(state).toEqual({ NEWX: 'ok', OLDX: 'not-collected' })

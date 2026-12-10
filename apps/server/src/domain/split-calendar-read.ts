@@ -3,10 +3,11 @@ export const SPLIT_CALENDAR_READ_AT = 'splitCalendarReadAt'
 
 const STALE_AFTER_MS = 2 * 24 * 3600 * 1000
 
-/** True when the last complete read is more than two days old or there was none (a value that is not a time counts as none). */
+/** True when the last complete read is more than two days old, is later than now or there was none (a value that is not a time counts as none). */
 export function calendarStale(readAt: string | undefined, now: Date): boolean {
   const at = readAt === undefined ? NaN : Date.parse(readAt)
-  return Number.isNaN(at) || now.getTime() - at > STALE_AFTER_MS
+  const age = now.getTime() - at
+  return Number.isNaN(at) || age < 0 || age > STALE_AFTER_MS
 }
 
 /** The time of the last complete read as an ISO instant (null for none or a value that is not a time) and whether the calendar is stale. */

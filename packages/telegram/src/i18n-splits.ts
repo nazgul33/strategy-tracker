@@ -2,6 +2,10 @@ import type { MsgEntry } from './i18n'
 
 /** The split notice's heads for a record with nothing to refresh and for a corrected ratio, the line of the runs that assumed it, the line of the older splits and the line of the runs a split leaves out. */
 export const SPLITS_CATALOG: Record<string, MsgEntry> = {
+  'split-recorded-head-plain': {
+    en: '{ticker}: the provider reports a {num}-for-{den} split on {date}. No stored price is dated before it, so none changed.',
+    ko: '{ticker}: 가격 제공처가 {date}에 {num}대 {den} 분할을 보고했습니다. 그 이전 날짜의 저장된 가격이 없어 바뀐 가격은 없습니다.',
+  },
   'split-recorded-head-replaced-plain': {
     en: '{ticker}: the provider now reports a {num}-for-{den} split on {date}. It replaces the split entered by hand. No stored price is dated before it, so none changed.',
     ko: '{ticker}: 가격 제공처가 이제 {date}의 {num}대 {den} 분할을 보고합니다. 직접 입력한 분할을 대체했습니다. 그 이전 날짜의 저장된 가격이 없어 바뀐 가격은 없습니다.',

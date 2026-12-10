@@ -55,6 +55,22 @@ describe('the split calendar notice texts', () => {
     expect(t('split-recorded-not-on-calendar', 'ko')).toMatch(/[가-힣]/)
   })
 
+  test('the refusal question and its end, in both languages', () => {
+    const params = { missing: 6, listed: 10, examples: 'T4 2026-12-20 and 1 more', date: '2026-12-16' }
+    expect(t('calendar-refusal-question', 'en', params)).toBe(
+      '⚠️ Split calendar: the newest list lacks 6 of the 10 upcoming splits it listed before, for example T4 2026-12-20 and 1 more. A list that drops most of its splits at once is usually broken, so the app refuses it and stores nothing from it; the stored splits stay as they were, and Infinite Buying runs still wait on them. Accept the new list (it is read again now and used as it is: the missing splits count as not listed, and turn gone if still missing at the next read), or keep refusing (until the missing splits are listed again).',
+    )
+    expect(t('calendar-refusal-question', 'ko', params)).toContain('(빠진 수: 6, 이전 목록: 10)')
+    expect(t('calendar-refusal-more', 'en', { n: 7 })).toBe('and 7 more')
+    expect(t('calendar-refusal-more', 'ko', { n: 7 })).toBe('외 7')
+    expect(t('calendar-refusal-accept', 'en')).toBe('Accept the new list')
+    expect(t('calendar-refusal-keep', 'ko')).toBe('계속 거부')
+    expect(t('calendar-refusal-ended', 'en', params)).toBe(
+      'Split calendar: the splits that went missing on 2026-12-16 are listed again; the list is read as usual and no answer is needed any more.',
+    )
+    expect(t('calendar-refusal-applied', 'en')).toBe('Split calendar: the new list you accepted is applied.')
+  })
+
   test('the Korean texts fill every placeholder', () => {
     const params = { ticker: 'SOXL', numerator: 1, denominator: 15, date: '2026-12-20', text: 'odd', runs: 'RUNS', list: 'LIST' }
     for (const key of Object.keys(SPLIT_CALENDAR_CATALOG)) {
@@ -68,7 +84,11 @@ describe('the split calendar notice texts', () => {
 
   test('both languages have every key with the same placeholders, and the catalog joins the shared one', () => {
     expect(Object.keys(SPLIT_CALENDAR_CATALOG).sort()).toEqual([
-      'calendar-gone-sent', 'calendar-no-run', 'calendar-runs', 'calendar-split', 'calendar-split-gone', 'calendar-split-unread',
+      'calendar-gone-sent', 'calendar-no-run',
+      'calendar-refusal-accept', 'calendar-refusal-accepted', 'calendar-refusal-accepted-later', 'calendar-refusal-applied', 'calendar-refusal-ended',
+      'calendar-refusal-failed', 'calendar-refusal-keep', 'calendar-refusal-kept', 'calendar-refusal-more', 'calendar-refusal-question', 'calendar-refusal-stale',
+      'calendar-refusal-stale-newer', 'calendar-refusal-stale-none',
+      'calendar-runs', 'calendar-split', 'calendar-split-gone', 'calendar-split-unread',
       'decision-not-seen', 'decision-not-seen-restarted', 'decision-prices-changed', 'decision-ratios-differ', 'ratio-split', 'ratio-unread', 'split-recorded-not-on-calendar',
     ])
     for (const [key, entry] of Object.entries(SPLIT_CALENDAR_CATALOG)) {

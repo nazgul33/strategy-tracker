@@ -73,7 +73,7 @@ describe('the daily candle message and the split calendar', () => {
       'Price candles are behind for AAA: nothing new was stored for the last trading day. The app tries again every 30 minutes; the Settings page shows each ticker\'s state.',
       UNEXPLAINED('BBB'),
       EXPLAINED('CCC'),
-      'No price candles could be fetched for DDD. Check the symbol on the Settings page; the app tries again every 30 minutes.',
+      'No price candles have been fetched yet for DDD. The Settings page shows why; the app tries again every 30 minutes.',
       DECISIONS('EEE (calendar)'),
       'The split calendar could not be read since 2026-12-12.',
     ])

@@ -119,8 +119,8 @@ describeIf('price bar repository on the real repos', () => {
 
     const status = (await priceBarRepo.status()).filter((r) => r.ticker === a || r.ticker === b)
     const expected: PriceBarStatusRow[] = [
-      { ticker: a, source: 'run', count30m: 3, count1h: 1, oldest30m: startOf('2026-12-14', 0), newest30m: startOf('2026-12-15', 0), newestTradeDate30m: '2026-12-15', backfilled30m: true, backfilled30mAt: expect.any(Number), backfilled1h: false, simUsedOn: null, usedOn: null, removalToldOn: null, held: false, hold: null, askedAt: null, restartedOn: null, createdAt: expect.any(Number) },
-      { ticker: b, source: 'owner', count30m: 0, count1h: 2, oldest30m: null, newest30m: null, newestTradeDate30m: null, backfilled30m: false, backfilled30mAt: null, backfilled1h: false, simUsedOn: null, usedOn: null, removalToldOn: null, held: false, hold: null, askedAt: null, restartedOn: null, createdAt: expect.any(Number) },
+      { ticker: a, source: 'run', count30m: 3, count1h: 1, oldest30m: startOf('2026-12-14', 0), newest30m: startOf('2026-12-15', 0), newestTradeDate30m: '2026-12-15', backfilled30m: true, backfilled30mAt: expect.any(Number), backfilled1h: false, simUsedOn: null, usedOn: null, removalToldOn: null, held: false, hold: null, askedAt: null, restartedOn: null, createdAt: expect.any(Number), lastOutcome: undefined, lastOutcomeAt: null, failStreak: 0, releasedAt: null },
+      { ticker: b, source: 'owner', count30m: 0, count1h: 2, oldest30m: null, newest30m: null, newestTradeDate30m: null, backfilled30m: false, backfilled30mAt: null, backfilled1h: false, simUsedOn: null, usedOn: null, removalToldOn: null, held: false, hold: null, askedAt: null, restartedOn: null, createdAt: expect.any(Number), lastOutcome: undefined, lastOutcomeAt: null, failStreak: 0, releasedAt: null },
     ]
     expect(status).toEqual(expected.sort((x, y) => (x.ticker < y.ticker ? -1 : 1)))
   })
