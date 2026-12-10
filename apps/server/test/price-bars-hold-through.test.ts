@@ -52,13 +52,13 @@ describe('collectBars, a held ticker is released only by candles dated on or bef
     expect((await t.f.priceBarRepo.status())[0]!.hold).toMatchObject({ compared: 26, differed: 26, factorPpm: 500_000 })
   })
 
-  test('a 60-day answer with nothing up to that day stays held, whatever the daily prices say: no daily request, the candles after the day kept do not judge it', async () => {
+  test('a 60-day answer with nothing up to that day stays held: no daily request, the candles after the day kept do not judge it', async () => {
     const OLD = ['2026-09-01', '2026-09-02', '2026-09-03', '2026-09-04', '2026-09-08']
     const NEWER = ['2026-12-09', '2026-12-10', '2026-12-11']
     const t = setup()
     t.seed([...OLD.flatMap((d) => day(d, 13, WHOLE)), ...NEWER.flatMap((d) => day(d, 13, HALF))])
     await t.f.priceBarRepo.tickers.hold(TICKER, { ...EVIDENCE, through: '2026-09-08' })
-    // the provider's daily prices are all in the new terms, the stored candles after the day it kept are too, and the ones up to it are not
+    // the stored candles after the day it kept are in the new terms, and the ones up to it are not
     t.intraday.bars = [...NEWER, '2026-12-14', '2026-12-15'].flatMap((d) => day(d, 13, HALF))
     expect(await t.collect('30m', '60d')).toBe('terms-changed')
     expect(await isHeld(t)).toBe(true)

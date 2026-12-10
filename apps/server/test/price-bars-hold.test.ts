@@ -72,7 +72,7 @@ describe('collectBars, a ticker held for terms that changed (the reviewer\'s seq
     expect(await held(t)).toBe(true)
   })
 
-  test('a held ticker whose 60-day answer has no overlap is not released, whatever the daily closes say: nothing is evidence', async () => {
+  test('a held ticker whose 60-day answer has no overlap is not released: nothing is evidence', async () => {
     const t = setup()
     t.seed([at('2026-09-01', 0, WHOLE)])
     await t.f.priceBarRepo.tickers.hold(TICKER)
