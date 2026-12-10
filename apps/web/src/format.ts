@@ -176,13 +176,16 @@ const nyFormatter = new Intl.DateTimeFormat('en-US', {
   hourCycle: 'h23',
 });
 
+const NO_ZONE = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/;
+
 /**
  * An ISO instant (`…Z` or with an offset) → `YYYY-MM-DD HH:MM` in New York wall-clock time, whatever the browser's zone is.
+ * A date-time with no zone (`2026-11-09T20:30:00`, `2026-11-09T20:30`) is read as UTC, so that every browser shows the same time.
  * `null`/empty/garbage → `—`.
  */
 export function nyDateTime(iso: string | null | undefined): string {
   if (!iso) return '—';
-  const date = new Date(iso);
+  const date = new Date(NO_ZONE.test(iso) ? `${iso.replace(' ', 'T')}Z` : iso);
   if (Number.isNaN(date.getTime())) return '—';
   const part = Object.fromEntries(nyFormatter.formatToParts(date).map((p) => [p.type, p.value]));
   return `${part.year}-${part.month}-${part.day} ${part.hour}:${part.minute}`;

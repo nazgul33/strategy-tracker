@@ -25,11 +25,13 @@ export function SplitDecisions({ decisions, busy, decide, onChanged }: {
   const t = useT();
   const [restarting, setRestarting] = useState<string | null>(null);
 
-  const contextText = (c: HoldExplanationDto) =>
-    t(c.kind === 'calendar' ? 'settings.decisions.contextCalendar' : 'settings.decisions.contextLagging', {
-      ratio: ratioWords(t, { numerator: c.numerator, denominator: c.denominator, ratioText: '' }),
-      date: c.effectiveOn,
-    });
+  const contextText = (c: HoldExplanationDto) => {
+    const params = { ratio: ratioWords(t, { numerator: c.numerator, denominator: c.denominator, ratioText: '' }), date: c.effectiveOn };
+    if (c.kind === 'calendar') return t('settings.decisions.contextCalendar', params);
+    return c.restartedOn === undefined
+      ? t('settings.decisions.contextLagging', params)
+      : t('settings.decisions.contextLaggingRestarted', { ...params, restarted: c.restartedOn });
+  };
 
   const button = (label: string, onClick: () => void, variant?: 'primary') => (
     <Button variant={variant} disabled={busy} onClick={onClick}>{label}</Button>

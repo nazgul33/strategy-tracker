@@ -1,8 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { ApiError, api } from '../api';
 import { splitCalendarApi } from '../api.splitcalendar';
-import { useAsync } from '../components/hooks';
+import { useAsync, useRefreshOnFocus } from '../components/hooks';
 import { PriceBarsStatus } from '../components/PriceBarsStatus';
+import { SplitCalendarRefusal } from '../components/SplitCalendarRefusal';
 import { SplitCalendarTable } from '../components/SplitCalendarTable';
 import { SplitDecisionNote } from '../components/SplitDecisionNote';
 import { SplitDecisions } from '../components/SplitDecisions';
@@ -25,6 +26,8 @@ export function SettingsPage() {
   const [refresh, setRefresh] = useState(0);
   const board = useAsync(() => splitCalendarApi.board(), [refresh]);
   const onDecided = () => setRefresh((n) => n + 1);
+  // a page left open while the candle job or the calendar read ran shows it when the window is looked at again
+  useRefreshOnFocus(() => setRefresh((n) => n + 1));
   // one request at a time for both lists, and one place for what it said
   const decision = useSplitDecision(onDecided);
   const [notice, setNotice] = useState<string | null>(null);
@@ -118,6 +121,7 @@ export function SettingsPage() {
         {board.data !== undefined && (
           <>
             <SplitDecisionNote decided={decision.decided} error={decision.error} />
+            {board.data.refusal != null && <SplitCalendarRefusal refusal={board.data.refusal} onChanged={onDecided} />}
             <SplitDecisions decisions={board.data.decisions} busy={decision.busy} decide={decision.decide} onChanged={onDecided} />
             <SplitCalendarTable board={board.data} busy={decision.busy} decide={decision.decide} />
           </>
