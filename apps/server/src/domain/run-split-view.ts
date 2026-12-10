@@ -1,11 +1,12 @@
 import type { ISODate, RunState } from '@st/core'
 import { vrBooks } from '@st/strategies/value-rebalancing'
 import { heldShares } from './mr-split'
-import type { FillRepo, LedgerRepo, OrderRepo, PriceSplitRow, RunRepo } from './repo-types'
+import type { CaptureChoiceRepo } from './capture-choice'
+import type { FillRepo, LedgerRepo, OrderRepo, PendingRepo, PriceSplitRow, RunRepo } from './repo-types'
 import { loadSplitHold, type HeldSplit, type SplitHoldRepos, type SplitHoldRun } from './run-split-hold'
 import { closeThroughAnswers, splitPrefill } from './run-split-prefill'
 import type { RunSplitAnswerRow, RunSplitRepo } from './run-split-types'
-import type { VrFillRepo, VrRunRepo } from './vr/repo-types'
+import type { VrFillRepo, VrPendingRepo, VrRunRepo } from './vr/repo-types'
 import { vrSplitsOf } from './vr/split-read'
 import { toEngineFill } from './vr/view'
 
@@ -20,6 +21,10 @@ export interface SplitAnswerRepos extends Omit<SplitHoldRepos, 'runSplitRepo'> {
   vrFillRepo: Pick<VrFillRepo, 'listForRun'>
   ledgerRepo: Pick<LedgerRepo, 'insert'>
   orderRepo: Pick<OrderRepo, 'listForRun' | 'setStatus'>
+  /** C4 asks instead of answering by itself while the run has fills it has not booked yet: its pending rows and the open capture choices. */
+  pendingRepo: Pick<PendingRepo, 'listPending'>
+  vrPendingRepo: Pick<VrPendingRepo, 'countPending'>
+  captureChoiceRepo: Pick<CaptureChoiceRepo, 'countOpen'>
   runSplitRepo: RunSplitRepo
   priceHistoryRepo: { latestDate(ticker: string): Promise<string | null>; listForTicker(ticker: string, from?: string): Promise<{ tradeDate: string; close: bigint }[]> }
 }

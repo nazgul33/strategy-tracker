@@ -27,7 +27,7 @@ export async function holdStep(deps: DayDeps, run: SplitRunRef, today: ISODate):
   const repos = answerRepos(deps)
   const loaded = await loadSplitHold(repos, run, today)
   if (loaded.hold === null) return loaded
-  const auto = await answerAuto(repos, run, loaded.hold, today)
+  const auto = await answerAuto(repos, run, loaded.hold, today, (deps.now ?? (() => new Date()))())
   if (auto !== null) {
     const view = await splitRunView(repos, run, auto)
     await notifyDay(deps, run.id, renderSplitHoldAutoLine(view, deps.digestLang), 'split-hold-auto')

@@ -71,6 +71,9 @@ After G15, on a split of its ticker an MR or VR run is held until the owner answ
   so no question, and one line in the next digest or cycle message. The row is written by the strategy's morning job and by the recorder's
   `onRecorded` step, the two places a hold starts; the hold function itself writes nothing. *Cost if wrong:* one fewer chance to say "No split" for
   a wrongly listed split, which changes nothing for a run with no shares.
+  Amended in the build: a run with no shares is asked, not answered by itself, while it may have a fill before the split that is not booked yet
+  (MR: an `open` or `stale` order dated the last trading day before the split's day, or a pending fill row of the run; VR: a pending fill row of
+  the run; either: an open capture choice), because booking that fill after an `auto` answer would be refused `split-answered`.
 - **C5: an MR bucket left with no whole share** (fewer whole shares than held buckets after a large reverse split) is closed on the split's day as a
   tranche of its old shares sold at 0, its cost a loss in that tranche; the cash in lieu goes to the run's cash, so the run's total stays right and
   only that tranche's figure is off. *Cost if wrong:* a misleading tranche line in that rare case.

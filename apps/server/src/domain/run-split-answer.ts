@@ -4,6 +4,7 @@ import { loadSplitHold, type HeldSplit } from './run-split-hold'
 import { prefillFor, runFillDays, sharesBefore, type SplitAnswerRepos, type SplitRunRef } from './run-split-view'
 import type { RunSplitAnswerRow, SplitAnswerKind } from './run-split-types'
 import { withRunLock } from './run-lock'
+import { hasUnbookedFills } from './run-split-unbooked'
 import { parseState, serializeState } from './state-json'
 
 export { findSplitRun, splitView } from './run-split-view'
@@ -119,14 +120,16 @@ export function takeBackSplit(repos: SplitAnswerRepos, run: SplitRunRef, answerI
 
 /**
  * C4: answers the hold by itself (`auto`, 0 shares, 0 cash) when the run holds no shares before the split and has no fill dated on or after its
- * day; null when the hold is no longer the run's, or the run holds shares or has such fills (the owner answers those). Under the run lock.
+ * day; null when the hold is no longer the run's, or the run holds shares or has such fills, or may have a fill before the split not booked yet
+ * (`hasUnbookedFills`): the owner answers those. `now` dates the open capture choices (the clock by default). Under the run lock.
  */
-export function answerAuto(repos: SplitAnswerRepos, run: SplitRunRef, hold: HeldSplit, today: ISODate): Promise<RunSplitAnswerRow | null> {
+export function answerAuto(repos: SplitAnswerRepos, run: SplitRunRef, hold: HeldSplit, today: ISODate, now: Date = new Date()): Promise<RunSplitAnswerRow | null> {
   return withRunLock(run.id, async () => {
     const { hold: current, answers } = await loadSplitHold(repos, run, today)
     if (current === null || current.effectiveOn !== hold.effectiveOn) return null
     if ((await fillsAfter(repos, run, current.effectiveOn)).length > 0) return null
     if ((await sharesBefore(repos, run, current.effectiveOn, answers)) !== 0) return null
+    if (await hasUnbookedFills(repos, run, current.effectiveOn, now)) return null
     const id = await repos.runSplitRepo.insert({
       runId: run.id, ticker: run.ticker, effectiveOn: current.effectiveOn, numerator: current.numerator, denominator: current.denominator, kind: 'auto',
       sharesAfter: 0, cashInLieuCents: 0, sharesBefore: 0, stateBefore: null,
