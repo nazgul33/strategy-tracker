@@ -11,7 +11,7 @@ import { notifySplitDecisions } from '../wire/split-decisions-notice'
 import type { DayDeps } from './day'
 import { todayEt } from '../wire/deps'
 import { nyNow } from './evening-closes'
-import { applied, newToken, refused, tellEnded } from './split-calendar-refusal'
+import { applied, newToken, refused } from './split-calendar-refusal'
 
 export { MASS_MISS_FROM, SPLIT_CALENDAR_READ_AT, calendarStale }
 
@@ -157,7 +157,6 @@ export async function readCalendar(deps: DayDeps, pressed: boolean): Promise<{ r
     const answered = new Set(rows.map((r) => `${normTicker(r.symbol)}|${r.effectiveOn}`))
     const judged = judgeRead({ state: readRefusal(settings), listed, answered, now: at, token: newToken })
     if (judged.kind === 'refuse') {
-      if (judged.ended !== null) await tellEnded(deps, judged.ended)
       await refused(deps, judged.state, today)
       console.error(`[split-calendar] read refused: the answer lacks ${judged.lacking} of the ${judged.listed} upcoming entries the last answers listed (held: ${judged.state.missing}); nothing applied, waiting for the owner`)
       await notifySplitCalendar(deps, today)

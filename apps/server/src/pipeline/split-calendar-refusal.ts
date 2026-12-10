@@ -96,7 +96,7 @@ export function answerRefusal(deps: DayDeps, token: string, kind: 'accept' | 'ke
 }
 
 /** Tells the owner once that the splits an ended state held are listed again. Never throws. */
-export async function tellEnded(deps: DayDeps, ended: RefusalState): Promise<void> {
+async function tellEnded(deps: DayDeps, ended: RefusalState): Promise<void> {
   try {
     await broadcast(deps, t('calendar-refusal-ended', deps.digestLang, { date: sayDay(ended.since) }))
   } catch (e) {

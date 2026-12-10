@@ -1,7 +1,7 @@
 import { describe, expect, spyOn, test } from 'bun:test'
 import { t } from '@st/telegram/i18n'
 import type { RefusalAnswer } from '../src/pipeline/split-calendar-refusal'
-import { makeSplitCalendarActions } from '../src/wire/split-calendar-actions'
+import { lateAnswer, makeSplitCalendarActions } from '../src/wire/split-calendar-actions'
 
 const TOKEN = 'abcdef012345'
 
@@ -54,10 +54,44 @@ describe('the split calendar buttons', () => {
     try {
       const s = setup(new Error('db down'))
       await s.actions.onSplitCalendarAnswer('42', `sc:a:${TOKEN}`)
-      expect(s.sent).toEqual([])
+      expect(s.sent).toEqual([['42', t('calendar-refusal-failed', 'en')]])
+      expect(t('calendar-refusal-failed', 'en')).toBe('Your answer could not be saved. Answer on the Settings page.')
       expect(error.mock.calls.map((c) => c.join(' '))).toEqual(['[split-calendar] answer failed: Error: db down'])
     } finally {
       error.mockRestore()
     }
+  })
+
+  test('a failed reply is logged and never thrown either', async () => {
+    const error = spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const actions = makeSplitCalendarActions({
+        answer: async () => { throw new Error('db down') },
+        send: async () => { throw new Error('telegram down') },
+        lang: 'en',
+      })
+      await actions.onSplitCalendarAnswer('42', `sc:a:${TOKEN}`)
+      expect(error.mock.calls.map((c) => c.join(' '))).toEqual(['[split-calendar] answer failed: Error: db down', '[split-calendar] the failure reply failed: Error: telegram down'])
+    } finally {
+      error.mockRestore()
+    }
+  })
+})
+
+describe('lateAnswer', () => {
+  test('a press made before ready waits and is answered by the function given to ready', async () => {
+    const late = lateAnswer()
+    const settled: RefusalAnswer[] = []
+    const press = late.answer(TOKEN, 'accept').then((a) => { settled.push(a) })
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(settled).toEqual([])
+    const asked: [string, string][] = []
+    late.ready(async (token, kind) => { asked.push([token, kind]); return { result: 'kept' } })
+    await press
+    expect(settled).toEqual([{ result: 'kept' }])
+    expect(asked).toEqual([[TOKEN, 'accept']])
+    expect(await late.answer(TOKEN, 'keep')).toEqual({ result: 'kept' })
+    expect(asked).toEqual([[TOKEN, 'accept'], [TOKEN, 'keep']])
   })
 })

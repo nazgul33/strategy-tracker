@@ -96,8 +96,8 @@ describe('a read that lacks most of the upcoming entries', () => {
     expect(next.token).not.toBe(first.token)
     expect(next.keys).toEqual(others.slice(0, 6).map((x) => `${x}|2026-12-30`))
     expect(next).toMatchObject({ listed: 10, missing: 6, answer: null })
-    expect(t.sends.map((s) => s.text.startsWith('⚠️'))).toEqual([true, false, true]) // the first question, the end of the first state, the second question
-    expect(t.sends[1]!.text).toBe(ENDED)
+    expect(t.sends.map((s) => s.text.startsWith('⚠️'))).toEqual([true, true]) // the first question, the second question: no ended message in between
+    expect(t.sends.some((s) => s.text === ENDED)).toBe(false)
     expect(questions(t.sends)).toHaveLength(2)
     expect(t.cal.rows.map((r) => r.missed)).toEqual(Array(22).fill(0))
   })

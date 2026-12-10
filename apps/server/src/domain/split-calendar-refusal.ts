@@ -21,7 +21,7 @@ export interface RefusalState {
 
 export type ReadJudgement =
   | { kind: 'apply'; ended: RefusalState | null; accepted: RefusalState | null }
-  | { kind: 'refuse'; state: RefusalState; opened: boolean; lacking: number; listed: number; ended: RefusalState | null }
+  | { kind: 'refuse'; state: RefusalState; opened: boolean; lacking: number; listed: number }
 
 const unreadable = new Set<string>()
 
@@ -59,7 +59,7 @@ const keyOf = (k: { ticker: string; effectiveOn: string }): string => `${k.ticke
 /**
  * What one read does with its answer, the first step that holds of these four: the state's answer is `accept` (the read is applied in full,
  * `accepted`); a state holds a key the answer lacks (refused: the same token, `missing` refreshed, nothing asked again); a state has
- * every key answered (it `ended`) and the read goes on as step 4; with no state, `MASS_MISS_FROM` or more listed upcoming keys of which
+ * every key answered (it `ended`, which an applied read tells; a refusal that follows replaces it with the new state and sends the new question only) and the read goes on as step 4; with no state, `MASS_MISS_FROM` or more listed upcoming keys of which
  * the answer lacks more than half (refused: a new state of the lacking keys, sorted, with a new token) or else the read is applied.
  * Pure: the clock and the token come in.
  */
@@ -76,7 +76,7 @@ export function judgeRead(i: {
   let ended: RefusalState | null = null
   if (state !== null) {
     const missing = state.keys.filter((k) => !answered.has(k)).length
-    if (missing > 0) return { kind: 'refuse', state: { ...state, missing }, opened: false, lacking: lacking.length, listed: listed.length, ended: null }
+    if (missing > 0) return { kind: 'refuse', state: { ...state, missing }, opened: false, lacking: lacking.length, listed: listed.length }
     ended = state
   }
   if (listed.length >= MASS_MISS_FROM && lacking.length * 2 > listed.length) {
@@ -84,7 +84,7 @@ export function judgeRead(i: {
       token: i.token(), since: i.now.toISOString(), keys: [...lacking].sort(), listed: listed.length, missing: lacking.length,
       askedAt: null, answer: null, answeredAt: null,
     }
-    return { kind: 'refuse', state: fresh, opened: true, lacking: lacking.length, listed: listed.length, ended }
+    return { kind: 'refuse', state: fresh, opened: true, lacking: lacking.length, listed: listed.length }
   }
   return { kind: 'apply', ended, accepted: null }
 }

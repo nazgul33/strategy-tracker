@@ -86,7 +86,7 @@ describe('the split calendar notice texts', () => {
     expect(Object.keys(SPLIT_CALENDAR_CATALOG).sort()).toEqual([
       'calendar-gone-sent', 'calendar-no-run',
       'calendar-refusal-accept', 'calendar-refusal-accepted', 'calendar-refusal-accepted-later', 'calendar-refusal-applied', 'calendar-refusal-ended',
-      'calendar-refusal-keep', 'calendar-refusal-kept', 'calendar-refusal-more', 'calendar-refusal-question', 'calendar-refusal-stale',
+      'calendar-refusal-failed', 'calendar-refusal-keep', 'calendar-refusal-kept', 'calendar-refusal-more', 'calendar-refusal-question', 'calendar-refusal-stale',
       'calendar-refusal-stale-newer', 'calendar-refusal-stale-none',
       'calendar-runs', 'calendar-split', 'calendar-split-gone', 'calendar-split-unread',
       'decision-not-seen', 'decision-not-seen-restarted', 'decision-prices-changed', 'decision-ratios-differ', 'ratio-split', 'ratio-unread', 'split-recorded-not-on-calendar',

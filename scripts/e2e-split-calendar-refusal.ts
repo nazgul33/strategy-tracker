@@ -2,7 +2,7 @@
  * The RFZ story (G11b, step 18 of the operator e2e, called at the end of the CHLT story of e2e-candle-health.ts): the split calendar's refusal
  * of a list that dropped most of its rows, and the owner's answer. The kit's fake list (e2e-split-calendar-kit.ts) is behind the real reader; the
  * tickers are RFZA to RFZL (twelve entries a day apart from 2027-11-11 to 2027-11-23, none on the 16th) and CHLT (on the owner's list, dated the
- * 16th, four trading days after the story ends), over Monday 2027-11-08 and Tuesday 2027-11-09 (EST). The question's buttons are kept from the
+ * 16th, five trading days after the story ends), over Monday 2027-11-08 and Tuesday 2027-11-09 (EST). The question's buttons are kept from the
  * send the story wraps; the presses go through the bot's `sc:` handler and the web route.
  *   Mon 04:15  13 upcoming rows stored, read time stored, no state
  *   Mon 12:15  the list lacks 8 of them (CHLT among them) and adds RFZN: refused, nothing stored, one question with its two buttons

@@ -41,7 +41,7 @@ describe('judgeRead', () => {
     const held = state()
     const later = new Date('2027-01-15T09:15:00Z')
     const refuse = judgeRead({ state: held, listed: [], answered: new Set(['AAA|2026-12-20']), now: later, token })
-    expect(refuse).toEqual({ kind: 'refuse', state: { ...held, missing: 1 }, opened: false, lacking: 0, listed: 0, ended: null })
+    expect(refuse).toEqual({ kind: 'refuse', state: { ...held, missing: 1 }, opened: false, lacking: 0, listed: 0 })
   })
 
   test('a state with every key answered ends; the read goes on to the mass-miss check', () => {
@@ -52,7 +52,6 @@ describe('judgeRead', () => {
     const out = judgeRead({ state: held, listed: twelve, answered, now: NOW, token })
     expect(out.kind).toBe('refuse')
     if (out.kind === 'refuse') {
-      expect(out.ended).toBe(held)
       expect(out).toMatchObject({ opened: true, lacking: 12, listed: 12 })
       expect(out.state).toEqual({ token: 'new000000000', since: NOW.toISOString(), keys: twelve.map((r) => `${r.ticker}|${r.effectiveOn}`).sort(), listed: 12, missing: 12, askedAt: null, answer: null, answeredAt: null })
     }

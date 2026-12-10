@@ -71,6 +71,10 @@ export const SPLIT_CALENDAR_CATALOG: Record<string, MsgEntry> = {
   },
   'calendar-refusal-stale-none': { en: 'the split calendar is read as usual again.', ko: '분할 일정을 다시 평소대로 읽고 있습니다.' },
   'calendar-refusal-stale-newer': { en: 'a newer question was sent; answer that one.', ko: '더 최근 질문이 있으니 그 질문에 답하세요.' },
+  'calendar-refusal-failed': {
+    en: 'Your answer could not be saved. Answer on the Settings page.',
+    ko: '답을 저장하지 못했습니다. 설정 페이지에서 답하세요.',
+  },
   'calendar-refusal-ended': {
     en: 'Split calendar: the splits that went missing on {date} are listed again; the list is read as usual and no answer is needed any more.',
     ko: '분할 일정: 빠졌던 분할이 다시 올라왔습니다 (시작: {date}). 목록을 평소대로 읽으며 더 이상 답할 필요가 없습니다.',
