@@ -53,6 +53,7 @@ describe('a call of notifySplitDecisions that never finished', () => {
 
     t.release[0]!() // the old call ends: its finally must leave the new call's guard alone
     expect(await first).toBe(1)
+    t.e.askedAt = null // the item is untold again: a call that got past the guard would send it
     clock = START + 40 * MIN
     expect(await notifySplitDecisions(t.deps)).toBe(0)
     expect(t.sends()).toBe(2)
@@ -60,7 +61,9 @@ describe('a call of notifySplitDecisions that never finished', () => {
     t.release[1]!()
     expect(await second).toBe(1)
     expect(t.e.askedAt).not.toBeNull()
-    // the guard is free now
-    expect(await notifySplitDecisions(t.deps)).toBe(0)
+    // the guard is free now: an untold item is sent by the next call
+    t.e.askedAt = null
+    expect(await notifySplitDecisions(t.deps)).toBe(1)
+    expect(t.sends()).toBe(3)
   })
 })
