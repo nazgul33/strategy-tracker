@@ -3,12 +3,13 @@ import { buildSplitCalendarRefusalKeyboard } from '@st/telegram'
 import { t } from '@st/telegram/i18n'
 import { randomBytes } from 'node:crypto'
 import { simBarTickers } from '../domain/bar-tickers'
-import { SPLIT_CALENDAR_REFUSAL, examplesFrom, type ReadJudgement, type RefusalState } from '../domain/split-calendar-refusal'
+import { SPLIT_CALENDAR_REFUSAL, examplesFrom, readRefusal, type ReadJudgement, type RefusalState } from '../domain/split-calendar-refusal'
 import { broadcastNotice } from '../wire/broadcast'
 import { todayEt } from '../wire/deps'
 import { tickerList } from './bar-ticker-list'
 import type { DayDeps } from './day'
 import { nyNow } from './evening-closes'
+import { inQueue, readCalendar } from './split-calendar'
 
 const KIND = 'split-calendar-refusal'
 const LABEL = '[split-calendar] notice failed:'
@@ -70,6 +71,28 @@ async function remove(deps: DayDeps): Promise<void> {
   } catch (e) {
     console.error('[split-calendar] the refusal state could not be removed:', String(e))
   }
+}
+
+export type RefusalAnswer = { result: 'accepted'; missing: number } | { result: 'accepted-later' } | { result: 'kept' } | { result: 'stale'; none: boolean }
+
+/**
+ * The owner's answer, in the read's queue (it takes its own slot, so it never calls `runSplitCalendar`, which would wait on the slot it holds).
+ * No state, or another token: `stale` (`none`: there is no state). Keep: the answer `keep` with its time (a second Keep answers the same).
+ * Accept: the answer `accept` is stored first, then one fresh read runs at once, applied in full (`readCalendar` with `pressed`): an applied read
+ * answers `accepted` with the count it lacked, any other `accepted-later` (the stored acceptance is applied by the next complete read).
+ */
+export function answerRefusal(deps: DayDeps, token: string, kind: 'accept' | 'keep'): Promise<RefusalAnswer> {
+  return inQueue(async (): Promise<RefusalAnswer> => {
+    const calendar = deps.splitCalendar
+    const state = calendar ? readRefusal(await calendar.settings.getAll()) : null
+    if (!calendar || state === null) return { result: 'stale', none: true }
+    if (state.token !== token) return { result: 'stale', none: false }
+    if (kind === 'keep' && state.answer === 'keep') return { result: 'kept' }
+    await calendar.settings.set(SPLIT_CALENDAR_REFUSAL, JSON.stringify({ ...state, answer: kind, answeredAt: nyNow(deps).at.toISOString() }))
+    if (kind === 'keep') return { result: 'kept' }
+    const { result, lacked } = await readCalendar(deps, true)
+    return typeof result === 'object' ? { result: 'accepted', missing: lacked } : { result: 'accepted-later' }
+  })
 }
 
 /** Tells the owner once that the splits an ended state held are listed again. Never throws. */

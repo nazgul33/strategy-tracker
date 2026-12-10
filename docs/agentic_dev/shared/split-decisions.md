@@ -49,12 +49,14 @@ An entry that `answeredBy` does not answer is still *answered on a run* (state `
 - Spec: `docs/superpowers/specs/2026-12-01-split-calendar-design.md` (Decisions)
 
 ## GET /api/split-calendar
-The routes are `splitCalendarRouter`, mounted under `/api` by `apps/server/src/http/app.ts` (behind the sign-in); `HttpRepoSurface.splitCalendarRepo` is a `Pick` of `get`, `listForTicker`, `listForTickers`, `dismiss`, `restore`, `watch` and `acknowledge`. `GET /api/split-calendar` answers `{ decisions, entries, readAt, stale }`:
+The routes are `splitCalendarRouter`, mounted under `/api` by `apps/server/src/http/app.ts` (behind the sign-in); `HttpRepoSurface.splitCalendarRepo` is a `Pick` of `get`, `listForTicker`, `listForTickers`, `dismiss`, `restore`, `watch` and `acknowledge`. `GET /api/split-calendar` answers `{ decisions, entries, readAt, stale, refusal }`:
 - `decisions`: the board's items; a `prices-changed` one keeps its figures with `askedAt` as an ISO string, a `not-seen` one has its `entry` and its `restartedOn` (a day or null), a `ratios-differ` one its `entry` and `recorded`. No item carries the messages' `told`.
 - `entries`: each entry as `entryDto` (`id`, `ticker`, `effectiveOn`, the ratio as two numbers or null beside `ratioText`, `missed`, every instant as an ISO string or null, `askAfter` as a day) with its `state`, in the board's order ([entry states](split-calendar.md#entry-states)).
 - `readAt`: the ISO instant of the last complete read (null for none); `stale`: `calendarRead`, with the HTTP deps' clock (`deps.now`, else the real time).
-- Code: `apps/server/src/http/routes/split-calendar.ts` (`splitCalendarRouter`, `entryDto`, `decisionDto`, `boardOf`), `apps/server/src/http/app.ts` (`HttpRepoSurface`, `splitCalendarRouter`)
-- Tests: `apps/server/test/http-split-calendar.test.ts`
+- `refusal`: null without a stored refusal, else `{ token, since, listed, missing, examples, answer, answeredAt }` (`examples`: five `{ ticker, effectiveOn }`, the tracked tickers first, [the refusal's question](split-calendar-refusal.md#the-question)); the owner answers it by [the refusal route](split-calendar-refusal.md#the-owners-answer).
+- Code: `apps/server/src/http/routes/split-calendar.ts` (`splitCalendarRouter`, `entryDto`, `decisionDto`, `boardOf`, `trackedOf`, `refusalDto`), `apps/server/src/http/app.ts` (`HttpRepoSurface`, `splitCalendarRouter`)
+- Tests: `apps/server/test/http-split-calendar.test.ts`, `apps/server/test/http-split-calendar-refusal.test.ts`
+- Spec: `docs/superpowers/specs/2026-12-10-candle-health-design.md` (decision 14)
 
 ## POST /api/split-calendar/:id/decision
 It takes `{ action }` and answers, in the order the code decides:

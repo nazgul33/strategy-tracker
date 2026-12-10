@@ -14,6 +14,7 @@ import type { IbSimRepo } from '../sim/ib-sim-types'
 import { authMiddleware, makeToken } from './auth'
 import type { BarCacheRepos } from '../market/bars'
 import type { RouteCapture } from '../wire/capture-route'
+import type { RefusalAnswer } from '../pipeline/split-calendar-refusal'
 
 export interface HttpRepoSurface extends RepoSurface, VrRepos, IbRepos {
   sharedRunRepo: SharedRunRepo
@@ -74,6 +75,8 @@ export interface HttpDeps {
   askSplits?: (ticker: string, today: string) => Promise<boolean>
   /** optional: the provider's pre-market price, as the 04:30 job reads it */
   fetchPreMarketPrice?: (ticker: string, date: string) => Promise<bigint | null>
+  /** optional: the owner's answer to a refused split calendar (`answerRefusal` over the job's deps); without it POST /api/split-calendar/refusal answers 503 off */
+  answerRefusal?: (token: string, kind: 'accept' | 'keep') => Promise<RefusalAnswer>
 }
 
 import { runsRouter } from './routes/runs'

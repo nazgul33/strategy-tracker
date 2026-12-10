@@ -12,6 +12,8 @@ export interface BotDeps {
   onChoice(chatId: string, cbData: string): Promise<void> | void
   /** A pressed Infinite Buying button: every callback whose data starts with `ib:`. */
   onIbAction(chatId: string, cbData: string): Promise<void> | void
+  /** A pressed button of the split calendar's refusal question: every callback whose data starts with `sc:`. */
+  onSplitCalendarAnswer?(chatId: string, cbData: string): Promise<void> | void
   onStatus(chatId: string): Promise<void> | void
   onOrders(chatId: string): Promise<void> | void
   /** True when the chat has a parked screenshot: the handler has already replied and the update must have no other effect. */
@@ -105,6 +107,14 @@ export function createBot(deps: BotDeps): Bot {
         console.error('[bot] removing the strategy question buttons failed:', String(e))
       }
       await deps.onChoice(chatId, data)
+    } else if (data.startsWith('sc:')) {
+      // The split calendar's question is answered once: its buttons come off first, and a parked screenshot does not matter to it.
+      try {
+        await ctx.editMessageReplyMarkup()
+      } catch (e) {
+        console.error('[bot] removing the split calendar question buttons failed:', String(e))
+      }
+      await deps.onSplitCalendarAnswer?.(chatId, data)
     } else if (await deps.blocked(chatId)) return
     else if (data.startsWith('ib:')) await deps.onIbAction(chatId, data)
     else await deps.onConfirm(chatId, data, data.startsWith('yes:'))

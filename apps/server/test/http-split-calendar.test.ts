@@ -16,7 +16,7 @@ async function setup(over: { today?: string } = {}) {
   const headers = await loginAs(app)
   const get = async () => {
     const res = await app.request('/api/split-calendar', { headers })
-    return { res, body: (await res.json()) as { decisions: any[]; entries: any[]; readAt: string | null; stale: boolean } }
+    return { res, body: (await res.json()) as { decisions: any[]; entries: any[]; readAt: string | null; stale: boolean; refusal: unknown } }
   }
   const decide = (id: number | string, body: unknown) =>
     app.request(`/api/split-calendar/${id}/decision`, { method: 'POST', headers: { ...json, ...headers }, body: typeof body === 'string' ? body : JSON.stringify(body) })
@@ -53,6 +53,7 @@ describe('GET /api/split-calendar', () => {
       entries: [{ ...dto(t.e), state: 'decision' }, { ...dto(upcoming), numerator: null, denominator: null, ratioText: 'odd', state: 'upcoming' }],
       readAt: '2026-11-09T09:15:00.000Z',
       stale: false,
+      refusal: null,
     })
     expect(Date.parse(body.entries[0].firstSeenAt)).toBe(t.e.firstSeenAt)
   })

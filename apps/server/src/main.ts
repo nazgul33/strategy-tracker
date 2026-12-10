@@ -17,6 +17,7 @@ import { runMorningPipeline, type DayDeps } from './pipeline/day'
 import { askTickerSplits } from './pipeline/ib-day'
 import { runIbStartupPass } from './pipeline/ib-startup'
 import { runIbStartupResend } from './pipeline/ib-startup-resend'
+import { answerRefusal, type RefusalAnswer } from './pipeline/split-calendar-refusal'
 import { startJobs } from './pipeline/wire'
 import { runBootSweeps } from './wire/boot-sweeps'
 import { makeCaptureHandlers, type CaptureDeps } from './wire/capture'
@@ -29,6 +30,7 @@ import { makePriceBarsDeps } from './wire/price-bars'
 import { makeSend } from './wire/send'
 import { makeIbSplitMerge } from './wire/ib-split-merge'
 import { cycleStartsOf } from './wire/split-cycles'
+import { makeSplitCalendarActions } from './wire/split-calendar-actions'
 import { makeSplitNotice } from './wire/split-notice'
 
 async function main(): Promise<void> {
@@ -39,6 +41,8 @@ async function main(): Promise<void> {
   // A changed daily close or high is told to the hook that `dailyChanged` becomes once `dayDeps` is built (set before the jobs and the start-up pass start).
   let dailyChanged: DailyChanged | null = null
   const repos = getRepos(db, { onDailyChanged: (ticker, dates) => dailyChanged?.(ticker, dates) })
+  // The owner's answer to a refused split calendar, set once `dayDeps` is built; a press before that is answered stale.
+  let answerSplitCalendar: ((token: string, kind: 'accept' | 'keep') => Promise<RefusalAnswer>) | null = null
 
   // Must stay ahead of the bot, the cron jobs and the HTTP server: the screenshot sweep is only safe while no confirm can be in flight.
   const swept = await runBootSweeps(repos, new Date())
@@ -79,6 +83,11 @@ async function main(): Promise<void> {
       onConfirm: handlers.onConfirm,
       onChoice: handlers.onChoice,
       onIbAction: ibActions.onIbAction,
+      onSplitCalendarAnswer: makeSplitCalendarActions({
+        answer: (tk, k) => answerSplitCalendar ? answerSplitCalendar(tk, k) : Promise.resolve({ result: 'stale', none: true }),
+        send,
+        lang: digestLang,
+      }).onSplitCalendarAnswer,
       onStatus: handlers.onStatus,
       onOrders: handlers.onOrders,
       blocked: handlers.blocked,
@@ -132,6 +141,7 @@ async function main(): Promise<void> {
     splitSweep: { fetchBars: fetchDailyBarsAndSplits },
   }
   dailyChanged = makeDailyChangedHook(dayDeps)
+  answerSplitCalendar = (tk, k) => answerRefusal(dayDeps, tk, k)
   const jobs = startJobs(dayDeps, (m) => console.log(`[jobs] ${m}`))
   // A start-up on a trading day between 04:30 and the cutoff runs the IB pass at once; HTTP is served meanwhile (the pass never rejects).
   // After it, whatever it answered, the orders that changed while the server was down are sent again (neither rejects).
@@ -153,6 +163,7 @@ async function main(): Promise<void> {
     collectBars: dayDeps.priceBars!.collect,
     askSplits: (ticker, today) => askTickerSplits(dayDeps, ticker, today),
     fetchPreMarketPrice: dayDeps.fetchPreMarketPrice,
+    answerRefusal: (tk, k) => answerRefusal(dayDeps, tk, k),
   })
 
   // web build if `bun run --cwd apps/web build` was run; SPA fallback for deep links
