@@ -44,7 +44,7 @@ The pre-flight rulings the build applied (`.superpowers/sdd/2026-12-10-candle-he
 - **F3** `recordOutcome` is called only while the run is still current, so a run taken over records nothing and a streak is not counted twice (decision 1).
 - **F4** the seventh `tickerList` caller is written into the candle job's doc.
 - **F5** the refusal question goes through `broadcastNotice`'s text object form (`{ record, send, extra }`), so the keyboard reaches `send`; the `NoticeLog.extra` would have dropped the buttons.
-- **F6** a refusal that replaces a state sends `calendar-refusal-ended` once before the new question (`ReadJudgement`'s `refuse` variant gained `ended`).
+- **F6** (superseded by F-C below) a refusal that replaces a state sent `calendar-refusal-ended` once before the new question (`ReadJudgement`'s `refuse` variant gained `ended`).
 - **F7, F9** two assertions were authorised: the GET body of `apps/server/test/http-split-calendar.test.ts` gains `refusal: null`; the Korean `no-candles` label of `apps/web/src/components/PriceBarsStatus.test.tsx` changed with its text.
 - **F8** the doc split of `docs/agentic_dev/shared/split-calendar.md` (below).
 - **F11** the banner's placeholders: `{examples}` is `TICKER YYYY-MM-DD` joined by `, ` with no "and N more"; `{date}` is `nyDate` of `refusal.since` (`refusal.answeredAt` for the kept line).
@@ -66,6 +66,9 @@ The controller's rulings and the build's calls while the plan ran (`.superpowers
 - **Task 5:** `(held: Z)` in the log line is the held keys the read lacked; the question is asked only while `askedAt` and the answer are null; a stored refusal needs a valid `since`; `inQueue` races the previous call against a timer (a depth-two hang was found and fixed at review).
 - **Task 6:** `split-calendar-refusal.ts` and `split-calendar.ts` import each other (use inside function bodies only; loads in either order, checked); `answerRefusal` calls `readCalendar(deps, true)` inside its own queue slot (calling `runSplitCalendar` there would deadlock).
 - **Task 11:** the Known-limits lines G11b added in `docs/agentic_dev/shared/candles-health.md`, `docs/agentic_dev/shared/split-calendar-refusal.md` and `docs/agentic_dev/shared/splits.md` link this file; `docs/superpowers/followups/2026-12-05-agentic-dev-docs-followups.md` names the refusal's new file; decision 8's note and query are in the candle job's doc.
+- **F-A** (the final review): a Telegram press made before `dayDeps` exists waits for it (`lateAnswer` in `apps/server/src/wire/split-calendar-actions.ts`, resolved by `main`) instead of being answered `stale` ("read as usual again") with its buttons already removed.
+- **F-B** (the final review): a throw from `answerRefusal` is answered in the pressing chat with the new text `calendar-refusal-failed` ("Your answer could not be saved. Answer on the Settings page."; ko "답을 저장하지 못했습니다. 설정 페이지에서 답하세요."), beside the existing log line; a failing reply is logged `[split-calendar] the failure reply failed:`.
+- **F-C** (the final review): a read that ends an old refusal and refuses again sends the new question only, with no `calendar-refusal-ended` (the ended text says no answer is needed). `ReadJudgement`'s `refuse` variant lost the `ended` field F6 gave it (no caller needs it); `tellEnded` is private to `apps/server/src/pipeline/split-calendar-refusal.ts` and tells only an applied read's end.
 
 The README passages that went stale are listed below (the build never edits `README.md`).
 
@@ -76,8 +79,10 @@ The spec's decision 9 for a refused read (each also a line in [the refusal's doc
 - **New splits on a refused list are not learned** until the owner answers or the list recovers: no advance notice, no IB block on their day. A real split is still caught by the provider's report (the recorder, then decision 24's notice) and by IB's price-jump hold on the morning.
 - **The calendar reads stale**: no read time is stored, so after two days the board shows its stale note, the "not on the split calendar" line is silent, and each IB start-up pass in its window makes one extra read.
 - **Each read asks further back** (14 days before the last complete read, at most 180): the answer grows by a day each day, still one request.
-- **A held split that is truly postponed** (listed again on another day) keeps the refusal until the owner accepts.
-- **After 166 days or more of refusal** a held key can fall before the 180-day reach and never be listed again; only Accept ends it.
+- **A held split that is truly postponed** (listed again on another day) keeps the refusal until the owner accepts. While such a refusal lasts, an IB run on that ticker stays blocked from the split's day on, unless the provider records the split or the owner answers or dismisses it on the run.
+- **After 166 days or more of refusal** a held key can fall before the 180-day reach and never be listed again; only Accept ends it. While such a refusal lasts, an IB run on that ticker stays blocked from the split's day on, unless the provider records the split or the owner answers or dismisses it on the run.
+- **An Accept press waits for the queue and then for a fresh fetch**, and grammY handles updates one at a time, so other Telegram updates wait meanwhile (up to 30 minutes behind a hung read).
+- **If removing the state fails after an applied Accept**, the next read applies the acceptance again: the missing splits gain a second miss (turning gone a read early) and `calendar-refusal-applied` is sent again.
 
 What the spec's decisions add:
 
@@ -102,7 +107,7 @@ What the build added:
 - **G11c** (not touched here): 189.2 to 189.9, 196.8, 196.9, 196.15, 196.16 and the 1.4x line.
 - **197.x left**: the run lists read twice per advance notice; `calendar-no-run` overlapping `split-recorded-none` (G12's wording review); `checkLog` validating only the shape; the Settings page keeping the old board under a failed re-read's error; no test of `loadSplitBoard` on the real repositories; the smoke's other gaps (a `ratios-differ` item, a `lagging` explanation, an unreadable ratio, an entry back from gone, a split near a weekend or holiday, `bars-behind`); the 07:00 pass's one-retry guard has no test through the job.
 - **Won't fix (the owner's decision 2)**, reasons as in the G11a followups ([the won't-fix list](2026-12-09-ib-safe-candles-followups.md#wont-fix-the-owners-decision-3)): 196.1, 196.2, 196.12, 196.13, 191.6, 191.9 to 191.12 (and 201.11, 201.12, 201.15, closed in G11a). **Fixed by #198**: 191.13.
-- **#224**: the Korean of the new texts goes to the owner's review. Keys: Telegram `bars-no-candles` (changed), `bars-failing`, `bars-released`, `bars-calendar-refused`, `bars-calendar-kept`, `calendar-refusal-question`, `calendar-refusal-more`, `calendar-refusal-accept`, `calendar-refusal-keep`, `calendar-refusal-accepted`, `calendar-refusal-accepted-later`, `calendar-refusal-applied`, `calendar-refusal-kept`, `calendar-refusal-stale`, `calendar-refusal-stale-none`, `calendar-refusal-stale-newer`, `calendar-refusal-ended`, `split-recorded-ib` (changed), `split-recorded-runs-unknown`, `split-recorded-head-plain`; web `settings.bars.state.no-candles` (changed), `settings.bars.state.failing`, `settings.splits.refusal`, `settings.splits.refusalKept`, `settings.splits.refusalAccept`, `settings.splits.refusalKeep`, `settings.splits.refusalStale`, `settings.splits.refusalLater`, `settings.decisions.contextLaggingRestarted` (reworded, R8a).
+- **#224**: the Korean of the new texts goes to the owner's review. Keys: Telegram `bars-no-candles` (changed), `bars-failing`, `bars-released`, `bars-calendar-refused`, `bars-calendar-kept`, `calendar-refusal-question`, `calendar-refusal-more`, `calendar-refusal-accept`, `calendar-refusal-keep`, `calendar-refusal-accepted`, `calendar-refusal-accepted-later`, `calendar-refusal-applied`, `calendar-refusal-kept`, `calendar-refusal-stale`, `calendar-refusal-stale-none`, `calendar-refusal-stale-newer`, `calendar-refusal-ended`, `calendar-refusal-failed`, `split-recorded-ib` (changed), `split-recorded-runs-unknown`, `split-recorded-head-plain`; web `settings.bars.state.no-candles` (changed), `settings.bars.state.failing`, `settings.splits.refusal`, `settings.splits.refusalKept`, `settings.splits.refusalAccept`, `settings.splits.refusalKeep`, `settings.splits.refusalStale`, `settings.splits.refusalLater`, `settings.decisions.contextLaggingRestarted` (reworded, R8a).
 - **Marked in the older followups** ("changed by G11b", each with a link here): the lines of `docs/superpowers/followups/2026-12-01-intraday-candles-followups.md` on the winter evening candles (191.8), the reason after a restart, "Nothing fetched", a failing run list, a ticker failing all day, the table that does not reload, the "recovered" and "last run failed" deferrals and `nyDateTime`; and of `docs/superpowers/followups/2026-12-01-split-calendar-followups.md` the mass-miss refusal, the restored entry's `asked_at`, the partial format change, the notice after a successful read only, the decision messages' guard, `ratiosDifferTold`, `holdContext`, the restart route, the hole after an outage, `DailyAnswer.bars` and the "recovered" deferral.
 
 ## For the owner: checks by eye
@@ -148,10 +153,29 @@ GROUP BY trade_date ORDER BY trade_date;
 `README.md` is the owner's document and was not edited. These places are stale or incomplete after G11b:
 
 - **The daily candle message paragraph** ("message to the allowed chats and lists it under System notices ... It has a line for each kind that applies"): it lacks the `bars-failing` line ("Fetching price candles keeps failing for X (four runs or more in a row). ..."), quotes the old no-candles line ("No price candles could be fetched for X. Check the symbol on the Settings page; ...", now "No price candles have been fetched yet for X. The Settings page shows why; ...") and lacks the `bars-released` line ("Price candles are stored again for X: the provider's prices agree with the stored candles.", once, for a ticker whose stop ended).
+
+  Proposed new text for the owner (the paragraph's list, from "It has a line for each kind that applies"):
+
+  > message to the allowed chats and lists it under System notices (a ticker that is still *Filling in
+  > history* does not count). It has a line for each kind that applies, in this order: "Price candles are
+  > behind for X: nothing new was stored for the last trading day. The app tries again every 30 minutes;
+  > the Settings page shows each ticker's state."; "Fetching price candles keeps failing for X (four runs
+  > or more in a row). The stored candles are kept and the app tries again every 30 minutes; the Settings
+  > page shows why."; "Price candles for X are not being stored: the
+  > provider's prices changed and neither a reported split nor the split calendar explains it. Decide on
+  > the Settings page ("Needs your decision")." (for a stop nothing explains); "Price candles for X wait
+  > for a split to be recorded or for the provider's candles to follow it. Nothing to do." (for a stop
+  > that is explained); "No price candles have been fetched yet for X. The Settings page shows why; the
+  > app tries again every 30 minutes."; "Waiting for your decision on the Settings page ("Needs your
+  > decision"): X (calendar), Y (calendar)." (the tickers of the open calendar items); "Price candles are
+  > stored again for X: the provider's prices agree with the stored candles." (once, for a ticker whose
+  > stop ended); "The split calendar could not be read since 2026-12-02." (or "The split calendar has not
+  > been read yet."). A ticker that is *Stopped* is named every day while it lasts, and so is an open
+  > decision.
 - **The split calendar paragraph** (about line 659): it says each read asks "14 days back (180 ... the first time)"; each read now asks back to the last read (decision 17).
 - **The "Split calendar" intro**, the sentence "A read that cannot be understood ... So does an answer that lacks more than half of ten or more upcoming entries ... (the log says "read refused" ...)": a refused read now also stores a state, sends a question with Accept and Keep buttons and ends only when the missing splits are listed again or you accept; the log line's text changed too.
 - **"Price candles", "The daily message"** (starts "Once a trading day, after the first run that finds a ticker ..."): it does not mention the two refusal lines ("The split calendar is refused since ..." and "... as you chose ..."), which replace the "could not be read since" line while a refusal lasts, and a refusal is now itself a reason to send the message.
-- **The "Split calendar" job-table row** (04:15, 12:15, 20:15): "The advance message and the decision messages are the only messages" now also has the refusal question and its ended and applied messages.
+- **The "Split calendar" job-table row** (04:15, 12:15, 20:15): "The advance message and the decision messages are the only messages" now also has the refusal question and its ended and applied messages (an ended message only when the read is then applied; a read that refuses again sends the new question alone).
 - **About line 552** ("... it does not reload by itself otherwise", the candle table): it now also reloads when the window gains focus (at most once per 30 seconds).
 - **About line 611** (*Nothing fetched: check the symbol*): the state now reads "Nothing fetched yet" (ko "아직 가져온 캔들 없음") and there is a new state "Fetches failing" after four runs in a row.
 - **About lines 634 and 666** (the split calendar's "read refused"): the Settings page now shows the refusal with "Accept the new list" and "Keep refusing" buttons.
@@ -168,7 +192,15 @@ Baseline at 17cd9ca (the plan's "Measured", a throw-away prototype in a worktree
 | Smoke (`scripts/e2e.ts`) | 1620 | 1662 (+42: steps 17 and 18; Tasks 1 to 7 left 1620 unchanged) |
 | Demo seed (`--at 2026-12-08T10:00:00-05:00` and `--at 2027-06-08T10:00:00-04:00`) | 195 checks | 223 checks, both |
 
-The final review may move these; they are written at c91b7a9.
+After the final review's fixes (the wave after 13cca91; the tests it added are the `lateAnswer` wait and the failure reply of the Telegram press):
+
+| Run | After the final review's fixes |
+| --- | --- |
+| `bun run typecheck` | clean |
+| `bun test` | 8921 pass, 453 skip, 0 fail |
+| DB suite | 9313 pass, 0 fail |
+| Smoke (`scripts/e2e.ts`) | 1662 (unchanged) |
+| Demo seed (`--at 2026-12-08T10:00:00-05:00`, scratch database dropped after) | 223 checks |
 
 What the prototype showed (the plan's "Measured"):
 
