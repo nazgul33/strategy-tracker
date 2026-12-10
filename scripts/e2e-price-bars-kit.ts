@@ -4,7 +4,7 @@
  * recorder and guard 3 ask for, the splits it knows), the script's own clock, and the reads of `price_bars` that neither the
  * repository nor the status route show (session, volume, one row at a time).
  * The days are New York time (EST, UTC-5, until 2027-03-13; EDT, UTC-4, from 2027-03-14): every price is an even number of cents, so that a
- * 2-for-1 split halves it exactly. The provider has 200 trading days from 2027-01-19, so that a clock can move far past the first stories (the split calendar story of e2e-split-calendar.ts lives on the days after the holds step's, and the candle use story of e2e-bar-use.ts on those after it, up to 113 calendar days on).
+ * 2-for-1 split halves it exactly. The provider has 210 trading days from 2027-01-19, so that a clock can move far past the first stories (the split calendar story of e2e-split-calendar.ts lives on the days after the holds step's, and the candle use story of e2e-bar-use.ts on those after it, up to 113 calendar days on).
  */
 import { nextTradingDay, prevTradingDay, type ISODate } from '../packages/calendar/src/index'
 import { fetchDailyBarsAndSplits } from '../packages/market-data/src/yahoo'
@@ -32,13 +32,13 @@ export const HOLIDAY: ISODate = '2027-02-15' // Presidents' Day
 const FIRST: ISODate = '2027-01-19' // the first day the provider has candles for
 
 const DAYS: ISODate[] = [FIRST]
-while (DAYS.length < 200) DAYS.push(nextTradingDay(DAYS.at(-1)!))
+while (DAYS.length < 210) DAYS.push(nextTradingDay(DAYS.at(-1)!))
 /** The n-th trading day the provider has candles for (0 is 2027-01-19). */
 export const tradingDay = (n: number): ISODate => DAYS[n]!
 /** New York's offset from UTC in hours on `date` (daylight saving time from 2027-03-14 to 2027-11-06). */
 const offsetHours = (date: ISODate): number => (date >= '2027-03-14' && date < '2027-11-07' ? 4 : 5)
 // IBCN and IBSC are the tickers of the Infinite Buying candles stories (e2e-ib-candles-kit.ts, e2e-ib-safe-candles-kit.ts): their candles come from `shapes`, their base only makes the symbol known
-const BASE: Record<string, number> = { CNDA: 200, CNDB: 300, CNDC: 150, CNDD: 50, CNDE: 120, SPA: 210, SPB: 310, SPC: 160, SPD: 60, SPE: 130, SRA: 140, SRB: 170, SIMA: 220, SIMB: 320, SIMC: 240, IBCN: 9, IBSC: 9 }
+const BASE: Record<string, number> = { CNDA: 200, CNDB: 300, CNDC: 150, CNDD: 50, CNDE: 120, SPA: 210, SPB: 310, SPC: 160, SPD: 60, SPE: 130, SRA: 140, SRB: 170, SIMA: 220, SIMB: 320, SIMC: 240, IBCN: 9, IBSC: 9, CHLT: 180 }
 // a symbol the provider knows that has no candle in the range: a 200 whose result has no `timestamp` (the fixture intraday-30m-no-rows), as the Infinite Buying simulator's collect step needs it
 const NO_CANDLES = 'ZZNC'
 // session windows in seconds after 04:00 New York: pre 04:00-09:30, regular 09:30-16:00, post 16:00-20:00
@@ -69,6 +69,8 @@ export interface Provider {
   announced: Map<string, { date: ISODate; numerator: number; denominator: number }[]>
   /** the price of a ticker's candle in cents, chosen by the story instead of the formula: `undefined` leaves the formula (close, and high, which is 4 cents over it when none is given) */
   shapes: Map<string, (date: ISODate, startAt: number) => { close: number; high?: number } | undefined>
+  /** tickers whose every chart request is answered 500 (the provider is failing for them) */
+  fail: Set<string>
   clock: { at: Date }
 }
 
@@ -79,7 +81,7 @@ export const priceCents = (ticker: string, date: ISODate, startAt: number, bump:
 export function makeProvider(now?: () => Date): Provider {
   const own = { at: new Date(0) }
   const p: Provider = {
-    fetch: undefined as never, requests: [], violations: [], omit: new Set(), bump: new Map(), splits: new Map(), scale: new Map(), announced: new Map(), shapes: new Map(),
+    fetch: undefined as never, requests: [], violations: [], omit: new Set(), bump: new Map(), splits: new Map(), scale: new Map(), announced: new Map(), shapes: new Map(), fail: new Set(),
     clock: now === undefined ? own : { get at() { return now() }, set at(v: Date) { own.at = v } },
   }
   /** What a share of `date` is worth in the provider's terms, divided by this; volumes are multiplied by it. */
@@ -147,6 +149,7 @@ export function makeProvider(now?: () => Date): Provider {
     p.requests.push({ ticker, interval: interval === '1d' ? '1d' : interval, range: url.searchParams.get('range') })
     if (url.searchParams.get('events') !== 'splits') p.violations.push(`${ticker} ${interval}: the request has no events=splits`)
     if (interval !== '1d' && url.searchParams.get('includePrePost') !== 'true') p.violations.push(`${ticker} ${interval}: the request has no includePrePost=true`)
+    if (p.fail.has(ticker)) return new Response('Internal Server Error', { status: 500 })
     if (ticker === NO_CANDLES) return body({ chart: { result: [{ meta: { symbol: ticker }, indicators: { quote: [quote()] } }], error: null } })
     if (BASE[ticker] === undefined) return new Response(JSON.stringify({ chart: { result: null, error: { code: 'Not Found', description: 'No data found' } } }), { status: 404 })
     return body(interval === '1d' ? daily(ticker, url) : intraday(ticker, interval, url.searchParams.get('range')!))
