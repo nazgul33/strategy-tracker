@@ -176,7 +176,7 @@ describe('Ratios differ', () => {
     expect(await stateOf(t, e.id)).toBe('recorded')
   })
 
-  test('is told when the entry was asked about at or after the record of the split it differs from', async () => {
+  test('is told when the entry was asked about after the record of the split it differs from (strictly)', async () => {
     const t = setup()
     const e = t.entry()
     t.provider('2026-12-07', { numerator: 3, denominator: 1, recordedAtMs: 10_000 })
@@ -185,6 +185,8 @@ describe('Ratios differ', () => {
     e.askedAt = 9_999
     expect(await told()).toBe(false) // asked about before the record: that was the not-seen item
     e.askedAt = 10_000
+    expect(await told()).toBe(false) // in the record's own second: the not-seen item's mark
+    e.askedAt = 11_000
     expect(await told()).toBe(true)
     e.askedAt = 20_000
     expect(await told()).toBe(true)

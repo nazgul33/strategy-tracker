@@ -76,8 +76,8 @@ async function providerReports(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, sent
     k.clock(d1, '10:00')
     await k.book('buy', 98, '10.00', d1)
     const r2 = await k.calendar(d2, calendar)
-    c.ok(typeof r2 === 'object' && r2.announced === 0 && list.asked.at(-1) === addDays(d2, -14) && k.texts().length === 2 && (await repos.splitCalendarRepo.listForTicker('IBSX'))[0]!.missed === 0,
-      'the next read asks 14 days back, tells nothing again and counts no miss')
+    c.ok(typeof r2 === 'object' && r2.announced === 0 && list.asked.at(-1) === addDays(d1, -14) && k.texts().length === 2 && (await repos.splitCalendarRepo.listForTicker('IBSX'))[0]!.missed === 0,
+      'the next read asks 14 days before the last complete read (d1), tells nothing again and counts no miss')
     const day2 = await pass(k, d2, '04:30')
     c.ok(day2.counts.sent === 1 && day2.msgs.length === 1 && (await k.detail()).plan.blocked === null, `${d2}: the entry is dated later, so the orders go out as always`)
     await k.evening(d2) // the close of day 2 is stored: its orders are an assumed day on the morning after
@@ -159,7 +159,7 @@ async function ownerEnters(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, sent: re
 
     list.rows = [...list.rows, { symbol: 'IBSY', effectiveOn: d3, ratio: '3 : 2' }]
     const r1 = await k.calendar(d1, calendar)
-    c.ok(typeof r1 === 'object' && r1.announced === 1 && list.asked.at(-1) === addDays(d1, -14), 'the read of the first day tells of the new entry only, from 14 days back')
+    c.ok(typeof r1 === 'object' && r1.announced === 1 && list.asked.at(-1) === '2027-02-03', 'the read of the first day tells of the new entry only, from 14 days before the last complete read')
     c.ok(same(k.texts(), [advance('IBSY', 3, 2, d3, runsOn(runList([{ id, name }])))]), `one advance notice: ${JSON.stringify(k.texts())}`)
     c.ok((await pass(k, d1, '04:30')).counts.sent === 1, `the job sent the first buy of ${d1}`)
     k.clock(d1, '10:00')

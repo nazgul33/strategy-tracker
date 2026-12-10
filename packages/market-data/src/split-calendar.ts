@@ -10,15 +10,23 @@ export interface CalendarSplit {
 }
 
 const NUMBER = /^(\d+)(?:\.(\d+))?$/;
+const THOUSANDS = /(\d),(?=\d{3}(?!\d))/g;
 const PERCENT = /^(\d+(?:\.\d+)?)\s*%$/;
 
 // The next task stores these in varchar(32) and varchar(16) columns: one long value must not fail a whole read.
 const MAX_RATIO_TEXT = 32;
 const MAX_SYMBOL = 16;
 
-// A decimal text as whole digits and the count of its decimals ('7.99' is 799 and 2).
+/**
+ * With at least this many rows in the answer, one in which more than half cannot be used is not the list: a format change
+ * that made most ratios or dates unreadable is a failed read, not a quiet list. Fewer rows are read as they are.
+ */
+export const FORMAT_CHECK_FROM = 10;
+
+// A decimal text as whole digits and the count of its decimals ('7.99' is 799 and 2). A comma between digits that are followed by
+// exactly three more is a thousands separator ('1,000'); any other comma ('1,5') leaves the text unreadable.
 function scaled(text: string): { digits: bigint; decimals: number } | null {
-  const m = NUMBER.exec(text.trim());
+  const m = NUMBER.exec(text.trim().replace(THOUSANDS, '$1'));
   if (!m) return null;
   return { digits: BigInt(m[1]! + (m[2] ?? '')), decimals: (m[2] ?? '').length };
 }
@@ -69,20 +77,33 @@ function isoDay(text: string): ISODate | null {
   return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}` as ISODate;
 }
 
-/** The rows of a complete answer; null when the body is not the list's JSON with at least one row. */
+/**
+ * The rows of a complete answer; null when the body is not the list's JSON with at least one row, or when it has `FORMAT_CHECK_FROM`
+ * rows or more and more than half of them cannot be used (a field that is not a string, an empty symbol, a date that is not a real
+ * day, a ratio that cannot be read). A 1-for-1 row and one with an over-long symbol are left out and are not counted as unusable.
+ */
 export function parseSplitCalendar(json: unknown): CalendarSplit[] | null {
   const body: any = json;
   if (body?.status?.rCode !== 200 || !Array.isArray(body?.data?.rows)) return null;
   const splits: CalendarSplit[] = [];
+  let bad = 0;
   for (const row of body.data.rows) {
-    if (typeof row?.symbol !== 'string' || typeof row.ratio !== 'string' || typeof row.executionDate !== 'string') continue;
+    if (typeof row?.symbol !== 'string' || typeof row.ratio !== 'string' || typeof row.executionDate !== 'string') {
+      bad++;
+      continue;
+    }
     const symbol = row.symbol.trim().toUpperCase();
     const effectiveOn = isoDay(row.executionDate);
-    if (!symbol || symbol.length > MAX_SYMBOL || !effectiveOn) continue;
+    if (!symbol || !effectiveOn) {
+      bad++;
+      continue;
+    }
     const ratio = parseSplitRatio(row.ratio);
-    if (ratio?.numerator === 1 && ratio.denominator === 1) continue;
+    if (ratio === null) bad++;
+    if (symbol.length > MAX_SYMBOL || (ratio?.numerator === 1 && ratio.denominator === 1)) continue;
     splits.push({ symbol, effectiveOn, numerator: ratio?.numerator ?? null, denominator: ratio?.denominator ?? null, ratioText: row.ratio.slice(0, MAX_RATIO_TEXT) });
   }
+  if (body.data.rows.length >= FORMAT_CHECK_FROM && bad * 2 > body.data.rows.length) return null;
   return splits.length > 0 ? splits : null;
 }
 

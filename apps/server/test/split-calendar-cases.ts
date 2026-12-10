@@ -75,7 +75,7 @@ export function splitCalendarCases(env: () => CalendarEnv): void {
     expect(await repo.listForTicker(a)).toEqual([{ ...row!, missed: 0, lastSeenAt: expect.any(Number) }])
   })
 
-  test('an entry that comes back from gone loses the marks that it was announced and told gone; one that missed once keeps its marks', async () => {
+  test('an entry that comes back from gone loses the marks that it was announced, told gone and asked; one that missed once keeps its marks', async () => {
     const { repo, ticker } = env()
     const [gone, once, only] = [ticker(), ticker(), ticker()]
     await repo.applyAnswer('nasdaq', '2026-12-01', [calendarSplit(gone, '2026-12-10'), calendarSplit(once, '2026-12-11'), calendarSplit(only, '2026-12-12')])
@@ -87,7 +87,7 @@ export function splitCalendarCases(env: () => CalendarEnv): void {
     const [goneRow] = await repo.listForTicker(gone)
     expect(goneRow).toMatchObject({ missed: 2, announcedAt: expect.any(Number), goneToldAt: expect.any(Number) })
     await repo.applyAnswer('nasdaq', '2026-12-01', [calendarSplit(gone, '2026-12-10'), calendarSplit(once, '2026-12-11'), calendarSplit(only, '2026-12-12')])
-    expect((await repo.listForTicker(gone))[0]).toMatchObject({ missed: 0, announcedAt: null, goneToldAt: null, askedAt: goneRow!.askedAt })
+    expect((await repo.listForTicker(gone))[0]).toMatchObject({ missed: 0, announcedAt: null, goneToldAt: null, askedAt: null })
     expect((await repo.listForTicker(once))[0]).toMatchObject({ missed: 0, announcedAt: expect.any(Number), goneToldAt: expect.any(Number) })
   })
 
@@ -188,6 +188,19 @@ export function splitCalendarCases(env: () => CalendarEnv): void {
     await repo.mark(id, 'asked')
     expect(near((await get()).askedAt)).toBe(true)
     expect((await get()).dismissedAt).toBeNull()
+  })
+
+  test('restore clears asked_at with dismissed_at', async () => {
+    const { repo, ticker } = env()
+    const t = ticker()
+    await repo.applyAnswer('nasdaq', '2026-12-01', [calendarSplit(t, '2026-12-10')])
+    const id = await idOf(t, '2026-12-10')
+    await repo.mark(id, 'announced')
+    await repo.mark(id, 'asked')
+    await repo.dismiss(id)
+    expect((await repo.get(id))!).toMatchObject({ dismissedAt: expect.any(Number), askedAt: expect.any(Number) })
+    await repo.restore(id)
+    expect((await repo.get(id))!).toMatchObject({ dismissedAt: null, askedAt: null, announcedAt: expect.any(Number) })
   })
 
   test('watch sets ask_after and clears asked_at, and changes no other column', async () => {

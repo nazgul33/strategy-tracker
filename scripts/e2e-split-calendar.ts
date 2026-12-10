@@ -65,12 +65,12 @@ async function firstDays(w: Cal): Promise<void> {
     { symbol: 'SPE', effectiveOn: w.dd(4), ratio: '5 : 4' }, { symbol: 'ZZQQ', effectiveOn: w.dd(4), ratio: '3 : 1' },
     { symbol: 'ZZQR', effectiveOn: w.dd(30), ratio: '2 : 1' }, // far ahead, so that every later read has a row from its day on, as the real list does
   ]
-  c.ok(!(await repos.splitCalendarRepo.isEmpty()), "the table is not empty (the Infinite Buying half's rows): a read asks 14 days back")
+  c.ok(!(await repos.splitCalendarRepo.isEmpty()), "the table is not empty (the Infinite Buying half's rows): with no stored read time (the candle story cleared it) a read asks 180 days back")
   const before = k.sends.length
   w.s.at(d1, '04:15:00')
   const read = await runSplitCalendar(k.deps)
   const told = k.sends.slice(before)
-  c.ok(typeof read === 'object' && read.rows === 6 && read.announced === 4 && w.list.asked.at(-1) === addDays(d1, -14), `the first read of the story stores 6 rows and tells of 4: ${JSON.stringify(read)}, asked from ${w.list.asked.at(-1)}`)
+  c.ok(typeof read === 'object' && read.rows === 6 && read.announced === 4 && w.list.asked.at(-1) === addDays(d1, -180), `the first read of the story stores 6 rows and tells of 4: ${JSON.stringify(read)}, asked from ${w.list.asked.at(-1)}`)
   const mine = runsOn(runList([{ id: w.runId, name: RUN_NAME }]))
   const expected = [advance('SPA', 5, 4, w.dd(4), mine), advance('SPC', 5, 4, w.dd(4), noRun()), advance('SPD', 2, 1, d2, noRun()), advance('SPE', 5, 4, w.dd(4), noRun())]
   c.ok(same([...told].sort(), [...expected].sort()), `one advance notice for each entry of a tracked ticker, SPA's naming its run: ${JSON.stringify(told)}`)
@@ -88,7 +88,7 @@ async function firstDays(w: Cal): Promise<void> {
 
   // day 2: a read of the same list tells nothing, counts no miss, and the entry of SPD is on its day: no decision
   const day2 = await w.morning(d2)
-  c.ok(typeof day2.read === 'object' && day2.read.announced === 0 && day2.msgs.length === 0 && day2.run.stored === 5 && w.list.asked.at(-1) === addDays(d2, -14), `the next read tells nothing again and the day's run has nothing to say: ${JSON.stringify(day2.msgs)}`)
+  c.ok(typeof day2.read === 'object' && day2.read.announced === 0 && day2.msgs.length === 0 && day2.run.stored === 5 && w.list.asked.at(-1) === addDays(d1, -14), `the next read tells nothing again and the day's run has nothing to say: ${JSON.stringify(day2.msgs)}`)
   const board2 = await w.board()
   c.ok(board2.entries.length === 4 && board2.entries.every((e: any) => e.missed === 0) && board2.decisions.length === 0, 'no entry is missed, and SPD\'s own day opens no decision')
 }

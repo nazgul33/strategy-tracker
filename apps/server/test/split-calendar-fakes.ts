@@ -7,7 +7,7 @@ export type SeedRow = Pick<SplitCalendarRow, 'ticker' | 'effectiveOn'> & Partial
 /**
  * In-memory splitCalendarRepo that behaves as the real one: a row is unique by source, ticker and day; an answer updates the ratio,
  * the text and `lastSeenAt` of a row it has, sets its `missed` to 0 and touches no decision or told column (a row that was gone, `missed`
- * 2 or more, also loses `announcedAt` and `goneToldAt`: it is a new announcement); a stored row of the source
+ * 2 or more, also loses `announcedAt`, `goneToldAt` and `askedAt`: it is a new announcement); a stored row of the source
  * dated on or after `from` that the answer lacks gets `missed` + 1; an empty answer changes nothing. `rows` is the table itself, so a
  * test may write to it; `seed` adds rows with defaults (a 2-for-1 split of Nasdaq's list, seen now, no decision).
  */
@@ -38,8 +38,8 @@ export function makeSplitCalendarFake(now: () => number = Date.now) {
         const ticker = normTicker(r.symbol)
         const had = rows.find((x) => x.source === source && x.ticker === ticker && x.effectiveOn === r.effectiveOn)
         if (had) {
-          // back from gone (two misses or more): announced and told gone no more
-          if (had.missed >= 2) Object.assign(had, { announcedAt: null, goneToldAt: null })
+          // back from gone (two misses or more): announced, told gone and asked no more
+          if (had.missed >= 2) Object.assign(had, { announcedAt: null, goneToldAt: null, askedAt: null })
           Object.assign(had, { numerator: r.numerator, denominator: r.denominator, ratioText: r.ratioText, lastSeenAt: now(), missed: 0 })
         }
         else add({ ticker, effectiveOn: r.effectiveOn, numerator: r.numerator, denominator: r.denominator, ratioText: r.ratioText, source })
@@ -62,7 +62,7 @@ export function makeSplitCalendarFake(now: () => number = Date.now) {
       return rows.filter((r) => wanted.has(r.ticker) && r.effectiveOn >= from).sort(byDay).map(copy)
     },
     async dismiss(id) { const r = row(id); if (r) r.dismissedAt = now() },
-    async restore(id) { const r = row(id); if (r) r.dismissedAt = null },
+    async restore(id) { const r = row(id); if (r) { r.dismissedAt = null; r.askedAt = null } },
     async watch(id, askAfter) { const r = row(id); if (r) { r.askAfter = askAfter; r.askedAt = null } },
     async acknowledge(id) { const r = row(id); if (r) r.acknowledgedAt = now() },
     async mark(id, what) {
