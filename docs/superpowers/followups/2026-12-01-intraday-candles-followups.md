@@ -297,7 +297,7 @@ After the review of the whole addition (the amendments of the candle-holds desig
 From the design:
 
 - **A provider that changed its prices and never reports the split keeps the ticker held until the
-  owner presses "Start again".** [Split calendar: the daily prices no longer end a hold, so only agreement of the candles of the held days does; a hold nothing explains is an item of the list "Needs your decision" on the Settings page, where "Start again" is; the button is no longer on the table row.] A ticker is held when more than half of the candles that can be compared
+  owner presses "Start again".** [Changed by G11c: the hold's line is 1.1 and counts a majority up to a day with three candles at least; a hold whose days left every answer ends when a recorded split adjusted them (196.15); a provider that never reports stays a known limit; see [the G11c followups](2026-12-10-collector-guards-followups.md).] [Split calendar: the daily prices no longer end a hold, so only agreement of the candles of the held days does; a hold nothing explains is an item of the list "Needs your decision" on the Settings page, where "Start again" is; the button is no longer on the table row.] A ticker is held when more than half of the candles that can be compared
   with the stored ones, counted up to the newest one that differs, come back 1.4 times or more away (one
   corrected candle no longer holds it: 17; the candles after the change are no evidence: 27). A hold ends
   by itself, whatever its age, only on evidence about the days it kept: an answer that overlaps the stored
@@ -342,12 +342,12 @@ From the design:
   The row invites the press: it shows the button, and its hint reads the factor the wrong way round
   ("Looks like a 1-for-2 reverse split" for a recorded 2-for-1). Until this is closed: do not press
   "Start again" for a stop that began right after a split of that ticker was announced; wait.
-- **A corrected candle dated after a real, unreported change widens the count.** [Split calendar: the release part is closed (a hold ends only on agreement of the candles dated on or before the day it kept, and nothing compared keeps it), the first detection passing as "revised candles" remains.] The majority is
+- **A corrected candle dated after a real, unreported change widens the count.** [Changed by G11c: built (189.2): a day carries a change of terms by a majority of the candles up to it, at least three of them, so a later revision no longer outvotes it; see [the G11c followups](2026-12-10-collector-guards-followups.md).] [Split calendar: the release part is closed (a hold ends only on agreement of the candles dated on or before the day it kept, and nothing compared keeps it), the first detection passing as "revised candles" remains.] The majority is
   counted up to the newest candle that differs, and a hold keeps the later day. A candle corrected
   by 1.4 or more among the candles stored since the change moves both past the change: a first
   detection can pass as "revised candles", and a held ticker is released when the days before the
   change leave the `60d` window (about 58 trading days). It needs both anomalies at once.
-- **A corrected candle that is the only compared candle of the oldest compared day holds the ticker
+- **[Changed by G11c: built (189.9): fewer than three differing candles carry nothing, so a lone corrected candle is a revision and holds nothing; see [the G11c followups](2026-12-10-collector-guards-followups.md).] A corrected candle that is the only compared candle of the oldest compared day holds the ticker
   for that day:** the `5d` holds it, the `60d` from 08:00 releases and stores, the next `5d` holds it
   again, until the day leaves the `5d` window (reasoned, not run).
 - **[Split calendar: gone with the daily prices; a hold whose answer compares nothing of the held days stays until "Start again" whatever the cause.] A hold whose stored candles on or before its kept day have no regular-session candle cannot be
@@ -398,7 +398,7 @@ Found by the build:
   ones and holds the 30-minute size of the ticker (the 1-hour candles, which no later answer compares,
   stay wrong); when the split is recorded more than five trading days after the backfill, no `5d`
   answer holds such a candle and nothing compares them until a `60d` does.
-- **[Split calendar: closed for a split the calendar lists (the collector looks for its factor, down to 3% from 1); it remains for one that is not listed.] A split of a factor under 1.4 that the provider never reports passes every guard** (a 5-for-4, for
+- **[Changed by G11c: the line is now 1.1, the collector's own (189.3, 196.9, the 1.4 line); a split under 1.1 that is neither listed nor reported remains a known limit; see [the G11c followups](2026-12-10-collector-guards-followups.md).] [Split calendar: closed for a split the calendar lists (the collector looks for its factor, down to 3% from 1); it remains for one that is not listed.] A split of a factor under 1.4 that the provider never reports passes every guard** (a 5-for-4, for
   one): the line of guard 4 is 1.4 either way, and its candles stay in mixed terms.
 - **[Changed by G11b: the wording is neutral now (191.5: "Nothing fetched yet", the Settings page shows why); the request on every run is won't fix (191.6); see [the G11b followups](2026-12-10-candle-health-followups.md).] A ticker the provider has no data for is requested on every run** (`no-data` is its own outcome, counted
   under `failed` in the job's counts; no mark is written, so a backfill of it is tried again at every run after 08:00; it does not use the budget).
@@ -412,7 +412,7 @@ Found by the build:
   high.** This is a measurement, not a property of the code: it is recorded in
   `docs/superpowers/specs/2026-12-01-ib-candles-in-use-design.md` ("measured below the daily bar's
   high on many days, usually by a cent or two"), where the reader of the candles has to allow for it.
-- **The guard in `store` relies on REPEATABLE READ** (see 2 above); a change of the isolation level of
+- **[Changed by G11c: `store` asks for REPEATABLE READ itself and a test fails without it; see [the G11c followups](2026-12-10-collector-guards-followups.md).] The guard in `store` relies on REPEATABLE READ** (see 2 above); a change of the isolation level of
   the app's connection pool would silently remove it.
 - **[Changed by G11b: the outcome is stored per ticker (migration 0043, 191.3), so the reason survives a restart; see [the G11b followups](2026-12-10-candle-health-followups.md).] `no-candles` and `why` follow the newest run's outcome in memory**: after a restart a ticker with no
   candle reads `backfilling` until a run has seen it, and no ticker has a reason. `terms-changed` and
@@ -437,7 +437,7 @@ Found by the build:
   list as empty), and the status route then reads their tickers as `not-collected` for that request.
 - **[Changed by G11b: a ticker whose fetches fail four runs in a row reads `failing` and is named in the daily message (191.1); see [the G11b followups](2026-12-10-candle-health-followups.md).] A ticker whose runs fail all day reads "Up to date" until the next trading day**: the state is the
   newest candle's day against the last finished trading day.
-- **`store`'s deadlock retry (five attempts) has no test.**
+- **[Changed by G11c: `retryDeadlocks` is tested; see [the G11c followups](2026-12-10-collector-guards-followups.md).] `store`'s deadlock retry (five attempts) has no test.**
 - **[Changed by G11b: the Settings lists reload when the page regains focus, at most once per 30 seconds; see [the G11b followups](2026-12-10-candle-health-followups.md).] The table on the Settings page does not reload by itself**: it is read when the page opens, after
   a save and after a "Start again" is made, and a saved ticker appears after its first run.
 - **Measured about the provider's answers:** a regular session can hold rows with null prices
