@@ -38,7 +38,7 @@ Issues: **#158 closes** with this work (the PR's keyword; the token cannot comme
 
 ## Known limits
 
-Also lines of [the hold's doc](../../agentic_dev/shared/run-split-holds.md#known-limits).
+Most are also lines of [the hold's doc](../../agentic_dev/shared/run-split-holds.md#known-limits); the dialogs limit is a line of [the web doc](../../agentic_dev/shared/run-split-holds-web.md#known-limits).
 
 - **C9, a double conversion for a day**: a provider that adjusted its daily prices before reporting the split is read through the answer twice for a day.
 - **C10, an answer keeps its calendar day**: when the provider records the split on another day, fills between the two days are on the wrong side until the owner takes the answer back and answers again.
@@ -56,7 +56,7 @@ Also lines of [the hold's doc](../../agentic_dev/shared/run-split-holds.md#known
 
 Telegram, `packages/telegram/src/i18n-split-holds.ts`: `confirm-err-split-held`, `confirm-err-split-answered`, `split-hold-question`, `split-hold-source-calendar`, `split-hold-source-provider`, `split-hold-source-owner`, `split-hold-btn-confirm`, `split-hold-btn-none`, `split-hold-answered`, `split-hold-answered-none`, `split-hold-already`, `split-hold-stale`, `split-hold-fills-after`, `split-hold-failed`, `split-hold-digest-line`, `split-hold-auto-line`, `calendar-held`, `reason-split`, `split-hold-status-line`, `split-recorded-held`, `split-recorded-answered`, `split-recorded-answer-differs`, `split-recorded-no-split`.
 
-Web, `apps/web/src/i18n/ko.json`: `cancelReasonSplit`, `splitHold.answered.auto`, `splitHold.answered.confirmed`, `splitHold.answered.edited`, `splitHold.answered.none`, `splitHold.badge`, `splitHold.badgeTitle`, `splitHold.cashInLieu`, `splitHold.edit`, `splitHold.invalid`, `splitHold.none`, `splitHold.prefill`, `splitHold.save`, `splitHold.sharesAfter`, `splitHold.takeBack`, `splitHold.text.calendar`, `splitHold.text.owner`, `splitHold.text.provider`, `splitHold.title`.
+Web, `apps/web/src/i18n/ko.json`: `cancelReasonSplit`, `splitErr.split-answer-used`, `splitErr.split-answered`, `splitErr.split-fills-after`, `splitErr.split-held`, `splitErr.split-not-held`, `splitErr.split-stale`, `splitHold.answered.auto`, `splitHold.answered.confirmed`, `splitHold.answered.edited`, `splitHold.answered.none`, `splitHold.badge`, `splitHold.badgeTitle`, `splitHold.cashInLieu`, `splitHold.edit`, `splitHold.invalid`, `splitHold.none`, `splitHold.prefill`, `splitHold.save`, `splitHold.sharesAfter`, `splitHold.takeBack`, `splitHold.text.calendar`, `splitHold.text.owner`, `splitHold.text.provider`, `splitHold.title`.
 
 ## `README.md` lines now stale (the owner's document; not edited)
 
