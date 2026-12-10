@@ -1,16 +1,9 @@
-import type { Bucket, ClosedBucket, RunState } from '@st/core'
+import type { RunState } from '@st/core'
 import { eq, and, inArray, exists } from 'drizzle-orm'
 import * as s from './schema'
 import type { Db, DbOrTx } from './db-type'
+import { parseState, serializeState } from '../domain/state-json'
 import type { NewOrder, NewRun, RunRepo, RunRow, RunStatus } from '../domain/repo-types'
-
-// bigints are stored as strings in mr_runs.state_json
-type StoredBucket = Omit<Bucket, 'buyPrice'> & { buyPrice?: string | null }
-type StoredClosed = Omit<ClosedBucket, 'buyPrice' | 'soldPrice'> & { buyPrice: string; soldPrice: string }
-
-function serializeState(state: RunState): string {
-  return JSON.stringify(state, (_, v) => typeof v === 'bigint' ? v.toString() : v)
-}
 
 // Key order is the RunRow key order.
 const runColumns = {
@@ -101,17 +94,7 @@ export function getMrRunRepos(db: Db) {
     },
     async loadState(runId: number): Promise<RunState> {
       const rows = await db.select({ stateJson: s.mrRuns.stateJson }).from(s.mrRuns).where(eq(s.mrRuns.runId, runId))
-      const raw: { buckets?: StoredBucket[]; cashCents: number; closed?: StoredClosed[]; ages?: Record<string, number> } = JSON.parse(rows[0].stateJson)
-      // rehydrate bigints and age keys
-      const rehydrateBucket = (b: StoredBucket) => ({ ...b, buyPrice: BigInt(b.buyPrice ?? 0) })
-      const ages: Record<number, number> = {}
-      for (const k of Object.keys(raw.ages ?? {})) ages[Number(k)] = raw.ages![k]
-      return {
-        buckets: (raw.buckets ?? []).map(rehydrateBucket),
-        cashCents: raw.cashCents,
-        closed: (raw.closed ?? []).map((c) => ({ ...c, buyPrice: BigInt(c.buyPrice), soldPrice: BigInt(c.soldPrice) })),
-        ages,
-      }
+      return parseState(rows[0].stateJson)
     },
   }
 

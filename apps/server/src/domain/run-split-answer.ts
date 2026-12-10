@@ -1,0 +1,120 @@
+import { DomainError, type ISODate } from '@st/core'
+import { applyMrSplit } from './mr-split'
+import { loadSplitHold, type HeldSplit } from './run-split-hold'
+import { prefillFor, runFillDays, sharesBefore, type SplitAnswerRepos, type SplitRunRef } from './run-split-view'
+import type { RunSplitAnswerRow, SplitAnswerKind } from './run-split-types'
+import { withRunLock } from './run-lock'
+import { parseState, serializeState } from './state-json'
+
+export { findSplitRun, splitView } from './run-split-view'
+export type { SplitAnswerRepos, SplitPrefill, SplitRunRef, SplitView } from './run-split-view'
+
+/**
+ * What the owner (or a button) answers: `sharesBefore` is the balance the figures were worked out from. `confirmed` stores the pre-fill of the
+ * moment (its figures, if sent, are ignored); `edited` needs `sharesAfter >= 1` and `cashInLieuCents >= 0`; `none` stores no figures.
+ */
+export interface SplitAnswerInput {
+  effectiveOn: ISODate; kind: Exclude<SplitAnswerKind, 'auto'>; sharesAfter?: number; cashInLieuCents?: number; sharesBefore: number
+}
+
+const isCount = (n: unknown, min: number): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n >= min
+
+const answerOf = async (repos: SplitAnswerRepos, run: SplitRunRef, id: number): Promise<RunSplitAnswerRow> =>
+  (await repos.runSplitRepo.listForRun(run.id)).find((a) => a.id === id)!
+
+/** The ledger row of an answer's cash in lieu (negative on a take-back); nothing for 0. */
+async function bookLieu(repos: SplitAnswerRepos, runId: number, answerId: number, effectiveOn: ISODate, cents: number, takeBack = false): Promise<void> {
+  if (cents === 0) return
+  await repos.ledgerRepo.insert({ runId, kind: 'split', amountCents: takeBack ? -cents : cents, ref: JSON.stringify({ answerId, effectiveOn, ...(takeBack ? { takeBack: true } : {}) }) })
+}
+
+/** The fills of the run dated on or after the split's day: a run that has any cannot be answered (C8). */
+async function fillsAfter(repos: SplitAnswerRepos, run: SplitRunRef, day: ISODate): Promise<number[]> {
+  return (await runFillDays(repos, run)).filter((f) => f.filledOn >= day).map((f) => f.id)
+}
+
+/**
+ * Answers the run's held split. Refuses `split-not-held` (no hold, or not the input's day), `split-fills-after` (C8: fills dated on or after the
+ * day exist), `split-stale` (`sharesBefore` is not the run's shares before the split). Mean reversion (not `none`) stores the state it replaced in
+ * `stateBefore`, saves `applyMrSplit`'s state and books one `split` ledger row for the cash in lieu; Value Rebalancing stores the row only and
+ * reads its books through it. Under the run lock.
+ */
+export function answerSplit(repos: SplitAnswerRepos, run: SplitRunRef, input: SplitAnswerInput, today: ISODate): Promise<RunSplitAnswerRow> {
+  return withRunLock(run.id, async () => {
+    if (input.kind === 'edited' && !(isCount(input.sharesAfter, 1) && isCount(input.cashInLieuCents, 0))) {
+      throw new DomainError('invalid-split-answer', 'edited figures need whole shares after (1 or more) and cash in lieu of 0 or more')
+    }
+    const { hold, answers, splits } = await loadSplitHold(repos, run, today)
+    if (hold === null || hold.effectiveOn !== input.effectiveOn) throw new DomainError('split-not-held', `the run is not held for the split of ${input.effectiveOn}`)
+    const after = await fillsAfter(repos, run, hold.effectiveOn)
+    if (after.length > 0) throw new DomainError('split-fills-after', `fills ${after.join(', ')} are dated on or after the split of ${hold.effectiveOn}`)
+    const before = await sharesBefore(repos, run, hold.effectiveOn, answers)
+    if (before !== input.sharesBefore) throw new DomainError('split-stale', `the run holds ${before} shares before the split, not ${input.sharesBefore}`)
+
+    let sharesAfter: number | null = null
+    let cash = 0
+    if (input.kind === 'edited') {
+      if (before === 0) throw new DomainError('invalid-split-answer', 'a run with no shares before the split has nothing to edit')
+      sharesAfter = input.sharesAfter!
+      cash = input.cashInLieuCents!
+    } else if (input.kind === 'confirmed') {
+      const p = await prefillFor(repos, run, hold, before, { answers, splits, today })
+      sharesAfter = p.sharesAfter
+      cash = p.cashInLieuCents
+    }
+    const state = run.strategy === 'mr' && input.kind !== 'none' && before > 0 ? await repos.bucketRepo.loadState(run.id) : null
+    const id = await repos.runSplitRepo.insert({
+      runId: run.id, ticker: run.ticker, effectiveOn: hold.effectiveOn, numerator: hold.numerator, denominator: hold.denominator, kind: input.kind,
+      sharesAfter, cashInLieuCents: cash, sharesBefore: before, stateBefore: state === null ? null : serializeState(state),
+    })
+    if (state !== null) {
+      try {
+        await repos.bucketRepo.saveState(run.id, applyMrSplit(state, { effectiveOn: hold.effectiveOn, sharesBefore: before, sharesAfter: sharesAfter!, cashInLieuCents: cash }))
+        await bookLieu(repos, run.id, id, hold.effectiveOn, cash)
+      } catch (e) {
+        await repos.bucketRepo.saveState(run.id, state)
+        await repos.runSplitRepo.remove(run.id, id)
+        throw e
+      }
+    }
+    return answerOf(repos, run, id)
+  })
+}
+
+/**
+ * Takes the answer back: the row goes and the run is held again. Refuses `split-answer-used` when a fill of the run dated on or after the answer's
+ * day was booked after the answer: a Value Rebalancing fill by its creation time, a mean reversion fill (its rows carry none) by existing at all,
+ * which is the same thing because an answer is only stored while no such fill exists (C8). Mean reversion writes `stateBefore` back and books the
+ * reversing `split` ledger row. `split-answer-not-found` when the run has no answer with this id. Under the run lock.
+ */
+export function takeBackSplit(repos: SplitAnswerRepos, run: SplitRunRef, answerId: number): Promise<void> {
+  return withRunLock(run.id, async () => {
+    const answer = (await repos.runSplitRepo.listForRun(run.id)).find((a) => a.id === answerId)
+    if (!answer) throw new DomainError('split-answer-not-found', `the run has no split answer ${answerId}`)
+    const used = (await runFillDays(repos, run)).some((f) => f.filledOn >= answer.effectiveOn && (f.createdAt === null || f.createdAt >= answer.createdAt))
+    if (used) throw new DomainError('split-answer-used', `a fill dated on or after ${answer.effectiveOn} was booked after the answer`)
+    if (answer.stateBefore !== null) {
+      await repos.bucketRepo.saveState(run.id, parseState(answer.stateBefore))
+      await bookLieu(repos, run.id, answer.id, answer.effectiveOn, answer.cashInLieuCents, true)
+    }
+    await repos.runSplitRepo.remove(run.id, answer.id)
+  })
+}
+
+/**
+ * C4: answers the hold by itself (`auto`, 0 shares, 0 cash) when the run holds no shares before the split and has no fill dated on or after its
+ * day; null when the hold is no longer the run's, or the run holds shares or has such fills (the owner answers those). Under the run lock.
+ */
+export function answerAuto(repos: SplitAnswerRepos, run: SplitRunRef, hold: HeldSplit, today: ISODate): Promise<RunSplitAnswerRow | null> {
+  return withRunLock(run.id, async () => {
+    const { hold: current, answers } = await loadSplitHold(repos, run, today)
+    if (current === null || current.effectiveOn !== hold.effectiveOn) return null
+    if ((await fillsAfter(repos, run, current.effectiveOn)).length > 0) return null
+    if ((await sharesBefore(repos, run, current.effectiveOn, answers)) !== 0) return null
+    const id = await repos.runSplitRepo.insert({
+      runId: run.id, ticker: run.ticker, effectiveOn: current.effectiveOn, numerator: current.numerator, denominator: current.denominator, kind: 'auto',
+      sharesAfter: 0, cashInLieuCents: 0, sharesBefore: 0, stateBefore: null,
+    })
+    return answerOf(repos, run, id)
+  })
+}
