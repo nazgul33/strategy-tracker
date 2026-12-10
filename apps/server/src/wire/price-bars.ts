@@ -47,6 +47,7 @@ export function makePriceBarsDeps(w: PriceBarsWiring): PriceBarsDeps {
   const { priceBarRepo, settingsRepo } = w.repos
   const collectDeps: CollectDeps = {
     calendarFactors: calendarFactorsOf(w.repos),
+    providerSplits: (ticker) => w.repos.priceSplitRepo.listForTicker(ticker),
     fetchIntraday: (ticker, size, range) => fetchIntradayBars(ticker, size, range, w.fetchImpl),
     fetchDaily: async (ticker, from, to) => {
       return { splits: (await fetchDailyBarsAndSplits(ticker, from, to, w.fetchImpl)).splits }

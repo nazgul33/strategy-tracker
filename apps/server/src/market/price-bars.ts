@@ -1,7 +1,8 @@
 import { addDays, isTradingDay, prevTradingDay, type ISODate } from '@st/calendar'
 import { MarketDataError, type SplitEvent } from '@st/market-data'
 import { epochToEtDate, finishedBars, type BarSize, type IntradayBar } from '@st/market-data/intraday'
-import type { PriceBarRepo } from '../domain/repo-types'
+import { adjustedHoldSplit } from '../domain/hold-adjusted'
+import type { PriceBarRepo, PriceSplitRow } from '../domain/repo-types'
 import { agreement, calendarLine, calendarShown, compareTerms, termsAgree, termsLine, termsMoved, type CalendarFactor } from './price-bar-terms'
 import type { RecordSplits } from './splits'
 
@@ -15,6 +16,8 @@ export interface DailyAnswer {
 export interface CollectDeps {
   /** The ticker's calendar entries the collector looks for: with a ratio whose d/n is at least 3% from 1, open, not recorded, dated from 60 trading days before today to 3 trading days after it; oldest first. */
   calendarFactors: (ticker: string, today: ISODate) => Promise<CalendarFactor[]>
+  /** The ticker's recorded splits, as `priceSplitRepo.listForTicker` reads them (with `recordedAtMs`); the collector looks for the provider's. */
+  providerSplits: (ticker: string) => Promise<PriceSplitRow[]>
   fetchIntraday: (ticker: string, size: BarSize, range: CollectRange) => Promise<{ bars: IntradayBar[]; splits: SplitEvent[] }>
   fetchDaily: (ticker: string, from: ISODate, to: ISODate) => Promise<DailyAnswer>
   recordSplits: RecordSplits
@@ -58,6 +61,21 @@ function reportGained(ticker: string, finished: readonly IntradayBar[], storedBe
   } catch (e) {
     console.error('[price-bars] gained days not reported:', ticker, String(e))
   }
+}
+
+// Releases the held ticker when a provider's split recorded after the hold adjusted the days it kept (see `adjustedHoldSplit`), and says so.
+async function releasedByRecordedSplit(ticker: string, size: BarSize, range: CollectRange, deps: Pick<CollectDeps, 'providerSplits' | 'repos'>): Promise<boolean> {
+  const { priceBarRepo } = deps.repos
+  const row = (await priceBarRepo.status(ticker))[0]
+  if (!row?.hold) return false
+  const split = adjustedHoldSplit(row.hold, row.restartedOn, await deps.providerSplits(ticker))
+  if (split === null) return false
+  await priceBarRepo.tickers.release(ticker)
+  console.warn(
+    "[price-bars] hold released, a recorded split adjusted the held days by the hold's factor:",
+    `${ticker} ${size} ${range} split ${split.effectiveOn} ${split.numerator}-for-${split.denominator} factor ${row.hold.factorPpm} through ${row.hold.through} held since ${new Date(row.hold.at).toISOString()}`,
+  )
+  return true
 }
 
 /**
@@ -150,21 +168,26 @@ export async function collectBars(ticker: string, size: BarSize, range: CollectR
       const upTo = <V>(m: ReadonlyMap<number, V>) => new Map([...m].filter(([startAt]) => through === null || dayOf(startAt) <= through))
       const a = agreement(upTo(storedPast), upTo(fetchedPast))
       if (a.compared === 0) {
-        console.warn(`[price-bars] hold kept, answer compares no candle of the held days (through ${through ?? 'any day'}):`, `${ticker} ${size} ${range}`)
-        return 'terms-changed'
+        // a `60d` is the widest 30-minute answer: when it holds none of the held days no answer will, so a recorded split that adjusted
+        // them may end the hold. A `5d` that compares nothing keeps it (the held days may be in the `60d`)
+        if (range === '5d' || !(await releasedByRecordedSplit(ticker, size, range, deps))) {
+          console.warn(`[price-bars] hold kept, answer compares no candle of the held days (through ${through ?? 'any day'}):`, `${ticker} ${size} ${range}`)
+          return 'terms-changed'
+        }
+      } else {
+        if (!termsAgree(a)) {
+          console.warn('[price-bars] hold kept, answer against stored candles:', `${ticker} ${size} ${range} compared ${a.compared} agreed ${a.agreed}`)
+          return 'terms-changed'
+        }
+        // a safety net: the held days alone must not still show a change of terms. The comparison above already holds the ticker
+        // whenever a held day carries one (the compared candles up to a day are the same in both), so this is implied by it
+        const scoped = compareTerms(upTo(storedPast), upTo(fetchedPast), dayOf)
+        if (termsMoved(scoped)) {
+          console.warn('[price-bars] hold kept, answer against stored candles:', termsLine(ticker, size, range, scoped))
+          return 'terms-changed'
+        }
+        await priceBarRepo.tickers.release(ticker)
       }
-      if (!termsAgree(a)) {
-        console.warn('[price-bars] hold kept, answer against stored candles:', `${ticker} ${size} ${range} compared ${a.compared} agreed ${a.agreed}`)
-        return 'terms-changed'
-      }
-      // a safety net: the held days alone must not still show a change of terms. The comparison above already holds the ticker
-      // whenever a held day carries one (the compared candles up to a day are the same in both), so this is implied by it
-      const scoped = compareTerms(upTo(storedPast), upTo(fetchedPast), dayOf)
-      if (termsMoved(scoped)) {
-        console.warn('[price-bars] hold kept, answer against stored candles:', termsLine(ticker, size, range, scoped))
-        return 'terms-changed'
-      }
-      await priceBarRepo.tickers.release(ticker)
     }
 
     // only a wider range may bridge a gap: a 5-day answer is never appended beside candles it cannot be compared with
