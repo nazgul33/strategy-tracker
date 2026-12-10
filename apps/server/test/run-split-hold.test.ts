@@ -57,6 +57,14 @@ describe('the split hold rule', () => {
     expect(splitHoldOf({ ...base, today, entries, answers: [ans('2026-12-14')] })).toBeNull()
   })
 
+  test('a Saturday entry or row holds nothing on Sunday, and holds on Monday', () => {
+    for (const src of [{ entries: [cal('2026-12-12')] }, { splits: [row('2026-12-12')] }]) {
+      expect(splitHoldOf({ ...base, today: '2026-12-12', ...src, answers: [] })).toBeNull()
+      expect(splitHoldOf({ ...base, today: '2026-12-13', ...src, answers: [] })).toBeNull()
+      expect(splitHoldOf({ ...base, today: '2026-12-14', ...src, answers: [] })?.effectiveOn).toBe('2026-12-14')
+    }
+  })
+
   test('two splits: the oldest unanswered holds, then the next', () => {
     const entries = [cal('2026-12-02'), cal('2026-12-09', { numerator: 1, denominator: 5 })]
     expect(splitHoldOf({ ...base, entries, answers: [] })?.effectiveOn).toBe('2026-12-02')

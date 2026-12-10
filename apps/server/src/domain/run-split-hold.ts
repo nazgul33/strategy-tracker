@@ -25,11 +25,11 @@ export function applyingSplits(i: {
   if (i.run.status === 'closed' || i.holdFrom === null) return []
   const found: HeldSplit[] = []
   for (const r of i.splits) {
-    if (r.effectiveOn > i.today) continue
+    if (tradingDayOf(r.effectiveOn) > i.today) continue
     found.push({ effectiveOn: tradingDayOf(r.effectiveOn), numerator: r.numerator, denominator: r.denominator, recorded: r.source === 'provider', source: r.source })
   }
   for (const e of i.entries) {
-    if (!isOpen(e) || !isPart(e.numerator) || !isPart(e.denominator) || e.effectiveOn > i.today || answeredBy(e, i.splits) !== null) continue
+    if (!isOpen(e) || !isPart(e.numerator) || !isPart(e.denominator) || tradingDayOf(e.effectiveOn) > i.today || answeredBy(e, i.splits) !== null) continue
     found.push({ effectiveOn: tradingDayOf(e.effectiveOn), numerator: e.numerator, denominator: e.denominator, recorded: false, source: 'calendar' })
   }
   const created = i.run.createdAt.slice(0, 10)
