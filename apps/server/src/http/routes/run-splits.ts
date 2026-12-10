@@ -73,7 +73,7 @@ export function runSplitsRouter(deps: HttpDeps): Hono {
     const answerId = parseId(c.req.param('answerId'))
     if (!run || answerId === null) return c.json({ error: 'not found' }, 404)
     try {
-      await takeBackSplit(deps.repos, run, answerId)
+      await takeBackSplit(deps.repos, run, answerId, deps.today())
     } catch (e) {
       return refuse(c, e)
     }

@@ -1,4 +1,4 @@
-import { DomainError, type ISODate } from '@st/core'
+import { DomainError, type ISODate, type RunState } from '@st/core'
 import { applyMrSplit } from './mr-split'
 import { loadSplitHold, type HeldSplit } from './run-split-hold'
 import { prefillFor, runFillDays, sharesBefore, type SplitAnswerRepos, type SplitRunRef } from './run-split-view'
@@ -16,6 +16,9 @@ export type { SplitAnswerRepos, SplitPrefill, SplitRunRef, SplitView } from './r
 export interface SplitAnswerInput {
   effectiveOn: ISODate; kind: Exclude<SplitAnswerKind, 'auto'>; sharesAfter?: number; cashInLieuCents?: number; sharesBefore: number
 }
+
+/** A state as its stored string reads back, so two states compare by what is kept. */
+const normalized = (state: RunState): string => serializeState(parseState(serializeState(state)))
 
 const isCount = (n: unknown, min: number): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n >= min
 
@@ -82,20 +85,33 @@ export function answerSplit(repos: SplitAnswerRepos, run: SplitRunRef, input: Sp
 }
 
 /**
- * Takes the answer back: the row goes and the run is held again. Refuses `split-answer-used` when a fill of the run dated on or after the answer's
- * day was booked after the answer: a Value Rebalancing fill by its creation time, a mean reversion fill (its rows carry none) by existing at all,
- * which is the same thing because an answer is only stored while no such fill exists (C8). Mean reversion writes `stateBefore` back and books the
- * reversing `split` ledger row. `split-answer-not-found` when the run has no answer with this id. Under the run lock.
+ * Takes the answer back: the row goes and the run is held again. Refuses `split-answer-used` when the answer is not the run's newest (the last by
+ * day, then id), or when the run changed since it. Mean reversion: the stored state must be exactly what `applyMrSplit` made of `stateBefore` (a
+ * fill, a pool edit, an ageing or any other write fails that), and then `stateBefore` is written back, the reversing `split` ledger row booked, so
+ * the cash matches the ledger, and the run's open orders dated `today` are cancelled with reason `split` (the held run plans nothing). Value
+ * Rebalancing (and a mean reversion answer that stored no state): no fill dated on or after the answer's day was booked after it, a VR fill by its
+ * creation time, an MR fill (its rows carry none) by existing at all, the same thing because C8 stores an answer only while none exists.
+ * `split-answer-not-found` when the run has no answer with this id. Under the run lock.
  */
-export function takeBackSplit(repos: SplitAnswerRepos, run: SplitRunRef, answerId: number): Promise<void> {
+export function takeBackSplit(repos: SplitAnswerRepos, run: SplitRunRef, answerId: number, today: ISODate): Promise<void> {
   return withRunLock(run.id, async () => {
-    const answer = (await repos.runSplitRepo.listForRun(run.id)).find((a) => a.id === answerId)
+    const answers = await repos.runSplitRepo.listForRun(run.id)
+    const answer = answers.find((a) => a.id === answerId)
     if (!answer) throw new DomainError('split-answer-not-found', `the run has no split answer ${answerId}`)
-    const used = (await runFillDays(repos, run)).some((f) => f.filledOn >= answer.effectiveOn && (f.createdAt === null || f.createdAt >= answer.createdAt))
-    if (used) throw new DomainError('split-answer-used', `a fill dated on or after ${answer.effectiveOn} was booked after the answer`)
+    const used = (why: string) => new DomainError('split-answer-used', why)
+    if (answers.at(-1)!.id !== answer.id) throw used(`the split of ${answers.at(-1)!.effectiveOn} was answered after it`)
+    if ((await runFillDays(repos, run)).some((f) => f.filledOn >= answer.effectiveOn && (f.createdAt === null || f.createdAt >= answer.createdAt))) {
+      throw used(`a fill dated on or after ${answer.effectiveOn} was booked after the answer`)
+    }
     if (answer.stateBefore !== null) {
-      await repos.bucketRepo.saveState(run.id, parseState(answer.stateBefore))
+      const before = parseState(answer.stateBefore)
+      const made = applyMrSplit(before, { effectiveOn: answer.effectiveOn, sharesBefore: answer.sharesBefore, sharesAfter: answer.sharesAfter!, cashInLieuCents: answer.cashInLieuCents })
+      if (normalized(await repos.bucketRepo.loadState(run.id)) !== normalized(made)) throw used('the run changed after the answer')
+      await repos.bucketRepo.saveState(run.id, before)
       await bookLieu(repos, run.id, answer.id, answer.effectiveOn, answer.cashInLieuCents, true)
+    }
+    if (run.strategy === 'mr') {
+      for (const o of await repos.orderRepo.listForRun(run.id, today)) if (o.status === 'open') await repos.orderRepo.setStatus(o.id, 'cancelled', 'split')
     }
     await repos.runSplitRepo.remove(run.id, answer.id)
   })

@@ -1,7 +1,7 @@
 import type { ISODate, RunState } from '@st/core'
 import { vrBooks } from '@st/strategies/value-rebalancing'
 import { heldShares } from './mr-split'
-import type { FillRepo, LedgerRepo, PriceSplitRow, RunRepo } from './repo-types'
+import type { FillRepo, LedgerRepo, OrderRepo, PriceSplitRow, RunRepo } from './repo-types'
 import { loadSplitHold, type HeldSplit, type SplitHoldRepos, type SplitHoldRun } from './run-split-hold'
 import { closeThroughAnswers, splitPrefill } from './run-split-prefill'
 import type { RunSplitAnswerRow, RunSplitRepo } from './run-split-types'
@@ -19,6 +19,7 @@ export interface SplitAnswerRepos extends Omit<SplitHoldRepos, 'runSplitRepo'> {
   fillRepo: Pick<FillRepo, 'listForRun'>
   vrFillRepo: Pick<VrFillRepo, 'listForRun'>
   ledgerRepo: Pick<LedgerRepo, 'insert'>
+  orderRepo: Pick<OrderRepo, 'listForRun' | 'setStatus'>
   runSplitRepo: RunSplitRepo
   priceHistoryRepo: { latestDate(ticker: string): Promise<string | null>; listForTicker(ticker: string, from?: string): Promise<{ tradeDate: string; close: bigint }[]> }
 }
