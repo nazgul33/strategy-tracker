@@ -55,7 +55,7 @@ describe('runPriceBars, a run that never finishes', () => {
     t.clock.now = later(31)
     const taken = await t.run()
     if (typeof taken === 'string') throw new Error(taken)
-    const notice = ['No price candles could be fetched for AAA. Check the symbol on the Settings page; the app tries again every 30 minutes.']
+    const notice = ['No price candles have been fetched yet for AAA. The Settings page shows why; the app tries again every 30 minutes.']
     expect(t.sent).toEqual(notice)
     const callsBefore = t.calls.length
 

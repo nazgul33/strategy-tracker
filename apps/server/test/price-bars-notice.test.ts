@@ -66,7 +66,7 @@ describe('the price candle notice, once a day', () => {
     await seed(t, 'AAA', '2026-12-15')
     t.script.answers.set('ZZZ', 'failed')
     await quietly(() => t.run())
-    expect(t.sent).toEqual(['No price candles could be fetched for ZZZ. Check the symbol on the Settings page; the app tries again every 30 minutes.'])
+    expect(t.sent).toEqual(['No price candles have been fetched yet for ZZZ. The Settings page shows why; the app tries again every 30 minutes.'])
     expect(t.f.settings[BAR_NOTICE_DAY]).toBe(WED)
   })
 
@@ -171,7 +171,7 @@ describe('the price candle notice, once a day', () => {
     await seed(t, 'AAA', null)
     t.script.silent.add('AAA')
     await t.run()
-    expect(t.sent).toEqual(['No price candles could be fetched for AAA. Check the symbol on the Settings page; the app tries again every 30 minutes.'])
+    expect(t.sent).toEqual(['No price candles have been fetched yet for AAA. The Settings page shows why; the app tries again every 30 minutes.'])
   })
 
   test('a ticker only a simulation keeps is named neither as behind nor as without candles; one of the owner\'s list still is', async () => {
@@ -207,7 +207,7 @@ describe('the price candle notice, once a day', () => {
     expect(lines).toHaveLength(3)
     expect(lines[0]).toStartWith('Price candles are behind for AAA, CCC:')
     expect(lines[1]).toStartWith('Price candles for BBB are not being stored')
-    expect(lines[2]).toStartWith('No price candles could be fetched for DDD.')
+    expect(lines[2]).toStartWith('No price candles have been fetched yet for DDD.')
 
     const k = await setup({ now: FOUR_33, owner: ['AAA', 'BBB', 'CCC'] })
     k.deps.digestLang = 'ko'

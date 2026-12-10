@@ -636,15 +636,19 @@ trading day.
   message to the allowed chats and lists it under System notices (a ticker that is still *Filling in
   history* does not count). It has a line for each kind that applies, in this order: "Price candles are
   behind for X: nothing new was stored for the last trading day. The app tries again every 30 minutes;
-  the Settings page shows each ticker's state."; "Price candles for X are not being stored: the
+  the Settings page shows each ticker's state."; "Fetching price candles keeps failing for X (four runs
+  or more in a row). The stored candles are kept and the app tries again every 30 minutes; the Settings
+  page shows why."; "Price candles for X are not being stored: the
   provider's prices changed and neither a reported split nor the split calendar explains it. Decide on
   the Settings page ("Needs your decision")." (for a stop nothing explains); "Price candles for X wait
   for a split to be recorded or for the provider's candles to follow it. Nothing to do." (for a stop
-  that is explained); "No price candles could be fetched for X. Check the symbol on the Settings page;
-  the app tries again every 30 minutes."; "Waiting for your decision on the Settings page ("Needs your
-  decision"): X (calendar), Y (calendar)." (the tickers of the open calendar items); "The split
-  calendar could not be read since 2026-12-02." (or "The split calendar has not been read yet.").
-  A ticker that is *Stopped* is named every day while it lasts, and so is an open decision.
+  that is explained); "No price candles have been fetched yet for X. The Settings page shows why; the
+  app tries again every 30 minutes."; "Waiting for your decision on the Settings page ("Needs your
+  decision"): X (calendar), Y (calendar)." (the tickers of the open calendar items); "Price candles are
+  stored again for X: the provider's prices agree with the stored candles." (once, for a ticker whose
+  stop ended); "The split calendar could not be read since 2026-12-02." (or "The split calendar has not
+  been read yet."). A ticker that is *Stopped* is named every day while it lasts, and so is an open
+  decision.
 - **Time limit.** Every request to the price provider (these and the existing ones) stops after 15
   seconds and counts as failed, so a hanging request no longer stalls a job; the pre-market price of
   the 04:30 job falls back to the day's stored 04:00 candle when there is one, else the plan is

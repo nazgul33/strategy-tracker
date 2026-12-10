@@ -21,7 +21,7 @@ describe('the price candle notice texts', () => {
     expect(t('bars-calendar-stale', 'en', { date: '2026-12-08' })).toBe('The split calendar could not be read since 2026-12-08.')
     expect(t('bars-calendar-never', 'en')).toBe('The split calendar has not been read yet.')
     expect(t('bars-no-candles', 'en', { tickers: 'ZZZ, QQQ1' })).toBe(
-      'No price candles could be fetched for ZZZ, QQQ1. Check the symbol on the Settings page; the app tries again every 30 minutes.',
+      'No price candles have been fetched yet for ZZZ, QQQ1. The Settings page shows why; the app tries again every 30 minutes.',
     )
   })
 
@@ -49,11 +49,11 @@ describe('the price candle notice texts', () => {
       expect(CATALOG[key]).toBe(entry)
       expect(placeholders(entry.ko)).toEqual(placeholders(entry.en))
     }
-    for (const key of ['bars-behind', 'bars-no-candles', 'bars-terms-changed', 'bars-terms-explained']) expect(placeholders(PRICE_BARS_CATALOG[key]!.en)).toEqual(['tickers'])
+    for (const key of ['bars-behind', 'bars-failing', 'bars-no-candles', 'bars-released', 'bars-terms-changed', 'bars-terms-explained']) expect(placeholders(PRICE_BARS_CATALOG[key]!.en)).toEqual(['tickers'])
     expect(placeholders(PRICE_BARS_CATALOG['bars-decisions']!.en)).toEqual(['items'])
     expect(placeholders(PRICE_BARS_CATALOG['bars-calendar-stale']!.en)).toEqual(['date'])
     expect(placeholders(PRICE_BARS_CATALOG['bars-calendar-never']!.en)).toEqual([])
     expect(placeholders(PRICE_BARS_CATALOG['bars-removal']!.en)).toEqual(['date', 'tickers'])
-    expect(Object.keys(PRICE_BARS_CATALOG).sort()).toEqual(['bars-behind', 'bars-calendar-never', 'bars-calendar-stale', 'bars-decisions', 'bars-no-candles', 'bars-removal', 'bars-terms-changed', 'bars-terms-explained'])
+    expect(Object.keys(PRICE_BARS_CATALOG).sort()).toEqual(['bars-behind', 'bars-calendar-never', 'bars-calendar-stale', 'bars-decisions', 'bars-failing', 'bars-no-candles', 'bars-released', 'bars-removal', 'bars-terms-changed', 'bars-terms-explained'])
   })
 })
