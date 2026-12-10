@@ -289,5 +289,6 @@ export * from './schema-ib'
 export * from './schema-ib-sim'
 export * from './schema-price-bars'
 export * from './schema-split-calendar'
+export * from './schema-run-splits'
 
 import { uniqueIndex } from 'drizzle-orm/mysql-core'

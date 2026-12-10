@@ -6,6 +6,7 @@ import type {
 import type { CaptureImageInsert } from '../src/db/repos-vision'
 import type { UnfrozenPendingRow, VisionReviewInsert, VisionReviewRow } from '../src/domain/vision-review'
 import { fakeCorrectionRepo } from './fake-corrections'
+import { makeRunSplitFake } from './run-split-fakes'
 
 // A pending row without a vision snapshot: the legacy shape (detectedAt null).
 export const NO_SNAPSHOT = { detectedSide: null, detectedShares: null, detectedPrice: null, detectedFilledOn: null, detectedFee: null, detectedAt: null } as const
@@ -196,11 +197,14 @@ export function fakeRepos() {
       for (let i = visionReviews.length - 1; i >= 0; i--) if (visionReviews[i]!.captureId === captureId) visionReviews.splice(i, 1)
     },
   }
+  const runSplits = makeRunSplitFake()
   return {
     repos: {
+      // spread, not a member of the literal: RepoSurface does not name the repository yet
+      ...{ runSplitRepo: runSplits.runSplitRepo },
       runRepo, bucketRepo, orderRepo, fillRepo, pendingRepo, correctionRepo: corrections.repo, captureRepo, ledgerRepo, captureImageRepo, visionReviewRepo,
       notificationRepo: { async insert(_n: unknown) {} },
     } satisfies RepoSurface,
-    _stores: { runs, orders, fills, pending, captures, ledger, corrections: corrections.store, captureImages, visionReviews },
+    _stores: { runSplits, runs, orders, fills, pending, captures, ledger, corrections: corrections.store, captureImages, visionReviews },
   }
 }

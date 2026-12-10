@@ -11,6 +11,8 @@ import type { VrRepos } from './vr/repo-types'
 import type { ReviewedPendingRow, VisionReviewInsert, VisionReviewRow } from './vision-review'
 
 export type { SplitCalendarRow, SplitCalendarRepo } from './split-calendar-types'
+export { SPLIT_HOLD_FROM } from './run-split-types'
+export type { NewRunSplitAnswer, RunSplitAnswerRow, RunSplitRepo, SplitAnswerKind } from './run-split-types'
 export type { BarSource, DayBar, HoldEvidence, PriceBarRepo, PriceBarStatusRow, SimBar } from './repo-types-price-bars'
 export type {
   NewPendingSplit, NewPriceSplit, PendingSplitRow, PriceSplitPendingRepo, PriceSplitRepo, PriceSplitRow, Ratio, SplitWrite, SplitWriteOutcome,

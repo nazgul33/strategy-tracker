@@ -22,6 +22,7 @@ Scope: what every strategy uses: run status and run locks, the Telegram bot and 
 | [splits.md](splits.md) | `price_splits`, the split recorder and its refresh, the split notice, the owner's rows at the repository level | `apps/server/src/market/splits.ts` |
 | [split-notice.md](split-notice.md) | The system notice for a recorded split: the heads (with and without a refresh), the run lines and their hint, the runs-unknown line, the near-owner and calendar lines, how an assumed split reaches the owner. | `apps/server/src/wire/split-notice.ts` |
 | [split-pending.md](split-pending.md) | `price_split_pending`: a provider's split seen and not yet recorded, and its repository. | `apps/server/src/db/repos-price-splits.ts` |
+| [run-split-holds.md](run-split-holds.md) | The split hold of a mean reversion or VR run: the `run_split_answers` and `run_split_asks` tables and `runSplitRepo`, the `splitHoldFrom` key. | `apps/server/src/db/repos-run-splits.ts` |
 | [dashboard.md](dashboard.md) | The Dashboard page and `GET /api/dashboard` | `apps/server/src/domain/dashboard.ts` |
 | [jobs.md](jobs.md) | Every cron job with its time, function and owning topic; start-up; the reminder, the December nudge, the calendar cross-check, the manual morning trigger | `apps/server/src/pipeline/wire.ts` |
 | [settings.md](settings.md) | `GET` and `PUT /api/settings` (each field's check, when a saved value takes effect), the default cost, the Settings page's form and save rule | `apps/server/src/http/routes/settings.ts` |

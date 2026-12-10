@@ -108,3 +108,9 @@ All plain output, each pinned whole in `apps/server/test/migration-sql-price-bar
 - Code: `apps/server/db/migrations/0043_price_bar_health.sql`, `apps/server/db/migrations/meta/_journal.json`
 - Tests: `apps/server/test/migration-sql-price-bar-health.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-10-candle-health-design.md` (decision 4)
+
+## 0044: the answers to a run's split
+`0044_run_split_answers.sql` (`drizzle-kit generate --name run_split_answers`, plain, no hand edit) creates `run_split_answers` and `run_split_asks` (both in `apps/server/src/db/schema-run-splits.ts`; [what a row is](run-split-holds.md#the-answers-and-asks-tables)); it alters and deletes nothing, and no stored row reads differently. Pinned whole in `apps/server/test/migration-sql-run-splits.test.ts`; `0043` is not edited. The journal's `when` is the generator's own.
+- Code: `apps/server/db/migrations/0044_run_split_answers.sql`, `apps/server/db/migrations/meta/_journal.json`
+- Tests: `apps/server/test/migration-sql-run-splits.test.ts`
+- Spec: `docs/superpowers/specs/2026-12-10-mr-vr-split-pause-design.md` (decision 3)

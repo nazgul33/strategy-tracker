@@ -1,0 +1,22 @@
+# Shared: Run split holds
+Scope: the split hold of a mean reversion (MR) or Value Rebalancing (VR) run: the tables that keep the owner's answers and the questions asked, their repository and fakes, and the settings key that says from which day a split can hold a run. Infinite Buying is not part of it.
+Read with: [splits.md](splits.md), [split-calendar.md](split-calendar.md), [settings.md](settings.md), [migrations.md](migrations.md).
+Main code: `apps/server/src/db/schema-run-splits.ts`, `apps/server/src/db/repos-run-splits.ts`, `apps/server/src/domain/run-split-types.ts`, `apps/server/src/wire/split-hold-from.ts`
+
+## The answers and asks tables
+Two shared tables (migration `0044`). `run_split_answers` has one row per run and split day: `id`, `run_id` (a `strategy_runs` id), `ticker`, `effective_on` (the split's day), `numerator` and `denominator` (the ratio answered; for `none` the listed one), `kind` (`confirmed`, `edited`, `none` or `auto`), `shares_after` (INT, null for `none`), `cash_in_lieu_cents` (BIGINT, default 0), `shares_before` (INT, the balance the pre-fill was computed from), `state_before` (MEDIUMTEXT, MR only: the bucket layout and cash the answer replaced, kept for the take-back) and `created_at`; the unique index `run_split_answers_run_day_idx` on (`run_id`, `effective_on`) lets a run answer a split once. `run_split_asks` has one row per run and split day (primary key `run_id`, `effective_on`; `asked_at`): the question was sent. No row of either table is ever written by a fill, an order or a cycle, and no stored fill, order or cycle row is rewritten by an answer.
+- Code: `apps/server/src/db/schema-run-splits.ts` (`runSplitAnswers`, `runSplitAsks`), `apps/server/src/db/schema.ts` (`export *`)
+- Tests: `apps/server/test/migration-sql-run-splits.test.ts`
+- Spec: `docs/superpowers/specs/2026-12-10-mr-vr-split-pause-design.md` (decision 3)
+
+## runSplitRepo
+`runSplitRepo` (`RunSplitRepo`, from `getRunSplitRepos`, on the repositories object and on `HttpRepoSurface`) has five calls. `listForRun(runId)` answers the run's answers ascending by `effective_on`, then `id`, with `createdAtMs` (epoch milliseconds, read by the database as `unix_timestamp(created_at) * 1000`, so the connection's time zone does not matter). `insert` answers the new id; a second answer for the same run and day throws `DomainError('split-answered')`. `remove(runId, id)` is true when that run's answer was deleted. `asked(runId, effectiveOn)` and `markAsked` read and write `run_split_asks`; `markAsked` is idempotent. `makeRunSplitFake` is the in-memory copy with the same contract (`answers` and `asks` are its tables).
+- Code: `apps/server/src/db/repos-run-splits.ts` (`getRunSplitRepos`), `apps/server/src/domain/run-split-types.ts` (`RunSplitRepo`, `RunSplitAnswerRow`, `NewRunSplitAnswer`, `SplitAnswerKind`), `apps/server/src/domain/repo-types.ts` (`RunSplitRepo`), `apps/server/src/http/app.ts` (`HttpRepoSurface`)
+- Tests: `apps/server/test/db-run-splits.test.ts`, `apps/server/test/run-split-fakes.test.ts`, `apps/server/test/run-split-fakes.ts`
+- Spec: `docs/superpowers/specs/2026-12-10-mr-vr-split-pause-design.md` (decision 3)
+
+## splitHoldFrom: the first day a split can hold a run
+`splitHoldFrom` is a `settings` key holding a New York day. `ensureSplitHoldFrom(settingsRepo, todayEt())` runs in `main` right after the repositories are built and writes today's day only when the key is absent, so the first start after the deploy sets it and later starts leave it (an empty stored value counts as present). A failure to read or write is logged (`[main] could not store splitHoldFrom:`) and never stops the start. A split dated before the key holds no run: there is no back-fill of splits before the deploy.
+- Code: `apps/server/src/wire/split-hold-from.ts` (`ensureSplitHoldFrom`), `apps/server/src/domain/run-split-types.ts` (`SPLIT_HOLD_FROM`), `apps/server/src/main.ts` (`main`)
+- Tests: `apps/server/test/split-hold-from.test.ts`
+- Spec: `docs/superpowers/specs/2026-12-10-mr-vr-split-pause-design.md` (call C2)

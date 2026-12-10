@@ -7,6 +7,7 @@ import { fetchDailyBarsAndSplits, fetchLastClose, fetchPreMarketPrice } from '@s
 import { fetchSplitCalendar } from '@st/market-data/split-calendar'
 import { applyMigrations, closeDb, getDb } from './db/client'
 import { getRepos } from './db/repos'
+import { ensureSplitHoldFrom } from './wire/split-hold-from'
 import type { DailyChanged } from './db/repos-bars'
 import { ownerBarTickers } from './domain/bar-tickers'
 import { createApp } from './http/app'
@@ -41,6 +42,8 @@ async function main(): Promise<void> {
   // A changed daily close or high is told to the hook that `dailyChanged` becomes once `dayDeps` is built (set before the jobs and the start-up pass start).
   let dailyChanged: DailyChanged | null = null
   const repos = getRepos(db, { onDailyChanged: (ticker, dates) => dailyChanged?.(ticker, dates) })
+  // The first start after the deploy: a split dated before today holds no mean reversion or VR run.
+  await ensureSplitHoldFrom(repos.settingsRepo, todayEt())
   // The owner's answer to a refused split calendar, ready once `dayDeps` is built; a press before that waits for it.
   const splitCalendarAnswer = lateAnswer()
 

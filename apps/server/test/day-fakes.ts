@@ -7,6 +7,7 @@ import { makeVrFakes } from './vr-fakes'
 import { makeIbFakes } from './ib-fakes'
 import { normTicker } from '../src/db/repos-bars'
 import { makePriceSplitFake } from './price-split-fakes'
+import { makeRunSplitFake } from './run-split-fakes'
 import type { Expect, IsNever, ArityMismatches } from './type-assert'
 
 export function makeRepos() {
@@ -56,8 +57,10 @@ export function makeRepos() {
     async oldestDate(ticker: string): Promise<string | null> { return (await priceHistoryRepo.listForTicker(ticker))[0]?.tradeDate ?? null },
   }
   const { priceSplits, priceSplitRepo, priceSplitPendingRepo } = makePriceSplitFake(priceHistory, undefined, ibFakes.closeIn, ibFakes.answers)
+  const runSplits = makeRunSplitFake()
   const repos = {
-    ...vrFakes.repos, ...ibFakes.repos, priceHistoryRepo, priceSplitRepo, priceSplitPendingRepo, captureChoiceRepo: choiceFakes.captureChoiceRepo, runRepo, bucketRepo, orderRepo, notificationRepo, correctionRepo: fakeCorrectionRepo().repo,
+    // spread, not a member of the literal: DayRepoSurface does not name the repository yet
+    ...{ runSplitRepo: runSplits.runSplitRepo }, ...vrFakes.repos, ...ibFakes.repos, priceHistoryRepo, priceSplitRepo, priceSplitPendingRepo, captureChoiceRepo: choiceFakes.captureChoiceRepo, runRepo, bucketRepo, orderRepo, notificationRepo, correctionRepo: fakeCorrectionRepo().repo,
     fillRepo: { insert: async (_fill) => {}, async listForRun(_runId) { return [] } },
     pendingRepo: { insert: async (_p) => 1, listPending: async () => [], hasLiveForCapture: async (_captureId) => false, hasConfirmedForCapture: async (_captureId) => false, decide: async (_id, _status, _edited) => false },
     captureRepo: { findByHash: async (_runId, _hash) => null, setStatus: async (_id, _status) => {}, insert: async (_c) => ({ inserted: true, id: 1 }) },
@@ -68,7 +71,7 @@ export function makeRepos() {
   const { runs: vrRuns, cycles: vrCycles, fills: vrFills, cash: vrCash, pending: vrPending } = vrFakes
   const { runs: ibRuns, cycles: ibCycles, fills: ibFills, corrections: ibCorrections, holds: ibHolds, refs: ibRefs, logs: ibLogs } = ibFakes
   return {
-    repos, runs, orders, notifications, priceHistory, priceSplits,
+    repos, runs, orders, notifications, priceHistory, priceSplits, runSplits,
     vr: { runs: vrRuns, cycles: vrCycles, fills: vrFills, cash: vrCash, pending: vrPending },
     ib: { runs: ibRuns, cycles: ibCycles, fills: ibFills, corrections: ibCorrections, holds: ibHolds, refs: ibRefs, logs: ibLogs },
   }
