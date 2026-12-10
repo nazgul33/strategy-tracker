@@ -30,7 +30,7 @@ The line of 1.1 and the minimum of three change what the old figures meant, so 1
 
 ## Known limits
 
-Each is also a line of [the collector's doc](../../agentic_dev/shared/candles-collect.md#known-limits).
+Most are also lines of [the collector's doc](../../agentic_dev/shared/candles-collect.md#known-limits); the long reverse lag, the hold with no kept day or factor and the window test are recorded here only.
 
 - **189.4, a first backfill made after the provider adjusted and before it reports the split** (owner's decision 2): an answer that overlaps nothing stored is stored with only the provider's reported splits to go by. G11a's guard keeps IB's books safe from it (a day whose candles disagree with its stored prices is judged without them); the simulators and the price chart may read a mis-adjusted stretch. No check against stored daily closes.
 - **189.5, a wide answer that overlaps nothing** (a ticker back after more than 60 trading days; the same decision): stored with the same limit.
@@ -46,14 +46,14 @@ Closed earlier and recorded only: 189.6 (check (c) of the daily comparison: the 
 
 ## Review minors left
 
-Deferred findings of the task reviews, for the owner to see (none changes behaviour):
+Deferred findings of the task reviews, for the owner to see (none changes behaviour). The ones still open are tracked in the G11c leftovers issue:
 
-- Task 1: the report wrongly says the 196.16 test passes at the base (it is red there).
-- Task 1: `price-bar-terms.test.ts` "exactly half differing is not moved" uses 2 of 4, now also under `MIN_DIFFERED`; 6 of 12 would isolate the half rule.
+- Task 1: the report wrongly said the 196.16 test passes at the base (it is red there). Corrected in the report (fix round 1).
+- Task 1: `price-bar-terms.test.ts` "exactly half differing is not moved" used 2 of 4, also under `MIN_DIFFERED`. Fixed in the final fix wave (6 of 12 and 7 of 12).
 - Task 1: `price-bars-hold.test.ts` de-duplicates the stored `tradeDate` list through a Set, so per-day counts are no longer pinned (assert 21 stored).
-- Task 1: the carry tests assert neither `first` nor a median over a mixed set.
-- Task 1: an awkward comment at `price-bar-terms.ts` `termsMoved` ("The first pass this test…").
-- Task 2: `held` is not set false after the release of decision 4 (the brief said to); nothing reads it below, so the stale value is latent.
+- Task 1: the carry tests asserted neither `first` nor a median over a mixed set. Fixed in the final fix wave (the mixed-set median test).
+- Task 1: an awkward comment at `price-bar-terms.ts` `termsMoved`. Fixed in fix round 1.
+- Task 2: `held` was not set false after the release of decision 4. Fixed in the final fix wave.
 - Task 2: the reach logic (the 14-day cut and `tradingDaysBetween` 1 to 5) is duplicated between `hold-adjusted.ts` and `split-decisions.ts`; an exported `inReach` would share it.
 - Task 2: the filter, sort and find chain in `hold-adjusted.ts` sits on one line of about 190 characters.
 - Task 2: no collector-level test of `restartedOn`; no wiring unit test for `providerSplits` (the smoke covers it).
@@ -61,7 +61,7 @@ Deferred findings of the task reviews, for the owner to see (none changes behavi
 - Task 3: the `run` initialiser in `apps/server/src/pipeline/price-bars.ts` uses a `today: '' as ISODate` placeholder until the New York day is read.
 - Task 3: `calendarFactors` is read per marked ticker with candles on every 30-minute run (two repository reads); the cost is undocumented.
 - Task 3: no test of a failed unmark in the late-entry step, and no job-level test of an in-time entry on a later run after its day left the window.
-- Task 4: the isolation test's `finally` releases the blocker but does not await `storing` and `splitting` on a failed assertion (a possible unhandled rejection), and `afterAll`'s `pool.end()` throws if `beforeAll` failed (use `pool?.end()`).
+- Task 4: the isolation test's `finally` releases the blocker but does not await `storing` and `splitting` on a failed assertion (a possible unhandled rejection), and `afterAll`'s `pool.end()` threw if `beforeAll` failed. Fixed in the final fix wave (`Promise.allSettled`, `pool?.end()`).
 - Task 4: the retry test could pin the literal back-off sequence, and the `retry` alias beside a local closure named `retryDeadlocks` shadows the export.
 
 ## Left open
