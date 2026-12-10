@@ -63,8 +63,8 @@ export function compareTerms<K extends number | string>(
 
 /**
  * More than half of the compared ones differ, and at least `MIN_DIFFERED` of them. The figures `compareTerms` answers are those
- * of the newest day that carries, or of the newest moved day when none does. The first pass this test by the rule that carries
- * a day; the second never does, because the newest moved day counts every moved entry and would have carried if it passed.
+ * of the newest day that carries, or of the newest moved day when none does. The figures of a carried day always pass this test;
+ * the figures of the no-carry case never do, because the newest moved day counts every moved entry and would have carried.
  */
 export const termsMoved = (c: TermsComparison): boolean => c.differed * 2 > c.compared && c.differed >= MIN_DIFFERED
 

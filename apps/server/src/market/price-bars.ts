@@ -157,8 +157,8 @@ export async function collectBars(ticker: string, size: BarSize, range: CollectR
         console.warn('[price-bars] hold kept, answer against stored candles:', `${ticker} ${size} ${range} compared ${a.compared} agreed ${a.agreed}`)
         return 'terms-changed'
       }
-      // and the held days alone must not still show a change of terms: a day up to the one kept that carries a change of terms
-      // keeps the hold, whatever the days after it show
+      // a safety net: the held days alone must not still show a change of terms. The comparison above already holds the ticker
+      // whenever a held day carries one (the compared candles up to a day are the same in both), so this is implied by it
       const scoped = compareTerms(upTo(storedPast), upTo(fetchedPast), dayOf)
       if (termsMoved(scoped)) {
         console.warn('[price-bars] hold kept, answer against stored candles:', termsLine(ticker, size, range, scoped))
