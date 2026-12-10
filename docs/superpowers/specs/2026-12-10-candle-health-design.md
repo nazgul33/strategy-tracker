@@ -36,8 +36,10 @@ After G11b:
 - a failing run list keeps the tickers that were already stored as run tickers, and each caller logs under its own label;
 - a stopped ticker that recovers is named once in the next daily message;
 - the Settings lists reload when the page regains focus;
-- when the split calendar drops most of its listed splits, the owner gets a question with two buttons. Until he answers, the missing splits are not
-  counted as missing, everything else on the list is still read, and the daily message says "waiting for your answer";
+- when the split calendar drops most of its listed splits, the owner gets a question with two buttons. A refused read stores nothing. The refusal
+  lasts until the missing splits are listed again or he presses "Accept the new list", and the daily message says "waiting for your answer". Until
+  then the held entries stay open, so an IB run on such a ticker stays blocked from the split's day;
+- every recorded split that an IB run assumes reaches the owner on Telegram, naming the run and how to answer it (decision 24);
 - the reader reads `1 : 1,000`, refuses a list that is mostly unreadable, and asks back to the last complete read after an outage;
 - the demo seed shows the split pages, a stopped and a failing ticker, a refused calendar and an IB run blocked by a listed split.
 
@@ -49,6 +51,19 @@ After G11b:
    Left open.
 3. **Q2 (the mass-miss latch): ask the owner each time.** The app never accepts a refused list by itself. When a read is refused, the owner gets a
    Telegram question with two buttons, "Accept the new list" and "Keep refusing". Decisions 9 to 15 design it.
+4. **O1 (a held split's date passes; replaces the controller's R1 (c)).** A held split never ages out of a refusal. A refusal ends only when its
+   missing splits are listed again or the owner presses "Accept the new list". Runs on a held split's ticker are paused until the split is
+   confirmed:
+   - for Infinite Buying, this is the existing block on an expected split (`expectedSplitOf`), verified in decision 9;
+   - mean reversion and Value Rebalancing have no split handling today. Their split pause (pause on the split's day, confirm or adjust, resume) is
+     not in G11b; it is the next group, "MR and VR split pause" (Left open).
+5. **O2 (a refused read; replaces R1's read-time rule and R3).** A refused read stores nothing: no entries, no misses, no read time. The owner is
+   warned (the question) and nothing else changes. The consequences are Known limits (decision 9).
+6. **R2, simplified by the owner.** "Accept the new list" applies a fresh read in full, skipping the mass-miss check for that one read. The missing
+   splits are counted as missed once, so they can never form the same question again. A new refusal can form only from splits missing beyond them
+   (decision 11).
+7. **O3 (IB and detected splits).** Today's behaviour stays: IB keeps going on the assumed split. The owner must be told on Telegram of every
+   recorded split that an active or paused IB run assumes. Decision 24 checks `makeSplitNotice`'s paths and closes the gaps found.
 
 ## The controller's calls (binding)
 
@@ -59,16 +74,7 @@ After G11b:
 - **K3**: close 191.8 with a note and the recon's measuring query, unless the code fix is trivial (decision 8).
 - **K4**: the demo seed gains candles, a split calendar entry and a blocked run, and its check count grows from 195 (decision 21).
 - **K5**: #190 and #194 become a checklist in the followups, not a build (decision 22).
-- **R1 (after the builder check; decisions 9, 17, 21)**: a refused state never ends by the app accepting it. It ends when its keys are listed
-  again, when the owner presses Accept, or as each held key's day passes (an entry dated before today is no longer upcoming; the provider's own
-  report decides whether the split happened). It closes when no held key remains. While a state exists, an otherwise complete read stores its read
-  time and `from` follows the normal rule, whether or not the owner pressed Keep. Cost if wrong: an announced split that a broken list dropped can be
-  told gone a day or two after its day.
-- **R2 (decisions 9 and 11)**: after an Accept, the accepted keys are counted missing once and left out of that read's new mass-miss check, out of
-  both the lacking count and the listed count, so they can never form a state again; only keys newly missing beyond them can. Cost if wrong: a list
-  that drops more rows right at the press is judged only on the rows beyond the accepted ones.
-- **R3 (decision 9)**: a refused read still stores the new entries the list gives; only the missing keys are held back, uncounted, until the owner
-  answers. Cost if wrong: a broken page's new rows are stored (the parser validates them; later reads judge them).
+- The controller's R1, R2 and R3, given after the builder check, are replaced by the owner's decisions 4 to 6 above.
 
 Each of these is marked "the controller's call" where it is applied, with its cost if wrong. The calls I make myself are marked "my call", each with
 its cost if wrong.
@@ -84,15 +90,17 @@ its cost if wrong.
   "Start again".
 - `parseSplitRatio` reads thousands separators. An answer that is mostly unreadable is incomplete. A read asks back to 14 days before the last
   complete read (at most 180). The advance notice runs after every read attempt. A restore, or an entry back from gone, clears `asked_at`.
-- The split calendar refusal: one stored state, one question per state, two buttons in Telegram and on the Settings page, the missing entries
-  exempt from misses until the answer, reads made one at a time.
+- The split calendar refusal: one stored state, one question per drop, two buttons in Telegram and on the Settings page, a refused read storing
+  nothing, an Accept applying a fresh read in full, reads made one at a time.
+- Every recorded split an IB run assumes is told on Telegram, with the run and how to answer it (decision 24).
 - Two smoke stories and the demo seed's new runs and states.
 
 ## Non-goals
 
 - G11c's collector guards; anything in `collectBars` other than stamping the release.
 - A change to which candles IB reads (G11a's guard stands), to `packages/strategies` or to `IB_ENGINE_VERSION` (it stays 5).
-- New provider requests beyond one read for each "Accept" press.
+- New provider requests beyond one read for each "Accept" press, and the IB start-up pass's extra read while a refusal lasts (decision 9).
+- MR and VR split handling (owner's decision 4: the next group).
 - The wording overlap of `calendar-no-run` and `split-recorded-none`, which is G12's wording review (Left open).
 
 ## Constraints
@@ -115,7 +123,9 @@ its cost if wrong.
 | 191.5 | 5 | Built: neutral wording (web and Telegram) |
 | 196.14 / 189.c | 6, 7 | Built: `bars-released` line (0043's `released_at`); Settings reloads on focus |
 | 191.8 | 8 | Closed with a note and the measuring query (no code) |
-| mass-miss latch (Q2) | 9 to 15 | Built: the question, the buttons, the held-back misses |
+| mass-miss latch (Q2, O1, O2) | 9 to 15 | Built: the question, the buttons; a refused read stores nothing; Accept applies a fresh read |
+| IB and detected splits (O3) | 24 | Built: the gaps found in `makeSplitNotice`'s paths closed, with tests |
+| MR and VR split pause (O1) | — | Not in G11b: the next group (Left open) |
 | 196.3 | 16 | Built: thousands separator |
 | 196.4 | 16 | Built: mostly unreadable answer is incomplete |
 | 196.5 | 16 | Known limit (my call) |
@@ -328,97 +338,100 @@ A winter day collected live has 32 candles; 30 means its 19:00 and 19:30 were lo
 Cost if wrong (the candles are not served and an evening fails): two post-market candles of that day are missing. IB's rule 3 (a take-profit
 reached after the close) then reads that day as `uncertain` rather than "after the close".
 
-### 9. The refusal: what is refused, and what a refused read still does (Q2)
+### 9. The refusal: a refused read stores nothing, and how a refusal ends (Q2, O1, O2)
 
 **Today.** When `listedKeys('nasdaq', today)` (the stored rows from today on with `missed` 0) number ten or more (`MASS_MISS_FROM`) and the answer
 lacks more than half of them, `runSplitCalendar` logs `read refused` and answers `failed`. Nothing is applied, so no entry is learned, none gains a
-miss and no read time is stored.
+miss and no read time is stored. The latch then ends by itself when fewer than ten listed rows are upcoming or half or fewer are lacking: every
+missing row is counted with no answer, which is an acceptance by the app itself.
 
-**The change (the controller's call, R3).** A refused read is applied **in part**: every row the answer lists is stored as usual (new
-entries are learned, ratios refreshed, `missed` 0), but the entries it lacks that the refusal holds are **exempt** and gain no miss. Only the
-owner's "Accept" lets them be counted. So "Keep refusing" means "keep refusing to count them as missing".
+**The change (owner's decisions 3 to 6).** A refused read still stores nothing: no entries, no misses, no read time (O2). What is new is that the
+refusal is remembered as a state (decision 13), the owner is asked (decision 10), and it ends only in the two ways the owner allows (O1): the missing
+splits are listed again, or he presses "Accept the new list". A held split never ages out.
 
-Why: the guard's purpose is that a broken list must not make real splits go missing, and exempting the missing rows achieves exactly that. Throwing
-away the rows the list does give was the cost the issue complains of ("no entry is learned"). A row the list gives is a real row of the list, and a
-list whose format broke is caught before this point (decision 16).
-
-Cost if wrong (the controller's): a broken page's new rows are stored. The parser validates each row, later reads judge them as they judge any row
-(a row a later list lacks gains its misses), and their new entries are told in the advance message, as any entry is.
-
-**The state** (decision 13) is one stored refusal at most: the keys (`TICKER|YYYY-MM-DD`) it holds back, the token of its question, when it began,
-the newest counts, and the owner's answer.
+**The state** is one stored refusal at most. It holds the keys (`TICKER|YYYY-MM-DD`) the first refused read lacked, called the held keys, plus the
+question's token, when it began, the newest counts and the owner's answer.
 
 **The rule of a read**, in `apps/server/src/pipeline/split-calendar.ts` with the pure parts in `apps/server/src/domain/split-calendar-refusal.ts`
-(`judgeRead`):
-1. `from` is the read's range start, by the normal rule (decision 17), whether or not a state exists. The answer's keys are `answered`.
-2. **Ageing out by date (the controller's call, R1 (c)).** A held key whose day is before today is no longer upcoming, and it leaves the state
-   before anything else: whether that split happened is the provider's report to decide, not the list's. `held` is the state's keys dated today or
-   later, or none.
-3. **Accepted keys (the controller's call, R2).** When the state's answer is `accept`, every held key is `accepted`: it is not exempt (the read
-   counts its miss once, step 5), and it is left out of step 4's check, out of both the listed count and the lacking count. `held` then becomes
-   none. Because an applied miss leaves the row with `missed` 1, `listedKeys` (which reads `missed` 0) no longer lists it, so the same keys can never
-   form a state again; only keys newly missing beyond them can.
-4. **A new mass miss.** Take the listed upcoming keys (`listedKeys('nasdaq', today)`) that are neither held nor accepted. When there are ten or more
-   and the answer lacks more than half of them (today's rule over those rows), the lacking ones join the state. A new state, or a state that grows,
-   gets a new token and its answer is reset (decision 10). After an Accept this makes a new state, and the press answers `changed` (decision 11).
-5. **Apply** with `exempt` = the held keys the answer lacks: `applyAnswer('nasdaq', from, rows, exempt)`. The repository skips the miss of a row
-   whose key is in `exempt`. Everything else is as today, accepted keys included.
-6. **What is left held** is the held keys the answer still lacks, plus any new ones from step 4. A key the list gives again is no longer held
-   (R1 (a)). When no key is left, the state closes and is removed from settings:
-   - by Accept (R1 (b)): no extra message (the press's reply, or `calendar-refusal-applied` for an acceptance applied later, says it);
-   - by keys listed again or aged out (R1 (a), (c)): `calendar-refusal-ended` is sent once.
-7. **The read time (the controller's call, R1).** A read that is otherwise complete stores `splitCalendarReadAt` as any read does, whether keys were
-   held back or not, and whether or not the owner pressed Keep. So the Settings board's stale note, the "not on the split calendar" line
-   (`notOnCalendar`, `apps/server/src/wire/split-notice.ts`), the IB start-up pass's `calendarBehind` and the next read's look-back all behave as
-   after a normal read. The refusal is told by its own lines (decisions 10, 12, 14), not through staleness.
-8. The rest of the read (`sendForGone`, the advance notice, the decision messages) runs after every read, refused or not.
+(`judgeRead`). `from` is the normal one (decision 17) and the answer's keys are `answered`:
+1. **Accepted (owner's decision 6).** When the state's answer is `accept` (a press just now, or one whose read failed earlier), the read skips the
+   mass-miss check and is applied in full: `applyAnswer` as today, so every missing split gains one miss. The read time is stored and the state is
+   removed. If the acceptance came from an earlier press, `calendar-refusal-applied` is sent once. A missed split now has `missed` 1, and
+   `listedKeys` (which reads `missed` 0) no longer lists it, so the same splits can never form the same question again. A new refusal can form, at a
+   later read, only from splits missing beyond them.
+2. **A state, a held key still lacking.** When a state exists and the answer lacks any held key, whatever its date, the read is refused: nothing is
+   stored. The state's `missing` (the held keys this read lacked) is refreshed. No new question is sent (decision 10).
+3. **A state, every held key listed again.** The held splits are listed again (O1's first way out), so the state is removed and
+   `calendar-refusal-ended` is sent once. The read then goes on as a read with no state (step 4).
+4. **No state.** This is today's rule: ten or more listed upcoming keys and the answer lacking more than half of them is a refusal. A refused read
+   stores nothing and opens a state whose held keys are the lacking ones, with a new token and the question. Any other read is applied as today,
+   with its read time stored.
 
-**A key that aged out (R1 (c)).** Once out of the state it is an ordinary past entry: a later read that lacks it, while its day is within the
-read's reach, counts its miss, and two such misses make it gone. Cost if wrong (the controller's): an announced split that did happen, dropped
-from a broken list, can be told gone (`calendar-split-gone`) a day or two after its day. The gone mark changes no IB block or advance message
-(they look at today and later), a provider's split near it is still recorded, and only a `not-seen` item about it is lost (gone entries are
-ignored by the board).
+If step 3 is followed by a refusal in step 4 (the list gives the old splits back but drops most of the others), the new state replaces the old one.
+It has a new token and its own question, and the old buttons answer "stale".
 
-The result: `{ rows, announced, held? }` with `held = { missing, listed }` when keys were held back. The cron logs
-`split calendar: N rows, N told, N held back`. The log line keeps its prefix for anyone grepping:
-`[split-calendar] read refused in part: the answer lacks X of the Y upcoming entries the last answers listed; held back until the owner answers`.
+After a read, refused or not, the advance notice runs (decision 18) and so do the decision messages, as today. `sendForGone` runs after an applied
+read only.
 
-**Old behaviour and the latch's own end.** Today the latch ends when fewer than ten listed rows are upcoming or half or fewer are lacking. That would
-count every missing row as missing with no answer, which is an acceptance by the app itself. Here no upcoming held key is ever counted without the
-owner, whatever the counts, so the owner's "never by itself" holds. A state ends only in the three ways of R1: its keys are listed again, the owner
-presses Accept, or their days pass. A state therefore lasts at most until its latest key's day.
+**Why a held key never ages out (O1).** While the state lasts, the held entries keep `missed` 0, are not dismissed, and so stay open (`isOpen`).
+The IB block on an expected split, `expectedSplitOf` (`apps/server/src/domain/ib/expected-split.ts`), takes the oldest open entry dated on or before
+the plan's day and on or after the run's first day that no split row answers (`answeredBy`, either source, within three trading days) and no run
+correction covers. It has no time limit. So an IB run on a held split's ticker is skipped `split-expected` from the split's day on until one of
+these happens:
+- the provider's report records the split (the entry is then answered, and IB assumes the recorded split, decision 24);
+- the owner answers it on the run (an owner's split, or "Fix shares and price") or dismisses the entry ("The calendar is wrong: dismiss");
+- the owner accepts the new list, after which the next read that still lacks the entry turns it gone and `sendForGone` sends the waiting orders.
+
+Checked at 38ec530: nothing else turns a held entry gone or answers it. A test pins this (below).
+
+Mean reversion and Value Rebalancing have no split handling. Their pause on a held split is the next group (owner's decision 4; Left open).
+
+**Known limits of O2** (each one line in `docs/agentic_dev/shared/split-calendar-refusal.md` "Known limits"):
+- **New splits on a refused list are not learned** until the owner answers or the list recovers. They get no advance notice and no IB block on their
+  day. A real split is still caught by the provider's report (the recorder, then decision 24's notice) and by IB's price-jump hold on the morning
+  (`splitSuspected`, `apps/server/src/domain/ib/split-check.ts`).
+- **The calendar reads stale.** No read time is stored:
+  - after two days the Settings board shows its stale note (beside the refusal banner);
+  - the "not on the split calendar" line (`notOnCalendar`, `apps/server/src/wire/split-notice.ts`) is silent;
+  - each IB start-up pass in its window finds the read behind (`calendarBehind`, `apps/server/src/pipeline/ib-startup.ts`) and makes one extra read.
+- **Each read asks further back.** `from` is 14 days before the last complete read (decision 17), so the look-back grows by a day each day, up to
+  180 days. It is still one request a read, but with a longer answer: the live list had 478 rows over 180 days.
+- **A held split that is truly postponed** (listed again on another day) keeps the refusal until the owner accepts. The daily line keeps saying so.
+- **After 166 days or more of refusal** a held key can fall before the 180-day reach and can then never be listed again; only Accept ends it.
+
+The result is `{ rows, announced }` for an applied read and `'refused'` (new) for a refused one. The cron logs `split calendar: refused`. The log
+line keeps its prefix for anyone grepping:
+`[split-calendar] read refused: the answer lacks X of the Y upcoming entries the last answers listed (held: Z); nothing applied, waiting for the owner`.
 
 - Code: `apps/server/src/domain/split-calendar-refusal.ts` (new: `judgeRead`, `RefusalState`), `apps/server/src/pipeline/split-calendar.ts`
-  (`runSplitCalendar`, `MASS_MISS_FROM`, `SplitCalendarResult`), `apps/server/src/db/repos-split-calendar.ts` (`applyAnswer`),
-  `apps/server/src/domain/split-calendar-types.ts` (`SplitCalendarRepo`).
+  (`runSplitCalendar`, `MASS_MISS_FROM`, `SplitCalendarResult`), `apps/server/src/domain/ib/expected-split.ts` (`expectedSplitOf`, unchanged).
 - Tests:
   - `apps/server/test/split-calendar-mass-miss.test.ts` (rewritten):
-    - the first mass miss stores the listed rows and a new row, the lacking rows keep `missed` 0, and the read time is stored;
-    - the same answer again keeps the state and its token, and `from` is the normal one (14 days before the stored read);
-    - a key listed again leaves the state;
-    - a key whose day is yesterday leaves the state, and the next read that lacks it counts its miss;
-    - the last key leaving (listed again or aged out) closes the state with one `calendar-refusal-ended`;
-    - a second mass miss over the rows not held grows the state (new token);
-    - a normal postponement of a row not held still gains its miss;
-    - Accept: the held keys gain one miss each, the state closes with no `calendar-refusal-ended`, and the next read lacking the same keys opens
-      no state (they are not listed with `missed` 1);
-    - Accept with more keys missing beyond them: the accepted keys are out of both counts, and only the new ones form a state (new token).
-  - `apps/server/test/db-split-calendar.test.ts`: `exempt` keys gain no miss.
+    - the first mass miss stores nothing (no new row, no miss, no read time) and opens a state with the lacking keys and one question;
+    - the same answer again keeps the state and its token, refreshes `missing`, and sends no question;
+    - a read that lacks one held key, even one dated before today, is refused;
+    - a read listing every held key closes the state with one `calendar-refusal-ended` and is applied as usual;
+    - a read listing every held key but dropping most of the others replaces the state with a new token and a new question;
+    - with the answer `accept`, the read skips the check, every missing split gains one miss, the read time is stored, and the state is gone. The
+      next read lacking the same splits opens no state (they are listed with `missed` 1). A later read lacking ten or more other splits does;
+    - an acceptance stored by a press whose read failed is applied by the next complete read, with one `calendar-refusal-applied`.
+  - `apps/server/test/split-calendar-refusal-ib.test.ts` (new): an IB run on a held entry's ticker is blocked `split-expected` on the entry's day
+    and on later days while refused reads continue (`expectedSplitOf` over the stored rows). A provider's split recorded near it unblocks the run.
 
 ### 10. When the owner is asked (Q2)
 
-- **One question per state.** The question (`calendar-refusal-question`, with the buttons) is sent when a state is opened or grows (a new token),
-  through `broadcastNotice` (kind `split-calendar-refusal`, its `extra` the inline keyboard). Its `askedAt` is stored only when a copy was
-  recorded. A question that reached nobody is sent again by the next read; a restart never sends it again.
-- **Not repeated while the state lasts.** I chose this over "once a day": a refusal can last until its latest key's day (weeks for a split listed far
-  ahead), and a daily question would ask the same thing every day of it. The reminder is the daily candle message's refusal line (decision 12), and the Settings page carries the same two buttons
+- **One question per state.** The question (`calendar-refusal-question`, with the buttons) is sent when a state opens, through `broadcastNotice`
+  (kind `split-calendar-refusal`, its `extra` the inline keyboard). Its `askedAt` is stored only when a copy was recorded. A question that reached
+  nobody is sent again by the next refused read; a restart never sends it again.
+- **Not repeated while the state lasts.** I chose this over "once a day": a refusal can last weeks, and a daily question would ask the same thing
+  every day. The reminders are the daily candle message's refusal line (decision 12) and the Settings page, which carries the same two buttons
   (decision 14). My call. Cost if wrong: an owner who ignores the first question is reminded only by a line, not by buttons, in Telegram.
-- **After "Keep refusing"**, he is asked again only when the state grows (more listed splits go missing). That is a different drop from the one he
-  answered. The daily line changes to say he chose to keep refusing, and the Settings page still offers "Accept the new list".
+- **After "Keep refusing"** he is asked again only when a new state replaces this one (step 3 then step 4 of decision 9: a different drop). The
+  daily line changes to say he chose to keep refusing, and the Settings page still offers "Accept the new list".
 - **What the question names**: how many listed upcoming splits the list lacks and of how many, the day it began, and up to five of them as
   `TICKER YYYY-MM-DD`. The tracked tickers come first (the candle job's list), then by day. When more are missing, it adds "and N more".
 
-### 11. What each button does (Q2)
+### 11. What each button does (Q2, owner's decision 6)
 
 Buttons: `calendar-refusal-accept` "Accept the new list" (`sc:a:<token>`) and `calendar-refusal-keep` "Keep refusing" (`sc:k:<token>`). The
 token is 12 hex characters, made with the state.
@@ -432,27 +445,24 @@ which calls `answerRefusal(deps, token, kind)` and replies in the pressing chat.
 - **Stale**: no state, or a state with another token. It replies `calendar-refusal-stale`, which says whether the calendar is read as usual again
   or a newer question was sent. Nothing changes.
 - **Keep**: the state's answer becomes `keep`, with the time. Reply `calendar-refusal-kept`. A second press of Keep answers the same.
-- **Accept**: the state's answer becomes `accept`, stored first. Then one read runs at once (`runSplitCalendar`, the request this press costs):
-  - the read applies with no key exempt, the state closes, and the read time is stored. Reply `calendar-refusal-accepted`, with the count now
-    counted missing. Those entries gain one miss; any still missing at the next read turns gone (two misses, as today), and an IB run a gone entry
-    held back gets its orders then (`sendForGone`);
-  - the read lacks more listed splits beyond the accepted ones (decision 9, steps 3 and 4; the controller's call, R2): the accepted keys are
-    counted once and kept out of the check, so only the newly missing keys form a new state and a new question. Reply
-    `calendar-refusal-changed`;
-  - the read fails (the list cannot be read now): the acceptance stays stored and is applied by the next complete read. Reply
-    `calendar-refusal-accepted-later`. When that read applies it, it sends `calendar-refusal-applied` once to every allowed chat.
+- **Accept**: the state's answer becomes `accept`, stored first. Then one fresh read runs at once (`runSplitCalendar`, the request this press
+  costs) and is applied in full, skipping the mass-miss check (decision 9, step 1):
+  - read applied: reply `calendar-refusal-accepted`, with the number of splits the list lacked, each now counted missing once. One still missing at
+    the next read turns gone (two misses, as today), and an IB run the gone entry held back gets its orders then (`sendForGone`);
+  - the read fails (the list cannot be read now): the acceptance stays stored and the next complete read applies it the same way. Reply
+    `calendar-refusal-accepted-later`.
 
-  So "Accept" applies the newest complete list, not the refused read's rows. No answer is held in storage: the list that was refused is older than
-  the press, and the next read gives the list as it is now. The bound is the keys the owner saw. My call. Cost if wrong: one extra request per press,
-  and an outage at the press delays the acceptance to the next read (04:15, 12:15 or 20:15 New York).
+  So "Accept" applies the newest complete list as a whole, whatever it lacks at that moment, and not the refused read's rows. Nothing of a refused
+  read is held in storage. Cost if wrong: one extra request per press; an outage at the press delays the acceptance to the next read (04:15,
+  12:15 or 20:15 New York); and a list that dropped even more by the time of the press is accepted as it is. That last cost is the owner's own
+  ruling: the button says "the new list".
 
 ### 12. The daily message while refusing (Q2)
 
-`notifyPriceBars` reads the state, through `deps.splitCalendar.settings`. While a state exists it is a reason to send. Its line comes where the
-calendar lines are; a read that holds keys back still stores its read time (decision 9, step 7), so the stale or never-read line appears beside it
-only when reads are also failing:
-- `bars-calendar-refused` when the state is unanswered or accepted-but-not-applied: "...lacks N of the M upcoming splits it listed before (since
-  D); they are not counted as missing until you answer the question of D (or on the Settings page)";
+`notifyPriceBars` reads the state through `deps.splitCalendar.settings`. While a state exists, it is a reason to send, and its line replaces the
+stale and never-read lines (a refusal is why the read time is old):
+- `bars-calendar-refused` when the state is unanswered, or accepted with the acceptance not yet applied: "...lacks N of the M upcoming splits it
+  listed before (since D); nothing on the list is used until you answer the question of D (or on the Settings page)";
 - `bars-calendar-kept` when the owner chose Keep.
 
 It never says "could not be read". The candle notice is sent on trading days only (the candle job's days). On a weekend the question itself, sent by
@@ -465,11 +475,10 @@ Settings key `splitCalendarRefusal` (`SPLIT_CALENDAR_REFUSAL`, `apps/server/src/
 ```ts
 interface RefusalState {
   token: string            // 12 hex, the question's
-  since: string            // ISO instant the state began (the first refusal)
-  grownAt: string          // ISO instant of the newest growth (the question's)
-  keys: string[]           // TICKER|YYYY-MM-DD held back, sorted
-  listed: number           // the newest read's listed upcoming count
-  missing: number          // how many of keys the newest read lacked
+  since: string            // ISO instant the state began (the first refused read)
+  keys: string[]           // TICKER|YYYY-MM-DD the first refused read lacked (the held keys), sorted; never shortened by date
+  listed: number           // the listed upcoming count at the first refused read
+  missing: number          // how many held keys the newest refused read lacked
   askedAt: string | null   // the question's broadcast recorded a copy
   answer: null | 'keep' | 'accept'
   answeredAt: string | null
@@ -492,7 +501,7 @@ My call: settings over a table. Cost if wrong: one JSON value to read and write 
 worked out again from the keys.
 
 `POST /api/split-calendar/refusal` takes `{ action: 'accept' | 'keep', token }`. It answers:
-- 200 `{ result: 'accepted' | 'accepted-later' | 'changed' | 'kept' }`;
+- 200 `{ result: 'accepted' | 'accepted-later' | 'kept' }`;
 - 409 `{ error: 'stale' }`;
 - 400 for any other body;
 - 503 `{ error: 'off' }` without the dependency. `HttpDeps` gains `answerRefusal?`, wired in `apps/server/src/main.ts` with `dayDeps`.
@@ -558,9 +567,10 @@ My call. Cost if wrong: a press can wait up to 30 minutes behind a hung database
 `from` becomes the earlier of `today − 14` and `readDay − 14`, where `readDay` is the New York date of `splitCalendarReadAt`. It is never earlier
 than `today − 180` (`FIRST_LOOK_BACK_DAYS`), and it is `today − 180` when the table is empty or no read time is stored.
 
-So after an outage (reads that failed and stored no read time) the first complete read covers the hole, and its rows are stored and counted against
-what is there. The request count is unchanged: one request, with a longer answer. A refusal does not widen the look-back: a read that holds keys
-back still stores its read time (decision 9, step 7; the controller's call, R1), so `from` follows this rule whether or not a state exists.
+So after an outage the first complete read covers the hole, and its rows are stored and counted against what is there. An outage here means reads
+that failed, or a refusal: a refused read stores no read time (owner's decision 5). The request count is unchanged: one request, with a longer
+answer. While a refusal lasts, each read asks one day further back, up to 180 days (decision 9, Known limits). After an Accept, the first applied
+read covers the whole refusal.
 
 **196.7 (Known limit, the recon's "accept").** An entry more than 14 days past cannot gain a miss any more and so never turns gone. A gone mark on
 a split two weeks past changes nothing an owner acts on (IB's block and the advance message look at today and later).
@@ -640,20 +650,20 @@ provider is fake, so the candles and holds are stored directly, not fetched).
   - `DEMOX` on the owner's list, held with figures (`tickers.hold`). Checks: status `terms-changed` with the hold figures; the board's decisions
     hold `prices-changed` for `DEMOX`.
   - `DEMOY` on the owner's list, with candles and four `recordOutcome(failed)`. Check: status `failing`, why `request-failed`.
-  - A refusal state written to settings: 12 keys of fake tickers (`DEMOR0` to `DEMORB`), **all dated the seed's "today"**, unanswered. No
+  - A refusal state written to settings: 12 keys of fake tickers (`DEMOR0` to `DEMORB`) dated after the seed's "today", unanswered. No
     `split_calendar` rows are made for them (the state stands alone). Checks:
     - the board's `refusal` has `missing` 12 and five examples;
-    - `judgeRead` (pure, decision 9) on the seed's next trading day, with an answer that lists none of the keys, closes the state by date
-      (R1 (c)) and asks for one `calendar-refusal-ended`.
+    - `judgeRead` (pure, decision 9), with an answer that lists none of the keys and a clock 30 days later (every key's day passed), still
+      refuses: no key ages out (owner's decision 4);
+    - `judgeRead` with the state's answer `accept` applies the answer and removes the state.
 
-That is eleven new checks. **The count grows from 195 to 206** (the builder pins the exact number in `docs/agentic_dev/testing/tools.md`). Runs A to G
+That is twelve new checks. **The count grows from 195 to 207** (the builder pins the exact number in `docs/agentic_dev/testing/tools.md`). Runs A to G
 and their checks do not move: the new tickers are their own, and today's candles are stored only for `DEMOI`.
 
 A server started on the seed later runs the real jobs:
-- the refusal state closes as the rule decides (the controller's call, R1). A Nasdaq read on the seed's own day keeps it, because its keys are
-  still upcoming that day and a real list never lists fake tickers. The first read on any later day finds every key's day passed, so the state
-  closes with one `calendar-refusal-ended` (decision 9, steps 2 and 6). Pressing Accept on the Settings page also closes it (its keys have no rows,
-  so nothing gains a miss);
+- the refusal state closes only on Accept (owner's decisions 4 and 6). A real Nasdaq list never lists the fake tickers, so no read closes it, and
+  every read is refused while it lasts (the seed's database then reads the calendar as stale). Pressing "Accept the new list" on the Settings page
+  closes it: the fresh read is applied in full, and the fake keys have no rows, so nothing gains a miss;
 - `DEMOX` stays held (the provider's requests for fake tickers fail);
 - `DEMOY` keeps failing.
 
@@ -686,6 +696,55 @@ No build depends on the answers.
 - Settings: no refusal state at the deploy. If production is mid-latch at the deploy (`[split-calendar] read refused` in the log), the first read
   after it opens a state and sends the question. That is the intended start.
 
+### 24. Every split an IB run assumes reaches the owner (owner's decision 7, O3)
+
+**Today's behaviour stays.** A recorded split that an active or paused IB run assumes (dated on or after its latest cycle's start, `cycleAssumes`,
+and not answered by a correction of the run) is assumed: the run goes on, and its books apply the split until the owner answers. What this
+decision checks is that the owner is told on Telegram. There are two channels:
+- the split notice, `makeSplitNotice` (`apps/server/src/wire/split-notice.ts`), wired after `makeIbSplitMerge` in `main.ts`;
+- for an active run, every orders message, which explains each unanswered assumed split after its head line with a "Split as assumed" button
+  (`ibOrderButtons`, `apps/server/src/wire/ib-orders.ts`; `assumedSplits` of the plan).
+
+A paused run sends no orders message, so for it the notice is the only Telegram channel until it resumes.
+
+**The paths, checked at 38ec530:**
+1. **Quiet** (`announce` false, `alone` false). `announced` (`apps/server/src/market/split-group.ts`) answers true for any member dated on or after the
+   latest cycle start of an active or paused IB run on the ticker (`cycleStartsOf`). That is the same test as `cycleAssumes` (`startDate <= day`).
+   When the starts cannot be read, every member counts as current. **No gap**: a member an IB run assumes is never quiet. A test pins it.
+2. **Alone** (no stored daily price before the split, no owner's row replaced, no ratio amended). `alone` is set before the cycle starts are read
+   and is "never announced" (`apps/server/src/market/splits.ts`). An IB run that assumes the split has planned from a stored close before its first
+   day, so it normally has a stored price before the split. That does not hold for a run created on a ticker with no stored history yet, whose
+   first day is on or before a split the provider reports before the run's first plan. **Gap (rare), closed**: an `alone` member is announced when
+   `announced(member, day, recentFrom, starts)` with the IB starts says an IB run assumes it. The recorder then reads the starts for an alone
+   member too, at most once per call, as today. The notice then reads as for any split (`refreshed` false). The log line `... with no stored price
+   before it; no notice` is then written only when no IB run assumes the split.
+3. **The runs cannot be listed.** The notice falls back to its head line (`renderSplitRecordedHead`) and is still broadcast, so the owner is told of
+   the split but not which run assumes it or what to do. **Gap, closed**: the fallback adds `split-recorded-runs-unknown` ("The runs on this ticker
+   could not be listed. An Infinite Buying run on it assumes the split until you answer it on the run's page.").
+4. **The broadcast fails.** `broadcastNotice` records a row per chat (the web's notices feed), then sends. Its result is not read, and nothing
+   tries again. **No retry is added**, for these reasons:
+   - an active run's next orders message (the next 04:30, or a resend the after-split step `makeIbAfterSplit` sends when the orders changed)
+     explains the split with its button, every day until answered;
+   - a paused run plans nothing while paused, and its first orders message after resuming carries the split the same way;
+   - the notices feed row stands when only Telegram failed.
+
+   A test pins the orders-message channel. My call. Cost if wrong: a paused run's owner, whose split notice failed to send, learns of the split
+   only at the resume, before any order depends on it.
+5. **How to answer.** `split-recorded-ib` names the runs but not how to answer. **Gap, closed**: the line gains "Answer on the run's page, or with
+   'Split as assumed' under its next orders message." (Texts).
+
+- Code: `apps/server/src/market/splits.ts` (the recorder's `alone`/`announce`), `apps/server/src/market/split-group.ts` (`announced`),
+  `apps/server/src/wire/split-notice.ts` (`makeSplitNotice`), `packages/telegram/src/splits.ts` (`renderSplitRecordedHead`),
+  `packages/telegram/src/i18n.ts` (`split-recorded-ib`, `split-recorded-runs-unknown`).
+- Tests:
+  - `apps/server/test/split-recorder-announce.test.ts`: a split 15 trading days old, dated on the IB run's latest cycle start, is announced; one day
+    before it, with no other reason, is quiet; a paused run counts like an active one.
+  - `apps/server/test/split-recorder-alone.test.ts`: an alone split that an IB run's cycle assumes is announced; one before every cycle stays
+    silent.
+  - `apps/server/test/split-notice.test.ts`: the runs-unknown fallback carries the new line; the IB line carries the answer hint.
+  - `apps/server/test/ib-orders-split-button.test.ts` (new): after a split notice whose sends all fail, the run's next orders message explains the
+    assumed split and carries its button.
+
 ## Texts (en / ko)
 
 The Korean goes to the owner's review (#224). No particle follows a placeholder. Log lines are English only.
@@ -697,26 +756,32 @@ Telegram, `packages/telegram/src/i18n-price-bars.ts`:
 | `bars-no-candles` (changed) | No price candles have been fetched yet for {tickers}. The Settings page shows why; the app tries again every 30 minutes. | 아직 가격 캔들을 하나도 가져오지 못한 종목: {tickers}. 이유는 설정 페이지에서 볼 수 있으며, 앱이 30분마다 다시 시도합니다. |
 | `bars-failing` (new) | Fetching price candles keeps failing for {tickers} (four runs or more in a row). The stored candles are kept and the app tries again every 30 minutes; the Settings page shows why. | 가격 캔들 가져오기가 계속 실패하는 종목: {tickers} (네 번 이상 연속). 저장된 캔들은 그대로 두고 앱이 30분마다 다시 시도하며, 이유는 설정 페이지에서 볼 수 있습니다. |
 | `bars-released` (new) | Price candles are stored again for {tickers}: the provider's prices agree with the stored candles. | 다시 가격 캔들을 저장하는 종목: {tickers}. 가격 제공처의 가격이 저장된 캔들과 다시 일치합니다. |
-| `bars-calendar-refused` (new) | The split calendar's list lacks {missing} of the {listed} upcoming splits it listed before (since {date}). They are not counted as missing until you answer the question of {date}, or on the Settings page. | 분할 일정 목록에서 이전에 올라 있던 예정 분할이 빠졌습니다 (빠진 수: {missing}, 이전 목록: {listed}, 시작: {date}). 질문에 답하거나 설정 페이지에서 결정할 때까지 빠진 것으로 세지 않습니다. |
-| `bars-calendar-kept` (new) | The split calendar's list still lacks {missing} upcoming splits it listed before (since {date}). As you chose, they are not counted as missing; to accept the new list, use the Settings page. | 분할 일정 목록에서 이전 예정 분할이 아직 빠져 있습니다 (빠진 수: {missing}, 시작: {date}). 선택하신 대로 빠진 것으로 세지 않습니다. 새 목록을 받아들이려면 설정 페이지를 이용하세요. |
+| `bars-calendar-refused` (new) | The split calendar is refused since {date}: its list lacks {missing} of the {listed} upcoming splits it listed before. Nothing on the list is used until the splits are listed again or you accept the new list (the question of {date}, or the Settings page). | 분할 일정 읽기를 거부하고 있습니다 (시작: {date}). 목록에서 이전 예정 분할이 빠졌습니다 (빠진 수: {missing}, 이전 목록: {listed}). 분할이 다시 올라오거나 새 목록을 받아들일 때까지 목록의 어떤 내용도 쓰지 않습니다 (질문 또는 설정 페이지). |
+| `bars-calendar-kept` (new) | The split calendar is still refused since {date}, as you chose: its list lacks {missing} upcoming splits it listed before. Nothing on the list is used; to accept the new list, use the Settings page. | 선택하신 대로 분할 일정 읽기를 계속 거부하고 있습니다 (시작: {date}). 목록에서 이전 예정 분할이 빠져 있습니다 (빠진 수: {missing}). 목록의 어떤 내용도 쓰지 않으며, 새 목록을 받아들이려면 설정 페이지를 이용하세요. |
 
 Telegram, `packages/telegram/src/i18n-split-calendar.ts`:
 
 | Key | en | ko |
 | --- | --- | --- |
-| `calendar-refusal-question` (new) | ⚠️ Split calendar: the newest list lacks {missing} of the {listed} upcoming splits it listed before, for example {examples}. A list that drops most of its splits at once is usually broken, so the app does not count them as missing (other splits on the list are still read). Accept the new list (the missing splits then count as not listed, and turn gone if still missing at the next read), or keep refusing (you are asked again only if more go missing). | ⚠️ 분할 일정: 최신 목록에서 이전에 올라 있던 예정 분할이 빠졌습니다 (빠진 수: {missing}, 이전 목록: {listed}). 예: {examples}. 목록에서 분할 대부분이 한꺼번에 빠지면 보통 목록 오류이므로 앱은 이를 빠진 것으로 세지 않습니다 (목록의 다른 분할은 계속 읽습니다). 새 목록을 받아들이면 빠진 분할은 목록에 없는 것으로 세고, 다음 읽기에도 없으면 사라진 것으로 처리합니다. 계속 거부하면 더 많이 빠질 때만 다시 묻습니다. |
+| `calendar-refusal-question` (new) | ⚠️ Split calendar: the newest list lacks {missing} of the {listed} upcoming splits it listed before, for example {examples}. A list that drops most of its splits at once is usually broken, so the app refuses it and stores nothing from it; the stored splits stay as they were, and Infinite Buying runs still wait on them. Accept the new list (it is read again now and used as it is: the missing splits count as not listed, and turn gone if still missing at the next read), or keep refusing (until the missing splits are listed again). | ⚠️ 분할 일정: 최신 목록에서 이전에 올라 있던 예정 분할이 빠졌습니다 (빠진 수: {missing}, 이전 목록: {listed}). 예: {examples}. 목록에서 분할 대부분이 한꺼번에 빠지면 보통 목록 오류이므로 앱은 이 목록을 거부하고 아무것도 저장하지 않습니다. 저장된 분할은 그대로이며 무한매수 런은 계속 그 분할을 기다립니다. 새 목록을 받아들이면 지금 다시 읽어 그대로 씁니다: 빠진 분할은 목록에 없는 것으로 세고, 다음 읽기에도 없으면 사라진 것으로 처리합니다. 계속 거부하면 빠진 분할이 다시 올라올 때까지 거부합니다. |
 | `calendar-refusal-more` (new; appended to `{examples}`) | and {n} more | 외 {n} |
 | `calendar-refusal-accept` (button) | Accept the new list | 새 목록 받아들이기 |
 | `calendar-refusal-keep` (button) | Keep refusing | 계속 거부 |
-| `calendar-refusal-accepted` (reply) | Accepted: the split calendar's new list is applied. The {missing} splits it lacks count as not listed; any still missing at the next read turns gone. | 받아들였습니다: 분할 일정의 새 목록을 적용했습니다. 빠진 분할(수: {missing})은 목록에 없는 것으로 세며, 다음 읽기에도 없으면 사라진 것으로 처리합니다. |
+| `calendar-refusal-accepted` (reply) | Accepted: the split calendar's new list was read again and applied. The {missing} splits it lacks count as not listed; any still missing at the next read turns gone. | 받아들였습니다: 분할 일정의 새 목록을 다시 읽어 적용했습니다. 빠진 분할은 목록에 없는 것으로 세며 (빠진 수: {missing}), 다음 읽기에도 없으면 사라진 것으로 처리합니다. |
 | `calendar-refusal-accepted-later` (reply) | Accepted. The list cannot be read just now; it is applied at the next read (04:15, 12:15 or 20:15 New York). | 받아들였습니다. 지금은 목록을 읽을 수 없어 다음 읽기(뉴욕 시간 04:15, 12:15, 20:15)에 적용합니다. |
 | `calendar-refusal-applied` (new, broadcast) | Split calendar: the new list you accepted is applied. | 분할 일정: 받아들이신 새 목록을 적용했습니다. |
-| `calendar-refusal-changed` (reply) | Accepted, but the list changed since the question: more listed splits are missing. Those you accepted are applied; a new question follows for the others. | 받아들였지만 질문 이후 목록이 바뀌어 더 많은 예정 분할이 빠졌습니다. 받아들인 부분은 적용했고, 나머지는 새 질문으로 묻습니다. |
-| `calendar-refusal-kept` (reply) | Kept refusing: the missing splits are not counted as missing. The list is still read three times a day; you are asked again only if more go missing. To accept later, use the Settings page. | 계속 거부합니다: 빠진 분할은 빠진 것으로 세지 않습니다. 목록은 하루 세 번 계속 읽으며, 더 많이 빠질 때만 다시 묻습니다. 나중에 받아들이려면 설정 페이지를 이용하세요. |
+| `calendar-refusal-kept` (reply) | Kept refusing: nothing from the list is stored. The list is still read three times a day, and the refusal ends by itself when the missing splits are listed again. To accept later, use the Settings page. | 계속 거부합니다: 목록에서 아무것도 저장하지 않습니다. 목록은 하루 세 번 계속 읽으며, 빠진 분할이 다시 올라오면 거부가 저절로 끝납니다. 나중에 받아들이려면 설정 페이지를 이용하세요. |
 | `calendar-refusal-stale` (reply) | This question is no longer current: {state} | 이 질문은 더 이상 유효하지 않습니다: {state} |
 | `calendar-refusal-stale-none` ({state}) | the split calendar is read as usual again. | 분할 일정을 다시 평소대로 읽고 있습니다. |
 | `calendar-refusal-stale-newer` ({state}) | a newer question was sent; answer that one. | 더 최근 질문이 있으니 그 질문에 답하세요. |
-| `calendar-refusal-ended` (new, broadcast) | Split calendar: the splits that went missing on {date} are listed again or their days have passed; no answer is needed any more. | 분할 일정: 빠졌던 분할이 다시 올라왔거나 날짜가 지났습니다 (시작: {date}). 더 이상 답할 필요가 없습니다. |
+| `calendar-refusal-ended` (new, broadcast) | Split calendar: the splits that went missing on {date} are listed again; the list is read as usual and no answer is needed any more. | 분할 일정: 빠졌던 분할이 다시 올라왔습니다 (시작: {date}). 목록을 평소대로 읽으며 더 이상 답할 필요가 없습니다. |
+
+Telegram, `packages/telegram/src/i18n.ts` (the split notice, decision 24):
+
+| Key | en | ko |
+| --- | --- | --- |
+| `split-recorded-ib` (changed) | IB runs assume it until you answer: {list}. Answer on the run's page, or with "Split as assumed" under its next orders message. | IB 런은 답하기 전까지 분할을 가정합니다: {list}. 런 페이지에서 답하거나, 다음 주문 메시지 아래의 "가정대로 분할" 버튼으로 답하세요. |
+| `split-recorded-runs-unknown` (new) | The runs on this ticker could not be listed. An Infinite Buying run on it assumes the split until you answer it on the run's page. | 이 종목의 런 목록을 읽지 못했습니다. 이 종목의 무한매수 런은 런 페이지에서 답하기 전까지 분할을 가정합니다. |
 
 Web, `apps/web/src/i18n/en.json` and `ko.json`:
 
@@ -724,7 +789,7 @@ Web, `apps/web/src/i18n/en.json` and `ko.json`:
 | --- | --- | --- |
 | `settings.bars.state.no-candles` (changed) | Nothing fetched yet | 아직 가져온 캔들 없음 |
 | `settings.bars.state.failing` (new) | Fetches failing | 가져오기 실패 중 |
-| `settings.splits.refusal` (new) | The newest list lacks {missing} of the {listed} upcoming splits it listed before (since {date}), for example {examples}. They are not counted as missing until you decide. | 최신 목록에서 이전 예정 분할이 빠졌습니다 (빠진 수: {missing}, 이전 목록: {listed}, 시작: {date}). 예: {examples}. 결정할 때까지 빠진 것으로 세지 않습니다. |
+| `settings.splits.refusal` (new) | The newest list lacks {missing} of the {listed} upcoming splits it listed before (since {date}), for example {examples}. The list is refused and nothing from it is stored until the splits are listed again or you accept it. | 최신 목록에서 이전 예정 분할이 빠졌습니다 (빠진 수: {missing}, 이전 목록: {listed}, 시작: {date}). 예: {examples}. 분할이 다시 올라오거나 받아들일 때까지 목록을 거부하고 아무것도 저장하지 않습니다. |
 | `settings.splits.refusalKept` (new) | You chose to keep refusing on {date}. | 계속 거부하기로 선택함: {date} |
 | `settings.splits.refusalAccept` (new) | Accept the new list | 새 목록 받아들이기 |
 | `settings.splits.refusalKeep` (new) | Keep refusing | 계속 거부 |
@@ -739,8 +804,11 @@ Web, `apps/web/src/i18n/en.json` and `ko.json`:
 | Stored outcome, `failing`, release line, run-list fallback, wording, focus reload, takeover, comparisons | 0 (about 34 small `UPDATE`s per ticker per trading day, decision 1) |
 | Run-list fallback (decision 3) | +1 per closed-run ticker per run, only while a run list fails |
 | Look back to the last read (decision 17) | 0 extra requests; one longer answer after an outage (at most 180 days) |
+| A refused read (decision 9, owner's decision 5) | Still 3 scheduled reads a day, each 1 request. The answer grows by a day of rows each day of the refusal, up to 180 days (about 480 rows on the live list, one JSON answer of the same request) |
+| IB start-up pass while refusing (decision 9) | +1 read (1 request) per server start-up inside the IB start-up window, because the stored read time is behind (`calendarBehind`) |
 | Advance notice after every read (decision 18) | 0 (database only) |
 | "Accept" (decision 11) | +1 Nasdaq request per press |
+| The split notice (decision 24) | 0 |
 
 ## Lock and concurrency
 
@@ -778,26 +846,29 @@ the end.
 (`scripts/e2e-split-calendar-kit.ts`), tickers `RFZA` to `RFZM` plus a tracked one (`CHLT`, still on the owner's list), Monday 2027-11-08 to
 Tuesday 2027-11-09 (EST). `CHLT`'s entry is dated at least four trading days after 2027-11-09, so the candle run of step 6 looks for no factor of
 it. Its `split_calendar` rows, the settings key and `CHLT`'s candle rows (made again by step 6) are deleted at the end.
-1. **Mon 04:15.** The list gives 13 upcoming rows, all dated after 2027-11-10 (so none ages out during the story): stored, no state.
+1. **Mon 04:15.** The list gives 13 upcoming rows, all dated after 2027-11-10: stored, read time stored, no state.
 2. **Mon 12:15.** The list lacks 8 of them (`CHLT`'s among them) and adds `RFZN`.
-   - The result has `held` 8 of 13; `RFZN` is stored; the 8 keep `missed` 0; the read time is stored (R1).
+   - The result is `refused`, and nothing is stored (owner's decision 5): `RFZN` has no row, the 8 keep `missed` 0, and the read time is still
+     Monday 04:15's.
    - One `calendar-refusal-question` message carries two buttons `sc:a:<t1>` and `sc:k:<t1>`, with `CHLT` first among the examples.
-3. **Mon 20:15.** The same answer: no second question, and the token stays `t1`.
+3. **Mon 20:15.** The same answer: refused again, no second question, and the token stays `t1`.
 4. **Keep.** `t1`'s Keep is pressed (through `makeSplitCalendarActions` with the kit's send): reply `calendar-refusal-kept`; the board's
    `refusal.answer` is `keep`.
-5. **Tue 04:15.** The list also lacks `RFZA` and `RFZB` (two of the rows not held). The listed upcoming rows not held number 6 (fewer than
-   ten), so this is no new mass miss: `RFZA` and `RFZB` gain one miss each as usual, no question is sent, and the state stays `t1`. Growth of a
-   state, its new token and the old token's stale reply are unit-tested (decision 9, `apps/server/test/split-calendar-mass-miss.test.ts`).
-6. **Tue 08:03.** The candle run's daily message holds `bars-calendar-kept` and no stale line (the reads stored their times).
+5. **Tue 04:15.** The same answer: refused, nothing stored, no question.
+6. **Tue 08:03.** The candle run's daily message holds `bars-calendar-kept` and no stale line (the refusal line replaces it).
 7. **Stale.** A press with a made-up token replies `calendar-refusal-stale` and changes nothing. `POST /api/split-calendar/refusal` with it answers
    409 `stale`.
-8. **Accept.** Accept `t1` (the current token).
-   - One read runs at once (`asked` grows by one).
-   - The fake list is still step 5's. The 8 accepted keys gain one miss each and are out of the new mass-miss check (R2). The rows left for that
-     check are the 4 still listed with `missed` 0 (`RFZA` and `RFZB` now carry a miss), fewer than ten, so no new state forms.
-   - The state is gone, with no `calendar-refusal-ended`; the read time is stored; the reply is `calendar-refusal-accepted`. `RFZA` and `RFZB`,
-     lacking again, reach two misses and turn gone as usual.
-9. **Tue 12:15.** The same list: the 8 turn gone (`missed` 2). `CHLT`'s entry was announced, so one `calendar-split-gone` names it.
+8. **Accept.** Accept `t1` (the current token). The fake list is still step 2's.
+   - One fresh read runs at once (`asked` grows by one), skipping the mass-miss check (owner's decision 6).
+   - It is applied in full: `RFZN` is stored, the 8 gain one miss each, and the read time is stored.
+   - The state is gone, with no `calendar-refusal-ended`; the reply is `calendar-refusal-accepted` naming 8.
+9. **Tue 12:15.** The same list: the 8 turn gone (`missed` 2) and no question is sent, because they are no longer listed with `missed` 0, so they
+   cannot form the same question again. `CHLT`'s entry was announced, so one `calendar-split-gone` names it.
+
+The rest is unit-tested (decision 9, `apps/server/test/split-calendar-mass-miss.test.ts`):
+- the refusal's end by the splits listed again;
+- a new state replacing an old one, and the old token's stale reply;
+- the IB block under a refusal (`apps/server/test/split-calendar-refusal-ib.test.ts`).
 
 The stories that move: none expected.
 - The earlier split calendar stories' fake lists hold fewer than ten upcoming rows.
@@ -820,8 +891,13 @@ sections take it over the cap, they go in a new `docs/agentic_dev/testing/e2e-ca
 - **`docs/agentic_dev/shared/split-calendar.md`** (24,155 bytes):
   - "A read that lacks most of the listed entries is refused" moves to a new topic, `docs/agentic_dev/shared/split-calendar-refusal.md` ("Shared:
     The split calendar's refusal and the owner's answer": decisions 9 to 15, texts, routes, the state). Row added in the shared index.
-  - "Ratio texts", "A complete answer", "Applying an answer" (exempt, `asked_at`), "The repository's reads and marks" (`restore`), "The calendar
-    job" (look-back, queue, notice after every read), "The last read and stale" (future time) and "Known limits" are updated.
+  - "Ratio texts", "A complete answer", "Applying an answer" (`asked_at`), "The repository's reads and marks" (`restore`), "The calendar job"
+    (look-back, queue, the `refused` result, notice after every read), "The last read and stale" (future time) and "Known limits" are updated.
+  - The new topic carries decision 9's Known limits of a refused read.
+- **`docs/agentic_dev/strategies/ib/split-expected.md`**: one sentence in the block's section saying that a held entry under a refusal keeps
+  blocking (it stays open), linking the refusal topic.
+- **`docs/agentic_dev/shared/splits.md`**: "The split notice": the run line's way to answer, the line for runs that cannot be listed, and an
+  `alone` member that an IB run assumes being announced (decision 24).
 - **`docs/agentic_dev/shared/split-decisions.md`**: `ratiosDifferTold`, `holdContext`'s `restartedOn`, the takeover of the decision messages.
 - **`docs/agentic_dev/shared/candles-ui.md`**: the status route reads the stored outcome; `failing`; the restart route's one-row read; the focus
   reload.
@@ -845,13 +921,16 @@ sections take it over the cap, they go in a new `docs/agentic_dev/testing/e2e-ca
 - Deploy at any time. The new states fill in from the first candle run after the restart (until then rows read as after any restart).
 - **The first split calendar read after the deploy** may send the refusal question, if Nasdaq's list is dropping most of its rows at that moment
   (`docker logs <container> 2>&1 | grep 'read refused'` before deploying shows whether it was). Answer it in Telegram or on the Settings page.
+  Until it is answered, or the splits are listed again, nothing from the list is stored and the calendar reads stale (decision 9's Known limits).
+  So answer it on the day it comes.
+- The split notice's IB line gains how to answer (decision 24). No stored data changes.
 - `hold`'s hand-written statement changes: after the deploy, a held ticker (if any) is the first real run of it on `mariadb:11.4`. The log's
   `[price-bars] terms changed, ticker held` line with no SQL error is the check.
 - The Korean of the new texts goes to the owner's review (#224).
 
 ## Size
 
-About 8 tasks (subagent-sized), one group, in this order:
+About 9 tasks (subagent-sized), one group, in this order:
 1. Migration 0043, the repository (`recordOutcome`, `withSource`, `clearReleased`, the `released_at` stamps in `release`, `hold` and `restart`,
    `status(ticker?)`), the fakes; DB and SQL-pin tests.
 2. The job: record the outcome, `tickerList` in its own file with `runsFailed` and labels, the run-list fallback; `barState`'s `failing`,
@@ -859,24 +938,30 @@ About 8 tasks (subagent-sized), one group, in this order:
 3. The daily notice: `bars-failing`, `bars-released` with its clear, the `bars-no-candles` wording; tests.
 4. The reader: `scaled` and the format check, `fromOf`, the notice after every read, `asked_at` on restore and back from gone, `calendarStale`'s
    future, `ratiosDifferTold`, `holdContext`'s restart, the decisions takeover; tests.
-5. The refusal: the state and `judgeRead`, `applyAnswer`'s `exempt`, the queue, the question and its buttons, the bot's `sc:` route,
-   `makeSplitCalendarActions` and `answerRefusal`, the replies, the ended and applied broadcasts, the daily lines; tests.
-6. The web: the refusal banner and its route, the `failing` label and the neutral label, the restarted context text, the focus reload; tests.
-7. The two smoke stories, and the demo seed's H, I and states.
-8. The agent docs (the two splits), the followups (the owner's checklist, 191.8's note), the design record.
+5. The refusal: the state and `judgeRead` (a refused read stores nothing, the end by listing again, the full apply on Accept), the queue, the
+   question and its buttons, the bot's `sc:` route, `makeSplitCalendarActions` and `answerRefusal`, the replies, the ended and applied broadcasts,
+   the daily lines, and the IB block test; tests.
+6. The split notice (decision 24): `alone` members an IB run assumes are announced, the runs-unknown line, the answer hint; tests.
+7. The web: the refusal banner and its route, the `failing` label and the neutral label, the restarted context text, the focus reload; tests.
+8. The two smoke stories, and the demo seed's H, I and states.
+9. The agent docs (the two splits), the followups (the owner's checklist, 191.8's note), the design record.
 
 ## Left open
 
-- **What "Keep refusing" keeps** is settled by the controller's call R3: a refused read stores the new entries the list gives, and only the
-  missing keys are held back, uncounted (decision 9). Cost if wrong: a broken page's new rows are stored.
+- **MR and VR split pause (the next group, owner's decision 4).** Mean reversion and Value Rebalancing have no split handling. A run of theirs on a
+  ticker with a held, or any listed, split is not paused. The next group designs it: pause on the split's day, confirm or adjust, resume.
+- **A refused read stores nothing** (owner's decision 5). Its Known limits are in decision 9: new splits are not learned while refusing, the calendar
+  reads stale, each IB start-up makes one extra read, and each read asks further back, up to 180 days.
 - **The question is not repeated** while a state lasts (decision 10). The daily line and the Settings page are the reminders, and there is no daily
   line on weekends.
 - **A ticker that starts failing after the day's candle message** is named the next day (decision 2). A release after it is also named the next day
   (decision 6).
 - **A hold that never got told** can be told as "recovered" (decision 6).
-- **Keys that age out of a refusal** (R1 (c)): a held key leaves the state once its day is before today. From then on it is an ordinary past
-  entry, so a later read that lacks it counts its miss and can make it gone; an announced split that did happen can then be told gone a day or two
-  after its day (decision 9). A state lasts at most until its latest key's day.
+- **A held split never ages out** (owner's decision 4). A refusal whose held split was truly postponed, or fell before the 180-day reach, lasts
+  until the owner accepts. Meanwhile an IB run on that ticker stays blocked from the split's day on, unless the provider records the split or the
+  owner answers or dismisses it on the run.
+- **A split notice whose broadcast fails** is not sent again. An active run's next orders message carries the split with its button; a paused run's
+  comes at its resume (decision 24).
 - **196.5** (a quiet fortnight counts as unreadable), **196.7** (an entry over 14 days past never turns gone) and **196.10's** day-passed entry are
   Known limits.
 - **197.x left**: the run lists read twice per advance notice; `calendar-no-run` overlapping `split-recorded-none` (G12); `checkLog` validating only
