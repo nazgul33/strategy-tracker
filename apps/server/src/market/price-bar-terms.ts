@@ -5,7 +5,7 @@ export interface TermsComparison {
   differed: number
   factorPpm: number | null
   first: { key: number | string; stored: bigint; fetched: bigint } | null
-  /** The day of the newest entry that differs; null when none does. */
+  /** The day the figures come from: the newest carrying day whose own entries mostly moved, else the newest carrying day, else the newest moved day (null when nothing moved). */
   through: ISODate | null
 }
 
@@ -28,8 +28,10 @@ export const MIN_DIFFERED = 3
  * `MIN_DIFFERED` did (`dayOf` gives an entry's day); a revision dated after the change does not outvote it, and one or two
  * corrected entries carry nothing.
  *
- * When some day carries, the figures are those of the newest carrying day: `through` is that day, `compared` and `differed` count
- * the entries dated on or before it, `factorPpm` is the median of fetched * 1_000_000 / stored among its moved entries (the lower
+ * When some day carries, the figures are those of the newest carrying day whose own compared entries mostly moved (more than half
+ * of the ones dated that day; the newest carrying day when none qualifies, so that one revised entry after the change does not
+ * pull `through` past the day of the change): `through` is that day, `compared` and `differed` count the entries dated on or
+ * before it, `factorPpm` is the median of fetched * 1_000_000 / stored among its moved entries (the lower
  * middle one of an even count). When none does, they are those of the newest moved day: `through` is it (null when nothing
  * moved), `compared` counts the entries up to it (all of them when nothing moved), `differed` and `factorPpm` cover every moved
  * one. Either way `first` is the moved entry with the smallest key, and the figures that carry satisfy `termsMoved`.
@@ -49,10 +51,14 @@ export function compareTerms<K extends number | string>(
   const upTo = (day: ISODate) => ({ compared: days.filter((d) => d <= day).length, moved: movedOnes.filter((e) => e.day <= day) })
   const movedDays = [...new Set(movedOnes.map((e) => e.day))].sort()
   let through: ISODate | null = movedDays.length === 0 ? null : movedDays[movedDays.length - 1]!
+  let carrying: ISODate | null = null
   for (const day of movedDays.slice().reverse()) {
     const { compared, moved } = upTo(day)
-    if (moved.length * 2 > compared && moved.length >= MIN_DIFFERED) { through = day; break }
+    if (moved.length * 2 <= compared || moved.length < MIN_DIFFERED) continue
+    carrying ??= day
+    if (movedOnes.filter((e) => e.day === day).length * 2 > days.filter((d) => d === day).length) { carrying = day; break }
   }
+  if (carrying !== null) through = carrying
   const scope = through === null ? { compared: days.length, moved: movedOnes } : upTo(through)
   const factors = scope.moved.map((e) => (e.now * 1_000_000n) / e.was).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
   const factorPpm = factors.length === 0 ? null : Number(factors[Math.floor((factors.length - 1) / 2)]!)

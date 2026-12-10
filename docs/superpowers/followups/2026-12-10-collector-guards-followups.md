@@ -22,6 +22,7 @@ Issues (checked against the issue bodies on 2026-12-10; the token cannot comment
 - **A split listed late gets one `60d`** (196.8; Task 3, `b6ef844`): `listedLate` and `unmarkForLateEntry` (`apps/server/src/pipeline/price-bars-late.ts`), called by `serveTicker`; `CalendarFactor.firstSeenAtMs` from `calendarFactorsOf`. Tests: `apps/server/test/price-bars-job-late-entry.test.ts` (an entry listed late unmarks once and asks `60d`; an entry listed in time, an entry whose day was still in the `5d` window, a ticker with no stored candle, before 08:00, a throwing calendar, no `calendarFactors` do not), `apps/server/test/wire-price-bars.test.ts` (the first sight reaches the factor).
 - **`store` asks for REPEATABLE READ and its retry is tested** (Task 4, `6e4b9a2`): `retryDeadlocks` moved to `apps/server/src/db/retry-deadlocks.ts`; `store`'s transaction passes `isolationLevel: 'repeatable read'`. Tests: `apps/server/test/retry-deadlocks.test.ts` (four deadlocks then success; five throws; a non-deadlock error at once; a deadlock wrapped as a cause; the back-off for attempts 1 to 4) and `apps/server/test/db-price-bars-isolation.test.ts` (a pool of one connection whose session default is READ COMMITTED: a split insert stays pending while `store` waits, so the gap lock is held; red without the option).
 - **The smoke's CNDC step 13** (`scripts/e2e-price-bars-holds.ts`, Task 2): it asserted that the hold stays after a late split report; it now shows the release: the 08:03 `60d` releases CNDC and stores, the new log line, every candle in the provider's terms, and the next morning's single `bars-released` line.
+- **Final-review fixes**: (1) `compareTerms` takes `through` and the figures from the newest carrying day whose own candles mostly moved, else the newest carrying day (a revised candle after the change had become `through`, which kept the hold past the split); tests: `apps/server/test/price-bar-terms-carry.test.ts` ("a revised candle after the change does not pull through past it", "when no carrying day mostly moved, the newest carrying day is through", "the factor is the median of the moved candles dated up to the chosen day only"), `apps/server/test/price-bars-hold-through.test.ts` ("a 5d answer holds with the day before the split; a later 60d with one candle after it revised keeps held_through there"); `price-bars-hold-majority.test.ts`'s "11 of 20" now expects the figures of 12-14. (2) Decision 4's release needs `finished.length > 0` and a hold day before `rangeStart(range, today)` (the range's own window, which is `60d`'s for the 30-minute ask), and sets `held = false`; tests in `apps/server/test/price-bars-hold-adjusted.test.ts` ("a 60d answer with no finished candle keeps the hold", "a 60d answer whose window still reaches the held days keeps the hold"; its held days moved to September and October so the window has left them). (3) The stale comments of `TermsComparison.through` and `held_through`. (4) The half rule is tested at 6 and 7 of 12, off `MIN_DIFFERED` (`price-bar-terms.test.ts`). (5) `db-price-bars-isolation.test.ts` settles its in-flight promises and ends the pool with `pool?.end()`.
 
 ## Tests changed in Task 1, and why
 
@@ -75,13 +76,13 @@ Deferred findings of the task reviews, for the owner to see (none changes behavi
 
 ## Verification
 
-Run from the repo root on 2026-12-10 at the head of this group (the agent docs checker runs inside `bun test`):
+Run from the repo root on 2026-12-10 at the head of this group, after the final-review fixes (the agent docs checker runs inside `bun test`):
 
 | Run | Result |
 | --- | --- |
-| `bun test` | 8964 pass, 457 skip, 0 fail (9421 tests across 998 files) |
+| `bun test` | 8970 pass, 457 skip, 0 fail (9427 tests across 998 files) |
 | `bun run typecheck` | clean |
-| `TEST_DATABASE_URL=mysql://root:test@127.0.0.1:3307/st_test bun test` | 9358 pass, 0 fail (9358 tests across 998 files) |
+| `TEST_DATABASE_URL=mysql://root:test@127.0.0.1:3307/st_test bun test` | 9364 pass, 0 fail (9364 tests across 998 files) |
 | `TEST_DATABASE_URL=mysql://root:test@127.0.0.1:3307/st_test bun scripts/e2e.ts` | e2e OK, 1664 assertions passed (G11b ended at 1662; step 13's two new checks) |
 
 ## The PR's closing list, with evidence

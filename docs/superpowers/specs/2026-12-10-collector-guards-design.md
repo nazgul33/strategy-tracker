@@ -170,6 +170,8 @@ Worked examples for the tests:
 - **189.9.** The oldest compared day has one compared candle and it moved; every other candle agrees. Today: `through` = that day, compared 1,
   differed 1, moved (held). After: no day carries (1 < 3); not moved, one "revised candles" line, stored.
 
+**Amended in the build (final review).** The newest carrying day is now the newest carrying day whose own compared candles mostly moved (more than half of that day's), the newest carrying day only when none does: in a wide answer every day after the change carries while the moved candles stay a majority, so one candle revised by 10% on a later day would become `through`, keep the hold past the change (`hold()` keeps the later day), lose its `calendar`/`lagging` explanation and never meet decision 4's reach. Decision 4's release also needs finished candles in the answer and the hold's day before `rangeStart(range, today)`, since an empty answer or a window that still holds the days says nothing of them.
+
 ### 2. The collector's line is 1.1 (196.9, 189.3, the line of 1.4; C1)
 
 A new predicate beside `differs` in `price-bar-terms.ts` (name the builder's, for example `shifted`): two prices are in other terms when one is

@@ -24,12 +24,14 @@ describe('compareTerms', () => {
   })
 
   test('exactly half differing is not moved, more than half is', () => {
-    const stored = m([1, 100_000n], [2, 100_000n], [3, 100_000n], [4, 100_000n])
-    const half = compareTerms(stored, m([1, 50_000n], [2, 50_000n], [3, 100_000n], [4, 100_000n]))
-    expect(half).toMatchObject({ compared: 4, differed: 2 })
+    const keys = Array.from({ length: 12 }, (_, i) => i + 1)
+    const stored = m(...keys.map((k): [number, bigint] => [k, 100_000n]))
+    const fetchedWith = (moved: number) => m(...keys.map((k): [number, bigint] => [k, k <= moved ? 50_000n : 100_000n]))
+    const half = compareTerms(stored, fetchedWith(6))
+    expect(half).toMatchObject({ compared: 12, differed: 6 })
     expect(termsMoved(half)).toBe(false)
-    const most = compareTerms(stored, m([1, 50_000n], [2, 50_000n], [3, 50_000n], [4, 100_000n]))
-    expect(most).toMatchObject({ compared: 4, differed: 3 })
+    const most = compareTerms(stored, fetchedWith(7))
+    expect(most).toMatchObject({ compared: 12, differed: 7 })
     expect(termsMoved(most)).toBe(true)
   })
 

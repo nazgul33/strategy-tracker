@@ -168,9 +168,13 @@ export async function collectBars(ticker: string, size: BarSize, range: CollectR
       const upTo = <V>(m: ReadonlyMap<number, V>) => new Map([...m].filter(([startAt]) => through === null || dayOf(startAt) <= through))
       const a = agreement(upTo(storedPast), upTo(fetchedPast))
       if (a.compared === 0) {
-        // a `60d` is the widest 30-minute answer: when it holds none of the held days no answer will, so a recorded split that adjusted
-        // them may end the hold. A `5d` that compares nothing keeps it (the held days may be in the `60d`)
-        if (range === '5d' || !(await releasedByRecordedSplit(ticker, size, range, deps))) {
+        // a `60d` is the widest 30-minute answer: when it has finished candles and its window starts after the held days, they left it
+        // and no answer will hold them, so a recorded split that adjusted them may end the hold. Otherwise (a `5d`, an empty answer, held
+        // days still inside the window) the hold is kept: the held days may be in a wider answer
+        const left = range !== '5d' && finished.length > 0 && through !== null && through < rangeStart(range, today)
+        if (left && (await releasedByRecordedSplit(ticker, size, range, deps))) {
+          held = false
+        } else {
           console.warn(`[price-bars] hold kept, answer compares no candle of the held days (through ${through ?? 'any day'}):`, `${ticker} ${size} ${range}`)
           return 'terms-changed'
         }

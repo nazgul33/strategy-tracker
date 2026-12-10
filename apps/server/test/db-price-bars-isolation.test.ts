@@ -24,7 +24,7 @@ describeIf('store keeps its split guard on a connection whose session level is R
     pool.on('connection', (c) => { c.query('SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED') })
     readCommitted = drizzle(pool, { schema: s, mode: 'default' })
   })
-  afterAll(async () => { await pool.end() })
+  afterAll(async () => { await pool?.end() })
 
   const used: string[] = []
   afterEach(async () => {
@@ -60,11 +60,12 @@ describeIf('store keeps its split guard on a connection whose session level is R
     await blockerReady
 
     const storing = getPriceBarRepos(readCommitted).priceBarRepo.store(ticker, '30m', [candle('2026-12-15', 0)], '2026-12-15', '')
+    let splitting: Promise<void> | undefined
     try {
       for (let i = 0; i < 100 && !(await insertRunning(ticker)); i++) await Bun.sleep(20)
       expect(await insertRunning(ticker)).toBe(true)
 
-      const splitting = (async () => { await db.insert(s.priceSplits).values({ ticker, effectiveOn: '2026-12-16', numerator: 2, denominator: 1, source: 'provider' }) })()
+      splitting = (async () => { await db.insert(s.priceSplits).values({ ticker, effectiveOn: '2026-12-16', numerator: 2, denominator: 1, source: 'provider' }) })()
       expect(await Promise.race([splitting, never(300)])).toBe('pending')
       release()
       await blocker
@@ -72,6 +73,7 @@ describeIf('store keeps its split guard on a connection whose session level is R
       await splitting
     } finally {
       release()
+      await Promise.allSettled([blocker, storing, splitting])
     }
   })
 })
