@@ -149,7 +149,7 @@ export function makeSplitNotice(deps: SplitNoticeDeps): (split: NewPriceSplit, c
         older: ctx.older, noneAffected: affected === 0 && ibOnTicker.length + otherOnTicker.length > 0,
       }
     } catch (e) {
-      // The split is recorded and the prices are refreshed either way: say that much.
+      // The split is recorded either way (the head says whether the stored prices were refreshed): say that much.
       console.error('[splits] split notice: the runs could not be listed:', ticker, split.effectiveOn, String(e))
     }
     // The renderer is outside the `try`: a failure in it is not "the runs could not be listed".

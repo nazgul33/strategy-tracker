@@ -10,6 +10,8 @@ const view = (o: Partial<SplitRecordedView> = {}): SplitRecordedView => ({
 
 const HEAD_EN = 'TQQQ: the provider reports a 2-for-1 split on 2026-12-08. The stored prices were refreshed.'
 const HEAD_KO = 'TQQQ: 가격 제공처가 2026-12-08에 2대 1 분할을 보고했습니다. 저장된 가격을 새로 받았습니다.'
+const PLAIN_HEAD_EN = 'TQQQ: the provider reports a 2-for-1 split on 2026-12-08. No stored price is dated before it, so none changed.'
+const PLAIN_HEAD_KO = 'TQQQ: 가격 제공처가 2026-12-08에 2대 1 분할을 보고했습니다. 그 이전 날짜의 저장된 가격이 없어 바뀐 가격은 없습니다.'
 const REPLACED_EN = 'TQQQ: the provider now reports a 2-for-1 split on 2026-12-08. It replaces the split entered by hand. The stored prices were refreshed.'
 const REPLACED_KO = 'TQQQ: 가격 제공처가 이제 2026-12-08의 2대 1 분할을 보고합니다. 직접 입력한 분할을 대체했고, 저장된 가격을 새로 받았습니다.'
 const HINT_EN = ' Answer on the run\'s page, or with "Split as assumed" under its next orders message.'
@@ -121,12 +123,16 @@ describe('renderSplitRecorded: refreshed or not, a corrected ratio, older splits
   const AMENDED_PLAIN_EN = 'TQQQ: the provider now reports the split of 2026-12-08 as 2-for-1; it was recorded as 3-for-2. The record was corrected; no stored price is dated before it.'
   const AMENDED_PLAIN_KO = 'TQQQ: 가격 제공처가 이제 2026-12-08의 분할을 2대 1(으)로 보고합니다. 기록되어 있던 비율: 3대 2. 기록을 바로잡았습니다. 그 이전 날짜의 저장된 가격은 없습니다.'
 
-  test('refreshed absent or true renders as today; false uses the plain head of a replacing record', () => {
+  test('refreshed absent or true renders as today; false uses the plain head, of a plain record and of a replacing record', () => {
     expect(renderSplitRecorded(view({ refreshed: true }), 'en')).toBe([HEAD_EN, NONE_EN].join('\n'))
     expect(renderSplitRecorded(view({ replacedOwner: true, refreshed: true }), 'ko')).toBe([REPLACED_KO, NONE_KO].join('\n'))
     expect(renderSplitRecorded(view({ replacedOwner: true, refreshed: false }), 'en')).toBe([PLAIN_EN, NONE_EN].join('\n'))
     expect(renderSplitRecorded(view({ replacedOwner: true, refreshed: false }), 'ko')).toBe([PLAIN_KO, NONE_KO].join('\n'))
-    expect(renderSplitRecorded(view({ refreshed: false }), 'en')).toBe([HEAD_EN, NONE_EN].join('\n'))
+    expect(renderSplitRecorded(view({ refreshed: false }), 'en')).toBe([PLAIN_HEAD_EN, NONE_EN].join('\n'))
+    expect(renderSplitRecorded(view({ refreshed: false }), 'ko')).toBe([PLAIN_HEAD_KO, NONE_KO].join('\n'))
+    expect(renderSplitRecordedHead(view({ refreshed: false }), 'en')).toBe(PLAIN_HEAD_EN)
+    expect(renderSplitRecordedHead(view({ refreshed: false }), 'ko')).toBe(PLAIN_HEAD_KO)
+    expect(renderSplitRecordedHead(view({}), 'en')).toBe(HEAD_EN)
   })
 
   test('an amendment has its own heads, with and without a refresh', () => {

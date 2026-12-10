@@ -30,14 +30,15 @@ export interface SplitRecordedView {
 export const runList = (runs: Run[]): string => runs.map((r) => `#${r.id} ${r.name}`).join(', ')
 
 /** The first line of the notice: what the provider reported, whether it corrected a ratio or replaced a split entered by hand, and whether the prices were refreshed.
- * A plain record (not replaced, not amended) always comes with a refresh: the recorder runs nothing for one with no stored price before it. */
+ * A record with no stored price before it (`refreshed` false) has a plain head for each of the three kinds; an absent `refreshed` reads as refreshed. */
 export function renderSplitRecordedHead(
   v: Pick<SplitRecordedView, 'ticker' | 'effectiveOn' | 'numerator' | 'denominator' | 'replacedOwner' | 'refreshed' | 'amendedFrom'>, lang: Lang,
 ): string {
   const refreshed = v.refreshed !== false
   const key = v.amendedFrom
     ? (refreshed ? 'split-amended-head' : 'split-amended-head-plain')
-    : v.replacedOwner ? (refreshed ? 'split-recorded-head-replaced' : 'split-recorded-head-replaced-plain') : 'split-recorded-head'
+    : v.replacedOwner ? (refreshed ? 'split-recorded-head-replaced' : 'split-recorded-head-replaced-plain')
+      : (refreshed ? 'split-recorded-head' : 'split-recorded-head-plain')
   return t(key, lang, {
     ticker: v.ticker, num: v.numerator, den: v.denominator, date: v.effectiveOn,
     oldNum: v.amendedFrom?.numerator ?? 0, oldDen: v.amendedFrom?.denominator ?? 0,
