@@ -1,7 +1,7 @@
 # Shared: Run split holds
 Scope: the split hold of a mean reversion (MR) or Value Rebalancing (VR) run: the tables that keep the owner's answers and the questions asked, their repository and fakes, and the settings key that says from which day a split can hold a run. Infinite Buying is not part of it.
 Read with: [splits.md](splits.md), [split-calendar.md](split-calendar.md), [settings.md](settings.md), [migrations.md](migrations.md).
-Main code: `apps/server/src/db/schema-run-splits.ts`, `apps/server/src/db/repos-run-splits.ts`, `apps/server/src/domain/run-split-types.ts`, `apps/server/src/wire/split-hold-from.ts`
+Main code: `apps/server/src/db/schema-run-splits.ts`, `apps/server/src/db/repos-run-splits.ts`, `apps/server/src/domain/run-split-types.ts`, `apps/server/src/domain/run-split-hold.ts`, `apps/server/src/domain/run-split-prefill.ts`, `apps/server/src/wire/split-hold-from.ts`
 
 ## The answers and asks tables
 Two shared tables (migration `0044`). `run_split_answers` has one row per run and split day: `id`, `run_id` (a `strategy_runs` id), `ticker`, `effective_on` (the split's day), `numerator` and `denominator` (the ratio answered; for `none` the listed one), `kind` (`confirmed`, `edited`, `none` or `auto`), `shares_after` (INT, null for `none`), `cash_in_lieu_cents` (BIGINT, default 0), `shares_before` (INT, the balance the pre-fill was computed from), `state_before` (MEDIUMTEXT, MR only: the bucket layout and cash the answer replaced, kept for the take-back) and `created_at`; the unique index `run_split_answers_run_day_idx` on (`run_id`, `effective_on`) lets a run answer a split once. `run_split_asks` has one row per run and split day (primary key `run_id`, `effective_on`; `asked_at`): the question was sent. No row of either table is ever written by a fill, an order or a cycle, and no stored fill, order or cycle row is rewritten by an answer.
@@ -20,3 +20,21 @@ Two shared tables (migration `0044`). `run_split_answers` has one row per run an
 - Code: `apps/server/src/wire/split-hold-from.ts` (`ensureSplitHoldFrom`), `apps/server/src/domain/run-split-types.ts` (`SPLIT_HOLD_FROM`), `apps/server/src/main.ts` (`main`)
 - Tests: `apps/server/test/split-hold-from.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-10-mr-vr-split-pause-design.md` (call C2)
+
+## Which splits hold a run
+`applyingSplits` lists the splits that apply to a run, oldest first; `splitHoldOf` answers the oldest one without an answer (`HeldSplit`: `effectiveOn`, ratio, `recorded`, `source`), null when none. A closed run, a missing `splitHoldFrom`, a split whose trading day (`tradingDayOf`: the day, or the next trading day) is before `splitHoldFrom`, and a split dated on or before the run's creation day (`createdAt` day) apply nothing; a paused run is held like an active one. A split row of either source counts (`recorded` is true only for a provider row) when dated on or before today. A calendar entry counts only when open (`isOpen`), both ratio parts are whole numbers of at least 1, its day is on or before today and no split row is near it (`answeredBy`), so a row and an entry near each other are one split: the row's day and ratio. An answer covers a split when its day is `near` the split's trading day (three trading days either way), whatever its ratio (`answerFor`). `loadSplitHold` reads the ticker's splits and entries, the settings and the run's answers afresh and answers the hold with the answers and splits it read.
+- Code: `apps/server/src/domain/run-split-hold.ts` (`applyingSplits`, `splitHoldOf`, `answerFor`, `tradingDayOf`, `loadSplitHold`, `HeldSplit`, `SplitHoldRun`, `SplitHoldRepos`)
+- Tests: `apps/server/test/run-split-hold.test.ts`
+- Spec: `docs/superpowers/specs/2026-12-10-mr-vr-split-pause-design.md` (decision 1, calls C1, C10)
+
+## The pre-fill
+`splitPrefill` gives the answer the owner confirms: `sharesAfter` is `floor(sharesBefore * n / d)` and the cash in lieu is the fraction `(sharesBefore * n mod d) / d` of a share at the last close in the new terms, in whole cents, half up (`roundDiv`). A close dated before the split that the provider has not recorded is in the old terms and is multiplied by d / n first; no close gives 0 cash.
+- Code: `apps/server/src/domain/run-split-prefill.ts` (`splitPrefill`)
+- Tests: `apps/server/test/run-split-prefill.test.ts`
+- Spec: `docs/superpowers/specs/2026-12-10-mr-vr-split-pause-design.md` (decision 3, call C2)
+
+## Closes through an answer
+`closeThroughAnswers` puts a stored close into the terms of a day: for each answer that is not `none`, has no provider row near its day and satisfies `close.date < effectiveOn <= day`, the close is multiplied by d / n (the owner case of `ibCloseAt`).
+- Code: `apps/server/src/domain/run-split-prefill.ts` (`closeThroughAnswers`)
+- Tests: `apps/server/test/run-split-prefill.test.ts`
+- Spec: `docs/superpowers/specs/2026-12-10-mr-vr-split-pause-design.md` (call C9)
