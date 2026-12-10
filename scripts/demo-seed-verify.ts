@@ -27,7 +27,7 @@ export async function verify(s: Shared, made: Made[], app: ReturnType<typeof cre
   const listed = (l: string) => list.find((r) => r.id === byLabel.get(l)!.id)
   const dash = await get('/dashboard')
   const ibGroup = dash.groups[2]
-  check(list.length === 7, 'the runs list holds the seven runs')
+  check(list.length === 9, 'the runs list holds the nine runs')
 
   // A
   {
@@ -110,7 +110,7 @@ export async function verify(s: Shared, made: Made[], app: ReturnType<typeof cre
     check(row !== undefined && row.shares === d.books.shares && row.cashCents === d.books.cashCents + d.books.surplusCents && row.waiting === d.pendingCount + d.waitingCount,
       `dashboard ${l}: ${d.books.shares} sh, cash ${centsS(row?.cashCents ?? 0)}, waiting ${row?.waiting} (${d.pendingCount} days + ${d.waitingCount} rows)`)
   }
-  check(ibGroup.runs.length === 6 && dash.closesBehind === false, 'dashboard: six active IB runs, closes up to date')
+  check(ibGroup.runs.length === 8 && dash.closesBehind === false, 'dashboard: eight active IB runs, closes up to date')
   await verifyScreenshots(s, byLabel.get('G')!, get, raw, listed('G'))
 }
 const rowKind = (d: any, kind: string): string => d.rows.find((r: any) => r.kind === kind)?.outcome
