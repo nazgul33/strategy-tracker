@@ -70,6 +70,24 @@ describe('collectBars, a held ticker is released only by candles dated on or bef
   })
 })
 
+describe('collectBars, a small-factor block on the oldest held day', () => {
+  test('196.16: a 1.25 block on the oldest held day keeps the hold', async () => {
+    const t = setup()
+    t.seed(['2026-12-09', '2026-12-10', '2026-12-11', '2026-12-14'].flatMap((d) => day(d, 13, WHOLE)))
+    await t.f.priceBarRepo.tickers.hold(TICKER, { compared: 39, differed: 39, factorPpm: 800_000, through: '2026-12-11' })
+    const revised = day('2026-12-14', 13, WHOLE)
+    revised[5] = at('2026-12-14', 5, 2n * WHOLE)
+    // the oldest held day comes back at 0.8 (a 1.25 block), the two later held days equal, one candle after the day kept at twice
+    t.intraday.bars = [...day('2026-12-09', 13, 160_000n), ...day('2026-12-10', 13, WHOLE), ...day('2026-12-11', 13, WHOLE), ...revised]
+    expect(await t.collect()).toBe('terms-changed')
+    expect(await isHeld(t)).toBe(true)
+    expect(t.stored()).toHaveLength(52)
+    expect(t.closes()).toEqual(Array(52).fill(WHOLE))
+    expect(t.warnings).toHaveLength(1)
+    expect(t.warnings[0]).toContain('compared 13 differed 13 factor 800000')
+  })
+})
+
 describe('collectBars, an answer that holds nothing to compare', () => {
   test('a literally empty answer for a held ticker with old candles: terms-changed and still held, with a 5-day and a 60-day range', async () => {
     for (const range of ['5d', '60d'] as const) {

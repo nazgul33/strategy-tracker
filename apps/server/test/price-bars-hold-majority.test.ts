@@ -67,23 +67,24 @@ describe('collectBars, a hold starts only when most of the compared candles move
 
   test('one stored candle in the 5-day overlap that differs holds the ticker; a 60-day answer that overlaps 40 stored candles releases it', async () => {
     const t = setup()
-    // 39 older candles, and the one that the 5-day answer overlaps
+    // 39 older candles, and the three that the 5-day answer overlaps (three, not one: fewer than MIN_DIFFERED moved candles are revisions)
     const older = [...day('2026-11-18', 13), ...day('2026-11-19', 13), ...day('2026-11-20', 13)]
-    t.seed([...older, at('2026-12-15', 0, WHOLE)])
-    t.intraday.bars = [at('2026-12-15', 0, SIXTY_PERCENT), at('2026-12-15', 1, SIXTY_PERCENT)]
+    t.seed([...older, ...day('2026-12-15', 3)])
+    t.intraday.bars = [...day('2026-12-15', 3, SIXTY_PERCENT), at('2026-12-15', 3, SIXTY_PERCENT)]
     expect(await t.collect()).toBe('terms-changed')
-    expect(await hold(t)).toMatchObject({ compared: 1, differed: 1, factorPpm: 600_000 })
-    expect(t.stored()).toHaveLength(40)
+    expect(await hold(t)).toMatchObject({ compared: 3, differed: 3, factorPpm: 600_000 })
+    expect(t.stored()).toHaveLength(42)
 
-    t.intraday.bars = [...older, at('2026-12-15', 0, SIXTY_PERCENT), at('2026-12-15', 1, WHOLE)]
+    // the 60-day answer overlaps 42 stored candles, of which two come back revised: below the minimum
+    t.intraday.bars = [...older, at('2026-12-15', 0, SIXTY_PERCENT), at('2026-12-15', 1, SIXTY_PERCENT), at('2026-12-15', 2, WHOLE), at('2026-12-15', 3, WHOLE)]
     expect(await t.collect('30m', '60d')).toBe('stored')
     expect((await t.f.priceBarRepo.tickers.get(TICKER))?.held).toBe(false)
     expect(await hold(t)).toBeNull()
-    expect(t.stored()).toHaveLength(41)
+    expect(t.stored()).toHaveLength(43)
     expect(t.stored().find((r) => r.startAt === candle('2026-12-15', 0).startAt)!.close).toBe(WHOLE)
     expect(t.warnings).toHaveLength(2)
     expect(t.warnings[1]).toContain('revised')
-    expect(t.warnings[1]).toContain('compared 40')
+    expect(t.warnings[1]).toContain('compared 42')
   })
 
   // the candles of `twenty()` that come back at half: the first `n` of 2026-12-14 and, when `last`, the first of 2026-12-15
@@ -92,7 +93,8 @@ describe('collectBars, a hold starts only when most of the compared candles move
   test('exactly half of the compared candles differing is stored', async () => {
     const t = setup()
     t.seed(twenty())
-    t.intraday.bars = halved(9, true) // 9 of 12-14 and the first of 12-15: the newest difference is on the last day, so all 20 count
+    // 6 of the 13 of 12-14 and 4 of the 7 of 12-15: neither day has more than half of its candles up to it moved, and all 20 count
+    t.intraday.bars = twenty().map((b, i) => (i < 6 || (i >= 13 && i < 17) ? at(b.tradeDate, i % 13, HALF) : b))
     expect(await t.collect()).toBe('stored')
     expect((await t.f.priceBarRepo.tickers.get(TICKER))?.held ?? false).toBe(false)
     expect(t.closes()).toEqual(Array(20).fill(WHOLE))

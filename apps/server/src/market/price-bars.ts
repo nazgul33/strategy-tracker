@@ -113,9 +113,10 @@ export async function collectBars(ticker: string, size: BarSize, range: CollectR
 
     const finished = finishedBars(answer.bars, askedAt)
 
-    // Guard 4: the candles of the past the app holds already, in the terms the stored ones are in now. When most of the ones up
-    // to the newest that differs come back in other terms the ticker is held (stored, so that a restart keeps it) until the
-    // provider's prices and the stored candles agree again; a few that differ are revisions, which the stored candles do not take.
+    // Guard 4: the candles of the past the app holds already, in the terms the stored ones are in now. When, up to any one day, most
+    // of the candles come back in other terms (by a factor of 1.1 or more, and three candles at least) the ticker is held (stored,
+    // so that a restart keeps it) until the provider's prices and the stored candles agree again; a few that differ are revisions,
+    // which the stored candles do not take.
     const lastFinishedDay = prevTradingDay(today)
     const past = finished.filter((b) => b.tradeDate <= lastFinishedDay)
     const storedCloses = await priceBarRepo.closesOn(ticker, size, finished.map((b) => b.startAt))
@@ -124,7 +125,7 @@ export async function collectBars(ticker: string, size: BarSize, range: CollectR
     const storedPast = new Map(past.filter((b) => storedCloses.has(b.startAt)).map((b) => [b.startAt, storedCloses.get(b.startAt)!]))
     const fetchedPast = new Map(past.map((b) => [b.startAt, b.close]))
 
-    // The splits the calendar lists: a split of a factor under 1.4 moves no candle past the line below, but is just as much a change
+    // The splits the calendar lists: a split of a factor under 1.1 moves no candle past the line below, but is just as much a change
     // of terms. Looked for after guard 1, so that a split the answer reported (recorded, the stored candles adjusted) is not listed.
     for (const entry of await deps.calendarFactors(ticker, today)) {
       const shown = calendarShown(storedPast, fetchedPast, dayOf, entry)
@@ -144,7 +145,7 @@ export async function collectBars(ticker: string, size: BarSize, range: CollectR
 
     if (held) {
       // A hold ends only on agreement, and only candles dated on or before the day the hold kept say whether it may: the ones after
-      // it agree whatever the terms. More than half of them within 2% of the stored close, and the line of 1.4 not moved over them;
+      // it agree whatever the terms. More than half of them within 2% of the stored close, and the line of 1.1 not moved over them;
       // nothing compared keeps it (a 5-day answer is never appended beside the old candles, and no other price decides).
       const upTo = <V>(m: ReadonlyMap<number, V>) => new Map([...m].filter(([startAt]) => through === null || dayOf(startAt) <= through))
       const a = agreement(upTo(storedPast), upTo(fetchedPast))
@@ -156,8 +157,8 @@ export async function collectBars(ticker: string, size: BarSize, range: CollectR
         console.warn('[price-bars] hold kept, answer against stored candles:', `${ticker} ${size} ${range} compared ${a.compared} agreed ${a.agreed}`)
         return 'terms-changed'
       }
-      // and the held days alone must not still show a change of terms: the comparison above counts up to the newest candle that
-      // differs anywhere in the answer, so a revision dated after the day kept can outvote a block of held days that came back changed
+      // and the held days alone must not still show a change of terms: a day up to the one kept that carries a change of terms
+      // keeps the hold, whatever the days after it show
       const scoped = compareTerms(upTo(storedPast), upTo(fetchedPast), dayOf)
       if (termsMoved(scoped)) {
         console.warn('[price-bars] hold kept, answer against stored candles:', termsLine(ticker, size, range, scoped))

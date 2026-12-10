@@ -9,6 +9,8 @@ const WHOLE = 200_000n // a close in the terms the stored candles are in
 const HALF = 100_000n // the same close in the terms the provider changed to on 2026-12-11, with no split reported
 const at = (date: string, i: number, close: bigint): IntradayBar => candle(date, i, { open: close, high: close, low: close, close })
 const answer = (dates: string[], close: bigint) => dates.map((d) => at(d, 0, close))
+// three candles a day: a change of terms needs MIN_DIFFERED (3) moved candles, one or two are revisions
+const answer3 = (dates: string[], close: bigint) => dates.flatMap((d) => [0, 1, 2].map((i) => at(d, i, close)))
 
 type T = ReturnType<typeof setup>
 // the clock of the run: after the close of that day, New York
@@ -18,46 +20,46 @@ const held = async (t: T) => (await t.f.priceBarRepo.tickers.get(TICKER))?.held
 describe('collectBars, a ticker held for terms that changed (the reviewer\'s sequence)', () => {
   test('a 5-day answer that no longer overlaps never ends the hold; a split the provider reports does, once, and every candle is in one set of terms', async () => {
     const t = setup()
-    t.seed([at('2026-12-08', 0, WHOLE), at('2026-12-09', 0, WHOLE), at('2026-12-10', 0, WHOLE)])
+    t.seed(answer3(['2026-12-08', '2026-12-09', '2026-12-10'], WHOLE))
 
     // X to X+3: the answer overlaps the stored candles and disagrees
     on(t, '2026-12-14')
-    t.intraday.bars = answer(['2026-12-09', '2026-12-10', '2026-12-11', '2026-12-14'], HALF)
+    t.intraday.bars = answer3(['2026-12-09', '2026-12-10', '2026-12-11', '2026-12-14'], HALF)
     expect(await t.collect()).toBe('terms-changed')
     expect(await held(t)).toBe(true)
-    expect(t.closes()).toEqual([WHOLE, WHOLE, WHOLE])
+    expect(t.closes()).toEqual(Array(9).fill(WHOLE))
 
     // X+4: the 5-day answer starts after the newest stored candle: nothing to compare, nothing is stored, the hold stays
     on(t, '2026-12-18')
-    t.intraday.bars = answer(['2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18'], HALF)
+    t.intraday.bars = answer3(['2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18'], HALF)
     expect(await t.collect()).toBe('terms-changed')
     expect(await held(t)).toBe(true)
-    expect(t.stored()).toHaveLength(3)
+    expect(t.stored()).toHaveLength(9)
 
     // the 60-day answer overlaps the old candles and disagrees
-    t.intraday.bars = answer(['2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11', '2026-12-14', '2026-12-17', '2026-12-18'], HALF)
+    t.intraday.bars = answer3(['2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11', '2026-12-14', '2026-12-17', '2026-12-18'], HALF)
     expect(await t.collect('30m', '60d')).toBe('terms-changed')
     expect(await held(t)).toBe(true)
-    expect(t.stored()).toHaveLength(3)
+    expect(t.stored()).toHaveLength(9)
 
     // the provider reports the split: it is recorded, the stored candles are adjusted, the overlap agrees, the hold ends and the answer is stored
     t.intraday.splits = [{ date: '2026-12-11', numerator: 2, denominator: 1 }]
     expect(await t.collect('30m', '60d')).toBe('stored')
     expect(await held(t)).toBe(false)
-    expect(t.stored().map((r) => r.tradeDate)).toEqual(['2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11', '2026-12-14', '2026-12-17', '2026-12-18'])
+    expect([...new Set(t.stored().map((r) => r.tradeDate))]).toEqual(['2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11', '2026-12-14', '2026-12-17', '2026-12-18'])
     expect(new Set(t.closes())).toEqual(new Set([HALF]))
   })
 
   test('the hold is in the repository, not in the collector: a second collector over the same repository still holds', async () => {
     const t = setup()
-    t.seed([at('2026-12-14', 0, WHOLE)])
-    t.intraday.bars = answer(['2026-12-14'], HALF)
+    t.seed(answer3(['2026-12-14'], WHOLE))
+    t.intraday.bars = answer3(['2026-12-14'], HALF)
     expect(await t.collect()).toBe('terms-changed')
     // a new CollectDeps, as after a restart: the answer no longer overlaps and the ticker is still held
     on(t, '2026-12-23')
     t.intraday.bars = answer(['2026-12-21', '2026-12-22', '2026-12-23'], HALF)
     expect((await quietly(() => collectBars(TICKER, '30m', '5d', { ...t.deps }))).out).toBe('terms-changed')
-    expect(t.closes()).toEqual([WHOLE])
+    expect(t.closes()).toEqual([WHOLE, WHOLE, WHOLE])
   })
 
   test('a held ticker whose answer overlaps and still disagrees stays held; one with nothing finished to compare too', async () => {
@@ -106,9 +108,9 @@ describe('collectBars, a ticker held for terms that changed (the reviewer\'s seq
 
   test('an un-held ticker whose answer disagrees is held by that answer; the hold is made for a ticker the job never ensured', async () => {
     const t = setup()
-    t.seed([at('2026-12-14', 0, WHOLE)])
+    t.seed(answer3(['2026-12-14'], WHOLE))
     expect(await t.f.priceBarRepo.tickers.get(TICKER)).toBeNull()
-    t.intraday.bars = answer(['2026-12-14'], HALF)
+    t.intraday.bars = answer3(['2026-12-14'], HALF)
     expect(await t.collect()).toBe('terms-changed')
     expect(await t.f.priceBarRepo.tickers.get(TICKER)).toMatchObject({ held: true, backfilled30m: false })
     expect((await t.f.priceBarRepo.status()).map((r) => [r.ticker, r.source, r.held])).toEqual([[TICKER, 'run', true]])

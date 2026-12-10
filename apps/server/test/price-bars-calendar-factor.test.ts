@@ -4,7 +4,7 @@ import { candle } from './price-bar-fixture'
 import { TICKER, TWO_FOR_ONE, setup } from './price-bars-collect-fixture'
 import { quietly } from './split-recorder-fixture'
 
-// The collector looks for the factor of every split the calendar lists: a split of a factor under 1.4 is never stored in mixed terms.
+// The collector looks for the factor of every split the calendar lists: a split of a factor under 1.1 is never stored in mixed terms.
 const WHOLE = 200_000n
 const HALF = 100_000n
 const FOUR_FIFTHS = 160_000n // 5-for-4: 200000 * 4 / 5
@@ -16,7 +16,7 @@ const FIVE_FOR_FOUR = { effectiveOn: '2026-12-16', numerator: 5, denominator: 4 
 const holdOf = async (t: ReturnType<typeof setup>) => (await t.f.priceBarRepo.status()).find((r) => r.ticker === TICKER)?.hold
 const isHeld = async (t: ReturnType<typeof setup>) => (await t.f.priceBarRepo.tickers.get(TICKER))?.held ?? false
 
-describe('collectBars, a split of a factor under 1.4 that the calendar lists', () => {
+describe('collectBars, a split that the calendar lists', () => {
   test('a 5-for-4 entry dated today and 20 stored candles that come back at 0.8: terms-changed, held with the figures, nothing stored', async () => {
     const t = setup()
     t.seed(twenty())
@@ -29,17 +29,29 @@ describe('collectBars, a split of a factor under 1.4 that the calendar lists', (
     expect(t.calendar.calls).toEqual([[TICKER, '2026-12-16']])
   })
 
-  test('the same answer with no entry is stored: the line of 1.4 does not see a factor of 0.8', async () => {
+  test('the same answer with no entry is held by the line of 1.1, which sees a factor of 0.8 (the line of 1.4 did not)', async () => {
     const t = setup()
     t.seed(twenty())
     t.intraday.bars = [...twenty(FOUR_FIFTHS), ...day('2026-12-16', 2, FOUR_FIFTHS)]
-    expect(await t.collect()).toBe('stored')
-    expect(await isHeld(t)).toBe(false)
-    expect(t.warnings).toEqual([])
-    expect(t.stored()).toHaveLength(22)
+    expect(await t.collect()).toBe('terms-changed')
+    expect(await isHeld(t)).toBe(true)
+    expect(t.warnings).toHaveLength(1)
+    expect(t.warnings[0]).toContain('terms changed, ticker held:')
+    expect(t.closes()).toEqual(Array(20).fill(WHOLE))
   })
 
-  test('the log line is the calendar\'s: ticker, size, range, the entry\'s day and ratio, the figures; not the line of 1.4', async () => {
+  test('196.9 and 189.3: an unlisted 5-for-4 is held by the line of 1.1', async () => {
+    const t = setup()
+    t.seed(twenty())
+    t.intraday.bars = twenty(FOUR_FIFTHS)
+    expect(await t.collect()).toBe('terms-changed')
+    expect(await isHeld(t)).toBe(true)
+    expect(await holdOf(t)).toMatchObject({ compared: 20, differed: 20, factorPpm: 800_000 })
+    expect(t.stored()).toHaveLength(20)
+    expect(t.closes()).toEqual(Array(20).fill(WHOLE))
+  })
+
+  test('the log line is the calendar\'s: ticker, size, range, the entry\'s day and ratio, the figures; not the line of 1.1', async () => {
     const t = setup()
     t.seed(twenty())
     t.calendar.factors = [{ effectiveOn: '2026-12-16', numerator: 2, denominator: 1 }]
@@ -66,11 +78,12 @@ describe('collectBars, a split of a factor under 1.4 that the calendar lists', (
     expect(await isHeld(t)).toBe(true)
   })
 
-  test('exactly half of the compared candles matching does not hold by it (and the line of 1.4 sees nothing)', async () => {
+  test('exactly half of the compared candles matching does not hold by it (and the line of 1.1 sees nothing: no day has most of its candles up to it moved)', async () => {
     const t = setup()
     t.seed(twenty())
     t.calendar.factors = [FIVE_FOR_FOUR]
-    t.intraday.bars = twenty().map((b, i) => (i < 10 ? { ...b, open: FOUR_FIFTHS, high: FOUR_FIFTHS, low: FOUR_FIFTHS, close: FOUR_FIFTHS } : b))
+    // 6 of the 13 of 12-14 and 4 of the 7 of 12-15, not the first 10: 10 of the 13 of the first day would carry it for the line of 1.1
+    t.intraday.bars = twenty().map((b, i) => (i < 6 || (i >= 13 && i < 17) ? { ...b, open: FOUR_FIFTHS, high: FOUR_FIFTHS, low: FOUR_FIFTHS, close: FOUR_FIFTHS } : b))
     expect(await t.collect()).toBe('stored')
     expect(await isHeld(t)).toBe(false)
     expect(t.closes()).toEqual(Array(20).fill(WHOLE))
@@ -94,13 +107,15 @@ describe('collectBars, a split of a factor under 1.4 that the calendar lists', (
     expect(await holdOf(t)).toMatchObject({ compared: 1, differed: 1, factorPpm: 800_000 })
   })
 
-  test('an entry dated before every compared candle compares nothing and holds nothing', async () => {
+  test('an entry dated before every compared candle compares nothing: the line of 1.1 holds it, not the calendar', async () => {
     const t = setup()
     t.seed(twenty())
     t.calendar.factors = [{ effectiveOn: '2026-12-14', numerator: 5, denominator: 4 }]
     t.intraday.bars = twenty(FOUR_FIFTHS)
-    expect(await t.collect()).toBe('stored')
-    expect(await isHeld(t)).toBe(false)
+    expect(await t.collect()).toBe('terms-changed')
+    expect(await isHeld(t)).toBe(true)
+    expect(t.warnings).toHaveLength(1)
+    expect(t.warnings[0]).toContain('terms changed, ticker held:')
   })
 
   test('the first entry that matches holds: an earlier one that does not match is passed over, and the line names the one that did', async () => {
