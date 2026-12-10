@@ -59,6 +59,16 @@ After G11b:
 - **K3**: close 191.8 with a note and the recon's measuring query, unless the code fix is trivial (decision 8).
 - **K4**: the demo seed gains candles, a split calendar entry and a blocked run, and its check count grows from 195 (decision 21).
 - **K5**: #190 and #194 become a checklist in the followups, not a build (decision 22).
+- **R1 (after the builder check; decisions 9, 17, 21)**: a refused state never ends by the app accepting it. It ends when its keys are listed
+  again, when the owner presses Accept, or as each held key's day passes (an entry dated before today is no longer upcoming; the provider's own
+  report decides whether the split happened). It closes when no held key remains. While a state exists, an otherwise complete read stores its read
+  time and `from` follows the normal rule, whether or not the owner pressed Keep. Cost if wrong: an announced split that a broken list dropped can be
+  told gone a day or two after its day.
+- **R2 (decisions 9 and 11)**: after an Accept, the accepted keys are counted missing once and left out of that read's new mass-miss check, out of
+  both the lacking count and the listed count, so they can never form a state again; only keys newly missing beyond them can. Cost if wrong: a list
+  that drops more rows right at the press is judged only on the rows beyond the accepted ones.
+- **R3 (decision 9)**: a refused read still stores the new entries the list gives; only the missing keys are held back, uncounted, until the owner
+  answers. Cost if wrong: a broken page's new rows are stored (the parser validates them; later reads judge them).
 
 Each of these is marked "the controller's call" where it is applied, with its cost if wrong. The calls I make myself are marked "my call", each with
 its cost if wrong.
@@ -324,56 +334,75 @@ reached after the close) then reads that day as `uncertain` rather than "after t
 lacks more than half of them, `runSplitCalendar` logs `read refused` and answers `failed`. Nothing is applied, so no entry is learned, none gains a
 miss and no read time is stored.
 
-**The change (my call, the core of the design).** A refused read is applied **in part**: every row the answer lists is stored as usual (new
+**The change (the controller's call, R3).** A refused read is applied **in part**: every row the answer lists is stored as usual (new
 entries are learned, ratios refreshed, `missed` 0), but the entries it lacks that the refusal holds are **exempt** and gain no miss. Only the
-owner's "Accept" lets them be counted.
+owner's "Accept" lets them be counted. So "Keep refusing" means "keep refusing to count them as missing".
 
 Why: the guard's purpose is that a broken list must not make real splits go missing, and exempting the missing rows achieves exactly that. Throwing
 away the rows the list does give was the cost the issue complains of ("no entry is learned"). A row the list gives is a real row of the list, and a
-list whose format broke is caught before this point (decision 16). This is the reading of "Keep refusing" I take: "keep refusing to count them as
-missing". It is asked of the owner under Left open.
+list whose format broke is caught before this point (decision 16).
 
-Cost if wrong: a list that is wrong in what it lists (not in what it lacks) is stored in part. Its new entries are told in the advance message, as
-any entry is.
+Cost if wrong (the controller's): a broken page's new rows are stored. The parser validates each row, later reads judge them as they judge any row
+(a row a later list lacks gains its misses), and their new entries are told in the advance message, as any entry is.
 
 **The state** (decision 13) is one stored refusal at most: the keys (`TICKER|YYYY-MM-DD`) it holds back, the token of its question, when it began,
 the newest counts, and the owner's answer.
 
 **The rule of a read**, in `apps/server/src/pipeline/split-calendar.ts` with the pure parts in `apps/server/src/domain/split-calendar-refusal.ts`
 (`judgeRead`):
-1. `from` is the read's range start (decision 17). The answer's keys are `answered`, and `held` is the stored state's keys, or none.
-2. When the state's answer is `accept`: every held key is released (the read counts their misses), and the state closes when step 5 says so.
-3. **A new mass miss.** Take the listed upcoming keys (`listedKeys('nasdaq', today)`) that are not held. When there are ten or more and the answer
-   lacks more than half of them (today's rule over the rows not held yet), the lacking ones join the state. A new state, or a state that grows, gets
-   a new token and its answer is reset (decision 10).
-4. **Apply** with `exempt` = the held keys the answer lacks, dated on or after `from`:
-   `applyAnswer('nasdaq', from, rows, exempt)`. The repository skips the miss of a row whose key is in `exempt`. Everything else is as today.
-5. **What is left held** is the held keys the answer still lacks and that are dated on or after `from`. When none is left, the state closes: removed
-   from settings. If it closed by itself (not by `accept`), `calendar-refusal-ended` is sent once. A key the list gives again is no longer held.
-   A key whose day fell more than 14 days back (before `from`) leaves the state untouched: its row keeps `missed` 0, as today's 196.7 row would,
-   so the app never counts it missing by itself.
-6. **The read time** (`splitCalendarReadAt`) is stored only when no key was exempt in this read. A read that held keys back is not complete. So
-   the "not on the split calendar" line (`calendarStale`) stays silent, the IB start-up pass reads again when it is behind, and the next read asks
-   back further (decision 17).
-7. The rest of the read (`sendForGone`, the advance notice, the decision messages) runs after every read, refused or not.
+1. `from` is the read's range start, by the normal rule (decision 17), whether or not a state exists. The answer's keys are `answered`.
+2. **Ageing out by date (the controller's call, R1 (c)).** A held key whose day is before today is no longer upcoming, and it leaves the state
+   before anything else: whether that split happened is the provider's report to decide, not the list's. `held` is the state's keys dated today or
+   later, or none.
+3. **Accepted keys (the controller's call, R2).** When the state's answer is `accept`, every held key is `accepted`: it is not exempt (the read
+   counts its miss once, step 5), and it is left out of step 4's check, out of both the listed count and the lacking count. `held` then becomes
+   none. Because an applied miss leaves the row with `missed` 1, `listedKeys` (which reads `missed` 0) no longer lists it, so the same keys can never
+   form a state again; only keys newly missing beyond them can.
+4. **A new mass miss.** Take the listed upcoming keys (`listedKeys('nasdaq', today)`) that are neither held nor accepted. When there are ten or more
+   and the answer lacks more than half of them (today's rule over those rows), the lacking ones join the state. A new state, or a state that grows,
+   gets a new token and its answer is reset (decision 10). After an Accept this makes a new state, and the press answers `changed` (decision 11).
+5. **Apply** with `exempt` = the held keys the answer lacks: `applyAnswer('nasdaq', from, rows, exempt)`. The repository skips the miss of a row
+   whose key is in `exempt`. Everything else is as today, accepted keys included.
+6. **What is left held** is the held keys the answer still lacks, plus any new ones from step 4. A key the list gives again is no longer held
+   (R1 (a)). When no key is left, the state closes and is removed from settings:
+   - by Accept (R1 (b)): no extra message (the press's reply, or `calendar-refusal-applied` for an acceptance applied later, says it);
+   - by keys listed again or aged out (R1 (a), (c)): `calendar-refusal-ended` is sent once.
+7. **The read time (the controller's call, R1).** A read that is otherwise complete stores `splitCalendarReadAt` as any read does, whether keys were
+   held back or not, and whether or not the owner pressed Keep. So the Settings board's stale note, the "not on the split calendar" line
+   (`notOnCalendar`, `apps/server/src/wire/split-notice.ts`), the IB start-up pass's `calendarBehind` and the next read's look-back all behave as
+   after a normal read. The refusal is told by its own lines (decisions 10, 12, 14), not through staleness.
+8. The rest of the read (`sendForGone`, the advance notice, the decision messages) runs after every read, refused or not.
+
+**A key that aged out (R1 (c)).** Once out of the state it is an ordinary past entry: a later read that lacks it, while its day is within the
+read's reach, counts its miss, and two such misses make it gone. Cost if wrong (the controller's): an announced split that did happen, dropped
+from a broken list, can be told gone (`calendar-split-gone`) a day or two after its day. The gone mark changes no IB block or advance message
+(they look at today and later), a provider's split near it is still recorded, and only a `not-seen` item about it is lost (gone entries are
+ignored by the board).
 
 The result: `{ rows, announced, held? }` with `held = { missing, listed }` when keys were held back. The cron logs
 `split calendar: N rows, N told, N held back`. The log line keeps its prefix for anyone grepping:
 `[split-calendar] read refused in part: the answer lacks X of the Y upcoming entries the last answers listed; held back until the owner answers`.
 
 **Old behaviour and the latch's own end.** Today the latch ends when fewer than ten listed rows are upcoming or half or fewer are lacking. That would
-count every missing row as missing with no answer, which is an acceptance by the app itself. Under step 5 the held keys are never counted without
-the owner, whatever the counts, so the owner's "never by itself" holds. Each key leaves the state when it is listed again or ages out of the read's
-reach.
+count every missing row as missing with no answer, which is an acceptance by the app itself. Here no upcoming held key is ever counted without the
+owner, whatever the counts, so the owner's "never by itself" holds. A state ends only in the three ways of R1: its keys are listed again, the owner
+presses Accept, or their days pass. A state therefore lasts at most until its latest key's day.
 
 - Code: `apps/server/src/domain/split-calendar-refusal.ts` (new: `judgeRead`, `RefusalState`), `apps/server/src/pipeline/split-calendar.ts`
   (`runSplitCalendar`, `MASS_MISS_FROM`, `SplitCalendarResult`), `apps/server/src/db/repos-split-calendar.ts` (`applyAnswer`),
   `apps/server/src/domain/split-calendar-types.ts` (`SplitCalendarRepo`).
 - Tests:
-  - `apps/server/test/split-calendar-mass-miss.test.ts` (rewritten): the first mass miss stores the listed rows and a new row, the lacking rows
-    keep `missed` 0, no read time; the same answer again keeps the state and its token; a key listed again leaves the state; a key dated before
-    `from` leaves it untouched; the last key gone closes the state with one `calendar-refusal-ended`; a second mass miss over the rows not held
-    grows the state (new token); a normal postponement of a row not held still gains its miss.
+  - `apps/server/test/split-calendar-mass-miss.test.ts` (rewritten):
+    - the first mass miss stores the listed rows and a new row, the lacking rows keep `missed` 0, and the read time is stored;
+    - the same answer again keeps the state and its token, and `from` is the normal one (14 days before the stored read);
+    - a key listed again leaves the state;
+    - a key whose day is yesterday leaves the state, and the next read that lacks it counts its miss;
+    - the last key leaving (listed again or aged out) closes the state with one `calendar-refusal-ended`;
+    - a second mass miss over the rows not held grows the state (new token);
+    - a normal postponement of a row not held still gains its miss;
+    - Accept: the held keys gain one miss each, the state closes with no `calendar-refusal-ended`, and the next read lacking the same keys opens
+      no state (they are not listed with `missed` 1);
+    - Accept with more keys missing beyond them: the accepted keys are out of both counts, and only the new ones form a state (new token).
   - `apps/server/test/db-split-calendar.test.ts`: `exempt` keys gain no miss.
 
 ### 10. When the owner is asked (Q2)
@@ -381,8 +410,8 @@ reach.
 - **One question per state.** The question (`calendar-refusal-question`, with the buttons) is sent when a state is opened or grows (a new token),
   through `broadcastNotice` (kind `split-calendar-refusal`, its `extra` the inline keyboard). Its `askedAt` is stored only when a copy was
   recorded. A question that reached nobody is sent again by the next read; a restart never sends it again.
-- **Not repeated while the state lasts.** I chose this over "once a day": a refusal lasts days and a daily question would ask the same thing up to
-  fourteen times. The reminder is the daily candle message's refusal line (decision 12), and the Settings page carries the same two buttons
+- **Not repeated while the state lasts.** I chose this over "once a day": a refusal can last until its latest key's day (weeks for a split listed far
+  ahead), and a daily question would ask the same thing every day of it. The reminder is the daily candle message's refusal line (decision 12), and the Settings page carries the same two buttons
   (decision 14). My call. Cost if wrong: an owner who ignores the first question is reminded only by a line, not by buttons, in Telegram.
 - **After "Keep refusing"**, he is asked again only when the state grows (more listed splits go missing). That is a different drop from the one he
   answered. The daily line changes to say he chose to keep refusing, and the Settings page still offers "Accept the new list".
@@ -407,8 +436,9 @@ which calls `answerRefusal(deps, token, kind)` and replies in the pressing chat.
   - the read applies with no key exempt, the state closes, and the read time is stored. Reply `calendar-refusal-accepted`, with the count now
     counted missing. Those entries gain one miss; any still missing at the next read turns gone (two misses, as today), and an IB run a gone entry
     held back gets its orders then (`sendForGone`);
-  - the read lacks more listed splits the question did not name (step 3 of decision 9): the accepted keys are counted, the new ones form a new state
-    and a new question. Reply `calendar-refusal-changed`;
+  - the read lacks more listed splits beyond the accepted ones (decision 9, steps 3 and 4; the controller's call, R2): the accepted keys are
+    counted once and kept out of the check, so only the newly missing keys form a new state and a new question. Reply
+    `calendar-refusal-changed`;
   - the read fails (the list cannot be read now): the acceptance stays stored and is applied by the next complete read. Reply
     `calendar-refusal-accepted-later`. When that read applies it, it sends `calendar-refusal-applied` once to every allowed chat.
 
@@ -418,8 +448,9 @@ which calls `answerRefusal(deps, token, kind)` and replies in the pressing chat.
 
 ### 12. The daily message while refusing (Q2)
 
-`notifyPriceBars` reads the state, through `deps.splitCalendar.settings`. While a state exists it is a reason to send, and its line replaces the
-stale and never-read lines:
+`notifyPriceBars` reads the state, through `deps.splitCalendar.settings`. While a state exists it is a reason to send. Its line comes where the
+calendar lines are; a read that holds keys back still stores its read time (decision 9, step 7), so the stale or never-read line appears beside it
+only when reads are also failing:
 - `bars-calendar-refused` when the state is unanswered or accepted-but-not-applied: "...lacks N of the M upcoming splits it listed before (since
   D); they are not counted as missing until you answer the question of D (or on the Settings page)";
 - `bars-calendar-kept` when the owner chose Keep.
@@ -527,8 +558,9 @@ My call. Cost if wrong: a press can wait up to 30 minutes behind a hung database
 `from` becomes the earlier of `today − 14` and `readDay − 14`, where `readDay` is the New York date of `splitCalendarReadAt`. It is never earlier
 than `today − 180` (`FIRST_LOOK_BACK_DAYS`), and it is `today − 180` when the table is empty or no read time is stored.
 
-So after an outage, or a refusal that stored no read time, the first complete read covers the hole, and its rows are stored and counted against
-what is there. The request count is unchanged: one request, with a longer answer.
+So after an outage (reads that failed and stored no read time) the first complete read covers the hole, and its rows are stored and counted against
+what is there. The request count is unchanged: one request, with a longer answer. A refusal does not widen the look-back: a read that holds keys
+back still stores its read time (decision 9, step 7; the controller's call, R1), so `from` follows this rule whether or not a state exists.
 
 **196.7 (Known limit, the recon's "accept").** An entry more than 14 days past cannot gain a miss any more and so never turns gone. A gone mark on
 a split two weeks past changes nothing an owner acts on (IB's block and the advance message look at today and later).
@@ -608,14 +640,20 @@ provider is fake, so the candles and holds are stored directly, not fetched).
   - `DEMOX` on the owner's list, held with figures (`tickers.hold`). Checks: status `terms-changed` with the hold figures; the board's decisions
     hold `prices-changed` for `DEMOX`.
   - `DEMOY` on the owner's list, with candles and four `recordOutcome(failed)`. Check: status `failing`, why `request-failed`.
-  - A refusal state written to settings (12 keys of fake tickers, unanswered). Check: the board's `refusal` has `missing` 12 and five examples.
+  - A refusal state written to settings: 12 keys of fake tickers (`DEMOR0` to `DEMORB`), **all dated the seed's "today"**, unanswered. No
+    `split_calendar` rows are made for them (the state stands alone). Checks:
+    - the board's `refusal` has `missing` 12 and five examples;
+    - `judgeRead` (pure, decision 9) on the seed's next trading day, with an answer that lists none of the keys, closes the state by date
+      (R1 (c)) and asks for one `calendar-refusal-ended`.
 
-That is ten new checks. **The count grows from 195 to 205** (the builder pins the exact number in `docs/agentic_dev/testing/tools.md`). Runs A to G
+That is eleven new checks. **The count grows from 195 to 206** (the builder pins the exact number in `docs/agentic_dev/testing/tools.md`). Runs A to G
 and their checks do not move: the new tickers are their own, and today's candles are stored only for `DEMOI`.
 
 A server started on the seed later runs the real jobs:
-- the first Nasdaq read finds none of the 12 keys listed upcoming (they are fake), so the state closes with `calendar-refusal-ended` (decision 9,
-  step 5);
+- the refusal state closes as the rule decides (the controller's call, R1). A Nasdaq read on the seed's own day keeps it, because its keys are
+  still upcoming that day and a real list never lists fake tickers. The first read on any later day finds every key's day passed, so the state
+  closes with one `calendar-refusal-ended` (decision 9, steps 2 and 6). Pressing Accept on the Settings page also closes it (its keys have no rows,
+  so nothing gains a miss);
 - `DEMOX` stays held (the provider's requests for fake tickers fail);
 - `DEMOY` keeps failing.
 
@@ -740,9 +778,9 @@ the end.
 (`scripts/e2e-split-calendar-kit.ts`), tickers `RFZA` to `RFZM` plus a tracked one (`CHLT`, still on the owner's list), Monday 2027-11-08 to
 Tuesday 2027-11-09 (EST). `CHLT`'s entry is dated at least four trading days after 2027-11-09, so the candle run of step 6 looks for no factor of
 it. Its `split_calendar` rows, the settings key and `CHLT`'s candle rows (made again by step 6) are deleted at the end.
-1. **Mon 04:15.** The list gives 13 upcoming rows: stored, no state.
+1. **Mon 04:15.** The list gives 13 upcoming rows, all dated after 2027-11-10 (so none ages out during the story): stored, no state.
 2. **Mon 12:15.** The list lacks 8 of them (`CHLT`'s among them) and adds `RFZN`.
-   - The result has `held` 8 of 13; `RFZN` is stored; the 8 keep `missed` 0; the read time is unchanged.
+   - The result has `held` 8 of 13; `RFZN` is stored; the 8 keep `missed` 0; the read time is stored (R1).
    - One `calendar-refusal-question` message carries two buttons `sc:a:<t1>` and `sc:k:<t1>`, with `CHLT` first among the examples.
 3. **Mon 20:15.** The same answer: no second question, and the token stays `t1`.
 4. **Keep.** `t1`'s Keep is pressed (through `makeSplitCalendarActions` with the kit's send): reply `calendar-refusal-kept`; the board's
@@ -750,12 +788,15 @@ it. Its `split_calendar` rows, the settings key and `CHLT`'s candle rows (made a
 5. **Tue 04:15.** The list also lacks `RFZA` and `RFZB` (two of the rows not held). The listed upcoming rows not held number 6 (fewer than
    ten), so this is no new mass miss: `RFZA` and `RFZB` gain one miss each as usual, no question is sent, and the state stays `t1`. Growth of a
    state, its new token and the old token's stale reply are unit-tested (decision 9, `apps/server/test/split-calendar-mass-miss.test.ts`).
-6. **Tue 08:03.** The candle run's daily message holds `bars-calendar-kept`, not the stale line.
+6. **Tue 08:03.** The candle run's daily message holds `bars-calendar-kept` and no stale line (the reads stored their times).
 7. **Stale.** A press with a made-up token replies `calendar-refusal-stale` and changes nothing. `POST /api/split-calendar/refusal` with it answers
    409 `stale`.
 8. **Accept.** Accept `t1` (the current token).
    - One read runs at once (`asked` grows by one).
-   - The 8 held keys gain one miss, the state is gone, the read time is stored, and the reply is `calendar-refusal-accepted`.
+   - The fake list is still step 5's. The 8 accepted keys gain one miss each and are out of the new mass-miss check (R2). The rows left for that
+     check are the 4 still listed with `missed` 0 (`RFZA` and `RFZB` now carry a miss), fewer than ten, so no new state forms.
+   - The state is gone, with no `calendar-refusal-ended`; the read time is stored; the reply is `calendar-refusal-accepted`. `RFZA` and `RFZB`,
+     lacking again, reach two misses and turn gone as usual.
 9. **Tue 12:15.** The same list: the 8 turn gone (`missed` 2). `CHLT`'s entry was announced, so one `calendar-split-gone` names it.
 
 The stories that move: none expected.
@@ -826,15 +867,16 @@ About 8 tasks (subagent-sized), one group, in this order:
 
 ## Left open
 
-- **Owner's question (my call until answered): what "Keep refusing" keeps.** I designed it so that a refused read still stores the rows it lists
-  and holds back only the misses (decision 9). If the owner wants a refused read to store nothing at all (today's behaviour, with the question added),
-  step 4 becomes "apply nothing" and new entries wait for his answer. This is a one-line change in `judgeRead`'s caller.
+- **What "Keep refusing" keeps** is settled by the controller's call R3: a refused read stores the new entries the list gives, and only the
+  missing keys are held back, uncounted (decision 9). Cost if wrong: a broken page's new rows are stored.
 - **The question is not repeated** while a state lasts (decision 10). The daily line and the Settings page are the reminders, and there is no daily
   line on weekends.
 - **A ticker that starts failing after the day's candle message** is named the next day (decision 2). A release after it is also named the next day
   (decision 6).
 - **A hold that never got told** can be told as "recovered" (decision 6).
-- **Keys that age out of a refusal** (dated more than 14 days back) keep `missed` 0 and never turn gone (decision 9, as 196.7).
+- **Keys that age out of a refusal** (R1 (c)): a held key leaves the state once its day is before today. From then on it is an ordinary past
+  entry, so a later read that lacks it counts its miss and can make it gone; an announced split that did happen can then be told gone a day or two
+  after its day (decision 9). A state lasts at most until its latest key's day.
 - **196.5** (a quiet fortnight counts as unreadable), **196.7** (an entry over 14 days past never turns gone) and **196.10's** day-passed entry are
   Known limits.
 - **197.x left**: the run lists read twice per advance notice; `calendar-no-run` overlapping `split-recorded-none` (G12); `checkLog` validating only
