@@ -90,7 +90,13 @@ export function agreement<K extends number | string>(stored: ReadonlyMap<K, bigi
 export const termsAgree = (a: { compared: number; agreed: number }): boolean => a.agreed * 2 > a.compared
 
 /** A split of the calendar the collector looks for in the candles. */
-export interface CalendarFactor { effectiveOn: ISODate; numerator: number; denominator: number }
+export interface CalendarFactor {
+  effectiveOn: ISODate
+  numerator: number
+  denominator: number
+  /** When the calendar first listed the entry, epoch milliseconds (`split_calendar.first_seen_at`); the job's late-entry step reads it. */
+  firstSeenAtMs?: number
+}
 
 const MATCH_PPM = 10_000n // 1%
 

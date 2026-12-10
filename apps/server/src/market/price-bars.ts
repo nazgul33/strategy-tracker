@@ -44,7 +44,7 @@ async function recorded(deps: Pick<CollectDeps, 'recordSplits'>, ticker: string,
  * day further, the margin that is left. The provider's `60d` and `730d` are also trading days (60 and 730 session windows),
  * and they are taken as calendar days here: that only makes guard 3 ask more often, where a missed split is permanent.
  */
-function rangeStart(range: CollectRange, today: ISODate): ISODate {
+export function rangeStart(range: CollectRange, today: ISODate): ISODate {
   if (range !== '5d') return addDays(today, range === '60d' ? -60 : -730)
   let day = today
   for (let steps = isTradingDay(today) ? 5 : 6; steps > 0; steps--) day = prevTradingDay(day)

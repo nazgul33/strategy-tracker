@@ -36,7 +36,7 @@ export function calendarFactorsOf(repos: Pick<PriceBarsWiring['repos'], 'splitCa
       if (!isOpen(e) || e.effectiveOn < from || e.effectiveOn > to || recordedBy(e, splits) !== null) continue
       const ahead = tradingDaysBetween(today, e.effectiveOn)
       if (ahead < BACK_TRADING_DAYS || ahead > AHEAD_TRADING_DAYS) continue
-      out.push({ effectiveOn: e.effectiveOn, numerator: n, denominator: d })
+      out.push({ effectiveOn: e.effectiveOn, numerator: n, denominator: d, firstSeenAtMs: e.firstSeenAt })
     }
     return out.sort((a, b) => (a.effectiveOn < b.effectiveOn ? -1 : a.effectiveOn > b.effectiveOn ? 1 : 0))
   }
@@ -59,6 +59,7 @@ export function makePriceBarsDeps(w: PriceBarsWiring): PriceBarsDeps {
   }
   return {
     repo: priceBarRepo,
+    calendarFactors: collectDeps.calendarFactors,
     collect: (ticker, size, range, onGained) => collectBars(ticker, size, range, onGained ? { ...collectDeps, onGained } : collectDeps),
     ownerTickers: () => ownerBarTickers(settingsRepo),
     settings: settingsRepo,

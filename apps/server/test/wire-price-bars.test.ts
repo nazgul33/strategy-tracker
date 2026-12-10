@@ -108,6 +108,14 @@ describe('makePriceBarsDeps', () => {
       expect(await factors([entry(), entry({ ticker: 'SOXL' })])).toEqual([[TODAY, 5, 4]])
     })
 
+    test('an entry carries the first sight of the calendar row, in epoch milliseconds', async () => {
+      const t = setup()
+      const [row] = t.calendar.seed([entry({ firstSeenAt: 1_765_000_000_000 })])
+      const [out] = await calendarFactorsOf({ splitCalendarRepo: t.calendar.splitCalendarRepo, priceSplitRepo: t.f.priceSplitRepo })('TQQQ', TODAY)
+      expect(row!.firstSeenAt).toBe(1_765_000_000_000)
+      expect(out!.firstSeenAtMs).toBe(1_765_000_000_000)
+    })
+
     test('an entry with no ratio is not listed', async () => {
       expect(await factors([entry({ numerator: null, denominator: null })])).toEqual([])
     })
