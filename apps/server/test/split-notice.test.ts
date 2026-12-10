@@ -218,7 +218,7 @@ test('main gives the split recorder the merge step first, then the MR and VR hol
 
 test('main hands what follows a split answer to the web routes and to the Telegram buttons', async () => {
   const src = await Bun.file(new URL('../src/main.ts', import.meta.url)).text()
-  expect(src).toContain('const afterSplitAnswer = (runId: number): Promise<void> => makeAfterSplitAnswer(dayDeps)(runId)')
-  expect(src).toContain('today: todayEt, afterSplitAnswer })')
-  expect(src).toContain('answerRefusal: (tk, k) => answerRefusal(dayDeps, tk, k),\n    afterSplitAnswer,\n  })')
+  expect(src).toContain('const afterSplitAnswer = lateAfterSplitAnswer()')
+  expect(src).toContain('today: todayEt, afterSplitAnswer: afterSplitAnswer.run })')
+  expect(src).toContain('answerRefusal: (tk, k) => answerRefusal(dayDeps, tk, k),\n    afterSplitAnswer: afterSplitAnswer.run,\n  })')
 })

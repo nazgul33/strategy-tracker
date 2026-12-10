@@ -189,11 +189,14 @@ export function buildSplitCalendarRefusalKeyboard(token: string, labels: { accep
   }
 }
 
-/** One row for a split hold question: Confirm (`sp:c:<runId>:<day>`) and No split (`sp:n:<runId>:<day>`); the day is the hold's split day. */
-export function buildSplitHoldKeyboard(runId: number, effectiveOn: string, labels: { confirm: string; none: string }) {
+/**
+ * One row for a split hold question: Confirm (`sp:c:<runId>:<day>:<cents>`, the cash in lieu the question shows, which the press must find
+ * unchanged) and No split (`sp:n:<runId>:<day>`); the day is the hold's split day.
+ */
+export function buildSplitHoldKeyboard(runId: number, effectiveOn: string, cashInLieuCents: number, labels: { confirm: string; none: string }) {
   return {
     inline_keyboard: [[
-      { text: labels.confirm, callback_data: `sp:c:${runId}:${effectiveOn}` },
+      { text: labels.confirm, callback_data: `sp:c:${runId}:${effectiveOn}:${cashInLieuCents}` },
       { text: labels.none, callback_data: `sp:n:${runId}:${effectiveOn}` },
     ]],
   }

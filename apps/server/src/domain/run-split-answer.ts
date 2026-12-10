@@ -1,4 +1,5 @@
-import { DomainError, type ISODate, type RunState } from '@st/core'
+import { DomainError, advanceDay, type ISODate, type RunState } from '@st/core'
+import { DEFAULT_MR_PARAMS } from '@st/strategies'
 import { applyMrSplit } from './mr-split'
 import { loadSplitHold, type HeldSplit } from './run-split-hold'
 import { prefillFor, runFillDays, sharesBefore, type SplitAnswerRepos, type SplitRunRef } from './run-split-view'
@@ -12,7 +13,8 @@ export type { SplitAnswerRepos, SplitPrefill, SplitRunRef, SplitView } from './r
 
 /**
  * What the owner (or a button) answers: `sharesBefore` is the balance the figures were worked out from. `confirmed` stores the pre-fill of the
- * moment (its figures, if sent, are ignored); `edited` needs `sharesAfter >= 1` and `cashInLieuCents >= 0`; `none` stores no figures.
+ * moment (a `sharesAfter` sent is ignored; a `cashInLieuCents` sent is the cash the owner was shown, and a pre-fill that differs is `split-stale`);
+ * `edited` needs `sharesAfter >= 1` and `cashInLieuCents >= 0`; `none` stores no figures.
  */
 export interface SplitAnswerInput {
   effectiveOn: ISODate; kind: Exclude<SplitAnswerKind, 'auto'>; sharesAfter?: number; cashInLieuCents?: number; sharesBefore: number
@@ -63,6 +65,9 @@ export function answerSplit(repos: SplitAnswerRepos, run: SplitRunRef, input: Sp
       cash = input.cashInLieuCents!
     } else if (input.kind === 'confirmed') {
       const p = await prefillFor(repos, run, hold, before, { answers, splits, today })
+      if (input.cashInLieuCents !== undefined && input.cashInLieuCents !== p.cashInLieuCents) {
+        throw new DomainError('split-stale', `the cash in lieu is ${p.cashInLieuCents} cents now, not the ${input.cashInLieuCents} shown`)
+      }
       sharesAfter = p.sharesAfter
       cash = p.cashInLieuCents
     }
@@ -87,28 +92,37 @@ export function answerSplit(repos: SplitAnswerRepos, run: SplitRunRef, input: Sp
 
 /**
  * Takes the answer back: the row goes and the run is held again. Refuses `split-answer-used` when the answer is not the run's newest (the last by
- * day, then id), or when the run changed since it. Mean reversion: the stored state must be exactly what `applyMrSplit` made of `stateBefore` (a
- * fill, a pool edit, an ageing or any other write fails that), and then `stateBefore` is written back, the reversing `split` ledger row booked, so
- * the cash matches the ledger, and the run's open orders dated `today` are cancelled with reason `split` (the held run plans nothing). Value
- * Rebalancing (and a mean reversion answer that stored no state): no fill dated on or after the answer's day was booked after it, a VR fill by its
- * creation time, an MR fill (its rows carry none) by existing at all, the same thing because C8 stores an answer only while none exists.
- * `split-answer-not-found` when the run has no answer with this id. Under the run lock.
+ * day, then id), when the run is closed, or when the run changed since it. Mean reversion: the stored state must be exactly what `applyMrSplit` made of
+ * `stateBefore` (a fill, a pool edit, a second ageing or any other write fails that), or that state aged once (`advanceDay`, as the re-plan after
+ * the answer does for a run the morning held); then `stateBefore` is written back (aged once in the second case, the day's ageing kept), the
+ * reversing `split` ledger row booked, so the cash matches the ledger, and the run's open orders dated `today` are cancelled with reason `split`
+ * (the held run plans nothing). Value Rebalancing (and a mean reversion answer that stored no state): no fill dated on or after the answer's day
+ * was booked after it, a VR fill by its creation time, an MR fill (its rows carry none) by existing at all, the same thing because C8 stores an
+ * answer only while none exists; and for Value Rebalancing no cycle was opened since it, which the answer scaled. `split-answer-not-found` when
+ * the run has no answer with this id. Under the run lock.
  */
-export function takeBackSplit(repos: SplitAnswerRepos, run: SplitRunRef, answerId: number, today: ISODate): Promise<void> {
+export function takeBackSplit(repos: SplitAnswerRepos, run: SplitRunRef, answerId: number, today: ISODate, maxAgeDays: number = DEFAULT_MR_PARAMS.maxAgeDays): Promise<void> {
   return withRunLock(run.id, async () => {
     const answers = await repos.runSplitRepo.listForRun(run.id)
     const answer = answers.find((a) => a.id === answerId)
     if (!answer) throw new DomainError('split-answer-not-found', `the run has no split answer ${answerId}`)
     const used = (why: string) => new DomainError('split-answer-used', why)
     if (answers.at(-1)!.id !== answer.id) throw used(`the split of ${answers.at(-1)!.effectiveOn} was answered after it`)
+    if (run.status === 'closed') throw used('the run is closed')
+    if (run.strategy === 'vr') {
+      const cycle = await repos.vrCycleRepo.latest(run.id)
+      if (cycle !== null && cycle.createdAt >= answer.createdAt) throw used('a cycle was opened after the answer')
+    }
     if ((await runFillDays(repos, run)).some((f) => f.filledOn >= answer.effectiveOn && (f.createdAt === null || f.createdAt >= answer.createdAt))) {
       throw used(`a fill dated on or after ${answer.effectiveOn} was booked after the answer`)
     }
     if (answer.stateBefore !== null) {
       const before = parseState(answer.stateBefore)
       const made = applyMrSplit(before, { effectiveOn: answer.effectiveOn, sharesBefore: answer.sharesBefore, sharesAfter: answer.sharesAfter!, cashInLieuCents: answer.cashInLieuCents })
-      if (normalized(await repos.bucketRepo.loadState(run.id)) !== normalized(made)) throw used('the run changed after the answer')
-      await repos.bucketRepo.saveState(run.id, before)
+      const stored = normalized(await repos.bucketRepo.loadState(run.id))
+      const restored = stored === normalized(made) ? before : stored === normalized(advanceDay(made, maxAgeDays)) ? advanceDay(before, maxAgeDays) : null
+      if (restored === null) throw used('the run changed after the answer')
+      await repos.bucketRepo.saveState(run.id, restored)
       await bookLieu(repos, run.id, answer.id, answer.effectiveOn, answer.cashInLieuCents, true)
     }
     if (run.strategy === 'mr') {

@@ -219,6 +219,9 @@ describe('uploadErrorLines', () => {
         href: '#/settings',
       },
     ]);
+    expect(view(uploadErrorLines(new ApiError(409, 'split-held'), t))).toEqual([
+      { tone: 'error', depth: 0, text: 'The run is held for a split. Answer the split first.', href: undefined },
+    ]);
     expect(view(uploadErrorLines(new ApiError(413, 'image-too-large'), t))).toEqual([
       { tone: 'error', depth: 0, text: 'This image is larger than 8 MB.', href: undefined },
     ]);

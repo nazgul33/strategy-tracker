@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ApiError, api, ungroupUsd, usdFeeOrNull, usdOrNull, usdToCents, type PendingFillDto, type PendingOverrides } from '../../api';
 import { autoFeeUsd } from '../../autofee';
-import { errorText } from '../../errortext';
+import { errorText, isSplitRefusal } from '../../errortext';
 import { costPercentText } from '../../format';
 import { useT } from '../../i18n';
 import { patchRowValues, pendingEdits, standingIssues, type RowValues } from '../../pendingvalues';
@@ -116,6 +116,9 @@ export function PendingTable({
       // The row is untouched — do NOT reload; it must stay visible so the
       // user can reject it.
       setActionError(t('pendingTickerMismatch'));
+    } else if (isSplitRefusal(err)) {
+      // The run is held for a split: the row is untouched and stays pending.
+      setActionError(errorText(err, t));
     } else if (err instanceof ApiError && err.status === 409) {
       setActionError(t('pendingAlreadyHandled'));
       await reload();

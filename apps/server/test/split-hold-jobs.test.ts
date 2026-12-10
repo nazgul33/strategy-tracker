@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { runMorningPipeline } from '../src/pipeline/day'
-import { answerSplit, findSplitRun } from '../src/domain/run-split-answer'
+import { answerSplit, findSplitRun, takeBackSplit } from '../src/domain/run-split-answer'
 import { makeAfterSplitAnswer, makeSplitHoldStart, planMrAfterSplitAnswer, sendVrLadderAgain } from '../src/pipeline/split-hold-jobs'
 import type { RecordedContext } from '../src/market/splits'
 import { SPLIT_DAY, mondayAt, setup, type World } from './split-hold-jobs-fixture'
@@ -24,6 +24,22 @@ describe('the recorder step of a recorded split', () => {
     expect(w.asked()).toHaveLength(3)
     await makeSplitHoldStart(w.deps)(SPLIT, { ...QUIET, announce: true })
     expect(w.asked()).toHaveLength(3)
+  })
+
+  test('a run answered by itself in the recorder step has the day planned again (MR), and an asked run is not re-planned', async () => {
+    const w = await setup({ mr: [0, 10], calendar: false, now: mondayAt('15:00') })
+    await runMorningPipeline(w.deps)
+    const [empty, holding] = w.mrIds as [number, number]
+    const mine = (id: number) => w.f.orders.filter((o) => o.runId === id)
+    const first = mine(empty).length
+    expect(first).toBeGreaterThan(0)
+    const heldOrders = mine(holding).length
+    w.f.priceSplits.push({ ...SPLIT, source: 'provider', recordedAt: '' })
+    await makeSplitHoldStart(w.deps)(SPLIT, QUIET)
+    expect(w.f.runSplits.answers.map((a) => [a.runId, a.kind])).toEqual([[empty, 'auto']])
+    expect(mine(empty).slice(0, first).map((o) => [o.status, o.cancelReason])).toEqual(Array(first).fill(['cancelled', 'split']))
+    expect(mine(empty).slice(first).map((o) => o.status)).toEqual(Array(first).fill('open'))
+    expect(mine(holding)).toHaveLength(heldOrders)
   })
 
   test('another ticker and a closed run are not asked; a run that holds nothing answers by itself', async () => {
@@ -118,6 +134,24 @@ describe('the day\'s orders after an answer', () => {
     expect((await w.f.repos.bucketRepo.loadState(w.mrIds[0]!)).ages[1]).toBe(4)
     expect(await planMrAfterSplitAnswer(w.deps, w.mrIds[0]!)).toBe('planned')
     expect((await w.f.repos.bucketRepo.loadState(w.mrIds[0]!)).ages[1]).toBe(4)
+  })
+
+  test('held at 07:30, confirmed at 10:00 and re-planned (aged once): the take-back is allowed, restores the state aged once and cancels the orders; a new answer plans without ageing again', async () => {
+    const w = await setup({ mr: [10], now: mondayAt('15:00') })
+    await runMorningPipeline(w.deps)
+    const id = w.mrIds[0]!
+    const answered = await answerNow(w, id)
+    expect(await planMrAfterSplitAnswer(w.deps, id)).toBe('planned')
+    expect((await w.f.repos.bucketRepo.loadState(id)).ages[1]).toBe(4)
+    await takeBackSplit(w.f.repos, (await findSplitRun(w.f.repos, id))!, answered.id, w.deps.today())
+    const state = await w.f.repos.bucketRepo.loadState(id)
+    expect(state.ages[1]).toBe(4)
+    expect(state.buckets[1]!.shares).toBe(10)
+    expect(w.f.orders.filter((o) => o.runId === id).map((o) => [o.status, o.cancelReason])).toEqual([['cancelled', 'split'], ['cancelled', 'split']])
+    await answerNow(w, id)
+    expect(await planMrAfterSplitAnswer(w.deps, id)).toBe('planned')
+    expect((await w.f.repos.bucketRepo.loadState(id)).ages[1]).toBe(4)
+    expect(w.f.orders.filter((o) => o.runId === id && o.status === 'open')).toHaveLength(2)
   })
 
   test('a no-split answer leaves the day\'s open orders as they are', async () => {

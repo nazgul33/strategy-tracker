@@ -36,29 +36,29 @@ function harness(opts: { blocked?: boolean; withHandler?: boolean } = {}) {
 describe('a pressed split hold button', () => {
   test('an sp: press reaches onSplitHold, and is not a confirm', async () => {
     const h = harness()
-    await h.press('sp:c:7:2027-03-15')
+    await h.press('sp:c:7:2027-03-15:2500')
     await h.press('sp:n:7:2027-03-15')
     expect(h.log).toEqual([
-      'answerCallbackQuery', 'onSplitHold 111 sp:c:7:2027-03-15',
+      'answerCallbackQuery', 'onSplitHold 111 sp:c:7:2027-03-15:2500',
       'answerCallbackQuery', 'onSplitHold 111 sp:n:7:2027-03-15',
     ])
   })
 
   test('a press while a screenshot is parked does nothing else', async () => {
     const h = harness({ blocked: true })
-    await h.press('sp:c:7:2027-03-15')
+    await h.press('sp:c:7:2027-03-15:2500')
     expect(h.log).toEqual(['answerCallbackQuery'])
   })
 
   test('a chat that is not allowed is ignored', async () => {
     const h = harness()
-    await h.press('sp:c:7:2027-03-15', 222)
+    await h.press('sp:c:7:2027-03-15:2500', 222)
     expect(h.log).toEqual([])
   })
 
   test('without a handler the press is dropped, not booked as a confirm', async () => {
     const h = harness({ withHandler: false })
-    await h.press('sp:c:7:2027-03-15')
+    await h.press('sp:c:7:2027-03-15:2500')
     expect(h.log).toEqual(['answerCallbackQuery'])
   })
 })

@@ -49,10 +49,10 @@ describe('SplitHoldBanner', () => {
   let post: Route;
   let del: Route;
 
-  const mount = async (lang?: 'ko') => {
+  const mount = async (lang?: 'ko', closed = false) => {
     if (lang) localStorage.setItem('st-lang', lang);
     await act(async () =>
-      root.render(d(LangProvider, null, d(SplitHoldBanner, { runId: 7, onChanged: async () => void (changed += 1) }))),
+      root.render(d(LangProvider, null, d(SplitHoldBanner, { runId: 7, closed, onChanged: async () => void (changed += 1) }))),
     );
     await flush();
   };
@@ -107,7 +107,7 @@ describe('SplitHoldBanner', () => {
     setView(SPLIT_NOTHING);
     await click('splitHoldConfirm');
     expect(posts()).toEqual([
-      { method: 'POST', url: '/api/runs/7/split-answers', body: { effectiveOn: SPLIT_DAY, kind: 'confirmed', sharesBefore: 45 } },
+      { method: 'POST', url: '/api/runs/7/split-answers', body: { effectiveOn: SPLIT_DAY, kind: 'confirmed', sharesBefore: 45, cashInLieuCents: 2500 } },
     ]);
     expect(changed).toBe(1);
     expect(byId('splitHoldBanner')).toBeNull();
@@ -168,7 +168,7 @@ describe('SplitHoldBanner', () => {
     post.status = 201;
     post.json = { answer: splitAnswer({ runId: 7 }) };
     await click('splitHoldConfirm');
-    expect(posts().at(-1)!.body).toEqual({ effectiveOn: SPLIT_DAY, kind: 'confirmed', sharesBefore: 40 });
+    expect(posts().at(-1)!.body).toEqual({ effectiveOn: SPLIT_DAY, kind: 'confirmed', sharesBefore: 40, cashInLieuCents: 0 });
   });
 
   it('another refusal is worded and leaves the buttons on', async () => {
@@ -216,6 +216,13 @@ describe('SplitHoldBanner', () => {
     await mount();
     expect(byId('splitHoldBanner')).toBeNull();
     expect(container.textContent).toBe('');
+  });
+
+  it('a closed run shows its answer but no Take back', async () => {
+    setView({ hold: null, prefill: null, answers: [splitAnswer({ runId: 7 })] });
+    await mount(undefined, true);
+    expect(byId('splitHoldAnswered')).not.toBeNull();
+    expect(byId('splitHoldTakeBack')).toBeNull();
   });
 
   it('a refused take back says why', async () => {

@@ -98,12 +98,22 @@ describe('POST /api/runs/:id/split-answers', () => {
       { ...confirm, sharesBefore: -1 }, { ...confirm, sharesBefore: 1.5 }, { ...confirm, sharesBefore: '45' }, { ...confirm, sharesBefore: undefined },
       { ...confirm, kind: 'edited' }, { ...confirm, kind: 'edited', sharesAfter: 0, cashInLieuCents: 0 }, { ...confirm, kind: 'edited', sharesAfter: 2.5, cashInLieuCents: 0 },
       { ...confirm, kind: 'edited', sharesAfter: 2, cashInLieuCents: -1 }, { ...confirm, kind: 'edited', sharesAfter: 2, cashInLieuCents: 1.5 }, { ...confirm, kind: 'auto' },
+      { ...confirm, cashInLieuCents: -1 }, { ...confirm, cashInLieuCents: 1.5 }, { ...confirm, cashInLieuCents: '2500' },
     ]
     for (const b of bad) {
       const res = await m.call('POST', `/runs/${m.runId}/split-answers`, b)
       expect([res.status, JSON.stringify(b)]).toEqual([400, JSON.stringify(b)])
     }
     expect(m.f.runSplits.answers).toHaveLength(0)
+  })
+
+  test('a confirm that sends the cash it showed is 201; another cash is 409 split-stale and stores nothing', async () => {
+    const m = await mrWorld()
+    const post = (body: unknown) => m.call('POST', `/runs/${m.runId}/split-answers`, body)
+    expect(await post({ ...confirm, cashInLieuCents: 1200 })).toEqual({ status: 409, body: { error: 'split-stale' } })
+    expect(m.f.runSplits.answers).toHaveLength(0)
+    expect((await post({ ...confirm, cashInLieuCents: 2500 })).status).toBe(201)
+    expect(m.f.runSplits.answers[0]).toMatchObject({ kind: 'confirmed', cashInLieuCents: 2500 })
   })
 
   test('409 split-stale, split-fills-after and split-not-held', async () => {
@@ -149,14 +159,14 @@ describe('DELETE /api/runs/:id/split-answers/:answerId', () => {
     expect(m.f.runSplits.answers).toHaveLength(1)
   })
 
-  test('409 split-answer-used after a pool edit or an ageing since the answer', async () => {
+  test('409 split-answer-used after a pool edit or two ageings since the answer', async () => {
     const m = await mrWorld()
     const { body } = await m.call('POST', `/runs/${m.runId}/split-answers`, confirm)
     await m.call('POST', `/runs/${m.runId}/pool`, { amountCents: 1_005_000 })
     expect(await m.call('DELETE', `/runs/${m.runId}/split-answers/${body.answer.id}`)).toEqual({ status: 409, body: { error: 'split-answer-used' } })
     const n = await mrWorld()
     const posted = await n.call('POST', `/runs/${n.runId}/split-answers`, confirm)
-    n.f.states.set(n.runId, advanceDay(n.f.states.get(n.runId)!, 20))
+    n.f.states.set(n.runId, advanceDay(advanceDay(n.f.states.get(n.runId)!, 20), 20))
     expect(await n.call('DELETE', `/runs/${n.runId}/split-answers/${posted.body.answer.id}`)).toEqual({ status: 409, body: { error: 'split-answer-used' } })
     expect(n.f.runSplits.answers).toHaveLength(1)
   })

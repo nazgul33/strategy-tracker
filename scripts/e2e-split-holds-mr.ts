@@ -56,7 +56,7 @@ export async function mrSplitHold(k: HoldKit): Promise<void> {
   const said = sends.slice(before).filter((s) => s.text.includes('SHMR'))
   const question = renderSplitHoldQuestion({ ...view(), source: 'calendar', sharesBefore: 45, sharesAfter: 4, cashInLieuCents: 20_000 }, 'en')
   const buttons = JSON.stringify((said[0]?.extra as any)?.reply_markup?.inline_keyboard)
-  c.ok(said.length === 2 && said[0]!.text === question && buttons.includes(`sp:c:${id}:${MON}`) && buttons.includes(`sp:n:${id}:${MON}`) && said[1]!.text === renderSplitHoldDigestLine(view(), 'en'),
+  c.ok(said.length === 2 && said[0]!.text === question && buttons.includes(`sp:c:${id}:${MON}:20000`) && buttons.includes(`sp:n:${id}:${MON}`) && said[1]!.text === renderSplitHoldDigestLine(view(), 'en'),
     `one question (4 shares from 45, $200.00 in lieu, Confirm and No split) and one held line, no digest: ${JSON.stringify(said.map((s) => s.text.slice(0, 70)))}`)
   c.ok(same(await get(`/runs/${id}/orders?date=${MON}`), []), 'no order is planned for the held run')
   const split = await get(`/runs/${id}/split`)
@@ -77,8 +77,11 @@ export async function mrSplitHold(k: HoldKit): Promise<void> {
   k.at(MON, '07:40:00')
   const cashBefore = (await state()).cashCents
   const mark = sends.length
-  await k.press(`sp:c:${id}:${MON}`)
-  c.ok(replies.length === 1 && replies[0] === renderSplitHoldAnswer({ ...view(), kind: 'confirmed', sharesBefore: 45, sharesAfter: 4, cashInLieuCents: 20_000 }, 'en'), `the reply names the stored figures: ${JSON.stringify(replies)}`)
+  await k.press(`sp:c:${id}:${MON}:100`)
+  c.ok(replies.length === 1 && replies[0]!.startsWith('This question is out of date') && replies[0]!.includes('cash in lieu $200.00') && (await get(`/runs/${id}/split`)).hold !== null && (await state()).cashCents === cashBefore,
+    `a Confirm that carries other cash stores nothing and says the current figures: ${JSON.stringify(replies)}`)
+  await k.press(`sp:c:${id}:${MON}:20000`)
+  c.ok(replies.length === 2 && replies[1] === renderSplitHoldAnswer({ ...view(), kind: 'confirmed', sharesBefore: 45, sharesAfter: 4, cashInLieuCents: 20_000 }, 'en'), `the reply names the stored figures: ${JSON.stringify(replies)}`)
   const after = await state()
   c.ok(same(held(after), [[0, 2, '3000000'], [1, 1, '6000000'], [2, 1, '6000000']]) && after.closed.length === 0,
     `the buckets are 2, 1, 1 shares (the spare whole share to the oldest bucket) and keep their cost of 600.00: ${JSON.stringify(held(after))}`)
@@ -104,7 +107,7 @@ export async function mrSplitHold(k: HoldKit): Promise<void> {
   const answers = (await get(`/runs/${id}/split`)).answers
   c.ok((await get(`/runs/${id}/split`)).hold === null && answers.length === 1 && answers[0].kind === 'confirmed' && answers[0].effectiveOn === MON && answers[0].sharesBefore === 45 && answers[0].sharesAfter === 4 && answers[0].cashInLieuCents === 20_000 && !('stateBefore' in answers[0]),
     `GET /api/runs/:id/split shows the answer and no hold: ${JSON.stringify(answers)}`)
-  await k.press(`sp:c:${id}:${MON}`)
-  c.ok(replies.length === 2 && replies[1]!.startsWith('Already answered.') && sends.length === mark + digest.length, 'a second press replies with what is stored and plans nothing again')
+  await k.press(`sp:c:${id}:${MON}:20000`)
+  c.ok(replies.length === 3 && replies[2]!.startsWith('Already answered.') && sends.length === mark + digest.length, 'a second press replies with what is stored and plans nothing again')
   k.live.delete('SHMR')
 }

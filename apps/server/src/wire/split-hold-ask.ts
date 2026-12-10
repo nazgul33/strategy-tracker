@@ -48,7 +48,7 @@ async function sendQuestion(deps: SplitHoldAskDeps, run: SplitRunRef, hold: Held
     const text = renderSplitHoldQuestion({ ...view, source: hold.source, ...prefill }, deps.lang)
     const labels = { confirm: t('split-hold-btn-confirm', deps.lang), none: t('split-hold-btn-none', deps.lang) }
     const { recorded } = await broadcastNotice(
-      deps, run.id, { record: text, send: [text], extra: { reply_markup: buildSplitHoldKeyboard(run.id, hold.effectiveOn, labels) } },
+      deps, run.id, { record: text, send: [text], extra: { reply_markup: buildSplitHoldKeyboard(run.id, hold.effectiveOn, prefill.cashInLieuCents, labels) } },
       { kind: 'split-hold-question', extra: { effectiveOn: hold.effectiveOn } },
     )
     if (recorded < 1) return false

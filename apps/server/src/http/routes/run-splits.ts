@@ -26,6 +26,10 @@ function parseInput(body: any): { input: SplitAnswerInput } | { bad: string } {
   }
   const input: SplitAnswerInput = { effectiveOn: body.effectiveOn, kind: body.kind, sharesBefore: body.sharesBefore }
   if (body.kind === 'edited') Object.assign(input, { sharesAfter: body.sharesAfter, cashInLieuCents: body.cashInLieuCents })
+  if (body.kind === 'confirmed' && body.cashInLieuCents !== undefined) {
+    if (!isInt(body.cashInLieuCents, 0)) return { bad: 'cashInLieuCents' }
+    input.cashInLieuCents = body.cashInLieuCents
+  }
   return { input }
 }
 

@@ -26,7 +26,8 @@ const nowOf = (deps: DayDeps): Date => (deps.now ?? (() => new Date()))()
 /**
  * The recorder's step after a split is recorded, whatever `ctx.announce` says (a quietly recorded split holds runs too): every active or paused
  * MR and VR run on the ticker is asked its question, or answered by itself when it holds no shares (`holdStep`). A run whose step fails is
- * logged and the others go on; never throws.
+ * logged and the others go on; never throws. A mean reversion run answered by itself has the day planned again (`planMrAfterSplitAnswer`, the
+ * same rules as after an owner's answer; a Value Rebalancing run needs nothing).
  */
 export function makeSplitHoldStart(deps: DayDeps): (split: NewPriceSplit, ctx: RecordedContext) => Promise<void> {
   return async (split) => {
@@ -43,7 +44,8 @@ export function makeSplitHoldStart(deps: DayDeps): (split: NewPriceSplit, ctx: R
       for (const r of runs) {
         if (r.status === 'closed' || normTicker(r.ticker) !== ticker) continue
         try {
-          await holdStep(deps, { id: r.id, strategy, ticker, status: r.status, createdAt: r.createdAt }, today)
+          const step = await holdStep(deps, { id: r.id, strategy, ticker, status: r.status, createdAt: r.createdAt }, today)
+          if (step.auto !== undefined && strategy === 'mr') await planMrAfterSplitAnswer(deps, r.id)
         } catch (e) {
           console.error('[splits] split hold start failed:', { runId: r.id, ticker }, String(e))
         }

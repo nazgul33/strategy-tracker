@@ -33,7 +33,7 @@ describe('askSplitHold', () => {
       "To edit the figures, open the run's page.",
     ].join('\n'))
     expect(a.sent[0]!.extra).toEqual({
-      reply_markup: { inline_keyboard: [[{ text: 'Confirm', callback_data: `sp:c:${w.runId}:${DAY}` }, { text: 'No split', callback_data: `sp:n:${w.runId}:${DAY}` }]] },
+      reply_markup: { inline_keyboard: [[{ text: 'Confirm', callback_data: `sp:c:${w.runId}:${DAY}:2500` }, { text: 'No split', callback_data: `sp:n:${w.runId}:${DAY}` }]] },
     })
     expect(w.f.notifications.map((n) => [n.runId, n.chatId])).toEqual([[w.runId, 'c1']])
     expect(w.f.runSplits.asks.has(`${w.runId}|${DAY}`)).toBe(true)

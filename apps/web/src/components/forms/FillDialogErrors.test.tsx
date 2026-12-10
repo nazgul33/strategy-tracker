@@ -122,6 +122,14 @@ describe('FillDialog', () => {
     });
   }
 
+  it('a 409 split-held on save is worded as the split refusal, not as a failed request', async () => {
+    putFailure = { status: 409, error: 'split-held' };
+    await render({ costPpm: 30, fill: fillDto(), deletable: true });
+    await clickButton('Save');
+    expect(errorText()).toBe('The run is held for a split. Answer the split first.');
+    expect(closed).toBe(0);
+  });
+
   it('an unknown error code keeps its code in worded copy', async () => {
     putFailure = { status: 422, error: 'weird-code' };
     await render({ costPpm: 30, fill: fillDto(), deletable: true });

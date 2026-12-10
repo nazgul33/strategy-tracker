@@ -2,7 +2,7 @@ import { describe, expect, it } from 'bun:test';
 
 import { ApiError, NetworkError } from './api';
 import type { ApiErrorCode } from './api';
-import { errorText } from './errortext';
+import { errorText, isRefusal } from './errortext';
 import { lookup } from './i18n/catalog';
 
 const en = (k: string, p?: Record<string, string | number>) => lookup('en', k, p);
@@ -28,6 +28,18 @@ describe('errorText', () => {
     expect(errorText(api(422, 'not-last'), en)).toBe('The request failed (not-last).');
     expect(errorText(api(404, 'http-404'), en)).toBe('The request failed (http-404).');
     expect(errorText(api(401, 'unauthorized'), en)).toBe('The request failed (unauthorized).');
+  });
+
+  it('a split hold code is worded as the split refusal under any prefix, and counts as a refusal', () => {
+    for (const code of ['split-held', 'split-answered', 'split-fills-after', 'split-stale', 'split-answer-used', 'split-not-held']) {
+      for (const prefix of [undefined, 'fillErr', 'vrErr', 'captureErr']) {
+        expect(errorText(api(409, code), en, prefix)).toBe(en(`splitErr.${code}`));
+        expect(errorText(api(409, code), ko, prefix)).toBe(ko(`splitErr.${code}`));
+      }
+      expect(isRefusal(api(409, code))).toBe(true);
+    }
+    expect(errorText(api(409, 'split-held'), en, 'fillErr')).toBe('The run is held for a split. Answer the split first.');
+    expect(isRefusal(api(409, 'not-pending'))).toBe(false);
   });
 
   it('a 5xx status or an http-5xx code reads as a server problem', () => {

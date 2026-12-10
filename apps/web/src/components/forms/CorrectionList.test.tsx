@@ -214,6 +214,19 @@ describe('CorrectionList', () => {
     expect(changed).toBe(1);
   });
 
+  it('409 split-held on apply is worded as the split refusal, not "Already handled", with no reload', async () => {
+    let changed = 0;
+    stub([ROW], [{ method: 'POST', url: '/api/corrections/1/apply', status: 409, json: { error: 'split-held' } }]);
+    await render({ onChanged: () => (changed += 1) });
+
+    await click('Apply');
+
+    expect(container.textContent).toContain('The run is held for a split. Answer the split first.');
+    expect(container.textContent).not.toContain('Already handled');
+    expect(gets).toBe(1);
+    expect(changed).toBe(0);
+  });
+
   it('422 apply shows the localized fill error', async () => {
     stub([ROW], [{ method: 'POST', url: '/api/corrections/1/apply', status: 422, json: { error: 'invalid-fill' } }]);
     await render();

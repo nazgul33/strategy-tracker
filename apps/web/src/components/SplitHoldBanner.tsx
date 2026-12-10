@@ -1,5 +1,6 @@
 // The split hold of an MR or VR run (GET /api/runs/:id/split): while the run is held, the split, the pre-fill and the three answers
-// (Confirm, Edit figures, No split); after an answer, one line with the stored figures and Take back; otherwise nothing.
+// (Confirm, which sends the cash in lieu it shows, Edit figures, No split); after an answer, one line with the stored figures and Take back (not
+// for a closed run); otherwise nothing.
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
@@ -20,7 +21,8 @@ const DAY_MS = 86_400_000;
 const ratioOf = (t: Translate, s: { numerator: number; denominator: number }) =>
   ratioWords(t, { numerator: s.numerator, denominator: s.denominator, ratioText: `${s.numerator}:${s.denominator}` });
 
-export function SplitHoldBanner({ runId, onChanged }: { runId: number; onChanged: () => void | Promise<void> }) {
+/** `closed`: a closed run's answer is history; it has no Take back (the server refuses it too). */
+export function SplitHoldBanner({ runId, closed = false, onChanged }: { runId: number; closed?: boolean; onChanged: () => void | Promise<void> }) {
   const t = useT();
   const { data, error: loadError, reload } = useAsync(() => runSplitsApi.get(runId), [runId]);
   const [busy, setBusy] = useState(false);
@@ -74,7 +76,7 @@ export function SplitHoldBanner({ runId, onChanged }: { runId: number; onChanged
         {error !== null && <ErrorNote message={error} />}
         {edit !== null && <EditFigures edit={edit} busy={busy} onChange={setEdit} onSave={save} onCancel={() => { setEdit(null); setError(null); }} />}
         <div className="flex flex-wrap gap-2">
-          <Button variant="primary" data-testid="splitHoldConfirm" disabled={busy} onClick={() => void send({ kind: 'confirmed' })}>
+          <Button variant="primary" data-testid="splitHoldConfirm" disabled={busy} onClick={() => void send({ kind: 'confirmed', cashInLieuCents: prefill.cashInLieuCents })}>
             {t('confirm')}
           </Button>
           {prefill.sharesBefore > 0 && (
@@ -95,9 +97,11 @@ export function SplitHoldBanner({ runId, onChanged }: { runId: number; onChanged
     <>
       <p data-testid="splitHoldAnswered" className="text-sm tabular-nums">{answeredText(t, answer)}</p>
       {error !== null && <ErrorNote message={error} />}
-      <Button data-testid="splitHoldTakeBack" disabled={busy} onClick={() => void run(() => runSplitsApi.takeBack(runId, answer.id))}>
-        {t('splitHold.takeBack')}
-      </Button>
+      {!closed && (
+        <Button data-testid="splitHoldTakeBack" disabled={busy} onClick={() => void run(() => runSplitsApi.takeBack(runId, answer.id))}>
+          {t('splitHold.takeBack')}
+        </Button>
+      )}
     </>,
   );
 }

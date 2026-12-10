@@ -33,7 +33,7 @@ import { makeSend } from './wire/send'
 import { makeIbSplitMerge } from './wire/ib-split-merge'
 import { cycleStartsOf } from './wire/split-cycles'
 import { lateAnswer, makeSplitCalendarActions } from './wire/split-calendar-actions'
-import { makeSplitHoldActions } from './wire/split-hold-actions'
+import { lateAfterSplitAnswer, makeSplitHoldActions } from './wire/split-hold-actions'
 import { makeSplitNotice } from './wire/split-notice'
 
 async function main(): Promise<void> {
@@ -78,9 +78,9 @@ async function main(): Promise<void> {
   })
   const ibActions = makeIbActions({ repos, allowedChatIds: env.telegram?.allowedChatIds ?? [], send, lang: digestLang, today: todayEt, fetchPreMarketPrice: (ticker, date) => fetchPreMarketPrice(ticker, date) })
 
-  // The orders that follow a split answer and the recorder's split hold step need `dayDeps`, built after the recorder: both read it when they run.
-  const afterSplitAnswer = (runId: number): Promise<void> => makeAfterSplitAnswer(dayDeps)(runId)
-  const splitHoldActions = makeSplitHoldActions({ repos, allowedChatIds: env.telegram?.allowedChatIds ?? [], send, lang: digestLang, today: todayEt, afterSplitAnswer })
+  // The orders that follow a split answer need `dayDeps`, built after the bot: a press made before then waits for it (`afterSplitAnswer.ready`).
+  const afterSplitAnswer = lateAfterSplitAnswer()
+  const splitHoldActions = makeSplitHoldActions({ repos, allowedChatIds: env.telegram?.allowedChatIds ?? [], send, lang: digestLang, today: todayEt, afterSplitAnswer: afterSplitAnswer.run })
 
   const tg = env.telegram
   if (tg) {
@@ -154,6 +154,7 @@ async function main(): Promise<void> {
   }
   dailyChanged = makeDailyChangedHook(dayDeps)
   splitCalendarAnswer.ready((tk, k) => answerRefusal(dayDeps, tk, k))
+  afterSplitAnswer.ready(makeAfterSplitAnswer(dayDeps))
   const jobs = startJobs(dayDeps, (m) => console.log(`[jobs] ${m}`))
   // A start-up on a trading day between 04:30 and the cutoff runs the IB pass at once; HTTP is served meanwhile (the pass never rejects).
   // After it, whatever it answered, the orders that changed while the server was down are sent again (neither rejects).
@@ -176,7 +177,7 @@ async function main(): Promise<void> {
     askSplits: (ticker, today) => askTickerSplits(dayDeps, ticker, today),
     fetchPreMarketPrice: dayDeps.fetchPreMarketPrice,
     answerRefusal: (tk, k) => answerRefusal(dayDeps, tk, k),
-    afterSplitAnswer,
+    afterSplitAnswer: afterSplitAnswer.run,
   })
 
   // web build if `bun run --cwd apps/web build` was run; SPA fallback for deep links

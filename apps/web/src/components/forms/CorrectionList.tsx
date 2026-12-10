@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ApiError, api, type CorrectionDto } from '../../api';
-import { errorText } from '../../errortext';
+import { errorText, isSplitRefusal } from '../../errortext';
 import { useT } from '../../i18n';
 import { centsUsd, isoDate, priceUsd } from '../../format';
 import { useAsync } from '../hooks';
@@ -43,6 +43,8 @@ export function CorrectionList({
       if (err instanceof ApiError && err.code === 'correction-stale') {
         setStaleIds((prev) => new Set(prev).add(r.id));
         await reload();
+      } else if (isSplitRefusal(err)) {
+        setActionError(errorText(err, t));
       } else if (err instanceof ApiError && err.status === 409) {
         setActionError(t('correctionAlreadyHandled'));
         await reload();

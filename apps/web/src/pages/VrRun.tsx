@@ -125,7 +125,7 @@ export function VrRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
 
       {actionError !== null && <ErrorNote message={actionError} />}
 
-      <SplitHoldBanner key={panelKey} runId={id} onChanged={() => { setPanelKey((k) => k + 1); return reload(); }} />
+      <SplitHoldBanner key={panelKey} runId={id} closed={run.status === 'closed'} onChanged={() => { setPanelKey((k) => k + 1); return reload(); }} />
 
       <Card>
         <VrSummary detail={data} />

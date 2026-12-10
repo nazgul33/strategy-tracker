@@ -180,6 +180,17 @@ describe('VrPendingDialog', () => {
     expect(saved).toEqual(['stale', 'close']);
   });
 
+  it('words a 409 split-held as a refusal: stays open and closing does not report a stale row', async () => {
+    put.status = 409;
+    put.json = { error: 'split-held' };
+    await mount();
+    await h.submit();
+    expect(h.errorText()).toBe('The run is held for a split. Answer the split first.');
+    expect(h.dialogOpen()).toBe(true);
+    await h.click('Cancel');
+    expect(saved).toEqual(['close']);
+  });
+
   it('a 500 shows the message, stays open, and closing it reports a stale row', async () => {
     put.status = 500;
     put.json = { error: 'boom' };

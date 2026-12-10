@@ -12,7 +12,11 @@ import type { DayDeps } from './day'
 import { notifyDay } from './notify'
 
 /** What the hold step found: the hold the run is still under (null: none), and the answers and splits its rule read, for the close read through them. */
-export interface HoldStep { hold: HeldSplit | null; answers: RunSplitAnswerRow[]; splits: PriceSplitRow[] }
+export interface HoldStep {
+  hold: HeldSplit | null; answers: RunSplitAnswerRow[]; splits: PriceSplitRow[]
+  /** The answer this step stored by itself (C4); absent when it stored none. */
+  auto?: RunSplitAnswerRow
+}
 
 /** The day repositories as the split answer service reads them. */
 const answerRepos = (deps: DayDeps): SplitAnswerRepos => deps.repos
@@ -31,7 +35,7 @@ export async function holdStep(deps: DayDeps, run: SplitRunRef, today: ISODate):
   if (auto !== null) {
     const view = await splitRunView(repos, run, auto)
     await notifyDay(deps, run.id, renderSplitHoldAutoLine(view, deps.digestLang), 'split-hold-auto')
-    return { hold: null, answers: [...loaded.answers, auto], splits: loaded.splits }
+    return { hold: null, answers: [...loaded.answers, auto], splits: loaded.splits, auto }
   }
   // Asked already: nothing to work out (the question itself checks again, serialized).
   if (await repos.runSplitRepo.asked(run.id, loaded.hold.effectiveOn)) return loaded

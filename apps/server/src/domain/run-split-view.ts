@@ -6,7 +6,7 @@ import type { FillRepo, LedgerRepo, OrderRepo, PendingRepo, PriceSplitRow, RunRe
 import { loadSplitHold, type HeldSplit, type SplitHoldRepos, type SplitHoldRun } from './run-split-hold'
 import { closeThroughAnswers, splitPrefill } from './run-split-prefill'
 import type { RunSplitAnswerRow, RunSplitRepo } from './run-split-types'
-import type { VrFillRepo, VrPendingRepo, VrRunRepo } from './vr/repo-types'
+import type { VrCycleRepo, VrFillRepo, VrPendingRepo, VrRunRepo } from './vr/repo-types'
 import { vrSplitsOf } from './vr/split-read'
 import { toEngineFill } from './vr/view'
 
@@ -19,6 +19,7 @@ export interface SplitAnswerRepos extends Omit<SplitHoldRepos, 'runSplitRepo'> {
   bucketRepo: { loadState(runId: number): Promise<RunState>; saveState(runId: number, state: RunState): Promise<void> }
   fillRepo: Pick<FillRepo, 'listForRun'>
   vrFillRepo: Pick<VrFillRepo, 'listForRun'>
+  vrCycleRepo: Pick<VrCycleRepo, 'latest'>
   ledgerRepo: Pick<LedgerRepo, 'insert'>
   orderRepo: Pick<OrderRepo, 'listForRun' | 'setStatus'>
   /** C4 asks instead of answering by itself while the run has fills it has not booked yet: its pending rows and the open capture choices. */

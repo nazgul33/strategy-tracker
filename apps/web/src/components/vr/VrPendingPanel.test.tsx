@@ -191,6 +191,18 @@ describe('VrPendingPanel', () => {
     expect(btn('vrPendingConfirm-31').disabled).toBe(false);
   });
 
+  it('words a 409 split-held beside the row as a refusal, keeps the row and does not reload', async () => {
+    confirm.status = 409;
+    confirm.json = { error: 'split-held' };
+    const before = gets;
+    await h.clickId('vrPendingConfirm-31');
+    expect(byId('vrPendingError-31')!.textContent).toBe('The run is held for a split. Answer the split first.');
+    expect(byId('vrPendingPanelError')).toBeNull();
+    expect(rows()).toHaveLength(4);
+    expect(gets).toBe(before);
+    expect(changed).toBe(0);
+  });
+
   it('words vr-negative-shares on a sell', async () => {
     confirm.status = 422;
     confirm.json = { error: 'vr-negative-shares' };

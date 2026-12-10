@@ -29,6 +29,10 @@ export function renderSplitHoldQuestion(v: SplitHoldQuestionView, lang: Lang): s
   })
 }
 
+/** The figures a Confirm press finds now when its button carried other cash: what the owner answers on the run's page, or on a fresh question. */
+export const renderSplitHoldFigures = (p: { sharesBefore: number; sharesAfter: number; cashInLieuCents: number }, lang: Lang): string =>
+  t('split-hold-figures', lang, { before: p.sharesBefore, after: p.sharesAfter, cash: cash(p.cashInLieuCents) })
+
 /** The stored answer, as the reply to a press and to a second press says it. */
 export function renderSplitHoldAnswer(v: SplitHoldAnswerView, lang: Lang): string {
   if (v.kind === 'none' || v.sharesAfter === null) return t('split-hold-answered-none', lang, head(v))
