@@ -70,6 +70,24 @@ describe('collectBars, a held ticker is released only by candles dated on or bef
   })
 })
 
+describe('collectBars, a small-factor block on the oldest held day', () => {
+  test('196.16: a 1.25 block on the oldest held day keeps the hold', async () => {
+    const t = setup()
+    t.seed(['2026-12-09', '2026-12-10', '2026-12-11', '2026-12-14'].flatMap((d) => day(d, 13, WHOLE)))
+    await t.f.priceBarRepo.tickers.hold(TICKER, { compared: 39, differed: 39, factorPpm: 800_000, through: '2026-12-11' })
+    const revised = day('2026-12-14', 13, WHOLE)
+    revised[5] = at('2026-12-14', 5, 2n * WHOLE)
+    // the oldest held day comes back at 0.8 (a 1.25 block), the two later held days equal, one candle after the day kept at twice
+    t.intraday.bars = [...day('2026-12-09', 13, 160_000n), ...day('2026-12-10', 13, WHOLE), ...day('2026-12-11', 13, WHOLE), ...revised]
+    expect(await t.collect()).toBe('terms-changed')
+    expect(await isHeld(t)).toBe(true)
+    expect(t.stored()).toHaveLength(52)
+    expect(t.closes()).toEqual(Array(52).fill(WHOLE))
+    expect(t.warnings).toHaveLength(1)
+    expect(t.warnings[0]).toContain('compared 13 differed 13 factor 800000')
+  })
+})
+
 describe('collectBars, an answer that holds nothing to compare', () => {
   test('a literally empty answer for a held ticker with old candles: terms-changed and still held, with a 5-day and a 60-day range', async () => {
     for (const range of ['5d', '60d'] as const) {
@@ -107,5 +125,26 @@ describe('collectBars, a hold kept because nothing could be compared says so', (
     expect(t.warnings).toHaveLength(1)
     expect(t.warnings[0]).toContain('hold kept, answer compares no candle of the held days (through 2026-09-01)')
     expect(t.warnings[0]).toContain(`${TICKER} 30m`)
+  })
+})
+
+describe('collectBars, a revised candle after the change does not move the day a hold kept', () => {
+  test('a 5d answer holds with the day before the split; a later 60d with one candle after it revised keeps held_through there', async () => {
+    const t = setup()
+    t.seed([...day('2026-12-09', 13, WHOLE), ...day('2026-12-10', 13, WHOLE), ...day('2026-12-11', 13, WHOLE), ...day('2026-12-14', 13, HALF), ...day('2026-12-15', 13, HALF)])
+    // the provider answers in the terms of a 1-for-2 split dated 2026-12-14: the three days before it at half, the two after as stored
+    const answer = [...day('2026-12-09', 13, HALF), ...day('2026-12-10', 13, HALF), ...day('2026-12-11', 13, HALF), ...day('2026-12-14', 13, HALF), ...day('2026-12-15', 13, HALF)]
+    t.intraday.bars = answer
+    expect(await t.collect('30m', '5d')).toBe('terms-changed')
+    expect(await isHeld(t)).toBe(true)
+    expect(await heldThrough(t)).toBe('2026-12-11')
+
+    // one candle of the day after the split comes back revised by 12%
+    t.intraday.bars = answer.map((b) => (b.tradeDate === '2026-12-15' && b.startAt === answer.find((c) => c.tradeDate === '2026-12-15')!.startAt ? { ...b, close: 112_000n } : b))
+    expect(await t.collect('30m', '60d')).toBe('terms-changed')
+    expect(await isHeld(t)).toBe(true)
+    expect(await heldThrough(t)).toBe('2026-12-11')
+    expect((await t.f.priceBarRepo.status())[0]!.hold).toMatchObject({ compared: 39, differed: 39, factorPpm: 500_000 })
+    expect(t.stored()).toHaveLength(65)
   })
 })

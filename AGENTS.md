@@ -89,6 +89,8 @@ Rules for the tree:
 | DB integration | yes | `TEST_DATABASE_URL=mysql://root:test@127.0.0.1:3307/st_test bun test` |
 | Operator E2E smoke | yes | `TEST_DATABASE_URL=mysql://root:test@127.0.0.1:3307/st_test bun scripts/e2e.ts` (run from repo root) |
 
+With `TEST_DATABASE_URL` set, `bun test` first runs the preload `scripts/test-db-session.ts` (`bunfig.toml`): the whole DB suite runs in a fresh `st_t_*` database that the session creates, migrates and drops, so no test relies on rows a database already holds and `st_test` itself is not written.
+
 `scripts/e2e.ts` never touches the `st_test` tables: it creates a fresh `st_e2e_*` scratch DB, runs migrations on it, drives the real HTTP app + capture pipeline against it (fake vision endpoint on 127.0.0.1), and always drops the scratch DB — including on failure. (The DB suite likewise creates and drops its own scratch databases: `st_janitor_*` in `apps/server/test/db-vision-janitor.test.ts`, `st_simlist_*` in `apps/server/test/db-sim-list.test.ts`, `st_mrsplit_*` in `apps/server/test/db-mr-split.test.ts` and `st_mig42_*` in `apps/server/test/db-migration-0042.test.ts`.) Bars, closes, split events and the calendar cross-check are injected, so it works offline.
 
 - Test DB: `docker run -d --name st-mariadb-test -e MARIADB_ROOT_PASSWORD=test -e MARIADB_DATABASE=st_test -p 127.0.0.1:3307:3306 mariadb:11`

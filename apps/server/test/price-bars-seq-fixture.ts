@@ -52,6 +52,7 @@ export async function sequence(o: { split: ISODate; adjustAt: Date | null; befor
 
   const deps: CollectDeps = {
     calendarFactors: async () => [],
+    providerSplits: (ticker) => t.bars.priceSplitRepo.listForTicker(ticker),
     fetchIntraday: async (ticker, size, range) => {
       provider.calls.push(`${size} ${range}`)
       const days = daysOf(range)

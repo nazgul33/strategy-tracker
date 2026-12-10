@@ -2,7 +2,7 @@ import { dayInfo, type ISODate } from '@st/calendar'
 import type { BarSize } from '@st/market-data/intraday'
 import { simBarTickers } from '../domain/bar-tickers'
 import type { BarSource, PriceBarRepo } from '../domain/repo-types'
-import type { CollectOutcome, CollectRange } from '../market/price-bars'
+import type { CollectDeps, CollectOutcome, CollectRange } from '../market/price-bars'
 import { resendAfterCandles } from '../wire/ib-after-candles'
 import { referenceAfterCandles } from '../wire/ib-premarket'
 import { notifyIbTakeProfit } from '../wire/ib-take-profit-notice'
@@ -11,6 +11,7 @@ import { notifySplitDecisions } from '../wire/split-decisions-notice'
 import { tickerList, withStoredRuns } from './bar-ticker-list'
 import type { DayDeps } from './day'
 import { nyNow } from './evening-closes'
+import { unmarkForLateEntry } from './price-bars-late'
 
 export { tickerList, type TickerList } from './bar-ticker-list'
 
@@ -18,6 +19,8 @@ export interface PriceBarsDeps {
   /** `onGained`: handed to the collector (`CollectDeps.onGained`) for this call only. */
   collect: (ticker: string, size: BarSize, range: CollectRange, onGained?: (ticker: string, dates: ISODate[]) => void) => Promise<CollectOutcome>
   repo: PriceBarRepo
+  /** The calendar entries the collector looks for (`CollectDeps.calendarFactors`); absent: no late-entry step. */
+  calendarFactors?: CollectDeps['calendarFactors']
   /** The owner's list (settings key `barTickers`); a throw counts as an empty list. */
   ownerTickers: () => Promise<string[]>
   /** The settings table: the day of the last candle notice (`barNoticeDay`) is kept there. */
@@ -65,6 +68,7 @@ export const lastPriceBarsResult = (): { at: Date; result: PriceBarsCounts } | n
 interface RunState {
   priceBars: PriceBarsDeps
   at: Date
+  today: ISODate
   mayBackfill: boolean
   backfilled: number
   gained: Record<string, ISODate[]>
@@ -123,6 +127,10 @@ async function serveTicker(ticker: string, source: BarSource, run: RunState): Pr
       await repo.tickers.unmark(ticker, '30m')
       backfilled30m = false
     }
+  }
+  // a split the calendar listed after the mark was written (and dated beyond what a 5d answer compares) asks for one 60d
+  if (backfilled30m && state?.backfilled30mAt != null && run.priceBars.calendarFactors && (await repo.newestStart(ticker, '30m')) !== null) {
+    if (await unmarkForLateEntry(ticker, state.backfilled30mAt, run.today, run.priceBars.calendarFactors, () => unmarkQuietly(repo, ticker, '30m'))) backfilled30m = false
   }
 
   let counted = false
@@ -210,7 +218,7 @@ export async function runPriceBars(deps: DayDeps): Promise<PriceBarsResult> {
   running = { token, startedAt }
   const current = () => running?.token === token
   const outcomes: Record<string, CollectOutcome> = {}
-  const run: RunState = { priceBars, at: new Date(), mayBackfill: false, backfilled: 0, gained: {} }
+  const run: RunState = { priceBars, at: new Date(), today: '' as ISODate, mayBackfill: false, backfilled: 0, gained: {} }
   const summary = (): PriceBarsCounts => {
     const all = Object.values(outcomes)
     return {
@@ -227,6 +235,7 @@ export async function runPriceBars(deps: DayDeps): Promise<PriceBarsResult> {
     const { at, today, time } = nyNow(deps)
     if (!dayInfo(today).open) return 'closed'
     run.at = at
+    run.today = today
     run.mayBackfill = time >= BACKFILL_FROM
 
     const list = await tickerList(deps, priceBars.ownerTickers, () => simBarTickers(priceBars.repo, today), 'price bars')

@@ -72,7 +72,7 @@ stateDiagram-v2
         noCandles --> ok: a later run stores candles
         ok --> behind: newest candle before the last finished trading day
         behind --> ok: a run stores the missing days
-        ok --> held: the calendar's factor or the line of 1.4 (terms-changed)
+        ok --> held: the calendar's factor or the line of 1.1 (terms-changed)
         behind --> held: the same
         held --> ok: an overlapping answer agrees (release)
         held --> backfilling: Start again (restart)

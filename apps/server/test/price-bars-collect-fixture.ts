@@ -48,6 +48,7 @@ export function setup(opts: { now?: Date; today?: string } = {}) {
       calendar.calls.push([ticker, today])
       return calendar.factors
     },
+    providerSplits: (ticker) => f.priceSplitRepo.listForTicker(ticker),
     fetchIntraday: async (ticker, size, range) => {
       events.push('fetch')
       intraday.calls.push([ticker, size, range])

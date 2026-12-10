@@ -63,6 +63,7 @@ describe('collectBars says which past days gained candles', () => {
 
   test('terms-changed, gap, a failed fetch and a pending split report nothing', async () => {
     const changed = stored()
+    changed.seed([at(MON, 1)]) // three stored candles come back changed: fewer than MIN_DIFFERED are revisions
     changed.intraday.bars = [at(MON, 0, 2n * CLOSE), at(MON, 1, 2n * CLOSE), at(TUE, 0, 2n * CLOSE), at(TODAY, 0, 2n * CLOSE)]
     expect(await changed.collect('30m', '60d')).toBe('terms-changed')
 

@@ -7,7 +7,7 @@ import { quietly } from './split-recorder-fixture'
 
 // A hold ends only on agreement: more than half of the compared candles of the held days within 2% of the stored close.
 const WHOLE = 200_000n
-const FOUR_FIFTHS = 160_000n // a factor of 0.8: under the line of 1.4, so only the calendar's entry saw it
+const FOUR_FIFTHS = 160_000n // a factor of 0.8: the line of 1.1 sees it, and so did the calendar's entry
 const at = (date: string, i: number, close: bigint): IntradayBar => candle(date, i, { open: close, high: close, low: close, close })
 const day = (date: string, n: number, close: bigint = WHOLE) => Array.from({ length: n }, (_, i) => at(date, i, close))
 // 20 past candles: the 13 of 2026-12-14 and the first 7 of 2026-12-15 (today is 2026-12-16)
@@ -38,9 +38,9 @@ describe('collectBars, a held ticker is released only by candles that agree', ()
     expect(await isHeld(t)).toBe(true)
     expect(t.closes()).toEqual(Array(20).fill(WHOLE))
     expect(t.warnings).toHaveLength(1)
-    expect(t.warnings[0]).toContain('hold kept, answer against stored candles')
+    // the line of 1.1 holds it at the first comparison, no entry needed (it was held by the entry's factor alone before)
+    expect(t.warnings[0]).toContain('terms changed, ticker held:')
     expect(t.warnings[0]).toContain('compared 20')
-    expect(t.warnings[0]).toContain('agreed 0')
     expect(await holdOf(t)).toMatchObject({ compared: 20, differed: 20, factorPpm: 800_000 })
   })
 
@@ -53,14 +53,14 @@ describe('collectBars, a held ticker is released only by candles that agree', ()
     expect(t.stored()).toHaveLength(22)
   })
 
-  test('candles within 2% of the stored ones agree; candles 20% away do not, though the line of 1.4 sees nothing', async () => {
+  test('candles within 2% of the stored ones agree; candles 7.5% away do not, though the line of 1.1 sees nothing', async () => {
     const near = await heldAtFactor()
     near.intraday.bars = [...twenty(204_000n), ...day('2026-12-16', 2)]
     expect(await near.collect()).toBe('stored')
     expect(await isHeld(near)).toBe(false)
 
     const away = await heldAtFactor()
-    away.intraday.bars = twenty(240_000n) // 1.2 times: not 1.4, so it is no change of terms; and not 2%
+    away.intraday.bars = twenty(215_000n) // 1.075 times: not 1.1, so it is no change of terms; and not 2%
     expect(await away.collect()).toBe('terms-changed')
     expect(await isHeld(away)).toBe(true)
     expect(away.closes()).toEqual(Array(20).fill(WHOLE))
@@ -79,12 +79,13 @@ describe('collectBars, a held ticker is released only by candles that agree', ()
 
   test('exactly half of the compared candles of the held days agreeing is not agreement', async () => {
     const t = await heldAtFactor()
-    t.intraday.bars = twenty().map((b, i) => (i < 10 ? { ...b, open: 240_000n, high: 240_000n, low: 240_000n, close: 240_000n } : b))
+    // 7.5% off, not 20%: a candle 1.1 times off or more is a moved candle, and 10 of the 13 of the first day would hold it by the first comparison
+    t.intraday.bars = twenty().map((b, i) => (i < 10 ? { ...b, open: 215_000n, high: 215_000n, low: 215_000n, close: 215_000n } : b))
     expect(await t.collect()).toBe('terms-changed')
     expect(await isHeld(t)).toBe(true)
     // 11 of 20 agree: more than half
     const most = await heldAtFactor()
-    most.intraday.bars = twenty().map((b, i) => (i < 9 ? { ...b, open: 240_000n, high: 240_000n, low: 240_000n, close: 240_000n } : b))
+    most.intraday.bars = twenty().map((b, i) => (i < 9 ? { ...b, open: 215_000n, high: 215_000n, low: 215_000n, close: 215_000n } : b))
     expect(await most.collect()).toBe('stored')
     expect(await isHeld(most)).toBe(false)
   })
@@ -121,7 +122,7 @@ describe('collectBars, a held day that still comes back in other terms keeps the
   // the oldest held day still at half, the two after it equal
   const blocks = () => [...day('2026-12-09', 13, HALF), ...day('2026-12-10', 13), ...day('2026-12-11', 13)]
 
-  test('the oldest held day at half and the later held days equal, with one candle of 2026-12-14 at twice (a revision that moves the first comparison\'s day past the one kept): terms-changed, still held, nothing stored', async () => {
+  test('the oldest held day at half and the later held days equal, with one candle of 2026-12-14 at twice (a revision after the day kept, which no longer outvotes it): terms-changed, still held, nothing stored', async () => {
     const t = await heldFiveDays()
     const revised = day('2026-12-14', 13)
     revised[5] = at('2026-12-14', 5, 2n * WHOLE)
@@ -129,14 +130,13 @@ describe('collectBars, a held day that still comes back in other terms keeps the
     expect(await t.collect()).toBe('terms-changed')
     expect(await isHeld(t)).toBe(true)
     expect(t.closes()).toEqual(Array(65).fill(WHOLE))
-    // the first comparison saw a revision only; the release judged the held days and kept the hold
-    expect(t.warnings).toHaveLength(2)
-    expect(t.warnings[0]).toContain('revised candles')
-    expect(t.warnings[1]).toContain('hold kept, answer against stored candles')
-    expect(t.warnings[1]).toContain('compared 13 differed 13 factor 500000')
+    // the revision after the oldest held day no longer outvotes it: that day carries (13 of 13) and the first comparison holds it (196.16)
+    expect(t.warnings).toHaveLength(1)
+    expect(t.warnings[0]).toContain('terms changed, ticker held:')
+    expect(t.warnings[0]).toContain('compared 13 differed 13 factor 500000')
   })
 
-  test('the same answer without that candle: the first comparison holds it (the line of 1.4, not the release\'s)', async () => {
+  test('the same answer without that candle: the first comparison holds it too', async () => {
     const t = await heldFiveDays()
     t.intraday.bars = [...blocks(), ...day('2026-12-14', 13)]
     expect(await t.collect()).toBe('terms-changed')

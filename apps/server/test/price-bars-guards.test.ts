@@ -177,19 +177,21 @@ describe('collectBars, guard 3: a ticker that comes back after months', () => {
 describe('collectBars, guard 4: a stored candle that comes back in other terms', () => {
   test('a candle of the previous day at 10.0000 that comes back as 5.0000 with no split in the answer: nothing is stored', async () => {
     const t = setup()
-    t.seed([at(SPLIT_DAY, 0, HALF)]) // the previous trading day of 12-16
-    t.intraday.bars = [at(SPLIT_DAY, 0, HALF / 2n), at(SPLIT_DAY, 1, HALF / 2n), at(TODAY, 0, HALF / 2n)]
+    // three candles, not one: fewer than MIN_DIFFERED moved candles are revisions
+    t.seed([at(SPLIT_DAY, 0, HALF), at(SPLIT_DAY, 1, HALF), at(SPLIT_DAY, 2, HALF)]) // the previous trading day of 12-16
+    t.intraday.bars = [at(SPLIT_DAY, 0, HALF / 2n), at(SPLIT_DAY, 1, HALF / 2n), at(SPLIT_DAY, 2, HALF / 2n), at(TODAY, 0, HALF / 2n)]
     expect(await t.collect()).toBe('terms-changed')
-    expect(t.closes()).toEqual([HALF])
+    expect(t.closes()).toEqual([HALF, HALF, HALF])
     expect(t.events).toEqual(['fetch', 'record'])
   })
 
   test('the other way, 10.0000 that comes back as 20.0000, is the same', async () => {
     const t = setup()
-    t.seed([at('2026-12-14', 0, HALF)])
-    t.intraday.bars = [at('2026-12-14', 0, WHOLE), at(TODAY, 0, WHOLE)]
+    // three candles, not one: fewer than MIN_DIFFERED moved candles are revisions
+    t.seed([at('2026-12-14', 0, HALF), at('2026-12-14', 1, HALF), at('2026-12-14', 2, HALF)])
+    t.intraday.bars = [at('2026-12-14', 0, WHOLE), at('2026-12-14', 1, WHOLE), at('2026-12-14', 2, WHOLE), at(TODAY, 0, WHOLE)]
     expect(await t.collect()).toBe('terms-changed')
-    expect(t.closes()).toEqual([HALF])
+    expect(t.closes()).toEqual([HALF, HALF, HALF])
   })
 
   test('a difference of 2% stores normally, and the stored past candle is not written over', async () => {
@@ -258,8 +260,9 @@ describe('collectBars, a backfill during which the recorder records a split', ()
     expect(t.closes('1h')).toEqual([HALF, HALF, HALF])
     expect(t.stored('30m')).toEqual([])
     const stale = setup()
-    stale.seed([at('2026-12-14', 0, HALF)], '1h')
-    stale.intraday.bars = [at('2026-12-14', 0, WHOLE)]
+    // three candles, not one: fewer than MIN_DIFFERED moved candles are revisions
+    stale.seed([at('2026-12-14', 0, HALF), at('2026-12-14', 1, HALF), at('2026-12-14', 2, HALF)], '1h')
+    stale.intraday.bars = [at('2026-12-14', 0, WHOLE), at('2026-12-14', 1, WHOLE), at('2026-12-14', 2, WHOLE)]
     expect(await stale.collect('1h', '730d')).toBe('terms-changed')
   })
 })

@@ -14,29 +14,35 @@ describe('compareTerms', () => {
     expect(compareTerms(m([1, 100_000n]), m([2, 50_000n])).compared).toBe(0)
   })
 
-  test('one compared and differing is moved: one of one', () => {
+  test('one compared and differing is not moved, whatever the share: below MIN_DIFFERED; three of three is', () => {
     const c = compareTerms(m([1, 100_000n]), m([1, 50_000n]))
     expect(c).toMatchObject({ compared: 1, differed: 1 })
-    expect(termsMoved(c)).toBe(true)
+    expect(termsMoved(c)).toBe(false)
+    const three = compareTerms(m([1, 100_000n], [2, 100_000n], [3, 100_000n]), m([1, 50_000n], [2, 50_000n], [3, 50_000n]))
+    expect(three).toMatchObject({ compared: 3, differed: 3 })
+    expect(termsMoved(three)).toBe(true)
   })
 
   test('exactly half differing is not moved, more than half is', () => {
-    const stored = m([1, 100_000n], [2, 100_000n], [3, 100_000n], [4, 100_000n])
-    const half = compareTerms(stored, m([1, 50_000n], [2, 50_000n], [3, 100_000n], [4, 100_000n]))
-    expect(half).toMatchObject({ compared: 4, differed: 2 })
+    const keys = Array.from({ length: 12 }, (_, i) => i + 1)
+    const stored = m(...keys.map((k): [number, bigint] => [k, 100_000n]))
+    const fetchedWith = (moved: number) => m(...keys.map((k): [number, bigint] => [k, k <= moved ? 50_000n : 100_000n]))
+    const half = compareTerms(stored, fetchedWith(6))
+    expect(half).toMatchObject({ compared: 12, differed: 6 })
     expect(termsMoved(half)).toBe(false)
-    const most = compareTerms(stored, m([1, 50_000n], [2, 50_000n], [3, 50_000n], [4, 100_000n]))
-    expect(most).toMatchObject({ compared: 4, differed: 3 })
+    const most = compareTerms(stored, fetchedWith(7))
+    expect(most).toMatchObject({ compared: 12, differed: 7 })
     expect(termsMoved(most)).toBe(true)
   })
 
-  test('the factor of 1.4 is the line, either way', () => {
+  test('the factor of 1.1 is the line, either way (the collector\'s own; differs keeps 1.4)', () => {
     const one = (fetched: bigint) => compareTerms(m([1, 100_000n]), m([1, fetched])).differed
+    expect(one(110_000n)).toBe(1)
     expect(one(140_000n)).toBe(1)
-    expect(one(139_000n)).toBe(0)
-    expect(one(139_999n)).toBe(0)
-    expect(one(71_428n)).toBe(1) // 100000 / 71428 = 1.40003
-    expect(one(71_429n)).toBe(0) // 100000 / 71429 = 1.39999
+    expect(one(109_000n)).toBe(0)
+    expect(one(109_999n)).toBe(0)
+    expect(one(90_909n)).toBe(1) // 100000 / 90909 = 1.10000
+    expect(one(90_910n)).toBe(0) // 100000 / 90910 = 1.09999
     expect(one(100_000n)).toBe(0)
   })
 

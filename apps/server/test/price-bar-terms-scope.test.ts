@@ -44,8 +44,9 @@ describe('compareTerms, the days after the newest difference are not counted', (
 
   test('the daily form: days are the keys', () => {
     const closes = (...v: bigint[]) => new Map(DAYS.map((d, i) => [d, v[i]!] as [ISODate, bigint]))
-    const c = compareTerms(closes(WHOLE, WHOLE, WHOLE, WHOLE, WHOLE), closes(HALF, HALF, WHOLE, WHOLE, WHOLE), (d) => d)
-    expect(c).toMatchObject({ compared: 2, differed: 2, through: '2026-12-11' })
+    // three days differ, not two: fewer than MIN_DIFFERED moved entries are revisions, whatever the share
+    const c = compareTerms(closes(WHOLE, WHOLE, WHOLE, WHOLE, WHOLE), closes(HALF, HALF, HALF, WHOLE, WHOLE), (d) => d)
+    expect(c).toMatchObject({ compared: 3, differed: 3, through: '2026-12-14' })
     expect(c.first).toEqual({ key: '2026-12-10', stored: WHOLE, fetched: HALF })
     expect(termsMoved(c)).toBe(true)
     const newest = compareTerms(closes(WHOLE, WHOLE, WHOLE, WHOLE, WHOLE), closes(WHOLE, WHOLE, WHOLE, WHOLE, HALF), (d) => d)
