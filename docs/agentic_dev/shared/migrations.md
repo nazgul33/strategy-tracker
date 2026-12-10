@@ -102,3 +102,9 @@ All plain output, each pinned whole in `apps/server/test/migration-sql-price-bar
 `0042_ib_closed_on.sql` (`drizzle-kit generate --name ib_closed_on`) adds `closed_on`, nullable DATE, to `ib_runs`, with a hand-appended second statement after the `--> statement-breakpoint`: an `UPDATE` that gives every closed IB run the greatest of its latest cycle's start, its last `morning` or `resend` log row and its last fill, an estimate that can be a trading day after the real close when the last orders were an evening resend ([what the date is](../strategies/ib/states-more.md#a-closed-run-as-a-record)); active, paused and other strategies' rows keep null or are not touched. Pinned whole, with its trailing newline, in `apps/server/test/migration-sql-ib-closed.test.ts` because regenerating the migration drops the `UPDATE`; `apps/server/test/db-migration-0042.test.ts` runs it on a scratch database; `0041` is not edited. The journal's `when` is the generator's own.
 - Code: `apps/server/db/migrations/0042_ib_closed_on.sql`, `apps/server/db/migrations/meta/_journal.json`
 - Tests: `apps/server/test/migration-sql-ib-closed.test.ts`, `apps/server/test/db-migration-0042.test.ts`
+
+## 0043: the candle tickers' health
+`0043_price_bar_health.sql` (`drizzle-kit generate --name price_bar_health`, plain, no hand edit) is four `ADD`s on `price_bar_tickers`: `last_outcome` VARCHAR(16) and `last_outcome_at` TIMESTAMP, `fail_streak` INT NOT NULL DEFAULT 0 and `released_at` TIMESTAMP, see [what they hold](candles-store.md#the-price_bar_tickers-table). Nothing is filled in for old rows: they read as no outcome, a streak of 0 and no release. Pinned whole in `apps/server/test/migration-sql-price-bar-health.test.ts`.
+- Code: `apps/server/db/migrations/0043_price_bar_health.sql`, `apps/server/db/migrations/meta/_journal.json`
+- Tests: `apps/server/test/migration-sql-price-bar-health.test.ts`
+- Spec: `docs/superpowers/specs/2026-12-10-candle-health-design.md` (decision 4)

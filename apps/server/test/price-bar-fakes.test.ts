@@ -60,8 +60,8 @@ describe('price bar repository (fakes)', () => {
     expect(await priceBarRepo.newestStart('BBB', '30m')).toBeNull()
     expect(await priceBarRepo.newestStart('BBB', '1h')).toBe(startOf('2026-12-11', 0))
     expect(await priceBarRepo.status()).toEqual([
-      { ticker: 'AAA', source: 'run', count30m: 3, count1h: 1, oldest30m: startOf('2026-12-14', 0), newest30m: startOf('2026-12-15', 0), newestTradeDate30m: '2026-12-15', backfilled30m: true, backfilled30mAt: expect.any(Number), backfilled1h: false, simUsedOn: null, usedOn: null, removalToldOn: null, held: false, hold: null, askedAt: null, restartedOn: null, createdAt: expect.any(Number) },
-      { ticker: 'BBB', source: 'owner', count30m: 0, count1h: 2, oldest30m: null, newest30m: null, newestTradeDate30m: null, backfilled30m: false, backfilled30mAt: null, backfilled1h: false, simUsedOn: null, usedOn: null, removalToldOn: null, held: false, hold: null, askedAt: null, restartedOn: null, createdAt: expect.any(Number) },
+      { ticker: 'AAA', source: 'run', count30m: 3, count1h: 1, oldest30m: startOf('2026-12-14', 0), newest30m: startOf('2026-12-15', 0), newestTradeDate30m: '2026-12-15', backfilled30m: true, backfilled30mAt: expect.any(Number), backfilled1h: false, simUsedOn: null, usedOn: null, removalToldOn: null, held: false, hold: null, askedAt: null, restartedOn: null, createdAt: expect.any(Number), lastOutcome: undefined, lastOutcomeAt: null, failStreak: 0, releasedAt: null },
+      { ticker: 'BBB', source: 'owner', count30m: 0, count1h: 2, oldest30m: null, newest30m: null, newestTradeDate30m: null, backfilled30m: false, backfilled30mAt: null, backfilled1h: false, simUsedOn: null, usedOn: null, removalToldOn: null, held: false, hold: null, askedAt: null, restartedOn: null, createdAt: expect.any(Number), lastOutcome: undefined, lastOutcomeAt: null, failStreak: 0, releasedAt: null },
     ])
   })
 

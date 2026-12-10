@@ -44,5 +44,10 @@ export const priceBarTickers = mysqlTable('price_bar_tickers', {
   usedOn: date('used_on', { mode: 'string' }),
   // the New York day the owner was told the ticker's candles will be removed
   removalToldOn: date('removal_told_on', { mode: 'string' }),
+  // what the last collection of the ticker ended in and when, and how many ended failed or no-data in a row
+  lastOutcome: varchar('last_outcome', { length: 16 }), lastOutcomeAt: timestamp('last_outcome_at', { mode: 'string' }),
+  failStreak: int('fail_streak').notNull().default(0),
+  // when the hold was last released; a new hold and a restart clear it
+  releasedAt: timestamp('released_at', { mode: 'string' }),
   createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
 })
