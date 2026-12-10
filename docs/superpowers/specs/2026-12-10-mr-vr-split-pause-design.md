@@ -27,7 +27,8 @@ After G15, on a split of its ticker an MR or VR run is held until the owner answ
 1. **Pause, answer, resume.** A run is held from the split's day until the owner answers; the answer adjusts the books; the run resumes in the new
    terms.
 2. **History is not rewritten.** Fills, orders, pending rows and cycle rows stay exactly as the broker executed them or the app stored them. The
-   share balance and the money balance are adjusted through the split, on read.
+   share balance and the money balance are adjusted through the split: VR on read; MR in its stored state (MR keeps its state stored and updates it
+   fill by fill, so the answer is applied to that state once, with a ledger row for the cash in lieu, decision 4).
 3. **The owner enters what the broker gave (option A).** The answer is the shares held after the split and the cash in lieu, both pre-filled by the
    app: shares rounded down, cash estimated from the close. MR spreads the whole shares over its buckets by largest remainder; each bucket keeps its
    cost. The owner types figures only when the broker's statement differs.
@@ -61,17 +62,33 @@ After G15, on a split of its ticker an MR or VR run is held until the owner answ
 - **C2: splits from the day of the deploy on.** The first start after the deploy stores the New York day in the settings key `splitHoldFrom` when
   it is absent; a split dated before it holds nothing (owner's "no back-fill"). *Cost if wrong:* a split recorded late (dated before the deploy,
   reported after) is not held: the old notice line is said for it.
-- **C3: a pre-split fill booked after an answer is refused** with 409 `split-answered` (web) and a reply naming the answer (Telegram): its shares are
-  in the old terms and the answer's balance is already set. The owner takes the answer back, books the fill, answers again. *Cost if wrong:* a
-  rare late screenshot needs three steps.
-- **C4: an MR run that holds no shares on the split's day is answered by itself** (stored as `auto`, shares 0, cash 0), with one line in the next
-  notice; nothing to adjust, so no question. *Cost if wrong:* one fewer chance to say "No split" for a wrongly listed split, which changes nothing
-  for a run with no shares.
+- **C3: after an answer, every write that changes a fill dated before its day is refused** with 409 `split-answered` (web) and a reply naming the
+  answer (Telegram): a new pre-split fill (manual, pending confirm), an edit or a delete of a pre-split fill (MR `rebookFill`, `deleteFill`, an
+  applied capture correction; VR `editVrFill`, `deleteVrFill`), and an edit that moves a fill's date across the split's day. Their shares are in
+  the old terms and the answer's balance is set from them. The owner takes the answer back, makes the change, answers again. VR cash moves are
+  money and stay writable on any date. *Cost if wrong:* a rare late screenshot or edit needs three steps.
+- **C4: a run that holds no shares on the split's day is answered by itself** (MR and VR; stored as `auto`, shares 0, cash 0): nothing to adjust,
+  so no question, and one line in the next digest or cycle message. The row is written by the strategy's morning job and by the recorder's
+  `onRecorded` step, the two places a hold starts; the hold function itself writes nothing. *Cost if wrong:* one fewer chance to say "No split" for
+  a wrongly listed split, which changes nothing for a run with no shares.
 - **C5: an MR bucket left with no whole share** (fewer whole shares than held buckets after a large reverse split) is closed on the split's day as a
   tranche of its old shares sold at 0, its cost a loss in that tranche; the cash in lieu goes to the run's cash, so the run's total stays right and
   only that tranche's figure is off. *Cost if wrong:* a misleading tranche line in that rare case.
 - **C6: "Edit figures" is on the web only**; the Telegram question's third button opens the run page. Telegram has no form. *Cost if wrong:* one
   extra hop for an edit.
+- **C8: an answer waits for the fills it cannot place.** When the run has fills dated on or after the split's day that were booked before the hold
+  began (a split the calendar did not list and the provider recorded late), the answer is refused with 409 `split-fills-after`, naming them; the
+  owner deletes them, answers, and books them again (they are then in the new terms). The stored state at the answer is then exactly the pre-split
+  fills. *Cost if wrong:* a rare late split needs the owner to re-book a few fills.
+- **C9: closes are read through an answer until the provider records the split.** After an answer to a split the provider has not recorded (a
+  calendar-only split), the MR plan, the VR step and the run pages read the closes dated before the answer's day converted by the answered ratio,
+  as IB reads its closes through an owner's split; once the provider's split is recorded the stored closes are already adjusted and nothing is
+  converted. *Cost if wrong:* a provider that adjusted its daily prices but has not reported the split (G11c's territory) is converted twice for a
+  day.
+- **C10: an answer on a calendar day the provider records elsewhere keeps its own day.** When the provider records the split one to three trading
+  days from the answered day, the answer still covers it (decision 1) and keeps its day; the split notice names the two days ("you answered for
+  <day>, the provider recorded <day>: check the fills between them"). *Cost if wrong:* fills between the two days are on the wrong side until the
+  owner takes the answer back and answers again.
 - **C7: IB is untouched.** IB keeps its own split handling (assumed splits, corrections, holds). The shared answers table is MR's and VR's only.
 
 ## Goals
@@ -104,8 +121,9 @@ After G15, on a split of its ticker an MR or VR run is held until the owner answ
 
 A split applies to an MR or VR run (status `active` or `paused`; a `closed` run is never held) when all of:
 
-- it is of the run's ticker and dated on or after `splitHoldFrom` (C2) and on or after the run's creation day (New York day of
-  `strategy_runs.created_at`; the split notice's `existed` rule);
+- it is of the run's ticker and dated on or after `splitHoldFrom` (C2) and after the run's creation (the day of `strategy_runs.created_at` as the
+  split notice's `existed` rule reads it: the first ten characters of the stored timestamp);
+- a split dated on a day that is not a trading day counts from the next trading day (the gates, the replay and C3 use that day);
 - it is a recorded split (`price_splits`, either source, any day up to today), or an open split calendar entry (`isOpen`) with a readable ratio
   dated on or before today that no recorded split answers (`answeredBy`: within three trading days);
 - a recorded split and a calendar entry within three trading days of each other are one split (the recorded one's day and ratio).
@@ -130,12 +148,14 @@ named in the notice, decision 8). The shared function (for example `splitHoldOf(
 
 `run_split_answers` (migration 0044, shared): `id`, `run_id` (the `strategy_runs` id), `ticker`, `effective_on` (the split's day), `numerator`,
 `denominator` (the ratio answered; for `none`, the listed one), `kind` (`confirmed`, `edited`, `none`, `auto`), `shares_after` (INT, null for
-`none`), `cash_in_lieu_cents` (BIGINT, 0 for `none` and `auto`), `shares_before` (INT, the balance the pre-fill was computed from), `created_at`.
+`none`), `cash_in_lieu_cents` (BIGINT, 0 for `none` and `auto`), `shares_before` (INT, the balance the pre-fill was computed from), `state_before`
+(JSON, MR only: the stored bucket layout and cash the answer replaced, for take-back), `created_at`.
 Unique on (`run_id`, `effective_on`).
 
-- **Pre-fill** (`GET` below): `shares_before` = the run's shares on the day before the split (MR: the held buckets' total; VR: the books' shares);
-  `shares_after` = floor(`shares_before` × n / d); cash = the fraction (`shares_before` × n / d − `shares_after`) × the newest stored close in the
-  new terms (a close dated before the split converted by d / n), rounded to the cent.
+- **Pre-fill** (`GET` below): `shares_before` = the run's shares from its fills dated before the split's day (MR: the held buckets' total in the
+  stored state, which C8 makes exactly that; VR: the books over the fills dated before the day); `shares_after` = floor(`shares_before` × n / d);
+  cash = the fraction (`shares_before` × n / d − `shares_after`) × the newest stored close, converted by d / n only when no provider split row of
+  this split exists (a recorded provider split has already put the stored closes into the new terms), rounded to the cent.
 - **Confirm** stores the pre-fill as `confirmed`; **Edit figures** stores the owner's `shares_after` (a whole number above 0) and cash (0 or more)
   as `edited`; **No split** stores `none`. An answer's figures are checked against `shares_before` again at write time; a balance that changed since
   the pre-fill answers 409 `split-stale` and the page reloads the pre-fill.
@@ -143,38 +163,51 @@ Unique on (`run_id`, `effective_on`).
   `split-answer-used`. The run is held again.
 - Every write runs under the run lock (`withRunLock`).
 
-### 4. MR reads through the answers
+### 4. MR applies an answer to its stored state
 
-`rebuildState` (`apps/server/src/domain/recompute.ts`) takes the run's answers. It replays the fills as today and applies each non-`none` answer at
-the first fill dated on or after its day (or at the end when there is none):
+MR keeps its state stored (`mr_runs.state_json`, `mr_buckets`) and `bookUnlocked` updates it fill by fill; a rebuild has side effects of its own
+(a seeded run's cash difference booked as `adjust`, `force_sell` back to `held`, ages recounted), so an answer never goes through a rebuild. Under
+the run lock, an answer that is not `none` or `auto` with shares 0 changes the stored state once (C8 makes it exactly the pre-split fills):
 
 - the held buckets' exact new shares are `shares × shares_after / shares_before` (rational); each bucket gets the floor, and the whole shares left
   (`shares_after` minus the floors) go one each to the buckets of the largest remainders (ties: the oldest bucket first);
 - a bucket keeps its cost: its new `buyPrice` is old cost / new shares (myriadths, half up; the buy fee stays as it is); a bucket that gets no whole
   share is closed as C5 says;
-- `cash_in_lieu_cents` is added to `cashCents`; ages and `filledOn` are kept.
+- `cash_in_lieu_cents` is added to `cashCents` with one `mr_ledger` row of a new kind `split` (`ref` naming the answer); ages, `filledOn` and
+  `force_sell` are kept.
 
-The live booking path applies an answer the same way to the stored state when it is written (the answer route rebuilds the state under the run
-lock: one path, no separate incremental rule). The plan's targets and stops then come from the adjusted buy prices. A `none` answer changes
-nothing.
+**Take-back** restores the state from before the answer: the answer row keeps the bucket layout it replaced (a JSON column `state_before`), which is
+written back, and a negative `split` ledger row reverses the cash (ledger rows are never deleted). A take-back is allowed only while nothing was
+booked after the answer (decision 3), so the saved layout is still the state to return to.
+
+**Rebuilds** (`rebuildState`, used by edits, deletes and recalc, `apps/server/src/domain/recompute.ts`) take the run's answers: they replay the fills
+dated before an answer's day by id, then apply the answer as above, then the fills dated on or after it by id; C3 keeps the pre-split fills from
+changing after an answer, so a rebuild reaches the same layout.
+
+**The same day's orders**: when an answer comes after the day's 07:30 plan wrote orders (a hold that began mid-day), the answer cancels the run's
+open orders dated today (cancel reason `split`) and plans the day again in the new terms without ageing the buckets a second time; the orders are
+sent as the digest sends them (decision 6). Before 07:30, the morning plan does it. The plan's targets and stops come from the adjusted buy
+prices. A `none` answer changes nothing.
 
 ### 5. VR reads through the answers
 
 - `vrBooks` (`packages/strategies/src/value-rebalancing.ts`) takes the answers as a third input: the shares become the latest non-`none` answer's
-  `shares_after` plus the fills dated on or after its day (the fills before it count only through `shares_before`); the Pool adds
+  `shares_after` plus the net of the fills dated on or after its day (the fills before it count only through `shares_before`); the Pool adds
   `cash_in_lieu_cents`. Costs and proceeds are untouched, so average cost reads cost / shares in the new terms. The `vr-negative-shares` check
   reads these books.
-- The current cycle (the latest `vr_cycles` row) is read through an answer dated on or after its start: `open_shares`, `buy_lot` and `sell_lot`
+- A cycle row created before an answer (its `created_at` earlier than the answer's) is read through it: `open_shares`, `buy_lot` and `sell_lot`
   scale by `shares_after / shares_before` (lots rounded half up, at least 1), `prev_close` by `shares_before / shares_after`; V and the band are
-  money and do not change. The ladder (`ladderOf`, `remainingRungs`) is built from those. A later cycle is opened from the adjusted books and the
-  new close, as today.
+  money and do not change. The cycle's own fills dated before the answer's day count, where the ladder subtracts them (`sharesInCycle` in
+  `ladderOf`, `remainingRungs`), as their shares times n / d rounded half up, so a rung sold before the split counts in the new terms. A cycle
+  opened between the split's day and the hold (a split recorded late) is read the same way; its V, computed from the old shares and the close of
+  that morning, stays as it was (Known limits). A later cycle is opened from the adjusted books and the close, as today.
 - Nothing in `vr_cycles` is written.
 
 ### 6. Telegram
 
 - **The question**, once per run and split (a `notifications` key per run and day, as other once-only notices are kept), when the hold starts
-  (the morning job of either strategy for a calendar split; the recorder's `onRecorded` chain for a recorded one) and again each morning while
-  held as one digest line:
+  (the morning job of either strategy for a calendar split; the recorder's `onRecorded` chain for a recorded one, whatever the notice's `announce`
+  says: a quietly recorded split holds runs too) and again each morning while held as one digest line:
   ```
   SOXL 1-for-10 on 2027-03-14 (Nasdaq calendar)
   MR run #7 "soxl-mr" is held until you answer.
@@ -195,7 +228,8 @@ nothing.
 - **Run lists**: a "Split hold" badge on held runs.
 - **Routes** (one router for both strategies, for example `apps/server/src/http/routes/run-splits.ts`): `GET /api/runs/:id/split` (the holding
   split, the pre-fill and the run's answers), `POST /api/runs/:id/split-answers` (`{ effectiveOn, kind, sharesAfter?, cashInLieuCents? }`),
-  `DELETE /api/runs/:id/split-answers/:answerId`. Error codes `split-held`, `split-stale`, `split-answer-used`, `split-answered`, `split-not-held`.
+  `DELETE /api/runs/:id/split-answers/:answerId`. Error codes `split-held`, `split-stale`, `split-answer-used`, `split-answered`, `split-not-held`,
+  `split-fills-after`.
 
 ### 8. Notices
 
@@ -209,6 +243,13 @@ nothing.
 
 `/status` and `/orders` name held runs ("held for the split of <day>"). The run list and the run page show the hold (decision 7).
 
+## Known limits
+
+- C9: a provider that adjusted its daily prices before reporting the split is read through the answer twice for a day.
+- C10: an answer for a calendar day the provider records elsewhere keeps its day; fills between the two are on the wrong side until re-answered.
+- A VR cycle opened between the split's day and the hold keeps the V computed from old shares and that morning's close.
+- C5: a bucket left with no whole share reads as a loss in its tranche; the run's total is right.
+
 ## Old stored data
 
 Nothing is migrated beyond the new table. Splits dated before `splitHoldFrom` hold nothing (C2); runs whose books a past split already broke stay
@@ -219,7 +260,14 @@ as they are (the owner's repair, as before).
 - Unit: `splitHoldOf` (calendar only, recorded only, both within three trading days, answered, run created after the split, before
   `splitHoldFrom`, closed run); the pre-fill (forward, reverse with a fraction, exact); MR's largest-remainder spread (three buckets of 15 and
   1-for-10: 2, 1, 1 and cash; ties oldest first; C5's zero bucket); VR's books and cycle through an answer (forward and reverse; lots at least 1).
-- Routes: confirm, edit, none, stale, take back allowed and refused, booking refused while held and after an answer for a pre-split fill (C3).
+- Routes: confirm, edit, none, stale, take back allowed and refused, booking refused while held, every C3 write refused after an answer (new,
+  edit, delete, correction, a date moved across the day), an answer refused while post-split fills booked before the hold exist (C8).
+- MR: an answer leaves seeded cash, ages and `force_sell` as they were and books one `split` ledger row; take-back restores `state_before` and
+  books the reversing row; a rebuild after an answer reaches the same layout; an answer after the day's plan cancels the day's open orders and
+  plans again without a second ageing; C9's converted close.
+- VR: a cycle created before the answer scaled, its pre-split fills counted at n / d in the ladder (4-for-1 after one rung of 2 sold: the rung is
+  8 and counts 8 sold); C4 for a VR run with no shares.
+- A split dated on a non-trading day counts from the next trading day.
 - Jobs: MR plan skipped and resumed with the new terms; VR step `vr-split-held` then the ladder in the new terms.
 - DB: the repository of `run_split_answers` (unique key, delete); the migration pinned if edited by hand.
 - Smoke: one MR story (a 1-for-10 reverse split of a run with three buckets: held at 07:30, Telegram Confirm, digest in new terms, a post-split
