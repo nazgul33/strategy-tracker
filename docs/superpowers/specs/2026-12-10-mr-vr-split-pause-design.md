@@ -74,8 +74,9 @@ After G15, on a split of its ticker an MR or VR run is held until the owner answ
 - **C5: an MR bucket left with no whole share** (fewer whole shares than held buckets after a large reverse split) is closed on the split's day as a
   tranche of its old shares sold at 0, its cost a loss in that tranche; the cash in lieu goes to the run's cash, so the run's total stays right and
   only that tranche's figure is off. *Cost if wrong:* a misleading tranche line in that rare case.
-- **C6: "Edit figures" is on the web only**; the Telegram question's third button opens the run page. Telegram has no form. *Cost if wrong:* one
-  extra hop for an edit.
+- **C6: "Edit figures" is on the web only**; the Telegram question says to open the run's page (amended in planning: no web address is configured
+  for a link button, so the question has two buttons, Confirm and No split, and a line of text). Telegram has no form. *Cost if wrong:* one extra
+  hop for an edit.
 - **C8: an answer waits for the fills it cannot place.** When the run has fills dated on or after the split's day that were booked before the hold
   began (a split the calendar did not list and the provider recorded late), the answer is refused with 409 `split-fills-after`, naming them; the
   owner deletes them, answers, and books them again (they are then in the new terms). The stored state at the answer is then exactly the pre-split
