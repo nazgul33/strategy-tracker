@@ -7,7 +7,7 @@ const placeholders = (text: string): string[] => [...new Set([...text.matchAll(/
 describe('the split hold texts', () => {
   test('every key is in the catalog, in both languages with the same placeholders', () => {
     expect(Object.keys(SPLIT_HOLD_CATALOG).sort()).toEqual([
-      'confirm-err-split-answered', 'confirm-err-split-held',
+      'calendar-held', 'confirm-err-split-answered', 'confirm-err-split-held', 'reason-split',
       'split-hold-already', 'split-hold-answered', 'split-hold-answered-none', 'split-hold-auto-line', 'split-hold-btn-confirm', 'split-hold-btn-none',
       'split-hold-digest-line', 'split-hold-failed', 'split-hold-fills-after', 'split-hold-question', 'split-hold-source-calendar',
       'split-hold-source-owner', 'split-hold-source-provider', 'split-hold-stale', 'split-hold-status-line',

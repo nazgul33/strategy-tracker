@@ -83,6 +83,18 @@ describe('askSplitHold', () => {
     expect(w.f.notifications.map((n) => n.chatId)).toEqual(['web'])
   })
 
+  test('two callers at once for one run and day send one question; the second waits and answers false', async () => {
+    const w = await mrWorld()
+    const a = await ask(w)
+    const results = await Promise.all([
+      askSplitHold(a.deps, w.ref, a.hold, a.prefill), askSplitHold(a.deps, w.ref, a.hold, a.prefill), askSplitHold(a.deps, w.ref, a.hold, a.prefill),
+    ])
+    expect(results).toEqual([true, false, false])
+    expect(a.sent).toHaveLength(1)
+    expect(w.f.notifications).toHaveLength(1)
+    expect(await askSplitHold(a.deps, w.ref, { ...a.hold, effectiveOn: '2026-12-09' }, a.prefill)).toBe(true)
+  })
+
   test('another split day is another question', async () => {
     const w = await mrWorld()
     const a = await ask(w)

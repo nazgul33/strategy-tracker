@@ -18,7 +18,7 @@ One digest per planned run (log kind `digest`, [the morning pipeline](engine.md#
 6. The notice lines (next section), in the plan's order.
 
 The age is the order's own `ageDays` (else the state's age of the bucket); with neither the clause is left out. The lines are packed into parts of at most 4000 characters, cut between lines; each part is its own message and the recorded text is the parts joined by a blank line.
-- Code: `packages/telegram/src/digest.ts` (`renderDigest`), `apps/server/src/pipeline/day.ts` (`planRun`)
+- Code: `packages/telegram/src/digest.ts` (`renderDigest`), `apps/server/src/pipeline/day-plan.ts` (`sendDigest`)
 - Tests: `packages/telegram/test/digest.test.ts`, `apps/server/test/day.test.ts`
 
 ## The digest's notice lines
@@ -64,7 +64,7 @@ The Yes and No buttons ([Telegram Yes and No](capture.md#telegram-yes-and-no)) s
 - Tests: `apps/server/test/wire-capture-confirm.test.ts`, `packages/telegram/test/bot.test.ts`
 
 ## /status and /orders
-`/status` starts with one block per `active` mean-reversion run, ascending id: `status-run-line` "Run #{id} {ticker}", `status-cash` "Cash: ${amount}" (the state's cash), then a line per bucket: `bucket-idle` "Bucket {index}: idle", `bucket-held` "Bucket {index}: held {shares} sh @ ${price}" or `bucket-force-sell` "Bucket {index}: FORCE SELL {shares} sh @ ${price}". `/orders` lists every mean-reversion order dated today (the server's New York date), whatever its status, one `orders-line` "#{id} {kind} {shares} sh @ ${price}" each. The run headers, the VR and IB blocks after these, the packing and the answer when nothing is listed (`no-runs` "No runs yet — start one from the web app.", `no-orders` "No orders due on {date}."): [commands](../../shared/capture-and-bot.md#commands). The reads take no run lock. A run held for a split ([the split hold](../../shared/run-split-holds.md#telegram-status-orders-and-the-notice)) adds a line `split-hold-status-line` before these blocks, to both commands.
+`/status` starts with one block per `active` mean-reversion run, ascending id: `status-run-line` "Run #{id} {ticker}", `status-cash` "Cash: ${amount}" (the state's cash), then a line per bucket: `bucket-idle` "Bucket {index}: idle", `bucket-held` "Bucket {index}: held {shares} sh @ ${price}" or `bucket-force-sell` "Bucket {index}: FORCE SELL {shares} sh @ ${price}". `/orders` lists every mean-reversion order dated today (the server's New York date), whatever its status, one `orders-line` "#{id} {kind} {shares} sh @ ${price}" each. The run headers, the VR and IB blocks after these, the packing and the answer when nothing is listed (`no-runs` "No runs yet — start one from the web app.", `no-orders` "No orders due on {date}."): [commands](../../shared/capture-and-bot.md#commands). The reads take no run lock. A run held for a split ([the split hold](../../shared/run-split-holds-jobs.md#telegram-status-orders-and-the-notice)) adds a line `split-hold-status-line` before these blocks, to both commands.
 - Code: `apps/server/src/wire/capture.ts` (`onStatus`, `onOrders`), `apps/server/src/wire/split-hold-status.ts` (`splitHoldStatusLines`), `apps/server/src/db/repos.ts` (`listForDate`)
 - Tests: `apps/server/test/wire-capture-status.test.ts`, `apps/server/test/wire.test.ts`
 

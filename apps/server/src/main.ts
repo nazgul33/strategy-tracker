@@ -19,6 +19,7 @@ import { askTickerSplits } from './pipeline/ib-day'
 import { runIbStartupPass } from './pipeline/ib-startup'
 import { runIbStartupResend } from './pipeline/ib-startup-resend'
 import { answerRefusal } from './pipeline/split-calendar-refusal'
+import { makeAfterSplitAnswer, makeSplitHoldStart } from './pipeline/split-hold-jobs'
 import { startJobs } from './pipeline/wire'
 import { runBootSweeps } from './wire/boot-sweeps'
 import { makeCaptureHandlers, type CaptureDeps } from './wire/capture'
@@ -77,8 +78,9 @@ async function main(): Promise<void> {
   })
   const ibActions = makeIbActions({ repos, allowedChatIds: env.telegram?.allowedChatIds ?? [], send, lang: digestLang, today: todayEt, fetchPreMarketPrice: (ticker, date) => fetchPreMarketPrice(ticker, date) })
 
-  // `afterSplitAnswer` (the orders that follow an answer) is not wired here yet.
-  const splitHoldActions = makeSplitHoldActions({ repos, allowedChatIds: env.telegram?.allowedChatIds ?? [], send, lang: digestLang, today: todayEt })
+  // The orders that follow a split answer and the recorder's split hold step need `dayDeps`, built after the recorder: both read it when they run.
+  const afterSplitAnswer = (runId: number): Promise<void> => makeAfterSplitAnswer(dayDeps)(runId)
+  const splitHoldActions = makeSplitHoldActions({ repos, allowedChatIds: env.telegram?.allowedChatIds ?? [], send, lang: digestLang, today: todayEt, afterSplitAnswer })
 
   const tg = env.telegram
   if (tg) {
@@ -116,9 +118,11 @@ async function main(): Promise<void> {
     today: todayEt,
     cycleStarts: cycleStartsOf(repos),
     // An owner's split next to the record is merged first (or the owner is asked), so that the notice does not point at a row that is gone;
-    // the owner is told; then a run that was skipped for a split the calendar listed gets its orders.
+    // the MR and VR runs on the ticker are asked (a quietly recorded split holds them too); the owner is told; then a run that was skipped for a
+    // split the calendar listed gets its orders.
     onRecorded: inOrder('[splits] what follows a recorded split failed:', [
       makeIbSplitMerge({ repos, allowedChatIds: tg?.allowedChatIds ?? [], send, lang: digestLang, today: todayEt }),
+      (split, ctx) => makeSplitHoldStart(dayDeps)(split, ctx),
       makeSplitNotice({ repos, allowedChatIds: tg?.allowedChatIds ?? [], send, lang: digestLang }),
       makeIbAfterSplit({ repos, allowedChatIds: tg?.allowedChatIds ?? [], send, lang: digestLang, today: todayEt, fetchPreMarketPrice: (ticker, date) => fetchPreMarketPrice(ticker, date) }),
     ]),
@@ -172,6 +176,7 @@ async function main(): Promise<void> {
     askSplits: (ticker, today) => askTickerSplits(dayDeps, ticker, today),
     fetchPreMarketPrice: dayDeps.fetchPreMarketPrice,
     answerRefusal: (tk, k) => answerRefusal(dayDeps, tk, k),
+    afterSplitAnswer,
   })
 
   // web build if `bun run --cwd apps/web build` was run; SPA fallback for deep links

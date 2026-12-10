@@ -1,19 +1,21 @@
 import { dayInfo, isCoveredYear, type ISODate } from '@st/calendar'
-import { advanceDay, type RunState, type Run } from '@st/core'
-import { computeOrders, type MrParams } from '@st/strategies'
+import type { MrParams } from '@st/strategies'
 import { rollStale, type BookingDeps } from '../domain/booking'
-import type { DayRepoSurface, NewOrder, RunRow } from '../domain/repo-types'
+import type { DayRepoSurface, RunRow } from '../domain/repo-types'
 import { withRunLock } from '../domain/run-lock'
-import { renderDigest, renderClosed, renderReminder } from '@st/telegram/digest'
+import type { SplitRunRef } from '../domain/run-split-answer'
+import { loadSplitHold, type HeldSplit } from '../domain/run-split-hold'
+import { renderClosed, renderReminder } from '@st/telegram/digest'
 import { t } from '@st/telegram/i18n'
-import type { DayPlan } from '@st/core'
 import type { CloseBar, SplitEvent } from '@st/market-data'
 import type { RecordSplits } from '../market/splits'
 import { fetchCheckedClose } from './close'
 import { anyLiveRun, catchUpCloses } from './close-catchup'
+import { computeAndSave, sendDigest } from './day-plan'
 import { notifyDay } from './notify'
 import type { PriceBarsDeps } from './price-bars'
 import type { SplitCalendarDeps } from './split-calendar'
+import { closeThrough, holdStep, holdStepOfPaused, sendHeldLine } from './split-hold-step'
 import type { SplitSweepDeps } from './split-sweep'
 import { processVrRuns } from './vr-day'
 
@@ -105,12 +107,14 @@ async function morningPipeline(deps: DayDeps): Promise<MorningResult> {
   }
 
   const runs = await deps.repos.runRepo.list()
-  const active = runs.filter((r) => r.status === 'active')
 
   let numFailed = 0
   let numCompleted = 0
-  for (const run of active) {
-    if ((await processRun(deps, run, today)) === 'completed') numCompleted++
+  for (const run of runs) {
+    // A paused run is only asked its split question (or answered by itself); it plans nothing and does not count.
+    if (run.status === 'paused') await holdStepOfPaused(deps, refOf(run), today)
+    else if (run.status !== 'active') continue
+    else if ((await processRun(deps, run, today)) === 'completed') numCompleted++
     else numFailed++
   }
 
@@ -142,17 +146,22 @@ async function skipPlanned(deps: DayDeps, run: RunRow): Promise<RunOutcome> {
   return 'completed'
 }
 
+const refOf = (run: RunRow): SplitRunRef => ({ id: run.id, strategy: 'mr', ticker: run.ticker, status: run.status, createdAt: run.createdAt })
+
 async function planRun(deps: DayDeps, run: RunRow, today: ISODate): Promise<RunOutcome> {
-  const lang = deps.digestLang
   const hasOrdersToday = async () => (await deps.repos.orderRepo.listForRun(run.id, today)).length > 0
+
+  // A split of the ticker no answer covers holds the run: it is asked (or, with no shares, answered by itself and planned as usual), and a held
+  // run plans nothing and says so in one line. The hold is read again under the lock, after the close fetch, which may record a split.
+  const first = await holdStep(deps, refOf(run), today)
+  if (first.hold !== null) return held(deps, run, first.hold)
 
   // A run with no order today has nothing to age: computeOrders emits an order for every
   // held / force_sell bucket and advanceDay ages only those, so re-planning cannot age twice.
   if (await hasOrdersToday()) return skipPlanned(deps, run)
 
-  const fetched = await fetchCheckedClose(deps, run, today)
-  if (!fetched) return 'failed'
-  const { close, closeDate } = fetched
+  const checked = await fetchCheckedClose(deps, run, today)
+  if (!checked) return 'failed'
 
   // The check → load → advance → write span must not interleave with a booking,
   // a recalc or a second pipeline on this run, or its write would be overwritten
@@ -160,44 +169,19 @@ async function planRun(deps: DayDeps, run: RunRow, today: ISODate): Promise<RunO
   // locked function (the lock is not reentrant).
   const planned = await withRunLock(run.id, async () => {
     if (await hasOrdersToday()) return null
-    const state0 = await deps.repos.bucketRepo.loadState(run.id)
-    const mrParams = deps.params(run)
-    const state = advanceDay(state0, mrParams.maxAgeDays)
-    const plan: DayPlan = computeOrders(run as Run, state, { lastClose: close }, mrParams)
-
-    const unconfirmed = await deps.repos.orderRepo.listUnreportedStale(run.id)
-    const perDate = new Map<string, number>()
-    for (const o of unconfirmed) perDate.set(o.tradeDate, (perDate.get(o.tradeDate) ?? 0) + 1)
-    for (const [date, count] of [...perDate].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
-      plan.notices.push({ code: 'unconfirmed', params: { count, date } })
-    }
-
-    const rows = plan.orders.map((o): NewOrder => ({
-      runId: run.id,
-      tradeDate: today,
-      kind: o.kind,
-      bucketIdx: o.bucketIndex,
-      limitPrice: o.limitPrice,
-      shares: o.shares,
-      status: 'open',
-    }))
-    // orders and state in one transaction: both are written or neither is
-    await deps.repos.bucketRepo.saveStateWithOrders(run.id, state, rows)
-    return { state, plan, unconfirmedIds: unconfirmed.map((o) => o.id) }
+    const step = await loadSplitHold(deps.repos, refOf(run), today)
+    if (step.hold !== null) return step.hold
+    return computeAndSave(deps, run, today, closeThrough(checked, step, today).close, true)
   })
-  if (!planned) return skipPlanned(deps, run)
+  if (planned === null) return skipPlanned(deps, run)
+  if ('effectiveOn' in planned) return held(deps, run, planned)
 
-  const ctx = { tradeDate: today, lastClose: close, lastCloseDate: closeDate }
-  const chunks = renderDigest(run as Run, planned.plan, ctx, lang, planned.state.ages)
-  const { recorded } = await notifyDay(deps, run.id, { record: chunks.join('\n\n'), send: chunks }, 'digest')
-  // Mark only once a copy of the digest exists; otherwise the orders are named again next morning.
-  if (recorded > 0 && planned.unconfirmedIds.length > 0) {
-    try {
-      await deps.repos.orderRepo.markReported(planned.unconfirmedIds)
-    } catch (e) {
-      console.error('mark reported failed:', { runId: run.id, ticker: run.ticker }, String(e))
-    }
-  }
+  await sendDigest(deps, run, today, planned, checked.closeDate)
+  return 'completed'
+}
+
+async function held(deps: DayDeps, run: RunRow, hold: HeldSplit): Promise<RunOutcome> {
+  await sendHeldLine(deps, refOf(run), hold, 'split-held')
   return 'completed'
 }
 

@@ -15,12 +15,33 @@ export interface SplitHoldAskDeps {
   notificationRepo: BroadcastDeps<number>['notificationRepo']
 }
 
+// The asks in flight by `<runId>:<day>`: the check, the send and the mark of one question are one step in this process, so that two jobs
+// (the 07:30 morning and the recorder step) that ask at once do not both send it. The second caller waits for the first and sends nothing.
+const inFlight = new Map<string, Promise<boolean>>()
+
 /**
  * Sends the question of a held run once per run and split day: the text with the Confirm and No split buttons, recorded for the run. Marks it
  * asked only when a copy was recorded (so a notice that left no trace is asked again); a send that fails afterwards does not undo the mark,
- * as the question stays on the web. True when the question was sent now. Never throws.
+ * as the question stays on the web. True when the question was sent now. Callers for one run and day are serialized in this process: one that
+ * finds another in flight waits for it and answers false. Never throws.
  */
 export async function askSplitHold(deps: SplitHoldAskDeps, run: SplitRunRef, hold: HeldSplit, prefill: SplitPrefill): Promise<boolean> {
+  const key = `${run.id}:${hold.effectiveOn}`
+  const running = inFlight.get(key)
+  if (running !== undefined) {
+    await running
+    return false
+  }
+  const turn = sendQuestion(deps, run, hold, prefill)
+  inFlight.set(key, turn)
+  try {
+    return await turn
+  } finally {
+    inFlight.delete(key)
+  }
+}
+
+async function sendQuestion(deps: SplitHoldAskDeps, run: SplitRunRef, hold: HeldSplit, prefill: SplitPrefill): Promise<boolean> {
   try {
     if (await deps.repos.runSplitRepo.asked(run.id, hold.effectiveOn)) return false
     const view = await splitRunView(deps.repos, run, hold)

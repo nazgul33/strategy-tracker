@@ -1,0 +1,186 @@
+import { describe, expect, test } from 'bun:test'
+import { runMorningPipeline } from '../src/pipeline/day'
+import { answerSplit, findSplitRun } from '../src/domain/run-split-answer'
+import { makeAfterSplitAnswer, makeSplitHoldStart, planMrAfterSplitAnswer, sendVrLadderAgain } from '../src/pipeline/split-hold-jobs'
+import type { RecordedContext } from '../src/market/splits'
+import { SPLIT_DAY, mondayAt, setup, type World } from './split-hold-jobs-fixture'
+import { buy, cycle1 } from './vr-day-fixture'
+
+const SPLIT = { ticker: 'SOXL', effectiveOn: SPLIT_DAY, numerator: 1, denominator: 10 }
+const QUIET: RecordedContext = { replacedOwner: false, refreshed: true, announce: false, alone: false, older: [], amendedFrom: null }
+
+/** The run answered through the service, as a press or the web would. */
+async function answerNow(w: World, runId: number, kind: 'confirmed' | 'none' = 'confirmed') {
+  const run = (await findSplitRun(w.f.repos, runId))!
+  return answerSplit(w.f.repos, run, { effectiveOn: SPLIT_DAY, kind, sharesBefore: 10 }, w.deps.today())
+}
+
+describe('the recorder step of a recorded split', () => {
+  test('a quietly recorded split still asks every MR and VR run on the ticker, active or paused', async () => {
+    const w = await setup({ mr: [10, 10], paused: [1], vr: true, calendar: false })
+    await buy(w.f, w.vrId, 100, 500_000n, '2026-11-24')
+    w.f.priceSplits.push({ ...SPLIT, source: 'provider', recordedAt: '' })
+    await makeSplitHoldStart(w.deps)(SPLIT, QUIET)
+    expect(w.asked()).toHaveLength(3)
+    await makeSplitHoldStart(w.deps)(SPLIT, { ...QUIET, announce: true })
+    expect(w.asked()).toHaveLength(3)
+  })
+
+  test('another ticker and a closed run are not asked; a run that holds nothing answers by itself', async () => {
+    const w = await setup({ mr: [10, 0], calendar: false })
+    await w.f.repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'AAPL', name: 'a', poolCents: 1, costPpm: 0, initialRunState: (await w.f.repos.bucketRepo.loadState(w.mrIds[0]!)) })
+    w.f.runs[0]!.status = 'closed'
+    w.f.priceSplits.push({ ...SPLIT, source: 'provider', recordedAt: '' })
+    await makeSplitHoldStart(w.deps)(SPLIT, QUIET)
+    expect(w.asked()).toEqual([])
+    expect(w.f.runSplits.answers.map((a) => [a.runId, a.kind])).toEqual([[w.mrIds[1], 'auto']])
+  })
+
+  test('the morning job and the recorder step racing send one question', async () => {
+    const w = await setup({ mr: [10], calendar: false })
+    w.f.priceSplits.push({ ...SPLIT, source: 'provider', recordedAt: '' })
+    await Promise.all([runMorningPipeline(w.deps), makeSplitHoldStart(w.deps)(SPLIT, QUIET)])
+    expect(w.asked()).toHaveLength(1)
+    expect(w.f.notifications.filter((n) => n.text.includes('is held until you answer'))).toHaveLength(1)
+  })
+
+  test('a step that fails for one run goes on with the others', async () => {
+    const w = await setup({ mr: [10, 10], calendar: false })
+    w.f.priceSplits.push({ ...SPLIT, source: 'provider', recordedAt: '' })
+    const list = w.f.repos.runSplitRepo.listForRun
+    w.f.repos.runSplitRepo.listForRun = async (id) => { if (id === w.mrIds[0]) throw new Error('db-down'); return list(id) }
+    await makeSplitHoldStart(w.deps)(SPLIT, QUIET)
+    expect(w.asked()).toHaveLength(1)
+  })
+})
+
+describe('the day\'s orders after an answer', () => {
+  async function planned(now: Date, shares = 10) {
+    const w = await setup({ mr: [shares], calendar: false, now })
+    await runMorningPipeline(w.deps)
+    w.f.cal.seed([{ ticker: 'SOXL', effectiveOn: SPLIT_DAY, numerator: 1, denominator: 10 }])
+    return w
+  }
+
+  test('an answer at 10:00 cancels the two open orders with reason split and plans again, the ages unchanged', async () => {
+    const w = await planned(mondayAt('15:00'))
+    const first = w.f.orders.filter((o) => o.runId === w.mrIds[0])
+    expect(first.map((o) => o.status)).toEqual(['open', 'open'])
+    expect((await w.f.repos.bucketRepo.loadState(w.mrIds[0]!)).ages[1]).toBe(4)
+    await answerNow(w, w.mrIds[0]!)
+    const before = w.sent.length
+    expect(await planMrAfterSplitAnswer(w.deps, w.mrIds[0]!)).toBe('planned')
+    const all = w.f.orders.filter((o) => o.runId === w.mrIds[0])
+    expect(all.slice(0, 2).map((o) => [o.status, o.cancelReason])).toEqual([['cancelled', 'split'], ['cancelled', 'split']])
+    const second = all.slice(2)
+    expect(second.map((o) => o.status)).toEqual(['open', 'open'])
+    expect(second.map((o) => o.kind)).toEqual(first.map((o) => o.kind))
+    expect(second.every((o, i) => o.limitPrice !== first[i]!.limitPrice)).toBe(true)
+    expect((await w.f.repos.bucketRepo.loadState(w.mrIds[0]!)).ages[1]).toBe(4)
+    expect(w.sent.length).toBe(before + 1)
+  })
+
+  test('at 17:00 nothing is written: after-close', async () => {
+    const w = await planned(mondayAt('22:00'))
+    await answerNow(w, w.mrIds[0]!)
+    const snapshot = JSON.stringify(w.f.orders, (_k, v) => (typeof v === 'bigint' ? String(v) : v))
+    const sent = w.sent.length
+    expect(await planMrAfterSplitAnswer(w.deps, w.mrIds[0]!)).toBe('after-close')
+    expect(JSON.stringify(w.f.orders, (_k, v) => (typeof v === 'bigint' ? String(v) : v))).toBe(snapshot)
+    expect(w.sent.length).toBe(sent)
+  })
+
+  test('before the morning job the morning plans it, and on a day the market is closed nothing happens', async () => {
+    const early = await planned(mondayAt('11:00'))
+    await answerNow(early, early.mrIds[0]!)
+    expect(await planMrAfterSplitAnswer(early.deps, early.mrIds[0]!)).toBe('before-morning')
+    const weekend = await planned(mondayAt('15:00'))
+    await answerNow(weekend, weekend.mrIds[0]!)
+    weekend.deps.today = () => '2026-12-12'
+    expect(await planMrAfterSplitAnswer(weekend.deps, weekend.mrIds[0]!)).toBe('not-trading')
+  })
+
+  test('a run that is still held plans nothing', async () => {
+    const w = await planned(mondayAt('15:00'))
+    const count = w.f.orders.length
+    expect(await planMrAfterSplitAnswer(w.deps, w.mrIds[0]!)).toBe('held')
+    expect(w.f.orders).toHaveLength(count)
+    expect(w.f.orders.every((o) => o.status === 'open')).toBe(true)
+  })
+
+  test('a run held at the morning (nothing planned today) is planned and aged once by the answer', async () => {
+    const w = await setup({ mr: [10], now: mondayAt('15:00') })
+    await runMorningPipeline(w.deps)
+    expect(w.f.orders).toEqual([])
+    await answerNow(w, w.mrIds[0]!)
+    expect(await planMrAfterSplitAnswer(w.deps, w.mrIds[0]!)).toBe('planned')
+    expect(w.f.orders.map((o) => o.status)).toEqual(['open', 'open'])
+    expect((await w.f.repos.bucketRepo.loadState(w.mrIds[0]!)).ages[1]).toBe(4)
+    expect(await planMrAfterSplitAnswer(w.deps, w.mrIds[0]!)).toBe('planned')
+    expect((await w.f.repos.bucketRepo.loadState(w.mrIds[0]!)).ages[1]).toBe(4)
+  })
+
+  test('a no-split answer leaves the day\'s open orders as they are', async () => {
+    const w = await planned(mondayAt('15:00'))
+    const count = w.f.orders.length
+    await answerNow(w, w.mrIds[0]!, 'none')
+    expect(await planMrAfterSplitAnswer(w.deps, w.mrIds[0]!)).toBe('unchanged')
+    expect(w.f.orders).toHaveLength(count)
+    expect(w.f.orders.every((o) => o.status === 'open')).toBe(true)
+  })
+
+  test('a paused run is not planned', async () => {
+    const w = await planned(mondayAt('15:00'))
+    await answerNow(w, w.mrIds[0]!)
+    await w.f.repos.runRepo.updateStatus(w.mrIds[0]!, 'paused')
+    expect(await planMrAfterSplitAnswer(w.deps, w.mrIds[0]!)).toBe('inactive')
+  })
+})
+
+describe('the VR ladder after an answer', () => {
+  async function answered(kind: 'confirmed' | 'none' = 'confirmed') {
+    const w = await setup({ vr: true, now: mondayAt('15:00'), over: { fetchLastClose: async () => ({ date: '2026-12-04', close: 500_000n }) } })
+    await buy(w.f, w.vrId, 100, 500_000n, '2026-11-24')
+    await w.f.repos.vrCycleRepo.open(cycle1(w.vrId, { scheduledStart: '2026-12-01', startDate: '2026-12-01' }), null)
+    const run = (await findSplitRun(w.f.repos, w.vrId))!
+    await answerSplit(w.f.repos, run, { effectiveOn: SPLIT_DAY, kind, sharesBefore: 100 }, w.deps.today())
+    return w
+  }
+
+  test('sends the current cycle once in the new terms', async () => {
+    const w = await answered()
+    expect(await sendVrLadderAgain(w.deps, w.vrId)).toBe(true)
+    expect(w.sent).toHaveLength(1)
+    expect(w.sent[0]).toContain('VR cycle 1')
+    expect(w.sent[0]).toContain('Shares: 10  Pool:')
+    expect(w.sent[0]).toContain('Last close: $500.00')
+    expect(w.sent[0]).toContain('Sell 4 rungs, 1 sh each:')
+  })
+
+  test('a no-split answer, a run with no cycle and a paused run send nothing', async () => {
+    const none = await answered('none')
+    expect(await sendVrLadderAgain(none.deps, none.vrId)).toBe(false)
+    const open = await answered()
+    open.f.vr.cycles.length = 0
+    expect(await sendVrLadderAgain(open.deps, open.vrId)).toBe(false)
+    const paused = await answered()
+    paused.f.vr.runs[0]!.status = 'paused'
+    expect(await sendVrLadderAgain(paused.deps, paused.vrId)).toBe(false)
+    expect([none.sent, open.sent, paused.sent]).toEqual([[], [], []])
+  })
+
+  test('makeAfterSplitAnswer sends the ladder for a VR run, plans an MR run, and ignores an unknown run', async () => {
+    const w = await answered()
+    await makeAfterSplitAnswer(w.deps)(w.vrId)
+    expect(w.sent.filter((s) => s.includes('VR cycle 1'))).toHaveLength(1)
+    await makeAfterSplitAnswer(w.deps)(424242)
+    expect(w.sent).toHaveLength(1)
+
+    const mr = await setup({ mr: [10], now: mondayAt('15:00') })
+    await runMorningPipeline(mr.deps)
+    await answerNow(mr, mr.mrIds[0]!)
+    await makeAfterSplitAnswer(mr.deps)(mr.mrIds[0]!)
+    expect(mr.f.orders.filter((o) => o.status === 'open')).toHaveLength(2)
+    expect(mr.f.orders.filter((o) => o.cancelReason === 'split')).toHaveLength(0)
+  })
+})

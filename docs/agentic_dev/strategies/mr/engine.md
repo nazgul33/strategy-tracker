@@ -93,20 +93,21 @@ At the start of each morning pipeline `rollStale` marks every `open` order of ev
 - Spec: `docs/superpowers/specs/2026-11-11-cancel-reason-design.md`
 
 ## The morning pipeline
-The 07:30 New York job (`runMorningPipeline`): after the weekend guard, the closed-day notice and the calendar cross-check ([jobs.md](../../shared/jobs.md)), it rolls stale orders, plans every `active` MR run (paused and closed runs are not planned), then runs the Value Rebalancing step and the close catch-up. Each MR run, one at a time:
+The 07:30 New York job (`runMorningPipeline`): after the weekend guard, the closed-day notice and the calendar cross-check ([jobs.md](../../shared/jobs.md)), it rolls stale orders, plans every `active` MR run (paused and closed runs are not planned; a paused run is only asked its split question), then runs the Value Rebalancing step and the close catch-up. Each MR run, one at a time:
+0. A split of the ticker that no answer covers holds the run ([the split hold](../../shared/run-split-holds-jobs.md#the-morning-plan-and-the-split-hold)): it is asked its question once (or, holding no shares, answered by itself) and a held run plans nothing and sends one line (`split-hold-digest-line`, kind `split-held`); it counts as completed.
 1. A run that already has orders dated today is skipped with the notice `run-already-planned` and counts as completed.
 2. The last close is fetched and checked (`fetchCheckedClose`: it must be dated the previous trading day, [prices-and-closes.md](../../shared/prices-and-closes.md)); a missing one sends `warn-data-error` naming the run's id and ticker, recorded against the run, and the run fails.
-3. Under the run lock: the orders-today check again, then the state is loaded, `advanceDay` and `computeOrders` run, the unconfirmed-orders notices are added, and the orders (status `open`, dated today) and the aged state are written in one transaction.
+3. Under the run lock: the orders-today check again, the hold again (the close fetch may have recorded a split), then the state is loaded, `advanceDay` and `computeOrders` run on the close read through the run's answers (C9, [closes through an answer](../../shared/run-split-holds.md#closes-through-an-answer)), the unconfirmed-orders notices are added, and the orders (status `open`, dated today) and the aged state are written in one transaction.
 4. The digest is sent and recorded (`digest`); see the next section for what is marked afterwards.
 
 Any throw inside a run sends `warn-run-error` for that run and counts it as failed; the other runs go on. The result is `weekend`, `closed`, `conflict`, `data-error` (some run failed and none completed) or `sent`. A throw outside the runs sends `warn-pipeline-error` (no run) and rethrows. The manual trigger (`POST /api/trigger/morning`, [jobs.md](../../shared/jobs.md)) is safe to repeat: a planned run is skipped, so after a failed-run warning only that run is planned, and a run with no orders today has not been aged today, so planning it cannot age it twice.
-- Code: `apps/server/src/pipeline/day.ts` (`runMorningPipeline`, `planRun`, `processRun`, `skipPlanned`), `apps/server/src/pipeline/close.ts` (`fetchCheckedClose`)
-- Tests: `apps/server/test/day.test.ts`, `apps/server/test/day-failures.test.ts`, `apps/server/test/day-data-error.test.ts`, `apps/server/test/day-run-lock.test.ts`, `apps/server/test/day-notices.test.ts`
+- Code: `apps/server/src/pipeline/day.ts` (`runMorningPipeline`, `planRun`, `processRun`, `skipPlanned`), `apps/server/src/pipeline/day-plan.ts` (`computeAndSave`, `sendDigest`), `apps/server/src/pipeline/close.ts` (`fetchCheckedClose`)
+- Tests: `apps/server/test/day.test.ts`, `apps/server/test/day-split-hold.test.ts`, `apps/server/test/day-failures.test.ts`, `apps/server/test/day-data-error.test.ts`, `apps/server/test/day-run-lock.test.ts`, `apps/server/test/day-notices.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-23-pipeline-notices-and-system-feed-design.md`, `docs/superpowers/specs/2026-11-23-digest-data-error-and-orders-ticker-design.md`
 
 ## The unconfirmed-orders line
 Inside the run lock the plan reads the run's `stale` orders whose `reported_at` is null (`listUnreportedStale`) and adds one `unconfirmed` notice per trade date, oldest first, with the count of that date ("⚠️ Unconfirmed orders from {date}: {count}"). Only when at least one copy of the digest was recorded are those orders stamped `reported_at` (`markReported`; a failure is logged), so each one is named exactly once, and named again the next morning when the digest could not be recorded or the stamp failed. A partially filled order stays `open` (see [A partial sell](booking.md#a-partial-sell)), so it rolls to `stale` and is counted here too.
-- Code: `apps/server/src/pipeline/day.ts` (`planRun`), `apps/server/src/db/repos.ts` (`listUnreportedStale`, `markReported`)
+- Code: `apps/server/src/pipeline/day-plan.ts` (`computeAndSave`, `sendDigest`), `apps/server/src/db/repos.ts` (`listUnreportedStale`, `markReported`)
 - Tests: `apps/server/test/day-unconfirmed.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-23-notice-followups-design.md`
 

@@ -28,6 +28,7 @@
   "cancelOrder": "주문 취소",
   "cancelReasonBrokerFilled": "브로커 체결",
   "cancelReasonOther": "기타",
+  "cancelReasonSplit": "주식 분할",
   "cancelReasonStalePrice": "호가 유효기간 만료",
   "cancelReasonStrategyChange": "전략 변경",
   "captureErr.capture-failed": "이 스크린샷을 처리하는 중 서버에 문제가 생겼습니다. 일부 체결은 이미 '확인 대기'에 있을 수 있으니 다시 업로드하기 전에 확인하세요.",

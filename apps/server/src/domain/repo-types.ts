@@ -176,6 +176,8 @@ export interface DayRepoSurface extends RepoSurface, VrRepos, IbRepos {
     listForTicker(ticker: string, from?: string): Promise<{ tradeDate: string; close: bigint; high: bigint | null }[]>
     /** The first stored day of the ticker, null when it has none. */
     oldestDate(ticker: string): Promise<string | null>
+    /** The newest stored day of the ticker, null when it has none: a split question's pre-fill reads that close. */
+    latestDate(ticker: string): Promise<string | null>
   }
   priceSplitRepo: PriceSplitRepo
   priceSplitPendingRepo: PriceSplitPendingRepo

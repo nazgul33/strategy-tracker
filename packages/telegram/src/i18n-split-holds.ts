@@ -45,6 +45,11 @@ export const SPLIT_HOLD_CATALOG: Record<string, MsgEntry> = {
     en: '{strategy} run #{id} "{name}" held no shares on the split of {ticker} on {date} ({numerator}-for-{denominator}), so it was answered by itself.',
     ko: '{strategy} 런 #{id} "{name}"은(는) {date} {ticker} 분할({numerator}대 {denominator}) 당시 보유 수량이 없어 자동으로 답했습니다.',
   },
+  'calendar-held': {
+    en: 'On {date} {list} will be held until you answer the split question.',
+    ko: '{date}에 {list} 런은 분할 질문에 답할 때까지 보류됩니다.',
+  },
+  'reason-split': { en: 'the stock split', ko: '주식 분할' },
   'split-hold-status-line': {
     en: '{strategy} run #{id} "{name}" ({ticker}): held for the split of {date}.',
     ko: '{strategy} 런 #{id} "{name}" ({ticker}): {date} 분할로 보류 중.',

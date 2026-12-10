@@ -30,18 +30,20 @@ One transaction writes the `strategy_runs` row (strategy key `value-rebalancing`
 - Spec: `docs/superpowers/specs/2026-11-25-vr-core-design.md` (Each cycle)
 
 ## The morning job serves the active VR runs
-The VR step runs inside the morning pipeline (07:30 New York, Monday to Friday; nothing on a weekend, a closed market or a calendar cross-check conflict), after the mean-reversion runs and before the close catch-up. It lists the VR runs and serves the `active` ones in ascending id. A list that throws sends `vr-warn-list-error` and counts as one failed run. For each run:
+The VR step runs inside the morning pipeline (07:30 New York, Monday to Friday; nothing on a weekend, a closed market or a calendar cross-check conflict), after the mean-reversion runs and before the close catch-up. It lists the VR runs and serves the `active` ones in ascending id; a `paused` run is only asked its split question ([the split hold](../../shared/run-split-holds-jobs.md#the-vr-step-and-the-split-hold)) and counts for nothing. A list that throws sends `vr-warn-list-error` and counts as one failed run. For each run:
+0. A split of the ticker that no answer covers holds the run: it is asked once (or, holding no shares, answered by itself), the held line goes out (`split-hold-digest-line`, kind `vr-split-held`) and the run counts as completed, before any close is fetched.
 1. It fetches the ticker's last close whatever is due ([`fetchClose`](../../shared/prices-and-closes.md#the-last-close-of-a-ticker) says when a close is usable and that it is stored, so a ticker only VR uses has closes for its page).
 2. Under the run lock it reads the run again (a run paused, closed or given new settings since the list is honoured: one that is no longer active is left alone) and decides (next section), writing the cycle row and its deposit.
 3. It sends the message after the lock is released (the lock is not reentrant).
 
 A run that throws sends `vr-warn-run-error` and counts as failed; the next run goes on. A held run and a run with nothing due count as completed; a run that needs a close it does not have counts as failed. The pipeline answers `data-error` only when at least one run failed and no run of either strategy completed. A second run of the pipeline on the same day (`POST /api/trigger/morning`) sends the buy instruction and the hold message again, and never opens a second cycle.
 - Code: `apps/server/src/pipeline/vr-day.ts` (`processVrRuns`, `processVrRun`), `apps/server/src/pipeline/day.ts` (`morningPipeline`), `apps/server/src/pipeline/close.ts` (`fetchClose`, `fetchCloseOutcome`), `apps/server/src/pipeline/wire.ts` (`startJobs`)
-- Tests: `apps/server/test/vr-day.test.ts`, `apps/server/test/vr-day-schedule.test.ts`
+- Tests: `apps/server/test/vr-day.test.ts`, `apps/server/test/vr-day-schedule.test.ts`, `apps/server/test/vr-day-split-hold.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-25-vr-core-design.md` (Server: Morning job)
 
 ## The morning job's decision
-Read under the run lock from the run's fills, cash movements, latest cycle, number of waiting fills and open Telegram questions; the first that holds:
+Read under the run lock from the run's hold, fills, cash movements, latest cycle, number of waiting fills and open Telegram questions; the first that holds:
+0. A split no answer covers (read again here: the close fetch may have recorded one) → `vr-split-held`, the held line; no books and no close are read. Otherwise the close is read through the run's answers (C9: [closes through an answer](../../shared/run-split-holds.md#closes-through-an-answer)) and the books through them too.
 1. No cycle yet: held (see [the hold](capture.md#waiting-fills-hold-the-next-cycle-step)) → the hold message; no usable close → the data-error message; no share (`shares <= 0`) → the buy instruction with the initial stock amount as target; otherwise cycle 1 opens.
 2. The latest cycle started today or later → nothing (so a cycle never opens twice on one day).
 3. Not due and shares held → nothing.
@@ -50,9 +52,9 @@ Read under the run lock from the run's fills, cash movements, latest cycle, numb
 6. Not due (and no share) → the buy instruction with the cycle's V as target.
 7. Due → the next cycle opens.
 
-The outcomes are `vr-buy`, `vr-cycle`, `vr-held`, `needs-close` and nothing; the hold is checked before the close, so a held run with a stale close gets the hold message only. Nothing is written but a cycle row and its deposit movement.
-- Code: `apps/server/src/pipeline/vr-day.ts` (`decide`, `Decision`, `Held`, `NEEDS_CLOSE`)
-- Tests: `apps/server/test/vr-day.test.ts`, `apps/server/test/vr-day-hold.test.ts`
+The outcomes are `vr-buy`, `vr-cycle`, `vr-held`, `vr-split-held`, `needs-close` and nothing; the hold is checked before the close, so a held run with a stale close gets the hold message only. Nothing is written but a cycle row and its deposit movement.
+- Code: `apps/server/src/pipeline/vr-day.ts` (`decide`, `Decision`, `Held`, `SplitHeld`, `NEEDS_CLOSE`)
+- Tests: `apps/server/test/vr-day.test.ts`, `apps/server/test/vr-day-hold.test.ts`, `apps/server/test/vr-day-split-hold.test.ts`
 
 ## Cycle 1
 Cycle 1 opens on the first morning that finds shares held, nothing waiting and a usable close. Its row: `seq` 1, scheduled start and start date today, V the initial stock amount, the band of that V with the run's `bandPpm`, opening shares and opening Pool the books of that moment, the buy budget `Pool × spendLimitPpm`, the buy and sell lots of the opening shares, `prev_close`, `eval_cents` and `pool_before_cents` null, the run's G and formula, deposit 0 and no deposit movement whatever the setting (the opening cash is the first money in; deposits start with cycle 2), and `open_fill_id` the highest fill id of the run (0 for none).
@@ -110,7 +112,7 @@ The fills that count against a cycle's ladder and budget are those booked after 
 
 ## The buy instruction
 While the run holds no share it is told to buy `floor(target × 100 ÷ last close)` shares (0 when the close or the target is 0 or less), the order type being the owner's choice. The target is the initial stock amount before cycle 1 and the latest cycle's V after it. The morning job sends it on the days the decision above says; when shares go back to 0 after cycle 1 the cycles keep rolling on schedule with E = 0 and no ladder, and the cycle message carries the instruction instead. The run page shows it while the run holds no share and a close is stored (the ticker's newest stored close, whatever its date).
-- Code: `packages/strategies/src/value-rebalancing.ts` (`buyInstructionShares`), `apps/server/src/domain/vr/view.ts` (`buildVrDetail`), `apps/server/src/pipeline/vr-day.ts` (`render`)
+- Code: `packages/strategies/src/value-rebalancing.ts` (`buyInstructionShares`), `apps/server/src/domain/vr/view.ts` (`buildVrDetail`), `apps/server/src/pipeline/vr-day.ts` (`renderVrCycleMessage`)
 - Tests: `apps/server/test/vr-day.test.ts`, `apps/server/test/vr-view.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-25-vr-core-design.md` (Starting a run)
 
