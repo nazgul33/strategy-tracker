@@ -85,12 +85,15 @@ async function sendForGone(deps: DayDeps, repo: SplitCalendarRepo, from: ISODate
 /** A call that started this long ago and has not finished is not waited for. */
 const STUCK_AFTER_MS = 30 * 60 * 1000
 
-interface Slot { startedAt: number | null; done: Promise<void> }
+interface Slot { startedAt: number | null; started: Promise<void>; done: Promise<void> }
 let tail: Slot | null = null
 
 // Waits for the call before to finish; when it started more than STUCK_AFTER_MS ago and is still going, logs one line and stops waiting.
+// A call before that has not started yet is waited for until it starts (or ends); its start is then timed as any other, so that
+// every waiting call takes over from a hung one, however deep it is queued.
 async function waitFor(before: Slot): Promise<void> {
-  if (before.startedAt === null) return before.done // it waits for a stuck one itself, and takes it over when its turn is due
+  if (before.startedAt === null && (await Promise.race([before.done.then(() => true), before.started.then(() => false)]))) return
+  if (before.startedAt === null) return
   const remaining = STUCK_AFTER_MS - (Date.now() - before.startedAt)
   if (remaining > 0) {
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -104,18 +107,23 @@ async function waitFor(before: Slot): Promise<void> {
 
 /**
  * Runs `job` when the call before it has finished, so that reads and the owner's answers never interleave. A call that started more
- * than 30 minutes ago and has not finished is not waited for: one error line, and the job runs now. Each call ends its own slot only,
+ * than 30 minutes ago and has not finished is not waited for: one error line, and the job runs now (every waiting call times the one before it,
+ * from the moment that one starts, so a hung call frees the whole queue). Each call ends its own slot only,
  * so a stuck call that finishes late never frees a newer one.
  */
 export function inQueue<T>(job: () => Promise<T>): Promise<T> {
   const before = tail
   let release: () => void = () => {}
-  const slot: Slot = { startedAt: null, done: new Promise<void>((resolve) => { release = resolve }) }
+  let start: () => void = () => {}
+  const slot: Slot = {
+    startedAt: null, started: new Promise<void>((resolve) => { start = resolve }), done: new Promise<void>((resolve) => { release = resolve }),
+  }
   tail = slot
   return (async () => {
     try {
       if (before !== null) await waitFor(before)
       slot.startedAt = Date.now()
+      start()
       return await job()
     } finally {
       release()
