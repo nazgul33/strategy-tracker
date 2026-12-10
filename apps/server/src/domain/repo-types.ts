@@ -5,6 +5,7 @@ import type { CorrectionRepo } from './correction-types'
 import type { OrderRow } from './sell-match'
 import type { IbRepos } from './ib/repo-types'
 import type { PriceSplitPendingRepo, PriceSplitRepo } from './repo-types-splits'
+import type { RunSplitRepo } from './run-split-types'
 import type { PriceBarRepo } from './repo-types-price-bars'
 import type { SplitCalendarRepo } from './split-calendar-types'
 import type { VrRepos } from './vr/repo-types'
@@ -161,6 +162,11 @@ export interface RepoSurface {
   }
   ledgerRepo: LedgerRepo
   notificationRepo: Pick<NotificationRepo, 'insert'>
+  /** The split gate of a booking path reads the run's answers, the splits and the calendar of its ticker and the hold day (`SplitHoldRepos`). */
+  runSplitRepo: RunSplitRepo
+  priceSplitRepo: Pick<PriceSplitRepo, 'listForTicker'>
+  splitCalendarRepo: Pick<SplitCalendarRepo, 'listForTicker'>
+  settingsRepo: { getAll(): Promise<Record<string, string>> }
 }
 
 /** What the morning pipeline needs beyond RepoSurface. */

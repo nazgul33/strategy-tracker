@@ -7,6 +7,7 @@ import { rowsNeedingBucket } from '../../domain/pending-flags'
 import type { PendingRow } from '../../domain/repo-types'
 import { fillBookingDeps } from '../booking-deps'
 import { parseId } from '../params'
+import { isSplitConflict } from '../split-conflict'
 
 // null for a row captured before the snapshot existed ("predates it"), as opposed
 // to an object with null fields ("vision missed that field").
@@ -68,7 +69,7 @@ export function pendingRouter(deps: HttpDeps): Hono {
     } catch (e: any) {
       if (e?.message === 'ticker-mismatch') return c.json({ error: 'ticker-mismatch' }, 409)
       if (e?.message === 'pending-not-pending' || e?.message === 'pending-not-found-or-not-pending') return c.json({ error: 'not-pending' }, 409)
-      if (e instanceof DomainError) return c.json({ error: e.kind }, 422)
+      if (e instanceof DomainError) return c.json({ error: e.kind }, isSplitConflict(e) ? 409 : 422)
       return c.json({ error: e?.message ?? 'error' }, 422)
     }
     return c.json({ ok: true, archived })

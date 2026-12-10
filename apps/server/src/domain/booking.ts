@@ -15,6 +15,7 @@ import { emptiedBuckets, retireLegs } from './retire-legs'
 import { storeCaptureImage } from './capture-image'
 import type { FeeOverrideKind, FillSource, PendingDecisionPatch, RepoSurface } from './repo-types'
 import { requireRun } from './require-run'
+import { mrSplitGate } from './split-gate'
 
 // The conflict shape belongs to the dedup matcher, the order row to the sell
 // matcher and the repository surface to repo-types; re-exported here for the
@@ -88,6 +89,7 @@ export async function bookUnlocked(input: BookInput, deps: BookingDeps): Promise
   if (input.filledOn > deps.today) throw new DomainError('fill-date-in-future')
   const repos = deps.repos
   const run = await requireRun(repos, input.runId)
+  await mrSplitGate(repos, input.runId, [input.filledOn], deps.today)
   const state: RunState = await repos.bucketRepo.loadState(input.runId)
   const priceBigInt = parseUsd(input.priceStr)
   const finalFee = finalFeeCents(run, priceBigInt, input.shares, input.feeCents)

@@ -41,6 +41,8 @@ const CONFIRM_ERROR_KEYS: Record<string, string> = {
   'bucket-not-mergeable': 'confirm-err-bucket-not-mergeable',
   'fill-date-in-future': 'confirm-err-fill-date-in-future',
   'choose-bucket': 'confirm-err-choose-bucket',
+  'split-held': 'confirm-err-split-held',
+  'split-answered': 'confirm-err-split-answered',
 };
 
 export interface CaptureRepos extends RepoSurface, VrRepos, IbRepos {

@@ -59,8 +59,7 @@ export function makeRepos() {
   const { priceSplits, priceSplitRepo, priceSplitPendingRepo } = makePriceSplitFake(priceHistory, undefined, ibFakes.closeIn, ibFakes.answers)
   const runSplits = makeRunSplitFake()
   const repos = {
-    // spread, not a member of the literal: DayRepoSurface does not name the repository yet
-    ...{ runSplitRepo: runSplits.runSplitRepo }, ...vrFakes.repos, ...ibFakes.repos, priceHistoryRepo, priceSplitRepo, priceSplitPendingRepo, captureChoiceRepo: choiceFakes.captureChoiceRepo, runRepo, bucketRepo, orderRepo, notificationRepo, correctionRepo: fakeCorrectionRepo().repo,
+    runSplitRepo: runSplits.runSplitRepo, settingsRepo: { getAll: async () => ({}) }, ...vrFakes.repos, ...ibFakes.repos, priceHistoryRepo, priceSplitRepo, priceSplitPendingRepo, captureChoiceRepo: choiceFakes.captureChoiceRepo, runRepo, bucketRepo, orderRepo, notificationRepo, correctionRepo: fakeCorrectionRepo().repo,
     fillRepo: { insert: async (_fill) => {}, async listForRun(_runId) { return [] } },
     pendingRepo: { insert: async (_p) => 1, listPending: async () => [], hasLiveForCapture: async (_captureId) => false, hasConfirmedForCapture: async (_captureId) => false, decide: async (_id, _status, _edited) => false },
     captureRepo: { findByHash: async (_runId, _hash) => null, setStatus: async (_id, _status) => {}, insert: async (_c) => ({ inserted: true, id: 1 }) },

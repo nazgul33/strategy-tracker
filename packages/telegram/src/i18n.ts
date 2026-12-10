@@ -7,6 +7,7 @@ import { IB_CAPTURE_CATALOG } from './i18n-ib-capture'
 import { IB_TAKE_PROFIT_CATALOG } from './i18n-ib-take-profit'
 import { PRICE_BARS_CATALOG } from './i18n-price-bars'
 import { SPLIT_CALENDAR_CATALOG } from './i18n-split-calendar'
+import { SPLIT_HOLD_CATALOG } from './i18n-split-holds'
 import { SPLITS_CATALOG } from './i18n-splits'
 
 export interface MsgEntry { en: string; ko: string }
@@ -277,6 +278,7 @@ export const CATALOG: Record<string, MsgEntry> = {
   ...CLOSES_CATALOG,
   ...SPLIT_CALENDAR_CATALOG,
   ...SPLITS_CATALOG,
+  ...SPLIT_HOLD_CATALOG,
 }
 
 export function t(code: string, lang: Lang, params?: Record<string, string | number>): string {

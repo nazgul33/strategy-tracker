@@ -1,0 +1,6 @@
+import { DomainError } from '@st/core'
+
+/** The error codes of the MR and VR split pause: a route answers each of them 409, not 422. */
+export const SPLIT_CONFLICTS: readonly string[] = ['split-held', 'split-answered', 'split-fills-after', 'split-stale', 'split-answer-used', 'split-not-held']
+
+export const isSplitConflict = (e: unknown): boolean => e instanceof DomainError && SPLIT_CONFLICTS.includes(e.kind)

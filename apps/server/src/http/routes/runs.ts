@@ -11,6 +11,7 @@ import { jsonBig, type HttpDeps } from '../app'
 import { fillBookingDeps } from '../booking-deps'
 import type { RunStatus } from '../../domain/repo-types'
 import { parseId } from '../params'
+import { isSplitConflict } from '../split-conflict'
 import { broadcastNotice } from '../../wire/broadcast'
 import { MAX_PPM, isValidPpm, isValidCutLossPpm, isValidCostPpm } from '../../domain/ppm'
 import { prevTradingDay, type ISODate } from '@st/calendar'
@@ -243,7 +244,7 @@ export function runsRouter(deps: HttpDeps): Hono {
     try {
       await manualFill(id, fill, fillBookingDeps(deps))
     } catch (e: any) {
-      if (e instanceof DomainError) return c.json({ error: e.kind }, 422)
+      if (e instanceof DomainError) return c.json({ error: e.kind }, isSplitConflict(e) ? 409 : 422)
       return c.json({ error: e?.message ?? 'error' }, 422)
     }
     return c.json({ ok: true })
