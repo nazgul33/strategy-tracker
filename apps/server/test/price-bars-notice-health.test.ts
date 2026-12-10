@@ -44,7 +44,7 @@ describe('the daily candle notice: failing tickers', () => {
     expect(t.f.settings[BAR_NOTICE_DAY]).toBe(WED)
   })
 
-  test('a failing ticker alone is worth a message; a sim ticker alone is not', async () => {
+  test('a failing sim ticker alone is not worth a message', async () => {
     const t = await setup({ owner: ['AAA'] })
     await seedSim(t, 'SIMX', 9)
     t.script.answers.set('SIMX', 'failed')
