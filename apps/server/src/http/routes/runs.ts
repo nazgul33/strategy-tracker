@@ -5,6 +5,7 @@ import { progressView } from '@st/strategies'
 import { bucketNo, t as tgT } from '@st/telegram/i18n'
 import { seedRun, manualFill, cancelOrder } from '../../domain/booking'
 import { setRunPool } from '../../domain/pool-edit'
+import { withSplitHold } from '../../domain/run-split-badge'
 import type { RawFill } from '@st/ingest'
 import type { OHLCBar } from '@st/market-data'
 import { jsonBig, type HttpDeps } from '../app'
@@ -51,8 +52,7 @@ function validSeed(seed: any, bucketCount: number): boolean {
 export function runsRouter(deps: HttpDeps): Hono {
   const r = new Hono()
   r.get('/runs', async (c) => {
-    const rows = await deps.repos.runRepo.list()
-    return c.json(rows)
+    return c.json(await withSplitHold(deps.repos, await deps.repos.runRepo.list(), deps.today()))
   })
   r.post('/runs', async (c) => {
     const body = await c.req.json().catch(() => ({}))

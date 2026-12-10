@@ -6,6 +6,7 @@ import { inputByTestId } from '../testing/dom';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import type { FetchCalls } from '../testing/fetchStub';
 import { holdNext } from '../testing/holdFetch';
+import { splitRoute } from '../testing/runSplits';
 import { goOffline } from '../testing/offline';
 import { VR_DETAIL, VR_RUN } from '../testing/vr';
 
@@ -68,6 +69,7 @@ describe('VrRunPage status actions', () => {
     patch.status = 200;
     patch.json = { ok: true };
     calls = installFetchStub([
+      splitRoute(5),
       patch,
       { url: '/cycles', json: [] },
       { url: '/notifications', json: [] },

@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import type { RunStatus } from '../api';
 import { elementByTestId } from '../testing/dom';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
+import { splitRoute } from '../testing/runSplits';
 import { countGets, imageFile, pickFiles, stubUploads } from '../testing/upload';
 import type { UploadAnswer } from '../testing/upload';
 import { VR_DETAIL, VR_PENDING, VR_RUN, vrDetail } from '../testing/vr';
@@ -59,6 +60,7 @@ describe('VrRunPage upload button', () => {
     detailBody = detail;
     pendingGets = 0;
     installFetchStub([
+      splitRoute(5),
       {
         url: '/pending',
         get json() {

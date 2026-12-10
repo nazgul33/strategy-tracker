@@ -1,6 +1,6 @@
 # Shared: Run split holds
 Scope: the split hold of a mean reversion (MR) or Value Rebalancing (VR) run: the tables that keep the owner's answers and the questions asked, their repository and fakes, and the settings key that says from which day a split can hold a run. Infinite Buying is not part of it.
-Read with: [Telegram and the jobs](run-split-holds-jobs.md), [splits.md](splits.md), [split-calendar.md](split-calendar.md), [settings.md](settings.md), [migrations.md](migrations.md).
+Read with: [Telegram and the jobs](run-split-holds-jobs.md), [the web](run-split-holds-web.md), [splits.md](splits.md), [split-calendar.md](split-calendar.md), [settings.md](settings.md), [migrations.md](migrations.md).
 Main code: `apps/server/src/db/schema-run-splits.ts`, `apps/server/src/db/repos-run-splits.ts`, `apps/server/src/domain/run-split-types.ts`, `apps/server/src/domain/run-split-hold.ts`, `apps/server/src/domain/run-split-prefill.ts`, `apps/server/src/domain/run-split-view.ts`, `apps/server/src/domain/run-split-answer.ts`, `apps/server/src/domain/state-json.ts`, `apps/server/src/domain/mr-split.ts`, `apps/server/src/domain/split-gate.ts`, `apps/server/src/domain/vr/split-read.ts`, `apps/server/src/http/split-conflict.ts`, `apps/server/src/http/routes/run-splits.ts`, `apps/server/src/wire/split-hold-from.ts`
 
 ## The answers and asks tables
@@ -78,4 +78,4 @@ One router, `runSplitsRouter`, mounted under `/api`, for both strategies: the id
 - Spec: `docs/superpowers/specs/2026-12-10-mr-vr-split-pause-design.md` (decision 7, calls C4, C8)
 
 ## Telegram and the jobs
-The question and its buttons, a press, `/status` and `/orders`, the jobs (the morning plan, the VR step, the recorder step, the re-send after an answer): [Run split holds: Telegram and the jobs](run-split-holds-jobs.md).
+The web (the banner, the list badge, the client): [Run split holds: the web](run-split-holds-web.md). The question and its buttons, a press, `/status` and `/orders`, the jobs (the morning plan, the VR step, the recorder step, the re-send after an answer): [Run split holds: Telegram and the jobs](run-split-holds-jobs.md).

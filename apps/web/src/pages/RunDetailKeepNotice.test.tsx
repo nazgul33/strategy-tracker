@@ -12,6 +12,7 @@ const { RunDetailPage } = await import('./RunDetail');
 const { installFetchStub, restoreFetch } = await import('../testing/fetchStub');
 const { setInputValue } = await import('../testing/dom');
 const { PENDING_ROW } = await import('../testing/pendingRow');
+const { splitRoute } = await import('../testing/runSplits');
 
 const d = React.createElement;
 
@@ -69,6 +70,7 @@ describe('RunDetailPage keep notices', () => {
 
   beforeEach(async () => {
     installFetchStub([
+      splitRoute(1),
       { method: 'POST', url: '/api/pending', json: { ok: true, archived: false } },
       { url: '/api/corrections', json: [] },
       { url: '/price-history', json: { start: '2026-11-04', bars: [] } },

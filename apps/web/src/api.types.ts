@@ -2,6 +2,7 @@
 // api.ts re-exports everything here (`export type *`) so every existing
 // `import type { … } from '../api'` site keeps working unchanged.
 
+import type { SplitHoldBadgeDto } from './api.runsplits.types';
 import type { DetectedDto } from './api.pending.types';
 
 // ------------------------------------------------------------------- DTOs
@@ -20,6 +21,8 @@ export interface RunDto {
   status: RunStatus;
   stateJson: string;
   createdAt: string;
+  /** a run list row only: the split the run is held for, or null */
+  splitHold?: SplitHoldBadgeDto | null;
 }
 
 export interface ProgressViewDto {

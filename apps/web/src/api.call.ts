@@ -49,6 +49,13 @@ export type ApiErrorCode =
   | 'invalid-amount'
   | 'invalid-note'
   | 'cash-date-in-future'
+  // split hold routes of the MR and VR runs (`/api/runs/:id/split`), and the writes a split answer blocks
+  | 'split-held'
+  | 'split-answered'
+  | 'split-fills-after'
+  | 'split-stale'
+  | 'split-answer-used'
+  | 'split-not-held'
   // IB routes (/api/ib)
   | 'ib-name-taken'
   | 'ib-split-hold'

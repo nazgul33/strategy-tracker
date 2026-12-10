@@ -3,6 +3,7 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
+import { splitRoute } from '../testing/runSplits';
 import { vrDialogHelpers } from '../testing/vrDialog';
 import { VR_DETAIL, VR_PENDING, vrDetail } from '../testing/vr';
 
@@ -31,6 +32,7 @@ let detailGets = 0;
 let pendingGets = 0;
 
 const routes = () => [
+  splitRoute(5),
   { method: 'POST' as const, url: '/confirm', status: 201, json: { fillId: 50 } as unknown },
   {
     url: '/pending',

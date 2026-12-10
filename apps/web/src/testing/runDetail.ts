@@ -1,6 +1,7 @@
 import type { act as ReactAct } from 'react';
 import { inputByTestId, setInputValue } from './dom';
 import type { FetchCalls, Route } from './fetchStub';
+import { splitRoute } from './runSplits';
 
 export interface Post {
   url: string;
@@ -35,6 +36,7 @@ export const BARS = {
 // Sub-resource GETs must come before the bare /api/runs/1 route: the helper
 // matches by substring, so the run route would otherwise swallow them.
 export const SUB_ROUTES: Route[] = [
+  splitRoute(1),
   { url: '/price-history', json: BARS },
   { url: '/orders', json: [] },
   { url: '/fills', json: [] },
