@@ -52,4 +52,4 @@ Every request for prices also asks for the split events, and the splits an answe
 ## Known limits
 - `docs/superpowers/followups/2026-11-29-ib-splits-followups.md` and `docs/superpowers/followups/2026-12-05-ib-splits-followups.md`.
 - `docs/superpowers/followups/2026-12-06-ib-split-recorder-followups.md` (the split recorder and notices).
-- The recorder's `alone` path counts only IB runs with a cycle (`cycleStartsOf`), while the notice counts a run with no cycle as assuming (`ibStillAssuming`): an `alone` split on a ticker whose only IB run has no cycle yet is not announced.
+- The recorder's `alone` path counts only IB runs with a cycle (`cycleStartsOf`), while the notice counts a run with no cycle as assuming (`ibStillAssuming`): an `alone` split on a ticker whose only IB run has no cycle yet is not announced ([G11b followups](../../superpowers/followups/2026-12-10-candle-health-followups.md#known-limits)).

@@ -63,9 +63,9 @@ Every read runs through `inQueue`, one per process, so that no two writes of the
 - Spec: `docs/superpowers/specs/2026-12-10-candle-health-design.md` (decision 15)
 
 ## Known limits
-- New splits on a refused list are not learned until the owner answers or the list recovers: no advance notice, no IB block on their day; the provider's report and IB's price-jump hold still catch a real split.
-- The calendar reads stale: no read time is stored, so the board's stale note shows after two days, the "not on the split calendar" line is silent and each IB start-up pass in its window makes one extra read.
-- Each read asks further back (14 days before the last complete read, at most 180), so the answer grows by a day each day.
-- A held split that is truly postponed (listed again on another day) keeps the refusal until the owner accepts.
-- After 166 days or more of refusal a held key can fall before the 180-day reach and never be listed again; only Accept ends it.
-- The question is not repeated while a state lasts: after the first, the daily line is the owner's reminder (decision 10).
+- New splits on a refused list are not learned until the owner answers or the list recovers: no advance notice, no IB block on their day; the provider's report and IB's price-jump hold still catch a real split. [Followups](../../superpowers/followups/2026-12-10-candle-health-followups.md#known-limits).
+- The calendar reads stale: no read time is stored, so the board's stale note shows after two days, the "not on the split calendar" line is silent and each IB start-up pass in its window makes one extra read. [Followups](../../superpowers/followups/2026-12-10-candle-health-followups.md#known-limits).
+- Each read asks further back (14 days before the last complete read, at most 180), so the answer grows by a day each day. [Followups](../../superpowers/followups/2026-12-10-candle-health-followups.md#known-limits).
+- A held split that is truly postponed (listed again on another day) keeps the refusal until the owner accepts. [Followups](../../superpowers/followups/2026-12-10-candle-health-followups.md#known-limits).
+- After 166 days or more of refusal a held key can fall before the 180-day reach and never be listed again; only Accept ends it. [Followups](../../superpowers/followups/2026-12-10-candle-health-followups.md#known-limits).
+- The question is not repeated while a state lasts: after the first, the daily line is the owner's reminder (decision 10). [Followups](../../superpowers/followups/2026-12-10-candle-health-followups.md#known-limits).

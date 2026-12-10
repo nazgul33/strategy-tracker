@@ -68,5 +68,5 @@ Only the job and the status route do something with `runsFailed`: `withStoredRun
 - Spec: `docs/superpowers/specs/2026-12-10-candle-health-design.md` (decision 3)
 
 ## Known limits
-- While a run list cannot be read, `withStoredRuns` serves every stored row of source `run`, so a closed run's ticker is fetched and reads `collected` until the removal check deletes its row (`docs/superpowers/specs/2026-12-10-candle-health-design.md`, decision 3).
-- When every notification insert fails but the Telegram send succeeds, `barNoticeDay` stays unset and each 30-minute run of that day sends the message again, the release line included: the long-standing `barNoticeDay` rule (`docs/superpowers/specs/2026-12-10-candle-health-design.md`, decision 6).
+- While a run list cannot be read, `withStoredRuns` serves every stored row of source `run`, so a closed run's ticker is fetched and reads `collected` until the removal check deletes its row (`docs/superpowers/specs/2026-12-10-candle-health-design.md`, decision 3); [followups](../../superpowers/followups/2026-12-10-candle-health-followups.md#known-limits).
+- When every notification insert fails but the Telegram send succeeds, `barNoticeDay` stays unset and each 30-minute run of that day sends the message again, the release line included: the long-standing `barNoticeDay` rule (`docs/superpowers/specs/2026-12-10-candle-health-design.md`, decision 6); [followups](../../superpowers/followups/2026-12-10-candle-health-followups.md#known-limits).
