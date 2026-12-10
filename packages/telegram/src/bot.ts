@@ -165,3 +165,13 @@ export function buildIbCycleEndKeyboard(runId: number, confirmData: string, labe
     ]],
   }
 }
+
+/** One row for the split calendar's refusal question: Accept (`sc:a:<token>`) and Keep refusing (`sc:k:<token>`), the token being the 12 hex characters of the stored state. */
+export function buildSplitCalendarRefusalKeyboard(token: string, labels: { accept: string; keep: string }) {
+  return {
+    inline_keyboard: [[
+      { text: labels.accept, callback_data: `sc:a:${token}` as const },
+      { text: labels.keep, callback_data: `sc:k:${token}` as const },
+    ]] satisfies [[{ text: string; callback_data: `sc:a:${string}` }, { text: string; callback_data: `sc:k:${string}` }]],
+  }
+}

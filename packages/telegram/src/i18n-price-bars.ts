@@ -38,6 +38,14 @@ export const PRICE_BARS_CATALOG: Record<string, MsgEntry> = {
     en: 'The split calendar has not been read yet.',
     ko: '분할 일정을 아직 읽지 못했습니다.',
   },
+  'bars-calendar-refused': {
+    en: 'The split calendar is refused since {date}: its list lacks {missing} of the {listed} upcoming splits it listed before. Nothing on the list is used until the splits are listed again or you accept the new list (the question of {date}, or the Settings page).',
+    ko: '분할 일정 읽기를 거부하고 있습니다 (시작: {date}). 목록에서 이전 예정 분할이 빠졌습니다 (빠진 수: {missing}, 이전 목록: {listed}). 분할이 다시 올라오거나 새 목록을 받아들일 때까지 목록의 어떤 내용도 쓰지 않습니다 (질문 또는 설정 페이지).',
+  },
+  'bars-calendar-kept': {
+    en: 'The split calendar is still refused since {date}, as you chose: its list lacks {missing} upcoming splits it listed before. Nothing on the list is used; to accept the new list, use the Settings page.',
+    ko: '선택하신 대로 분할 일정 읽기를 계속 거부하고 있습니다 (시작: {date}). 목록에서 이전 예정 분할이 빠져 있습니다 (빠진 수: {missing}). 목록의 어떤 내용도 쓰지 않으며, 새 목록을 받아들이려면 설정 페이지를 이용하세요.',
+  },
   'bars-removal': {
     en: 'The price candles of these unused tickers will be removed on {date}, 7 days from now: {tickers}. To keep a ticker\'s candles, start a run on it, add it to the list on the Settings page, or run a simulation on it.',
     ko: '사용하지 않는 다음 종목의 가격 캔들은 7일 뒤인 {date}에 삭제됩니다: {tickers}. 종목의 캔들을 보관하려면 그 종목으로 런을 시작하거나, 설정 페이지의 목록에 추가하거나, 시뮬레이션을 실행하세요.',

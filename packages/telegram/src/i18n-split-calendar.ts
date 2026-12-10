@@ -1,6 +1,6 @@
 import type { MsgEntry } from './i18n'
 
-/** The notices of the split calendar: a split appears for a tracked ticker (or is no longer listed), a decision opens for the owner, and the line of a split announcement that the calendar did not list. */
+/** The notices of the split calendar: a split appears for a tracked ticker (or is no longer listed), a decision opens for the owner, the refusal of a list that dropped most of its splits (the question, its buttons and answers), and the line of a split announcement that the calendar did not list. */
 export const SPLIT_CALENDAR_CATALOG: Record<string, MsgEntry> = {
   'calendar-split': {
     en: 'Split calendar: {ticker} {numerator}-for-{denominator} on {date}. {runs}',
@@ -41,5 +41,38 @@ export const SPLIT_CALENDAR_CATALOG: Record<string, MsgEntry> = {
   'split-recorded-not-on-calendar': {
     en: 'This split is not on the split calendar.',
     ko: '이 분할은 분할 일정에 없습니다.',
+  },
+  'calendar-refusal-question': {
+    en: '⚠️ Split calendar: the newest list lacks {missing} of the {listed} upcoming splits it listed before, for example {examples}. A list that drops most of its splits at once is usually broken, so the app refuses it and stores nothing from it; the stored splits stay as they were, and Infinite Buying runs still wait on them. Accept the new list (it is read again now and used as it is: the missing splits count as not listed, and turn gone if still missing at the next read), or keep refusing (until the missing splits are listed again).',
+    ko: '⚠️ 분할 일정: 최신 목록에서 이전에 올라 있던 예정 분할이 빠졌습니다 (빠진 수: {missing}, 이전 목록: {listed}). 예: {examples}. 목록에서 분할 대부분이 한꺼번에 빠지면 보통 목록 오류이므로 앱은 이 목록을 거부하고 아무것도 저장하지 않습니다. 저장된 분할은 그대로이며 무한매수 런은 계속 그 분할을 기다립니다. 새 목록을 받아들이면 지금 다시 읽어 그대로 씁니다: 빠진 분할은 목록에 없는 것으로 세고, 다음 읽기에도 없으면 사라진 것으로 처리합니다. 계속 거부하면 빠진 분할이 다시 올라올 때까지 거부합니다.',
+  },
+  'calendar-refusal-more': { en: 'and {n} more', ko: '외 {n}' },
+  'calendar-refusal-accept': { en: 'Accept the new list', ko: '새 목록 받아들이기' },
+  'calendar-refusal-keep': { en: 'Keep refusing', ko: '계속 거부' },
+  'calendar-refusal-accepted': {
+    en: 'Accepted: the split calendar\'s new list was read again and applied. The {missing} splits it lacks count as not listed; any still missing at the next read turns gone.',
+    ko: '받아들였습니다: 분할 일정의 새 목록을 다시 읽어 적용했습니다. 빠진 분할은 목록에 없는 것으로 세며 (빠진 수: {missing}), 다음 읽기에도 없으면 사라진 것으로 처리합니다.',
+  },
+  'calendar-refusal-accepted-later': {
+    en: 'Accepted. The list cannot be read just now; it is applied at the next read (04:15, 12:15 or 20:15 New York).',
+    ko: '받아들였습니다. 지금은 목록을 읽을 수 없어 다음 읽기(뉴욕 시간 04:15, 12:15, 20:15)에 적용합니다.',
+  },
+  'calendar-refusal-applied': {
+    en: 'Split calendar: the new list you accepted is applied.',
+    ko: '분할 일정: 받아들이신 새 목록을 적용했습니다.',
+  },
+  'calendar-refusal-kept': {
+    en: 'Kept refusing: nothing from the list is stored. The list is still read three times a day, and the refusal ends by itself when the missing splits are listed again. To accept later, use the Settings page.',
+    ko: '계속 거부합니다: 목록에서 아무것도 저장하지 않습니다. 목록은 하루 세 번 계속 읽으며, 빠진 분할이 다시 올라오면 거부가 저절로 끝납니다. 나중에 받아들이려면 설정 페이지를 이용하세요.',
+  },
+  'calendar-refusal-stale': {
+    en: 'This question is no longer current: {state}',
+    ko: '이 질문은 더 이상 유효하지 않습니다: {state}',
+  },
+  'calendar-refusal-stale-none': { en: 'the split calendar is read as usual again.', ko: '분할 일정을 다시 평소대로 읽고 있습니다.' },
+  'calendar-refusal-stale-newer': { en: 'a newer question was sent; answer that one.', ko: '더 최근 질문이 있으니 그 질문에 답하세요.' },
+  'calendar-refusal-ended': {
+    en: 'Split calendar: the splits that went missing on {date} are listed again; the list is read as usual and no answer is needed any more.',
+    ko: '분할 일정: 빠졌던 분할이 다시 올라왔습니다 (시작: {date}). 목록을 평소대로 읽으며 더 이상 답할 필요가 없습니다.',
   },
 }

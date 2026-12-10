@@ -2,6 +2,7 @@ import { prevTradingDay, type ISODate } from '@st/calendar'
 import { t } from '@st/telegram/i18n'
 import type { PriceBarStatusRow } from '../domain/repo-types'
 import { calendarRead } from '../domain/split-calendar-read'
+import { readRefusal } from '../domain/split-calendar-refusal'
 import { explanationOf } from '../domain/split-decisions'
 import type { CollectOutcome } from '../market/price-bars'
 import type { DayDeps } from '../pipeline/day'
@@ -63,10 +64,11 @@ export function barWhy(state: BarState, outcome: CollectOutcome | undefined): Ba
 /**
  * After a run that got as far as the tickers: one message a New York day, when a ticker of the run is behind, failing, held for
  * changed terms, has no candle or has recovered from a hold, when a decision of the split calendar is open or when the split
- * calendar could not be read for two days. Its lines, in this order: behind (a ticker of the source `sim` is not named here, nor
+ * calendar could not be read for two days or is refused. Its lines, in this order: behind (a ticker of the source `sim` is not named here, nor
  * under failing or no candle); failing; held with no explanation (the owner decides); held with an explanation (nothing to do); no
  * candle; the tickers of the open calendar decisions (`TICKER (calendar)`; a hold nothing explains is named by its own line); the
- * tickers released from a hold (any source, sorted); the calendar's last read. The day is remembered (`barNoticeDay`) only when
+ * tickers released from a hold (any source, sorted); the calendar's refusal (`bars-calendar-refused`, or `bars-calendar-kept` after the owner chose to keep
+ * refusing), which replaces the line of its last read, as the refusal is why that read is old. A refusal is a reason to send. The day is remembered (`barNoticeDay`) only when
  * the broadcast recorded a copy, so that a message that reached nobody is tried again by the next run, and only then are the
  * told releases cleared (a stamp that changed since it was read is kept); when the day cannot be read nothing is sent, so that
  * the provider failing for a day never gives 34 messages. Never throws.
@@ -98,9 +100,11 @@ export async function notifyPriceBars(deps: DayDeps, result: PriceBarsCounts): P
     }
     named.released.sort()
     const items = [...new Set((await boardOf(deps, today))?.decisions.flatMap((d) => (d.kind === 'prices-changed' ? [] : [d.entry.ticker])) ?? [])].sort()
-    const read = calendar ? calendarRead(await calendar.settings.getAll(), at) : null
+    const stored = calendar ? await calendar.settings.getAll() : null
+    const read = stored ? calendarRead(stored, at) : null
+    const refusal = stored ? readRefusal(stored) : null
     const stale = read?.stale === true
-    if (Object.values(named).every((tickers) => tickers.length === 0) && items.length === 0 && !stale) return
+    if (Object.values(named).every((tickers) => tickers.length === 0) && items.length === 0 && !stale && refusal === null) return
 
     const lang = deps.digestLang
     const lines: string[] = []
@@ -112,7 +116,10 @@ export async function notifyPriceBars(deps: DayDeps, result: PriceBarsCounts): P
     line('bars-no-candles', named['no-candles'])
     if (items.length > 0) lines.push(t('bars-decisions', lang, { items: items.map((x) => `${x} (calendar)`).join(', ') }))
     line('bars-released', named.released)
-    if (read?.stale) lines.push(read.readAt === null ? t('bars-calendar-never', lang) : t('bars-calendar-stale', lang, { date: todayEt(new Date(read.readAt)) }))
+    if (refusal !== null) {
+      const date = todayEt(new Date(refusal.since))
+      lines.push(refusal.answer === 'keep' ? t('bars-calendar-kept', lang, { date, missing: refusal.missing }) : t('bars-calendar-refused', lang, { date, missing: refusal.missing, listed: refusal.listed }))
+    } else if (read?.stale) lines.push(read.readAt === null ? t('bars-calendar-never', lang) : t('bars-calendar-stale', lang, { date: todayEt(new Date(read.readAt)) }))
     const { recorded } = await broadcastNotice(
       { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: deps.repos.notificationRepo },
       null, lines.join('\n'), { kind: 'price-bars', label: '[price-bars] notice failed:' },
