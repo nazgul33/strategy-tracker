@@ -131,7 +131,7 @@ describe('SplitDecisions', () => {
     root = createRoot(container);
     await render([lagging], 'ko');
     expect(item('decision-prices-changed-LAG').querySelector('[data-decision-context]')?.textContent).toBe(
-      '2026-12-04 분할(1대 10 분할)이 기록되어 있는데, 이 종목의 캔들은 그보다 앞선 2026-12-02에 다시 시작되었습니다. 그때 가져온 캔들은 두 번 조정되었을 수 있습니다.',
+      '2026-12-04자 1대 10 분할 기록이 있는데, 이 종목의 캔들은 그보다 앞선 2026-12-02에 다시 시작되었습니다. 그때 가져온 캔들은 두 번 조정되었을 수 있습니다.',
     );
   });
 

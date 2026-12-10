@@ -1044,7 +1044,7 @@
   "settings.decisions.ack": "확인",
   "settings.decisions.contextCalendar": "분할 일정에 {date}자 {ratio} 항목이 올라 있지만 가격 제공처가 아직 보고하지 않았습니다.",
   "settings.decisions.contextLagging": "{date}자 {ratio} 기록이 있지만 가격 제공처의 캔들이 아직 따라오지 않았습니다.",
-  "settings.decisions.contextLaggingRestarted": "{date} 분할({ratio})이 기록되어 있는데, 이 종목의 캔들은 그보다 앞선 {restarted}에 다시 시작되었습니다. 그때 가져온 캔들은 두 번 조정되었을 수 있습니다.",
+  "settings.decisions.contextLaggingRestarted": "{date}자 {ratio} 기록이 있는데, 이 종목의 캔들은 그보다 앞선 {restarted}에 다시 시작되었습니다. 그때 가져온 캔들은 두 번 조정되었을 수 있습니다.",
   "settings.decisions.decided": "이미 결정된 항목입니다.",
   "settings.decisions.dismiss": "무시",
   "settings.decisions.notSeen": "{ticker}: 분할 일정에 {date}자 {ratio} 항목이 올라 있었지만, 가격 제공처는 보고도 가격 변동도 보여 주지 않습니다.",
