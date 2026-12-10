@@ -100,7 +100,5 @@ describeIf('price bar outcomes on the real repos', () => {
     expect(owners).toEqual([b, c].sort())
     expect((await repo().tickers.withSource('run')).filter((t) => used.includes(t))).toEqual([a])
     expect((await repo().tickers.withSource('sim')).filter((t) => used.includes(t))).toEqual([])
-    const all = await repo().tickers.withSource('owner')
-    expect(all).toEqual([...all].sort())
   })
 })

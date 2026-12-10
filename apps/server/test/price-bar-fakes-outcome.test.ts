@@ -24,7 +24,9 @@ describe('the price bar fake: outcomes, the failed-run streak and the release st
     await record(repo, 'AAA', 'failed', 'gap')
     expect((await rowOf(repo, 'AAA'))!.failStreak).toBe(0)
     for (const held of ['terms-changed', 'split-pending', 'splits-changed'] as const) {
-      await record(repo, 'AAA', 'failed', 'failed', held)
+      await record(repo, 'AAA', 'failed', 'failed')
+      expect((await rowOf(repo, 'AAA'))!.failStreak).toBe(2)
+      await record(repo, 'AAA', held)
       expect(await rowOf(repo, 'AAA')).toMatchObject({ failStreak: 0, lastOutcome: held })
     }
   })
