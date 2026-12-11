@@ -11,6 +11,14 @@ function nearest(ps: Pair[], metric: (p: Pair) => bigint): Pair[] {
   return ps.filter((p) => metric(p) === best)
 }
 
+const coversFill = (state: RunState, p: Pair, shares: number): boolean => {
+  const b = state.buckets.find((x) => x.index === p.order.bucketIdx)
+  return !!b && b.state !== 'empty' && b.shares >= shares
+}
+// The pool orders of the typed kind whose bucket covers the fill and whose price fits.
+const candidatesOf = (pool: Pair[], state: RunState, input: SellInput, kind: string): Pair[] =>
+  pool.filter((p) => p.order.kind === kind && coversFill(state, p, input.shares) && fits(p, input.price))
+
 // Which bucket, and which order, does a sell fill belong to? The broker's order type decides
 // (spec: order-type attribution, section 4). Pool: this run's orders dated on the fill day,
 // open or stale. A candidate is a pool order of the typed kind whose bucket covers the fill
@@ -26,12 +34,11 @@ export function attributeSell(orders: OrderRow[], state: RunState, input: SellIn
   const ev = input.evidence ?? NO_EVIDENCE
   const kind = kindOfType(ev.type)
   const pool = poolOf(orders, input)
-  const bucketOf = (idx: number): Bucket | undefined => state.buckets.find((b) => b.index === idx)
-  const covers = (p: Pair): boolean => { const b = bucketOf(p.order.bucketIdx); return !!b && b.state !== 'empty' && b.shares >= input.shares }
+  const covers = (p: Pair): boolean => coversFill(state, p, input.shares)
   const decided = (bucketIdx: number): SellPick => ({ bucketIdx, orderId: flippedOrder(orders, pool, input, ev, bucketIdx), attribution: null })
 
   if (input.bucketIdx != null) return decided(input.bucketIdx)
-  const candidates = kind ? pool.filter((p) => p.order.kind === kind && covers(p) && fits(p, input.price)) : []
+  const candidates = kind ? candidatesOf(pool, state, input, kind) : []
   if (candidates.length) return decideAmong(candidates, state, input, ev)
 
   if (kind === null) {
@@ -55,11 +62,33 @@ export function sellNeedsChoice(orders: OrderRow[], state: RunState, input: Sell
   }
 }
 
+// The order price narrows targets only (nearest), then the ordered shares narrow every typed kind.
+const isPriced = (ev: OrderEvidence): boolean => ev.type === 'target' && ev.orderPrice !== null && ev.orderPrice > 0n
+function narrowByOrder(cands: Pair[], ev: OrderEvidence): { s1: Pair[]; s2: Pair[] } {
+  const s1 = isPriced(ev) ? nearest(cands, (p) => absDiff(p.order.limitPrice, ev.orderPrice!)) : cands
+  const s2 = ev.orderedShares === null ? s1 : keep(s1, (p) => p.order.shares === ev.orderedShares)
+  return { s1, s2 }
+}
+
+// The buckets the pending row's "matches the order" tag marks: those of the candidates the attribution
+// narrows by order price and ordered shares (the steps that read the screenshot's order) that stay. Every
+// such bucket is marked; the later steps, which pick one, are not run. Nothing is marked when the
+// evidence has no order price (a typed target's, above 0) and no ordered shares, when the row is
+// untyped, or when no candidate has the ordered shares (the attribution then skips that step).
+export function orderMatchBuckets(orders: OrderRow[], state: RunState, input: SellInput): Set<number> {
+  const ev = input.evidence ?? NO_EVIDENCE
+  const kind = kindOfType(ev.type)
+  if (!kind || !(isPriced(ev) || ev.orderedShares !== null)) return new Set()
+  const cands = candidatesOf(poolOf(orders, input), state, input, kind)
+  const { s1, s2 } = narrowByOrder(cands, ev)
+  if (ev.orderedShares !== null && !s1.some((p) => p.order.shares === ev.orderedShares)) return new Set()
+  return bucketsOf(s2)
+}
+
 function decideAmong(cands: Pair[], state: RunState, input: SellInput, ev: OrderEvidence): SellPick {
   const holds = (p: Pair): Bucket => state.buckets.find((b) => b.index === p.order.bucketIdx)!
-  const priced = ev.type === 'target' && ev.orderPrice !== null && ev.orderPrice > 0n
-  const s1 = priced ? nearest(cands, (p) => absDiff(p.order.limitPrice, ev.orderPrice!)) : cands
-  const s2 = ev.orderedShares === null ? s1 : keep(s1, (p) => p.order.shares === ev.orderedShares)
+  const priced = isPriced(ev)
+  const { s1, s2 } = narrowByOrder(cands, ev)
   const s3 = keep(s2, (p) => holds(p).shares === input.shares)
   const s4 = ev.type === 'market' ? s3 : nearest(s3, (p) => (isPrice(p) ? p.leg.distance : 0n))
   const byAge = (a: Pair, b: Pair): number => holds(a).filledOn.localeCompare(holds(b).filledOn) || byBucket(a, b)
@@ -87,10 +116,18 @@ export function flippedOrderOf(orders: OrderRow[], input: SellFillKey, ev: Order
   return flippedOrder(orders, poolOf(orders, input), input, ev, bucketIdx)
 }
 
+// The order of `kind` a fill of the bucket flips: of the bucket's pool orders of that kind (lowest id first)
+// the one with the ordered shares, else the fill's shares, else the lowest id. The pending row's target and
+// stop are these orders too.
+export function ownOrder(pool: Pair[], bucketIdx: number, kind: string, shares: number, orderedShares: number | null): OrderRow | undefined {
+  const own = pool.filter((p) => p.order.bucketIdx === bucketIdx && p.order.kind === kind).map((p) => p.order).sort((a, b) => a.id - b.id)
+  return own.find((o) => o.shares === orderedShares) ?? own.find((o) => o.shares === shares) ?? own[0]
+}
+
 function flippedOrder(orders: OrderRow[], pool: Pair[], input: SellInput, ev: OrderEvidence, bucketIdx: number): number | null {
   const kind = kindOfType(ev.type)
-  const own = kind ? pool.filter((p) => p.order.bucketIdx === bucketIdx && p.order.kind === kind).map((p) => p.order).sort((a, b) => a.id - b.id) : []
-  if (own.length) return (own.find((o) => o.shares === ev.orderedShares) ?? own.find((o) => o.shares === input.shares) ?? own[0]!).id
+  const own = kind ? ownOrder(pool, bucketIdx, kind, input.shares, ev.orderedShares) : undefined
+  if (own) return own.id
   if (kind) return null
   return matchForcedLeg(orders, { ...input, bucketIdx })?.id ?? null
 }

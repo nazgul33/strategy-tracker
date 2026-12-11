@@ -14,7 +14,7 @@
  * through the real Hono app → seeded run create → photo capture through
  * wire/capture against a fake vision model → duplicate guard → HTTP pending
  * confirm → state asserts → morning digest (+ cut-loss stops) → web viewmodels → stop-fill booking →
- * order-type attribution + future-dated fills → sim drafts (cached bars) → screenshot retention + vision review → web screenshot upload → deterministic sim → Value Rebalancing → VR screenshots →
+ * order-type attribution + future-dated fills → moving a sell between buckets + a buy into a chosen bucket → sim drafts (cached bars) → screenshot retention + vision review → web screenshot upload → deterministic sim → Value Rebalancing → VR screenshots →
  * the dashboard → Infinite Buying → on assumed fills → on screenshots → on the candles → intraday candles → the closes → IB candles in other terms. Steps live in e2e-*.ts.
  * Exit 0 = every pinned assertion below held.
  */
@@ -34,6 +34,7 @@ import { checksPassed, e2eDaily, jsonOf, ok, type E2eCtx, type VisionFill } from
 import { CUT_LOSS_PPM, checkPlannedStops, checkStopBooking } from './e2e-cutloss'
 import { checkOrderCancel } from './e2e-order-cancel'
 import { checkOrderType } from './e2e-order-type'
+import { checkMoveFills } from './e2e-move-fills'
 import { countingUpstream, checkSimDrafts } from './e2e-sim-drafts'
 import { runVisionReview } from './e2e-vision-review'
 import { checkWebUpload } from './e2e-web-upload'
@@ -235,6 +236,7 @@ async function main(): Promise<void> {
     await checkStopBooking(ctx, runId, TODAY, httpSends)
     // ---- order-type attribution + refusing future-dated fills, on runs of their own
     await checkOrderType(ctx, TODAY, PREV, () => runMorningPipeline(dayDeps))
+    await checkMoveFills(ctx, TODAY, PREV, prevTradingDay(PREV), () => runMorningPipeline(dayDeps)) // a sell moved to another bucket (orders untouched), a buy into a chosen empty bucket
 
     // ---- sim drafts: create -> apply (cache hit) -> save / discard
     await checkSimDrafts(ctx, barSource.calls)

@@ -10,9 +10,12 @@ import { Select } from '../ui';
 // bucket-not-held answer explains it instead of the choice vanishing.
 // Each option also says what identifies the bucket, as far as `held` carries it: its buy price and date,
 // and for a sell the fill day's target and stop and whether the screenshot's order is this bucket's.
+// For a buy `held` is the buckets that can take more, and `empty` the indexes of the empty buckets a buy can start,
+// listed after them as "Start bucket N".
 export function BucketSelect({
   value,
   held,
+  empty = [],
   side,
   onChange,
   invalid,
@@ -22,6 +25,7 @@ export function BucketSelect({
 }: {
   value: string;
   held: HeldBucketDto[];
+  empty?: number[];
   side: 'buy' | 'sell';
   onChange: (value: string) => void;
   invalid?: boolean;
@@ -30,7 +34,8 @@ export function BucketSelect({
   'data-testid'?: string;
 }) {
   const t = useT();
-  const stale = value !== '' && !held.some((b) => String(b.index) === value);
+  const stale =
+    value !== '' && !held.some((b) => String(b.index) === value) && !(side === 'buy' && empty.includes(Number(value)));
   const optionText = (b: HeldBucketDto): string => {
     const head =
       side === 'buy'
@@ -65,6 +70,12 @@ export function BucketSelect({
           {optionText(b)}
         </option>
       ))}
+      {side === 'buy' &&
+        empty.map((index) => (
+          <option key={`empty-${index}`} value={String(index)}>
+            {t('bucketStart', { n: index + 1 })}
+          </option>
+        ))}
       {stale && <option value={value}>{t('bucketLabel', { n: Number(value) + 1 })}</option>}
     </Select>
   );

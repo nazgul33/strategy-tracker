@@ -9,7 +9,7 @@ import { resolveReview } from './vision-review'
 
 // Operator corrections to what the vision model read. feeCents: null recomputes the
 // fee from the run's costPpm; undefined keeps the fee captured on the pending row.
-// bucketIdx forces the bucket: a sell books there, a buy is added to that held bucket (null/undefined = automatic).
+// bucketIdx forces the bucket: a sell books there, a buy is added to that held bucket or starts that empty one (null/undefined = automatic).
 export interface ConfirmOverrides {
   shares?: number
   price?: string

@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import { serverToday } from '../testing/serverToday';
 import type { FetchCalls } from '../testing/fetchStub';
-import { RUN, runDetailHelpers, runDetailRoutes } from '../testing/runDetail';
+import { CLOSED_ROW, RUN, runDetailHelpers, runDetailRoutes } from '../testing/runDetail';
 
 GlobalRegistrator.register();
 
@@ -192,6 +192,33 @@ describe('RunDetailPage add-fill button', () => {
     expect(Array.from(bucket.options).map((o) => o.textContent)).toEqual([
       'Automatic',
       'Bucket 2 · 20 sh · Bought $470.00 on 2026-11-02',
+    ]);
+  });
+
+  it('the buy dialog offers held buckets that were not partly sold, and the empty ones', async () => {
+    const held = (index: number, shares: number) => ({ index, state: 'held', shares, buyPrice: '4700000', buyFeeCents: 0, filledOn: '2026-11-02' });
+    const empty = (index: number) => ({ index, state: 'empty', shares: 0, buyPrice: null, buyFeeCents: 0, filledOn: null });
+    runBody = {
+      ...RUN,
+      state: {
+        ...RUN.state,
+        buckets: [held(0, 20), held(1, 10), empty(2), empty(3)],
+        closed: [{ ...CLOSED_ROW, index: 1, openedOn: '2026-11-02' }],
+      },
+    };
+    act(() => root.unmount());
+    root = createRoot(container);
+    await act(async () => root.render(d(RunDetailPage, { id: 1 })));
+    await flush();
+    await act(async () => {
+      (document.querySelector('[data-testid="tabManual"]') as HTMLElement).click();
+    });
+    const bucket = document.querySelector('[data-testid="manualBucketSelect"]') as HTMLSelectElement;
+    expect(Array.from(bucket.options).map((o) => o.textContent)).toEqual([
+      'Automatic',
+      'Add to bucket 1 · 20 sh · Bought $470.00 on 2026-11-02',
+      'Start bucket 3',
+      'Start bucket 4',
     ]);
   });
 });

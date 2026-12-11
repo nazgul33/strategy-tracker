@@ -15,7 +15,7 @@ import { mrSplitGate } from './split-gate'
 
 // SQL listings carry no ORDER BY, so never trust row-return order: id-ascending
 // is the canonical history order (matches the per-bucket MAX(id) guard in deleteFill).
-const byIdAsc = <T extends { id: number }>(rows: readonly T[]): T[] => [...rows].sort((a, b) => a.id - b.id)
+export const byIdAsc = <T extends { id: number }>(rows: readonly T[]): T[] => [...rows].sort((a, b) => a.id - b.id)
 
 function replayFills(from: RunState, fills: readonly FillRow[]): RunState {
   let state = from

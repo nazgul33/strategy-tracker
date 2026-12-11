@@ -2,10 +2,12 @@
 // switches stay cheap and a panel-level failure never blanks the whole page.
 import { useState } from 'react';
 
-import { api, type FillDto } from '../api';
+import { api, type BucketDto, type FillDto } from '../api';
 import { useAsync } from '../components/hooks';
 import { FillTable } from './FillTable';
 import { FillDialog } from './forms/FillDialog';
+import { MoveFillsDialog, type MovedFills } from './forms/MoveFillsDialog';
+import { MoveFillsResult } from './MoveFillsResult';
 import { RecalcResultModal, type RecalcResult } from './RecalcSummary';
 import { NoticeList } from './NoticeList';
 import { OrderTable } from './OrderTable';
@@ -98,12 +100,15 @@ export function FillsPanel({
   runId,
   costPpm,
   closedIndexes = [],
+  buckets = [],
   onMutated,
 }: {
   runId: number;
   costPpm?: number;
   /** Indexes of the run's closed buckets (warn before touching their fills). */
   closedIndexes?: number[];
+  /** The run's buckets: the Move fills dialog lists them as targets (omit to hide the move actions). */
+  buckets?: BucketDto[];
   onMutated?: () => void;
 }) {
   const t = useT();
@@ -115,6 +120,10 @@ export function FillsPanel({
   // Booked cash delta from the last row delete; while set, the shared result
   // modal holds onMutated back until it is dismissed (null = none).
   const [delResult, setDelResult] = useState<RecalcResult | null>(null);
+  // The Move fills dialog (the 0-based bucket and the fill to start from, when opened from a row) and the
+  // result of a move; like a delete's cash result, it holds onMutated back until it is dismissed.
+  const [move, setMove] = useState<{ bucket?: number; fillId?: number } | null>(null);
+  const [moved, setMoved] = useState<MovedFills | null>(null);
 
   const submitDelete = async () => {
     if (!confirmDel) return;
@@ -142,14 +151,47 @@ export function FillsPanel({
   const newestPerBucket = new Map<number, number>();
   for (const f of fills) newestPerBucket.set(f.bucketIdx, f.id);
   const deletableIds = new Set(newestPerBucket.values());
+  const canMove = buckets.length > 1 && fills.length > 0;
   return (
     <>
+      {canMove && (
+        <div className="mb-3 flex justify-end">
+          <Button id="fillsMove" onClick={() => setMove({})}>
+            {t('move.open')}
+          </Button>
+        </div>
+      )}
       <FillTable
         fills={fills}
         onEdit={setEdit}
         deletableIds={deletableIds}
         onDelete={(f) => setConfirmDel(f)}
+        onMove={canMove ? (f) => setMove({ bucket: f.bucketIdx, fillId: f.id }) : undefined}
       />
+      {move && (
+        <MoveFillsDialog
+          runId={runId}
+          fills={fills}
+          buckets={buckets}
+          initialBucket={move.bucket}
+          initialFillId={move.fillId}
+          onClose={() => setMove(null)}
+          onMoved={(m) => {
+            setMove(null);
+            setMoved(m);
+            void reload();
+          }}
+        />
+      )}
+      {moved !== null && (
+        <MoveFillsResult
+          moved={moved}
+          onClose={() => {
+            setMoved(null);
+            onMutated?.();
+          }}
+        />
+      )}
       {edit && (
         <FillDialog
           runId={runId}

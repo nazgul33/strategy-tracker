@@ -117,9 +117,9 @@ describe('FillDialog bucket selector', () => {
     delete globalThis.IS_REACT_ACT_ENVIRONMENT;
   });
 
-  it('shows no bucket selector while the side is buy', async () => {
+  it('a buy with no buckets to offer lists only Automatic', async () => {
     await render();
-    expect(element('manualBucketSelect')).toBeNull();
+    expect(optionTexts(bucketSelect())).toEqual(['Automatic']);
   });
 
   it("a sell offers Automatic and the run's held buckets", async () => {

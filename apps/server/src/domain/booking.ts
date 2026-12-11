@@ -59,7 +59,7 @@ export interface BookInput {
   filledOn: ISODate
   pendingId?: number | null
   source: FillSource
-  bucketIdx?: number | null  // the operator's bucket (a buy adds to that held bucket); null/undefined = automatic
+  bucketIdx?: number | null  // the operator's bucket (a buy adds to that held bucket or starts that empty one); null/undefined = automatic
   order?: OrderEvidence  // sell only: what the screenshot said about the order; absent = no evidence
   beforeWrite?: () => Promise<void>  // runs once every refusal has passed, right before the first write (the pending flip); a throw books nothing
   feeOverride?: FeeOverrideKind  // the KIND of fee override, stored on the pending row; read only with pendingId, absent = 'none'
@@ -106,18 +106,20 @@ export async function bookUnlocked(input: BookInput, deps: BookingDeps): Promise
   let attribution: SellAttribution | null = null
 
   if (input.side === 'buy') {
-    // A chosen bucket, or else the same-day bucket, takes the buy as a merge (addBuyFill keeps its fill date and age).
-    // Whether it is force_sell is read as of today (ageState), as the run page shows it; the write stays on the stored state.
+    // A chosen held bucket, or else the same-day bucket, takes the buy as a merge (addBuyFill keeps its fill date and age).
+    // A chosen empty bucket is started by it. Whether a bucket is force_sell is read as of today (ageState), as the run
+    // page shows it; the write stays on the stored state.
     const judged = ageState(state, deps.today)
-    const merge = input.bucketIdx ?? sameDayBuyBucketIndex(judged, input.filledOn)
+    const chosen = input.bucketIdx ?? null
+    const merge = chosen !== null ? (state.buckets[chosen]?.state === 'empty' ? null : chosen) : sameDayBuyBucketIndex(judged, input.filledOn)
     if (merge !== null) {
       bucketIdx = merge
       if (judged.buckets[merge]?.state === 'force_sell') throw new DomainError('bucket-not-mergeable')
       next = addBuyFill(state, bucketIdx, input.shares, priceBigInt, finalFee)
     } else {
-      const picked = nextBuyBucketIndex(state, input.filledOn)
-      if (picked === null) throw new Error('no-empty-bucket')
-      bucketIdx = picked
+      const start = chosen ?? nextBuyBucketIndex(state, input.filledOn)
+      if (start === null) throw new Error('no-empty-bucket')
+      bucketIdx = start
       next = applyBuyFill(state, bucketIdx, input.shares, priceBigInt, finalFee, input.filledOn)
       next.ages[bucketIdx] = bucketAge(input.filledOn, deps.today)
     }

@@ -39,6 +39,6 @@ export function buildManualInput({ side, bucket, shares, price, fee, filledOn }:
   const feeUsd = usdFeeOrNull(fee);
   if (fee.trim() !== '' && feeUsd === null) return fail('manualInvalidFee');
   if (!ISO_DATE.test(filledOn)) return fail('manualInvalidDate');
-  const bucketIdx = side === 'sell' && bucket !== '' ? Number(bucket) : undefined;
+  const bucketIdx = bucket !== '' ? Number(bucket) : undefined;
   return { ok: true, value: { side, shares: Number(shares), price: priceUsd, fee: feeUsd ?? undefined, filledOn, bucketIdx } };
 }

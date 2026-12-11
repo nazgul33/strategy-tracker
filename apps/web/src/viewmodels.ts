@@ -1,5 +1,5 @@
 import { parseUsd } from '@st/core/money';
-import type { BucketDto, HeldBucketDto, RunStatus } from './api';
+import type { BucketDto, ClosedBucketDto, HeldBucketDto, RunStatus } from './api';
 
 /**
  * Presentation logic worth unit testing: bucket cells, badge tones, form
@@ -165,6 +165,24 @@ export function heldBucketsOf(buckets: BucketDto[]): HeldBucketDto[] {
     .filter((b) => b.state !== 'empty')
     .map((b) => ({ index: b.index, shares: b.shares, buyPrice: b.buyPrice, boughtOn: b.filledOn }))
     .sort((a, b) => a.index - b.index);
+}
+
+/**
+ * Buckets a manual buy can be added to, in index order: held, not force-sell and not partly sold (no closed tranche
+ * opened on the bucket's current fill day), as the server's `isMergeableBucket` has it.
+ */
+export function mergeableBucketsOf(buckets: BucketDto[], closed: ClosedBucketDto[]): HeldBucketDto[] {
+  return heldBucketsOf(
+    buckets.filter((b) => b.state === 'held' && !closed.some((c) => c.index === b.index && c.openedOn === b.filledOn)),
+  );
+}
+
+/** Indexes of the empty buckets a manual buy can start, ascending. */
+export function emptyBucketsOf(buckets: BucketDto[]): number[] {
+  return buckets
+    .filter((b) => b.state === 'empty')
+    .map((b) => b.index)
+    .sort((a, b) => a - b);
 }
 
 export function bucketCells(

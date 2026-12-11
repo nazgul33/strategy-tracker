@@ -33,6 +33,10 @@ export interface FillDialogProps {
   initialSide?: 'buy' | 'sell';
   /** Add mode only: the run's held buckets a sell can be booked to. */
   heldBuckets?: HeldBucketDto[];
+  /** Add mode only: the held buckets a buy can be added to (not force-sell). */
+  mergeableBuckets?: HeldBucketDto[];
+  /** Add mode only: the indexes of the empty buckets a buy can start. */
+  emptyBuckets?: number[];
   /** Add mode only: the server's New York date, the default for a new fill. */
   today?: string;
   onClose: () => void;
@@ -47,6 +51,8 @@ export function FillDialog({
   bucketClosed = false,
   initialSide = 'buy',
   heldBuckets = [],
+  mergeableBuckets = [],
+  emptyBuckets = [],
   today,
   onClose,
   onSaved,
@@ -54,7 +60,10 @@ export function FillDialog({
   const t = useT();
   const modify = fill !== undefined;
   const [side, setSide] = useState<'buy' | 'sell'>(fill ? fill.side : initialSide);
-  const [bucket, setBucket] = useState('');
+  // One choice per side: a bucket picked for a sell means nothing for a buy.
+  const [sellBucket, setSellBucket] = useState('');
+  const [buyBucket, setBuyBucket] = useState('');
+  const bucket = side === 'sell' ? sellBucket : buyBucket;
   const [shares, setShares] = useState(fill ? String(fill.shares) : '');
   const [price, setPrice] = useState(fill ? priceInputValue(fill.price) : '');
   const [fee, setFee] = useState(fill ? centsToUsdText(fill.fee) : '');
@@ -187,15 +196,16 @@ export function FillDialog({
             <option value="sell">{t('orderSideSell')}</option>
           </Select>
         </Field>
-        {!modify && side === 'sell' && (
+        {!modify && (
           <Field label={t('fillBucket')}>
             <BucketSelect
               data-testid="manualBucketSelect"
               aria-label={t('fillBucket')}
               value={bucket}
-              side="sell"
-              held={bucketChoices}
-              onChange={setBucket}
+              side={side}
+              held={side === 'sell' ? bucketChoices : mergeableBuckets}
+              empty={emptyBuckets}
+              onChange={side === 'sell' ? setSellBucket : setBuyBucket}
             />
           </Field>
         )}

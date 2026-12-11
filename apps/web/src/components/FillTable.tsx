@@ -12,9 +12,11 @@ interface FillTableProps {
   deletableIds?: Set<number>;
   /** Requests deletion of one fill; omit it to hide the per-row delete buttons. */
   onDelete?: (fill: FillDto) => void;
+  /** Opens the Move fills dialog on this fill's bucket with it ticked; omit it to hide the per-row Move action. */
+  onMove?: (fill: FillDto) => void;
 }
 
-export function FillTable({ fills, onEdit, deletableIds, onDelete }: FillTableProps) {
+export function FillTable({ fills, onEdit, deletableIds, onDelete, onMove }: FillTableProps) {
   const t = useT();
   if (fills.length === 0) return <EmptyNote>{t('fillEmpty')}</EmptyNote>;
   return (
@@ -29,7 +31,7 @@ export function FillTable({ fills, onEdit, deletableIds, onDelete }: FillTablePr
           <Th>{t('fillColFilled')}</Th>
           <Th>{t('fillColSource')}</Th>
           <Th className="text-right">{t('fillColBucket')}</Th>
-          {(onEdit || onDelete) && <Th className="text-right">{t('fillColActions')}</Th>}
+          {(onEdit || onDelete || onMove) && <Th className="text-right">{t('fillColActions')}</Th>}
         </tr>
       </thead>
       <tbody>
@@ -51,12 +53,17 @@ export function FillTable({ fills, onEdit, deletableIds, onDelete }: FillTablePr
               <Badge tone={fillSourceTone(f.source)}>{t(enumSourceKey(f.source))}</Badge>
             </Td>
             <Td className="text-right tabular-nums">{f.bucketIdx + 1}</Td>
-            {(onEdit || onDelete) && (
+            {(onEdit || onDelete || onMove) && (
               <Td className="text-right">
                 <div className="flex justify-end gap-2">
                   {onEdit && (
                     <Button variant="secondary" id={`fillEdit-${f.id}`} onClick={() => onEdit(f)}>
                       {t('fillEdit')}
+                    </Button>
+                  )}
+                  {onMove && (
+                    <Button variant="secondary" id={`fillMove-${f.id}`} onClick={() => onMove(f)}>
+                      {t('move.row')}
                     </Button>
                   )}
                   {onDelete && deletableIds?.has(f.id) && (

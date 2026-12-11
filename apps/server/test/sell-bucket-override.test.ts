@@ -82,10 +82,11 @@ describe('an operator-chosen bucket on a sell', () => {
     await expectUntouched(s, [10, 0, 0, 0, 0, 0, 0, 0, 0, 10])
   })
 
-  test('a buy with a bucketIdx on an empty bucket is bucket-not-held', async () => {
+  test('a buy with a bucketIdx on an empty bucket starts it', async () => {
     const s = await sellSetup(held43, book43())
-    await expect(manualFill(s.runId, { side: 'buy', shares: 5, price: '50.00', filledOn: D, bucketIdx: 4 }, s.deps)).rejects.toMatchObject({ kind: 'bucket-not-held' })
-    await expectUntouched(s, [10, 0, 0, 0, 0, 0, 0, 0, 0, 10])
+    await manualFill(s.runId, { side: 'buy', shares: 5, price: '50.00', filledOn: D, bucketIdx: 4 }, s.deps)
+    expect(lastFill(s.f)).toMatchObject({ side: 'buy', bucketIdx: 4, shares: 5 })
+    expect(await heldShares(s.f, s.runId)).toEqual([10, 0, 0, 0, 5, 0, 0, 0, 0, 10])
   })
 
   test('bucketIdx null is automatic: it books when one bucket is possible and asks when two are', async () => {

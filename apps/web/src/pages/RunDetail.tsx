@@ -31,7 +31,7 @@ import {
 import { errorText } from '../errortext';
 import { centsUsd, gapText, percent, signedCentsUsd } from '../format';
 import { useT } from '../i18n';
-import { heldBucketsOf, pnlBadgeTone, toneFor } from '../viewmodels';
+import { emptyBucketsOf, heldBucketsOf, mergeableBucketsOf, pnlBadgeTone, toneFor } from '../viewmodels';
 
 type Tab = 'orders' | 'pending' | 'fills' | 'history' | 'notifications';
 
@@ -222,6 +222,7 @@ export function RunDetailPage({
             runId={id}
             costPpm={run.costPpm}
             closedIndexes={run.state.closed.map((c) => c.index)}
+            buckets={run.state.buckets}
             onMutated={() => {
               setPanelKey((k) => k + 1);
               void reload();
@@ -267,6 +268,8 @@ export function RunDetailPage({
       {manualOpen && (
         <FillDialog runId={run.id} costPpm={run.costPpm} initialSide="buy" today={run.today}
           heldBuckets={heldBucketsOf(run.state.buckets)}
+          mergeableBuckets={mergeableBucketsOf(run.state.buckets, run.state.closed)}
+          emptyBuckets={emptyBucketsOf(run.state.buckets)}
           onClose={() => setManualOpen(false)}
           onSaved={() => { setManualOpen(false); setPanelKey((k) => k + 1); void reload(); }} />
       )}
