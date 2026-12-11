@@ -102,6 +102,9 @@ export function makeFakes() {
       const gi = fills.findIndex((x) => x.runId === runId && x.id === fillId)
       if (gi >= 0) fills.splice(gi, 1)
     },
+    async moveToBucket(runId: number, fillIds: readonly number[], bucketIdx: number) {
+      for (const f of fills) if (f.runId === runId && fillIds.includes(f.id)) f.bucketIdx = bucketIdx
+    },
   } satisfies HttpRepoSurface['fillRepo']
   const pendingRepo = {
     async insert(p) { const id = pending.length + 1; pending.push({ id, createdAt: FAKE_CREATED_AT, ...p }); return id },
