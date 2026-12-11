@@ -71,12 +71,12 @@ describe('day pipeline', () => {
     // run 1: held bucket at index 1 so buy_loc lands on bucket 0
     const st1 = emptyState(10)
     st1.buckets[1] = { index: 1, state: 'held', shares: 10, buyPrice: 3402300n, buyFeeCents: 0, filledOn: '2026-11-03' }
-    st1.ages[1] = 3
+    st1.ages[1] = 2
     st1.cashCents = 1000000
     const runId1 = await f.repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'TSLA', name: 'T', poolCents: 1000000, costPpm: 30, initialRunState: st1 })
     const st2 = emptyState(10)
     st2.buckets[1] = { index: 1, state: 'held', shares: 10, buyPrice: 3402300n, buyFeeCents: 0, filledOn: '2026-11-03' }
-    st2.ages[1] = 3
+    st2.ages[1] = 2
     st2.cashCents = 1000000
     await f.repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'AAPL', name: 'A', poolCents: 1000000, costPpm: 30, initialRunState: st2 })
 
@@ -96,7 +96,7 @@ describe('day pipeline', () => {
     expect(r).toBe('sent')
     const afterState = await f.repos.bucketRepo.loadState(runId1)
     expect(afterState.ages[1]).toBe(beforeState.ages[1] + 1)
-    expect(afterState.ages[1]).toBe(4)
+    expect(afterState.ages[1]).toBe(3)
 
     // persisted order rows (buy_loc)
     const buyOrders = f.orders.filter((o) => o.kind === 'buy_loc')

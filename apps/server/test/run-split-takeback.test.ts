@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import { DomainError, advanceDay } from '@st/core'
+import { DomainError } from '@st/core'
+import { ageState } from '@st/strategies'
 import { answerSplit, splitView, takeBackSplit } from '../src/domain/run-split-answer'
 import { loadSplitHold } from '../src/domain/run-split-hold'
 import { serializeState } from '../src/domain/state-json'
@@ -44,23 +45,24 @@ describe('takeBackSplit, mean reversion', () => {
     expect(m.f.runSplits.answers).toHaveLength(1)
   })
 
-  test('two ageings between the answer and the take-back are split-answer-used', async () => {
+  test('a change of the books since the answer, beside the ageing, is split-answer-used', async () => {
     const m = await mrWorld()
     const row = await answerSplit(m.f.repos, m.ref, confirm, TODAY)
-    m.f.states.set(m.runId, advanceDay(advanceDay(m.f.states.get(m.runId)!, 20), 20))
+    const aged = ageState(m.f.states.get(m.runId)!, TODAY, 20)
+    m.f.states.set(m.runId, { ...aged, cashCents: aged.cashCents + 1 })
     const state = serializeState(m.f.states.get(m.runId)!)
     expect(await kindOf(takeBackSplit(m.f.repos, m.ref, row.id, TODAY))).toBe('split-answer-used')
     expect(serializeState(m.f.states.get(m.runId)!)).toBe(state)
     expect(m.f.runSplits.answers).toHaveLength(1)
   })
 
-  test('the answer’s own re-plan aged the buckets once: the take-back is allowed and restores the state before, aged once', async () => {
+  test('the answer’s own re-plan aged the buckets: the take-back is allowed and restores the state before, aged to today', async () => {
     const m = await mrWorld()
     const before = m.f.states.get(m.runId)!
     const row = await answerSplit(m.f.repos, m.ref, confirm, TODAY)
-    m.f.states.set(m.runId, advanceDay(m.f.states.get(m.runId)!, 20))
+    m.f.states.set(m.runId, ageState(m.f.states.get(m.runId)!, TODAY, 20))
     await takeBackSplit(m.f.repos, m.ref, row.id, TODAY)
-    expect(serializeState(m.f.states.get(m.runId)!)).toBe(serializeState(advanceDay(before, 20)))
+    expect(serializeState(m.f.states.get(m.runId)!)).toBe(serializeState(ageState(before, TODAY, 20)))
     expect(m.ledger().map((l) => l.amountCents)).toEqual([2500, -2500])
     expect(m.f.runSplits.answers).toHaveLength(0)
   })
@@ -107,7 +109,7 @@ describe('takeBackSplit, mean reversion', () => {
     const m = await mrWorld()
     const row = await answerSplit(m.f.repos, m.ref, confirm, TODAY)
     await m.f.repos.orderRepo.insertMany([{ runId: m.runId, tradeDate: TODAY, kind: 'sell_loc', bucketIdx: 0, limitPrice: 1_030_000n, shares: 1, status: 'open' }])
-    m.f.states.set(m.runId, advanceDay(advanceDay(m.f.states.get(m.runId)!, 20), 20))
+    m.f.states.set(m.runId, { ...m.f.states.get(m.runId)!, cashCents: 1 })
     expect(await kindOf(takeBackSplit(m.f.repos, m.ref, row.id, TODAY))).toBe('split-answer-used')
     expect((await m.f.repos.orderRepo.listForRun(m.runId))[0]!.status).toBe('open')
   })

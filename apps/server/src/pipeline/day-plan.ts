@@ -1,6 +1,6 @@
 import type { ISODate } from '@st/calendar'
-import { advanceDay, type DayPlan, type Run, type RunState } from '@st/core'
-import { computeOrders } from '@st/strategies'
+import type { DayPlan, Run, RunState } from '@st/core'
+import { ageState, computeOrders } from '@st/strategies'
 import { renderDigest } from '@st/telegram/digest'
 import type { NewOrder, RunRow } from '../domain/repo-types'
 import type { DayDeps } from './day'
@@ -10,13 +10,13 @@ export interface PlannedDay { state: RunState; plan: DayPlan; unconfirmedIds: nu
 
 /**
  * The day's orders of a mean-reversion run from its stored state and the close (in the terms of the stored books), saved with the state in one
- * transaction. `advance` ages the buckets first (`advanceDay`): true for a run not planned today, false for one whose buckets the morning
- * aged already. The caller holds the run's lock; nothing inside takes it.
+ * transaction. The buckets are aged to `today` first (`ageState`: the trading days since each buy date), so planning a day again, or after a
+ * paused or failed morning, gives the same ages. The caller holds the run's lock; nothing inside takes it.
  */
-export async function computeAndSave(deps: DayDeps, run: RunRow, today: ISODate, lastClose: bigint, advance: boolean): Promise<PlannedDay> {
+export async function computeAndSave(deps: DayDeps, run: RunRow, today: ISODate, lastClose: bigint): Promise<PlannedDay> {
   const state0 = await deps.repos.bucketRepo.loadState(run.id)
   const mrParams = deps.params(run)
-  const state = advance ? advanceDay(state0, mrParams.maxAgeDays) : state0
+  const state = ageState(state0, today, mrParams.maxAgeDays)
   const plan: DayPlan = computeOrders(run as Run, state, { lastClose }, mrParams)
 
   const unconfirmed = await deps.repos.orderRepo.listUnreportedStale(run.id)

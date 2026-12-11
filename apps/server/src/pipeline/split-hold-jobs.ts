@@ -57,8 +57,8 @@ export function makeSplitHoldStart(deps: DayDeps): (split: NewPriceSplit, ctx: R
 /**
  * After a split answer, the day's orders of a mean reversion run in the new terms, as the morning plan sends them. Only on a trading day from
  * 07:30 (before it the morning job plans) to 16:00 New York. Under the run lock: the run's `open` orders dated today are cancelled (reason
- * `split`) and the day is planned from the stored state and the close read through the answers; the buckets are aged only when no order is
- * dated today (the morning did not plan the run: it was held), so they are never aged twice. A "no split" answer leaves existing orders as
+ * `split`) and the day is planned from the stored state and the close read through the answers, the buckets aged to today as the morning
+ * does (a derived age, so the morning's own ageing is not repeated). A "no split" answer leaves existing orders as
  * they are. The digest is sent after the lock is let go.
  */
 export async function planMrAfterSplitAnswer(deps: DayDeps, runId: number): Promise<AfterAnswer> {
@@ -79,7 +79,7 @@ export async function planMrAfterSplitAnswer(deps: DayDeps, runId: number): Prom
     const todays = await deps.repos.orderRepo.listForRun(run.id, today)
     if (todays.length > 0 && step.answers.at(-1)?.kind === 'none') return 'unchanged' as const
     for (const o of todays) if (o.status === 'open') await deps.repos.orderRepo.setStatus(o.id, 'cancelled', 'split')
-    return { run, day: await computeAndSave(deps, run, today, closeThrough(checked, step, today).close, todays.length === 0) }
+    return { run, day: await computeAndSave(deps, run, today, closeThrough(checked, step, today).close) }
   })
   if (typeof planned === 'string') return planned
   await sendDigest(deps, planned.run, today, planned.day, checked.closeDate)

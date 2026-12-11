@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { DomainError, emptyState } from '@st/core'
 import { parseUsd, formatUsd } from '@st/core/money'
-import { progressView } from '@st/strategies'
+import { ageState, progressView } from '@st/strategies'
 import { bucketNo, t as tgT } from '@st/telegram/i18n'
 import { seedRun, manualFill, cancelOrder } from '../../domain/booking'
 import { setRunPool } from '../../domain/pool-edit'
@@ -114,7 +114,9 @@ export function runsRouter(deps: HttpDeps): Hono {
     const id = parseId(c.req.param('id'))
     const run = id === null ? null : await deps.repos.runRepo.get(id)
     if (id === null || !run) return c.json({ error: 'not found' }, 404)
-    const state = await deps.repos.bucketRepo.loadState(id)
+    // The stored ages are those of the last booking, rebuild or plan; a paused run's are days old. The detail reads them as of today.
+    const stored = await deps.repos.bucketRepo.loadState(id)
+    const state = run.status === 'closed' ? stored : ageState(stored, deps.today())
     const pv = progressView(state)
     return c.json(jsonBig({ ...run, progressView: pv, state, today: deps.today() }))
   })

@@ -210,7 +210,7 @@ async function main(): Promise<void> {
     ok(digest.includes('Sell  LOC  30 sh  @ 179.869  → bucket 2'), 'digest sell_loc line for captured bucket (index 1, shown as 2)')
     ok(digest.includes('Sell  STOP  32 sh  trigger 172.25  → bucket 1') && digest.includes('Sell  STOP  30 sh  trigger 173.21  → bucket 2'), 'digest stop lines: trigger 172.25 (shown bucket 1) and 173.21 (shown bucket 2)')
     const aged = await jsonOf(await req('GET', `/runs/${runId}`, undefined, token))
-    ok(aged.state.buckets[0].state === 'held' && aged.state.ages['0'] === 2, 'morning advanceDay aged seeded bucket 0 to 2')
+    ok(aged.state.buckets[0].state === 'held' && aged.state.ages['0'] === 1, 'morning aged seeded bucket 0 to 1 (one trading day after its buy date)')
 
     await checkPlannedStops(ctx, runId, TODAY)
 
@@ -220,10 +220,10 @@ async function main(): Promise<void> {
     const heldCells = cells.filter((c) => c.filled)
     ok(heldCells.length === 2 && heldCells[0]!.index === 0 && heldCells[0]!.state === 'held' &&
       heldCells[0]!.shares === 32 && heldCells[0]!.buyPrice === '1785000' &&
-      heldCells[0]!.notionalCents === 571_200 && heldCells[0]!.ageDays === 2 && !heldCells[0]!.forceSell,
-      'cell 0: 32 sh, buyPrice 1785000, notional 571200c, age 2, no forceSell')
+      heldCells[0]!.notionalCents === 571_200 && heldCells[0]!.ageDays === 1 && !heldCells[0]!.forceSell,
+      'cell 0: 32 sh, buyPrice 1785000, notional 571200c, age 1, no forceSell')
     ok(heldCells[1]!.index === 1 && heldCells[1]!.shares === 30 && heldCells[1]!.buyPrice === '1795000' &&
-      heldCells[1]!.ageDays === 1, 'cell 1: captured fill 30 sh, age 1 (booked today, aged once by morning run)')
+      heldCells[1]!.ageDays === 0, 'cell 1: captured fill 30 sh, age 0 (bought today: the morning does not age it a day early)')
 
     // ---- operator-cancelled order: cancel route + reason + Telegram fan-out --
     const openOrders = (await jsonOf(await req('GET', `/runs/${runId}/orders?date=${TODAY}`, undefined, token))) as any[]

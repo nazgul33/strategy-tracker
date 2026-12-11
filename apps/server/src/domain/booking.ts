@@ -1,6 +1,6 @@
 import { addBuyFill, applyBuyFill, applySellFill, DomainError, nextBuyBucketIndex, sameDayBuyBucketIndex, parseUsd, type ISODate, type RunState } from '@st/core'
 import { feeCents, centsFromUsd, formatUsd } from '@st/core/money'
-import { ageBuckets } from '@st/strategies'
+import { bucketAge } from '@st/strategies'
 import type { ExtractResult, RawFill } from '@st/ingest'
 import { matchCapturedFills, type CaptureConflict } from './capture-dedup'
 import { claimCapture } from './capture-claim'
@@ -111,7 +111,7 @@ export async function bookUnlocked(input: BookInput, deps: BookingDeps): Promise
       if (picked === null) throw new Error('no-empty-bucket')
       bucketIdx = picked
       next = applyBuyFill(state, bucketIdx, input.shares, priceBigInt, finalFee, input.filledOn)
-      next.ages[bucketIdx] = ageBuckets(next.ages, deps.today, { [bucketIdx]: input.filledOn })[bucketIdx]!
+      next.ages[bucketIdx] = bucketAge(input.filledOn, deps.today)
     }
     // matching buy_loc order (lookup only; flip after ledger)
     const orders = await repos.orderRepo.listForDate(input.filledOn)
@@ -249,7 +249,7 @@ async function seedUnlocked(runId: number, seed: SeedInput, deps: BookingDeps): 
     const priceBigInt = parseUsd(b.buyPrice)
     const prevCash = state.cashCents
     let next = applyBuyFill(state, idx, b.shares, priceBigInt, 0, b.filledOn)
-    next.ages[idx] = ageBuckets(next.ages, deps.today, { [idx]: b.filledOn })[idx]!
+    next.ages[idx] = bucketAge(b.filledOn, deps.today)
     const delta = next.cashCents - prevCash
     state = next
     await repos.fillRepo.insert({ runId, bucketIdx: idx, side: 'buy', ticker: run.ticker, shares: b.shares, price: priceBigInt, fee: 0, filledOn: b.filledOn, source: 'seed' })
