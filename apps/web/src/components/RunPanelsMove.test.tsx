@@ -148,4 +148,13 @@ describe('FillsPanel: move fills', () => {
     await render({ buckets: undefined });
     expect(document.getElementById('fillsMove')).toBeNull();
   });
+
+  it('a closed run offers no Edit, Delete or Move: the fills read as a record', async () => {
+    await render({ runClosed: true });
+    expect(document.querySelectorAll('tbody tr').length).toBeGreaterThan(0);
+    expect(document.getElementById('fillsMove')).toBeNull();
+    expect(document.querySelector('[id^="fillMove-"]')).toBeNull();
+    expect(document.querySelector('[id^="fillEdit-"]')).toBeNull();
+    expect(document.querySelector('[id^="fillDelete-"]')).toBeNull();
+  });
 });
