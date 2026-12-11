@@ -24,6 +24,7 @@ async function fillsOf(entries: any[], cfg: typeof CFG & { today?: string } = CF
 }
 
 const SELL = { side: '매도', ticker: 'SOXL', shares: '1', price: '43.2500', date: '2026-11-23' };
+const EXPECTED_SELL = { side: 'sell', ticker: 'SOXL', shares: 1, price: '43.2500', date: '2026-11-23' };
 
 describe('extract order columns', () => {
   test('a filled stop-market row (IMG_2141)', async () => {
@@ -60,15 +61,13 @@ describe('extract order columns', () => {
   });
 
   test('thousands separators', async () => {
-    const [fill] = await fillsOf([{ ...SELL, orderType: '매도/보통(지정가)', orderPrice: '1,234.5000', orderedShares: '1,268' }]);
-    expect(fill.orderPrice).toBe('1234.5000');
-    expect(fill.orderedShares).toBe(1268);
+    const fills = await fillsOf([{ ...SELL, orderType: '매도/보통(지정가)', orderPrice: '1,234.5000', orderedShares: '1,268' }]);
+    expect(fills).toEqual([{ ...EXPECTED_SELL, orderType: '매도/보통(지정가)', orderPrice: '1234.5000', orderedShares: 1268 }]);
   });
 
   test('a numeric order price and count', async () => {
-    const [fill] = await fillsOf([{ ...SELL, orderPrice: 64.07, orderedShares: 44 }]);
-    expect(fill.orderPrice).toBe('64.07');
-    expect(fill.orderedShares).toBe(44);
+    const fills = await fillsOf([{ ...SELL, orderPrice: 64.07, orderedShares: 44 }]);
+    expect(fills).toEqual([{ ...EXPECTED_SELL, orderPrice: '64.07', orderedShares: 44 }]);
   });
 
   test('junk order values are dropped, the fill stays', async () => {
@@ -98,19 +97,18 @@ describe('extract order columns', () => {
   });
 
   test('the largest accepted order values are kept', async () => {
-    const [fill] = await fillsOf([{ ...SELL, orderedShares: '1000000000', orderPrice: '999999999.9999' }]);
-    expect(fill.orderedShares).toBe(1_000_000_000);
-    expect(fill.orderPrice).toBe('999999999.9999');
+    const fills = await fillsOf([{ ...SELL, orderedShares: '1000000000', orderPrice: '999999999.9999' }]);
+    expect(fills).toEqual([{ ...EXPECTED_SELL, orderPrice: '999999999.9999', orderedShares: 1_000_000_000 }]);
   });
 
   test('the order type is trimmed', async () => {
-    const [fill] = await fillsOf([{ ...SELL, orderType: '  매도/LOC  ' }]);
-    expect(fill.orderType).toBe('매도/LOC');
+    const fills = await fillsOf([{ ...SELL, orderType: '  매도/LOC  ' }]);
+    expect(fills).toEqual([{ ...EXPECTED_SELL, orderType: '매도/LOC' }]);
   });
 
   test('a date after today is kept', async () => {
-    const [fill] = await fillsOf([{ ...SELL, date: '2026-11-20' }], { ...CFG, today: '2026-11-12' });
-    expect(fill.date).toBe('2026-11-20');
+    const fills = await fillsOf([{ ...SELL, date: '2026-11-20' }], { ...CFG, today: '2026-11-12' });
+    expect(fills).toEqual([{ ...EXPECTED_SELL, date: '2026-11-20' }]);
   });
 
   test('the prompt asks for the order columns', () => {

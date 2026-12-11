@@ -166,14 +166,17 @@ describeIf('db integration', () => {
     const uniq = Date.now()
     const ticker = 'OC' + uniq
     const runId = await repos.runRepo.create({ strategyKey: 'mean-reversion', ticker, name: 'order-cols-' + uniq, poolCents: 1_000_000, costPpm: 10 })
-    await repos.pendingRepo.insert({
-      runId, captureId: null, bucketIdx: null, side: 'sell', ticker, shares: 44, price: parseUsd('64.07'), fee: null, filledOn: '2026-11-12', status: 'pending',
-      ...NO_SNAPSHOT, detectedOrderType: '매도/STOP(시장가)', detectedOrderPrice: 0n, detectedOrderedShares: 44,
-    })
-    const [row] = (await repos.pendingRepo.listPending()).filter((r) => r.runId === runId)
-    expect(row.detectedOrderType).toBe('매도/STOP(시장가)')
-    expect(row.detectedOrderPrice).toBe(0n)
-    expect(row.detectedOrderedShares).toBe(44)
+    const base = { runId, captureId: null, bucketIdx: null, side: 'sell' as const, ticker, shares: 44, price: parseUsd('64.07'), fee: null, filledOn: '2026-11-12', status: 'pending' as const, ...NO_SNAPSHOT }
+    const stopId = await repos.pendingRepo.insert({ ...base, detectedOrderType: '매도/STOP(시장가)', detectedOrderPrice: 0n, detectedOrderedShares: 44 })
+    const limitId = await repos.pendingRepo.insert({ ...base, detectedOrderType: '매도/보통(지정가)', detectedOrderPrice: parseUsd('64.07'), detectedOrderedShares: 44 })
+    const bareId = await repos.pendingRepo.insert({ ...base, detectedOrderType: null, detectedOrderPrice: null, detectedOrderedShares: null })
+    const rows = (await repos.pendingRepo.listPending()).filter((r) => r.runId === runId)
+    const byId = (id: number) => rows.find((r) => r.id === id)!
+    const orderOf = (id: number) => ({ type: byId(id).detectedOrderType, price: byId(id).detectedOrderPrice, shares: byId(id).detectedOrderedShares })
+    expect(rows).toHaveLength(3)
+    expect(orderOf(stopId)).toEqual({ type: '매도/STOP(시장가)', price: 0n, shares: 44 })
+    expect(orderOf(limitId)).toEqual({ type: '매도/보통(지정가)', price: parseUsd('64.07'), shares: 44 })
+    expect(orderOf(bareId)).toEqual({ type: null, price: null, shares: null })
   })
 
   test('ingestCapture flags a re-read of a capture that already has a confirmed row', async () => {
