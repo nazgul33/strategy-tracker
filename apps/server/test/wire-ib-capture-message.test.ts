@@ -49,10 +49,10 @@ describe('ibCaptureMessage in English', () => {
         HEAD,
         'Of those: 3 as expected.',
         'Dropped as already booked, waiting or rejected: 2.',
-        'Marked as possible duplicates: 1. Check them before confirming.',
+        'Marked as possible duplicates: 1. Check them before confirming. On a day with no orders sent, every booked fill of the side counts.',
       ].join('\n'),
     )
-    expect(msg(waiting(3, { possibleDuplicates: 1 }))).toBe(`${HEAD}\nMarked as possible duplicates: 1. Check them before confirming.`)
+    expect(msg(waiting(3, { possibleDuplicates: 1 }))).toBe(`${HEAD}\nMarked as possible duplicates: 1. Check them before confirming. On a day with no orders sent, every booked fill of the side counts.`)
   })
 
   test('nothing waiting: the none line, with the dropped count', () => {
@@ -102,6 +102,6 @@ describe('ibCaptureMessage in Korean', () => {
   })
 
   test('the waiting message has the exact Korean text', () => {
-    expect(msg(waiting(3), 'ko')).toBe("IB 런 #100001 TQQQ: 체결 3건이 확인을 기다립니다. 웹 앱의 런 페이지 '확인 대기' 탭에서 확정하세요.")
+    expect(msg(waiting(3), 'ko')).toBe("IB 런 #100001 TQQQ: 체결 3건이 확인을 기다립니다. 웹 앱의 런 페이지 '확인 대기' 탭에서 확인하세요.")
   })
 })

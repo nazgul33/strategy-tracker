@@ -166,7 +166,7 @@ describe('renderIbOrders: assumed splits', () => {
 
   test('a run that holds no shares gets the flat line', () => {
     expect(lines([FLAT])[1]).toBe('The provider reports a 2-for-1 split on 2026-12-08. Assumed until you answer; the run holds no shares.')
-    expect(lines([FLAT], 'ko')[1]).toBe('가격 제공처가 2026-12-08에 2대 1 분할을 보고했습니다. 답하기 전까지 분할이 있었다고 가정합니다. 보유 주식은 없습니다.')
+    expect(lines([FLAT], 'ko')[1]).toBe('가격 제공처가 2026-12-08에 2대 1 분할을 보고했습니다. 답하기 전까지 분할이 있었다고 가정합니다. 보유 수량이 없습니다.')
   })
 
   test('a split that rounds the run\'s last shares down to none gets the emptied line', () => {
@@ -179,7 +179,7 @@ describe('renderIbOrders: assumed splits', () => {
     expect(lines([owner], 'ko')[1]).toBe('2026-12-08의 2대 1 분할이 직접 입력되었습니다. 답하기 전까지 분할이 있었다고 가정합니다: 8주, 평단가 $60.86 (이전 4주, $121.72).')
     const flat: Assumed = { ...FLAT, source: 'owner' }
     expect(lines([flat])[1]).toBe('A 2-for-1 split on 2026-12-08 was entered by hand. Assumed until you answer; the run holds no shares.')
-    expect(lines([flat], 'ko')[1]).toBe('2026-12-08의 2대 1 분할이 직접 입력되었습니다. 답하기 전까지 분할이 있었다고 가정합니다. 보유 주식은 없습니다.')
+    expect(lines([flat], 'ko')[1]).toBe('2026-12-08의 2대 1 분할이 직접 입력되었습니다. 답하기 전까지 분할이 있었다고 가정합니다. 보유 수량이 없습니다.')
     expect(lines([flat])[2]).toContain('Answer with the button')
   })
 
@@ -233,18 +233,18 @@ describe('renderIbStatus', () => {
   test('days to settle add a last line; none adds nothing', () => {
     const lines = (assumedDays: number, lang: 'en' | 'ko' = 'en', over: object = {}) => renderIbStatus({ ...v, ...over, assumedDays }, lang).split('\n')
     expect(lines(0)).toEqual(['IB run #200001 SOXL', 'Shares: 8  Cash: $5131.20', 'Today: first half  T: 1.000'])
-    expect(lines(1).slice(2)).toEqual(['Today: first half  T: 1.000', '1 day to settle on the run page.'])
-    expect(lines(3).slice(2)).toEqual(['Today: first half  T: 1.000', '3 days to settle on the run page.'])
-    expect(lines(1, 'ko').at(-1)).toBe('런 페이지에서 확정할 날이 1일 있습니다.')
-    expect(lines(3, 'ko').at(-1)).toBe('런 페이지에서 확정할 날이 3일 있습니다.')
-    expect(lines(2, 'en', { kind: null, t: null }).slice(2)).toEqual(['No orders were logged today.', '2 days to settle on the run page.'])
+    expect(lines(1).slice(2)).toEqual(['Today: first half  T: 1.000', '1 day waits to be settled on the run page.'])
+    expect(lines(3).slice(2)).toEqual(['Today: first half  T: 1.000', '3 days wait to be settled on the run page.'])
+    expect(lines(1, 'ko').at(-1)).toBe('런 페이지에서 확정을 기다리는 날이 1일 있습니다.')
+    expect(lines(3, 'ko').at(-1)).toBe('런 페이지에서 확정을 기다리는 날이 3일 있습니다.')
+    expect(lines(2, 'en', { kind: null, t: null }).slice(2)).toEqual(['No orders were logged today.', '2 days wait to be settled on the run page.'])
   })
   test('waiting screenshot fills add a line after the days to settle; none adds nothing', () => {
     const lines = (waitingCount: number, lang: 'en' | 'ko' = 'en', over: object = {}) => renderIbStatus({ ...v, ...over, waitingCount }, lang).split('\n')
     expect(lines(0)).toHaveLength(3)
     expect(lines(1).slice(2)).toEqual(['Today: first half  T: 1.000', '1 screenshot fill waits on the run page.'])
     expect(lines(4).slice(2)).toEqual(['Today: first half  T: 1.000', '4 screenshot fills wait on the run page.'])
-    expect(lines(4, 'en', { assumedDays: 2 }).slice(3)).toEqual(['2 days to settle on the run page.', '4 screenshot fills wait on the run page.'])
+    expect(lines(4, 'en', { assumedDays: 2 }).slice(3)).toEqual(['2 days wait to be settled on the run page.', '4 screenshot fills wait on the run page.'])
     expect(lines(1, 'ko').at(-1)).toBe('스크린샷 체결 1건이 런 페이지에서 확인을 기다립니다.')
     expect(lines(4, 'ko').at(-1)).toBe('스크린샷 체결 4건이 런 페이지에서 확인을 기다립니다.')
   })

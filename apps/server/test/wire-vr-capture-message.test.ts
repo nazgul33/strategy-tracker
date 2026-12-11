@@ -76,7 +76,7 @@ describe('vrCaptureMessage in Korean', () => {
 
   test('the waiting message has the exact Korean text', () => {
     expect(msg({ waiting: 3, dropped: 0, possibleDuplicates: 0 }, 'ko')).toBe(
-      "VR 런 #100001 TQQQ: 체결 3건이 확인을 기다립니다. 웹 앱의 런 페이지 '확인 대기' 탭에서 확정하세요.",
+      "VR 런 #100001 TQQQ: 체결 3건이 확인을 기다립니다. 웹 앱의 런 페이지 '확인 대기' 탭에서 확인하세요.",
     );
   });
 });

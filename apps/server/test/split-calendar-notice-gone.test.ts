@@ -94,7 +94,7 @@ describe('an entry that is back on the list after it was gone', () => {
     const e = seedGone(t, '2026-12-20')
     t.script.answer = [listed('AAA', '2026-12-20')]
     expect(await t.run()).toEqual({ rows: 1, announced: 1 })
-    expect(t.sent).toEqual(['Split calendar: AAA 2-for-1 on 2026-12-20. No run is on this ticker.'])
+    expect(t.sent).toEqual(['Split calendar: AAA 2-for-1 on 2026-12-20. No active or paused run trades it.'])
     expect(e).toMatchObject({ missed: 0, goneToldAt: null })
     expect(e.announcedAt).not.toBeNull()
 
@@ -121,6 +121,6 @@ describe('an entry that is back on the list after it was gone', () => {
     await t.run()
     t.clock.now = at('09:15', '2026-12-17')
     await t.run()
-    expect(t.sent).toEqual(['Split calendar: AAA 2-for-1 on 2026-12-20. No run is on this ticker.', GONE])
+    expect(t.sent).toEqual(['Split calendar: AAA 2-for-1 on 2026-12-20. No active or paused run trades it.', GONE])
   })
 })

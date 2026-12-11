@@ -56,7 +56,7 @@ describe('explainSentence of an uncertain order', () => {
   const UNSURE = { date: '2026-12-09', kind: 'take-profit', shares: 75, price: '36.20' };
 
   it('has one sentence, whatever the older step says of the high', () => {
-    const text = '2026-12-09: Take profit 75 @ $36.20: no stored price of the day reached it; assumed not filled.';
+    const text = '2026-12-09: Take profit 75 @ $36.20: the stored prices do not show it reached while the order was live; assumed not filled.';
     expect(explainSentence(en, step('assumed-uncertain', UNSURE))).toBe(text);
     expect(explainSentence(en, step('assumed-uncertain', { ...UNSURE, high: '31.80' }))).toBe(text);
     expect(explainSentence(en, step('assumed-uncertain', { ...UNSURE, high: '' }))).toBe(text);

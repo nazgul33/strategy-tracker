@@ -30,15 +30,21 @@ const CORRECTION_KIND_KEY: Record<IbCorrectionDto['kind'], string> = {
 
 export const correctionKindText = (t: Translate, kind: IbCorrectionDto['kind']): string => t(CORRECTION_KIND_KEY[kind]);
 
+/** A manual answer: the shares and average price, the cash of a fraction when it has some; with 0 shares there is no price to name. */
+function manualText(t: Translate, shares: number | null, avgPrice: string | null, amountCents: number | null): string {
+  const cash = amountCents === null ? null : centsUsd(amountCents);
+  if (shares === 0) return cash === null ? t('ib.corrManualNoShares') : t('ib.corrManualCashOnly', { shares, cash });
+  const price = priceUsd(avgPrice);
+  return cash === null ? t('ib.corrManualSet', { shares: shares ?? '—', price }) : t('ib.corrManualCash', { shares: shares ?? '—', price, cash });
+}
+
 /** What a correction set: the ratio ("2 for 1", "1 for 4"), the shares and average price (and the cash of a fraction), the signed amount, or "no split". */
 export function correctionSetText(t: Translate, c: IbCorrectionDto): string {
   switch (c.kind) {
     case 'split':
       return t('ib.corrRatio', { num: c.ratioNum ?? '—', den: c.ratioDen ?? '—' });
     case 'manual':
-      return c.amountCents === null
-        ? t('ib.corrManualSet', { shares: c.shares ?? '—', price: priceUsd(c.avgPrice) })
-        : t('ib.corrManualCash', { shares: c.shares ?? '—', price: priceUsd(c.avgPrice), cash: centsUsd(c.amountCents) });
+      return manualText(t, c.shares, c.avgPrice, c.amountCents);
     case 'cash':
       return signedCentsUsd(c.amountCents);
     case 'none':
@@ -62,7 +68,7 @@ export function splitAnswerText(t: Translate, a: IbSplitAnswerDto): string {
     case 'none':
       return t('ib.split.answerNone');
     case 'manual':
-      return t('ib.split.answerManual', { shares: a.shares ?? '—', price: priceUsd(a.avgPrice) });
+      return manualText(t, a.shares, a.avgPrice, a.amountCents);
     case 'split':
       return t('ib.split.answerSplit', { num: a.ratioNum ?? '—', den: a.ratioDen ?? '—' });
   }

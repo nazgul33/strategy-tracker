@@ -158,7 +158,7 @@ describe('onIbAction: the orders after "Filled as assumed"', () => {
     expect(s.messages.slice(1).map((m) => [m.chatId, m.extra])).toEqual([['c9', { reply_markup: { inline_keyboard: [fillsButton(s.runId, IB_PREV)] } }]])
     const told = s.messages.slice(1).map((m) => m.text).join('\n')
     // The nineteen days left are summed up but for the newest five; the button names the newest of all of them.
-    expect(told.split('\n')[1]).toBe(`14 older days are also on assumed fills (${days[1]} to ${days[14]}); see the run page.`)
+    expect(told.split('\n')[1]).toBe(`14 older days also wait to be settled (${days[1]} to ${days[14]}); see the run page.`)
     expect(told.split('\n').filter((l) => l.endsWith('Assumed from the close $10.50:')).map((l) => l.slice(0, 10))).toEqual(days.slice(-5))
     expect(s.logRows().at(-1)).toEqual(['resend', IB_TODAY])
     expect(s.f.notifications).toHaveLength(1)

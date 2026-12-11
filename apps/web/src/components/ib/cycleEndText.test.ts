@@ -27,7 +27,7 @@ describe('cycleEndBlockedText', () => {
       '2026-12-04: screenshot rows of that day are still waiting; confirm or reject them on the Pending tab first',
     ]);
     expect(cycleEndBlockedText(err, ko)!.split('\n').slice(1)).toEqual([
-      '2026-12-04: 그날의 스크린샷 체결이 아직 확인을 기다리고 있습니다. 먼저 확인 대기 탭에서 확인하거나 거절하세요',
+      '2026-12-04: 그날의 스크린샷 체결이 아직 확인을 기다리고 있습니다. 먼저 확인 대기 탭에서 확인하거나 반려하세요',
     ]);
   });
 

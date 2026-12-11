@@ -3,7 +3,7 @@ import { t } from '../src/i18n'
 import { renderIbSkipped, renderIbSplitHold, renderIbWaiting } from '../src/ib'
 
 const PROV_EN = 'Provisional orders were sent earlier for this day; they are not confirmed and not assumed filled. Cancel them at your broker.'
-const PROV_KO = '이 날의 임시 주문을 앞서 보냈습니다. 그 주문은 확정되지 않았고 체결된 것으로 가정하지도 않습니다. 증권사에서 취소하세요.'
+const PROV_KO = '이 날의 임시 주문을 앞서 보냈습니다. 그 주문 내용은 최종 확정되지 않았고 체결된 것으로 가정하지도 않습니다. 증권사에서 취소하세요.'
 
 const v = { runId: 200001, name: 'Soxl', ticker: 'SOXL', date: '2026-12-08' }
 const hold = { runId: 200001, name: 'Soxl', ticker: 'SOXL', prevDate: '2026-12-04', prevClose: 100_000n, lastDate: '2026-12-07', lastClose: 50_000n }

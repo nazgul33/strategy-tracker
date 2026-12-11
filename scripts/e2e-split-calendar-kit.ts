@@ -60,7 +60,7 @@ export function calendarDeps(repos: ReturnType<typeof getRepos>, list: FakeList)
 export const advance = (ticker: string, numerator: number, denominator: number, date: ISODate, runs: string): string =>
   t('calendar-split', 'en', { ticker, numerator, denominator, date, runs }).trim()
 
-export const noRun = (): string => t('calendar-no-run', 'en')
+export const noRun = (): string => t('split-recorded-none', 'en')
 export const runsOn = (list: string): string => t('calendar-runs', 'en', { list })
 export const goneText = (ticker: string, date: ISODate): string => t('calendar-split-gone', 'en', { ticker, date })
 export const pricesChanged = (ticker: string): string => t('decision-prices-changed', 'en', { ticker })

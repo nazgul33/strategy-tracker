@@ -19,7 +19,6 @@ export const SPLIT_CALENDAR_CATALOG: Record<string, MsgEntry> = {
     ko: '오늘 이 분할을 기다리던 {list}의 주문을 보냈습니다.',
   },
   'calendar-runs': { en: 'Runs on this ticker: {list}.', ko: '이 종목의 런: {list}.' },
-  'calendar-no-run': { en: 'No run is on this ticker.', ko: '이 종목을 거래하는 런이 없습니다.' },
   'decision-prices-changed': {
     en: 'Price candles for {ticker} are not being stored: the provider\'s prices changed and neither a reported split nor the split calendar explains it. Decide on the Settings page ("Needs your decision").',
     ko: '{ticker}의 가격 캔들을 저장하지 않고 있습니다: 가격 제공처의 가격이 바뀌었는데 보고된 분할도 분할 일정도 이를 설명하지 못합니다. 설정 페이지의 "결정이 필요한 항목"에서 결정하세요.',

@@ -158,7 +158,7 @@ describe('the Korean of every new key', () => {
   it.each([
     ['ib.assumed.resultLogged', '주문이 바뀌었습니다. 새 주문은 기록했지만 텔레그램으로 전달하지 못했습니다.'],
     ['ib.settingsSavedLogged', '설정을 저장했습니다. 바뀐 주문은 기록했지만 텔레그램으로 전달하지 못했습니다.'],
-    ['ib.fetchRef.storedLogged', '프리마켓 가격을 저장했습니다. 주문이 확정되었습니다. 주문은 기록했지만 텔레그램으로 전달하지 못했습니다.'],
+    ['ib.fetchRef.storedLogged', '프리마켓 가격을 저장했습니다. 주문 내용이 최종 확정되었습니다. 주문은 기록했지만 텔레그램으로 전달하지 못했습니다.'],
     ['ib.resendLogged', '기록했지만 텔레그램으로 전달하지 못했습니다 (#{id}).'],
   ])('%s', (key, ko) => {
     expect(lookup('ko', key)).toBe(ko);

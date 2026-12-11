@@ -125,7 +125,7 @@ describe('IbManualDialog: the cash of a fraction', () => {
     corrections = [MANUAL, { ...MANUAL, id: 2, shares: 16, avgPrice: '304300', amountCents: null }, { ...MANUAL, id: 1, shares: 20, avgPrice: '300000', amountCents: 50 }];
     await mount(d(IbCorrectionsPanel, { runId: 5, costPpm: 700, today: DAY, cashAdjustable: false, cycleStart: '2026-12-01', onChanged: () => {} }));
     const cells = [...container.querySelectorAll('tbody tr')].map((tr) => tr.querySelectorAll('td')[2]!.textContent);
-    expect(cells).toEqual(['0 shares at $0.00, cash $12.34', '16 shares at $30.43', '20 shares at $30.00, cash $0.50']);
+    expect(cells).toEqual(['0 shares, cash $12.34', '16 shares at $30.43', '20 shares at $30.00, cash $0.50']);
     expect(lookup('ko', 'ib.corrManualCash', { shares: 16, price: '$30.43', cash: '$12.34' })).toBe('16주, 평단가 $30.43, 현금 $12.34');
   });
 });

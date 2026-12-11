@@ -220,7 +220,7 @@ describe('IbFillDialog after-close box', () => {
     await mount({ fillDate: '2026-12-08', warnDays, early });
     await h.choose('ibFillKindSelect', 'quarter');
     expect(elementByTestId('ibFillSettleWarning').textContent).toBe(
-      "Booking this settles 2026-12-08: nothing will be assumed for that day's other orders once its close is in. To book them together, wait for the close and use Edit and book on the Pending tab. The take-profit assumed for that day will no longer count.",
+      "Booking this settles 2026-12-08: nothing will be assumed for that day's other orders once its close is in. To book them together, use Edit and book on the Pending tab once the day has ended. The take-profit assumed for that day will no longer count.",
     );
     await h.choose('ibFillKindSelect', 'take-profit');
     expect(document.querySelector('[data-testid="ibFillSettleWarning"]')).toBeNull();

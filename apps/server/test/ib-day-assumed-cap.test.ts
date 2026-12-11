@@ -25,7 +25,7 @@ describe('the IB 04:30 job: more than five assumed days', () => {
     const s = await eightDays()
     expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual(SENT_ONE)
     const lines = s.sent[0]!.split('\n')
-    expect(lines[1]).toBe(`3 older days are also on assumed fills (${s.days[0]} to ${s.days[2]}); see the run page.`)
+    expect(lines[1]).toBe(`3 older days also wait to be settled (${s.days[0]} to ${s.days[2]}); see the run page.`)
     expect(lines.filter((l) => l.endsWith('Assumed from the close $10.50:')).map((l) => l.slice(0, 10))).toEqual(s.days.slice(3))
     // The button still settles through the newest day, and the log row and the notice's books count every day.
     expect(s.sentExtras).toEqual([{ reply_markup: { inline_keyboard: [[{ text: 'Filled as assumed', callback_data: `ib:f:${s.runId}:${IB_PREV}` }]] } }])
@@ -37,6 +37,6 @@ describe('the IB 04:30 job: more than five assumed days', () => {
   test('in Korean', async () => {
     const s = await eightDays('ko')
     expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual(SENT_ONE)
-    expect(s.sent[0]!.split('\n')[1]).toBe(`그 이전 3일(${s.days[0]} ~ ${s.days[2]})도 체결 여부를 가정하고 있습니다. 런 페이지를 확인하세요.`)
+    expect(s.sent[0]!.split('\n')[1]).toBe(`그 이전 3일(${s.days[0]} ~ ${s.days[2]})도 확정을 기다리고 있습니다. 런 페이지를 확인하세요.`)
   })
 })

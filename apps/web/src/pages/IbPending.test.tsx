@@ -74,11 +74,11 @@ describe('IbPendingPage', () => {
     expect(link.getAttribute('href')).toBe('#/ib/5?tab=pending');
     expect(link.textContent).toBe('SOXL infinite');
     expect(section(5)!.textContent).toContain('SOXL');
-    expect(section(5)!.textContent).toContain('2 days to settle');
+    expect(section(5)!.textContent).toContain('2 days wait to be settled');
 
     expect(section(7)!.querySelector('a')!.getAttribute('href')).toBe('#/ib/7?tab=pending');
     expect(section(7)!.textContent).toContain('UPRO');
-    expect(section(7)!.textContent).toContain('1 day to settle');
+    expect(section(7)!.textContent).toContain('1 day waits to be settled');
     expect(container.textContent).not.toContain(EMPTY);
   });
 
@@ -94,8 +94,8 @@ describe('IbPendingPage', () => {
 
     const lines = (id: number) => [...section(id)!.querySelectorAll('p')].map((p) => p.textContent);
     expect(lines(5)).toEqual(['3 screenshot fills waiting']);
-    expect(lines(7)).toEqual(['2 days to settle', '1 screenshot fill waiting']);
-    expect(lines(8)).toEqual(['1 day to settle']);
+    expect(lines(7)).toEqual(['2 days wait to be settled', '1 screenshot fill waiting']);
+    expect(lines(8)).toEqual(['1 day waits to be settled']);
     expect(section(5)!.querySelector('a')!.getAttribute('href')).toBe('#/ib/5?tab=pending');
     expect(container.textContent).not.toContain(EMPTY);
   });
@@ -105,7 +105,7 @@ describe('IbPendingPage', () => {
     await render();
     expect(sectionIds()).toEqual(['ibPendingRun-8', 'ibPendingRun-9']);
     expect(section(8)!.querySelector('a')!.getAttribute('href')).toBe('#/ib/8?tab=pending');
-    expect(section(8)!.textContent).toContain('3 days to settle');
+    expect(section(8)!.textContent).toContain('3 days wait to be settled');
   });
 
   it('lists a closed run that has only waiting screenshot fills and no assumed day', async () => {

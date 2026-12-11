@@ -6,8 +6,8 @@ const placeholders = (text: string): string[] => [...new Set([...text.matchAll(/
 
 describe('the split calendar notice texts', () => {
   test('the English texts are the ones the design words', () => {
-    expect(t('calendar-split', 'en', { ticker: 'SOXL', numerator: 1, denominator: 15, date: '2026-12-20', runs: 'No run is on this ticker.' })).toBe(
-      'Split calendar: SOXL 1-for-15 on 2026-12-20. No run is on this ticker.',
+    expect(t('calendar-split', 'en', { ticker: 'SOXL', numerator: 1, denominator: 15, date: '2026-12-20', runs: 'No active or paused run trades it.' })).toBe(
+      'Split calendar: SOXL 1-for-15 on 2026-12-20. No active or paused run trades it.',
     )
     expect(t('calendar-split-unread', 'en', { ticker: 'AAA', date: '2026-12-20', text: 'odd', runs: 'Runs on this ticker: #1 A.' })).toBe(
       'Split calendar: AAA lists a split on 2026-12-20 whose ratio could not be read ("odd"). Runs on this ticker: #1 A.',
@@ -17,7 +17,6 @@ describe('the split calendar notice texts', () => {
     )
     expect(t('calendar-gone-sent', 'en', { list: '#3 Ib' })).toBe('The orders of #3 Ib that waited for it today were sent.')
     expect(t('calendar-runs', 'en', { list: '#1 A, #2 B' })).toBe('Runs on this ticker: #1 A, #2 B.')
-    expect(t('calendar-no-run', 'en')).toBe('No run is on this ticker.')
   })
 
   test('the three decision texts end by saying where to decide, in both languages', () => {
@@ -84,7 +83,7 @@ describe('the split calendar notice texts', () => {
 
   test('both languages have every key with the same placeholders, and the catalog joins the shared one', () => {
     expect(Object.keys(SPLIT_CALENDAR_CATALOG).sort()).toEqual([
-      'calendar-gone-sent', 'calendar-no-run',
+      'calendar-gone-sent',
       'calendar-refusal-accept', 'calendar-refusal-accepted', 'calendar-refusal-accepted-later', 'calendar-refusal-applied', 'calendar-refusal-ended',
       'calendar-refusal-failed', 'calendar-refusal-keep', 'calendar-refusal-kept', 'calendar-refusal-more', 'calendar-refusal-question', 'calendar-refusal-stale',
       'calendar-refusal-stale-newer', 'calendar-refusal-stale-none',
