@@ -151,6 +151,16 @@ describe('CreateRunForm: the seeded pool confirm', () => {
     expect(confirmDialog()!.textContent).toContain('Pool will be set to $700.00 = cash $700.00 + holdings at cost $0.00');
   });
 
+  it('a seed with no holdings and $0 cash shows the worded seed error: no confirm, no post', async () => {
+    const alertText = () => document.querySelector('[role="alert"]')?.textContent;
+    await fill({ pool: '10000', cash: '0', rows: [] });
+    await click(buttonIn(document, 'Create'));
+    expect(alertText()).toBe('The seeded pool (cash plus holdings at cost) must be more than $0.00.');
+    expect(confirmDialog()).toBeNull();
+    expect(document.body.textContent).not.toContain('Pool will be set to');
+    expect(stub.length).toBe(0);
+  });
+
   it('a create without a seed posts at once with no confirm', async () => {
     await fill({ pool: '10000', cash: '', rows: [] });
     await click(buttonIn(document, 'Create'));

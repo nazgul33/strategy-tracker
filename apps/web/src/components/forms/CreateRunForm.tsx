@@ -125,6 +125,10 @@ export function CreateRunForm({
       seed,
     };
     const figures = seed ? seedPoolFigures(seed, poolCents) : null;
+    if (figures && figures.poolCents <= 0) {
+      setError(t('seedPoolInvalid'));
+      return;
+    }
     if (figures) setConfirm({ input, figures });
     else await post(input);
   };

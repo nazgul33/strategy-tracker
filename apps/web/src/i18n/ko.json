@@ -1029,6 +1029,7 @@
   "seedCashRequired": "시드 현금 합계를 입력하세요.",
   "seedFilledOn": "체결일",
   "seedPoolConfirm": "풀은 {pool} = 현금 {cash} + 보유분 원가 {cost}(입력한 풀 {entered})로 설정됩니다. 런을 생성할까요?",
+  "seedPoolInvalid": "시드 풀(현금 + 보유분 원가)은 $0.00보다 커야 합니다.",
   "seedPoolTitle": "풀 확인",
   "seedRemoveRow": "삭제",
   "seedShares": "주수",

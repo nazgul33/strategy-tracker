@@ -1029,6 +1029,7 @@
   "seedCashRequired": "Enter the total seed cash.",
   "seedFilledOn": "Filled on",
   "seedPoolConfirm": "Pool will be set to {pool} = cash {cash} + holdings at cost {cost} (you entered {entered}). Create the run?",
+  "seedPoolInvalid": "The seeded pool (cash plus holdings at cost) must be more than $0.00.",
   "seedPoolTitle": "Confirm the pool",
   "seedRemoveRow": "Remove",
   "seedShares": "Shares",
