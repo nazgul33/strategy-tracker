@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../../api';
 import type { UploadTarget } from '../../api';
 import { useT } from '../../i18n';
-import { pickRefusal } from '../../uploadpick';
+import { pickRefusal, refusalId } from '../../uploadpick';
 import { wantsPending } from '../../uploadlines';
 import type { UploadItem } from '../../uploadlines';
 import { MODAL_FOCUSABLE, modalInitialFocus } from '../Modal';
@@ -63,11 +63,18 @@ export function UploadDialog({ target, onClose }: { target: UploadTarget; onClos
     for (const file of files) {
       const reason = pickRefusal(file);
       if (reason === null) accepted.push({ key: nextKey.current++, file, state: 'waiting' });
-      else rejected.push({ name: file.name, reason });
+      else rejected.push({ id: refusalId(file), name: file.name, reason });
     }
     if (accepted.length > 0) setItems((prev) => [...prev, ...accepted]);
-    if (rejected.length > 0) setRefused((prev) => [...prev, ...rejected]);
+    if (rejected.length > 0) {
+      setRefused((prev) => {
+        const seen = new Set(prev.map((r) => r.id));
+        return [...prev, ...rejected.filter((r) => !seen.has(r.id) && seen.add(r.id))];
+      });
+    }
   }, []);
+
+  const dismissRefusal = useCallback((id: string) => setRefused((prev) => prev.filter((r) => r.id !== id)), []);
 
   const remove = useCallback((key: number) => setItems((prev) => prev.filter((i) => i.key !== key)), []);
 
@@ -102,7 +109,7 @@ export function UploadDialog({ target, onClose }: { target: UploadTarget; onClos
   return (
     <Modal title={t('upload.title')} onClose={() => close()} dismissible={phase !== 'uploading'}>
       <div ref={bodyRef} className="space-y-4">
-        {phase === 'picking' && <UploadPicker items={items} refused={refused} onAdd={add} onRemove={remove} />}
+        {phase === 'picking' && <UploadPicker items={items} refused={refused} onAdd={add} onRemove={remove} onDismissRefusal={dismissRefusal} />}
         {phase === 'uploading' && (
           <ul className="space-y-1 text-sm">
             {items.map((item) => (

@@ -51,6 +51,7 @@ describe('UploadDialog picking', () => {
   });
 
   const submit = () => elementByTestId('uploadSubmit') as HTMLButtonElement;
+  const dismiss = (name: string) => container.querySelector<HTMLButtonElement>(`button[aria-label="Dismiss ${name}"]`)!;
 
   it('picked files show name and size and can be removed', async () => {
     await pickFiles(act, [imageFile('fills-1.png', { size: 412 * 1024 }), imageFile('fills-2.png')]);
@@ -79,6 +80,29 @@ describe('UploadDialog picking', () => {
     expect(text).toContain('big.png: This image is larger than 8 MB.');
     expect(submit().disabled).toBe(true);
     expect(submit().textContent).toBe('Upload (0)');
+  });
+
+  it('picking the same refused file again lists it once; a different file with the same name is listed too', async () => {
+    const pdf = () => imageFile('notes.pdf', { type: 'application/pdf', size: 10, lastModified: 1000 });
+    await pickFiles(act, [pdf(), pdf()]);
+    await pickFiles(act, [pdf()]);
+    const lines = () => Array.from(container.querySelectorAll('[role=alert] li')).map((li) => li.textContent ?? '');
+    expect(lines().length).toBe(1);
+    await pickFiles(act, [imageFile('notes.pdf', { type: 'application/pdf', size: 10, lastModified: 2000 })]);
+    expect(lines().length).toBe(2);
+  });
+
+  it('a refused line can be dismissed, and the same file can then be refused again', async () => {
+    const pdf = () => imageFile('notes.pdf', { type: 'application/pdf', lastModified: 1000 });
+    await pickFiles(act, [pdf(), imageFile('heic.heic', { type: 'image/heic', lastModified: 1000 })]);
+    await act(async () => dismiss('notes.pdf').click());
+    expect(container.textContent).not.toContain('notes.pdf');
+    expect(container.textContent).toContain('heic.heic');
+    await pickFiles(act, [pdf()]);
+    expect(container.textContent).toContain('notes.pdf');
+    await act(async () => dismiss('notes.pdf').click());
+    await act(async () => dismiss('heic.heic').click());
+    expect(container.querySelector('[role=alert]')).toBeNull();
   });
 
   it('drop and paste add files', async () => {
