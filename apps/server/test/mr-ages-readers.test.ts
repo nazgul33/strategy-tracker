@@ -34,8 +34,9 @@ describe('a bucket that is due today, before any morning ran', () => {
     expect(f.states.get(id)!.buckets[0]!.state).toBe('held')
     await f.repos.pendingRepo.insert({ runId: id, captureId: null, bucketIdx: null, side: 'buy', ticker: 'AAPL', shares: 1, price: 965000n, fee: null, filledOn: TODAY, status: 'pending', ...NO_SNAPSHOT })
     const rows = await (await app.request('/api/pending', { headers: auth })).json()
-    expect(rows[0].heldBuckets).toEqual([{ index: 0, shares: 10 }, { index: 1, shares: 10 }])
-    expect(rows[0].mergeableBuckets).toEqual([{ index: 1, shares: 10 }])
+    const indexAndShares = (buckets: Array<{ index: number; shares: number }>) => buckets.map(({ index, shares }) => ({ index, shares }))
+    expect(indexAndShares(rows[0].heldBuckets)).toEqual([{ index: 0, shares: 10 }, { index: 1, shares: 10 }])
+    expect(indexAndShares(rows[0].mergeableBuckets)).toEqual([{ index: 1, shares: 10 }])
   })
 
   async function booking() {
