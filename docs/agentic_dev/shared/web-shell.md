@@ -52,4 +52,4 @@ Every screen words a failed request with `errorText(err, t, keyPrefix?)`: no con
 ## Dialogs
 `Modal` traps focus inside its panel, closes on Escape unless `closeOnEscape` is off, returns focus to its opener, and with `dismissible={false}` turns off the backdrop, the close button and Escape together (work in flight). While it is open the page behind it is `inert`: `holdBackgroundInert` marks every sibling along the dialog's ancestor chain and undoes exactly what it set when the dialog closes (counted per element, so nested dialogs work and an element inert before any dialog is never touched).
 - Code: `apps/web/src/components/Modal.tsx` (`Modal`), `apps/web/src/components/inert.ts` (`holdBackgroundInert`)
-- Tests: `apps/web/src/components/Modal.test.tsx`, `apps/web/src/components/inert.test.ts`
+- Tests: `apps/web/src/components/Modal.test.tsx`, `apps/web/src/components/ModalStack.test.tsx`, `apps/web/src/components/inert.test.ts`

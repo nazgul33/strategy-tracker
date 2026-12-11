@@ -93,7 +93,7 @@ A reverse day's buy is `cash / 4`, at most `cash / (N − T)`, whatever the trig
 ## Each cycle carries its own fee rate
 An IB cycle carries its own fee rate (`ib_cycles.cost_ppm`), which the replay, the plan and the assumed fills of that cycle read. A settings change writes the current cycle (the latest one, after an ended cycle is frozen) and the run (`strategy_runs.cost_ppm`), never an earlier cycle; the next cycle opens with the run's rate. Fills already booked keep their fees; the fees of fills still assumed (days not settled yet) are worked out again at the new rate. The settings modal says so in `ib.settingsNote` and `ib.settingsSaved`.
 - Code: `apps/server/src/db/repos-ib.ts` (`updateSettings`), `apps/server/src/domain/ib/runs.ts` (`updateIbSettings`), `apps/server/src/domain/ib/cycles.ts` (`nextCycle`), `apps/server/src/domain/ib/load.ts` (`paramsOf`)
-- Tests: `apps/server/test/http-ib-runs.test.ts`, `apps/server/test/db-ib.test.ts`
+- Tests: `apps/server/test/http-ib-runs-update.test.ts`, `apps/server/test/db-ib.test.ts`
 
 ## Removed or legacy
 - The budget `pool / N`, the cash trigger (`cash < pool / N`) and the `returned` flag are gone, and so are `ibT` and the holding formula. A log row of engine 4 may still say `reverseReason` `cash` and carry `unitCents`; the web keeps the catalog keys such a row names (`ib.reason.cash`, `ib.budgetSource.unit`, `ib.budgetSource.cash`, `ib.explain.t`, `ib.explain.returned`, `ib.explain.reverse-exit-test`, `ib.statUnit`) so that it is shown as logged.

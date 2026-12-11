@@ -3,8 +3,8 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type { DashboardDto, DashboardGroupDto, DashboardRowDto } from '../api.dashboard';
+import { BEHIND, DASH, HINT, IB, IDLE, MR, NVDA_IB, SOXL, TQQQ, TQQQ_VR, VR, dash, dashReads, ibFull, ibGroup, mrGroup, vrGroup } from '../testing/dashboard';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
-import { holdNext } from '../testing/holdFetch';
 
 GlobalRegistrator.register();
 
@@ -12,7 +12,6 @@ const React = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { act } = await import('react');
 const { DashboardPage } = await import('./Dashboard');
-const { getToken, setToken } = await import('../api');
 
 const d = React.createElement;
 
@@ -33,52 +32,6 @@ async function flush() {
     });
   }
 }
-
-const SERVER_ERROR = 'The server had a problem (http-500). Try again; if it keeps failing, check the server log.';
-const MR = 'mean-reversion';
-const VR = 'value-rebalancing';
-const IB = 'infinite-buying';
-
-const SOXL: DashboardRowDto = {
-  id: 1, name: 'SOXL main', ticker: 'SOXL', status: 'active', shares: 118, close: '361800', closeDate: '2026-11-25',
-  closeMark: null, stockCents: 426924, cashCents: 2010510, valueCents: 2437434, waiting: 0,
-};
-const TQQQ: DashboardRowDto = {
-  id: 2, name: 'TQQQ swing', ticker: 'TQQQ', status: 'paused', shares: 95, close: '714000', closeDate: '2026-11-25',
-  closeMark: null, stockCents: 678300, cashCents: 1705299, valueCents: 2383599, waiting: 2,
-};
-const TQQQ_VR: DashboardRowDto = {
-  id: 7, name: 'TQQQ VR', ticker: 'TQQQ', status: 'active', shares: 277, close: '714000', closeDate: '2026-11-25',
-  closeMark: null, stockCents: 1977780, cashCents: 1212495, valueCents: 3190275, waiting: 2,
-};
-const IDLE: DashboardRowDto = {
-  id: 3, name: 'Idle', ticker: 'SOXL', status: 'active', shares: 0, close: null, closeDate: null,
-  closeMark: null, stockCents: 0, cashCents: 100000, valueCents: 100000, waiting: 0,
-};
-
-const NVDA_IB: DashboardRowDto = {
-  id: 301, name: 'NVDA infinite', ticker: 'NVDA', status: 'active', shares: 9, close: '120000', closeDate: '2026-11-25',
-  closeMark: null, stockCents: 10800, cashCents: 195100, valueCents: 205900, waiting: 0,
-};
-
-const mrGroup: DashboardGroupDto = { strategy: MR, totalCents: 4821033, incomplete: false, olderClose: false, runs: [SOXL, TQQQ] };
-const vrGroup: DashboardGroupDto = { strategy: VR, totalCents: 3190275, incomplete: false, olderClose: false, runs: [TQQQ_VR] };
-const ibGroup: DashboardGroupDto = { strategy: IB, totalCents: 0, incomplete: false, olderClose: false, runs: [] };
-const ibFull: DashboardGroupDto = { ...ibGroup, totalCents: 205900, runs: [NVDA_IB] };
-const DASH: DashboardDto = { today: '2026-11-26', closeDate: '2026-11-25', closesBehind: false, groups: [mrGroup, vrGroup, ibGroup] };
-const BEHIND = "These closes are behind: the last session's close has not been stored yet.";
-const HINT = "Closes are stored after each trading day at 17:00 New York time (tried again at 18:00 and 19:00), and checked again by the next trading morning's jobs (04:30 and 07:30).";
-
-let gets = 0;
-const dash = {
-  url: '/api/dashboard',
-  status: 200,
-  get json(): unknown {
-    gets += 1;
-    return this.body;
-  },
-  body: DASH as unknown,
-};
 
 describe('DashboardPage', () => {
   let container: HTMLDivElement;
@@ -102,7 +55,7 @@ describe('DashboardPage', () => {
   });
 
   beforeEach(() => {
-    gets = 0;
+    dashReads.n = 0;
     dash.status = 200;
     dash.body = DASH;
     installFetchStub([dash]);
@@ -260,85 +213,4 @@ describe('DashboardPage', () => {
     expect(q('dashClosesBehind')).toBeNull();
   });
 
-  it('a 200 that is not the dashboard shows the error card, not a blank page, and Retry loads a valid answer', async () => {
-    dash.body = {};
-    await render();
-    expect(container.textContent).toContain('Dashboard');
-    expect(container.querySelector('[role="alert"]')?.textContent).toBe('The request failed (http-200).');
-    dash.body = DASH;
-    await act(async () => buttonByText('Retry').click());
-    await flush();
-    expect(container.querySelector('[role="alert"]')).toBeNull();
-    expect(container.textContent).toContain('SOXL main');
-  });
-
-  it('a 200 whose groups are not all lists of runs also shows the error card', async () => {
-    dash.body = { groups: [{}, {}, {}] };
-    await render();
-    expect(container.querySelector('[role="alert"]')?.textContent).toBe('The request failed (http-200).');
-    expect(buttonByText('Retry')).toBeTruthy();
-  });
-
-  it('a body with only the two older groups shows the error card', async () => {
-    dash.body = { ...DASH, groups: [mrGroup, vrGroup] };
-    await render();
-    expect(container.querySelector('[role="alert"]')?.textContent).toBe('The request failed (http-200).');
-  });
-
-  it('shows a server error and recovers on Retry', async () => {
-    dash.status = 500;
-    dash.body = {};
-    await render();
-    expect(container.querySelector('[role="alert"]')?.textContent).toBe(SERVER_ERROR);
-    dash.status = 200;
-    dash.body = DASH;
-    await act(async () => buttonByText('Retry').click());
-    await flush();
-    expect(container.querySelector('[role="alert"]')).toBeNull();
-    expect(container.textContent).toContain('SOXL main');
-  });
-
-  it('shows the error when the 500 has a plain-text body', async () => {
-    globalThis.fetch = (() =>
-      Promise.resolve(new Response('Internal Server Error', { status: 500, headers: { 'content-type': 'text/plain' } }))) as unknown as typeof fetch;
-    await render();
-    expect(container.querySelector('[role="alert"]')?.textContent).toBe(SERVER_ERROR);
-    expect(buttonByText('Retry')).toBeTruthy();
-  });
-
-  it('an expired sign-in clears the token and goes to the sign-in page', async () => {
-    setToken('stale');
-    window.location.hash = '#/dashboard';
-    try {
-      dash.status = 401;
-      dash.body = { error: 'unauthorized' };
-      await render();
-      expect(getToken()).toBeNull();
-      expect(window.location.hash).toBe('#/login');
-    } finally {
-      setToken(null);
-      window.location.hash = '';
-    }
-  });
-
-  it('shows a spinner while loading', async () => {
-    const hold = holdNext('GET', '/api/dashboard');
-    await act(async () => root.render(d(DashboardPage)));
-    expect(container.querySelector('.animate-pulse')).not.toBeNull();
-    expect(container.querySelector('table')).toBeNull();
-    hold.release();
-    await flush();
-    expect(container.querySelector('.animate-pulse')).toBeNull();
-    expect(container.textContent).toContain('SOXL main');
-  });
-
-  it('Reload reads the dashboard again and keeps the page on screen', async () => {
-    await render();
-    const before = gets;
-    await act(async () => (q('dashReload') as HTMLButtonElement).click());
-    await flush();
-    expect(gets).toBe(before + 1);
-    expect(container.textContent).toContain('SOXL main');
-    expect(container.querySelector('.animate-pulse')).toBeNull();
-  });
 });
