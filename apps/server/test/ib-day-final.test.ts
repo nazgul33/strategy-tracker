@@ -9,7 +9,7 @@ import { IB_PREV, IB_TODAY, addIbRun, ibFill, seedCloses, silence } from './ib-d
 import { waiting } from './ib-expected-split-fixture'
 import { nyNow } from './ny-now-fixture'
 
-const none = { sent: 0, paused: 0, skipped: 0, failed: 0 }
+const none = { sent: 0, paused: 0, skipped: 0, waiting: 0, failed: 0 }
 const at = (hhmm: string) => () => new Date(`${IB_TODAY}T${hhmm}:00-05:00`)
 const UNSENT = (name: string, ticker: string) => renderIbUnsentFinal({ name, ticker, date: IB_TODAY, until: '15:00', close: '16:00' }, 'en')
 
@@ -39,7 +39,7 @@ describe('the final pass tells of a day never sent', () => {
       const before = s.sent.length
       expect(before).toBe(3)
 
-      expect(await passes(s, [['final', '15:00']])).toEqual([{ ...none, failed: 2 }])
+      expect(await passes(s, [['final', '15:00']])).toEqual([{ ...none, waiting: 2 }])
       expect(s.sent.slice(before)).toEqual([UNSENT('Tq', 'TQQQ')])
       expect(s.f.notifications.at(-1)).toMatchObject({ runId: s.runId, text: UNSENT('Tq', 'TQQQ') })
       expect(s.sent.filter((x) => x === UNSENT('Sx', 'SOXL') || x === UNSENT('Up', 'UPRO'))).toEqual([])

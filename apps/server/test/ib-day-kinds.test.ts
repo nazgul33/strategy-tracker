@@ -4,7 +4,7 @@ import { runIbSlot } from '../src/pipeline/ib-startup'
 import { IB_TODAY, addIbRun, ibDaySetup, ibFill, seedCloses, silence } from './ib-day-fixture'
 import { waiting } from './ib-expected-split-fixture'
 
-const none = { sent: 0, paused: 0, skipped: 0, failed: 0 }
+const none = { sent: 0, paused: 0, skipped: 0, waiting: 0, failed: 0 }
 /** 10:00 New York on IB_TODAY (winter: UTC-5). */
 const at = (hhmm: string, day = IB_TODAY) => () => new Date(`${day}T${hhmm}:00-05:00`)
 
@@ -30,7 +30,7 @@ describe('the kinds of a pass: retry and final serve only the runs not served', 
       expect(s.fetched).toEqual(['TQQQ', 'SOXL'])
       s.fetched.length = 0
       s.preCalls.length = 0
-      expect(await runIbMorning(s.deps, { kind: 'retry' })).toEqual({ ...none, failed: 1 })
+      expect(await runIbMorning(s.deps, { kind: 'retry' })).toEqual({ ...none, waiting: 1 })
       expect(s.fetched).toEqual(['TQQQ'])
       expect(s.preCalls.map(([ticker]) => ticker)).not.toContain('SOXL')
     } finally {

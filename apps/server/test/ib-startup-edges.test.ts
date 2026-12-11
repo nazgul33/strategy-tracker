@@ -3,7 +3,7 @@ import { SPLIT_CALENDAR_READ_AT } from '../src/domain/split-calendar-read'
 import { runIbStartupPass } from '../src/pipeline/ib-startup'
 import { IB_TODAY, ibDaySetup, seedCloses, silence } from './ib-day-fixture'
 
-const none = { sent: 0, paused: 0, skipped: 0, failed: 0 }
+const none = { sent: 0, paused: 0, skipped: 0, waiting: 0, failed: 0 }
 /** The given time New York on 2026-12-08 (winter: UTC-5). */
 const at = (hhmm: string) => () => new Date(`${IB_TODAY}T${hhmm}:00-05:00`)
 

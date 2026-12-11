@@ -11,7 +11,7 @@ import { premarketSetup } from './ib-premarket-fixture'
 type Setup = Awaited<ReturnType<typeof ibDaySetup>>
 
 const PROV = t('ib-skipped-provisional', 'en')
-const none = { sent: 0, paused: 0, skipped: 0, failed: 0 }
+const none = { sent: 0, paused: 0, skipped: 0, waiting: 0, failed: 0 }
 const lastLine = (text: string | undefined) => text?.split('\n').at(-1)
 
 const logRow = (s: Pick<Setup, 'f' | 'runId'>, kind: IbLogKind, at?: number) =>

@@ -6,7 +6,7 @@ import { IB_PREV, IB_TODAY, addIbRun, ibFill, ibRunInput, noneCorrection, seedCl
 import { premarketSetup } from './ib-premarket-fixture'
 
 const FRI = '2026-12-04'
-const NONE = { sent: 0, paused: 0, skipped: 0, failed: 0 }
+const NONE = { sent: 0, paused: 0, skipped: 0, waiting: 0, failed: 0 }
 /** $100.00 → $80.00 on IB_PREV: a 5-for-4 split. */
 const MOVE: IbFractionMove = { before: 1_000_000n, after: 800_000n, from: FRI, day: IB_PREV }
 

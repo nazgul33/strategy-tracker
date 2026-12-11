@@ -10,12 +10,12 @@ import { NO_ASSUMED } from './ib-assumed-fixture'
 import { setup } from './vr-day-fixture'
 import { IB_PREV, IB_TODAY, addIbRun, ibDaySetup, ibFill, silence } from './ib-day-fixture'
 
-const NONE = { sent: 0, paused: 0, skipped: 0, failed: 0 }
+const NONE = { sent: 0, paused: 0, skipped: 0, waiting: 0, failed: 0 }
 
 describe('the IB 04:30 job: a new run', () => {
   test('one message with the first-buy main row, one morning row, the stored reference price', async () => {
     const { f, deps, sent, preCalls, runId } = await ibDaySetup()
-    expect(await runIbMorning(deps, { kind: 'early' })).toEqual({ sent: 1, paused: 0, skipped: 0, failed: 0 })
+    expect(await runIbMorning(deps, { kind: 'early' })).toEqual({ sent: 1, paused: 0, skipped: 0, waiting: 0, failed: 0 })
     expect(sent).toHaveLength(1)
     expect(sent[0]!.startsWith('Tq  TQQQ')).toBe(true)
     expect(sent[0]).toContain('Buy ')
@@ -58,7 +58,7 @@ describe('the IB 04:30 job: a new run', () => {
     const { f, deps, sent } = await ibDaySetup({}, { premarket })
     const restore = silence()
     try {
-      expect(await runIbMorning(deps, { kind: 'early' })).toEqual({ sent: 1, paused: 0, skipped: 0, failed: 0 })
+      expect(await runIbMorning(deps, { kind: 'early' })).toEqual({ sent: 1, paused: 0, skipped: 0, waiting: 0, failed: 0 })
     } finally {
       restore()
     }
@@ -75,7 +75,7 @@ describe('the IB 04:30 job: a new run', () => {
   test('a stored reference price is not fetched again', async () => {
     const { f, deps, sent, preCalls } = await ibDaySetup()
     await f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 102_000n, source: 'premarket' })
-    expect(await runIbMorning(deps, { kind: 'early' })).toEqual({ sent: 1, paused: 0, skipped: 0, failed: 0 })
+    expect(await runIbMorning(deps, { kind: 'early' })).toEqual({ sent: 1, paused: 0, skipped: 0, waiting: 0, failed: 0 })
     expect(preCalls).toEqual([])
     expect(sent[0]).toContain('$10.20')
   })
@@ -99,7 +99,7 @@ describe('the IB 04:30 job: several runs', () => {
   test('two runs on one ticker: one pre-market fetch, two messages, ascending id', async () => {
     const { f, deps, sent, preCalls, runId } = await ibDaySetup()
     const second = await addIbRun(f, 'TQQQ', 'T2')
-    expect(await runIbMorning(deps, { kind: 'early' })).toEqual({ sent: 2, paused: 0, skipped: 0, failed: 0 })
+    expect(await runIbMorning(deps, { kind: 'early' })).toEqual({ sent: 2, paused: 0, skipped: 0, waiting: 0, failed: 0 })
     expect(preCalls).toHaveLength(1)
     expect(sent).toHaveLength(2)
     expect(sent[0]!.startsWith('Tq  TQQQ')).toBe(true)
@@ -115,7 +115,7 @@ describe('the IB 04:30 job: several runs', () => {
       const second = await addIbRun(f, 'TQQQ', 'T2')
       const list = f.repos.ibFillRepo.listForRun.bind(f.repos.ibFillRepo)
       f.repos.ibFillRepo.listForRun = async (id: number) => { if (id === runId) throw new Error('db down'); return list(id) }
-      expect(await runIbMorning(deps, { kind: 'early' })).toEqual({ sent: 1, paused: 0, skipped: 0, failed: 1 })
+      expect(await runIbMorning(deps, { kind: 'early' })).toEqual({ sent: 1, paused: 0, skipped: 0, waiting: 0, failed: 1 })
       expect(sent).toHaveLength(2)
       expect(sent[0]).toBe(t('ib-warn-run-error', 'en', { id: runId, ticker: 'TQQQ' }))
       expect(sent[1]!.startsWith('T2  TQQQ')).toBe(true)
@@ -131,7 +131,7 @@ describe('the IB 04:30 job: several runs', () => {
     try {
       const { f, deps, sent } = await ibDaySetup()
       f.repos.ibRunRepo.list = async () => { throw new Error('list down') }
-      expect(await runIbMorning(deps, { kind: 'early' })).toEqual({ sent: 0, paused: 0, skipped: 0, failed: 1 })
+      expect(await runIbMorning(deps, { kind: 'early' })).toEqual({ sent: 0, paused: 0, skipped: 0, waiting: 0, failed: 1 })
       expect(sent).toEqual([t('ib-warn-list-error', 'en')])
       expect(f.ib.logs).toEqual([])
     } finally {
@@ -155,7 +155,7 @@ describe('the IB 04:30 job: paused, closed and ended', () => {
   test('a run paused by the owner: one paused row, no message, no pre-market fetch, no second row', async () => {
     const { f, deps, sent, preCalls, fetched, runId } = await ibDaySetup()
     await f.repos.ibRunRepo.updateStatus(runId, 'paused', null)
-    expect(await runIbMorning(deps, { kind: 'early' })).toEqual({ sent: 0, paused: 1, skipped: 0, failed: 0 })
+    expect(await runIbMorning(deps, { kind: 'early' })).toEqual({ sent: 0, paused: 1, skipped: 0, waiting: 0, failed: 0 })
     expect(f.ib.logs).toHaveLength(1)
     expect(f.ib.logs[0]).toMatchObject({ runId, tradeDate: IB_TODAY, kind: 'paused' })
     expect(JSON.parse(f.ib.logs[0]!.stateJson)).toMatchObject({ blocked: 'paused', cycleSeq: 1 })
@@ -191,7 +191,7 @@ describe('the IB 04:30 job: paused, closed and ended', () => {
     const { f, deps, sent, runId } = await ibDaySetup()
     await ibFill(f, runId, 'buy', 10, 100_000n, IB_PREV)
     await ibFill(f, runId, 'sell', 10, 110_000n, IB_PREV)
-    expect(await runIbMorning(deps, { kind: 'early' })).toEqual({ sent: 1, paused: 0, skipped: 0, failed: 0 })
+    expect(await runIbMorning(deps, { kind: 'early' })).toEqual({ sent: 1, paused: 0, skipped: 0, waiting: 0, failed: 0 })
     expect(f.ib.cycles.map((c) => [c.seq, c.startDate])).toEqual([[1, IB_PREV], [2, IB_TODAY]])
     expect(sent).toHaveLength(1)
     expect(sent[0]).toContain('first buy')
@@ -202,7 +202,7 @@ describe('the IB 04:30 job: paused, closed and ended', () => {
   test('a hold that covers today logs a paused day and sends nothing', async () => {
     const { f, deps, sent, runId } = await ibDaySetup()
     await f.repos.ibHoldRepo.insert({ runId, fromDate: IB_TODAY, toDate: '2026-12-09', reason: 'owner' })
-    expect(await runIbMorning(deps, { kind: 'early' })).toEqual({ sent: 0, paused: 1, skipped: 0, failed: 0 })
+    expect(await runIbMorning(deps, { kind: 'early' })).toEqual({ sent: 0, paused: 1, skipped: 0, waiting: 0, failed: 0 })
     expect(f.ib.logs.map((l) => l.kind)).toEqual(['paused'])
     expect(sent).toEqual([])
   })

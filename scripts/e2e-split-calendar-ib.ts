@@ -4,7 +4,7 @@
  * reader) and the real split recorder, wired as main.ts wires it (the owner is told, then a skipped run gets its orders).
  *   IBSX  the calendar lists a 2-for-1 split on day 3 and the provider does not report it before 09:40: the first read of the empty table asks 180 days
  *         back and tells of the entry once; the 04:30 pass skips the day (one skipped row, the day hold, one message with the retry and held lines; the
- *         pre-market price is stored as the day's reference), the 05:00, 06:00 and 07:00 passes count the run failed and say nothing more; "Resend" is
+ *         pre-market price is stored as the day's reference), the 05:00, 06:00 and 07:00 passes count the run waiting and say nothing more; "Resend" is
  *         refused and a settle sends nothing; at 09:40 the provider reports the split, it is recorded and announced and the orders go out once (the
  *         split shown as assumed, the day hold gone); a second report sends nothing.
  *   IBSY  a 3-for-2 split on its day 3 that the provider never reports: the same morning; the owner enters the split by hand, which sends nothing by
@@ -87,8 +87,8 @@ async function providerReports(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, sent
     const texts0 = k.texts().length
     const skipX = [t('ib-skipped-split-expected', 'en', { name, ticker: 'IBSX', date: d3, ratio: t('ib-expected-ratio', 'en', { num: 2, den: 1 }) }), t('ib-skipped-retry', 'en', { until: '15:00' }), t('ib-skipped-held', 'en')].join(' ')
     const early = [await pass(k, d3, '04:30'), await pass(k, d3, '05:00'), await pass(k, d3, '06:00')]
-    c.ok(same(early[0]!.counts, { sent: 0, paused: 0, skipped: 1, failed: 0 }) && same(early[0]!.msgs, [skipX]) && early.slice(1).every((p) => same(p.counts, { sent: 0, paused: 0, skipped: 0, failed: 1 }) && p.msgs.length === 0) && k.texts().length === texts0 + 1,
-      `the 04:30 pass skips the day with one message, the 05:00 and 06:00 passes count the run failed: ${JSON.stringify(early.map((p) => p.counts))}`)
+    c.ok(same(early[0]!.counts, { sent: 0, paused: 0, skipped: 1, waiting: 0, failed: 0 }) && same(early[0]!.msgs, [skipX]) && early.slice(1).every((p) => same(p.counts, { sent: 0, paused: 0, skipped: 0, waiting: 1, failed: 0 }) && p.msgs.length === 0) && k.texts().length === texts0 + 1,
+      `the 04:30 pass skips the day with one message, the 05:00 and 06:00 passes count the run waiting: ${JSON.stringify(early.map((p) => p.counts))}`)
     const ref = await repos.ibRefPriceRepo.get('IBSX', d3)
     c.ok(ref !== null && ref.price === usd('4.98') && ref.source === 'premarket', `the pre-market price is the day's reference: ${ref?.price} ${ref?.source}`)
     k.clock(d3, '07:00')
@@ -99,7 +99,7 @@ async function providerReports(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, sent
 
     // ---- 4. 07:00: the skip stands, nothing more is sent
     const last = await pass(k, d3, '07:00', true)
-    c.ok(same(last.counts, { sent: 0, paused: 0, skipped: 0, failed: 1 }) && last.msgs.length === 0, `the 07:00 pass counts the run failed and sends nothing: ${JSON.stringify(last.msgs)}`)
+    c.ok(same(last.counts, { sent: 0, paused: 0, skipped: 0, waiting: 1, failed: 0 }) && last.msgs.length === 0, `the 07:00 pass counts the run waiting and sends nothing: ${JSON.stringify(last.msgs)}`)
     c.ok(same(await dayRows(k, d3), ['skipped']) && (await repos.ibHoldRepo.listForRun(id)).length === 1 && (await k.detail()).run.status === 'active', 'one skipped row and its day hold, the run is still active')
     const again = await pass(k, d3, '07:00', true)
     c.ok(again.msgs.length === 0 && same(await dayRows(k, d3), ['skipped']), 'a second 07:00 pass adds neither a row nor a message')
@@ -171,7 +171,7 @@ async function ownerEnters(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, sent: re
     const early = await pass(k, d3, '04:30')
     const last = await pass(k, d3, '07:00', true)
     const skipText = t('ib-skipped-split-expected', 'en', { name, ticker: 'IBSY', date: d3, ratio: t('ib-expected-ratio', 'en', { num: 3, den: 2 }) })
-    c.ok(same(early.counts, { sent: 0, paused: 0, skipped: 1, failed: 0 }) && early.msgs.length === 1 && early.msgs[0]!.startsWith(skipText) && same(last.counts, { sent: 0, paused: 0, skipped: 0, failed: 1 }) && last.msgs.length === 0,
+    c.ok(same(early.counts, { sent: 0, paused: 0, skipped: 1, waiting: 0, failed: 0 }) && early.msgs.length === 1 && early.msgs[0]!.startsWith(skipText) && same(last.counts, { sent: 0, paused: 0, skipped: 0, waiting: 1, failed: 0 }) && last.msgs.length === 0,
       `the split morning: the skipped day at 04:30, nothing more at 07:00: ${JSON.stringify(early.msgs)}`)
     k.clock(d3, '10:00')
     const texts0 = k.texts().length

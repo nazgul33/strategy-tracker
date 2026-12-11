@@ -79,7 +79,7 @@ describe('crossCheckOncePerDay', () => {
     try {
       const { asked, check } = counting([{ agree: true, error: 'down' }, { agree: false, remoteOpen: false }])
       const s = await ibDaySetup({ crossCheck: crossCheckOncePerDay(check) })
-      expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ sent: 1, paused: 0, skipped: 0, failed: 0 })
+      expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ sent: 1, paused: 0, skipped: 0, waiting: 0, failed: 0 })
       expect(asked).toHaveLength(1)
       expect(await runIbMorning(s.deps, { kind: 'early' })).toBe('market-closed')
       expect(asked).toHaveLength(2)

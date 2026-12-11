@@ -8,7 +8,7 @@ import { IB_PREV, IB_TODAY, ibDaySetup, ibFill, seedCloses, silence } from './ib
 import { nyNow } from './ny-now-fixture'
 
 const REPLACE = 'These replace the orders sent earlier today.'
-const ZERO = { sent: 0, paused: 0, skipped: 0, failed: 0 }
+const ZERO = { sent: 0, paused: 0, skipped: 0, waiting: 0, failed: 0 }
 
 /** The New York clock of the job, winter (UTC-5): `at('05:00')` is 05:00 on `day`. */
 const at = (hhmm: string, day = IB_TODAY) => {

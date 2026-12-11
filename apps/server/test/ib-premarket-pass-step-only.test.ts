@@ -5,7 +5,7 @@ import { IB_TODAY, addIbRun, silence } from './ib-day-fixture'
 import { waiting } from './ib-expected-split-fixture'
 import { lastState, premarketSetup } from './ib-premarket-fixture'
 
-const NONE = { sent: 0, paused: 0, skipped: 0, failed: 0 }
+const NONE = { sent: 0, paused: 0, skipped: 0, waiting: 0, failed: 0 }
 
 describe('inside a pass only the step before the loop stores the day\'s price', () => {
   test('a price that appears after the step is not stored by the loop: both runs go out provisional and the next pass\'s step replaces both once', async () => {
@@ -50,7 +50,7 @@ describe('inside a pass only the step before the loop stores the day\'s price', 
       expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ ...NONE, skipped: 1 })
       expect(calls).toBe(1)
       expect(s.f.ib.refs).toEqual([])
-      expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ ...NONE, failed: 1 })
+      expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ ...NONE, waiting: 1 })
       expect(calls).toBe(2)
       expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 505_000n, source: 'premarket' }])
     } finally {

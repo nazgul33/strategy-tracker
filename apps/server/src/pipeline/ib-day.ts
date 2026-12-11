@@ -1,22 +1,18 @@
 import { isTradingDay, prevTradingDay, type ISODate } from '@st/calendar'
 import { renderIbOrders, renderIbPausedDay, renderIbSplitHold } from '@st/telegram/ib'
 import { t } from '@st/telegram/i18n'
-import { assumption } from '../domain/ib/assumed'
-import { assumedForPlan } from '../domain/ib/assumed-views'
-import { ensureCycle } from '../domain/ib/cycles'
 import { epochSeconds, logRow, ordersViewOf } from '../domain/ib/day-log'
-import { expectedSplitFor, expectedSplitNow } from '../domain/ib/expected-split'
+import { expectedSplitNow } from '../domain/ib/expected-split'
 import type { IbHoldEvidence, IbRunRow } from '../domain/ib/repo-types'
 import { dayDelivery, provisionalOnly } from '../domain/ib/delivery'
 import { ibNowOf } from '../domain/ib/order-day'
+import { planFor, readDay } from '../domain/ib/plan-input'
 import { guardPending, liftDayHold, resendIfChanged } from '../domain/ib/resend'
 import { SENT_KINDS } from '../domain/ib/sent-orders'
 import { closeOn, splitSuspected } from '../domain/ib/split-check'
 import type { IbPassKind } from '../domain/ib/session-close'
 import { splitBlockFor, type IbSplitBlock } from '../domain/ib/split-block'
 import { logPaused, pauseForJump, pauseForSplit } from '../domain/ib/split-hold'
-import { assumedSplitViews, splitMismatchViews } from '../domain/ib/split-views'
-import { planView } from '../domain/ib/view'
 import { withRunLock } from '../domain/run-lock'
 import { takeSendTurn } from '../domain/send-turns'
 import { sendIbOrders, sendIbOrdersFrom } from '../wire/ib-orders'
@@ -34,7 +30,7 @@ export { ibMorningBusy, ibMorningIdle }
 export { waitingNotice } from './ib-day-skip'
 export type { IbPassKind }
 
-type Counts = { sent: number; paused: number; skipped: number; failed: number }
+type Counts = { sent: number; paused: number; skipped: number; waiting: number; failed: number }
 /**
  * `idle`: a `retry` or `final` pass with every run served; `over`: a slot after the cutoff (`runIbSlot` answers it, no pass runs);
  * `market-closed`: the outside calendar says the market is closed today, and the pass served nothing.
@@ -51,7 +47,7 @@ type Outcome = IbOutcome
  * The same holds for a plan blocked by a pair of splits that may be one (`split-merge`) or by an assumed split that breaks the books
  * (`split-books`); a plan blocked by a pre-market jump (`split-jump`) pauses the run with a hold and a message.
  * The first pass that finds a run blocked writes its skipped day (one row, a day hold for the reasons that hold the day, one message); later
- * passes count it `failed` and write nothing. A `retry` or `final` pass (from 07:00) serves only the runs not served yet (`servedToday`),
+ * passes count it `waiting` and write nothing (`failed` is an error or a run unblocked twice). A `retry` or `final` pass (from 07:00) serves only the runs not served yet (`servedToday`),
  * asks the provider only for their tickers, and answers `idle` with none left; `early` passes (04:30, 05:00, 06:00) list every run.
  * The `final` pass, after serving, sends `ib-unsent-final` to each run still holding its day (`unsentAtFinal`). A run's error message and the
  * list's go once a day (`noticeOnce`); every failure is logged.
@@ -63,7 +59,7 @@ export function runIbMorning(deps: DayDeps, opts: { kind: IbPassKind }): Promise
 async function ibMorningPass(deps: DayDeps, opts: { kind: IbPassKind }): Promise<IbMorningResult> {
   const today = deps.today()
   if (!isTradingDay(today)) return 'closed'
-  const counts: Counts = { sent: 0, paused: 0, skipped: 0, failed: 0 }
+  const counts: Counts = { sent: 0, paused: 0, skipped: 0, waiting: 0, failed: 0 }
   let runs: IbRunRow[]
   try {
     runs = (await deps.repos.ibRunRepo.list()).filter((r) => r.status === 'active' || r.status === 'paused')
@@ -199,14 +195,9 @@ async function planRun(deps: DayDeps, listed: IbRunRow, today: ISODate, pass: Pa
     if (!run || run.status !== 'active') return null
     if (await repos.ibDayLogRepo.latestForDate(run.id, today, SENT_KINDS)) return null
     const ref = await repos.ibRefPriceRepo.get(listed.ticker, today)
-    const { parts, cycle, morning, waiting, waitingClose } = await ensureCycle(run, repos, today)
-    const assumed = assumedForPlan(assumption(parts, cycle), today)
-    const expectedSplit = await expectedSplitFor(parts, repos, today)
+    const { parts, cycle, morning, waiting, waitingClose, days, expectedSplit } = await readDay(repos, run, today)
     const splitBlock = splitBlockFor(parts, ref, morning, today, today)
-    const plan = planView({
-      run, cycle, morning, storedRef: ref, date: today, waiting, waitingClose, assumedSplits: assumedSplitViews(parts, cycle), ...assumed, expectedSplit, splitBlock,
-      splitMismatches: splitMismatchViews(parts, cycle),
-    })
+    const plan = planFor(parts, cycle, morning, { storedRef: ref, date: today, waiting, waitingClose, expectedSplit, splitBlock, assumed: { days, on: today } })
     if (plan.blocked === 'paused') {
       if (!(await repos.ibDayLogRepo.latestForDate(run.id, today, ['paused']))) await repos.ibDayLogRepo.insert(logRow('paused', run.id, cycle.seq, plan))
       return { outcome: 'paused' as const }

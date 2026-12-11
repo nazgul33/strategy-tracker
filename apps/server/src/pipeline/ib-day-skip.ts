@@ -1,19 +1,15 @@
 import { nextTradingDay, type ISODate } from '@st/calendar'
 import { renderIbSkipped, renderIbUnsentFinal, renderIbWaiting, type IbSkipReason } from '@st/telegram/ib'
-import { assumption } from '../domain/ib/assumed'
-import { assumedForPlan } from '../domain/ib/assumed-views'
-import { ensureCycle } from '../domain/ib/cycles'
 import { assumedLinesOf, blockedOf, logRow } from '../domain/ib/day-log'
 import { dayDelivery, provisionalOnly } from '../domain/ib/delivery'
-import { expectedSplitFor } from '../domain/ib/expected-split'
 import { isDayHoldOf } from '../domain/ib/load'
+import { planFor, readDay } from '../domain/ib/plan-input'
 import type { IbRunRow } from '../domain/ib/repo-types'
 import { SENT_KINDS } from '../domain/ib/sent-orders'
 import { retryUntilOf, sessionCloseOf } from '../domain/ib/session-close'
 import { splitBlockFor } from '../domain/ib/split-block'
 import { splitBlockLine } from '../domain/ib/split-hold'
-import { assumedSplitViews, splitMismatchViews } from '../domain/ib/split-views'
-import { planView, type IbPlanView } from '../domain/ib/view'
+import type { IbPlanView } from '../domain/ib/view'
 import type { DayRepoSurface } from '../domain/repo-types'
 import { withRunLock } from '../domain/run-lock'
 import { takeSendTurn } from '../domain/send-turns'
@@ -22,7 +18,7 @@ import { ibOrdersNotice } from '../wire/ib-orders'
 import type { DayDeps } from './day'
 import { notifyDay } from './notify'
 
-export type IbOutcome = 'sent' | 'paused' | 'skipped' | 'failed' | 'nothing'
+export type IbOutcome = 'sent' | 'paused' | 'skipped' | 'waiting' | 'failed' | 'nothing'
 
 /** The skip reasons that hold the day: the data is missing or cannot be used, or the run waits for a split to be answered. */
 export const DAY_HOLD_REASONS: ReadonlySet<IbSkipReason> = new Set<IbSkipReason>(['no-data', 'split-pending', 'split-expected', 'split-merge', 'split-books'])
@@ -49,7 +45,7 @@ export async function servedToday(repos: DayRepoSurface, run: IbRunRow, today: I
  * day hold): a run that asked as `no-data` while a pair or a broken book blocks it gets
  * `split-merge` or `split-books`. A plan that is no longer blocked answers `replan` (planned once more in the same pass; `retried`: it was
  * already, so the run counts `failed` and the next pass serves it). A plan blocked `paused` or `split-jump` writes nothing: the next pass serves
- * it through its own steps. With a skipped row of today already there nothing is written and the run counts `failed` (`no-funds`: nothing).
+ * it through its own steps. With a skipped row of today already there nothing is written and the run counts `waiting` (`no-funds`: nothing).
  * A run that is not active any more, or whose orders went out meanwhile, answers `nothing`.
  * The message takes a send turn right after the skipped row (`takeSendTurn`) and waits for it after the lock, so that the orders a trigger
  * sends right after the skip arrive behind it; the text ends with the provisional line when the day's newest orders message is a provisional row (`provisionalOnly`, read in the lock); the turn is done in a `finally`, whatever the text build or the send does.
@@ -60,19 +56,16 @@ export async function skippedDay(deps: DayDeps, id: number, today: ISODate, aske
     const fresh = await repos.ibRunRepo.get(id)
     if (!fresh || fresh.status !== 'active') return null
     if (await repos.ibDayLogRepo.latestForDate(id, today, SENT_KINDS)) return null
-    const { parts, cycle, morning: replayed, waiting, waitingClose } = await ensureCycle(fresh, repos, today)
+    const { parts, cycle, morning: replayed, waiting, waitingClose, days, expectedSplit } = await readDay(repos, fresh, today)
     const morning = asked === 'split-pending' ? { ...replayed, lastClose: null } : replayed
-    const assumed = assumedForPlan(assumption(parts, cycle), today)
-    const expectedSplit = await expectedSplitFor(parts, repos, today)
-    const plan = planView({
-      run: fresh, cycle, morning, storedRef: null, date: today, waiting, waitingClose, assumedSplits: assumedSplitViews(parts, cycle), ...assumed, expectedSplit,
-      splitBlock: splitBlockFor(parts, null, morning, today, today), splitMismatches: splitMismatchViews(parts, cycle),
+    const plan = planFor(parts, cycle, morning, {
+      storedRef: null, date: today, waiting, waitingClose, expectedSplit, splitBlock: splitBlockFor(parts, null, morning, today, today), assumed: { days, on: today },
     })
     if (plan.blocked === null) return retried ? ('failed' as const) : ('replan' as const)
     if (plan.blocked === 'paused' || plan.blocked === 'split-jump') return 'failed' as const
     const keepsOwn = plan.blocked === 'unsettled' || plan.blocked === 'no-funds'
     const reason: IbSkipReason = asked === 'split-pending' && !keepsOwn ? 'split-pending' : plan.blocked === 'no-close' ? 'no-data' : plan.blocked
-    if (await repos.ibDayLogRepo.latestForDate(id, today, ['skipped'])) return reason === 'no-funds' ? null : ('failed' as const)
+    if (await repos.ibDayLogRepo.latestForDate(id, today, ['skipped'])) return reason === 'no-funds' ? null : ('waiting' as const)
     if (DAY_HOLD_REASONS.has(reason)) await repos.ibHoldRepo.insert({ runId: id, fromDate: today, toDate: nextTradingDay(today), reason: 'no-data' })
     await repos.ibDayLogRepo.insert(logRow('skipped', id, cycle.seq, plan))
     return { run: fresh, plan, reason, provisional: await provisionalOnly(repos.ibDayLogRepo, id, today), turn: takeSendTurn(repos, id) }

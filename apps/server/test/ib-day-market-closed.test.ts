@@ -12,7 +12,7 @@ import { nyNow } from './ny-now-fixture'
 type Answer = Awaited<ReturnType<DayDeps['crossCheck']>>
 const CLOSED: Answer = { agree: false, remoteOpen: false }
 const MESSAGE = t('ib-market-closed', 'en', { date: IB_TODAY })
-const ZERO = { sent: 0, paused: 0, skipped: 0, failed: 0 }
+const ZERO = { sent: 0, paused: 0, skipped: 0, waiting: 0, failed: 0 }
 
 /** The ib-day fixture's active run; `check` answers (or throws) and counts its requests. */
 async function setup(answer: Answer | 'throw', over: Partial<DayDeps> = {}, o: { runs?: 0 | 1 } = {}) {

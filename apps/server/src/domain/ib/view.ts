@@ -7,7 +7,7 @@ import {
 } from '@st/strategies/infinite-buying'
 import type { RunStatus } from '../repo-types'
 import { assumption, countedFillsOf, type IbAssumption } from './assumed'
-import { assumedExplain, assumedForPlan, settledByFills, warnDays, type IbAssumedDayView, type IbEarlyView } from './assumed-views'
+import { assumedExplain, settledByFills, warnDays, type IbAssumedDayView, type IbEarlyView } from './assumed-views'
 import { cashLanding } from './cash-rule'
 import { asOfDay, closedOnOf } from './closed'
 import type { IbExpectedSplit } from './expected-split'
@@ -15,12 +15,13 @@ import { paramsOf, type IbParts } from './load'
 import type { IbCycleRow, IbRefPriceRow, IbRunRow, IbSettleRow, IbSplitTrigger } from './repo-types'
 import { fillDay, orderDay, type NyNow } from './order-day'
 import { orderDto, sameOrders } from './order-wire'
+import { planFor } from './plan-input'
 import { reverseView, type IbReverseView } from './reverse-view'
 import { lastSettleView, type IbLastSettleView } from './settle-undo'
 import { sliceOf } from './slice'
 import { holdSplitOn, openSplitHold } from './split-hold-rule'
 import type { IbSplitBlock } from './split-block'
-import { assumedSplitViews, splitMismatchViews, type IbAssumedSplitView, type IbSplitMismatchView } from './split-views'
+import type { IbAssumedSplitView, IbSplitMismatchView } from './split-views'
 import { cycleViewOf, type IbCycleView } from './view-cycles'
 
 export { cycleViews, type IbCycleView, type IbLaterSplit } from './view-cycles'
@@ -245,10 +246,9 @@ export function buildIbDetail(i: {
   // The newest close (up to the close date for a closed run), in the share basis of the plan's morning, which `books.evalCents` values the holding at; for every run (a later split is never applied to a closed run).
   const lastClose = last !== null ? { date: last.date, close: ibCloseAt(last, sliceOf(parts, cycle).priceSplits, i.morning.date) } : null
   const a = assumption(parts, cycle)
-  const plan = planView({
-    run: parts.run, cycle, morning: i.morning, storedRef: i.storedRef, date: target, waiting: i.waiting, waitingClose: i.waitingClose,
-    assumedSplits: assumedSplitViews(parts, cycle), ...assumedForPlan(a, target), expectedSplit: i.expectedSplit, splitBlock: i.splitBlock,
-    splitMismatches: splitMismatchViews(parts, cycle), splitPending: i.splitPending,
+  const plan = planFor(parts, cycle, i.morning, {
+    storedRef: i.storedRef, date: target, waiting: i.waiting, waitingClose: i.waitingClose, expectedSplit: i.expectedSplit, splitBlock: i.splitBlock,
+    splitPending: i.splitPending, assumed: { days: a, on: target },
   })
   return {
     run: runView(parts.run), today: i.now.today, nowTime: i.now.time, fillDate: earlier(fillDay(i.now)), lastClose, cycle: cycleViewOf(parts, cycle),

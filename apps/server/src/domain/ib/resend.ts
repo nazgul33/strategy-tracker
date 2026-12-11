@@ -4,17 +4,18 @@ import type { Lang } from '@st/telegram/i18n'
 import { withRunLock } from '../run-lock'
 import { takeSendTurn, type SendTurn } from '../send-turns'
 import { assumption } from './assumed'
-import { assumedForPlan, type IbAssumedDayView } from './assumed-views'
+import type { IbAssumedDayView } from './assumed-views'
 import { logRow, ordersViewOf } from './day-log'
 import { dayDelivery } from './delivery'
 import type { IbParts } from './load'
 import { orderDto, sameOrders } from './order-wire'
 import { MORNING_PASS_AT } from './order-day'
+import { planFor } from './plan-input'
 import type { IbCycleRow, IbDayLogRepo, IbDayLogRow, IbHoldRepo, IbRunRow } from './repo-types'
 import { readForPlan, type IbPlanDeps } from './runs'
 import { SENT_KINDS } from './sent-orders'
-import { assumedSplitViews, splitMismatchViews, type IbAssumedSplitView } from './split-views'
-import { planView, sentAgainst, type IbPlanView } from './view'
+import type { IbAssumedSplitView } from './split-views'
+import { sentAgainst, type IbPlanView } from './view'
 
 export interface OrderDayPlan { parts: IbParts; cycle: IbCycleRow; plan: IbPlanView }
 
@@ -54,9 +55,8 @@ export async function guardPending<T>(repos: { ibDayLogRepo: Pick<IbDayLogRepo, 
 /** Inside the run lock: the order day's plan as the run page shows it, with what it was read from. */
 export async function orderDayPlan(run: IbRunRow, deps: IbPlanDeps): Promise<OrderDayPlan> {
   const { parts, cycle, morning, waiting, waitingClose, target, expectedSplit, storedRef, splitBlock, splitPending } = await readForPlan(run, deps)
-  const plan = planView({
-    run: parts.run, cycle, morning, storedRef, date: target, waiting, waitingClose, assumedSplits: assumedSplitViews(parts, cycle),
-    ...assumedForPlan(assumption(parts, cycle), target), expectedSplit, splitBlock, splitMismatches: splitMismatchViews(parts, cycle), splitPending,
+  const plan = planFor(parts, cycle, morning, {
+    storedRef, date: target, waiting, waitingClose, expectedSplit, splitBlock, splitPending, assumed: { days: assumption(parts, cycle), on: target },
   })
   return { parts, cycle, plan }
 }

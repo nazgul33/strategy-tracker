@@ -7,7 +7,7 @@ import type { DayDeps } from '../src/pipeline/day'
 import { IB_TODAY, ibDaySetup, seedCloses, silence } from './ib-day-fixture'
 import { waiting } from './ib-expected-split-fixture'
 
-const none = { sent: 0, paused: 0, skipped: 0, failed: 0 }
+const none = { sent: 0, paused: 0, skipped: 0, waiting: 0, failed: 0 }
 /** The given time New York on a day (winter: UTC-5). */
 const at = (hhmm: string, day = IB_TODAY) => () => new Date(`${day}T${hhmm}:00-05:00`)
 
@@ -70,7 +70,7 @@ describe('the start-up pass: its window', () => {
     expect(await runIbStartupPass(s.deps, (m) => lines.push(m))).toEqual({ ...none, sent: 1 })
     expect(await runIbStartupPass(s.deps, (m) => lines.push(m))).toBe('idle')
     expect(await runIbStartupPass({ ...s.deps, now: at('04:00') }, (m) => lines.push(m))).toBe('outside')
-    expect(lines).toEqual(['ib morning (start-up): 1 sent, 0 paused, 0 skipped, 0 failed', 'ib morning (start-up): idle'])
+    expect(lines).toEqual(['ib morning (start-up): 1 sent, 0 paused, 0 skipped, 0 waiting, 0 failed', 'ib morning (start-up): idle'])
 
     const restore = silence()
     try {
@@ -155,11 +155,11 @@ describe('the start-up pass: the calendar read first', () => {
       expect(ibMorningBusy()).toBe(true) // the cron's pass runs while the start-up awaits its read: the two overlap
       release()
       const [up, cr] = await Promise.all([startup, cron])
-      expect(typeof up === 'string' ? up : up.skipped + up.failed).toBe(1)
-      expect(typeof cr === 'string' ? cr : cr.skipped + cr.failed).toBe(1)
+      expect(typeof up === 'string' ? up : up.skipped + up.waiting + up.failed).toBe(1)
+      expect(typeof cr === 'string' ? cr : cr.skipped + cr.waiting + cr.failed).toBe(1)
       const counts = [up, cr].map((r) => (typeof r === 'string' ? none : r))
       expect(counts.reduce((n, c) => n + c.skipped, 0)).toBe(1) // exactly one pass wrote the skip
-      expect(counts.reduce((n, c) => n + c.failed, 0)).toBe(1) // the other found the row and counted the run failed
+      expect(counts.reduce((n, c) => n + c.waiting, 0)).toBe(1) // the other found the row and counted the run waiting
       expect(ibMorningBusy()).toBe(false)
       expect(s.f.ib.logs.filter((l) => l.kind === 'skipped')).toHaveLength(1)
       expect(s.f.ib.holds).toHaveLength(1)
