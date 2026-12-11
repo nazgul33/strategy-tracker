@@ -166,7 +166,7 @@ describe('renderIbOrders: assumed splits', () => {
 
   test('a run that holds no shares gets the flat line', () => {
     expect(lines([FLAT])[1]).toBe('The provider reports a 2-for-1 split on 2026-12-08. Assumed until you answer; the run holds no shares.')
-    expect(lines([FLAT], 'ko')[1]).toBe('가격 제공처가 2026-12-08에 2대 1 분할을 보고했습니다. 답하기 전까지 분할이 있었다고 가정합니다. 보유 주식은 없습니다.')
+    expect(lines([FLAT], 'ko')[1]).toBe('가격 제공처가 2026-12-08에 2대 1 분할을 보고했습니다. 답하기 전까지 분할이 있었다고 가정합니다. 보유 수량이 없습니다.')
   })
 
   test('a split that rounds the run\'s last shares down to none gets the emptied line', () => {
@@ -179,7 +179,7 @@ describe('renderIbOrders: assumed splits', () => {
     expect(lines([owner], 'ko')[1]).toBe('2026-12-08의 2대 1 분할이 직접 입력되었습니다. 답하기 전까지 분할이 있었다고 가정합니다: 8주, 평단가 $60.86 (이전 4주, $121.72).')
     const flat: Assumed = { ...FLAT, source: 'owner' }
     expect(lines([flat])[1]).toBe('A 2-for-1 split on 2026-12-08 was entered by hand. Assumed until you answer; the run holds no shares.')
-    expect(lines([flat], 'ko')[1]).toBe('2026-12-08의 2대 1 분할이 직접 입력되었습니다. 답하기 전까지 분할이 있었다고 가정합니다. 보유 주식은 없습니다.')
+    expect(lines([flat], 'ko')[1]).toBe('2026-12-08의 2대 1 분할이 직접 입력되었습니다. 답하기 전까지 분할이 있었다고 가정합니다. 보유 수량이 없습니다.')
     expect(lines([flat])[2]).toContain('Answer with the button')
   })
 

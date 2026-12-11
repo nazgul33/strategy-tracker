@@ -4,7 +4,7 @@ import type { MsgEntry } from './i18n'
 export const SPLIT_HOLD_CATALOG: Record<string, MsgEntry> = {
   'confirm-err-split-held': {
     en: 'This run is held for a stock split: answer the split question first (on Telegram or the run page), then confirm this fill.',
-    ko: '이 런은 주식 분할 때문에 보류 중입니다. 먼저 분할 질문에 답한 뒤(텔레그램 또는 런 페이지) 이 체결을 확정하세요.',
+    ko: '이 런은 주식 분할 때문에 보류 중입니다. 먼저 분할 질문에 답한 뒤(텔레그램 또는 런 페이지) 이 체결을 확인하세요.',
   },
   'confirm-err-split-answered': {
     en: 'This run already answered the split and this fill is dated before it: take the answer back on the run page, book the fill, then answer again.',

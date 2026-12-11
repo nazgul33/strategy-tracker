@@ -52,7 +52,7 @@ describe('capture onPhoto — dedup and failures', () => {
 
   test('booked-earlier notice has a Korean line', () => {
     expect(t('capture-booked-earlier', 'ko')).toBe(
-      'ℹ️ 이 이미지의 체결은 이전에 이미 확정되었습니다 — 아래 항목은 중복일 수 있으니 확인 후 확정하세요.',
+      'ℹ️ 이 이미지의 체결은 이전에 이미 확인되었습니다 — 아래 항목은 중복일 수 있으니 살펴본 뒤 확인하세요.',
     );
   });
 
