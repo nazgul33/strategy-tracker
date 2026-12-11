@@ -19,8 +19,9 @@ import { cycleStartsOf } from '../apps/server/src/wire/split-cycles'
 import { makeSplitNotice } from '../apps/server/src/wire/split-notice'
 import type { PriceBarsCounts } from '../apps/server/src/pipeline/price-bars'
 import type { E2eCtx } from './e2e-ctx'
+import type { SeededRepos } from '../apps/server/test/price-seed'
 
-export type Repos = ReturnType<typeof getRepos>
+export type Repos = SeededRepos<ReturnType<typeof getRepos>>
 export type Pool = { query(sql: string, values?: unknown[]): Promise<unknown> }
 
 export const TICKER = 'CNDA' // the ticker of a mean-reversion run

@@ -7,6 +7,7 @@ import { getRepos } from '../src/db/repos'
 import type { PendingDecisionPatch } from '../src/domain/booking'
 import type { NewOrder, OrderStatus } from '../src/domain/repo-types'
 import { NO_SNAPSHOT } from './booking-fakes'
+import { seedPriceHistory } from './price-seed'
 
 const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
@@ -165,12 +166,12 @@ describeIf('db integration', () => {
 
   test('price history: upsert is idempotent, listForTicker merges runs', async () => {
     const ticker = 'PH' + Date.now()
-    const first = await repos.priceHistoryRepo.upsertMany([
+    const first = await seedPriceHistory(db, [
       { ticker, tradeDate: '2026-02-10', close: 11000000n },
       { ticker, tradeDate: '2026-02-11', close: 11100000n },
     ])
     expect(first).toBe(2)
-    const second = await repos.priceHistoryRepo.upsertMany([
+    const second = await seedPriceHistory(db, [
       { ticker, tradeDate: '2026-02-10', close: 11050000n }, // revised close
       { ticker, tradeDate: '2026-02-11', close: 11100000n },
     ])

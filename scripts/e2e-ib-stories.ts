@@ -1,6 +1,5 @@
 /** The Infinite Buying steps of the operator e2e, in the order they run: each lives on a ticker and a run of its own. */
 import type { HttpDeps } from '../apps/server/src/http/app'
-import type { getRepos } from '../apps/server/src/db/repos'
 import type { DayDeps } from '../apps/server/src/pipeline/day'
 import type { E2eCtx } from './e2e-ctx'
 import { checkIb } from './e2e-ib'
@@ -16,10 +15,10 @@ import { checkIbPrice } from './e2e-ib-price'
 import { checkIbReverse } from './e2e-ib-reverse'
 import { checkIbSplitAmend } from './e2e-ib-split-amend'
 import { checkIbSplitMorning } from './e2e-ib-split-morning'
-import type { Pool } from './e2e-price-bars-kit'
+import type { Pool, Repos } from './e2e-price-bars-kit'
 import { checkIbSplitCalendar } from './e2e-split-calendar-ib'
 
-export async function checkIbStories(c: E2eCtx, dayDeps: DayDeps, httpDeps: HttpDeps, sent: readonly { text: string }[], repos: ReturnType<typeof getRepos>, pool: Pool): Promise<void> {
+export async function checkIbStories(c: E2eCtx, dayDeps: DayDeps, httpDeps: HttpDeps, sent: readonly { text: string }[], repos: Repos, pool: Pool): Promise<void> {
   await checkIb(c, dayDeps, httpDeps, sent) // the 04:30 job, orders, reverse mode, a provider's split assumed and answered, cycle 2, a split by hand, a split hold
   await checkIbAssumed(c, dayDeps, httpDeps, sent) // the block and its button, settling by the button and by hand, typed fills, a sell-out, a flagged day
   await checkIbCapture(c, dayDeps, httpDeps, sent) // screenshots: waiting rows and their labels, confirm, confirm all, reject, Telegram, a shared ticker

@@ -3,8 +3,9 @@ import type { PriceSplitRepo } from '../src/domain/repo-types'
 import type { IbRepos, IbSettleRecord, NewIbCorrection, NewIbFill } from '../src/domain/ib/repo-types'
 import { closingRepoCases } from './ib-settle-repo-cases-closing'
 import { newCycle, newRun } from './ib-repo-case-rows'
+import type { RecordsSplits } from './price-seed'
 
-export type SettleRepos = Pick<IbRepos, 'ibRunRepo' | 'ibCycleRepo' | 'ibFillRepo' | 'ibCorrectionRepo' | 'ibSettledDayRepo' | 'ibSettleRepo' | 'ibPendingRepo'> & { priceSplitRepo: Pick<PriceSplitRepo, 'listForTicker' | 'record' | 'recordOwner' | 'removeOwner'> }
+export type SettleRepos = Pick<IbRepos, 'ibRunRepo' | 'ibCycleRepo' | 'ibFillRepo' | 'ibCorrectionRepo' | 'ibSettledDayRepo' | 'ibSettleRepo' | 'ibPendingRepo'> & { priceSplitRepo: Pick<PriceSplitRepo, 'listForTicker' | 'recordOwner' | 'removeOwner'> & RecordsSplits }
 
 const fill = (runId: number, filledOn: string, shares: number, over: Partial<NewIbFill> = {}): NewIbFill =>
   ({ runId, side: 'buy', shares, price: 500_000n, fee: 3, filledOn, source: 'assumed', orderKind: 'loc', orderPrice: 512_300n, ...over })

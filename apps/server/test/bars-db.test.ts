@@ -3,6 +3,7 @@ import { MarketDataError, type OHLCBar } from '@st/market-data'
 import { getDb, applyMigrations } from '../src/db/client'
 import { getRepos } from '../src/db/repos'
 import { makeCachedBarReader } from '../src/market/bars'
+import { seedPriceHistory } from './price-seed'
 
 const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
@@ -55,7 +56,7 @@ describeIf('insertMissingCloses, latestDate and the changed-close log on the rea
     const T = 'BF' + Date.now()
     const hook: [string, string[]][] = []
     const { priceHistoryRepo } = getRepos(db, { onDailyChanged: (t, d) => { hook.push([t, d]) } })
-    await priceHistoryRepo.upsertMany([{ ticker: T, tradeDate: '2027-05-04', close: 100_000n }])
+    await seedPriceHistory(db, [{ ticker: T, tradeDate: '2027-05-04', close: 100_000n }])
 
     const inserted = await priceHistoryRepo.insertMissingCloses(T.toLowerCase(), [
       { date: '2027-05-05', close: 105_000n, high: null },
@@ -81,7 +82,7 @@ describeIf('insertMissingCloses, latestDate and the changed-close log on the rea
     const T = 'BL' + Date.now()
     const { priceHistoryRepo } = getRepos(db)
     expect(await priceHistoryRepo.latestDate(T)).toBeNull()
-    await priceHistoryRepo.upsertMany([{ ticker: T, tradeDate: '2027-05-05', close: 1n }, { ticker: T, tradeDate: '2027-05-03', close: 1n }])
+    await seedPriceHistory(db, [{ ticker: T, tradeDate: '2027-05-05', close: 1n }, { ticker: T, tradeDate: '2027-05-03', close: 1n }])
     expect(await priceHistoryRepo.latestDate(T.toLowerCase())).toBe('2027-05-05')
   })
 
@@ -96,7 +97,7 @@ describeIf('insertMissingCloses, latestDate and the changed-close log on the rea
         await priceHistoryRepo.upsertClose({ ticker: t, tradeDate: '2027-05-05', close: 110_000n, high: 115_000n })
         await priceHistoryRepo.upsertClose({ ticker: t, tradeDate: '2027-05-05', close: 110_000n, high: 116_000n })
         await priceHistoryRepo.insertMissingCloses(t, [{ date: '2027-05-05', close: 1n, high: null }, { date: '2027-05-06', close: 2n, high: null }])
-        await priceHistoryRepo.upsertMany([{ ticker: t, tradeDate: '2027-05-07', close: 1n }, { ticker: t, tradeDate: '2027-05-07', close: 2n }])
+        await seedPriceHistory(db, [{ ticker: t, tradeDate: '2027-05-07', close: 1n }, { ticker: t, tradeDate: '2027-05-07', close: 2n }])
         expect(log.mock.calls).toEqual([])
 
         await priceHistoryRepo.upsertClose({ ticker: t, tradeDate: '2027-05-05', close: 112_300n })

@@ -1,15 +1,18 @@
 import { describe, test, expect, beforeAll } from 'bun:test'
 import { getDb, applyMigrations } from '../src/db/client'
 import { getRepos } from '../src/db/repos'
+import type { Db } from '../src/db/db-type'
 import { freshRunIds } from './fresh-run-ids'
 import type { IbClosing, NewIbCorrection, NewIbFill } from '../src/domain/ib/repo-types'
+import { recordSplit } from './price-seed'
 
 const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
 describeIf('price split repository, owner answers (real repos)', () => {
+  let db: Db
   let repos: ReturnType<typeof getRepos>
   beforeAll(async () => {
-    const db = await getDb(process.env.TEST_DATABASE_URL!)
+    db = await getDb(process.env.TEST_DATABASE_URL!)
     await applyMigrations(db)
     repos = getRepos(db)
     nextRun = await freshRunIds(db)
@@ -120,7 +123,7 @@ describeIf('price split repository, owner answers (real repos)', () => {
     const runId = freshRun()
     const other = freshRun()
     const cycleId = freshRun()
-    await repos.priceSplitRepo.record(split(ticker), [])
+    await recordSplit(db, split(ticker), [])
     const moved = await repos.ibCorrectionRepo.insert(entry(runId))
     expect(await repos.priceSplitRepo.mergeOwner(ticker, DAY, '2026-12-16', [moved], { runId, closing: closing(runId, cycleId) })).toBe(false)
     expect(await repos.ibSettleRepo.latestForCycle(runId, cycleId)).toBeNull()
@@ -138,7 +141,7 @@ describeIf('price split repository, owner answers (real repos)', () => {
   test('keepApart sets kept_apart: listForTicker reads keptApart true; a day with no owner row answers false', async () => {
     const ticker = freshTicker()
     await repos.priceSplitRepo.recordOwner(split(ticker))
-    await repos.priceSplitRepo.record(split(ticker, '2026-12-20'), [])
+    await recordSplit(db, split(ticker, '2026-12-20'), [])
     expect((await repos.priceSplitRepo.listForTicker(ticker)).map((r) => r.keptApart)).toEqual([false, false])
 
     expect(await repos.priceSplitRepo.keepApart(ticker.toLowerCase(), DAY)).toBe(true)

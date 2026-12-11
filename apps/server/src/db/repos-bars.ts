@@ -2,6 +2,7 @@ import { eq, and, desc, gte, lte, isNotNull, inArray, sql } from 'drizzle-orm'
 import type { ISODate } from '@st/core'
 import * as s from './schema'
 import type { Db, DbOrTx } from './db-type'
+import { retryDeadlocks } from './retry-deadlocks'
 
 import { normTicker } from '../domain/ticker'
 
@@ -13,21 +14,7 @@ function dayNumber(iso: string): number {
   return Math.floor(Date.parse(`${iso}T00:00:00Z`) / DAY_MS)
 }
 
-// errno 1213 / ER_LOCK_DEADLOCK, either raw or wrapped by drizzle (error on `.cause`).
-export function isDeadlock(e: unknown): boolean {
-  for (const err of [e, (e as any)?.cause]) {
-    if (err && ((err as any).errno === 1213 || (err as any).code === 'ER_LOCK_DEADLOCK')) return true
-  }
-  return false
-}
-
-// Exponential deadlock backoff: attempts 1..4 wait 5, 10, 20, 40 ms plus 0-4 ms
-// of jitter. The table is defined for those attempts only (the caller gives up
-// after attempt 4); out-of-range attempts are clamped into it.
-export function deadlockBackoffMs(attempt: number, random: () => number = Math.random): number {
-  const a = Math.max(1, Math.min(attempt, 4))
-  return 5 * 2 ** (a - 1) + Math.floor(random() * 5)
-}
+export { isDeadlock, deadlockBackoffMs } from './retry-deadlocks'
 
 export type BarRow = { ticker: string; tradeDate: string; open: bigint; high: bigint; low: bigint; close: bigint }
 
@@ -81,15 +68,6 @@ export function getBarRepos(
     console.log(`[closes] changed ${ticker} ${date} ${myriads(old)} -> ${myriads(now)} (${writer})`)
   }
   const priceHistoryRepo = {
-    // Seeding only (the server tests, the e2e scripts): idempotent by (ticker, tradeDate), a repeated day overwrites its close.
-    // It reports to no hook and logs nothing; no job writes closes through it.
-    async upsertMany(rows: { ticker: string; tradeDate: string; close: bigint }[]): Promise<number> {
-      if (!rows.length) return 0
-      await db.insert(s.priceHistory).values(
-        rows.map((r) => ({ ticker: normTicker(r.ticker), tradeDate: r.tradeDate, close: r.close })),
-      ).onDuplicateKeyUpdate({ set: { close: sql`values(${s.priceHistory.close})` } })
-      return rows.length
-    },
     // The close of a day and, when `high` is a value, its high. A stored high is never emptied; open and low are left as they are.
     // With a hook (`onDailyChanged`) the hook is told the date when the row is new, its close differs or `high` is a value that differs.
     // A stored close that differs from the one written is logged (`logChanged`), whether or not a hook is wired.
@@ -183,45 +161,36 @@ export function getBarRepos(
     async add(ticker: string, fromDate: string, toDate: string): Promise<void> {
       if (fromDate > toDate) throw new Error(`bar coverage: inverted range ${fromDate}..${toDate} (from is after to)`)
       const t = normTicker(ticker)
-      for (let attempt = 1; ; attempt++) {
-        try {
-          await db.transaction(async (tx) => {
-            const rows: { id: number; fromDate: string; toDate: string }[] =
-              await tx.select().from(s.barCoverage).where(eq(s.barCoverage.ticker, t)).for('update')
-            let from = fromDate
-            let to = toDate
-            const absorbed: number[] = []
-            for (const r of rows) {
-              // Test against the ORIGINAL [fromDate, toDate], not the widening from/to.
-              // This is only correct because stored ranges are kept pairwise
-              // non-overlapping and non-adjacent (every add merges its neighbours): a
-              // stored range that touches the widened union must already touch the
-              // original bounds, or it would have been merged into a range we absorb.
-              // Testing against the widened bounds would be order-dependent.
-              // The FOR UPDATE read is what makes "pairwise non-overlapping and
-              // non-adjacent" hold under concurrent writers.
-              if (dayNumber(r.fromDate) <= dayNumber(toDate) + 1 && dayNumber(r.toDate) >= dayNumber(fromDate) - 1) {
-                absorbed.push(r.id)
-                if (r.fromDate < from) from = r.fromDate
-                if (r.toDate > to) to = r.toDate
-              }
-            }
-            if (absorbed.length) await tx.delete(s.barCoverage).where(inArray(s.barCoverage.id, absorbed))
-            await tx.insert(s.barCoverage).values({ ticker: t, fromDate: from, toDate: to })
-          })
-          return
-        } catch (e) {
-          // With no rows to lock, InnoDB takes only (compatible) gap locks, so
-          // first writers for a ticker can deadlock on insert; one always wins.
-          // First writers for two different fresh tickers that land in the same
-          // index gap can deadlock each other too. `add` must own its transaction:
-          // called with a transaction handle, a deadlock would roll back the outer
-          // transaction and the retry would run outside it.
-          if (!isDeadlock(e) || attempt >= 5) throw e
-          // jitter keeps two first writers from retrying in lockstep
-          await sleep(deadlockBackoffMs(attempt, random))
+      // With no rows to lock, InnoDB takes only (compatible) gap locks, so
+      // first writers for a ticker can deadlock on insert; one always wins.
+      // First writers for two different fresh tickers that land in the same
+      // index gap can deadlock each other too. `add` must own its transaction:
+      // called with a transaction handle, a deadlock would roll back the outer
+      // transaction and the retry would run outside it.
+      await retryDeadlocks(() => db.transaction(async (tx) => {
+        const rows: { id: number; fromDate: string; toDate: string }[] =
+          await tx.select().from(s.barCoverage).where(eq(s.barCoverage.ticker, t)).for('update')
+        let from = fromDate
+        let to = toDate
+        const absorbed: number[] = []
+        for (const r of rows) {
+          // Test against the ORIGINAL [fromDate, toDate], not the widening from/to.
+          // This is only correct because stored ranges are kept pairwise
+          // non-overlapping and non-adjacent (every add merges its neighbours): a
+          // stored range that touches the widened union must already touch the
+          // original bounds, or it would have been merged into a range we absorb.
+          // Testing against the widened bounds would be order-dependent.
+          // The FOR UPDATE read is what makes "pairwise non-overlapping and
+          // non-adjacent" hold under concurrent writers.
+          if (dayNumber(r.fromDate) <= dayNumber(toDate) + 1 && dayNumber(r.toDate) >= dayNumber(fromDate) - 1) {
+            absorbed.push(r.id)
+            if (r.fromDate < from) from = r.fromDate
+            if (r.toDate > to) to = r.toDate
+          }
         }
-      }
+        if (absorbed.length) await tx.delete(s.barCoverage).where(inArray(s.barCoverage.id, absorbed))
+        await tx.insert(s.barCoverage).values({ ticker: t, fromDate: from, toDate: to })
+      }), sleep, random)
     },
   }
 

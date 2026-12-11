@@ -20,8 +20,9 @@ import { etInstant, only, type Pool } from './e2e-price-bars-kit'
 import type { E2eCtx } from './e2e-ctx'
 import { mrSplitHold } from './e2e-split-holds-mr'
 import { vrSplitHold } from './e2e-split-holds-vr'
+import type { SeededRepos } from '../apps/server/test/price-seed'
 
-export type Repos = ReturnType<typeof getRepos>
+export type Repos = SeededRepos<ReturnType<typeof getRepos>>
 export interface Sent { text: string; extra?: Record<string, unknown> }
 
 export interface HoldKit {

@@ -20,6 +20,7 @@
  */
 import { getDb, closeDb, applyMigrations } from '../apps/server/src/db/client'
 import { getRepos } from '../apps/server/src/db/repos'
+import { seedingRepos } from '../apps/server/test/price-seed'
 import { createApp, type HttpDeps } from '../apps/server/src/http/app'
 import { makeCaptureHandlers } from '../apps/server/src/wire/capture'
 import { makeCaptureRouting } from '../apps/server/src/wire/capture-route'
@@ -271,13 +272,14 @@ async function main(): Promise<void> {
     // ---- web screenshot upload (pinned, by strategy, duplicate across bot and web), then the deterministic sim
     await checkWebUpload(ctx, TODAY)
     await checkDeterministicSim(ctx, repos.simRepo)
-    await checkVr(ctx, TODAY, () => runMorningPipeline(storingCloses(dayDeps, repos.priceHistoryRepo)), sent) // Value Rebalancing: closes stored as main.ts does
-    await checkVrCapture(ctx, TODAY, () => runMorningPipeline(storingCloses(dayDeps, repos.priceHistoryRepo)), sent) // VR screenshots: pinned upload, confirm, the cycle hold, a shared ticker
-    await checkDashboard(ctx, TODAY, dayDeps, repos.priceHistoryRepo, httpDeps) // dashboard: every row and total from the lists and the stored closes; a paused VR run's close caught up
-    await checkIbStories(ctx, dayDeps, httpDeps, sent, repos, db.$client) // Infinite Buying: the 04:30 job, orders, splits; assumed fills; screenshots; the candles
-    await checkPriceBars(ctx, dayDeps, httpDeps, repos, db.$client) // intraday candles: the 34 runs a day, the guards, a split, the status route (own clock and fake provider)
-    await checkCloses(ctx, dayDeps, httpDeps, repos, sent) // the closes: a gap backfilled, the paused-only re-check, a closed IB run's close day, the 19:00 and 07:30 lines, the final line
-    await checkLastSteps(ctx, dayDeps, httpDeps, sent, repos, db.$client) // IBSC: safe candles; CHLT and RFZ: candle health, the split calendar's refusal; SHMR and SHVR: an MR and a VR run held for a split
+    const seeded = seedingRepos(db, repos) // closes are seeded through the tests' writer, as `getRepos` has none
+    await checkVr(ctx, TODAY, () => runMorningPipeline(storingCloses(dayDeps, seeded.priceHistoryRepo)), sent) // Value Rebalancing: closes stored as main.ts does
+    await checkVrCapture(ctx, TODAY, () => runMorningPipeline(storingCloses(dayDeps, seeded.priceHistoryRepo)), sent) // VR screenshots: pinned upload, confirm, the cycle hold, a shared ticker
+    await checkDashboard(ctx, TODAY, dayDeps, seeded.priceHistoryRepo, httpDeps) // dashboard: every row and total from the lists and the stored closes; a paused VR run's close caught up
+    await checkIbStories(ctx, dayDeps, httpDeps, sent, seeded, db.$client) // Infinite Buying: the 04:30 job, orders, splits; assumed fills; screenshots; the candles
+    await checkPriceBars(ctx, dayDeps, httpDeps, seeded, db.$client) // intraday candles: the 34 runs a day, the guards, a split, the status route (own clock and fake provider)
+    await checkCloses(ctx, dayDeps, httpDeps, seeded, sent) // the closes: a gap backfilled, the paused-only re-check, a closed IB run's close day, the 19:00 and 07:30 lines, the final line
+    await checkLastSteps(ctx, dayDeps, httpDeps, sent, seeded, db.$client) // IBSC: safe candles; CHLT and RFZ: candle health, the split calendar's refusal; SHMR and SHVR: an MR and a VR run held for a split
 
     // ---- teardown + idempotency proof -----------------------------------------
     await closeDb()

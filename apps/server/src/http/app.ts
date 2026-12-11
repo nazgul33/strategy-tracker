@@ -19,7 +19,6 @@ import type { RefusalAnswer } from '../pipeline/split-calendar-refusal'
 export interface HttpRepoSurface extends RepoSurface, VrRepos, IbRepos {
   sharedRunRepo: SharedRunRepo
   priceHistoryRepo: BarCacheRepos['priceHistoryRepo'] & {
-    upsertMany(rows: { ticker: string; tradeDate: string; close: bigint }[]): Promise<number>
     /** Writes the close and, only when `high` is a value, the high; open and low are never touched. */
     upsertClose(row: { ticker: string; tradeDate: string; close: bigint; high?: bigint | null }): Promise<void>
     listForTicker(ticker: string, from?: string): Promise<{ tradeDate: string; close: bigint; high: bigint | null }[]>
