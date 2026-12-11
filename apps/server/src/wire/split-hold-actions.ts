@@ -45,8 +45,9 @@ export function makeSplitHoldActions(deps: SplitHoldActionDeps): { onSplitHold(c
       if (run === null) return { text: t('split-hold-stale', lang), stored: false }
       const view = await splitView(repos, run, deps.today())
       if (view.hold === null || view.hold.effectiveOn !== day || view.prefill === null) return { text: await settled(run, day), stored: false }
-      if (confirmedCash !== null && confirmedCash !== view.prefill.cashInLieuCents) {
-        return { text: `${t('split-hold-stale', lang)}\n${renderSplitHoldFigures(view.prefill, lang)}`, stored: false }
+      const { sharesBefore, sharesAfter, cashInLieuCents } = view.prefill
+      if (confirmedCash !== null && sharesAfter !== null && cashInLieuCents !== null && confirmedCash !== cashInLieuCents) {
+        return { text: `${t('split-hold-stale', lang)}\n${renderSplitHoldFigures({ sharesBefore, sharesAfter, cashInLieuCents }, lang)}`, stored: false }
       }
       const input = { effectiveOn: day, sharesBefore: view.prefill.sharesBefore }
       const row = await answerSplit(repos, run, confirmedCash === null ? { ...input, kind: 'none' } : { ...input, kind: 'confirmed', cashInLieuCents: confirmedCash }, deps.today())

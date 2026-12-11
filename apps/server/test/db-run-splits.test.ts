@@ -70,6 +70,16 @@ describeIf('run split answers and asks (db)', () => {
     expect(b!.kind).toBe('none')
   })
 
+  test('a null ratio of a none or auto answer round-trips as null; a readable one is unchanged', async () => {
+    const run = runId()
+    await repo.insert(answer(run, { effectiveOn: '2027-01-04', kind: 'none', sharesAfter: null, numerator: null, denominator: null, cashInLieuCents: 0 }))
+    await repo.insert(answer(run, { effectiveOn: '2027-01-11', kind: 'auto', sharesAfter: 0, sharesBefore: 0, numerator: null, denominator: null, cashInLieuCents: 0 }))
+    await repo.insert(answer(run, { effectiveOn: '2027-01-18', kind: 'edited', numerator: 7, denominator: 10 }))
+    const rows = await repo.listForRun(run)
+    expect(rows.map((r) => [r.numerator, r.denominator])).toEqual([[null, null], [null, null], [7, 10]])
+    expect(rows.map((r) => r.kind)).toEqual(['none', 'auto', 'edited'])
+  })
+
   test('remove is true once, false after, and not for another run', async () => {
     const run = runId()
     const id = await repo.insert(answer(run))

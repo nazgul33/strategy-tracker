@@ -1,9 +1,9 @@
 import { formatUsd } from '@st/core'
 import { t, type Lang } from './i18n'
 
-/** The run a split hold text is about: `strategy` is the label shown (`MR` or `VR`). */
+/** The run a split hold text is about: `strategy` is the label shown (`MR` or `VR`); no ratio (null) is shown as `?`. */
 export interface SplitHoldRunView {
-  strategy: 'MR' | 'VR'; runId: number; name: string; ticker: string; effectiveOn: string; numerator: number; denominator: number
+  strategy: 'MR' | 'VR'; runId: number; name: string; ticker: string; effectiveOn: string; numerator: number | null; denominator: number | null
 }
 
 export interface SplitHoldQuestionView extends SplitHoldRunView {
@@ -19,7 +19,7 @@ export interface SplitHoldAnswerView extends SplitHoldRunView {
 const cash = (cents: number): string => `$${formatUsd(BigInt(cents) * 100n)}`
 
 const head = (v: SplitHoldRunView) => ({
-  strategy: v.strategy, id: v.runId, name: v.name, ticker: v.ticker, date: v.effectiveOn, numerator: v.numerator, denominator: v.denominator,
+  strategy: v.strategy, id: v.runId, name: v.name, ticker: v.ticker, date: v.effectiveOn, numerator: v.numerator ?? '?', denominator: v.denominator ?? '?',
 })
 
 /** The question a held run asks: the split and its source, the pre-fill (an estimate), and where to edit the figures. */

@@ -32,17 +32,19 @@ export async function mrVrSplitGroups(
       }
       const answer = answerFor({ effectiveOn: day }, answers)
       if (answer === null) continue
-      const sameRatio = answer.numerator * split.denominator === split.numerator * answer.denominator
+      const answered = answer.numerator === null || answer.denominator === null ? null : { num: answer.numerator, den: answer.denominator }
+      const sameRatio = answered !== null && answered.num * split.denominator === split.numerator * answered.den
       const sameDay = answer.effectiveOn === day
       if (answer.kind === 'auto') {
-        if (sameRatio && sameDay) out.answered.push(named)
+        // an auto answer holds no shares to scale: with no ratio it claims nothing about it and stands
+        if (answered === null || (sameRatio && sameDay)) out.answered.push(named)
       } else if (answer.kind !== 'none' && sameRatio && sameDay) {
         out.answered.push(named)
       } else {
         const suffix = (d: string): string => (sameDay ? '' : ` (${d})`)
         out.answerDiffers.push({
           run: named,
-          answered: (answer.kind === 'none' ? t('split-recorded-no-split', i.lang) : ratio(answer.numerator, answer.denominator)) + suffix(answer.effectiveOn),
+          answered: (answer.kind === 'none' || answered === null ? t('split-recorded-no-split', i.lang) : ratio(answered.num, answered.den)) + suffix(answer.effectiveOn),
           recorded: ratio(split.numerator, split.denominator) + suffix(day),
         })
       }

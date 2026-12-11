@@ -44,8 +44,10 @@ export async function askSplitHold(deps: SplitHoldAskDeps, run: SplitRunRef, hol
 async function sendQuestion(deps: SplitHoldAskDeps, run: SplitRunRef, hold: HeldSplit, prefill: SplitPrefill): Promise<boolean> {
   try {
     if (await deps.repos.runSplitRepo.asked(run.id, hold.effectiveOn)) return false
+    // a hold with no ratio has no figures to ask about: its own question is worded apart from this one
+    if (prefill.sharesAfter === null || prefill.cashInLieuCents === null) return false
     const view = await splitRunView(deps.repos, run, hold)
-    const text = renderSplitHoldQuestion({ ...view, source: hold.source, ...prefill }, deps.lang)
+    const text = renderSplitHoldQuestion({ ...view, source: hold.source, ...prefill, sharesAfter: prefill.sharesAfter, cashInLieuCents: prefill.cashInLieuCents }, deps.lang)
     const labels = { confirm: t('split-hold-btn-confirm', deps.lang), none: t('split-hold-btn-none', deps.lang) }
     const { recorded } = await broadcastNotice(
       deps, run.id, { record: text, send: [text], extra: { reply_markup: buildSplitHoldKeyboard(run.id, hold.effectiveOn, prefill.cashInLieuCents, labels) } },

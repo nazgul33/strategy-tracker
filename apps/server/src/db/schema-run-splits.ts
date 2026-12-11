@@ -7,9 +7,9 @@ export const runSplitAnswers = mysqlTable('run_split_answers', {
   runId: int('run_id').notNull(),
   ticker: varchar('ticker', { length: 16 }).notNull(),
   effectiveOn: date('effective_on', { mode: 'string' }).notNull(),
-  // the ratio answered (new shares for old ones in lowest terms); for `none`, the listed one
-  numerator: int('numerator').notNull(),
-  denominator: int('denominator').notNull(),
+  // the ratio answered (new shares for old ones in lowest terms); for `none`, the listed one; null for a `none` or `auto` answer of a hold whose ratio could not be read
+  numerator: int('numerator'),
+  denominator: int('denominator'),
   kind: mysqlEnum('kind', ['confirmed', 'edited', 'none', 'auto']).notNull(),
   // null for `none`
   sharesAfter: int('shares_after'),
