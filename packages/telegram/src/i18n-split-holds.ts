@@ -36,6 +36,10 @@ export const SPLIT_HOLD_CATALOG: Record<string, MsgEntry> = {
     en: '{strategy} run #{id} "{name}": {ticker} {numerator}-for-{denominator} on {date} answered: no split. The run goes on as it was.',
     ko: '{strategy} 런 #{id} "{name}": {ticker} {date} {numerator}대 {denominator} 분할에 "분할 없음"으로 답했습니다. 런은 그대로 이어집니다.',
   },
+  'split-hold-answered-auto-unknown': {
+    en: '{strategy} run #{id} "{name}": the split of {ticker} on {date} ({ratio}) was answered by itself: the run held no shares.',
+    ko: '{strategy} 런 #{id} "{name}": {ticker} {date} 분할({ratio})은(는) 보유 수량이 없어 자동으로 답했습니다.',
+  },
   'split-hold-answered-none-unknown': {
     en: '{strategy} run #{id} "{name}": the split of {ticker} on {date} ({ratio}) answered: no split. The run goes on as it was.',
     ko: '{strategy} 런 #{id} "{name}": {ticker} {date} 분할({ratio})에 "분할 없음"으로 답했습니다. 런은 그대로 이어집니다.',

@@ -98,6 +98,19 @@ describe('a hold with no ratio', () => {
     }
   })
 
+  test('an auto answer with no ratio says the run answered by itself, in both languages; a readable auto answer is unchanged', () => {
+    const auto = { ...none, kind: 'auto' as const, sharesBefore: 0, sharesAfter: 0, cashInLieuCents: 0 }
+    expect(renderSplitHoldAnswer(auto, 'en')).toBe('MR run #7 "soxl-mr": the split of SOXL on 2027-03-14 (ratio unknown) was answered by itself: the run held no shares.')
+    const ko = renderSplitHoldAnswer(auto, 'ko')
+    for (const part of ['MR 런 #7 "soxl-mr"', 'SOXL', '2027-03-14', '비율을 알 수 없음', '자동']) expect(ko).toContain(part)
+    expect(ko).not.toMatch(/[{?]/)
+    expect(renderSplitHoldAnswer({ ...auto, ...base }, 'en')).toBe('MR run #7 "soxl-mr": SOXL 1-for-10 on 2027-03-14 answered. Shares after: 0 (from 0), cash in lieu $0.00.')
+  })
+
+  test('only a confirmed or edited answer needs a ratio', () => {
+    expect(() => renderSplitHoldAnswer({ ...none, kind: 'confirmed', sharesBefore: 45, sharesAfter: 4, cashInLieuCents: 0 }, 'en')).toThrow()
+  })
+
   test('a readable ratio still reads as before in the digest and answer lines', () => {
     expect(renderSplitHoldDigestLine(base, 'ko')).toContain('(1대 10)')
   })

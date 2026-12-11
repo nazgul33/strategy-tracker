@@ -1,9 +1,10 @@
-import { describe, expect, test } from 'bun:test'
-import { splitView } from '../src/domain/run-split-answer'
+import { describe, expect, spyOn, test } from 'bun:test'
+import { answerAuto, splitView } from '../src/domain/run-split-answer'
+import { loadSplitHold } from '../src/domain/run-split-hold'
 import { makeSplitHoldActions } from '../src/wire/split-hold-actions'
 import { askSplitHold } from '../src/wire/split-hold-ask'
 import { storedAnswerText } from '../src/wire/split-hold-text'
-import { DAY, TODAY, mrWorld } from './run-split-answer-fixture'
+import { DAY, TODAY, mrWorld, vrWorld } from './run-split-answer-fixture'
 
 // A calendar entry of SOXL that lists the split but whose ratio could not be read.
 const unread = (f: { cal: { rows: { numerator: number | null; denominator: number | null }[] } }) => {
@@ -85,5 +86,31 @@ describe('the Telegram question and presses on a hold with no ratio', () => {
     await m.call('POST', `/runs/${m.runId}/split-answers`, { effectiveOn: DAY, kind: 'none', sharesBefore: 45 })
     const text = await storedAnswerText(m.f.repos, m.ref, m.f.runSplits.answers[0]!, 'en')
     expect(text).toBe(`MR run #${m.runId} "mr": the split of SOXL on ${DAY} (ratio unknown) answered: no split. The run goes on as it was.`)
+  })
+
+  test('an old No split press on a ratio-less hold the run answered by itself says it is already answered, and logs no failure', async () => {
+    const log = spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      for (const lang of ['en', 'ko'] as const) {
+        const v = await vrWorld({}, 0)
+        unread(v.f)
+        await answerAuto(v.f.repos, v.ref, (await loadSplitHold(v.f.repos, v.ref, TODAY)).hold!, TODAY)
+        const sent: string[] = []
+        const actions = makeSplitHoldActions({ repos: v.f.repos, allowedChatIds: ['c1'], lang, today: () => TODAY, send: async (_c, text) => { sent.push(text) } })
+        await actions.onSplitHold('c1', `sp:n:${v.runId}:${DAY}`)
+        expect(v.f.runSplits.answers).toHaveLength(1)
+        expect(sent).toHaveLength(1)
+        if (lang === 'en') {
+          expect(sent[0]).toBe(`Already answered. VR run #${v.runId} "vr": the split of SOXL on ${DAY} (ratio unknown) was answered by itself: the run held no shares.`)
+        } else {
+          expect(sent[0]).toStartWith('이미 답했습니다.')
+          expect(sent[0]).not.toContain('처리하지 못했습니다')
+          expect(sent[0]).not.toMatch(/[{}]/)
+        }
+      }
+      expect(log).not.toHaveBeenCalled()
+    } finally {
+      log.mockRestore()
+    }
   })
 })

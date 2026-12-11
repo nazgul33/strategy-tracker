@@ -51,10 +51,11 @@ export const renderSplitHoldFigures = (p: { sharesBefore: number; sharesAfter: n
 
 /** The stored answer, as the reply to a press and to a second press says it. */
 export function renderSplitHoldAnswer(v: SplitHoldAnswerView, lang: Lang): string {
+  if (v.kind === 'auto' && !known(v)) return t('split-hold-answered-auto-unknown', lang, head(v, lang))
   if (v.kind === 'none' || v.sharesAfter === null) {
     return known(v) ? t('split-hold-answered-none', lang, withRatio(v, lang)) : t('split-hold-answered-none-unknown', lang, head(v, lang))
   }
-  // an answer with figures was entered with a ratio: a stored one without it is a bug to see, not a text to print around
+  // only a confirmed or edited answer is left here: the owner's figures come with a ratio (an edit of a ratio-less hold must enter one), so a stored one without it is a bug to see, not a text to print around
   if (!known(v)) throw new Error(`split answer with figures and no ratio: run ${v.runId}, ${v.effectiveOn}`)
   return t('split-hold-answered', lang, { ...withRatio(v, lang), before: v.sharesBefore, after: v.sharesAfter, cash: cash(v.cashInLieuCents) })
 }
