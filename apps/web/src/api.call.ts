@@ -61,6 +61,8 @@ export type ApiErrorCode =
   | 'split-stale'
   | 'split-answer-used'
   | 'split-not-held'
+  | 'split-ratio-needed'
+  | 'invalid-split-answer'
   // IB routes (/api/ib)
   | 'ib-name-taken'
   | 'ib-split-hold'
