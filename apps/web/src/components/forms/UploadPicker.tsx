@@ -4,6 +4,7 @@ import { fileSizeText, UPLOAD_MIMES } from '../../uploadpick';
 import type { UploadItem } from '../../uploadlines';
 
 export interface UploadRefusal {
+  id: string;
   name: string;
   reason: 'unsupported-image' | 'image-too-large';
 }
@@ -28,11 +29,13 @@ export function UploadPicker({
   refused,
   onAdd,
   onRemove,
+  onDismissRefusal,
 }: {
   items: UploadItem[];
   refused: UploadRefusal[];
   onAdd: (files: File[]) => void;
   onRemove: (key: number) => void;
+  onDismissRefusal: (id: string) => void;
 }) {
   const t = useT();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -81,8 +84,18 @@ export function UploadPicker({
       </div>
       {refused.length > 0 && (
         <ul className="space-y-1 text-xs text-destructive" role="alert">
-          {refused.map((r, i) => (
-            <li key={i}>{t('upload.refused', { name: r.name, reason: t(`captureErr.${r.reason}`) })}</li>
+          {refused.map((r) => (
+            <li key={r.id} className="flex items-start gap-2">
+              <span className="min-w-0 flex-1 break-words">{t('upload.refused', { name: r.name, reason: t(`captureErr.${r.reason}`) })}</span>
+              <button
+                type="button"
+                aria-label={t('upload.dismiss', { name: r.name })}
+                className="shrink-0 text-muted-foreground hover:text-foreground"
+                onClick={() => onDismissRefusal(r.id)}
+              >
+                ✕
+              </button>
+            </li>
           ))}
         </ul>
       )}

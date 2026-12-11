@@ -1,6 +1,6 @@
 import { DomainError, type Bucket, type RunState } from '@st/core'
 import { kindOfType, NO_EVIDENCE, type OrderEvidence } from './order-type'
-import { absDiff, byBucket, fits, isPrice, matchForcedLeg, nearestFirst, poolOf, type AttributionRule, type OrderRow, type Pair, type SellAttribution, type SellFillKey, type SellPick } from './sell-match'
+import { absDiff, byBucket, fits, isPrice, matchForcedLeg, nearestFirst, poolOf, type AttributionRule, type OrderRow, type Pair, type PricePair, type SellAttribution, type SellFillKey, type SellPick } from './sell-match'
 
 export interface SellInput extends SellFillKey { bucketIdx?: number | null; evidence?: OrderEvidence }
 
@@ -75,11 +75,11 @@ function narrowByOrder(cands: Pair[], ev: OrderEvidence): { s1: Pair[]; s2: Pair
 // such bucket is marked; the later steps, which pick one, are not run. Nothing is marked when the
 // evidence has no order price (a typed target's, above 0) and no ordered shares, when the row is
 // untyped, or when no candidate has the ordered shares (the attribution then skips that step).
-export function orderMatchBuckets(orders: OrderRow[], state: RunState, input: SellInput): Set<number> {
+export function orderMatchBuckets(orders: OrderRow[], state: RunState, input: SellInput, pool: Pair[] = poolOf(orders, input)): Set<number> {
   const ev = input.evidence ?? NO_EVIDENCE
   const kind = kindOfType(ev.type)
   if (!kind || !(isPriced(ev) || ev.orderedShares !== null)) return new Set()
-  const cands = candidatesOf(poolOf(orders, input), state, input, kind)
+  const cands = candidatesOf(pool, state, input, kind)
   const { s1, s2 } = narrowByOrder(cands, ev)
   if (ev.orderedShares !== null && !s1.some((p) => p.order.shares === ev.orderedShares)) return new Set()
   return bucketsOf(s2)
@@ -100,8 +100,10 @@ function decideAmong(cands: Pair[], state: RunState, input: SellInput, ev: Order
   const quiet = priced && bucketsOf(s1).size === 1 && s1[0]!.order.limitPrice === ev.orderPrice
   const steps: Array<[AttributionRule, Pair[]]> = [['order-price', s1], ['ordered-shares', s2], ['shares', s3], ['price', s4]]
   const rule: AttributionRule = steps.find(([, ps]) => bucketsOf(ps).size === 1)?.[0] ?? 'older'
+  // The notice shows each price leg's distance from the order price on an order-price pick, so it sorts by that.
+  const shownDistance = (p: PricePair): bigint => (rule === 'order-price' && ev.orderPrice != null ? absDiff(p.leg.limitPrice, ev.orderPrice) : p.leg.distance)
   const alternatives = [
-    ...others.filter(isPrice).sort(nearestFirst),
+    ...others.filter(isPrice).sort((a, b) => Number(shownDistance(a) - shownDistance(b)) || nearestFirst(a, b)),
     ...others.filter((p) => !isPrice(p)).sort(byBucket),
   ].map((p) => p.leg)
   const attribution: SellAttribution | null = others.length && !quiet

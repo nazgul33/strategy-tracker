@@ -8,6 +8,9 @@ import { fillBookingDeps } from '../booking-deps'
 import { parseId } from '../params'
 import { isSplitConflict } from '../split-conflict'
 
+// A refusal the owner can only wait out or answer first (a split hold, a closed run) is a 409; the rest is a 422.
+const refusalStatus = (e: DomainError): 409 | 422 => (isSplitConflict(e) || e.kind === 'run-closed' ? 409 : 422)
+
 // Editing captured fills and recalculating state. Auth is already handled by the
 // app-level middleware. All routes only call domain functions; the domain persists state itself.
 export function fillsRouter(deps: HttpDeps): Hono {
@@ -30,7 +33,7 @@ export function fillsRouter(deps: HttpDeps): Hono {
     try {
       moved = await moveFills(runId, { fillIds, toBucket }, fillBookingDeps(deps))
     } catch (e) {
-      if (e instanceof DomainError) return c.json({ error: e.kind }, isSplitConflict(e) ? 409 : 422)
+      if (e instanceof DomainError) return c.json({ error: e.kind }, refusalStatus(e))
       throw e
     }
     return c.json({ ok: true, moved: moved.moved, deltaCents: moved.deltaCents })
@@ -57,7 +60,7 @@ export function fillsRouter(deps: HttpDeps): Hono {
         filledOn: filledOn as ISODate | undefined,
       }, fillBookingDeps(deps))
     } catch (e) {
-      if (e instanceof DomainError) return c.json({ error: e.kind }, isSplitConflict(e) ? 409 : 422)
+      if (e instanceof DomainError) return c.json({ error: e.kind }, refusalStatus(e))
       throw e
     }
     return c.json({ ok: true, deltaCents: edited.deltaCents })
@@ -74,7 +77,7 @@ export function fillsRouter(deps: HttpDeps): Hono {
       // the domain guards per-bucket newness and books the compensating adjust
       deleted = await deleteFill(runId, fillId, fillBookingDeps(deps))
     } catch (e) {
-      if (e instanceof DomainError) return c.json({ error: e.kind }, isSplitConflict(e) ? 409 : 422)
+      if (e instanceof DomainError) return c.json({ error: e.kind }, refusalStatus(e))
       throw e
     }
     return c.json({ ok: true, deletedFillId: deleted.fill.id, deltaCents: deleted.deltaCents })
@@ -89,7 +92,7 @@ export function fillsRouter(deps: HttpDeps): Hono {
     try {
       recalc = await recalcRunState(runId, bookingDeps())
     } catch (e) {
-      if (e instanceof DomainError) return c.json({ error: e.kind }, isSplitConflict(e) ? 409 : 422)
+      if (e instanceof DomainError) return c.json({ error: e.kind }, refusalStatus(e))
       throw e
     }
     return c.json({ ok: true, deltaCents: recalc.deltaCents, fillCount: recalc.fillCount })

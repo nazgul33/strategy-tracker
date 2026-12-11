@@ -39,6 +39,24 @@ async function choose(id: string, value: string) {
   });
 }
 
+// Escape as the focused control would send it (bubbling up to the window).
+async function pressEscape() {
+  await act(async () => {
+    document.body.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  });
+}
+
+// Makes the next request wait; the returned function lets it through to the stub.
+function holdRequest(): () => void {
+  let release: () => void = () => {};
+  const stubbed = globalThis.fetch;
+  globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) =>
+    new Promise<Response>((resolve) => {
+      release = () => void stubbed(input, init).then(resolve);
+    })) as typeof fetch;
+  return () => release();
+}
+
 async function clickTick(id: number) {
   await act(async () => {
     tick(id).click();
@@ -209,5 +227,42 @@ describe('MoveFillsDialog', () => {
     });
     expect(closed).toBe(1);
     expect(stub).toHaveLength(0);
+  });
+
+  it('a second press while the move is in flight sends no second request', async () => {
+    const finish = holdRequest();
+    await render({ initialBucket: 0, initialFillId: 3 });
+    await choose('moveTo', '2');
+    await act(async () => {
+      moveButton().click();
+    });
+    expect(moveButton().disabled).toBe(true);
+    await act(async () => {
+      moveButton().click();
+    });
+    await act(async () => {
+      finish();
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(stub).toHaveLength(1);
+    expect(moved).toHaveLength(1);
+  });
+
+  it('Escape does not close the dialog, idle or while the move is in flight', async () => {
+    const finish = holdRequest();
+    await render({ initialBucket: 0, initialFillId: 3 });
+    await pressEscape();
+    expect(closed).toBe(0);
+    await choose('moveTo', '2');
+    await act(async () => {
+      moveButton().click();
+    });
+    await pressEscape();
+    expect(closed).toBe(0);
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+    await act(async () => {
+      finish();
+      await new Promise((r) => setTimeout(r, 0));
+    });
   });
 });

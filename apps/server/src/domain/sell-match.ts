@@ -32,9 +32,9 @@ export function staleSellLegs(orders: OrderRow[], key: { runId: number; bucketId
 export interface SellFillKey { runId: number; filledOn: ISODate; shares: number; price: bigint }
 
 export type PriceLegKind = 'sell_loc' | 'stop_sell'
-// distance = |fill price - limitPrice|
-export interface PriceLeg { orderId: number; bucketIdx: number; kind: PriceLegKind; limitPrice: bigint; distance: bigint }
-export interface MarketLeg { orderId: number; bucketIdx: number; kind: 'market_sell' }
+// distance = |fill price - limitPrice|; shares = the order's own share count (the notice shows it for an ordered-shares pick)
+export interface PriceLeg { orderId: number; bucketIdx: number; kind: PriceLegKind; limitPrice: bigint; distance: bigint; shares: number }
+export interface MarketLeg { orderId: number; bucketIdx: number; kind: 'market_sell'; shares: number }
 export type SellLeg = PriceLeg | MarketLeg
 // The step of the order-type rule (sell-attribute.ts) that decided the bucket.
 export type AttributionRule = 'order-price' | 'ordered-shares' | 'shares' | 'price' | 'older'
@@ -50,9 +50,9 @@ export function legOf(o: OrderRow, price: bigint): SellLeg | null {
   switch (o.kind) {
     case 'sell_loc':
     case 'stop_sell':
-      return { orderId: o.id, bucketIdx: o.bucketIdx, kind: o.kind, limitPrice: o.limitPrice, distance: absDiff(price, o.limitPrice) }
+      return { orderId: o.id, bucketIdx: o.bucketIdx, kind: o.kind, limitPrice: o.limitPrice, distance: absDiff(price, o.limitPrice), shares: o.shares }
     case 'market_sell':
-      return { orderId: o.id, bucketIdx: o.bucketIdx, kind: 'market_sell' }
+      return { orderId: o.id, bucketIdx: o.bucketIdx, kind: 'market_sell', shares: o.shares }
     default:
       return null
   }
@@ -87,8 +87,9 @@ export const fits = (p: Pair, price: bigint): boolean => p.leg.kind === 'market_
 // it from there, even on a bucket the operator chose, because attributeSell takes that bucket's order
 // of the typed kind itself.
 // `kind` limits the choice to that order kind (the pending row's target and stop each ask for their own).
-export function matchForcedLeg(orders: OrderRow[], input: SellFillKey & { bucketIdx: number }, kind?: string): OrderRow | null {
-  const fitting = poolOf(orders, input).filter((p) => p.order.bucketIdx === input.bucketIdx && (kind === undefined || p.order.kind === kind) && fits(p, input.price))
+// `pool` is the fill's `poolOf(orders, input)` when the caller has it already (the pending row asks once per bucket and kind).
+export function matchForcedLeg(orders: OrderRow[], input: SellFillKey & { bucketIdx: number }, kind?: string, pool: Pair[] = poolOf(orders, input)): OrderRow | null {
+  const fitting = pool.filter((p) => p.order.bucketIdx === input.bucketIdx && (kind === undefined || p.order.kind === kind) && fits(p, input.price))
   const sized = fitting.filter((p) => p.order.shares === input.shares)
   if (sized.length === 1) return sized[0]!.order
   const nearest = fitting.filter(isPrice).sort(nearestFirst)[0]

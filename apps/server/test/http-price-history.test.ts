@@ -67,22 +67,27 @@ describe('http price-history', async () => {
     expect(await closes()).toEqual(['50000', '500000', '510000'])
   })
 
-  test('a none answer leaves the closes unchanged, even with a split recorded', async () => {
-    const f = makeFakes()
-    f.runs.push({ id: 1, ticker: 'AAPL', name: 'r1', status: 'active' } as any)
-    await f.repos.priceHistoryRepo.upsertMany([
-      { ticker: 'AAPL', tradeDate: '2026-11-05', close: 50_000n },
-      { ticker: 'AAPL', tradeDate: '2026-11-06', close: 500_000n },
-      { ticker: 'AAPL', tradeDate: '2026-11-09', close: 510_000n },
-    ])
-    await f.runSplits.runSplitRepo.insert({
-      runId: 1, ticker: 'AAPL', effectiveOn: '2026-11-06', numerator: 1, denominator: 10, kind: 'none', sharesAfter: 0, cashInLieuCents: 0, sharesBefore: 0, stateBefore: null,
-    })
-    f.priceSplits.push({ ticker: 'AAPL', effectiveOn: '2026-11-06', numerator: 1, denominator: 10, source: 'provider', recordedAt: '2026-11-06 12:00:00' })
-    const app = createApp(makeDeps(f))
-    const auth = await loginAs(app)
-    const body = await (await app.request('/api/runs/1/price-history', { headers: auth })).json()
-    expect(body.bars.map((b: any) => b.close)).toEqual(['50000', '500000', '510000'])
+  test('a none answer, even one carrying a ratio, is stored as kind none and leaves the closes unchanged, where a converting answer of the same fixture changes them', async () => {
+    const closesWith = async (kind: 'none' | 'confirmed') => {
+      const f = makeFakes()
+      f.runs.push({ id: 1, ticker: 'AAPL', name: 'r1', status: 'active' } as any)
+      await f.repos.priceHistoryRepo.upsertMany([
+        { ticker: 'AAPL', tradeDate: '2026-11-05', close: 50_000n },
+        { ticker: 'AAPL', tradeDate: '2026-11-06', close: 500_000n },
+        { ticker: 'AAPL', tradeDate: '2026-11-09', close: 510_000n },
+      ])
+      await f.runSplits.runSplitRepo.insert({
+        runId: 1, ticker: 'AAPL', effectiveOn: '2026-11-06', numerator: 1, denominator: 10, kind, sharesAfter: 0, cashInLieuCents: 0, sharesBefore: 0, stateBefore: null,
+      })
+      expect(f.priceSplits).toEqual([])
+      expect((await f.runSplits.runSplitRepo.listForRun(1)).map((a) => a.kind)).toEqual([kind])
+      const app = createApp(makeDeps(f))
+      const auth = await loginAs(app)
+      const body = await (await app.request('/api/runs/1/price-history', { headers: auth })).json()
+      return body.bars.map((b: any) => b.close)
+    }
+    expect(await closesWith('none')).toEqual(['50000', '500000', '510000'])
+    expect(await closesWith('confirmed')).toEqual(['500000', '500000', '510000'])
   })
 
   test('a start that is not a calendar date is ignored: no backfill, every bar served', async () => {

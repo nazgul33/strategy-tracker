@@ -1,4 +1,5 @@
 import { type ISODate } from '@st/calendar';
+import { MAX_SPLIT_PART } from '@st/core';
 
 export class MarketDataError extends Error {
   kind: 'no-data' | 'http';
@@ -14,7 +15,7 @@ export interface SplitEvent {
   denominator: number;
 }
 
-export const MAX_SPLIT_PART = 1_000_000;
+export { MAX_SPLIT_PART };
 
 function gcd(a: number, b: number): number {
   while (b !== 0) [a, b] = [b, a % b];

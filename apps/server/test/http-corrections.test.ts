@@ -82,6 +82,20 @@ describe('http corrections', () => {
     expect(f.ledger.filter((l) => l.kind === 'adjust').length).toBe(adjustsBefore)
   })
 
+  test('apply on a closed run -> 409 run-closed, the correction stays open and nothing is written; dismiss still works', async () => {
+    const { f, runId, sell, id, call } = await seed()
+    f.runs.find((r: any) => r.id === runId)!.status = 'closed'
+    const snapshot = () => JSON.stringify({ fills: f.fills, state: f.states.get(runId), ledger: f.ledger, orders: f.orders, corrections: f.corrections }, (_k, v) => (typeof v === 'bigint' ? String(v) : v))
+    const before = snapshot()
+    const res = await call('POST', `/corrections/${id}/apply`)
+    expect([res.status, await res.json()]).toEqual([409, { error: 'run-closed' }])
+    expect(snapshot()).toBe(before)
+    expect(f.fills.find((x) => x.id === sell.id)!.price).toBe(660_300n)
+    const dismiss = await call('POST', `/corrections/${id}/dismiss`)
+    expect(dismiss.status).toBe(200)
+    expect(f.corrections.find((c) => c.id === id)!.status).toBe('dismissed')
+  })
+
   test('unknown id -> 404 correction-not-found for apply and dismiss', async () => {
     const { call } = await seed()
     for (const action of ['apply', 'dismiss']) {

@@ -146,6 +146,17 @@ describe('App run route', () => {
     expect(document.body.textContent).not.toContain('Corrections');
   });
 
+  it('going from #/mr/1 to #/mr/1?tab=pending remounts the run on its Pending tab', async () => {
+    expect(document.body.textContent).not.toContain('Corrections');
+    await act(async () => {
+      window.location.hash = '#/mr/1?tab=pending';
+      window.dispatchEvent(new window.Event('hashchange'));
+    });
+    await flush();
+    expect(document.body.textContent).toContain('First run');
+    expect(document.body.textContent).toContain('Corrections');
+  });
+
   it('an address that is not a page, followed while the app is open, opens the Dashboard without a new history entry', async () => {
     expect(document.body.textContent).toContain('First run');
     await act(async () => {

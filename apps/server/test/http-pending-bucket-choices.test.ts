@@ -61,6 +61,20 @@ describe('GET /api/pending bucket choices', () => {
     ])
   })
 
+  test('a row lists the empty buckets a buy can start, and a pending buy confirmed with one starts it', async () => {
+    const { f, app, auth, runId, addPending, list } = await setup()
+    const id = await addPending({ side: 'buy', shares: 3, price: 900000n })
+    const rows = await list()
+    const empty = rows[0].emptyBuckets as number[]
+    expect(empty.length).toBeGreaterThan(0)
+    expect(empty).toEqual(f.states.get(runId)!.buckets.filter((b) => b.state === 'empty').map((b) => b.index).sort((a, b) => a - b))
+    expect(empty).not.toContain(0)
+    const res = await app.request(`/api/pending/${id}/confirm`, { method: 'POST', body: JSON.stringify({ overrides: { bucketIdx: empty[1] } }), headers: { 'content-type': 'application/json', ...auth } })
+    expect(res.status).toBe(200)
+    const started = f.states.get(runId)!.buckets[empty[1]!]!
+    expect(started).toMatchObject({ state: 'held', shares: 3 })
+  })
+
   test('a failing order read is logged once; the buckets are listed without order data', async () => {
     const { f, addPending, app, auth } = await setup()
     await addPending()

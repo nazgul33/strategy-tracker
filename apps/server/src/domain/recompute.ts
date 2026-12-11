@@ -10,7 +10,7 @@ import { evidenceOfFill } from './order-type'
 import { flippedOrderOf } from './sell-attribute'
 import type { OrderRow } from './sell-match'
 import { withRunLock } from './run-lock'
-import { requireRun } from './require-run'
+import { requireOpenRun, requireRun } from './require-run'
 import { mrSplitGate } from './split-gate'
 
 // SQL listings carry no ORDER BY, so never trust row-return order: id-ascending
@@ -62,7 +62,9 @@ export interface RebookEdit { fillId: number; shares: number; priceStr: string; 
 // (rebuilt cash minus previously stored cash), same amount as the adjust row.
 // `audit` labels the adjust row's ref; the correction id is omitted when absent.
 // Runs under the per-run lock. Callers already inside withRunLock(runId) must
-// use rebookFillUnlocked instead: the lock is not reentrant.
+// use rebookFillUnlocked instead: the lock is not reentrant. A closed run is
+// refused (`run-closed`) before anything is read; rebookFillUnlocked does not
+// check, so its caller (an applied correction) must.
 // Rebuilding state never reopens orders (applies to deleteFill too): a sell
 // fill's sibling-cancelled leg stays cancelled after that sell is edited away or
 // deleted, so a re-held bucket has no live protection until the next morning's
@@ -77,7 +79,10 @@ export async function rebookFill(
   deps: FillBookingDeps,
   audit: { reason: string; correctionId?: number } = { reason: 'fill-edit' },
 ): Promise<{ fill: FillRow; deltaCents: number }> {
-  const { fill, deltaCents, cancelledIds } = await withRunLock(runId, () => rebookFillUnlocked(runId, edit, deps, audit))
+  const { fill, deltaCents, cancelledIds } = await withRunLock(runId, async () => {
+    await requireOpenRun(deps.repos, runId)
+    return rebookFillUnlocked(runId, edit, deps, audit)
+  })
   await notifyBookingOutcome(runId, { cancelledIds, attribution: null }, deps)
   return { fill, deltaCents }
 }
@@ -172,6 +177,7 @@ async function deleteFillUnlocked(
   deps: BookingDeps,
 ): Promise<{ fill: FillRow; deltaCents: number; orphanedIds: number[] }> {
   const repos = deps.repos
+  await requireOpenRun(repos, runId)
   if (!repos.fillRepo.deleteById) throw new Error('fill-history-unavailable')
   const history = byIdAsc(await repos.fillRepo.listForRun(runId))
   const fill = history.find((f) => f.id === fillId)

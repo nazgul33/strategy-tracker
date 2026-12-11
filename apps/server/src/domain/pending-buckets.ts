@@ -30,16 +30,21 @@ export function heldChoices(state: RunState, orders: OrderRow[] | null, row: Cho
   const buckets = held(state)
   if (orders === null || row.side !== 'sell') return buckets.map(plain)
   const pool = poolOf(orders, row)
-  const matching = orderMatchBuckets(orders, state, row)
+  const matching = orderMatchBuckets(orders, state, row, pool)
   const typed = kindOfType(row.evidence.type)
   // The order booking flips for the kind: a typed row's by `ownOrder`, an untyped row's by the price fit
   // (`matchForcedLeg`); an untyped row whose price fits no order of the kind still shows its lowest id.
   const limitOf = (b: Bucket, kind: string): bigint | null => {
     if (typed !== null) return ownOrder(pool, b.index, kind, row.shares, typed === kind ? row.evidence.orderedShares : null)?.limitPrice ?? null
-    const fit = matchForcedLeg(orders, { ...row, bucketIdx: b.index }, kind)
+    const fit = matchForcedLeg(orders, { ...row, bucketIdx: b.index }, kind, pool)
     return (fit ?? ownOrder(pool, b.index, kind, row.shares, null))?.limitPrice ?? null
   }
   return buckets.map((b) => ({ ...plain(b), target: limitOf(b, 'sell_loc'), stop: limitOf(b, 'stop_sell'), matchesOrder: matching.has(b.index) }))
+}
+
+// The indexes of the empty buckets a buy can start, ascending.
+export function emptyChoices(state: RunState): number[] {
+  return state.buckets.filter((b) => b.state === 'empty').map((b) => b.index).sort((a, b) => a - b)
 }
 
 // The held buckets a buy can be added to: held, not force-sell, not partly sold.

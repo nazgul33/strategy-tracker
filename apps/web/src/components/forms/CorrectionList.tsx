@@ -43,6 +43,8 @@ export function CorrectionList({
       if (err instanceof ApiError && err.code === 'correction-stale') {
         setStaleIds((prev) => new Set(prev).add(r.id));
         await reload();
+      } else if (err instanceof ApiError && err.code === 'run-closed') {
+        setActionError(errorText(err, t, 'fillErr'));
       } else if (isSplitRefusal(err)) {
         setActionError(errorText(err, t));
       } else if (err instanceof ApiError && err.status === 409) {

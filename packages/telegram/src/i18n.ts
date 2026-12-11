@@ -165,8 +165,9 @@ export const CATALOG: Record<string, MsgEntry> = {
   'leg-market_sell': { en: 'market sell', ko: '시장가 매도' },
   'sell-attributed-alt': { en: 'bucket {bucket} {leg} (${limit}, ${distance} away)', ko: '버킷 {bucket} {leg} (${limit}, ${distance} 차이)' },
   'sell-attributed-alt-order-price': { en: 'bucket {bucket} {leg} (${limit}, ${distance} from the order price)', ko: '버킷 {bucket} {leg} (${limit}, 주문단가와 ${distance} 차이)' },
-  'sell-attributed-alt-limit': { en: 'bucket {bucket} {leg} (${limit})', ko: '버킷 {bucket} {leg} (${limit})' },
+  'sell-attributed-alt-limit': { en: 'bucket {bucket} {leg} (${limit}, {legShares} sh)', ko: '버킷 {bucket} {leg} (${limit}, {legShares}주)' },
   'sell-attributed-alt-market': { en: 'bucket {bucket} {leg}', ko: '버킷 {bucket} {leg}' },
+  'sell-attributed-alt-market-shares': { en: 'bucket {bucket} {leg} ({legShares} sh)', ko: '버킷 {bucket} {leg} ({legShares}주)' },
   'sell-attributed': {
     en: 'ℹ️ Run #{id} {ticker}: sell {shares} sh @ ${price} was booked to {chosen}. Also possible: {alts}. {why}',
     ko: 'ℹ️ 런 #{id} {ticker}: 매도 {shares}주 @ ${price} 체결을 {chosen}에 기록했습니다. 다른 후보: {alts}. {why}',

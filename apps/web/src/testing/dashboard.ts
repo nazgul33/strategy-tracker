@@ -1,6 +1,7 @@
 import type { DashboardDto, DashboardGroupDto, DashboardRowDto } from '../api.dashboard';
 
 export const SERVER_ERROR = 'The server had a problem (http-500). Try again; if it keeps failing, check the server log.';
+export const MALFORMED = "The server's answer was not the dashboard. Try again; if it keeps failing, check the server log.";
 export const MR = 'mean-reversion';
 export const VR = 'value-rebalancing';
 export const IB = 'infinite-buying';

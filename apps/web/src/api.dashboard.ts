@@ -19,11 +19,14 @@ export interface DashboardRowDto {
   cashCents: number;
   valueCents: number;
   waiting: number;
+  /** set only on a run whose books the server could not read: its amounts are 0 and it is not in the total */
+  error?: 'books-unreadable';
 }
 
 export interface DashboardGroupDto {
   strategy: DashboardStrategy;
   totalCents: number;
+  /** a shares-without-a-close row or an unreadable run is left out of the total */
   incomplete: boolean;
   olderClose: boolean;
   runs: DashboardRowDto[];

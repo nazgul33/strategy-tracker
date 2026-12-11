@@ -10,38 +10,21 @@ import { useAsync } from '../components/hooks';
 import { PriceChart } from '../components/PriceChart';
 import { RecalcResultModal, type RecalcResult } from '../components/RecalcSummary';
 import { EditRunModal } from '../components/forms/EditRunModal';
-import { FillDialog } from '../components/forms/FillDialog';
+import { CloseRunModal } from '../components/forms/CloseRunModal';
 import { CorrectionList } from '../components/forms/CorrectionList';
 import { useKeepNotices } from '../components/forms/KeepNotices';
 import { PendingTable } from '../components/forms/PendingTable';
+import { RunAddFillDialog, useAddFill } from '../components/forms/RunAddFill';
 import { UploadDialog, type UploadCloseOutcome } from '../components/forms/UploadDialog';
 import { RunHeader } from '../components/RunHeader';
 import { FillsPanel, NotificationsPanel, OrdersPanel } from '../components/RunPanels';
 import { RunHistory } from '../components/RunHistory';
+import { RunStats } from '../components/RunStats';
+import { RunTabBar, type RunTab } from '../components/RunTabs';
 import { SplitHoldBanner } from '../components/SplitHoldBanner';
-import {
-  Button,
-  Card,
-  ErrorNote,
-  Modal,
-  SectionTitle,
-  Spinner,
-  Stat,
-} from '../components/ui';
+import { Button, Card, ErrorNote, SectionTitle, Spinner } from '../components/ui';
 import { errorText } from '../errortext';
-import { centsUsd, gapText, percent, signedCentsUsd } from '../format';
 import { useT } from '../i18n';
-import { emptyBucketsOf, heldBucketsOf, mergeableBucketsOf, pnlBadgeTone, toneFor } from '../viewmodels';
-
-type Tab = 'orders' | 'pending' | 'fills' | 'history' | 'notifications';
-
-const TABS: { id: Tab; labelKey: string }[] = [
-  { id: 'orders', labelKey: 'tabOrders' },
-  { id: 'pending', labelKey: 'tabPending' },
-  { id: 'fills', labelKey: 'tabFills' },
-  { id: 'history', labelKey: 'tabHistory' },
-  { id: 'notifications', labelKey: 'tabNotifications' },
-];
 
 export function RunDetailPage({
   id,
@@ -49,7 +32,7 @@ export function RunDetailPage({
   highlightNoticeId: deepLinkNoticeId,
 }: {
   id: number;
-  initialTab?: 'notifications';
+  initialTab?: 'notifications' | 'pending';
   highlightNoticeId?: number;
 }) {
   const t = useT();
@@ -58,7 +41,7 @@ export function RunDetailPage({
   // panel, and a warning the operator has not dismissed must survive that.
   const keepNotices = useKeepNotices();
 
-  const [tab, setTab] = useState<Tab>(initialTab ?? 'orders');
+  const [tab, setTab] = useState<RunTab>(initialTab ?? 'orders');
   // Only the deep-linked visit highlights; the first tab switch drops it for good.
   const [highlightNoticeId, setHighlightNoticeId] = useState(deepLinkNoticeId);
   const [panelKey, setPanelKey] = useState(0);
@@ -67,27 +50,13 @@ export function RunDetailPage({
   const [actionError, setActionError] = useState<string | null>(null);
   const [showClose, setShowClose] = useState(false);
   const [showPool, setShowPool] = useState(false);
-  const [manualOpen, setManualOpen] = useState(false);
-  const [openingManual, setOpeningManual] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
   const [uploadKey, setUploadKey] = useState(0);
   const [recalcResult, setRecalcResult] = useState<RecalcResult | null>(null);
   const [latestClose, setLatestClose] = useState<string | null>(null);
+  const addFill = useAddFill(reload);
 
-  // The dialog takes the server's date when it mounts: re-read the run first, so a page left open past New York midnight does not offer yesterday.
-  // The button is busy meanwhile and a second press is ignored; a failed read opens the dialog with the date already held.
-  const openManual = async () => {
-    if (openingManual) return;
-    setOpeningManual(true);
-    try {
-      await reload();
-    } finally {
-      setOpeningManual(false);
-      setManualOpen(true);
-    }
-  };
-
-  const selectTab = (next: Tab) => {
+  const selectTab = (next: RunTab) => {
     setTab(next);
     setHighlightNoticeId(undefined);
     setPanelKey((k) => k + 1); // remount self-fetching panels so they re-read
@@ -133,7 +102,6 @@ export function RunDetailPage({
   }
 
   const run = data;
-  const pv = run.progressView;
 
   return (
     <div className="space-y-4">
@@ -143,8 +111,8 @@ export function RunDetailPage({
         onEditPool={() => setShowPool(true)}
         onAskClose={() => setShowClose(true)}
         onSetStatus={(status) => void setStatus(status)}
-        addingFill={openingManual}
-        onAddFill={() => void openManual()}
+        addingFill={addFill.opening}
+        onAddFill={() => void addFill.openFill()}
         onUpload={() => setUploadOpen(true)}
       />
 
@@ -152,22 +120,7 @@ export function RunDetailPage({
 
       <SplitHoldBanner key={panelKey} runId={id} closed={run.status === 'closed'} onChanged={() => { setPanelKey((k) => k + 1); return reload(); }} />
 
-      <Card>
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-          <Stat label={t('statHeld')} value={pv.heldCount} />
-          <Stat label={t('statCash')} value={centsUsd(pv.cashCents)} />
-          <Stat label={t('statExposure')} value={centsUsd(pv.exposureCents)} />
-          <Stat
-            label={t('statRealized')}
-            value={signedCentsUsd(pv.realizedCents)}
-            tone={pnlBadgeTone(toneFor(pv.realizedCents))}
-          />
-          <Stat label={t('statWinRate')} value={percent(pv.winRate)} />
-          <Stat label={t('runDetail.buyGap')} value={gapText(run.buyGapPpm / 10_000, t)} />
-          <Stat label={t('runDetail.sellGap')} value={gapText(run.sellGapPpm / 10_000, t)} />
-          <Stat label={t('runDetail.cutLoss')} value={gapText(run.cutLossPpm / 10_000, t)} />
-        </div>
-      </Card>
+      <RunStats run={run} />
 
       <Card>
         <SectionTitle>{t('runDetail.priceHistoryTitle')}</SectionTitle>
@@ -179,20 +132,7 @@ export function RunDetailPage({
         <BucketBoard buckets={run.state.buckets} ages={run.state.ages} />
       </Card>
 
-      <div className="flex flex-wrap gap-1">
-        {TABS.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => selectTab(item.id)}
-            className={`rounded px-3 py-1.5 text-sm font-medium ${
-              tab === item.id ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted'
-            }`}
-          >
-            {t(item.labelKey)}
-          </button>
-        ))}
-      </div>
+      <RunTabBar tab={tab} onSelect={selectTab} />
 
       <Card>
         {tab === 'orders' && <OrdersPanel runId={id} />}
@@ -223,6 +163,7 @@ export function RunDetailPage({
             costPpm={run.costPpm}
             closedIndexes={run.state.closed.map((c) => c.index)}
             buckets={run.state.buckets}
+            runClosed={run.status === 'closed'}
             onMutated={() => {
               setPanelKey((k) => k + 1);
               void reload();
@@ -234,22 +175,14 @@ export function RunDetailPage({
       </Card>
 
       {showClose && (
-        <Modal title={t('actionClose')} onClose={() => setShowClose(false)}>
-          <p className="mb-4 text-sm">{t('confirmClose')}</p>
-          <div className="flex justify-end gap-2">
-            <Button onClick={() => setShowClose(false)}>{t('cancel')}</Button>
-            <Button
-              variant="danger"
-              busy={busyStatus === 'closed'}
-              onClick={() => {
-                setShowClose(false);
-                void setStatus('closed');
-              }}
-            >
-              {t('confirm')}
-            </Button>
-          </div>
-        </Modal>
+        <CloseRunModal
+          busy={busyStatus === 'closed'}
+          onCancel={() => setShowClose(false)}
+          onConfirm={() => {
+            setShowClose(false);
+            void setStatus('closed');
+          }}
+        />
       )}
 
       {showPool && (
@@ -265,13 +198,16 @@ export function RunDetailPage({
           onSaved={() => void reload()}
         />
       )}
-      {manualOpen && (
-        <FillDialog runId={run.id} costPpm={run.costPpm} initialSide="buy" today={run.today}
-          heldBuckets={heldBucketsOf(run.state.buckets)}
-          mergeableBuckets={mergeableBucketsOf(run.state.buckets, run.state.closed)}
-          emptyBuckets={emptyBucketsOf(run.state.buckets)}
-          onClose={() => setManualOpen(false)}
-          onSaved={() => { setManualOpen(false); setPanelKey((k) => k + 1); void reload(); }} />
+      {addFill.open && (
+        <RunAddFillDialog
+          run={run}
+          onClose={addFill.close}
+          onSaved={() => {
+            addFill.close();
+            setPanelKey((k) => k + 1);
+            void reload();
+          }}
+        />
       )}
       {uploadOpen && (
         <UploadDialog

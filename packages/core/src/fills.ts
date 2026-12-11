@@ -61,9 +61,14 @@ export function advanceDay(state: RunState, maxAgeDays = DEFAULT_MAX_AGE_DAYS): 
   return next
 }
 
+/** The cash, in cents, of `shares` at `price` (myriadths), rounded half up: the one rule of a fill's cost and proceeds. */
+export function tradeValueCents(price: bigint, shares: number): number {
+  return Number(roundDiv(price * BigInt(shares), 100n))
+}
+
 /** The cash, in cents, a buy of `shares` at `price` (myriadths) takes before its fee. */
 export function buyCostCents(price: bigint, shares: number): number {
-  return Number(roundDiv(price * BigInt(shares), 100n))
+  return tradeValueCents(price, shares)
 }
 
 export function applyBuyFill(
@@ -139,7 +144,7 @@ export function addBuyFill(
   nb.buyPrice = roundDiv(bucket.buyPrice * BigInt(bucket.shares) + price * n, total)
   nb.shares = bucket.shares + shares
   nb.buyFeeCents = bucket.buyFeeCents + feeCents
-  next.cashCents -= Number(roundDiv(price * n, 100n)) + feeCents
+  next.cashCents -= tradeValueCents(price, shares) + feeCents
   return next
 }
 
@@ -166,7 +171,7 @@ export function applySellFill(
   }
   const next = clone(state)
   const nb = next.buckets[bucketIndex]!
-  const proceeds = Number(roundDiv(price * BigInt(shares), 100n))
+  const proceeds = tradeValueCents(price, shares)
   if (shares === bucket.shares) {
     const closedEntry: ClosedBucket = {
       index: bucket.index,

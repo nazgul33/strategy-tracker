@@ -1,5 +1,5 @@
 # IB: Web pages
-Scope: the Infinite Buying pages of the web app (the runs list, the run page with its banners, summary, Orders panel and tabs, the Corrections tab, the IB Pending page), closing or pausing a run, the words of a take-profit seen in a candle, the expected-split banner, and an index of every IB web component with the section that owns its rule. The Fills tab, the fill dialog's warnings, the cycle-end question and the Pending tab are in [web-entries.md](web-entries.md).
+Scope: the Infinite Buying pages of the web app (the runs list, the run page with its banners, summary, Orders panel and tabs, the Corrections tab, the IB Pending page), closing or pausing a run, the words of a take-profit seen in a candle, the expected-split banner. The index of every IB web component is [web-index.md](web-index.md). The Fills tab, the fill dialog's warnings, the cycle-end question and the Pending tab are in [web-entries.md](web-entries.md).
 Read with: [web-entries.md](web-entries.md), [pending.md](pending.md), [settles.md](settles.md), [assumed.md](assumed.md), [api.md](api.md), [api-more.md](api-more.md).
 Main code: `apps/web/src/pages/IbRuns.tsx`, `apps/web/src/pages/IbRun.tsx`, `apps/web/src/pages/IbPending.tsx`, `apps/web/src/components/ib/`, `apps/web/src/api.ib.ts`, `apps/web/src/i18n/en.json`
 
@@ -72,46 +72,3 @@ Each reads the run again, and the buttons stay off until it has. After any of th
 `#/ib/pending` (`IbPendingPage`) lists, from the runs list, every IB run with either of [the counts](pending.md#the-counts) above 0, closed ones included (a run closed on a day whose orders went out keeps that day assumed): its name and ticker, a link to `#/ib/<id>?tab=pending`, and the lines `ib.pendingRunLine` and `ib.waitingRunLine`. The days are settled and the rows confirmed on the run's Pending tab. "Nothing is waiting: ..." (`ib.pendingPage.empty`) when no run has either. Its "Upload screenshot" hands the screenshot in for the strategy `ib`; after an upload, or "Go to pending", the page reads the runs again.
 - Code: `apps/web/src/pages/IbPending.tsx` (`IbPendingPage`)
 - Tests: `apps/web/src/pages/IbPending.test.tsx`, `apps/web/src/pages/IbPendingUpload.test.tsx`
-
-## Component index
-Under `apps/web/src/components/ib/` unless a path is given; the rule column links the section that owns it.
-
-| File | What it shows or does | Rule |
-| --- | --- | --- |
-| `apps/web/src/pages/IbRuns.tsx` | The runs list and the create dialog | [The runs list](#the-runs-list) |
-| `apps/web/src/pages/IbRun.tsx`, `IbClosedRecord.tsx` | The run page; the closed run's date line | [The run page](#the-run-page), [closed](#a-closed-run-on-the-page) |
-| `apps/web/src/pages/IbPending.tsx` | The IB Pending page | [The IB Pending page](#the-ib-pending-page) |
-| `apps/web/src/pages/IbSim.tsx`, `apps/web/src/pages/IbSimRun.tsx` | The simulator's form and result page | [sim.md](sim.md#the-form-page) |
-| `IbCreateForm.tsx`, `IbSettingsFields.tsx` | The create form; the settings fields it shares with the simulator | [The runs list](#the-runs-list), [the fields](reverse.md#the-fields-on-the-web) |
-| `IbSettingsModal.tsx`, `ibSettingsBody.ts`, `IbReverseChoice.tsx` | The settings dialog, its body and the flip question | [reverse.md](reverse.md#the-question-in-the-settings-modal) |
-| `ReverseAboveField.tsx`, `ReverseOnPriceField.tsx`, `reverseText.ts` | The threshold field, the price-trigger box, the threshold text | [reverse.md](reverse.md#the-fields-on-the-web) |
-| `IbReverseLine.tsx` | The threshold line and Take back under the summary | [reverse.md](reverse.md#the-run-details-reverse-and-the-summary-line) |
-| `IbSummary.tsx` | The cycle line and the stats | [The summary](#the-summary) |
-| `IbOrdersPanel.tsx`, `IbOrderTable.tsx` | The day's orders, notes and buttons; the order table | [The Orders panel](#the-orders-panel) |
-| `IbExplain.tsx`, `explainText.ts` | The explanation steps, worded | [Words of a price seen in a candle](#words-of-a-price-seen-in-a-candle) |
-| `ibSeenText.ts` | Where a take-profit's price was seen | [Words of a price seen in a candle](#words-of-a-price-seen-in-a-candle) |
-| `ibText.ts`, `ibEntryText.ts` | Shared words: modes, blocks, kinds, remarks; fills and corrections | [The runs list](#the-runs-list), [The Corrections tab](#the-corrections-tab) |
-| `IbFillsPanel.tsx`, `IbFillDialog.tsx`, `ibFillChecks.ts` | The Fills tab and the fill dialog | [The Fills tab](web-entries.md#the-fills-tab-and-the-fill-dialog) |
-| `ibFillWarning.ts`, `useFillWrite.tsx`, `IbEarlyLossStep.tsx` | The fill dialog's warnings, writes and early-sale step | [The fill dialog's warnings](web-entries.md#the-fill-dialogs-warnings) |
-| `useCycleEndAccept.tsx`, `IbCycleEndDialog.tsx`, `cycleEndText.ts` | The cycle-end warning and the worded write errors | [A write that can end a cycle](web-entries.md#a-write-that-can-end-a-cycle) |
-| `IbPendingPanel.tsx`, `ibAssumedText.ts` | The Pending tab: assumed days and the settles | [The Pending tab](web-entries.md#the-pending-tab-assumed-days-and-the-settles) |
-| `IbAssumedDialog.tsx`, `IbAssumedLine.tsx`, `IbAssumedOrders.tsx` | "Edit and book", its lines and its orders with their marks | [settles.md](settles.md#edit-and-book), [the dialog's orders](web-entries.md#edit-and-book-lists-every-order-of-the-day), [a fill's place](settles.md#how-each-path-sets-a-fills-place) |
-| `IbAssumedDayTable.tsx` | An assumed day's orders with their outcomes (also a sim day) | [Words of a price seen in a candle](#words-of-a-price-seen-in-a-candle) |
-| `IbSettleUndo.tsx` | The last settle and its Undo | [settles.md](settles.md#the-undo-on-the-web) |
-| `IbPendingRows.tsx`, `ibPendingRowText.ts` | The waiting rows by day and what a confirm does | [The Pending tab says what a confirm does](web-entries.md#the-pending-tab-says-what-a-confirm-does) |
-| `IbPendingRowTable.tsx`, `IbPendingRowDialog.tsx` | A day's waiting rows; the edit dialog | [A waiting row's cells](web-entries.md#a-waiting-rows-cells-and-its-edit-dialog) |
-| `useIbPendingActions.ts`, `IbConfirmAllSummary.tsx` | Confirm, reject, "Confirm all" and its summary | [Confirm on the web](web-entries.md#confirm-reject-and-confirm-all-on-the-web) |
-| `useKeepAsk.ts` | The keep question's state | [vision-review.md](vision-review.md#the-keep-question-on-the-pending-tab) |
-| `IbCorrectionsPanel.tsx`, `IbCashDialog.tsx` | The Corrections tab; the cash adjustment | [The Corrections tab](#the-corrections-tab), [cash corrections](writes.md#cash-corrections) |
-| `IbSplitDialog.tsx` | A split entered by hand, with the replace step | [splits.md](splits.md#replacing-an-earlier-answer) |
-| `IbManualDialog.tsx` | "Fix shares and price" | [split-fix-shares.md](split-fix-shares.md#the-dialog-and-what-answers-a-split) |
-| `IbHoldBanner.tsx` | The split-hold banner and its three answers | [split-holds.md](split-holds.md#the-holds-view) |
-| `IbExpectedSplitBanner.tsx` | The expected-split banner | [The expected-split banner](#the-expected-split-banner) |
-| `IbSplitBanner.tsx` | The assumed splits and their answers | [split-holds.md](split-holds.md#the-books-block-and-ib-split-answer-first), [splits.md](splits.md#answering-a-split) |
-| `IbSplitMergeBanner.tsx` | A pair of splits to decide | [splits.md](split-pairs.md#the-owner-decides-a-pair) |
-| `IbSplitMismatchLine.tsx` | An answer whose ratio is not the recorded one | [splits.md](splits.md#ratio-mismatch) |
-| `splitErrText.ts` | A refusal that names runs | [splits.md](splits.md#other-runs-on-the-ticker) |
-| `IbRunCyclesPanel.tsx`, `IbRunDayDetail.tsx`, `ibCycleText.ts` | The Cycles tab and a day's detail | [cycle-view.md](cycle-view.md#the-cycles-tab) |
-| `IbLogEntry.tsx`, `IbLogState.tsx`, `IbLogCheckResult.tsx` | A logged row: its state, orders, check button and result | [cycle-view.md](cycle-view.md#a-days-detail-on-the-web), [day-log.md](day-log.md#the-log-check) |
-| `cycles/` (`IbCycleTable`, `IbCycleDayTable`, `cycleText`) | The cycle and day tables a run and a sim share | [cycle-view.md](cycle-view.md#the-shared-cycle-and-day-tables) |
-| `sim/` (`IbSimCycleTable`, `IbSimDayDetail`, `IbSimPrepare`, `ibSimErrors`, `ibSimForm`, `ibSimText`) | The simulator's tables, popup, checks and words | [sim.md](sim.md#the-web-files) |

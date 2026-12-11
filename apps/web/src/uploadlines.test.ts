@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import { ApiError, NetworkError } from './api';
 import type { CaptureConflictDto, CaptureEventDto, CapturePendingRowDto, VisionInUseDto } from './api';
 import { lookup } from './i18n/catalog';
-import { captureEventLines, uploadErrorLines, uploadItemLines, wantsPending } from './uploadlines';
+import { captureEventLines, uploadErrorLines, uploadItemLines, uploadRetryable, wantsPending } from './uploadlines';
 
 const t = (k: string, p?: Record<string, string | number>) => lookup('en', k, p);
 
@@ -53,7 +53,7 @@ describe('captureEventLines', () => {
       t,
     );
     expect(view(lines)).toEqual([
-      { tone: 'ok', depth: 0, text: 'NVDA → run #7: 2 waiting in Pending', href: '#/mr/7' },
+      { tone: 'ok', depth: 0, text: 'NVDA → run #7: 2 waiting in Pending', href: '#/mr/7?tab=pending' },
       { tone: 'ok', depth: 1, text: 'Buy 10 @ $131.20 on 2026-11-23', href: undefined },
       { tone: 'ok', depth: 1, text: 'Sell 10 @ $134.05 on 2026-11-23', href: undefined },
       { tone: 'warn', depth: 2, text: 'No trade date was read, so 2026-11-23 was used — check it in Pending.', href: undefined },
@@ -72,7 +72,7 @@ describe('captureEventLines', () => {
     const lines = captureEventLines(outcome({ pending: [row()], bookedEarlier: true }), t);
     expect(view(lines)).toEqual([
       { tone: 'warn', depth: 0, text: 'Fills from this image were already confirmed earlier — the rows below may be duplicates. Check before confirming.', href: undefined },
-      { tone: 'ok', depth: 0, text: 'NVDA → run #7: 1 waiting in Pending', href: '#/mr/7' },
+      { tone: 'ok', depth: 0, text: 'NVDA → run #7: 1 waiting in Pending', href: '#/mr/7?tab=pending' },
       { tone: 'ok', depth: 1, text: 'Buy 10 @ $131.20 on 2026-11-23', href: undefined },
     ]);
     // Without pending rows there is nothing the warning could be about.
@@ -98,7 +98,7 @@ describe('captureEventLines', () => {
     expect(view(mixed).slice(0, 3)).toEqual([
       { tone: 'warn', depth: 0, text: 'Conflicts — these were not booked:', href: undefined },
       { tone: 'warn', depth: 0, text: 'Buy 5 NVDA on 2026-11-20 — read $130.00, but pending row #44 has $129.50. Resolve that row first.', href: undefined },
-      { tone: 'ok', depth: 0, text: 'NVDA → run #7: 1 waiting in Pending', href: '#/mr/7' },
+      { tone: 'ok', depth: 0, text: 'NVDA → run #7: 1 waiting in Pending', href: '#/mr/7?tab=pending' },
     ]);
   });
 
@@ -255,6 +255,37 @@ describe('uploadErrorLines', () => {
       uploadItemLines({ events: [{ type: 'no-run', ticker: 'AAPL', strategy: 'mr' }, { type: 'ambiguous', ticker: 'TSLA', strategy: 'vr' }] }, t).map((l) => l.text),
     ).toEqual(['AAPL: no active MR run.', 'TSLA: several active VR runs — open the run you mean and upload from its page.']);
     expect(uploadItemLines({}, t)).toEqual([]);
+  });
+});
+
+describe('uploadItemLines for a file that was not sent', () => {
+  test('says so', () => {
+    expect(uploadItemLines({ state: 'unsent' }, t).map((l) => ({ tone: l.tone, text: l.text }))).toEqual([
+      { tone: 'info', text: 'Not sent — the upload was stopped before this file.' },
+    ]);
+  });
+});
+
+describe('uploadRetryable', () => {
+  const timeout: CaptureEventDto = { type: 'bad-extract', reason: 'http', detail: 'vision timed out', vision: VISION };
+
+  test('a dropped connection, a server error, a malformed answer and a vision timeout can be sent again', () => {
+    expect(uploadRetryable({ error: new NetworkError('Failed to fetch') })).toBe(true);
+    expect(uploadRetryable({ error: new ApiError(502, 'http-502') })).toBe(true);
+    expect(uploadRetryable({ error: new ApiError(500, 'http-500') })).toBe(true);
+    expect(uploadRetryable({ error: new ApiError(200, 'http-200') })).toBe(true);
+    expect(uploadRetryable({ events: [timeout] })).toBe(true);
+  });
+
+  test('a refusal the service gave as a reply, a setup problem and a read file cannot', () => {
+    expect(uploadRetryable({ error: new ApiError(422, 'image-too-large') })).toBe(false);
+    expect(uploadRetryable({ error: new ApiError(413, 'image-too-large') })).toBe(false);
+    expect(uploadRetryable({ error: new ApiError(401, 'unauthorized') })).toBe(false);
+    expect(uploadRetryable({ error: new ApiError(503, 'vision-not-configured') })).toBe(false);
+    expect(uploadRetryable({ events: [{ type: 'bad-extract', reason: 'http', detail: 'status 401', vision: VISION }] })).toBe(false);
+    expect(uploadRetryable({ events: [outcome('duplicate')] })).toBe(false);
+    expect(uploadRetryable({ events: [] })).toBe(false);
+    expect(uploadRetryable({ state: 'unsent' })).toBe(false);
   });
 });
 
