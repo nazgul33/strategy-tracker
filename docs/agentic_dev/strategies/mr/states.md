@@ -81,7 +81,7 @@ stateDiagram-v2
 | --- | --- | --- | --- |
 | (none) | `open` | the morning plan writes the day's orders, dated today, with the aged state in one transaction | `planRun`, `saveStateWithOrders` |
 | `open` | `stale` | the next morning's roll: every `open` order dated before today ([stale orders](engine.md#stale-orders)) | `rollStale`, `markStale` |
-| `open` or `stale` | `filled` | a buy booked on its date flips the run's first `buy_loc` of that date; a sell that empties its bucket flips the order it was attributed to ([the order that flips](booking.md#the-order-that-flips)) | `bookUnlocked`, `retireLegs` |
+| `open` or `stale` | `filled` | a buy booked on its date flips the run's first `buy_loc` of that date; a sell that empties its bucket flips the order it was attributed to ([the order that flips](booking-orders.md#the-order-that-flips)) | `bookUnlocked`, `retireLegs` |
 | `open` | `cancelled` | the owner's cancel with a reason ([cancelling an order](engine.md#cancelling-an-order)) | `cancelOrder` |
 | `open` or `stale` | `cancelled` | a sell, an edit or a delete empties the order's bucket: reason `broker-filled` after a sell, `other` after a removed buy ([retiring the legs](booking.md#retiring-the-legs-of-an-emptied-bucket)) | `retireLegs` |
 
@@ -209,7 +209,7 @@ stateDiagram-v2
 | `CaptureOutcome` | `duplicate`, `rejected`, `{ pending }`, `{ pending, conflicts }`, `{ conflicts }` | what a take-in did ([what Telegram says about a capture](capture.md#what-telegram-says-about-a-capture)) |
 | `ConflictCorrection.status` | `open`, `dismissed`, `fill-gone` | what a conflict with a booked fill did |
 | `SellOrderType` | `target`, `stop`, `market`, `unknown` | [a sell's order type](booking.md#a-sells-order-type) |
-| `AttributionRule` | `order-price`, `ordered-shares`, `shares`, `price`, `older` | [the attribution notice](booking.md#the-attribution-notice) |
+| `AttributionRule` | `order-price`, `ordered-shares`, `shares`, `price`, `older` | [the attribution notice](booking-orders.md#the-attribution-notice) |
 | `MorningResult` | `weekend`, `closed`, `conflict`, `data-error`, `sent` | [the morning pipeline](engine.md#the-morning-pipeline) |
 | `SimEvent` | `fill`, `skipped` (reason `stop-preempted` or `insufficient-cash`) | [the fill model](sim.md#the-fill-model) |
 - Code: `apps/server/src/db/schema.ts` (`strategyRuns`, `mrBuckets`, `mrOrders`, `mrFills`, `mrPendingFills`, `mrVisionReviews`, `mrFillCorrections`, `captures`, `mrLedger`, `mrSimRuns`), `apps/server/src/domain/repo-types.ts` (`FillSource`, `CaptureStatus`, `FeeOverrideKind`), `apps/server/src/domain/booking.ts` (`CaptureOutcome`), `apps/server/src/domain/capture-dedup.ts` (`ConflictCorrection`), `apps/server/src/domain/order-type.ts` (`SellOrderType`), `apps/server/src/domain/sell-match.ts` (`AttributionRule`), `apps/server/src/pipeline/day.ts` (`MorningResult`), `apps/server/src/sim/sim.ts` (`SimEvent`)

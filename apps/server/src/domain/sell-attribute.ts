@@ -76,7 +76,7 @@ function decideAmong(cands: Pair[], state: RunState, input: SellInput, ev: Order
     ...others.filter((p) => !isPrice(p)).sort(byBucket),
   ].map((p) => p.leg)
   const attribution: SellAttribution | null = others.length && !quiet
-    ? { shares: input.shares, price: input.price, rule, chosen: chosen.leg, alternatives }
+    ? { shares: input.shares, price: input.price, rule, chosen: chosen.leg, alternatives, ...(rule === 'order-price' || rule === 'ordered-shares' ? { order: { price: ev.orderPrice, shares: ev.orderedShares } } : {}) }
     : null
   return { bucketIdx: chosen.order.bucketIdx, orderId: chosen.order.id, attribution }
 }

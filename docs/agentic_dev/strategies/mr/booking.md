@@ -47,12 +47,6 @@ A sell confirmed from a screenshot carries what the screen said about its order:
 - Tests: `apps/server/test/order-type.test.ts`, `apps/server/test/booking-order-type.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-23-order-type-attribution-and-future-dated-fills-design.md` (3. Order type)
 
-## What a booked fill remembers
-A sell booked from a screenshot (a pending confirm, web or Telegram) stores on its `mr_fills` row the classified type (`order_type`: `target`, `stop`, `market` or `unknown`), the order price (`order_price`, myriadths) and the ordered shares (`ordered_shares`) it was booked with, after any override of the row (an override changes the fill's shares, price, date or bucket, never the screenshot's order values). A manual fill, a seed, a buy and any fill booked before migration 0045 store null in all three; null reads as an unknown type with no values. An edit (`PUT /api/runs/:id/fills/:fillId`) leaves them as they are. They are read by the edit path only ([The order that flips](#the-order-that-flips)) and by the attribution notice's values ([The attribution notice](#the-attribution-notice)).
-- Code: `apps/server/src/db/schema.ts` (`mrFills`), `apps/server/src/domain/booking.ts` (`bookUnlocked`), `apps/server/src/domain/order-type.ts` (`evidenceOfFill`), `apps/server/src/domain/repo-types.ts` (`FillRow`)
-- Tests: `apps/server/test/booking-fill-order-type.test.ts`, `apps/server/test/db.test.ts`
-- Spec: `docs/superpowers/specs/2026-11-23-order-type-attribution-and-future-dated-fills-design.md` (4, the follow-up #102)
-
 ## Which bucket a sell belongs to
 `attributeSell` decides. The pool is the run's sell-side orders dated the fill's trade date with status `open` or `stale`; an order covers the fill when its bucket is not empty and holds at least the fill's shares; it fits when it is a `sell_loc` and the fill price is at or above its limit, a `stop_sell` and the price is at or below its trigger, or a `market_sell`. First match wins:
 - A. The operator gave a bucket: that bucket, with no notice; `applySellFill` checks it (`bucket-not-found`, `bucket-not-held`, `too-many-shares`).
@@ -74,24 +68,10 @@ In case B the candidates are narrowed step by step, and a step that would leave 
 4. Fill price: for a target or a stop, the candidates whose limit or trigger is nearest the fill price.
 5. Older bucket: the earliest bucket buy date, then the lowest bucket index, then the lowest order id.
 
-The fill books to the bucket of the order left, and that order is the one that flips when the fill empties its bucket.
+The fill books to the bucket of the order left, and that order is the one that flips when the fill empties its bucket ([The order that flips](booking-orders.md#the-order-that-flips)).
 - Code: `apps/server/src/domain/sell-attribute.ts` (`decideAmong`)
 - Tests: `apps/server/test/sell-attribute-cases.test.ts`, `apps/server/test/sell-matching.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-23-order-type-attribution-and-future-dated-fills-design.md` (4, case B)
-
-## The order that flips
-In case B it is the order left after step 5. In cases A, C and D, when the fill's type is known and the decided bucket has a pool order of that kind, that order flips whether or not its price fits (a stop can fill a little past its trigger); among several, the one sized like the ordered shares, then the one sized like the fill, then the lowest id. With a known type and no such order nothing flips, so every open leg of an emptied bucket is cancelled and announced. For an unknown type it is the pick of `matchForcedLeg` among the bucket's pool orders that fit the price: exactly one sized like the fill, else the nearest price leg (`sell_loc` before `stop_sell` on a tie, then bucket, then id), else a `market_sell`; none: nothing flips.
-
-The edit path asks the same question of the stored fill (`flippedOrderOf`, which is `flippedOrder` over the bucket's pool): a booked fill keeps the type and the two order values it was booked with ([What a booked fill remembers](#what-a-booked-fill-remembers)), so a stop-typed fill that printed a little above its trigger still flips the stop when an edit empties its bucket. A fill with no stored type (a manual fill, a seed, a fill booked before the columns existed) takes the price fit of `matchForcedLeg`.
-- Code: `apps/server/src/domain/sell-attribute.ts` (`flippedOrder`, `flippedOrderOf`), `apps/server/src/domain/sell-match.ts` (`matchForcedLeg`), `apps/server/src/domain/recompute.ts` (`rebookFillUnlocked`)
-- Tests: `apps/server/test/sell-attribute.test.ts`, `apps/server/test/sell-bucket-override.test.ts`, `apps/server/test/booking-fill-order-type.test.ts`
-- Spec: `docs/superpowers/specs/2026-11-23-order-type-attribution-and-future-dated-fills-design.md` (4, Amendments)
-
-## The attribution notice
-In case B, when a candidate on another bucket existed, the booking sends `sell-attributed`: the chosen leg, the other candidates (price legs nearest the fill price first, then market legs by bucket, joined with "; ") and the step that decided (`rule`: the first of `order-price`, `ordered-shares`, `shares` and `price` whose kept candidates lie in one bucket, else `older`). It stays quiet for a target whose order-price step left one bucket whose limit equals the order price exactly (several targets filling at one close). A stop or a market sell with candidates on more than one bucket always sends it. Cases A, C, C-market and D never send it.
-- Code: `apps/server/src/domain/sell-attribute.ts` (`decideAmong`), `apps/server/src/wire/booking-notifier.ts` (`makeBookingNotifier`)
-- Tests: `apps/server/test/sell-attribution.test.ts`, `apps/server/test/booking-sell-notify.test.ts`, `apps/server/test/booking-notifier.test.ts`
-- Spec: `docs/superpowers/specs/2026-11-23-order-type-attribution-and-future-dated-fills-design.md` (4, The attribution notice)
 
 ## A partial sell
 A sell that leaves shares in its bucket cancels nothing and leaves its order as it was (`open` or `stale`), so the rest of that leg stays a candidate for a later fill. The next morning rolls an open one to `stale`, and the plan re-sizes the bucket's legs to the shares left.
@@ -134,7 +114,7 @@ A trade date must be a real calendar date written `YYYY-MM-DD`: the exact shape,
 - Spec: `docs/superpowers/specs/2026-11-23-order-type-attribution-and-future-dated-fills-design.md` (6)
 
 ## Notices after a change to the fills
-`notifyBookingOutcome` runs once the run lock is released, in this order: the attribution notice, one `sibling-cancelled` per cancelled order (`sibling-cancelled-market` without a limit for a market sell), then one `buy-removed-cancelled` per order a deleted buy left (`buy-removed-cancelled-market` likewise). Each names the run as `Run #<id> <ticker>` (`?` for the ticker when the run is gone or its lookup failed). Delivery is `broadcastNotice` ([notices.md](../../shared/notices.md)). Each failure is logged and swallowed on its own, so a notice never fails or undoes the change; the routes that change fills build their deps with `fillBookingDeps` so they carry the notifier.
+`notifyBookingOutcome` runs once the run lock is released, in this order: the attribution notice ([The attribution notice](booking-orders.md#the-attribution-notice)), one `sibling-cancelled` per cancelled order (`sibling-cancelled-market` without a limit for a market sell), then one `buy-removed-cancelled` per order a deleted buy left (`buy-removed-cancelled-market` likewise). Each names the run as `Run #<id> <ticker>` (`?` for the ticker when the run is gone or its lookup failed). Delivery is `broadcastNotice` ([notices.md](../../shared/notices.md)). Each failure is logged and swallowed on its own, so a notice never fails or undoes the change; the routes that change fills build their deps with `fillBookingDeps` so they carry the notifier.
 - Code: `apps/server/src/domain/booking-notify.ts` (`notifyBookingOutcome`), `apps/server/src/wire/booking-notifier.ts` (`makeBookingNotifier`), `apps/server/src/http/booking-deps.ts` (`fillBookingDeps`)
 - Tests: `apps/server/test/booking-notifier.test.ts`, `apps/server/test/http-sibling-notify.test.ts`
 - Spec: `docs/superpowers/decisions/2026-11-22-followup-issues.md` (rulings 6, Plan B)
