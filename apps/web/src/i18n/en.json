@@ -1028,6 +1028,8 @@
   "seedCashInvalid": "Seed cash must be a whole number of cents, at least 0.",
   "seedCashRequired": "Enter the total seed cash.",
   "seedFilledOn": "Filled on",
+  "seedPoolConfirm": "Pool will be set to {pool} = cash {cash} + holdings at cost {cost} (you entered {entered}). Create the run?",
+  "seedPoolTitle": "Confirm the pool",
   "seedRemoveRow": "Remove",
   "seedShares": "Shares",
   "seedTitle": "Opening positions (optional)",

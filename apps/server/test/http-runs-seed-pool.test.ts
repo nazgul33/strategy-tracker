@@ -67,6 +67,18 @@ describe('POST /api/runs with a seed: the pool is cash + holdings at cost', () =
     expect(f.states.get(id)!.cashCents).toBe(51000)
   })
 
+  test('a seeded create still needs a valid body pool: 0 or missing answers 400 invalid poolCents', async () => {
+    const { create } = await setup()
+    for (const body of [
+      { name: 'r1', ticker: 'AAPL', costPpm: 0, poolCents: 0, seed },
+      { name: 'r1', ticker: 'AAPL', costPpm: 0, seed },
+    ]) {
+      const res = await create(body)
+      expect(res.status).toBe(400)
+      expect(await res.json()).toEqual({ error: 'invalid poolCents' })
+    }
+  })
+
   test('without a seed the answer carries the body pool', async () => {
     const { create } = await setup()
     const res = await create({ name: 'r1', ticker: 'AAPL', costPpm: 0, poolCents: 1234 })
