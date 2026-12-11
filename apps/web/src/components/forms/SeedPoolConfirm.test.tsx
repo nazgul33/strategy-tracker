@@ -54,14 +54,16 @@ async function click(btn: HTMLButtonElement) {
 }
 
 describe('CreateRunForm: the seeded pool confirm', () => {
+  let createRoute: { method: 'POST'; url: string; status: number; json: unknown };
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
 
   beforeEach(() => {
     resetDefaultCostMemo();
+    createRoute = { method: 'POST', url: '/api/runs', status: 201, json: { id: 7, poolCents: 55000 } };
     stub = installFetchStub([
       { url: '/api/settings', json: { visionBaseUrl: '', visionModel: '', digestLang: 'en', hasVisionApiKey: false, defaultCostPpm: 700 } },
-      { method: 'POST', url: '/api/runs', status: 201, json: { id: 7, poolCents: 55000 } },
+      createRoute,
     ]);
     container = document.createElement('div');
     document.body.appendChild(container);
@@ -173,6 +175,20 @@ describe('CreateRunForm: the seeded pool confirm', () => {
       await Promise.resolve();
     });
     expect(stub.length).toBe(1);
+  });
+
+  it('a failed create frees the guard: the next press posts again', async () => {
+    createRoute.status = 500;
+    createRoute.json = { error: 'boom' };
+    await fill({ pool: '10000', cash: '', rows: [] });
+    await click(buttonIn(document, 'Create'));
+    expect(stub.length).toBe(1);
+    expect(document.body.textContent).not.toContain('Run #7 started');
+    createRoute.status = 201;
+    createRoute.json = { id: 7, poolCents: 1_000_000 };
+    await click(buttonIn(document, 'Create'));
+    expect(stub.length).toBe(2);
+    expect(document.body.textContent).toContain('Run #7 started');
   });
 
   it('a create without a seed posts at once with no confirm', async () => {
