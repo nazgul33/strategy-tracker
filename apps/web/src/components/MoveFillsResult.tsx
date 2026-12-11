@@ -9,7 +9,7 @@ export function MoveFillsResult({ moved, onClose }: { moved: MovedFills; onClose
   return (
     <Modal title={t('move.resultTitle')} onClose={onClose}>
       <div className="space-y-2" data-testid="moveResult">
-        <p className="text-sm">{t('move.result', { n: moved.moved, from: moved.from + 1, to: moved.to + 1 })}</p>
+        <p className="text-sm">{t(moved.moved === 1 ? 'move.resultOne' : 'move.result', { n: moved.moved, from: moved.from + 1, to: moved.to + 1 })}</p>
         {moved.deltaCents !== 0 && <RecalcSummary result={{ deltaCents: moved.deltaCents }} />}
       </div>
       <div className="mt-4 flex justify-end">

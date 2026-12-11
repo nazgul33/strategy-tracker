@@ -113,12 +113,21 @@ describe('FillsPanel: move fills', () => {
     expect(byTestId('moveFrom')).toBeNull();
     const text = byTestId('moveResult')?.textContent ?? '';
     expect(text).toBe(
-      'Moved 1 fills from bucket 1 to bucket 3. Orders were not changed: cancel or add orders by hand if they no longer fit.',
+      'Moved 1 fill from bucket 1 to bucket 3. Orders were not changed: cancel or add orders by hand if they no longer fit.',
     );
     expect(mutated).toBe(0);
     await click(byTestId('moveResultOk'));
     expect(mutated).toBe(1);
     expect(byTestId('moveResult')).toBeNull();
+  });
+
+  it('a move of several fills says how many', async () => {
+    answer = { ok: true, moved: 2, deltaCents: 0 };
+    await render();
+    await click(document.getElementById('fillMove-3'));
+    await choose('moveTo', '2');
+    await click(byTestId('moveSubmit'));
+    expect(byTestId('moveResult')?.textContent).toContain('Moved 2 fills from bucket 1 to bucket 3.');
   });
 
   it('a move that booked cash adds the cash-off wording of an edit', async () => {
@@ -128,7 +137,7 @@ describe('FillsPanel: move fills', () => {
     await choose('moveTo', '2');
     await click(byTestId('moveSubmit'));
     const text = byTestId('moveResult')?.textContent ?? '';
-    expect(text).toContain('Moved 1 fills from bucket 1 to bucket 3.');
+    expect(text).toContain('Moved 1 fill from bucket 1 to bucket 3.');
     expect(text).toContain('Cash was off by -$2.50');
   });
 

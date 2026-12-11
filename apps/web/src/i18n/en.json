@@ -841,6 +841,7 @@
   "move.note": "Only the books move. Orders are not changed.",
   "move.open": "Move fills",
   "move.result": "Moved {n} fills from bucket {from} to bucket {to}. Orders were not changed: cancel or add orders by hand if they no longer fit.",
+  "move.resultOne": "Moved 1 fill from bucket {from} to bucket {to}. Orders were not changed: cancel or add orders by hand if they no longer fit.",
   "move.resultTitle": "Fills moved",
   "move.row": "Move…",
   "move.submit": "Move",
