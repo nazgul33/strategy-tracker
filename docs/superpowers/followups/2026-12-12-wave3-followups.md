@@ -11,7 +11,7 @@ Agent docs: [Seeding a run](../../agentic_dev/strategies/mr/booking.md#seeding-a
 
 ## Deferred
 
-- `apps/web/src/components/forms/CreateRunForm.tsx` is about 306 lines, over the ~300-line convention; split it by responsibility (the seed fields and the create request).
+- `apps/web/src/components/forms/CreateRunForm.tsx` is about 310 lines, over the ~300-line convention; split it by responsibility (the seed fields and the create request).
 - `addBuyFill` and `applySellFill` round inline; the rounding is not one shared helper.
 - The create form's `post` has no busy guard inside it: a second press while a request runs is stopped by the button's `disabled` only.
 - `MAX_PART` in `apps/web/src/components/SplitRatioFields.tsx` duplicates `MAX_SPLIT_PART` in `packages/market-data/src/provider.ts`; share the one constant.
