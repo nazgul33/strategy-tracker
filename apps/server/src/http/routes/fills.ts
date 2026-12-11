@@ -6,10 +6,7 @@ import { rebookFill, deleteFill, recalcRunState } from '../../domain/recompute'
 import type { HttpDeps } from '../app'
 import { fillBookingDeps } from '../booking-deps'
 import { parseId } from '../params'
-import { isSplitConflict } from '../split-conflict'
-
-// A refusal the owner can only wait out or answer first (a split hold, a closed run) is a 409; the rest is a 422.
-const refusalStatus = (e: DomainError): 409 | 422 => (isSplitConflict(e) || e.kind === 'run-closed' ? 409 : 422)
+import { refusalStatus } from '../split-conflict'
 
 // Editing captured fills and recalculating state. Auth is already handled by the
 // app-level middleware. All routes only call domain functions; the domain persists state itself.

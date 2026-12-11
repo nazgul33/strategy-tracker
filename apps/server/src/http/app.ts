@@ -84,6 +84,7 @@ export interface HttpDeps {
 import { runsRouter } from './routes/runs'
 import { runSplitsRouter } from './routes/run-splits'
 import { fillsRouter } from './routes/fills'
+import { orderCancelRouter } from './routes/order-cancel'
 import { pendingRouter } from './routes/pending'
 import { correctionsRouter } from './routes/corrections'
 import { settingsRouter } from './routes/settings'
@@ -119,6 +120,7 @@ export function createApp(deps: HttpDeps): Hono {
   app.route('/api', runsRouter(deps))
   app.route('/api', runSplitsRouter(deps))
   app.route('/api', fillsRouter(deps))
+  app.route('/api', orderCancelRouter(deps))
   app.route('/api', pendingRouter(deps))
   app.route('/api', visionReviewRouter(deps))
   app.route('/api', correctionsRouter(deps))

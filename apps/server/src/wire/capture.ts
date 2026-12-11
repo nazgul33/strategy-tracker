@@ -45,6 +45,7 @@ const CONFIRM_ERROR_KEYS: Record<string, string> = {
   'choose-bucket': 'confirm-err-choose-bucket',
   'split-held': 'confirm-err-split-held',
   'split-answered': 'confirm-err-split-answered',
+  'run-closed': 'confirm-err-run-closed',
 };
 
 export interface CaptureRepos extends RepoSurface, VrRepos, IbRepos {
@@ -92,6 +93,9 @@ export function makeCaptureHandlers(deps: CaptureDeps) {
     switch (event.type) {
       case 'unknown-run':
         await deps.send(chatId, t('unknown-run', lang, { id: event.id }));
+        return;
+      case 'run-closed':
+        await deps.send(chatId, t('capture-run-closed', lang, { id: event.runId, ticker: event.ticker }));
         return;
       case 'bad-extract':
         await tellBadExtract(chatId, event);

@@ -2,7 +2,7 @@ import { parseUsd, type ISODate } from '@st/core'
 import { formatUsd } from '@st/core/money'
 import { bookUnlocked, finalFeeCents, type BookingDeps, type FillBookingDeps } from './booking'
 import { withRunLock } from './run-lock'
-import { requireRun } from './require-run'
+import { requireOpenRun } from './require-run'
 import { notifyBookingOutcome } from './booking-notify'
 import { evidenceOf } from './order-type'
 import { resolveReview } from './vision-review'
@@ -54,7 +54,8 @@ export async function confirmPendingFill(pendingId: number, overrides: ConfirmOv
     const pending = pendingList.find((p) => p.id === pendingId)
     if (!pending) throw new Error('pending-not-found-or-not-pending')
 
-    const run = await requireRun(repos, pending.runId)
+    // a closed run is a record: its rows can be rejected, not booked
+    const run = await requireOpenRun(repos, pending.runId)
     if (pending.ticker !== run.ticker) throw new Error('ticker-mismatch')
     const priceStr = overrides?.price ?? formatUsd(pending.price)
     const shares = overrides?.shares ?? pending.shares

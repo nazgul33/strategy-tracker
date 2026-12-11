@@ -41,7 +41,7 @@ describe('run status writes take the run lock', () => {
     expect([status(a), status(b)]).toEqual(['active', 'active'])
     release()
     const res = await bulk
-    expect([res.status, await res.json()]).toEqual([200, { updated: 2 }])
+    expect([res.status, await res.json()]).toEqual([200, { updated: 2, cancelledOrders: 0 }])
     expect([status(a), status(b)]).toEqual(['closed', 'closed'])
   })
 })

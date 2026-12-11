@@ -26,25 +26,27 @@ function PanelState({ error, onRetry }: { error: string; onRetry: () => void }) 
   );
 }
 
-export function OrdersPanel({ runId }: { runId: number }) {
+/** A closed run is a record: the server refuses an order cancel, so no Cancel action is offered. */
+export function OrdersPanel({ runId, runClosed = false }: { runId: number; runClosed?: boolean }) {
   const t = useT();
   const [date, setDate] = useState('');
   const { data, error, loading, reload } = useAsync(() => api.listOrders(runId, date || undefined), [runId, date]);
   const [cancelId, setCancelId] = useState<number | null>(null);
   const [reason, setReason] = useState<string>(CANCEL_REASONS[0]);
   const [busy, setBusy] = useState(false);
-  const [cancelError, setCancelError] = useState(false);
+  const [cancelError, setCancelError] = useState<string | null>(null);
 
   const submitCancel = async () => {
     if (cancelId === null) return;
     setBusy(true);
-    setCancelError(false);
+    setCancelError(null);
     try {
       await api.cancelOrder(runId, cancelId, reason);
       setCancelId(null);
       await reload();
-    } catch {
-      setCancelError(true);
+    } catch (err) {
+      // the run closed since the page was read: worded as the closed run, not as a failed cancel
+      setCancelError(err instanceof ApiError && err.code === 'run-closed' ? errorText(err, t) : t('cancelFailed'));
     } finally {
       setBusy(false);
     }
@@ -66,7 +68,7 @@ export function OrdersPanel({ runId }: { runId: number }) {
       ) : error ? (
         <PanelState error={error} onRetry={() => void reload()} />
       ) : (
-        <OrderTable orders={data ?? []} onCancel={setCancelId} />
+        <OrderTable orders={data ?? []} onCancel={runClosed ? undefined : setCancelId} />
       )}
       {cancelId !== null && (
         <Modal title={t('cancelOrder')} onClose={() => setCancelId(null)} closeOnEscape={false}>
@@ -80,9 +82,9 @@ export function OrdersPanel({ runId }: { runId: number }) {
               ))}
             </Select>
           </label>
-          {cancelError && (
+          {cancelError !== null && (
             <div className="mt-3">
-              <ErrorNote message={t('cancelFailed')} />
+              <ErrorNote message={cancelError} />
             </div>
           )}
           <div className="mt-4 flex justify-end gap-2">

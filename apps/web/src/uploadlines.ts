@@ -136,6 +136,8 @@ export function captureEventLines(event: CaptureEventDto, t: Translate): UploadL
       return [line('info', 0, t('upload.noRun', { ticker: event.ticker, strategy: strategyLabel(event.strategy, t) }))];
     case 'ambiguous':
       return [line('info', 0, t('upload.ambiguous', { ticker: event.ticker, strategy: strategyLabel(event.strategy, t) }))];
+    case 'run-closed':
+      return [line('error', 0, t('upload.runClosed', { id: event.runId, ticker: event.ticker }))];
     case 'pin-nomatch':
       return [line('info', 0, t('upload.pinNomatch', { ticker: event.ticker, id: event.runId }))];
     case 'pin-skipped':

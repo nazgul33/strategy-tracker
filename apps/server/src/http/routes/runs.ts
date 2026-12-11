@@ -1,22 +1,22 @@
 import { Hono } from 'hono'
 import { DomainError, emptyState, isIsoDate, seededPoolCents } from '@st/core'
-import { parseUsd, formatUsd } from '@st/core/money'
+import { parseUsd } from '@st/core/money'
 import { ageState, progressView } from '@st/strategies'
-import { bucketNo, t as tgT } from '@st/telegram/i18n'
-import { seedRun, manualFill, cancelOrder } from '../../domain/booking'
+import { seedRun, manualFill } from '../../domain/booking'
 import { setRunPool } from '../../domain/pool-edit'
 import { RUN_TRANSITIONS } from '../../domain/run-transitions'
+import { cancelOpenOrders } from '../../domain/order-ops'
 import { withRunLock, withRunLocks } from '../../domain/run-lock'
 import { withSplitHold } from '../../domain/run-split-badge'
 import type { RawFill } from '@st/ingest'
 import type { OHLCBar } from '@st/market-data'
 import { jsonBig, type HttpDeps } from '../app'
+import { announceClosedRun } from '../close-notice'
 import { fillBookingDeps } from '../booking-deps'
 import { MrNameTakenError, type RunStatus } from '../../domain/repo-types'
 import { parseId } from '../params'
-import { isSplitConflict } from '../split-conflict'
+import { refusalStatus } from '../split-conflict'
 import { closesInRunTerms } from '../price-history-terms'
-import { broadcastNotice } from '../../wire/broadcast'
 import { MAX_PPM, isValidPpm, isValidCutLossPpm, isValidCostPpm } from '../../domain/ppm'
 import { prevTradingDay, type ISODate } from '@st/calendar'
 
@@ -113,8 +113,22 @@ export function runsRouter(deps: HttpDeps): Hono {
     // eligible sources = every status whose transition table allows -> status;
     // one batched UPDATE applies the same guard in SQL (see runRepo.updateStatusMany)
     const from = RUN_STATUSES_SERVER.filter((f) => RUN_TRANSITIONS[f].includes(status))
-    // under the runs' locks (taken in ascending id), so a close waits for a fill edit already running on a run
-    return c.json({ updated: await withRunLocks(ids, () => deps.repos.runRepo.updateStatusMany(ids, from, status)) })
+    // under the runs' locks (taken in ascending id), so a close waits for a fill edit already running on a run;
+    // a close cancels the open orders of each run it is about to close (the same guard as the SQL), before the status write
+    const { updated, closed } = await withRunLocks(ids, async () => {
+      const closing: { id: number; ticker: string; cancelled: number }[] = []
+      if (status === 'closed') {
+        // one read of the requested runs (mean reversion only: another strategy's id is not among them), ascending id
+        const runs = (await deps.repos.runRepo.getMany(ids)).sort((a, b) => a.id - b.id)
+        for (const run of runs) {
+          if (from.includes(run.status)) closing.push({ id: run.id, ticker: run.ticker, cancelled: await cancelOpenOrders(deps.repos, run.id) })
+        }
+      }
+      return { updated: await deps.repos.runRepo.updateStatusMany(ids, from, status), closed: closing }
+    })
+    for (const run of closed) await announceClosedRun(deps, run, run.cancelled)
+    if (status !== 'closed') return c.json({ updated })
+    return c.json({ updated, cancelledOrders: closed.reduce((n, run) => n + run.cancelled, 0) })
   })
   r.get('/runs/:id', async (c) => {
     const id = parseId(c.req.param('id'))
@@ -133,21 +147,33 @@ export function runsRouter(deps: HttpDeps): Hono {
     if (!isRunStatus(status)) return c.json({ error: 'invalid status' }, 400)
     if (id === null) return c.json({ error: 'not found' }, 404)
     // the check and the write run under the run's lock, so a close waits for a fill edit already running on the run
-    return withRunLock(id, async () => {
+    const done = await withRunLock(id, async () => {
       const run = await deps.repos.runRepo.get(id)
-      if (!run) return c.json({ error: 'not found' }, 404)
+      if (!run) return { error: 'not found', code: 404 as const }
       // `?? []` guards legacy `done` rows until the enum migration lands
-      if (!(RUN_TRANSITIONS[run.status] ?? []).includes(status)) return c.json({ error: 'invalid transition' }, 409)
+      if (!(RUN_TRANSITIONS[run.status] ?? []).includes(status)) return { error: 'invalid transition', code: 409 as const }
+      // a close cancels the run's open orders first: should the status write then fail, the close can be retried (the other way round, a closed run keeps orders nothing can cancel)
+      const cancelled = status === 'closed' ? await cancelOpenOrders(deps.repos, id) : null
       await deps.repos.runRepo.updateStatus(id, status)
-      return c.json({ ok: true })
+      return { ticker: run.ticker, cancelled }
     })
+    if ('error' in done) return c.json({ error: done.error }, done.code)
+    if (done.cancelled === null) return c.json({ ok: true })
+    await announceClosedRun(deps, { id, ticker: done.ticker }, done.cancelled)
+    return c.json({ ok: true, cancelledOrders: done.cancelled })
   })
   r.post('/runs/:id/pool', async (c) => {
     const id = parseId(c.req.param('id'))
     const body = await c.req.json().catch(() => ({}))
     const amountCents = body?.amountCents
     if (!Number.isInteger(amountCents) || amountCents <= 0) return c.json({ error: 'invalid amountCents' }, 400)
-    const done = id === null ? null : await setRunPool(id, amountCents, { repos: deps.repos, today: deps.today() })
+    let done: { deltaCents: number } | null
+    try {
+      done = id === null ? null : await setRunPool(id, amountCents, { repos: deps.repos, today: deps.today() })
+    } catch (e) {
+      if (e instanceof DomainError) return c.json({ error: e.kind }, refusalStatus(e))
+      throw e
+    }
     if (done === null) return c.json({ error: 'not found' }, 404)
     return c.json({ ok: true })
   })
@@ -264,39 +290,11 @@ export function runsRouter(deps: HttpDeps): Hono {
     try {
       await manualFill(id, fill, fillBookingDeps(deps))
     } catch (e: any) {
-      if (e instanceof DomainError) return c.json({ error: e.kind }, isSplitConflict(e) ? 409 : 422)
+      if (e instanceof DomainError) return c.json({ error: e.kind }, refusalStatus(e))
       return c.json({ error: e?.message ?? 'error' }, 422)
     }
     return c.json({ ok: true })
   })
 
-  r.post('/runs/:id/orders/:orderId/cancel', async (c) => {
-    const id = parseId(c.req.param('id'))
-    const orderId = parseId(c.req.param('orderId'))
-    if (id === null || orderId === null) return c.json({ error: 'order-not-found' }, 404)
-    const body = await c.req.json().catch(() => ({}))
-    let order
-    try {
-      order = await cancelOrder(id, orderId, body?.reason, { repos: deps.repos, today: deps.today() })
-    } catch (e: any) {
-      const code = e?.message
-      if (code === 'invalid-reason') return c.json({ error: 'invalid-reason' }, 400)
-      if (code === 'order-not-found') return c.json({ error: 'order-not-found' }, 404)
-      if (code === 'order-not-open') return c.json({ error: 'order-not-open' }, 409)
-      return c.json({ error: code ?? 'error' }, 422)
-    }
-    const lang = deps.defaultSettings.digestLang
-    const text = tgT('order-cancelled', lang, {
-      kind: order.kind,
-      bucket: bucketNo(order.bucketIdx),
-      price: formatUsd(order.limitPrice),
-      reason: tgT('reason-' + order.cancelReason, lang),
-    })
-    await broadcastNotice(
-      { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: deps.repos.notificationRepo },
-      id, text, { kind: 'order-cancelled', extra: { orderId } },
-    )
-    return c.json({ ok: true })
-  })
   return r
 }

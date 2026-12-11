@@ -33,6 +33,8 @@ export interface E2eCtx {
   /** Posts `form` to POST /api/captures while the fake vision endpoint answers with `fills`. */
   upload: (fills: VisionFill[], form: FormData) => Promise<Response>
   bot: E2eBot
+  /** How many times the fake vision endpoint has been asked so far. */
+  visionCalls: () => number
 }
 
 export const jsonOf = async (r: Response): Promise<any> => r.json()

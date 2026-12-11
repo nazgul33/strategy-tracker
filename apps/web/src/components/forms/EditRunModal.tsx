@@ -23,6 +23,7 @@ export function EditRunModal({
   initialCutLossPpm,
   buckets,
   latestClose,
+  runClosed = false,
   onClose,
   onSaved,
 }: {
@@ -34,6 +35,8 @@ export function EditRunModal({
   buckets: BucketDto[];
   /** Latest known close, myriadths as a decimal string; null when unknown. */
   latestClose: string | null;
+  /** A closed run takes no pool top-up (the server refuses it); its gaps and cut-loss stay editable. */
+  runClosed?: boolean;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -56,7 +59,7 @@ export function EditRunModal({
   const submit = async () => {
     if (busy || !gapsValid) return;
     let total: number | null = null;
-    if (amount !== '') {
+    if (!runClosed && amount !== '') {
       const add = usdToCents(amount);
       total = add === null ? null : poolAfterTopUp(poolCents, add);
       if (total === null) {
@@ -76,7 +79,8 @@ export function EditRunModal({
       setSaved(true);
       onSaved();
     } catch (err) {
-      if (err instanceof ApiError) setSubmitError(`${t('runDetail.gapSaveFailed')} (${err.code})`);
+      if (err instanceof ApiError && err.code === 'run-closed') setSubmitError(errorText(err, t));
+      else if (err instanceof ApiError) setSubmitError(`${t('runDetail.gapSaveFailed')} (${err.code})`);
       else setSubmitError(errorText(err, t));
     } finally {
       setBusy(false);
@@ -98,20 +102,22 @@ export function EditRunModal({
         <div className="space-y-3">
           {fieldError !== null && <ErrorNote message={fieldError} />}
           {submitError !== null && <ErrorNote message={submitError} />}
-          <Field label={t('poolAddAmount')}>
-            <Input
-              data-testid="poolTopupInput"
-              value={amount}
-              onChange={(e) => {
-                setAmount(e.target.value);
-                setFieldError(null);
-              }}
-              inputMode="decimal"
-              placeholder="1000"
-              autoFocus
-              data-autofocus
-            />
-          </Field>
+          {!runClosed && (
+            <Field label={t('poolAddAmount')}>
+              <Input
+                data-testid="poolTopupInput"
+                value={amount}
+                onChange={(e) => {
+                  setAmount(e.target.value);
+                  setFieldError(null);
+                }}
+                inputMode="decimal"
+                placeholder="1000"
+                autoFocus
+                data-autofocus
+              />
+            </Field>
+          )}
           <div className="grid grid-cols-3 gap-3">
             <Field label={t('runDetail.buyGap')}>
               <Input

@@ -122,6 +122,18 @@ describe('FillDialog', () => {
     });
   }
 
+  it('add fill refused as run-closed (409) is worded as the closed run and keeps the dialog open', async () => {
+    postFailure = { status: 409, error: 'run-closed' };
+    await render();
+    await type('manualSharesInput', '3');
+    await type('manualPriceInput', '5.00');
+    await type('manualDateInput', '2026-11-06');
+    await clickButton('Add fill');
+    expect(errorText()).toBe('This run is closed: its books can no longer be changed.');
+    expect(closed).toBe(0);
+    expect(saved).toBe(0);
+  });
+
   it('a 409 split-held on save is worded as the split refusal, not as a failed request', async () => {
     putFailure = { status: 409, error: 'split-held' };
     await render({ costPpm: 30, fill: fillDto(), deletable: true });

@@ -33,6 +33,8 @@ export interface PendingFillDto {
   hasImage: boolean;
   /** The run's cost in ppm: the fee the server derives when none is supplied is `feeCents(price, shares, costPpm)`. */
   costPpm: number;
+  /** The row's run is closed: the server refuses to confirm it (409 `run-closed`), so only Reject is offered. Absent counts as open. */
+  runClosed?: boolean;
   /** The row's own run's non-empty buckets; the choices a confirmed sell can be booked to. */
   heldBuckets: HeldBucketDto[];
   /** The held buckets a confirmed buy can be added to (not force-sell, not partly sold). */

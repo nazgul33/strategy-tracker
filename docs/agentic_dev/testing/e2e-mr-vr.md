@@ -33,6 +33,12 @@ Order-type attribution and a future-dated fill, each on a run of its own: OTWO h
 On a run of its own (MVFL, no cut-loss, seeded, so its pool is the cash plus both buckets' cost and a move books no `adjust`) with two held buckets (10 sh at 178.50 in bucket 0, 10 sh at 150.00 in bucket 1) and the morning plan run: a manual sell of 5 sh at 160.00 fits only bucket 1's target, so attribution books it there (bucket 1 holds 5 sh). `POST /api/runs/:id/fills/move` of that fill to bucket 0 answers `{ ok: true, moved: 1, deltaCents: 0 }`; bucket 0 then holds 5 sh and bucket 1 10 sh, the cash is as it was, the fill carries bucket 0, and the day's order rows are byte-for-byte as before the move; a second move to the bucket it is in answers 422 `same-bucket`. A manual buy of 2 sh with `bucketIdx` 5 (empty) answers 200 and starts bucket 5 (held, 2 sh at 100.00, today's date) while the lowest empty bucket stays empty. Rules: [Moving fills to another bucket](../strategies/mr/edits.md#moving-fills-to-another-bucket), [A buy](../strategies/mr/booking.md#a-buy).
 - Code: `scripts/e2e-move-fills.ts` (`checkMoveFills`)
 
+## A closed run is a record
+- Files: `scripts/e2e-closed-run.ts`
+
+On a run of its own (CLRC, seeded with one held bucket, its orders planned by the morning) that is then closed (`PATCH /api/runs/:id`, which answers `cancelledOrders` equal to the planned open orders and leaves none open, the cancelled ones with `strategy-change`): a manual fill, a recalculation and a pool edit each answer 409 `run-closed`, a screenshot pinned to it answers one `run-closed` event (the fake vision endpoint's call count is unchanged: `E2eCtx.visionCalls`), the run's state and fills are as they were, and the gaps edit still answers 204 ([a closed run is a record](../strategies/mr/edits.md#a-closed-run-is-a-record)).
+- Code: `scripts/e2e-closed-run.ts` (`checkClosedRun`)
+
 ## Sim drafts
 - Files: `scripts/e2e-sim-drafts.ts`
 

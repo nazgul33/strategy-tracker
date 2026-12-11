@@ -5,7 +5,7 @@ export function CloseRunModal({ busy, onCancel, onConfirm }: { busy: boolean; on
   const t = useT();
   return (
     <Modal title={t('actionClose')} onClose={onCancel}>
-      <p className="mb-4 text-sm">{t('confirmClose')}</p>
+      <p className="mb-4 text-sm">{t('confirmCloseMr')}</p>
       <div className="flex justify-end gap-2">
         <Button onClick={onCancel}>{t('cancel')}</Button>
         <Button variant="danger" busy={busy} onClick={onConfirm}>

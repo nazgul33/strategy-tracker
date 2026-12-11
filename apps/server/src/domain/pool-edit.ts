@@ -1,5 +1,6 @@
 import type { ISODate, RunState } from '@st/core'
 import type { LedgerRepo, RepoSurface, RunRepo } from './repo-types'
+import { assertOpen } from './require-run'
 import { withRunLock } from './run-lock'
 
 export type PoolBucketRepo = RepoSurface['bucketRepo'] & {
@@ -17,6 +18,7 @@ export interface PoolEditDeps {
   today: ISODate
 }
 
+// A closed run refuses it (`run-closed`), checked first under the lock.
 // Sets a run's pool and moves its stored cash by the same difference, so the books stay
 // "pool minus fill history" (plus whatever difference a seed left). The run is read, the
 // cash moved and the state saved under the run lock. The pool and the cash are stored
@@ -27,6 +29,7 @@ export function setRunPool(runId: number, poolCents: number, deps: PoolEditDeps)
     const { runRepo, bucketRepo, ledgerRepo, poolEditRepo } = deps.repos
     const run = await runRepo.get(runId)
     if (!run) return null
+    assertOpen(run)
     const state = await bucketRepo.loadState(runId)
     const deltaCents = poolCents - run.poolCents
     if (deltaCents === 0) {

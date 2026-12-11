@@ -43,6 +43,7 @@ export interface CaptureRouteDeps {
 
 export type CaptureEvent =
   | { type: 'unknown-run'; id: number }
+  | { type: 'run-closed'; runId: number; ticker: string }
   | BadExtractEvent
   | { type: 'pin-nomatch'; runId: number; ticker: string }
   | { type: 'pin-skipped'; runId: number; tickers: string[] }
@@ -101,7 +102,7 @@ function badExtract(reason: 'http' | 'unparseable' | 'incompatible' | 'empty', d
 }
 
 // A run a screenshot can be taken in for, whatever its strategy.
-type Candidate = { kind: 'mr'; id: number; ticker: string } | { kind: 'vr'; run: VrRunRow } | { kind: 'ib'; run: IbRunRow };
+type Candidate = { kind: 'mr'; id: number; ticker: string; closed: boolean } | { kind: 'vr'; run: VrRunRow } | { kind: 'ib'; run: IbRunRow };
 
 function unreachable(x: never): never {
   throw new Error(`unhandled capture target ${JSON.stringify(x)}`);
@@ -129,7 +130,7 @@ function candidateTicker(c: Candidate): string {
 async function activeCandidates(repos: CaptureRouteRepos, strategy: CaptureStrategy): Promise<Candidate[]> {
   switch (strategy) {
     case 'mr':
-      return (await repos.runRepo.list()).filter((r) => r.status === 'active').map((r) => ({ kind: 'mr', id: r.id, ticker: r.ticker }));
+      return (await repos.runRepo.list()).filter((r) => r.status === 'active').map((r) => ({ kind: 'mr', id: r.id, ticker: r.ticker, closed: false }));
     case 'vr':
       return (await repos.vrRunRepo.list()).filter((r) => r.status === 'active').map((run) => ({ kind: 'vr', run }));
     case 'ib':
@@ -142,7 +143,7 @@ async function activeCandidates(repos: CaptureRouteRepos, strategy: CaptureStrat
 // The run behind a pinned id, whatever its status: mean reversion first, then VR, then IB.
 async function pinnedCandidate(repos: CaptureRouteRepos, id: number): Promise<Candidate | null> {
   const mr = await repos.runRepo.get(id);
-  if (mr) return { kind: 'mr', id: mr.id, ticker: mr.ticker };
+  if (mr) return { kind: 'mr', id: mr.id, ticker: mr.ticker, closed: mr.status === 'closed' };
   const vr = await repos.vrRunRepo.get(id);
   if (vr) return { kind: 'vr', run: vr };
   const ib = await repos.ibRunRepo.get(id);
@@ -162,6 +163,11 @@ export function makeCaptureRouting(deps: CaptureRouteDeps): RouteCapture {
       const run = await pinnedCandidate(deps.repos, req.pinnedRunId);
       if (!run) {
         await emit({ type: 'unknown-run', id: req.pinnedRunId });
+        return;
+      }
+      // A closed mean-reversion run is a record: nothing is read or stored for it. VR and IB pins are unchanged.
+      if (run.kind === 'mr' && run.closed) {
+        await emit({ type: 'run-closed', runId: run.id, ticker: run.ticker });
         return;
       }
       target = { kind: 'pin', run };

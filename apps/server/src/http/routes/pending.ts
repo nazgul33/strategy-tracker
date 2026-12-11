@@ -9,7 +9,7 @@ import { readPendingBuckets } from '../../domain/pending-flags'
 import type { PendingRow } from '../../domain/repo-types'
 import { fillBookingDeps } from '../booking-deps'
 import { parseId } from '../params'
-import { isSplitConflict } from '../split-conflict'
+import { refusalStatus } from '../split-conflict'
 
 // null for a row captured before the snapshot existed ("predates it"), as opposed
 // to an object with null fields ("vision missed that field").
@@ -51,18 +51,20 @@ export function pendingRouter(deps: HttpDeps): Hono {
         const read = state
           ? await readPendingBuckets(deps.repos, runId, flagRows, today, state)
           : { needing: new Set<number>(), orders: null }
-        return [runId, { costPpm: run?.costPpm ?? deps.defaultSettings.defaultCostPpm, state, ...read }] as const
+        return [runId, { costPpm: run?.costPpm ?? deps.defaultSettings.defaultCostPpm, runClosed: run?.status === 'closed', state, ...read }] as const
       }),
     ))
     return c.json(jsonBig(rows.map((p) => {
       // feeOverride is server-internal (boot-repair bookkeeping), so it is dropped with the detected* fields.
       const { detectedSide, detectedShares, detectedPrice, detectedFilledOn, detectedFee, detectedOrderType, detectedOrderPrice, detectedOrderedShares, detectedAt, feeOverride, ...row } = p
-      const { costPpm, state, needing, orders } = perRun.get(p.runId)!
+      const { costPpm, runClosed, state, needing, orders } = perRun.get(p.runId)!
       return {
         ...row,
         hasImage: p.captureId != null && withImage.has(p.captureId),
         detected: detectedDto(p),
         costPpm,
+        // a closed run's rows can be rejected, not confirmed
+        runClosed,
         heldBuckets: state ? heldChoices(state, orders, { side: p.side, runId: p.runId, filledOn: p.filledOn, shares: p.shares, price: p.price, evidence: evidenceOf(p) }) : [],
         // judged on the state aged to today, the page's reading
         mergeableBuckets: state ? mergeableChoices(ageState(state, today)) : [],
@@ -83,7 +85,7 @@ export function pendingRouter(deps: HttpDeps): Hono {
     } catch (e: any) {
       if (e?.message === 'ticker-mismatch') return c.json({ error: 'ticker-mismatch' }, 409)
       if (e?.message === 'pending-not-pending' || e?.message === 'pending-not-found-or-not-pending') return c.json({ error: 'not-pending' }, 409)
-      if (e instanceof DomainError) return c.json({ error: e.kind }, isSplitConflict(e) ? 409 : 422)
+      if (e instanceof DomainError) return c.json({ error: e.kind }, refusalStatus(e))
       return c.json({ error: e?.message ?? 'error' }, 422)
     }
     return c.json({ ok: true, archived })

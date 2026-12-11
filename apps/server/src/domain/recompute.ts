@@ -225,7 +225,10 @@ export function recalcRunState(
   runId: number,
   deps: BookingDeps,
 ): Promise<{ state: RunState; deltaCents: number; fillCount: number }> {
-  return withRunLock(runId, () => recalcUnlocked(runId, deps))
+  return withRunLock(runId, async () => {
+    await requireOpenRun(deps.repos, runId)
+    return recalcUnlocked(runId, deps)
+  })
 }
 
 async function recalcUnlocked(

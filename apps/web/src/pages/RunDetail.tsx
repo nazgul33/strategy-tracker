@@ -102,6 +102,8 @@ export function RunDetailPage({
   }
 
   const run = data;
+  // A closed run is a record: the controls the server would refuse (Add fill, Update, the pool top-up, an order cancel) are not offered.
+  const runClosed = run.status === 'closed';
 
   return (
     <div className="space-y-4">
@@ -114,11 +116,12 @@ export function RunDetailPage({
         addingFill={addFill.opening}
         onAddFill={() => void addFill.openFill()}
         onUpload={() => setUploadOpen(true)}
+        runClosed={runClosed}
       />
 
       {actionError !== null && <ErrorNote message={actionError} />}
 
-      <SplitHoldBanner key={panelKey} runId={id} closed={run.status === 'closed'} onChanged={() => { setPanelKey((k) => k + 1); return reload(); }} />
+      <SplitHoldBanner key={panelKey} runId={id} closed={runClosed} onChanged={() => { setPanelKey((k) => k + 1); return reload(); }} />
 
       <RunStats run={run} />
 
@@ -135,7 +138,7 @@ export function RunDetailPage({
       <RunTabBar tab={tab} onSelect={selectTab} />
 
       <Card>
-        {tab === 'orders' && <OrdersPanel runId={id} />}
+        {tab === 'orders' && <OrdersPanel runId={id} runClosed={runClosed} />}
         {tab === 'pending' && (
           <div className="space-y-6">
             {/* Both are keyed on tabKey (a tab click remounts them) but not on panelKey: each reloads itself
@@ -163,14 +166,14 @@ export function RunDetailPage({
             costPpm={run.costPpm}
             closedIndexes={run.state.closed.map((c) => c.index)}
             buckets={run.state.buckets}
-            runClosed={run.status === 'closed'}
+            runClosed={runClosed}
             onMutated={() => {
               setPanelKey((k) => k + 1);
               void reload();
             }}
           />
         )}
-        {tab === 'history' && <RunHistory closed={run.state.closed} onRecalc={recalc} />}
+        {tab === 'history' && <RunHistory closed={run.state.closed} onRecalc={runClosed ? undefined : recalc} />}
         {tab === 'notifications' && <NotificationsPanel key={`n${panelKey}`} runId={id} highlightId={highlightNoticeId} />}
       </Card>
 
@@ -194,6 +197,7 @@ export function RunDetailPage({
           initialCutLossPpm={run.cutLossPpm}
           buckets={run.state.buckets}
           latestClose={latestClose}
+          runClosed={runClosed}
           onClose={() => setShowPool(false)}
           onSaved={() => void reload()}
         />
