@@ -241,7 +241,7 @@ export function makeCaptureHandlers(deps: CaptureDeps) {
 
   async function onOrders(chatId: string): Promise<void> {
     const date = deps.today();
-    const orders = await deps.repos.orderRepo.listForDate(date);
+    const orders = await deps.repos.orderRepo.listOpenForDate(date);
     const blocks: string[] = await splitHoldStatusLines(deps.repos, date, lang);
     if (orders.length > 0) {
       const tickerOf = new Map((await deps.repos.runRepo.list()).map((r) => [r.id, r.ticker]));

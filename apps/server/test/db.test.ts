@@ -74,6 +74,21 @@ describeIf('db integration', () => {
     expect(list.length).toBeGreaterThanOrEqual(1)
   })
 
+  test('orders listOpenForDate lists only the open orders of that date', async () => {
+    const runId = await repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'O'+Date.now(), name: 'open-for-date-'+Date.now(), poolCents: 1000, costPpm: 10 })
+    const day = '2026-02-12'
+    await repos.orderRepo.insertMany([
+      { runId, tradeDate: day, kind: 'buy_loc', bucketIdx: 0, limitPrice: 100n, shares: 1, status: 'open' },
+      { runId, tradeDate: day, kind: 'sell_loc', bucketIdx: 1, limitPrice: 100n, shares: 1, status: 'filled' },
+      { runId, tradeDate: day, kind: 'stop_sell', bucketIdx: 2, limitPrice: 100n, shares: 1, status: 'cancelled' },
+      { runId, tradeDate: day, kind: 'buy_loc', bucketIdx: 3, limitPrice: 100n, shares: 1, status: 'stale' },
+      { runId, tradeDate: '2026-02-13', kind: 'buy_loc', bucketIdx: 4, limitPrice: 100n, shares: 1, status: 'open' },
+    ])
+    const open = (await repos.orderRepo.listOpenForDate(day)).filter((o) => o.runId === runId)
+    expect(open.map((o) => [o.bucketIdx, o.status])).toEqual([[0, 'open']])
+    expect((await repos.orderRepo.listForDate(day)).filter((o) => o.runId === runId)).toHaveLength(4)
+  })
+
   test('pending decide merges', async () => {
     const runId = await repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'Y'+Date.now(), name: 'run4-'+Date.now(), poolCents: 1000, costPpm: 10 })
     const id = await repos.pendingRepo.insert({ runId, captureId: null, bucketIdx: 0, side: 'buy', ticker: 'Y', shares: 5, price: 100n, fee: 1, filledOn: '2026-02-10', status: 'pending', ...NO_SNAPSHOT })

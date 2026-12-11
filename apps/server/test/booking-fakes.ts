@@ -89,6 +89,7 @@ export function fakeRepos() {
   const orderRepo = {
     async insertMany(os: NewOrder[]) { for (const o of os) { orders.push({ id: orderSeq++, ...o, skipReason: null, cancelReason: null, reportedAt: null }) } },
     async listForDate(date: string) { return orders.filter((o) => o.tradeDate === date) },
+    async listOpenForDate(date: string) { return orders.filter((o) => o.tradeDate === date && o.status === 'open') },
     async listForRun(runId: number, date?: string) {
       return orders.filter((o) => o.runId === runId && (date === undefined || o.tradeDate === date))
     },
