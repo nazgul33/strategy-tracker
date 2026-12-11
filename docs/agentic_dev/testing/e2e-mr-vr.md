@@ -36,7 +36,7 @@ On a run of its own (MVFL, no cut-loss, seeded, so its pool is the cash plus bot
 ## A closed run is a record
 - Files: `scripts/e2e-closed-run.ts`
 
-On a run of its own (CLRC, seeded with one held bucket) that is then closed (`PATCH /api/runs/:id`): a manual fill, a recalculation and a pool edit each answer 409 `run-closed`, a screenshot pinned to it answers one `run-closed` event (the fake vision endpoint's call count is unchanged: `E2eCtx.visionCalls`), the run's state and fills are as they were, and the gaps edit still answers 204 ([a closed run is a record](../strategies/mr/edits.md#a-closed-run-is-a-record)).
+On a run of its own (CLRC, seeded with one held bucket, its orders planned by the morning) that is then closed (`PATCH /api/runs/:id`, which answers `cancelledOrders` equal to the planned open orders and leaves none open, the cancelled ones with `strategy-change`): a manual fill, a recalculation and a pool edit each answer 409 `run-closed`, a screenshot pinned to it answers one `run-closed` event (the fake vision endpoint's call count is unchanged: `E2eCtx.visionCalls`), the run's state and fills are as they were, and the gaps edit still answers 204 ([a closed run is a record](../strategies/mr/edits.md#a-closed-run-is-a-record)).
 - Code: `scripts/e2e-closed-run.ts` (`checkClosedRun`)
 
 ## Sim drafts

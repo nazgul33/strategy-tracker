@@ -1,6 +1,6 @@
 import type { ISODate } from '@st/core'
 import type { BookingDeps } from './booking'
-import type { OrderRecord } from './repo-types'
+import type { OrderRecord, OrderRepo } from './repo-types'
 import { assertOpen } from './require-run'
 import { withRunLock } from './run-lock'
 
@@ -24,4 +24,15 @@ export async function cancelOrder(runId: number, orderId: number, reason: string
     await repos.orderRepo.setStatus(orderId, 'cancelled', reason)
     return { ...order, status: 'cancelled' as const, cancelReason: reason }
   })
+}
+
+// Closing a run cancels its open orders, on any date, with this reason (one of `CANCEL_REASONS`, so nothing switching on the reasons meets a new one).
+export const CLOSE_CANCEL_REASON = 'strategy-change' satisfies (typeof CANCEL_REASONS)[number]
+
+// Called by the status write, inside the run lock it already holds (never through `cancelOrder`, which takes that lock itself and refuses a closed run).
+// Resolves to the number of orders cancelled; filled, stale and cancelled orders are untouched.
+export async function cancelOpenOrders(repos: { orderRepo: Pick<OrderRepo, 'listForRun' | 'setStatus'> }, runId: number): Promise<number> {
+  const open = (await repos.orderRepo.listForRun(runId)).filter((o) => o.status === 'open')
+  for (const o of open) await repos.orderRepo.setStatus(o.id, 'cancelled', CLOSE_CANCEL_REASON)
+  return open.length
 }

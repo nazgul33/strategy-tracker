@@ -1,17 +1,24 @@
 /**
- * A closed mean-reversion run is a record, on a run of its own (ticker CLRC, one seeded bucket): once it is closed, a manual fill, a
+ * A closed mean-reversion run is a record, on a run of its own (ticker CLRC, one seeded bucket, its orders planned by the morning): closing it cancels its open orders (strategy-change); once it is closed, a manual fill, a
  * recalculation, a pool edit and a screenshot pinned to it answer `run-closed` and change nothing; the gaps edit stays allowed.
  */
 import { jsonOf, type E2eCtx } from './e2e-ctx'
 
-export async function checkClosedRun(c: E2eCtx, prev: string, today: string): Promise<void> {
+export async function checkClosedRun(c: E2eCtx, prev: string, today: string, runMorning: () => Promise<unknown>): Promise<void> {
   const created = await c.req('POST', '/runs', {
     name: 'E2E closed run', ticker: 'CLRC', poolCents: 1_000_000, costPpm: 1_000,
     seed: { cashCents: 800_000, buckets: [{ shares: 10, buyPrice: '20.00', filledOn: prev }] },
   }, c.token)
   c.ok(created.status === 201, 'POST /api/runs CLRC (seeded, one held bucket) -> 201')
   const runId = ((await jsonOf(created)) as { id: number }).id
-  c.ok((await c.req('PATCH', `/runs/${runId}`, { status: 'closed' }, c.token)).status === 200, 'PATCH the CLRC run closed -> 200')
+  await runMorning()
+  const ordersOf = async () => (await jsonOf(await c.req('GET', `/runs/${runId}/orders`, undefined, c.token))) as Array<{ status: string; cancelReason: string | null }>
+  const open = (await ordersOf()).filter((o) => o.status === 'open').length
+  c.ok(open > 0, `the morning planned ${open} open order(s) for the CLRC run`)
+  const close = await c.req('PATCH', `/runs/${runId}`, { status: 'closed' }, c.token)
+  c.ok(close.status === 200 && (await jsonOf(close)).cancelledOrders === open, `PATCH the CLRC run closed -> 200, cancelling its ${open} open order(s)`)
+  const after = await ordersOf()
+  c.ok(after.every((o) => o.status !== 'open') && after.filter((o) => o.status === 'cancelled').every((o) => o.cancelReason === 'strategy-change'), 'no order of the closed run is open; the cancelled ones carry strategy-change')
   const books = async () => JSON.stringify([
     await jsonOf(await c.req('GET', `/runs/${runId}`, undefined, c.token)),
     await jsonOf(await c.req('GET', `/runs/${runId}/fills`, undefined, c.token)),

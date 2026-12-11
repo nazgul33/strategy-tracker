@@ -238,7 +238,7 @@ async function main(): Promise<void> {
     // ---- order-type attribution + refusing future-dated fills, on runs of their own
     await checkOrderType(ctx, TODAY, PREV, () => runMorningPipeline(dayDeps))
     await checkMoveFills(ctx, TODAY, PREV, prevTradingDay(PREV), () => runMorningPipeline(dayDeps)) // a sell moved to another bucket (orders untouched), a buy into a chosen empty bucket
-    await checkClosedRun(ctx, PREV, TODAY) // a closed run refuses a manual fill, a recalculation, a pool edit and a pinned screenshot
+    await checkClosedRun(ctx, PREV, TODAY, () => runMorningPipeline(dayDeps)) // a closed run refuses a manual fill, a recalculation, a pool edit and a pinned screenshot
 
     // ---- sim drafts: create -> apply (cache hit) -> save / discard
     await checkSimDrafts(ctx, barSource.calls)
