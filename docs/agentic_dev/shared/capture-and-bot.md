@@ -116,6 +116,6 @@ Before the bot, the cron jobs and the HTTP server start, `runBootSweeps` runs fi
 - Tests: `apps/server/test/boot-sweeps.test.ts`, `apps/server/test/main-boot-order.test.ts`
 
 ## Known limits
-- On a mean-reversion run page already at `#/mr/<id>?tab=pending`, after the operator moved to another tab by clicking, an upload result's run link does not switch back to Pending (the address does not change, so there is no hash change); VR and IB behave the same.
+- On a mean-reversion run page already at `#/mr/<id>?tab=pending`, after the operator moved to another tab by clicking, an upload result's run link does not switch back to Pending (the address does not change, so there is no hash change); VR and IB behave the same ([wave 4 followups](../../superpowers/followups/2026-12-12-wave4-followups.md)).
 - A crash between claiming a parked photo and taking it in loses the photo with no message; the bot handles one update at a time, so a vision read blocks its other answers; the Telegram photo download has no time limit: `docs/superpowers/followups/2026-11-29-strategy-menus-followups.md`.
 - The capture error words' open points: `docs/superpowers/followups/2026-11-24-capture-error-messages-followups.md`; the upload's: `docs/superpowers/followups/2026-11-24-web-screenshot-upload-followups.md`.

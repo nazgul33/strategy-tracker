@@ -51,4 +51,4 @@ A correction is a price and fee proposed for a booked fill from a screenshot ([C
 - A run whose pool was edited before a pool edit moved the stored cash still carries the difference of those edits (the pool moved, the cash did not) until its first rebuild of any kind (an edit, a delete, an applied correction or a recalculation) books it, once, in that rebuild's `adjust` row.
 
 ## Known limits
-- A closed run still takes a manual fill, a pending confirm and a recalculation; only an edit, a delete, a move and the apply of a correction are refused ([followups](../../../superpowers/followups/2026-12-11-mr-wave2-followups.md)).
+- A closed run still takes a manual fill, a pending confirm, a recalculation (Recalc and Update), the pool edit, the gaps and cut-loss edit, an order cancel and a pinned screenshot upload, which creates pending rows; only an edit, a delete, a move and the apply of a correction are refused (an open owner decision: [wave 4 followups](../../../superpowers/followups/2026-12-12-wave4-followups.md)). The Fills tab of a closed run hides Edit, Delete and Move ([the Fills tab](web-fills.md#the-fills-tab-and-the-fill-dialog)).
