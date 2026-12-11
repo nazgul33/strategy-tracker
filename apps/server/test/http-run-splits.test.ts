@@ -140,6 +140,21 @@ describe('POST /api/runs/:id/split-answers', () => {
   })
 })
 
+describe('a rebuild after an answer', () => {
+  test('POST /api/runs/:id/recalc answers 409 split-stale when the history before the day no longer holds the answered shares, and writes nothing', async () => {
+    const m = await mrWorld()
+    await m.call('POST', `/runs/${m.runId}/split-answers`, confirm)
+    const stored = () => JSON.stringify(m.f.states.get(m.runId), (_k, v) => (typeof v === 'bigint' ? v.toString() : v))
+    const answered = stored()
+    const ledgerRows = m.f.ledger.length
+    // a fill dated before the day that the answer never saw: the replay holds 46 shares where the answer says 45
+    await m.f.repos.fillRepo.insert({ runId: m.runId, bucketIdx: 3, side: 'buy', ticker: 'SOXL', shares: 1, price: 1_000_000n, fee: 0, filledOn: '2026-11-05', source: 'manual' })
+    expect(await m.call('POST', `/runs/${m.runId}/recalc`)).toEqual({ status: 409, body: { error: 'split-stale' } })
+    expect(stored()).toBe(answered)
+    expect(m.f.ledger).toHaveLength(ledgerRows)
+  })
+})
+
 describe('DELETE /api/runs/:id/split-answers/:answerId', () => {
   test('takes an answer back: 204, the state is back and the run is held again', async () => {
     const m = await mrWorld()

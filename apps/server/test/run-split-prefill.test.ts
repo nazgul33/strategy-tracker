@@ -27,6 +27,13 @@ describe('splitPrefill', () => {
     const r = splitPrefill({ sharesBefore: 7, numerator: 3, denominator: 2, close: { date: day, close: 100_000n }, effectiveOn: day, recorded: false })
     expect(r).toEqual({ sharesAfter: 10, cashInLieuCents: 500 })
   })
+  test('3-for-2 of 7 with a close in the old terms: the close is converted by d / n before the fraction is paid', () => {
+    // 150.00 old is 100.00 new; half a share is 50.00
+    const r = splitPrefill({ sharesBefore: 7, numerator: 3, denominator: 2, close: { date: '2026-12-09', close: 1_500_000n }, effectiveOn: day, recorded: false })
+    expect(r).toEqual({ sharesAfter: 10, cashInLieuCents: 5000 })
+    const recorded = splitPrefill({ sharesBefore: 7, numerator: 3, denominator: 2, close: { date: '2026-12-09', close: 1_000_000n }, effectiveOn: day, recorded: true })
+    expect(recorded).toEqual(r)
+  })
   test('no close, no cash', () => {
     expect(splitPrefill({ sharesBefore: 45, numerator: 1, denominator: 10, close: null, effectiveOn: day, recorded: false })).toEqual({ sharesAfter: 4, cashInLieuCents: 0 })
   })
@@ -48,5 +55,24 @@ describe('closeThroughAnswers', () => {
   })
   test('a split after the day is not applied', () => {
     expect(closeThroughAnswers(close, [ans()], [], '2026-12-09')).toBe(50_000n)
+  })
+
+  describe('several answers', () => {
+    const early = { date: '2026-12-01', close: 100_000n }
+    const two = ans({ id: 1, effectiveOn: '2026-12-03', numerator: 2, denominator: 1 })
+    // more than three trading days apart, so that the provider row of the 2-for-1 is not "near" the 1-for-10
+    const ten = ans({ id: 2, effectiveOn: '2026-12-09', numerator: 1, denominator: 10 })
+    test('the ratios of every answer after the close and up to the day multiply (2-for-1 then 1-for-10: x 5)', () => {
+      expect(closeThroughAnswers(early, [two, ten], [], day)).toBe(500_000n)
+    })
+    test('an answer before the close or after the day is left out', () => {
+      expect(closeThroughAnswers({ date: '2026-12-05', close: 100_000n }, [two, ten], [], day)).toBe(1_000_000n)
+      expect(closeThroughAnswers(early, [two, ten], [], '2026-12-07')).toBe(50_000n)
+    })
+    test('an answer the provider recorded or a none answer is skipped while the others still apply', () => {
+      const providerTwo: PriceSplitRow = { ...provider, effectiveOn: '2026-12-03', numerator: 2, denominator: 1 }
+      expect(closeThroughAnswers(early, [two, ten], [providerTwo], day)).toBe(1_000_000n)
+      expect(closeThroughAnswers(early, [ans({ ...two, kind: 'none' }), ten], [], day)).toBe(1_000_000n)
+    })
   })
 })

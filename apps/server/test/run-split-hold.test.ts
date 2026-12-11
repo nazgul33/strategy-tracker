@@ -35,6 +35,13 @@ describe('the split hold rule', () => {
     expect(list).toEqual([{ effectiveOn: '2026-12-10', numerator: 1, denominator: 8, recorded: true, source: 'provider' }])
   })
 
+  test('a row dated after today holds nothing, and it still answers a near entry: the entry does not hold either until the row applies', () => {
+    expect(splitHoldOf({ ...base, splits: [row('2026-12-11')], answers: [] })).toBeNull()
+    expect(splitHoldOf({ ...base, entries: [cal('2026-12-10')], splits: [row('2026-12-11')], answers: [] })).toBeNull()
+    expect(splitHoldOf({ ...base, today: '2026-12-11', entries: [cal('2026-12-10')], splits: [row('2026-12-11')], answers: [] }))
+      .toMatchObject({ effectiveOn: '2026-12-11', recorded: true, source: 'provider' })
+  })
+
   test("a run created on the split's day is not held", () => {
     const entries = [cal('2026-12-08')]
     expect(splitHoldOf({ ...base, run: { ...run, createdAt: '2026-12-08 09:00:00' }, entries, answers: [] })).toBeNull()
