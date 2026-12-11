@@ -63,7 +63,7 @@ export function pendingRouter(deps: HttpDeps): Hono {
         hasImage: p.captureId != null && withImage.has(p.captureId),
         detected: detectedDto(p),
         costPpm,
-        heldBuckets: state ? heldChoices(state, orders, { side: p.side, filledOn: p.filledOn, evidence: evidenceOf(p) }) : [],
+        heldBuckets: state ? heldChoices(state, orders, { side: p.side, runId: p.runId, filledOn: p.filledOn, shares: p.shares, price: p.price, evidence: evidenceOf(p) }) : [],
         // judged on the state aged to today, the page's reading
         mergeableBuckets: state ? mergeableChoices(ageState(state, today)) : [],
         needsBucket: needing.has(p.id),
