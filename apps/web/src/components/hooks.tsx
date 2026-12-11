@@ -1,7 +1,8 @@
 // Tiny data + routing hooks (no external router/data libraries).
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { ApiError, getToken, setToken } from '../api';
+import { ApiError, getToken } from '../api';
+import { expireSession } from '../api.session';
 import { loadDefaultCostText, peekDefaultCostText } from '../defaultcost';
 import { errorText } from '../errortext';
 import { useT } from '../i18n';
@@ -19,12 +20,9 @@ export interface AsyncData<T> {
   reload: () => Promise<void>;
 }
 
-/** An expired or revoked session: drop the token and send the operator to the login page. */
+/** A 401 answer: drop the token and go to the login page. The shared request code already does this; this covers an error that did not come from it. */
 export function handleUnauthorized(e: unknown): void {
-  if (e instanceof ApiError && e.status === 401) {
-    setToken(null);
-    if (window.location.hash !== '#/login') window.location.hash = '#/login';
-  }
+  if (e instanceof ApiError && e.status === 401) expireSession();
 }
 
 export function useAsync<T>(fn: () => Promise<T>, deps: readonly unknown[]): AsyncData<T> {
