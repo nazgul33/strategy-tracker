@@ -191,7 +191,7 @@ export function bucketCells(
       buyFeeCents: filled ? (bucket.buyFeeCents ?? null) : null,
       notionalCents: notional,
       ageDays,
-      // `@st/strategies` force-closes when age + 1 > maxAgeDays → age >= maxAgeDays is last day.
+      // A held bucket is force-sold once its age (trading days since the buy) passes maxAgeDays, so age == maxAgeDays is the last held day.
       forceSell: ageDays !== null && ageDays >= maxAgeDays,
     });
   }

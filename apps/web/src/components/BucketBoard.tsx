@@ -1,6 +1,7 @@
 // Bucket board: every slot rendered (empty ones too) so run capacity is
-// visible. Force-sell rows get a highlighted `tr` — the strategy force-closes
-// at day maxAgeDays, so age >= maxAgeDays renders as warning.
+// visible. Force-sell rows get a highlighted `tr` — the strategy force-sells
+// a bucket once its age passes maxAgeDays, so age >= maxAgeDays (the last held
+// day) renders as warning.
 import { DEFAULT_MAX_AGE_DAYS } from '@st/core';
 import type { BucketDto } from '../api';
 import { bucketCells, type BadgeTone } from '../viewmodels';

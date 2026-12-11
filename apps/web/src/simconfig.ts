@@ -2,6 +2,7 @@
 // panel's Apply and the replay all go through this module, so a value that one
 // accepts can never be rejected by another. Percent exists only in the UI: the
 // wire carries integer ppm, converted with integer math (see gaps.ts).
+import { DEFAULT_MAX_AGE_DAYS } from '@st/core';
 import { usdToCents } from './api';
 import type { SimInput, SimRunDto } from './api';
 import { costInputText, isoDate } from './format';
@@ -9,7 +10,6 @@ import { cutLossToPpm, gapToPpm, isCutLossText, isGapText, isPercentText, percen
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const TICKER_RE = /^[A-Za-z.]{1,10}$/;
-const DEFAULT_MAX_AGE_DAYS = 20;
 
 /** Every editable field, as the strings the inputs hold. The ticker is not here: it is the sim's identity. */
 export interface SimConfigForm {

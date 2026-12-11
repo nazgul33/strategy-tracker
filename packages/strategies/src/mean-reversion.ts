@@ -1,5 +1,5 @@
 import type { Bucket, ClosedBucket, DayPlan, Notice, PlannedOrder, Run, RunState } from '@st/core'
-import { bucketBudgetCents as coreBucketBudget, ceilCents, floorCents, formatUsd, nextBuyBucketIndex, roundDiv, sellTarget as coreSellTarget } from '@st/core'
+import { bucketBudgetCents as coreBucketBudget, ceilCents, DEFAULT_MAX_AGE_DAYS, floorCents, formatUsd, nextBuyBucketIndex, roundDiv, sellTarget as coreSellTarget } from '@st/core'
 import { nextTradingDay } from '@st/calendar'
 import type { ISODate } from '@st/core'
 
@@ -14,7 +14,7 @@ export interface MrParams {
 export const DEFAULT_MR_PARAMS: MrParams = {
   bucketCount: 10,
   tick: 100n,
-  maxAgeDays: 20,
+  maxAgeDays: DEFAULT_MAX_AGE_DAYS,
 }
 
 export function bucketBudgetCents(poolCents: number): number {
