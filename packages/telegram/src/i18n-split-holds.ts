@@ -15,8 +15,8 @@ export const SPLIT_HOLD_CATALOG: Record<string, MsgEntry> = {
     ko: '{ticker} {numerator}대 {denominator} 분할, {date} ({source})\n{strategy} 런 #{id} "{name}"은(는) 답할 때까지 보류됩니다.\n분할 후 수량: {after}주 ({before}주에서)   현금 정산: {cash}   (추정)\n수치를 고치려면 런 페이지를 여세요.',
   },
   'split-hold-question-no-ratio': {
-    en: 'A split of {ticker} is listed for {date}, ratio unknown. Answer it on the run\'s page, or say there was no split.',
-    ko: '{ticker} 분할이 {date}에 예정되어 있지만 비율을 알 수 없습니다. 런 페이지에서 답하거나, 분할이 없었다고 답하세요.',
+    en: 'A split of {ticker} is listed for {date}, ratio unknown. Answer it on the run\'s page, or say there was no split.\n{strategy} run #{id} "{name}" is held until you answer.',
+    ko: '{ticker} 분할이 {date}에 예정되어 있지만 비율을 알 수 없습니다. 런 페이지에서 답하거나, 분할이 없었다고 답하세요.\n{strategy} 런 #{id} "{name}"은(는) 답할 때까지 보류됩니다.',
   },
   'split-hold-ratio-unknown': { en: 'ratio unknown', ko: '비율을 알 수 없음' },
   'split-hold-ratio-needed': {

@@ -47,10 +47,12 @@ async function sendQuestion(deps: SplitHoldAskDeps, run: SplitRunRef, hold: Held
     const view = await splitRunView(deps.repos, run, hold)
     const none = t('split-hold-btn-none', deps.lang)
     // a hold with no ratio has no figures to confirm: its question is worded apart, with the No split button only
-    const { text, reply_markup } = prefill.sharesAfter === null || prefill.cashInLieuCents === null
+    const { text, reply_markup } = hold.numerator === null || hold.denominator === null || prefill.sharesAfter === null || prefill.cashInLieuCents === null
       ? { text: renderSplitHoldNoRatioQuestion(view, deps.lang), reply_markup: buildSplitHoldNoneKeyboard(run.id, hold.effectiveOn, none) }
       : {
-          text: renderSplitHoldQuestion({ ...view, source: hold.source, ...prefill, sharesAfter: prefill.sharesAfter, cashInLieuCents: prefill.cashInLieuCents }, deps.lang),
+          text: renderSplitHoldQuestion(
+            { ...view, numerator: hold.numerator, denominator: hold.denominator, source: hold.source, ...prefill, sharesAfter: prefill.sharesAfter, cashInLieuCents: prefill.cashInLieuCents }, deps.lang,
+          ),
           reply_markup: buildSplitHoldKeyboard(run.id, hold.effectiveOn, prefill.cashInLieuCents, { confirm: t('split-hold-btn-confirm', deps.lang), none }),
         }
     const { recorded } = await broadcastNotice(

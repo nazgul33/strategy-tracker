@@ -12,7 +12,10 @@ const unread = (f: { cal: { rows: { numerator: number | null; denominator: numbe
 const NO_RATIO = { numerator: null, denominator: null }
 
 describe('the Telegram question and presses on a hold with no ratio', () => {
-  const QUESTION = `A split of SOXL is listed for ${DAY}, ratio unknown. Answer it on the run's page, or say there was no split.`
+  const question = (runId: number, strategy = 'MR', name = 'mr') => [
+    `A split of SOXL is listed for ${DAY}, ratio unknown. Answer it on the run's page, or say there was no split.`,
+    `${strategy} run #${runId} "${name}" is held until you answer.`,
+  ].join('\n')
 
   async function asked(lang: 'en' | 'ko' = 'en') {
     const m = await mrWorld()
@@ -26,7 +29,7 @@ describe('the Telegram question and presses on a hold with no ratio', () => {
   test('the question names the unknown ratio, has only the No split button, is recorded and marks the hold asked once', async () => {
     const { m, sent, view, deps } = await asked()
     expect(await askSplitHold(deps, m.ref, view.hold!, view.prefill!)).toBe(true)
-    expect(sent).toEqual([{ text: QUESTION, extra: { reply_markup: { inline_keyboard: [[{ text: 'No split', callback_data: `sp:n:${m.runId}:${DAY}` }]] } } }])
+    expect(sent).toEqual([{ text: question(m.runId), extra: { reply_markup: { inline_keyboard: [[{ text: 'No split', callback_data: `sp:n:${m.runId}:${DAY}` }]] } } }])
     expect(m.f.notifications.map((n) => [n.runId, n.chatId])).toEqual([[m.runId, 'c1']])
     expect(m.f.runSplits.asks.has(`${m.runId}|${DAY}`)).toBe(true)
     expect(await askSplitHold(deps, m.ref, view.hold!, view.prefill!)).toBe(false)
@@ -37,6 +40,7 @@ describe('the Telegram question and presses on a hold with no ratio', () => {
     const { m, sent, view, deps } = await asked('ko')
     expect(await askSplitHold(deps, m.ref, view.hold!, view.prefill!)).toBe(true)
     expect(sent[0]!.text).toContain('SOXL')
+    expect(sent[0]!.text.split('\n')[1]).toBe(`MR 런 #${m.runId} "mr"은(는) 답할 때까지 보류됩니다.`)
     expect(sent[0]!.text).toContain(DAY)
     expect(sent[0]!.text).not.toMatch(/[{}]/)
     expect(sent[0]!.extra).toEqual({ reply_markup: { inline_keyboard: [[{ text: '분할 없음', callback_data: `sp:n:${m.runId}:${DAY}` }]] } })

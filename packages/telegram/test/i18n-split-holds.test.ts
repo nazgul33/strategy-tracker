@@ -27,6 +27,14 @@ describe('the split hold question text', () => {
     expect(placeholders(SPLIT_HOLD_CATALOG['split-hold-question']!.en)).toEqual(['after', 'before', 'cash', 'date', 'denominator', 'id', 'name', 'numerator', 'source', 'strategy', 'ticker'])
   })
 
+  test('the no-ratio question carries the same run line as the readable one', () => {
+    const e = SPLIT_HOLD_CATALOG['split-hold-question-no-ratio']!
+    expect(placeholders(e.en)).toEqual(['date', 'id', 'name', 'strategy', 'ticker'])
+    const line = (text: string) => text.split('\n')[1]!
+    expect(line(e.en)).toBe(line(SPLIT_HOLD_CATALOG['split-hold-question']!.en))
+    expect(line(e.ko)).toBe(line(SPLIT_HOLD_CATALOG['split-hold-question']!.ko))
+  })
+
   test('split-recorded-other is gone', () => {
     expect(CATALOG['split-recorded-other']).toBeUndefined()
   })

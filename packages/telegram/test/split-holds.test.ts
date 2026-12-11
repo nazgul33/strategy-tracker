@@ -71,10 +71,14 @@ describe('the other split hold texts', () => {
 describe('a hold with no ratio', () => {
   const none = { ...base, numerator: null, denominator: null }
 
-  test('the question: the ratio is unknown, answer on the run\'s page or say no split', () => {
-    expect(renderSplitHoldNoRatioQuestion(none, 'en')).toBe("A split of SOXL is listed for 2027-03-14, ratio unknown. Answer it on the run's page, or say there was no split.")
+  test('the question: the ratio is unknown, answer on the run\'s page or say no split, then the run it is about', () => {
+    expect(renderSplitHoldNoRatioQuestion(none, 'en')).toBe([
+      "A split of SOXL is listed for 2027-03-14, ratio unknown. Answer it on the run's page, or say there was no split.",
+      'MR run #7 "soxl-mr" is held until you answer.',
+    ].join('\n'))
+    expect(renderSplitHoldNoRatioQuestion({ ...none, strategy: 'VR', runId: 9, name: 'other' }, 'en').split('\n')[1]).toBe('VR run #9 "other" is held until you answer.')
     const ko = renderSplitHoldNoRatioQuestion(none, 'ko')
-    for (const part of ['SOXL', '2027-03-14', '비율']) expect(ko).toContain(part)
+    for (const part of ['SOXL', '2027-03-14', '비율', 'MR 런 #7 "soxl-mr"은(는) 답할 때까지 보류됩니다.']) expect(ko).toContain(part)
     expect(ko).not.toContain('{')
   })
 
