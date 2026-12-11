@@ -159,7 +159,10 @@ async function main(): Promise<void> {
   // A start-up on a trading day between 04:30 and the cutoff runs the IB pass at once; HTTP is served meanwhile (the pass never rejects).
   // After it, whatever it answered, the orders that changed while the server was down are sent again (neither rejects).
   const logJob = (m: string): void => console.log(`[jobs] ${m}`)
-  void runIbStartupPass(dayDeps, logJob).then(() => runIbStartupResend(dayDeps, logJob))
+  void (async () => {
+    await runIbStartupPass(dayDeps, logJob)
+    await runIbStartupResend(dayDeps, logJob)
+  })()
 
   const app = createApp({
     repos,

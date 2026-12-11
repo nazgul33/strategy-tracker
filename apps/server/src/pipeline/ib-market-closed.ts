@@ -18,7 +18,7 @@ export async function marketClosedToday(deps: DayDeps, today: ISODate, tell: boo
     return false
   }
   if (remoteOpen !== false) return false
-  if (tell && noticeOnce(deps.repos, `market-closed|${today}`)) {
+  if (tell && noticeOnce(deps.repos, `market-closed|${today}`, today)) {
     await notifyDay(deps, null, t('ib-market-closed', deps.digestLang, { date: today }), 'ib-market-closed')
   }
   return true

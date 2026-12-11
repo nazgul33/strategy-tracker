@@ -214,6 +214,20 @@ describe('makeCachedBarReader', () => {
     expect(up.state.ranges).toEqual([['2026-01-05', '2026-01-30']])
   })
 
+  test('a transport failure of the newest request (the tail) propagates before any older gap is asked for or covered', async () => {
+    up.state.failFrom = '2026-05-30'
+    await expect(read('AAPL', '2026-01-05', '2026-06-01')).rejects.toMatchObject({ kind: 'http' })
+    expect(up.state.ranges).toEqual([['2026-05-30', '2026-06-01']])
+    expect(f.coverage.length).toBe(0)
+    expect(f.priceHistory).toHaveLength(0)
+    // the next attempt, with the provider back, reads the whole range
+    up.state.failFrom = null
+    up.state.reset()
+    expect((await read('AAPL', '2026-01-05', '2026-06-01')).length).toBeGreaterThan(100)
+    expect(up.state.ranges[0]).toEqual(['2026-05-30', '2026-06-01'])
+    expect(up.state.ranges).toHaveLength(2)
+  })
+
   test('a range with no data anywhere propagates, is not marked covered, and keeps failing', async () => {
     up.state.missing = new Set(['2026-01-05', '2026-01-06', '2026-01-07', '2026-01-08', '2026-01-09'])
     const warn = spyOn(console, 'warn').mockImplementation(() => {})

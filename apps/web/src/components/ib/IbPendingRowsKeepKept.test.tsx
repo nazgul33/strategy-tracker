@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import type { IbPendingDto } from '../../api.ib.pending.types';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
-import { IB_PENDING_BY_LABEL, IB_PENDING_EDITED } from '../../testing/ibPending';
+import { IB_PENDING_BY_LABEL, IB_PENDING_EDITED, SEEN_AS_EXPECTED_MAIN } from '../../testing/ibPending';
 import { DONT_KEEP, KEEP } from '../../testing/keepPrompt';
 import { vrDialogHelpers } from '../../testing/vrDialog';
 
@@ -31,7 +31,7 @@ afterAll(() => {
 
 const KEPT_EDITED: IbPendingDto = { ...IB_PENDING_EDITED, imageKept: true };
 const KEPT_PLAIN: IbPendingDto = { ...IB_PENDING_BY_LABEL['as-expected'], imageKept: true };
-const SEEN_EDITED = { label: 'as-expected', kind: 'main', marked: false };
+const SEEN_EDITED = SEEN_AS_EXPECTED_MAIN;
 const confirm = { method: 'POST' as const, url: '/confirm', status: 201, json: { fillId: 60, resent: false } as unknown };
 const reject = { method: 'POST' as const, url: '/reject', status: 204, json: undefined as unknown };
 

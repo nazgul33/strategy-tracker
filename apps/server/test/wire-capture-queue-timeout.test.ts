@@ -1,13 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import { t } from '@st/telegram/i18n';
 import { PNG_B64 } from './wire-capture-fakes';
-import { QUESTION_EN, QUEUED_EN, asker } from './wire-capture-question-fixture';
+import { QUESTION_EN, QUEUED_EN, asker, hangs } from './wire-capture-question-fixture';
 
 const TIMEOUT_EN = 'Vision took too long to answer — nothing was taken in. Send the screenshot again.';
-
-const hangs = (async (_url: unknown, init?: RequestInit) => new Promise((_resolve, reject) => {
-  init?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
-})) as unknown as typeof fetch;
 
 const pinned = (a: Awaited<ReturnType<typeof asker>>, messageId: number) =>
   a.handlers.onPhoto('777', { base64: PNG_B64, mime: 'image/png' }, '#1', messageId);

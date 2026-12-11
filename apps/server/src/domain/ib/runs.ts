@@ -1,11 +1,11 @@
 import { nextTradingDay } from '@st/calendar'
 import type { ISODate } from '@st/core'
 import { defaultIbSettings, reverseFits, type IbSettings, type IbSplits, type IbTakeProfitType } from '@st/strategies/infinite-buying'
-import { RUN_TRANSITIONS } from '../../http/routes/runs'
 import { isValidCostPpm } from '../ppm'
 import type { PriceSplitPendingRepo, RunStatus } from '../repo-types'
+import { RUN_TRANSITIONS } from '../run-transitions'
 import { withRunLock } from '../run-lock'
-import { isInt32, INT32_MAX } from '../vr/runs'
+import { isInt32, INT32_MAX } from '../int32'
 import { asOfDay, refuseClosed } from './closed'
 import { ensureCycle } from './cycles'
 import { dayDelivery } from './delivery'
@@ -196,7 +196,8 @@ export function updateIbSettings(
     const run = await deps.repos.ibRunRepo.get(runId)
     if (!run) return null
     refuseClosed(run)
-    const target = asOfDay(run, orderDay(deps.now))
+    // the run is not closed here (`refuseClosed`), so the order day is the day it works with
+    const target = orderDay(deps.now)
     const planned = choice === undefined ? null : await readForPlan(run, deps)
     const { parts, cycle, morning, waiting } = planned ?? (await ensureCycle(run, deps.repos, target))
     const honoured = planned !== null && reverseChoiceApplies(planned)

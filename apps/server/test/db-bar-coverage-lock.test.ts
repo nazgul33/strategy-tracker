@@ -2,7 +2,8 @@ import { describe, test, expect, beforeAll } from 'bun:test'
 import { getDb, applyMigrations } from '../src/db/client'
 import type { Db } from '../src/db/db-type'
 import { getRepos } from '../src/db/repos'
-import { getBarRepos, deadlockBackoffMs, isDeadlock } from '../src/db/repos-bars'
+import { getBarRepos } from '../src/db/repos-bars'
+import { deadlockBackoffMs, isDeadlock } from '../src/db/retry-deadlocks'
 
 const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 

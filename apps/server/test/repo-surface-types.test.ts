@@ -147,14 +147,14 @@ export async function _splitPins(r: HttpRepoSurface, d: DayRepoSurface) {
   const split = { ticker: 'X', effectiveOn: '2026-01-01', numerator: 2, denominator: 1 }
   // @ts-expect-error a split ratio is two whole numbers
   await r.priceSplitRepo.recordOwner({ ...split, numerator: '2' })
-  // @ts-expect-error a provider's split comes with its bars and a reference price or null
-  await r.priceSplitRepo.record(split)
-  // @ts-expect-error the reference price is bigint myriadths
-  await r.priceSplitRepo.record(split, [], { tradeDate: '2026-01-01', price: 1 })
-  // @ts-expect-error record answers one of three outcomes, not a boolean
-  const _o: boolean = await d.priceSplitRepo.record(split, [])
+  // @ts-expect-error the single-row write of a split is a test helper (`recordSplit`), not on the repository
+  await r.priceSplitRepo.record(split, [])
+  // @ts-expect-error the day's repository has no single-row write of a split either
+  await d.priceSplitRepo.record(split, [])
   // @ts-expect-error 'manual' is not a split source
   const _s: 'manual' = (await d.priceSplitRepo.listForTicker('X'))[0]!.source
+  // @ts-expect-error the seeding writer of closes is a test helper (`seedPriceHistory`), not on the repository
+  await r.priceHistoryRepo.upsertMany([])
   // @ts-expect-error a ticker without stored prices has no oldest date
   const _h: string = await r.priceHistoryRepo.oldestDate('X')
   // @ts-expect-error a ticker without stored prices has no oldest date

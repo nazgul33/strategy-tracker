@@ -7,7 +7,7 @@ import { elementByTestId } from '../../testing/dom';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
 import { holdNext } from '../../testing/holdFetch';
-import { IB_PENDING_BY_LABEL, IB_PENDING_EDITED } from '../../testing/ibPending';
+import { IB_PENDING_BY_LABEL, IB_PENDING_EDITED, SEEN_AS_EXPECTED_MAIN } from '../../testing/ibPending';
 import { vrDialogHelpers } from '../../testing/vrDialog';
 import { DONT_KEEP } from '../../testing/keepPrompt';
 
@@ -36,7 +36,7 @@ const PLAIN = IB_PENDING_BY_LABEL['as-expected'];
 const OTHER = IB_PENDING_BY_LABEL.differs;
 const GONE: IbPendingDto = { ...EDITED, id: 51, hasImage: false };
 const GONE_PLAIN: IbPendingDto = { ...PLAIN, id: 52, hasImage: false };
-const SEEN_EDITED = { label: 'as-expected', kind: 'main', marked: false };
+const SEEN_EDITED = SEEN_AS_EXPECTED_MAIN;
 const confirm = { method: 'POST' as const, url: '/confirm', status: 201, json: { fillId: 60, resent: false } as unknown };
 const reject = { method: 'POST' as const, url: '/reject', status: 204, json: undefined as unknown };
 
@@ -122,7 +122,7 @@ describe('IbPendingRows keep prompt', () => {
       await h.clickId('ibPendingConfirm-41');
       expect(prompt()).toBeNull();
       expect([...calls]).toEqual([
-        { method: 'POST', url: '/api/ib/runs/5/pending/41/confirm', body: { seen: { label: 'as-expected', kind: 'main', marked: false } } },
+        { method: 'POST', url: '/api/ib/runs/5/pending/41/confirm', body: { seen: SEEN_AS_EXPECTED_MAIN } },
       ]);
     });
 

@@ -8,6 +8,7 @@ import { sameRatio } from '../src/domain/split-calendar'
 import { amendmentRatio } from '../src/db/repos-price-splits'
 import { normTicker, type BarRow } from '../src/db/repos-bars'
 import { FAKE_CREATED_AT } from './booking-fakes'
+import type { TestPriceSplitRepo } from './price-seed'
 
 /** What the owner answers of `priceSplitRepo` write into the IB fake's corrections, which is the other half of their one transaction. */
 export interface IbAnswerHooks {
@@ -177,7 +178,7 @@ export function makePriceSplitFake(
       }
       return true
     },
-  } satisfies PriceSplitRepo
+  } satisfies TestPriceSplitRepo
 
   const pendingAt = (ticker: string, day: string) => pendingSplits.find((r) => r.ticker === normTicker(ticker) && r.effectiveOn === day)
   const priceSplitPendingRepo = {

@@ -11,6 +11,7 @@ import { makeIbFakes } from './ib-fakes'
 import { makeVisionFakes } from './vision-fakes'
 import { makeChoiceFakes } from './capture-choice-fakes'
 import { makePriceSplitFake } from './price-split-fakes'
+import type { SeedsCloses } from './price-seed'
 import { normTicker } from '../src/db/repos-bars'
 import { makePriceBarFakes } from './price-bar-fakes'
 import { candle } from './price-bar-fixture'
@@ -186,7 +187,7 @@ export function makeFakes() {
       for (const r of added) priceHistory.push({ ticker: t, tradeDate: r.date, close: r.close, ...(r.high === null ? {} : { high: r.high }) })
       return added.map((r) => r.date).sort()
     },
-  } satisfies HttpRepoSurface['priceHistoryRepo']
+  } satisfies HttpRepoSurface['priceHistoryRepo'] & SeedsCloses
   const coverage: { ticker: string; fromDate: string; toDate: string }[] = []
   const dayNum = (iso: string) => Math.floor(Date.parse(`${iso}T00:00:00Z`) / 86_400_000)
   const barCoverageRepo = {

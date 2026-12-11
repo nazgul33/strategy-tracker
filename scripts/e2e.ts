@@ -20,6 +20,7 @@
  */
 import { getDb, closeDb, applyMigrations } from '../apps/server/src/db/client'
 import { getRepos } from '../apps/server/src/db/repos'
+import { seedingRepos } from '../apps/server/test/price-seed'
 import { createApp, type HttpDeps } from '../apps/server/src/http/app'
 import { makeCaptureHandlers } from '../apps/server/src/wire/capture'
 import { makeCaptureRouting } from '../apps/server/src/wire/capture-route'
@@ -27,11 +28,11 @@ import { runMorningPipeline, type DayDeps } from '../apps/server/src/pipeline/da
 import { bucketCells } from '../apps/web/src/viewmodels'
 import { prevTradingDay, type ISODate } from '../packages/calendar/src/index'
 import { DEFAULT_MR_PARAMS } from '../packages/strategies/src/mean-reversion'
-import { formatUsd, parseUsd } from '../packages/core/src/money'
-import { CATALOG } from '../packages/telegram/src/i18n'
+import { parseUsd } from '../packages/core/src/money'
 import { makeCachedBarReader } from '../apps/server/src/market/bars'
 import { checksPassed, e2eDaily, jsonOf, ok, type E2eCtx, type VisionFill } from './e2e-ctx'
 import { CUT_LOSS_PPM, checkPlannedStops, checkStopBooking } from './e2e-cutloss'
+import { checkOrderCancel } from './e2e-order-cancel'
 import { checkOrderType } from './e2e-order-type'
 import { countingUpstream, checkSimDrafts } from './e2e-sim-drafts'
 import { runVisionReview } from './e2e-vision-review'
@@ -227,35 +228,8 @@ async function main(): Promise<void> {
     ok(heldCells[1]!.index === 1 && heldCells[1]!.shares === 30 && heldCells[1]!.buyPrice === '1795000' &&
       heldCells[1]!.ageDays === 0, 'cell 1: captured fill 30 sh, age 0 (bought today: the morning does not age it a day early)')
 
-    // ---- operator-cancelled order: cancel route + reason + Telegram fan-out --
-    const openOrders = (await jsonOf(await req('GET', `/runs/${runId}/orders?date=${TODAY}`, undefined, token))) as any[]
-    const sellLoc = openOrders.find((o) => o.status === 'open' && o.kind === 'sell_loc')
-    ok(!!sellLoc, `morning plan left an open sell_loc to cancel: ${JSON.stringify(openOrders.map((o) => [o.kind, o.status]))}`)
-
-    const cancelResp = await req('POST', `/runs/${runId}/orders/${sellLoc.id}/cancel`, { reason: 'stale-price' }, token)
-    ok(cancelResp.status === 200, 'POST cancel -> 200')
-
-    const afterCancel = (await jsonOf(await req('GET', `/runs/${runId}/orders?date=${TODAY}`, undefined, token))) as any[]
-    const cancelled = afterCancel.find((o) => o.id === sellLoc.id)
-    ok(cancelled.status === 'cancelled' && cancelled.cancelReason === 'stale-price' && cancelled.skipReason === null,
-      `cancelled row carries cancelReason (skipReason null): ${JSON.stringify(cancelled)}`)
-
-    const bogus = await req('POST', `/runs/${runId}/orders/${sellLoc.id}/cancel`, { reason: 'because-i-said-so' }, token)
-    ok(bogus.status === 400 && (await jsonOf(bogus)).error === 'invalid-reason', 'unknown reason -> 400 invalid-reason')
-    const doubleCancel = await req('POST', `/runs/${runId}/orders/${sellLoc.id}/cancel`, { reason: 'other' }, token)
-    ok(doubleCancel.status === 409 && (await jsonOf(doubleCancel)).error === 'order-not-open', 'cancelling a cancelled order -> 409 order-not-open')
-
-    const foreignRun = (await jsonOf(await req('POST', '/runs', { name: 'E2E Other', ticker: 'ZZZ', poolCents: 500_000, costPpm: 1_000 }, token))) as { id: number }
-    const foreign = await req('POST', `/runs/${foreignRun.id}/orders/${sellLoc.id}/cancel`, { reason: 'other' }, token)
-    ok(foreign.status === 404 && (await jsonOf(foreign)).error === 'order-not-found', 'cancelling via a foreign run -> 404 order-not-found')
-
-    const expectedCancelMsg = `\u{1F6AB} Cancelled: ${sellLoc.kind} bucket ${sellLoc.bucketIdx + 1} \u2014 ${CATALOG['reason-stale-price'].en} (${formatUsd(BigInt(sellLoc.limitPrice))})`
-    ok(httpSends.length === 1 && httpSends[0].chat === 'chat-1' && httpSends[0].text === expectedCancelMsg,
-      `exactly one Telegram cancel push to the allowed chat, exact text: ${JSON.stringify(httpSends)}`)
-    const notifs = (await jsonOf(await req('GET', `/runs/${runId}/notifications`, undefined, token))) as any[]
-    const cancelNotifs = notifs.filter((n) => n.text === expectedCancelMsg)
-    ok(cancelNotifs.length === 1 && cancelNotifs[0].chatId === 'chat-1',
-      `exactly one durable cancel-notification row for the chat, beside the morning digest row: ${JSON.stringify(notifs.map((n) => n.text.slice(0, 20)))}`)
+    // ---- operator-cancelled order: cancel route + reason + Telegram fan-out
+    await checkOrderCancel(ctx, runId, TODAY, httpSends)
 
     // ---- cut-loss: sell booked at a trigger lands in its bucket, sibling sell_loc cancelled
     await checkStopBooking(ctx, runId, TODAY, httpSends)
@@ -271,13 +245,14 @@ async function main(): Promise<void> {
     // ---- web screenshot upload (pinned, by strategy, duplicate across bot and web), then the deterministic sim
     await checkWebUpload(ctx, TODAY)
     await checkDeterministicSim(ctx, repos.simRepo)
-    await checkVr(ctx, TODAY, () => runMorningPipeline(storingCloses(dayDeps, repos.priceHistoryRepo)), sent) // Value Rebalancing: closes stored as main.ts does
-    await checkVrCapture(ctx, TODAY, () => runMorningPipeline(storingCloses(dayDeps, repos.priceHistoryRepo)), sent) // VR screenshots: pinned upload, confirm, the cycle hold, a shared ticker
-    await checkDashboard(ctx, TODAY, dayDeps, repos.priceHistoryRepo, httpDeps) // dashboard: every row and total from the lists and the stored closes; a paused VR run's close caught up
-    await checkIbStories(ctx, dayDeps, httpDeps, sent, repos, db.$client) // Infinite Buying: the 04:30 job, orders, splits; assumed fills; screenshots; the candles
-    await checkPriceBars(ctx, dayDeps, httpDeps, repos, db.$client) // intraday candles: the 34 runs a day, the guards, a split, the status route (own clock and fake provider)
-    await checkCloses(ctx, dayDeps, httpDeps, repos, sent) // the closes: a gap backfilled, the paused-only re-check, a closed IB run's close day, the 19:00 and 07:30 lines, the final line
-    await checkLastSteps(ctx, dayDeps, httpDeps, sent, repos, db.$client) // IBSC: safe candles; CHLT and RFZ: candle health, the split calendar's refusal; SHMR and SHVR: an MR and a VR run held for a split
+    const seeded = seedingRepos(db, repos) // closes are seeded through the tests' writer, as `getRepos` has none
+    await checkVr(ctx, TODAY, () => runMorningPipeline(storingCloses(dayDeps, seeded.priceHistoryRepo)), sent) // Value Rebalancing: closes stored as main.ts does
+    await checkVrCapture(ctx, TODAY, () => runMorningPipeline(storingCloses(dayDeps, seeded.priceHistoryRepo)), sent) // VR screenshots: pinned upload, confirm, the cycle hold, a shared ticker
+    await checkDashboard(ctx, TODAY, dayDeps, seeded.priceHistoryRepo, httpDeps) // dashboard: every row and total from the lists and the stored closes; a paused VR run's close caught up
+    await checkIbStories(ctx, dayDeps, httpDeps, sent, seeded, db.$client) // Infinite Buying: the 04:30 job, orders, splits; assumed fills; screenshots; the candles
+    await checkPriceBars(ctx, dayDeps, httpDeps, seeded, db.$client) // intraday candles: the 34 runs a day, the guards, a split, the status route (own clock and fake provider)
+    await checkCloses(ctx, dayDeps, httpDeps, seeded, sent) // the closes: a gap backfilled, the paused-only re-check, a closed IB run's close day, the 19:00 and 07:30 lines, the final line
+    await checkLastSteps(ctx, dayDeps, httpDeps, sent, seeded, db.$client) // IBSC: safe candles; CHLT and RFZ: candle health, the split calendar's refusal; SHMR and SHVR: an MR and a VR run held for a split
 
     // ---- teardown + idempotency proof -----------------------------------------
     await closeDb()

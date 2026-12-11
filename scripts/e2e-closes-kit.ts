@@ -13,8 +13,9 @@ import { tradingDaysEnding } from '../apps/server/src/pipeline/close-tickers'
 import type { DayDeps } from '../apps/server/src/pipeline/day'
 import { etTime, todayEt } from '../apps/server/src/wire/deps'
 import { etInstant, only } from './e2e-price-bars-kit'
+import type { SeededRepos } from '../apps/server/test/price-seed'
 
-export type Repos = ReturnType<typeof getRepos>
+export type Repos = SeededRepos<ReturnType<typeof getRepos>>
 
 export const GA = 'CLGA' // an active mean-reversion run
 export const HT = 'CLHT' // a paused mean-reversion run whose provider fails all story

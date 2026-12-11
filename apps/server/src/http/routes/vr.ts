@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import { jsonBig, type HttpDeps } from '../app'
-import { RUN_STATUSES_SERVER, RUN_TRANSITIONS } from './runs'
+import { RUN_TRANSITIONS } from '../../domain/run-transitions'
+import { RUN_STATUSES_SERVER } from './runs'
 import { vrEntriesRouter, vrRunParam } from './vr-entries'
 import { vrPendingRouter } from './vr-pending'
 import { VrNameTakenError } from '../../domain/vr/repo-types'

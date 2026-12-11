@@ -2,7 +2,7 @@ import { describe, expect, spyOn, test } from 'bun:test';
 import { buildChoiceKeyboard } from '@st/telegram';
 import { t } from '@st/telegram/i18n';
 import { PNG_B64 } from './wire-capture-fakes';
-import { LABELS_EN, MR_FAILED, QUESTION_EN, QUEUED_EN, VR_FAILED, asked, asker, silenced } from './wire-capture-question-fixture';
+import { LABELS_EN, MR_FAILED, QUESTION_EN, QUEUED_EN, VR_FAILED, asked, asker, hangs, silenced } from './wire-capture-question-fixture';
 
 const READ_FAILED = 'Could not read the question. Press the button again, or send the screenshot again.';
 const MR_REPLY_FAILED = 'The screenshot was taken in for Mean reversion, but the reply could not be sent. Check the pending fills in the web app.';
@@ -78,10 +78,6 @@ describe('a take-in that worked but whose reply failed', () => {
 });
 
 describe('a read that times out', () => {
-  const hangs = (async (_url: unknown, init?: RequestInit) => new Promise((_resolve, reject) => {
-    init?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
-  })) as unknown as typeof fetch;
-
   test('after an answer: the time-out line, and the next queued photo is asked about', async () => {
     const a = await asker({ fetchImpl: hangs, visionTimeoutMs: 20 });
     await a.photo(1);

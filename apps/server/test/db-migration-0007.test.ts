@@ -4,6 +4,7 @@ import { sql, type SQL } from 'drizzle-orm'
 import { getDb, applyMigrations } from '../src/db/client'
 import type { Db } from '../src/db/db-type'
 import { getRepos } from '../src/db/repos'
+import { seedPriceHistory } from './price-seed'
 
 const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
@@ -132,7 +133,7 @@ describeIf('db integration', () => {
 
     test('upsertBars overwrites in place and listBars skips legacy close-only rows', async () => {
       const ticker = 'OB' + Date.now()
-      await repos.priceHistoryRepo.upsertMany([{ ticker, tradeDate: '2026-03-02', close: 100n }])
+      await seedPriceHistory(db, [{ ticker, tradeDate: '2026-03-02', close: 100n }])
       expect(await repos.priceHistoryRepo.upsertBars([{ ticker, tradeDate: '2026-03-03', open: 1n, high: 2n, low: 1n, close: 2n }])).toBe(1)
       expect(await repos.priceHistoryRepo.upsertBars([])).toBe(0)
       const bars = await repos.priceHistoryRepo.listBars(ticker, '2026-03-01', '2026-03-31')

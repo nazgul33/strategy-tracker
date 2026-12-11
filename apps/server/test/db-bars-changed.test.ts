@@ -4,6 +4,7 @@ import { applyMigrations, getDb } from '../src/db/client'
 import type { Db } from '../src/db/db-type'
 import { getRepos } from '../src/db/repos'
 import * as s from '../src/db/schema'
+import { seedPriceHistory, recordSplit } from './price-seed'
 
 const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
@@ -74,8 +75,8 @@ describeIf('the daily writers report the dates whose close or high changed (real
     await r.priceHistoryRepo.upsertBars([{ ...bar(D1, 100n), low: 1n }])
     expect(calls).toEqual([])
 
-    await r.priceSplitRepo.record({ ticker: TICKER, effectiveOn: '2026-11-04', numerator: 2, denominator: 1 }, [bar(D1, 50n)])
-    await r.priceHistoryRepo.upsertMany([{ ticker: TICKER, tradeDate: D1, close: 1n }])
+    await recordSplit(db, { ticker: TICKER, effectiveOn: '2026-11-04', numerator: 2, denominator: 1 }, [bar(D1, 50n)])
+    await seedPriceHistory(db, [{ ticker: TICKER, tradeDate: D1, close: 1n }])
     expect(calls).toEqual([])
     expect((await r.priceHistoryRepo.listForTicker(TICKER)).map((x) => [x.tradeDate, x.close])).toEqual([[D1, 1n], [D2, 201n]])
     await db.delete(s.priceSplits).where(eq(s.priceSplits.ticker, TICKER))

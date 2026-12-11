@@ -1,3 +1,4 @@
+import { DEFAULT_VISION_TIMEOUT_SEC, MAX_VISION_TIMEOUT_SEC, MIN_VISION_TIMEOUT_SEC } from '@st/core';
 import type { VisionApiKey, VisionSource } from './capture-route';
 
 export interface TelegramEnv {
@@ -124,9 +125,7 @@ export function resolveVisionApiKey(saved: string | undefined, fromEnv: string):
   return { key: '', source: 'none' };
 }
 
-export const DEFAULT_VISION_TIMEOUT_SEC = 60;
-export const MIN_VISION_TIMEOUT_SEC = 5;
-export const MAX_VISION_TIMEOUT_SEC = 240;
+export { DEFAULT_VISION_TIMEOUT_SEC, MIN_VISION_TIMEOUT_SEC, MAX_VISION_TIMEOUT_SEC };
 
 /** Whole seconds within the range, or null. Accepts a number or a string of digits. */
 export function parseVisionTimeoutSec(value: unknown): number | null {

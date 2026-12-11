@@ -5,7 +5,7 @@ import { splitAnswerOn } from '../domain/ib/splits'
 import type { NewPriceSplit } from '../domain/repo-types'
 import type { IbAfterSplitDeps } from './ib-after-split'
 import { sendChangedOrders } from './ib-orders'
-import { cycleAssumes } from './split-cycles'
+import { cycleAssumes } from '../domain/ib/split-cycles-rule'
 
 /**
  * After an amendment: every active IB run on the ticker (normTicker) not in `skip`, with no answer on the split's day and whose latest

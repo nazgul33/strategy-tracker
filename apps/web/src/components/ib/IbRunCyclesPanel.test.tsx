@@ -105,13 +105,21 @@ describe('IbRunCyclesPanel', () => {
   });
 
   it('opening a day reads its detail', async () => {
+    restoreFetch(); // the beforeEach stub is replaced, so afterEach restores the real fetch, not the first stub
     installFetchStub([
       { url: '/cycles/3/days/2026-11-30', json: { date: '2026-11-30', cycleSeq: 3, rows: [], headId: null, assumed: null, open: false, fills: [], notCountedYet: false } },
       days,
       list,
     ]);
+    const stub = globalThis.fetch;
+    globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+      urls.push(String(input));
+      return stub(input, init);
+    }) as typeof fetch;
+    urls.length = 0;
     await act(async () => (q('ibRunDay-2026-11-30') as HTMLElement).click());
     await h.flush();
+    expect(urls).toEqual(['/api/ib/runs/5/cycles/3/days/2026-11-30']);
     expect(q('ibRunDayDetail-2026-11-30')).not.toBeNull();
   });
 

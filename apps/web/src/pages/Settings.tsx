@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { MAX_VISION_TIMEOUT_SEC, MIN_VISION_TIMEOUT_SEC } from '@st/core';
 import { ApiError, api } from '../api';
 import { splitCalendarApi } from '../api.splitcalendar';
 import { useAsync, useRefreshOnFocus } from '../components/hooks';
@@ -94,8 +95,8 @@ export function SettingsPage() {
           <Input
             type="number"
             data-testid="visionTimeoutSec"
-            min={5}
-            max={240}
+            min={MIN_VISION_TIMEOUT_SEC}
+            max={MAX_VISION_TIMEOUT_SEC}
             step={1}
             value={visionTimeoutSec}
             onChange={(e) => setVisionTimeoutSec(e.target.value)}

@@ -3,7 +3,7 @@ import type { BarSize, IntradayBar } from '@st/market-data/intraday'
 import * as s from './schema'
 import type { Db, DbOrTx } from './db-type'
 import { normTicker } from './repos-bars'
-import { retryDeadlocks as retry } from './retry-deadlocks'
+import { retryDeadlocks } from './retry-deadlocks'
 import type { CollectOutcome } from '../market/price-bars'
 import type { HoldEvidence, PriceBarRepo, PriceBarStatusRow } from '../domain/repo-types'
 
@@ -53,7 +53,7 @@ export function getPriceBarRepos(
 ) {
   const sleep = opts.sleep ?? Bun.sleep
   const random = opts.random ?? Math.random
-  const retryDeadlocks = <T>(run: () => Promise<T>): Promise<T> => retry(run, sleep, random)
+  const retried = <T>(run: () => Promise<T>): Promise<T> => retryDeadlocks(run, sleep, random)
   const inSize = (ticker: string, size: BarSize) => and(eq(s.priceBars.ticker, ticker), eq(s.priceBars.barSize, size))
   const closesOn = async (ticker: string, size: BarSize, startAts: readonly number[]): Promise<Map<number, bigint>> => {
     if (!startAts.length) return new Map()
@@ -65,7 +65,7 @@ export function getPriceBarRepos(
   const priceBarRepo = {
     async store(ticker, size, bars, today, expectSplits) {
       const t = normTicker(ticker)
-      return retryDeadlocks(() => db.transaction(async (tx) => {
+      return retried(() => db.transaction(async (tx) => {
         // The locking read of the ticker's split rows (MariaDB has no FOR SHARE) is what makes the comparison hold until the
         // commit: a split being recorded either has committed (this read waits for it and sees it) or waits for this commit,
         // and its adjustment then covers the rows written here. With no row, the lock is a gap lock, which still stops the insert.
@@ -97,7 +97,7 @@ export function getPriceBarRepos(
     },
     async restart(ticker, today) {
       const t = normTicker(ticker)
-      return retryDeadlocks(() => db.transaction(async (tx) => {
+      return retried(() => db.transaction(async (tx) => {
         // the split rows first, as store reads them: a split being recorded either has committed before the deletion or waits for it
         await lockSplits(tx, t)
         const [row] = await tx.select({ heldAt: s.priceBarTickers.heldAt }).from(s.priceBarTickers).where(eq(s.priceBarTickers.ticker, t)).for('update')
@@ -110,7 +110,7 @@ export function getPriceBarRepos(
     },
     async remove(ticker, expect) {
       const t = normTicker(ticker)
-      return retryDeadlocks(() => db.transaction(async (tx) => {
+      return retried(() => db.transaction(async (tx) => {
         // the same order as restart and store: the split rows, then the ticker's row, then its candles
         await lockSplits(tx, t)
         const [row] = await tx.select({ simUsedOn: s.priceBarTickers.simUsedOn, usedOn: s.priceBarTickers.usedOn, removalToldOn: s.priceBarTickers.removalToldOn })
@@ -169,7 +169,7 @@ export function getPriceBarRepos(
         // The connection counts matched rows, so an update that changes no column answers like an insert: the bare insert tells them
         // apart. A row deleted between the insert and the update (a removal) is made again by the next round.
         for (let attempt = 1; ; attempt++) {
-          const made = await retryDeadlocks(async () => {
+          const made = await retried(async () => {
             const [res] = await db.insert(s.priceBarTickers).ignore().values({ ticker: t, source: 'sim', simUsedOn: today })
             return res.affectedRows > 0
           })
@@ -181,7 +181,7 @@ export function getPriceBarRepos(
       },
       async dropIfEmpty(ticker) {
         const t = normTicker(ticker)
-        return retryDeadlocks(() => db.transaction(async (tx) => {
+        return retried(() => db.transaction(async (tx) => {
           await lockSplits(tx, t)
           const [row] = await tx.select({ ticker: s.priceBarTickers.ticker }).from(s.priceBarTickers).where(eq(s.priceBarTickers.ticker, t)).for('update')
           if (!row) return false
@@ -249,7 +249,7 @@ export function getPriceBarRepos(
             held_through = coalesce(greatest(held_through, values(held_through)), held_through, values(held_through))`
           : sql``
         // greatest() is null when either day is, and the coalesce then keeps the one that is there
-        await retryDeadlocks(() => db.execute(sql`
+        await retried(() => db.execute(sql`
           insert into ${s.priceBarTickers} (ticker, source, held_at${columns}) values (${t}, 'run', now()${values})
           on duplicate key update asked_at = if(held_at is null, null, asked_at), held_at = coalesce(held_at, now()), released_at = null${figures}`))
       },

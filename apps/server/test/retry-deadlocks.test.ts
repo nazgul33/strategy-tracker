@@ -1,6 +1,6 @@
 import { describe, test, expect } from 'bun:test'
 import { retryDeadlocks } from '../src/db/retry-deadlocks'
-import { deadlockBackoffMs } from '../src/db/repos-bars'
+import { deadlockBackoffMs } from '../src/db/retry-deadlocks'
 
 const deadlock = (n: number) => Object.assign(new Error(`deadlock ${n}`), { errno: 1213 })
 

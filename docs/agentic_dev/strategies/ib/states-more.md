@@ -62,14 +62,14 @@ stateDiagram-v2
 | From | To | Trigger | Code |
 | --- | --- | --- | --- |
 | (none) | owner's row | `POST /api/ib/runs/:id/splits`: source `owner`, answered for that run (an earlier answer of that day replaced only with `replaceAnswer`, [replace](splits.md#replacing-an-earlier-answer)); refused 422 `ib-split-near-recorded` near a provider's split of the same ratio ([entry](splits.md#the-owner-enters-a-split)) | `enterIbSplit`, `recordOwner` |
-| owner's row | provider's row | the provider reports the same day: the row turns into the provider's (`replaced-owner`) ([record](../../shared/splits.md#writing-a-providers-record)) | `record` |
+| owner's row | provider's row | the provider reports the same day: the row turns into the provider's (`replaced-owner`) ([record](../../shared/splits.md#writing-a-providers-record)) | `recordGroup` |
 | owner's row | pair | the provider records the same ratio on another day within three trading days; unless the automatic merge takes it at once, every touched run is blocked `split-merge` until it is decided | `pairsOf`, `touchedBy` |
 | pair | provider's row | `autoMergeSplit` when every touched run booked nothing between and the checks pass ([automatic](split-pairs.md#the-automatic-merge)), or the owner's `merge` ([decide](split-pairs.md#the-owner-decides-a-pair)): answers moved to the provider's day, the owner's row deleted | `mergeOwner`, `decideIbSplitMerge` |
 | pair | kept apart | the owner's `apart`: `kept_apart` true, both splits count | `keepApart` |
 | owner's row or kept apart | removed | `DELETE /api/ib/runs/:id/splits/:date` while no IB run has an answer of that day, the entering run's own included (`ib-split-answered`; [removing](splits.md#removing-an-owners-split)) | `removeIbOwnerSplit` |
 
 Once merged, kept apart or removed, the decision route answers 409 `ib-split-no-pair`.
-- Code: `apps/server/src/domain/ib/owner-split.ts` (`enterIbSplit`), `apps/server/src/domain/ib/split-merge.ts` (`pairsOf`, `touchedBy`), `apps/server/src/domain/ib/split-merge-run.ts` (`autoMergeSplit`, `decideIbSplitMerge`), `apps/server/src/domain/ib/owner-split-remove.ts` (`removeIbOwnerSplit`), `apps/server/src/db/repos-price-splits.ts` (`record`, `recordOwner`, `mergeOwner`, `keepApart`, `removeOwner`)
+- Code: `apps/server/src/domain/ib/owner-split.ts` (`enterIbSplit`), `apps/server/src/domain/ib/split-merge.ts` (`pairsOf`, `touchedBy`), `apps/server/src/domain/ib/split-merge-run.ts` (`autoMergeSplit`, `decideIbSplitMerge`), `apps/server/src/domain/ib/owner-split-remove.ts` (`removeIbOwnerSplit`), `apps/server/src/db/split-writer.ts` (`makeSplitWriter`, `recordGroup`), `apps/server/src/db/repos-price-splits.ts` (`recordOwner`, `mergeOwner`, `keepApart`, `removeOwner`)
 
 ## Hold
 An `ib_holds` row: `reason` `owner`, `split-suspected` or `no-data`, `from_date`, and `to_date` null while open. A morning a hold covers (`from_date` on or before it, `to_date` null or after it) is `held` in the replay ([mode](states.md#mode)). A split hold also stores `split_trigger` (`closes`, `missing`, `premarket`) and the two prices it compared.

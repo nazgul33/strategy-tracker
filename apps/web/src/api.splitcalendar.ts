@@ -73,7 +73,7 @@ export interface RefusalDto {
 
 export interface SplitBoardDto {
   decisions: SplitDecisionDto[];
-  /** ascending day, then ticker */
+  /** ascending day, then the order the server stored them in (row id) */
   entries: SplitEntryRowDto[];
   /** the ISO instant of the last read of the calendar; null when it was never read */
   readAt: string | null;

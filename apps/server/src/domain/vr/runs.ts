@@ -1,6 +1,7 @@
 import type { ISODate } from '@st/core'
 import { DEFAULT_VR_SETTINGS, type VrFormula, type VrSettings } from '@st/strategies/value-rebalancing'
 import type { PriceSplitRepo, RunStatus, SplitCalendarRepo } from '../repo-types'
+import { INT32_MAX } from '../int32'
 import { isValidCostPpm } from '../ppm'
 import { withSplitHold, type SplitHoldBadge } from '../run-split-badge'
 import { closeThroughAnswers } from '../run-split-prefill'
@@ -15,12 +16,8 @@ export class VrBadInput extends Error {
   }
 }
 
-export const INT32_MAX = 2_147_483_647
 const MAX_NAME = 128
 const MAX_TICKER = 16
-
-/** An integer the INT columns hold; anything wider would answer 500 at the database. */
-export const isInt32 = (x: unknown): x is number => Number.isInteger(x) && Math.abs(x as number) <= INT32_MAX
 
 function intIn(field: string, v: unknown, min: number, max: number): number {
   if (!Number.isInteger(v) || (v as number) < min || (v as number) > max) throw new VrBadInput(field)

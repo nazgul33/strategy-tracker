@@ -10,7 +10,7 @@ import { SPLIT_CALENDAR_READ_AT, calendarStale } from '../domain/split-calendar-
 import type { RecordedContext } from '../market/splits'
 import { broadcastNotice, type BroadcastDeps } from './broadcast'
 import { todayEt } from './deps'
-import { cycleAssumes } from './split-cycles'
+import { cycleAssumes } from '../domain/ib/split-cycles-rule'
 import { mrVrSplitGroups, type MrVrSplitGroups, type SplitNoticeHoldRepos } from './split-notice-holds'
 
 interface RunLine { id: number; name: string; ticker: string; status: string; createdAt?: string }

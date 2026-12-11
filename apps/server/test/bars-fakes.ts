@@ -1,4 +1,4 @@
-// Shared fakes for the cached bar reader suites (bars.test.ts and bars-chunking.test.ts).
+// Shared fakes for the cached bar reader suites (bars*.test.ts) and the split recorder fixture (split-recorder-fixture.ts).
 import { isTradingDay } from '@st/calendar'
 import { MarketDataError, type OHLCBar, type SplitEvent } from '@st/market-data'
 

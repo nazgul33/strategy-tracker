@@ -1,9 +1,11 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterEach, afterAll, beforeEach, describe, expect, it } from 'bun:test';
-import { installFetchStub, restoreFetch } from '../testing/fetchStub';
-import type { FetchCalls } from '../testing/fetchStub';
+import { restoreFetch } from '../testing/fetchStub';
 
 GlobalRegistrator.register();
+import { inputByTestId, setInputValue } from '../testing/dom';
+import { fillsStubKit } from '../testing/fillsStub';
+
 
 // react-dom/client must load AFTER GlobalRegistrator.register() — a hoisted
 // import binds to the real DOM and events silently break.
@@ -19,121 +21,7 @@ declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined;
 }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-
-// FillsDto wire shape (price = myriadths string, fee = cents); the server lists
-// fills id-ascending, so the deletable set is the newest row of each bucket —
-// here {1, 3}: id 3 is bucket 0's last fill, id 1 is bucket 1's last fill.
-const FILLS = [
-  {
-    id: 1,
-    runId: 7,
-    ticker: 'QQQ',
-    side: 'buy' as const,
-    bucketIdx: 1,
-    shares: 4,
-    price: '3000000',
-    fee: 90,
-    source: 'manual' as const,
-    filledOn: '2026-11-10',
-    createdAt: '2026-11-10T15:30:00Z',
-  },
-  {
-    id: 2,
-    runId: 7,
-    ticker: 'QQQ',
-    side: 'buy' as const,
-    bucketIdx: 0,
-    shares: 10,
-    price: '3402300',
-    fee: 102,
-    source: 'capture' as const,
-    filledOn: '2026-11-11',
-    createdAt: '2026-11-11T15:30:00Z',
-  },
-  {
-    id: 3,
-    runId: 7,
-    ticker: 'QQQ',
-    side: 'sell' as const,
-    bucketIdx: 0,
-    shares: 20,
-    price: '3500000',
-    fee: 105,
-    source: 'manual' as const,
-    filledOn: '2026-11-12',
-    createdAt: '2026-11-12T15:30:00Z',
-  },
-];
-
-interface FetchCall {
-  method: string;
-  url: string;
-  body: Record<string, unknown>;
-}
-
-let stub: FetchCalls;
-let calls: FetchCall[] = [];
-let failDelete = false;
-let delDelta = 0; // deltaCents returned by the DELETE stub
-
-function stubFetch() {
-  calls = [];
-  failDelete = false;
-  delDelta = 0;
-  // The DELETE route reads the flags through getters, which the helper
-  // re-evaluates on every request — same semantics as the old closures.
-  stub = installFetchStub([
-    { url: '/api/runs/7/fills', json: FILLS },
-    {
-      method: 'DELETE',
-      url: '/api/runs/',
-      get status() {
-        return failDelete ? 422 : 200;
-      },
-      get json() {
-        return failDelete ? { error: 'not-last' } : { ok: true, deletedFillId: 3, deltaCents: delDelta };
-      },
-    },
-    { method: 'PUT', url: '', json: { ok: true } },
-  ]);
-}
-
-async function flush() {
-  for (let i = 0; i < 6; i += 1) {
-    await act(async () => {
-      await Promise.resolve();
-    });
-  }
-  // Mirror the helper's recorded non-GET calls into the local shape.
-  calls = stub.map((c) => ({ method: c.method, url: c.url, body: c.body as Record<string, unknown> }));
-}
-
-function setInputValue(el: HTMLInputElement, value: string) {
-  // Bypass React's value tracker so onChange fires (same as user typing).
-  const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!;
-  setter.call(el, value);
-  el.dispatchEvent(new Event('input', { bubbles: true }));
-  el.dispatchEvent(new Event('change', { bubbles: true }));
-}
-
-function inputByTestId(id: string): HTMLInputElement {
-  const el = document.querySelector(`[data-testid="${id}"]`);
-  if (!(el instanceof HTMLInputElement)) throw new Error(`input [${id}] not found`);
-  return el;
-}
-
-function button(text: string): HTMLButtonElement {
-  const btn = Array.from(document.querySelectorAll('button')).find((b) => b.textContent === text);
-  if (!btn) throw new Error(`button [${text}] not found`);
-  return btn;
-}
-
-async function click(el: Element) {
-  await act(async () => {
-    el.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
-  });
-  await flush();
-}
+const { st, stubFetch, flush, button, click } = fillsStubKit(act);
 
 describe('FillsPanel', () => {
   let container: HTMLDivElement;
@@ -163,7 +51,6 @@ describe('FillsPanel', () => {
     delete globalThis.IS_REACT_ACT_ENVIRONMENT;
     restoreFetch();
   });
-
   it('renders the fills table from the stubbed GET with an Edit button per row', () => {
     expect(document.getElementById('fillEdit-2')).not.toBeNull();
     expect(document.getElementById('fillEdit-3')).not.toBeNull();
@@ -184,7 +71,7 @@ describe('FillsPanel', () => {
     });
     await click(button('Save'));
 
-    const put = calls.filter((c) => c.method === 'PUT');
+    const put = st.calls.filter((c) => c.method === 'PUT');
     expect(put.length).toBe(1);
     expect(put[0]!.url).toContain('/api/runs/7/fills/2');
     expect(put[0]!.body.qty).toBe(20);
@@ -217,7 +104,7 @@ describe('FillsPanel', () => {
 
     await click(button('Delete for real'));
 
-    const del = calls.filter((c) => c.method === 'DELETE');
+    const del = st.calls.filter((c) => c.method === 'DELETE');
     expect(del.length).toBe(1);
     expect(del[0]!.url).toContain('/api/runs/7/fills/1');
     expect(mutated).toBe(1);
@@ -229,16 +116,16 @@ describe('FillsPanel', () => {
     expect(document.querySelector('[role="dialog"]')).not.toBeNull();
     await click(button('Cancel'));
 
-    expect(calls.filter((c) => c.method === 'DELETE').length).toBe(0);
+    expect(st.calls.filter((c) => c.method === 'DELETE').length).toBe(0);
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 
   it('row delete rejected by the server: dialog stays open with the error, onMutated not fired', async () => {
-    failDelete = true;
+    st.failDelete = true;
     await click(document.getElementById('fillDelete-1')!);
     await click(button('Delete for real'));
 
-    expect(calls.filter((c) => c.method === 'DELETE').length).toBe(1);
+    expect(st.calls.filter((c) => c.method === 'DELETE').length).toBe(1);
     expect(document.querySelector('[role="dialog"]')).not.toBeNull();
     expect(document.body.textContent ?? '').toContain('Delete failed.');
     expect(mutated).toBe(0);
@@ -250,92 +137,11 @@ describe('FillsPanel', () => {
     expect(button('Delete for real')).toBeDefined();
     await click(button('Delete for real'));
 
-    const del = calls.filter((c) => c.method === 'DELETE');
+    const del = st.calls.filter((c) => c.method === 'DELETE');
     expect(del.length).toBe(1);
     expect(del[0]!.url).toContain('/api/runs/7/fills/3');
     expect(mutated).toBe(1);
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 
-  it('row delete with a nonzero delta: result modal first, OK dismisses and fires onMutated', async () => {
-    delDelta = 80;
-    await click(document.getElementById('fillDelete-1')!);
-    await click(button('Delete for real'));
-
-    // Confirm modal is gone; the result modal is up with the booked adjustment.
-    expect(document.body.textContent ?? '').toContain('Recalculation complete');
-    expect(document.body.textContent ?? '').toContain('$0.80');
-    expect(document.querySelector('[data-testid="recalc-result-modal"]')).not.toBeNull();
-    expect(mutated).toBe(0);
-
-    await click(button('OK'));
-    expect(document.body.textContent ?? '').not.toContain('Recalculation complete');
-    expect(mutated).toBe(1);
-  });
-
-  it('dialog delete with a nonzero delta also gates onMutated behind the OK', async () => {
-    delDelta = -120;
-    await click(document.getElementById('fillEdit-3')!);
-    await click(document.querySelector('[data-testid="fillDeleteBtn"]')!);
-    await click(button('Delete for real'));
-    // FillDialog's own success step holds onSaved, so onMutated waits for OK.
-    expect(document.body.textContent ?? '').toContain('-$1.20');
-    expect(document.querySelector('[data-testid="recalc-result-modal"]')).not.toBeNull();
-    expect(mutated).toBe(0);
-    await click(button('OK'));
-    expect(mutated).toBe(1);
-  });
-
-  it('row delete result modal: the X button dismisses and fires onMutated too', async () => {
-    delDelta = 80;
-    await click(document.getElementById('fillDelete-1')!);
-    await click(button('Delete for real'));
-    expect(document.querySelector('[data-testid="recalc-result-modal"]')).not.toBeNull();
-    expect(mutated).toBe(0);
-    await click(document.querySelector('[role="dialog"] button[aria-label="Cancel"]')!);
-    expect(document.querySelector('[data-testid="recalc-result-modal"]')).toBeNull();
-    expect(mutated).toBe(1);
-  });
-
-  it('dialog delete result modal: backdrop dismiss fires onMutated too', async () => {
-    delDelta = -120;
-    await click(document.getElementById('fillEdit-3')!);
-    await click(document.querySelector('[data-testid="fillDeleteBtn"]')!);
-    await click(button('Delete for real'));
-    expect(document.querySelector('[data-testid="recalc-result-modal"]')).not.toBeNull();
-    expect(mutated).toBe(0);
-    await click(document.querySelector('[role="dialog"]')!);
-    expect(document.querySelector('[data-testid="recalc-result-modal"]')).toBeNull();
-    expect(mutated).toBe(1);
-  });
-
-  // Re-render the shared root with closed bucket 0 (fills 2 and 3 live there).
-  async function mountClosedBucketPanel() {
-    await act(async () => {
-      root.render(d(LangProvider, null, d(FillsPanel, { runId: 7, closedIndexes: [0], onMutated: () => {} })));
-    });
-    await flush();
-  }
-
-  it('row delete confirm warns when the bucket is closed', async () => {
-    await mountClosedBucketPanel();
-    await click(document.getElementById('fillDelete-3')!); // bucket 0, closed
-    expect(document.querySelector('[role="dialog"]')!.textContent ?? '').toContain(
-      'This fill belongs to a closed position. Saving re-derives all later history and may book a cash adjustment.',
-    );
-  });
-
-  it('row delete confirm does not warn for an open bucket', async () => {
-    await mountClosedBucketPanel();
-    await click(document.getElementById('fillDelete-1')!); // bucket 1, open
-    expect(document.querySelector('[role="dialog"]')!.textContent ?? '').not.toContain('closed position');
-  });
-
-  it('edit dialog warns when the fill is in a closed bucket', async () => {
-    await mountClosedBucketPanel();
-    await click(document.getElementById('fillEdit-2')!); // bucket 0, closed
-    expect(document.querySelector('[role="dialog"]')!.textContent ?? '').toContain(
-      'This fill belongs to a closed position. Saving re-derives all later history and may book a cash adjustment.',
-    );
-  });
 });

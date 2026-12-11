@@ -101,7 +101,7 @@ describe('the daily log rows', () => {
     const { s, id, second } = await secondCycle()
     const entries = await listLog(s, id)
     expect(entries[0]).toMatchObject({ id: second, tradeDate: '2026-12-08', checkable: true, laterSplits: [] })
-    await s.req('PATCH', `/api/ib/runs/${id}`, { status: 'paused' })
+    expect((await s.req('PATCH', `/api/ib/runs/${id}`, { status: 'paused' })).status).toBe(200)
     expect((await listLog(s, id)).map((e: { checkable: boolean }) => e.checkable)).toEqual([true, false])
   })
   test('no row of a closed run is checkable', async () => {
@@ -154,7 +154,7 @@ describe('GET /api/ib/runs/:id/log/:logId/check', () => {
     expect(res.body).toMatchObject({ same: true, fields: [], ordersChanged: false })
     expect(res.body.now.assumedSplits).toEqual(JSON.parse(s.f.ib.logs[1]!.stateJson).assumedSplits)
     expect(res.body.now.assumedSplits).toMatchObject([{ ...SPLIT, source: 'provider' }])
-    await s.req('PATCH', `/api/ib/runs/${id}`, { status: 'paused' })
+    expect((await s.req('PATCH', `/api/ib/runs/${id}`, { status: 'paused' })).status).toBe(200)
     expect((await s.req('GET', `/api/ib/runs/${id}/log/${second}/check`)).status).toBe(200)
   })
   test('the check route answers 409 for every row of a closed run', async () => {
@@ -246,7 +246,7 @@ describe('POST /api/ib/runs/:id/resend', () => {
     const s = await ibSetup(TUE_AM)
     const id = await newIbRun(s)
     await seedClose(s, 'TQQQ', '2026-12-07', 100_000n)
-    await s.req('PATCH', `/api/ib/runs/${id}`, { status: 'paused' })
+    expect((await s.req('PATCH', `/api/ib/runs/${id}`, { status: 'paused' })).status).toBe(200)
     expect(await s.req('POST', `/api/ib/runs/${id}/resend`, {})).toEqual({ status: 409, body: { error: 'ib-nothing-to-send' } })
     expect(s.f.ib.logs).toEqual([])
     expect(s.f.sent).toEqual([])

@@ -21,16 +21,6 @@ import type { Expect, IsNever, ArityMismatches } from './type-assert'
 // IB run ids start above every run id the host fakes hand out or tests pick by hand (VR starts at 100_000).
 export const IB_FAKE_RUN_ID_BASE = 200_000
 
-/** What the real repository reads in SQL: the integer `cycleSeq` of a state, null for anything else. */
-function cycleSeqOf(stateJson: string): number | null {
-  try {
-    const seq = (JSON.parse(stateJson) as { cycleSeq?: unknown } | null)?.cycleSeq
-    return typeof seq === 'number' && Number.isInteger(seq) ? seq : null
-  } catch {
-    return null
-  }
-}
-
 /** The fields the real repository extracts in SQL from a state, read in JavaScript: it mirrors the SQL only for JSON the app writes (`3.0` would be DOUBLE in SQL, and is the integer 3 here). */
 function lightRawOf(stateJson: string): IbLogLightRaw {
   let state: unknown
@@ -81,7 +71,8 @@ export function makeIbFakes(opts: {
   const reverse = makeIbReverseFake(cycles, runs)
   const cycleId = idSource()
   const fillId = idSource()
-  const settleFake = makeIbSettleFake({ fills, settled, corrections, nextFillId: () => fillId(fills) })
+  const addFill = (f: NewIbFill): number => { const id = fillId(fills); fills.push({ ...f, dayPart: f.dayPart ?? 'close', id, createdAt: FAKE_CREATED_AT }); return id }
+  const settleFake = makeIbSettleFake({ fills, settled, corrections, addFill })
   const correctionId = idSource()
   const holdId = idSource()
   const logId = idSource()
@@ -152,7 +143,7 @@ export function makeIbFakes(opts: {
     async listForRun(runId: number) { return fills.filter((f) => f.runId === runId).sort(byDateThenId((f) => f.filledOn)).map((f) => ({ ...f })) },
     async get(runId: number, id: number) { const f = fills.find((x) => x.id === id && x.runId === runId); return f ? { ...f } : null },
     async insert(f: NewIbFill, closing?: IbClosing) {
-      return settleFake.withClosing(f.runId, closing, () => { const id = fillId(fills); fills.push({ ...f, dayPart: f.dayPart ?? 'close', id, createdAt: FAKE_CREATED_AT }); return id })
+      return settleFake.withClosing(f.runId, closing, () => addFill(f))
     },
     async update(runId: number, id: number, p: IbFillPatch, closing?: IbClosing) {
       settleFake.withClosing(runId, closing, () => {
@@ -218,7 +209,7 @@ export function makeIbFakes(opts: {
   }
   const sentRows = (match: (r: IbDayLogRow) => boolean): IbSentRow[] =>
     logs.filter((r) => match(r) && (r.kind === 'morning' || r.kind === 'resend')).sort((a, b) => a.id - b.id)
-      .map((r) => ({ id: r.id, tradeDate: r.tradeDate, ordersJson: r.ordersJson, cycleSeq: cycleSeqOf(r.stateJson), sentAt: sentAtOf(r), delivery: r.delivery }))
+      .map((r) => ({ id: r.id, tradeDate: r.tradeDate, ordersJson: r.ordersJson, cycleSeq: loggedSeq(r.stateJson), sentAt: sentAtOf(r), delivery: r.delivery }))
   const ibDayLogRepo = {
     async insert({ at, ...row }: NewIbDayLog) {
       const id = logId(logs)

@@ -4,7 +4,7 @@ import { vrBooks, type VrCashKind, type VrCashMove, type VrFill, type VrSplit } 
 import type { SplitHoldRepos } from '../run-split-hold'
 import { withRunLock } from '../run-lock'
 import { vrSplitGate } from '../split-gate'
-import { isInt32 } from './runs'
+import { isInt32 } from '../int32'
 import type { VrCashMoveRow, VrCashPatch, VrFillPatch, VrRepos, VrRunRow } from './repo-types'
 import { vrSplitsOf } from './split-read'
 

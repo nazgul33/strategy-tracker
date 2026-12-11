@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import type { IbApi } from './api.ib';
 import type { IbPendingDto } from './api.ib.pending.types';
 import { recorder } from './testing/ibApiRecorder';
-import { IB_PENDING_BY_LABEL } from './testing/ibPending';
+import { IB_PENDING_BY_LABEL, SEEN_AS_EXPECTED_MAIN } from './testing/ibPending';
 
 const PENDING = { side: 'buy', shares: 3, price: '71.80', fee: '0.50', filledOn: '2026-12-08' } as const;
 const QUARTER: IbPendingDto = { ...IB_PENDING_BY_LABEL['as-expected'], orderKind: 'quarter', bookKind: 'quarter' };
@@ -14,10 +14,10 @@ type Row = [label: string, call: (api: IbApi) => Promise<unknown>, method: strin
 const ROWS: Row[] = [
   ['listPending', (a) => a.listPending(5), undefined, '/api/ib/runs/5/pending'],
   ['updatePending', (a) => a.updatePending(5, 41, PENDING), 'PUT', '/api/ib/runs/5/pending/41', PENDING_BODY],
-  ['confirmPending', (a) => a.confirmPending(5, IB_PENDING_BY_LABEL['as-expected']), 'POST', '/api/ib/runs/5/pending/41/confirm', { seen: { label: 'as-expected', kind: 'main', marked: false } }],
+  ['confirmPending', (a) => a.confirmPending(5, IB_PENDING_BY_LABEL['as-expected']), 'POST', '/api/ib/runs/5/pending/41/confirm', { seen: SEEN_AS_EXPECTED_MAIN }],
   ['confirmPending of a marked row that matches no order', (a) => a.confirmPending(5, { ...IB_PENDING_BY_LABEL['not-expected'], id: 41, dupPrice: '600000' }), 'POST', '/api/ib/runs/5/pending/41/confirm', { seen: { label: 'not-expected', kind: null, marked: true } }],
-  ['confirmPending asked to keep the screenshot', (a) => a.confirmPending(5, IB_PENDING_BY_LABEL['as-expected'], true), 'POST', '/api/ib/runs/5/pending/41/confirm', { seen: { label: 'as-expected', kind: 'main', marked: false }, keepImage: true }],
-  ['confirmPending asked not to keep it', (a) => a.confirmPending(5, IB_PENDING_BY_LABEL['as-expected'], false), 'POST', '/api/ib/runs/5/pending/41/confirm', { seen: { label: 'as-expected', kind: 'main', marked: false } }],
+  ['confirmPending asked to keep the screenshot', (a) => a.confirmPending(5, IB_PENDING_BY_LABEL['as-expected'], true), 'POST', '/api/ib/runs/5/pending/41/confirm', { seen: SEEN_AS_EXPECTED_MAIN, keepImage: true }],
+  ['confirmPending asked not to keep it', (a) => a.confirmPending(5, IB_PENDING_BY_LABEL['as-expected'], false), 'POST', '/api/ib/runs/5/pending/41/confirm', { seen: SEEN_AS_EXPECTED_MAIN }],
   ['updatePending with a saved order kind', (a) => a.updatePending(5, 41, { ...PENDING, orderKind: 'quarter' }), 'PUT', '/api/ib/runs/5/pending/41', { ...PENDING_BODY, orderKind: 'quarter' }],
   ['updatePending with the kind cleared', (a) => a.updatePending(5, 41, { ...PENDING, orderKind: null }), 'PUT', '/api/ib/runs/5/pending/41', { ...PENDING_BODY, orderKind: null }],
   ['confirmPending sends seen.kind from bookKind: the saved kind wins over the matched order', (a) => a.confirmPending(5, QUARTER), 'POST', '/api/ib/runs/5/pending/41/confirm', { seen: { label: 'as-expected', kind: 'quarter', marked: false } }],

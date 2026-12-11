@@ -175,6 +175,18 @@ describe('ensureCycle with an unanswered split', () => {
     expect(f.ib.cycles[1]).toMatchObject({ seq: 2, startDate: '2026-12-04' })
   })
 
+  test('an unanswered split dated before the end morning that met no shares (the buy came after it) still holds the next cycle', async () => {
+    const { f, fill, get } = await splitRun({ effectiveOn: '2026-12-02', numerator: 2, denominator: 1 })
+    await fill('buy', 10, 1_000_000n, '2026-12-03')
+    await fill('sell', 10, 1_100_000n, '2026-12-04')
+    const r = await ensureCycle(await get(), f.repos, '2026-12-07')
+    expect(r.waiting).toBe(true)
+    expect(r.cycle.seq).toBe(1)
+    expect(r.morning).toMatchObject({ kind: 'cycle-ended', date: '2026-12-07' })
+    expect(f.ib.cycles).toHaveLength(1)
+    expect(splitStates(r.parts, r.parts.corrections)).toMatchObject([{ effectiveOn: '2026-12-02', answer: null }])
+  })
+
   test('an unanswered split dated on or after the end morning does not hold the next cycle', async () => {
     // 10 shares bought and sold: the cycle ends on the morning of 2026-12-07 whatever the two splits say.
     const { f, fill, get } = await splitRun({ effectiveOn: '2026-12-07', numerator: 2, denominator: 1 })

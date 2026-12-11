@@ -25,7 +25,7 @@ Main code: `apps/server/src/http/routes/settings.ts`, `apps/server/src/wire/deps
 3. `barTickers`, when present, must pass [the list's rule](candles-ui.md#the-owners-list-bartickers), else 400 `invalid barTickers`.
 
 Then each field the body carries is written as its own row, one statement each and not in one transaction: `visionBaseUrl`, `visionModel` and `digestLang` as text with no further check (a `null` stores an empty text, which the next start reads as no value); `visionApiKey` only when it is neither empty nor null, so the route never clears a stored key; `visionTimeoutSec` as its digits; `barTickers` as the list joined by a comma. The answer is 200 `{ ok: true }`.
-- Code: `apps/server/src/http/routes/settings.ts` (`settingsRouter`), `apps/server/src/wire/deps.ts` (`parseVisionTimeoutSec`, `MIN_VISION_TIMEOUT_SEC`, `MAX_VISION_TIMEOUT_SEC`)
+- Code: `apps/server/src/http/routes/settings.ts` (`settingsRouter`), `apps/server/src/wire/deps.ts` (`parseVisionTimeoutSec`), `packages/core/src/vision-timeout.ts` (`MIN_VISION_TIMEOUT_SEC`, `MAX_VISION_TIMEOUT_SEC`, `DEFAULT_VISION_TIMEOUT_SEC`; the server and the web settings form share them)
 - Tests: `apps/server/test/http-settings.test.ts`, `apps/server/test/http-settings-bar-tickers.test.ts`
 
 ## When a saved value takes effect

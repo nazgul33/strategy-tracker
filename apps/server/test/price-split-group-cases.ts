@@ -1,10 +1,11 @@
 import { describe, test, expect } from 'bun:test'
 import type { BarRow } from '../src/db/repos-bars'
-import type { PriceSplitPendingRepo, PriceSplitRepo } from '../src/domain/repo-types'
+import type { PriceSplitPendingRepo } from '../src/domain/repo-types'
+import type { TestPriceSplitRepo } from './price-seed'
 
 /** What the cases need of a store: the two split repositories and a way to seed and read the stored prices and candles of a fresh ticker. */
 export interface SplitGroupHarness {
-  priceSplitRepo: PriceSplitRepo
+  priceSplitRepo: TestPriceSplitRepo
   priceSplitPendingRepo: PriceSplitPendingRepo
   /** A ticker no other test uses. */
   ticker(): string

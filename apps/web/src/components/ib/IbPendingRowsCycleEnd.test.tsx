@@ -11,7 +11,7 @@ import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
 import { IB_DAY_FILLED } from '../../testing/ibAssumed';
 import { CYCLE_END_BLOCKED_BODY, CYCLE_END_BLOCKED_TEXT, CYCLE_END_TEXT, CYCLE_ENDS_BODY } from '../../testing/ibCycleEnd';
-import { CONFIRM_ALL_QUIET, IB_PENDING, IB_PENDING_CLOSED, IB_PENDING_EDITED } from '../../testing/ibPending';
+import { CONFIRM_ALL_QUIET, IB_PENDING, IB_PENDING_CLOSED, IB_PENDING_EDITED, SEEN_AS_EXPECTED_MAIN } from '../../testing/ibPending';
 import { KEEP } from '../../testing/keepPrompt';
 import { vrDialogHelpers } from '../../testing/vrDialog';
 
@@ -51,7 +51,7 @@ const STOPPED: IbConfirmAllResult = {
 const DONE: IbConfirmAllResult = { ...STOPPED, confirmed: 2, cycleEnds: null, resent: true, delivered: true };
 const confirm = { method: 'POST' as const, url: '/confirm', status: 409, json: CYCLE_ENDS_BODY as unknown };
 const confirmAll = { method: 'POST' as const, url: '/pending/confirm-all', status: 200, json: STOPPED as unknown };
-const SEEN_41 = { seen: { label: 'as-expected', kind: 'main', marked: false } };
+const SEEN_41 = { seen: SEEN_AS_EXPECTED_MAIN };
 
 describe('IbPendingRows cycle end', () => {
   let container: HTMLDivElement;
@@ -148,7 +148,7 @@ describe('IbPendingRows cycle end', () => {
     expect(calls).toHaveLength(1);
     expect(byId('ibCycleEnd')).not.toBeNull();
     await h.click('Accept');
-    const seen = { seen: { label: 'as-expected', kind: 'main', marked: false } };
+    const seen = { seen: SEEN_AS_EXPECTED_MAIN };
     expect(calls[0]!.body).toEqual({ ...seen, keepImage: true });
     expect(calls[1]!.body).toEqual({ ...seen, keepImage: true, acceptCycleEnd: CYCLE_ENDS_BODY.token });
   });

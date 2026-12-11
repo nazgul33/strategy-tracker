@@ -50,3 +50,8 @@ export const seedClose = (s: IbSetup, ticker: string, tradeDate: string, close: 
 export function startCycleOn(s: IbSetup, runId: number, date: string): void {
   s.f.ib.cycles.find((c) => c.runId === runId && c.seq === 1)!.startDate = date
 }
+
+export const TUE_AM = '2026-12-08T15:00:00Z'
+export const BASE = { name: 'ib', ticker: 'TQQQ', poolCents: 200_000 }
+
+export const settingsOf = async (s: IbSetup, id: number) => (await s.req('GET', `/api/ib/runs/${id}`)).body.run

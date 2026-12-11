@@ -69,7 +69,7 @@ async function ibMorningPass(deps: DayDeps, opts: { kind: IbPassKind }): Promise
     runs = (await deps.repos.ibRunRepo.list()).filter((r) => r.status === 'active' || r.status === 'paused')
   } catch (e) {
     console.error('ib morning run list failed:', String(e))
-    if (noticeOnce(deps.repos, `list-error|${today}`)) await notifyDay(deps, null, t('ib-warn-list-error', deps.digestLang), 'ib-list-error')
+    if (noticeOnce(deps.repos, `list-error|${today}`, today)) await notifyDay(deps, null, t('ib-warn-list-error', deps.digestLang), 'ib-list-error')
     return { ...counts, failed: 1 }
   }
   const late = opts.kind !== 'early'
@@ -143,7 +143,7 @@ async function processRun(deps: DayDeps, run: IbRunRow, today: ISODate, pass: Pa
     return await planRun(deps, run, today, pass)
   } catch (e) {
     console.error('ib morning run failed:', { runId: run.id, ticker: run.ticker }, String(e))
-    if (noticeOnce(deps.repos, `run-error|${run.id}|${today}`)) {
+    if (noticeOnce(deps.repos, `run-error|${run.id}|${today}`, today)) {
       await notifyDay(deps, run.id, t('ib-warn-run-error', deps.digestLang, { id: run.id, ticker: run.ticker }), 'run-error')
     }
     return 'failed'
@@ -159,7 +159,7 @@ async function planRun(deps: DayDeps, listed: IbRunRow, today: ISODate, pass: Pa
     outcome === 'replan' ? planRun(deps, listed, today, { ...pass, retried: true }) : outcome
   if (await repos.ibDayLogRepo.latestForDate(listed.id, today, SENT_KINDS)) return sendAgain(deps, listed, today)
   if (listed.status === 'paused') return pausedDay(deps, listed.id, today)
-  // The stored prices are on the old basis until the split is recorded: nothing is read or stored for the run in this pass.
+  // The stored prices are on the old basis until the split is recorded: `skippedDay` ensures the cycle, may insert a hold and logs a `skipped` row; no orders are planned for the run.
   if (splitPending) return afterWaiting(await skippedDay(deps, listed.id, today, 'split-pending', pass.retried))
   // A split the calendar lists and nothing has answered: the books are in pre-split shares, so no run on it is planned, whatever its closes.
   if (await expectedSplitNow(listed, repos, today)) return afterWaiting(await skippedDay(deps, listed.id, today, 'split-expected', pass.retried))

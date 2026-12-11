@@ -29,13 +29,6 @@ export interface PriceSplitRepo {
   /** Ascending effectiveOn. */
   listForTicker(ticker: string): Promise<PriceSplitRow[]>
   /**
-   * The single-row write of a provider's split: no `price_history` row is adjusted (the caller's bars are the refreshed
-   * ones), `exists` for any provider's row of that day. One transaction: the split row with source `provider`, the candles adjusted, the bars
-   * upserted (overwriting stored ones). 'replaced-owner' when an owner's row for that ticker and day was replaced (ratio and source,
-   * `kept_apart` reset) in the same transaction. The tests and fixtures write with `record`; the recorder writes through `recordGroup`.
-   */
-  record(split: NewPriceSplit, bars: BarRow[]): Promise<'recorded' | 'replaced-owner' | 'exists'>
-  /**
    * A provider's splits of one ticker, in one transaction, oldest first; one `SplitWrite` per member in that order. Per member, under the
    * row's lock: a provider's row of the same ratio is `exists`, nothing else written for it; a provider's row of another ratio is `amended`
    * (the ratio changes and prices and candles before it are multiplied by old over new); an owner's row is replaced (`replaced-owner`,

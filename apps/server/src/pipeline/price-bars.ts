@@ -70,6 +70,11 @@ interface RunState {
   at: Date
   today: ISODate
   mayBackfill: boolean
+  tally: Tally
+}
+
+/** What a run counts as it goes: it exists before the day is known, so the summary can answer for a run that fails at once. */
+interface Tally {
   backfilled: number
   gained: Record<string, ISODate[]>
 }
@@ -134,14 +139,14 @@ async function serveTicker(ticker: string, source: BarSource, run: RunState): Pr
   }
 
   let counted = false
-  const mayBackfill = () => run.mayBackfill && (counted || run.backfilled < BACKFILLS_PER_RUN)
+  const mayBackfill = () => run.mayBackfill && (counted || run.tally.backfilled < BACKFILLS_PER_RUN)
   const count = () => {
-    if (!counted) run.backfilled++
+    if (!counted) run.tally.backfilled++
     counted = true
   }
 
   const backfill = !backfilled30m && mayBackfill()
-  const outcome = await collect(ticker, '30m', backfill ? '60d' : '5d', (t, dates) => { run.gained[t] = dates })
+  const outcome = await collect(ticker, '30m', backfill ? '60d' : '5d', (t, dates) => { run.tally.gained[t] = dates })
   if (backfill && outcome === 'stored') {
     count()
     await mark(repo, ticker, '30m')
@@ -218,7 +223,7 @@ export async function runPriceBars(deps: DayDeps): Promise<PriceBarsResult> {
   running = { token, startedAt }
   const current = () => running?.token === token
   const outcomes: Record<string, CollectOutcome> = {}
-  const run: RunState = { priceBars, at: new Date(), today: '' as ISODate, mayBackfill: false, backfilled: 0, gained: {} }
+  const tally: Tally = { backfilled: 0, gained: {} }
   const summary = (): PriceBarsCounts => {
     const all = Object.values(outcomes)
     return {
@@ -226,17 +231,15 @@ export async function runPriceBars(deps: DayDeps): Promise<PriceBarsResult> {
       stored: all.filter((o) => o === 'stored').length,
       failed: all.filter((o) => o === 'failed' || o === 'no-data').length,
       held: all.filter((o) => HELD.includes(o)).length,
-      backfilled: run.backfilled,
+      backfilled: tally.backfilled,
       outcomes,
-      ...(Object.keys(run.gained).length > 0 ? { gained: run.gained } : {}),
+      ...(Object.keys(tally.gained).length > 0 ? { gained: tally.gained } : {}),
     }
   }
   try {
     const { at, today, time } = nyNow(deps)
     if (!dayInfo(today).open) return 'closed'
-    run.at = at
-    run.today = today
-    run.mayBackfill = time >= BACKFILL_FROM
+    const run: RunState = { priceBars, at, today, mayBackfill: time >= BACKFILL_FROM, tally }
 
     const list = await tickerList(deps, priceBars.ownerTickers, () => simBarTickers(priceBars.repo, today), 'price bars')
     for (const { ticker, source } of await withStoredRuns(list, () => priceBars.repo.tickers.withSource('run'), 'price bars')) {
@@ -257,7 +260,7 @@ export async function runPriceBars(deps: DayDeps): Promise<PriceBarsResult> {
     await notifySplitDecisions(deps)
     if (current()) await tellTakeProfits(deps, current)
     if (current()) await storeReferences(deps, outcomes, current)
-    if (current()) await sendAfterCandles(deps, run.gained, current)
+    if (current()) await sendAfterCandles(deps, tally.gained, current)
     return result
   } catch (e) {
     console.error('[price-bars] run failed:', String(e))

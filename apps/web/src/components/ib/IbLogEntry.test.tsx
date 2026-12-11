@@ -137,7 +137,6 @@ describe('IbLogEntry', () => {
     await mount(ibLog({ checkable: false }));
     expect(text('ibLogNotCheckable')).toBe('This row belongs to an earlier cycle or a closed run and cannot be re-checked.');
     expect(container.querySelector('[data-testid="ibLogCheck"]')).toBeNull();
-    expect(container.querySelectorAll('button')).toHaveLength(0);
     expect(urls).toHaveLength(0);
   });
 

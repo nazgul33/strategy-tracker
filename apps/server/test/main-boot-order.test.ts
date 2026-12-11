@@ -19,20 +19,23 @@ test('main reports the boot sweep\'s expired screenshots after the bot exists', 
 
 test('main runs the IB start-up pass after it starts the jobs, without awaiting it', async () => {
   const src = await Bun.file(new URL('../src/main.ts', import.meta.url)).text()
-  const call = 'void runIbStartupPass('
+  const call = 'await runIbStartupPass('
   expect(src).toContain(call)
   expect(src.indexOf(call)).toBeGreaterThan(src.indexOf('startJobs('))
-  expect(src).not.toContain('await runIbStartupPass(')
+  // awaited only inside the detached async function that `void` starts: main itself goes on to serve HTTP
+  expect(src.slice(src.indexOf('startJobs('), src.indexOf(call))).toContain('void (async () => {')
+  expect(src).not.toContain('\n  await runIbStartupPass(')
 })
 
 test('main runs the IB start-up check after the start-up pass, in its promise chain', async () => {
   const src = await Bun.file(new URL('../src/main.ts', import.meta.url)).text()
-  const pass = 'void runIbStartupPass(dayDeps, '
-  const check = '.then(() => runIbStartupResend('
-  expect(src).toContain(pass)
-  expect(src).toContain(check)
+  const start = 'void (async () => {'
+  const pass = 'await runIbStartupPass(dayDeps, '
+  const check = 'await runIbStartupResend(dayDeps, '
+  expect(src).toContain(start)
+  expect(src.indexOf(pass)).toBeGreaterThan(src.indexOf(start))
   expect(src.indexOf(check)).toBeGreaterThan(src.indexOf(pass))
-  expect(src).not.toContain('await runIbStartupResend(')
+  expect(src).not.toContain('\n  await runIbStartupResend(')
 })
 
 test('the HTTP server allows 255 idle seconds, and the capture deps read the time limit from settings on every capture', async () => {
