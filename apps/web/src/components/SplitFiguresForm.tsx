@@ -48,10 +48,17 @@ export function SplitFiguresForm({ hold, prefill, busy, onSave, onInvalid, onCan
   const [shares, setShares] = useState(textOf(prefill.sharesAfter));
   const [cash, setCash] = useState(prefill.cashInLieuCents === null ? '' : centsToUsdText(prefill.cashInLieuCents));
 
+  // The ratio the figures on screen were computed from (the hold's, or none); a blur that leaves it as it is keeps what the owner typed.
+  const [basis, setBasis] = useState<{ after: number; before: number } | null>(
+    hold.numerator !== null && hold.denominator !== null ? { after: hold.numerator, before: hold.denominator } : null,
+  );
+
   const refill = () => {
     const a = partOf(after);
     const b = partOf(before);
     if (a === null || b === null) return;
+    if (basis !== null && a * basis.before === basis.after * b) return;
+    setBasis({ after: a, before: b });
     // The hold's own ratio gets the server's pre-fill figures, so Confirm and Edit figures agree.
     const detected = hold.numerator !== null && hold.denominator !== null && a * hold.denominator === hold.numerator * b;
     if (detected && prefill.sharesAfter !== null && prefill.cashInLieuCents !== null) {

@@ -155,6 +155,44 @@ describe('SplitFiguresForm', () => {
     expect(value('splitHoldEditCash')).toBe('3.10');
   });
 
+  it('a blur that changed nothing keeps the typed figures; a changed ratio overwrites them (hold with a ratio)', async () => {
+    await mount(hold(1, 10), READ);
+    await type('splitHoldEditShares', '5');
+    await type('splitHoldEditCash', '12.40');
+    await blur('splitHoldEditAfter');
+    await blur('splitHoldEditBefore');
+    expect(value('splitHoldEditShares')).toBe('5');
+    expect(value('splitHoldEditCash')).toBe('12.40');
+    // the same ratio written with other numbers is not a change either
+    await type('splitHoldEditAfter', '2');
+    await type('splitHoldEditBefore', '20');
+    await blur('splitHoldEditBefore');
+    expect(value('splitHoldEditShares')).toBe('5');
+    await type('splitHoldEditAfter', '7');
+    await type('splitHoldEditBefore', '10');
+    await blur('splitHoldEditBefore');
+    expect(value('splitHoldEditShares')).toBe('31');
+    expect(value('splitHoldEditCash')).toBe('3.57');
+  });
+
+  it('a blur that changed nothing keeps the typed figures; a changed ratio overwrites them (hold with no ratio)', async () => {
+    await mount(hold(null, null), UNREAD);
+    await type('splitHoldEditAfter', '7');
+    await type('splitHoldEditBefore', '10');
+    await blur('splitHoldEditBefore');
+    await type('splitHoldEditShares', '34');
+    await type('splitHoldEditCash', '3.10');
+    await blur('splitHoldEditAfter');
+    await blur('splitHoldEditBefore');
+    expect(value('splitHoldEditShares')).toBe('34');
+    expect(value('splitHoldEditCash')).toBe('3.10');
+    await type('splitHoldEditAfter', '1');
+    await type('splitHoldEditBefore', '3');
+    await blur('splitHoldEditBefore');
+    expect(value('splitHoldEditShares')).toBe('16');
+    expect(value('splitHoldEditCash')).toBe('20.00');
+  });
+
   it('a ratio that is not two whole numbers of 1 or more (0, empty, 2.5, text) does not recompute and does not crash', async () => {
     await mount(hold(1, 10), READ);
     for (const bad of ['0', '', '2.5', 'x', '-3', '1000001']) {
