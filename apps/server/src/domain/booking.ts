@@ -84,6 +84,9 @@ export function finalFeeCents(run: { costPpm: number }, price: bigint, shares: n
   return feeCentsOverride !== null ? feeCentsOverride : feeCents(price, shares, run.costPpm)
 }
 
+// What the booked fill remembers of its screenshot's order; no evidence (a manual fill, a buy) stores nulls.
+const fillEvidence = (order: OrderEvidence | undefined) => ({ orderType: order?.type ?? null, orderPrice: order?.orderPrice ?? null, orderedShares: order?.orderedShares ?? null })
+
 export async function bookUnlocked(input: BookInput, deps: BookingDeps): Promise<BookedOutcome> {
   if (input.bucketIdx != null && !(Number.isInteger(input.bucketIdx) && input.bucketIdx >= 0)) throw new Error('invalid-bucket')
   if (!isIsoDate(input.filledOn)) throw new DomainError('invalid-fill-date')
@@ -141,7 +144,7 @@ export async function bookUnlocked(input: BookInput, deps: BookingDeps): Promise
     if (flipped === false) throw new Error('pending-not-pending')
   }
   await repos.bucketRepo.saveState(input.runId, next)
-  await repos.fillRepo.insert({ runId: input.runId, bucketIdx, side: input.side, ticker: run.ticker, shares: input.shares, price: priceBigInt, fee: finalFee, filledOn: input.filledOn, source: input.source })
+  await repos.fillRepo.insert({ runId: input.runId, bucketIdx, side: input.side, ticker: run.ticker, shares: input.shares, price: priceBigInt, fee: finalFee, filledOn: input.filledOn, source: input.source, ...fillEvidence(input.order) })
   await repos.ledgerRepo.insert({ runId: input.runId, kind: input.side === 'buy' ? 'buy' : 'sell', amountCents: delta, ref: JSON.stringify({ bookedOn: deps.today, filledOn: input.filledOn }) })
   // A sell that empties its bucket retires that bucket's sell legs and flips its matched
   // order (retireLegs). A partial fill cancels nothing and leaves the matched order as it
@@ -257,7 +260,7 @@ async function seedUnlocked(runId: number, seed: SeedInput, deps: BookingDeps): 
     next.ages[idx] = bucketAge(b.filledOn, deps.today)
     const delta = next.cashCents - prevCash
     state = next
-    await repos.fillRepo.insert({ runId, bucketIdx: idx, side: 'buy', ticker: run.ticker, shares: b.shares, price: priceBigInt, fee: 0, filledOn: b.filledOn, source: 'seed' })
+    await repos.fillRepo.insert({ runId, bucketIdx: idx, side: 'buy', ticker: run.ticker, shares: b.shares, price: priceBigInt, fee: 0, filledOn: b.filledOn, source: 'seed', ...fillEvidence(undefined) })
     await repos.ledgerRepo.insert({ runId, kind: 'seed', amountCents: delta, ref: JSON.stringify({ bookedOn: deps.today, filledOn: b.filledOn }) })
   }
   state.cashCents = seed.cashCents

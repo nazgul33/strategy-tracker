@@ -6,7 +6,9 @@ import { applyMrSplit } from './mr-split'
 import type { RunSplitAnswerRow } from './run-split-types'
 import { notifyBookingOutcome } from './booking-notify'
 import { emptiedBuckets, retireLegs, type EmptyCause } from './retire-legs'
-import { matchForcedLeg, type OrderRow } from './sell-match'
+import { evidenceOfFill } from './order-type'
+import { flippedOrderOf } from './sell-attribute'
+import type { OrderRow } from './sell-match'
 import { withRunLock } from './run-lock'
 import { requireRun } from './require-run'
 import { mrSplitGate } from './split-gate'
@@ -66,7 +68,9 @@ export interface RebookEdit { fillId: number; shares: number; priceStr: string; 
 // deleted, so a re-held bucket has no live protection until the next morning's
 // re-plan places its legs again. An edit that empties a bucket does retire that
 // bucket's legs, as a new bucket-emptying sell does (retireLegs); the operator is
-// told which open legs to pull once the lock is released.
+// told which open legs to pull once the lock is released. The order that flips is
+// the one the booking picks for the fill's stored order type (flippedOrderOf);
+// a fill with no stored type takes the price fit (matchForcedLeg).
 export async function rebookFill(
   runId: number,
   edit: RebookEdit,
@@ -124,8 +128,8 @@ export async function rebookFillUnlocked(
     const last = patched.filter((f) => f.bucketIdx === bucketIdx).at(-1)
     if (last?.side !== 'sell') continue
     const orders = await repos.orderRepo.listForRunFrom(runId, last.filledOn)
-    const leg = matchForcedLeg(orders, { runId, filledOn: last.filledOn, shares: last.shares, price: last.price, bucketIdx })
-    retirements.push({ orders, bucketIdx, cause: { kind: 'sold', filledOn: last.filledOn, legId: leg?.id ?? null } })
+    const legId = flippedOrderOf(orders, { runId, filledOn: last.filledOn, shares: last.shares, price: last.price }, evidenceOfFill(last), bucketIdx)
+    retirements.push({ orders, bucketIdx, cause: { kind: 'sold', filledOn: last.filledOn, legId } })
   }
 
   const delta = rebuilt.cashCents - state.cashCents

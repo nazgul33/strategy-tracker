@@ -21,7 +21,7 @@ function nearest(ps: Pair[], metric: (p: Pair) => bigint): Pair[] {
 // bucket the operator gave is never attributed. The order flipped for an emptied bucket is
 // the candidate left, else the bucket's order of the typed kind; a typed fill with no such
 // order flips nothing, so every open leg of the emptied bucket is cancelled and announced.
-// An untyped fill takes the matchForcedLeg one.
+// An untyped fill takes the matchForcedLeg one. An edit of a booked fill asks flippedOrderOf, so it picks as the booking did.
 export function attributeSell(orders: OrderRow[], state: RunState, input: SellInput): SellPick {
   const ev = input.evidence ?? NO_EVIDENCE
   const kind = kindOfType(ev.type)
@@ -79,6 +79,12 @@ function decideAmong(cands: Pair[], state: RunState, input: SellInput, ev: Order
     ? { shares: input.shares, price: input.price, rule, chosen: chosen.leg, alternatives }
     : null
   return { bucketIdx: chosen.order.bucketIdx, orderId: chosen.order.id, attribution }
+}
+
+// The order a fill of an already decided bucket flips, by the booking rule for its type: what an edit
+// of a booked fill asks (the bucket and the evidence come from the stored fill).
+export function flippedOrderOf(orders: OrderRow[], input: SellFillKey, ev: OrderEvidence, bucketIdx: number): number | null {
+  return flippedOrder(orders, poolOf(orders, input), input, ev, bucketIdx)
 }
 
 function flippedOrder(orders: OrderRow[], pool: Pair[], input: SellInput, ev: OrderEvidence, bucketIdx: number): number | null {

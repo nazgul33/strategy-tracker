@@ -2,6 +2,7 @@ import type { ISODate, RunState } from '@st/core'
 import type { CaptureImageInsert, CaptureImageListing } from '../db/repos-vision'
 import type { CaptureChoiceRepo } from './capture-choice'
 import type { CorrectionRepo } from './correction-types'
+import type { SellOrderType } from './order-type'
 import type { OrderRow } from './sell-match'
 import type { IbRepos } from './ib/repo-types'
 import type { PriceSplitPendingRepo, PriceSplitRepo } from './repo-types-splits'
@@ -27,7 +28,12 @@ export interface PendingDecisionPatch { side: 'buy' | 'sell'; shares: number; pr
 
 export type FillSource = 'capture' | 'manual' | 'seed'
 
-export interface FillRow { id: number; runId: number; bucketIdx: number; side: 'buy' | 'sell'; ticker: string; shares: number; price: bigint; fee: number; filledOn: ISODate; source: FillSource }
+// orderType, orderPrice and orderedShares are what the screenshot said about the order a sell was booked with (order-type.ts);
+// null or absent for a manual fill, a seed and a buy: nothing is known.
+export interface FillRow {
+  id: number; runId: number; bucketIdx: number; side: 'buy' | 'sell'; ticker: string; shares: number; price: bigint; fee: number; filledOn: ISODate; source: FillSource
+  orderType?: SellOrderType | null; orderPrice?: bigint | null; orderedShares?: number | null
+}
 
 export type NewFill = Omit<FillRow, 'id'>
 

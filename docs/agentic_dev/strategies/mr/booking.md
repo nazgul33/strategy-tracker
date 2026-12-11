@@ -47,6 +47,12 @@ A sell confirmed from a screenshot carries what the screen said about its order:
 - Tests: `apps/server/test/order-type.test.ts`, `apps/server/test/booking-order-type.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-23-order-type-attribution-and-future-dated-fills-design.md` (3. Order type)
 
+## What a booked fill remembers
+A sell booked from a screenshot (a pending confirm, web or Telegram) stores on its `mr_fills` row the classified type (`order_type`: `target`, `stop`, `market` or `unknown`), the order price (`order_price`, myriadths) and the ordered shares (`ordered_shares`) it was booked with, after any override of the row (an override changes the fill's shares, price, date or bucket, never the screenshot's order values). A manual fill, a seed, a buy and any fill booked before migration 0045 store null in all three; null reads as an unknown type with no values. An edit (`PUT /api/runs/:id/fills/:fillId`) leaves them as they are. They are read by the edit path only ([The order that flips](#the-order-that-flips)) and by the attribution notice's values ([The attribution notice](#the-attribution-notice)).
+- Code: `apps/server/src/db/schema.ts` (`mrFills`), `apps/server/src/domain/booking.ts` (`bookUnlocked`), `apps/server/src/domain/order-type.ts` (`evidenceOfFill`), `apps/server/src/domain/repo-types.ts` (`FillRow`)
+- Tests: `apps/server/test/booking-fill-order-type.test.ts`, `apps/server/test/db.test.ts`
+- Spec: `docs/superpowers/specs/2026-11-23-order-type-attribution-and-future-dated-fills-design.md` (4, the follow-up #102)
+
 ## Which bucket a sell belongs to
 `attributeSell` decides. The pool is the run's sell-side orders dated the fill's trade date with status `open` or `stale`; an order covers the fill when its bucket is not empty and holds at least the fill's shares; it fits when it is a `sell_loc` and the fill price is at or above its limit, a `stop_sell` and the price is at or below its trigger, or a `market_sell`. First match wins:
 - A. The operator gave a bucket: that bucket, with no notice; `applySellFill` checks it (`bucket-not-found`, `bucket-not-held`, `too-many-shares`).
@@ -74,9 +80,11 @@ The fill books to the bucket of the order left, and that order is the one that f
 - Spec: `docs/superpowers/specs/2026-11-23-order-type-attribution-and-future-dated-fills-design.md` (4, case B)
 
 ## The order that flips
-In case B it is the order left after step 5. In cases A, C and D, when the fill's type is known and the decided bucket has a pool order of that kind, that order flips whether or not its price fits (a stop can fill a little past its trigger); among several, the one sized like the ordered shares, then the one sized like the fill, then the lowest id. With a known type and no such order nothing flips, so every open leg of an emptied bucket is cancelled and announced. For an unknown type it is the pick of `matchForcedLeg` among the bucket's pool orders that fit the price: exactly one sized like the fill, else the nearest price leg (`sell_loc` before `stop_sell` on a tie, then bucket, then id), else a `market_sell`; none: nothing flips. The edit path uses `matchForcedLeg` too, since a booked fill does not store its order type.
-- Code: `apps/server/src/domain/sell-attribute.ts` (`flippedOrder`), `apps/server/src/domain/sell-match.ts` (`matchForcedLeg`)
-- Tests: `apps/server/test/sell-attribute.test.ts`, `apps/server/test/sell-bucket-override.test.ts`
+In case B it is the order left after step 5. In cases A, C and D, when the fill's type is known and the decided bucket has a pool order of that kind, that order flips whether or not its price fits (a stop can fill a little past its trigger); among several, the one sized like the ordered shares, then the one sized like the fill, then the lowest id. With a known type and no such order nothing flips, so every open leg of an emptied bucket is cancelled and announced. For an unknown type it is the pick of `matchForcedLeg` among the bucket's pool orders that fit the price: exactly one sized like the fill, else the nearest price leg (`sell_loc` before `stop_sell` on a tie, then bucket, then id), else a `market_sell`; none: nothing flips.
+
+The edit path asks the same question of the stored fill (`flippedOrderOf`, which is `flippedOrder` over the bucket's pool): a booked fill keeps the type and the two order values it was booked with ([What a booked fill remembers](#what-a-booked-fill-remembers)), so a stop-typed fill that printed a little above its trigger still flips the stop when an edit empties its bucket. A fill with no stored type (a manual fill, a seed, a fill booked before the columns existed) takes the price fit of `matchForcedLeg`.
+- Code: `apps/server/src/domain/sell-attribute.ts` (`flippedOrder`, `flippedOrderOf`), `apps/server/src/domain/sell-match.ts` (`matchForcedLeg`), `apps/server/src/domain/recompute.ts` (`rebookFillUnlocked`)
+- Tests: `apps/server/test/sell-attribute.test.ts`, `apps/server/test/sell-bucket-override.test.ts`, `apps/server/test/booking-fill-order-type.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-23-order-type-attribution-and-future-dated-fills-design.md` (4, Amendments)
 
 ## The attribution notice

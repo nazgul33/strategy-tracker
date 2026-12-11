@@ -164,6 +164,10 @@ export const mrFills = mysqlTable('mr_fills', {
   fee: int('fee').notNull(),
   filledOn: date('filled_on', { mode: 'string' }).notNull(),
   source: mysqlEnum('source', ['capture', 'manual', 'seed']).notNull(),
+  // What the screenshot said about the order this sell was booked with; null for a manual fill, a seed and a buy.
+  orderType: varchar('order_type', { length: 16 }).$type<'target' | 'stop' | 'market' | 'unknown'>(),
+  orderPrice: bigint('order_price', { mode: 'bigint' }),
+  orderedShares: int('ordered_shares'),
   createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
 })
 

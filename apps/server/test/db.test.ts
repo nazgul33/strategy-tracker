@@ -227,6 +227,18 @@ describeIf('db integration', () => {
     expect(rows.map((o) => o.id)).toEqual([...rows.map((o) => o.id)].sort((a, b) => a - b))
   })
 
+  test('fillRepo: the order type and values a sell was booked with round-trip, an edit keeps them, a fill without them reads null', async () => {
+    const runId = await repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'FO' + Date.now(), name: 'fill-order-' + Date.now(), poolCents: 1000, costPpm: 10 })
+    const base = { runId, bucketIdx: 0, side: 'sell' as const, ticker: 'F', shares: 4, price: 971000n, fee: 0, filledOn: '2026-01-05', source: 'capture' as const }
+    await repos.fillRepo.insert({ ...base, orderType: 'stop', orderPrice: 0n, orderedShares: 4 })
+    await repos.fillRepo.insert({ ...base, source: 'manual' })
+    const [typed, plain] = await repos.fillRepo.listForRun(runId)
+    expect(typed).toMatchObject({ orderType: 'stop', orderPrice: 0n, orderedShares: 4 })
+    expect(plain).toMatchObject({ orderType: null, orderPrice: null, orderedShares: null })
+    await repos.fillRepo.update(runId, typed!.id, { shares: 5, price: 972000n })
+    expect((await repos.fillRepo.listForRun(runId))[0]).toMatchObject({ shares: 5, orderType: 'stop', orderPrice: 0n, orderedShares: 4 })
+  })
+
   test('fillRepo: update is run-scoped, listForRun is id-ascending, deleteById is run-scoped', async () => {
     const runId = await repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'FE' + Date.now(), name: 'fill-edit-' + Date.now(), poolCents: 1000, costPpm: 10 })
     const otherId = await repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'FX' + Date.now(), name: 'fill-edit-other-' + Date.now(), poolCents: 1000, costPpm: 10 })
