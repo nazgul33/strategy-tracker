@@ -21,6 +21,7 @@ export const RUN = {
   status: 'active',
   stateJson: '{}',
   createdAt: '2026-11-01T00:00:00Z',
+  today: '2026-11-13', // the server's New York date, as GET /api/runs/:id sends it
   progressView: { heldCount: 0, cashCents: 100_000, exposureCents: 0, realizedCents: 0, winRate: null },
   state: { buckets: [], cashCents: 100_000, closed: [], ages: {} },
 };
