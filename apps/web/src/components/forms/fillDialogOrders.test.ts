@@ -36,7 +36,7 @@ describe('withDayOrders', () => {
     expect('matchesOrder' in first!).toBe(false);
   });
 
-  it('reads only open and stale orders, an open one over a stale one, then the later plan', () => {
+  it('reads only open and stale orders, the lowest id of several, as the server picks the order a fill flips', () => {
     const orders = [
       order({ id: 1, status: 'filled', limitPrice: '1' }),
       order({ id: 2, status: 'cancelled', limitPrice: '2' }),
@@ -44,7 +44,13 @@ describe('withDayOrders', () => {
       order({ id: 4, status: 'open', limitPrice: '4' }),
       order({ id: 5, status: 'open', limitPrice: '5' }),
     ];
-    expect(withDayOrders(HELD, orders)[0]!.target).toBe('5');
-    expect(withDayOrders(HELD, orders.filter((o) => o.id !== 4 && o.id !== 5))[0]!.target).toBe('3');
+    expect(withDayOrders(HELD, orders)[0]!.target).toBe('3');
+    expect(withDayOrders(HELD, orders.filter((o) => o.id !== 3))[0]!.target).toBe('4');
+  });
+
+  it('shows the first of two targets of one bucket on one day, in any list order (the server test pins the same case)', () => {
+    const orders = [order({ id: 8, limitPrice: '990000' }), order({ id: 6, limitPrice: '985000' })];
+    expect(withDayOrders(HELD, orders)[0]!.target).toBe('985000');
+    expect(withDayOrders(HELD, [...orders].reverse())[0]!.target).toBe('985000');
   });
 });
