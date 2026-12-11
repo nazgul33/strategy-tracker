@@ -24,6 +24,8 @@ export type ApiErrorCode =
   | 'invalid-bucket'
   | 'choose-bucket'
   | 'fill-date-in-future'
+  | 'invalid-fill-date'
+  | 'name-taken'
   | 'invalid-shares'
   | 'too-many-shares'
   | 'correction-not-found'

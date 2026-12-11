@@ -3,7 +3,7 @@ import { eq, and, inArray, exists } from 'drizzle-orm'
 import * as s from './schema'
 import type { Db, DbOrTx } from './db-type'
 import { parseState, serializeState } from '../domain/state-json'
-import type { NewOrder, NewRun, RunRepo, RunRow, RunStatus } from '../domain/repo-types'
+import { MrNameTakenError, type NewOrder, type NewRun, type RunRepo, type RunRow, type RunStatus } from '../domain/repo-types'
 
 // Key order is the RunRow key order.
 const runColumns = {
@@ -11,6 +11,12 @@ const runColumns = {
   poolCents: s.mrRuns.poolCents, costPpm: s.strategyRuns.costPpm,
   buyGapPpm: s.mrRuns.buyGapPpm, sellGapPpm: s.mrRuns.sellGapPpm, cutLossPpm: s.mrRuns.cutLossPpm,
   status: s.strategyRuns.status, stateJson: s.mrRuns.stateJson, createdAt: s.strategyRuns.createdAt,
+}
+
+// drizzle wraps the driver error: the code and key name are on `.cause`.
+function isDuplicateKey(e: unknown, key: string): boolean {
+  const c = ((e as { cause?: unknown } | null)?.cause ?? e) as { code?: string; errno?: number; sqlMessage?: string; message?: string } | null
+  return (c?.code === 'ER_DUP_ENTRY' || c?.errno === 1062) && String(c?.sqlMessage ?? c?.message ?? '').includes(key)
 }
 
 export function getMrRunRepos(db: Db) {
@@ -43,21 +49,26 @@ export function getMrRunRepos(db: Db) {
     },
     async create(input: NewRun): Promise<number> {
       const state = input.initialRunState ?? { buckets: [], cashCents: input.poolCents, closed: [], ages: {} }
-      return db.transaction(async (tx) => {
-        const [res] = await tx.insert(s.strategyRuns).values({
-          strategyKey: input.strategyKey, ticker: input.ticker, name: input.name, costPpm: input.costPpm,
+      try {
+        return await db.transaction(async (tx) => {
+          const [res] = await tx.insert(s.strategyRuns).values({
+            strategyKey: input.strategyKey, ticker: input.ticker, name: input.name, costPpm: input.costPpm,
+          })
+          const runId = res.insertId
+          await tx.insert(s.mrRuns).values({
+            runId, poolCents: input.poolCents,
+            buyGapPpm: input.buyGapPpm ?? 0, sellGapPpm: input.sellGapPpm ?? 0,
+            cutLossPpm: input.cutLossPpm ?? 0, stateJson: serializeState(state),
+          })
+          if (input.initialRunState) {
+            await saveStateWith(tx, runId, input.initialRunState)
+          }
+          return runId
         })
-        const runId = res.insertId
-        await tx.insert(s.mrRuns).values({
-          runId, poolCents: input.poolCents,
-          buyGapPpm: input.buyGapPpm ?? 0, sellGapPpm: input.sellGapPpm ?? 0,
-          cutLossPpm: input.cutLossPpm ?? 0, stateJson: serializeState(state),
-        })
-        if (input.initialRunState) {
-          await saveStateWith(tx, runId, input.initialRunState)
-        }
-        return runId
-      })
+      } catch (e) {
+        if (isDuplicateKey(e, 'strategy_runs_name_unique')) throw new MrNameTakenError(input.name)
+        throw e
+      }
     },
     async updateStatus(id: number, status: RunStatus): Promise<void> {
       await db.update(s.strategyRuns).set({ status }).where(and(eq(s.strategyRuns.id, id), hasMrRow()))

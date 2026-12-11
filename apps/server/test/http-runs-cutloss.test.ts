@@ -31,7 +31,7 @@ describe('http runs', () => {
       const app = createApp(makeDeps(f))
       const auth = await loginAs(app)
       for (const v of [0, 500_000]) {
-        const cr = await app.request('/api/runs', { method: 'POST', body: JSON.stringify({ ...base, cutLossPpm: v }), headers: { ...json, ...auth } })
+        const cr = await app.request('/api/runs', { method: 'POST', body: JSON.stringify({ ...base, name: `${base.name}-${v}`, cutLossPpm: v }), headers: { ...json, ...auth } })
         expect(cr.status).toBe(201)
         const { id } = await cr.json()
         expect(f.runs.find((x) => x.id === id)!.cutLossPpm).toBe(v)

@@ -132,7 +132,7 @@ describe('http runs', () => {
     }
     expect(f.runs.length).toBe(1) // create never called for invalid gaps
     // absent gaps default to 0 on both GET DTOs, like the DB column default
-    const cr2 = await app.request('/api/runs', { method: 'POST', body: JSON.stringify(base), headers: { 'content-type': 'application/json', ...auth } })
+    const cr2 = await app.request('/api/runs', { method: 'POST', body: JSON.stringify({ ...base, name: 'g2' }), headers: { 'content-type': 'application/json', ...auth } })
     expect(cr2.status).toBe(201)
     const id2 = (await cr2.json()).id
     const d2 = await (await app.request(`/api/runs/${id2}`, { headers: auth })).json()

@@ -1,5 +1,5 @@
 import { Hono } from 'hono'
-import { DomainError, emptyState } from '@st/core'
+import { DomainError, emptyState, isIsoDate } from '@st/core'
 import { parseUsd, formatUsd } from '@st/core/money'
 import { progressView } from '@st/strategies'
 import { bucketNo, t as tgT } from '@st/telegram/i18n'
@@ -10,14 +10,12 @@ import type { RawFill } from '@st/ingest'
 import type { OHLCBar } from '@st/market-data'
 import { jsonBig, type HttpDeps } from '../app'
 import { fillBookingDeps } from '../booking-deps'
-import type { RunStatus } from '../../domain/repo-types'
+import { MrNameTakenError, type RunStatus } from '../../domain/repo-types'
 import { parseId } from '../params'
 import { isSplitConflict } from '../split-conflict'
 import { broadcastNotice } from '../../wire/broadcast'
 import { MAX_PPM, isValidPpm, isValidCutLossPpm, isValidCostPpm } from '../../domain/ppm'
 import { prevTradingDay, type ISODate } from '@st/calendar'
-
-const SEED_DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 
 export const RUN_STATUSES_SERVER = ['active', 'paused', 'closed'] as const satisfies readonly RunStatus[]
 export const RUN_TRANSITIONS: Record<RunStatus, RunStatus[]> = {
@@ -44,7 +42,7 @@ function validSeed(seed: any, bucketCount: number): boolean {
       return false
     }
     if (price < 0n) return false
-    if (typeof b.filledOn !== 'string' || !SEED_DATE_RE.test(b.filledOn)) return false
+    if (!isIsoDate(b.filledOn)) return false
   }
   return true
 }
@@ -88,9 +86,15 @@ export function runsRouter(deps: HttpDeps): Hono {
     if (seed && seed.buckets.some((b: { filledOn: string }) => b.filledOn > deps.today())) return c.json({ error: 'fill-date-in-future' }, 422)
     const state = emptyState(bucketCount)
     state.cashCents = poolCents
-    const id = await deps.repos.runRepo.create({
-      strategyKey: 'mean-reversion', ticker, name, poolCents, costPpm, buyGapPpm, sellGapPpm, cutLossPpm, initialRunState: state,
-    })
+    let id: number
+    try {
+      id = await deps.repos.runRepo.create({
+        strategyKey: 'mean-reversion', ticker, name, poolCents, costPpm, buyGapPpm, sellGapPpm, cutLossPpm, initialRunState: state,
+      })
+    } catch (e) {
+      if (e instanceof MrNameTakenError) return c.json({ error: 'name-taken' }, 409)
+      throw e
+    }
     if (seed) {
       await seedRun(id, seed, { repos: deps.repos, today: deps.today() })
     }
