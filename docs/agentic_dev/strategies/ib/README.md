@@ -1,6 +1,6 @@
 # Infinite Buying (IB): agent index
 
-Scope: the Infinite Buying strategy (the V4.0 method): the topics below, its state machines and its feature history.
+Scope: the Infinite Buying strategy (the V4.0 method): its topics, state machines and its feature history.
 
 Infinite Buying spends a cycle's pool on one ticker over N turns. At 04:30 New York each trading day the app sends the orders on Telegram; the owner places them.
 A cycle ends when a sale leaves no share; the next opens on the reserve. Nothing of a run's position is stored: shares, average, cash, T and mode are replayed from fills, corrections, holds, stored closes and recorded splits.
@@ -41,8 +41,8 @@ IB tables carry the `ib_` prefix; the simulator's are `ib_sim_`.
 | [states.md](states.md) | Run, cycle, mode, day, plan blocked, reference price | `apps/server/src/domain/ib/view.ts` |
 | [states-more.md](states-more.md) | Split and answer, pair, hold, waiting row, settle record, closed run | `apps/server/src/db/schema-ib.ts` |
 | [engine.md](engine.md) | Replay, split closes, T and K, budget, reverse mode, orders, engine version, fee rate | `packages/strategies/src/ib/` |
-| [day-log.md](day-log.md) | `ib_day_logs`: row kinds, sent rows, reads, the log check | `apps/server/src/domain/ib/day-log.ts` |
-| [reverse.md](reverse.md) | Reverse threshold and price trigger: stores, schedule, save, Take back, web | `apps/server/src/domain/ib/reverse-change.ts` |
+| [day-log.md](day-log.md) | `ib_day_logs`: row kinds, sent rows, reads, check | `apps/server/src/domain/ib/day-log.ts` |
+| [reverse.md](reverse.md) | Reverse threshold and price trigger: stores, schedule, save, Take back | `apps/server/src/domain/ib/reverse-change.ts` |
 | [morning.md](morning.md) | The 04:30 job's passes, skipped days, changed orders, "Resend", the order day | `apps/server/src/pipeline/ib-day.ts` |
 | [reference.md](reference.md) | The reference price, its store, provisional orders, "Try fetching the current price" | `apps/server/src/wire/ib-premarket.ts` |
 | [telegram.md](telegram.md) | Orders, gained days, the screenshot reply | `packages/telegram/src/ib.ts` |
@@ -51,22 +51,23 @@ IB tables carry the `ib_` prefix; the simulator's are `ib_sim_`.
 | [assumed.md](assumed.md) | Assumed days, flags, fit, candle take-profit, early days | `apps/server/src/domain/ib/assumed.ts` |
 | [settles.md](settles.md) | "Filled as assumed", "Edit and book", `ib_settles`, the Undo, a fill's place | `apps/server/src/domain/ib/settle.ts` |
 | [writes.md](writes.md) | `checkWrite`, check order, cycle lock, cycle ends, early sale, cash | `apps/server/src/domain/ib/entry.ts` |
-| [splits.md](splits.md) | Assumed splits, answers, mismatches, owner's split, locks, removal | `apps/server/src/domain/ib/owner-split.ts` |
+| [splits.md](splits.md) | Assumed splits, answers, mismatches, owner's split, locks | `apps/server/src/domain/ib/owner-split.ts` |
 | [split-fix-shares.md](split-fix-shares.md) | "Fix shares and price": ratio, figures, cash | `apps/web/src/components/ib/IbManualDialog.tsx` |
 | [split-pairs.md](split-pairs.md) | Split pairs, automatic merge, owner's decision | `apps/server/src/domain/ib/split-merge-run.ts` |
 | [split-holds.md](split-holds.md) | Split holds, split block, pre-market jump, fractional notice | `apps/server/src/domain/ib/split-hold.ts` |
 | [split-expected.md](split-expected.md) | A calendar split, 04:30 waits, after a recorded split | `apps/server/src/wire/ib-after-split.ts` |
-| [capture.md](capture.md) | Screenshot intake, bounds, reply, matching, labels, marks, loose fills | `apps/server/src/domain/ib/capture.ts` |
+| [capture.md](capture.md) | Screenshot intake, reply, matching, labels, marks, loose fills | `apps/server/src/domain/ib/capture.ts` |
 | [pending.md](pending.md) | Waiting-row routes, confirm, reject, "Confirm all", the counts | `apps/server/src/domain/ib/pending-all.ts` |
 | [vision-review.md](vision-review.md) | Read values, frozen records, kept screenshots, sweep, keep question | `apps/server/src/domain/ib/pending-review.ts` |
 | [cycle-view.md](cycle-view.md) | Cycle routes, a day's fields, the Cycles tab | `apps/server/src/domain/ib/cycle-days.ts` |
-| [sim.md](sim.md) | The simulator: a sim day, figures, tables, routes, pages | `apps/server/src/sim/` |
+| [sim.md](sim.md) | The simulator: day, figures, tables, routes, pages | `apps/server/src/sim/` |
 | [web.md](web.md) | Runs list, run page, Orders, Corrections tab, banners, IB Pending page | `apps/web/src/pages/IbRun.tsx` |
+| [web-index.md](web-index.md) | Every IB web component and its rule | `apps/web/src/components/ib/` |
 | [web-entries.md](web-entries.md) | Fills tab, fill warnings, cycle-end question, Pending tab | `apps/web/src/components/ib/IbFillDialog.tsx` |
 | [web-confirm.md](web-confirm.md) | The confirm step the banners and Corrections tab share | `apps/web/src/components/ib/useConfirmAction.ts` |
-| [api.md](api.md) | Common rules; runs, settings, cycles, log, fills, corrections, settles, owner's split | `apps/server/src/http/routes/ib-entries.ts` |
+| [api.md](api.md) | Common rules; runs, settings, cycles, fills, corrections, settles | `apps/server/src/http/routes/ib-entries.ts` |
 | [api-more.md](api-more.md) | Waiting-row, kept-screenshot, sim routes; shared routes | `apps/server/src/http/routes/ib-pending.ts` |
-| [history.md](history.md) | Each built feature with its spec, plan and followups | none |
+| [history.md](history.md) | Each feature's spec, plan, followups | none |
 
 ## Design record
 [history.md](history.md): the method spec (`docs/superpowers/specs/2026-11-28-ib-v4-method.md`, section 11: the rules as decided) and each built feature's spec, plan and followups.
