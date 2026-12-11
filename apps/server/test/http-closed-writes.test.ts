@@ -69,7 +69,7 @@ describe('the other owner writes on a closed run', () => {
     expect(gaps.status).toBe(204)
   })
 
-  test('a run reopened after its close takes the writes again', async () => {
+  test('the refusal follows the stored status', async () => {
     const c = await setup()
     c.setStatus('closed')
     expect((await c.call('POST', `/runs/${c.id}/recalc`)).status).toBe(409)

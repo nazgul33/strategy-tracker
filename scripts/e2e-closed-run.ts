@@ -30,9 +30,11 @@ export async function checkClosedRun(c: E2eCtx, prev: string, today: string): Pr
   const form = new FormData()
   form.append('image', new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'closed.png', { type: 'image/png' }))
   form.append('runId', String(runId))
+  const askedBefore = c.visionCalls()
   const upload = await c.upload([{ side: 'buy', ticker: 'CLRC', shares: 1, price: '20.00', date: today }], form)
   const events = ((await jsonOf(upload)) as { events: Array<{ type: string }> }).events
   c.ok(upload.status === 200 && events.length === 1 && events[0]!.type === 'run-closed', `a screenshot pinned to the closed run -> one run-closed event: ${JSON.stringify(events)}`)
+  c.ok(c.visionCalls() === askedBefore, `the fake vision endpoint was not asked for the pinned closed-run upload (${askedBefore} calls before and after)`)
   c.ok(await books() === before, 'the closed run is as it was: its state and fills are unchanged')
   const gaps = await c.req('POST', `/runs/${runId}/gaps`, { buyGapPpm: 5_000, sellGapPpm: 5_000 }, c.token)
   c.ok(gaps.status === 204, 'the gaps edit stays allowed on a closed run -> 204')

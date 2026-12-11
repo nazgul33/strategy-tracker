@@ -6,12 +6,14 @@ Agent docs: [A closed run is a record](../../agentic_dev/strategies/mr/edits.md#
 ## Known limits
 
 - Done: refused, #263. A closed mean-reversion run also refuses a manual fill, a pending confirm (Reject stays), a recalculation, the pool edit, an order cancel and a screenshot pinned to it (409 `run-closed`, nothing written, a pinned upload refused before the vision call); the gaps and cut-loss edit stays allowed on purpose (the route's comment records the operator ruling). [A closed run is a record](../../agentic_dev/strategies/mr/edits.md#a-closed-run-is-a-record).
+- Closing a mean-reversion run leaves that day's `open` orders open until the next morning's `rollStale`, and Telegram `/orders` still lists them: `orderRepo.listOpenForDate` does not filter by run status, and the app can no longer cancel them (`cancelOrder` refuses a closed run). An open owner decision: should `/orders` skip closed runs, or should the close cancel its open orders? ([A closed run is a record](../../agentic_dev/strategies/mr/edits.md#known-limits)).
 - The upload result's run link does not switch tabs on the address the page already has: the hash does not change, so after the operator clicked to another tab, the link to `#/mr/<id>?tab=pending` does nothing; VR and IB behave the same ([capture-and-bot.md](../../agentic_dev/shared/capture-and-bot.md#known-limits)).
 - Clicking the menu item of the page that crashed does not clear the error card: the address does not change, so `PageErrorBoundary` gets no new route object to reset on ([web-shell.md](../../agentic_dev/shared/web-shell.md#known-limits)).
 - A database failure inside one run's books read shows that run as unreadable (`books-unreadable`) on the dashboard, not as a failed page; the cause is only in the server log ([dashboard.md](../../agentic_dev/shared/dashboard.md)).
 
 ## Deferred
 
+- `docs/agentic_dev/shared/capture-and-bot.md` is at 25,551 of 25,600 bytes and `docs/agentic_dev/testing/README.md` at 8,188 of 8,192: the next change to either must split or trim first.
 - No test of a refused capture's `Original error:` in the middle of a line.
 - The move dialog's double-press test does not isolate the ready guard from the busy state.
 - `PendingTableBucket` has no test of a stale empty bucket.

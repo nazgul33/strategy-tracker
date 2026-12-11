@@ -68,11 +68,11 @@ describe('RunDetailPage write controls by run status', () => {
   };
   const hasButton = (text: string) => Array.from(document.querySelectorAll('button')).some((b) => b.textContent === text);
 
-  it('a closed run has no Add fill and no pool top-up, but keeps Edit run for the gaps and Upload', async () => {
+  it('a closed run has no Add fill, no Upload screenshot and no pool top-up, but keeps Edit run for the gaps', async () => {
     await open('closed');
     expect(hasButton('Add fill')).toBe(false);
     expect(hasButton('Edit run')).toBe(true);
-    expect(hasButton('Upload screenshot') || document.querySelector('[data-testid="uploadScreenshot"]') !== null).toBe(true);
+    expect(document.querySelector('[data-testid="uploadScreenshot"]')).toBeNull();
     await openEditModal();
     expect(document.querySelector('[data-testid="poolTopupInput"]')).toBeNull();
     expect(document.querySelector('[data-testid="gapBuyInput"]')).not.toBeNull();
@@ -99,6 +99,7 @@ describe('RunDetailPage write controls by run status', () => {
     it(`a ${status} run keeps Add fill, the pool top-up, Cancel, Update and Confirm`, async () => {
       await open(status);
       expect(hasButton('Add fill')).toBe(true);
+      expect(document.querySelector('[data-testid="uploadScreenshot"]')).not.toBeNull();
       expect(hasButton('Cancel')).toBe(true);
       await openEditModal();
       expect(document.querySelector('[data-testid="poolTopupInput"]')).not.toBeNull();

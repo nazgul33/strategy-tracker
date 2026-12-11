@@ -49,3 +49,6 @@ A correction is a price and fee proposed for a booked fill from a screenshot ([C
 - `immutable-field`: no server path throws it any more (sells are editable); the web catalog still has `fillErr.immutable-field`.
 - A run seeded before the seeded pool (#234) was cash + holdings at cost has a pool that is the typed one, so its stored cash differs from the derived one by the holdings' cost until its first rebuild books the difference.
 - A run whose pool was edited before a pool edit moved the stored cash still carries the difference of those edits (the pool moved, the cash did not) until its first rebuild of any kind (an edit, a delete, an applied correction or a recalculation) books it, once, in that rebuild's `adjust` row.
+
+## Known limits
+- Closing a run leaves that day's `open` orders open until the next morning's `rollStale`, and Telegram `/orders` still lists them (`listOpenForDate` does not read the run's status), while the app can no longer cancel them: [wave 4 followups](../../../superpowers/followups/2026-12-12-wave4-followups.md).

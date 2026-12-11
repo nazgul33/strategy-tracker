@@ -25,7 +25,7 @@ export function RunHeader({
   addingFill?: boolean;
   onAddFill: () => void;
   onUpload: () => void;
-  /** A closed run is a record: the server refuses a manual fill, so Add fill is not offered. */
+  /** A closed run is a record: the server refuses a manual fill and a pinned screenshot, so Add fill and Upload screenshot are not offered. */
   runClosed?: boolean;
 }) {
   const t = useT();
@@ -65,9 +65,11 @@ export function RunHeader({
             {t('tabManual')}
           </Button>
         )}
-        <Button data-testid="uploadScreenshot" variant="secondary" onClick={onUpload}>
-          {t('upload.title')}
-        </Button>
+        {!runClosed && (
+          <Button data-testid="uploadScreenshot" variant="secondary" onClick={onUpload}>
+            {t('upload.title')}
+          </Button>
+        )}
       </div>
     </div>
   );

@@ -159,7 +159,7 @@ async function main(): Promise<void> {
       try { return await app.request('/api/captures', { method: 'POST', headers: { authorization: `Bearer ${token}` }, body: form }) } finally { visionFills = VISION_FILLS }
     }
     const bot: E2eCtx['bot'] = { ...capture, msgs: captureMsgs, setFills: (fills) => { visionFills = fills ?? VISION_FILLS } }
-    const ctx: E2eCtx = { ok, req, token, photo, upload, bot }
+    const ctx: E2eCtx = { ok, req, token, photo, upload, bot, visionCalls: () => visionHits.length }
     await photo(VISION_FILLS, IMG) // no run id in caption -> the question, answered for mean reversion
     ok(
       captureMsgs.some((m) => m.text === 'Booked NVDA buy 30 sh @ $179.50 on 2026-11-09 — confirm?\n⚠️ No usable trade date was read from the screenshot, so the capture date 2026-11-09 was used. Check the date and confirm this fill in the web app\'s Pending view.' && m.extra === undefined),

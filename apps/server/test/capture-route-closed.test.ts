@@ -3,6 +3,7 @@ import { t } from '@st/telegram/i18n';
 import { makeCaptureRouting, type CaptureEvent } from '../src/wire/capture-route';
 import { PNG_B64, activeRun, makeCapture, makeCaptureFakes, visionFetch } from './wire-capture-fakes';
 import { NO_SNAPSHOT } from './booking-fakes';
+import { routing as ivRouting, TQ, visionOf } from './capture-route-ib-fixture';
 
 // A screenshot pinned to a closed mean-reversion run is refused before the vision call: nothing is read, stored or waiting.
 function routing(status: 'active' | 'paused' | 'closed') {
@@ -43,6 +44,18 @@ describe('a screenshot pinned to a closed MR run', () => {
       expect(r.visionCalls()).toBe(1);
       expect(r.captures.length).toBe(1);
       expect(r.pending.length).toBe(1);
+    });
+  }
+
+  for (const kind of ['vr', 'ib'] as const) {
+    test(`a pin to a closed ${kind.toUpperCase()} run is still taken in: no run-closed, the vision call happens`, async () => {
+      const r = ivRouting({ fetchImpl: visionOf([TQ()]) });
+      const id = kind === 'vr' ? await r.vrRun() : await r.ibRun();
+      if (kind === 'vr') await r.repos.vrRunRepo.updateStatus(id, 'closed');
+      else await r.repos.ibRunRepo.updateStatus(id, 'closed', null);
+      await r.run(id);
+      expect(r.events.map((e) => e.type)).toEqual([`${kind}-outcome`]);
+      expect(r.visionCalls()).toBe(1);
     });
   }
 
