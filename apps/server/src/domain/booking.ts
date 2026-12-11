@@ -61,6 +61,7 @@ export interface BookInput {
   source: FillSource
   bucketIdx?: number | null  // the operator's bucket (a buy adds to that held bucket); null/undefined = automatic
   order?: OrderEvidence  // sell only: what the screenshot said about the order; absent = no evidence
+  beforeWrite?: () => Promise<void>  // runs once every refusal has passed, right before the first write (the pending flip); a throw books nothing
   feeOverride?: FeeOverrideKind  // the KIND of fee override, stored on the pending row; read only with pendingId, absent = 'none'
 }
 
@@ -137,6 +138,7 @@ export async function bookUnlocked(input: BookInput, deps: BookingDeps): Promise
   const prevCash = state.cashCents
   const delta = next.cashCents - prevCash
 
+  await input.beforeWrite?.()
   // persist order: decide -> saveState -> fill -> ledger -> order flip (R15: flip last, only after ledger)
   if (input.pendingId != null) {
     const edited: PendingDecisionPatch = { side: input.side, shares: input.shares, price: priceBigInt, fee: finalFee, filledOn: input.filledOn, bucketIdx, feeOverride: input.feeOverride ?? 'none' }
