@@ -33,7 +33,7 @@ export async function ibDaySetup(over: Partial<DayDeps> = {}, o: Opts = {}) {
   const ticker = o.ticker ?? 'TQQQ'
   const runId = o.runs === 0 ? 0 : await f.repos.ibRunRepo.create(ibRunInput(ticker, o.name ?? 'Tq'))
   const sent: string[] = []
-  /** What each entry of `sent` was sent with as the third argument: `undefined` when there was none. */
+  /** What each entry of `sent` was sent with as the third argument: `undefined` when there was none (`broadcastNotice` passes `extra` with the last chunk only: `broadcast.test.ts`). */
   const sentExtras: (Record<string, unknown> | undefined)[] = []
   const fetched: string[] = []
   const preCalls: [string, string][] = []

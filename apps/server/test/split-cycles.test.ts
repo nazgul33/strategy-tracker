@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import { cycleAssumes, cycleStartsOf } from '../src/wire/split-cycles'
+import { cycleAssumes } from '../src/domain/ib/split-cycles-rule'
+import { cycleStartsOf } from '../src/wire/split-cycles'
 
 const run = (id: number, ticker: string, status: string) => ({ id, ticker, status }) as never
 const cycle = (runId: number, startDate: string) => ({ runId, startDate }) as never

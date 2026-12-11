@@ -213,9 +213,10 @@ export function makeCaptureHandlers(deps: CaptureDeps) {
 
   async function onStatus(chatId: string): Promise<void> {
     const runs = (await deps.repos.runRepo.list()).filter((r) => r.status === 'active');
-    const blocks: string[] = await splitHoldStatusLines(deps.repos, deps.today(), lang);
+    const today = deps.today();
+    const blocks: string[] = await splitHoldStatusLines(deps.repos, today, lang);
     for (const run of runs) {
-      const st = ageState(await deps.repos.bucketRepo.loadState(run.id), deps.today());
+      const st = ageState(await deps.repos.bucketRepo.loadState(run.id), today);
       const lines = [
         t('status-run-line', lang, { id: run.id, ticker: run.ticker }),
         t('status-cash', lang, { amount: formatUsd(BigInt(st.cashCents) * 100n) }),
@@ -232,7 +233,7 @@ export function makeCaptureHandlers(deps: CaptureDeps) {
       blocks.push(lines.join('\n'));
     }
     blocks.push(...(await vrStatusBlocks(deps.repos, lang)));
-    blocks.push(...(await ibStatusBlocks(deps.repos, lang, deps.today(), orderDay(nyNowOf(deps)))));
+    blocks.push(...(await ibStatusBlocks(deps.repos, lang, today, orderDay(nyNowOf(deps)))));
     if (blocks.length === 0) {
       await deps.send(chatId, t('no-runs', lang));
       return;

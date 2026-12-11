@@ -1,7 +1,7 @@
 import { prevTradingDay, type ISODate } from '@st/calendar'
 import type { SplitEvent } from '@st/market-data'
 import type { NewPriceSplit, PendingSplitRow } from '../domain/repo-types'
-import { cycleAssumes } from '../wire/split-cycles'
+import { cycleAssumes } from '../domain/ib/split-cycles-rule'
 import type { RecordedContext, RecordSplitsOptions } from './splits'
 
 /** A pending split joins a call that does not report it only when it was last tried this long ago (or the call is the sweep's). */

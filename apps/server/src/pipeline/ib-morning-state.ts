@@ -9,14 +9,18 @@ export function registerPass<T>(pass: Promise<T>): Promise<T> {
   return pass
 }
 
-const noticed = new WeakMap<object, Set<string>>()
+const noticed = new WeakMap<object, Map<string, string | null>>()
 
-/** True the first time for this repositories object and key (an error message of the day), false after: the failure is logged every time, the owner told once. */
-export function noticeOnce(repos: object, key: string): boolean {
-  const keys = noticed.get(repos) ?? new Set<string>()
+/**
+ * True the first time for this repositories object and key (an error message of the day), false after: the failure is logged every time, the
+ * owner told once. A call with `day` first forgets the keys asked for an earlier day; a key asked without a day is kept.
+ */
+export function noticeOnce(repos: object, key: string, day?: string): boolean {
+  const keys = noticed.get(repos) ?? new Map<string, string | null>()
   noticed.set(repos, keys)
+  if (day !== undefined) for (const [k, d] of keys) if (d !== null && d < day) keys.delete(k)
   if (keys.has(key)) return false
-  keys.add(key)
+  keys.set(key, day ?? null)
   return true
 }
 

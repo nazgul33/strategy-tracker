@@ -41,7 +41,7 @@ async function tellMissing(
       named.push(c.ticker)
     }
   }
-  if (named.length === 0 || !noticeOnce(deps.repos, `closes-evening|${today}`)) return
+  if (named.length === 0 || !noticeOnce(deps.repos, `closes-evening|${today}`, today)) return
   await notifyDay(deps, null, t('closes-missing-evening', deps.digestLang, { date: today, tickers: named.join(', ') }), 'closes-missing')
 }
 

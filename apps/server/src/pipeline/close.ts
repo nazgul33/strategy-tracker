@@ -25,7 +25,8 @@ export interface CloseOutcome { checked: CheckedClose | null; splitsPending: boo
 /**
  * The last close of a ticker once it passed the freshness check and was stored; `checked` is null when it is missing, dated other
  * than `expected` (the previous trading day by default), or came with a split that could not be recorded (`splitsPending`).
- * Says nothing to the owner: the caller decides what a missing close means for its strategy.
+ * Says nothing to the owner: the caller decides what a missing close means for its strategy. Never throws: a failing fetch is logged and
+ * answers a missing close, a failing store is logged and the close still counts.
  */
 export async function fetchCloseOutcome(
   deps: DayDeps,

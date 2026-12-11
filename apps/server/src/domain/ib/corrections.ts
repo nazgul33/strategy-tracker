@@ -111,9 +111,10 @@ export async function releaseSplitHold(run: IbRunRow, deps: IbReadDeps, effectiv
 }
 
 /**
- * Stores a split, manual, no-split or cash correction. An answer a held run's hold would not release is refused before anything is written
- * (`ib-manual-not-split`, `ib-none-not-hold`); a "no split" on the day of an older cycle's recorded split stores no row, only releases the hold
- * it covers, and answers null.
+ * Stores a split, manual, no-split or cash correction. Before anything is written, a "no split" with no hold is refused (`ib-no-split-hold`),
+ * a "no split" naming a day with a recorded split is refused unless the hold covers that day (`ib-none-not-hold`), and a manual answer that no
+ * recorded split, no covering hold and no expected split of the day answers is refused (`ib-manual-not-split`). A "no split" on the day of an
+ * older cycle's recorded split stores no row, only releases the hold it covers, and answers null.
  */
 export function addIbCorrection(run: IbRunRow, body: unknown, deps: IbReadDeps, accept?: Pick<IbWriteAccept, 'acceptCycleEnd'>): Promise<number | null> {
   return withRunLock(run.id, async () => {
