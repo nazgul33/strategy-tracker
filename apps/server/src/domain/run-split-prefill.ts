@@ -1,4 +1,4 @@
-import type { ISODate } from '@st/core'
+import { splitFigures, splitFiguresAtNewPrice, type ISODate } from '@st/core'
 import { roundDiv } from '@st/core/money'
 import type { PriceSplitRow } from './repo-types'
 import type { RunSplitAnswerRow } from './run-split-types'
@@ -11,16 +11,10 @@ import { near } from './split-calendar'
 export function splitPrefill(i: {
   sharesBefore: number; numerator: number; denominator: number; close: { date: ISODate; close: bigint } | null; effectiveOn: ISODate; recorded: boolean
 }): { sharesAfter: number; cashInLieuCents: number } {
-  const n = BigInt(i.numerator)
-  const d = BigInt(i.denominator)
-  const scaled = BigInt(i.sharesBefore) * n
-  const sharesAfter = Number(scaled / d)
-  const rest = scaled % d
-  if (i.close === null || rest === 0n) return { sharesAfter, cashInLieuCents: 0 }
+  const base = { sharesBefore: i.sharesBefore, after: i.numerator, before: i.denominator }
+  if (i.close === null) return splitFigures({ ...base, closeOld: null })
   const old = !i.recorded && i.close.date < i.effectiveOn
-  const price = old ? roundDiv(i.close.close * d, n) : i.close.close
-  // rest / d shares at `price` myriadths; 100 myriadths make a cent
-  return { sharesAfter, cashInLieuCents: Number(roundDiv(rest * price, d * 100n)) }
+  return old ? splitFigures({ ...base, closeOld: i.close.close }) : splitFiguresAtNewPrice({ ...base, priceNew: i.close.close })
 }
 
 /** A stored close in the terms of `day`, through the run's answered splits the provider has not recorded (the owner case of `ibCloseAt`). */

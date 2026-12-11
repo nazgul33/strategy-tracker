@@ -28,9 +28,9 @@ Two shared tables (migration `0044`). `run_split_answers` has one row per run an
 - Spec: `docs/superpowers/specs/2026-12-10-mr-vr-split-pause-design.md` (decision 1, calls C1, C10)
 
 ## The pre-fill
-`splitPrefill` gives the answer the owner confirms: `sharesAfter` is `floor(sharesBefore * n / d)` and the cash in lieu is the fraction `(sharesBefore * n mod d) / d` of a share at the last close in the new terms, in whole cents, half up (`roundDiv`). A close dated before the split that the provider has not recorded is in the old terms and is multiplied by d / n first; no close gives 0 cash.
-- Code: `apps/server/src/domain/run-split-prefill.ts` (`splitPrefill`)
-- Tests: `apps/server/test/run-split-prefill.test.ts`
+`splitPrefill` gives the answer the owner confirms: `sharesAfter` is `floor(sharesBefore * n / d)` and the cash in lieu is the fraction `(sharesBefore * n mod d) / d` of a share at the last close in the new terms, in whole cents, half up (`roundDiv`). A close dated before the split that the provider has not recorded is in the old terms and is multiplied by d / n first; no close gives 0 cash. The arithmetic lives in `@st/core`: `splitFigures` takes a close in the old terms (converted by before / after, so `n` is the After part and `d` the Before part), `splitFiguresAtNewPrice` takes a price already in the new terms (a recorded close), and `averageAfterSplit` gives an average cost in the new terms (old average x before / after, half up); `splitPrefill` decides whether the close is in the old terms and calls one of the first two.
+- Code: `apps/server/src/domain/run-split-prefill.ts` (`splitPrefill`), `packages/core/src/split-figures.ts` (`splitFigures`, `splitFiguresAtNewPrice`, `averageAfterSplit`)
+- Tests: `apps/server/test/run-split-prefill.test.ts`, `packages/core/test/split-figures.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-10-mr-vr-split-pause-design.md` (decision 3, call C2)
 
 ## Closes through an answer
