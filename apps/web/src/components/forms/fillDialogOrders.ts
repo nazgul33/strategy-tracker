@@ -9,8 +9,10 @@ const LIVE = ['open', 'stale'];
 
 /**
  * The held buckets with the day's sell target and stop; no order-match tag, a manual fill has no screenshot order.
- * Of several orders of one kind for a bucket the lowest id is shown: the order booking flips (`ownOrder` in
- * `apps/server/src/domain/sell-attribute.ts`; the dialog has no shares to size by).
+ * Of several orders of one kind for a bucket the lowest id is shown: the order booking flips for a typed fill
+ * (`ownOrder` in `apps/server/src/domain/sell-attribute.ts`). A manual fill is untyped and booking then picks
+ * by the price fit (`matchForcedLeg`), which can differ with two orders of one kind on one day; the dialog
+ * does not know the price when the bucket is chosen.
  */
 export function withDayOrders(held: HeldBucketDto[], orders: OrderDto[]): HeldBucketDto[] {
   const first = new Map<string, OrderDto>();

@@ -46,15 +46,28 @@ describe('heldChoices', () => {
       order(0, 'sell_loc', 1_040_000n),
       order(3, 'stop_sell', 854_000n, { status: 'stale' }),
     ]
-    expect(heldChoices(state(), orders, sell()).map((c) => [c.index, c.target, c.stop])).toEqual([[0, 1_020_000n, null], [3, null, 854_000n]])
+    expect(heldChoices(state(), orders, sell(TARGET(null))).map((c) => [c.index, c.target, c.stop])).toEqual([[0, 1_020_000n, null], [3, null, 854_000n]])
   })
 
-  test('two targets of one bucket on one day: the one booking flips is shown (the lowest id, the one sized like the fill or the ordered shares first)', () => {
+  test('two targets of one bucket on one day, a typed row: the one booking flips is shown (the lowest id, the one sized like the fill or the ordered shares first)', () => {
     const orders = [order(0, 'sell_loc', 1_030_000n), order(0, 'sell_loc', 1_040_000n)]
-    expect(heldChoices(state(), orders, sell())[0]!.target).toBe(1_030_000n)
+    expect(heldChoices(state(), orders, sell(TARGET(null)))[0]!.target).toBe(1_030_000n)
     const sized = [order(0, 'sell_loc', 1_030_000n, { shares: 4 }), order(0, 'sell_loc', 1_040_000n)]
-    expect(heldChoices(state(), sized, sell())[0]!.target).toBe(1_040_000n)
+    expect(heldChoices(state(), sized, sell(TARGET(null)))[0]!.target).toBe(1_040_000n)
     expect(heldChoices(state(), sized, sell(TARGET(null, 4)))[0]!.target).toBe(1_030_000n)
+  })
+
+  test('an untyped row shows the order of a kind that booking flips by the price fit (matchForcedLeg), not the lowest id', () => {
+    const orders = [order(0, 'sell_loc', 1_000_000n), order(0, 'sell_loc', 1_030_000n)]
+    expect(heldChoices(state(), orders, sell())[0]!.target).toBe(1_030_000n)
+    const sized = [order(0, 'sell_loc', 1_000_000n, { shares: 4 }), order(0, 'sell_loc', 1_030_000n, { shares: 10 }), order(0, 'sell_loc', 1_040_000n, { shares: 10 })]
+    expect(heldChoices(state(), sized, sell(NO_EVIDENCE, 1_035_000n))[0]!.target).toBe(1_030_000n)
+    expect(heldChoices(state(), orders, sell(TARGET(null)))[0]!.target).toBe(1_000_000n)
+  })
+
+  test('an untyped row whose price fits no order of a kind still shows the lowest-id one of it', () => {
+    const orders = [order(0, 'sell_loc', 1_030_000n), order(0, 'sell_loc', 1_040_000n)]
+    expect(heldChoices(state(), orders, sell(NO_EVIDENCE, 1_000_000n))[0]!.target).toBe(1_030_000n)
   })
 
   test('without an order read there is no order data and no match', () => {

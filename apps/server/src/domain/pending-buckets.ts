@@ -1,7 +1,7 @@
 import { isMergeableBucket, type Bucket, type ISODate, type RunState } from '@st/core'
 import { kindOfType, type OrderEvidence } from './order-type'
 import { orderMatchBuckets, ownOrder } from './sell-attribute'
-import { poolOf, type OrderRow } from './sell-match'
+import { matchForcedLeg, poolOf, type OrderRow } from './sell-match'
 
 // What the operator needs to tell one bucket from another on a pending row: when and at what price it was
 // bought, the target and stop the tracker planned for it on the fill's day, and whether the order the
@@ -31,8 +31,14 @@ export function heldChoices(state: RunState, orders: OrderRow[] | null, row: Cho
   if (orders === null || row.side !== 'sell') return buckets.map(plain)
   const pool = poolOf(orders, row)
   const matching = orderMatchBuckets(orders, state, row)
-  const ordered = (kind: string): number | null => (kindOfType(row.evidence.type) === kind ? row.evidence.orderedShares : null)
-  const limitOf = (b: Bucket, kind: string): bigint | null => ownOrder(pool, b.index, kind, row.shares, ordered(kind))?.limitPrice ?? null
+  const typed = kindOfType(row.evidence.type)
+  // The order booking flips for the kind: a typed row's by `ownOrder`, an untyped row's by the price fit
+  // (`matchForcedLeg`); an untyped row whose price fits no order of the kind still shows its lowest id.
+  const limitOf = (b: Bucket, kind: string): bigint | null => {
+    if (typed !== null) return ownOrder(pool, b.index, kind, row.shares, typed === kind ? row.evidence.orderedShares : null)?.limitPrice ?? null
+    const fit = matchForcedLeg(orders, { ...row, bucketIdx: b.index }, kind)
+    return (fit ?? ownOrder(pool, b.index, kind, row.shares, null))?.limitPrice ?? null
+  }
   return buckets.map((b) => ({ ...plain(b), target: limitOf(b, 'sell_loc'), stop: limitOf(b, 'stop_sell'), matchesOrder: matching.has(b.index) }))
 }
 
