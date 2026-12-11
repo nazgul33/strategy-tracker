@@ -77,6 +77,7 @@ export async function planMrAfterSplitAnswer(deps: DayDeps, runId: number): Prom
     const step = await loadSplitHold(deps.repos, { id: run.id, ticker: run.ticker, status: run.status, createdAt: run.createdAt }, today)
     if (step.hold !== null) return 'held' as const
     const todays = await deps.repos.orderRepo.listForRun(run.id, today)
+    // `answers` is in day order, so the last is the newest split's answer, the one this call follows; "no split" changes nothing to re-plan
     if (todays.length > 0 && step.answers.at(-1)?.kind === 'none') return 'unchanged' as const
     for (const o of todays) if (o.status === 'open') await deps.repos.orderRepo.setStatus(o.id, 'cancelled', 'split')
     return { run, day: await computeAndSave(deps, run, today, closeThrough(checked, step, today).close, todays.length === 0) }

@@ -20,7 +20,11 @@ export function splitGateCheck(
   if (answered) throw new DomainError('split-answered', `the split of ${answered.effectiveOn} was answered`)
 }
 
-/** The gate for a mean reversion run: loads the run, its hold and its answers afresh and checks `dates`. */
+/**
+ * The gate for a mean reversion run: loads the run, its hold and its answers afresh and checks `dates`. The run is read by id although the
+ * callers (booking, edit, delete) read it already and pass the id: one cheap extra read, of the same row under the same run lock, for a
+ * gate that takes nothing but ids.
+ */
 export async function mrSplitGate(
   repos: SplitHoldRepos & { runRepo: Pick<RunRepo, 'get'> }, runId: number, dates: readonly ISODate[], today: ISODate, opts: { held?: boolean } = {},
 ): Promise<void> {
