@@ -18,6 +18,7 @@ export function useUploadBatch(target: UploadTarget, onLeftMidBatch: () => void)
   const phaseRef = useRef<UploadPhase>('picking');
   const mounted = useRef(true);
   const stopRequested = useRef(false);
+  const retrying = useRef(new Set<number>());
   const onLeft = useRef(onLeftMidBatch);
   onLeft.current = onLeftMidBatch;
 
@@ -40,9 +41,10 @@ export function useUploadBatch(target: UploadTarget, onLeftMidBatch: () => void)
   async function send(item: UploadItem) {
     update(item.key, { state: 'reading', events: undefined, error: undefined });
     try {
-      update(item.key, { state: 'done', events: await api.uploadCapture(item.file, target) });
+      const events = await api.uploadCapture(item.file, target);
+      if (mounted.current) update(item.key, { state: 'done', events });
     } catch (error) {
-      update(item.key, { state: 'failed', error });
+      if (mounted.current) update(item.key, { state: 'failed', error });
     }
   }
 
@@ -67,7 +69,9 @@ export function useUploadBatch(target: UploadTarget, onLeftMidBatch: () => void)
 
   function retry(key: number) {
     const item = items.find((i) => i.key === key);
-    if (item !== undefined && (item.state === 'failed' || item.state === 'done')) void send(item);
+    if (item === undefined || (item.state !== 'failed' && item.state !== 'done') || retrying.current.has(key)) return;
+    retrying.current.add(key);
+    void send(item).finally(() => retrying.current.delete(key));
   }
 
   function reset() {
