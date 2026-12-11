@@ -1,21 +1,21 @@
 # The code cleanups, part B (G14b): followups
 
-Spec: `docs/superpowers/specs/2026-12-11-code-cleanups-design.md`. Plan: `docs/superpowers/plans/2026-12-11-code-cleanups-g14b.md`. Branch `g14b-structural` from `main` 2f845304; commits `c1271e2d..` to the record commit. Format and ids as in [G14a's followups](2026-12-11-code-cleanups-g14a-followups.md).
-Behaviour changed in two places only, both named: a still-blocked run with its skipped row is counted `waiting`, not `failed`, in the morning line (B2); the `last-close` reference type and `ref-fallback` warning are gone (B1). Nothing else (no message, screen, refusal or stored value) moved.
+Spec: `docs/superpowers/specs/2026-12-11-code-cleanups-design.md`. Plan: `docs/superpowers/plans/2026-12-11-code-cleanups-g14b.md`. Branch `g14b-structural` from `main` c91378d1; commits `1e62a243..` to the record commit. Format and ids as in [G14a's followups](2026-12-11-code-cleanups-g14a-followups.md).
+Behaviour changed in these places only, all named: a still-blocked run with its skipped row is counted `waiting`, not `failed`, in the morning line (B2); the `last-close` reference type and `ref-fallback` warning are gone (B1); the take-back stays busy until the reload resolves (K3); the Corrections tab's cash and split dialogs also stay busy until the reload resolves (`done` through the hook); the merge banner's `onChanged` throw after `ib-split-no-pair` now reaches the error line. Nothing else (no message, screen, refusal or stored value) moved.
 
 ## Items done: commit and proof
 
 | Item | Commit | What changed | Proof |
 | --- | --- | --- | --- |
-| B1 remove `last-close` and `ref-fallback` (#225's cleanup bullet) | `c1271e2d` | migration `0046_ib_ref_source.sql` narrows `ib_reference_prices.source` to `premarket`; type, engine line, Telegram keys (`ib-ref-last-close`, `ib-warn-ref-fallback`) removed; `loggedRef` still reads a logged `last-close` as a stored price; the simulator's own `last-close` untouched | `migration-sql-ib-ref-source.test.ts`, `db-migration-0046.test.ts` (scratch `st_mig46_*`: the migration is refused with a `last-close` row and applies once it is gone), `ib-log-old-last-close.test.ts` |
-| B2 one builder for the plan's input; `waiting` count (#238, 161.21 untouched, 161.23) | `124f0898`, `fd83de2b` | `planFor(parts, cycle, morning, site)` and `IbPlanSite` in `apps/server/src/domain/ib/view.ts`, `readDay` in `plan-input.ts`; `IbOutcome` and `Counts` gain `waiting`; the morning line prints it. Seven sites use `planFor`; the simulator keeps its direct `planView`. The first version's import cycle `plan-input.ts` and `view.ts` was broken in the fix round | `ib-plan-input.test.ts`, `ib-day-waiting-count.test.ts`; about 30 test literals gained `waiting: 0` |
-| B3 `assumption()` once per read (171.2) | `25528d01` | a `WeakMap` memo by parts and cycle identity in `assumed.ts`; no in-place change of a parts object found, a would-be write's copy reads its own | `ib-assumption-once.test.ts` (5 engine judgements to 1 per run detail) |
-| 171.3 `sliceOf` | `25528d01` | `assumption(parts, cycle, corrections, booked?)`: one `bookedSliceOf` per read | same file (2 calls to 1) |
-| 171.4 / 161.31 dashboard reads | `25528d01` | `loadDashboard` reads each ticker's closes and recorded splits once and answers the IB parts load from them (`readOnce`) | same file (3 reads to 1) |
-| 244-a `GET /pending` | `25528d01` | `listIbPending` and `listIbPendingDays` take the opened parts | same file (2 loads to 1) |
-| 181-a `latestForDate` | `25528d01` | selects the head columns only (`IbDayLogHead`, no MEDIUMTEXT); callers that read a text reload the row with `withTexts` (a `get` by id) | same file (the selected keys) |
-| B4 one confirm step on the web (161.40, K3) | `cd592903`, `bd75f2f9`, `4784abc0` | `useConfirmAction` (`done`, `run`, a ref guard) in `IbSplitBanner`, `IbHoldBanner`, `IbSplitMergeBanner`, `IbCorrectionsPanel`; K3: the take-back stays busy until the reload resolves; docs in the new `web-confirm.md` | `useConfirmAction.test.tsx`, `IbCorrectionsPanel.test.tsx` (a second confirm while reloading posts nothing) |
-| Deferred test minors | `88d2e135` | titles in `db-price-splits.test.ts` and `price-split-fakes.test.ts`; `forced-minimum` added to the two warning-order tests (`ib-orders.test.ts`, `ib-explain.test.ts`); the read-after-write memo test drives `beginWrite`, `wouldBeFills` and `checkWrite` | itself (all pass on current code) |
+| B1 remove `last-close` and `ref-fallback` (#225's cleanup bullet) | `1e62a243` | migration `0046_ib_ref_source.sql` narrows `ib_reference_prices.source` to `premarket`; type, engine line, Telegram keys (`ib-ref-last-close`, `ib-warn-ref-fallback`) removed; `loggedRef` still reads a logged `last-close` as a stored price; the simulator's own `last-close` untouched | `migration-sql-ib-ref-source.test.ts`, `db-migration-0046.test.ts` (scratch `st_mig46_*`: the migration is refused with a `last-close` row and applies once it is gone), `ib-log-old-last-close.test.ts` |
+| B2 one builder for the plan's input; `waiting` count (#238, 161.21 untouched, 161.23) | `90cb8163`, `13e72366` | `planFor(parts, cycle, morning, site)` and `IbPlanSite` in `apps/server/src/domain/ib/view.ts`, `readDay` in `plan-input.ts`; `IbOutcome` and `Counts` gain `waiting`; the morning line prints it. Seven sites use `planFor`; the simulator keeps its direct `planView`. The first version's import cycle `plan-input.ts` and `view.ts` was broken in the fix round | `ib-plan-input.test.ts`, `ib-day-waiting-count.test.ts`; about 30 test literals gained `waiting: 0` |
+| B3 `assumption()` once per read (171.2) | `87a12d56` | a `WeakMap` memo by parts and cycle identity in `assumed.ts`; no in-place change of a parts object found, a would-be write's copy reads its own | `ib-assumption-once.test.ts` (5 engine judgements to 1 per run detail) |
+| 171.3 `sliceOf` | `87a12d56` | `assumption(parts, cycle, corrections, booked?)`: one `bookedSliceOf` per read | same file (2 calls to 1) |
+| 171.4 / 161.31 dashboard reads | `87a12d56` | `loadDashboard` reads each ticker's closes and recorded splits once and answers the IB parts load from them (`readOnce`) | same file (3 reads to 1) |
+| 244-a `GET /pending` | `87a12d56` | `listIbPending` and `listIbPendingDays` take the opened parts | same file (2 loads to 1) |
+| 181-a `latestForDate` | `87a12d56` | selects the head columns only (`IbDayLogHead`, no MEDIUMTEXT); callers that read a text reload the row with `withTexts` (a `get` by id) | same file (the selected keys) |
+| B4 one confirm step on the web (161.40, K3) | `db82eb11`, `914256b7`, `dd4bdfec` | `useConfirmAction` (`done`, `run`, a ref guard) in `IbSplitBanner`, `IbHoldBanner`, `IbSplitMergeBanner`, `IbCorrectionsPanel`; K3: the take-back stays busy until the reload resolves; docs in the new `web-confirm.md` | `useConfirmAction.test.tsx`, `IbCorrectionsPanel.test.tsx` (a second confirm while reloading posts nothing) |
+| Deferred test minors | `8ff3ea85` | titles in `db-price-splits.test.ts` and `price-split-fakes.test.ts`; `forced-minimum` added to the two warning-order tests (`ib-orders.test.ts`, `ib-explain.test.ts`); the read-after-write memo test drives `beginWrite`, `wouldBeFills` and `checkWrite` | itself (all pass on current code) |
 
 ## Rulings
 
@@ -31,13 +31,13 @@ Behaviour changed in two places only, both named: a still-blocked run with its s
 
 - The only writer of `ib_reference_prices` was `reference-price.ts` with `premarket`; no stored plan reaches a Telegram renderer with a `last-close` source.
 - Old rows with `ref.source: 'last-close'` (engine 5) stay log-checkable; only the log check's returned now-plan differs (shows `premarket`, no `ref-fallback`).
-- MariaDB 11 refuses `MODIFY ... enum('premarket')` while a `last-close` row exists: see the deploy note below.
+- MariaDB 11 refuses `MODIFY ... enum('premarket')` while a `last-close` row exists: see the deploy note below (the row is refused and kept).
 - No production code changes a parts object or an assumption result in place; the simulator's pushes are on its own state and `partsOf` builds a new object per use.
 - All eight plan-input sites were as the brief described.
 
 ## Deploy note (owner)
 
-Migration `0046` fails to apply on a database that still holds an `ib_reference_prices` row with `source = 'last-close'`, and the server does not start. Before deploying, run `DELETE FROM ib_reference_prices WHERE source = 'last-close';` (those rows only fed an old day; the table is a cache of a day's price). This is the same statement #225's second owner check names.
+0046 narrows `ib_reference_prices.source` to `enum('premarket')`. No code has written `last-close` since G1 and the owner's query at G3 found none. Before deploying, run `SELECT COUNT(*) FROM ib_reference_prices WHERE source = 'last-close';` — expected **0** — and check `SELECT @@GLOBAL.sql_mode;` includes `STRICT_TRANS_TABLES` (the image default). If the count is not 0, stop: what to do with those rows is the owner's decision, and this change deletes nothing. If 0046 meets such a row anyway, MariaDB refuses it and nothing is changed or recorded. The server logs `[main] fatal:`, exits 1, and the container restarts into the same refusal: no jobs, no bot, no 04:30 orders. Redeploying the previous image runs on the unchanged schema. Deploy outside 04:15–16:00 New York.
 
 ## Issue edits to make at merge
 
@@ -45,10 +45,10 @@ Replace `<sha>` with the merge's squash commit. Exact bodies read with `gh issue
 
 **#225** (not closed)
 - [x] `The type value \`last-close\`, the engine's \`ref-fallback\` warning and the split recorder's rewrite of a \`last-close\` row are now reachable only through rows written before the deploy (G3, G14).` (B1; the recorder part was G3)
-- Left open: the `logPlan` and `loggedRef` bullets (see the minors below). Comment: "G14b (`<sha>`) removed the type and the warning; migration 0046 needs `last-close` rows deleted first."
+- Left open: the `logPlan` and `loggedRef` bullets (see the minors below). Comment: "G14b (`<sha>`) removed the type and the warning; migration 0046 refuses (and keeps) any `last-close` row, so check `SELECT COUNT(*) … = 0` before deploying."
 
 **#236** (not closed)
-- [x] `Tests: a DB-level group case that a \`last-close\` reference row is left unchanged; ...` (moot with B1: the reference rows of the split tests are `premarket`; the amendment-step half is covered in `ib-resend-changed.test.ts`, as the bullet says). Comment instead of a tick if the owner wants the amendment case too.
+- Not ticked: `Tests: a DB-level group case that a \`last-close\` reference row is left unchanged; ...` Comment: "first half moot (0046 refuses such a row; pinned in `db-migration-0046.test.ts`); the amendment-step case stays open."
 
 **#238** (not closed)
 - [x] `\`planRun\` and \`skippedDay\` build the day's plan in two near-copies; share one helper.` (B2)
@@ -80,9 +80,9 @@ No task stopped. Reviews found two things, both fixed: the plan-blocked doc rows
 
 ## Deferred minors still open
 
-From G14a, not taken: `apps/web/src/pages/RunDetail.tsx` (304 lines); `docs/agentic_dev/strategies/ib/web.md` is 25,598 B (2 B under its cap); the split React test pairs repeat the describe preamble; `packages/core/test/fills.test.ts` (387) and `packages/strategies/test/mean-reversion.test.ts` (336) over 300 lines; the `closes-gave-up` keys' comment in `close-catchup.ts`; the K1, K2, K4 items.
+From G14a, not taken: `apps/web/src/pages/RunDetail.tsx` (307 lines); `docs/agentic_dev/strategies/ib/web.md` is 25,598 B (2 B under its cap); the split React test pairs repeat the describe preamble; `packages/core/test/fills.test.ts` (387) and `packages/strategies/test/mean-reversion.test.ts` (336) over 300 lines; the `closes-gave-up` keys' comment in `close-catchup.ts`; the K1, K2, K4 items.
 G14b's own:
-- `logPlan` (`apps/server/src/wire/ib-orders.ts`'s path) still reads the head, and now the text row too, when `replacesSent` is false and no text is needed (#225's `logPlan` bullet stays open).
+- `logPlan` (`apps/server/src/wire/ib-orders.ts`'s path) reads the text row only when `replacesSent && !plan.provisional` (`apps/server/src/domain/ib/resend.ts` short-circuit); only the head read is wasted when `replacesSent` is false (#225's `logPlan` bullet stays open).
 - `IbExpectedSplitBanner` has a similar confirm pattern; it was not in the four components and was not moved to the hook.
 - `view.ts` is exactly 300 lines: the next change there must split it.
 - Docs near their caps: `web-entries.md` 25,106 B, `states.md` 25,246 B, `morning.md` 25,145 B, `assumed.md` 25,585 B, `web.md` 25,598 B, `ib/README.md` 8,190 B (cap 8,192).
@@ -94,7 +94,7 @@ G14b's own:
 
 From the repo root on the record commit:
 
-- `bun test`: 9473 pass, 477 skip, 0 fail (9950 tests, 1081 files); includes `scripts/agentic-docs.test.ts`.
+- `bun test`: 9535 pass, 477 skip, 0 fail (9950 tests, 1081 files); includes `scripts/agentic-docs.test.ts`.
 - `bun run typecheck`: clean.
-- `TEST_DATABASE_URL=mysql://root:test@127.0.0.1:3307/st_test bun test`: 9881 pass, 0 fail.
-- `TEST_DATABASE_URL=... bun scripts/e2e.ts`: `e2e OK — 1701 assertions passed` (first run; the price-bars flake #258 did not show).
+- `TEST_DATABASE_URL=mysql://root:test@127.0.0.1:3307/st_test bun test`: 9944 pass, 0 fail.
+- `TEST_DATABASE_URL=... bun scripts/e2e.ts`: `e2e OK — 1715 assertions passed` (first run; the price-bars flake #258 did not show).

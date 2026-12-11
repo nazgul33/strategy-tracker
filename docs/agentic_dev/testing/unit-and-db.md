@@ -22,10 +22,11 @@ A DB test that needs run ids (or cycle ids) no stored row uses takes them from `
 - Tests: `apps/server/test/db-fresh-run-ids.test.ts`, `apps/server/test/fresh-run-ids.test.ts`
 
 ## Suites that make a scratch database
-Four DB suites run on a scratch database of their own, created on the server of `TEST_DATABASE_URL`, migrated, and dropped (`DROP DATABASE IF EXISTS`) when they end, because what they test deletes across the whole database or needs the schema before a migration. Each checks its generated name against a pattern before it creates anything:
+Five DB suites run on a scratch database of their own, created on the server of `TEST_DATABASE_URL`, migrated, and dropped (`DROP DATABASE IF EXISTS`) when they end, because what they test deletes across the whole database or needs the schema before a migration. Each checks its generated name against a pattern before it creates anything:
 - `apps/server/test/db-vision-janitor.test.ts`: `st_janitor_<time>_<pid>`, because `sweepOrphans` deletes globally;
 - `apps/server/test/db-sim-list.test.ts`: `st_simlist_<time>_<pid>`, because `sweepDrafts` deletes every stale draft of the database;
 - `apps/server/test/db-migration-0042.test.ts`: `st_mig42_<time>_<pid>`, because the 0042 backfill is an unscoped `UPDATE` run again over the scratch data;
+- `apps/server/test/db-migration-0046.test.ts`: `st_mig46_<time>_<pid>`, because 0046 must meet a `last-close` row on the schema one step behind;
 - `apps/server/test/db-mr-split.test.ts` through `apps/server/test/mr-split-fixture.ts` (`withScratch`): `st_mrsplit_<tag>_<time>_<pid>`, migrated step by step to test the `mr_` table split on the tables before it: `migrateThrough(db, count)` applies and records the first `count` migration files through drizzle's own migrator, as a boot does, and raw SQL is used only for the seed and the dumps (they must keep working after `apps/server/src/db/schema.ts` stops describing the tables before the split).
 
 The smoke's scratch database (`st_e2e_*`) is described in the [README](README.md#the-operator-smoke); the measuring scripts' (`st_measure_*`) and the demo seed's (`st_demo_*`) in [tools.md](tools.md).
