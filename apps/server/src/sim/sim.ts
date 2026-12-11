@@ -1,6 +1,6 @@
-import { DomainError, emptyState, advanceDay, applyBuyFill, applySellFill, type ISODate, type Run, type RunState, type DayPlan } from '@st/core'
+import { DomainError, emptyState, applyBuyFill, applySellFill, type ISODate, type Run, type RunState, type DayPlan } from '@st/core'
 import { feeCents, roundDiv } from '@st/core/money'
-import { computeOrders, DEFAULT_MR_PARAMS, type MrParams } from '@st/strategies'
+import { ageState, computeOrders, DEFAULT_MR_PARAMS, type MrParams } from '@st/strategies'
 import { isValidPpm, isValidCutLossPpm } from '../domain/ppm'
 import type { OHLCBar } from '@st/market-data'
 import { bigintReplacer, serializeDays, type SimDayBody } from './serialize'
@@ -181,7 +181,7 @@ function simulate(run: Run, params: MrParams, bars: OHLCBar[]): SimResult {
   const days: SimDay[] = []
   const states: RunState[] = []
   for (let i = 1; i < bars.length; i++) {
-    state = advanceDay(state, params.maxAgeDays)
+    state = ageState(state, bars[i]!.date, params.maxAgeDays)
     const plan = computeOrders(run, state, { lastClose: bars[i - 1]!.close }, params)
     const { state: nextState, fills, events } = resolveDay(state, plan, bars[i]!, run.costPpm)
     state = nextState
