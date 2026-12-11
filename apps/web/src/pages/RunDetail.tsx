@@ -73,6 +73,12 @@ export function RunDetailPage({
   const [recalcResult, setRecalcResult] = useState<RecalcResult | null>(null);
   const [latestClose, setLatestClose] = useState<string | null>(null);
 
+  // The dialog takes the server's date when it mounts: re-read the run first, so a page left open past New York midnight does not offer yesterday.
+  const openManual = async () => {
+    await reload();
+    setManualOpen(true);
+  };
+
   const selectTab = (next: Tab) => {
     setTab(next);
     setHighlightNoticeId(undefined);
@@ -129,7 +135,7 @@ export function RunDetailPage({
         onEditPool={() => setShowPool(true)}
         onAskClose={() => setShowClose(true)}
         onSetStatus={(status) => void setStatus(status)}
-        onAddFill={() => setManualOpen(true)}
+        onAddFill={() => void openManual()}
         onUpload={() => setUploadOpen(true)}
       />
 

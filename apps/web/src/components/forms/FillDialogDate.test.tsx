@@ -2,6 +2,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterEach, afterAll, beforeEach, describe, expect, it } from 'bun:test';
 import { todayIso } from '../../format';
 import { restoreFetch } from '../../testing/fetchStub';
+import { serverToday } from '../../testing/serverToday';
 import type { FetchCalls } from '../../testing/fetchStub';
 import { errorText, fillDialogHelpers, fillDto, installFillDialogStub } from '../../testing/fillDialog';
 
@@ -20,6 +21,9 @@ declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined;
 }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+// A date no machine clock can show, so a default taken from the browser fails the test.
+const TODAY = serverToday();
 
 let stub: FetchCalls;
 let postFailure: { status: number; error: string } | null = null;
@@ -68,8 +72,8 @@ describe('FillDialog date and refusals', () => {
   });
 
   it("a new fill defaults to the server's date", async () => {
-    await render({ today: '2026-11-22' });
-    expect(dateValue()).toBe('2026-11-22');
+    await render({ today: TODAY });
+    expect(dateValue()).toBe(TODAY);
   });
 
   it("without a server date it falls back to the browser's", async () => {
@@ -77,14 +81,19 @@ describe('FillDialog date and refusals', () => {
     expect(dateValue()).toBe(todayIso());
   });
 
+  it("an empty server date counts as none and falls back to the browser's", async () => {
+    await render({ today: '' });
+    expect(dateValue()).toBe(todayIso());
+  });
+
   it('an edited fill keeps its own date', async () => {
-    await render({ fill: fillDto(), today: '2026-11-22' });
+    await render({ fill: fillDto(), today: TODAY });
     expect(dateValue()).toBe('2026-11-06');
   });
 
   it('a refused future date is worded', async () => {
     postFailure = { status: 422, error: 'fill-date-in-future' };
-    await render({ today: '2026-11-22' });
+    await render({ today: TODAY });
     await addFill();
     expect(errorText()).toBe('The trade date is after today (New York time).');
     expect(closed).toBe(0);
@@ -94,7 +103,7 @@ describe('FillDialog date and refusals', () => {
 
   it('a sell that needs a bucket is worded', async () => {
     postFailure = { status: 422, error: 'choose-bucket' };
-    await render({ today: '2026-11-22' });
+    await render({ today: TODAY });
     await addFill();
     expect(errorText()).toBe('The tracker cannot tell which bucket sold this — choose the bucket.');
     expect(closed).toBe(0);
