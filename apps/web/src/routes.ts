@@ -3,7 +3,7 @@
 export type Route =
   | { page: 'dashboard' }
   | { page: 'runs' }
-  | { page: 'run'; id: number; tab?: 'notifications'; notice?: number }
+  | { page: 'run'; id: number; tab?: 'notifications' | 'pending'; notice?: number }
   | { page: 'pending' }
   | { page: 'visionReview'; strategy: 'mr' | 'ib' }
   | { page: 'sim' }
@@ -55,6 +55,7 @@ function mrRoute(parts: string[], query: URLSearchParams, hash: string): Route {
   }
   const id = parts.length === 2 ? positiveId(parts[1]) : null;
   if (id === null) return notFound;
+  if (query.get('tab') === 'pending') return { page: 'run', id, tab: 'pending' };
   if (query.get('tab') !== 'notifications') return { page: 'run', id };
   const notice = query.get('notice') ?? '';
   return /^[1-9]\d*$/.test(notice)

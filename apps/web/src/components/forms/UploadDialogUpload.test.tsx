@@ -107,7 +107,7 @@ describe('UploadDialog uploading', () => {
     expect(text).toContain('NVDA → run #7: 1 waiting in Pending');
     expect(text).toContain('Sell 10 @ $134.05 on 2026-11-23');
     expect(text).toContain('Choose the bucket in Pending.');
-    expect(container.querySelector('a[href="#/mr/7"]')).not.toBeNull();
+    expect(container.querySelector('a[href="#/mr/7?tab=pending"]')).not.toBeNull();
     expect(has('uploadGoToPending')).toBe(true);
     expect(has('uploadClose')).toBe(false);
   });

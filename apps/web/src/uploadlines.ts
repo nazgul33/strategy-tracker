@@ -80,7 +80,7 @@ function outcomeLines(runId: number, ticker: string, o: Outcome, t: Translate): 
   for (const c of conflicts) lines.push(conflictLine(c, t));
   if (o.bookedEarlier && pending.length > 0) lines.push(line('warn', 0, t('upload.bookedEarlier')));
   if (pending.length > 0) {
-    lines.push(line('ok', 0, t('upload.pendingHead', { ticker, id: runId, count: pending.length }), `#/mr/${runId}`));
+    lines.push(line('ok', 0, t('upload.pendingHead', { ticker, id: runId, count: pending.length }), `#/mr/${runId}?tab=pending`));
     for (const r of pending) lines.push(...rowLines(r, t));
   }
   return lines;

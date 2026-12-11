@@ -53,7 +53,7 @@ describe('captureEventLines', () => {
       t,
     );
     expect(view(lines)).toEqual([
-      { tone: 'ok', depth: 0, text: 'NVDA → run #7: 2 waiting in Pending', href: '#/mr/7' },
+      { tone: 'ok', depth: 0, text: 'NVDA → run #7: 2 waiting in Pending', href: '#/mr/7?tab=pending' },
       { tone: 'ok', depth: 1, text: 'Buy 10 @ $131.20 on 2026-11-23', href: undefined },
       { tone: 'ok', depth: 1, text: 'Sell 10 @ $134.05 on 2026-11-23', href: undefined },
       { tone: 'warn', depth: 2, text: 'No trade date was read, so 2026-11-23 was used — check it in Pending.', href: undefined },
@@ -72,7 +72,7 @@ describe('captureEventLines', () => {
     const lines = captureEventLines(outcome({ pending: [row()], bookedEarlier: true }), t);
     expect(view(lines)).toEqual([
       { tone: 'warn', depth: 0, text: 'Fills from this image were already confirmed earlier — the rows below may be duplicates. Check before confirming.', href: undefined },
-      { tone: 'ok', depth: 0, text: 'NVDA → run #7: 1 waiting in Pending', href: '#/mr/7' },
+      { tone: 'ok', depth: 0, text: 'NVDA → run #7: 1 waiting in Pending', href: '#/mr/7?tab=pending' },
       { tone: 'ok', depth: 1, text: 'Buy 10 @ $131.20 on 2026-11-23', href: undefined },
     ]);
     // Without pending rows there is nothing the warning could be about.
@@ -98,7 +98,7 @@ describe('captureEventLines', () => {
     expect(view(mixed).slice(0, 3)).toEqual([
       { tone: 'warn', depth: 0, text: 'Conflicts — these were not booked:', href: undefined },
       { tone: 'warn', depth: 0, text: 'Buy 5 NVDA on 2026-11-20 — read $130.00, but pending row #44 has $129.50. Resolve that row first.', href: undefined },
-      { tone: 'ok', depth: 0, text: 'NVDA → run #7: 1 waiting in Pending', href: '#/mr/7' },
+      { tone: 'ok', depth: 0, text: 'NVDA → run #7: 1 waiting in Pending', href: '#/mr/7?tab=pending' },
     ]);
   });
 
