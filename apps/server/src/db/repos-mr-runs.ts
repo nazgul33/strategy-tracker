@@ -13,23 +13,24 @@ const runColumns = {
   status: s.strategyRuns.status, stateJson: s.mrRuns.stateJson, createdAt: s.strategyRuns.createdAt,
 }
 
+/** Writes a run's state (the JSON and the bucket rows) on a connection or inside a transaction. */
+export async function saveStateWith(q: DbOrTx, runId: number, state: RunState) {
+  await q.update(s.mrRuns).set({ stateJson: serializeState(state) }).where(eq(s.mrRuns.runId, runId))
+  await q.delete(s.mrBuckets).where(eq(s.mrBuckets.runId, runId))
+  if (state.buckets.length) {
+    await q.insert(s.mrBuckets).values(state.buckets.map((b) => ({
+      runId, idx: b.index, state: b.state, shares: b.shares,
+      buyPriceMyriadths: b.state === 'empty' ? null : b.buyPrice,
+      buyFeeCents: b.buyFeeCents, filledOn: b.state === 'empty' ? null : b.filledOn,
+    })))
+  }
+}
+
 export function getMrRunRepos(db: Db) {
   // A fresh builder per call; each chain calls .where/.orderBy at most once.
   const runs = () => db.select(runColumns).from(s.strategyRuns).innerJoin(s.mrRuns, eq(s.mrRuns.runId, s.strategyRuns.id))
 
   const hasMrRow = () => exists(db.select({ runId: s.mrRuns.runId }).from(s.mrRuns).where(eq(s.mrRuns.runId, s.strategyRuns.id)))
-
-  async function saveStateWith(q: DbOrTx, runId: number, state: RunState) {
-    await q.update(s.mrRuns).set({ stateJson: serializeState(state) }).where(eq(s.mrRuns.runId, runId))
-    await q.delete(s.mrBuckets).where(eq(s.mrBuckets.runId, runId))
-    if (state.buckets.length) {
-      await q.insert(s.mrBuckets).values(state.buckets.map((b) => ({
-        runId, idx: b.index, state: b.state, shares: b.shares,
-        buyPriceMyriadths: b.state === 'empty' ? null : b.buyPrice,
-        buyFeeCents: b.buyFeeCents, filledOn: b.state === 'empty' ? null : b.filledOn,
-      })))
-    }
-  }
 
   const runRepo = {
     async list(): Promise<RunRow[]> { return runs().orderBy(s.strategyRuns.id) },

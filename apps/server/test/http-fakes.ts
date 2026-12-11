@@ -17,7 +17,7 @@ import { candle } from './price-bar-fixture'
 import type { BarSize } from '@st/market-data/intraday'
 import type { CollectOutcome, CollectRange } from '../src/market/price-bars'
 import { makeSplitCalendarFake } from './split-calendar-fakes'
-import { makeRunSplitFake } from './run-split-fakes'
+import { makeRunSplitFake, runWriteOver } from './run-split-fakes'
 import { makeIbSimFake } from './ib-sim-fakes'
 
 export function makeFakes() {
@@ -208,7 +208,7 @@ export function makeFakes() {
     },
   } satisfies HttpRepoSurface['barCoverageRepo']
   const cal = makeSplitCalendarFake()
-  const runSplits = makeRunSplitFake()
+  const runSplits = makeRunSplitFake(undefined, runWriteOver(bucketRepo, ledgerRepo))
   const ibFakes = makeIbFakes({ otherRuns: () => [...runs, ...vrFakes.runs], images: captureImages, calendar: cal })
   const vrFakes = makeVrFakes({ otherRuns: () => [...runs, ...ibFakes.runs] })
   const choiceFakes = makeChoiceFakes()

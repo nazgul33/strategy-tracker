@@ -1,4 +1,5 @@
-import type { ISODate } from '@st/core'
+import type { ISODate, RunState } from '@st/core'
+import type { NewLedgerEntry } from './repo-types'
 
 /** How a run's split was answered: the pre-fill taken, the owner's figures, "no split", or no shares held on the day (answered by itself). */
 export type SplitAnswerKind = 'confirmed' | 'edited' | 'none' | 'auto'
@@ -18,6 +19,11 @@ export interface RunSplitRepo {
   listForRun(runId: number): Promise<RunSplitAnswerRow[]>
   /** Answers the new row's id; a second answer for the same run and day throws `DomainError('split-answered')`. */
   insert(a: NewRunSplitAnswer): Promise<number>
+  /**
+   * `insert` and, in the same transaction, the run's new state and the ledger row `ledger(id)` (none when it answers null): all or nothing, so
+   * a failure leaves no answer, no ledger row and the old state. A mean reversion answer's write.
+   */
+  insertWithState(a: NewRunSplitAnswer, state: RunState, ledger: (answerId: number) => NewLedgerEntry | null): Promise<number>
   /** True when the run's answer with this id was deleted. */
   remove(runId: number, id: number): Promise<boolean>
   /** Whether the question for this run and split day was sent. */

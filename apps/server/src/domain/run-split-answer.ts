@@ -3,6 +3,7 @@ import { DEFAULT_MR_PARAMS } from '@st/strategies'
 import { applyMrSplit } from './mr-split'
 import { loadSplitHold, type HeldSplit } from './run-split-hold'
 import { prefillFor, runFillDays, sharesBefore, type SplitAnswerRepos, type SplitRunRef } from './run-split-view'
+import type { NewLedgerEntry } from './repo-types'
 import type { RunSplitAnswerRow, SplitAnswerKind } from './run-split-types'
 import { withRunLock } from './run-lock'
 import { hasUnbookedFills } from './run-split-unbooked'
@@ -28,10 +29,10 @@ const isCount = (n: unknown, min: number): n is number => typeof n === 'number' 
 const answerOf = async (repos: SplitAnswerRepos, run: SplitRunRef, id: number): Promise<RunSplitAnswerRow> =>
   (await repos.runSplitRepo.listForRun(run.id)).find((a) => a.id === id)!
 
-/** The ledger row of an answer's cash in lieu (negative on a take-back); nothing for 0. */
-async function bookLieu(repos: SplitAnswerRepos, runId: number, answerId: number, effectiveOn: ISODate, cents: number, takeBack = false): Promise<void> {
-  if (cents === 0) return
-  await repos.ledgerRepo.insert({ runId, kind: 'split', amountCents: takeBack ? -cents : cents, ref: JSON.stringify({ answerId, effectiveOn, ...(takeBack ? { takeBack: true } : {}) }) })
+/** The ledger row of an answer's cash in lieu (negative on a take-back); null for 0. */
+function lieuEntry(runId: number, answerId: number, effectiveOn: ISODate, cents: number, takeBack = false): NewLedgerEntry | null {
+  if (cents === 0) return null
+  return { runId, kind: 'split', amountCents: takeBack ? -cents : cents, ref: JSON.stringify({ answerId, effectiveOn, ...(takeBack ? { takeBack: true } : {}) }) }
 }
 
 /** The fills of the run dated on or after the split's day: a run that has any cannot be answered (C8). */
@@ -42,8 +43,8 @@ async function fillsAfter(repos: SplitAnswerRepos, run: SplitRunRef, day: ISODat
 /**
  * Answers the run's held split. Refuses `split-not-held` (no hold, or not the input's day), `split-fills-after` (C8: fills dated on or after the
  * day exist), `split-stale` (`sharesBefore` is not the run's shares before the split). Mean reversion (not `none`) stores the state it replaced in
- * `stateBefore`, saves `applyMrSplit`'s state and books one `split` ledger row for the cash in lieu; Value Rebalancing stores the row only and
- * reads its books through it. Under the run lock.
+ * `stateBefore`, saves `applyMrSplit`'s state and books one `split` ledger row for the cash in lieu, the row, the state and the ledger row in one
+ * transaction (`insertWithState`); Value Rebalancing stores the row only and reads its books through it. Under the run lock.
  */
 export function answerSplit(repos: SplitAnswerRepos, run: SplitRunRef, input: SplitAnswerInput, today: ISODate): Promise<RunSplitAnswerRow> {
   return withRunLock(run.id, async () => {
@@ -72,20 +73,16 @@ export function answerSplit(repos: SplitAnswerRepos, run: SplitRunRef, input: Sp
       cash = p.cashInLieuCents
     }
     const state = run.strategy === 'mr' && input.kind !== 'none' && before > 0 ? await repos.bucketRepo.loadState(run.id) : null
-    const id = await repos.runSplitRepo.insert({
+    const row = {
       runId: run.id, ticker: run.ticker, effectiveOn: hold.effectiveOn, numerator: hold.numerator, denominator: hold.denominator, kind: input.kind,
       sharesAfter, cashInLieuCents: cash, sharesBefore: before, stateBefore: state === null ? null : serializeState(state),
-    })
-    if (state !== null) {
-      try {
-        await repos.bucketRepo.saveState(run.id, applyMrSplit(state, { effectiveOn: hold.effectiveOn, sharesBefore: before, sharesAfter: sharesAfter!, cashInLieuCents: cash }))
-        await bookLieu(repos, run.id, id, hold.effectiveOn, cash)
-      } catch (e) {
-        await repos.bucketRepo.saveState(run.id, state)
-        await repos.runSplitRepo.remove(run.id, id)
-        throw e
-      }
     }
+    const id = state === null
+      ? await repos.runSplitRepo.insert(row)
+      : await repos.runSplitRepo.insertWithState(
+        row, applyMrSplit(state, { effectiveOn: hold.effectiveOn, sharesBefore: before, sharesAfter: sharesAfter!, cashInLieuCents: cash }),
+        (answerId) => lieuEntry(run.id, answerId, hold.effectiveOn, cash),
+      )
     return answerOf(repos, run, id)
   })
 }
@@ -123,7 +120,8 @@ export function takeBackSplit(repos: SplitAnswerRepos, run: SplitRunRef, answerI
       const restored = stored === normalized(made) ? before : stored === normalized(advanceDay(made, maxAgeDays)) ? advanceDay(before, maxAgeDays) : null
       if (restored === null) throw used('the run changed after the answer')
       await repos.bucketRepo.saveState(run.id, restored)
-      await bookLieu(repos, run.id, answer.id, answer.effectiveOn, answer.cashInLieuCents, true)
+      const reversal = lieuEntry(run.id, answer.id, answer.effectiveOn, answer.cashInLieuCents, true)
+      if (reversal !== null) await repos.ledgerRepo.insert(reversal)
     }
     if (run.strategy === 'mr') {
       for (const o of await repos.orderRepo.listForRun(run.id, today)) if (o.status === 'open') await repos.orderRepo.setStatus(o.id, 'cancelled', 'split')
