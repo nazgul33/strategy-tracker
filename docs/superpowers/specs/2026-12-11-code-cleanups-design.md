@@ -16,7 +16,8 @@ test-only methods on production interfaces and small test gaps. G14 removes them
    reply go back to their issues (web ones to #260). The existing tests and the smoke prove the behaviour is unchanged.
 2. **Two groups, built in order.** G14a (no risk: dead code, shared helpers, comments, tests, ticks) and G14b (structural: the `last-close`
    removal with its migration, the day-plan helper, `assumption()` computed once and the other double reads, the shared confirm step). Each has its
-   own plan, branch and merge.
+   own plan, branch and merge. G14a is planned, built and merged first; G14b's plan is written after, on `main` with G14a in it (G14b builds
+   on G14a's moves, such as the merged `cycleAssumes` and the shared reach logic).
 
 ## Approaches (decision 2)
 
