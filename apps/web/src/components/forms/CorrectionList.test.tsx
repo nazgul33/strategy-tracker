@@ -227,6 +227,19 @@ describe('CorrectionList', () => {
     expect(changed).toBe(0);
   });
 
+  it('409 run-closed on apply is worded as the closed run, not "Already handled", with no reload', async () => {
+    let changed = 0;
+    stub([ROW], [{ method: 'POST', url: '/api/corrections/1/apply', status: 409, json: { error: 'run-closed' } }]);
+    await render({ onChanged: () => (changed += 1) });
+
+    await click('Apply');
+
+    expect(container.textContent).toContain('This run is closed: its fills can no longer be edited, deleted or moved.');
+    expect(container.textContent).not.toContain('Already handled');
+    expect(gets).toBe(1);
+    expect(changed).toBe(0);
+  });
+
   it('422 apply shows the localized fill error', async () => {
     stub([ROW], [{ method: 'POST', url: '/api/corrections/1/apply', status: 422, json: { error: 'invalid-fill' } }]);
     await render();

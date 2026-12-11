@@ -32,9 +32,9 @@ export function staleSellLegs(orders: OrderRow[], key: { runId: number; bucketId
 export interface SellFillKey { runId: number; filledOn: ISODate; shares: number; price: bigint }
 
 export type PriceLegKind = 'sell_loc' | 'stop_sell'
-// distance = |fill price - limitPrice|
-export interface PriceLeg { orderId: number; bucketIdx: number; kind: PriceLegKind; limitPrice: bigint; distance: bigint }
-export interface MarketLeg { orderId: number; bucketIdx: number; kind: 'market_sell' }
+// distance = |fill price - limitPrice|; shares = the order's own share count (the notice shows it for an ordered-shares pick)
+export interface PriceLeg { orderId: number; bucketIdx: number; kind: PriceLegKind; limitPrice: bigint; distance: bigint; shares: number }
+export interface MarketLeg { orderId: number; bucketIdx: number; kind: 'market_sell'; shares: number }
 export type SellLeg = PriceLeg | MarketLeg
 // The step of the order-type rule (sell-attribute.ts) that decided the bucket.
 export type AttributionRule = 'order-price' | 'ordered-shares' | 'shares' | 'price' | 'older'
@@ -50,9 +50,9 @@ export function legOf(o: OrderRow, price: bigint): SellLeg | null {
   switch (o.kind) {
     case 'sell_loc':
     case 'stop_sell':
-      return { orderId: o.id, bucketIdx: o.bucketIdx, kind: o.kind, limitPrice: o.limitPrice, distance: absDiff(price, o.limitPrice) }
+      return { orderId: o.id, bucketIdx: o.bucketIdx, kind: o.kind, limitPrice: o.limitPrice, distance: absDiff(price, o.limitPrice), shares: o.shares }
     case 'market_sell':
-      return { orderId: o.id, bucketIdx: o.bucketIdx, kind: 'market_sell' }
+      return { orderId: o.id, bucketIdx: o.bucketIdx, kind: 'market_sell', shares: o.shares }
     default:
       return null
   }

@@ -103,4 +103,22 @@ describe('POST /api/runs/:id/fills/move', () => {
     expect(await res.json()).toEqual({ error: 'split-answered' })
     expect(f.fills.map((x: any) => x.bucketIdx)).toEqual([0])
   })
+
+  test('422 no-fill for a fill id of 0 (an integer the route lets through), nothing written', async () => {
+    const { f, buy, move } = await setup()
+    await buy('2026-12-08')
+    const res = await move({ fillIds: [0], toBucket: 2 })
+    expect([res.status, await res.json()]).toEqual([422, { error: 'no-fill' }])
+    expect(f.fills.map((x: any) => x.bucketIdx)).toEqual([0])
+  })
+
+  test('409 split-held for a fill dated on or after the hold day, nothing written', async () => {
+    const { f, buy, move } = await setup()
+    await buy('2026-12-08')
+    f.settings[SPLIT_HOLD_FROM] = '2026-11-20'
+    f.priceSplits.push({ ticker: 'AAPL', effectiveOn: '2026-12-08', numerator: 1, denominator: 10, source: 'provider', recordedAt: '2026-12-08 12:00:00' })
+    const res = await move({ fillIds: [1], toBucket: 2 })
+    expect([res.status, await res.json()]).toEqual([409, { error: 'split-held' }])
+    expect(f.fills.map((x: any) => x.bucketIdx)).toEqual([0])
+  })
 })

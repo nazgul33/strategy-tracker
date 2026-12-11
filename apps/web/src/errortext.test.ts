@@ -103,6 +103,16 @@ describe('raw error text', () => {
   });
 });
 
+describe('errorText of a closed run', () => {
+  it('words a 409 run-closed of an edit, a delete and a move, in both languages', () => {
+    const err = api(409, 'run-closed');
+    expect(errorText(err, en, 'fillErr')).toBe('This run is closed: its fills can no longer be edited, deleted or moved.');
+    expect(errorText(err, ko, 'fillErr')).toBe('이 런은 종료되어 체결을 수정, 삭제하거나 옮길 수 없습니다.');
+    expect(moveErrorText(err, en)).toBe(en('fillErr.run-closed'));
+    expect(moveErrorText(err, ko)).toBe(ko('fillErr.run-closed'));
+  });
+});
+
 describe('moveErrorText', () => {
   it('words the move refusals under moveErr.*, in both languages', () => {
     for (const code of ['mixed-buckets', 'same-bucket', 'invalid-bucket', 'move-planned-since', 'no-fill', 'invalid-body']) {

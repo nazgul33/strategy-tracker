@@ -14,7 +14,7 @@ export function correctionsRouter(deps: HttpDeps): Hono {
   const failure = (c: any, e: unknown) => {
     if (!(e instanceof DomainError)) throw e
     if (e.kind === 'correction-not-found') return c.json({ error: e.kind }, 404)
-    if (e.kind === 'correction-not-open' || e.kind === 'correction-stale' || isSplitConflict(e)) return c.json({ error: e.kind }, 409)
+    if (e.kind === 'correction-not-open' || e.kind === 'correction-stale' || e.kind === 'run-closed' || isSplitConflict(e)) return c.json({ error: e.kind }, 409)
     return c.json({ error: e.kind }, 422)
   }
 
