@@ -50,7 +50,7 @@ The Close of a day of the latest cycle is its stored close read in the day's own
 4. 404 `not found` for a cycle that is not there.
 
 Each page builds all of the cycle's days and slices them.
-- Code: `apps/server/src/http/routes/ib-cycles.ts` (`ibCyclesRouter`), `apps/server/src/http/params.ts` (`wholeIn`, `parseId`, `INT32_MAX`, `DEFAULT_PAGE`, `MAX_PAGE`)
+- Code: `apps/server/src/http/routes/ib-cycles.ts` (`ibCyclesRouter`), `apps/server/src/http/params.ts` (`wholeIn`, `parseId`, `DEFAULT_PAGE`, `MAX_PAGE`), `apps/server/src/domain/int32.ts` (`INT32_MAX`)
 - Tests: `apps/server/test/http-ib-cycles.test.ts`
 
 ## GET /api/ib/runs/:id/cycles/:seq/days/:date

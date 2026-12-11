@@ -20,7 +20,7 @@ Ids are `<issue>.<checkbox number in body order>`; lettered ids are the recon's.
 | 255-b, 255-c | `bfee5803` | chain line wrapped; `Tally` exists from the start, `RunState` built after `nyNow` (no `'' as ISODate`) | price-bars pipeline tests |
 | 236-b `announced` uses `cycleAssumes` | `bfee5803`, `c9e4fa65` | one function, now in `apps/server/src/domain/ib/split-cycles-rule.ts` (moved in Task 3 so `market/` does not import `wire/`; `wire/split-cycles.ts` keeps `cycleStartsOf`) | `split-recorder-announce`, `split-recorder-alone`, `split-cycles` tests (import updated) |
 | 247-a `asOfDay` clamp | `bfee5803` | `refuseClosed(run)` then `orderDay(deps.now)`; `asOfDay` differs from its day only when `closedOnOf(run)` is non-null, which needs `status === 'closed'` | the ib settings tests, unchanged |
-| 171.5 `/status` clock | `c9e4fa65` | one `today` in `onStatus` | the capture and status tests, unchanged |
+| 171.5 `/status` clock | `c9e4fa65` | one `today` in `onStatus` (the per-run `today()` reads are now one read; `today` and `nyNowOf` are still two) | the capture and status tests, unchanged |
 | 148-b vision timeout bounds | `c9e4fa65` | `packages/core/src/vision-timeout.ts`; `deps.ts` re-exports; `Settings.tsx` reads them | the settings tests |
 | 240-a start-up chain | `c9e4fa65` | one `void (async () => { await runIbStartupPass; await runIbStartupResend })()` after `startJobs(` | `apps/server/test/main-boot-order.test.ts` (its two source-shape pins rewritten: the item itself) |
 | noticeOnce (#238) | `c9e4fa65` | `noticeOnce(repos, key, day?)` drops keys of an earlier day when called with a day; `ib-day.ts`, `evening-closes.ts`, `ib-market-closed.ts` pass `today` | new `apps/server/test/ib-morning-state.test.ts` (same-day second notice suppressed; yesterday's key forgotten; a key with no day kept; separate repos separate memories) |
@@ -44,7 +44,7 @@ Ids are `<issue>.<checkbox number in body order>`; lettered ids are the recon's.
 
 - **143-c `isDuplicateKey`**: fixed already. One definition in `apps/server/src/db/duplicate-key.ts`; `grep` finds no second `function isDuplicateKey`. Nothing rebuilt. (143-c2 `INSERT IGNORE` hiding truncation is K4.)
 - **228-b `ReplaceEnv.notify`**: moot. `tellSplitFraction` calls `broadcastNotice(env.notify, null, ...)` and `httpNotify` gives `BroadcastDeps<number>`, so the widening is needed; the three env-building tests (`ib-split-fraction`, `ib-day-split-jump`, `ib-day-skip-provisional`) pass both `today` and `now`.
-- **161.22** `planRun` comment: already accurate (it says `skippedDay` writes the skip from the plan it reads).
+- **161.22** `planRun` comment: the `planRun` retry comment was accurate; the comment at the split-pending skip said nothing is read or stored, but `skippedDay` calls `ensureCycle`, may insert a hold and inserts a `skipped` log row. Reworded in G14a (final-review fix); ticked as done in G14a.
 - **161.54's first-day test**: exists (`ib-cycle-days-seq.test.ts`: `cycleOfLog(..., { tradeDate: M })` is cycle 2 and `logStanding` checkable).
 - **244-d `ib-cycle-end-why-rows-waiting`**: kept. `renderIbCycleEndBlocked` builds ``ib-cycle-end-why-${d.why}`` and its view type allows `'rows-waiting'`; `packages/telegram/test/ib-cycle-end.test.ts` pins its en and ko text, so removing the key changes a test. No Telegram press raises it today (`rows-waiting` is created only in `settleFirstEnd`, called from `guardWrite` and `settleByHand`; presses use `settleAsAssumed` and `addIbCorrection`). Reachable through `d.why`. To remove it: the key, the renderer test, narrow `IbCycleEndBlockedView.why`.
 - **187-a `isIbEdited`**: kept. One guard, `detectedAt === null`, live for rows written before migration 0026 (`detected_at` added with no backfill); `reviewOf` shares it; `ib-pending-review.test.ts` pins it.
@@ -90,7 +90,7 @@ Replace `<sha>` with the merge's squash commit. A tick is the checkbox changed t
 
 **#171** (not closed: 2, 3, 4, 6 stay open; 2, 3, 4 are G14b's B3, 6 is K4)
 - [x] `limit` is handled by fall-through in `ibAssumeDay` ... a fourth order type should be a compile error there. (171.1)
-- [x] `/status` reads the clock twice (`wire/capture.ts`). (171.5)
+- Not ticked: `/status` reads the clock twice (`wire/capture.ts`). (171.5) Comment: "the per-run `today()` reads are now one read (G14a); `today` and `nyNowOf` are still two reads."
 - [x] `priceHistoryRepo.upsertMany` has no production caller left; the high is normalised to null twice ... (171.7; the normalisation half was G9)
 - [x] The fake's `settle` repeats the body of its `insert` ... (171.8)
 - [x] `pipeline/ib-day.ts` and `wire/ib-orders.ts`: check that every orders send goes through `sendIbOrders`. (171.9, found fixed)
@@ -146,7 +146,7 @@ Replace `<sha>` with the merge's squash commit. A tick is the checkbox changed t
 
 **#240** (not closed)
 - [x] `apps/server/test/boot-sweeps.test.ts` (304 lines) and `apps/server/test/ib-fakes.ts` (~303) are past the ~300-line limit.
-- [x] The start-up chain relies on `runIbStartupPass` never rejecting (`.then(check)`); use `.then(check, check)`. (240-a: the chain is now one awaited sequence; both functions never reject, as before. If the owner wants the literal `.then(check, check)` it is a separate change.)
+- Not ticked: "The start-up chain relies on `runIbStartupPass` never rejecting (`.then(check)`); use `.then(check, check)`". Comment to post: "G14a made the chain one awaited sequence (`c9e4fa65`); it still relies on `runIbStartupPass` never rejecting, as before; the `.then(check, check)` change stays open."
 
 **#244** (not closed)
 - [x] `SEEN_AS_EXPECTED_MAIN`'s literal remains in four more test files; `cycleSeqOf` in `ib-fakes.ts` duplicates `loggedSeq`.
@@ -163,7 +163,7 @@ Replace `<sha>` with the merge's squash commit. A tick is the checkbox changed t
 - [x] The `retry` alias beside a local closure named `retryDeadlocks` in `apps/server/src/db/repos-price-bars.ts` shadows the export.
 
 **#228** (not closed)
-- [x] `Other tests that inject \`today\` without \`now\` may still read the real New York clock (only the gate test was fixed).` (228-b, found moot for the three env tests)
+- Not ticked: "Other tests that inject `today` without `now` may still read the real New York clock (only the gate test was fixed)". Comment: "re-checked the three `ReplaceEnv` tests (moot); `wire-ib-status` `/status` tests still read the real hour (#240)."
 - Left open: "Deferred review minors: lock tests use 5 ms timers ... `ReplaceEnv.notify` widened ... the merge banner's `gone` note ..." (a compound bullet; `notify` part found necessary, the rest is 228-a and other items). Comment: "`ReplaceEnv.notify` kept: `tellSplitFraction` passes `null`; `<sha>`."
 
 **#143** (plain bullets, not closed; mark done in `<sha>`)
@@ -172,10 +172,9 @@ Replace `<sha>` with the merge's squash commit. A tick is the checkbox changed t
 - `isDuplicateKey` is copied from `repos-vr.ts` (the first half of the `apps/server/src/db/repos-ib.ts` bullet; already one definition on `main`; the `INSERT IGNORE` truncation half, 143-c2, stays: K4)
 - `apps/server/src/domain/ib/runs.ts` imports `RUN_TRANSITIONS` from `http/routes/runs`; IB imports `isInt32` from `domain/vr/runs`. (143-d)
 - `apps/server/src/domain/ib/split-check.ts` tests `kind !== 'cash'` ... (143-f)
-- `apps/server/test/wire-capture-queue-timeout.test.ts`'s `hangs` is a different issue (#148).
 
 **#148** (plain bullets, not closed)
-- `apps/web/src/pages/Settings.tsx`, `apps/web/src/i18n/{en,ko}.json`: the time limit's range is mirrored as literals ... (148-b: the bounds are `packages/core/src/vision-timeout.ts`; the catalog text still states the numbers)
+- `apps/web/src/pages/Settings.tsx`, `apps/web/src/i18n/{en,ko}.json`: the time limit's range is mirrored as literals ... (148-b, partly done: the bounds are `packages/core/src/vision-timeout.ts`, but the catalog text in `apps/web/src/i18n/en.json` and `ko.json` still says "5 to 240" and no pin test was added; do not strike it)
 - `apps/server/test/wire-capture-queue-timeout.test.ts`: its `hangs` helper is a copy ... (148-c)
 - Left open with the reason: `apps/server/src/main.ts`: each capture reads the settings table twice ... (148-a, deferred: `CaptureRouteDeps` shape in 12 tests and `main-boot-order.test.ts` pins both reads).
 
@@ -187,7 +186,7 @@ Replace `<sha>` with the merge's squash commit. A tick is the checkbox changed t
 - [x] `apps/web/src/api.splitcalendar.ts`: the comment says the board's entries come by day, then ticker; the server sorts by day, then id.
 
 **#238** (not closed)
-- [x] The once-a-day run-error memory (`noticeOnce`) is never pruned; ... (the pruning half; "a run the final pass itself pauses can still get the unsent message" and the paused-run listing stay open: comment so, or split the bullet)
+- Compound bullet, tick only the pruning part: edit the issue to split it, tick "The once-a-day run-error memory (`noticeOnce`) is never pruned" and leave open "a run the final pass itself pauses can still get the unsent message" and the listing of paused runs.
 - `planRun` and `skippedDay` two near-copies, the `waiting` count: G14b B2.
 
 **#150** (nothing left open: close it)
@@ -211,14 +210,14 @@ Found by the code cleanups design (G14, decision K1: out of G14a and G14b). Spec
 
 ## Anything a task stopped on
 
-No task stopped. Two items were found already done (143-c, 161.22), two kept (244-d, 187-a), one moot (228-b), one deferred (148-a). Five rulings by the controller: `split-writer.ts`'s single-row mode accepted (the test helper uses it, two branches, no repo method); close-catchup keys unpruned accepted; `cycleAssumes` moved to `domain/ib/`; the extra `landing` take-back test and the fetch restore fix folded into Task 5.
+No task stopped. One item was found already done (143-c), two kept (244-d, 187-a), one moot (228-b), one deferred (148-a). Five rulings by the controller: `split-writer.ts`'s single-row mode accepted (the test helper uses it, two branches, no repo method); close-catchup keys unpruned accepted; `cycleAssumes` moved to `domain/ib/`; the extra `landing` take-back test and the fetch restore fix folded into Task 5.
 
 ## Deferred minors (for G14b or later)
 
-- Task 1: a comment on `WriteMode` that `amend: false` is the test seeding mode; drop `repos-bars.ts`'s re-export of `isDeadlock`/`deadlockBackoffMs` if no importer remains; a misplaced jitter comment in `retryDeadlocks`.
 - Task 3: a comment at `apps/server/src/pipeline/close-catchup.ts` that its `closes-gave-up` keys are never pruned; the boot-order pin in `main-boot-order.test.ts` is string-based.
 - Task 5: `apps/web/src/pages/RunDetail.tsx` is 304 lines (source, MR); `docs/agentic_dev/strategies/ib/web.md` is 58 bytes under its cap, so `IbOrdersPanelActions.test.tsx` is not on its `Tests:` line (split the file at the next change; #247 notes the same); the split React test pairs repeat the describe preamble (container, root, `beforeEach`).
-- Task 1 concern: `makeSplitWriter`'s single-row mode is used only by the test helper; `seedingRepos` shallow-copies `priceHistoryRepo` (closures, not `this`, so safe).
+- Task 1 concern: `makeSplitWriter`'s single-row mode is used only by the test helper (accepted). Closed by the final review: the `WriteMode` comment, the jitter comment, the `seedingRepos` shallow copy (safe), the `repos-bars.ts` re-export (dropped; its two test importers use `retry-deadlocks.ts`).
+- Over 300 lines, left for later: `packages/core/test/fills.test.ts` (387), `packages/strategies/test/mean-reversion.test.ts` (336), `apps/web/src/pages/RunDetail.tsx` (304, source).
 
 ## What G14b takes over (spec, "G14b: structural")
 
@@ -233,3 +232,5 @@ Each run from the repo root on the Task 6 head (Step 2 of the plan):
 - `TEST_DATABASE_URL=mysql://root:test@127.0.0.1:3307/st_test bun test`: 9861 pass, 0 fail (1074 files).
 - `TEST_DATABASE_URL=... bun scripts/e2e.ts`: `e2e OK — 1701 assertions passed`.
 - `bun test scripts/agentic-docs.test.ts`: 28 pass, 0 fail (after the history line; `ib/history.md` is 16,772 bytes, cap 25,600).
+
+After the final-review fixes (head of the `docs:` commit after the `refactor:` one): `bun test` 9454 pass, 474 skip, 0 fail; `bun run typecheck` clean; `TEST_DATABASE_URL=... bun test` 9861 pass, 0 fail; `bun test scripts/agentic-docs.test.ts` 28 pass, 0 fail.
