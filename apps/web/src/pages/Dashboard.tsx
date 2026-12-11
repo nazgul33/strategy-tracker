@@ -1,9 +1,13 @@
 // Dashboard: every active and paused run of the three strategies, valued at the server's last stored close.
 // The page only formats what the server sends; it adds nothing up.
+import { useState } from 'react';
+
+import { ApiError } from '../api';
 import { dashboardApi, type DashboardGroupDto, type DashboardRowDto, type DashboardStrategy } from '../api.dashboard';
 import { useAsync } from '../components/hooks';
+import { readPriceUsd } from '../components/vr/vrText';
 import { Badge, Button, Card, EmptyNote, ErrorNote, Spinner, TableWrap, Td, Th } from '../components/ui';
-import { centsUsd, isoDate, priceUsd } from '../format';
+import { centsUsd, isoDate } from '../format';
 import { useT } from '../i18n';
 import { enumLabelKey, runStatusTone } from '../viewmodels';
 
@@ -20,14 +24,14 @@ function CloseCell({ row }: { row: DashboardRowDto }) {
   if (row.closeMark === 'older') {
     return (
       <>
-        {priceUsd(row.close)}
+        {readPriceUsd(row.close)}
         <div data-testid="dashCloseOlder" className="text-[11px] text-warning">
           {t('dash.closeOlder', { date: isoDate(row.closeDate) })}
         </div>
       </>
     );
   }
-  return <>{priceUsd(row.close)}</>;
+  return <>{readPriceUsd(row.close)}</>;
 }
 
 interface StrategyView {
@@ -48,6 +52,31 @@ const STRATEGY_VIEW: Record<DashboardStrategy, StrategyView> = {
   'infinite-buying': { title: 'dash.strategyIb', cashCol: 'dash.colCash', runHref: (id) => `#/ib/${id}`, waitingHref: () => '#/ib/pending' },
 };
 
+function FigureCells({ row: r, view, strategy }: { row: DashboardRowDto; view: StrategyView; strategy: DashboardStrategy }) {
+  return (
+    <>
+      <Td className="text-right tabular-nums">{r.shares}</Td>
+      <Td className="text-right tabular-nums">
+        <CloseCell row={r} />
+      </Td>
+      <Td className="text-right tabular-nums">{r.stockCents === null ? '' : centsUsd(r.stockCents)}</Td>
+      <Td className={`text-right tabular-nums ${strategy === 'value-rebalancing' && r.cashCents < 0 ? 'text-warning' : ''}`}>{centsUsd(r.cashCents)}</Td>
+      <Td className="text-right tabular-nums">{centsUsd(r.valueCents)}</Td>
+      <Td className="text-right tabular-nums">
+        {r.waiting > 0 && view.waitingHref && (
+          <a
+            href={view.waitingHref(r.id)}
+            data-testid={`dashWaiting-${strategy}-${r.id}`}
+            className="font-medium text-warning hover:underline"
+          >
+            {r.waiting}
+          </a>
+        )}
+      </Td>
+    </>
+  );
+}
+
 function GroupCard({ group: g }: { group: DashboardGroupDto }) {
   const t = useT();
   const view = STRATEGY_VIEW[g.strategy];
@@ -63,9 +92,14 @@ function GroupCard({ group: g }: { group: DashboardGroupDto }) {
             </span>
           </div>
         </div>
-        {g.incomplete && (
+        {g.incomplete && g.runs.some((r) => r.closeMark === 'missing') && (
           <p data-testid={`dashIncomplete-${g.strategy}`} className="text-xs text-warning">
             {t('dash.totalIncomplete')}
+          </p>
+        )}
+        {g.runs.some((r) => r.error !== undefined) && (
+          <p data-testid={`dashUnreadable-${g.strategy}`} className="text-xs text-warning">
+            {t('dash.totalUnreadable')}
           </p>
         )}
         {g.olderClose && (
@@ -104,24 +138,11 @@ function GroupCard({ group: g }: { group: DashboardGroupDto }) {
                   <Td>
                     <Badge tone={runStatusTone(r.status)}>{t(enumLabelKey('status', r.status))}</Badge>
                   </Td>
-                  <Td className="text-right tabular-nums">{r.shares}</Td>
-                  <Td className="text-right tabular-nums">
-                    <CloseCell row={r} />
-                  </Td>
-                  <Td className="text-right tabular-nums">{r.stockCents === null ? '' : centsUsd(r.stockCents)}</Td>
-                  <Td className="text-right tabular-nums">{centsUsd(r.cashCents)}</Td>
-                  <Td className="text-right tabular-nums">{centsUsd(r.valueCents)}</Td>
-                  <Td className="text-right tabular-nums">
-                    {r.waiting > 0 && view.waitingHref && (
-                      <a
-                        href={view.waitingHref(r.id)}
-                        data-testid={`dashWaiting-${g.strategy}-${r.id}`}
-                        className="font-medium text-warning hover:underline"
-                      >
-                        {r.waiting}
-                      </a>
-                    )}
-                  </Td>
+                  {r.error === undefined ? <FigureCells row={r} view={view} strategy={g.strategy} /> : (
+                    <Td colSpan={6} className="text-warning">
+                      <span data-testid={`dashRowError-${g.strategy}-${r.id}`}>{t('dash.rowUnreadable')}</span>
+                    </Td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -132,9 +153,23 @@ function GroupCard({ group: g }: { group: DashboardGroupDto }) {
   );
 }
 
+/** A 200 that is not the dashboard (see `isDashboard`): worded on its own, not as "The request failed (http-200)". */
+const isMalformed = (failure: unknown): boolean => failure instanceof ApiError && failure.status === 200;
+
 export function DashboardPage() {
   const t = useT();
-  const { data, error, loading, reload } = useAsync(() => dashboardApi.get(), []);
+  const { data: read, error, failure, loading, reload } = useAsync(() => dashboardApi.get(), []);
+  const [reloading, setReloading] = useState(false);
+  // The last good read is kept for a silent reload, but not shown beside the error of a failed one.
+  const data = error === undefined ? read : undefined;
+  const reloadNow = async () => {
+    setReloading(true);
+    try {
+      await reload();
+    } finally {
+      setReloading(false);
+    }
+  };
 
   return (
     <div className="space-y-4" data-testid="dashboard-page">
@@ -151,7 +186,7 @@ export function DashboardPage() {
               {t('dash.closesBehind')}
             </span>
           )}
-          <Button data-testid="dashReload" onClick={() => void reload()}>
+          <Button data-testid="dashReload" busy={reloading} onClick={() => void reloadNow()}>
             {t('dash.reload')}
           </Button>
         </div>
@@ -169,8 +204,10 @@ export function DashboardPage() {
       ) : error ? (
         <Card>
           <div className="flex items-center gap-3">
-            <ErrorNote message={error} />
-            <Button onClick={() => void reload()}>{t('retry')}</Button>
+            <ErrorNote message={isMalformed(failure) ? t('dash.malformed') : error} />
+            <Button busy={reloading} onClick={() => void reloadNow()}>
+              {t('retry')}
+            </Button>
           </div>
         </Card>
       ) : (
