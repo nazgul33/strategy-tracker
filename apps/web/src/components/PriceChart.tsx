@@ -1,8 +1,11 @@
 // Line chart of the run ticker's settled daily closes, drawn as a hand-built
 // SVG polyline (no chart library). Hovering anywhere shows the close of the
 // nearest bar; the latest close is repeated below as the "current (delayed)"
-// price. The window starts one trading day before the first buy — see
-// priceHistory.ts — and the server backfills (and caches) those bars.
+// price, and the Edit run dialog's cut-loss check reads it too: there is no
+// live quote on the page, so this is the previous trading day's close. The
+// window starts one trading day before the first buy and ends at the previous
+// trading day — see priceHistory.ts — and the server backfills (and caches)
+// those bars.
 import { useEffect, useState } from 'react';
 
 import { api } from '../api';
@@ -41,7 +44,7 @@ export function PriceChart({
       fills.filter((f) => f.side === 'buy').map((f) => f.filledOn),
       todayIso(),
     );
-    return api.priceHistory(runId, window.start ?? undefined);
+    return api.priceHistory(runId, window.start ?? undefined, window.to);
   }, [runId]);
 
   const latestClose = state.data?.bars[state.data.bars.length - 1]?.close ?? null;

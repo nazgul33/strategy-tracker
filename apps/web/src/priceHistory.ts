@@ -21,11 +21,14 @@ function addDays(iso: string, days: number): string {
 /**
  * `today` is the ET trade date; the window ends at the previous trading day, a day
  * whose close is settled for the whole day. A close for today can be stored after the
- * evening job, but it is left out of the window (the live quote is shown separately).
+ * evening job, but it is left out of the window: the chart sends `to` and the server
+ * bounds the closes by it, so the latest bar is the previous trading day's close.
+ * Every buy up to today anchors the start, so a first buy dated today still reads
+ * the close before it.
  */
 export function computeHistoryWindow(buyDates: string[], today: string): HistoryWindow {
   const to = prevTradingDay(today);
-  const buys = buyDates.filter((d) => d < to).sort();
+  const buys = buyDates.filter((d) => d <= today).sort();
   if (buys.length === 0) {
     const start = addDays(to, -FALLBACK_DAYS);
     return { from: start, to, start: null };

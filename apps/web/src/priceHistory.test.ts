@@ -27,8 +27,18 @@ describe('computeHistoryWindow', () => {
     expect(w).toEqual({ from: '2026-10-13', to: '2026-11-12', start: null });
   });
 
-  test('a today-only fill (no settled bar yet) uses the fallback window', () => {
+  test('a fill dated the previous trading day anchors the window', () => {
+    const w = computeHistoryWindow(['2026-11-12'], '2026-11-13');
+    expect(w).toEqual({ from: '2026-11-11', to: '2026-11-12', start: '2026-11-11' });
+  });
+
+  test('a today-only fill anchors on the previous trading day: the window is never empty of a start', () => {
     const w = computeHistoryWindow(['2026-11-13'], '2026-11-13');
-    expect(w).toEqual({ from: '2026-10-13', to: '2026-11-12', start: null });
+    expect(w).toEqual({ from: '2026-11-12', to: '2026-11-12', start: '2026-11-12' });
+  });
+
+  test('a Monday today-only fill reaches back to the Friday', () => {
+    const w = computeHistoryWindow(['2026-11-16'], '2026-11-16');
+    expect(w).toEqual({ from: '2026-11-13', to: '2026-11-13', start: '2026-11-13' });
   });
 });
