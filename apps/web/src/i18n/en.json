@@ -182,7 +182,7 @@
   "ib.assumed.editAndBook": "Edit and book",
   "ib.assumed.empty": "No day is running on assumed fills.",
   "ib.assumed.filledAs": "Filled as assumed ({n} days)",
-  "ib.assumed.filledAsConfirm": "Book the assumed fills of these days as they stand? Uncertain orders are not booked. Screenshot fills still waiting for these days will then show as already booked: reject them afterwards.",
+  "ib.assumed.filledAsConfirm": "Book the assumed fills of these days as they stand? Uncertain orders are not booked. Screenshot fills of these days that match a fill booked here will then show as \"already booked\": reject those.",
   "ib.assumed.filledAsOne": "Filled as assumed (1 day)",
   "ib.assumed.flag.bad-log": "That day's sent orders cannot be read. Nothing is assumed; book that day's fills.",
   "ib.assumed.flag.misfit": "The books cannot carry what the close implies for that day's orders. Nothing is assumed; book that day's fills.",

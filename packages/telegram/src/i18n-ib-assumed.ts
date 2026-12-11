@@ -30,7 +30,7 @@ export const IB_ASSUMED_CATALOG: Record<string, MsgEntry> = {
   'ib-session-post': { en: 'after hours', ko: '장 마감 후' },
   'ib-assumed-uncertain': {
     en: '  uncertain   {side} {type} {shares} @ {price} ({kind}): the stored prices do not show it reached while the order was live. If it filled, book it as a take-profit fill.',
-    ko: '  불확실  {side} {type} {shares}주 @ {price} ({kind}): 저장된 가격으로는 주문이 살아 있는 동안 이 가격에 도달하지 않았습니다. 체결되었다면 익절 체결로 기록하세요.',
+    ko: '  불확실  {side} {type} {shares}주 @ {price} ({kind}): 저장된 가격으로는 주문이 유효한 동안 이 가격에 도달하지 않았습니다. 체결되었다면 익절 체결로 기록하세요.',
   },
   'ib-assumed-not-placed': {
     en: '  not placed  {side} {type} {shares} @ {price} ({kind}): outside the order price acceptance range',

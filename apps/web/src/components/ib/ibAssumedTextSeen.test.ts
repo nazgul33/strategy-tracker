@@ -53,7 +53,7 @@ describe('assumedOutcomeText of the other filled rows', () => {
 describe('assumedOutcomeText of an uncertain order', () => {
   it('has one text, whatever the day stored', () => {
     expect(assumedOutcomeText(en, IB_ROW_UNCERTAIN)).toBe('uncertain (not reached while the order was live, as far as the stored prices show)');
-    expect(assumedOutcomeText(ko, IB_ROW_UNCERTAIN)).toBe('불확실 (저장된 가격으로는 주문이 살아 있는 동안 도달하지 않음)');
+    expect(assumedOutcomeText(ko, IB_ROW_UNCERTAIN)).toBe('불확실 (저장된 가격으로는 주문이 유효한 동안 도달하지 않음)');
   });
 
   it('has no key for the old "no high" wording', () => {

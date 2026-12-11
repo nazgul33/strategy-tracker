@@ -114,7 +114,7 @@ describe('capture onPhoto — dedup and failures', () => {
     await photoAs(h, 'mr');
     expect(h.sent.length).toBe(1);
     expect(h.sent[0]!.text).toBe(
-      '⚠️ 2026-11-10 NVDA buy 10주 — 추출 가격 $180.50, 예약된 체결 #1이(가) 더 이상 없습니다. 수정할 항목이 없습니다.',
+      '⚠️ 2026-11-10 NVDA buy 10주 — 추출 가격 $180.50, 기록된 체결 #1이(가) 더 이상 없습니다. 수정할 항목이 없습니다.',
     );
     expect(h.corrections.length).toBe(0);
   });

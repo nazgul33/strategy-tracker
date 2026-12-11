@@ -33,7 +33,7 @@ test('ko: each kind reads as on Telegram', () => {
   ]);
 
   expect(texts({ type: 'bad-extract', reason: 'empty', detail: 'no valid fills' })).toEqual([
-    '이 이미지에서 체결을 찾지 못했습니다. 체결 내역 화면인지 확인하거나 체결을 직접 예약하세요.',
+    '이 이미지에서 체결을 찾지 못했습니다. 체결 내역 화면인지 확인하거나 체결을 직접 기록하세요.',
   ]);
 });
 

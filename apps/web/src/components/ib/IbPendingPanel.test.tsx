@@ -31,7 +31,7 @@ afterAll(() => {
 });
 
 const EMPTY = 'No day is running on assumed fills.';
-const ASK = 'Book the assumed fills of these days as they stand? Uncertain orders are not booked. Screenshot fills still waiting for these days will then show as already booked: reject them afterwards.';
+const ASK = 'Book the assumed fills of these days as they stand? Uncertain orders are not booked. Screenshot fills of these days that match a fill booked here will then show as "already booked": reject those.';
 const post = { method: 'POST' as const, url: '/api/ib/runs/5/assumed', status: 200, json: IB_SETTLE_RESULT as unknown };
 const put = { method: 'PUT' as const, url: '/api/ib/runs/5/assumed/', status: 201, json: { ids: [], resent: false } as unknown };
 
