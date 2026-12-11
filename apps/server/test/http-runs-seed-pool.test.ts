@@ -79,6 +79,20 @@ describe('POST /api/runs with a seed: the pool is cash + holdings at cost', () =
     }
   })
 
+  test('a seed whose pool is 0 answers 400 invalid seed and creates nothing', async () => {
+    const { f, app, auth, create } = await setup()
+    const free = { shares: 5, buyPrice: '0', filledOn: '2026-11-01' }
+    for (const zero of [{ cashCents: 0, buckets: [] }, { cashCents: 0, buckets: [free] }]) {
+      const res = await create({ name: 'r1', ticker: 'AAPL', costPpm: 0, poolCents: 1000, seed: zero })
+      expect(res.status).toBe(400)
+      expect(await res.json()).toEqual({ error: 'invalid seed' })
+    }
+    expect(f.runs).toHaveLength(0)
+    expect(await (await app.request('/api/runs', { headers: auth })).json()).toEqual([])
+    const one = await create({ name: 'r1', ticker: 'AAPL', costPpm: 0, poolCents: 1000, seed: { cashCents: 1, buckets: [] } })
+    expect(one.status).toBe(201)
+  })
+
   test('without a seed the answer carries the body pool', async () => {
     const { create } = await setup()
     const res = await create({ name: 'r1', ticker: 'AAPL', costPpm: 0, poolCents: 1234 })

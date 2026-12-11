@@ -80,9 +80,10 @@ export function runsRouter(deps: HttpDeps): Hono {
     }
     const seed = body?.seed
     if (seed && !validSeed(seed, bucketCount)) return c.json({ error: 'invalid seed' }, 400)
-    if (seed && seed.buckets.some((b: { filledOn: string }) => b.filledOn > deps.today())) return c.json({ error: 'fill-date-in-future' }, 422)
     // A seeded run's pool is its typed cash plus its holdings at cost, so the cash its history derives equals the cash the seed stores.
     const runPoolCents = seed ? seededPoolCents(seed).poolCents : poolCents
+    if (runPoolCents <= 0) return c.json({ error: 'invalid seed' }, 400)
+    if (seed && seed.buckets.some((b: { filledOn: string }) => b.filledOn > deps.today())) return c.json({ error: 'fill-date-in-future' }, 422)
     const state = emptyState(bucketCount)
     state.cashCents = runPoolCents
     let id: number
