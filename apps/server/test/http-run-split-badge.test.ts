@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { DAY, mrWorld, vrWorld } from './run-split-answer-fixture'
 
 const BADGE = { effectiveOn: DAY, numerator: 1, denominator: 10 }
-const confirm = { effectiveOn: DAY, kind: 'confirmed', sharesBefore: 45 }
+const confirm = { effectiveOn: DAY, kind: 'confirmed', sharesBefore: 45, cashInLieuCents: 2500 }
 
 describe('the split hold on the run lists', () => {
   test('an MR run held for a split carries the split; a run of another ticker carries null', async () => {

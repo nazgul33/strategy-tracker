@@ -20,16 +20,12 @@ function parseInput(body: any): { input: SplitAnswerInput } | { bad: string } {
   if (typeof body.effectiveOn !== 'string' || !DATE_RE.test(body.effectiveOn)) return { bad: 'effectiveOn' }
   if (!(KINDS as readonly unknown[]).includes(body.kind)) return { bad: 'kind' }
   if (!isInt(body.sharesBefore, 0)) return { bad: 'sharesBefore' }
-  if (body.kind === 'edited') {
-    if (!isInt(body.sharesAfter, 1)) return { bad: 'sharesAfter' }
-    if (!isInt(body.cashInLieuCents, 0)) return { bad: 'cashInLieuCents' }
-  }
+  if (body.kind === 'edited' && !isInt(body.sharesAfter, 1)) return { bad: 'sharesAfter' }
+  // a confirm names the cash the owner was shown, so that a pre-fill that moved since is split-stale, never stored silently
+  if (body.kind !== 'none' && !isInt(body.cashInLieuCents, 0)) return { bad: 'cashInLieuCents' }
   const input: SplitAnswerInput = { effectiveOn: body.effectiveOn, kind: body.kind, sharesBefore: body.sharesBefore }
-  if (body.kind === 'edited') Object.assign(input, { sharesAfter: body.sharesAfter, cashInLieuCents: body.cashInLieuCents })
-  if (body.kind === 'confirmed' && body.cashInLieuCents !== undefined) {
-    if (!isInt(body.cashInLieuCents, 0)) return { bad: 'cashInLieuCents' }
-    input.cashInLieuCents = body.cashInLieuCents
-  }
+  if (body.kind === 'edited') input.sharesAfter = body.sharesAfter
+  if (body.kind !== 'none') input.cashInLieuCents = body.cashInLieuCents
   return { input }
 }
 
