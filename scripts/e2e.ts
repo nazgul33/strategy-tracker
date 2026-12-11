@@ -210,7 +210,9 @@ async function main(): Promise<void> {
     ok(digest.includes('Sell  LOC  30 sh  @ 179.869  → bucket 2'), 'digest sell_loc line for captured bucket (index 1, shown as 2)')
     ok(digest.includes('Sell  STOP  32 sh  trigger 172.25  → bucket 1') && digest.includes('Sell  STOP  30 sh  trigger 173.21  → bucket 2'), 'digest stop lines: trigger 172.25 (shown bucket 1) and 173.21 (shown bucket 2)')
     const aged = await jsonOf(await req('GET', `/runs/${runId}`, undefined, token))
-    ok(aged.state.buckets[0].state === 'held' && aged.state.ages['0'] === 1, 'morning aged seeded bucket 0 to 1 (one trading day after its buy date)')
+    const stored = await repos.bucketRepo.loadState(runId)
+    ok(stored.buckets[0]!.state === 'held' && stored.ages[0] === 1 && stored.ages[1] === 0, 'the morning stored seeded bucket 0 at age 1 (one trading day after its buy date) and the bucket bought today at age 0')
+    ok(aged.state.buckets[0].state === 'held' && aged.state.ages['0'] === 1, 'the run detail reads seeded bucket 0 at age 1, held')
 
     await checkPlannedStops(ctx, runId, TODAY)
 

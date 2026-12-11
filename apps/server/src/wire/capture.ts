@@ -1,5 +1,6 @@
 import { DomainError, formatUsd } from '@st/core';
 import { buildPendingKeyboard } from '@st/telegram';
+import { ageState } from '@st/strategies';
 import { bucketNo, t } from '@st/telegram/i18n';
 import type { Lang } from '@st/telegram/i18n';
 
@@ -214,7 +215,7 @@ export function makeCaptureHandlers(deps: CaptureDeps) {
     const runs = (await deps.repos.runRepo.list()).filter((r) => r.status === 'active');
     const blocks: string[] = await splitHoldStatusLines(deps.repos, deps.today(), lang);
     for (const run of runs) {
-      const st = await deps.repos.bucketRepo.loadState(run.id);
+      const st = ageState(await deps.repos.bucketRepo.loadState(run.id), deps.today());
       const lines = [
         t('status-run-line', lang, { id: run.id, ticker: run.ticker }),
         t('status-cash', lang, { amount: formatUsd(BigInt(st.cashCents) * 100n) }),

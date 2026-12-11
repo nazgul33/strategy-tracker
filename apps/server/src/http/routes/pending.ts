@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import { jsonBig, type HttpDeps } from '../app'
 import { DomainError, isMergeableBucket, type RunState } from '@st/core'
+import { ageState } from '@st/strategies'
 import { confirmPendingFill, rejectPendingFill } from '../../domain/booking'
 import { evidenceOf } from '../../domain/order-type'
 import { rowsNeedingBucket } from '../../domain/pending-flags'
@@ -20,7 +21,7 @@ function heldBucketsOf(state: RunState): Array<{ index: number; shares: number }
   return state.buckets.filter((b) => b.state !== 'empty').map((b) => ({ index: b.index, shares: b.shares })).sort((a, b) => a.index - b.index)
 }
 
-// The held buckets a buy can be added to: held, not force-sell, not partly sold.
+// The held buckets a buy can be added to: held, not force-sell (as of today, the page's reading), not partly sold.
 function mergeableBucketsOf(state: RunState): Array<{ index: number; shares: number }> {
   return heldBucketsOf(state).filter((b) => isMergeableBucket(state, b.index))
 }
@@ -39,7 +40,7 @@ export function pendingRouter(deps: HttpDeps): Hono {
         const needingBucket = state
           ? await rowsNeedingBucket(deps.repos, runId, flagRows, today, state)
           : new Set<number>()
-        return [runId, { costPpm: run?.costPpm ?? deps.defaultSettings.defaultCostPpm, heldBuckets: state ? heldBucketsOf(state) : [], mergeableBuckets: state ? mergeableBucketsOf(state) : [], needingBucket }] as const
+        return [runId, { costPpm: run?.costPpm ?? deps.defaultSettings.defaultCostPpm, heldBuckets: state ? heldBucketsOf(state) : [], mergeableBuckets: state ? mergeableBucketsOf(ageState(state, today)) : [], needingBucket }] as const
       }),
     ))
     return c.json(jsonBig(rows.map((p) => {

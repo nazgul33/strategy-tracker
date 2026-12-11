@@ -1,6 +1,6 @@
 import { addBuyFill, applyBuyFill, applySellFill, DomainError, nextBuyBucketIndex, sameDayBuyBucketIndex, parseUsd, type ISODate, type RunState } from '@st/core'
 import { feeCents, centsFromUsd, formatUsd } from '@st/core/money'
-import { bucketAge } from '@st/strategies'
+import { ageState, bucketAge } from '@st/strategies'
 import type { ExtractResult, RawFill } from '@st/ingest'
 import { matchCapturedFills, type CaptureConflict } from './capture-dedup'
 import { claimCapture } from './capture-claim'
@@ -102,9 +102,12 @@ export async function bookUnlocked(input: BookInput, deps: BookingDeps): Promise
 
   if (input.side === 'buy') {
     // A chosen bucket, or else the same-day bucket, takes the buy as a merge (addBuyFill keeps its fill date and age).
-    const merge = input.bucketIdx ?? sameDayBuyBucketIndex(state, input.filledOn)
+    // Whether it is force_sell is read as of today (ageState), as the run page shows it; the write stays on the stored state.
+    const judged = ageState(state, deps.today)
+    const merge = input.bucketIdx ?? sameDayBuyBucketIndex(judged, input.filledOn)
     if (merge !== null) {
       bucketIdx = merge
+      if (judged.buckets[merge]?.state === 'force_sell') throw new DomainError('bucket-not-mergeable')
       next = addBuyFill(state, bucketIdx, input.shares, priceBigInt, finalFee)
     } else {
       const picked = nextBuyBucketIndex(state, input.filledOn)

@@ -24,7 +24,7 @@ stateDiagram-v2
 
 What each status means for mean reversion:
 - `active`: the 07:30 morning pipeline plans it (orders, ages, digest: [the morning pipeline](engine.md#the-morning-pipeline)); a screenshot handed in for the strategy `mr` can land on it ([how a screenshot reaches an MR run](capture.md#how-a-screenshot-reaches-an-mr-run)); `/status` lists it.
-- `paused`: not planned, so no order is written and its held buckets do not age (the stored ages move only when a morning plans the run, when a buy opens a bucket ([a buy](booking.md#a-buy)) or when a rebuild runs, [the state follows the fill history](booking.md#the-state-follows-the-fill-history); every one of them stores the trading-day age since the buy date, so the first morning after a resume finds the right age, and the run detail shows today's ages while the run is paused); it is no candidate for an un-pinned screenshot; the dashboard, the close jobs and the candle job still count it.
+- `paused`: not planned, so no order is written and its stored ages do not move (they move only when a morning plans the run, when a buy opens a bucket ([a buy](booking.md#a-buy)) or when a rebuild runs, [the state follows the fill history](booking.md#the-state-follows-the-fill-history); every one of them stores the trading-day age since the buy date, so the first morning after a resume finds the right age; the readers show today's ages meanwhile, [Ages and the forced exit](engine.md#ages-and-the-forced-exit)); it is no candidate for an un-pinned screenshot; the dashboard, the close jobs and the candle job still count it.
 - `closed`: not planned and no candidate for an un-pinned screenshot; the dashboard, the close jobs and the candle job all leave it out; final.
 - Every status: a pinned screenshot reaches the run, and fills, pending confirms, corrections, the pool, the gaps and the cut-loss can be written: no mean-reversion write checks the status. Pausing or closing cancels no order: an open one rolls to `stale` the next morning.
 - Code: `apps/server/src/http/routes/runs.ts` (`RUN_TRANSITIONS`, `RUN_STATUSES_SERVER`, `runsRouter`), `apps/server/src/db/repos-mr-runs.ts` (`getMrRunRepos`, `updateStatus`, `updateStatusMany`), `apps/server/src/pipeline/day.ts` (`runMorningPipeline`), `apps/server/src/wire/capture.ts` (`onStatus`), `apps/server/src/wire/capture-route.ts` (`activeCandidates`)
@@ -58,7 +58,7 @@ stateDiagram-v2
 | `force_sell` | `held` | a rebuild after an edit of the bucket's buy date to one that is not past due: the rebuild ages the replay to today, and a bucket past 20 stays `force_sell` | `rebuildState` |
 | `held` or `force_sell` | `empty` | an edit, a delete or a recalculation whose history no longer has the bucket's shares | `rebuildState`, `deleteFill` |
 
-A `force_sell` bucket takes no added buy (`bucket-not-mergeable`) and gets one `market_sell` a morning in place of its target and stop.
+A `force_sell` bucket takes no added buy (`bucket-not-mergeable`; a bucket due today counts as `force_sell` here before the morning marks it, [Ages and the forced exit](engine.md#ages-and-the-forced-exit)) and gets one `market_sell` a morning in place of its target and stop.
 - Code: `packages/core/src/domain.ts` (`BucketState`, `Bucket`), `packages/core/src/fills.ts` (`applyBuyFill`, `addBuyFill`, `applySellFill`, `isMergeableBucket`), `packages/strategies/src/mean-reversion.ts` (`ageState`), `apps/server/src/domain/recompute.ts` (`rebuildState`)
 - Tests: `packages/core/test/fills.test.ts`, `apps/server/test/rebooking.test.ts`
 

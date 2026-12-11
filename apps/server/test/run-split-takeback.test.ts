@@ -67,6 +67,36 @@ describe('takeBackSplit, mean reversion', () => {
     expect(m.f.runSplits.answers).toHaveLength(0)
   })
 
+  test('a difference in ages and forced exits alone does not refuse the take-back', async () => {
+    const m = await mrWorld()
+    const before = m.f.states.get(m.runId)!
+    const row = await answerSplit(m.f.repos, m.ref, confirm, TODAY)
+    m.f.runSplits.answers[0]!.createdAtMs = Date.UTC(2026, 11, 8, 15)
+    const aged = ageState(m.f.states.get(m.runId)!, '2026-12-09', 20)
+    expect(serializeState(aged)).not.toBe(serializeState(m.f.states.get(m.runId)!))
+    m.f.states.set(m.runId, aged)
+    await takeBackSplit(m.f.repos, m.ref, row.id, TODAY)
+    expect(serializeState(m.f.states.get(m.runId)!)).toBe(serializeState(ageState(before, TODAY, 20)))
+    expect(m.f.runSplits.answers).toHaveLength(0)
+  })
+
+  test('an order dated after the answer’s day and before today refuses the take-back; one on the answer’s day or today does not', async () => {
+    const m = await mrWorld()
+    const row = await answerSplit(m.f.repos, m.ref, confirm, TODAY)
+    m.f.runSplits.answers[0]!.createdAtMs = Date.UTC(2026, 11, 8, 15)
+    const order = (tradeDate: string) => ({ runId: m.runId, tradeDate, kind: 'sell_loc' as const, bucketIdx: 0, limitPrice: 1_030_000n, shares: 1, status: 'open' as const })
+    await m.f.repos.orderRepo.insertMany([order('2026-12-08'), order(TODAY)])
+    const state = serializeState(m.f.states.get(m.runId)!)
+    await m.f.repos.orderRepo.insertMany([order('2026-12-09')])
+    expect(await kindOf(takeBackSplit(m.f.repos, m.ref, row.id, TODAY))).toBe('split-answer-used')
+    expect(serializeState(m.f.states.get(m.runId)!)).toBe(state)
+    expect(m.f.runSplits.answers).toHaveLength(1)
+    expect((await m.f.repos.orderRepo.listForRun(m.runId)).map((o) => o.status)).toEqual(['open', 'open', 'open'])
+    m.f.orders.splice(2, 1)
+    await takeBackSplit(m.f.repos, m.ref, row.id, TODAY)
+    expect(m.f.runSplits.answers).toHaveLength(0)
+  })
+
   test('a closed run’s answer cannot be taken back', async () => {
     const m = await mrWorld()
     const row = await answerSplit(m.f.repos, m.ref, confirm, TODAY)
