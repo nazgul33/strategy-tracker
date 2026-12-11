@@ -57,6 +57,7 @@ export function makeSplitHoldActions(deps: SplitHoldActionDeps): { onSplitHold(c
       try {
         if (kind === 'split-stale') return { text: t('split-hold-stale', lang), stored: false }
         if (kind === 'split-not-held' || kind === 'split-answered') return { text: await settled(run, day), stored: false }
+        if (kind === 'split-ratio-needed') return { text: t('split-hold-ratio-needed', lang), stored: false }
         if (kind === 'split-fills-after') return { text: t('split-hold-fills-after', lang), stored: false }
       } catch (inner) {
         e = inner

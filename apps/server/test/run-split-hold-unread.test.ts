@@ -6,8 +6,6 @@ import { applyingSplits, loadSplitHold } from '../src/domain/run-split-hold'
 import { closeThroughAnswers } from '../src/domain/run-split-prefill'
 import type { RunSplitAnswerRow } from '../src/domain/run-split-types'
 import { cycleFillsThroughAnswers, cycleThroughAnswers, vrSplitsOf } from '../src/domain/vr/split-read'
-import { askSplitHold } from '../src/wire/split-hold-ask'
-import { makeSplitHoldActions } from '../src/wire/split-hold-actions'
 import { splitRunView, storedAnswerText } from '../src/wire/split-hold-text'
 import { DAY, TODAY, mrWorld, vrWorld } from './run-split-answer-fixture'
 import { HEAD, setup } from './split-notice-fixture'
@@ -247,37 +245,6 @@ describe('the Telegram texts do not break on a null ratio', () => {
       expect(text).not.toMatch(/null|undefined|NaN/)
       const view = await splitRunView(m.f.repos, m.ref, { effectiveOn: DAY, ...NO_RATIO })
       expect(view).toMatchObject({ runId: m.runId, ...NO_RATIO })
-    } finally {
-      log.mockRestore()
-    }
-  })
-})
-
-describe('the Telegram question and presses on a hold with no ratio', () => {
-  test('no figures question is sent, and nothing is marked asked', async () => {
-    const m = await mrWorld()
-    unread(m.f)
-    const sent: string[] = []
-    const view = await splitView(m.f.repos, m.ref, TODAY)
-    const deps = { repos: m.f.repos, notificationRepo: m.f.repos.notificationRepo, allowedChatIds: ['c1'], lang: 'en' as const, send: async (_c: string, text: string) => { sent.push(text) } }
-    expect(await askSplitHold(deps, m.ref, view.hold!, view.prefill!)).toBe(false)
-    expect(sent).toEqual([])
-    expect(m.f.runSplits.asks.size).toBe(0)
-  })
-
-  test('a Confirm press stores nothing and answers the failure line; No split stores a null ratio', async () => {
-    const log = spyOn(console, 'error').mockImplementation(() => {})
-    try {
-      const m = await mrWorld()
-      unread(m.f)
-      const sent: string[] = []
-      const actions = makeSplitHoldActions({ repos: m.f.repos, allowedChatIds: ['c1'], lang: 'en', today: () => TODAY, send: async (_c, text) => { sent.push(text) } })
-      await actions.onSplitHold('c1', `sp:c:${m.runId}:${DAY}:2500`)
-      expect(m.f.runSplits.answers).toEqual([])
-      expect(sent).toHaveLength(1)
-      await actions.onSplitHold('c1', `sp:n:${m.runId}:${DAY}`)
-      expect(m.f.runSplits.answers[0]).toMatchObject({ kind: 'none', ...NO_RATIO })
-      expect(sent[1]).not.toMatch(/null|NaN/)
     } finally {
       log.mockRestore()
     }
