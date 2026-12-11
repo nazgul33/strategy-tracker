@@ -48,6 +48,23 @@ describe('extract shares, price and fee typing', () => {
     expect(fills).toEqual([{ side: 'buy', ticker: 'KEEP', shares: 1, price: '43.2500' }]);
   });
 
+  test('a null or missing fee keeps the fill, without a fee', async () => {
+    const fills = await fillsOf([{ ...BUY, ticker: 'NULLFEE', fee: null }, { ...BUY, ticker: 'NOFEE' }]);
+    expect(fills).toEqual([
+      { side: 'buy', ticker: 'NULLFEE', shares: 1, price: '43.2500' },
+      { side: 'buy', ticker: 'NOFEE', shares: 1, price: '43.2500' },
+    ]);
+  });
+
+  test('shares are digits only: hex, exponent, sign, fraction and blank strings are dropped, thousands commas read', async () => {
+    const bad = ['0x10', '1e3', '1E3', '+5', '-5', '5.0', '5.5', '', ' ', ' 5', '5 ', '0b11', 'Infinity', 'NaN'];
+    const fills = await fillsOf([...bad.map((shares) => ({ ...BUY, shares })), { ...BUY, ticker: 'KEEP', shares: '1,268' }, { ...BUY, ticker: 'NUM', shares: 7 }]);
+    expect(fills).toEqual([
+      { side: 'buy', ticker: 'KEEP', shares: 1268, price: '43.2500' },
+      { side: 'buy', ticker: 'NUM', shares: 7, price: '43.2500' },
+    ]);
+  });
+
   test('shares and price above their bounds are dropped', async () => {
     const fills = await fillsOf([
       { ...BUY, shares: '1000000001' },

@@ -36,10 +36,10 @@ export async function checkOrderType(c: E2eCtx, today: string, prev: string, run
 
   const orders = (await jsonOf(await c.req('GET', `/runs/${twoId}/orders?date=${today}`, undefined, c.token))) as any[]
   const legOf = (kind: string, bucket: number) => orders.find((o) => o.kind === kind && o.bucketIdx === bucket)
-  // a missing leg is false, so the step fails with its message instead of BigInt(undefined) throwing
+  // a missing leg or a null limitPrice is false, so the step fails with its message instead of BigInt(undefined or null) throwing
   const cmp = (kind: string, bucket: number, test: (p: bigint) => boolean) => {
     const p = legOf(kind, bucket)?.limitPrice
-    return p !== undefined && test(BigInt(p))
+    return p != null && test(BigInt(p))
   }
   c.ok(legOf('stop_sell', 0)?.limitPrice === '1722500' && cmp('sell_loc', 1, (p) => p < 1_600_000n) && cmp('sell_loc', 0, (p) => p > 1_600_000n) && cmp('stop_sell', 1, (p) => p < 1_600_000n),
     `160.00 fits bucket 0's stop (172.25) and bucket 1's target, not bucket 0's target or bucket 1's stop: ${JSON.stringify(orders.map((o) => [o.kind, o.bucketIdx, o.limitPrice]))}`)
