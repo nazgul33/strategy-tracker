@@ -644,7 +644,6 @@
   "ib.sim.title": "Infinite Buying simulation",
   "ib.sim.to": "To",
   "ib.sim.tryAgain": "Try again",
-  "ib.split.answerManual": "{shares} shares at {price}",
   "ib.split.answerNone": "no split",
   "ib.split.answerSplit": "a {num}-for-{den} split",
   "ib.split.date": "First day after the split (ex-date)",

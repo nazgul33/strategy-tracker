@@ -644,7 +644,6 @@
   "ib.sim.title": "무한매수 시뮬레이션",
   "ib.sim.to": "종료일",
   "ib.sim.tryAgain": "다시 시도",
-  "ib.split.answerManual": "{shares}주, 평단가 {price}",
   "ib.split.answerNone": "분할 아님",
   "ib.split.answerSplit": "{num}대 {den} 분할",
   "ib.split.date": "분할 후 첫 거래일 (권리락일)",
