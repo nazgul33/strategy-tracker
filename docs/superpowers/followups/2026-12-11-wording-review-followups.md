@@ -1,7 +1,7 @@
 # The wording review (G12): followups
 
 Spec: `docs/superpowers/specs/2026-12-11-wording-review-design.md`. Plan: `docs/superpowers/plans/2026-12-11-wording-review.md`. Branch `g12-wording` from main `6afe707`;
-commits `6a4c16b` (the English texts and four conditions), `59647d7` and `134c8e7` (the Korean terms), then this record. No migration, no data change,
+commits `6a4c16b` (the English texts and four conditions), `59647d7` and `134c8e7` (the Korean terms), `90d6af6` (this record), then the final review's fixes (the owner's decisions below; table C). No migration, no data change,
 `IB_ENGINE_VERSION` untouched.
 
 ## 1. What changed per spec item, and the test that proves it
@@ -10,7 +10,7 @@ commits `6a4c16b` (the English texts and four conditions), `59647d7` and `134c8e
 | --- | --- | --- |
 | 1 | `ib.assumed.outcome.uncertain`, `ib.explain.assumed-uncertain`, Telegram `ib-assumed-uncertain`: "the stored prices do not show it reached while the order was live" (true for a row whose high reached the price, and for a day with no stored high; 177.5's wording). No code. | `apps/web/src/components/ib/ibAssumedText.test.ts` (and `.Seen`), `IbExplainAssumed.test.tsx`, `explainAssumed.test.ts`, `IbPendingPanel.test.tsx`; `packages/telegram/test/ib-assumed-days.test.ts`, `ib-assumed-candles.test.ts`, `ib-assumed-cap.test.ts`; `apps/server/test/http-ib-log-assumed.test.ts`, `ib-day-assumed-cap.test.ts` |
 | 2 | New `ib.assumed.flag.misfitSplit`; `IbPendingPanel` shows it for a `misfit` day while `detail.plan.blocked === 'split-books'`; other places keep `ib.assumed.flag.misfit`. | `IbPendingPanel.test.tsx` (split-books, paused, a no-close day while split-books) |
-| 3 | `ib.fill.settlesOpen` no longer says "wait for the close"; it points at Edit and book once the day has ended. | `ibFillWarning.test.ts`, `ibFillWarning.Early.test.ts`, `IbFillDialogWarn.test.tsx`, `IbFillDialogPlace.test.tsx` |
+| 3 | `ib.fill.settlesOpen` no longer says "wait for the close"; it points at Edit and book once the day has ended. | `ibFillWarning.test.ts`, `ibFillWarningEarly.test.ts`, `IbFillDialogWarn.test.tsx`, `IbFillDialogPlace.test.tsx` |
 | 4 | `splitAnswerText` names the cash like `correctionSetText`; new `ib.corrManualCashOnly` ("0 shares, cash $12.34") and `ib.corrManualNoShares` ("no shares"); `manualText` in `apps/web/src/components/ib/ibEntryText.ts`. | `ibEntryTextManual.test.ts` (new), `IbManualDialogCash.test.tsx` |
 | 5 | New Telegram `ib-split-answer-first`; the `catch` of `answerSplit` (`apps/server/src/wire/ib-actions.ts`) maps `ib-split-answer-first` to it. | `apps/server/test/wire-ib-actions.test.ts` (reply text, nothing logged) |
 | 6 | `calendar-no-run` removed; `runsText` (`apps/server/src/wire/split-calendar-notice.ts`) reads `split-recorded-none`. | `apps/server/test/split-calendar-notice*.test.ts` (plain, held, gone), `packages/telegram/test/i18n-split-calendar.test.ts`; the smoke helper `noRun` in `scripts/e2e-split-calendar-kit.ts` |
@@ -20,6 +20,8 @@ commits `6a4c16b` (the English texts and four conditions), `59647d7` and `134c8e
 | 10 | `upload.ibPossibleDuplicates` and `ib-capture-possible-dup`: the day-with-no-orders sentence (#185). | `uploadlines.ib.test.ts`; `apps/server/test/wire-ib-capture-message.test.ts` |
 | 11 | `ib.takeProfitTypeHint` says Normal is valid pre-market through after-hours and LOC fills only at the close (#142). | no dedicated test; the catalog tests (`apps/web/src/catalog.test.ts`: same keys, same placeholders, sorted) pin the key in both files |
 
+Amended at the final review (owner; section 2, table C): items 1 and 9 changed in the build (the Korean "주문이 유효한 동안"; the new `ib.assumed.filledAsConfirm` text "…that match a fill booked here will then show as "already booked": reject those"); `ASK` in `IbPendingPanel.test.tsx` follows.
+
 Other: `ib.split.answerManual` was unused after item 4 (`splitAnswerText` reads `ib.corrManualCash*`); **removed** from `apps/web/src/i18n/en.json` and `ko.json`, and its one
 test line in `IbSplitDialogReplace.test.tsx` (the only other reference). `docs/agentic_dev/strategies/ib/assumed.md` (the `uncertain` rule) and `splits.md` follow the new texts.
 
@@ -27,14 +29,18 @@ test line in `IbSplitDialogReplace.test.tsx` (the only other reference). `docs/a
 
 Notes for the owner:
 - The sweep also covered **거절** (a synonym of 거부 for reject): two keys had it and both became 반려 (table B below). No 거절 meaning "refuse" exists.
-- **"The order is final" strings keep 확정** (neither a fill confirmation nor a day settle): `ib.fetchRef.final`, `ib.fetchRef.stored`, `ib.fetchRef.storedLogged`, `ib.fetchRef.storedSent`
-  ("주문이 확정되었습니다") and Telegram `ib-skipped-provisional` ("그 주문은 확정되지 않았고"). Say if you want another word.
+- **"The order is final" strings** first kept 확정; the owner decided at the final review that they read 주문 내용이 최종 확정되었습니다 (table C).
 - `recalcDone.adjusted` now says 기록 (not 반영) for a cash adjustment, because its English says "an adjustment was booked". Revert this one key if you read 반영 as "applied".
 - Where "check before confirming" was "확정하기 전에 확인하세요", it is now "확인하기 전에 살펴보세요" / "살펴본 뒤 확인하세요" (살펴보다 for "check", so 확인 stands for confirm only).
 - Mean reversion's Telegram confirm keys (`capture-date-substituted`, `capture-date-after-today`, `capture-needs-bucket`, `capture-buys-several`, `confirm-err-*`) also used 확정 for a pending fill and follow the term (확인).
 - `ib.sim.err.no-candles` and `not-enough-bars` also change 에게 → 에 (a provider as a place).
-- Kept on purpose (C2): 확정 for settling an IB day; 반영 for "taken into account" (a split counted twice, an assumed fill not counted, "종가가 반영된 뒤"); 거부 for "refuse" (`captureErr.http-413`, `settings.splits.refusal*`, the split calendar's refusal texts); 보유 주식 in VR texts.
-  The full list of kept keys is in the Task 2 report (`.superpowers/sdd/2026-12-11-wording-review/task-2-report.md`, section 2; not committed).
+- Kept on purpose (C2), by term:
+  - **Settle an IB day: 확정 kept** (the reserved meaning). Web: `ib.assumed.banner`, `ib.assumed.bannerOne`, `ib.pendingRunLine`, `ib.pendingRunLineOne` (days waiting to be settled); `ib.assumed.dialogHintNoClose`, `ib.blocked.unsettled`, `ib.blocked.unsettledClose`, `ib.confirmAll.cycleEndBlocked`, `ib.confirmAll.leftSettledByHand`, `ib.fill.settlesAssumed`, `ib.fill.settlesAssumedOne`, `ib.fill.settlesOpen`, `ib.fill.unsettles`, `ib.pendingRows.booksNoKindSettles`, `ib.settingsNote` ("확정하지 않은 날"), `ib.undo.*` (blocked.books, blocked.ended, blocked.endsCycle, body, confirm, done, line, title), `ibErr.ib-cycle-end-blocked`, `ibErr.ib-settle-first`, `ibErr.ib-settle-has-later`, `ibErr.ib-settle-not-latest`, `ibErr.ib-undo-ends-cycle`: each says a day is (not yet) settled. The parts of `ib.pendingRows.settledByHand` and `ib.pendingRows.settlesOpen` that say "이 날이 확정" also stay (only their fill-confirm phrase changed). Telegram: the `ib-assumed-*` days lines (62, 66, 70, 74, 78, 82, 97, 107, 113, 114, 117, 121, 154 of `i18n-ib-assumed.ts`: "확정을 기다리는 날", "…기록해서 확정하세요", "이 날들을 확정하세요"), `i18n-ib-take-profit.ts` (two "{date}은(는) 이미 확정되어": the day is settled), `i18n-ib.ts` skipped-order texts (98, 102, 106: "가정하고 있는 날을 확정하면 다음 사이클이 시작": settle a day).
+  - **Booked: 반영 kept where it means "counted / taken into account / applied"**: `ib.assumed.bookNothingConfirm`, `ib.assumed.notCountedYet`, `ib.assumed.notCountedYetEarly` (assumed fills not counted); `ib.blocked.splitMerge`, `ib.splitMerge.apartConfirm`, `ib.splitMerge.text`, `ib.splitMerge.title`, Telegram `ib-split-merge-ask`, `ib-skipped-split-merge` and `i18n.ts` line 267 (a split counted twice); `ib.cash.hint`, `vr.depositHint` (applies from a cycle); `ib.cycleEnd.why.saleBeforeClose`, `ib.cycleEnd.why.waitClose`, Telegram `ib-cycle-end-why-wait-close` and `ib-cycle-end-why-sale-before-close` (an assumed fill counted; a close being in); `ib.fill.earlyLost`, `ib.fill.settlesAssumed*`, `ib.fill.settlesEarly`, `ib.fill.settlesOpen` ("종가가 반영된 뒤"), `ib.fill.takeProfitOtherOrderDay` ("그날이 반영될 때": the day counted); `ib.fillDateHint` (a fill takes effect in the next orders); `ib.laterSplitClosed` (a closed run does not take the split into account); `ib.ordersSentBefore` (tomorrow's assumption takes the order into account); `ib.pendingRows.booksNoKindSettles` (assumed fills no longer counted); `ib.summary.planBasis` (the position before today's fills are counted); `ibErr.ib-early-sale-lost`; Telegram `ib-orders-early-misfit` (`i18n-ib.ts` line 36: "맞지 않아 반영하지 않았습니다": not counted) and `capture-vision-timeout` ("아무것도 반영하지 않았습니다": nothing taken in).
+  - **Reject: 거부 kept where it means "refuse"**: `captureErr.http-413` (HTTP 413 refusal), `settings.splits.refusal`, `settings.splits.refusalKeep`, `settings.splits.refusalKept`, Telegram `i18n-price-bars.ts` lines 43 and 47, `i18n-split-calendar.ts` lines 46, 50 and 65 (the split calendar refuses a read).
+  - **Provider**: no remaining 시세 데이터 제공처 or 가격 제공자; the existing 가격 제공처 strings were unchanged.
+  - **Holding: 보유 주식 kept in VR texts and shared ones**: Telegram `vr-side-sell-none` and `vr-no-ladder` (VR keeps its own "보유 주식").
+  - **예약 (final review)**: no Korean string with 예약 meaning a scheduled order or a reservation exists in the two catalogs; every one meant a booked fill and became 기록 (table C).
 - English changed for two keys: `simErr.market-data:http` "The price provider returned an error or could not be reached. Try again in a moment." and `simErr.market-data:no-data` "The price provider has no prices for this ticker and date range. Check the ticker spelling."
 
 ### A. Task 1 keys (the texts of spec items 1 to 11; Korean as in the spec)
@@ -45,7 +51,7 @@ Notes for the owner:
 | web `ib.explain.assumed-uncertain` | {date}: {kind} {shares}주 @ {price} 주문: 그날 저장된 가격 중 도달한 것이 없어 미체결로 가정합니다. | {date}: {kind} {shares}주 @ {price} 주문: 저장된 가격으로는 주문이 살아 있는 동안 도달하지 않아 미체결로 가정합니다. |
 | Telegram `ib-assumed-uncertain` |   불확실  {side} {type} {shares}주 @ {price} ({kind}): 그날 저장된 가격 중 이 가격에 도달한 것이 없습니다. 체결되었다면 익절 체결로 기록하세요. | 불확실  {side} {type} {shares}주 @ {price} ({kind}): 저장된 가격으로는 주문이 살아 있는 동안 이 가격에 도달하지 않았습니다. 체결되었다면 익절 체결로 기록하세요. |
 | web `ib.assumed.flag.misfitSplit` (new) | - | 가정한 분할 때문에 장부가 0 아래로 내려가 이 날은 아무것도 가정하지 않습니다. 먼저 위에서 분할에 답한 뒤 이 날의 체결을 기록하세요. |
-| web `ib.fill.settlesOpen` | 여기서 체결을 확정하면 종가가 나오기 전에 이 날이 확정되어, 이 날의 다른 주문은 더 이상 가정되지 않습니다. 익절 주문에 맞춘 체결은 그렇지 않습니다. (the web `ib.pendingRows.settlesOpen`, table B, is a different key) | 이 체결을 기록하면 {date} 날짜가 확정되어, 종가가 반영된 뒤에도 그날의 다른 주문은 가정하지 않습니다. 함께 기록하려면 그날 장이 끝난 뒤 확인 대기 탭에서 수정 후 기록을 사용하세요. |
+| web `ib.fill.settlesOpen` | 이 체결을 기록하면 {date} 날짜가 확정되어, 종가가 반영된 뒤에도 그날의 다른 주문은 가정하지 않습니다. 함께 기록하려면 종가가 반영될 때까지 기다린 뒤 확인 대기 탭에서 수정 후 기록을 사용하세요. (the web `ib.pendingRows.settlesOpen`, table B, is a different key) | 이 체결을 기록하면 {date} 날짜가 확정되어, 종가가 반영된 뒤에도 그날의 다른 주문은 가정하지 않습니다. 함께 기록하려면 그날 장이 끝난 뒤 확인 대기 탭에서 수정 후 기록을 사용하세요. |
 | web `ib.corrManualCashOnly` (new) | - | {shares}주, 현금 {cash} |
 | web `ib.corrManualNoShares` (new) | - | 보유 수량 없음 |
 | Telegram `ib-split-answer-first` (new) | - | {name}  {ticker} — 기록하지 않았습니다: {date}의 {num}대 {den} 분할을 가정하면 장부가 0 아래로 내려갑니다. 런 페이지에서 답하세요: 수량과 가격 수정, 또는 분할 아님. |
@@ -132,6 +138,44 @@ The Telegram `ib-assumed-older*`, `ib-status-assumed*` and `ib-paused-day*` rows
 
 (Where a cell shows "…", only the quoted part differs; the full strings are in `git show 59647d7 134c8e7`.) Total changed keys in Task 2: 61.
 
+### C. The final review's keys (the owner's decisions below)
+
+Owner's decisions at the final review (2026-12-11, binding):
+1. `ib.assumed.filledAsConfirm` (web en and ko) is reworded: en "…Screenshot fills of these days that match a fill booked here will then show as "already booked": reject those."; ko "…이 날들에 대기 중인 스크린샷 중 여기서 기록한 체결과 동일한 것은 "이미 기록됨"으로 표시되니 그것들은 반려하세요."
+2. In the Korean of `ib.assumed.outcome.uncertain`, `ib.explain.assumed-uncertain` and Telegram `ib-assumed-uncertain`, "주문이 살아 있는 동안" becomes "주문이 유효한 동안".
+3. 예약 meaning a booked fill becomes 기록 (booked = 기록), with natural grammar (예약했습니다 → 기록했습니다, 예약된 → 기록된, 예약되지 않았습니다 → 기록되지 않았습니다): 7 web `upload.*` keys and 9 Telegram keys (16 in all).
+4. "The order is final" in Korean is "주문 내용이 최종 확정되었습니다", the owner's exception to 확정 being reserved for settling a day: `ib.fetchRef.final`, `ib.fetchRef.stored`, `ib.fetchRef.storedLogged`, `ib.fetchRef.storedSent` and Telegram `ib-skipped-provisional` ("그 주문 내용은 최종 확정되지 않았고").
+
+| File | Key | Before (ko) | After (ko) |
+| --- | --- | --- | --- |
+| `apps/web/src/i18n/ko.json` | `ib.assumed.filledAsConfirm` | 이 날들의 가정한 체결을 지금 그대로 기록할까요? 불확실한 주문은 기록하지 않습니다. 이 날들에 아직 대기 중인 스크린샷 체결은 그 뒤 이미 기록됨으로 표시되니 반려하세요. | 이 날들의 가정한 체결을 지금 그대로 기록할까요? 불확실한 주문은 기록하지 않습니다. 이 날들에 대기 중인 스크린샷 중 여기서 기록한 체결과 동일한 것은 "이미 기록됨"으로 표시되니 그것들은 반려하세요. |
+| `apps/web/src/i18n/ko.json` | `ib.assumed.outcome.uncertain` | 불확실 (저장된 가격으로는 주문이 살아 있는 동안 도달하지 않음) | 불확실 (저장된 가격으로는 주문이 유효한 동안 도달하지 않음) |
+| `apps/web/src/i18n/ko.json` | `ib.explain.assumed-uncertain` | {date}: {kind} {shares}주 @ {price} 주문: 저장된 가격으로는 주문이 살아 있는 동안 도달하지 않아 미체결로 가정합니다. | {date}: {kind} {shares}주 @ {price} 주문: 저장된 가격으로는 주문이 유효한 동안 도달하지 않아 미체결로 가정합니다. |
+| `apps/web/src/i18n/ko.json` | `ib.fetchRef.final` | 주문은 이미 확정되었습니다. 그사이 기준 가격이 저장되었습니다. | 주문 내용이 이미 최종 확정되었습니다. 그사이 기준 가격이 저장되었습니다. |
+| `apps/web/src/i18n/ko.json` | `ib.fetchRef.stored` | 프리마켓 가격을 저장했습니다. 주문이 확정되었습니다. | 프리마켓 가격을 저장했습니다. 주문 내용이 최종 확정되었습니다. |
+| `apps/web/src/i18n/ko.json` | `ib.fetchRef.storedLogged` | 프리마켓 가격을 저장했습니다. 주문이 확정되었습니다. 주문은 기록했지만 텔레그램으로 전달하지 못했습니다. | 프리마켓 가격을 저장했습니다. 주문 내용이 최종 확정되었습니다. 주문은 기록했지만 텔레그램으로 전달하지 못했습니다. |
+| `apps/web/src/i18n/ko.json` | `ib.fetchRef.storedSent` | 프리마켓 가격을 저장했습니다. 주문이 확정되어 이전 주문을 대체하는 주문으로 텔레그램에 보냈습니다. | 프리마켓 가격을 저장했습니다. 주문 내용이 최종 확정되어 이전 주문을 대체하는 주문으로 텔레그램에 보냈습니다. |
+| `apps/web/src/i18n/ko.json` | `upload.badExtractEmpty` | 이 이미지에서 체결을 찾지 못했습니다. 체결 내역 화면인지 확인하거나 체결을 직접 예약하세요. | 이 이미지에서 체결을 찾지 못했습니다. 체결 내역 화면인지 확인하거나 체결을 직접 기록하세요. |
+| `apps/web/src/i18n/ko.json` | `upload.conflict` | {date} {ticker} {side} {shares}주 — 읽은 가격 ${extracted}, 예약된 체결 #{id} 가격 ${dupPrice}. 수정 제안은 '확인 대기'에서 처리하세요. | {date} {ticker} {side} {shares}주 — 읽은 가격 ${extracted}, 기록된 체결 #{id} 가격 ${dupPrice}. 수정 제안은 '확인 대기'에서 처리하세요. |
+| `apps/web/src/i18n/ko.json` | `upload.conflictDismissed` | {date} {ticker} {side} {shares}주 — 읽은 가격 ${extracted}, 예약된 체결 #{id} 가격 ${dupPrice}. 이전에 무시한 수정 제안이므로 다시 표시하지 않습니다. | {date} {ticker} {side} {shares}주 — 읽은 가격 ${extracted}, 기록된 체결 #{id} 가격 ${dupPrice}. 이전에 무시한 수정 제안이므로 다시 표시하지 않습니다. |
+| `apps/web/src/i18n/ko.json` | `upload.conflictGone` | {date} {ticker} {side} {shares}주 — 읽은 가격 ${extracted}, 예약된 체결 #{id}이(가) 더 이상 없습니다. 수정할 항목이 없습니다. | {date} {ticker} {side} {shares}주 — 읽은 가격 ${extracted}, 기록된 체결 #{id}이(가) 더 이상 없습니다. 수정할 항목이 없습니다. |
+| `apps/web/src/i18n/ko.json` | `upload.conflictsHead` | 충돌 — 아래 체결은 예약되지 않았습니다: | 충돌 — 아래 체결은 기록되지 않았습니다: |
+| `apps/web/src/i18n/ko.json` | `upload.duplicate` | 이미 업로드한 이미지입니다 — 모든 체결이 이미 예약되었거나 대기 중이거나, 수정 제안이 '확인 대기'에 있습니다. | 이미 업로드한 이미지입니다 — 모든 체결이 이미 기록되었거나 대기 중이거나, 수정 제안이 '확인 대기'에 있습니다. |
+| `apps/web/src/i18n/ko.json` | `upload.visionTimeout` | 비전 응답이 너무 오래 걸려 아무것도 예약되지 않았습니다. 파일을 다시 업로드하세요. | 비전 응답이 너무 오래 걸려 아무것도 기록되지 않았습니다. 파일을 다시 업로드하세요. |
+| `packages/telegram/src/i18n.ts` | `capture-booked` | {ticker} {side} {shares}주 @ ${price} ({date}) 예약 — 확인하시겠습니까? | {ticker} {side} {shares}주 @ ${price} ({date}) 기록 — 확인하시겠습니까? |
+| `packages/telegram/src/i18n.ts` | `booked` | {ticker} {side} {shares}주 @ ${price} ({date})을(를) 버킷 {bucket}에 예약했습니다 | {ticker} {side} {shares}주 @ ${price} ({date})을(를) 버킷 {bucket}에 기록했습니다 |
+| `packages/telegram/src/i18n.ts` | `booked-no-bucket` | {ticker} {side} {shares}주 @ ${price} ({date})을(를) 예약했습니다 | {ticker} {side} {shares}주 @ ${price} ({date})을(를) 기록했습니다 |
+| `packages/telegram/src/i18n.ts` | `duplicate-capture` | 중복 스냅샷 — 모든 체결이 이미 예약되었거나 대기 중이거나, 수정 제안이 '확인 대기'에 있습니다. | 중복 스냅샷 — 모든 체결이 이미 기록되었거나 대기 중이거나, 수정 제안이 '확인 대기'에 있습니다. |
+| `packages/telegram/src/i18n.ts` | `capture-conflicts-head` | 충돌 — 아래 체결은 예약되지 않았습니다: | 충돌 — 아래 체결은 기록되지 않았습니다: |
+| `packages/telegram/src/i18n.ts` | `capture-conflict` | ⚠️ 충돌: {date} {ticker} {side} {shares}주 — 추출 가격 ${extracted}, 예약된 체결 #{id} 가격 ${dupPrice}. 수정 제안은 '확인 대기'에서 처리하세요. | ⚠️ 충돌: {date} {ticker} {side} {shares}주 — 추출 가격 ${extracted}, 기록된 체결 #{id} 가격 ${dupPrice}. 수정 제안은 '확인 대기'에서 처리하세요. |
+| `packages/telegram/src/i18n.ts` | `capture-conflict-dismissed` | ℹ️ {date} {ticker} {side} {shares}주 — 추출 가격 ${extracted}, 예약된 체결 #{id} 가격 ${dupPrice}. 이전에 무시한 수정 제안이므로 다시 표시하지 않습니다. | ℹ️ {date} {ticker} {side} {shares}주 — 추출 가격 ${extracted}, 기록된 체결 #{id} 가격 ${dupPrice}. 이전에 무시한 수정 제안이므로 다시 표시하지 않습니다. |
+| `packages/telegram/src/i18n.ts` | `capture-conflict-gone` | ⚠️ {date} {ticker} {side} {shares}주 — 추출 가격 ${extracted}, 예약된 체결 #{id}이(가) 더 이상 없습니다. 수정할 항목이 없습니다. | ⚠️ {date} {ticker} {side} {shares}주 — 추출 가격 ${extracted}, 기록된 체결 #{id}이(가) 더 이상 없습니다. 수정할 항목이 없습니다. |
+| `packages/telegram/src/i18n.ts` | `capture-bad-extract-empty` | 이 이미지에서 체결을 찾지 못했습니다. 체결 내역 화면인지 확인하거나 체결을 직접 예약하세요. | 이 이미지에서 체결을 찾지 못했습니다. 체결 내역 화면인지 확인하거나 체결을 직접 기록하세요. |
+| `packages/telegram/src/i18n-ib.ts` | `ib-skipped-provisional` | 이 날의 임시 주문을 앞서 보냈습니다. 그 주문은 확정되지 않았고 체결된 것으로 가정하지도 않습니다. 증권사에서 취소하세요. | 이 날의 임시 주문을 앞서 보냈습니다. 그 주문 내용은 최종 확정되지 않았고 체결된 것으로 가정하지도 않습니다. 증권사에서 취소하세요. |
+| `packages/telegram/src/i18n-ib-assumed.ts` | `ib-assumed-uncertain` |   불확실  {side} {type} {shares}주 @ {price} ({kind}): 저장된 가격으로는 주문이 살아 있는 동안 이 가격에 도달하지 않았습니다. 체결되었다면 익절 체결로 기록하세요. |   불확실  {side} {type} {shares}주 @ {price} ({kind}): 저장된 가격으로는 주문이 유효한 동안 이 가격에 도달하지 않았습니다. 체결되었다면 익절 체결로 기록하세요. |
+
+No 예약 remains in either catalog (checked with `grep -rn 예약 apps packages scripts`).
+
 ## 3. Keys added from G2 to G11c (not yet in #224)
 
 Computed by diffing the key sets of `packages/telegram/src/i18n*.ts` (the `'key': {` entries) and `apps/web/src/i18n/ko.json` (prefix `web:`) between `83c8643b` and each group commit
@@ -153,7 +197,7 @@ of main, in order. G5, G11c and G15 changed no key of those files in this range 
 
 - **#168**: tick 168.2 ("The summary line for older days": `ib-assumed-older(-one)` now say "wait to be settled"). The rest stays open (168.4 to 168.10 move to the new UX issue).
 - **#177**: tick 177.1 (Korean terms: confirm 확인, reject 반려, booked 기록, in IB and VR) and 177.6 ("Filled as assumed" names the waiting screenshot fills). 177.2 to 177.4 are already fixed: tick them. 177.5's wording is done (item 1); its exact form moves to the new UX issue. 177.7 to 177.10 move to the new UX issue.
-- **#161**: tick (a) ("waiting to be settled" in one wording), (b) (the Korean "price provider" term: 가격 제공처) and (h) (the Korean holding term for a run with no shares: 보유 수량) — the letters are the spec's; match them to the issue's list when editing; (c) and (f) were already fixed. (i) moves to the new UX issue.
+- **#161**: tick the "waiting to be settled" part of (a) only; the button and split-notice Korean of (a) was not re-checked. Tick (b) (the Korean "price provider" term: 가격 제공처) and (h) (the Korean holding term for a run with no shares: 보유 수량) — the letters are the spec's; match them to the issue's list when editing; (c) and (f) were already fixed. (i) moves to the new UX issue.
 - **#185**: tick the duplicate reply (a day with no orders sent says every booked fill of the side counts, in the web upload line and the Telegram reply). The "kept" note moves to the new UX issue.
 - **#142**: the take-profit type hint is done (`ib.takeProfitTypeHint`): tick it.
 - **#224**: post one comment listing section 3 and the changed keys of section 2 (link this file).
@@ -190,7 +234,7 @@ Behaviour and layout items found with G12 (the wording review) and left out of i
 
 ## 6. Deferred minors and the owner's `README.md`
 
-- Reviewer minors: the "order is final" 확정 strings (above, for the owner's choice); `ib.assumed.mark.unlikelyNoPrice` ("no stored price of the day reached it") was checked and kept: it is shown only when no high reached the price and a high is stored, so it is true there.
+- Reviewer minors: `ib.assumed.mark.unlikelyNoPrice` ("no stored price of the day reached it") was checked and kept: it is shown only when no high reached the price and a high is stored, so it is true there.
 - `README.md` is the owner's document and was not edited. Lines quoting old texts:
   - line 262: `"uncertain" (no stored price of the day reached it)` — the app now says "the stored prices do not show it reached while the order was live".
   - line 679: `"No run is on this ticker."` (the split calendar's message) — now "No active or paused run trades it."

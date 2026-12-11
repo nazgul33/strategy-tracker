@@ -13,3 +13,6 @@ Main code: `apps/server/src/wire/split-calendar-notice.ts`, `apps/server/src/pip
 - Code: `apps/server/src/wire/split-calendar-notice.ts` (`notifySplitCalendar`, `runsByTicker`, `upcomingText`, `heldText`, `holdFromOf`, `goneText`, `SentByTicker`), `apps/server/src/pipeline/bar-ticker-list.ts` (`tickerList`)
 - Tests: `apps/server/test/split-calendar-notice.test.ts`, `apps/server/test/split-calendar-notice-held.test.ts`, `apps/server/test/split-calendar-notice-gone.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-01-split-calendar-design.md` (What the owner is told (Telegram)), `docs/superpowers/specs/2026-12-10-mr-vr-split-pause-design.md` (decision 8)
+
+## Removed or legacy
+- Telegram `calendar-no-run` is gone; `runsText` reads `split-recorded-none`.

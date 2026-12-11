@@ -43,6 +43,8 @@ consistent. It changes texts, and code only where one text cannot be true in eve
 | The price provider | 가격 제공처 | "시세 데이터 제공처" (`simErr.market-data:http`, `simErr.market-data:no-data`) and "가격 제공자" (`ib.sim.err.marketData`, `ib.sim.err.no-candles`, `ib.sim.err.not-enough-bars`, `ib.sim.err.unknown-symbol`) become 가격 제공처; the English of the two `simErr.market-data:*` keys becomes "the price provider" |
 | The holding (IB) | 보유 수량 | `ib.splitAssumed.textFlat`, `ib.splitAssumed.textOwnerFlat` and Telegram `ib-assumed-split-flat`, `ib-assumed-split-owner-flat` ("보유 주식은 없습니다") and `ib-books-flat` ("보유 주식 없음") use 보유 수량 (VR keeps its own "보유 주식") |
 
+Amended in the build (owner, final review): 예약 meaning a booked fill is also 기록 (예약했습니다 → 기록했습니다, 예약된 → 기록된); and "the order is final" in Korean is "주문 내용이 최종 확정되었습니다", the owner's exception to 확정 being reserved for settling a day (`ib.fetchRef.final`, `ib.fetchRef.stored*`, Telegram `ib-skipped-provisional`).
+
 The builder reads every Korean string containing 확정, 거부 or 반영 in `apps/web/src/i18n/ko.json` and `packages/telegram/src/i18n*.ts` and
 changes it only when its meaning is the table's; the list of changed keys goes into the followups for the owner's review (#224).
 
@@ -60,6 +62,7 @@ English first, Korean below each. `{…}` placeholders unchanged unless stated.
   order was live. If it filled, book it as a take-profit fill." / "  불확실  {side} {type} {shares}주 @ {price} ({kind}): 저장된 가격으로는 주문이
   살아 있는 동안 이 가격에 도달하지 않았습니다. 체결되었다면 익절 체결로 기록하세요."
 - No code (C1). The tests that pin the old texts change with them.
+- Amended in the build (owner, final review): in the Korean of the three texts, "주문이 살아 있는 동안" is "주문이 유효한 동안".
 
 ### 2. `misfit` while an assumed split blocks the books (164.4 note)
 
@@ -115,6 +118,7 @@ English first, Korean below each. `{…}` placeholders unchanged unless stated.
 - `ib.assumed.filledAsConfirm`: "Book the assumed fills of these days as they stand? Uncertain orders are not booked. Screenshot fills still
   waiting for these days will then show as already booked: reject them afterwards." / "이 날들의 가정한 체결을 지금 그대로 기록할까요? 불확실한
   주문은 기록하지 않습니다. 이 날들에 아직 대기 중인 스크린샷 체결은 그 뒤 이미 기록됨으로 표시되니 반려하세요."
+- Amended in the build (owner, final review): en "Book the assumed fills of these days as they stand? Uncertain orders are not booked. Screenshot fills of these days that match a fill booked here will then show as "already booked": reject those." / ko "…이 날들에 대기 중인 스크린샷 중 여기서 기록한 체결과 동일한 것은 "이미 기록됨"으로 표시되니 그것들은 반려하세요."
 
 ### 10. "Possible duplicate" on a day with no orders sent (#185)
 

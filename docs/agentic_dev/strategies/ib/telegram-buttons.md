@@ -43,3 +43,4 @@ A press whose write would end the cycle ([writes.md](writes.md#a-write-that-ends
 
 ## Known limits
 - "Filled as assumed" books the assumption as it stands when pressed, which after a late candle can differ from the message above the button ([candles-in-use followups](../../../superpowers/followups/2026-12-01-ib-candles-in-use-followups.md)).
+- With two unanswered splits on a run, the `ib-split-answer-first` reply names the pressed split while the refusal may come from the older one.
