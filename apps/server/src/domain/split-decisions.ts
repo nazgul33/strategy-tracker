@@ -28,6 +28,13 @@ const DAY_MS = 86_400_000
 const calendarGap = (a: ISODate, b: ISODate): number => Math.abs(Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / DAY_MS
 const byDay = (a: SplitCalendarRow, b: SplitCalendarRow): number => (a.effectiveOn < b.effectiveOn ? -1 : a.effectiveOn > b.effectiveOn ? 1 : a.id - b.id)
 
+/** Whether `day` is one to five trading days after `kept`, the day a hold kept; five trading days are at most 14 calendar days, so a day further off is not walked. */
+export function inReach(kept: ISODate, day: ISODate): boolean {
+  if (calendarGap(kept, day) > REACH_CALENDAR_DAYS) return false
+  const n = tradingDaysBetween(kept, day)
+  return n >= 1 && n <= REACH_TRADING_DAYS
+}
+
 export interface HoldFigures {
   through: ISODate | null; factorPpm: number | null; restartedOn: ISODate | null
   entries: readonly SplitCalendarRow[]; splits: readonly PriceSplitRow[]; today: ISODate
@@ -39,16 +46,11 @@ function candidates(i: HoldFigures, restartException = true): { explanation: Hol
   const { through: kept, factorPpm } = i
   if (kept === null || factorPpm === null || factorPpm <= 0) return []
   const f = BigInt(factorPpm)
-  const inReach = (day: ISODate): boolean => {
-    if (calendarGap(kept, day) > REACH_CALENDAR_DAYS) return false
-    const n = tradingDaysBetween(kept, day)
-    return n >= 1 && n <= REACH_TRADING_DAYS
-  }
   const out: { explanation: HoldExplanation; lastDay: ISODate }[] = []
   // the provider's prices show a split the calendar lists: they came back multiplied by d/n
   for (const e of i.entries.filter(isOpen).sort(byDay)) {
     const { numerator: n, denominator: d } = e
-    if (n === null || d === null || !inReach(e.effectiveOn) || recordedBy(e, i.splits) !== null) continue
+    if (n === null || d === null || !inReach(kept, e.effectiveOn) || recordedBy(e, i.splits) !== null) continue
     if (!within(f * BigInt(n), BigInt(d) * 1_000_000n, WITHIN_PPM)) continue
     out.push({
       explanation: { kind: 'calendar', entryId: e.id, effectiveOn: e.effectiveOn, numerator: n, denominator: d },
@@ -58,7 +60,7 @@ function candidates(i: HoldFigures, restartException = true): { explanation: Hol
   // the stored candles are adjusted for a recorded split and the provider's are not yet: they differ by n/d
   const restarted = i.restartedOn
   for (const s of [...i.splits].filter((r) => r.source === 'provider').sort((a, b) => (a.effectiveOn < b.effectiveOn ? -1 : 1))) {
-    if (!inReach(s.effectiveOn) || !within(f * BigInt(s.denominator), BigInt(s.numerator) * 1_000_000n, WITHIN_PPM)) continue
+    if (!inReach(kept, s.effectiveOn) || !within(f * BigInt(s.denominator), BigInt(s.numerator) * 1_000_000n, WITHIN_PPM)) continue
     const dropped = restarted !== null && restarted >= addTradingDays(s.effectiveOn, -RESTART_GUARD_TRADING_DAYS) && restarted < s.effectiveOn
     if (dropped && restartException) continue
     out.push({

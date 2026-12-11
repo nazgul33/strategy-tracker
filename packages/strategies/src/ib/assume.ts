@@ -15,14 +15,26 @@ const row = (
 /** A null close is a day whose close is not known: a MOC fills with no price, a LOC and a limit sell stay uncertain. */
 function assume(order: IbOrder, close: bigint | null, high: bigint | null): IbAssumedRow {
   if (order.remarks.includes('below-range') || order.remarks.includes('above-range')) return row(order, 'not-placed')
-  if (order.type === 'moc') return row(order, 'filled', close, 'close')
+  const type = order.type
+  switch (type) {
+    case 'moc': return row(order, 'filled', close, 'close')
+    case 'loc': return assumeLoc(order, close)
+    case 'limit': return assumeLimit(order, close, high)
+    default: return type satisfies never
+  }
+}
+
+function assumeLoc(order: IbOrder, close: bigint | null): IbAssumedRow {
   const price = order.price
   if (price === null) return row(order, 'not-filled')
-  if (order.type === 'loc') {
-    if (close === null) return row(order, 'uncertain')
-    const reached = order.side === 'buy' ? close <= price : close >= price
-    return reached ? row(order, 'filled', close, 'close') : row(order, 'not-filled')
-  }
+  if (close === null) return row(order, 'uncertain')
+  const reached = order.side === 'buy' ? close <= price : close >= price
+  return reached ? row(order, 'filled', close, 'close') : row(order, 'not-filled')
+}
+
+function assumeLimit(order: IbOrder, close: bigint | null, high: bigint | null): IbAssumedRow {
+  const price = order.price
+  if (price === null) return row(order, 'not-filled')
   // The planner sends no limit buy; one is never assumed filled.
   if (order.side === 'buy') return row(order, 'not-filled')
   if (close === null) return row(order, 'uncertain')

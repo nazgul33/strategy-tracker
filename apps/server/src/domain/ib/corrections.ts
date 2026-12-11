@@ -1,7 +1,7 @@
 import { DomainError, isIsoDate, type ISODate } from '@st/core'
 import { prevTradingDay } from '@st/calendar'
 import { withRunLock } from '../run-lock'
-import { isInt32 } from '../vr/runs'
+import { isInt32 } from '../int32'
 import { assumption } from './assumed'
 import { cashLanding } from './cash-rule'
 import { refuseAfterClose, refuseClosed } from './closed'

@@ -5,6 +5,7 @@ import { ageState, progressView } from '@st/strategies'
 import { bucketNo, t as tgT } from '@st/telegram/i18n'
 import { seedRun, manualFill, cancelOrder } from '../../domain/booking'
 import { setRunPool } from '../../domain/pool-edit'
+import { RUN_TRANSITIONS } from '../../domain/run-transitions'
 import { withSplitHold } from '../../domain/run-split-badge'
 import type { RawFill } from '@st/ingest'
 import type { OHLCBar } from '@st/market-data'
@@ -19,11 +20,6 @@ import { MAX_PPM, isValidPpm, isValidCutLossPpm, isValidCostPpm } from '../../do
 import { prevTradingDay, type ISODate } from '@st/calendar'
 
 export const RUN_STATUSES_SERVER = ['active', 'paused', 'closed'] as const satisfies readonly RunStatus[]
-export const RUN_TRANSITIONS: Record<RunStatus, RunStatus[]> = {
-  active: ['paused', 'closed'],
-  paused: ['active', 'closed'],
-  closed: [],
-}
 const isRunStatus = (x: unknown): x is RunStatus => (RUN_STATUSES_SERVER as readonly unknown[]).includes(x)
 
 // booking.seedRun overwrites state.cashCents unconditionally, so a seed

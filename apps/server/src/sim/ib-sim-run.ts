@@ -5,7 +5,7 @@ import { defaultIbSettings, IB_ENGINE_VERSION } from '@st/strategies/infinite-bu
 import { barReady, oneBarTicker } from '../domain/bar-ready'
 import { IbBadInput, parseIbSettings } from '../domain/ib/runs'
 import type { PriceBarRepo } from '../domain/repo-types'
-import { isInt32 } from '../domain/vr/runs'
+import { isInt32 } from '../domain/int32'
 import { simulateIb } from './ib-sim'
 import { simFigures } from './ib-sim-figures'
 import type { IbSimInput, IbSimRepo } from './ib-sim-types'

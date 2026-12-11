@@ -11,13 +11,15 @@ export interface OHLCBar {
   close: bigint;
 }
 
+const ET_MINUTES_FORMAT = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'America/New_York',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+
 function epochToEtMinutes(ts: number): number {
-  const parts = new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'America/New_York',
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  }).formatToParts(new Date(ts * 1000));
+  const parts = ET_MINUTES_FORMAT.formatToParts(new Date(ts * 1000));
   const h = Number(parts.find((p) => p.type === 'hour')!.value);
   const m = Number(parts.find((p) => p.type === 'minute')!.value);
   return h * 60 + m;

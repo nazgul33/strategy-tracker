@@ -1,6 +1,7 @@
 import { prevTradingDay, type ISODate } from '@st/calendar'
 import type { SplitEvent } from '@st/market-data'
 import type { NewPriceSplit, PendingSplitRow } from '../domain/repo-types'
+import { cycleAssumes } from '../wire/split-cycles'
 import type { RecordedContext, RecordSplitsOptions } from './splits'
 
 /** A pending split joins a call that does not report it only when it was last tried this long ago (or the call is the sweep's). */
@@ -35,7 +36,7 @@ export function recentFromDay(today: ISODate): ISODate {
 export function announced(m: Pick<DueSplit, 'origin' | 'quiet'>, effectiveOn: ISODate, recentFrom: ISODate, starts: readonly ISODate[] | null): boolean {
   if (m.origin === 'reported' && !m.quiet) return true
   if (effectiveOn >= recentFrom || starts === null) return true
-  return starts.some((start) => effectiveOn >= start)
+  return starts.some((start) => cycleAssumes({ startDate: start }, effectiveOn))
 }
 
 /**
