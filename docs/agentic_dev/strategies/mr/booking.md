@@ -90,9 +90,9 @@ The edit and delete paths read the orders before their first write, so a failing
 - Spec: `docs/superpowers/specs/2026-11-23-emptied-bucket-legs-and-test-split-design.md` (#73), `docs/superpowers/specs/2026-11-16-cut-loss-and-sim-drafts-design.md` (Sibling cancel)
 
 ## A manual fill
-`POST /api/runs/:id/fills` (404 for an unknown run) books through `manualFill` with source `manual`: the side, shares, price and an optional fee (USD text, rounded half up to the cent; none computes it), the trade date and an optional `bucketIdx`. A `ticker` in the body is ignored: the fill takes the run's ticker. Every refusal answers 422 with its code; a sell with no bucket chosen may answer `choose-bucket`.
+`POST /api/runs/:id/fills` (404 for an unknown run) books through `manualFill` with source `manual`: the side, shares, price and an optional fee (USD text, rounded half up to the cent; none computes it), the trade date and an optional `bucketIdx`. A `ticker` in the body is ignored: the fill takes the run's ticker. A closed run refuses it first, under the run lock and before the books are read: 409 `run-closed`, nothing written ([a closed run is a record](edits.md#a-closed-run-is-a-record)). Every other refusal answers 422 with its code (the split gate's 409); a sell with no bucket chosen may answer `choose-bucket`.
 - Code: `apps/server/src/domain/booking.ts` (`manualFill`), `apps/server/src/http/routes/runs.ts` (`runsRouter`)
-- Tests: `apps/server/test/http-fills.test.ts`, `apps/server/test/booking.test.ts`
+- Tests: `apps/server/test/http-fills.test.ts`, `apps/server/test/booking.test.ts`, `apps/server/test/http-closed-writes.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-12-manual-fill-ticker-design.md`
 
 ## Seeding a run

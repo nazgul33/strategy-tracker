@@ -22,6 +22,8 @@ export function errorText(err: unknown, t: Translate, keyPrefix?: string): strin
       if (own !== key) return own;
     }
     if (isSplitRefusal(err)) return t(`splitErr.${err.code}`);
+    // A closed mean-reversion run refuses every owner write on its books: the same words on every screen.
+    if (err.code === 'run-closed') return t('fillErr.run-closed');
     const server = err.status >= 500 || /^http-5\d\d$/.test(err.code);
     return t(server ? 'errServer' : 'errRequest', { code: err.code });
   }

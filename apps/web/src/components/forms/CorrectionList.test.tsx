@@ -234,7 +234,7 @@ describe('CorrectionList', () => {
 
     await click('Apply');
 
-    expect(container.textContent).toContain('This run is closed: its fills can no longer be edited, deleted or moved.');
+    expect(container.textContent).toContain('This run is closed: its books can no longer be changed.');
     expect(container.textContent).not.toContain('Already handled');
     expect(gets).toBe(1);
     expect(changed).toBe(0);

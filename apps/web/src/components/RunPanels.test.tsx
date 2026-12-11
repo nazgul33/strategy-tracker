@@ -138,7 +138,7 @@ describe('FillsPanel', () => {
     await click(button('Delete for real'));
 
     expect(document.querySelector('[role="dialog"]')!.textContent ?? '').toContain(
-      'This run is closed: its fills can no longer be edited, deleted or moved.',
+      'This run is closed: its books can no longer be changed.',
     );
     expect(mutated).toBe(0);
   });

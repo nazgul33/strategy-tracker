@@ -35,6 +35,7 @@ import { CUT_LOSS_PPM, checkPlannedStops, checkStopBooking } from './e2e-cutloss
 import { checkOrderCancel } from './e2e-order-cancel'
 import { checkOrderType } from './e2e-order-type'
 import { checkMoveFills } from './e2e-move-fills'
+import { checkClosedRun } from './e2e-closed-run'
 import { countingUpstream, checkSimDrafts } from './e2e-sim-drafts'
 import { runVisionReview } from './e2e-vision-review'
 import { checkWebUpload } from './e2e-web-upload'
@@ -237,6 +238,7 @@ async function main(): Promise<void> {
     // ---- order-type attribution + refusing future-dated fills, on runs of their own
     await checkOrderType(ctx, TODAY, PREV, () => runMorningPipeline(dayDeps))
     await checkMoveFills(ctx, TODAY, PREV, prevTradingDay(PREV), () => runMorningPipeline(dayDeps)) // a sell moved to another bucket (orders untouched), a buy into a chosen empty bucket
+    await checkClosedRun(ctx, PREV, TODAY) // a closed run refuses a manual fill, a recalculation, a pool edit and a pinned screenshot
 
     // ---- sim drafts: create -> apply (cache hit) -> save / discard
     await checkSimDrafts(ctx, barSource.calls)

@@ -104,10 +104,18 @@ describe('raw error text', () => {
 });
 
 describe('errorText of a closed run', () => {
+  it('words a 409 run-closed of every owner write on any screen prefix, in both languages', () => {
+    const err = api(409, 'run-closed');
+    for (const prefix of [undefined, 'recalcErr', 'captureErr']) {
+      expect(errorText(err, en, prefix)).toBe(en('fillErr.run-closed'));
+      expect(errorText(err, ko, prefix)).toBe(ko('fillErr.run-closed'));
+    }
+  });
+
   it('words a 409 run-closed of an edit, a delete and a move, in both languages', () => {
     const err = api(409, 'run-closed');
-    expect(errorText(err, en, 'fillErr')).toBe('This run is closed: its fills can no longer be edited, deleted or moved.');
-    expect(errorText(err, ko, 'fillErr')).toBe('이 런은 종료되어 체결을 수정, 삭제하거나 옮길 수 없습니다.');
+    expect(errorText(err, en, 'fillErr')).toBe('This run is closed: its books can no longer be changed.');
+    expect(errorText(err, ko, 'fillErr')).toBe('이 런은 종료되어 장부를 더 이상 바꿀 수 없습니다.');
     expect(moveErrorText(err, en)).toBe(en('fillErr.run-closed'));
     expect(moveErrorText(err, ko)).toBe(ko('fillErr.run-closed'));
   });

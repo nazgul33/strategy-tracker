@@ -118,8 +118,8 @@ export function PendingTable({
       // The row is untouched — do NOT reload; it must stay visible so the
       // user can reject it.
       setActionError(t('pendingTickerMismatch'));
-    } else if (isSplitRefusal(err)) {
-      // The run is held for a split: the row is untouched and stays pending.
+    } else if (isSplitRefusal(err) || (err instanceof ApiError && err.code === 'run-closed')) {
+      // The run is held for a split, or was closed meanwhile: the row is untouched and stays pending (Reject still works).
       setActionError(errorText(err, t));
     } else if (err instanceof ApiError && err.status === 409) {
       setActionError(t('pendingAlreadyHandled'));

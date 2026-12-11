@@ -14,7 +14,7 @@ import type { OrderRow, SellAttribution } from './sell-match'
 import { emptiedBuckets, retireLegs } from './retire-legs'
 import { storeCaptureImage } from './capture-image'
 import type { FeeOverrideKind, FillSource, PendingDecisionPatch, RepoSurface } from './repo-types'
-import { requireRun } from './require-run'
+import { requireOpenRun, requireRun } from './require-run'
 import { mrSplitGate } from './split-gate'
 
 // The conflict shape belongs to the dedup matcher, the order row to the sell
@@ -221,8 +221,9 @@ export async function ingestCapture(runId: number, image: { base64: string; mime
   })
 }
 
+// A closed run refuses it (`run-closed`), checked under the run lock before the books are read.
 export async function manualFill(runId: number, fill: Omit<RawFill, 'ticker' | 'date'> & { filledOn: ISODate; bucketIdx?: number | null }, deps: FillBookingDeps): Promise<void> {
-  await runBooking({
+  const input: BookInput = {
     runId,
     side: fill.side,
     shares: fill.shares,
@@ -232,7 +233,12 @@ export async function manualFill(runId: number, fill: Omit<RawFill, 'ticker' | '
     pendingId: null,
     source: 'manual',
     bucketIdx: fill.bucketIdx,
-  }, deps)
+  }
+  const outcome = await withRunLock(runId, async () => {
+    await requireOpenRun(deps.repos, runId)
+    return bookUnlocked(input, deps)
+  })
+  await notifyBookingOutcome(runId, outcome, deps)
 }
 
 // Seed a pre-existing run: replay operator-supplied buckets as 'seed' buy

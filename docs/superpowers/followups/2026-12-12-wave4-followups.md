@@ -5,13 +5,7 @@ Agent docs: [A closed run is a record](../../agentic_dev/strategies/mr/edits.md#
 
 ## Known limits
 
-- A closed mean-reversion run refuses an edit, a delete, a move and the apply of a correction (`run-closed`), but still takes these writes; whether a closed run should refuse them is an open owner decision ([A closed run is a record](../../agentic_dev/strategies/mr/edits.md#known-limits)):
-  - a manual fill (`manualFill`) and a pending confirm (`confirmPendingFill`): neither reads the run's status;
-  - a recalculation, Recalc and Update (`recalcRunState`);
-  - the pool edit (`setRunPool` in `apps/server/src/domain/pool-edit.ts`), which moves the stored cash and books an `adjust` row;
-  - the gaps and cut-loss edit (`POST /api/runs/:id/gaps`), kept on purpose as a price-config edit in any status (the route's comment records the operator ruling);
-  - an order cancel (`cancelOrder`);
-  - a screenshot pinned to a closed run, which reaches the run whatever its status (`pinnedCandidate` in `apps/server/src/wire/capture-route.ts`) and creates pending rows.
+- Done: refused, #263. A closed mean-reversion run also refuses a manual fill, a pending confirm (Reject stays), a recalculation, the pool edit, an order cancel and a screenshot pinned to it (409 `run-closed`, nothing written, a pinned upload refused before the vision call); the gaps and cut-loss edit stays allowed on purpose (the route's comment records the operator ruling). [A closed run is a record](../../agentic_dev/strategies/mr/edits.md#a-closed-run-is-a-record).
 - The upload result's run link does not switch tabs on the address the page already has: the hash does not change, so after the operator clicked to another tab, the link to `#/mr/<id>?tab=pending` does nothing; VR and IB behave the same ([capture-and-bot.md](../../agentic_dev/shared/capture-and-bot.md#known-limits)).
 - Clicking the menu item of the page that crashed does not clear the error card: the address does not change, so `PageErrorBoundary` gets no new route object to reset on ([web-shell.md](../../agentic_dev/shared/web-shell.md#known-limits)).
 - A database failure inside one run's books read shows that run as unreadable (`books-unreadable`) on the dashboard, not as a failed page; the cause is only in the server log ([dashboard.md](../../agentic_dev/shared/dashboard.md)).

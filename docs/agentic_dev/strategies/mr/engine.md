@@ -33,9 +33,9 @@ A bucket's budget is `floor(poolCents / 10)`, whatever the run's bucket count. O
 - Spec: `docs/superpowers/specs/2026-11-10-strategy-tracker-design.md` (Strategy)
 
 ## Changing the pool
-Setting a run's pool (`POST /api/runs/:id/pool` with `amountCents`, a positive integer, else 400 `invalid amountCents`; 404 for an unknown run) runs under the run lock: it reads the run and its state and moves the stored cash by the difference (new pool minus old). With a difference it writes the pool and the moved cash in one transaction, inserts an `mr_pool_edits` row and books one `adjust` ledger row (`ref.reason` `pool-edit`, with `bookedOn` and the new `poolCents`); with no difference it writes the pool and the `mr_pool_edits` row only. A failure after the transaction can lose only the audit rows, and a retry sees a zero difference. Since the derived cash is linear in the pool, a run whose cash matched "pool minus fill history" still does, and a run seeded before its pool was cash plus holdings at cost keeps its seed difference (see [Recalculating a run](edits.md#recalculating-a-run)).
+Setting a run's pool (`POST /api/runs/:id/pool` with `amountCents`, a positive integer, else 400 `invalid amountCents`; 404 for an unknown run) runs under the run lock: a closed run refuses it first (409 `run-closed`, nothing written: [a closed run is a record](edits.md#a-closed-run-is-a-record)); it reads the run and its state and moves the stored cash by the difference (new pool minus old). With a difference it writes the pool and the moved cash in one transaction, inserts an `mr_pool_edits` row and books one `adjust` ledger row (`ref.reason` `pool-edit`, with `bookedOn` and the new `poolCents`); with no difference it writes the pool and the `mr_pool_edits` row only. A failure after the transaction can lose only the audit rows, and a retry sees a zero difference. Since the derived cash is linear in the pool, a run whose cash matched "pool minus fill history" still does, and a run seeded before its pool was cash plus holdings at cost keeps its seed difference (see [Recalculating a run](edits.md#recalculating-a-run)).
 - Code: `apps/server/src/domain/pool-edit.ts` (`setRunPool`), `apps/server/src/db/repos-mr-runs.ts` (`saveStateWithPool`)
-- Tests: `apps/server/test/pool-edit.test.ts`, `apps/server/test/db-pool-edit.test.ts`
+- Tests: `apps/server/test/pool-edit.test.ts`, `apps/server/test/db-pool-edit.test.ts`, `apps/server/test/http-closed-writes.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-14-partial-sell-history-design.md` (Recalc and drift)
 
 ## Order kinds
@@ -81,15 +81,15 @@ A buy books the shares that filled: the bucket holds them and the budget not spe
 - Spec: `docs/superpowers/specs/2026-11-14-partial-sell-history-design.md` (Strategy view)
 
 ## Stale orders
-At the start of each morning pipeline `rollStale` marks every `open` order of every run dated before today `stale`: its day ended without a booked fill. A failing roll is logged and the morning goes on; the orders it missed stay `open` and are rolled by a later morning. A stale order still takes a late fill of its day (see [Booking](booking.md)).
+At the start of each morning pipeline `rollStale` marks every `open` order of every run dated before today `stale`: its day ended without a booked fill. It is a scheduled job, not an owner write, so it also marks a closed run's leftover `open` orders. A failing roll is logged and the morning goes on; the orders it missed stay `open` and are rolled by a later morning. A stale order still takes a late fill of its day (see [Booking](booking.md)).
 - Code: `apps/server/src/domain/order-ops.ts` (`rollStale`), `apps/server/src/db/repos.ts` (`markStale`)
 - Tests: `apps/server/test/booking.test.ts`, `apps/server/test/day-failures.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-10-strategy-tracker-design.md` (Unbooked fills)
 
 ## Cancelling an order
-`POST /api/runs/:id/orders/:orderId/cancel` with `{ reason }` cancels an `open` order of that run. The reason is one of `broker-filled`, `strategy-change`, `stale-price` and `other` (else 400 `invalid-reason`); an unknown order or one of another run answers 404 `order-not-found`, one that is not `open` 409 `order-not-open`. The reason is stored in `cancel_reason`, and the `order-cancelled` notice goes out through `broadcastNotice` against the run ([notices.md](../../shared/notices.md)). It is a plain status write with no run lock.
-- Code: `apps/server/src/domain/order-ops.ts` (`cancelOrder`, `CANCEL_REASONS`), `apps/server/src/http/routes/runs.ts` (`runsRouter`)
-- Tests: `apps/server/test/booking-guards.test.ts`, `apps/server/test/http-orders.test.ts`
+`POST /api/runs/:id/orders/:orderId/cancel` with `{ reason }` cancels an `open` order of that run. The reason is one of `broker-filled`, `strategy-change`, `stale-price` and `other` (else 400 `invalid-reason`); an unknown order or one of another run answers 404 `order-not-found`, one that is not `open` 409 `order-not-open`. The reason is stored in `cancel_reason`, and the `order-cancelled` notice goes out through `broadcastNotice` against the run ([notices.md](../../shared/notices.md)). It is a status write under the run lock, which a closed run refuses first (409 `run-closed`, no order read, no notice: [a closed run is a record](edits.md#a-closed-run-is-a-record)).
+- Code: `apps/server/src/domain/order-ops.ts` (`cancelOrder`, `CANCEL_REASONS`), `apps/server/src/http/routes/order-cancel.ts` (`orderCancelRouter`)
+- Tests: `apps/server/test/booking-guards.test.ts`, `apps/server/test/http-orders.test.ts`, `apps/server/test/http-closed-writes.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-11-cancel-reason-design.md`
 
 ## The morning pipeline

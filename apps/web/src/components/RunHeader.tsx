@@ -14,6 +14,7 @@ export function RunHeader({
   addingFill = false,
   onAddFill,
   onUpload,
+  runClosed = false,
 }: {
   run: Pick<RunDetailDto, 'name' | 'ticker' | 'status' | 'strategyKey' | 'costPpm' | 'poolCents' | 'createdAt'>;
   busyStatus: RunStatus | null;
@@ -24,6 +25,8 @@ export function RunHeader({
   addingFill?: boolean;
   onAddFill: () => void;
   onUpload: () => void;
+  /** A closed run is a record: the server refuses a manual fill, so Add fill is not offered. */
+  runClosed?: boolean;
 }) {
   const t = useT();
   return (
@@ -57,9 +60,11 @@ export function RunHeader({
             </Button>
           ),
         )}
-        <Button data-testid="tabManual" variant="secondary" busy={addingFill} onClick={onAddFill}>
-          {t('tabManual')}
-        </Button>
+        {!runClosed && (
+          <Button data-testid="tabManual" variant="secondary" busy={addingFill} onClick={onAddFill}>
+            {t('tabManual')}
+          </Button>
+        )}
         <Button data-testid="uploadScreenshot" variant="secondary" onClick={onUpload}>
           {t('upload.title')}
         </Button>
