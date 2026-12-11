@@ -20,7 +20,7 @@ function assume(order: IbOrder, close: bigint | null, high: bigint | null): IbAs
     case 'moc': return row(order, 'filled', close, 'close')
     case 'loc': return assumeLoc(order, close)
     case 'limit': return assumeLimit(order, close, high)
-    default: return type satisfies never
+    default: throw new Error(`unknown order type ${type satisfies never}`)
   }
 }
 

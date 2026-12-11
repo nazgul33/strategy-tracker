@@ -14,7 +14,6 @@ function dayNumber(iso: string): number {
   return Math.floor(Date.parse(`${iso}T00:00:00Z`) / DAY_MS)
 }
 
-export { isDeadlock, deadlockBackoffMs } from './retry-deadlocks'
 
 export type BarRow = { ticker: string; tradeDate: string; open: bigint; high: bigint; low: bigint; close: bigint }
 

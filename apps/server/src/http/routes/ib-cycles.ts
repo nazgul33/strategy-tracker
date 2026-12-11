@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import { jsonBig, type HttpDeps } from '../app'
-import { DEFAULT_PAGE, INT32_MAX, MAX_PAGE, parseId, wholeIn } from '../params'
+import { INT32_MAX } from '../../domain/int32'
+import { DEFAULT_PAGE, MAX_PAGE, parseId, wholeIn } from '../params'
 import { ibRunParam } from './ib-entries'
 import { cycleDayDetail } from '../../domain/ib/cycle-day-detail'
 import { cycleDays, cycleList } from '../../domain/ib/cycle-days'

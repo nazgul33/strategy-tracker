@@ -7,7 +7,6 @@ export function parseId(raw: string): number | null {
 
 export const MAX_PAGE = 100
 export const DEFAULT_PAGE = 10
-export const INT32_MAX = 2_147_483_647
 
 /** A whole number in [min, max] from a query value; `fallback` when absent, null when malformed or out of range. */
 export function wholeIn(v: string | undefined, fallback: number, min: number, max: number): number | null {
