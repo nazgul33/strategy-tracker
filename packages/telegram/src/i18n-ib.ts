@@ -22,7 +22,7 @@ export const IB_CATALOG: Record<string, MsgEntry> = {
   'ib-ref-last-close': { en: 'Reference price: {price} (the last close)', ko: '기준가: {price} (최근 종가)' },
   'ib-ref-provisional-close': { en: 'Reference price: {price} (the last close, provisional)', ko: '기준가: {price} (최근 종가, 임시)' },
   'ib-books': { en: 'Cash: {cash}  Shares: {shares}  Average price: {avg}', ko: '현금: {cash}  보유: {shares}주  평단가: {avg}' },
-  'ib-books-flat': { en: 'Cash: {cash}  No shares held', ko: '현금: {cash}  보유 주식 없음' },
+  'ib-books-flat': { en: 'Cash: {cash}  No shares held', ko: '현금: {cash}  보유 수량 없음' },
   'ib-orders-early-assumed': {
     en: 'Today\'s take-profit ({shares} @ {price}) is already assumed filled: the price was reached in the half hour from {time} New York ({session}). Place the take-profit below only if that order did not fill.',
     ko: '오늘의 익절({shares}주 @ {price})은 이미 체결된 것으로 가정했습니다: {time}(뉴욕 시간)부터 30분 사이에 이 가격에 도달했습니다 ({session}). 그 주문이 체결되지 않은 경우에만 아래 익절 주문을 내세요.',
@@ -83,7 +83,7 @@ export const IB_CATALOG: Record<string, MsgEntry> = {
   },
   'ib-skipped-provisional': {
     en: 'Provisional orders were sent earlier for this day; they are not confirmed and not assumed filled. Cancel them at your broker.',
-    ko: '이 날의 임시 주문을 앞서 보냈습니다. 그 주문은 확정되지 않았고 체결된 것으로 가정하지도 않습니다. 증권사에서 취소하세요.',
+    ko: '이 날의 임시 주문을 앞서 보냈습니다. 그 주문 내용은 최종 확정되지 않았고 체결된 것으로 가정하지도 않습니다. 증권사에서 취소하세요.',
   },
   'ib-unsent-final': {
     en: '{name}  {ticker} — Today\'s orders ({date}) were not sent, and the app has stopped trying ({until} New York). The day is held: it does not count toward reverse mode. Once the run is unblocked before {close}, "Resend to Telegram" on the run\'s page still sends them.',
@@ -121,7 +121,7 @@ export const IB_CATALOG: Record<string, MsgEntry> = {
   },
   'ib-assumed-split-flat': {
     en: 'The provider reports a {num}-for-{den} split on {date}. Assumed until you answer; the run holds no shares.',
-    ko: '가격 제공처가 {date}에 {num}대 {den} 분할을 보고했습니다. 답하기 전까지 분할이 있었다고 가정합니다. 보유 주식은 없습니다.',
+    ko: '가격 제공처가 {date}에 {num}대 {den} 분할을 보고했습니다. 답하기 전까지 분할이 있었다고 가정합니다. 보유 수량이 없습니다.',
   },
   'ib-assumed-split-owner': {
     en: 'A {num}-for-{den} split on {date} was entered by hand. Assumed until you answer: {shares} shares at {avg}, was {sharesBefore} at {avgBefore}.',
@@ -129,7 +129,7 @@ export const IB_CATALOG: Record<string, MsgEntry> = {
   },
   'ib-assumed-split-owner-flat': {
     en: 'A {num}-for-{den} split on {date} was entered by hand. Assumed until you answer; the run holds no shares.',
-    ko: '{date}의 {num}대 {den} 분할이 직접 입력되었습니다. 답하기 전까지 분할이 있었다고 가정합니다. 보유 주식은 없습니다.',
+    ko: '{date}의 {num}대 {den} 분할이 직접 입력되었습니다. 답하기 전까지 분할이 있었다고 가정합니다. 보유 수량이 없습니다.',
   },
   'ib-assumed-split-emptied': {
     en: 'The provider reports a {num}-for-{den} split on {date}. Assumed until you answer: it rounds the run\'s {sharesBefore} shares down to none. If your broker paid cash for them, answer with "fix shares and price" and the cash received.',
@@ -154,6 +154,10 @@ export const IB_CATALOG: Record<string, MsgEntry> = {
     ko: '{name}  {ticker} — {date}의 {num}대 {den} 분할을 가정대로 기록했습니다. 수치는 바뀌지 않습니다.',
   },
   'ib-split-already': { en: 'That split is already answered.', ko: '이미 답한 분할입니다.' },
+  'ib-split-answer-first': {
+    en: "{name}  {ticker} — Not booked: the assumed {num}-for-{den} split of {date} leaves the run's books below zero. Answer it on the run's page: fix shares and price, or no split.",
+    ko: '{name}  {ticker} — 기록하지 않았습니다: {date}의 {num}대 {den} 분할을 가정하면 장부가 0 아래로 내려갑니다. 런 페이지에서 답하세요: 수량과 가격 수정, 또는 분할 아님.',
+  },
   'ib-split-gone': { en: 'There is no such split to answer any more.', ko: '답할 분할이 더 이상 없습니다.' },
   'ib-action-failed': { en: 'That did not work. Answer on the run page.', ko: '처리하지 못했습니다. 런 페이지에서 답하세요.' },
   'ib-split-head': {

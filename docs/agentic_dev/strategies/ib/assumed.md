@@ -71,7 +71,7 @@ In the order of the rows, the first that holds decides:
 1. A `pre` or `regular` candle of a row's window has a high at or above that row's price (the earliest such candle): filled at that price with that row's shares, place before the close, `seen` the candle (its start and session). Later rows' take-profit orders are not judged.
 2. The daily high, when the day's close is stored, is at or above the price, in the two cases where it can be put to one order: the day has a single part (one row, or consecutive rows with an equal take-profit), first written before 09:30 New York, or the day has no stored `regular` candle and the newest row has a placed take-profit. The high is read even when candles are stored, because the regular candles' highest high was measured below the daily bar's high on many days. Filled, before the close, `seen` the day's high.
 3. A `post` candle of the last row's window has a high at or above the last row's price: filled at its price, place after the close, `seen` the candle.
-4. Otherwise `uncertain` with no `seen`, about the newest row's own take-profit only: no stored price of the day reached it, and the app does not say "not filled".
+4. Otherwise `uncertain` with no `seen`, about the newest row's own take-profit only: the stored prices do not show it reached while the order was live, and the app does not say "not filled".
 
 With no row that has a placed limit take-profit, or when the newest row has none and no earlier row's was reached, there is no judgement.
 

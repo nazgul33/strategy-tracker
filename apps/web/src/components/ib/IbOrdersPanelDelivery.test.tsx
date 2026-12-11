@@ -111,7 +111,7 @@ describe('IbOrdersPanel delivery', () => {
     );
     expect(lookup('ko', 'ib.resendLogged')).toBe('기록했지만 텔레그램으로 전달하지 못했습니다 (#{id}).');
     expect(lookup('ko', 'ib.fetchRef.storedLogged')).toBe(
-      '프리마켓 가격을 저장했습니다. 주문이 확정되었습니다. 주문은 기록했지만 텔레그램으로 전달하지 못했습니다.',
+      '프리마켓 가격을 저장했습니다. 주문 내용이 최종 확정되었습니다. 주문은 기록했지만 텔레그램으로 전달하지 못했습니다.',
     );
   });
 });

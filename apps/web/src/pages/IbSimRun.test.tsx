@@ -157,7 +157,7 @@ describe('IbSimRunPage', () => {
     expect(detail.querySelector('[data-testid="ibAssumedRow"]')!.textContent).toContain('filled 3 @ $60.00');
     const steps = [...detail.querySelectorAll('[data-testid="ibExplain"] li')];
     expect(steps).toHaveLength(13);
-    expect(steps.at(-1)!.textContent).toContain('no stored price of the day reached it');
+    expect(steps.at(-1)!.textContent).toContain('the stored prices do not show it reached while the order was live');
     expect(text('ibSimDayEnd-2025-04-02')).toBe('End of day: 10 shares, average $26.37, cash $9,757.27.');
     expect(q('ibSimDayFlag-2025-04-02')).toBeNull();
   });

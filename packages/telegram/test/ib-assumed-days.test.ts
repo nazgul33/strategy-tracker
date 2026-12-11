@@ -51,7 +51,7 @@ describe('renderIbOrders: assumed days', () => {
     expect(en.slice(1, 7)).toEqual([
       '2026-12-07: the fills are not booked. Assumed from the close $31.02:',
       '  filled      Buy LOC 12 @ $31.40 (main row) → 12 @ $31.02',
-      '  uncertain   Sell limit 75 @ $36.20 (take-profit): no stored price of the day reached it. If it filled, book it as a take-profit fill.',
+      '  uncertain   Sell limit 75 @ $36.20 (take-profit): the stored prices do not show it reached while the order was live. If it filled, book it as a take-profit fill.',
       '  not filled  3 other orders',
       HOW,
       MODE,
@@ -59,7 +59,7 @@ describe('renderIbOrders: assumed days', () => {
     expect(block([MONDAY], 'ko')).toEqual([
       '2026-12-07: 체결이 기록되지 않았습니다. 종가 $31.02 기준으로 가정합니다:',
       '  체결  매수 LOC 12주 @ $31.40 (메인 행) → 12주 @ $31.02',
-      '  불확실  매도 지정가 75주 @ $36.20 (익절): 그날 저장된 가격 중 이 가격에 도달한 것이 없습니다. 체결되었다면 익절 체결로 기록하세요.',
+      '  불확실  매도 지정가 75주 @ $36.20 (익절): 저장된 가격으로는 주문이 유효한 동안 이 가격에 도달하지 않았습니다. 체결되었다면 익절 체결로 기록하세요.',
       '  미체결  그 밖의 주문 3건',
       HOW_KO,
     ])
@@ -81,7 +81,7 @@ describe('renderIbOrders: assumed days', () => {
       '2026-12-07: the fills are not booked. Assumed from the close $31.02:',
       '  filled      Sell MOC 5 (reverse sell) → 5 @ $31.02',
       '  filled      Buy LOC 12 @ $31.40 (main row) → 12 @ $31.02',
-      '  uncertain   Sell limit 5 @ $34.00 (take-profit): no stored price of the day reached it. If it filled, book it as a take-profit fill.',
+      '  uncertain   Sell limit 5 @ $34.00 (take-profit): the stored prices do not show it reached while the order was live. If it filled, book it as a take-profit fill.',
       '  not placed  Buy LOC 1 @ $25.00 (ladder row): outside the order price acceptance range',
       '  booked      take-profit: you booked this one yourself',
       '  not filled  1 other order',
@@ -91,7 +91,7 @@ describe('renderIbOrders: assumed days', () => {
       '2026-12-07: 체결이 기록되지 않았습니다. 종가 $31.02 기준으로 가정합니다:',
       '  체결  매도 MOC 5주 (리버스 매도) → 5주 @ $31.02',
       '  체결  매수 LOC 12주 @ $31.40 (메인 행) → 12주 @ $31.02',
-      '  불확실  매도 지정가 5주 @ $34.00 (익절): 그날 저장된 가격 중 이 가격에 도달한 것이 없습니다. 체결되었다면 익절 체결로 기록하세요.',
+      '  불확실  매도 지정가 5주 @ $34.00 (익절): 저장된 가격으로는 주문이 유효한 동안 이 가격에 도달하지 않았습니다. 체결되었다면 익절 체결로 기록하세요.',
       '  내지 않음  매수 LOC 1주 @ $25.00 (사다리 행): 주문가 허용 범위 밖',
       '  기록됨  익절: 직접 기록한 체결입니다',
       '  미체결  그 밖의 주문 1건',
@@ -114,13 +114,13 @@ describe('renderIbOrders: assumed days', () => {
     const none = { ...MONDAY, rows: MONDAY.rows.slice(1) }
     expect(block([none])).toEqual([
       '2026-12-07: the fills are not booked. At the close $31.02 no order is assumed filled.',
-      '  uncertain   Sell limit 75 @ $36.20 (take-profit): no stored price of the day reached it. If it filled, book it as a take-profit fill.',
+      '  uncertain   Sell limit 75 @ $36.20 (take-profit): the stored prices do not show it reached while the order was live. If it filled, book it as a take-profit fill.',
       '  not filled  3 other orders',
       HOW,
     ])
     expect(block([none], 'ko')).toEqual([
       '2026-12-07: 체결이 기록되지 않았습니다. 종가 $31.02 기준으로 체결되었다고 가정하는 주문이 없습니다.',
-      '  불확실  매도 지정가 75주 @ $36.20 (익절): 그날 저장된 가격 중 이 가격에 도달한 것이 없습니다. 체결되었다면 익절 체결로 기록하세요.',
+      '  불확실  매도 지정가 75주 @ $36.20 (익절): 저장된 가격으로는 주문이 유효한 동안 이 가격에 도달하지 않았습니다. 체결되었다면 익절 체결로 기록하세요.',
       '  미체결  그 밖의 주문 3건',
       HOW_KO,
     ])
@@ -203,7 +203,7 @@ describe('renderIbWaiting', () => {
       SKIP,
       '2026-12-07: the fills are not booked. Assumed from the close $31.02:',
       '  filled      Buy LOC 12 @ $31.40 (main row) → 12 @ $31.02',
-      '  uncertain   Sell limit 75 @ $36.20 (take-profit): no stored price of the day reached it. If it filled, book it as a take-profit fill.',
+      '  uncertain   Sell limit 75 @ $36.20 (take-profit): the stored prices do not show it reached while the order was live. If it filled, book it as a take-profit fill.',
       '  not filled  3 other orders',
       'Settle this with the button, on the run page, or by booking the fills.',
     ])

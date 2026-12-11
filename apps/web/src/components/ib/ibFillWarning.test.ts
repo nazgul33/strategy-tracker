@@ -19,7 +19,7 @@ const DAYS: IbWarnDay[] = [
 const SETTLES_TWO = 'Booking this settles 2026-12-07: its 2 assumed fills stop counting. To keep them, use Edit and book on the Pending tab.';
 const SETTLES_ONE = 'Booking this settles 2026-12-08: its 1 assumed fill stops counting. To keep it, use Edit and book on the Pending tab.';
 const SETTLES_OPEN =
-  "Booking this settles 2026-12-10: nothing will be assumed for that day's other orders once its close is in. To book them together, wait for the close and use Edit and book on the Pending tab.";
+  "Booking this settles 2026-12-10: nothing will be assumed for that day's other orders once its close is in. To book them together, use Edit and book on the Pending tab once the day has ended.";
 
 const add = (filledOn: string, orderKind = '') => fillSettleWarning(en, DAYS, { filledOn, orderKind });
 

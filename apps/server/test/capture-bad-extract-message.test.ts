@@ -57,7 +57,7 @@ describe('badExtractMessage', () => {
       '원본 오류: response body not json',
     ].join('\n'));
     expect(badExtractMessage({ type: 'bad-extract', reason: 'empty', detail: 'no valid fills' }, 'ko'))
-      .toBe('이 이미지에서 체결을 찾지 못했습니다. 체결 내역 화면인지 확인하거나 체결을 직접 예약하세요.');
+      .toBe('이 이미지에서 체결을 찾지 못했습니다. 체결 내역 화면인지 확인하거나 체결을 직접 기록하세요.');
   });
 
   test('a read that timed out is one line, without the setup advice', () => {

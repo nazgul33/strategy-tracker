@@ -30,7 +30,7 @@ describe('the split calendar notice', () => {
     const t = await setup({ owner: ['AAA'] })
     t.script.answer = [listed('AAA', '2026-12-20')]
     await t.run()
-    expect(t.sent).toEqual([`${TOLD} No run is on this ticker.`])
+    expect(t.sent).toEqual([`${TOLD} No active or paused run trades it.`])
   })
 
   test('an entry of a ticker that is not tracked is not told, and is told once the ticker is tracked', async () => {
@@ -49,7 +49,7 @@ describe('the split calendar notice', () => {
     t.script.answer = [listed('AAA', '2026-12-15'), listed('BBB', '2026-12-16'), listed('CCC', '2026-12-17')]
     t.cal.seed([{ ticker: 'CCC', effectiveOn: '2026-12-17', dismissedAt: 1 }])
     expect(await t.run()).toEqual({ rows: 3, announced: 1 })
-    expect(t.sent).toEqual(['Split calendar: BBB 2-for-1 on 2026-12-16. No run is on this ticker.'])
+    expect(t.sent).toEqual(['Split calendar: BBB 2-for-1 on 2026-12-16. No active or paused run trades it.'])
   })
 
   test('an entry that is gone is not announced', async () => {

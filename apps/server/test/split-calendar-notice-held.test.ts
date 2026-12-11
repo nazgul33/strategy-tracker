@@ -50,7 +50,7 @@ describe('the split calendar notice names the runs a split will hold', () => {
     t.f.settings[SPLIT_HOLD_FROM] = '2026-11-20'
     t.script.answer = [listed('AAA', '2026-12-20')]
     await t.run()
-    expect(t.sent).toEqual([`${TOLD} No run is on this ticker.`])
+    expect(t.sent).toEqual([`${TOLD} No active or paused run trades it.`])
 
     const unread = await setup({ mr: 'BBB' })
     unread.f.settings[SPLIT_HOLD_FROM] = '2026-11-20'

@@ -52,7 +52,7 @@ describe('capture onPhoto — dedup and failures', () => {
 
   test('booked-earlier notice has a Korean line', () => {
     expect(t('capture-booked-earlier', 'ko')).toBe(
-      'ℹ️ 이 이미지의 체결은 이전에 이미 확정되었습니다 — 아래 항목은 중복일 수 있으니 확인 후 확정하세요.',
+      'ℹ️ 이 이미지의 체결은 이전에 이미 확인되었습니다 — 아래 항목은 중복일 수 있으니 살펴본 뒤 확인하세요.',
     );
   });
 
@@ -114,7 +114,7 @@ describe('capture onPhoto — dedup and failures', () => {
     await photoAs(h, 'mr');
     expect(h.sent.length).toBe(1);
     expect(h.sent[0]!.text).toBe(
-      '⚠️ 2026-11-10 NVDA buy 10주 — 추출 가격 $180.50, 예약된 체결 #1이(가) 더 이상 없습니다. 수정할 항목이 없습니다.',
+      '⚠️ 2026-11-10 NVDA buy 10주 — 추출 가격 $180.50, 기록된 체결 #1이(가) 더 이상 없습니다. 수정할 항목이 없습니다.',
     );
     expect(h.corrections.length).toBe(0);
   });

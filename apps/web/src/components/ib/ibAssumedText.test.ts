@@ -27,7 +27,7 @@ describe('assumedOutcomeText', () => {
     expect(texts[0]).toBe('filled 3 @ $60.00');
     expect(texts[2]).toBe('not filled');
     expect(texts[5]).toBe('not placed (outside the acceptance range)');
-    expect(texts[7]).toBe('uncertain (no stored price of the day reached it)');
+    expect(texts[7]).toBe('uncertain (not reached while the order was live, as far as the stored prices show)');
     expect(assumedOutcomeText(en, { ...IB_DAY_FILLED.rows[7]!, outcome: 'booked' })).toBe('booked by you');
   });
 
@@ -72,8 +72,8 @@ describe('countText', () => {
     expect(countText(en, 'ib.assumed.banner', 1)).toBe('1 day is waiting to be settled.');
     expect(countText(en, 'ib.assumed.filledAs', 2)).toBe('Filled as assumed (2 days)');
     expect(countText(en, 'ib.assumed.filledAs', 1)).toBe('Filled as assumed (1 day)');
-    expect(countText(en, 'ib.pendingRunLine', 4)).toBe('4 days to settle');
-    expect(countText(en, 'ib.pendingRunLine', 1)).toBe('1 day to settle');
+    expect(countText(en, 'ib.pendingRunLine', 4)).toBe('4 days wait to be settled');
+    expect(countText(en, 'ib.pendingRunLine', 1)).toBe('1 day waits to be settled');
   });
 });
 

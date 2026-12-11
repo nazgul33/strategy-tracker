@@ -103,7 +103,7 @@ describe('capture onPhoto — happy path books via the real booking module', () 
     expect(h.corrections.length).toBe(0);
     expect(
       t('capture-conflict-gone', 'ko', { date: '2026-11-10', ticker: 'NVDA', side: 'buy', shares: 10, extracted: '180.50', id: 1 }),
-    ).toBe('⚠️ 2026-11-10 NVDA buy 10주 — 추출 가격 $180.50, 예약된 체결 #1이(가) 더 이상 없습니다. 수정할 항목이 없습니다.');
+    ).toBe('⚠️ 2026-11-10 NVDA buy 10주 — 추출 가격 $180.50, 기록된 체결 #1이(가) 더 이상 없습니다. 수정할 항목이 없습니다.');
   });
 
   // booked conflict (fill #1) + pending conflict (row #1) + one fresh fill, all in one screenshot
@@ -148,10 +148,10 @@ describe('capture onPhoto — happy path books via the real booking module', () 
   test('mixed outcome renders the head and both conflict kinds in ko', async () => {
     const h = await mixedOutcome('ko');
     expect(h.sent.map((s) => s.text)).toEqual([
-      '충돌 — 아래 체결은 예약되지 않았습니다:',
-      '⚠️ 충돌: 2026-11-10 NVDA buy 10주 — 추출 가격 $180.50, 예약된 체결 #1 가격 $999.99. 수정 제안은 \'확인 대기\'에서 처리하세요.',
+      '충돌 — 아래 체결은 기록되지 않았습니다:',
+      '⚠️ 충돌: 2026-11-10 NVDA buy 10주 — 추출 가격 $180.50, 기록된 체결 #1 가격 $999.99. 수정 제안은 \'확인 대기\'에서 처리하세요.',
       '⚠️ 충돌: 2026-11-10 NVDA sell 4주 — 추출 가격 $200.00, 대기 중 행 #1 가격 $190.00. 먼저 해당 행을 처리하세요.',
-      'NVDA buy 5주 @ $170.00 (2026-11-10) 예약 — 확인하시겠습니까?',
+      'NVDA buy 5주 @ $170.00 (2026-11-10) 기록 — 확인하시겠습니까?',
     ]);
   });
 });

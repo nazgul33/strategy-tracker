@@ -168,8 +168,8 @@ describe('IbPendingRows', () => {
     expect(text('ibPendingOrder-61')).toBe('order: Sell · Market on close (MOC) · 4 · market on close · Reverse sell');
     expect(text('ibPendingAssumed-61')).toBe('the close implies: filled 4 @ $55.00');
     expect(text('ibPendingOrder-62')).toBe(`order: ${TAKE_PROFIT}`);
-    expect(text('ibPendingAssumed-62')).toBe('the close implies: uncertain (no stored price of the day reached it)');
-    expect(text('ibPendingAssumed-63')).toBe('the close implies: uncertain (no stored price of the day reached it)');
+    expect(text('ibPendingAssumed-62')).toBe('the close implies: uncertain (not reached while the order was live, as far as the stored prices show)');
+    expect(text('ibPendingAssumed-63')).toBe('the close implies: uncertain (not reached while the order was live, as far as the stored prices show)');
     expect(text('ibPendingAssumed-64')).toBe('the close implies: not placed (outside the acceptance range)');
     expect(text('ibPendingAssumed-65')).toBe('the close implies: not filled');
   });
