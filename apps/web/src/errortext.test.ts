@@ -23,6 +23,13 @@ describe('errorText', () => {
     );
   });
 
+  it('words a malformed trade date and a taken run name of the mean reversion screens, in both languages', () => {
+    expect(errorText(api(422, 'invalid-fill-date'), en, 'fillErr')).toBe('Enter the trade date as a real date in YYYY-MM-DD form.');
+    expect(errorText(api(422, 'invalid-fill-date'), ko, 'fillErr')).toBe('체결일은 실제로 있는 날짜를 YYYY-MM-DD 형식으로 입력하세요.');
+    expect(errorText(api(409, 'name-taken'), en, 'fillErr')).toBe('Another run already uses this name. Choose a different name.');
+    expect(errorText(api(409, 'name-taken'), ko, 'fillErr')).toBe('이미 다른 런이 이 이름을 사용하고 있습니다. 다른 이름을 입력하세요.');
+  });
+
   it('a code with no copy under the prefix, or no prefix at all, keeps its code in a worded fallback', () => {
     expect(errorText(api(422, 'weird-code'), en, 'fillErr')).toBe('The request failed (weird-code).');
     expect(errorText(api(422, 'not-last'), en)).toBe('The request failed (not-last).');

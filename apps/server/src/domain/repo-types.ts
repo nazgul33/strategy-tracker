@@ -125,11 +125,19 @@ export interface NewRun {
   buyGapPpm?: number; sellGapPpm?: number; cutLossPpm?: number; initialRunState?: RunState
 }
 
+export class MrNameTakenError extends Error {
+  constructor(name?: string) {
+    super(name === undefined ? 'run name taken' : `run name taken: ${name}`)
+    this.name = 'MrNameTakenError'
+  }
+}
+
 export interface RunRepo {
   list(): Promise<RunRow[]>
   get(id: number): Promise<RunRow | null>
   /** The runs with these ids, in no particular order; unknown ids are skipped; an empty list runs no query. */
   getMany(ids: number[]): Promise<RunRow[]>
+  /** MrNameTakenError on a duplicate name (names are unique across strategies). */
   create(input: NewRun): Promise<number>
   updateStatus(id: number, status: RunStatus): Promise<void>
   updateStatusMany(ids: number[], from: RunStatus[], to: RunStatus): Promise<number>

@@ -1,7 +1,7 @@
 import { expect } from 'bun:test'
 import { applyBuyFill, type RunState } from '@st/core'
 import type { HttpDeps, HttpRepoSurface, createApp } from '../src/http/app'
-import type { DayRepoSurface, FillRow, LedgerRow, NewOrder, NotificationRow, OrderRecord, OrderStatus, PendingRow, RunRow, RunStatus } from '../src/domain/repo-types'
+import { MrNameTakenError, type DayRepoSurface, type FillRow, type LedgerRow, type NewOrder, type NotificationRow, type OrderRecord, type OrderStatus, type PendingRow, type RunRow, type RunStatus } from '../src/domain/repo-types'
 import type { PoolBucketRepo } from '../src/domain/pool-edit'
 import { fakeCorrectionRepo } from './fake-corrections'
 import { fakeSimRepo } from './fake-sim'
@@ -50,6 +50,7 @@ export function makeFakes() {
     async get(id: number) { return runs.find((r) => r.id === id) ?? null },
     async getMany(ids: number[]) { return runs.filter((r) => ids.includes(r.id)) },
     async create(input) {
+      if ([...runs, ...vrFakes.runs, ...ibFakes.runs].some((r) => r.name === input.name)) throw new MrNameTakenError(input.name)
       const id = runIdSeq++
       if (input.initialRunState) states.set(id, input.initialRunState)
       runs.push(fakeRunRow(id, input))
