@@ -6,7 +6,7 @@ import { makeFakes } from './http-fakes'
 
 const bar = (tradeDate: string, close: bigint): BarRow => ({ ticker: 'AAA', tradeDate, open: close, high: close, low: close, close })
 const SPLIT = { ticker: 'aaa', effectiveOn: '2026-12-15', numerator: 2, denominator: 1 }
-const REF = { ticker: 'AAA', tradeDate: '2026-12-15', price: 300_000n, source: 'last-close' as const }
+const REF = { ticker: 'AAA', tradeDate: '2026-12-15', price: 300_000n, source: 'premarket' as const }
 
 async function seeded() {
   const f = makeFakes()

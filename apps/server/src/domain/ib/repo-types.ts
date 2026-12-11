@@ -133,7 +133,7 @@ export interface IbHoldRepo {
   removeDayHold(runId: number, day: ISODate): Promise<number>
 }
 
-export interface IbRefPriceRow { ticker: string; tradeDate: ISODate; price: bigint; source: 'premarket' | 'last-close' }
+export interface IbRefPriceRow { ticker: string; tradeDate: ISODate; price: bigint; source: 'premarket' }
 export interface IbRefPriceRepo {
   get(ticker: string, tradeDate: ISODate): Promise<IbRefPriceRow | null>
   /** The stored row, whichever writer won; the ticker is normalised with normTicker. */
@@ -157,13 +157,16 @@ export type NewIbDayLog = Omit<IbDayLogRow, 'id' | 'createdAt' | 'delivery'> & {
  * `sentAt`: when the row was written, in epoch seconds (the column has second precision; rows of one second tie and the id orders them).
  */
 export interface IbSentRow { id: number; tradeDate: ISODate; ordersJson: string; cycleSeq: number | null; sentAt: number; delivery: IbDelivery | null }
+/** A reference source a log row may hold: today's, and `last-close`, which rows logged before G1 hold (no code writes it any more). */
+export type IbLoggedRefSource = IbRef['source'] | 'last-close'
+
 /** A log row's few fields, its state's read in SQL: each null when the state is not JSON, lacks the field or holds another type. `at`: epoch seconds of created_at. */
 export interface IbLogLight {
   id: number; tradeDate: ISODate; kind: IbLogKind; at: number
   /** The state's integer cycleSeq, null when it holds none. */
   cycleSeq: number | null
   stateKind: IbDayKind | null; reverseDay: number | null; t: string | null
-  refPrice: bigint | null; refSource: IbRef['source'] | null; lastClose: bigint | null
+  refPrice: bigint | null; refSource: IbLoggedRefSource | null; lastClose: bigint | null
 }
 export type IbDayLogRowAt = IbDayLogRow & { at: number }
 export interface IbDayLogRepo {

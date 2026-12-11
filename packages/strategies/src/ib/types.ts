@@ -70,7 +70,7 @@ export interface IbBooks { shares: number; avg: bigint; cashCents: number; feesC
 
 export type IbMode = 'normal' | 'reverse'
 export type IbDayKind = 'first-buy' | 'first-half' | 'second-half' | 'reverse' | 'held' | 'cycle-ended'
-export type IbWarning = 'forced-minimum' | 'no-cash' | 'ref-fallback' | 'missing-close' | 'short-closes'
+export type IbWarning = 'forced-minimum' | 'no-cash' | 'missing-close' | 'short-closes'
 export interface IbMorning {
   date: ISODate
   kind: IbDayKind

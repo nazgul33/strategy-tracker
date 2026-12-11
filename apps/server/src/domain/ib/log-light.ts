@@ -1,11 +1,11 @@
-import type { IbDayKind, IbRef } from '@st/strategies/infinite-buying'
-import type { IbLogLight } from './repo-types'
+import type { IbDayKind } from '@st/strategies/infinite-buying'
+import type { IbLoggedRefSource, IbLogLight } from './repo-types'
 
 // Keyed by the type, so that a new kind or source fails the typecheck until it is listed here.
 const DAY_KINDS: Record<IbDayKind, true> = { 'first-buy': true, 'first-half': true, 'second-half': true, reverse: true, held: true, 'cycle-ended': true }
-const REF_SOURCES: Record<IbRef['source'], true> = { premarket: true, 'last-close': true, 'provisional-close': true }
+const REF_SOURCES: Record<IbLoggedRefSource, true> = { premarket: true, 'last-close': true, 'provisional-close': true }
 const isKind = (v: string): v is IbDayKind => Object.hasOwn(DAY_KINDS, v)
-const isSource = (v: string): v is IbRef['source'] => Object.hasOwn(REF_SOURCES, v)
+const isSource = (v: string): v is IbLoggedRefSource => Object.hasOwn(REF_SOURCES, v)
 
 /** What the database hands over for a state's fields: a string or an integer where the state held that type, else null. */
 export interface IbLogLightRaw {

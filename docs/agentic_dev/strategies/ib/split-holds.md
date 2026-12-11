@@ -77,7 +77,7 @@ On the web `IbSplitBanner` shows `ib.splitAssumed.breaks` above the split a `boo
 ## The pre-market jump
 `splitJumpOf` is a jump when all of these hold:
 - the plan's day is New York's today and the order day;
-- the day's stored reference exists with source `premarket` (the provider's price and the stored 04:00 candle's close are both stored so; a `last-close` row never counts);
+- the day's stored reference exists with source `premarket` (the provider's price and the stored 04:00 candle's close are both stored so; no other source is stored);
 - the morning's `lastClose` (the replay's, read through the recorded splits and the run's answers, so a split recorded for today agrees with the price) is above 0;
 - `splitBand(lastClose, price)` is not null;
 - the run has no split, manual or no-split correction dated today (`isSplitAnswerOn`);

@@ -144,8 +144,8 @@ async function backToNormalAndLateFill(k: IbKit): Promise<void> {
     && text6.includes(t('ib-mode', 'en', { mode: t('ib-day-second-half', 'en') })) && !text6.includes(t('ib-kind-reverse-sell', 'en')),
   'day 6: normal mode again (second half): the close is above the line, the cash buys a share and T is 17.500')
   c.ok(k.normalLines(D(6), false).every((l) => text6.includes(l)), `day 6 orders are the normal ones: ${k.normalLines(D(6), false).join(' | ')}`)
-  c.ok(p6.ref.source === 'provisional-close' && p6.ref.price === k.close(D(5)).toString() && p6.provisional === true && !p6.warnings.includes('ref-fallback')
-    && text6.includes(t('ib-ref-provisional-close', 'en', { price: px(k.close(D(5))) })) && text6.includes(t('ib-provisional', 'en')) && !text6.includes(t('ib-warn-ref-fallback', 'en'))
+  c.ok(p6.ref.source === 'provisional-close' && p6.ref.price === k.close(D(5)).toString() && p6.provisional === true
+    && text6.includes(t('ib-ref-provisional-close', 'en', { price: px(k.close(D(5))) })) && text6.includes(t('ib-provisional', 'en'))
     && (await k.repos.ibRefPriceRepo.get(k.ticker, D(6))) === null,
   'day 6 has no pre-market price: the plan is provisional on the last close, nothing is stored')
 

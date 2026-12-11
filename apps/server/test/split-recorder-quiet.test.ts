@@ -54,14 +54,14 @@ describe('makeSplitRecorder: nothing to fetch', () => {
     }
   })
 
-  it('a record without a fetch leaves a stored last-close reference price of the split day unchanged', async () => {
+  it('a record without a fetch leaves a stored reference price of the split day unchanged', async () => {
     const s = await setup({ from: '2026-12-15', to: '2026-12-16', today: '2026-12-17' }) // no stored price before the split day
-    await s.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'AAA', tradeDate: '2026-12-15', price: 198_000n, source: 'last-close' })
+    await s.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'AAA', tradeDate: '2026-12-15', price: 198_000n, source: 'premarket' })
 
     expect(await s.record('AAA', [SPLIT])).toEqual({ recorded: 1, pending: 0 })
 
     expect(s.written).toEqual([{ day: '2026-12-15', bars: 0 }])
-    expect(await s.f.repos.ibRefPriceRepo.get('AAA', '2026-12-15')).toMatchObject({ price: 198_000n, source: 'last-close' })
+    expect(await s.f.repos.ibRefPriceRepo.get('AAA', '2026-12-15')).toMatchObject({ price: 198_000n, source: 'premarket' })
   })
 
   it('a split recorded without a fetch runs the steps alone, with no notice', async () => {

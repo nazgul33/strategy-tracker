@@ -29,11 +29,12 @@ function text(state: unknown, path: string): string {
 }
 
 // The price the log row was sent with, when it came from the store; a provisional one was only the last close of that day and is replayed as
-// such. A price of 0 (a state edited by hand) is no reference: the engine refuses one.
+// such. A row logged before G1 with `last-close` is replayed as a stored price, which the engine plans the same orders from. A price of 0
+// (a state edited by hand) is no reference: the engine refuses one.
 function loggedRef(state: any, ticker: string, tradeDate: string): IbRefPriceRow | null {
   const { price, source } = state?.ref ?? {}
   if ((source !== 'premarket' && source !== 'last-close') || typeof price !== 'string' || !/^\d+$/.test(price) || BigInt(price) <= 0n) return null
-  return { ticker, tradeDate, price: BigInt(price), source }
+  return { ticker, tradeDate, price: BigInt(price), source: 'premarket' }
 }
 
 // The calendar entry a row was blocked by, as the row's state holds it; none for a row that was not blocked by one, or whose state does not hold it.

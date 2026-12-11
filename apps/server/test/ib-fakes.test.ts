@@ -164,7 +164,7 @@ describe('fake ibRefPriceRepo', () => {
   test('insertIfAbsent keeps the first row, returns it both times and upper-cases the ticker', async () => {
     const f = makeIbFakes()
     const first = await f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'tqqq', tradeDate: '2026-11-10', price: 451_500n, source: 'premarket' })
-    const second = await f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'TQQQ', tradeDate: '2026-11-10', price: 1n, source: 'last-close' })
+    const second = await f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'TQQQ', tradeDate: '2026-11-10', price: 1n, source: 'premarket' })
     const want = { ticker: 'TQQQ', tradeDate: '2026-11-10', price: 451_500n, source: 'premarket' as const }
     expect(first).toEqual({ row: want, inserted: true })
     expect(second).toEqual({ row: want, inserted: false })
@@ -177,7 +177,7 @@ describe('fake ibRefPriceRepo', () => {
     const f = makeIbFakes()
     const [a, b] = await Promise.all([
       f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'TQQQ', tradeDate: '2026-11-10', price: 1n, source: 'premarket' }),
-      f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'TQQQ', tradeDate: '2026-11-10', price: 2n, source: 'last-close' }),
+      f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'TQQQ', tradeDate: '2026-11-10', price: 2n, source: 'premarket' }),
     ])
     expect(a.row).toEqual(b.row)
     expect([a.inserted, b.inserted].sort()).toEqual([false, true])

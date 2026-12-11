@@ -1,0 +1,1 @@
+ALTER TABLE `ib_reference_prices` MODIFY COLUMN `source` enum('premarket') NOT NULL;

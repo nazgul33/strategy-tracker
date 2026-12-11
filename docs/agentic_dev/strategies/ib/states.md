@@ -214,7 +214,7 @@ stateDiagram-v2
 - Tests: `apps/server/test/ib-cycles-waiting-close.test.ts`, `apps/server/test/ib-day-waiting-close.test.ts`
 
 ## Reference price
-One `ib_reference_prices` row per ticker and New York day, stored once with the source `premarket` and never replaced (a `last-close` row is only one stored before that rule). Without it the plan is provisional on the replay's last close (`ref.source` `provisional-close`, [a provisional plan](reference.md#a-provisional-plan)).
+One `ib_reference_prices` row per ticker and New York day, stored once with the source `premarket` and never replaced (the `source` column holds no other value: [migration 0046](../../shared/migrations.md#0046-the-reference-source-narrows-to-premarket)). Without it the plan is provisional on the replay's last close (`ref.source` `provisional-close`, [a provisional plan](reference.md#a-provisional-plan)).
 
 ```mermaid
 stateDiagram-v2

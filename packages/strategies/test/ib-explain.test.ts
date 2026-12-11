@@ -76,10 +76,10 @@ describe('ib explanation steps', () => {
     expect(step(p, 'reverse-sell').params).toEqual({ held: 190, divisor: 20, shares: 9, type: 'moc', price: '' })
     expect(p.explain.map((s) => s.code)).not.toContain('row-main')
   })
-  test('every warning is a step, after the rest', () => {
+  test('a warning is a step, after the rest', () => {
     const p = ibPlan(morning('first-buy', books(0, 0n, 100_000), { num: 0n, den: 1n }),
-      { cycle: cyc(40, 100_000, 150_000), ref: { price: 459_300n, source: 'last-close' }, shaping: S, costPpm: 0 })
-    expect(p.warnings).toEqual(['forced-minimum', 'ref-fallback'])
-    expect(p.explain.slice(-2)).toEqual([{ code: 'warning', params: { code: 'forced-minimum' } }, { code: 'warning', params: { code: 'ref-fallback' } }])
+      { cycle: cyc(40, 100_000, 150_000), ref: { price: 459_300n, source: 'premarket' }, shaping: S, costPpm: 0 })
+    expect(p.warnings).toEqual(['forced-minimum'])
+    expect(p.explain.slice(-1)).toEqual([{ code: 'warning', params: { code: 'forced-minimum' } }])
   })
 })

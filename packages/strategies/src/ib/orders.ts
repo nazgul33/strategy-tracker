@@ -4,7 +4,7 @@ import { ibExplain } from './explain'
 import type { IbExplainStep, IbTrace } from './explain'
 import type { IbCycleParams, IbDayKind, IbMorning, IbShaping, IbWarning } from './types'
 
-export interface IbRef { price: bigint; source: 'premarket' | 'last-close' | 'provisional-close' }
+export interface IbRef { price: bigint; source: 'premarket' | 'provisional-close' }
 export type IbOrderKind = 'main' | 'average' | 'ladder' | 'quarter' | 'take-profit' | 'reverse-sell' | 'reverse-buy'
 export type IbOrderType = 'loc' | 'moc' | 'limit'
 export type IbRemark = 'above-range' | 'below-range' | 'forced-minimum' | 'big-number'
@@ -194,7 +194,6 @@ export function ibPlan(m: IbMorning, i: IbPlanInput): IbPlan {
   const buys = [...day.buys].sort((a, z) => (a.price! < z.price! ? 1 : a.price! > z.price! ? -1 : 0))
   trace.orders = [...buys, ...day.sells]
   markRange(trace.orders, i.ref.price, i.shaping.acceptancePpm)
-  if (i.ref.source === 'last-close') warn('ref-fallback')
   return {
     kind: m.kind,
     orders: trace.orders,

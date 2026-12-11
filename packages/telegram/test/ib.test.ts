@@ -66,13 +66,6 @@ describe('renderIbOrders', () => {
     expect(out).not.toContain('04:30')
   })
 
-  test('a reference price that fell back to the last close says so', () => {
-    const out = text({ ...FIRST_HALF, ref: { price: 598_000n, source: 'last-close' }, warnings: ['ref-fallback'] })
-    expect(out).toContain('Reference price: $59.80 (the last close')
-    expect(out).not.toContain('pre-market price)')
-    expect(out).toContain('No pre-market price was available')
-  })
-
   test('a reverse day shows the market-on-close sell without a price, the day, the reason and the five-day star price', () => {
     const out = text(REVERSE)
     expect(out).toContain('Sell 2 sh at market on close (MOC, reverse sell)')
@@ -101,7 +94,7 @@ describe('renderIbOrders', () => {
 
   test('every remark and every warning is worded', () => {
     const remarks = ['above-range', 'below-range', 'forced-minimum', 'big-number']
-    const warnings = ['forced-minimum', 'no-cash', 'ref-fallback', 'missing-close', 'short-closes']
+    const warnings = ['forced-minimum', 'no-cash', 'missing-close', 'short-closes']
     const out = text({ ...FIRST_HALF, orders: [order('buy', 'loc', 'main', 718_000n, 3, remarks)], warnings })
     expect(out).toContain('above order price acceptance range')
     expect(out).toContain('below order price acceptance range')
