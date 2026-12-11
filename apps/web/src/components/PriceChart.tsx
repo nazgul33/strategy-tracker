@@ -9,7 +9,7 @@
 import { useEffect, useState } from 'react';
 
 import { api } from '../api';
-import { priceUsd } from '../format';
+import { priceUsd, todayIso } from '../format';
 import { useT } from '../i18n';
 import { computeHistoryWindow } from '../priceHistory';
 import { useAsync } from './hooks';
@@ -30,8 +30,8 @@ export function PriceChart({
   onLatestClose,
 }: {
   runId: number;
-  /** The server's New York date (the run detail's `today`): the window ends at the trading day before it. */
-  today: string;
+  /** The server's New York date (the run detail's `today`): the window ends at the trading day before it. The browser's date only stands in when the answer has none. */
+  today?: string;
   /**
    * Reports the latest bar's close (myriadths string), or null when there is none.
    * Pass a stable function: a new identity is told the current latest close again.
@@ -45,7 +45,7 @@ export function PriceChart({
     const fills = await api.listFills(runId);
     const window = computeHistoryWindow(
       fills.filter((f) => f.side === 'buy').map((f) => f.filledOn),
-      today,
+      today || todayIso(),
     );
     return api.priceHistory(runId, window.start ?? undefined, window.to);
   }, [runId, today]);
