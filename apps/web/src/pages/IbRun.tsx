@@ -225,6 +225,7 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
         {tab === 'corrections' && <IbCorrectionsPanel
             key={`c${panelKey}`}
             {...panelProps}
+            onChanged={() => reload()}
             cashAdjustable={data.cashAdjustable}
             closed={closed}
             cycleStart={data.cycle.startDate}

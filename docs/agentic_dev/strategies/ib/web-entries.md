@@ -27,6 +27,11 @@ A failed write is worded by `ibWriteErrorText`: a 422 `ib-cycle-end-blocked` is 
 - Tests: `apps/web/src/components/ib/useCycleEndAccept.test.tsx`, `apps/web/src/components/ib/useCycleEndAcceptToken.test.tsx`, `apps/web/src/components/ib/IbPendingRowsConfirmAllToken.test.tsx`, `apps/web/src/components/ib/IbCycleEndDialog.test.tsx`, `apps/web/src/components/ib/IbCycleEndDialogLines.test.tsx`, `apps/web/src/components/ib/cycleEndText.test.ts`, `apps/web/src/components/ib/IbFillDialogCycleEnd.test.tsx`, `apps/web/src/components/ib/IbFillDialogEarlyLossChanged.test.tsx`, `apps/web/src/components/ib/IbPendingPanelCycleEnd.test.tsx`, `apps/web/src/components/ib/IbAssumedDialogCycleEnd.test.tsx`, `apps/web/src/components/ib/IbPendingRowsCycleEnd.test.tsx`, `apps/web/src/components/ib/IbBannersCycleEnd.test.tsx`, `apps/web/src/api.ib.accept.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-04-ib-fills-vs-assumed-design.md` (decision 15)
 
+## The confirm step
+The banners and the corrections tab share `useConfirmAction`: one open question, busy until the page has read the run again, a worded error. A send answering `false` wrote nothing (no reload).
+- Code: `apps/web/src/components/ib/useConfirmAction.ts` (`useConfirmAction`)
+- Tests: `apps/web/src/components/ib/useConfirmAction.test.tsx`
+
 ## The Pending tab: assumed days and the settles
 On an IB run page the Pending tab (`#/ib/<id>?tab=pending`, `IbPendingPanel`, reading the run detail it is given) has 'Filled as assumed' and 'Edit and book'. From the top:
 - "Unbooked days are assumed from {date} on. Earlier days of this cycle are booked by hand." (`ib.assumed.from`) while the run's `assume_from` is after its current cycle's start;

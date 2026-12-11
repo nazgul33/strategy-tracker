@@ -1,6 +1,4 @@
 // Shown while a run waits for an answer about a suspected split: why it is held, the two closes and the three ways to answer.
-import { useState } from 'react';
-
 import { ibApi } from '../../api.ib';
 import type { IbRunDto, IbSplitHoldDto } from '../../api.ib.types';
 import { isoDate, priceUsd } from '../../format';
@@ -9,6 +7,7 @@ import { Button, ErrorNote, Modal } from '../ui';
 import { ibWriteErrorText } from './cycleEndText';
 import { IbManualDialog } from './IbManualDialog';
 import { IbSplitDialog } from './IbSplitDialog';
+import { useConfirmAction } from './useConfirmAction';
 import { useCycleEndAccept } from './useCycleEndAccept';
 
 type Open = 'split' | 'manual' | 'none' | null;
@@ -26,36 +25,14 @@ export function IbHoldBanner({
   onChanged: () => Promise<void>;
 }) {
   const t = useT();
-  const [open, setOpen] = useState<Open>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { open, ask: setOpen, busy, error, done, run: confirm } = useConfirmAction<NonNullable<Open>>(onChanged, (err) => ibWriteErrorText(err, t));
   const { withAccept, dialog } = useCycleEndAccept();
 
   if (run.holdReason === null) return null;
 
-  const done = async () => {
-    setOpen(null);
-    setBusy(true);
-    try {
-      await onChanged();
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const noSplit = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      const added = await withAccept((acceptCycleEnd) => ibApi.addCorrection(run.id, { kind: 'none' }, { acceptCycleEnd }));
-      // Cancelled at the warning: nothing was written.
-      if (added !== null) await done();
-    } catch (err) {
-      setError(ibWriteErrorText(err, t));
-    } finally {
-      setBusy(false);
-    }
-  };
+  // Cancelled at the warning (`null`): nothing was written.
+  const noSplit = () =>
+    confirm(async () => (await withAccept((acceptCycleEnd) => ibApi.addCorrection(run.id, { kind: 'none' }, { acceptCycleEnd }))) !== null);
 
   const dialogProps = { runId: run.id, hold, today, onClose: () => setOpen(null), onDone: done };
   const premarket = hold?.trigger === 'premarket';
@@ -95,13 +72,7 @@ export function IbHoldBanner({
         <Button disabled={busy} onClick={() => setOpen('manual')}>
           {t('ib.hold.fixShares')}
         </Button>
-        <Button
-          disabled={busy}
-          onClick={() => {
-            setError(null);
-            setOpen('none');
-          }}
-        >
+        <Button disabled={busy} onClick={() => setOpen('none')}>
           {t('ib.hold.noSplit')}
         </Button>
       </div>

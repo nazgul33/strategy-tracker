@@ -30,7 +30,7 @@ describe('IbCorrectionsPanel of a closed run', () => {
 
   const mount = async (closed?: boolean, cashAdjustable = false) => {
     await act(async () =>
-      root.render(d(IbCorrectionsPanel, { runId: 5, costPpm: 700, today: '2026-12-09', cashAdjustable, cycleStart: '2026-12-01', onChanged: () => {}, closed })),
+      root.render(d(IbCorrectionsPanel, { runId: 5, costPpm: 700, today: '2026-12-09', cashAdjustable, cycleStart: '2026-12-01', onChanged: async () => {}, closed })),
     );
     await h.flush();
   };

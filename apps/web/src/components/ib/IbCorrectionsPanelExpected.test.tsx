@@ -36,7 +36,7 @@ describe('IbCorrectionsPanel while the split calendar lists a split', () => {
 
   const mount = async (expectedSplit?: IbExpectedSplitDto | null) => {
     await act(async () =>
-      root.render(d(IbCorrectionsPanel, { runId: 5, costPpm: 700, today: '2026-12-09', cashAdjustable: true, cycleStart: '2026-12-01', onChanged: () => {}, expectedSplit })),
+      root.render(d(IbCorrectionsPanel, { runId: 5, costPpm: 700, today: '2026-12-09', cashAdjustable: true, cycleStart: '2026-12-01', onChanged: async () => {}, expectedSplit })),
     );
     await h.flush();
   };

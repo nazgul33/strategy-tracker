@@ -1,7 +1,7 @@
 // The newest settle of an IB run (a "Filled as assumed", an "Edit and book", a typed or confirmed fill that settled a day, the end of a
 // cycle) on the Pending tab: one line saying what it was and, while it can be taken back, the Undo button with its question. The panel
 // holds the busy flag: the Undo does not start while a settle or a row action runs, and none of them starts while it runs.
-import { useRef, useState } from 'react';
+import { useRef } from 'react';
 import { ibApi } from '../../api.ib';
 import type { IbLastSettleDto } from '../../api.ib.settle.types';
 import { errorText } from '../../errortext';
@@ -9,6 +9,7 @@ import { isoDate, nyDateTime } from '../../format';
 import { useT } from '../../i18n';
 import { Button, Modal } from '../ui';
 import type { IbResent } from './ibText';
+import { useConfirmAction } from './useConfirmAction';
 
 const HOW_KEY = { assumed: 'ib.undo.howAssumed', manual: 'ib.undo.howManual', close: 'ib.undo.howClose' } as const;
 const BLOCKED_KEY = {
@@ -33,8 +34,11 @@ export interface IbSettleUndoProps {
 export function IbSettleUndo({ runId, last, disabled, onBusyChange, onDone, onFailed }: IbSettleUndoProps) {
   const t = useT();
   // The settle the question was opened for: a re-read that brings another one never makes the question act on it.
-  const [target, setTarget] = useState<IbLastSettleDto | null>(null);
-  const [busy, setBusy] = useState(false);
+  // The page reads the run again by itself (`onDone`), so the hook has nothing to wait for.
+  const { open: target, ask: setTarget, busy, run } = useConfirmAction<IbLastSettleDto>(
+    async () => {},
+    (err) => errorText(err, t, 'ibErr'),
+  );
   // `busy` is the state of the render a handler was made in; this also stops a second call made before the next render.
   const undoing = useRef(false);
 
@@ -43,18 +47,21 @@ export function IbSettleUndo({ runId, last, disabled, onBusyChange, onDone, onFa
   const undo = async (settle: IbLastSettleDto) => {
     if (undoing.current) return;
     undoing.current = true;
-    setBusy(true);
     onBusyChange(true);
     try {
-      const result = await ibApi.undoSettle(runId, settle.id);
-      setTarget(null);
-      onDone(result);
-    } catch (err) {
-      setTarget(null);
-      onFailed?.(errorText(err, t, 'ibErr'));
+      await run(async () => {
+        try {
+          const result = await ibApi.undoSettle(runId, settle.id);
+          setTarget(null);
+          onDone(result);
+        } catch (err) {
+          setTarget(null);
+          onFailed?.(errorText(err, t, 'ibErr'));
+        }
+        return false;
+      });
     } finally {
       undoing.current = false;
-      setBusy(false);
       onBusyChange(false);
     }
   };

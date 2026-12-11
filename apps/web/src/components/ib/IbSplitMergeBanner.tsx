@@ -9,6 +9,7 @@ import { isoDate } from '../../format';
 import { useT } from '../../i18n';
 import { Button, ErrorNote, Modal } from '../ui';
 import { ibWriteErrorText } from './cycleEndText';
+import { useConfirmAction } from './useConfirmAction';
 import { useCycleEndAccept } from './useCycleEndAccept';
 
 type Action = 'merge' | 'apart';
@@ -22,39 +23,23 @@ interface IbSplitMergeBannerProps {
 
 export function IbSplitMergeBanner({ runId, block, onChanged }: IbSplitMergeBannerProps) {
   const t = useT();
-  const [asked, setAsked] = useState<Action | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { open: asked, ask, busy, error, run } = useConfirmAction<Action>(onChanged, (err) => ibWriteErrorText(err, t));
   // A refusal that the page's next reading makes moot (the pair is gone) is kept, so that the owner still reads why the banner went.
   const [gone, setGone] = useState<string | null>(null);
   const { withAccept, dialog } = useCycleEndAccept();
 
-  const ask = (action: Action | null) => {
-    setError(null);
-    setAsked(action);
-  };
-
-  const send = async (action: Action, ownerOn: string) => {
-    setBusy(true);
-    setError(null);
-    try {
-      const sent = await withAccept((acceptCycleEnd) => ibApi.mergeSplit(runId, ownerOn, action, { acceptCycleEnd }));
-      // Cancelled at the warning: nothing was written.
-      if (sent === null) return;
-      setAsked(null);
-      await onChanged();
-    } catch (err) {
-      if (err instanceof ApiError && err.code === 'ib-split-no-pair') {
-        setAsked(null);
+  const send = (action: Action, ownerOn: string) =>
+    run(async () => {
+      try {
+        // Cancelled at the warning (`null`): nothing was written.
+        return (await withAccept((acceptCycleEnd) => ibApi.mergeSplit(runId, ownerOn, action, { acceptCycleEnd }))) !== null;
+      } catch (err) {
+        // The pair is gone: the question closes and the page reads again, as after a send.
+        if (!(err instanceof ApiError && err.code === 'ib-split-no-pair')) throw err;
         setGone(ibWriteErrorText(err, t));
-        await onChanged();
-      } else {
-        setError(ibWriteErrorText(err, t));
+        return true;
       }
-    } finally {
-      setBusy(false);
-    }
-  };
+    });
 
   if (block?.kind !== 'merge') return gone === null ? null : <ErrorNote message={gone} />;
   const { ownerOn, providerOn } = block;
