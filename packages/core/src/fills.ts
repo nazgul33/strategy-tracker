@@ -61,6 +61,11 @@ export function advanceDay(state: RunState, maxAgeDays = DEFAULT_MAX_AGE_DAYS): 
   return next
 }
 
+/** The cash, in cents, a buy of `shares` at `price` (myriadths) takes before its fee. */
+export function buyCostCents(price: bigint, shares: number): number {
+  return Number(roundDiv(price * BigInt(shares), 100n))
+}
+
 export function applyBuyFill(
   state: RunState,
   bucketIndex: number,
@@ -80,7 +85,7 @@ export function applyBuyFill(
     throw new DomainError('invalid-shares')
   }
   const next = clone(state)
-  const cost = Number(roundDiv(price * BigInt(shares), 100n))
+  const cost = buyCostCents(price, shares)
   const nb = next.buckets[bucketIndex]!
   nb.state = 'held'
   nb.shares = shares

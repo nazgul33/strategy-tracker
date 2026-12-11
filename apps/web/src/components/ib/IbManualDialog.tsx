@@ -1,14 +1,18 @@
 // Fix the shares and the average price from a date on, as the answer to a suspected or an assumed split. Posts a `manual`
 // correction, with the cash the broker paid for a fraction of a share when the owner enters it (then the shares may be 0).
 // With `fixedDate` (the day of the split being answered) the date cannot be changed.
+// The ratio (After : Before) is optional and not stored: pre-filled from the split the caller knows, and with the books before the split it
+// computes the three figures when a ratio field loses focus; the figures stay editable. Only the shares, price and cash are posted.
 import { useState, type FormEvent } from 'react';
 
 import { ibApi } from '../../api.ib';
 import type { IbSplitHoldDto } from '../../api.ib.types';
 import { useT } from '../../i18n';
 import { ungroupUsd, usdOrNull, usdToCents } from '../../usd';
+import { SplitRatioFields, splitRatioPart } from '../SplitRatioFields';
 import { Button, ErrorNote, Field, Input, Modal } from '../ui';
 import { ibWriteErrorText } from './cycleEndText';
+import { ibFigures, type IbBooksBefore, type IbKnownRatio } from './ibManualFigures';
 import { useCycleEndAccept } from './useCycleEndAccept';
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -20,6 +24,8 @@ export function IbManualDialog({
   hold,
   today,
   fixedDate,
+  ratio,
+  booksBefore,
   onClose,
   onDone,
 }: {
@@ -27,22 +33,47 @@ export function IbManualDialog({
   hold: IbSplitHoldDto | null;
   today: string;
   fixedDate?: string;
+  /** The split the caller knows (recorded, expected or suggested): pre-filled. */
+  ratio?: IbKnownRatio;
+  /** The books before the split and a close, to compute the figures from. */
+  booksBefore?: IbBooksBefore;
   onClose: () => void;
   onDone: () => void | Promise<void>;
 }) {
   const t = useT();
   const [effectiveOn, setEffectiveOn] = useState(fixedDate ?? hold?.splitOn ?? hold?.lastDate ?? today);
-  const [shares, setShares] = useState('');
-  const [avgPrice, setAvgPrice] = useState('');
-  const [cash, setCash] = useState('');
+  const initial = ratio !== undefined && booksBefore !== undefined ? ibFigures(booksBefore, ratio.after, ratio.before) : null;
+  const [after, setAfter] = useState(ratio === undefined ? '' : String(ratio.after));
+  const [before, setBefore] = useState(ratio === undefined ? '' : String(ratio.before));
+  const [shares, setShares] = useState(initial?.shares ?? '');
+  const [avgPrice, setAvgPrice] = useState(initial?.avg ?? '');
+  const [cash, setCash] = useState(initial?.cash ?? '');
+  // The ratio the figures on screen were computed from; a blur that leaves it as it is keeps what the owner typed.
+  const [basis, setBasis] = useState<IbKnownRatio | null>(initial === null ? null : ratio!);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { withAccept, dialog } = useCycleEndAccept();
+
+  const refill = () => {
+    const a = splitRatioPart(after);
+    const b = splitRatioPart(before);
+    if (booksBefore === undefined || a === null || b === null) return;
+    if (basis !== null && a * basis.before === basis.after * b) return;
+    setBasis({ after: a, before: b });
+    const figures = ibFigures(booksBefore, a, b);
+    setShares(figures.shares);
+    setAvgPrice(figures.avg);
+    setCash(figures.cash);
+  };
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (busy) return;
     setError(null);
+    // Both ratio fields empty: no ratio, as before. Otherwise it has to be a whole ratio, though it is not sent.
+    if ((after.trim() !== '' || before.trim() !== '') && (splitRatioPart(after) === null || splitRatioPart(before) === null)) {
+      return setError(t('splitErr.split-ratio-needed'));
+    }
     const cashText = ungroupUsd(cash);
     const count = Number(shares.trim());
     // With cash the shares may be 0, and then there is no price to give.
@@ -77,6 +108,15 @@ export function IbManualDialog({
         <form onSubmit={(e) => void submit(e)} className="space-y-3">
           {error !== null && <ErrorNote message={error} />}
           <p className="text-sm text-muted-foreground">{t('ib.manual.hint')}</p>
+          <SplitRatioFields
+            after={after}
+            before={before}
+            onAfter={setAfter}
+            onBefore={setBefore}
+            onBlur={refill}
+            testIdAfter="ibManualRatioAfter"
+            testIdBefore="ibManualRatioBefore"
+          />
           <div className="grid grid-cols-2 gap-3">
             <Field label={t('manualQty')}>
               <Input

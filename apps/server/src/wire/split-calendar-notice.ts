@@ -70,7 +70,7 @@ function goneText(row: SplitCalendarRow, sent: SentByTicker, lang: DayDeps['dige
   return runs !== undefined && runs.length > 0 ? `${text} ${t('calendar-gone-sent', lang, { list: runList([...runs]) })}` : text
 }
 
-// The mean reversion and VR runs a readable entry will hold on its day: the ones created before it, when `splitHoldFrom` is stored and not after the day.
+// The mean reversion and VR runs an entry will hold on its day (a readable ratio or not): the ones created before it, when `splitHoldFrom` is stored and not after the day.
 function heldText(row: SplitCalendarRow, runs: Runs | null, holdFrom: string | null, lang: DayDeps['digestLang']): string {
   if (runs === null || holdFrom === null || holdFrom > row.effectiveOn) return ''
   const held = (runs.holdable.get(normTicker(row.ticker)) ?? []).filter((r) => r.created < row.effectiveOn)
@@ -79,9 +79,10 @@ function heldText(row: SplitCalendarRow, runs: Runs | null, holdFrom: string | n
 
 function upcomingText(row: SplitCalendarRow, runs: Runs | null, holdFrom: string | null, lang: DayDeps['digestLang']): string {
   const runText = runsText(runs, row.ticker, lang)
+  const runsLine = `${runText} ${heldText(row, runs, holdFrom, lang)}`
   const text = row.numerator !== null && row.denominator !== null
-    ? t('calendar-split', lang, { ticker: row.ticker, numerator: row.numerator, denominator: row.denominator, date: row.effectiveOn, runs: `${runText} ${heldText(row, runs, holdFrom, lang)}` })
-    : t('calendar-split-unread', lang, { ticker: row.ticker, date: row.effectiveOn, text: row.ratioText, runs: runText })
+    ? t('calendar-split', lang, { ticker: row.ticker, numerator: row.numerator, denominator: row.denominator, date: row.effectiveOn, runs: runsLine })
+    : t('calendar-split-unread', lang, { ticker: row.ticker, date: row.effectiveOn, text: row.ratioText, runs: runsLine })
   return text.trim()
 }
 

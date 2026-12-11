@@ -1,8 +1,8 @@
 import type { ISODate } from '@st/core'
 import { loadSplitHold, type SplitHoldRepos, type SplitHoldRun } from './run-split-hold'
 
-/** The split a run list row names while the run is held for it. */
-export interface SplitHoldBadge { effectiveOn: ISODate; numerator: number; denominator: number }
+/** The split a run list row names while the run is held for it (no ratio when the listed one could not be read). */
+export interface SplitHoldBadge { effectiveOn: ISODate; numerator: number | null; denominator: number | null }
 
 /** The badge of the run, or null when it is not held (reads its hold afresh, as the run's own page does). */
 export async function splitHoldBadge(repos: SplitHoldRepos, run: SplitHoldRun, today: ISODate): Promise<SplitHoldBadge | null> {

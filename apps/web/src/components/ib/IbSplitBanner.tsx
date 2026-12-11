@@ -1,10 +1,13 @@
 // Shown while a recorded split is assumed in a run's figures: per split, what is assumed and the ways to answer it.
+import { useEffect, useState } from 'react';
+
 import { ibApi } from '../../api.ib';
 import type { IbAccept, IbAssumedSplitDto, IbSplitBlockDto } from '../../api.ib.types';
 import { useT } from '../../i18n';
 import { Button, ErrorNote, Modal } from '../ui';
 import { ibWriteErrorText } from './cycleEndText';
 import { IbManualDialog } from './IbManualDialog';
+import { booksBefore, knownRatio } from './ibManualFigures';
 import { assumedSplitText } from './ibEntryText';
 import { useConfirmAction } from './useConfirmAction';
 import { useCycleEndAccept } from './useCycleEndAccept';
@@ -17,6 +20,8 @@ interface IbSplitBannerProps {
   /** `plan.splitBlock`: a `books` block names the assumed split that leaves the books below zero. */
   block?: IbSplitBlockDto | null;
   today: string;
+  /** The run's newest close, read through the splits (the new terms of the newest assumed split): it prices the cash of that split's fraction. */
+  lastClose?: string | null;
   /** A closed run's record takes no removal of an owner's split. */
   closed?: boolean;
   /** Reads the run again; the banner stays busy until it has resolved. */
@@ -28,7 +33,7 @@ export function IbSplitBanner(props: IbSplitBannerProps) {
   return props.splits.length === 0 ? null : <AssumedSplits {...props} />;
 }
 
-function AssumedSplits({ runId, splits, block = null, today, closed = false, onChanged }: IbSplitBannerProps) {
+function AssumedSplits({ runId, splits, block = null, today, lastClose = null, closed = false, onChanged }: IbSplitBannerProps) {
   const t = useT();
   const { open, ask: show, busy, error, done, run } = useConfirmAction<NonNullable<Open>>(onChanged, (err) => ibWriteErrorText(err, t));
   const { withAccept, dialog } = useCycleEndAccept();
@@ -38,6 +43,27 @@ function AssumedSplits({ runId, splits, block = null, today, closed = false, onC
     run(async () => (await withAccept((acceptCycleEnd) => request({ acceptCycleEnd }))) !== null);
 
   const oldestFirst = [...splits].sort((a, b) => a.effectiveOn.localeCompare(b.effectiveOn));
+  const fixing = open?.kind === 'manual' ? oldestFirst.find((s) => s.effectiveOn === open.date) : undefined;
+  const newest = oldestFirst.at(-1);
+  const fixingNewest = fixing !== undefined && fixing === newest;
+
+  // The close is in the new terms of the fixed split only when no split of the run is answered after it: an answered one is in the corrections, not in `splits`.
+  const [answeredAfter, setAnsweredAfter] = useState<{ date: string; later: boolean } | null>(null);
+  const fixingDate = fixing?.effectiveOn;
+  useEffect(() => {
+    if (!fixingNewest || fixingDate === undefined) return;
+    let live = true;
+    const settle = (later: boolean) => live && setAnsweredAfter({ date: fixingDate, later });
+    ibApi.listCorrections(runId).then(
+      (list) => settle(list.some((c) => (c.kind === 'split' || c.kind === 'manual') && c.effectiveOn > fixingDate)),
+      () => settle(true),
+    );
+    return () => {
+      live = false;
+      setAnsweredAfter(null);
+    };
+  }, [runId, fixingNewest, fixingDate]);
+  const closeKnown = !fixingNewest || answeredAfter?.date === fixingDate;
 
   // The two answers that are asked about first.
   const question = (): { title: string; text: string; request: (accept: IbAccept) => Promise<unknown> } | null => {
@@ -95,8 +121,17 @@ function AssumedSplits({ runId, splits, block = null, today, closed = false, onC
           </div>
         );
       })}
-      {open?.kind === 'manual' && (
-        <IbManualDialog runId={runId} hold={null} today={today} fixedDate={open.date} onClose={() => show(null)} onDone={done} />
+      {fixing !== undefined && closeKnown && (
+        <IbManualDialog
+          runId={runId}
+          hold={null}
+          today={today}
+          fixedDate={fixing.effectiveOn}
+          ratio={knownRatio(fixing.ratioNum, fixing.ratioDen)}
+          booksBefore={booksBefore(fixing.sharesBefore, fixing.avgBefore, fixingNewest && answeredAfter?.later === false && lastClose !== null ? { price: lastClose, terms: 'new' } : null)}
+          onClose={() => show(null)}
+          onDone={done}
+        />
       )}
       {asked !== null && (
         <Modal title={t(asked.title)} onClose={() => show(null)} closeOnEscape={false} dismissible={!busy}>

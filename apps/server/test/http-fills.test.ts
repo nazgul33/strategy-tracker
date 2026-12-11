@@ -8,7 +8,7 @@ describe('fill edit + delete endpoints', () => {
     const f = makeFakes()
     const app = createApp(makeDeps(f))
     const auth = await loginAs(app)
-    // seeded run: pool 100000, one seed buy 100 @ 10.0000, cash overwritten to 85547
+    // seeded run: pool 85547 + 100000 = 185547, one seed buy 100 @ 10.0000, cash 85547
     const id = await createRun(app, auth, {
       name: 'r1', ticker: 'AAPL', costPpm: 0, poolCents: 100000,
       seed: { cashCents: 85547, buckets: [{ shares: 100, buyPrice: '10.0000', filledOn: '2026-11-01' }] },
@@ -17,26 +17,26 @@ describe('fill edit + delete endpoints', () => {
       method: 'PUT', body: JSON.stringify({ qty: 300, priceCents: 1005, feeCents: 2855 }), headers: { ...json, ...auth },
     })
     expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ ok: true, deltaCents: -289902 }) // -204355 - 85547
+    expect(await res.json()).toEqual({ ok: true, deltaCents: -204355 }) // the edit's own effect: -(301500 + 2855) + 100000
     // fill row patched: price '10.05' = 100500 myriadths
     expect(f.fills.length).toBe(1)
     expect(f.fills[0].shares).toBe(300)
     expect(f.fills[0].price).toBe(100500n)
     expect(f.fills[0].fee).toBe(2855)
-    // state rebuilt from history: 100000 - (301500 + 2855) = -204355
+    // state rebuilt from history: 185547 - (301500 + 2855) = -118808
     const state = f.states.get(id)!
-    expect(state.cashCents).toBe(-204355)
+    expect(state.cashCents).toBe(-118808)
     expect(state.buckets[0].shares).toBe(300)
     expect(state.buckets[0].state).toBe('held')
     // books: seed row + one 'adjust' for the cash difference vs stored state
     expect(f.ledger.length).toBe(2)
     expect(f.ledger[0].kind).toBe('seed')
     expect(f.ledger[1].kind).toBe('adjust')
-    expect(f.ledger[1].amountCents).toBe(-289902) // -204355 - 85547
+    expect(f.ledger[1].amountCents).toBe(-204355) // -118808 - 85547
     expect(JSON.parse(f.ledger[1].ref!)).toEqual({ fillId: 1, bookedOn: '2026-11-10', reason: 'fill-edit' })
     // read paths see the new numbers
     const run = await (await app.request(`/api/runs/${id}`, { headers: auth })).json()
-    expect(run.progressView.cashCents).toBe(-204355)
+    expect(run.progressView.cashCents).toBe(-118808)
     const rows = await (await app.request(`/api/runs/${id}/fills`, { headers: auth })).json()
     expect(rows.length).toBe(1)
     expect(rows[0].price).toBe('100500')

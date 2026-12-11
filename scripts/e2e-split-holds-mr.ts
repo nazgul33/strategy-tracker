@@ -54,13 +54,13 @@ export async function mrSplitHold(k: HoldKit): Promise<void> {
   const before = sends.length
   c.ok((await runMorningPipeline(k.deps)) === 'sent', `Mon 07:30: the morning pipeline ran with the run held`)
   const said = sends.slice(before).filter((s) => s.text.includes('SHMR'))
-  const question = renderSplitHoldQuestion({ ...view(), source: 'calendar', sharesBefore: 45, sharesAfter: 4, cashInLieuCents: 20_000 }, 'en')
+  const question = renderSplitHoldQuestion({ ...view(), numerator: 1, denominator: 10, source: 'calendar', sharesBefore: 45, sharesAfter: 4, cashInLieuCents: 20_000 }, 'en')
   const buttons = JSON.stringify((said[0]?.extra as any)?.reply_markup?.inline_keyboard)
   c.ok(said.length === 2 && said[0]!.text === question && buttons.includes(`sp:c:${id}:${MON}:20000`) && buttons.includes(`sp:n:${id}:${MON}`) && said[1]!.text === renderSplitHoldDigestLine(view(), 'en'),
     `one question (4 shares from 45, $200.00 in lieu, Confirm and No split) and one held line, no digest: ${JSON.stringify(said.map((s) => s.text.slice(0, 70)))}`)
   c.ok(same(await get(`/runs/${id}/orders?date=${MON}`), []), 'no order is planned for the held run')
   const split = await get(`/runs/${id}/split`)
-  c.ok(split.hold?.effectiveOn === MON && split.hold.numerator === 1 && split.hold.denominator === 10 && split.hold.source === 'calendar' && same(split.prefill, { sharesBefore: 45, sharesAfter: 4, cashInLieuCents: 20_000 }) && split.answers.length === 0,
+  c.ok(split.hold?.effectiveOn === MON && split.hold.numerator === 1 && split.hold.denominator === 10 && split.hold.source === 'calendar' && same(split.prefill, { sharesBefore: 45, close: { price: '400000', terms: 'old' }, sharesAfter: 4, cashInLieuCents: 20_000 }) && split.answers.length === 0,
     `GET /api/runs/:id/split: held for ${MON}, the pre-fill 45 -> 4 shares and 20000c: ${JSON.stringify(split.prefill)}`)
 
   // ---- a screenshot sell of the split day is parked, its confirm and a typed fill are refused

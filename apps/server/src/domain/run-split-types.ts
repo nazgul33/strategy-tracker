@@ -7,8 +7,12 @@ export type SplitAnswerKind = 'confirmed' | 'edited' | 'none' | 'auto'
 /** The settings key that holds the New York day of the first start after the deploy: a split dated before it holds no run. */
 export const SPLIT_HOLD_FROM = 'splitHoldFrom'
 
+/**
+ * `numerator` and `denominator` are the ratio answered (after : before); null only for a `none` or `auto` answer of a hold whose ratio could not be
+ * read, and every reader of an answer's ratio skips a null.
+ */
 export interface RunSplitAnswerRow {
-  id: number; runId: number; ticker: string; effectiveOn: ISODate; numerator: number; denominator: number; kind: SplitAnswerKind
+  id: number; runId: number; ticker: string; effectiveOn: ISODate; numerator: number | null; denominator: number | null; kind: SplitAnswerKind
   sharesAfter: number | null; cashInLieuCents: number; sharesBefore: number; stateBefore: string | null
   createdAt: string; createdAtMs: number                                                    // createdAtMs: epoch ms
 }

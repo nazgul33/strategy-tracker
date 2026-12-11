@@ -69,11 +69,11 @@ export async function vrSplitHold(k: HoldKit): Promise<void> {
   c.ok(recorded.recorded === 1 && recorded.pending === 0 && (await repos.priceSplitRepo.listForTicker('SHVR')).map((s) => `${s.effectiveOn} ${s.numerator}:${s.denominator} ${s.source}`).join() === `${FRI} 4:1 provider`,
     `the recorder records the provider's 4:1 split of ${FRI}`)
   const said = mentions(start)
-  const question = renderSplitHoldQuestion({ ...view(), source: 'provider', sharesBefore: 100, sharesAfter: 400, cashInLieuCents: 0 }, 'en')
+  const question = renderSplitHoldQuestion({ ...view(), numerator: 4, denominator: 1, source: 'provider', sharesBefore: 100, sharesAfter: 400, cashInLieuCents: 0 }, 'en')
   c.ok(said.length === 2 && said[0]!.text === question && JSON.stringify((said[0]!.extra as any)?.reply_markup?.inline_keyboard).includes(`sp:c:${id}:${FRI}:0`) && said[1]!.text.includes(t('split-recorded-held', 'en', { list: runList([{ id, name: NAME }]) })),
     `the question is sent at once (400 shares from 100, no cash), then the notice names the held run: ${JSON.stringify(said.map((s) => s.text.slice(0, 60)))}`)
   const split = await get(`/runs/${id}/split`)
-  c.ok(split.hold?.effectiveOn === FRI && split.hold.source === 'provider' && split.hold.recorded === true && JSON.stringify(split.prefill) === JSON.stringify({ sharesBefore: 100, sharesAfter: 400, cashInLieuCents: 0 }),
+  c.ok(split.hold?.effectiveOn === FRI && split.hold.source === 'provider' && split.hold.recorded === true && JSON.stringify(split.prefill) === JSON.stringify({ sharesBefore: 100, close: { price: '100000', terms: 'new' }, sharesAfter: 400, cashInLieuCents: 0 }),
     `GET /api/runs/:id/split: held for ${FRI}, the pre-fill 100 -> 400 shares: ${JSON.stringify(split.prefill)}`)
   const quiet = sends.length
   await runMorningPipeline(deps)

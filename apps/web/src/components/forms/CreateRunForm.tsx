@@ -2,12 +2,14 @@
 import { useState } from 'react';
 
 import { api, usdOrNull, usdToCents } from '../../api';
+import type { CreateRunInput } from '../../api.types';
 import { cutLossToPpm, gapToPpm, isCutLossText, isGapText, isPercentText, percentTextToPpm } from '../../gaps';
 import { errorText } from '../../errortext';
 import { useT } from '../../i18n';
 import { seedCashErrorKey } from '../../viewmodels';
 import { useDefaultCostText } from '../hooks';
 import { Button, Field, Input } from '../ui';
+import { SeedPoolConfirm, seedPoolFigures, type SeedPoolFigures } from './SeedPoolConfirm';
 
 interface SeedRow {
   shares: string;
@@ -40,6 +42,7 @@ export function CreateRunForm({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [createdId, setCreatedId] = useState<number | null>(null);
+  const [confirm, setConfirm] = useState<{ input: CreateRunInput; figures: SeedPoolFigures } | null>(null);
 
   const setRow = (i: number, patch: Partial<SeedRow>) =>
     setSeedRows((prev) => prev.map((r, j) => (j === i ? { ...r, ...patch } : r)));
@@ -76,7 +79,7 @@ export function CreateRunForm({
         return;
       }
     }
-    let seed: { cashCents?: number; buckets?: { shares: number; buyPrice: string; filledOn: string }[] } | undefined;
+    let seed: { cashCents: number; buckets: { shares: number; buyPrice: string; filledOn: string }[] } | undefined;
     const rows = seedRows.filter((r) => r.shares !== '' || r.buyPrice !== '' || r.filledOn !== '');
     if (rows.length > 0 || seedCash.trim() !== '') {
       const buckets: { shares: number; buyPrice: string; filledOn: string }[] = [];
@@ -110,24 +113,36 @@ export function CreateRunForm({
       if (rows.length > 0 || cashCents !== null) seed = { cashCents: cashCents!, buckets };
     }
 
+    const input: CreateRunInput = {
+      name: name.trim() === '' ? ticker.trim().toUpperCase() : name.trim(),
+      ticker: ticker.trim().toUpperCase(),
+      costPpm: percentTextToPpm(cost.trim(), 3),
+      poolCents,
+      bucketCount: bucketsN,
+      buyGapPpm: gapToPpm(buyGap),
+      sellGapPpm: gapToPpm(sellGap),
+      cutLossPpm: cutLossToPpm(cutLoss),
+      seed,
+    };
+    const figures = seed ? seedPoolFigures(seed, poolCents) : null;
+    if (figures && figures.poolCents <= 0) {
+      setError(t('seedPoolInvalid'));
+      return;
+    }
+    if (figures) setConfirm({ input, figures });
+    else await post(input);
+  };
+
+  const post = async (input: CreateRunInput) => {
     setBusy(true);
     try {
-      const res = await api.createRun({
-        name: name.trim() === '' ? ticker.trim().toUpperCase() : name.trim(),
-        ticker: ticker.trim().toUpperCase(),
-        costPpm: percentTextToPpm(cost.trim(), 3),
-        poolCents,
-        bucketCount: bucketsN,
-        buyGapPpm: gapToPpm(buyGap),
-        sellGapPpm: gapToPpm(sellGap),
-        cutLossPpm: cutLossToPpm(cutLoss),
-        seed,
-      });
+      const res = await api.createRun(input);
       setCreatedId(res.id);
     } catch (err) {
       setError(errorText(err, t, 'fillErr'));
     } finally {
       setBusy(false);
+      setConfirm(null);
     }
   };
 
@@ -282,6 +297,14 @@ export function CreateRunForm({
           {t('create')}
         </Button>
       </div>
+      {confirm !== null && (
+        <SeedPoolConfirm
+          figures={confirm.figures}
+          busy={busy}
+          onCreate={() => void post(confirm.input)}
+          onCancel={() => setConfirm(null)}
+        />
+      )}
     </div>
   );
 }

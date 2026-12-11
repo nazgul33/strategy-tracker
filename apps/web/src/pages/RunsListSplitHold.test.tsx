@@ -74,9 +74,16 @@ describe('RunsListPage split hold badge', () => {
     expect(rows[0]!.textContent).toContain('Active');
   });
 
+  it('a hold whose ratio could not be read says the ratio is unknown, never null:null', async () => {
+    await mount([{ ...RUN, splitHold: { effectiveOn: '2026-12-08', numerator: null, denominator: null } }]);
+    expect(badge(1)!.textContent).toBe('Split hold');
+    expect(badge(1)!.getAttribute('title')).toBe('Held for the split of 2026-12-08: ratio unknown');
+  });
+
   it('is worded in Korean', async () => {
     localStorage.setItem('st-lang', 'ko');
-    await mount([{ ...RUN, splitHold: HOLD }]);
+    await mount([{ ...RUN, splitHold: HOLD }, { ...RUN, id: 2, splitHold: { effectiveOn: '2026-12-08', numerator: null, denominator: null } }]);
     expect(badge(1)!.textContent).toBe('분할 보류');
+    expect(badge(2)!.getAttribute('title')).toBe('2026-12-08자 분할 때문에 보류 중: 비율 미확인');
   });
 });

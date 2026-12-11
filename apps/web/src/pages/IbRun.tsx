@@ -177,9 +177,9 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
 
       {actionError !== null && <ErrorNote message={actionError} />}
 
-      <IbHoldBanner run={run} hold={data.splitHold} today={data.today} onChanged={splitAnswered} />
-      <IbExpectedSplitBanner runId={id} today={data.today} expected={expectedSplit} onChanged={splitAnswered} />
-      <IbSplitBanner runId={id} splits={data.plan.assumedSplits} block={data.plan.splitBlock} today={data.today} closed={closed} onChanged={splitAnswered} />
+      <IbHoldBanner run={run} hold={data.splitHold} books={data.books} today={data.today} onChanged={splitAnswered} />
+      <IbExpectedSplitBanner runId={id} today={data.today} expected={expectedSplit} books={data.books} lastClose={data.lastClose} onChanged={splitAnswered} />
+      <IbSplitBanner runId={id} splits={data.plan.assumedSplits} block={data.plan.splitBlock} today={data.today} lastClose={data.lastClose?.close ?? null} closed={closed} onChanged={splitAnswered} />
       {!closed && <IbSplitMergeBanner runId={id} block={data.plan.splitBlock} onChanged={splitAnswered} />}
       <IbSplitMismatchLine mismatches={data.plan.splitMismatches} />
       {data.pendingCount > 0 && (

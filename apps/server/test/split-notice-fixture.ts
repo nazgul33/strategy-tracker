@@ -33,7 +33,7 @@ export interface Opts {
    * The split hold of the MR and VR runs: `splitHoldFrom` is stored (`from`, 2026-11-20 by default), the announced split is a provider row of
    * the ticker, and `answers` are the answers of each run by id; `failAnswers` names the run whose answers cannot be read.
    */
-  hold?: { from?: string; answers?: Record<number, { effectiveOn: string; numerator: number; denominator: number; kind: SplitAnswerKind }[]>; failAnswers?: number }
+  hold?: { from?: string; answers?: Record<number, { effectiveOn: string; numerator: number | null; denominator: number | null; kind: SplitAnswerKind }[]>; failAnswers?: number }
   /**
    * The split calendar the notice reads: the entries of TQQQ (the day of each is a `SeedRow`), the instant of the last complete read
    * (`readAt`: an ISO instant, none by default) and the clock (2026-12-08 at 15:00 UTC); `failRead` makes the entries' read throw.

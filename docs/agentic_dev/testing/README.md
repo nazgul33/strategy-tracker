@@ -44,7 +44,7 @@ The order `scripts/e2e.ts` runs:
 | 16 | IBSC: candles that disagree with the stored prices are dropped, a take-profit withdrawn, and a closed morning sends no IB orders and one message | `scripts/e2e-ib-safe-candles.ts` | [e2e-candles.md](e2e-candles.md#ibsc-candles-in-other-terms-and-a-closed-morning) |
 | 17 | CHLT: a ticker whose candle fetches fail (`failing` after four runs, one message), held for changed terms, released and told once | `scripts/e2e-candle-health.ts` | [e2e-candles-health.md](e2e-candles-health.md#chlt-a-failing-ticker-and-a-recovered-one) |
 | 18 | RFZ: the split calendar's refusal of a list that lacks 8 of 13 upcoming rows, Keep, a stale press, Accept, the entries turning gone (called by step 17) | `scripts/e2e-split-calendar-refusal.ts` | [e2e-candles-health.md](e2e-candles-health.md#rfz-the-split-calendars-refusal) |
-| 19 | SHMR and SHVR (G15): a mean-reversion run held for a listed 1-for-10 split and a VR run held for a recorded 4-for-1 split, answered on Telegram and on the web | `scripts/e2e-split-holds.ts` | [e2e-mr-vr.md](e2e-mr-vr.md#the-split-hold-stories) |
+| 19 | SHMR, SHRT and SHVR (G15, #234): an MR run held for a listed 1-for-10 split, one held for a split with no readable ratio, and a VR run held for a recorded 4-for-1 split, answered on Telegram and on the web | `scripts/e2e-split-holds.ts` | [e2e-mr-vr.md](e2e-mr-vr.md#the-split-hold-stories) |
 
 `scripts/e2e.ts` calls steps 16, 17 and 19 as one line, through `scripts/e2e-last-steps.ts` (`checkLastSteps`), so that the file stays under its size.
 
