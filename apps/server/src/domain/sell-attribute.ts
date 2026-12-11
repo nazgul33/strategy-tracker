@@ -1,6 +1,6 @@
 import { DomainError, type Bucket, type RunState } from '@st/core'
 import { kindOfType, NO_EVIDENCE, type OrderEvidence } from './order-type'
-import { absDiff, byBucket, fits, isPrice, matchForcedLeg, nearestFirst, poolOf, type AttributionRule, type OrderRow, type Pair, type SellAttribution, type SellFillKey, type SellPick } from './sell-match'
+import { absDiff, byBucket, fits, isPrice, matchForcedLeg, nearestFirst, poolOf, type AttributionRule, type OrderRow, type Pair, type PricePair, type SellAttribution, type SellFillKey, type SellPick } from './sell-match'
 
 export interface SellInput extends SellFillKey { bucketIdx?: number | null; evidence?: OrderEvidence }
 
@@ -100,8 +100,10 @@ function decideAmong(cands: Pair[], state: RunState, input: SellInput, ev: Order
   const quiet = priced && bucketsOf(s1).size === 1 && s1[0]!.order.limitPrice === ev.orderPrice
   const steps: Array<[AttributionRule, Pair[]]> = [['order-price', s1], ['ordered-shares', s2], ['shares', s3], ['price', s4]]
   const rule: AttributionRule = steps.find(([, ps]) => bucketsOf(ps).size === 1)?.[0] ?? 'older'
+  // The notice shows each price leg's distance from the order price on an order-price pick, so it sorts by that.
+  const shownDistance = (p: PricePair): bigint => (rule === 'order-price' && ev.orderPrice != null ? absDiff(p.leg.limitPrice, ev.orderPrice) : p.leg.distance)
   const alternatives = [
-    ...others.filter(isPrice).sort(nearestFirst),
+    ...others.filter(isPrice).sort((a, b) => Number(shownDistance(a) - shownDistance(b)) || nearestFirst(a, b)),
     ...others.filter((p) => !isPrice(p)).sort(byBucket),
   ].map((p) => p.leg)
   const attribution: SellAttribution | null = others.length && !quiet

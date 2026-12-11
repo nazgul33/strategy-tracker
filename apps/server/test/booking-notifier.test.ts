@@ -10,10 +10,22 @@ const attribution: SellAttribution = {
   shares: 10,
   price: parseUsd('96.50'),
   rule: 'price',
-  chosen: { orderId: 11, bucketIdx: 0, kind: 'stop_sell', limitPrice: parseUsd('97.00'), distance: parseUsd('0.50') },
+  chosen: { orderId: 11, bucketIdx: 0, kind: 'stop_sell', limitPrice: parseUsd('97.00'), distance: parseUsd('0.50'), shares: 10 },
   alternatives: [
-    { orderId: 12, bucketIdx: 1, kind: 'sell_loc', limitPrice: parseUsd('92.00'), distance: parseUsd('4.50') },
-    { orderId: 13, bucketIdx: 2, kind: 'stop_sell', limitPrice: parseUsd('102.00'), distance: parseUsd('5.50') },
+    { orderId: 12, bucketIdx: 1, kind: 'sell_loc', limitPrice: parseUsd('92.00'), distance: parseUsd('4.50'), shares: 10 },
+    { orderId: 13, bucketIdx: 2, kind: 'stop_sell', limitPrice: parseUsd('102.00'), distance: parseUsd('5.50'), shares: 10 },
+  ],
+}
+
+const orderedShares: SellAttribution = {
+  shares: 4,
+  price: parseUsd('96.50'),
+  rule: 'ordered-shares',
+  order: { price: null, shares: 10 },
+  chosen: { orderId: 51, bucketIdx: 0, kind: 'stop_sell', limitPrice: parseUsd('97.00'), distance: parseUsd('0.50'), shares: 10 },
+  alternatives: [
+    { orderId: 52, bucketIdx: 1, kind: 'stop_sell', limitPrice: parseUsd('96.60'), distance: parseUsd('0.10'), shares: 4 },
+    { orderId: 53, bucketIdx: 2, kind: 'market_sell', shares: 7 },
   ],
 }
 
@@ -129,10 +141,10 @@ describe('booking notifier: sellAttributed', () => {
       shares: 10,
       price: parseUsd('99.00'),
       rule: 'price',
-      chosen: { orderId: 21, bucketIdx: 5, kind: 'sell_loc', limitPrice: parseUsd('98.50'), distance: parseUsd('0.50') },
+      chosen: { orderId: 21, bucketIdx: 5, kind: 'sell_loc', limitPrice: parseUsd('98.50'), distance: parseUsd('0.50'), shares: 10 },
       alternatives: [
-        { orderId: 22, bucketIdx: 0, kind: 'sell_loc', limitPrice: parseUsd('97.85'), distance: parseUsd('1.15') },
-        { orderId: 23, bucketIdx: 3, kind: 'market_sell' },
+        { orderId: 22, bucketIdx: 0, kind: 'sell_loc', limitPrice: parseUsd('97.85'), distance: parseUsd('1.15'), shares: 10 },
+        { orderId: 23, bucketIdx: 3, kind: 'market_sell', shares: 10 },
       ],
     })
     expect(sent).toEqual([{ chatId: '42', text: `ℹ️ Run #7 AAPL: sell 10 sh @ $99.00 was booked to bucket 6 target ($98.50, $0.50 away). Also possible: bucket 1 target ($97.85, $1.15 away); bucket 4 market sell. ${WHY_PRICE}` }])
@@ -145,23 +157,22 @@ describe('booking notifier: sellAttributed', () => {
       price: parseUsd('63.00'),
       rule: 'order-price',
       order: { price: parseUsd('61.80'), shares: null },
-      chosen: { orderId: 41, bucketIdx: 1, kind: 'sell_loc', limitPrice: parseUsd('62.00'), distance: parseUsd('1.00') },
-      alternatives: [{ orderId: 42, bucketIdx: 0, kind: 'sell_loc', limitPrice: parseUsd('60.00'), distance: parseUsd('3.00') }],
+      chosen: { orderId: 41, bucketIdx: 1, kind: 'sell_loc', limitPrice: parseUsd('62.00'), distance: parseUsd('1.00'), shares: 10 },
+      alternatives: [{ orderId: 42, bucketIdx: 0, kind: 'sell_loc', limitPrice: parseUsd('60.00'), distance: parseUsd('3.00'), shares: 10 }],
     })
     expect(sent).toEqual([{ chatId: '42', text: 'ℹ️ Run #7 AAPL: sell 10 sh @ $63.00 was booked to bucket 2 target ($62.00, $0.20 from the order price). Also possible: bucket 1 target ($60.00, $1.80 from the order price). More than one order of this type could have filled; the one whose limit is nearest the order price on the screenshot ($61.80) was chosen.' }])
   })
 
-  test('an ordered-shares pick names the ordered quantity and shows each leg\'s limit alone', async () => {
+  test('an ordered-shares pick names the ordered quantity and shows each leg\'s limit and share count', async () => {
     const { notifier, sent } = harness(['42'])
-    await notifier.sellAttributed(7, {
-      shares: 4,
-      price: parseUsd('96.50'),
-      rule: 'ordered-shares',
-      order: { price: null, shares: 10 },
-      chosen: { orderId: 51, bucketIdx: 0, kind: 'stop_sell', limitPrice: parseUsd('97.00'), distance: parseUsd('0.50') },
-      alternatives: [{ orderId: 52, bucketIdx: 1, kind: 'stop_sell', limitPrice: parseUsd('96.60'), distance: parseUsd('0.10') }, { orderId: 53, bucketIdx: 2, kind: 'market_sell' }],
-    })
-    expect(sent).toEqual([{ chatId: '42', text: 'ℹ️ Run #7 AAPL: sell 4 sh @ $96.50 was booked to bucket 1 stop ($97.00). Also possible: bucket 2 stop ($96.60); bucket 3 market sell. More than one order of this type could have filled; the one placed for the ordered quantity on the screenshot (10 sh) was chosen.' }])
+    await notifier.sellAttributed(7, orderedShares)
+    expect(sent).toEqual([{ chatId: '42', text: 'ℹ️ Run #7 AAPL: sell 4 sh @ $96.50 was booked to bucket 1 stop ($97.00, 10 sh). Also possible: bucket 2 stop ($96.60, 4 sh); bucket 3 market sell (7 sh). More than one order of this type could have filled; the one placed for the ordered quantity on the screenshot (10 sh) was chosen.' }])
+  })
+
+  test('an ordered-shares pick renders each leg\'s share count in ko', async () => {
+    const { notifier, sent } = harness(['42'], undefined, 'ko')
+    await notifier.sellAttributed(7, orderedShares)
+    expect(sent).toEqual([{ chatId: '42', text: 'ℹ️ 런 #7 AAPL: 매도 4주 @ $96.50 체결을 버킷 1 손절 매도 ($97.00, 10주)에 기록했습니다. 다른 후보: 버킷 2 손절 매도 ($96.60, 4주); 버킷 3 시장가 매도 (7주). 체결된 주문으로 볼 수 있는 이 유형의 주문이 둘 이상입니다. 스크린샷의 주문수량(10주)으로 낸 주문을 선택했습니다.' }])
   })
 
   test('the order values render in ko', async () => {
@@ -171,8 +182,8 @@ describe('booking notifier: sellAttributed', () => {
       price: parseUsd('63.00'),
       rule: 'order-price',
       order: { price: parseUsd('61.80'), shares: null },
-      chosen: { orderId: 41, bucketIdx: 1, kind: 'sell_loc', limitPrice: parseUsd('62.00'), distance: parseUsd('1.00') },
-      alternatives: [{ orderId: 42, bucketIdx: 0, kind: 'sell_loc', limitPrice: parseUsd('60.00'), distance: parseUsd('3.00') }],
+      chosen: { orderId: 41, bucketIdx: 1, kind: 'sell_loc', limitPrice: parseUsd('62.00'), distance: parseUsd('1.00'), shares: 10 },
+      alternatives: [{ orderId: 42, bucketIdx: 0, kind: 'sell_loc', limitPrice: parseUsd('60.00'), distance: parseUsd('3.00'), shares: 10 }],
     })
     expect(sent).toEqual([{ chatId: '42', text: 'ℹ️ 런 #7 AAPL: 매도 10주 @ $63.00 체결을 버킷 2 목표가 매도 ($62.00, 주문단가와 $0.20 차이)에 기록했습니다. 다른 후보: 버킷 1 목표가 매도 ($60.00, 주문단가와 $1.80 차이). 체결된 주문으로 볼 수 있는 이 유형의 주문이 둘 이상입니다. 스크린샷의 주문단가($61.80)에 지정가가 가장 가까운 주문을 선택했습니다.' }])
   })
@@ -183,8 +194,8 @@ describe('booking notifier: sellAttributed', () => {
       shares: 10,
       price: parseUsd('50.00'),
       rule: 'shares',
-      chosen: { orderId: 31, bucketIdx: 2, kind: 'market_sell' },
-      alternatives: [{ orderId: 32, bucketIdx: 5, kind: 'market_sell' }],
+      chosen: { orderId: 31, bucketIdx: 2, kind: 'market_sell', shares: 10 },
+      alternatives: [{ orderId: 32, bucketIdx: 5, kind: 'market_sell', shares: 10 }],
     })
     expect(sent).toEqual([{ chatId: '42', text: 'ℹ️ Run #7 AAPL: sell 10 sh @ $50.00 was booked to bucket 3 market sell. Also possible: bucket 6 market sell. More than one order of this type could have filled; the bucket holding exactly 10 shares was chosen.' }])
   })

@@ -24,10 +24,11 @@ export function makeBookingNotifier(deps: BookingNotifierDeps): BookingNotifier 
   const log = (kind: Notice, orderId: number | null) => ({ kind, label: 'booking notice failed:', extra: { orderId } })
 
   // A price leg's words follow the rule that decided: the screenshot's order values (not the fill price) are
-  // what an order-price or ordered-shares pick was made on, so the leg shows its distance from the order price or its limit alone.
+  // what an order-price or ordered-shares pick was made on, so the leg shows its distance from the order price, or (ordered-shares) its limit and share count.
   const legText = (leg: SellLeg, a: SellAttribution): string => {
-    if (leg.kind === 'market_sell') return t('sell-attributed-alt-market', deps.lang, { bucket: bucketNo(leg.bucketIdx), leg: t('leg-market_sell', deps.lang) })
-    const p = { bucket: bucketNo(leg.bucketIdx), leg: t(`leg-${leg.kind}`, deps.lang), limit: formatUsd(leg.limitPrice) }
+    const byShares = a.rule === 'ordered-shares'
+    if (leg.kind === 'market_sell') return t(byShares ? 'sell-attributed-alt-market-shares' : 'sell-attributed-alt-market', deps.lang, { bucket: bucketNo(leg.bucketIdx), leg: t('leg-market_sell', deps.lang), legShares: leg.shares })
+    const p = { bucket: bucketNo(leg.bucketIdx), leg: t(`leg-${leg.kind}`, deps.lang), limit: formatUsd(leg.limitPrice), legShares: leg.shares }
     if (a.rule === 'order-price' && a.order?.price != null) return t('sell-attributed-alt-order-price', deps.lang, { ...p, distance: formatUsd(absDiff(leg.limitPrice, a.order.price)) })
     if (a.rule === 'ordered-shares') return t('sell-attributed-alt-limit', deps.lang, p)
     return t('sell-attributed-alt', deps.lang, { ...p, distance: formatUsd(leg.distance) })

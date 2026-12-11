@@ -21,6 +21,24 @@ describe('attributeSell: the steps of case B', () => {
     expect(alts(pick)).toEqual([orders[0]!.id])
   })
 
+  test('20b: an order-price pick lists the alternatives nearest the order price first, not the fill price', () => {
+    const orders = [ord(0, T, '60.00', 10), ord(1, T, '62.00', 10), ord(2, T, '64.00', 10)]
+    const pick = attributeSell(orders, stateOf([{ idx: 0, shares: 10 }, { idx: 1, shares: 10 }, { idx: 2, shares: 10 }]), sell(10, '65.00', ev('target', '61.80')))
+    expect([pick.bucketIdx, pick.orderId]).toEqual([1, orders[1]!.id])
+    expect(pick.attribution).toMatchObject({ rule: 'order-price' })
+    expect(alts(pick)).toEqual([orders[0]!.id, orders[2]!.id])
+  })
+
+  test('20c: every leg of a notice carries its order\'s share count', () => {
+    const stopOrders = [ord(0, S, '97.00', 10), ord(1, S, '99.00', 4)]
+    const stopPick = attributeSell(stopOrders, two(10, 10), sell(10, '96.50', ev('stop', undefined, 10)))
+    expect(stopPick.attribution!.chosen).toMatchObject({ bucketIdx: 0, shares: 10 })
+    expect(stopPick.attribution!.alternatives).toMatchObject([{ bucketIdx: 1, shares: 4 }])
+    const marketOrders = [ord(0, 'market_sell', null, 10), ord(1, 'market_sell', null, 7)]
+    const marketPick = attributeSell(marketOrders, stateOf([{ idx: 0, shares: 10, forced: true }, { idx: 1, shares: 10, forced: true }]), sell(10, '50.00', ev('market', undefined, 10)))
+    expect(marketPick.attribution!.alternatives).toMatchObject([{ bucketIdx: 1, kind: 'market_sell', shares: 7 }])
+  })
+
   test('21: distance 0 on two buckets is not quiet and the shares decide', () => {
     const orders = [ord(0, T, '60.00', 10), ord(1, T, '60.00', 12)]
     const pick = attributeSell(orders, two(10, 12), sell(10, '63.00', ev('target', '60.00')))
