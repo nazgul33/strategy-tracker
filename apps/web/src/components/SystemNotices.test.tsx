@@ -178,6 +178,44 @@ describe('SystemNotices', () => {
     expect(container.textContent).not.toContain('No orders today, please check manually');
   });
 
+  const refused = (label: string, detail: string) =>
+    ['The vision service did not accept the request.', 'In use: model m (Settings).', 'Advice line.', `${label}${detail}`].join('\n');
+
+  it('a refused-capture system notice shows its Original error line, a run notice keeps its first line', async () => {
+    first.json = {
+      nextBefore: null,
+      entries: [
+        { id: 33, runId: null, ticker: null, text: refused('Original error: ', 'http 404: model not loaded'), sentAt: '2026-12-08T12:30:00.000Z', chatIds: ['42'] },
+        { id: 32, runId: null, ticker: null, text: refused('원본 오류: ', 'http 429: 한도 초과'), sentAt: '2026-12-08T12:20:00.000Z', chatIds: ['42'] },
+        { id: 31, runId: null, ticker: null, text: 'The vision service did not accept the request.\nOld single line', sentAt: '2026-12-08T12:10:00.000Z', chatIds: ['42'] },
+        { id: 30, runId: 3, ticker: 'NVDA', strategyKey: 'mean-reversion', text: refused('Original error: ', 'http 500'), sentAt: '2026-12-08T12:00:00.000Z', chatIds: ['42'] },
+      ],
+    };
+    await render();
+    expect(previews()).toEqual([
+      'Original error: http 404: model not loaded',
+      '원본 오류: http 429: 한도 초과',
+      'The vision service did not accept the request.',
+      'The vision service did not accept the request.',
+    ]);
+  });
+
+  it('an Original error line with a long message stays one row, its text in the title, and expands to the whole notice', async () => {
+    const long = `http 400: ${'very long message '.repeat(40)}`.trim();
+    first.json = {
+      nextBefore: null,
+      entries: [{ id: 34, runId: null, ticker: null, text: refused('Original error: ', long), sentAt: '2026-12-08T12:30:00.000Z', chatIds: ['42'] }],
+    };
+    await render();
+    const button = () => container.querySelector('tbody tr:nth-child(1) td:nth-child(3) > button') as HTMLButtonElement;
+    expect(button().textContent).toBe(`Original error: ${long}`);
+    expect(button().textContent).not.toContain('\n');
+    expect(button().title).toBe(`Original error: ${long}`);
+    expect(button().className).toContain('truncate');
+    await click(button());
+    expect(container.querySelector('tbody tr:nth-child(1) td:nth-child(3)')!.textContent).toContain('Advice line.');
+  });
+
   it('Show older appends the next page and then hides', async () => {
     await render();
     await click(buttonByText('Show older'));
