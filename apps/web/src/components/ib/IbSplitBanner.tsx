@@ -1,4 +1,6 @@
 // Shown while a recorded split is assumed in a run's figures: per split, what is assumed and the ways to answer it.
+import { useEffect, useState } from 'react';
+
 import { ibApi } from '../../api.ib';
 import type { IbAccept, IbAssumedSplitDto, IbSplitBlockDto } from '../../api.ib.types';
 import { useT } from '../../i18n';
@@ -42,6 +44,25 @@ function AssumedSplits({ runId, splits, block = null, today, lastClose = null, c
 
   const oldestFirst = [...splits].sort((a, b) => a.effectiveOn.localeCompare(b.effectiveOn));
   const fixing = open?.kind === 'manual' ? oldestFirst.find((s) => s.effectiveOn === open.date) : undefined;
+  const newest = oldestFirst.at(-1);
+  const fixingNewest = fixing !== undefined && fixing === newest;
+
+  // The close is in the new terms of the fixed split only when no split of the run is answered after it: an answered one is in the corrections, not in `splits`.
+  const [answeredAfter, setAnsweredAfter] = useState<{ date: string; later: boolean } | null>(null);
+  const fixingDate = fixing?.effectiveOn;
+  useEffect(() => {
+    if (!fixingNewest || fixingDate === undefined) return;
+    let live = true;
+    const settle = (later: boolean) => live && setAnsweredAfter({ date: fixingDate, later });
+    ibApi.listCorrections(runId).then(
+      (list) => settle(list.some((c) => (c.kind === 'split' || c.kind === 'manual') && c.effectiveOn > fixingDate)),
+      () => settle(true),
+    );
+    return () => {
+      live = false;
+    };
+  }, [runId, fixingNewest, fixingDate]);
+  const closeKnown = !fixingNewest || answeredAfter?.date === fixingDate;
 
   // The two answers that are asked about first.
   const question = (): { title: string; text: string; request: (accept: IbAccept) => Promise<unknown> } | null => {
@@ -99,14 +120,14 @@ function AssumedSplits({ runId, splits, block = null, today, lastClose = null, c
           </div>
         );
       })}
-      {fixing !== undefined && (
+      {fixing !== undefined && closeKnown && (
         <IbManualDialog
           runId={runId}
           hold={null}
           today={today}
           fixedDate={fixing.effectiveOn}
           ratio={knownRatio(fixing.ratioNum, fixing.ratioDen)}
-          booksBefore={booksBefore(fixing.sharesBefore, fixing.avgBefore, fixing === oldestFirst.at(-1) && lastClose !== null ? { price: lastClose, terms: 'new' } : null)}
+          booksBefore={booksBefore(fixing.sharesBefore, fixing.avgBefore, fixingNewest && answeredAfter?.later === false && lastClose !== null ? { price: lastClose, terms: 'new' } : null)}
           onClose={() => show(null)}
           onDone={done}
         />

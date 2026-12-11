@@ -177,6 +177,7 @@ describe('IbManualDialog: the ratio', () => {
 describe('the banners pass the split they know', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
+  let corrections: unknown[] = [];
   const BOOKS_DTO = { shares: 51, avg: '100000', cashCents: 0, surplusCents: 0, evalCents: null, valueCents: null, runFeesCents: 0 };
   const figures = () => [h.value('ibManualShares'), h.value('ibManualAvg'), h.value('ibManualCash')];
   const mount = async (node: ReturnType<typeof d>) => {
@@ -185,7 +186,8 @@ describe('the banners pass the split they know', () => {
   };
 
   beforeEach(() => {
-    installFetchStub([]);
+    corrections = [];
+    installFetchStub([{ method: 'GET', url: CORRECTIONS, get json() { return corrections; } }]);
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
@@ -250,5 +252,15 @@ describe('the banners pass the split they know', () => {
     await mount(d(IbSplitBanner, { runId: 5, splits: [older, newer], today: '2026-12-09', lastClose: '142857', onChanged: async () => {} }));
     await h.clickId('ibSplitFix-2026-12-02');
     expect(figures()).toEqual(['35', '14.2857', '']);
+  });
+
+  it('an assumed split with a split answered after it: no close, the cash stays empty and editable', async () => {
+    corrections = [{ id: 3, kind: 'split', effectiveOn: '2026-12-09', answersSplit: true }];
+    const split = { ...IB_ASSUMED_SPLIT, ratioNum: 7, ratioDen: 10, sharesBefore: 51, avgBefore: '100000' };
+    await mount(d(IbSplitBanner, { runId: 5, splits: [split], today: '2026-12-10', lastClose: '142857', onChanged: async () => {} }));
+    await h.clickId(`ibSplitFix-${DAY}`);
+    expect(figures()).toEqual(['35', '14.2857', '']);
+    await h.type('ibManualCash', '10.00');
+    expect(h.value('ibManualCash')).toBe('10.00');
   });
 });
