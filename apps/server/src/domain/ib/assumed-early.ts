@@ -5,8 +5,8 @@ import type { IbFill, IbOrder, IbPriceSplit, IbSeen } from '@st/strategies/infin
 import { bookFault } from './assumed-fit'
 import { closeBefore } from './candle-check'
 import { judgeDay } from './day-judgement'
-import { bookedSliceOf, type IbParts } from './load'
-import type { IbCorrectionRow, IbCycleRow } from './repo-types'
+import type { IbParts, IbSlice } from './load'
+import type { IbCycleRow } from './repo-types'
 
 /**
  * `assumed`: the take-profit of the day is assumed filled and `fill` counts. `misfit`: its price was reached but the run's books do not
@@ -22,7 +22,9 @@ export interface IbEarlyDay {
 }
 
 interface EarlyInput {
-  parts: IbParts; cycle: IbCycleRow; corrections: readonly IbCorrectionRow[]
+  parts: IbParts; cycle: IbCycleRow
+  /** The cycle's booked slice for the corrections being read, built on first use and shared with the assumed days' fit check. */
+  booked: () => IbSlice
   /** The days that may be early, ascending: the `no-close` days, the day not counted yet and the order day, whichever of them there are. */
   dates: readonly ISODate[]
   settled: (day: ISODate) => boolean
@@ -44,7 +46,6 @@ export function earlyDaysOf(i: EarlyInput): IbEarlyDay[] {
   const out: IbEarlyDay[] = []
   let counted = [...i.counted]
   let nextId = i.nextId
-  let booked: ReturnType<typeof bookedSliceOf> | null = null
   for (const date of i.dates) {
     const sent = i.parts.sent.find((s) => s.tradeDate === date)
     if (sent === undefined || sent.orders === null || (sent.cycleSeq !== null && sent.cycleSeq < i.cycle.seq)) continue
@@ -64,7 +65,7 @@ export function earlyDaysOf(i: EarlyInput): IbEarlyDay[] {
     const fill: IbFill = {
       id: nextId, side: order.side, shares: order.shares, price: order.price, feeCents: feeCents(order.price, order.shares, i.cycle.costPpm), filledOn: date, place,
     }
-    booked ??= bookedSliceOf(i.parts, i.cycle, i.corrections)
+    const booked = i.booked()
     if (bookFault(booked.cycle, [...booked.fills, ...counted, fill], booked.corrections) !== null) {
       out.push({ ...day, why: 'misfit', fill: null })
       continue

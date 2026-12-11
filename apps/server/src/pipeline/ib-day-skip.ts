@@ -1,6 +1,7 @@
 import { nextTradingDay, type ISODate } from '@st/calendar'
 import { renderIbSkipped, renderIbUnsentFinal, renderIbWaiting, type IbSkipReason } from '@st/telegram/ib'
 import { assumedLinesOf, blockedOf, logRow } from '../domain/ib/day-log'
+import { withTexts } from '../domain/ib/day-log-read'
 import { dayDelivery, provisionalOnly } from '../domain/ib/delivery'
 import { isDayHoldOf } from '../domain/ib/load'
 import { readDay } from '../domain/ib/plan-input'
@@ -33,7 +34,7 @@ export async function servedToday(repos: DayRepoSurface, run: IbRunRow, today: I
   const { ibDayLogRepo } = repos
   if (run.status === 'paused') return (await ibDayLogRepo.latestForDate(run.id, today, ['paused'])) !== null
   if (await ibDayLogRepo.latestForDate(run.id, today, SENT_KINDS)) return !(await dayDelivery(ibDayLogRepo, run.id, today)).retry
-  const skipped = await ibDayLogRepo.latestForDate(run.id, today, ['skipped'])
+  const skipped = await withTexts(ibDayLogRepo, await ibDayLogRepo.latestForDate(run.id, today, ['skipped']))
   return skipped !== null && blockedOf(skipped.stateJson) === 'no-funds'
 }
 

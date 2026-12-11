@@ -150,6 +150,8 @@ export interface IbDayLogRow {
   /** Null for a row that sends no message and for every row written before the column (read as delivered). */
   delivery: IbDelivery | null
 }
+/** A log row without its texts (the state, the orders and the explanation): what `latestForDate` answers, for the reads that only need the row's identity, kind or delivery. */
+export type IbDayLogHead = Omit<IbDayLogRow, 'stateJson' | 'ordersJson' | 'explainJson'>
 /** `at`: the moment the row is written, in epoch seconds, from the writer's own clock; absent, the database's now. */
 export type NewIbDayLog = Omit<IbDayLogRow, 'id' | 'createdAt' | 'delivery'> & { at?: number; delivery?: IbDelivery | null }
 /**
@@ -172,7 +174,8 @@ export type IbDayLogRowAt = IbDayLogRow & { at: number }
 export interface IbDayLogRepo {
   insert(row: NewIbDayLog): Promise<number>
   get(runId: number, id: number): Promise<IbDayLogRow | null>
-  latestForDate(runId: number, tradeDate: ISODate, kinds: readonly IbLogKind[]): Promise<IbDayLogRow | null>
+  /** The newest row of the given kinds dated `tradeDate`, without its texts (`IbDayLogHead`); `get` reads the whole row. */
+  latestForDate(runId: number, tradeDate: ISODate, kinds: readonly IbLogKind[]): Promise<IbDayLogHead | null>
   /**
    * Rows of kind morning or resend with tradeDate on or after `from`, ascending id, without the state and the explanation.
    * `cycleSeq` is the integer `cycleSeq` of the row's state; null when the state is not JSON, has no such integer, or holds another kind of value.

@@ -15,8 +15,8 @@ export function ibPendingRouter(deps: HttpDeps): Hono {
   // The cycle a write would open is opened first (under the lock, which is let go before the list is read), so a row dated its first morning reads as open.
   r.get('/runs/:id/pending', route(async (c, run) => {
     const rd = readDeps()
-    await openedParts(run, rd.repos, orderDay(rd.now))
-    return c.json(jsonBig(await listIbPending(run, rd)))
+    const parts = await openedParts(run, rd.repos, orderDay(rd.now))
+    return c.json(jsonBig(await listIbPending(run, rd, parts)))
   }))
   r.put('/runs/:id/pending/:pid', route(async (c, run, pid) => {
     await editIbPending(run, pid, await readBody(c), readDeps())

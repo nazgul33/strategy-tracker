@@ -9,7 +9,7 @@ import type { IbCorrectionRow, IbCycleRow } from './repo-types'
  */
 export function sliceOf(parts: IbParts, cycle: IbCycleRow, corrections: readonly IbCorrectionRow[] = parts.corrections): IbSlice {
   const booked = bookedSliceOf(parts, cycle, corrections)
-  const assumed = countedFillsOf(assumption(parts, cycle, corrections))
+  const assumed = countedFillsOf(assumption(parts, cycle, corrections, booked))
   return assumed.length === 0 ? booked : { ...booked, fills: [...booked.fills, ...assumed] }
 }
 

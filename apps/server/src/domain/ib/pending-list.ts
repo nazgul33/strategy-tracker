@@ -82,9 +82,10 @@ async function inEndedCycleOf(run: IbRunRow, deps: IbPendingDeps, given?: IbPart
  * when `dates` is omitted. Labels, the possible-duplicate matching and the loose rule are all per day, so a day read alone is the day as the
  * full list shows it. The view's `dupPrice` is the stored mark or, failing that, the one the intake's rule gives now against the fills booked
  * since the row arrived (`currentMarks`), or the one a loose booked fill gives (`looseMarks`); it is computed on every list and never stored.
+ * `parts`: the parts the caller read for the order day (`openedParts`), so the list does not load them again.
  */
-export async function listIbPendingDays(run: IbRunRow, deps: IbPendingDeps, dates?: readonly ISODate[]): Promise<IbPendingView[]> {
-  return (await listIbPendingPlaced(run, deps, dates)).map((r) => r.view)
+export async function listIbPendingDays(run: IbRunRow, deps: IbPendingDeps, dates?: readonly ISODate[], parts?: IbParts): Promise<IbPendingView[]> {
+  return (await listIbPendingPlaced(run, deps, dates, parts)).map((r) => r.view)
 }
 
 /**
@@ -127,4 +128,4 @@ export async function listIbPendingPlaced(
   })
 }
 
-export const listIbPending = (run: IbRunRow, deps: IbPendingDeps): Promise<IbPendingView[]> => listIbPendingDays(run, deps)
+export const listIbPending = (run: IbRunRow, deps: IbPendingDeps, parts?: IbParts): Promise<IbPendingView[]> => listIbPendingDays(run, deps, undefined, parts)
