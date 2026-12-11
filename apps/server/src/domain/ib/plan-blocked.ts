@@ -1,5 +1,5 @@
 import type { readForPlan } from './runs'
-import { planFor } from './plan-input'
+import { planFor } from './view'
 
 export type IbPlanRead = Awaited<ReturnType<typeof readForPlan>>
 

@@ -4,11 +4,11 @@ import type { IbSplitBlockLine, IbSplitHoldView } from '@st/telegram/ib'
 import { withRunLock } from '../run-lock'
 import { logRow } from './day-log'
 import type { IbLoadRepos } from './load'
-import { planFor, readDay } from './plan-input'
+import { readDay } from './plan-input'
 import type { IbHoldEvidence, IbHoldRow, IbRunRepo, IbRunRow } from './repo-types'
 import { splitBlockFor, type IbSplitBlock } from './split-block'
 import { explainsHold, openSplitHold } from './split-hold-rule'
-import { openDays } from './view'
+import { openDays, planFor } from './view'
 
 export { explainsHold } from './split-hold-rule'
 

@@ -7,7 +7,7 @@ import {
 } from '@st/strategies/infinite-buying'
 import type { RunStatus } from '../repo-types'
 import { assumption, countedFillsOf, type IbAssumption } from './assumed'
-import { assumedExplain, settledByFills, warnDays, type IbAssumedDayView, type IbEarlyView } from './assumed-views'
+import { assumedExplain, assumedForPlan, settledByFills, warnDays, type IbAssumedDayView, type IbEarlyView } from './assumed-views'
 import { cashLanding } from './cash-rule'
 import { asOfDay, closedOnOf } from './closed'
 import type { IbExpectedSplit } from './expected-split'
@@ -15,13 +15,12 @@ import { paramsOf, type IbParts } from './load'
 import type { IbCycleRow, IbRefPriceRow, IbRunRow, IbSettleRow, IbSplitTrigger } from './repo-types'
 import { fillDay, orderDay, type NyNow } from './order-day'
 import { orderDto, sameOrders } from './order-wire'
-import { planFor } from './plan-input'
 import { reverseView, type IbReverseView } from './reverse-view'
 import { lastSettleView, type IbLastSettleView } from './settle-undo'
 import { sliceOf } from './slice'
 import { holdSplitOn, openSplitHold } from './split-hold-rule'
 import type { IbSplitBlock } from './split-block'
-import type { IbAssumedSplitView, IbSplitMismatchView } from './split-views'
+import { assumedSplitViews, splitMismatchViews, type IbAssumedSplitView, type IbSplitMismatchView } from './split-views'
 import { cycleViewOf, type IbCycleView } from './view-cycles'
 
 export { cycleViews, type IbCycleView, type IbLaterSplit } from './view-cycles'
@@ -176,6 +175,35 @@ export function planView(i: {
     ...base, provisional: storedRef === null, ref, buyAmountCents: plan.buyAmountCents, starPrice: plan.starPrice, starPpm: plan.starPpm,
     orders: plan.orders, warnings: plan.warnings, explain: [...assumedSteps, ...plan.explain],
   }
+}
+
+/**
+ * What a site says about the plan it builds; `planFor` fills the rest from the parts. A site names every argument it does not share with the
+ * others, so a deliberate difference shows at the call: `run` overrides the parts' run (a log check reads a row as an active run's), `storedRef`,
+ * `expectedSplit` and `splitBlock` are required (a site with none passes null on purpose), and `assumed` is the assumption the plan stands on and
+ * the day it is cut at (`assumedForPlan`); null: no assumed days and no assumed splits.
+ */
+export interface IbPlanSite {
+  run?: IbRunRow
+  storedRef: IbRefPriceRow | null
+  date?: ISODate
+  waiting?: boolean
+  waitingClose?: ISODate | null
+  expectedSplit: IbExpectedSplit | null
+  splitBlock: IbSplitBlock | null
+  splitPending?: boolean
+  assumed: { days: IbAssumption; on: ISODate } | null
+}
+
+/** The day's plan from the parts: `planView` with the assumed splits, the assumed days of the site's cut and the split mismatches filled in. */
+export function planFor(parts: IbParts, cycle: IbCycleRow, morning: IbMorning, site: IbPlanSite): IbPlanView {
+  const { run, assumed, ...rest } = site
+  return planView({
+    ...rest, run: run ?? parts.run, cycle, morning,
+    assumedSplits: assumed === null ? [] : assumedSplitViews(parts, cycle),
+    ...(assumed === null ? { assumedDays: [], notCountedYet: null, early: [] } : assumedForPlan(assumed.days, assumed.on)),
+    splitMismatches: splitMismatchViews(parts, cycle),
+  })
 }
 
 // Rows come in ascending trade date; the newest is last. Its date and price only: the views carry no high.

@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 import { assumedForPlan } from '../src/domain/ib/assumed-views'
 import { ensureCycle } from '../src/domain/ib/cycles'
-import { planFor, readDay } from '../src/domain/ib/plan-input'
+import { readDay } from '../src/domain/ib/plan-input'
+import { planFor, planView } from '../src/domain/ib/view'
 import { assumedSplitViews, splitMismatchViews } from '../src/domain/ib/split-views'
-import { planView } from '../src/domain/ib/view'
 import { A_DAY, A_NEXT, DAY_ORDERS, NO_ASSUMED, assumedSetup } from './ib-assumed-fixture'
 
 type Setup = Awaited<ReturnType<typeof assumedSetup>>

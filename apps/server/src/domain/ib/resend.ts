@@ -10,12 +10,12 @@ import { dayDelivery } from './delivery'
 import type { IbParts } from './load'
 import { orderDto, sameOrders } from './order-wire'
 import { MORNING_PASS_AT } from './order-day'
-import { planFor } from './plan-input'
+
 import type { IbCycleRow, IbDayLogRepo, IbDayLogRow, IbHoldRepo, IbRunRow } from './repo-types'
 import { readForPlan, type IbPlanDeps } from './runs'
 import { SENT_KINDS } from './sent-orders'
 import type { IbAssumedSplitView } from './split-views'
-import { sentAgainst, type IbPlanView } from './view'
+import { planFor, sentAgainst, type IbPlanView } from './view'
 
 export interface OrderDayPlan { parts: IbParts; cycle: IbCycleRow; plan: IbPlanView }
 

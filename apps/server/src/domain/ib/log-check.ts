@@ -6,11 +6,11 @@ import type { IbExpectedSplit } from './expected-split'
 import { isDayHoldOf, type IbParts } from './load'
 import { loggedSeq } from './log-light'
 import { orderDto, sameOrders } from './order-wire'
-import { planFor } from './plan-input'
+
 import type { IbDayLogRow, IbRefPriceRow } from './repo-types'
 import { sliceOf } from './slice'
 import type { IbSplitBlock } from './split-block'
-import type { IbPlanView } from './view'
+import { planFor, type IbPlanView } from './view'
 
 export interface IbLogFieldDiff { field: string; logged: string; now: string }
 export interface IbLogCheck { same: boolean; fields: IbLogFieldDiff[]; ordersChanged: boolean; now: IbPlanView }
