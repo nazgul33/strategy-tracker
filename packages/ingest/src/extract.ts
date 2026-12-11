@@ -34,7 +34,7 @@ function normalizeSide(s: any): 'buy' | 'sell' | null {
 
 const stripCommas = (v: any): any => (typeof v === 'string' ? v.replace(/,/g, '') : v);
 
-// An order value is read only from a string or a number; anything else (true, [5]) is junk.
+// A figure is read only from a string or a number; anything else (true, [5], {}) is junk.
 const readNumeric = (v: any): string | null => (typeof v === 'string' || typeof v === 'number' ? String(stripCommas(v)) : null);
 
 // mPOP shows overseas tickers with a trailing exchange code ("SOXL.N" = Nasdaq);
@@ -46,13 +46,13 @@ function normalizeFill(raw: any): RawFill | null {
   const side = normalizeSide(raw?.side);
   if (!side) return null;
   const ticker = typeof raw?.ticker === 'string' ? raw.ticker.trim().replace(EXCHANGE_SUFFIX_RE, '') : raw?.ticker;
-  const shares = Number(stripCommas(raw?.shares));
-  const price = stripCommas(raw?.price);
-  const fee = stripCommas(raw?.fee);
-  const f: RawFill = { side, ticker, shares, price };
-  if (fee !== undefined && fee !== null) f.fee = String(fee);
-  if (typeof price !== 'string') f.price = String(price);
-  if (typeof ticker !== 'string') return null;
+  // shares, price and fee are read only from a string or a number; a fill with anything else there is dropped
+  const sharesText = readNumeric(raw?.shares);
+  const price = readNumeric(raw?.price);
+  const fee = raw?.fee === undefined || raw?.fee === null ? undefined : readNumeric(raw.fee);
+  if (typeof ticker !== 'string' || sharesText === null || price === null || fee === null) return null;
+  const f: RawFill = { side, ticker, shares: Number(sharesText), price };
+  if (fee !== undefined) f.fee = fee;
   const date = typeof raw?.date === 'string' ? raw.date.trim() : undefined;
   if (date !== undefined && DATE_RE.test(date)) {
     const ts = Date.parse(date);

@@ -55,7 +55,8 @@ describe('HTTP refuses a fill dated after today (#96)', () => {
     const id = await createRun(app, auth, { name: 'r', ticker: 'AAPL', costPpm: 0, poolCents: 1_000_000 })
     await postFill(app, auth, id, { side: 'buy', shares: 10, price: '100.00', filledOn: TODAY })
     const before = structuredClone(f.fills)
-    const res = await post(app, auth, `/api/runs/${id}/fills/1`, { qty: 10, priceCents: 10_000, feeCents: 0, filledOn: FUTURE }, 'PUT')
+    const fillId = before[0].id
+    const res = await post(app, auth, `/api/runs/${id}/fills/${fillId}`, { qty: 10, priceCents: 10_000, feeCents: 0, filledOn: FUTURE }, 'PUT')
     expect(res.status).toBe(422)
     expect(await res.json()).toEqual({ error: 'fill-date-in-future' })
     expect(f.fills).toEqual(before)
