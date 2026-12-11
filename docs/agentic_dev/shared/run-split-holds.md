@@ -81,7 +81,7 @@ One router, `runSplitsRouter`, mounted under `/api`, for both strategies: the id
 The web (the banner, the list badge, the client): [Run split holds: the web](run-split-holds-web.md). The question and its buttons, a press, `/status` and `/orders`, the jobs (the morning plan, the VR step, the recorder step, the re-send after an answer): [Run split holds: Telegram and the jobs](run-split-holds-jobs.md).
 
 ## Known limits
-- C9: a provider that adjusted its daily prices before reporting the split is read through the answer twice for a day. The MR price chart reads stored closes unconverted after a calendar-only answer (the plan, the VR page and the dashboard are converted).
+- C9: a provider that adjusted its daily prices before reporting the split is read through the answer twice for a day.
 - C10: an answer for a calendar day the provider records elsewhere keeps its day; fills between the two are on the wrong side until re-answered.
 - A VR cycle opened between the split's day and the hold keeps the V computed from old shares and that morning's close.
 - C5: an MR bucket closed with no whole share reads as a loss in its tranche; the run's total is right.
