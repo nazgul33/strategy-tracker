@@ -94,7 +94,7 @@ G14b's own:
 
 From the repo root on the record commit:
 
-- `bun test`: 9535 pass, 477 skip, 0 fail (9950 tests, 1081 files); includes `scripts/agentic-docs.test.ts`.
+- `bun test`: 9535 pass, 479 skip, 0 fail (10014 tests, 1088 files); includes `scripts/agentic-docs.test.ts`.
 - `bun run typecheck`: clean.
 - `TEST_DATABASE_URL=mysql://root:test@127.0.0.1:3307/st_test bun test`: 9944 pass, 0 fail.
 - `TEST_DATABASE_URL=... bun scripts/e2e.ts`: `e2e OK — 1715 assertions passed` (first run; the price-bars flake #258 did not show).
